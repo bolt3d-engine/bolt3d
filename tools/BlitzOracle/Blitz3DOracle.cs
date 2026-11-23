@@ -13,6 +13,10 @@ public static partial class Blitz3DOracle
 
     public static bool IsAvailable => CompilerPath is not null;
 
+    /// <summary>Id of the blitzcc process the most recent <see cref="Run"/> started (tests use it to check that it is gone).
+    /// The oracle only ever inspects or kills this process and its descendants, never others by name or window title.</summary>
+    public static int LastProcessId { get; private set; }
+
     [GeneratedRegex("^\"[^\"]*\":\\d+:\\d+:\\d+:\\d+:.*$", RegexOptions.Multiline)]
     private static partial Regex CompileErrorLine();
 
@@ -91,6 +95,7 @@ public static partial class Blitz3DOracle
         process.OutputDataReceived += (_, e) => { lock (stdout) stdout.AppendLine(e.Data); };
         process.ErrorDataReceived += (_, e) => { lock (stdout) stdout.AppendLine(e.Data); };
         process.Start();
+        LastProcessId = process.Id;
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 

@@ -56,12 +56,13 @@ public class OracleTests
     [OracleFact]
     public void EndlessLoopTimesOutAndLeavesNoProcess()
     {
-        var before = Process.GetProcessesByName("blitzcc").Select(p => p.Id).ToHashSet();
         var watch = Stopwatch.StartNew();
         var e = Assert.Throws<OracleException>(() => Blitz3DOracle.Run("While 1 : Wend", timeoutMs: 2000));
         Assert.Contains("timed out", e.Message);
         Assert.True(watch.ElapsedMilliseconds < 8000);
-        var left = Process.GetProcessesByName("blitzcc").Select(p => p.Id).Where(id => !before.Contains(id));
-        Assert.Empty(left);
+        // Only the process the oracle started is checked: the owner may run other Blitz3D programs at the same time.
+        var started = Blitz3DOracle.LastProcessId;
+        Assert.NotEqual(0, started);
+        Assert.Throws<ArgumentException>(() => Process.GetProcessById(started));
     }
 }

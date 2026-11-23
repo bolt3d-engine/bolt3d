@@ -45,4 +45,4 @@ dotnet run --project tools/BlitzOracle -- program.bb [input.txt]
 ```
 
 It exits with 1 and prints Blitz3D's message on a compile error, on a runtime error dialog, or after a 20 s timeout.
-Tests that need it are skipped when Blitz3D is not installed.
+Tests that need it are skipped when Blitz3D is not installed. The oracle only ever terminates processes it started itself, never others by name or window title.
