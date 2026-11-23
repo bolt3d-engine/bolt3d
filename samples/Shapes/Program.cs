@@ -21,5 +21,4 @@ while (window.IsOpen)
 
     frame.DrawLine(new(40, 400), new(760, 400), Color.Gray);
     frame.DrawLine(new(40, 420), new(760, 380), new Color(120, 200, 120));
-    Unattended.CountFrame(window);
 }

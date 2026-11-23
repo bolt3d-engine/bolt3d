@@ -6,7 +6,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Bolt\Bolt.csproj" />
-    <Compile Include="..\Unattended.cs" Link="Unattended.cs" />
     <None Include="ship.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

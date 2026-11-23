@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Globalization;
 using System.Numerics;
 using Bolt.Graphics.Gpu.OpenGl;
 using Silk.NET.Input;
@@ -24,6 +25,11 @@ public sealed class Window : IDisposable
     private static Window? s_current;   // the window whose context is current, if any
     private static double s_sleepGranularity;   // seconds the longest recent Thread.Sleep(1) took (see HoldTargetFps)
 
+    // Test hook, not API: with BOLT_CLOSE_AFTER_FRAMES=N set to a positive integer, every window closes itself after N
+    // presented frames, so samples can be run unattended. Unset or anything else: no effect.
+    private static readonly int s_closeAfterFrames =
+        ParseCloseAfterFrames(Environment.GetEnvironmentVariable("BOLT_CLOSE_AFTER_FRAMES"));
+
     private readonly IWindow _window;
     private readonly SilkInput _input;
     private readonly Batcher _batcher;
@@ -34,6 +40,7 @@ public sealed class Window : IDisposable
     private int _targetFps;
     private double _lastFrameEnd;
     private bool _frameOpen, _closeRequested, _disposed;
+    private int _presentedFrames;
 
     public Window(int width, int height, string title, bool vsync = true, bool resizable = false)
     {
@@ -219,7 +226,11 @@ public sealed class Window : IDisposable
     {
         if (_disposed) return;
         _frameOpen = false;
-        if (_frame.Width > 0 && _frame.Height > 0) _window.GLContext!.SwapBuffers();
+        if (_frame.Width > 0 && _frame.Height > 0)
+        {
+            _window.GLContext!.SwapBuffers();
+            if (s_closeAfterFrames > 0 && ++_presentedFrames >= s_closeAfterFrames) Close();
+        }
         else if (_targetFps <= 0) Thread.Sleep(1);   // minimised: no swap waits for vsync, so do not spin flat out
         GraphicsDevice.DrainLeaks();
         HoldTargetFps();
@@ -254,6 +265,10 @@ public sealed class Window : IDisposable
             else Thread.SpinWait(64);
         }
     }
+
+    /// <summary>The BOLT_CLOSE_AFTER_FRAMES value: a positive integer, or 0 (off) for anything else.</summary>
+    internal static int ParseCloseAfterFrames(string? value) =>
+        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n > 0 ? n : 0;
 
     /// <summary>Makes this window's context current if another one is.</summary>
     private void MakeCurrent()

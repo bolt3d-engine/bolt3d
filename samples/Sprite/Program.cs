@@ -23,5 +23,4 @@ while (window.IsOpen)
     var size = new Vector2(ship.Width, ship.Height) * 2;   // drawn at twice its size, turning around its centre
     frame.DrawTexture(ship, new Rect(0, 0, ship.Width, ship.Height),
         new Rect(position.X, position.Y, size.X, size.Y), angle, size / 2);
-    Unattended.CountFrame(window);
 }
