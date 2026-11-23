@@ -67,6 +67,18 @@ public sealed class ProgramLoaderTests : IDisposable
         Assert.EndsWith("main.bb", ex.Position.File);
     }
 
+    [Theory]
+    [InlineData("a\0b.bb")]
+    [InlineData("a<>|b.bb")]
+    [InlineData("sub/\0/x.bb")]
+    public void A_malformed_include_path_cannot_be_opened(string path)
+    {
+        Write("main.bb", "x=1\n Include \"" + path + "\"");
+        var ex = Assert.Throws<BlitzCompileException>(() => ProgramLoader.Load(Path("main.bb")));
+        Assert.Equal($"Unable to open include file '{path}'", ex.Text);
+        Assert.Equal((2, 2), (ex.Position.Line, ex.Position.Column));
+    }
+
     [Fact]
     public void Backslash_paths_and_latin1_content_load()
     {

@@ -56,14 +56,25 @@ public static partial class ProgramLoader
         (string Key, string Text)? Find(string path, string includingKey, HashSet<string> done, out bool alreadyDone)
         {
             alreadyDone = false;
-            foreach (var key in candidates(Normalize(path), includingKey))
+            IEnumerable<string> keys;
+            try { keys = candidates(Normalize(path), includingKey).ToList(); }
+            catch (Exception e) when (IsBadPath(e)) { return null; } // a path the file system rejects is a file that cannot be opened
+            foreach (var key in keys)
             {
                 if (done.Contains(key)) { alreadyDone = true; return null; }
-                if (!texts.TryGetValue(key, out var text)) texts[key] = text = read(key);
+                if (!texts.TryGetValue(key, out var text))
+                {
+                    try { text = read(key); }
+                    catch (Exception e) when (IsBadPath(e)) { text = null; }
+                    texts[key] = text;
+                }
                 if (text is not null) return (key, text);
             }
             return null;
         }
+
+        static bool IsBadPath(Exception e) =>
+            e is ArgumentException or IOException or NotSupportedException or UnauthorizedAccessException or System.Security.SecurityException;
 
         // Dim names from the main file and every file reachable by Include, before anything is parsed.
         IReadOnlySet<string> GatherArrayNames()
