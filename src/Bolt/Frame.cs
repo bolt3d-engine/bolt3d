@@ -358,9 +358,15 @@ public sealed class Frame : IDisposable
         if (_disposed) return;
         GraphicsDevice.CheckThread();   // before the flag, so a wrong-thread Dispose leaves the frame open, not stuck
         _disposed = true;
-        _batcher.Flush();
-        BindTarget(null);
-        _onEnd();
+        try
+        {
+            _batcher.Flush();
+            BindTarget(null);
+        }
+        finally
+        {
+            _onEnd();   // even when the final flush throws, so the window does not stay "frame open"
+        }
     }
 
     /// <summary>Checks the thread, then throws if the frame was disposed and not begun again.</summary>

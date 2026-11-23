@@ -196,6 +196,17 @@ public sealed class Window : IDisposable
     /// <summary>Raised with the new framebuffer width and height in physical pixels.</summary>
     public event Action<int, int>? Resized;
 
+    /// <summary>
+    /// Processes pending window and input events and advances "pressed this step" input state, without presenting
+    /// anything. Allowed whether or not a frame is open. Pressed and released edges are relative to the previous call
+    /// or the end of the previous frame, whichever was later. Does nothing on a disposed window.
+    /// </summary>
+    public void PumpEvents()
+    {
+        if (_disposed) return;
+        PumpInputAndEvents();
+    }
+
     /// <summary>Begins a frame without clearing. Dispose the frame to present it.</summary>
     public Frame BeginFrame() => Begin(null);
 
@@ -236,6 +247,12 @@ public sealed class Window : IDisposable
         HoldTargetFps();
         _lastFrameEnd = _stopwatch.Elapsed.TotalSeconds;
         _clock.Tick(_lastFrameEnd);
+        PumpInputAndEvents();
+    }
+
+    /// <summary>What the end of a frame and <see cref="PumpEvents"/> share: input edges, window events, device connections.</summary>
+    private void PumpInputAndEvents()
+    {
         _input.Advance();
         _window.DoEvents();
         _input.UpdateConnections();
