@@ -1,14 +1,10 @@
 using System.Diagnostics;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace Bolt.Blitz.Tests;
 
-public static partial class CorpusRun
+public static class CorpusRun
 {
-    [GeneratedRegex("(?<![A-Za-z0-9_])include[ \t]*\"([^\"\r\n]*)\"", RegexOptions.IgnoreCase)]
-    private static partial Regex IncludePattern();
-
     public sealed record Result(
         List<string> Failures, List<(string file, double ms)> Timings,
         int LoadedDirectly, int CoveredThroughIncludes, int IncludedByOthers, HashSet<string> IncludedFiles);
@@ -20,18 +16,10 @@ public static partial class CorpusRun
         var known = new HashSet<string>(all, StringComparer.OrdinalIgnoreCase);
         foreach (var file in all)
         {
-            var text = Encoding.Latin1.GetString(File.ReadAllBytes(file));
-            foreach (var raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+            foreach (var include in ProgramLoader.IncludePaths(Encoding.Latin1.GetString(File.ReadAllBytes(file))))
             {
-                var line = raw;
-                var semi = line.IndexOf(';');
-                if (semi >= 0) line = line[..semi];
-                foreach (Match m in IncludePattern().Matches(line))
-                {
-                    var path = m.Groups[1].Value.Replace(Path.DirectorySeparatorChar, '/');
-                    var full = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, path));
-                    if (known.Contains(full) && !full.Equals(file, StringComparison.OrdinalIgnoreCase)) set.Add(full);
-                }
+                var full = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, include.Replace('\\', '/')));
+                if (known.Contains(full) && !full.Equals(file, StringComparison.OrdinalIgnoreCase)) set.Add(full);
             }
         }
         return set;

@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace Bolt.Blitz;
 
@@ -7,7 +6,7 @@ namespace Bolt.Blitz;
 public sealed record ParsedProgram(string MainFile, IReadOnlyList<Deferred> Statements, IReadOnlyList<string> Files);
 
 /// <summary>Reads a Blitz program and splices its Include files in where the Include statements stand.</summary>
-public static partial class ProgramLoader
+public static class ProgramLoader
 {
     public static ParsedProgram Load(string mainFile)
     {
@@ -31,10 +30,45 @@ public static partial class ProgramLoader
     public static ParsedProgram LoadFromText(string fileName, string source, Func<string, string?>? readInclude = null) =>
         new Session(fileName, source, (path, _) => [path], key => readInclude?.Invoke(key)).Run();
 
-    [GeneratedRegex("(?<![A-Za-z0-9_])include[ \t]*\"([^\"\r\n]*)\"", RegexOptions.IgnoreCase)]
-    private static partial Regex IncludePattern();
-
     static string Normalize(string path) => path.Replace('\\', '/');
+
+    /// <summary>The paths named by the <c>Include "path"</c> statements of a source text, in order and as written. An Include
+    /// inside a string literal or a ';' comment does not count. Any line ending (CRLF, LF, CR) is accepted.</summary>
+    public static IReadOnlyList<string> IncludePaths(string source)
+    {
+        var paths = new List<string>();
+        var s = BlitzGrammar.NormalizeLineEndings(source);
+        var i = 0;
+        while (i < s.Length)
+        {
+            var c = s[i];
+            if (c == '"')
+            {
+                // A string literal runs to the closing quote or the line end (toker.cpp).
+                for (i++; i < s.Length && s[i] != '"' && s[i] != '\n'; i++) { }
+                if (i < s.Length && s[i] == '"') i++;
+            }
+            else if (c == ';')
+                for (; i < s.Length && s[i] != '\n'; i++) { }
+            else if (char.IsAsciiLetter(c))
+            {
+                var start = i;
+                for (; i < s.Length && (char.IsAsciiLetterOrDigit(s[i]) || s[i] == '_'); i++) { }
+                if (!s.AsSpan(start, i - start).Equals("include", StringComparison.OrdinalIgnoreCase)) continue;
+                // Include, blanks, then a quoted path closed on the same line; the closing quote is part of the statement.
+                var open = i;
+                while (open < s.Length && s[open] is ' ' or '\t') open++;
+                if (open >= s.Length || s[open] != '"') continue;
+                var close = open + 1;
+                while (close < s.Length && s[close] != '"' && s[close] != '\n') close++;
+                if (close >= s.Length || s[close] != '"') continue;
+                paths.Add(s[(open + 1)..close]);
+                i = close + 1;
+            }
+            else i++;
+        }
+        return paths;
+    }
 
     sealed class Session(string mainKey, string mainText,
         Func<string, string, IEnumerable<string>> candidates, Func<string, string?> read)
@@ -86,9 +120,8 @@ public static partial class ProgramLoader
             while (queue.Count > 0)
             {
                 var (key, text) = queue.Dequeue();
-                var normalized = BlitzGrammar.NormalizeLineEndings(text);
-                names.UnionWith(DimScanner.Scan(normalized));
-                foreach (var path in IncludePaths(normalized))
+                names.UnionWith(DimScanner.Scan(BlitzGrammar.NormalizeLineEndings(text)));
+                foreach (var path in IncludePaths(text))
                 {
                     // A missing file is reported later, with a position, by the parse.
                     var found = Find(path, key, seen, out _);
@@ -96,28 +129,6 @@ public static partial class ProgramLoader
                 }
             }
             return names;
-        }
-
-        static IEnumerable<string> IncludePaths(string text)
-        {
-            foreach (var raw in text.Split('\n'))
-            {
-                var line = StripComment(raw);
-                foreach (Match m in IncludePattern().Matches(line))
-                    if (line.AsSpan(0, m.Index).Count('"') % 2 == 0)
-                        yield return m.Groups[1].Value;
-            }
-        }
-
-        static string StripComment(string line)
-        {
-            var inString = false;
-            for (var i = 0; i < line.Length; i++)
-            {
-                if (line[i] == '"') inString = !inString;
-                else if (line[i] == ';' && !inString) return line[..i];
-            }
-            return line;
         }
 
         Func<string, SourcePosition, IReadOnlyList<Deferred>> ExpanderFor(string includingKey) => (path, position) =>

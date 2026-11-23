@@ -105,23 +105,14 @@ static string GroupOf(string relativePath)
 
 static HashSet<string> IncludedFiles(IReadOnlyList<string> all)
 {
-    var include = new Regex("(?<![A-Za-z0-9_])include[ \t]*\"([^\"\r\n]*)\"", RegexOptions.IgnoreCase);
     var known = new HashSet<string>(all, StringComparer.OrdinalIgnoreCase);
     var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     foreach (var file in all)
-    {
-        var text = Encoding.Latin1.GetString(File.ReadAllBytes(file));
-        foreach (var raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        foreach (var include in ProgramLoader.IncludePaths(Encoding.Latin1.GetString(File.ReadAllBytes(file))))
         {
-            var semi = raw.IndexOf(';');
-            var line = semi >= 0 ? raw[..semi] : raw;
-            foreach (Match m in include.Matches(line))
-            {
-                var full = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, m.Groups[1].Value.Replace("\\", "/")));
-                if (known.Contains(full) && !full.Equals(file, StringComparison.OrdinalIgnoreCase)) set.Add(full);
-            }
+            var full = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, include.Replace('\\', '/')));
+            if (known.Contains(full) && !full.Equals(file, StringComparison.OrdinalIgnoreCase)) set.Add(full);
         }
-    }
     return set;
 }
 

@@ -67,6 +67,18 @@ public sealed class ProgramLoaderTests : IDisposable
         Assert.EndsWith("main.bb", ex.Position.File);
     }
 
+    [Fact]
+    public void IncludePaths_skips_strings_and_comments_and_accepts_every_line_ending()
+    {
+        var src = "Include \"a.bb\" ; Include \"no1.bb\"\r\n"
+                + "Print \"; Include \" : Include \"b.bb\"\n"
+                + "Print \"Include \"\"no2.bb\"\r"
+                + "x$ = \"a;b\" : include\"c.bb\" ; \"Include \"no3.bb\"\n"
+                + "myInclude \"no4.bb\"\n"
+                + "  INCLUDE \"dir\\d.bb\"";
+        Assert.Equal(new[] { "a.bb", "b.bb", "c.bb", "dir\\d.bb" }, ProgramLoader.IncludePaths(src));
+    }
+
     [Theory]
     [InlineData("a\0b.bb")]
     [InlineData("a<>|b.bb")]
