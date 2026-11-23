@@ -8,6 +8,8 @@ public interface IBlitzHost
     string ReadLine(string prompt);          // Input
     void DebugLog(string text);
     int MilliSecs { get; }
+    /// <summary>Waits about this long. Implementations must pump events and must advance <see cref="MilliSecs"/>: WaitTimer waits by
+    /// calling Delay until the clock passes the next tick, so a Delay that leaves the clock alone never returns.</summary>
     void Delay(int milliseconds);
     bool KeyDown(int scancode);
     int KeyHit(int scancode);                // DirectInput scancodes; KeyHit = presses since last asked
