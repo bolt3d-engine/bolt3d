@@ -55,16 +55,18 @@ public sealed class BlitzFile : BlitzStream, IDisposable
         }
     }
 
-    public override void Write(ReadOnlySpan<byte> bytes)
+    public override int Write(ReadOnlySpan<byte> bytes)
     {
         if (!canWrite)
-            return;
+            return 0;
         try
         {
             file.Write(bytes);
+            return bytes.Length;
         }
         catch (Exception e) when (FileState.IsFileSystemFailure(e))
         {
+            return 0;
         }
     }
 

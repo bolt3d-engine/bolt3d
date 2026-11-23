@@ -19,8 +19,8 @@ public abstract class BlitzStream
         return Read(one) == 1 ? one[0] : -1;
     }
 
-    /// <summary>Writes the bytes; a stream that cannot be written, or a write that fails, is silently ignored as in Blitz3D.</summary>
-    public abstract void Write(ReadOnlySpan<byte> bytes);
+    /// <summary>Writes the bytes and returns how many were written; a stream that cannot be written, or a write that fails, is silently ignored (0) as in Blitz3D.</summary>
+    public abstract int Write(ReadOnlySpan<byte> bytes);
 
     public abstract bool Eof { get; }
 
@@ -40,7 +40,7 @@ public static class StreamCommands
     const int LargestPaddedString = 64 * 1024 * 1024;
     const string OutOfMemory = "Memory access violation";
 
-    static BlitzStream Stream(BlitzRuntime runtime, int stream) => runtime.State<HandleTable>().Get<BlitzStream>(stream, NoStream);
+    internal static BlitzStream Stream(BlitzRuntime runtime, int stream) => runtime.State<HandleTable>().Get<BlitzStream>(stream, NoStream);
 
     [BlitzCommand] public static int Eof(BlitzRuntime runtime, int stream) => Stream(runtime, stream).Eof ? 1 : 0;
     [BlitzCommand] public static int ReadAvail(BlitzRuntime runtime, int stream) => Stream(runtime, stream).Available;
@@ -129,6 +129,22 @@ public static class StreamCommands
         bytes[^2] = 13;
         bytes[^1] = 10;
         s.Write(bytes);
+    }
+
+    /// <summary>Reads up to count bytes into the bank at offset; returns how many were read.</summary>
+    [BlitzCommand] public static int ReadBytes(BlitzRuntime runtime, int bank, int file, int offset, int count)
+    {
+        var b = BankCommands.Bank(runtime, bank);
+        b.CheckRange(offset, count);
+        return Stream(runtime, file).Read(b.Data.AsSpan(offset, count));
+    }
+
+    /// <summary>Writes count bytes of the bank from offset; returns how many were written.</summary>
+    [BlitzCommand] public static int WriteBytes(BlitzRuntime runtime, int bank, int file, int offset, int count)
+    {
+        var b = BankCommands.Bank(runtime, bank);
+        b.CheckRange(offset, count);
+        return Stream(runtime, file).Write(b.Data.AsSpan(offset, count));
     }
 
     [BlitzCommand] public static void CopyStream(BlitzRuntime runtime, int src_stream, int dest_stream, int buffer_size = 16384)
