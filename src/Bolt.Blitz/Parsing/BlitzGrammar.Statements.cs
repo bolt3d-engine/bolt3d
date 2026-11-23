@@ -37,6 +37,13 @@ public sealed partial class BlitzGrammar
 
     static Parser<bool> Lookahead<T>(Parser<T> parser) => input => Result.Success(parser(input).WasSuccessful, input);
 
+    /// <summary>Decides by lookahead: when <paramref name="start"/> matches here, <paramref name="then"/> must succeed (its error is the
+    /// error); otherwise <paramref name="otherwise"/>. Unlike Sprache's Or, a failure after the start is never retried another way.</summary>
+    static Parser<T> IfAhead<TStart, T>(Parser<TStart> start, Parser<T> then, Parser<T> otherwise) =>
+        from present in Lookahead(start)
+        from result in present ? then : otherwise
+        select result;
+
     /// <summary>A failing parser reports "Expecting {what}" at the start of the attempt.</summary>
     static Parser<T> Expecting<T>(Parser<T> parser, string what) => input =>
     {
@@ -298,28 +305,30 @@ public sealed partial class BlitzGrammar
                 ? Stmt(p, $"(repeat {SeqText(body)})", Run(body), children: body)
                 : Stmt(p, $"(repeat {SeqText(body)} {cond.Text})", Run(body.Append(cond)), children: body));
 
-        var forEach = from each in Kw("each") from type in Expecting(ident, "identifier") select type;
+        var forEach = IfAhead(Kw("each"),
+            from each in Kw("each") from type in Expecting(ident, "identifier") select (string?)type,
+            Parse.Return<string?>(null));
 
         var forStatement =
             from p in here
             from kw in Kw("for")
             from v in variable
             from eq in Expecting(Sym('='), "variable assignment")
-            from each in forEach.Optional()
-            from node in each.IsDefined
+            from each in forEach
+            from node in each is not null
                 ? (from body in blockSeq
                    from next in Term("next", "'Next'")
-                   select Stmt(p, $"(foreach {v.Text} {each.Get()} {SeqText(body)})",
-                       c => { v.Build(c); c.ResolveType(each.Get(), p); foreach (var d in body) d.Build(c); return Ex.Empty(); },
+                   select Stmt(p, $"(foreach {v.Text} {each} {SeqText(body)})",
+                       c => { v.Build(c); c.ResolveType(each, p); foreach (var d in body) d.Build(c); return Ex.Empty(); },
                        children: body))
                 : (from start in expr
                    from to in Expecting(Kw("to"), "'To'")
                    from limit in expr
-                   from step in (from s in Kw("step") from e in expr select e).Optional()
+                   from step in IfAhead(Kw("step"), from s in Kw("step") from e in expr select (Deferred?)e, Parse.Return<Deferred?>(null))
                    from body in blockSeq
                    from next in Term("next", "'Next'")
-                   select Stmt(p, $"(for {v.Text} {start.Text} {limit.Text} {(step.IsDefined ? step.Get().Text : "1")} {SeqText(body)})",
-                       Run(new[] { v, start, limit }.Concat(step.IsDefined ? new[] { step.Get() } : []).Concat(body)), children: body))
+                   select Stmt(p, $"(for {v.Text} {start.Text} {limit.Text} {step?.Text ?? "1"} {SeqText(body)})",
+                       Run(new[] { v, start, limit }.Concat(step is null ? [] : new[] { step }).Concat(body)), children: body))
             select One(node);
 
         var caseClause =
@@ -359,7 +368,7 @@ public sealed partial class BlitzGrammar
             from isElseIf in Lookahead(elseIfKw)
             from els in isElseIf
                 ? ifRef.Select(One)
-                : (from e in Kw("else") from s in seq select s).Or(Parse.Return(new Stmts()))
+                : IfAhead(Kw("else"), from e in Kw("else") from s in seq select s, Parse.Return(new Stmts()))
             select els;
         var elseBlock = ElseBranch(blockSeq);
         var elseLine = ElseBranch(lineSeq);
@@ -408,10 +417,11 @@ public sealed partial class BlitzGrammar
                 : Stmt(p, "(restore)", _ => Ex.Empty()));
 
         var deleteStatement = Simple("delete", p =>
-            (from each in Kw("each")
-             from type in Expecting(ident, "identifier")
-             select Stmt(p, $"(delete-each {type})", c => { c.ResolveType(type, p); return Ex.Empty(); }))
-            .Or(from e in expr select Stmt(p, $"(delete {e.Text})", Run([e]))));
+            IfAhead(Kw("each"),
+                from each in Kw("each")
+                from type in Expecting(ident, "identifier")
+                select Stmt(p, $"(delete-each {type})", c => { c.ResolveType(type, p); return Ex.Empty(); }),
+                from e in expr select Stmt(p, $"(delete {e.Text})", Run([e]))));
 
         var insertStatement = Simple("insert", p =>
             from a in expr

@@ -197,6 +197,26 @@ public class StatementTests
         Assert.StartsWith("m.bb(2,", ex.Message);
     }
 
+    // Errors inside an optional branch (Else, Case, Default, ElseIf, Step) are reported where they are, not as a missing terminator.
+    [Theory]
+    [InlineData("If a\n x=1\nElse\n x = )\nEndIf", "m.bb(4,6): ")]
+    [InlineData("If a Then x=1 Else x = )", "m.bb(1,24): ")]
+    [InlineData("Select k\n Case 1\n  x = )\nEnd Select", "m.bb(3,7): ")]
+    [InlineData("Select k\n Case 1\n Default\n  x = )\nEnd Select", "m.bb(4,7): ")]
+    [InlineData("If a\n x=1\nElseIf b\n x = )\nEndIf", "m.bb(4,6): ")]
+    [InlineData("If a\n x=1\nElseIf b\n x=2\nElse\n x = )\nEndIf", "m.bb(6,6): ")]
+    [InlineData("For i=1 To 2 Step )\nNext", "m.bb(1,19): ")]
+    [InlineData("Repeat\n x = )\nUntil a", "m.bb(2,6): ")]
+    public void An_error_in_an_optional_branch_reports_its_own_position(string src, string prefix) =>
+        Assert.StartsWith(prefix, Assert.Throws<BlitzCompileException>(() => ParseProgram("m.bb", src)).Message);
+
+    [Fact] public void An_error_in_an_else_body_of_an_include_reports_the_include_file()
+    {
+        var ex = Assert.Throws<BlitzCompileException>(() =>
+            ProgramLoader.LoadFromText("m.bb", "x=1\nInclude \"lib.bb\"", p => p == "lib.bb" ? "If a\n x=1\nElse\n x = )\nEndIf" : null));
+        Assert.StartsWith("lib.bb(4,6): ", ex.Message);
+    }
+
     [Fact] public void Keywords_are_not_field_names() =>
         Assert.Throws<ParseException>(() => Parsed("x = p\\next"));
 
