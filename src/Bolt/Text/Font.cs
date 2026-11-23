@@ -70,15 +70,36 @@ public sealed class Font : GraphicsResource
     }
 
     /// <summary>Loads a TrueType (.ttf) file; <paramref name="size"/> is the pixel height of a line of text.</summary>
-    public static Font Load(string path, float size)
+    public static Font Load(string path, float size) => Load(path, size, 0);
+
+    /// <summary>
+    /// Loads one face of a font file; <paramref name="faceIndex"/> picks the face inside a .ttc collection
+    /// (0 for a plain .ttf).
+    /// </summary>
+    public static Font Load(string path, float size, int faceIndex)
     {
         ArgumentNullException.ThrowIfNull(path);
+        if (faceIndex < 0)
+            throw new ArgumentOutOfRangeException(nameof(faceIndex), faceIndex, "The face index must be 0 or more.");
         if (!(size > 0))
             throw new ArgumentOutOfRangeException(nameof(size), size, "The font size must be greater than 0 pixels.");
         var fullPath = Path.GetFullPath(path);
         if (!File.Exists(fullPath))
             throw new FileNotFoundException($"Font file '{fullPath}' was not found. Check the path.", fullPath);
-        return Bake(File.ReadAllBytes(fullPath), size, path, isDefault: false);
+        return Bake(File.ReadAllBytes(fullPath), size, path, isDefault: false, faceIndex);
+    }
+
+    /// <summary>
+    /// Loads an installed font by family name (case and surrounding spaces ignored), or returns null when the family
+    /// is not installed. If the family lacks the requested style, its nearest style is used. Windows only for now.
+    /// </summary>
+    public static Font? LoadSystem(string family, float size, bool bold = false, bool italic = false)
+    {
+        ArgumentNullException.ThrowIfNull(family);
+        if (!(size > 0))
+            throw new ArgumentOutOfRangeException(nameof(size), size, "The font size must be greater than 0 pixels.");
+        var found = SystemFonts.Find(family, bold, italic);
+        return found is { } f ? Load(f.Path, size, f.FaceIndex) : null;
     }
 
     private static string NotReadable(string path) => $"'{path}' is not a TrueType font that could be read.";
@@ -87,30 +108,35 @@ public sealed class Font : GraphicsResource
     /// stb_truetype does no bounds checking, so a file that is not a font could crash the process. Check the sfnt
     /// header and that every table lies inside the file and the tables the reader needs exist.
     /// </summary>
-    private static bool LooksLikeFont(byte[] d)
+    private static bool LooksLikeFont(byte[] d, long face)
     {
-        if (d.Length < 12) return false;
-        uint magic = (uint)(d[0] << 24 | d[1] << 16 | d[2] << 8 | d[3]);
+        if (face < 0 || face + 12 > d.Length) return false;
+        uint magic = (uint)(d[face] << 24 | d[face + 1] << 16 | d[face + 2] << 8 | d[face + 3]);
         if (magic != 0x00010000 && magic != 0x74727565 /* true */ && magic != 0x4F54544F /* OTTO */) return false;
-        int count = d[4] << 8 | d[5];
-        if (count == 0 || 12 + count * 16L > d.Length) return false;
+        int count = d[face + 4] << 8 | d[face + 5];
+        if (count == 0 || face + 12 + count * 16L > d.Length) return false;
         var tags = new HashSet<string>();
         for (int i = 0; i < count; i++)
         {
-            int e = 12 + i * 16;
+            long e = face + 12 + i * 16;
             long offset = (uint)(d[e + 8] << 24 | d[e + 9] << 16 | d[e + 10] << 8 | d[e + 11]);
             long length = (uint)(d[e + 12] << 24 | d[e + 13] << 16 | d[e + 14] << 8 | d[e + 15]);
             if (offset + length > d.Length) return false;
-            tags.Add(System.Text.Encoding.ASCII.GetString(d, e, 4));
+            tags.Add(System.Text.Encoding.ASCII.GetString(d, (int)e, 4));
         }
         foreach (var required in new[] { "head", "hhea", "hmtx", "maxp", "cmap" })
             if (!tags.Contains(required)) return false;
         return tags.Contains("glyf") && tags.Contains("loca") || tags.Contains("CFF ");
     }
 
-    private static unsafe Font Bake(byte[] data, float size, string name, bool isDefault)
+    private static unsafe Font Bake(byte[] data, float size, string name, bool isDefault, int faceIndex = 0)
     {
-        if (!LooksLikeFont(data)) throw new InvalidDataException(NotReadable(name));
+        long face = FontFaceReader.FaceOffset(data, faceIndex);
+        if (face < 0 && faceIndex == 0) throw new InvalidDataException(NotReadable(name));
+        if (face < 0)
+            throw new ArgumentOutOfRangeException(nameof(faceIndex), faceIndex,
+                $"'{name}' has no face {faceIndex}. Use 0 for a plain .ttf, or a smaller index for a .ttc collection.");
+        if (!LooksLikeFont(data, face)) throw new InvalidDataException(NotReadable(name));
         var glyphs = new Dictionary<char, Glyph>();
         var bitmaps = new List<(char C, byte[] Pixels, int W, int H, Vector2 Offset, float Advance)>();
         float lineHeight;
@@ -119,7 +145,7 @@ public sealed class Font : GraphicsResource
             var info = new StbTrueType.stbtt_fontinfo();
             fixed (byte* p = data)
             {
-                if (StbTrueType.stbtt_InitFont(info, p, 0) == 0) throw new InvalidDataException(NotReadable(name));
+                if (StbTrueType.stbtt_InitFont(info, p, (int)face) == 0) throw new InvalidDataException(NotReadable(name));
                 float scale = StbTrueType.stbtt_ScaleForPixelHeight(info, size);
                 int ascent, descent, lineGap;
                 StbTrueType.stbtt_GetFontVMetrics(info, &ascent, &descent, &lineGap);

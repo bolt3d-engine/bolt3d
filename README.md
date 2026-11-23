@@ -33,3 +33,12 @@ dotnet test tests/Bolt.SmokeTests
 
 `Bolt.Tests` are unit tests and need no GPU. `Bolt.SmokeTests` open small windows on screen, draw with OpenGL 3.3
 and read the pixels back, so they need a desktop session and a graphics driver.
+
+## System fonts
+
+`Font.LoadSystem("Arial", 24, bold: true, italic: false)` loads an installed font by family name, or returns null when
+the family is not installed. Case and surrounding spaces in the name are ignored. If the family lacks the requested
+style (bold italic of a family that only has regular), the nearest style is used, preferring regular.
+`SystemFonts.Find` returns the matching file and `SystemFonts.All` lists every installed face; `Font.Load(path, size,
+faceIndex)` loads one face of a `.ttc` collection. The font folders are scanned once, on first use, reading only the
+font headers (about 40 ms for 600 faces); unreadable files are skipped. Windows only for now: elsewhere nothing is found.
