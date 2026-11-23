@@ -1,7 +1,8 @@
-# Corpus files that do not load and bind, with the kind of failure. Format: path | kind | reason
+# Corpus files that do not load and bind, with the kind of failure. Format: path | kind | line,col | message | reason
 # kind a = command missing from the runtime symbol table (userlib/DLL or BlitzPlus-only command)
 # kind b = file Blitz3D itself rejects
-# The corpus test asserts that the set of failing files equals this list.
-_release/help/commands/3d_examples/LoadTerrain.bb | b | Help-file title, not code: line 1 "LoadTerrain Example" is a call; line 2 starts with "-----". parser.cpp parseStmtSeq stops at the "-" token and Parser::parse then reports exp("end-of-file"), same position (2,1).
-_release/samples/RobHutchinson/CraftFlare/CraftFlare.bb | b | Line 98 "Function CreateNewFlame(object,...)": "Object" is a keyword token (toker.cpp alphaTokes["Object"]=OBJECT) and parseVarDecl calls parseIdent, which requires token IDENT, so Blitz3D reports "Expecting identifier".
-_release/samples/mak/anim/makbot/MAK-sfx.bb | b | Line 42 "AnimateEntity mak,1,.25": no such command in any rtSym in bbruntime and no userlib declaration anywhere in the tree (the Blitz3D command is Animate); CallNode::semant gives "Function 'animateentity' not found".
+# line,col and message are the expected error (its position in the file the error is in, and its text without the position).
+# The corpus test asserts that the failing files, their error positions and their messages equal this list.
+_release/help/commands/3d_examples/LoadTerrain.bb | b | 2,1 | Expecting end-of-file | Help-file title, not code: line 1 "LoadTerrain Example" is a call; line 2 starts with "-----". parser.cpp parseStmtSeq stops at the "-" token and Parser::parse then reports exp("end-of-file"), same position (2,1).
+_release/samples/RobHutchinson/CraftFlare/CraftFlare.bb | b | 98,25 | Expecting identifier | Line 98 "Function CreateNewFlame(object,...)": "Object" is a keyword token (toker.cpp alphaTokes["Object"]=OBJECT) and parseVarDecl calls parseIdent, which requires token IDENT, so Blitz3D reports "Expecting identifier" at the same place.
+_release/samples/mak/anim/makbot/MAK-sfx.bb | b | 42,1 | Function 'animateentity' not found | Line 42 "AnimateEntity mak,1,.25": no such command in any rtSym in bbruntime and no userlib declaration anywhere in the tree (the Blitz3D command is Animate); CallNode::semant gives "Function 'animateentity' not found".
