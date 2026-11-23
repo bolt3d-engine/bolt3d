@@ -155,13 +155,21 @@ public sealed partial class BlitzGrammar
 
     Parser<IReadOnlyList<Deferred>> BuildProgram()
     {
-        var expr = Expression;
+        // parseExpr( false ): an expression is required here; parseExpr( true ): it may be absent (then nothing is read).
+        var expr = Must(Expression, "expression");
+        var optionalExpr = Expression;
         var comma = Sym(',');
-        var exprList = expr.DelimitedBy(comma).Select(l => l.ToList());
-        var exprListOpt = expr.DelimitedBy(comma).Optional().Select(o => o.IsDefined ? o.Get().ToList() : []);
-        var parenArgs = from open in Sym('(') from list in exprListOpt from close in Sym(')') select list;
-        var nameTag = Lexical.Token(from n in Lexical.Identifier from t in Lexical.Tag select (Name: n, Tag: t));
-        var ident = Lexical.Token(Lexical.Identifier);
+        var exprListOpt = ExprSeq(Expression);
+        Parser<List<Deferred>> NonEmpty(Parser<List<Deferred>> list, string what) => input =>
+        {
+            var result = list(input);
+            return result.Value.Count > 0
+                ? result
+                : throw new BlitzCompileException("Expecting " + what, new SourcePosition(file, input.Line, input.Column));
+        };
+        var parenArgs = from open in Sym('(') from list in exprListOpt from close in Must(Sym(')'), "')'") select list;
+        var nameTag = Expecting(Lexical.Token(from n in Lexical.Identifier from t in Lexical.Tag select (Name: n, Tag: t)), "identifier");
+        var ident = Expecting(Lexical.Token(Lexical.Identifier), "identifier");
         var variable = Variable;
 
         // Program level allows everything; blocks (function bodies, If, loops) reject the program-only keywords.
@@ -242,23 +250,45 @@ public sealed partial class BlitzGrammar
             select One(Stmt(p, $"(label {name})", _ => Ex.Empty(), new LabelDeclaration(name)));
 
         // ----- lists of names: Dim, Local, Global, Const, Read -----
-        Parser<Stmts> Listed(string keyword, Parser<Func<SourcePosition, Deferred>> item) =>
-            from p in here
-            from kw in Kw(keyword)
-            from first in item
-            from rest in (from c in comma from q in here from f in item select f(q)).Many()
-            select new Stmts { first(p) }.Concat(rest).ToList();
+        // After a ',' another item is required: its own error is the error (a Sprache Many would stop there and drop it).
+        Parser<Stmts> Listed(string keyword, Parser<Func<SourcePosition, Deferred>> item)
+        {
+            var head = from p in here from kw in Kw(keyword) from first in item select first(p);
+            var next = from c in comma from q in here from f in item select f(q);
+            return input =>
+            {
+                var result = head(input);
+                if (!result.WasSuccessful) return Result.Failure<Stmts>(result.Remainder, result.Message, result.Expectations);
+                var list = new Stmts();
+                while (true)
+                {
+                    list.Add(result.Value);
+                    input = result.Remainder;
+                    if (!comma(input).WasSuccessful) return Result.Success(list, input);
+                    result = next(input);
+                    if (!result.WasSuccessful) return Result.Failure<Stmts>(result.Remainder, result.Message, result.Expectations);
+                }
+            };
+        }
 
-        var vector = from open in Sym('[') from size in expr from close in Sym(']') select size;
+        // parseVarDecl: '[' expression sequence ']' with exactly one expression, else "Expecting ']'".
+        var vector = from open in Sym('[')
+                     from sizes in exprListOpt
+                     from close in Must(Sym(']').Where(_ => sizes.Count == 1), "']'")
+                     select sizes[0];
         var initialiser = from eq in Sym('=') from value in expr select value;
 
+        // parseArrayDecl: an optional expression sequence, then ')' is required, then at least one dimension.
         var dimItem =
             from n in nameTag
             from open in Expecting(Sym('('), "'('")
-            from dims in exprList
-            from close in Expecting(Sym(')'), "')'")
-            select (Func<SourcePosition, Deferred>)(p =>
-                Stmt(p, $"(dim {n.Name}{Args(dims)})", Run(dims), new DimDeclaration(n.Name, n.Tag, dims.Count)));
+            from dims in exprListOpt
+            from at in here
+            from close in Must(Sym(')'), "')'")
+            select dims.Count == 0
+                ? throw new BlitzCompileException("can't have a 0 dimensional array", at)
+                : (Func<SourcePosition, Deferred>)(p =>
+                    Stmt(p, $"(dim {n.Name}{Args(dims)})", Run(dims), new DimDeclaration(n.Name, n.Tag, dims.Count)));
 
         Parser<Func<SourcePosition, Deferred>> VarItem(string kind, bool declareLocal, Func<string, TypeTag, Declaration?> declaration)
         {
@@ -337,7 +367,7 @@ public sealed partial class BlitzGrammar
         var caseClause =
             from skip in Skip(colons: true, newlines: true)
             from kw in Kw("case")
-            from values in Expecting(exprList, "expression sequence")
+            from values in NonEmpty(exprListOpt, "expression sequence")
             from body in blockSeq
             select (Values: values, Body: body);
         var caseStarts = from skip in Skip(true, true) from b in Lookahead(Kw("case")) select b;
@@ -408,7 +438,7 @@ public sealed partial class BlitzGrammar
         var exitStatement = Simple("exit", p => Parse.Return(Stmt(p, "(exit)", _ => Ex.Empty())));
 
         var returnStatement = Simple("return", p =>
-            from value in expr.Optional()
+            from value in optionalExpr.Optional()
             select value.IsDefined
                 ? Stmt(p, $"(return {value.Get().Text})", Run([value.Get()]))
                 : Stmt(p, "(return)", _ => Ex.Empty()));
@@ -442,7 +472,7 @@ public sealed partial class BlitzGrammar
                 : expandInclude(path, p).ToList();
 
         var dataStatement = Simple("data", p =>
-            from values in exprList
+            from values in NonEmpty(exprListOpt, "expression")
             select Stmt(p, $"(data{Args(values)})", Run(values), new DataDeclaration(values)));
 
         // ----- Function and Type (program level only) -----
@@ -453,13 +483,20 @@ public sealed partial class BlitzGrammar
             select (Text: value.IsDefined ? $"({n.Name}{n.Tag} {value.Get().Text})" : n.Name + n.Tag,
                     Decl: new ParameterDeclaration(n.Name, n.Tag, value.GetOrDefault(), p));
 
+        // parseFuncDecl: unless ')' follows '(', parameters separated by ',', each one required.
+        var requiredParameter = Must(parameter, "identifier");
+        Parser<List<(string Text, ParameterDeclaration Decl)>> parameterList =
+            from first in requiredParameter
+            from rest in (from c in comma from x in requiredParameter select x).Many()
+            select new[] { first }.Concat(rest).ToList();
+
         var functionStatement =
             from p in here
             from kw in Kw("function")
             from n in nameTag
             from open in Expecting(Sym('('), "'('")
-            from parameters in parameter.DelimitedBy(comma).Optional().Select(o => o.IsDefined ? o.Get().ToList() : [])
-            from close in Expecting(Sym(')'), "')'")
+            from parameters in IfAhead(Sym(')'), Parse.Return(new List<(string Text, ParameterDeclaration Decl)>()), parameterList)
+            from close in Must(Sym(')'), "')'")
             from body in blockSeq
             from end in Term("end function", "'End Function'")
             select One(Stmt(p, $"(function {n.Name} ({string.Join(" ", parameters.Select(x => x.Text))}) {SeqText(body)})",
@@ -475,8 +512,9 @@ public sealed partial class BlitzGrammar
         var fieldLine =
             from skip in Skip(false, true)
             from kw in Kw("field")
-            from fields in field.DelimitedBy(comma)
-            select fields.ToList();
+            from first in Must(field, "identifier")
+            from rest in (from c in comma from f in Must(field, "identifier") select f).Many()
+            select new[] { first }.Concat(rest).ToList();
         var fieldStarts = from skip in Skip(false, true) from b in Lookahead(Kw("field")) select b;
 
         var typeStatement =

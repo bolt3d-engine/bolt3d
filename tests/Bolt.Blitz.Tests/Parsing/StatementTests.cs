@@ -242,7 +242,7 @@ public class StatementTests
     }
 
     [Fact] public void Keywords_are_not_field_names() =>
-        Assert.Throws<ParseException>(() => Parsed("x = p\\next"));
+        Assert.Equal("m.bb(1,7): Expecting identifier", Assert.Throws<BlitzCompileException>(() => Parsed("x = p\\next")).Message);
 
     [Fact] public void Statements_start_at_their_one_based_position_in_their_file()
     {

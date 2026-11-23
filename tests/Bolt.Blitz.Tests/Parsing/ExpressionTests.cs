@@ -92,11 +92,20 @@ public class ExpressionTests
     [InlineData("", null)]
     public void Expression_text(string src, string? expected)
     {
-        var result = Try(src);
         if (expected is null)
-            Assert.False(result.WasSuccessful, "expected a parse failure but got " + (result.WasSuccessful ? result.Value.Text : ""));
+        {
+            // Either nothing parses here, or something required after an operator, bracket or keyword is missing,
+            // which is a compile error at once.
+            IResult<Deferred>? result = null;
+            var error = Record.Exception(() => result = Try(src));
+            if (error is null)
+                Assert.False(result!.WasSuccessful, "expected a parse failure but got " + (result.WasSuccessful ? result.Value.Text : ""));
+            else
+                Assert.IsType<BlitzCompileException>(error);
+        }
         else
         {
+            var result = Try(src);
             Assert.True(result.WasSuccessful, result.ToString());
             Assert.Equal(expected, result.Value.Text);
         }
