@@ -1,0 +1,105 @@
+namespace Bolt.Blitz;
+
+/// <summary>What AppTitle sets; the host shows it.</summary>
+public sealed class AppState
+{
+    public string Title { get; set; } = "";
+    public string ClosePrompt { get; set; } = "";
+}
+
+/// <summary>A periodic timer (gxtimer.cpp): ticks every 1000/hertz ms from its creation.</summary>
+internal sealed class BlitzTimer(int start, int period)
+{
+    int ticksGet;
+
+    int TicksPut(int now) => (now - start) / period;
+
+    /// <summary>Waits through the host until a tick is pending, then returns the ticks since the last wait.</summary>
+    public int Wait(IBlitzHost host)
+    {
+        while (TicksPut(host.MilliSecs) == ticksGet)
+            host.Delay(Math.Max(1, start + (ticksGet + 1) * period - host.MilliSecs));
+        var put = TicksPut(host.MilliSecs);
+        var n = put - ticksGet;
+        ticksGet = put;
+        return n;
+    }
+}
+
+/// <summary>The system, time and timer commands of bbruntime.cpp.</summary>
+[BlitzCommands]
+public static class SystemCommands
+{
+    // Blitz passes raw pointers; a stale one is undefined behaviour there and a memory access violation in practice.
+    const string BadTimer = "Memory access violation";
+
+    [BlitzCommand] public static int MilliSecs(BlitzRuntime runtime) => runtime.Host.MilliSecs;
+    [BlitzCommand] public static void Delay(BlitzRuntime runtime, int millisecs) => runtime.Host.Delay(millisecs);
+
+    [BlitzCommand] public static int CreateTimer(BlitzRuntime runtime, int hertz)
+    {
+        if (hertz <= 0)
+            throw new BlitzRuntimeException("Timer frequency must be positive");
+        var period = Math.Max(1, 1000 / hertz);
+        return runtime.State<HandleTable>().Add(new BlitzTimer(runtime.Host.MilliSecs, period));
+    }
+
+    [BlitzCommand] public static int WaitTimer(BlitzRuntime runtime, int timer) =>
+        runtime.State<HandleTable>().Get<BlitzTimer>(timer, BadTimer).Wait(runtime.Host);
+
+    [BlitzCommand] public static void FreeTimer(BlitzRuntime runtime, int timer)
+    {
+        var handles = runtime.State<HandleTable>();
+        if (handles.TryGet<BlitzTimer>(timer, out _))
+            handles.Remove(timer);                          // gxRuntime::freeTimer ignores timers it does not know
+    }
+
+    [BlitzCommand] public static string CommandLine(BlitzRuntime runtime) => runtime.Options.CommandLine;
+
+    [BlitzCommand] public static void AppTitle(BlitzRuntime runtime, string title, string close_prompt = "")
+    {
+        var app = runtime.State<AppState>();
+        app.Title = title;
+        app.ClosePrompt = close_prompt;
+    }
+
+    [BlitzCommand] public static void RuntimeError(BlitzRuntime runtime, string message) =>
+        throw new BlitzRuntimeException(message.Length > 255 ? message[..255] : message);
+
+    [BlitzCommand] public static string SystemProperty(string property)
+    {
+        static string Dir(string path) => path.Length > 0 && path[^1] != '\\' ? path + "\\" : path;
+        switch (property.ToLowerInvariant())
+        {
+            case "cpu": return "Intel";
+            case "os":
+                var v = Environment.OSVersion.Version;
+                return (v.Major, v.Minor) switch
+                {
+                    (5, 0) => "Windows 2000",
+                    (5, 1) => "Windows XP",
+                    (5, 2) => "Windows Server 2003",
+                    (6, 0) => "Windows Vista",
+                    (6, 1) => "Windows 7",
+                    _ => "",
+                };
+            case "appdir": return Dir(AppContext.BaseDirectory.Replace('/', '\\'));
+            case "windowsdir": return Dir(Environment.GetEnvironmentVariable("SystemRoot") ?? "");
+            case "systemdir": return Dir(Environment.SystemDirectory);
+            case "tempdir": return Dir(Path.GetTempPath().Replace('/', '\\'));
+            default: return "";                              // handles of DirectX objects and windows: none here
+        }
+    }
+
+    [BlitzCommand] public static string GetEnv(string env_var) =>
+        env_var.Length == 0 ? "" : Environment.GetEnvironmentVariable(env_var) ?? "";
+
+    [BlitzCommand] public static void SetEnv(string env_var, string value)
+    {
+        if (env_var.Length > 0 && !env_var.Contains('='))
+            Environment.SetEnvironmentVariable(env_var, value.Length == 0 ? null : value);
+    }
+
+    [BlitzCommand] public static int ExecFile(string command) =>
+        throw new BlitzRuntimeException("ExecFile is not supported");
+}
