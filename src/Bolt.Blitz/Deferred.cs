@@ -1,0 +1,66 @@
+using System.Linq.Expressions;
+using Sprache;
+
+namespace Bolt.Blitz;
+
+/// <summary>A parsed construct whose expression is built later, once names can be resolved.</summary>
+public sealed class Deferred : IPositionAware<Deferred>
+{
+    readonly Func<Context, Expression> build;
+    readonly string file = "";
+    readonly int line;
+    readonly int column;
+
+    public Deferred(string text, Func<Context, Expression> build, Declaration? declaration = null)
+    {
+        Text = text;
+        this.build = build;
+        Declaration = declaration;
+    }
+
+    Deferred(Deferred source, string file, int line, int column)
+    {
+        Text = source.Text;
+        build = source.build;
+        Declaration = source.Declaration;
+        this.file = file;
+        this.line = line;
+        this.column = column;
+    }
+
+    /// <summary>S-expression form of the construct, names lower-cased.</summary>
+    public string Text { get; }
+
+    public SourcePosition Position => new(file, line, column);
+
+    public Declaration? Declaration { get; }
+
+    /// <summary>Runs the builder; exceptions pass through unchanged.</summary>
+    public Expression Build(Context context) => build(context);
+
+    public Deferred SetPos(Position startPos, int length) => new(this, file, startPos.Line, startPos.Column);
+
+    internal Deferred WithFile(string newFile) => new(this, newFile, line, column);
+}
+
+public abstract record Declaration;
+
+public sealed record ParameterDeclaration(string Name, TypeTag Tag, Deferred? Default);
+
+public sealed record FunctionDeclaration(string Name, TypeTag Tag, IReadOnlyList<ParameterDeclaration> Parameters, IReadOnlyList<Deferred> Body) : Declaration;
+
+public sealed record FieldDeclaration(string Name, TypeTag Tag, Deferred? VectorSize);
+
+public sealed record TypeDeclaration(string Name, IReadOnlyList<FieldDeclaration> Fields) : Declaration;
+
+public sealed record DimDeclaration(string Name, TypeTag Tag, int Rank) : Declaration;
+
+public sealed record LabelDeclaration(string Name) : Declaration;
+
+public sealed record ConstDeclaration(string Name, TypeTag Tag, Deferred Value) : Declaration;
+
+public sealed record GlobalDeclaration(string Name, TypeTag Tag) : Declaration;
+
+public sealed record DataDeclaration(IReadOnlyList<Deferred> Values) : Declaration;
+
+public sealed record IncludeDeclaration(string Path) : Declaration;
