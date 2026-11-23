@@ -48,6 +48,22 @@ public class ProgramBinderTests
         Assert.Equal(new[] { "cls", "flip" }, b.CommandsUsed.OrderBy(x => x));
     }
 
+    // stmtnode.cpp DimNode::semant: dimensioning an existing array again is a re-dimension, allowed
+    // when the number of dimensions and the element type agree (wing_ring: Dim greyscale in main and in a function).
+    [Fact]
+    public void Dim_again_with_the_same_rank_and_type_is_allowed()
+    {
+        Bind("Dim g(0,0)\nFunction F()\n Dim g(5,5)\nEnd Function");
+        Bind("Dim g$(3)\nDim g$(9)\nDim g(4)");
+    }
+
+    [Theory]
+    [InlineData("Dim g(1)\nDim g(1,1)")]
+    [InlineData("Dim g#(1)\nDim g%(1)")]
+    [InlineData("Dim g$(1)\nDim g#(1)")]
+    public void Dim_again_with_another_rank_or_type_is_a_duplicate(string src) =>
+        Assert.Contains("Duplicate", Assert.Throws<BlitzCompileException>(() => Bind(src)).Message);
+
     [Theory]
     [InlineData("Goto nowhere", "Label 'nowhere' not found")]
     [InlineData("x = Missing(1)", "Function 'missing' not found")]

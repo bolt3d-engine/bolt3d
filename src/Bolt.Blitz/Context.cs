@@ -117,8 +117,15 @@ public sealed class Context
 
     public void DeclareArray(ArraySymbol array, SourcePosition position)
     {
-        if (!program.arrays.TryAdd(array.Name, array))
-            throw new BlitzCompileException("Duplicate variable name", position);
+        if (program.arrays.TryGetValue(array.Name, out var existing))
+        {
+            // Blitz3D (DimNode::semant): Dim of an existing array re-dimensions it; same rank and element type required.
+            var sameType = array.Tag.Kind == BlitzKind.Unspecified || Normalize(array.Tag) == Normalize(existing.Tag);
+            if (existing.Rank != array.Rank || !sameType)
+                throw new BlitzCompileException("Duplicate identifier", position);
+            return;
+        }
+        program.arrays.Add(array.Name, array);
     }
 
     public void DeclareType(TypeSymbol type, SourcePosition position)
