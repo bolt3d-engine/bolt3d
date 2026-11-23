@@ -10,6 +10,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Commands\blitz3d-commands.txt" LogicalName="Bolt.Blitz.blitz3d-commands.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Sprache" Version="2.3.1" />
   </ItemGroup>
 

@@ -1,0 +1,15 @@
+namespace Bolt.Blitz;
+
+/// <summary>An error raised by the running Blitz program (as opposed to a compile error).</summary>
+public class BlitzRuntimeException : Exception
+{
+    public BlitzRuntimeException(string blitzMessage) : base(blitzMessage) => BlitzMessage = blitzMessage;
+
+    /// <summary>The text Blitz3D would show, e.g. "Array index out of bounds".</summary>
+    public string BlitzMessage { get; }
+
+    public SourcePosition? Position { get; internal set; }
+
+    /// <summary>"file.bb(12): text", or just the text when the position is not known.</summary>
+    public override string Message => Position is { } p ? $"{p.File}({p.Line}): {BlitzMessage}" : BlitzMessage;
+}

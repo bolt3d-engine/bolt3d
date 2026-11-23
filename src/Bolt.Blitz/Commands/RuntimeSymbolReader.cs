@@ -68,23 +68,27 @@ public static partial class RuntimeSymbolReader
         return new CommandSignature(name, ret, parameters);
     }
 
-    /// <summary>Every public rtSym("...") in the *.cpp files of the directory; names starting with _ are internal and skipped.</summary>
-    public static CommandTable ReadFrom(string bbruntimeDirectory)
+    /// <summary>Every public rtSym("...") string in the *.cpp files of the directory, unescaped, in file order;
+    /// names starting with _ are internal and skipped.</summary>
+    public static IReadOnlyList<string> ReadSymbols(string bbruntimeDirectory)
     {
-        var found = new List<CommandSignature>();
+        var found = new List<string>();
         foreach (var file in Directory.EnumerateFiles(bbruntimeDirectory, "*.cpp").Order(StringComparer.Ordinal))
         {
             var text = File.ReadAllText(file, Encoding.Latin1);
             foreach (Match m in SymbolCall().Matches(text))
             {
                 var symbol = Unescape(m.Groups[1].Value);
-                if (symbol.StartsWith('_'))
-                    continue;
-                found.Add(Parse(symbol));
+                if (!symbol.StartsWith('_'))
+                    found.Add(symbol);
             }
         }
-        return new CommandTable(found);
+        return found;
     }
+
+    /// <summary>Every public rtSym("...") in the *.cpp files of the directory; names starting with _ are internal and skipped.</summary>
+    public static CommandTable ReadFrom(string bbruntimeDirectory) =>
+        new(ReadSymbols(bbruntimeDirectory).Select(Parse));
 
     static string Unescape(string s) => s.Contains('\\') ? Regex.Replace(s, @"\\(.)", "$1") : s;
 }
