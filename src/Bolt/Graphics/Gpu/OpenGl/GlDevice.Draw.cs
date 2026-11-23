@@ -1,4 +1,4 @@
-﻿using Silk.NET.OpenGL;
+using Silk.NET.OpenGL;
 
 namespace Bolt.Graphics.Gpu.OpenGl;
 
