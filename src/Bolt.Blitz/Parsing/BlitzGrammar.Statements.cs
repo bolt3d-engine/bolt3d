@@ -404,7 +404,7 @@ public sealed partial class BlitzGrammar
         var restoreStatement = Simple("restore", p =>
             from label in ident.Optional()
             select label.IsDefined
-                ? Stmt(p, $"(restore {label.Get()})", c => { c.ResolveLabel(label.Get(), p); return Ex.Empty(); })
+                ? Stmt(p, $"(restore {label.Get()})", c => { c.ResolveDataLabel(label.Get(), p); return Ex.Empty(); })
                 : Stmt(p, "(restore)", _ => Ex.Empty()));
 
         var deleteStatement = Simple("delete", p =>

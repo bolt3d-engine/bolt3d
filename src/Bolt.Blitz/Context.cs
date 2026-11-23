@@ -172,4 +172,7 @@ public sealed class Context
         labels.TryGetValue(name, out var label)
             ? label
             : throw new BlitzCompileException($"Label '{name.ToLowerInvariant()}' not found", position);
+
+    /// <summary>A Restore label: always a main-program label, from any scope (Blitz3D RestoreNode::semant).</summary>
+    public LabelSymbol ResolveDataLabel(string name, SourcePosition position) => program.ResolveLabel(name, position);
 }

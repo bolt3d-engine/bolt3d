@@ -84,6 +84,22 @@ public class ProgramBinderTests
         Assert.Contains("Label 'top' not found",
             Assert.Throws<BlitzCompileException>(() => Bind(".top\nFunction F()\n Goto top\nEnd Function")).Message);
 
+    // stmtnode.cpp RestoreNode::semant: "if( e->level>0 ) e=e->globals;" - Restore always names a main-program label.
+    [Fact]
+    public void Restore_inside_a_function_finds_a_main_program_label() =>
+        Bind("Data 1\n.lvl2\nData 2\nFunction Load()\n Restore lvl2\nEnd Function");
+
+    [Fact]
+    public void Restore_of_a_function_local_label_is_not_found()
+    {
+        var ex = Assert.Throws<BlitzCompileException>(() => Bind("Function Load()\n .here\n Restore here\nEnd Function"));
+        Assert.Equal("m.bb(3,2): Label 'here' not found", ex.Message);
+    }
+
+    [Fact]
+    public void Restore_without_a_label_binds_inside_a_function() =>
+        Bind("Function Load()\n Restore\nEnd Function");
+
     [Fact]
     public void Labels_nested_in_blocks_are_registered_before_any_jump()
     {
