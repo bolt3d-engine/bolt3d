@@ -1,0 +1,273 @@
+﻿using System.Diagnostics;
+using System.Numerics;
+using Bolt.Graphics.Gpu.OpenGl;
+using Silk.NET.Input;
+using Silk.NET.Maths;
+using Silk.NET.OpenGL;
+using Silk.NET.Windowing;
+using SilkWindow = Silk.NET.Windowing.Window;
+
+namespace Bolt;
+
+/// <summary>
+/// A window with an OpenGL context, a frame loop and polled input. The first window also creates the process-wide
+/// graphics device; resources outlive any one window.
+/// </summary>
+public sealed class Window : IDisposable
+{
+    private static readonly GraphicsAPI Api =
+        new(ContextAPI.OpenGL, ContextProfile.Core, ContextFlags.ForwardCompatible, new APIVersion(3, 3));
+
+    // The device and its hidden context live until process exit.
+    private static IWindow? s_hidden;
+    private static GlDevice? s_device;
+    private static Window? s_current;   // the window whose context is current, if any
+
+    private readonly IWindow _window;
+    private readonly SilkInput _input;
+    private readonly Batcher _batcher;
+    private readonly Frame _frame;
+    private readonly FrameClock _clock = new();
+    private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
+    private bool _vsync;
+    private int _targetFps;
+    private double _lastFrameEnd;
+    private bool _frameOpen, _closeRequested, _disposed;
+
+    public Window(int width, int height, string title, bool vsync = true, bool resizable = false)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        ArgumentNullException.ThrowIfNull(title);
+        var device = EnsureDevice();
+
+        var options = WindowOptions.Default with
+        {
+            Size = new Vector2D<int>(width, height),
+            Title = title,
+            API = Api,
+            VSync = vsync,
+            WindowBorder = resizable ? WindowBorder.Resizable : WindowBorder.Fixed,
+            SharedContext = s_hidden!.GLContext,
+            PreferredDepthBufferBits = 24,
+            PreferredStencilBufferBits = 8,
+            ShouldSwapAutomatically = false,
+            IsEventDriven = false,
+        };
+        _window = SilkWindow.Create(options);
+        _window.Initialize();   // creates the context and makes it current
+        s_current = this;
+        device.ContextChanged(_window);
+        _vsync = vsync;
+        _window.GLContext!.SwapInterval(vsync ? 1 : 0);
+
+        _batcher = new Batcher(device);
+        _frame = new Frame(device, _batcher, EndFrame);
+        _input = new SilkInput(_window.CreateInput(), Keyboard, Mouse, PixelScale);
+        Gamepads = _input.Gamepads;
+        _window.FramebufferResize += size => Resized?.Invoke(size.X, size.Y);
+
+        // Input and size are valid before the first frame.
+        _window.DoEvents();
+        _input.UpdateConnections();
+    }
+
+    private static GlDevice EnsureDevice()
+    {
+        if (s_device != null)
+        {
+            GraphicsDevice.CheckThread();
+            return s_device;
+        }
+        var hidden = SilkWindow.Create(WindowOptions.Default with
+        {
+            Size = new Vector2D<int>(16, 16),
+            Title = "Bolt device",
+            API = Api,
+            IsVisible = false,
+            VSync = false,
+            ShouldSwapAutomatically = false,
+        });
+        hidden.Initialize();
+        var device = new GlDevice(GL.GetApi(hidden));
+        device.ContextChanged(hidden);
+        s_hidden = hidden;
+        s_device = device;
+        GraphicsDevice.Set(device);
+        return device;
+    }
+
+    /// <summary>False after the close button, <see cref="Close"/> or <see cref="Dispose"/>.</summary>
+    public bool IsOpen => !_disposed && !_closeRequested && !_window.IsClosing;
+
+    /// <summary>Asks the window to close: <see cref="IsOpen"/> becomes false. Dispose it to destroy it.</summary>
+    public void Close()
+    {
+        if (_disposed) return;
+        _closeRequested = true;
+        _window.IsClosing = true;
+    }
+
+    public string Title
+    {
+        get => _window.Title;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _window.Title = value;
+        }
+    }
+
+    /// <summary>Framebuffer width in physical pixels; 0 while minimised.</summary>
+    public int Width => _disposed ? 0 : _window.FramebufferSize.X;
+
+    /// <summary>Framebuffer height in physical pixels; 0 while minimised.</summary>
+    public int Height => _disposed ? 0 : _window.FramebufferSize.Y;
+
+    public bool VSync
+    {
+        get => _vsync;
+        set
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_vsync == value) return;
+            MakeCurrent();
+            _window.GLContext!.SwapInterval(value ? 1 : 0);
+            _window.VSync = value;
+            _vsync = value;
+        }
+    }
+
+    /// <summary>0 means no limit; otherwise ending a frame waits so frames are no more frequent than this.</summary>
+    public int TargetFps
+    {
+        get => _targetFps;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _targetFps = value;
+        }
+    }
+
+    /// <summary>Seconds the last frame took, at most 0.25; 0 in the first frame.</summary>
+    public float DeltaTime => _clock.DeltaTime;
+
+    /// <summary>Seconds since the first frame ended.</summary>
+    public double Time => _clock.Time;
+
+    /// <summary>Frames presented in the last whole second.</summary>
+    public int Fps => _clock.Fps;
+
+    public Keyboard Keyboard { get; } = new();
+
+    public Mouse Mouse { get; } = new();
+
+    /// <summary>One entry per platform gamepad slot; check <see cref="Gamepad.IsConnected"/>.</summary>
+    public IReadOnlyList<Gamepad> Gamepads { get; }
+
+    /// <summary>Raised with the new framebuffer width and height in physical pixels.</summary>
+    public event Action<int, int>? Resized;
+
+    /// <summary>Begins a frame without clearing. Dispose the frame to present it.</summary>
+    public Frame BeginFrame() => Begin(null);
+
+    /// <summary>Begins a frame cleared to <paramref name="clear"/>. Dispose the frame to present it.</summary>
+    public Frame BeginFrame(Color clear) => Begin(clear);
+
+    private Frame Begin(Color? clear)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_frameOpen)
+            throw new InvalidOperationException("The previous frame is still open. Dispose it before beginning another.");
+        MakeCurrent();
+        var size = _window.FramebufferSize;
+        _frameOpen = true;
+        try
+        {
+            _frame.Begin(size.X, size.Y, clear);
+        }
+        catch
+        {
+            _frameOpen = false;
+            throw;
+        }
+        return _frame;
+    }
+
+    private void EndFrame()
+    {
+        if (_disposed) return;
+        _frameOpen = false;
+        if (_frame.Width > 0 && _frame.Height > 0) _window.GLContext!.SwapBuffers();
+        GraphicsDevice.DrainLeaks();
+        HoldTargetFps();
+        _lastFrameEnd = _stopwatch.Elapsed.TotalSeconds;
+        _clock.Tick(_lastFrameEnd);
+        _input.Advance();
+        _window.DoEvents();
+        _input.UpdateConnections();
+    }
+
+    private void HoldTargetFps()
+    {
+        if (_targetFps <= 0) return;
+        double due = _lastFrameEnd + 1.0 / _targetFps;
+        while (true)
+        {
+            double remaining = due - _stopwatch.Elapsed.TotalSeconds;
+            if (remaining <= 0) return;
+            if (remaining > 0.002) Thread.Sleep(1);
+            else Thread.SpinWait(64);
+        }
+    }
+
+    /// <summary>Makes this window's context current if another one is.</summary>
+    private void MakeCurrent()
+    {
+        if (ReferenceEquals(s_current, this)) return;
+        _window.MakeCurrent();
+        s_current = this;
+        s_device!.ContextChanged(_window);
+    }
+
+    private Vector2 PixelScale()
+    {
+        var size = _window.Size;
+        var framebuffer = _window.FramebufferSize;
+        if (size.X <= 0 || size.Y <= 0 || framebuffer.X <= 0 || framebuffer.Y <= 0) return Vector2.One;
+        return new Vector2((float)framebuffer.X / size.X, (float)framebuffer.Y / size.Y);
+    }
+
+    /// <summary>Minimises the window (for tests).</summary>
+    internal void Minimize()
+    {
+        _window.WindowState = WindowState.Minimized;
+        _window.DoEvents();
+    }
+
+    /// <summary>Restores a minimised window (for tests).</summary>
+    internal void Restore()
+    {
+        _window.WindowState = WindowState.Normal;
+        _window.DoEvents();
+    }
+
+    /// <summary>Destroys the window and its context. The graphics device and every resource stay alive.</summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        if (_frameOpen) _frame.Dispose();   // ends (and presents) the open frame so disposing it later is a no-op
+        MakeCurrent();
+        _disposed = true;
+        _batcher.Dispose();
+        s_device!.ContextClosed(_window);
+        _input.Dispose();
+        _window.Dispose();
+        // Leave the device's own context current so resources can still be created and freed.
+        var hidden = s_hidden!;
+        hidden.MakeCurrent();
+        s_device.ContextChanged(hidden);
+        s_current = null;
+    }
+}

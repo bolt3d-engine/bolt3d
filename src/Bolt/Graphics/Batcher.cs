@@ -1,4 +1,4 @@
-using System.Numerics;
+﻿using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Bolt.Graphics.Gpu;
@@ -67,6 +67,7 @@ internal sealed unsafe class Batcher : IDisposable
     /// </remarks>
     public void SetProjection(int width, int height)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         var m = new Matrix4x4(
             2f / width, 0, 0, 0,
             0, -2f / height, 0, 0,
