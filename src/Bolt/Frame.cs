@@ -6,6 +6,7 @@ namespace Bolt;
 /// <summary>
 /// The drawing surface for one frame. Shapes and textures are batched; <see cref="Draw"/> issues raw geometry.
 /// All coordinates are physical pixels, origin top-left, Y down. A frame with a zero width or height discards every draw.
+/// The window hands out the same instance every frame; using it after Dispose, before the next BeginFrame, throws.
 /// </summary>
 public sealed class Frame : IDisposable
 {
@@ -15,6 +16,8 @@ public sealed class Frame : IDisposable
     private readonly List<(int X, int Y)> _pixels = new();
     private readonly HashSet<(int X, int Y)> _outline = new();
     private int _windowWidth, _windowHeight;
+    private BlendMode _blend = BlendMode.Alpha;
+    private Rect? _scissor;
     private bool _disposed;
 
     internal Frame(IGpuDevice device, Batcher batcher, Action onEnd)
@@ -32,10 +35,26 @@ public sealed class Frame : IDisposable
     public int Height { get; private set; }
 
     /// <summary>How shapes and textures are blended. Defaults to <see cref="BlendMode.Alpha"/> at the start of each frame.</summary>
-    public BlendMode Blend { get; set; } = BlendMode.Alpha;
+    public BlendMode Blend
+    {
+        get => _blend;
+        set
+        {
+            ThrowIfEnded();
+            _blend = value;
+        }
+    }
 
     /// <summary>Clips shapes and textures to this rectangle (pixels). Null means no clipping. Raw <see cref="Draw"/> calls ignore it.</summary>
-    public Rect? Scissor { get; set; }
+    public Rect? Scissor
+    {
+        get => _scissor;
+        set
+        {
+            ThrowIfEnded();
+            _scissor = value;
+        }
+    }
 
     private bool IsEmpty => Width <= 0 || Height <= 0;
 
@@ -43,8 +62,8 @@ public sealed class Frame : IDisposable
     {
         GraphicsDevice.CheckThread();
         _disposed = false;
-        Blend = BlendMode.Alpha;
-        Scissor = null;
+        _blend = BlendMode.Alpha;
+        _scissor = null;
         _windowWidth = Width = Math.Max(0, width);
         _windowHeight = Height = Math.Max(0, height);
         if (IsEmpty) return;
@@ -56,7 +75,7 @@ public sealed class Frame : IDisposable
     /// <summary>Fills the whole current target with the colour and clears depth.</summary>
     public void Clear(Color color)
     {
-        GraphicsDevice.CheckThread();
+        ThrowIfEnded();
         if (IsEmpty) return;
         _batcher.Flush();
         _device.Clear(color, true);
@@ -65,7 +84,7 @@ public sealed class Frame : IDisposable
     /// <summary>Draws into the render target instead of the window; null goes back to the window. Pending drawing is flushed first.</summary>
     public void SetTarget(RenderTarget? target)
     {
-        GraphicsDevice.CheckThread();
+        ThrowIfEnded();
         _batcher.Flush();
         GpuHandle handle = default;
         if (target == null)
@@ -86,14 +105,14 @@ public sealed class Frame : IDisposable
 
     public void DrawRectangle(Rect rect, Color color)
     {
-        GraphicsDevice.CheckThread();
+        ThrowIfEnded();
         if (IsEmpty) return;
         FillRect(rect.X, rect.Y, rect.X + rect.Width, rect.Y + rect.Height, color);
     }
 
     public void DrawRectangleLines(Rect rect, Color color)
     {
-        GraphicsDevice.CheckThread();
+        ThrowIfEnded();
         if (IsEmpty || rect.Width <= 0 || rect.Height <= 0) return;
         float l = rect.X, t = rect.Y, r = rect.X + rect.Width, b = rect.Y + rect.Height;
         if (rect.Width <= 2 || rect.Height <= 2)
@@ -109,14 +128,14 @@ public sealed class Frame : IDisposable
 
     public void DrawLine(Vector2 from, Vector2 to, Color color)
     {
-        GraphicsDevice.CheckThread();
+        ThrowIfEnded();
         if (IsEmpty) return;
         Line(from, to, color);
     }
 
     public void DrawTriangle(Vector2 a, Vector2 b, Vector2 c, Color color)
     {
-        GraphicsDevice.CheckThread();
+        ThrowIfEnded();
         if (IsEmpty) return;
         _batcher.AddTriangle(V(a, default, color), V(b, default, color), V(c, default, color),
             _batcher.WhiteTexture, Blend, Scissor);
@@ -124,7 +143,7 @@ public sealed class Frame : IDisposable
 
     public void DrawTriangleLines(Vector2 a, Vector2 b, Vector2 c, Color color)
     {
-        GraphicsDevice.CheckThread();
+        ThrowIfEnded();
         if (IsEmpty) return;
         (int X, int Y) pa = Px(a), pb = Px(b), pc = Px(c);
         _outline.Clear();
@@ -135,7 +154,7 @@ public sealed class Frame : IDisposable
 
     public void DrawOval(Rect bounds, Color color)
     {
-        GraphicsDevice.CheckThread();
+        ThrowIfEnded();
         if (IsEmpty || bounds.Width <= 0 || bounds.Height <= 0) return;
         int n = OvalSegments(bounds);
         var center = new Vector2(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
@@ -152,7 +171,7 @@ public sealed class Frame : IDisposable
 
     public void DrawOvalLines(Rect bounds, Color color)
     {
-        GraphicsDevice.CheckThread();
+        ThrowIfEnded();
         if (IsEmpty || bounds.Width <= 0 || bounds.Height <= 0) return;
         int n = OvalSegments(bounds);
         // Pixel centres lie half a pixel inside the bounds, so the outline is traced on that smaller ellipse.
@@ -179,7 +198,7 @@ public sealed class Frame : IDisposable
     public void DrawTexture(Texture texture, Vector2 position, Color tint)
     {
         ArgumentNullException.ThrowIfNull(texture);
-        GraphicsDevice.CheckThread();
+        ThrowIfEnded();
         if (IsEmpty) return;
         TextureQuad(texture, new Rect(0, 0, texture.Width, texture.Height),
             new Rect(position.X, position.Y, texture.Width, texture.Height), 0, default, tint);
@@ -194,7 +213,7 @@ public sealed class Frame : IDisposable
         Vector2 origin = default, Color? tint = null)
     {
         ArgumentNullException.ThrowIfNull(texture);
-        GraphicsDevice.CheckThread();
+        ThrowIfEnded();
         if (IsEmpty) return;
         TextureQuad(texture, source, destination, rotationDegrees, origin, tint ?? Color.White);
     }
@@ -203,7 +222,7 @@ public sealed class Frame : IDisposable
     public void DrawText(Font font, string text, Vector2 position, Color color)
     {
         ArgumentNullException.ThrowIfNull(font);
-        GraphicsDevice.CheckThread();
+        ThrowIfEnded();
         if (IsEmpty || string.IsNullOrEmpty(text)) return;
         var atlas = font.Atlas;
         float x = position.X, y = position.Y;
@@ -223,7 +242,7 @@ public sealed class Frame : IDisposable
     /// <summary>Draws text with <see cref="Font.Default"/>.</summary>
     public void DrawText(string text, Vector2 position, Color color)
     {
-        GraphicsDevice.CheckThread();
+        ThrowIfEnded();
         if (IsEmpty || string.IsNullOrEmpty(text)) return;
         DrawText(Font.Default, text, position, color);
     }
@@ -234,7 +253,7 @@ public sealed class Frame : IDisposable
     {
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentNullException.ThrowIfNull(shader);
-        GraphicsDevice.CheckThread();
+        ThrowIfEnded();
         if (textures.Length > 8)
             throw new ArgumentException($"A draw call can use at most 8 textures but {textures.Length} were given.", nameof(textures));
         if (IsEmpty) return;
@@ -259,7 +278,7 @@ public sealed class Frame : IDisposable
     /// <summary>Reads one pixel of the current target (top-left origin). Flushes first.</summary>
     internal Color ReadPixel(int x, int y)
     {
-        GraphicsDevice.CheckThread();
+        ThrowIfEnded();
         if (IsEmpty) return Color.Transparent;
         _batcher.Flush();
         Span<byte> rgba = stackalloc byte[4];
@@ -271,10 +290,18 @@ public sealed class Frame : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        GraphicsDevice.CheckThread();   // before the flag, so a wrong-thread Dispose leaves the frame open, not stuck
         _disposed = true;
-        GraphicsDevice.CheckThread();
         _batcher.Flush();
         _onEnd();
+    }
+
+    /// <summary>Checks the thread, then throws if the frame was disposed and not begun again.</summary>
+    private void ThrowIfEnded()
+    {
+        GraphicsDevice.CheckThread();
+        if (_disposed)
+            throw new InvalidOperationException("This frame has ended. Draw inside window.BeginFrame() ... Dispose.");
     }
 
     private static Vertex2D V(Vector2 p, Vector2 uv, Color c) =>
