@@ -583,5 +583,5 @@ Sorted by programs in `samples/mak`, then programs overall, then name.
 ## Not analysed
 
 - `_release/help/commands/3d_examples/LoadTerrain.bb`: _release/help/commands/3d_examples/LoadTerrain.bb(2,1): Expecting end-of-file
-- `_release/samples/RobHutchinson/CraftFlare/CraftFlare.bb`: _release/samples/RobHutchinson/CraftFlare/CraftFlare.bb(98,25): Expecting ')'
+- `_release/samples/RobHutchinson/CraftFlare/CraftFlare.bb`: _release/samples/RobHutchinson/CraftFlare/CraftFlare.bb(98,25): Expecting identifier
 - `_release/samples/mak/anim/makbot/MAK-sfx.bb`: _release/samples/mak/anim/makbot/MAK-sfx.bb(42,1): Function 'animateentity' not found
