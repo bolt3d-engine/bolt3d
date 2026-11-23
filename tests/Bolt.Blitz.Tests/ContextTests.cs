@@ -107,7 +107,9 @@ public class ContextTests
 
     [Fact] public void Parameters_and_object_locals_get_matching_clr_types_and_Variables_keeps_order()
     {
-        var f = New().CreateFunctionScope();
+        var c = New();
+        c.DeclareType(new TypeSymbol("enemy", []), P);
+        var f = c.CreateFunctionScope();
         var p = f.DeclareLocal("who", TypeTag.Object("Enemy"), P, VarScope.Parameter);
         var s = f.DeclareLocal("name", TypeTag.String, P);
         Assert.Equal(typeof(object), p.Expression.Type); Assert.Equal(typeof(string), s.Expression.Type);

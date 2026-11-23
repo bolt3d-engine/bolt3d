@@ -74,6 +74,33 @@ public class ProgramBinderTests
     public void Binding_errors(string src, string text) =>
         Assert.Contains(text, Assert.Throws<BlitzCompileException>(() => Bind(src)).Message);
 
+    // node.cpp Node::tagType: every ".type" tag is looked up, wherever it is written.
+    [Theory]
+    [InlineData("x=1\nLocal e.Ghost", 2)]
+    [InlineData("x=1\nGlobal g.Ghost", 2)]
+    [InlineData("x=1\nDim a.Ghost(5)", 2)]
+    [InlineData("x=1\nFunction F.Ghost()\nEnd Function", 2)]
+    [InlineData("x=1\nFunction F(a, p.Ghost)\nEnd Function", 2)]
+    [InlineData("x=1\nType T\n Field a, f.Ghost\nEnd Type", 3)]
+    [InlineData("x=1\ne.Ghost = Null", 2)]
+    public void An_undeclared_object_type_tag_is_an_error(string src, int line)
+    {
+        var ex = Assert.Throws<BlitzCompileException>(() => Bind(src));
+        Assert.Equal("Type 'ghost' not found", ex.Text);
+        Assert.Equal(line, ex.Position.Line);
+    }
+
+    [Theory]
+    [InlineData("x=1\nLocal e.Ghost")]
+    [InlineData("x=1\nGlobal g.Ghost")]
+    [InlineData("x=1\nDim a.Ghost(5)")]
+    [InlineData("x=1\nFunction F.Ghost()\nEnd Function")]
+    [InlineData("x=1\nFunction F(a, p.Ghost)\nEnd Function")]
+    [InlineData("x=1\nType T\n Field a, f.Ghost\nEnd Type")]
+    [InlineData("x=1\ne.Ghost = Null")]
+    public void An_object_type_tag_may_name_a_type_declared_later(string src) =>
+        Bind(src + "\nType Ghost\n Field hp\nEnd Type");
+
     [Fact]
     public void A_label_inside_a_function_is_not_visible_from_main() =>
         Assert.Contains("Label 'inner' not found",

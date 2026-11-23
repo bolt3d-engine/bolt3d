@@ -57,11 +57,13 @@ public sealed class Deferred : IPositionAware<Deferred>
 
 public abstract record Declaration;
 
-public sealed record ParameterDeclaration(string Name, TypeTag Tag, Deferred? Default);
+/// <param name="Position">Where the parameter is written (its type tag is checked there).</param>
+public sealed record ParameterDeclaration(string Name, TypeTag Tag, Deferred? Default, SourcePosition Position = default);
 
 public sealed record FunctionDeclaration(string Name, TypeTag Tag, IReadOnlyList<ParameterDeclaration> Parameters, IReadOnlyList<Deferred> Body) : Declaration;
 
-public sealed record FieldDeclaration(string Name, TypeTag Tag, Deferred? VectorSize);
+/// <param name="Position">Where the field is written (its type tag is checked there).</param>
+public sealed record FieldDeclaration(string Name, TypeTag Tag, Deferred? VectorSize, SourcePosition Position = default);
 
 public sealed record TypeDeclaration(string Name, IReadOnlyList<FieldDeclaration> Fields) : Declaration;
 

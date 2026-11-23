@@ -447,10 +447,11 @@ public sealed partial class BlitzGrammar
 
         // ----- Function and Type (program level only) -----
         var parameter =
+            from p in here
             from n in nameTag
             from value in initialiser.Optional()
             select (Text: value.IsDefined ? $"({n.Name}{n.Tag} {value.Get().Text})" : n.Name + n.Tag,
-                    Decl: new ParameterDeclaration(n.Name, n.Tag, value.GetOrDefault()));
+                    Decl: new ParameterDeclaration(n.Name, n.Tag, value.GetOrDefault(), p));
 
         var functionStatement =
             from p in here
@@ -465,11 +466,12 @@ public sealed partial class BlitzGrammar
                 _ => Ex.Empty(), new FunctionDeclaration(n.Name, n.Tag, parameters.Select(x => x.Decl).ToList(), body)));
 
         var field =
+            from p in here
             from n in nameTag
             from size in vector.Optional()
             select size.IsDefined
-                ? (Text: $"(vec-field {n.Name}{n.Tag} {size.Get().Text})", Decl: new FieldDeclaration(n.Name, n.Tag, size.Get()))
-                : (Text: n.Name + n.Tag, Decl: new FieldDeclaration(n.Name, n.Tag, null));
+                ? (Text: $"(vec-field {n.Name}{n.Tag} {size.Get().Text})", Decl: new FieldDeclaration(n.Name, n.Tag, size.Get(), p))
+                : (Text: n.Name + n.Tag, Decl: new FieldDeclaration(n.Name, n.Tag, null, p));
         var fieldLine =
             from skip in Skip(false, true)
             from kw in Kw("field")

@@ -78,6 +78,7 @@ public sealed class Context
 
     public VarSymbol DeclareLocal(string name, TypeTag tag, SourcePosition position, VarScope scope = VarScope.Local)
     {
+        CheckTag(tag, position);
         if (InScope(name))
             throw new BlitzCompileException("Duplicate variable name", position);
         var symbol = Create(name, tag, scope);
@@ -94,6 +95,7 @@ public sealed class Context
 
     VarSymbol DeclareShared(string name, TypeTag tag, VarScope scope, Dictionary<string, VarSymbol> table, SourcePosition position)
     {
+        CheckTag(tag, position);
         if (program.InScope(name))
             throw new BlitzCompileException("Duplicate variable name", position);
         var symbol = Create(name, tag, scope);
@@ -161,6 +163,12 @@ public sealed class Context
             return new CallTarget(CallKind.Command, Command: command);
         }
         throw new BlitzCompileException($"Function '{name.ToLowerInvariant()}' not found", position);
+    }
+
+    /// <summary>An object tag (".name") must name a declared type (Blitz3D Node::tagType); other tags need no check.</summary>
+    public void CheckTag(TypeTag tag, SourcePosition position)
+    {
+        if (tag.Kind == BlitzKind.Object) ResolveType(tag.TypeName!, position);
     }
 
     public TypeSymbol ResolveType(string name, SourcePosition position) =>

@@ -14,7 +14,11 @@ public static class ProgramBinder
         var main = new Context(commands);
         var functions = new Dictionary<string, (FunctionDeclaration Declaration, SourcePosition Position, Context Scope)>(StringComparer.OrdinalIgnoreCase);
 
-        // 1. Register declarations. Labels belong to the scope they are written in; everything else is shared by the program.
+        // 1. Register types first, so any type tag may name a type declared further down; then the other declarations.
+        //    Labels belong to the scope they are written in; everything else is shared by the program.
+        foreach (var statement in program.Statements)
+            if (statement.Declaration is TypeDeclaration type)
+                main.DeclareType(new TypeSymbol(Lower(type.Name), type.Fields), statement.Position);
         foreach (var statement in program.Statements)
             Register(statement, main, main, functions);
 
@@ -26,7 +30,7 @@ public static class ProgramBinder
         foreach (var (declaration, position, scope) in functions.Values)
         {
             foreach (var parameter in declaration.Parameters)
-                scope.DeclareLocal(parameter.Name, parameter.Tag, position, VarScope.Parameter);
+                scope.DeclareLocal(parameter.Name, parameter.Tag, Where(parameter.Position, position), VarScope.Parameter);
             foreach (var parameter in declaration.Parameters)
                 parameter.Default?.Build(main);
             foreach (var statement in declaration.Body)
@@ -46,9 +50,13 @@ public static class ProgramBinder
         switch (statement.Declaration)
         {
             case TypeDeclaration type:
-                main.DeclareType(new TypeSymbol(Lower(type.Name), type.Fields), position);
+                foreach (var field in type.Fields)
+                    main.CheckTag(field.Tag, Where(field.Position, position));
                 break;
             case FunctionDeclaration function:
+                main.CheckTag(function.Tag, position);
+                foreach (var parameter in function.Parameters)
+                    main.CheckTag(parameter.Tag, Where(parameter.Position, position));
                 var name = Lower(function.Name);
                 main.DeclareFunction(new FunctionSymbol(name, function.Tag, function.Parameters), position);
                 var functionScope = main.CreateFunctionScope();
@@ -57,6 +65,7 @@ public static class ProgramBinder
                     Register(inner, main, functionScope, functions);
                 break;
             case DimDeclaration dim:
+                main.CheckTag(dim.Tag, position);
                 main.DeclareArray(new ArraySymbol(Lower(dim.Name), dim.Tag, dim.Rank), position);
                 break;
             case ConstDeclaration constant:
@@ -89,4 +98,7 @@ public static class ProgramBinder
     }
 
     static string Lower(string name) => name.ToLowerInvariant();
+
+    /// <summary>The position recorded for a parameter or field, or the statement's when the record has none.</summary>
+    static SourcePosition Where(SourcePosition recorded, SourcePosition statement) => recorded == default ? statement : recorded;
 }
