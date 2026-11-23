@@ -11,7 +11,7 @@ public class ConsoleCommandsTests
         ConsoleCommands.Print(r, "hi");
         ConsoleCommands.Print(r);
         ConsoleCommands.Write(r, "a");
-        ConsoleCommands.Write(r);
+        ConsoleCommands.Write(r, "");
         Assert.Equal("hi\n\na", h.Output.ToString());
     }
 
