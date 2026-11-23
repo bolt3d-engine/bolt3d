@@ -43,3 +43,19 @@ Font: C:/Windows/Fonts/arial.ttf, 32 px, ASCII 32..126, via `StbTrueType.stbtt_B
 
 ## Build
 `dotnet build`: Build succeeded, 0 warnings, 0 errors.
+
+## Samples (Task 11) - run unattended, not yet looked at
+Each sample was run with `BOLT_SAMPLE_FRAMES=30`, which closes its window after 30 frames
+(`dotnet run --project samples/<Name>`). Nobody has looked at them yet: this shows only that each opens its window,
+runs 30 frames without an exception and exits with code 0, not that it draws what its description says.
+
+| Sample | Frames | Exit code | Output |
+|---|---|---|---|
+| HelloWindow | 30 | 0 | none |
+| Shapes | 30 | 0 | none |
+| Sprite | 30 | 0 | none |
+| Text | 30 | 0 | none |
+
+Still to do by a person: run each without `BOLT_SAMPLE_FRAMES` and check it by eye (cornflower blue window and
+Escape closes; every shape filled and outlined; ship moves with the arrows at 200 px/s and turns with Q/E; frame
+rate and multi-line text visible).

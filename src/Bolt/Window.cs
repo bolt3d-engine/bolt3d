@@ -200,6 +200,7 @@ public sealed class Window : IDisposable
         if (_disposed) return;
         _frameOpen = false;
         if (_frame.Width > 0 && _frame.Height > 0) _window.GLContext!.SwapBuffers();
+        else if (_targetFps <= 0) Thread.Sleep(1);   // minimised: no swap waits for vsync, so do not spin flat out
         GraphicsDevice.DrainLeaks();
         HoldTargetFps();
         _lastFrameEnd = _stopwatch.Elapsed.TotalSeconds;

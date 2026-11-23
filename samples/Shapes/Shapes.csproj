@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Bolt\Bolt.csproj" />
+    <Compile Include="..\Unattended.cs" Link="Unattended.cs" />
+  </ItemGroup>
+
+</Project>

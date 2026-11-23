@@ -1,0 +1,238 @@
+using System.Collections.Concurrent;
+using System.Numerics;
+using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
+
+namespace Bolt.SmokeTests;
+
+/// <summary>Draws through a real window and reads the pixels back. Opens windows on screen.</summary>
+[Collection("Gpu")]
+[Trait("Category", "Gpu")]
+public sealed class RenderingSmokeTests(GpuFixture fixture)
+{
+    private Window w => fixture.Window;
+
+    private static void Near(Color expected, Color actual)
+    {
+        bool near = Math.Abs(expected.R - actual.R) <= 2 && Math.Abs(expected.G - actual.G) <= 2
+            && Math.Abs(expected.B - actual.B) <= 2 && Math.Abs(expected.A - actual.A) <= 2;
+        Assert.True(near, $"Expected {expected} but read {actual}.");
+    }
+
+    private static void Gpu(Action test) => GpuThread.Run(test);
+
+    [Fact] public void Clear_fills_the_window() => Gpu(() => { using var f = w.BeginFrame(new Color(10, 20, 30)); Near(new Color(10, 20, 30), f.ReadPixel(0, 0)); Near(new Color(10, 20, 30), f.ReadPixel(63, 63)); });
+
+    [Fact] public void Rectangle_edges_are_exact() => Gpu(() => {
+        using var f = w.BeginFrame(Color.Black); f.DrawRectangle(new Rect(10, 10, 5, 5), Color.Red);
+        Near(Color.Red, f.ReadPixel(10, 10)); Near(Color.Red, f.ReadPixel(14, 14));
+        Near(Color.Black, f.ReadPixel(9, 10)); Near(Color.Black, f.ReadPixel(15, 14)); Near(Color.Black, f.ReadPixel(10, 15));
+    });
+
+    [Fact] public void Horizontal_line_is_one_pixel_thick_and_includes_both_ends() => Gpu(() => {
+        using var f = w.BeginFrame(Color.Black); f.DrawLine(new(10, 20), new(14, 20), Color.White);
+        Near(Color.White, f.ReadPixel(10, 20)); Near(Color.White, f.ReadPixel(14, 20));
+        Near(Color.Black, f.ReadPixel(9, 20)); Near(Color.Black, f.ReadPixel(15, 20)); Near(Color.Black, f.ReadPixel(12, 19)); Near(Color.Black, f.ReadPixel(12, 21));
+    });
+
+    [Fact] public void Texture_is_upright_and_unfiltered() => Gpu(() => {
+        using var t = Texture.Create(2, 2, new[] { Color.Red, Color.Green, Color.Blue, Color.White });
+        using var f = w.BeginFrame(Color.Black); f.DrawTexture(t, new Rect(0, 0, 2, 2), new Rect(20, 20, 20, 20));
+        Near(Color.Red, f.ReadPixel(21, 21)); Near(Color.Green, f.ReadPixel(38, 21)); Near(Color.Blue, f.ReadPixel(21, 38)); Near(Color.White, f.ReadPixel(38, 38));
+        Near(Color.Red, f.ReadPixel(29, 29));                                      // nearest: no blending at the seam
+    });
+
+    [Fact] public void Alpha_blending_is_straight_alpha() => Gpu(() => {
+        using var f = w.BeginFrame(Color.Black); f.DrawRectangle(new Rect(0, 0, 8, 8), new Color(255, 255, 255, 128));
+        Near(new Color(128, 128, 128), f.ReadPixel(4, 4));
+    });
+
+    [Fact] public void Render_target_round_trip_is_upright() => Gpu(() => {
+        using var rt = RenderTarget.Create(16, 16);
+        using var f = w.BeginFrame(Color.Black);
+        f.SetTarget(rt); f.Clear(Color.Blue); f.DrawRectangle(new Rect(0, 0, 8, 8), Color.Red);
+        Near(Color.Red, f.ReadPixel(0, 0)); Near(Color.Blue, f.ReadPixel(15, 15));
+        f.SetTarget(null); f.DrawTexture(rt.Texture, new Vector2(40, 40));
+        Near(Color.Red, f.ReadPixel(41, 41)); Near(Color.Blue, f.ReadPixel(54, 54));
+    });
+
+    [Fact] public void Scissor_clips_in_top_left_coordinates() => Gpu(() => {
+        using var f = w.BeginFrame(Color.Black); f.Scissor = new Rect(0, 0, 4, 4); f.DrawRectangle(new Rect(0, 0, 64, 64), Color.Red);
+        Near(Color.Red, f.ReadPixel(3, 3)); Near(Color.Black, f.ReadPixel(4, 4)); Near(Color.Black, f.ReadPixel(3, 60));
+    });
+
+    [Fact] public void Text_puts_ink_on_screen() => Gpu(() => {
+        using var f = w.BeginFrame(Color.Black); f.DrawText("H", new Vector2(4, 4), Color.White);
+        var lit = 0; for (var y = 4; y < 20; y++) for (var x = 4; x < 16; x++) if (f.ReadPixel(x, y).R > 200) lit++;
+        Assert.InRange(lit, 8, 120);
+    });
+
+    private const string UniformColourVertex = """
+        #version 330 core
+        layout(location = 0) in vec3 aPosition;
+        void main() { gl_Position = vec4(aPosition, 1.0); }
+        """;
+
+    private const string UniformColourFragment = """
+        #version 330 core
+        uniform vec4 uColor;
+        out vec4 fragColor;
+        void main() { fragColor = uColor; }
+        """;
+
+    /// <summary>A triangle covering the whole target at depth <paramref name="z"/> (normalised device coordinates).</summary>
+    private static Geometry FullScreenTriangle(float z) => Geometry.Create<Vector3>(
+        new VertexLayout(new VertexElement("aPosition", VertexFormat.Float3)),
+        [new(-1, -1, z), new(3, -1, z), new(-1, 3, z)], [0u, 1u, 2u]);
+
+    [Fact] public void Custom_shader_geometry_with_depth_draws_the_nearer_triangle() => Gpu(() => {
+        using var shader = Shader.Create(UniformColourVertex, UniformColourFragment);
+        using var near = FullScreenTriangle(0.2f);
+        using var far = FullScreenTriangle(0.8f);
+        using var rt = RenderTarget.Create(16, 16, depth: true);
+        var state = new RenderState(BlendMode.None, DepthMode.TestAndWrite);
+        using var f = w.BeginFrame(Color.Black);
+        f.SetTarget(rt); f.Clear(Color.Black);
+        shader.Set("uColor", Color.Red); f.Draw(near, shader, state);
+        shader.Set("uColor", Color.Green); f.Draw(far, shader, state);
+        Near(Color.Red, f.ReadPixel(8, 8));
+    });
+
+    [Fact] public void Back_face_culling_keeps_triangles_that_are_clockwise_on_screen() => Gpu(() => {
+        using var shader = Shader.Create(UniformColourVertex, UniformColourFragment);
+        // Top-left, top-right, bottom-left of the screen: clockwise as seen. The reverse order is anticlockwise.
+        using var clockwise = Geometry.Create<Vector3>(new VertexLayout(new VertexElement("aPosition", VertexFormat.Float3)),
+            [new(-1, 1, 0), new(1, 1, 0), new(-1, -1, 0)], [0u, 1u, 2u]);
+        using var anticlockwise = Geometry.Create<Vector3>(new VertexLayout(new VertexElement("aPosition", VertexFormat.Float3)),
+            [new(-1, 1, 0), new(1, 1, 0), new(-1, -1, 0)], [0u, 2u, 1u]);
+        var cullBack = new RenderState(BlendMode.None, Cull: CullMode.Back);
+        using var f = w.BeginFrame(Color.Black);
+        shader.Set("uColor", Color.Red); f.Draw(anticlockwise, shader, cullBack);
+        Near(Color.Black, f.ReadPixel(4, 4));
+        shader.Set("uColor", Color.Green); f.Draw(clockwise, shader, cullBack);
+        Near(Color.Green, f.ReadPixel(4, 4));
+    });
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PositionUv(Vector2 position, Vector2 uv)
+    {
+        public Vector2 Position = position;
+        public Vector2 Uv = uv;
+    }
+
+    [Fact] public void Multiple_textures_reach_a_custom_shader() => Gpu(() => {
+        using var shader = Shader.Create("""
+            #version 330 core
+            layout(location = 0) in vec2 aPosition;
+            layout(location = 1) in vec2 aUv;
+            out vec2 vUv;
+            void main() { vUv = aUv; gl_Position = vec4(aPosition, 0.0, 1.0); }
+            """, """
+            #version 330 core
+            in vec2 vUv;
+            uniform sampler2D uTexture0;
+            uniform sampler2D uTexture1;
+            out vec4 fragColor;
+            void main() { fragColor = texture(uTexture0, vUv) + texture(uTexture1, vUv); }
+            """);
+        using var quad = Geometry.Create<PositionUv>(
+            new VertexLayout(new VertexElement("aPosition", VertexFormat.Float2), new VertexElement("aUv", VertexFormat.Float2)),
+            [new(new(-1, -1), new(0, 1)), new(new(1, -1), new(1, 1)), new(new(1, 1), new(1, 0)), new(new(-1, 1), new(0, 0))],
+            [0u, 1u, 2u, 0u, 2u, 3u]);
+        using var red = Texture.Create(1, 1, [Color.Red]);
+        using var blue = Texture.Create(1, 1, [Color.Blue]);
+        using var f = w.BeginFrame(Color.Black);
+        f.Draw(quad, shader, new RenderState(BlendMode.None), [red, blue]);
+        Near(Color.Magenta, f.ReadPixel(32, 32));
+    });
+
+    [Fact] public void Mipmapped_linear_texture_averages_when_minified() => Gpu(() => {
+        using var checker = Texture.Create(2, 2, [Color.Black, Color.White, Color.White, Color.Black]);
+        checker.GenerateMipmaps();
+        checker.Filter = TextureFilter.Linear;
+        using var f = w.BeginFrame(Color.Red);
+        f.DrawTexture(checker, new Rect(0, 0, 2, 2), new Rect(10, 10, 1, 1));
+        var p = f.ReadPixel(10, 10);
+        Assert.InRange(p.R, (byte)100, (byte)155);
+        Assert.InRange(p.G, (byte)100, (byte)155);
+        Assert.InRange(p.B, (byte)100, (byte)155);
+    });
+
+    [Fact] public void A_second_window_after_disposing_the_first_can_use_old_textures() => Gpu(() => {
+        var a = new Window(64, 64, "Window A", vsync: false);
+        var device = GraphicsDevice.Current;
+        using var texture = Texture.Create(1, 1, [Color.Red]);
+        a.Dispose();
+        using var b = new Window(64, 64, "Window B", vsync: false);
+        Assert.Same(device, GraphicsDevice.Current);
+        using var f = b.BeginFrame(Color.Black);
+        f.DrawTexture(texture, new Rect(0, 0, 1, 1), new Rect(0, 0, 8, 8));
+        Near(Color.Red, f.ReadPixel(4, 4));
+    });
+
+    [Fact] public void Bad_shader_reports_the_stage_and_log() => Gpu(() => {
+        var ex = Assert.Throws<ShaderException>(() => Shader.Create("#version 330 core\nvoid main(){ nonsense }", "#version 330 core\nvoid main(){}"));
+        Assert.Contains("vertex", ex.Message);
+    });
+
+    [Fact] public void Minimised_window_discards_draws_and_keeps_running() => Gpu(() => {
+        using var win = new Window(64, 64, "Minimised", vsync: false, resizable: true);
+        win.Minimize();
+        for (var i = 0; i < 3; i++)
+        {
+            using var f = win.BeginFrame(Color.Black);
+            f.DrawRectangle(new Rect(0, 0, 8, 8), Color.Red);
+            Assert.Equal(0, f.Width * f.Height);
+        }
+        Assert.True(win.IsOpen);
+        Assert.Equal(0, win.Width * win.Height);
+    });
+}
+
+/// <summary>
+/// One dedicated thread for every window and GL call in the process. xUnit may run tests on different pool threads,
+/// but a window's events and its OpenGL context belong to the thread that created it, and the graphics device lives
+/// until process exit, so all GPU work is marshalled here.
+/// </summary>
+internal static class GpuThread
+{
+    private static readonly BlockingCollection<Action> Work = new();
+
+    static GpuThread()
+    {
+        var thread = new Thread(() =>
+        {
+            foreach (var action in Work.GetConsumingEnumerable()) action();
+        })
+        { IsBackground = true, Name = "Bolt GPU" };
+        thread.Start();
+    }
+
+    /// <summary>Runs the action on the GPU thread, waits for it, and rethrows its exception here (assertions included).</summary>
+    public static void Run(Action action)
+    {
+        ExceptionDispatchInfo? error = null;
+        using var done = new ManualResetEventSlim();
+        Work.Add(() =>
+        {
+            try { action(); }
+            catch (Exception e) { error = ExceptionDispatchInfo.Capture(e); }
+            finally { done.Set(); }
+        });
+        done.Wait();
+        error?.Throw();
+    }
+}
+
+/// <summary>One shared 64x64 window. Vsync is off so nothing waits on the display.</summary>
+public sealed class GpuFixture : IDisposable
+{
+    public GpuFixture() => GpuThread.Run(() => Window = new Window(64, 64, "Bolt smoke tests", vsync: false));
+
+    public Window Window { get; private set; } = null!;
+
+    public void Dispose() => GpuThread.Run(() => Window.Dispose());
+}
+
+[CollectionDefinition("Gpu", DisableParallelization = true)]
+public sealed class GpuCollection : ICollectionFixture<GpuFixture>;
