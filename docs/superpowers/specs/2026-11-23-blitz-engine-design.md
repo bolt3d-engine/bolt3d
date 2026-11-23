@@ -28,10 +28,10 @@ So this project is one engine with two faces:
 The programs that ship with Blitz3D compile and run on this engine.
 
 The Blitz3D source release (https://github.com/blitz-research/blitz3d,
-zlib licence) carries them under `_release/`: 23 programs in
+zlib licence) carries them under `_release/`: 21 runnable programs in
 `samples/mak` (Mark Sibly's own), about 65 more from other authors under
 `samples/`, 33 tutorial programs, and three small games. **(my call)** The
-primary finish line is the 23 `samples/mak` programs running correctly; the
+primary finish line is the 21 `samples/mak` programs running correctly; the
 remaining samples, tutorials and games are the second finish line. "Runs
 correctly" means: compiles without source changes, does not crash, and
 looks and behaves like the original to a person comparing them side by
@@ -320,7 +320,7 @@ same milestone are independent of each other.
 | 1 | 2D completeness: image buffers, pixel access, masks, fonts | Code generation; core, maths, string, 2D and input commands | Text-only and 2D programs from the tutorials |
 | 2 | Mesh layer, World basics (primitives, camera, lights, textures), Classic look | 3D commands as the engine gains them | `mak/primitives`, `mak/lights`, similar |
 | 3 | Parallel: model import; animation; collisions and picking; terrain and sprites; audio | Commands for each | Most of `samples/mak` |
-| 4 | Whatever the remaining `mak` programs need | Same | **First finish line: all 23 `samples/mak`** |
+| 4 | Whatever the remaining `mak` programs need | Same | **First finish line: all 21 `samples/mak`** |
 | 5 | Modern look | New shader commands for Blitz code | Owner's own demos |
 | 6 | Remaining samples, tutorials, games | Same | **Second finish line** |
 | later | Linux pass, then macOS pass | | |

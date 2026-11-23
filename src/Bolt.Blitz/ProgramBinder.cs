@@ -84,13 +84,12 @@ public static class ProgramBinder
     }
 
     /// <summary>Checks that the value is constant, using only the constants declared above it (Blitz3D declares constants in
-    /// source order, prognode.cpp consts->proto), and gives an untagged constant the type of a literal value (1.5 is a
-    /// float, "x" a string). Any other untagged value is taken as an int until builders are typed.</summary>
+    /// source order, prognode.cpp consts->proto). An untagged constant is an int whatever its value, as in Blitz3D
+    /// (VarDeclNode::semant: no tag means int_type, and the value is cast to it), so Const ratio = 3.5 is 3.</summary>
     static TypeTag ConstantTag(ConstDeclaration constant, Context main)
     {
-        var type = constant.Value.Build(main.ForConstantExpression("Expression must be constant")).Type;
-        if (constant.Tag.Kind != BlitzKind.Unspecified) return constant.Tag;
-        return type == typeof(float) ? TypeTag.Float : type == typeof(string) ? TypeTag.String : TypeTag.Int;
+        constant.Value.Build(main.ForConstantExpression("Expression must be constant"));
+        return constant.Tag.Kind != BlitzKind.Unspecified ? constant.Tag : TypeTag.Int;
     }
 
     static string Lower(string name) => name.ToLowerInvariant();

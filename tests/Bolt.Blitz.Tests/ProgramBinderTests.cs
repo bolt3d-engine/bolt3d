@@ -200,9 +200,13 @@ public class ProgramBinderTests
     }
 
     [Fact]
-    public void An_untagged_constant_takes_the_type_of_its_value() =>
+    public void An_untagged_constant_is_an_int_whatever_its_value()
+    {
+        // Blitz3D: VarDeclNode::semant gives an untagged declaration int_type and casts the value to it.
+        Bind("Const ratio = 3.5, name = \"x\"\na = ratio% : b = name%");
         Assert.Contains("Variable type mismatch",
-            Assert.Throws<BlitzCompileException>(() => Bind("Const ratio = 3.5\nx = ratio%")).Message);
+            Assert.Throws<BlitzCompileException>(() => Bind("Const ratio = 3.5\nx = ratio#")).Message);
+    }
 
     [Fact]
     public void The_first_error_in_source_order_is_thrown_with_its_file()
