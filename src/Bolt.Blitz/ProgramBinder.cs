@@ -31,8 +31,9 @@ public static class ProgramBinder
         {
             foreach (var parameter in declaration.Parameters)
                 scope.DeclareLocal(parameter.Name, parameter.Tag, Where(parameter.Position, position), VarScope.Parameter);
+            var constants = main.ForConstantExpression("Expression must be constant");
             foreach (var parameter in declaration.Parameters)
-                parameter.Default?.Build(main);
+                parameter.Default?.Build(constants);
             foreach (var statement in declaration.Body)
                 statement.Build(scope);
         }
@@ -82,19 +83,14 @@ public static class ProgramBinder
             Register(child, main, scope, functions);
     }
 
-    /// <summary>An untagged constant takes the type of its value (Blitz3D: 1.5 is a float, "x" a string).</summary>
+    /// <summary>Checks that the value is constant, using only the constants declared above it (Blitz3D declares constants in
+    /// source order, prognode.cpp consts->proto), and gives an untagged constant the type of a literal value (1.5 is a
+    /// float, "x" a string). Any other untagged value is taken as an int until builders are typed.</summary>
     static TypeTag ConstantTag(ConstDeclaration constant, Context main)
     {
+        var type = constant.Value.Build(main.ForConstantExpression("Expression must be constant")).Type;
         if (constant.Tag.Kind != BlitzKind.Unspecified) return constant.Tag;
-        try
-        {
-            var type = constant.Value.Build(main).Type;
-            return type == typeof(float) ? TypeTag.Float : type == typeof(string) ? TypeTag.String : TypeTag.Int;
-        }
-        catch (BlitzCompileException)
-        {
-            return TypeTag.Int; // reported, with its position, when the statement itself is built
-        }
+        return type == typeof(float) ? TypeTag.Float : type == typeof(string) ? TypeTag.String : TypeTag.Int;
     }
 
     static string Lower(string name) => name.ToLowerInvariant();

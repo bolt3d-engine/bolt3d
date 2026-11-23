@@ -494,7 +494,12 @@ public sealed partial class BlitzGrammar
 
         var dataStatement = Simple("data", p =>
             from values in NonEmpty(exprListOpt, "expression")
-            select Stmt(p, $"(data{Args(values)})", Run(values), new DataDeclaration(values)));
+            select Stmt(p, $"(data{Args(values)})", c =>
+            {
+                var constants = c.ForConstantExpression("Data expression must be constant");
+                foreach (var v in values) v.Build(constants);
+                return Ex.Empty();
+            }, new DataDeclaration(values)));
 
         // ----- Function and Type (program level only) -----
         var parameter =

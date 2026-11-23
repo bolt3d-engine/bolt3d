@@ -36,6 +36,21 @@ public sealed class Context
         IsFunctionScope = true;
     }
 
+    Context(Context program, string constantError)
+    {
+        this.program = program;
+        commands = program.commands;
+        this.constantError = constantError;
+    }
+
+    // Set in a context that builds a constant expression: names must be declared constants, and calls are not allowed.
+    readonly string? constantError;
+
+    /// <summary>A context for an expression that must be constant (a Const value, parameter default or Data value): a name that
+    /// is not an already declared constant, or a call, is the compile error <paramref name="error"/> at that name; no variable
+    /// is ever created.</summary>
+    public Context ForConstantExpression(string error) => new(program, error);
+
     public bool IsFunctionScope { get; }
 
     int loops;
@@ -77,7 +92,8 @@ public sealed class Context
 
     public VarSymbol Variable(string name, TypeTag tag, SourcePosition position)
     {
-        var existing = Find(name);
+        var existing = constantError is null ? Find(name)
+            : program.constants.GetValueOrDefault(name) ?? throw new BlitzCompileException(constantError, position);
         if (existing is null)
             return DeclareLocal(name, tag, position);
         if (tag.Kind != BlitzKind.Unspecified && tag != existing.Tag)
@@ -153,6 +169,7 @@ public sealed class Context
 
     public CallTarget ResolveCall(string name, int argumentCount, SourcePosition position)
     {
+        if (constantError is not null) throw new BlitzCompileException(constantError, position);
         if (program.arrays.TryGetValue(name, out var array))
         {
             if (argumentCount != array.Rank)

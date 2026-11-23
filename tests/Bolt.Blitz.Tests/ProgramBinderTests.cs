@@ -166,9 +166,37 @@ public class ProgramBinderTests
     [Fact]
     public void Parameter_defaults_are_built_in_the_program_context()
     {
-        var b = Bind("Function F(a = g)\nEnd Function\nGlobal g = 1");
+        var b = Bind("Function F(a = g * 2)\nEnd Function\nConst g = 1");
         Assert.Equal(new[] { "g" }, b.Program.Variables.Select(v => v.Name));
         Assert.Equal(new[] { "a" }, b.Functions["f"].Variables.Select(v => v.Name));
+    }
+
+    // declnode.cpp VarDeclNode::proto (66) and DataDeclNode::proto (213): parameter defaults, constants and Data values
+    // must be constant expressions; a name that is not a constant is an error there, and no variable is made for it.
+    [Theory]
+    [InlineData("Function F(a = b)\nEnd Function", "m.bb(1,16): Expression must be constant")]
+    [InlineData("Global g = 1\nFunction F(a = g)\nEnd Function", "m.bb(2,16): Expression must be constant")]
+    [InlineData("Function F(a$ = Chr$(65))\nEnd Function", "m.bb(1,17): Expression must be constant")]
+    [InlineData("Data 1, x", "m.bb(1,9): Data expression must be constant")]
+    [InlineData("Data Abs(-1), Rnd(2)", "m.bb(1,15): Data expression must be constant")]
+    [InlineData("Const k = z", "m.bb(1,11): Expression must be constant")]
+    public void Defaults_constants_and_data_must_be_constant(string src, string message) =>
+        Assert.Equal(message, Assert.Throws<BlitzCompileException>(() => Bind(src, "%Chr$%n", "%Rnd#%n")).Message);
+
+    [Fact]
+    public void Defaults_and_data_may_use_constants_and_make_no_variables()
+    {
+        var b = Bind("Data k, -k * 2, \"s\" + n$\nFunction F(a = k + 1, b$ = n$)\nEnd Function\nConst k = 3, n$ = \"x\"");
+        Assert.Equal(new[] { "k", "n" }, b.Program.Variables.Select(v => v.Name));
+    }
+
+    // prognode.cpp: constants are declared in source order (consts->proto), so a constant can only use the ones above it;
+    // a later one is an unknown name there, which makes the expression not constant.
+    [Fact]
+    public void A_constant_using_a_later_constant_reports_that_name()
+    {
+        var ex = Assert.Throws<BlitzCompileException>(() => Bind("Const B = A*2 : Const A = 1"));
+        Assert.Equal("m.bb(1,11): Expression must be constant", ex.Message);
     }
 
     [Fact]
