@@ -89,22 +89,26 @@ static class Conversions
         _ => throw new ArgumentException($"unknown binary operator '{op}'", nameof(op)),
     };
 
+    /// <summary>The kind both operands of a binary operator on numbers or strings are converted to (ArithExprNode,
+    /// RelExprNode and BinExprNode semant): bitwise operators work on ints; otherwise a string on either side makes it
+    /// string, then <c>^</c> (arithmetic only) or a float on either side makes it float, else int. Object operands are
+    /// not covered (they keep their own type).</summary>
+    internal static BlitzKind OperandKind(string op, TypeTag left, TypeTag right)
+    {
+        if (op is "and" or "or" or "xor" or "shl" or "shr" or "sar") return BlitzKind.Int;
+        if (left.Kind == BlitzKind.String || right.Kind == BlitzKind.String) return BlitzKind.String;
+        if (op == "^" || left.Kind == BlitzKind.Float || right.Kind == BlitzKind.Float) return BlitzKind.Float;
+        return BlitzKind.Int;
+    }
+
     /// <summary>ArithExprNode: a string on either side makes <c>+</c> a concatenation and any other operator an error;
     /// otherwise float if either side is float or the operator is <c>^</c>, else int.</summary>
     static Typed Arithmetic(string op, Typed left, Typed right, SourcePosition at)
     {
         if (left.Type.Kind == BlitzKind.Object || right.Type.Kind == BlitzKind.Object)
             throw new BlitzCompileException("Arithmetic operator cannot be applied to custom type objects", at);
-        BlitzKind kind;
-        if (left.Type.Kind == BlitzKind.String || right.Type.Kind == BlitzKind.String)
-        {
-            if (op != "+") throw new BlitzCompileException("Operator cannot be applied to strings", at);
-            kind = BlitzKind.String;
-        }
-        else
-        {
-            kind = op == "^" || left.Type.Kind == BlitzKind.Float || right.Type.Kind == BlitzKind.Float ? BlitzKind.Float : BlitzKind.Int;
-        }
+        var kind = OperandKind(op, left.Type, right.Type);
+        if (kind == BlitzKind.String && op != "+") throw new BlitzCompileException("Operator cannot be applied to strings", at);
         var type = new TypeTag(kind);
         var a = To(left, type, at).Expression;
         var b = To(right, type, at).Expression;
@@ -182,9 +186,7 @@ static class Conversions
             return Bool(op == "=" ? Ex.ReferenceEqual(l, r) : Ex.ReferenceNotEqual(l, r));
         }
 
-        var kind = left.Type.Kind == BlitzKind.String || right.Type.Kind == BlitzKind.String ? BlitzKind.String
-            : left.Type.Kind == BlitzKind.Float || right.Type.Kind == BlitzKind.Float ? BlitzKind.Float
-            : BlitzKind.Int;
+        var kind = OperandKind(op, left.Type, right.Type);
         var type = new TypeTag(kind);
         var a = To(left, type, at).Expression;
         var b = To(right, type, at).Expression;

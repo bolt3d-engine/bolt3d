@@ -16,7 +16,7 @@ public class ExpressionTests
     static string T(string src, params string[] arrays) => Try(src, arrays).Value.Text;
 
     static object? Constant(string src) =>
-        ((ConstantExpression)new BlitzGrammar("m.bb", Empty).Expression.Parse(src).Build(NewContext())).Value;
+        ((ConstantExpression)new BlitzGrammar("m.bb", Empty).Expression.Parse(src).Build(NewContext()).Expression).Value;
 
     [Theory]
     [InlineData("1+2*3", "(+ 1 (* 2 3))")]

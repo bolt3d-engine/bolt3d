@@ -136,14 +136,31 @@ public sealed partial class BlitzGrammar
 
     // ----- node helpers -----
 
-    Deferred Stmt(SourcePosition p, string text, Func<Context, Ex> build, Declaration? declaration = null, IReadOnlyList<Deferred>? children = null) =>
+    Deferred Stmt(SourcePosition p, string text, Func<Context, Typed> build, Declaration? declaration = null, IReadOnlyList<Deferred>? children = null) =>
         new Deferred(text, build, declaration, children).SetPos(new Position(0, p.Line, p.Column), 0).WithFile(file);
 
-    static Func<Context, Ex> Run(IEnumerable<Deferred> children) => c =>
+    static readonly Typed NoCode = Typed.Statement(Ex.Empty());
+
+    /// <summary>Builds the children (binding their names) and generates no code.</summary>
+    static Func<Context, Typed> Run(IEnumerable<Deferred> children) => c =>
     {
         foreach (var child in children) child.Build(c);
-        return Ex.Empty();
+        return NoCode;
     };
+
+    /// <summary>A statement without code generation yet: records it as not implemented (the compiler then refuses the
+    /// program), then binds as <paramref name="bind"/> does. A later task replaces each use with real code.</summary>
+    static Func<Context, Typed> NotYet(string construct, SourcePosition p, Func<Context, Typed> bind) => c =>
+    {
+        c.NotImplemented(construct, p);
+        return bind(c);
+    };
+
+    static Func<Context, Typed> NotYet(string construct, SourcePosition p, IEnumerable<Deferred> children) => NotYet(construct, p, Run(children));
+
+    /// <summary>The variable (or other target) and the value converted to its type; the value is evaluated, then stored.</summary>
+    static Typed Assign(Typed target, Typed value, SourcePosition p) =>
+        Typed.Statement(Ex.Assign(target.Expression, EvaluationOrder.To(value, target.Type, p).Expression));
 
     /// <summary>Builds a loop body, inside which Exit is allowed.</summary>
     static void Loop(Context c, IEnumerable<Deferred> body)
@@ -237,7 +254,11 @@ public sealed partial class BlitzGrammar
             from v in variable
             from eq in Expecting(Sym('='), "variable assignment")
             from e in expr
-            select One(Stmt(p, $"(assign {v.Text} {e.Text})", Run([v, e])));
+            select One(Stmt(p, $"(assign {v.Text} {e.Text})", c =>
+            {
+                var target = v.Build(c);
+                return Assign(target, e.Build(c), p);
+            }));
 
         var call =
             from p in here
@@ -255,7 +276,7 @@ public sealed partial class BlitzGrammar
             from p in here
             from dot in Lexical.Token(Parse.Char('.'))
             from name in Expecting(ident, "identifier")
-            select One(Stmt(p, $"(label {name})", _ => Ex.Empty(), new LabelDeclaration(name)));
+            select One(Stmt(p, $"(label {name})", NotYet("label", p, []), new LabelDeclaration(name)));
 
         // ----- lists of names: Dim, Local, Global, Const, Read -----
         // After a ',' another item is required: its own error is the error (a Sprache Many would stop there and drop it).
@@ -296,22 +317,32 @@ public sealed partial class BlitzGrammar
             select dims.Count == 0
                 ? throw new BlitzCompileException("can't have a 0 dimensional array", at)
                 : (Func<SourcePosition, Deferred>)(p =>
-                    Stmt(p, $"(dim {n.Name}{Args(dims)})", Run(dims), new DimDeclaration(n.Name, n.Tag, dims.Count)));
+                    Stmt(p, $"(dim {n.Name}{Args(dims)})", NotYet("Dim", p, dims), new DimDeclaration(n.Name, n.Tag, dims.Count)));
 
+        // A Local declares its variable; with a value it also stores it (declnode.cpp VarDeclNode::translate: no value,
+        // no code, so a Local passed again keeps its value). Globals have no code generation yet.
         Parser<Func<SourcePosition, Deferred>> VarItem(string kind, bool declareLocal, Func<string, TypeTag, Declaration?> declaration)
         {
+            var construct = declareLocal ? "Local" : "Global";
             var vec = from n in nameTag
                       from size in vector
                       select (Func<SourcePosition, Deferred>)(p => Stmt(p, $"({kind}-vec {n.Name}{n.Tag} {size.Text})",
-                          c => { size.Build(c); if (declareLocal) c.DeclareLocal(n.Name, n.Tag, p); return Ex.Empty(); },
+                          NotYet(construct + " Blitz array", p, c => { size.Build(c); if (declareLocal) c.DeclareLocal(n.Name, n.Tag, p); return NoCode; }),
                           declaration(n.Name, n.Tag)));
             var plain = from n in nameTag
                         from value in initialiser.Optional()
                         select (Func<SourcePosition, Deferred>)(p =>
                         {
                             var v = value.GetOrDefault();
+                            Func<Context, Typed> build = c =>
+                            {
+                                var built = v?.Build(c);
+                                if (!declareLocal) return NoCode;
+                                var local = c.Read(c.DeclareLocal(n.Name, n.Tag, p));
+                                return built is { } initial ? Assign(local, initial, p) : NoCode;
+                            };
                             return Stmt(p, v is null ? $"({kind} {n.Name}{n.Tag})" : $"({kind} {n.Name}{n.Tag} {v.Text})",
-                                c => { v?.Build(c); if (declareLocal) c.DeclareLocal(n.Name, n.Tag, p); return Ex.Empty(); },
+                                declareLocal ? build : NotYet(construct, p, build),
                                 declaration(n.Name, n.Tag));
                         });
             return vec.Or(plain);
@@ -323,7 +354,7 @@ public sealed partial class BlitzGrammar
             select (Func<SourcePosition, Deferred>)(p =>
                 Stmt(p, $"(const {n.Name}{n.Tag} {value.Text})", Run([value]), new ConstDeclaration(n.Name, n.Tag, value)));
 
-        var readItem = variable.Select(v => (Func<SourcePosition, Deferred>)(p => Stmt(p, $"(read {v.Text})", Run([v]))));
+        var readItem = variable.Select(v => (Func<SourcePosition, Deferred>)(p => Stmt(p, $"(read {v.Text})", NotYet("Read", p, [v]))));
 
         // ----- blocks -----
         Parser<string> Term(string keyword, string shown) => Expecting(Kw(keyword), shown);
@@ -334,7 +365,7 @@ public sealed partial class BlitzGrammar
             from cond in expr
             from body in blockSeq
             from end in Term("wend", "'Wend'")
-            select One(Stmt(p, $"(while {cond.Text} {SeqText(body)})", c => { cond.Build(c); Loop(c, body); return Ex.Empty(); }, children: body));
+            select One(Stmt(p, $"(while {cond.Text} {SeqText(body)})", NotYet("While", p, c => { cond.Build(c); Loop(c, body); return NoCode; }), children: body));
 
         var repeatStatement =
             from p in here
@@ -343,8 +374,8 @@ public sealed partial class BlitzGrammar
             from until in Expecting(Kw("until").Select(_ => true).Or(Kw("forever").Select(_ => false)), "'Until' or 'Forever'")
             from cond in until ? expr.Select(e => (Deferred?)e) : Parse.Return<Deferred?>(null)
             select One(cond is null
-                ? Stmt(p, $"(repeat {SeqText(body)})", c => { Loop(c, body); return Ex.Empty(); }, children: body)
-                : Stmt(p, $"(repeat {SeqText(body)} {cond.Text})", c => { Loop(c, body); cond.Build(c); return Ex.Empty(); }, children: body));
+                ? Stmt(p, $"(repeat {SeqText(body)})", NotYet("Repeat", p, c => { Loop(c, body); return NoCode; }), children: body)
+                : Stmt(p, $"(repeat {SeqText(body)} {cond.Text})", NotYet("Repeat", p, c => { Loop(c, body); cond.Build(c); return NoCode; }), children: body));
 
         var forEach = IfAhead(Kw("each"),
             from each in Kw("each") from type in Expecting(ident, "identifier") select (string?)type,
@@ -360,7 +391,7 @@ public sealed partial class BlitzGrammar
                 ? (from body in blockSeq
                    from next in Term("next", "'Next'")
                    select Stmt(p, $"(foreach {v.Text} {each} {SeqText(body)})",
-                       c => { v.Build(c); c.ResolveType(each, p); Loop(c, body); return Ex.Empty(); },
+                       NotYet("For Each", p, c => { v.Build(c); c.ResolveType(each, p); Loop(c, body); return NoCode; }),
                        children: body))
                 : (from start in expr
                    from to in Expecting(Kw("to"), "'To'")
@@ -369,12 +400,12 @@ public sealed partial class BlitzGrammar
                    from body in blockSeq
                    from next in Term("next", "'Next'")
                    select Stmt(p, $"(for {v.Text} {start.Text} {limit.Text} {step?.Text ?? "1"} {SeqText(body)})",
-                       c =>
+                       NotYet("For", p, c =>
                        {
                            foreach (var d in new[] { v, start, limit }.Concat(step is null ? [] : new[] { step })) d.Build(c);
                            Loop(c, body);
-                           return Ex.Empty();
-                       }, children: body))
+                           return NoCode;
+                       }), children: body))
             select One(node);
 
         var caseClause =
@@ -399,7 +430,7 @@ public sealed partial class BlitzGrammar
             select One(Stmt(p,
                 $"(select {subject.Text}{string.Concat(cases.Select(c => $" (case ({string.Join(" ", c.Values.Select(v => v.Text))}) {SeqText(c.Body)})"))}"
                 + (defaultBody is null ? "" : $" (default {SeqText(defaultBody)})") + ")",
-                Run(new[] { subject }.Concat(cases.SelectMany(c => c.Values.Concat(c.Body))).Concat(defaultBody ?? [])),
+                NotYet("Select", p, new[] { subject }.Concat(cases.SelectMany(c => c.Values.Concat(c.Body))).Concat(defaultBody ?? [])),
                 children: cases.SelectMany(c => c.Body).Concat(defaultBody ?? []).ToList()));
 
         // ----- If (parseIf) -----
@@ -430,7 +461,7 @@ public sealed partial class BlitzGrammar
             from body in blk ? blockSeq : lineSeq
             from els in blk ? elseBlock : elseLine
             from closed in blk ? needEndIf : needLineEnd
-            select Stmt(p, $"(if {cond.Text} {SeqText(body)} {SeqText(els)})", Run(new[] { cond }.Concat(body).Concat(els)), children: body.Concat(els).ToList());
+            select Stmt(p, $"(if {cond.Text} {SeqText(body)} {SeqText(els)})", NotYet("If", p, new[] { cond }.Concat(body).Concat(els)), children: body.Concat(els).ToList());
 
         var ifStatement =
             from clause in ifClause
@@ -447,41 +478,41 @@ public sealed partial class BlitzGrammar
         // GosubNode::semant: "'Gosub' may not be used inside a function"; ExitNode::semant: "break must appear inside a loop".
         Parser<Stmts> Jump(string keyword) =>
             Simple(keyword, p => from label in Expecting(ident, "identifier")
-                                 select Stmt(p, $"({keyword} {label})", c =>
+                                 select Stmt(p, $"({keyword} {label})", NotYet(keyword == "goto" ? "Goto" : "Gosub", p, c =>
                                  {
                                      if (keyword == "gosub" && c.IsFunctionScope)
                                          throw new BlitzCompileException("'Gosub' may not be used inside a function", p);
                                      c.ResolveLabel(label, p);
-                                     return Ex.Empty();
-                                 }));
+                                     return NoCode;
+                                 })));
 
-        var exitStatement = Simple("exit", p => Parse.Return(Stmt(p, "(exit)", c =>
-            c.InLoop ? Ex.Empty() : throw new BlitzCompileException("break must appear inside a loop", p))));
+        var exitStatement = Simple("exit", p => Parse.Return(Stmt(p, "(exit)", NotYet("Exit", p, c =>
+            c.InLoop ? NoCode : throw new BlitzCompileException("break must appear inside a loop", p)))));
 
         var returnStatement = Simple("return", p =>
             from value in optionalExpr.Optional()
             select value.IsDefined
-                ? Stmt(p, $"(return {value.Get().Text})", Run([value.Get()]))
-                : Stmt(p, "(return)", _ => Ex.Empty()));
+                ? Stmt(p, $"(return {value.Get().Text})", NotYet("Return", p, [value.Get()]))
+                : Stmt(p, "(return)", NotYet("Return", p, [])));
 
         var restoreStatement = Simple("restore", p =>
             from label in ident.Optional()
             select label.IsDefined
-                ? Stmt(p, $"(restore {label.Get()})", c => { c.ResolveDataLabel(label.Get(), p); return Ex.Empty(); })
-                : Stmt(p, "(restore)", _ => Ex.Empty()));
+                ? Stmt(p, $"(restore {label.Get()})", NotYet("Restore", p, c => { c.ResolveDataLabel(label.Get(), p); return NoCode; }))
+                : Stmt(p, "(restore)", NotYet("Restore", p, [])));
 
         var deleteStatement = Simple("delete", p =>
             IfAhead(Kw("each"),
                 from each in Kw("each")
                 from type in Expecting(ident, "identifier")
-                select Stmt(p, $"(delete-each {type})", c => { c.ResolveType(type, p); return Ex.Empty(); }),
-                from e in expr select Stmt(p, $"(delete {e.Text})", Run([e]))));
+                select Stmt(p, $"(delete-each {type})", NotYet("Delete Each", p, c => { c.ResolveType(type, p); return NoCode; })),
+                from e in expr select Stmt(p, $"(delete {e.Text})", NotYet("Delete", p, [e]))));
 
         var insertStatement = Simple("insert", p =>
             from a in expr
             from before in Expecting(Kw("before").Select(_ => true).Or(Kw("after").Select(_ => false)), "'Before' or 'After'")
             from b in expr
-            select Stmt(p, $"(insert-{(before ? "before" : "after")} {a.Text} {b.Text})", Run([a, b])));
+            select Stmt(p, $"(insert-{(before ? "before" : "after")} {a.Text} {b.Text})", NotYet("Insert", p, [a, b])));
 
         // With an expander the included file's statements stand in for the Include itself, even inside blocks.
         var includeStatement =
@@ -489,17 +520,17 @@ public sealed partial class BlitzGrammar
             from kw in Kw("include")
             from path in Expecting(Lexical.Token(Lexical.StringLiteral), "include filename")
             select expandInclude is null
-                ? One(Stmt(p, $"(include \"{path}\")", _ => Ex.Empty(), new IncludeDeclaration(path)))
+                ? One(Stmt(p, $"(include \"{path}\")", NotYet("Include", p, []), new IncludeDeclaration(path)))
                 : expandInclude(path, p).ToList();
 
         var dataStatement = Simple("data", p =>
             from values in NonEmpty(exprListOpt, "expression")
-            select Stmt(p, $"(data{Args(values)})", c =>
+            select Stmt(p, $"(data{Args(values)})", NotYet("Data", p, c =>
             {
                 var constants = c.ForConstantExpression("Data expression must be constant");
                 foreach (var v in values) v.Build(constants);
-                return Ex.Empty();
-            }, new DataDeclaration(values)));
+                return NoCode;
+            }), new DataDeclaration(values)));
 
         // ----- Function and Type (program level only) -----
         var parameter =
@@ -526,7 +557,7 @@ public sealed partial class BlitzGrammar
             from body in blockSeq
             from end in Term("end function", "'End Function'")
             select One(Stmt(p, $"(function {n.Name} ({string.Join(" ", parameters.Select(x => x.Text))}) {SeqText(body)})",
-                _ => Ex.Empty(), new FunctionDeclaration(n.Name, n.Tag, parameters.Select(x => x.Decl).ToList(), body)));
+                NotYet("Function", p, []), new FunctionDeclaration(n.Name, n.Tag, parameters.Select(x => x.Decl).ToList(), body)));
 
         var field =
             from p in here
@@ -551,7 +582,7 @@ public sealed partial class BlitzGrammar
             from skip in Skip(false, true)
             from end in Term("end type", "'Field' or 'End Type'")
             let fields = lines.SelectMany(l => l).ToList()
-            select One(Stmt(p, $"(type {name}{string.Concat(fields.Select(f => " " + f.Text))})", _ => Ex.Empty(),
+            select One(Stmt(p, $"(type {name}{string.Concat(fields.Select(f => " " + f.Text))})", NotYet("Type", p, []),
                 new TypeDeclaration(name, fields.Select(f => f.Decl).ToList())));
 
         // ----- fill the tables -----

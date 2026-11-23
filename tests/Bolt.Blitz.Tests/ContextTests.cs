@@ -10,12 +10,12 @@ public class ContextTests
     [Fact] public void First_use_creates_an_int_local_and_second_use_finds_it()
     {
         var c = New(); var a = c.Variable("Score", TypeTag.None, P); var b = c.Variable("score", TypeTag.None, P);
-        Assert.Same(a, b); Assert.Equal(TypeTag.Int, a.Tag); Assert.Equal(VarScope.Local, a.Scope); Assert.Equal(typeof(int), a.Expression.Type);
+        Assert.Same(a, b); Assert.Equal(TypeTag.Int, a.Tag); Assert.Equal(VarScope.Local, a.Scope); Assert.Equal(typeof(int), c.Access(a).Type);
     }
 
     [Fact] public void Suffix_sets_the_type_and_a_conflicting_suffix_is_an_error()
     {
-        var c = New(); Assert.Equal(typeof(float), c.Variable("x", TypeTag.Float, P).Expression.Type);
+        var c = New(); Assert.Equal(typeof(float), c.Access(c.Variable("x", TypeTag.Float, P)).Type);
         var ex = Assert.Throws<BlitzCompileException>(() => c.Variable("x", TypeTag.String, P));
         Assert.Equal("t.bb(1,1): Variable type mismatch", ex.Message);
     }
@@ -43,7 +43,7 @@ public class ContextTests
     {
         var c = New();
         Assert.Contains("Function 'nope' not found", Assert.Throws<BlitzCompileException>(() => c.ResolveCall("nope", 0, P)).Message);
-        c.DeclareFunction(new FunctionSymbol("f", TypeTag.Int, [new("a", TypeTag.Int, null), new("b", TypeTag.Int, new Deferred("(lit 1)", _ => Expression.Constant(1)))]), P);
+        c.DeclareFunction(new FunctionSymbol("f", TypeTag.Int, [new("a", TypeTag.Int, null), new("b", TypeTag.Int, new Deferred("(lit 1)", _ => new Typed(Expression.Constant(1), TypeTag.Int)))]), P);
         c.ResolveCall("f", 1, P); c.ResolveCall("f", 2, P);
         Assert.Contains("Incorrect number of parameters", Assert.Throws<BlitzCompileException>(() => c.ResolveCall("f", 0, P)).Message);
         Assert.Contains("Incorrect number of parameters", Assert.Throws<BlitzCompileException>(() => c.ResolveCall("f", 3, P)).Message);
@@ -112,7 +112,7 @@ public class ContextTests
         var f = c.CreateFunctionScope();
         var p = f.DeclareLocal("who", TypeTag.Object("Enemy"), P, VarScope.Parameter);
         var s = f.DeclareLocal("name", TypeTag.String, P);
-        Assert.Equal(typeof(object), p.Expression.Type); Assert.Equal(typeof(string), s.Expression.Type);
+        Assert.Equal(typeof(object), f.Access(p).Type); Assert.Equal(typeof(string), f.Access(s).Type);
         Assert.Equal(VarScope.Parameter, p.Scope);
         Assert.Equal(new[] { "who", "name" }, f.Variables.Select(v => v.Name));
     }

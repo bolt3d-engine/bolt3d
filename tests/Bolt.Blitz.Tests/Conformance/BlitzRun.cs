@@ -1,0 +1,45 @@
+using Bolt.Blitz.Oracle;
+
+namespace Bolt.Blitz.Tests.Conformance;
+
+/// <summary>Compiled Blitz programs share static slots (the running runtime, the current statement), so only one runs at a
+/// time per process: every test class that runs programs joins this collection, which xUnit runs serially.</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class BlitzProgramsCollection
+{
+    public const string Name = "Blitz programs";
+}
+
+/// <summary>Runs Blitz source on a <see cref="TestHost"/>. With the environment variable BOLT_ORACLE=1 and real Blitz3D
+/// installed, <see cref="Output"/> also runs the program on Blitz3D and asserts that both print the same.</summary>
+static class BlitzRun
+{
+    public const string File = "m.bb";
+
+    static bool UseOracle => Environment.GetEnvironmentVariable("BOLT_ORACLE") == "1" && Blitz3DOracle.IsAvailable;
+
+    public static BlitzProgram Load(string source, IBlitzHost host, bool debug = true) =>
+        BlitzProgram.LoadFromText(File, source, new BlitzRunOptions { Host = host, Debug = debug });
+
+    /// <summary>What the program prints, with "\n" line ends.</summary>
+    public static string Output(string source, string input = "", bool debug = true)
+    {
+        var host = new TestHost(input);
+        Load(source, host, debug).Run();
+        var output = host.Output.ToString();
+        if (UseOracle)
+        {
+            var blitz = Blitz3DOracle.Run(source, input.Length == 0 || input.EndsWith('\n') ? input : input + "\n");
+            Assert.True(blitz == output, $"Blitz3D printed:\n[{blitz}]\nBolt printed:\n[{output}]");
+        }
+        return output;
+    }
+
+    /// <summary>The runtime error the program stops with (not checked against the oracle).</summary>
+    public static BlitzRuntimeException Fails(string source, string input = "") =>
+        Assert.Throws<BlitzRuntimeException>(() => Load(source, new TestHost(input)).Run());
+
+    /// <summary>The compile error of the program.</summary>
+    public static BlitzCompileException CompileError(string source) =>
+        Assert.Throws<BlitzCompileException>(() => Load(source, new TestHost()));
+}

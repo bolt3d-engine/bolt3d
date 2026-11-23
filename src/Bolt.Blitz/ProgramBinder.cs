@@ -1,17 +1,23 @@
+using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 
 namespace Bolt.Blitz;
 
-/// <summary>The bound program: the main scope, one scope per function (by lower-cased name) and the runtime commands the program calls.</summary>
-public sealed record BoundProgram(Context Program, IReadOnlyDictionary<string, Context> Functions, IReadOnlyCollection<string> CommandsUsed);
+/// <summary>The bound program: the main scope, one scope per function (by lower-cased name), the runtime commands the
+/// program calls, and the code of the main program's statements, in order.</summary>
+public sealed record BoundProgram(Context Program, IReadOnlyDictionary<string, Context> Functions, IReadOnlyCollection<string> CommandsUsed,
+    IReadOnlyList<Expression> Main);
 
 /// <summary>Registers every declaration first, then builds every statement, so names can be used before they are declared.</summary>
 public static class ProgramBinder
 {
     /// <summary>Binds the program; throws the first <see cref="BlitzCompileException"/>.</summary>
-    public static BoundProgram Bind(ParsedProgram program, CommandTable commands)
+    public static BoundProgram Bind(ParsedProgram program, CommandTable commands) => Bind(program, commands, null);
+
+    /// <param name="implementations">The commands with an implementation (see <see cref="Context"/>).</param>
+    internal static BoundProgram Bind(ParsedProgram program, CommandTable commands, CommandRegistry? implementations)
     {
-        var main = new Context(commands);
+        var main = new Context(commands, implementations);
         var functions = new Dictionary<string, (FunctionDeclaration Declaration, SourcePosition Position, Context Scope)>(StringComparer.OrdinalIgnoreCase);
 
         // 1. Register types first, so any type tag may name a type declared further down; then the other declarations.
@@ -23,8 +29,7 @@ public static class ProgramBinder
             Register(statement, main, main, functions);
 
         // 2. Build the main program, in order.
-        foreach (var statement in program.Statements)
-            statement.Build(main);
+        var code = program.Statements.Select(main.Statement).ToList();
 
         // 3. Build each function: parameters, then their defaults (in the program scope, as in Blitz3D), then the body.
         foreach (var (declaration, position, scope) in functions.Values)
@@ -39,7 +44,7 @@ public static class ProgramBinder
         }
 
         return new BoundProgram(main, functions.ToDictionary(f => f.Key, f => f.Value.Scope, StringComparer.OrdinalIgnoreCase),
-            main.CommandsUsed.ToList());
+            main.CommandsUsed.ToList(), code);
     }
 
     static void Register(Deferred statement, Context main, Context scope,
@@ -70,7 +75,8 @@ public static class ProgramBinder
                 main.DeclareArray(new ArraySymbol(Lower(dim.Name), dim.Tag, dim.Rank), position);
                 break;
             case ConstDeclaration constant:
-                main.DeclareConstant(constant.Name, ConstantTag(constant, main), position);
+                var (tag, value) = ConstantValue(constant, main, position);
+                main.DeclareConstant(constant.Name, tag, value, position);
                 break;
             case GlobalDeclaration global:
                 main.DeclareGlobal(global.Name, global.Tag, position);
@@ -83,13 +89,18 @@ public static class ProgramBinder
             Register(child, main, scope, functions);
     }
 
-    /// <summary>Checks that the value is constant, using only the constants declared above it (Blitz3D declares constants in
-    /// source order, prognode.cpp consts->proto). An untagged constant is an int whatever its value, as in Blitz3D
-    /// (VarDeclNode::semant: no tag means int_type, and the value is cast to it), so Const ratio = 3.5 is 4 (rounded to nearest; checked on Blitz3D 1.98).</summary>
-    static TypeTag ConstantTag(ConstDeclaration constant, Context main)
+    /// <summary>The constant's type and folded value, using only the constants declared above it (Blitz3D declares
+    /// constants in source order, prognode.cpp consts->proto). An untagged constant is an int whatever its value, as in
+    /// Blitz3D (VarDeclNode::semant: no tag means int_type, and the value is cast to it), so Const ratio = 3.5 is 4
+    /// (rounded to nearest; checked on Blitz3D 1.98).</summary>
+    static (TypeTag Tag, object Value) ConstantValue(ConstDeclaration constant, Context main, SourcePosition position)
     {
-        constant.Value.Build(main.ForConstantExpression("Expression must be constant"));
-        return constant.Tag.Kind != BlitzKind.Unspecified ? constant.Tag : TypeTag.Int;
+        const string notConstant = "Expression must be constant";
+        var tag = constant.Tag.Kind != BlitzKind.Unspecified ? constant.Tag : TypeTag.Int;
+        var value = Conversions.To(constant.Value.Build(main.ForConstantExpression(notConstant)), tag, position);
+        return value.Expression is ConstantExpression { Value: { } folded }
+            ? (tag, folded)
+            : throw new BlitzCompileException(notConstant, constant.Value.Position);
     }
 
     static string Lower(string name) => name.ToLowerInvariant();

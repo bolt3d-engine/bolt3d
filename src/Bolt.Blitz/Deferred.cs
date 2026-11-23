@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 using Sprache;
 
@@ -7,12 +6,12 @@ namespace Bolt.Blitz;
 /// <summary>A parsed construct whose expression is built later, once names can be resolved.</summary>
 public sealed class Deferred : IPositionAware<Deferred>
 {
-    readonly Func<Context, Expression> build;
+    readonly Func<Context, Typed> build;
     readonly string file = "";
     readonly int line;
     readonly int column;
 
-    public Deferred(string text, Func<Context, Expression> build, Declaration? declaration = null, IReadOnlyList<Deferred>? children = null)
+    public Deferred(string text, Func<Context, Typed> build, Declaration? declaration = null, IReadOnlyList<Deferred>? children = null)
     {
         Text = text;
         this.build = build;
@@ -41,9 +40,9 @@ public sealed class Deferred : IPositionAware<Deferred>
     /// <summary>The statements nested in this one (loop, If and Select bodies), so declarations inside blocks can be found before building.</summary>
     public IReadOnlyList<Deferred> Children { get; }
 
-    /// <summary>Runs the builder; exceptions pass through unchanged. Builders recurse into the constructs they contain, so when too
+    /// <summary>Runs the builder, which returns the typed code of the construct; exceptions pass through unchanged. Builders recurse into the constructs they contain, so when too
     /// little stack is left this throws a compile error at this construct instead of overflowing the stack.</summary>
-    public Expression Build(Context context)
+    public Typed Build(Context context)
     {
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw new BlitzCompileException(Children.Count > 0 ? "Statements nested too deeply" : "Expression too complex", Position);

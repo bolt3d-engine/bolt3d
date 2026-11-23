@@ -1,14 +1,29 @@
 using System.Linq.Expressions;
+using Ex = System.Linq.Expressions.Expression;
 
 namespace Bolt.Blitz;
 
-/// <summary>Resolves names. The program scope owns globals, constants, functions, arrays and types; function scopes are children of it.</summary>
+/// <summary>Resolves names and gives builders what code generation needs. The program scope owns globals, constants,
+/// functions, arrays and types; function scopes are children of it. Each scope (the main program, each function) owns the
+/// variables of its compiled lambda: its locals, parameters and hidden temporaries, all declared at lambda level.</summary>
 public sealed class Context
 {
     static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
 
     readonly Context program;
     readonly CommandTable commands;
+
+    // Per scope: the lambda-level variables, and which of them holds each local or parameter.
+    readonly Dictionary<VarSymbol, ParameterExpression> slots = new(ReferenceEqualityComparer.Instance);
+    readonly List<ParameterExpression> lambdaVariables = [];
+
+    // Program scope only.
+    readonly CommandRegistry? implementations;
+    readonly IStorage storage = new PendingStorage();
+    readonly Dictionary<string, object> constantValues = new(Names);
+    readonly List<SourcePosition> statementPositions = [];
+    readonly HashSet<string> commandsMissing = new(Names);
+    (string Construct, SourcePosition Position)? notImplemented;
 
     // Per scope. In the program scope this also holds globals and constants, in declaration order.
     readonly Dictionary<string, VarSymbol> scopeVariables = new(Names);
@@ -23,9 +38,14 @@ public sealed class Context
     readonly Dictionary<string, TypeSymbol> types = new(Names);
     readonly HashSet<string> commandsUsed = new(Names);
 
-    public Context(CommandTable commands)
+    public Context(CommandTable commands) : this(commands, null) { }
+
+    /// <param name="implementations">The commands that have an implementation; a command only in
+    /// <paramref name="commands"/> compiles to a call that fails at run time.</param>
+    internal Context(CommandTable commands, CommandRegistry? implementations)
     {
         this.commands = commands;
+        this.implementations = implementations;
         program = this;
     }
 
@@ -70,7 +90,8 @@ public sealed class Context
 
     static TypeTag Normalize(TypeTag tag) => tag.Kind == BlitzKind.Unspecified ? TypeTag.Int : tag;
 
-    static Type ClrType(TypeTag tag) => tag.Kind switch
+    /// <summary>The CLR type that holds a value of the tag (an object type: object until Type classes are emitted).</summary>
+    internal static Type ClrType(TypeTag tag) => tag.Kind switch
     {
         BlitzKind.Float => typeof(float),
         BlitzKind.String => typeof(string),
@@ -109,6 +130,9 @@ public sealed class Context
         var symbol = Create(name, tag, scope);
         scopeVariables[symbol.Name] = symbol;
         declared.Add(symbol);
+        var slot = Ex.Variable(ClrType(symbol.Tag), symbol.Name);
+        slots[symbol] = slot;
+        lambdaVariables.Add(slot);
         return symbol;
     }
 
@@ -117,6 +141,14 @@ public sealed class Context
 
     public VarSymbol DeclareConstant(string name, TypeTag tag, SourcePosition position) =>
         DeclareShared(name, tag, VarScope.Constant, program.constants, position);
+
+    /// <summary>Declares a constant with its folded value (an int, float or string of the constant's type).</summary>
+    internal VarSymbol DeclareConstant(string name, TypeTag tag, object value, SourcePosition position)
+    {
+        var symbol = DeclareConstant(name, tag, position);
+        program.constantValues[symbol.Name] = value;
+        return symbol;
+    }
 
     VarSymbol DeclareShared(string name, TypeTag tag, VarScope scope, Dictionary<string, VarSymbol> table, SourcePosition position)
     {
@@ -129,12 +161,76 @@ public sealed class Context
         return symbol;
     }
 
-    static VarSymbol Create(string name, TypeTag tag, VarScope scope)
+    static VarSymbol Create(string name, TypeTag tag, VarScope scope) => new(name.ToLowerInvariant(), Normalize(tag), scope);
+
+    // ----- code generation -----
+
+    /// <summary>The expression that reads (and, unless it is a constant, writes) the variable: a lambda-level variable of
+    /// this scope for a local or parameter, the program's storage for a global, the folded value for a constant.</summary>
+    internal Ex Access(VarSymbol variable) => variable.Scope switch
     {
-        var lower = name.ToLowerInvariant();
-        tag = Normalize(tag);
-        return new VarSymbol(lower, tag, scope, Expression.Variable(ClrType(tag), lower));
+        VarScope.Local or VarScope.Parameter => slots.TryGetValue(variable, out var slot)
+            ? slot
+            : throw new InvalidOperationException($"'{variable.Name}' is not a variable of this scope"),
+        VarScope.Global => program.storage.Global(variable),
+        _ => program.constantValues.TryGetValue(variable.Name, out var value)
+            ? Ex.Constant(value, ClrType(variable.Tag))
+            : throw new InvalidOperationException($"constant '{variable.Name}' has no value"),
+    };
+
+    /// <summary>The variable as a typed expression.</summary>
+    internal Typed Read(VarSymbol variable) => new(Access(variable), variable.Tag);
+
+    /// <summary>A hidden temporary: a new variable at the level of this scope's lambda (never in an inner block; see
+    /// docs/reports/expression-tree-spike.md Finding 2).</summary>
+    internal ParameterExpression Temporary(Type type)
+    {
+        var temporary = Ex.Variable(type, "$t" + lambdaVariables.Count);
+        lambdaVariables.Add(temporary);
+        return temporary;
     }
+
+    /// <summary>Every variable of this scope's lambda: locals and parameters in declaration order, then temporaries as made.</summary>
+    internal IReadOnlyList<ParameterExpression> LambdaVariables => lambdaVariables;
+
+    /// <summary>Builds a statement, preceded by the store of its id into <see cref="ProgramState.Statement"/>, so that a
+    /// runtime error inside it is reported at its position. A statement without code stores nothing.</summary>
+    internal Ex Statement(Deferred statement)
+    {
+        var id = program.statementPositions.Count;
+        program.statementPositions.Add(statement.Position);
+        var body = statement.Build(this).Expression;
+        if (body is DefaultExpression && body.Type == typeof(void)) return body;
+        return Ex.Block(typeof(void), Ex.Assign(Ex.Field(null, ProgramState.StatementField), Ex.Constant(id)), body);
+    }
+
+    /// <summary>The position of each statement, by id.</summary>
+    internal IReadOnlyList<SourcePosition> StatementPositions => program.statementPositions;
+
+    /// <summary>Records a construct that binds but has no code generation yet; the first one recorded becomes the compile
+    /// error "not implemented yet: construct" when the program is compiled.</summary>
+    internal void NotImplemented(string construct, SourcePosition position) => program.notImplemented ??= (construct, position);
+
+    internal (string Construct, SourcePosition Position)? FirstNotImplemented => program.notImplemented;
+
+    /// <summary>A placeholder value of the tag for a construct recorded with <see cref="NotImplemented"/>: assignable, so
+    /// binding goes on, and never compiled.</summary>
+    internal static Typed Placeholder(TypeTag tag)
+    {
+        tag = Normalize(tag);
+        return new Typed(Ex.Variable(ClrType(tag), "not implemented"), tag);
+    }
+
+    /// <summary>The implementation of a command, or null (the command is then recorded as missing).</summary>
+    internal BoundCommand? Implementation(string name)
+    {
+        if (program.implementations is { } registry && registry.TryGet(name, out var command)) return command;
+        program.commandsMissing.Add(name.ToLowerInvariant());
+        return null;
+    }
+
+    /// <summary>The commands the program calls that have no implementation.</summary>
+    internal IReadOnlyCollection<string> CommandsMissing => program.commandsMissing;
 
     public void DeclareFunction(FunctionSymbol function, SourcePosition position)
     {
