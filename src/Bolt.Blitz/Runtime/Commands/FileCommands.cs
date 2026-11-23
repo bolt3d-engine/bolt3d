@@ -111,40 +111,45 @@ public sealed class BlitzDirectory
     public string NextFile() => next < entries.Count ? entries[next++] : "";
 }
 
-/// <summary>The file system state of one run: its current directory, and (through the run's <see cref="HandleTable"/>) its open
-/// files and directories. Hosting code calls <see cref="CloseAll"/> (or Dispose) when the run ends.</summary>
-public sealed class FileState : IDisposable
+/// <summary>The file system state of one run: its current directory. Its open files and directories live in the run's
+/// <see cref="HandleTable"/>, and are closed when the run's <see cref="BlitzRuntime"/> is disposed.</summary>
+public sealed class FileState
 {
     string? currentDirectory;
-    HandleTable? handles;
 
-    /// <summary>The run's current directory, with a trailing separator. Initially <see cref="BlitzRunOptions.WorkingDirectory"/>, or the process's
-    /// current directory. ChangeDir moves this, never the process. (Reads through a command or <see cref="BlitzPath"/> first, so the
-    /// option is honoured.)</summary>
-    public string CurrentDirectory => currentDirectory ??= WithSeparator(Path.GetFullPath(Directory.GetCurrentDirectory()));
+    /// <summary>The run's current directory, with a trailing separator. <see cref="Of"/> sets it from <see cref="BlitzRunOptions.WorkingDirectory"/>,
+    /// else the process's current directory, else the program's directory; ChangeDir moves it, never the process. Before that
+    /// it is the program's directory. Commands and <see cref="BlitzPath"/> always go through <see cref="Of"/> first.</summary>
+    internal string CurrentDirectory => currentDirectory ?? WithSeparator(AppContext.BaseDirectory);
 
     internal void ChangeTo(string fullPath) => currentDirectory = WithSeparator(fullPath);
 
-    /// <summary>The run's file state, set up from the run's options on first use.</summary>
+    /// <summary>The run's file state, set up from the run's options on first use. Never throws.</summary>
     internal static FileState Of(BlitzRuntime runtime)
     {
         var state = runtime.State<FileState>();
-        if (state.handles is null)
-        {
-            state.handles = runtime.State<HandleTable>();
-            if (state.currentDirectory is null)
-            {
-                try
-                {
-                    var start = runtime.Options.WorkingDirectory;
-                    state.currentDirectory = WithSeparator(Path.GetFullPath(string.IsNullOrEmpty(start) ? Directory.GetCurrentDirectory() : start));
-                }
-                catch (Exception e) when (IsFileSystemFailure(e))
-                {
-                }
-            }
-        }
+        state.currentDirectory ??= StartDirectory(runtime.Options.WorkingDirectory);
         return state;
+    }
+
+    static string StartDirectory(string? workingDirectory)
+    {
+        if (!string.IsNullOrEmpty(workingDirectory) && TryFullPath(() => workingDirectory) is { } given)
+            return WithSeparator(given);
+        return WithSeparator(TryFullPath(Directory.GetCurrentDirectory) ?? AppContext.BaseDirectory);
+    }
+
+    static string? TryFullPath(Func<string> path)
+    {
+        try
+        {
+            var full = Path.GetFullPath(path());
+            return full.Length > 0 ? full : null;
+        }
+        catch (Exception e) when (IsFileSystemFailure(e))
+        {
+            return null;
+        }
     }
 
     internal static string WithSeparator(string directory) =>
@@ -156,22 +161,6 @@ public sealed class FileState : IDisposable
     internal static bool IsFileSystemFailure(Exception e) =>
         e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or SecurityException
             or InvalidOperationException or ObjectDisposedException;
-
-    /// <summary>Closes every file and directory this run still has open.</summary>
-    public void CloseAll()
-    {
-        if (handles is null)
-            return;
-        foreach (var file in handles.All<BlitzFile>())
-        {
-            handles.Remove(file.Handle);
-            file.Dispose();
-        }
-        foreach (var directory in handles.All<BlitzDirectory>())
-            handles.Remove(directory.Handle);
-    }
-
-    public void Dispose() => CloseAll();
 }
 
 /// <summary>The file and directory commands of bbfilesystem.cpp. Failures answer 0 or do nothing, as Blitz3D does.</summary>
@@ -191,7 +180,7 @@ public static class FileCommands
             // Other handles may read and write the file meanwhile (not delete it), as with the C library's fopen.
             var stream = new FileStream(BlitzPath.Resolve(runtime, name), mode, access, FileShare.ReadWrite);
             var file = new BlitzFile(stream, access.HasFlag(FileAccess.Read), access.HasFlag(FileAccess.Write));
-            file.Handle = runtime.State<HandleTable>().Add(file);
+            file.Handle = runtime.Handles.Add(file);
             return file.Handle;
         }
         catch (Exception e) when (FileState.IsFileSystemFailure(e))
@@ -204,14 +193,16 @@ public static class FileCommands
     [BlitzCommand] public static int ReadFile(BlitzRuntime runtime, string filename) => Open(runtime, filename, FileMode.Open, FileAccess.Read);
     [BlitzCommand] public static int WriteFile(BlitzRuntime runtime, string filename) => Open(runtime, filename, FileMode.Create, FileAccess.Write);
 
-    static BlitzFile GetFile(BlitzRuntime runtime, int handle) => runtime.State<HandleTable>().Get<BlitzFile>(handle, NoFile);
+    static BlitzFile GetFile(BlitzRuntime runtime, int handle) => runtime.Handles.Get<BlitzFile>(handle, NoFile);
 
     [BlitzCommand] public static void CloseFile(BlitzRuntime runtime, int file_stream)
     {
+        // A deliberate deviation from Blitz3D's debug mode, which raises "File does not exist" for a null file: this follows
+        // release mode (where it deletes a null pointer), by controller ruling.
         if (file_stream == 0)
-            return;                                          // Blitz3D deletes a null pointer
+            return;
         var file = GetFile(runtime, file_stream);
-        runtime.State<HandleTable>().Remove(file_stream);
+        runtime.Handles.Remove(file_stream);
         file.Dispose();
     }
 
@@ -229,7 +220,7 @@ public static class FileCommands
         if (entries is null)
             return 0;
         var directory = new BlitzDirectory(entries);
-        directory.Handle = runtime.State<HandleTable>().Add(directory);
+        directory.Handle = runtime.Handles.Add(directory);
         return directory.Handle;
     }
 
@@ -253,13 +244,13 @@ public static class FileCommands
 
     [BlitzCommand] public static void CloseDir(BlitzRuntime runtime, int dir)
     {
-        var handles = runtime.State<HandleTable>();
+        var handles = runtime.Handles;
         if (handles.TryGet<BlitzDirectory>(dir, out _))
             handles.Remove(dir);                             // an unknown handle is ignored
     }
 
     [BlitzCommand] public static string NextFile(BlitzRuntime runtime, int dir) =>
-        runtime.State<HandleTable>().Get<BlitzDirectory>(dir, NoDirectory).NextFile();
+        runtime.Handles.Get<BlitzDirectory>(dir, NoDirectory).NextFile();
 
     [BlitzCommand] public static string CurrentDir(BlitzRuntime runtime) => FileState.Of(runtime).CurrentDirectory;
 

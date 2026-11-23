@@ -28,7 +28,7 @@ public static class StringCommands
 
     // This project's choice, not Blitz3D's: the longest string these commands will build. Real Blitz3D would run out
     // of memory somewhere; the CLR would throw an exception that is not ours. The "Out of memory" text is ours too.
-    const long MaxLength = 256L * 1024 * 1024;
+    internal const long MaxLength = 256L * 1024 * 1024;
 
     static void RequireFits(long length)
     {
@@ -39,9 +39,16 @@ public static class StringCommands
     {
         if (repeat <= 0 || @string.Length == 0) return "";
         RequireFits((long)@string.Length * repeat);
-        var text = new StringBuilder(@string.Length * repeat);
-        for (var i = 0; i < repeat; i++) text.Append(@string);
-        return text.ToString();
+        try
+        {
+            var text = new StringBuilder(@string.Length * repeat);
+            for (var i = 0; i < repeat; i++) text.Append(@string);
+            return text.ToString();
+        }
+        catch (OutOfMemoryException)
+        {
+            throw new BlitzRuntimeException("Out of memory");
+        }
     }
 
     [BlitzCommand] public static string Left(string @string, int count)
@@ -65,7 +72,14 @@ public static class StringCommands
              at = @string.IndexOf(from, at + from.Length, StringComparison.Ordinal))
             matches++;
         RequireFits(@string.Length + matches * ((long)to.Length - from.Length));
-        return matches == 0 ? @string : @string.Replace(from, to, StringComparison.Ordinal);
+        try
+        {
+            return matches == 0 ? @string : @string.Replace(from, to, StringComparison.Ordinal);
+        }
+        catch (OutOfMemoryException)
+        {
+            throw new BlitzRuntimeException("Out of memory");
+        }
     }
 
     [BlitzCommand] public static int Instr(string @string, string find, int from = 1)
@@ -113,14 +127,28 @@ public static class StringCommands
     {
         RequirePositive(size);
         RequireFits(size);
-        return @string.Length > size ? @string[..size] : @string.PadRight(size);
+        try
+        {
+            return @string.Length > size ? @string[..size] : @string.PadRight(size);
+        }
+        catch (OutOfMemoryException)
+        {
+            throw new BlitzRuntimeException("Out of memory");
+        }
     }
 
     [BlitzCommand] public static string RSet(string @string, int size)
     {
         RequirePositive(size);
         RequireFits(size);
-        return @string.Length > size ? @string[(@string.Length - size)..] : @string.PadLeft(size);
+        try
+        {
+            return @string.Length > size ? @string[(@string.Length - size)..] : @string.PadLeft(size);
+        }
+        catch (OutOfMemoryException)
+        {
+            throw new BlitzRuntimeException("Out of memory");
+        }
     }
 
     [BlitzCommand] public static string Chr(int ascii) => ((char)(byte)ascii).ToString();

@@ -38,9 +38,9 @@ public static class StreamCommands
     const string NoStream = "Stream does not exist";
     // Blitz3D allocates the length it reads, and fails when the memory is not there; this is where that is called here.
     const int LargestPaddedString = 64 * 1024 * 1024;
-    const string OutOfMemory = "Memory access violation";
+    const string OutOfMemory = "Out of memory";
 
-    internal static BlitzStream Stream(BlitzRuntime runtime, int stream) => runtime.State<HandleTable>().Get<BlitzStream>(stream, NoStream);
+    internal static BlitzStream Stream(BlitzRuntime runtime, int stream) => runtime.Handles.Get<BlitzStream>(stream, NoStream);
 
     [BlitzCommand] public static int Eof(BlitzRuntime runtime, int stream) => Stream(runtime, stream).Eof ? 1 : 0;
     [BlitzCommand] public static int ReadAvail(BlitzRuntime runtime, int stream) => Stream(runtime, stream).Available;
@@ -72,18 +72,40 @@ public static class StreamCommands
             return "";
         if (length > LargestPaddedString && length > s.Remaining)
             throw new BlitzRuntimeException(OutOfMemory);
-        var buffer = new byte[length];                                       // what is not there reads as zero bytes
-        return s.Read(buffer) == 0 ? "" : Encoding.Latin1.GetString(buffer);
+        try
+        {
+            var buffer = new byte[length];                                   // what is not there reads as zero bytes
+            return s.Read(buffer) == 0 ? "" : Encoding.Latin1.GetString(buffer);
+        }
+        catch (OutOfMemoryException)
+        {
+            throw new BlitzRuntimeException(OutOfMemory);
+        }
     }
 
-    [BlitzCommand] public static string ReadLine(BlitzRuntime runtime, int stream)
+    [BlitzCommand] public static string ReadLine(BlitzRuntime runtime, int stream) =>
+        ReadLineUpTo(Stream(runtime, stream), StringCommands.MaxLength);
+
+    /// <summary>One line, at most <paramref name="longest"/> characters: a longer one is "Out of memory", as with the string commands.</summary>
+    internal static string ReadLineUpTo(BlitzStream s, long longest)
     {
-        var s = Stream(runtime, stream);
         var line = new StringBuilder();
-        for (var c = s.ReadByte(); c >= 0 && c != '\n'; c = s.ReadByte())
-            if (c != '\r')
+        try
+        {
+            for (var c = s.ReadByte(); c >= 0 && c != '\n'; c = s.ReadByte())
+            {
+                if (c == '\r')
+                    continue;
+                if (line.Length >= longest)
+                    throw new BlitzRuntimeException(OutOfMemory);
                 line.Append((char)c);
-        return line.ToString();
+            }
+            return line.ToString();
+        }
+        catch (OutOfMemoryException)
+        {
+            throw new BlitzRuntimeException(OutOfMemory);
+        }
     }
 
     [BlitzCommand] public static void WriteByte(BlitzRuntime runtime, int stream, int @byte) =>

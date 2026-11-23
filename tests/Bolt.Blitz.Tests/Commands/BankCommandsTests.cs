@@ -20,7 +20,7 @@ public sealed class BankCommandsTests : IDisposable
 
     public void Dispose()
     {
-        rt.State<FileState>().CloseAll();
+        rt.Dispose();
         Directory.Delete(root, true);
     }
 

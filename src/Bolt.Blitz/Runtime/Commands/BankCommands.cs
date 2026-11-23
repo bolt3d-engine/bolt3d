@@ -7,6 +7,7 @@ public sealed class BlitzBank
 {
     internal const string OutOfRange = "Offset out of range";
 
+    /// <summary>The bytes. ResizeBank replaces this array with a new one, so do not keep a reference across a resize.</summary>
     public byte[] Data { get; private set; }
 
     internal BlitzBank(byte[] data) => Data = data;
@@ -31,7 +32,7 @@ public static class BankCommands
 {
     const string NoBank = "bbBank does not exist";
 
-    internal static BlitzBank Bank(BlitzRuntime runtime, int bank) => runtime.State<HandleTable>().Get<BlitzBank>(bank, NoBank);
+    internal static BlitzBank Bank(BlitzRuntime runtime, int bank) => runtime.Handles.Get<BlitzBank>(bank, NoBank);
 
     /// <summary>A zero-filled array of the size, starting with what fits of <paramref name="old"/>.</summary>
     internal static byte[] Allocate(int size, byte[]? old = null)
@@ -54,12 +55,12 @@ public static class BankCommands
     }
 
     [BlitzCommand] public static int CreateBank(BlitzRuntime runtime, int size = 0) =>
-        runtime.State<HandleTable>().Add(new BlitzBank(Allocate(size)));
+        runtime.Handles.Add(new BlitzBank(Allocate(size)));
 
     /// <summary>Frees the bank; as in Blitz3D, anything that is not a live bank is ignored.</summary>
     [BlitzCommand] public static void FreeBank(BlitzRuntime runtime, int bank)
     {
-        var handles = runtime.State<HandleTable>();
+        var handles = runtime.Handles;
         if (handles.TryGet<BlitzBank>(bank, out _))
             handles.Remove(bank);
     }

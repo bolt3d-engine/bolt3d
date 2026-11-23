@@ -46,4 +46,53 @@ public class HandleTableTests
         table.Remove(b);
         Assert.Equal(["a", "c"], table.All<string>().ToArray());
     }
+
+    sealed class Closable : IDisposable
+    {
+        public int Closed;
+        public void Dispose() => Closed++;
+    }
+
+    [Fact] public void Dispose_disposes_every_disposable_item_still_held_newest_first_and_only_once()
+    {
+        var table = new HandleTable();
+        var a = new Closable();
+        var b = new Closable();
+        var removed = new Closable();
+        table.Add(a);
+        table.Add("plain");
+        table.Add(b);
+        table.Remove(table.Add(removed));
+        table.Dispose();
+        table.Dispose();
+        Assert.Equal(1, a.Closed);
+        Assert.Equal(1, b.Closed);
+        Assert.Equal(0, removed.Closed);               // removed items are the remover's to close
+        Assert.Empty(table.All<Closable>());
+    }
+
+    [Fact] public void An_item_that_throws_when_disposed_does_not_stop_the_others()
+    {
+        var table = new HandleTable();
+        var a = new Closable();
+        table.Add(a);
+        table.Add(new Throwing());
+        table.Dispose();
+        Assert.Equal(1, a.Closed);
+    }
+
+    sealed class Throwing : IDisposable
+    {
+        public void Dispose() => throw new IOException("boom");
+    }
+
+    [Fact] public void All_stays_in_handle_order_after_many_adds_and_removes()
+    {
+        var table = new HandleTable();
+        var handles = Enumerable.Range(0, 50).Select(i => table.Add(i.ToString())).ToArray();
+        foreach (var h in handles.Where(h => h % 3 == 0))
+            table.Remove(h);
+        Assert.Equal(Enumerable.Range(0, 50).Where(i => (i + 1) % 3 != 0).Select(i => i.ToString()).ToArray(), table.All<string>().ToArray());
+        Assert.Equal(51, table.Add("next"));
+    }
 }

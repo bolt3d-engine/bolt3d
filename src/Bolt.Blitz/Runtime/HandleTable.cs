@@ -1,20 +1,17 @@
 namespace Bolt.Blitz;
 
-/// <summary>The objects a run hands out as integer handles (timers, and in later tracks files, banks and so on).
-/// Handles count up from 1 and are never reused within a run; 0 means "none". Get one per run with
-/// <c>runtime.State&lt;HandleTable&gt;()</c>.</summary>
-public sealed class HandleTable
+/// <summary>The objects a run hands out as integer handles (timers, files, banks and so on). Handles count up from 1 and are
+/// never reused within a run; 0 means "none". Get one per run with <see cref="BlitzRuntime.Handles"/>. A run is single-threaded,
+/// so the table takes no lock. Disposing it disposes the items it still holds (those that are <see cref="IDisposable"/>).</summary>
+public sealed class HandleTable : IDisposable
 {
-    readonly SortedDictionary<int, object> items = new();
+    readonly Dictionary<int, object> items = new();
     int last;
 
     public int Add(object item)
     {
-        lock (items)
-        {
-            items[++last] = item;
-            return last;
-        }
+        items[++last] = item;
+        return last;
     }
 
     /// <summary>The item, or a <see cref="BlitzRuntimeException"/> with <paramref name="missingMessage"/> when the handle
@@ -24,23 +21,33 @@ public sealed class HandleTable
 
     public bool TryGet<T>(int handle, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? item) where T : class
     {
-        lock (items)
-        {
-            item = items.TryGetValue(handle, out var value) ? value as T : null;
-            return item is not null;
-        }
+        item = items.TryGetValue(handle, out var value) ? value as T : null;
+        return item is not null;
     }
 
-    public bool Remove(int handle)
-    {
-        lock (items)
-            return items.Remove(handle);
-    }
+    public bool Remove(int handle) => items.Remove(handle);
 
     /// <summary>The live items of type T, oldest first.</summary>
-    public IEnumerable<T> All<T>() where T : class
+    public IEnumerable<T> All<T>() where T : class =>
+        items.OrderBy(pair => pair.Key).Select(pair => pair.Value).OfType<T>().ToList();
+
+    /// <summary>Disposes every item still held, newest first, and forgets them. An item that fails to dispose does not stop the
+    /// others. Does nothing the second time.</summary>
+    public void Dispose()
     {
-        lock (items)
-            return items.Values.OfType<T>().ToList();
+        foreach (var pair in items.OrderByDescending(pair => pair.Key).ToList())
+        {
+            if (pair.Value is not IDisposable disposable)
+                continue;
+            try
+            {
+                disposable.Dispose();
+            }
+            catch (Exception)
+            {
+                // Closing is best effort: the run is over.
+            }
+        }
+        items.Clear();
     }
 }

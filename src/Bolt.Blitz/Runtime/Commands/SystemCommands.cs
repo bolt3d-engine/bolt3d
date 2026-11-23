@@ -29,6 +29,12 @@ internal sealed class BlitzTimer(int start, int period)
     }
 }
 
+/// <summary>The environment variables a run has set with SetEnv; a null value hides the variable. They shadow the process's own.</summary>
+internal sealed class EnvironmentState
+{
+    public Dictionary<string, string?> Values { get; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
 /// <summary>The system, time and timer commands of bbruntime.cpp.</summary>
 [BlitzCommands]
 public static class SystemCommands
@@ -44,15 +50,15 @@ public static class SystemCommands
         if (hertz <= 0)
             throw new BlitzRuntimeException("Timer frequency must be positive");
         var period = Math.Max(1, 1000 / hertz);
-        return runtime.State<HandleTable>().Add(new BlitzTimer(runtime.Host.MilliSecs, period));
+        return runtime.Handles.Add(new BlitzTimer(runtime.Host.MilliSecs, period));
     }
 
     [BlitzCommand] public static int WaitTimer(BlitzRuntime runtime, int timer) =>
-        runtime.State<HandleTable>().Get<BlitzTimer>(timer, BadTimer).Wait(runtime.Host);
+        runtime.Handles.Get<BlitzTimer>(timer, BadTimer).Wait(runtime.Host);
 
     [BlitzCommand] public static void FreeTimer(BlitzRuntime runtime, int timer)
     {
-        var handles = runtime.State<HandleTable>();
+        var handles = runtime.Handles;
         if (handles.TryGet<BlitzTimer>(timer, out _))
             handles.Remove(timer);                          // gxRuntime::freeTimer ignores timers it does not know
     }
@@ -69,7 +75,7 @@ public static class SystemCommands
     [BlitzCommand] public static void RuntimeError(BlitzRuntime runtime, string message) =>
         throw new BlitzRuntimeException(message.Length > 255 ? message[..255] : message);
 
-    [BlitzCommand] public static string SystemProperty(string property)
+    [BlitzCommand] public static string SystemProperty(BlitzRuntime runtime, string property)
     {
         static string Dir(string path) => path.Length > 0 && path[^1] != '\\' ? path + "\\" : path;
         switch (property.ToLowerInvariant())
@@ -86,7 +92,7 @@ public static class SystemCommands
                     (6, 1) => "Windows 7",
                     _ => "",
                 };
-            case "appdir": return Dir(AppContext.BaseDirectory.Replace('/', '\\'));
+            case "appdir": return Dir(AppDirectory(runtime).Replace('/', '\\'));
             case "windowsdir": return Dir(Environment.GetEnvironmentVariable("SystemRoot") ?? "");
             case "systemdir": return Dir(Environment.SystemDirectory);
             case "tempdir": return Dir(Path.GetTempPath().Replace('/', '\\'));
@@ -94,13 +100,43 @@ public static class SystemCommands
         }
     }
 
-    [BlitzCommand] public static string GetEnv(string env_var) =>
-        env_var.Length == 0 ? "" : Environment.GetEnvironmentVariable(env_var) ?? "";
+    /// <summary>What the program runs from: the run's working directory when one is set, else the directory of this program.</summary>
+    static string AppDirectory(BlitzRuntime runtime)
+    {
+        if (!string.IsNullOrEmpty(runtime.Options.WorkingDirectory))
+        {
+            try
+            {
+                return Path.GetFullPath(runtime.Options.WorkingDirectory);
+            }
+            catch (Exception e) when (FileState.IsFileSystemFailure(e))
+            {
+            }
+        }
+        return AppContext.BaseDirectory;
+    }
 
-    [BlitzCommand] public static void SetEnv(string env_var, string value)
+    [BlitzCommand] public static string GetEnv(BlitzRuntime runtime, string env_var)
+    {
+        if (env_var.Length == 0)
+            return "";
+        if (runtime.State<EnvironmentState>().Values.TryGetValue(env_var, out var set))
+            return set ?? "";
+        try
+        {
+            return Environment.GetEnvironmentVariable(env_var) ?? "";
+        }
+        catch (Exception e) when (FileState.IsFileSystemFailure(e))
+        {
+            return "";
+        }
+    }
+
+    /// <summary>Sets the variable for this run only: the process's environment is never written. An empty value removes it.</summary>
+    [BlitzCommand] public static void SetEnv(BlitzRuntime runtime, string env_var, string value)
     {
         if (env_var.Length > 0 && !env_var.Contains('='))
-            Environment.SetEnvironmentVariable(env_var, value.Length == 0 ? null : value);
+            runtime.State<EnvironmentState>().Values[env_var] = value.Length == 0 ? null : value;
     }
 
     [BlitzCommand] public static int ExecFile(string command) =>

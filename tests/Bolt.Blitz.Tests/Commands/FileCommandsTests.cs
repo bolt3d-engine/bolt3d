@@ -22,7 +22,7 @@ public sealed class FileCommandsTests : IDisposable
 
     public void Dispose()
     {
-        rt.State<FileState>().CloseAll();
+        rt.Dispose();
         Directory.Delete(root, true);
     }
 
@@ -268,6 +268,43 @@ public sealed class FileCommandsTests : IDisposable
         Assert.Throws<BlitzRuntimeException>(() => StreamCommands.ReadString(rt, f));
         Put("s2", 0xFF, 0xFF, 0xFF, 0x7F, 97);                             // int.MaxValue
         Assert.Throws<BlitzRuntimeException>(() => StreamCommands.ReadString(rt, Read("s2")));
+    }
+
+    [Fact] public void ReadString_with_an_absurd_length_says_Out_of_memory()
+    {
+        Put("s", 0x00, 0xCA, 0x9A, 0x3B, 97);                                // 1,000,000,000
+        Assert.Equal("Out of memory", Assert.Throws<BlitzRuntimeException>(() => StreamCommands.ReadString(rt, Read("s"))).BlitzMessage);
+    }
+
+    /// <summary>A stream of the given bytes that claims to have far more left than it has, as a huge file would.</summary>
+    sealed class EndlessStream(byte[] head, byte repeat) : BlitzStream
+    {
+        int at;
+        public override bool Eof => false;
+        public override long Remaining => long.MaxValue;
+        public override int Read(Span<byte> buffer)
+        {
+            for (var i = 0; i < buffer.Length; i++)
+                buffer[i] = at < head.Length ? head[at++] : repeat;
+            return buffer.Length;
+        }
+        public override int Write(ReadOnlySpan<byte> bytes) => 0;
+    }
+
+    [Fact] public void ReadString_whose_buffer_the_CLR_cannot_allocate_says_Out_of_memory()
+    {
+        var stream = rt.Handles.Add(new EndlessStream([0xFF, 0xFF, 0xFF, 0x7F], 97));
+        Assert.Equal("Out of memory", Assert.Throws<BlitzRuntimeException>(() => StreamCommands.ReadString(rt, stream)).BlitzMessage);
+    }
+
+    [Fact] public void ReadLine_stops_with_Out_of_memory_at_the_longest_string()
+    {
+        var stream = new EndlessStream([], (byte)'a');
+        var ex = Assert.Throws<BlitzRuntimeException>(() => StreamCommands.ReadLineUpTo(stream, 1000));
+        Assert.Equal("Out of memory", ex.BlitzMessage);
+        Put("exact", 'a', 'a', 'a', 10, 'b');
+        Assert.Equal("aaa", StreamCommands.ReadLineUpTo(rt.Handles.Get<BlitzStream>(Read("exact"), ""), 3));      // exactly the cap is fine
+        Assert.Equal("Out of memory", Assert.Throws<BlitzRuntimeException>(() => StreamCommands.ReadLineUpTo(rt.Handles.Get<BlitzStream>(Read("exact"), ""), 2)).BlitzMessage);
     }
 
     // ---- seeking and positions ----
@@ -574,6 +611,23 @@ public sealed class FileCommandsTests : IDisposable
         Assert.Equal(Path.TrimEndingDirectorySeparator(Directory.GetCurrentDirectory()) + Path.DirectorySeparatorChar, FileCommands.CurrentDir(other));
     }
 
+    [Fact] public void An_unusable_working_directory_falls_back_to_the_process_directory()
+    {
+        var other = new BlitzRuntime(new TestHost(), new BlitzRunOptions { WorkingDirectory = "a\0b" });
+        Assert.Equal(Path.TrimEndingDirectorySeparator(Directory.GetCurrentDirectory()) + Path.DirectorySeparatorChar, FileCommands.CurrentDir(other));
+    }
+
+    [Fact] public void The_current_directory_is_good_before_any_command_has_run()
+    {
+        var fresh = new FileState();
+        var dir = fresh.CurrentDirectory;                                  // never throws, never empty, ends with a separator
+        Assert.NotEmpty(dir);
+        Assert.Equal(Path.DirectorySeparatorChar, dir[^1]);
+        Assert.Equal(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory) + Path.DirectorySeparatorChar, dir);
+
+        Assert.Equal(root + Path.DirectorySeparatorChar, FileState.Of(rt).CurrentDirectory);
+    }
+
     [Fact] public void ChangeDir_moves_the_run_only_and_relative_names_follow_it()
     {
         var process = Directory.GetCurrentDirectory();
@@ -717,9 +771,11 @@ public sealed class FileCommandsTests : IDisposable
         Assert.Throws<BlitzRuntimeException>(() => Close(d));
     }
 
-    [Fact] public void CloseFile_0_does_nothing()
+    // A deliberate deviation from Blitz3D's debug mode, which raises "File does not exist" for CloseFile 0; this follows
+    // release mode, where it deletes a null pointer and does nothing (controller ruling).
+    [Fact] public void CloseFile_0_does_nothing_as_in_release_mode_unlike_debug_mode()
     {
-        Close(0);                                                          // as on Blitz3D, where it deletes a null pointer
+        Close(0);
     }
 
     [Fact] public void Stream_commands_on_a_handle_that_is_not_an_open_stream_are_a_Blitz_error()
@@ -787,15 +843,14 @@ public sealed class FileCommandsTests : IDisposable
 
     // ---- ending the run ----
 
-    [Fact] public void CloseAll_closes_every_open_file_and_directory()
+    [Fact] public void Disposing_the_runtime_closes_every_open_file_and_directory()
     {
         Put("a", 1);
         var w = Write("w");
         StreamCommands.WriteInt(rt, w, 0x01020304);
         var r = Read("a");
         var d = FileCommands.ReadDir(rt, ".");
-        var state = rt.State<FileState>();
-        state.CloseAll();
+        rt.Dispose();
 
         Assert.Equal(B(4, 3, 2, 1), Disk("w"));                            // buffered data was flushed
         File.Delete(P("a"));                                               // no longer held open
@@ -803,22 +858,7 @@ public sealed class FileCommandsTests : IDisposable
         Assert.Throws<BlitzRuntimeException>(() => StreamCommands.ReadByte(rt, r));
         Assert.Throws<BlitzRuntimeException>(() => StreamCommands.WriteByte(rt, w, 1));
         Assert.Throws<BlitzRuntimeException>(() => FileCommands.NextFile(rt, d));
-        state.CloseAll();                                                  // twice is fine
-        state.Dispose();
-        var after = Write("again");                                        // and the run can still open files
-        Assert.True(after > 0);
-        Assert.NotEqual(w, after);
-    }
-
-    [Fact] public void Dispose_does_the_same_as_CloseAll_and_leaves_other_handles_alone()
-    {
-        var timer = SystemCommands.CreateTimer(rt, 10);
-        var w = Write("w");
-        StreamCommands.WriteByte(rt, w, 5);
-        rt.State<FileState>().Dispose();
-        Assert.Equal(B(5), Disk("w"));
-        File.Delete(P("w"));
-        Assert.Equal(1, SystemCommands.WaitTimer(rt, timer));              // the timer handle is still good
+        rt.Dispose();                                                      // twice is fine
     }
 
     // ---- no CLR exception escapes ----

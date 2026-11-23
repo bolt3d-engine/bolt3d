@@ -59,6 +59,23 @@ public class InputCommandsTests
         Assert.Equal(1, InputCommands.MouseHit(rt, 1));
     }
 
+    [Fact] public void The_first_and_last_scancodes_and_buttons_reach_the_host()
+    {
+        var (rt, host) = Make();
+        foreach (var key in new[] { 0, 255 })
+        {
+            host.Press(key);
+            Assert.Equal(1, InputCommands.KeyDown(rt, key));
+            Assert.Equal(1, InputCommands.KeyHit(rt, key));
+        }
+        foreach (var button in new[] { 1, 3 })
+        {
+            host.Click(button);
+            Assert.Equal(1, InputCommands.MouseDown(rt, button));
+            Assert.Equal(1, InputCommands.MouseHit(rt, button));
+        }
+    }
+
     [Fact] public void Mouse_buttons()
     {
         var (rt, host) = Make();
