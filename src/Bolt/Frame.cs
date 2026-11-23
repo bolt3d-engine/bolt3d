@@ -1,0 +1,311 @@
+using System.Numerics;
+using Bolt.Graphics.Gpu;
+
+namespace Bolt;
+
+/// <summary>
+/// The drawing surface for one frame. Shapes and textures are batched; <see cref="Draw"/> issues raw geometry.
+/// All coordinates are physical pixels, origin top-left, Y down. A frame with a zero width or height discards every draw.
+/// </summary>
+public sealed class Frame : IDisposable
+{
+    private readonly IGpuDevice _device;
+    private readonly Batcher _batcher;
+    private readonly Action _onEnd;
+    private int _windowWidth, _windowHeight;
+    private bool _disposed;
+
+    internal Frame(IGpuDevice device, Batcher batcher, Action onEnd)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(batcher);
+        ArgumentNullException.ThrowIfNull(onEnd);
+        _device = device;
+        _batcher = batcher;
+        _onEnd = onEnd;
+    }
+
+    public int Width { get; private set; }
+
+    public int Height { get; private set; }
+
+    /// <summary>How shapes and textures are blended. Defaults to <see cref="BlendMode.Alpha"/> at the start of each frame.</summary>
+    public BlendMode Blend { get; set; } = BlendMode.Alpha;
+
+    /// <summary>Clips shapes and textures to this rectangle (pixels). Null means no clipping. Raw <see cref="Draw"/> calls ignore it.</summary>
+    public Rect? Scissor { get; set; }
+
+    private bool IsEmpty => Width <= 0 || Height <= 0;
+
+    internal void Begin(int width, int height, Color? clear)
+    {
+        GraphicsDevice.CheckThread();
+        _disposed = false;
+        Blend = BlendMode.Alpha;
+        Scissor = null;
+        _windowWidth = Width = Math.Max(0, width);
+        _windowHeight = Height = Math.Max(0, height);
+        if (IsEmpty) return;
+        _batcher.SetProjection(Width, Height);
+        _device.SetTarget(default, Width, Height);
+        if (clear is { } c) _device.Clear(c, true);
+    }
+
+    /// <summary>Fills the whole current target with the colour and clears depth.</summary>
+    public void Clear(Color color)
+    {
+        GraphicsDevice.CheckThread();
+        if (IsEmpty) return;
+        _batcher.Flush();
+        _device.Clear(color, true);
+    }
+
+    /// <summary>Draws into the render target instead of the window; null goes back to the window. Pending drawing is flushed first.</summary>
+    public void SetTarget(RenderTarget? target)
+    {
+        GraphicsDevice.CheckThread();
+        _batcher.Flush();
+        GpuHandle handle = default;
+        if (target == null)
+        {
+            Width = _windowWidth;
+            Height = _windowHeight;
+        }
+        else
+        {
+            handle = target.Handle;
+            Width = target.Width;
+            Height = target.Height;
+        }
+        if (IsEmpty) return;
+        _device.SetTarget(handle, Width, Height);
+        _batcher.SetProjection(Width, Height);
+    }
+
+    public void DrawRectangle(Rect rect, Color color)
+    {
+        GraphicsDevice.CheckThread();
+        if (IsEmpty) return;
+        FillRect(rect.X, rect.Y, rect.X + rect.Width, rect.Y + rect.Height, color);
+    }
+
+    public void DrawRectangleLines(Rect rect, Color color)
+    {
+        GraphicsDevice.CheckThread();
+        if (IsEmpty || rect.Width <= 0 || rect.Height <= 0) return;
+        float l = rect.X, t = rect.Y, r = rect.X + rect.Width, b = rect.Y + rect.Height;
+        if (rect.Width <= 2 || rect.Height <= 2)
+        {
+            FillRect(l, t, r, b, color);   // too small to have an inside
+            return;
+        }
+        FillRect(l, t, r, t + 1, color);
+        FillRect(l, b - 1, r, b, color);
+        FillRect(l, t + 1, l + 1, b - 1, color);
+        FillRect(r - 1, t + 1, r, b - 1, color);
+    }
+
+    public void DrawLine(Vector2 from, Vector2 to, Color color)
+    {
+        GraphicsDevice.CheckThread();
+        if (IsEmpty) return;
+        Line(from, to, color);
+    }
+
+    public void DrawTriangle(Vector2 a, Vector2 b, Vector2 c, Color color)
+    {
+        GraphicsDevice.CheckThread();
+        if (IsEmpty) return;
+        _batcher.AddTriangle(V(a, default, color), V(b, default, color), V(c, default, color),
+            _batcher.WhiteTexture, Blend, Scissor);
+    }
+
+    public void DrawTriangleLines(Vector2 a, Vector2 b, Vector2 c, Color color)
+    {
+        GraphicsDevice.CheckThread();
+        if (IsEmpty) return;
+        Line(a, b, color);
+        Line(b, c, color);
+        Line(c, a, color);
+    }
+
+    public void DrawOval(Rect bounds, Color color)
+    {
+        GraphicsDevice.CheckThread();
+        if (IsEmpty || bounds.Width <= 0 || bounds.Height <= 0) return;
+        int n = OvalSegments(bounds);
+        var center = new Vector2(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+        var radius = new Vector2(bounds.Width / 2, bounds.Height / 2);
+        var hub = V(center, default, color);
+        var prev = V(OvalPoint(center, radius, 0, n), default, color);
+        for (int i = 1; i <= n; i++)
+        {
+            var next = V(OvalPoint(center, radius, i, n), default, color);
+            _batcher.AddTriangle(hub, prev, next, _batcher.WhiteTexture, Blend, Scissor);
+            prev = next;
+        }
+    }
+
+    public void DrawOvalLines(Rect bounds, Color color)
+    {
+        GraphicsDevice.CheckThread();
+        if (IsEmpty || bounds.Width <= 0 || bounds.Height <= 0) return;
+        int n = OvalSegments(bounds);
+        // Pixel centres lie half a pixel inside the bounds, so the outline is traced on that smaller ellipse.
+        var center = new Vector2(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+        var radius = new Vector2(MathF.Max(0, bounds.Width / 2 - 0.5f), MathF.Max(0, bounds.Height / 2 - 0.5f));
+        var prev = OutlinePixel(OvalPoint(center, radius, 0, n));
+        for (int i = 1; i <= n; i++)
+        {
+            var next = OutlinePixel(OvalPoint(center, radius, i, n));
+            Line(prev, next, color);
+            prev = next;
+        }
+    }
+
+    public void DrawCircle(Vector2 center, float radius, Color color) =>
+        DrawOval(new Rect(center.X - radius, center.Y - radius, 2 * radius, 2 * radius), color);
+
+    public void DrawCircleLines(Vector2 center, float radius, Color color) =>
+        DrawOvalLines(new Rect(center.X - radius, center.Y - radius, 2 * radius, 2 * radius), color);
+
+    public void DrawTexture(Texture texture, Vector2 position) => DrawTexture(texture, position, Color.White);
+
+    public void DrawTexture(Texture texture, Vector2 position, Color tint)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        GraphicsDevice.CheckThread();
+        if (IsEmpty) return;
+        TextureQuad(texture, new Rect(0, 0, texture.Width, texture.Height),
+            new Rect(position.X, position.Y, texture.Width, texture.Height), 0, default, tint);
+    }
+
+    /// <summary>
+    /// Draws part of a texture into a destination rectangle. <paramref name="origin"/> is in destination pixels from the
+    /// destination's top-left; the quad turns clockwise around it and <c>destination.X, Y</c> is where it lands.
+    /// A negative source width or height flips the image.
+    /// </summary>
+    public void DrawTexture(Texture texture, Rect source, Rect destination, float rotationDegrees = 0,
+        Vector2 origin = default, Color? tint = null)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        GraphicsDevice.CheckThread();
+        if (IsEmpty) return;
+        TextureQuad(texture, source, destination, rotationDegrees, origin, tint ?? Color.White);
+    }
+
+    /// <summary>Flushes pending 2D drawing, then draws the geometry with the shader. The scissor in <paramref name="state"/> is used as is.</summary>
+    public void Draw(Geometry geometry, Shader shader, in RenderState state, ReadOnlySpan<Texture> textures = default,
+        int indexStart = 0, int indexCount = -1)
+    {
+        ArgumentNullException.ThrowIfNull(geometry);
+        ArgumentNullException.ThrowIfNull(shader);
+        GraphicsDevice.CheckThread();
+        if (textures.Length > 8)
+            throw new ArgumentException($"A draw call can use at most 8 textures but {textures.Length} were given.", nameof(textures));
+        if (IsEmpty) return;
+        int total = geometry.IndexCount;
+        if (indexStart < 0 || indexStart > total)
+            throw new ArgumentOutOfRangeException(nameof(indexStart), $"indexStart {indexStart} is outside the geometry's {total} indices.");
+        if (indexCount < 0) indexCount = total - indexStart;
+        else if (indexCount > total - indexStart)
+            throw new ArgumentOutOfRangeException(nameof(indexCount), $"indexStart {indexStart} plus indexCount {indexCount} is more than the geometry's {total} indices.");
+
+        var call = new DrawCall
+        {
+            VertexBuffer = geometry.VertexBuffer, IndexBuffer = geometry.IndexBuffer, Shader = shader.Handle,
+            Layout = geometry.Layout, State = state, IndexStart = indexStart, IndexCount = indexCount,
+            TextureCount = textures.Length,
+        };
+        for (int i = 0; i < textures.Length; i++) call.Textures[i] = textures[i].Handle;
+        _batcher.Flush();
+        _device.Draw(call);
+    }
+
+    /// <summary>Reads one pixel of the current target (top-left origin). Flushes first.</summary>
+    internal Color ReadPixel(int x, int y)
+    {
+        GraphicsDevice.CheckThread();
+        if (IsEmpty) return Color.Transparent;
+        _batcher.Flush();
+        Span<byte> rgba = stackalloc byte[4];
+        _device.ReadPixels(x, y, 1, 1, rgba);
+        return new Color(rgba[0], rgba[1], rgba[2], rgba[3]);
+    }
+
+    /// <summary>Flushes pending drawing and ends the frame.</summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        GraphicsDevice.CheckThread();
+        _batcher.Flush();
+        _onEnd();
+    }
+
+    private static Vertex2D V(Vector2 p, Vector2 uv, Color c) =>
+        new() { Position = new Vector3(p.X, p.Y, 0), TexCoord = uv, Color = c };
+
+    private void FillRect(float l, float t, float r, float b, Color color) =>
+        _batcher.AddQuad(V(new(l, t), default, color), V(new(r, t), default, color),
+            V(new(r, b), default, color), V(new(l, b), default, color), _batcher.WhiteTexture, Blend, Scissor);
+
+    /// <summary>Both end pixels are covered; see the pixel rules in the task brief.</summary>
+    private void Line(Vector2 from, Vector2 to, Color color)
+    {
+        if (from.Y == to.Y)
+        {
+            float l = MathF.Min(from.X, to.X), r = MathF.Max(from.X, to.X) + 1;
+            FillRect(l, from.Y, r, from.Y + 1, color);
+        }
+        else if (from.X == to.X)
+        {
+            float t = MathF.Min(from.Y, to.Y), b = MathF.Max(from.Y, to.Y) + 1;
+            FillRect(from.X, t, from.X + 1, b, color);
+        }
+        else
+        {
+            var p0 = from + new Vector2(0.5f);
+            var p1 = to + new Vector2(0.5f);
+            var dir = Vector2.Normalize(p1 - p0);
+            p0 -= dir * 0.5f;
+            p1 += dir * 0.5f;
+            var n = new Vector2(-dir.Y, dir.X) * 0.5f;
+            _batcher.AddQuad(V(p0 + n, default, color), V(p1 + n, default, color),
+                V(p1 - n, default, color), V(p0 - n, default, color), _batcher.WhiteTexture, Blend, Scissor);
+        }
+    }
+
+    private static int OvalSegments(Rect bounds) =>
+        Math.Max(12, (int)MathF.Ceiling((bounds.Width + bounds.Height) / 4));
+
+    private static Vector2 OvalPoint(Vector2 center, Vector2 radius, int i, int n)
+    {
+        if (i >= n) i = 0;   // close the loop exactly
+        float a = MathF.Tau * i / n;
+        return new Vector2(center.X + radius.X * MathF.Cos(a), center.Y + radius.Y * MathF.Sin(a));
+    }
+
+    /// <summary>The pixel whose centre is nearest the point, as the top-left coordinate DrawLine expects.</summary>
+    private static Vector2 OutlinePixel(Vector2 p) => new(MathF.Round(p.X - 0.5f), MathF.Round(p.Y - 0.5f));
+
+    private void TextureQuad(Texture texture, Rect source, Rect destination, float rotationDegrees, Vector2 origin, Color tint)
+    {
+        var handle = texture.Handle;   // throws if the texture was disposed
+        float u0 = source.X / texture.Width, u1 = (source.X + source.Width) / texture.Width;
+        float v0 = source.Y / texture.Height, v1 = (source.Y + source.Height) / texture.Height;
+        float w = destination.Width, h = destination.Height;
+        Vector2 tl = new(-origin.X, -origin.Y), tr = new(w - origin.X, -origin.Y);
+        Vector2 br = new(w - origin.X, h - origin.Y), bl = new(-origin.X, h - origin.Y);
+        var at = new Vector2(destination.X, destination.Y);
+        if (rotationDegrees != 0)
+        {
+            float rad = rotationDegrees * (MathF.PI / 180f);
+            float cos = MathF.Cos(rad), sin = MathF.Sin(rad);
+            Vector2 Rot(Vector2 p) => new(p.X * cos - p.Y * sin, p.X * sin + p.Y * cos);
+            tl = Rot(tl); tr = Rot(tr); br = Rot(br); bl = Rot(bl);
+        }
+        _batcher.AddQuad(V(at + tl, new(u0, v0), tint), V(at + tr, new(u1, v0), tint),
+            V(at + br, new(u1, v1), tint), V(at + bl, new(u0, v1), tint), handle, Blend, Scissor);
+    }
+}

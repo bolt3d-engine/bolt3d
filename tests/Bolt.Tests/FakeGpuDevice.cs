@@ -34,6 +34,51 @@ internal sealed class FakeGpuDevice : IGpuDevice
         return new Matrix4x4(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15]);
     }
 
+    /// <summary>Every draw call issued, in order.</summary>
+    public List<DrawCall> DrawCalls { get; } = new();
+
+    /// <summary>The four vertices (TL, TR, BR, BL as emitted) of every quad uploaded so far, across flushes, in draw order.</summary>
+    public List<Vertex2D[]> QuadVertices()
+    {
+        var result = new List<Vertex2D[]>();
+        for (int u = 0; u < Math.Min(_vertexUploads.Count, _indexUploads.Count); u++)
+        {
+            var v = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Vertex2D>(_vertexUploads[u]).ToArray();
+            var idx = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(_indexUploads[u]).ToArray();
+            for (int i = 0; i + 2 < idx.Length;)
+            {
+                bool quad = i + 5 < idx.Length
+                    && idx[i + 1] == idx[i] + 1 && idx[i + 2] == idx[i] + 2
+                    && idx[i + 3] == idx[i] && idx[i + 4] == idx[i] + 2 && idx[i + 5] == idx[i] + 3;
+                if (quad)
+                {
+                    int b = (int)idx[i];
+                    result.Add([v[b], v[b + 1], v[b + 2], v[b + 3]]);
+                    i += 6;
+                }
+                else i += 3;   // a plain triangle
+            }
+        }
+        return result;
+    }
+
+    /// <summary>Axis-aligned bounds and colour of each quad.</summary>
+    public List<(Vector2 min, Vector2 max, Color color)> Quads() =>
+        QuadVertices().Select(q => (
+            new Vector2(q.Min(p => p.Position.X), q.Min(p => p.Position.Y)),
+            new Vector2(q.Max(p => p.Position.X), q.Max(p => p.Position.Y)),
+            q[0].Color)).ToList();
+
+    /// <summary>Min and max texture coordinate of each quad.</summary>
+    public List<(Vector2 min, Vector2 max)> QuadUvs() =>
+        QuadVertices().Select(q => (
+            new Vector2(q.Min(p => p.TexCoord.X), q.Min(p => p.TexCoord.Y)),
+            new Vector2(q.Max(p => p.TexCoord.X), q.Max(p => p.TexCoord.Y)))).ToList();
+
+    /// <summary>The four corner positions of each quad in emitted order: TL, TR, BR, BL.</summary>
+    public List<Vector2[]> QuadCorners() =>
+        QuadVertices().Select(q => q.Select(p => new Vector2(p.Position.X, p.Position.Y)).ToArray()).ToList();
+
     private GpuHandle Next() => new(_nextId++);
 
     private static string F(float v) => v.ToString(CultureInfo.InvariantCulture);
@@ -105,6 +150,7 @@ internal sealed class FakeGpuDevice : IGpuDevice
 
     public void Draw(in DrawCall call)
     {
+        DrawCalls.Add(call);
         var tex = new List<int>();
         for (int i = 0; i < call.TextureCount; i++) tex.Add(call.Textures[i].Id);
         Calls.Add($"Draw vb={call.VertexBuffer.Id} ib={call.IndexBuffer.Id} shader={call.Shader.Id} " +
