@@ -320,7 +320,11 @@ Tests (`ExpressionTests`, each `Assert.Equal(expected, BlitzRun.Output(src))`):
 | `Const ratio = 3.5 : Print ratio` | `3\n` |
 | `Print 1 Shl 4 : Print -16 Sar 2 : Print -16 Shr 28` | `16\n-4\n15\n` |
 | `Print Int(2.5) : Print Float(3) : Print Str(4) + 1` | `2\n3.0\n41\n` |
-| `Print 5 / 0` | fails with `m.bb(1): Integer divide by zero` |
+| `z = 0 : Print 5 / z` | fails with `m.bb(1): Integer divide by zero` |
+| `Print 5 / 0` | compile error `Division by zero` (real Blitz3D folds constants) |
+| `m = -7 : Print m / 2 : k = 2 : Print m / k` | `-4
+-3
+` (division by a constant power of two is a shift) |
 | `Flip` (in the Blitz3D table, not implemented) | fails with `m.bb(1): Command 'Flip' is not implemented yet`; `CommandsMissing` contains `flip` |
 | `Print` (no argument) | `\n` |
 
