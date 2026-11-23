@@ -11,11 +11,12 @@ public sealed class Deferred : IPositionAware<Deferred>
     readonly int line;
     readonly int column;
 
-    public Deferred(string text, Func<Context, Expression> build, Declaration? declaration = null)
+    public Deferred(string text, Func<Context, Expression> build, Declaration? declaration = null, IReadOnlyList<Deferred>? children = null)
     {
         Text = text;
         this.build = build;
         Declaration = declaration;
+        Children = children ?? [];
     }
 
     Deferred(Deferred source, string file, int line, int column)
@@ -23,6 +24,7 @@ public sealed class Deferred : IPositionAware<Deferred>
         Text = source.Text;
         build = source.build;
         Declaration = source.Declaration;
+        Children = source.Children;
         this.file = file;
         this.line = line;
         this.column = column;
@@ -34,6 +36,9 @@ public sealed class Deferred : IPositionAware<Deferred>
     public SourcePosition Position => new(file, line, column);
 
     public Declaration? Declaration { get; }
+
+    /// <summary>The statements nested in this one (loop, If and Select bodies), so declarations inside blocks can be found before building.</summary>
+    public IReadOnlyList<Deferred> Children { get; }
 
     /// <summary>Runs the builder; exceptions pass through unchanged.</summary>
     public Expression Build(Context context) => build(context);

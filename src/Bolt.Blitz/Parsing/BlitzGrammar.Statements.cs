@@ -127,8 +127,8 @@ public sealed partial class BlitzGrammar
 
     // ----- node helpers -----
 
-    Deferred Stmt(SourcePosition p, string text, Func<Context, Ex> build, Declaration? declaration = null) =>
-        new Deferred(text, build, declaration).SetPos(new Position(0, p.Line, p.Column), 0).WithFile(file);
+    Deferred Stmt(SourcePosition p, string text, Func<Context, Ex> build, Declaration? declaration = null, IReadOnlyList<Deferred>? children = null) =>
+        new Deferred(text, build, declaration, children).SetPos(new Position(0, p.Line, p.Column), 0).WithFile(file);
 
     static Func<Context, Ex> Run(IEnumerable<Deferred> children) => c =>
     {
@@ -286,7 +286,7 @@ public sealed partial class BlitzGrammar
             from cond in expr
             from body in blockSeq
             from end in Term("wend", "'Wend'")
-            select One(Stmt(p, $"(while {cond.Text} {SeqText(body)})", Run(new[] { cond }.Concat(body))));
+            select One(Stmt(p, $"(while {cond.Text} {SeqText(body)})", Run(new[] { cond }.Concat(body)), children: body));
 
         var repeatStatement =
             from p in here
@@ -295,8 +295,8 @@ public sealed partial class BlitzGrammar
             from until in Expecting(Kw("until").Select(_ => true).Or(Kw("forever").Select(_ => false)), "'Until' or 'Forever'")
             from cond in until ? expr.Select(e => (Deferred?)e) : Parse.Return<Deferred?>(null)
             select One(cond is null
-                ? Stmt(p, $"(repeat {SeqText(body)})", Run(body))
-                : Stmt(p, $"(repeat {SeqText(body)} {cond.Text})", Run(body.Append(cond))));
+                ? Stmt(p, $"(repeat {SeqText(body)})", Run(body), children: body)
+                : Stmt(p, $"(repeat {SeqText(body)} {cond.Text})", Run(body.Append(cond)), children: body));
 
         var forEach = from each in Kw("each") from type in Expecting(ident, "identifier") select type;
 
@@ -310,7 +310,8 @@ public sealed partial class BlitzGrammar
                 ? (from body in blockSeq
                    from next in Term("next", "'Next'")
                    select Stmt(p, $"(foreach {v.Text} {each.Get()} {SeqText(body)})",
-                       c => { v.Build(c); c.ResolveType(each.Get(), p); foreach (var d in body) d.Build(c); return Ex.Empty(); }))
+                       c => { v.Build(c); c.ResolveType(each.Get(), p); foreach (var d in body) d.Build(c); return Ex.Empty(); },
+                       children: body))
                 : (from start in expr
                    from to in Expecting(Kw("to"), "'To'")
                    from limit in expr
@@ -318,7 +319,7 @@ public sealed partial class BlitzGrammar
                    from body in blockSeq
                    from next in Term("next", "'Next'")
                    select Stmt(p, $"(for {v.Text} {start.Text} {limit.Text} {(step.IsDefined ? step.Get().Text : "1")} {SeqText(body)})",
-                       Run(new[] { v, start, limit }.Concat(step.IsDefined ? new[] { step.Get() } : []).Concat(body))))
+                       Run(new[] { v, start, limit }.Concat(step.IsDefined ? new[] { step.Get() } : []).Concat(body)), children: body))
             select One(node);
 
         var caseClause =
@@ -343,7 +344,8 @@ public sealed partial class BlitzGrammar
             select One(Stmt(p,
                 $"(select {subject.Text}{string.Concat(cases.Select(c => $" (case ({string.Join(" ", c.Values.Select(v => v.Text))}) {SeqText(c.Body)})"))}"
                 + (defaultBody is null ? "" : $" (default {SeqText(defaultBody)})") + ")",
-                Run(new[] { subject }.Concat(cases.SelectMany(c => c.Values.Concat(c.Body))).Concat(defaultBody ?? []))));
+                Run(new[] { subject }.Concat(cases.SelectMany(c => c.Values.Concat(c.Body))).Concat(defaultBody ?? [])),
+                children: cases.SelectMany(c => c.Body).Concat(defaultBody ?? []).ToList()));
 
         // ----- If (parseIf) -----
         // A block If is closed by EndIf; an If with anything but a separator after the condition (and Then) is a single-line
@@ -373,7 +375,7 @@ public sealed partial class BlitzGrammar
             from body in blk ? blockSeq : lineSeq
             from els in blk ? elseBlock : elseLine
             from closed in blk ? needEndIf : needLineEnd
-            select Stmt(p, $"(if {cond.Text} {SeqText(body)} {SeqText(els)})", Run(new[] { cond }.Concat(body).Concat(els)));
+            select Stmt(p, $"(if {cond.Text} {SeqText(body)} {SeqText(els)})", Run(new[] { cond }.Concat(body).Concat(els)), children: body.Concat(els).ToList());
 
         var ifStatement =
             from clause in ifClause

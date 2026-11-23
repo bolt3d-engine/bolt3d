@@ -1,0 +1,104 @@
+namespace Bolt.Blitz.Tests;
+
+public class ProgramBinderTests
+{
+    static BoundProgram Bind(string src, params string[] syms) =>
+        ProgramBinder.Bind(ProgramLoader.LoadFromText("m.bb", src), new CommandTable(syms.Select(RuntimeSymbolReader.Parse)));
+
+    [Fact]
+    public void Forward_function_call_and_forward_goto_bind()
+    {
+        var b = Bind("x = Twice(4)\nGoto done\n.done\nFunction Twice(n)\n Return n*2\nEnd Function");
+        Assert.Equal(new[] { "x" }, b.Program.Variables.Select(v => v.Name));
+        Assert.Equal(new[] { "n" }, b.Functions["twice"].Variables.Select(v => v.Name));
+        Assert.Equal(VarScope.Parameter, b.Functions["twice"].Variables.Single().Scope);
+    }
+
+    [Fact]
+    public void Function_locals_are_separate_from_main_locals()
+    {
+        var b = Bind("i = 1\nFunction F()\n i = 2\n j = 3\nEnd Function");
+        Assert.Equal(new[] { "i" }, b.Program.Variables.Select(v => v.Name));
+        Assert.Equal(new[] { "i", "j" }, b.Functions["f"].Variables.Select(v => v.Name));
+    }
+
+    [Fact]
+    public void Globals_and_constants_are_shared_with_functions()
+    {
+        var b = Bind("Global lives = 3\nConst MAX = 9\nFunction F()\n lives = MAX\nEnd Function");
+        Assert.Empty(b.Functions["f"].Variables);
+    }
+
+    [Fact]
+    public void A_function_above_the_Global_line_still_sees_the_global()
+    {
+        var b = Bind("Function F()\n lives = 1\nEnd Function\nGlobal lives = 3");
+        Assert.Empty(b.Functions["f"].Variables);
+        Assert.Equal(new[] { "lives" }, b.Program.Variables.Select(v => v.Name));
+    }
+
+    [Fact]
+    public void Types_resolve_in_fields_new_and_each() =>
+        Bind("Type Enemy\n Field x#\nEnd Type\ne.Enemy = New Enemy\nFor e = Each Enemy\n e\\x = 1\nNext\nDelete Each Enemy");
+
+    [Fact]
+    public void Commands_used_are_collected_from_main_and_functions()
+    {
+        var b = Bind("Cls\nFunction F()\n Flip\nEnd Function", "Cls", "Flip%vwait=1", "Print$text=\"\"");
+        Assert.Equal(new[] { "cls", "flip" }, b.CommandsUsed.OrderBy(x => x));
+    }
+
+    [Theory]
+    [InlineData("Goto nowhere", "Label 'nowhere' not found")]
+    [InlineData("x = Missing(1)", "Function 'missing' not found")]
+    [InlineData("e.Ghost = New Ghost", "Type 'ghost' not found")]
+    [InlineData("a# = 1\na$ = \"x\"", "Variable type mismatch")]
+    [InlineData("Function F()\nEnd Function\nFunction f()\nEnd Function", "Duplicate function name")]
+    [InlineData("Function F(a)\nEnd Function\nF()", "Incorrect number of parameters")]
+    public void Binding_errors(string src, string text) =>
+        Assert.Contains(text, Assert.Throws<BlitzCompileException>(() => Bind(src)).Message);
+
+    [Fact]
+    public void A_label_inside_a_function_is_not_visible_from_main() =>
+        Assert.Contains("Label 'inner' not found",
+            Assert.Throws<BlitzCompileException>(() => Bind("Goto inner\nFunction F()\n .inner\nEnd Function")).Message);
+
+    [Fact]
+    public void A_label_in_main_is_not_visible_from_a_function() =>
+        Assert.Contains("Label 'top' not found",
+            Assert.Throws<BlitzCompileException>(() => Bind(".top\nFunction F()\n Goto top\nEnd Function")).Message);
+
+    [Fact]
+    public void Labels_nested_in_blocks_are_registered_before_any_jump()
+    {
+        Bind("Goto later\nIf 1\n .later\nEndIf");
+        Bind("Function F()\n Goto inside\n While 1\n  .inside\n Wend\nEnd Function");
+    }
+
+    [Fact]
+    public void Arrays_declared_after_use_are_known()
+    {
+        var b = Bind("grid(1) = 5\nDim grid(10)");
+        Assert.Empty(b.Functions);
+    }
+
+    [Fact]
+    public void Parameter_defaults_are_built_in_the_program_context()
+    {
+        var b = Bind("Function F(a = g)\nEnd Function\nGlobal g = 1");
+        Assert.Equal(new[] { "g" }, b.Program.Variables.Select(v => v.Name));
+        Assert.Equal(new[] { "a" }, b.Functions["f"].Variables.Select(v => v.Name));
+    }
+
+    [Fact]
+    public void An_untagged_constant_takes_the_type_of_its_value() =>
+        Assert.Contains("Variable type mismatch",
+            Assert.Throws<BlitzCompileException>(() => Bind("Const ratio = 3.5\nx = ratio%")).Message);
+
+    [Fact]
+    public void The_first_error_in_source_order_is_thrown_with_its_file()
+    {
+        var ex = Assert.Throws<BlitzCompileException>(() => Bind("x = 1\nGoto nowhere\ny = Missing()"));
+        Assert.StartsWith("m.bb(2,1): ", ex.Message);
+    }
+}

@@ -1,0 +1,88 @@
+namespace Bolt.Blitz;
+
+/// <summary>The bound program: the main scope, one scope per function (by lower-cased name) and the runtime commands the program calls.</summary>
+public sealed record BoundProgram(Context Program, IReadOnlyDictionary<string, Context> Functions, IReadOnlyCollection<string> CommandsUsed);
+
+/// <summary>Registers every declaration first, then builds every statement, so names can be used before they are declared.</summary>
+public static class ProgramBinder
+{
+    /// <summary>Binds the program; throws the first <see cref="BlitzCompileException"/>.</summary>
+    public static BoundProgram Bind(ParsedProgram program, CommandTable commands)
+    {
+        var main = new Context(commands);
+        var functions = new Dictionary<string, (FunctionDeclaration Declaration, SourcePosition Position, Context Scope)>(StringComparer.OrdinalIgnoreCase);
+
+        // 1. Register declarations. Labels belong to the scope they are written in; everything else is shared by the program.
+        foreach (var statement in program.Statements)
+            Register(statement, main, main, functions);
+
+        // 2. Build the main program, in order.
+        foreach (var statement in program.Statements)
+            statement.Build(main);
+
+        // 3. Build each function: parameters, then their defaults (in the program scope, as in Blitz3D), then the body.
+        foreach (var (declaration, position, scope) in functions.Values)
+        {
+            foreach (var parameter in declaration.Parameters)
+                scope.DeclareLocal(parameter.Name, parameter.Tag, position, VarScope.Parameter);
+            foreach (var parameter in declaration.Parameters)
+                parameter.Default?.Build(main);
+            foreach (var statement in declaration.Body)
+                statement.Build(scope);
+        }
+
+        return new BoundProgram(main, functions.ToDictionary(f => f.Key, f => f.Value.Scope, StringComparer.OrdinalIgnoreCase),
+            main.CommandsUsed.ToList());
+    }
+
+    static void Register(Deferred statement, Context main, Context scope,
+        Dictionary<string, (FunctionDeclaration, SourcePosition, Context)> functions)
+    {
+        var position = statement.Position;
+        switch (statement.Declaration)
+        {
+            case TypeDeclaration type:
+                main.DeclareType(new TypeSymbol(Lower(type.Name), type.Fields), position);
+                break;
+            case FunctionDeclaration function:
+                var name = Lower(function.Name);
+                main.DeclareFunction(new FunctionSymbol(name, function.Tag, function.Parameters), position);
+                var functionScope = main.CreateFunctionScope();
+                functions[name] = (function, position, functionScope);
+                foreach (var inner in function.Body)
+                    Register(inner, main, functionScope, functions);
+                break;
+            case DimDeclaration dim:
+                main.DeclareArray(new ArraySymbol(Lower(dim.Name), dim.Tag, dim.Rank), position);
+                break;
+            case ConstDeclaration constant:
+                main.DeclareConstant(constant.Name, ConstantTag(constant, main), position);
+                break;
+            case GlobalDeclaration global:
+                main.DeclareGlobal(global.Name, global.Tag, position);
+                break;
+            case LabelDeclaration label:
+                scope.DeclareLabel(label.Name, position);
+                break;
+        }
+        foreach (var child in statement.Children)
+            Register(child, main, scope, functions);
+    }
+
+    /// <summary>An untagged constant takes the type of its value (Blitz3D: 1.5 is a float, "x" a string).</summary>
+    static TypeTag ConstantTag(ConstDeclaration constant, Context main)
+    {
+        if (constant.Tag.Kind != BlitzKind.Unspecified) return constant.Tag;
+        try
+        {
+            var type = constant.Value.Build(main).Type;
+            return type == typeof(float) ? TypeTag.Float : type == typeof(string) ? TypeTag.String : TypeTag.Int;
+        }
+        catch (BlitzCompileException)
+        {
+            return TypeTag.Int; // reported, with its position, when the statement itself is built
+        }
+    }
+
+    static string Lower(string name) => name.ToLowerInvariant();
+}
