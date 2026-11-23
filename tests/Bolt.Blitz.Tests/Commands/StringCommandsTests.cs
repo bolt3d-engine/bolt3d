@@ -2,9 +2,10 @@ using System.Globalization;
 
 namespace Bolt.Blitz.Tests.Commands;
 
-// Every expected value here was confirmed by running the same call on Blitz3D 1.98 (blitzcc.exe), including the
-// out-of-range ones. Where real Blitz3D raises a runtime error the tests expect BlitzRuntimeException with the
-// message of bbstring.cpp (the error dialog of 1.98 shows "parameter must be greater than 0" for Mid("abc", 0)).
+// Return values here were confirmed by running the same call on Blitz3D 1.98 (blitzcc.exe). The error cases are
+// runtime errors in real Blitz3D; "parameter must be greater than 0" (Mid, Instr) was read from the 1.98 error dialog,
+// the other texts ("parameter must be positive") come from bbstring.cpp. The length cap and its "Out of memory"
+// message are this project's choice, not Blitz3D text.
 public class StringCommandsTests
 {
     static BlitzRuntime Make() => new(new TestHost(), new BlitzRunOptions());
@@ -126,7 +127,8 @@ public class StringCommandsTests
         Assert.Equal("a", StringCommands.Trim("\u0001a\u007f \0"));
         Assert.Equal("a", StringCommands.Trim(" a "));
         Assert.Equal("aéb", StringCommands.Trim(" éaébé "));   // 128..255 count as blanks at the ends only
-        Assert.Equal("~a!!~", StringCommands.Trim("~a!") + StringCommands.Trim("!~ "));
+        Assert.Equal("~a!", StringCommands.Trim("~a!"));
+        Assert.Equal("!~", StringCommands.Trim("!~ "));
         Assert.Equal("", StringCommands.Trim("   "));
         Assert.Equal("", StringCommands.Trim(""));
     }
@@ -215,6 +217,14 @@ public class StringCommandsTests
         Fails("Out of memory", () => StringCommands.String("ab", int.MaxValue));
         Fails("Out of memory", () => StringCommands.LSet("a", int.MaxValue));
         Fails("Out of memory", () => StringCommands.RSet("a", int.MaxValue));
+    }
+
+    [Fact] public void Replace_whose_result_would_pass_the_cap_is_a_Blitz_error()
+    {
+        var text = new string('a', 1_000_000);
+        var replacement = new string('b', 300);               // 1M matches x 299 extra characters is about 299M
+        Fails("Out of memory", () => StringCommands.Replace(text, "a", replacement));
+        Assert.Equal(1_000_000, StringCommands.Replace(text, "a", "b").Length);
     }
 
     [Fact] public void CurrentDate_and_CurrentTime_read_the_runtime_clock()

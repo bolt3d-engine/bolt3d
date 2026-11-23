@@ -26,8 +26,9 @@ public static class StringCommands
         if (n <= 0) throw new BlitzRuntimeException("parameter must be greater than 0");
     }
 
-    // Blitz3D runs out of memory on a string this long; so would the CLR, with an exception that is not ours.
-    const long MaxLength = 512L * 1024 * 1024;
+    // This project's choice, not Blitz3D's: the longest string these commands will build. Real Blitz3D would run out
+    // of memory somewhere; the CLR would throw an exception that is not ours. The "Out of memory" text is ours too.
+    const long MaxLength = 256L * 1024 * 1024;
 
     static void RequireFits(long length)
     {
@@ -58,7 +59,13 @@ public static class StringCommands
     [BlitzCommand] public static string Replace(string @string, string from, string to)
     {
         // Blitz3D loops for ever on an empty search text; return the text as it is instead.
-        return from.Length == 0 ? @string : @string.Replace(from, to, StringComparison.Ordinal);
+        if (from.Length == 0) return @string;
+        long matches = 0;
+        for (var at = @string.IndexOf(from, StringComparison.Ordinal); at >= 0;
+             at = @string.IndexOf(from, at + from.Length, StringComparison.Ordinal))
+            matches++;
+        RequireFits(@string.Length + matches * ((long)to.Length - from.Length));
+        return matches == 0 ? @string : @string.Replace(from, to, StringComparison.Ordinal);
     }
 
     [BlitzCommand] public static int Instr(string @string, string find, int from = 1)
