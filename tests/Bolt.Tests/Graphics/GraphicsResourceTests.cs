@@ -1,3 +1,5 @@
+using Bolt.Graphics.Gpu;
+
 namespace Bolt.Tests.Graphics;
 
 [Collection("GraphicsDevice")]
@@ -91,13 +93,58 @@ public class GraphicsResourceTests
         var log = new List<string>();
         Diagnostics.Log = log.Add;
         Diagnostics.Enabled = true;
+        CountingResource.Freed = 0;
         Leak();
         GC.Collect();
         GC.WaitForPendingFinalizers();
         Assert.Empty(log);
+        Assert.Equal(0, CountingResource.Freed);
         GraphicsDevice.DrainLeaks();
-        Assert.Contains("TestResource", Assert.Single(log));
+        Assert.Contains("CountingResource", Assert.Single(log));
+        Assert.Equal(1, CountingResource.Freed);
 
-        static void Leak() { new TestResource(); }
+        static void Leak() { new CountingResource(); }
+    }
+
+    private sealed class CountingResource : GraphicsResource
+    {
+        public static int Freed;
+        private protected override void Free(IGpuDevice device) => Interlocked.Increment(ref Freed);
+        private protected override string Describe() => "CountingResource";
+    }
+
+    [Fact]
+    public void Leak_is_not_freed_after_device_replaced()
+    {
+        using var _ = new DeviceScope(out var a);
+        var freed = 0;
+        GraphicsDevice.EnqueueLeak(() => freed++, "x");
+        GraphicsDevice.Set(new FakeGpuDevice());
+        GraphicsDevice.DrainLeaks();
+        Assert.Equal(0, freed);
+    }
+
+    [Fact]
+    public void Leak_is_not_freed_after_device_cleared_then_recreated()
+    {
+        using var _ = new DeviceScope(out var a);
+        var freed = 0;
+        GraphicsDevice.EnqueueLeak(() => freed++, "x");
+        GraphicsDevice.Set(null);
+        GraphicsDevice.Set(new FakeGpuDevice());
+        GraphicsDevice.DrainLeaks();
+        Assert.Equal(0, freed);
+    }
+
+    [Fact]
+    public void Throwing_log_sink_does_not_skip_the_free()
+    {
+        using var _ = new DeviceScope(out var a);
+        Diagnostics.Enabled = true;
+        Diagnostics.Log = _ => throw new InvalidOperationException("sink");
+        var freed = 0;
+        GraphicsDevice.EnqueueLeak(() => freed++, "x");
+        Assert.Throws<InvalidOperationException>(() => GraphicsDevice.DrainLeaks());
+        Assert.Equal(1, freed);
     }
 }

@@ -25,11 +25,17 @@ public abstract class GraphicsResource : IDisposable
         GraphicsDevice.EnqueueLeak(() =>
         {
             if (Interlocked.Exchange(ref _disposed, 1) == 0) Free(device);
-        }, Describe());
+        }, SafeDescribe());
     }
 
     /// <summary>Releases the GPU objects. Called at most once, on the graphics thread.</summary>
     private protected abstract void Free(IGpuDevice device);
+
+    private string SafeDescribe()
+    {
+        try { return Describe(); }
+        catch { return GetType().Name; }
+    }
 
     /// <summary>Short description for leak reports, e.g. "Texture 4x4".</summary>
     private protected abstract string Describe();

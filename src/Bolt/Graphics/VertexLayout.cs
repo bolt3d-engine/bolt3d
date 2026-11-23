@@ -13,7 +13,7 @@ public sealed class VertexLayout
     public VertexLayout(params VertexElement[] elements)
     {
         ArgumentNullException.ThrowIfNull(elements);
-        Elements = (VertexElement[])elements.Clone();
+        Elements = Array.AsReadOnly((VertexElement[])elements.Clone());
         _offsets = new int[elements.Length];
         int offset = 0;
         for (int i = 0; i < elements.Length; i++)

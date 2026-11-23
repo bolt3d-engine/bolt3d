@@ -12,4 +12,11 @@ public class VertexLayoutTests
         Assert.Equal(20, l.OffsetOf(2));
         Assert.Equal(3, l.Elements.Count);
     }
+
+    [Fact]
+    public void Elements_cannot_be_mutated_through_a_cast()
+    {
+        var l = new VertexLayout(new VertexElement("a", VertexFormat.Float1));
+        Assert.False(l.Elements is VertexElement[]);
+    }
 }
