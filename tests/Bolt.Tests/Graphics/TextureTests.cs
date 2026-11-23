@@ -1,0 +1,127 @@
+namespace Bolt.Tests.Graphics;
+
+[Collection("GraphicsDevice")]
+public class TextureTests
+{
+    internal static string Asset(string name) => Path.Combine(AppContext.BaseDirectory, "Assets", name);
+
+    [Fact]
+    public void Load_decodes_png_to_rgba_top_row_first()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var t = Texture.Load(Asset("2x2.png"));
+        Assert.Equal((2, 2), (t.Width, t.Height));
+        Assert.Contains("CreateTexture 2x2 Nearest Clamp", fake.Calls);
+        Assert.Equal(new byte[] { 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255 }, fake.LastTexturePixels);
+    }
+
+    [Fact]
+    public void Load_missing_file_names_the_path()
+    {
+        using var scope = new DeviceScope(out _);
+        var ex = Assert.Throws<FileNotFoundException>(() => Texture.Load("nope/missing.png"));
+        Assert.Contains(Path.GetFullPath("nope/missing.png"), ex.Message);
+    }
+
+    [Fact]
+    public void Load_missing_file_needs_no_device()
+    {
+        GraphicsDevice.Set(null);
+        var ex = Assert.Throws<FileNotFoundException>(() => Texture.Load("nope/missing.png"));
+        Assert.Contains(Path.GetFullPath("nope/missing.png"), ex.Message);
+    }
+
+    [Fact]
+    public void Load_corrupt_file_says_so()
+    {
+        using var scope = new DeviceScope(out var fake);
+        var ex = Assert.Throws<InvalidDataException>(() => Texture.Load(Asset("corrupt.png")));
+        Assert.Contains("corrupt.png", ex.Message);
+        Assert.Contains("could be decoded", ex.Message);
+        Assert.DoesNotContain(fake.Calls, c => c.StartsWith("CreateTexture"));
+    }
+
+    [Fact]
+    public void Create_rejects_wrong_pixel_count()
+    {
+        using var scope = new DeviceScope(out _);
+        Assert.Throws<ArgumentException>(() => Texture.Create(2, 2, new Color[3]));
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 0)]
+    [InlineData(-4, 2)]
+    public void Create_rejects_non_positive_size(int w, int h)
+    {
+        using var scope = new DeviceScope(out _);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Texture.Create(w, h));
+    }
+
+    [Fact]
+    public void Create_with_pixels_uploads_rgba_bytes()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var t = Texture.Create(2, 1, new[] { new Color(1, 2, 3, 4), new Color(5, 6, 7, 8) });
+        Assert.Equal(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }, fake.LastTexturePixels);
+        Assert.Equal(TextureFilter.Nearest, t.Filter);
+        Assert.Equal(TextureWrap.Clamp, t.Wrap);
+    }
+
+    [Fact]
+    public void Changing_filter_reaches_the_device()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var t = Texture.Create(1, 1);
+        t.Filter = TextureFilter.Linear;
+        Assert.Contains("SetTextureSampling 1 Linear Clamp", fake.Calls);
+        t.Wrap = TextureWrap.Repeat;
+        Assert.Contains("SetTextureSampling 1 Linear Repeat", fake.Calls);
+    }
+
+    [Fact]
+    public void SetPixels_uploads_region_and_validates_bounds()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var t = Texture.Create(4, 4);
+        t.SetPixels(1, 2, 2, 1, new[] { Color.Red, Color.Blue });
+        Assert.Contains("UpdateTexture 1 1,2 2x1", fake.Calls);
+        Assert.Equal(new byte[] { 255, 0, 0, 255, 0, 0, 255, 255 }, fake.LastTexturePixels);
+        Assert.Throws<ArgumentException>(() => t.SetPixels(0, 0, 2, 2, new Color[3]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => t.SetPixels(3, 0, 2, 1, new Color[2]));
+    }
+
+    [Fact]
+    public void GenerateMipmaps_and_dispose_reach_the_device()
+    {
+        using var scope = new DeviceScope(out var fake);
+        var t = Texture.Create(1, 1);
+        t.GenerateMipmaps();
+        t.Dispose();
+        Assert.Contains("GenerateMipmaps 1", fake.Calls);
+        Assert.Contains("DestroyTexture 1", fake.Calls);
+        Assert.Throws<ObjectDisposedException>(() => t.GenerateMipmaps());
+    }
+
+    [Fact]
+    public void Render_target_owns_a_texture_of_the_same_size()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var rt = RenderTarget.Create(8, 4, depth: true);
+        Assert.Equal((8, 4), (rt.Texture.Width, rt.Texture.Height));
+        Assert.Equal((8, 4), (rt.Width, rt.Height));
+        Assert.Contains(fake.Calls, c => c.StartsWith("CreateRenderTarget") && c.EndsWith("depth=True"));
+    }
+
+    [Fact]
+    public void Render_target_dispose_also_disposes_its_texture()
+    {
+        using var scope = new DeviceScope(out var fake);
+        var rt = RenderTarget.Create(2, 2);
+        var tex = rt.Texture;
+        rt.Dispose();
+        Assert.True(tex.IsDisposed);
+        Assert.Contains(fake.Calls, c => c.StartsWith("DestroyRenderTarget"));
+        Assert.Contains(fake.Calls, c => c.StartsWith("DestroyTexture"));
+    }
+}

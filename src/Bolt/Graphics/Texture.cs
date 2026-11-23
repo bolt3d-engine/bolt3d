@@ -1,0 +1,126 @@
+using System.Runtime.InteropServices;
+using Bolt.Graphics.Gpu;
+using StbImageSharp;
+
+namespace Bolt;
+
+/// <summary>A 2D image on the GPU, stored as 8-bit RGBA. Row 0 is the top row.</summary>
+public sealed class Texture : GraphicsResource
+{
+    private readonly GpuHandle _handle;
+    private TextureFilter _filter;
+    private TextureWrap _wrap;
+
+    private Texture(GpuHandle handle, int width, int height, TextureFilter filter, TextureWrap wrap)
+    {
+        _handle = handle;
+        Width = width;
+        Height = height;
+        _filter = filter;
+        _wrap = wrap;
+    }
+
+    public int Width { get; }
+
+    public int Height { get; }
+
+    /// <summary>How the texture is sampled when scaled. Defaults to <see cref="TextureFilter.Nearest"/>.</summary>
+    public TextureFilter Filter
+    {
+        get { ThrowIfDisposed(); return _filter; }
+        set
+        {
+            ThrowIfDisposed();
+            GraphicsDevice.CheckThread();
+            _filter = value;
+            GraphicsDevice.Require().SetTextureSampling(_handle, _filter, _wrap);
+        }
+    }
+
+    /// <summary>How the texture is sampled outside 0..1. Defaults to <see cref="TextureWrap.Clamp"/>.</summary>
+    public TextureWrap Wrap
+    {
+        get { ThrowIfDisposed(); return _wrap; }
+        set
+        {
+            ThrowIfDisposed();
+            GraphicsDevice.CheckThread();
+            _wrap = value;
+            GraphicsDevice.Require().SetTextureSampling(_handle, _filter, _wrap);
+        }
+    }
+
+    internal GpuHandle Handle
+    {
+        get { ThrowIfDisposed(); return _handle; }
+    }
+
+    /// <summary>Loads a BMP, PNG or JPG file as RGBA.</summary>
+    public static Texture Load(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var fullPath = Path.GetFullPath(path);
+        if (!File.Exists(fullPath))
+            throw new FileNotFoundException($"Texture file '{fullPath}' was not found. Check the path.", fullPath);
+
+        ImageResult? image;
+        try
+        {
+            using var stream = File.OpenRead(fullPath);
+            image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
+        }
+        catch (Exception e) when (e is not IOException)
+        {
+            throw new InvalidDataException(NotDecodable(path), e);
+        }
+        if (image == null || image.Width < 1 || image.Height < 1 || image.Data == null)
+            throw new InvalidDataException(NotDecodable(path));
+
+        GraphicsDevice.CheckThread();
+        var device = GraphicsDevice.Require();
+        var handle = device.CreateTexture(new TextureDesc(image.Width, image.Height, TextureFilter.Nearest, TextureWrap.Clamp), image.Data);
+        return new Texture(handle, image.Width, image.Height, TextureFilter.Nearest, TextureWrap.Clamp);
+    }
+
+    private static string NotDecodable(string path) => $"'{path}' is not a BMP, PNG or JPG image that could be decoded.";
+
+    /// <summary>Creates a texture; with no pixels its contents are undefined, otherwise <c>width * height</c> pixels, top row first.</summary>
+    public static Texture Create(int width, int height, ReadOnlySpan<Color> pixels = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        if (pixels.Length != 0 && (long)pixels.Length != (long)width * height)
+            throw new ArgumentException($"A {width}x{height} texture needs {(long)width * height} pixels but {pixels.Length} were given. Pass none or exactly width * height.", nameof(pixels));
+        GraphicsDevice.CheckThread();
+        var device = GraphicsDevice.Require();
+        var handle = device.CreateTexture(new TextureDesc(width, height, TextureFilter.Nearest, TextureWrap.Clamp),
+            MemoryMarshal.AsBytes(pixels));
+        return new Texture(handle, width, height, TextureFilter.Nearest, TextureWrap.Clamp);
+    }
+
+    /// <summary>Replaces a rectangle of pixels, given row by row, top row first.</summary>
+    public void SetPixels(int x, int y, int width, int height, ReadOnlySpan<Color> pixels)
+    {
+        ThrowIfDisposed();
+        GraphicsDevice.CheckThread();
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        if (x < 0 || y < 0 || (long)x + width > Width || (long)y + height > Height)
+            throw new ArgumentOutOfRangeException(nameof(x),
+                $"The region {x},{y} {width}x{height} does not fit inside the {Width}x{Height} texture.");
+        if ((long)pixels.Length != (long)width * height)
+            throw new ArgumentException($"A {width}x{height} region needs {(long)width * height} pixels but {pixels.Length} were given.", nameof(pixels));
+        GraphicsDevice.Require().UpdateTexture(_handle, x, y, width, height, MemoryMarshal.AsBytes(pixels));
+    }
+
+    public void GenerateMipmaps()
+    {
+        ThrowIfDisposed();
+        GraphicsDevice.CheckThread();
+        GraphicsDevice.Require().GenerateMipmaps(_handle);
+    }
+
+    private protected override void Free(IGpuDevice device) => device.DestroyTexture(_handle);
+
+    private protected override string Describe() => $"Texture {Width}x{Height}";
+}
