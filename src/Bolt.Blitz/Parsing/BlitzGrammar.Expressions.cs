@@ -9,14 +9,17 @@ public sealed partial class BlitzGrammar
 {
     readonly string file;
     readonly IReadOnlySet<string> arrayNames;
+    readonly Func<string, SourcePosition, IReadOnlyList<Deferred>>? expandInclude;
     readonly Parser<SourcePosition> here;
 
     /// <param name="file">Name used in positions and error messages.</param>
     /// <param name="arrayNames">Lower-cased names declared with Dim; <c>name(...)</c> on these is an array access, otherwise a call.</param>
-    public BlitzGrammar(string file, IReadOnlySet<string> arrayNames)
+    /// <param name="expandInclude">When given, an <c>Include "path"</c> statement is replaced, where it stands, by the statements this returns for (path, position of the Include).</param>
+    public BlitzGrammar(string file, IReadOnlySet<string> arrayNames, Func<string, SourcePosition, IReadOnlyList<Deferred>>? expandInclude = null)
     {
         this.file = file;
         this.arrayNames = arrayNames;
+        this.expandInclude = expandInclude;
         here = input => Result.Success(new SourcePosition(file, input.Line, input.Column), input);
 
         Parser<Deferred> expr = null!;

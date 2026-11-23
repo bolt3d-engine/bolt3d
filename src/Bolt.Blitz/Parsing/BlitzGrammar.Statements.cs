@@ -11,11 +11,16 @@ public sealed partial class BlitzGrammar
     public Parser<IReadOnlyList<Deferred>> Program { get; }
 
     /// <summary>Runs <see cref="DimScanner"/>, builds the grammar and parses; a parse failure becomes a <see cref="BlitzCompileException"/>.</summary>
-    internal static IReadOnlyList<Deferred> ParseProgram(string file, string source)
+    internal static IReadOnlyList<Deferred> ParseProgram(string file, string source) =>
+        ParseProgram(file, source, null, null);
+
+    /// <summary>As above, with the array names gathered by the caller (over several files) and an optional include expander.</summary>
+    internal static IReadOnlyList<Deferred> ParseProgram(string file, string source, IReadOnlySet<string>? arrayNames,
+        Func<string, SourcePosition, IReadOnlyList<Deferred>>? expandInclude)
     {
         // Sprache counts only "\n" as a line break, so lines would be wrong in files that use lone CR.
-        var text = source.Replace("\r\n", "\n").Replace('\r', '\n');
-        var grammar = new BlitzGrammar(file, DimScanner.Scan(text));
+        var text = NormalizeLineEndings(source);
+        var grammar = new BlitzGrammar(file, arrayNames ?? DimScanner.Scan(text), expandInclude);
         var result = grammar.Program.TryParse(text);
         if (result.WasSuccessful) return result.Value;
 
@@ -23,6 +28,8 @@ public sealed partial class BlitzGrammar
         var message = expectations.Count > 0 ? "Expecting " + string.Join(" or ", expectations) : result.Message;
         throw new BlitzCompileException(message, new SourcePosition(file, result.Remainder.Line, result.Remainder.Column));
     }
+
+    internal static string NormalizeLineEndings(string source) => source.Replace("\r\n", "\n").Replace('\r', '\n');
 
     // ----- small combinators -----
 
@@ -410,9 +417,14 @@ public sealed partial class BlitzGrammar
             from b in expr
             select Stmt(p, $"(insert-{(before ? "before" : "after")} {a.Text} {b.Text})", Run([a, b])));
 
-        var includeStatement = Simple("include", p =>
+        // With an expander the included file's statements stand in for the Include itself, even inside blocks.
+        var includeStatement =
+            from p in here
+            from kw in Kw("include")
             from path in Expecting(Lexical.Token(Lexical.StringLiteral), "include filename")
-            select Stmt(p, $"(include \"{path}\")", _ => Ex.Empty(), new IncludeDeclaration(path)));
+            select expandInclude is null
+                ? One(Stmt(p, $"(include \"{path}\")", _ => Ex.Empty(), new IncludeDeclaration(path)))
+                : expandInclude(path, p).ToList();
 
         var dataStatement = Simple("data", p =>
             from values in exprList
