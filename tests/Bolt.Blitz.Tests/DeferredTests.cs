@@ -43,4 +43,27 @@ public class DeferredTests
         Assert.Equal("(label x)", d.Text);
         Assert.Equal("a.bb(1,1): boom", Assert.Throws<BlitzCompileException>(() => d.Build(null!)).Message);
     }
+
+    static Deferred At(Deferred d, int line) => d.WithFile("a.bb").SetPos(new Sprache.Position(0, line, 1), 1);
+
+    [Fact] public void A_builder_chain_too_deep_for_the_stack_is_a_compile_error()
+    {
+        Deferred d = At(new Deferred("1", _ => Expression.Constant(1)), 1);
+        for (var i = 0; i < 1_000_000; i++)
+        {
+            var inner = d;
+            d = At(new Deferred("x", c => inner.Build(c)), 1);
+        }
+        Assert.Contains("too complex", Assert.Throws<BlitzCompileException>(() => d.Build(null!)).Message);
+    }
+
+    [Fact] public void Children_nested_too_deep_for_the_stack_are_a_compile_error_when_binding()
+    {
+        Deferred d = At(new Deferred("(label deep)", _ => Expression.Empty(), new LabelDeclaration("deep")), 1);
+        for (var i = 0; i < 1_000_000; i++)
+            d = At(new Deferred("(if)", _ => Expression.Empty(), children: [d]), 1);
+        var program = new ParsedProgram("a.bb", [d], ["a.bb"]);
+        var ex = Assert.Throws<BlitzCompileException>(() => ProgramBinder.Bind(program, new CommandTable([])));
+        Assert.Contains("nested too deeply", ex.Message);
+    }
 }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Sprache;
 using Ex = System.Linq.Expressions.Expression;
 
@@ -22,10 +23,11 @@ public sealed partial class BlitzGrammar
         this.expandInclude = expandInclude;
         here = input => Result.Success(new SourcePosition(file, input.Line, input.Column), input);
 
+        // Every recursion of the expression grammar (parentheses, unary operators, arguments, subscripts) goes through these two.
         Parser<Deferred> expr = null!;
-        var exprRef = Parse.Ref(() => expr);
+        var exprRef = Guard(Parse.Ref(() => expr), ExpressionTooComplex);
         Parser<Deferred> unary = null!;
-        var unaryRef = Parse.Ref(() => unary);
+        var unaryRef = Guard(Parse.Ref(() => unary), ExpressionTooComplex);
 
         var comma = Sym(',');
         var args = exprRef.DelimitedBy(comma).Optional().Select(o => o.IsDefined ? o.Get().ToList() : []);
@@ -175,6 +177,29 @@ public sealed partial class BlitzGrammar
     internal Parser<Deferred> Variable { get; }
 
     // ----- helpers -----
+
+    internal const string ExpressionTooComplex = "Expression too complex";
+    internal const string StatementsTooDeep = "Statements nested too deeply";
+
+    /// <summary>Fails with a compile error at the current position, instead of overflowing the stack, when too little stack is left
+    /// to go one level deeper. A stack overflow cannot be caught and would end the process.</summary>
+    /// <param name="reserve">Extra bytes of stack that must be left on top of the runtime's own margin. Statements reserve some, so
+    /// that a deep block nest is reported as such rather than by the first expression inside it that runs out.</param>
+    Parser<T> Guard<T>(Parser<T> parser, string text, int reserve = 0) => input =>
+    {
+        if (!HasStack(reserve))
+            throw new BlitzCompileException(text, new SourcePosition(file, input.Line, input.Column));
+        return parser(input);
+    };
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool HasStack(int reserve)
+    {
+        if (reserve == 0) return RuntimeHelpers.TryEnsureSufficientExecutionStack();
+        Span<byte> pad = stackalloc byte[reserve];
+        pad[^1] = 0;
+        return HasStack(0);
+    }
 
     static Parser<string> Sym(char c) => Lexical.Token(Parse.Char(c).Once().Text());
 

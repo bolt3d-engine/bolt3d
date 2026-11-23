@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Bolt.Blitz;
 
 /// <summary>The bound program: the main scope, one scope per function (by lower-cased name) and the runtime commands the program calls.</summary>
@@ -39,6 +41,8 @@ public static class ProgramBinder
         Dictionary<string, (FunctionDeclaration, SourcePosition, Context)> functions)
     {
         var position = statement.Position;
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw new BlitzCompileException("Statements nested too deeply", position);
         switch (statement.Declaration)
         {
             case TypeDeclaration type:

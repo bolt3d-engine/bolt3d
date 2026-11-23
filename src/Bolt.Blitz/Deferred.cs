@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
 using Sprache;
 
 namespace Bolt.Blitz;
@@ -40,8 +41,14 @@ public sealed class Deferred : IPositionAware<Deferred>
     /// <summary>The statements nested in this one (loop, If and Select bodies), so declarations inside blocks can be found before building.</summary>
     public IReadOnlyList<Deferred> Children { get; }
 
-    /// <summary>Runs the builder; exceptions pass through unchanged.</summary>
-    public Expression Build(Context context) => build(context);
+    /// <summary>Runs the builder; exceptions pass through unchanged. Builders recurse into the constructs they contain, so when too
+    /// little stack is left this throws a compile error at this construct instead of overflowing the stack.</summary>
+    public Expression Build(Context context)
+    {
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw new BlitzCompileException(Children.Count > 0 ? "Statements nested too deeply" : "Expression too complex", Position);
+        return build(context);
+    }
 
     public Deferred SetPos(Position startPos, int length) => new(this, file, startPos.Line, startPos.Column);
 

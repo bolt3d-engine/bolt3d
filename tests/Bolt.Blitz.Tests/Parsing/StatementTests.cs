@@ -151,6 +151,30 @@ public class StatementTests
         Assert.True(sw.ElapsedMilliseconds < 3000, $"took {sw.ElapsedMilliseconds} ms");
     }
 
+    /// <summary>Runs on a thread with a 1 MB stack, so how deep the guard lets the grammar go does not depend on the test runner's threads.</summary>
+    static Exception? OnOneMegabyteStack(Action action)
+    {
+        Exception? caught = null;
+        var thread = new Thread(() => { try { action(); } catch (Exception e) { caught = e; } }, 1024 * 1024);
+        thread.Start(); thread.Join();
+        return caught;
+    }
+
+    [Fact] public void Five_thousand_nested_parentheses_are_a_compile_error_not_a_crash()
+    {
+        var src = "x = " + new string('(', 5000) + "1" + new string(')', 5000);
+        var ex = Assert.IsType<BlitzCompileException>(OnOneMegabyteStack(() => ProgramLoader.LoadFromText("m.bb", src)));
+        Assert.Contains("Expression too complex", ex.Message);
+        Assert.StartsWith("m.bb(1,", ex.Message);
+    }
+
+    [Fact] public void Two_thousand_nested_blocks_are_a_compile_error_not_a_crash()
+    {
+        var src = string.Concat(Enumerable.Repeat("If a\n", 2000)) + "x=1\n" + string.Concat(Enumerable.Repeat("EndIf\n", 2000));
+        var ex = Assert.IsType<BlitzCompileException>(OnOneMegabyteStack(() => ProgramLoader.LoadFromText("m.bb", src)));
+        Assert.Contains("Statements nested too deeply", ex.Message);
+    }
+
     [Fact] public void Mixed_nesting_of_function_loops_and_selects_parses()
     {
         var src = "Function F()\n While a\n  Repeat\n   For i=1 To 2\n    Select i\n     Case 1\n      If a Then b=1\n    End Select\n   Next\n  Until a\n Wend\nEnd Function";

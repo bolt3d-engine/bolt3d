@@ -31,6 +31,8 @@ public sealed partial class BlitzGrammar
 
     internal static string NormalizeLineEndings(string source) => source.Replace("\r\n", "\n").Replace('\r', '\n');
 
+    const int StatementReserve = 64 * 1024;
+
     // ----- small combinators -----
 
     static Parser<string> Kw(string word) => Lexical.Token(Lexical.Keyword(word));
@@ -182,7 +184,8 @@ public sealed partial class BlitzGrammar
         }
 
         // Statements are parsed in a loop, not recursively, so the length of a sequence does not use stack.
-        Parser<List<Deferred>> Seq(Dictionary<string, Parser<Stmts>> table, bool line) => input =>
+        // Each nested block runs a Seq, so the stack guard for statements sits here.
+        Parser<List<Deferred>> Seq(Dictionary<string, Parser<Stmts>> table, bool line) => Guard<List<Deferred>>(input =>
         {
             var list = new List<Deferred>();
             while (true)
@@ -195,7 +198,7 @@ public sealed partial class BlitzGrammar
                 list.AddRange(result.Value);
                 input = result.Remainder;
             }
-        };
+        }, StatementsTooDeep, StatementReserve);
 
         var progSeq = Seq(prog, line: false);
         var blockSeq = Seq(block, line: false);
@@ -360,7 +363,7 @@ public sealed partial class BlitzGrammar
         // A block If is closed by EndIf; an If with anything but a separator after the condition (and Then) is a single-line
         // If, whose statements are separated by ':' only and which ends at the line end. ElseIf nests an If in the else branch.
         Parser<Deferred> ifClause = null!;
-        var ifRef = Parse.Ref(() => ifClause);
+        var ifRef = Guard(Parse.Ref(() => ifClause), StatementsTooDeep, StatementReserve); // an ElseIf chain nests one If per ElseIf
         var elseIfKw = Kw("elseif").Or(Kw("else if"));
         var endIfKw = Kw("endif").Or(Kw("end if"));
 
