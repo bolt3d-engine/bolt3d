@@ -55,6 +55,14 @@ public sealed class Texture : GraphicsResource
         get { ThrowIfDisposed(); return _handle; }
     }
 
+    /// <summary>
+    /// True for a render target's colour texture: the GPU stores it with the image's bottom row first, so 2D drawing
+    /// samples it with V flipped. A custom shader sampling it sees V = 0 at the bottom (the OpenGL convention).
+    /// </summary>
+    internal bool IsBottomUp { get; private set; }
+
+    internal void MarkBottomUp() => IsBottomUp = true;
+
     /// <summary>Loads a BMP, PNG or JPG file as RGBA.</summary>
     public static Texture Load(string path)
     {

@@ -50,6 +50,17 @@ public class FrameTextureTests : IDisposable
     }
 
     [Fact]
+    public void Render_target_texture_is_sampled_with_v_flipped()
+    {
+        // A render target's texture is stored bottom-up, so its top row is at v = 1.
+        using var rt = RenderTarget.Create(8, 4);
+        f.DrawTexture(rt.Texture, new Rect(0, 1, 8, 2), new Rect(0, 0, 8, 2)); f.Dispose();
+        var q = _fake.QuadVertices()[0];
+        Assert.Equal(new Vector2(0, 0.75f), q[0].TexCoord);   // top-left
+        Assert.Equal(new Vector2(1, 0.25f), q[2].TexCoord);   // bottom-right
+    }
+
+    [Fact]
     public void Source_rectangle_selects_part_of_the_texture()
     {
         using var t = Texture.Create(10, 10);

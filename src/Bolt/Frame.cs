@@ -323,6 +323,12 @@ public sealed class Frame : IDisposable
         var handle = texture.Handle;   // throws if the texture was disposed
         float u0 = source.X / texture.Width, u1 = (source.X + source.Width) / texture.Width;
         float v0 = source.Y / texture.Height, v1 = (source.Y + source.Height) / texture.Height;
+        if (texture.IsBottomUp)
+        {
+            // A render target's texture is stored bottom-up (see GlDevice); sample it so it draws upright.
+            v0 = 1 - v0;
+            v1 = 1 - v1;
+        }
         float w = destination.Width, h = destination.Height;
         Vector2 tl = new(-origin.X, -origin.Y), tr = new(w - origin.X, -origin.Y);
         Vector2 br = new(w - origin.X, h - origin.Y), bl = new(-origin.X, h - origin.Y);

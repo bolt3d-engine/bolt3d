@@ -1,0 +1,287 @@
+﻿using Silk.NET.OpenGL;
+
+namespace Bolt.Graphics.Gpu.OpenGl;
+
+internal sealed partial class GlDevice
+{
+    private sealed class TargetRecord
+    {
+        public int ColorTextureId;
+        public uint DepthRenderbuffer;   // 0 = none; renderbuffers are shared between contexts
+    }
+
+    private readonly Dictionary<int, TargetRecord> _targets = new();
+
+    public GpuHandle CreateRenderTarget(GpuHandle colorTexture, bool withDepth)
+    {
+        var color = GetTexture(colorTexture);
+        var record = new TargetRecord { ColorTextureId = colorTexture.Id };
+        if (withDepth)
+        {
+            record.DepthRenderbuffer = _gl.GenRenderbuffer();
+            _gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, record.DepthRenderbuffer);
+            _gl.RenderbufferStorage(RenderbufferTarget.Renderbuffer, InternalFormat.Depth24Stencil8, (uint)color.Width, (uint)color.Height);
+            _gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, 0);
+        }
+        color.BottomUp = true;
+        var handle = NextHandle();
+        _targets.Add(handle.Id, record);
+        var s = Cur;
+        int previous = s.TargetId;
+        try
+        {
+            // Build the framebuffer in the current context now so an incomplete one fails here, not mid-frame.
+            GetFramebuffer(s, handle.Id, record);
+        }
+        catch
+        {
+            DestroyRenderTarget(handle);
+            throw;
+        }
+        finally
+        {
+            // Building it bound it; go back to whatever the frame was drawing into.
+            s.TargetId = -1;
+            if (previous >= 0) BindTargetFramebuffer(s, new GpuHandle(previous));
+        }
+        return handle;
+    }
+
+    public void DestroyRenderTarget(GpuHandle target)
+    {
+        if (!_targets.Remove(target.Id, out var record)) return;
+        foreach (var state in _contexts.Values)
+        {
+            if (!state.Fbos.Remove(target.Id, out uint fbo)) continue;
+            if (state.TargetId == target.Id) state.TargetId = -1;
+            if (ReferenceEquals(state, _current)) _gl.DeleteFramebuffer(fbo);
+            else state.PendingFboDeletes.Add(fbo);
+        }
+        if (record.DepthRenderbuffer != 0) _gl.DeleteRenderbuffer(record.DepthRenderbuffer);
+    }
+
+    /// <summary>The framebuffer of a render target in this context, built on first use. Leaves it bound.</summary>
+    private uint GetFramebuffer(ContextState s, int id, TargetRecord record)
+    {
+        if (s.Fbos.TryGetValue(id, out uint fbo))
+        {
+            _gl.BindFramebuffer(FramebufferTarget.Framebuffer, fbo);
+            return fbo;
+        }
+        fbo = _gl.GenFramebuffer();
+        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, fbo);
+        s.TargetId = -1;
+        _gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, TextureTarget.Texture2D,
+            GetTexture(new GpuHandle(record.ColorTextureId)).Name, 0);
+        if (record.DepthRenderbuffer != 0)
+            _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment,
+                RenderbufferTarget.Renderbuffer, record.DepthRenderbuffer);
+        var status = _gl.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
+        if (status != GLEnum.FramebufferComplete)
+        {
+            _gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+            _gl.DeleteFramebuffer(fbo);
+            throw new InvalidOperationException($"The graphics driver rejected the render target ({status}). Try a smaller size.");
+        }
+        s.Fbos.Add(id, fbo);
+        return fbo;
+    }
+
+    private void BindTargetFramebuffer(ContextState s, GpuHandle target)
+    {
+        if (!target.IsValid) _gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+        else
+        {
+            if (!_targets.TryGetValue(target.Id, out var record))
+                throw new InvalidOperationException($"Render target handle {target.Id} does not exist on this device.");
+            GetFramebuffer(s, target.Id, record);
+        }
+        s.TargetId = target.Id;
+    }
+
+    public void SetTarget(GpuHandle target, int width, int height)
+    {
+        var s = Cur;
+        if (s.TargetId != target.Id)
+        {
+            BindTargetFramebuffer(s, target);
+            s.TargetWidth = -1;
+        }
+        if (s.TargetWidth != width || s.TargetHeight != height)
+        {
+            _gl.Viewport(0, 0, (uint)Math.Max(0, width), (uint)Math.Max(0, height));
+            s.TargetWidth = width;
+            s.TargetHeight = height;
+            s.ScissorBox = (-1, -1, -1, -1);   // its conversion depends on the height
+        }
+    }
+
+    public void Clear(Color color, bool clearDepth)
+    {
+        var s = Cur;
+        SetScissor(s, null);   // clear always fills the whole target
+        _gl.ClearColor(color.R / 255f, color.G / 255f, color.B / 255f, color.A / 255f);
+        var mask = ClearBufferMask.ColorBufferBit;
+        if (clearDepth)
+        {
+            SetDepthMask(s, true);
+            mask |= ClearBufferMask.DepthBufferBit;
+        }
+        _gl.Clear(mask);
+    }
+
+    public unsafe void Draw(in DrawCall call)
+    {
+        if (call.IndexCount <= 0) return;
+        var s = Cur;
+        var program = GetProgram(call.Shader);
+        UseProgram(call.Shader.Id, program.Name);
+        for (int i = 0; i < call.TextureCount; i++)
+        {
+            var handle = call.Textures[i];
+            BindTexture(s, i, handle.Id, GetTexture(handle).Name);
+        }
+        ApplyState(s, call.State);
+        BindVertexArray(s, call.VertexBuffer, call.IndexBuffer, call.Layout);
+        _gl.DrawElements(PrimitiveType.Triangles, (uint)call.IndexCount, DrawElementsType.UnsignedInt,
+            (void*)((nint)call.IndexStart * sizeof(uint)));
+    }
+
+    public unsafe void ReadPixels(int x, int y, int width, int height, Span<byte> rgba)
+    {
+        var s = Cur;
+        if (width < 1 || height < 1) return;
+        int rowBytes = width * 4;
+        if (rgba.Length < rowBytes * height)
+            throw new ArgumentException($"Reading {width}x{height} pixels needs {rowBytes * height} bytes.", nameof(rgba));
+        fixed (byte* p = rgba)
+            _gl.ReadPixels(x, s.TargetHeight - y - height, (uint)width, (uint)height, PixelFormat.Rgba, PixelType.UnsignedByte, p);
+        // OpenGL returns the bottom row first; put the top row first.
+        if (height > 1)
+        {
+            Span<byte> tmp = rowBytes <= 1024 ? stackalloc byte[rowBytes] : new byte[rowBytes];
+            for (int top = 0, bottom = height - 1; top < bottom; top++, bottom--)
+            {
+                var a = rgba.Slice(top * rowBytes, rowBytes);
+                var b = rgba.Slice(bottom * rowBytes, rowBytes);
+                a.CopyTo(tmp);
+                b.CopyTo(a);
+                tmp.CopyTo(b);
+            }
+        }
+    }
+
+    private unsafe void BindVertexArray(ContextState s, GpuHandle vertexBuffer, GpuHandle indexBuffer, VertexLayout layout)
+    {
+        var key = new VaoKey(vertexBuffer.Id, indexBuffer.Id, layout);
+        if (!s.Vaos.TryGetValue(key, out uint vao))
+        {
+            var vb = GetBuffer(vertexBuffer);
+            var ib = GetBuffer(indexBuffer);
+            vao = _gl.GenVertexArray();
+            _gl.BindVertexArray(vao);
+            s.BoundVao = vao;
+            _gl.BindBuffer(BufferTargetARB.ArrayBuffer, vb.Name);
+            for (int i = 0; i < layout.Elements.Count; i++)
+            {
+                var (size, type, normalized) = layout.Elements[i].Format switch
+                {
+                    VertexFormat.Float1 => (1, VertexAttribPointerType.Float, false),
+                    VertexFormat.Float2 => (2, VertexAttribPointerType.Float, false),
+                    VertexFormat.Float3 => (3, VertexAttribPointerType.Float, false),
+                    VertexFormat.Float4 => (4, VertexAttribPointerType.Float, false),
+                    VertexFormat.Byte4Normalized => (4, VertexAttribPointerType.UnsignedByte, true),
+                    _ => throw new ArgumentOutOfRangeException(nameof(layout)),
+                };
+                _gl.EnableVertexAttribArray((uint)i);
+                _gl.VertexAttribPointer((uint)i, size, type, normalized, (uint)layout.Stride, (void*)layout.OffsetOf(i));
+            }
+            _gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, ib.Name);
+            s.Vaos.Add(key, vao);
+            return;
+        }
+        if (s.BoundVao == vao) return;
+        _gl.BindVertexArray(vao);
+        s.BoundVao = vao;
+    }
+
+    private void ApplyState(ContextState s, in RenderState state)
+    {
+        if (s.Blend != state.Blend)
+        {
+            switch (state.Blend)
+            {
+                case BlendMode.None:
+                    _gl.Disable(EnableCap.Blend);
+                    break;
+                case BlendMode.Alpha:
+                    _gl.Enable(EnableCap.Blend);
+                    // Colour: SRC_ALPHA, ONE_MINUS_SRC_ALPHA. Alpha: ONE, ONE_MINUS_SRC_ALPHA, so an opaque
+                    // destination stays opaque and a render target's alpha is the coverage of what was drawn.
+                    _gl.BlendFuncSeparate(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha,
+                        BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha);
+                    break;
+                case BlendMode.Additive:
+                    _gl.Enable(EnableCap.Blend);
+                    _gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.One);
+                    break;
+                case BlendMode.Multiply:
+                    _gl.Enable(EnableCap.Blend);
+                    _gl.BlendFunc(BlendingFactor.DstColor, BlendingFactor.Zero);
+                    break;
+            }
+            s.Blend = state.Blend;
+        }
+
+        if (s.Depth != state.Depth)
+        {
+            if (state.Depth == DepthMode.None) _gl.Disable(EnableCap.DepthTest);
+            else
+            {
+                _gl.Enable(EnableCap.DepthTest);
+                _gl.DepthFunc(DepthFunction.Lequal);
+            }
+            s.Depth = state.Depth;
+        }
+        if (state.Depth != DepthMode.None) SetDepthMask(s, state.Depth == DepthMode.TestAndWrite);
+
+        if (s.Cull != state.Cull)
+        {
+            if (state.Cull == CullMode.None) _gl.Disable(EnableCap.CullFace);
+            else
+            {
+                _gl.Enable(EnableCap.CullFace);
+                _gl.CullFace(state.Cull == CullMode.Back ? TriangleFace.Back : TriangleFace.Front);
+            }
+            s.Cull = state.Cull;
+        }
+
+        SetScissor(s, state.Scissor);
+    }
+
+    private void SetDepthMask(ContextState s, bool write)
+    {
+        if (s.DepthMask == write) return;
+        _gl.DepthMask(write);
+        s.DepthMask = write;
+    }
+
+    /// <summary>Applies a top-left scissor rectangle, converted for the current target's height; null disables it.</summary>
+    private void SetScissor(ContextState s, Rect? scissor)
+    {
+        if (scissor is not { } r)
+        {
+            if (s.ScissorOn != false) _gl.Disable(EnableCap.ScissorTest);
+            s.ScissorOn = false;
+            return;
+        }
+        if (s.ScissorOn != true) _gl.Enable(EnableCap.ScissorTest);
+        s.ScissorOn = true;
+        int left = (int)MathF.Round(r.X), top = (int)MathF.Round(r.Y);
+        int right = (int)MathF.Round(r.X + r.Width), bottom = (int)MathF.Round(r.Y + r.Height);
+        (int X, int Y, int W, int H) box = (left, s.TargetHeight - bottom, Math.Max(0, right - left), Math.Max(0, bottom - top));
+        if (s.ScissorBox == box) return;
+        _gl.Scissor(box.X, box.Y, (uint)box.W, (uint)box.H);
+        s.ScissorBox = box;
+    }
+}
