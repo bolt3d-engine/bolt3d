@@ -12,6 +12,8 @@ public sealed class Frame : IDisposable
     private readonly IGpuDevice _device;
     private readonly Batcher _batcher;
     private readonly Action _onEnd;
+    private readonly List<(int X, int Y)> _pixels = new();
+    private readonly HashSet<(int X, int Y)> _outline = new();
     private int _windowWidth, _windowHeight;
     private bool _disposed;
 
@@ -124,9 +126,11 @@ public sealed class Frame : IDisposable
     {
         GraphicsDevice.CheckThread();
         if (IsEmpty) return;
-        Line(a, b, color);
-        Line(b, c, color);
-        Line(c, a, color);
+        (int X, int Y) pa = Px(a), pb = Px(b), pc = Px(c);
+        _outline.Clear();
+        OutlineSegment(pa, pb, color);
+        OutlineSegment(pb, pc, color);
+        OutlineSegment(pc, pa, color);
     }
 
     public void DrawOval(Rect bounds, Color color)
@@ -154,11 +158,12 @@ public sealed class Frame : IDisposable
         // Pixel centres lie half a pixel inside the bounds, so the outline is traced on that smaller ellipse.
         var center = new Vector2(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
         var radius = new Vector2(MathF.Max(0, bounds.Width / 2 - 0.5f), MathF.Max(0, bounds.Height / 2 - 0.5f));
+        _outline.Clear();
         var prev = OutlinePixel(OvalPoint(center, radius, 0, n));
         for (int i = 1; i <= n; i++)
         {
             var next = OutlinePixel(OvalPoint(center, radius, i, n));
-            Line(prev, next, color);
+            OutlineSegment(prev, next, color);
             prev = next;
         }
     }
@@ -294,14 +299,85 @@ public sealed class Frame : IDisposable
         }
         else
         {
-            var p0 = from + new Vector2(0.5f);
-            var p1 = to + new Vector2(0.5f);
-            var dir = Vector2.Normalize(p1 - p0);
-            p0 -= dir * 0.5f;
-            p1 += dir * 0.5f;
-            var n = new Vector2(-dir.Y, dir.X) * 0.5f;
-            _batcher.AddQuad(V(p0 + n, default, color), V(p1 + n, default, color),
-                V(p1 - n, default, color), V(p0 - n, default, color), _batcher.WhiteTexture, Blend, Scissor);
+            _pixels.Clear();
+            Rasterize(Px(from), Px(to), _pixels);
+            FillRuns(_pixels, color);
+        }
+    }
+
+    /// <summary>
+    /// One segment of a closed outline. Pixels already drawn by an earlier segment of the same outline (shared corners,
+    /// the closing pixel) are skipped, so a translucent outline has no darker dots. Clear <see cref="_outline"/> first.
+    /// </summary>
+    private void OutlineSegment((int X, int Y) from, (int X, int Y) to, Color color)
+    {
+        _pixels.Clear();
+        Rasterize(from, to, _pixels);
+        int kept = 0;
+        for (int i = 0; i < _pixels.Count; i++)
+            if (_outline.Add(_pixels[i])) _pixels[kept++] = _pixels[i];
+        _pixels.RemoveRange(kept, _pixels.Count - kept);
+        FillRuns(_pixels, color);
+    }
+
+    /// <summary>The pixel a coordinate rounds to.</summary>
+    private static (int X, int Y) Px(Vector2 p) => ((int)MathF.Floor(p.X + 0.5f), (int)MathF.Floor(p.Y + 0.5f));
+
+    /// <summary>
+    /// Bresenham: one pixel per column (or per row for steep lines), both end pixels included. The line is always walked
+    /// from the end with the smaller major coordinate, so it covers the same pixels whichever way it is drawn.
+    /// </summary>
+    private static void Rasterize((int X, int Y) from, (int X, int Y) to, List<(int X, int Y)> pixels)
+    {
+        int dx = Math.Abs(to.X - from.X), dy = Math.Abs(to.Y - from.Y);
+        bool xMajor = dx >= dy;
+        if (xMajor ? from.X > to.X : from.Y > to.Y) (from, to) = (to, from);
+        if (xMajor)
+        {
+            int step = to.Y >= from.Y ? 1 : -1, err = 2 * dy - dx, y = from.Y;
+            for (int x = from.X; ; x++)
+            {
+                pixels.Add((x, y));
+                if (x == to.X) break;
+                if (err > 0) { y += step; err -= 2 * dx; }
+                err += 2 * dy;
+            }
+        }
+        else
+        {
+            int step = to.X >= from.X ? 1 : -1, err = 2 * dx - dy, x = from.X;
+            for (int y = from.Y; ; y++)
+            {
+                pixels.Add((x, y));
+                if (y == to.Y) break;
+                if (err > 0) { x += step; err -= 2 * dy; }
+                err += 2 * dx;
+            }
+        }
+    }
+
+    /// <summary>Draws the pixels as one 1-pixel-thick quad per horizontal or vertical run of neighbouring pixels.</summary>
+    private void FillRuns(List<(int X, int Y)> pixels, Color color)
+    {
+        int i = 0;
+        while (i < pixels.Count)
+        {
+            var start = pixels[i];
+            var end = start;
+            int dirX = 0, dirY = 0;   // the run's direction once it has two pixels
+            int j = i + 1;
+            for (; j < pixels.Count; j++)
+            {
+                var p = pixels[j];
+                int sx = p.X - end.X, sy = p.Y - end.Y;
+                bool neighbour = (sy == 0 && Math.Abs(sx) == 1) || (sx == 0 && Math.Abs(sy) == 1);
+                if (!neighbour || (j > i + 1 && (sx != dirX || sy != dirY))) break;
+                (dirX, dirY) = (sx, sy);
+                end = p;
+            }
+            FillRect(Math.Min(start.X, end.X), Math.Min(start.Y, end.Y),
+                Math.Max(start.X, end.X) + 1, Math.Max(start.Y, end.Y) + 1, color);
+            i = j;
         }
     }
 
@@ -315,8 +391,8 @@ public sealed class Frame : IDisposable
         return new Vector2(center.X + radius.X * MathF.Cos(a), center.Y + radius.Y * MathF.Sin(a));
     }
 
-    /// <summary>The pixel whose centre is nearest the point, as the top-left coordinate DrawLine expects.</summary>
-    private static Vector2 OutlinePixel(Vector2 p) => new(MathF.Round(p.X - 0.5f), MathF.Round(p.Y - 0.5f));
+    /// <summary>The pixel whose centre is nearest the point.</summary>
+    private static (int X, int Y) OutlinePixel(Vector2 p) => ((int)MathF.Round(p.X - 0.5f), (int)MathF.Round(p.Y - 0.5f));
 
     private void TextureQuad(Texture texture, Rect source, Rect destination, float rotationDegrees, Vector2 origin, Color tint)
     {

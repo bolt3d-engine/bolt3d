@@ -55,16 +55,84 @@ public class FrameShapeTests : IDisposable
         Assert.Equal((new Vector2(3, 5), new Vector2(4, 10)), (q.min, q.max));
     }
 
-    [Fact]
-    public void Diagonal_line_is_a_one_pixel_wide_quad_through_pixel_centres()
+    /// <summary>How many times each pixel is covered by the quads drawn so far (every quad must be whole-pixel aligned).</summary>
+    private Dictionary<(int X, int Y), int> Coverage(int skipQuads = 0)
     {
-        f.DrawLine(new(0, 0), new(3, 3), Color.White); f.Dispose();
-        var c = Assert.Single(_fake.QuadCorners());
-        // The centre line runs (0.5,0.5)..(3.5,3.5), extended half a pixel at each end, one pixel wide.
-        var mid = (c[0] + c[2]) / 2;
-        Assert.Equal(2f, mid.X, 3); Assert.Equal(2f, mid.Y, 3);
-        Assert.Equal(1f, Vector2.Distance(c[0], c[3]), 3);
-        Assert.Equal(MathF.Sqrt(18) + 1f, Vector2.Distance(c[0], c[1]), 3);
+        var cover = new Dictionary<(int X, int Y), int>();
+        foreach (var (min, max, _) in _fake.Quads().Skip(skipQuads))
+        {
+            Assert.True(min.X == MathF.Floor(min.X) && min.Y == MathF.Floor(min.Y) && max.X == MathF.Floor(max.X) && max.Y == MathF.Floor(max.Y),
+                $"Quad {min}..{max} is not on whole pixels.");
+            for (int y = (int)min.Y; y < (int)max.Y; y++)
+                for (int x = (int)min.X; x < (int)max.X; x++)
+                    cover[(x, y)] = cover.GetValueOrDefault((x, y)) + 1;
+        }
+        return cover;
+    }
+
+    private HashSet<(int X, int Y)> LinePixels(Vector2 from, Vector2 to)
+    {
+        using var tf = new TestFrame(_fake);
+        int before = _fake.Quads().Count;
+        tf.Frame.DrawLine(from, to, Color.White);
+        tf.Frame.Dispose();
+        var cover = Coverage(before);
+        Assert.All(cover, kv => Assert.True(kv.Value == 1, $"Pixel {kv.Key} is covered {kv.Value} times."));
+        return cover.Keys.ToHashSet();
+    }
+
+    [Fact]
+    public void Shallow_diagonal_line_covers_one_pixel_per_column()
+    {
+        var px = LinePixels(new(0, 0), new(4, 2));
+        Assert.Equal(5, px.Count);
+        Assert.Equal(new[] { 0, 1, 2, 3, 4 }, px.Select(p => p.X).Order().ToArray());
+        Assert.Contains((0, 0), px); Assert.Contains((4, 2), px);
+    }
+
+    [Fact]
+    public void Long_shallow_line_covers_eleven_pixels()
+    {
+        var px = LinePixels(new(0, 0), new(10, 3));
+        Assert.Equal(11, px.Count);
+        Assert.Equal(Enumerable.Range(0, 11), px.Select(p => p.X).Order());
+        Assert.Contains((0, 0), px); Assert.Contains((10, 3), px);
+    }
+
+    [Fact]
+    public void Diagonal_line_drawn_backwards_covers_the_same_pixels()
+    {
+        foreach (var (a, b) in new (Vector2, Vector2)[] { (new(0, 0), new(4, 2)), (new(0, 0), new(10, 3)), (new(0, 0), new(2, 4)), (new(3, 1), new(0, 4)) })
+        {
+            var forward = LinePixels(a, b);
+            var backward = LinePixels(b, a);
+            Assert.True(forward.SetEquals(backward), $"{a}->{b} and back differ.");
+        }
+    }
+
+    [Fact]
+    public void Steep_line_covers_one_pixel_per_row()
+    {
+        var px = LinePixels(new(0, 0), new(2, 4));
+        Assert.Equal(5, px.Count);
+        Assert.Equal(new[] { 0, 1, 2, 3, 4 }, px.Select(p => p.Y).Order().ToArray());
+        Assert.Contains((0, 0), px); Assert.Contains((2, 4), px);
+    }
+
+    [Fact]
+    public void Line_at_45_degrees_covers_the_diagonal_pixels()
+    {
+        var px = LinePixels(new(0, 0), new(3, 3));
+        Assert.True(px.SetEquals(new[] { (0, 0), (1, 1), (2, 2), (3, 3) }));
+    }
+
+    [Fact]
+    public void Diagonal_line_is_drawn_as_one_quad_per_run_of_pixels()
+    {
+        f.DrawLine(new(0, 0), new(10, 1), Color.White); f.Dispose();
+        var quads = _fake.Quads();
+        Assert.Equal(2, quads.Count);   // two horizontal runs
+        Assert.All(quads, q => Assert.Equal(1f, q.max.Y - q.min.Y));
     }
 
     [Fact]
@@ -108,19 +176,24 @@ public class FrameShapeTests : IDisposable
     }
 
     [Fact]
-    public void Triangle_outline_is_three_line_segments()
+    public void Triangle_outline_covers_no_pixel_twice()
     {
         f.DrawTriangleLines(new(0, 0), new(10, 0), new(0, 10), Color.Blue); f.Dispose();
-        Assert.Equal(3, _fake.Quads().Count);
+        var cover = Coverage();
+        Assert.All(cover, kv => Assert.True(kv.Value == 1, $"Pixel {kv.Key} is covered {kv.Value} times."));
+        Assert.Equal(30, cover.Count);   // 11 + 11 + 11 pixels per side, minus the 3 shared corners
+        Assert.Contains((0, 0), cover.Keys); Assert.Contains((10, 0), cover.Keys); Assert.Contains((0, 10), cover.Keys);
     }
 
     [Fact]
-    public void Circle_outline_is_built_from_line_quads_around_the_circle()
+    public void Circle_outline_stays_in_bounds_and_covers_each_pixel_once()
     {
         f.DrawCircleLines(new Vector2(50, 50), 10, Color.White); f.Dispose();
         var quads = _fake.Quads();
-        Assert.Equal(12, quads.Count);   // max(12, ceil(40 / 4) = 10)
         Assert.All(quads, q => Assert.True(q.min.X >= 39 && q.min.Y >= 39 && q.max.X <= 61 && q.max.Y <= 61));
+        var cover = Coverage();
+        Assert.All(cover, kv => Assert.True(kv.Value == 1, $"Pixel {kv.Key} is covered {kv.Value} times."));
+        Assert.Equal((40, 59), (cover.Keys.Min(p => p.X), cover.Keys.Max(p => p.X)));   // traced at radius 9.5 around (50, 50)
     }
 
     [Fact]

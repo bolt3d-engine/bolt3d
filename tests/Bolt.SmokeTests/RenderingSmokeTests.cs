@@ -35,6 +35,16 @@ public sealed class RenderingSmokeTests(GpuFixture fixture)
         Near(Color.Black, f.ReadPixel(9, 20)); Near(Color.Black, f.ReadPixel(15, 20)); Near(Color.Black, f.ReadPixel(12, 19)); Near(Color.Black, f.ReadPixel(12, 21));
     });
 
+    [Fact] public void Slope_one_half_line_lights_exactly_one_pixel_per_column() => Gpu(() => {
+        using var f = w.BeginFrame(Color.Black); f.DrawLine(new(4, 10), new(40, 28), Color.White);
+        for (var x = 2; x <= 42; x++)
+        {
+            var lit = 0; for (var y = 6; y <= 32; y++) if (f.ReadPixel(x, y).R > 200) lit++;
+            Assert.True(lit == (x is >= 4 and <= 40 ? 1 : 0), $"Column {x} has {lit} lit pixels.");
+        }
+        Near(Color.White, f.ReadPixel(4, 10)); Near(Color.White, f.ReadPixel(40, 28));
+    });
+
     [Fact] public void Texture_is_upright_and_unfiltered() => Gpu(() => {
         using var t = Texture.Create(2, 2, new[] { Color.Red, Color.Green, Color.Blue, Color.White });
         using var f = w.BeginFrame(Color.Black); f.DrawTexture(t, new Rect(0, 0, 2, 2), new Rect(20, 20, 20, 20));
