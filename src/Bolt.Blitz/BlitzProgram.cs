@@ -31,11 +31,17 @@ public sealed class BlitzProgram
     /// calling one is a runtime error.</summary>
     public IReadOnlyCollection<string> CommandsMissing { get; }
 
-    /// <summary>Commands come from the options' classes and the built-in ones; a name known only to Blitz3D's command
-    /// table compiles to a call that fails.</summary>
+    static readonly Lazy<CommandRegistry> builtIn = new(() => new CommandRegistry(CommandRegistry.BuiltInClasses));
+
+    /// <summary>Commands come from the options' classes, which may replace built-in commands of the same name, then the
+    /// built-in ones; a name known only to Blitz3D's command table compiles to a call that fails. Two of the options'
+    /// commands with one name are a compile error.</summary>
     static BlitzProgram Compile(ParsedProgram parsed, BlitzRunOptions options)
     {
-        var implementations = new CommandRegistry(options.Commands.Concat(CommandRegistry.BuiltInClasses).Distinct());
+        CommandRegistry own;
+        try { own = new CommandRegistry(options.Commands.Distinct()); }
+        catch (ArgumentException e) { throw new BlitzCompileException(e.Message, new SourcePosition(parsed.MainFile, 0, 0)); }
+        var implementations = builtIn.Value.With(own);
         var commands = CommandTable.Blitz3D.Merge(implementations.All.Select(c => c.Signature));
         var bound = ProgramBinder.Bind(parsed, commands, implementations);
         var compiled = ProgramCompiler.Compile(bound);
@@ -44,19 +50,25 @@ public sealed class BlitzProgram
 
     /// <summary>Runs the program on the options' host (a <see cref="ConsoleHost"/> when none) until it ends. A runtime
     /// error is thrown as <see cref="BlitzRuntimeException"/> with the file and line of the failing statement. The host's
-    /// ProgramEnded is called once, also after an error. Only one Blitz program runs at a time per process; running a
-    /// second while one runs throws <see cref="InvalidOperationException"/>.</summary>
+    /// ProgramEnded is called once, also after an error, and then the run's <see cref="BlitzRuntime"/> is disposed (open
+    /// files and handles are released); neither replaces the program's own error. Only one Blitz program runs at a time
+    /// per process; running a second while one runs throws <see cref="InvalidOperationException"/>.</summary>
     public void Run()
     {
         var host = options.Host ?? new ConsoleHost();
         var runtime = new BlitzRuntime(host, options);
         if (Interlocked.CompareExchange(ref ProgramState.Runtime, runtime, null) is not null)
+        {
+            runtime.Dispose();
             throw new InvalidOperationException("A Blitz program is already running in this process; only one runs at a time.");
+        }
+        var failed = true;
         try
         {
             ProgramState.Statement = -1;
             using (BlitzRuntime.Enter(runtime))
                 compiled.Main();
+            failed = false;
         }
         catch (BlitzRuntimeException e) when (e.Position is null)
         {
@@ -70,7 +82,20 @@ public sealed class BlitzProgram
         finally
         {
             ProgramState.Runtime = null;
-            host.ProgramEnded(false);
+            End(host, runtime, failed);
+        }
+    }
+
+    /// <summary>Tells the host and releases the run. After a failed run their own exceptions are dropped, so that the
+    /// program's error is the one reported.</summary>
+    static void End(IBlitzHost host, BlitzRuntime runtime, bool failed)
+    {
+        try { host.ProgramEnded(false); }
+        catch when (failed) { }
+        finally
+        {
+            try { runtime.Dispose(); }
+            catch when (failed) { }
         }
     }
 
@@ -80,6 +105,7 @@ public sealed class BlitzProgram
         NullReferenceException => "Object does not exist",
         IndexOutOfRangeException => "Array index out of bounds",
         DivideByZeroException => "Integer divide by zero",
+        OverflowException => "Unknown runtime exception", // what Blitz3D reports for the overflow fault of int.MinValue / -1
         _ => null,
     };
 

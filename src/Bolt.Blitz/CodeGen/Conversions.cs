@@ -7,7 +7,9 @@ namespace Bolt.Blitz;
 /// <summary>The one place that decides implicit conversions and operator typing, and builds them as expressions
 /// (compiler/exprnode.cpp: CastNode, ArithExprNode, RelExprNode, BinExprNode, UniExprNode; compiler/type.cpp canCastTo).
 /// Like Blitz3D, operations on constants are folded at compile time, so a constant zero divisor is a compile error and a
-/// constant power-of-two divisor is known. The operator names are those of the grammar's s-expression text.</summary>
+/// constant power-of-two divisor is known. The operator names are those of the grammar's s-expression text.
+/// Every result carries what <see cref="EvaluationOrder"/> needs (<see cref="Typed.Need"/>, <see cref="Typed.Effects"/>), and
+/// <see cref="Binary"/> evaluates its operands in Blitz3D's order; there is no other way to build an operator.</summary>
 static class Conversions
 {
     const string IllegalConversion = "Illegal type conversion";
@@ -42,7 +44,7 @@ static class Conversions
         var from = value.Type;
         if (from == target && from.Kind != BlitzKind.Unspecified) return value;
         if (from.Kind == BlitzKind.Object && target.Kind == BlitzKind.Object && (BlitzType.IsNull(from) || BlitzType.IsNull(target)))
-            return new Typed(value.Expression, target);
+            return value with { Type = target };
         if (!IsNumberOrString(from) || !IsNumberOrString(target)) throw new BlitzCompileException(IllegalConversion, at);
 
         if (value.Expression is ConstantExpression { Value: { } constant })
@@ -57,7 +59,7 @@ static class Conversions
             (BlitzKind.Float, _) => Ex.Call(FloatToString, e),
             (_, BlitzKind.Int) => Ex.Call(StringToInt, e),
             _ => Ex.Call(StringToFloat, e),
-        }, target);
+        }, target) { Need = value.Need, Effects = value.Effects }; // a conversion is one tile or a runtime call over its operand
     }
 
     static object Convert(object value, BlitzKind target) => (value, target) switch
@@ -80,8 +82,38 @@ static class Conversions
 
     // ----- binary operators -----
 
-    /// <summary>A binary operator: <c>+ - * / mod ^</c>, <c>= &lt;&gt; &lt; &gt; &lt;= &gt;=</c>, <c>and or xor shl shr sar</c>.</summary>
-    public static Typed Binary(string op, Typed left, Typed right, SourcePosition at) => op switch
+    /// <summary>A binary operator: <c>+ - * / mod ^</c>, <c>= &lt;&gt; &lt; &gt; &lt;= &gt;=</c>, <c>and or xor shl shr sar</c>.
+    /// The operands run in Blitz3D's order: when Blitz3D evaluates the right one first and the order can be observed, the
+    /// right one is stored first in a variable from <paramref name="temporary"/> (a lambda-level variable).</summary>
+    public static Typed Binary(string op, Typed left, Typed right, SourcePosition at, Func<Type, ParameterExpression> temporary)
+    {
+        Typed a = left, b = right;
+        BlitzKind? kind = null;
+        if (IsNumberOrString(left.Type) && IsNumberOrString(right.Type))
+        {
+            kind = OperandKind(op, left.Type, right.Type);
+            a = To(left, new TypeTag(kind.Value), at);
+            b = To(right, new TypeTag(kind.Value), at);
+        }
+        var (need, rightFirst) = EvaluationOrder.Plan(op, kind, a, b);
+
+        Typed result;
+        if (EvaluationOrder.MustStoreRightFirst(rightFirst, a, b))
+        {
+            var stored = temporary(b.Expression.Type);
+            var code = Code(op, a, new Typed(stored, b.Type), at);
+            result = new Typed(Ex.Block(Ex.Assign(stored, b.Expression), code.Expression), code.Type);
+        }
+        else
+        {
+            result = Code(op, a, b, at);
+            if (result.Expression is ConstantExpression) return result; // folded
+        }
+        var fails = kind == BlitzKind.Int && op is "/" or "mod" && b.Expression is not ConstantExpression; // division by zero
+        return result with { Need = need, Effects = a.Effects || b.Effects || fails };
+    }
+
+    static Typed Code(string op, Typed left, Typed right, SourcePosition at) => op switch
     {
         "+" or "-" or "*" or "/" or "mod" or "^" => Arithmetic(op, left, right, at),
         "=" or "<>" or "<" or ">" or "<=" or ">=" => Relation(op, left, right, at),
@@ -145,7 +177,7 @@ static class Conversions
     }
 
     /// <summary>getShift in codegen_x86.cpp: 1 &lt;&lt; k for k in 0..31, which includes int.MinValue.</summary>
-    static bool IsPowerOfTwo(int d) => d != 0 && (d & (d - 1)) == 0;
+    internal static bool IsPowerOfTwo(int d) => d != 0 && (d & (d - 1)) == 0;
 
     /// <summary>ArithExprNode::semant's folding, which uses C++ / (truncating, not the shift) and fmod/pow.</summary>
     static object FoldArithmetic(string op, object a, object b) => (a, b) switch
@@ -287,10 +319,17 @@ static class Conversions
     /// (the operand = 0, compared in the operand's type), and the conversions <c>int float str</c>.</summary>
     public static Typed Unary(string op, Typed operand, SourcePosition at)
     {
+        // Each is one tile, or a runtime call, over its operand.
+        var result = UnaryCode(op, operand, at);
+        return result.Expression is ConstantExpression ? result : result with { Need = operand.Need, Effects = operand.Effects };
+    }
+
+    static Typed UnaryCode(string op, Typed operand, SourcePosition at)
+    {
         switch (op)
         {
             case "not":
-                return Binary("=", operand, Constant(0), at);
+                return Code("=", operand, Constant(0), at);
             case "int":
                 return To(operand, TypeTag.Int, at);
             case "float":

@@ -63,8 +63,41 @@ public class ExpressionTests
     [InlineData("Print Int(Input(\"a\")) < (Int(Input(\"b\")) + Int(Input(\"c\")))", "1\n1\n7\n", "b1\nc1\na7\n0\n")]
     [InlineData("Print Input(\"a\") + Str(Int(Input(\"b\")) + Int(Input(\"c\")))", "1\n2\n3\n", "b1\nc2\na3\n33\n")]
     [InlineData("n = Input(\"a\") : m = Input(\"b\") : Print m - n", "1\n5\n", "a1\nb5\n4\n")]
+    // And, Or, Xor fold nothing; / folds only a constant power of two; shifts only a constant count; a compare with a
+    // variable on the left evaluates only its right operand.
+    [InlineData("x = 1 : Print Int(Input(\"a\")) + (x And Int(Input(\"b\")))", "1\n1\n", "b1\na1\n2\n")]
+    [InlineData("x = 1 : Print Int(Input(\"a\")) + (Int(Input(\"b\")) Or x)", "1\n1\n", "b1\na1\n2\n")]
+    [InlineData("x = 1 : Print Int(Input(\"a\")) + (x Xor Int(Input(\"b\")))", "1\n1\n", "b1\na1\n1\n")]
+    [InlineData("x = 1 : Print Int(Input(\"a\")) + (x / Int(Input(\"b\")))", "1\n1\n", "b1\na1\n2\n")]
+    [InlineData("Print Int(Input(\"a\")) + (Int(Input(\"b\")) / 4)", "1\n8\n", "a1\nb8\n3\n")]
+    [InlineData("Print Int(Input(\"a\")) + (Int(Input(\"b\")) / 3)", "9\n1\n", "b9\na1\n4\n")]
+    [InlineData("x = 1 : Print Int(Input(\"a\")) + (Int(Input(\"b\")) Shl x)", "1\n1\n", "b1\na1\n3\n")]
+    [InlineData("Print Int(Input(\"a\")) + (Int(Input(\"b\")) Shl 2)", "1\n1\n", "a1\nb1\n5\n")]
+    [InlineData("x = 1 : Print Int(Input(\"a\")) + (x Shl Int(Input(\"b\")))", "1\n1\n", "b1\na1\n3\n")]
+    [InlineData("x = 1 : Print Int(Input(\"a\")) + (x = Int(Input(\"b\")))", "1\n1\n", "a1\nb1\n2\n")]
+    [InlineData("x = 1 : Print Int(Input(\"a\")) + (x < Int(Input(\"b\")))", "1\n2\n", "a1\nb2\n2\n")]
+    [InlineData("Print Int(Input(\"a\")) + (5 = Int(Input(\"b\")))", "5\n1\n", "b5\na1\n2\n")]
     public void Operands_with_side_effects_run_in_Blitz3D_order(string source, string input, string expected) =>
         Assert.Equal(expected, BlitzRun.Output(source, input));
+
+    /// <summary>Two float trees that each need six registers (32 leaves): Blitz3D evaluates the right one first; with
+    /// five (16 leaves) the left one.</summary>
+    [Theory]
+    [InlineData(5, "b1\na1\n64.0\n")]
+    [InlineData(4, "a1\nb1\n32.0\n")]
+    public void When_both_sides_need_all_registers_the_right_runs_first(int depth, string expected)
+    {
+        static string Tree(int d, string first) => d == 0 ? first : $"({Tree(d - 1, first)} + {Tree(d - 1, "y")})";
+        var source = $"y# = 1 : Print {Tree(depth, "Float(Input(\"a\"))")} + {Tree(depth, "Float(Input(\"b\"))")}";
+        Assert.Equal(expected, BlitzRun.Output(source, "1\n1\n"));
+    }
+
+    [Fact]
+    public void Int_MinValue_divided_by_minus_one_is_Blitz3Ds_unknown_runtime_exception()
+    {
+        Assert.Equal("m.bb(2): Unknown runtime exception", BlitzRun.Fails("m = -2147483647 - 1 : k = -1\nPrint m / k").Message);
+        Assert.Equal("m.bb(2): Unknown runtime exception", BlitzRun.Fails("m = -2147483647 - 1 : k = -1\nPrint m Mod k").Message);
+    }
 
     [Fact]
     public void Division_by_a_variable_zero_is_a_runtime_error_with_the_line() =>
@@ -115,14 +148,43 @@ public class ExpressionTests
         Assert.Equal(1, failing.Ends);
     }
 
+    [Fact]
+    public void A_host_failing_in_ProgramEnded_does_not_hide_the_programs_error()
+    {
+        var host = new CountingHost { ThrowOnEnd = true };
+        var e = Assert.Throws<BlitzRuntimeException>(() => BlitzRun.Load("z = 0 : Print 1 / z", host).Run());
+        Assert.Equal("m.bb(1): Integer divide by zero", e.Message);
+        Assert.Equal(1, host.Ends);
+        Assert.Throws<InvalidOperationException>(() => BlitzRun.Load("Print 1", new CountingHost { ThrowOnEnd = true }).Run());
+    }
+
+    [Fact]
+    public void Files_left_open_are_closed_when_the_run_ends()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"bolt-a3-{Guid.NewGuid():N}.txt");
+        try
+        {
+            BlitzRun.Load($"f = WriteFile(\"{path}\")", new TestHost()).Run();
+            File.Delete(path);
+            Assert.False(File.Exists(path));
+            var e = Assert.Throws<BlitzRuntimeException>(() => BlitzRun.Load($"f = WriteFile(\"{path}\") : z = 0 : Print 1 / z", new TestHost()).Run());
+            Assert.Contains("Integer divide by zero", e.Message);
+            File.Delete(path);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
     [Theory]
     [InlineData("If 1 Then Print 1", "If", 1, 1)]
     [InlineData("Print 1\n  While 0 : Wend", "While", 2, 3)]
     [InlineData("Global g = 1", "Global", 1, 1)]
     [InlineData("Dim a(3)", "Dim", 1, 1)]
     [InlineData("Print 1\nFunction F()\nEnd Function", "Function", 2, 1)]
-    [InlineData("x = F()\nFunction F()\nEnd Function", "function call", 1, 5)]
-    [InlineData(".here\nPrint 1", "label", 1, 1)]
+    [InlineData("x = F()\nFunction F()\nEnd Function", "Function call", 1, 5)]
+    [InlineData(".here\nPrint 1", "Label", 1, 1)]
     public void Constructs_without_code_generation_yet_are_compile_errors(string source, string construct, int line, int column)
     {
         var e = BlitzRun.CompileError(source);
@@ -148,6 +210,48 @@ public class ExpressionTests
         }
 
         [BlitzCommand] public static void RunAnother() => BlitzRun.Load("Print 1", new TestHost()).Run();
+
+        [BlitzCommand] public static int Needs(int required) => required;
+    }
+
+    public static class BracketPrint
+    {
+        /// <summary>Replaces the built-in Print.</summary>
+        [BlitzCommand] public static void Print(BlitzRuntime runtime, string text = "") => runtime.Host.WriteLine("[" + text + "]");
+    }
+
+    public static class OtherCommands
+    {
+        [BlitzCommand] public static int Needs(int value) => value;
+    }
+
+    public static class TwiceCommands
+    {
+        [BlitzCommand("Same")] public static int First() => 1;
+        [BlitzCommand("same")] public static int Second() => 2;
+    }
+
+    [Fact]
+    public void A_required_parameter_of_an_option_command_must_be_given() =>
+        Assert.Equal("Not enough parameters", Assert.Throws<BlitzCompileException>(() => RunWithCommands("Print Needs()")).Text);
+
+    [Fact]
+    public void An_option_command_replaces_the_built_in_one_of_the_same_name()
+    {
+        var host = new TestHost();
+        BlitzProgram.LoadFromText("m.bb", "Print \"hi\"\nPrint", new BlitzRunOptions { Host = host, Commands = { typeof(BracketPrint) } }).Run();
+        Assert.Equal("[hi]\n[]\n", host.Output.ToString());
+    }
+
+    [Theory]
+    [InlineData(typeof(OtherCommands), "Needs")]
+    [InlineData(typeof(TwiceCommands), "Same")]
+    public void Two_option_commands_with_one_name_are_a_compile_error(Type other, string name)
+    {
+        var options = new BlitzRunOptions { Host = new TestHost(), Commands = { typeof(TestCommands), other } };
+        var e = Assert.Throws<BlitzCompileException>(() => BlitzProgram.LoadFromText("m.bb", "Print 1", options));
+        Assert.Contains(name, e.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("already used by", e.Text);
     }
 
     static string RunWithCommands(string source, string input = "")
@@ -214,6 +318,12 @@ public class ExpressionTests
         public int MouseYSpeed() => inner.MouseYSpeed();
         public int MouseZSpeed() => inner.MouseZSpeed();
         public void MoveMouse(int x, int y) => inner.MoveMouse(x, y);
-        public void ProgramEnded(bool byEnd) { Ends++; EndedByEnd = byEnd; }
+        public bool ThrowOnEnd;
+        public void ProgramEnded(bool byEnd)
+        {
+            Ends++;
+            EndedByEnd = byEnd;
+            if (ThrowOnEnd) throw new InvalidOperationException("host failed");
+        }
     }
 }

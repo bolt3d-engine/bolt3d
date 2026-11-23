@@ -3,22 +3,32 @@ using Ex = System.Linq.Expressions.Expression;
 
 namespace Bolt.Blitz;
 
-/// <summary>Builds operators and argument lists so that operands with side effects run in the order Blitz3D runs them.
+/// <summary>The order in which Blitz3D evaluates operands and arguments, and when the tree must store one first so that it
+/// runs in that order.
 ///
-/// Blitz3D's x86 code generator labels each tile with the registers it needs (Sethi-Ullman, codegen_x86/tile.cpp
-/// Tile::label: a leaf needs 1; two children needing the same need one more, else the larger) and evaluates the child that
-/// needs more first, the left one on a tie, the right one when both need all six registers (Tile::eval). Which nodes are
-/// tiles with children follows codegen_x86.cpp: int + and * fold a variable or constant operand into the instruction,
-/// - and shifts fold only a right one, compares fold as genCompare does, float operations fold nothing, and runtime calls
-/// (string concatenation and comparison, Mod, ^) take their arguments as a left-nested pair. A command's arguments are a
-/// right-nested sequence (exprnode.cpp ExprSeqNode::translate). Measured on Blitz3D 1.98 with Input in the operands.
+/// Rules for builders (later tasks):
+/// - Build operators only through <see cref="Conversions"/> (Binary needs a temporary factory, <c>Context.Temporary</c>),
+///   and call lists only through <see cref="Arguments"/>. Nothing else may order operands.
+/// - A <see cref="Typed"/> that is not a leaf (constant, variable, field read) must say its <see cref="Typed.Need"/>
+///   (reading a missing one throws) and, if it is pure, <c>Effects = false</c> (by default it has effects). A call of a
+///   command or a Blitz function needs what its argument sequence needs (<see cref="Arguments"/>) and has effects.
 ///
-/// Only when an operand that runs first in Blitz3D would run second in the tree, and both can be observed, is it stored
-/// in a lambda-level temporary first.</summary>
+/// The model (all of it measured on Blitz3D 1.98 with Input in the operands, and explained by the source): Blitz3D's x86
+/// code generator labels each tile with the registers it needs (Sethi-Ullman, codegen_x86/tile.cpp Tile::label: a leaf
+/// needs 1; two children needing the same need one more, else the larger) and evaluates the child that needs more first,
+/// the left one on a tie, the right one when both need all six registers (Tile::eval). Which nodes are tiles with two
+/// children follows codegen_x86.cpp: int + and * fold a variable or constant operand on either side into the
+/// instruction, - folds only a right one, / only a constant power of two, shifts only a constant count, And/Or/Xor fold
+/// nothing, compares fold as genCompare does; float operations fold nothing; runtime calls (string concatenation and
+/// comparison, Mod, ^) take their arguments as a left-nested pair. A command's arguments are a right-nested sequence
+/// (exprnode.cpp ExprSeqNode::translate), each argument a tile over its value.
+///
+/// Where Blitz3D runs an operand earlier than the tree would, and either side has effects (so one can change what the
+/// other reads), the earlier one is stored in a lambda-level temporary first. Constants are never stored.</summary>
 static class EvaluationOrder
 {
     /// <summary>tile.cpp NUM_REGS.</summary>
-    const int Registers = 6;
+    internal const int Registers = 6;
 
     static int Pair(int left, int right) => left == right ? left + 1 : Math.Max(left, right);
 
@@ -31,59 +41,15 @@ static class EvaluationOrder
 
     static bool IsMemoryOrConstant(Expression e) => IsMemory(e) || IsConstant(e);
 
-    static Typed Keep(Typed result, Typed from) => result with { Need = from.Need, Effects = from.Effects };
-
-    /// <summary>A conversion, keeping what the operand needs.</summary>
-    public static Typed To(Typed value, TypeTag target, SourcePosition at) => Keep(Conversions.To(value, target, at), value);
-
-    /// <summary>A unary operator (Conversions.Unary). Each is one tile over its operand, or a runtime call with one argument,
-    /// so it needs what its operand needs.</summary>
-    public static Typed Unary(string op, Typed operand, SourcePosition at) => Keep(Conversions.Unary(op, operand, at), operand);
-
-    /// <summary>A binary operator (Conversions.Binary), evaluated in Blitz3D's order.</summary>
-    public static Typed Binary(Context context, string op, Typed left, Typed right, SourcePosition at)
-    {
-        Typed a = left, b = right;
-        int need;
-        bool rightFirst;
-        if (left.Type.Kind == BlitzKind.Object || right.Type.Kind == BlitzKind.Object)
-        {
-            // __bbObjCompare( l, r ), or an error Conversions reports.
-            need = Pair(a.Need, b.Need);
-            rightFirst = RightFirst(a.Need, b.Need);
-        }
-        else
-        {
-            var kind = Conversions.OperandKind(op, left.Type, right.Type);
-            var type = new TypeTag(kind);
-            a = To(left, type, at);
-            b = To(right, type, at);
-            (need, rightFirst) = Needs(op, kind, a, b);
-        }
-
-        var effects = a.Effects || b.Effects || CanFail(op, a, b);
-        if (rightFirst && b.Effects && !IsConstant(a.Expression))
-        {
-            var temporary = context.Temporary(b.Expression.Type);
-            var spilled = Conversions.Binary(op, a, new Typed(temporary, b.Type), at);
-            return new Typed(Ex.Block(Ex.Assign(temporary, b.Expression), spilled.Expression), spilled.Type) { Need = need, Effects = effects };
-        }
-        return Conversions.Binary(op, a, b, at) with { Need = need, Effects = effects };
-    }
-
-    /// <summary>Int / and Mod by anything but a constant can fail (division by zero).</summary>
-    static bool CanFail(string op, Typed a, Typed b) =>
-        op is "/" or "mod" && a.Type.Kind == BlitzKind.Int && b.Type.Kind == BlitzKind.Int && !IsConstant(b.Expression);
-
-    /// <summary>The need of the operator's tile over operands already converted to <paramref name="kind"/>, and whether
-    /// the right operand is evaluated before the left one's value is taken.</summary>
-    static (int Need, bool RightFirst) Needs(string op, BlitzKind kind, Typed a, Typed b)
+    /// <summary>The need of a binary operator's tile over operands already converted to <paramref name="kind"/> (null for
+    /// object operands), and whether Blitz3D evaluates the right operand before it takes the left one's value.</summary>
+    internal static (int Need, bool RightFirst) Plan(string op, BlitzKind? kind, Typed a, Typed b)
     {
         (int, bool) Both() => (Pair(a.Need, b.Need), RightFirst(a.Need, b.Need));
         (int, bool) LeftOnly() => (a.Need, false);    // the right operand is part of the instruction, read after the left
         (int, bool) RightOnly() => (b.Need, true);    // the left operand is part of the instruction, read after the right
 
-        if (kind != BlitzKind.Int) return Both();     // floats and strings (runtime calls) fold nothing
+        if (kind != BlitzKind.Int) return Both();     // floats, strings and objects (runtime calls) fold nothing
         var bFolds = IsMemoryOrConstant(b.Expression);
         var aFolds = IsMemoryOrConstant(a.Expression);
         switch (op)
@@ -93,7 +59,7 @@ static class EvaluationOrder
             case "-":
                 return bFolds ? LeftOnly() : Both();
             case "/":
-                return PowerOfTwo(b) ? LeftOnly() : Both();
+                return b.Expression is ConstantExpression { Value: int d } && Conversions.IsPowerOfTwo(d) ? LeftOnly() : Both();
             case "shl" or "shr" or "sar":
                 return IsConstant(b.Expression) ? LeftOnly() : Both();
             case "=" or "<>" or "<" or ">" or "<=" or ">=":
@@ -105,11 +71,14 @@ static class EvaluationOrder
         }
     }
 
-    static bool PowerOfTwo(Typed t) => t.Expression is ConstantExpression { Value: int n } && n != 0 && (n & (n - 1)) == 0;
+    /// <summary>True when the right operand must be stored before the left one is evaluated: Blitz3D evaluates it first,
+    /// either side has effects, and neither is a constant.</summary>
+    internal static bool MustStoreRightFirst(bool rightFirst, Typed a, Typed b) =>
+        rightFirst && (a.Effects || b.Effects) && !IsConstant(a.Expression) && !IsConstant(b.Expression);
 
-    /// <summary>The need of a command's argument sequence, and the order in which Blitz3D evaluates the arguments: a
-    /// right-nested sequence seq(a0, seq(a1, ... seq(an-1))), each argument a move tile over its value.</summary>
-    public static (int Need, IReadOnlyList<int> Order) Arguments(IReadOnlyList<Typed> arguments)
+    /// <summary>The need of a call's argument sequence, and the order in which Blitz3D evaluates the arguments: a
+    /// right-nested sequence seq(a0, seq(a1, ... seq(an-1))). An empty list needs 1 (the call tile is a leaf).</summary>
+    internal static (int Need, IReadOnlyList<int> Order) Order(IReadOnlyList<Typed> arguments)
     {
         var n = arguments.Count;
         if (n == 0) return (1, []);
@@ -125,22 +94,28 @@ static class EvaluationOrder
         return (rest, order);
     }
 
-    /// <summary>True when an argument with effects runs, in Blitz3D, before a non-constant argument written left of it.</summary>
+    /// <summary>True when Blitz3D runs some argument before one written left of it, either of the two has effects, and
+    /// neither is a constant.</summary>
     static bool Reordered(IReadOnlyList<int> order, IReadOnlyList<Typed> arguments)
     {
         for (var i = 0; i < order.Count; i++)
             for (var j = i + 1; j < order.Count; j++)
-                if (order[i] > order[j] && arguments[order[i]].Effects && !IsConstant(arguments[order[j]].Expression))
+            {
+                Typed first = arguments[order[i]], second = arguments[order[j]];
+                if (order[i] > order[j] && (first.Effects || second.Effects)
+                    && !IsConstant(first.Expression) && !IsConstant(second.Expression))
                     return true;
+            }
         return false;
     }
 
-    /// <summary>The argument values to pass, in parameter order, with the code that must run first: when Blitz3D's order
-    /// differs from the parameter order for arguments that can be observed, every non-constant argument is stored in a
-    /// temporary in Blitz3D's order.</summary>
-    public static (IReadOnlyList<Expression> Before, IReadOnlyList<Expression> Values, int Need) Arguments(Context context, IReadOnlyList<Typed> arguments)
+    /// <summary>The argument values to pass, in parameter order, with the code that must run before the call and the need
+    /// of the sequence. When Blitz3D's order would be observable and differs from the parameter order, every
+    /// non-constant argument is stored in a temporary in Blitz3D's order.</summary>
+    public static (IReadOnlyList<Expression> Before, IReadOnlyList<Expression> Values, int Need) Arguments(
+        IReadOnlyList<Typed> arguments, Func<Type, ParameterExpression> temporary)
     {
-        var (need, order) = Arguments(arguments);
+        var (need, order) = Order(arguments);
         var values = arguments.Select(a => a.Expression).ToArray();
         if (!Reordered(order, arguments)) return ([], values, need);
 
@@ -148,9 +123,9 @@ static class EvaluationOrder
         foreach (var k in order)
         {
             if (IsConstant(values[k])) continue;
-            var temporary = context.Temporary(values[k].Type);
-            before.Add(Ex.Assign(temporary, values[k]));
-            values[k] = temporary;
+            var stored = temporary(values[k].Type);
+            before.Add(Ex.Assign(stored, values[k]));
+            values[k] = stored;
         }
         return (before, values, need);
     }

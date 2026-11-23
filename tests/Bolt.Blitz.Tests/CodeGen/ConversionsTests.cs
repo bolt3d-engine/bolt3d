@@ -9,6 +9,9 @@ public class ConversionsTests
 {
     static readonly SourcePosition At = new("m.bb", 3, 5);
 
+    /// <summary>The operands here are variables and constants, which never need storing.</summary>
+    static ParameterExpression NoTemporaries(Type type) => throw new InvalidOperationException("no temporary expected");
+
     /// <summary>A placeholder for an emitted Blitz Type class until objects exist (Task A8).</summary>
     sealed class Thing;
     sealed class Other;
@@ -56,7 +59,7 @@ public class ConversionsTests
     {
         var l = Var(TypeOf(left), left);
         var r = Var(TypeOf(right), right);
-        return Printed(Conversions.Binary(op, l.Typed, r.Typed, At), l.Arg, r.Arg);
+        return Printed(Conversions.Binary(op, l.Typed, r.Typed, At, NoTemporaries), l.Arg, r.Arg);
     }
 
     static TypeTag TypeOf(object value) => value switch { int => TypeTag.Int, float => TypeTag.Float, _ => TypeTag.String };
@@ -216,7 +219,7 @@ public class ConversionsTests
         var right = RightValue(pair[1]);
         Assert.Equal(expected, RunBinary(op, left, right));
 
-        var folded = Conversions.Binary(op, Const(left), Const(right), At);
+        var folded = Conversions.Binary(op, Const(left), Const(right), At, NoTemporaries);
         Assert.IsAssignableFrom<ConstantExpression>(folded.Expression);
         Assert.Equal(expected, Printed(folded));
     }
@@ -229,7 +232,7 @@ public class ConversionsTests
     [InlineData("and", "ff", 'i')] [InlineData("shl", "fs", 'i')] [InlineData("sar", "ss", 'i')]
     public void Result_type(string op, string pair, char expected)
     {
-        var result = Conversions.Binary(op, Var(Tag(pair[0]), null).Typed, Var(Tag(pair[1]), null).Typed, At);
+        var result = Conversions.Binary(op, Var(Tag(pair[0]), null).Typed, Var(Tag(pair[1]), null).Typed, At, NoTemporaries);
         Assert.Equal(Tag(expected), result.Type);
         Assert.Equal(BlitzType.ClrType(Tag(expected)), result.Expression.Type);
     }
@@ -240,15 +243,15 @@ public class ConversionsTests
     [InlineData("-", "si")] [InlineData("*", "is")] [InlineData("/", "ss")] [InlineData("^", "sf")] [InlineData("mod", "fs")]
     public void Only_plus_applies_to_strings(string op, string pair)
     {
-        var e = CompileError(() => Conversions.Binary(op, Var(Tag(pair[0]), null).Typed, Var(Tag(pair[1]), null).Typed, At));
+        var e = CompileError(() => Conversions.Binary(op, Var(Tag(pair[0]), null).Typed, Var(Tag(pair[1]), null).Typed, At, NoTemporaries));
         Assert.Equal("Operator cannot be applied to strings", e.Text);
     }
 
     [Fact] public void Concatenation_is_left_to_right()
     {
         // Print "a" + 1 + 2 : Print 1 + 2 + "a" : Print True + "x"
-        Assert.Equal("a12", Printed(Conversions.Binary("+", Conversions.Binary("+", Const("a"), Const(1), At), Const(2), At)));
-        Assert.Equal("3a", Printed(Conversions.Binary("+", Conversions.Binary("+", Const(1), Const(2), At), Const("a"), At)));
+        Assert.Equal("a12", Printed(Conversions.Binary("+", Conversions.Binary("+", Const("a"), Const(1), At, NoTemporaries), Const(2), At, NoTemporaries)));
+        Assert.Equal("3a", Printed(Conversions.Binary("+", Conversions.Binary("+", Const(1), Const(2), At, NoTemporaries), Const("a"), At, NoTemporaries)));
         Assert.Equal("a1.5", RunBinary("+", "a", 1.5f));
     }
 
@@ -297,11 +300,11 @@ public class ConversionsTests
     public void Int_division_by_a_constant_power_of_two_shifts(int divisor, string expected)
     {
         var m = Var(TypeTag.Int, -7);
-        Assert.Equal(expected, Printed(Conversions.Binary("/", m.Typed, Const(divisor), At), m.Arg));
+        Assert.Equal(expected, Printed(Conversions.Binary("/", m.Typed, Const(divisor), At, NoTemporaries), m.Arg));
     }
 
     [Fact] public void Folded_int_division_truncates() => // Print -7 / 2 printed -3
-        Assert.Equal("-3", Printed(Conversions.Binary("/", Const(-7), Const(2), At)));
+        Assert.Equal("-3", Printed(Conversions.Binary("/", Const(-7), Const(2), At, NoTemporaries)));
 
     [Theory]
     [InlineData(-7, 3, "-1")]
@@ -341,15 +344,15 @@ public class ConversionsTests
     [InlineData("mod", 'f', 0)]
     public void Division_by_a_constant_zero_is_a_compile_error(string op, char left, object zero)
     {
-        var e = CompileError(() => Conversions.Binary(op, Var(Tag(left), null).Typed, Const(zero), At));
+        var e = CompileError(() => Conversions.Binary(op, Var(Tag(left), null).Typed, Const(zero), At, NoTemporaries));
         Assert.Equal("Division by zero", e.Text);
-        e = CompileError(() => Conversions.Binary(op, Const(LeftValue(left)), Const(zero), At));
+        e = CompileError(() => Conversions.Binary(op, Const(LeftValue(left)), Const(zero), At, NoTemporaries));
         Assert.Equal("Division by zero", e.Text);
     }
 
     [Fact] public void Division_by_a_folded_zero_is_a_compile_error() =>
         Assert.Equal("Division by zero", CompileError(() =>
-            Conversions.Binary("/", Var(TypeTag.Int, null).Typed, Conversions.Binary("-", Const(1), Const(1), At), At)).Text);
+            Conversions.Binary("/", Var(TypeTag.Int, null).Typed, Conversions.Binary("-", Const(1), Const(1), At, NoTemporaries), At, NoTemporaries)).Text);
 
     // ----- float arithmetic details -----
 
@@ -407,7 +410,7 @@ public class ConversionsTests
         Assert.Equal("1", RunBinary("=", -0f, 0f));
         var z = Var(TypeTag.Float, -0f);
         Assert.Equal("0.0", Printed(Conversions.Unary("sgn", z.Typed, At), z.Arg));
-        Assert.Equal("Division by zero", CompileError(() => Conversions.Binary("/", Var(TypeTag.Float, null).Typed, Const(-0f), At)).Text);
+        Assert.Equal("Division by zero", CompileError(() => Conversions.Binary("/", Var(TypeTag.Float, null).Typed, Const(-0f), At, NoTemporaries)).Text);
         Assert.Equal(0, BlitzConvert.ToInt(-0f));
     }
 
@@ -438,7 +441,7 @@ public class ConversionsTests
     public void Shifts(string op, int left, int right, string expected)
     {
         Assert.Equal(expected, RunBinary(op, left, right));
-        Assert.Equal(expected, Printed(Conversions.Binary(op, Const(left), Const(right), At)));
+        Assert.Equal(expected, Printed(Conversions.Binary(op, Const(left), Const(right), At, NoTemporaries)));
     }
 
     // ----- unary operators -----
@@ -536,7 +539,7 @@ public class ConversionsTests
         var statement = Typed.Statement(Expression.Empty());
         Assert.Equal(BlitzKind.Unspecified, statement.Type.Kind);
         Assert.Equal("Illegal type conversion", CompileError(() => Conversions.To(statement, TypeTag.Int, At)).Text);
-        Assert.Equal("Illegal type conversion", CompileError(() => Conversions.Binary("+", statement, Const(1), At)).Text);
+        Assert.Equal("Illegal type conversion", CompileError(() => Conversions.Binary("+", statement, Const(1), At, NoTemporaries)).Text);
     }
 
     // ----- truth of If / While conditions (stmtnode.cpp IfNode, WhileNode: the condition is converted to int) -----
@@ -574,22 +577,22 @@ public class ConversionsTests
         var a = new Thing();
         var l = ThingVar(a);
         var r = ThingVar(a);
-        Assert.Equal("1", Printed(Conversions.Binary("=", l.Typed, r.Typed, At), l.Arg, r.Arg));
-        Assert.Equal("0", Printed(Conversions.Binary("<>", l.Typed, r.Typed, At), l.Arg, r.Arg));
+        Assert.Equal("1", Printed(Conversions.Binary("=", l.Typed, r.Typed, At, NoTemporaries), l.Arg, r.Arg));
+        Assert.Equal("0", Printed(Conversions.Binary("<>", l.Typed, r.Typed, At, NoTemporaries), l.Arg, r.Arg));
         var other = ThingVar(new Thing());
-        Assert.Equal("0", Printed(Conversions.Binary("=", l.Typed, other.Typed, At), l.Arg, other.Arg));
-        Assert.Equal("1", Printed(Conversions.Binary("<>", l.Typed, other.Typed, At), l.Arg, other.Arg));
+        Assert.Equal("0", Printed(Conversions.Binary("=", l.Typed, other.Typed, At, NoTemporaries), l.Arg, other.Arg));
+        Assert.Equal("1", Printed(Conversions.Binary("<>", l.Typed, other.Typed, At, NoTemporaries), l.Arg, other.Arg));
     }
 
     [Fact] public void Objects_compare_with_null_on_either_side()
     {
         var t = ThingVar(new Thing());
-        Assert.Equal("0", Printed(Conversions.Binary("=", t.Typed, Null, At), t.Arg)); // Print t = Null
-        Assert.Equal("0", Printed(Conversions.Binary("=", Null, t.Typed, At), t.Arg)); // Print Null = t
-        Assert.Equal("1", Printed(Conversions.Binary("<>", Null, t.Typed, At), t.Arg));
+        Assert.Equal("0", Printed(Conversions.Binary("=", t.Typed, Null, At, NoTemporaries), t.Arg)); // Print t = Null
+        Assert.Equal("0", Printed(Conversions.Binary("=", Null, t.Typed, At, NoTemporaries), t.Arg)); // Print Null = t
+        Assert.Equal("1", Printed(Conversions.Binary("<>", Null, t.Typed, At, NoTemporaries), t.Arg));
         var none = ThingVar(null);
-        Assert.Equal("1", Printed(Conversions.Binary("=", none.Typed, Null, At), none.Arg));
-        Assert.Equal("1", Printed(Conversions.Binary("=", Null, Null, At))); // Print Null = Null
+        Assert.Equal("1", Printed(Conversions.Binary("=", none.Typed, Null, At, NoTemporaries), none.Arg));
+        Assert.Equal("1", Printed(Conversions.Binary("=", Null, Null, At, NoTemporaries))); // Print Null = Null
     }
 
     [Theory]
@@ -597,8 +600,8 @@ public class ConversionsTests
     [InlineData(">=")]
     public void Objects_have_no_ordering(string op) // Print t < Null, Print Null < Null
     {
-        Assert.Equal("Illegal operator for custom type objects", CompileError(() => Conversions.Binary(op, ThingVar().Typed, Null, At)).Text);
-        Assert.Equal("Illegal operator for custom type objects", CompileError(() => Conversions.Binary(op, Null, Null, At)).Text);
+        Assert.Equal("Illegal operator for custom type objects", CompileError(() => Conversions.Binary(op, ThingVar().Typed, Null, At, NoTemporaries)).Text);
+        Assert.Equal("Illegal operator for custom type objects", CompileError(() => Conversions.Binary(op, Null, Null, At, NoTemporaries)).Text);
     }
 
     [Theory]
@@ -607,25 +610,25 @@ public class ConversionsTests
     public void Objects_have_no_arithmetic(string op) // Print t + 1, Print t * t, Print Null + 1
     {
         const string text = "Arithmetic operator cannot be applied to custom type objects";
-        Assert.Equal(text, CompileError(() => Conversions.Binary(op, ThingVar().Typed, Const(1), At)).Text);
-        Assert.Equal(text, CompileError(() => Conversions.Binary(op, ThingVar().Typed, ThingVar().Typed, At)).Text);
-        Assert.Equal(text, CompileError(() => Conversions.Binary(op, Null, Const(1), At)).Text);
-        Assert.Equal(text, CompileError(() => Conversions.Binary(op, Const("a"), ThingVar().Typed, At)).Text);
+        Assert.Equal(text, CompileError(() => Conversions.Binary(op, ThingVar().Typed, Const(1), At, NoTemporaries)).Text);
+        Assert.Equal(text, CompileError(() => Conversions.Binary(op, ThingVar().Typed, ThingVar().Typed, At, NoTemporaries)).Text);
+        Assert.Equal(text, CompileError(() => Conversions.Binary(op, Null, Const(1), At, NoTemporaries)).Text);
+        Assert.Equal(text, CompileError(() => Conversions.Binary(op, Const("a"), ThingVar().Typed, At, NoTemporaries)).Text);
     }
 
     [Fact] public void Objects_do_not_convert() // Print t = 1, Print t = "a", Print t = u, i = t, s$ = t, Print t, Print t And 1, Not t, Print Null
     {
         const string text = "Illegal type conversion";
         var other = Var(TypeTag.Object("Other"), null, typeof(Other)).Typed;
-        Assert.Equal(text, CompileError(() => Conversions.Binary("=", ThingVar().Typed, Const(1), At)).Text);
-        Assert.Equal(text, CompileError(() => Conversions.Binary("=", Const("a"), ThingVar().Typed, At)).Text);
-        Assert.Equal(text, CompileError(() => Conversions.Binary("=", ThingVar().Typed, other, At)).Text);
+        Assert.Equal(text, CompileError(() => Conversions.Binary("=", ThingVar().Typed, Const(1), At, NoTemporaries)).Text);
+        Assert.Equal(text, CompileError(() => Conversions.Binary("=", Const("a"), ThingVar().Typed, At, NoTemporaries)).Text);
+        Assert.Equal(text, CompileError(() => Conversions.Binary("=", ThingVar().Typed, other, At, NoTemporaries)).Text);
         Assert.Equal(text, CompileError(() => Conversions.To(ThingVar().Typed, TypeTag.Int, At)).Text);
         Assert.Equal(text, CompileError(() => Conversions.To(ThingVar().Typed, TypeTag.String, At)).Text);
         Assert.Equal(text, CompileError(() => Conversions.To(ThingVar().Typed, TypeTag.Object("other"), At)).Text);
         Assert.Equal(text, CompileError(() => Conversions.To(Null, TypeTag.String, At)).Text);
         Assert.Equal(text, CompileError(() => Conversions.To(Const(0), TypeTag.Object("thing"), At)).Text);
-        Assert.Equal(text, CompileError(() => Conversions.Binary("and", ThingVar().Typed, Const(1), At)).Text);
+        Assert.Equal(text, CompileError(() => Conversions.Binary("and", ThingVar().Typed, Const(1), At, NoTemporaries)).Text);
         Assert.Equal(text, CompileError(() => Conversions.Unary("not", ThingVar().Typed, At)).Text);
     }
 
@@ -640,7 +643,7 @@ public class ConversionsTests
 
     [Fact] public void Unknown_operator_is_a_programming_error()
     {
-        Assert.Throws<ArgumentException>(() => Conversions.Binary("**", Const(1), Const(2), At));
+        Assert.Throws<ArgumentException>(() => Conversions.Binary("**", Const(1), Const(2), At, NoTemporaries));
         Assert.Throws<ArgumentException>(() => Conversions.Unary("~", Const(1), At));
     }
 }

@@ -16,7 +16,17 @@ static class BlitzRun
 {
     public const string File = "m.bb";
 
-    static bool UseOracle => Environment.GetEnvironmentVariable("BOLT_ORACLE") == "1" && Blitz3DOracle.IsAvailable;
+    /// <summary>BOLT_ORACLE=1 asks for the comparison; then a missing Blitz3D fails the test rather than skipping it.</summary>
+    static bool UseOracle
+    {
+        get
+        {
+            if (Environment.GetEnvironmentVariable("BOLT_ORACLE") != "1") return false;
+            Assert.True(Blitz3DOracle.IsAvailable,
+                "BOLT_ORACLE=1 but real Blitz3D was not found: set BOLT_BLITZ3D to the Blitz3D folder or install it in Original/Blitz3D.");
+            return true;
+        }
+    }
 
     public static BlitzProgram Load(string source, IBlitzHost host, bool debug = true) =>
         BlitzProgram.LoadFromText(File, source, new BlitzRunOptions { Host = host, Debug = debug });

@@ -88,7 +88,8 @@ public sealed class Context
 
     public IReadOnlyCollection<string> CommandsUsed => program.commandsUsed;
 
-    static TypeTag Normalize(TypeTag tag) => tag.Kind == BlitzKind.Unspecified ? TypeTag.Int : tag;
+    /// <summary>An untagged declaration is an int.</summary>
+    internal static TypeTag Normalize(TypeTag tag) => tag.Kind == BlitzKind.Unspecified ? TypeTag.Int : tag;
 
     /// <summary>The CLR type that holds a value of the tag (an object type: object until Type classes are emitted).</summary>
     internal static Type ClrType(TypeTag tag) => tag.Kind switch

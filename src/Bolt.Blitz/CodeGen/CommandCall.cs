@@ -23,16 +23,19 @@ static class CommandCall
         for (var k = 0; k < parameters.Count; k++)
         {
             if (k < arguments.Count)
-                values.Add(EvaluationOrder.To(arguments[k], parameters[k].Tag, at));
-            else if (parameters[k].DefaultText is null)
+            {
+                values.Add(Conversions.To(arguments[k], parameters[k].Tag, at));
+                continue;
+            }
+            var omitted = implementation is null ? null : Default(implementation, k);
+            if (parameters[k].DefaultText is null || (implementation is not null && omitted is null))
                 throw new BlitzCompileException("Not enough parameters", at);
-            else if (implementation is not null)
-                values.Add(Default(implementation, k));
+            if (omitted is { } value) values.Add(value);
             // A command without implementation fails before it would use its defaults.
         }
 
-        var (before, passed, need) = EvaluationOrder.Arguments(context, values);
-        var result = Normalize(signature.ReturnTag);
+        var (before, passed, need) = EvaluationOrder.Arguments(values, context.Temporary);
+        var result = Context.Normalize(signature.ReturnTag);
         Expression call;
         if (implementation is null)
         {
@@ -49,19 +52,14 @@ static class CommandCall
         return new Typed(call, result) { Need = need, Effects = true };
     }
 
-    static TypeTag Normalize(TypeTag tag) => tag.Kind == BlitzKind.Unspecified ? TypeTag.Int : tag;
-
-    /// <summary>The C# default value of the implementation's parameter k (not counting the runtime) as a constant.</summary>
-    static Typed Default(BoundCommand command, int k)
+    /// <summary>The C# default value of the implementation's parameter k (not counting the runtime) as a constant, or null
+    /// when the parameter has none (reflection reports DBNull.Value for a required parameter).</summary>
+    static Typed? Default(BoundCommand command, int k)
     {
         var parameter = command.Method.GetParameters()[k + (command.TakesRuntime ? 1 : 0)];
         var tag = command.Signature.Parameters[k].Tag;
-        object value = parameter.DefaultValue switch
-        {
-            null when tag.Kind == BlitzKind.String => "",
-            { } v => v,
-            _ => throw new InvalidOperationException($"{command.Method.Name}: parameter '{parameter.Name}' has no usable default"),
-        };
-        return new Typed(Ex.Constant(value, Context.ClrType(tag)), tag);
+        var value = parameter.HasDefaultValue ? parameter.DefaultValue : null;
+        if (value is null && parameter.HasDefaultValue && tag.Kind == BlitzKind.String) value = ""; // string s = null
+        return value is null or DBNull or System.Reflection.Missing ? null : new Typed(Ex.Constant(value, Context.ClrType(tag)), tag);
     }
 }

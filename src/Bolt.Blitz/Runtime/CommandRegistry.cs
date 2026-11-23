@@ -45,6 +45,16 @@ public sealed class CommandRegistry
 
     public IEnumerable<BoundCommand> All => commands.Values;
 
+    /// <summary>These commands, with every command of <paramref name="replacements"/> replacing the one of the same name
+    /// (a host substituting its own Print, say). Throws as the constructor does when two of the replacements share a name.</summary>
+    internal CommandRegistry With(CommandRegistry replacements)
+    {
+        var merged = new CommandRegistry([]);
+        foreach (var command in All) merged.commands[command.Signature.Name] = command;
+        foreach (var command in replacements.All) merged.commands[command.Signature.Name] = command;
+        return merged;
+    }
+
     static BoundCommand Bind(MethodInfo method, string name, string where)
     {
         if (!method.IsPublic || !method.IsStatic)

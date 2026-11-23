@@ -148,7 +148,7 @@ public sealed partial class BlitzGrammar
                    {
                        "+" => Unary(p, "pos", x),
                        "-" => Unary(p, "neg", x),
-                       _ => Node(p, $"(xor {x.Text} -1)", c => EvaluationOrder.Binary(c, "xor", x.Build(c), new Typed(Ex.Constant(-1), TypeTag.Int), p)),
+                       _ => Node(p, $"(xor {x.Text} -1)", c => Conversions.Binary("xor", x.Build(c), new Typed(Ex.Constant(-1), TypeTag.Int), p, c.Temporary)),
                    };
 
         var objectCast = from p in here
@@ -217,7 +217,7 @@ public sealed partial class BlitzGrammar
         var negation = from p in here
                        from _ in Lexical.Token(Lexical.Keyword("not"))
                        from x in Must(logical, "expression")
-                       select Node(p, $"(= {x.Text} 0)", c => EvaluationOrder.Unary("not", x.Build(c), p));
+                       select Node(p, $"(= {x.Text} 0)", c => Conversions.Unary("not", x.Build(c), p));
 
         expr = input => !input.AtEnd && WordAt(input.Source, input.Position) == "not" ? negation(input) : logical(input);
         Expression = Lexical.Ws.Then(_ => expr);
@@ -316,22 +316,22 @@ public sealed partial class BlitzGrammar
                     c.NotImplemented(word == "before" ? "Before" : "After", p);
                     return Context.Placeholder(operand.Type);
                 default:
-                    return EvaluationOrder.Unary(word, operand, p);
+                    return Conversions.Unary(word, operand, p);
             }
         });
 
     Deferred Unary(SourcePosition p, string op, Deferred x) =>
-        Node(p, $"({op} {x.Text})", c => EvaluationOrder.Unary(op, x.Build(c), p));
+        Node(p, $"({op} {x.Text})", c => Conversions.Unary(op, x.Build(c), p));
 
     Deferred Binary(SourcePosition p, string op, Deferred a, Deferred b) =>
-        Node(p, $"({op} {a.Text} {b.Text})", c => EvaluationOrder.Binary(c, op, a.Build(c), b.Build(c), p));
+        Node(p, $"({op} {a.Text} {b.Text})", c => Conversions.Binary(op, a.Build(c), b.Build(c), p, c.Temporary));
 
     /// <summary>"(field v name)": a field of a Type object (no code yet); its type is the field's declared type.</summary>
     Deferred Field(SourcePosition p, Deferred v, string name, TypeTag tag) =>
         Node(p, $"(field {v.Text} {name}{tag})", c =>
         {
             var target = v.Build(c);
-            c.NotImplemented("field", p);
+            c.NotImplemented("Field", p);
             var declared = target.Type is { Kind: BlitzKind.Object, TypeName: { } typeName }
                 ? c.ResolveType(typeName, p).Fields.FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase))
                 : null;
@@ -360,7 +360,7 @@ public sealed partial class BlitzGrammar
                 case CallKind.Command:
                     return CommandCall.Build(c, target.Command!, arguments, p);
                 case CallKind.Function:
-                    c.NotImplemented("function call", p);
+                    c.NotImplemented("Function call", p);
                     return Context.Placeholder(target.Function!.ReturnTag);
                 default:
                     c.NotImplemented("Dim array", p);

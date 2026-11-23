@@ -160,7 +160,7 @@ public sealed partial class BlitzGrammar
 
     /// <summary>The variable (or other target) and the value converted to its type; the value is evaluated, then stored.</summary>
     static Typed Assign(Typed target, Typed value, SourcePosition p) =>
-        Typed.Statement(Ex.Assign(target.Expression, EvaluationOrder.To(value, target.Type, p).Expression));
+        Typed.Statement(Ex.Assign(target.Expression, Conversions.To(value, target.Type, p).Expression));
 
     /// <summary>Builds a loop body, inside which Exit is allowed.</summary>
     static void Loop(Context c, IEnumerable<Deferred> body)
@@ -276,7 +276,7 @@ public sealed partial class BlitzGrammar
             from p in here
             from dot in Lexical.Token(Parse.Char('.'))
             from name in Expecting(ident, "identifier")
-            select One(Stmt(p, $"(label {name})", NotYet("label", p, []), new LabelDeclaration(name)));
+            select One(Stmt(p, $"(label {name})", NotYet("Label", p, []), new LabelDeclaration(name)));
 
         // ----- lists of names: Dim, Local, Global, Const, Read -----
         // After a ',' another item is required: its own error is the error (a Sprache Many would stop there and drop it).

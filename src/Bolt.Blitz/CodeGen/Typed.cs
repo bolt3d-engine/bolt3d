@@ -5,14 +5,32 @@ namespace Bolt.Blitz;
 /// <summary>A built expression and its Blitz type. <see cref="BlitzKind.Unspecified"/> means a statement, which has no value.</summary>
 public readonly record struct Typed(Expression Expression, TypeTag Type)
 {
+    readonly int? need;
+    readonly bool? effects;
+
     public static Typed Statement(Expression e) => new(e, TypeTag.None);
 
     /// <summary>How many registers Blitz3D's code generator needs for this expression (the Sethi-Ullman label of its
-    /// tiles, codegen_x86/tile.cpp Tile::label). It decides which operand Blitz3D evaluates first; see
-    /// <see cref="EvaluationOrder"/>. A leaf (constant, variable) needs 1.</summary>
-    public int Need { get; init; } = 1;
+    /// tiles, codegen_x86/tile.cpp Tile::label); it decides which operand Blitz3D evaluates first (see
+    /// <see cref="EvaluationOrder"/>). A leaf (constant, variable or field read) needs 1. Any other expression must be
+    /// given its need by the builder that made it: reading it otherwise throws, so a forgotten need cannot silently change
+    /// the order of evaluation.</summary>
+    public int Need
+    {
+        get => need ?? (IsLeaf(Expression) ? 1
+            : throw new InvalidOperationException($"internal: no evaluation need was given for the {Expression.NodeType} expression of type {Type}"));
+        init => need = value;
+    }
 
-    /// <summary>True when evaluating the expression can be observed: it calls a command or can raise a runtime error.
-    /// Only then does the order of evaluation matter.</summary>
-    public bool Effects { get; init; }
+    /// <summary>True when evaluating the expression can be observed (it calls a command or function, writes something or
+    /// can raise a runtime error), so that its order relative to other operands matters. Unless a builder states it, only
+    /// a leaf is free of effects.</summary>
+    public bool Effects
+    {
+        get => effects ?? !IsLeaf(Expression);
+        init => effects = value;
+    }
+
+    /// <summary>A constant, a variable or a field read: nothing to evaluate, nothing observable.</summary>
+    internal static bool IsLeaf(Expression e) => e is ConstantExpression or ParameterExpression or MemberExpression or DefaultExpression;
 }
