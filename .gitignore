@@ -482,3 +482,6 @@ $RECYCLE.BIN/
 *.swp
 
 .superpowers/
+
+# Original Blitz3D installation (reference only, never committed)
+/Original/
