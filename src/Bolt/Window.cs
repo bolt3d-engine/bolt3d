@@ -204,6 +204,7 @@ public sealed class Window : IDisposable
     public void PumpEvents()
     {
         if (_disposed) return;
+        GraphicsDevice.CheckThread();
         PumpInputAndEvents();
     }
 

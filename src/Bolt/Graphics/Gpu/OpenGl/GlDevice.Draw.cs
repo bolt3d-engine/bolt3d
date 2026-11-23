@@ -199,8 +199,8 @@ internal sealed partial class GlDevice
     }
 
     /// <summary>
-    /// Reads a rectangle of a texture (top-left origin, top row first) through a temporary framebuffer bound for reading
-    /// only, so the target being drawn to is not disturbed.
+    /// Reads a rectangle of a texture (top-left origin, top row first) through a framebuffer bound for reading only (the
+    /// render target's own when the texture is one, a temporary one otherwise), so the target being drawn to is not disturbed.
     /// </summary>
     public unsafe void ReadTexturePixels(GpuHandle texture, int x, int y, int width, int height, Span<byte> rgba)
     {
@@ -210,15 +210,29 @@ internal sealed partial class GlDevice
         if (rgba.Length < rowBytes * height)
             throw new ArgumentException($"Reading {width}x{height} pixels needs {rowBytes * height} bytes.", nameof(rgba));
         var s = Cur;
-        uint fbo = _gl.GenFramebuffer();
+        // A render target's colour texture is read through the target's own cached framebuffer; any other texture
+        // gets a temporary one.
+        int ownerId = 0;
+        TargetRecord? owner = null;
+        foreach (var (id, t) in _targets)
+            if (t.ColorTextureId == texture.Id) { ownerId = id; owner = t; break; }
+        int previousTarget = s.TargetId;
+        bool temporary = owner == null;
+        uint fbo = 0;
         try
         {
+            if (owner != null) fbo = s.Fbos.TryGetValue(ownerId, out uint cached) ? cached : GetFramebuffer(s, ownerId, owner);
+            else
+            {
+                fbo = _gl.GenFramebuffer();
+                _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, fbo);
+                _gl.FramebufferTexture2D(FramebufferTarget.ReadFramebuffer, FramebufferAttachment.ColorAttachment0,
+                    TextureTarget.Texture2D, record.Name, 0);
+                var status = _gl.CheckFramebufferStatus(FramebufferTarget.ReadFramebuffer);
+                if (status != GLEnum.FramebufferComplete)
+                    throw new InvalidOperationException($"The graphics driver cannot read this texture back ({status}).");
+            }
             _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, fbo);
-            _gl.FramebufferTexture2D(FramebufferTarget.ReadFramebuffer, FramebufferAttachment.ColorAttachment0,
-                TextureTarget.Texture2D, record.Name, 0);
-            var status = _gl.CheckFramebufferStatus(FramebufferTarget.ReadFramebuffer);
-            if (status != GLEnum.FramebufferComplete)
-                throw new InvalidOperationException($"The graphics driver cannot read this texture back ({status}).");
             // A render target's texture has the image's bottom row at OpenGL row 0; any other texture has the top row there.
             int glY = record.BottomUp ? record.Height - y - height : y;
             fixed (byte* p = rgba)
@@ -227,10 +241,18 @@ internal sealed partial class GlDevice
         }
         finally
         {
+            // Building the target's framebuffer bound it for drawing too; give drawing back its target.
+            if (s.TargetId != previousTarget)
+            {
+                s.TargetId = previousTarget;
+                if (previousTarget == 0) _gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+                else if (previousTarget > 0 && s.Fbos.TryGetValue(previousTarget, out uint draw))
+                    _gl.BindFramebuffer(FramebufferTarget.Framebuffer, draw);
+            }
             // Put the read binding back to match the draw target, then drop the temporary framebuffer.
             uint current = s.TargetId > 0 && s.Fbos.TryGetValue(s.TargetId, out uint f) ? f : 0;
             _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, current);
-            _gl.DeleteFramebuffer(fbo);
+            if (temporary && fbo != 0) _gl.DeleteFramebuffer(fbo);
         }
         if (record.BottomUp) FlipRows(rgba[..(rowBytes * height)], rowBytes);
     }

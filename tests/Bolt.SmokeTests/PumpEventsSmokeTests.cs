@@ -23,6 +23,20 @@ public sealed class PumpEventsSmokeTests(GpuFixture fixture)
         using var next = w.BeginFrame(Color.Black);   // the frame ended: the next one may begin
     });
 
+    [Fact] public void Pumping_from_another_thread_says_so_when_diagnostics_are_on() => Gpu(() => {
+        bool was = Diagnostics.Enabled;
+        Diagnostics.Enabled = true;
+        try
+        {
+            Exception? caught = null;
+            var t = new Thread(() => { try { w.PumpEvents(); } catch (Exception e) { caught = e; } });
+            t.Start(); t.Join();
+            var ex = Assert.IsType<InvalidOperationException>(caught);
+            Assert.Contains("thread", ex.Message);
+        }
+        finally { Diagnostics.Enabled = was; }
+    });
+
     [Fact] public void Pumping_outside_a_frame_does_not_throw() => Gpu(() => {
         for (int i = 0; i < 100; i++) w.PumpEvents();
         Assert.True(w.IsOpen);

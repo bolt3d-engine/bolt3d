@@ -101,6 +101,36 @@ public class SystemFontsTests
         Assert.Empty(FontFaceReader.Read(new MemoryStream(real, 0, 100)));
     }
 
+    [Fact]
+    public void A_collection_listing_the_same_face_offset_twice_yields_it_once()
+    {
+        var bytes = BuildCollection([("Alpha", 0x40, 0), ("Beta", 0x20, 0)], out var offsets);
+        BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(12 + 4), (uint)offsets[0]);   // second entry repeats the first
+        var faces = FontFaceReader.Read(new MemoryStream(bytes));
+        var face = Assert.Single(faces);
+        Assert.Equal("Alpha", face.Family);
+    }
+
+    [Fact]
+    public void One_file_that_throws_something_unexpected_does_not_hide_the_others()
+    {
+        var dir = Directory.CreateTempSubdirectory("bolt-fonts").FullName;
+        try
+        {
+            foreach (var n in new[] { "a.ttf", "bad.ttf", "c.ttf" }) File.WriteAllBytes(Path.Combine(dir, n), [1, 2, 3]);
+            var found = SystemFonts.Scan([dir], stream =>
+            {
+                if (stream.Length != 3) return [];
+                // Which file is this? The stream knows.
+                var name = Path.GetFileName(((FileStream)stream).Name);
+                if (name == "bad.ttf") throw new NotSupportedException("surprise");
+                return [new FontFaceInfo(0, 0, name, false, false)];
+            });
+            Assert.Equal(["a.ttf", "c.ttf"], found.Select(f => f.Family).ToArray());
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     // ---- builders ----
 
     private static byte[] NameTable(string family)

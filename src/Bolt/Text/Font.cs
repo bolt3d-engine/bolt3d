@@ -91,15 +91,23 @@ public sealed class Font : GraphicsResource
 
     /// <summary>
     /// Loads an installed font by family name (case and surrounding spaces ignored), or returns null when the family
-    /// is not installed. If the family lacks the requested style, its nearest style is used. Windows only for now.
+    /// is not installed, or when its file has since vanished or cannot be loaded as a font. If the family lacks the
+    /// requested style, its nearest style is used. Windows only for now.
     /// </summary>
     public static Font? LoadSystem(string family, float size, bool bold = false, bool italic = false)
     {
         ArgumentNullException.ThrowIfNull(family);
+        return LoadSystem(SystemFonts.All, family, size, bold, italic);
+    }
+
+    /// <summary>The lookup behind <see cref="LoadSystem(string, float, bool, bool)"/>, on any list of faces.</summary>
+    internal static Font? LoadSystem(IReadOnlyList<SystemFont> fonts, string family, float size, bool bold, bool italic)
+    {
         if (!(size > 0))
             throw new ArgumentOutOfRangeException(nameof(size), size, "The font size must be greater than 0 pixels.");
-        var found = SystemFonts.Find(family, bold, italic);
-        return found is { } f ? Load(f.Path, size, f.FaceIndex) : null;
+        if (SystemFonts.Match(fonts, family, bold, italic) is not { } f) return null;
+        try { return Load(f.Path, size, f.FaceIndex); }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { return null; }
     }
 
     private static string NotReadable(string path) => $"'{path}' is not a TrueType font that could be read.";

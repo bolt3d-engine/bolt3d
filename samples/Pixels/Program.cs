@@ -3,7 +3,8 @@ using Bolt;
 
 using var window = new Window(640, 360, "Pixels");
 using var canvas = RenderTarget.Create(256, 256);
-var font = Font.LoadSystem("Consolas", 18) ?? Font.Default;   // falls back when Consolas is not installed
+using var systemFont = Font.LoadSystem("Consolas", 18);   // null when Consolas is not installed
+var font = systemFont ?? Font.Default;
 var origin = new Vector2(20, 20);
 var colour = Color.Black;
 var pixel = new Color[1];
@@ -26,6 +27,7 @@ while (window.IsOpen)
     int x = (int)local.X, y = (int)local.Y;
     if (x >= 0 && y >= 0 && x < canvas.Width && y < canvas.Height)
     {
+        // Reading back waits for the GPU, so doing it every frame is generally to be avoided; one pixel per frame is fine here.
         frame.ReadPixels(x, y, 1, 1, pixel);
         colour = pixel[0];
         text = $"({x}, {y})\nR {colour.R,3}  G {colour.G,3}\nB {colour.B,3}  A {colour.A,3}";

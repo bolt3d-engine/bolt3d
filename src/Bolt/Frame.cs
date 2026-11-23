@@ -335,7 +335,8 @@ public sealed class Frame : IDisposable
     /// Reads a rectangle of the current target (the window when none is set) into <paramref name="destination"/>, pixels,
     /// top-left origin, row by row, top row first. Pending drawing is flushed first, so the frame can go on drawing
     /// afterwards. The destination needs at least <c>width * height</c> elements (<see cref="ArgumentException"/> otherwise);
-    /// a zero width or height reads nothing. This waits for the GPU, so avoid calling it every frame.
+    /// a zero width or height reads nothing. This waits for the GPU, so avoid calling it every frame. A non-empty read
+    /// of a zero-size window (for example a minimised one) throws <see cref="ArgumentOutOfRangeException"/>, as nothing fits inside it.
     /// </summary>
     public void ReadPixels(int x, int y, int width, int height, Span<Color> destination)
     {
@@ -347,7 +348,7 @@ public sealed class Frame : IDisposable
     }
 
     /// <summary>Flushes batched drawing before another object reads the target this frame draws into.</summary>
-    internal void FlushForRead()
+    internal void FlushPending()
     {
         if (!_disposed) _batcher.Flush();
     }

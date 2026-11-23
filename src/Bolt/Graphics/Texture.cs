@@ -50,7 +50,11 @@ public sealed class Texture : GraphicsResource
         }
     }
 
-    /// <summary>The frame currently drawing into this texture's render target, whose pending draws a read must flush first.</summary>
+    /// <summary>
+    /// The frame currently drawing into this texture's render target, whose pending draws a read or an upload must flush
+    /// first. One frame per target is assumed: a second frame binding the same target replaces the first here, so only
+    /// the last one is flushed.
+    /// </summary>
     internal Frame? DrawingFrame { get; set; }
 
     internal GpuHandle Handle
@@ -129,6 +133,7 @@ public sealed class Texture : GraphicsResource
                 $"The region {x},{y} {width}x{height} does not fit inside the {Width}x{Height} texture.");
         if ((long)pixels.Length != (long)width * height)
             throw new ArgumentException($"A {width}x{height} region needs {(long)width * height} pixels but {pixels.Length} were given.", nameof(pixels));
+        DrawingFrame?.FlushPending();   // draws still batched for this target would otherwise land after, and over, the upload
         GraphicsDevice.Require().UpdateTexture(_handle, x, y, width, height, MemoryMarshal.AsBytes(pixels));
     }
 
@@ -155,7 +160,7 @@ public sealed class Texture : GraphicsResource
         GraphicsDevice.CheckThread();
         CheckReadRegion(x, y, width, height, destination.Length, Width, Height, "texture");
         if (width == 0 || height == 0) return;
-        DrawingFrame?.FlushForRead();
+        DrawingFrame?.FlushPending();
         GraphicsDevice.Require().ReadTexturePixels(_handle, x, y, width, height, MemoryMarshal.AsBytes(destination));
     }
 
@@ -166,14 +171,13 @@ public sealed class Texture : GraphicsResource
         if (width < 0 || height < 0)
             throw new ArgumentOutOfRangeException(width < 0 ? nameof(width) : nameof(height),
                 $"The region {x},{y} {width}x{height} has a negative size; it must fit inside the {surfaceWidth}x{surfaceHeight} {surface}.");
+        if (width != 0 && height != 0 && (x < 0 || y < 0 || (long)x + width > surfaceWidth || (long)y + height > surfaceHeight))
+            throw new ArgumentOutOfRangeException(nameof(x),
+                $"The region {x},{y} {width}x{height} does not fit inside the {surfaceWidth}x{surfaceHeight} {surface}. Read a rectangle within it.");
         if ((long)destinationLength < (long)width * height)
             throw new ArgumentException(
                 $"Reading {width}x{height} pixels needs a destination of {(long)width * height} colours but it holds {destinationLength}. Pass a larger span.",
                 "destination");
-        if (width == 0 || height == 0) return;
-        if (x < 0 || y < 0 || (long)x + width > surfaceWidth || (long)y + height > surfaceHeight)
-            throw new ArgumentOutOfRangeException(nameof(x),
-                $"The region {x},{y} {width}x{height} does not fit inside the {surfaceWidth}x{surfaceHeight} {surface}. Read a rectangle within it.");
     }
 
     public void GenerateMipmaps()

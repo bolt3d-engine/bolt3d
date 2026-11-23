@@ -52,13 +52,21 @@ public static class SystemFonts
     /// <summary>Reads the font folders now; <see cref="All"/> caches the result of this.</summary>
     internal static IReadOnlyList<SystemFont> Scan()
     {
-        var found = new List<SystemFont>();
-        if (!OperatingSystem.IsWindows()) return found;
-        var folders = new[]
-        {
+        if (!OperatingSystem.IsWindows()) return new List<SystemFont>();
+        return Scan(
+        [
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts"),
-        };
+        ], FontFaceReader.Read);
+    }
+
+    /// <summary>
+    /// Scans the given folders with the given face reader. Whatever one file or folder throws is skipped, because the
+    /// result is cached for the whole process and one bad file must not break font lookup.
+    /// </summary>
+    internal static IReadOnlyList<SystemFont> Scan(IEnumerable<string> folders, Func<Stream, IReadOnlyList<FontFaceInfo>> read)
+    {
+        var found = new List<SystemFont>();
         foreach (var folder in folders)
         {
             string[] files;
@@ -67,7 +75,7 @@ public static class SystemFonts
                 if (!Directory.Exists(folder)) continue;
                 files = Directory.GetFiles(folder);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
+            catch (Exception e) when (IsRecoverable(e)) { continue; }
             Array.Sort(files, StringComparer.OrdinalIgnoreCase);
             foreach (var file in files)
             {
@@ -78,14 +86,16 @@ public static class SystemFonts
                 {
                     using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
                         bufferSize: 4096);
-                    foreach (var face in FontFaceReader.Read(stream))
+                    foreach (var face in read(stream))
                         found.Add(new SystemFont(file, face.Index, face.Family, face.Bold, face.Italic));
                 }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* unreadable: skip */ }
+                catch (Exception e) when (IsRecoverable(e)) { /* unreadable or unparseable: skip this file */ }
             }
         }
         return found;
     }
+
+    private static bool IsRecoverable(Exception e) => e is not OutOfMemoryException;
 }
 
 /// <summary>One face found by <see cref="FontFaceReader"/>; <c>Offset</c> is where its table directory starts in the file.</summary>
@@ -118,8 +128,10 @@ internal static class FontFaceReader
             }
             else offsets.Add(0);
 
+            var seen = new HashSet<long>();
             for (int i = 0; i < offsets.Count; i++)
             {
+                if (!seen.Add(offsets[i])) continue;   // a collection may list one face twice
                 try
                 {
                     var face = ReadFace(stream, i, offsets[i]);

@@ -245,4 +245,28 @@ public class ReadPixelsTests : IDisposable
         rt.ReadPixels();   // must not throw ObjectDisposed / flush a dead frame
         Assert.Contains(_fake.Calls, c => c.StartsWith("ReadTexturePixels"));
     }
+
+    [Fact]
+    public void Set_pixels_flushes_the_frame_drawing_into_the_texture_before_the_upload()
+    {
+        using var rt = RenderTarget.Create(8, 8);
+        using var tf = new TestFrame(_fake);
+        tf.Frame.SetTarget(rt);
+        tf.Frame.DrawRectangle(new Rect(0, 0, 2, 2), Color.Red);
+        Assert.DoesNotContain(_fake.Calls, c => c.StartsWith("Draw"));   // still batched
+        rt.Texture.SetPixels(0, 0, 1, 1, [Color.Blue]);
+        int draw = _fake.Calls.FindIndex(c => c.StartsWith("Draw"));
+        int update = _fake.Calls.FindIndex(c => c.StartsWith("UpdateTexture"));
+        Assert.True(draw >= 0 && draw < update, "the pending draw must reach the target before the upload, or it paints over it");
+    }
+
+    [Fact]
+    public void Out_of_range_rectangle_throws_out_of_range_even_with_a_short_destination()
+    {
+        using var t = Texture.Create(4, 2, Eight);
+        Assert.Throws<ArgumentOutOfRangeException>(() => t.ReadPixels(3, 0, 5, 2, new Color[1]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => t.ReadPixels(-1, 0, 2, 2, new Color[1]));
+        using var tf = new TestFrame(_fake, 4, 2);
+        Assert.Throws<ArgumentOutOfRangeException>(() => tf.Frame.ReadPixels(3, 0, 5, 2, new Color[1]));
+    }
 }
