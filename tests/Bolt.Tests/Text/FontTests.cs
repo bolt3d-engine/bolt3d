@@ -160,4 +160,20 @@ public class FontTests : IDisposable
         Assert.Throws<ArgumentOutOfRangeException>(() => Font.Load(Asset("any.ttf"), 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => Font.Load(Asset("any.ttf"), -3));
     }
+
+    [Fact]
+    public void Load_system_returns_null_when_the_chosen_file_has_vanished_or_is_not_a_font()
+    {
+        var bad = Path.Combine(Path.GetTempPath(), "bolt-not-a-font-" + Guid.NewGuid().ToString("N") + ".ttf");
+        File.WriteAllBytes(bad, [1, 2, 3, 4]);
+        try
+        {
+            var gone = Path.Combine(Path.GetTempPath(), "bolt-gone-" + Guid.NewGuid().ToString("N") + ".ttf");
+            SystemFont[] fonts = [new(gone, 0, "Gone", false, false), new(bad, 0, "Bad", false, false)];
+            Assert.Null(Font.LoadSystem(fonts, "Gone", 16, false, false));
+            Assert.Null(Font.LoadSystem(fonts, "Bad", 16, false, false));
+            Assert.Null(Font.LoadSystem(fonts, "Missing", 16, false, false));
+        }
+        finally { File.Delete(bad); }
+    }
 }

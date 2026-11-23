@@ -20,7 +20,7 @@ while (window.IsOpen)
 }
 ```
 
-Disposing the frame presents it. More in `samples/`: `HelloWindow`, `Shapes`, `Sprite` and `Text`
+Disposing the frame presents it. More in `samples/`: `HelloWindow`, `Shapes`, `Sprite`, `Text` and `Pixels`
 (`dotnet run --project samples/Shapes`).
 
 ## Build and test
@@ -50,3 +50,12 @@ Tests that need it are skipped when Blitz3D is not installed. The oracle only ev
 Files pulled in with `Include` are not rewritten, so a `Print` inside one still opens a window. The program is sent to Blitz3D as Latin-1 (one byte per character), and its output is read back the same way.
 
 Blitz3D switches Windows font smoothing off while a graphics program runs, so after every run the oracle puts that setting back if it changed (it never writes the registry).
+
+## System fonts
+
+`Font.LoadSystem("Arial", 24, bold: true, italic: false)` loads an installed font by family name, or returns null when
+the family is not installed. Case and surrounding spaces in the name are ignored. If the family lacks the requested
+style (bold italic of a family that only has regular), the nearest style is used, preferring regular.
+`SystemFonts.Find` returns the matching file and `SystemFonts.All` lists every installed face; `Font.Load(path, size,
+faceIndex)` loads one face of a `.ttc` collection. The font folders are scanned once, on first use, reading only the
+font headers (about 40 ms for 600 faces); unreadable files are skipped. Windows only for now: elsewhere nothing is found.

@@ -19,6 +19,7 @@ public sealed class Frame : IDisposable
     private BlendMode _blend = BlendMode.Alpha;
     private Rect? _scissor;
     private Rect? _viewport;
+    private RenderTarget? _target;
     private bool _disposed;
 
     internal Frame(IGpuDevice device, Batcher batcher, Action onEnd)
@@ -46,7 +47,15 @@ public sealed class Frame : IDisposable
         }
     }
 
-    /// <summary>Clips shapes and textures to this rectangle (pixels). Null means no clipping. Raw <see cref="Draw"/> calls ignore it.</summary>
+    /// <summary>
+    /// Clips shapes, textures and text to this rectangle (pixels, top-left origin). Null means no clipping. Raw
+    /// <see cref="Draw"/> calls ignore it; their own <see cref="RenderState.Scissor"/> follows the same rule.
+    /// The rectangle is in pixels of the whole current target and does not depend on <see cref="Viewport"/>: the viewport
+    /// does not move or scale it, and the scissor does not move or shrink the viewport. Drawing is first mapped into the
+    /// viewport and then clipped to the scissor, so a pixel appears only when it is inside both. To clip inside a
+    /// viewport, give the scissor in target pixels, for example the viewport rectangle itself.
+    /// Reset to null by BeginFrame; <see cref="SetTarget"/> keeps it.
+    /// </summary>
     public Rect? Scissor
     {
         get => _scissor;
@@ -61,7 +70,7 @@ public sealed class Frame : IDisposable
     /// The rectangle of the current target (pixels, top-left origin) that drawing is mapped into; null means the whole
     /// target. Applies to shapes, textures, text and raw <see cref="Draw"/> calls. The 2D coordinates stay those of the
     /// whole target: the full target is scaled into this rectangle. Reset to null by BeginFrame and <see cref="SetTarget"/>.
-    /// Pending drawing is flushed first.
+    /// <see cref="Scissor"/> is not affected by it (see there). Pending drawing is flushed first.
     /// </summary>
     public Rect? Viewport
     {
@@ -92,6 +101,7 @@ public sealed class Frame : IDisposable
         _blend = BlendMode.Alpha;
         _scissor = null;
         _viewport = null;
+        BindTarget(null);
         _windowWidth = Width = Math.Max(0, width);
         _windowHeight = Height = Math.Max(0, height);
         if (IsEmpty) return;
@@ -123,10 +133,11 @@ public sealed class Frame : IDisposable
         }
         else
         {
-            handle = target.Handle;
+            handle = target.Handle;   // throws for a disposed target, before anything changes
             Width = target.Width;
             Height = target.Height;
         }
+        BindTarget(target);
         if (IsEmpty) return;
         _device.SetTarget(handle, Width, Height);
         _batcher.SetProjection(Width, Height);
@@ -320,14 +331,51 @@ public sealed class Frame : IDisposable
         return new Color(rgba[0], rgba[1], rgba[2], rgba[3]);
     }
 
+    /// <summary>
+    /// Reads a rectangle of the current target (the window when none is set) into <paramref name="destination"/>, pixels,
+    /// top-left origin, row by row, top row first. Pending drawing is flushed first, so the frame can go on drawing
+    /// afterwards. The destination needs at least <c>width * height</c> elements (<see cref="ArgumentException"/> otherwise);
+    /// a zero width or height reads nothing. This waits for the GPU, so avoid calling it every frame. A non-empty read
+    /// of a zero-size window (for example a minimised one) throws <see cref="ArgumentOutOfRangeException"/>, as nothing fits inside it.
+    /// </summary>
+    public void ReadPixels(int x, int y, int width, int height, Span<Color> destination)
+    {
+        ThrowIfEnded();
+        Texture.CheckReadRegion(x, y, width, height, destination.Length, Width, Height, "target");
+        if (width == 0 || height == 0) return;
+        _batcher.Flush();
+        _device.ReadPixels(x, y, width, height, System.Runtime.InteropServices.MemoryMarshal.AsBytes(destination));
+    }
+
+    /// <summary>Flushes batched drawing before another object reads the target this frame draws into.</summary>
+    internal void FlushPending()
+    {
+        if (!_disposed) _batcher.Flush();
+    }
+
+    /// <summary>Records which render target this frame draws into, so a read of it can flush this frame first.</summary>
+    private void BindTarget(RenderTarget? target)
+    {
+        if (_target != null) _target.Texture.DrawingFrame = null;
+        _target = target;
+        if (target != null) target.Texture.DrawingFrame = this;
+    }
+
     /// <summary>Flushes pending drawing and ends the frame.</summary>
     public void Dispose()
     {
         if (_disposed) return;
         GraphicsDevice.CheckThread();   // before the flag, so a wrong-thread Dispose leaves the frame open, not stuck
         _disposed = true;
-        _batcher.Flush();
-        _onEnd();
+        try
+        {
+            _batcher.Flush();
+            BindTarget(null);
+        }
+        finally
+        {
+            _onEnd();   // even when the final flush throws, so the window does not stay "frame open"
+        }
     }
 
     /// <summary>Checks the thread, then throws if the frame was disposed and not begun again.</summary>

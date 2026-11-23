@@ -50,6 +50,13 @@ public sealed class Texture : GraphicsResource
         }
     }
 
+    /// <summary>
+    /// The frame currently drawing into this texture's render target, whose pending draws a read or an upload must flush
+    /// first. One frame per target is assumed: a second frame binding the same target replaces the first here, so only
+    /// the last one is flushed.
+    /// </summary>
+    internal Frame? DrawingFrame { get; set; }
+
     internal GpuHandle Handle
     {
         get { ThrowIfDisposed(); return _handle; }
@@ -126,7 +133,51 @@ public sealed class Texture : GraphicsResource
                 $"The region {x},{y} {width}x{height} does not fit inside the {Width}x{Height} texture.");
         if ((long)pixels.Length != (long)width * height)
             throw new ArgumentException($"A {width}x{height} region needs {(long)width * height} pixels but {pixels.Length} were given.", nameof(pixels));
+        DrawingFrame?.FlushPending();   // draws still batched for this target would otherwise land after, and over, the upload
         GraphicsDevice.Require().UpdateTexture(_handle, x, y, width, height, MemoryMarshal.AsBytes(pixels));
+    }
+
+    /// <summary>
+    /// Reads the whole texture back: <c>Width * Height</c> pixels, top row first, whatever <see cref="IsBottomUp"/> says.
+    /// The GPU must finish drawing first, so this stalls; avoid calling it every frame. If a <see cref="Frame"/> is drawing
+    /// into this texture's render target, its pending drawing is flushed first.
+    /// </summary>
+    public Color[] ReadPixels()
+    {
+        var pixels = new Color[checked(Width * Height)];
+        ReadPixels(0, 0, Width, Height, pixels);
+        return pixels;
+    }
+
+    /// <summary>
+    /// Reads a rectangle (pixels, top-left origin) into <paramref name="destination"/>, row by row, top row first.
+    /// The destination needs at least <c>width * height</c> elements; a zero width or height reads nothing.
+    /// A <see cref="Frame"/> drawing into this texture's render target is flushed first.
+    /// </summary>
+    public void ReadPixels(int x, int y, int width, int height, Span<Color> destination)
+    {
+        ThrowIfDisposed();
+        GraphicsDevice.CheckThread();
+        CheckReadRegion(x, y, width, height, destination.Length, Width, Height, "texture");
+        if (width == 0 || height == 0) return;
+        DrawingFrame?.FlushPending();
+        GraphicsDevice.Require().ReadTexturePixels(_handle, x, y, width, height, MemoryMarshal.AsBytes(destination));
+    }
+
+    /// <summary>Validates a read rectangle against a surface and a destination length; shared by every ReadPixels.</summary>
+    internal static void CheckReadRegion(int x, int y, int width, int height, int destinationLength,
+        int surfaceWidth, int surfaceHeight, string surface)
+    {
+        if (width < 0 || height < 0)
+            throw new ArgumentOutOfRangeException(width < 0 ? nameof(width) : nameof(height),
+                $"The region {x},{y} {width}x{height} has a negative size; it must fit inside the {surfaceWidth}x{surfaceHeight} {surface}.");
+        if (width != 0 && height != 0 && (x < 0 || y < 0 || (long)x + width > surfaceWidth || (long)y + height > surfaceHeight))
+            throw new ArgumentOutOfRangeException(nameof(x),
+                $"The region {x},{y} {width}x{height} does not fit inside the {surfaceWidth}x{surfaceHeight} {surface}. Read a rectangle within it.");
+        if ((long)destinationLength < (long)width * height)
+            throw new ArgumentException(
+                $"Reading {width}x{height} pixels needs a destination of {(long)width * height} colours but it holds {destinationLength}. Pass a larger span.",
+                "destination");
     }
 
     public void GenerateMipmaps()

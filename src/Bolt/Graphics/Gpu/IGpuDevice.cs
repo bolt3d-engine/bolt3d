@@ -22,4 +22,5 @@ internal interface IGpuDevice : IDisposable
     void Clear(Color color, bool clearDepth);
     void Draw(in DrawCall call);
     void ReadPixels(int x, int y, int width, int height, Span<byte> rgba);        // current target, top-left origin
+    void ReadTexturePixels(GpuHandle texture, int x, int y, int width, int height, Span<byte> rgba);   // top-left origin, top row first, whatever IsTextureBottomUp says; leaves the current target alone
 }
