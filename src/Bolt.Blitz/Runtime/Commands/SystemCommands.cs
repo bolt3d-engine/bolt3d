@@ -5,6 +5,9 @@ public sealed class AppState
 {
     public string Title { get; set; } = "";
     public string ClosePrompt { get; set; } = "";
+
+    /// <summary>What ShowPointer and HidePointer set; the host shows or hides the mouse pointer accordingly.</summary>
+    public bool PointerVisible { get; set; } = true;
 }
 
 /// <summary>A periodic timer (gxtimer.cpp): ticks every 1000/hertz ms from its creation.</summary>
