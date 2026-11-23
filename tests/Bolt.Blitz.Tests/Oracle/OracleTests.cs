@@ -36,6 +36,10 @@ public class OracleTests
         Assert.Equal("Print x\n", Blitz3DOracle.Run("Print \"Print x\" ; Print y"));
 
     [OracleFact]
+    public void HelpersDoNotClobberProgramVariables() =>
+        Assert.Equal("1\n2\n3\n", Blitz3DOracle.Run("Global i\nFor i = 1 To 3 : Print i : Next"));
+
+    [OracleFact]
     public void MixedCaseKeyword() =>
         Assert.Equal("1\n", Blitz3DOracle.Run("pRiNt 1"));
 

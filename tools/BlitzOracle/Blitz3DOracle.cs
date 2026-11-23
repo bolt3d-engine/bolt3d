@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -40,34 +41,68 @@ public static partial class Blitz3DOracle
     /// <summary>Runs the program on real Blitz3D and returns what it printed, with "\n" line ends.
     /// Output is appended file by file as the program runs, so a program that crashes or is killed still yields what it printed before
     /// (it is included in the message of the exception).
-    /// Throws <see cref="OracleException"/> with the compiler's message on a compile error, when a runtime error
-    /// dialog appears, and on a timeout (after killing the process tree).</summary>
+    /// Throws <see cref="OracleException"/> with the compiler's message on a compile error, when blitzcc fails otherwise,
+    /// when a runtime error dialog appears, and on a timeout (after killing the process tree).</summary>
     public static string Run(string source, string input = "", int timeoutMs = 20000)
     {
         var compiler = CompilerPath ?? throw new OracleException("Blitz3D is not available: set BOLT_BLITZ3D or put it in Original/Blitz3D");
         // Two blitzcc runs at the same time corrupt each other (they share scratch files), so runs take turns, across processes too.
         using var turn = new Mutex(false, "Bolt.Blitz3DOracle");
-        try { turn.WaitOne(); }
-        catch (AbandonedMutexException) { }
-        var dir = Directory.CreateTempSubdirectory("bolt-oracle-");
         try
         {
-            File.WriteAllBytes(Path.Combine(dir.FullName, "program.bb"), Encoding.Latin1.GetBytes(OracleSource.Rewrite(source)));
-            File.WriteAllBytes(Path.Combine(dir.FullName, OracleSource.InputFile), Encoding.Latin1.GetBytes(input));
-            var stdout = Execute(compiler, dir.FullName, timeoutMs);
+            if (!turn.WaitOne(TimeSpan.FromMinutes(5)))
+                throw new OracleException("gave up waiting 5 minutes for another Blitz3D oracle run to finish");
+        }
+        catch (AbandonedMutexException) { }
+        try
+        {
+            DirectoryInfo? dir = null;
+            try
+            {
+                dir = Directory.CreateTempSubdirectory("bolt-oracle-");
+                File.WriteAllBytes(Path.Combine(dir.FullName, "program.bb"), Encoding.Latin1.GetBytes(OracleSource.Rewrite(source)));
+                File.WriteAllBytes(Path.Combine(dir.FullName, OracleSource.InputFile), Encoding.Latin1.GetBytes(input));
+                var (stdout, exitCode) = Execute(compiler, dir.FullName, timeoutMs);
 
-            if (CompileErrorLine().Match(stdout) is { Success: true } error)
-                throw new OracleException(error.Value.TrimEnd());
-            if (File.Exists(Path.Combine(dir.FullName, OracleSource.InputExhaustedFile)))
-                throw new OracleException("the program asked for more input than was supplied; output so far:\n" + Output(dir.FullName));
-            return Output(dir.FullName);
+                if (CompileErrorLine().Match(stdout) is { Success: true } error)
+                    throw new OracleException(error.Value.TrimEnd());
+                if (exitCode != 0)
+                    throw new OracleException($"blitzcc failed with exit code {exitCode}:\n{stdout.TrimEnd()}");
+                if (File.Exists(Path.Combine(dir.FullName, OracleSource.InputExhaustedFile)))
+                    throw new OracleException("the program asked for more input than was supplied; output so far:\n" + Output(dir.FullName));
+                return Output(dir.FullName);
+            }
+            finally
+            {
+                if (dir is not null)
+                    Cleanup(dir);
+            }
         }
         finally
         {
-            try { dir.Delete(true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
             turn.ReleaseMutex();
+        }
+    }
+
+    /// <summary>Deletes the temporary directory; a killed process may hold files a moment longer, so retries briefly, then warns.</summary>
+    static void Cleanup(DirectoryInfo dir)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                dir.Delete(true);
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (attempt >= 20)
+                {
+                    Console.Error.WriteLine($"BlitzOracle: could not delete {dir.FullName}: {e.Message}");
+                    return;
+                }
+                Thread.Sleep(100);
+            }
         }
     }
 
@@ -77,7 +112,7 @@ public static partial class Blitz3DOracle
         return File.Exists(file) ? Encoding.Latin1.GetString(File.ReadAllBytes(file)) : "";
     }
 
-    static string Execute(string compiler, string dir, int timeoutMs)
+    static (string Stdout, int ExitCode) Execute(string compiler, string dir, int timeoutMs)
     {
         var info = new ProcessStartInfo(compiler)
         {
@@ -95,35 +130,46 @@ public static partial class Blitz3DOracle
         process.OutputDataReceived += (_, e) => { lock (stdout) stdout.AppendLine(e.Data); };
         process.ErrorDataReceived += (_, e) => { lock (stdout) stdout.AppendLine(e.Data); };
         process.Start();
-        LastProcessId = process.Id;
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-
-        var watch = Stopwatch.StartNew();
-        while (!process.WaitForExit(50))
+        try
         {
-            process.Refresh();
-            // A runtime error (RuntimeError, or a failure in a debug build) opens a message box titled "Error!" and waits for a click.
-            if (process.MainWindowTitle == "Error!")
+            LastProcessId = process.Id;
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+
+            var watch = Stopwatch.StartNew();
+            while (!process.WaitForExit(50))
             {
-                Kill(process);
-                throw new OracleException("Blitz3D stopped the program with a runtime error dialog; output so far:\n" + Output(dir));
+                process.Refresh();
+                // Re-check HasExited before each verdict: a run that finished by itself must never be reported as a failure.
+                // A runtime error (RuntimeError) opens a message box titled "Error!" and waits for a click.
+                if (process.MainWindowTitle == "Error!" && !process.HasExited)
+                {
+                    Kill(process);
+                    throw new OracleException("Blitz3D stopped the program with a runtime error dialog; output so far:\n" + Output(dir));
+                }
+                if (watch.ElapsedMilliseconds >= timeoutMs && !process.HasExited)
+                {
+                    Kill(process);
+                    throw new OracleException($"Blitz3D program timed out after {timeoutMs} ms; output so far:\n{Output(dir)}");
+                }
             }
-            if (watch.ElapsedMilliseconds >= timeoutMs)
-            {
-                Kill(process);
-                throw new OracleException($"Blitz3D program timed out after {timeoutMs} ms; output so far:\n{Output(dir)}");
-            }
+            process.WaitForExit(); // flushes the redirected streams
+            lock (stdout)
+                return (stdout.ToString(), process.ExitCode);
         }
-        process.WaitForExit(); // flushes the redirected streams
-        lock (stdout)
-            return stdout.ToString();
+        finally
+        {
+            if (!process.HasExited)
+                Kill(process);
+        }
     }
 
+    /// <summary>Kills the process the oracle started and its descendants, nothing else.</summary>
     static void Kill(Process process)
     {
         try { process.Kill(entireProcessTree: true); }
-        catch (InvalidOperationException) { }
-        process.WaitForExit();
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception or AggregateException) { }
+        try { process.WaitForExit(5000); }
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
     }
 }

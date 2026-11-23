@@ -9,43 +9,54 @@ static class OracleSource
     public const string InputFile = "oracle-in.txt";
     public const string InputExhaustedFile = "oracle-eof.txt";
 
-    // Every call opens, appends and closes the file, so output survives a crash or a kill.
+    // Names carry a prefix so they cannot collide with the program's own, and every helper variable is Local,
+    // so nothing of the program is clobbered. Every call opens, appends and closes the file, so output survives a crash or a kill.
+    public const string Prefix = "o_r4c1e_";
+
     const string Definitions = $$"""
 
-        Global OInputFile_
-        Function OEmit(s$)
-        	Local f
-        	If FileType("{{OutputFile}}") = 0 Then f = WriteFile("{{OutputFile}}") Else f = OpenFile("{{OutputFile}}")
-        	SeekFile f, FileSize("{{OutputFile}}")
-        	For i = 1 To Len(s$)
-        		WriteByte f, Asc(Mid$(s$, i, 1))
+        Global o_r4c1e_inputfile
+        Function o_r4c1e_emit(o_r4c1e_s$)
+        	Local o_r4c1e_f, o_r4c1e_i
+        	If FileType("{{OutputFile}}") = 0 Then o_r4c1e_f = WriteFile("{{OutputFile}}") Else o_r4c1e_f = OpenFile("{{OutputFile}}")
+        	SeekFile o_r4c1e_f, FileSize("{{OutputFile}}")
+        	For o_r4c1e_i = 1 To Len(o_r4c1e_s$)
+        		WriteByte o_r4c1e_f, Asc(Mid$(o_r4c1e_s$, o_r4c1e_i, 1))
         	Next
-        	CloseFile f
+        	CloseFile o_r4c1e_f
         End Function
-        Function OWrite(s$)
-        	OEmit s$
+        Function o_r4c1e_write(o_r4c1e_s$)
+        	o_r4c1e_emit o_r4c1e_s$
         End Function
-        Function OPrint(s$ = "")
-        	OEmit s$ + Chr$(10)
+        Function o_r4c1e_print(o_r4c1e_s$ = "")
+        	o_r4c1e_emit o_r4c1e_s$ + Chr$(10)
         End Function
-        Function OInput$(prompt$ = "")
-        	If OInputFile_ = 0 Then OInputFile_ = ReadFile("{{InputFile}}")
-        	If Eof(OInputFile_) Then
+        Function o_r4c1e_input$(o_r4c1e_prompt$ = "")
+        	Local o_r4c1e_line$
+        	If o_r4c1e_inputfile = 0 Then o_r4c1e_inputfile = ReadFile("{{InputFile}}")
+        	If Eof(o_r4c1e_inputfile) Then
         		CloseFile WriteFile("{{InputExhaustedFile}}")
         		End
         	EndIf
-        	Local line$ = ReadLine$(OInputFile_)
-        	OEmit prompt$ + line$ + Chr$(10)
-        	Return line$
+        	o_r4c1e_line$ = ReadLine$(o_r4c1e_inputfile)
+        	o_r4c1e_emit o_r4c1e_prompt$ + o_r4c1e_line$ + Chr$(10)
+        	Return o_r4c1e_line$
         End Function
 
         """;
 
-    /// <summary>Renames the words Print, Write and Input (any case) outside strings and comments, and appends the replacements.
+    /// <summary>The program with Print, Write and Input renamed, followed by the replacement definitions.
     /// Line numbers do not change, so compiler messages still point at the original lines.</summary>
     public static string Rewrite(string source)
     {
-        var sb = new StringBuilder(source.Length + Definitions.Length);
+        var renamed = Rename(source);
+        return renamed.Length == 0 || renamed[^1] == '\n' ? renamed + Definitions : renamed + "\n" + Definitions;
+    }
+
+    /// <summary>Renames the words Print, Write and Input (any case, whole identifiers) outside strings and comments.</summary>
+    internal static string Rename(string source)
+    {
+        var sb = new StringBuilder(source.Length + 64);
         var i = 0;
         while (i < source.Length)
         {
@@ -77,8 +88,9 @@ static class OracleSource
                 if (word.Equals("Print", StringComparison.OrdinalIgnoreCase)
                     || word.Equals("Write", StringComparison.OrdinalIgnoreCase)
                     || word.Equals("Input", StringComparison.OrdinalIgnoreCase))
-                    sb.Append('O');
-                sb.Append(word);
+                    sb.Append(Prefix).Append(word.ToString().ToLowerInvariant());
+                else
+                    sb.Append(word);
                 i = end;
             }
             else
@@ -87,9 +99,6 @@ static class OracleSource
                 i++;
             }
         }
-        if (sb.Length > 0 && sb[^1] != '\n')
-            sb.Append('\n');
-        sb.Append(Definitions);
         return sb.ToString();
     }
 }
