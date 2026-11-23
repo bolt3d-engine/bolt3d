@@ -324,6 +324,19 @@ same milestone are independent of each other.
 | 5 | Modern look | New shader commands for Blitz code | Owner's own demos |
 | 6 | Remaining samples, tutorials, games | Same | **Second finish line** |
 | later | Linux pass, then macOS pass | | |
+| possible later | | Export step: print the finished expression trees as C# and compile with Roslyn | Compiled games as `.dll`/`.exe` files; IDE debugging of `.bb` source |
+
+**Possible later export through Roslyn (noted 2026-11-23, owner's request).**
+Expression trees stay the compiler and the thing that runs programs
+**(decided: they are the point of the project, not only a means)**. They
+cannot be saved to a file or carry debug information on .NET 10. A later,
+optional add-on could walk the same finished trees, print them as C#, and
+compile that with Roslyn when a game is exported or debugged in an IDE.
+This looks feasible because code generation is already flat (loops are
+labels and jumps, every variable sits at the top of its function), which
+is the shape C# accepts with plain `goto`. Unverified: it needs a spike
+before it is planned, and the conformance tests would have to show both
+paths behave identically.
 
 Each milestone after 0 gets its own short design before it is built. The
 first task of Milestone 2 onward is a survey: which commands each target
