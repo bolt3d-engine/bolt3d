@@ -1,0 +1,124 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Bolt.Blitz.Oracle;
+
+/// <summary>Runs Blitz programs on a real Blitz3D installation to find out what they print.</summary>
+public static partial class Blitz3DOracle
+{
+    /// <summary>Path of blitzcc.exe: env BOLT_BLITZ3D (the Blitz3D folder) if set, else the first Original/Blitz3D
+    /// found walking up from the current directory; null when there is none.</summary>
+    public static string? CompilerPath { get; } = FindCompiler();
+
+    public static bool IsAvailable => CompilerPath is not null;
+
+    [GeneratedRegex("^\"[^\"]*\":\\d+:\\d+:\\d+:\\d+:.*$", RegexOptions.Multiline)]
+    private static partial Regex CompileErrorLine();
+
+    static string? FindCompiler()
+    {
+        static string? InFolder(string folder)
+        {
+            var exe = Path.Combine(folder, "bin", "blitzcc.exe");
+            return File.Exists(exe) ? exe : null;
+        }
+
+        var configured = Environment.GetEnvironmentVariable("BOLT_BLITZ3D");
+        if (!string.IsNullOrWhiteSpace(configured))
+            return InFolder(configured);
+        for (var dir = new DirectoryInfo(Directory.GetCurrentDirectory()); dir is not null; dir = dir.Parent)
+            if (InFolder(Path.Combine(dir.FullName, "Original", "Blitz3D")) is { } found)
+                return found;
+        return null;
+    }
+
+    /// <summary>Runs the program on real Blitz3D and returns what it printed, with "\n" line ends.
+    /// Output is appended file by file as the program runs, so a program that crashes or is killed still yields what it printed before
+    /// (it is included in the message of the exception).
+    /// Throws <see cref="OracleException"/> with the compiler's message on a compile error, when a runtime error
+    /// dialog appears, and on a timeout (after killing the process tree).</summary>
+    public static string Run(string source, string input = "", int timeoutMs = 20000)
+    {
+        var compiler = CompilerPath ?? throw new OracleException("Blitz3D is not available: set BOLT_BLITZ3D or put it in Original/Blitz3D");
+        // Two blitzcc runs at the same time corrupt each other (they share scratch files), so runs take turns, across processes too.
+        using var turn = new Mutex(false, "Bolt.Blitz3DOracle");
+        try { turn.WaitOne(); }
+        catch (AbandonedMutexException) { }
+        var dir = Directory.CreateTempSubdirectory("bolt-oracle-");
+        try
+        {
+            File.WriteAllBytes(Path.Combine(dir.FullName, "program.bb"), Encoding.Latin1.GetBytes(OracleSource.Rewrite(source)));
+            File.WriteAllBytes(Path.Combine(dir.FullName, OracleSource.InputFile), Encoding.Latin1.GetBytes(input));
+            var stdout = Execute(compiler, dir.FullName, timeoutMs);
+
+            if (CompileErrorLine().Match(stdout) is { Success: true } error)
+                throw new OracleException(error.Value.TrimEnd());
+            if (File.Exists(Path.Combine(dir.FullName, OracleSource.InputExhaustedFile)))
+                throw new OracleException("the program asked for more input than was supplied; output so far:\n" + Output(dir.FullName));
+            return Output(dir.FullName);
+        }
+        finally
+        {
+            try { dir.Delete(true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            turn.ReleaseMutex();
+        }
+    }
+
+    static string Output(string dir)
+    {
+        var file = Path.Combine(dir, OracleSource.OutputFile);
+        return File.Exists(file) ? Encoding.Latin1.GetString(File.ReadAllBytes(file)) : "";
+    }
+
+    static string Execute(string compiler, string dir, int timeoutMs)
+    {
+        var info = new ProcessStartInfo(compiler)
+        {
+            WorkingDirectory = dir,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        info.ArgumentList.Add("program.bb");
+        info.Environment["blitzpath"] = Path.GetDirectoryName(Path.GetDirectoryName(compiler))!;
+
+        using var process = new Process { StartInfo = info };
+        var stdout = new StringBuilder();
+        process.OutputDataReceived += (_, e) => { lock (stdout) stdout.AppendLine(e.Data); };
+        process.ErrorDataReceived += (_, e) => { lock (stdout) stdout.AppendLine(e.Data); };
+        process.Start();
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+
+        var watch = Stopwatch.StartNew();
+        while (!process.WaitForExit(50))
+        {
+            process.Refresh();
+            // A runtime error (RuntimeError, or a failure in a debug build) opens a message box titled "Error!" and waits for a click.
+            if (process.MainWindowTitle == "Error!")
+            {
+                Kill(process);
+                throw new OracleException("Blitz3D stopped the program with a runtime error dialog; output so far:\n" + Output(dir));
+            }
+            if (watch.ElapsedMilliseconds >= timeoutMs)
+            {
+                Kill(process);
+                throw new OracleException($"Blitz3D program timed out after {timeoutMs} ms; output so far:\n{Output(dir)}");
+            }
+        }
+        process.WaitForExit(); // flushes the redirected streams
+        lock (stdout)
+            return stdout.ToString();
+    }
+
+    static void Kill(Process process)
+    {
+        try { process.Kill(entireProcessTree: true); }
+        catch (InvalidOperationException) { }
+        process.WaitForExit();
+    }
+}

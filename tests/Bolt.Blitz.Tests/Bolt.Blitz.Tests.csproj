@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Bolt.Blitz\Bolt.Blitz.csproj" />
+    <ProjectReference Include="..\..\tools\BlitzOracle\BlitzOracle.csproj" />
   </ItemGroup>
 
 </Project>

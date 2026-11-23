@@ -33,3 +33,16 @@ dotnet test tests/Bolt.SmokeTests
 
 `Bolt.Tests` are unit tests and need no GPU. `Bolt.SmokeTests` open small windows on screen, draw with OpenGL 3.3
 and read the pixels back, so they need a desktop session and a graphics driver.
+
+## Checking against real Blitz3D
+
+A Blitz3D 1.98 installation in `Original/Blitz3D` (git-ignored; or any folder named by the environment variable
+`BOLT_BLITZ3D`) serves as an oracle for what a program prints. It has no standard output, so the oracle rewrites
+`Print`, `Write` and `Input` to write to files, runs `blitzcc.exe` and returns the text:
+
+```
+dotnet run --project tools/BlitzOracle -- program.bb [input.txt]
+```
+
+It exits with 1 and prints Blitz3D's message on a compile error, on a runtime error dialog, or after a 20 s timeout.
+Tests that need it are skipped when Blitz3D is not installed.
