@@ -22,6 +22,7 @@ public sealed class Window : IDisposable
     private static IWindow? s_hidden;
     private static GlDevice? s_device;
     private static Window? s_current;   // the window whose context is current, if any
+    private static double s_sleepGranularity;   // seconds the longest recent Thread.Sleep(1) took (see HoldTargetFps)
 
     private readonly IWindow _window;
     private readonly SilkInput _input;
@@ -210,15 +211,27 @@ public sealed class Window : IDisposable
         _input.UpdateConnections();
     }
 
+    /// <summary>
+    /// Waits until the next frame is due. Thread.Sleep(1) lasts until the next system timer tick, which can be about
+    /// 15.6 ms, so it only sleeps while more than the longest recent sleep remains, and yields or spins for the rest.
+    /// </summary>
     private void HoldTargetFps()
     {
         if (_targetFps <= 0) return;
         double due = _lastFrameEnd + 1.0 / _targetFps;
         while (true)
         {
-            double remaining = due - _stopwatch.Elapsed.TotalSeconds;
+            double now = _stopwatch.Elapsed.TotalSeconds;
+            double remaining = due - now;
             if (remaining <= 0) return;
-            if (remaining > 0.002) Thread.Sleep(1);
+            if (remaining > s_sleepGranularity + 0.0005)
+            {
+                Thread.Sleep(1);
+                double took = _stopwatch.Elapsed.TotalSeconds - now;
+                // The longest recent sleep, slowly forgotten in case the timer resolution is raised later.
+                s_sleepGranularity = Math.Max(took, s_sleepGranularity * 0.99);
+            }
+            else if (remaining > 0.0002) Thread.Yield();
             else Thread.SpinWait(64);
         }
     }

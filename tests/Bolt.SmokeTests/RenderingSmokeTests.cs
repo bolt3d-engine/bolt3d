@@ -2,13 +2,14 @@ using System.Collections.Concurrent;
 using System.Numerics;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using Xunit.Abstractions;
 
 namespace Bolt.SmokeTests;
 
 /// <summary>Draws through a real window and reads the pixels back. Opens windows on screen.</summary>
 [Collection("Gpu")]
 [Trait("Category", "Gpu")]
-public sealed class RenderingSmokeTests(GpuFixture fixture)
+public sealed class RenderingSmokeTests(GpuFixture fixture, ITestOutputHelper output)
 {
     private Window w => fixture.Window;
 
@@ -189,6 +190,39 @@ public sealed class RenderingSmokeTests(GpuFixture fixture)
         f.DrawTexture(texture, new Rect(0, 0, 1, 1), new Rect(0, 0, 8, 8));
         Near(Color.Red, f.ReadPixel(4, 4));
     });
+
+    /// <summary>Mean seconds per frame over 120 frames, after 10 frames to settle, with vsync off.</summary>
+    private double MeanFrameTime(int targetFps)
+    {
+        var mean = 0.0;
+        Gpu(() =>
+        {
+            w.TargetFps = targetFps;
+            try
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                double start = 0;
+                for (var i = 0; i < 130; i++)
+                {
+                    using (w.BeginFrame(Color.Black)) { }
+                    if (i == 9) start = clock.Elapsed.TotalSeconds;
+                }
+                mean = (clock.Elapsed.TotalSeconds - start) / 120;
+            }
+            finally { w.TargetFps = 0; }
+        });
+        output.WriteLine($"TargetFps {targetFps}: mean frame time {mean * 1000:F3} ms (target {1000.0 / targetFps:F3} ms)");
+        return mean;
+    }
+
+    [Theory]
+    [InlineData(60)]
+    [InlineData(120)]
+    public void Target_fps_holds_the_mean_frame_time_within_ten_percent(int fps)
+    {
+        double mean = MeanFrameTime(fps), target = 1.0 / fps;
+        Assert.InRange(mean, target * 0.9, target * 1.1);
+    }
 
     [Fact] public void Bad_shader_reports_the_stage_and_log() => Gpu(() => {
         var ex = Assert.Throws<ShaderException>(() => Shader.Create("#version 330 core\nvoid main(){ nonsense }", "#version 330 core\nvoid main(){}"));
