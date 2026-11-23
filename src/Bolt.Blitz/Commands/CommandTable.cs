@@ -17,4 +17,7 @@ public sealed class CommandTable
         commands.TryGetValue(name, out signature);
 
     public int Count => commands.Count;
+
+    /// <summary>The command names as declared by the runtime.</summary>
+    public IEnumerable<string> Names => commands.Keys;
 }
