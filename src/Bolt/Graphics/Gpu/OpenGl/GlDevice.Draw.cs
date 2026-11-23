@@ -195,17 +195,58 @@ internal sealed partial class GlDevice
         fixed (byte* p = rgba)
             _gl.ReadPixels(x, s.TargetHeight - y - height, (uint)width, (uint)height, PixelFormat.Rgba, PixelType.UnsignedByte, p);
         // OpenGL returns the bottom row first; put the top row first.
-        if (height > 1)
+        FlipRows(rgba[..(rowBytes * height)], rowBytes);
+    }
+
+    /// <summary>
+    /// Reads a rectangle of a texture (top-left origin, top row first) through a temporary framebuffer bound for reading
+    /// only, so the target being drawn to is not disturbed.
+    /// </summary>
+    public unsafe void ReadTexturePixels(GpuHandle texture, int x, int y, int width, int height, Span<byte> rgba)
+    {
+        var record = GetTexture(texture);
+        if (width < 1 || height < 1) return;
+        int rowBytes = width * 4;
+        if (rgba.Length < rowBytes * height)
+            throw new ArgumentException($"Reading {width}x{height} pixels needs {rowBytes * height} bytes.", nameof(rgba));
+        var s = Cur;
+        uint fbo = _gl.GenFramebuffer();
+        try
         {
-            Span<byte> tmp = rowBytes <= 1024 ? stackalloc byte[rowBytes] : new byte[rowBytes];
-            for (int top = 0, bottom = height - 1; top < bottom; top++, bottom--)
-            {
-                var a = rgba.Slice(top * rowBytes, rowBytes);
-                var b = rgba.Slice(bottom * rowBytes, rowBytes);
-                a.CopyTo(tmp);
-                b.CopyTo(a);
-                tmp.CopyTo(b);
-            }
+            _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, fbo);
+            _gl.FramebufferTexture2D(FramebufferTarget.ReadFramebuffer, FramebufferAttachment.ColorAttachment0,
+                TextureTarget.Texture2D, record.Name, 0);
+            var status = _gl.CheckFramebufferStatus(FramebufferTarget.ReadFramebuffer);
+            if (status != GLEnum.FramebufferComplete)
+                throw new InvalidOperationException($"The graphics driver cannot read this texture back ({status}).");
+            // A render target's texture has the image's bottom row at OpenGL row 0; any other texture has the top row there.
+            int glY = record.BottomUp ? record.Height - y - height : y;
+            fixed (byte* p = rgba)
+                _gl.ReadPixels(x, glY, (uint)width, (uint)height, PixelFormat.Rgba, PixelType.UnsignedByte, p);
+            CheckGl("reading texture pixels");
+        }
+        finally
+        {
+            // Put the read binding back to match the draw target, then drop the temporary framebuffer.
+            uint current = s.TargetId > 0 && s.Fbos.TryGetValue(s.TargetId, out uint f) ? f : 0;
+            _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, current);
+            _gl.DeleteFramebuffer(fbo);
+        }
+        if (record.BottomUp) FlipRows(rgba[..(rowBytes * height)], rowBytes);
+    }
+
+    private static void FlipRows(Span<byte> rgba, int rowBytes)
+    {
+        int height = rgba.Length / rowBytes;
+        if (height < 2) return;
+        Span<byte> tmp = rowBytes <= 1024 ? stackalloc byte[rowBytes] : new byte[rowBytes];
+        for (int top = 0, bottom = height - 1; top < bottom; top++, bottom--)
+        {
+            var a = rgba.Slice(top * rowBytes, rowBytes);
+            var b = rgba.Slice(bottom * rowBytes, rowBytes);
+            a.CopyTo(tmp);
+            b.CopyTo(a);
+            tmp.CopyTo(b);
         }
     }
 
