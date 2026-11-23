@@ -145,6 +145,14 @@ public sealed partial class BlitzGrammar
         return Ex.Empty();
     };
 
+    /// <summary>Builds a loop body, inside which Exit is allowed.</summary>
+    static void Loop(Context c, IEnumerable<Deferred> body)
+    {
+        c.EnterLoop();
+        try { foreach (var d in body) d.Build(c); }
+        finally { c.LeaveLoop(); }
+    }
+
     static string SeqText(IEnumerable<Deferred> list) => "(seq" + Args(list) + ")";
 
     static string Args(IEnumerable<Deferred> list) => string.Concat(list.Select(d => " " + d.Text));
@@ -326,7 +334,7 @@ public sealed partial class BlitzGrammar
             from cond in expr
             from body in blockSeq
             from end in Term("wend", "'Wend'")
-            select One(Stmt(p, $"(while {cond.Text} {SeqText(body)})", Run(new[] { cond }.Concat(body)), children: body));
+            select One(Stmt(p, $"(while {cond.Text} {SeqText(body)})", c => { cond.Build(c); Loop(c, body); return Ex.Empty(); }, children: body));
 
         var repeatStatement =
             from p in here
@@ -335,8 +343,8 @@ public sealed partial class BlitzGrammar
             from until in Expecting(Kw("until").Select(_ => true).Or(Kw("forever").Select(_ => false)), "'Until' or 'Forever'")
             from cond in until ? expr.Select(e => (Deferred?)e) : Parse.Return<Deferred?>(null)
             select One(cond is null
-                ? Stmt(p, $"(repeat {SeqText(body)})", Run(body), children: body)
-                : Stmt(p, $"(repeat {SeqText(body)} {cond.Text})", Run(body.Append(cond)), children: body));
+                ? Stmt(p, $"(repeat {SeqText(body)})", c => { Loop(c, body); return Ex.Empty(); }, children: body)
+                : Stmt(p, $"(repeat {SeqText(body)} {cond.Text})", c => { Loop(c, body); cond.Build(c); return Ex.Empty(); }, children: body));
 
         var forEach = IfAhead(Kw("each"),
             from each in Kw("each") from type in Expecting(ident, "identifier") select (string?)type,
@@ -352,7 +360,7 @@ public sealed partial class BlitzGrammar
                 ? (from body in blockSeq
                    from next in Term("next", "'Next'")
                    select Stmt(p, $"(foreach {v.Text} {each} {SeqText(body)})",
-                       c => { v.Build(c); c.ResolveType(each, p); foreach (var d in body) d.Build(c); return Ex.Empty(); },
+                       c => { v.Build(c); c.ResolveType(each, p); Loop(c, body); return Ex.Empty(); },
                        children: body))
                 : (from start in expr
                    from to in Expecting(Kw("to"), "'To'")
@@ -361,7 +369,12 @@ public sealed partial class BlitzGrammar
                    from body in blockSeq
                    from next in Term("next", "'Next'")
                    select Stmt(p, $"(for {v.Text} {start.Text} {limit.Text} {step?.Text ?? "1"} {SeqText(body)})",
-                       Run(new[] { v, start, limit }.Concat(step is null ? [] : new[] { step }).Concat(body)), children: body))
+                       c =>
+                       {
+                           foreach (var d in new[] { v, start, limit }.Concat(step is null ? [] : new[] { step })) d.Build(c);
+                           Loop(c, body);
+                           return Ex.Empty();
+                       }, children: body))
             select One(node);
 
         var caseClause =
@@ -431,11 +444,19 @@ public sealed partial class BlitzGrammar
             from d in rest(p)
             select One(d);
 
+        // GosubNode::semant: "'Gosub' may not be used inside a function"; ExitNode::semant: "break must appear inside a loop".
         Parser<Stmts> Jump(string keyword) =>
             Simple(keyword, p => from label in Expecting(ident, "identifier")
-                                 select Stmt(p, $"({keyword} {label})", c => { c.ResolveLabel(label, p); return Ex.Empty(); }));
+                                 select Stmt(p, $"({keyword} {label})", c =>
+                                 {
+                                     if (keyword == "gosub" && c.IsFunctionScope)
+                                         throw new BlitzCompileException("'Gosub' may not be used inside a function", p);
+                                     c.ResolveLabel(label, p);
+                                     return Ex.Empty();
+                                 }));
 
-        var exitStatement = Simple("exit", p => Parse.Return(Stmt(p, "(exit)", _ => Ex.Empty())));
+        var exitStatement = Simple("exit", p => Parse.Return(Stmt(p, "(exit)", c =>
+            c.InLoop ? Ex.Empty() : throw new BlitzCompileException("break must appear inside a loop", p))));
 
         var returnStatement = Simple("return", p =>
             from value in optionalExpr.Optional()

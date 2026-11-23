@@ -101,6 +101,28 @@ public class ProgramBinderTests
     public void An_object_type_tag_may_name_a_type_declared_later(string src) =>
         Bind(src + "\nType Ghost\n Field hp\nEnd Type");
 
+    // stmtnode.cpp GosubNode::semant (213) and ExitNode::semant (256).
+    [Theory]
+    [InlineData(".top\nFunction F()\n .top\n Gosub top\nEnd Function", "m.bb(4,2): 'Gosub' may not be used inside a function")]
+    [InlineData("x=1\nExit", "m.bb(2,1): break must appear inside a loop")]
+    [InlineData("Function F()\n Exit\nEnd Function", "m.bb(2,2): break must appear inside a loop")]
+    [InlineData("Select a\n Case 1\n  Exit\nEnd Select", "m.bb(3,3): break must appear inside a loop")]
+    [InlineData("If a Then Exit", "m.bb(1,11): break must appear inside a loop")]
+    [InlineData("While a\nWend\nExit", "m.bb(3,1): break must appear inside a loop")]
+    [InlineData("Repeat\nUntil Exit", "m.bb(2,7): Expecting expression")]
+    public void Gosub_in_a_function_and_Exit_outside_a_loop_are_errors(string src, string message) =>
+        Assert.Equal(message, Assert.Throws<BlitzCompileException>(() => Bind(src)).Message);
+
+    [Fact]
+    public void Exit_inside_any_loop_binds()
+    {
+        Bind("While a\n If b Then Exit\nWend");
+        Bind("Repeat\n Select a\n  Case 1 : Exit\n End Select\nForever");
+        Bind("For i = 1 To 2\n Exit\nNext");
+        Bind("Type T\nEnd Type\nFunction F()\n For t.T = Each T\n  Exit\n Next\nEnd Function");
+        Bind(".top\nGosub top");
+    }
+
     [Fact]
     public void A_label_inside_a_function_is_not_visible_from_main() =>
         Assert.Contains("Label 'inner' not found",

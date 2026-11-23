@@ -38,6 +38,15 @@ public sealed class Context
 
     public bool IsFunctionScope { get; }
 
+    int loops;
+
+    /// <summary>True while a loop body (While, Repeat, For, For Each) of this scope is being built: Exit is allowed there.</summary>
+    public bool InLoop => loops > 0;
+
+    public void EnterLoop() => loops++;
+
+    public void LeaveLoop() => loops--;
+
     public Context CreateFunctionScope() => new(program);
 
     public IReadOnlyCollection<VarSymbol> Variables => declared;
