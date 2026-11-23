@@ -163,8 +163,9 @@ public sealed class Texture : GraphicsResource
     internal static void CheckReadRegion(int x, int y, int width, int height, int destinationLength,
         int surfaceWidth, int surfaceHeight, string surface)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(width);
-        ArgumentOutOfRangeException.ThrowIfNegative(height);
+        if (width < 0 || height < 0)
+            throw new ArgumentOutOfRangeException(width < 0 ? nameof(width) : nameof(height),
+                $"The region {x},{y} {width}x{height} has a negative size; it must fit inside the {surfaceWidth}x{surfaceHeight} {surface}.");
         if ((long)destinationLength < (long)width * height)
             throw new ArgumentException(
                 $"Reading {width}x{height} pixels needs a destination of {(long)width * height} colours but it holds {destinationLength}. Pass a larger span.",
@@ -172,7 +173,7 @@ public sealed class Texture : GraphicsResource
         if (width == 0 || height == 0) return;
         if (x < 0 || y < 0 || (long)x + width > surfaceWidth || (long)y + height > surfaceHeight)
             throw new ArgumentOutOfRangeException(nameof(x),
-                $"The region {x},{y} {width}x{height} does not fit inside the {surfaceWidth}x{surfaceHeight} {surface}.");
+                $"The region {x},{y} {width}x{height} does not fit inside the {surfaceWidth}x{surfaceHeight} {surface}. Read a rectangle within it.");
     }
 
     public void GenerateMipmaps()

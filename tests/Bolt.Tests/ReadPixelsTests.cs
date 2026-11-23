@@ -92,6 +92,73 @@ public class ReadPixelsTests : IDisposable
         Assert.Throws<ArgumentOutOfRangeException>(() => t.ReadPixels(x, y, w, h, new Color[16]));
     }
 
+    public static IEnumerable<object[]> BadRectangles() =>
+    [
+        [3, 0, 2, 1],     // partly outside on the right
+        [0, 1, 1, 2],     // partly outside at the bottom
+        [10, 10, 1, 1],   // wholly outside
+        [-1, 0, 1, 1],    // negative origin
+        [0, -1, 1, 1],
+        [0, 0, -1, 1],    // negative size
+        [0, 0, 1, -1],
+    ];
+
+    private static void AssertNamesRectangleAndSize(ArgumentOutOfRangeException ex, int x, int y, int w, int h)
+    {
+        Assert.Contains($"{x},{y} {w}x{h}", ex.Message);
+        Assert.Contains("4x2", ex.Message);
+    }
+
+    [Theory]
+    [MemberData(nameof(BadRectangles))]
+    public void Texture_read_outside_throws_naming_rectangle_and_size(int x, int y, int w, int h)
+    {
+        using var t = Texture.Create(4, 2, Eight);
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => t.ReadPixels(x, y, w, h, new Color[64]));
+        AssertNamesRectangleAndSize(ex, x, y, w, h);
+        Assert.DoesNotContain(_fake.Calls, c => c.StartsWith("ReadTexturePixels"));
+    }
+
+    [Theory]
+    [MemberData(nameof(BadRectangles))]
+    public void Render_target_read_outside_throws_naming_rectangle_and_size(int x, int y, int w, int h)
+    {
+        using var rt = RenderTarget.Create(4, 2);
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => rt.ReadPixels(x, y, w, h, new Color[64]));
+        AssertNamesRectangleAndSize(ex, x, y, w, h);
+        Assert.DoesNotContain(_fake.Calls, c => c.StartsWith("ReadTexturePixels"));
+    }
+
+    [Theory]
+    [MemberData(nameof(BadRectangles))]
+    public void Frame_read_outside_throws_naming_rectangle_and_size(int x, int y, int w, int h)
+    {
+        using var tf = new TestFrame(_fake, 4, 2);
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => tf.Frame.ReadPixels(x, y, w, h, new Color[64]));
+        AssertNamesRectangleAndSize(ex, x, y, w, h);
+        Assert.DoesNotContain(_fake.Calls, c => c.StartsWith("ReadPixels"));
+    }
+
+    [Fact]
+    public void Frame_read_uses_the_current_targets_size_for_bounds()
+    {
+        using var rt = RenderTarget.Create(4, 2);
+        using var tf = new TestFrame(_fake, 100, 100);
+        tf.Frame.SetTarget(rt);
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => tf.Frame.ReadPixels(0, 0, 5, 1, new Color[5]));
+        Assert.Contains("4x2", ex.Message);
+    }
+
+    [Fact]
+    public void Zero_size_window_frame_reads_nothing_for_an_empty_rectangle_and_throws_for_a_non_empty_one()
+    {
+        using var tf = new TestFrame(_fake, 0, 0);
+        tf.Frame.ReadPixels(0, 0, 0, 0, Span<Color>.Empty);
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => tf.Frame.ReadPixels(0, 0, 1, 1, new Color[1]));
+        Assert.Contains("0x0", ex.Message);
+        Assert.DoesNotContain(_fake.Calls, c => c.StartsWith("ReadPixels"));
+    }
+
     [Fact]
     public void Disposed_texture_throws()
     {
