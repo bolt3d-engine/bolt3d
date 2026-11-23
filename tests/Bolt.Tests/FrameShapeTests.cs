@@ -206,6 +206,19 @@ public class FrameShapeTests : IDisposable
     }
 
     [Fact]
+    public void Scissor_is_in_target_pixels_whatever_the_viewport()
+    {
+        f.Viewport = new Rect(10, 20, 50, 50);
+        f.Scissor = new Rect(1, 2, 3, 4);
+        f.DrawRectangle(new Rect(0, 0, 5, 5), Color.White);
+        Assert.Equal(new Rect(1, 2, 3, 4), f.Scissor);   // not moved or scaled by the viewport
+        f.Scissor = null;
+        Assert.Equal(new Rect(10, 20, 50, 50), f.Viewport);   // and not touching it
+        f.Dispose();
+        Assert.Equal(new Rect(1, 2, 3, 4), Assert.Single(_fake.DrawCalls).State.Scissor);
+    }
+
+    [Fact]
     public void Begin_sets_projection_target_and_clears_when_given_a_colour()
     {
         using var other = new TestFrame(_fake, 200, 50, Color.Blue);

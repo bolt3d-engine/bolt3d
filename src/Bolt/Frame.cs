@@ -47,7 +47,15 @@ public sealed class Frame : IDisposable
         }
     }
 
-    /// <summary>Clips shapes and textures to this rectangle (pixels). Null means no clipping. Raw <see cref="Draw"/> calls ignore it.</summary>
+    /// <summary>
+    /// Clips shapes, textures and text to this rectangle (pixels, top-left origin). Null means no clipping. Raw
+    /// <see cref="Draw"/> calls ignore it; their own <see cref="RenderState.Scissor"/> follows the same rule.
+    /// The rectangle is in pixels of the whole current target and does not depend on <see cref="Viewport"/>: the viewport
+    /// does not move or scale it, and the scissor does not move or shrink the viewport. Drawing is first mapped into the
+    /// viewport and then clipped to the scissor, so a pixel appears only when it is inside both. To clip inside a
+    /// viewport, give the scissor in target pixels, for example the viewport rectangle itself.
+    /// Reset to null by BeginFrame; <see cref="SetTarget"/> keeps it.
+    /// </summary>
     public Rect? Scissor
     {
         get => _scissor;
@@ -62,7 +70,7 @@ public sealed class Frame : IDisposable
     /// The rectangle of the current target (pixels, top-left origin) that drawing is mapped into; null means the whole
     /// target. Applies to shapes, textures, text and raw <see cref="Draw"/> calls. The 2D coordinates stay those of the
     /// whole target: the full target is scaled into this rectangle. Reset to null by BeginFrame and <see cref="SetTarget"/>.
-    /// Pending drawing is flushed first.
+    /// <see cref="Scissor"/> is not affected by it (see there). Pending drawing is flushed first.
     /// </summary>
     public Rect? Viewport
     {

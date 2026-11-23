@@ -20,7 +20,7 @@ while (window.IsOpen)
 }
 ```
 
-Disposing the frame presents it. More in `samples/`: `HelloWindow`, `Shapes`, `Sprite` and `Text`
+Disposing the frame presents it. More in `samples/`: `HelloWindow`, `Shapes`, `Sprite`, `Text` and `Pixels`
 (`dotnet run --project samples/Shapes`).
 
 ## Build and test
