@@ -1,0 +1,39 @@
+using Bolt.Graphics.Gpu;
+
+namespace Bolt;
+
+/// <summary>Base of every object that owns GPU memory. Dispose it when done; leaks are freed late and reported.</summary>
+public abstract class GraphicsResource : IDisposable
+{
+    private int _disposed;
+
+    public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        GC.SuppressFinalize(this);
+        var device = GraphicsDevice.Current;
+        if (device != null) Free(device);
+    }
+
+    ~GraphicsResource()
+    {
+        if (IsDisposed) return;
+        var device = GraphicsDevice.Current;
+        if (device == null) return;
+        GraphicsDevice.EnqueueLeak(() =>
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0) Free(device);
+        }, Describe());
+    }
+
+    /// <summary>Releases the GPU objects. Called at most once, on the graphics thread.</summary>
+    private protected abstract void Free(IGpuDevice device);
+
+    /// <summary>Short description for leak reports, e.g. "Texture 4x4".</summary>
+    private protected abstract string Describe();
+
+    private protected void ThrowIfDisposed() =>
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+}

@@ -1,0 +1,49 @@
+using System.Collections.Concurrent;
+using Bolt.Graphics.Gpu;
+
+namespace Bolt;
+
+/// <summary>Process-wide holder of the active GPU device.</summary>
+internal static class GraphicsDevice
+{
+    private static readonly ConcurrentQueue<(Action Free, string Description)> Leaks = new();
+    private static volatile IGpuDevice? _current;
+    private static int _graphicsThreadId;
+
+    public static IGpuDevice? Current => _current;
+
+    public static IGpuDevice Require() =>
+        _current ?? throw new InvalidOperationException("Create a Window before creating graphics resources.");
+
+    /// <summary>Installs (or clears) the device and records the calling thread as the graphics thread.</summary>
+    public static void Set(IGpuDevice? device)
+    {
+        _graphicsThreadId = Environment.CurrentManagedThreadId;
+        _current = device;
+    }
+
+    /// <summary>With diagnostics on, throws when called from a thread other than the graphics thread.</summary>
+    public static void CheckThread()
+    {
+        if (Diagnostics.Enabled && _current != null && Environment.CurrentManagedThreadId != _graphicsThreadId)
+            throw new InvalidOperationException(
+                "Graphics resources must be used on the thread that created the Window.");
+    }
+
+    /// <summary>Queues a free for a resource that was never disposed; safe from the finalizer thread.</summary>
+    public static void EnqueueLeak(Action free, string description) => Leaks.Enqueue((free, description));
+
+    /// <summary>Runs queued frees on the calling (graphics) thread; reports each leak when diagnostics are on.</summary>
+    public static void DrainLeaks()
+    {
+        while (Leaks.TryDequeue(out var leak))
+        {
+            if (Diagnostics.Enabled)
+                Diagnostics.Log($"Bolt: {leak.Description} was garbage collected without Dispose(). Call Dispose() when you are done with it.");
+            leak.Free();
+        }
+    }
+}
+
+/// <summary>Thrown when a shader fails to compile or link; the message includes the compiler log.</summary>
+public sealed class ShaderException(string message) : Exception(message);

@@ -1,0 +1,23 @@
+namespace Bolt.Graphics.Gpu;
+
+/// <summary>The thin seam between the engine and the graphics API. Samplers are named uTexture0..uTexture7.</summary>
+internal interface IGpuDevice : IDisposable
+{
+    GpuHandle CreateTexture(in TextureDesc desc, ReadOnlySpan<byte> rgba);        // empty span = uninitialised
+    void UpdateTexture(GpuHandle texture, int x, int y, int width, int height, ReadOnlySpan<byte> rgba);
+    void SetTextureSampling(GpuHandle texture, TextureFilter filter, TextureWrap wrap);
+    void GenerateMipmaps(GpuHandle texture);
+    void DestroyTexture(GpuHandle texture);
+    GpuHandle CreateShader(string vertexSource, string fragmentSource);           // throws ShaderException
+    void SetUniform(GpuHandle shader, string name, UniformKind kind, ReadOnlySpan<float> values);
+    void DestroyShader(GpuHandle shader);
+    GpuHandle CreateBuffer(BufferKind kind, int sizeInBytes, bool dynamic);
+    void UpdateBuffer(GpuHandle buffer, ReadOnlySpan<byte> data);                 // may grow the buffer
+    void DestroyBuffer(GpuHandle buffer);
+    GpuHandle CreateRenderTarget(GpuHandle colorTexture, bool withDepth);
+    void DestroyRenderTarget(GpuHandle target);
+    void SetTarget(GpuHandle target, int width, int height);                      // default handle = window
+    void Clear(Color color, bool clearDepth);
+    void Draw(in DrawCall call);
+    void ReadPixels(int x, int y, int width, int height, Span<byte> rgba);        // current target, top-left origin
+}

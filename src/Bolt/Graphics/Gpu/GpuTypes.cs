@@ -1,0 +1,30 @@
+using System.Runtime.CompilerServices;
+
+namespace Bolt.Graphics.Gpu;
+
+internal readonly record struct GpuHandle(int Id)
+{
+    public bool IsValid => Id != 0;
+}
+
+internal readonly record struct TextureDesc(int Width, int Height, TextureFilter Filter, TextureWrap Wrap);
+
+internal enum BufferKind { Vertex, Index }
+
+internal enum UniformKind { Int1, Float1, Float2, Float3, Float4, Matrix4 }
+
+[InlineArray(8)]
+internal struct TextureSlots
+{
+    private GpuHandle _e0;
+}
+
+internal struct DrawCall
+{
+    public GpuHandle VertexBuffer, IndexBuffer, Shader;
+    public VertexLayout Layout;
+    public RenderState State;
+    public int IndexStart, IndexCount;
+    public TextureSlots Textures;
+    public int TextureCount;
+}
