@@ -58,19 +58,34 @@ public sealed class Window : IDisposable
         _window = SilkWindow.Create(options);
         _window.Initialize();   // creates the context and makes it current
         s_current = this;
-        device.ContextChanged(_window);
-        _vsync = vsync;
-        _window.GLContext!.SwapInterval(vsync ? 1 : 0);
+        Batcher? batcher = null;
+        SilkInput? input = null;
+        try
+        {
+            device.ContextChanged(_window);
+            _vsync = vsync;
+            _window.GLContext!.SwapInterval(vsync ? 1 : 0);
 
-        _batcher = new Batcher(device);
-        _frame = new Frame(device, _batcher, EndFrame);
-        _input = new SilkInput(_window.CreateInput(), Keyboard, Mouse, PixelScale);
-        Gamepads = _input.Gamepads;
-        _window.FramebufferResize += size => Resized?.Invoke(size.X, size.Y);
+            _batcher = batcher = new Batcher(device);
+            _frame = new Frame(device, _batcher, EndFrame);
+            _input = input = new SilkInput(_window.CreateInput(), Keyboard, Mouse, PixelScale);
+            Gamepads = _input.Gamepads;
+            _window.FramebufferResize += size => Resized?.Invoke(size.X, size.Y);
 
-        // Input and size are valid before the first frame.
-        _window.DoEvents();
-        _input.UpdateConnections();
+            // Input and size are valid before the first frame.
+            _window.DoEvents();
+            _input.UpdateConnections();
+        }
+        catch
+        {
+            // Leave nothing half-built behind: free what was made and go back to the device's own context.
+            input?.Dispose();
+            batcher?.Dispose();
+            device.ContextClosed(_window);
+            _window.Dispose();
+            MakeHiddenCurrent();
+            throw;
+        }
     }
 
     private static GlDevice EnsureDevice()
@@ -111,7 +126,11 @@ public sealed class Window : IDisposable
 
     public string Title
     {
-        get => _window.Title;
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _window.Title;
+        }
         set
         {
             ArgumentNullException.ThrowIfNull(value);
@@ -260,13 +279,6 @@ public sealed class Window : IDisposable
         _window.DoEvents();
     }
 
-    /// <summary>Restores a minimised window (for tests).</summary>
-    internal void Restore()
-    {
-        _window.WindowState = WindowState.Normal;
-        _window.DoEvents();
-    }
-
     /// <summary>Destroys the window and its context. The graphics device and every resource stay alive.</summary>
     public void Dispose()
     {
@@ -278,10 +290,15 @@ public sealed class Window : IDisposable
         s_device!.ContextClosed(_window);
         _input.Dispose();
         _window.Dispose();
-        // Leave the device's own context current so resources can still be created and freed.
+        MakeHiddenCurrent();
+    }
+
+    /// <summary>Makes the device's own context current, so resources can still be created and freed with no window open.</summary>
+    private static void MakeHiddenCurrent()
+    {
         var hidden = s_hidden!;
         hidden.MakeCurrent();
-        s_device.ContextChanged(hidden);
+        s_device!.ContextChanged(hidden);
         s_current = null;
     }
 }
