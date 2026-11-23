@@ -18,6 +18,7 @@ public sealed class Frame : IDisposable
     private int _windowWidth, _windowHeight;
     private BlendMode _blend = BlendMode.Alpha;
     private Rect? _scissor;
+    private Rect? _viewport;
     private bool _disposed;
 
     internal Frame(IGpuDevice device, Batcher batcher, Action onEnd)
@@ -56,6 +57,32 @@ public sealed class Frame : IDisposable
         }
     }
 
+    /// <summary>
+    /// The rectangle of the current target (pixels, top-left origin) that drawing is mapped into; null means the whole
+    /// target. Applies to shapes, textures, text and raw <see cref="Draw"/> calls. The 2D coordinates stay those of the
+    /// whole target: the full target is scaled into this rectangle. Reset to null by BeginFrame and <see cref="SetTarget"/>.
+    /// Pending drawing is flushed first.
+    /// </summary>
+    public Rect? Viewport
+    {
+        get => _viewport;
+        set
+        {
+            ThrowIfEnded();
+            if (!IsEmpty) _batcher.Flush();
+            _viewport = value;
+            if (IsEmpty) return;
+            if (value is not { } r)
+            {
+                _device.SetViewport(0, 0, Width, Height);
+                return;
+            }
+            int left = (int)MathF.Round(r.X), top = (int)MathF.Round(r.Y);
+            int right = (int)MathF.Round(r.X + r.Width), bottom = (int)MathF.Round(r.Y + r.Height);
+            _device.SetViewport(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
+        }
+    }
+
     private bool IsEmpty => Width <= 0 || Height <= 0;
 
     internal void Begin(int width, int height, Color? clear)
@@ -64,6 +91,7 @@ public sealed class Frame : IDisposable
         _disposed = false;
         _blend = BlendMode.Alpha;
         _scissor = null;
+        _viewport = null;
         _windowWidth = Width = Math.Max(0, width);
         _windowHeight = Height = Math.Max(0, height);
         if (IsEmpty) return;
@@ -86,6 +114,7 @@ public sealed class Frame : IDisposable
     {
         ThrowIfEnded();
         _batcher.Flush();
+        _viewport = null;   // the device resets its viewport to the whole new target
         GpuHandle handle = default;
         if (target == null)
         {
@@ -426,7 +455,7 @@ public sealed class Frame : IDisposable
         var handle = texture.Handle;   // throws if the texture was disposed
         float u0 = source.X / texture.Width, u1 = (source.X + source.Width) / texture.Width;
         float v0 = source.Y / texture.Height, v1 = (source.Y + source.Height) / texture.Height;
-        if (texture.IsBottomUp)
+        if (_device.IsTextureBottomUp(handle))
         {
             // A render target's texture is stored bottom-up (see GlDevice); sample it so it draws upright.
             v0 = 1 - v0;

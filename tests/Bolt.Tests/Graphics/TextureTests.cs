@@ -124,4 +124,14 @@ public class TextureTests
         Assert.Contains(fake.Calls, c => c.StartsWith("DestroyRenderTarget"));
         Assert.Contains(fake.Calls, c => c.StartsWith("DestroyTexture"));
     }
+
+    [Fact]
+    public void Only_a_render_target_texture_is_bottom_up()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var rt = RenderTarget.Create(4, 4);
+        using var plain = Texture.Create(4, 4);
+        Assert.True(rt.Texture.IsBottomUp);
+        Assert.False(plain.IsBottomUp);
+    }
 }

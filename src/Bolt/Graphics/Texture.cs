@@ -56,12 +56,20 @@ public sealed class Texture : GraphicsResource
     }
 
     /// <summary>
-    /// True for a render target's colour texture: the GPU stores it with the image's bottom row first, so 2D drawing
-    /// samples it with V flipped. A custom shader sampling it sees V = 0 at the bottom (the OpenGL convention).
+    /// True when the GPU stores this texture with the image's bottom row first. That is the case for the colour texture
+    /// of a <see cref="RenderTarget"/> (the OpenGL convention); textures created or loaded from pixels are top-down and
+    /// report false. <see cref="Frame"/> drawing handles this for you. A custom shader sampling a bottom-up texture sees
+    /// texture coordinate V = 0 at the image's bottom row: sample it at <c>vec2(u, 1.0 - v)</c> to read it upright.
     /// </summary>
-    internal bool IsBottomUp { get; private set; }
-
-    internal void MarkBottomUp() => IsBottomUp = true;
+    public bool IsBottomUp
+    {
+        get
+        {
+            ThrowIfDisposed();
+            GraphicsDevice.CheckThread();
+            return GraphicsDevice.Require().IsTextureBottomUp(_handle);
+        }
+    }
 
     /// <summary>Loads a BMP, PNG or JPG file as RGBA.</summary>
     public static Texture Load(string path)

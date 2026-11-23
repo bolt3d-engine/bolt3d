@@ -109,11 +109,26 @@ internal sealed partial class GlDevice
         }
         if (s.TargetWidth != width || s.TargetHeight != height)
         {
-            _gl.Viewport(0, 0, (uint)Math.Max(0, width), (uint)Math.Max(0, height));
             s.TargetWidth = width;
             s.TargetHeight = height;
             s.ScissorBox = (-1, -1, -1, -1);   // its conversion depends on the height
         }
+        ApplyViewport(s, (0, 0, Math.Max(0, width), Math.Max(0, height)));
+    }
+
+    public void SetViewport(int x, int y, int width, int height)
+    {
+        var s = Cur;
+        width = Math.Max(0, width);
+        height = Math.Max(0, height);
+        ApplyViewport(s, (x, s.TargetHeight - y - height, width, height));
+    }
+
+    private void ApplyViewport(ContextState s, (int X, int Y, int W, int H) box)
+    {
+        if (s.ViewportBox == box) return;
+        _gl.Viewport(box.X, box.Y, (uint)box.W, (uint)box.H);
+        s.ViewportBox = box;
     }
 
     public void Clear(Color color, bool clearDepth)

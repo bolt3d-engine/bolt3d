@@ -29,7 +29,7 @@ public class FrameLifetimeTests : IDisposable
     [
         "Clear", "SetTarget", "DrawRectangle", "DrawRectangleLines", "DrawLine", "DrawTriangle", "DrawTriangleLines",
         "DrawOval", "DrawOvalLines", "DrawCircle", "DrawCircleLines", "DrawTexture", "DrawTextureTinted",
-        "DrawTextureRect", "DrawText", "DrawTextDefault", "Draw", "Blend", "Scissor", "ReadPixel",
+        "DrawTextureRect", "DrawText", "DrawTextDefault", "Draw", "Blend", "Scissor", "Viewport", "ReadPixel",
     ];
 
     [Theory]
@@ -63,6 +63,7 @@ public class FrameLifetimeTests : IDisposable
             "Draw" => () => f.Draw(g, s, new RenderState()),
             "Blend" => () => f.Blend = BlendMode.Additive,
             "Scissor" => () => f.Scissor = new Rect(0, 0, 1, 1),
+            "Viewport" => () => f.Viewport = new Rect(0, 0, 1, 1),
             "ReadPixel" => () => f.ReadPixel(0, 0),
             _ => throw new ArgumentOutOfRangeException(nameof(member)),
         };

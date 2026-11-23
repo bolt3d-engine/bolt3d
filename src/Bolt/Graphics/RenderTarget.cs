@@ -5,7 +5,8 @@ namespace Bolt;
 /// <summary>An off-screen surface to draw into. Owns the <see cref="Texture"/> that receives the colour output.</summary>
 /// <remarks>
 /// Drawing the texture with <see cref="Frame.DrawTexture(Texture, System.Numerics.Vector2)"/> shows it upright. A custom
-/// shader that samples it sees the OpenGL convention: texture coordinate V = 0 is its bottom row.
+/// shader that samples it sees the OpenGL convention: texture coordinate V = 0 is its bottom row
+/// (<see cref="Texture.IsBottomUp"/> is true).
 /// </remarks>
 public sealed class RenderTarget : GraphicsResource
 {
@@ -35,7 +36,6 @@ public sealed class RenderTarget : GraphicsResource
         try
         {
             var handle = GraphicsDevice.Require().CreateRenderTarget(texture.Handle, depth);
-            texture.MarkBottomUp();
             return new RenderTarget(handle, texture);
         }
         catch

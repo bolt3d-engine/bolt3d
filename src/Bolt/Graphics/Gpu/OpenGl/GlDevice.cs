@@ -108,5 +108,6 @@ internal sealed partial class GlDevice : IGpuDevice
         public bool? DepthMask;
         public bool? ScissorOn;
         public (int X, int Y, int W, int H) ScissorBox = (-1, -1, -1, -1);
+        public (int X, int Y, int W, int H) ViewportBox = (-1, -1, -1, -1);   // OpenGL (bottom-left) coordinates
     }
 }

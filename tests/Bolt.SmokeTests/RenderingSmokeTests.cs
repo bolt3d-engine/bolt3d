@@ -71,6 +71,16 @@ public sealed class RenderingSmokeTests(GpuFixture fixture)
         Near(Color.Red, f.ReadPixel(3, 3)); Near(Color.Black, f.ReadPixel(4, 4)); Near(Color.Black, f.ReadPixel(3, 60));
     });
 
+    [Fact] public void Viewport_maps_the_whole_target_into_its_rectangle() => Gpu(() => {
+        using var f = w.BeginFrame(Color.Black);
+        int half = f.Width / 2, h = f.Height;   // Windows may make the window wider than asked
+        f.Viewport = new Rect(0, 0, half, h); f.DrawRectangle(new Rect(0, 0, f.Width, h), Color.Red);
+        Near(Color.Red, f.ReadPixel(0, 0)); Near(Color.Red, f.ReadPixel(half - 1, h - 1)); Near(Color.Red, f.ReadPixel(half - 1, 0));
+        Near(Color.Black, f.ReadPixel(half, 0)); Near(Color.Black, f.ReadPixel(f.Width - 1, h - 1));
+        f.Viewport = new Rect(f.Width - 16, 0, 16, 16); f.DrawRectangle(new Rect(0, 0, f.Width, h), Color.Green);   // top-left origin
+        Near(Color.Green, f.ReadPixel(f.Width - 16, 0)); Near(Color.Green, f.ReadPixel(f.Width - 1, 15)); Near(Color.Black, f.ReadPixel(f.Width - 1, 16));
+    });
+
     [Fact] public void Text_puts_ink_on_screen() => Gpu(() => {
         using var f = w.BeginFrame(Color.Black); f.DrawText("H", new Vector2(4, 4), Color.White);
         var lit = 0; for (var y = 4; y < 20; y++) for (var x = 4; x < 16; x++) if (f.ReadPixel(x, y).R > 200) lit++;

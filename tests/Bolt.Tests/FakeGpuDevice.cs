@@ -16,6 +16,7 @@ internal sealed class FakeGpuDevice : IGpuDevice
     public Dictionary<(int shader, string name), float[]> Uniforms { get; } = new();
 
     private readonly Dictionary<int, BufferKind> _bufferKinds = new();
+    private readonly HashSet<int> _renderTargetTextures = new();
     private readonly List<byte[]> _vertexUploads = new();
     private readonly List<byte[]> _indexUploads = new();
 
@@ -137,6 +138,7 @@ internal sealed class FakeGpuDevice : IGpuDevice
     public GpuHandle CreateRenderTarget(GpuHandle colorTexture, bool withDepth)
     {
         Calls.Add($"CreateRenderTarget color={colorTexture.Id} depth={withDepth}");
+        _renderTargetTextures.Add(colorTexture.Id);
         return Next();
     }
 
@@ -144,6 +146,12 @@ internal sealed class FakeGpuDevice : IGpuDevice
 
     public void SetTarget(GpuHandle target, int width, int height) =>
         Calls.Add($"SetTarget {target.Id} {width}x{height}");
+
+    public void SetViewport(int x, int y, int width, int height) =>
+        Calls.Add($"SetViewport {x},{y} {width}x{height}");
+
+    /// <summary>True for textures attached to a render target, as on the OpenGL device. Not recorded in <see cref="Calls"/>.</summary>
+    public bool IsTextureBottomUp(GpuHandle texture) => _renderTargetTextures.Contains(texture.Id);
 
     public void Clear(Color color, bool clearDepth) =>
         Calls.Add($"Clear {color.R},{color.G},{color.B},{color.A} depth={clearDepth}");

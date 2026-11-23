@@ -16,7 +16,9 @@ internal interface IGpuDevice : IDisposable
     void DestroyBuffer(GpuHandle buffer);
     GpuHandle CreateRenderTarget(GpuHandle colorTexture, bool withDepth);
     void DestroyRenderTarget(GpuHandle target);
-    void SetTarget(GpuHandle target, int width, int height);                      // default handle = window
+    void SetTarget(GpuHandle target, int width, int height);                      // default handle = window; resets the viewport to the whole target
+    void SetViewport(int x, int y, int width, int height);                        // current target, top-left origin
+    bool IsTextureBottomUp(GpuHandle texture);                                    // true when row 0 in GPU memory is the image's bottom row
     void Clear(Color color, bool clearDepth);
     void Draw(in DrawCall call);
     void ReadPixels(int x, int y, int width, int height, Span<byte> rgba);        // current target, top-left origin

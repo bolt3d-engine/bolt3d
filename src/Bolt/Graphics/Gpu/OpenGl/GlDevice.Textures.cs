@@ -76,6 +76,8 @@ internal sealed partial class GlDevice
         }
     }
 
+    public bool IsTextureBottomUp(GpuHandle texture) => GetTexture(texture).BottomUp;
+
     public void SetTextureSampling(GpuHandle texture, TextureFilter filter, TextureWrap wrap)
     {
         var record = GetTexture(texture);

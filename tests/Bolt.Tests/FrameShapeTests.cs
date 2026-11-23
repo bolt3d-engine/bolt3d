@@ -266,4 +266,31 @@ public class FrameShapeTests : IDisposable
         z.Dispose();
         Assert.Equal(new[] { "End" }, _fake.Calls.Skip(before).ToArray());
     }
+
+    [Fact]
+    public void Setting_the_viewport_flushes_pending_2d_and_reaches_the_device()
+    {
+        f.DrawRectangle(new Rect(0, 0, 1, 1), Color.Red);
+        f.Viewport = new Rect(0, 0, 50, 100);
+        int draw = _fake.Calls.FindIndex(c => c.StartsWith("Draw"));
+        int viewport = _fake.Calls.IndexOf("SetViewport 0,0 50x100");
+        Assert.True(draw >= 0 && draw < viewport, string.Join(" | ", _fake.Calls));
+        Assert.Equal(new Rect(0, 0, 50, 100), f.Viewport);
+        Assert.Equal(2f / 100, _fake.LastMatrix("uProjection").M11, 5);   // the projection stays that of the full target
+        f.Viewport = null;
+        Assert.Equal("SetViewport 0,0 100x100", _fake.Calls[^1]);
+    }
+
+    [Fact]
+    public void Begin_and_set_target_reset_the_viewport()
+    {
+        using var rt = RenderTarget.Create(30, 20);
+        f.Viewport = new Rect(1, 2, 3, 4);
+        f.SetTarget(rt);
+        Assert.Null(f.Viewport);
+        f.Viewport = new Rect(1, 2, 3, 4);
+        f.Dispose();
+        f.Begin(100, 100, null);
+        Assert.Null(f.Viewport);
+    }
 }
