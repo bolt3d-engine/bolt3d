@@ -420,9 +420,11 @@ and the reports are regenerated.
   unoptimised by the .NET JIT and runs about 2x slower. It still runs
   correctly. The corpus compile test reports which programs are affected;
   splitting is designed when a target program needs it.
-- No real Blitz3D is run for comparison. Expected outputs come from
-  reading the source. Anything that turns out different on a real Blitz3D
-  is a bug to fix.
+- (Lifted on 2026-11-23: the owner supplied a Blitz3D 1.98 installation
+  under `Original/`, git-ignored. Its command-line compiler is used as an
+  oracle: expected outputs of the conformance tests and tutorial
+  transcripts are confirmed against real Blitz3D, and it wins over both
+  this document and the open-source code where they disagree.)
 - Fonts are rasterised by a different library than Windows GDI, so text
   matches in metrics as closely as possible, not pixel for pixel.
 

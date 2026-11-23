@@ -19,6 +19,7 @@
 - Runtime errors are `BlitzRuntimeException` with message `file.bb(line): text`. Compile errors stay `BlitzCompileException` with `file(line,col): text`.
 - The s-expression `Text` of every builder and all 400 existing tests in `tests/Bolt.Blitz.Tests` keep passing unchanged, except tests that assert on `VarSymbol.Expression` or on `Build` returning `Expression`, which are updated to the new shape.
 - `Bolt.Blitz` gets no reference to `Bolt` in this track.
+- **Real Blitz3D is the final judge.** A Blitz3D 1.98 installation is at `Original/Blitz3D` in the main checkout (git-ignored, never committed, never modified). Task A1b wraps its command-line compiler as an oracle. From Task A2 on, every expected value in a conformance test is confirmed with the oracle before it is written down; where the oracle and this plan disagree, the oracle wins and the report says so. Where the oracle and the open-source Blitz3D code disagree, the oracle wins and the test comment notes it.
 - Build with 0 warnings. No new NuGet packages; a missing capability stops the task and is reported, not worked around.
 - Commit after each task, message prefixed `feat:`, `test:`, `fix:` or `docs:`, ending with the attribution line your session specifies.
 - Each task follows the same cycle: write the listed tests, run them and see them fail for the stated reason, implement, run them and the whole `tests/Bolt.Blitz.Tests` project, commit. The steps below name what is specific to the task.
@@ -190,6 +191,42 @@ Decision rule (from the spec): keep approach 2 if it works and is no more than 1
 - [ ] Write the spike, run it, write the report: machine, method, table of results, the decision, and anything that did not work as expected.
 - [ ] Commit `docs: storage measurement for Milestone 1`. Report the decision; later tasks say "the chosen storage".
 
+### Task A1b: The Blitz3D oracle
+
+**Files:** `tools/BlitzOracle/` (console project, in `Bolt.sln`), `tests/Bolt.Blitz.Tests/Oracle/OracleTests.cs`, `README.md` (a short "Checking against real Blitz3D" section).
+
+**Interfaces (Produces):**
+
+```csharp
+namespace Bolt.Blitz.Oracle;
+public static class Blitz3DOracle
+{
+    /// Path of blitzcc.exe: env BOLT_BLITZ3D (the Blitz3D folder) if set, else the first `Original/Blitz3D`
+    /// found walking up from the current directory; null when there is none.
+    public static string? CompilerPath { get; }
+    public static bool IsAvailable { get; }
+    /// Runs the program on real Blitz3D and returns what it printed, "
+" line ends.
+    /// Throws OracleException with the compiler's message on a compile error, and on a timeout (default 20 s) after killing the process tree.
+    public static string Run(string source, string input = "", int timeoutMs = 20000);
+}
+```
+
+Command line: `dotnet run --project tools/BlitzOracle -- program.bb [input.txt]` prints the output; exit code 1 and the message on a compile error or timeout.
+
+How it works (verified by hand: `blitzcc.exe file.bb` with the `blitzpath` environment variable set to the Blitz3D folder compiles and runs a program with no window as long as the program opens none): real Blitz3D has no standard output, so the oracle rewrites the program. Outside string literals and comments, the words `Print`, `Write` and `Input` become `OPrint`, `OWrite` and `OInput`, and the oracle appends definitions of those three functions that write to a file in a fresh temporary directory (which is also the working directory and is deleted afterwards). `OPrint(s$="")` writes the pending `OWrite` text plus `s` as a line; `OInput$(prompt$="")` takes the next line of the scripted input (stored in a `Data`-free way, for example a second file read with `ReadLine`) and writes prompt plus answer as a line, which is exactly what `TestHost.ReadLine` records. Output is flushed on every line (close and reopen, or accept loss on a crash: choose and document), so a program that ends by a runtime error still yields what it printed before. A program that never ends is killed at the timeout.
+
+Tests (each skipped with `Assert.Skip` when `!IsAvailable`): `Print 7/2` gives `3
+`; `Write "a" : Write "b" : Print "c"` gives `abc
+`; `n = Input("? ") : Print n * 2` with input `21` gives `? 21
+42
+`; a `Print` inside a string literal and inside a comment is untouched (`Print "Print x" ; Print y` gives `Print x
+`); a compile error (`Print )`) throws `OracleException` containing Blitz3D's message; `While 1 : Wend` throws a timeout within the given 2 s and leaves no `blitzcc` or child process running; mixed case `pRiNt 1` works.
+
+Later tasks use it two ways: by hand through the command line to find an expected value, and automatically: Task A3's `BlitzRun.Output` calls `Blitz3DOracle.Run` and asserts equal output whenever the environment variable `BOLT_ORACLE=1` is set and the oracle is available, so `BOLT_ORACLE=1 dotnet test tests/Bolt.Blitz.Tests --filter "FullyQualifiedName~Conformance"` checks every conformance program against real Blitz3D. Each compiler task from A3 on runs that command before committing and reports the result. (`BlitzRun.Fails` cases are not sent to the oracle: real Blitz3D reports runtime errors in a dialog.)
+
+- [ ] Tests, implement, commit `feat: Blitz3D oracle for checking expected outputs`.
+
 ### Task A2: Conversions and the typed result
 
 **Files:** `CodeGen/BlitzType.cs`, `CodeGen/Typed.cs`, `CodeGen/Conversions.cs`, `Runtime/Language/BlitzConvert.cs`; tests `Conformance/BlitzConvertTests.cs`, `CodeGen/ConversionsTests.cs`.
@@ -261,7 +298,7 @@ Behaviour:
 
 - Command lookup at compile time: the options' classes and `CommandRegistry.BuiltInClasses` first; a name only in `CommandTable.Blitz3D` compiles to a call that throws `BlitzRuntimeException("Command 'Name' is not implemented yet")` and is listed in `CommandsMissing`. Arguments are converted to the parameter types with `Conversions.To`; omitted ones take the default; too many or too few without defaults is the existing compile error.
 - Before each statement the tree stores the statement's id into `ProgramState`'s static slot; `Run` catches `BlitzRuntimeException` without a position, and CLR `NullReferenceException`, `IndexOutOfRangeException`, `DivideByZeroException`, and attaches the position of the last stored id (messages for the CLR ones: `Object does not exist`, `Array index out of bounds`, `Integer divide by zero`).
-- An untagged variable is int; a tag on a later use that differs from the first is the existing "Variable type mismatch" error. Constants fold to their value converted to the constant's type (`Const ratio = 3.5` prints `3`).
+- An untagged variable is int; a tag on a later use that differs from the first is the existing "Variable type mismatch" error. Constants fold to their value converted to the constant's type (`Const ratio = 3.5` prints `4`).
 - `Run` calls `Host.ProgramEnded(byEnd)` exactly once, also after an error.
 
 Tests (`ExpressionTests`, each `Assert.Equal(expected, BlitzRun.Output(src))`):

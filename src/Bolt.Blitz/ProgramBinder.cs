@@ -85,7 +85,7 @@ public static class ProgramBinder
 
     /// <summary>Checks that the value is constant, using only the constants declared above it (Blitz3D declares constants in
     /// source order, prognode.cpp consts->proto). An untagged constant is an int whatever its value, as in Blitz3D
-    /// (VarDeclNode::semant: no tag means int_type, and the value is cast to it), so Const ratio = 3.5 is 3.</summary>
+    /// (VarDeclNode::semant: no tag means int_type, and the value is cast to it), so Const ratio = 3.5 is 4 (rounded to nearest; checked on Blitz3D 1.98).</summary>
     static TypeTag ConstantTag(ConstDeclaration constant, Context main)
     {
         constant.Value.Build(main.ForConstantExpression("Expression must be constant"));

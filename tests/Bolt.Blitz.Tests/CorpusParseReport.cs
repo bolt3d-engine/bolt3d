@@ -71,7 +71,7 @@ public static class CorpusParseReport
         sb.AppendLine("What this front end does not check yet, so a program that \"loads and binds\" may still be one Blitz3D rejects:").AppendLine();
         sb.AppendLine("- Field names (`p\\nosuch`) are not checked against the type's fields; that needs typed builders.");
         sb.AppendLine("- A `Dim` whose name collides with a variable, constant or function of the same name is not detected (Blitz3D: \"Duplicate identifier\").");
-        sb.AppendLine("- An untagged `Const` is an int whatever its value, as in Blitz3D (`Const ratio = 3.5` is 3); the cast of the value itself waits for typed builders.");
+        sb.AppendLine("- An untagged `Const` is an int whatever its value, as in Blitz3D (`Const ratio = 3.5` is 4); the cast of the value itself waits for typed builders.");
         sb.AppendLine("- \"Array not found in main program\" is not enforced: a `Dim` inside a function declares the array even when the main program never dimensioned it.");
         sb.AppendLine("- Nesting is limited by the stack and reported as a compile error (\"Expression too complex\", \"Statements nested too deeply\") instead of crashing. "
             + "Measured in a Debug build: about 400 nested parentheses or 1,150 nested blocks on the test runner's thread; 350 and 750 on a thread with a 1 MB stack.");
