@@ -9,12 +9,19 @@ public abstract class GraphicsResource : IDisposable
 
     public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
-    public void Dispose()
+    public virtual void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         GC.SuppressFinalize(this);
         var device = GraphicsDevice.Current;
         if (device != null) Free(device);
+    }
+
+    /// <summary>Marks the resource as gone without freeing it, for when the device that owned it no longer exists.</summary>
+    internal void Abandon()
+    {
+        Interlocked.Exchange(ref _disposed, 1);
+        GC.SuppressFinalize(this);
     }
 
     ~GraphicsResource()

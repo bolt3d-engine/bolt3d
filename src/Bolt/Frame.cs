@@ -194,6 +194,35 @@ public sealed class Frame : IDisposable
         TextureQuad(texture, source, destination, rotationDegrees, origin, tint ?? Color.White);
     }
 
+    /// <summary>Draws text with its top-left at <paramref name="position"/>. Glyphs land on whole pixels; '\n' starts a new line.</summary>
+    public void DrawText(Font font, string text, Vector2 position, Color color)
+    {
+        ArgumentNullException.ThrowIfNull(font);
+        GraphicsDevice.CheckThread();
+        if (IsEmpty || string.IsNullOrEmpty(text)) return;
+        var atlas = font.Atlas;
+        float x = position.X, y = position.Y;
+        foreach (char c in text)
+        {
+            if (c == '\n') { x = position.X; y += font.LineHeight; continue; }
+            if (c == '\r' || !font.TryGetGlyphOrFallback(c, out var g)) continue;
+            if (g.Source.Width > 0 && g.Source.Height > 0)
+            {
+                float gx = MathF.Floor(x + g.Offset.X + 0.5f), gy = MathF.Floor(y + g.Offset.Y + 0.5f);
+                TextureQuad(atlas, g.Source, new Rect(gx, gy, g.Source.Width, g.Source.Height), 0, default, color);
+            }
+            x += g.Advance;
+        }
+    }
+
+    /// <summary>Draws text with <see cref="Font.Default"/>.</summary>
+    public void DrawText(string text, Vector2 position, Color color)
+    {
+        GraphicsDevice.CheckThread();
+        if (IsEmpty || string.IsNullOrEmpty(text)) return;
+        DrawText(Font.Default, text, position, color);
+    }
+
     /// <summary>Flushes pending 2D drawing, then draws the geometry with the shader. The scissor in <paramref name="state"/> is used as is.</summary>
     public void Draw(Geometry geometry, Shader shader, in RenderState state, ReadOnlySpan<Texture> textures = default,
         int indexStart = 0, int indexCount = -1)
