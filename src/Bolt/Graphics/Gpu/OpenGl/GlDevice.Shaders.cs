@@ -10,6 +10,7 @@ internal sealed partial class GlDevice
     {
         public uint Name;
         public readonly Dictionary<string, int> Locations = new();
+        public readonly HashSet<VertexLayout> CheckedLayouts = new(ReferenceEqualityComparer.Instance);   // see CheckAttributes
     }
 
     private sealed class BufferRecord
@@ -74,6 +75,15 @@ internal sealed partial class GlDevice
         {
             int location = Location(record, "uTexture" + i);
             if (location >= 0) _gl.Uniform1(location, i);
+        }
+        try
+        {
+            CheckGl("creating a shader");
+        }
+        catch
+        {
+            DestroyShader(handle);
+            throw;
         }
         return handle;
     }
@@ -154,6 +164,15 @@ internal sealed partial class GlDevice
         _gl.BufferData(BufferTargetARB.CopyWriteBuffer, (nuint)sizeInBytes, null, Usage(dynamic));
         var handle = NextHandle();
         _buffers.Add(handle.Id, record);
+        try
+        {
+            CheckGl($"creating a {kind.ToString().ToLowerInvariant()} buffer of {sizeInBytes} bytes");
+        }
+        catch
+        {
+            DestroyBuffer(handle);
+            throw;
+        }
         return handle;
     }
 
@@ -176,6 +195,7 @@ internal sealed partial class GlDevice
                 _gl.BufferSubData(BufferTargetARB.CopyWriteBuffer, 0, (nuint)data.Length, p);
             }
         }
+        CheckGl($"uploading {data.Length} bytes to a buffer");
     }
 
     public void DestroyBuffer(GpuHandle buffer)

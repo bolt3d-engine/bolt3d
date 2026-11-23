@@ -224,6 +224,107 @@ public sealed class RenderingSmokeTests(GpuFixture fixture, ITestOutputHelper ou
         Assert.InRange(mean, target * 0.9, target * 1.1);
     }
 
+    [Fact] public void Resources_live_on_with_no_window_open_and_reach_a_later_window() => Gpu(() => {
+        fixture.CloseWindow();
+        try
+        {
+            var a = new Window(64, 64, "Window A", vsync: false);
+            var device = GraphicsDevice.Current;
+            using var t1 = Texture.Create(1, 1, [Color.Red]);
+            var t3 = Texture.Create(1, 1, [Color.Green]);
+            a.Dispose();
+
+            // No window is open: the device's hidden context carries creation and destruction.
+            using var t2 = Texture.Create(1, 1, [Color.Blue]);
+            t3.Dispose();
+            Assert.True(t3.IsDisposed);
+
+            fixture.OpenWindow();   // window B, which the remaining tests share
+            Assert.Same(device, GraphicsDevice.Current);
+            using var f = w.BeginFrame(Color.Black);
+            f.DrawTexture(t1, new Rect(0, 0, 1, 1), new Rect(0, 0, 8, 8));
+            f.DrawTexture(t2, new Rect(0, 0, 1, 1), new Rect(8, 0, 8, 8));
+            Near(Color.Red, f.ReadPixel(4, 4)); Near(Color.Blue, f.ReadPixel(12, 4));
+        }
+        finally
+        {
+            if (!fixture.IsWindowOpen) fixture.OpenWindow();
+        }
+    });
+
+    [Fact] public void Attribute_check_reports_a_location_that_differs_from_the_layout_index() => Gpu(() => {
+        // No layout qualifiers, declared in the opposite order to the vertex layout: the driver picks the locations.
+        using var shader = Shader.Create("""
+            #version 330 core
+            in vec2 aUv;
+            in vec2 aPosition;
+            out vec2 vUv;
+            void main() { vUv = aUv; gl_Position = vec4(aPosition, 0.0, 1.0); }
+            """, """
+            #version 330 core
+            in vec2 vUv;
+            out vec4 fragColor;
+            void main() { fragColor = vec4(vUv, 0.0, 1.0); }
+            """);
+        using var quad = Geometry.Create<PositionUv>(
+            new VertexLayout(new VertexElement("aPosition", VertexFormat.Float2), new VertexElement("aUv", VertexFormat.Float2)),
+            [new(new(-1, -1), new(1, 0)), new(new(3, -1), new(1, 0)), new(new(-1, 3), new(1, 0))], [0u, 1u, 2u]);
+        using var f = w.BeginFrame(Color.Black);
+        bool was = Diagnostics.Enabled;
+        Diagnostics.Enabled = true;
+        try
+        {
+            f.Draw(quad, shader, new RenderState(BlendMode.None));
+            f.ReadPixel(0, 0);
+            output.WriteLine("Outcome: the driver assigned locations matching the layout, so the draw succeeded.");
+        }
+        catch (InvalidOperationException e)
+        {
+            output.WriteLine("Outcome: the draw threw: " + e.Message);
+            Assert.True(e.Message.Contains("aUv") || e.Message.Contains("aPosition"), e.Message);
+            Assert.Contains("layout(location = ", e.Message);
+        }
+        finally { Diagnostics.Enabled = was; }
+    });
+
+    [Fact] public void Attribute_check_accepts_matching_and_missing_attributes() => Gpu(() => {
+        // aUnused is in the layout but not in the shader: that is fine.
+        using var shader = Shader.Create(UniformColourVertex, UniformColourFragment);
+        using var g = Geometry.Create<PositionUv>(
+            new VertexLayout(new VertexElement("aPosition", VertexFormat.Float2), new VertexElement("aUnused", VertexFormat.Float2)),
+            [new(new(-1, -1), default), new(new(3, -1), default), new(new(-1, 3), default)], [0u, 1u, 2u]);
+        using var f = w.BeginFrame(Color.Black);
+        bool was = Diagnostics.Enabled;
+        Diagnostics.Enabled = true;
+        try
+        {
+            shader.Set("uColor", Color.Green); f.Draw(g, shader, new RenderState(BlendMode.None));
+            Near(Color.Green, f.ReadPixel(4, 4));
+        }
+        finally { Diagnostics.Enabled = was; }
+    });
+
+    [Fact] public void Gl_error_check_names_the_operation_when_diagnostics_are_on() => Gpu(() => {
+        bool was = Diagnostics.Enabled;
+        Diagnostics.Enabled = true;
+        try
+        {
+            // Wider than any driver's maximum texture size: OpenGL rejects it with INVALID_VALUE.
+            var ex = Assert.Throws<InvalidOperationException>(() => Texture.Create(1 << 17, 1));
+            Assert.Contains("creating a texture", ex.Message);
+            Assert.Contains("InvalidValue", ex.Message);
+        }
+        finally { Diagnostics.Enabled = was; }
+    });
+
+    [Fact] public void Window_title_after_dispose_throws() => Gpu(() => {
+        var win = new Window(64, 64, "Title", vsync: false);
+        Assert.Equal("Title", win.Title);
+        win.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => win.Title);
+        Assert.Throws<ObjectDisposedException>(() => win.Title = "x");
+    });
+
     [Fact] public void Bad_shader_reports_the_stage_and_log() => Gpu(() => {
         var ex = Assert.Throws<ShaderException>(() => Shader.Create("#version 330 core\nvoid main(){ nonsense }", "#version 330 core\nvoid main(){}"));
         Assert.Contains("vertex", ex.Message);
@@ -278,12 +379,29 @@ internal static class GpuThread
     }
 }
 
-/// <summary>One shared 64x64 window. Vsync is off so nothing waits on the display.</summary>
+/// <summary>
+/// One shared 64x64 window (Windows may make it wider). Vsync is off so nothing waits on the display. A test that needs
+/// no window open closes it and opens it again; both must be called on the GPU thread.
+/// </summary>
 public sealed class GpuFixture : IDisposable
 {
-    public GpuFixture() => GpuThread.Run(() => Window = new Window(64, 64, "Bolt smoke tests", vsync: false));
+    public GpuFixture() => GpuThread.Run(OpenWindow);
 
     public Window Window { get; private set; } = null!;
+
+    public bool IsWindowOpen { get; private set; }
+
+    public void CloseWindow()
+    {
+        Window.Dispose();
+        IsWindowOpen = false;
+    }
+
+    public void OpenWindow()
+    {
+        Window = new Window(64, 64, "Bolt smoke tests", vsync: false);
+        IsWindowOpen = true;
+    }
 
     public void Dispose() => GpuThread.Run(() => Window.Dispose());
 }

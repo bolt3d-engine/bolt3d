@@ -42,6 +42,15 @@ internal sealed partial class GlDevice
                 PixelFormat.Rgba, PixelType.UnsignedByte, rgba.Length == 0 ? null : p);
         _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMaxLevel, 0);
         ApplySampling(record);
+        try
+        {
+            CheckGl($"creating a texture of {desc.Width}x{desc.Height}");
+        }
+        catch
+        {
+            DestroyTexture(handle);
+            throw;
+        }
         return handle;
     }
 
@@ -56,6 +65,7 @@ internal sealed partial class GlDevice
         {
             fixed (byte* p = rgba)
                 _gl.TexSubImage2D(TextureTarget.Texture2D, 0, x, y, (uint)width, (uint)height, PixelFormat.Rgba, PixelType.UnsignedByte, p);
+            CheckGl("updating texture pixels");
             return;
         }
 
@@ -74,6 +84,7 @@ internal sealed partial class GlDevice
         {
             ArrayPool<byte>.Shared.Return(flipped);
         }
+        CheckGl("updating render-target texture pixels");
     }
 
     public bool IsTextureBottomUp(GpuHandle texture) => GetTexture(texture).BottomUp;
@@ -85,6 +96,7 @@ internal sealed partial class GlDevice
         record.Wrap = wrap;
         BindForEdit(texture.Id, record.Name);
         ApplySampling(record);
+        CheckGl("setting texture sampling");
     }
 
     public void GenerateMipmaps(GpuHandle texture)
@@ -95,6 +107,7 @@ internal sealed partial class GlDevice
         _gl.GenerateMipmap(TextureTarget.Texture2D);
         record.HasMipmaps = true;
         ApplySampling(record);
+        CheckGl("generating mipmaps");
     }
 
     public void DestroyTexture(GpuHandle texture)

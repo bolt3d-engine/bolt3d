@@ -32,6 +32,7 @@ internal sealed partial class GlDevice
         {
             // Build the framebuffer in the current context now so an incomplete one fails here, not mid-frame.
             GetFramebuffer(s, handle.Id, record);
+            CheckGl("creating a render target");
         }
         catch
         {
@@ -143,6 +144,7 @@ internal sealed partial class GlDevice
             mask |= ClearBufferMask.DepthBufferBit;
         }
         _gl.Clear(mask);
+        CheckGl("clearing");
     }
 
     public unsafe void Draw(in DrawCall call)
@@ -150,6 +152,7 @@ internal sealed partial class GlDevice
         if (call.IndexCount <= 0) return;
         var s = Cur;
         var program = GetProgram(call.Shader);
+        if (Diagnostics.Enabled) CheckAttributes(program, call.Layout);
         UseProgram(call.Shader.Id, program.Name);
         for (int i = 0; i < call.TextureCount; i++)
         {
@@ -160,6 +163,26 @@ internal sealed partial class GlDevice
         BindVertexArray(s, call.VertexBuffer, call.IndexBuffer, call.Layout);
         _gl.DrawElements(PrimitiveType.Triangles, (uint)call.IndexCount, DrawElementsType.UnsignedInt,
             (void*)((nint)call.IndexStart * sizeof(uint)));
+        CheckGl("drawing");
+    }
+
+    /// <summary>
+    /// Element i of a layout feeds attribute location i. Once per shader and layout, checks that every element name the
+    /// program has is at that location; a name the program lacks (unused or optimised out) is fine.
+    /// </summary>
+    private void CheckAttributes(ProgramRecord program, VertexLayout layout)
+    {
+        if (program.CheckedLayouts.Contains(layout)) return;
+        for (int i = 0; i < layout.Elements.Count; i++)
+        {
+            string name = layout.Elements[i].Name;
+            int location = _gl.GetAttribLocation(program.Name, name);
+            if (location >= 0 && location != i)
+                throw new InvalidOperationException(
+                    $"Vertex attribute '{name}' is element {i} of the vertex layout, so the shader must read it from location {i}, " +
+                    $"but the shader has it at location {location}. Add layout(location = {i}) to its declaration in the vertex shader.");
+        }
+        program.CheckedLayouts.Add(layout);
     }
 
     public unsafe void ReadPixels(int x, int y, int width, int height, Span<byte> rgba)

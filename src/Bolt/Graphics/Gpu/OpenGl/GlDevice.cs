@@ -31,6 +31,23 @@ internal sealed partial class GlDevice : IGpuDevice
 
     private GpuHandle NextHandle() => new(_nextId++);
 
+    /// <summary>
+    /// With <see cref="Diagnostics.Enabled"/>, throws if OpenGL has recorded an error, naming the operation that just ran.
+    /// Does nothing (and calls nothing) when diagnostics are off.
+    /// </summary>
+    private void CheckGl(string operation)
+    {
+        if (!Diagnostics.Enabled) return;
+        var error = (GLEnum)_gl.GetError();
+        if (error == GLEnum.NoError) return;
+        var errors = new List<GLEnum> { error };
+        for (int i = 0; i < 8 && (error = (GLEnum)_gl.GetError()) != GLEnum.NoError; i++) errors.Add(error);
+        throw new InvalidOperationException(
+            $"OpenGL reported {string.Join(", ", errors)} after {operation}. OutOfMemory means the GPU has no room: use " +
+            "smaller or fewer textures and buffers. InvalidValue on a texture usually means it is larger than the GPU " +
+            "supports. Anything else is a bug in Bolt or the driver: please report it.");
+    }
+
     /// <summary>Called whenever a context is made current. The first call for a context sets up its default state.</summary>
     internal void ContextChanged(object contextKey)
     {
