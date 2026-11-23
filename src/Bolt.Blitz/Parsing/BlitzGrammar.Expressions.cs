@@ -162,6 +162,7 @@ public sealed partial class BlitzGrammar
 
         expr = negation.Or(logical);
         Expression = Lexical.Ws.Then(_ => expr);
+        Program = BuildProgram();
     }
 
     /// <summary>Any expression, with leading and trailing blanks and comments consumed.</summary>
