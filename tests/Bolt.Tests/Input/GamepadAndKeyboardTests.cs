@@ -36,4 +36,13 @@ public class GamepadAndKeyboardTests
         g.SetButton(GamepadButton.A, false);
         Assert.True(g.WasReleased(GamepadButton.A));
     }
+
+    [Fact]
+    public void Gamepad_name_set_to_null_reads_as_empty()
+    {
+        var g = new Gamepad();
+        g.SetName("Pad");
+        g.SetName(null);
+        Assert.Equal("", g.Name);
+    }
 }

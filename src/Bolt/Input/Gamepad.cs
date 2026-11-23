@@ -17,7 +17,7 @@ public sealed class Gamepad
     public float Axis(GamepadAxis axis) => (uint)axis < (uint)_axes.Length ? _axes[(int)axis] : 0f;
 
     internal void SetConnected(bool connected) => IsConnected = connected;
-    internal void SetName(string name) => Name = name;
+    internal void SetName(string? name) => Name = name ?? "";
     internal void SetButton(GamepadButton button, bool down) => State.Set((int)button, down);
     internal void SetAxis(GamepadAxis axis, float value)
     {

@@ -96,4 +96,13 @@ public class FrameDrawTests : IDisposable
         Assert.True(draw >= 0 && draw < read);
         Assert.Contains("ReadPixels 0,0 1x1", _fake.Calls);
     }
+
+    [Fact]
+    public void A_null_texture_throws_naming_the_parameter()
+    {
+        using var a = Texture.Create(1, 1);
+        var ex = Assert.Throws<ArgumentNullException>(() => f.Draw(_g, _s, new RenderState(), new[] { a, null! }));
+        Assert.Equal("textures", ex.ParamName);
+        Assert.Empty(_fake.DrawCalls);
+    }
 }

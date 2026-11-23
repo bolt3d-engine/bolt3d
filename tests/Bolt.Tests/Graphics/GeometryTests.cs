@@ -53,4 +53,41 @@ public class GeometryTests
         Assert.Contains($"DestroyBuffer {vb}", fake.Calls);
         Assert.Contains($"DestroyBuffer {ib}", fake.Calls);
     }
+
+    [Fact]
+    public void Create_rejects_an_index_past_the_last_vertex()
+    {
+        using var scope = new DeviceScope(out var fake);
+        var layout = new VertexLayout(new VertexElement("aPosition", VertexFormat.Float2));
+        var ex = Assert.Throws<ArgumentException>(() => Geometry.Create<Vector2>(layout, new Vector2[3], new uint[] { 0, 1, 3 }));
+        Assert.Contains("3", ex.Message);
+        Assert.Contains("3 vertices", ex.Message);
+        Assert.DoesNotContain(fake.Calls, c => c.StartsWith("CreateBuffer"));
+    }
+
+    [Fact]
+    public void Update_rejects_an_index_past_the_last_vertex_and_keeps_the_old_data()
+    {
+        using var scope = new DeviceScope(out var fake);
+        var layout = new VertexLayout(new VertexElement("aPosition", VertexFormat.Float2));
+        using var g = Geometry.Create<Vector2>(layout, new Vector2[3], new uint[] { 0, 1, 2 }, dynamic: true);
+        int uploads = fake.Calls.Count(c => c.StartsWith("UpdateBuffer"));
+        var ex = Assert.Throws<ArgumentException>(() => g.Update<Vector2>(new Vector2[4], new uint[] { 0, 1, 2, 0, 2, 7 }));
+        Assert.Contains("7", ex.Message);
+        Assert.Contains("4 vertices", ex.Message);
+        Assert.Equal(3, g.IndexCount);
+        Assert.Equal(3, g.VertexCount);
+        Assert.Equal(uploads, fake.Calls.Count(c => c.StartsWith("UpdateBuffer")));
+    }
+
+    [Fact]
+    public void Vertex_count_is_stored_on_create_and_update()
+    {
+        using var scope = new DeviceScope(out _);
+        var layout = new VertexLayout(new VertexElement("aPosition", VertexFormat.Float2));
+        using var g = Geometry.Create<Vector2>(layout, new Vector2[3], new uint[] { 0, 1, 2 }, dynamic: true);
+        Assert.Equal(3, g.VertexCount);
+        g.Update<Vector2>(new Vector2[5], new uint[] { 4, 3, 2 });
+        Assert.Equal(5, g.VertexCount);
+    }
 }

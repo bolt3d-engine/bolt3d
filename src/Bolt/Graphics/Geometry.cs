@@ -10,17 +10,21 @@ public sealed class Geometry : GraphicsResource
     private readonly GpuHandle _vertexBuffer;
     private readonly GpuHandle _indexBuffer;
 
-    private Geometry(VertexLayout layout, GpuHandle vertexBuffer, GpuHandle indexBuffer, int indexCount)
+    private Geometry(VertexLayout layout, GpuHandle vertexBuffer, GpuHandle indexBuffer, int vertexCount, int indexCount)
     {
         Layout = layout;
         _vertexBuffer = vertexBuffer;
         _indexBuffer = indexBuffer;
+        VertexCount = vertexCount;
         IndexCount = indexCount;
     }
 
     public VertexLayout Layout { get; }
 
     public int IndexCount { get; private set; }
+
+    /// <summary>Number of vertices; every index is less than this.</summary>
+    public int VertexCount { get; private set; }
 
     internal GpuHandle VertexBuffer
     {
@@ -38,6 +42,7 @@ public sealed class Geometry : GraphicsResource
     {
         ArgumentNullException.ThrowIfNull(layout);
         CheckStride<T>(layout);
+        CheckIndices(indices, vertices.Length);
         GraphicsDevice.CheckThread();
         var device = GraphicsDevice.Require();
         var vb = device.CreateBuffer(BufferKind.Vertex, Math.Max(1, vertices.Length * layout.Stride), dynamic);
@@ -54,7 +59,7 @@ public sealed class Geometry : GraphicsResource
             if (ib.IsValid) device.DestroyBuffer(ib);
             throw;
         }
-        return new Geometry(layout, vb, ib, indices.Length);
+        return new Geometry(layout, vb, ib, vertices.Length, indices.Length);
     }
 
     /// <summary>Replaces all vertices and indices; the buffers grow when needed.</summary>
@@ -63,10 +68,24 @@ public sealed class Geometry : GraphicsResource
         ThrowIfDisposed();
         GraphicsDevice.CheckThread();
         CheckStride<T>(Layout);
+        CheckIndices(indices, vertices.Length);
         var device = GraphicsDevice.Require();
         device.UpdateBuffer(_vertexBuffer, MemoryMarshal.AsBytes(vertices));
         device.UpdateBuffer(_indexBuffer, MemoryMarshal.AsBytes(indices));
+        VertexCount = vertices.Length;
         IndexCount = indices.Length;
+    }
+
+    /// <summary>Checked once here, so drawing never reads past the vertex buffer.</summary>
+    private static void CheckIndices(ReadOnlySpan<uint> indices, int vertexCount)
+    {
+        for (int i = 0; i < indices.Length; i++)
+        {
+            if (indices[i] >= (uint)vertexCount)
+                throw new ArgumentException(
+                    $"Index {indices[i]} (at position {i}) is out of range: the geometry has {vertexCount} vertices, so indices must be less than {vertexCount}.",
+                    nameof(indices));
+        }
     }
 
     private static void CheckStride<T>(VertexLayout layout) where T : unmanaged

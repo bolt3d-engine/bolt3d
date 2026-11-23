@@ -6,7 +6,7 @@ namespace Bolt;
 /// <summary>Process-wide holder of the active GPU device.</summary>
 internal static class GraphicsDevice
 {
-    private static readonly ConcurrentQueue<(Action Free, string Description, IGpuDevice Device)> Leaks = new();
+    private static readonly ConcurrentQueue<(Action Free, string? Description, IGpuDevice Device)> Leaks = new();
     private static volatile IGpuDevice? _current;
     private static int _graphicsThreadId;
 
@@ -22,6 +22,9 @@ internal static class GraphicsDevice
         if (!ReferenceEquals(_current, device)) Leaks.Clear();   // queued frees belong to the old device
         _current = device;
     }
+
+    /// <summary>True on the thread that installed the current device.</summary>
+    public static bool IsGraphicsThread => Environment.CurrentManagedThreadId == _graphicsThreadId;
 
     /// <summary>With diagnostics on, throws when called from a thread other than the graphics thread.</summary>
     public static void CheckThread()
@@ -41,6 +44,16 @@ internal static class GraphicsDevice
         if (device != null) Leaks.Enqueue((free, description, device));
     }
 
+    /// <summary>
+    /// Queues a free for a resource disposed deliberately on another thread. It runs at the next drain, bound to the
+    /// current device like a leak, but is never reported.
+    /// </summary>
+    public static void EnqueueFree(Action free)
+    {
+        var device = _current;
+        if (device != null) Leaks.Enqueue((free, null, device));
+    }
+
     /// <summary>Runs queued frees on the calling (graphics) thread; reports each leak when diagnostics are on.</summary>
     public static void DrainLeaks()
     {
@@ -53,7 +66,7 @@ internal static class GraphicsDevice
             }
             finally
             {
-                if (Diagnostics.Enabled)
+                if (Diagnostics.Enabled && leak.Description != null)
                     Diagnostics.Log($"Bolt: {leak.Description} was garbage collected without Dispose(). Call Dispose() when you are done with it.");
             }
         }

@@ -285,6 +285,11 @@ public sealed class Frame : IDisposable
         ThrowIfEnded();
         if (textures.Length > 8)
             throw new ArgumentException($"A draw call can use at most 8 textures but {textures.Length} were given.", nameof(textures));
+        for (int i = 0; i < textures.Length; i++)
+        {
+            if (textures[i] == null)
+                throw new ArgumentNullException(nameof(textures), $"Texture {i} is null. Pass only textures that exist.");
+        }
         if (IsEmpty) return;
         int total = geometry.IndexCount;
         if (indexStart < 0 || indexStart > total)

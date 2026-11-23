@@ -9,12 +9,18 @@ public abstract class GraphicsResource : IDisposable
 
     public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
+    /// <summary>
+    /// Frees the GPU objects. On a thread other than the graphics thread the free is queued and done at the next frame
+    /// boundary, because the graphics API may only be called from the graphics thread.
+    /// </summary>
     public virtual void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         GC.SuppressFinalize(this);
         var device = GraphicsDevice.Current;
-        if (device != null) Free(device);
+        if (device == null) return;
+        if (GraphicsDevice.IsGraphicsThread) Free(device);
+        else GraphicsDevice.EnqueueFree(() => Free(device));
     }
 
     /// <summary>Marks the resource as gone without freeing it, for when the device that owned it no longer exists.</summary>

@@ -147,4 +147,23 @@ public class GraphicsResourceTests
         Assert.Throws<InvalidOperationException>(() => GraphicsDevice.DrainLeaks());
         Assert.Equal(1, freed);
     }
+
+    [Fact]
+    public void Dispose_from_another_thread_frees_at_the_next_drain_without_a_leak_report()
+    {
+        using var _ = new DeviceScope(out var fake);
+        var log = new List<string>();
+        Diagnostics.Log = log.Add;
+        Diagnostics.Enabled = true;
+        var texture = Texture.Create(2, 2);
+        int id = texture.Handle.Id;
+        var thread = new Thread(texture.Dispose);
+        thread.Start();
+        thread.Join();
+        Assert.True(texture.IsDisposed);
+        Assert.DoesNotContain($"DestroyTexture {id}", fake.Calls);
+        GraphicsDevice.DrainLeaks();
+        Assert.Single(fake.Calls, $"DestroyTexture {id}");
+        Assert.Empty(log);
+    }
 }
