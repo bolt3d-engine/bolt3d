@@ -69,6 +69,12 @@ public class StatementTests
     [InlineData("x\\y[3] = 1", "(assign (vec (field x y) 3) 1)")]
     public void Statement_text(string src, string expected) => Assert.Equal(expected, S(src));
 
+    [Fact] public void An_unterminated_string_ends_at_the_line_end_and_the_next_line_parses()
+    {
+        Assert.Equal("(call print \"abc\") (assign x 1)", S("Print \"abc\nx=1"));
+        Assert.Equal("(call print \"abc\") (assign x 1)", S("Print \"abc\r\nx=1"));
+    }
+
     [Fact] public void Dimmed_name_assigns_an_element() => Assert.Equal("(assign (arr map 1 2) 3)", S("map(1,2)=3", "map"));
 
     [Fact] public void Declarations_carry_their_records()

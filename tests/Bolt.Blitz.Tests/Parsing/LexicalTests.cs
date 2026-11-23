@@ -43,7 +43,13 @@ public class LexicalTests
 
     [Fact] public void String_literal_keeps_latin1_and_semicolons() => Assert.Equal("café; not a comment", Lexical.StringLiteral.End().Parse("\"café; not a comment\""));
     [Fact] public void Empty_string_literal() => Assert.Equal("", Lexical.StringLiteral.End().Parse("\"\""));
-    [Fact] public void Unterminated_string_fails() => Assert.False(Lexical.StringLiteral.TryParse("\"abc\nnext").WasSuccessful);
+    [Fact] public void Unterminated_string_runs_to_the_line_end_keeping_blanks()
+    {
+        var r = Lexical.StringLiteral.TryParse("\"abc  \nnext");
+        Assert.True(r.WasSuccessful); Assert.Equal("abc  ", r.Value); Assert.Equal('\n', r.Remainder.Current);
+    }
+    [Fact] public void Unterminated_string_runs_to_the_end_of_input() => Assert.Equal("abc", Lexical.StringLiteral.End().Parse("\"abc"));
+    [Fact] public void Unterminated_string_stops_at_a_carriage_return() => Assert.Equal("abc", Lexical.StringLiteral.Then(v => Lexical.LineEnd.Return(v)).Parse("\"abc\r\nx"));
 
     [Fact] public void Whitespace_eats_comments_but_not_the_line_end()
     {

@@ -103,10 +103,10 @@ internal static class Lexical
             select "0." + frac)
         .Select(text => float.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture));
 
-    /// <summary>"..." with no escapes; may not span lines. Returns the text between the quotes.</summary>
+    /// <summary>"..." with no escapes; may not span lines. As in toker.cpp a missing closing quote is accepted and the string runs to the line end (trailing blanks kept). Returns the text after the opening quote, without the closing quote.</summary>
     public static readonly Parser<string> StringLiteral =
         from open in Parse.Char('"')
         from body in Parse.CharExcept("\"\r\n").Many().Text()
-        from close in Parse.Char('"')
+        from close in Parse.Char('"').Optional()
         select body;
 }

@@ -17,5 +17,8 @@ public class DimScannerTests
     [Fact] public void Names_are_found_in_any_line_ending_style() =>
         Assert.Equal(new[] { "a", "b" }, DimScanner.Scan("Dim a(1)\rDim b(2)\r\n").OrderBy(x => x));
 
+    [Fact] public void An_unterminated_string_ends_at_the_line_end() =>
+        Assert.Equal(new[] { "b" }, DimScanner.Scan("Print \"Dim a(1)\nDim b(2)").OrderBy(x => x));
+
     [Fact] public void An_empty_source_declares_nothing() => Assert.Empty(DimScanner.Scan(""));
 }
