@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using Bolt;
 using Bolt.Graphics.Gpu;
 
@@ -13,6 +14,25 @@ internal sealed class FakeGpuDevice : IGpuDevice
     public Dictionary<int, byte[]> BufferData { get; } = new();
     public byte[] LastTexturePixels { get; private set; } = Array.Empty<byte>();
     public Dictionary<(int shader, string name), float[]> Uniforms { get; } = new();
+
+    private readonly Dictionary<int, BufferKind> _bufferKinds = new();
+    private readonly List<byte[]> _vertexUploads = new();
+    private readonly List<byte[]> _indexUploads = new();
+
+    /// <summary>Indices of the most recent upload to an index buffer.</summary>
+    public uint[] LastIndexData() =>
+        System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(_indexUploads[^1]).ToArray();
+
+    /// <summary>For each upload to a vertex buffer, the first float of its first vertex (X of the position).</summary>
+    public float[] FirstVertexXOfEachVertexUpload() =>
+        _vertexUploads.Select(u => BitConverter.ToSingle(u, 0)).ToArray();
+
+    /// <summary>The most recently set Matrix4 uniform with this name, read back as a matrix.</summary>
+    public Matrix4x4 LastMatrix(string name)
+    {
+        var f = Uniforms.Last(kv => kv.Key.name == name).Value;
+        return new Matrix4x4(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15]);
+    }
 
     private GpuHandle Next() => new(_nextId++);
 
@@ -55,13 +75,16 @@ internal sealed class FakeGpuDevice : IGpuDevice
     public GpuHandle CreateBuffer(BufferKind kind, int sizeInBytes, bool dynamic)
     {
         Calls.Add($"CreateBuffer {kind} {sizeInBytes} dynamic={dynamic}");
-        return Next();
+        var handle = Next();
+        _bufferKinds[handle.Id] = kind;
+        return handle;
     }
 
     public void UpdateBuffer(GpuHandle buffer, ReadOnlySpan<byte> data)
     {
         Calls.Add($"UpdateBuffer {buffer.Id} {data.Length}");
         BufferData[buffer.Id] = data.ToArray();
+        (_bufferKinds.GetValueOrDefault(buffer.Id) == BufferKind.Vertex ? _vertexUploads : _indexUploads).Add(data.ToArray());
     }
 
     public void DestroyBuffer(GpuHandle buffer) => Calls.Add($"DestroyBuffer {buffer.Id}");
