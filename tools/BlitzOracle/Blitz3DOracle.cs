@@ -18,6 +18,9 @@ public static partial class Blitz3DOracle
     /// The oracle only ever inspects or kills this process and its descendants, never others by name or window title.</summary>
     public static int LastProcessId { get; private set; }
 
+    /// <summary>The Windows font smoothing setting as text (for tests that check a run leaves it unchanged); empty when not readable.</summary>
+    public static string FontSmoothingState() => FontSmoothing.Read()?.ToString() ?? "";
+
     [GeneratedRegex("^\"[^\"]*\":\\d+:\\d+:\\d+:\\d+:.*$", RegexOptions.Multiline)]
     private static partial Regex CompileErrorLine();
 
@@ -129,6 +132,7 @@ public static partial class Blitz3DOracle
         var stdout = new StringBuilder();
         process.OutputDataReceived += (_, e) => { lock (stdout) stdout.AppendLine(e.Data); };
         process.ErrorDataReceived += (_, e) => { lock (stdout) stdout.AppendLine(e.Data); };
+        var fontSmoothing = FontSmoothing.Read();
         process.Start();
         try
         {
@@ -161,6 +165,7 @@ public static partial class Blitz3DOracle
         {
             if (!process.HasExited)
                 Kill(process);
+            FontSmoothing.Restore(fontSmoothing);
         }
     }
 

@@ -48,3 +48,5 @@ It exits with 1 and prints Blitz3D's message on a compile error, on a runtime er
 Tests that need it are skipped when Blitz3D is not installed. The oracle only ever terminates processes it started itself, never others by name or window title.
 
 Files pulled in with `Include` are not rewritten, so a `Print` inside one still opens a window. The program is sent to Blitz3D as Latin-1 (one byte per character), and its output is read back the same way.
+
+Blitz3D switches Windows font smoothing off while a graphics program runs, so after every run the oracle puts that setting back if it changed (it never writes the registry).

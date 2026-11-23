@@ -40,6 +40,14 @@ public class OracleTests
         Assert.Equal("1\n2\n3\n", Blitz3DOracle.Run("Global i\nFor i = 1 To 3 : Print i : Next"));
 
     [OracleFact]
+    public void FontSmoothingIsUnchangedAfterATimedOutRun()
+    {
+        var before = Blitz3DOracle.FontSmoothingState();
+        Assert.Throws<OracleException>(() => Blitz3DOracle.Run("While 1 : Wend", timeoutMs: 1500));
+        Assert.Equal(before, Blitz3DOracle.FontSmoothingState());
+    }
+
+    [OracleFact]
     public void MixedCaseKeyword() =>
         Assert.Equal("1\n", Blitz3DOracle.Run("pRiNt 1"));
 
