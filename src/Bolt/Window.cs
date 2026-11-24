@@ -43,7 +43,9 @@ public sealed class Window : IDisposable
     private bool _cursorVisible = true;
     private int _presentedFrames;
 
-    public Window(int width, int height, string title, bool vsync = true, bool resizable = false)
+    /// <param name="visible">False creates the window hidden (size and place it, then set <see cref="IsVisible"/>), so it
+    /// never shows at an intermediate size or position.</param>
+    public Window(int width, int height, string title, bool vsync = true, bool resizable = false, bool visible = true)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
@@ -57,6 +59,7 @@ public sealed class Window : IDisposable
             API = Api,
             VSync = vsync,
             WindowBorder = resizable ? WindowBorder.Resizable : WindowBorder.Fixed,
+            IsVisible = visible,
             SharedContext = s_hidden!.GLContext,
             PreferredDepthBufferBits = 24,
             PreferredStencilBufferBits = 8,
@@ -201,6 +204,7 @@ public sealed class Window : IDisposable
         get
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            GraphicsDevice.CheckThread();
             if (!OperatingSystem.IsWindows() || _window.Native?.Win32 is not { } win32) return 1f;
             uint dpi = Win32.GetDpiForWindow(win32.Hwnd);
             return dpi > 0 ? dpi / 96f : 1f;
@@ -220,6 +224,24 @@ public sealed class Window : IDisposable
         GraphicsDevice.CheckThread();
         _window.Size = new Vector2D<int>(width, height);
         _window.DoEvents();
+    }
+
+    /// <summary>Whether the window is shown on the desktop. A window created with <c>visible: false</c> stays hidden until
+    /// this is set; hidden windows still draw, present and process events.</summary>
+    public bool IsVisible
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _window.IsVisible;
+        }
+        set
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            GraphicsDevice.CheckThread();
+            _window.IsVisible = value;
+            _window.DoEvents();
+        }
     }
 
     /// <summary>Moves the window so that it sits in the middle of its monitor.</summary>

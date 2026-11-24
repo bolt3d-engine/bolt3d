@@ -87,7 +87,7 @@ public sealed class BlitzProgram
             ProgramState.Program = compiled.NewProgram();
             runtime.Run = DebugState.Begin(compiled.DebugTables, compiled.Debug ? options.Debugger : null);
             Volatile.Write(ref running, runtime);
-            (host as WindowHost)?.RunStarting(runtime);
+            (host as IDisplayHost)?.RunStarting(runtime);
             compiled.Main();
             failed = false;
         }
@@ -142,7 +142,7 @@ public sealed class BlitzProgram
     /// program's error is the one reported.</summary>
     static void End(IBlitzHost host, BlitzRuntime runtime, bool failed, bool byEnd)
     {
-        (host as WindowHost)?.RunFinishing(failed);
+        (host as IDisplayHost)?.RunFinishing(failed);
         try { host.ProgramEnded(byEnd); }
         catch (BlitzEndException) { } // the program has ended already
         catch when (failed) { }

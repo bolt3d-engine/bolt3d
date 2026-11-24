@@ -31,7 +31,7 @@ public sealed class BlitzRuntime : IDisposable
 
     BlitzGraphics? graphics;
 
-    /// <summary>The run's graphics state, created on first use (a <see cref="WindowHost"/> creates it when the run starts).
+    /// <summary>The run's graphics state, created on first use (a display host such as <see cref="WindowHost"/> creates it when the run starts).
     /// On a host without a window it throws <see cref="BlitzRuntimeException"/> "This command needs a window".</summary>
     public BlitzGraphics Graphics
     {
@@ -40,8 +40,8 @@ public sealed class BlitzRuntime : IDisposable
             if (graphics is not null)
                 return graphics;
             ObjectDisposedException.ThrowIf(disposed, this);
-            return graphics = Host is WindowHost window
-                ? new BlitzGraphics(this, window)
+            return graphics = Host is IDisplayHost display
+                ? new BlitzGraphics(this, display)
                 : throw new BlitzRuntimeException("This command needs a window");
         }
     }

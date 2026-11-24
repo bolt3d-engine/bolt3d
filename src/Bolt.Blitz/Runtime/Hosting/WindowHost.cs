@@ -23,7 +23,7 @@ namespace Bolt.Blitz;
 /// <see cref="BlitzEndException"/>) once the window is closed. Input reads in a tight loop ask the window for events at
 /// most once a millisecond and answer from the input model in between. Write and WriteLine only go to
 /// <see cref="Transcript"/> until on-screen text arrives; Input reads a line from the keyboard without drawing it.</summary>
-public sealed class WindowHost : IBlitzHost, IDisposable
+public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
 {
     const int DefaultWidth = 400, DefaultHeight = 300;  // graphics_create: openGraphics(400,300,...)
     const int WaitSliceMs = 10;                         // how long the waiting members sleep between pumps (at most 20)
@@ -127,7 +127,7 @@ public sealed class WindowHost : IBlitzHost, IDisposable
         EndFrame();
         if (window is null)
         {
-            window = new Window(width, height, runtime?.State<AppState>().Title ?? " ", vsync: refreshRate <= 0);
+            window = new Window(width, height, runtime?.State<AppState>().Title ?? " ", vsync: refreshRate <= 0, visible: false);
             shownTitle = window.Title;
             window.Keyboard.KeyPressed += key => OnKey(BlitzInput.ScancodeOf(key), true);
             window.Keyboard.KeyReleased += key => OnKey(BlitzInput.ScancodeOf(key), false);
@@ -140,6 +140,8 @@ public sealed class WindowHost : IBlitzHost, IDisposable
         var scale = window.ContentScale;
         window.SetClientSize(Math.Max(1, (int)MathF.Round(width * scale)), Math.Max(1, (int)MathF.Round(height * scale)));
         window.Center();
+        if (!window.IsVisible)
+            window.IsVisible = true;   // created hidden: shown only at its final size and place
     }
 
     /// <summary>The open frame (begun if none is), drawing into <paramref name="target"/> (null: the window), with no
@@ -442,6 +444,19 @@ public sealed class WindowHost : IBlitzHost, IDisposable
         MouseButton.Middle => 3,
         _ => 0,
     };
+
+    // ----- IDisplayHost -----
+
+    void IDisplayHost.RunStarting(BlitzRuntime run) => RunStarting(run);
+    void IDisplayHost.RunFinishing(bool runFailed) => RunFinishing(runFailed);
+    void IDisplayHost.OpenWindow(int width, int height) => OpenWindow(width, height);
+    Frame IDisplayHost.FrameFor(RenderTarget? target) => FrameFor(target);
+    void IDisplayHost.EndFrame() => EndFrame();
+    void IDisplayHost.PrepareToFree() => PrepareToFree();
+    void IDisplayHost.PresentDisplay(RenderTarget display) => PresentDisplay(display);
+    void IDisplayHost.Pump() => Pump();
+    void IDisplayHost.WaitForTick() => WaitForTick();
+    bool IDisplayHost.FlipFollowsMonitor => FlipFollowsMonitor;
 
     // ----- test hooks -----
 

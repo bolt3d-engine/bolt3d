@@ -47,14 +47,14 @@ public static class GraphicsCommands
         {
             graphics.Open(width, height);
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or OutOfMemoryException)
+        catch (OutOfMemoryException e)   // sizes are checked above; anything else is a bug and must show as one
         {
             throw new BlitzRuntimeException("Unable to set graphics mode", e);
         }
         Host(runtime).Pump();
     }
 
-    static WindowHost Host(BlitzRuntime runtime) => (WindowHost)runtime.Host;   // runtime.Graphics exists only on one
+    static IDisplayHost Host(BlitzRuntime runtime) => (IDisplayHost)runtime.Host;   // runtime.Graphics exists only on one
 
     [BlitzCommand] public static int GraphicsWidth(BlitzRuntime runtime) => G(runtime).Display.Width;
     [BlitzCommand] public static int GraphicsHeight(BlitzRuntime runtime) => G(runtime).Display.Height;

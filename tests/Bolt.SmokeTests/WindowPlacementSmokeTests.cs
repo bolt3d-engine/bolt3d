@@ -34,6 +34,31 @@ public sealed class WindowPlacementSmokeTests(GpuFixture fixture)
         fixture.Window.BeginFrame().Dispose();
     });
 
+    [Fact] public void A_window_created_hidden_shows_when_asked() => Gpu(() => {
+        using var window = new Window(200, 150, "Hidden", vsync: false, visible: false);
+        Assert.False(window.IsVisible);
+        window.SetClientSize(330, 220);   // wide enough for Windows' smallest titled window
+        window.Center();
+        var before = (window.Width, window.Height, window.Placement());
+        window.IsVisible = true;
+        Assert.True(window.IsVisible);
+        Assert.Equal((330, 220, before.Item3), (window.Width, window.Height, window.Placement()));
+        fixture.Window.BeginFrame().Dispose();
+    });
+
+    [Fact] public void ContentScale_checks_the_thread_when_diagnostics_are_on() => Gpu(() => {
+        bool was = Diagnostics.Enabled;
+        Diagnostics.Enabled = true;
+        try
+        {
+            Exception? caught = null;
+            var t = new Thread(() => { try { _ = fixture.Window.ContentScale; } catch (Exception e) { caught = e; } });
+            t.Start(); t.Join();
+            Assert.IsType<InvalidOperationException>(caught);
+        }
+        finally { Diagnostics.Enabled = was; }
+    });
+
     [Fact] public void Placement_calls_on_a_disposed_window_throw() => Gpu(() => {
         var window = new Window(64, 64, "Disposed", vsync: false);
         window.Dispose();

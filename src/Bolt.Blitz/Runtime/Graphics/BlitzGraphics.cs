@@ -15,14 +15,14 @@ public sealed class BlitzGraphics : IDisposable
     internal const int PresentIntervalMs = 16;
 
     readonly BlitzRuntime runtime;
-    readonly WindowHost host;
+    readonly IDisplayHost host;
     readonly List<int> owned = new();               // handles of images and fonts, freed by Graphics
     readonly ushort[] gamma = new ushort[3 * 256];  // gxGraphics::_gammaRamp: red, green, blue
     readonly Stopwatch sinceStart = Stopwatch.StartNew();
     long lastPresentMs = long.MinValue / 2;
     bool disposed;
 
-    internal BlitzGraphics(BlitzRuntime runtime, WindowHost host)
+    internal BlitzGraphics(BlitzRuntime runtime, IDisplayHost host)
     {
         this.runtime = runtime;
         this.host = host;
