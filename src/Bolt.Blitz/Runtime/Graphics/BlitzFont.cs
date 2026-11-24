@@ -49,14 +49,25 @@ internal sealed class BlitzFont : IDisposable
     /// <summary>FontHeight: the cell height in pixels (tmHeight); Print's line height.</summary>
     internal int Height { get; }
 
-    /// <summary>FontWidth: the widest advance of the 256 character codes.</summary>
+    /// <summary>FontWidth: the widest advance of the 256 character codes. Exact for the default font (8). Blitz3D returns
+    /// GDI's tmMaxCharWidth instead, which for TrueType fonts is far wider (Arial 24: 56, ours 21). The closest formula
+    /// found, the head table's bounding-box width (xMax - xMin) scaled to the size and rounded, reproduces 17 of 20 probed
+    /// fonts but not Arial 48 or Tahoma 16/32, where GDI renders at a size one or two pixels per em above the one the
+    /// VDMX rule picks (task D4 report, fix round 1), so the widest advance is kept.</summary>
+
+
     internal int Width { get; }
 
     internal bool Underline { get; }
 
     internal bool IsDisposed { get; private set; }
 
+    /// <summary>Whether Input can type the code: a character from the space on that the font gives a width
+    /// (gxFont::isPrintable is the font's character range; a zero-width code would be typed invisibly).</summary>
+    internal bool IsPrintable(int code) => code is >= 32 and <= 255 && (code == 32 || widths[code] > 0);
+
     /// <summary>The advance of one character code (0-255).</summary>
+
     internal int CharWidth(int code) => widths[code & 0xFF];
 
     /// <summary>StringWidth: the sum of the advances (gxFont::getWidth), each character taken as its low byte.</summary>
@@ -84,11 +95,8 @@ internal sealed class BlitzFont : IDisposable
                 frame.DrawGlyph(font, chars[code], (int)pen + shifts[code], y, color);
             pen += w;
         }
-        if (Underline && pen > x)
-        {
-            var row = y + Math.Min(font.Ascent + 1, Height - 1);
-            frame.DrawRectangle(new Rect(x, row, (float)(pen - x), 1), color);
-        }
+        if (Underline && pen > x)   // GDI's underline (Blitz3D bakes it into the glyphs), as wide as the string
+            frame.DrawRectangle(new Rect(x, y + font.UnderlineTop, (float)(pen - x), font.UnderlineThickness), color);
     }
 
     // ----- loading -----

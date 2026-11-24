@@ -22,7 +22,10 @@ namespace Bolt.Blitz;
 /// (whose key and mouse events go to the input model as they arrive) and ends the program (with
 /// <see cref="BlitzEndException"/>) once the window is closed. Input reads in a tight loop ask the window for events at
 /// most once a millisecond and answer from the input model in between. Print, Write and Input draw on the display
-/// at the text cursor (scrolling it when full) and copy their text to <see cref="Transcript"/>.
+/// at the text cursor (scrolling it when full) and copy their text to <see cref="Transcript"/>. The host's own messages
+/// are printed the same way, into the display, in the default font: "Program has ended" at the text cursor, and the
+/// AppTitle close prompt's question and "Y / N", for which a copy of the display is kept and put back when the answer
+/// is no (Blitz3D shows a message box instead).
 ///
 /// Parts: <see cref="HostInputFeed"/> routes the window's input, <see cref="ClosePrompt"/> is the AppTitle close
 /// prompt, WindowHost.Input.cs is Input's line editor on screen, WindowHost.TestHooks.cs holds the test hooks.</summary>

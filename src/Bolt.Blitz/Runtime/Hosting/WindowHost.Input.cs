@@ -20,7 +20,7 @@ public sealed partial class WindowHost
         int x0 = graphics.CursorX, y = graphics.CursorY, height = font.Height;
         graphics.SaveLine(y, height);
 
-        var editor = new LineEditor(code => code is >= 32 and <= 255);
+        var editor = new LineEditor(font.IsPrintable);
         var repeat = new KeyRepeat();
         var keyTime = clock.ElapsedMilliseconds;
         bool? cursorShown = null;
@@ -31,16 +31,15 @@ public sealed partial class WindowHost
             var under = editor.Cursor < text.Length ? text.Substring(editor.Cursor, 1) : "";
             var cx = (int)Math.Min(int.MaxValue, (long)x0 + font.StringWidth(text[..editor.Cursor]));
             var cw = font.StringWidth(under.Length > 0 ? under : "X");
+            // The whole line is redrawn each time (one quad for its background, then its glyphs): restoring only the
+            // cursor's cell, as bbInput does, would erase the parts of neighbouring glyphs that overhang into it.
+            DrawLine();
             if (on)
             {
                 graphics.FillDisplay(cx, y, cw, height, graphics.ClsColor ^ 0xFFFFFF);
                 graphics.DrawText(graphics.Display, cx, y, under, whole, graphics.ClsColor, font);
             }
-            else
-            {
-                graphics.RestoreLine(cx, y, cw);
-                graphics.DrawText(graphics.Display, cx, y, under, whole, graphics.Color, font);
-            }
+
         }
 
         void DrawLine()

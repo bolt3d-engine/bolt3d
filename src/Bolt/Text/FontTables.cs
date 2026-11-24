@@ -91,23 +91,36 @@ internal static class FontTables
     }
 
     /// <summary>
-    /// The pixels-per-em for a line <paramref name="cellHeight"/> pixels high, as Windows picks it: of the VDMX rows whose
-    /// line fits, those with the tallest line, and of these the smallest size. Without a fitting row, the largest size
-    /// whose line (ascent plus descent, rounded) fits; at least 1.
+    /// The pixels-per-em, ascent and line height for a line asked to be <paramref name="cellHeight"/> pixels high, as
+    /// Windows picks them: of the VDMX rows whose line fits, those with the tallest line, and of these the smallest size;
+    /// the line is then that row's (it can be shorter than asked: Arial asked for 48 gets 47). When the VDMX group stops
+    /// below the cell, or no row fits, the size is the cell scaled by the em over the font's line (rounded, at least 1)
+    /// and the line is the cell. These rules reproduce GDI's tmHeight for every font probed on Windows 11 (Arial,
+    /// Courier New, Verdana, Times New Roman, Tahoma, Consolas, Georgia, Segoe UI).
     /// </summary>
-    internal static (int Ppem, int Ascent) ChooseSize(IReadOnlyList<VdmxEntry> vdmx, LineMetrics line, int cellHeight)
+    internal static (int Ppem, int Ascent, int Height) ChooseSize(IReadOnlyList<VdmxEntry> vdmx, LineMetrics line, int cellHeight)
     {
         VdmxEntry? best = null;
+        int tallest = 0;
         foreach (var row in vdmx)
         {
+            tallest = Math.Max(tallest, row.Height);
             if (row.Ppem <= 0 || row.Height > cellHeight) continue;
             if (best is not { } b || row.Height > b.Height || (row.Height == b.Height && row.Ppem < b.Ppem)) best = row;
         }
-        if (best is { } chosen) return (chosen.Ppem, chosen.YMax);
+        if (best is { } chosen && cellHeight <= tallest) return (chosen.Ppem, chosen.YMax, chosen.Height);
         int total = line.Ascent + line.Descent;
-        int ppem = Math.Max(1, (int)Math.Floor((double)cellHeight * line.UnitsPerEm / total));
-        while (ppem > 1 && Math.Round((double)ppem * total / line.UnitsPerEm) > cellHeight) ppem--;
-        return (ppem, (int)Math.Round((double)ppem * line.Ascent / line.UnitsPerEm));
+        int ppem = (int)Math.Clamp(Math.Round((double)cellHeight * line.UnitsPerEm / total), 1, 4096);
+        return (ppem, (int)Math.Round((double)ppem * line.Ascent / line.UnitsPerEm), cellHeight);
+    }
+
+    /// <summary>The underline's position (top of the line, negative = below the baseline) and thickness in font units,
+    /// from the post table, or null without one.</summary>
+    internal static (int Position, int Thickness)? ReadUnderline(byte[] data, long face)
+    {
+        if (Find(data, face, "post") is not { Length: >= 12 } post) return null;
+        return (BinaryPrimitives.ReadInt16BigEndian(data.AsSpan(post.Offset + 8)),
+            BinaryPrimitives.ReadInt16BigEndian(data.AsSpan(post.Offset + 10)));
     }
 
     /// <summary>The hdmx record for <paramref name="ppem"/>: one whole-pixel advance per glyph index, or null when the face

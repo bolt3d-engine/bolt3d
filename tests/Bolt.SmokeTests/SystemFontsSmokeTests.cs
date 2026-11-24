@@ -63,6 +63,39 @@ public sealed class SystemFontsSmokeTests(GpuFixture fixture, ITestOutputHelper 
         Assert.Equal(12, font.GetMetrics('€').Advance);
     });
 
+    /// <summary>GDI's line heights (tmHeight) for cells asked by height, as Blitz3D 1.98 reports them: the VDMX row's line
+    /// (Arial 48 -> 47, Georgia 22 -> 21, Segoe UI 18 -> 17); a font without VDMX (Consolas) keeps the cell and is sized
+    /// at the rounded em (14 -> 12 pixels per em).</summary>
+    [Theory]
+    [InlineData("Arial", 48, 47)]
+    [InlineData("Arial", 24, 24)]
+    [InlineData("Georgia", 22, 21)]
+    [InlineData("Segoe UI", 18, 17)]
+    [InlineData("Consolas", 14, 14)]
+    [InlineData("Consolas", 28, 28)]
+    public void Line_heights_by_cell_match_windows(string family, int cell, int expected) => Gpu(() =>
+    {
+        using var font = Font.LoadSystemForCellHeight(family, cell);
+        if (font is null) return;   // not installed here
+        Assert.Equal(expected, font.CellHeight);
+        if (family == "Consolas") Assert.Equal(cell == 14 ? 12 : 24, font.Size);
+    });
+
+    /// <summary>Underline rows as GDI draws them for CreateFont(cell, ..., underline) (Blitz3D 1.98, LoadFont with
+    /// underline: the rows lit under a string of spaces).</summary>
+    [Theory]
+    [InlineData("Arial", 24, 21, 2)]
+    [InlineData("Arial", 12, 10, 1)]
+    [InlineData("Verdana", 64, 57, 3)]
+    [InlineData("Times New Roman", 40, 36, 2)]
+    [InlineData("Courier New", 16, 15, 1)]
+    public void Underlines_sit_where_windows_puts_them(string family, int cell, int top, int thickness) => Gpu(() =>
+    {
+        using var font = Font.LoadSystemForCellHeight(family, cell);
+        if (font is null) return;   // not installed here
+        Assert.Equal((top, thickness), (font.UnderlineTop, font.UnderlineThickness));
+    });
+
     /// <summary>The Courier bitmap font of Windows (coure.fon): 13 pixels high, every character 8 wide.</summary>
     [Fact]
     public void The_windows_courier_bitmap_font_loads() => Gpu(() =>
@@ -73,6 +106,7 @@ public sealed class SystemFontsSmokeTests(GpuFixture fixture, ITestOutputHelper 
         Assert.Equal(13, font.CellHeight);
         Assert.Equal(8, font.GetMetrics('W').Advance);
         Assert.Equal(8, font.GetMetrics('i').Advance);
+        Assert.Equal((12, 1), (font.UnderlineTop, font.UnderlineThickness));   // the row under the baseline (ascent 11)
         using var rt = RenderTarget.Create(32, 16);
         using (var f = w.BeginFrame(Color.Black))
         {

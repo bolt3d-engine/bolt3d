@@ -269,8 +269,11 @@ public sealed class BlitzGraphics : IDisposable
         defaultFont?.Dispose();
     }
 
+    /// <summary>Frees the text scratch targets; the open frame first sends what it drew (a pending quad may sample them).</summary>
     void FreeScratch()
     {
+        if (scrollSpare is not null || lineCopy is not null)
+            host.PrepareToFree();
         scrollSpare?.Dispose();
         lineCopy?.Dispose();
         scrollSpare = lineCopy = null;
@@ -354,8 +357,13 @@ public sealed class BlitzGraphics : IDisposable
         var surface = Display.Surface;
         if (lineCopy is null || lineCopy.Width != surface.Width || lineCopy.Height != height)
         {
-            lineCopy?.Dispose();
+            if (lineCopy is not null)
+            {
+                host.PrepareToFree();   // the last line drawn may still be a pending quad sampling it
+                lineCopy.Dispose();
+            }
             lineCopy = RenderTarget.Create(surface.Width, height);
+
         }
         surface.SyncGpu();
         var f = host.FrameFor(lineCopy);

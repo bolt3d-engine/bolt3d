@@ -24,16 +24,25 @@ public class FontPixelGridTests : IDisposable
     public void The_tallest_fitting_vdmx_line_wins_and_on_a_tie_the_smallest_size()
     {
         FontTables.VdmxEntry[] rows = [new(11, 10, -4), new(12, 11, -5), new(13, 12, -4), new(14, 12, -4), new(15, 13, -4)];
-        Assert.Equal((12, 11), FontTables.ChooseSize(rows, Line, 16));   // heights 14,16,16,16,17: 12 is the smallest of the 16s
-        Assert.Equal((11, 10), FontTables.ChooseSize(rows, Line, 15));
+        Assert.Equal((12, 11, 16), FontTables.ChooseSize(rows, Line, 16));   // heights 14,16,16,16,17: 12 is the smallest of the 16s
+        Assert.Equal((11, 10, 14), FontTables.ChooseSize(rows, Line, 15));   // the line is the row's: 14, not 15
+    }
+
+    [Fact]
+    public void A_cell_taller_than_every_vdmx_row_uses_the_line_metrics()
+    {
+        FontTables.VdmxEntry[] rows = [new(11, 10, -4), new(12, 11, -5)];   // the group ends at 16 pixels
+        var (ppem, _, height) = FontTables.ChooseSize(rows, Line, 48);
+        Assert.Equal(43, ppem);      // 48 * 2048 / 2288 = 42.97, rounded
+        Assert.Equal(48, height);
     }
 
     [Fact]
     public void Without_a_fitting_vdmx_row_the_size_comes_from_the_line_metrics()
     {
         // 24 px of a 2288-unit line in a 2048-unit em: 21.48 -> 21, whose line rounds to 23 <= 24.
-        Assert.Equal(21, FontTables.ChooseSize([], Line, 24).Ppem);
-        Assert.Equal(19, FontTables.ChooseSize([], Line, 24).Ascent);
+        // 24 px of a 2288-unit line in a 2048-unit em: 21.48, rounded (Windows does this for Consolas, which has no VDMX).
+        Assert.Equal((21, 19, 24), FontTables.ChooseSize([], Line, 24));
         Assert.Equal(1, FontTables.ChooseSize([], Line, 1).Ppem);
         Assert.Equal(21, FontTables.ChooseSize([new(30, 40, -10)], Line, 24).Ppem);   // the row is too tall
     }
@@ -167,6 +176,19 @@ public class FontPixelGridTests : IDisposable
         Assert.Equal('B', face.DefaultChar);
         Assert.Empty(BitmapFontReader.Read([1, 2, 3]));
         Assert.Empty(BitmapFontReader.Read(Fnt()[..120]));   // truncated: nothing, no exception
+    }
+
+    [Fact]
+    public void A_small_fnt_claiming_huge_glyphs_is_refused_before_allocating()
+    {
+        var f = new byte[148 + 256 * 6];
+        BinaryPrimitives.WriteUInt16LittleEndian(f, 0x300);
+        BinaryPrimitives.WriteUInt16LittleEndian(f.AsSpan(88), 1000);   // 1000 pixels high
+        f[95] = 0; f[96] = 255;
+        for (int i = 0; i < 256; i++) BinaryPrimitives.WriteUInt16LittleEndian(f.AsSpan(148 + i * 6), 1000);   // 1000 wide
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Null(BitmapFontReader.ReadFnt(f));
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 1 << 20, "allocated a megabyte or more");
     }
 
     [Fact]
