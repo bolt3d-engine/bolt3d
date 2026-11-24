@@ -1,0 +1,21 @@
+# The 2D examples bundled with Blitz3D 1.98 that real Blitz3D refuses to compile (blitzcc -c, run on each by hand).
+# Name | Blitz3D 1.98: line:column message | Bolt: line:column message
+# Bolt must fail on the same line; its message and column are recorded as they are (where they differ from Blitz3D's,
+# the wording is a known difference, not changed in this milestone).
+Delete | 9:1 'Next' without 'For' | 9:1 Expecting 'EndIf'
+DeleteNetPlayer | 8:1 'Else' without 'If' | 8:1 'Else' without 'If'
+Each | 3:1 Type "chair" not found | 3:5 Type "chair" not found
+FilePos | 17:12 Mismatched brackets | 17:46 Expecting ')'
+Global | 2:1 Type "cursor" not found | 2:1 Type "cursor" not found
+Include | 5:29 Unable to open include file | 5:1 Unable to open include file 'include_globals.bb'
+JoyUDir | 2:1 Expecting end-of-file | 2:1 Expecting end-of-file
+OpenFile | 16:12 Mismatched brackets | 16:46 Expecting ')'
+PokeInt | 14:1 Function 'pint' not found | 14:1 Function 'pint' not found
+ResumeChannel | 7:1 Expecting 'Until' or 'Forever' | 7:1 Expecting 'Until' or 'Forever'
+Rnd | 2:1 Variable type mismatch | 2:1 Variable type mismatch
+SaveImage | 10:26 Expecting ')' | 10:26 Expecting ')'
+SeekFile | 16:12 Mismatched brackets | 16:46 Expecting ')'
+SendNetMsg | 44:7 Expecting 'EndIf' | 44:7 Expecting 'EndIf'
+String | 2:1 Expecting end-of-file | 2:1 Expecting end-of-file
+TCPTimeouts | 1:6 Expecting identifier | 1:6 Expecting identifier
+Trim | 2:49 Expecting end-of-file | 2:49 Expecting end-of-file
