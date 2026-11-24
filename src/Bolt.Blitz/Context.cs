@@ -73,14 +73,25 @@ public sealed class Context
 
     public bool IsFunctionScope { get; }
 
-    int loops;
+    // The break labels of the loops whose bodies are being built, innermost on top.
+    readonly Stack<LabelTarget> breaks = new();
 
     /// <summary>True while a loop body (While, Repeat, For, For Each) of this scope is being built: Exit is allowed there.</summary>
-    public bool InLoop => loops > 0;
+    public bool InLoop => breaks.Count > 0;
 
-    public void EnterLoop() => loops++;
+    /// <summary>Starts building a loop body; returns the loop's break label, which the loop places after its end and
+    /// Exit jumps to (stmtnode.cpp sem_brk).</summary>
+    public LabelTarget EnterLoop()
+    {
+        var label = Ex.Label("break");
+        breaks.Push(label);
+        return label;
+    }
 
-    public void LeaveLoop() => loops--;
+    public void LeaveLoop() => breaks.Pop();
+
+    /// <summary>The break label of the innermost loop being built (only while <see cref="InLoop"/>).</summary>
+    internal LabelTarget Break => breaks.Peek();
 
     public Context CreateFunctionScope() => new(program);
 
@@ -202,7 +213,19 @@ public sealed class Context
         program.statementPositions.Add(statement.Position);
         var body = statement.Build(this).Expression;
         if (body is DefaultExpression && body.Type == typeof(void)) return body;
-        return Ex.Block(typeof(void), Ex.Assign(Ex.Field(null, ProgramState.StatementField), Ex.Constant(id)), body);
+        return Ex.Block(typeof(void), StoreStatement(id), body);
+    }
+
+    static Ex StoreStatement(int id) => Ex.Assign(Ex.Field(null, ProgramState.StatementField), Ex.Constant(id));
+
+    /// <summary>The store of a new statement id for <paramref name="position"/>: a loop puts it where its own code runs
+    /// again after its body (before Wend's condition, Until's condition, Next's step and limit), so that a runtime error
+    /// there reports that line, as Blitz3D's debug() calls at wendPos, untilPos and nextPos do (stmtnode.cpp).</summary>
+    internal Ex StatementAt(SourcePosition position)
+    {
+        var id = program.statementPositions.Count;
+        program.statementPositions.Add(position);
+        return StoreStatement(id);
     }
 
     /// <summary>The position of each statement, by id.</summary>

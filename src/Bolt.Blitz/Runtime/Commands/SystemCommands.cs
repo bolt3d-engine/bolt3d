@@ -72,6 +72,9 @@ public static class SystemCommands
         app.ClosePrompt = close_prompt;
     }
 
+    /// <summary>Stops the program; Run then ends normally and tells the host it ended by End.</summary>
+    [BlitzCommand] public static void End(BlitzRuntime runtime) => throw new BlitzEndSignal();
+
     [BlitzCommand] public static void RuntimeError(BlitzRuntime runtime, string message) =>
         throw new BlitzRuntimeException(message.Length > 255 ? message[..255] : message);
 

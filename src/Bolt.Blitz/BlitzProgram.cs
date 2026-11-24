@@ -50,7 +50,7 @@ public sealed class BlitzProgram
 
     /// <summary>Runs the program on the options' host (a <see cref="ConsoleHost"/> when none) until it ends. A runtime
     /// error is thrown as <see cref="BlitzRuntimeException"/> with the file and line of the failing statement. The host's
-    /// ProgramEnded is called once, also after an error, and then the run's <see cref="BlitzRuntime"/> is disposed (open
+    /// ProgramEnded is called once (with true when the End command stopped the program), also after an error, and then the run's <see cref="BlitzRuntime"/> is disposed (open
     /// files and handles are released); neither replaces the program's own error. Only one Blitz program runs at a time
     /// per process; running a second while one runs throws <see cref="InvalidOperationException"/>.</summary>
     public void Run()
@@ -63,11 +63,17 @@ public sealed class BlitzProgram
             throw new InvalidOperationException("A Blitz program is already running in this process; only one runs at a time.");
         }
         var failed = true;
+        var byEnd = false;
         try
         {
             ProgramState.Statement = -1;
             using (BlitzRuntime.Enter(runtime))
                 compiled.Main();
+            failed = false;
+        }
+        catch (BlitzEndSignal)
+        {
+            byEnd = true;
             failed = false;
         }
         catch (BlitzRuntimeException e) when (e.Position is null)
@@ -82,15 +88,15 @@ public sealed class BlitzProgram
         finally
         {
             ProgramState.Runtime = null;
-            End(host, runtime, failed);
+            End(host, runtime, failed, byEnd);
         }
     }
 
     /// <summary>Tells the host and releases the run. After a failed run their own exceptions are dropped, so that the
     /// program's error is the one reported.</summary>
-    static void End(IBlitzHost host, BlitzRuntime runtime, bool failed)
+    static void End(IBlitzHost host, BlitzRuntime runtime, bool failed, bool byEnd)
     {
-        try { host.ProgramEnded(false); }
+        try { host.ProgramEnded(byEnd); }
         catch when (failed) { }
         finally
         {

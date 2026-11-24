@@ -178,8 +178,8 @@ public class ExpressionTests
     }
 
     [Theory]
-    [InlineData("If 1 Then Print 1", "If", 1, 1)]
-    [InlineData("Print 1\n  While 0 : Wend", "While", 2, 3)]
+    [InlineData("If 1 Then Dim a(3)", "Dim", 1, 11)]
+    [InlineData("Print 1\n  While 0 : Restore : Wend", "Restore", 2, 13)]
     [InlineData("Global g = 1", "Global", 1, 1)]
     [InlineData("Dim a(3)", "Dim", 1, 1)]
     [InlineData("Print 1\nFunction F()\nEnd Function", "Function", 2, 1)]
