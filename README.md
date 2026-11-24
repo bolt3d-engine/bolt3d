@@ -3,7 +3,7 @@
 Bolt is a .NET game engine meant to be as easy as Raylib for 2D, with an equally easy 3D world on top, usable directly from C#.
 The same engine is the base for a Blitz3D compiler whose Blitz BASIC programs run on it.
 
-Status: Milestone 0, Windows only.
+Status: Milestone 1 (Blitz 2D programs run), Windows only.
 
 ## Hello window
 
@@ -39,43 +39,70 @@ compiler (see the environment variables below). `Bolt.Blitz.SmokeTests` run Blit
 `WindowHost`); with `BOLT_ORACLE=1` the programs that print what they read back are also run on real Blitz3D and their
 outputs compared.
 
-## Checking against real Blitz3D
+## Blitz BASIC on Bolt
 
-A Blitz3D 1.98 installation in `Original/Blitz3D` (git-ignored; or any folder named by the environment variable
-`BOLT_BLITZ3D`) serves as an oracle for what a program prints. It has no standard output, so the oracle rewrites
-`Print`, `Write` and `Input` to write to files, runs `blitzcc.exe` and returns the text:
+Bolt can run programs written for Blitz3D, a BASIC for games from the early 2000s. The compiler in `src/Bolt.Blitz`
+reads Blitz BASIC source and turns it into .NET code (expression trees) that runs at once, and the runtime puts the
+program's window, drawing, text and input on the Bolt engine.
+
+**What runs today:** the whole language (types, arrays, functions, `Goto`/`Gosub`, `Data`, banks, files, strings and
+maths), the whole 2D command set (display and buffers, pixel-exact shapes, text and fonts with on-screen `Print` and
+`Input`, images, masks and animation frames, pixel access, collisions, keyboard and mouse), and debug mode (runtime
+error lines, array bounds checks, a console debugger). All 25 basic tutorials bundled with Blitz3D run unchanged.
+**What does not yet:** 3D, audio and networking. Programs that use them still compile, and stop with a clear message
+(`Command 'CreateCamera' is not implemented yet`) at the first such call. The few other commands still missing are
+listed in [`docs/reports/command-coverage.md`](docs/reports/command-coverage.md).
+
+### Running a program
 
 ```
-dotnet run --project tools/BlitzOracle -- program.bb [input.txt]
+dotnet run --project tools/Bolt.Cli -- run samples/blitz/bounce.bb
 ```
 
-It exits with 1 and prints Blitz3D's message on a compile error, on a runtime error dialog, or after a 20 s timeout.
-The oracle only ever terminates processes it started itself, never others by name or window title.
+A program runs in its own folder, so it finds the files beside it. The `bolt` tool and its options (release mode, the
+debugger) are described in [`docs/bolt-cli.md`](docs/bolt-cli.md). Two demo programs written for this project are in
+`samples/blitz/`: `bounce.bb` (shapes, colours, text and timing) and `sprites.bb` (a tiled background, an animated
+sprite following the mouse, masks, pixel-exact collisions, a loaded font). Esc quits both.
 
-Programs run from a fresh temporary directory (removed afterwards; leftovers older than a day are swept at the next run), so a
-relative `Include` file is not found there: put everything in one source text. The oracle always runs Blitz3D's release build
-(no debugger): what the debug build adds (array bounds errors, runtime error lines, `Stop`) cannot be compared, so those
-expectations in `Bolt.Blitz.Tests` come from the Blitz3D source and the manual, and probes of evaluation order run the Bolt
-side with `debug: false`.
+### Running the Blitz3D tutorials
 
-### Environment variables of the compiler tests
+The tutorials, like every other program bundled with Blitz3D, come from the open-source Blitz3D repository at a pinned
+commit. The tests fetch it once into `%LOCALAPPDATA%/Bolt/corpus/<commit>` (or use the folder named by
+`BOLT_CORPUS_DIR`). Run one from there, for example:
 
-`dotnet test tests/Bolt.Blitz.Tests` is the compiler's test suite. It touches no real Blitz3D unless asked:
+```
+dotnet run --project tools/Bolt.Cli -- run "%LOCALAPPDATA%/Bolt/corpus/6beb288cb5962393684a59a4a44ac11524894939/_release/tutorials/basic_tuts/counter.bb"
+```
+
+`dotnet test tests/Bolt.Blitz.SmokeTests --filter "FullyQualifiedName~TutorialTests"` runs all 25 in windows, with
+the keys, clicks and answers they wait for typed in by the test, in about ten seconds.
+
+### How correctness is checked
+
+Blitz3D's behaviour is the reference: a real Blitz3D 1.98 installation (in `Original/Blitz3D`, git-ignored) runs the
+same test programs as Bolt, through the oracle tool (`dotnet run --project tools/BlitzOracle -- program.bb
+[input.txt]`), and the outputs, including pixels read back and text metrics, must be equal. Without the switches below
+the tests run on Bolt alone, against outputs recorded from Blitz3D.
 
 | Variable | Effect |
 |---|---|
-| `BOLT_ORACLE=1` | The conformance tests (`Conformance/*Tests.cs`) also run every program on real Blitz3D and fail when the output differs, and the tests in `Oracle/OracleTests.cs` run. Without it the conformance tests run on Bolt only, with no comparison at all, and the oracle tests are reported as skipped (they start `blitzcc`, open its "Error!" dialog and touch font smoothing). With it, a missing Blitz3D fails the comparing tests; only `OracleTests` skip when Blitz3D is not installed. A full comparison run takes a few minutes: `BOLT_ORACLE=1 dotnet test tests/Bolt.Blitz.Tests --filter "FullyQualifiedName~Conformance\|FullyQualifiedName~Oracle"` |
-| `BOLT_BLITZ3D` | The Blitz3D folder, instead of `Original/Blitz3D` found above the current directory |
-| `BOLT_RELEASE=1` | Compile every conformance program in release mode: shows that debug mode changes no output (the tests of debug-only checks then fail, as expected) |
-| `BOLT_CORPUS_DIR` | The unpacked Blitz3D repository (commit pinned in `Corpus.cs`), instead of the copy fetched into `%LOCALAPPDATA%/Bolt/corpus` |
-| `BOLT_WRITE_CORPUS_REPORT=1` | Writes `docs/reports/corpus-parse.md`, `corpus-compile.md` and `command-coverage.md` into the repository (otherwise the parse and compile reports go next to the test assembly) |
-| `BOLT_WRITE_COMMAND_TABLE=1` | Regenerates `src/Bolt.Blitz/Commands/blitz3d-commands.txt` from the corpus |
+| `BOLT_ORACLE=1` | Also run the conformance programs (`Bolt.Blitz.Tests`) and the drawing, text, image and pixel programs (`Bolt.Blitz.SmokeTests`) on real Blitz3D and compare |
+| `BOLT_BLITZ3D` | The Blitz3D folder, instead of `Original/Blitz3D` |
+| `BOLT_RECORD_ORACLE=1` | Rewrite the recorded Blitz3D outputs of the smoke tests from the oracle |
+| `BOLT_RELEASE=1` | Compile every conformance program in release mode (shows debug mode changes no output) |
+| `BOLT_CORPUS_DIR` | The unpacked Blitz3D repository, instead of the copy fetched into `%LOCALAPPDATA%/Bolt/corpus` |
+| `BOLT_WRITE_CORPUS_REPORT=1` | Rewrite the reports in `docs/reports/` (`dotnet test tests/Bolt.Blitz.Tests`) |
+| `BOLT_WRITE_COMMAND_TABLE=1` | Regenerate `src/Bolt.Blitz/Commands/blitz3d-commands.txt` from the corpus |
+| `BOLT_PERF_TESTS=1` | Run the speed measurements, which are skipped otherwise |
 
-The two `BOLT_WRITE_*` tests are reported as skipped unless their variable is set.
+The oracle only ever ends processes it started itself, restores Windows font smoothing after a graphics program, and
+is only sent graphics programs that open a window (`Graphics w,h,0,2`): in mode 0 Blitz3D goes fullscreen.
 
-Files pulled in with `Include` are not rewritten, so a `Print` inside one still opens a window. The program is sent to Blitz3D as Latin-1 (one byte per character), and its output is read back the same way.
+### Reports and designs
 
-Blitz3D switches Windows font smoothing off while a graphics program runs, so after every run the oracle puts that setting back if it changed (it never writes the registry).
+- `docs/reports/`: command coverage (by category, and the commands still missing), how much of the bundled corpus
+  parses and compiles, speed and sprite-batching measurements.
+- `docs/superpowers/specs/`: the designs; `docs/superpowers/plans/`: the plans each milestone was built from.
 
 ## System fonts
 

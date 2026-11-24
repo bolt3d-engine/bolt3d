@@ -6,6 +6,36 @@ Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`.
 - Implemented: 240
 - Commands used by at least one bundled program: 347, of which implemented: 138
 
+## By category
+
+By the bbruntime file that declares each command: 3D is bbblitz3d.cpp, audio bbaudio.cpp, networking
+bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
+
+| Category | Commands | Implemented | Missing |
+|---|---:|---:|---:|
+| Language runtime and 2D | 251 | 240 | 11 |
+| 3D | 234 | 0 | 234 |
+| Audio | 17 | 0 | 17 |
+| Networking | 34 | 0 | 34 |
+
+## Missing outside 3D, audio and networking
+
+11 commands (Graphics3D is declared in bbgraphics.cpp but opens a 3D display):
+
+- CallDLL (bbbank.cpp, used by 0 programs)
+- CloseMovie (bbgraphics.cpp, used by 0 programs)
+- DirectInputEnabled (bbinput.cpp, used by 0 programs)
+- DrawMovie (bbgraphics.cpp, used by 0 programs)
+- EnableDirectInput (bbinput.cpp, used by 0 programs)
+- Graphics3D (bbgraphics.cpp, used by 291 programs)
+- MovieHeight (bbgraphics.cpp, used by 0 programs)
+- MoviePlaying (bbgraphics.cpp, used by 0 programs)
+- MovieWidth (bbgraphics.cpp, used by 0 programs)
+- OpenMovie (bbgraphics.cpp, used by 0 programs)
+- RuntimeStats (basic.cpp, used by 0 programs)
+
+## Every command
+
 | Command | Module | Implemented | Programs using it |
 |---|---|---|---:|
 | End | bbruntime.cpp | yes | 295 |

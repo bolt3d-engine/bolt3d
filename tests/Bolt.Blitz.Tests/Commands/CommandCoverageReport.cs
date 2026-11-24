@@ -29,7 +29,20 @@ public partial class CommandCoverageReport
     /// although no command class declares them.</summary>
     static readonly string[] CompilerCommands = ["Stop"];
 
-    sealed record Row(string Name, string Module, bool Done, int Uses);
+    sealed record Row(string Name, string Module, bool Done, int Uses)
+    {
+        /// <summary>The part of Blitz3D the command belongs to, by the bbruntime file that declares it.</summary>
+        public string Category => Module switch
+        {
+            "bbblitz3d.cpp" => Category3D,
+            "bbaudio.cpp" => CategoryAudio,
+            "bbsockets.cpp" or "multiplay.cpp" => CategoryNetwork,
+            _ => CategoryCore,
+        };
+    }
+
+    const string CategoryCore = "Language runtime and 2D", Category3D = "3D", CategoryAudio = "Audio", CategoryNetwork = "Networking";
+    static readonly string[] Categories = [CategoryCore, Category3D, CategoryAudio, CategoryNetwork];
 
     static List<Row> Rows()
     {
@@ -55,6 +68,12 @@ public partial class CommandCoverageReport
         Assert.True(rows.Single(r => r.Name.Equals("Print", StringComparison.OrdinalIgnoreCase)).Done);
         Assert.All(rows.Where(r => r.Uses > 0), r => Assert.NotEqual("?", r.Module));
         Assert.Contains(rows, r => !r.Done); // the table lists commands of the 3D and sound parts, not implemented yet
+        // Outside 3D, audio and networking only these are missing (milestone 1 done): Graphics3D, the six movie
+        // commands, EnableDirectInput, DirectInputEnabled, CallDLL and RuntimeStats.
+        Assert.Equal(
+            ["CallDLL", "CloseMovie", "DirectInputEnabled", "DrawMovie", "EnableDirectInput", "Graphics3D", "MovieHeight",
+             "MoviePlaying", "MovieWidth", "OpenMovie", "RuntimeStats"],
+            rows.Where(r => r.Category == CategoryCore && !r.Done).Select(r => r.Name).Order(StringComparer.OrdinalIgnoreCase));
     }
 
     /// <summary>Writes docs/reports/command-coverage.md: every Blitz3D command, the bbruntime file that declares it, whether
@@ -71,6 +90,28 @@ public partial class CommandCoverageReport
         sb.AppendLine($"- Commands in the runtime table: {rows.Count}");
         sb.AppendLine($"- Implemented: {rows.Count(r => r.Done)}");
         sb.AppendLine($"- Commands used by at least one bundled program: {used.Count}, of which implemented: {used.Count(r => r.Done)}").AppendLine();
+
+        sb.AppendLine("## By category").AppendLine();
+        sb.AppendLine("By the bbruntime file that declares each command: 3D is bbblitz3d.cpp, audio bbaudio.cpp, networking")
+          .AppendLine("bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.").AppendLine();
+        sb.AppendLine("| Category | Commands | Implemented | Missing |").AppendLine("|---|---:|---:|---:|");
+        foreach (var category in Categories)
+        {
+            var inCategory = rows.Where(r => r.Category == category).ToList();
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"| {category} | {inCategory.Count} | {inCategory.Count(r => r.Done)} | {inCategory.Count(r => !r.Done)} |"));
+        }
+        sb.AppendLine();
+
+        var missingCore = rows.Where(r => r.Category == CategoryCore && !r.Done)
+            .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        sb.AppendLine("## Missing outside 3D, audio and networking").AppendLine();
+        sb.AppendLine($"{missingCore.Count} commands (Graphics3D is declared in bbgraphics.cpp but opens a 3D display):").AppendLine();
+        foreach (var r in missingCore)
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"- {r.Name} ({r.Module}, used by {r.Uses} programs)"));
+        sb.AppendLine();
+
+        sb.AppendLine("## Every command").AppendLine();
         sb.AppendLine("| Command | Module | Implemented | Programs using it |").AppendLine("|---|---|---|---:|");
         foreach (var r in rows)
             sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"| {r.Name} | {r.Module} | {(r.Done ? "yes" : "no")} | {r.Uses} |"));

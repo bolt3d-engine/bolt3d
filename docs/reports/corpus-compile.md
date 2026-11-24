@@ -6,22 +6,22 @@ Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`; 347 `.bb` files.
 
 - Programs compiled: 325 of 328 loaded directly (19 more files compiled as Includes of those programs)
 - Failures: 3
-- Total compile time (all direct loads, after an untimed warm-up): 4.97 s
+- Total compile time (all direct loads, after an untimed warm-up): 3.53 s
 
 ## Ten slowest programs
 
 | File | Time (ms) | Size (bytes) |
 |---|---:|---:|
-| _release/Games/wing_ring/wing_ring.bb | 858 | 48968 |
-| _release/Games/TunnelRun/tr.bb | 547 | 20257 |
-| _release/samples/mak/insectoids/insectoids.bb | 242 | 12390 |
-| _release/Games/bb3d_asteroids/EdzUpAsteroids.bb | 240 | 22706 |
-| _release/help/commands/3d_examples/BrushTexture.bb | 186 | 721 |
-| _release/samples/RobHutchinson/SkyPlateau/SkyPlateau.bb | 94 | 18681 |
-| _release/help/commands/3d_examples/BrushBlend.bb | 87 | 227 |
-| _release/samples/Skully/flares/flares.bb | 85 | 12425 |
-| _release/help/commands/3d_examples/CreateTexture.bb | 82 | 1117 |
-| _release/help/commands/3d_examples/CreateSphere.bb | 76 | 277 |
+| _release/Games/wing_ring/wing_ring.bb | 527 | 48968 |
+| _release/Games/TunnelRun/tr.bb | 299 | 20257 |
+| _release/Games/bb3d_asteroids/EdzUpAsteroids.bb | 144 | 22706 |
+| _release/help/commands/3d_examples/AddAnimSeq.bb | 136 | 1137 |
+| _release/samples/mak/insectoids/insectoids.bb | 67 | 12390 |
+| _release/samples/RobHutchinson/SkyPlateau/SkyPlateau.bb | 59 | 18681 |
+| _release/samples/RobHutchinson/BloxAndSpheres/blox&spheres.bb | 59 | 12989 |
+| _release/samples/mak/castle/castle.bb | 55 | 10044 |
+| _release/samples/Skully/flares/flares.bb | 52 | 12425 |
+| _release/samples/Richard_Betson/orbit_nebula_source/orbit.bb | 47 | 11666 |
 
 ## Bodies over 2,000 statements
 

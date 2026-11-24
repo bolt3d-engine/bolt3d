@@ -9,17 +9,17 @@ Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`; 347 `.bb` files.
 - Files included by some other corpus file: 20
 - Included files that no bound program reached, so loaded on their own: 1 (_release/samples/RobHutchinson/CraftFlare/start.bb)
 - Failures: 3
-- Total time (load + bind of all direct loads, after an untimed warm-up): 5.98 s
+- Total time (load + bind of all direct loads, after an untimed warm-up): 3.31 s
 
 ## Five slowest files
 
 | File | Time (ms) | Size (bytes) |
 |---|---:|---:|
-| _release/Games/wing_ring/wing_ring.bb | 829 | 48968 |
-| _release/samples/birdie/Brush Tiles/tt.bb | 457 | 7605 |
-| _release/Games/TunnelRun/tr.bb | 353 | 20257 |
-| _release/Games/bb3d_asteroids/EdzUpAsteroids.bb | 229 | 22706 |
-| _release/samples/Richard_Betson/Binary_Cage_12/Binary_Cage_12.bb | 220 | 3096 |
+| _release/Games/wing_ring/wing_ring.bb | 348 | 48968 |
+| _release/Games/TunnelRun/tr.bb | 242 | 20257 |
+| _release/samples/Richard_Betson/Power_fountain_b/power_fountian_b.bb | 179 | 5238 |
+| _release/samples/mak/driver/driver.bb | 133 | 3067 |
+| _release/samples/RobHutchinson/WingPilot/WingPilotV0_01.bb | 132 | 18994 |
 
 ## Remaining failures
 
