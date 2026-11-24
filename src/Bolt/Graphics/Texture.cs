@@ -78,7 +78,8 @@ public sealed class Texture : GraphicsResource
         }
     }
 
-    /// <summary>The largest width or height a texture (or render target) can have on this GPU.</summary>
+    /// <summary>The largest width or height a texture (or render target) can have on this GPU. Needs a graphics device, so
+    /// a <see cref="Window"/> must have been created first (else <see cref="InvalidOperationException"/>), and the graphics thread.</summary>
     public static int MaxSize
     {
         get
@@ -105,7 +106,8 @@ public sealed class Texture : GraphicsResource
     /// <summary>
     /// The width and height a BMP, PNG or JPG file declares in its header, read without decoding the pixels (so it is
     /// cheap whatever size the header claims). Throws <see cref="FileNotFoundException"/> for a missing file and
-    /// <see cref="InvalidDataException"/> when the header is not one of those formats.
+    /// <see cref="InvalidDataException"/> when the header is not one of those formats. A file that may not be read
+    /// throws <see cref="UnauthorizedAccessException"/> (and other I/O trouble <see cref="IOException"/>), not <see cref="InvalidDataException"/>.
     /// </summary>
     public static (int Width, int Height) ReadSize(string path)
     {
@@ -116,7 +118,7 @@ public sealed class Texture : GraphicsResource
             using var stream = File.OpenRead(fullPath);
             info = ImageInfo.FromStream(stream);
         }
-        catch (Exception e) when (e is not (IOException or OutOfMemoryException))
+        catch (Exception e) when (e is not (IOException or UnauthorizedAccessException or OutOfMemoryException))
         {
             throw new InvalidDataException(NotDecodable(path), e);
         }
@@ -128,7 +130,7 @@ public sealed class Texture : GraphicsResource
     /// <summary>
     /// Decodes a BMP, PNG or JPG file into pixels, top row first, without making a texture (no window needed): for
     /// programs that work on the pixels first. Throws <see cref="FileNotFoundException"/> for a missing file and
-    /// <see cref="InvalidDataException"/> for one that cannot be decoded, as <see cref="Load"/> does. No size limit beyond
+    /// <see cref="InvalidDataException"/> for one that cannot be decoded, as <see cref="Load"/> does, and <see cref="UnauthorizedAccessException"/> for one that may not be read. No size limit beyond
     /// what an array can hold: use <see cref="LoadPixels(string, int, long, out int, out int)"/> for files you do not trust.
     /// </summary>
     public static Color[] LoadPixels(string path, out int width, out int height) =>
@@ -153,7 +155,7 @@ public sealed class Texture : GraphicsResource
             using var stream = File.OpenRead(fullPath);
             image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
         }
-        catch (Exception e) when (e is not (IOException or OutOfMemoryException))
+        catch (Exception e) when (e is not (IOException or UnauthorizedAccessException or OutOfMemoryException))
         {
             throw new InvalidDataException(NotDecodable(path), e);
         }

@@ -16,6 +16,26 @@ public sealed class WindowPlacementSmokeTests(GpuFixture fixture)
         fixture.Window.BeginFrame().Dispose();   // the shared window is current again
     });
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint hwnd);
+
+    [Fact] public void Content_scale_matches_the_Windows_dpi_of_the_window() => Gpu(() => {
+        if (!OperatingSystem.IsWindows()) return;
+        using var window = new Window(200, 150, "Scale check", vsync: false);
+        Assert.Equal(GetDpiForWindow(window.Win32Handle) / 96f, window.ContentScale);
+        fixture.Window.BeginFrame().Dispose();
+    });
+
+    [Fact] public void A_throwing_Resized_handler_surfaces_from_the_next_pump_not_from_the_platform_callback() => Gpu(() => {
+        using var window = new Window(200, 150, "Throwing handler", vsync: false);
+        window.Resized += (_, _) => throw new InvalidOperationException("from the handler");
+        window.SetClientSize(260, 190);          // the resize event fires inside; nothing escapes yet
+        var e = Assert.Throws<InvalidOperationException>(window.PumpEvents);
+        Assert.Equal("from the handler", e.Message);
+        window.PumpEvents();                     // delivered once
+        fixture.Window.BeginFrame().Dispose();
+    });
+
     [Fact] public void SetClientSize_rejects_sizes_below_one() => Gpu(() => {
         using var window = new Window(64, 64, "Bad size", vsync: false);
         Assert.Throws<ArgumentOutOfRangeException>(() => window.SetClientSize(0, 10));

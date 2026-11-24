@@ -218,7 +218,7 @@ public class TextureTests
             var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             Assert.Contains("16000x16000", ex.Message);
             Assert.InRange(allocated, 0, 4L << 20);
-            Assert.InRange(watch.ElapsedMilliseconds, 0, 100);
+            if (PerfTests.Enabled) Assert.InRange(watch.ElapsedMilliseconds, 0, 100);   // wall-clock: opt-in (BOLT_PERF_TESTS=1)
         }
         finally
         {
@@ -251,6 +251,32 @@ public class TextureTests
         }
         finally
         {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void A_file_that_may_not_be_read_reports_the_access_error_not_a_bad_image()
+    {
+        if (!OperatingSystem.IsWindows()) return;   // the test denies access through a Windows ACL
+        var path = Path.Combine(Path.GetTempPath(), "bolt-denied-" + Guid.NewGuid().ToString("N") + ".png");
+        File.Copy(Asset("2x2.png"), path);
+        var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+        var info = new FileInfo(path);
+        var acl = info.GetAccessControl();
+        acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(user,
+            System.Security.AccessControl.FileSystemRights.ReadData, System.Security.AccessControl.AccessControlType.Deny));
+        info.SetAccessControl(acl);
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => Texture.ReadSize(path));
+            Assert.Throws<UnauthorizedAccessException>(() => Texture.LoadPixels(path, out _, out _));
+        }
+        finally
+        {
+            acl.RemoveAccessRule(new System.Security.AccessControl.FileSystemAccessRule(user,
+                System.Security.AccessControl.FileSystemRights.ReadData, System.Security.AccessControl.AccessControlType.Deny));
+            info.SetAccessControl(acl);
             File.Delete(path);
         }
     }

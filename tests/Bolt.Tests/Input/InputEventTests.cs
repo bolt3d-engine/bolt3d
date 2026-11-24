@@ -57,3 +57,61 @@ public class InputEventTests
         Assert.Equal(-1f, m.Wheel);
     }
 }
+
+public class HandlerErrorTests
+{
+    private sealed class Boom(string text) : Exception(text);
+
+    [Fact]
+    public void A_throwing_key_handler_does_not_unwind_into_the_platform_and_surfaces_when_asked()
+    {
+        var k = new Keyboard();
+        var second = 0;
+        k.KeyPressed += _ => throw new Boom("first");
+        k.KeyPressed += _ => second++;       // later handlers still run
+        k.Press(Key.A);
+        Assert.Equal(1, second);
+        Assert.True(k.IsDown(Key.A));
+        var e = Assert.Throws<Boom>(k.Errors.ThrowIfAny);
+        Assert.Equal("first", e.Message);
+        k.Errors.ThrowIfAny();               // delivered once
+    }
+
+    [Fact]
+    public void The_first_error_is_kept_and_the_later_ones_dropped()
+    {
+        var m = new Mouse();
+        var n = 0;
+        m.ButtonPressed += _ => throw new Boom("press " + ++n);
+        m.Scrolled += _ => throw new Boom("scroll");
+        m.Press(MouseButton.Left);
+        m.AddWheel(1);
+        Assert.Equal("press 1", Assert.Throws<Boom>(m.Errors.ThrowIfAny).Message);
+        Assert.Equal(1f, m.Wheel);
+    }
+
+    [Fact]
+    public void Typed_characters_and_releases_are_guarded_too()
+    {
+        var k = new Keyboard();
+        k.CharTyped += _ => throw new Boom("char");
+        k.Type('x');
+        Assert.Throws<Boom>(k.Errors.ThrowIfAny);
+        k.KeyReleased += _ => throw new Boom("release");
+        k.Release(Key.A);
+        Assert.Throws<Boom>(k.Errors.ThrowIfAny);
+    }
+
+    [Fact]
+    public void Keyboard_and_mouse_can_share_one_error_slot()
+    {
+        var errors = new DeferredErrors();
+        var k = new Keyboard { Errors = errors };
+        var m = new Mouse { Errors = errors };
+        k.KeyPressed += _ => throw new Boom("key");
+        m.ButtonPressed += _ => throw new Boom("button");
+        m.Press(MouseButton.Left);
+        k.Press(Key.A);
+        Assert.Equal("button", Assert.Throws<Boom>(errors.ThrowIfAny).Message);
+    }
+}

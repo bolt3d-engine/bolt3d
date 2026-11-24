@@ -13,7 +13,7 @@ public sealed class SystemFontsSmokeTests(GpuFixture fixture, ITestOutputHelper 
 
     private static void Gpu(Action test) => GpuThread.Run(test);
 
-    [Fact]
+    [InstalledFontFact("Arial")]
     public void Arial_is_found_and_its_file_exists()
     {
         var arial = SystemFonts.Find("Arial");
@@ -24,7 +24,7 @@ public sealed class SystemFontsSmokeTests(GpuFixture fixture, ITestOutputHelper 
         Assert.Null(SystemFonts.Find("No Such Family Installed"));
     }
 
-    [Fact]
+    [InstalledFontFact("Arial")]
     public void System_font_draws_text() => Gpu(() =>
     {
         using var font = Font.LoadSystem("Arial", 24)!;
@@ -40,7 +40,7 @@ public sealed class SystemFontsSmokeTests(GpuFixture fixture, ITestOutputHelper 
         Assert.Contains(rt.ReadPixels(), p => p.R > 200);
     });
 
-    [Fact]
+    [InstalledFontFact("Courier New")]
     public void Bold_courier_new_loads() => Gpu(() =>
     {
         using var font = Font.LoadSystem("Courier New", 16, bold: true);
@@ -49,7 +49,7 @@ public sealed class SystemFontsSmokeTests(GpuFixture fixture, ITestOutputHelper 
 
     /// <summary>Windows sizes Arial for a 24-pixel cell at 21 pixels per em (its VDMX table) and spaces it with the hdmx
     /// advances of that size: 'A' 13, 'i' 5, 'W' 21, as GDI reports for CreateFont(24, ...).</summary>
-    [Fact]
+    [InstalledFontFact("Arial")]
     public void Arial_by_cell_height_matches_windows_spacing() => Gpu(() =>
     {
         using var font = Font.LoadSystemForCellHeight("Arial", 24, monochrome: true)!;
@@ -67,16 +67,16 @@ public sealed class SystemFontsSmokeTests(GpuFixture fixture, ITestOutputHelper 
     /// (Arial 48 -> 47, Georgia 22 -> 21, Segoe UI 18 -> 17); a font without VDMX (Consolas) keeps the cell and is sized
     /// at the rounded em (14 -> 12 pixels per em).</summary>
     [Theory]
-    [InlineData("Arial", 48, 47)]
-    [InlineData("Arial", 24, 24)]
-    [InlineData("Georgia", 22, 21)]
-    [InlineData("Segoe UI", 18, 17)]
-    [InlineData("Consolas", 14, 14)]
-    [InlineData("Consolas", 28, 28)]
+    [InstalledFontData("Arial", 48, 47)]
+    [InstalledFontData("Arial", 24, 24)]
+    [InstalledFontData("Georgia", 22, 21)]
+    [InstalledFontData("Segoe UI", 18, 17)]
+    [InstalledFontData("Consolas", 14, 14)]
+    [InstalledFontData("Consolas", 28, 28)]
     public void Line_heights_by_cell_match_windows(string family, int cell, int expected) => Gpu(() =>
     {
-        using var font = Font.LoadSystemForCellHeight(family, cell);
-        if (font is null) return;   // not installed here
+        using var font = Font.LoadSystemForCellHeight(family, cell)!;
+        Assert.NotNull(font);
         Assert.Equal(expected, font.CellHeight);
         if (family == "Consolas") Assert.Equal(cell == 14 ? 12 : 24, font.Size);
     });
@@ -84,24 +84,23 @@ public sealed class SystemFontsSmokeTests(GpuFixture fixture, ITestOutputHelper 
     /// <summary>Underline rows as GDI draws them for CreateFont(cell, ..., underline) (Blitz3D 1.98, LoadFont with
     /// underline: the rows lit under a string of spaces).</summary>
     [Theory]
-    [InlineData("Arial", 24, 21, 2)]
-    [InlineData("Arial", 12, 10, 1)]
-    [InlineData("Verdana", 64, 57, 3)]
-    [InlineData("Times New Roman", 40, 36, 2)]
-    [InlineData("Courier New", 16, 15, 1)]
+    [InstalledFontData("Arial", 24, 21, 2)]
+    [InstalledFontData("Arial", 12, 10, 1)]
+    [InstalledFontData("Verdana", 64, 57, 3)]
+    [InstalledFontData("Times New Roman", 40, 36, 2)]
+    [InstalledFontData("Courier New", 16, 15, 1)]
     public void Underlines_sit_where_windows_puts_them(string family, int cell, int top, int thickness) => Gpu(() =>
     {
-        using var font = Font.LoadSystemForCellHeight(family, cell);
-        if (font is null) return;   // not installed here
+        using var font = Font.LoadSystemForCellHeight(family, cell)!;
+        Assert.NotNull(font);
         Assert.Equal((top, thickness), (font.UnderlineTop, font.UnderlineThickness));
     });
 
     /// <summary>The Courier bitmap font of Windows (coure.fon): 13 pixels high, every character 8 wide.</summary>
-    [Fact]
+    [WindowsFontFileFact("coure.fon")]
     public void The_windows_courier_bitmap_font_loads() => Gpu(() =>
     {
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts", "coure.fon");
-        if (!File.Exists(path)) return;
         using var font = Font.LoadBitmapFont(path, 12);
         Assert.Equal(13, font.CellHeight);
         Assert.Equal(8, font.GetMetrics('W').Advance);
@@ -133,11 +132,10 @@ public sealed class SystemFontsSmokeTests(GpuFixture fixture, ITestOutputHelper 
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"The scan took {watch.ElapsedMilliseconds} ms.");
     }
 
-    [Fact]
+    [FontCollectionFact]
     public void A_face_inside_a_collection_loads() => Gpu(() =>
     {
-        var face = SystemFonts.All.FirstOrDefault(f => f.FaceIndex > 0);
-        if (face.Path == null) return;   // no .ttc with several faces installed
+        var face = SystemFonts.All.First(f => f.FaceIndex > 0);
         using var font = Font.Load(face.Path, 16, face.FaceIndex);
         Assert.True(font.LineHeight > 0);
     });

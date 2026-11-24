@@ -42,7 +42,7 @@ public sealed class WindowCloseAndPointerSmokeTests(GpuFixture fixture)
         fixture.Window.BeginFrame().Dispose();
     });
 
-    [Fact] public void SetMousePosition_moves_the_pointer_and_the_mouse_reports_it() => Gpu(() => {
+    [InputFact] public void SetMousePosition_moves_the_pointer_and_the_mouse_reports_it() => Gpu(() => {
         using var window = new Window(200, 150, "Mouse position", vsync: false);
         var target = new Vector2(window.Width / 2, window.Height / 3);
         window.SetMousePosition(target);

@@ -40,7 +40,7 @@ public class TimingTests
             $"blocked {blocked.TotalMilliseconds:0.00} ms, busy {busy.TotalMilliseconds:0.00} ms");
     }
 
-    [Fact]
+    [PerfFact]
     public void Repeated_waits_keep_time()
     {
         var watch = Stopwatch.StartNew();

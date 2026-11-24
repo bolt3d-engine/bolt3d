@@ -176,4 +176,58 @@ public class FontTests : IDisposable
         }
         finally { File.Delete(bad); }
     }
+
+    [Fact]
+    public void Sizes_and_cell_heights_above_2048_are_refused_before_any_memory_is_spent()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Font.Load(Asset("any.ttf"), 2049));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Font.Load(Asset("any.ttf"), float.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Font.LoadForCellHeight(Asset("any.ttf"), 100000));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Font.LoadSystemForCellHeight("Arial", 2049));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Font.LoadSystem("Arial", 2049));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Font.LoadBitmapFont(Asset("any.ttf"), 2049));
+        using var large = Font.LoadForCellHeight(Asset("any.ttf"), 300);   // inside the bound and bakeable
+        Assert.True(large.CellHeight > 0);
+    }
+
+    [Fact]
+    public void A_font_that_does_not_fit_the_devices_largest_texture_is_refused_with_a_clear_message()
+    {
+        _fake.MaxTextureSize = 64;
+        var ex = Assert.Throws<InvalidDataException>(() => Font.Load(Asset("any.ttf"), 40));
+        Assert.Contains("64", ex.Message);
+        Assert.Contains("smaller", ex.Message);
+    }
+
+    [Fact]
+    public void Load_system_returns_null_for_a_font_that_cannot_be_packed()
+    {
+        _fake.MaxTextureSize = 64;
+        SystemFont[] fonts = [new(Asset("any.ttf"), 0, "Big", false, false)];
+        Assert.Null(Font.LoadSystem(fonts, "Big", 40, false, false));
+    }
+
+    [Fact]
+    public void Load_can_be_monochrome_and_is_not_by_default()
+    {
+        using (Font.Load(Asset("any.ttf"), 20, monochrome: true))
+        {
+            var px = _fake.LastTexturePixels;
+            Assert.All(Enumerable.Range(0, px.Length / 4), i => Assert.True(px[i * 4 + 3] is 0 or 255));
+        }
+        using (Font.Load(Asset("any.ttf"), 20))
+        {
+            var px = _fake.LastTexturePixels;
+            Assert.Contains(Enumerable.Range(0, px.Length / 4), i => px[i * 4 + 3] is not (0 or 255));
+        }
+    }
+
+    [Fact]
+    public void Load_system_takes_the_monochrome_option_too()
+    {
+        SystemFont[] fonts = [new(Asset("any.ttf"), 0, "Any", false, false)];
+        using var f = Font.LoadSystem(fonts, "Any", 20, false, false, monochrome: true)!;
+        var px = _fake.LastTexturePixels;
+        Assert.All(Enumerable.Range(0, px.Length / 4), i => Assert.True(px[i * 4 + 3] is 0 or 255));
+    }
 }
