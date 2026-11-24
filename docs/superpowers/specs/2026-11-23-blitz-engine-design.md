@@ -324,6 +324,7 @@ same milestone are independent of each other.
 | 5 | Modern look | New shader commands for Blitz code | Owner's own demos |
 | 6 | Remaining samples, tutorials, games | Same | **Second finish line** |
 | later | Linux pass, then macOS pass | | |
+| future | | `--strict` compile mode rejecting undocumented-but-tolerated syntax; warnings in lenient mode | Stricter checking for new code |
 | possible later | | Export step: print the finished expression trees as C# and compile with Roslyn | Compiled games as `.dll`/`.exe` files; IDE debugging of `.bb` source |
 
 **Possible later export through Roslyn (noted 2026-11-23, owner's request).**
@@ -337,6 +338,20 @@ labels and jumps, every variable sits at the top of its function), which
 is the shape C# accepts with plain `goto`. Unverified: it needs a spike
 before it is planned, and the conformance tests would have to show both
 paths behave identically.
+
+**Compatibility policy and a future `--strict` mode (decided by the owner,
+2026-11-24).** Documented Blitz behaviour is matched exactly. The compiler
+is lenient by default: syntax that real Blitz3D's compiler accepts with a
+well-defined result is accepted with the same result even where the manual
+does not document it (first case: `Field name = value`, accepted and
+ignored). Runtime memory accidents (code that only works on real Blitz3D
+because an invalid access happens not to crash) are not imitated: they are
+Blitz runtime errors. Each tolerated construct is marked in the grammar with
+the phrase `lenient: accepted as in Blitz3D` and listed in
+`docs/blitz-differences.md`. A `--strict` option (and
+`BlitzRunOptions.Strict`) that rejects the tolerated constructs, and
+warnings for them in lenient mode, are for a future version; nothing of
+that is built yet.
 
 Each milestone after 0 gets its own short design before it is built. The
 first task of Milestone 2 onward is a survey: which commands each target
