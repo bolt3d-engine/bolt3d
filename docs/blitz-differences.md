@@ -3,10 +3,18 @@
 Bolt runs Blitz BASIC programs the way Blitz3D 1.98 does, and its tests compare the two on the same programs. This page
 lists what is still different, so that a program that behaves differently here is not a surprise.
 
-**The rule.** Bolt matches real Blitz3D wherever the behaviour is documented in Blitz3D's manual (or is plainly
-intended). Where a program relies on something undocumented or accidental, such as reading memory past the end of a
-buffer, Bolt does not copy the accident: it does what the manual says, and the difference is written down here, with
-the fix to make in the program.
+**The policy.**
+
+1. **Documented behaviour is matched.** What Blitz3D's manual describes (or plainly intends), Bolt does the same way; a
+   difference there is a bug.
+2. **The compiler is lenient.** Syntax that real Blitz3D's compiler accepts with a well-defined result is accepted
+   here with the same result, even where the manual does not document it. These cases are listed under
+   [Undocumented but tolerated](#undocumented-but-tolerated). A `--strict` mode that rejects them is planned for a
+   future version; it is not available yet.
+3. **Runtime memory accidents are not imitated.** Code that only works on real Blitz3D because an invalid memory access
+   happens not to crash stops here with a Blitz runtime error. These cases are listed under
+   [Where real Blitz3D tolerates invalid code](#where-real-blitz3d-tolerates-invalid-code), each with the fix to make in
+   the program.
 
 ## Display
 
@@ -55,6 +63,14 @@ the fix to make in the program.
 - **Locks are hints.** Every pixel command works with or without `LockBuffer`; in Blitz3D the fast commands outside a
   lock read garbage or crash.
 
+## Undocumented but tolerated
+
+Accepted as real Blitz3D accepts them, with the same result (a future `--strict` mode will reject them):
+
+- **`Field name = value` in a Type.** The manual documents only `Field variable`; real Blitz3D also accepts a value
+  after it and silently ignores it. Bolt accepts it and ignores the value too: the field starts at 0, 0.0, "" or Null
+  after `New`, as every field does. To set a starting value, assign the field after `New`.
+
 ## Where real Blitz3D tolerates invalid code
 
 - **Fast pixel coordinates outside the buffer.** The manual requires valid coordinates for `ReadPixelFast`,
@@ -63,9 +79,6 @@ the fix to make in the program.
   the next row. Bolt stops with **"Pixel out of range"**. The examples `LockBuffer.bb` and `ReadPixelFast.bb` in
   Blitz3D's own help are off by one (`For x = 1 To 640` on a 640-wide screen; `For x = 0 To GraphicsWidth()`) and
   therefore stop here. The fix in the program: `For x = 0 To 639` (or `To GraphicsWidth() - 1`).
-- **`Field name = value` in a Type.** Real Blitz3D accepts a value after a field and silently ignores it (the manual
-  documents only `Field variable`). Bolt rejects it with a compile error at the `=`. The fix in the program: remove the
-  `= value` (and set the field after `New`).
 
 ## Errors
 

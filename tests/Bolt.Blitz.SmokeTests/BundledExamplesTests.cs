@@ -207,7 +207,7 @@ public sealed class BundledExamplesTests(BundledExamples examples, ITestOutputHe
             case "Line": EscAfter(name, 5, s => Assert.True(Ink(s, 0, 0, 800, 600) > 500, "no lines")); break;
             case "Text": EscAfter(name, 3, s => Assert.True(Ink(s, 300, 0, 200, 14) > 20 && Ink(s, 0, 14, 800, 586) == 0, "no text at the top centre")); break;
             case "Color": EscAfter(name, 3, s => Assert.True(Ink(s, 0, 0, 640, 14) > 50 && Ink(s, 0, 14, 640, 466) == 0, "no text at the top")); break;
-            case "LoadFont": EscAfter(name, 3, s => Assert.True(Ink(s, 0, 0, 800, 120) > 500 && Ink(s, 0, 130, 800, 470) == 0, "no lines of text")); break;
+            case "LoadFont": LoadFont(); break;
             case "Origin": EscAfter(name, 3, s => Assert.True(Ink(s, 200, 100, 50, 50) > 1500 && Ink(s, 0, 0, 800, 600) == Ink(s, 200, 100, 50, 50), "the oval is not at (200,100)")); break;
             case "Viewport": EscAfter(name, 3, s => Assert.True(Ink(s, 100, 100, 200, 200) > 1000 && Ink(s, 0, 0, 800, 600) == Ink(s, 100, 100, 200, 200), "drawing is not inside the viewport")); break;
             case "RotateImage": EscAfter(name, 5, s => Assert.True(s.Pixels.Count(p => p is { R: 255, G: 0, B: 0 }) > 500, "no red boxes")); break;
@@ -331,6 +331,22 @@ public sealed class BundledExamplesTests(BundledExamples examples, ITestOutputHe
             "Your mission is to get the plutonium and get out alive!\n", "Your mission is to destroy all enemies!\n",
             "Your mission is to steal the enemy building plans!\n", "Missions 4-10 are not available yet!\n",
         });
+        Ended(host, byEnd: false);
+    }
+
+    /// <summary>Four lines in four fonts drawn once, then an empty loop until Esc: nothing changes after the first lines,
+    /// so presents stop; the display is read after 200 pump points of the loop (its KeyHit calls).</summary>
+    void LoadFont()
+    {
+        (int Width, int Height, Color[] Pixels)? shot = null;
+        var (host, output) = Run("LoadFont", h => h.Script.AfterPumps(200, x =>
+        {
+            shot = x.ReadDisplayForTests();
+            x.InjectKey(Esc, true);
+        }));
+        Assert.Equal("", output);
+        var s = shot!.Value;
+        Assert.True(Ink(s, 0, 0, 800, 120) > 500 && Ink(s, 0, 130, 800, 470) == 0, "no lines of text");
         Ended(host, byEnd: false);
     }
 
