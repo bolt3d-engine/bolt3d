@@ -22,6 +22,7 @@ if (cpu >= 0 && OperatingSystem.IsWindows())
 try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.High; } catch { }
 
 if (compileWhat is not null) return CompileTimes.Run(compileWhat);
+if (args.Contains("--sprites")) return SpriteBench.Run();   // D5b: sprite batching baseline (opens windows)
 
 var rt = new BlitzRuntime(new TestHost(), new BlitzRunOptions());
 
