@@ -488,3 +488,6 @@ $RECYCLE.BIN/
 
 # The owner's earlier attempt (reference only, kept on disk, never committed)
 /My Code/
+
+# Third-party Blitz programs fetched for compatibility testing (never committed)
+/External/
