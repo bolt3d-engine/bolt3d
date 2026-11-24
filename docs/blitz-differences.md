@@ -52,6 +52,10 @@ lists what is still different, so that a program that behaves differently here i
   wider for TrueType fonts (Arial 24: 56 there, 21 here).
 - **Large fonts.** `LoadFont` heights above 200 pixels are drawn at 200 (and `FontHeight` says 200).
 - **Unknown families** fall back to Arial at the asked height, as Windows substitutes a face.
+  Windows does not always pick Arial: `LoadFont("blitz")` gives an 8x13 bitmap face there, so a program that
+  relies on such a name looks different here (pxGUI's Font Image Creator does).
+- **Tahoma widths.** At size 20 a 30-character sentence measures 171 pixels here and 194 in Blitz3D; Tahoma bold
+  has the same widths but thicker stems (3 pixels against 2), because Windows hints the glyphs.
 - **Arial 48 and Tahoma** come out 1-2 pixels per em smaller than in Blitz3D, which renders them at a slightly larger
   size than its own height rule gives.
 
@@ -70,6 +74,9 @@ Accepted as real Blitz3D accepts them, with the same result (a future `--strict`
 - **`Field name = value` in a Type.** The manual documents only `Field variable`; real Blitz3D also accepts a value
   after it and silently ignores it. Bolt accepts it and ignores the value too: the field starts at 0, 0.0, "" or Null
   after `New`, as every field does. To set a starting value, assign the field after `New`.
+  The value is still compiled, in the main program's scope and before the functions exist, exactly as in Blitz3D:
+  a call to one of the program's own functions in it is "Function not found", and an unknown name in it becomes a
+  main-program variable. `Field v[3] = 1` is an error.
 
 ## Where real Blitz3D tolerates invalid code
 
