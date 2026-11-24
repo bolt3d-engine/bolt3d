@@ -24,7 +24,7 @@ public sealed class KeyboardEventsSmokeTests(GpuFixture fixture)
     /// "A" (still a letter), Ctrl or Alt give a control character or WM_SYSCHAR, which the platform does not report.</summary>
     private static bool CtrlOrAltHeld => (GetKeyState(0x11) & 0x8000) != 0 || (GetKeyState(0x12) & 0x8000) != 0;
 
-    [Fact] public void A_key_press_reports_the_key_then_the_character_it_typed() => Gpu(() => {
+    [InputFact] public void A_key_press_reports_the_key_then_the_character_it_typed() => Gpu(() => {
         if (!OperatingSystem.IsWindows()) return;
         using var window = new Window(200, 150, "Key events", vsync: false);
         var seen = new List<string>();
@@ -43,7 +43,7 @@ public sealed class KeyboardEventsSmokeTests(GpuFixture fixture)
 
     /// <summary>When the key's release is already queued as the press is handled (a quick tap while the application was
     /// busy), the character comes after the release: the translated WM_CHAR joins the end of the queue.</summary>
-    [Fact] public void A_tap_queued_whole_reports_the_character_after_the_release() => Gpu(() => {
+    [InputFact] public void A_tap_queued_whole_reports_the_character_after_the_release() => Gpu(() => {
         if (!OperatingSystem.IsWindows()) return;
         using var window = new Window(200, 150, "Key events", vsync: false);
         var seen = new List<string>();
