@@ -23,6 +23,7 @@ public sealed class BlitzGraphics : IDisposable
     BlitzFont? defaultFont, font;
     RenderTarget? scrollSpare;   // the display's size: Print's scroll draws the shifted display here, then swaps
     RenderTarget? lineCopy;      // Input's copy of the line behind the typed text (bbInput p_canvas)
+    RenderTarget? copySpare;     // CopyRect within one surface on the GPU goes through here
     bool disposed;
 
     internal BlitzGraphics(BlitzRuntime runtime, IDisplayHost host)
@@ -192,7 +193,7 @@ public sealed class BlitzGraphics : IDisposable
         }
     }
 
-    bool IsDisplay(BlitzCanvas canvas) => ReferenceEquals(canvas.Surface, Display.Surface);
+    internal bool IsDisplay(BlitzCanvas canvas) => ReferenceEquals(canvas.Surface, Display.Surface);
 
     static long CoveredPixels(List<RasterRect> runs)
     {
@@ -274,11 +275,12 @@ public sealed class BlitzGraphics : IDisposable
     /// <summary>Frees the text scratch targets; the open frame first sends what it drew (a pending quad may sample them).</summary>
     void FreeScratch()
     {
-        if (scrollSpare is not null || lineCopy is not null)
+        if (scrollSpare is not null || lineCopy is not null || copySpare is not null)
             host.PrepareToFree();
         scrollSpare?.Dispose();
         lineCopy?.Dispose();
-        scrollSpare = lineCopy = null;
+        copySpare?.Dispose();
+        scrollSpare = lineCopy = copySpare = null;
     }
 
     // ----- text -----
@@ -429,6 +431,14 @@ public sealed class BlitzGraphics : IDisposable
     /// <summary>Sends the open frame's pending drawing to the GPU, before a texture it may sample changes.</summary>
     internal void FlushDrawing() => host.FlushFrame();
 
+    /// <summary>Sends the open frame's pending drawing and stops drawing into any canvas, before textures or render
+    /// targets it may use are freed.</summary>
+    internal void PrepareToFree() => host.PrepareToFree();
+
+    /// <summary>TFormFilter: transforms sample bilinear (on, the default from the start of the run; Graphics keeps it) or
+    /// nearest.</summary>
+    internal bool TFormFilter { get; set; } = true;
+
     /// <summary>THE way image pixels reach a canvas: every DrawImage, DrawBlock, DrawImageRect, DrawBlockRect, TileImage and
     /// TileBlock goes through here (gxCanvas::blit with an image frame as the source), so a smarter batcher or an atlas can
     /// replace this one method. The sub-rectangle (srcX, srcY, width, height) of the frame lands with its top-left at
@@ -442,6 +452,12 @@ public sealed class BlitzGraphics : IDisposable
         if (!Raster.Blit(x, y, srcX, srcY, width, height, canvas.Area, image.HandleX, image.HandleY, image.Width,
                 image.Height, out var r))
             return;
+        if (canvas.CpuValid && (long)r.Dest.Width * r.Dest.Height <= CpuFillLimit &&
+            !ReferenceEquals(image.Frame(frame).Canvas?.Surface, canvas.Surface))
+        {
+            BlitOnCpu(canvas, image, frame, r, solid);
+            return;
+        }
         var texture = image.Prepare(frame, out var tx, out var ty);
         var f = DrawInto(canvas);
         f.Blend = solid ? BlendMode.None : BlendMode.Alpha;
@@ -450,14 +466,51 @@ public sealed class BlitzGraphics : IDisposable
         ImageQuads++;
     }
 
-    /// <summary>A solid copy of pixels between canvases (gxCanvas::blit with solid=true and a canvas source; GrabImage
-    /// now, CopyRect later), rectangles already clipped by <see cref="Raster.Blit"/>. On the CPU when both canvases' CPU
-    /// copies are valid or source and destination share pixels (through a temporary copy, so overlaps are right);
-    /// otherwise one quad on the GPU sampling the source's render target.</summary>
+    /// <summary>The small-draw policy of <see cref="Fill"/> for images: while the canvas's CPU copy is valid (a pixel was
+    /// read since the last GPU drawing), a small image draw is copied into it, masked pixels skipped unless solid, so a loop
+    /// of WritePixel, DrawImage and ReadPixel never waits for the GPU (Review Focus 2).</summary>
+    void BlitOnCpu(BlitzCanvas canvas, BlitzImage image, int frame, in BlitRects r, bool solid)
+    {
+        var from = image.CurrentPixels(frame);
+        var mask = image.MaskColor;
+        int w = r.Dest.Width, h = r.Dest.Height;
+        var to = canvas.WritePixels(r.Dest.Y, r.Dest.Y + h);
+        for (var row = 0; row < h; row++)
+        {
+            var src = from.AsSpan((r.Source.Y + row) * image.Width + r.Source.X, w);
+            var dst = to.Slice((r.Dest.Y + row) * canvas.Width + r.Dest.X, w);
+            for (var x = 0; x < w; x++)
+            {
+                var p = src[x];
+                if (solid || ((p.R << 16) | (p.G << 8) | p.B) != mask)
+                    dst[x] = p with { A = 255 };
+            }
+        }
+        if (IsDisplay(canvas))
+            IsDirty = true;
+        CpuImageDraws++;
+    }
+
+    /// <summary>Image draws done on the CPU by the small-draw policy (for tests).</summary>
+    internal long CpuImageDraws { get; private set; }
+
+    /// <summary>GPU copies within one surface made by <see cref="CopyPixels"/> (for tests).</summary>
+    internal long GpuSelfCopies { get; private set; }
+
+    /// <summary>A solid copy of pixels between canvases (gxCanvas::blit with solid=true and a canvas source: GrabImage,
+    /// CopyRect, LoadBuffer), rectangles already clipped by <see cref="Raster.Blit"/>. On the CPU when the canvases' CPU
+    /// copies are valid (through a temporary copy, so overlaps within one surface are right); within one surface whose CPU
+    /// copy is stale, on the GPU through a spare render target (no readback: a display-to-display scroll stays on the GPU);
+    /// between two surfaces otherwise, one blend-off quad sampling the source's render target.</summary>
     internal void CopyPixels(BlitzCanvas source, BlitzCanvas dest, in BlitRects r)
     {
         int w = r.Dest.Width, h = r.Dest.Height;
         var sameSurface = ReferenceEquals(source.Surface, dest.Surface);
+        if (sameSurface && !dest.CpuValid)
+        {
+            CopyWithinOnGpu(dest, r);
+            return;
+        }
         if (sameSurface || (source.CpuValid && dest.CpuValid))
         {
             var from = source.Pixels;
@@ -475,6 +528,30 @@ public sealed class BlitzGraphics : IDisposable
         var f = DrawInto(dest);
         f.Blend = BlendMode.None;
         f.DrawTexture(source.Target.Texture, new Rect(r.Source.X, r.Source.Y, w, h), new Rect(r.Dest.X, r.Dest.Y, w, h));
+    }
+
+    /// <summary>A copy within one surface on the GPU: the source rectangle is drawn into a spare target, then back.</summary>
+    void CopyWithinOnGpu(BlitzCanvas canvas, in BlitRects r)
+    {
+        int w = r.Dest.Width, h = r.Dest.Height;
+        if (copySpare is null || copySpare.Width < w || copySpare.Height < h)
+        {
+            var size = (Math.Max(w, copySpare?.Width ?? 0), Math.Max(h, copySpare?.Height ?? 0));
+            if (copySpare is not null)
+            {
+                host.PrepareToFree();   // a pending quad may still sample it
+                copySpare.Dispose();
+            }
+            copySpare = RenderTarget.Create(size.Item1, size.Item2);
+        }
+        canvas.SyncGpu();
+        var spare = host.FrameFor(copySpare);
+        spare.Blend = BlendMode.None;
+        spare.DrawTexture(canvas.Target.Texture, new Rect(r.Source.X, r.Source.Y, w, h), new Rect(0, 0, w, h));
+        var f = DrawInto(canvas);
+        f.Blend = BlendMode.None;
+        f.DrawTexture(copySpare.Texture, new Rect(0, 0, w, h), new Rect(r.Dest.X, r.Dest.Y, w, h));
+        GpuSelfCopies++;
     }
 
     /// <summary>Fills a rectangle of the display with an opaque colour (Input's block cursor).</summary>

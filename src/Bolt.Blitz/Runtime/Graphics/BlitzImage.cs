@@ -27,6 +27,9 @@ internal sealed class BlitzImage : IDisposable
         internal int BufferHandle { get; set; }
         internal bool Baked { get; set; }        // the texture holds this frame with the current mask
         internal int BakedVersion { get; set; }  // the canvas surface's Version the texture holds
+        internal CollisionMask? Collision { get; set; }   // built lazily for ImagesCollide and ImageRectCollide
+        internal int CollisionVersion { get; set; }       // the canvas surface's Version it was built from
+        internal int CollisionMaskColor { get; set; }     // the mask colour it was built with
     }
 
     /// <summary>Images that exist (made and not yet disposed), for leak tests.</summary>
@@ -36,8 +39,8 @@ internal sealed class BlitzImage : IDisposable
     internal const long MaxPixels = 1L << 28;
 
     readonly BlitzGraphics graphics;
-    readonly ImageFrame[] frames;
-    readonly int textureWidth, textureHeight;
+    ImageFrame[] frames;
+    int textureWidth, textureHeight;
     Texture? texture;
     int maskColor;
     bool disposed;
@@ -45,6 +48,13 @@ internal sealed class BlitzImage : IDisposable
     BlitzImage(BlitzGraphics graphics, int width, int height, Color[][] pixels, int columns)
     {
         this.graphics = graphics;
+        frames = [];
+        Lay(width, height, pixels, columns);
+        Interlocked.Increment(ref Live);
+    }
+
+    void Lay(int width, int height, Color[][] pixels, int columns)
+    {
         Width = width;
         Height = height;
         frames = new ImageFrame[pixels.Length];
@@ -52,22 +62,56 @@ internal sealed class BlitzImage : IDisposable
             frames[k] = new ImageFrame(pixels[k], k % columns * width, k / columns * height);
         textureWidth = Math.Max(1, Math.Min(pixels.Length, columns) * width);
         textureHeight = Math.Max(1, (pixels.Length + columns - 1) / columns * height);
-        Interlocked.Increment(ref Live);
     }
 
     /// <summary>An image of <paramref name="pixels"/>.Length frames of width x height (each array width * height, top row
     /// first; alpha is ignored), or null when the GPU could not hold it in one texture or it is too big.</summary>
     internal static BlitzImage? Create(BlitzGraphics graphics, int width, int height, Color[][] pixels)
     {
-        if (width < 1 || height < 1 || (long)width * height * pixels.Length > MaxPixels)
-            return null;
+        var columns = Columns(width, height, pixels.Length);
+        return columns == 0 ? null : new BlitzImage(graphics, width, height, pixels, columns);
+    }
+
+    /// <summary>Frames per texture row for <paramref name="count"/> frames of width x height, or 0 when they do not fit in
+    /// one texture or the image is too big.</summary>
+    internal static int Columns(long width, long height, int count)
+    {
+        if (width < 1 || height < 1 || width * height * count > MaxPixels)
+            return 0;
         var max = Texture.MaxSize;
         if (width > max || height > max)
-            return null;
-        var columns = Math.Max(1, Math.Min(Math.Max(1, pixels.Length), max / width));
-        if ((long)(pixels.Length + columns - 1) / columns * height > max)
-            return null;
-        return new BlitzImage(graphics, width, height, pixels, columns);
+            return 0;
+        var columns = (int)Math.Max(1, Math.Min(Math.Max(1, count), max / width));
+        if ((long)(count + columns - 1) / columns * height > max)
+            return 0;
+        return columns;
+    }
+
+    /// <summary>Puts new frames of a new size in place of all frames (TFormImage and the commands over it): the texture and
+    /// every frame's canvas and render target are freed, the frames' buffer handles forgotten (as the C++ frees the old
+    /// canvases), and the handle set. Mask colour and the image's handle number stay. The caller checks the size with
+    /// <see cref="Columns"/> first and makes sure no old frame is the current buffer.</summary>
+    internal void ReplaceFrames(int width, int height, Color[][] pixels, int handleX, int handleY)
+    {
+        var columns = Columns(width, height, pixels.Length);
+        if (columns == 0 || pixels.Length != frames.Length)
+            throw new ArgumentException("The new frames must fit and be as many as the old ones.", nameof(pixels));
+        graphics.PrepareToFree();   // pending quads may sample the texture or a frame's render target
+        texture?.Dispose();
+        texture = null;
+        FreeFrames();
+        Lay(width, height, pixels, columns);
+        SetHandle(handleX, handleY);
+    }
+
+    void FreeFrames()
+    {
+        foreach (var f in frames)
+        {
+            if (f.BufferHandle != 0)
+                graphics.ForgetBuffer(f.BufferHandle);
+            f.Canvas?.Dispose();
+        }
     }
 
     /// <summary>Frame pixel arrays cleared to black (CreateImage); null when the size is too big.</summary>
@@ -81,8 +125,8 @@ internal sealed class BlitzImage : IDisposable
         return result;
     }
 
-    internal int Width { get; }
-    internal int Height { get; }
+    internal int Width { get; private set; }
+    internal int Height { get; private set; }
     internal int FrameCount => frames.Length;
     internal bool IsDisposed => disposed;
 
@@ -143,6 +187,25 @@ internal sealed class BlitzImage : IDisposable
             _ = c.Pixels;   // fills f.Pixels, the surface's CPU copy
         return f.Pixels;
     }
+
+    /// <summary>The frame's collision mask (RGB differs from the mask colour), rebuilt only when the frame's pixels or the
+    /// mask colour changed since it was last built.</summary>
+    internal CollisionMask CollisionMask(int frame)
+    {
+        var f = frames[frame];
+        var version = f.Canvas?.Surface.Version ?? 0;
+        if (f.Collision is null || f.CollisionVersion != version || f.CollisionMaskColor != maskColor)
+        {
+            f.Collision = Bolt.Blitz.CollisionMask.Build(CurrentPixels(frame), Width, Height, maskColor);
+            f.CollisionVersion = f.Canvas?.Surface.Version ?? 0;
+            f.CollisionMaskColor = maskColor;
+            CollisionBuilds++;
+        }
+        return f.Collision;
+    }
+
+    /// <summary>How many times a collision mask was built (for tests).</summary>
+    internal int CollisionBuilds { get; private set; }
 
     /// <summary>The texture holding every frame, with frame <paramref name="frame"/>'s mask baked in and its pixels
     /// current; (x, y) is the frame's top-left in it.</summary>
@@ -211,11 +274,6 @@ internal sealed class BlitzImage : IDisposable
         disposed = true;
         Interlocked.Decrement(ref Live);
         texture?.Dispose();
-        foreach (var f in frames)
-        {
-            if (f.BufferHandle != 0)
-                graphics.ForgetBuffer(f.BufferHandle);
-            f.Canvas?.Dispose();
-        }
+        FreeFrames();
     }
 }

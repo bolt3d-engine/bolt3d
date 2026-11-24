@@ -695,7 +695,7 @@ public sealed class ImageTests(ITestOutputHelper log)
             foreach (var f in files)
                 body += $"""
                     a = ProbeAllocatedKb() : t = MilliSecs()
-                    r = LoadImage("{f}") + LoadAnimImage("{f}", 6, 5, 0, 1)
+                    r = LoadImage("{f}") + LoadAnimImage("{f}", 6, 5, 0, 1) + LoadBuffer(BackBuffer(), "{f}")
                     Print r + " " + (ProbeAllocatedKb() - a < 4096) + " " + (MilliSecs() - t < 300)
 
                     """;
