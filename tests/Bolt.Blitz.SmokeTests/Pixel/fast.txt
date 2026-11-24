@@ -1,0 +1,17 @@
+FF00FF00
+FF00FF00
+FF00FFFF
+000000 FF0000 0000FF
+FFFFFF 0000FF
+FF0000 FFFFFF
+rgb.
+y.mc
+#rgb
+.yb#
+
+....
+....
+....
+....
+
+FF00FF 00FF00

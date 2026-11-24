@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Not "bolt": on a case-insensitive file system bolt.dll would be Bolt.dll, the engine's assembly. The apphost is
+         copied to bolt(.exe) after the build instead (see the target below). -->
+    <AssemblyName>Bolt.Cli</AssemblyName>
+    <RootNamespace>Bolt.Cli</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Bolt.Blitz.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Bolt.Blitz\Bolt.Blitz.csproj" />
+  </ItemGroup>
+
+  <!-- The apphost looks for Bolt.Cli.dll next to itself whatever its own name is, so a copy named bolt works. -->
+  <Target Name="CopyBoltApphost" AfterTargets="Build" Condition="'$(UseAppHost)' != 'false' And Exists('$(AppHostIntermediatePath)')">
+    <Copy SourceFiles="$(AppHostIntermediatePath)" DestinationFiles="$(OutDir)bolt$(_NativeExecutableExtension)" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

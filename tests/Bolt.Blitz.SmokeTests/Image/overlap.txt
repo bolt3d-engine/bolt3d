@@ -1,0 +1,5 @@
+images 01010101
+handles 00111101
+image rect 00111011
+rects 01011011
+empty 010

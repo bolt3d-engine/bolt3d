@@ -6,20 +6,27 @@ using Ex = System.Linq.Expressions.Expression;
 namespace Bolt.Blitz;
 
 /// <summary>The Blitz3D grammar over characters. This part: expressions (mirrors parseExpr .. parsePrimary in compiler/parser.cpp).</summary>
-public sealed partial class BlitzGrammar
+internal sealed partial class BlitzGrammar
 {
     readonly string file;
-    readonly IReadOnlySet<string> arrayNames;
+    readonly HashSet<string> arrays;
     readonly Func<string, SourcePosition, IReadOnlyList<Deferred>>? expandInclude;
     readonly Parser<SourcePosition> here;
 
     /// <param name="file">Name used in positions and error messages.</param>
-    /// <param name="arrayNames">Lower-cased names declared with Dim; <c>name(...)</c> on these is an array access, otherwise a call.</param>
+    /// <param name="arrayNames">Names that are arrays from the start (Dim'd before this source); every Dim parsed adds its
+    /// name from there on. <c>name(...)</c> on an array is an element, otherwise a call (parser.cpp arrayDecls: only the Dims
+    /// parsed so far count).</param>
     /// <param name="expandInclude">When given, an <c>Include "path"</c> statement is replaced, where it stands, by the statements this returns for (path, position of the Include).</param>
     public BlitzGrammar(string file, IReadOnlySet<string> arrayNames, Func<string, SourcePosition, IReadOnlyList<Deferred>>? expandInclude = null)
+        : this(file, expandInclude, new HashSet<string>(arrayNames, StringComparer.OrdinalIgnoreCase)) { }
+
+    /// <summary>A grammar that adds the names of the Dims it parses to <paramref name="arrays"/>, which the grammars of the
+    /// program's other files share, so that the Dims count in the order Blitz3D parses them (an Include where it stands).</summary>
+    BlitzGrammar(string file, Func<string, SourcePosition, IReadOnlyList<Deferred>>? expandInclude, HashSet<string> arrays)
     {
         this.file = file;
-        this.arrayNames = arrayNames;
+        this.arrays = arrays;
         this.expandInclude = expandInclude;
         here = input => Result.Success(new SourcePosition(file, input.Line, input.Column), input);
 
@@ -45,18 +52,18 @@ public sealed partial class BlitzGrammar
         // ----- variables (parseVar) -----
         Parser<Deferred> VarTail(SourcePosition p, string ident, TypeTag tag, bool arrayAllowed)
         {
-            var plain = Node(p, ident + tag, c => { c.Variable(ident, tag, p); return Ex.Empty(); });
+            var plain = Node(p, ident + tag, c => c.Read(c.Variable(ident, tag, p)));
             var start = arrayAllowed
-                ? IfAhead(Sym('('), from list in callArgs select Resolved(p, "arr", ident, list), Parse.Return(plain))
+                ? IfAhead(Sym('('), from list in callArgs select Element(p, ident, tag, list), Parse.Return(plain))
                 : Parse.Return(plain);
             var field = from _ in Sym('\\')
                         from f in Must(name, "identifier")
-                        select (Func<Deferred, Deferred>)(v => Unary(p, "field", v, f.Name + f.Tag));
+                        select (Func<Deferred, Deferred>)(v => Field(p, v, f.Name, f.Tag));
             // parser.cpp: '[' expression sequence ']' with exactly one expression, else "Expecting ']'".
             var vec = from _ in Sym('[')
                       from list in exprSeq
                       from __ in Must(Sym(']').Where(_ => list.Count == 1), "']'")
-                      select (Func<Deferred, Deferred>)(v => Binary(p, "vec", v, list[0]));
+                      select (Func<Deferred, Deferred>)(v => Vector(p, v, list[0]));
             return from first in start
                    from rest in field.Or(vec).Many()
                    select rest.Aggregate(first, (v, step) => step(v));
@@ -74,26 +81,27 @@ public sealed partial class BlitzGrammar
             from p in here
             from _ in Lexical.Token(Lexical.Keyword(word))
             from type in typeName
-            select Node(p, $"({word} {type})", c => { c.ResolveType(type, p); return Ex.Empty(); });
+            select Node(p, $"({word} {type})", c => ObjectCode.ListOperation(c, word, type, p));
 
         var number = Lexical.Token(
-            (from p in here from v in Lexical.FloatLiteral select Node(p, v.ToString("R", CultureInfo.InvariantCulture), _ => Ex.Constant(v)))
-            .Or(from p in here from v in Lexical.IntLiteral select Node(p, v.ToString(CultureInfo.InvariantCulture), _ => Ex.Constant(v))));
+            (from p in here from v in Lexical.FloatLiteral select Node(p, v.ToString("R", CultureInfo.InvariantCulture), _ => new Typed(Ex.Constant(v), TypeTag.Float)))
+            .Or(from p in here from v in Lexical.IntLiteral select Node(p, v.ToString(CultureInfo.InvariantCulture), _ => new Typed(Ex.Constant(v), TypeTag.Int))));
         var stringConst = Lexical.Token(from p in here
                                         from v in Lexical.StringLiteral
-                                        select Node(p, "\"" + v + "\"", _ => Ex.Constant(v)));
+                                        select Node(p, "\"" + v + "\"", _ => new Typed(Ex.Constant(v), TypeTag.String)));
 
-        Parser<Deferred> Word(string word, string text, object? value, Type type) =>
+        // Literal words are constants, so that operations on them fold as in Blitz3D.
+        Parser<Deferred> Word(string word, string text, object? value, TypeTag tag) =>
             Lexical.Token(from p in here
                           from _ in Lexical.Keyword(word)
-                          select Node(p, text, _ => Ex.Constant(value, type)));
+                          select Node(p, text, _ => new Typed(Ex.Constant(value, value?.GetType() ?? typeof(BlitzObject)), tag)));
 
-        // An identifier is a call unless it was Dim'd; a call has no field/vector tail.
+        // An identifier is a call unless it was Dim'd above; a call has no field/vector tail.
         var identifier = from p in here
                          from n in name
-                         from v in arrayNames.Contains(n.Name)
+                         from v in arrays.Contains(n.Name)
                              ? VarTail(p, n.Name, n.Tag, arrayAllowed: true)
-                             : IfAhead(Sym('('), from list in callArgs select Resolved(p, "call", n.Name, list),
+                             : IfAhead(Sym('('), from list in callArgs select Resolved(p, "call", n.Name, list, n.Tag),
                                  VarTail(p, n.Name, n.Tag, arrayAllowed: false))
                          select v;
 
@@ -102,10 +110,10 @@ public sealed partial class BlitzGrammar
             ["new"] = TypeRef("new"),
             ["first"] = TypeRef("first"),
             ["last"] = TypeRef("last"),
-            ["null"] = Word("null", "null", null, typeof(object)),
-            ["pi"] = Word("pi", "pi", MathF.PI, typeof(float)),
-            ["true"] = Word("true", "1", 1, typeof(int)),
-            ["false"] = Word("false", "0", 0, typeof(int)),
+            ["null"] = Word("null", "null", null, BlitzType.Null),
+            ["pi"] = Word("pi", "pi", MathF.PI, TypeTag.Float),
+            ["true"] = Word("true", "1", 1, TypeTag.Int),
+            ["false"] = Word("false", "0", 0, TypeTag.Int),
         };
 
         Parser<Deferred> primary = input =>
@@ -132,7 +140,7 @@ public sealed partial class BlitzGrammar
             var head = optionalTag is null
                 ? Lexical.Token(Lexical.Keyword(word))
                 : from w in Lexical.Token(Lexical.Keyword(word)) from t in Lexical.Token(optionalTag).Optional() select w;
-            return from p in here from _ in head from x in requiredOperand select Unary(p, word, x);
+            return from p in here from _ in head from x in requiredOperand select Prefixed(p, word, x);
         }
 
         var sign = from p in here
@@ -142,7 +150,7 @@ public sealed partial class BlitzGrammar
                    {
                        "+" => Unary(p, "pos", x),
                        "-" => Unary(p, "neg", x),
-                       _ => Node(p, $"(xor {x.Text} -1)", c => { x.Build(c); return Ex.Empty(); }),
+                       _ => Node(p, $"(xor {x.Text} -1)", c => Conversions.Binary("xor", x.Build(c), new Typed(Ex.Constant(-1), TypeTag.Int), p, c.Temporary)),
                    };
 
         var objectCast = from p in here
@@ -150,7 +158,7 @@ public sealed partial class BlitzGrammar
                          from dot in Lexical.Token(Parse.Char('.')).Optional()
                          from type in typeName
                          from x in requiredOperand
-                         select Node(p, $"(object {type} {x.Text})", c => { x.Build(c); c.ResolveType(type, p); return Ex.Empty(); });
+                         select Node(p, $"(object {type} {x.Text})", c => ObjectCode.FromHandle(c, type, x.Build(c), p));
 
         var prefixWords = new Dictionary<string, Parser<Deferred>>
         {
@@ -205,7 +213,7 @@ public sealed partial class BlitzGrammar
         var negation = from p in here
                        from _ in Lexical.Token(Lexical.Keyword("not"))
                        from x in Must(logical, "expression")
-                       select Node(p, $"(= {x.Text} 0)", c => { x.Build(c); return Ex.Empty(); });
+                       select Node(p, $"(= {x.Text} 0)", c => Conversions.Unary("not", x.Build(c), p));
 
         expr = input => !input.AtEnd && WordAt(input.Source, input.Position) == "not" ? negation(input) : logical(input);
         Expression = Lexical.Ws.Then(_ => expr);
@@ -287,22 +295,61 @@ public sealed partial class BlitzGrammar
     }
 
     /// <summary>A Deferred starting at <paramref name="p"/>, carrying this grammar's file.</summary>
-    Deferred Node(SourcePosition p, string text, Func<Context, System.Linq.Expressions.Expression> build) =>
+    Deferred Node(SourcePosition p, string text, Func<Context, Typed> build) =>
         new Deferred(text, build).SetPos(new Position(0, p.Line, p.Column), 0).WithFile(file);
 
-    Deferred Unary(SourcePosition p, string op, Deferred x, string? extra = null) =>
-        Node(p, extra is null ? $"({op} {x.Text})" : $"({op} {x.Text} {extra})", c => { x.Build(c); return Ex.Empty(); });
+    /// <summary>A prefix word: the operators abs, sgn, int, float and str, or handle, before and after.</summary>
+    Deferred Prefixed(SourcePosition p, string word, Deferred x) =>
+        Node(p, $"({word} {x.Text})", c =>
+        {
+            var operand = x.Build(c);
+            return word switch
+            {
+                "handle" => ObjectCode.Handle(operand, p),
+                "before" or "after" => ObjectCode.Neighbour(c, word, operand, p),
+                _ => Conversions.Unary(word, operand, p),
+            };
+        });
+
+    Deferred Unary(SourcePosition p, string op, Deferred x) =>
+        Node(p, $"({op} {x.Text})", c => Conversions.Unary(op, x.Build(c), p));
 
     Deferred Binary(SourcePosition p, string op, Deferred a, Deferred b) =>
-        Node(p, $"({op} {a.Text} {b.Text})", c => { a.Build(c); b.Build(c); return Ex.Empty(); });
+        Node(p, $"({op} {a.Text} {b.Text})", c => Conversions.Binary(op, a.Build(c), b.Build(c), p, c.Temporary));
 
-    /// <summary>"(call name args...)" or "(arr name args...)": builds the arguments, then resolves the name.</summary>
-    Deferred Resolved(SourcePosition p, string kind, string ident, IReadOnlyList<Deferred> list) =>
+    /// <summary>"(field v name)": a field of a Type object; its type is the field's declared type (a Blitz array type for a
+    /// Blitz array field). A tag written on the field is not checked (FieldVarNode::semant ignores it).</summary>
+    Deferred Field(SourcePosition p, Deferred v, string name, TypeTag tag) =>
+        Node(p, $"(field {v.Text} {name}{tag})", c => ObjectCode.Field(c, v.Build(c), name, p));
+
+    /// <summary>"(vec v index)": an element of a Blitz array; its type is the array's element type.</summary>
+    Deferred Vector(SourcePosition p, Deferred v, Deferred index) =>
+        Node(p, $"(vec {v.Text} {index.Text})", c =>
+        {
+            var target = v.Build(c);
+            if (target.Type.Kind != BlitzKind.Vector) throw new BlitzCompileException("Variable must be a Blitz array", p);
+            return ArrayElement.Vector(c, target, index.Build(c), p);
+        });
+
+    /// <summary>"(arr name subscripts...)": an element of a Dim array (ArrayVarNode). <paramref name="tag"/> is the type
+    /// tag written on it, checked against the array's type.</summary>
+    Deferred Element(SourcePosition p, string ident, TypeTag tag, IReadOnlyList<Deferred> list) =>
+        Node(p, $"(arr {ident}{string.Concat(list.Select(a => " " + a.Text))})", c =>
+        {
+            var subscripts = list.Select(a => a.Build(c)).ToList();
+            return ArrayElement.Dim(c, c.ResolveArray(ident, tag, list.Count, p), subscripts, p);
+        });
+
+    /// <summary>"(call name args...)": builds the arguments, then resolves the name to a user function or a command.
+    /// <paramref name="tag"/> is the type tag written on a call, checked against a user function's type.</summary>
+    Deferred Resolved(SourcePosition p, string kind, string ident, IReadOnlyList<Deferred> list, TypeTag tag = default) =>
         Node(p, $"({kind} {ident}{string.Concat(list.Select(a => " " + a.Text))})", c =>
         {
-            foreach (var a in list) a.Build(c);
-            c.ResolveCall(ident, list.Count, p);
-            return Ex.Empty();
+            var arguments = list.Select(a => a.Build(c)).ToList();
+            var target = c.ResolveCall(ident, list.Count, p);
+            return target.Kind == CallKind.Command
+                ? CommandCall.Build(c, target.Command!, arguments, p)
+                : FunctionCall.Build(c, target.Function!, tag, arguments, p);
         });
 
     static Parser<(string Text, int Level)> Level(int level, Parser<string> op) => op.Select(text => (text, level));

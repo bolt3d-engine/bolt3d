@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!-- Where the build of tools/Bolt.Cli puts Bolt.Cli.dll, for CliTests (read as assembly metadata "BoltCliPath"). -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BoltCliPath</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\tools\Bolt.Cli\bin\$(Configuration)\$(TargetFramework)\Bolt.Cli.dll'))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The tutorials and their expected transcripts, shared with the test host's tests (one copy of the data). -->
+    <Compile Include="..\Bolt.Blitz.Tests\Corpus.cs" Link="Shared\Corpus.cs" />
+    <Compile Include="..\Bolt.Blitz.Tests\Conformance\BasicTutorials.cs" Link="Shared\BasicTutorials.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Bolt.Blitz\Bolt.Blitz.csproj" />
+    <ProjectReference Include="..\..\tools\BlitzOracle\BlitzOracle.csproj" />
+    <ProjectReference Include="..\..\tools\Bolt.Cli\Bolt.Cli.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

@@ -82,6 +82,24 @@ public sealed class RenderingSmokeTests(GpuFixture fixture, ITestOutputHelper ou
         Near(Color.Green, f.ReadPixel(f.Width - 16, 0)); Near(Color.Green, f.ReadPixel(f.Width - 1, 15)); Near(Color.Black, f.ReadPixel(f.Width - 1, 16));
     });
 
+    [Fact] public void Scissor_and_viewport_combine_as_an_intersection_in_target_pixels() => Gpu(() => {
+        using var rt = RenderTarget.Create(64, 64);
+        using var f = w.BeginFrame(Color.Black);
+        f.SetTarget(rt); f.Clear(Color.Black);
+        f.Viewport = new Rect(32, 0, 32, 32); f.Scissor = new Rect(0, 0, 40, 64);
+        f.DrawRectangle(new Rect(0, 0, 64, 64), Color.Red);
+        var px = rt.ReadPixels();
+        int red = 0;
+        for (int y = 0; y < 64; y++)
+            for (int x = 0; x < 64; x++)
+            {
+                bool isRed = px[y * 64 + x].R > 200;
+                Assert.Equal(x is >= 32 and <= 39 && y is >= 0 and <= 31, isRed);
+                if (isRed) red++;
+            }
+        Assert.Equal(8 * 32, red);
+    });
+
     [Fact] public void Text_puts_ink_on_screen() => Gpu(() => {
         using var f = w.BeginFrame(Color.Black); f.DrawText("H", new Vector2(4, 4), Color.White);
         var lit = 0; for (var y = 4; y < 20; y++) for (var x = 4; x < 16; x++) if (f.ReadPixel(x, y).R > 200) lit++;
@@ -309,8 +327,10 @@ public sealed class RenderingSmokeTests(GpuFixture fixture, ITestOutputHelper ou
         Diagnostics.Enabled = true;
         try
         {
-            // Wider than any driver's maximum texture size: OpenGL rejects it with INVALID_VALUE.
-            var ex = Assert.Throws<InvalidOperationException>(() => Texture.Create(1 << 17, 1));
+            // Wider than any driver's maximum texture size: OpenGL rejects it with INVALID_VALUE. Texture.Create refuses
+            // such a size itself (Texture.MaxSize), so this asks the device directly.
+            var ex = Assert.Throws<InvalidOperationException>(() => GraphicsDevice.Require().CreateTexture(
+                new Bolt.Graphics.Gpu.TextureDesc(1 << 17, 1, TextureFilter.Nearest, TextureWrap.Clamp), default));
             Assert.Contains("creating a texture", ex.Message);
             Assert.Contains("InvalidValue", ex.Message);
         }

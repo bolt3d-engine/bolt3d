@@ -1,0 +1,190 @@
+# The `bolt` command-line tool
+
+`bolt` runs Blitz BASIC programs (`.bb` files) on the Bolt engine, in a real window, and checks them without running them.
+It also has a small debugger that works at the console.
+
+```
+bolt run game.bb
+```
+
+## Building it
+
+You need the .NET 10 SDK. From the repository root:
+
+```
+dotnet build tools/Bolt.Cli
+```
+
+The tool ends up in `tools/Bolt.Cli/bin/Debug/net10.0/` (or `Release` with `-c Release`). That folder holds `bolt.exe`
+(`bolt` on Linux and macOS), and the same program as `Bolt.Cli.exe` and `Bolt.Cli.dll`. Put the folder on your `PATH`, or
+call the file by its path.
+
+Without installing anything, you can also let `dotnet run` build and start it. Everything after the `--` that follows the
+project goes to `bolt`:
+
+```
+dotnet run --project tools/Bolt.Cli -- run samples/blitz/bounce.bb
+```
+
+## Commands
+
+### `bolt run <file.bb> [options] [-- <words>]`
+
+Compiles the program and runs it in a window.
+
+```
+bolt run samples/blitz/bounce.bb
+```
+
+The program's working directory is the folder of the `.bb` file, so `LoadImage "ball.png"` finds files next to the
+program wherever you start `bolt` from. `Include` files are found as Blitz3D finds them. What the program `Print`s, `Write`s and
+asks for with `Input` appears in its window and is also copied to standard output. `DebugLog` goes to standard error.
+
+Options:
+
+| Option | What it does | Example |
+| --- | --- | --- |
+| `--release` | Compiles without debug-mode checks and without the debugger. See "Debug and release" below. | `bolt run game.bb --release` |
+| `--no-wait` | When the program runs to its end, close the window at once instead of showing "Program has ended" and waiting for a key. | `bolt run game.bb --no-wait` |
+| `--refresh <hz>` | The rate `Flip` and `VWait` run at. The default is 60; `0` follows the monitor. | `bolt run game.bb --refresh 30` |
+| `-- <words>` | Everything after `--` becomes the program's `CommandLine()`, joined by single spaces. | `bolt run game.bb -- level 2` makes `CommandLine()` return `level 2` |
+
+Options may come before or after the file name. `--refresh` takes 0 to 1000. A file whose name starts with `-` must be given
+with a path, for example `bolt run ./-x.bb`, because a bare `-x.bb` reads as an option. `help` is the help command only as
+the first argument: `bolt run help` runs a file called `help`.
+
+### `bolt check <file.bb> [--release]`
+
+Compiles the program, including its `Include` files, and does not run it. It prints `ok`, then one line
+`missing: <name>` for each command the program calls that Bolt does not implement yet, named as Blitz3D's command table
+writes it and sorted by name (ignoring case). A missing command is not an error (the program may never reach the call);
+calling it while the program runs is a runtime error.
+
+```
+$ bolt check samples/blitz/bounce.bb
+ok
+```
+
+A 3D program (here the `collide` sample that comes with Blitz3D's open-source release) compiles, and lists the 3D
+commands it uses:
+
+```
+$ bolt check samples/mak/collide/collide.bb
+ok
+missing: CameraClsColor
+missing: Collisions
+missing: CopyEntity
+missing: CreateCamera
+...
+missing: UpdateWorld
+```
+
+`--release` on `check` compiles the program the way `run --release` would. The result (`ok`, compile errors, missing
+commands) is the same as without it; the option exists so that you can check the exact build you will run.
+
+### `bolt --help`
+
+Prints the usage (`-h` and `help` do the same).
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | The program ended (by itself, with `End`, by closing its window, or by `q` in the debugger); `check` succeeded. |
+| 1 | Compile error, or the file was not found. A compile error is printed to standard error as `file(line,col): text`. |
+| 2 | Runtime error, printed to standard error as `file.bb(line): text`. In debug mode the Blitz call stack follows, innermost first, one `  at Function (file.bb(line))` per call and `  at main program` last. |
+| 64 | Bad usage: unknown command or option, missing file name, a bad `--refresh`. The usage is printed to standard error. |
+| 70 | An internal error in the tool or the engine. See "Internal errors" below. |
+| 130 | The program was ended with Ctrl+C (see "Ctrl+C and Ctrl+Break"). |
+
+### Internal errors
+
+If something in `bolt` or the engine itself fails (not your program), `bolt` prints one line,
+`bolt: internal error: <ExceptionType>: <message>`, a hint, and exits with 70. To see the full .NET stack trace, set the
+environment variable `BOLT_TRACE=1` and run again (in PowerShell `$env:BOLT_TRACE = "1"`). Please report these.
+
+## Debug and release
+
+Debug mode is the default: the program is compiled with its checks (array bounds, call stack, line tracking), runtime errors
+come with the Blitz call stack, and `Stop`, Ctrl+C and Ctrl+Break pause the program at a debugger prompt; it also waits for a
+key at its end so that you can read what is on the screen. `--release` compiles without the checks and without the
+debugger, so it is faster, `Stop` does nothing, and the program closes its window when it ends.
+
+## The debugger
+
+The debugger is on in debug mode and talks over the console you started `bolt` from. The program pauses:
+
+* at a `Stop` statement,
+* when you press Ctrl+C or Ctrl+Break in the console (the program pauses before its next statement),
+* after the `s` and `o` commands below.
+
+A pause prints the file and line, the source line, and a `> ` prompt. Commands (letters are not case-sensitive):
+
+| Command | What it does |
+| --- | --- |
+| `c` | Continue until the next `Stop` or pause request. |
+| `s` | Step: pause at the next statement, going into called functions. |
+| `o` | Step over: pause at the next statement of the same function or a shallower one; a called function runs through. |
+| `bt` | Show the call stack, innermost first. |
+| `p <name>` | Print a variable: the locals of the current function first, then the globals. The name is not case-sensitive and may carry its type tag (`p score`, `p score%`, `p name$`, `p o.T`). Strings are shown in quotes; an object is shown as `Str` shows it (its fields in brackets, `Null` for no object); an array shows its number of elements and the first 16 of them. |
+| `l` | List the locals, then the globals, each with its type tag and value. |
+| `q` | Quit: ends the program as `End` does. |
+| `h` | Show the commands. |
+| (empty line) | Repeat the last `s` or `o`. |
+
+Anything else prints the help line. If the input ends (Ctrl+Z, or standard input closed) while the program is paused, the
+program continues.
+
+### Ctrl+C and Ctrl+Break
+
+* Debug mode, first press: the program pauses before its next statement and the prompt appears.
+* A program that is not at a statement (it waits in `WaitKey`, `Delay`, `Input` or at "Program has ended") cannot pause. Press
+  Ctrl+C a second time within 2 seconds and `bolt` closes the window as if you had closed it, ends the program, and exits with
+  code 130. If the program has not ended 3 seconds later, `bolt` leaves anyway.
+* At the debugger prompt Ctrl+C ends `bolt` at once with code 130 (the prompt cannot be interrupted any other way); the
+  program's files are not closed properly then.
+* Release mode: the first Ctrl+C ends the program the same way (closing the window, exit code 130); a second one leaves at once.
+
+A session on a program with `If n = 2 Then Stop` in a function `AddPoints` (user input after the `> `):
+
+```
+$ bolt run demo.bb
+demo.bb(9)
+  If n = 2 Then Stop
+> bt
+#0 addpoints (demo.bb(9))
+#1 main program (demo.bb(3))
+> p bonus
+bonus% = 20
+> p Score
+score% = 10
+> l
+locals:
+  n% = 2
+  bonus% = 20
+globals:
+  score% = 10
+> s
+demo.bb(10)
+  score = score + bonus
+> o
+demo.bb(4)
+  Next
+> c
+```
+
+### Known limits
+
+* While the program is paused its window does not repaint or respond, and it may look frozen or be marked "not responding" by
+  Windows. It comes back when you continue.
+* There are no breakpoints by line yet: put a `Stop` in the program where you want to look. A conditional `If x > 100 Then Stop`
+  works as a conditional breakpoint.
+* `p` shows variables only, not expressions or fields (`p o\x`): print the object to see all its fields.
+* Arrays print flattened: the engine hands the debugger an array as one list of elements (for a `Dim` array with several
+  dimensions the first subscript varies fastest) without its sizes, so `p` shows the total number of elements and the first
+  16 of them.
+* Values are made safe to print: control characters in strings are shown as `\n`, `\r`, `\t` or `\xNN` (a program cannot send
+  escape sequences to your terminal), a string longer than 200 characters is cut with a note of its full length, and no
+  printed value is longer than 2000 characters.
+* Source files are shown as they are on disk when the debugger reads them; if you edit the file while the program runs,
+  the lines shown may not match.

@@ -8,7 +8,7 @@ public class ExpressionTests
 {
     static readonly IReadOnlySet<string> Empty = new HashSet<string>();
 
-    static Context NewContext(params string[] syms) => new(new CommandTable(syms.Select(RuntimeSymbolReader.Parse)));
+    static Context NewContext(params string[] syms) => PendingStorage.Context(new CommandTable(syms.Select(RuntimeSymbolReader.Parse)));
 
     static IResult<Deferred> Try(string src, params string[] arrays) =>
         new BlitzGrammar("t.bb", new HashSet<string>(arrays)).Expression.End().TryParse(src);
@@ -16,7 +16,7 @@ public class ExpressionTests
     static string T(string src, params string[] arrays) => Try(src, arrays).Value.Text;
 
     static object? Constant(string src) =>
-        ((ConstantExpression)new BlitzGrammar("m.bb", Empty).Expression.Parse(src).Build(NewContext())).Value;
+        ((ConstantExpression)new BlitzGrammar("m.bb", Empty).Expression.Parse(src).Build(NewContext()).Expression).Value;
 
     [Theory]
     [InlineData("1+2*3", "(+ 1 (* 2 3))")]
@@ -164,16 +164,16 @@ public class ExpressionTests
     [Fact] public void Building_an_unknown_type_reports_its_position()
     {
         var ex = Assert.Throws<BlitzCompileException>(() => new BlitzGrammar("m.bb", Empty).Expression.Parse("1 + New Foe").Build(NewContext()));
-        Assert.Equal("m.bb(1,5): Type 'foe' not found", ex.Message);
+        Assert.Equal("m.bb(1,5): custom type name not found", ex.Message);
     }
 
     [Fact] public void Building_an_array_access_checks_the_rank()
     {
-        var c = NewContext(); c.DeclareArray(new ArraySymbol("map", TypeTag.Int, 2), new SourcePosition("m.bb", 1, 1));
+        var c = NewContext(); c.DimArray("map", TypeTag.Int, 2, new SourcePosition("m.bb", 1, 1));
         var g = new BlitzGrammar("m.bb", new HashSet<string> { "map" });
         g.Expression.Parse("map(1,2)").Build(c);
         var ex = Assert.Throws<BlitzCompileException>(() => g.Expression.Parse("map(1)").Build(c));
-        Assert.Equal("m.bb(1,1): Incorrect number of dimensions", ex.Message);
+        Assert.Equal("m.bb(1,1): incorrect number of dimensions", ex.Message);
     }
 
     [Fact] public void Literals_build_constants()

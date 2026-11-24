@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using Bolt.Graphics.Gpu.OpenGl;
+using Silk.NET.GLFW;
 using Silk.NET.Input;
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
@@ -23,7 +24,6 @@ public sealed class Window : IDisposable
     private static IWindow? s_hidden;
     private static GlDevice? s_device;
     private static Window? s_current;   // the window whose context is current, if any
-    private static double s_sleepGranularity;   // seconds the longest recent Thread.Sleep(1) took (see HoldTargetFps)
 
     // Test hook, not API: with BOLT_CLOSE_AFTER_FRAMES=N set to a positive integer, every window closes itself after N
     // presented frames, so samples can be run unattended. Unset or anything else: no effect.
@@ -35,14 +35,18 @@ public sealed class Window : IDisposable
     private readonly Batcher _batcher;
     private readonly Frame _frame;
     private readonly FrameClock _clock = new();
+    private readonly DeferredErrors _errors = new();
     private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
     private bool _vsync;
     private int _targetFps;
     private double _lastFrameEnd;
     private bool _frameOpen, _closeRequested, _disposed;
+    private bool _cursorVisible = true;
     private int _presentedFrames;
 
-    public Window(int width, int height, string title, bool vsync = true, bool resizable = false)
+    /// <param name="visible">False creates the window hidden (size and place it, then set <see cref="IsVisible"/>), so it
+    /// never shows at an intermediate size or position.</param>
+    public Window(int width, int height, string title, bool vsync = true, bool resizable = false, bool visible = true)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
@@ -56,12 +60,15 @@ public sealed class Window : IDisposable
             API = Api,
             VSync = vsync,
             WindowBorder = resizable ? WindowBorder.Resizable : WindowBorder.Fixed,
+            IsVisible = visible,
             SharedContext = s_hidden!.GLContext,
             PreferredDepthBufferBits = 24,
             PreferredStencilBufferBits = 8,
             ShouldSwapAutomatically = false,
             IsEventDriven = false,
         };
+        Keyboard.Errors = _errors;
+        Mouse.Errors = _errors;
         _window = SilkWindow.Create(options);
         _window.Initialize();   // creates the context and makes it current
         s_current = this;
@@ -77,7 +84,7 @@ public sealed class Window : IDisposable
             _frame = new Frame(device, _batcher, EndFrame);
             _input = input = new SilkInput(_window.CreateInput(), Keyboard, Mouse, PixelScale);
             Gamepads = _input.Gamepads;
-            _window.FramebufferResize += size => Resized?.Invoke(size.X, size.Y);
+            _window.FramebufferResize += size => _errors.Raise(Resized, size.X, size.Y);
 
             // Input and size are valid before the first frame.
             _window.DoEvents();
@@ -131,6 +138,47 @@ public sealed class Window : IDisposable
         _window.IsClosing = true;
     }
 
+    /// <summary>
+    /// Keeps the window open after the user asked to close it (its close button, Alt+F4), so an application can ask
+    /// first: <see cref="IsOpen"/> is true again. Does nothing after <see cref="Close"/> or <see cref="Dispose"/>.
+    /// </summary>
+    public void CancelClose()
+    {
+        if (_disposed || _closeRequested) return;
+        _window.IsClosing = false;
+    }
+
+    /// <summary>Acts as the user clicking the close button (for tests).</summary>
+    internal void SimulateCloseButton() => _window.IsClosing = true;
+
+    /// <summary>The Win32 window handle, 0 elsewhere (for tests that post window messages).</summary>
+    internal nint Win32Handle => _window.Native?.Win32 is { } win32 ? win32.Hwnd : 0;
+
+    /// <summary>Whether the mouse pointer shows while it is over the window. True at first.</summary>
+    public bool CursorVisible
+    {
+        get => _cursorVisible;
+        set
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            GraphicsDevice.CheckThread();
+            if (_cursorVisible == value) return;
+            _input.SetCursorVisible(value);
+            _cursorVisible = value;
+        }
+    }
+
+    /// <summary>
+    /// Moves the mouse pointer to <paramref name="position"/>, in physical pixels of the window (origin top-left, like
+    /// <see cref="Mouse.Position"/>), which reports the new position at once.
+    /// </summary>
+    public void SetMousePosition(Vector2 position)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        GraphicsDevice.CheckThread();
+        _input.SetCursorPosition(position);
+    }
+
     public string Title
     {
         get
@@ -151,6 +199,88 @@ public sealed class Window : IDisposable
 
     /// <summary>Framebuffer height in physical pixels; 0 while minimised.</summary>
     public int Height => _disposed ? 0 : _window.FramebufferSize.Y;
+
+    /// <summary>
+    /// How much the desktop scales content on the window's monitor: 1 at 100 %, 1.5 at 150 %. A window whose content is
+    /// laid out in logical pixels sets its client size to the logical size times this. Read from the platform when asked
+    /// (GLFW's window content scale, the horizontal one), so it follows the window to another monitor; 1 when the
+    /// platform reports none.
+    /// </summary>
+    public unsafe float ContentScale
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            GraphicsDevice.CheckThread();
+            if (_window.Native?.Glfw is not { } handle) return 1f;
+            // Silk.NET's GLFW binding has glfwGetMonitorContentScale but not the window one, so call it by address.
+            nint function = Glfw.GetApi().Context.GetProcAddress("glfwGetWindowContentScale");
+            if (function == 0) return 1f;
+            float x = 0, y = 0;
+            ((delegate* unmanaged[Cdecl]<nint, float*, float*, void>)function)(handle, &x, &y);
+            return x > 0 ? x : 1f;
+        }
+    }
+
+    /// <summary>
+    /// Resizes the client area (the part inside the borders) to this many physical pixels, on every platform (where the
+    /// platform counts window sizes in logical units, they are converted). <see cref="Width"/> and
+    /// <see cref="Height"/> report the new size when this returns. Works whether or not the window is resizable by the user.
+    /// Call it between frames: an open frame keeps the size it began with. It processes window events, so input events
+    /// can be raised inside it; an exception from a handler surfaces from the next <see cref="PumpEvents"/> or frame end.
+    /// </summary>
+    public void SetClientSize(int width, int height)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        GraphicsDevice.CheckThread();
+        var (w, h) = ScreenUnits(width, height, PixelScale());
+        _window.Size = new Vector2D<int>(w, h);
+        _window.DoEvents();
+    }
+
+    /// <summary>The window size, in the platform's screen units, that holds this many physical pixels: the same number
+    /// where a unit is a pixel (Windows), fewer where the desktop counts logical units (macOS, Wayland).</summary>
+    internal static (int Width, int Height) ScreenUnits(int pixelWidth, int pixelHeight, Vector2 pixelsPerUnit) =>
+        (Math.Max(1, (int)MathF.Round(pixelWidth / pixelsPerUnit.X)), Math.Max(1, (int)MathF.Round(pixelHeight / pixelsPerUnit.Y)));
+
+    /// <summary>Whether the window is shown on the desktop. A window created with <c>visible: false</c> stays hidden until
+    /// this is set; hidden windows still draw, present and process events. Setting it processes window events, so input
+    /// events can be raised inside it (an exception from a handler surfaces from the next <see cref="PumpEvents"/> or frame end).</summary>
+    public bool IsVisible
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _window.IsVisible;
+        }
+        set
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            GraphicsDevice.CheckThread();
+            _window.IsVisible = value;
+            _window.DoEvents();
+        }
+    }
+
+    /// <summary>Moves the window so that it sits in the middle of its monitor. It processes window events, so input events
+    /// can be raised inside it (an exception from a handler surfaces from the next <see cref="PumpEvents"/> or frame end).</summary>
+    public void Center()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        GraphicsDevice.CheckThread();
+        _window.Center();
+        _window.DoEvents();
+    }
+
+    /// <summary>Where the window is: its top-left and client size in screen pixels, and its monitor's bounds (for tests).</summary>
+    internal ((int X, int Y) Position, (int X, int Y) Size, (int X, int Y, int Width, int Height) Monitor) Placement()
+    {
+        var bounds = _window.Monitor?.Bounds ?? default;
+        return ((_window.Position.X, _window.Position.Y), (_window.Size.X, _window.Size.Y),
+            (bounds.Origin.X, bounds.Origin.Y, bounds.Size.X, bounds.Size.Y));
+    }
 
     public bool VSync
     {
@@ -193,8 +323,23 @@ public sealed class Window : IDisposable
     /// <summary>One entry per platform gamepad slot; check <see cref="Gamepad.IsConnected"/>.</summary>
     public IReadOnlyList<Gamepad> Gamepads { get; }
 
-    /// <summary>Raised with the new framebuffer width and height in physical pixels.</summary>
+    /// <summary>Raised with the new framebuffer width and height in physical pixels, while the window processes events.
+    /// Like the input events, a handler may throw: the exception surfaces from <see cref="PumpEvents"/> or the end of the frame.</summary>
     public event Action<int, int>? Resized;
+
+    /// <summary>
+    /// Processes pending window and input events and advances "pressed this step" input state, without presenting
+    /// anything. Allowed whether or not a frame is open. Pressed and released edges are relative to the previous call
+    /// or the end of the previous frame, whichever was later. Does nothing on a disposed window.
+    /// Input and <see cref="Resized"/> handlers run inside this call; if one threw, the first exception is rethrown from
+    /// here after all pending events were processed (the same holds at the end of a frame).
+    /// </summary>
+    public void PumpEvents()
+    {
+        if (_disposed) return;
+        GraphicsDevice.CheckThread();
+        PumpInputAndEvents();
+    }
 
     /// <summary>Begins a frame without clearing. Dispose the frame to present it.</summary>
     public Frame BeginFrame() => Begin(null);
@@ -236,34 +381,24 @@ public sealed class Window : IDisposable
         HoldTargetFps();
         _lastFrameEnd = _stopwatch.Elapsed.TotalSeconds;
         _clock.Tick(_lastFrameEnd);
+        PumpInputAndEvents();
+    }
+
+    /// <summary>What the end of a frame and <see cref="PumpEvents"/> share: input edges, window events, device connections.</summary>
+    private void PumpInputAndEvents()
+    {
         _input.Advance();
         _window.DoEvents();
         _input.UpdateConnections();
+        _errors.ThrowIfAny();
     }
 
-    /// <summary>
-    /// Waits until the next frame is due. Thread.Sleep(1) lasts until the next system timer tick, which can be about
-    /// 15.6 ms, so it only sleeps while more than the longest recent sleep remains, and yields or spins for the rest.
-    /// </summary>
+    /// <summary>Waits until the next frame is due (see <see cref="Timing.WaitUntil"/>: it sleeps, it does not spin).</summary>
     private void HoldTargetFps()
     {
         if (_targetFps <= 0) return;
-        double due = _lastFrameEnd + 1.0 / _targetFps;
-        while (true)
-        {
-            double now = _stopwatch.Elapsed.TotalSeconds;
-            double remaining = due - now;
-            if (remaining <= 0) return;
-            if (remaining > s_sleepGranularity + 0.0005)
-            {
-                Thread.Sleep(1);
-                double took = _stopwatch.Elapsed.TotalSeconds - now;
-                // The longest recent sleep, slowly forgotten in case the timer resolution is raised later.
-                s_sleepGranularity = Math.Max(took, s_sleepGranularity * 0.99);
-            }
-            else if (remaining > 0.0002) Thread.Yield();
-            else Thread.SpinWait(64);
-        }
+        double remaining = _lastFrameEnd + 1.0 / _targetFps - _stopwatch.Elapsed.TotalSeconds;
+        if (remaining > 0) Timing.Wait(TimeSpan.FromSeconds(remaining));
     }
 
     /// <summary>The BOLT_CLOSE_AFTER_FRAMES value: a positive integer, or 0 (off) for anything else.</summary>
@@ -298,14 +433,23 @@ public sealed class Window : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        if (_frameOpen) _frame.Dispose();   // ends (and presents) the open frame so disposing it later is a no-op
-        MakeCurrent();
-        _disposed = true;
-        _batcher.Dispose();
-        s_device!.ContextClosed(_window);
-        _input.Dispose();
-        _window.Dispose();
-        MakeHiddenCurrent();
+        try
+        {
+            // Ends (and presents) the open frame so disposing it later is a no-op. Ending it pumps events and may rethrow a
+            // handler's exception: the cleanup below runs regardless.
+            if (_frameOpen) _frame.Dispose();
+        }
+        finally
+        {
+            MakeCurrent();
+            _disposed = true;
+            _batcher.Dispose();
+            s_device!.ContextClosed(_window);
+            _input.Dispose();
+            _window.Dispose();
+            MakeHiddenCurrent();
+        }
+        _errors.ThrowIfAny();   // an error still pending (no frame was open) surfaces once the window is gone
     }
 
     /// <summary>Makes the device's own context current, so resources can still be created and freed with no window open.</summary>

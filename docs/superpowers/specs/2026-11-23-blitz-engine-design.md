@@ -28,10 +28,10 @@ So this project is one engine with two faces:
 The programs that ship with Blitz3D compile and run on this engine.
 
 The Blitz3D source release (https://github.com/blitz-research/blitz3d,
-zlib licence) carries them under `_release/`: 23 programs in
+zlib licence) carries them under `_release/`: 21 runnable programs in
 `samples/mak` (Mark Sibly's own), about 65 more from other authors under
 `samples/`, 33 tutorial programs, and three small games. **(my call)** The
-primary finish line is the 23 `samples/mak` programs running correctly; the
+primary finish line is the 21 `samples/mak` programs running correctly; the
 remaining samples, tutorials and games are the second finish line. "Runs
 correctly" means: compiles without source changes, does not crash, and
 looks and behaves like the original to a person comparing them side by
@@ -320,10 +320,38 @@ same milestone are independent of each other.
 | 1 | 2D completeness: image buffers, pixel access, masks, fonts | Code generation; core, maths, string, 2D and input commands | Text-only and 2D programs from the tutorials |
 | 2 | Mesh layer, World basics (primitives, camera, lights, textures), Classic look | 3D commands as the engine gains them | `mak/primitives`, `mak/lights`, similar |
 | 3 | Parallel: model import; animation; collisions and picking; terrain and sprites; audio | Commands for each | Most of `samples/mak` |
-| 4 | Whatever the remaining `mak` programs need | Same | **First finish line: all 23 `samples/mak`** |
+| 4 | Whatever the remaining `mak` programs need | Same | **First finish line: all 21 `samples/mak`** |
 | 5 | Modern look | New shader commands for Blitz code | Owner's own demos |
 | 6 | Remaining samples, tutorials, games | Same | **Second finish line** |
 | later | Linux pass, then macOS pass | | |
+| future | | `--strict` compile mode rejecting undocumented-but-tolerated syntax; warnings in lenient mode | Stricter checking for new code |
+| possible later | | Export step: print the finished expression trees as C# and compile with Roslyn | Compiled games as `.dll`/`.exe` files; IDE debugging of `.bb` source |
+
+**Possible later export through Roslyn (noted 2026-11-23, owner's request).**
+Expression trees stay the compiler and the thing that runs programs
+**(decided: they are the point of the project, not only a means)**. They
+cannot be saved to a file or carry debug information on .NET 10. A later,
+optional add-on could walk the same finished trees, print them as C#, and
+compile that with Roslyn when a game is exported or debugged in an IDE.
+This looks feasible because code generation is already flat (loops are
+labels and jumps, every variable sits at the top of its function), which
+is the shape C# accepts with plain `goto`. Unverified: it needs a spike
+before it is planned, and the conformance tests would have to show both
+paths behave identically.
+
+**Compatibility policy and a future `--strict` mode (decided by the owner,
+2026-11-24).** Documented Blitz behaviour is matched exactly. The compiler
+is lenient by default: syntax that real Blitz3D's compiler accepts with a
+well-defined result is accepted with the same result even where the manual
+does not document it (first case: `Field name = value`, accepted and
+ignored). Runtime memory accidents (code that only works on real Blitz3D
+because an invalid access happens not to crash) are not imitated: they are
+Blitz runtime errors. Each tolerated construct is marked in the grammar with
+the phrase `lenient: accepted as in Blitz3D` and listed in
+`docs/blitz-differences.md`. A `--strict` option (and
+`BlitzRunOptions.Strict`) that rejects the tolerated constructs, and
+warnings for them in lenient mode, are for a future version; nothing of
+that is built yet.
 
 Each milestone after 0 gets its own short design before it is built. The
 first task of Milestone 2 onward is a survey: which commands each target

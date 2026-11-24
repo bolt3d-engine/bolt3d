@@ -1,26 +1,26 @@
 using Sprache;
-using Ex = System.Linq.Expressions.Expression;
 using Stmts = System.Collections.Generic.List<Bolt.Blitz.Deferred>;
 
 namespace Bolt.Blitz;
 
 /// <summary>The Blitz3D grammar over characters. This part: statements (mirrors parseStmtSeq and friends in compiler/parser.cpp).</summary>
-public sealed partial class BlitzGrammar
+internal sealed partial class BlitzGrammar
 {
     /// <summary>The whole source to the end of input; one Deferred per statement (Local, Global, Const, Dim and Read give one per name).</summary>
     public Parser<IReadOnlyList<Deferred>> Program { get; }
 
-    /// <summary>Runs <see cref="DimScanner"/>, builds the grammar and parses; a parse failure becomes a <see cref="BlitzCompileException"/>.</summary>
+    /// <summary>Builds the grammar and parses; a parse failure becomes a <see cref="BlitzCompileException"/>.</summary>
     internal static IReadOnlyList<Deferred> ParseProgram(string file, string source) =>
         ParseProgram(file, source, null, null);
 
-    /// <summary>As above, with the array names gathered by the caller (over several files) and an optional include expander.</summary>
-    internal static IReadOnlyList<Deferred> ParseProgram(string file, string source, IReadOnlySet<string>? arrayNames,
+    /// <summary>As above, with an optional include expander, and the set of array names that the grammars of all the
+    /// program's files share: a Dim makes its name an array for everything parsed after it (parser.cpp arrayDecls).</summary>
+    internal static IReadOnlyList<Deferred> ParseProgram(string file, string source, HashSet<string>? arrays,
         Func<string, SourcePosition, IReadOnlyList<Deferred>>? expandInclude)
     {
         // Sprache counts only "\n" as a line break, so lines would be wrong in files that use lone CR.
         var text = NormalizeLineEndings(source);
-        var grammar = new BlitzGrammar(file, arrayNames ?? DimScanner.Scan(text), expandInclude);
+        var grammar = new BlitzGrammar(file, expandInclude, arrays ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         var result = grammar.Program.TryParse(text);
         if (result.WasSuccessful) return result.Value;
 
@@ -29,129 +29,16 @@ public sealed partial class BlitzGrammar
         throw new BlitzCompileException(message, new SourcePosition(file, result.Remainder.Line, result.Remainder.Column));
     }
 
-    internal static string NormalizeLineEndings(string source) => source.Replace("\r\n", "\n").Replace('\r', '\n');
+    /// <summary>CRLF becomes LF, as Blitz3D's text-mode read does. A lone CR stays: it is blank outside strings and comments
+    /// and part of them inside (confirmed on Blitz3D 1.98).</summary>
+    internal static string NormalizeLineEndings(string source) => source.Replace("\r\n", "\n");
 
     const int StatementReserve = 64 * 1024;
 
-    // ----- small combinators -----
-
-    static Parser<string> Kw(string word) => Lexical.Token(Lexical.Keyword(word));
-
-    static Parser<bool> Lookahead<T>(Parser<T> parser) => input => Result.Success(parser(input).WasSuccessful, input);
-
-    /// <summary>Decides by lookahead: when <paramref name="start"/> matches here, <paramref name="then"/> must succeed (its error is the
-    /// error); otherwise <paramref name="otherwise"/>. Unlike Sprache's Or, a failure after the start is never retried another way.</summary>
-    static Parser<T> IfAhead<TStart, T>(Parser<TStart> start, Parser<T> then, Parser<T> otherwise) =>
-        from present in Lookahead(start)
-        from result in present ? then : otherwise
-        select result;
-
-    /// <summary>A failing parser reports "Expecting {what}" at the start of the attempt.</summary>
-    static Parser<T> Expecting<T>(Parser<T> parser, string what) => input =>
-    {
-        var result = parser(input);
-        return result.WasSuccessful ? result : Result.Failure<T>(input, "unexpected input", [what]);
-    };
-
-    static bool IsNewline(char c) => c is '\n' or '\r';
-
-    /// <summary>True at a statement separator (':' or a line end) or at the end of input; consumes nothing.</summary>
-    static readonly Parser<bool> IsTerm =
-        input => Result.Success(input.AtEnd || input.Current == ':' || IsNewline(input.Current), input);
-
-    static readonly Parser<bool> IsLineEnd = input => Result.Success(input.AtEnd || IsNewline(input.Current), input);
-
-    static Parser<bool> MustBe(Parser<bool> parser, string what) => Expecting(parser.Where(b => b), what);
-
-    /// <summary>Skips blanks and comments, ':' (when <paramref name="colons"/>) and line ends (when <paramref name="newlines"/>).</summary>
-    static IInput SkipSeparators(IInput input, bool colons, bool newlines)
-    {
-        while (true)
-        {
-            input = Lexical.Ws(input).Remainder;
-            if (!input.AtEnd && ((colons && input.Current == ':') || (newlines && IsNewline(input.Current))))
-                input = input.Advance();
-            else
-                return input;
-        }
-    }
-
-    static Parser<string> Skip(bool colons, bool newlines) =>
-        input => Result.Success("", SkipSeparators(input, colons, newlines));
-
-    /// <summary>The lower-cased run of letters, digits and '_' starting at index i (empty when it does not start with a letter).</summary>
-    static string WordAt(string s, int i)
-    {
-        if (i >= s.Length || !char.IsAsciiLetter(s[i])) return "";
-        var j = i;
-        while (j < s.Length && (char.IsAsciiLetterOrDigit(s[j]) || s[j] == '_')) j++;
-        return s[i..j].ToLowerInvariant();
-    }
-
-    /// <summary>The word after <paramref name="first"/> and at least one blank, from index i (the end of that first word).</summary>
-    static string SecondWord(string s, int i)
-    {
-        var j = i;
-        while (j < s.Length && s[j] is ' ' or '\t') j++;
-        return j > i ? WordAt(s, j) : "";
-    }
-
-    /// <summary>The lookahead from parseStmtSeq: with '(' after the statement name, do the parentheses enclose the whole argument list?</summary>
-    static bool ParenWrapsArguments(string s, int i)
-    {
-        var depth = 0;
-        for (; i < s.Length; i++)
-        {
-            var c = s[i];
-            if (c == '"')
-            {
-                for (i++; i < s.Length && s[i] != '"' && !IsNewline(s[i]); i++) { }
-                if (i >= s.Length || IsNewline(s[i])) return false;
-            }
-            else if (c == '(') depth++;
-            else if (c == ')' && --depth == 0)
-            {
-                var j = i + 1;
-                while (j < s.Length && s[j] is ' ' or '\t') j++;
-                return j >= s.Length || s[j] is ':' or ';' || IsNewline(s[j]);
-            }
-            else if (c == ':' || c == ';' || IsNewline(c)) return false; // "Mismatched brackets" in parser.cpp
-        }
-        return false;
-    }
-
-    /// <summary>Runs <paramref name="item"/> for as long as <paramref name="starts"/> says one begins; a failing item fails the whole.</summary>
-    static Parser<List<T>> RepeatCommitted<T>(Parser<bool> starts, Parser<T> item) => input =>
-    {
-        var list = new List<T>();
-        while (starts(input).Value)
-        {
-            var result = item(input);
-            if (!result.WasSuccessful) return Result.Failure<List<T>>(result.Remainder, result.Message, result.Expectations);
-            list.Add(result.Value);
-            input = result.Remainder;
-        }
-        return Result.Success(list, input);
-    };
-
     // ----- node helpers -----
 
-    Deferred Stmt(SourcePosition p, string text, Func<Context, Ex> build, Declaration? declaration = null, IReadOnlyList<Deferred>? children = null) =>
+    Deferred Stmt(SourcePosition p, string text, Func<Context, Typed> build, Declaration? declaration = null, IReadOnlyList<Deferred>? children = null) =>
         new Deferred(text, build, declaration, children).SetPos(new Position(0, p.Line, p.Column), 0).WithFile(file);
-
-    static Func<Context, Ex> Run(IEnumerable<Deferred> children) => c =>
-    {
-        foreach (var child in children) child.Build(c);
-        return Ex.Empty();
-    };
-
-    /// <summary>Builds a loop body, inside which Exit is allowed.</summary>
-    static void Loop(Context c, IEnumerable<Deferred> body)
-    {
-        c.EnterLoop();
-        try { foreach (var d in body) d.Build(c); }
-        finally { c.LeaveLoop(); }
-    }
 
     static string SeqText(IEnumerable<Deferred> list) => "(seq" + Args(list) + ")";
 
@@ -190,7 +77,8 @@ public sealed partial class BlitzGrammar
         Parser<Stmts>? Pick(IInput input, Dictionary<string, Parser<Stmts>> table)
         {
             if (input.AtEnd) return null;
-            if (input.Current == '.') return labelStatement;
+            // toker.cpp lexes '.' and a digit as a float constant, so .5 starts no label.
+            if (input.Current == '.') return input.Position + 1 < input.Source.Length && char.IsAsciiDigit(input.Source[input.Position + 1]) ? null : labelStatement;
             var word = WordAt(input.Source, input.Position);
             if (word.Length == 0) return null;
             if (table.TryGetValue(word, out var parser)) return parser;
@@ -227,7 +115,7 @@ public sealed partial class BlitzGrammar
             var r = nameTag(input);
             if (!r.WasSuccessful) return Result.Failure<bool>(input, "unexpected input", ["identifier"]);
             var rest = r.Remainder;
-            return Result.Success(arrayNames.Contains(r.Value.Name) || (!rest.AtEnd && rest.Current is '=' or '\\' or '['), input);
+            return Result.Success(arrays.Contains(r.Value.Name) || (!rest.AtEnd && rest.Current is '=' or '\\' or '['), input);
         };
         Parser<bool> parenWrapped = input =>
             Result.Success(!input.AtEnd && input.Current == '(' && ParenWrapsArguments(input.Source, input.Position), input);
@@ -237,14 +125,14 @@ public sealed partial class BlitzGrammar
             from v in variable
             from eq in Expecting(Sym('='), "variable assignment")
             from e in expr
-            select One(Stmt(p, $"(assign {v.Text} {e.Text})", Run([v, e])));
+            select One(Stmt(p, $"(assign {v.Text} {e.Text})", c => StatementCode.Assignment(c, v, e, p)));
 
         var call =
             from p in here
             from n in nameTag
             from wrapped in parenWrapped
             from list in wrapped ? parenArgs : exprListOpt
-            select One(Resolved(p, "call", n.Name, list));
+            select One(Resolved(p, "call", n.Name, list, n.Tag));
 
         identStatement =
             from isVariable in identIsVariable
@@ -255,7 +143,8 @@ public sealed partial class BlitzGrammar
             from p in here
             from dot in Lexical.Token(Parse.Char('.'))
             from name in Expecting(ident, "identifier")
-            select One(Stmt(p, $"(label {name})", _ => Ex.Empty(), new LabelDeclaration(name)));
+            select One(Stmt(p, $"(label {name})", c => StatementCode.Label(c, name, p),
+                new LabelDeclaration(name)));
 
         // ----- lists of names: Dim, Local, Global, Const, Read -----
         // After a ',' another item is required: its own error is the error (a Sprache Many would stop there and drop it).
@@ -286,33 +175,39 @@ public sealed partial class BlitzGrammar
                      select sizes[0];
         var initialiser = from eq in Sym('=') from value in expr select value;
 
-        // parseArrayDecl: an optional expression sequence, then ')' is required, then at least one dimension.
+        // parseArrayDecl: an optional expression sequence, then ')' is required, then at least one dimension. From here on
+        // the name is an array. DimNode: the array is found (or declared, in the main program) before its sizes are built.
         var dimItem =
             from n in nameTag
             from open in Expecting(Sym('('), "'('")
             from dims in exprListOpt
             from at in here
             from close in Must(Sym(')'), "')'")
-            select dims.Count == 0
-                ? throw new BlitzCompileException("can't have a 0 dimensional array", at)
-                : (Func<SourcePosition, Deferred>)(p =>
-                    Stmt(p, $"(dim {n.Name}{Args(dims)})", Run(dims), new DimDeclaration(n.Name, n.Tag, dims.Count)));
+            let declared = dims.Count == 0 ? throw new BlitzCompileException("can't have a 0 dimensional array", at) : arrays.Add(n.Name)
+            select (Func<SourcePosition, Deferred>)(p =>
+                Stmt(p, $"(dim {n.Name}{Args(dims)})", c => StatementCode.Dim(c, n.Name, n.Tag, dims, p),
+                    new DimDeclaration(n.Name, n.Tag, dims.Count)));
 
-        Parser<Func<SourcePosition, Deferred>> VarItem(string kind, bool declareLocal, Func<string, TypeTag, Declaration?> declaration)
+        // A Local declares its variable; with a value it also stores it (declnode.cpp VarDeclNode::translate: no value,
+        // no code, so a Local passed again keeps its value). A Global likewise; its value is evaluated before the name is
+        // declared (VarDeclNode::proto), and from its line on the name is the global in the main program (the program's
+        // storage holds it from the start, so functions see it whenever they run).
+        // A Blitz array (VectorDeclNode) has a constant size and no code: a local one is made when its function starts, a
+        // global one when the run starts.
+        Parser<Func<SourcePosition, Deferred>> VarItem(string kind, bool declareLocal, Func<string, TypeTag, Deferred?, Declaration?> declaration)
         {
             var vec = from n in nameTag
                       from size in vector
-                      select (Func<SourcePosition, Deferred>)(p => Stmt(p, $"({kind}-vec {n.Name}{n.Tag} {size.Text})",
-                          c => { size.Build(c); if (declareLocal) c.DeclareLocal(n.Name, n.Tag, p); return Ex.Empty(); },
-                          declaration(n.Name, n.Tag)));
+                      select (Func<SourcePosition, Deferred>)(p => Stmt(p, $"({kind}-vec {n.Name}{n.Tag} {size.Text})", c => StatementCode.VectorDeclaration(c, declareLocal, n.Name, n.Tag, size, p),
+                          declaration(n.Name, n.Tag, size)));
             var plain = from n in nameTag
                         from value in initialiser.Optional()
                         select (Func<SourcePosition, Deferred>)(p =>
                         {
                             var v = value.GetOrDefault();
+                            Func<Context, Typed> build = c => StatementCode.Declaration(c, declareLocal, n.Name, n.Tag, v, p);
                             return Stmt(p, v is null ? $"({kind} {n.Name}{n.Tag})" : $"({kind} {n.Name}{n.Tag} {v.Text})",
-                                c => { v?.Build(c); if (declareLocal) c.DeclareLocal(n.Name, n.Tag, p); return Ex.Empty(); },
-                                declaration(n.Name, n.Tag));
+                                build, declaration(n.Name, n.Tag, null));
                         });
             return vec.Or(plain);
         }
@@ -321,9 +216,10 @@ public sealed partial class BlitzGrammar
             from n in nameTag
             from value in Expecting(initialiser, "'=' (constants must be initialized)")
             select (Func<SourcePosition, Deferred>)(p =>
-                Stmt(p, $"(const {n.Name}{n.Tag} {value.Text})", Run([value]), new ConstDeclaration(n.Name, n.Tag, value)));
+                Stmt(p, $"(const {n.Name}{n.Tag} {value.Text})", c => StatementCode.Run(c, [value]), new ConstDeclaration(n.Name, n.Tag, value)));
 
-        var readItem = variable.Select(v => (Func<SourcePosition, Deferred>)(p => Stmt(p, $"(read {v.Text})", Run([v]))));
+        // ReadNode: the next Data value, read as the variable's type, then stored as an assignment stores.
+        var readItem = variable.Select(v => (Func<SourcePosition, Deferred>)(p => Stmt(p, $"(read {v.Text})", c => StatementCode.Read(c, v, p))));
 
         // ----- blocks -----
         Parser<string> Term(string keyword, string shown) => Expecting(Kw(keyword), shown);
@@ -333,18 +229,18 @@ public sealed partial class BlitzGrammar
             from kw in Kw("while")
             from cond in expr
             from body in blockSeq
+            from wend in here
             from end in Term("wend", "'Wend'")
-            select One(Stmt(p, $"(while {cond.Text} {SeqText(body)})", c => { cond.Build(c); Loop(c, body); return Ex.Empty(); }, children: body));
+            select One(Stmt(p, $"(while {cond.Text} {SeqText(body)})", c => StatementCode.While(c, p, cond, body, wend), children: body));
 
         var repeatStatement =
             from p in here
             from kw in Kw("repeat")
             from body in blockSeq
+            from at in here
             from until in Expecting(Kw("until").Select(_ => true).Or(Kw("forever").Select(_ => false)), "'Until' or 'Forever'")
             from cond in until ? expr.Select(e => (Deferred?)e) : Parse.Return<Deferred?>(null)
-            select One(cond is null
-                ? Stmt(p, $"(repeat {SeqText(body)})", c => { Loop(c, body); return Ex.Empty(); }, children: body)
-                : Stmt(p, $"(repeat {SeqText(body)} {cond.Text})", c => { Loop(c, body); cond.Build(c); return Ex.Empty(); }, children: body));
+            select One(Stmt(p, cond is null ? $"(repeat {SeqText(body)})" : $"(repeat {SeqText(body)} {cond.Text})", c => StatementCode.Repeat(c, at, cond, body), children: body));
 
         var forEach = IfAhead(Kw("each"),
             from each in Kw("each") from type in Expecting(ident, "identifier") select (string?)type,
@@ -358,23 +254,20 @@ public sealed partial class BlitzGrammar
             from each in forEach
             from node in each is not null
                 ? (from body in blockSeq
+                   from at in here
                    from next in Term("next", "'Next'")
                    select Stmt(p, $"(foreach {v.Text} {each} {SeqText(body)})",
-                       c => { v.Build(c); c.ResolveType(each, p); Loop(c, body); return Ex.Empty(); },
+                       c => StatementCode.ForEach(c, p, at, v, each, body),
                        children: body))
                 : (from start in expr
                    from to in Expecting(Kw("to"), "'To'")
                    from limit in expr
                    from step in IfAhead(Kw("step"), from s in Kw("step") from e in expr select (Deferred?)e, Parse.Return<Deferred?>(null))
                    from body in blockSeq
+                   from at in here
                    from next in Term("next", "'Next'")
                    select Stmt(p, $"(for {v.Text} {start.Text} {limit.Text} {step?.Text ?? "1"} {SeqText(body)})",
-                       c =>
-                       {
-                           foreach (var d in new[] { v, start, limit }.Concat(step is null ? [] : new[] { step })) d.Build(c);
-                           Loop(c, body);
-                           return Ex.Empty();
-                       }, children: body))
+                       c => StatementCode.ForLoop(c, p, at, v, start, limit, step, body), children: body))
             select One(node);
 
         var caseClause =
@@ -399,7 +292,7 @@ public sealed partial class BlitzGrammar
             select One(Stmt(p,
                 $"(select {subject.Text}{string.Concat(cases.Select(c => $" (case ({string.Join(" ", c.Values.Select(v => v.Text))}) {SeqText(c.Body)})"))}"
                 + (defaultBody is null ? "" : $" (default {SeqText(defaultBody)})") + ")",
-                Run(new[] { subject }.Concat(cases.SelectMany(c => c.Values.Concat(c.Body))).Concat(defaultBody ?? [])),
+                c => StatementCode.Select(c, p, subject, cases, defaultBody),
                 children: cases.SelectMany(c => c.Body).Concat(defaultBody ?? []).ToList()));
 
         // ----- If (parseIf) -----
@@ -430,7 +323,7 @@ public sealed partial class BlitzGrammar
             from body in blk ? blockSeq : lineSeq
             from els in blk ? elseBlock : elseLine
             from closed in blk ? needEndIf : needLineEnd
-            select Stmt(p, $"(if {cond.Text} {SeqText(body)} {SeqText(els)})", Run(new[] { cond }.Concat(body).Concat(els)), children: body.Concat(els).ToList());
+            select Stmt(p, $"(if {cond.Text} {SeqText(body)} {SeqText(els)})", c => StatementCode.If(c, p, cond, body, els), children: body.Concat(els).ToList());
 
         var ifStatement =
             from clause in ifClause
@@ -444,70 +337,69 @@ public sealed partial class BlitzGrammar
             from d in rest(p)
             select One(d);
 
-        // GosubNode::semant: "'Gosub' may not be used inside a function"; ExitNode::semant: "break must appear inside a loop".
+        // Goto jumps to a label of its own scope (the main program or one function), into or out of any body: control flow
+        // is flat labels and jumps over lambda-level variables. Gosub (main program only, GosubNode::semant) pushes a
+        // numbered return site, which the main program's Return pops (Context.Gosub, ProgramCompiler).
         Parser<Stmts> Jump(string keyword) =>
             Simple(keyword, p => from label in Expecting(ident, "identifier")
-                                 select Stmt(p, $"({keyword} {label})", c =>
-                                 {
-                                     if (keyword == "gosub" && c.IsFunctionScope)
-                                         throw new BlitzCompileException("'Gosub' may not be used inside a function", p);
-                                     c.ResolveLabel(label, p);
-                                     return Ex.Empty();
-                                 }));
+                                 select Stmt(p, $"({keyword} {label})", c => StatementCode.Jump(c, keyword, label, p)));
 
-        var exitStatement = Simple("exit", p => Parse.Return(Stmt(p, "(exit)", c =>
-            c.InLoop ? Ex.Empty() : throw new BlitzCompileException("break must appear inside a loop", p))));
+        var exitStatement = Simple("exit", p => Parse.Return(Stmt(p, "(exit)", c => StatementCode.Exit(c, p))));
 
+        Func<Context, Typed> ReturnCode(SourcePosition p, Deferred? value) => c => StatementCode.Return(c, value, p);
         var returnStatement = Simple("return", p =>
             from value in optionalExpr.Optional()
             select value.IsDefined
-                ? Stmt(p, $"(return {value.Get().Text})", Run([value.Get()]))
-                : Stmt(p, "(return)", _ => Ex.Empty()));
+                ? Stmt(p, $"(return {value.Get().Text})", ReturnCode(p, value.Get()))
+                : Stmt(p, "(return)", ReturnCode(p, null)));
 
+        Func<Context, Typed> RestoreCode(SourcePosition p, string? label) => c => StatementCode.Restore(c, label, p);
         var restoreStatement = Simple("restore", p =>
             from label in ident.Optional()
             select label.IsDefined
-                ? Stmt(p, $"(restore {label.Get()})", c => { c.ResolveDataLabel(label.Get(), p); return Ex.Empty(); })
-                : Stmt(p, "(restore)", _ => Ex.Empty()));
+                ? Stmt(p, $"(restore {label.Get()})", RestoreCode(p, label.Get()))
+                : Stmt(p, "(restore)", RestoreCode(p, null)));
 
         var deleteStatement = Simple("delete", p =>
             IfAhead(Kw("each"),
                 from each in Kw("each")
                 from type in Expecting(ident, "identifier")
-                select Stmt(p, $"(delete-each {type})", c => { c.ResolveType(type, p); return Ex.Empty(); }),
-                from e in expr select Stmt(p, $"(delete {e.Text})", Run([e]))));
+                select Stmt(p, $"(delete-each {type})", c => ObjectCode.DeleteEach(c, type, p)),
+                from e in expr select Stmt(p, $"(delete {e.Text})", c => ObjectCode.Delete(e.Build(c), p))));
 
         var insertStatement = Simple("insert", p =>
             from a in expr
             from before in Expecting(Kw("before").Select(_ => true).Or(Kw("after").Select(_ => false)), "'Before' or 'After'")
             from b in expr
-            select Stmt(p, $"(insert-{(before ? "before" : "after")} {a.Text} {b.Text})", Run([a, b])));
+            select Stmt(p, $"(insert-{(before ? "before" : "after")} {a.Text} {b.Text})", c => ObjectCode.Insert(c, a.Build(c), b.Build(c), before, p)));
 
-        // With an expander the included file's statements stand in for the Include itself, even inside blocks.
+        // With an expander the included file's statements stand in for the Include itself, even inside blocks. Without one
+        // (a grammar used on its own, not through ProgramLoader) nothing can be read: building it is a compile error.
         var includeStatement =
             from p in here
             from kw in Kw("include")
             from path in Expecting(Lexical.Token(Lexical.StringLiteral), "include filename")
             select expandInclude is null
-                ? One(Stmt(p, $"(include \"{path}\")", _ => Ex.Empty(), new IncludeDeclaration(path)))
+                ? One(Stmt(p, $"(include \"{path}\")", _ => throw new BlitzCompileException($"Unable to open include file '{path}'", p),
+                    new IncludeDeclaration(path)))
                 : expandInclude(path, p).ToList();
 
         var dataStatement = Simple("data", p =>
             from values in NonEmpty(exprListOpt, "expression")
-            select Stmt(p, $"(data{Args(values)})", c =>
-            {
-                var constants = c.ForConstantExpression("Data expression must be constant");
-                foreach (var v in values) v.Build(constants);
-                return Ex.Empty();
-            }, new DataDeclaration(values)));
+            select Stmt(p, $"(data{Args(values)})", c => StatementCode.Data(c, values),
+                new DataDeclaration(values)));
 
         // ----- Function and Type (program level only) -----
+        // parseVarDecl for a parameter: a Blitz array parameter (p[3]) has no default.
         var parameter =
             from p in here
             from n in nameTag
-            from value in initialiser.Optional()
-            select (Text: value.IsDefined ? $"({n.Name}{n.Tag} {value.Get().Text})" : n.Name + n.Tag,
-                    Decl: new ParameterDeclaration(n.Name, n.Tag, value.GetOrDefault(), p));
+            from size in vector.Optional()
+            from value in size.IsDefined ? Parse.Return<Deferred?>(null) : initialiser.Optional().Select(v => v.GetOrDefault())
+            select size.IsDefined
+                ? (Text: $"(vec-param {n.Name}{n.Tag} {size.Get().Text})", Decl: new ParameterDeclaration(n.Name, n.Tag, null, p, size.Get()))
+                : (Text: value is null ? n.Name + n.Tag : $"({n.Name}{n.Tag} {value.Text})",
+                   Decl: new ParameterDeclaration(n.Name, n.Tag, value, p));
 
         // parseFuncDecl: unless ')' follows '(', parameters separated by ',', each one required.
         var requiredParameter = Must(parameter, "identifier");
@@ -519,6 +411,7 @@ public sealed partial class BlitzGrammar
         var functionStatement =
             from p in here
             from kw in Kw("function")
+            from np in here
             from n in nameTag
             from open in Expecting(Sym('('), "'('")
             from parameters in IfAhead(Sym(')'), Parse.Return(new List<(string Text, ParameterDeclaration Decl)>()), parameterList)
@@ -526,15 +419,19 @@ public sealed partial class BlitzGrammar
             from body in blockSeq
             from end in Term("end function", "'End Function'")
             select One(Stmt(p, $"(function {n.Name} ({string.Join(" ", parameters.Select(x => x.Text))}) {SeqText(body)})",
-                _ => Ex.Empty(), new FunctionDeclaration(n.Name, n.Tag, parameters.Select(x => x.Decl).ToList(), body)));
+                c => StatementCode.Run(c, []), new FunctionDeclaration(n.Name, n.Tag, parameters.Select(x => x.Decl).ToList(), body, np)));
 
+        // parseVarDecl for a field: like a Local, a plain field may have '= value', compiled and never run (ProgramBinder).
+        // lenient: accepted as in Blitz3D (the manual documents only 'Field variable'); a future strict mode would reject
+        // the '= value' here.
         var field =
             from p in here
             from n in nameTag
             from size in vector.Optional()
+            from value in size.IsDefined ? Parse.Return<Deferred?>(null) : initialiser.Optional().Select(v => v.GetOrDefault())
             select size.IsDefined
                 ? (Text: $"(vec-field {n.Name}{n.Tag} {size.Get().Text})", Decl: new FieldDeclaration(n.Name, n.Tag, size.Get(), p))
-                : (Text: n.Name + n.Tag, Decl: new FieldDeclaration(n.Name, n.Tag, null, p));
+                : (Text: value is null ? n.Name + n.Tag : $"({n.Name}{n.Tag} {value.Text})", Decl: new FieldDeclaration(n.Name, n.Tag, null, p, value));
         var fieldLine =
             from skip in Skip(false, true)
             from kw in Kw("field")
@@ -551,7 +448,7 @@ public sealed partial class BlitzGrammar
             from skip in Skip(false, true)
             from end in Term("end type", "'Field' or 'End Type'")
             let fields = lines.SelectMany(l => l).ToList()
-            select One(Stmt(p, $"(type {name}{string.Concat(fields.Select(f => " " + f.Text))})", _ => Ex.Empty(),
+            select One(Stmt(p, $"(type {name}{string.Concat(fields.Select(f => " " + f.Text))})", c => StatementCode.Run(c, []),
                 new TypeDeclaration(name, fields.Select(f => f.Decl).ToList())));
 
         // ----- fill the tables -----
@@ -572,7 +469,7 @@ public sealed partial class BlitzGrammar
             ["include"] = includeStatement,
             ["read"] = Listed("read", readItem),
             ["dim"] = Listed("dim", dimItem),
-            ["local"] = Listed("local", VarItem("local", true, (_, _) => null)),
+            ["local"] = Listed("local", VarItem("local", true, (_, _, _) => null)),
         };
         foreach (var (word, parser) in common)
         {
@@ -584,7 +481,7 @@ public sealed partial class BlitzGrammar
         prog["type"] = typeStatement;
         prog["data"] = dataStatement;
         prog["const"] = Listed("const", constItem);
-        prog["global"] = Listed("global", VarItem("global", false, (n, t) => new GlobalDeclaration(n, t)));
+        prog["global"] = Listed("global", VarItem("global", false, (n, t, size) => new GlobalDeclaration(n, t, size)));
 
         foreach (var (word, shown) in new[] { ("function", "Function"), ("type", "Type"), ("data", "Data"), ("const", "Const"), ("global", "Global") })
             block[word] = input => throw new BlitzCompileException($"'{shown}' can only appear in main program", new SourcePosition(file, input.Line, input.Column));

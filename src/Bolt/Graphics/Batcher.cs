@@ -59,6 +59,12 @@ internal sealed unsafe class Batcher : IDisposable
 
     public int PendingCommands => _commandCount;
 
+    /// <summary>Draw calls sent by <see cref="Flush"/> since the batcher was made (one per command).</summary>
+    public long DrawCallsSent { get; private set; }
+
+    /// <summary>Quads added since the batcher was made.</summary>
+    public long QuadsAdded { get; private set; }
+
     /// <summary>Sets uProjection so (0,0) is the top-left pixel and (width,height) the bottom-right.</summary>
     /// <remarks>
     /// The matrix uses System.Numerics row-vector convention and is sent as 16 floats in field order M11..M44.
@@ -106,6 +112,7 @@ internal sealed unsafe class Batcher : IDisposable
         _indices[_indexCount++] = v + 2;
         _indices[_indexCount++] = v + 3;
         _commands[_commandCount - 1].IndexCount += 6;
+        QuadsAdded++;
     }
 
     /// <summary>Flushes if the new geometry would not fit, then makes sure the last command matches the given state.</summary>
@@ -145,6 +152,7 @@ internal sealed unsafe class Batcher : IDisposable
             call.IndexStart = c.IndexStart;
             call.IndexCount = c.IndexCount;
             _device.Draw(call);
+            DrawCallsSent++;
         }
 
         _vertexCount = 0;

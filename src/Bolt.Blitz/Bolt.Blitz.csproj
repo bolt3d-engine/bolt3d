@@ -7,10 +7,22 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Bolt.Blitz.Tests" />
+    <InternalsVisibleTo Include="CorpusReport" />
+    <InternalsVisibleTo Include="BlitzBench" />
+    <InternalsVisibleTo Include="Bolt.Blitz.SmokeTests" />
+    <InternalsVisibleTo Include="Bolt.Cli" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Commands\blitz3d-commands.txt" LogicalName="Bolt.Blitz.blitz3d-commands.txt" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Sprache" Version="2.3.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Bolt\Bolt.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,149 @@
+using System.Numerics;
+
+namespace Bolt.Blitz;
+
+/// <summary>The window host's input routing: the window's key, character, mouse button and wheel events and its mouse
+/// position go to the run's Blitz input model (<see cref="Input"/>), or, for presses while the close prompt is up, to the
+/// prompt's (<see cref="PromptInput"/>). Releases always reach the program so its down state stays right; mouse moves do
+/// too. Nothing reaches a program between runs.</summary>
+internal sealed class HostInputFeed
+{
+    const int DefaultWidth = 400, DefaultHeight = 300;  // graphics_create: openGraphics(400,300,...)
+
+    BlitzRuntime? runtime;
+    BlitzInput input = new();
+    BlitzInput? promptInput;     // while the close prompt is up, key presses go here instead of to the program
+    Vector2? lastMouse;          // the engine's mouse position last fed to the input model
+
+    /// <summary>The running program's keyboard and mouse.</summary>
+    public BlitzInput Input => input;
+
+    /// <summary>Where key presses go while the close prompt is up; null otherwise.</summary>
+    public BlitzInput? PromptInput
+    {
+        get => promptInput;
+        set => promptInput = value;
+    }
+
+    /// <summary>The scancode of the program's most recent key press (Input repeats it while it is held), 0 for none.</summary>
+    public int LastPressed { get; private set; }
+
+    /// <summary>A run starts: fresh keyboard and mouse state, and events reach it.</summary>
+    public void StartRun(BlitzRuntime run)
+    {
+        runtime = run;
+        LastPressed = 0;
+        input = new BlitzInput();
+        promptInput = null;
+    }
+
+    /// <summary>The run ended: events no longer reach anything.</summary>
+    public void EndRun() => runtime = null;
+
+    /// <summary>Listens to a new window's input events.</summary>
+    public void Attach(Window window)
+    {
+        window.Keyboard.KeyPressed += key => OnKey(BlitzInput.ScancodeOf(key), true);
+        window.Keyboard.KeyReleased += key => OnKey(BlitzInput.ScancodeOf(key), false);
+        window.Keyboard.CharTyped += OnChar;
+        window.Mouse.ButtonPressed += button => OnButton(BlitzButton(button), true);
+        window.Mouse.ButtonReleased += button => OnButton(BlitzButton(button), false);
+        window.Mouse.Scrolled += OnWheel;
+        lastMouse = null;
+    }
+
+    /// <summary>After the window processed its events: printable keys that typed no character take the US layout, and
+    /// the mouse position is read.</summary>
+    public void AfterWindowEvents(Window? window)
+    {
+        input.EndOfEvents();
+        promptInput?.EndOfEvents();
+        if (window is not { } w)
+            return;
+        var position = w.Mouse.Position;
+        if (lastMouse is null && (position.X < 0 || position.Y < 0 || position.X >= w.Width || position.Y >= w.Height))
+            return;   // the pointer was never over the window: Blitz has seen no move yet
+        if (lastMouse == position)
+            return;
+        lastMouse = position;
+        if (SurfaceSize() is var (sw, sh) && w.Width > 0 && w.Height > 0)   // the position is state: kept during the prompt too
+            input.MoveTo((int)MathF.Floor(position.X * sw / w.Width), (int)MathF.Floor(position.Y * sh / w.Height), sw, sh);
+    }
+
+    /// <summary>The pointer was moved by the program (MoveMouse): its new place is not a move of the user's.</summary>
+    public void PointerWarped(Window window) => lastMouse = window.Mouse.Position;
+
+    (int Width, int Height) SurfaceSize() =>
+        runtime?.Graphics.Display is { } display ? (display.Width, display.Height) : (DefaultWidth, DefaultHeight);
+
+    // ----- events from the window (and the test hooks) -----
+
+    /// <summary>A key went down or up. Presses go to the close prompt while it is up; releases always reach the program
+    /// so its down state stays right. Nothing reaches a program between runs.</summary>
+    public void OnKey(int scancode, bool down, int ascii = -1)
+    {
+        if (runtime is null || scancode == 0)
+            return;
+        if (!down)
+        {
+            input.KeyUp(scancode);
+            promptInput?.KeyUp(scancode);
+        }
+        else
+        {
+            (promptInput ?? input).KeyDown(scancode, ascii);
+            if (promptInput is null)
+                LastPressed = scancode;
+        }
+    }
+
+    void OnChar(char c)
+    {
+        if (runtime is not null)
+            (promptInput ?? input).Typed(c);
+    }
+
+    public void OnButton(int button, bool down)
+    {
+        if (runtime is null || button == 0)
+            return;
+        if (!down)
+            input.ButtonUp(button);
+        else if (promptInput is null)
+            input.ButtonDown(button);
+    }
+
+    void OnWheel(float notches)
+    {
+        if (runtime is not null && promptInput is null)
+            input.Wheel((int)MathF.Round(notches * 120));
+    }
+
+    static int BlitzButton(MouseButton button) => button switch
+    {
+        MouseButton.Left => 1,
+        MouseButton.Right => 2,
+        MouseButton.Middle => 3,
+        _ => 0,
+    };
+
+    // ----- for the test hooks -----
+
+    /// <summary>The mouse moves to (x, y) pixels of the display surface. Where the real pointer rests is then ignored until it moves.</summary>
+    public void InjectMouseMove(int x, int y, Window? window)
+    {
+        if (runtime is null)
+            return;
+        var (sw, sh) = SurfaceSize();
+        input.MoveTo(x, y, sw, sh);
+        if (window is not null)
+            lastMouse = window.Mouse.Position;   // the real pointer counts again only once it moves
+    }
+
+    /// <summary>The wheel turns by whole notches (positive away from the user).</summary>
+    public void InjectWheel(int notches)
+    {
+        if (runtime is not null && promptInput is null)
+            input.Wheel(notches * 120);
+    }
+}

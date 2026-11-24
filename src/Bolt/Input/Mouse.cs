@@ -2,13 +2,33 @@ using System.Numerics;
 
 namespace Bolt;
 
-/// <summary>Polled mouse state. Position is in physical pixels, origin top-left.</summary>
+/// <summary>
+/// Mouse state, polled per step, and its buttons and wheel as events. Position is in physical pixels, origin top-left.
+/// Events are raised in the order they happened, on the window's thread while the window processes events
+/// (<see cref="Window.PumpEvents"/> or the end of a frame), and also inside the window calls that process events
+/// themselves (<see cref="Window.SetClientSize"/>, <see cref="Window.Center"/>, <see cref="Window.IsVisible"/>).
+/// Handlers may throw: the exception is kept, the remaining handlers and events still run, and the first exception is
+/// rethrown from <see cref="Window.PumpEvents"/> or the end of the frame, on the thread that called it. A window that is
+/// disposed with an exception pending (ending its open frame included) is still fully destroyed first, and then throws it.
+/// </summary>
 public sealed class Mouse
 {
     private Vector2 _frameStart;
     private bool _hasPosition;
 
     internal ButtonState State { get; } = new(16);
+
+    /// <summary>Where a handler's exception waits for the window to rethrow it.</summary>
+    internal DeferredErrors Errors { get; set; } = new();
+
+    /// <summary>Raised when a button goes down.</summary>
+    public event Action<MouseButton>? ButtonPressed;
+
+    /// <summary>Raised when a button goes up.</summary>
+    public event Action<MouseButton>? ButtonReleased;
+
+    /// <summary>Raised when the wheel turns, with the amount (in notches; positive away from the user).</summary>
+    public event Action<float>? Scrolled;
 
     public Vector2 Position { get; private set; }
 
@@ -33,7 +53,23 @@ public sealed class Mouse
         Position = position;
     }
 
-    internal void AddWheel(float amount) => Wheel += amount;
+    internal void AddWheel(float amount)
+    {
+        Wheel += amount;
+        Errors.Raise(Scrolled, amount);
+    }
+
+    internal void Press(MouseButton button)
+    {
+        State.Set((int)button, true);
+        Errors.Raise(ButtonPressed, button);
+    }
+
+    internal void Release(MouseButton button)
+    {
+        State.Set((int)button, false);
+        Errors.Raise(ButtonReleased, button);
+    }
 
     internal void Advance()
     {

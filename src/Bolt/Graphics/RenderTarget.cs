@@ -45,6 +45,21 @@ public sealed class RenderTarget : GraphicsResource
         }
     }
 
+    /// <summary>
+    /// Reads the whole target back: <c>Width * Height</c> pixels, top row first. This waits for the GPU, so avoid calling
+    /// it every frame. If a <see cref="Frame"/> is drawing into this target, its pending drawing is flushed first, so the
+    /// result includes everything drawn so far.
+    /// </summary>
+    public Color[] ReadPixels() => Texture.ReadPixels();
+
+    /// <summary>
+    /// Reads a rectangle (pixels, top-left origin) into <paramref name="destination"/>, row by row, top row first.
+    /// The destination needs at least <c>width * height</c> elements (<see cref="ArgumentException"/> otherwise); a zero
+    /// width or height reads nothing. Flushes a <see cref="Frame"/> that is drawing into this target first.
+    /// </summary>
+    public void ReadPixels(int x, int y, int width, int height, Span<Color> destination) =>
+        Texture.ReadPixels(x, y, width, height, destination);
+
     private protected override void Free(IGpuDevice device)
     {
         device.DestroyRenderTarget(_handle);

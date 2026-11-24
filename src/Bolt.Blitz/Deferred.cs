@@ -1,18 +1,17 @@
-using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 using Sprache;
 
 namespace Bolt.Blitz;
 
 /// <summary>A parsed construct whose expression is built later, once names can be resolved.</summary>
-public sealed class Deferred : IPositionAware<Deferred>
+internal sealed class Deferred : IPositionAware<Deferred>
 {
-    readonly Func<Context, Expression> build;
+    readonly Func<Context, Typed> build;
     readonly string file = "";
     readonly int line;
     readonly int column;
 
-    public Deferred(string text, Func<Context, Expression> build, Declaration? declaration = null, IReadOnlyList<Deferred>? children = null)
+    public Deferred(string text, Func<Context, Typed> build, Declaration? declaration = null, IReadOnlyList<Deferred>? children = null)
     {
         Text = text;
         this.build = build;
@@ -41,9 +40,9 @@ public sealed class Deferred : IPositionAware<Deferred>
     /// <summary>The statements nested in this one (loop, If and Select bodies), so declarations inside blocks can be found before building.</summary>
     public IReadOnlyList<Deferred> Children { get; }
 
-    /// <summary>Runs the builder; exceptions pass through unchanged. Builders recurse into the constructs they contain, so when too
+    /// <summary>Runs the builder, which returns the typed code of the construct; exceptions pass through unchanged. Builders recurse into the constructs they contain, so when too
     /// little stack is left this throws a compile error at this construct instead of overflowing the stack.</summary>
-    public Expression Build(Context context)
+    public Typed Build(Context context)
     {
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw new BlitzCompileException(Children.Count > 0 ? "Statements nested too deeply" : "Expression too complex", Position);
@@ -55,26 +54,29 @@ public sealed class Deferred : IPositionAware<Deferred>
     internal Deferred WithFile(string newFile) => new(this, newFile, line, column);
 }
 
-public abstract record Declaration;
+internal abstract record Declaration;
 
 /// <param name="Position">Where the parameter is written (its type tag is checked there).</param>
-public sealed record ParameterDeclaration(string Name, TypeTag Tag, Deferred? Default, SourcePosition Position = default);
+/// <param name="VectorSize">For a Blitz array parameter (<c>p[3]</c>), its size expression.</param>
+internal sealed record ParameterDeclaration(string Name, TypeTag Tag, Deferred? Default, SourcePosition Position = default, Deferred? VectorSize = null);
 
-public sealed record FunctionDeclaration(string Name, TypeTag Tag, IReadOnlyList<ParameterDeclaration> Parameters, IReadOnlyList<Deferred> Body) : Declaration;
+internal sealed record FunctionDeclaration(string Name, TypeTag Tag, IReadOnlyList<ParameterDeclaration> Parameters, IReadOnlyList<Deferred> Body, SourcePosition Position = default) : Declaration;
 
 /// <param name="Position">Where the field is written (its type tag is checked there).</param>
-public sealed record FieldDeclaration(string Name, TypeTag Tag, Deferred? VectorSize, SourcePosition Position = default);
+/// <param name="Value">The value written after '=' (<c>Field a = 5</c>): compiled, then ignored, as in Blitz3D.</param>
+internal sealed record FieldDeclaration(string Name, TypeTag Tag, Deferred? VectorSize, SourcePosition Position = default, Deferred? Value = null);
 
-public sealed record TypeDeclaration(string Name, IReadOnlyList<FieldDeclaration> Fields) : Declaration;
+internal sealed record TypeDeclaration(string Name, IReadOnlyList<FieldDeclaration> Fields) : Declaration;
 
-public sealed record DimDeclaration(string Name, TypeTag Tag, int Rank) : Declaration;
+internal sealed record DimDeclaration(string Name, TypeTag Tag, int Rank) : Declaration;
 
-public sealed record LabelDeclaration(string Name) : Declaration;
+internal sealed record LabelDeclaration(string Name) : Declaration;
 
-public sealed record ConstDeclaration(string Name, TypeTag Tag, Deferred Value) : Declaration;
+internal sealed record ConstDeclaration(string Name, TypeTag Tag, Deferred Value) : Declaration;
 
-public sealed record GlobalDeclaration(string Name, TypeTag Tag) : Declaration;
+/// <param name="VectorSize">For a Blitz array global (<c>Global v[3]</c>), its size expression.</param>
+internal sealed record GlobalDeclaration(string Name, TypeTag Tag, Deferred? VectorSize = null) : Declaration;
 
-public sealed record DataDeclaration(IReadOnlyList<Deferred> Values) : Declaration;
+internal sealed record DataDeclaration(IReadOnlyList<Deferred> Values) : Declaration;
 
-public sealed record IncludeDeclaration(string Path) : Declaration;
+internal sealed record IncludeDeclaration(string Path) : Declaration;

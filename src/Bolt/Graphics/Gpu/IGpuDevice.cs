@@ -3,6 +3,7 @@ namespace Bolt.Graphics.Gpu;
 /// <summary>The thin seam between the engine and the graphics API. Samplers are named uTexture0..uTexture7.</summary>
 internal interface IGpuDevice : IDisposable
 {
+    int MaxTextureSize { get; }                                                   // largest width or height of a texture
     GpuHandle CreateTexture(in TextureDesc desc, ReadOnlySpan<byte> rgba);        // empty span = uninitialised
     void UpdateTexture(GpuHandle texture, int x, int y, int width, int height, ReadOnlySpan<byte> rgba);
     void SetTextureSampling(GpuHandle texture, TextureFilter filter, TextureWrap wrap);
@@ -22,4 +23,5 @@ internal interface IGpuDevice : IDisposable
     void Clear(Color color, bool clearDepth);
     void Draw(in DrawCall call);
     void ReadPixels(int x, int y, int width, int height, Span<byte> rgba);        // current target, top-left origin
+    void ReadTexturePixels(GpuHandle texture, int x, int y, int width, int height, Span<byte> rgba);   // top-left origin, top row first, whatever IsTextureBottomUp says; leaves the current target alone
 }

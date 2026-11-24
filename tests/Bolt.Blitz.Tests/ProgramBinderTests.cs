@@ -65,12 +65,13 @@ public class ProgramBinderTests
         Assert.Contains("Duplicate", Assert.Throws<BlitzCompileException>(() => Bind(src)).Message);
 
     [Theory]
-    [InlineData("Goto nowhere", "Label 'nowhere' not found")]
+    [InlineData("Goto nowhere", "Undefined label 'nowhere'")]
     [InlineData("x = Missing(1)", "Function 'missing' not found")]
-    [InlineData("e.Ghost = New Ghost", "Type 'ghost' not found")]
+    [InlineData("e.Ghost = New Ghost", "Type \"ghost\" not found")]
     [InlineData("a# = 1\na$ = \"x\"", "Variable type mismatch")]
-    [InlineData("Function F()\nEnd Function\nFunction f()\nEnd Function", "Duplicate function name")]
-    [InlineData("Function F(a)\nEnd Function\nF()", "Incorrect number of parameters")]
+    [InlineData("Function F()\nEnd Function\nFunction f()\nEnd Function", "duplicate identifier")]
+    [InlineData("Function F(a)\nEnd Function\nF()", "Not enough parameters")]
+    [InlineData("Function F(a)\nEnd Function\nF(1, 2)", "Too many parameters")]
     public void Binding_errors(string src, string text) =>
         Assert.Contains(text, Assert.Throws<BlitzCompileException>(() => Bind(src)).Message);
 
@@ -86,7 +87,7 @@ public class ProgramBinderTests
     public void An_undeclared_object_type_tag_is_an_error(string src, int line)
     {
         var ex = Assert.Throws<BlitzCompileException>(() => Bind(src));
-        Assert.Equal("Type 'ghost' not found", ex.Text);
+        Assert.Equal("Type \"ghost\" not found", ex.Text);
         Assert.Equal(line, ex.Position.Line);
     }
 
@@ -125,12 +126,12 @@ public class ProgramBinderTests
 
     [Fact]
     public void A_label_inside_a_function_is_not_visible_from_main() =>
-        Assert.Contains("Label 'inner' not found",
+        Assert.Contains("Undefined label 'inner'",
             Assert.Throws<BlitzCompileException>(() => Bind("Goto inner\nFunction F()\n .inner\nEnd Function")).Message);
 
     [Fact]
     public void A_label_in_main_is_not_visible_from_a_function() =>
-        Assert.Contains("Label 'top' not found",
+        Assert.Contains("Undefined label 'top'",
             Assert.Throws<BlitzCompileException>(() => Bind(".top\nFunction F()\n Goto top\nEnd Function")).Message);
 
     // stmtnode.cpp RestoreNode::semant: "if( e->level>0 ) e=e->globals;" - Restore always names a main-program label.
@@ -142,7 +143,7 @@ public class ProgramBinderTests
     public void Restore_of_a_function_local_label_is_not_found()
     {
         var ex = Assert.Throws<BlitzCompileException>(() => Bind("Function Load()\n .here\n Restore here\nEnd Function"));
-        Assert.Equal("m.bb(3,2): Label 'here' not found", ex.Message);
+        Assert.Equal("m.bb(3,2): Undefined label 'here'", ex.Message);
     }
 
     [Fact]
@@ -156,11 +157,12 @@ public class ProgramBinderTests
         Bind("Function F()\n Goto inside\n While 1\n  .inside\n Wend\nEnd Function");
     }
 
+    // parser.cpp: before its Dim, grid(1) = 5 is a call statement whose argument is (1) = 5 (confirmed on Blitz3D 1.98).
     [Fact]
-    public void Arrays_declared_after_use_are_known()
+    public void An_array_used_before_its_Dim_is_a_call()
     {
-        var b = Bind("grid(1) = 5\nDim grid(10)");
-        Assert.Empty(b.Functions);
+        var ex = Assert.Throws<BlitzCompileException>(() => Bind("grid(1) = 5\nDim grid(10)"));
+        Assert.Equal("m.bb(1,1): Function 'grid' not found", ex.Message);
     }
 
     [Fact]
@@ -200,9 +202,13 @@ public class ProgramBinderTests
     }
 
     [Fact]
-    public void An_untagged_constant_takes_the_type_of_its_value() =>
+    public void An_untagged_constant_is_an_int_whatever_its_value()
+    {
+        // Blitz3D: VarDeclNode::semant gives an untagged declaration int_type and casts the value to it.
+        Bind("Const ratio = 3.5, name = \"x\"\na = ratio% : b = name%");
         Assert.Contains("Variable type mismatch",
-            Assert.Throws<BlitzCompileException>(() => Bind("Const ratio = 3.5\nx = ratio%")).Message);
+            Assert.Throws<BlitzCompileException>(() => Bind("Const ratio = 3.5\nx = ratio#")).Message);
+    }
 
     [Fact]
     public void The_first_error_in_source_order_is_thrown_with_its_file()

@@ -1,0 +1,89 @@
+namespace Bolt.Blitz;
+
+/// <summary>The window host's test hooks: the script played at pump points, injected input and closes, and counters and
+/// captures to look at what the host did.</summary>
+public sealed partial class WindowHost
+{
+    /// <summary>Actions played at pump points while a program runs (see <see cref="HostScript"/>).</summary>
+    internal HostScript Script { get; } = new();
+
+    /// <summary>A key with this DirectInput scancode goes down or up, as if pressed on the keyboard; a non-zero
+    /// <paramref name="ascii"/> is the character it typed (else the US layout gives it).</summary>
+    internal void InjectKey(int scancode, bool down, int ascii = 0) =>
+        feed.OnKey(scancode is >= 1 and <= 255 ? scancode : 0, down, ascii > 0 ? ascii : -1);
+
+    /// <summary>Blitz mouse button 1, 2 or 3 goes down or up.</summary>
+    internal void InjectMouseButton(int button, bool down) => feed.OnButton(button is >= 1 and <= 3 ? button : 0, down);
+
+    /// <summary>The mouse moves to (x, y) pixels of the display surface. Where the real pointer rests is then ignored until it moves.</summary>
+    internal void InjectMouseMove(int x, int y) => feed.InjectMouseMove(x, y, window);
+
+    /// <summary>The wheel turns by whole notches (positive away from the user).</summary>
+    internal void InjectWheel(int notches) => feed.InjectWheel(notches);
+
+    /// <summary>Closes the window as its close button would: the program ends at the next host call (after the close
+    /// prompt, if one is set). Thread-safe.</summary>
+    internal void InjectClose() => closeInjected = true;
+
+    /// <summary>Closes the window without asking: the program ends at the next host call and the AppTitle close prompt is
+    /// not shown (one already up counts as answered yes). Used by the bolt tool for Ctrl+C. Thread-safe.</summary>
+    internal void InjectForcedClose()
+    {
+        forceClose = true;
+        closeInjected = true;
+    }
+
+    /// <summary>When set before a run, the run's graphics never take the CPU-copy shortcut for small shapes, pixel writes,
+    /// image draws and copies (<see cref="BlitzGraphics.CpuShortcuts"/>), so tests exercise the GPU paths.</summary>
+    internal bool GpuDrawingOnly { get; set; }
+
+    /// <summary>When set, every present also reads the window back into <see cref="LastPresented"/>.</summary>
+    internal bool CapturePresents { get; set; }
+
+    /// <summary>The window's pixels at the last present (with <see cref="CapturePresents"/>), top row first.</summary>
+    internal (int Width, int Height, Color[] Pixels)? LastPresented { get; private set; }
+
+    /// <summary>The window's pixels the last time the close prompt was drawn (with <see cref="CapturePresents"/>).</summary>
+    internal (int Width, int Height, Color[] Pixels)? PromptCapture { get; private set; }
+
+    /// <summary>The display surface's pixels now (top row first, at the size the program set), its pending drawing sent
+    /// first. Only while a program runs (from a script action, say).</summary>
+    internal (int Width, int Height, Color[] Pixels) ReadDisplayForTests()
+    {
+        var display = (runtime ?? throw new InvalidOperationException("No program is running.")).Graphics.Display;
+        display.SyncGpu();
+        return (display.Width, display.Height, display.Target.ReadPixels());
+    }
+
+    /// <summary>When set, the display surface is read into <see cref="DisplayAtEnd"/> as the program ends (before the
+    /// end message), unless it failed.</summary>
+    internal bool CaptureDisplayAtEnd { get; set; }
+
+    /// <summary>The display surface as the last run ended (with <see cref="CaptureDisplayAtEnd"/>).</summary>
+    internal (int Width, int Height, Color[] Pixels)? DisplayAtEnd { get; private set; }
+
+    /// <summary>When set, every present records the draw calls of the frame it ends (its own copy of the display to the
+    /// window included) into <see cref="MostDrawCallsInAPresent"/>.</summary>
+    internal bool CountDrawCalls { get; set; }
+
+    /// <summary>The most draw calls one presented frame took (with <see cref="CountDrawCalls"/>).</summary>
+    internal int MostDrawCallsInAPresent { get; private set; }
+
+    /// <summary>How many times the display was presented.</summary>
+    internal int Presents { get; private set; }
+
+    /// <summary>How many times the close prompt was shown.</summary>
+    internal int PromptsShown { get; private set; }
+
+    /// <summary>How many times a pump point asked the window for events (presents not counted).</summary>
+    internal int WindowPumps { get; private set; }
+
+    /// <summary>What the last run's <see cref="ProgramEnded"/> was told: true when End stopped it; null while running.</summary>
+    internal bool? EndedByEnd { get; private set; }
+
+    /// <summary>The window, for tests.</summary>
+    internal Window? OpenWindowForTests => window;
+
+    /// <summary>The frame open between two presents (null when none is), for counting its draw calls in tests.</summary>
+    internal Frame? OpenFrameForTests => frame;
+}

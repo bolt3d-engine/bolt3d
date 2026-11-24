@@ -1,0 +1,13 @@
+yyyyyyyyyyyyyyyyyyyyyy
+yrrggbbyyyybbbgbbyyyyy
+yr..g.byyyybbbg.byyyyy
+yy.yy.ccyyybbby.ccyyyy
+yoo.##.oyyyoo.##.oyyyy
+yyyyccyyyyyyyyccyyyyyy
+yyyyyyyyyyyyyyyyyyyyyy
+yyyyyyyyyyyyyyyyyyyyyy
+
+freed twice
+current after freeing it is the front buffer: 1
+create 0,0 0 0,5 0 -3,4 0
+200 frames 3x3

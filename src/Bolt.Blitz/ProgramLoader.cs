@@ -3,10 +3,10 @@ using System.Text;
 namespace Bolt.Blitz;
 
 /// <summary>A program with its Include files spliced in; <paramref name="Files"/> lists every file loaded, main file first.</summary>
-public sealed record ParsedProgram(string MainFile, IReadOnlyList<Deferred> Statements, IReadOnlyList<string> Files);
+internal sealed record ParsedProgram(string MainFile, IReadOnlyList<Deferred> Statements, IReadOnlyList<string> Files);
 
 /// <summary>Reads a Blitz program and splices its Include files in where the Include statements stand.</summary>
-public static class ProgramLoader
+internal static class ProgramLoader
 {
     public static ParsedProgram Load(string mainFile)
     {
@@ -14,15 +14,33 @@ public static class ProgramLoader
         if (!File.Exists(full)) throw new FileNotFoundException($"Unable to open main file '{full}'", full);
         var mainDir = Path.GetDirectoryName(full)!;
 
-        // The main file's folder first, then the including file's folder.
-        IEnumerable<string> Candidates(string path, string includingKey) =>
-            new[] { mainDir, Path.GetDirectoryName(includingKey)! }
-                .Select(dir => Path.GetFullPath(Path.Combine(dir, path)))
-                .Distinct(StringComparer.OrdinalIgnoreCase);
-
         static string? Read(string key) => File.Exists(key) ? Encoding.Latin1.GetString(File.ReadAllBytes(key)) : null;
 
-        return new Session(full, Read(full)!, Candidates, Read).Run();
+        return new Session(full, Read(full)!, (path, includingKey) => Candidates(mainDir, path, includingKey), Read).Run();
+    }
+
+    /// <summary>The files an Include may name: the main file's folder first, then the including file's folder.</summary>
+    static IEnumerable<string> Candidates(string mainDir, string path, string includingKey) =>
+        new[] { mainDir, Path.GetDirectoryName(includingKey)! }
+            .Select(dir => Path.GetFullPath(Path.Combine(dir, path)))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Which of <paramref name="files"/> (full paths) are included by another of them, found the way <see cref="Load"/>
+    /// finds them, with each file as its own main file. Tools and tests use it to tell programs from include-only files.</summary>
+    public static IReadOnlySet<string> IncludedFilesOf(IReadOnlyList<string> files)
+    {
+        var known = new HashSet<string>(files, StringComparer.OrdinalIgnoreCase);
+        var included = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in files)
+        {
+            var text = Encoding.Latin1.GetString(File.ReadAllBytes(file));
+            foreach (var path in IncludePaths(text))
+            {
+                var found = Candidates(Path.GetDirectoryName(file)!, Normalize(path), file).FirstOrDefault(known.Contains);
+                if (found is not null && !found.Equals(file, StringComparison.OrdinalIgnoreCase)) included.Add(found);
+            }
+        }
+        return included;
     }
 
     /// <param name="fileName">The name the main source is known by in positions and in <see cref="ParsedProgram.Files"/>.</param>
@@ -77,12 +95,13 @@ public static class ProgramLoader
         readonly HashSet<string> included = new(StringComparer.OrdinalIgnoreCase) { mainKey };
         readonly Dictionary<SourcePosition, IReadOnlyList<Deferred>> expanded = [];
         readonly List<string> files = [mainKey];
-        IReadOnlySet<string> arrayNames = new HashSet<string>();
+        // The arrays Dim'd so far, shared by the grammars of every file: an Include is parsed where it stands, so a Dim
+        // counts from there on, in the main file and in later includes (parser.cpp arrayDecls).
+        readonly HashSet<string> arrays = new(StringComparer.OrdinalIgnoreCase);
 
         public ParsedProgram Run()
         {
-            arrayNames = GatherArrayNames();
-            var statements = BlitzGrammar.ParseProgram(mainKey, mainText, arrayNames, ExpanderFor(mainKey));
+            var statements = BlitzGrammar.ParseProgram(mainKey, mainText, arrays, ExpanderFor(mainKey));
             return new ParsedProgram(mainKey, statements, files);
         }
 
@@ -110,27 +129,6 @@ public static class ProgramLoader
         static bool IsBadPath(Exception e) =>
             e is ArgumentException or IOException or NotSupportedException or UnauthorizedAccessException or System.Security.SecurityException;
 
-        // Dim names from the main file and every file reachable by Include, before anything is parsed.
-        IReadOnlySet<string> GatherArrayNames()
-        {
-            var names = new HashSet<string>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { mainKey };
-            var queue = new Queue<(string Key, string Text)>();
-            queue.Enqueue((mainKey, mainText));
-            while (queue.Count > 0)
-            {
-                var (key, text) = queue.Dequeue();
-                names.UnionWith(DimScanner.Scan(BlitzGrammar.NormalizeLineEndings(text)));
-                foreach (var path in IncludePaths(text))
-                {
-                    // A missing file is reported later, with a position, by the parse.
-                    var found = Find(path, key, seen, out _);
-                    if (found is { } f && seen.Add(f.Key)) queue.Enqueue(f);
-                }
-            }
-            return names;
-        }
-
         Func<string, SourcePosition, IReadOnlyList<Deferred>> ExpanderFor(string includingKey) => (path, position) =>
         {
             // The grammar may parse the same Include more than once while backtracking; expand each site once.
@@ -143,7 +141,7 @@ public static class ProgramLoader
             {
                 included.Add(f.Key);
                 files.Add(f.Key);
-                result = BlitzGrammar.ParseProgram(f.Key, f.Text, arrayNames, ExpanderFor(f.Key));
+                result = BlitzGrammar.ParseProgram(f.Key, f.Text, arrays, ExpanderFor(f.Key));
             }
             return expanded[position] = result;
         };

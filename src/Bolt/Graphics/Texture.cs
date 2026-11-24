@@ -50,6 +50,13 @@ public sealed class Texture : GraphicsResource
         }
     }
 
+    /// <summary>
+    /// The frame currently drawing into this texture's render target, whose pending draws a read or an upload must flush
+    /// first. One frame per target is assumed: a second frame binding the same target replaces the first here, so only
+    /// the last one is flushed.
+    /// </summary>
+    internal Frame? DrawingFrame { get; set; }
+
     internal GpuHandle Handle
     {
         get { ThrowIfDisposed(); return _handle; }
@@ -71,13 +78,76 @@ public sealed class Texture : GraphicsResource
         }
     }
 
-    /// <summary>Loads a BMP, PNG or JPG file as RGBA.</summary>
+    /// <summary>The largest width or height a texture (or render target) can have on this GPU. Needs a graphics device, so
+    /// a <see cref="Window"/> must have been created first (else <see cref="InvalidOperationException"/>), and the graphics thread.</summary>
+    public static int MaxSize
+    {
+        get
+        {
+            GraphicsDevice.CheckThread();
+            return GraphicsDevice.Require().MaxTextureSize;
+        }
+    }
+
+    /// <summary>
+    /// Loads a BMP, PNG or JPG file as RGBA. The size in the file's header is checked before anything is decoded.
+    /// Throws <see cref="FileNotFoundException"/> for a missing file, <see cref="InvalidDataException"/> for one that
+    /// cannot be decoded, and <see cref="InvalidDataException"/> too when a side is larger than
+    /// <see cref="MaxSize"/> (checked from the header, before decoding).
+    /// </summary>
     public static Texture Load(string path)
     {
-        ArgumentNullException.ThrowIfNull(path);
+        ExistingFile(path);
+        var max = MaxSize;
+        var pixels = LoadPixels(path, max, (long)max * max, out var width, out var height);
+        return Create(width, height, pixels);
+    }
+
+    /// <summary>
+    /// The width and height a BMP, PNG or JPG file declares in its header, read without decoding the pixels (so it is
+    /// cheap whatever size the header claims). Throws <see cref="FileNotFoundException"/> for a missing file and
+    /// <see cref="InvalidDataException"/> when the header is not one of those formats. A file that may not be read
+    /// throws <see cref="UnauthorizedAccessException"/> (and other I/O trouble <see cref="IOException"/>), not <see cref="InvalidDataException"/>.
+    /// </summary>
+    public static (int Width, int Height) ReadSize(string path)
+    {
+        var fullPath = ExistingFile(path);
+        ImageInfo? info;
+        try
+        {
+            using var stream = File.OpenRead(fullPath);
+            info = ImageInfo.FromStream(stream);
+        }
+        catch (Exception e) when (e is not (IOException or UnauthorizedAccessException or OutOfMemoryException))
+        {
+            throw new InvalidDataException(NotDecodable(path), e);
+        }
+        if (info is not { Width: >= 1, Height: >= 1 } i)
+            throw new InvalidDataException(NotDecodable(path));
+        return (i.Width, i.Height);
+    }
+
+    /// <summary>
+    /// Decodes a BMP, PNG or JPG file into pixels, top row first, without making a texture (no window needed): for
+    /// programs that work on the pixels first. Throws <see cref="FileNotFoundException"/> for a missing file and
+    /// <see cref="InvalidDataException"/> for one that cannot be decoded, as <see cref="Load"/> does, and <see cref="UnauthorizedAccessException"/> for one that may not be read. No size limit beyond
+    /// what an array can hold: use <see cref="LoadPixels(string, int, long, out int, out int)"/> for files you do not trust.
+    /// </summary>
+    public static Color[] LoadPixels(string path, out int width, out int height) =>
+        LoadPixels(path, int.MaxValue, int.MaxValue / 4, out width, out height);
+
+    /// <summary>
+    /// <see cref="LoadPixels(string, out int, out int)"/> with limits checked against the file's header BEFORE decoding:
+    /// throws <see cref="InvalidDataException"/> when the width or height is
+    /// larger than <paramref name="maxSide"/> or width x height is more than <paramref name="maxPixels"/>, so a small file
+    /// claiming a huge size costs nothing.
+    /// </summary>
+    public static Color[] LoadPixels(string path, int maxSide, long maxPixels, out int width, out int height)
+    {
+        var (w, h) = ReadSize(path);
+        if (w > maxSide || h > maxSide || (long)w * h > maxPixels)
+            throw new InvalidDataException($"'{path}' is {w}x{h} pixels, larger than allowed ({maxSide} a side, {maxPixels} in all).");
         var fullPath = Path.GetFullPath(path);
-        if (!File.Exists(fullPath))
-            throw new FileNotFoundException($"Texture file '{fullPath}' was not found. Check the path.", fullPath);
 
         ImageResult? image;
         try
@@ -85,17 +155,28 @@ public sealed class Texture : GraphicsResource
             using var stream = File.OpenRead(fullPath);
             image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
         }
-        catch (Exception e) when (e is not IOException)
+        catch (Exception e) when (e is not (IOException or UnauthorizedAccessException or OutOfMemoryException))
         {
             throw new InvalidDataException(NotDecodable(path), e);
         }
-        if (image == null || image.Width < 1 || image.Height < 1 || image.Data == null)
+        if (image == null || image.Width < 1 || image.Height < 1 || image.Data == null
+            || (long)image.Data.Length < 4L * image.Width * image.Height)
             throw new InvalidDataException(NotDecodable(path));
 
-        GraphicsDevice.CheckThread();
-        var device = GraphicsDevice.Require();
-        var handle = device.CreateTexture(new TextureDesc(image.Width, image.Height, TextureFilter.Nearest, TextureWrap.Clamp), image.Data);
-        return new Texture(handle, image.Width, image.Height, TextureFilter.Nearest, TextureWrap.Clamp);
+        width = image.Width;
+        height = image.Height;
+        var pixels = new Color[width * height];
+        image.Data.AsSpan(0, pixels.Length * 4).CopyTo(MemoryMarshal.AsBytes(pixels.AsSpan()));
+        return pixels;
+    }
+
+    private static string ExistingFile(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var fullPath = Path.GetFullPath(path);
+        if (!File.Exists(fullPath))
+            throw new FileNotFoundException($"Texture file '{fullPath}' was not found. Check the path.", fullPath);
+        return fullPath;
     }
 
     private static string NotDecodable(string path) => $"'{path}' is not a BMP, PNG or JPG image that could be decoded.";
@@ -105,9 +186,13 @@ public sealed class Texture : GraphicsResource
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        GraphicsDevice.CheckThread();
+        var max = GraphicsDevice.Require().MaxTextureSize;
+        if (width > max || height > max)
+            throw new ArgumentOutOfRangeException(width > max ? nameof(width) : nameof(height),
+                $"A {width}x{height} texture is larger than this GPU allows ({max} pixels a side). Use a smaller one.");
         if (pixels.Length != 0 && (long)pixels.Length != (long)width * height)
             throw new ArgumentException($"A {width}x{height} texture needs {(long)width * height} pixels but {pixels.Length} were given. Pass none or exactly width * height.", nameof(pixels));
-        GraphicsDevice.CheckThread();
         var device = GraphicsDevice.Require();
         var handle = device.CreateTexture(new TextureDesc(width, height, TextureFilter.Nearest, TextureWrap.Clamp),
             MemoryMarshal.AsBytes(pixels));
@@ -126,7 +211,51 @@ public sealed class Texture : GraphicsResource
                 $"The region {x},{y} {width}x{height} does not fit inside the {Width}x{Height} texture.");
         if ((long)pixels.Length != (long)width * height)
             throw new ArgumentException($"A {width}x{height} region needs {(long)width * height} pixels but {pixels.Length} were given.", nameof(pixels));
+        DrawingFrame?.FlushPending();   // draws still batched for this target would otherwise land after, and over, the upload
         GraphicsDevice.Require().UpdateTexture(_handle, x, y, width, height, MemoryMarshal.AsBytes(pixels));
+    }
+
+    /// <summary>
+    /// Reads the whole texture back: <c>Width * Height</c> pixels, top row first, whatever <see cref="IsBottomUp"/> says.
+    /// The GPU must finish drawing first, so this stalls; avoid calling it every frame. If a <see cref="Frame"/> is drawing
+    /// into this texture's render target, its pending drawing is flushed first.
+    /// </summary>
+    public Color[] ReadPixels()
+    {
+        var pixels = new Color[checked(Width * Height)];
+        ReadPixels(0, 0, Width, Height, pixels);
+        return pixels;
+    }
+
+    /// <summary>
+    /// Reads a rectangle (pixels, top-left origin) into <paramref name="destination"/>, row by row, top row first.
+    /// The destination needs at least <c>width * height</c> elements; a zero width or height reads nothing.
+    /// A <see cref="Frame"/> drawing into this texture's render target is flushed first.
+    /// </summary>
+    public void ReadPixels(int x, int y, int width, int height, Span<Color> destination)
+    {
+        ThrowIfDisposed();
+        GraphicsDevice.CheckThread();
+        CheckReadRegion(x, y, width, height, destination.Length, Width, Height, "texture");
+        if (width == 0 || height == 0) return;
+        DrawingFrame?.FlushPending();
+        GraphicsDevice.Require().ReadTexturePixels(_handle, x, y, width, height, MemoryMarshal.AsBytes(destination));
+    }
+
+    /// <summary>Validates a read rectangle against a surface and a destination length; shared by every ReadPixels.</summary>
+    internal static void CheckReadRegion(int x, int y, int width, int height, int destinationLength,
+        int surfaceWidth, int surfaceHeight, string surface)
+    {
+        if (width < 0 || height < 0)
+            throw new ArgumentOutOfRangeException(width < 0 ? nameof(width) : nameof(height),
+                $"The region {x},{y} {width}x{height} has a negative size; it must fit inside the {surfaceWidth}x{surfaceHeight} {surface}.");
+        if (width != 0 && height != 0 && (x < 0 || y < 0 || (long)x + width > surfaceWidth || (long)y + height > surfaceHeight))
+            throw new ArgumentOutOfRangeException(nameof(x),
+                $"The region {x},{y} {width}x{height} does not fit inside the {surfaceWidth}x{surfaceHeight} {surface}. Read a rectangle within it.");
+        if ((long)destinationLength < (long)width * height)
+            throw new ArgumentException(
+                $"Reading {width}x{height} pixels needs a destination of {(long)width * height} colours but it holds {destinationLength}. Pass a larger span.",
+                "destination");
     }
 
     public void GenerateMipmaps()

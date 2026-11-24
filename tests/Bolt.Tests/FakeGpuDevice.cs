@@ -11,11 +11,15 @@ internal sealed class FakeGpuDevice : IGpuDevice
     private int _nextId = 1;
 
     public List<string> Calls { get; } = new();
+
+    /// <summary>What the device reports as its largest texture side; settable for tests.</summary>
+    public int MaxTextureSize { get; set; } = 16384;
     public Dictionary<int, byte[]> BufferData { get; } = new();
     public byte[] LastTexturePixels { get; private set; } = Array.Empty<byte>();
     public Dictionary<(int shader, string name), float[]> Uniforms { get; } = new();
 
     private readonly Dictionary<int, BufferKind> _bufferKinds = new();
+    private readonly Dictionary<int, (int Width, int Height, byte[] Rgba)> _texels = new();   // in GPU row order
     private readonly HashSet<int> _renderTargetTextures = new();
     private readonly List<byte[]> _vertexUploads = new();
     private readonly List<byte[]> _indexUploads = new();
@@ -80,6 +84,12 @@ internal sealed class FakeGpuDevice : IGpuDevice
     public List<Vector2[]> QuadCorners() =>
         QuadVertices().Select(q => q.Select(p => new Vector2(p.Position.X, p.Position.Y)).ToArray()).ToList();
 
+    /// <summary>
+    /// When set, every texture reports this for <see cref="IsTextureBottomUp"/> instead of "is a render-target texture",
+    /// and a texture created while it is set keeps its rows in that GPU order. Lets a test read back under either order.
+    /// </summary>
+    public bool? ForceBottomUp { get; set; }
+
     private GpuHandle Next() => new(_nextId++);
 
     private static string F(float v) => v.ToString(CultureInfo.InvariantCulture);
@@ -88,13 +98,34 @@ internal sealed class FakeGpuDevice : IGpuDevice
     {
         Calls.Add($"CreateTexture {desc.Width}x{desc.Height} {desc.Filter} {desc.Wrap}");
         LastTexturePixels = rgba.ToArray();
-        return Next();
+        var handle = Next();
+        var stored = new byte[desc.Width * desc.Height * 4];
+        if (rgba.Length != 0) rgba.CopyTo(stored);
+        if (ForceBottomUp == true) FlipRows(stored, desc.Width * 4);
+        _texels[handle.Id] = (desc.Width, desc.Height, stored);
+        return handle;
+    }
+
+    private static void FlipRows(byte[] data, int rowBytes)
+    {
+        var tmp = new byte[rowBytes];
+        for (int top = 0, bottom = data.Length / rowBytes - 1; top < bottom; top++, bottom--)
+        {
+            Array.Copy(data, top * rowBytes, tmp, 0, rowBytes);
+            Array.Copy(data, bottom * rowBytes, data, top * rowBytes, rowBytes);
+            Array.Copy(tmp, 0, data, bottom * rowBytes, rowBytes);
+        }
     }
 
     public void UpdateTexture(GpuHandle texture, int x, int y, int width, int height, ReadOnlySpan<byte> rgba)
     {
         Calls.Add($"UpdateTexture {texture.Id} {x},{y} {width}x{height}");
         LastTexturePixels = rgba.ToArray();
+        if (!_texels.TryGetValue(texture.Id, out var t)) return;
+        bool bottomUp = IsTextureBottomUp(texture);
+        for (int row = 0; row < height; row++)
+            rgba.Slice(row * width * 4, width * 4).CopyTo(
+                t.Rgba.AsSpan(((bottomUp ? t.Height - 1 - (y + row) : y + row) * t.Width + x) * 4, width * 4));
     }
 
     public void SetTextureSampling(GpuHandle texture, TextureFilter filter, TextureWrap wrap) =>
@@ -151,7 +182,7 @@ internal sealed class FakeGpuDevice : IGpuDevice
         Calls.Add($"SetViewport {x},{y} {width}x{height}");
 
     /// <summary>True for textures attached to a render target, as on the OpenGL device. Not recorded in <see cref="Calls"/>.</summary>
-    public bool IsTextureBottomUp(GpuHandle texture) => _renderTargetTextures.Contains(texture.Id);
+    public bool IsTextureBottomUp(GpuHandle texture) => ForceBottomUp ?? _renderTargetTextures.Contains(texture.Id);
 
     public void Clear(Color color, bool clearDepth) =>
         Calls.Add($"Clear {color.R},{color.G},{color.B},{color.A} depth={clearDepth}");
@@ -167,6 +198,16 @@ internal sealed class FakeGpuDevice : IGpuDevice
 
     public void ReadPixels(int x, int y, int width, int height, Span<byte> rgba) =>
         Calls.Add($"ReadPixels {x},{y} {width}x{height}");
+
+    public void ReadTexturePixels(GpuHandle texture, int x, int y, int width, int height, Span<byte> rgba)
+    {
+        Calls.Add($"ReadTexturePixels {texture.Id} {x},{y} {width}x{height}");
+        var t = _texels[texture.Id];
+        bool bottomUp = IsTextureBottomUp(texture);
+        for (int row = 0; row < height; row++)
+            t.Rgba.AsSpan(((bottomUp ? t.Height - 1 - (y + row) : y + row) * t.Width + x) * 4, width * 4)
+                .CopyTo(rgba.Slice(row * width * 4, width * 4));
+    }
 
     public void Dispose() => Calls.Add("Dispose");
 }

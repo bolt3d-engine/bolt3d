@@ -482,3 +482,12 @@ $RECYCLE.BIN/
 *.swp
 
 .superpowers/
+
+# Original Blitz3D installation (reference only, never committed)
+/Original/
+
+# The owner's earlier attempt (reference only, kept on disk, never committed)
+/My Code/
+
+# Third-party Blitz programs fetched for compatibility testing (never committed)
+/External/
