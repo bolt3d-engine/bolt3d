@@ -13,7 +13,7 @@ public class ConversionsTests
     static ParameterExpression NoTemporaries(Type type) => throw new InvalidOperationException("no temporary expected");
 
     /// <summary>A placeholder for an emitted Blitz Type class until objects exist (Task A8).</summary>
-    sealed class Thing;
+    sealed class Thing : BlitzObject;
     sealed class Other;
 
     static TypeTag Tag(char kind) => kind switch { 'i' => TypeTag.Int, 'f' => TypeTag.Float, 's' => TypeTag.String, _ => throw new ArgumentException() };
@@ -570,7 +570,7 @@ public class ConversionsTests
     static (Typed Typed, (ParameterExpression, object?) Arg) ThingVar(Thing? value = null) =>
         Var(TypeTag.Object("Thing"), value, typeof(Thing));
 
-    static Typed Null => new(Expression.Constant(null), BlitzType.Null);
+    static Typed Null => new(Expression.Constant(null, typeof(BlitzObject)), BlitzType.Null);
 
     [Fact] public void Objects_compare_by_reference()
     {
@@ -636,9 +636,13 @@ public class ConversionsTests
     {
         var t = ThingVar();
         Assert.Equal(t.Typed, Conversions.To(t.Typed, TypeTag.Object("thing"), At));
-        var converted = Conversions.To(Null, TypeTag.Object("thing"), At);
+        var program = new Context(CommandTable.Blitz3D);
+        program.DeclareType(new TypeSymbol("thing", []), At);
+        var converted = Conversions.To(Null, TypeTag.Object("thing"), At, program);
         Assert.Equal(TypeTag.Object("thing"), converted.Type);
+        Assert.Equal(program.ClrType(TypeTag.Object("thing")), converted.Expression.Type); // typed: no caller casts
         Assert.Null(Eval(converted.Expression));
+        Assert.Throws<InvalidOperationException>(() => Conversions.To(Null, TypeTag.Object("thing"), At));
     }
 
     [Fact] public void Unknown_operator_is_a_programming_error()

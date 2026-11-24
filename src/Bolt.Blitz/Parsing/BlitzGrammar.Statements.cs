@@ -162,9 +162,9 @@ public sealed partial class BlitzGrammar
 
     /// <summary>The store of the value, converted to the target's type: for a variable the value is evaluated, then
     /// stored; an array element orders its value and its subscripts as Blitz3D does (<see cref="Typed.Store"/>).</summary>
-    static Typed Assign(Typed target, Typed value, SourcePosition p)
+    static Typed Assign(Context c, Typed target, Typed value, SourcePosition p)
     {
-        var converted = Conversions.To(value, target.Type, p);
+        var converted = Conversions.To(value, target.Type, p, c);
         return target.Store is { } store ? store(converted) : Typed.Statement(Ex.Assign(target.Expression, converted.Expression));
     }
 
@@ -245,12 +245,12 @@ public sealed partial class BlitzGrammar
         var test = Conversions.Binary(Convert.ToSingle(stepValue) > 0 ? ">" : "<", counter, to, p, c.Temporary);
         LabelTarget loop = Ex.Label("for"), cond = Ex.Label("next");
         return Typed.Statement(Ex.Block(typeof(void),
-            Assign(counter, from, p).Expression,
+            Assign(c, counter, from, p).Expression,
             Ex.Goto(cond),
             Ex.Label(loop),
             code,
             c.StatementAt(next),
-            Assign(counter, increment, p).Expression,
+            Assign(c, counter, increment, p).Expression,
             Ex.Label(cond),
             JumpUnless(Conversions.Truth(test, p), loop),
             Ex.Label(exit)));
@@ -373,7 +373,7 @@ public sealed partial class BlitzGrammar
             select One(Stmt(p, $"(assign {v.Text} {e.Text})", c =>
             {
                 var target = Assignable(v.Build(c), p);
-                return Assign(target, e.Build(c), p);
+                return Assign(c, target, e.Build(c), p);
             }));
 
         var call =
@@ -438,14 +438,13 @@ public sealed partial class BlitzGrammar
                 {
                     var array = c.DimArray(n.Name, n.Tag, dims.Count, p);
                     var sizes = dims.Select(d => d.Build(c)).ToList();
-                    if (array.Tag.Kind == BlitzKind.Object) c.NotImplemented("Object array", p);
                     return ArrayElement.Dimension(c, array, sizes, p);
                 }, new DimDeclaration(n.Name, n.Tag, dims.Count)));
 
         // A Local declares its variable; with a value it also stores it (declnode.cpp VarDeclNode::translate: no value,
         // no code, so a Local passed again keeps its value). A Global likewise; its value is evaluated before the name is
         // declared (VarDeclNode::proto), and from its line on the name is the global in the main program (the program's
-        // storage holds it from the start, so functions see it whenever they run). Object globals wait for the types task.
+        // storage holds it from the start, so functions see it whenever they run).
         // A Blitz array (VectorDeclNode) has a constant size and no code: a local one is made when its function starts, a
         // global one when the run starts.
         Parser<Func<SourcePosition, Deferred>> VarItem(string kind, bool declareLocal, Func<string, TypeTag, Deferred?, Declaration?> declaration)
@@ -455,7 +454,6 @@ public sealed partial class BlitzGrammar
                       select (Func<SourcePosition, Deferred>)(p => Stmt(p, $"({kind}-vec {n.Name}{n.Tag} {size.Text})", c =>
                       {
                           var type = c.VectorType(n.Tag, size, p);
-                          if (n.Tag.Kind == BlitzKind.Object) c.NotImplemented("Blitz array of objects", p);
                           if (declareLocal) c.DeclareLocal(n.Name, type, p);
                           else c.DeclareGlobal(n.Name, type, p);
                           return NoCode;
@@ -468,9 +466,8 @@ public sealed partial class BlitzGrammar
                             Func<Context, Typed> build = c =>
                             {
                                 var built = v?.Build(c);
-                                if (!declareLocal && n.Tag.Kind == BlitzKind.Object) c.NotImplemented("Object global", p);
                                 var variable = c.Read(declareLocal ? c.DeclareLocal(n.Name, n.Tag, p) : c.DeclareGlobal(n.Name, n.Tag, p));
-                                return built is { } initial ? Assign(variable, initial, p) : NoCode;
+                                return built is { } initial ? Assign(c, variable, initial, p) : NoCode;
                             };
                             return Stmt(p, v is null ? $"({kind} {n.Name}{n.Tag})" : $"({kind} {n.Name}{n.Tag} {v.Text})",
                                 build, declaration(n.Name, n.Tag, null));
@@ -490,7 +487,7 @@ public sealed partial class BlitzGrammar
             var target = Assignable(v.Build(c), p, "Constants can not be modified");
             if (target.Type.Kind == BlitzKind.Object) throw new BlitzCompileException("Data can not be read into an object", p);
             var read = new Typed(Ex.Call(c.Storage.Data, BlitzData.ReadMethod(target.Type.Kind)), target.Type) { Need = 1, Effects = true };
-            return Assign(target, read, p);
+            return Assign(c, target, read, p);
         })));
 
         // ----- blocks -----
@@ -536,9 +533,11 @@ public sealed partial class BlitzGrammar
             from each in forEach
             from node in each is not null
                 ? (from body in blockSeq
+                   from at in here
                    from next in Term("next", "'Next'")
                    select Stmt(p, $"(foreach {v.Text} {each} {SeqText(body)})",
-                       NotYet("For Each", p, c => { v.Build(c); c.ResolveType(each, p); Loop(c, body, out _); return NoCode; }),
+                       c => ObjectCode.ForEach(c, v.Build(c), each, scope => (Loop(scope, body, out var exit), exit),
+                           (target, value) => Assign(c, target, value, p), p, at),
                        children: body))
                 : (from start in expr
                    from to in Expecting(Kw("to"), "'To'")
@@ -670,14 +669,14 @@ public sealed partial class BlitzGrammar
             IfAhead(Kw("each"),
                 from each in Kw("each")
                 from type in Expecting(ident, "identifier")
-                select Stmt(p, $"(delete-each {type})", NotYet("Delete Each", p, c => { c.ResolveType(type, p); return NoCode; })),
-                from e in expr select Stmt(p, $"(delete {e.Text})", NotYet("Delete", p, [e]))));
+                select Stmt(p, $"(delete-each {type})", c => ObjectCode.DeleteEach(c, type, p)),
+                from e in expr select Stmt(p, $"(delete {e.Text})", c => ObjectCode.Delete(e.Build(c), p))));
 
         var insertStatement = Simple("insert", p =>
             from a in expr
             from before in Expecting(Kw("before").Select(_ => true).Or(Kw("after").Select(_ => false)), "'Before' or 'After'")
             from b in expr
-            select Stmt(p, $"(insert-{(before ? "before" : "after")} {a.Text} {b.Text})", NotYet("Insert", p, [a, b])));
+            select Stmt(p, $"(insert-{(before ? "before" : "after")} {a.Text} {b.Text})", c => ObjectCode.Insert(c, a.Build(c), b.Build(c), before, p)));
 
         // With an expander the included file's statements stand in for the Include itself, even inside blocks.
         var includeStatement =
@@ -757,7 +756,7 @@ public sealed partial class BlitzGrammar
             from skip in Skip(false, true)
             from end in Term("end type", "'Field' or 'End Type'")
             let fields = lines.SelectMany(l => l).ToList()
-            select One(Stmt(p, $"(type {name}{string.Concat(fields.Select(f => " " + f.Text))})", NotYet("Type", p, []),
+            select One(Stmt(p, $"(type {name}{string.Concat(fields.Select(f => " " + f.Text))})", Run([]),
                 new TypeDeclaration(name, fields.Select(f => f.Decl).ToList())));
 
         // ----- fill the tables -----

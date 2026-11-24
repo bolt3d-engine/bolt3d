@@ -47,7 +47,7 @@ public static class ProgramBinder
             Register(statement, main, main, functions, ref dataCount);
 
         // 2. The storage for what was registered: code built from here on reaches globals, functions and arrays through it.
-        main.UseStorage(new ProgramStorage(main.RegisteredGlobals, main.Functions, main.Arrays));
+        main.UseStorage(new ProgramStorage(main.RegisteredGlobals, main.Functions, main.Arrays, main.Types));
 
         // 3. Build the main program, in order (globals become visible at their Global line, and arrays at their first Dim,
         //    as Blitz3D semants it).
@@ -63,9 +63,6 @@ public static class ProgramBinder
             var constants = main.ForConstantExpression("Expression must be constant");
             foreach (var parameter in declaration.Parameters)
                 parameter.Default?.Build(constants);
-            // Object parameters and results come with the types task; the CLR types (object) already flow through.
-            if (declaration.Tag.Kind == BlitzKind.Object || declaration.Parameters.Any(p => p.Tag.Kind == BlitzKind.Object))
-                main.NotImplemented("Object parameter or result", position);
             var body = declaration.Body.Select(scope.Statement).ToList();
             bodies.Add(new BoundFunction(scope.Function!, scope, body));
         }
@@ -84,8 +81,7 @@ public static class ProgramBinder
         switch (statement.Declaration)
         {
             case TypeDeclaration type:
-                foreach (var field in type.Fields)
-                    main.CheckTag(field.Tag, Where(field.Position, position));
+                main.DeclareFields(main.ResolveType(type.Name, position), field => Where(field.Position, position));
                 break;
             case FunctionDeclaration function:
                 main.CheckTag(function.Tag, position);
@@ -94,7 +90,11 @@ public static class ProgramBinder
                     ? p with { Tag = main.VectorType(p.Tag, size, Where(p.Position, position)) }
                     : p).ToList();
                 foreach (var parameter in parameters)
+                {
                     main.CheckTag(parameter.Tag, Where(parameter.Position, position));
+                    if (parameter.Default is { } value && Context.Normalize(parameter.Tag).Kind == BlitzKind.Object)
+                        ObjectDefault(value, main, Where(parameter.Position, position));
+                }
                 var name = Lower(function.Name);
                 var symbol = new FunctionSymbol(name, function.Tag, parameters);
                 main.DeclareFunction(symbol, position);
@@ -135,6 +135,14 @@ public static class ProgramBinder
         return value.Expression is ConstantExpression { Value: { } folded }
             ? (tag, folded)
             : throw new BlitzCompileException(notConstant, constant.Value.Position);
+    }
+
+    /// <summary>VarDeclNode::proto for an object parameter with a default: the value is cast to the object type, then must
+    /// be a constant, which no object value is (Null included), so it is always an error.</summary>
+    static void ObjectDefault(Deferred value, Context main, SourcePosition position)
+    {
+        var built = value.Build(main.ForConstantExpression("Expression must be constant"));
+        throw new BlitzCompileException(built.Type.Kind == BlitzKind.Object ? "Expression must be constant" : "Illegal type conversion", position);
     }
 
     static string Lower(string name) => name.ToLowerInvariant();

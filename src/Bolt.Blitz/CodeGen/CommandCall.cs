@@ -40,7 +40,7 @@ static class CommandCall
         if (implementation is null)
         {
             var message = $"Command '{signature.Name}' is not implemented yet";
-            call = Ex.Block(before.Concat(passed).Append(Ex.Throw(Ex.New(RuntimeError, Ex.Constant(message)), Context.ClrType(result))));
+            call = Ex.Block(before.Concat(passed).Append(Ex.Throw(Ex.New(RuntimeError, Ex.Constant(message)), context.ClrType(result))));
         }
         else
         {
@@ -60,6 +60,6 @@ static class CommandCall
         var tag = command.Signature.Parameters[k].Tag;
         var value = parameter.HasDefaultValue ? parameter.DefaultValue : null;
         if (value is null && parameter.HasDefaultValue && tag.Kind == BlitzKind.String) value = ""; // string s = null
-        return value is null or DBNull or System.Reflection.Missing ? null : new Typed(Ex.Constant(value, Context.ClrType(tag)), tag);
+        return value is null or DBNull or System.Reflection.Missing ? null : new Typed(Ex.Constant(value, BlitzType.ClrType(tag)), tag);
     }
 }

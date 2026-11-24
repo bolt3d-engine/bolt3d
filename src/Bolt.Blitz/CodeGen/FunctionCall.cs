@@ -24,7 +24,7 @@ static class FunctionCall
         {
             var parameterTag = Context.Normalize(parameters[k].Tag);
             if (k < arguments.Count)
-                values.Add(Conversions.To(arguments[k], parameterTag, at));
+                values.Add(Conversions.To(arguments[k], parameterTag, at, context));
             else if (parameters[k].Default is { } value)
                 values.Add(Conversions.To(value.Build(context.ForConstantExpression(NotConstant)), parameterTag, at));
             else

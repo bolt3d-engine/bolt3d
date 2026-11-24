@@ -12,7 +12,15 @@ public sealed record FunctionSymbol(string Name, TypeTag ReturnTag, IReadOnlyLis
 /// <summary>A Dim array: its element type (never untagged) and number of dimensions.</summary>
 public sealed record ArraySymbol(string Name, TypeTag Tag, int Rank);
 
-public sealed record TypeSymbol(string Name, IReadOnlyList<FieldDeclaration> Fields);
+/// <summary>A Blitz Type: its declared fields, and (once the binder has checked them) <see cref="Members"/>, each field's
+/// name and type, Blitz array fields with their shape.</summary>
+public sealed record TypeSymbol(string Name, IReadOnlyList<FieldDeclaration> Fields)
+{
+    internal List<FieldSymbol> Members { get; } = [];
+}
+
+/// <summary>A field of a Type: its lower-cased name and its type (never untagged; a Blitz array type for a Blitz array field).</summary>
+public sealed record FieldSymbol(string Name, TypeTag Tag);
 
 /// <param name="DataPosition">How many Data values come before the label in the source: where Restore to it starts
 /// reading (parser.cpp LabelNode's data_sz).</param>

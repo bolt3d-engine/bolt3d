@@ -60,7 +60,7 @@ public class ContextTests
     {
         var c = New();
         Assert.Contains("Undefined label 'loop'", Assert.Throws<BlitzCompileException>(() => c.ResolveLabel("loop", P)).Message);
-        Assert.Contains("Type 'enemy' not found", Assert.Throws<BlitzCompileException>(() => c.ResolveType("Enemy", P)).Message);
+        Assert.Contains("Type \"enemy\" not found", Assert.Throws<BlitzCompileException>(() => c.ResolveType("Enemy", P)).Message);
     }
 
     [Fact] public void Array_element_with_wrong_rank_or_before_its_Dim_is_an_error()
@@ -81,7 +81,7 @@ public class ContextTests
         c.DeclareFunction(new FunctionSymbol("f", TypeTag.Int, []), P);
         Assert.Contains("Duplicate function name", Assert.Throws<BlitzCompileException>(() => c.DeclareFunction(new FunctionSymbol("F", TypeTag.Int, []), P)).Message);
         c.DeclareType(new TypeSymbol("t", []), P);
-        Assert.Contains("Duplicate type name", Assert.Throws<BlitzCompileException>(() => c.DeclareType(new TypeSymbol("T", []), P)).Message);
+        Assert.Contains("Duplicate identifier", Assert.Throws<BlitzCompileException>(() => c.DeclareType(new TypeSymbol("T", []), P)).Message);
         c.DeclareLabel("l", P);
         Assert.Contains("duplicate label", Assert.Throws<BlitzCompileException>(() => c.DeclareLabel("L", P)).Message);
     }
@@ -115,7 +115,7 @@ public class ContextTests
         var f = c.CreateFunctionScope();
         var p = f.DeclareLocal("who", TypeTag.Object("Enemy"), P, VarScope.Parameter);
         var s = f.DeclareLocal("name", TypeTag.String, P);
-        Assert.Equal(typeof(object), f.Access(p).Type); Assert.Equal(typeof(string), f.Access(s).Type);
+        Assert.Equal(typeof(BlitzObject), f.Access(p).Type); // a context on its own has no emitted classes Assert.Equal(typeof(string), f.Access(s).Type);
         Assert.Equal(VarScope.Parameter, p.Scope);
         Assert.Equal(new[] { "who", "name" }, f.Variables.Select(v => v.Name));
     }

@@ -68,16 +68,19 @@ public sealed class Context
         Function = function;
         if (function is null) return;
         returnLabel = Ex.Label("leave");
-        resultVariable = Temporary(ClrType(Normalize(function.ReturnTag)));
         callerStatement = Temporary(typeof(int));
     }
 
     // Function scope only: where Return jumps (the function's _leave), the variable that holds the result until then
     // (it starts as 0, 0.0, "" or Null like every lambda variable, which is the result of falling off the end), and the
-    // caller's statement id, restored on the way out.
+    // caller's statement id, restored on the way out. The result variable is made on first use: its CLR type (an
+    // object type's class) is known only once the program's storage exists, after the scope was made.
     readonly LabelTarget? returnLabel;
-    readonly ParameterExpression? resultVariable;
+    ParameterExpression? resultVariable;
     readonly ParameterExpression? callerStatement;
+
+    ParameterExpression? ResultVariable =>
+        Function is null ? null : resultVariable ??= Temporary(ClrType(Normalize(Function.ReturnTag)));
 
     /// <summary>The function this scope compiles (null for the main program, or for a scope made without one).</summary>
     internal FunctionSymbol? Function { get; }
@@ -131,14 +134,17 @@ public sealed class Context
     /// <summary>An untagged declaration is an int.</summary>
     internal static TypeTag Normalize(TypeTag tag) => tag.Kind == BlitzKind.Unspecified ? TypeTag.Int : tag;
 
-    /// <summary>The CLR type that holds a value of the tag (an object type: object until Type classes are emitted; a Blitz
-    /// array: an array of its element type).</summary>
-    internal static Type ClrType(TypeTag tag) => tag.Kind switch
+    /// <summary>The CLR type that holds a value of the tag in this program (an object type: its emitted class; Null:
+    /// the objects' base class; a Blitz array: an array of its element type).</summary>
+    internal Type ClrType(TypeTag tag) => ClrType(tag, program.storage);
+
+    /// <summary>The CLR type that holds a value of the tag, with the classes of <paramref name="storage"/>.</summary>
+    internal static Type ClrType(TypeTag tag, IStorage storage) => tag.Kind switch
     {
         BlitzKind.Float => typeof(float),
         BlitzKind.String => typeof(string),
-        BlitzKind.Object => typeof(object),
-        BlitzKind.Vector => ClrType(tag.Vector!.Element).MakeArrayType(),
+        BlitzKind.Object => tag.TypeName is { } name ? storage.ObjectClass(name) : typeof(BlitzObject),
+        BlitzKind.Vector => ClrType(tag.Vector!.Element, storage).MakeArrayType(),
         _ => typeof(int),
     };
 
@@ -200,7 +206,7 @@ public sealed class Context
         vectorLocals.TryGetValue(variable, out var vector) ? NewVector(vector) : Initial(variable.Type);
 
     /// <summary>The elements of a new Blitz array (basic.cpp _bbVecAlloc): all 0, 0.0, "" or Null.</summary>
-    static Ex NewVector(BlitzVector vector) =>
+    Ex NewVector(BlitzVector vector) =>
         Ex.Call(BlitzArrays.NewMethod(ClrType(vector.Element)), Ex.Constant(vector.Length));
 
     /// <summary>The type of a Blitz array of <paramref name="element"/> declared with <paramref name="size"/> (declnode.cpp
@@ -280,7 +286,7 @@ public sealed class Context
             : throw new InvalidOperationException($"'{variable.Name}' is not a variable of this scope"),
         VarScope.Global => program.storage.Global(variable),
         _ => program.constantValues.TryGetValue(variable.Name, out var value)
-            ? Ex.Constant(value, ClrType(variable.Tag))
+            ? Ex.Constant(value, BlitzType.ClrType(variable.Tag))
             : throw new InvalidOperationException($"constant '{variable.Name}' has no value"),
     };
 
@@ -306,10 +312,10 @@ public sealed class Context
     /// the function's type, then a jump to the function's end.</summary>
     internal Typed FunctionReturn(Typed? value, SourcePosition position)
     {
-        if (Function is null || resultVariable is null || returnLabel is null)
+        if (Function is null || ResultVariable is not { } resultSlot || returnLabel is null)
             throw new InvalidOperationException("internal: Return outside a compiled function scope");
-        var result = value is { } v ? Conversions.To(v, Normalize(Function.ReturnTag), position).Expression : Initial(resultVariable.Type);
-        return Typed.Statement(Ex.Block(typeof(void), Ex.Assign(resultVariable, result), Ex.Goto(returnLabel)));
+        var result = value is { } v ? Conversions.To(v, Normalize(Function.ReturnTag), position, this).Expression : Initial(resultSlot.Type);
+        return Typed.Statement(Ex.Block(typeof(void), Ex.Assign(resultSlot, result), Ex.Goto(returnLabel)));
     }
 
     /// <summary>The code around a function's body. On entry: the stack check, and the save of the caller's statement id.
@@ -318,13 +324,13 @@ public sealed class Context
     /// statement is the one reported.</summary>
     internal (Ex Enter, Ex Leave) FunctionFrame()
     {
-        if (resultVariable is null || returnLabel is null || callerStatement is null)
+        if (ResultVariable is not { } resultSlot || returnLabel is null || callerStatement is null)
             throw new InvalidOperationException("internal: not a compiled function scope");
         var statement = Ex.Field(null, ProgramState.StatementField);
         var enter = Ex.Block(typeof(void),
             Ex.IfThen(Ex.Not(Ex.Call(ProgramState.HasStackMethod)), Ex.Throw(Ex.Call(ProgramState.StackOverflowMethod))),
             Ex.Assign(callerStatement, statement));
-        var leave = Ex.Block(resultVariable.Type, Ex.Label(returnLabel), Ex.Assign(statement, callerStatement), resultVariable);
+        var leave = Ex.Block(resultSlot.Type, Ex.Label(returnLabel), Ex.Assign(statement, callerStatement), resultSlot);
         return (enter, leave);
     }
 
@@ -362,14 +368,6 @@ public sealed class Context
     internal void NotImplemented(string construct, SourcePosition position) => program.notImplemented ??= (construct, position);
 
     internal (string Construct, SourcePosition Position)? FirstNotImplemented => program.notImplemented;
-
-    /// <summary>A placeholder value of the tag for a construct recorded with <see cref="NotImplemented"/>: assignable, so
-    /// binding goes on, and never compiled.</summary>
-    internal static Typed Placeholder(TypeTag tag)
-    {
-        tag = Normalize(tag);
-        return new Typed(Ex.Variable(ClrType(tag), "not implemented"), tag);
-    }
 
     /// <summary>The implementation of a command, or null (the command is then recorded as missing).</summary>
     internal BoundCommand? Implementation(string name)
@@ -446,11 +444,37 @@ public sealed class Context
         return array;
     }
 
+    /// <summary>StructDeclNode::proto: a second Type of that name is a "Duplicate identifier".</summary>
     public void DeclareType(TypeSymbol type, SourcePosition position)
     {
         if (!program.types.TryAdd(type.Name, type))
-            throw new BlitzCompileException("Duplicate type name", position);
+            throw new BlitzCompileException("Duplicate identifier", position);
     }
+
+    /// <summary>The Types declared in the program.</summary>
+    internal IReadOnlyCollection<TypeSymbol> Types => program.types.Values;
+
+    /// <summary>StructDeclNode::semant: each field's type (an object tag must name a Type; a Blitz array field's size is a
+    /// constant), in order. A field name used twice is "Duplicate variable name" (a Blitz array field: "Duplicate
+    /// identifier", VectorDeclNode::proto). <paramref name="where"/> gives each field's position.</summary>
+    internal void DeclareFields(TypeSymbol type, Func<FieldDeclaration, SourcePosition> where)
+    {
+        var names = new HashSet<string>(Names);
+        foreach (var field in type.Fields)
+        {
+            var position = where(field);
+            CheckTag(field.Tag, position);
+            var tag = field.VectorSize is { } size ? VectorType(field.Tag, size, position) : Normalize(field.Tag);
+            if (!names.Add(field.Name))
+                throw new BlitzCompileException(field.VectorSize is null ? "Duplicate variable name" : "Duplicate identifier", position);
+            type.Members.Add(new FieldSymbol(field.Name.ToLowerInvariant(), tag));
+        }
+    }
+
+    /// <summary>FieldVarNode::semant: the field of the Type, or "Type field not found".</summary>
+    internal static FieldSymbol ResolveField(TypeSymbol type, string name, SourcePosition position) =>
+        type.Members.FirstOrDefault(f => Names.Equals(f.Name, name))
+        ?? throw new BlitzCompileException("Type field not found", position);
 
     /// <summary>LabelNode::semant (stmtnode.cpp): a second label of that name in the same scope is "duplicate label".</summary>
     /// <param name="dataPosition">How many Data values the source has before the label (where Restore to it reads).</param>
@@ -526,10 +550,12 @@ public sealed class Context
         if (tag.Vector is { } vector) CheckTag(vector.Element, position);
     }
 
-    public TypeSymbol ResolveType(string name, SourcePosition position) =>
+    /// <summary>The Type of that name; a missing one is <paramref name="missing"/>, by default the error of a type tag
+    /// (node.cpp Node::tagType). New, First, Last, Object, For Each and Delete Each each have their own text.</summary>
+    public TypeSymbol ResolveType(string name, SourcePosition position, string? missing = null) =>
         program.types.TryGetValue(name, out var type)
             ? type
-            : throw new BlitzCompileException($"Type '{name.ToLowerInvariant()}' not found", position);
+            : throw new BlitzCompileException(missing ?? $"Type \"{name.ToLowerInvariant()}\" not found", position);
 
     /// <summary>A label of this scope; a missing one is prognode.cpp's "Undefined label", at the reference.</summary>
     public LabelSymbol ResolveLabel(string name, SourcePosition position) =>

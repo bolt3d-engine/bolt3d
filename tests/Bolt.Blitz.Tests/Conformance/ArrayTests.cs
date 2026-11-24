@@ -387,10 +387,9 @@ public class ArrayTests
     }
 
     [Fact]
-    public void Arrays_of_objects_wait_for_the_types_task()
+    public void Arrays_of_objects_start_null()
     {
-        var e = BlitzRun.CompileError("Dim a.T(3)\nType T\nField x\nEnd Type");
-        Assert.Equal("not implemented yet: Object array", e.Text);
+        Assert.Equal("1 1\n", BlitzRun.Output("Dim a.T(3)\nPrint (a(0) = Null) + \" \" + (a(3) = Null)\nType T\nField x\nEnd Type"));
     }
 
     // ----- Blitz arrays -----
@@ -507,5 +506,95 @@ public class ArrayTests
         // Blitz3D 1.98 compiles it and stores a string pointer over the array; Bolt refuses it as an assignment.
         var e = BlitzRun.CompileError("Local a[3]\nRead a\nData 1");
         Assert.Equal(("Blitz arrays can not be assigned to", 2), (e.Text, e.Position.Line));
+    }
+
+    // ----- from the A7 review -----
+
+    [Fact]
+    public void Storage_names_never_clash_whatever_the_blitz_names()
+    {
+        // The scale field of b and the elements of b_0 once had the same emitted name.
+        const string source = """
+            Type g
+            Field v
+            End Type
+            Global g.g = New g
+            g\v = 5
+            Function g(x)
+            Return x * 2
+            End Function
+            Print g(3) + g\v
+            Type a
+            Field w
+            End Type
+            Dim a.a(2)
+            a(1) = New a : a(1)\w = 7
+            Print a(1)\w
+            Dim b(2,2) : Dim b_0(5)
+            b(1,1) = 3 : b_0(5) = 4 : b(2,2) = 1
+            Print b(1,1) + b_0(5) + b(2,2)
+            """;
+        Same(source, "11\n7\n8\n");
+    }
+
+    [Fact]
+    public void Dim_arrays_and_global_blitz_arrays_are_fresh_on_a_second_run()
+    {
+        var host = new TestHost();
+        var program = BlitzRun.Load("Global v[2]\nDim a(2)\nPrint a(1) + \" \" + v[1]\na(1) = 5 : v[1] = 6", host);
+        program.Run();
+        program.Run();
+        Assert.Equal("0 0\n0 0\n", host.Output.ToString());
+    }
+
+    [Fact]
+    public void A_recursive_function_keeps_each_calls_local_blitz_array()
+    {
+        const string source = """
+            Function R(n)
+            Local v[2]
+            v[0] = n
+            If n > 0 Then R(n - 1)
+            Return v[0]
+            End Function
+            Function S(n)
+            Local v[2]
+            v[0] = n
+            If n > 0 Then S(n - 1)
+            Write v[0]
+            End Function
+            S(3) : Print ""
+            Print R(4)
+            """;
+        Same(source, "0123\n4\n");
+    }
+
+    [Fact]
+    public void A_store_whose_value_re_dims_the_array_writes_the_new_array()
+    {
+        // Release: an int store evaluates the value first, so the element's address is taken from the new array.
+        const string source = """
+            Dim a(3)
+            Function F()
+            Dim a(5)
+            a(1) = 9
+            Return 7
+            End Function
+            a(1) = F()
+            Print a(1) + " " + a(5)
+            Dim c(2) : c(0) = 1
+            Function G()
+            Dim c(1)
+            Return 5
+            End Function
+            c(G() - 4) = G()
+            Print c(1)
+            """;
+        Same(source, "7 0\n5\n", debug: false);
+        // Debug mode (from the source, not oracle-run): the subscript's bound check makes the address need 2, so the
+        // address is taken first, from the old array.
+        var host = new TestHost();
+        BlitzRun.Load(source, host).Run();
+        Assert.Equal("9 0\n0\n", host.Output.ToString());
     }
 }

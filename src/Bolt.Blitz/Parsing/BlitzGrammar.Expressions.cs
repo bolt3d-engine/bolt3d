@@ -81,12 +81,7 @@ public sealed partial class BlitzGrammar
             from p in here
             from _ in Lexical.Token(Lexical.Keyword(word))
             from type in typeName
-            select Node(p, $"({word} {type})", c =>
-            {
-                var resolved = c.ResolveType(type, p);
-                c.NotImplemented(word == "new" ? "New" : word == "first" ? "First" : "Last", p);
-                return Context.Placeholder(TypeTag.Object(resolved.Name));
-            });
+            select Node(p, $"({word} {type})", c => ObjectCode.ListOperation(c, word, type, p));
 
         var number = Lexical.Token(
             (from p in here from v in Lexical.FloatLiteral select Node(p, v.ToString("R", CultureInfo.InvariantCulture), _ => new Typed(Ex.Constant(v), TypeTag.Float)))
@@ -99,7 +94,7 @@ public sealed partial class BlitzGrammar
         Parser<Deferred> Word(string word, string text, object? value, TypeTag tag) =>
             Lexical.Token(from p in here
                           from _ in Lexical.Keyword(word)
-                          select Node(p, text, _ => new Typed(Ex.Constant(value, value?.GetType() ?? typeof(object)), tag)));
+                          select Node(p, text, _ => new Typed(Ex.Constant(value, value?.GetType() ?? typeof(BlitzObject)), tag)));
 
         // An identifier is a call unless it was Dim'd above; a call has no field/vector tail.
         var identifier = from p in here
@@ -163,13 +158,7 @@ public sealed partial class BlitzGrammar
                          from dot in Lexical.Token(Parse.Char('.')).Optional()
                          from type in typeName
                          from x in requiredOperand
-                         select Node(p, $"(object {type} {x.Text})", c =>
-                         {
-                             x.Build(c);
-                             var resolved = c.ResolveType(type, p);
-                             c.NotImplemented("Object", p);
-                             return Context.Placeholder(TypeTag.Object(resolved.Name));
-                         });
+                         select Node(p, $"(object {type} {x.Text})", c => ObjectCode.FromHandle(c, type, x.Build(c), p));
 
         var prefixWords = new Dictionary<string, Parser<Deferred>>
         {
@@ -309,22 +298,17 @@ public sealed partial class BlitzGrammar
     Deferred Node(SourcePosition p, string text, Func<Context, Typed> build) =>
         new Deferred(text, build).SetPos(new Position(0, p.Line, p.Column), 0).WithFile(file);
 
-    /// <summary>A prefix word: the operators abs, sgn, int, float and str, or handle, before and after (no code yet).</summary>
+    /// <summary>A prefix word: the operators abs, sgn, int, float and str, or handle, before and after.</summary>
     Deferred Prefixed(SourcePosition p, string word, Deferred x) =>
         Node(p, $"({word} {x.Text})", c =>
         {
             var operand = x.Build(c);
-            switch (word)
+            return word switch
             {
-                case "handle":
-                    c.NotImplemented("Handle", p);
-                    return Context.Placeholder(TypeTag.Int);
-                case "before" or "after":
-                    c.NotImplemented(word == "before" ? "Before" : "After", p);
-                    return Context.Placeholder(operand.Type);
-                default:
-                    return Conversions.Unary(word, operand, p);
-            }
+                "handle" => ObjectCode.Handle(operand, p),
+                "before" or "after" => ObjectCode.Neighbour(c, word, operand, p),
+                _ => Conversions.Unary(word, operand, p),
+            };
         });
 
     Deferred Unary(SourcePosition p, string op, Deferred x) =>
@@ -333,19 +317,10 @@ public sealed partial class BlitzGrammar
     Deferred Binary(SourcePosition p, string op, Deferred a, Deferred b) =>
         Node(p, $"({op} {a.Text} {b.Text})", c => Conversions.Binary(op, a.Build(c), b.Build(c), p, c.Temporary));
 
-    /// <summary>"(field v name)": a field of a Type object (no code yet); its type is the field's declared type (a Blitz
-    /// array type for a Blitz array field).</summary>
+    /// <summary>"(field v name)": a field of a Type object; its type is the field's declared type (a Blitz array type for a
+    /// Blitz array field). A tag written on the field is not checked (FieldVarNode::semant ignores it).</summary>
     Deferred Field(SourcePosition p, Deferred v, string name, TypeTag tag) =>
-        Node(p, $"(field {v.Text} {name}{tag})", c =>
-        {
-            var target = v.Build(c);
-            c.NotImplemented("Field", p);
-            var declared = target.Type is { Kind: BlitzKind.Object, TypeName: { } typeName }
-                ? c.ResolveType(typeName, p).Fields.FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase))
-                : null;
-            if (declared?.VectorSize is { } size) return Context.Placeholder(c.VectorType(declared.Tag, size, p));
-            return Context.Placeholder(declared?.Tag ?? tag);
-        });
+        Node(p, $"(field {v.Text} {name}{tag})", c => ObjectCode.Field(c, v.Build(c), name, p));
 
     /// <summary>"(vec v index)": an element of a Blitz array; its type is the array's element type.</summary>
     Deferred Vector(SourcePosition p, Deferred v, Deferred index) =>

@@ -29,6 +29,7 @@ static class Conversions
     static readonly MethodInfo FloatEqual = Method(typeof(BlitzMath), nameof(BlitzMath.FloatEqual), typeof(float), typeof(float));
     static readonly MethodInfo FloatNotEqual = Method(typeof(BlitzMath), nameof(BlitzMath.FloatNotEqual), typeof(float), typeof(float));
     static readonly MethodInfo Concat = Method(typeof(string), nameof(string.Concat), typeof(string), typeof(string));
+    static readonly MethodInfo ObjectAddress = BlitzObjects.AddressMethod;
     static readonly MethodInfo CompareOrdinal = Method(typeof(string), nameof(string.CompareOrdinal), typeof(string), typeof(string));
 
     static MethodInfo Method(Type type, string name, params Type[] parameters) =>
@@ -38,13 +39,18 @@ static class Conversions
     // ----- conversions -----
 
     /// <summary>Converts to <paramref name="target"/>: int, float and string convert to each other; an object only to its
-    /// own type, and Null to any object type. Anything else is the compile error "Illegal type conversion".</summary>
-    public static Typed To(Typed value, TypeTag target, SourcePosition at)
+    /// own type, and Null to any object type (type.cpp canCastTo). Anything else is the compile error "Illegal type
+    /// conversion". Null converted to an object type is a null of that type's class in <paramref name="program"/>, which
+    /// such a conversion therefore needs.</summary>
+    public static Typed To(Typed value, TypeTag target, SourcePosition at, Context? program = null)
     {
         var from = value.Type;
         if (from == target && from.Kind != BlitzKind.Unspecified) return value;
-        if (from.Kind == BlitzKind.Object && target.Kind == BlitzKind.Object && (BlitzType.IsNull(from) || BlitzType.IsNull(target)))
-            return value with { Type = target };
+        if (BlitzType.IsNull(from) && target.Kind == BlitzKind.Object)
+        {
+            if (program is null) throw new InvalidOperationException("internal: Null converted to an object type needs the program");
+            return new Typed(Ex.Constant(null, program.ClrType(target)), target);
+        }
         if (!IsNumberOrString(from) || !IsNumberOrString(target)) throw new BlitzCompileException(IllegalConversion, at);
 
         if (value.Expression is ConstantExpression { Value: { } constant })
@@ -209,13 +215,19 @@ static class Conversions
     {
         if (left.Type.Kind == BlitzKind.Object || right.Type.Kind == BlitzKind.Object)
         {
+            // RelExprNode::semant: = and <> only, both sides cast to the type that is not Null; node.cpp compare calls
+            // _bbObjCompare, which compares the objects' fields, so a deleted object equals Null and any other deleted one.
             if (op is not ("=" or "<>")) throw new BlitzCompileException("Illegal operator for custom type objects", at);
             var objectType = BlitzType.IsNull(left.Type) ? right.Type : left.Type;
-            var l = To(left, objectType, at).Expression;
-            var r = To(right, objectType, at).Expression;
-            if (l is ConstantExpression lo && r is ConstantExpression ro) // Null = Null
-                return Constant(ReferenceEquals(lo.Value, ro.Value) == (op == "=") ? 1 : 0);
-            return Bool(op == "=" ? Ex.ReferenceEqual(l, r) : Ex.ReferenceNotEqual(l, r));
+            foreach (var side in new[] { left.Type, right.Type })
+                if (side != objectType && !(BlitzType.IsNull(side) && objectType.Kind == BlitzKind.Object))
+                    throw new BlitzCompileException(IllegalConversion, at);
+            var l = left.Expression;
+            var r = right.Expression;
+            if (l is ConstantExpression && r is ConstantExpression) // Null = Null
+                return Constant(op == "=" ? 1 : 0);
+            Expression same = Ex.Call(BlitzObjects.SameMethod, l, r);
+            return Bool(op == "=" ? same : Ex.Not(same));
         }
 
         var kind = OperandKind(op, left.Type, right.Type);
@@ -320,8 +332,18 @@ static class Conversions
     public static Typed Unary(string op, Typed operand, SourcePosition at)
     {
         // Each is one tile, or a runtime call, over its operand.
-        var result = UnaryCode(op, operand, at);
+        var result = operand.Type.Kind == BlitzKind.Object && op is "int" or "float" or "str" ? ObjectCast(op, operand) : UnaryCode(op, operand, at);
         return result.Expression is ConstantExpression ? result : result with { Need = operand.Need, Effects = operand.Effects };
+    }
+
+    /// <summary>Int, Float and Str of an object (parser.cpp makes them CastNodes, which canCastTo does not check): Str is
+    /// _bbObjToStr, the fields in brackets; Int and Float pass Blitz3D's pointer through, for which Bolt gives a number
+    /// that is 0 for Null and not 0 for an object (<see cref="BlitzObjects.Address"/>).</summary>
+    static Typed ObjectCast(string op, Typed operand)
+    {
+        if (op == "str") return new Typed(Ex.Call(BlitzObjects.ToTextMethod, operand.Expression), TypeTag.String);
+        Expression address = Ex.Call(ObjectAddress, operand.Expression);
+        return op == "int" ? new Typed(address, TypeTag.Int) : new Typed(Ex.Convert(address, typeof(float)), TypeTag.Float);
     }
 
     static Typed UnaryCode(string op, Typed operand, SourcePosition at)

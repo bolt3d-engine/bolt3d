@@ -178,16 +178,12 @@ public class ExpressionTests
     }
 
     [Theory]
-    [InlineData("Print 1\n  If 1 Then Dim a.T(3)\nType T\nField a\nEnd Type", "Object array", 2, 13)]
-    [InlineData("Print 1\nType T\nField a\nEnd Type", "Type", 2, 1)]
-    [InlineData("Print 1\nGlobal e.T\nType T\nField a\nEnd Type", "Object global", 2, 1)]
-    [InlineData("Print 1\nLocal v.T[2]\nType T\nField a\nEnd Type", "Blitz array of objects", 2, 1)]
-    public void Constructs_without_code_generation_yet_are_compile_errors(string source, string construct, int line, int column)
-    {
-        var e = BlitzRun.CompileError(source);
-        Assert.Equal("not implemented yet: " + construct, e.Text);
-        Assert.Equal(new SourcePosition("m.bb", line, column), e.Position);
-    }
+    [InlineData("Print 1\n  If 1 Then Dim a.T(3)\nType T\nField a\nEnd Type")]
+    [InlineData("Print 1\nType T\nField a\nEnd Type")]
+    [InlineData("Print 1\nGlobal e.T\nType T\nField a\nEnd Type")]
+    [InlineData("Print 1\nLocal v.T[2]\nType T\nField a\nEnd Type")]
+    public void Constructs_that_waited_for_code_generation_now_compile(string source) =>
+        Assert.Equal("1\n", BlitzRun.Output(source));
 
     // ----- commands from the options -----
 

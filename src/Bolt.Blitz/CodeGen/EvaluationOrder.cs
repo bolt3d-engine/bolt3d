@@ -9,7 +9,7 @@ namespace Bolt.Blitz;
 /// Rules for builders (later tasks):
 /// - Build operators only through <see cref="Conversions"/> (Binary needs a temporary factory, <c>Context.Temporary</c>),
 ///   and call lists only through <see cref="Arguments"/>. Nothing else may order operands.
-/// - A <see cref="Typed"/> that is not a leaf (constant, variable, field read) must say its <see cref="Typed.Need"/>
+/// - A <see cref="Typed"/> that is not a leaf (constant, variable) must say its <see cref="Typed.Need"/>
 ///   (reading a missing one throws) and, if it is pure, <c>Effects = false</c> (by default it has effects). A call of a
 ///   command or a Blitz function needs what its argument sequence needs (<see cref="Arguments"/>) and has effects.
 ///
@@ -23,6 +23,11 @@ namespace Bolt.Blitz;
 /// comparison, Mod, ^) take their arguments as a left-nested pair. A command's arguments are a right-nested sequence
 /// (exprnode.cpp ExprSeqNode::translate), each argument a tile over its value.
 ///
+/// A field of a Blitz object (varnode.cpp FieldVarNode) is mem(add(mem(object), offset)): never folded memory, a chain of
+/// one-child tiles over the object expression, so it needs what the object expression needs (1 for a variable) and, as it
+/// can fail, has effects. Blitz3D's debug build adds only one-child jumpf tiles around it (and around After, Before and
+/// Insert), so the order is the same in both builds. Field stores follow <see cref="ValueFirst"/>.
+///
 /// Where Blitz3D runs an operand earlier than the tree would, and either side has effects (so one can change what the
 /// other reads), the earlier one is stored in a lambda-level temporary first. Constants are never stored.</summary>
 static class EvaluationOrder
@@ -35,8 +40,11 @@ static class EvaluationOrder
     /// <summary>Tile::eval: whether the right child of a two-child tile is evaluated before the left one.</summary>
     internal static bool RightFirst(int left, int right) => (left >= Registers && right >= Registers) || right > left;
 
-    /// <summary>matchMEM: a variable read (a local, a parameter, a field of the program's storage).</summary>
-    internal static bool IsMemory(Expression e) => e is ParameterExpression or MemberExpression;
+    /// <summary>matchMEM: a variable read (a local, a parameter, a field of the program's storage, which is a static field
+    /// read or a field of the program instance read from one). A field of a Blitz object is not: Blitz3D loads it through
+    /// the object pointer (varnode.cpp FieldVarNode, mem(add(mem(object), offset))), which no instruction folds.</summary>
+    internal static bool IsMemory(Expression e) => e is ParameterExpression
+        or MemberExpression { Expression: null or UnaryExpression { NodeType: ExpressionType.Convert, Operand: MemberExpression { Expression: null } } };
 
     static bool IsConstant(Expression e) => e is ConstantExpression;
 
@@ -153,15 +161,24 @@ static class EvaluationOrder
     /// variable is added last, folded when it is a variable read.</summary>
     internal static int VectorSubscript(Typed subscript, Typed vector, bool debug)
     {
-        var need = IsConstant(subscript.Expression) ? 1 : debug ? Pair(subscript.Need, 1) : subscript.Need;
+        if (IsConstant(subscript.Expression)) return IsMemory(vector.Expression) ? 1 : vector.Need; // add(const, base) folds the constant
+        var need = SubscriptNeed(subscript, debug);
         return IsMemory(vector.Expression) ? need : Pair(need, vector.Need);
     }
 
-    /// <summary>Whether a store evaluates the value before the element's address: an int or float store is
-    /// move(value, mem(address)), a tile with the value on the left; a string store is __bbStrStore(address, value), an
-    /// argument sequence with the address on the left (varnode.cpp VarNode::store).</summary>
+    static int SubscriptNeed(Typed subscript, bool debug) => debug ? Pair(subscript.Need, 1) : subscript.Need;
+
+    /// <summary>Whether Blitz3D evaluates a Blitz array's base (the array itself, when it is not a variable: a field of an
+    /// object) before a subscript that is not a constant: add(mul(subscript, 4), base) is a tile with the subscript on the
+    /// left, so the base goes first only when it needs more (VectorVarNode::translate).</summary>
+    internal static bool VectorBaseFirst(Typed subscript, Typed vector, bool debug) =>
+        RightFirst(SubscriptNeed(subscript, debug), vector.Need);
+
+    /// <summary>Whether a store evaluates the value before the element's or field's address: an int or float store is
+    /// move(value, mem(address)), a tile with the value on the left; a string or object store is __bbStrStore or
+    /// __bbObjStore(address, value), an argument sequence with the address on the left (varnode.cpp VarNode::store).</summary>
     internal static bool ValueFirst(BlitzKind kind, int valueNeed, int addressNeed) =>
-        kind == BlitzKind.String ? RightFirst(addressNeed, valueNeed) : !RightFirst(valueNeed, addressNeed);
+        kind is BlitzKind.String or BlitzKind.Object ? RightFirst(addressNeed, valueNeed) : !RightFirst(valueNeed, addressNeed);
 
     /// <summary>The argument values to pass, in parameter order, with the code that must run before the call and the need
     /// of the sequence. When Blitz3D's order would be observable and differs from the parameter order, every

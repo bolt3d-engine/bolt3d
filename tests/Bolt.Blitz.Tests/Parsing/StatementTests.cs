@@ -269,9 +269,9 @@ public class StatementTests
     [Fact] public void Building_for_each_and_delete_each_resolve_the_type()
     {
         var ex = Assert.Throws<BlitzCompileException>(() => Parsed("Delete Each Foe").Single().Build(NewContext()));
-        Assert.Equal("m.bb(1,1): Type 'foe' not found", ex.Message);
+        Assert.Equal("m.bb(1,1): Specified name is not a NewType name", ex.Message);
         ex = Assert.Throws<BlitzCompileException>(() => Parsed("For e.Foe = Each Foe\nNext").Single().Build(NewContext()));
-        Assert.Contains("Type 'foe' not found", ex.Message);
+        Assert.Contains("Type \"foe\" not found", ex.Message);
     }
 
     [Fact] public void A_call_to_an_unknown_command_fails_at_the_statement()

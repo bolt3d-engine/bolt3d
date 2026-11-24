@@ -15,11 +15,6 @@ static class ArrayElement
     /// <summary>An element of a Dim array, readable and (through <see cref="Typed.Store"/>) writable.</summary>
     public static Typed Dim(Context c, ArraySymbol array, IReadOnlyList<Typed> subscripts, SourcePosition at)
     {
-        if (array.Tag.Kind == BlitzKind.Object)
-        {
-            c.NotImplemented("Object array", at);
-            return Context.Placeholder(array.Tag);
-        }
         var converted = subscripts.Select(s => Conversions.To(s, TypeTag.Int, at)).ToList();
         var (need, order) = EvaluationOrder.Subscripts(converted, c.Debug);
         var (before, values) = Ordered(c, converted, order);
@@ -34,10 +29,13 @@ static class ArrayElement
             if (c.Debug) index = Ex.Call(BlitzArrays.IndexMethod, index, scale);
             index = Ex.Add(index, Ex.Multiply(values[k], scale));
         }
-        return Element(c, Ex.ArrayAccess(storage.Array(array), index), array.Tag, need, before);
+        return Element(c, Ex.ArrayAccess(storage.Array(array), index), array.Tag, need, before, before.Count > 0);
     }
 
-    /// <summary>An element of a Blitz array: <paramref name="vector"/> is the array (a variable of a Blitz array type).</summary>
+    /// <summary>An element of a Blitz array: <paramref name="vector"/> is the array (a variable of a Blitz array type, or
+    /// a Blitz array field of an object). A base that is not a variable is evaluated before or after the subscript as
+    /// Blitz3D does (<see cref="EvaluationOrder.VectorBaseFirst"/>); when that order can be observed, the one that runs
+    /// first is stored first.</summary>
     public static Typed Vector(Context c, Typed vector, Typed subscript, SourcePosition at)
     {
         if (vector.Type.Vector is not { } shape) throw new BlitzCompileException("Variable must be a Blitz array", at);
@@ -46,17 +44,38 @@ static class ArrayElement
         if (index.Expression is ConstantExpression { Value: int k } && k >= shape.Length)
             throw new BlitzCompileException("Blitz array subscript out of range", at);
         var need = EvaluationOrder.VectorSubscript(index, vector, c.Debug);
-        var (before, values) = Ordered(c, [index], [0]);
-        var i = values[0];
+        var baseIsVariable = EvaluationOrder.IsMemory(vector.Expression);
+        var array = vector.Expression;
+        IReadOnlyList<Ex> before;
+        Ex i;
+        if (!baseIsVariable && !constant && (index.Effects || vector.Effects) && EvaluationOrder.VectorBaseFirst(index, vector, c.Debug))
+        {
+            var stored = c.Temporary(array.Type);
+            before = [Ex.Assign(stored, array)];
+            array = stored;
+            i = index.Expression;
+        }
+        else if (!baseIsVariable && !constant && (index.Effects || vector.Effects))
+        {
+            var stored = c.Temporary(typeof(int)); // the subscript runs first, the base is read after it
+            before = [Ex.Assign(stored, index.Expression)];
+            i = stored;
+        }
+        else
+        {
+            var (ordered, values) = Ordered(c, [index], [0]);
+            before = ordered;
+            i = values[0];
+        }
         if (c.Debug && !constant) i = Ex.Call(BlitzArrays.VectorIndexMethod, i, Ex.Constant(shape.Length));
-        return Element(c, Ex.ArrayAccess(vector.Expression, i), shape.Element, need, before);
+        return Element(c, Ex.ArrayAccess(array, i), shape.Element, need, before, before.Count > 0 || (!baseIsVariable && vector.Effects));
     }
 
     /// <summary>DimNode::translate: the array is emptied (__bbUndimArray), then the sizes are evaluated in order and the
     /// array made with size + 1 elements per dimension, all 0, 0.0, "" or Null (__bbDimArray).</summary>
     public static Typed Dimension(Context c, ArraySymbol array, IReadOnlyList<Typed> sizes, SourcePosition at)
     {
-        var element = Context.ClrType(array.Tag);
+        var element = c.ClrType(array.Tag);
         var storage = c.Storage;
         var elements = storage.Array(array);
         var code = new List<Ex> { Ex.Assign(elements, Ex.Call(BlitzArrays.EmptyMethod(element))) };
@@ -89,20 +108,22 @@ static class ArrayElement
         return (before, values);
     }
 
-    static Typed Element(Context c, IndexExpression access, TypeTag type, int need, IReadOnlyList<Ex> before)
+    /// <param name="addressEffects">Whether evaluating the element's address can be observed (subscripts or a base with
+    /// effects), so that a value Blitz3D evaluates first must be stored first.</param>
+    static Typed Element(Context c, IndexExpression access, TypeTag type, int need, IReadOnlyList<Ex> before, bool addressEffects)
     {
         Ex load = before.Count == 0 ? access : Ex.Block(before.Append(access));
-        return new Typed(load, type) { Need = need, Effects = true, Store = value => Store(c, access, type, need, before, value) };
+        return new Typed(load, type) { Need = need, Effects = true, Store = value => Store(c, access, type, need, before, addressEffects, value) };
     }
 
     /// <summary>VarNode::store: the value (already converted to the element type) and the element's address in Blitz3D's
     /// order (<see cref="EvaluationOrder.ValueFirst"/>). The CLR evaluates the array, the index, then the value; when the
     /// value must come first and either side has effects, the value is stored in a temporary first.</summary>
-    static Typed Store(Context c, IndexExpression access, TypeTag type, int need, IReadOnlyList<Ex> before, Typed value)
+    static Typed Store(Context c, IndexExpression access, TypeTag type, int need, IReadOnlyList<Ex> before, bool addressEffects, Typed value)
     {
         var code = new List<Ex>();
         var v = value.Expression;
-        if (EvaluationOrder.ValueFirst(type.Kind, value.Need, need) && v is not ConstantExpression && (value.Effects || before.Count > 0))
+        if (EvaluationOrder.ValueFirst(type.Kind, value.Need, need) && v is not ConstantExpression && (value.Effects || addressEffects))
         {
             var stored = c.Temporary(v.Type);
             code.Add(Ex.Assign(stored, v));

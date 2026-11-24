@@ -12,7 +12,7 @@ public readonly record struct Typed(Expression Expression, TypeTag Type)
 
     /// <summary>How many registers Blitz3D's code generator needs for this expression (the Sethi-Ullman label of its
     /// tiles, codegen_x86/tile.cpp Tile::label); it decides which operand Blitz3D evaluates first (see
-    /// <see cref="EvaluationOrder"/>). A leaf (constant, variable or field read) needs 1. Any other expression must be
+    /// <see cref="EvaluationOrder"/>). A leaf (constant or variable) needs 1. Any other expression must be
     /// given its need by the builder that made it: reading it otherwise throws, so a forgotten need cannot silently change
     /// the order of evaluation.</summary>
     public int Need
@@ -35,6 +35,7 @@ public readonly record struct Typed(Expression Expression, TypeTag Type)
     /// element): builds the store of a value already converted to <see cref="Type"/>. Null for a variable.</summary>
     internal Func<Typed, Typed>? Store { get; init; }
 
-    /// <summary>A constant, a variable or a field read: nothing to evaluate, nothing observable.</summary>
-    internal static bool IsLeaf(Expression e) => e is ConstantExpression or ParameterExpression or MemberExpression or DefaultExpression;
+    /// <summary>A constant or a variable (a local, parameter or global): nothing to evaluate, nothing observable. A field
+    /// of a Blitz object is not a leaf (it can fail, and its builder states its need).</summary>
+    internal static bool IsLeaf(Expression e) => e is ConstantExpression or DefaultExpression || EvaluationOrder.IsMemory(e);
 }

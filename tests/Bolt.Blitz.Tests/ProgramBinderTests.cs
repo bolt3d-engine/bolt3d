@@ -67,7 +67,7 @@ public class ProgramBinderTests
     [Theory]
     [InlineData("Goto nowhere", "Undefined label 'nowhere'")]
     [InlineData("x = Missing(1)", "Function 'missing' not found")]
-    [InlineData("e.Ghost = New Ghost", "Type 'ghost' not found")]
+    [InlineData("e.Ghost = New Ghost", "Type \"ghost\" not found")]
     [InlineData("a# = 1\na$ = \"x\"", "Variable type mismatch")]
     [InlineData("Function F()\nEnd Function\nFunction f()\nEnd Function", "Duplicate function name")]
     [InlineData("Function F(a)\nEnd Function\nF()", "Not enough parameters")]
@@ -87,7 +87,7 @@ public class ProgramBinderTests
     public void An_undeclared_object_type_tag_is_an_error(string src, int line)
     {
         var ex = Assert.Throws<BlitzCompileException>(() => Bind(src));
-        Assert.Equal("Type 'ghost' not found", ex.Text);
+        Assert.Equal("Type \"ghost\" not found", ex.Text);
         Assert.Equal(line, ex.Position.Line);
     }
 

@@ -7,17 +7,24 @@ namespace Bolt.Blitz;
 
 /// <summary>The program-wide state of one program (docs/reports/m1-storage.md, approach 2 with Finding 1): one class
 /// emitted per program into its own collectible dynamic assembly, whose instance fields hold the globals, the function
-/// delegates, the Dim arrays and the run's Data reader. Each run gets a new instance (globals zeroed, Blitz array globals
-/// and Dim arrays empty, function table bound, Data read from the start), which <see cref="ProgramState.Program"/> points
-/// at while it runs; compiled code reads it with a plain static field read and a cast,
-/// <c>((Blitz.Program)ProgramState.Program).field</c>. Static fields of a collectible type would cost a helper call in
-/// every function that touches them, so the state is in instance fields.
+/// delegates, the Dim arrays, the run's Data reader and the list of each Blitz Type's objects. Each run gets a new instance
+/// (globals zeroed, Blitz array globals and Dim arrays empty, function table bound, Data read from the start, every type's
+/// list empty, no object handles), which <see cref="ProgramState.Program"/> points at while it runs; compiled code reads it
+/// with a plain static field read and a cast, <c>((Blitz.$Program)ProgramState.Program).field</c>. Static fields of a
+/// collectible type would cost a helper call in every function that touches them, so the state is in instance fields.
 ///
 /// A Dim array is a field holding its elements as one CLR array of the element type (flattened, the first subscript
 /// varying fastest) and, for each dimension but the last, an int field with the number of elements the subscripts up to
-/// it span (Blitz3D's BBArray scales). Each Blitz Type will be one more emitted class (deriving from the runtime's object
-/// base) whose type list is an instance field here. Type classes must all be created (CreateType) before the program
-/// class, and before any of their fields is inspected.</summary>
+/// it span (Blitz3D's BBArray scales).
+///
+/// Each Blitz Type is one more emitted class, deriving from <see cref="BlitzObject"/>, with one public field per Blitz
+/// field (object fields typed as the field's emitted class, Blitz array fields as typed arrays). All of them are created
+/// (CreateType) before the program class, and before any of their fields is inspected.
+///
+/// Member names: each kind has a prefix ending in '$', which no Blitz identifier contains, so no two members (and no
+/// member and a Blitz name) can clash: g$name globals, f$name functions, a$name Dim arrays, a$name$k their scales,
+/// t$name type lists, $data. The program class is Blitz.$Program, a Type's class Blitz.T$name; a Type's own fields keep
+/// their Blitz names (unique within the type; the base class's members are not Blitz-cased).</summary>
 sealed class ProgramStorage : IStorage
 {
     static int count;
@@ -26,58 +33,91 @@ sealed class ProgramStorage : IStorage
     readonly Dictionary<VarSymbol, FieldInfo> globals = new(ReferenceEqualityComparer.Instance);
     readonly Dictionary<FunctionSymbol, FieldInfo> functions = new(ReferenceEqualityComparer.Instance);
     readonly Dictionary<string, (FieldInfo Elements, FieldInfo[] Scales)> arrays = [];
+    readonly Dictionary<string, Type> classes = [];
+    readonly Dictionary<string, FieldInfo> lists = [];
+    readonly Dictionary<string, TypeSymbol> types = [];
     readonly FieldInfo data;
     readonly FieldInfo[] stringGlobals;
     readonly (FieldInfo Field, BlitzVector Vector)[] vectorGlobals;
 
-    /// <summary>Emits the program class for these globals, functions and Dim arrays. Every program gets its own assembly,
-    /// so two loaded programs never share a type.</summary>
-    public ProgramStorage(IEnumerable<VarSymbol> globalSymbols, IEnumerable<FunctionSymbol> functionSymbols, IEnumerable<ArraySymbol> arraySymbols)
+    /// <summary>Emits the classes of these Types, then the program class for these globals, functions, Dim arrays and
+    /// Types. Every program gets its own assembly, so two loaded programs never share a type.</summary>
+    public ProgramStorage(IEnumerable<VarSymbol> globalSymbols, IEnumerable<FunctionSymbol> functionSymbols, IEnumerable<ArraySymbol> arraySymbols,
+        IEnumerable<TypeSymbol> typeSymbols)
     {
         var name = "BlitzProgram" + Interlocked.Increment(ref count);
         var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName(name), AssemblyBuilderAccess.RunAndCollect);
         var module = assembly.DefineDynamicModule(name);
-        var builder = module.DefineType("Blitz.Program",
-            TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class | TypeAttributes.BeforeFieldInit);
 
-        // Field names are the lower-cased Blitz names with a prefix per kind, so a debugger shows them and kinds never clash.
+        var typeList = typeSymbols.ToList();
+        foreach (var type in typeList) types[type.Name] = type;
+        DefineClasses(module, typeList);
+
+        var builder = module.DefineType("Blitz.$Program",
+            TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class | TypeAttributes.BeforeFieldInit);
         var globalList = globalSymbols.ToList();
         var functionList = functionSymbols.ToList();
         var arrayList = arraySymbols.ToList();
         foreach (var global in globalList)
-            builder.DefineField("g_" + global.Name, Context.ClrType(global.Tag), FieldAttributes.Public);
+            builder.DefineField("g$" + global.Name, ClrType(global.Tag), FieldAttributes.Public);
         foreach (var function in functionList)
-            builder.DefineField("f_" + function.Name, DelegateType(function), FieldAttributes.Public);
+            builder.DefineField("f$" + function.Name, DelegateType(function, ClrType), FieldAttributes.Public);
         foreach (var array in arrayList)
         {
-            builder.DefineField("a_" + array.Name, ElementType(array).MakeArrayType(), FieldAttributes.Public);
+            builder.DefineField("a$" + array.Name, ClrType(array.Tag).MakeArrayType(), FieldAttributes.Public);
             for (var k = 0; k < array.Rank - 1; k++)
-                builder.DefineField($"a_{array.Name}_{k}", typeof(int), FieldAttributes.Public);
+                builder.DefineField($"a${array.Name}${k}", typeof(int), FieldAttributes.Public);
         }
-        builder.DefineField("data", typeof(BlitzData), FieldAttributes.Public);
+        foreach (var type in typeList)
+            builder.DefineField("t$" + type.Name, typeof(BlitzObjectList), FieldAttributes.Public);
+        builder.DefineField("$data", typeof(BlitzData), FieldAttributes.Public);
         builder.DefineDefaultConstructor(MethodAttributes.Public);
         program = builder.CreateType();
 
-        foreach (var global in globalList) globals[global] = Field("g_" + global.Name);
-        foreach (var function in functionList) functions[function] = Field("f_" + function.Name);
+        foreach (var global in globalList) globals[global] = Field("g$" + global.Name);
+        foreach (var function in functionList) functions[function] = Field("f$" + function.Name);
         foreach (var array in arrayList)
-            arrays[array.Name] = (Field("a_" + array.Name), Enumerable.Range(0, array.Rank - 1).Select(k => Field($"a_{array.Name}_{k}")).ToArray());
-        data = Field("data");
+            arrays[array.Name] = (Field("a$" + array.Name), Enumerable.Range(0, array.Rank - 1).Select(k => Field($"a${array.Name}${k}")).ToArray());
+        foreach (var type in typeList) lists[type.Name] = Field("t$" + type.Name);
+        data = Field("$data");
         stringGlobals = globals.Values.Where(f => f.FieldType == typeof(string)).ToArray();
         vectorGlobals = globals.Where(g => g.Key.Tag.Vector is not null).Select(g => (g.Value, g.Key.Tag.Vector!)).ToArray();
     }
 
+    /// <summary>One class per Type, its fields typed by the other classes (still builders), then all created.</summary>
+    void DefineClasses(ModuleBuilder module, IReadOnlyList<TypeSymbol> typeList)
+    {
+        var builders = typeList.ToDictionary(t => t.Name, t => module.DefineType("Blitz.T$" + t.Name,
+            TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class | TypeAttributes.BeforeFieldInit, typeof(BlitzObject)));
+        Type FieldType(TypeTag tag) => tag.Kind switch
+        {
+            BlitzKind.Object => builders[tag.TypeName!],
+            BlitzKind.Vector => FieldType(tag.Vector!.Element).MakeArrayType(),
+            _ => BlitzType.ClrType(Context.Normalize(tag)),
+        };
+        foreach (var type in typeList)
+        {
+            foreach (var member in type.Members)
+                builders[type.Name].DefineField(member.Name, FieldType(member.Tag), FieldAttributes.Public);
+            builders[type.Name].DefineDefaultConstructor(MethodAttributes.Public);
+        }
+        foreach (var type in typeList) classes[type.Name] = builders[type.Name].CreateType();
+    }
+
     FieldInfo Field(string name) => program.GetField(name) ?? throw new InvalidOperationException($"emitted field {name} not found");
 
-    static Type ElementType(ArraySymbol array) => Context.ClrType(array.Tag);
+    Type ClrType(TypeTag tag) => Context.ClrType(tag, this);
 
     /// <summary>The delegate type of a function: its parameters, then its result, as CLR types.</summary>
-    internal static Type DelegateType(FunctionSymbol function) =>
-        Ex.GetDelegateType(function.Parameters.Select(p => Context.ClrType(Context.Normalize(p.Tag)))
-            .Append(Context.ClrType(Context.Normalize(function.ReturnTag))).ToArray());
+    internal static Type DelegateType(FunctionSymbol function, Func<TypeTag, Type> clrType) =>
+        Ex.GetDelegateType(function.Parameters.Select(p => clrType(Context.Normalize(p.Tag)))
+            .Append(clrType(Context.Normalize(function.ReturnTag))).ToArray());
 
     /// <summary>The running program's instance: a plain static read and a cast (no helper call, no tree constant).</summary>
     Ex Instance => Ex.Convert(Ex.Field(null, ProgramState.ProgramField), program);
+
+    public Type ObjectClass(string typeName) =>
+        classes.TryGetValue(typeName, out var type) ? type : throw new InvalidOperationException($"type '{typeName}' has no class");
 
     public Ex Global(VarSymbol global) =>
         globals.TryGetValue(global, out var field)
@@ -98,9 +138,32 @@ sealed class ProgramStorage : IStorage
 
     public Ex Data => Ex.Field(Instance, data);
 
+    public Ex TypeList(TypeSymbol type) =>
+        lists.TryGetValue(type.Name, out var field) ? Ex.Field(Instance, field) : throw new InvalidOperationException($"type '{type.Name}' has no list");
+
+    public Ex ObjectField(Ex obj, TypeSymbol type, FieldSymbol field) =>
+        Ex.Field(obj, ObjectClass(type.Name).GetField(field.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            ?? throw new InvalidOperationException($"field '{field.Name}' of '{type.Name}' not emitted"));
+
+    /// <summary>A new object of the Type's class (_bbObjNew): ints 0, floats 0.0, strings "", objects Null, each Blitz
+    /// array field new elements.</summary>
+    public Ex NewObject(TypeSymbol type)
+    {
+        var cls = ObjectClass(type.Name);
+        var bindings = new List<MemberBinding>();
+        foreach (var member in type.Members)
+        {
+            var field = cls.GetField(member.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)!;
+            if (field.FieldType == typeof(string)) bindings.Add(Ex.Bind(field, Ex.Constant("")));
+            else if (member.Tag.Vector is { } vector)
+                bindings.Add(Ex.Bind(field, Ex.Call(BlitzArrays.NewMethod(ClrType(vector.Element)), Ex.Constant(vector.Length))));
+        }
+        return bindings.Count == 0 ? Ex.New(cls) : Ex.MemberInit(Ex.New(cls), bindings);
+    }
+
     /// <summary>A new program instance for a run: every global 0, 0.0, "" or Null and every Blitz array global new, every
-    /// Dim array empty, every function bound to its compiled delegate, and a Data reader over
-    /// <paramref name="dataValues"/> at its first value.</summary>
+    /// Dim array empty, every function bound to its compiled delegate, a Data reader over <paramref name="dataValues"/> at
+    /// its first value, and every Type's list empty, all sharing the run's new object handles.</summary>
     public object NewInstance(IReadOnlyDictionary<FunctionSymbol, Delegate> code, object[] dataValues)
     {
         var instance = Activator.CreateInstance(program)!;
@@ -109,10 +172,12 @@ sealed class ProgramStorage : IStorage
         foreach (var (function, field) in functions) field.SetValue(instance, code[function]);
         foreach (var (elements, _) in arrays.Values) elements.SetValue(instance, System.Array.CreateInstance(elements.FieldType.GetElementType()!, 0));
         data.SetValue(instance, new BlitzData(dataValues));
+        var handles = new BlitzObjectHandles();
+        foreach (var list in lists.Values) list.SetValue(instance, new BlitzObjectList(handles));
         return instance;
     }
 
     /// <summary>The elements of a new Blitz array (basic.cpp _bbVecAlloc): all 0, 0.0, "" or Null.</summary>
-    static object NewVector(BlitzVector vector) =>
-        BlitzArrays.NewMethod(Context.ClrType(vector.Element)).Invoke(null, [vector.Length])!;
+    object NewVector(BlitzVector vector) =>
+        BlitzArrays.NewMethod(ClrType(vector.Element)).Invoke(null, [vector.Length])!;
 }

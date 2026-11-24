@@ -164,7 +164,7 @@ public class ExpressionTests
     [Fact] public void Building_an_unknown_type_reports_its_position()
     {
         var ex = Assert.Throws<BlitzCompileException>(() => new BlitzGrammar("m.bb", Empty).Expression.Parse("1 + New Foe").Build(NewContext()));
-        Assert.Equal("m.bb(1,5): Type 'foe' not found", ex.Message);
+        Assert.Equal("m.bb(1,5): custom type name not found", ex.Message);
     }
 
     [Fact] public void Building_an_array_access_checks_the_rank()
