@@ -112,3 +112,55 @@ style (bold italic of a family that only has regular), the nearest style is used
 `SystemFonts.Find` returns the matching file and `SystemFonts.All` lists every installed face; `Font.Load(path, size,
 faceIndex)` loads one face of a `.ttc` collection. The font folders are scanned once, on first use, reading only the
 font headers (about 40 ms for 600 faces); unreadable files are skipped. Windows only for now: elsewhere nothing is found.
+
+## Engine API added in Milestone 1
+
+These parts of the engine came with the Blitz BASIC runtime but are general: nothing in them is specific to Blitz.
+
+**Input events.** Besides the polled state (`IsDown`, `WasPressed`), `window.Keyboard` raises `KeyPressed`, `KeyReleased`
+and `CharTyped` (the characters the user's keyboard layout types), and `window.Mouse` raises `ButtonPressed`,
+`ButtonReleased` and `Scrolled`, each in the order it happened, so two presses between two steps are not merged. The
+events are raised on the window's thread while it processes events: in `window.PumpEvents()` (which also advances the
+"pressed this step" state without presenting anything), at the end of a frame, and inside `SetClientSize`, `Center` and
+`IsVisible`. A handler may throw: the exception is kept, the other handlers and events still run, and the first one is
+rethrown from the next `PumpEvents` or frame end. The same holds for `Window.Resized`.
+
+**Timing.** `Timing.WaitUntil(timestamp)` and `Timing.Wait(duration)` wait accurately without keeping a core busy (a
+high-resolution timer on Windows 10 1803 and later, else `Thread.Sleep` followed by a short spin). `window.TargetFps`
+uses them.
+
+**Window placement and content scale.** `new Window(w, h, title, visible: false)` creates the window hidden, so it can be
+sized and placed before `IsVisible = true`. `SetClientSize(width, height)` sets the client area in physical pixels on
+every platform, and `Center()` puts the window in the middle of its monitor. `ContentScale` is how much the desktop
+scales content (1.5 at 150 %), read from GLFW when asked; lay a window out in logical pixels by passing the logical size
+times `ContentScale` to `SetClientSize`. `CancelClose()` keeps the window open after the user's close request.
+
+**Cursor.** `window.CursorVisible` shows or hides the pointer over the window; `window.SetMousePosition(position)` moves
+it (physical pixels, origin top-left) and `Mouse.Position` reports the new position at once.
+
+**Drawing.** `frame.Flush()` sends the batched drawing to the GPU now (call it before disposing a texture the frame has
+drawn with). `frame.DrawCalls` and `frame.QuadsDrawn` count what the frame has sent and queued, for measuring batching.
+`frame.DrawGlyph(font, c, x, y, color)` draws one character at whole pixels, and `font.GetMetrics(c)` gives its
+whole-pixel `Advance`, `Left` and `Right`, for laying text out yourself. For a character the font lacks, those two use
+the font's own missing glyph, while `DrawText` and `MeasureText` use the glyph of `?`.
+
+**Pixel read-back.** `frame.ReadPixels(x, y, width, height, destination)` reads a rectangle of the current
+target (the window when none is set), and `renderTarget.ReadPixels()` reads a whole render target; the rows come top row
+first. Reading waits for the GPU, so avoid it every frame.
+
+**Fonts.** `Font.Load(path, size, faceIndex, monochrome)` loads a TrueType file at a pixel height (above 0, up to 2048);
+`monochrome: true` gives hard-edged, unblurred text. `Font.LoadForCellHeight(path, cellHeight)` sizes it the way Windows
+sizes a font asked for by cell height (VDMX and hdmx tables, whole-pixel advances), and `Font.LoadBitmapFont(path,
+cellHeight)` loads a Windows bitmap font (`.fon`). `Font.LoadSystem` and `Font.LoadSystemForCellHeight` do the same for
+an installed family and return null when it is not installed or cannot be baked. A font is baked into one atlas texture;
+one that does not fit the device's `Texture.MaxSize` throws `InvalidDataException` (load it smaller). Every font has
+whole-pixel `CellHeight`, `Ascent`, `UnderlineTop` and `UnderlineThickness`.
+
+**Textures.** `Texture.LoadPixels(path, out width, out height)` decodes a BMP, PNG or JPG into pixels without a texture
+or a window, and the overload with `maxSide` and `maxPixels` refuses an oversized file from its header before decoding.
+`Texture.ReadSize(path)` reads the declared size alone. `Texture.MaxSize` is the largest texture side the GPU allows (it
+needs a window to have been created).
+
+**Engine tests.** `dotnet test tests/Bolt.Tests` runs without a window. Wall-clock assertions run only with
+`BOLT_PERF_TESTS=1`. In `tests/Bolt.SmokeTests`, the tests that move the real mouse pointer or post key messages run only
+with `BOLT_INPUT_TESTS=1`, and the system-font tests are skipped, with the family named, where it is not installed.
