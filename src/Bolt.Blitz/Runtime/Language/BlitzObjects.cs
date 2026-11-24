@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Bolt.Blitz;
@@ -11,24 +12,14 @@ namespace Bolt.Blitz;
 /// state is internal (see <see cref="BlitzObjects"/> for the list model).</summary>
 public abstract class BlitzObject
 {
-    /// <summary>The neighbours in the type's ring of nodes (live objects and deleted objects' places); null for a deleted
-    /// object, whose <see cref="Place"/> is in the ring.</summary>
-    internal BlitzObject? Next, Prev;
-
-    /// <summary>The neighbours in the type's ring of live objects (the same order, places left out); null for a place or a
-    /// deleted object.</summary>
-    internal BlitzObject? NextLive, PrevLive;
+    /// <summary>The object's node in its list's table: it holds the object while it is live, and is its place once
+    /// deleted.</summary>
+    internal int Node;
 
     internal BlitzObjectList List = null!;
 
-    /// <summary>What this node of a ring is: an object, a deleted object's place, or the list's head.</summary>
-    internal NodeKind Kind;
-
     /// <summary>Deleted (basic.cpp: fields == 0): it equals Null, and its fields do not exist.</summary>
     internal bool Deleted;
-
-    /// <summary>A deleted object's place in the ring, where Blitz3D keeps it while a variable holds it.</summary>
-    internal BlitzDeletedPlace? Place;
 
     /// <summary>The object's handle (<see cref="BlitzObjects.Handle"/>), 0 until asked for.</summary>
     internal int HandleNumber;
@@ -39,40 +30,77 @@ public abstract class BlitzObject
     protected BlitzObject() { }
 }
 
-enum NodeKind : byte { Object, Place, Head }
+enum NodeKind : byte { Free, Object, Place, Head }
 
-/// <summary>Where a deleted object is in its list's ring. It holds the object only weakly: once nothing else holds the
-/// object (in Blitz3D, once its reference count is 0 and it leaves the list) the place can go too.</summary>
-sealed class BlitzDeletedPlace : BlitzObject
+/// <summary>One node of a list's order, kept in the list's node table (no GC object per node).</summary>
+struct BlitzNode
 {
-    internal readonly WeakReference<BlitzObject> Target;
+    /// <summary>Neighbours in the order of all nodes; in the free list, Next links the free nodes.</summary>
+    internal int Next, Prev;
 
-    internal BlitzDeletedPlace(BlitzObject target, BlitzObjectList list)
-    {
-        Target = new WeakReference<BlitzObject>(target);
-        Kind = NodeKind.Place;
-        List = list;
-    }
+    /// <summary>Neighbours among the live objects only (and the head).</summary>
+    internal int NextLive, PrevLive;
 
-    internal bool Abandoned => !Target.TryGetTarget(out _);
+    /// <summary>The position in the order: increasing from the head on (order-maintenance labels).</summary>
+    internal long Label;
+
+    /// <summary>A place's hints: the live nodes last known after and before it, with their generations then.</summary>
+    internal int NextHint, PrevHint, NextHintGeneration, PrevHintGeneration;
+
+    /// <summary>Counts the node's reuses, so that a hint to a reused node is seen to be stale.</summary>
+    internal int Generation;
+
+    /// <summary>A place's last look by the sweep (or its making), as a count of GCs: until another GC its object cannot
+    /// have gone.</summary>
+    internal int Checked;
+
+    /// <summary>Neighbours in the ring of all places in use (what the incremental sweep visits).</summary>
+    internal int AllNext, AllPrev;
+
+    /// <summary>A place's deleted object, weakly (made at the node's first Delete and reused; freed with the list).</summary>
+    internal GCHandle Dead;
+
+    internal NodeKind Kind;
 }
 
-/// <summary>The list of one Blitz Type's objects in one run: the head of its rings (basic.cpp BBObjType's used list). It
-/// shares the run's handles with the other types' lists.</summary>
-sealed class BlitzObjectList : BlitzObject
+/// <summary>The list of one Blitz Type's objects in one run (basic.cpp BBObjType's used list): its nodes in a table, node 0
+/// the head. It shares the run's handles with the other types' lists.</summary>
+sealed class BlitzObjectList
 {
+    internal const int Head = 0;
+
     internal readonly BlitzObjectHandles Run;
+    internal BlitzNode[] Nodes = new BlitzNode[16];
+
+    /// <summary>The live object of each object node (null for places, free nodes and the head).</summary>
+    internal BlitzObject?[] Owners = new BlitzObject?[16];
+
     internal int LiveCount, PlaceCount;
 
-    /// <summary>When the places in the ring exceed this, abandoned ones are swept out.</summary>
-    internal int SweepAt = 1024;
+    /// <summary>The next node never used, and the first free node (-1: none).</summary>
+    internal int Used = 1, Free = -1;
+
+    /// <summary>The sweep's cursor in the ring of places in use (-1: no places).</summary>
+    internal int Sweep = -1;
+
+    /// <summary>What clears a deleted object's reference fields (all objects of a list are of one class), once known.</summary>
+    internal Action<BlitzObject>? Clear;
+    internal bool ClearKnown;
 
     public BlitzObjectList(BlitzObjectHandles run)
     {
         Run = run;
-        Next = Prev = NextLive = PrevLive = this;
-        List = this;
-        Kind = NodeKind.Head;
+        ref var head = ref Nodes[Head];
+        head.Kind = NodeKind.Head;
+        head.Next = head.Prev = head.NextLive = head.PrevLive = Head;
+    }
+
+    /// <summary>Frees the weak handles of the list's nodes once the run's list is garbage. Nothing can use them then: the
+    /// objects of a finished run are out of Blitz code's reach.</summary>
+    ~BlitzObjectList()
+    {
+        for (var i = 0; i < Used; i++)
+            if (Nodes[i].Dead.IsAllocated) Nodes[i].Dead.Free();
     }
 }
 
@@ -89,27 +117,49 @@ sealed class BlitzObjectHandles
 ///
 /// Blitz3D counts references: a deleted object (fields == 0) stays where it is in its type's list while any variable
 /// holds it, so For Each goes on from a deleted current object, After and Before of a deleted object find its live
-/// neighbours, Insert can move it or place another object next to it, and an object created after deleting the last one
-/// inside For Each is still visited. Bolt keeps Blitz3D's ring: Delete leaves a small place node where the object was,
-/// which holds the object weakly while the object holds it strongly. As long as anything (a Blitz variable) can reach the
-/// deleted object, its place is where Blitz3D would have it; once nothing can, the place is unobservable and is dropped
-/// when a walk passes it or a sweep finds it. A second ring links the live objects only, so walking from a live object
-/// never passes places. Memory reuse (the free list) is not modelled.
+/// neighbours, Insert can move it or place another object next to it (also between two deleted objects), and an object
+/// created after deleting the last one inside For Each is still visited. Bolt keeps the same order: each object has a
+/// node in its list, and when the object is deleted the node stays where it is as the object's place, holding the object
+/// only through a weak handle. While anything (a Blitz variable) can reach the deleted object, its place is where Blitz3D's
+/// reference-counted object would be; once nothing can, the GC collects the object, the place is unobservable, and an
+/// incremental sweep (two places per New or Delete) frees the node for the next New. Nodes are structs in one table per
+/// list, so places cost the GC nothing but their weak handle, and nothing in the table holds a deleted object: a stale
+/// variable keeps alive only its own object. Memory reuse (Blitz3D's free list) is not modelled.
+///
+/// Two rings: the order of all nodes, and the live nodes alone, so walks from a live object never pass places. Every node
+/// has a label increasing along the order (order maintenance: a new node takes the middle of its neighbours' labels; when
+/// there is no room, the smallest enclosing aligned label range that is sparse enough is relabelled evenly, amortised
+/// O(log n)). A place remembers the live nodes around it (hints, set when its object is deleted, with their generation);
+/// a hint is checked by labels, followed through places that were live when hinted, and moved along the live ring when live
+/// objects were put next to the place since; only a hint whose node was reused falls back to walking the order.
+///
+/// Costs: New, Delete, First, Last, a For Each step and After/Before of a live object are O(1) and allocate nothing but the
+/// object (the table grows by doubling); After/Before of a deleted object (For Each going on from its deleted current
+/// object) is O(1) unless live objects were put next to its place since it was deleted (one step per such object, once);
+/// Insert is O(1) plus the amortised relabelling.
 ///
 /// Invariants (<see cref="Check"/>):
-/// 1. The node ring from the head through Next comes back to the head, Prev mirroring Next, every node once; it holds every
-///    live object of the list exactly once (LiveCount) and the places (PlaceCount), nothing else.
-/// 2. The live ring from the head through NextLive holds the live objects in the node ring's order, PrevLive mirroring.
-/// 3. A deleted object has no links, and its place is in the node ring with the object as its target; it holds no other
-///    object (its reference fields are cleared, as _bbObjDelete releases them).
-/// 4. After each change, abandoned places are at most SweepAt (a sweep runs when places exceed it, and sets it to twice
-///    the places left, at least 1024), so they cannot pile up when nothing walks the list.</summary>
+/// 1. The order ring from the head through Next comes back to the head, Prev mirroring Next, every node once, labels
+///    increasing; its object nodes hold the live objects of the list (LiveCount), its other nodes are the places in use
+///    (PlaceCount), which also form the sweep's ring; every other node below Used is in the free list.
+/// 2. The live ring from the head through NextLive holds the object nodes in the order ring's order, PrevLive mirroring.
+/// 3. A live object's node holds it; a deleted object's node is a place in the order whose handle targets it; a deleted
+///    object holds no other object (its reference fields are cleared, as _bbObjDelete releases them).</summary>
 static class BlitzObjects
 {
     internal const string NoObject = "Object does not exist";
+    const int Head = BlitzObjectList.Head;
 
-    /// <summary>Tests set this to run <see cref="Check"/> after every change of a list (Debug builds only).</summary>
+    /// <summary>Tests set this to run <see cref="Check"/> after every change of a list (Debug builds only; tests that set
+    /// it run in the serial "Blitz programs" collection).</summary>
     internal static bool SelfCheck;
+
+    /// <summary>Nodes visited by walks, hint moves, relabelling and the sweep (Debug builds only): tests check that an
+    /// operation's steps do not grow with the number of places.</summary>
+    internal static long Steps;
+
+    [Conditional("DEBUG")]
+    static void Step(long n = 1) => Steps += n;
 
     /// <summary>The check of every dereference (debug build's jumpf to __bbNullObjEx): the object, or the error for
     /// Null or a deleted object.</summary>
@@ -131,33 +181,71 @@ static class BlitzObjects
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void Fail() => throw new BlitzRuntimeException(NoObject);
 
+    /// <summary>A walk's result as the Type's class: the live object of an object node, or null for the head.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static T? As<T>(BlitzObjectList list, int node) where T : BlitzObject
+    {
+        var owner = list.Owners[node];
+        Debug.Assert(list.Nodes[node].Kind != NodeKind.Place, "a place where a live object was expected");
+        Debug.Assert(node == Head ? owner is null : owner is T { Deleted: false } && owner.Node == node);
+        return Unsafe.As<T?>(owner);
+    }
+
     /// <summary>_bbObjNew: the new object (fields already set) goes to the end of its type's list.</summary>
     internal static T New<T>(BlitzObjectList list, T obj) where T : BlitzObject
     {
+        var node = Allocate(list);
+        list.Owners[node] = obj;
+        list.Nodes[node].Kind = NodeKind.Object;
+        obj.Node = node;
         obj.List = list;
-        Link(obj, list);
-        LinkLive(obj, list.PrevLive!);
+        Link(list, node, Head);
+        LinkLive(list, node, list.Nodes[Head].PrevLive);
         list.LiveCount++;
-        Tidy(list);
+        SweepSome(list);
+        Changed(list);
         return obj;
     }
 
-    /// <summary>_bbObjDelete: Null or an already deleted object does nothing. The object's place stays in the ring.</summary>
+    /// <summary>A free node, reused (with its weak handle) or new.</summary>
+    static int Allocate(BlitzObjectList list)
+    {
+        if (list.Free >= 0)
+        {
+            var reused = list.Free;
+            list.Free = list.Nodes[reused].Next;
+            return reused;
+        }
+        if (list.Used == list.Nodes.Length)
+        {
+            Array.Resize(ref list.Nodes, list.Used * 2);
+            Array.Resize(ref list.Owners, list.Used * 2);
+        }
+        return list.Used++;
+    }
+
+    /// <summary>_bbObjDelete: Null or an already deleted object does nothing. Its node stays, as its place.</summary>
     internal static void Delete(BlitzObject? obj)
     {
         if (obj is null || obj.Deleted) return;
         Remove(obj);
-        Tidy(obj.List);
+        SweepSome(obj.List);
+        Changed(obj.List);
     }
 
     static void Remove(BlitzObject obj)
     {
         var list = obj.List;
-        var place = new BlitzDeletedPlace(obj, list);
-        Link(place, obj.Next!);
-        Unlink(obj);
-        UnlinkLive(obj);
-        obj.Place = place;
+        var node = obj.Node;
+        ref var n = ref list.Nodes[node];
+        n.Kind = NodeKind.Place;
+        list.Owners[node] = null;
+        if (n.Dead.IsAllocated) n.Dead.Target = obj;
+        else n.Dead = GCHandle.Alloc(obj, GCHandleType.Weak);
+        SetHints(list, node, n.PrevLive, n.NextLive);
+        UnlinkLive(list, node);
+        n.Checked = GC.CollectionCount(0);
+        JoinSweep(list, node);
         obj.Deleted = true;
         list.LiveCount--;
         list.PlaceCount++;
@@ -166,140 +254,308 @@ static class BlitzObjects
             list.Run.Objects.Remove(obj.HandleNumber);
             obj.HandleNumber = 0;
         }
-        ClearFields(obj);
+        if (!list.ClearKnown)
+        {
+            list.Clear = Shape(obj.GetType()).Clear;
+            list.ClearKnown = true;
+        }
+        list.Clear?.Invoke(obj);
     }
 
     /// <summary>_bbObjDeleteEach: deletes every live object of the list, in order.</summary>
     internal static void DeleteEach(BlitzObjectList list)
     {
-        for (var o = list.NextLive!; o != list;)
+        for (var node = list.Nodes[Head].NextLive; node != Head;)
         {
-            var next = o.NextLive!;
-            Remove(o);
-            o = next;
+            var next = list.Nodes[node].NextLive;
+            Remove(list.Owners[node]!);
+            node = next;
         }
-        Tidy(list);
-    }
-
-    /// <summary>After a change: sweeps when places pile up, and checks the invariants when asked to.</summary>
-    static void Tidy(BlitzObjectList list)
-    {
-        if (list.PlaceCount > list.SweepAt) Sweep(list);
+        SweepSome(list);
         Changed(list);
     }
 
-    internal static T? First<T>(BlitzObjectList list) where T : BlitzObject => Unsafe.As<T?>(OrNull(list.NextLive!));
+    internal static T? First<T>(BlitzObjectList list) where T : BlitzObject => As<T>(list, list.Nodes[Head].NextLive);
 
-    internal static T? Last<T>(BlitzObjectList list) where T : BlitzObject => Unsafe.As<T?>(OrNull(list.PrevLive!));
+    internal static T? Last<T>(BlitzObjectList list) where T : BlitzObject => As<T>(list, list.Nodes[Head].PrevLive);
 
     /// <summary>After: the next live object, or Null at the end. A deleted object has neighbours too.</summary>
-    internal static T? After<T>(T? obj) where T : BlitzObject => Unsafe.As<T?>(Next(Present(obj)));
+    internal static T? After<T>(T? obj) where T : BlitzObject => As<T>(obj!.List, Next(Present(obj)));
 
-    internal static T? Before<T>(T? obj) where T : BlitzObject => Unsafe.As<T?>(Previous(Present(obj)));
+    internal static T? Before<T>(T? obj) where T : BlitzObject => As<T>(obj!.List, Previous(Present(obj)));
 
     /// <summary>The next step of For Each (_bbObjEachNext): the live object after the current one (live or deleted), or
     /// Null at the end.</summary>
-    internal static T? EachNext<T>(T? current) where T : BlitzObject => Unsafe.As<T?>(Next(Present(current)));
+    internal static T? EachNext<T>(T? current) where T : BlitzObject => As<T>(current!.List, Next(Present(current)));
 
-    static BlitzObject? OrNull(BlitzObject node) => node.Kind == NodeKind.Head ? null : node;
-
-    /// <summary>_bbObjNext: the first live object after the object (live: the live ring; deleted: from its place on).</summary>
-    static BlitzObject? Next(BlitzObject obj) => OrNull(obj.Deleted ? LiveAfter(obj.Place!) : obj.NextLive!);
-
-    static BlitzObject? Previous(BlitzObject obj) => OrNull(obj.Deleted ? LiveBefore(obj.Place!) : obj.PrevLive!);
-
-    /// <summary>The first live object (or the head) after a node of the ring; abandoned places passed are dropped.</summary>
-    static BlitzObject LiveAfter(BlitzObject node)
+    /// <summary>_bbObjNext: the live node (or the head) after the object or its place.</summary>
+    static int Next(BlitzObject obj)
     {
-        var o = node.Next!;
-        while (o.Kind == NodeKind.Place)
-        {
-            var next = o.Next!;
-            if (((BlitzDeletedPlace)o).Abandoned) DropPlace(o);
-            o = next;
-        }
-        return o;
+        Step();
+        return obj.Deleted ? LiveAfter(obj.List, obj.Node) : obj.List.Nodes[obj.Node].NextLive;
     }
 
-    static BlitzObject LiveBefore(BlitzObject node)
+    static int Previous(BlitzObject obj)
     {
-        var o = node.Prev!;
-        while (o.Kind == NodeKind.Place)
+        Step();
+        return obj.Deleted ? LiveBefore(obj.List, obj.Node) : obj.List.Nodes[obj.Node].PrevLive;
+    }
+
+    static void SetHints(BlitzObjectList list, int place, int before, int after)
+    {
+        var nodes = list.Nodes;
+        ref var p = ref nodes[place];
+        p.PrevHint = before;
+        p.PrevHintGeneration = nodes[before].Generation;
+        p.NextHint = after;
+        p.NextHintGeneration = nodes[after].Generation;
+    }
+
+    /// <summary>The first live node (or the head) after a place: its hint, checked by labels and moved if needed.</summary>
+    static int LiveAfter(BlitzObjectList list, int place)
+    {
+        var nodes = list.Nodes;
+        var c = Hinted(list, place, after: true);
+        var label = nodes[place].Label;
+        if (c == Head || nodes[c].Label > label)
+            while (nodes[c].PrevLive != Head && nodes[nodes[c].PrevLive].Label > label) { Step(); c = nodes[c].PrevLive; }
+        else
+            while (c != Head && nodes[c].Label < label) { Step(); c = nodes[c].NextLive; }
+        nodes[place].NextHint = c;
+        nodes[place].NextHintGeneration = nodes[c].Generation;
+        return c;
+    }
+
+    static int LiveBefore(BlitzObjectList list, int place)
+    {
+        var nodes = list.Nodes;
+        var c = Hinted(list, place, after: false);
+        var label = nodes[place].Label;
+        if (c == Head || nodes[c].Label < label)
+            while (nodes[c].NextLive != Head && nodes[nodes[c].NextLive].Label < label) { Step(); c = nodes[c].NextLive; }
+        else
+            while (c != Head && nodes[c].Label > label) { Step(); c = nodes[c].PrevLive; }
+        nodes[place].PrevHint = c;
+        nodes[place].PrevHintGeneration = nodes[c].Generation;
+        return c;
+    }
+
+    /// <summary>A live node (or the head) near a place: its hint, or, when the hinted node became a place, that place's
+    /// hint, and so on (hints were live when set, so the chain goes to nodes deleted later, and ends). A hint whose node
+    /// was freed or reused since is no hint: then the order is walked. The places passed are given the result as their
+    /// hint.</summary>
+    static int Hinted(BlitzObjectList list, int place, bool after)
+    {
+        var nodes = list.Nodes;
+        var found = place;
+        var hops = 0;
+        while (true)
         {
-            var prev = o.Prev!;
-            if (((BlitzDeletedPlace)o).Abandoned) DropPlace(o);
-            o = prev;
+            Step();
+            ref var f = ref nodes[found];
+            var (hint, generation) = after ? (f.NextHint, f.NextHintGeneration) : (f.PrevHint, f.PrevHintGeneration);
+            if (nodes[hint].Generation != generation || nodes[hint].Kind == NodeKind.Free || ++hops > 4096)
+            {
+                found = WalkToLive(list, found, after);
+                break;
+            }
+            found = hint;
+            if (nodes[found].Kind != NodeKind.Place) break;
         }
+        // Path compression for the places passed.
+        for (var o = place; nodes[o].Kind == NodeKind.Place && o != found && hops-- > 0;)
+        {
+            ref var p = ref nodes[o];
+            var next = after ? p.NextHint : p.PrevHint;
+            if (after) { p.NextHint = found; p.NextHintGeneration = nodes[found].Generation; }
+            else { p.PrevHint = found; p.PrevHintGeneration = nodes[found].Generation; }
+            o = next;
+        }
+        return found;
+    }
+
+    /// <summary>The live node (or the head) next to a node by walking the order (the fallback when no hint is left).</summary>
+    static int WalkToLive(BlitzObjectList list, int node, bool after)
+    {
+        var nodes = list.Nodes;
+        var o = after ? nodes[node].Next : nodes[node].Prev;
+        while (nodes[o].Kind == NodeKind.Place) { Step(); o = after ? nodes[o].Next : nodes[o].Prev; }
         return o;
     }
 
     /// <summary>Insert a Before/After b (_bbObjInsBefore/After): a moves next to b; an object inserted next to itself
-    /// stays. Deleted objects move and serve as places by their place nodes, as in Blitz3D.</summary>
+    /// stays. Deleted objects move, and serve as places, by their nodes, as in Blitz3D.</summary>
     internal static void Insert(BlitzObject? a, BlitzObject? b, bool before)
     {
         Present(a);
         Present(b);
         if (a == b) return;
-        var moved = a!.Deleted ? a.Place! : a;
-        var anchor = b!.Deleted ? b.Place! : b;
-        Unlink(moved);
-        if (!a.Deleted) UnlinkLive(moved);
-        Link(moved, before ? anchor : anchor.Next!);
-        if (!a.Deleted)
-            LinkLive(moved, b.Deleted ? LiveBefore(moved) : before ? anchor.PrevLive! : anchor);
-        Changed(a.List);
+        var list = a!.List;
+        int moved = a.Node, anchor = b!.Node;
+        // The live nodes around the spot before or after the anchor, found before anything moves.
+        int livePrev, liveNext;
+        if (!b.Deleted)
+            (livePrev, liveNext) = before ? (list.Nodes[anchor].PrevLive, anchor) : (anchor, list.Nodes[anchor].NextLive);
+        else (livePrev, liveNext) = (LiveBefore(list, anchor), LiveAfter(list, anchor));
+        if (moved == livePrev) livePrev = list.Nodes[moved].PrevLive;
+        if (moved == liveNext) liveNext = list.Nodes[moved].NextLive;
+        if (!a.Deleted) UnlinkLive(list, moved);
+        Unlink(list, moved);
+        Link(list, moved, before ? anchor : list.Nodes[anchor].Next);
+        if (!a.Deleted) LinkLive(list, moved, livePrev);
+        else SetHints(list, moved, livePrev, liveNext);
+        Changed(list);
     }
 
-    /// <summary>Puts a node into the node ring just before <paramref name="next"/>.</summary>
-    static void Link(BlitzObject node, BlitzObject next)
+    /// <summary>Puts a node into the order just before <paramref name="next"/>, with a label between its neighbours'.</summary>
+    static void Link(BlitzObjectList list, int node, int next)
     {
-        var prev = next.Prev!;
-        node.Next = next;
-        node.Prev = prev;
-        prev.Next = node;
-        next.Prev = node;
-    }
-
-    static void Unlink(BlitzObject node)
-    {
-        node.Prev!.Next = node.Next;
-        node.Next!.Prev = node.Prev;
-        node.Next = node.Prev = null;
-    }
-
-    /// <summary>Puts a live object into the live ring just after <paramref name="prev"/>.</summary>
-    static void LinkLive(BlitzObject obj, BlitzObject prev)
-    {
-        var next = prev.NextLive!;
-        obj.PrevLive = prev;
-        obj.NextLive = next;
-        prev.NextLive = obj;
-        next.PrevLive = obj;
-    }
-
-    static void UnlinkLive(BlitzObject obj)
-    {
-        obj.PrevLive!.NextLive = obj.NextLive;
-        obj.NextLive!.PrevLive = obj.PrevLive;
-        obj.NextLive = obj.PrevLive = null;
-    }
-
-    static void DropPlace(BlitzObject place)
-    {
-        Unlink(place);
-        place.List.PlaceCount--;
-    }
-
-    /// <summary>Drops every abandoned place, then waits for twice as many places as are left before the next sweep.</summary>
-    static void Sweep(BlitzObjectList list)
-    {
-        for (var o = list.Next!; o != list;)
+        var nodes = list.Nodes;
+        var prev = nodes[next].Prev;
+        if (High(nodes, next) - Low(nodes, prev) < 2)
         {
-            var next = o.Next!;
-            if (o.Kind == NodeKind.Place && ((BlitzDeletedPlace)o).Abandoned) DropPlace(o);
-            o = next;
+            Relabel(list, prev == Head ? next : prev);
+            prev = nodes[next].Prev;
         }
-        list.SweepAt = Math.Max(1024, list.PlaceCount * 2);
+        ref var n = ref nodes[node];
+        n.Label = LabelBetween(nodes, prev, next);
+        n.Next = next;
+        n.Prev = prev;
+        nodes[prev].Next = node;
+        nodes[next].Prev = node;
+    }
+
+    // Labels are in [1, Top); the head stands for 0 before the first node and Top after the last.
+    const long Top = 1L << 62;
+    const long AppendGap = 1L << 32;
+
+    static long Low(BlitzNode[] nodes, int node) => node == Head ? 0 : nodes[node].Label;
+
+    static long High(BlitzNode[] nodes, int node) => node == Head ? Top : nodes[node].Label;
+
+    /// <summary>The middle of the gap, or a fixed step from the end of the order when appending (so that appends do not
+    /// halve the gap each time).</summary>
+    static long LabelBetween(BlitzNode[] nodes, int prev, int next)
+    {
+        long low = Low(nodes, prev), high = High(nodes, next);
+        if (next == Head && high - low > 2 * AppendGap) return low + AppendGap;
+        return low + (high - low) / 2;
+    }
+
+    /// <summary>Order maintenance (Bender et al.'s simplified relabelling): the smallest aligned label range of size 2^i
+    /// around the node holding at most (4/3)^i nodes is relabelled evenly, which leaves room on both sides of every node
+    /// in it.</summary>
+    static void Relabel(BlitzObjectList list, int node)
+    {
+        var nodes = list.Nodes;
+        for (var bits = 2; bits <= 62; bits++)
+        {
+            long size = 1L << bits, low = nodes[node].Label & ~(size - 1), high = low + size;
+            var first = node;
+            long count = 1;
+            while (nodes[first].Prev != Head && nodes[nodes[first].Prev].Label >= low) { first = nodes[first].Prev; count++; }
+            var last = node;
+            while (nodes[last].Next != Head && nodes[nodes[last].Next].Label < high) { last = nodes[last].Next; count++; }
+            Step(count);
+            if (low == 0) low = 1;
+            // Gaps of at least 4 between the relabelled nodes, and within the density threshold.
+            if ((count + 1) * 4 > high - low || count > Math.Pow(4.0 / 3.0, bits)) continue;
+            var step = (high - low) / (count + 1);
+            var label = low + step / 2;
+            for (var o = first; ; o = nodes[o].Next)
+            {
+                nodes[o].Label = label;
+                label += step;
+                if (o == last) break;
+            }
+            return;
+        }
+        throw new InvalidOperationException("object list: no labels left");
+    }
+
+    static void Unlink(BlitzObjectList list, int node)
+    {
+        var nodes = list.Nodes;
+        ref var n = ref nodes[node];
+        nodes[n.Prev].Next = n.Next;
+        nodes[n.Next].Prev = n.Prev;
+    }
+
+    /// <summary>Puts a node into the live ring just after <paramref name="prev"/>.</summary>
+    static void LinkLive(BlitzObjectList list, int node, int prev)
+    {
+        var nodes = list.Nodes;
+        var next = nodes[prev].NextLive;
+        ref var n = ref nodes[node];
+        n.PrevLive = prev;
+        n.NextLive = next;
+        nodes[prev].NextLive = node;
+        nodes[next].PrevLive = node;
+    }
+
+    static void UnlinkLive(BlitzObjectList list, int node)
+    {
+        var nodes = list.Nodes;
+        ref var n = ref nodes[node];
+        nodes[n.PrevLive].NextLive = n.NextLive;
+        nodes[n.NextLive].PrevLive = n.PrevLive;
+    }
+
+    static void JoinSweep(BlitzObjectList list, int place)
+    {
+        var nodes = list.Nodes;
+        if (list.Sweep < 0)
+        {
+            list.Sweep = nodes[place].AllNext = nodes[place].AllPrev = place;
+            return;
+        }
+        var cursor = list.Sweep;
+        var before = nodes[cursor].AllPrev;
+        nodes[place].AllNext = cursor;
+        nodes[place].AllPrev = before;
+        nodes[before].AllNext = place;
+        nodes[cursor].AllPrev = place;
+    }
+
+    /// <summary>The incremental sweep: looks at the next two places in use and frees those whose object is gone. A place
+    /// is looked at only after a GC since its last look (an object can go only in a GC): the sweep stops at the first
+    /// place it has already looked at since the last GC, so between GCs it costs nothing once it has caught up, and each
+    /// place is looked at about once per GC.</summary>
+    static void SweepSome(BlitzObjectList list)
+    {
+        if (list.Sweep < 0) return;
+        var nodes = list.Nodes;
+        var gcs = GC.CollectionCount(0);
+        for (var k = 0; k < 2 && list.Sweep >= 0; k++)
+        {
+            var place = list.Sweep;
+            if (nodes[place].Checked == gcs) return;
+            Step();
+            list.Sweep = nodes[place].AllNext;
+            if (nodes[place].Dead.Target is null) Drop(list, place);
+            else nodes[place].Checked = gcs;
+        }
+    }
+
+    /// <summary>Takes an abandoned place out of the order and the sweep's ring, and frees its node for a later New (a new
+    /// generation, so that hints to it are seen to be stale; its weak handle is kept for reuse).</summary>
+    static void Drop(BlitzObjectList list, int place)
+    {
+        var nodes = list.Nodes;
+        Unlink(list, place);
+        ref var p = ref nodes[place];
+        if (p.AllNext == place) list.Sweep = -1;
+        else
+        {
+            nodes[p.AllPrev].AllNext = p.AllNext;
+            nodes[p.AllNext].AllPrev = p.AllPrev;
+            if (list.Sweep == place) list.Sweep = p.AllNext;
+        }
+        p.Kind = NodeKind.Free;
+        p.Generation++;
+        p.Next = list.Free;
+        list.Free = place;
+        list.PlaceCount--;
     }
 
     /// <summary>_bbObjCompare: two objects are the same when both are Null or deleted, or both are the same live object.</summary>
@@ -381,9 +637,7 @@ static class BlitzObjects
         return new ClassShape(fields, clear);
     }
 
-    /// <summary>_bbObjDelete releases a deleted object's strings, objects and Blitz arrays; so does Bolt, so that a stale
-    /// variable keeps nothing else alive.</summary>
-    static void ClearFields(BlitzObject obj) => Shape(obj.GetType()).Clear?.Invoke(obj);
+
 
 
 
@@ -401,51 +655,70 @@ static class BlitzObjects
         {
             if (!condition) throw new InvalidOperationException("object list invariant: " + what);
         }
-        var seen = new HashSet<BlitzObject>(ReferenceEqualityComparer.Instance);
-        BlitzObject o = list;
-        int live = 0, places = 0, abandoned = 0;
+        var nodes = list.Nodes;
+        var seen = new HashSet<int>();
+        var order = new List<int>();
+        var node = Head;
+        int places = 0;
+        long label = 0;
         while (true)
         {
-            var next = o.Next;
-            Require(next is not null, "a node in the ring without Next");
-            Require(next!.Prev == o, "Prev does not mirror Next");
-            if (next == list) break;
-            Require(next.List == list, "a node of another list in the ring");
-            Require(seen.Add(next), "a node twice in the ring (a loop)");
-            Require(next.Kind != NodeKind.Head, "another head in the ring");
-            if (next.Kind == NodeKind.Object)
+            var next = nodes[node].Next;
+            Require(next >= 0 && next < list.Used, "a link outside the table");
+            Require(nodes[next].Prev == node, "Prev does not mirror Next");
+            if (next == Head) break;
+            Require(seen.Add(next), "a node twice in the order (a loop)");
+            Require(nodes[next].Label > label && nodes[next].Label < Top, "labels do not increase along the order");
+            label = nodes[next].Label;
+            var owner = list.Owners[next];
+            if (nodes[next].Kind == NodeKind.Object)
             {
-                Require(!next.Deleted, "a deleted object in the ring");
-                live++;
+                Require(owner is { Deleted: false } && owner.Node == next && owner.List == list, "an object node without its live object");
+                order.Add(next);
             }
             else
             {
+                Require(nodes[next].Kind == NodeKind.Place && owner is null, "a node in the order that is neither object nor place");
                 places++;
-                if (((BlitzDeletedPlace)next).Target.TryGetTarget(out var target))
-                    Require(target.Deleted && target.Place == next, "a place whose object is elsewhere");
-                else abandoned++;
+                if (nodes[next].Dead.Target is BlitzObject target)
+                    Require(target.Deleted && target.Node == next && target.List == list, "a place whose object is elsewhere");
             }
-            Require(live + places <= list.LiveCount + list.PlaceCount, "the ring is longer than its counts");
-            o = next;
+            Require(order.Count + places <= list.LiveCount + list.PlaceCount, "the order is longer than its counts");
+            node = next;
         }
-        Require(live == list.LiveCount, "the live count is wrong");
-        // The live ring: the live objects of the node ring, in its order.
-        var order = new List<BlitzObject>();
-        for (var n = list.Next!; n != list; n = n.Next!) if (n.Kind == NodeKind.Object) order.Add(n);
-        BlitzObject l = list;
-        foreach (var expected in order.Append(list))
-        {
-            Require(l.NextLive == expected, "the live ring differs from the node ring");
-            Require(expected.PrevLive == l, "PrevLive does not mirror NextLive");
-            l = expected;
-        }
+        Require(order.Count == list.LiveCount, "the live count is wrong");
         Require(places == list.PlaceCount, "the place count is wrong");
-        Require(abandoned <= list.SweepAt, "abandoned places pile up");
+        var live = Head;
+        foreach (var expected in order.Append(Head))
+        {
+            Require(nodes[live].NextLive == expected, "the live ring differs from the order");
+            Require(nodes[expected].PrevLive == live, "PrevLive does not mirror NextLive");
+            live = expected;
+        }
+        var swept = 0;
+        if (list.Sweep >= 0)
+        {
+            var p = list.Sweep;
+            do
+            {
+                Require(nodes[p].Kind == NodeKind.Place && seen.Contains(p) && nodes[nodes[p].AllNext].AllPrev == p, "the sweep's ring is not the places in use");
+                p = nodes[p].AllNext;
+                swept++;
+            } while (p != list.Sweep && swept <= places);
+        }
+        Require(swept == places, "the sweep's ring is not the places in use");
+        var free = 0;
+        for (var f = list.Free; f >= 0; f = nodes[f].Next)
+        {
+            Require(nodes[f].Kind == NodeKind.Free && list.Owners[f] is null && !seen.Contains(f), "the free list holds a node in use");
+            Require(++free < list.Used, "the free list loops");
+        }
+        Require(free + seen.Count + 1 == list.Used, "nodes neither in use nor free");
         foreach (var dead in deleted ?? [])
         {
             if (!dead.Deleted || dead.List != list) continue;
-            Require(dead.Next is null && dead.Prev is null && dead.NextLive is null && dead.PrevLive is null, "a deleted object keeps links");
-            Require(dead.Place is not null && seen.Contains(dead.Place), "a deleted object's place is not in the ring");
+            Require(nodes[dead.Node].Kind == NodeKind.Place && seen.Contains(dead.Node) && nodes[dead.Node].Dead.Target == dead,
+                "a deleted object's place is not in the order");
         }
     }
 

@@ -674,7 +674,7 @@ public class TypeTests
             var body = new StringBuilder();
             while (g.Count < target) g.Operation(body, 0, []);
             var s = new StringBuilder();
-            s.AppendLine("Type T\nField id\nEnd Type\nType U\nField id\nEnd Type");
+            s.AppendLine("Type T\nField id, link.T\nEnd Type\nType U\nField id, link.U\nEnd Type");
             s.AppendLine("Global nid = 1, s0.T, s1.T, s2.T, u0.U, u1.U");
             s.AppendLine("Dim a.T(1)");
             // One Print per dump: the oracle's Write is slow, and a dump of many Writes could reach its timeout.
@@ -712,7 +712,8 @@ public class TypeTests
                 var slots = type == "T" ? TSlots : USlots;
                 string x = Pick(slots), y = Pick(slots);
                 loops.TryGetValue(type, out var e);
-                var kind = random.Next(e is null ? 12 : 17);
+                var kind = random.Next(e is null ? 14 : 20);
+                var z = Pick(slots);
                 switch (kind)
                 {
                     case 0 or 1 or 2:
@@ -740,14 +741,30 @@ public class TypeTests
                     case 11:
                         s.AppendLine($"{x} = New {type} : {x}\\id = nid : nid = nid + 1");
                         break;
-                    case 12 or 13:
+                    case 12:
+                        // A field may hold the only reference to a deleted object (Delete of its holder releases it).
+                        s.AppendLine($"If {x} <> Null Then {x}\\link = {y}");
+                        break;
+                    case 13:
+                        switch (random.Next(3))
+                        {
+                            case 0: s.AppendLine($"If {x} <> Null Then If Int({x}\\link) <> 0 Then {z} = {(random.Next(2) == 0 ? "After" : "Before")} {x}\\link"); break;
+                            case 1: s.AppendLine($"If {x} <> Null Then Delete {x}\\link"); break;
+                            default: s.AppendLine($"If {x} <> Null Then If Int({x}\\link) <> 0 And Int({y}) <> 0 Then Insert {y} {(random.Next(2) == 0 ? "Before" : "After")} {x}\\link"); break;
+                        }
+                        break;
+                    case 14 or 15:
                         s.AppendLine($"Delete {e}");
                         break;
-                    case 14:
+                    case 16:
                         s.AppendLine($"If After {e} <> Null Then Delete After {e}");
                         break;
-                    case 15:
+                    case 17:
                         s.AppendLine($"If Int({y}) <> 0 Then Insert {e} {(random.Next(2) == 0 ? "Before" : "After")} {y}");
+                        break;
+                    case 18:
+                        // The loop variable overwritten in the body: For Each goes on from what it holds then.
+                        s.AppendLine($"If Int({y}) <> 0 Then {e} = {y}");
                         break;
                     default:
                         s.AppendLine($"{x} = {e}");
