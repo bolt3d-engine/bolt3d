@@ -148,6 +148,9 @@ public sealed class Window : IDisposable
     /// <summary>Acts as the user clicking the close button (for tests).</summary>
     internal void SimulateCloseButton() => _window.IsClosing = true;
 
+    /// <summary>The Win32 window handle, 0 elsewhere (for tests that post window messages).</summary>
+    internal nint Win32Handle => _window.Native?.Win32 is { } win32 ? win32.Hwnd : 0;
+
     /// <summary>Whether the mouse pointer shows while it is over the window. True at first.</summary>
     public bool CursorVisible
     {

@@ -22,8 +22,11 @@ namespace Bolt.Blitz;
 /// (whose key and mouse events go to the input model as they arrive) and ends the program (with
 /// <see cref="BlitzEndException"/>) once the window is closed. Input reads in a tight loop ask the window for events at
 /// most once a millisecond and answer from the input model in between. Write and WriteLine only go to
-/// <see cref="Transcript"/> until on-screen text arrives; Input reads a line from the keyboard without drawing it.</summary>
-public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
+/// <see cref="Transcript"/> until on-screen text arrives; Input reads a line from the keyboard without drawing it.
+///
+/// Parts: <see cref="HostInputFeed"/> routes the window's input, <see cref="ClosePrompt"/> is the AppTitle close
+/// prompt, WindowHost.TestHooks.cs holds the test hooks.</summary>
+public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
 {
     const int DefaultWidth = 400, DefaultHeight = 300;  // graphics_create: openGraphics(400,300,...)
     const int WaitSliceMs = 10;                         // how long the waiting members sleep between pumps (at most 20)
@@ -36,13 +39,11 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     Frame? frame;
     RenderTarget? boundTarget;
     BlitzRuntime? runtime;
-    BlitzInput input = new();
-    BlitzInput? promptInput;     // while the close prompt is up, key presses go here instead of to the program
+    readonly HostInputFeed feed = new();
     HostActivity activity = HostActivity.Running;
     bool waitStarting;           // the next pump point is the first of a wait (for the test script)
     long lastWindowPump = long.MinValue / 2;
     bool eventsPumpedByPresent;  // a present (which ends a frame, and so pumps) happened since the last pump point
-    Vector2? lastMouse;          // the engine's mouse position last fed to the input model
     bool closed, failed, disposed;
     volatile bool closeInjected;
     string? shownTitle;
@@ -72,8 +73,7 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         runtime = run;
         closed = failed = closeInjected = false;
         EndedByEnd = null;
-        input = new BlitzInput();
-        promptInput = null;
+        feed.StartRun(run);
         activity = HostActivity.Running;
         shownTitle = null;
         shownPointer = null;
@@ -97,6 +97,7 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
             Transcript?.Flush();
             CloseWindow();
             runtime = null;
+            feed.EndRun();
         }
     }
 
@@ -129,13 +130,8 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         {
             window = new Window(width, height, runtime?.State<AppState>().Title ?? " ", vsync: refreshRate <= 0, visible: false);
             shownTitle = window.Title;
-            window.Keyboard.KeyPressed += key => OnKey(BlitzInput.ScancodeOf(key), true);
-            window.Keyboard.KeyReleased += key => OnKey(BlitzInput.ScancodeOf(key), false);
-            window.Keyboard.CharTyped += OnChar;
-            window.Mouse.ButtonPressed += button => OnButton(BlitzButton(button), true);
-            window.Mouse.ButtonReleased += button => OnButton(BlitzButton(button), false);
-            window.Mouse.Scrolled += OnWheel;
-            lastMouse = null;
+            feed.Attach(window);
+
         }
         var scale = window.ContentScale;
         window.SetClientSize(Math.Max(1, (int)MathF.Round(width * scale)), Math.Max(1, (int)MathF.Round(height * scale)));
@@ -270,25 +266,16 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         Script.Play(this, activity, starting);
     }
 
-    /// <summary>After the window processed its events: printable keys that typed no character take the US layout, and
-    /// the mouse position is read.</summary>
+    /// <summary>After the window processed its events (see <see cref="HostInputFeed.AfterWindowEvents"/>).</summary>
     void AfterWindowEvents()
     {
         eventsPumpedByPresent = false;
         lastWindowPump = clock.ElapsedTicks;
-        input.EndOfEvents();
-        promptInput?.EndOfEvents();
-        if (window is not { } w)
-            return;
-        var position = w.Mouse.Position;
-        if (lastMouse is null && (position.X < 0 || position.Y < 0 || position.X >= w.Width || position.Y >= w.Height))
-            return;   // the pointer was never over the window: Blitz has seen no move yet
-        if (lastMouse == position)
-            return;
-        lastMouse = position;
-        if (promptInput is null && SurfaceSize() is var (sw, sh) && w.Width > 0 && w.Height > 0)
-            input.MoveTo((int)MathF.Floor(position.X * sw / w.Width), (int)MathF.Floor(position.Y * sh / w.Height), sw, sh);
+        feed.AfterWindowEvents(window);
     }
+
+    /// <summary>The running program's keyboard and mouse (kept under this name so the IBlitzHost members read as before).</summary>
+    BlitzInput input => feed.Input;
 
     (int Width, int Height) SurfaceSize() =>
         runtime?.Graphics.Display is { } display ? (display.Width, display.Height) : (DefaultWidth, DefaultHeight);
@@ -321,65 +308,54 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     }
 
     /// <summary>The close prompt: the question and "Y / N" drawn over the display until Y or Enter (quit) or N or Esc
-    /// (keep running). Key presses meanwhile do not reach the program. Closing the window again, or an injected close,
-    /// counts as yes.</summary>
+    /// (keep running). Key presses meanwhile do not reach the program, but releases do: a key held when the prompt opens
+    /// and let go during it (to answer, say) reads as up afterwards, with no new hit; one still held reads as down. Mouse
+    /// moves reach the program; mouse presses and the wheel do not. Closing the window again, or an injected close,
+    /// counts as yes, and nothing more is presented on the closed window.</summary>
     bool AskToQuit(string prompt)
     {
         var w = Window;
         var graphics = runtime!.Graphics;
         var saved = activity;
-        promptInput = new BlitzInput();
+        var question = new ClosePrompt(prompt);
+        feed.PromptInput = question.Keys;
         activity = HostActivity.ClosePrompt;
         var savedStarting = waitStarting;
         waitStarting = true;
         PromptsShown++;
+        var keepRunning = false;
         try
         {
             w.CancelClose();
             graphics.Display.SyncGpu();
             while (true)
             {
-                PresentDisplay(graphics.Display.Target, f => DrawPrompt(f, prompt));
+                if (closeInjected || !w.IsOpen)
+                    return true;
+                PresentDisplay(graphics.Display.Target, question.Draw);
                 if (CapturePresents)
                     PromptCapture = LastPresented;
                 AfterWindowEvents();
                 PlayScript();
                 if (closeInjected || !w.IsOpen)
                     return true;
-                while (promptInput.HasKey)
+                switch (question.Answer())
                 {
-                    switch (promptInput.GetKey())
-                    {
-                        case 'y' or 'Y' or 13: return true;
-                        case 'n' or 'N' or 27: return false;
-                    }
+                    case true: return true;
+                    case false: keepRunning = true; return false;
                 }
                 Timing.Wait(TimeSpan.FromMilliseconds(WaitSliceMs));
             }
         }
         finally
         {
-            promptInput = null;
+            feed.PromptInput = null;
             activity = saved;
             waitStarting = savedStarting;
             closeInjected = false;
-            graphics.Present(force: true);   // the display again, without the prompt
+            if (keepRunning)
+                graphics.Present(force: true);   // the display again, without the prompt
         }
-    }
-
-    static void DrawPrompt(Frame f, string prompt)
-    {
-        var font = Font.Default;
-        const string answer = "Y / N";
-        var size = font.MeasureText(prompt);
-        var answerSize = font.MeasureText(answer);
-        var width = MathF.Max(size.X, answerSize.X) + 24;
-        var height = font.LineHeight * 2 + 24;
-        var x = MathF.Floor((f.Width - width) / 2);
-        var y = MathF.Floor((f.Height - height) / 2);
-        f.DrawRectangle(new Rect(x, y, width, height), new Color(32, 32, 32, 230));
-        f.DrawText(font, prompt, new Vector2(MathF.Floor((f.Width - size.X) / 2), y + 12), Bolt.Color.White);
-        f.DrawText(font, answer, new Vector2(MathF.Floor((f.Width - answerSize.X) / 2), y + 12 + font.LineHeight), Bolt.Color.White);
     }
 
     void ApplyAppState(Window w)
@@ -399,53 +375,6 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         }
     }
 
-    // ----- events from the window (and the test hooks) -----
-
-    /// <summary>A key went down or up. Presses go to the close prompt while it is up; releases always reach the program
-    /// so its down state stays right. Nothing reaches a program between runs.</summary>
-    void OnKey(int scancode, bool down, int ascii = -1)
-    {
-        if (runtime is null || scancode == 0)
-            return;
-        if (!down)
-        {
-            input.KeyUp(scancode);
-            promptInput?.KeyUp(scancode);
-        }
-        else
-            (promptInput ?? input).KeyDown(scancode, ascii);
-    }
-
-    void OnChar(char c)
-    {
-        if (runtime is not null)
-            (promptInput ?? input).Typed(c);
-    }
-
-    void OnButton(int button, bool down)
-    {
-        if (runtime is null || button == 0)
-            return;
-        if (!down)
-            input.ButtonUp(button);
-        else if (promptInput is null)
-            input.ButtonDown(button);
-    }
-
-    void OnWheel(float notches)
-    {
-        if (runtime is not null && promptInput is null)
-            input.Wheel((int)MathF.Round(notches * 120));
-    }
-
-    static int BlitzButton(MouseButton button) => button switch
-    {
-        MouseButton.Left => 1,
-        MouseButton.Right => 2,
-        MouseButton.Middle => 3,
-        _ => 0,
-    };
-
     // ----- IDisplayHost -----
 
     void IDisplayHost.RunStarting(BlitzRuntime run) => RunStarting(run);
@@ -458,61 +387,6 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     void IDisplayHost.Pump() => Pump();
     void IDisplayHost.WaitForTick() => WaitForTick();
     bool IDisplayHost.FlipFollowsMonitor => FlipFollowsMonitor;
-
-    // ----- test hooks -----
-
-    /// <summary>Actions played at pump points while a program runs (see <see cref="HostScript"/>).</summary>
-    internal HostScript Script { get; } = new();
-
-    /// <summary>A key with this DirectInput scancode goes down or up, as if pressed on the keyboard; a non-zero
-    /// <paramref name="ascii"/> is the character it typed (else the US layout gives it).</summary>
-    internal void InjectKey(int scancode, bool down, int ascii = 0) =>
-        OnKey(scancode is >= 1 and <= 255 ? scancode : 0, down, ascii > 0 ? ascii : -1);
-
-    /// <summary>Blitz mouse button 1, 2 or 3 goes down or up.</summary>
-    internal void InjectMouseButton(int button, bool down) => OnButton(button is >= 1 and <= 3 ? button : 0, down);
-
-    /// <summary>The mouse moves to (x, y) pixels of the display surface.</summary>
-    internal void InjectMouseMove(int x, int y)
-    {
-        if (runtime is not null && promptInput is null && SurfaceSize() is var (sw, sh))
-            input.MoveTo(x, y, sw, sh);
-    }
-
-    /// <summary>The wheel turns by whole notches (positive away from the user).</summary>
-    internal void InjectWheel(int notches)
-    {
-        if (runtime is not null && promptInput is null)
-            input.Wheel(notches * 120);
-    }
-
-    /// <summary>Closes the window as its close button would: the program ends at the next host call (after the close
-    /// prompt, if one is set). Thread-safe.</summary>
-    internal void InjectClose() => closeInjected = true;
-
-    /// <summary>When set, every present also reads the window back into <see cref="LastPresented"/>.</summary>
-    internal bool CapturePresents { get; set; }
-
-    /// <summary>The window's pixels at the last present (with <see cref="CapturePresents"/>), top row first.</summary>
-    internal (int Width, int Height, Color[] Pixels)? LastPresented { get; private set; }
-
-    /// <summary>The window's pixels the last time the close prompt was drawn (with <see cref="CapturePresents"/>).</summary>
-    internal (int Width, int Height, Color[] Pixels)? PromptCapture { get; private set; }
-
-    /// <summary>How many times the display was presented.</summary>
-    internal int Presents { get; private set; }
-
-    /// <summary>How many times the close prompt was shown.</summary>
-    internal int PromptsShown { get; private set; }
-
-    /// <summary>How many times a pump point asked the window for events (presents not counted).</summary>
-    internal int WindowPumps { get; private set; }
-
-    /// <summary>What the last run's <see cref="ProgramEnded"/> was told: true when End stopped it; null while running.</summary>
-    internal bool? EndedByEnd { get; private set; }
-
-    /// <summary>The window, for tests.</summary>
-    internal Window? OpenWindowForTests => window;
 
     // ----- IBlitzHost -----
 
@@ -635,8 +509,9 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         var (sw, sh) = SurfaceSize();
         if (w.Width <= 0 || w.Height <= 0)
             return;
-        w.SetMousePosition(new Vector2((float)x * w.Width / sw, (float)y * w.Height / sh));
-        lastMouse = w.Mouse.Position;
+        // The centre of the surface pixel, so the position read back maps to (x, y) whatever the desktop scale.
+        w.SetMousePosition(new Vector2((x + 0.5f) * w.Width / sw, (y + 0.5f) * w.Height / sh));
+        feed.PointerWarped(w);
     }
 
     /// <summary>Closes the window if a run left it open. Call on the thread that ran the program.</summary>
@@ -646,22 +521,5 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
             return;
         disposed = true;
         CloseWindow();
-    }
-}
-
-/// <summary>A monotonic clock of fixed ticks, independent of the monitor: Flip and VWait wait for its next tick.</summary>
-internal sealed class PaceClock(int hertz)
-{
-    readonly long start = Stopwatch.GetTimestamp();
-    readonly double period = 1.0 / Math.Max(1, hertz);
-
-    /// <summary>The seconds of the next tick strictly after <paramref name="now"/>.</summary>
-    internal double NextTick(double now) => (Math.Floor(now / period) + 1) * period;
-
-    /// <summary>Waits (sleeping, see <see cref="Timing"/>) until the next tick.</summary>
-    internal void WaitForNextTick()
-    {
-        var now = (Stopwatch.GetTimestamp() - start) / (double)Stopwatch.Frequency;
-        Timing.WaitUntil(start + (long)(NextTick(now) * Stopwatch.Frequency));
     }
 }

@@ -214,7 +214,7 @@ public class BlitzInputTests
     }
 
     [Fact]
-    public void A_character_only_belongs_to_the_newest_printable_key_still_waiting_for_one()
+    public void A_character_only_belongs_to_a_printable_key_still_waiting_for_one()
     {
         var input = new BlitzInput();
         input.KeyDown(A); input.Typed('x'); input.Typed('y');   // auto-repeat characters: ignored
@@ -223,6 +223,43 @@ public class BlitzInputTests
         Assert.Equal('x', input.GetKey());
         Assert.Equal(13, input.GetKey());
         Assert.Equal('a', input.GetKey());
+    }
+
+    [Fact]
+    public void Characters_arriving_after_later_presses_match_the_presses_in_order()
+    {
+        var input = new BlitzInput();   // two quick taps queued whole: Windows posts each WM_CHAR at the end of the queue
+        input.KeyDown(Q); input.KeyUp(Q); input.KeyDown(A); input.KeyUp(A);
+        input.Typed('a'); input.Typed('q');
+        input.EndOfEvents();
+        Assert.Equal('a', input.GetKey());
+        Assert.Equal('q', input.GetKey());
+    }
+
+    [Fact]
+    public void Ctrl_with_a_printable_key_does_not_wait_for_a_character_but_AltGr_does()
+    {
+        const int C = 46, X = 45, RAlt = 184;
+        var input = new BlitzInput();
+        input.KeyDown(LCtrl); input.KeyDown(C); input.KeyUp(LCtrl);
+        input.KeyDown(X); input.Typed('x');                       // the x is not Ctrl+C's
+        input.KeyDown(LCtrl); input.KeyDown(RAlt); input.KeyDown(Q); input.Typed('@');
+        input.EndOfEvents();
+        Assert.Equal(0, input.GetKey());     // LCtrl
+        Assert.Equal(3, input.GetKey());     // Ctrl+C
+        Assert.Equal('x', input.GetKey());
+        input.GetKey(); input.GetKey();      // LCtrl, RAlt
+        Assert.Equal('@', input.GetKey());
+    }
+
+    [Fact]
+    public void A_press_already_taken_by_GetKey_gets_no_character()
+    {
+        var input = new BlitzInput();
+        input.KeyDown(A);
+        Assert.Equal('a', input.GetKey());   // taken before its character came: US layout
+        input.KeyDown(Q); input.Typed('z');
+        Assert.Equal('z', input.GetKey());
     }
 
     [Fact]

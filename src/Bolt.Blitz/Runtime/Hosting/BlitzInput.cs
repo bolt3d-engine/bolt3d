@@ -22,26 +22,28 @@ internal sealed class BlitzInput
     static readonly string Unshifted = BuildLayout(shifted: false), Shifted = BuildLayout(shifted: true);
 
     readonly Device keys = new(256), buttons = new(4);
-    int lastPressedSlot = -1;     // the queue slot of the newest key press, while it waits for a typed character
+    readonly Queue<int> waiting = new();   // queued presses of printable keys still waiting for their typed character, oldest first
     int mouseX, mouseY, wheel;    // axis states
     int speedX, speedY, speedZ;   // bbinput.cpp mouse_x, mouse_y, mouse_z
 
     // ----- keyboard events -----
 
     /// <summary>A key went down. <paramref name="ascii"/> is its ASCII code when the caller knows it, or -1 to work it out
-    /// (from a <see cref="Typed"/> character that follows, else the US layout).</summary>
+    /// (from a <see cref="Typed"/> character that follows, else the US layout). A printable key pressed with Ctrl and
+    /// without Alt types no character on Windows, so it takes the US layout (a control code) at once; with Ctrl and Alt
+    /// (AltGr) it waits for its character.</summary>
     public void KeyDown(int scancode, int ascii = Pending)
     {
-        lastPressedSlot = -1;
         if (!IsScancode(scancode))
             return;
         if (ascii < 0)
-            ascii = FixedAscii(scancode) ?? (IsPrintable(scancode) ? Pending : UsAscii(scancode, ShiftDown, CtrlDown));
-        if (ascii == Pending)
-            ascii = -1 - Modifiers();   // remember the modifiers for the fallback: -1, -2, -3, -4
-        var slot = keys.Down(scancode, ascii);
-        if (slot >= 0 && ascii < 0)
-            lastPressedSlot = slot;
+        {
+            var waits = FixedAscii(scancode) is null && IsPrintable(scancode) && (!CtrlDown || AltDown);
+            ascii = waits ? -1 - Modifiers() : UsAscii(scancode, ShiftDown, CtrlDown);   // -1..-4: the modifiers for the fallback
+        }
+        var index = keys.Down(scancode, ascii);
+        if (index >= 0 && ascii < 0)
+            waiting.Enqueue(index);
     }
 
     public void KeyUp(int scancode)
@@ -50,21 +52,29 @@ internal sealed class BlitzInput
             keys.Up(scancode);
     }
 
-    /// <summary>The keyboard typed a character: it is the ASCII code of the newest key press if that key is printable
-    /// and still waiting for one. Characters above 255 give 0.</summary>
+    /// <summary>The keyboard typed a character: it is the ASCII code of the oldest press, in this batch of events, of a
+    /// printable key still waiting for one (Windows posts each key's character after its press, possibly after its
+    /// release and later presses, but in press order). A character no press waits for (auto-repeat) is ignored.
+    /// Characters above 255 give 0.</summary>
     public void Typed(char c)
     {
-        if (lastPressedSlot < 0)
-            return;
-        keys.SetQueued(lastPressedSlot, c <= 255 ? c : 0);
-        lastPressedSlot = -1;
+        DropTaken();
+        if (waiting.TryDequeue(out var index))
+            keys.SetQueued(index, c <= 255 ? c : 0);
     }
 
     /// <summary>The end of a batch of events: printable keys that got no character take the US layout.</summary>
     public void EndOfEvents()
     {
-        lastPressedSlot = -1;
+        waiting.Clear();
         keys.ResolveQueued(Resolve);
+    }
+
+    /// <summary>Forgets waiting presses GetKey has already taken from the queue.</summary>
+    void DropTaken()
+    {
+        while (waiting.TryPeek(out var index) && index < keys.Taken)
+            waiting.Dequeue();
     }
 
     // ----- keyboard queries -----
@@ -84,7 +94,7 @@ internal sealed class BlitzInput
     public void FlushKeys()
     {
         keys.Flush();
-        lastPressedSlot = -1;
+        waiting.Clear();
     }
 
     // ----- mouse -----
@@ -146,6 +156,7 @@ internal sealed class BlitzInput
 
     bool ShiftDown => keys.IsDown(42) || keys.IsDown(54);
     bool CtrlDown => keys.IsDown(29) || keys.IsDown(157);
+    bool AltDown => keys.IsDown(56) || keys.IsDown(184);
     int Modifiers() => (ShiftDown ? 1 : 0) | (CtrlDown ? 2 : 0);
 
     static int Resolve(int scancode, int pending)
@@ -251,16 +262,18 @@ internal sealed class BlitzInput
 
         public bool HasQueued => get < put;
 
-        /// <summary>A press: returns the queue slot it went in, or -1 when the queue was full.</summary>
+        /// <summary>How many presses were ever taken from the queue: queue indexes below this are gone.</summary>
+        public int Taken => get;
+
+        /// <summary>A press: returns its queue index (for <see cref="SetQueued"/>), or -1 when the queue was full.</summary>
         public int Down(int code, int value)
         {
             down[code] = true;
             hits[code]++;
             if (put - get >= QueueSize)
                 return -1;
-            var slot = put++ % QueueSize;
-            queue[slot] = (code, value);
-            return slot;
+            queue[put % QueueSize] = (code, value);
+            return put++;
         }
 
         public void Up(int code) => down[code] = false;
@@ -284,7 +297,7 @@ internal sealed class BlitzInput
             return true;
         }
 
-        public void SetQueued(int slot, int value) => queue[slot].Value = value;
+        public void SetQueued(int index, int value) => queue[index % QueueSize].Value = value;
 
         public void ResolveQueued(Func<int, int, int> resolve)
         {

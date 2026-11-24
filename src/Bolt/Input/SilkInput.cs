@@ -30,6 +30,7 @@ internal sealed class SilkInput : IDisposable
         {
             k.KeyDown += OnKeyDown;
             k.KeyUp += OnKeyUp;
+            k.KeyChar += OnKeyChar;
         }
         foreach (var m in context.Mice)
         {

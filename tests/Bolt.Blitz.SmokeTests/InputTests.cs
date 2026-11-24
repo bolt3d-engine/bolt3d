@@ -161,6 +161,41 @@ public class InputTests
         Assert.False(host.EndedByEnd);
     }
 
+    [Fact]
+    public void Mouse_moves_during_the_close_prompt_reach_the_program() =>
+        Assert.Equal("40\n40\n", Run("AppTitle \"T\",\"Really quit?\"\nDelay 50\nPrint MouseX()\nPrint MouseXSpeed()",
+            s => s.When(HostActivity.Delay, h => h.InjectClose())
+                  .When(HostActivity.ClosePrompt, h => { h.InjectMouseMove(40, 30); Press(h, N); })).Output);
+
+    [Theory]
+    [InlineData(true, "0\n1\n")]     // let go during the prompt: up, and only the hit from before
+    [InlineData(false, "1\n1\n")]    // still held: down, no new hit
+    public void A_key_held_when_the_prompt_opens(bool releasedDuringPrompt, string expected) =>
+        Assert.Equal(expected, Run("AppTitle \"T\",\"Really quit?\"\nDelay 50\nPrint KeyDown(57)\nPrint KeyHit(57)",
+            s => s.When(HostActivity.Delay, h => { h.InjectKey(Space, true); h.InjectClose(); })
+                  .When(HostActivity.ClosePrompt, h =>
+                  {
+                      if (releasedDuringPrompt) h.InjectKey(Space, false);
+                      Press(h, N);
+                  })).Output);
+
+    [Fact]
+    public void A_real_close_while_the_prompt_is_up_ends_the_program_and_presents_nothing_more()
+    {
+        var presentsAtClose = -1;
+        var (host, output) = Run("AppTitle \"T\",\"Really quit?\"\nDelay 50\nPrint \"still here\"",
+            s => s.When(HostActivity.Delay, h => h.InjectClose())
+                  .When(HostActivity.ClosePrompt, h => { presentsAtClose = h.Presents; h.OpenWindowForTests!.Close(); }));
+        Assert.Equal("", output);
+        Assert.Equal(presentsAtClose, host.Presents);
+        Assert.False(host.EndedByEnd);
+    }
+
+    /// <summary>Moves the real mouse pointer into the test window.</summary>
+    [Fact]
+    public void MoveMouse_reads_back_what_was_set_at_the_desktop_scale() =>
+        Assert.Equal("123\n77\n0\n", Run("MoveMouse 123,77\nDelay 50\nPrint MouseX()\nPrint MouseY()\nPrint MouseXSpeed()", _ => { }).Output);
+
     [Theory]
     [InlineData(Y)]
     [InlineData(Enter)]
