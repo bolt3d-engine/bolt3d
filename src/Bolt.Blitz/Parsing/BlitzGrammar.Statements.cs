@@ -421,13 +421,17 @@ internal sealed partial class BlitzGrammar
             select One(Stmt(p, $"(function {n.Name} ({string.Join(" ", parameters.Select(x => x.Text))}) {SeqText(body)})",
                 c => StatementCode.Run(c, []), new FunctionDeclaration(n.Name, n.Tag, parameters.Select(x => x.Decl).ToList(), body, np)));
 
+        // parseVarDecl for a field: like a Local, a plain field may have '= value', compiled and never run (ProgramBinder).
+        // lenient: accepted as in Blitz3D (the manual documents only 'Field variable'); a future strict mode would reject
+        // the '= value' here.
         var field =
             from p in here
             from n in nameTag
             from size in vector.Optional()
+            from value in size.IsDefined ? Parse.Return<Deferred?>(null) : initialiser.Optional().Select(v => v.GetOrDefault())
             select size.IsDefined
                 ? (Text: $"(vec-field {n.Name}{n.Tag} {size.Get().Text})", Decl: new FieldDeclaration(n.Name, n.Tag, size.Get(), p))
-                : (Text: n.Name + n.Tag, Decl: new FieldDeclaration(n.Name, n.Tag, null, p));
+                : (Text: value is null ? n.Name + n.Tag : $"({n.Name}{n.Tag} {value.Text})", Decl: new FieldDeclaration(n.Name, n.Tag, null, p, value));
         var fieldLine =
             from skip in Skip(false, true)
             from kw in Kw("field")

@@ -45,14 +45,24 @@ public static partial class Blitz3DOracle
     /// <param name="drawText">Also draw Print, Write and Input text in Blitz3D's window as Blitz3D would (the text still goes
     /// to the output file), for programs that read back pixels after printing. Input draws its prompt and answer as a
     /// Print of both.</param>
-    public static string Run(string source, string input = "", int timeoutMs = 20000, bool drawText = false) =>
-        RunWithProcessId(source, input, timeoutMs, drawText).Output;
+    /// <param name="files">A folder whose contents (subfolders included) are copied into the run's temporary directory
+    /// first, for programs that Include other sources or load files; null for none.</param>
+    /// <param name="folder">Where in the run's directory, relative to it, the program is written and run (its current
+    /// directory), so that relative paths such as <c>Include "../lib.bb"</c> find the copied files; "" for the top.</param>
+    public static string Run(string source, string input = "", int timeoutMs = 20000, bool drawText = false, string? files = null,
+        string folder = "") =>
+        RunWithProcessId(source, input, timeoutMs, drawText, files, folder).Output;
 
     /// <summary><see cref="Run"/>, also returning the id of the blitzcc process it started. The oracle only ever inspects or
     /// kills that process and its descendants, never others by name or window title. When the run fails, the exception
     /// carries the same id in <see cref="OracleException.ProcessId"/>.</summary>
-    public static OracleResult RunWithProcessId(string source, string input = "", int timeoutMs = 20000, bool drawText = false)
+    public static OracleResult RunWithProcessId(string source, string input = "", int timeoutMs = 20000, bool drawText = false,
+        string? files = null, string folder = "")
     {
+        if (files is not null && !Directory.Exists(files))
+            throw new OracleException($"the folder of files to copy does not exist: {files}");
+        if (Path.IsPathRooted(folder) || folder.Split('/', '\\').Contains(".."))
+            throw new OracleException($"the program's folder must be relative to the run's directory and stay inside it: {folder}");
         var compiler = CompilerPath ?? throw new OracleException("Blitz3D is not available: set BOLT_BLITZ3D or put it in Original/Blitz3D");
         // Two blitzcc runs at the same time corrupt each other (they share scratch files), so runs take turns, across processes too.
         using var turn = new Mutex(false, "Bolt.Blitz3DOracle");
@@ -71,7 +81,8 @@ public static partial class Blitz3DOracle
             try
             {
                 dir = Directory.CreateTempSubdirectory("bolt-oracle-");
-                result = RunIn(compiler, dir, source, input, timeoutMs, drawText);
+                if (files is not null) CopyFolder(new DirectoryInfo(files), dir);
+                result = RunIn(compiler, dir.CreateSubdirectory(folder.Length == 0 ? "." : folder), source, input, timeoutMs, drawText);
             }
             catch (OracleException e)
             {
@@ -108,6 +119,15 @@ public static partial class Blitz3DOracle
         if (File.Exists(Path.Combine(dir.FullName, OracleSource.InputExhaustedFile)))
             throw new OracleException("the program asked for more input than was supplied; output so far:\n" + Output(dir.FullName), processId);
         return new OracleResult(Output(dir.FullName), processId);
+    }
+
+    /// <summary>Copies the files and subfolders of <paramref name="from"/> into <paramref name="to"/>.</summary>
+    static void CopyFolder(DirectoryInfo from, DirectoryInfo to)
+    {
+        foreach (var file in from.EnumerateFiles())
+            file.CopyTo(Path.Combine(to.FullName, file.Name));
+        foreach (var sub in from.EnumerateDirectories())
+            CopyFolder(sub, to.CreateSubdirectory(sub.Name));
     }
 
     /// <summary>Deletes the temporary directory; a killed process may hold files a moment longer, so retries briefly.
