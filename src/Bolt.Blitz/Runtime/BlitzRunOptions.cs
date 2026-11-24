@@ -11,7 +11,12 @@ public sealed class BlitzRunOptions
     public bool Debug { get; set; } = true;
     public string CommandLine { get; set; } = "";
     public IList<Type> Commands { get; } = new List<Type>();    // extra command classes
-    public IBlitzHost? Host { get; set; }                       // null = ConsoleHost in this track
+    /// <summary>Null: each run gets a new <see cref="WindowHost"/>, disposed when the run ends. <see cref="ConsoleHost"/>
+    /// runs text-only programs without a window.</summary>
+    public IBlitzHost? Host { get; set; }
+
+    /// <summary>The ticks per second of the clock Flip and VWait wait for on a <see cref="WindowHost"/>; 0 follows the
+    /// monitor (the window waits for vertical sync when it presents).</summary>
     public int RefreshRate { get; set; } = 60;
     public string? WorkingDirectory { get; set; }
 

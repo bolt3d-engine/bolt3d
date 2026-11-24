@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Bolt.Graphics.Gpu.OpenGl;
 using Silk.NET.Input;
 using Silk.NET.Maths;
@@ -151,6 +152,54 @@ public sealed class Window : IDisposable
 
     /// <summary>Framebuffer height in physical pixels; 0 while minimised.</summary>
     public int Height => _disposed ? 0 : _window.FramebufferSize.Y;
+
+    /// <summary>
+    /// How much the desktop scales content on the window's monitor: 1 at 100 %, 1.5 at 150 %. A window whose content is
+    /// laid out in logical pixels sets its client size to the logical size times this. Read when asked, so it follows
+    /// the window to another monitor.
+    /// </summary>
+    public float ContentScale
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (!OperatingSystem.IsWindows() || _window.Native?.Win32 is not { } win32) return 1f;
+            uint dpi = Win32.GetDpiForWindow(win32.Hwnd);
+            return dpi > 0 ? dpi / 96f : 1f;
+        }
+    }
+
+    /// <summary>
+    /// Resizes the client area (the part inside the borders) to this many physical pixels. <see cref="Width"/> and
+    /// <see cref="Height"/> report the new size when this returns. Works whether or not the window is resizable by the user.
+    /// Call it between frames: an open frame keeps the size it began with.
+    /// </summary>
+    public void SetClientSize(int width, int height)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        GraphicsDevice.CheckThread();
+        _window.Size = new Vector2D<int>(width, height);
+        _window.DoEvents();
+    }
+
+    /// <summary>Moves the window so that it sits in the middle of its monitor.</summary>
+    public void Center()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        GraphicsDevice.CheckThread();
+        _window.Center();
+        _window.DoEvents();
+    }
+
+    /// <summary>Where the window is: its top-left and client size in screen pixels, and its monitor's bounds (for tests).</summary>
+    internal ((int X, int Y) Position, (int X, int Y) Size, (int X, int Y, int Width, int Height) Monitor) Placement()
+    {
+        var bounds = _window.Monitor?.Bounds ?? default;
+        return ((_window.Position.X, _window.Position.Y), (_window.Size.X, _window.Size.Y),
+            (bounds.Origin.X, bounds.Origin.Y, bounds.Size.X, bounds.Size.Y));
+    }
 
     public bool VSync
     {
@@ -342,4 +391,12 @@ public sealed class Window : IDisposable
         s_device!.ContextChanged(hidden);
         s_current = null;
     }
+}
+
+/// <summary>The few Win32 calls the window needs that Silk.NET does not expose.</summary>
+internal static partial class Win32
+{
+    /// <summary>The DPI of the monitor the window is on (96 = 100 %); 0 for an invalid window.</summary>
+    [LibraryImport("user32.dll")]
+    internal static partial uint GetDpiForWindow(nint hwnd);
 }

@@ -12,10 +12,10 @@ public class StructureTests
     {
         var expected = new[]
         {
-            "BlitzCommandAttribute", "BlitzCompileException", "BlitzConvert", "BlitzEndException", "BlitzKind", "BlitzObject",
-            "BlitzProgram", "BlitzRunOptions", "BlitzRuntime", "BlitzRuntimeException", "BlitzVector", "ConsoleCommands",
-            "ConsoleHost", "DebugAction", "DebugFrame", "DebugPause", "DebugVariable", "HandleTable", "IBlitzDebugger",
-            "IBlitzHost", "SourcePosition", "TestHost", "TypeTag",
+            "BlitzCommandAttribute", "BlitzCompileException", "BlitzConvert", "BlitzEndException", "BlitzGraphics", "BlitzKind",
+            "BlitzObject", "BlitzProgram", "BlitzRunOptions", "BlitzRuntime", "BlitzRuntimeException", "BlitzVector",
+            "ConsoleCommands", "ConsoleHost", "DebugAction", "DebugFrame", "DebugPause", "DebugVariable", "HandleTable",
+            "IBlitzDebugger", "IBlitzHost", "SourcePosition", "TestHost", "TypeTag", "WindowHost",
         };
         var publicTypes = typeof(BlitzProgram).Assembly.GetExportedTypes()
             .Where(t => !IsCommandArea(t))

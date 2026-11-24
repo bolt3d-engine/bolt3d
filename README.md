@@ -30,11 +30,14 @@ dotnet build
 dotnet test tests/Bolt.Tests
 dotnet test tests/Bolt.SmokeTests
 dotnet test tests/Bolt.Blitz.Tests
+dotnet test tests/Bolt.Blitz.SmokeTests
 ```
 
 `Bolt.Tests` are unit tests and need no GPU. `Bolt.SmokeTests` open small windows on screen, draw with OpenGL 3.3
 and read the pixels back, so they need a desktop session and a graphics driver. `Bolt.Blitz.Tests` test the Blitz BASIC
-compiler (see the environment variables below).
+compiler (see the environment variables below). `Bolt.Blitz.SmokeTests` run Blitz programs in real windows (the
+`WindowHost`); with `BOLT_ORACLE=1` the programs that print what they read back are also run on real Blitz3D and their
+outputs compared.
 
 ## Checking against real Blitz3D
 

@@ -29,6 +29,23 @@ public sealed class BlitzRuntime : IDisposable
     /// <summary>The run's <see cref="HandleTable"/> (the same object as <c>State&lt;HandleTable&gt;()</c>).</summary>
     public HandleTable Handles { get; }
 
+    BlitzGraphics? graphics;
+
+    /// <summary>The run's graphics state, created on first use (a <see cref="WindowHost"/> creates it when the run starts).
+    /// On a host without a window it throws <see cref="BlitzRuntimeException"/> "This command needs a window".</summary>
+    public BlitzGraphics Graphics
+    {
+        get
+        {
+            if (graphics is not null)
+                return graphics;
+            ObjectDisposedException.ThrowIf(disposed, this);
+            return graphics = Host is WindowHost window
+                ? new BlitzGraphics(this, window)
+                : throw new BlitzRuntimeException("This command needs a window");
+        }
+    }
+
     /// <summary>One instance of T per run, created on first use. Reading an existing state takes no lock.</summary>
     public T State<T>() where T : class, new()
     {
@@ -58,8 +75,9 @@ public sealed class BlitzRuntime : IDisposable
         }
     }
 
-    /// <summary>Releases what the run still holds: disposes every state that is <see cref="IDisposable"/>, last created first
-    /// (so open files and directories, which live in <see cref="Handles"/>, are closed). Does nothing the second time.</summary>
+    /// <summary>Releases what the run still holds: the graphics (display, images, fonts), then every state that is
+    /// <see cref="IDisposable"/>, last created first (so open files and directories, which live in <see cref="Handles"/>,
+    /// are closed). Does nothing the second time.</summary>
     public void Dispose()
     {
         lock (gate)
@@ -67,6 +85,7 @@ public sealed class BlitzRuntime : IDisposable
             if (disposed)
                 return;
             disposed = true;
+            graphics?.Dispose();
             for (var i = created.Count - 1; i >= 0; i--)
                 if (created[i] is IDisposable disposable)
                     disposable.Dispose();

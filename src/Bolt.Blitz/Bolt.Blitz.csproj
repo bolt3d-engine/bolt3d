@@ -9,6 +9,7 @@
     <InternalsVisibleTo Include="Bolt.Blitz.Tests" />
     <InternalsVisibleTo Include="CorpusReport" />
     <InternalsVisibleTo Include="BlitzBench" />
+    <InternalsVisibleTo Include="Bolt.Blitz.SmokeTests" />
   </ItemGroup>
 
   <ItemGroup>
@@ -17,6 +18,10 @@
 
   <ItemGroup>
     <PackageReference Include="Sprache" Version="2.3.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Bolt\Bolt.csproj" />
   </ItemGroup>
 
 </Project>

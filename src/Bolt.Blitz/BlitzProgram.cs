@@ -53,7 +53,9 @@ public sealed class BlitzProgram
     // The runtime of this program's run in progress, for RequestPause; null when it is not running.
     BlitzRuntime? running;
 
-    /// <summary>Runs the program on the options' host (a <see cref="ConsoleHost"/> when none) until it ends. Every run
+    /// <summary>Runs the program on the options' host until it ends; with no host, on a new <see cref="WindowHost"/> that is
+    /// disposed (its window closed) when the run ends. On a WindowHost the run opens the window before the program starts,
+    /// so Run must be called on the thread that owns the engine's windows. Every run
     /// starts clean: globals 0, 0.0 or "", no Gosub pending; the code itself was compiled once, when loaded. A runtime
     /// error is thrown as <see cref="BlitzRuntimeException"/> with the file and line of the failing statement; any other
     /// exception (a bug in a command or in the host) leaves Run as itself. The host's ProgramEnded is called once: with
@@ -67,11 +69,13 @@ public sealed class BlitzProgram
     /// run starts unpaused.</summary>
     public void Run()
     {
-        var host = options.Host ?? new ConsoleHost();
+        var ownHost = options.Host is null;
+        var host = options.Host ?? new WindowHost(options);
         var runtime = new BlitzRuntime(host, options);
         if (Interlocked.CompareExchange(ref ProgramState.Runtime, runtime, null) is not null)
         {
             runtime.Dispose();
+            if (ownHost) ((WindowHost)host).Dispose();
             throw new InvalidOperationException("A Blitz program is already running in this process; only one runs at a time.");
         }
         var failed = true;
@@ -83,6 +87,7 @@ public sealed class BlitzProgram
             ProgramState.Program = compiled.NewProgram();
             runtime.Run = DebugState.Begin(compiled.DebugTables, compiled.Debug ? options.Debugger : null);
             Volatile.Write(ref running, runtime);
+            (host as WindowHost)?.RunStarting(runtime);
             compiled.Main();
             failed = false;
         }
@@ -118,7 +123,8 @@ public sealed class BlitzProgram
             ProgramState.Program = null;
             ProgramState.ResetGosubs();
             Volatile.Write(ref ProgramState.Runtime, null); // the last write: from here another run may start
-            End(host, runtime, failed, byEnd);
+            try { End(host, runtime, failed, byEnd); }
+            finally { if (ownHost) ((WindowHost)host).Dispose(); }
         }
     }
 
@@ -136,6 +142,7 @@ public sealed class BlitzProgram
     /// program's error is the one reported.</summary>
     static void End(IBlitzHost host, BlitzRuntime runtime, bool failed, bool byEnd)
     {
+        (host as WindowHost)?.RunFinishing(failed);
         try { host.ProgramEnded(byEnd); }
         catch (BlitzEndException) { } // the program has ended already
         catch when (failed) { }
