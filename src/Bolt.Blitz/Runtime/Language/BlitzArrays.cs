@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace Bolt.Blitz;
 
@@ -20,13 +21,25 @@ static class BlitzArrays
     }
 
     /// <summary>Debug mode's check of a Dim array subscript (varnode.cpp ArrayVarNode::translate, jumpge to
-    /// __bbArrayBoundsEx): the index so far, compared unsigned with the number of elements it may reach.</summary>
-    internal static int Index(int index, int bound) =>
-        (uint)index < (uint)bound ? index : throw new BlitzRuntimeException("Array index out of bounds");
+    /// __bbArrayBoundsEx): the index so far, compared unsigned with the number of elements it may reach. The throw is in
+    /// a helper of its own, so that the JIT inlines the check into compiled code (with the throw inline it did not).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int Index(int index, int bound)
+    {
+        if ((uint)index >= (uint)bound) OutOfBounds("Array index out of bounds");
+        return index;
+    }
 
     /// <summary>Debug mode's check of a Blitz array subscript (VectorVarNode::translate, jumpge to __bbVecBoundsEx).</summary>
-    internal static int VectorIndex(int index, int length) =>
-        (uint)index < (uint)length ? index : throw new BlitzRuntimeException("Blitz array index out of bounds");
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int VectorIndex(int index, int length)
+    {
+        if ((uint)index >= (uint)length) OutOfBounds("Blitz array index out of bounds");
+        return index;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void OutOfBounds(string message) => throw new BlitzRuntimeException(message);
 
     internal static readonly MethodInfo IndexMethod = Method(nameof(Index));
     internal static readonly MethodInfo VectorIndexMethod = Method(nameof(VectorIndex));
