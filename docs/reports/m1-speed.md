@@ -1,6 +1,13 @@
-# Milestone 1 speed check (Task A11)
+# Milestone 1 speed check (Task A11, regenerated after the final-review fixes)
 
-**Gate verdict: FAIL, narrowly.** Benchmark (a) passes at 1.01x of C#. Benchmark (b), the 20M-call Ping/Pong, is **3.1x** in release mode (28.5 ms against C# 9.1 ms; three full runs gave 3.11 to 3.13, and nine more isolated runs 3.04 to 3.15), over the plan's 3x limit. Nothing was tuned. The cause is known and measured (Finding 1): the per-call stack check and the per-call statement-id bookkeeping together cost almost exactly the gap; C# given the same two pieces of work by hand runs in 29 ms. Against the first spike's own baseline for the same benchmark (C# `NoInlining`, 12.7 ms on its day) the same tree time would be 2.2x. That baseline did not reproduce here (see "Method"), so the strict reading, which is the one the gate uses, is a fail. The rest of the release column is at or under 2.2x, except `Select` (3.3x, Finding 2). Debug mode (no gate) is worse than 3x on three benchmarks, worst 5.7x on the calls; the back-edge-only check is recommended (Finding 4).
+**Gate verdict: PASS.** Benchmark (a) is 1.00x of C#. Benchmark (b), the 20M-call Ping/Pong, is **1.99x** in release mode (20.3 ms against C# 10.1 ms, median of three full runs; the plan's limit is 3x). Before the final-review fixes it was 2.97x on the same machine and day (3.12x in the first version of this report). Every release-mode benchmark is now at or under 2.2x of C#; the worst are object fields (2.16x) and `For Each` (1.65x). Debug mode (no gate) is still over 3x on the calls (5.5x), `Select` (4.0x) and the 2-D array pass (4.0x).
+
+What changed (final review, branch `milestone-1`, commits `f784045`..`24424f9`; the full before/after per step is in the fix report):
+
+- **Calls (P2).** A function no longer saves and restores its caller's statement id; the caller stores its id again after a call only when something later in the same statement can still fail (release and debug). In release mode a statement that cannot fail stores no id at all. Only functions that are targets of back edges of the call graph (so on a recursion cycle) check the stack. Ping/Pong: 2.97x -> 2.65x -> 2.59x -> 1.99x after the three steps.
+- **`Select` (P1, and final-review item 12).** A condition now uses a comparison's boolean directly (3.36x -> 2.22x), and a `Select` over an int with constant `Case` values is one switch (2.22x -> 1.04x).
+- **Dense statements (P2 ii).** 1.56x -> 1.00x: none of the five statements can fail, so release mode stores no statement id there.
+- **Debug mode (item 6, P3).** One pause block per function instead of a locals snapshot in every statement: debug compile of the 5,000-statement synthetic program 871-884 ms -> 479-545 ms. The debug-mode array subscript check is now inlined by the JIT (2-D arrays 5.37x -> 4.03x).
 
 Bench code: `tools/BlitzBench/` (in `Bolt.sln`). Reproduce with `dotnet run -c Release --project tools/BlitzBench -- --cpu 12` (speed table) and `-- --cpu 12 --compile <file under _release | synthetic>` (compile times).
 
@@ -15,33 +22,32 @@ Bench code: `tools/BlitzBench/` (in `Bolt.sln`). Reproduce with `dotnet run -c R
 
 ## Results
 
-Median ms; ratio = Blitz / C#. "rel" is release mode, "dbg" debug mode.
+Median ms; ratio = Blitz / C#. "rel" is release mode, "dbg" debug mode. Each cell is the median of three full runs of the table (each run itself the median of 5 timed calls after warm-up), pinned to CPU 12. The "before" columns are the same three-run medians of the code before the final-review fixes (HEAD `3c7e630`), measured the same day.
 
-| # | Benchmark | C# ms | rel ms | rel x | dbg ms | dbg x |
-|---|---|---:|---:|---:|---:|---:|
-| 1a | (a) 20M x `a=a+i : c=c+(a And 255) : f=f*0.999+1.0`, locals in a function | 23.2 | 23.5 | 1.01 | 23.4 | 1.01 |
-| 1b | same, locals in the main program | 23.2 | 23.3 | 1.00 | 23.2 | 1.00 |
-| 2 | dense: 20M x 5 one-op int statements | 7.4 | 11.6 | 1.56 | 17.0 | 2.29 |
-| 3 | **(b)** `Ping`/`Pong` to depth 20, 1M times (20M calls) | 9.1 | **28.5** | **3.12** | 52.2 | **5.71** |
-| 3b | (b) with `AggressiveOptimization` C# callees | 9.1 | 28.5 | 3.11 | 50.6 | 5.54 |
-| 3c | (b) diagnosis: C# + stack check on every call | 21.0 | 28.5 | 1.36 | 51.5 | 2.46 |
-| 3d | (b) diagnosis: C# + stack check + statement-id stores | 28.6 | 28.4 | 0.99 | 51.8 | 1.80 |
-| 4a | (a) over `Global`s, loop in main | 50.2 | 50.2 | 1.00 | 50.3 | 1.00 |
-| 4b | (a) over `Global`s, loop in a function | 50.2 | 50.3 | 1.00 | 50.2 | 1.00 |
-| 5a | `For Each`, 1,000 objects x 20,000 passes, int + float + `Len(string)` fields | 23.8 | 45.8 | 1.93 | 47.0 | 1.98 |
-| 5b | (a) on one object's fields (local `p.P`), 20M | 23.2 | 50.2 | 2.17 | 50.2 | 2.16 |
-| 6a | `Dim` int(1M), sum and update, 20 passes | 7.6 | 13.7 | 1.80 | 20.1 | 2.63 |
-| 6b | `Dim` float(1000,1000), 20 passes | 12.8 | 23.0 | 1.81 | 65.4 | 5.12 |
-| 7a | 2M concatenations + `Len`, reset every 100 | 58.2 | 59.5 | 1.02 | 61.3 | 1.05 |
-| 7b | 2M `s$ = f#` | 156.8 | 158.8 | 1.01 | 156.2 | 1.00 |
-| 7c | 5M `Len(Mid(s, k, 5))` | 13.5 | 14.9 | 1.10 | 15.2 | 1.13 |
-| 8a | 20M `Floor` (no runtime argument) | 100.3 | 103.8 | 1.04 | 104.1 | 1.04 |
-| 8b | 20M `Rnd` (takes the runtime) | 69.2 | 71.2 | 1.03 | 70.8 | 1.02 |
-| 8c | 2M `PokeByte` + `PeekByte` on a bank | 10.0 | 10.7 | 1.07 | 12.9 | 1.29 |
-| 9a | 20M `Gosub`/`Return` | 28.7 | 31.2 | 1.09 | 35.2 | 1.22 |
-| 9b | 20M `Select` with 8 cases | 8.3 | 27.7 | **3.32** | 38.8 | 4.65 |
-
-Rows 3c and 3d are not Blitz benchmarks: they are the C# loop of row 3 with the compiler's per-call work added by hand, to explain it. The spread across the three full runs was within 2% on every row except 7b and 7c (strings; up to 5%) and the debug columns of 2 and 5a (up to 10%).
+| # | Benchmark | C# ms | rel ms | rel x | rel x before | dbg ms | dbg x | dbg x before |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 1a | (a) 20M x `a=a+i : c=c+(a And 255) : f=f*0.999+1.0`, locals in a function | 23.4 | 23.5 | 1.00 | 1.01 | 23.4 | 1.00 | 1.00 |
+| 1b | same, locals in the main program | 23.4 | 23.4 | 1.00 | 1.01 | 23.4 | 1.00 | 1.00 |
+| 2 | dense: 20M x 5 one-op int statements | 7.5 | 7.5 | 1.00 | 1.56 | 13.8 | 1.84 | 2.17 |
+| 3 | **(b)** `Ping`/`Pong` to depth 20, 1M times (20M calls) | 10.1 | 20.3 | 1.99 | 2.97 | 55.4 | 5.46 | 6.44 |
+| 3b | (b) with `AggressiveOptimization` C# callees | 10.1 | 20.3 | 2.00 | 2.96 | 56.4 | 5.53 | 6.40 |
+| 3c | (b) diagnosis: C# + stack check on every call | 24.1 | 20.2 | 0.84 | 1.27 | 55.6 | 2.31 | 2.78 |
+| 3d | (b) diagnosis: C# + stack check + statement-id stores | 29.4 | 20.2 | 0.69 | 1.00 | 55.1 | 1.88 | 2.25 |
+| 4a | (a) over `Global`s, loop in main | 50.7 | 50.7 | 1.00 | 1.00 | 50.7 | 1.00 | 1.00 |
+| 4b | (a) over `Global`s, loop in a function | 50.7 | 50.7 | 1.00 | 1.00 | 50.7 | 1.00 | 1.00 |
+| 5a | `For Each`, 1,000 objects x 20,000 passes | 24.0 | 39.5 | 1.65 | 1.64 | 48.3 | 2.01 | 1.59 |
+| 5b | (a) on one object's fields (local `p.P`), 20M | 23.4 | 50.6 | 2.16 | 2.16 | 50.6 | 2.17 | 2.16 |
+| 6a | `Dim` int(1M), sum and update, 20 passes | 7.6 | 11.6 | 1.53 | 1.84 | 20.6 | 2.72 | 2.74 |
+| 6b | `Dim` float(1000,1000), 20 passes | 12.8 | 23.5 | 1.84 | 1.84 | 52.1 | 4.03 | 5.37 |
+| 7a | 2M concatenations + `Len`, reset every 100 | 60.4 | 62.2 | 1.02 | 1.08 | 62.7 | 1.04 | 1.08 |
+| 7b | 2M `s$ = f#` | 163.9 | 164.4 | 1.00 | 1.04 | 163.4 | 1.00 | 1.01 |
+| 7c | 5M `Len(Mid(s, k, 5))` | 13.0 | 15.0 | 1.15 | 1.25 | 15.6 | 1.21 | 1.29 |
+| 8a | 20M `Floor` | 101.0 | 104.2 | 1.03 | 1.03 | 105.0 | 1.04 | 1.04 |
+| 8b | 20M `Rnd` (takes the runtime) | 70.5 | 70.4 | 1.00 | 1.02 | 70.4 | 1.00 | 1.03 |
+| 8c | 2M `PokeByte` + `PeekByte` | 10.4 | 10.8 | 1.04 | 1.06 | 11.8 | 1.14 | 1.30 |
+| 9a | 20M `Gosub`/`Return` | 26.1 | 35.3 | 1.35 | 1.65 | 43.2 | 1.66 | 1.65 |
+| 9b | 20M `Select` with 8 cases | 8.4 | 8.3 | 0.99 | 3.36 | 33.7 | 4.03 | 4.75 |
+Rows 3c and 3d are not Blitz benchmarks: they are the C# loop of row 3 with the old compiler's per-call work added by hand (a stack check on every call; plus statement-id saves and stores), kept to show what the calls cost before. The Blitz code now does less than either, so their ratios are below 1. Every Blitz program printed the same checksum as its C# version in both modes, in every run.
 
 ## Compile times
 
@@ -52,20 +58,19 @@ Rows 3c and 3d are not Blitz benchmarks: they are the C# loop of row 3 with the 
 | `Games/wing_ring/wing_ring.bb` | 49 KB | 350-353 ms | 250-280 ms | 244-261 ms |
 | `Games/TunnelRun/tr.bb` | 20 KB | 237 ms | 166-196 ms | 149-253 ms |
 | `Games/bb3d_asteroids/EdzUpAsteroids.bb` | 23 KB | 180-252 ms | 65-91 ms | 129 ms |
-| Synthetic, 5,500 lines (about 5,000 statements in the main program: assignments, calls, `If`, `For`) | 160 KB | 600-1,190 ms | 500-560 ms | 1,070-1,100 ms |
+| Synthetic, 5,500 lines (about 5,000 statements in the main program: assignments, calls, `If`, `For`) | 160 KB | 550-563 ms | 455-546 ms | 515-545 ms |
 
-(These are the three slowest programs of the corpus report, which names them the largest by time. Smaller programs vary by 20-30% between runs; the ranges above are the two processes.) The first spike measured 16-19 ms for 5,000 statements of a hand-built tree. The real compiler is 30 times that, and debug mode doubles it. A 5,000-statement main program is also past the JIT's size limit (spike Finding 3), so the synthetic program's compiled code would run unoptimised; real corpus programs have at most 315 statements in a body, so they are far from it. I did not profile where the compile time goes.
+The three corpus rows are from the first version of this report and were not measured again. The synthetic row is the final code; before the final-review fixes it was 449-536 ms warm in release and 900-910 ms warm in debug (the debug figure is the one item 6 addressed: debug mode now costs no more to compile than release). The first spike measured 16-19 ms for 5,000 statements of a hand-built tree, so the real compiler is still about 25 times that; I did not profile where the time goes. A 5,000-statement main program is past the JIT's size limit (spike Finding 3).
 
 ## Findings, ranked by impact
 
-1. **Function calls cost 3.1x in release (gate fail), and nearly all of it is two per-call additions.** Row 3c: add only `RuntimeHelpers.TryEnsureSufficientExecutionStack()` on entry to the C# functions and 9.1 ms becomes 21.0 ms. Row 3d: also save the caller's statement id on entry, store a statement id before the `If` and before the `Return`, and restore on exit, and it becomes 28.6 ms, equal to the tree's 28.5. That is exactly the shape `Context.FunctionFrame` and `Context.Statement` emit (the stack check, `callerStatement = Statement`, one static `Statement = id` store per statement, `Statement = callerStatement` on the way out). Per call, C# does a compare and a jump or two; the tree does a call into the runtime for the stack check (about 12 ms of the 20M calls), plus a handful of static loads and stores for the statement ids (about 8 ms). Together these account for the whole gap; the delegate invoke through the program's function table adds nothing measurable beyond them. **Suggestions (not applied):** (a) the stack check is the larger piece. The A6 report already tried a depth counter and a check every 16 levels and found no gain, so the options left are checking only functions that can recurse (a call-graph pass: a function that can reach itself; for Ping/Pong this does not help, because both recurse, but it removes the check from every leaf and helper function, which is most calls in real programs), or running the program on a thread with a large fixed stack and using a plain depth counter against a limit sized from it. (b) Skip the statement-id store in statements that cannot fail (a `Return` of a local or constant, an assignment between locals and constants); the storage and spike reports show each store costs 1.0-1.4x in call-heavy code. (c) Debug mode keeps all of it and adds more (Finding 4). Whether either change brings (b) under 3x is not measured; (a) for leaf functions does not affect this benchmark at all, so a fix aimed at the gate would have to be (b) or the thread-with-big-stack counter.
-2. **`Select` is 3.3x (release), 4.7x (debug).** The generated code stores the selector in a hidden temporary and then tests each `Case` value in turn with an `If ... Goto` chain (`SelectCode` in `BlitzGrammar.Statements.cs`), so the average iteration does about four to five compare-and-branch pairs, plus the statement-id stores of the `Select` and of the one `Case` body that runs. C# emits a jump table: one bounds compare and one indirect jump, and no stores. 20M iterations of 8 cases are 8.3 ms in C# (0.4 ns per iteration), so the 19 ms difference is about 1 ns per iteration, or four or five compares and two stores. **Suggestion:** when every `Case` value of a `Select` is an integer constant (the common case), build one `Expression.Switch` with the bodies as cases; the JIT then makes the jump table. Keep the compare chain for float, string and non-constant cases.
-3. **Object field access is 2.2x on one object, 1.9x in `For Each` (both release and debug).** Not over 3x, but the largest remaining gap in the storage design. Every field access checks that the object is live (the A8 report's "Live check per access"), and `For Each` calls `EachNext` per step. The first spike measured the plain version at 1.0x, so this is the price of reporting "Object does not exist" for a deleted object. A cheaper scheme (one check per statement per object, or one check after the last statement that can delete) is left to a later task. Globals are free (1.00x), including the dense-global form.
-4. **Debug mode is over 3x on three benchmarks: calls 5.7x, 2-D arrays 5.1x, `Select` 4.7x (and 2.3x on the dense loop, 2.6x on 1-D arrays).** Each statement in debug mode makes an extra call to `DebugState.PauseRequested()` (a volatile read behind a C# helper) after its id store, in every loop iteration. Calls add `DebugState.Enter`/`Leave` and a pause check per statement: row 3 goes from 28.5 ms in release to 52 ms in debug. The 2-D array pass pays an extra call to `BlitzArrays.IndexMethod` for every element access (three per iteration) to check each subscript the way Blitz3D does. The loops that are most statement-dense are the worst. **Recommendation, as the plan says: check for a pause request only on loop back-edges and function entries** (and keep it at `Stop` statements). The first spike estimated this as cheaper but did not measure it, and neither did I; what is measured here is that the per-statement form costs 1.2-2.3x on dense loops and 3-5x where calls or array helpers dominate. The statement-id store itself would stay, because error locations need it. The per-subscript array check in 2-D access could be an inline compare instead of a helper call (a second, separate suggestion).
-5. **Dense integer statements are 1.56x in release.** Five one-op statements per iteration cost the static store of the statement id per statement (the spike measured 1.29x for the static store alone; this is a little higher with the loop counter's own store). Float chains hide it (1a, 1b: 1.0x). Same suggestion as Finding 1(b).
-6. **`Dim` arrays are 1.8x in release** (1-D and 2-D). The release path is one CLR array access on the flattened index, so the difference from C# is the per-statement id stores and the 2-D index arithmetic (`i + j * scale`, scale read from storage each time). Not over 3x.
-7. **Everything else is within 1.1x:** globals, locals (1.00x), strings (concatenation, float-to-string, `Mid`/`Len` are all dominated by the allocation and conversion work, 1.0-1.1x), cheap commands (1.03-1.04x), commands taking the runtime (1.03x), bank access (1.07x), `Gosub`/`Return` (1.09x).
+1. **Calls are 2.0x in release (gate pass), 5.5x in debug.** What is left in release per call is the delegate invoke through the program's function table, one statement-id store in the calling statement (Ping and Pong each have one statement that calls), and a stack check on one function of each cycle (Ping, not Pong). Debug mode adds `DebugState.Enter`/`Leave` per call and the pause check per statement.
+2. **Object field access is 2.2x on one object, 1.65x in `For Each`.** The JIT's disassembly shows the liveness check fully inlined into the compiled code (only the call that throws "Object does not exist" stays a call); what costs is the test of the object's deleted flag before each of the seven field accesses per iteration, which the JIT cannot hoist past the field stores. A cheaper scheme (checking once per statement, or after the last statement that can delete) belongs to the object-list work, not to the compiler.
+3. **Debug mode is over 3x on calls (5.5x), `Select` (4.0x) and 2-D arrays (4.0x).** Every debug statement still stores its id and asks `PauseRequested()` (inlined: one volatile read); the pause block (item 6) made the code smaller but jumps back into loops from outside them, which made `For Each` slower in debug mode (1.59x -> 2.01x) and the dense loop faster (2.17x -> 1.84x). Checking only at loop back-edges and function entries would cut more, but stepping would then no longer stop at every statement.
+4. **`Dim` arrays are 1.5x (1-D) and 1.8x (2-D) in release.** One CLR array access on the flattened index, plus the 2-D index arithmetic with the scale read from storage each time.
+5. **`Gosub`/`Return` is 1.35x.** The return-site stack is a helper call per `Gosub` and per `Return`.
+6. **Everything else is within 1.2x:** locals, globals, the dense loop, strings, commands with or without the runtime, banks and `Select`.
 
 ## What a Blitz programmer should expect
 
-A program that loops over numbers, strings, global variables and commands runs about as fast as hand-written C# in a release run: usually within a few percent, and no worse than twice. That includes arithmetic on locals and globals, string building, calls to `Floor`, `Rnd`, `PeekByte` and the like, and `Gosub`. Three things cost more. Heavy use of small functions (calls, and especially recursion) can be three times slower than C#, because every call checks the stack and keeps track of which line it is on, though that is still 20 million calls in under 30 ms. A `Select` with many cases in a very hot loop is also about three times slower. Reading and writing the fields of `Type` objects is about twice as slow as C# fields. In debug mode (the mode the editor will use by default) the same programs run one to six times slower than C#, worst for tight loops full of calls, array accesses or `Select`; a game that spends its time in drawing and other commands will not notice, but a number-crunching loop will, and release mode is the one to use for speed. None of these numbers include the drawing and sound commands, which do not exist yet.
+In a release run a program that loops over numbers, strings, globals, arrays and commands runs about as fast as hand-written C#: usually within a few percent, at most twice as slow. That includes small functions and recursion, which used to be the slowest part (now about twice C#), and `Select`, which now compiles to the same jump table C# uses. Reading and writing the fields of `Type` objects is about twice as slow as C# fields. In debug mode (the editor's default) programs run one to five and a half times slower than C#, worst for tight loops full of calls, `Select` or 2-D array accesses; release mode is the one to use for speed. None of these numbers include the drawing and sound commands, which do not exist yet.
