@@ -24,7 +24,7 @@ public static class CorpusCompile
     static Result Compute()
     {
         var all = Corpus.BlitzFiles;
-        var included = CorpusRun.IncludedFilesOf(all);
+        var included = CorpusLoad.Included;
         var covered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var direct = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var failures = new List<CorpusRun.Failure>();
@@ -35,6 +35,14 @@ public static class CorpusCompile
         void Try(string file)
         {
             direct.Add(file);
+            var entry = CorpusLoad.Get(file);
+            if (entry.Error is not null)
+            {
+                // A file that does not even load fails the same way here: no need to load it again.
+                failures.Add(CorpusRun.FailureOf(file, entry.Error));
+                timings.Add((file, entry.LoadMs));
+                return;
+            }
             var sw = Stopwatch.StartNew();
             try
             {
@@ -43,7 +51,7 @@ public static class CorpusCompile
                 // Release mode leaves out the debug checks, so it builds different trees: compile those too (untimed).
                 BlitzProgram.Load(file, new BlitzRunOptions { Debug = false });
                 compiled++;
-                var parsed = ProgramLoader.Load(file);
+                var parsed = entry.Program!;
                 foreach (var f in parsed.Files) covered.Add(Path.GetFullPath(f));
                 bodies.AddRange(BodiesOf(file, parsed));
             }

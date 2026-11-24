@@ -12,8 +12,8 @@ if (!Blitz3DOracle.IsAvailable)
 }
 try
 {
-    var input = args.Length == 2 ? File.ReadAllText(args[1]) : "";
-    Console.Out.Write(Blitz3DOracle.Run(File.ReadAllText(args[0]), input));
+    var input = args.Length == 2 ? File.ReadAllText(args[1], System.Text.Encoding.Latin1) : "";
+    Console.Out.Write(Blitz3DOracle.Run(File.ReadAllText(args[0], System.Text.Encoding.Latin1), input));
     return 0;
 }
 catch (OracleException e)

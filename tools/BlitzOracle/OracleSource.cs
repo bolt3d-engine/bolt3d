@@ -64,7 +64,8 @@ static class OracleSource
             if (c == '"')
             {
                 var end = i + 1;
-                while (end < source.Length && source[end] != '"' && source[end] != '\n' && source[end] != '\r')
+                // Blitz3D's strings and comments end at LF only; a lone CR belongs to them.
+                while (end < source.Length && source[end] != '"' && source[end] != '\n')
                     end++;
                 if (end < source.Length && source[end] == '"')
                     end++;
@@ -74,7 +75,7 @@ static class OracleSource
             else if (c == ';')
             {
                 var end = i;
-                while (end < source.Length && source[end] != '\n' && source[end] != '\r')
+                while (end < source.Length && source[end] != '\n')
                     end++;
                 sb.Append(source, i, end - i);
                 i = end;

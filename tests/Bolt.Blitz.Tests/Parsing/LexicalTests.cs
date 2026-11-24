@@ -14,8 +14,10 @@ public class LexicalTests
     [Theory] [InlineData("1abc")] [InlineData("_x")] [InlineData("")]
     public void An_identifier_starts_with_a_letter(string src) => Assert.False(Lexical.Identifier.TryParse(src).WasSuccessful);
 
-    [Theory] [InlineData("End If")] [InlineData("end   if")] [InlineData("END\tIF")]
-    public void Two_word_keywords_allow_any_blank_run(string src) => Assert.True(Lexical.Keyword("end if").End().TryParse(src).WasSuccessful);
+    [Fact] public void Two_word_keywords_join_across_one_space() => Assert.True(Lexical.Keyword("end if").End().TryParse("End If").WasSuccessful);
+    // toker.cpp joins "End If" only across exactly one space; confirmed on Blitz3D 1.98 that End  If and End<tab>If are two words.
+    [Theory] [InlineData("end  if")] [InlineData("END\tIF")] [InlineData("end   if")]
+    public void Two_word_keywords_do_not_join_across_other_blanks(string src) => Assert.False(Lexical.Keyword("end if").End().TryParse(src).WasSuccessful);
 
     [Fact] public void Two_word_keyword_needs_a_blank_between_the_words() => Assert.False(Lexical.Keyword("end if").TryParse("endif").WasSuccessful);
     [Fact] public void Keyword_does_not_match_a_longer_word() => Assert.False(Lexical.Keyword("to").TryParse("total").WasSuccessful);
@@ -43,13 +45,31 @@ public class LexicalTests
 
     [Fact] public void String_literal_keeps_latin1_and_semicolons() => Assert.Equal("café; not a comment", Lexical.StringLiteral.End().Parse("\"café; not a comment\""));
     [Fact] public void Empty_string_literal() => Assert.Equal("", Lexical.StringLiteral.End().Parse("\"\""));
-    [Fact] public void Unterminated_string_runs_to_the_line_end_keeping_blanks()
+    // Unterminated strings: parser.cpp cuts the token with substr(1, size-2) even when no quote closes it, so the last
+    // character is lost. Confirmed on Blitz3D 1.98 (Print "abc prints ab; also at the very end of a file).
+    [Fact] public void Unterminated_string_runs_to_the_line_end_and_loses_its_last_character()
     {
         var r = Lexical.StringLiteral.TryParse("\"abc  \nnext");
-        Assert.True(r.WasSuccessful); Assert.Equal("abc  ", r.Value); Assert.Equal('\n', r.Remainder.Current);
+        Assert.True(r.WasSuccessful); Assert.Equal("abc ", r.Value); Assert.Equal('\n', r.Remainder.Current);
     }
-    [Fact] public void Unterminated_string_runs_to_the_end_of_input() => Assert.Equal("abc", Lexical.StringLiteral.End().Parse("\"abc"));
-    [Fact] public void Unterminated_string_stops_at_a_carriage_return() => Assert.Equal("abc", Lexical.StringLiteral.Then(v => Lexical.LineEnd.Return(v)).Parse("\"abc\r\nx"));
+    [Fact] public void Unterminated_string_at_the_end_of_input_loses_its_last_character() => Assert.Equal("ab", Lexical.StringLiteral.End().Parse("\"abc"));
+    [Fact] public void Unterminated_string_stops_at_the_line_feed() => Assert.Equal("ab", Lexical.StringLiteral.Then(v => Lexical.LineEnd.Return(v)).Parse("\"abc\nx"));
+    [Fact] public void A_lone_opening_quote_is_the_empty_string() => Assert.Equal("", Lexical.StringLiteral.End().Parse("\""));
+    [Fact] public void A_one_character_unterminated_string_is_empty() => Assert.Equal("", Lexical.StringLiteral.End().Parse("\"x"));
+
+    // Blitz3D's getline splits on LF only (CRLF becomes LF in the text-mode read) and toker.cpp treats CR as a blank.
+    [Fact] public void A_lone_carriage_return_is_blank_not_a_line_end()
+    {
+        var r = Lexical.Ws.TryParse(" \r\t\rx");
+        Assert.Equal("x", r.Remainder.Source[r.Remainder.Position..]);
+        Assert.False(Lexical.LineEnd.TryParse("\r").WasSuccessful);
+    }
+    [Fact] public void A_comment_runs_over_a_lone_carriage_return()
+    {
+        var r = Lexical.Ws.Then(_ => Lexical.LineEnd).TryParse("; a\rb\n");
+        Assert.True(r.WasSuccessful); Assert.True(r.Remainder.AtEnd);
+    }
+    [Fact] public void A_string_may_contain_a_lone_carriage_return() => Assert.Equal("a\rb", Lexical.StringLiteral.End().Parse("\"a\rb\""));
 
     [Fact] public void Whitespace_eats_comments_but_not_the_line_end()
     {
@@ -58,10 +78,9 @@ public class LexicalTests
     }
 
     [Fact] public void Whitespace_may_be_empty() => Assert.True(Lexical.Ws.End().TryParse("").WasSuccessful);
-    [Fact] public void A_comment_stops_at_a_lone_cr() => Assert.Equal("x", Lexical.Ws.Then(_ => Lexical.LineEnd).Then(_ => Parse.Char('x').Once().Text()).Parse("; hi\rx"));
 
-    [Theory] [InlineData("\r\n")] [InlineData("\n")] [InlineData("\r")]
-    public void All_three_line_endings(string end) => Assert.True(Lexical.LineEnd.End().TryParse(end).WasSuccessful);
+    [Theory] [InlineData("\n", true)] [InlineData("\r", false)] [InlineData("\r\n", false)]
+    public void Only_a_line_feed_is_a_line_end(string end, bool accepted) => Assert.Equal(accepted, Lexical.LineEnd.End().TryParse(end).WasSuccessful);
 
     [Fact] public void Token_consumes_trailing_whitespace_and_comment()
     {

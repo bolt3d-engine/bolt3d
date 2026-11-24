@@ -37,7 +37,8 @@ public static class CorpusParseReport
         var total = r.Timings.Sum(t => t.ms);
         var sb = new StringBuilder();
         sb.AppendLine("# Corpus parse report").AppendLine();
-        sb.AppendLine("\"Loads and binds\" means every statement parses and every name resolves, except field names after `\\`, which are not checked yet (that needs typed builders).").AppendLine();
+        sb.AppendLine("\"Loads and binds\" means every statement parses and every name resolves. Field names after `\\` and the cast of an untagged `Const` are checked when the expression trees are built, which `corpus-compile.md` covers. "
+            + "Times are indicative only: they are measured during a parallel test run, so they vary from run to run.").AppendLine();
         sb.AppendLine($"Blitz3D commit `{Corpus.Commit}`; {Corpus.BlitzFiles.Count} `.bb` files.").AppendLine();
         sb.AppendLine($"- Files loaded directly: {r.LoadedDirectly}");
         sb.AppendLine($"- Files covered through the includes of a bound program (not loaded on their own): {r.CoveredThroughIncludes}");
@@ -68,9 +69,8 @@ public static class CorpusParseReport
             sb.AppendLine();
         }
         sb.AppendLine("## Known limits").AppendLine();
-        sb.AppendLine("What this front end does not check yet, so a program that \"loads and binds\" may still be one Blitz3D rejects:").AppendLine();
-        sb.AppendLine("- Field names (`p\\nosuch`) are not checked against the type's fields; that needs typed builders.");
-        sb.AppendLine("- An untagged `Const` is an int whatever its value, as in Blitz3D (`Const ratio = 3.5` is 4); the cast of the value itself waits for typed builders.");
+        sb.AppendLine("What loading and binding alone does not check, so a program that \"loads and binds\" may still be one Blitz3D rejects:").AppendLine();
+        sb.AppendLine("- Field names (`p\\nosuch`) and the value of an untagged `Const` (an int whatever its value, as in Blitz3D: `Const ratio = 3.5` is 4) are checked only when the trees are built (the compile test).");
         sb.AppendLine("- Nesting is limited by the stack and reported as a compile error (\"Expression too complex\", \"Statements nested too deeply\") instead of crashing. "
             + "Measured in a Debug build: about 400 nested parentheses or 1,150 nested blocks on the test runner's thread; 350 and 750 on a thread with a 1 MB stack.");
         var outFile = Environment.GetEnvironmentVariable(WriteVariable) == "1"
@@ -94,7 +94,8 @@ public static class CorpusCompileReport
         sb.AppendLine("# Corpus compile report").AppendLine();
         sb.AppendLine("\"Compiles\" means `BlitzProgram.Load` succeeds: every file parses and binds, every statement's expression tree is built, "
             + "the storage types are emitted and the main program and every function are compiled to delegates. Nothing is run; "
-            + "commands without an implementation compile to a call that fails at run time.").AppendLine();
+            + "commands without an implementation compile to a call that fails at run time. "
+            + "Times are indicative only: they are measured during a parallel test run, so they vary from run to run.").AppendLine();
         sb.AppendLine($"Blitz3D commit `{Corpus.Commit}`; {Corpus.BlitzFiles.Count} `.bb` files.").AppendLine();
         sb.AppendLine($"- Programs compiled: {r.Compiled} of {r.LoadedDirectly} loaded directly "
             + $"({r.CoveredThroughIncludes} more files compiled as Includes of those programs)");

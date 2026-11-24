@@ -20,7 +20,7 @@ var files = Directory.EnumerateFiles(release, "*.bb", SearchOption.AllDirectorie
 string Relative(string file) => Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
 
 // A program is a file that no other file includes; an include-only file is part of the programs that include it.
-var included = IncludedFiles(files);
+var included = ProgramLoader.IncludedFilesOf(files);
 var covered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 var programs = new List<Entry>();
 var notAnalysed = new List<(string Path, string Reason)>();
@@ -101,19 +101,6 @@ static string GroupOf(string relativePath)
 {
     var parts = relativePath.Split('/').Skip(1).SkipLast(1).Take(2); // drop "_release" and the file name
     return string.Join('/', parts);
-}
-
-static HashSet<string> IncludedFiles(IReadOnlyList<string> all)
-{
-    var known = new HashSet<string>(all, StringComparer.OrdinalIgnoreCase);
-    var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    foreach (var file in all)
-        foreach (var include in ProgramLoader.IncludePaths(Encoding.Latin1.GetString(File.ReadAllBytes(file))))
-        {
-            var full = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, include.Replace('\\', '/')));
-            if (known.Contains(full) && !full.Equals(file, StringComparison.OrdinalIgnoreCase)) set.Add(full);
-        }
-    return set;
 }
 
 record Entry(string Path, string Group, IReadOnlyList<string> Commands);

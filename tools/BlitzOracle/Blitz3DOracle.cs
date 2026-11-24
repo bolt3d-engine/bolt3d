@@ -14,10 +14,6 @@ public static partial class Blitz3DOracle
 
     public static bool IsAvailable => CompilerPath is not null;
 
-    /// <summary>Id of the blitzcc process the most recent <see cref="Run"/> started (tests use it to check that it is gone).
-    /// The oracle only ever inspects or kills this process and its descendants, never others by name or window title.</summary>
-    public static int LastProcessId { get; private set; }
-
     /// <summary>The Windows font smoothing setting as text (for tests that check a run leaves it unchanged); empty when not readable.</summary>
     public static string FontSmoothingState() => FontSmoothing.Read()?.ToString() ?? "";
 
@@ -46,7 +42,13 @@ public static partial class Blitz3DOracle
     /// (it is included in the message of the exception).
     /// Throws <see cref="OracleException"/> with the compiler's message on a compile error, when blitzcc fails otherwise,
     /// when a runtime error dialog appears, and on a timeout (after killing the process tree).</summary>
-    public static string Run(string source, string input = "", int timeoutMs = 20000)
+    public static string Run(string source, string input = "", int timeoutMs = 20000) =>
+        RunWithProcessId(source, input, timeoutMs).Output;
+
+    /// <summary><see cref="Run"/>, also returning the id of the blitzcc process it started. The oracle only ever inspects or
+    /// kills that process and its descendants, never others by name or window title. When the run fails, the exception
+    /// carries the same id in <see cref="OracleException.ProcessId"/>.</summary>
+    public static OracleResult RunWithProcessId(string source, string input = "", int timeoutMs = 20000)
     {
         var compiler = CompilerPath ?? throw new OracleException("Blitz3D is not available: set BOLT_BLITZ3D or put it in Original/Blitz3D");
         // Two blitzcc runs at the same time corrupt each other (they share scratch files), so runs take turns, across processes too.
@@ -59,27 +61,30 @@ public static partial class Blitz3DOracle
         catch (AbandonedMutexException) { }
         try
         {
+            SweepStaleDirectories();
             DirectoryInfo? dir = null;
+            OracleResult? result = null;
+            OracleException? failure = null;
             try
             {
                 dir = Directory.CreateTempSubdirectory("bolt-oracle-");
-                File.WriteAllBytes(Path.Combine(dir.FullName, "program.bb"), Encoding.Latin1.GetBytes(OracleSource.Rewrite(source)));
-                File.WriteAllBytes(Path.Combine(dir.FullName, OracleSource.InputFile), Encoding.Latin1.GetBytes(input));
-                var (stdout, exitCode) = Execute(compiler, dir.FullName, timeoutMs);
-
-                if (CompileErrorLine().Match(stdout) is { Success: true } error)
-                    throw new OracleException(error.Value.TrimEnd());
-                if (exitCode != 0)
-                    throw new OracleException($"blitzcc failed with exit code {exitCode}:\n{stdout.TrimEnd()}");
-                if (File.Exists(Path.Combine(dir.FullName, OracleSource.InputExhaustedFile)))
-                    throw new OracleException("the program asked for more input than was supplied; output so far:\n" + Output(dir.FullName));
-                return Output(dir.FullName);
+                result = RunIn(compiler, dir, source, input, timeoutMs);
             }
-            finally
+            catch (OracleException e)
             {
-                if (dir is not null)
-                    Cleanup(dir);
+                failure = e;
             }
+            catch
+            {
+                if (dir is not null) Cleanup(dir);
+                throw;
+            }
+            var leftover = dir is null ? null : Cleanup(dir);
+            if (failure is not null)
+                throw leftover is null ? failure : new OracleException($"{failure.Message}\n{leftover}", failure.ProcessId);
+            if (leftover is not null)
+                throw new OracleException(leftover, result!.ProcessId);
+            return result!;
         }
         finally
         {
@@ -87,26 +92,63 @@ public static partial class Blitz3DOracle
         }
     }
 
-    /// <summary>Deletes the temporary directory; a killed process may hold files a moment longer, so retries briefly, then warns.</summary>
-    static void Cleanup(DirectoryInfo dir)
+    static OracleResult RunIn(string compiler, DirectoryInfo dir, string source, string input, int timeoutMs)
+    {
+        File.WriteAllBytes(Path.Combine(dir.FullName, "program.bb"), Encoding.Latin1.GetBytes(OracleSource.Rewrite(source)));
+        File.WriteAllBytes(Path.Combine(dir.FullName, OracleSource.InputFile), Encoding.Latin1.GetBytes(input));
+        var (stdout, exitCode, processId) = Execute(compiler, dir.FullName, timeoutMs);
+
+        if (CompileErrorLine().Match(stdout) is { Success: true } error)
+            throw new OracleException(error.Value.TrimEnd(), processId);
+        if (exitCode != 0)
+            throw new OracleException($"blitzcc failed with exit code {exitCode}:\n{stdout.TrimEnd()}", processId);
+        if (File.Exists(Path.Combine(dir.FullName, OracleSource.InputExhaustedFile)))
+            throw new OracleException("the program asked for more input than was supplied; output so far:\n" + Output(dir.FullName), processId);
+        return new OracleResult(Output(dir.FullName), processId);
+    }
+
+    /// <summary>Deletes the temporary directory; a killed process may hold files a moment longer, so retries briefly.
+    /// Returns a description of what is left when it still cannot (the caller puts it in the exception it throws).</summary>
+    static string? Cleanup(DirectoryInfo dir)
     {
         for (var attempt = 0; ; attempt++)
         {
             try
             {
                 dir.Delete(true);
-                return;
+                return null;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 if (attempt >= 20)
-                {
-                    Console.Error.WriteLine($"BlitzOracle: could not delete {dir.FullName}: {e.Message}");
-                    return;
-                }
+                    return $"BlitzOracle could not delete its temporary directory {dir.FullName}: {e.Message}";
                 Thread.Sleep(100);
             }
         }
+    }
+
+    static bool swept;
+
+    /// <summary>Best effort, once per process and under the run mutex: removes bolt-oracle-* directories left behind by
+    /// earlier runs (a crash, a failed cleanup) that are more than a day old.</summary>
+    static void SweepStaleDirectories()
+    {
+        if (swept) return;
+        swept = true;
+        try
+        {
+            var limit = DateTime.UtcNow.AddDays(-1);
+            foreach (var stale in new DirectoryInfo(Path.GetTempPath()).EnumerateDirectories("bolt-oracle-*"))
+            {
+                try
+                {
+                    if (stale.LastWriteTimeUtc < limit)
+                        stale.Delete(true);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     static string Output(string dir)
@@ -115,7 +157,7 @@ public static partial class Blitz3DOracle
         return File.Exists(file) ? Encoding.Latin1.GetString(File.ReadAllBytes(file)) : "";
     }
 
-    static (string Stdout, int ExitCode) Execute(string compiler, string dir, int timeoutMs)
+    static (string Stdout, int ExitCode, int ProcessId) Execute(string compiler, string dir, int timeoutMs)
     {
         var info = new ProcessStartInfo(compiler)
         {
@@ -134,9 +176,9 @@ public static partial class Blitz3DOracle
         process.ErrorDataReceived += (_, e) => { lock (stdout) stdout.AppendLine(e.Data); };
         var fontSmoothing = FontSmoothing.Read();
         process.Start();
+        var processId = process.Id;
         try
         {
-            LastProcessId = process.Id;
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
@@ -149,17 +191,17 @@ public static partial class Blitz3DOracle
                 if (process.MainWindowTitle == "Error!" && !process.HasExited)
                 {
                     Kill(process);
-                    throw new OracleException("Blitz3D stopped the program with a runtime error dialog; output so far:\n" + Output(dir));
+                    throw new OracleException("Blitz3D stopped the program with a runtime error dialog; output so far:\n" + Output(dir), processId);
                 }
                 if (watch.ElapsedMilliseconds >= timeoutMs && !process.HasExited)
                 {
                     Kill(process);
-                    throw new OracleException($"Blitz3D program timed out after {timeoutMs} ms; output so far:\n{Output(dir)}");
+                    throw new OracleException($"Blitz3D program timed out after {timeoutMs} ms; output so far:\n{Output(dir)}", processId);
                 }
             }
             process.WaitForExit(); // flushes the redirected streams
             lock (stdout)
-                return (stdout.ToString(), process.ExitCode);
+                return (stdout.ToString(), process.ExitCode, processId);
         }
         finally
         {

@@ -3,7 +3,7 @@
 Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`.
 
 - Commands in the runtime table: 536
-- Implemented: 140
+- Implemented: 141
 - Commands used by at least one bundled program: 347, of which implemented: 69
 
 | Command | Module | Implemented | Programs using it |
@@ -512,7 +512,7 @@ Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`.
 | SoundPan | bbaudio.cpp | no | 0 |
 | StartNetGame | multiplay.cpp | no | 0 |
 | Stats3D | bbblitz3d.cpp | no | 0 |
-| Stop | bbruntime.cpp | no | 0 |
+| Stop | bbruntime.cpp | yes | 0 |
 | StopNetGame | multiplay.cpp | no | 0 |
 | SystemProperty | bbruntime.cpp | yes | 0 |
 | Tan | bbmath.cpp | yes | 0 |

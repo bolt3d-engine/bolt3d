@@ -14,15 +14,33 @@ internal static class ProgramLoader
         if (!File.Exists(full)) throw new FileNotFoundException($"Unable to open main file '{full}'", full);
         var mainDir = Path.GetDirectoryName(full)!;
 
-        // The main file's folder first, then the including file's folder.
-        IEnumerable<string> Candidates(string path, string includingKey) =>
-            new[] { mainDir, Path.GetDirectoryName(includingKey)! }
-                .Select(dir => Path.GetFullPath(Path.Combine(dir, path)))
-                .Distinct(StringComparer.OrdinalIgnoreCase);
-
         static string? Read(string key) => File.Exists(key) ? Encoding.Latin1.GetString(File.ReadAllBytes(key)) : null;
 
-        return new Session(full, Read(full)!, Candidates, Read).Run();
+        return new Session(full, Read(full)!, (path, includingKey) => Candidates(mainDir, path, includingKey), Read).Run();
+    }
+
+    /// <summary>The files an Include may name: the main file's folder first, then the including file's folder.</summary>
+    static IEnumerable<string> Candidates(string mainDir, string path, string includingKey) =>
+        new[] { mainDir, Path.GetDirectoryName(includingKey)! }
+            .Select(dir => Path.GetFullPath(Path.Combine(dir, path)))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Which of <paramref name="files"/> (full paths) are included by another of them, found the way <see cref="Load"/>
+    /// finds them, with each file as its own main file. Tools and tests use it to tell programs from include-only files.</summary>
+    public static IReadOnlySet<string> IncludedFilesOf(IReadOnlyList<string> files)
+    {
+        var known = new HashSet<string>(files, StringComparer.OrdinalIgnoreCase);
+        var included = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in files)
+        {
+            var text = Encoding.Latin1.GetString(File.ReadAllBytes(file));
+            foreach (var path in IncludePaths(text))
+            {
+                var found = Candidates(Path.GetDirectoryName(file)!, Normalize(path), file).FirstOrDefault(known.Contains);
+                if (found is not null && !found.Equals(file, StringComparison.OrdinalIgnoreCase)) included.Add(found);
+            }
+        }
+        return included;
     }
 
     /// <param name="fileName">The name the main source is known by in positions and in <see cref="ParsedProgram.Files"/>.</param>

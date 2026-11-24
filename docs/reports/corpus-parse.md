@@ -1,6 +1,6 @@
 # Corpus parse report
 
-"Loads and binds" means every statement parses and every name resolves, except field names after `\`, which are not checked yet (that needs typed builders).
+"Loads and binds" means every statement parses and every name resolves. Field names after `\` and the cast of an untagged `Const` are checked when the expression trees are built, which `corpus-compile.md` covers. Times are indicative only: they are measured during a parallel test run, so they vary from run to run.
 
 Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`; 347 `.bb` files.
 
@@ -9,17 +9,17 @@ Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`; 347 `.bb` files.
 - Files included by some other corpus file: 20
 - Included files that no bound program reached, so loaded on their own: 1 (_release/samples/RobHutchinson/CraftFlare/start.bb)
 - Failures: 3
-- Total time (load + bind of all direct loads, after an untimed warm-up): 4.59 s
+- Total time (load + bind of all direct loads, after an untimed warm-up): 5.98 s
 
 ## Five slowest files
 
 | File | Time (ms) | Size (bytes) |
 |---|---:|---:|
-| _release/Games/wing_ring/wing_ring.bb | 551 | 48968 |
-| _release/Games/TunnelRun/tr.bb | 261 | 20257 |
-| _release/Games/bb3d_asteroids/EdzUpAsteroids.bb | 130 | 22706 |
-| _release/samples/RobHutchinson/SkyPlateau/SkyPlateau.bb | 127 | 18681 |
-| _release/samples/birdie/Brush Tiles/tt.bb | 111 | 7605 |
+| _release/Games/wing_ring/wing_ring.bb | 829 | 48968 |
+| _release/samples/birdie/Brush Tiles/tt.bb | 457 | 7605 |
+| _release/Games/TunnelRun/tr.bb | 353 | 20257 |
+| _release/Games/bb3d_asteroids/EdzUpAsteroids.bb | 229 | 22706 |
+| _release/samples/Richard_Betson/Binary_Cage_12/Binary_Cage_12.bb | 220 | 3096 |
 
 ## Remaining failures
 
@@ -34,8 +34,7 @@ Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`; 347 `.bb` files.
 
 ## Known limits
 
-What this front end does not check yet, so a program that "loads and binds" may still be one Blitz3D rejects:
+What loading and binding alone does not check, so a program that "loads and binds" may still be one Blitz3D rejects:
 
-- Field names (`p\nosuch`) are not checked against the type's fields; that needs typed builders.
-- An untagged `Const` is an int whatever its value, as in Blitz3D (`Const ratio = 3.5` is 4); the cast of the value itself waits for typed builders.
+- Field names (`p\nosuch`) and the value of an untagged `Const` (an int whatever its value, as in Blitz3D: `Const ratio = 3.5` is 4) are checked only when the trees are built (the compile test).
 - Nesting is limited by the stack and reported as a compile error ("Expression too complex", "Statements nested too deeply") instead of crashing. Measured in a Debug build: about 400 nested parentheses or 1,150 nested blocks on the test runner's thread; 350 and 750 on a thread with a 1 MB stack.
