@@ -91,28 +91,4 @@ public class BlitzRuntimeTests
         r.Dispose();
         Assert.Equal(1, item.Disposed);
     }
-
-    [Fact] public void Current_throws_outside_Enter()
-    {
-        Assert.Throws<InvalidOperationException>(() => BlitzRuntime.Current);
-    }
-
-    [Fact] public void Enter_sets_Current_until_disposed()
-    {
-        var r = Make();
-        using (BlitzRuntime.Enter(r))
-            Assert.Same(r, BlitzRuntime.Current);
-        Assert.Throws<InvalidOperationException>(() => BlitzRuntime.Current);
-    }
-
-    [Fact] public void Nested_Enter_throws_and_leaves_the_first_in_place()
-    {
-        var r = Make();
-        using (BlitzRuntime.Enter(r))
-        {
-            Assert.Throws<InvalidOperationException>(() => BlitzRuntime.Enter(Make()));
-            Assert.Same(r, BlitzRuntime.Current);
-        }
-        using (BlitzRuntime.Enter(Make())) { }
-    }
 }

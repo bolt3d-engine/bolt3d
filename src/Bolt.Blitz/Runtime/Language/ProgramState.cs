@@ -4,8 +4,8 @@ using System.Runtime.CompilerServices;
 namespace Bolt.Blitz;
 
 /// <summary>The static slots compiled code reads and writes. Plain static fields, read with <c>Expression.Field(null, ...)</c>:
-/// they cost nothing measurable, where <see cref="BlitzRuntime.Current"/> (an AsyncLocal) costs 5-8x per command call
-/// (docs/reports/m1-storage.md, Question 1). The price: one Blitz program runs at a time per process.</summary>
+/// they cost nothing measurable, where an AsyncLocal costs 5-8x per command call (docs/reports/m1-storage.md, Question 1).
+/// The price: one Blitz program runs at a time per process (<see cref="Runtime"/> is that one "running" check).</summary>
 static class ProgramState
 {
     /// <summary>The runtime of the running program, passed to commands that take one; null when none runs.</summary>
@@ -51,10 +51,10 @@ static class ProgramState
     internal static readonly MethodInfo PushReturnMethod = Method(nameof(PushReturn));
     internal static readonly MethodInfo PopReturnMethod = Method(nameof(PopReturn));
 
-    /// <summary>Empties the Gosub stack, for a new run.</summary>
+    /// <summary>Empties the Gosub stack, for a new run. The array is kept unless an earlier run grew it.</summary>
     internal static void ResetGosubs()
     {
-        returnSites = new int[InitialReturnSites];
+        if (returnSites.Length != InitialReturnSites) returnSites = new int[InitialReturnSites];
         gosubDepth = 0;
     }
 

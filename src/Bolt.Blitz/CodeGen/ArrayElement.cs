@@ -15,7 +15,7 @@ static class ArrayElement
     /// <summary>An element of a Dim array, readable and (through <see cref="Typed.Store"/>) writable.</summary>
     public static Typed Dim(Context c, ArraySymbol array, IReadOnlyList<Typed> subscripts, SourcePosition at)
     {
-        var converted = subscripts.Select(s => Conversions.To(s, TypeTag.Int, at)).ToList();
+        var converted = subscripts.Select(s => Conversions.To(s, TypeTag.Int, at, c)).ToList();
         var (need, order) = EvaluationOrder.Subscripts(converted, c.Debug);
         var (before, values) = Ordered(c, converted, order);
 
@@ -39,7 +39,7 @@ static class ArrayElement
     public static Typed Vector(Context c, Typed vector, Typed subscript, SourcePosition at)
     {
         if (vector.Type.Vector is not { } shape) throw new BlitzCompileException("Variable must be a Blitz array", at);
-        var index = Conversions.To(subscript, TypeTag.Int, at);
+        var index = Conversions.To(subscript, TypeTag.Int, at, c);
         var constant = index.Expression is ConstantExpression;
         if (index.Expression is ConstantExpression { Value: int k } && k >= shape.Length)
             throw new BlitzCompileException("Blitz array subscript out of range", at);
@@ -79,7 +79,7 @@ static class ArrayElement
         var storage = c.Storage;
         var elements = storage.Array(array);
         var code = new List<Ex> { Ex.Assign(elements, Ex.Call(BlitzArrays.EmptyMethod(element))) };
-        var n = sizes.Select(s => Conversions.To(s, TypeTag.Int, at).Expression).ToList();
+        var n = sizes.Select(s => Conversions.To(s, TypeTag.Int, at, c).Expression).ToList();
         Ex length = Ex.Add(n[0], Ex.Constant(1));
         for (var k = 1; k < n.Count; k++)
         {

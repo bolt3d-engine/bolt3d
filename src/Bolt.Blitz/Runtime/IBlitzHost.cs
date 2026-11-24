@@ -1,6 +1,13 @@
 namespace Bolt.Blitz;
 
-/// <summary>Everything a running Blitz program needs from the outside world.</summary>
+/// <summary>Everything a running Blitz program needs from the outside world. Every member is called on the program's
+/// thread while <see cref="BlitzProgram.Run"/> runs.
+///
+/// Controlling a run from the host: any member may throw <see cref="BlitzEndException"/> to end the program (the window
+/// was closed, say); Run then returns normally and calls <see cref="ProgramEnded"/> with false. To pause a program compiled
+/// in debug mode (Ctrl+Break), call <see cref="BlitzProgram.RequestPause"/> or <see cref="BlitzRuntime.RequestPause"/>
+/// from any thread; the options' <see cref="BlitzRunOptions.Debugger"/> is then called at the program's next statement.
+/// Any other exception a member throws leaves Run as itself.</summary>
 public interface IBlitzHost
 {
     void Write(string text);                 // no line end
@@ -28,5 +35,7 @@ public interface IBlitzHost
     int MouseYSpeed();
     int MouseZSpeed();
     void MoveMouse(int x, int y);
-    void ProgramEnded(bool byEnd);           // called once by Run when the program finishes; byEnd = the End statement
+    /// <summary>Called once by Run when the program finishes, however it finished; <paramref name="byEnd"/> is true only when
+    /// the End command (or the debugger's Quit) stopped it.</summary>
+    void ProgramEnded(bool byEnd);
 }

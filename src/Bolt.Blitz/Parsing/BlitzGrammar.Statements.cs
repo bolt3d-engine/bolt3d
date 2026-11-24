@@ -215,7 +215,8 @@ public sealed partial class BlitzGrammar
             Ex.IfThen(truth, Ex.Goto(loop)), Ex.Label(exit));
     }
 
-    /// <summary>RepeatNode::translate: loop: body; [Until's or Forever's id]; if not cond goto loop (Forever: goto loop); exit.</summary>
+    /// <summary>RepeatNode::translate: loop: body; [Until's id, or Forever's in debug mode]; if not cond goto loop (Forever:
+    /// goto loop); exit.</summary>
     static Ex RepeatCode(Ex body, Ex? until, Ex untilId, LabelTarget exit)
     {
         var loop = Ex.Label("repeat");
@@ -233,9 +234,9 @@ public sealed partial class BlitzGrammar
         if (counter.Type.Kind is not (BlitzKind.Int or BlitzKind.Float))
             throw new BlitzCompileException("index variable must be integer or real", p);
         var type = counter.Type;
-        var from = Conversions.To(start.Build(c), type, p);
-        var to = Conversions.To(limit.Build(c), type, p);
-        var by = Conversions.To(step?.Build(c) ?? new Typed(Ex.Constant(1), TypeTag.Int), type, p);
+        var from = Conversions.To(start.Build(c), type, p, c);
+        var to = Conversions.To(limit.Build(c), type, p, c);
+        var by = Conversions.To(step?.Build(c) ?? new Typed(Ex.Constant(1), TypeTag.Int), type, p, c);
         if (by.Expression is not ConstantExpression { Value: { } stepValue })
             throw new BlitzCompileException("Step value must be constant", p);
         var code = Loop(c, body, out var exit);
@@ -263,7 +264,7 @@ public sealed partial class BlitzGrammar
     {
         var selector = subject.Build(c);
         if (selector.Type.Kind == BlitzKind.Object) throw new BlitzCompileException("Select cannot be used with objects", p);
-        selector = Conversions.To(selector, selector.Type, p);
+        selector = Conversions.To(selector, selector.Type, p, c);
         var temporary = new Typed(c.Temporary(selector.Expression.Type), selector.Type);
 
         var tests = new List<Ex> { Ex.Assign(temporary.Expression, selector.Expression) };
@@ -274,7 +275,7 @@ public sealed partial class BlitzGrammar
             var label = Ex.Label("case");
             foreach (var value in values)
             {
-                var equal = Conversions.Binary("=", temporary, Conversions.To(value.Build(c), selector.Type, p), p, c.Temporary);
+                var equal = Conversions.Binary("=", temporary, Conversions.To(value.Build(c), selector.Type, p, c), p, c.Temporary);
                 tests.Add(Ex.IfThen(Conversions.Truth(equal, p), Ex.Goto(label)));
             }
             bodies.Add(Ex.Label(label));
@@ -518,7 +519,9 @@ public sealed partial class BlitzGrammar
             {
                 var code = Loop(c, body, out var exit);
                 var truth = cond is null ? null : Conversions.Truth(cond.Build(c), at);
-                return Typed.Statement(RepeatCode(code, truth, c.StatementAt(at), exit));
+                // Forever runs nothing that can fail: its id matters only to the debugger (stepping stops there).
+                var id = truth is null && !c.Debug ? Ex.Empty() : c.StatementAt(at);
+                return Typed.Statement(RepeatCode(code, truth, id, exit));
             }, children: body));
 
         var forEach = IfAhead(Kw("each"),

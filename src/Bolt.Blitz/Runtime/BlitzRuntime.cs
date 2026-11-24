@@ -3,10 +3,6 @@ namespace Bolt.Blitz;
 /// <summary>The state of one running Blitz program: its host, options and per-command-class state.</summary>
 public sealed class BlitzRuntime : IDisposable
 {
-    // AsyncLocal rather than a plain static so that programs running on different threads (parallel tests) do not collide,
-    // while threads the running program starts still see its runtime.
-    static readonly AsyncLocal<BlitzRuntime?> current = new();
-
     static int nextSlot;
 
     // The slot of T in every runtime's states array; the first use of T takes the next number.
@@ -77,29 +73,22 @@ public sealed class BlitzRuntime : IDisposable
         }
     }
 
+    // The number of the run this runtime serves (DebugState.Begin), 0 before it starts and after it ends.
+    volatile int run;
+
+    /// <summary>Set by <see cref="BlitzProgram.Run"/>: the run's number once it starts, 0 once it ends.</summary>
+    internal int Run
+    {
+        get => run;
+        set => run = value;
+    }
+
     /// <summary>Asks the running program to pause at its next statement, as Stop does (Ctrl+Break uses it). Thread-safe: may
     /// be called from any thread; the debugger is then called on the program's thread. Does nothing unless this runtime's
-    /// program runs, was compiled in debug mode and has a debugger.</summary>
+    /// run is in progress, was compiled in debug mode and has a debugger; a request that arrives after its run ended never
+    /// pauses a later run.</summary>
     public void RequestPause()
     {
-        if (ReferenceEquals(Volatile.Read(ref ProgramState.Runtime), this)) DebugState.RequestPause();
-    }
-
-    /// <summary>The running program's runtime.</summary>
-    public static BlitzRuntime Current =>
-        current.Value ?? throw new InvalidOperationException("No Blitz program is running.");
-
-    /// <summary>Makes <paramref name="runtime"/> the current one until the result is disposed; only one program runs at a time.</summary>
-    internal static IDisposable Enter(BlitzRuntime runtime)
-    {
-        if (current.Value is not null)
-            throw new InvalidOperationException("A Blitz program is already running.");
-        current.Value = runtime;
-        return new Scope();
-    }
-
-    sealed class Scope : IDisposable
-    {
-        public void Dispose() => current.Value = null;
+        if (run is var number and not 0) DebugState.RequestPause(number);
     }
 }

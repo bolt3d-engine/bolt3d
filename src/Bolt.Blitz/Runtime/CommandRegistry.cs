@@ -30,6 +30,8 @@ public sealed class CommandRegistry
                 if (attribute is null)
                     continue;
                 var where = $"{type.Name}.{method.Name}";
+                if (attribute.Name is { } given && string.IsNullOrWhiteSpace(given))
+                    throw new ArgumentException($"{where}: a command name cannot be blank.");
                 var command = Bind(method, attribute.Name ?? method.Name, where);
                 if (declaredBy.TryGetValue(command.Signature.Name, out var first))
                     throw new ArgumentException($"{where}: the command name '{command.Signature.Name}' is already used by {first}.");

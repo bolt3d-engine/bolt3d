@@ -5,7 +5,7 @@ public class BlitzRuntimeException : Exception
 {
     public BlitzRuntimeException(string blitzMessage) : base(blitzMessage) => BlitzMessage = blitzMessage;
 
-    /// <summary>A Blitz error standing for a CLR exception (e.g. "Object does not exist" for a NullReferenceException).</summary>
+    /// <summary>A Blitz error standing for a CLR exception ("Array index out of bounds" for the IndexOutOfRangeException of a release-mode Dim array).</summary>
     internal BlitzRuntimeException(string blitzMessage, Exception inner) : base(blitzMessage, inner) => BlitzMessage = blitzMessage;
 
     /// <summary>The text Blitz3D would show, e.g. "Array index out of bounds".</summary>

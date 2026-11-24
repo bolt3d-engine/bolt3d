@@ -89,7 +89,13 @@ public sealed class Context
     readonly ParameterExpression? callerStatement;
 
     ParameterExpression? ResultVariable =>
-        Function is null ? null : resultVariable ??= Temporary(ClrType(Normalize(Function.ReturnTag)));
+        Function is null ? null : resultVariable ??= Zeroed(Temporary(ClrType(Normalize(Function.ReturnTag))));
+
+    ParameterExpression Zeroed(ParameterExpression variable)
+    {
+        zeroed.Add(variable);
+        return variable;
+    }
 
     /// <summary>The function this scope compiles (null for the main program, or for a scope made without one).</summary>
     internal FunctionSymbol? Function { get; }
@@ -202,6 +208,7 @@ public sealed class Context
         var slot = Ex.Variable(ClrType(symbol.Tag), symbol.Name);
         slots[symbol] = slot;
         lambdaVariables.Add(slot);
+        zeroed.Add(slot);
         if (symbol.Tag.Vector is { } vector) vectorLocals[slot] = vector;
         return symbol;
     }
@@ -224,7 +231,7 @@ public sealed class Context
     {
         CheckTag(element, position);
         const string notConstant = "Blitz array sizes must be constant";
-        var value = Conversions.To(size.Build(ForConstantExpression(notConstant)), TypeTag.Int, position);
+        var value = Conversions.To(size.Build(ForConstantExpression(notConstant)), TypeTag.Int, position, this);
         if (value.Expression is not ConstantExpression { Value: int n }) throw new BlitzCompileException(notConstant, position);
         if (n < 0) throw new BlitzCompileException("Blitz array sizes must not be negative", position);
         return TypeTag.VectorOf(Normalize(element), n + 1);
@@ -313,6 +320,14 @@ public sealed class Context
 
     /// <summary>Every variable of this scope's lambda except its parameters: locals and temporaries, in the order made.</summary>
     internal IReadOnlyList<ParameterExpression> LambdaVariables => lambdaVariables;
+
+    // Per scope: the variables whose value is read before the code writes it, so the lambda sets them on entry: the Blitz
+    // locals and a function's result. A hidden temporary is always written before it is read.
+    readonly List<ParameterExpression> zeroed = [];
+
+    /// <summary>The variables the lambda sets to their <see cref="InitialValue"/> on entry: its Blitz locals (not its
+    /// parameters) and a function's result variable.</summary>
+    internal IReadOnlyList<ParameterExpression> ZeroedVariables => zeroed;
 
     /// <summary>The parameters of this scope's lambda, in order.</summary>
     internal IReadOnlyList<ParameterExpression> Parameters => parameters;
@@ -452,6 +467,9 @@ public sealed class Context
         program.commandsMissing.Add(name.ToLowerInvariant());
         return null;
     }
+
+    /// <summary>Whether the command has an implementation (nothing is recorded).</summary>
+    internal bool HasImplementation(string name) => program.implementations?.TryGet(name, out _) == true;
 
     /// <summary>The commands the program calls that have no implementation.</summary>
     internal IReadOnlyCollection<string> CommandsMissing => program.commandsMissing;

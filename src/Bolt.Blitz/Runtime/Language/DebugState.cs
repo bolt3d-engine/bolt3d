@@ -21,7 +21,7 @@ sealed class DebuggerFailure(Exception inner) : Exception("The debugger failed",
 
 /// <summary>The debugger's side of a running program (one runs at a time per process, like <see cref="ProgramState"/>).
 ///
-/// In debug mode every statement, after storing its id, calls <see cref="PauseRequested"/>: a read of a volatile field
+/// In debug mode every statement, after storing its id, calls <see cref="PauseRequested"/>: a volatile read of a field
 /// through a C# helper, because a plain static field read from a tree can be hoisted out of a loop by the JIT, and a
 /// request from another thread would then never be seen (docs/reports/expression-tree-spike.md Finding 8). Only when it
 /// is set does the statement ask <see cref="Pausing"/> (is there a debugger, is the call depth one that stepping stops
@@ -33,8 +33,15 @@ sealed class DebuggerFailure(Exception inner) : Exception("The debugger failed",
 /// (<see cref="Finish"/>); until then the stack still describes the place of the error.</summary>
 static class DebugState
 {
-    // Set: some statement should ask Pausing. Written by any thread (RequestPause), read by the program's.
-    static volatile int pauseRequested;
+    // Not 0: some statement should ask Pausing. The value names the run the request is for: -run for a request from
+    // RequestPause (pause at any depth), +run for stepping (pause up to stepLevel). Written by any thread, read by the
+    // program's; a request for another run (one that ended before the request was written) is dropped by Pausing.
+    // Always accessed through Volatile or Interlocked.
+    static int pauseRequested;
+
+    // The number of the run in progress (0 between runs); each Begin takes the next one.
+    static volatile int currentRun;
+    static int runs;
 
     // While pauseRequested is set, the program pauses only at a call depth up to this (StepOver: the depth it was at).
     static volatile int stepLevel = int.MaxValue;
@@ -56,45 +63,59 @@ static class DebugState
     internal static readonly MethodInfo EnterMethod = Method(nameof(Enter));
     internal static readonly MethodInfo LeaveMethod = Method(nameof(Leave));
 
-    /// <summary>Starts a run: no pause pending, the main program alone on the stack.</summary>
-    internal static void Begin(DebugTables programTables, IBlitzDebugger? programDebugger)
+    /// <summary>Starts a run: no pause pending, the main program alone on the stack. Returns the run's number (never 0),
+    /// which <see cref="RequestPause"/> takes.</summary>
+    internal static int Begin(DebugTables programTables, IBlitzDebugger? programDebugger)
     {
         tables = programTables;
         debugger = programDebugger;
         depth = 0;
-        frames = new long[InitialFrames];
+        if (frames.Length != InitialFrames) frames = new long[InitialFrames];
         stepLevel = int.MaxValue;
-        pauseRequested = 0;
+        Volatile.Write(ref pauseRequested, 0);
+        var run = ++runs == 0 ? ++runs : runs;
+        currentRun = run;
+        return run;
     }
 
     /// <summary>Ends a run, however it ended.</summary>
     internal static void Finish()
     {
-        pauseRequested = 0;
+        currentRun = 0;
+        Volatile.Write(ref pauseRequested, 0);
         stepLevel = int.MaxValue;
         debugger = null;
         tables = null;
         depth = 0;
     }
 
-    /// <summary>Pause at the next statement, at any depth (Stop, Ctrl+Break). Thread-safe.</summary>
-    internal static void RequestPause()
+    /// <summary>Pause run <paramref name="run"/> at its next statement, at any depth (Stop, Ctrl+Break). Thread-safe. A
+    /// request for a run that is not in progress does nothing, also when it is written just after its run ended
+    /// (<see cref="Pausing"/> drops it then).</summary>
+    internal static void RequestPause(int run)
     {
-        stepLevel = int.MaxValue;
-        pauseRequested = 1;
+        if (run != 0 && run == currentRun) Volatile.Write(ref pauseRequested, -run);
     }
 
     /// <summary>The per-statement check: one volatile read.</summary>
-    internal static bool PauseRequested() => pauseRequested != 0;
+    internal static bool PauseRequested() => Volatile.Read(ref pauseRequested) != 0;
 
-    /// <summary>A pause is requested: whether this statement pauses. Without a debugger the request is dropped; while
-    /// stepping over, a deeper statement runs on (and the request stays).</summary>
+    /// <summary>A pause is requested: whether this statement pauses. A request for another run, or any request without a
+    /// debugger, is dropped; a request from <see cref="RequestPause"/> pauses at any depth; while stepping over, a deeper
+    /// statement runs on (and the request stays).</summary>
     internal static bool Pausing()
     {
-        if (debugger is null)
+        var request = Volatile.Read(ref pauseRequested);
+        var run = currentRun;
+        if (debugger is null || run == 0 || (request != run && request != -run))
         {
-            pauseRequested = 0;
+            Interlocked.CompareExchange(ref pauseRequested, 0, request);
             return false;
+        }
+        if (request == -run)
+        {
+            stepLevel = int.MaxValue;
+            Volatile.Write(ref pauseRequested, run);
         }
         return depth <= stepLevel;
     }
@@ -112,23 +133,23 @@ static class DebugState
         var current = debugger;
         var table = tables;
         if (current is null || table is null) return;
-        pauseRequested = 0;
+        Volatile.Write(ref pauseRequested, 0);
         var names = table.Locals[scope];
         var pause = new DebugPause(Position(table, ProgramState.Statement), Stack(),
             names.Select((local, k) => new DebugVariable(local.Name, local.Tag, locals[k])).ToArray(),
             table.Globals.Select(g => new DebugVariable(g.Name, g.Tag, g.Field.GetValue(ProgramState.Program))).ToArray());
         DebugAction action;
         try { action = current.Paused(pause); }
-        catch (Exception e) { throw new DebuggerFailure(e); }
+        catch (Exception e) when (e is not BlitzEndException) { throw new DebuggerFailure(e); }
         switch (action)
         {
             case DebugAction.Step:
                 stepLevel = int.MaxValue;
-                pauseRequested = 1;
+                Volatile.Write(ref pauseRequested, currentRun);
                 break;
             case DebugAction.StepOver:
                 stepLevel = depth;
-                pauseRequested = 1;
+                Volatile.Write(ref pauseRequested, currentRun);
                 break;
             case DebugAction.Quit:
                 throw new BlitzEndSignal();

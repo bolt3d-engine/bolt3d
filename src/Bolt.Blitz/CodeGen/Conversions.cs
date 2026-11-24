@@ -41,16 +41,21 @@ static class Conversions
     /// <summary>Converts to <paramref name="target"/>: int, float and string convert to each other; an object only to its
     /// own type, and Null to any object type (type.cpp canCastTo). Anything else is the compile error "Illegal type
     /// conversion". Null converted to an object type is a null of that type's class in <paramref name="program"/>, which
-    /// such a conversion therefore needs.</summary>
-    public static Typed To(Typed value, TypeTag target, SourcePosition at, Context? program = null)
+    /// is why every caller passes its context.</summary>
+    public static Typed To(Typed value, TypeTag target, SourcePosition at, Context program)
+    {
+        if (value.Type == target && target.Kind != BlitzKind.Unspecified) return value;
+        if (BlitzType.IsNull(value.Type) && target.Kind == BlitzKind.Object)
+            return new Typed(Ex.Constant(null, program.ClrType(target)), target);
+        return Basic(value, target, at);
+    }
+
+    /// <summary><see cref="To"/> for a target that is not an object type (an operator's operands, a condition), which
+    /// needs no program.</summary>
+    static Typed Basic(Typed value, TypeTag target, SourcePosition at)
     {
         var from = value.Type;
         if (from == target && from.Kind != BlitzKind.Unspecified) return value;
-        if (BlitzType.IsNull(from) && target.Kind == BlitzKind.Object)
-        {
-            if (program is null) throw new InvalidOperationException("internal: Null converted to an object type needs the program");
-            return new Typed(Ex.Constant(null, program.ClrType(target)), target);
-        }
         if (!IsNumberOrString(from) || !IsNumberOrString(target)) throw new BlitzCompileException(IllegalConversion, at);
 
         if (value.Expression is ConstantExpression { Value: { } constant })
@@ -79,12 +84,24 @@ static class Conversions
         _ => value,
     };
 
-    /// <summary>A condition for If, While, Until and the like: the value converted to int, true when not 0.</summary>
+    /// <summary>A condition for If, While, Until and the like: the value converted to int, true when not 0. A comparison
+    /// (whose int form is test ? 1 : 0, possibly after the store of an operand) gives its boolean test directly, so the
+    /// condition does not turn it into 1 or 0 and back; the operands still run once, in the same order.</summary>
     public static Expression Truth(Typed value, SourcePosition at)
     {
-        var i = To(value, TypeTag.Int, at).Expression;
-        return i is ConstantExpression { Value: int n } ? Ex.Constant(n != 0) : Ex.NotEqual(i, Ex.Constant(0));
+        var i = Basic(value, TypeTag.Int, at).Expression;
+        if (i is ConstantExpression { Value: int n }) return Ex.Constant(n != 0);
+        return BooleanOf(i) ?? Ex.NotEqual(i, Ex.Constant(0));
     }
+
+    /// <summary>The boolean test of a comparison's int form (<see cref="Bool"/>), also as the last expression of a block
+    /// without variables (an operand stored first); null for anything else.</summary>
+    static Expression? BooleanOf(Expression e) => e switch
+    {
+        ConditionalExpression { IfTrue: ConstantExpression { Value: 1 }, IfFalse: ConstantExpression { Value: 0 } } c => c.Test,
+        BlockExpression { Variables.Count: 0 } b when BooleanOf(b.Result) is { } test => Ex.Block(b.Expressions.SkipLast(1).Append(test)),
+        _ => null,
+    };
 
     // ----- binary operators -----
 
@@ -98,8 +115,8 @@ static class Conversions
         if (IsNumberOrString(left.Type) && IsNumberOrString(right.Type))
         {
             kind = OperandKind(op, left.Type, right.Type);
-            a = To(left, new TypeTag(kind.Value), at);
-            b = To(right, new TypeTag(kind.Value), at);
+            a = Basic(left, new TypeTag(kind.Value), at);
+            b = Basic(right, new TypeTag(kind.Value), at);
         }
         var (need, rightFirst) = EvaluationOrder.Plan(op, kind, a, b);
 
@@ -148,8 +165,8 @@ static class Conversions
         var kind = OperandKind(op, left.Type, right.Type);
         if (kind == BlitzKind.String && op != "+") throw new BlitzCompileException("Operator cannot be applied to strings", at);
         var type = new TypeTag(kind);
-        var a = To(left, type, at).Expression;
-        var b = To(right, type, at).Expression;
+        var a = Basic(left, type, at).Expression;
+        var b = Basic(right, type, at).Expression;
 
         var rc = b as ConstantExpression;
         if (op is "/" or "mod" && (rc?.Value is int id && id == 0 || rc?.Value is float fd && fd == 0))
@@ -232,8 +249,8 @@ static class Conversions
 
         var kind = OperandKind(op, left.Type, right.Type);
         var type = new TypeTag(kind);
-        var a = To(left, type, at).Expression;
-        var b = To(right, type, at).Expression;
+        var a = Basic(left, type, at).Expression;
+        var b = Basic(right, type, at).Expression;
         if (a is ConstantExpression lc && b is ConstantExpression rc)
             return Constant(FoldRelation(op, lc.Value!, rc.Value!) ? 1 : 0);
 
@@ -302,8 +319,8 @@ static class Conversions
     /// five bits, as the x86 shift instructions do.</summary>
     static Typed Bitwise(string op, Typed left, Typed right, SourcePosition at)
     {
-        var a = To(left, TypeTag.Int, at).Expression;
-        var b = To(right, TypeTag.Int, at).Expression;
+        var a = Basic(left, TypeTag.Int, at).Expression;
+        var b = Basic(right, TypeTag.Int, at).Expression;
         if (a is ConstantExpression { Value: int x } && b is ConstantExpression { Value: int y })
             return Constant(op switch
             {
@@ -353,11 +370,11 @@ static class Conversions
             case "not":
                 return Code("=", operand, Constant(0), at);
             case "int":
-                return To(operand, TypeTag.Int, at);
+                return Basic(operand, TypeTag.Int, at);
             case "float":
-                return To(operand, TypeTag.Float, at);
+                return Basic(operand, TypeTag.Float, at);
             case "str":
-                return To(operand, TypeTag.String, at);
+                return Basic(operand, TypeTag.String, at);
             case "neg" or "pos" or "abs" or "sgn":
                 break;
             default:

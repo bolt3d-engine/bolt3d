@@ -62,9 +62,10 @@ static class ProgramCompiler
         return lambda.Compile();
     }
 
-    /// <summary>Every variable starts as 0, "" (a Blitz string is never null) or Null; a local Blitz array as new elements.</summary>
+    /// <summary>Every Blitz local (and a function's result) starts as 0, "" (a Blitz string is never null) or Null; a local
+    /// Blitz array as new elements. Hidden temporaries are written before they are read, so they are not set here.</summary>
     static IEnumerable<Expression> Initialise(Context scope) =>
-        scope.LambdaVariables.Select(variable => (Expression)Ex.Assign(variable, scope.InitialValue(variable)));
+        scope.ZeroedVariables.Select(variable => (Expression)Ex.Assign(variable, scope.InitialValue(variable)));
 
     /// <summary>The main program's Return, which is also its end (prognode.cpp: Blitz3D calls the main program as a
     /// subroutine and ends its statements with ret, so reaching the end inside a Gosub returns from that Gosub): pop the

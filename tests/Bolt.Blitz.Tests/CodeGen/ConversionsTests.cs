@@ -9,6 +9,9 @@ public class ConversionsTests
 {
     static readonly SourcePosition At = new("m.bb", 3, 5);
 
+    /// <summary>The program every conversion is made in (Conversions.To requires one).</summary>
+    static readonly Context Program = new(CommandTable.Blitz3D);
+
     /// <summary>The operands here are variables and constants, which never need storing.</summary>
     static ParameterExpression NoTemporaries(Type type) => throw new InvalidOperationException("no temporary expected");
 
@@ -53,7 +56,7 @@ public class ConversionsTests
 
     /// <summary>The value as Print shows it.</summary>
     static string Printed(Typed result, params (ParameterExpression, object?)[] args) =>
-        (string)Eval(Conversions.To(result, TypeTag.String, At).Expression, args)!;
+        (string)Eval(Conversions.To(result, TypeTag.String, At, Program).Expression, args)!;
 
     static string RunBinary(string op, object left, object right)
     {
@@ -526,10 +529,10 @@ public class ConversionsTests
     public void To(object value, char target, object expected)
     {
         var v = Var(TypeOf(value), value);
-        var result = Conversions.To(v.Typed, Tag(target), At);
+        var result = Conversions.To(v.Typed, Tag(target), At, Program);
         Assert.Equal(Tag(target), result.Type);
         Assert.Equal(expected, Eval(result.Expression, v.Arg));
-        var folded = Conversions.To(Const(value), Tag(target), At);
+        var folded = Conversions.To(Const(value), Tag(target), At, Program);
         Assert.IsAssignableFrom<ConstantExpression>(folded.Expression);
         Assert.Equal(expected, ((ConstantExpression)folded.Expression).Value);
     }
@@ -538,7 +541,7 @@ public class ConversionsTests
     {
         var statement = Typed.Statement(Expression.Empty());
         Assert.Equal(BlitzKind.Unspecified, statement.Type.Kind);
-        Assert.Equal("Illegal type conversion", CompileError(() => Conversions.To(statement, TypeTag.Int, At)).Text);
+        Assert.Equal("Illegal type conversion", CompileError(() => Conversions.To(statement, TypeTag.Int, At, Program)).Text);
         Assert.Equal("Illegal type conversion", CompileError(() => Conversions.Binary("+", statement, Const(1), At, NoTemporaries)).Text);
     }
 
@@ -623,11 +626,11 @@ public class ConversionsTests
         Assert.Equal(text, CompileError(() => Conversions.Binary("=", ThingVar().Typed, Const(1), At, NoTemporaries)).Text);
         Assert.Equal(text, CompileError(() => Conversions.Binary("=", Const("a"), ThingVar().Typed, At, NoTemporaries)).Text);
         Assert.Equal(text, CompileError(() => Conversions.Binary("=", ThingVar().Typed, other, At, NoTemporaries)).Text);
-        Assert.Equal(text, CompileError(() => Conversions.To(ThingVar().Typed, TypeTag.Int, At)).Text);
-        Assert.Equal(text, CompileError(() => Conversions.To(ThingVar().Typed, TypeTag.String, At)).Text);
-        Assert.Equal(text, CompileError(() => Conversions.To(ThingVar().Typed, TypeTag.Object("other"), At)).Text);
-        Assert.Equal(text, CompileError(() => Conversions.To(Null, TypeTag.String, At)).Text);
-        Assert.Equal(text, CompileError(() => Conversions.To(Const(0), TypeTag.Object("thing"), At)).Text);
+        Assert.Equal(text, CompileError(() => Conversions.To(ThingVar().Typed, TypeTag.Int, At, Program)).Text);
+        Assert.Equal(text, CompileError(() => Conversions.To(ThingVar().Typed, TypeTag.String, At, Program)).Text);
+        Assert.Equal(text, CompileError(() => Conversions.To(ThingVar().Typed, TypeTag.Object("other"), At, Program)).Text);
+        Assert.Equal(text, CompileError(() => Conversions.To(Null, TypeTag.String, At, Program)).Text);
+        Assert.Equal(text, CompileError(() => Conversions.To(Const(0), TypeTag.Object("thing"), At, Program)).Text);
         Assert.Equal(text, CompileError(() => Conversions.Binary("and", ThingVar().Typed, Const(1), At, NoTemporaries)).Text);
         Assert.Equal(text, CompileError(() => Conversions.Unary("not", ThingVar().Typed, At)).Text);
     }
@@ -635,14 +638,13 @@ public class ConversionsTests
     [Fact] public void Null_and_the_same_type_convert_to_an_object_type()
     {
         var t = ThingVar();
-        Assert.Equal(t.Typed, Conversions.To(t.Typed, TypeTag.Object("thing"), At));
+        Assert.Equal(t.Typed, Conversions.To(t.Typed, TypeTag.Object("thing"), At, Program));
         var program = new Context(CommandTable.Blitz3D);
         program.DeclareType(new TypeSymbol("thing", []), At);
         var converted = Conversions.To(Null, TypeTag.Object("thing"), At, program);
         Assert.Equal(TypeTag.Object("thing"), converted.Type);
         Assert.Equal(program.ClrType(TypeTag.Object("thing")), converted.Expression.Type); // typed: no caller casts
         Assert.Null(Eval(converted.Expression));
-        Assert.Throws<InvalidOperationException>(() => Conversions.To(Null, TypeTag.Object("thing"), At));
     }
 
     [Fact] public void Unknown_operator_is_a_programming_error()

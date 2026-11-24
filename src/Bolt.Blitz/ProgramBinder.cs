@@ -134,7 +134,7 @@ public static class ProgramBinder
         if (constant.Tag.Kind == BlitzKind.Object)
             throw new BlitzCompileException($"Type \"{constant.Tag.TypeName}\" not found", position);
         var tag = constant.Tag.Kind != BlitzKind.Unspecified ? constant.Tag : TypeTag.Int;
-        var value = Conversions.To(constant.Value.Build(main.ForConstantExpression(notConstant)), tag, position);
+        var value = Conversions.To(constant.Value.Build(main.ForConstantExpression(notConstant)), tag, position, main);
         return value.Expression is ConstantExpression { Value: { } folded }
             ? (tag, folded)
             : throw new BlitzCompileException(notConstant, constant.Value.Position);

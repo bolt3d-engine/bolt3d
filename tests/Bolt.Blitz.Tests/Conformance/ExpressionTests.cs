@@ -268,10 +268,10 @@ public class ExpressionTests
         Assert.Equal("a1\nb2\n12\n", RunWithCommands("Print Join2(Input(\"a\"), Input(\"b\"))", "1\n2\n"));
     }
 
+    // Only the CLR's IndexOutOfRangeException (release-mode Dim arrays) is a Blitz error; others leave Run as themselves
+    // (tests/Bolt.Blitz.Tests/Final/RunControlTests.cs).
     [Theory]
-    [InlineData(1, "m.bb(2): Object does not exist")]
     [InlineData(2, "m.bb(2): Array index out of bounds")]
-    [InlineData(3, "m.bb(2): Integer divide by zero")]
     public void Clr_errors_become_Blitz_runtime_errors_at_the_statement(int kind, string message) =>
         Assert.Equal(message, Assert.Throws<BlitzRuntimeException>(() => RunWithCommands($"Print 1\nCrash {kind}")).Message);
 

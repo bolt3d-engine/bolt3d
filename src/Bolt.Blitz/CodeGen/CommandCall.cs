@@ -17,8 +17,10 @@ static class CommandCall
     {
         var parameters = signature.Parameters;
         if (arguments.Count > parameters.Count) throw new BlitzCompileException("Too many parameters", at);
-        // Stop is the debugger's: code generation, not a runtime call.
-        if (string.Equals(signature.Name, "Stop", StringComparison.OrdinalIgnoreCase)) return context.Stop();
+        // Blitz3D's Stop is the debugger's: code generation, not a runtime call. A command named Stop that the options
+        // supply is an ordinary command.
+        if (string.Equals(signature.Name, "Stop", StringComparison.OrdinalIgnoreCase) && !context.HasImplementation(signature.Name))
+            return context.Stop();
         var implementation = context.Implementation(signature.Name);
 
         var values = new List<Typed>();
@@ -26,7 +28,7 @@ static class CommandCall
         {
             if (k < arguments.Count)
             {
-                values.Add(Conversions.To(arguments[k], parameters[k].Tag, at));
+                values.Add(Conversions.To(arguments[k], parameters[k].Tag, at, context));
                 continue;
             }
             var omitted = implementation is null ? null : Default(implementation, k);

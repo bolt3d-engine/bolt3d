@@ -50,14 +50,21 @@ public sealed class BlitzProgram
         return new BlitzProgram(options, compiled, bound.CommandsUsed, bound.Program.CommandsMissing.ToList());
     }
 
+    // The runtime of this program's run in progress, for RequestPause; null when it is not running.
+    BlitzRuntime? running;
+
     /// <summary>Runs the program on the options' host (a <see cref="ConsoleHost"/> when none) until it ends. Every run
     /// starts clean: globals 0, 0.0 or "", no Gosub pending; the code itself was compiled once, when loaded. A runtime
-    /// error is thrown as <see cref="BlitzRuntimeException"/> with the file and line of the failing statement. The host's
-    /// ProgramEnded is called once (with true when the End command stopped the program), also after an error, and then the run's <see cref="BlitzRuntime"/> is disposed (open
-    /// files and handles are released); neither replaces the program's own error. Only one Blitz program runs at a time
-    /// per process; running a second while one runs throws <see cref="InvalidOperationException"/>. In debug mode the
-    /// options' <see cref="BlitzRunOptions.Debugger"/> is called when the program pauses; an exception it throws ends the
-    /// run like an error and leaves Run as itself. Every run starts unpaused.</summary>
+    /// error is thrown as <see cref="BlitzRuntimeException"/> with the file and line of the failing statement; any other
+    /// exception (a bug in a command or in the host) leaves Run as itself. The host's ProgramEnded is called once: with
+    /// true when the End command stopped the program, with false when it ran to its end, failed, or the host ended it by
+    /// throwing <see cref="BlitzEndException"/>; then the run's <see cref="BlitzRuntime"/> is disposed (open files and
+    /// handles are released); neither replaces the program's own error. Only one Blitz program runs at a time per process;
+    /// running a second while one runs throws <see cref="InvalidOperationException"/> (the process-wide slot is released
+    /// before ProgramEnded is called, so the host may start another run from there). In debug mode the options'
+    /// <see cref="BlitzRunOptions.Debugger"/> is called when the program pauses; an exception it throws ends the run like
+    /// an error and leaves Run as itself (except <see cref="BlitzEndException"/>, which ends it as the host would). Every
+    /// run starts unpaused.</summary>
     public void Run()
     {
         var host = options.Host ?? new ConsoleHost();
@@ -74,14 +81,18 @@ public sealed class BlitzProgram
             ProgramState.Statement = -1;
             ProgramState.ResetGosubs();
             ProgramState.Program = compiled.NewProgram();
-            DebugState.Begin(compiled.DebugTables, compiled.Debug ? options.Debugger : null);
-            using (BlitzRuntime.Enter(runtime))
-                compiled.Main();
+            runtime.Run = DebugState.Begin(compiled.DebugTables, compiled.Debug ? options.Debugger : null);
+            Volatile.Write(ref running, runtime);
+            compiled.Main();
             failed = false;
         }
         catch (BlitzEndSignal)
         {
             byEnd = true;
+            failed = false;
+        }
+        catch (BlitzEndException)
+        {
             failed = false;
         }
         catch (DebuggerFailure f)
@@ -94,18 +105,28 @@ public sealed class BlitzProgram
             e.BlitzStack = CurrentStack();
             throw;
         }
-        catch (Exception e) when (BlitzMessage(e) is { } message)
+        catch (IndexOutOfRangeException e)
         {
-            throw new BlitzRuntimeException(message, e) { Position = CurrentPosition(), BlitzStack = CurrentStack() };
+            // Release mode leaves the bounds check of a Dim array to the CLR; compiled code raises nothing else of the CLR's.
+            throw new BlitzRuntimeException("Array index out of bounds", e) { Position = CurrentPosition(), BlitzStack = CurrentStack() };
         }
         finally
         {
+            Volatile.Write(ref running, null);
+            runtime.Run = 0;
             DebugState.Finish();
             ProgramState.Program = null;
-            ProgramState.Runtime = null;
             ProgramState.ResetGosubs();
+            Volatile.Write(ref ProgramState.Runtime, null); // the last write: from here another run may start
             End(host, runtime, failed, byEnd);
         }
+    }
+
+    /// <summary>Asks the running program to pause at its next statement (as <see cref="BlitzRuntime.RequestPause"/>).
+    /// Thread-safe. Does nothing when the program is not running, was compiled in release mode, or has no debugger.</summary>
+    public void RequestPause()
+    {
+        if (compiled.Debug) Volatile.Read(ref running)?.RequestPause();
     }
 
     /// <summary>The Blitz call stack at an error: debug mode keeps one, release mode none.</summary>
@@ -116,6 +137,7 @@ public sealed class BlitzProgram
     static void End(IBlitzHost host, BlitzRuntime runtime, bool failed, bool byEnd)
     {
         try { host.ProgramEnded(byEnd); }
+        catch (BlitzEndException) { } // the program has ended already
         catch when (failed) { }
         finally
         {
@@ -123,16 +145,6 @@ public sealed class BlitzProgram
             catch when (failed) { }
         }
     }
-
-    /// <summary>What Blitz3D reports for the CLR errors compiled code and commands can raise.</summary>
-    static string? BlitzMessage(Exception e) => e switch
-    {
-        NullReferenceException => "Object does not exist",
-        IndexOutOfRangeException => "Array index out of bounds",
-        DivideByZeroException => "Integer divide by zero",
-        OverflowException => "Unknown runtime exception", // what Blitz3D reports for the overflow fault of int.MinValue / -1
-        _ => null,
-    };
 
     SourcePosition? CurrentPosition()
     {

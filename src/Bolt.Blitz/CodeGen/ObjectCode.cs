@@ -30,7 +30,7 @@ static class ObjectCode
     /// <summary>ObjectCastNode: <c>Object.T handle</c>, the object with that handle if it is a T, else Null.</summary>
     public static Typed FromHandle(Context c, string typeName, Typed handle, SourcePosition at)
     {
-        var h = Conversions.To(handle, TypeTag.Int, at);
+        var h = Conversions.To(handle, TypeTag.Int, at, c);
         var type = c.ResolveType(typeName, at, "custom type name not found");
         var tag = TypeTag.Object(type.Name);
         var (need, _) = EvaluationOrder.Order([h, new Typed(Ex.Constant(0), TypeTag.Int)]);

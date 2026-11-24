@@ -12,10 +12,10 @@ public sealed class TestHost : IBlitzHost
     int emptyPolls;
     int mouseX, mouseY;
 
-    /// <param name="input">Lines answered to Input, in order.</param>
+    /// <param name="input">Lines answered to Input, in order (separated by "\n" or "\r\n").</param>
     public TestHost(string input = "")
     {
-        var lines = input.Length == 0 ? [] : input.Split('\n').AsEnumerable();
+        var lines = input.Length == 0 ? [] : input.Split('\n').Select(line => line.TrimEnd('\r'));
         if (input.EndsWith('\n'))
             lines = lines.SkipLast(1);
         this.input = new Queue<string>(lines);
@@ -60,9 +60,9 @@ public sealed class TestHost : IBlitzHost
 
     public string ReadLine(string prompt)
     {
+        Output.Write(prompt); // as a console shows it, also when the script has no answer left
         if (!input.TryDequeue(out var line))
             throw NothingLeft();
-        Output.Write(prompt);
         Output.WriteLine(line);
         return line;
     }
