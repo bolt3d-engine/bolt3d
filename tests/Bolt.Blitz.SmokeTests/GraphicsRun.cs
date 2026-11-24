@@ -54,6 +54,11 @@ static class GraphicsRun
     public static (WindowHost Host, string Output) RunWithOptions(Action<BlitzRunOptions> configure, string source, params Type[] commands) =>
         Run(source, configure, null, commands);
 
+    /// <summary><see cref="Run(string, Action{WindowHost}?, Type[])"/> with run options set by <paramref name="configure"/>
+    /// (a working directory, say) and the host set up by <paramref name="setup"/>.</summary>
+    public static (WindowHost Host, string Output) RunWith(string source, Action<BlitzRunOptions>? configure, Action<WindowHost>? setup) =>
+        Run(source, configure, setup, []);
+
     static (WindowHost Host, string Output) Run(string source, Action<BlitzRunOptions>? configure, Action<WindowHost>? setup, Type[] commands)
     {
         WindowHost? host = null;
