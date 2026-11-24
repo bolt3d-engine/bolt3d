@@ -185,6 +185,16 @@ public sealed class TextTests(ITestOutputHelper log)
         return File.ReadAllText(path).ReplaceLineEndings("\n");
     }
 
+    /// <summary>Runs the program and asserts its output equals Blitz3D's as recorded in Text/<paramref name="name"/>.txt
+    /// (and, with BOLT_ORACLE=1, the live oracle's); returns it.</summary>
+    static string Expect(string name, string source, [CallerFilePath] string thisFile = "")
+    {
+        var expected = Recorded(name, source, thisFile);
+        var output = GraphicsRun.Output(source);
+        Assert.Equal(expected, output);
+        return output;
+    }
+
     // ----- Print, Write, Locate -----
 
     /// <summary>30 Prints on the 400x300 default display with a blue cls colour: the first scroll is 12 pixels, then 13 a
@@ -193,7 +203,7 @@ public sealed class TextTests(ITestOutputHelper log)
     [Fact]
     public void Print_scrolls_by_the_overflow_and_fills_the_strip_with_the_cls_colour()
     {
-        var output = GraphicsRun.Output(Program("""
+        var output = Expect("scroll", Program("""
             ClsColor 0,0,255
             For i = 1 To 30
                 Print "Line " + i
@@ -217,7 +227,7 @@ public sealed class TextTests(ITestOutputHelper log)
     [Fact]
     public void Write_continues_the_line_and_Print_ends_it()
     {
-        GraphicsRun.Output(Program("""
+        Expect("writeprint", Program("""
             Locate 100,50 : Write "a" : Print "b" : Print "c"
             Box 100, 50, 8, 13
             Box 108, 50, 8, 13
@@ -232,7 +242,7 @@ public sealed class TextTests(ITestOutputHelper log)
     [Fact]
     public void Print_ignores_origin_and_viewport()
     {
-        var output = GraphicsRun.Output(Program("""
+        var output = Expect("printorigin", Program("""
             Graphics 200,100,0,2
             SetBuffer BackBuffer()
             Origin 50,40 : Viewport 150,80,10,10
@@ -251,10 +261,11 @@ public sealed class TextTests(ITestOutputHelper log)
     [Fact]
     public void Text_centres_and_draws_the_default_font_exactly()
     {
-        GraphicsRun.Output(Program("""
+        Expect("textcentre", Program("""
             Graphics 200,100,0,2
             SetBuffer BackBuffer()
             Text 100,50,"Hello",1,1
+
             Box 60,30,80,40
             Dump 78,42,44,15
             Cls
@@ -322,7 +333,7 @@ public sealed class TextTests(ITestOutputHelper log)
             h = LoadFont("Arial",30) : SetFont h : SetBuffer BackBuffer() : Print FontHeight()
             End
             """);
-        Assert.Equal("24\n13\n13\n30\n", output);
+        Assert.Equal("24\n13\n13\n28\n", output);   // Arial asked for 30 is 28 high (GDI's VDMX line, as Blitz3D 1.98)
     }
 
     [Fact]
@@ -345,7 +356,8 @@ public sealed class TextTests(ITestOutputHelper log)
             """;
         var (_, output) = GraphicsRun.Run(source);
         Assert.Contains("edge", output);
-        Assert.EndsWith($"{BlitzFont.MaxHeight}\n", output);
+        var last = output.TrimEnd('\n').Split('\n')[^1];   // "edge" (Write, no line end) then the height
+        Assert.InRange(int.Parse(last.Replace("edge", "")), BlitzFont.MaxHeight - 5, BlitzFont.MaxHeight);
     }
 
     // ----- Input -----
@@ -403,6 +415,180 @@ public sealed class TextTests(ITestOutputHelper log)
         Assert.Contains(topRows, p => p.R == 0 && p.G == 0 && p.B == 255);
     }
 
+    // ----- underline -----
+
+    /// <summary>The rows an underline lights under a string of spaces, for TrueType and the bitmap Courier, as Blitz3D.</summary>
+    [Fact]
+    public void Underlines_are_drawn_where_blitz3d_draws_them() => Expect("underline", Program("""
+        Graphics 320,200,0,2
+        SetBuffer BackBuffer()
+        Restore Fonts
+        For k = 1 To 4
+            Read name$, h
+            Cls
+            f = LoadFont(name$, h, 0, 0, 1) : SetFont f
+            Text 10, 10, "    "
+            s$ = name$ + " " + h + " FH=" + FontHeight() + " SW=" + StringWidth("    ") + ":"
+            For y = 0 To FontHeight() + 1
+                l = -1 : r = -1
+                For x = 0 To 12 + StringWidth("    ")
+                    If ReadPixel(x, 10 + y) And $FFFFFF Then
+                        If l < 0 Then l = x
+                        r = x
+                    EndIf
+                Next
+                If l >= 0 Then s$ = s$ + " row" + y + "[" + l + ".." + r + "]"
+            Next
+            Say(s$)
+            FreeFont f
+        Next
+        Goto Done
+        .Fonts
+        Data "Arial",24, "Arial",12, "courier",12, "Courier New",16
+        .Done
+        """));
+
+    // ----- text resources are freed safely -----
+
+    /// <summary>Review finding: an empty Input line leaves the line-copy quad pending; a second Input with a font of
+    /// another height replaces the line copy. With engine diagnostics on, no freed texture may be used, and the first
+    /// line's background must still be right.</summary>
+    [Fact]
+    public void A_second_input_with_another_font_frees_the_line_copy_safely()
+    {
+        var was = Diagnostics.Enabled;
+        Diagnostics.Enabled = true;
+        try
+        {
+            var (_, output) = GraphicsRun.Run(Program("""
+                ClsColor 0,0,255 : Cls
+                a$ = Input("")
+                SetFont LoadFont("Arial", 24)
+                b$ = Input("")
+                Flip
+                Say(Hex$(ReadPixel(200, 5) And $FFFFFF) + " " + Hex$(ReadPixel(200, 20) And $FFFFFF))
+                """), h => h.Script.When(HostActivity.Input, x => Tap(x, Enter)).When(HostActivity.Input, x => Tap(x, Enter)));
+            Assert.Equal("\n\n000000FF 000000FF\n", output);
+        }
+        finally
+        {
+            Diagnostics.Enabled = was;
+        }
+    }
+
+    // ----- integer advances of a loaded TrueType font (Arial 24) -----
+
+    static string Pixels(string body) =>
+        GraphicsRun.Run(Program("SetFont LoadFont(\"Arial\", 24)\n" + body + "\nDump 0, 0, 160, 50\n")).Output;
+
+    /// <summary>Write places each string at the sum of the integer advances before it: the same pixels as Text at
+    /// StringWidth of what came before.</summary>
+    [ArialTheory]
+    [InlineData("ab", "c")]
+    [InlineData("Wifly", "|")]
+    [InlineData("AVA", "Tj")]
+    public void Write_continues_exactly_at_the_string_width(string first, string second) => Assert.Equal(
+        Pixels($"Text 0,0,\"{first}\" : Text StringWidth(\"{first}\"),0,\"{second}\""),
+        Pixels($"Write \"{first}\" : Write \"{second}\"")[(first.Length + second.Length)..]);
+
+    /// <summary>Text centred moves by StringWidth/2 and FontHeight/2 with integer division (odd widths included).</summary>
+    [ArialTheory]
+    [InlineData("Hello")]
+    [InlineData("Wi")]
+    [InlineData("ab")]
+    public void Text_centring_uses_integer_halves(string s) => Assert.Equal(
+        Pixels($"Text 80 - StringWidth(\"{s}\") / 2, 25 - FontHeight() / 2, \"{s}\""),
+        Pixels($"Text 80, 25, \"{s}\", 1, 1"));
+
+    // ----- Input: closing, editing keys, repeat -----
+
+    /// <summary>Input types only characters the font gives a width: code 129 (undefined in Windows-1252, 0 wide) is not
+    /// typed.</summary>
+    [Fact]
+    public void Input_ignores_characters_the_font_has_no_width_for()
+    {
+        var (_, output) = GraphicsRun.Run("a$ = Input(\"\")\nPrint Len(a$)\nEnd", h => h.Script.When(HostActivity.Input, x =>
+        {
+            Tap(x, A);
+            x.InjectKey(B, true, 129);
+            x.InjectKey(B, false);
+            x.InjectKey(C, true, 233);
+            x.InjectKey(C, false);
+            Tap(x, Enter);
+        }));
+        Assert.Equal("aé\n2\n", output);
+    }
+
+    [Fact]
+    public void Closing_the_window_during_input_ends_the_program_cleanly()
+    {
+        var (host, output) = GraphicsRun.Run("a$ = Input(\"? \")\nPrint \"after\"", h =>
+            h.Script.When(HostActivity.Input, x => { Tap(x, A); x.InjectClose(); }));
+        Assert.Equal("? ", output);
+        Assert.False(host.EndedByEnd);
+    }
+
+    /// <summary>Home, Delete, End, Backspace, Left, Right and typing in the middle: the returned string, and the line on
+    /// screen equal to the same text printed.</summary>
+    [Fact]
+    public void Editing_keys_change_the_returned_line_and_the_screen_alike()
+    {
+        const int H = 35, E = 18, L = 38, O = 24, Y = 21, Home = 199, Delete = 211, End = 207, Backspace = 14, Right = 205;
+        const string probe = "\nPrint \"[\" + a$ + \"]\"\nDump 0, 0, 80, 13\n";
+        var (_, typed) = GraphicsRun.Run(Program("a$ = Input(\"? \")" + probe), h => h.Script.When(HostActivity.Input, x =>
+        {
+            foreach (var k in new[] { H, E, L, L, O, Home, Delete, End, Backspace, Left, Left, X, Right, Y, Enter })
+                Tap(x, k);
+        }));
+        Assert.StartsWith("? exlyl\n[exlyl]\n", typed);
+        var (_, printed) = GraphicsRun.Run(Program("a$ = \"exlyl\" : Print \"? \" + a$" + probe));
+        Assert.Equal(printed.Split('\n')[2..], typed.Split('\n')[2..]);
+    }
+
+    /// <summary>A key held through the first 280 ms and several 40 ms periods repeats: one character for the press and
+    /// one for each period that passed, within one.</summary>
+    [Fact]
+    public void A_held_key_repeats_in_input()
+    {
+        long down = 0, up = 0;
+        var (_, output) = GraphicsRun.Run("a$ = Input(\"\")\nPrint Len(a$)\nEnd", h => h.Script
+            .When(HostActivity.Input, x => { x.InjectKey(A, true); down = x.MilliSecs; })
+            .AfterPumps(50, x => { up = x.MilliSecs; x.InjectKey(A, false); })
+            .AfterPumps(2, x => Tap(x, Enter)));
+        var typed = output.Split('\n')[0].Length;
+        var held = up - down;
+        var expected = 1 + (held > 280 ? (int)((held - 281) / 40) + 1 : 0);
+        Assert.True(held > 400, $"held {held} ms");
+        Assert.InRange(typed, expected - 1, expected + 1);
+    }
+
+    // ----- the close prompt -----
+
+    /// <summary>The close prompt prints on the display; answering no puts every pixel back.</summary>
+    [Fact]
+    public void Answering_no_to_the_close_prompt_restores_the_display()
+    {
+        var (host, output) = GraphicsRun.Run("""
+            AppTitle "T", "Really quit?"
+            Color 255,0,0 : Rect 0,0,120,40 : Color 0,255,0 : Text 3,3,"Hi"
+            old$ = Sig$()
+            Delay 100
+            Print old$ = Sig$()
+            End
+            Function Sig$()
+                For y = 0 To 39 : For x = 0 To 119 : s$ = s$ + Hex$(ReadPixel(x, y)) : Next : Next
+                Return s$
+            End Function
+            """, h =>
+        {
+            h.CapturePresents = true;
+            h.Script.When(HostActivity.Delay, x => x.InjectClose()).When(HostActivity.ClosePrompt, x => Tap(x, 49));   // N
+        });
+        Assert.Equal("1\n", output);
+        var (_, _, pixels) = host.PromptCapture!.Value;
+        Assert.Contains(pixels, p => p.R == 255 && p.G == 255 && p.B == 255);   // the prompt was shown
+    }
+
     // ----- speed -----
 
     /// <summary>5,000 Prints on a full 400x300 screen: each scrolls on the GPU (no readback), measured.</summary>
@@ -431,4 +617,14 @@ public sealed class TextTests(ITestOutputHelper log)
 public static class TextProbe
 {
     [BlitzCommand] public static int ProbeScrolls(BlitzRuntime runtime) => runtime.Graphics.Scrolls;
+}
+
+/// <summary>A theory that needs the Arial font installed; skipped with the reason otherwise.</summary>
+public sealed class ArialTheoryAttribute : TheoryAttribute
+{
+    public ArialTheoryAttribute()
+    {
+        if (SystemFonts.Find("Arial") is null)
+            Skip = "needs the Arial font installed";
+    }
 }

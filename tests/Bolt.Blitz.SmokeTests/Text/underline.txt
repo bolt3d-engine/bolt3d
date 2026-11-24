@@ -1,0 +1,4 @@
+Arial 24 FH=24 SW=24: row21[10..33] row22[10..33]
+Arial 12 FH=12 SW=12: row10[10..21]
+courier 12 FH=13 SW=32: row12[10..41]
+Courier New 16 FH=16 SW=32: row15[10..41]

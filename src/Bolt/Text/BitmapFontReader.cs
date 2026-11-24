@@ -20,6 +20,9 @@ internal static class BitmapFontReader
 {
     const int RtFont = 0x8008;
 
+    /// <summary>The most pixels one face may hold (all its glyphs together): far above any real bitmap font.</summary>
+    const long MaxPixels = 4 << 20;
+
     /// <summary>Every raster face in the bytes of a .fon or .fnt file.</summary>
     public static IReadOnlyList<BitmapFace> Read(byte[] data)
     {
@@ -81,6 +84,11 @@ internal static class BitmapFontReader
         int entry = version == 0x200 ? 4 : 6;
         int tableStart = version == 0x200 ? 118 : 148;
         int count = last - first + 1;
+        if (tableStart + (long)count * entry > f.Length) return null;
+        long pixels = 0;
+        for (int i = 0; i < count; i++)
+            pixels += BinaryPrimitives.ReadUInt16LittleEndian(f[(tableStart + i * entry)..]) * (long)height;
+        if (pixels > MaxPixels) return null;   // a crafted header must not make us allocate hundreds of megabytes
         var widths = new int[count];
         var bits = new bool[count][];
         for (int i = 0; i < count; i++)

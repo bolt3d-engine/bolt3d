@@ -54,12 +54,20 @@ public sealed class Font : GraphicsResource
     /// <summary>The distance in pixels between the tops of two lines.</summary>
     public float LineHeight { get; }
 
-    /// <summary>The height of a line's cell in whole pixels: ascent plus descent, as the font was asked for when it was
-    /// loaded by cell height, else the rounded <see cref="Size"/>.</summary>
+    /// <summary>The height of a line's cell in whole pixels: ascent plus descent, as Windows reports it when the font was
+    /// loaded by cell height (see <see cref="LoadForCellHeight"/>), else the rounded <see cref="Size"/>.</summary>
     public int CellHeight { get; }
 
     /// <summary>Whole pixels from the top of a line's cell down to its baseline.</summary>
     public int Ascent { get; }
+
+    /// <summary>The first row of an underline, in whole pixels from the top of the cell, placed as Windows places it: the
+    /// font's own underline position (post table) below the baseline, rounded; for a bitmap font, the row under the
+    /// baseline. Clamped into the cell.</summary>
+    public int UnderlineTop { get; private set; }
+
+    /// <summary>How many rows an underline is: the font's underline thickness rounded, at least 1 (1 for a bitmap font).</summary>
+    public int UnderlineThickness { get; private set; } = 1;
 
     internal Texture Atlas
     {
@@ -111,7 +119,8 @@ public sealed class Font : GraphicsResource
     /// Loads one face of a TrueType file sized so that a line's cell (ascent plus descent) is <paramref name="cellHeight"/>
     /// whole pixels, the way Windows sizes a font asked for by cell height: the pixels-per-em comes from the font's VDMX
     /// table when it has one, and the advances from its hdmx table when it has one for that size (else rounded).
-    /// <see cref="CellHeight"/> is then <paramref name="cellHeight"/>. With <paramref name="monochrome"/> every atlas pixel
+    /// <see cref="CellHeight"/> is then the line Windows reports for it: the VDMX row's line, which can be a pixel or so
+    /// shorter than asked (Arial asked for 48 gets 47), else <paramref name="cellHeight"/>. With <paramref name="monochrome"/> every atlas pixel
     /// is either fully on or off (coverage of half or more counts as ink), so text has hard edges and no blur.
     /// </summary>
     public static Font LoadForCellHeight(string path, int cellHeight, int faceIndex = 0, bool monochrome = false)
@@ -243,7 +252,8 @@ public sealed class Font : GraphicsResource
         var bitmaps = new List<Bitmap>();
         Bitmap missing;
         float lineHeight, size;
-        int cellHeight, ascentPx;
+        int cellHeight, ascentPx, unitsPerEm = 2048;
+        float emScale = 1;
         try
         {
             var info = new StbTrueType.stbtt_fontinfo();
@@ -257,11 +267,12 @@ public sealed class Font : GraphicsResource
                 if (sizing.ByCell)
                 {
                     var line = FontTables.ReadLineMetrics(data, face) ?? throw new InvalidDataException(NotReadable(name));
-                    var (ppem, ascentPixels) = FontTables.ChooseSize(FontTables.ReadVdmx(data, face), line, sizing.CellHeight);
+                    var (ppem, ascentPixels, linePixels) = FontTables.ChooseSize(FontTables.ReadVdmx(data, face), line, sizing.CellHeight);
                     scale = StbTrueType.stbtt_ScaleForMappingEmToPixels(info, ppem);
                     hdmx = FontTables.ReadHdmx(data, face, ppem);
                     baseline = ascentPixels;
-                    cellHeight = sizing.CellHeight;
+                    cellHeight = linePixels;
+
                     lineHeight = cellHeight;
                     size = ppem;
                 }
@@ -275,6 +286,9 @@ public sealed class Font : GraphicsResource
                 }
                 if (!(lineHeight > 0) || !(scale > 0)) throw new InvalidDataException(NotReadable(name));
                 ascentPx = (int)baseline;
+                emScale = scale;
+                unitsPerEm = FontTables.ReadLineMetrics(data, face)?.UnitsPerEm ?? 2048;
+
 
                 Bitmap Render(int glyph, char c)
                 {
@@ -315,7 +329,11 @@ public sealed class Font : GraphicsResource
             throw new InvalidDataException(NotReadable(name), e);
         }
         if (bitmaps.Count == 0) throw new InvalidDataException(NotReadable(name));
-        return Pack(bitmaps, missing, size, lineHeight, cellHeight, ascentPx, isDefault);
+        var font = Pack(bitmaps, missing, size, lineHeight, cellHeight, ascentPx, isDefault);
+        var (position, thickness) = FontTables.ReadUnderline(data, face) ?? (-unitsPerEm / 8, unitsPerEm / 14);
+        font.UnderlineThickness = Math.Max(1, (int)MathF.Round(thickness * emScale));
+        font.UnderlineTop = Math.Clamp(ascentPx - (int)MathF.Round(position * emScale), 0, Math.Max(0, cellHeight - 1));
+        return font;
     }
 
     private static Font BakeBitmap(BitmapFace face)
@@ -339,7 +357,9 @@ public sealed class Font : GraphicsResource
         }
         var missing = Glyph(face.DefaultChar - face.FirstChar, '\0');
         if (bitmaps.Count == 0) bitmaps.Add(missing with { C = ' ' });
-        return Pack(bitmaps, missing, face.Height, face.Height, face.Height, face.Ascent, isDefault: false);
+        var font = Pack(bitmaps, missing, face.Height, face.Height, face.Height, face.Ascent, isDefault: false);
+        font.UnderlineTop = Math.Min(face.Ascent + 1, face.Height - 1);
+        return font;
     }
 
     private static Font Pack(List<Bitmap> bitmaps, Bitmap missing, float size, float lineHeight, int cellHeight, int ascent,
