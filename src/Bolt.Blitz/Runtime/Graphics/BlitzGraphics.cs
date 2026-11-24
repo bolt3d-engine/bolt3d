@@ -28,8 +28,12 @@ public sealed class BlitzGraphics : IDisposable
         this.host = host;
     }
 
-    /// <summary>The display surface: both FrontBuffer() and BackBuffer() (one surface in a window).</summary>
+    /// <summary>The display's front buffer, FrontBuffer(). Its surface is the display surface, which the window shows.</summary>
     internal BlitzCanvas Display { get; private set; } = null!;
+
+    /// <summary>The display's back buffer, BackBuffer(): in a window, a second canvas over the same surface as
+    /// <see cref="Display"/> (same pixels, its own origin and viewport).</summary>
+    internal BlitzCanvas Back { get; private set; } = null!;
 
     /// <summary>The canvas drawing commands draw on (SetBuffer).</summary>
     internal BlitzCanvas Current { get; private set; } = null!;
@@ -64,13 +68,15 @@ public sealed class BlitzGraphics : IDisposable
         {
             runtime.Handles.Remove(FrontHandle);
             runtime.Handles.Remove(BackHandle);
+            Back.Dispose();
             Display.Dispose();
-            Display = null!;
+            Display = Back = null!;
         }
         host.OpenWindow(width, height);
         Display = CreateCanvas(width, height);
+        Back = new BlitzCanvas(Display.Surface, ownsSurface: false);
         FrontHandle = runtime.Handles.Add(Display);
-        BackHandle = runtime.Handles.Add(Display);
+        BackHandle = runtime.Handles.Add(Back);
         for (var k = 0; k < 256; k++)
             gamma[k] = gamma[256 + k] = gamma[512 + k] = (ushort)k;
         ClsColor = 0;
@@ -112,13 +118,73 @@ public sealed class BlitzGraphics : IDisposable
     }
 
     /// <summary>The host's open frame, aimed at <paramref name="canvas"/>, with no scissor and alpha blending. Draw on it
-    /// at once: it stays valid until the next present, Graphics, or DrawInto of another canvas. Drawing on the display
+    /// at once: it stays valid until the next present, Graphics, or DrawInto of another canvas. Pixels written on the CPU
+    /// are uploaded first and the canvas's CPU copy becomes stale (see <see cref="BlitzCanvas"/>). Drawing on the display
     /// marks it dirty.</summary>
     internal Frame DrawInto(BlitzCanvas canvas)
     {
-        if (ReferenceEquals(canvas, Display))
+        if (IsDisplay(canvas))
             IsDirty = true;
+        canvas.PrepareGpuDraw();
         return host.FrameFor(canvas.Target);
+    }
+
+    /// <summary>Scratch list for the rasteriser: a command fills it and hands it to <see cref="Fill"/>, which empties it.</summary>
+    internal List<RasterRect> Runs { get; } = new();
+
+    /// <summary>Shapes covering at most this many pixels go into a canvas's valid CPU copy instead of the GPU.</summary>
+    internal const int CpuFillLimit = 16384;
+
+    /// <summary>Quads sent to the GPU by <see cref="Fill"/> (for measurements).</summary>
+    internal long QuadsDrawn { get; private set; }
+
+    /// <summary>Fills the rectangles (already clipped, from <see cref="Raster"/>) with an opaque colour, then empties the
+    /// list. The policy: when the canvas's CPU copy is valid (a pixel was read since the last GPU drawing) and the shape
+    /// covers at most <see cref="CpuFillLimit"/> pixels, it is written into that copy, so Plot/ReadPixel loops never wait
+    /// for the GPU; otherwise each rectangle is one quad on the GPU (batched; no scissor change).</summary>
+    internal void Fill(BlitzCanvas canvas, List<RasterRect> runs, int rgb)
+    {
+        if (runs.Count == 0)
+            return;
+        var color = GraphicsCommands.Opaque(rgb);
+        try
+        {
+            if (canvas.CpuValid && CoveredPixels(runs) <= CpuFillLimit)
+            {
+                int top = int.MaxValue, bottom = int.MinValue;
+                foreach (var r in runs)
+                {
+                    top = Math.Min(top, r.Y);
+                    bottom = Math.Max(bottom, r.Y + r.Height);
+                }
+                var pixels = canvas.WritePixels(top, bottom);
+                var width = canvas.Width;
+                foreach (var r in runs)
+                    for (var row = r.Y; row < r.Y + r.Height; row++)
+                        pixels.Slice(row * width + r.X, r.Width).Fill(color);
+                if (IsDisplay(canvas))
+                    IsDirty = true;
+                return;
+            }
+            var frame = DrawInto(canvas);
+            foreach (var r in runs)
+                frame.DrawRectangle(new Rect(r.X, r.Y, r.Width, r.Height), color);
+            QuadsDrawn += runs.Count;
+        }
+        finally
+        {
+            runs.Clear();
+        }
+    }
+
+    bool IsDisplay(BlitzCanvas canvas) => ReferenceEquals(canvas.Surface, Display.Surface);
+
+    static long CoveredPixels(List<RasterRect> runs)
+    {
+        long sum = 0;
+        foreach (var r in runs)
+            sum += (long)r.Width * r.Height;
+        return sum;
     }
 
     /// <summary>Marks the display as changed, for drawing that does not go through <see cref="DrawInto"/>.</summary>
@@ -131,6 +197,7 @@ public sealed class BlitzGraphics : IDisposable
         var now = sinceStart.ElapsedMilliseconds;
         if (!force && (!IsDirty || now - lastPresentMs < PresentIntervalMs))
             return;
+        Display.SyncGpu();
         host.PresentDisplay(Display.Target);
         IsDirty = false;
         lastPresentMs = now;
@@ -181,6 +248,7 @@ public sealed class BlitzGraphics : IDisposable
         disposed = true;
         host.EndFrame();
         FreeOwned();
+        Back?.Dispose();
         Display?.Dispose();
     }
 }

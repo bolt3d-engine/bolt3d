@@ -336,6 +336,7 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         try
         {
             w.CancelClose();
+            graphics.Display.SyncGpu();
             while (true)
             {
                 PresentDisplay(graphics.Display.Target, f => DrawPrompt(f, prompt));

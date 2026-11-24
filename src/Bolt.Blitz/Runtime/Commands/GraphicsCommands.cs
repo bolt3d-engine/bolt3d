@@ -97,14 +97,16 @@ public static class GraphicsCommands
 
     // ----- colours and Cls -----
 
+    /// <summary>Cls: fills the viewport with the cls colour; the origin does not apply (gxCanvas::cls).</summary>
     [BlitzCommand] public static void Cls(BlitzRuntime runtime)
     {
         var graphics = G(runtime);
         var canvas = graphics.Current;
-        var viewport = canvas.ViewportRect;
-        if (viewport.Width <= 0 || viewport.Height <= 0)
+        var viewport = canvas.Viewport;
+        if (viewport.IsEmpty)
             return;
-        graphics.DrawInto(canvas).DrawRectangle(viewport, Opaque(graphics.ClsColor));
+        graphics.Runs.Add(new RasterRect(viewport.Left, viewport.Top, viewport.Width, viewport.Height));
+        graphics.Fill(canvas, graphics.Runs, graphics.ClsColor);
     }
 
     [BlitzCommand] public static void ClsColor(BlitzRuntime runtime, int red, int green, int blue) =>

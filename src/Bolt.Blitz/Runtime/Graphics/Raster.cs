@@ -1,0 +1,271 @@
+namespace Bolt.Blitz;
+
+/// <summary>A rectangle of whole pixels to fill: what <see cref="Raster"/> produces. Lines and ovals give 1-pixel-high
+/// runs (or 1-pixel-wide ones for the steep parts of a line), rectangles give their fills.</summary>
+internal readonly record struct RasterRect(int X, int Y, int Width, int Height);
+
+/// <summary>A clipping rectangle in canvas pixels, right and bottom exclusive (a Win32 RECT, as gxCanvas keeps its
+/// viewport).</summary>
+internal readonly record struct ClipRect(int Left, int Top, int Right, int Bottom)
+{
+    internal int Width => Right - Left;
+    internal int Height => Bottom - Top;
+    internal bool IsEmpty => Right <= Left || Bottom <= Top;
+    internal bool Contains(int x, int y) => x >= Left && x < Right && y >= Top && y < Bottom;
+}
+
+/// <summary>Where a drawing command lands on a canvas: its origin and its viewport (gxCanvas origin_x/y and viewport).</summary>
+internal readonly record struct DrawArea(int OriginX, int OriginY, ClipRect Viewport);
+
+/// <summary>The pixel rules of Blitz's 2D primitives, ported literally from gxruntime/gxcanvas.cpp (plot, line, rect, oval,
+/// setViewport and the static clip), with its 32-bit integer and single-precision float arithmetic. Every method takes
+/// user coordinates, adds the origin, and appends to <c>output</c> the rectangles to fill, already clipped to the
+/// viewport, so a caller draws them as they are (GPU quads or writes into a CPU copy) without a scissor. Pure: no window.
+///
+/// Arithmetic is unchecked like the C++ (x+w wraps, and a wrapped rectangle is empty). Where the C++ would fault or loop
+/// for ever on wrapped values (int.MinValue / -1 in the line clip, a clip that never settles) this draws nothing.</summary>
+internal static class Raster
+{
+    /// <summary>The line clip settles in at most four moves for real lines; wrapped coordinates can make it cycle.</summary>
+    const int MaxClipSteps = 64;
+
+    /// <summary>gxCanvas::setViewport: the rectangle clipped to the canvas; empty (0,0,0,0) when nothing of it is inside.</summary>
+    internal static ClipRect Viewport(int x, int y, int width, int height, int canvasWidth, int canvasHeight)
+    {
+        var r = Make(x, y, width, height);
+        return Clip(new ClipRect(0, 0, canvasWidth, canvasHeight), ref r) ? r : default;
+    }
+
+    /// <summary>gxCanvas::plot.</summary>
+    internal static void Plot(int x, int y, in DrawArea area, List<RasterRect> output)
+    {
+        unchecked
+        {
+            x += area.OriginX;
+            y += area.OriginY;
+        }
+        if (area.Viewport.Contains(x, y))
+            output.Add(new RasterRect(x, y, 1, 1));
+    }
+
+    /// <summary>gxCanvas::line: Cohen-Sutherland clip against the viewport with integer division, then Bresenham with both
+    /// ends drawn; a line that is (or is clipped to) one point goes through setPixel, which adds the origin again.</summary>
+    internal static void Line(int x0, int y0, int x1, int y1, in DrawArea area, List<RasterRect> output)
+    {
+        unchecked
+        {
+            x0 += area.OriginX; y0 += area.OriginY;
+            x1 += area.OriginX; y1 += area.OriginY;
+
+            var vp = area.Viewport;
+            int cx0 = vp.Left, cx1 = vp.Right - 1, cy0 = vp.Top, cy1 = vp.Bottom - 1;
+
+            for (var step = 0; ; step++)
+            {
+                if (step == MaxClipSteps)
+                    return;
+                int clip0 = 0, clip1 = 0;
+                if (y0 > cy1) clip0 |= 1; else if (y0 < cy0) clip0 |= 2;
+                if (x0 > cx1) clip0 |= 4; else if (x0 < cx0) clip0 |= 8;
+                if (y1 > cy1) clip1 |= 1; else if (y1 < cy0) clip1 |= 2;
+                if (x1 > cx1) clip1 |= 4; else if (x1 < cx0) clip1 |= 8;
+
+                if ((clip0 | clip1) == 0) break;      // draw the line
+                if ((clip0 & clip1) != 0) return;     // outside
+
+                if ((clip0 & 1) == 1) { x0 = x0 + Div((x1 - x0) * (cy1 - y0), y1 - y0); y0 = cy1; continue; }
+                if ((clip0 & 2) == 2) { x0 = x0 + Div((x1 - x0) * (cy0 - y0), y1 - y0); y0 = cy0; continue; }
+                if ((clip0 & 4) == 4) { y0 = y0 + Div((y1 - y0) * (cx1 - x0), x1 - x0); x0 = cx1; continue; }
+                if ((clip0 & 8) == 8) { y0 = y0 + Div((y1 - y0) * (cx0 - x0), x1 - x0); x0 = cx0; continue; }
+
+                if ((clip1 & 1) == 1) { x1 = x0 + Div((x1 - x0) * (cy1 - y0), y1 - y0); y1 = cy1; continue; }
+                if ((clip1 & 2) == 2) { x1 = x0 + Div((x1 - x0) * (cy0 - y0), y1 - y0); y1 = cy0; continue; }
+                if ((clip1 & 4) == 4) { y1 = y0 + Div((y1 - y0) * (cx1 - x0), x1 - x0); x1 = cx1; continue; }
+                if ((clip1 & 8) == 8) { y1 = y0 + Div((y1 - y0) * (cx0 - x0), x1 - x0); x1 = cx0; continue; }
+            }
+
+            int dx = x1 - x0, dy = y1 - y0;
+            if ((dx | dy) == 0)
+            {
+                Plot(x0, y0, area, output);   // setPixel: origin added a second time, viewport checked
+                return;
+            }
+
+            int sx, sy, ax, ay;
+            if (dx >= 0) { sx = 1; ax = dx; } else { sx = -1; ax = -dx; }
+            if (dy >= 0) { sy = 1; ay = dy; } else { sy = -1; ay = -dy; }
+
+            var runs = new RunBuilder(output, vp);
+            if (ax > ay)
+            {
+                int ddf = -ax, sadj = ax + ax, padj = ay + ay;
+                while (ax-- >= 0)
+                {
+                    runs.Add(x0, y0);
+                    x0 += sx; ddf += padj; if (ddf >= 0) { y0 += sy; ddf -= sadj; }
+                }
+            }
+            else
+            {
+                int ddf = -ay, sadj = ay + ay, padj = ax + ax;
+                while (ay-- >= 0)
+                {
+                    runs.Add(x0, y0);
+                    y0 += sy; ddf += padj; if (ddf >= 0) { x0 += sx; ddf -= sadj; }
+                }
+            }
+            runs.End();
+        }
+    }
+
+    /// <summary>gxCanvas::rect: solid fills [x,x+w) x [y,y+h); an outline is four 1-pixel fills inside that rectangle
+    /// (top, left, right, bottom, each clipped). Nothing when the clipped rectangle is empty.</summary>
+    internal static void Rect(int x, int y, int width, int height, bool solid, in DrawArea area, List<RasterRect> output)
+    {
+        unchecked
+        {
+            x += area.OriginX;
+            y += area.OriginY;
+            var vp = area.Viewport;
+            var dest = Make(x, y, width, height);
+            if (!Clip(vp, ref dest))
+                return;
+            if (solid)
+            {
+                Add(output, dest);
+                return;
+            }
+            ClipAdd(output, vp, Make(x, y, width, 1));
+            ClipAdd(output, vp, Make(x, y, 1, height));
+            ClipAdd(output, vp, Make(x + width - 1, y, 1, height));
+            ClipAdd(output, vp, Make(x, y + height - 1, width, 1));
+        }
+    }
+
+    /// <summary>gxCanvas::oval, in single-precision floats as the C++: centre (x + w/2 + 0.5, y + h/2 - 0.5), row half-width
+    /// sqrt(rsq - dy*dy) * w/h. Solid: each clipped row from floor(cx - hw) to floor(cx + hw), right exclusive. Outline: from
+    /// the middle row outwards, each row joins the previous row's ends to its own, at least one pixel each side.</summary>
+    internal static void Oval(int x1, int y1, int width, int height, bool solid, in DrawArea area, List<RasterRect> output)
+    {
+        unchecked
+        {
+            x1 += area.OriginX;
+            y1 += area.OriginY;
+            var vp = area.Viewport;
+            var dest = Make(x1, y1, width, height);
+            if (!Clip(vp, ref dest))
+                return;
+
+            float xr = width * .5f, yr = height * .5f, ar = (float)width / height;
+            float cx = x1 + xr + .5f, cy = y1 + yr - .5f, rsq = yr * yr, y;
+
+            if (solid)
+            {
+                y = dest.Top - cy;
+                for (int t = dest.Top; t < dest.Bottom; ++y, ++t)
+                {
+                    float x = MathF.Sqrt(rsq - y * y) * ar;
+                    int xa = (int)MathF.Floor(cx - x), xb = (int)MathF.Floor(cx + x);
+                    if (xb <= xa || xa >= vp.Right || xb <= vp.Left)
+                        continue;
+                    int left = xa < vp.Left ? vp.Left : xa, right = xb > vp.Right ? vp.Right : xb;
+                    output.Add(new RasterRect(left, t, right - left, 1));
+                }
+                return;
+            }
+
+            int hh = (int)MathF.Floor(cy);
+
+            // Top half, downwards from the top row (one row above when the top was clipped, so the joins stay right).
+            int pXa = (int)cx, pXb = pXa;
+            int row = dest.Top;
+            y = row - cy;
+            if (dest.Top > y1) { --row; --y; }
+            for (; row <= hh && row < vp.Bottom; ++y, ++row)   // rows below the viewport cannot show
+                OutlineRow(row, y, ref pXa, ref pXb);
+
+            // Bottom half, upwards from the bottom row.
+            pXa = pXb = (int)cx;
+            row = dest.Bottom - 1;
+            y = row - cy;
+            if (dest.Bottom < y1 + height) { ++row; ++y; }
+            for (; row > hh && row >= vp.Top; --y, --row)      // rows above the viewport cannot show
+                OutlineRow(row, y, ref pXa, ref pXb);
+
+            void OutlineRow(int t, float dy, ref int prevXa, ref int prevXb)
+            {
+                float x = MathF.Sqrt(rsq - dy * dy) * ar;
+                int xa = (int)MathF.Floor(cx - x), xb = (int)MathF.Floor(cx + x);
+                var r1 = new ClipRect(xa, t, prevXa, t + 1);
+                if (r1.Right <= r1.Left) r1 = r1 with { Right = r1.Left + 1 };
+                ClipAdd(output, vp, r1);
+                var r2 = new ClipRect(prevXb, t, xb, t + 1);
+                if (r2.Left >= r2.Right) r2 = r2 with { Left = r2.Right - 1 };
+                ClipAdd(output, vp, r2);
+                prevXa = xa;
+                prevXb = xb;
+            }
+        }
+    }
+
+    /// <summary>The C++ Rect(x,y,w,h) constructor: right = x+w, bottom = y+h, wrapping.</summary>
+    static ClipRect Make(int x, int y, int width, int height) => unchecked(new(x, y, x + width, y + height));
+
+    /// <summary>The static clip(viewport, d) of gxcanvas.cpp: false when d is empty or wholly outside, else d is cut to it.</summary>
+    static bool Clip(in ClipRect viewport, ref ClipRect d)
+    {
+        if (d.Right <= d.Left || d.Bottom <= d.Top || d.Left >= viewport.Right || d.Right <= viewport.Left ||
+            d.Top >= viewport.Bottom || d.Bottom <= viewport.Top)
+            return false;
+        d = new ClipRect(Math.Max(d.Left, viewport.Left), Math.Max(d.Top, viewport.Top),
+            Math.Min(d.Right, viewport.Right), Math.Min(d.Bottom, viewport.Bottom));
+        return true;
+    }
+
+    static void ClipAdd(List<RasterRect> output, in ClipRect viewport, ClipRect r)
+    {
+        if (Clip(viewport, ref r))
+            Add(output, r);
+    }
+
+    static void Add(List<RasterRect> output, in ClipRect r) => output.Add(new RasterRect(r.Left, r.Top, r.Width, r.Height));
+
+    /// <summary>C++ integer division, except that int.MinValue / -1 (a fault there) wraps instead of throwing.</summary>
+    static int Div(int a, int b) => b == -1 ? unchecked(-a) : a / b;
+
+    /// <summary>Merges the pixels of a line, given in drawing order, into horizontal or vertical runs.</summary>
+    struct RunBuilder(List<RasterRect> output, ClipRect viewport)
+    {
+        int x, y, width, height;   // the open run; width 0 = none
+
+        internal void Add(int px, int py)
+        {
+            if (!viewport.Contains(px, py))
+                return;   // cannot happen after the clip; kept so the output is always inside
+            if (width > 0)
+            {
+                if (height == 1 && py == y && (px == x - 1 || px == x + width))
+                {
+                    if (px < x) x = px;
+                    width++;
+                    return;
+                }
+                if (width == 1 && px == x && (py == y - 1 || py == y + height))
+                {
+                    if (py < y) y = py;
+                    height++;
+                    return;
+                }
+                End();
+            }
+            (x, y, width, height) = (px, py, 1, 1);
+        }
+
+        internal void End()
+        {
+            if (width > 0)
+                output.Add(new RasterRect(x, y, width, height));
+            width = 0;
+        }
+    }
+}

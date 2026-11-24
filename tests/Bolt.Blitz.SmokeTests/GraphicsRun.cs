@@ -113,6 +113,7 @@ public static class DisplayProbe
     [BlitzCommand] public static int ProbeDisplay(BlitzRuntime runtime, int x, int y)
     {
         var pixel = new Color[1];
+        runtime.Graphics.Display.SyncGpu();
         runtime.Graphics.Display.Target.ReadPixels(x, y, 1, 1, pixel);
         return (pixel[0].R << 16) | (pixel[0].G << 8) | pixel[0].B;
     }
