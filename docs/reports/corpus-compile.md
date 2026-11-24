@@ -1,27 +1,27 @@
 # Corpus compile report
 
-"Compiles" means `BlitzProgram.Load` succeeds: every file parses and binds, every statement's expression tree is built, the storage types are emitted and the main program and every function are compiled to delegates. Nothing is run; commands without an implementation compile to a call that fails at run time.
+"Compiles" means `BlitzProgram.Load` succeeds: every file parses and binds, every statement's expression tree is built, the storage types are emitted and the main program and every function are compiled to delegates. Nothing is run; commands without an implementation compile to a call that fails at run time. Times are indicative only: they are measured during a parallel test run, so they vary from run to run.
 
 Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`; 347 `.bb` files.
 
 - Programs compiled: 325 of 328 loaded directly (19 more files compiled as Includes of those programs)
 - Failures: 3
-- Total compile time (all direct loads, after an untimed warm-up): 3.29 s
+- Total compile time (all direct loads, after an untimed warm-up): 4.97 s
 
 ## Ten slowest programs
 
 | File | Time (ms) | Size (bytes) |
 |---|---:|---:|
-| _release/Games/wing_ring/wing_ring.bb | 465 | 48968 |
-| _release/Games/TunnelRun/tr.bb | 276 | 20257 |
-| _release/Games/bb3d_asteroids/EdzUpAsteroids.bb | 113 | 22706 |
-| _release/samples/AGore/BirdDemo/BirdDemo.bb | 57 | 3039 |
-| _release/samples/si/matrix/example.bb | 53 | 1424 |
-| _release/samples/RobHutchinson/SkyPlateau/SkyPlateau.bb | 44 | 18681 |
-| _release/samples/AGore/GrassDemo/Grass.bb | 42 | 4322 |
-| _release/samples/AGore/HeadDemo/TheHead.bb | 42 | 2104 |
-| _release/samples/mak/castle/castle.bb | 42 | 10044 |
-| _release/samples/mak/insectoids/insectoids.bb | 41 | 12390 |
+| _release/Games/wing_ring/wing_ring.bb | 858 | 48968 |
+| _release/Games/TunnelRun/tr.bb | 547 | 20257 |
+| _release/samples/mak/insectoids/insectoids.bb | 242 | 12390 |
+| _release/Games/bb3d_asteroids/EdzUpAsteroids.bb | 240 | 22706 |
+| _release/help/commands/3d_examples/BrushTexture.bb | 186 | 721 |
+| _release/samples/RobHutchinson/SkyPlateau/SkyPlateau.bb | 94 | 18681 |
+| _release/help/commands/3d_examples/BrushBlend.bb | 87 | 227 |
+| _release/samples/Skully/flares/flares.bb | 85 | 12425 |
+| _release/help/commands/3d_examples/CreateTexture.bb | 82 | 1117 |
+| _release/help/commands/3d_examples/CreateSphere.bb | 76 | 277 |
 
 ## Bodies over 2,000 statements
 
