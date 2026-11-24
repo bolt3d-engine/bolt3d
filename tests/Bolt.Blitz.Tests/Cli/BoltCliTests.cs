@@ -159,7 +159,16 @@ public sealed class BoltCliTests : IDisposable
         var file = Write("m.bb", "Print 1\nCreateMesh()\nCreateCube()\nPrint 2");
         var r = Run("", "check", file);
         Assert.Equal(0, r.Exit);
-        Assert.Equal("ok\nmissing: createcube\nmissing: createmesh\n", r.Out);
+        Assert.Equal("ok\nmissing: CreateCube\nmissing: CreateMesh\n", r.Out);
+    }
+
+    [Fact]
+    public void Check_names_missing_commands_as_the_command_table_writes_them_sorted_ignoring_case()
+    {
+        var file = Write("m.bb", "renderworld\nCREATECAMERA()\nambientlight 1,2,3\nCreateCube()\nb=createbank(1)");
+        var r = Run("", "check", file);
+        Assert.Equal(0, r.Exit);
+        Assert.Equal("ok\nmissing: AmbientLight\nmissing: CreateCamera\nmissing: CreateCube\nmissing: RenderWorld\n", r.Out);
     }
 
     [Fact]

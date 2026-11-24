@@ -6,7 +6,8 @@ public enum CancelAction
     /// <summary>Pause the program at its next statement (debug mode's first press).</summary>
     RequestPause,
 
-    /// <summary>End the program as if its window had been closed, then leave with exit code 130.</summary>
+    /// <summary>End the program as if its window had been closed, without the AppTitle close prompt (the key press is the
+    /// answer), then leave with exit code 130.</summary>
     EndProgram,
 
     /// <summary>Leave the process now (the program cannot be asked: it waits at the debugger prompt, or it ignored an earlier request).</summary>

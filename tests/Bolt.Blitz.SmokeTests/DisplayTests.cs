@@ -115,10 +115,12 @@ public sealed class DisplayTests
     [InlineData("n=CountGfxModes() : Print GfxModeHeight(n+1)", "Illegal graphics mode index")]
     [InlineData("Graphics 320,200,0,4", "Illegal Graphics mode")]
     [InlineData("Graphics 0,200,0,2", "Unable to set graphics mode")]
+    [InlineData("Graphics 16385,8,0,2", "Unable to set graphics mode")]
+    [InlineData("Graphics 8,ProbeGpuMaxSize()+1,0,2", "Unable to set graphics mode")]   // past the GPU's largest texture
     [InlineData("SetBuffer 12345", "Buffer does not exist")]
     [InlineData("BufferDirty 0", "Buffer does not exist")]
     public void Bad_arguments_raise_Blitz_errors(string source, string message) =>
-        Assert.Equal(message, GraphicsRun.Fails(source).BlitzMessage);
+        Assert.Equal(message, GraphicsRun.Fails(source, typeof(DisplayProbe)).BlitzMessage);
 
     [Fact] public void Cls_fills_the_display_with_ClsColor_and_it_stays_after_Flip() =>
         Assert.Equal("000000\nFF0000\nFF0000\nFF0000\nFF0000\n", GraphicsRun.Run("""

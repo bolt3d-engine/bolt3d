@@ -40,9 +40,11 @@ public static class GraphicsCommands
     /// <summary>graphics(): frees images and fonts, reopens the display and resets the drawing state, then checks the window.</summary>
     static void Open(BlitzRuntime runtime, int width, int height)
     {
-        if (width < 1 || height < 1 || width > MaxSize || height > MaxSize)
+        if (!DisplayFits(width, height, MaxSize))
             throw new BlitzRuntimeException("Unable to set graphics mode");
         var graphics = G(runtime);
+        if (!DisplayFits(width, height, Texture.MaxSize))
+            throw new BlitzRuntimeException("Unable to set graphics mode");
         try
         {
             graphics.Open(width, height);
@@ -52,6 +54,15 @@ public static class GraphicsCommands
             throw new BlitzRuntimeException("Unable to set graphics mode", e);
         }
         Host(runtime).Pump();
+    }
+
+    /// <summary>Whether a display of width x height can be opened: both sides from 1 to 16384, and no larger than the
+    /// largest texture of the GPU (<paramref name="gpuMax"/>, <see cref="Texture.MaxSize"/>), since the display is one
+    /// render target.</summary>
+    internal static bool DisplayFits(int width, int height, int gpuMax)
+    {
+        var max = Math.Min(MaxSize, gpuMax);
+        return width >= 1 && height >= 1 && width <= max && height <= max;
     }
 
     static IDisplayHost Host(BlitzRuntime runtime) => (IDisplayHost)runtime.Host;   // runtime.Graphics exists only on one

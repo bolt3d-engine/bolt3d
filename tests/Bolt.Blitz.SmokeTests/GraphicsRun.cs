@@ -124,6 +124,9 @@ public static class DisplayProbe
         return (pixel[0].R << 16) | (pixel[0].G << 8) | pixel[0].B;
     }
 
+    /// <summary>The largest width or height of a texture on this GPU.</summary>
+    [BlitzCommand] public static int ProbeGpuMaxSize(BlitzRuntime runtime) => Texture.MaxSize;
+
     [BlitzCommand] public static int ProbeDisplayWidth(BlitzRuntime runtime) => runtime.Graphics.Display.Width;
     [BlitzCommand] public static int ProbeDisplayHeight(BlitzRuntime runtime) => runtime.Graphics.Display.Height;
 

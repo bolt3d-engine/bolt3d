@@ -38,6 +38,10 @@ internal sealed class BlitzImage : IDisposable
     /// <summary>The largest number of pixels (all frames together) an image may have: 1 GB of pixels.</summary>
     internal const long MaxPixels = 1L << 28;
 
+    /// <summary>The most frames an image may have: checked before the frames are allocated, so a huge count of tiny frames
+    /// gives 0 instead of millions of arrays.</summary>
+    internal const int MaxFrames = 1 << 20;
+
     readonly BlitzGraphics graphics;
     ImageFrame[] frames;
     int textureWidth, textureHeight;
@@ -73,12 +77,14 @@ internal sealed class BlitzImage : IDisposable
     }
 
     /// <summary>Frames per texture row for <paramref name="count"/> frames of width x height, or 0 when they do not fit in
-    /// one texture or the image is too big.</summary>
-    internal static int Columns(long width, long height, int count)
+    /// one texture of this GPU or the image is too big (more than <see cref="MaxPixels"/> or <see cref="MaxFrames"/>).</summary>
+    internal static int Columns(long width, long height, int count) => Columns(width, height, count, Texture.MaxSize);
+
+    /// <summary><see cref="Columns(long, long, int)"/> for a GPU whose largest texture is <paramref name="max"/> a side.</summary>
+    internal static int Columns(long width, long height, int count, int max)
     {
-        if (width < 1 || height < 1 || width * height * count > MaxPixels)
+        if (width < 1 || height < 1 || count > MaxFrames || width * height * count > MaxPixels)
             return 0;
-        var max = Texture.MaxSize;
         if (width > max || height > max)
             return 0;
         var columns = (int)Math.Max(1, Math.Min(Math.Max(1, count), max / width));
@@ -114,10 +120,11 @@ internal sealed class BlitzImage : IDisposable
         }
     }
 
-    /// <summary>Frame pixel arrays cleared to black (CreateImage); null when the size is too big.</summary>
+    /// <summary>Frame pixel arrays cleared to black (CreateImage); null, before anything is allocated, when the image
+    /// could not be made (<see cref="Columns(long, long, int)"/>).</summary>
     internal static Color[][]? BlackFrames(int width, int height, int count)
     {
-        if (width < 1 || height < 1 || (long)width * height * Math.Max(0, count) > MaxPixels)
+        if (Columns(width, height, Math.Max(0, count)) == 0)
             return null;
         var result = new Color[Math.Max(0, count)][];
         for (var k = 0; k < result.Length; k++)

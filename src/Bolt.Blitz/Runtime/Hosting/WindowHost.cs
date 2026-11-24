@@ -49,6 +49,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     bool eventsPumpedByPresent;  // a present (which ends a frame, and so pumps) happened since the last pump point
     bool closed, failed, disposed;
     volatile bool closeInjected;
+    volatile bool forceClose;    // the injected close skips the close prompt (InjectForcedClose)
     string? shownTitle;
     bool? shownPointer;
 
@@ -74,7 +75,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         runtime = run;
-        closed = failed = closeInjected = false;
+        closed = failed = closeInjected = forceClose = false;
         EndedByEnd = null;
         feed.StartRun(run);
         activity = HostActivity.Running;
@@ -306,14 +307,15 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     internal bool FlipFollowsMonitor => refreshRate <= 0;
 
     /// <summary>Ends the program (throws <see cref="BlitzEndException"/>) when the window was closed or a close was
-    /// injected; with an AppTitle close prompt, asks first, and "no" keeps the window open.</summary>
+    /// injected; with an AppTitle close prompt, asks first, and "no" keeps the window open. A forced close
+    /// (<see cref="InjectForcedClose"/>) does not ask.</summary>
     void CheckClose()
     {
         if (!closed && (window is null || closeInjected || !window.IsOpen))
         {
             closeInjected = false;
             var prompt = runtime?.State<AppState>().ClosePrompt ?? "";
-            if (window is not null && prompt.Length > 0 && !AskToQuit(prompt))
+            if (window is not null && prompt.Length > 0 && !forceClose && !AskToQuit(prompt))
             {
                 window.CancelClose();
                 if (!window.IsOpen)

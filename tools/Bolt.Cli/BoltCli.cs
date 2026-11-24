@@ -109,9 +109,13 @@ public static class BoltCli
     static int Check(BlitzProgram program, TextWriter stdout)
     {
         stdout.WriteLine("ok");
-        foreach (var name in program.CommandsMissing.Order(StringComparer.Ordinal)) stdout.WriteLine("missing: " + name);
+        foreach (var name in program.CommandsMissing.Select(ProperName).Order(StringComparer.OrdinalIgnoreCase))
+            stdout.WriteLine("missing: " + name);
         return ExitOk;
     }
+
+    /// <summary>A command name as Blitz3D's command table writes it (CreateCamera), whatever case the program used.</summary>
+    static string ProperName(string name) => CommandTable.Blitz3D.TryGet(name, out var command) ? command.Name : name;
 
     static int RunProgram(BlitzProgram program, BlitzRunOptions options, CliArguments arguments, ConsoleDebugger? debugger,
         TextWriter stdout, TextWriter stderr, Func<BlitzRunOptions, IBlitzHost?>? hostFactory)
@@ -137,7 +141,7 @@ public static class BoltCli
                     break;
                 case CancelAction.EndProgram:
                     interrupted = true;
-                    (host as WindowHost)?.InjectClose();
+                    (host as WindowHost)?.InjectForcedClose();   // no AppTitle close prompt: Ctrl+C is the answer
                     _ = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => Environment.Exit(ExitInterrupted));
                     break;
                 default:

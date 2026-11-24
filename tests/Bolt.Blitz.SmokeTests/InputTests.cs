@@ -181,6 +181,27 @@ public class InputTests
                       Press(h, N);
                   })).Output);
 
+    // Ctrl+C in the bolt tool: the forced close does not ask, even with a close prompt set.
+    [Fact]
+    public void A_forced_close_ends_the_program_without_the_close_prompt()
+    {
+        var (host, output) = Run("AppTitle \"T\",\"Really quit?\"\nDelay 50\nPrint \"still here\"",
+            s => s.When(HostActivity.Delay, h => h.InjectForcedClose()));
+        Assert.Equal("", output);
+        Assert.Equal(0, host.PromptsShown);
+        Assert.False(host.EndedByEnd);
+    }
+
+    [Fact]
+    public void A_forced_close_while_the_prompt_is_up_ends_the_program()
+    {
+        var (host, output) = Run("AppTitle \"T\",\"Really quit?\"\nDelay 50\nPrint \"still here\"",
+            s => s.When(HostActivity.Delay, h => h.InjectClose()).When(HostActivity.ClosePrompt, h => h.InjectForcedClose()));
+        Assert.Equal("", output);
+        Assert.Equal(1, host.PromptsShown);
+        Assert.False(host.EndedByEnd);
+    }
+
     [Fact]
     public void A_real_close_while_the_prompt_is_up_ends_the_program_and_presents_nothing_more()
     {

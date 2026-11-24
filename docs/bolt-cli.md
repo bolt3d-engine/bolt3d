@@ -56,13 +56,27 @@ the first argument: `bolt run help` runs a file called `help`.
 ### `bolt check <file.bb> [--release]`
 
 Compiles the program, including its `Include` files, and does not run it. It prints `ok`, then one line
-`missing: <name>` for each command the program calls that Bolt does not implement yet, sorted by name. A missing command is
-not an error (the program may never reach the call); calling it while the program runs is a runtime error.
+`missing: <name>` for each command the program calls that Bolt does not implement yet, named as Blitz3D's command table
+writes it and sorted by name (ignoring case). A missing command is not an error (the program may never reach the call);
+calling it while the program runs is a runtime error.
 
 ```
 $ bolt check samples/blitz/bounce.bb
 ok
-missing: createcube
+```
+
+A 3D program (here the `collide` sample that comes with Blitz3D's open-source release) compiles, and lists the 3D
+commands it uses:
+
+```
+$ bolt check samples/mak/collide/collide.bb
+ok
+missing: CameraClsColor
+missing: Collisions
+missing: CopyEntity
+missing: CreateCamera
+...
+missing: UpdateWorld
 ```
 
 `--release` on `check` compiles the program the way `run --release` would. The result (`ok`, compile errors, missing

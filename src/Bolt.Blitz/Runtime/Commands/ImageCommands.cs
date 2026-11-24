@@ -40,6 +40,8 @@ public static class ImageCommands
             throw new BlitzRuntimeException("Not enough frames in bitmap");
         if (cellwidth < 0 || cellheight < 0)
             return 0;   // createCanvas fails
+        if (BlitzImage.Columns(cellwidth, cellheight, count) == 0)
+            return 0;   // too many frames, or too big for one texture: refused before the frames are allocated
         var frames = new Color[count][];
         int srcX = (int)(first % perRow * cellwidth), srcY = (int)(first / perRow * cellheight);
         for (var k = 0; k < count; k++)
@@ -58,8 +60,9 @@ public static class ImageCommands
         return Add(graphics, BlitzImage.Create(graphics, cellwidth, cellheight, frames), graphics.AutoMidHandle);
     }
 
-    /// <summary>CreateImage: frames cleared to black. 0 for a width or height below 1 (as Blitz3D); a frame count below 1
-    /// makes an image with no frames, which every command but FreeImage refuses ("Image frame out of range").</summary>
+    /// <summary>CreateImage: frames cleared to black. 0 for a width or height below 1 (as Blitz3D), and for an image that
+    /// cannot be made (too many pixels or frames, or too big for one texture); a frame count below 1 makes an image with
+    /// no frames, which every command but FreeImage refuses ("Image frame out of range").</summary>
     [BlitzCommand] public static int CreateImage(BlitzRuntime runtime, int width, int height, int frames = 1)
     {
         var graphics = runtime.Graphics;

@@ -506,6 +506,21 @@ public sealed class ImageTests(ITestOutputHelper log)
     public void Bad_images_and_frames_raise_the_Blitz_error(string body, string message) =>
         Assert.Equal(message, GraphicsRun.Fails(Header + body).BlitzMessage);
 
+    // Millions of tiny frames are refused before anything is allocated: 0, as Blitz3D gives for an image it cannot make.
+    [Fact]
+    public void Too_many_frames_give_0_without_allocating_them() =>
+        Assert.Equal("0 0 1 0 1\n", RunBolt("""
+            big = CreateImage(2048, 1024)
+            r = SaveImage(big, "bolt-many-cells.bmp")
+            a = CreateImage(1, 1, 268435456)
+            b = CreateImage(1, 1, 1048577)
+            c = CreateImage(1, 1, 4096)
+            d = LoadAnimImage("bolt-many-cells.bmp", 1, 1, 0, 2097152)
+            e = LoadAnimImage("bolt-many-cells.bmp", 1, 1, 0, 4096)
+            DeleteFile "bolt-many-cells.bmp"
+            Print a + " " + b + " " + (c <> 0) + " " + d + " " + (e <> 0)
+            """).Output);
+
     [Fact]
     public void Negative_cells_both_ways_pass_the_frame_check_and_give_0() =>
         Assert.Equal("0\n", RunBolt("Print LoadAnimImage(Asset$ + \"strip.bmp\", -6, -5, 0, 4)").Output);

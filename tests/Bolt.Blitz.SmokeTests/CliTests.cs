@@ -102,7 +102,7 @@ public sealed class CliTests : IDisposable
     {
         var r = Bolt("", "check", Write("m.bb", "Print 1\nCreateMesh()\nCreateCube()"));
         Assert.Equal(0, r.Exit);
-        Assert.Equal("ok\nmissing: createcube\nmissing: createmesh\n", r.Out);
+        Assert.Equal("ok\nmissing: CreateCube\nmissing: CreateMesh\n", r.Out);
     }
 
     [Fact]

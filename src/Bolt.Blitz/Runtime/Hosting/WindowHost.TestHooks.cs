@@ -25,6 +25,14 @@ public sealed partial class WindowHost
     /// prompt, if one is set). Thread-safe.</summary>
     internal void InjectClose() => closeInjected = true;
 
+    /// <summary>Closes the window without asking: the program ends at the next host call and the AppTitle close prompt is
+    /// not shown (one already up counts as answered yes). Used by the bolt tool for Ctrl+C. Thread-safe.</summary>
+    internal void InjectForcedClose()
+    {
+        forceClose = true;
+        closeInjected = true;
+    }
+
     /// <summary>When set before a run, the run's graphics never take the CPU-copy shortcut for small shapes, pixel writes,
     /// image draws and copies (<see cref="BlitzGraphics.CpuShortcuts"/>), so tests exercise the GPU paths.</summary>
     internal bool GpuDrawingOnly { get; set; }
