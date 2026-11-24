@@ -39,7 +39,7 @@ public class PortingTests
     [Fact] public void A_function_and_a_later_Dim_of_the_same_name_coexist() =>
         Same("Print F()\nDim F(2)\nFunction F()\nReturn 1\nEnd Function", "1\n");
 
-    [Fact(Skip = "Defect (Context.cs line 462): Bolt says \"Duplicate function name\"; Blitz3D 1.98 says \"duplicate identifier\" at the name of the second Function")]
+    [Fact]
     public void Two_functions_of_one_name_are_a_duplicate_identifier() =>
         // Blitz3D (declnode.cpp) says "duplicate identifier" at the name of the second Function.
         Fails("Function F()\nReturn 1\nEnd Function\nFunction F()\nReturn 2\nEnd Function\nPrint F()", "duplicate identifier", 4, 10);

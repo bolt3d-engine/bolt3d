@@ -97,7 +97,7 @@ internal static class ProgramBinder
                 }
                 var name = Lower(function.Name);
                 var symbol = new FunctionSymbol(name, function.Tag, parameters);
-                main.DeclareFunction(symbol, position);
+                main.DeclareFunction(symbol, Where(function.Position, position));
                 var functionScope = main.CreateFunctionScope(symbol);
                 functions[name] = (function, position, functionScope);
                 foreach (var inner in function.Body)

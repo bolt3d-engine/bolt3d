@@ -411,6 +411,7 @@ internal sealed partial class BlitzGrammar
         var functionStatement =
             from p in here
             from kw in Kw("function")
+            from np in here
             from n in nameTag
             from open in Expecting(Sym('('), "'('")
             from parameters in IfAhead(Sym(')'), Parse.Return(new List<(string Text, ParameterDeclaration Decl)>()), parameterList)
@@ -418,7 +419,7 @@ internal sealed partial class BlitzGrammar
             from body in blockSeq
             from end in Term("end function", "'End Function'")
             select One(Stmt(p, $"(function {n.Name} ({string.Join(" ", parameters.Select(x => x.Text))}) {SeqText(body)})",
-                c => StatementCode.Run(c, []), new FunctionDeclaration(n.Name, n.Tag, parameters.Select(x => x.Decl).ToList(), body)));
+                c => StatementCode.Run(c, []), new FunctionDeclaration(n.Name, n.Tag, parameters.Select(x => x.Decl).ToList(), body, np)));
 
         var field =
             from p in here

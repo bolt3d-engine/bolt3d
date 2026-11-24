@@ -60,7 +60,7 @@ internal abstract record Declaration;
 /// <param name="VectorSize">For a Blitz array parameter (<c>p[3]</c>), its size expression.</param>
 internal sealed record ParameterDeclaration(string Name, TypeTag Tag, Deferred? Default, SourcePosition Position = default, Deferred? VectorSize = null);
 
-internal sealed record FunctionDeclaration(string Name, TypeTag Tag, IReadOnlyList<ParameterDeclaration> Parameters, IReadOnlyList<Deferred> Body) : Declaration;
+internal sealed record FunctionDeclaration(string Name, TypeTag Tag, IReadOnlyList<ParameterDeclaration> Parameters, IReadOnlyList<Deferred> Body, SourcePosition Position = default) : Declaration;
 
 /// <param name="Position">Where the field is written (its type tag is checked there).</param>
 internal sealed record FieldDeclaration(string Name, TypeTag Tag, Deferred? VectorSize, SourcePosition Position = default);

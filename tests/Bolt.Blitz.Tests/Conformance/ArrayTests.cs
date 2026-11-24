@@ -243,7 +243,7 @@ public class ArrayTests
             Print H() - a(1)
             """;
         Same(source, "111\n111\n1100\n1110\n-890\n880\n", debug: false);
-        // Debug mode: a(1) needs two registers, more than H(), so it is read before H() runs in H() + a(1) and H() - a(1).
+        // Debug mode (from the source, not oracle-run): a(1) needs two registers, more than H(), so it is read before H() runs in H() + a(1) and H() - a(1).
         Assert.Equal("111\n111\n1100\n1105\n-890\n885\n", DebugOutput(source));
     }
 
@@ -284,7 +284,7 @@ public class ArrayTests
             Print c(X(), Y(), 1)
             """;
         Same(source, "Y\nX\n0\nY\nX\nZ\n0\nY\nZ\n0\nX\nZ\n0\nY\nX\n0\n", debug: false);
-        // Debug mode: the checked first subscript needs two registers, as much as the second, so it runs first.
+        // Debug mode (from the source, not oracle-run): the checked first subscript needs two registers, as much as the second, so it runs first.
         Assert.Equal("X\nY\n0\nX\nY\nZ\n0\nY\nZ\n0\nX\nZ\n0\nX\nY\n0\n", DebugOutput(source));
     }
 
@@ -362,7 +362,7 @@ public class ArrayTests
             s(I()) = V() + 1
             """;
         Same(source, "v\ni\n7\nsi\nsv\n8\nfv\nfi\n9.0\nV\nI\nI\nV\nV\nI\nV\nI\nI\nV\n", debug: false);
-        // Debug mode: a checked address needs two registers, more than a call without arguments.
+        // Debug mode (from the source, not oracle-run): a checked address needs two registers, more than a call without arguments.
         Assert.Equal("v\ni\n7\nsi\nsv\n8\nfv\nfi\n9.0\nI\nV\nI\nV\nI\nV\nI\nV\nI\nV\n", DebugOutput(source));
     }
 
