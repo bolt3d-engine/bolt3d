@@ -96,7 +96,7 @@ internal sealed class BlitzSurface : IDisposable
         Height = height;
     }
 
-    internal RenderTarget Target { get; }
+    internal RenderTarget Target { get; private set; }
     internal int Width { get; }
     internal int Height { get; }
     internal bool IsDisposed { get; private set; }
@@ -159,6 +159,20 @@ internal sealed class BlitzSurface : IDisposable
             Uploads++;
         }
         gpuValid = true;
+    }
+
+    /// <summary>Puts <paramref name="replacement"/> (same size, already holding this surface's new pixels) in place of
+    /// the target and returns the old one, for the caller to reuse or free. The CPU copy becomes stale. Used by Print's
+    /// scroll, which draws the shifted display into a second target and swaps instead of copying back.</summary>
+    internal RenderTarget SwapTarget(RenderTarget replacement)
+    {
+        if (replacement.Width != Width || replacement.Height != Height)
+            throw new ArgumentException("The replacement target must have the surface's size.", nameof(replacement));
+        SyncGpu();
+        cpuValid = false;
+        var old = Target;
+        Target = replacement;
+        return old;
     }
 
     void EnsureCpu()

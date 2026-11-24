@@ -279,6 +279,22 @@ public sealed class Frame : IDisposable
         }
     }
 
+    /// <summary>
+    /// Draws one character with the pen at <paramref name="x"/> and the top of the line's cell at <paramref name="y"/>
+    /// (whole pixels), for laying text out yourself with <see cref="Font.GetMetrics"/>. A character the font lacks is
+    /// drawn as the font's missing glyph. Glyphs of one font share one atlas texture, so they batch together.
+    /// </summary>
+    public void DrawGlyph(Font font, char c, int x, int y, Color color)
+    {
+        ArgumentNullException.ThrowIfNull(font);
+        ThrowIfEnded();
+        if (IsEmpty) return;
+        var g = font.GlyphOrMissing(c);
+        if (g.Source.Width <= 0 || g.Source.Height <= 0) return;
+        float gx = x + MathF.Floor(g.Offset.X + 0.5f), gy = y + MathF.Floor(g.Offset.Y + 0.5f);
+        TextureQuad(font.Atlas, g.Source, new Rect(gx, gy, g.Source.Width, g.Source.Height), 0, default, color);
+    }
+
     /// <summary>Draws text with <see cref="Font.Default"/>.</summary>
     public void DrawText(string text, Vector2 position, Color color)
     {

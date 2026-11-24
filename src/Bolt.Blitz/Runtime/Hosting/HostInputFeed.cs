@@ -25,10 +25,14 @@ internal sealed class HostInputFeed
         set => promptInput = value;
     }
 
+    /// <summary>The scancode of the program's most recent key press (Input repeats it while it is held), 0 for none.</summary>
+    public int LastPressed { get; private set; }
+
     /// <summary>A run starts: fresh keyboard and mouse state, and events reach it.</summary>
     public void StartRun(BlitzRuntime run)
     {
         runtime = run;
+        LastPressed = 0;
         input = new BlitzInput();
         promptInput = null;
     }
@@ -86,7 +90,11 @@ internal sealed class HostInputFeed
             promptInput?.KeyUp(scancode);
         }
         else
+        {
             (promptInput ?? input).KeyDown(scancode, ascii);
+            if (promptInput is null)
+                LastPressed = scancode;
+        }
     }
 
     void OnChar(char c)

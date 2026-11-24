@@ -46,12 +46,22 @@ static class OracleSource
         """;
 
     /// <summary>The program with Print, Write and Input renamed, followed by the replacement definitions.
-    /// Line numbers do not change, so compiler messages still point at the original lines.</summary>
-    public static string Rewrite(string source)
+    /// Line numbers do not change, so compiler messages still point at the original lines. With
+    /// <paramref name="drawText"/> the replacements also call the real Print and Write (the definitions come after the
+    /// renaming, so their own Print and Write are Blitz's), so the text shows in the window as it would.</summary>
+    public static string Rewrite(string source, bool drawText = false)
     {
         var renamed = Rename(source);
-        return renamed.Length == 0 || renamed[^1] == '\n' ? renamed + Definitions : renamed + "\n" + Definitions;
+        var definitions = drawText ? DrawingDefinitions : Definitions;
+        return renamed.Length == 0 || renamed[^1] == '\n' ? renamed + definitions : renamed + "\n" + definitions;
     }
+
+    /// <summary><see cref="Definitions"/> whose print and write also draw (Input draws its prompt and answer as one Print).</summary>
+    static readonly string DrawingDefinitions = System.Text.RegularExpressions.Regex.Replace(Definitions
+            .Replace("o_r4c1e_emit o_r4c1e_s$ + Chr$(10)", "o_r4c1e_emit o_r4c1e_s$ + Chr$(10) : Print o_r4c1e_s$")
+            .Replace("o_r4c1e_emit o_r4c1e_prompt$ + o_r4c1e_line$ + Chr$(10)",
+                "o_r4c1e_emit o_r4c1e_prompt$ + o_r4c1e_line$ + Chr$(10) : Print o_r4c1e_prompt$ + o_r4c1e_line$"),
+        @"o_r4c1e_emit o_r4c1e_s\$(?=\r?\n)", "o_r4c1e_emit o_r4c1e_s$$ : Write o_r4c1e_s$$");
 
     /// <summary>Renames the words Print, Write and Input (any case, whole identifiers) outside strings and comments.</summary>
     internal static string Rename(string source)

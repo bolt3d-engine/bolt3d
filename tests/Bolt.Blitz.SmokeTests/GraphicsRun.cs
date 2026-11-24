@@ -13,7 +13,8 @@ public sealed class WindowCollection
 
 /// <summary>Runs Blitz programs on a real <see cref="WindowHost"/>, on the one thread that owns every window and GL call
 /// of the test process. <see cref="Output"/> captures what the program prints (the host's transcript) and, with the
-/// environment variable BOLT_ORACLE=1, runs the same program on real Blitz3D and asserts equal output. Programs compared
+/// environment variable BOLT_ORACLE=1, runs the same program on real Blitz3D and asserts equal output (with the text of
+/// Print and Write drawn in Blitz3D's window too, so pixels read after printing compare). Programs compared
 /// with the oracle must end by themselves, must not wait for keys, and must open windowed modes only (Graphics w,h,0,2):
 /// the oracle runs Blitz3D's release build, where mode 0 is fullscreen.</summary>
 static class GraphicsRun
@@ -37,7 +38,7 @@ static class GraphicsRun
         var output = Run(source).Output;
         if (UseOracle)
         {
-            var blitz = Blitz3DOracle.Run(source);
+            var blitz = Blitz3DOracle.Run(source, drawText: true);
             Assert.True(blitz == output, $"Blitz3D printed:\n[{blitz}]\nBolt printed:\n[{output}]");
         }
         return output;

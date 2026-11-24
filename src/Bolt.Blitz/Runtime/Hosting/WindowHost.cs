@@ -21,11 +21,11 @@ namespace Bolt.Blitz;
 /// Pump points: every member is one. A pump point presents by the present rule, lets the window process its events
 /// (whose key and mouse events go to the input model as they arrive) and ends the program (with
 /// <see cref="BlitzEndException"/>) once the window is closed. Input reads in a tight loop ask the window for events at
-/// most once a millisecond and answer from the input model in between. Write and WriteLine only go to
-/// <see cref="Transcript"/> until on-screen text arrives; Input reads a line from the keyboard without drawing it.
+/// most once a millisecond and answer from the input model in between. Print, Write and Input draw on the display
+/// at the text cursor (scrolling it when full) and copy their text to <see cref="Transcript"/>.
 ///
 /// Parts: <see cref="HostInputFeed"/> routes the window's input, <see cref="ClosePrompt"/> is the AppTitle close
-/// prompt, WindowHost.TestHooks.cs holds the test hooks.</summary>
+/// prompt, WindowHost.Input.cs is Input's line editor on screen, WindowHost.TestHooks.cs holds the test hooks.</summary>
 public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
 {
     const int DefaultWidth = 400, DefaultHeight = 300;  // graphics_create: openGraphics(400,300,...)
@@ -101,11 +101,13 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         }
     }
 
-    /// <summary>"Program has ended" at the text cursor, presented, then a wait for a key or the window to close.</summary>
+    /// <summary>"Program has ended" printed at the text cursor (a new line first if the cursor is not at the start of
+    /// one) in the default font, white, presented, then a wait for a key or the window to close.</summary>
     void ShowEndAndWait(BlitzGraphics graphics)
     {
-        graphics.DrawInto(graphics.Display)
-            .DrawText(Font.Default, "Program has ended", new Vector2(graphics.CursorX, graphics.CursorY), Bolt.Color.White);
+        if (graphics.CursorX != 0)
+            graphics.Print("", newLine: true, graphics.DefaultFont);
+        graphics.Print("Program has ended", newLine: true, graphics.DefaultFont, 0xFFFFFF);
         graphics.Present(force: true);
         var keys = Enum.GetValues<Key>();
         while (window is { IsOpen: true } && !closeInjected)
@@ -306,8 +308,8 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
             throw new BlitzEndException("The window was closed.");
     }
 
-    /// <summary>The close prompt: the question and "Y / N" drawn over the display until Y or Enter (quit) or N or Esc
-    /// (keep running). Key presses meanwhile do not reach the program, but releases do: a key held when the prompt opens
+    /// <summary>The close prompt: the question and "Y / N" printed on the display at the text cursor (a copy of the display
+    /// is put back afterwards) until Y or Enter (quit) or N or Esc (keep running). Key presses meanwhile do not reach the program, but releases do: a key held when the prompt opens
     /// and let go during it (to answer, say) reads as up afterwards, with no new hit; one still held reads as down. Mouse
     /// moves reach the program; mouse presses and the wheel do not. Closing the window again, or an injected close,
     /// counts as yes, and nothing more is presented on the closed window.</summary>
@@ -323,15 +325,18 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         waitStarting = true;
         PromptsShown++;
         var keepRunning = false;
+        RenderTarget? snapshot = null;
         try
         {
             w.CancelClose();
+            snapshot = graphics.CopyDisplay();
+            question.Draw(graphics);
             graphics.Display.SyncGpu();
             while (true)
             {
                 if (closeInjected || !w.IsOpen)
                     return true;
-                PresentDisplay(graphics.Display.Target, question.Draw);
+                PresentDisplay(graphics.Display.Target, null);
                 if (CapturePresents)
                     PromptCapture = LastPresented;
                 AfterWindowEvents();
@@ -352,6 +357,12 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
             activity = saved;
             waitStarting = savedStarting;
             closeInjected = false;
+            if (snapshot is not null)
+            {
+                if (keepRunning)
+                    graphics.RestoreDisplay(snapshot);
+                graphics.FreeCopy(snapshot);
+            }
             if (keepRunning)
                 graphics.Present(force: true);   // the display again, without the prompt
         }
@@ -389,43 +400,20 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
 
     // ----- IBlitzHost -----
 
+    /// <summary>Write: the text at the cursor on the display (bbWrite), and to <see cref="Transcript"/>.</summary>
     public void Write(string text)
     {
         Transcript?.Write(text);
+        runtime?.Graphics.Print(text, newLine: false);
         Pump();
     }
 
+    /// <summary>Print: the text at the cursor on the display, then a new line (bbPrint), and to <see cref="Transcript"/>.</summary>
     public void WriteLine(string text)
     {
-        Transcript?.WriteLine(text);
+        Transcript?.Write(text + "\n");
+        runtime?.Graphics.Print(text, newLine: true);
         Pump();
-    }
-
-    /// <summary>Input: reads keys until Enter (Backspace deletes); the line is not drawn yet (Task D4), only teed to
-    /// <see cref="Transcript"/>.</summary>
-    public string ReadLine(string prompt)
-    {
-        Transcript?.Write(prompt);
-        var line = new System.Text.StringBuilder();
-        Wait(HostActivity.Input, () =>
-        {
-            while (input.HasKey)
-            {
-                var key = input.GetKey();
-                if (key == 13)
-                    return true;
-                if (key == 8)
-                {
-                    if (line.Length > 0)
-                        line.Length--;
-                }
-                else if (key >= 32 && key != 127)
-                    line.Append((char)key);
-            }
-            return false;
-        });
-        Transcript?.WriteLine(line.ToString());
-        return line.ToString();
     }
 
     public void DebugLog(string text) => Console.Error.WriteLine(text);

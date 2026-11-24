@@ -1,8 +1,6 @@
-using System.Numerics;
-
 namespace Bolt.Blitz;
 
-/// <summary>The AppTitle close prompt while it is up: the question with "Y / N" drawn over the display, and the keys
+/// <summary>The AppTitle close prompt while it is up: the question with "Y / N" printed on the display, and the keys
 /// pressed meanwhile (which the program never sees). Y, y or Enter answers quit; N, n or Esc answers keep running. The
 /// typed character decides, so the answer follows the user's keyboard layout.</summary>
 internal sealed class ClosePrompt(string prompt)
@@ -24,19 +22,19 @@ internal sealed class ClosePrompt(string prompt)
         return null;
     }
 
-    /// <summary>Draws the question box in the middle of the frame (the window).</summary>
-    public void Draw(Frame f)
+    /// <summary>Prints the question and "Y / N" on the display as two Print lines at the text cursor, in the default font,
+    /// white on a black cell background so they read over any picture. The caller keeps a copy of the display to put
+    /// back afterwards; the cursor is left where it was.</summary>
+    public void Draw(BlitzGraphics graphics)
     {
-        var font = Font.Default;
-        const string answer = "Y / N";
-        var size = font.MeasureText(prompt);
-        var answerSize = font.MeasureText(answer);
-        var width = MathF.Max(size.X, answerSize.X) + 24;
-        var height = font.LineHeight * 2 + 24;
-        var x = MathF.Floor((f.Width - width) / 2);
-        var y = MathF.Floor((f.Height - height) / 2);
-        f.DrawRectangle(new Rect(x, y, width, height), new Color(32, 32, 32, 230));
-        f.DrawText(font, prompt, new Vector2(MathF.Floor((f.Width - size.X) / 2), y + 12), Bolt.Color.White);
-        f.DrawText(font, answer, new Vector2(MathF.Floor((f.Width - answerSize.X) / 2), y + 12 + font.LineHeight), Bolt.Color.White);
+        var (x, y) = (graphics.CursorX, graphics.CursorY);
+        var font = graphics.DefaultFont;
+        foreach (var line in new[] { prompt, "Y / N" })
+        {
+            graphics.StartPrinting(font);
+            graphics.FillDisplay(graphics.CursorX, graphics.CursorY, font.StringWidth(line), font.Height, 0);
+            graphics.Print(line, newLine: true, font, 0xFFFFFF);
+        }
+        (graphics.CursorX, graphics.CursorY) = (x, y);
     }
 }

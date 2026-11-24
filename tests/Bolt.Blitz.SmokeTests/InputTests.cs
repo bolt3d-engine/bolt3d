@@ -82,10 +82,12 @@ public class InputTests
             s => s.When(HostActivity.Delay, h => h.InjectMouseMove(10, 20))
                   .When(HostActivity.Delay, h => h.InjectMouseMove(25, 20))).Output);
 
+    /// <summary>The move is injected in a second Delay: when Graphics resizes the window under a resting real pointer,
+    /// Windows reports a pointer move a little later, which could otherwise land after the injected one.</summary>
     [Fact]
     public void The_mouse_is_clamped_to_the_graphics_size() =>
-        Assert.Equal("319\n0\n", Run("Graphics 320,200,0,2\nDelay 30\nPrint MouseX()\nPrint MouseY()",
-            s => s.When(HostActivity.Delay, h => h.InjectMouseMove(900, -40))).Output);
+        Assert.Equal("319\n0\n", Run("Graphics 320,200,0,2\nDelay 100\nDelay 30\nPrint MouseX()\nPrint MouseY()",
+            s => s.When(HostActivity.Delay, _ => { }).When(HostActivity.Delay, h => h.InjectMouseMove(900, -40))).Output);
 
     [Fact]
     public void MouseZ_counts_wheel_notches() =>

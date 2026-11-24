@@ -42,13 +42,16 @@ public static partial class Blitz3DOracle
     /// (it is included in the message of the exception).
     /// Throws <see cref="OracleException"/> with the compiler's message on a compile error, when blitzcc fails otherwise,
     /// when a runtime error dialog appears, and on a timeout (after killing the process tree).</summary>
-    public static string Run(string source, string input = "", int timeoutMs = 20000) =>
-        RunWithProcessId(source, input, timeoutMs).Output;
+    /// <param name="drawText">Also draw Print, Write and Input text in Blitz3D's window as Blitz3D would (the text still goes
+    /// to the output file), for programs that read back pixels after printing. Input draws its prompt and answer as a
+    /// Print of both.</param>
+    public static string Run(string source, string input = "", int timeoutMs = 20000, bool drawText = false) =>
+        RunWithProcessId(source, input, timeoutMs, drawText).Output;
 
     /// <summary><see cref="Run"/>, also returning the id of the blitzcc process it started. The oracle only ever inspects or
     /// kills that process and its descendants, never others by name or window title. When the run fails, the exception
     /// carries the same id in <see cref="OracleException.ProcessId"/>.</summary>
-    public static OracleResult RunWithProcessId(string source, string input = "", int timeoutMs = 20000)
+    public static OracleResult RunWithProcessId(string source, string input = "", int timeoutMs = 20000, bool drawText = false)
     {
         var compiler = CompilerPath ?? throw new OracleException("Blitz3D is not available: set BOLT_BLITZ3D or put it in Original/Blitz3D");
         // Two blitzcc runs at the same time corrupt each other (they share scratch files), so runs take turns, across processes too.
@@ -68,7 +71,7 @@ public static partial class Blitz3DOracle
             try
             {
                 dir = Directory.CreateTempSubdirectory("bolt-oracle-");
-                result = RunIn(compiler, dir, source, input, timeoutMs);
+                result = RunIn(compiler, dir, source, input, timeoutMs, drawText);
             }
             catch (OracleException e)
             {
@@ -92,9 +95,9 @@ public static partial class Blitz3DOracle
         }
     }
 
-    static OracleResult RunIn(string compiler, DirectoryInfo dir, string source, string input, int timeoutMs)
+    static OracleResult RunIn(string compiler, DirectoryInfo dir, string source, string input, int timeoutMs, bool drawText)
     {
-        File.WriteAllBytes(Path.Combine(dir.FullName, "program.bb"), Encoding.Latin1.GetBytes(OracleSource.Rewrite(source)));
+        File.WriteAllBytes(Path.Combine(dir.FullName, "program.bb"), Encoding.Latin1.GetBytes(OracleSource.Rewrite(source, drawText)));
         File.WriteAllBytes(Path.Combine(dir.FullName, OracleSource.InputFile), Encoding.Latin1.GetBytes(input));
         var (stdout, exitCode, processId) = Execute(compiler, dir.FullName, timeoutMs);
 

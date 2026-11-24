@@ -27,7 +27,7 @@ public class RegistryTests
     [Fact]
     public void Drawing_with_an_item_then_freeing_it_keeps_what_was_drawn() =>
         Assert.Equal("00FF0000\n0\n", RunWithDiagnostics(
-            "h=ProbeMakeItem()\nProbeDrawItem h,0,0\nProbeFreeItem h\nFlip\nPrint Hex(ProbeDisplay(1,1))\nPrint ProbeDisplay(6,6)"));
+            "h=ProbeMakeItem()\nProbeDrawItem h,0,0\nProbeFreeItem h\nFlip\na=ProbeDisplay(1,1) : b=ProbeDisplay(6,6)\nPrint Hex(a)\nPrint b"));
 
     [Fact]
     public void Freeing_the_item_the_frame_draws_into_does_not_spill_onto_the_window()

@@ -1,0 +1,170 @@
+namespace Bolt.Blitz;
+
+/// <summary>A Blitz font (gxFont): an engine <see cref="Font"/> that rasterises the glyphs, plus Blitz's own whole-pixel
+/// layout: an advance for each character code 0-255 and a cell height. Everything Blitz positions (the Print cursor,
+/// StringWidth, Text centring, where each glyph goes) uses these integers, never the engine's fractional measure.
+///
+/// Advances follow gxGraphics::loadFont: each character's GDI advance, widened by any ink that overhangs its cell on
+/// the left or right (the glyph is drawn shifted right by the left overhang); the five codes Windows-1252 leaves
+/// undefined, and characters the face lacks, are 0 wide; codes below 32 and 127 are drawn and spaced as the face's
+/// missing glyph. Text is 1-bit (monochrome atlas), as Blitz draws it with font smoothing off.</summary>
+internal sealed class BlitzFont : IDisposable
+{
+    /// <summary>The tallest cell this host bakes; taller requests are baked (and reported) at this height.</summary>
+    internal const int MaxHeight = 200;
+
+    /// <summary>The default font's cell height and advance: GDI's bitmap "Courier" (coure.fon) for CreateFont("courier",
+    /// 12), as Blitz3D 1.98 reports it (FontHeight 13, every StringWidth 8 per character).</summary>
+    const int DefaultHeight = 13, DefaultAdvance = 8;
+
+    readonly Font font;
+    readonly bool ownsFont;
+    readonly int[] widths = new int[256];
+    readonly int[] shifts = new int[256];   // left overhang: the glyph is drawn this far right of the pen
+    readonly char[] chars = new char[256];
+
+    BlitzFont(Font font, bool ownsFont, int height, bool underline, int[]? fixedWidths)
+    {
+        this.font = font;
+        this.ownsFont = ownsFont;
+        Height = height;
+        Underline = underline;
+        for (var code = 0; code < 256; code++)
+        {
+            var b = (byte)code;
+            var c = code < 32 || code == 127 ? '\0' : Windows1252.ToChar(b);
+            chars[code] = c;
+            var m = font.GetMetrics(c);
+            shifts[code] = Math.Max(0, -m.Left);
+            if (fixedWidths is not null)
+                widths[code] = fixedWidths[code];
+            else if (Windows1252.IsUndefined(b) || (c != '\0' && !font.HasGlyph(c)))
+                widths[code] = 0;
+            else
+                widths[code] = m.Advance + shifts[code] + Math.Max(0, m.Right - m.Advance);
+        }
+        Width = widths.Max();
+    }
+
+    /// <summary>FontHeight: the cell height in pixels (tmHeight); Print's line height.</summary>
+    internal int Height { get; }
+
+    /// <summary>FontWidth: the widest advance of the 256 character codes.</summary>
+    internal int Width { get; }
+
+    internal bool Underline { get; }
+
+    internal bool IsDisposed { get; private set; }
+
+    /// <summary>The advance of one character code (0-255).</summary>
+    internal int CharWidth(int code) => widths[code & 0xFF];
+
+    /// <summary>StringWidth: the sum of the advances (gxFont::getWidth), each character taken as its low byte.</summary>
+    internal int StringWidth(string text)
+    {
+        var sum = 0;
+        foreach (var c in text)
+            sum += widths[c & 0xFF];
+        return sum;
+    }
+
+    /// <summary>Draws the string with its cell's top-left at (x, y), glyphs at whole-pixel advances, only the ink (the
+    /// background is untouched), clipped by the frame's scissor. Characters wholly outside <paramref name="clip"/> are
+    /// skipped and drawing stops past its right edge, so a very long string costs only what shows.</summary>
+    internal void Draw(Frame frame, int x, int y, string text, Color color, ClipRect clip)
+    {
+        long pen = x;
+        foreach (var c in text)
+        {
+            if (pen >= clip.Right)
+                break;
+            var code = c & 0xFF;
+            var w = widths[code];
+            if (w > 0 && pen + w + Height > clip.Left)   // Height: room for ink overhanging the right of a narrow cell
+                frame.DrawGlyph(font, chars[code], (int)pen + shifts[code], y, color);
+            pen += w;
+        }
+        if (Underline && pen > x)
+        {
+            var row = y + Math.Min(font.Ascent + 1, Height - 1);
+            frame.DrawRectangle(new Rect(x, row, (float)(pen - x), 1), color);
+        }
+    }
+
+    // ----- loading -----
+
+    /// <summary>The default font: the Windows bitmap Courier (exact), else Courier New at a 13-pixel cell, else the
+    /// engine's built-in font; the last two are spaced with Blitz3D's fixed table (8 pixels a character).</summary>
+    internal static BlitzFont CreateDefault()
+    {
+        var fixedWidths = new int[256];
+        for (var code = 0; code < 256; code++)
+            fixedWidths[code] = Windows1252.IsUndefined((byte)code) ? 0 : DefaultAdvance;
+        if (WindowsBitmapCourier(12) is { } courier)
+            return new BlitzFont(courier, true, DefaultHeight, false, fixedWidths);
+        if (TryLoad(() => Font.LoadSystemForCellHeight("Courier New", DefaultHeight, monochrome: true)) is { } courierNew)
+            return new BlitzFont(courierNew, true, DefaultHeight, false, fixedWidths);
+        return new BlitzFont(Font.Default, false, DefaultHeight, false, fixedWidths);
+    }
+
+    /// <summary>LoadFont (gxGraphics::loadFont): <paramref name="name"/> with a "." is a font file (already resolved to a
+    /// full path by the caller), else a family name. <paramref name="height"/> is the cell height in pixels; 0 or below
+    /// asks by em height as GDI does (0 = GDI's default of 20). An unknown family or unreadable file falls back to Arial
+    /// at that height, as GDI substitutes a face; null only when nothing at all could be loaded.</summary>
+    internal static BlitzFont? Load(string name, bool isFile, int height, bool bold, bool italic, bool underline)
+    {
+        var cell = CellHeight(height);
+        Font? font = null;
+        if (isFile)
+        {
+            font = TryLoad(() => Font.LoadForCellHeight(name, cell, 0, monochrome: true))
+                ?? TryLoad(() => Font.LoadBitmapFont(name, cell));
+        }
+        else if (name.Trim().Equals("courier", StringComparison.OrdinalIgnoreCase))
+            font = WindowsBitmapCourier(cell);
+        else if (name.Trim().Length > 0)
+            font = TryLoad(() => Font.LoadSystemForCellHeight(name, cell, bold, italic, monochrome: true));
+        font ??= TryLoad(() => Font.LoadSystemForCellHeight("Arial", cell, bold, italic, monochrome: true));
+        if (font is null)
+            return null;
+        return new BlitzFont(font, true, font.CellHeight, underline, null);
+    }
+
+    /// <summary>The cell height asked for: positive = itself; 0 or negative = an em height (0 = 20) times a typical line
+    /// of 1.15 em, rounded up; at most <see cref="MaxHeight"/>.</summary>
+    internal static int CellHeight(int height)
+    {
+        long cell = height > 0 ? height : (long)Math.Ceiling((height == 0 ? 20 : -(long)height) * 1.15);
+        return (int)Math.Clamp(cell, 1, MaxHeight);
+    }
+
+    static Font? WindowsBitmapCourier(int cell)
+    {
+        if (!OperatingSystem.IsWindows())
+            return null;
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts", "coure.fon");
+        return File.Exists(path) ? TryLoad(() => Font.LoadBitmapFont(path, cell)) : null;
+    }
+
+    static Font? TryLoad(Func<Font?> load)
+    {
+        try
+        {
+            return load();
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException
+                                   or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (IsDisposed)
+            return;
+        IsDisposed = true;
+        if (ownsFont)
+            font.Dispose();
+    }
+}

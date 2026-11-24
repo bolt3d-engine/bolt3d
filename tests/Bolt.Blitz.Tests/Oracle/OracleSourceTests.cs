@@ -34,4 +34,15 @@ public class OracleSourceTests
         Assert.StartsWith("o_r4c1e_print 1\n", text);
         Assert.Contains("Function o_r4c1e_print(", text);
     }
+
+    [Fact]
+    public void DrawingTextAlsoCallsTheRealPrintAndWrite()
+    {
+        var text = OracleSource.Rewrite("Print 1", drawText: true);
+        Assert.StartsWith("o_r4c1e_print 1\n", text);
+        Assert.Contains("o_r4c1e_emit o_r4c1e_s$ + Chr$(10) : Print o_r4c1e_s$", text);
+        Assert.Contains("o_r4c1e_emit o_r4c1e_s$ : Write o_r4c1e_s$", text);
+        Assert.Contains(": Print o_r4c1e_prompt$ + o_r4c1e_line$", text);
+        Assert.DoesNotContain(": Print", OracleSource.Rewrite("Print 1"));
+    }
 }
