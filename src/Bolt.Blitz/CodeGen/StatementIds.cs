@@ -69,6 +69,12 @@ internal sealed partial class Context
     bool Resolve(StatementFrame frame, Ex body)
     {
         var events = new FailureScan(builtStatements).Run(body);
+        // Layout assumption: the scan follows the code's text, not its jumps. That is sound because every loop places its
+        // back-edge id store (StatementAt) before the code it runs again (Wend before the While test, Next before the
+        // step and limit test, Until before its test), so code re-run after a jump always comes textually after a store
+        // that the scan sees. A construct that re-enters its own code another way must keep that order, or this scan
+        // must follow its jumps. Each back-edge store must therefore be part of the statement's own code:
+        System.Diagnostics.Debug.Assert(frame.BackEdges.All(events.Contains), "a back-edge id store is missing from its statement's code");
         foreach (var store in frame.BackEdges) store.Needed = program.debug;
         var later = false;
         for (var k = events.Count - 1; k >= 0; k--)

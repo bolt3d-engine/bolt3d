@@ -94,13 +94,17 @@ public class StatementIdTests
         Assert.Equal("m.bb(5): Array index out of bounds", Fails(source, debug).Message);
     }
 
-    [Fact]
-    public void An_error_inside_the_second_call_of_a_statement_shows_the_callers_line_on_the_stack()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_error_inside_the_second_call_of_a_statement_shows_the_callers_line_on_the_stack(bool debug)
     {
         var source = "Print 1\nPrint F(1) + G()\nFunction G()\n Return 10 / (F(0) - F(0))\nEnd Function" + Identity;
-        var e = Fails(source, true);
+        var e = Fails(source, debug);
         Assert.Equal("m.bb(4): Integer divide by zero", e.Message);
-        Assert.Equal([("g", 4), ("", 2)], e.BlitzStack.Select(f => (f.Function, f.Position.Line)));
+        // Release mode keeps no Blitz call stack.
+        (string, int)[] expected = debug ? [("g", 4), ("", 2)] : [];
+        Assert.Equal(expected, e.BlitzStack.Select(f => (f.Function, f.Position.Line)));
     }
 
     [Fact]
