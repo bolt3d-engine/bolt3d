@@ -34,6 +34,29 @@ public sealed partial class WindowHost
     /// <summary>The window's pixels the last time the close prompt was drawn (with <see cref="CapturePresents"/>).</summary>
     internal (int Width, int Height, Color[] Pixels)? PromptCapture { get; private set; }
 
+    /// <summary>The display surface's pixels now (top row first, at the size the program set), its pending drawing sent
+    /// first. Only while a program runs (from a script action, say).</summary>
+    internal (int Width, int Height, Color[] Pixels) ReadDisplayForTests()
+    {
+        var display = (runtime ?? throw new InvalidOperationException("No program is running.")).Graphics.Display;
+        display.SyncGpu();
+        return (display.Width, display.Height, display.Target.ReadPixels());
+    }
+
+    /// <summary>When set, the display surface is read into <see cref="DisplayAtEnd"/> as the program ends (before the
+    /// end message), unless it failed.</summary>
+    internal bool CaptureDisplayAtEnd { get; set; }
+
+    /// <summary>The display surface as the last run ended (with <see cref="CaptureDisplayAtEnd"/>).</summary>
+    internal (int Width, int Height, Color[] Pixels)? DisplayAtEnd { get; private set; }
+
+    /// <summary>When set, every present records the draw calls of the frame it ends (its own copy of the display to the
+    /// window included) into <see cref="MostDrawCallsInAPresent"/>.</summary>
+    internal bool CountDrawCalls { get; set; }
+
+    /// <summary>The most draw calls one presented frame took (with <see cref="CountDrawCalls"/>).</summary>
+    internal int MostDrawCallsInAPresent { get; private set; }
+
     /// <summary>How many times the display was presented.</summary>
     internal int Presents { get; private set; }
 

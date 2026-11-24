@@ -15,6 +15,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The tutorials and their expected transcripts, shared with the test host's tests (one copy of the data). -->
+    <Compile Include="..\Bolt.Blitz.Tests\Corpus.cs" Link="Shared\Corpus.cs" />
+    <Compile Include="..\Bolt.Blitz.Tests\Conformance\BasicTutorials.cs" Link="Shared\BasicTutorials.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Bolt.Blitz\Bolt.Blitz.csproj" />
     <ProjectReference Include="..\..\tools\BlitzOracle\BlitzOracle.csproj" />
   </ItemGroup>

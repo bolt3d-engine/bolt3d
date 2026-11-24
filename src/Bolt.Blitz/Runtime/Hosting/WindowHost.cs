@@ -92,6 +92,8 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         EndedByEnd = byEnd;
         try
         {
+            if (CaptureDisplayAtEnd && runtime is not null && !failed)
+                DisplayAtEnd = ReadDisplayForTests();
             if (!byEnd && !failed && WaitAtEnd && window is { IsOpen: true } && !closed && !closeInjected && runtime is not null)
                 ShowEndAndWait(runtime.Graphics);
         }
@@ -105,16 +107,23 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     }
 
     /// <summary>"Program has ended" printed at the text cursor (a new line first if the cursor is not at the start of
-    /// one) in the default font, white, presented, then a wait for a key or the window to close.</summary>
+    /// one) in the default font, white, presented, then a wait for a key (any key of the window, or one the test script
+    /// injects) or the window to close. Keys pressed before the message do not end the wait.</summary>
     void ShowEndAndWait(BlitzGraphics graphics)
     {
         if (graphics.CursorX != 0)
             graphics.Print("", newLine: true, graphics.DefaultFont);
         graphics.Print("Program has ended", newLine: true, graphics.DefaultFont, 0xFFFFFF);
         graphics.Present(force: true);
+        input.FlushKeys();
+        activity = HostActivity.Ended;
+        waitStarting = true;
         var keys = Enum.GetValues<Key>();
         while (window is { IsOpen: true } && !closeInjected)
         {
+            PlayScript();
+            if (input.HasKey)
+                break;
             Timing.Wait(TimeSpan.FromMilliseconds(WaitSliceMs));
             window.PumpEvents();
             if (keys.Any(window.Keyboard.WasPressed))
@@ -206,6 +215,11 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         {
             f.Blend = BlendMode.Alpha;
             overlay(f);
+        }
+        if (CountDrawCalls)
+        {
+            f.Flush();
+            MostDrawCallsInAPresent = Math.Max(MostDrawCallsInAPresent, f.DrawCalls);
         }
         if (CapturePresents && f.Width > 0 && f.Height > 0)
         {
