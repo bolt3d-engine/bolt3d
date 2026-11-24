@@ -19,13 +19,20 @@ internal readonly record struct Glyph(Rect Source, Vector2 Offset, float Advance
 /// <summary>
 /// A font baked into one atlas texture at a fixed pixel size: Latin-1 (U+0020 to U+00FF) plus the other characters of
 /// Windows-1252 (the euro sign, curly quotes and so on), and the font's own "missing"
-/// glyph, drawn by <see cref="Frame.DrawGlyph"/> for a character the font lacks.
+/// glyph. A character the font lacks is handled differently by the two levels of API: the text calls
+/// (<see cref="Frame.DrawText(Font, string, Vector2, Color)"/>, <see cref="MeasureText"/>) use the glyph of '?' (and
+/// skip the character when the font has no '?' either), while the per-character calls (<see cref="Frame.DrawGlyph"/>,
+/// <see cref="GetMetrics"/>) use the font's own missing glyph, so a layout of your own sees exactly what the font draws.
 /// Every font also has whole-pixel metrics (<see cref="CellHeight"/>, <see cref="Ascent"/>, <see cref="GetMetrics"/>) for
 /// laying text out on a pixel grid. Dispose it when done; <see cref="Default"/> belongs to the library and ignores Dispose.
 /// </summary>
 public sealed class Font : GraphicsResource
 {
     private const int FirstChar = 0x20, LastChar = 0xFF;
+
+    /// <summary>The largest size or cell height a loader accepts, in pixels: far beyond any use, and the point past which
+    /// baking a font would only exhaust memory.</summary>
+    private const int MaxPixels = 2048;
 
     private static Font? s_default;
     private static IGpuDevice? s_defaultDevice;
@@ -94,25 +101,32 @@ public sealed class Font : GraphicsResource
                     ?? throw new InvalidOperationException("The built-in font is missing from the Bolt assembly.");
                 var data = new byte[stream.Length];
                 stream.ReadExactly(data);
-                s_default = Bake(data, Sizing.Pixels(13), "ProggyClean", isDefault: true);
+                s_default = Bake(data, Sizing.Pixels(13, false), "ProggyClean", isDefault: true);
                 s_defaultDevice = device;
             }
             return s_default;
         }
     }
 
-    /// <summary>Loads a TrueType (.ttf) file; <paramref name="size"/> is the pixel height of a line of text.</summary>
-    public static Font Load(string path, float size) => Load(path, size, 0);
-
     /// <summary>
-    /// Loads one face of a font file; <paramref name="faceIndex"/> picks the face inside a .ttc collection
-    /// (0 for a plain .ttf).
+    /// Loads a TrueType (.ttf) file; <paramref name="size"/> is the pixel height of a line of text, from just above 0 to
+    /// 2048. <paramref name="faceIndex"/> picks the face inside a .ttc collection (0 for a plain .ttf). With
+    /// <paramref name="monochrome"/> every atlas pixel is either fully on or off (coverage of half or more counts as
+    /// ink), so text has hard edges and no blur.
     /// </summary>
-    public static Font Load(string path, float size, int faceIndex)
+    /// <exception cref="InvalidDataException">The file is not a font that can be read, or its glyphs do not fit one
+    /// texture of the graphics device (see <see cref="Texture.MaxSize"/>): load it at a smaller size.</exception>
+    public static Font Load(string path, float size, int faceIndex = 0, bool monochrome = false)
     {
-        if (!(size > 0))
-            throw new ArgumentOutOfRangeException(nameof(size), size, "The font size must be greater than 0 pixels.");
-        return Bake(ReadFontFile(path, faceIndex), Sizing.Pixels(size), path, isDefault: false, faceIndex);
+        CheckPixels(size, nameof(size), "font size");
+        return Bake(ReadFontFile(path, faceIndex), Sizing.Pixels(size, monochrome), path, isDefault: false, faceIndex);
+    }
+
+    private static void CheckPixels(float value, string parameter, string what)
+    {
+        if (!(value > 0) || value > MaxPixels)
+            throw new ArgumentOutOfRangeException(parameter, value,
+                $"The {what} must be greater than 0 and at most {MaxPixels} pixels.");
     }
 
     /// <summary>
@@ -125,8 +139,7 @@ public sealed class Font : GraphicsResource
     /// </summary>
     public static Font LoadForCellHeight(string path, int cellHeight, int faceIndex = 0, bool monochrome = false)
     {
-        if (cellHeight <= 0)
-            throw new ArgumentOutOfRangeException(nameof(cellHeight), cellHeight, "The cell height must be at least 1 pixel.");
+        CheckPixels(cellHeight, nameof(cellHeight), "cell height");
         return Bake(ReadFontFile(path, faceIndex), Sizing.Cell(cellHeight, monochrome), path, isDefault: false, faceIndex);
     }
 
@@ -144,34 +157,35 @@ public sealed class Font : GraphicsResource
     /// <summary>
     /// Loads an installed font by family name (case and surrounding spaces ignored), or returns null when the family
     /// is not installed, or when its file has since vanished or cannot be loaded as a font. If the family lacks the
-    /// requested style, its nearest style is used. Windows only for now.
+    /// requested style, its nearest style is used; the size and <paramref name="monochrome"/> are as for
+    /// <see cref="Load(string, float, int, bool)"/>. Also null when the font cannot be baked into one texture of the
+    /// graphics device. Windows only for now.
     /// </summary>
-    public static Font? LoadSystem(string family, float size, bool bold = false, bool italic = false)
+    public static Font? LoadSystem(string family, float size, bool bold = false, bool italic = false, bool monochrome = false)
     {
         ArgumentNullException.ThrowIfNull(family);
-        return LoadSystem(SystemFonts.All, family, size, bold, italic);
+        return LoadSystem(SystemFonts.All, family, size, bold, italic, monochrome);
     }
 
-    /// <summary>The lookup behind <see cref="LoadSystem(string, float, bool, bool)"/>, on any list of faces.</summary>
-    internal static Font? LoadSystem(IReadOnlyList<SystemFont> fonts, string family, float size, bool bold, bool italic)
+    /// <summary>The lookup behind <see cref="LoadSystem(string, float, bool, bool, bool)"/>, on any list of faces.</summary>
+    internal static Font? LoadSystem(IReadOnlyList<SystemFont> fonts, string family, float size, bool bold, bool italic,
+        bool monochrome = false)
     {
-        if (!(size > 0))
-            throw new ArgumentOutOfRangeException(nameof(size), size, "The font size must be greater than 0 pixels.");
+        CheckPixels(size, nameof(size), "font size");
         if (SystemFonts.Match(fonts, family, bold, italic) is not { } f) return null;
-        try { return Load(f.Path, size, f.FaceIndex); }
+        try { return Load(f.Path, size, f.FaceIndex, monochrome); }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>
-    /// <see cref="LoadForCellHeight"/> for an installed family (found as <see cref="LoadSystem(string, float, bool, bool)"/>
-    /// finds it), or null when the family is not installed or its file cannot be loaded.
+    /// <see cref="LoadForCellHeight"/> for an installed family (found as <see cref="LoadSystem(string, float, bool, bool, bool)"/>
+    /// finds it), or null when the family is not installed or its file cannot be loaded or baked.
     /// </summary>
     public static Font? LoadSystemForCellHeight(string family, int cellHeight, bool bold = false, bool italic = false,
         bool monochrome = false)
     {
         ArgumentNullException.ThrowIfNull(family);
-        if (cellHeight <= 0)
-            throw new ArgumentOutOfRangeException(nameof(cellHeight), cellHeight, "The cell height must be at least 1 pixel.");
+        CheckPixels(cellHeight, nameof(cellHeight), "cell height");
         if (SystemFonts.Match(SystemFonts.All, family, bold, italic) is not { } f) return null;
         try { return LoadForCellHeight(f.Path, cellHeight, f.FaceIndex, monochrome); }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { return null; }
@@ -185,8 +199,7 @@ public sealed class Font : GraphicsResource
     /// <exception cref="InvalidDataException">The file holds no raster font face.</exception>
     public static Font LoadBitmapFont(string path, int cellHeight)
     {
-        if (cellHeight <= 0)
-            throw new ArgumentOutOfRangeException(nameof(cellHeight), cellHeight, "The cell height must be at least 1 pixel.");
+        CheckPixels(cellHeight, nameof(cellHeight), "cell height");
         var data = ReadFontFile(path, 0);
         var faces = BitmapFontReader.Read(data);
         if (faces.Count == 0) throw new InvalidDataException($"'{path}' is not a Windows bitmap font that could be read.");
@@ -226,7 +239,7 @@ public sealed class Font : GraphicsResource
     /// cell height as Windows does.</summary>
     private readonly record struct Sizing(float Size, int CellHeight, bool Monochrome)
     {
-        public static Sizing Pixels(float size) => new(size, 0, false);
+        public static Sizing Pixels(float size, bool monochrome) => new(size, 0, monochrome);
         public static Sizing Cell(int cellHeight, bool monochrome) => new(0, cellHeight, monochrome);
         public bool ByCell => CellHeight > 0;
     }
@@ -365,8 +378,13 @@ public sealed class Font : GraphicsResource
         bool isDefault)
     {
         var all = new List<Bitmap>(bitmaps) { missing };
+        // The atlas is one texture: at most the cap below, and at most what this device can make.
+        GraphicsDevice.CheckThread();
+        int limit = Math.Min(8192, Texture.MaxSize);
+        string tooLarge = $"The font is too large to bake into one texture: its glyphs need more than {limit} pixels in a " +
+            $"side (the limit is 8192 or the device's Texture.MaxSize, {Texture.MaxSize}, whichever is smaller). Load it at a smaller size.";
         // Shelf-pack with a one pixel gap; widen the atlas until it is not taller than wide.
-        int atlasW = 128, atlasH;
+        int atlasW = Math.Min(128, limit), atlasH;
         List<(int X, int Y)> spots;
         while (true)
         {
@@ -380,10 +398,10 @@ public sealed class Font : GraphicsResource
                 rowH = Math.Max(rowH, b.H);
             }
             atlasH = y + rowH + 1;
-            if ((atlasH <= atlasW && all.All(b => b.W + 2 <= atlasW)) || atlasW >= 8192) break;
+            if ((atlasH <= atlasW && all.All(b => b.W + 2 <= atlasW)) || atlasW >= limit) break;
             atlasW *= 2;
         }
-        if (atlasH > 8192) throw new InvalidDataException("The font is too large to bake into one texture.");
+        if (atlasH > limit || all.Any(b => b.W + 2 > atlasW)) throw new InvalidDataException(tooLarge);
 
         var atlas = new Color[atlasW * atlasH];
         Array.Fill(atlas, new Color(255, 255, 255, 0));
@@ -401,12 +419,12 @@ public sealed class Font : GraphicsResource
             else glyphs[b.C] = g;
         }
 
-        GraphicsDevice.CheckThread();
         var texture = Texture.Create(atlasW, atlasH, atlas);
         return new Font(texture, glyphs, missingGlyph, size, lineHeight, cellHeight, ascent, isDefault);
     }
 
-    /// <summary>The width of the widest line and the height of all lines. Needs no GPU access.</summary>
+    /// <summary>The width of the widest line and the height of all lines. A character the font lacks counts as '?' (as in
+    /// <see cref="Frame.DrawText(Font, string, Vector2, Color)"/>), or as nothing when the font has no '?' either. Needs no GPU access.</summary>
     public Vector2 MeasureText(string text)
     {
         if (string.IsNullOrEmpty(text)) return Vector2.Zero;
@@ -429,7 +447,8 @@ public sealed class Font : GraphicsResource
     /// <summary>True when the font has its own glyph for the character (else it is drawn as the missing glyph).</summary>
     public bool HasGlyph(char c) => _glyphs.ContainsKey(c);
 
-    /// <summary>The whole-pixel metrics of the character, or of the font's missing glyph when it has none for it.</summary>
+    /// <summary>The whole-pixel metrics of the character, or of the font's own missing glyph when it has none for it (not
+    /// the '?' that <see cref="MeasureText"/> uses): the metrics of what <see cref="Frame.DrawGlyph"/> draws.</summary>
     public GlyphMetrics GetMetrics(char c) => _glyphs.TryGetValue(c, out var g) ? g.Metrics : _missing.Metrics;
 
     internal bool TryGetGlyph(char c, out Glyph glyph) => _glyphs.TryGetValue(c, out glyph);

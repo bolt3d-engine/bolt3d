@@ -301,7 +301,7 @@ public sealed class Frame : IDisposable
     /// <summary>
     /// Draws one character with the pen at <paramref name="x"/> and the top of the line's cell at <paramref name="y"/>
     /// (whole pixels), for laying text out yourself with <see cref="Font.GetMetrics"/>. A character the font lacks is
-    /// drawn as the font's missing glyph. Glyphs of one font share one atlas texture, so they batch together.
+    /// drawn as the font's own missing glyph (the text calls such as <see cref="DrawText(Font, string, Vector2, Color)"/> draw '?' instead). Glyphs of one font share one atlas texture, so they batch together.
     /// </summary>
     public void DrawGlyph(Font font, char c, int x, int y, Color color)
     {
