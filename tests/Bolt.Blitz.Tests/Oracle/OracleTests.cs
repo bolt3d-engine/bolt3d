@@ -72,6 +72,34 @@ public class OracleTests
     }
 
     [OracleFact]
+    public void CopiedFilesAreFoundFromTheProgramsFolder()
+    {
+        var files = Directory.CreateTempSubdirectory("bolt-oracle-files-");
+        try
+        {
+            File.WriteAllText(Path.Combine(files.FullName, "lib.bb"), "Function Seven()\nReturn 7\nEnd Function\n");
+            Directory.CreateDirectory(Path.Combine(files.FullName, "data"));
+            File.WriteAllText(Path.Combine(files.FullName, "data", "word.txt"), "hello\n");
+            Directory.CreateDirectory(Path.Combine(files.FullName, "app"));
+            const string source = "Include \"../lib.bb\"\nf = ReadFile(\"../data/word.txt\")\nPrint Seven() + \" \" + ReadLine(f)\nCloseFile f";
+            Assert.Equal("7 hello\n", Blitz3DOracle.Run(source, files: files.FullName, folder: "app"));
+            Assert.True(File.Exists(Path.Combine(files.FullName, "lib.bb"))); // the source folder is only read
+        }
+        finally
+        {
+            files.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void AProgramFolderOutsideTheRunDirectoryIsRefused()
+    {
+        Assert.Throws<OracleException>(() => Blitz3DOracle.Run("Print 1", folder: "../up"));
+        Assert.Throws<OracleException>(() => Blitz3DOracle.Run("Print 1", folder: Path.GetTempPath()));
+        Assert.Throws<OracleException>(() => Blitz3DOracle.Run("Print 1", files: Path.Combine(Path.GetTempPath(), "bolt-no-such-folder-" + Guid.NewGuid())));
+    }
+
+    [OracleFact]
     public void EndlessLoopTimesOutAndLeavesNoProcess()
     {
         // No time limit is asserted: the oracle's own timeout ends the run, and the time a run waits for another one (or for a

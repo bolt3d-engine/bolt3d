@@ -1,8 +1,22 @@
 using Bolt.Blitz.Oracle;
 
-if (args.Length is < 1 or > 2)
+// Options before the program: --files <folder> copies that folder's contents into the run's directory first, and
+// --in <folder> writes and runs the program in that subfolder of it (for Include "../lib.bb" and relative file paths).
+string? files = null;
+var folder = "";
+var rest = new List<string>();
+for (var i = 0; i < args.Length; i++)
 {
-    Console.Error.WriteLine("usage: BlitzOracle program.bb [input.txt]");
+    if (args[i] is "--files" or "--in" && i + 1 < args.Length)
+    {
+        if (args[i] == "--files") files = args[++i];
+        else folder = args[++i];
+    }
+    else rest.Add(args[i]);
+}
+if (rest.Count is < 1 or > 2)
+{
+    Console.Error.WriteLine("usage: BlitzOracle [--files <folder>] [--in <subfolder>] program.bb [input.txt]");
     return 2;
 }
 if (!Blitz3DOracle.IsAvailable)
@@ -12,8 +26,8 @@ if (!Blitz3DOracle.IsAvailable)
 }
 try
 {
-    var input = args.Length == 2 ? File.ReadAllText(args[1], System.Text.Encoding.Latin1) : "";
-    Console.Out.Write(Blitz3DOracle.Run(File.ReadAllText(args[0], System.Text.Encoding.Latin1), input));
+    var input = rest.Count == 2 ? File.ReadAllText(rest[1], System.Text.Encoding.Latin1) : "";
+    Console.Out.Write(Blitz3DOracle.Run(File.ReadAllText(rest[0], System.Text.Encoding.Latin1), input, files: files, folder: folder));
     return 0;
 }
 catch (OracleException e)
