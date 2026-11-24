@@ -8,10 +8,8 @@ namespace Bolt.Blitz;
 /// Reads come from the canvas's CPU copy (read back from the GPU once after GPU drawing); writes go through
 /// <see cref="BlitzGraphics.Fill"/>, so they land in that copy while it is valid. LockBuffer and UnlockBuffer are hints:
 /// a lock makes the CPU copy valid once, and the fast commands then index it directly; they work the same outside a lock
-/// (where Blitz3D reads garbage or crashes). The fast commands index the pixels as Blitz3D indexes the surface's memory,
-/// y * width + x, so x = width is the first pixel of the next row and x = -1 the last of the previous one (as Blitz3D
-/// 1.98 does; its own LockBuffer example relies on it); where that index falls outside the buffer (Blitz3D reads or
-/// corrupts memory it does not own) a read gives what ReadPixel gives outside the viewport and a write does nothing.
+/// (where Blitz3D reads garbage or crashes). Fast coordinates outside the buffer raise "Pixel out of range" (Blitz3D's
+/// manual requires valid ones; real Blitz3D reads or writes whatever memory they land on, see docs/blitz-differences.md).
 /// Values confirmed on Blitz3D 1.98 (Bolt.Blitz.SmokeTests DrawTests and PixelTests).</summary>
 [BlitzCommands]
 public static class PixelCommands
@@ -68,38 +66,25 @@ public static class PixelCommands
     [BlitzCommand] public static void UnlockBuffer(BlitzRuntime runtime, int buffer = 0) =>
         Buffer(runtime.Graphics, buffer).Surface.Unlock();
 
-    /// <summary>The index of (x, y) in the canvas's pixels as Blitz3D computes it, y * width + x (no origin, no viewport,
-    /// x not checked against the row), or -1 when that index is outside the pixels.</summary>
+    /// <summary>The index of (x, y) in the canvas's pixels: no origin, no viewport, "Pixel out of range" outside.</summary>
     static int FastIndex(BlitzCanvas canvas, int x, int y)
     {
-        var index = (long)y * canvas.Width + x;
-        return index >= 0 && index < (long)canvas.Width * canvas.Height ? (int)index : -1;
-    }
-
-    /// <summary>The fast read of an index from <see cref="FastIndex"/>: the pixel, or the outside colour for -1.</summary>
-    static int FastRead(BlitzCanvas canvas, int index) =>
-        index < 0 ? canvas.MaskColor | Opaque : Argb(canvas.Pixels[index]);
-
-    /// <summary>The fast write of an index from <see cref="FastIndex"/>; nothing for -1.</summary>
-    static void FastWrite(BlitzGraphics graphics, BlitzCanvas canvas, int index, Color pixel)
-    {
-        if (index < 0)
-            return;
-        var row = index / canvas.Width;
-        canvas.WritePixels(row, row + 1)[index] = pixel;
+        if ((uint)x >= (uint)canvas.Width || (uint)y >= (uint)canvas.Height)
+            throw new BlitzRuntimeException("Pixel out of range");
+        return y * canvas.Width + x;
     }
 
     [BlitzCommand] public static int ReadPixelFast(BlitzRuntime runtime, int x, int y, int buffer = 0)
     {
         var canvas = Buffer(runtime.Graphics, buffer);
-        return FastRead(canvas, FastIndex(canvas, x, y));
+        return Argb(canvas.Pixels[FastIndex(canvas, x, y)]);
     }
 
     [BlitzCommand] public static void WritePixelFast(BlitzRuntime runtime, int x, int y, int argb, int buffer = 0)
     {
-        var graphics = runtime.Graphics;
-        var canvas = Buffer(graphics, buffer);
-        FastWrite(graphics, canvas, FastIndex(canvas, x, y), ToColor(argb));
+        var canvas = Buffer(runtime.Graphics, buffer);
+        var index = FastIndex(canvas, x, y);
+        canvas.WritePixels(y, y + 1)[index] = ToColor(argb);
     }
 
     // ----- copies -----
@@ -126,16 +111,17 @@ public static class PixelCommands
         graphics.Fill(dest, graphics.Runs, argb);
     }
 
-    /// <summary>CopyPixelFast: a ReadPixelFast of the source and a WritePixelFast of it to the destination (raw linear
-    /// positions in both buffers).</summary>
+    /// <summary>CopyPixelFast: raw positions in both buffers, "Pixel out of range" outside either.</summary>
     [BlitzCommand] public static void CopyPixelFast(BlitzRuntime runtime, int src_x, int src_y, int src_buffer, int dest_x,
         int dest_y, int dest_buffer = 0)
     {
         var graphics = runtime.Graphics;
         var source = Buffer(graphics, src_buffer);
         var dest = Buffer(graphics, dest_buffer);
-        var argb = FastRead(source, FastIndex(source, src_x, src_y));
-        FastWrite(graphics, dest, FastIndex(dest, dest_x, dest_y), ToColor(argb));
+        var from = FastIndex(source, src_x, src_y);
+        var to = FastIndex(dest, dest_x, dest_y);
+        var pixel = source.Pixels[from] with { A = 255 };
+        dest.WritePixels(dest_y, dest_y + 1)[to] = pixel;
     }
 
     /// <summary>CopyRect (bbCopyRect, gxCanvas::blit solid): the source rectangle lands at (dest_x, dest_y) plus the

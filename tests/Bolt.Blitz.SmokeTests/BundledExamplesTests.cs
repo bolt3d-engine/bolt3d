@@ -95,7 +95,8 @@ public sealed class BundledExamplesTheoryAttribute : TheoryAttribute
 /// compiles calls only implemented commands, or commands of the parts not implemented in this milestone (audio, networking,
 /// movies). (b) A selection that needs no missing command and no missing file runs in a real window, ended by the host
 /// script (a key or a mouse click when it waits, Esc held in its loop, a close), and draws where it draws. Four examples
-/// load files from paths that exist on no machine (their backslashes were lost) and stop with "Image does not exist".</summary>
+/// load files from paths that exist on no machine (their backslashes were lost) and stop with "Image does not exist";
+/// two use the fast pixel commands one past the edge (invalid per the manual) and stop with "Pixel out of range".</summary>
 [Collection(WindowCollection.Name)]
 public sealed class BundledExamplesTests(BundledExamples examples, ITestOutputHelper log) : IClassFixture<BundledExamples>
 {
@@ -191,9 +192,8 @@ public sealed class BundledExamplesTests(BundledExamples examples, ITestOutputHe
     // ----- (b) running a selection -----
 
     public static TheoryData<string> Selection => new(
-        "Rect", "Oval", "Line", "Plot", "Text", "LoadFont", "TileImage", "ImagesCollide", "CopyRect", "LockBuffer",
-        "GrabImage", "RotateImage", "MouseX", "Viewport", "Origin", "CreateImage", "DrawBlock", "ReadPixelFast", "Color",
-        "Flip", "Select", "Dim");
+        "Rect", "Oval", "Line", "Plot", "Text", "LoadFont", "TileImage", "ImagesCollide", "CopyRect", "GrabImage",
+        "RotateImage", "MouseX", "Viewport", "Origin", "CreateImage", "DrawBlock", "Color", "Flip", "Select", "Dim");
 
     [BundledExamplesTheory]
     [MemberData(nameof(Selection))]
@@ -217,8 +217,6 @@ public sealed class BundledExamplesTests(BundledExamples examples, ITestOutputHe
             case "ImagesCollide": ImagesCollide(); break;
             case "CopyRect": CopyRect(); break;
             case "GrabImage": GrabImage(); break;
-            case "LockBuffer": LockBuffer(); break;
-            case "ReadPixelFast": ReadPixelFast(); break;
             case "Plot": Plot(); break;
             case "Select": Select(); break;
             case "Dim": Assert.Equal("", Run(name, _ => { }).Output); break;
@@ -313,44 +311,6 @@ public sealed class BundledExamplesTests(BundledExamples examples, ITestOutputHe
         Ended(host, byEnd: false);
     }
 
-    /// <summary>After the first Delay 3000 the top half is copied over the bottom half with the fast commands, x running
-    /// to 640 (x = 640 is the first pixel of the next row); at the second Delay the display is read and the window closed.</summary>
-    void LockBuffer()
-    {
-        (int Width, int Height, Color[] Pixels)? copied = null;
-        var (host, _) = Run("LockBuffer", h => h.Script
-            .When(HostActivity.Delay, _ => { })
-            .When(HostActivity.Delay, x => { copied = x.ReadDisplayForTests(); x.InjectClose(); }));
-        var s = copied!.Value;
-        Assert.Equal((640, 480), (s.Width, s.Height));
-        Assert.True(Ink(s, 0, 0, 640, 240) > 10000, "no rectangles");
-        for (var y = 1; y <= 238; y++)
-        {
-            for (var x = 1; x < 640; x++)
-                Assert.True(s.Pixels[(y + 241) * 640 + x] == s.Pixels[y * 640 + x], $"({x},{y + 241}) is not a copy of ({x},{y})");
-            if (y <= 237)   // x = 640 of row y: (0, y + 242) holds (0, y + 1)
-                Assert.True(s.Pixels[(y + 242) * 640] == s.Pixels[(y + 1) * 640], $"(0,{y + 242}) is not a copy of (0,{y + 1})");
-        }
-        Ended(host, byEnd: false);
-    }
-
-    /// <summary>Three WaitKeys: the picture from media/ is read with x and y running one past the edge, then written back
-    /// upside down; the row read past the bottom is outside the buffer and lands as black on row 0.</summary>
-    void ReadPixelFast()
-    {
-        (int Width, int Height, Color[] Pixels)? text = null, flipped = null;
-        var (host, output) = Run("ReadPixelFast", h => h.Script
-            .When(HostActivity.WaitKey, x => Press(x, Space))
-            .When(HostActivity.WaitKey, x => { text = x.ReadDisplayForTests(); Press(x, Space); })
-            .When(HostActivity.WaitKey, x => { flipped = x.ReadDisplayForTests(); Press(x, Space); }));
-        Assert.StartsWith("Press a key to read color values\nPress a key to write pixels\n", output);
-        Assert.True(Ink(text!.Value, 0, 0, 640, 40) > 100, "no text after Cls");
-        var s = flipped!.Value;
-        Assert.True(Ink(s, 0, 0, 640, 480) > 10000, "no picture written back");
-        Assert.Equal(0, Ink(s, 0, 0, 640, 1));
-        Ended(host, byEnd: false);
-    }
-
     /// <summary>No Graphics: a green point on the default display, and the program ends.</summary>
     void Plot()
     {
@@ -388,7 +348,25 @@ public sealed class BundledExamplesTests(BundledExamples examples, ITestOutputHe
         Ended(host, byEnd);
     }
 
-    // ----- the four that load files that exist nowhere -----
+    // ----- the examples that stop: files that exist nowhere, fast pixels past the edge -----
+
+    /// <summary>LockBuffer.bb runs x from 1 to 640 on a 640-wide display and ReadPixelFast.bb x from 0 to GraphicsWidth():
+    /// one past the edge. Blitz3D's manual requires valid coordinates for the fast commands (real Blitz3D reads or writes
+    /// whatever memory they land on); Bolt stops with "Pixel out of range" (docs/blitz-differences.md). Each WaitKey before
+    /// that gets a key.</summary>
+    [BundledExamplesTheory]
+    [InlineData("LockBuffer", 18)]      // WritePixelFast x,y+241,ReadPixelFast(x,y), after its Delay 3000
+    [InlineData("ReadPixelFast", 22)]   // pix(x,y)=ReadPixelFast(x,y)
+    public void Example_using_fast_pixels_past_the_edge_stops_with_Pixel_out_of_range(string name, int line)
+    {
+        var e = Assert.Throws<BlitzRuntimeException>(() => Run(name, h =>
+        {
+            for (var k = 0; k < 3; k++)
+                h.Script.When(HostActivity.WaitKey, x => Press(x, Space));
+        }));
+        Assert.Equal("Pixel out of range", e.BlitzMessage);
+        Assert.Equal(line, e.Position!.Value.Line);
+    }
 
     [BundledExamplesTheory]
     [InlineData("DrawImage", 21)]       // LoadImage("player.bmp"): no such file in the examples; then DrawImage
