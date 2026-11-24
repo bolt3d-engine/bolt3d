@@ -113,6 +113,64 @@ public class StatementIdTests
         Assert.Equal([("g", 3), ("", 1)], pause.Stack.Select(f => (f.Function, f.Position.Line)));
     }
 
+    // ----- release mode: no id for code that cannot fail -----
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Errors_in_loop_bodies_between_statements_that_cannot_fail(bool debug)
+    {
+        const string source = """
+            Dim a(3)
+            i = 0
+            While i < 10
+             x = i * 2
+             y = x + 1
+             a(i) = y
+             i = i + 1
+            Wend
+            """;
+        Assert.Equal("m.bb(6): Array index out of bounds", Fails(source, debug).Message);
+        const string forSource = "Dim a(3)\nFor i = 0 To 9\n x = i\n If x > 1 Then x = x - 1\n a(i + 1) = x\nNext";
+        Assert.Equal("m.bb(5): Array index out of bounds", Fails(forSource, debug).Message);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_error_in_a_command_or_a_division_after_quiet_statements(bool debug)
+    {
+        Assert.Equal("m.bb(4): Integer divide by zero", Fails("x = 1\ny = x - 1\nz = y\nPrint 10 / z", debug).Message);
+        Assert.Equal("m.bb(3): Integer divide by zero", Fails("x = 0\nRepeat\nUntil 5 Mod x", debug).Message);
+    }
+
+    [Fact]
+    public void Statements_that_cannot_fail_store_no_id_in_release_mode()
+    {
+        // None of these statements can fail: release mode stores no id (debug mode one per statement and at Wend).
+        static int Code(bool debug)
+        {
+            var bound = ProgramBinder.Bind(ProgramLoader.LoadFromText("m.bb", "x = 1\ny = x + 2\nIf y Then y = 0\nWhile y < 3\n y = y + 1\nWend"),
+                CommandTable.Blitz3D, null, debug);
+            var finder = new StoreFinder();
+            foreach (var e in bound.Main) finder.Visit(e);
+            return finder.Stores;
+        }
+        Assert.Equal(0, Code(debug: false));
+        Assert.True(Code(debug: true) >= 6);
+    }
+
+    sealed class StoreFinder : System.Linq.Expressions.ExpressionVisitor
+    {
+        public int Stores { get; private set; }
+
+        protected override System.Linq.Expressions.Expression VisitMember(System.Linq.Expressions.MemberExpression node)
+        {
+            if (node.Member == ProgramState.StatementField) Stores++;
+            return base.VisitMember(node);
+        }
+    }
+
     // ----- the stack check on recursion cycles only -----
 
     [Theory]

@@ -14,6 +14,10 @@ namespace Bolt.Blitz;
 /// limit test after For and Next, Until's test) restores from a lambda-level variable that each of those id stores also
 /// sets, when such a restore exists.
 ///
+/// In release mode a statement whose own code cannot fail stores no id at all, and a loop's back-edge store is dropped when
+/// nothing after it in the statement can fail: no error can be reported there, so the id would never be read (debug mode
+/// keeps every store, which the debugger reads as the current line).
+///
 /// After a statement is built, its own code (not the statements nested in it, which do this themselves) is scanned in
 /// evaluation order for what can fail: a runtime call other than the conversions and comparisons that never raise a Blitz
 /// error, a call of a Blitz function or a command, an array element, a throw. A call needs its restore when anything that
@@ -32,9 +36,6 @@ internal sealed partial class Context
         /// two of them restores from it).</summary>
         public bool SetsVariable { get; set; }
     }
-
-    // Final review P2 (ii) is applied in a later step: until then every statement and back edge stores its id.
-    static readonly bool SkipStoresThatCannotFail = false;
 
     // Per scope: the statement being built (null outside one), and the code of every statement built (nested ones are
     // skipped by the scan of the statement around them).
@@ -68,7 +69,7 @@ internal sealed partial class Context
     bool Resolve(StatementFrame frame, Ex body)
     {
         var events = new FailureScan(builtStatements).Run(body);
-        foreach (var store in frame.BackEdges) store.Needed = program.debug || !SkipStoresThatCannotFail;
+        foreach (var store in frame.BackEdges) store.Needed = program.debug;
         var later = false;
         for (var k = events.Count - 1; k >= 0; k--)
             switch (events[k])

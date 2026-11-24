@@ -88,7 +88,7 @@ internal sealed partial class Context
         if ((body is DefaultExpression && body.Type == typeof(void)) || body is LabelExpression or ConstantExpression) return body;
         var fails = Resolve(frame, body);
         var code = new List<Ex>();
-        if (program.debug || fails || !SkipStoresThatCannotFail) code.Add(StoreStatement(id, check: !isStop));
+        if (program.debug || fails) code.Add(StoreStatement(id, check: !isStop)); // release mode: only where an error can happen
         if (frame.SetsVariable) code.Add(Ex.Assign(statementVariable!, Ex.Constant(id)));
         code.Add(body);
         var built = Ex.Block(typeof(void), code);
