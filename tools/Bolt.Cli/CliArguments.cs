@@ -1,0 +1,72 @@
+namespace Bolt.Cli;
+
+public enum CliCommand { None, Run, Check, Help }
+
+/// <summary>The command line of <c>bolt</c>, parsed. <see cref="Error"/> is set (and <see cref="Command"/> is None) when the
+/// arguments are not valid; nothing here touches the file system.</summary>
+public sealed record CliArguments
+{
+    public CliCommand Command { get; init; }
+    public string? File { get; init; }
+    public bool Release { get; init; }
+    public bool NoWait { get; init; }
+
+    /// <summary>The rate given with --refresh; null when not given.</summary>
+    public int? Refresh { get; init; }
+
+    /// <summary>What follows "--", joined by single spaces: the command line of the program.</summary>
+    public string CommandLine { get; init; } = "";
+    public string? Error { get; init; }
+
+    public const int MaxRefresh = 1000;
+
+    static CliArguments Fail(string message) => new() { Error = message };
+
+    public static CliArguments Parse(IReadOnlyList<string> args)
+    {
+        if (args.Count == 0) return Fail("no command given");
+        if (IsHelp(args[0])) return new CliArguments { Command = CliCommand.Help };
+        var command = args[0] switch
+        {
+            "run" => CliCommand.Run,
+            "check" => CliCommand.Check,
+            _ => CliCommand.None,
+        };
+        if (command == CliCommand.None) return Fail($"unknown command '{args[0]}'");
+
+        string? file = null;
+        bool release = false, noWait = false;
+        int? refresh = null;
+        var commandLine = "";
+        for (var i = 1; i < args.Count; i++)
+        {
+            var arg = args[i];
+            if (arg == "--")
+            {
+                if (command != CliCommand.Run) return Fail("'--' (the program's command line) is only for 'run'");
+                commandLine = string.Join(' ', args.Skip(i + 1));
+                break;
+            }
+            switch (arg)
+            {
+                case "--release": release = true; break;
+                case "--no-wait" when command == CliCommand.Run: noWait = true; break;
+                case "--refresh" when command == CliCommand.Run:
+                    if (i + 1 >= args.Count || !int.TryParse(args[i + 1], out var hz) || hz < 0 || hz > MaxRefresh)
+                        return Fail($"--refresh needs a rate in Hz from 0 to {MaxRefresh} (0 follows the monitor)");
+                    refresh = hz;
+                    i++;
+                    break;
+                default:
+                    if (arg.StartsWith('-')) return Fail($"unknown option '{arg}' for '{args[0]}'");
+                    if (file is not null) return Fail($"more than one file given ('{file}' and '{arg}')");
+                    file = arg;
+                    break;
+            }
+        }
+        if (file is null) return Fail($"'{args[0]}' needs a .bb file");
+        return new CliArguments { Command = command, File = file, Release = release, NoWait = noWait, Refresh = refresh, CommandLine = commandLine };
+    }
+
+    static bool IsHelp(string arg) => arg is "--help" or "-h" or "help";
+}

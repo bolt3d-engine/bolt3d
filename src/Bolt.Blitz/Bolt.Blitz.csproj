@@ -10,6 +10,7 @@
     <InternalsVisibleTo Include="CorpusReport" />
     <InternalsVisibleTo Include="BlitzBench" />
     <InternalsVisibleTo Include="Bolt.Blitz.SmokeTests" />
+    <InternalsVisibleTo Include="Bolt.Cli" />
   </ItemGroup>
 
   <ItemGroup>
