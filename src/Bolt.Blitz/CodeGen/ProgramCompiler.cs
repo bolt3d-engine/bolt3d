@@ -49,9 +49,9 @@ static class ProgramCompiler
         storage.DebugGlobals,
         main.StatementPositions);
 
-    /// <summary>FuncDeclNode::translate: on entry the stack check and the caller's statement id are kept, locals start
-    /// at zero, then the statements; Return (and the end of the body) leave through the function's end, which restores
-    /// the caller's statement id and gives the result.</summary>
+    /// <summary>FuncDeclNode::translate: locals start at zero, then the stack check (<see cref="Context.FunctionFrame"/>),
+    /// then the statements; Return (and the end of the body) leave through the function's end, which gives the result.
+    /// In debug mode the scope's pause block sits between the body and the end.</summary>
     static Delegate CompileFunction(BoundFunction function, ProgramStorage storage)
     {
         var scope = function.Scope;

@@ -8,13 +8,11 @@ namespace Bolt.Blitz;
 /// Context.cs.</summary>
 internal sealed partial class Context
 {
-    // Function scope only: where Return jumps (the function's _leave), the variable that holds the result until then
-    // (it starts as 0, 0.0, "" or Null like every lambda variable, which is the result of falling off the end), and the
-    // caller's statement id, restored on the way out. The result variable is made on first use: its CLR type (an
-    // object type's class) is known only once the program's storage exists, after the scope was made.
+    // Function scope only: where Return jumps (the function's _leave) and the variable that holds the result until then
+    // (it starts as 0, 0.0, "" or Null, which is the result of falling off the end). The result variable is made on first
+    // use: its CLR type (an object type's class) is known only once the program's storage exists, after the scope was made.
     readonly LabelTarget? returnLabel;
     ParameterExpression? resultVariable;
-    readonly ParameterExpression? callerStatement;
 
     /// <summary>Where Return jumps: the function's end (function scopes only).</summary>
     internal LabelTarget ReturnLabel => returnLabel ?? throw new InvalidOperationException("internal: not a compiled function scope");
@@ -38,20 +36,17 @@ internal sealed partial class Context
         return Typed.Statement(Ex.Block(typeof(void), Ex.Assign(resultSlot, result), Ex.Goto(returnLabel)));
     }
 
-    /// <summary>The code around a function's body. On entry: the stack check, and the save of the caller's statement id.
-    /// At the end (where Return jumps): the caller's statement id is restored, so that an error later in the caller's
-    /// statement is reported there, and the result is the value. After an error nothing is restored, and the innermost
-    /// statement is the one reported. In debug mode the function also enters and leaves the debugger's call stack
+    /// <summary>The code around a function's body. On entry: the stack check. At the end (where Return jumps): the result.
+    /// The caller's statement id is not kept here: the caller stores it again after the call where it still matters
+    /// (StatementIds.cs). In debug mode the function also enters and leaves the debugger's call stack
     /// (<see cref="DebugState.Enter"/>); after an error it is not left, so the stack still shows where the error was.</summary>
     internal (Ex Enter, Ex Leave) FunctionFrame()
     {
-        if (ResultVariable is not { } resultSlot || returnLabel is null || callerStatement is null)
+        if (ResultVariable is not { } resultSlot || returnLabel is null)
             throw new InvalidOperationException("internal: not a compiled function scope");
-        var statement = Ex.Field(null, ProgramState.StatementField);
         var enter = new List<Ex>
         {
             Ex.IfThen(Ex.Not(Ex.Call(ProgramState.HasStackMethod)), Ex.Throw(Ex.Call(ProgramState.StackOverflowMethod))),
-            Ex.Assign(callerStatement, statement),
         };
         var leave = new List<Ex> { Ex.Label(returnLabel) };
         if (program.debug)
@@ -59,7 +54,6 @@ internal sealed partial class Context
             enter.Add(Ex.Call(DebugState.EnterMethod, Ex.Constant(scopeIndex)));
             leave.Add(Ex.Call(DebugState.LeaveMethod));
         }
-        leave.Add(Ex.Assign(statement, callerStatement));
         leave.Add(resultSlot);
         return (Ex.Block(typeof(void), enter), Ex.Block(resultSlot.Type, leave));
     }
@@ -70,18 +64,36 @@ internal sealed partial class Context
     /// <summary>Builds a statement, preceded by the store of its id into <see cref="ProgramState.Statement"/>, so that a
     /// runtime error inside it is reported at its position, and in debug mode by the pause check
     /// (<see cref="PauseCheck"/>; a Stop statement pauses by itself and has none). A statement without code (a label among
-    /// them, or a constant: release mode's Stop) stores nothing.</summary>
+    /// them, or a constant: release mode's Stop) stores nothing. Which calls of the statement store its id again after
+    /// they return is decided here, once its code is built (see StatementIds.cs).</summary>
     internal Ex Statement(Deferred statement)
     {
-        var id = program.statementPositions.Count;
-        program.statementPositions.Add(statement.Position);
-        var outerStop = stopBuilt;
+        var id = NewStatementId(statement.Position);
+        var frame = new StatementFrame(id);
+        var (outerStop, outerFrame) = (stopBuilt, building);
         stopBuilt = false;
-        var body = statement.Build(this).Expression;
-        var isStop = stopBuilt;
-        stopBuilt = outerStop;
+        building = frame;
+        Ex body;
+        bool isStop;
+        try
+        {
+            body = statement.Build(this).Expression;
+            isStop = stopBuilt;
+        }
+        finally
+        {
+            stopBuilt = outerStop;
+            building = outerFrame;
+        }
         if ((body is DefaultExpression && body.Type == typeof(void)) || body is LabelExpression or ConstantExpression) return body;
-        return Ex.Block(typeof(void), StoreStatement(id, check: !isStop), body);
+        var fails = Resolve(frame, body);
+        var code = new List<Ex>();
+        if (program.debug || fails || !SkipStoresThatCannotFail) code.Add(StoreStatement(id, check: !isStop));
+        if (frame.SetsVariable) code.Add(Ex.Assign(statementVariable!, Ex.Constant(id)));
+        code.Add(body);
+        var built = Ex.Block(typeof(void), code);
+        builtStatements.Add(built);
+        return built;
     }
 
     // Set while a statement is built when it contains a Stop.
@@ -171,9 +183,9 @@ internal sealed partial class Context
     /// a loop with an empty body.</summary>
     internal Ex StatementAt(SourcePosition position)
     {
-        var id = program.statementPositions.Count;
-        program.statementPositions.Add(position);
-        return StoreStatement(id);
+        var store = new IdStore(NewStatementId(position), program.debug ? PauseCheck() : null);
+        building?.BackEdges.Add(store);
+        return store;
     }
 
     /// <summary>The position of each statement, by id.</summary>

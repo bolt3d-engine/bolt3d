@@ -76,7 +76,6 @@ internal sealed partial class Context
         program.scopes.Add(this);
         if (function is null) return;
         returnLabel = Ex.Label("leave");
-        callerStatement = Temporary(typeof(int));
     }
 
     /// <summary>The function this scope compiles (null for the main program, or for a scope made without one).</summary>

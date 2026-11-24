@@ -32,6 +32,17 @@ static class Conversions
     static readonly MethodInfo ObjectAddress = BlitzObjects.AddressMethod;
     static readonly MethodInfo CompareOrdinal = Method(typeof(string), nameof(string.CompareOrdinal), typeof(string), typeof(string));
 
+    // The runtime calls of conversions and operators that never raise a Blitz runtime error.
+    static readonly HashSet<MethodInfo> neverFail =
+    [
+        IntToString, FloatToString, FloatToInt, StringToInt, StringToFloat, FloatPow, IntAbs, FloatAbs, IntSgn, FloatSgn,
+        FloatEqual, FloatNotEqual, Concat, CompareOrdinal, BlitzObjects.SameMethod,
+    ];
+
+    /// <summary>Whether a runtime call in compiled code can never raise a Blitz runtime error (a conversion, a comparison,
+    /// an operator other than int / and Mod); anything else may (StatementIds.cs).</summary>
+    internal static bool CannotFail(MethodInfo method) => neverFail.Contains(method);
+
     static MethodInfo Method(Type type, string name, params Type[] parameters) =>
         type.GetMethod(name, BindingFlags.Public | BindingFlags.Static, parameters)
         ?? throw new InvalidOperationException($"{type.Name}.{name} not found");
