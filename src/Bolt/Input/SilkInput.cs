@@ -68,6 +68,20 @@ internal sealed class SilkInput : IDisposable
         foreach (var g in _gamepads) g.Advance();
     }
 
+    /// <summary>Shows or hides the pointer while it is over the window.</summary>
+    public void SetCursorVisible(bool visible)
+    {
+        foreach (var m in _context.Mice) m.Cursor.CursorMode = visible ? CursorMode.Normal : CursorMode.Hidden;
+    }
+
+    /// <summary>Moves the pointer to a position in physical pixels of the window and reports it as the mouse position.</summary>
+    public void SetCursorPosition(Vector2 position)
+    {
+        var scale = _pixelScale();
+        foreach (var m in _context.Mice) m.Position = position / scale;
+        _mouse.SetPosition(position);
+    }
+
     /// <summary>Call after the window has processed events: refreshes which gamepad slots are connected.</summary>
     public void UpdateConnections()
     {
@@ -90,13 +104,15 @@ internal sealed class SilkInput : IDisposable
         }
     }
 
-    private void OnKeyDown(IKeyboard _, SilkKey key, int scancode) => _keyboard.State.Set((int)key, true);
+    private void OnKeyDown(IKeyboard _, SilkKey key, int scancode) => _keyboard.Press((Key)(int)key);
 
-    private void OnKeyUp(IKeyboard _, SilkKey key, int scancode) => _keyboard.State.Set((int)key, false);
+    private void OnKeyUp(IKeyboard _, SilkKey key, int scancode) => _keyboard.Release((Key)(int)key);
 
-    private void OnMouseDown(IMouse _, SilkMouseButton button) => _mouse.State.Set((int)button, true);
+    private void OnKeyChar(IKeyboard _, char c) => _keyboard.Type(c);
 
-    private void OnMouseUp(IMouse _, SilkMouseButton button) => _mouse.State.Set((int)button, false);
+    private void OnMouseDown(IMouse _, SilkMouseButton button) => _mouse.Press((MouseButton)(int)button);
+
+    private void OnMouseUp(IMouse _, SilkMouseButton button) => _mouse.Release((MouseButton)(int)button);
 
     private void OnMouseMove(IMouse _, Vector2 position) => _mouse.SetPosition(position * _pixelScale());
 

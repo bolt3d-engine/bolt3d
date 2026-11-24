@@ -3,7 +3,10 @@ namespace Bolt.Blitz;
 /// <summary>What AppTitle sets; the host shows it.</summary>
 public sealed class AppState
 {
-    public string Title { get; set; } = "";
+    /// <summary>The window title; one space until AppTitle (gxruntime.cpp creates the window titled " ").</summary>
+    public string Title { get; set; } = " ";
+
+    /// <summary>When not empty, closing the window asks this question first; "no" keeps the program running.</summary>
     public string ClosePrompt { get; set; } = "";
 
     /// <summary>What ShowPointer and HidePointer set; the host shows or hides the mouse pointer accordingly.</summary>

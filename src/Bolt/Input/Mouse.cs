@@ -2,13 +2,26 @@ using System.Numerics;
 
 namespace Bolt;
 
-/// <summary>Polled mouse state. Position is in physical pixels, origin top-left.</summary>
+/// <summary>
+/// Mouse state, polled per step, and its buttons and wheel as events. Position is in physical pixels, origin top-left.
+/// Events are raised in the order they happened, on the window's thread while the window processes events
+/// (<see cref="Window.PumpEvents"/> or the end of a frame); handlers must not throw.
+/// </summary>
 public sealed class Mouse
 {
     private Vector2 _frameStart;
     private bool _hasPosition;
 
     internal ButtonState State { get; } = new(16);
+
+    /// <summary>Raised when a button goes down.</summary>
+    public event Action<MouseButton>? ButtonPressed;
+
+    /// <summary>Raised when a button goes up.</summary>
+    public event Action<MouseButton>? ButtonReleased;
+
+    /// <summary>Raised when the wheel turns, with the amount (in notches; positive away from the user).</summary>
+    public event Action<float>? Scrolled;
 
     public Vector2 Position { get; private set; }
 
@@ -33,7 +46,23 @@ public sealed class Mouse
         Position = position;
     }
 
-    internal void AddWheel(float amount) => Wheel += amount;
+    internal void AddWheel(float amount)
+    {
+        Wheel += amount;
+        Scrolled?.Invoke(amount);
+    }
+
+    internal void Press(MouseButton button)
+    {
+        State.Set((int)button, true);
+        ButtonPressed?.Invoke(button);
+    }
+
+    internal void Release(MouseButton button)
+    {
+        State.Set((int)button, false);
+        ButtonReleased?.Invoke(button);
+    }
 
     internal void Advance()
     {

@@ -225,7 +225,8 @@ public sealed class DisplayTests
             host!.InjectClose();
         });
         var watch = Stopwatch.StartNew();
-        var (ran, output) = GraphicsRun.Run("Print \"waiting\"\nWaitKey()\nPrint \"not reached\"", h => { host = h; closer.Start(); });
+        var (ran, output) = GraphicsRun.Run("Print \"waiting\"\nWaitKey()\nPrint \"not reached\"",
+            h => { host = h; h.Script.When(HostActivity.WaitKey, _ => closer.Start()); });   // the close comes from another thread
         Assert.Equal("waiting\n", output);
         Assert.Null(ran.OpenWindowForTests);
         Assert.True(watch.ElapsedMilliseconds >= 250, $"Ended after {watch.ElapsedMilliseconds} ms");

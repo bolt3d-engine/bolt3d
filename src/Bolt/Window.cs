@@ -41,6 +41,7 @@ public sealed class Window : IDisposable
     private int _targetFps;
     private double _lastFrameEnd;
     private bool _frameOpen, _closeRequested, _disposed;
+    private bool _cursorVisible = true;
     private int _presentedFrames;
 
     public Window(int width, int height, string title, bool vsync = true, bool resizable = false)
@@ -130,6 +131,44 @@ public sealed class Window : IDisposable
         if (_disposed) return;
         _closeRequested = true;
         _window.IsClosing = true;
+    }
+
+    /// <summary>
+    /// Keeps the window open after the user asked to close it (its close button, Alt+F4), so an application can ask
+    /// first: <see cref="IsOpen"/> is true again. Does nothing after <see cref="Close"/> or <see cref="Dispose"/>.
+    /// </summary>
+    public void CancelClose()
+    {
+        if (_disposed || _closeRequested) return;
+        _window.IsClosing = false;
+    }
+
+    /// <summary>Acts as the user clicking the close button (for tests).</summary>
+    internal void SimulateCloseButton() => _window.IsClosing = true;
+
+    /// <summary>Whether the mouse pointer shows while it is over the window. True at first.</summary>
+    public bool CursorVisible
+    {
+        get => _cursorVisible;
+        set
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            GraphicsDevice.CheckThread();
+            if (_cursorVisible == value) return;
+            _input.SetCursorVisible(value);
+            _cursorVisible = value;
+        }
+    }
+
+    /// <summary>
+    /// Moves the mouse pointer to <paramref name="position"/>, in physical pixels of the window (origin top-left, like
+    /// <see cref="Mouse.Position"/>), which reports the new position at once.
+    /// </summary>
+    public void SetMousePosition(Vector2 position)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        GraphicsDevice.CheckThread();
+        _input.SetCursorPosition(position);
     }
 
     public string Title
