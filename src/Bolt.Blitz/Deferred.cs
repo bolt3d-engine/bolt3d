@@ -57,7 +57,8 @@ public sealed class Deferred : IPositionAware<Deferred>
 public abstract record Declaration;
 
 /// <param name="Position">Where the parameter is written (its type tag is checked there).</param>
-public sealed record ParameterDeclaration(string Name, TypeTag Tag, Deferred? Default, SourcePosition Position = default);
+/// <param name="VectorSize">For a Blitz array parameter (<c>p[3]</c>), its size expression.</param>
+public sealed record ParameterDeclaration(string Name, TypeTag Tag, Deferred? Default, SourcePosition Position = default, Deferred? VectorSize = null);
 
 public sealed record FunctionDeclaration(string Name, TypeTag Tag, IReadOnlyList<ParameterDeclaration> Parameters, IReadOnlyList<Deferred> Body) : Declaration;
 
@@ -72,7 +73,8 @@ public sealed record LabelDeclaration(string Name) : Declaration;
 
 public sealed record ConstDeclaration(string Name, TypeTag Tag, Deferred Value) : Declaration;
 
-public sealed record GlobalDeclaration(string Name, TypeTag Tag) : Declaration;
+/// <param name="VectorSize">For a Blitz array global (<c>Global v[3]</c>), its size expression.</param>
+public sealed record GlobalDeclaration(string Name, TypeTag Tag, Deferred? VectorSize = null) : Declaration;
 
 public sealed record DataDeclaration(IReadOnlyList<Deferred> Values) : Declaration;
 

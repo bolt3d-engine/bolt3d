@@ -43,7 +43,7 @@ public sealed class BlitzProgram
         catch (ArgumentException e) { throw new BlitzCompileException(e.Message, new SourcePosition(parsed.MainFile, 0, 0)); }
         var implementations = builtIn.Value.With(own);
         var commands = CommandTable.Blitz3D.Merge(implementations.All.Select(c => c.Signature));
-        var bound = ProgramBinder.Bind(parsed, commands, implementations);
+        var bound = ProgramBinder.Bind(parsed, commands, implementations, options.Debug);
         var compiled = ProgramCompiler.Compile(bound);
         return new BlitzProgram(options, compiled, bound.CommandsUsed, bound.Program.CommandsMissing.ToList());
     }

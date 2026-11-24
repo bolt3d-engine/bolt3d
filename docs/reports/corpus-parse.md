@@ -9,17 +9,17 @@ Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`; 347 `.bb` files.
 - Files included by some other corpus file: 20
 - Included files that no bound program reached, so loaded on their own: 1 (_release/samples/RobHutchinson/CraftFlare/start.bb)
 - Failures: 3
-- Total time (load + bind of all direct loads, after an untimed warm-up): 1.44 s
+- Total time (load + bind of all direct loads, after an untimed warm-up): 2.26 s
 
 ## Five slowest files
 
 | File | Time (ms) | Size (bytes) |
 |---|---:|---:|
-| _release/Games/wing_ring/wing_ring.bb | 289 | 48968 |
-| _release/Games/TunnelRun/tr.bb | 119 | 20257 |
-| _release/Games/bb3d_asteroids/EdzUpAsteroids.bb | 55 | 22706 |
-| _release/samples/AGore/BirdDemo/BirdDemo.bb | 42 | 3039 |
-| _release/samples/si/fps/fps.bb | 35 | 8313 |
+| _release/Games/wing_ring/wing_ring.bb | 195 | 48968 |
+| _release/Games/TunnelRun/tr.bb | 92 | 20257 |
+| _release/Games/bb3d_asteroids/EdzUpAsteroids.bb | 82 | 22706 |
+| _release/samples/birdie/Brush Tiles/tt.bb | 73 | 7605 |
+| _release/samples/RobHutchinson/SkyPlateau/SkyPlateau.bb | 59 | 18681 |
 
 ## Remaining failures
 
@@ -37,7 +37,5 @@ Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`; 347 `.bb` files.
 What this front end does not check yet, so a program that "loads and binds" may still be one Blitz3D rejects:
 
 - Field names (`p\nosuch`) are not checked against the type's fields; that needs typed builders.
-- A `Dim` whose name collides with a variable, constant or function of the same name is not detected (Blitz3D: "Duplicate identifier").
 - An untagged `Const` is an int whatever its value, as in Blitz3D (`Const ratio = 3.5` is 4); the cast of the value itself waits for typed builders.
-- "Array not found in main program" is not enforced: a `Dim` inside a function declares the array even when the main program never dimensioned it.
 - Nesting is limited by the stack and reported as a compile error ("Expression too complex", "Statements nested too deeply") instead of crashing. Measured in a Debug build: about 400 nested parentheses or 1,150 nested blocks on the test runner's thread; 350 and 750 on a thread with a 1 MB stack.

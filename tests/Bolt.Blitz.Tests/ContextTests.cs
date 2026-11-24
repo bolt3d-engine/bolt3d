@@ -29,14 +29,15 @@ public class ContextTests
         Assert.Single(f.Variables);
     }
 
-    [Fact] public void Call_resolution_prefers_array_then_function_then_command()
+    // The grammar decides between an array element and a call (by the Dims parsed so far); a call never finds an array.
+    [Fact] public void Call_resolution_prefers_function_then_command_and_ignores_arrays()
     {
         var c = New("%Rand%from%to");
         Assert.Equal(CallKind.Command, c.ResolveCall("rand", 2, P).Kind);
         c.DeclareFunction(new FunctionSymbol("rand", TypeTag.Int, []), P);
         Assert.Equal(CallKind.Function, c.ResolveCall("Rand", 0, P).Kind);
-        c.DeclareArray(new ArraySymbol("rand", TypeTag.Int, 1), P);
-        Assert.Equal(CallKind.Array, c.ResolveCall("RAND", 1, P).Kind);
+        c.DimArray("rand", TypeTag.Int, 1, P);
+        Assert.Equal(CallKind.Function, c.ResolveCall("RAND", 0, P).Kind);
     }
 
     [Fact] public void Unknown_call_and_wrong_counts_are_errors()
@@ -62,11 +63,13 @@ public class ContextTests
         Assert.Contains("Type 'enemy' not found", Assert.Throws<BlitzCompileException>(() => c.ResolveType("Enemy", P)).Message);
     }
 
-    [Fact] public void Array_call_with_wrong_rank_is_an_error()
+    [Fact] public void Array_element_with_wrong_rank_or_before_its_Dim_is_an_error()
     {
-        var c = New(); c.DeclareArray(new ArraySymbol("grid", TypeTag.Int, 2), P);
-        Assert.Contains("Incorrect number of dimensions", Assert.Throws<BlitzCompileException>(() => c.ResolveCall("grid", 1, P)).Message);
-        Assert.Equal(CallKind.Array, c.ResolveCall("grid", 2, P).Kind);
+        var c = New(); c.DeclareArray(new ArraySymbol("grid", TypeTag.None, 2), P);
+        Assert.Contains("Array not found", Assert.Throws<BlitzCompileException>(() => c.ResolveArray("grid", TypeTag.None, 2, P)).Message);
+        c.DimArray("grid", TypeTag.None, 2, P);
+        Assert.Contains("incorrect number of dimensions", Assert.Throws<BlitzCompileException>(() => c.ResolveArray("grid", TypeTag.None, 1, P)).Message);
+        Assert.Equal(new ArraySymbol("grid", TypeTag.Int, 2), c.ResolveArray("Grid", TypeTag.Int, 2, P));
     }
 
     [Fact] public void Duplicates_are_errors()

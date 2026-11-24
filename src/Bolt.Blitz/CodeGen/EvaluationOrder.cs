@@ -32,10 +32,11 @@ static class EvaluationOrder
 
     static int Pair(int left, int right) => left == right ? left + 1 : Math.Max(left, right);
 
-    static bool RightFirst(int left, int right) => (left >= Registers && right >= Registers) || right > left;
+    /// <summary>Tile::eval: whether the right child of a two-child tile is evaluated before the left one.</summary>
+    internal static bool RightFirst(int left, int right) => (left >= Registers && right >= Registers) || right > left;
 
     /// <summary>matchMEM: a variable read (a local, a parameter, a field of the program's storage).</summary>
-    static bool IsMemory(Expression e) => e is ParameterExpression or MemberExpression;
+    internal static bool IsMemory(Expression e) => e is ParameterExpression or MemberExpression;
 
     static bool IsConstant(Expression e) => e is ConstantExpression;
 
@@ -108,6 +109,59 @@ static class EvaluationOrder
             }
         return false;
     }
+
+    // A tile while modelling an element address: its need, and the subscripts it evaluates, in order.
+    readonly record struct Tile(int Need, IReadOnlyList<int> Order)
+    {
+        public static readonly Tile Header = new(1, []); // a read of the array's own storage (data pointer, scale, bound)
+
+        public static Tile Of(int need, params int[] order) => new(need, order);
+
+        /// <summary>A tile with two children (Tile::label and Tile::eval).</summary>
+        public static Tile Two(Tile left, Tile right) => new(Pair(left.Need, right.Need),
+            RightFirst(left.Need, right.Need) ? [.. right.Order, .. left.Order] : [.. left.Order, .. right.Order]);
+
+        /// <summary>A tile with one child and an operand folded into its instruction (a variable or constant), which is
+        /// read when the instruction runs, after the child.</summary>
+        public static Tile Folding(Tile child, int folded) => child with { Order = [.. child.Order, folded] };
+    }
+
+    /// <summary>The need of a Dim array element's address and the order in which Blitz3D evaluates its subscripts
+    /// (already converted to int), from varnode.cpp ArrayVarNode::translate and codegen_x86.cpp: the address is
+    /// add(mem(_a), mul(t, 4)), which needs what t needs; t is the first subscript, then add(t, mul(subscript k, scale k-1))
+    /// for each further one, where add folds a variable or constant t (only possible for the bare first subscript) and mul
+    /// folds a variable or constant subscript. In debug mode each step is jumpge(t, bound), a tile over t and a read of
+    /// the bound, so it needs at least 2. Two such tiles in a row run the one that needs more first, the left one on a tie.</summary>
+    internal static (int Need, IReadOnlyList<int> Order) Subscripts(IReadOnlyList<Typed> subscripts, bool debug)
+    {
+        var t = Tile.Of(subscripts[0].Need, 0);
+        if (debug) t = Tile.Two(t, Tile.Header);
+        for (var k = 1; k < subscripts.Count; k++)
+        {
+            var e = subscripts[k].Expression;
+            var scaled = IsMemoryOrConstant(e) ? Tile.Folding(Tile.Header, k) : Tile.Two(Tile.Of(subscripts[k].Need, k), Tile.Header);
+            t = !debug && k == 1 && IsMemoryOrConstant(subscripts[0].Expression)
+                ? Tile.Folding(scaled, 0)
+                : Tile.Two(t, scaled);
+            if (debug) t = Tile.Two(t, Tile.Header);
+        }
+        return (t.Need, t.Order);
+    }
+
+    /// <summary>The need of a Blitz array element's address (varnode.cpp VectorVarNode::translate): a constant subscript is
+    /// part of the address (1); any other is mul(subscript, 4), in debug mode over jumpge(subscript, size). The array
+    /// variable is added last, folded when it is a variable read.</summary>
+    internal static int VectorSubscript(Typed subscript, Typed vector, bool debug)
+    {
+        var need = IsConstant(subscript.Expression) ? 1 : debug ? Pair(subscript.Need, 1) : subscript.Need;
+        return IsMemory(vector.Expression) ? need : Pair(need, vector.Need);
+    }
+
+    /// <summary>Whether a store evaluates the value before the element's address: an int or float store is
+    /// move(value, mem(address)), a tile with the value on the left; a string store is __bbStrStore(address, value), an
+    /// argument sequence with the address on the left (varnode.cpp VarNode::store).</summary>
+    internal static bool ValueFirst(BlitzKind kind, int valueNeed, int addressNeed) =>
+        kind == BlitzKind.String ? RightFirst(addressNeed, valueNeed) : !RightFirst(valueNeed, addressNeed);
 
     /// <summary>The argument values to pass, in parameter order, with the code that must run before the call and the need
     /// of the sequence. When Blitz3D's order would be observable and differs from the parameter order, every

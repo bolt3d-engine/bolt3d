@@ -2,37 +2,57 @@ using System.Linq.Expressions;
 
 namespace Bolt.Blitz;
 
-/// <summary>Where compiled code finds the program-wide state that outlives a function call: globals and function delegates
-/// now, Dim arrays and the lists of Type objects later. Nothing outside CodeGen knows how it is stored. The program's
-/// storage is <see cref="ProgramStorage"/> (docs/reports/m1-storage.md, Finding 1).</summary>
+/// <summary>Where compiled code finds the program-wide state that outlives a function call: globals, function delegates,
+/// Dim arrays and the run's Data reader now, the lists of Type objects later. Nothing outside CodeGen knows how it is
+/// stored. The program's storage is <see cref="ProgramStorage"/> (docs/reports/m1-storage.md, Finding 1).</summary>
 interface IStorage
 {
-    /// <summary>An assignable expression for the global variable.</summary>
+    /// <summary>An assignable expression for the global variable (for a Blitz array global, its element array).</summary>
     Expression Global(VarSymbol global);
 
     /// <summary>The function's delegate, to invoke with its arguments converted to the parameter types. Its type is the
     /// function's delegate type (parameters, then the result, as CLR types).</summary>
     Expression Function(FunctionSymbol function);
+
+    /// <summary>An assignable expression for the Dim array's elements: a CLR array of the element type, flattened over
+    /// the dimensions (the first subscript varies fastest). Before the first Dim it is empty.</summary>
+    Expression Array(ArraySymbol array);
+
+    /// <summary>An assignable int: the number of elements that subscripts 0..<paramref name="dimension"/> span, the
+    /// product of the sizes (n + 1) of those dimensions (basic.cpp BBArray scales), for every dimension but the last
+    /// (the last one's is the length of <see cref="Array"/>). 0 before the first Dim.</summary>
+    Expression ArrayScale(ArraySymbol array, int dimension);
+
+    /// <summary>The run's <see cref="BlitzData"/>: the program's Data values and the read position.</summary>
+    Expression Data { get; }
 }
 
 /// <summary>The storage of a <see cref="Context"/> that the binder did not make (a context used on its own): writable
 /// placeholders that let binding and its type checks go on, never compiled.</summary>
 sealed class PendingStorage : IStorage
 {
-    readonly Dictionary<VarSymbol, ParameterExpression> globals = new(ReferenceEqualityComparer.Instance);
-    readonly Dictionary<FunctionSymbol, ParameterExpression> functions = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<object, ParameterExpression> placeholders = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<(ArraySymbol, int), ParameterExpression> scales = [];
 
-    public Expression Global(VarSymbol global)
+    ParameterExpression Placeholder(object key, Type type, string name)
     {
-        if (!globals.TryGetValue(global, out var placeholder))
-            globals[global] = placeholder = Expression.Variable(Context.ClrType(global.Tag), global.Name);
+        if (!placeholders.TryGetValue(key, out var placeholder))
+            placeholders[key] = placeholder = Expression.Variable(type, name);
         return placeholder;
     }
 
-    public Expression Function(FunctionSymbol function)
+    public Expression Global(VarSymbol global) => Placeholder(global, Context.ClrType(global.Tag), global.Name);
+
+    public Expression Function(FunctionSymbol function) => Placeholder(function, ProgramStorage.DelegateType(function), function.Name);
+
+    public Expression Array(ArraySymbol array) => Placeholder(array, Context.ClrType(array.Tag).MakeArrayType(), array.Name);
+
+    public Expression ArrayScale(ArraySymbol array, int dimension)
     {
-        if (!functions.TryGetValue(function, out var placeholder))
-            functions[function] = placeholder = Expression.Variable(ProgramStorage.DelegateType(function), function.Name);
+        if (!scales.TryGetValue((array, dimension), out var placeholder))
+            scales[(array, dimension)] = placeholder = Expression.Variable(typeof(int), array.Name + "_" + dimension);
         return placeholder;
     }
+
+    public Expression Data => Placeholder(typeof(BlitzData), typeof(BlitzData), "data");
 }

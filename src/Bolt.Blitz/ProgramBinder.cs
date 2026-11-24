@@ -24,31 +24,41 @@ public static class ProgramBinder
     public static BoundProgram Bind(ParsedProgram program, CommandTable commands) => Bind(program, commands, null);
 
     /// <param name="implementations">The commands with an implementation (see <see cref="Context"/>).</param>
-    internal static BoundProgram Bind(ParsedProgram program, CommandTable commands, CommandRegistry? implementations)
+    /// <param name="debug">Whether the program is compiled with Blitz3D's debug-mode checks.</param>
+    internal static BoundProgram Bind(ParsedProgram program, CommandTable commands, CommandRegistry? implementations, bool debug = true)
     {
-        var main = new Context(commands, implementations);
+        var main = new Context(commands, implementations, debug);
         var functions = new Dictionary<string, (FunctionDeclaration Declaration, SourcePosition Position, Context Scope)>(StringComparer.OrdinalIgnoreCase);
 
-        // 1. Register types first, so any type tag may name a type declared further down; then the other declarations.
-        //    Labels belong to the scope they are written in; everything else is shared by the program.
+        // 1. Register types first, so any type tag may name a type declared further down; then the constants, in source
+        //    order (prognode.cpp consts->proto, before anything else, so a Blitz array size may use any of them); then the
+        //    other declarations. Labels belong to the scope they are written in; everything else is shared by the program.
         foreach (var statement in program.Statements)
             if (statement.Declaration is TypeDeclaration type)
                 main.DeclareType(new TypeSymbol(Lower(type.Name), type.Fields), statement.Position);
         foreach (var statement in program.Statements)
-            Register(statement, main, main, functions);
+            if (statement.Declaration is ConstDeclaration constant)
+            {
+                var (tag, value) = ConstantValue(constant, main, statement.Position);
+                main.DeclareConstant(constant.Name, tag, value, statement.Position);
+            }
+        var dataCount = 0;
+        foreach (var statement in program.Statements)
+            Register(statement, main, main, functions, ref dataCount);
 
-        // 2. The storage for what was registered: code built from here on reaches globals and functions through it.
-        main.UseStorage(new ProgramStorage(main.RegisteredGlobals, main.Functions));
+        // 2. The storage for what was registered: code built from here on reaches globals, functions and arrays through it.
+        main.UseStorage(new ProgramStorage(main.RegisteredGlobals, main.Functions, main.Arrays));
 
-        // 3. Build the main program, in order (globals become visible at their Global line, as Blitz3D semants it).
+        // 3. Build the main program, in order (globals become visible at their Global line, and arrays at their first Dim,
+        //    as Blitz3D semants it).
         var code = program.Statements.Select(main.Statement).ToList();
 
         // 4. Build each function after the main program (prognode.cpp: funcs->semant after stmts->semant, so every global
-        //    is visible): parameters, then their defaults (in the program scope, as in Blitz3D), then the body.
+        //    and array is visible): parameters, then their defaults (in the program scope, as in Blitz3D), then the body.
         var bodies = new List<BoundFunction>();
         foreach (var (declaration, position, scope) in functions.Values)
         {
-            foreach (var parameter in declaration.Parameters)
+            foreach (var parameter in scope.Function!.Parameters)
                 scope.DeclareLocal(parameter.Name, parameter.Tag, Where(parameter.Position, position), VarScope.Parameter);
             var constants = main.ForConstantExpression("Expression must be constant");
             foreach (var parameter in declaration.Parameters)
@@ -64,8 +74,9 @@ public static class ProgramBinder
             main.CommandsUsed.ToList(), code) { FunctionCode = bodies };
     }
 
+    /// <param name="dataCount">The number of Data values met so far in the source: the Restore position of a label.</param>
     static void Register(Deferred statement, Context main, Context scope,
-        Dictionary<string, (FunctionDeclaration, SourcePosition, Context)> functions)
+        Dictionary<string, (FunctionDeclaration, SourcePosition, Context)> functions, ref int dataCount)
     {
         var position = statement.Position;
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
@@ -78,33 +89,38 @@ public static class ProgramBinder
                 break;
             case FunctionDeclaration function:
                 main.CheckTag(function.Tag, position);
-                foreach (var parameter in function.Parameters)
+                // A Blitz array parameter's type is its element type and length.
+                var parameters = function.Parameters.Select(p => p.VectorSize is { } size
+                    ? p with { Tag = main.VectorType(p.Tag, size, Where(p.Position, position)) }
+                    : p).ToList();
+                foreach (var parameter in parameters)
                     main.CheckTag(parameter.Tag, Where(parameter.Position, position));
                 var name = Lower(function.Name);
-                var symbol = new FunctionSymbol(name, function.Tag, function.Parameters);
+                var symbol = new FunctionSymbol(name, function.Tag, parameters);
                 main.DeclareFunction(symbol, position);
                 var functionScope = main.CreateFunctionScope(symbol);
                 functions[name] = (function, position, functionScope);
                 foreach (var inner in function.Body)
-                    Register(inner, main, functionScope, functions);
+                    Register(inner, main, functionScope, functions, ref dataCount);
                 break;
             case DimDeclaration dim:
                 main.CheckTag(dim.Tag, position);
-                main.DeclareArray(new ArraySymbol(Lower(dim.Name), dim.Tag, dim.Rank), position);
-                break;
-            case ConstDeclaration constant:
-                var (tag, value) = ConstantValue(constant, main, position);
-                main.DeclareConstant(constant.Name, tag, value, position);
+                // Only the main program's Dims declare arrays (a Dim in a function re-dimensions one, DimNode::semant).
+                if (!scope.IsFunctionScope)
+                    main.DeclareArray(new ArraySymbol(Lower(dim.Name), dim.Tag, dim.Rank), position);
                 break;
             case GlobalDeclaration global:
-                main.RegisterGlobal(global.Name, global.Tag, position);
+                main.RegisterGlobal(global.Name, global.VectorSize is { } vectorSize ? main.VectorType(global.Tag, vectorSize, position) : global.Tag, position);
                 break;
             case LabelDeclaration label:
-                scope.DeclareLabel(label.Name, position);
+                scope.DeclareLabel(label.Name, position, dataCount);
+                break;
+            case DataDeclaration data:
+                dataCount += data.Values.Count;
                 break;
         }
         foreach (var child in statement.Children)
-            Register(child, main, scope, functions);
+            Register(child, main, scope, functions, ref dataCount);
     }
 
     /// <summary>The constant's type and folded value, using only the constants declared above it (Blitz3D declares

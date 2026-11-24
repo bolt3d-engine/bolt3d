@@ -178,13 +178,10 @@ public class ExpressionTests
     }
 
     [Theory]
-    [InlineData("If 1 Then Dim a(3)", "Dim", 1, 11)]
-    [InlineData("Print 1\n  While 0 : Restore : Wend", "Restore", 2, 13)]
-    [InlineData("Global g[3]", "Global Blitz array", 1, 1)]
-    [InlineData("Dim a(3)", "Dim", 1, 1)]
+    [InlineData("Print 1\n  If 1 Then Dim a.T(3)\nType T\nField a\nEnd Type", "Object array", 2, 13)]
     [InlineData("Print 1\nType T\nField a\nEnd Type", "Type", 2, 1)]
     [InlineData("Print 1\nGlobal e.T\nType T\nField a\nEnd Type", "Object global", 2, 1)]
-    [InlineData("Print 1\nFunction F()\n Read x\nEnd Function", "Read", 3, 2)]
+    [InlineData("Print 1\nLocal v.T[2]\nType T\nField a\nEnd Type", "Blitz array of objects", 2, 1)]
     public void Constructs_without_code_generation_yet_are_compile_errors(string source, string construct, int line, int column)
     {
         var e = BlitzRun.CompileError(source);

@@ -9,12 +9,15 @@ public sealed record VarSymbol(string Name, TypeTag Tag, VarScope Scope);
 
 public sealed record FunctionSymbol(string Name, TypeTag ReturnTag, IReadOnlyList<ParameterDeclaration> Parameters);
 
+/// <summary>A Dim array: its element type (never untagged) and number of dimensions.</summary>
 public sealed record ArraySymbol(string Name, TypeTag Tag, int Rank);
 
 public sealed record TypeSymbol(string Name, IReadOnlyList<FieldDeclaration> Fields);
 
-public sealed record LabelSymbol(string Name);
+/// <param name="DataPosition">How many Data values come before the label in the source: where Restore to it starts
+/// reading (parser.cpp LabelNode's data_sz).</param>
+public sealed record LabelSymbol(string Name, int DataPosition = 0);
 
-public enum CallKind { Array, Function, Command }
+public enum CallKind { Function, Command }
 
-public sealed record CallTarget(CallKind Kind, ArraySymbol? Array = null, FunctionSymbol? Function = null, CommandSignature? Command = null);
+public sealed record CallTarget(CallKind Kind, FunctionSymbol? Function = null, CommandSignature? Command = null);

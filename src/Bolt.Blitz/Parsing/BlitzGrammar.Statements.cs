@@ -11,17 +11,18 @@ public sealed partial class BlitzGrammar
     /// <summary>The whole source to the end of input; one Deferred per statement (Local, Global, Const, Dim and Read give one per name).</summary>
     public Parser<IReadOnlyList<Deferred>> Program { get; }
 
-    /// <summary>Runs <see cref="DimScanner"/>, builds the grammar and parses; a parse failure becomes a <see cref="BlitzCompileException"/>.</summary>
+    /// <summary>Builds the grammar and parses; a parse failure becomes a <see cref="BlitzCompileException"/>.</summary>
     internal static IReadOnlyList<Deferred> ParseProgram(string file, string source) =>
         ParseProgram(file, source, null, null);
 
-    /// <summary>As above, with the array names gathered by the caller (over several files) and an optional include expander.</summary>
-    internal static IReadOnlyList<Deferred> ParseProgram(string file, string source, IReadOnlySet<string>? arrayNames,
+    /// <summary>As above, with an optional include expander, and the set of array names that the grammars of all the
+    /// program's files share: a Dim makes its name an array for everything parsed after it (parser.cpp arrayDecls).</summary>
+    internal static IReadOnlyList<Deferred> ParseProgram(string file, string source, HashSet<string>? arrays,
         Func<string, SourcePosition, IReadOnlyList<Deferred>>? expandInclude)
     {
         // Sprache counts only "\n" as a line break, so lines would be wrong in files that use lone CR.
         var text = NormalizeLineEndings(source);
-        var grammar = new BlitzGrammar(file, arrayNames ?? DimScanner.Scan(text), expandInclude);
+        var grammar = new BlitzGrammar(file, expandInclude, arrays ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         var result = grammar.Program.TryParse(text);
         if (result.WasSuccessful) return result.Value;
 
@@ -159,9 +160,21 @@ public sealed partial class BlitzGrammar
 
     static Func<Context, Typed> NotYet(string construct, SourcePosition p, IEnumerable<Deferred> children) => NotYet(construct, p, Run(children));
 
-    /// <summary>The variable (or other target) and the value converted to its type; the value is evaluated, then stored.</summary>
-    static Typed Assign(Typed target, Typed value, SourcePosition p) =>
-        Typed.Statement(Ex.Assign(target.Expression, Conversions.To(value, target.Type, p).Expression));
+    /// <summary>The store of the value, converted to the target's type: for a variable the value is evaluated, then
+    /// stored; an array element orders its value and its subscripts as Blitz3D does (<see cref="Typed.Store"/>).</summary>
+    static Typed Assign(Typed target, Typed value, SourcePosition p)
+    {
+        var converted = Conversions.To(value, target.Type, p);
+        return target.Store is { } store ? store(converted) : Typed.Statement(Ex.Assign(target.Expression, converted.Expression));
+    }
+
+    /// <summary>AssNode::semant's checks of an assignment target, before its value is looked at.</summary>
+    static Typed Assignable(Typed target, SourcePosition p, string constantError = "Constants can not be assigned to")
+    {
+        if (target.Expression is ConstantExpression) throw new BlitzCompileException(constantError, p);
+        if (target.Type.Kind == BlitzKind.Vector) throw new BlitzCompileException("Blitz arrays can not be assigned to", p);
+        return target;
+    }
 
     /// <summary>Builds nested statements in order, each through <see cref="Context.Statement"/> (so each stores its id).</summary>
     static Ex Block(Context c, IEnumerable<Deferred> body)
@@ -227,16 +240,17 @@ public sealed partial class BlitzGrammar
             throw new BlitzCompileException("Step value must be constant", p);
         var code = Loop(c, body, out var exit);
 
+        // A counter that is an array element evaluates its subscripts at each of these uses, as in Blitz3D.
         var increment = Conversions.Binary("+", counter, by, p, c.Temporary);
         var test = Conversions.Binary(Convert.ToSingle(stepValue) > 0 ? ">" : "<", counter, to, p, c.Temporary);
         LabelTarget loop = Ex.Label("for"), cond = Ex.Label("next");
         return Typed.Statement(Ex.Block(typeof(void),
-            Ex.Assign(counter.Expression, from.Expression),
+            Assign(counter, from, p).Expression,
             Ex.Goto(cond),
             Ex.Label(loop),
             code,
             c.StatementAt(next),
-            Ex.Assign(counter.Expression, increment.Expression),
+            Assign(counter, increment, p).Expression,
             Ex.Label(cond),
             JumpUnless(Conversions.Truth(test, p), loop),
             Ex.Label(exit)));
@@ -346,7 +360,7 @@ public sealed partial class BlitzGrammar
             var r = nameTag(input);
             if (!r.WasSuccessful) return Result.Failure<bool>(input, "unexpected input", ["identifier"]);
             var rest = r.Remainder;
-            return Result.Success(arrayNames.Contains(r.Value.Name) || (!rest.AtEnd && rest.Current is '=' or '\\' or '['), input);
+            return Result.Success(arrays.Contains(r.Value.Name) || (!rest.AtEnd && rest.Current is '=' or '\\' or '['), input);
         };
         Parser<bool> parenWrapped = input =>
             Result.Success(!input.AtEnd && input.Current == '(' && ParenWrapsArguments(input.Source, input.Position), input);
@@ -358,7 +372,7 @@ public sealed partial class BlitzGrammar
             from e in expr
             select One(Stmt(p, $"(assign {v.Text} {e.Text})", c =>
             {
-                var target = v.Build(c);
+                var target = Assignable(v.Build(c), p);
                 return Assign(target, e.Build(c), p);
             }));
 
@@ -410,30 +424,42 @@ public sealed partial class BlitzGrammar
                      select sizes[0];
         var initialiser = from eq in Sym('=') from value in expr select value;
 
-        // parseArrayDecl: an optional expression sequence, then ')' is required, then at least one dimension.
+        // parseArrayDecl: an optional expression sequence, then ')' is required, then at least one dimension. From here on
+        // the name is an array. DimNode: the array is found (or declared, in the main program) before its sizes are built.
         var dimItem =
             from n in nameTag
             from open in Expecting(Sym('('), "'('")
             from dims in exprListOpt
             from at in here
             from close in Must(Sym(')'), "')'")
-            select dims.Count == 0
-                ? throw new BlitzCompileException("can't have a 0 dimensional array", at)
-                : (Func<SourcePosition, Deferred>)(p =>
-                    Stmt(p, $"(dim {n.Name}{Args(dims)})", NotYet("Dim", p, dims), new DimDeclaration(n.Name, n.Tag, dims.Count)));
+            let declared = dims.Count == 0 ? throw new BlitzCompileException("can't have a 0 dimensional array", at) : arrays.Add(n.Name)
+            select (Func<SourcePosition, Deferred>)(p =>
+                Stmt(p, $"(dim {n.Name}{Args(dims)})", c =>
+                {
+                    var array = c.DimArray(n.Name, n.Tag, dims.Count, p);
+                    var sizes = dims.Select(d => d.Build(c)).ToList();
+                    if (array.Tag.Kind == BlitzKind.Object) c.NotImplemented("Object array", p);
+                    return ArrayElement.Dimension(c, array, sizes, p);
+                }, new DimDeclaration(n.Name, n.Tag, dims.Count)));
 
         // A Local declares its variable; with a value it also stores it (declnode.cpp VarDeclNode::translate: no value,
         // no code, so a Local passed again keeps its value). A Global likewise; its value is evaluated before the name is
         // declared (VarDeclNode::proto), and from its line on the name is the global in the main program (the program's
         // storage holds it from the start, so functions see it whenever they run). Object globals wait for the types task.
-        Parser<Func<SourcePosition, Deferred>> VarItem(string kind, bool declareLocal, Func<string, TypeTag, Declaration?> declaration)
+        // A Blitz array (VectorDeclNode) has a constant size and no code: a local one is made when its function starts, a
+        // global one when the run starts.
+        Parser<Func<SourcePosition, Deferred>> VarItem(string kind, bool declareLocal, Func<string, TypeTag, Deferred?, Declaration?> declaration)
         {
-            var construct = declareLocal ? "Local" : "Global";
             var vec = from n in nameTag
                       from size in vector
-                      select (Func<SourcePosition, Deferred>)(p => Stmt(p, $"({kind}-vec {n.Name}{n.Tag} {size.Text})",
-                          NotYet(construct + " Blitz array", p, c => { size.Build(c); if (declareLocal) c.DeclareLocal(n.Name, n.Tag, p); return NoCode; }),
-                          declaration(n.Name, n.Tag)));
+                      select (Func<SourcePosition, Deferred>)(p => Stmt(p, $"({kind}-vec {n.Name}{n.Tag} {size.Text})", c =>
+                      {
+                          var type = c.VectorType(n.Tag, size, p);
+                          if (n.Tag.Kind == BlitzKind.Object) c.NotImplemented("Blitz array of objects", p);
+                          if (declareLocal) c.DeclareLocal(n.Name, type, p);
+                          else c.DeclareGlobal(n.Name, type, p);
+                          return NoCode;
+                      }, declaration(n.Name, n.Tag, size)));
             var plain = from n in nameTag
                         from value in initialiser.Optional()
                         select (Func<SourcePosition, Deferred>)(p =>
@@ -447,7 +473,7 @@ public sealed partial class BlitzGrammar
                                 return built is { } initial ? Assign(variable, initial, p) : NoCode;
                             };
                             return Stmt(p, v is null ? $"({kind} {n.Name}{n.Tag})" : $"({kind} {n.Name}{n.Tag} {v.Text})",
-                                build, declaration(n.Name, n.Tag));
+                                build, declaration(n.Name, n.Tag, null));
                         });
             return vec.Or(plain);
         }
@@ -458,7 +484,14 @@ public sealed partial class BlitzGrammar
             select (Func<SourcePosition, Deferred>)(p =>
                 Stmt(p, $"(const {n.Name}{n.Tag} {value.Text})", Run([value]), new ConstDeclaration(n.Name, n.Tag, value)));
 
-        var readItem = variable.Select(v => (Func<SourcePosition, Deferred>)(p => Stmt(p, $"(read {v.Text})", NotYet("Read", p, [v]))));
+        // ReadNode: the next Data value, read as the variable's type, then stored as an assignment stores.
+        var readItem = variable.Select(v => (Func<SourcePosition, Deferred>)(p => Stmt(p, $"(read {v.Text})", c =>
+        {
+            var target = Assignable(v.Build(c), p, "Constants can not be modified");
+            if (target.Type.Kind == BlitzKind.Object) throw new BlitzCompileException("Data can not be read into an object", p);
+            var read = new Typed(Ex.Call(c.Storage.Data, BlitzData.ReadMethod(target.Type.Kind)), target.Type) { Need = 1, Effects = true };
+            return Assign(target, read, p);
+        })));
 
         // ----- blocks -----
         Parser<string> Term(string keyword, string shown) => Expecting(Kw(keyword), shown);
@@ -621,11 +654,17 @@ public sealed partial class BlitzGrammar
                 ? Stmt(p, $"(return {value.Get().Text})", ReturnCode(p, value.Get()))
                 : Stmt(p, "(return)", ReturnCode(p, null)));
 
+        // RestoreNode: the next Read takes the first Data value after the label (a main-program label), or the first one.
+        Func<Context, Typed> RestoreCode(SourcePosition p, string? label) => c =>
+        {
+            var position = label is null ? 0 : c.ResolveDataLabel(label, p).DataPosition;
+            return Typed.Statement(Ex.Call(c.Storage.Data, BlitzData.RestoreMethod, Ex.Constant(position)));
+        };
         var restoreStatement = Simple("restore", p =>
             from label in ident.Optional()
             select label.IsDefined
-                ? Stmt(p, $"(restore {label.Get()})", NotYet("Restore", p, c => { c.ResolveDataLabel(label.Get(), p); return NoCode; }))
-                : Stmt(p, "(restore)", NotYet("Restore", p, [])));
+                ? Stmt(p, $"(restore {label.Get()})", RestoreCode(p, label.Get()))
+                : Stmt(p, "(restore)", RestoreCode(p, null)));
 
         var deleteStatement = Simple("delete", p =>
             IfAhead(Kw("each"),
@@ -651,20 +690,30 @@ public sealed partial class BlitzGrammar
 
         var dataStatement = Simple("data", p =>
             from values in NonEmpty(exprListOpt, "expression")
-            select Stmt(p, $"(data{Args(values)})", NotYet("Data", p, c =>
+            select Stmt(p, $"(data{Args(values)})", c =>
             {
-                var constants = c.ForConstantExpression("Data expression must be constant");
-                foreach (var v in values) v.Build(constants);
+                // DataDeclNode: each value is a constant int, float or string, kept as written, in source order (Data is
+                // only at the main program's top level, which is built in order). No code.
+                const string notConstant = "Data expression must be constant";
+                var constants = c.ForConstantExpression(notConstant);
+                foreach (var v in values)
+                    c.AddData(v.Build(constants).Expression is ConstantExpression { Value: int or float or string } constant
+                        ? constant.Value!
+                        : throw new BlitzCompileException(notConstant, v.Position));
                 return NoCode;
-            }), new DataDeclaration(values)));
+            }, new DataDeclaration(values)));
 
         // ----- Function and Type (program level only) -----
+        // parseVarDecl for a parameter: a Blitz array parameter (p[3]) has no default.
         var parameter =
             from p in here
             from n in nameTag
-            from value in initialiser.Optional()
-            select (Text: value.IsDefined ? $"({n.Name}{n.Tag} {value.Get().Text})" : n.Name + n.Tag,
-                    Decl: new ParameterDeclaration(n.Name, n.Tag, value.GetOrDefault(), p));
+            from size in vector.Optional()
+            from value in size.IsDefined ? Parse.Return<Deferred?>(null) : initialiser.Optional().Select(v => v.GetOrDefault())
+            select size.IsDefined
+                ? (Text: $"(vec-param {n.Name}{n.Tag} {size.Get().Text})", Decl: new ParameterDeclaration(n.Name, n.Tag, null, p, size.Get()))
+                : (Text: value is null ? n.Name + n.Tag : $"({n.Name}{n.Tag} {value.Text})",
+                   Decl: new ParameterDeclaration(n.Name, n.Tag, value, p));
 
         // parseFuncDecl: unless ')' follows '(', parameters separated by ',', each one required.
         var requiredParameter = Must(parameter, "identifier");
@@ -729,7 +778,7 @@ public sealed partial class BlitzGrammar
             ["include"] = includeStatement,
             ["read"] = Listed("read", readItem),
             ["dim"] = Listed("dim", dimItem),
-            ["local"] = Listed("local", VarItem("local", true, (_, _) => null)),
+            ["local"] = Listed("local", VarItem("local", true, (_, _, _) => null)),
         };
         foreach (var (word, parser) in common)
         {
@@ -741,7 +790,7 @@ public sealed partial class BlitzGrammar
         prog["type"] = typeStatement;
         prog["data"] = dataStatement;
         prog["const"] = Listed("const", constItem);
-        prog["global"] = Listed("global", VarItem("global", false, (n, t) => new GlobalDeclaration(n, t)));
+        prog["global"] = Listed("global", VarItem("global", false, (n, t, size) => new GlobalDeclaration(n, t, size)));
 
         foreach (var (word, shown) in new[] { ("function", "Function"), ("type", "Type"), ("data", "Data"), ("const", "Const"), ("global", "Global") })
             block[word] = input => throw new BlitzCompileException($"'{shown}' can only appear in main program", new SourcePosition(file, input.Line, input.Column));

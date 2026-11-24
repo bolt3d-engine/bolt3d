@@ -31,6 +31,10 @@ public readonly record struct Typed(Expression Expression, TypeTag Type)
         init => effects = value;
     }
 
+    /// <summary>For a place that a plain assignment of <see cref="Expression"/> cannot write in Blitz3D's order (an array
+    /// element): builds the store of a value already converted to <see cref="Type"/>. Null for a variable.</summary>
+    internal Func<Typed, Typed>? Store { get; init; }
+
     /// <summary>A constant, a variable or a field read: nothing to evaluate, nothing observable.</summary>
     internal static bool IsLeaf(Expression e) => e is ConstantExpression or ParameterExpression or MemberExpression or DefaultExpression;
 }

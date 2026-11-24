@@ -4,7 +4,8 @@ using Ex = System.Linq.Expressions.Expression;
 namespace Bolt.Blitz;
 
 /// <summary>A compiled program: the main program as a delegate, the position of each statement id it stores, and the
-/// factory of a fresh storage instance for a run (globals zeroed, every function bound to its compiled delegate).</summary>
+/// factory of a fresh storage instance for a run (globals zeroed, arrays empty, every function bound to its compiled
+/// delegate, Data read from the start).</summary>
 sealed record CompiledProgram(Action Main, IReadOnlyList<SourcePosition> Statements, Func<object> NewProgram);
 
 /// <summary>Turns a bound program into delegates, once per load. The main program and every function are each one lambda
@@ -32,7 +33,8 @@ static class ProgramCompiler
         foreach (var function in bound.FunctionCode)
             code[function.Symbol] = CompileFunction(function, storage);
 
-        return new CompiledProgram(compiled, main.StatementPositions, () => storage.NewInstance(code));
+        var data = main.DataValues;
+        return new CompiledProgram(compiled, main.StatementPositions, () => storage.NewInstance(code, data));
     }
 
     /// <summary>FuncDeclNode::translate: on entry the stack check and the caller's statement id are kept, locals start
@@ -51,9 +53,9 @@ static class ProgramCompiler
         return lambda.Compile();
     }
 
-    /// <summary>Every variable starts as 0, "" (a Blitz string is never null) or Null.</summary>
+    /// <summary>Every variable starts as 0, "" (a Blitz string is never null) or Null; a local Blitz array as new elements.</summary>
     static IEnumerable<Expression> Initialise(Context scope) =>
-        scope.LambdaVariables.Select(variable => (Expression)Ex.Assign(variable, Context.Initial(variable.Type)));
+        scope.LambdaVariables.Select(variable => (Expression)Ex.Assign(variable, scope.InitialValue(variable)));
 
     /// <summary>The main program's Return, which is also its end (prognode.cpp: Blitz3D calls the main program as a
     /// subroutine and ends its statements with ret, so reaching the end inside a Gosub returns from that Gosub): pop the

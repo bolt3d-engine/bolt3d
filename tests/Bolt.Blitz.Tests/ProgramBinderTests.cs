@@ -157,11 +157,12 @@ public class ProgramBinderTests
         Bind("Function F()\n Goto inside\n While 1\n  .inside\n Wend\nEnd Function");
     }
 
+    // parser.cpp: before its Dim, grid(1) = 5 is a call statement whose argument is (1) = 5 (confirmed on Blitz3D 1.98).
     [Fact]
-    public void Arrays_declared_after_use_are_known()
+    public void An_array_used_before_its_Dim_is_a_call()
     {
-        var b = Bind("grid(1) = 5\nDim grid(10)");
-        Assert.Empty(b.Functions);
+        var ex = Assert.Throws<BlitzCompileException>(() => Bind("grid(1) = 5\nDim grid(10)"));
+        Assert.Equal("m.bb(1,1): Function 'grid' not found", ex.Message);
     }
 
     [Fact]

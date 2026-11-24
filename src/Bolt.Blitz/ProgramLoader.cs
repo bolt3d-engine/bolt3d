@@ -77,12 +77,13 @@ public static class ProgramLoader
         readonly HashSet<string> included = new(StringComparer.OrdinalIgnoreCase) { mainKey };
         readonly Dictionary<SourcePosition, IReadOnlyList<Deferred>> expanded = [];
         readonly List<string> files = [mainKey];
-        IReadOnlySet<string> arrayNames = new HashSet<string>();
+        // The arrays Dim'd so far, shared by the grammars of every file: an Include is parsed where it stands, so a Dim
+        // counts from there on, in the main file and in later includes (parser.cpp arrayDecls).
+        readonly HashSet<string> arrays = new(StringComparer.OrdinalIgnoreCase);
 
         public ParsedProgram Run()
         {
-            arrayNames = GatherArrayNames();
-            var statements = BlitzGrammar.ParseProgram(mainKey, mainText, arrayNames, ExpanderFor(mainKey));
+            var statements = BlitzGrammar.ParseProgram(mainKey, mainText, arrays, ExpanderFor(mainKey));
             return new ParsedProgram(mainKey, statements, files);
         }
 
@@ -110,27 +111,6 @@ public static class ProgramLoader
         static bool IsBadPath(Exception e) =>
             e is ArgumentException or IOException or NotSupportedException or UnauthorizedAccessException or System.Security.SecurityException;
 
-        // Dim names from the main file and every file reachable by Include, before anything is parsed.
-        IReadOnlySet<string> GatherArrayNames()
-        {
-            var names = new HashSet<string>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { mainKey };
-            var queue = new Queue<(string Key, string Text)>();
-            queue.Enqueue((mainKey, mainText));
-            while (queue.Count > 0)
-            {
-                var (key, text) = queue.Dequeue();
-                names.UnionWith(DimScanner.Scan(BlitzGrammar.NormalizeLineEndings(text)));
-                foreach (var path in IncludePaths(text))
-                {
-                    // A missing file is reported later, with a position, by the parse.
-                    var found = Find(path, key, seen, out _);
-                    if (found is { } f && seen.Add(f.Key)) queue.Enqueue(f);
-                }
-            }
-            return names;
-        }
-
         Func<string, SourcePosition, IReadOnlyList<Deferred>> ExpanderFor(string includingKey) => (path, position) =>
         {
             // The grammar may parse the same Include more than once while backtracking; expand each site once.
@@ -143,7 +123,7 @@ public static class ProgramLoader
             {
                 included.Add(f.Key);
                 files.Add(f.Key);
-                result = BlitzGrammar.ParseProgram(f.Key, f.Text, arrayNames, ExpanderFor(f.Key));
+                result = BlitzGrammar.ParseProgram(f.Key, f.Text, arrays, ExpanderFor(f.Key));
             }
             return expanded[position] = result;
         };

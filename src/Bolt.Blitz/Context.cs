@@ -20,6 +20,8 @@ public sealed class Context
 
     // Program scope only.
     readonly CommandRegistry? implementations;
+    readonly bool debug = true;
+    readonly List<object> dataValues = [];
     IStorage storage = new PendingStorage();
     readonly Dictionary<string, VarSymbol> registeredGlobals = new(Names);
     readonly Dictionary<string, object> constantValues = new(Names);
@@ -36,7 +38,8 @@ public sealed class Context
     readonly Dictionary<string, VarSymbol> globals = new(Names);
     readonly Dictionary<string, VarSymbol> constants = new(Names);
     readonly Dictionary<string, FunctionSymbol> functions = new(Names);
-    readonly Dictionary<string, ArraySymbol> arrays = new(Names);
+    readonly Dictionary<string, ArraySymbol> arrays = new(Names);         // registered: every array Dim'd in the main program
+    readonly Dictionary<string, ArraySymbol> declaredArrays = new(Names); // visible: from its first Dim built in the main program on
     readonly Dictionary<string, TypeSymbol> types = new(Names);
     readonly HashSet<string> commandsUsed = new(Names);
 
@@ -44,12 +47,18 @@ public sealed class Context
 
     /// <param name="implementations">The commands that have an implementation; a command only in
     /// <paramref name="commands"/> compiles to a call that fails at run time.</param>
-    internal Context(CommandTable commands, CommandRegistry? implementations)
+    /// <param name="debug">Whether the program is compiled with Blitz3D's debug-mode checks (each array subscript checked).</param>
+    internal Context(CommandTable commands, CommandRegistry? implementations, bool debug = true)
     {
         this.commands = commands;
         this.implementations = implementations;
+        this.debug = debug;
         program = this;
     }
+
+    /// <summary>Whether the program is compiled with Blitz3D's debug-mode checks, which also change the order of
+    /// evaluation around array elements (<see cref="EvaluationOrder.Subscripts"/>).</summary>
+    internal bool Debug => program.debug;
 
     Context(Context program, FunctionSymbol? function)
     {
@@ -122,12 +131,14 @@ public sealed class Context
     /// <summary>An untagged declaration is an int.</summary>
     internal static TypeTag Normalize(TypeTag tag) => tag.Kind == BlitzKind.Unspecified ? TypeTag.Int : tag;
 
-    /// <summary>The CLR type that holds a value of the tag (an object type: object until Type classes are emitted).</summary>
+    /// <summary>The CLR type that holds a value of the tag (an object type: object until Type classes are emitted; a Blitz
+    /// array: an array of its element type).</summary>
     internal static Type ClrType(TypeTag tag) => tag.Kind switch
     {
         BlitzKind.Float => typeof(float),
         BlitzKind.String => typeof(string),
         BlitzKind.Object => typeof(object),
+        BlitzKind.Vector => ClrType(tag.Vector!.Element).MakeArrayType(),
         _ => typeof(int),
     };
 
@@ -141,12 +152,15 @@ public sealed class Context
 
     bool InScope(string name) =>
         scopeVariables.ContainsKey(name)
-        || (!IsFunctionScope && (globals.ContainsKey(name) || constants.ContainsKey(name)));
+        || (!IsFunctionScope && (globals.ContainsKey(name) || constants.ContainsKey(name) || declaredArrays.ContainsKey(name)));
 
     public VarSymbol Variable(string name, TypeTag tag, SourcePosition position)
     {
         var existing = constantError is null ? Find(name)
             : program.constants.GetValueOrDefault(name) ?? throw new BlitzCompileException(constantError, position);
+        // IdentVarNode::semant: an array is found like a global, and is no variable.
+        if (existing is null && program.declaredArrays.ContainsKey(name))
+            throw new BlitzCompileException($"Identifier '{name.ToLowerInvariant()}' may not be used like this", position);
         if (existing is null)
             return DeclareLocal(name, tag, position);
         if (tag.Kind != BlitzKind.Unspecified && tag != existing.Tag)
@@ -173,7 +187,32 @@ public sealed class Context
         var slot = Ex.Variable(ClrType(symbol.Tag), symbol.Name);
         slots[symbol] = slot;
         lambdaVariables.Add(slot);
+        if (symbol.Tag.Vector is { } vector) vectorLocals[slot] = vector;
         return symbol;
+    }
+
+    // Per scope: the local Blitz arrays, which are made when the scope's lambda starts.
+    readonly Dictionary<ParameterExpression, BlitzVector> vectorLocals = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>What a variable of this scope's lambda holds when the lambda starts: 0, "" or Null, or for a local Blitz
+    /// array new elements (Blitz3D allocates them on entry to the function, so a Local in a loop is not cleared again).</summary>
+    internal Ex InitialValue(ParameterExpression variable) =>
+        vectorLocals.TryGetValue(variable, out var vector) ? NewVector(vector) : Initial(variable.Type);
+
+    /// <summary>The elements of a new Blitz array (basic.cpp _bbVecAlloc): all 0, 0.0, "" or Null.</summary>
+    static Ex NewVector(BlitzVector vector) =>
+        Ex.Call(BlitzArrays.NewMethod(ClrType(vector.Element)), Ex.Constant(vector.Length));
+
+    /// <summary>The type of a Blitz array of <paramref name="element"/> declared with <paramref name="size"/> (declnode.cpp
+    /// VectorDeclNode::proto): the size must be a constant, not negative; the array has size + 1 elements.</summary>
+    internal TypeTag VectorType(TypeTag element, Deferred size, SourcePosition position)
+    {
+        CheckTag(element, position);
+        const string notConstant = "Blitz array sizes must be constant";
+        var value = Conversions.To(size.Build(ForConstantExpression(notConstant)), TypeTag.Int, position);
+        if (value.Expression is not ConstantExpression { Value: int n }) throw new BlitzCompileException(notConstant, position);
+        if (n < 0) throw new BlitzCompileException("Blitz array sizes must not be negative", position);
+        return TypeTag.VectorOf(Normalize(element), n + 1);
     }
 
     /// <summary>Declares a global, visible from here on in the main program (Blitz3D semants the main program in order: a
@@ -349,17 +388,62 @@ public sealed class Context
             throw new BlitzCompileException("Duplicate function name", position);
     }
 
+    /// <summary>Registers a Dim of the main program before anything is built, so that the program's storage can hold the
+    /// array (the first Dim of a name decides its element type; untagged is int). Name lookup does not see it until
+    /// <see cref="DimArray"/>.</summary>
     public void DeclareArray(ArraySymbol array, SourcePosition position)
     {
         if (program.arrays.TryGetValue(array.Name, out var existing))
         {
-            // Blitz3D (DimNode::semant): Dim of an existing array re-dimensions it; same rank and element type required.
-            var sameType = array.Tag.Kind == BlitzKind.Unspecified || Normalize(array.Tag) == Normalize(existing.Tag);
-            if (existing.Rank != array.Rank || !sameType)
-                throw new BlitzCompileException("Duplicate identifier", position);
+            CheckRedim(existing, array.Tag, array.Rank, position);
             return;
         }
-        program.arrays.Add(array.Name, array);
+        program.arrays.Add(array.Name, array with { Tag = Normalize(array.Tag) });
+    }
+
+    /// <summary>DimNode::semant: Dim of an existing array re-dimensions it; same rank and element type required.</summary>
+    static void CheckRedim(ArraySymbol existing, TypeTag tag, int rank, SourcePosition position)
+    {
+        if (existing.Rank != rank || (tag.Kind != BlitzKind.Unspecified && Normalize(tag) != existing.Tag))
+            throw new BlitzCompileException("Duplicate identifier", position);
+    }
+
+    /// <summary>The Dim arrays registered for storage.</summary>
+    internal IReadOnlyCollection<ArraySymbol> Arrays => program.arrays.Values;
+
+    /// <summary>A Dim statement being built (DimNode::semant): in the main program it declares the array from here on (a
+    /// variable, global or constant of that name is a "Duplicate identifier"); in a function it must re-dimension an
+    /// array Dim'd in the main program.</summary>
+    internal ArraySymbol DimArray(string name, TypeTag tag, int rank, SourcePosition position)
+    {
+        if (scopeVariables.ContainsKey(name) || (!IsFunctionScope && (globals.ContainsKey(name) || constants.ContainsKey(name))))
+            throw new BlitzCompileException("Duplicate identifier", position);
+        if (IsFunctionScope)
+        {
+            if (!program.declaredArrays.TryGetValue(name, out var existing))
+                throw new BlitzCompileException("Array not found in main program", position);
+            CheckRedim(existing, tag, rank, position);
+            return existing;
+        }
+        if (!arrays.ContainsKey(name)) DeclareArray(new ArraySymbol(name.ToLowerInvariant(), tag, rank), position); // a Context used on its own
+        var array = arrays[name];
+        CheckRedim(array, tag, rank, position);
+        declaredArrays[name] = array;
+        return array;
+    }
+
+    /// <summary>ArrayVarNode::semant: the array an element of <paramref name="name"/> belongs to. A local of a function
+    /// hides an array of that name.</summary>
+    internal ArraySymbol ResolveArray(string name, TypeTag tag, int subscripts, SourcePosition position)
+    {
+        if (constantError is not null) throw new BlitzCompileException(constantError, position);
+        if (scopeVariables.ContainsKey(name) || !program.declaredArrays.TryGetValue(name, out var array))
+            throw new BlitzCompileException("Array not found", position);
+        if (tag.Kind != BlitzKind.Unspecified && Normalize(tag) != array.Tag)
+            throw new BlitzCompileException("array type mismtach", position); // sic, varnode.cpp
+        if (subscripts != array.Rank)
+            throw new BlitzCompileException("incorrect number of dimensions", position);
+        return array;
     }
 
     public void DeclareType(TypeSymbol type, SourcePosition position)
@@ -369,11 +453,18 @@ public sealed class Context
     }
 
     /// <summary>LabelNode::semant (stmtnode.cpp): a second label of that name in the same scope is "duplicate label".</summary>
-    public void DeclareLabel(string name, SourcePosition position)
+    /// <param name="dataPosition">How many Data values the source has before the label (where Restore to it reads).</param>
+    public void DeclareLabel(string name, SourcePosition position, int dataPosition = 0)
     {
-        if (!labels.TryAdd(name, new LabelSymbol(name.ToLowerInvariant())))
+        if (!labels.TryAdd(name, new LabelSymbol(name.ToLowerInvariant(), dataPosition)))
             throw new BlitzCompileException("duplicate label", position);
     }
+
+    /// <summary>Appends a Data value (an int, float or string), in source order.</summary>
+    internal void AddData(object value) => program.dataValues.Add(value);
+
+    /// <summary>The program's Data values, in source order.</summary>
+    internal object[] DataValues => [.. program.dataValues];
 
     // Per scope: the place in the compiled lambda of each label.
     readonly Dictionary<LabelSymbol, LabelTarget> jumpTargets = new(ReferenceEqualityComparer.Instance);
@@ -410,12 +501,6 @@ public sealed class Context
     public CallTarget ResolveCall(string name, int argumentCount, SourcePosition position)
     {
         if (constantError is not null) throw new BlitzCompileException(constantError, position);
-        if (program.arrays.TryGetValue(name, out var array))
-        {
-            if (argumentCount != array.Rank)
-                throw new BlitzCompileException("Incorrect number of dimensions", position);
-            return new CallTarget(CallKind.Array, Array: array);
-        }
         if (program.functions.TryGetValue(name, out var function))
         {
             // ExprSeqNode::castTo (exprnode.cpp), confirmed on Blitz3D 1.98.
@@ -433,10 +518,12 @@ public sealed class Context
         throw new BlitzCompileException($"Function '{name.ToLowerInvariant()}' not found", position);
     }
 
-    /// <summary>An object tag (".name") must name a declared type (Blitz3D Node::tagType); other tags need no check.</summary>
+    /// <summary>An object tag (".name") must name a declared type (Blitz3D Node::tagType), also as a Blitz array's
+    /// element type; other tags need no check.</summary>
     public void CheckTag(TypeTag tag, SourcePosition position)
     {
         if (tag.Kind == BlitzKind.Object) ResolveType(tag.TypeName!, position);
+        if (tag.Vector is { } vector) CheckTag(vector.Element, position);
     }
 
     public TypeSymbol ResolveType(string name, SourcePosition position) =>

@@ -9,17 +9,24 @@ namespace Bolt.Blitz;
 public sealed partial class BlitzGrammar
 {
     readonly string file;
-    readonly IReadOnlySet<string> arrayNames;
+    readonly HashSet<string> arrays;
     readonly Func<string, SourcePosition, IReadOnlyList<Deferred>>? expandInclude;
     readonly Parser<SourcePosition> here;
 
     /// <param name="file">Name used in positions and error messages.</param>
-    /// <param name="arrayNames">Lower-cased names declared with Dim; <c>name(...)</c> on these is an array access, otherwise a call.</param>
+    /// <param name="arrayNames">Names that are arrays from the start (Dim'd before this source); every Dim parsed adds its
+    /// name from there on. <c>name(...)</c> on an array is an element, otherwise a call (parser.cpp arrayDecls: only the Dims
+    /// parsed so far count).</param>
     /// <param name="expandInclude">When given, an <c>Include "path"</c> statement is replaced, where it stands, by the statements this returns for (path, position of the Include).</param>
     public BlitzGrammar(string file, IReadOnlySet<string> arrayNames, Func<string, SourcePosition, IReadOnlyList<Deferred>>? expandInclude = null)
+        : this(file, expandInclude, new HashSet<string>(arrayNames, StringComparer.OrdinalIgnoreCase)) { }
+
+    /// <summary>A grammar that adds the names of the Dims it parses to <paramref name="arrays"/>, which the grammars of the
+    /// program's other files share, so that the Dims count in the order Blitz3D parses them (an Include where it stands).</summary>
+    BlitzGrammar(string file, Func<string, SourcePosition, IReadOnlyList<Deferred>>? expandInclude, HashSet<string> arrays)
     {
         this.file = file;
-        this.arrayNames = arrayNames;
+        this.arrays = arrays;
         this.expandInclude = expandInclude;
         here = input => Result.Success(new SourcePosition(file, input.Line, input.Column), input);
 
@@ -47,7 +54,7 @@ public sealed partial class BlitzGrammar
         {
             var plain = Node(p, ident + tag, c => c.Read(c.Variable(ident, tag, p)));
             var start = arrayAllowed
-                ? IfAhead(Sym('('), from list in callArgs select Resolved(p, "arr", ident, list), Parse.Return(plain))
+                ? IfAhead(Sym('('), from list in callArgs select Element(p, ident, tag, list), Parse.Return(plain))
                 : Parse.Return(plain);
             var field = from _ in Sym('\\')
                         from f in Must(name, "identifier")
@@ -94,10 +101,10 @@ public sealed partial class BlitzGrammar
                           from _ in Lexical.Keyword(word)
                           select Node(p, text, _ => new Typed(Ex.Constant(value, value?.GetType() ?? typeof(object)), tag)));
 
-        // An identifier is a call unless it was Dim'd; a call has no field/vector tail.
+        // An identifier is a call unless it was Dim'd above; a call has no field/vector tail.
         var identifier = from p in here
                          from n in name
-                         from v in arrayNames.Contains(n.Name)
+                         from v in arrays.Contains(n.Name)
                              ? VarTail(p, n.Name, n.Tag, arrayAllowed: true)
                              : IfAhead(Sym('('), from list in callArgs select Resolved(p, "call", n.Name, list, n.Tag),
                                  VarTail(p, n.Name, n.Tag, arrayAllowed: false))
@@ -326,7 +333,8 @@ public sealed partial class BlitzGrammar
     Deferred Binary(SourcePosition p, string op, Deferred a, Deferred b) =>
         Node(p, $"({op} {a.Text} {b.Text})", c => Conversions.Binary(op, a.Build(c), b.Build(c), p, c.Temporary));
 
-    /// <summary>"(field v name)": a field of a Type object (no code yet); its type is the field's declared type.</summary>
+    /// <summary>"(field v name)": a field of a Type object (no code yet); its type is the field's declared type (a Blitz
+    /// array type for a Blitz array field).</summary>
     Deferred Field(SourcePosition p, Deferred v, string name, TypeTag tag) =>
         Node(p, $"(field {v.Text} {name}{tag})", c =>
         {
@@ -335,37 +343,38 @@ public sealed partial class BlitzGrammar
             var declared = target.Type is { Kind: BlitzKind.Object, TypeName: { } typeName }
                 ? c.ResolveType(typeName, p).Fields.FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase))
                 : null;
+            if (declared?.VectorSize is { } size) return Context.Placeholder(c.VectorType(declared.Tag, size, p));
             return Context.Placeholder(declared?.Tag ?? tag);
         });
 
-    /// <summary>"(vec v index)": an element of a Blitz array (no code yet); its type is the array's element type.</summary>
+    /// <summary>"(vec v index)": an element of a Blitz array; its type is the array's element type.</summary>
     Deferred Vector(SourcePosition p, Deferred v, Deferred index) =>
         Node(p, $"(vec {v.Text} {index.Text})", c =>
         {
             var target = v.Build(c);
-            index.Build(c);
-            c.NotImplemented("Blitz array", p);
-            return Context.Placeholder(target.Type);
+            if (target.Type.Kind != BlitzKind.Vector) throw new BlitzCompileException("Variable must be a Blitz array", p);
+            return ArrayElement.Vector(c, target, index.Build(c), p);
         });
 
-    /// <summary>"(call name args...)" or "(arr name args...)": builds the arguments, then resolves the name. A command call
-    /// and a function call generate code; Dim arrays have none yet. <paramref name="tag"/> is the type tag written on a
-    /// call, checked against a user function's type.</summary>
+    /// <summary>"(arr name subscripts...)": an element of a Dim array (ArrayVarNode). <paramref name="tag"/> is the type
+    /// tag written on it, checked against the array's type.</summary>
+    Deferred Element(SourcePosition p, string ident, TypeTag tag, IReadOnlyList<Deferred> list) =>
+        Node(p, $"(arr {ident}{string.Concat(list.Select(a => " " + a.Text))})", c =>
+        {
+            var subscripts = list.Select(a => a.Build(c)).ToList();
+            return ArrayElement.Dim(c, c.ResolveArray(ident, tag, list.Count, p), subscripts, p);
+        });
+
+    /// <summary>"(call name args...)": builds the arguments, then resolves the name to a user function or a command.
+    /// <paramref name="tag"/> is the type tag written on a call, checked against a user function's type.</summary>
     Deferred Resolved(SourcePosition p, string kind, string ident, IReadOnlyList<Deferred> list, TypeTag tag = default) =>
         Node(p, $"({kind} {ident}{string.Concat(list.Select(a => " " + a.Text))})", c =>
         {
             var arguments = list.Select(a => a.Build(c)).ToList();
             var target = c.ResolveCall(ident, list.Count, p);
-            switch (target.Kind)
-            {
-                case CallKind.Command:
-                    return CommandCall.Build(c, target.Command!, arguments, p);
-                case CallKind.Function:
-                    return FunctionCall.Build(c, target.Function!, tag, arguments, p);
-                default:
-                    c.NotImplemented("Dim array", p);
-                    return Context.Placeholder(target.Array!.Tag);
-            }
+            return target.Kind == CallKind.Command
+                ? CommandCall.Build(c, target.Command!, arguments, p)
+                : FunctionCall.Build(c, target.Function!, tag, arguments, p);
         });
 
     static Parser<(string Text, int Level)> Level(int level, Parser<string> op) => op.Select(text => (text, level));

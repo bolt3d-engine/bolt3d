@@ -43,11 +43,12 @@ public sealed class ProgramLoaderTests : IDisposable
         Assert.Equal("(dim grid 10) (assign (arr grid 1) 5)", Text(ProgramLoader.Load(Path("main.bb"))));
     }
 
+    // parser.cpp parses an Include where it stands, with one arrayDecls: a Dim counts only for what is parsed after it.
     [Fact]
-    public void Arrays_dimmed_in_a_later_include_are_arrays_in_an_earlier_one()
+    public void Arrays_dimmed_in_a_later_include_are_calls_in_an_earlier_one()
     {
-        Write("main.bb", "Include \"use.bb\"\nInclude \"decl.bb\""); Write("use.bb", "grid(1)=5"); Write("decl.bb", "Dim grid(10)");
-        Assert.Equal("(assign (arr grid 1) 5) (dim grid 10)", Text(ProgramLoader.Load(Path("main.bb"))));
+        Write("main.bb", "Include \"use.bb\"\nInclude \"decl.bb\"\ngrid(2)=6"); Write("use.bb", "grid(1)=5"); Write("decl.bb", "Dim grid(10)");
+        Assert.Equal("(call grid (= 1 5)) (dim grid 10) (assign (arr grid 2) 6)", Text(ProgramLoader.Load(Path("main.bb"))));
     }
 
     [Fact]
