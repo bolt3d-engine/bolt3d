@@ -48,7 +48,8 @@ public sealed class BlitzProgram
         return new BlitzProgram(options, compiled, bound.CommandsUsed, bound.Program.CommandsMissing.ToList());
     }
 
-    /// <summary>Runs the program on the options' host (a <see cref="ConsoleHost"/> when none) until it ends. A runtime
+    /// <summary>Runs the program on the options' host (a <see cref="ConsoleHost"/> when none) until it ends. Every run
+    /// starts clean: globals 0, 0.0 or "", no Gosub pending; the code itself was compiled once, when loaded. A runtime
     /// error is thrown as <see cref="BlitzRuntimeException"/> with the file and line of the failing statement. The host's
     /// ProgramEnded is called once (with true when the End command stopped the program), also after an error, and then the run's <see cref="BlitzRuntime"/> is disposed (open
     /// files and handles are released); neither replaces the program's own error. Only one Blitz program runs at a time
@@ -68,6 +69,7 @@ public sealed class BlitzProgram
         {
             ProgramState.Statement = -1;
             ProgramState.ResetGosubs();
+            ProgramState.Program = compiled.NewProgram();
             using (BlitzRuntime.Enter(runtime))
                 compiled.Main();
             failed = false;
@@ -88,6 +90,7 @@ public sealed class BlitzProgram
         }
         finally
         {
+            ProgramState.Program = null;
             ProgramState.Runtime = null;
             ProgramState.ResetGosubs();
             End(host, runtime, failed, byEnd);

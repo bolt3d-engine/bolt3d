@@ -4,11 +4,20 @@ using System.Runtime.CompilerServices;
 namespace Bolt.Blitz;
 
 /// <summary>The bound program: the main scope, one scope per function (by lower-cased name), the runtime commands the
-/// program calls, and the code of the main program's statements, in order.</summary>
+/// program calls, the code of the main program's statements, in order, and the code of each function.</summary>
 public sealed record BoundProgram(Context Program, IReadOnlyDictionary<string, Context> Functions, IReadOnlyCollection<string> CommandsUsed,
-    IReadOnlyList<Expression> Main);
+    IReadOnlyList<Expression> Main)
+{
+    /// <summary>Each function's symbol, its scope (whose lambda-level variables and parameters its lambda declares) and
+    /// the code of its statements, in order.</summary>
+    public IReadOnlyList<BoundFunction> FunctionCode { get; init; } = [];
+}
 
-/// <summary>Registers every declaration first, then builds every statement, so names can be used before they are declared.</summary>
+/// <summary>A bound user function: its symbol, its scope and the code of its body's statements.</summary>
+public sealed record BoundFunction(FunctionSymbol Symbol, Context Scope, IReadOnlyList<Expression> Body);
+
+/// <summary>Registers every declaration first, then creates the program's storage, then builds every statement, so names
+/// can be used before they are declared.</summary>
 public static class ProgramBinder
 {
     /// <summary>Binds the program; throws the first <see cref="BlitzCompileException"/>.</summary>
@@ -28,10 +37,15 @@ public static class ProgramBinder
         foreach (var statement in program.Statements)
             Register(statement, main, main, functions);
 
-        // 2. Build the main program, in order.
+        // 2. The storage for what was registered: code built from here on reaches globals and functions through it.
+        main.UseStorage(new ProgramStorage(main.RegisteredGlobals, main.Functions));
+
+        // 3. Build the main program, in order (globals become visible at their Global line, as Blitz3D semants it).
         var code = program.Statements.Select(main.Statement).ToList();
 
-        // 3. Build each function: parameters, then their defaults (in the program scope, as in Blitz3D), then the body.
+        // 4. Build each function after the main program (prognode.cpp: funcs->semant after stmts->semant, so every global
+        //    is visible): parameters, then their defaults (in the program scope, as in Blitz3D), then the body.
+        var bodies = new List<BoundFunction>();
         foreach (var (declaration, position, scope) in functions.Values)
         {
             foreach (var parameter in declaration.Parameters)
@@ -39,12 +53,15 @@ public static class ProgramBinder
             var constants = main.ForConstantExpression("Expression must be constant");
             foreach (var parameter in declaration.Parameters)
                 parameter.Default?.Build(constants);
-            foreach (var statement in declaration.Body)
-                statement.Build(scope);
+            // Object parameters and results come with the types task; the CLR types (object) already flow through.
+            if (declaration.Tag.Kind == BlitzKind.Object || declaration.Parameters.Any(p => p.Tag.Kind == BlitzKind.Object))
+                main.NotImplemented("Object parameter or result", position);
+            var body = declaration.Body.Select(scope.Statement).ToList();
+            bodies.Add(new BoundFunction(scope.Function!, scope, body));
         }
 
         return new BoundProgram(main, functions.ToDictionary(f => f.Key, f => f.Value.Scope, StringComparer.OrdinalIgnoreCase),
-            main.CommandsUsed.ToList(), code);
+            main.CommandsUsed.ToList(), code) { FunctionCode = bodies };
     }
 
     static void Register(Deferred statement, Context main, Context scope,
@@ -64,8 +81,9 @@ public static class ProgramBinder
                 foreach (var parameter in function.Parameters)
                     main.CheckTag(parameter.Tag, Where(parameter.Position, position));
                 var name = Lower(function.Name);
-                main.DeclareFunction(new FunctionSymbol(name, function.Tag, function.Parameters), position);
-                var functionScope = main.CreateFunctionScope();
+                var symbol = new FunctionSymbol(name, function.Tag, function.Parameters);
+                main.DeclareFunction(symbol, position);
+                var functionScope = main.CreateFunctionScope(symbol);
                 functions[name] = (function, position, functionScope);
                 foreach (var inner in function.Body)
                     Register(inner, main, functionScope, functions);
@@ -79,7 +97,7 @@ public static class ProgramBinder
                 main.DeclareConstant(constant.Name, tag, value, position);
                 break;
             case GlobalDeclaration global:
-                main.DeclareGlobal(global.Name, global.Tag, position);
+                main.RegisterGlobal(global.Name, global.Tag, position);
                 break;
             case LabelDeclaration label:
                 scope.DeclareLabel(label.Name, position);

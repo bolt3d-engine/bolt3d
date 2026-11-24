@@ -3,12 +3,15 @@ using Ex = System.Linq.Expressions.Expression;
 
 namespace Bolt.Blitz;
 
-/// <summary>A compiled program: the main program as a delegate, and the position of each statement id it stores.</summary>
-sealed record CompiledProgram(Action Main, IReadOnlyList<SourcePosition> Statements);
+/// <summary>A compiled program: the main program as a delegate, the position of each statement id it stores, and the
+/// factory of a fresh storage instance for a run (globals zeroed, every function bound to its compiled delegate).</summary>
+sealed record CompiledProgram(Action Main, IReadOnlyList<SourcePosition> Statements, Func<object> NewProgram);
 
-/// <summary>Turns a bound program into delegates. The main program is one lambda whose variables (Blitz locals and hidden
-/// temporaries) are all declared at its top level (docs/reports/expression-tree-spike.md Finding 2). Functions, globals and
-/// the other program-wide state come in later tasks, through <see cref="IStorage"/>.</summary>
+/// <summary>Turns a bound program into delegates, once per load. The main program and every function are each one lambda
+/// whose variables (Blitz locals and hidden temporaries) are all declared at its top level
+/// (docs/reports/expression-tree-spike.md Finding 2) and start as 0, "" or Null on every entry. Functions reach each other
+/// through the delegates in the program's storage (<see cref="ProgramStorage"/>), so the order of definition does not
+/// matter.</summary>
 static class ProgramCompiler
 {
     public static CompiledProgram Compile(BoundProgram bound)
@@ -16,17 +19,41 @@ static class ProgramCompiler
         var main = bound.Program;
         if (main.FirstNotImplemented is { } missing)
             throw new BlitzCompileException("not implemented yet: " + missing.Construct, missing.Position);
+        var storage = main.Storage as ProgramStorage
+            ?? throw new InvalidOperationException("internal: the program was bound without its storage");
 
-        var body = new List<Expression>();
-        // Every variable starts as 0, "" (a Blitz string is never null) or Null.
-        foreach (var variable in main.LambdaVariables)
-            body.Add(Ex.Assign(variable, Initial(variable.Type)));
+        var body = new List<Expression>(Initialise(main));
         body.AddRange(bound.Main);
         body.Add(MainReturn(main));
-
         var lambda = Ex.Lambda<Action>(Ex.Block(typeof(void), main.LambdaVariables, body), "blitz_main", []);
-        return new CompiledProgram(lambda.Compile(), main.StatementPositions);
+        var compiled = lambda.Compile();
+
+        var code = new Dictionary<FunctionSymbol, Delegate>(ReferenceEqualityComparer.Instance);
+        foreach (var function in bound.FunctionCode)
+            code[function.Symbol] = CompileFunction(function, storage);
+
+        return new CompiledProgram(compiled, main.StatementPositions, () => storage.NewInstance(code));
     }
+
+    /// <summary>FuncDeclNode::translate: on entry the stack check and the caller's statement id are kept, locals start
+    /// at zero, then the statements; Return (and the end of the body) leave through the function's end, which restores
+    /// the caller's statement id and gives the result.</summary>
+    static Delegate CompileFunction(BoundFunction function, ProgramStorage storage)
+    {
+        var scope = function.Scope;
+        var (enter, leave) = scope.FunctionFrame();
+        var body = new List<Expression>(Initialise(scope)) { enter };
+        body.AddRange(function.Body);
+        body.Add(leave);
+        var delegateType = storage.Function(function.Symbol).Type;
+        var lambda = Ex.Lambda(delegateType, Ex.Block(leave.Type, scope.LambdaVariables, body), "blitz_" + function.Symbol.Name,
+            scope.Parameters);
+        return lambda.Compile();
+    }
+
+    /// <summary>Every variable starts as 0, "" (a Blitz string is never null) or Null.</summary>
+    static IEnumerable<Expression> Initialise(Context scope) =>
+        scope.LambdaVariables.Select(variable => (Expression)Ex.Assign(variable, Context.Initial(variable.Type)));
 
     /// <summary>The main program's Return, which is also its end (prognode.cpp: Blitz3D calls the main program as a
     /// subroutine and ends its statements with ret, so reaching the end inside a Gosub returns from that Gosub): pop the
@@ -40,6 +67,4 @@ static class ProgramCompiler
             Ex.Label(main.MainReturn),
             Ex.Switch(Ex.Call(ProgramState.PopReturnMethod), Ex.Empty(), cases));
     }
-
-    static Expression Initial(Type type) => type == typeof(string) ? Ex.Constant("") : Ex.Default(type);
 }

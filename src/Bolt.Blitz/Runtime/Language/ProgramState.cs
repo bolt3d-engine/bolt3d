@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace Bolt.Blitz;
 
@@ -9,6 +10,10 @@ static class ProgramState
 {
     /// <summary>The runtime of the running program, passed to commands that take one; null when none runs.</summary>
     internal static BlitzRuntime? Runtime;
+
+    /// <summary>The running program's storage instance (globals, function delegates), typed object because each program
+    /// emits its own class; compiled code casts it (ProgramStorage). Null when none runs.</summary>
+    internal static object? Program;
 
     /// <summary>The id of the statement that runs now, stored by compiled code before each statement; -1 before the
     /// first. A runtime error is reported at this statement.</summary>
@@ -27,6 +32,22 @@ static class ProgramState
 
     internal static readonly FieldInfo RuntimeField = Field(nameof(Runtime));
     internal static readonly FieldInfo StatementField = Field(nameof(Statement));
+    internal static readonly FieldInfo ProgramField = Field(nameof(Program));
+
+    /// <summary>RuntimeHelpers.TryEnsureSufficientExecutionStack, which every Blitz function calls on entry; when it says
+    /// too little machine stack is left, the function throws <see cref="StackOverflow"/> instead of letting the process
+    /// die of a stack overflow that cannot be caught. (Called directly from the tree: measured cheaper than a helper
+    /// method around it or a depth counter, see the A6 report.)</summary>
+    internal static readonly MethodInfo HasStackMethod =
+        typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.TryEnsureSufficientExecutionStack))
+        ?? throw new InvalidOperationException("RuntimeHelpers.TryEnsureSufficientExecutionStack not found");
+
+    internal static readonly MethodInfo StackOverflowMethod = Method(nameof(StackOverflow));
+
+    /// <summary>The error of unbounded recursion: Blitz3D's own panic text, as for Gosub. Blitz3D 1.98 itself crashes
+    /// (access violation) there.</summary>
+    internal static BlitzRuntimeException StackOverflow() => new("Stack overflow!");
+
     internal static readonly MethodInfo PushReturnMethod = Method(nameof(PushReturn));
     internal static readonly MethodInfo PopReturnMethod = Method(nameof(PopReturn));
 

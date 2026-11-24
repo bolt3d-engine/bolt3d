@@ -16,10 +16,12 @@ public sealed class Context
     // Per scope: the lambda-level variables, and which of them holds each local or parameter.
     readonly Dictionary<VarSymbol, ParameterExpression> slots = new(ReferenceEqualityComparer.Instance);
     readonly List<ParameterExpression> lambdaVariables = [];
+    readonly List<ParameterExpression> parameters = [];
 
     // Program scope only.
     readonly CommandRegistry? implementations;
-    readonly IStorage storage = new PendingStorage();
+    IStorage storage = new PendingStorage();
+    readonly Dictionary<string, VarSymbol> registeredGlobals = new(Names);
     readonly Dictionary<string, object> constantValues = new(Names);
     readonly List<SourcePosition> statementPositions = [];
     readonly HashSet<string> commandsMissing = new(Names);
@@ -49,12 +51,27 @@ public sealed class Context
         program = this;
     }
 
-    Context(Context program)
+    Context(Context program, FunctionSymbol? function)
     {
         this.program = program;
         commands = program.commands;
         IsFunctionScope = true;
+        Function = function;
+        if (function is null) return;
+        returnLabel = Ex.Label("leave");
+        resultVariable = Temporary(ClrType(Normalize(function.ReturnTag)));
+        callerStatement = Temporary(typeof(int));
     }
+
+    // Function scope only: where Return jumps (the function's _leave), the variable that holds the result until then
+    // (it starts as 0, 0.0, "" or Null like every lambda variable, which is the result of falling off the end), and the
+    // caller's statement id, restored on the way out.
+    readonly LabelTarget? returnLabel;
+    readonly ParameterExpression? resultVariable;
+    readonly ParameterExpression? callerStatement;
+
+    /// <summary>The function this scope compiles (null for the main program, or for a scope made without one).</summary>
+    internal FunctionSymbol? Function { get; }
 
     Context(Context program, string constantError)
     {
@@ -93,7 +110,10 @@ public sealed class Context
     /// <summary>The break label of the innermost loop being built (only while <see cref="InLoop"/>).</summary>
     internal LabelTarget Break => breaks.Peek();
 
-    public Context CreateFunctionScope() => new(program);
+    public Context CreateFunctionScope() => new(program, (FunctionSymbol?)null);
+
+    /// <summary>The scope of a function whose code is compiled: its Return gets a result variable and a leave label.</summary>
+    internal Context CreateFunctionScope(FunctionSymbol function) => new(program, function);
 
     public IReadOnlyCollection<VarSymbol> Variables => declared;
 
@@ -142,14 +162,47 @@ public sealed class Context
         var symbol = Create(name, tag, scope);
         scopeVariables[symbol.Name] = symbol;
         declared.Add(symbol);
+        // A parameter is a parameter of the function's lambda; any other local is a variable at its top level.
+        if (scope == VarScope.Parameter)
+        {
+            var parameter = Ex.Parameter(ClrType(symbol.Tag), symbol.Name);
+            slots[symbol] = parameter;
+            parameters.Add(parameter);
+            return symbol;
+        }
         var slot = Ex.Variable(ClrType(symbol.Tag), symbol.Name);
         slots[symbol] = slot;
         lambdaVariables.Add(slot);
         return symbol;
     }
 
+    /// <summary>Declares a global, visible from here on in the main program (Blitz3D semants the main program in order: a
+    /// name used before its Global line is a local, and the Global line is then a duplicate) and in every function
+    /// (functions are semanted after the main program). A global registered beforehand (<see cref="RegisterGlobal"/>) keeps
+    /// its symbol, so code reaches the storage made for it.</summary>
     public VarSymbol DeclareGlobal(string name, TypeTag tag, SourcePosition position) =>
         DeclareShared(name, tag, VarScope.Global, program.globals, position);
+
+    /// <summary>Registers a Global declaration before anything is built, so that the program's storage can hold it. The
+    /// first registration of a name wins (a second Global of that name is reported when it is built). Name lookup does not
+    /// see it until <see cref="DeclareGlobal"/>.</summary>
+    internal void RegisterGlobal(string name, TypeTag tag, SourcePosition position)
+    {
+        CheckTag(tag, position);
+        var symbol = Create(name, tag, VarScope.Global);
+        program.registeredGlobals.TryAdd(symbol.Name, symbol);
+    }
+
+    /// <summary>The globals registered for storage.</summary>
+    internal IReadOnlyCollection<VarSymbol> RegisteredGlobals => program.registeredGlobals.Values;
+
+    /// <summary>The functions declared in the program.</summary>
+    internal IReadOnlyCollection<FunctionSymbol> Functions => program.functions.Values;
+
+    /// <summary>Sets the program's storage: after declarations are registered, before anything is built.</summary>
+    internal void UseStorage(IStorage programStorage) => program.storage = programStorage;
+
+    internal IStorage Storage => program.storage;
 
     public VarSymbol DeclareConstant(string name, TypeTag tag, SourcePosition position) =>
         DeclareShared(name, tag, VarScope.Constant, program.constants, position);
@@ -168,6 +221,8 @@ public sealed class Context
         if (program.InScope(name))
             throw new BlitzCompileException("Duplicate variable name", position);
         var symbol = Create(name, tag, scope);
+        if (scope == VarScope.Global && program.registeredGlobals.TryGetValue(symbol.Name, out var registered) && registered == symbol)
+            symbol = registered;
         table[symbol.Name] = symbol;
         program.declared.Add(symbol);
         return symbol;
@@ -202,8 +257,40 @@ public sealed class Context
         return temporary;
     }
 
-    /// <summary>Every variable of this scope's lambda: locals and parameters in declaration order, then temporaries as made.</summary>
+    /// <summary>Every variable of this scope's lambda except its parameters: locals and temporaries, in the order made.</summary>
     internal IReadOnlyList<ParameterExpression> LambdaVariables => lambdaVariables;
+
+    /// <summary>The parameters of this scope's lambda, in order.</summary>
+    internal IReadOnlyList<ParameterExpression> Parameters => parameters;
+
+    /// <summary>ReturnNode in a function (stmtnode.cpp): the value, or 0, 0.0, "" or Null when there is none, converted to
+    /// the function's type, then a jump to the function's end.</summary>
+    internal Typed FunctionReturn(Typed? value, SourcePosition position)
+    {
+        if (Function is null || resultVariable is null || returnLabel is null)
+            throw new InvalidOperationException("internal: Return outside a compiled function scope");
+        var result = value is { } v ? Conversions.To(v, Normalize(Function.ReturnTag), position).Expression : Initial(resultVariable.Type);
+        return Typed.Statement(Ex.Block(typeof(void), Ex.Assign(resultVariable, result), Ex.Goto(returnLabel)));
+    }
+
+    /// <summary>The code around a function's body. On entry: the stack check, and the save of the caller's statement id.
+    /// At the end (where Return jumps): the caller's statement id is restored, so that an error later in the caller's
+    /// statement is reported there, and the result is the value. After an error nothing is restored, and the innermost
+    /// statement is the one reported.</summary>
+    internal (Ex Enter, Ex Leave) FunctionFrame()
+    {
+        if (resultVariable is null || returnLabel is null || callerStatement is null)
+            throw new InvalidOperationException("internal: not a compiled function scope");
+        var statement = Ex.Field(null, ProgramState.StatementField);
+        var enter = Ex.Block(typeof(void),
+            Ex.IfThen(Ex.Not(Ex.Call(ProgramState.HasStackMethod)), Ex.Throw(Ex.Call(ProgramState.StackOverflowMethod))),
+            Ex.Assign(callerStatement, statement));
+        var leave = Ex.Block(resultVariable.Type, Ex.Label(returnLabel), Ex.Assign(statement, callerStatement), resultVariable);
+        return (enter, leave);
+    }
+
+    /// <summary>The value every variable starts with: 0, "" (a Blitz string is never null) or Null.</summary>
+    internal static Ex Initial(Type type) => type == typeof(string) ? Ex.Constant("") : Ex.Default(type);
 
     /// <summary>Builds a statement, preceded by the store of its id into <see cref="ProgramState.Statement"/>, so that a
     /// runtime error inside it is reported at its position. A statement without code (a label among them) stores nothing.</summary>
@@ -331,9 +418,11 @@ public sealed class Context
         }
         if (program.functions.TryGetValue(name, out var function))
         {
-            var required = function.Parameters.Count(p => p.Default is null);
-            if (argumentCount < required || argumentCount > function.Parameters.Count)
-                throw new BlitzCompileException("Incorrect number of parameters", position);
+            // ExprSeqNode::castTo (exprnode.cpp), confirmed on Blitz3D 1.98.
+            if (argumentCount > function.Parameters.Count)
+                throw new BlitzCompileException("Too many parameters", position);
+            if (argumentCount < function.Parameters.Count(p => p.Default is null))
+                throw new BlitzCompileException("Not enough parameters", position);
             return new CallTarget(CallKind.Function, Function: function);
         }
         if (commands.TryGet(name, out var command))

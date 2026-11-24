@@ -45,8 +45,8 @@ public class ContextTests
         Assert.Contains("Function 'nope' not found", Assert.Throws<BlitzCompileException>(() => c.ResolveCall("nope", 0, P)).Message);
         c.DeclareFunction(new FunctionSymbol("f", TypeTag.Int, [new("a", TypeTag.Int, null), new("b", TypeTag.Int, new Deferred("(lit 1)", _ => new Typed(Expression.Constant(1), TypeTag.Int)))]), P);
         c.ResolveCall("f", 1, P); c.ResolveCall("f", 2, P);
-        Assert.Contains("Incorrect number of parameters", Assert.Throws<BlitzCompileException>(() => c.ResolveCall("f", 0, P)).Message);
-        Assert.Contains("Incorrect number of parameters", Assert.Throws<BlitzCompileException>(() => c.ResolveCall("f", 3, P)).Message);
+        Assert.Contains("Not enough parameters", Assert.Throws<BlitzCompileException>(() => c.ResolveCall("f", 0, P)).Message);
+        Assert.Contains("Too many parameters", Assert.Throws<BlitzCompileException>(() => c.ResolveCall("f", 3, P)).Message);
     }
 
     [Fact] public void Commands_used_are_recorded_once_program_wide()

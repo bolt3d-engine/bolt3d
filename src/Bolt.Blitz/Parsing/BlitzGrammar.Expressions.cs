@@ -99,7 +99,7 @@ public sealed partial class BlitzGrammar
                          from n in name
                          from v in arrayNames.Contains(n.Name)
                              ? VarTail(p, n.Name, n.Tag, arrayAllowed: true)
-                             : IfAhead(Sym('('), from list in callArgs select Resolved(p, "call", n.Name, list),
+                             : IfAhead(Sym('('), from list in callArgs select Resolved(p, "call", n.Name, list, n.Tag),
                                  VarTail(p, n.Name, n.Tag, arrayAllowed: false))
                          select v;
 
@@ -349,8 +349,9 @@ public sealed partial class BlitzGrammar
         });
 
     /// <summary>"(call name args...)" or "(arr name args...)": builds the arguments, then resolves the name. A command call
-    /// generates code; Dim arrays and functions have none yet.</summary>
-    Deferred Resolved(SourcePosition p, string kind, string ident, IReadOnlyList<Deferred> list) =>
+    /// and a function call generate code; Dim arrays have none yet. <paramref name="tag"/> is the type tag written on a
+    /// call, checked against a user function's type.</summary>
+    Deferred Resolved(SourcePosition p, string kind, string ident, IReadOnlyList<Deferred> list, TypeTag tag = default) =>
         Node(p, $"({kind} {ident}{string.Concat(list.Select(a => " " + a.Text))})", c =>
         {
             var arguments = list.Select(a => a.Build(c)).ToList();
@@ -360,8 +361,7 @@ public sealed partial class BlitzGrammar
                 case CallKind.Command:
                     return CommandCall.Build(c, target.Command!, arguments, p);
                 case CallKind.Function:
-                    c.NotImplemented("Function call", p);
-                    return Context.Placeholder(target.Function!.ReturnTag);
+                    return FunctionCall.Build(c, target.Function!, tag, arguments, p);
                 default:
                     c.NotImplemented("Dim array", p);
                     return Context.Placeholder(target.Array!.Tag);

@@ -367,7 +367,7 @@ public sealed partial class BlitzGrammar
             from n in nameTag
             from wrapped in parenWrapped
             from list in wrapped ? parenArgs : exprListOpt
-            select One(Resolved(p, "call", n.Name, list));
+            select One(Resolved(p, "call", n.Name, list, n.Tag));
 
         identStatement =
             from isVariable in identIsVariable
@@ -423,7 +423,9 @@ public sealed partial class BlitzGrammar
                     Stmt(p, $"(dim {n.Name}{Args(dims)})", NotYet("Dim", p, dims), new DimDeclaration(n.Name, n.Tag, dims.Count)));
 
         // A Local declares its variable; with a value it also stores it (declnode.cpp VarDeclNode::translate: no value,
-        // no code, so a Local passed again keeps its value). Globals have no code generation yet.
+        // no code, so a Local passed again keeps its value). A Global likewise; its value is evaluated before the name is
+        // declared (VarDeclNode::proto), and from its line on the name is the global in the main program (the program's
+        // storage holds it from the start, so functions see it whenever they run). Object globals wait for the types task.
         Parser<Func<SourcePosition, Deferred>> VarItem(string kind, bool declareLocal, Func<string, TypeTag, Declaration?> declaration)
         {
             var construct = declareLocal ? "Local" : "Global";
@@ -440,13 +442,12 @@ public sealed partial class BlitzGrammar
                             Func<Context, Typed> build = c =>
                             {
                                 var built = v?.Build(c);
-                                if (!declareLocal) return NoCode;
-                                var local = c.Read(c.DeclareLocal(n.Name, n.Tag, p));
-                                return built is { } initial ? Assign(local, initial, p) : NoCode;
+                                if (!declareLocal && n.Tag.Kind == BlitzKind.Object) c.NotImplemented("Object global", p);
+                                var variable = c.Read(declareLocal ? c.DeclareLocal(n.Name, n.Tag, p) : c.DeclareGlobal(n.Name, n.Tag, p));
+                                return built is { } initial ? Assign(variable, initial, p) : NoCode;
                             };
                             return Stmt(p, v is null ? $"({kind} {n.Name}{n.Tag})" : $"({kind} {n.Name}{n.Tag} {v.Text})",
-                                declareLocal ? build : NotYet(construct, p, build),
-                                declaration(n.Name, n.Tag));
+                                build, declaration(n.Name, n.Tag));
                         });
             return vec.Or(plain);
         }
@@ -606,19 +607,19 @@ public sealed partial class BlitzGrammar
             c.InLoop ? Typed.Statement(Ex.Goto(c.Break)) : throw new BlitzCompileException("break must appear inside a loop", p))));
 
         // ReturnNode::semant and translate: in the main program a Return takes no value and returns from the innermost
-        // Gosub, or from the main program itself (which Blitz3D calls as a subroutine) when none is pending. A function's
-        // Return has no code generation yet.
-        Func<Context, Typed> MainReturn(SourcePosition p, Deferred? value, Func<Context, Typed> inFunction) => c =>
+        // Gosub, or from the main program itself (which Blitz3D calls as a subroutine) when none is pending. In a function
+        // it stores the value (or the type's default) converted to the function's type and leaves the function.
+        Func<Context, Typed> ReturnCode(SourcePosition p, Deferred? value) => c =>
         {
-            if (c.IsFunctionScope) return inFunction(c);
+            if (c.IsFunctionScope) return c.FunctionReturn(value?.Build(c), p);
             if (value is not null) throw new BlitzCompileException("Main program cannot return a value", p);
             return Typed.Statement(Ex.Goto(c.MainReturn));
         };
         var returnStatement = Simple("return", p =>
             from value in optionalExpr.Optional()
             select value.IsDefined
-                ? Stmt(p, $"(return {value.Get().Text})", MainReturn(p, value.Get(), NotYet("Return", p, [value.Get()])))
-                : Stmt(p, "(return)", MainReturn(p, null, NotYet("Return", p, []))));
+                ? Stmt(p, $"(return {value.Get().Text})", ReturnCode(p, value.Get()))
+                : Stmt(p, "(return)", ReturnCode(p, null)));
 
         var restoreStatement = Simple("restore", p =>
             from label in ident.Optional()
@@ -682,7 +683,7 @@ public sealed partial class BlitzGrammar
             from body in blockSeq
             from end in Term("end function", "'End Function'")
             select One(Stmt(p, $"(function {n.Name} ({string.Join(" ", parameters.Select(x => x.Text))}) {SeqText(body)})",
-                NotYet("Function", p, []), new FunctionDeclaration(n.Name, n.Tag, parameters.Select(x => x.Decl).ToList(), body)));
+                Run([]), new FunctionDeclaration(n.Name, n.Tag, parameters.Select(x => x.Decl).ToList(), body)));
 
         var field =
             from p in here
