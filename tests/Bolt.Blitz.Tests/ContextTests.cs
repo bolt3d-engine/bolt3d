@@ -115,7 +115,7 @@ public class ContextTests
         var f = c.CreateFunctionScope();
         var p = f.DeclareLocal("who", TypeTag.Object("Enemy"), P, VarScope.Parameter);
         var s = f.DeclareLocal("name", TypeTag.String, P);
-        Assert.Equal(typeof(BlitzObject), f.Access(p).Type); // a context on its own has no emitted classes Assert.Equal(typeof(string), f.Access(s).Type);
+        Assert.Equal(typeof(BlitzObject), f.Access(p).Type); Assert.Equal(typeof(string), f.Access(s).Type); // on its own: no emitted classes
         Assert.Equal(VarScope.Parameter, p.Scope);
         Assert.Equal(new[] { "who", "name" }, f.Variables.Select(v => v.Name));
     }

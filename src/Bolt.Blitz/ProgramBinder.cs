@@ -130,6 +130,9 @@ public static class ProgramBinder
     static (TypeTag Tag, object Value) ConstantValue(ConstDeclaration constant, Context main, SourcePosition position)
     {
         const string notConstant = "Expression must be constant";
+        // prognode.cpp proto's the constants before the Types, so an object tag on a constant never finds its Type.
+        if (constant.Tag.Kind == BlitzKind.Object)
+            throw new BlitzCompileException($"Type \"{constant.Tag.TypeName}\" not found", position);
         var tag = constant.Tag.Kind != BlitzKind.Unspecified ? constant.Tag : TypeTag.Int;
         var value = Conversions.To(constant.Value.Build(main.ForConstantExpression(notConstant)), tag, position);
         return value.Expression is ConstantExpression { Value: { } folded }
