@@ -322,7 +322,7 @@ internal sealed partial class Context
     public void DeclareFunction(FunctionSymbol function, SourcePosition position)
     {
         if (!program.functions.TryAdd(function.Name, function))
-            throw new BlitzCompileException("Duplicate function name", position);
+            throw new BlitzCompileException("duplicate identifier", position); // Blitz3D 1.98
     }
 
     /// <summary>Registers a Dim of the main program before anything is built, so that the program's storage can hold the

@@ -69,7 +69,7 @@ public class ProgramBinderTests
     [InlineData("x = Missing(1)", "Function 'missing' not found")]
     [InlineData("e.Ghost = New Ghost", "Type \"ghost\" not found")]
     [InlineData("a# = 1\na$ = \"x\"", "Variable type mismatch")]
-    [InlineData("Function F()\nEnd Function\nFunction f()\nEnd Function", "Duplicate function name")]
+    [InlineData("Function F()\nEnd Function\nFunction f()\nEnd Function", "duplicate identifier")]
     [InlineData("Function F(a)\nEnd Function\nF()", "Not enough parameters")]
     [InlineData("Function F(a)\nEnd Function\nF(1, 2)", "Too many parameters")]
     public void Binding_errors(string src, string text) =>

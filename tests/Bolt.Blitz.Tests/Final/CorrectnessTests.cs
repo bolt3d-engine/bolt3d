@@ -35,6 +35,16 @@ public class CorrectnessTests
         Assert.Equal(line, e.Position.Line);
     }
 
+    // ----- added: a second Function of one name (Blitz3D 1.98: "program.bb":4:10: duplicate identifier) -----
+
+    [Fact]
+    public void A_second_function_of_the_same_name_is_a_duplicate_identifier()
+    {
+        var e = BlitzRun.CompileError("Function F()\nEnd Function\nPrint 1\nFunction f()\nEnd Function");
+        Assert.Equal("duplicate identifier", e.Text);
+        Assert.Equal(4, e.Position.Line);
+    }
+
     // ----- item 11: a host's own Stop command -----
 
     static BlitzProgram LoadWith(string source, TestHost host, Type commands, IBlitzDebugger? debugger = null)

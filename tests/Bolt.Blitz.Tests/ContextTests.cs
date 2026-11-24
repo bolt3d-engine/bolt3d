@@ -79,7 +79,7 @@ public class ContextTests
         Assert.Contains("Duplicate variable name", Assert.Throws<BlitzCompileException>(() => c.DeclareConstant("A", TypeTag.Int, P)).Message);
         Assert.Contains("Duplicate variable name", Assert.Throws<BlitzCompileException>(() => c.DeclareLocal("a", TypeTag.Int, P)).Message);
         c.DeclareFunction(new FunctionSymbol("f", TypeTag.Int, []), P);
-        Assert.Contains("Duplicate function name", Assert.Throws<BlitzCompileException>(() => c.DeclareFunction(new FunctionSymbol("F", TypeTag.Int, []), P)).Message);
+        Assert.Contains("duplicate identifier", Assert.Throws<BlitzCompileException>(() => c.DeclareFunction(new FunctionSymbol("F", TypeTag.Int, []), P)).Message);
         c.DeclareType(new TypeSymbol("t", []), P);
         Assert.Contains("Duplicate identifier", Assert.Throws<BlitzCompileException>(() => c.DeclareType(new TypeSymbol("T", []), P)).Message);
         c.DeclareLabel("l", P);
