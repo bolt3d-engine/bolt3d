@@ -54,8 +54,6 @@ internal sealed class BlitzFont : IDisposable
     /// found, the head table's bounding-box width (xMax - xMin) scaled to the size and rounded, reproduces 17 of 20 probed
     /// fonts but not Arial 48 or Tahoma 16/32, where GDI renders at a size one or two pixels per em above the one the
     /// VDMX rule picks (task D4 report, fix round 1), so the widest advance is kept.</summary>
-
-
     internal int Width { get; }
 
     internal bool Underline { get; }
@@ -67,7 +65,6 @@ internal sealed class BlitzFont : IDisposable
     internal bool IsPrintable(int code) => code is >= 32 and <= 255 && (code == 32 || widths[code] > 0);
 
     /// <summary>The advance of one character code (0-255).</summary>
-
     internal int CharWidth(int code) => widths[code & 0xFF];
 
     /// <summary>StringWidth: the sum of the advances (gxFont::getWidth), each character taken as its low byte.</summary>

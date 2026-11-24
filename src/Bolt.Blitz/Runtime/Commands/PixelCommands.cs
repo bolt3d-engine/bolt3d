@@ -87,8 +87,6 @@ public static class PixelCommands
             return;
         var row = index / canvas.Width;
         canvas.WritePixels(row, row + 1)[index] = pixel;
-        if (graphics.IsDisplay(canvas))
-            graphics.MarkDirty();
     }
 
     [BlitzCommand] public static int ReadPixelFast(BlitzRuntime runtime, int x, int y, int buffer = 0)
@@ -206,8 +204,6 @@ public static class PixelCommands
             for (var row = 0; row < r.Dest.Height; row++)
                 scaled.Pixels.AsSpan((r.Source.Y + row) * scaled.Width + r.Source.X, r.Dest.Width)
                     .CopyTo(to.Slice((r.Dest.Y + row) * canvas.Width + r.Dest.X, r.Dest.Width));
-            if (graphics.IsDisplay(canvas))
-                graphics.MarkDirty();
         }
         return 1;
     }

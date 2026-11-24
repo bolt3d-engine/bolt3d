@@ -39,7 +39,6 @@ public sealed partial class WindowHost
                 graphics.FillDisplay(cx, y, cw, height, graphics.ClsColor ^ 0xFFFFFF);
                 graphics.DrawText(graphics.Display, cx, y, under, whole, graphics.ClsColor, font);
             }
-
         }
 
         void DrawLine()

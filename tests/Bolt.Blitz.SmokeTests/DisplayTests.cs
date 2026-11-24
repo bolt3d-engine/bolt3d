@@ -145,6 +145,21 @@ public sealed class DisplayTests
             Assert.Equal(new Color(255, 0, 0), pixels[y * width + x]);
     }
 
+    /// <summary>Changes made only in the display's CPU copy (after a pixel read) are presented at the next pump point too.</summary>
+    [Theory]
+    [InlineData("Color 255,0,0 : Rect 190,140,20,20")]
+    [InlineData("LockBuffer : For y = 140 To 159 : For x = 190 To 209 : WritePixelFast x, y, $FF0000 : Next : Next : UnlockBuffer")]
+    [InlineData("WritePixel 200, 150, $FF0000 : For y = 140 To 159 : For x = 190 To 209 : CopyPixelFast 200, 150, FrontBuffer(), x, y : Next : Next")]
+    [InlineData("i = CreateImage(20,20) : SetBuffer ImageBuffer(i) : ClsColor 255,0,0 : Cls : SetBuffer FrontBuffer() : DrawBlock i, 190, 140")]
+    [InlineData("Color 255,0,0 : Rect 0,0,20,20 : CopyRect 0,0,20,20,190,140")]
+    [InlineData("i = CreateImage(4,4) : SetBuffer ImageBuffer(i) : ClsColor 255,0,0 : Cls : SetBuffer FrontBuffer() : r = SaveImage(i, \"bolt-dirty.bmp\") : r = LoadBuffer(FrontBuffer(), \"bolt-dirty.bmp\") : DeleteFile \"bolt-dirty.bmp\"")]
+    public void A_change_made_in_the_CPU_copy_is_presented_at_the_next_Delay(string change)
+    {
+        var (host, _) = GraphicsRun.Run("p = ReadPixel(0, 0)\nDelay 50\n" + change + "\nDelay 100", h => h.CapturePresents = true);
+        var (width, height, pixels) = Assert.NotNull(host.LastPresented);
+        Assert.Equal(new Color(255, 0, 0), pixels[height / 2 * width + width / 2]);
+    }
+
     [Fact] public void The_window_is_the_display_size_in_logical_pixels_and_the_present_fills_it()
     {
         var (host, output) = GraphicsRun.Run("""
