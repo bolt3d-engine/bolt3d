@@ -1,6 +1,4 @@
-using System.Linq.Expressions;
 using Sprache;
-using Ex = System.Linq.Expressions.Expression;
 using Stmts = System.Collections.Generic.List<Bolt.Blitz.Deferred>;
 
 namespace Bolt.Blitz;
@@ -37,272 +35,10 @@ internal sealed partial class BlitzGrammar
 
     const int StatementReserve = 64 * 1024;
 
-    // ----- small combinators -----
-
-    static Parser<string> Kw(string word) => Lexical.Token(Lexical.Keyword(word));
-
-    static Parser<bool> Lookahead<T>(Parser<T> parser) => input => Result.Success(parser(input).WasSuccessful, input);
-
-    /// <summary>Decides by lookahead: when <paramref name="start"/> matches here, <paramref name="then"/> must succeed (its error is the
-    /// error); otherwise <paramref name="otherwise"/>. Unlike Sprache's Or, a failure after the start is never retried another way.</summary>
-    static Parser<T> IfAhead<TStart, T>(Parser<TStart> start, Parser<T> then, Parser<T> otherwise) =>
-        from present in Lookahead(start)
-        from result in present ? then : otherwise
-        select result;
-
-    /// <summary>A failing parser reports "Expecting {what}" at the start of the attempt.</summary>
-    static Parser<T> Expecting<T>(Parser<T> parser, string what) => input =>
-    {
-        var result = parser(input);
-        return result.WasSuccessful ? result : Result.Failure<T>(input, "unexpected input", [what]);
-    };
-
-    // Only LF ends a line: a lone CR is a blank, as in Blitz3D (see NormalizeLineEndings).
-    static bool IsNewline(char c) => c == '\n';
-
-    /// <summary>True at a statement separator (':' or a line end) or at the end of input; consumes nothing.</summary>
-    static readonly Parser<bool> IsTerm =
-        input => Result.Success(input.AtEnd || input.Current == ':' || IsNewline(input.Current), input);
-
-    static readonly Parser<bool> IsLineEnd = input => Result.Success(input.AtEnd || IsNewline(input.Current), input);
-
-    static Parser<bool> MustBe(Parser<bool> parser, string what) => Expecting(parser.Where(b => b), what);
-
-    /// <summary>Skips blanks and comments, ':' (when <paramref name="colons"/>) and line ends (when <paramref name="newlines"/>).</summary>
-    static IInput SkipSeparators(IInput input, bool colons, bool newlines)
-    {
-        while (true)
-        {
-            input = Lexical.Ws(input).Remainder;
-            if (!input.AtEnd && ((colons && input.Current == ':') || (newlines && IsNewline(input.Current))))
-                input = input.Advance();
-            else
-                return input;
-        }
-    }
-
-    static Parser<string> Skip(bool colons, bool newlines) =>
-        input => Result.Success("", SkipSeparators(input, colons, newlines));
-
-    /// <summary>The lower-cased run of letters, digits and '_' starting at index i (empty when it does not start with a letter).</summary>
-    static string WordAt(string s, int i)
-    {
-        if (i >= s.Length || !char.IsAsciiLetter(s[i])) return "";
-        var j = i;
-        while (j < s.Length && (char.IsAsciiLetterOrDigit(s[j]) || s[j] == '_')) j++;
-        return s[i..j].ToLowerInvariant();
-    }
-
-    /// <summary>The word after <paramref name="first"/> and at least one blank, from index i (the end of that first word).</summary>
-    static string SecondWord(string s, int i)
-    {
-        // toker.cpp joins two words only across exactly one space.
-        return i < s.Length && s[i] == ' ' ? WordAt(s, i + 1) : "";
-    }
-
-    /// <summary>The lookahead from parseStmtSeq: with '(' after the statement name, do the parentheses enclose the whole argument list?</summary>
-    static bool ParenWrapsArguments(string s, int i)
-    {
-        var depth = 0;
-        for (; i < s.Length; i++)
-        {
-            var c = s[i];
-            if (c == '"')
-            {
-                for (i++; i < s.Length && s[i] != '"' && !IsNewline(s[i]); i++) { }
-                if (i >= s.Length || IsNewline(s[i])) return false;
-            }
-            else if (c == '(') depth++;
-            else if (c == ')' && --depth == 0)
-            {
-                var j = i + 1;
-                while (j < s.Length && s[j] is ' ' or '\t') j++;
-                return j >= s.Length || s[j] is ':' or ';' || IsNewline(s[j]);
-            }
-            else if (c == ':' || c == ';' || IsNewline(c)) return false; // "Mismatched brackets" in parser.cpp
-        }
-        return false;
-    }
-
-    /// <summary>Runs <paramref name="item"/> for as long as <paramref name="starts"/> says one begins; a failing item fails the whole.</summary>
-    static Parser<List<T>> RepeatCommitted<T>(Parser<bool> starts, Parser<T> item) => input =>
-    {
-        var list = new List<T>();
-        while (starts(input).Value)
-        {
-            var result = item(input);
-            if (!result.WasSuccessful) return Result.Failure<List<T>>(result.Remainder, result.Message, result.Expectations);
-            list.Add(result.Value);
-            input = result.Remainder;
-        }
-        return Result.Success(list, input);
-    };
-
     // ----- node helpers -----
 
     Deferred Stmt(SourcePosition p, string text, Func<Context, Typed> build, Declaration? declaration = null, IReadOnlyList<Deferred>? children = null) =>
         new Deferred(text, build, declaration, children).SetPos(new Position(0, p.Line, p.Column), 0).WithFile(file);
-
-    static readonly Typed NoCode = Typed.Statement(Ex.Empty());
-
-    /// <summary>Builds the children (binding their names) and generates no code.</summary>
-    static Func<Context, Typed> Run(IEnumerable<Deferred> children) => c =>
-    {
-        foreach (var child in children) child.Build(c);
-        return NoCode;
-    };
-
-    /// <summary>The store of the value, converted to the target's type: for a variable the value is evaluated, then
-    /// stored; an array element orders its value and its subscripts as Blitz3D does (<see cref="Typed.Store"/>).</summary>
-    static Typed Assign(Context c, Typed target, Typed value, SourcePosition p)
-    {
-        var converted = Conversions.To(value, target.Type, p, c);
-        return target.Store is { } store ? store(converted) : Typed.Statement(Ex.Assign(target.Expression, converted.Expression));
-    }
-
-    /// <summary>AssNode::semant's checks of an assignment target, before its value is looked at.</summary>
-    static Typed Assignable(Typed target, SourcePosition p, string constantError = "Constants can not be assigned to")
-    {
-        if (target.Expression is ConstantExpression) throw new BlitzCompileException(constantError, p);
-        if (target.Type.Kind == BlitzKind.Vector) throw new BlitzCompileException("Blitz arrays can not be assigned to", p);
-        return target;
-    }
-
-    /// <summary>Builds nested statements in order, each through <see cref="Context.Statement"/> (so each stores its id).</summary>
-    static Ex Block(Context c, IEnumerable<Deferred> body)
-    {
-        var code = body.Select(c.Statement).ToList();
-        return code.Count == 0 ? Ex.Empty() : Ex.Block(typeof(void), code);
-    }
-
-    /// <summary>Builds a loop body, inside which Exit is allowed; <paramref name="exit"/> is the label after the loop that Exit
-    /// jumps to.</summary>
-    static Ex Loop(Context c, IEnumerable<Deferred> body, out LabelTarget exit)
-    {
-        exit = c.EnterLoop();
-        try { return Block(c, body); }
-        finally { c.LeaveLoop(); }
-    }
-
-    // Control flow is lowered as Blitz3D's stmtnode.cpp lowers it: labels and jumps in one flat void block per construct,
-    // no Expression.Loop and no block-scoped variables (every variable and temporary is lambda-level), so that a later
-    // Goto may jump into or out of any body. A label is placed even where Blitz3D drops dead code (a constant condition).
-
-    static Ex JumpUnless(Ex truth, LabelTarget label) => Ex.IfThen(Ex.Not(truth), Ex.Goto(label));
-
-    /// <summary>IfNode::translate: if not cond goto else; then; goto end; else: otherwise; end.</summary>
-    static Ex IfCode(Ex truth, Ex then, Ex? otherwise)
-    {
-        var elseLabel = Ex.Label("else");
-        if (otherwise is null) return Ex.Block(typeof(void), JumpUnless(truth, elseLabel), then, Ex.Label(elseLabel));
-        var end = Ex.Label("endif");
-        return Ex.Block(typeof(void), JumpUnless(truth, elseLabel), then, Ex.Goto(end), Ex.Label(elseLabel), otherwise, Ex.Label(end));
-    }
-
-    /// <summary>WhileNode::translate: goto cond; loop: body; [Wend's id]; cond: if cond goto loop; exit.</summary>
-    static Ex WhileCode(Ex truth, Ex body, Ex wend, LabelTarget exit)
-    {
-        LabelTarget loop = Ex.Label("while"), cond = Ex.Label("wend");
-        return Ex.Block(typeof(void), Ex.Goto(cond), Ex.Label(loop), body, wend, Ex.Label(cond),
-            Ex.IfThen(truth, Ex.Goto(loop)), Ex.Label(exit));
-    }
-
-    /// <summary>RepeatNode::translate: loop: body; [Until's id, or Forever's in debug mode]; if not cond goto loop (Forever:
-    /// goto loop); exit.</summary>
-    static Ex RepeatCode(Ex body, Ex? until, Ex untilId, LabelTarget exit)
-    {
-        var loop = Ex.Label("repeat");
-        Ex back = Ex.Block(typeof(void), untilId, until is null ? Ex.Goto(loop) : JumpUnless(until, loop));
-        return Ex.Block(typeof(void), Ex.Label(loop), body, back, Ex.Label(exit));
-    }
-
-    /// <summary>ForNode::semant and translate: counter = start; goto cond; loop: body; [Next's id]; counter = counter + step;
-    /// cond: if not (counter &gt; limit) goto loop (&lt; for a step that is not positive); exit. The step must be a
-    /// constant; the limit is evaluated again at every test (measured on Blitz3D 1.98), so there are no hidden temporaries.</summary>
-    static Typed ForLoop(Context c, SourcePosition p, SourcePosition next, Deferred v, Deferred start, Deferred limit, Deferred? step, IEnumerable<Deferred> body)
-    {
-        var counter = v.Build(c);
-        if (counter.Expression is ConstantExpression) throw new BlitzCompileException("Index variable can not be constant", p);
-        if (counter.Type.Kind is not (BlitzKind.Int or BlitzKind.Float))
-            throw new BlitzCompileException("index variable must be integer or real", p);
-        var type = counter.Type;
-        var from = Conversions.To(start.Build(c), type, p, c);
-        var to = Conversions.To(limit.Build(c), type, p, c);
-        var by = Conversions.To(step?.Build(c) ?? new Typed(Ex.Constant(1), TypeTag.Int), type, p, c);
-        if (by.Expression is not ConstantExpression { Value: { } stepValue })
-            throw new BlitzCompileException("Step value must be constant", p);
-        var code = Loop(c, body, out var exit);
-
-        // A counter that is an array element evaluates its subscripts at each of these uses, as in Blitz3D.
-        var increment = Conversions.Binary("+", counter, by, p, c.Temporary);
-        var test = Conversions.Binary(Convert.ToSingle(stepValue) > 0 ? ">" : "<", counter, to, p, c.Temporary);
-        LabelTarget loop = Ex.Label("for"), cond = Ex.Label("next");
-        return Typed.Statement(Ex.Block(typeof(void),
-            Assign(c, counter, from, p).Expression,
-            Ex.Goto(cond),
-            Ex.Label(loop),
-            code,
-            c.StatementAt(next),
-            Assign(c, counter, increment, p).Expression,
-            Ex.Label(cond),
-            JumpUnless(Conversions.Truth(test, p), loop),
-            Ex.Label(exit)));
-    }
-
-    /// <summary>SelectNode::translate: the selector is stored once in a hidden temporary; each case value in turn, converted
-    /// to the selector's type, is compared with it until one matches (case k: goto case k's body); with no match the Default
-    /// body runs; every body jumps to the end (no fall-through). Exit is not caught: it leaves the enclosing loop. When the
-    /// selector is an int and every case value is a constant, the compare chain is one switch instead (the values cannot
-    /// be observed, so only the jump it takes matters); the bodies, the Default and their labels are the same.</summary>
-    static Typed SelectCode(Context c, SourcePosition p, Deferred subject, IReadOnlyList<(List<Deferred> Values, List<Deferred> Body)> cases, IEnumerable<Deferred>? defaultBody)
-    {
-        var selector = subject.Build(c);
-        if (selector.Type.Kind == BlitzKind.Object) throw new BlitzCompileException("Select cannot be used with objects", p);
-        selector = Conversions.To(selector, selector.Type, p, c);
-
-        // Built in source order: each case's values, then its body.
-        var values = new List<List<Typed>>();
-        var bodies = new List<Ex>();
-        var labels = new List<LabelTarget>();
-        var end = Ex.Label("endselect");
-        foreach (var (caseValues, body) in cases)
-        {
-            values.Add(caseValues.Select(v => Conversions.To(v.Build(c), selector.Type, p, c)).ToList());
-            var label = Ex.Label("case");
-            labels.Add(label);
-            bodies.Add(Ex.Label(label));
-            bodies.Add(Block(c, body));
-            bodies.Add(Ex.Goto(end));
-        }
-
-        var tests = new List<Ex>();
-        if (selector.Type.Kind == BlitzKind.Int && values.All(list => list.All(v => v.Expression is ConstantExpression)))
-        {
-            // The first case with a value wins: a later duplicate of it is dropped.
-            var seen = new HashSet<int>();
-            var switchCases = new List<SwitchCase>();
-            for (var k = 0; k < values.Count; k++)
-            {
-                var fresh = values[k].Select(v => (int)((ConstantExpression)v.Expression).Value!).Where(seen.Add).ToList();
-                if (fresh.Count > 0) switchCases.Add(Ex.SwitchCase(Ex.Goto(labels[k]), fresh.Select(n => (Ex)Ex.Constant(n))));
-            }
-            tests.Add(switchCases.Count == 0 ? selector.Expression : Ex.Switch(typeof(void), selector.Expression, null, null, switchCases));
-        }
-        else
-        {
-            var temporary = new Typed(c.Temporary(selector.Expression.Type), selector.Type);
-            tests.Add(Ex.Assign(temporary.Expression, selector.Expression));
-            for (var k = 0; k < values.Count; k++)
-                foreach (var value in values[k])
-                {
-                    var equal = Conversions.Binary("=", temporary, value, p, c.Temporary);
-                    tests.Add(Ex.IfThen(Conversions.Truth(equal, p), Ex.Goto(labels[k])));
-                }
-        }
-        tests.Add(Block(c, defaultBody ?? []));
-        tests.Add(Ex.Goto(end));
-        return Typed.Statement(Ex.Block(typeof(void), tests.Concat(bodies).Append(Ex.Label(end))));
-    }
 
     static string SeqText(IEnumerable<Deferred> list) => "(seq" + Args(list) + ")";
 
@@ -389,11 +125,7 @@ internal sealed partial class BlitzGrammar
             from v in variable
             from eq in Expecting(Sym('='), "variable assignment")
             from e in expr
-            select One(Stmt(p, $"(assign {v.Text} {e.Text})", c =>
-            {
-                var target = Assignable(v.Build(c), p);
-                return Assign(c, target, e.Build(c), p);
-            }));
+            select One(Stmt(p, $"(assign {v.Text} {e.Text})", c => StatementCode.Assignment(c, v, e, p)));
 
         var call =
             from p in here
@@ -411,7 +143,7 @@ internal sealed partial class BlitzGrammar
             from p in here
             from dot in Lexical.Token(Parse.Char('.'))
             from name in Expecting(ident, "identifier")
-            select One(Stmt(p, $"(label {name})", c => Typed.Statement(Ex.Label(c.JumpTarget(c.ResolveLabel(name, p)))),
+            select One(Stmt(p, $"(label {name})", c => StatementCode.Label(c, name, p),
                 new LabelDeclaration(name)));
 
         // ----- lists of names: Dim, Local, Global, Const, Read -----
@@ -453,12 +185,8 @@ internal sealed partial class BlitzGrammar
             from close in Must(Sym(')'), "')'")
             let declared = dims.Count == 0 ? throw new BlitzCompileException("can't have a 0 dimensional array", at) : arrays.Add(n.Name)
             select (Func<SourcePosition, Deferred>)(p =>
-                Stmt(p, $"(dim {n.Name}{Args(dims)})", c =>
-                {
-                    var array = c.DimArray(n.Name, n.Tag, dims.Count, p);
-                    var sizes = dims.Select(d => d.Build(c)).ToList();
-                    return ArrayElement.Dimension(c, array, sizes, p);
-                }, new DimDeclaration(n.Name, n.Tag, dims.Count)));
+                Stmt(p, $"(dim {n.Name}{Args(dims)})", c => StatementCode.Dim(c, n.Name, n.Tag, dims, p),
+                    new DimDeclaration(n.Name, n.Tag, dims.Count)));
 
         // A Local declares its variable; with a value it also stores it (declnode.cpp VarDeclNode::translate: no value,
         // no code, so a Local passed again keeps its value). A Global likewise; its value is evaluated before the name is
@@ -470,24 +198,14 @@ internal sealed partial class BlitzGrammar
         {
             var vec = from n in nameTag
                       from size in vector
-                      select (Func<SourcePosition, Deferred>)(p => Stmt(p, $"({kind}-vec {n.Name}{n.Tag} {size.Text})", c =>
-                      {
-                          var type = c.VectorType(n.Tag, size, p);
-                          if (declareLocal) c.DeclareLocal(n.Name, type, p);
-                          else c.DeclareGlobal(n.Name, type, p);
-                          return NoCode;
-                      }, declaration(n.Name, n.Tag, size)));
+                      select (Func<SourcePosition, Deferred>)(p => Stmt(p, $"({kind}-vec {n.Name}{n.Tag} {size.Text})", c => StatementCode.VectorDeclaration(c, declareLocal, n.Name, n.Tag, size, p),
+                          declaration(n.Name, n.Tag, size)));
             var plain = from n in nameTag
                         from value in initialiser.Optional()
                         select (Func<SourcePosition, Deferred>)(p =>
                         {
                             var v = value.GetOrDefault();
-                            Func<Context, Typed> build = c =>
-                            {
-                                var built = v?.Build(c);
-                                var variable = c.Read(declareLocal ? c.DeclareLocal(n.Name, n.Tag, p) : c.DeclareGlobal(n.Name, n.Tag, p));
-                                return built is { } initial ? Assign(c, variable, initial, p) : NoCode;
-                            };
+                            Func<Context, Typed> build = c => StatementCode.Declaration(c, declareLocal, n.Name, n.Tag, v, p);
                             return Stmt(p, v is null ? $"({kind} {n.Name}{n.Tag})" : $"({kind} {n.Name}{n.Tag} {v.Text})",
                                 build, declaration(n.Name, n.Tag, null));
                         });
@@ -498,16 +216,10 @@ internal sealed partial class BlitzGrammar
             from n in nameTag
             from value in Expecting(initialiser, "'=' (constants must be initialized)")
             select (Func<SourcePosition, Deferred>)(p =>
-                Stmt(p, $"(const {n.Name}{n.Tag} {value.Text})", Run([value]), new ConstDeclaration(n.Name, n.Tag, value)));
+                Stmt(p, $"(const {n.Name}{n.Tag} {value.Text})", c => StatementCode.Run(c, [value]), new ConstDeclaration(n.Name, n.Tag, value)));
 
         // ReadNode: the next Data value, read as the variable's type, then stored as an assignment stores.
-        var readItem = variable.Select(v => (Func<SourcePosition, Deferred>)(p => Stmt(p, $"(read {v.Text})", c =>
-        {
-            var target = Assignable(v.Build(c), p, "Constants can not be modified");
-            if (target.Type.Kind == BlitzKind.Object) throw new BlitzCompileException("Data can not be read into an object", p);
-            var read = new Typed(Ex.Call(c.Storage.Data, BlitzData.ReadMethod(target.Type.Kind)), target.Type) { Need = 1, Effects = true };
-            return Assign(c, target, read, p);
-        })));
+        var readItem = variable.Select(v => (Func<SourcePosition, Deferred>)(p => Stmt(p, $"(read {v.Text})", c => StatementCode.Read(c, v, p))));
 
         // ----- blocks -----
         Parser<string> Term(string keyword, string shown) => Expecting(Kw(keyword), shown);
@@ -519,12 +231,7 @@ internal sealed partial class BlitzGrammar
             from body in blockSeq
             from wend in here
             from end in Term("wend", "'Wend'")
-            select One(Stmt(p, $"(while {cond.Text} {SeqText(body)})", c =>
-            {
-                var truth = Conversions.Truth(cond.Build(c), p);
-                var code = Loop(c, body, out var exit);
-                return Typed.Statement(WhileCode(truth, code, c.StatementAt(wend), exit));
-            }, children: body));
+            select One(Stmt(p, $"(while {cond.Text} {SeqText(body)})", c => StatementCode.While(c, p, cond, body, wend), children: body));
 
         var repeatStatement =
             from p in here
@@ -533,14 +240,7 @@ internal sealed partial class BlitzGrammar
             from at in here
             from until in Expecting(Kw("until").Select(_ => true).Or(Kw("forever").Select(_ => false)), "'Until' or 'Forever'")
             from cond in until ? expr.Select(e => (Deferred?)e) : Parse.Return<Deferred?>(null)
-            select One(Stmt(p, cond is null ? $"(repeat {SeqText(body)})" : $"(repeat {SeqText(body)} {cond.Text})", c =>
-            {
-                var code = Loop(c, body, out var exit);
-                var truth = cond is null ? null : Conversions.Truth(cond.Build(c), at);
-                // Forever runs nothing that can fail: its id matters only to the debugger (stepping stops there).
-                var id = truth is null && !c.Debug ? Ex.Empty() : c.StatementAt(at);
-                return Typed.Statement(RepeatCode(code, truth, id, exit));
-            }, children: body));
+            select One(Stmt(p, cond is null ? $"(repeat {SeqText(body)})" : $"(repeat {SeqText(body)} {cond.Text})", c => StatementCode.Repeat(c, at, cond, body), children: body));
 
         var forEach = IfAhead(Kw("each"),
             from each in Kw("each") from type in Expecting(ident, "identifier") select (string?)type,
@@ -557,8 +257,7 @@ internal sealed partial class BlitzGrammar
                    from at in here
                    from next in Term("next", "'Next'")
                    select Stmt(p, $"(foreach {v.Text} {each} {SeqText(body)})",
-                       c => ObjectCode.ForEach(c, v.Build(c), each, scope => (Loop(scope, body, out var exit), exit),
-                           (target, value) => Assign(c, target, value, p), p, at),
+                       c => StatementCode.ForEach(c, p, at, v, each, body),
                        children: body))
                 : (from start in expr
                    from to in Expecting(Kw("to"), "'To'")
@@ -568,7 +267,7 @@ internal sealed partial class BlitzGrammar
                    from at in here
                    from next in Term("next", "'Next'")
                    select Stmt(p, $"(for {v.Text} {start.Text} {limit.Text} {step?.Text ?? "1"} {SeqText(body)})",
-                       c => ForLoop(c, p, at, v, start, limit, step, body), children: body))
+                       c => StatementCode.ForLoop(c, p, at, v, start, limit, step, body), children: body))
             select One(node);
 
         var caseClause =
@@ -593,7 +292,7 @@ internal sealed partial class BlitzGrammar
             select One(Stmt(p,
                 $"(select {subject.Text}{string.Concat(cases.Select(c => $" (case ({string.Join(" ", c.Values.Select(v => v.Text))}) {SeqText(c.Body)})"))}"
                 + (defaultBody is null ? "" : $" (default {SeqText(defaultBody)})") + ")",
-                c => SelectCode(c, p, subject, cases, defaultBody),
+                c => StatementCode.Select(c, p, subject, cases, defaultBody),
                 children: cases.SelectMany(c => c.Body).Concat(defaultBody ?? []).ToList()));
 
         // ----- If (parseIf) -----
@@ -624,12 +323,7 @@ internal sealed partial class BlitzGrammar
             from body in blk ? blockSeq : lineSeq
             from els in blk ? elseBlock : elseLine
             from closed in blk ? needEndIf : needLineEnd
-            select Stmt(p, $"(if {cond.Text} {SeqText(body)} {SeqText(els)})", c =>
-            {
-                var truth = Conversions.Truth(cond.Build(c), p);
-                var then = Block(c, body);
-                return Typed.Statement(IfCode(truth, then, els.Count == 0 ? null : Block(c, els)));
-            }, children: body.Concat(els).ToList());
+            select Stmt(p, $"(if {cond.Text} {SeqText(body)} {SeqText(els)})", c => StatementCode.If(c, p, cond, body, els), children: body.Concat(els).ToList());
 
         var ifStatement =
             from clause in ifClause
@@ -648,38 +342,18 @@ internal sealed partial class BlitzGrammar
         // numbered return site, which the main program's Return pops (Context.Gosub, ProgramCompiler).
         Parser<Stmts> Jump(string keyword) =>
             Simple(keyword, p => from label in Expecting(ident, "identifier")
-                                 select Stmt(p, $"({keyword} {label})", c =>
-                                 {
-                                     if (keyword == "gosub" && c.IsFunctionScope)
-                                         throw new BlitzCompileException("'Gosub' may not be used inside a function", p);
-                                     var target = c.JumpTarget(c.ResolveLabel(label, p));
-                                     return Typed.Statement(keyword == "goto" ? Ex.Goto(target) : c.Gosub(target));
-                                 }));
+                                 select Stmt(p, $"({keyword} {label})", c => StatementCode.Jump(c, keyword, label, p)));
 
-        var exitStatement = Simple("exit", p => Parse.Return(Stmt(p, "(exit)", c =>
-            c.InLoop ? Typed.Statement(Ex.Goto(c.Break)) : throw new BlitzCompileException("break must appear inside a loop", p))));
+        var exitStatement = Simple("exit", p => Parse.Return(Stmt(p, "(exit)", c => StatementCode.Exit(c, p))));
 
-        // ReturnNode::semant and translate: in the main program a Return takes no value and returns from the innermost
-        // Gosub, or from the main program itself (which Blitz3D calls as a subroutine) when none is pending. In a function
-        // it stores the value (or the type's default) converted to the function's type and leaves the function.
-        Func<Context, Typed> ReturnCode(SourcePosition p, Deferred? value) => c =>
-        {
-            if (c.IsFunctionScope) return c.FunctionReturn(value?.Build(c), p);
-            if (value is not null) throw new BlitzCompileException("Main program cannot return a value", p);
-            return Typed.Statement(Ex.Goto(c.MainReturn));
-        };
+        Func<Context, Typed> ReturnCode(SourcePosition p, Deferred? value) => c => StatementCode.Return(c, value, p);
         var returnStatement = Simple("return", p =>
             from value in optionalExpr.Optional()
             select value.IsDefined
                 ? Stmt(p, $"(return {value.Get().Text})", ReturnCode(p, value.Get()))
                 : Stmt(p, "(return)", ReturnCode(p, null)));
 
-        // RestoreNode: the next Read takes the first Data value after the label (a main-program label), or the first one.
-        Func<Context, Typed> RestoreCode(SourcePosition p, string? label) => c =>
-        {
-            var position = label is null ? 0 : c.ResolveDataLabel(label, p).DataPosition;
-            return Typed.Statement(Ex.Call(c.Storage.Data, BlitzData.RestoreMethod, Ex.Constant(position)));
-        };
+        Func<Context, Typed> RestoreCode(SourcePosition p, string? label) => c => StatementCode.Restore(c, label, p);
         var restoreStatement = Simple("restore", p =>
             from label in ident.Optional()
             select label.IsDefined
@@ -712,18 +386,8 @@ internal sealed partial class BlitzGrammar
 
         var dataStatement = Simple("data", p =>
             from values in NonEmpty(exprListOpt, "expression")
-            select Stmt(p, $"(data{Args(values)})", c =>
-            {
-                // DataDeclNode: each value is a constant int, float or string, kept as written, in source order (Data is
-                // only at the main program's top level, which is built in order). No code.
-                const string notConstant = "Data expression must be constant";
-                var constants = c.ForConstantExpression(notConstant);
-                foreach (var v in values)
-                    c.AddData(v.Build(constants).Expression is ConstantExpression { Value: int or float or string } constant
-                        ? constant.Value!
-                        : throw new BlitzCompileException(notConstant, v.Position));
-                return NoCode;
-            }, new DataDeclaration(values)));
+            select Stmt(p, $"(data{Args(values)})", c => StatementCode.Data(c, values),
+                new DataDeclaration(values)));
 
         // ----- Function and Type (program level only) -----
         // parseVarDecl for a parameter: a Blitz array parameter (p[3]) has no default.
@@ -754,7 +418,7 @@ internal sealed partial class BlitzGrammar
             from body in blockSeq
             from end in Term("end function", "'End Function'")
             select One(Stmt(p, $"(function {n.Name} ({string.Join(" ", parameters.Select(x => x.Text))}) {SeqText(body)})",
-                Run([]), new FunctionDeclaration(n.Name, n.Tag, parameters.Select(x => x.Decl).ToList(), body)));
+                c => StatementCode.Run(c, []), new FunctionDeclaration(n.Name, n.Tag, parameters.Select(x => x.Decl).ToList(), body)));
 
         var field =
             from p in here
@@ -779,7 +443,7 @@ internal sealed partial class BlitzGrammar
             from skip in Skip(false, true)
             from end in Term("end type", "'Field' or 'End Type'")
             let fields = lines.SelectMany(l => l).ToList()
-            select One(Stmt(p, $"(type {name}{string.Concat(fields.Select(f => " " + f.Text))})", Run([]),
+            select One(Stmt(p, $"(type {name}{string.Concat(fields.Select(f => " " + f.Text))})", c => StatementCode.Run(c, []),
                 new TypeDeclaration(name, fields.Select(f => f.Decl).ToList())));
 
         // ----- fill the tables -----
