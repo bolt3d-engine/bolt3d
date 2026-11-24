@@ -234,7 +234,7 @@ public class BlitzObjectListTests
     /// <summary>The walk steps a list operation takes (Debug builds count them) stay the same whatever the number of
     /// deleted objects still held: For Each deleting its current object, FIFO churn, and inserting next to a deleted
     /// object.</summary>
-    [Theory]
+    [DebugOnlyTheory]
     [InlineData(1_000)]
     [InlineData(50_000)]
     public void Steps_per_operation_do_not_grow_with_deleted_objects_held(int held)
@@ -273,5 +273,100 @@ public class BlitzObjectListTests
         Assert.True(perOperation < 8, $"{perOperation:F1} steps per operation with {held} deleted objects held");
         BlitzObjects.Check(list, hold);
         GC.KeepAlive(hold);
+    }
+
+    /// <summary>The review's pattern for the fallback walk: held objects deleted from back to front all hint at the live
+    /// object after them; that object is deleted, collected and its node reused, so every hint is stale. The first walk
+    /// re-points the places it passes, so the walks from all of them cost about one step each.</summary>
+    [DebugOnlyTheory]
+    [InlineData(1_000)]
+    [InlineData(20_000)]
+    public void A_fallback_walk_repoints_the_places_it_passes(int held)
+    {
+        var list = NewList();
+        Make(list, -1);
+        var hold = new List<Item>();
+        for (var i = 0; i < held; i++) hold.Add(Make(list, i));
+        MakeAndForgetLast(list);
+        for (var i = held - 1; i >= 0; i--) BlitzObjects.Delete(hold[i]);
+        DeleteLast(list);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        for (var i = 0; i < held; i++) Make(list, 100_000 + i); // the sweep drops the last one's place; New reuses its node
+        BlitzObjects.Steps = 0;
+        foreach (var p in hold) Assert.Equal(-1, BlitzObjects.Before(p)!.id);
+        foreach (var p in hold) Assert.Equal(100_000, BlitzObjects.After(p)!.id);
+        var perOperation = BlitzObjects.Steps / (2.0 * held);
+        Assert.True(perOperation < 8, $"{perOperation:F1} steps per operation with {held} places in a run");
+        BlitzObjects.Check(list, hold);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void MakeAndForgetLast(BlitzObjectList list) => Make(list, -2);
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void DeleteLast(BlitzObjectList list) => BlitzObjects.Delete(BlitzObjects.Last<Item>(list));
+
+    [Fact]
+    public void Null_is_the_blitz_error_before_anything_is_read()
+    {
+        Assert.Equal(BlitzObjects.NoObject, Assert.Throws<BlitzRuntimeException>(() => BlitzObjects.After<Item>(null)).Message);
+        Assert.Equal(BlitzObjects.NoObject, Assert.Throws<BlitzRuntimeException>(() => BlitzObjects.Before<Item>(null)).Message);
+        Assert.Equal(BlitzObjects.NoObject, Assert.Throws<BlitzRuntimeException>(() => BlitzObjects.EachNext<Item>(null)).Message);
+        Assert.Equal(BlitzObjects.NoObject, Assert.Throws<BlitzRuntimeException>(() => BlitzObjects.Live<Item>(null)).Message);
+        var list = NewList();
+        var a = Make(list, 1);
+        Assert.Throws<BlitzRuntimeException>(() => BlitzObjects.Insert(null, a, before: true));
+        Assert.Throws<BlitzRuntimeException>(() => BlitzObjects.Insert(a, null, before: false));
+        BlitzObjects.Delete(null);
+        Assert.Equal(0, BlitzObjects.Handle(null));
+        Assert.True(BlitzObjects.Same(null, null));
+    }
+
+    /// <summary>Inserting again and again into one gap (at the front, in the middle, at the end) exhausts the labels there
+    /// and forces relabelling many times; the order stays right.</summary>
+    [Theory]
+    [InlineData("front")]
+    [InlineData("middle")]
+    [InlineData("end")]
+    public void Repeated_inserts_into_one_gap_relabel_and_keep_the_order(string where)
+    {
+        var list = NewList();
+        var a = Make(list, 1);
+        var b = Make(list, 2);
+        var expected = new List<int> { 1, 2 };
+        for (var i = 0; i < 400; i++)
+        {
+            var x = Make(list, 10 + i);
+            switch (where)
+            {
+                case "front":
+                    BlitzObjects.Insert(x, BlitzObjects.First<Item>(list), before: true);
+                    expected.Insert(0, x.id);
+                    break;
+                case "middle":
+                    BlitzObjects.Insert(x, a, before: false);
+                    expected.Insert(1, x.id);
+                    break;
+                default:
+                    BlitzObjects.Insert(x, b, before: true);
+                    expected.Insert(expected.Count - 1, x.id);
+                    break;
+            }
+            BlitzObjects.Check(list);
+            if (i % 50 == 0) Assert.Equal(expected, Order(list));
+        }
+        Assert.Equal(expected, Order(list));
+    }
+}
+
+/// <summary>A theory that runs only in Debug builds (it reads <see cref="BlitzObjects.Steps"/>, counted in Debug only).</summary>
+public sealed class DebugOnlyTheoryAttribute : TheoryAttribute
+{
+    public DebugOnlyTheoryAttribute()
+    {
+#if !DEBUG
+        Skip = "counts walk steps, which only Debug builds count";
+#endif
     }
 }

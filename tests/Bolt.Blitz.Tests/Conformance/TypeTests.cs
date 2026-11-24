@@ -218,6 +218,10 @@ public class TypeTests
         Fails(type + "p.T = New T\nq.T = p\nDelete p\nq\\x = 3", "m.bb(7): Object does not exist");
         Fails(type + "p.T = New T\nDelete p\nPrint p\\v[1]", "m.bb(6): Object does not exist", debug: false);
         Fails(type + "p.T = Null\nq.T = After p", "m.bb(5): Object does not exist");
+        Fails(type + "p.T = Null\nPrint 1\nq.T = Before p", "m.bb(6): Object does not exist");
+        Fails(type + "p.T = Null\nq.T = After p", "m.bb(5): Object does not exist", debug: false);
+        // The loop variable set to Null in the body: the step at Next has nothing to go on from.
+        Fails(type + "p.T = New T\nFor e.T = Each T\ne = Null\nNext", "m.bb(7): Object does not exist");
         Fails(type + "p.T = Null\nq.T = New T\nInsert p Before q", "m.bb(6): Object does not exist");
         Fails(type + "p.T = Null\nq.T = New T\nInsert q After p", "m.bb(6): Object does not exist");
     }

@@ -47,7 +47,8 @@ struct BlitzNode
     /// <summary>A place's hints: the live nodes last known after and before it, with their generations then.</summary>
     internal int NextHint, PrevHint, NextHintGeneration, PrevHintGeneration;
 
-    /// <summary>Counts the node's reuses, so that a hint to a reused node is seen to be stale.</summary>
+    /// <summary>Counts the node's reuses, so that a hint to a reused node is seen to be stale. It wraps after 2^32 reuses
+    /// of one node; a hint older than that would be taken as current, and is still only a hint checked by labels.</summary>
     internal int Generation;
 
     /// <summary>A place's last look by the sweep (or its making), as a count of GCs: until another GC its object cannot
@@ -280,13 +281,25 @@ static class BlitzObjects
     internal static T? Last<T>(BlitzObjectList list) where T : BlitzObject => As<T>(list, list.Nodes[Head].PrevLive);
 
     /// <summary>After: the next live object, or Null at the end. A deleted object has neighbours too.</summary>
-    internal static T? After<T>(T? obj) where T : BlitzObject => As<T>(obj!.List, Next(Present(obj)));
+    internal static T? After<T>(T? obj) where T : BlitzObject
+    {
+        var o = Present(obj); // the Blitz error for Null before anything reads the object
+        return As<T>(o.List, Next(o));
+    }
 
-    internal static T? Before<T>(T? obj) where T : BlitzObject => As<T>(obj!.List, Previous(Present(obj)));
+    internal static T? Before<T>(T? obj) where T : BlitzObject
+    {
+        var o = Present(obj);
+        return As<T>(o.List, Previous(o));
+    }
 
     /// <summary>The next step of For Each (_bbObjEachNext): the live object after the current one (live or deleted), or
     /// Null at the end.</summary>
-    internal static T? EachNext<T>(T? current) where T : BlitzObject => As<T>(current!.List, Next(Present(current)));
+    internal static T? EachNext<T>(T? current) where T : BlitzObject
+    {
+        var o = Present(current); // the loop variable may have been set to Null in the body
+        return As<T>(o.List, Next(o));
+    }
 
     /// <summary>_bbObjNext: the live node (or the head) after the object or its place.</summary>
     static int Next(BlitzObject obj)
@@ -380,6 +393,15 @@ static class BlitzObjects
         var nodes = list.Nodes;
         var o = after ? nodes[node].Next : nodes[node].Prev;
         while (nodes[o].Kind == NodeKind.Place) { Step(); o = after ? nodes[o].Next : nodes[o].Prev; }
+        // Path compression: every place passed now hints at the result, so a later walk from any of them is one step
+        // (else deleting a run of held objects and then their live neighbour would make each later step walk the run).
+        var generation = nodes[o].Generation;
+        for (var p = after ? nodes[node].Next : nodes[node].Prev; p != o; p = after ? nodes[p].Next : nodes[p].Prev)
+        {
+            ref var place = ref nodes[p];
+            if (after) { place.NextHint = o; place.NextHintGeneration = generation; }
+            else { place.PrevHint = o; place.PrevHintGeneration = generation; }
+        }
         return o;
     }
 
@@ -444,7 +466,8 @@ static class BlitzObjects
 
     /// <summary>Order maintenance (Bender et al.'s simplified relabelling): the smallest aligned label range of size 2^i
     /// around the node holding at most (4/3)^i nodes is relabelled evenly, which leaves room on both sides of every node
-    /// in it.</summary>
+    /// in it. The limit: the whole label space (2^62) may hold at most (4/3)^62, about 55 million nodes (live objects and
+    /// places of deleted ones still held or not yet swept) of one list; beyond that this throws a Blitz runtime error.</summary>
     static void Relabel(BlitzObjectList list, int node)
     {
         var nodes = list.Nodes;
@@ -470,7 +493,7 @@ static class BlitzObjects
             }
             return;
         }
-        throw new InvalidOperationException("object list: no labels left");
+        throw new BlitzRuntimeException("Too many objects of one Type (no room left in the list's order)");
     }
 
     static void Unlink(BlitzObjectList list, int node)
