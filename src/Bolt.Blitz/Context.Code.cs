@@ -64,10 +64,13 @@ internal sealed partial class Context
     // to commands, the host and the debugger called from the deepest frame.
     //
     // Assumption about frame size: a compiled lambda's frame is at most FrameBase + PerVariable x (its locals, parameters
-    // and hidden temporaries) + PerNode x (the expression nodes of its statements). Measured on .NET 10.0.6 x64 (the
-    // probe in the final-fix report): optimised frames take 5-16 bytes per Blitz local and about 4 bytes per node; frames
-    // the JIT compiles without optimisation (large methods, DOTNET_JITMinOpts) take up to 26 bytes per local and about
-    // 3 bytes per node. FrameBase 1 KB, PerVariable 32 and PerNode 8 exceed every measurement by a factor of 4 or more.
+    // and hidden temporaries) + PerNode x (the expression nodes of its code). Measured on .NET 10.0.6 x64, Windows, by
+    // recursing 100 deep into a Blitz function whose locals stay live and reading the stack address at each level
+    // (bytes per frame, optimised / compiled without optimisation with DOTNET_JITMinOpts=1, as the JIT does for very
+    // large methods): no locals 64 / 64; 10 string locals 160 / 288; 100 string locals 880 / 2,448; 100 int or float
+    // locals 496-592 / 2,048; 600 int or float locals 3,904 / 12,048 (6.5 / 20 bytes per local); 100 statements of the
+    // form t = G(H(n), H(n), H(n) + G(1, 2, n)) 1,648 / 7,648 (about 4 / 3 bytes per expression node). FrameBase 1 KB,
+    // PerVariable 32 and PerNode 8 exceed every one of these by a factor of 4 or more.
     // The main program's own frame is not bounded: Run is assumed to start with its frame and the reserve free.
     const int StackBudget = 64 * 1024;
     const int FrameBase = 1024;
@@ -77,8 +80,16 @@ internal sealed partial class Context
     // Per scope: the expression nodes of its statements' code (an input of FrameBound).
     int codeNodes;
 
-    /// <summary>The assumed upper bound of this scope's lambda frame, in bytes.</summary>
-    internal int FrameBound() => FrameBase + PerVariable * (lambdaVariables.Count + parameters.Count) + PerNode * codeNodes;
+    /// <summary>The assumed upper bound of this scope's lambda frame, in bytes.
+    /// Besides the statements' own nodes it counts, per statement, its id store and pause check, and the scope's pause
+    /// block (a switch case per pause check and the boxed locals).</summary>
+    internal int FrameBound() => FrameBase + PerVariable * (lambdaVariables.Count + parameters.Count)
+        + PerNode * (codeNodes + StatementOverhead * statementsBuilt + 4 * resumeSites.Count + 3 * lambdaVariables.Count);
+
+    // Per statement: the nodes of its id store, its pause check and its call sites' restores, which are added after the
+    // count or reduced later (an upper bound).
+    const int StatementOverhead = 12;
+    int statementsBuilt;
 
     // Program scope only, made once all code is built: the stack each checked function checks for, and the main program's.
     Dictionary<FunctionSymbol, int>? stackNeeds;
@@ -246,8 +257,11 @@ internal sealed partial class Context
         return (enter.Count == 0 ? Ex.Empty() : Ex.Block(typeof(void), enter), Ex.Block(resultSlot.Type, leave));
     }
 
-    /// <summary>Counts the expression nodes of a statement's own code (nested statements count themselves).</summary>
-    sealed class NodeCounter(HashSet<Ex> nested) : ExpressionVisitor
+    /// <summary>Counts the expression nodes of a statement's own code (nested statements count themselves), as an upper
+    /// bound: a call site counts its call and arguments (its restore is in StatementOverhead), a back-edge id store and the
+    /// main program's check count what they can reduce to, and any other extension node counts what it reduces to. Call
+    /// sites and id stores are not reduced here: what they reduce to is decided after the statement is built.</summary>
+    sealed class NodeCounter(HashSet<Ex> nested, int locals) : ExpressionVisitor
     {
         public int Count { get; private set; }
 
@@ -255,7 +269,26 @@ internal sealed partial class Context
         {
             if (node is null || nested.Contains(node)) return node;
             Count++;
-            return node.NodeType == ExpressionType.Extension ? node : base.Visit(node);
+            switch (node)
+            {
+                case CallSite site:
+                    Visit(site.Invocation);
+                    return node;
+                case IdStore:
+                    Count += StatementOverhead; // its store, the variable's store and the pause check
+                    return node;
+                case MainStackCheck:
+                    Count += 8;
+                    return node;
+                case LocalsSnapshot:
+                    Count += 3 * locals; // a boxing conversion and an element per local
+                    return node;
+                case { NodeType: ExpressionType.Extension, CanReduce: true }:
+                    Visit(node.Reduce());
+                    return node;
+                default:
+                    return base.Visit(node);
+            }
         }
     }
 
@@ -290,9 +323,10 @@ internal sealed partial class Context
         }
         if (holdsMainCheck) body = Ex.Block(typeof(void), new MainStackCheck(this), body);
         if ((body is DefaultExpression && body.Type == typeof(void)) || body is LabelExpression or ConstantExpression) return body;
-        var counter = new NodeCounter(builtStatements);
+        var counter = new NodeCounter(builtStatements, lambdaVariables.Count + parameters.Count);
         counter.Visit(body);
         codeNodes += counter.Count + 4 * frame.Calls.Count; // a call's restore of the statement id adds a few nodes
+        statementsBuilt++;
         var fails = Resolve(frame, body);
         var code = new List<Ex>();
         if (program.debug || fails) code.Add(StoreStatement(id, check: !isStop)); // release mode: only where an error can happen
