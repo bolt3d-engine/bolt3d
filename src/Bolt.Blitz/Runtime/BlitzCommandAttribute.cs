@@ -13,4 +13,4 @@ public sealed class BlitzCommandAttribute : Attribute
 
 /// <summary>Marks a static class whose [BlitzCommand] methods are built in (found by reflection over this assembly).</summary>
 [AttributeUsage(AttributeTargets.Class)]
-public sealed class BlitzCommandsAttribute : Attribute;
+internal sealed class BlitzCommandsAttribute : Attribute;

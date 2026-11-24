@@ -91,12 +91,7 @@ sealed class ProgramStorage : IStorage
     {
         var builders = typeList.ToDictionary(t => t.Name, t => module.DefineType("Blitz.T$" + t.Name,
             TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class | TypeAttributes.BeforeFieldInit, typeof(BlitzObject)));
-        Type FieldType(TypeTag tag) => tag.Kind switch
-        {
-            BlitzKind.Object => builders[tag.TypeName!],
-            BlitzKind.Vector => FieldType(tag.Vector!.Element).MakeArrayType(),
-            _ => BlitzType.ClrType(Context.Normalize(tag)),
-        };
+        Type FieldType(TypeTag tag) => BlitzType.ClrType(tag, name => builders[name]);
         foreach (var type in typeList)
         {
             foreach (var member in type.Members)
@@ -112,7 +107,7 @@ sealed class ProgramStorage : IStorage
 
     FieldInfo Field(string name) => program.GetField(name) ?? throw new InvalidOperationException($"emitted field {name} not found");
 
-    Type ClrType(TypeTag tag) => Context.ClrType(tag, this);
+    Type ClrType(TypeTag tag) => BlitzType.ClrType(tag, ObjectClass);
 
     /// <summary>The delegate type of a function: its parameters, then its result, as CLR types.</summary>
     internal static Type DelegateType(FunctionSymbol function, Func<TypeTag, Type> clrType) =>

@@ -16,7 +16,7 @@ public sealed class BlitzRuntime : IDisposable
     object?[] states = new object?[8];
     bool disposed;
 
-    public BlitzRuntime(IBlitzHost host, BlitzRunOptions options)
+    internal BlitzRuntime(IBlitzHost host, BlitzRunOptions options)
     {
         Host = host;
         Options = options;

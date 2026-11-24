@@ -18,8 +18,6 @@ static class ProgramCompiler
     public static CompiledProgram Compile(BoundProgram bound)
     {
         var main = bound.Program;
-        if (main.FirstNotImplemented is { } missing)
-            throw new BlitzCompileException("not implemented yet: " + missing.Construct, missing.Position);
         var storage = main.Storage as ProgramStorage
             ?? throw new InvalidOperationException("internal: the program was bound without its storage");
 

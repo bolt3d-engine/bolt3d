@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Bolt.Blitz;
 
 /// <summary>Reads the Blitz3D runtime's rtSym("...") command declarations.</summary>
-public static partial class RuntimeSymbolReader
+internal static partial class RuntimeSymbolReader
 {
     // A call at the start of a line: rtSym( "<string with \-escapes>" ,   (declarations and comments do not match)
     [GeneratedRegex("""^[ \t]*rtSym[ \t]*\([ \t]*"((?:[^"\\\r\n]|\\.)*)"[ \t]*,""", RegexOptions.Multiline)]

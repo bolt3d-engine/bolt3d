@@ -1,7 +1,7 @@
 namespace Bolt.Blitz;
 
 /// <summary>Arithmetic that compiled code calls where Blitz3D differs from the plain CLR operator.</summary>
-public static class BlitzMath
+internal static class BlitzMath
 {
     /// <summary>Int <c>/</c> (codegen_x86.cpp: idiv). Division by zero raises Blitz3D's message; int.MinValue / -1, where
     /// idiv faults with an overflow, raises what bbruntime_dll.cpp seTranslator reports for that fault.</summary>

@@ -5,7 +5,7 @@ namespace Bolt.Blitz.Tests;
 public class ContextTests
 {
     static readonly SourcePosition P = new("t.bb", 1, 1);
-    static Context New(params string[] syms) => new(new CommandTable(syms.Select(RuntimeSymbolReader.Parse)));
+    static Context New(params string[] syms) => PendingStorage.Context(new CommandTable(syms.Select(RuntimeSymbolReader.Parse)));
 
     [Fact] public void First_use_creates_an_int_local_and_second_use_finds_it()
     {

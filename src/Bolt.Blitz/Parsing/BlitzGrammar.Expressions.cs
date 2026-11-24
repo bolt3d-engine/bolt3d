@@ -6,7 +6,7 @@ using Ex = System.Linq.Expressions.Expression;
 namespace Bolt.Blitz;
 
 /// <summary>The Blitz3D grammar over characters. This part: expressions (mirrors parseExpr .. parsePrimary in compiler/parser.cpp).</summary>
-public sealed partial class BlitzGrammar
+internal sealed partial class BlitzGrammar
 {
     readonly string file;
     readonly HashSet<string> arrays;

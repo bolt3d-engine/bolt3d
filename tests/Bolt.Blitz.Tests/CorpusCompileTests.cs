@@ -67,7 +67,7 @@ public static class CorpusCompile
     }
 
     /// <summary>The main program and each function with its statement count (nested statements included).</summary>
-    public static IEnumerable<Body> BodiesOf(string file, ParsedProgram parsed)
+    internal static IEnumerable<Body> BodiesOf(string file, ParsedProgram parsed)
     {
         static int Count(IEnumerable<Deferred> statements) =>
             statements.Sum(s => s.Declaration is FunctionDeclaration ? 0 : 1 + Count(s.Children));

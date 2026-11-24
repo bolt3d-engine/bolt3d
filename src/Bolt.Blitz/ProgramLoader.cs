@@ -3,10 +3,10 @@ using System.Text;
 namespace Bolt.Blitz;
 
 /// <summary>A program with its Include files spliced in; <paramref name="Files"/> lists every file loaded, main file first.</summary>
-public sealed record ParsedProgram(string MainFile, IReadOnlyList<Deferred> Statements, IReadOnlyList<string> Files);
+internal sealed record ParsedProgram(string MainFile, IReadOnlyList<Deferred> Statements, IReadOnlyList<string> Files);
 
 /// <summary>Reads a Blitz program and splices its Include files in where the Include statements stand.</summary>
-public static class ProgramLoader
+internal static class ProgramLoader
 {
     public static ParsedProgram Load(string mainFile)
     {

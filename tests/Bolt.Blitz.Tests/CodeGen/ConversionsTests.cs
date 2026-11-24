@@ -10,7 +10,7 @@ public class ConversionsTests
     static readonly SourcePosition At = new("m.bb", 3, 5);
 
     /// <summary>The program every conversion is made in (Conversions.To requires one).</summary>
-    static readonly Context Program = new(CommandTable.Blitz3D);
+    static readonly Context Program = PendingStorage.Context(CommandTable.Blitz3D);
 
     /// <summary>The operands here are variables and constants, which never need storing.</summary>
     static ParameterExpression NoTemporaries(Type type) => throw new InvalidOperationException("no temporary expected");
@@ -639,7 +639,7 @@ public class ConversionsTests
     {
         var t = ThingVar();
         Assert.Equal(t.Typed, Conversions.To(t.Typed, TypeTag.Object("thing"), At, Program));
-        var program = new Context(CommandTable.Blitz3D);
+        var program = PendingStorage.Context(CommandTable.Blitz3D);
         program.DeclareType(new TypeSymbol("thing", []), At);
         var converted = Conversions.To(Null, TypeTag.Object("thing"), At, program);
         Assert.Equal(TypeTag.Object("thing"), converted.Type);

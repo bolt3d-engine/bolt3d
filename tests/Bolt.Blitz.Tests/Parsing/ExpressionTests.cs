@@ -8,7 +8,7 @@ public class ExpressionTests
 {
     static readonly IReadOnlySet<string> Empty = new HashSet<string>();
 
-    static Context NewContext(params string[] syms) => new(new CommandTable(syms.Select(RuntimeSymbolReader.Parse)));
+    static Context NewContext(params string[] syms) => PendingStorage.Context(new CommandTable(syms.Select(RuntimeSymbolReader.Parse)));
 
     static IResult<Deferred> Try(string src, params string[] arrays) =>
         new BlitzGrammar("t.bb", new HashSet<string>(arrays)).Expression.End().TryParse(src);

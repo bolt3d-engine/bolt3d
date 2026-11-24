@@ -3,7 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Bolt.Blitz;
 
 /// <summary>Runtime commands by case-insensitive name.</summary>
-public sealed class CommandTable
+internal sealed class CommandTable
 {
     readonly Dictionary<string, CommandSignature> commands = new(StringComparer.OrdinalIgnoreCase);
 

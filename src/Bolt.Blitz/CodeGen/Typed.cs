@@ -3,7 +3,7 @@ using System.Linq.Expressions;
 namespace Bolt.Blitz;
 
 /// <summary>A built expression and its Blitz type. <see cref="BlitzKind.Unspecified"/> means a statement, which has no value.</summary>
-public readonly record struct Typed(Expression Expression, TypeTag Type)
+internal readonly record struct Typed(Expression Expression, TypeTag Type)
 {
     readonly int? need;
     readonly bool? effects;

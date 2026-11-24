@@ -6,7 +6,7 @@ using Stmts = System.Collections.Generic.List<Bolt.Blitz.Deferred>;
 namespace Bolt.Blitz;
 
 /// <summary>The Blitz3D grammar over characters. This part: statements (mirrors parseStmtSeq and friends in compiler/parser.cpp).</summary>
-public sealed partial class BlitzGrammar
+internal sealed partial class BlitzGrammar
 {
     /// <summary>The whole source to the end of input; one Deferred per statement (Local, Global, Const, Dim and Read give one per name).</summary>
     public Parser<IReadOnlyList<Deferred>> Program { get; }
@@ -149,16 +149,6 @@ public sealed partial class BlitzGrammar
         foreach (var child in children) child.Build(c);
         return NoCode;
     };
-
-    /// <summary>A statement without code generation yet: records it as not implemented (the compiler then refuses the
-    /// program), then binds as <paramref name="bind"/> does. A later task replaces each use with real code.</summary>
-    static Func<Context, Typed> NotYet(string construct, SourcePosition p, Func<Context, Typed> bind) => c =>
-    {
-        c.NotImplemented(construct, p);
-        return bind(c);
-    };
-
-    static Func<Context, Typed> NotYet(string construct, SourcePosition p, IEnumerable<Deferred> children) => NotYet(construct, p, Run(children));
 
     /// <summary>The store of the value, converted to the target's type: for a variable the value is evaluated, then
     /// stored; an array element orders its value and its subscripts as Blitz3D does (<see cref="Typed.Store"/>).</summary>
@@ -681,13 +671,15 @@ public sealed partial class BlitzGrammar
             from b in expr
             select Stmt(p, $"(insert-{(before ? "before" : "after")} {a.Text} {b.Text})", c => ObjectCode.Insert(c, a.Build(c), b.Build(c), before, p)));
 
-        // With an expander the included file's statements stand in for the Include itself, even inside blocks.
+        // With an expander the included file's statements stand in for the Include itself, even inside blocks. Without one
+        // (a grammar used on its own, not through ProgramLoader) nothing can be read: building it is a compile error.
         var includeStatement =
             from p in here
             from kw in Kw("include")
             from path in Expecting(Lexical.Token(Lexical.StringLiteral), "include filename")
             select expandInclude is null
-                ? One(Stmt(p, $"(include \"{path}\")", NotYet("Include", p, []), new IncludeDeclaration(path)))
+                ? One(Stmt(p, $"(include \"{path}\")", _ => throw new BlitzCompileException($"Unable to open include file '{path}'", p),
+                    new IncludeDeclaration(path)))
                 : expandInclude(path, p).ToList();
 
         var dataStatement = Simple("data", p =>

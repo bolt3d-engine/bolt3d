@@ -5,7 +5,7 @@ namespace Bolt.Blitz;
 
 /// <summary>The bound program: the main scope, one scope per function (by lower-cased name), the runtime commands the
 /// program calls, the code of the main program's statements, in order, and the code of each function.</summary>
-public sealed record BoundProgram(Context Program, IReadOnlyDictionary<string, Context> Functions, IReadOnlyCollection<string> CommandsUsed,
+internal sealed record BoundProgram(Context Program, IReadOnlyDictionary<string, Context> Functions, IReadOnlyCollection<string> CommandsUsed,
     IReadOnlyList<Expression> Main)
 {
     /// <summary>Each function's symbol, its scope (whose lambda-level variables and parameters its lambda declares) and
@@ -14,11 +14,11 @@ public sealed record BoundProgram(Context Program, IReadOnlyDictionary<string, C
 }
 
 /// <summary>A bound user function: its symbol, its scope and the code of its body's statements.</summary>
-public sealed record BoundFunction(FunctionSymbol Symbol, Context Scope, IReadOnlyList<Expression> Body);
+internal sealed record BoundFunction(FunctionSymbol Symbol, Context Scope, IReadOnlyList<Expression> Body);
 
 /// <summary>Registers every declaration first, then creates the program's storage, then builds every statement, so names
 /// can be used before they are declared.</summary>
-public static class ProgramBinder
+internal static class ProgramBinder
 {
     /// <summary>Binds the program; throws the first <see cref="BlitzCompileException"/>.</summary>
     public static BoundProgram Bind(ParsedProgram program, CommandTable commands) => Bind(program, commands, null);

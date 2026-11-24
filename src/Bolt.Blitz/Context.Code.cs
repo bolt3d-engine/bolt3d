@@ -1,0 +1,170 @@
+using System.Linq.Expressions;
+using Ex = System.Linq.Expressions.Expression;
+
+namespace Bolt.Blitz;
+
+/// <summary>The code-generation side of a scope: statement ids and the debugger's pause and Stop code, the function frame
+/// (Return, the result, entry and exit) and the main program's Gosub return sites. Names, scopes and declarations are in
+/// Context.cs.</summary>
+internal sealed partial class Context
+{
+    // Function scope only: where Return jumps (the function's _leave), the variable that holds the result until then
+    // (it starts as 0, 0.0, "" or Null like every lambda variable, which is the result of falling off the end), and the
+    // caller's statement id, restored on the way out. The result variable is made on first use: its CLR type (an
+    // object type's class) is known only once the program's storage exists, after the scope was made.
+    readonly LabelTarget? returnLabel;
+    ParameterExpression? resultVariable;
+    readonly ParameterExpression? callerStatement;
+
+    ParameterExpression? ResultVariable =>
+        Function is null ? null : resultVariable ??= Zeroed(Temporary(ClrType(Normalize(Function.ReturnTag))));
+
+    ParameterExpression Zeroed(ParameterExpression variable)
+    {
+        zeroed.Add(variable);
+        return variable;
+    }
+
+    /// <summary>ReturnNode in a function (stmtnode.cpp): the value, or 0, 0.0, "" or Null when there is none, converted to
+    /// the function's type, then a jump to the function's end.</summary>
+    internal Typed FunctionReturn(Typed? value, SourcePosition position)
+    {
+        if (Function is null || ResultVariable is not { } resultSlot || returnLabel is null)
+            throw new InvalidOperationException("internal: Return outside a compiled function scope");
+        var result = value is { } v ? Conversions.To(v, Normalize(Function.ReturnTag), position, this).Expression : Initial(resultSlot.Type);
+        return Typed.Statement(Ex.Block(typeof(void), Ex.Assign(resultSlot, result), Ex.Goto(returnLabel)));
+    }
+
+    /// <summary>The code around a function's body. On entry: the stack check, and the save of the caller's statement id.
+    /// At the end (where Return jumps): the caller's statement id is restored, so that an error later in the caller's
+    /// statement is reported there, and the result is the value. After an error nothing is restored, and the innermost
+    /// statement is the one reported. In debug mode the function also enters and leaves the debugger's call stack
+    /// (<see cref="DebugState.Enter"/>); after an error it is not left, so the stack still shows where the error was.</summary>
+    internal (Ex Enter, Ex Leave) FunctionFrame()
+    {
+        if (ResultVariable is not { } resultSlot || returnLabel is null || callerStatement is null)
+            throw new InvalidOperationException("internal: not a compiled function scope");
+        var statement = Ex.Field(null, ProgramState.StatementField);
+        var enter = new List<Ex>
+        {
+            Ex.IfThen(Ex.Not(Ex.Call(ProgramState.HasStackMethod)), Ex.Throw(Ex.Call(ProgramState.StackOverflowMethod))),
+            Ex.Assign(callerStatement, statement),
+        };
+        var leave = new List<Ex> { Ex.Label(returnLabel) };
+        if (program.debug)
+        {
+            enter.Add(Ex.Call(DebugState.EnterMethod, Ex.Constant(scopeIndex)));
+            leave.Add(Ex.Call(DebugState.LeaveMethod));
+        }
+        leave.Add(Ex.Assign(statement, callerStatement));
+        leave.Add(resultSlot);
+        return (Ex.Block(typeof(void), enter), Ex.Block(resultSlot.Type, leave));
+    }
+
+    /// <summary>The value every variable starts with: 0, "" (a Blitz string is never null) or Null.</summary>
+    internal static Ex Initial(Type type) => type == typeof(string) ? Ex.Constant("") : Ex.Default(type);
+
+    /// <summary>Builds a statement, preceded by the store of its id into <see cref="ProgramState.Statement"/>, so that a
+    /// runtime error inside it is reported at its position, and in debug mode by the pause check
+    /// (<see cref="PauseCheck"/>; a Stop statement pauses by itself and has none). A statement without code (a label among
+    /// them, or a constant: release mode's Stop) stores nothing.</summary>
+    internal Ex Statement(Deferred statement)
+    {
+        var id = program.statementPositions.Count;
+        program.statementPositions.Add(statement.Position);
+        var outerStop = stopBuilt;
+        stopBuilt = false;
+        var body = statement.Build(this).Expression;
+        var isStop = stopBuilt;
+        stopBuilt = outerStop;
+        if ((body is DefaultExpression && body.Type == typeof(void)) || body is LabelExpression or ConstantExpression) return body;
+        return Ex.Block(typeof(void), StoreStatement(id, check: !isStop), body);
+    }
+
+    // Set while a statement is built when it contains a Stop.
+    bool stopBuilt;
+
+    Ex StoreStatement(int id, bool check = true)
+    {
+        var store = Ex.Assign(Ex.Field(null, ProgramState.StatementField), Ex.Constant(id));
+        return program.debug && check ? Ex.Block(typeof(void), store, PauseCheck()) : store;
+    }
+
+    /// <summary>Debug mode's check after each statement id store: a volatile read through a helper; only when a pause is
+    /// requested and this statement is one to stop at are the scope's locals boxed into an array and the handler called
+    /// (see <see cref="DebugState"/>).</summary>
+    Ex PauseCheck() =>
+        Ex.IfThen(Ex.AndAlso(Ex.Call(DebugState.PauseRequestedMethod), Ex.Call(DebugState.PausingMethod)), PauseCall());
+
+    Ex PauseCall() => Ex.Call(DebugState.PauseMethod, new LocalsSnapshot(this), Ex.Constant(scopeIndex));
+
+    /// <summary>The Stop command (bbStop: the debugger stops at the Stop statement itself). In debug mode it pauses when a
+    /// debugger is set; in release mode it is nothing. Its value, as a command's without result, is 0.</summary>
+    internal Typed Stop()
+    {
+        stopBuilt = true;
+        Ex code = program.debug
+            ? Ex.Block(typeof(int), Ex.IfThen(Ex.Call(DebugState.StoppingMethod), PauseCall()), Ex.Constant(0))
+            : Ex.Constant(0);
+        return new Typed(code, TypeTag.Int) { Need = 1, Effects = program.debug };
+    }
+
+    /// <summary>The parameters and locals of this scope, in declaration order (hidden temporaries are not among them),
+    /// with the variable that holds each: what the debugger shows, and the order of its locals array. Complete only once
+    /// every statement of the scope is built.</summary>
+    internal IReadOnlyList<(DebugLocal Local, ParameterExpression Slot)> DebugLocals =>
+        declared.Where(v => v.Scope is VarScope.Local or VarScope.Parameter && slots.ContainsKey(v))
+            .Select(v => (new DebugLocal(v.Name, v.Tag), slots[v])).ToList();
+
+    /// <summary>Every compiled scope by its index (the main program first); a scope's name is its function's ("" for the
+    /// main program).</summary>
+    internal IReadOnlyList<Context> Scopes => program.scopes;
+
+    /// <summary>The array of this scope's parameter and local values, boxed, in the order of <see cref="DebugLocals"/>.
+    /// Its variables are known only when the whole scope is built, so the node is reduced when the lambda is compiled.</summary>
+    sealed class LocalsSnapshot(Context scope) : Ex
+    {
+        public override ExpressionType NodeType => ExpressionType.Extension;
+        public override Type Type => typeof(object[]);
+        public override bool CanReduce => true;
+
+        public override Ex Reduce() =>
+            NewArrayInit(typeof(object), scope.DebugLocals.Select(l => (Ex)Convert(l.Slot, typeof(object))));
+    }
+
+    /// <summary>The store of a new statement id for <paramref name="position"/>: a loop puts it where its own code runs
+    /// again after its body (before Wend's condition, Until's condition, Next's step and limit, and at Forever), so that a
+    /// runtime error there reports that line, as Blitz3D's debug() calls at wendPos, untilPos and nextPos do
+    /// (stmtnode.cpp). In debug mode the pause check follows, so stepping stops there too and a request reaches even
+    /// a loop with an empty body.</summary>
+    internal Ex StatementAt(SourcePosition position)
+    {
+        var id = program.statementPositions.Count;
+        program.statementPositions.Add(position);
+        return StoreStatement(id);
+    }
+
+    /// <summary>The position of each statement, by id.</summary>
+    internal IReadOnlyList<SourcePosition> StatementPositions => program.statementPositions;
+
+    // Program scope only: the return site after each Gosub, by number, and the main program's Return.
+    readonly List<LabelTarget> returnSites = [];
+    readonly LabelTarget mainReturn = Ex.Label("return");
+
+    /// <summary>A Gosub to <paramref name="target"/> (main program only): it pushes the number of a new return site, jumps,
+    /// and marks the return site right after the jump.</summary>
+    internal Ex Gosub(LabelTarget target)
+    {
+        var number = program.returnSites.Count;
+        var site = Ex.Label("gosub" + number);
+        program.returnSites.Add(site);
+        return Ex.Block(typeof(void), Ex.Call(ProgramState.PushReturnMethod, Ex.Constant(number)), Ex.Goto(target), Ex.Label(site));
+    }
+
+    /// <summary>The main program's Return: the label of the code that pops the innermost Gosub and jumps to its return
+    /// site, or leaves the main program when none is pending. The end of the main program is the same Return.</summary>
+    internal LabelTarget MainReturn => program.mainReturn;
+
+    /// <summary>The return sites of the main program's Gosubs, by number.</summary>
+    internal IReadOnlyList<LabelTarget> ReturnSites => program.returnSites;
+}

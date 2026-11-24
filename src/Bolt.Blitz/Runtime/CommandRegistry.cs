@@ -5,10 +5,10 @@ using System.Reflection;
 namespace Bolt.Blitz;
 
 /// <summary>A command class method bound to its Blitz signature.</summary>
-public sealed record BoundCommand(CommandSignature Signature, MethodInfo Method, bool TakesRuntime);
+internal sealed record BoundCommand(CommandSignature Signature, MethodInfo Method, bool TakesRuntime);
 
 /// <summary>The [BlitzCommand] methods of some static classes, looked up by case-insensitive name.</summary>
-public sealed class CommandRegistry
+internal sealed class CommandRegistry
 {
     static readonly Lazy<IReadOnlyList<Type>> builtIn = new(() =>
         typeof(CommandRegistry).Assembly.GetTypes()

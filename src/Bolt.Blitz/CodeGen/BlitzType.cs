@@ -9,13 +9,20 @@ static class BlitzType
 
     public static bool IsNull(TypeTag type) => type.Kind == BlitzKind.Object && type.TypeName is null;
 
-    /// <summary>The CLR type of an int, float or string value. Object types are classes emitted per program, so they
-    /// are not known here.</summary>
-    public static Type ClrType(TypeTag type) => type.Kind switch
+    /// <summary>The CLR type that holds a value of the tag: int (also for an untagged declaration), float, string; for an
+    /// object type the class <paramref name="objectClass"/> gives for its Type name (Null: the objects' base class); for a
+    /// Blitz array an array of its element type. The one mapping from Blitz types to CLR types.</summary>
+    public static Type ClrType(TypeTag tag, Func<string, Type> objectClass) => tag.Kind switch
     {
-        BlitzKind.Int => typeof(int),
         BlitzKind.Float => typeof(float),
         BlitzKind.String => typeof(string),
-        _ => throw new ArgumentException($"{type.Kind} has no fixed CLR type", nameof(type)),
+        BlitzKind.Object => tag.TypeName is { } name ? objectClass(name) : typeof(BlitzObject),
+        BlitzKind.Vector => ClrType(tag.Vector!.Element, objectClass).MakeArrayType(),
+        _ => typeof(int),
     };
+
+    /// <summary><see cref="ClrType(TypeTag, Func{string, Type})"/> where no Type's class is known: an object type of a
+    /// named Type is an error.</summary>
+    public static Type ClrType(TypeTag tag) =>
+        ClrType(tag, name => throw new ArgumentException($"the class of Type '{name}' is not known here", nameof(tag)));
 }

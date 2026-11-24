@@ -8,7 +8,7 @@ public class StatementTests
 {
     static readonly IReadOnlySet<string> Empty = new HashSet<string>();
 
-    static Context NewContext(params string[] syms) => new(new CommandTable(syms.Select(RuntimeSymbolReader.Parse)));
+    static Context NewContext(params string[] syms) => PendingStorage.Context(new CommandTable(syms.Select(RuntimeSymbolReader.Parse)));
 
     static IReadOnlyList<Deferred> Parsed(string src, params string[] arrays) =>
         new BlitzGrammar("m.bb", new HashSet<string>(arrays)).Program.Parse(src);
