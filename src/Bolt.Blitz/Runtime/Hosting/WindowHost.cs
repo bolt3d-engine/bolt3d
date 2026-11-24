@@ -109,7 +109,7 @@ public sealed class WindowHost : IBlitzHost, IDisposable
         var keys = Enum.GetValues<Key>();
         while (window is { IsOpen: true } && !closeInjected)
         {
-            Thread.Sleep(WaitSliceMs);
+            Timing.Wait(TimeSpan.FromMilliseconds(WaitSliceMs));
             window.PumpEvents();
             if (keys.Any(window.Keyboard.WasPressed))
                 break;
@@ -337,7 +337,7 @@ public sealed class WindowHost : IBlitzHost, IDisposable
                         case 'n' or 'N' or 27: return false;
                     }
                 }
-                Thread.Sleep(WaitSliceMs);
+                Timing.Wait(TimeSpan.FromMilliseconds(WaitSliceMs));
             }
         }
         finally
@@ -549,7 +549,7 @@ public sealed class WindowHost : IBlitzHost, IDisposable
                 Pump();
                 if (done())
                     return;
-                Thread.Sleep((int)Math.Clamp(left?.Invoke() ?? WaitSliceMs, 1, WaitSliceMs));
+                Timing.Wait(TimeSpan.FromMilliseconds(Math.Clamp(left?.Invoke() ?? WaitSliceMs, 1, WaitSliceMs)));
             }
         }
         finally
@@ -622,36 +622,16 @@ public sealed class WindowHost : IBlitzHost, IDisposable
 /// <summary>A monotonic clock of fixed ticks, independent of the monitor: Flip and VWait wait for its next tick.</summary>
 internal sealed class PaceClock(int hertz)
 {
-    static double sleepGranularity;   // seconds the longest recent Thread.Sleep(1) took
-
-    readonly Stopwatch watch = Stopwatch.StartNew();
+    readonly long start = Stopwatch.GetTimestamp();
     readonly double period = 1.0 / Math.Max(1, hertz);
 
     /// <summary>The seconds of the next tick strictly after <paramref name="now"/>.</summary>
     internal double NextTick(double now) => (Math.Floor(now / period) + 1) * period;
 
-    /// <summary>Waits until the next tick: sleeps while more than the longest recent sleep remains, then yields and spins
-    /// (Thread.Sleep(1) can last a whole 15.6 ms timer tick).</summary>
+    /// <summary>Waits (sleeping, see <see cref="Timing"/>) until the next tick.</summary>
     internal void WaitForNextTick()
     {
-        var due = NextTick(watch.Elapsed.TotalSeconds);
-        sleepGranularity *= 0.999;
-        while (true)
-        {
-            var now = watch.Elapsed.TotalSeconds;
-            var remaining = due - now;
-            if (remaining <= 0)
-                return;
-            if (remaining > sleepGranularity + 0.0005)
-            {
-                Thread.Sleep(1);
-                var took = watch.Elapsed.TotalSeconds - now;
-                sleepGranularity = Math.Max(Math.Min(took, 0.020), sleepGranularity * 0.99);
-            }
-            else if (remaining > 0.0002)
-                Thread.Yield();
-            else
-                Thread.SpinWait(64);
-        }
+        var now = (Stopwatch.GetTimestamp() - start) / (double)Stopwatch.Frequency;
+        Timing.WaitUntil(start + (long)(NextTick(now) * Stopwatch.Frequency));
     }
 }

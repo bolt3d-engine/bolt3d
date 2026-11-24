@@ -24,7 +24,6 @@ public sealed class Window : IDisposable
     private static IWindow? s_hidden;
     private static GlDevice? s_device;
     private static Window? s_current;   // the window whose context is current, if any
-    private static double s_sleepGranularity;   // seconds the longest recent Thread.Sleep(1) took (see HoldTargetFps)
 
     // Test hook, not API: with BOLT_CLOSE_AFTER_FRAMES=N set to a positive integer, every window closes itself after N
     // presented frames, so samples can be run unattended. Unset or anything else: no effect.
@@ -347,38 +346,13 @@ public sealed class Window : IDisposable
         _input.UpdateConnections();
     }
 
-    /// <summary>
-    /// Waits until the next frame is due. Thread.Sleep(1) lasts until the next system timer tick, which can be about
-    /// 15.6 ms, so it only sleeps while more than the longest recent sleep remains, and yields or spins for the rest.
-    /// </summary>
+    /// <summary>Waits until the next frame is due (see <see cref="Timing.WaitUntil"/>: it sleeps, it does not spin).</summary>
     private void HoldTargetFps()
     {
         if (_targetFps <= 0) return;
-        double due = _lastFrameEnd + 1.0 / _targetFps;
-        // Forgotten a little every frame, not only after a sleep: once the estimate exceeds a frame nothing sleeps, so
-        // nothing else could lower it and every later frame would yield and spin.
-        s_sleepGranularity *= 0.999;
-        while (true)
-        {
-            double now = _stopwatch.Elapsed.TotalSeconds;
-            double remaining = due - now;
-            if (remaining <= 0) return;
-            if (remaining > s_sleepGranularity + 0.0005)
-            {
-                Thread.Sleep(1);
-                double took = _stopwatch.Elapsed.TotalSeconds - now;
-                // The longest recent sleep, slowly forgotten in case the timer resolution is raised later.
-                s_sleepGranularity = NextSleepGranularity(s_sleepGranularity, took);
-            }
-            else if (remaining > 0.0002) Thread.Yield();
-            else Thread.SpinWait(64);
-        }
+        double remaining = _lastFrameEnd + 1.0 / _targetFps - _stopwatch.Elapsed.TotalSeconds;
+        if (remaining > 0) Timing.Wait(TimeSpan.FromSeconds(remaining));
     }
-
-    /// <summary>The sleep estimate after a sleep that took <paramref name="took"/> seconds. One sleep stretched by the
-    /// scheduler is capped at 20 ms (above the 15.6 ms default timer tick) so it cannot stand in for the timer.</summary>
-    internal static double NextSleepGranularity(double current, double took) =>
-        Math.Max(Math.Min(took, 0.020), current * 0.99);
 
     /// <summary>The BOLT_CLOSE_AFTER_FRAMES value: a positive integer, or 0 (off) for anything else.</summary>
     internal static int ParseCloseAfterFrames(string? value) =>

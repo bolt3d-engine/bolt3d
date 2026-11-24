@@ -1,0 +1,101 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+
+namespace Bolt;
+
+/// <summary>
+/// Waiting until a moment accurately without keeping a processor core busy, for frame pacing and similar waits.
+/// On Windows 10 1803 and later the wait sleeps on a high-resolution waitable timer and spins only for its last fraction
+/// of a millisecond. Elsewhere it sleeps while more than the longest recent <see cref="Thread.Sleep(int)"/> remains
+/// (which can last a whole 15.6 ms timer tick), then yields and spins.
+/// </summary>
+public static partial class Timing
+{
+    private const double SpinSeconds = 0.0005;   // what is left to yield and spin after the timer: its usual lateness
+
+    [ThreadStatic] private static WaitTimer? t_timer;
+    [ThreadStatic] private static bool t_noTimer;
+    private static double s_sleepGranularity;     // seconds the longest recent Thread.Sleep(1) took (no timer)
+
+    /// <summary>Waits until <see cref="Stopwatch.GetTimestamp"/> reaches <paramref name="timestamp"/>; returns at once
+    /// when it already has.</summary>
+    public static void WaitUntil(long timestamp)
+    {
+        s_sleepGranularity *= 0.999;
+        while (true)
+        {
+            long now = Stopwatch.GetTimestamp();
+            double remaining = (timestamp - now) / (double)Stopwatch.Frequency;
+            if (remaining <= 0) return;
+            if (remaining > SpinSeconds && Timer() is { } timer)
+                timer.Sleep(remaining - SpinSeconds);
+            else if (t_timer is null && remaining > s_sleepGranularity + 0.0005)
+            {
+                Thread.Sleep(1);
+                double took = (Stopwatch.GetTimestamp() - now) / (double)Stopwatch.Frequency;
+                // The longest recent sleep, slowly forgotten in case the timer resolution is raised later.
+                s_sleepGranularity = NextSleepGranularity(s_sleepGranularity, took);
+            }
+            else if (remaining > 0.0002) Thread.Yield();
+            else Thread.SpinWait(64);
+        }
+    }
+
+    /// <summary>Waits for <paramref name="duration"/> (nothing when it is zero or negative).</summary>
+    public static void Wait(TimeSpan duration)
+    {
+        if (duration <= TimeSpan.Zero) return;
+        WaitUntil(Stopwatch.GetTimestamp() + (long)(duration.TotalSeconds * Stopwatch.Frequency));
+    }
+
+    /// <summary>The sleep estimate after a sleep that took <paramref name="took"/> seconds. One sleep stretched by the
+    /// scheduler is capped at 20 ms (above the 15.6 ms default timer tick) so it cannot stand in for the timer.</summary>
+    internal static double NextSleepGranularity(double current, double took) =>
+        Math.Max(Math.Min(took, 0.020), current * 0.99);
+
+    /// <summary>This thread's high-resolution timer, or null where there is none.</summary>
+    private static WaitTimer? Timer()
+    {
+        if (t_timer != null || t_noTimer) return t_timer;
+        t_timer = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17134) ? WaitTimer.Create() : null;
+        t_noTimer = t_timer == null;
+        return t_timer;
+    }
+
+    /// <summary>A Win32 high-resolution waitable timer; its handle closes when it is collected.</summary>
+    private sealed partial class WaitTimer(SafeWaitHandle handle)
+    {
+        private const uint CreateWaitableTimerHighResolution = 0x2;
+        private const uint TimerAllAccess = 0x1F0003;
+
+        public static WaitTimer? Create()
+        {
+            var handle = CreateWaitableTimerExW(0, 0, CreateWaitableTimerHighResolution, TimerAllAccess);
+            if (!handle.IsInvalid) return new WaitTimer(handle);
+            handle.Dispose();
+            return null;
+        }
+
+        public void Sleep(double seconds)
+        {
+            long due = -(long)(seconds * 10_000_000);   // relative, in 100 ns units
+            if (due >= 0) return;
+            if (SetWaitableTimer(handle, ref due, 0, 0, 0, false))
+                WaitForSingleObject(handle, uint.MaxValue);
+            else
+                Thread.Sleep(1);
+        }
+
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        private static partial SafeWaitHandle CreateWaitableTimerExW(nint attributes, nint name, uint flags, uint access);
+
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool SetWaitableTimer(SafeWaitHandle timer, ref long dueTime, int period, nint completion,
+            nint argument, [MarshalAs(UnmanagedType.Bool)] bool resume);
+
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        private static partial uint WaitForSingleObject(SafeWaitHandle handle, uint milliseconds);
+    }
+}
