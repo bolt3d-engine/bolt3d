@@ -67,6 +67,7 @@ public sealed class BlitzProgram
         try
         {
             ProgramState.Statement = -1;
+            ProgramState.ResetGosubs();
             using (BlitzRuntime.Enter(runtime))
                 compiled.Main();
             failed = false;
@@ -88,6 +89,7 @@ public sealed class BlitzProgram
         finally
         {
             ProgramState.Runtime = null;
+            ProgramState.ResetGosubs();
             End(host, runtime, failed, byEnd);
         }
     }

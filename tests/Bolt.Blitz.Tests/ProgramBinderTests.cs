@@ -65,7 +65,7 @@ public class ProgramBinderTests
         Assert.Contains("Duplicate", Assert.Throws<BlitzCompileException>(() => Bind(src)).Message);
 
     [Theory]
-    [InlineData("Goto nowhere", "Label 'nowhere' not found")]
+    [InlineData("Goto nowhere", "Undefined label 'nowhere'")]
     [InlineData("x = Missing(1)", "Function 'missing' not found")]
     [InlineData("e.Ghost = New Ghost", "Type 'ghost' not found")]
     [InlineData("a# = 1\na$ = \"x\"", "Variable type mismatch")]
@@ -125,12 +125,12 @@ public class ProgramBinderTests
 
     [Fact]
     public void A_label_inside_a_function_is_not_visible_from_main() =>
-        Assert.Contains("Label 'inner' not found",
+        Assert.Contains("Undefined label 'inner'",
             Assert.Throws<BlitzCompileException>(() => Bind("Goto inner\nFunction F()\n .inner\nEnd Function")).Message);
 
     [Fact]
     public void A_label_in_main_is_not_visible_from_a_function() =>
-        Assert.Contains("Label 'top' not found",
+        Assert.Contains("Undefined label 'top'",
             Assert.Throws<BlitzCompileException>(() => Bind(".top\nFunction F()\n Goto top\nEnd Function")).Message);
 
     // stmtnode.cpp RestoreNode::semant: "if( e->level>0 ) e=e->globals;" - Restore always names a main-program label.
@@ -142,7 +142,7 @@ public class ProgramBinderTests
     public void Restore_of_a_function_local_label_is_not_found()
     {
         var ex = Assert.Throws<BlitzCompileException>(() => Bind("Function Load()\n .here\n Restore here\nEnd Function"));
-        Assert.Equal("m.bb(3,2): Label 'here' not found", ex.Message);
+        Assert.Equal("m.bb(3,2): Undefined label 'here'", ex.Message);
     }
 
     [Fact]

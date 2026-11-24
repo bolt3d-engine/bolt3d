@@ -378,7 +378,8 @@ public sealed partial class BlitzGrammar
             from p in here
             from dot in Lexical.Token(Parse.Char('.'))
             from name in Expecting(ident, "identifier")
-            select One(Stmt(p, $"(label {name})", NotYet("Label", p, []), new LabelDeclaration(name)));
+            select One(Stmt(p, $"(label {name})", c => Typed.Statement(Ex.Label(c.JumpTarget(c.ResolveLabel(name, p)))),
+                new LabelDeclaration(name)));
 
         // ----- lists of names: Dim, Local, Global, Const, Read -----
         // After a ',' another item is required: its own error is the error (a Sprache Many would stop there and drop it).
@@ -588,25 +589,36 @@ public sealed partial class BlitzGrammar
             from d in rest(p)
             select One(d);
 
-        // GosubNode::semant: "'Gosub' may not be used inside a function"; ExitNode::semant: "break must appear inside a loop".
+        // Goto jumps to a label of its own scope (the main program or one function), into or out of any body: control flow
+        // is flat labels and jumps over lambda-level variables. Gosub (main program only, GosubNode::semant) pushes a
+        // numbered return site, which the main program's Return pops (Context.Gosub, ProgramCompiler).
         Parser<Stmts> Jump(string keyword) =>
             Simple(keyword, p => from label in Expecting(ident, "identifier")
-                                 select Stmt(p, $"({keyword} {label})", NotYet(keyword == "goto" ? "Goto" : "Gosub", p, c =>
+                                 select Stmt(p, $"({keyword} {label})", c =>
                                  {
                                      if (keyword == "gosub" && c.IsFunctionScope)
                                          throw new BlitzCompileException("'Gosub' may not be used inside a function", p);
-                                     c.ResolveLabel(label, p);
-                                     return NoCode;
-                                 })));
+                                     var target = c.JumpTarget(c.ResolveLabel(label, p));
+                                     return Typed.Statement(keyword == "goto" ? Ex.Goto(target) : c.Gosub(target));
+                                 }));
 
         var exitStatement = Simple("exit", p => Parse.Return(Stmt(p, "(exit)", c =>
             c.InLoop ? Typed.Statement(Ex.Goto(c.Break)) : throw new BlitzCompileException("break must appear inside a loop", p))));
 
+        // ReturnNode::semant and translate: in the main program a Return takes no value and returns from the innermost
+        // Gosub, or from the main program itself (which Blitz3D calls as a subroutine) when none is pending. A function's
+        // Return has no code generation yet.
+        Func<Context, Typed> MainReturn(SourcePosition p, Deferred? value, Func<Context, Typed> inFunction) => c =>
+        {
+            if (c.IsFunctionScope) return inFunction(c);
+            if (value is not null) throw new BlitzCompileException("Main program cannot return a value", p);
+            return Typed.Statement(Ex.Goto(c.MainReturn));
+        };
         var returnStatement = Simple("return", p =>
             from value in optionalExpr.Optional()
             select value.IsDefined
-                ? Stmt(p, $"(return {value.Get().Text})", NotYet("Return", p, [value.Get()]))
-                : Stmt(p, "(return)", NotYet("Return", p, [])));
+                ? Stmt(p, $"(return {value.Get().Text})", MainReturn(p, value.Get(), NotYet("Return", p, [value.Get()])))
+                : Stmt(p, "(return)", MainReturn(p, null, NotYet("Return", p, []))));
 
         var restoreStatement = Simple("restore", p =>
             from label in ident.Optional()

@@ -255,7 +255,7 @@ public class StatementTests
     [Fact] public void Building_goto_to_a_missing_label_reports_it()
     {
         var ex = Assert.Throws<BlitzCompileException>(() => Parsed("Goto nowhere").Single().Build(NewContext()));
-        Assert.Equal("m.bb(1,1): Label 'nowhere' not found", ex.Message);
+        Assert.Equal("m.bb(1,1): Undefined label 'nowhere'", ex.Message);
     }
 
     [Fact] public void Building_runs_statements_in_order_and_local_declares_its_variable()

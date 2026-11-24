@@ -58,7 +58,7 @@ public class ContextTests
     [Fact] public void Unknown_label_and_type_are_errors()
     {
         var c = New();
-        Assert.Contains("Label 'loop' not found", Assert.Throws<BlitzCompileException>(() => c.ResolveLabel("loop", P)).Message);
+        Assert.Contains("Undefined label 'loop'", Assert.Throws<BlitzCompileException>(() => c.ResolveLabel("loop", P)).Message);
         Assert.Contains("Type 'enemy' not found", Assert.Throws<BlitzCompileException>(() => c.ResolveType("Enemy", P)).Message);
     }
 
@@ -80,7 +80,7 @@ public class ContextTests
         c.DeclareType(new TypeSymbol("t", []), P);
         Assert.Contains("Duplicate type name", Assert.Throws<BlitzCompileException>(() => c.DeclareType(new TypeSymbol("T", []), P)).Message);
         c.DeclareLabel("l", P);
-        Assert.Contains("Duplicate label", Assert.Throws<BlitzCompileException>(() => c.DeclareLabel("L", P)).Message);
+        Assert.Contains("duplicate label", Assert.Throws<BlitzCompileException>(() => c.DeclareLabel("L", P)).Message);
     }
 
     [Fact] public void Labels_belong_to_the_scope_that_declared_them()

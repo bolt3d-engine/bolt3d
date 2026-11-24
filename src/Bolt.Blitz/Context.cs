@@ -206,13 +206,13 @@ public sealed class Context
     internal IReadOnlyList<ParameterExpression> LambdaVariables => lambdaVariables;
 
     /// <summary>Builds a statement, preceded by the store of its id into <see cref="ProgramState.Statement"/>, so that a
-    /// runtime error inside it is reported at its position. A statement without code stores nothing.</summary>
+    /// runtime error inside it is reported at its position. A statement without code (a label among them) stores nothing.</summary>
     internal Ex Statement(Deferred statement)
     {
         var id = program.statementPositions.Count;
         program.statementPositions.Add(statement.Position);
         var body = statement.Build(this).Expression;
-        if (body is DefaultExpression && body.Type == typeof(void)) return body;
+        if ((body is DefaultExpression && body.Type == typeof(void)) || body is LabelExpression) return body;
         return Ex.Block(typeof(void), StoreStatement(id), body);
     }
 
@@ -281,11 +281,44 @@ public sealed class Context
             throw new BlitzCompileException("Duplicate type name", position);
     }
 
+    /// <summary>LabelNode::semant (stmtnode.cpp): a second label of that name in the same scope is "duplicate label".</summary>
     public void DeclareLabel(string name, SourcePosition position)
     {
         if (!labels.TryAdd(name, new LabelSymbol(name.ToLowerInvariant())))
-            throw new BlitzCompileException("Duplicate label", position);
+            throw new BlitzCompileException("duplicate label", position);
     }
+
+    // Per scope: the place in the compiled lambda of each label.
+    readonly Dictionary<LabelSymbol, LabelTarget> jumpTargets = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The target in this scope's lambda that the label marks and Goto (and Gosub) jump to.</summary>
+    internal LabelTarget JumpTarget(LabelSymbol label)
+    {
+        if (!jumpTargets.TryGetValue(label, out var target))
+            jumpTargets[label] = target = Ex.Label(label.Name);
+        return target;
+    }
+
+    // Program scope only: the return site after each Gosub, by number, and the main program's Return.
+    readonly List<LabelTarget> returnSites = [];
+    readonly LabelTarget mainReturn = Ex.Label("return");
+
+    /// <summary>A Gosub to <paramref name="target"/> (main program only): it pushes the number of a new return site, jumps,
+    /// and marks the return site right after the jump.</summary>
+    internal Ex Gosub(LabelTarget target)
+    {
+        var number = program.returnSites.Count;
+        var site = Ex.Label("gosub" + number);
+        program.returnSites.Add(site);
+        return Ex.Block(typeof(void), Ex.Call(ProgramState.PushReturnMethod, Ex.Constant(number)), Ex.Goto(target), Ex.Label(site));
+    }
+
+    /// <summary>The main program's Return: the label of the code that pops the innermost Gosub and jumps to its return
+    /// site, or leaves the main program when none is pending. The end of the main program is the same Return.</summary>
+    internal LabelTarget MainReturn => program.mainReturn;
+
+    /// <summary>The return sites of the main program's Gosubs, by number.</summary>
+    internal IReadOnlyList<LabelTarget> ReturnSites => program.returnSites;
 
     public CallTarget ResolveCall(string name, int argumentCount, SourcePosition position)
     {
@@ -322,10 +355,11 @@ public sealed class Context
             ? type
             : throw new BlitzCompileException($"Type '{name.ToLowerInvariant()}' not found", position);
 
+    /// <summary>A label of this scope; a missing one is prognode.cpp's "Undefined label", at the reference.</summary>
     public LabelSymbol ResolveLabel(string name, SourcePosition position) =>
         labels.TryGetValue(name, out var label)
             ? label
-            : throw new BlitzCompileException($"Label '{name.ToLowerInvariant()}' not found", position);
+            : throw new BlitzCompileException($"Undefined label '{name.ToLowerInvariant()}'", position);
 
     /// <summary>A Restore label: always a main-program label, from any scope (Blitz3D RestoreNode::semant).</summary>
     public LabelSymbol ResolveDataLabel(string name, SourcePosition position) => program.ResolveLabel(name, position);

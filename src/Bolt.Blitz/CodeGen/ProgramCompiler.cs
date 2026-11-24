@@ -22,10 +22,23 @@ static class ProgramCompiler
         foreach (var variable in main.LambdaVariables)
             body.Add(Ex.Assign(variable, Initial(variable.Type)));
         body.AddRange(bound.Main);
-        body.Add(Ex.Empty());
+        body.Add(MainReturn(main));
 
         var lambda = Ex.Lambda<Action>(Ex.Block(typeof(void), main.LambdaVariables, body), "blitz_main", []);
         return new CompiledProgram(lambda.Compile(), main.StatementPositions);
+    }
+
+    /// <summary>The main program's Return, which is also its end (prognode.cpp: Blitz3D calls the main program as a
+    /// subroutine and ends its statements with ret, so reaching the end inside a Gosub returns from that Gosub): pop the
+    /// innermost Gosub's return site and jump to it; with none pending, leave the lambda.</summary>
+    static Expression MainReturn(Context main)
+    {
+        var sites = main.ReturnSites;
+        if (sites.Count == 0) return Ex.Label(main.MainReturn);
+        var cases = sites.Select((site, number) => Ex.SwitchCase(Ex.Goto(site), Ex.Constant(number))).ToArray();
+        return Ex.Block(typeof(void),
+            Ex.Label(main.MainReturn),
+            Ex.Switch(Ex.Call(ProgramState.PopReturnMethod), Ex.Empty(), cases));
     }
 
     static Expression Initial(Type type) => type == typeof(string) ? Ex.Constant("") : Ex.Default(type);

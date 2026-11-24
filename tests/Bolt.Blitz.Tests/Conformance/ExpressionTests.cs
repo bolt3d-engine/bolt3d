@@ -184,7 +184,7 @@ public class ExpressionTests
     [InlineData("Dim a(3)", "Dim", 1, 1)]
     [InlineData("Print 1\nFunction F()\nEnd Function", "Function", 2, 1)]
     [InlineData("x = F()\nFunction F()\nEnd Function", "Function call", 1, 5)]
-    [InlineData(".here\nPrint 1", "Label", 1, 1)]
+    [InlineData("Print 1\nFunction F()\n.here\nGoto here\nReturn\nEnd Function", "Function", 2, 1)]
     public void Constructs_without_code_generation_yet_are_compile_errors(string source, string construct, int line, int column)
     {
         var e = BlitzRun.CompileError(source);
