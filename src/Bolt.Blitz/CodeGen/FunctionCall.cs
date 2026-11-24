@@ -32,6 +32,7 @@ static class FunctionCall
         }
 
         var (before, passed, need) = EvaluationOrder.Arguments(values, context.Temporary);
+        context.RecordCall(function);
         Ex call = context.CallSiteOf(Ex.Invoke(context.Storage.Function(function), passed));
         if (before.Count > 0) call = Ex.Block(before.Append(call));
         return new Typed(call, result) { Need = need, Effects = true };

@@ -237,4 +237,17 @@ public class StatementIdTests
             """;
         Assert.Equal("6771\n", BlitzRun.Output(source));
     }
+
+    [Theory]
+    [InlineData("Function Ping(n)\n Return Pong(n)\nEnd Function\nFunction Pong(n)\n Return Ping(n)\nEnd Function\nPrint Ping(1)", "ping")]
+    [InlineData("Function F(n)\n Return F(n) + G(n)\nEnd Function\nFunction G(n)\n Return n\nEnd Function\nPrint F(1)", "f")]
+    [InlineData("Function A(n)\n Return B(n)\nEnd Function\nFunction B(n)\n Return C(n)\nEnd Function\nFunction C(n)\n Return A(n)\nEnd Function\nPrint B(1)", "b")]
+    [InlineData("Function A(n)\n Return B(n)\nEnd Function\nFunction B(n)\n Return n\nEnd Function\nPrint A(1)", "")]
+    [InlineData("Function A(n)\n Return A(n)\nEnd Function\nFunction B(n)\n Return B(n)\nEnd Function\nPrint 1", "a b")]
+    public void Only_the_targets_of_back_edges_check_the_stack(string source, string expected)
+    {
+        var bound = ProgramBinder.Bind(ProgramLoader.LoadFromText("m.bb", source), CommandTable.Blitz3D, null);
+        var entries = bound.Program.RecursionEntries().Select(f => f.Name).Order(StringComparer.Ordinal);
+        Assert.Equal(expected, string.Join(" ", entries));
+    }
 }

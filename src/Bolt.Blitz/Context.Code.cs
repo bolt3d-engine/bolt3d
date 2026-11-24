@@ -36,18 +36,72 @@ internal sealed partial class Context
         return Typed.Statement(Ex.Block(typeof(void), Ex.Assign(resultSlot, result), Ex.Goto(returnLabel)));
     }
 
-    /// <summary>The code around a function's body. On entry: the stack check. At the end (where Return jumps): the result.
+    // Program scope only: the functions each function's code calls, and those the main program's code calls, in the order
+    // first met.
+    readonly Dictionary<FunctionSymbol, List<FunctionSymbol>> callees = new(ReferenceEqualityComparer.Instance);
+    readonly List<FunctionSymbol> mainCallees = [];
+
+    /// <summary>Records that this scope's code calls <paramref name="callee"/> (the call graph of
+    /// <see cref="RecursionEntries"/>).</summary>
+    internal void RecordCall(FunctionSymbol callee)
+    {
+        var list = Function is { } caller
+            ? program.callees.TryGetValue(caller, out var known) ? known : program.callees[caller] = []
+            : program.mainCallees;
+        if (!list.Contains(callee)) list.Add(callee);
+    }
+
+    /// <summary>The functions that check the stack on entry: the targets of the back edges of a depth-first walk of the
+    /// call graph from the main program (then from any function not reached). Every cycle of calls has at least one back
+    /// edge, so unbounded recursion, direct or mutual, always passes a check, and ends in "Stack overflow!" at a Blitz
+    /// line; a call chain without a cycle is bounded by the number of functions.</summary>
+    internal IReadOnlySet<FunctionSymbol> RecursionEntries()
+    {
+        var targets = new HashSet<FunctionSymbol>(ReferenceEqualityComparer.Instance);
+        var onStack = new HashSet<FunctionSymbol>(ReferenceEqualityComparer.Instance);
+        var done = new HashSet<FunctionSymbol>(ReferenceEqualityComparer.Instance);
+        IReadOnlyList<FunctionSymbol> Callees(FunctionSymbol f) => program.callees.TryGetValue(f, out var list) ? list : [];
+        foreach (var root in program.mainCallees.Concat(program.functions.Values))
+        {
+            if (done.Contains(root)) continue;
+            var stack = new Stack<(FunctionSymbol Function, int Next)>();
+            stack.Push((root, 0));
+            onStack.Add(root);
+            while (stack.Count > 0)
+            {
+                var (function, next) = stack.Pop();
+                var list = Callees(function);
+                if (next == list.Count)
+                {
+                    onStack.Remove(function);
+                    done.Add(function);
+                    continue;
+                }
+                stack.Push((function, next + 1));
+                var callee = list[next];
+                if (onStack.Contains(callee)) targets.Add(callee);
+                else if (!done.Contains(callee))
+                {
+                    onStack.Add(callee);
+                    stack.Push((callee, 0));
+                }
+            }
+        }
+        return targets;
+    }
+
+    /// <summary>The code around a function's body. On entry: the stack check, when <paramref name="stackCheck"/> (only the
+    /// functions of <see cref="RecursionEntries"/>). At the end (where Return jumps): the result.
     /// The caller's statement id is not kept here: the caller stores it again after the call where it still matters
     /// (StatementIds.cs). In debug mode the function also enters and leaves the debugger's call stack
     /// (<see cref="DebugState.Enter"/>); after an error it is not left, so the stack still shows where the error was.</summary>
-    internal (Ex Enter, Ex Leave) FunctionFrame()
+    internal (Ex Enter, Ex Leave) FunctionFrame(bool stackCheck)
     {
         if (ResultVariable is not { } resultSlot || returnLabel is null)
             throw new InvalidOperationException("internal: not a compiled function scope");
-        var enter = new List<Ex>
-        {
-            Ex.IfThen(Ex.Not(Ex.Call(ProgramState.HasStackMethod)), Ex.Throw(Ex.Call(ProgramState.StackOverflowMethod))),
-        };
+        var enter = new List<Ex>();
+        if (stackCheck)
+            enter.Add(Ex.IfThen(Ex.Not(Ex.Call(ProgramState.HasStackMethod)), Ex.Throw(Ex.Call(ProgramState.StackOverflowMethod))));
         var leave = new List<Ex> { Ex.Label(returnLabel) };
         if (program.debug)
         {
@@ -55,7 +109,7 @@ internal sealed partial class Context
             leave.Add(Ex.Call(DebugState.LeaveMethod));
         }
         leave.Add(resultSlot);
-        return (Ex.Block(typeof(void), enter), Ex.Block(resultSlot.Type, leave));
+        return (enter.Count == 0 ? Ex.Empty() : Ex.Block(typeof(void), enter), Ex.Block(resultSlot.Type, leave));
     }
 
     /// <summary>The value every variable starts with: 0, "" (a Blitz string is never null) or Null.</summary>

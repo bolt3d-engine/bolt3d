@@ -33,8 +33,9 @@ static class ProgramCompiler
         var compiled = lambda.Compile();
 
         var code = new Dictionary<FunctionSymbol, Delegate>(ReferenceEqualityComparer.Instance);
+        var checkStack = main.RecursionEntries();
         foreach (var function in bound.FunctionCode)
-            code[function.Symbol] = CompileFunction(function, storage);
+            code[function.Symbol] = CompileFunction(function, storage, checkStack.Contains(function.Symbol));
 
         var data = main.DataValues;
         return new CompiledProgram(compiled, main.StatementPositions, () => storage.NewInstance(code, data), main.Debug,
@@ -52,10 +53,10 @@ static class ProgramCompiler
     /// <summary>FuncDeclNode::translate: locals start at zero, then the stack check (<see cref="Context.FunctionFrame"/>),
     /// then the statements; Return (and the end of the body) leave through the function's end, which gives the result.
     /// In debug mode the scope's pause block sits between the body and the end.</summary>
-    static Delegate CompileFunction(BoundFunction function, ProgramStorage storage)
+    static Delegate CompileFunction(BoundFunction function, ProgramStorage storage, bool stackCheck)
     {
         var scope = function.Scope;
-        var (enter, leave) = scope.FunctionFrame();
+        var (enter, leave) = scope.FunctionFrame(stackCheck);
         var body = new List<Expression>(Initialise(scope)) { enter };
         body.AddRange(function.Body);
         if (scope.PauseBlock() is { } pause) body.AddRange([Ex.Goto(scope.ReturnLabel), pause]);
