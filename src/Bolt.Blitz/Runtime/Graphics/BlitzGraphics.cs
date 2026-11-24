@@ -213,6 +213,8 @@ public sealed class BlitzGraphics : IDisposable
         if (!force && (!IsDirty || now - lastPresentMs < PresentIntervalMs))
             return;
         Display.SyncGpu();
+        // Presented with blending off: the display's alpha channel is not meaningful (DrawBlock writes alpha 0 where the
+        // image has its mask colour), so a transparent window framebuffer must never be requested without revisiting this.
         host.PresentDisplay(Display.Target);
         IsDirty = false;
         lastPresentMs = now;

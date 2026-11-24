@@ -268,23 +268,30 @@ public static class ImageCommands
         return image;
     }
 
-    /// <summary>A file's pixels with alpha discarded (ddUtil sets it opaque), or null when it cannot be read at all.</summary>
-    static Color[]? Load(BlitzRuntime runtime, string file, out int width, out int height)
+    /// <summary>The most pixels an image file may declare: larger files are refused from their header, before decoding
+    /// (8192x8192; a small file claiming a huge size must not cost gigabytes).</summary>
+    internal const long MaxFilePixels = 1L << 26;
+
+    /// <summary>A file's pixels with alpha discarded (ddUtil sets it opaque), or null when it cannot be read: missing,
+    /// unreadable, not an image, or declaring more than <see cref="MaxFilePixels"/> or a side over the GPU's limit (checked
+    /// from the header before decoding). LoadImage, LoadAnimImage and LoadBuffer all load through here.</summary>
+    internal static Color[]? Load(BlitzRuntime runtime, string file, out int width, out int height)
     {
         width = height = 0;
         if (file.Length == 0)
             return null;
         try
         {
-            var pixels = Texture.LoadPixels(BlitzPath.Resolve(runtime, file), out width, out height);
+            var pixels = Texture.LoadPixels(BlitzPath.Resolve(runtime, file), Texture.MaxSize, MaxFilePixels, out width, out height);
             for (var i = 0; i < pixels.Length; i++)
                 pixels[i] = pixels[i] with { A = 255 };
             return pixels;
         }
-        catch (Exception e) when (e is not BlitzEndException)
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException
+                                       or NotSupportedException)
         {
             width = height = 0;
-            return null;   // missing, unreadable, not an image, or too big to decode: Blitz3D returns 0
+            return null;   // Blitz3D returns 0
         }
     }
 

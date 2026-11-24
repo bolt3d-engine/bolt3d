@@ -88,24 +88,64 @@ public sealed class Texture : GraphicsResource
         }
     }
 
-    /// <summary>Loads a BMP, PNG or JPG file as RGBA.</summary>
+    /// <summary>
+    /// Loads a BMP, PNG or JPG file as RGBA. The size in the file's header is checked before anything is decoded.
+    /// Throws <see cref="FileNotFoundException"/> for a missing file, <see cref="InvalidDataException"/> for one that
+    /// cannot be decoded, and <see cref="InvalidDataException"/> too when a side is larger than
+    /// <see cref="MaxSize"/> (checked from the header, before decoding).
+    /// </summary>
     public static Texture Load(string path)
     {
-        var pixels = LoadPixels(path, out var width, out var height);
+        ExistingFile(path);
+        var max = MaxSize;
+        var pixels = LoadPixels(path, max, (long)max * max, out var width, out var height);
         return Create(width, height, pixels);
+    }
+
+    /// <summary>
+    /// The width and height a BMP, PNG or JPG file declares in its header, read without decoding the pixels (so it is
+    /// cheap whatever size the header claims). Throws <see cref="FileNotFoundException"/> for a missing file and
+    /// <see cref="InvalidDataException"/> when the header is not one of those formats.
+    /// </summary>
+    public static (int Width, int Height) ReadSize(string path)
+    {
+        var fullPath = ExistingFile(path);
+        ImageInfo? info;
+        try
+        {
+            using var stream = File.OpenRead(fullPath);
+            info = ImageInfo.FromStream(stream);
+        }
+        catch (Exception e) when (e is not (IOException or OutOfMemoryException))
+        {
+            throw new InvalidDataException(NotDecodable(path), e);
+        }
+        if (info is not { Width: >= 1, Height: >= 1 } i)
+            throw new InvalidDataException(NotDecodable(path));
+        return (i.Width, i.Height);
     }
 
     /// <summary>
     /// Decodes a BMP, PNG or JPG file into pixels, top row first, without making a texture (no window needed): for
     /// programs that work on the pixels first. Throws <see cref="FileNotFoundException"/> for a missing file and
-    /// <see cref="InvalidDataException"/> for one that cannot be decoded, as <see cref="Load"/> does.
+    /// <see cref="InvalidDataException"/> for one that cannot be decoded, as <see cref="Load"/> does. No size limit beyond
+    /// what an array can hold: use <see cref="LoadPixels(string, int, long, out int, out int)"/> for files you do not trust.
     /// </summary>
-    public static Color[] LoadPixels(string path, out int width, out int height)
+    public static Color[] LoadPixels(string path, out int width, out int height) =>
+        LoadPixels(path, int.MaxValue, int.MaxValue / 4, out width, out height);
+
+    /// <summary>
+    /// <see cref="LoadPixels(string, out int, out int)"/> with limits checked against the file's header BEFORE decoding:
+    /// throws <see cref="InvalidDataException"/> when the width or height is
+    /// larger than <paramref name="maxSide"/> or width x height is more than <paramref name="maxPixels"/>, so a small file
+    /// claiming a huge size costs nothing.
+    /// </summary>
+    public static Color[] LoadPixels(string path, int maxSide, long maxPixels, out int width, out int height)
     {
-        ArgumentNullException.ThrowIfNull(path);
+        var (w, h) = ReadSize(path);
+        if (w > maxSide || h > maxSide || (long)w * h > maxPixels)
+            throw new InvalidDataException($"'{path}' is {w}x{h} pixels, larger than allowed ({maxSide} a side, {maxPixels} in all).");
         var fullPath = Path.GetFullPath(path);
-        if (!File.Exists(fullPath))
-            throw new FileNotFoundException($"Texture file '{fullPath}' was not found. Check the path.", fullPath);
 
         ImageResult? image;
         try
@@ -113,7 +153,7 @@ public sealed class Texture : GraphicsResource
             using var stream = File.OpenRead(fullPath);
             image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
         }
-        catch (Exception e) when (e is not IOException)
+        catch (Exception e) when (e is not (IOException or OutOfMemoryException))
         {
             throw new InvalidDataException(NotDecodable(path), e);
         }
@@ -126,6 +166,15 @@ public sealed class Texture : GraphicsResource
         var pixels = new Color[width * height];
         image.Data.AsSpan(0, pixels.Length * 4).CopyTo(MemoryMarshal.AsBytes(pixels.AsSpan()));
         return pixels;
+    }
+
+    private static string ExistingFile(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var fullPath = Path.GetFullPath(path);
+        if (!File.Exists(fullPath))
+            throw new FileNotFoundException($"Texture file '{fullPath}' was not found. Check the path.", fullPath);
+        return fullPath;
     }
 
     private static string NotDecodable(string path) => $"'{path}' is not a BMP, PNG or JPG image that could be decoded.";

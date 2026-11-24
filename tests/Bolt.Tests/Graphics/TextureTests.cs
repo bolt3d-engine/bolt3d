@@ -166,4 +166,92 @@ public class TextureTests
         Assert.True(rt.Texture.IsBottomUp);
         Assert.False(plain.IsBottomUp);
     }
+    // ----- sizes from the header, checked before decoding -----
+
+    /// <summary>A file of <paramref name="kind"/> whose header claims width x height and that holds no pixel data.</summary>
+    internal static string HeaderOnlyFile(string kind, int width, int height)
+    {
+        var bytes = new List<byte>();
+        void Le32(int v) => bytes.AddRange(BitConverter.GetBytes(v));
+        void Be32(int v) { Be16(v >> 16); Be16(v); }
+        void Be16(int v) { bytes.Add((byte)(v >> 8)); bytes.Add((byte)v); }
+        switch (kind)
+        {
+            case "bmp":
+                bytes.AddRange("BM"u8.ToArray()); Le32(54); Le32(0); Le32(54);
+                Le32(40); Le32(width); Le32(height); bytes.AddRange(new byte[] { 1, 0, 24, 0 });
+                for (var k = 0; k < 6; k++) Le32(0);
+                break;
+            case "png":
+                bytes.AddRange(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10 });
+                Be32(13); bytes.AddRange("IHDR"u8.ToArray()); Be32(width); Be32(height);
+                bytes.AddRange(new byte[] { 8, 6, 0, 0, 0 }); Be32(0);
+                Be32(0); bytes.AddRange("IDAT"u8.ToArray()); Be32(0);   // stb reads the header up to the first IDAT
+                break;
+            case "jpg":
+                bytes.AddRange(new byte[] { 0xFF, 0xD8, 0xFF, 0xC0 }); Be16(17); bytes.Add(8); Be16(height); Be16(width);
+                bytes.Add(3);
+                for (var c = 1; c <= 3; c++) bytes.AddRange(new byte[] { (byte)c, 0x11, 0 });
+                break;
+        }
+        var path = Path.Combine(Path.GetTempPath(), $"bolt-header-{kind}-{width}x{height}-{Guid.NewGuid():N}.{kind}");
+        File.WriteAllBytes(path, bytes.ToArray());
+        return path;
+    }
+
+    [Theory]
+    [InlineData("bmp")]
+    [InlineData("png")]
+    [InlineData("jpg")]
+    public void A_header_claiming_a_huge_size_is_refused_before_decoding(string kind)
+    {
+        GraphicsDevice.Set(null);
+        var path = HeaderOnlyFile(kind, 16000, 16000);
+        try
+        {
+            Assert.Equal((16000, 16000), Texture.ReadSize(path));   // stb refuses PNG headers over 2^30 bytes itself
+            Texture.LoadPixels(Asset("2x2.png"), 4, 4, out _, out _);   // warm up the code paths
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var ex = Assert.Throws<InvalidDataException>(() => Texture.LoadPixels(path, 32768, 1L << 26, out _, out _));
+            watch.Stop();
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Contains("16000x16000", ex.Message);
+            Assert.InRange(allocated, 0, 4L << 20);
+            Assert.InRange(watch.ElapsedMilliseconds, 0, 100);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void LoadPixels_limits_each_side_and_the_pixel_count()
+    {
+        GraphicsDevice.Set(null);
+        Assert.Equal(4, Texture.LoadPixels(Asset("2x2.png"), 2, 4, out _, out _).Length);
+        Assert.Throws<InvalidDataException>(() => Texture.LoadPixels(Asset("2x2.png"), 1, 4, out _, out _));
+        Assert.Throws<InvalidDataException>(() => Texture.LoadPixels(Asset("2x2.png"), 2, 3, out _, out _));
+        Assert.Throws<FileNotFoundException>(() => Texture.ReadSize("nope/missing.png"));
+        Assert.Throws<InvalidDataException>(() => Texture.ReadSize(Asset("corrupt.png")));
+    }
+
+    [Fact]
+    public void Load_refuses_a_file_wider_than_the_GPU_allows_before_decoding()
+    {
+        using var scope = new DeviceScope(out var fake);
+        fake.MaxTextureSize = 64;
+        var path = HeaderOnlyFile("bmp", 65, 2);
+        try
+        {
+            var ex = Assert.Throws<InvalidDataException>(() => Texture.Load(path));
+            Assert.Contains("65x2", ex.Message);
+            Assert.DoesNotContain(fake.Calls, c => c.StartsWith("CreateTexture"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

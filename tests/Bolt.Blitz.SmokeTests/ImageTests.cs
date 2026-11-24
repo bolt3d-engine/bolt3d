@@ -456,6 +456,19 @@ public sealed class ImageTests(ITestOutputHelper log)
         .Done
         """);
 
+    // A frame changed between two draws in one display frame: the first draw keeps the old pixels, the second shows the new.
+    [Fact] public void A_draw_before_a_change_to_the_image_keeps_the_old_contents() => Check("oldnew", """
+        i = CreateImage(6, 4)
+        SetBuffer ImageBuffer(i) : Color 255, 0, 0 : Rect 0, 0, 6, 4 : SetBuffer BackBuffer()
+        Color 0, 0, 255 : Rect 0, 0, 80, 10
+        DrawImage i, 0, 0
+        WritePixel 1, 1, $00FF00, ImageBuffer(i)
+        SetBuffer ImageBuffer(i) : Color 255, 255, 255 : Rect 3, 0, 2, 4 : Color 0, 0, 0 : Plot 0, 3 : SetBuffer BackBuffer()
+        DrawImage i, 40, 0
+        Dump(0, 0, 8, 5)
+        Dump(40, 0, 8, 5)
+        """);
+
     // ----- Bolt only: errors, freeing, batching, the storage model -----
 
     static (WindowHost Host, string Output) RunBolt(string body) =>
@@ -570,6 +583,23 @@ public sealed class ImageTests(ITestOutputHelper log)
         Assert.Equal("0 1 0\n1 2 1\n1 3 1\n1 4 1\n", output);
     }
 
+    // CopyImage straight after GPU drawing into the image (Text and a big Rect go to the GPU) copies the new pixels: the
+    // readback of the frame includes the quads still pending in the open frame.
+    [Fact]
+    public void CopyImage_right_after_GPU_drawing_into_the_image_copies_the_new_pixels()
+    {
+        var (_, output) = RunBolt("""
+            c = CreateImage(200, 100)
+            SetBuffer ImageBuffer(c)
+            Color 255, 0, 0 : Rect 0, 0, 200, 100
+            Color 0, 255, 0 : Rect 10, 10, 150, 80
+            SetBuffer BackBuffer()
+            d = CopyImage(c)
+            Print Hex$(ReadPixel(5, 5, ImageBuffer(d)) And $FFFFFF) + " " + Hex$(ReadPixel(50, 50, ImageBuffer(d)) And $FFFFFF) + " " + ProbeTargets(c)
+            """);
+        Assert.Equal("00FF0000 0000FF00 1\n", output);
+    }
+
     // The batching guard (owner's direction: naive batching, never lost by accident).
     [Fact]
     public void A_hundred_draws_of_one_image_or_of_one_sheets_frames_are_one_batch()
@@ -593,7 +623,7 @@ public sealed class ImageTests(ITestOutputHelper log)
     }
 
     /// <summary>Not a gate: 10,000 DrawImage of one 32x32 image a frame on 640x480, numbers for the report.</summary>
-    [Fact]
+    [PerfFact]
     public void Speed_of_ten_thousand_draws_of_one_image()
     {
         var (_, output) = GraphicsRun.Run("""
@@ -614,6 +644,68 @@ public sealed class ImageTests(ITestOutputHelper log)
             """, null, typeof(ImageProbe));
         log.WriteLine(output);
         Assert.Contains("ms a frame", output);
+    }
+
+    /// <summary>A file of <paramref name="kind"/> whose header claims width x height and that holds no pixel data.</summary>
+    static string HeaderOnlyFile(string dir, string kind, int width, int height)
+    {
+        var bytes = new List<byte>();
+        void Le32(int v) => bytes.AddRange(BitConverter.GetBytes(v));
+        void Be16(int v) { bytes.Add((byte)(v >> 8)); bytes.Add((byte)v); }
+        void Be32(int v) { Be16(v >> 16); Be16(v); }
+        switch (kind)
+        {
+            case "bmp":
+                bytes.AddRange("BM"u8.ToArray()); Le32(54); Le32(0); Le32(54);
+                Le32(40); Le32(width); Le32(height); bytes.AddRange(new byte[] { 1, 0, 24, 0 });
+                for (var k = 0; k < 6; k++) Le32(0);
+                break;
+            case "png":
+                bytes.AddRange(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10 });
+                Be32(13); bytes.AddRange("IHDR"u8.ToArray()); Be32(width); Be32(height);
+                bytes.AddRange(new byte[] { 8, 6, 0, 0, 0 }); Be32(0);
+                Be32(0); bytes.AddRange("IDAT"u8.ToArray()); Be32(0);
+                break;
+            case "jpg":
+                bytes.AddRange(new byte[] { 0xFF, 0xD8, 0xFF, 0xC0 }); Be16(17); bytes.Add(8); Be16(height); Be16(width);
+                bytes.Add(3);
+                for (var c = 1; c <= 3; c++) bytes.AddRange(new byte[] { (byte)c, 0x11, 0 });
+                break;
+        }
+        var path = Path.Combine(dir, $"{kind}{width}x{height}.{kind}");
+        File.WriteAllBytes(path, bytes.ToArray());
+        return path;
+    }
+
+    // From the D5 review: a tiny file whose header claims a huge size is refused from the header (LoadImage,
+    // LoadAnimImage and LoadBuffer all give 0) without allocating anything like its claimed size.
+    [Fact]
+    public void Files_claiming_huge_sizes_give_0_from_the_header_without_allocating()
+    {
+        var dir = Directory.CreateTempSubdirectory("bolt-huge-").FullName;
+        try
+        {
+            var files = new[]
+            {
+                HeaderOnlyFile(dir, "bmp", 20000, 20000), HeaderOnlyFile(dir, "png", 16000, 16000),
+                HeaderOnlyFile(dir, "jpg", 20000, 20000), HeaderOnlyFile(dir, "bmp", 9000, 9000),
+                HeaderOnlyFile(dir, "png", 40000, 1),
+            };
+            var body = "i = LoadImage(Asset$ + \"pattern.bmp\") : FreeImage i\n";
+            foreach (var f in files)
+                body += $"""
+                    a = ProbeAllocatedKb() : t = MilliSecs()
+                    r = LoadImage("{f}") + LoadAnimImage("{f}", 6, 5, 0, 1)
+                    Print r + " " + (ProbeAllocatedKb() - a < 4096) + " " + (MilliSecs() - t < 300)
+
+                    """;
+            var (_, output) = GraphicsRun.Run(Header + body, null, typeof(ImageProbe));
+            Assert.Equal(string.Concat(Enumerable.Repeat("0 1 1\n", files.Length)), output);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     [Fact]
@@ -727,6 +819,9 @@ public static class ImageProbe
         frame.Flush();
         return frame.DrawCalls;
     }
+
+    /// <summary>Bytes allocated on this thread so far, in KB.</summary>
+    [BlitzCommand] public static int ProbeAllocatedKb() => (int)(GC.GetAllocatedBytesForCurrentThread() / 1024);
 
     [BlitzCommand] public static int ProbeFrameQuads(BlitzRuntime runtime) =>
         ((WindowHost)runtime.Host).OpenFrameForTests?.QuadsDrawn ?? 0;

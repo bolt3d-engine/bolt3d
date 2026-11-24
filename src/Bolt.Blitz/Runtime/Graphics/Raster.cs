@@ -212,11 +212,12 @@ internal static class Raster
         }
     }
 
-    /// <summary>The C++ Rect(x,y,w,h) constructor: right = x+w, bottom = y+h, wrapping.</summary>
     /// <summary>gxCanvas::blit's rectangles: the source rectangle (srcX, srcY, width, height) of a canvas with handle
     /// (srcHandleX, srcHandleY) and size srcWidth x srcHeight, drawn at (x, y) of a destination with <paramref name="dest"/>'s
     /// origin and viewport. The top-left lands at x + origin - handle; the destination is cut to the viewport (moving the
-    /// source with it), then the source to the source's size (moving the destination with it). False when nothing is left.</summary>
+    /// source with it), then the source to the source's size (moving the destination with it). False when nothing is left,
+    /// and also when wrapped 32-bit arithmetic left a rectangle that is not inside the viewport or the source (where the
+    /// C++ would blit out of bounds): nothing else clips the result, so this guard keeps every blit in bounds.</summary>
     internal static bool Blit(int x, int y, int srcX, int srcY, int width, int height, in DrawArea dest,
         int srcHandleX, int srcHandleY, int srcWidth, int srcHeight, out BlitRects rects)
     {
@@ -229,6 +230,9 @@ internal static class Raster
         var d = Make(x, y, width, height);
         var s = Make(srcX, srcY, width, height);
         if (!Clip(dest.Viewport, ref d, ref s) || !Clip(new ClipRect(0, 0, srcWidth, srcHeight), ref s, ref d))
+            return false;
+        if (!Inside(d, dest.Viewport) || !Inside(s, new ClipRect(0, 0, srcWidth, srcHeight)) || d.Width != s.Width ||
+            d.Height != s.Height)
             return false;
         rects = new BlitRects(new RasterRect(d.Left, d.Top, d.Width, d.Height), new RasterRect(s.Left, s.Top, s.Width, s.Height));
         return true;
@@ -280,6 +284,10 @@ internal static class Raster
         return true;
     }
 
+    static bool Inside(in ClipRect r, in ClipRect bounds) =>
+        !r.IsEmpty && r.Left >= bounds.Left && r.Top >= bounds.Top && r.Right <= bounds.Right && r.Bottom <= bounds.Bottom;
+
+    /// <summary>The C++ Rect(x,y,w,h) constructor: right = x+w, bottom = y+h, wrapping.</summary>
     static ClipRect Make(int x, int y, int width, int height) => unchecked(new(x, y, x + width, y + height));
 
     /// <summary>The static clip(viewport, d) of gxcanvas.cpp: false when d is empty or wholly outside, else d is cut to it.</summary>

@@ -54,11 +54,38 @@ public class BlitTests
     [InlineData(int.MaxValue, 0)]
     [InlineData(int.MinValue, int.MinValue)]
     [InlineData(int.MaxValue - 3, int.MaxValue - 3)]
-    public void Huge_positions_wrap_like_the_source_and_stay_inside(int x, int y)
+    public void Huge_positions_wrap_like_the_source_and_draw_nothing_when_the_rectangle_wraps(int x, int y) =>
+        // x + 5 - 7 wraps or x + 10 wraps: the C++ rectangle has right <= left, and clip() rejects it.
+        Assert.Null(Blit(x, y, 0, 0, 10, 8, new DrawArea(5, 5, Screen.Viewport), 7, 7));
+
+    [Fact] public void A_position_that_wraps_back_onto_the_screen_is_drawn_there() =>
+        // int.MaxValue + int.MaxValue = -2 in 32 bits: the frame lands 2 pixels left of the edge, as in the C++.
+        Assert.Equal(R(0, 0, 2, 0, 8, 8), Blit(int.MaxValue, 0, 0, 0, 10, 8, new DrawArea(int.MaxValue, 0, Screen.Viewport)));
+
+    /// <summary>DrawImageRect with extreme positions, source rectangles and sizes against a viewport whose left is not 0:
+    /// whatever the wrapped arithmetic does, a blit that is drawn lies inside the viewport and the frame, with equal sizes.</summary>
+    [Fact] public void Extreme_rect_blits_never_leave_the_viewport_or_the_frame()
     {
-        var r = Blit(x, y, 0, 0, 10, 8, new DrawArea(5, 5, Screen.Viewport), 7, 7);
-        if (r is { } b)
-            Assert.True(b.Dest.X >= 0 && b.Dest.Y >= 0 && b.Dest.X + b.Dest.Width <= 100 && b.Dest.Y + b.Dest.Height <= 80);
+        int[] v = [int.MinValue, int.MinValue + 5, -100000, -1, 0, 1, 3, 25, 35, 100000, int.MaxValue - 5, int.MaxValue];
+        var area = new DrawArea(0, 0, new ClipRect(30, 10, 100, 80));
+        int drawn = 0, refused = 0;
+        foreach (var x in v)
+        foreach (var sx in v)
+        foreach (var w in v)
+        foreach (var h in new[] { 4, int.MaxValue })
+        {
+            var r = Blit(x, 20, sx, 0, w, h, area, srcW: 10, srcH: 8);
+            if (r is not { } b)
+            {
+                refused++;
+                continue;
+            }
+            drawn++;
+            Assert.True(b.Dest.X >= 30 && b.Dest.Y >= 10 && (long)b.Dest.X + b.Dest.Width <= 100 && (long)b.Dest.Y + b.Dest.Height <= 80, $"dest {b}");
+            Assert.True(b.Source.X >= 0 && b.Source.Y >= 0 && (long)b.Source.X + b.Source.Width <= 10 && (long)b.Source.Y + b.Source.Height <= 8, $"source {b}");
+            Assert.True(b.Dest.Width == b.Source.Width && b.Dest.Height == b.Source.Height && b.Dest.Width > 0 && b.Dest.Height > 0);
+        }
+        Assert.True(drawn > 0 && refused > 0, $"{drawn} drawn, {refused} refused");
     }
 
     // ----- tile -----
