@@ -1,0 +1,51 @@
+namespace Bolt.Blitz;
+
+/// <summary>The window host's test hooks: the script played at pump points, injected input and closes, and counters and
+/// captures to look at what the host did.</summary>
+public sealed partial class WindowHost
+{
+    /// <summary>Actions played at pump points while a program runs (see <see cref="HostScript"/>).</summary>
+    internal HostScript Script { get; } = new();
+
+    /// <summary>A key with this DirectInput scancode goes down or up, as if pressed on the keyboard; a non-zero
+    /// <paramref name="ascii"/> is the character it typed (else the US layout gives it).</summary>
+    internal void InjectKey(int scancode, bool down, int ascii = 0) =>
+        feed.OnKey(scancode is >= 1 and <= 255 ? scancode : 0, down, ascii > 0 ? ascii : -1);
+
+    /// <summary>Blitz mouse button 1, 2 or 3 goes down or up.</summary>
+    internal void InjectMouseButton(int button, bool down) => feed.OnButton(button is >= 1 and <= 3 ? button : 0, down);
+
+    /// <summary>The mouse moves to (x, y) pixels of the display surface. Where the real pointer rests is then ignored until it moves.</summary>
+    internal void InjectMouseMove(int x, int y) => feed.InjectMouseMove(x, y, window);
+
+    /// <summary>The wheel turns by whole notches (positive away from the user).</summary>
+    internal void InjectWheel(int notches) => feed.InjectWheel(notches);
+
+    /// <summary>Closes the window as its close button would: the program ends at the next host call (after the close
+    /// prompt, if one is set). Thread-safe.</summary>
+    internal void InjectClose() => closeInjected = true;
+
+    /// <summary>When set, every present also reads the window back into <see cref="LastPresented"/>.</summary>
+    internal bool CapturePresents { get; set; }
+
+    /// <summary>The window's pixels at the last present (with <see cref="CapturePresents"/>), top row first.</summary>
+    internal (int Width, int Height, Color[] Pixels)? LastPresented { get; private set; }
+
+    /// <summary>The window's pixels the last time the close prompt was drawn (with <see cref="CapturePresents"/>).</summary>
+    internal (int Width, int Height, Color[] Pixels)? PromptCapture { get; private set; }
+
+    /// <summary>How many times the display was presented.</summary>
+    internal int Presents { get; private set; }
+
+    /// <summary>How many times the close prompt was shown.</summary>
+    internal int PromptsShown { get; private set; }
+
+    /// <summary>How many times a pump point asked the window for events (presents not counted).</summary>
+    internal int WindowPumps { get; private set; }
+
+    /// <summary>What the last run's <see cref="ProgramEnded"/> was told: true when End stopped it; null while running.</summary>
+    internal bool? EndedByEnd { get; private set; }
+
+    /// <summary>The window, for tests.</summary>
+    internal Window? OpenWindowForTests => window;
+}
