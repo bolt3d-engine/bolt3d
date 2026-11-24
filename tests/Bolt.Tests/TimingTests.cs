@@ -2,6 +2,17 @@ using System.Diagnostics;
 
 namespace Bolt.Tests;
 
+/// <summary>A fact about waiting on the high-resolution timer: skipped, with the reason, where the system has none
+/// (before Windows 10 1803, or not Windows); the Thread.Sleep fallback has its own test.</summary>
+public sealed class HighResolutionTimerFactAttribute : FactAttribute
+{
+    public HighResolutionTimerFactAttribute()
+    {
+        if (!Timing.HasHighResolutionTimer)
+            Skip = "no high-resolution waitable timer on this system (Windows 10 1803 or later): waits use the Thread.Sleep fallback";
+    }
+}
+
 /// <summary>Timing's waits: they end no earlier than asked and spend their time blocked, not spinning. Asserted through
 /// the wait accounting (how the waiting thread spent its time), not through processor-time percentages, which other
 /// load on the machine skews.</summary>
@@ -17,7 +28,7 @@ public class TimingTests
         Assert.Equal((TimeSpan.Zero, TimeSpan.Zero), Timing.WaitAccounting);
     }
 
-    [Fact]
+    [HighResolutionTimerFact]
     public void A_15_ms_wait_is_spent_at_least_90_percent_blocked()
     {
         Timing.ResetWaitAccounting();

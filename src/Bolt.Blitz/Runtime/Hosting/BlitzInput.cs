@@ -22,7 +22,8 @@ internal sealed class BlitzInput
     static readonly string Unshifted = BuildLayout(shifted: false), Shifted = BuildLayout(shifted: true);
 
     readonly Device keys = new(256), buttons = new(4);
-    readonly Queue<int> waiting = new();   // queued presses of printable keys still waiting for their typed character, oldest first
+    readonly List<int> waiting = new();    // this batch's queued presses of printable keys waiting for a character, in order
+    readonly List<char> typed = new();     // this batch's typed characters, in order
     int mouseX, mouseY, wheel;    // axis states
     int speedX, speedY, speedZ;   // bbinput.cpp mouse_x, mouse_y, mouse_z
 
@@ -43,7 +44,7 @@ internal sealed class BlitzInput
         }
         var index = keys.Down(scancode, ascii);
         if (index >= 0 && ascii < 0)
-            waiting.Enqueue(index);
+            waiting.Add(index);
     }
 
     public void KeyUp(int scancode)
@@ -52,29 +53,29 @@ internal sealed class BlitzInput
             keys.Up(scancode);
     }
 
-    /// <summary>The keyboard typed a character: it is the ASCII code of the oldest press, in this batch of events, of a
-    /// printable key still waiting for one (Windows posts each key's character after its press, possibly after its
-    /// release and later presses, but in press order). A character no press waits for (auto-repeat) is ignored.
-    /// Characters above 255 give 0.</summary>
-    public void Typed(char c)
-    {
-        DropTaken();
-        if (waiting.TryDequeue(out var index))
-            keys.SetQueued(index, c <= 255 ? c : 0);
-    }
+    /// <summary>The keyboard typed a character. It is matched to a press at <see cref="EndOfEvents"/>.</summary>
+    public void Typed(char c) => typed.Add(c);
 
-    /// <summary>The end of a batch of events: printable keys that got no character take the US layout.</summary>
+    /// <summary>The end of a batch of events: the batch's characters go to its waiting presses right-aligned (the last
+    /// character to the last press, the one before to the one before...). Windows posts each key's character after the
+    /// key's press, possibly after its release and later presses, but in press order; extra characters at the front are
+    /// auto-repeats of a key pressed earlier, and presses left without one typed none (a dead key, Alt+key), so they
+    /// read 0. Only when no character at all came in the batch do the waiting presses take the US layout (keys injected
+    /// without a character, or a platform that reports none). Characters above 255 give 0.</summary>
     public void EndOfEvents()
     {
+        waiting.RemoveAll(index => index < keys.Taken);   // GetKey took them already (with the US layout)
+        if (typed.Count > 0)
+        {
+            int p = waiting.Count - 1, c = typed.Count - 1;
+            for (; p >= 0 && c >= 0; p--, c--)
+                keys.SetQueued(waiting[p], typed[c] <= 255 ? typed[c] : 0);
+            for (; p >= 0; p--)
+                keys.SetQueued(waiting[p], 0);
+        }
         waiting.Clear();
+        typed.Clear();
         keys.ResolveQueued(Resolve);
-    }
-
-    /// <summary>Forgets waiting presses GetKey has already taken from the queue.</summary>
-    void DropTaken()
-    {
-        while (waiting.TryPeek(out var index) && index < keys.Taken)
-            waiting.Dequeue();
     }
 
     // ----- keyboard queries -----
@@ -95,6 +96,7 @@ internal sealed class BlitzInput
     {
         keys.Flush();
         waiting.Clear();
+        typed.Clear();
     }
 
     // ----- mouse -----

@@ -17,6 +17,13 @@ public sealed class KeyboardEventsSmokeTests(GpuFixture fixture)
     [DllImport("user32.dll")]
     private static extern bool PostMessageW(nint hwnd, uint message, nint wParam, nint lParam);
 
+    [DllImport("user32.dll")]
+    private static extern short GetKeyState(int virtualKey);
+
+    /// <summary>The character a posted key press types depends on the modifiers the user physically holds: Shift gives
+    /// "A" (still a letter), Ctrl or Alt give a control character or WM_SYSCHAR, which the platform does not report.</summary>
+    private static bool CtrlOrAltHeld => (GetKeyState(0x11) & 0x8000) != 0 || (GetKeyState(0x12) & 0x8000) != 0;
+
     [Fact] public void A_key_press_reports_the_key_then_the_character_it_typed() => Gpu(() => {
         if (!OperatingSystem.IsWindows()) return;
         using var window = new Window(200, 150, "Key events", vsync: false);
@@ -30,7 +37,7 @@ public sealed class KeyboardEventsSmokeTests(GpuFixture fixture)
         window.PumpEvents();
         Assert.True(PostMessageW(hwnd, WmKeyUp, VkA, Up));
         window.PumpEvents();
-        Assert.Equal(["+A", "char", "-A"], seen);
+        Assert.Equal(CtrlOrAltHeld ? ["+A", "-A"] : ["+A", "char", "-A"], seen);
         fixture.Window.BeginFrame().Dispose();
     });
 
@@ -46,7 +53,7 @@ public sealed class KeyboardEventsSmokeTests(GpuFixture fixture)
         Assert.True(PostMessageW(window.Win32Handle, WmKeyDown, VkA, Down));
         Assert.True(PostMessageW(window.Win32Handle, WmKeyUp, VkA, Up));
         window.PumpEvents();
-        Assert.Equal(["+A", "-A", "char"], seen);
+        Assert.Equal(CtrlOrAltHeld ? ["+A", "-A"] : ["+A", "-A", "char"], seen);
         fixture.Window.BeginFrame().Dispose();
     });
 
