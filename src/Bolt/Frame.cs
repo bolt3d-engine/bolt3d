@@ -347,6 +347,17 @@ public sealed class Frame : IDisposable
         _device.ReadPixels(x, y, width, height, System.Runtime.InteropServices.MemoryMarshal.AsBytes(destination));
     }
 
+    /// <summary>
+    /// Sends the drawing batched so far to the GPU now. Drawing is otherwise sent when the batch fills, the target or
+    /// state changes, or the frame ends, so call this before disposing a texture or render target this frame has drawn
+    /// with or into while the frame goes on (and set another target first if it is the current one).
+    /// </summary>
+    public void Flush()
+    {
+        ThrowIfEnded();
+        _batcher.Flush();
+    }
+
     /// <summary>Flushes batched drawing before another object reads the target this frame draws into.</summary>
     internal void FlushPending()
     {

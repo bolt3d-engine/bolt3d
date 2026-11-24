@@ -45,13 +45,22 @@ static class GraphicsRun
 
     /// <summary>Runs the program on a new WindowHost (WaitAtEnd off) and returns the host and what it printed. Extra command
     /// classes (probes) may be given; <paramref name="setup"/> runs on the GPU thread before the run.</summary>
-    public static (WindowHost Host, string Output) Run(string source, Action<WindowHost>? setup = null, params Type[] commands)
+    public static (WindowHost Host, string Output) Run(string source, Action<WindowHost>? setup = null, params Type[] commands) =>
+        Run(source, null, setup, commands);
+
+    /// <summary><see cref="Run(string, Action{WindowHost}?, Type[])"/> with run options set by <paramref name="configure"/>
+    /// before the host is made (RefreshRate, say).</summary>
+    public static (WindowHost Host, string Output) RunWithOptions(Action<BlitzRunOptions> configure, string source, params Type[] commands) =>
+        Run(source, configure, null, commands);
+
+    static (WindowHost Host, string Output) Run(string source, Action<BlitzRunOptions>? configure, Action<WindowHost>? setup, Type[] commands)
     {
         WindowHost? host = null;
         var transcript = new StringWriter { NewLine = "\n" };
         OnGpu(() =>
         {
             var options = new BlitzRunOptions();
+            configure?.Invoke(options);
             foreach (var type in commands) options.Commands.Add(type);
             host = new WindowHost(options) { Transcript = transcript, WaitAtEnd = false };
             options.Host = host;

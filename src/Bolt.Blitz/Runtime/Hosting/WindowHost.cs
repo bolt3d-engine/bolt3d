@@ -176,6 +176,20 @@ public sealed class WindowHost : IBlitzHost, IDisposable
         eventsPumpedByPresent = true;
     }
 
+    /// <summary>Before a texture or render target is freed while the frame stays open: sends the frame's pending drawing
+    /// to the GPU and aims the frame at the window, so nothing uses or draws into the freed resource.</summary>
+    internal void PrepareToFree()
+    {
+        if (frame is null)
+            return;
+        frame.Flush();
+        if (boundTarget is not null)
+        {
+            frame.SetTarget(null);
+            boundTarget = null;
+        }
+    }
+
     /// <summary>Draws the display surface to the whole window (nearest filtering; stretched when the desktop is scaled),
     /// shows it, and ends the frame.</summary>
     internal void PresentDisplay(RenderTarget display) => PresentDisplay(display, null);

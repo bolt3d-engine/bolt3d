@@ -58,8 +58,8 @@ public sealed class BlitzGraphics : IDisposable
     /// (bbruntime graphics()).</summary>
     internal void Open(int width, int height)
     {
-        FreeOwned();
         host.EndFrame();
+        FreeOwned();
         if (Display is not null)
         {
             runtime.Handles.Remove(FrontHandle);
@@ -144,12 +144,14 @@ public sealed class BlitzGraphics : IDisposable
         return handle;
     }
 
-    /// <summary>Removes and disposes a registered item (FreeImage, FreeFont).</summary>
+    /// <summary>Removes and disposes a registered item (FreeImage, FreeFont). The open frame first sends what it drew so
+    /// far and stops drawing into any canvas, so nothing pending uses the freed textures or targets.</summary>
     internal void Release(int handle)
     {
         if (!owned.Remove(handle) || !runtime.Handles.TryGet<IDisposable>(handle, out var item))
             return;
         runtime.Handles.Remove(handle);
+        host.PrepareToFree();
         item.Dispose();
     }
 
@@ -177,8 +179,8 @@ public sealed class BlitzGraphics : IDisposable
         if (disposed)
             return;
         disposed = true;
-        FreeOwned();
         host.EndFrame();
+        FreeOwned();
         Display?.Dispose();
     }
 }
