@@ -3,16 +3,22 @@ using Bolt.Blitz.Oracle;
 
 namespace Bolt.Blitz.Tests.Oracle;
 
-/// <summary>A fact that is skipped when real Blitz3D is not installed (xUnit 2 has no Assert.Skip).</summary>
+/// <summary>A fact that starts real Blitz3D, so it runs only when BOLT_ORACLE=1 (a plain test run must not open its "Error!"
+/// dialog or touch font smoothing on the owner's machine) and is skipped when Blitz3D is not installed (xUnit 2 has no Assert.Skip).</summary>
 public sealed class OracleFactAttribute : FactAttribute
 {
     public OracleFactAttribute()
     {
-        if (!Blitz3DOracle.IsAvailable)
+        if (Environment.GetEnvironmentVariable("BOLT_ORACLE") != "1")
+            Skip = "starts real Blitz3D: set BOLT_ORACLE=1 to run";
+        else if (!Blitz3DOracle.IsAvailable)
             Skip = "real Blitz3D is not available (set BOLT_BLITZ3D or install it in Original/Blitz3D)";
     }
 }
 
+/// <summary>Runs programs on real Blitz3D (BOLT_ORACLE=1). In the serial collection with the conformance tests, which also
+/// start blitzcc, so that no two runs queue on the oracle's mutex inside a test's own timing.</summary>
+[Collection(Conformance.BlitzProgramsCollection.Name)]
 public class OracleTests
 {
     [OracleFact]
@@ -68,13 +74,12 @@ public class OracleTests
     [OracleFact]
     public void EndlessLoopTimesOutAndLeavesNoProcess()
     {
-        var watch = Stopwatch.StartNew();
+        // No time limit is asserted: the oracle's own timeout ends the run, and the time a run waits for another one (or for a
+        // loaded machine) must not be able to fail this test.
         var e = Assert.Throws<OracleException>(() => Blitz3DOracle.Run("While 1 : Wend", timeoutMs: 2000));
         Assert.Contains("timed out", e.Message);
-        Assert.True(watch.ElapsedMilliseconds < 8000);
-        // Only the process the oracle started is checked: the owner may run other Blitz3D programs at the same time.
-        var started = Blitz3DOracle.LastProcessId;
-        Assert.NotEqual(0, started);
-        Assert.Throws<ArgumentException>(() => Process.GetProcessById(started));
+        // Only the process this run started is checked: the owner may run other Blitz3D programs at the same time.
+        Assert.NotEqual(0, e.ProcessId);
+        Assert.Throws<ArgumentException>(() => Process.GetProcessById(e.ProcessId));
     }
 }

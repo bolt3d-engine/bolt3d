@@ -304,6 +304,8 @@ public class ArrayTests
             Print m(i + 0, F())
             """;
         Same(source, "22\n22\n", debug: false);
+        // Debug mode (from the source, not oracle-run): the checked first subscript needs two registers, as many as the call,
+        // so m(i, ...) reads i before F() runs.
         Assert.Equal("12\n12\n", DebugOutput(source));
     }
 

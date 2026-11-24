@@ -9,10 +9,9 @@ public class EmbeddedCommandTableTests
     static string[] CorpusSymbols() =>
         RuntimeSymbolReader.ReadSymbols(Path.Combine(Corpus.Root, "bbruntime")).Order(StringComparer.Ordinal).ToArray();
 
-    /// <summary>Regenerates the embedded file from the corpus; does something only when BOLT_WRITE_COMMAND_TABLE is 1.</summary>
-    [Fact] public void Write_command_table()
+    /// <summary>Regenerates the embedded file from the corpus; skipped unless BOLT_WRITE_COMMAND_TABLE is 1.</summary>
+    [EnvironmentFact(WriteVariable)] public void Write_command_table()
     {
-        if (Environment.GetEnvironmentVariable(WriteVariable) != "1") return;
         File.WriteAllText(FilePath, string.Join("\n", CorpusSymbols()) + "\n");
     }
 
@@ -28,10 +27,8 @@ public class EmbeddedCommandTableTests
     {
         var embedded = typeof(CommandTable).Assembly.GetManifestResourceStream("Bolt.Blitz.blitz3d-commands.txt")!;
         var text = new StreamReader(embedded).ReadToEnd();
-        string[] expected;
-        try { expected = CorpusSymbols(); }
-        catch (InvalidOperationException) { return; } // corpus not cached and not downloadable
-        Assert.Equal(expected, text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        // Like the other corpus tests this fetches the corpus when it is not cached, and fails when it cannot.
+        Assert.Equal(CorpusSymbols(), text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
     [Fact] public void Merge_replaces_same_named_entries()
