@@ -269,8 +269,9 @@ runtime talks to the outside through one interface, `IBlitzHost`, with two
 implementations:
 
 - **Window host** (default). `Graphics w,h` opens a Bolt window of that
-  size. A program that prints without calling `Graphics` gets a 640x480
-  window, as Blitz3D gives it a default display. **(my call)** All modes
+  size. A program that never calls `Graphics` gets a 400x300
+  window, the default display Blitz3D opens at start (`graphics_create`);
+  `EndGraphics` returns to it. **(my call)** All modes
   are windowed in this milestone; the depth and mode arguments are
   accepted and ignored, and the gfx-mode enumeration commands report a
   short fixed list.
@@ -293,19 +294,26 @@ Blitz draws immediately into a "current buffer" (front buffer, back
 buffer or an image) and shows the result with `Flip`. The engine draws
 inside a `Frame`. The runtime bridges them without changing that rule:
 
-- The front and back buffers are two `RenderTarget`s of the `Graphics`
-  size. The runtime keeps a `Frame` open with the current buffer as its
-  target. `Flip` copies the back buffer to the front buffer, draws it to
-  the window, ends the frame and begins the next. The back buffer keeps
-  its contents: that is what Blitz3D does in a window
-  (`gxRuntime::flip`, modes 1 and 2, paints and does not swap), and
-  programs that draw without `Cls` depend on it.
+- **One surface (corrected 2026-11-24 from the Blitz3D source; this
+  replaces the earlier "two targets, Flip copies").** In a Blitz window the
+  front buffer and the back buffer are the same pixels:
+  `gxRuntime::openWindowedGraphics` passes one surface for both, and
+  `Flip` only paints it. So `FrontBuffer()` and `BackBuffer()` are two
+  different handles onto ONE `RenderTarget` of the `Graphics` size. `Flip`
+  presents it to the window and waits for the pace clock; nothing is
+  copied or swapped, and what was drawn stays. The runtime keeps a `Frame`
+  open with the current buffer (the display, or an image) as its target.
 - **Pace (my call).** `Flip` and `VWait` wait for the next tick of a 60 Hz
   clock by default, not for the monitor, so programs written for 60 Hz
   displays do not run two or four times too fast on a 144 or 240 Hz one.
   `Flip False` does not wait. `BlitzRunOptions.RefreshRate` changes the
   rate; 0 follows the monitor. On the test host the fake clock advances
   one tick per waiting `Flip` or `VWait`.
+- **Text commands (from the source).** `Print`, `Write` and `Input` always
+  draw on the display surface, whatever `SetBuffer` says, ignoring
+  `Origin` and `Viewport`. The text cursor is in pixels, moves only by
+  those commands and `Locate`, and resets on `SetBuffer`, `Graphics` and
+  `EndGraphics`. `LoadFont`'s height is a pixel cell height.
 - A program that draws to the front buffer and never flips (every `Print`
   tutorial) is presented whenever it waits (`Input`, `WaitKey`, `Delay`,
   `VWait`) and at most every 16 ms while it draws.
