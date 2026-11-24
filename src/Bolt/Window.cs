@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using Bolt.Graphics.Gpu.OpenGl;
+using Silk.NET.GLFW;
 using Silk.NET.Input;
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
@@ -35,6 +35,7 @@ public sealed class Window : IDisposable
     private readonly Batcher _batcher;
     private readonly Frame _frame;
     private readonly FrameClock _clock = new();
+    private readonly DeferredErrors _errors = new();
     private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
     private bool _vsync;
     private int _targetFps;
@@ -66,6 +67,8 @@ public sealed class Window : IDisposable
             ShouldSwapAutomatically = false,
             IsEventDriven = false,
         };
+        Keyboard.Errors = _errors;
+        Mouse.Errors = _errors;
         _window = SilkWindow.Create(options);
         _window.Initialize();   // creates the context and makes it current
         s_current = this;
@@ -81,7 +84,7 @@ public sealed class Window : IDisposable
             _frame = new Frame(device, _batcher, EndFrame);
             _input = input = new SilkInput(_window.CreateInput(), Keyboard, Mouse, PixelScale);
             Gamepads = _input.Gamepads;
-            _window.FramebufferResize += size => Resized?.Invoke(size.X, size.Y);
+            _window.FramebufferResize += size => _errors.Raise(Resized, size.X, size.Y);
 
             // Input and size are valid before the first frame.
             _window.DoEvents();
@@ -199,25 +202,32 @@ public sealed class Window : IDisposable
 
     /// <summary>
     /// How much the desktop scales content on the window's monitor: 1 at 100 %, 1.5 at 150 %. A window whose content is
-    /// laid out in logical pixels sets its client size to the logical size times this. Read when asked, so it follows
-    /// the window to another monitor.
+    /// laid out in logical pixels sets its client size to the logical size times this. Read from the platform when asked
+    /// (GLFW's window content scale, the horizontal one), so it follows the window to another monitor; 1 when the
+    /// platform reports none.
     /// </summary>
-    public float ContentScale
+    public unsafe float ContentScale
     {
         get
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             GraphicsDevice.CheckThread();
-            if (!OperatingSystem.IsWindows() || _window.Native?.Win32 is not { } win32) return 1f;
-            uint dpi = Win32.GetDpiForWindow(win32.Hwnd);
-            return dpi > 0 ? dpi / 96f : 1f;
+            if (_window.Native?.Glfw is not { } handle) return 1f;
+            // Silk.NET's GLFW binding has glfwGetMonitorContentScale but not the window one, so call it by address.
+            nint function = Glfw.GetApi().Context.GetProcAddress("glfwGetWindowContentScale");
+            if (function == 0) return 1f;
+            float x = 0, y = 0;
+            ((delegate* unmanaged[Cdecl]<nint, float*, float*, void>)function)(handle, &x, &y);
+            return x > 0 ? x : 1f;
         }
     }
 
     /// <summary>
-    /// Resizes the client area (the part inside the borders) to this many physical pixels. <see cref="Width"/> and
+    /// Resizes the client area (the part inside the borders) to this many physical pixels, on every platform (where the
+    /// platform counts window sizes in logical units, they are converted). <see cref="Width"/> and
     /// <see cref="Height"/> report the new size when this returns. Works whether or not the window is resizable by the user.
-    /// Call it between frames: an open frame keeps the size it began with.
+    /// Call it between frames: an open frame keeps the size it began with. It processes window events, so input events
+    /// can be raised inside it; an exception from a handler surfaces from the next <see cref="PumpEvents"/> or frame end.
     /// </summary>
     public void SetClientSize(int width, int height)
     {
@@ -225,12 +235,19 @@ public sealed class Window : IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
         ObjectDisposedException.ThrowIf(_disposed, this);
         GraphicsDevice.CheckThread();
-        _window.Size = new Vector2D<int>(width, height);
+        var (w, h) = ScreenUnits(width, height, PixelScale());
+        _window.Size = new Vector2D<int>(w, h);
         _window.DoEvents();
     }
 
+    /// <summary>The window size, in the platform's screen units, that holds this many physical pixels: the same number
+    /// where a unit is a pixel (Windows), fewer where the desktop counts logical units (macOS, Wayland).</summary>
+    internal static (int Width, int Height) ScreenUnits(int pixelWidth, int pixelHeight, Vector2 pixelsPerUnit) =>
+        (Math.Max(1, (int)MathF.Round(pixelWidth / pixelsPerUnit.X)), Math.Max(1, (int)MathF.Round(pixelHeight / pixelsPerUnit.Y)));
+
     /// <summary>Whether the window is shown on the desktop. A window created with <c>visible: false</c> stays hidden until
-    /// this is set; hidden windows still draw, present and process events.</summary>
+    /// this is set; hidden windows still draw, present and process events. Setting it processes window events, so input
+    /// events can be raised inside it (an exception from a handler surfaces from the next <see cref="PumpEvents"/> or frame end).</summary>
     public bool IsVisible
     {
         get
@@ -247,7 +264,8 @@ public sealed class Window : IDisposable
         }
     }
 
-    /// <summary>Moves the window so that it sits in the middle of its monitor.</summary>
+    /// <summary>Moves the window so that it sits in the middle of its monitor. It processes window events, so input events
+    /// can be raised inside it (an exception from a handler surfaces from the next <see cref="PumpEvents"/> or frame end).</summary>
     public void Center()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -305,13 +323,16 @@ public sealed class Window : IDisposable
     /// <summary>One entry per platform gamepad slot; check <see cref="Gamepad.IsConnected"/>.</summary>
     public IReadOnlyList<Gamepad> Gamepads { get; }
 
-    /// <summary>Raised with the new framebuffer width and height in physical pixels.</summary>
+    /// <summary>Raised with the new framebuffer width and height in physical pixels, while the window processes events.
+    /// Like the input events, a handler may throw: the exception surfaces from <see cref="PumpEvents"/> or the end of the frame.</summary>
     public event Action<int, int>? Resized;
 
     /// <summary>
     /// Processes pending window and input events and advances "pressed this step" input state, without presenting
     /// anything. Allowed whether or not a frame is open. Pressed and released edges are relative to the previous call
     /// or the end of the previous frame, whichever was later. Does nothing on a disposed window.
+    /// Input and <see cref="Resized"/> handlers run inside this call; if one threw, the first exception is rethrown from
+    /// here after all pending events were processed (the same holds at the end of a frame).
     /// </summary>
     public void PumpEvents()
     {
@@ -369,6 +390,7 @@ public sealed class Window : IDisposable
         _input.Advance();
         _window.DoEvents();
         _input.UpdateConnections();
+        _errors.ThrowIfAny();
     }
 
     /// <summary>Waits until the next frame is due (see <see cref="Timing.WaitUntil"/>: it sleeps, it does not spin).</summary>
@@ -429,12 +451,4 @@ public sealed class Window : IDisposable
         s_device!.ContextChanged(hidden);
         s_current = null;
     }
-}
-
-/// <summary>The few Win32 calls the window needs that Silk.NET does not expose.</summary>
-internal static partial class Win32
-{
-    /// <summary>The DPI of the monitor the window is on (96 = 100 %); 0 for an invalid window.</summary>
-    [LibraryImport("user32.dll")]
-    internal static partial uint GetDpiForWindow(nint hwnd);
 }

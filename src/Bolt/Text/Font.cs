@@ -18,7 +18,7 @@ internal readonly record struct Glyph(Rect Source, Vector2 Offset, float Advance
 
 /// <summary>
 /// A font baked into one atlas texture at a fixed pixel size: Latin-1 (U+0020 to U+00FF) plus the other characters of
-/// Windows-1252 (the euro sign, curly quotes and so on; see <see cref="Windows1252"/>), and the font's own "missing"
+/// Windows-1252 (the euro sign, curly quotes and so on), and the font's own "missing"
 /// glyph, drawn by <see cref="Frame.DrawGlyph"/> for a character the font lacks.
 /// Every font also has whole-pixel metrics (<see cref="CellHeight"/>, <see cref="Ascent"/>, <see cref="GetMetrics"/>) for
 /// laying text out on a pixel grid. Dispose it when done; <see cref="Default"/> belongs to the library and ignores Dispose.
@@ -289,7 +289,6 @@ public sealed class Font : GraphicsResource
                 emScale = scale;
                 unitsPerEm = FontTables.ReadLineMetrics(data, face)?.UnitsPerEm ?? 2048;
 
-
                 Bitmap Render(int glyph, char c)
                 {
                     int advance, bearing;
@@ -455,7 +454,7 @@ public sealed class Font : GraphicsResource
 
 /// <summary>The Windows-1252 code page ("ANSI" on Western Windows): byte codes 0x80 to 0x9F hold the euro sign, curly
 /// quotes, dashes and a few letters; every other code is the Latin-1 character of the same number.</summary>
-public static class Windows1252
+internal static class Windows1252
 {
     // 0x80..0x9F; the five codes Windows-1252 leaves undefined map to the C1 control of the same number.
     private static readonly char[] s_high =
