@@ -59,7 +59,12 @@ static class GraphicsRun
     public static (WindowHost Host, string Output) RunWith(string source, Action<BlitzRunOptions>? configure, Action<WindowHost>? setup) =>
         Run(source, configure, setup, []);
 
-    static (WindowHost Host, string Output) Run(string source, Action<BlitzRunOptions>? configure, Action<WindowHost>? setup, Type[] commands)
+    /// <summary>Runs the program file (its Includes read from disk, relative to it) as <see cref="RunWith"/> runs source text.</summary>
+    public static (WindowHost Host, string Output) RunFile(string path, Action<BlitzRunOptions>? configure, Action<WindowHost>? setup) =>
+        Run(path, configure, setup, [], fromFile: true);
+
+    static (WindowHost Host, string Output) Run(string source, Action<BlitzRunOptions>? configure, Action<WindowHost>? setup, Type[] commands,
+        bool fromFile = false)
     {
         WindowHost? host = null;
         var transcript = new StringWriter { NewLine = "\n" };
@@ -73,7 +78,7 @@ static class GraphicsRun
             setup?.Invoke(host);
             try
             {
-                BlitzProgram.LoadFromText(File, source, options).Run();
+                (fromFile ? BlitzProgram.Load(source, options) : BlitzProgram.LoadFromText(File, source, options)).Run();
             }
             finally
             {
