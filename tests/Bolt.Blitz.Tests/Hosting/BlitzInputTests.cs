@@ -198,15 +198,21 @@ public class BlitzInputTests
         Assert.Equal(17, input.GetKey());     // Ctrl+Q
     }
 
+    // Typed characters are matched to the batch's waiting presses right-aligned at EndOfEvents (one batch = the events of
+    // one window pump). The cases below are the orders Windows produces: each key's WM_CHAR is posted after its press is
+    // handled, possibly after its release and later presses; dead keys and Alt+key type nothing; auto-repeat types
+    // characters but raises no new press.
+
+    const int E = 18, X = 45, B = 48, Apostrophe = 40, LAlt = 56, Up = 200, Down = 208, Tab = 15, Backspace = 14;
+
     [Fact]
     public void A_typed_character_replaces_the_US_layout()
     {
         var input = new BlitzInput();
-        input.KeyDown(Q); input.Typed('a');                 // AZERTY: the key at Q types "a"
-        input.KeyDown(Q); input.Typed('ā');            // above 255: dropped, ascii 0
-        input.KeyDown(A); input.Typed('é');            // é
-        input.KeyDown(A);                                   // no character came: US layout
-        input.EndOfEvents();
+        input.KeyDown(Q); input.Typed('a'); input.EndOfEvents();         // AZERTY: the key at Q types "a"
+        input.KeyDown(Q); input.Typed('\u0101'); input.EndOfEvents();    // above 255: ascii 0
+        input.KeyDown(A); input.Typed('\u00e9'); input.EndOfEvents();    // é
+        input.KeyDown(A); input.EndOfEvents();                           // no character at all in the batch: US layout
         Assert.Equal(97, input.GetKey());
         Assert.Equal(0, input.GetKey());
         Assert.Equal(0xE9, input.GetKey());
@@ -214,32 +220,109 @@ public class BlitzInputTests
     }
 
     [Fact]
-    public void A_character_only_belongs_to_a_printable_key_still_waiting_for_one()
+    public void Three_quick_taps_queued_whole_get_their_own_characters()
     {
         var input = new BlitzInput();
-        input.KeyDown(A); input.Typed('x'); input.Typed('y');   // auto-repeat characters: ignored
-        input.KeyDown(Enter); input.Typed('z');                  // Enter has its fixed ASCII
-        input.KeyDown(A); input.EndOfEvents(); input.Typed('w');  // too late: resolved already
-        Assert.Equal('x', input.GetKey());
-        Assert.Equal(13, input.GetKey());
-        Assert.Equal('a', input.GetKey());
-    }
-
-    [Fact]
-    public void Characters_arriving_after_later_presses_match_the_presses_in_order()
-    {
-        var input = new BlitzInput();   // two quick taps queued whole: Windows posts each WM_CHAR at the end of the queue
-        input.KeyDown(Q); input.KeyUp(Q); input.KeyDown(A); input.KeyUp(A);
-        input.Typed('a'); input.Typed('q');
+        input.KeyDown(Q); input.KeyUp(Q); input.KeyDown(A); input.KeyUp(A); input.KeyDown(E); input.KeyUp(E);
+        input.Typed('a'); input.Typed('q'); input.Typed('e');   // AZERTY a, q; then e
         input.EndOfEvents();
         Assert.Equal('a', input.GetKey());
         Assert.Equal('q', input.GetKey());
+        Assert.Equal('e', input.GetKey());
+    }
+
+    [Theory]
+    [InlineData(true)]    // the dead key released before the letter is pressed
+    [InlineData(false)]   // the letter pressed while the dead key is still down
+    public void A_dead_key_then_a_letter_gives_the_composed_character_to_the_letter(bool deadKeyUpFirst)
+    {
+        var input = new BlitzInput();
+        input.KeyDown(Apostrophe);                       // Spanish layout: the dead acute accent
+        if (deadKeyUpFirst) input.KeyUp(Apostrophe);
+        input.KeyDown(E);
+        if (!deadKeyUpFirst) input.KeyUp(Apostrophe);
+        input.KeyUp(E);
+        input.Typed('\u00e9');
+        input.EndOfEvents();
+        Assert.Equal(0, input.GetKey());                 // the dead key typed nothing
+        Assert.Equal(0xE9, input.GetKey());
+    }
+
+    [Fact]
+    public void A_dead_key_alone_in_its_batch_takes_the_US_layout_and_the_composed_character_goes_to_the_letter()
+    {
+        var input = new BlitzInput();
+        input.KeyDown(Apostrophe); input.KeyUp(Apostrophe); input.EndOfEvents();   // no character came at all
+        input.KeyDown(E); input.Typed('\u00e9'); input.EndOfEvents();
+        Assert.Equal('\'', input.GetKey());
+        Assert.Equal(0xE9, input.GetKey());
+    }
+
+    [Fact]
+    public void A_held_key_repeating_while_another_is_pressed_gives_each_its_own_character()
+    {
+        var input = new BlitzInput();
+        input.KeyDown(A); input.Typed('a'); input.EndOfEvents();
+        input.Typed('a'); input.Typed('a'); input.EndOfEvents();          // auto-repeat: characters, no press
+        input.Typed('a'); input.KeyDown(B); input.Typed('a'); input.Typed('b'); input.EndOfEvents();
+        Assert.Equal('a', input.GetKey());
+        Assert.Equal('b', input.GetKey());
+        Assert.Equal(0, input.GetKey());
+        Assert.Equal(1, input.KeyHit(A));                                  // repeats are not hits
+    }
+
+    [Fact]
+    public void Alt_with_a_key_types_nothing_and_does_not_take_the_next_key_s_character()
+    {
+        var input = new BlitzInput();
+        input.KeyDown(LAlt); input.KeyDown(X); input.KeyUp(X); input.KeyUp(LAlt);
+        input.KeyDown(Q); input.Typed('q');
+        input.EndOfEvents();
+        Assert.Equal(0, input.GetKey());     // LAlt
+        Assert.Equal(0, input.GetKey());     // Alt+X
+        Assert.Equal('q', input.GetKey());
+    }
+
+    [Fact]
+    public void A_printable_key_between_two_arrows_gets_its_character()
+    {
+        var input = new BlitzInput();
+        input.KeyDown(Up); input.KeyDown(Q); input.KeyDown(Down); input.Typed('a');
+        input.EndOfEvents();
+        Assert.Equal(28, input.GetKey());
+        Assert.Equal('a', input.GetKey());
+        Assert.Equal(29, input.GetKey());
+    }
+
+    [Fact]
+    public void A_character_arriving_a_batch_late_does_not_go_to_a_later_key()
+    {
+        var input = new BlitzInput();
+        input.KeyDown(Q); input.EndOfEvents();                    // its character has not come yet: US layout
+        input.Typed('a'); input.KeyDown(B); input.Typed('b'); input.EndOfEvents();
+        Assert.Equal('q', input.GetKey());
+        Assert.Equal('b', input.GetKey());
+        Assert.False(input.HasKey);
+    }
+
+    [Theory]
+    [InlineData(1, 27)]      // Esc
+    [InlineData(28, 13)]     // Enter
+    [InlineData(15, 9)]      // Tab
+    [InlineData(14, 8)]      // Backspace
+    public void The_fixed_codes_win_over_typed_characters(int scancode, int ascii)
+    {
+        var input = new BlitzInput();
+        input.KeyDown(scancode); input.Typed('x');
+        input.EndOfEvents();
+        Assert.Equal(ascii, input.GetKey());
+        Assert.False(input.HasKey);
     }
 
     [Fact]
     public void Ctrl_with_a_printable_key_does_not_wait_for_a_character_but_AltGr_does()
     {
-        const int C = 46, X = 45, RAlt = 184;
+        const int C = 46, RAlt = 184;
         var input = new BlitzInput();
         input.KeyDown(LCtrl); input.KeyDown(C); input.KeyUp(LCtrl);
         input.KeyDown(X); input.Typed('x');                       // the x is not Ctrl+C's
@@ -257,11 +340,11 @@ public class BlitzInputTests
     {
         var input = new BlitzInput();
         input.KeyDown(A);
-        Assert.Equal('a', input.GetKey());   // taken before its character came: US layout
+        Assert.Equal('a', input.GetKey());   // taken before the batch ended: US layout
         input.KeyDown(Q); input.Typed('z');
+        input.EndOfEvents();
         Assert.Equal('z', input.GetKey());
     }
-
     [Fact]
     public void A_given_ascii_is_used_as_is()
     {

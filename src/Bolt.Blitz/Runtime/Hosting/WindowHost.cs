@@ -131,7 +131,6 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
             window = new Window(width, height, runtime?.State<AppState>().Title ?? " ", vsync: refreshRate <= 0, visible: false);
             shownTitle = window.Title;
             feed.Attach(window);
-
         }
         var scale = window.ContentScale;
         window.SetClientSize(Math.Max(1, (int)MathF.Round(width * scale)), Math.Max(1, (int)MathF.Round(height * scale)));

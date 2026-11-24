@@ -19,8 +19,10 @@ public sealed class Keyboard
 
     /// <summary>
     /// Raised for each character the keyboard types, with the user's keyboard layout and modifiers applied; after the
-    /// <see cref="KeyPressed"/> of the key that typed it, and again for each auto-repeat. Control characters (Enter,
-    /// Backspace, Tab, Escape, Ctrl+letter) are not reported.
+    /// <see cref="KeyPressed"/> of the key that typed it (on Windows possibly after its <see cref="KeyReleased"/> and
+    /// later presses, when those were already queued; characters keep the order of their presses), and again for each
+    /// auto-repeat. Control characters (Enter, Backspace, Tab, Escape, Ctrl+letter) are not reported, nor is anything for
+    /// a dead key (its accent comes with the next character) or Alt+key.
     /// </summary>
     public event Action<char>? CharTyped;
 

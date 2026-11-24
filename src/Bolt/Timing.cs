@@ -82,6 +82,9 @@ public static partial class Timing
     internal static double NextSleepGranularity(double current, double took) =>
         Math.Max(Math.Min(took, 0.020), current * 0.99);
 
+    /// <summary>For tests: whether this thread waits on a high-resolution timer (else on the Thread.Sleep fallback).</summary>
+    internal static bool HasHighResolutionTimer => Timer() != null;
+
     /// <summary>This thread's high-resolution timer, or null where there is none.</summary>
     private static WaitTimer? Timer()
     {
