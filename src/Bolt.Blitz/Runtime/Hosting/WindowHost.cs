@@ -286,7 +286,7 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         if (lastMouse == position)
             return;
         lastMouse = position;
-        if (promptInput is null && SurfaceSize() is var (sw, sh) && w.Width > 0 && w.Height > 0)
+        if (SurfaceSize() is var (sw, sh) && w.Width > 0 && w.Height > 0)   // the position is state: kept during the prompt too
             input.MoveTo((int)MathF.Floor(position.X * sw / w.Width), (int)MathF.Floor(position.Y * sh / w.Height), sw, sh);
     }
 
@@ -321,8 +321,10 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     }
 
     /// <summary>The close prompt: the question and "Y / N" drawn over the display until Y or Enter (quit) or N or Esc
-    /// (keep running). Key presses meanwhile do not reach the program. Closing the window again, or an injected close,
-    /// counts as yes.</summary>
+    /// (keep running). Key presses meanwhile do not reach the program, but releases do: a key held when the prompt opens
+    /// and let go during it (to answer, say) reads as up afterwards, with no new hit; one still held reads as down. Mouse
+    /// moves reach the program; mouse presses and the wheel do not. Closing the window again, or an injected close,
+    /// counts as yes, and nothing more is presented on the closed window.</summary>
     bool AskToQuit(string prompt)
     {
         var w = Window;
@@ -333,11 +335,14 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         var savedStarting = waitStarting;
         waitStarting = true;
         PromptsShown++;
+        var keepRunning = false;
         try
         {
             w.CancelClose();
             while (true)
             {
+                if (closeInjected || !w.IsOpen)
+                    return true;
                 PresentDisplay(graphics.Display.Target, f => DrawPrompt(f, prompt));
                 if (CapturePresents)
                     PromptCapture = LastPresented;
@@ -350,7 +355,7 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
                     switch (promptInput.GetKey())
                     {
                         case 'y' or 'Y' or 13: return true;
-                        case 'n' or 'N' or 27: return false;
+                        case 'n' or 'N' or 27: keepRunning = true; return false;
                     }
                 }
                 Timing.Wait(TimeSpan.FromMilliseconds(WaitSliceMs));
@@ -362,7 +367,8 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
             activity = saved;
             waitStarting = savedStarting;
             closeInjected = false;
-            graphics.Present(force: true);   // the display again, without the prompt
+            if (keepRunning)
+                graphics.Present(force: true);   // the display again, without the prompt
         }
     }
 
@@ -471,11 +477,15 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     /// <summary>Blitz mouse button 1, 2 or 3 goes down or up.</summary>
     internal void InjectMouseButton(int button, bool down) => OnButton(button is >= 1 and <= 3 ? button : 0, down);
 
-    /// <summary>The mouse moves to (x, y) pixels of the display surface.</summary>
+    /// <summary>The mouse moves to (x, y) pixels of the display surface. Where the real pointer rests is then ignored until it moves.</summary>
     internal void InjectMouseMove(int x, int y)
     {
-        if (runtime is not null && promptInput is null && SurfaceSize() is var (sw, sh))
-            input.MoveTo(x, y, sw, sh);
+        if (runtime is null)
+            return;
+        var (sw, sh) = SurfaceSize();
+        input.MoveTo(x, y, sw, sh);
+        if (window is not null)
+            lastMouse = window.Mouse.Position;   // the real pointer counts again only once it moves
     }
 
     /// <summary>The wheel turns by whole notches (positive away from the user).</summary>
@@ -634,7 +644,8 @@ public sealed class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         var (sw, sh) = SurfaceSize();
         if (w.Width <= 0 || w.Height <= 0)
             return;
-        w.SetMousePosition(new Vector2((float)x * w.Width / sw, (float)y * w.Height / sh));
+        // The centre of the surface pixel, so the position read back maps to (x, y) whatever the desktop scale.
+        w.SetMousePosition(new Vector2((x + 0.5f) * w.Width / sw, (y + 0.5f) * w.Height / sh));
         lastMouse = w.Mouse.Position;
     }
 
