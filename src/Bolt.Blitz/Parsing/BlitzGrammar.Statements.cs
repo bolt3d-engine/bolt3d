@@ -31,7 +31,9 @@ public sealed partial class BlitzGrammar
         throw new BlitzCompileException(message, new SourcePosition(file, result.Remainder.Line, result.Remainder.Column));
     }
 
-    internal static string NormalizeLineEndings(string source) => source.Replace("\r\n", "\n").Replace('\r', '\n');
+    /// <summary>CRLF becomes LF, as Blitz3D's text-mode read does. A lone CR stays: it is blank outside strings and comments
+    /// and part of them inside (confirmed on Blitz3D 1.98).</summary>
+    internal static string NormalizeLineEndings(string source) => source.Replace("\r\n", "\n");
 
     const int StatementReserve = 64 * 1024;
 
@@ -55,7 +57,8 @@ public sealed partial class BlitzGrammar
         return result.WasSuccessful ? result : Result.Failure<T>(input, "unexpected input", [what]);
     };
 
-    static bool IsNewline(char c) => c is '\n' or '\r';
+    // Only LF ends a line: a lone CR is a blank, as in Blitz3D (see NormalizeLineEndings).
+    static bool IsNewline(char c) => c == '\n';
 
     /// <summary>True at a statement separator (':' or a line end) or at the end of input; consumes nothing.</summary>
     static readonly Parser<bool> IsTerm =
@@ -93,9 +96,8 @@ public sealed partial class BlitzGrammar
     /// <summary>The word after <paramref name="first"/> and at least one blank, from index i (the end of that first word).</summary>
     static string SecondWord(string s, int i)
     {
-        var j = i;
-        while (j < s.Length && s[j] is ' ' or '\t') j++;
-        return j > i ? WordAt(s, j) : "";
+        // toker.cpp joins two words only across exactly one space.
+        return i < s.Length && s[i] == ' ' ? WordAt(s, i + 1) : "";
     }
 
     /// <summary>The lookahead from parseStmtSeq: with '(' after the statement name, do the parentheses enclose the whole argument list?</summary>
@@ -323,7 +325,8 @@ public sealed partial class BlitzGrammar
         Parser<Stmts>? Pick(IInput input, Dictionary<string, Parser<Stmts>> table)
         {
             if (input.AtEnd) return null;
-            if (input.Current == '.') return labelStatement;
+            // toker.cpp lexes '.' and a digit as a float constant, so .5 starts no label.
+            if (input.Current == '.') return input.Position + 1 < input.Source.Length && char.IsAsciiDigit(input.Source[input.Position + 1]) ? null : labelStatement;
             var word = WordAt(input.Source, input.Position);
             if (word.Length == 0) return null;
             if (table.TryGetValue(word, out var parser)) return parser;
