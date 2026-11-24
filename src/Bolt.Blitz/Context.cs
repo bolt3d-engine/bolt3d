@@ -409,6 +409,39 @@ internal sealed partial class Context
         }
     }
 
+    // Program scope only: set while the values written on fields are compiled, when no function is declared yet.
+    bool functionsHidden;
+
+    /// <summary>VarDeclNode::proto for each field of the Type written with a value (<c>Field a = 5</c>): StructDeclNode::semant
+    /// compiles the value in the main program's scope, after the constants and before the functions are declared or any
+    /// statement is checked (prognode.cpp), and casts it to the field's type; the code is never run. A name in it is
+    /// therefore a constant or a new local of the main program, and a call can only be a command. Any error is reported at
+    /// the field's name (checked on Blitz3D 1.98). Needs the program's storage and <see cref="DeclareFields"/> done.</summary>
+    internal void CheckFieldValues(TypeSymbol type, Func<FieldDeclaration, SourcePosition> where)
+    {
+        program.functionsHidden = true;
+        try
+        {
+            foreach (var (field, member) in type.Fields.Zip(type.Members))
+            {
+                if (field.Value is not { } value) continue;
+                var position = where(field);
+                try
+                {
+                    Conversions.To(value.Build(this), member.Tag, position, this);
+                }
+                catch (BlitzCompileException e)
+                {
+                    throw new BlitzCompileException(e.Text, position);
+                }
+            }
+        }
+        finally
+        {
+            program.functionsHidden = false;
+        }
+    }
+
     /// <summary>FieldVarNode::semant: the field of the Type, or "Type field not found".</summary>
     internal static FieldSymbol ResolveField(TypeSymbol type, string name, SourcePosition position) =>
         type.Members.FirstOrDefault(f => Names.Equals(f.Name, name))
@@ -442,7 +475,7 @@ internal sealed partial class Context
     public CallTarget ResolveCall(string name, int argumentCount, SourcePosition position)
     {
         if (constantError is not null) throw new BlitzCompileException(constantError, position);
-        if (program.functions.TryGetValue(name, out var function))
+        if (!program.functionsHidden && program.functions.TryGetValue(name, out var function))
         {
             // ExprSeqNode::castTo (exprnode.cpp), confirmed on Blitz3D 1.98.
             if (argumentCount > function.Parameters.Count)

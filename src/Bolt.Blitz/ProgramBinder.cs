@@ -49,6 +49,12 @@ internal static class ProgramBinder
         // 2. The storage for what was registered: code built from here on reaches globals, functions and arrays through it.
         main.UseStorage(new ProgramStorage(main.RegisteredGlobals, main.Functions, main.Arrays, main.Types));
 
+        // 2b. The values written on fields, compiled and discarded as Blitz3D's StructDeclNode::semant does, before any
+        //     statement (see Context.CheckFieldValues).
+        foreach (var statement in program.Statements)
+            if (statement.Declaration is TypeDeclaration type)
+                main.CheckFieldValues(main.ResolveType(type.Name, statement.Position), field => Where(field.Position, statement.Position));
+
         // 3. Build the main program, in order (globals become visible at their Global line, and arrays at their first Dim,
         //    as Blitz3D semants it).
         var code = program.Statements.Select(main.Statement).ToList();

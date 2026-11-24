@@ -63,7 +63,8 @@ internal sealed record ParameterDeclaration(string Name, TypeTag Tag, Deferred? 
 internal sealed record FunctionDeclaration(string Name, TypeTag Tag, IReadOnlyList<ParameterDeclaration> Parameters, IReadOnlyList<Deferred> Body, SourcePosition Position = default) : Declaration;
 
 /// <param name="Position">Where the field is written (its type tag is checked there).</param>
-internal sealed record FieldDeclaration(string Name, TypeTag Tag, Deferred? VectorSize, SourcePosition Position = default);
+/// <param name="Value">The value written after '=' (<c>Field a = 5</c>): compiled, then ignored, as in Blitz3D.</param>
+internal sealed record FieldDeclaration(string Name, TypeTag Tag, Deferred? VectorSize, SourcePosition Position = default, Deferred? Value = null);
 
 internal sealed record TypeDeclaration(string Name, IReadOnlyList<FieldDeclaration> Fields) : Declaration;
 

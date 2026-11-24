@@ -54,6 +54,7 @@ public class StatementTests
     [InlineData("Local v[10], w", "(local-vec v 10) (local w)")]
     [InlineData("Type Vec\n Field pts[4]\nEnd Type", "(type vec (vec-field pts 4))")]
     [InlineData("Type Empty\nEnd Type", "(type empty)")]
+    [InlineData("Type G\n Field a% = False, b\nEnd Type", "(type g (a% 0) b)")] // parseVarDecl: a field may have '= value'
     [InlineData("Select a\n Case 1\nEnd Select", "(select a (case (1) (seq)))")]
     [InlineData("Insert e After f", "(insert-after e f)")]
     [InlineData("If a Then b=1 ElseIf c Then b=2 Else b=3", "(if a (seq (assign b 1)) (seq (if c (seq (assign b 2)) (seq (assign b 3)))))")]

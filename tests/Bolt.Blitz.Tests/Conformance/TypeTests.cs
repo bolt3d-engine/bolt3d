@@ -596,6 +596,69 @@ public class TypeTests
             """, "1239 4\n1298 4\n");
     }
 
+    // ----- a field written with '= value' (parser.cpp parseVarDecl; found with pxGUI) -----
+    // Not in the manual (it documents 'Field variable'), but accepted by Blitz3D 1.98 with a fixed result, so accepted here
+    // too (lenient: accepted as in Blitz3D). Blitz3D compiles the value as an expression of the main program, cast to the
+    // field's type, where it checks the Types (prognode.cpp: after the constants, before the functions and the main
+    // program's statements), and never runs it: a new object's fields are 0, "" and 0.0 all the same.
+
+    [Fact]
+    public void A_field_value_is_compiled_but_ignored()
+    {
+        Same("""
+            Type G
+            Field a% = 5
+            Field b$ = "hi"
+            Field c# = 1.5
+            Field d = 2 + 3, e = 7
+            Field f = 1, h, i$ = "x"
+            End Type
+            g.G = New G
+            Print g\a + " [" + g\b + "] " + g\c + " " + g\d + " " + g\e + " " + g\f + " " + g\h + " [" + g\i + "]"
+            """, "0 [] 0.0 0 0 0 0 []\n");
+        // Converted to the field's type (as a constant would be: "text" to an int is no error), and a command call is
+        // compiled, not run.
+        Same("Type G\nField a% = \"text\"\nField s$ = 3\nField f# = \"1.5\"\nField r = Rand(3)\nEnd Type\ng.G = New G\nPrint g\\a + \" [\" + g\\s + \"] \" + g\\f + \" \" + g\\r",
+            "0 [] 0.0 0\n");
+        // A constant declared anywhere may be used; Null and an object of the field's type are allowed.
+        Same("Type G\nField a = c * 2\nEnd Type\nConst c = 5\ng.G = New G\nPrint g\\a", "0\n");
+        Same("Type T\nField x\nEnd Type\nType G\nField p.T = Null\nField q.T = New T\nField f.G = First G\nEnd Type\ng.G = New G\nPrint (g\\p = Null)\nn = 0 : For t.T = Each T : n = n + 1 : Next : Print n",
+            "1\n0\n");
+    }
+
+    [Fact]
+    public void A_name_in_a_field_value_is_a_local_of_the_main_program_declared_before_its_statements()
+    {
+        // An unknown name declares a main-program int local, so the program's own uses of it see that local.
+        Same("Type G\nField a = zz\nEnd Type\ng.G = New G\nPrint g\\a\nzz = 4\nPrint zz", "0\n4\n");
+        SameCompileError("Type G\nField a = zz\nEnd Type\nzz$ = \"x\"\nPrint zz", "Variable type mismatch", 4, 1);
+        // Even a Global written above the Type comes too late: the Types are checked before any statement.
+        SameCompileError("Global k = 2\nType G\nField a = k\nEnd Type\nPrint k", "Duplicate variable name", 1, 1);
+    }
+
+    [Theory]
+    // The errors of the value are reported at the field's name.
+    [InlineData("Type G\nField a = f()\nEnd Type\nFunction f()\nReturn 3\nEnd Function", "Function 'f' not found", 2, 7)]
+    [InlineData("Type T\nField x\nEnd Type\nType G\nField p.T = 5\nEnd Type", "Illegal type conversion", 5, 7)]
+    [InlineData("Type T\nField x\nEnd Type\nType G\nField a = New T\nEnd Type", "Illegal type conversion", 5, 7)]
+    [InlineData("Type G\nField a = (1 / 0)\nEnd Type", "Division by zero", 2, 7)]
+    [InlineData("Type G\nField a = arr(1)\nEnd Type\nDim arr(3)", "Function 'arr' not found", 2, 7)]
+    [InlineData("Dim arr(3)\nType G\nField a = arr(1)\nEnd Type", "Array not found", 3, 7)]
+    // A Blitz array field takes no value, and the value is required after '='.
+    [InlineData("Type G\nField v[3] = 1\nEnd Type", "Expecting 'Field' or 'End Type'", 2, 12)]
+    [InlineData("Type G\nField a =\nEnd Type", "Expecting expression", 2, 10)]
+    [InlineData("Type G\nField a = 1 +\nEnd Type", "Expecting expression", 2, 14)]
+    public void Field_value_compile_errors(string source, string text, int line, int column) => SameCompileError(source, text, line, column);
+
+    /// <summary>The compile error, and with BOLT_ORACLE=1 the same text and position from real Blitz3D.</summary>
+    static void SameCompileError(string source, string text, int line, int column)
+    {
+        CompileError(source, text, line, column);
+        if (Environment.GetEnvironmentVariable("BOLT_ORACLE") != "1") return;
+        var e = Assert.Throws<Bolt.Blitz.Oracle.OracleException>(() => Bolt.Blitz.Oracle.Blitz3DOracle.Run(source));
+        Assert.EndsWith($":{line}:{column}:{line}:{column}:{text}", e.Message);
+    }
+
     // ----- compile errors (texts and positions from Blitz3D 1.98) -----
 
     [Theory]
