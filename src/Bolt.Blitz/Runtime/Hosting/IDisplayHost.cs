@@ -20,6 +20,9 @@ internal interface IDisplayHost
     /// <summary>Ends the open frame, if any.</summary>
     void EndFrame();
 
+    /// <summary>Sends the open frame's pending drawing to the GPU (before a texture it samples is changed).</summary>
+    void FlushFrame();
+
     /// <summary>Before a texture or render target is freed while the frame stays open: sends pending drawing and aims the
     /// frame away from any render target.</summary>
     void PrepareToFree();

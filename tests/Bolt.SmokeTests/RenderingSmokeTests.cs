@@ -327,8 +327,10 @@ public sealed class RenderingSmokeTests(GpuFixture fixture, ITestOutputHelper ou
         Diagnostics.Enabled = true;
         try
         {
-            // Wider than any driver's maximum texture size: OpenGL rejects it with INVALID_VALUE.
-            var ex = Assert.Throws<InvalidOperationException>(() => Texture.Create(1 << 17, 1));
+            // Wider than any driver's maximum texture size: OpenGL rejects it with INVALID_VALUE. Texture.Create refuses
+            // such a size itself (Texture.MaxSize), so this asks the device directly.
+            var ex = Assert.Throws<InvalidOperationException>(() => GraphicsDevice.Require().CreateTexture(
+                new Bolt.Graphics.Gpu.TextureDesc(1 << 17, 1, TextureFilter.Nearest, TextureWrap.Clamp), default));
             Assert.Contains("creating a texture", ex.Message);
             Assert.Contains("InvalidValue", ex.Message);
         }

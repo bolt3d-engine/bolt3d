@@ -126,6 +126,38 @@ public class TextureTests
     }
 
     [Fact]
+    public void LoadPixels_decodes_without_a_device_top_row_first()
+    {
+        GraphicsDevice.Set(null);
+        var pixels = Texture.LoadPixels(Asset("2x2.png"), out var width, out var height);
+        Assert.Equal((2, 2), (width, height));
+        Assert.Equal(new[] { new Color(255, 0, 0), new Color(0, 255, 0), new Color(0, 0, 255), new Color(255, 255, 255) }, pixels);
+    }
+
+    [Fact]
+    public void LoadPixels_reports_missing_and_corrupt_files_as_Load_does()
+    {
+        GraphicsDevice.Set(null);
+        Assert.Throws<FileNotFoundException>(() => Texture.LoadPixels("nope/missing.png", out _, out _));
+        var ex = Assert.Throws<InvalidDataException>(() => Texture.LoadPixels(Asset("corrupt.png"), out _, out _));
+        Assert.Contains("could be decoded", ex.Message);
+    }
+
+    [Fact]
+    public void MaxSize_is_the_devices_and_larger_textures_are_refused()
+    {
+        using var scope = new DeviceScope(out var fake);
+        fake.MaxTextureSize = 64;
+        Assert.Equal(64, Texture.MaxSize);
+        using (Texture.Create(64, 64)) { }
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => Texture.Create(65, 2));
+        Assert.Contains("64", ex.Message);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Texture.Create(2, 65));
+        Assert.Throws<ArgumentOutOfRangeException>(() => RenderTarget.Create(65, 65));
+        Assert.DoesNotContain(fake.Calls, c => c.StartsWith("CreateTexture 65") || c.StartsWith("CreateTexture 2x65"));
+    }
+
+    [Fact]
     public void Only_a_render_target_texture_is_bottom_up()
     {
         using var scope = new DeviceScope(out var fake);

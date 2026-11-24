@@ -78,8 +78,29 @@ public sealed class Texture : GraphicsResource
         }
     }
 
+    /// <summary>The largest width or height a texture (or render target) can have on this GPU.</summary>
+    public static int MaxSize
+    {
+        get
+        {
+            GraphicsDevice.CheckThread();
+            return GraphicsDevice.Require().MaxTextureSize;
+        }
+    }
+
     /// <summary>Loads a BMP, PNG or JPG file as RGBA.</summary>
     public static Texture Load(string path)
+    {
+        var pixels = LoadPixels(path, out var width, out var height);
+        return Create(width, height, pixels);
+    }
+
+    /// <summary>
+    /// Decodes a BMP, PNG or JPG file into pixels, top row first, without making a texture (no window needed): for
+    /// programs that work on the pixels first. Throws <see cref="FileNotFoundException"/> for a missing file and
+    /// <see cref="InvalidDataException"/> for one that cannot be decoded, as <see cref="Load"/> does.
+    /// </summary>
+    public static Color[] LoadPixels(string path, out int width, out int height)
     {
         ArgumentNullException.ThrowIfNull(path);
         var fullPath = Path.GetFullPath(path);
@@ -96,13 +117,15 @@ public sealed class Texture : GraphicsResource
         {
             throw new InvalidDataException(NotDecodable(path), e);
         }
-        if (image == null || image.Width < 1 || image.Height < 1 || image.Data == null)
+        if (image == null || image.Width < 1 || image.Height < 1 || image.Data == null
+            || (long)image.Data.Length < 4L * image.Width * image.Height)
             throw new InvalidDataException(NotDecodable(path));
 
-        GraphicsDevice.CheckThread();
-        var device = GraphicsDevice.Require();
-        var handle = device.CreateTexture(new TextureDesc(image.Width, image.Height, TextureFilter.Nearest, TextureWrap.Clamp), image.Data);
-        return new Texture(handle, image.Width, image.Height, TextureFilter.Nearest, TextureWrap.Clamp);
+        width = image.Width;
+        height = image.Height;
+        var pixels = new Color[width * height];
+        image.Data.AsSpan(0, pixels.Length * 4).CopyTo(MemoryMarshal.AsBytes(pixels.AsSpan()));
+        return pixels;
     }
 
     private static string NotDecodable(string path) => $"'{path}' is not a BMP, PNG or JPG image that could be decoded.";
@@ -112,9 +135,13 @@ public sealed class Texture : GraphicsResource
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        GraphicsDevice.CheckThread();
+        var max = GraphicsDevice.Require().MaxTextureSize;
+        if (width > max || height > max)
+            throw new ArgumentOutOfRangeException(width > max ? nameof(width) : nameof(height),
+                $"A {width}x{height} texture is larger than this GPU allows ({max} pixels a side). Use a smaller one.");
         if (pixels.Length != 0 && (long)pixels.Length != (long)width * height)
             throw new ArgumentException($"A {width}x{height} texture needs {(long)width * height} pixels but {pixels.Length} were given. Pass none or exactly width * height.", nameof(pixels));
-        GraphicsDevice.CheckThread();
         var device = GraphicsDevice.Require();
         var handle = device.CreateTexture(new TextureDesc(width, height, TextureFilter.Nearest, TextureWrap.Clamp),
             MemoryMarshal.AsBytes(pixels));

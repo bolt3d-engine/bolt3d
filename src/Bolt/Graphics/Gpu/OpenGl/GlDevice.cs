@@ -26,6 +26,11 @@ internal sealed partial class GlDevice : IGpuDevice
         _gl = gl;
     }
 
+    private int _maxTextureSize;
+
+    /// <summary>GL_MAX_TEXTURE_SIZE of the context, asked once.</summary>
+    public int MaxTextureSize => _maxTextureSize != 0 ? _maxTextureSize : _maxTextureSize = Math.Max(1, _gl.GetInteger(GetPName.MaxTextureSize));
+
     private ContextState Cur =>
         _current ?? throw new InvalidOperationException("No OpenGL context is current. Create a Window first.");
 

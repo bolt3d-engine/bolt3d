@@ -14,6 +14,10 @@ internal readonly record struct ClipRect(int Left, int Top, int Right, int Botto
     internal bool Contains(int x, int y) => x >= Left && x < Right && y >= Top && y < Bottom;
 }
 
+/// <summary>A blit after clipping: where it lands on the destination and the rectangle of the source it copies (same
+/// size).</summary>
+internal readonly record struct BlitRects(RasterRect Dest, RasterRect Source);
+
 /// <summary>Where a drawing command lands on a canvas: its origin and its viewport (gxCanvas origin_x/y and viewport).</summary>
 internal readonly record struct DrawArea(int OriginX, int OriginY, ClipRect Viewport);
 
@@ -209,6 +213,73 @@ internal static class Raster
     }
 
     /// <summary>The C++ Rect(x,y,w,h) constructor: right = x+w, bottom = y+h, wrapping.</summary>
+    /// <summary>gxCanvas::blit's rectangles: the source rectangle (srcX, srcY, width, height) of a canvas with handle
+    /// (srcHandleX, srcHandleY) and size srcWidth x srcHeight, drawn at (x, y) of a destination with <paramref name="dest"/>'s
+    /// origin and viewport. The top-left lands at x + origin - handle; the destination is cut to the viewport (moving the
+    /// source with it), then the source to the source's size (moving the destination with it). False when nothing is left.</summary>
+    internal static bool Blit(int x, int y, int srcX, int srcY, int width, int height, in DrawArea dest,
+        int srcHandleX, int srcHandleY, int srcWidth, int srcHeight, out BlitRects rects)
+    {
+        rects = default;
+        unchecked
+        {
+            x += dest.OriginX - srcHandleX;
+            y += dest.OriginY - srcHandleY;
+        }
+        var d = Make(x, y, width, height);
+        var s = Make(srcX, srcY, width, height);
+        if (!Clip(dest.Viewport, ref d, ref s) || !Clip(new ClipRect(0, 0, srcWidth, srcHeight), ref s, ref d))
+            return false;
+        rects = new BlitRects(new RasterRect(d.Left, d.Top, d.Width, d.Height), new RasterRect(s.Left, s.Top, s.Width, s.Height));
+        return true;
+    }
+
+    /// <summary>bbgraphics.cpp tile(): the positions, in the coordinates <see cref="Blit"/> takes, at which a
+    /// <paramref name="width"/> x <paramref name="height"/> frame with handle (handleX, handleY) is drawn to cover the
+    /// viewport of <paramref name="dest"/>, the pattern shifted by (x, y) with a positive modulo (so negative offsets
+    /// scroll the same way). Row by row, top to bottom, left to right.</summary>
+    internal static void Tile(int x, int y, in DrawArea dest, int handleX, int handleY, int width, int height,
+        List<(int X, int Y)> output)
+    {
+        if (width <= 0 || height <= 0 || dest.Viewport.IsEmpty)
+            return;
+        unchecked
+        {
+            var dx = dest.Viewport.Left - dest.OriginX + handleX;
+            var dy = dest.Viewport.Top - dest.OriginY + handleY;
+            x -= dx;
+            y -= dy;
+            dx += x >= 0 ? x % width : width - (-x % width);
+            dy += y >= 0 ? y % height : height - (-y % height);
+            int vpWidth = dest.Viewport.Width, vpHeight = dest.Viewport.Height;
+            for (long ty = -height; ty < vpHeight; ty += height)
+                for (long tx = -width; tx < vpWidth; tx += width)
+                    output.Add(((int)tx + dx, (int)ty + dy));
+        }
+    }
+
+    /// <summary>The static clip(viewport, d, s) of gxcanvas.cpp: like <see cref="Clip(in ClipRect, ref ClipRect)"/>, and
+    /// every edge moved on d moves the same edge of s by the same amount.</summary>
+    static bool Clip(in ClipRect viewport, ref ClipRect d, ref ClipRect s)
+    {
+        if (d.Right <= d.Left || d.Bottom <= d.Top || d.Left >= viewport.Right || d.Right <= viewport.Left ||
+            d.Top >= viewport.Bottom || d.Bottom <= viewport.Top)
+            return false;
+        unchecked
+        {
+            int dl = d.Left, dt = d.Top, dr = d.Right, db = d.Bottom;
+            int sl = s.Left, st = s.Top, sr = s.Right, sb = s.Bottom;
+            int delta;
+            if ((delta = viewport.Left - dl) > 0) { dl += delta; sl += delta; }
+            if ((delta = viewport.Right - dr) < 0) { dr += delta; sr += delta; }
+            if ((delta = viewport.Top - dt) > 0) { dt += delta; st += delta; }
+            if ((delta = viewport.Bottom - db) < 0) { db += delta; sb += delta; }
+            d = new ClipRect(dl, dt, dr, db);
+            s = new ClipRect(sl, st, sr, sb);
+        }
+        return true;
+    }
+
     static ClipRect Make(int x, int y, int width, int height) => unchecked(new(x, y, x + width, y + height));
 
     /// <summary>The static clip(viewport, d) of gxcanvas.cpp: false when d is empty or wholly outside, else d is cut to it.</summary>

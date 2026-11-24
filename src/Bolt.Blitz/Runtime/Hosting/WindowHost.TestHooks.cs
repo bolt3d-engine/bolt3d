@@ -48,4 +48,7 @@ public sealed partial class WindowHost
 
     /// <summary>The window, for tests.</summary>
     internal Window? OpenWindowForTests => window;
+
+    /// <summary>The frame open between two presents (null when none is), for counting its draw calls in tests.</summary>
+    internal Frame? OpenFrameForTests => frame;
 }

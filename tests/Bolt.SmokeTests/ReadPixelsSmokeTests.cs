@@ -32,6 +32,15 @@ public sealed class ReadPixelsSmokeTests(GpuFixture fixture)
     }
 
     [Fact]
+    public void The_gpu_reports_its_texture_size_limit_and_larger_textures_are_refused() => Gpu(() =>
+    {
+        _ = w;
+        var max = Texture.MaxSize;
+        Assert.InRange(max, 2048, 1 << 20);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Texture.Create(max + 1, 1));
+    });
+
+    [Fact]
     public void Render_target_read_is_upright() => Gpu(() =>
     {
         using var rt = RenderTarget.Create(64, 64);

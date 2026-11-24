@@ -41,9 +41,14 @@ internal sealed class BlitzCanvas : IDisposable
     /// <summary>The origin and viewport, as the rasteriser takes them.</summary>
     internal DrawArea Area => new(OriginX, OriginY, Viewport);
 
-    /// <summary>The mask colour, $RRGGBB (gxCanvas mask_surf): ReadPixel answers it outside the viewport. Black until
-    /// images set it.</summary>
+    /// <summary>The mask colour, $RRGGBB (gxCanvas mask_surf): ReadPixel answers it outside the viewport. Black for the
+    /// display; an image frame's canvas follows the image's (MaskImage).</summary>
     internal int MaskColor { get; set; }
+
+    /// <summary>The handle (gxCanvas handle_x/y): zero for the display; an image frame's canvas follows the image's
+    /// (HandleImage). Blits from this canvas land moved up and left by it (GrabImage from an image buffer, CopyRect).</summary>
+    internal int HandleX { get; set; }
+    internal int HandleY { get; set; }
 
     internal bool IsDisposed => disposed || Surface.IsDisposed;
 
@@ -81,25 +86,61 @@ internal sealed class BlitzCanvas : IDisposable
 /// before the next GPU drawing into the surface, before it is presented, and before anything samples its texture
 /// (<see cref="SyncGpu"/>).</item>
 /// </list>
-/// <see cref="Readbacks"/> and <see cref="Uploads"/> count the transfers (for tests and measurements).</summary>
+/// A surface made over pixels (<see cref="BlitzSurface(int, int, Color[])"/>, an image frame used as a buffer) starts with
+/// only the CPU copy; its render target is made the first time GPU drawing or sampling needs it.
+/// <see cref="Readbacks"/> and <see cref="Uploads"/> count the transfers (for tests and measurements); <see cref="Version"/>
+/// changes whenever the pixels may have.</summary>
 internal sealed class BlitzSurface : IDisposable
 {
     Color[]? shadow;
+    RenderTarget? target;
     bool cpuValid;              // the shadow holds the surface's pixels
     bool gpuValid = true;       // the target holds them
     int dirtyTop, dirtyBottom;  // rows of the shadow newer than the target, [top, bottom), while !gpuValid
 
     internal BlitzSurface(int width, int height)
     {
-        Target = RenderTarget.Create(width, height);
+        target = RenderTarget.Create(width, height);
         Width = width;
         Height = height;
     }
 
-    internal RenderTarget Target { get; private set; }
+    /// <summary>A surface over <paramref name="pixels"/> (width x height, top row first), which becomes its CPU copy and
+    /// stays the same array for the surface's life (an image frame shares it). No render target is made until GPU drawing
+    /// into the surface, or a use of <see cref="Target"/>, needs one; it is then filled from the CPU copy.</summary>
+    internal BlitzSurface(int width, int height, Color[] pixels)
+    {
+        if (pixels.Length != width * height)
+            throw new ArgumentException("The pixels must be width * height.", nameof(pixels));
+        Width = width;
+        Height = height;
+        shadow = pixels;
+        cpuValid = true;
+        gpuValid = false;
+        (dirtyTop, dirtyBottom) = (0, height);
+    }
+
+    /// <summary>The render target, made (and filled from the CPU copy) if the surface has none yet.</summary>
+    internal RenderTarget Target
+    {
+        get
+        {
+            if (target is null)
+                SyncGpu();
+            return target!;
+        }
+    }
+
+    /// <summary>True once the surface has a render target.</summary>
+    internal bool HasTarget => target is not null;
+
     internal int Width { get; }
     internal int Height { get; }
     internal bool IsDisposed { get; private set; }
+
+    /// <summary>Changes every time the pixels may change (GPU drawing, a CPU write, a swap): a cache of the pixels is
+    /// current while this equals the value it was made at.</summary>
+    internal int Version { get; private set; }
 
     /// <summary>True while the CPU copy holds the pixels: pixel writes and small shapes can then go straight into it.</summary>
     internal bool CpuValid => cpuValid;
@@ -126,6 +167,7 @@ internal sealed class BlitzSurface : IDisposable
     internal Span<Color> WritePixels(int top, int bottom)
     {
         EnsureCpu();
+        Version++;
         if (gpuValid)
         {
             gpuValid = false;
@@ -144,6 +186,7 @@ internal sealed class BlitzSurface : IDisposable
     {
         SyncGpu();
         cpuValid = false;
+        Version++;
     }
 
     /// <summary>Makes the target hold the pixels (uploads the rows written on the CPU), keeping the CPU copy valid:
@@ -152,10 +195,11 @@ internal sealed class BlitzSurface : IDisposable
     {
         if (gpuValid)
             return;
+        target ??= RenderTarget.Create(Width, Height);
         var rows = dirtyBottom - dirtyTop;
         if (rows > 0)
         {
-            Target.Texture.SetPixels(0, dirtyTop, Width, rows, shadow.AsSpan(dirtyTop * Width, rows * Width));
+            target.Texture.SetPixels(0, dirtyTop, Width, rows, shadow.AsSpan(dirtyTop * Width, rows * Width));
             Uploads++;
         }
         gpuValid = true;
@@ -170,8 +214,9 @@ internal sealed class BlitzSurface : IDisposable
             throw new ArgumentException("The replacement target must have the surface's size.", nameof(replacement));
         SyncGpu();
         cpuValid = false;
+        Version++;
         var old = Target;
-        Target = replacement;
+        target = replacement;
         return old;
     }
 
@@ -191,6 +236,6 @@ internal sealed class BlitzSurface : IDisposable
             return;
         IsDisposed = true;
         shadow = null;
-        Target.Dispose();
+        target?.Dispose();
     }
 }

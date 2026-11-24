@@ -11,6 +11,9 @@ internal sealed class FakeGpuDevice : IGpuDevice
     private int _nextId = 1;
 
     public List<string> Calls { get; } = new();
+
+    /// <summary>What the device reports as its largest texture side; settable for tests.</summary>
+    public int MaxTextureSize { get; set; } = 16384;
     public Dictionary<int, byte[]> BufferData { get; } = new();
     public byte[] LastTexturePixels { get; private set; } = Array.Empty<byte>();
     public Dictionary<(int shader, string name), float[]> Uniforms { get; } = new();

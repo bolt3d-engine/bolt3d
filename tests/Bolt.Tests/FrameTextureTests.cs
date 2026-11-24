@@ -50,6 +50,41 @@ public class FrameTextureTests : IDisposable
     }
 
     [Fact]
+    public void Counters_report_draw_calls_and_quads_since_the_frame_began()
+    {
+        using var t = Texture.Create(4, 4);
+        for (var i = 0; i < 100; i++)
+            f.DrawTexture(t, new Rect(0, 0, 2, 2), new Rect(i, 0, 2, 2));
+        Assert.Equal((0, 100), (f.DrawCalls, f.QuadsDrawn));   // nothing sent yet
+        f.Flush();
+        Assert.Equal((1, 100), (f.DrawCalls, f.QuadsDrawn));   // one batch: same texture, blend and scissor
+        f.DrawRectangle(new Rect(0, 0, 1, 1), Color.Red);
+        f.DrawTexture(t, Vector2.Zero);
+        f.Blend = BlendMode.None;
+        f.DrawTexture(t, Vector2.Zero);
+        f.Flush();
+        Assert.Equal((4, 103), (f.DrawCalls, f.QuadsDrawn));   // white texture, t, t with another blend
+        f.DrawTriangle(Vector2.Zero, Vector2.One, Vector2.UnitX, Color.Red);   // a triangle is not a quad
+        f.Flush();
+        Assert.Equal((5, 103), (f.DrawCalls, f.QuadsDrawn));
+
+        f.Dispose();
+        f.Begin(100, 100, null);
+        Assert.Equal((0, 0), (f.DrawCalls, f.QuadsDrawn));     // a new frame starts at zero
+    }
+
+    [Fact]
+    public void A_raw_draw_counts_as_one_draw_call()
+    {
+        using var g = Geometry.Create<Vector3>(new VertexLayout(new VertexElement("aPosition", VertexFormat.Float3)),
+            new Vector3[3], new uint[] { 0, 1, 2 });
+        using var s = Shader.Create("v", "f");
+        f.DrawRectangle(new Rect(0, 0, 1, 1), Color.Red);
+        f.Draw(g, s, new RenderState());
+        Assert.Equal((2, 1), (f.DrawCalls, f.QuadsDrawn));   // the pending rectangle's batch, then the raw draw
+    }
+
+    [Fact]
     public void Render_target_texture_is_sampled_with_v_flipped()
     {
         // A render target's texture is stored bottom-up, so its top row is at v = 1.

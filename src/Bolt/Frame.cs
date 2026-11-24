@@ -21,6 +21,8 @@ public sealed class Frame : IDisposable
     private Rect? _viewport;
     private RenderTarget? _target;
     private bool _disposed;
+    private long _drawCallsAtBegin, _quadsAtBegin;
+    private int _rawDraws;
 
     internal Frame(IGpuDevice device, Batcher batcher, Action onEnd)
     {
@@ -94,6 +96,20 @@ public sealed class Frame : IDisposable
 
     private bool IsEmpty => Width <= 0 || Height <= 0;
 
+    /// <summary>
+    /// GPU draw calls this frame has sent since it began: one per batch of 2D drawing (consecutive shapes, textures and
+    /// text that share a texture, blend mode and scissor form one batch; a full batch buffer also starts a new one), plus
+    /// one per <see cref="Draw"/> call. Drawing still pending in the current batch is not counted until it is sent
+    /// (<see cref="Flush"/>, a target or state change, or the end of the frame). For measuring how well drawing batches.
+    /// </summary>
+    public int DrawCalls => (int)(_batcher.DrawCallsSent - _drawCallsAtBegin) + _rawDraws;
+
+    /// <summary>
+    /// Quads this frame has queued since it began: each rectangle fill, texture draw and glyph is one; triangles, ovals and
+    /// lines drawn as triangles are not counted. Counted when queued, so pending drawing is included.
+    /// </summary>
+    public int QuadsDrawn => (int)(_batcher.QuadsAdded - _quadsAtBegin);
+
     internal void Begin(int width, int height, Color? clear)
     {
         GraphicsDevice.CheckThread();
@@ -101,6 +117,9 @@ public sealed class Frame : IDisposable
         _blend = BlendMode.Alpha;
         _scissor = null;
         _viewport = null;
+        _drawCallsAtBegin = _batcher.DrawCallsSent;
+        _quadsAtBegin = _batcher.QuadsAdded;
+        _rawDraws = 0;
         BindTarget(null);
         _windowWidth = Width = Math.Max(0, width);
         _windowHeight = Height = Math.Max(0, height);
@@ -334,6 +353,7 @@ public sealed class Frame : IDisposable
         for (int i = 0; i < textures.Length; i++) call.Textures[i] = textures[i].Handle;
         _batcher.Flush();
         _device.Draw(call);
+        _rawDraws++;
     }
 
     /// <summary>Reads one pixel of the current target (top-left origin). Flushes first.</summary>

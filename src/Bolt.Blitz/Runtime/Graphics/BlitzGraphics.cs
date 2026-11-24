@@ -402,6 +402,71 @@ public sealed class BlitzGraphics : IDisposable
         copy.Dispose();
     }
 
+    // ----- images -----
+
+    /// <summary>AutoMidHandle: images made from now on get a mid handle. Set at the start of the run only; Graphics keeps it.</summary>
+    internal bool AutoMidHandle { get; set; }
+
+    /// <summary>Image quads sent by <see cref="DrawImage"/> (for measurements).</summary>
+    internal long ImageQuads { get; private set; }
+
+    /// <summary>Gives an image frame's canvas a buffer handle (ImageBuffer).</summary>
+    internal int AddBuffer(BlitzCanvas canvas) => runtime.Handles.Add(canvas);
+
+    /// <summary>Forgets a buffer handle of a freed image frame; SetBuffer of it then raises "Buffer does not exist".</summary>
+    internal void ForgetBuffer(int handle) => runtime.Handles.Remove(handle);
+
+    /// <summary>Sends the open frame's pending drawing to the GPU, before a texture it may sample changes.</summary>
+    internal void FlushDrawing() => host.FlushFrame();
+
+    /// <summary>THE way image pixels reach a canvas: every DrawImage, DrawBlock, DrawImageRect, DrawBlockRect, TileImage and
+    /// TileBlock goes through here (gxCanvas::blit with an image frame as the source), so a smarter batcher or an atlas can
+    /// replace this one method. The sub-rectangle (srcX, srcY, width, height) of the frame lands with its top-left at
+    /// (x, y) plus the canvas's origin minus the image's handle; it is clipped on the CPU against the canvas's viewport and
+    /// the frame (no scissor), and drawn as one textured quad from the image's single texture: alpha-blended for a masked
+    /// draw (the mask is baked into the texture's alpha), blending off for a solid one. Draw order is kept: the quad goes
+    /// into the open frame's batch after whatever was drawn before it.</summary>
+    internal void DrawImage(BlitzCanvas canvas, BlitzImage image, int frame, int x, int y, int srcX, int srcY, int width,
+        int height, bool solid)
+    {
+        if (!Raster.Blit(x, y, srcX, srcY, width, height, canvas.Area, image.HandleX, image.HandleY, image.Width,
+                image.Height, out var r))
+            return;
+        var texture = image.Prepare(frame, out var tx, out var ty);
+        var f = DrawInto(canvas);
+        f.Blend = solid ? BlendMode.None : BlendMode.Alpha;
+        f.DrawTexture(texture, new Rect(tx + r.Source.X, ty + r.Source.Y, r.Source.Width, r.Source.Height),
+            new Rect(r.Dest.X, r.Dest.Y, r.Dest.Width, r.Dest.Height));
+        ImageQuads++;
+    }
+
+    /// <summary>A solid copy of pixels between canvases (gxCanvas::blit with solid=true and a canvas source; GrabImage
+    /// now, CopyRect later), rectangles already clipped by <see cref="Raster.Blit"/>. On the CPU when both canvases' CPU
+    /// copies are valid or source and destination share pixels (through a temporary copy, so overlaps are right);
+    /// otherwise one quad on the GPU sampling the source's render target.</summary>
+    internal void CopyPixels(BlitzCanvas source, BlitzCanvas dest, in BlitRects r)
+    {
+        int w = r.Dest.Width, h = r.Dest.Height;
+        var sameSurface = ReferenceEquals(source.Surface, dest.Surface);
+        if (sameSurface || (source.CpuValid && dest.CpuValid))
+        {
+            var from = source.Pixels;
+            var copy = new Color[w * h];
+            for (var row = 0; row < h; row++)
+                from.Slice((r.Source.Y + row) * source.Width + r.Source.X, w).CopyTo(copy.AsSpan(row * w, w));
+            var to = dest.WritePixels(r.Dest.Y, r.Dest.Y + h);
+            for (var row = 0; row < h; row++)
+                copy.AsSpan(row * w, w).CopyTo(to.Slice((r.Dest.Y + row) * dest.Width + r.Dest.X, w));
+            if (IsDisplay(dest))
+                IsDirty = true;
+            return;
+        }
+        source.SyncGpu();
+        var f = DrawInto(dest);
+        f.Blend = BlendMode.None;
+        f.DrawTexture(source.Target.Texture, new Rect(r.Source.X, r.Source.Y, w, h), new Rect(r.Dest.X, r.Dest.Y, w, h));
+    }
+
     /// <summary>Fills a rectangle of the display with an opaque colour (Input's block cursor).</summary>
     internal void FillDisplay(int x, int y, int width, int height, int rgb)
     {

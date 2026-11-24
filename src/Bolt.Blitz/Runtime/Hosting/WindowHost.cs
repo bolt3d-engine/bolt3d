@@ -393,6 +393,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     Frame IDisplayHost.FrameFor(RenderTarget? target) => FrameFor(target);
     void IDisplayHost.EndFrame() => EndFrame();
     void IDisplayHost.PrepareToFree() => PrepareToFree();
+    void IDisplayHost.FlushFrame() => frame?.Flush();
     void IDisplayHost.PresentDisplay(RenderTarget display) => PresentDisplay(display);
     void IDisplayHost.Pump() => Pump();
     void IDisplayHost.WaitForTick() => WaitForTick();

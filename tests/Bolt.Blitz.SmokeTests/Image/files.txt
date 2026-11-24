@@ -1,0 +1,23 @@
+pattern.bmp 7x5 0,0
+strip.bmp 24x5 0,0
+sheet.bmp 20x10 0,0
+alpha.png 4x2 0,0
+photo.jpg 16x16 0,0
+corrupt.bmp 0
+empty.png 0
+huge.bmp 0
+missing.bmp 0
+missing.bmp 0
+empty name 0
+anim of missing 0
+anim of corrupt 0
+anim of missing, zero cells 0
+rrggbbm
+r..g.bm
+y.mm.cc
+oo.##.o
+mmmccyy
+
+rgb#......rgb#
+.(00123456)yc.......(00123456)yc
+
