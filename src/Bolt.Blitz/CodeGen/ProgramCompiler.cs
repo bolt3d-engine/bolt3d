@@ -24,6 +24,11 @@ static class ProgramCompiler
         var body = new List<Expression>(Initialise(main));
         body.AddRange(bound.Main);
         body.Add(MainReturn(main));
+        if (main.PauseBlock() is { } pause)
+        {
+            var end = Ex.Label("end");
+            body.AddRange([Ex.Goto(end), pause, Ex.Label(end)]);
+        }
         var lambda = Ex.Lambda<Action>(Ex.Block(typeof(void), main.LambdaVariables, body), "blitz_main", []);
         var compiled = lambda.Compile();
 
@@ -53,6 +58,7 @@ static class ProgramCompiler
         var (enter, leave) = scope.FunctionFrame();
         var body = new List<Expression>(Initialise(scope)) { enter };
         body.AddRange(function.Body);
+        if (scope.PauseBlock() is { } pause) body.AddRange([Ex.Goto(scope.ReturnLabel), pause]);
         body.Add(leave);
         var delegateType = storage.Function(function.Symbol).Type;
         var lambda = Ex.Lambda(delegateType, Ex.Block(leave.Type, scope.LambdaVariables, body), "blitz_" + function.Symbol.Name,

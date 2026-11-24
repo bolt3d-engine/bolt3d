@@ -16,6 +16,9 @@ internal sealed partial class Context
     ParameterExpression? resultVariable;
     readonly ParameterExpression? callerStatement;
 
+    /// <summary>Where Return jumps: the function's end (function scopes only).</summary>
+    internal LabelTarget ReturnLabel => returnLabel ?? throw new InvalidOperationException("internal: not a compiled function scope");
+
     ParameterExpression? ResultVariable =>
         Function is null ? null : resultVariable ??= Zeroed(Temporary(ClrType(Normalize(Function.ReturnTag))));
 
@@ -90,11 +93,40 @@ internal sealed partial class Context
         return program.debug && check ? Ex.Block(typeof(void), store, PauseCheck()) : store;
     }
 
-    /// <summary>Debug mode's check after each statement id store: a volatile read through a helper; only when a pause is
-    /// requested and this statement is one to stop at are the scope's locals boxed into an array and the handler called
-    /// (see <see cref="DebugState"/>).</summary>
-    Ex PauseCheck() =>
-        Ex.IfThen(Ex.AndAlso(Ex.Call(DebugState.PauseRequestedMethod), Ex.Call(DebugState.PausingMethod)), PauseCall());
+    // Per scope, debug mode: where each pause check resumes, by number, the variable holding the number of the check that
+    // jumped to the pause block, and the pause block's label.
+    readonly List<LabelTarget> resumeSites = [];
+    ParameterExpression? resumeVariable;
+    readonly LabelTarget pauseLabel = Ex.Label("pause");
+
+    /// <summary>Debug mode's check after each statement id store: a volatile read through a helper
+    /// (<see cref="DebugState.PauseRequested"/>); only when a pause is requested does it jump to the scope's one pause
+    /// block (<see cref="PauseBlock"/>), noting where to resume. The check itself is small and has no locals array, so code
+    /// size grows with the statements only, not with statements times locals.</summary>
+    Ex PauseCheck()
+    {
+        var number = resumeSites.Count;
+        var site = Ex.Label("resume" + number);
+        resumeSites.Add(site);
+        resumeVariable ??= Temporary(typeof(int));
+        return Ex.Block(typeof(void),
+            Ex.IfThen(Ex.Call(DebugState.PauseRequestedMethod), Ex.Block(typeof(void), Ex.Assign(resumeVariable, Ex.Constant(number)), Ex.Goto(pauseLabel))),
+            Ex.Label(site));
+    }
+
+    /// <summary>The scope's pause block, placed where control never falls into it, or null when the scope has no pause
+    /// check (release mode). It asks <see cref="DebugState.Pausing"/> whether to stop here; if so it boxes the scope's
+    /// locals once and calls the debugger; then it jumps back to the check it came from (as the main program's Return
+    /// jumps to a Gosub's return site).</summary>
+    internal Ex? PauseBlock()
+    {
+        if (resumeVariable is null) return null;
+        var cases = resumeSites.Select((site, number) => Ex.SwitchCase(Ex.Goto(site), Ex.Constant(number))).ToArray();
+        return Ex.Block(typeof(void),
+            Ex.Label(pauseLabel),
+            Ex.IfThen(Ex.Call(DebugState.PausingMethod), PauseCall()),
+            Ex.Switch(resumeVariable, Ex.Empty(), cases));
+    }
 
     Ex PauseCall() => Ex.Call(DebugState.PauseMethod, new LocalsSnapshot(this), Ex.Constant(scopeIndex));
 
