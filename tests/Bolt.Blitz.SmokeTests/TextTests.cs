@@ -258,7 +258,7 @@ public sealed class TextTests(ITestOutputHelper log)
 
     /// <summary>Text centred both ways with the default font: x minus half the width, y minus half the height (integer
     /// division), with origin and viewport; pixel for pixel as Blitz3D.</summary>
-    [FontsFact("Arial")]
+    [Fact]
     public void Text_centres_and_draws_the_default_font_exactly()
     {
         Expect("textcentre", Program("""
@@ -592,7 +592,7 @@ public sealed class TextTests(ITestOutputHelper log)
     // ----- speed -----
 
     /// <summary>5,000 Prints on a full 400x300 screen: each scrolls on the GPU (no readback), measured.</summary>
-    [FontsFact("Arial")]
+    [Fact]
     public void Printing_on_a_full_screen_is_fast_and_reads_nothing_back()
     {
         var (_, output) = GraphicsRun.Run("""

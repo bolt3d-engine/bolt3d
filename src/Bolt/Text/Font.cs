@@ -399,7 +399,7 @@ public sealed class Font : GraphicsResource
             }
             atlasH = y + rowH + 1;
             if ((atlasH <= atlasW && all.All(b => b.W + 2 <= atlasW)) || atlasW >= limit) break;
-            atlasW *= 2;
+            atlasW = Math.Min(atlasW * 2, limit);   // a limit that is not a power of two is reached exactly, never passed
         }
         if (atlasH > limit || all.Any(b => b.W + 2 > atlasW)) throw new InvalidDataException(tooLarge);
 

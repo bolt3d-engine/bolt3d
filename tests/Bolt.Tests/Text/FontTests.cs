@@ -199,6 +199,17 @@ public class FontTests : IDisposable
         Assert.Contains("smaller", ex.Message);
     }
 
+    [Theory]
+    [InlineData(12)]
+    [InlineData(16)]
+    public void The_atlas_widens_to_a_limit_that_is_not_a_power_of_two_and_not_past_it(int size)
+    {
+        _fake.MaxTextureSize = 200;   // 128 doubles to 256: the width is clamped to 200 instead
+        using var font = Font.Load(Asset("any.ttf"), size);
+        Assert.Equal(200, font.Atlas.Width);
+        Assert.True(font.Atlas.Height <= 200, $"{font.Atlas.Height}");
+    }
+
     [Fact]
     public void Load_system_returns_null_for_a_font_that_cannot_be_packed()
     {

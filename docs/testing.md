@@ -23,7 +23,8 @@ one at a time. While they run:
   reaches the test window as well as the injected input, and can change what a test reads;
 - a window may take the focus for a moment.
 
-Tests that move the real mouse pointer (`MoveMouse`) take it from whoever uses the machine; they run only with
+Tests that move the real mouse pointer (`MoveMouse`) take it from whoever uses the machine, and tests that post key
+messages to a test window press keys on it; both run only with
 `BOLT_INPUT_TESTS=1`.
 
 Some tests skip themselves, with the reason in the test output, when what they need is not there: the corpus (the
@@ -39,7 +40,7 @@ tutorials), real Blitz3D (the bundled examples, the oracle), a font such as Aria
 | `BOLT_RELEASE=1` | Compile every conformance program in release mode (shows debug mode changes no output) |
 | `BOLT_CORPUS_DIR` | The unpacked Blitz3D repository, instead of the copy fetched into `%LOCALAPPDATA%/Bolt/corpus` |
 | `BOLT_PERF_TESTS=1` | Run the speed measurements and wall-clock limits, which are skipped otherwise (other load on the machine can fail them) |
-| `BOLT_INPUT_TESTS=1` | Run the tests that move the real mouse pointer |
+| `BOLT_INPUT_TESTS=1` | Run the tests that move the real mouse pointer or post key messages to a test window |
 | `BOLT_WRITE_CORPUS_REPORT=1` | Rewrite the reports in `docs/reports/` (`dotnet test tests/Bolt.Blitz.Tests`) |
 | `BOLT_WRITE_COMMAND_TABLE=1` | Regenerate `src/Bolt.Blitz/Commands/blitz3d-commands.txt` from the corpus |
 | `BOLT_TRACE=1` | The `bolt` tool prints the full .NET stack trace of an internal error |

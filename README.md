@@ -96,7 +96,7 @@ the tests run on Bolt alone, against outputs recorded from Blitz3D.
 | `BOLT_WRITE_CORPUS_REPORT=1` | Rewrite the reports in `docs/reports/` (`dotnet test tests/Bolt.Blitz.Tests`) |
 | `BOLT_WRITE_COMMAND_TABLE=1` | Regenerate `src/Bolt.Blitz/Commands/blitz3d-commands.txt` from the corpus |
 | `BOLT_PERF_TESTS=1` | Run the speed measurements and wall-clock limits, which are skipped otherwise |
-| `BOLT_INPUT_TESTS=1` | Run the tests that move the real mouse pointer |
+| `BOLT_INPUT_TESTS=1` | Run the tests that move the real mouse pointer or post key messages to a test window |
 | `BOLT_TRACE=1` | The `bolt` tool prints the full stack trace of an internal error |
 
 The oracle only ever ends processes it started itself, restores Windows font smoothing after a graphics program, and
