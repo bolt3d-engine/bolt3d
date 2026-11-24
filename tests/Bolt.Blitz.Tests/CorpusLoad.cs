@@ -5,7 +5,7 @@ namespace Bolt.Blitz.Tests;
 
 /// <summary>The bundled programs, each loaded (read, parsed, Includes spliced in) at most once per test run and shared by
 /// every corpus test: the parse and bind test, the compile test and the reports. A load that fails keeps its exception.</summary>
-public static class CorpusLoad
+internal static class CorpusLoad
 {
     /// <summary>What loading <see cref="File"/> gave: the program or the error, and how long the (first) load took.</summary>
     public sealed record Entry(string File, ParsedProgram? Program, Exception? Error, double LoadMs);
