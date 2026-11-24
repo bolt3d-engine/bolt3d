@@ -229,6 +229,98 @@ public class ConsoleDebuggerTests
         Assert.Equal("w$ = array of 2: [\"a\", \"\"]\n", Print("Dim w$(1)\nw(0) = \"a\"", "w"));
     }
 
+    [Fact]
+    public void P_finds_variables_named_like_debugger_commands()
+    {
+        Assert.Equal("c% = 3\n", Print("c = 3\ns = 4", "c"));
+        Assert.Equal("s% = 4\n", Print("c = 3\ns = 4", "s"));
+    }
+
+    // ----- what values look like: control characters, long values -----
+
+    [Fact]
+    public void Control_characters_in_a_string_are_escaped()
+    {
+        Assert.Equal("s$ = \"a\\nb\\r\\tc\\x1B[31m\\x7F\"\n",
+            Print("s$ = \"a\" + Chr(10) + \"b\" + Chr(13) + Chr(9) + \"c\" + Chr(27) + \"[31m\" + Chr(127)", "s"));
+    }
+
+    [Fact]
+    public void A_string_over_200_characters_is_cut_with_a_note_of_its_length()
+    {
+        var shown = new string('x', 200);
+        Assert.Equal($"s$ = \"{shown}\"... (500 characters, first 200 shown)\n", Print("s$ = String$(\"x\", 500)", "s"));
+    }
+
+    [Fact]
+    public void A_string_of_exactly_200_characters_is_whole()
+    {
+        Assert.Equal($"s$ = \"{new string('x', 200)}\"\n", Print("s$ = String$(\"x\", 200)", "s"));
+    }
+
+    [Fact]
+    public void Control_characters_in_array_elements_and_object_fields_are_escaped()
+    {
+        Assert.Equal("w$ = array of 2: [\"a\\r\", \"\\x1B\"]\n", Print("Dim w$(1)\nw(0) = \"a\" + Chr(13)\nw(1) = Chr(27)", "w"));
+        const string declarations = "Type T\n Field s$\nEnd Type\no.T = New T\no\\s = \"x\" + Chr(10) + \"y\" + Chr(27)";
+        Assert.Equal("o.t = [\"x\\ny\\x1B\"]\n", Print(declarations, "o"));
+    }
+
+    [Fact]
+    public void A_long_string_element_of_an_array_is_cut()
+    {
+        var text = Print("Dim w$(1)\nw(0) = String$(\"x\", 300)", "w");
+        Assert.Contains(new string('x', 200) + "\"... (300 characters, first 200 shown)", text);
+        Assert.DoesNotContain(new string('x', 201), text);
+    }
+
+    [Fact]
+    public void A_whole_array_line_is_capped_at_2000_characters()
+    {
+        var text = Print("Dim w$(15)\nFor i = 0 To 15 : w(i) = String$(\"y\", 200) : Next", "w");
+        Assert.Contains("characters, first 2000 shown)", text);
+        Assert.InRange(text.Length, 2000, 2200);
+    }
+
+    [Fact]
+    public void An_objects_text_is_capped_at_2000_characters_and_escaped()
+    {
+        const string declarations = "Type T\n Field s$\nEnd Type\no.T = New T\no\\s = String$(\"z\", 5000) + Chr(10)";
+        var text = Print(declarations, "o");
+        Assert.StartsWith("o.t = [\"zzz", text);
+        Assert.Contains("characters, first 2000 shown)", text);
+        Assert.InRange(text.Length, 2000, 2200);
+    }
+
+    [Fact]
+    public void L_escapes_and_cuts_strings_too()
+    {
+        var transcript = Transcript("s$ = \"a\" + Chr(10) + String$(\"x\", 300)\nStop", "l\nc\n");
+        Assert.Contains("  s$ = \"a\\nxxx", transcript);
+        Assert.Contains("(302 characters, first 200 shown)", transcript);
+    }
+
+    [Fact]
+    public void Step_then_an_empty_line_steps_into_a_function_where_o_would_not()
+    {
+        var transcript = Transcript("Stop\nF()\nFunction F()\n Print 1\nEnd Function", "s\n\nc\n");
+        Assert.Contains("m.bb(4)", transcript);
+    }
+
+    [Fact]
+    public void L_with_no_locals_lists_the_globals()
+    {
+        Assert.Equal("m.bb(2)\n  Stop\n> locals:\n  (none)\nglobals:\n  g% = 1\n> ", Transcript("Global g = 1\nStop", "l\nc\n"));
+    }
+
+    [Fact]
+    public void PauseCount_counts_the_pauses()
+    {
+        var debugger = new ConsoleDebugger(new StringReader("c\nc\n"), new StringWriter(), _ => null);
+        BlitzProgram.LoadFromText(BlitzRun.File, "Stop\nStop", new BlitzRunOptions { Host = new TestHost(), Debugger = debugger }).Run();
+        Assert.Equal(2, debugger.PauseCount);
+    }
+
     // ----- l -----
 
     [Fact]

@@ -20,13 +20,15 @@ public sealed class BoltCliTests : IDisposable
 
     sealed record Result(int Exit, string Out, string Err, TestHost? Host, BlitzRunOptions? Options);
 
-    static Result Run(string stdin, params string[] args)
+    static Result Run(string stdin, params string[] args) => RunWith(stdin, null, null, args);
+
+    static Result RunWith(string stdin, Func<BlitzRunOptions, IBlitzHost?>? factory, Func<string, string?>? environment, params string[] args)
     {
         var stdout = new StringWriter { NewLine = "\n" };
         var stderr = new StringWriter { NewLine = "\n" };
         TestHost? host = null;
         BlitzRunOptions? seen = null;
-        var exit = BoltCli.Run(args, new StringReader(stdin), stdout, stderr, options => { seen = options; return host = new TestHost(); });
+        var exit = BoltCli.Run(args, new StringReader(stdin), stdout, stderr, factory ?? (options => { seen = options; return host = new TestHost(); }), environment);
         return new Result(exit, stdout.ToString(), stderr.ToString(), host, seen);
     }
 
@@ -185,6 +187,36 @@ public sealed class BoltCliTests : IDisposable
         var r = Run("");
         Assert.Equal(64, r.Exit);
         Assert.Contains("Usage:", r.Err);
+    }
+
+    [Fact]
+    public void An_internal_error_is_one_line_with_a_hint_and_exit_code_70()
+    {
+        var file = Write("ok.bb", "Print 1");
+        var r = RunWith("", _ => throw new InvalidOperationException("boom"), _ => null, "run", file);
+        Assert.Equal(70, r.Exit);
+        Assert.Equal("bolt: internal error: InvalidOperationException: boom\nSet the environment variable BOLT_TRACE=1 to see the stack trace.\n", r.Err);
+    }
+
+    [Fact]
+    public void An_internal_error_shows_the_trace_when_BOLT_TRACE_is_1()
+    {
+        var file = Write("ok.bb", "Print 1");
+        var r = RunWith("", _ => throw new InvalidOperationException("boom"), name => name == "BOLT_TRACE" ? "1" : null, "run", file);
+        Assert.Equal(70, r.Exit);
+        Assert.StartsWith("bolt: internal error: InvalidOperationException: boom\n", r.Err);
+        Assert.Contains("System.InvalidOperationException: boom", r.Err);
+        Assert.Contains("   at ", r.Err);
+        Assert.DoesNotContain("Set the environment variable", r.Err);
+    }
+
+    [Fact]
+    public void An_exception_while_loading_is_handled_as_well_and_prints_no_trace()
+    {
+        // A folder where a file is expected: the tool says it is not found.
+        var r = RunWith("", null, _ => null, "run", dir);
+        Assert.NotEqual(0, r.Exit);
+        Assert.DoesNotContain("   at ", r.Err);
     }
 
     [Fact]

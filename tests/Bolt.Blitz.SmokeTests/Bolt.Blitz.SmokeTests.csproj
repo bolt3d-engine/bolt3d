@@ -14,6 +14,14 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- Where the build of tools/Bolt.Cli puts Bolt.Cli.dll, for CliTests (read as assembly metadata "BoltCliPath"). -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BoltCliPath</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\tools\Bolt.Cli\bin\$(Configuration)\$(TargetFramework)\Bolt.Cli.dll'))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\Bolt.Blitz\Bolt.Blitz.csproj" />
     <ProjectReference Include="..\..\tools\BlitzOracle\BlitzOracle.csproj" />

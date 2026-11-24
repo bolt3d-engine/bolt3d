@@ -49,7 +49,9 @@ Options:
 | `--refresh <hz>` | The rate `Flip` and `VWait` run at. The default is 60; `0` follows the monitor. | `bolt run game.bb --refresh 30` |
 | `-- <words>` | Everything after `--` becomes the program's `CommandLine()`, joined by single spaces. | `bolt run game.bb -- level 2` makes `CommandLine()` return `level 2` |
 
-Options may come before or after the file name.
+Options may come before or after the file name. `--refresh` takes 0 to 1000. A file whose name starts with `-` must be given
+with a path, for example `bolt run ./-x.bb`, because a bare `-x.bb` reads as an option. `help` is the help command only as
+the first argument: `bolt run help` runs a file called `help`.
 
 ### `bolt check <file.bb> [--release]`
 
@@ -63,6 +65,9 @@ ok
 missing: createcube
 ```
 
+`--release` on `check` compiles the program the way `run --release` would. The result (`ok`, compile errors, missing
+commands) is the same as without it; the option exists so that you can check the exact build you will run.
+
 ### `bolt --help`
 
 Prints the usage (`-h` and `help` do the same).
@@ -74,8 +79,15 @@ Prints the usage (`-h` and `help` do the same).
 | 0 | The program ended (by itself, with `End`, by closing its window, or by `q` in the debugger); `check` succeeded. |
 | 1 | Compile error, or the file was not found. A compile error is printed to standard error as `file(line,col): text`. |
 | 2 | Runtime error, printed to standard error as `file.bb(line): text`. In debug mode the Blitz call stack follows, innermost first, one `  at Function (file.bb(line))` per call and `  at main program` last. |
-| 64 | Bad usage: unknown command or option, missing file name. The usage is printed to standard error. |
-| 70 | An internal error in the tool or the engine (the details are printed). Please report it. |
+| 64 | Bad usage: unknown command or option, missing file name, a bad `--refresh`. The usage is printed to standard error. |
+| 70 | An internal error in the tool or the engine. See "Internal errors" below. |
+| 130 | The program was ended with Ctrl+C (see "Ctrl+C and Ctrl+Break"). |
+
+### Internal errors
+
+If something in `bolt` or the engine itself fails (not your program), `bolt` prints one line,
+`bolt: internal error: <ExceptionType>: <message>`, a hint, and exits with 70. To see the full .NET stack trace, set the
+environment variable `BOLT_TRACE=1` and run again (in PowerShell `$env:BOLT_TRACE = "1"`). Please report these.
 
 ## Debug and release
 
@@ -109,7 +121,15 @@ A pause prints the file and line, the source line, and a `> ` prompt. Commands (
 Anything else prints the help line. If the input ends (Ctrl+Z, or standard input closed) while the program is paused, the
 program continues.
 
-Ctrl+C while the program is already paused (at the prompt) ends `bolt` at once.
+### Ctrl+C and Ctrl+Break
+
+* Debug mode, first press: the program pauses before its next statement and the prompt appears.
+* A program that is not at a statement (it waits in `WaitKey`, `Delay`, `Input` or at "Program has ended") cannot pause. Press
+  Ctrl+C a second time within 2 seconds and `bolt` closes the window as if you had closed it, ends the program, and exits with
+  code 130. If the program has not ended 3 seconds later, `bolt` leaves anyway.
+* At the debugger prompt Ctrl+C ends `bolt` at once with code 130 (the prompt cannot be interrupted any other way); the
+  program's files are not closed properly then.
+* Release mode: the first Ctrl+C ends the program the same way (closing the window, exit code 130); a second one leaves at once.
 
 A session on a program with `If n = 2 Then Stop` in a function `AddPoints` (user input after the `> `):
 
@@ -145,9 +165,12 @@ demo.bb(4)
   Windows. It comes back when you continue.
 * There are no breakpoints by line yet: put a `Stop` in the program where you want to look. A conditional `If x > 100 Then Stop`
   works as a conditional breakpoint.
-* `p` shows variables only, not expressions or fields (`p o\x`): print the object to see all its fields. The elements of a
-  `Dim` array with several dimensions are shown flattened, the first subscript varying fastest.
-* In release mode (and while a program is paused) Ctrl+C ends `bolt` the usual way: the window disappears with the process,
-  without "Program has ended", and files the program has open are not closed properly.
+* `p` shows variables only, not expressions or fields (`p o\x`): print the object to see all its fields.
+* Arrays print flattened: the engine hands the debugger an array as one list of elements (for a `Dim` array with several
+  dimensions the first subscript varies fastest) without its sizes, so `p` shows the total number of elements and the first
+  16 of them.
+* Values are made safe to print: control characters in strings are shown as `\n`, `\r`, `\t` or `\xNN` (a program cannot send
+  escape sequences to your terminal), a string longer than 200 characters is cut with a note of its full length, and no
+  printed value is longer than 2000 characters.
 * Source files are shown as they are on disk when the debugger reads them; if you edit the file while the program runs,
   the lines shown may not match.

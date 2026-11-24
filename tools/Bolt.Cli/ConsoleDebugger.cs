@@ -21,6 +21,10 @@ public sealed partial class ConsoleDebugger(TextReader input, TextWriter output,
 
     DebugAction? lastStep;
     volatile bool paused;
+    int pauseCount;
+
+    /// <summary>How many times the program has paused so far (a Ctrl+C handler tells an answered request from an unanswered one).</summary>
+    public int PauseCount => Volatile.Read(ref pauseCount);
 
     /// <summary>True while the program waits in <see cref="Paused"/> (read from other threads, such as a Ctrl+C handler).</summary>
     public bool IsPaused => paused;
@@ -28,6 +32,7 @@ public sealed partial class ConsoleDebugger(TextReader input, TextWriter output,
     public DebugAction Paused(DebugPause pause)
     {
         paused = true;
+        Interlocked.Increment(ref pauseCount);
         try
         {
             output.WriteLine(Where(pause.Position));
@@ -97,7 +102,7 @@ public sealed partial class ConsoleDebugger(TextReader input, TextWriter output,
     {
         if (variables.Count == 0) output.WriteLine("  (none)");
         foreach (var v in variables)
-            output.WriteLine("  " + Label(v) + " = " + (v.Value is Array a ? $"array of {a.Length}" : BlitzDebugText.Format(v.Value)));
+            output.WriteLine("  " + Label(v) + " = " + (v.Value is Array a ? $"array of {a.Length}" : DebugValueText.Format(v.Value)));
     }
 
     [GeneratedRegex(@"^(?<name>[A-Za-z_][A-Za-z0-9_]*)(?<tag>[%#$]|\.[A-Za-z_][A-Za-z0-9_]*)?$")]
@@ -121,11 +126,11 @@ public sealed partial class ConsoleDebugger(TextReader input, TextWriter output,
         }
         if (found.Value is not Array array)
         {
-            output.WriteLine(Label(found) + " = " + BlitzDebugText.Format(found.Value));
+            output.WriteLine(Label(found) + " = " + DebugValueText.Format(found.Value));
             return;
         }
         var shown = Math.Min(array.Length, ArrayPreview);
-        var elements = string.Join(", ", Enumerable.Range(0, shown).Select(i => BlitzDebugText.Format(array.GetValue(i))));
+        var elements = DebugValueText.Cap(string.Join(", ", Enumerable.Range(0, shown).Select(i => DebugValueText.Format(array.GetValue(i)))));
         var more = array.Length > shown ? ", ...] first " + shown + " of " + array.Length : "]";
         output.WriteLine($"{Label(found)} = array of {array.Length}: [{elements}{more}");
     }

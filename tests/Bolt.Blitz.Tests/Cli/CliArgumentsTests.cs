@@ -71,6 +71,32 @@ public class CliArgumentsTests
         Assert.Null(a.Error);
     }
 
+    [Fact]
+    public void Help_is_a_command_only_as_the_first_argument()
+    {
+        var a = Parse("run", "help");
+        Assert.Equal(CliCommand.Run, a.Command);
+        Assert.Equal("help", a.File);
+        Assert.Equal(CliCommand.None, Parse("run", "g.bb", "--help").Command);
+    }
+
+    [Fact]
+    public void A_file_whose_name_starts_with_a_dash_is_given_as_dot_slash()
+    {
+        var a = Parse("run", "./-x.bb");
+        Assert.Equal(CliCommand.Run, a.Command);
+        Assert.Equal("./-x.bb", a.File);
+        Assert.NotNull(Parse("run", "-x.bb").Error);
+    }
+
+    [Fact]
+    public void Refresh_has_an_upper_bound()
+    {
+        Assert.Equal(1000, Parse("run", "g.bb", "--refresh", "1000").Refresh);
+        var a = Parse("run", "g.bb", "--refresh", "1001");
+        Assert.Contains("1000", a.Error);
+    }
+
     [Theory]
     [InlineData("--help")]
     [InlineData("-h")]

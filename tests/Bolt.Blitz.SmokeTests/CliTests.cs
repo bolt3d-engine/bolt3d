@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -11,17 +12,14 @@ public sealed class CliTests : IDisposable
 
     public void Dispose() => Directory.Delete(dir, true);
 
-    /// <summary>The tool next to the build of the test project: tools/Bolt.Cli/bin/{configuration}/net10.0/Bolt.Cli.dll.</summary>
+    /// <summary>The built tool, as the build of the test project says (assembly metadata "BoltCliPath"); a missing file fails with its path.</summary>
     static string ToolPath()
     {
-        var framework = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
-        var configuration = framework.Parent!.Name;
-        for (var d = framework; d is not null; d = d.Parent)
-        {
-            if (!File.Exists(Path.Combine(d.FullName, "Bolt.sln"))) continue;
-            return Path.Combine(d.FullName, "tools", "Bolt.Cli", "bin", configuration, framework.Name, "Bolt.Cli.dll");
-        }
-        throw new InvalidOperationException("Bolt.sln not found above " + AppContext.BaseDirectory);
+        var path = typeof(CliTests).Assembly.GetCustomAttributes<System.Reflection.AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => a.Key == "BoltCliPath")?.Value;
+        Assert.True(path is not null, "the test project does not say where Bolt.Cli.dll is (assembly metadata BoltCliPath)");
+        Assert.True(File.Exists(path), $"the built tool is missing: expected {path} (build tools/Bolt.Cli in the same configuration)");
+        return path;
     }
 
     string Write(string name, string text)

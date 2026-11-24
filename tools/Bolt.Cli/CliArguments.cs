@@ -18,6 +18,8 @@ public sealed record CliArguments
     public string CommandLine { get; init; } = "";
     public string? Error { get; init; }
 
+    public const int MaxRefresh = 1000;
+
     static CliArguments Fail(string message) => new() { Error = message };
 
     public static CliArguments Parse(IReadOnlyList<string> args)
@@ -45,14 +47,13 @@ public sealed record CliArguments
                 commandLine = string.Join(' ', args.Skip(i + 1));
                 break;
             }
-            if (IsHelp(arg)) return new CliArguments { Command = CliCommand.Help };
             switch (arg)
             {
                 case "--release": release = true; break;
                 case "--no-wait" when command == CliCommand.Run: noWait = true; break;
                 case "--refresh" when command == CliCommand.Run:
-                    if (i + 1 >= args.Count || !int.TryParse(args[i + 1], out var hz) || hz < 0)
-                        return Fail("--refresh needs a rate in Hz (0 follows the monitor)");
+                    if (i + 1 >= args.Count || !int.TryParse(args[i + 1], out var hz) || hz < 0 || hz > MaxRefresh)
+                        return Fail($"--refresh needs a rate in Hz from 0 to {MaxRefresh} (0 follows the monitor)");
                     refresh = hz;
                     i++;
                     break;
