@@ -20,7 +20,7 @@ public sealed class TutorialTests(ITestOutputHelper log)
 
     public static TheoryData<string> Files => new(BasicTutorials.Files);
 
-    [Theory]
+    [CorpusTheory]
     [MemberData(nameof(Files))]
     public void Tutorial_runs_unchanged_in_a_window(string file)
     {

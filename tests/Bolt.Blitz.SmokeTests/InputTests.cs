@@ -215,7 +215,7 @@ public class InputTests
     }
 
     /// <summary>Moves the real mouse pointer into the test window.</summary>
-    [Fact]
+    [InputFact]
     public void MoveMouse_reads_back_what_was_set_at_the_desktop_scale() =>
         Assert.Equal("123\n77\n0\n", Run("MoveMouse 123,77\nDelay 50\nPrint MouseX()\nPrint MouseY()\nPrint MouseXSpeed()", _ => { }).Output);
 

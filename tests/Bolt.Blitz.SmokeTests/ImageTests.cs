@@ -698,10 +698,12 @@ public sealed class ImageTests(ITestOutputHelper log)
     }
 
     // From the D5 review: a tiny file whose header claims a huge size is refused from the header (LoadImage,
-    // LoadAnimImage and LoadBuffer all give 0) without allocating anything like its claimed size.
+    // LoadAnimImage and LoadBuffer all give 0) without allocating anything like its claimed size. That it also takes
+    // under 300 ms of wall-clock time is checked only with BOLT_PERF_TESTS=1 (other load on the machine can fail it).
     [Fact]
     public void Files_claiming_huge_sizes_give_0_from_the_header_without_allocating()
     {
+        var timed = Environment.GetEnvironmentVariable("BOLT_PERF_TESTS") == "1";
         var dir = Directory.CreateTempSubdirectory("bolt-huge-").FullName;
         try
         {
@@ -716,11 +718,11 @@ public sealed class ImageTests(ITestOutputHelper log)
                 body += $"""
                     a = ProbeAllocatedKb() : t = MilliSecs()
                     r = LoadImage("{f}") + LoadAnimImage("{f}", 6, 5, 0, 1) + LoadBuffer(BackBuffer(), "{f}")
-                    Print r + " " + (ProbeAllocatedKb() - a < 4096) + " " + (MilliSecs() - t < 300)
+                    Print r + " " + (ProbeAllocatedKb() - a < 4096){(timed ? " + \" \" + (MilliSecs() - t < 300)" : "")}
 
                     """;
             var (_, output) = GraphicsRun.Run(Header + body, null, typeof(ImageProbe));
-            Assert.Equal(string.Concat(Enumerable.Repeat("0 1 1\n", files.Length)), output);
+            Assert.Equal(string.Concat(Enumerable.Repeat(timed ? "0 1 1\n" : "0 1\n", files.Length)), output);
         }
         finally
         {

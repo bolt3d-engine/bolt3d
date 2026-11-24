@@ -51,7 +51,9 @@ maths), the whole 2D command set (display and buffers, pixel-exact shapes, text 
 error lines, array bounds checks, a console debugger). All 25 basic tutorials bundled with Blitz3D run unchanged.
 **What does not yet:** 3D, audio and networking. Programs that use them still compile, and stop with a clear message
 (`Command 'CreateCamera' is not implemented yet`) at the first such call. The few other commands still missing are
-listed in [`docs/reports/command-coverage.md`](docs/reports/command-coverage.md).
+listed in [`docs/reports/command-coverage.md`](docs/reports/command-coverage.md). What still behaves differently from
+Blitz3D (always a window, fonts, error messages, invalid code Blitz3D tolerates) is in
+[`docs/blitz-differences.md`](docs/blitz-differences.md).
 
 ### Running a program
 
@@ -93,10 +95,14 @@ the tests run on Bolt alone, against outputs recorded from Blitz3D.
 | `BOLT_CORPUS_DIR` | The unpacked Blitz3D repository, instead of the copy fetched into `%LOCALAPPDATA%/Bolt/corpus` |
 | `BOLT_WRITE_CORPUS_REPORT=1` | Rewrite the reports in `docs/reports/` (`dotnet test tests/Bolt.Blitz.Tests`) |
 | `BOLT_WRITE_COMMAND_TABLE=1` | Regenerate `src/Bolt.Blitz/Commands/blitz3d-commands.txt` from the corpus |
-| `BOLT_PERF_TESTS=1` | Run the speed measurements, which are skipped otherwise |
+| `BOLT_PERF_TESTS=1` | Run the speed measurements and wall-clock limits, which are skipped otherwise |
+| `BOLT_INPUT_TESTS=1` | Run the tests that move the real mouse pointer |
+| `BOLT_TRACE=1` | The `bolt` tool prints the full stack trace of an internal error |
 
 The oracle only ever ends processes it started itself, restores Windows font smoothing after a graphics program, and
 is only sent graphics programs that open a window (`Graphics w,h,0,2`): in mode 0 Blitz3D goes fullscreen.
+[`docs/testing.md`](docs/testing.md) describes the test projects, the on-screen tests (do not move the mouse over a
+test window or press Esc while they run) and these switches.
 
 ### Reports and designs
 

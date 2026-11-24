@@ -72,7 +72,7 @@ public sealed class TextTests(ITestOutputHelper log)
 
     /// <summary>The default font is GDI's bitmap Courier: 13 high, 8 wide, the five codes Windows-1252 leaves undefined
     /// 0 wide (Blitz3D 1.98).</summary>
-    [Fact]
+    [FontsFact("Arial")]
     public void The_default_font_metrics_are_blitz3ds()
     {
         var output = GraphicsRun.Output("""
@@ -93,7 +93,7 @@ public sealed class TextTests(ITestOutputHelper log)
 
     /// <summary>LoadFont's metrics against Blitz3D's (Text/metrics.txt): heights equal, every character's advance within
     /// one pixel. The differences are logged (a different rasteriser: an accepted limit).</summary>
-    [Fact]
+    [FontsFact("Arial", "Courier New", "Verdana")]
     public void Loaded_fonts_are_within_a_pixel_a_character_of_blitz3d()
     {
         const string source = """
@@ -258,7 +258,7 @@ public sealed class TextTests(ITestOutputHelper log)
 
     /// <summary>Text centred both ways with the default font: x minus half the width, y minus half the height (integer
     /// division), with origin and viewport; pixel for pixel as Blitz3D.</summary>
-    [Fact]
+    [FontsFact("Arial")]
     public void Text_centres_and_draws_the_default_font_exactly()
     {
         Expect("textcentre", Program("""
@@ -283,7 +283,7 @@ public sealed class TextTests(ITestOutputHelper log)
     }
 
     /// <summary>Text centred with Arial 24 lands within a pixel of Blitz3D's box (Text/centre.txt).</summary>
-    [Fact]
+    [FontsFact("Arial", "Verdana")]
     public void Text_centred_with_a_loaded_font_is_within_a_pixel()
     {
         var source = Program("""
@@ -312,7 +312,7 @@ public sealed class TextTests(ITestOutputHelper log)
 
     // ----- fonts: handles -----
 
-    [Theory]
+    [FontsTheory("Arial")]
     [InlineData("SetFont 0")]
     [InlineData("SetFont 12345")]
     [InlineData("FreeFont 0")]
@@ -323,7 +323,7 @@ public sealed class TextTests(ITestOutputHelper log)
     public void Bad_font_handles_raise_font_does_not_exist(string source) =>
         Assert.Equal("Font does not exist", GraphicsRun.Fails(source).BlitzMessage);
 
-    [Fact]
+    [FontsFact("Arial")]
     public void Freeing_the_current_font_selects_the_default_and_graphics_resets_it()
     {
         var (_, output) = GraphicsRun.Run("""
@@ -336,7 +336,7 @@ public sealed class TextTests(ITestOutputHelper log)
         Assert.Equal("24\n13\n13\n28\n", output);   // Arial asked for 30 is 28 high (GDI's VDMX line, as Blitz3D 1.98)
     }
 
-    [Fact]
+    [FontsFact("Arial")]
     public void Extreme_arguments_never_throw_a_clr_exception()
     {
         var source = """
@@ -418,7 +418,7 @@ public sealed class TextTests(ITestOutputHelper log)
     // ----- underline -----
 
     /// <summary>The rows an underline lights under a string of spaces, for TrueType and the bitmap Courier, as Blitz3D.</summary>
-    [Fact]
+    [FontsFact("Arial", "Courier New")]
     public void Underlines_are_drawn_where_blitz3d_draws_them() => Expect("underline", Program("""
         Graphics 320,200,0,2
         SetBuffer BackBuffer()
@@ -453,7 +453,7 @@ public sealed class TextTests(ITestOutputHelper log)
     /// <summary>Review finding: an empty Input line leaves the line-copy quad pending; a second Input with a font of
     /// another height replaces the line copy. With engine diagnostics on, no freed texture may be used, and the first
     /// line's background must still be right.</summary>
-    [Fact]
+    [FontsFact("Arial")]
     public void A_second_input_with_another_font_frees_the_line_copy_safely()
     {
         var was = Diagnostics.Enabled;
@@ -483,7 +483,7 @@ public sealed class TextTests(ITestOutputHelper log)
 
     /// <summary>Write places each string at the sum of the integer advances before it: the same pixels as Text at
     /// StringWidth of what came before.</summary>
-    [ArialTheory]
+    [FontsTheory("Arial")]
     [InlineData("ab", "c")]
     [InlineData("Wifly", "|")]
     [InlineData("AVA", "Tj")]
@@ -492,7 +492,7 @@ public sealed class TextTests(ITestOutputHelper log)
         Pixels($"Write \"{first}\" : Write \"{second}\"")[(first.Length + second.Length)..]);
 
     /// <summary>Text centred moves by StringWidth/2 and FontHeight/2 with integer division (odd widths included).</summary>
-    [ArialTheory]
+    [FontsTheory("Arial")]
     [InlineData("Hello")]
     [InlineData("Wi")]
     [InlineData("ab")]
@@ -592,7 +592,7 @@ public sealed class TextTests(ITestOutputHelper log)
     // ----- speed -----
 
     /// <summary>5,000 Prints on a full 400x300 screen: each scrolls on the GPU (no readback), measured.</summary>
-    [Fact]
+    [FontsFact("Arial")]
     public void Printing_on_a_full_screen_is_fast_and_reads_nothing_back()
     {
         var (_, output) = GraphicsRun.Run("""
@@ -617,14 +617,4 @@ public sealed class TextTests(ITestOutputHelper log)
 public static class TextProbe
 {
     [BlitzCommand] public static int ProbeScrolls(BlitzRuntime runtime) => runtime.Graphics.Scrolls;
-}
-
-/// <summary>A theory that needs the Arial font installed; skipped with the reason otherwise.</summary>
-public sealed class ArialTheoryAttribute : TheoryAttribute
-{
-    public ArialTheoryAttribute()
-    {
-        if (SystemFonts.Find("Arial") is null)
-            Skip = "needs the Arial font installed";
-    }
 }
