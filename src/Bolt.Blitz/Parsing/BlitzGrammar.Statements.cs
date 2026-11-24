@@ -249,28 +249,53 @@ internal sealed partial class BlitzGrammar
 
     /// <summary>SelectNode::translate: the selector is stored once in a hidden temporary; each case value in turn, converted
     /// to the selector's type, is compared with it until one matches (case k: goto case k's body); with no match the Default
-    /// body runs; every body jumps to the end (no fall-through). Exit is not caught: it leaves the enclosing loop.</summary>
+    /// body runs; every body jumps to the end (no fall-through). Exit is not caught: it leaves the enclosing loop. When the
+    /// selector is an int and every case value is a constant, the compare chain is one switch instead (the values cannot
+    /// be observed, so only the jump it takes matters); the bodies, the Default and their labels are the same.</summary>
     static Typed SelectCode(Context c, SourcePosition p, Deferred subject, IReadOnlyList<(List<Deferred> Values, List<Deferred> Body)> cases, IEnumerable<Deferred>? defaultBody)
     {
         var selector = subject.Build(c);
         if (selector.Type.Kind == BlitzKind.Object) throw new BlitzCompileException("Select cannot be used with objects", p);
         selector = Conversions.To(selector, selector.Type, p, c);
-        var temporary = new Typed(c.Temporary(selector.Expression.Type), selector.Type);
 
-        var tests = new List<Ex> { Ex.Assign(temporary.Expression, selector.Expression) };
+        // Built in source order: each case's values, then its body.
+        var values = new List<List<Typed>>();
         var bodies = new List<Ex>();
+        var labels = new List<LabelTarget>();
         var end = Ex.Label("endselect");
-        foreach (var (values, body) in cases)
+        foreach (var (caseValues, body) in cases)
         {
+            values.Add(caseValues.Select(v => Conversions.To(v.Build(c), selector.Type, p, c)).ToList());
             var label = Ex.Label("case");
-            foreach (var value in values)
-            {
-                var equal = Conversions.Binary("=", temporary, Conversions.To(value.Build(c), selector.Type, p, c), p, c.Temporary);
-                tests.Add(Ex.IfThen(Conversions.Truth(equal, p), Ex.Goto(label)));
-            }
+            labels.Add(label);
             bodies.Add(Ex.Label(label));
             bodies.Add(Block(c, body));
             bodies.Add(Ex.Goto(end));
+        }
+
+        var tests = new List<Ex>();
+        if (selector.Type.Kind == BlitzKind.Int && values.All(list => list.All(v => v.Expression is ConstantExpression)))
+        {
+            // The first case with a value wins: a later duplicate of it is dropped.
+            var seen = new HashSet<int>();
+            var switchCases = new List<SwitchCase>();
+            for (var k = 0; k < values.Count; k++)
+            {
+                var fresh = values[k].Select(v => (int)((ConstantExpression)v.Expression).Value!).Where(seen.Add).ToList();
+                if (fresh.Count > 0) switchCases.Add(Ex.SwitchCase(Ex.Goto(labels[k]), fresh.Select(n => (Ex)Ex.Constant(n))));
+            }
+            tests.Add(switchCases.Count == 0 ? selector.Expression : Ex.Switch(typeof(void), selector.Expression, null, null, switchCases));
+        }
+        else
+        {
+            var temporary = new Typed(c.Temporary(selector.Expression.Type), selector.Type);
+            tests.Add(Ex.Assign(temporary.Expression, selector.Expression));
+            for (var k = 0; k < values.Count; k++)
+                foreach (var value in values[k])
+                {
+                    var equal = Conversions.Binary("=", temporary, value, p, c.Temporary);
+                    tests.Add(Ex.IfThen(Conversions.Truth(equal, p), Ex.Goto(labels[k])));
+                }
         }
         tests.Add(Block(c, defaultBody ?? []));
         tests.Add(Ex.Goto(end));
