@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Bolt.Blitz\Bolt.Blitz.csproj" />
     <ProjectReference Include="..\..\tools\BlitzOracle\BlitzOracle.csproj" />
+    <ProjectReference Include="..\..\tools\Bolt.Cli\Bolt.Cli.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

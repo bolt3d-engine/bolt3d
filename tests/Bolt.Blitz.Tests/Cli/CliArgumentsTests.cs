@@ -1,0 +1,94 @@
+using Bolt.Cli;
+
+namespace Bolt.Blitz.Tests.Cli;
+
+public class CliArgumentsTests
+{
+    static CliArguments Parse(params string[] args) => CliArguments.Parse(args);
+
+    [Fact]
+    public void Run_takes_a_file_and_has_debug_mode_with_defaults()
+    {
+        var a = Parse("run", "game.bb");
+        Assert.Equal(CliCommand.Run, a.Command);
+        Assert.Equal("game.bb", a.File);
+        Assert.False(a.Release);
+        Assert.False(a.NoWait);
+        Assert.Null(a.Refresh);
+        Assert.Equal("", a.CommandLine);
+        Assert.Null(a.Error);
+    }
+
+    [Fact]
+    public void Options_may_come_before_or_after_the_file()
+    {
+        var a = Parse("run", "--release", "game.bb", "--no-wait", "--refresh", "30");
+        Assert.True(a.Release);
+        Assert.True(a.NoWait);
+        Assert.Equal(30, a.Refresh);
+        Assert.Equal("game.bb", a.File);
+        Assert.Null(a.Error);
+    }
+
+    [Fact]
+    public void Everything_after_a_double_dash_is_the_program_command_line_joined_by_spaces()
+    {
+        var a = Parse("run", "game.bb", "--", "--release", "level", "2");
+        Assert.False(a.Release);
+        Assert.Equal("--release level 2", a.CommandLine);
+        Assert.Null(a.Error);
+    }
+
+    [Fact]
+    public void An_empty_command_line_after_a_double_dash_is_empty()
+    {
+        Assert.Equal("", Parse("run", "game.bb", "--").CommandLine);
+    }
+
+    [Fact]
+    public void Refresh_may_be_zero_for_the_monitors_rate()
+    {
+        Assert.Equal(0, Parse("run", "g.bb", "--refresh", "0").Refresh);
+    }
+
+    [Theory]
+    [InlineData("--refresh")]
+    [InlineData("--refresh", "fast")]
+    [InlineData("--refresh", "-5")]
+    public void A_bad_refresh_is_an_error(params string[] refresh)
+    {
+        var a = Parse(["run", "g.bb", .. refresh]);
+        Assert.NotNull(a.Error);
+    }
+
+    [Fact]
+    public void Check_takes_a_file_and_release()
+    {
+        var a = Parse("check", "game.bb", "--release");
+        Assert.Equal(CliCommand.Check, a.Command);
+        Assert.Equal("game.bb", a.File);
+        Assert.True(a.Release);
+        Assert.Null(a.Error);
+    }
+
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("-h")]
+    [InlineData("help")]
+    public void Help_is_asked_for_in_three_ways(string word) => Assert.Equal(CliCommand.Help, Parse(word).Command);
+
+    [Theory]
+    [InlineData]                                         // nothing at all
+    [InlineData("fly", "game.bb")]                       // unknown command
+    [InlineData("run")]                                  // no file
+    [InlineData("run", "a.bb", "b.bb")]                  // two files
+    [InlineData("run", "a.bb", "--frobnicate")]          // unknown option
+    [InlineData("check", "a.bb", "--no-wait")]           // an option of run only
+    [InlineData("check")]
+    public void Bad_usage_is_an_error_with_a_message(params string[] args)
+    {
+        var a = Parse(args);
+        Assert.Equal(CliCommand.None, a.Command);
+        Assert.False(string.IsNullOrWhiteSpace(a.Error));
+    }
+}
