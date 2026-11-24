@@ -61,6 +61,31 @@ public sealed class PumpEventsSmokeTests(GpuFixture fixture)
         w.BeginFrame().Dispose();   // the shared window is current again
     });
 
+    private sealed class Boom(string text) : Exception(text);
+
+    [Fact] public void Disposing_with_an_open_frame_and_a_handler_error_pending_still_destroys_the_window_then_throws_once() => Gpu(() => {
+        var window = new Window(64, 64, "Dispose with error", vsync: false);
+        window.Keyboard.KeyPressed += _ => throw new Boom("handler");
+        var frame = window.BeginFrame(Color.Black);
+        window.Keyboard.Press(Key.A);   // the handler throws; the error waits for the frame to end
+        Assert.Equal("handler", Assert.Throws<Boom>(window.Dispose).Message);
+        Assert.False(window.IsOpen);
+        Assert.Equal(0, window.Width);
+        window.Dispose();               // already disposed: nothing more, and the error was delivered once
+        frame.Dispose();
+        w.BeginFrame().Dispose();       // the shared window is current again
+    });
+
+    [Fact] public void Disposing_with_no_open_frame_and_a_handler_error_pending_destroys_the_window_then_throws() => Gpu(() => {
+        var window = new Window(64, 64, "Dispose with error", vsync: false);
+        window.Mouse.ButtonPressed += _ => throw new Boom("pending");
+        window.Mouse.Press(MouseButton.Left);
+        Assert.Equal("pending", Assert.Throws<Boom>(window.Dispose).Message);
+        Assert.False(window.IsOpen);
+        window.Dispose();
+        w.BeginFrame().Dispose();
+    });
+
     [Fact] public void A_gl_error_in_the_final_flush_surfaces_and_the_next_frame_can_begin() => Gpu(() => {
         bool was = Diagnostics.Enabled;
         Diagnostics.Enabled = true;

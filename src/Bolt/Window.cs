@@ -433,14 +433,23 @@ public sealed class Window : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        if (_frameOpen) _frame.Dispose();   // ends (and presents) the open frame so disposing it later is a no-op
-        MakeCurrent();
-        _disposed = true;
-        _batcher.Dispose();
-        s_device!.ContextClosed(_window);
-        _input.Dispose();
-        _window.Dispose();
-        MakeHiddenCurrent();
+        try
+        {
+            // Ends (and presents) the open frame so disposing it later is a no-op. Ending it pumps events and may rethrow a
+            // handler's exception: the cleanup below runs regardless.
+            if (_frameOpen) _frame.Dispose();
+        }
+        finally
+        {
+            MakeCurrent();
+            _disposed = true;
+            _batcher.Dispose();
+            s_device!.ContextClosed(_window);
+            _input.Dispose();
+            _window.Dispose();
+            MakeHiddenCurrent();
+        }
+        _errors.ThrowIfAny();   // an error still pending (no frame was open) surfaces once the window is gone
     }
 
     /// <summary>Makes the device's own context current, so resources can still be created and freed with no window open.</summary>

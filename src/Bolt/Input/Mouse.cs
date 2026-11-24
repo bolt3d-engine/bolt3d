@@ -8,7 +8,8 @@ namespace Bolt;
 /// (<see cref="Window.PumpEvents"/> or the end of a frame), and also inside the window calls that process events
 /// themselves (<see cref="Window.SetClientSize"/>, <see cref="Window.Center"/>, <see cref="Window.IsVisible"/>).
 /// Handlers may throw: the exception is kept, the remaining handlers and events still run, and the first exception is
-/// rethrown from <see cref="Window.PumpEvents"/> or the end of the frame, on the thread that called it.
+/// rethrown from <see cref="Window.PumpEvents"/> or the end of the frame, on the thread that called it. A window that is
+/// disposed with an exception pending (ending its open frame included) is still fully destroyed first, and then throws it.
 /// </summary>
 public sealed class Mouse
 {
