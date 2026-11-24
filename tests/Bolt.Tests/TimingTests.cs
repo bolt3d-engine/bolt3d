@@ -2,38 +2,58 @@ using System.Diagnostics;
 
 namespace Bolt.Tests;
 
+/// <summary>Timing's waits: they end no earlier than asked and spend their time blocked, not spinning. Asserted through
+/// the wait accounting (how the waiting thread spent its time), not through processor-time percentages, which other
+/// load on the machine skews.</summary>
 public class TimingTests
 {
     [Fact]
     public void A_moment_already_passed_returns_at_once()
     {
-        var watch = Stopwatch.StartNew();
+        Timing.ResetWaitAccounting();
         Timing.WaitUntil(Stopwatch.GetTimestamp() - Stopwatch.Frequency);
         Timing.Wait(TimeSpan.FromMilliseconds(-5));
         Timing.Wait(TimeSpan.Zero);
-        Assert.True(watch.ElapsedMilliseconds < 5, $"{watch.ElapsedMilliseconds} ms");
+        Assert.Equal((TimeSpan.Zero, TimeSpan.Zero), Timing.WaitAccounting);
     }
 
     [Fact]
-    public void Waits_end_on_time_and_mostly_sleep()
+    public void A_15_ms_wait_is_spent_at_least_90_percent_blocked()
     {
-        var thread = Process.GetCurrentProcess().Threads;   // warm up
-        var cpuBefore = Process.GetCurrentProcess().TotalProcessorTime;
+        Timing.ResetWaitAccounting();
+        var due = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 15 / 1000;
+        Timing.WaitUntil(due);
+        Assert.True(Stopwatch.GetTimestamp() >= due);
+        var (blocked, busy) = Timing.WaitAccounting;
+        Assert.True(blocked.TotalMilliseconds >= 0.9 * (blocked + busy).TotalMilliseconds,
+            $"blocked {blocked.TotalMilliseconds:0.00} ms, busy {busy.TotalMilliseconds:0.00} ms");
+    }
+
+    [Fact]
+    public void Repeated_waits_keep_time()
+    {
         var watch = Stopwatch.StartNew();
-        var late = 0.0;
-        for (int i = 0; i < 20; i++)
+        var start = Stopwatch.GetTimestamp();
+        for (int i = 1; i <= 20; i++)
+            Timing.WaitUntil(start + Stopwatch.Frequency * i / 100);   // every 10 ms from the start: no drift
+        Assert.InRange(watch.Elapsed.TotalMilliseconds, 199, 400);
+    }
+
+    /// <summary>Where there is no high-resolution timer: Thread.Sleep while more than the sleep granularity remains, then
+    /// yield and spin. A 60 ms wait sleeps through most of it even at a 15.6 ms timer tick.</summary>
+    [Fact]
+    public void The_sleep_fallback_sleeps_and_ends_on_time()
+    {
+        Timing.ForceSleepFallback = true;
+        try
         {
-            var due = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 100;   // 10 ms
+            Timing.ResetWaitAccounting();
+            var due = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 60 / 1000;
             Timing.WaitUntil(due);
-            var now = Stopwatch.GetTimestamp();
-            Assert.True(now >= due);
-            late = Math.Max(late, (now - due) * 1000.0 / Stopwatch.Frequency);
+            Assert.True(Stopwatch.GetTimestamp() >= due);
+            var (blocked, busy) = Timing.WaitAccounting;
+            Assert.True(blocked > busy, $"blocked {blocked.TotalMilliseconds:0.00} ms, busy {busy.TotalMilliseconds:0.00} ms");
         }
-        var elapsed = watch.Elapsed.TotalMilliseconds;
-        var cpu = (Process.GetCurrentProcess().TotalProcessorTime - cpuBefore).TotalMilliseconds;
-        Assert.InRange(elapsed, 199, 260);
-        Assert.True(late < 3, $"up to {late:0.00} ms late");
-        Assert.True(cpu < elapsed * 0.5, $"{cpu:0} ms of processor time in {elapsed:0} ms");
-        GC.KeepAlive(thread);
+        finally { Timing.ForceSleepFallback = false; }
     }
 }

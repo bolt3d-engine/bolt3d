@@ -18,28 +18,56 @@ public static partial class Timing
     [ThreadStatic] private static bool t_noTimer;
     private static double s_sleepGranularity;     // seconds the longest recent Thread.Sleep(1) took (no timer)
 
+    // How this thread's waits were spent, in Stopwatch ticks (for tests): blocked in the timer or Thread.Sleep, or busy
+    // yielding and spinning.
+    [ThreadStatic] private static long t_blockedTicks, t_busyTicks;
+    [ThreadStatic] private static bool t_forceSleep;
+
     /// <summary>Waits until <see cref="Stopwatch.GetTimestamp"/> reaches <paramref name="timestamp"/>; returns at once
     /// when it already has.</summary>
     public static void WaitUntil(long timestamp)
     {
         s_sleepGranularity *= 0.999;
+        var timer = t_forceSleep ? null : Timer();
         while (true)
         {
             long now = Stopwatch.GetTimestamp();
             double remaining = (timestamp - now) / (double)Stopwatch.Frequency;
             if (remaining <= 0) return;
-            if (remaining > SpinSeconds && Timer() is { } timer)
+            if (timer != null && remaining > SpinSeconds)
+            {
                 timer.Sleep(remaining - SpinSeconds);
-            else if (t_timer is null && remaining > s_sleepGranularity + 0.0005)
+                t_blockedTicks += Stopwatch.GetTimestamp() - now;
+            }
+            else if (timer == null && remaining > s_sleepGranularity + 0.0005)
             {
                 Thread.Sleep(1);
-                double took = (Stopwatch.GetTimestamp() - now) / (double)Stopwatch.Frequency;
+                long took = Stopwatch.GetTimestamp() - now;
+                t_blockedTicks += took;
                 // The longest recent sleep, slowly forgotten in case the timer resolution is raised later.
-                s_sleepGranularity = NextSleepGranularity(s_sleepGranularity, took);
+                s_sleepGranularity = NextSleepGranularity(s_sleepGranularity, took / (double)Stopwatch.Frequency);
             }
-            else if (remaining > 0.0002) Thread.Yield();
-            else Thread.SpinWait(64);
+            else
+            {
+                if (remaining > 0.0002) Thread.Yield();
+                else Thread.SpinWait(64);
+                t_busyTicks += Stopwatch.GetTimestamp() - now;
+            }
         }
+    }
+
+    /// <summary>For tests: how this thread's waits since the last <see cref="ResetWaitAccounting"/> were spent, blocked
+    /// (timer or Thread.Sleep) or busy (yielding and spinning).</summary>
+    internal static (TimeSpan Blocked, TimeSpan Busy) WaitAccounting =>
+        (Stopwatch.GetElapsedTime(0, t_blockedTicks), Stopwatch.GetElapsedTime(0, t_busyTicks));
+
+    internal static void ResetWaitAccounting() => t_blockedTicks = t_busyTicks = 0;
+
+    /// <summary>For tests: makes this thread's waits use the Thread.Sleep fallback, as where no high-resolution timer exists.</summary>
+    internal static bool ForceSleepFallback
+    {
+        get => t_forceSleep;
+        set => t_forceSleep = value;
     }
 
     /// <summary>Waits for <paramref name="duration"/> (nothing when it is zero or negative).</summary>
