@@ -80,6 +80,11 @@ public sealed class DrawTests(ITestOutputHelper log)
         // The same program with a pixel read first, so that every small shape goes into the CPU copy instead of the GPU.
         var (_, viaCpu) = GraphicsRun.Run(Header + "cpuWarm = ReadPixel(0,0)\n" + body + Footer);
         Assert.Equal(expected, viaCpu);
+
+        // And with every shape, pixel write and image draw sent to the GPU (no CPU-copy shortcut), so the GPU paths run
+        // even where the program reads pixels between its drawing.
+        var (_, viaGpu) = GraphicsRun.Run(source, host => host.GpuDrawingOnly = true);
+        Assert.Equal(expected, viaGpu);
     }
 
     // Lines from the centre of 13x13 cells to 16 points on the border (every octant and both diagonals), then the same

@@ -104,7 +104,7 @@ public sealed class BlitzGraphics : IDisposable
     /// <summary>A new canvas cleared to opaque black (the colour a new gxCanvas is cleared to).</summary>
     internal BlitzCanvas CreateCanvas(int width, int height)
     {
-        var canvas = new BlitzCanvas(width, height);
+        var canvas = new BlitzCanvas(width, height, FlushDrawing);
         try
         {
             host.FrameFor(canvas.Target).Clear(Bolt.Color.Black);
@@ -151,6 +151,11 @@ public sealed class BlitzGraphics : IDisposable
     /// <summary>Shapes covering at most this many pixels go into a canvas's valid CPU copy instead of the GPU.</summary>
     internal const int CpuFillLimit = 16384;
 
+    /// <summary>Whether small shapes, pixel writes, small image draws and copies may go into a canvas's valid CPU copy
+    /// (the policy of <see cref="Fill"/>, <see cref="DrawImage"/> and <see cref="CopyPixels"/>). Always on, except in
+    /// tests that make every such draw take the GPU path (<see cref="WindowHost.GpuDrawingOnly"/>).</summary>
+    internal bool CpuShortcuts { get; set; } = true;
+
     /// <summary>Quads sent to the GPU by <see cref="Fill"/> (for measurements).</summary>
     internal long QuadsDrawn { get; private set; }
 
@@ -165,7 +170,7 @@ public sealed class BlitzGraphics : IDisposable
         var color = GraphicsCommands.Opaque(rgb);
         try
         {
-            if (canvas.CpuValid && CoveredPixels(runs) <= CpuFillLimit)
+            if (CpuShortcuts && canvas.CpuValid && CoveredPixels(runs) <= CpuFillLimit)
             {
                 int top = int.MaxValue, bottom = int.MinValue;
                 foreach (var r in runs)
@@ -452,7 +457,7 @@ public sealed class BlitzGraphics : IDisposable
         if (!Raster.Blit(x, y, srcX, srcY, width, height, canvas.Area, image.HandleX, image.HandleY, image.Width,
                 image.Height, out var r))
             return;
-        if (canvas.CpuValid && (long)r.Dest.Width * r.Dest.Height <= CpuFillLimit &&
+        if (CpuShortcuts && canvas.CpuValid && (long)r.Dest.Width * r.Dest.Height <= CpuFillLimit &&
             !ReferenceEquals(image.Frame(frame).Canvas?.Surface, canvas.Surface))
         {
             BlitOnCpu(canvas, image, frame, r, solid);
@@ -506,12 +511,12 @@ public sealed class BlitzGraphics : IDisposable
     {
         int w = r.Dest.Width, h = r.Dest.Height;
         var sameSurface = ReferenceEquals(source.Surface, dest.Surface);
-        if (sameSurface && !dest.CpuValid)
+        if (sameSurface && (!dest.CpuValid || !CpuShortcuts))
         {
             CopyWithinOnGpu(dest, r);
             return;
         }
-        if (sameSurface || (source.CpuValid && dest.CpuValid))
+        if (CpuShortcuts && (sameSurface || (source.CpuValid && dest.CpuValid)))
         {
             var from = source.Pixels;
             var copy = new Color[w * h];

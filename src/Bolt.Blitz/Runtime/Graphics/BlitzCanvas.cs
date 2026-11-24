@@ -11,8 +11,10 @@ internal sealed class BlitzCanvas : IDisposable
     bool disposed;
 
     /// <summary>A canvas over a new surface of its own; its pixels are undefined until cleared
-    /// (<see cref="BlitzGraphics.CreateCanvas"/> clears them).</summary>
-    internal BlitzCanvas(int width, int height) : this(new BlitzSurface(width, height), ownsSurface: true)
+    /// (<see cref="BlitzGraphics.CreateCanvas"/> clears them). <paramref name="beforeUpload"/>: see
+    /// <see cref="BlitzSurface"/>.</summary>
+    internal BlitzCanvas(int width, int height, Action beforeUpload)
+        : this(new BlitzSurface(width, height, beforeUpload), ownsSurface: true)
     {
     }
 
@@ -84,22 +86,26 @@ internal sealed class BlitzCanvas : IDisposable
 /// are array reads until the next GPU drawing.</item>
 /// <item>A write into the shadow (<see cref="WritePixels"/>) marks the GPU side stale; the touched rows are uploaded
 /// before the next GPU drawing into the surface, before it is presented, and before anything samples its texture
-/// (<see cref="SyncGpu"/>).</item>
+/// (<see cref="SyncGpu"/>). Quads already batched that sample the texture must draw the pixels it held when they were
+/// batched, so every upload first calls the surface's <c>beforeUpload</c> (the run's
+/// <see cref="BlitzGraphics.FlushDrawing"/>): only an actual upload flushes, never an ordinary draw.</item>
 /// </list>
-/// A surface made over pixels (<see cref="BlitzSurface(int, int, Color[])"/>, an image frame used as a buffer) starts with
+/// A surface made over pixels (<see cref="BlitzSurface(int, int, Color[], Action)"/>, an image frame used as a buffer) starts with
 /// only the CPU copy; its render target is made the first time GPU drawing or sampling needs it.
 /// <see cref="Readbacks"/> and <see cref="Uploads"/> count the transfers (for tests and measurements); <see cref="Version"/>
 /// changes whenever the pixels may have.</summary>
 internal sealed class BlitzSurface : IDisposable
 {
+    readonly Action beforeUpload;   // sends the open frame's pending drawing before an upload changes the texture
     Color[]? shadow;
     RenderTarget? target;
     bool cpuValid;              // the shadow holds the surface's pixels
     bool gpuValid = true;       // the target holds them
     int dirtyTop, dirtyBottom;  // rows of the shadow newer than the target, [top, bottom), while !gpuValid
 
-    internal BlitzSurface(int width, int height)
+    internal BlitzSurface(int width, int height, Action beforeUpload)
     {
+        this.beforeUpload = beforeUpload;
         target = RenderTarget.Create(width, height);
         Width = width;
         Height = height;
@@ -108,10 +114,11 @@ internal sealed class BlitzSurface : IDisposable
     /// <summary>A surface over <paramref name="pixels"/> (width x height, top row first), which becomes its CPU copy and
     /// stays the same array for the surface's life (an image frame shares it). No render target is made until GPU drawing
     /// into the surface, or a use of <see cref="Target"/>, needs one; it is then filled from the CPU copy.</summary>
-    internal BlitzSurface(int width, int height, Color[] pixels)
+    internal BlitzSurface(int width, int height, Color[] pixels, Action beforeUpload)
     {
         if (pixels.Length != width * height)
             throw new ArgumentException("The pixels must be width * height.", nameof(pixels));
+        this.beforeUpload = beforeUpload;
         Width = width;
         Height = height;
         shadow = pixels;
@@ -209,13 +216,17 @@ internal sealed class BlitzSurface : IDisposable
     }
 
     /// <summary>Makes the target hold the pixels (uploads the rows written on the CPU), keeping the CPU copy valid:
-    /// before a present, or before the texture is sampled.</summary>
+    /// before a present, or before the texture is sampled. Pending drawing is sent first, so quads batched before the
+    /// upload that sample this texture draw the pixels they were batched with.</summary>
     internal void SyncGpu()
     {
         if (gpuValid)
             return;
-        target ??= RenderTarget.Create(Width, Height);
         var rows = dirtyBottom - dirtyTop;
+        if (target is null)
+            target = RenderTarget.Create(Width, Height);   // new: nothing pending can sample it yet
+        else if (rows > 0)
+            beforeUpload();
         if (rows > 0)
         {
             target.Texture.SetPixels(0, dirtyTop, Width, rows, shadow.AsSpan(dirtyTop * Width, rows * Width));

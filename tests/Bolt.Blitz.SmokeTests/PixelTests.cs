@@ -105,6 +105,11 @@ public sealed class PixelTests(ITestOutputHelper log)
 
         var (_, viaCpu) = GraphicsRun.Run(Header + "cpuWarm = ReadPixel(0,0)\n" + body + Footer);
         Assert.Equal(expected, viaCpu);
+
+        // And with every shape, pixel write and image draw sent to the GPU (no CPU-copy shortcut), so the GPU paths run
+        // even where the program reads pixels between its drawing.
+        var (_, viaGpu) = GraphicsRun.Run(source, host => host.GpuDrawingOnly = true);
+        Assert.Equal(expected, viaGpu);
     }
 
     // ----- Review Focus 2: GPU drawing and pixel reads mixed in one loop -----
@@ -193,6 +198,88 @@ public sealed class PixelTests(ITestOutputHelper log)
         UnlockBuffer : UnlockBuffer : UnlockBuffer
         WritePixel 5, 5, $FF00FF
         Say(Hx$(ReadPixel(5, 5)) + " " + Hx$(ReadPixel(21, 20)))
+        """);
+
+    // The fast commands index the buffer's memory as y * width + x: one past the end of a row is the first pixel of the
+    // next, minus one is the last pixel of the previous. Only indices inside the buffer are probed here.
+    [Fact] public void Fast_pixels_past_a_row_end_wrap_to_the_neighbouring_row() => Check("fastwrap", """
+        WritePixel 0, 5, $112233
+        WritePixel 319, 4, $445566
+        WritePixel 319, 5, $DDEEFF
+        WritePixel 0, 9, $0A0B0C
+        LockBuffer
+        a = ReadPixelFast(320, 4)
+        b = ReadPixelFast(-1, 6)
+        c = ReadPixelFast(-1, 5)
+        WritePixelFast 320, 6, $778899
+        WritePixelFast -1, 8, $AABBCC
+        CopyPixelFast 320, 8, BackBuffer(), -1, 12
+        UnlockBuffer
+        Say(Hx$(a) + " " + Hx$(b) + " " + Hx$(c))
+        Say(Hx$(ReadPixel(0, 7)) + " " + Hx$(ReadPixel(319, 7)) + " " + Hx$(ReadPixel(319, 11)))
+        For w = 8 To 12 Step 2
+            i = CreateImage(w, 8)
+            ib = ImageBuffer(i)
+            WritePixel 0, 3, $112233, ib
+            WritePixel w - 1, 2, $445566, ib
+            WritePixel 0, 5, $0A0B0C, ib
+            LockBuffer ib
+            a = ReadPixelFast(w, 2, ib)
+            b = ReadPixelFast(-1, 3, ib)
+            WritePixelFast w, 4, $778899, ib
+            WritePixelFast -1, 6, $AABBCC, ib
+            CopyPixelFast w, 4, ib, -1, 4, ib
+            UnlockBuffer ib
+            Say(w + ": " + Hx$(a) + " " + Hx$(b) + " " + Hx$(ReadPixel(0, 5, ib)) + " " + Hx$(ReadPixel(w - 1, 5, ib)) + " " + Hx$(ReadPixel(w - 1, 3, ib)))
+            FreeImage i
+        Next
+        """);
+
+    // The loop of the LockBuffer example bundled with Blitz3D (help/commands/2d_examples/LockBuffer.bb), at half size:
+    // x runs to the width, so x = width reads and writes the first pixel of the next row. The example's last rows write
+    // past the end of the buffer; they are left out here (y stops where x = width still lands inside). One lock around the
+    // loops instead of one per pixel: Blitz3D takes seconds for that many locks.
+    [Fact] public void The_LockBuffer_example_loop_runs_to_the_width_and_wraps() => Check("lockbufferloop", """
+        For y = 0 To 239
+            Color y, 255 - y, (y * 7) And 255 : Rect 0, y, 320, 1
+            WritePixel 0, y, (y * 3) Shl 16 Or y
+        Next
+        LockBuffer BackBuffer()
+        For x = 1 To 320
+            For y = 1 To 117
+                WritePixelFast x, y + 121, ReadPixelFast(x, y)
+            Next
+        Next
+        UnlockBuffer BackBuffer()
+        For y = 119 To 125 : Say(y + " " + Hx$(ReadPixel(0, y)) + " " + Hx$(ReadPixel(1, y)) + " " + Hx$(ReadPixel(319, y))) : Next
+        For y = 237 To 239 : Say(y + " " + Hx$(ReadPixel(0, y)) + " " + Hx$(ReadPixel(1, y)) + " " + Hx$(ReadPixel(319, y))) : Next
+        sum = 0
+        LockBuffer BackBuffer()
+        For y = 0 To 239 : For x = 0 To 319 : sum = (sum * 31 + (ReadPixelFast(x, y) And $FFFFFF)) And $FFFFFF : Next : Next
+        UnlockBuffer BackBuffer()
+        Say(Hx$(sum))
+        """);
+
+    // Rows written on the CPU are uploaded only after the quads already waiting to sample that surface were drawn: each
+    // copy keeps what the source held when it was made.
+    [Fact] public void Copies_keep_what_the_source_held_when_its_pixels_change_between_them() => Check("pendingupload", """
+        i = CreateImage(10, 1)
+        For k = 0 To 9
+            WritePixel k, 0, $FFFFFF, ImageBuffer(i)
+            CopyRect 0, 0, 10, 1, 0, k * 2, ImageBuffer(i), BackBuffer()
+        Next
+        Dump(0, 0, 10, 19)
+        ; a grab drawn on the GPU, then a write on the display and a Flip before the grab reaches the image
+        Color 255, 0, 0 : Rect 0, 30, 300, 100
+        g = CreateImage(200, 100)
+        SetBuffer ImageBuffer(g) : Color 0, 0, 255 : Rect 0, 0, 200, 100 : SetBuffer BackBuffer()
+        p = ReadPixel(0, 30)
+        GrabImage g, 0, 30
+        WritePixel 0, 30, $00FF00
+        WritePixel 1, 31, $00FF00
+        Flip
+        DumpB(ImageBuffer(g), 0, 0, 3, 3)
+        Dump(0, 30, 3, 3)
         """);
 
     [Fact] public void CopyPixel_takes_origin_and_viewport_on_both_sides_and_the_fast_one_does_not() => Check("copypixel", """
@@ -423,14 +510,39 @@ public sealed class PixelTests(ITestOutputHelper log)
     static (WindowHost Host, string Output) RunBolt(string body) =>
         GraphicsRun.Run(Header + body + Footer, null, typeof(DrawProbe), typeof(ImageProbe), typeof(PixelProbe));
 
+    /// <summary>Outside the buffer (the linear index y * width + x outside it; Blitz3D reads or writes memory it does not
+    /// own there, so this is never sent to the oracle): a read gives what ReadPixel gives outside, a write does nothing.</summary>
+    [Fact]
+    public void Fast_pixels_whose_linear_index_leaves_the_buffer_read_the_outside_colour_and_write_nothing()
+    {
+        var (_, output) = RunBolt("""
+            Color 255, 0, 0 : Rect 0, 0, 320, 240
+            i = CreateImage(4, 4) : Pattern(i, 0) : MaskImage i, 0, 0, 255
+            ib = ImageBuffer(i)
+            Say(Hex$(ReadPixelFast(0, -1)) + " " + Hex$(ReadPixelFast(-1, 0)) + " " + Hex$(ReadPixelFast(0, 240)) + " " + Hex$(ReadPixelFast(320, 239)))
+            Say(Hex$(ReadPixelFast(4, 3, ib)) + " " + Hex$(ReadPixelFast(-1, 0, ib)) + " " + Hex$(ReadPixelFast($7FFFFFFF, $7FFFFFFF, ib)) + " " + Hex$(ReadPixelFast($80000000, 1, ib)))
+            WritePixelFast -1, 0, $FFFFFF : WritePixelFast 320, 239, $FFFFFF : WritePixelFast 0, 240, $FFFFFF, FrontBuffer()
+            WritePixelFast 4, 3, $FFFFFF, ib : WritePixelFast 0, -1, $FFFFFF, ib : WritePixelFast $80000000, $80000000, $FFFFFF, ib
+            CopyPixelFast 0, -1, ib, 5, 5
+            CopyPixelFast 0, 0, ib, 320, 239
+            CopyPixelFast 0, 0, ib, -1, 0
+            Say(Px$(ReadPixel(5, 5)) + " " + Px$(ReadPixel(319, 239)) + " " + Px$(ReadPixel(0, 0)))
+            DumpB(ib, 0, 0, 4, 4)
+            """);
+        Assert.Equal("""
+            FF000000 FF000000 FF000000 FF000000
+            FF0000FF FF0000FF FF0000FF FF0000FF
+            b r r
+            rgb.
+            y.mc
+            #rgb
+            .ybm
+
+
+            """.ReplaceLineEndings("\n"), output);
+    }
+
     [Theory]
-    [InlineData("p = ReadPixelFast(320, 0)", "Pixel out of range")]
-    [InlineData("p = ReadPixelFast(0, -1)", "Pixel out of range")]
-    [InlineData("WritePixelFast -1, 0, 0", "Pixel out of range")]
-    [InlineData("WritePixelFast 0, 240, 0, FrontBuffer()", "Pixel out of range")]
-    [InlineData("i = CreateImage(4,4) : WritePixelFast 4, 0, 0, ImageBuffer(i)", "Pixel out of range")]
-    [InlineData("CopyPixelFast 0, 0, 0, 320, 0", "Pixel out of range")]
-    [InlineData("i = CreateImage(4,4) : CopyPixelFast 4, 4, ImageBuffer(i), 0, 0", "Pixel out of range")]
     [InlineData("LockBuffer 12345", "Buffer does not exist")]
     [InlineData("UnlockBuffer 12345", "Buffer does not exist")]
     [InlineData("p = ReadPixelFast(0, 0, 777)", "Buffer does not exist")]

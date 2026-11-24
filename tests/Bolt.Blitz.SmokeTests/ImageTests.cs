@@ -106,6 +106,11 @@ public sealed class ImageTests(ITestOutputHelper log)
         // go to the GPU in between: the order of drawing must still be kept.
         var (_, viaCpu) = GraphicsRun.Run(Header + "cpuWarm = ReadPixel(0,0)\n" + body + Footer + "\n" + Backgrounds);
         Assert.Equal(expected, viaCpu);
+
+        // And with every shape, pixel write and image draw sent to the GPU (no CPU-copy shortcut), so the GPU paths run
+        // even where the program reads pixels between its drawing.
+        var (_, viaGpu) = GraphicsRun.Run(source, host => host.GpuDrawingOnly = true);
+        Assert.Equal(expected, viaGpu);
     }
 
     // ----- loading -----

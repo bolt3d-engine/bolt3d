@@ -169,7 +169,7 @@ internal sealed class BlitzImage : IDisposable
         var f = frames[frame];
         if (f.Canvas is null)
         {
-            var canvas = new BlitzCanvas(new BlitzSurface(Width, Height, f.Pixels), ownsSurface: true)
+            var canvas = new BlitzCanvas(new BlitzSurface(Width, Height, f.Pixels, graphics.FlushDrawing), ownsSurface: true)
             {
                 MaskColor = maskColor, HandleX = HandleX, HandleY = HandleY,
             };

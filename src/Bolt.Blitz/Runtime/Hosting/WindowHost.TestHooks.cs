@@ -25,6 +25,10 @@ public sealed partial class WindowHost
     /// prompt, if one is set). Thread-safe.</summary>
     internal void InjectClose() => closeInjected = true;
 
+    /// <summary>When set before a run, the run's graphics never take the CPU-copy shortcut for small shapes, pixel writes,
+    /// image draws and copies (<see cref="BlitzGraphics.CpuShortcuts"/>), so tests exercise the GPU paths.</summary>
+    internal bool GpuDrawingOnly { get; set; }
+
     /// <summary>When set, every present also reads the window back into <see cref="LastPresented"/>.</summary>
     internal bool CapturePresents { get; set; }
 

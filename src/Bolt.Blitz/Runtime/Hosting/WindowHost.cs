@@ -80,6 +80,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         activity = HostActivity.Running;
         shownTitle = null;
         shownPointer = null;
+        run.Graphics.CpuShortcuts = !GpuDrawingOnly;
         run.Graphics.Open(DefaultWidth, DefaultHeight);
         Pump();
     }
