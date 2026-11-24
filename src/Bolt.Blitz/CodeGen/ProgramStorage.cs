@@ -80,6 +80,8 @@ sealed class ProgramStorage : IStorage
             arrays[array.Name] = (Field("a$" + array.Name), Enumerable.Range(0, array.Rank - 1).Select(k => Field($"a${array.Name}${k}")).ToArray());
         foreach (var type in typeList) lists[type.Name] = Field("t$" + type.Name);
         data = Field("$data");
+        DebugGlobals = globalList.Select(g => new DebugGlobal(g.Name, g.Tag, globals[g]))
+            .Concat(arrayList.Select(a => new DebugGlobal(a.Name, a.Tag, arrays[a.Name].Elements))).ToArray();
         stringGlobals = globals.Values.Where(f => f.FieldType == typeof(string)).ToArray();
         vectorGlobals = globals.Where(g => g.Key.Tag.Vector is not null).Select(g => (g.Value, g.Key.Tag.Vector!)).ToArray();
     }
@@ -103,6 +105,10 @@ sealed class ProgramStorage : IStorage
         }
         foreach (var type in typeList) classes[type.Name] = builders[type.Name].CreateType();
     }
+
+    /// <summary>The globals, in declaration order, then the Dim arrays (a Dim array's type is its element type), each with
+    /// the field of the program class that holds it: what the debugger shows.</summary>
+    internal IReadOnlyList<DebugGlobal> DebugGlobals { get; }
 
     FieldInfo Field(string name) => program.GetField(name) ?? throw new InvalidOperationException($"emitted field {name} not found");
 

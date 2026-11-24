@@ -17,6 +17,8 @@ static class CommandCall
     {
         var parameters = signature.Parameters;
         if (arguments.Count > parameters.Count) throw new BlitzCompileException("Too many parameters", at);
+        // Stop is the debugger's: code generation, not a runtime call.
+        if (string.Equals(signature.Name, "Stop", StringComparison.OrdinalIgnoreCase)) return context.Stop();
         var implementation = context.Implementation(signature.Name);
 
         var values = new List<Typed>();

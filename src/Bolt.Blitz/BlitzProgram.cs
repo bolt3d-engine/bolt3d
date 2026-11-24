@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace Bolt.Blitz;
 
 /// <summary>A compiled Blitz program, ready to run.</summary>
@@ -53,7 +55,9 @@ public sealed class BlitzProgram
     /// error is thrown as <see cref="BlitzRuntimeException"/> with the file and line of the failing statement. The host's
     /// ProgramEnded is called once (with true when the End command stopped the program), also after an error, and then the run's <see cref="BlitzRuntime"/> is disposed (open
     /// files and handles are released); neither replaces the program's own error. Only one Blitz program runs at a time
-    /// per process; running a second while one runs throws <see cref="InvalidOperationException"/>.</summary>
+    /// per process; running a second while one runs throws <see cref="InvalidOperationException"/>. In debug mode the
+    /// options' <see cref="BlitzRunOptions.Debugger"/> is called when the program pauses; an exception it throws ends the
+    /// run like an error and leaves Run as itself. Every run starts unpaused.</summary>
     public void Run()
     {
         var host = options.Host ?? new ConsoleHost();
@@ -70,6 +74,7 @@ public sealed class BlitzProgram
             ProgramState.Statement = -1;
             ProgramState.ResetGosubs();
             ProgramState.Program = compiled.NewProgram();
+            DebugState.Begin(compiled.DebugTables, compiled.Debug ? options.Debugger : null);
             using (BlitzRuntime.Enter(runtime))
                 compiled.Main();
             failed = false;
@@ -79,23 +84,32 @@ public sealed class BlitzProgram
             byEnd = true;
             failed = false;
         }
+        catch (DebuggerFailure f)
+        {
+            ExceptionDispatchInfo.Throw(f.InnerException!);
+        }
         catch (BlitzRuntimeException e) when (e.Position is null)
         {
             e.Position = CurrentPosition();
+            e.BlitzStack = CurrentStack();
             throw;
         }
         catch (Exception e) when (BlitzMessage(e) is { } message)
         {
-            throw new BlitzRuntimeException(message, e) { Position = CurrentPosition() };
+            throw new BlitzRuntimeException(message, e) { Position = CurrentPosition(), BlitzStack = CurrentStack() };
         }
         finally
         {
+            DebugState.Finish();
             ProgramState.Program = null;
             ProgramState.Runtime = null;
             ProgramState.ResetGosubs();
             End(host, runtime, failed, byEnd);
         }
     }
+
+    /// <summary>The Blitz call stack at an error: debug mode keeps one, release mode none.</summary>
+    IReadOnlyList<DebugFrame> CurrentStack() => compiled.Debug ? DebugState.Stack() : [];
 
     /// <summary>Tells the host and releases the run. After a failed run their own exceptions are dropped, so that the
     /// program's error is the one reported.</summary>

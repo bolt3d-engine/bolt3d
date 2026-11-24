@@ -13,6 +13,10 @@ public class BlitzRuntimeException : Exception
 
     public SourcePosition? Position { get; internal set; }
 
+    /// <summary>The Blitz call stack when the error was raised, innermost first (see <see cref="DebugFrame"/>); empty in
+    /// release mode, which keeps no call stack.</summary>
+    public IReadOnlyList<DebugFrame> BlitzStack { get; internal set; } = [];
+
     /// <summary>"file.bb(12): text", or just the text when the position is not known.</summary>
     public override string Message => Position is { } p ? $"{p.File}({p.Line}): {BlitzMessage}" : BlitzMessage;
 }

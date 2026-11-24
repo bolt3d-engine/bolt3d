@@ -215,11 +215,11 @@ public sealed partial class BlitzGrammar
             Ex.IfThen(truth, Ex.Goto(loop)), Ex.Label(exit));
     }
 
-    /// <summary>RepeatNode::translate: loop: body; [Until's id]; if not cond goto loop (Forever: goto loop); exit.</summary>
+    /// <summary>RepeatNode::translate: loop: body; [Until's or Forever's id]; if not cond goto loop (Forever: goto loop); exit.</summary>
     static Ex RepeatCode(Ex body, Ex? until, Ex untilId, LabelTarget exit)
     {
         var loop = Ex.Label("repeat");
-        Ex back = until is null ? Ex.Goto(loop) : Ex.Block(typeof(void), untilId, JumpUnless(until, loop));
+        Ex back = Ex.Block(typeof(void), untilId, until is null ? Ex.Goto(loop) : JumpUnless(until, loop));
         return Ex.Block(typeof(void), Ex.Label(loop), body, back, Ex.Label(exit));
     }
 
@@ -518,7 +518,7 @@ public sealed partial class BlitzGrammar
             {
                 var code = Loop(c, body, out var exit);
                 var truth = cond is null ? null : Conversions.Truth(cond.Build(c), at);
-                return Typed.Statement(RepeatCode(code, truth, cond is null ? Ex.Empty() : c.StatementAt(at), exit));
+                return Typed.Statement(RepeatCode(code, truth, c.StatementAt(at), exit));
             }, children: body));
 
         var forEach = IfAhead(Kw("each"),

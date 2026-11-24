@@ -28,8 +28,12 @@ static class BlitzRun
         }
     }
 
+    /// <summary>BOLT_RELEASE=1 compiles every program in release mode, to check that debug mode changes no output (the
+    /// tests of debug-only checks then fail, as expected).</summary>
+    static bool ForceRelease => Environment.GetEnvironmentVariable("BOLT_RELEASE") == "1";
+
     public static BlitzProgram Load(string source, IBlitzHost host, bool debug = true) =>
-        BlitzProgram.LoadFromText(File, source, new BlitzRunOptions { Host = host, Debug = debug });
+        BlitzProgram.LoadFromText(File, source, new BlitzRunOptions { Host = host, Debug = debug && !ForceRelease });
 
     /// <summary>What the program prints, with "\n" line ends.</summary>
     public static string Output(string source, string input = "", bool debug = true)

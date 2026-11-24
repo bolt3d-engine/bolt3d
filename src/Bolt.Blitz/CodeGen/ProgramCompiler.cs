@@ -5,8 +5,8 @@ namespace Bolt.Blitz;
 
 /// <summary>A compiled program: the main program as a delegate, the position of each statement id it stores, and the
 /// factory of a fresh storage instance for a run (globals zeroed, arrays empty, every function bound to its compiled
-/// delegate, Data read from the start).</summary>
-sealed record CompiledProgram(Action Main, IReadOnlyList<SourcePosition> Statements, Func<object> NewProgram);
+/// delegate, Data read from the start), whether it was compiled in debug mode, and what its debugger shows.</summary>
+sealed record CompiledProgram(Action Main, IReadOnlyList<SourcePosition> Statements, Func<object> NewProgram, bool Debug, DebugTables DebugTables);
 
 /// <summary>Turns a bound program into delegates, once per load. The main program and every function are each one lambda
 /// whose variables (Blitz locals and hidden temporaries) are all declared at its top level
@@ -34,8 +34,17 @@ static class ProgramCompiler
             code[function.Symbol] = CompileFunction(function, storage);
 
         var data = main.DataValues;
-        return new CompiledProgram(compiled, main.StatementPositions, () => storage.NewInstance(code, data));
+        return new CompiledProgram(compiled, main.StatementPositions, () => storage.NewInstance(code, data), main.Debug,
+            DebugTablesOf(main, storage));
     }
+
+    /// <summary>The debugger's tables, read once every scope is built (the same lists each scope's locals array was made
+    /// from).</summary>
+    static DebugTables DebugTablesOf(Context main, ProgramStorage storage) => new(
+        main.Scopes.Select(s => s.Function?.Name ?? "").ToArray(),
+        main.Scopes.Select(s => (IReadOnlyList<DebugLocal>)s.DebugLocals.Select(l => l.Local).ToArray()).ToArray(),
+        storage.DebugGlobals,
+        main.StatementPositions);
 
     /// <summary>FuncDeclNode::translate: on entry the stack check and the caller's statement id are kept, locals start
     /// at zero, then the statements; Return (and the end of the body) leave through the function's end, which restores

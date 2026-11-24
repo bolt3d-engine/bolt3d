@@ -77,6 +77,14 @@ public sealed class BlitzRuntime : IDisposable
         }
     }
 
+    /// <summary>Asks the running program to pause at its next statement, as Stop does (Ctrl+Break uses it). Thread-safe: may
+    /// be called from any thread; the debugger is then called on the program's thread. Does nothing unless this runtime's
+    /// program runs, was compiled in debug mode and has a debugger.</summary>
+    public void RequestPause()
+    {
+        if (ReferenceEquals(Volatile.Read(ref ProgramState.Runtime), this)) DebugState.RequestPause();
+    }
+
     /// <summary>The running program's runtime.</summary>
     public static BlitzRuntime Current =>
         current.Value ?? throw new InvalidOperationException("No Blitz program is running.");
