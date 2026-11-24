@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Bolt.Blitz.Tests.Conformance;
 
 /// <summary>Custom types and objects. Every expected output was printed by real Blitz3D 1.98 (run them with BOLT_ORACLE=1
@@ -170,8 +172,9 @@ public class TypeTests
     }
 
     [Fact]
-    public void Many_deletes_without_a_for_each_do_not_grow_the_list()
+    public void Many_news_and_deletes_without_a_for_each()
     {
+        // How much a deleted object keeps alive is measured in Runtime/BlitzObjectListTests.
         Same(Make + """
             For i = 1 To 20000
             p.T = New T : p\x = i
@@ -510,6 +513,83 @@ public class TypeTests
     {
         Same("Type T\nField x\nEnd Type\np.T = New T\nPrint (Int(p) <> 0) + \" \" + (Float(p) <> 0)", "1 1\n");
         Assert.Equal("0\n", BlitzRun.Output("Type T\nField x\nEnd Type\np.T = Null\nPrint Int(p)"));
+        // Unique per object in a run, kept after Delete (Blitz3D's pointer), the same when asked again.
+        Same("""
+            Type T
+            Field x
+            End Type
+            a.T = New T : b.T = New T : c.T = a
+            ia = Int(a) : ib = Int(b)
+            Delete a
+            Print (ia <> ib) + " " + (Int(c) = ia) + " " + (Int(b) = ib) + " " + (Int(a) <> 0)
+            """, "1 1 1 1\n");
+    }
+
+    // ----- review repros: Insert next to deleted objects, walks inside For Each -----
+
+    [Fact]
+    public void Insert_next_to_a_deleted_object()
+    {
+        Same("""
+            Type T
+            Field x
+            End Type
+            For i = 1 To 3 : p.T = New T : p\x = i : Next
+            p = First T : Delete p
+            q.T = First T
+            Insert q Before p
+            For e.T = Each T : Write e\x : Next : Print ""
+            r.T = After p
+            Print r\x
+            Insert q After p
+            For e.T = Each T : Write e\x : Next : Print ""
+            """, "23\n3\n23\n");
+        Same("""
+            Type T
+            Field x
+            End Type
+            For i = 1 To 4 : p.T = New T : p\x = i : Next
+            a.T = First T : b.T = After a : c.T = After b
+            Delete b
+            Insert c After a
+            d.T = After b
+            Print d\x
+            Insert c Before b
+            d = After b
+            Print d\x
+            d = Before b
+            Print d\x
+            x.T = Last T
+            Insert b After x
+            d = Before b
+            Print d\x
+            d = After a
+            Print d\x
+            For e.T = Each T : Write e\x : Next : Print ""
+            """, "4\n4\n3\n4\n3\n134\n");
+    }
+
+    [Fact]
+    public void Walks_inside_for_each_do_not_lose_the_deleted_current_object()
+    {
+        Same("""
+            Type T
+            Field x
+            End Type
+            For i = 1 To 3 : p.T = New T : p\x = i : Next
+            n = 0
+            For e.T = Each T
+            n = n + 1 : Write e\x
+            If e\x = 3 And n < 4 Then Delete e : l.T = Last T : t.T = New T : t\x = 9
+            Next
+            Print " " + n
+            n = 0
+            For e.T = Each T
+            n = n + 1 : Write e\x
+            If e\x = 9 And n < 4 Then Delete e : For f.T = Each T : Next : t.T = New T : t\x = 8
+            Next
+            Print " " + n
+            """, "1239 4\n1298 4\n");
     }
 
     // ----- compile errors (texts and positions from Blitz3D 1.98) -----
@@ -542,6 +622,8 @@ public class TypeTests
     [InlineData("Type T\nField x\nEnd Type\nType T\nField y\nEnd Type", "Duplicate identifier", 4)]
     [InlineData("Type T\nField x\nEnd Type\nFunction Get(p.T = Null)\nEnd Function", "Expression must be constant", 4)]
     [InlineData("Type T\nField x\nEnd Type\nFunction Mk.T()\nEnd Function\nPrint Mk()\\x", "Expecting end-of-file", 6)]
+    [InlineData("Type T\nField x\nEnd Type\nConst c.T = Null", "Type \"t\" not found", 4)]
+    [InlineData("Type T\nField x\nEnd Type\nConst c.T = 3", "Type \"t\" not found", 4)]
     public void Compile_errors(string source, string text, int line) => CompileError(source, text, line);
 
     [Fact]
@@ -555,5 +637,138 @@ public class TypeTests
     public void A_type_with_no_fields()
     {
         Same("Type T\nEnd Type\np.T = New T\nPrint (p <> Null)", "1\n");
+    }
+
+    // ----- randomised differential test (compared with Blitz3D when BOLT_ORACLE=1) -----
+
+    public static IEnumerable<object[]> Seeds => Enumerable.Range(1, 60).Select(seed => new object[] { seed });
+
+    /// <summary>Random programs of New, Delete, Delete Each, Insert, First/Last/After/Before into slots and For Each loops
+    /// (also nested, deleting the current, the next or the last object and creating objects), printing every object's id
+    /// in list order and every slot after each operation. Without the oracle they still run, with the list's invariants
+    /// checked after every change.</summary>
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void Random_list_programs_agree_with_blitz3d(int seed)
+    {
+        var source = ListProgram.Generate(seed);
+        var previous = BlitzObjects.SelfCheck;
+        BlitzObjects.SelfCheck = true;
+        try { Assert.NotEmpty(BlitzRun.Output(source)); }
+        finally { BlitzObjects.SelfCheck = previous; }
+    }
+
+    /// <summary>The generator of <see cref="Random_list_programs_agree_with_blitz3d"/>. It never reads a field of, or
+    /// calls After/Before on, Null (release Blitz3D would crash); a deleted object is fine there (Blitz3D keeps it while a
+    /// slot holds it), so the guards test Int(slot) &lt;&gt; 0, which is true for a deleted object.</summary>
+    internal static class ListProgram
+    {
+        static readonly string[] TSlots = ["s0", "s1", "s2", "a(0)", "a(1)"];
+        static readonly string[] USlots = ["u0", "u1"];
+
+        public static string Generate(int seed)
+        {
+            var random = new Random(seed);
+            var g = new Generator(random, random.Next(3) == 0);
+            var target = random.Next(30, 81);
+            var body = new StringBuilder();
+            while (g.Count < target) g.Operation(body, 0, []);
+            var s = new StringBuilder();
+            s.AppendLine("Type T\nField id\nEnd Type\nType U\nField id\nEnd Type");
+            s.AppendLine("Global nid = 1, s0.T, s1.T, s2.T, u0.U, u1.U");
+            s.AppendLine("Dim a.T(1)");
+            // One Print per dump: the oracle's Write is slow, and a dump of many Writes could reach its timeout.
+            s.AppendLine("Function Dump(op)");
+            s.AppendLine("o$ = op + \": \"");
+            s.AppendLine("For d.T = Each T : o = o + d\\id + \" \" : Next");
+            foreach (var slot in TSlots) s.AppendLine($"If {slot} = Null Then o = o + \"|-\" Else o = o + \"|\" + {slot}\\id");
+            if (g.TwoTypes)
+            {
+                s.AppendLine("o = o + \" # \"");
+                s.AppendLine("For du.U = Each U : o = o + du\\id + \" \" : Next");
+                foreach (var slot in USlots) s.AppendLine($"If {slot} = Null Then o = o + \"|-\" Else o = o + \"|\" + {slot}\\id");
+            }
+            s.AppendLine("Print o");
+            s.AppendLine("End Function");
+            s.Append(body);
+            s.AppendLine("Dump(0)");
+            return s.ToString();
+        }
+
+        sealed class Generator(Random random, bool twoTypes)
+        {
+            public bool TwoTypes => twoTypes;
+            public int Count;
+
+            string Pick(string[] items) => items[random.Next(items.Length)];
+
+            /// <summary>One operation and the dump after it. <paramref name="loops"/>: the loop variable of each type
+            /// whose For Each is running here.</summary>
+            public void Operation(StringBuilder s, int depth, Dictionary<string, string> loops)
+            {
+                Count++;
+                s.AppendLine($"; op {Count}");
+                var type = twoTypes && random.Next(3) == 0 ? "U" : "T";
+                var slots = type == "T" ? TSlots : USlots;
+                string x = Pick(slots), y = Pick(slots);
+                loops.TryGetValue(type, out var e);
+                var kind = random.Next(e is null ? 12 : 17);
+                switch (kind)
+                {
+                    case 0 or 1 or 2:
+                        s.AppendLine($"{x} = New {type} : {x}\\id = nid : nid = nid + 1");
+                        break;
+                    case 3 or 4:
+                        s.AppendLine($"Delete {x}");
+                        break;
+                    case 5:
+                        if (random.Next(3) == 0) s.AppendLine($"Delete Each {type}");
+                        else s.AppendLine($"Delete {(random.Next(2) == 0 ? "First" : "Last")} {type}");
+                        break;
+                    case 6 or 7:
+                        s.AppendLine($"If Int({x}) <> 0 And Int({y}) <> 0 Then Insert {x} {(random.Next(2) == 0 ? "Before" : "After")} {y}");
+                        break;
+                    case 8:
+                        s.AppendLine($"{x} = {(random.Next(2) == 0 ? "First" : "Last")} {type}");
+                        break;
+                    case 9 or 10:
+                        s.AppendLine($"If Int({y}) <> 0 Then {x} = {(random.Next(2) == 0 ? "After" : "Before")} {y}");
+                        break;
+                    case 11 when depth < 2:
+                        Loop(s, depth, loops, type);
+                        return;
+                    case 11:
+                        s.AppendLine($"{x} = New {type} : {x}\\id = nid : nid = nid + 1");
+                        break;
+                    case 12 or 13:
+                        s.AppendLine($"Delete {e}");
+                        break;
+                    case 14:
+                        s.AppendLine($"If After {e} <> Null Then Delete After {e}");
+                        break;
+                    case 15:
+                        s.AppendLine($"If Int({y}) <> 0 Then Insert {e} {(random.Next(2) == 0 ? "Before" : "After")} {y}");
+                        break;
+                    default:
+                        s.AppendLine($"{x} = {e}");
+                        break;
+                }
+                s.AppendLine($"Dump({Count})");
+            }
+
+            void Loop(StringBuilder s, int depth, Dictionary<string, string> loops, string type)
+            {
+                var e = $"e{type}{depth}";
+                var counter = $"c{type}{depth}";
+                s.AppendLine($"{counter} = 0");
+                s.AppendLine($"For {e}.{type} = Each {type}");
+                s.AppendLine($"{counter} = {counter} + 1 : If {counter} > 6 Then Exit");
+                var inner = new Dictionary<string, string>(loops) { [type] = e };
+                var n = random.Next(1, 3);
+                for (var k = 0; k < n; k++) Operation(s, depth + 1, inner);
+                s.AppendLine("Next");
+                s.AppendLine($"Dump({Count})");
+            }
+        }
     }
 }
