@@ -18,7 +18,7 @@ public static class CorpusParseReport
     public sealed record KnownFailure(string Path, string Kind, int Line, int Column, string Text, string Reason);
 
     /// <summary>Entries of corpus-known-failures.txt: "path | kind | line,col | message | reason"
-    /// (kind: a = missing command, b = rejected by Blitz3D).</summary>
+    /// (kind: a = missing command, b = rejected by Blitz3D, compile = binds but Blitz3D rejects it when compiling).</summary>
     public static IReadOnlyList<KnownFailure> ReadKnownFailures(string file) =>
         File.ReadAllLines(file).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('#'))
             .Select(l =>
@@ -76,6 +76,53 @@ public static class CorpusParseReport
         var outFile = Environment.GetEnvironmentVariable(WriteVariable) == "1"
             ? Path.Combine(root, "docs", "reports", "corpus-parse.md")
             : Path.Combine(AppContext.BaseDirectory, "corpus-parse.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(outFile)!);
+        File.WriteAllText(outFile, sb.ToString());
+    }
+}
+
+/// <summary>Writes the corpus compile report: into docs/reports/corpus-compile.md in the repository when the environment
+/// variable BOLT_WRITE_CORPUS_REPORT is 1, otherwise next to the test assembly.</summary>
+public static class CorpusCompileReport
+{
+    public static void Write(CorpusCompile.Result r)
+    {
+        var root = CorpusParseReport.RepositoryRoot();
+        var known = CorpusParseReport.ReadKnownFailures(Path.Combine(root, "tests", "Bolt.Blitz.Tests", "corpus-known-failures.txt"));
+        var total = r.Timings.Sum(t => t.ms);
+        var sb = new StringBuilder();
+        sb.AppendLine("# Corpus compile report").AppendLine();
+        sb.AppendLine("\"Compiles\" means `BlitzProgram.Load` succeeds: every file parses and binds, every statement's expression tree is built, "
+            + "the storage types are emitted and the main program and every function are compiled to delegates. Nothing is run; "
+            + "commands without an implementation compile to a call that fails at run time.").AppendLine();
+        sb.AppendLine($"Blitz3D commit `{Corpus.Commit}`; {Corpus.BlitzFiles.Count} `.bb` files.").AppendLine();
+        sb.AppendLine($"- Programs compiled: {r.Compiled} of {r.LoadedDirectly} loaded directly "
+            + $"({r.CoveredThroughIncludes} more files compiled as Includes of those programs)");
+        sb.AppendLine($"- Failures: {r.Failures.Count}");
+        sb.AppendLine($"- Total compile time (all direct loads, after an untimed warm-up): {total / 1000:F2} s").AppendLine();
+        sb.AppendLine("## Ten slowest programs").AppendLine();
+        sb.AppendLine("| File | Time (ms) | Size (bytes) |").AppendLine("|---|---:|---:|");
+        foreach (var (file, ms) in r.Timings.OrderByDescending(t => t.ms).Take(10))
+            sb.AppendLine($"| {CorpusRun.Relative(file)} | {ms:F0} | {new FileInfo(file).Length} |");
+        sb.AppendLine();
+        sb.AppendLine($"## Bodies over {CorpusCompile.LargeBody:N0} statements").AppendLine();
+        sb.AppendLine("Statements are counted with the ones nested in blocks; a function's statements do not count for the main program.").AppendLine();
+        var large = r.Bodies.Where(b => b.Statements > CorpusCompile.LargeBody).OrderByDescending(b => b.Statements).ToList();
+        if (large.Count == 0) sb.AppendLine("None. The five largest bodies:").AppendLine();
+        sb.AppendLine("| File | Body | Statements |").AppendLine("|---|---|---:|");
+        foreach (var b in large.Count > 0 ? large : r.Bodies.OrderByDescending(b => b.Statements).Take(5).ToList())
+            sb.AppendLine($"| {b.File} | {b.Name} | {b.Statements} |");
+        sb.AppendLine();
+        sb.AppendLine("## Failures").AppendLine();
+        if (r.Failures.Count == 0) sb.AppendLine("None.");
+        foreach (var f in r.Failures.OrderBy(f => f.Path, StringComparer.Ordinal))
+        {
+            var entry = known.FirstOrDefault(k => k.Path == f.Path);
+            sb.AppendLine($"- `{f.Path}: {f.Message}`" + (entry is null ? "  \n  Unclassified (a compiler bug)." : $"  \n  ({entry.Kind}) {entry.Reason}"));
+        }
+        var outFile = Environment.GetEnvironmentVariable(CorpusParseReport.WriteVariable) == "1"
+            ? Path.Combine(root, "docs", "reports", "corpus-compile.md")
+            : Path.Combine(AppContext.BaseDirectory, "corpus-compile.md");
         Directory.CreateDirectory(Path.GetDirectoryName(outFile)!);
         File.WriteAllText(outFile, sb.ToString());
     }

@@ -3,12 +3,12 @@
 Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`.
 
 - Commands in the runtime table: 536
-- Implemented: 139
-- Commands used by at least one bundled program: 347, of which implemented: 68
+- Implemented: 140
+- Commands used by at least one bundled program: 347, of which implemented: 69
 
 | Command | Module | Implemented | Programs using it |
 |---|---|---|---:|
-| End | bbruntime.cpp | no | 295 |
+| End | bbruntime.cpp | yes | 295 |
 | Graphics3D | bbgraphics.cpp | no | 291 |
 | Flip | bbgraphics.cpp | no | 289 |
 | CreateCamera | bbblitz3d.cpp | no | 280 |

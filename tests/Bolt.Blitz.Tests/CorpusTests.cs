@@ -7,7 +7,20 @@ public static class CorpusRun
 {
     /// <summary>A file that does not load and bind: its path under the corpus root, the error's position (0,0 when the error is
     /// not a compile error), the error text and the whole message with corpus-relative paths.</summary>
-    public sealed record Failure(string Path, int Line, int Column, string Text, string Message);
+    public sealed record Failure(string Path, int Line, int Column, string Text, string Message, bool IsCompileError = true)
+    {
+        /// <summary>For an exception other than a compile error, its whole text with the stack trace.</summary>
+        public string? Detail { get; init; }
+    }
+
+    /// <summary>The failure an exception from loading <paramref name="file"/> stands for.</summary>
+    public static Failure FailureOf(string file, Exception ex)
+    {
+        var message = ex.Message.Replace(Corpus.Root + Path.DirectorySeparatorChar, "").Replace(Path.DirectorySeparatorChar, '/');
+        return ex is BlitzCompileException c
+            ? new Failure(Relative(file), c.Position.Line, c.Position.Column, c.Text, message)
+            : new Failure(Relative(file), 0, 0, ex.GetType().Name + ": " + ex.Message, message, false) { Detail = ex.ToString() };
+    }
 
     public sealed record Result(
         List<Failure> Failures, List<(string file, double ms)> Timings,
@@ -16,7 +29,7 @@ public static class CorpusRun
     public static string Relative(string file) => Path.GetRelativePath(Corpus.Root, file).Replace(Path.DirectorySeparatorChar, '/');
 
     /// <summary>Files that some other corpus file includes (resolved against the including file's folder).</summary>
-    static HashSet<string> IncludedFiles(IReadOnlyList<string> all)
+    public static HashSet<string> IncludedFilesOf(IReadOnlyList<string> all)
     {
         var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var known = new HashSet<string>(all, StringComparer.OrdinalIgnoreCase);
@@ -35,7 +48,7 @@ public static class CorpusRun
     {
         var commands = RuntimeSymbolReader.ReadFrom(Path.Combine(Corpus.Root, "bbruntime"));
         var all = Corpus.BlitzFiles;
-        var included = IncludedFiles(all);
+        var included = IncludedFilesOf(all);
         var covered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var failures = new List<Failure>();
         var timings = new List<(string, double)>();
@@ -53,10 +66,7 @@ public static class CorpusRun
             }
             catch (Exception ex)
             {
-                var message = ex.Message.Replace(Corpus.Root + Path.DirectorySeparatorChar, "").Replace(Path.DirectorySeparatorChar, '/');
-                failures.Add(ex is BlitzCompileException c
-                    ? new Failure(Relative(file), c.Position.Line, c.Position.Column, c.Text, message)
-                    : new Failure(Relative(file), 0, 0, ex.GetType().Name + ": " + ex.Message, message));
+                failures.Add(FailureOf(file, ex));
             }
             timings.Add((file, sw.Elapsed.TotalMilliseconds));
         }
@@ -83,7 +93,8 @@ public class CorpusTests
         CorpusParseReport.Write(result);
 
         var known = CorpusParseReport.ReadKnownFailures(Path.Combine(AppContext.BaseDirectory, "corpus-known-failures.txt"));
-        var allowed = known.Select(k => $"{k.Path} | {k.Line},{k.Column} | {k.Text}").Order(StringComparer.Ordinal).ToList();
+        // Entries of kind "compile" fail only once the program is compiled (CorpusCompileTests).
+        var allowed = known.Where(k => k.Kind != "compile").Select(k => $"{k.Path} | {k.Line},{k.Column} | {k.Text}").Order(StringComparer.Ordinal).ToList();
         var actual = result.Failures.Select(f => $"{f.Path} | {f.Line},{f.Column} | {f.Text}").Order(StringComparer.Ordinal).ToList();
         // A new failure, a fixed file that is still listed, or a listed file failing at another place or for another
         // reason all fail the test.
