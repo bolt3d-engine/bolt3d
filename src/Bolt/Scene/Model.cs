@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Numerics;
+using Bolt.Scene.Collision;
 using Bolt.Scene.Geom;
 
 namespace Bolt.Scene;
@@ -63,6 +64,12 @@ public class Model : Entity
     {
         get { ThrowIfFreed(); return _mesh!; }
     }
+
+    /// <summary>meshmodel.cpp <c>MeshModel::collide</c>: the swept sphere against the mesh's triangle tree, the mesh
+    /// placed by the query's transform. A kind of model that is not a mesh in Blitz3D (a sprite, an MD2 model: plain
+    /// <c>Model</c>s there, never hit by the polygon method) overrides this.</summary>
+    private protected override bool HitTest(in HitQuery query, ref HitResult result) =>
+        Mesh.Collider.Collide(query.Line, query.Radius, ref result, query.Transform);
 
     // ------------------------------------------------------------------ surfaces
 

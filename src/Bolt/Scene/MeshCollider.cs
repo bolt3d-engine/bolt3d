@@ -1,11 +1,13 @@
+using Bolt.Scene.Collision;
 using Bolt.Scene.Geom;
 
 namespace Bolt.Scene;
 
 /// <summary>
-/// The triangle tree of blitz3d/meshcollider.cpp, ported for <see cref="MeshOps.MeshesIntersect"/> only: leaves of
-/// at most 16 triangles, split at the median of the triangle centres along the longest axis, and the leaf-by-leaf
-/// triangle test. Built the same way as Blitz3D so that edge cases (touching, coplanar) give the same answer.
+/// The triangle tree of blitz3d/meshcollider.cpp: leaves of at most 16 triangles, split at the median of the
+/// triangle centres along the longest axis; the leaf-by-leaf triangle test of <see cref="MeshOps.MeshesIntersect"/>
+/// and the swept-sphere walk of collisions and picks (<see cref="Collide"/>). Built the same way as Blitz3D so that
+/// edge cases (touching, coplanar, which triangle is hit first) give the same answer.
 /// </summary>
 internal sealed class MeshCollider
 {
@@ -14,11 +16,16 @@ internal sealed class MeshCollider
     sealed class Node
     {
         public BBox Box;
-        public List<int> Triangles = [];
+        public Node? Left, Right;
+        public List<int> Triangles = [];   // empty for an inner node
     }
 
+    /// <summary>meshcollider.h <c>Triangle</c>: vertex indices into the collider's vertices, and the surface and
+    /// index within it that a hit reports.</summary>
+    readonly record struct Tri(int V0, int V1, int V2, Surface Surface, int Index);
+
     readonly List<BVector> _vertices = [];
-    readonly List<(int V0, int V1, int V2)> _triangles = [];
+    readonly List<Tri> _triangles = [];
     readonly List<Node> _leaves = [];
     readonly Node _tree;
 
@@ -29,15 +36,19 @@ internal sealed class MeshCollider
         foreach (var s in mesh.Surfaces)
         {
             var offset = _vertices.Count;
-            foreach (var t in s.Triangles)
-                if (s.IsValidTriangle(t)) _triangles.Add((t.V0 + offset, t.V1 + offset, t.V2 + offset));
+            var triangles = s.Triangles;
+            for (var j = 0; j < triangles.Length; j++)
+            {
+                var t = triangles[j];
+                if (s.IsValidTriangle(t)) _triangles.Add(new Tri(t.V0 + offset, t.V1 + offset, t.V2 + offset, s, j));
+            }
             foreach (ref var v in s.Vertices) _vertices.Add(v.Coords);
         }
         var centres = new BVector[_triangles.Count];
         var all = new List<int>(_triangles.Count);
         for (var k = 0; k < _triangles.Count; k++)
         {
-            var (a, b, c) = _triangles[k];
+            var (a, b, c, _, _) = _triangles[k];
             centres[k] = (_vertices[a] + _vertices[b] + _vertices[c]) / 3;
             all.Add(k);
         }
@@ -49,7 +60,7 @@ internal sealed class MeshCollider
         var box = new BBox();
         foreach (var t in tris)
         {
-            var (a, b, c) = _triangles[t];
+            var (a, b, c, _, _) = _triangles[t];
             box.Update(_vertices[a]);
             box.Update(_vertices[b]);
             box.Update(_vertices[c]);
@@ -77,8 +88,8 @@ internal sealed class MeshCollider
         // multimap<float,int>: by centre, ties in insertion order (a stable sort)
         var sorted = tris.OrderBy(t => centres[t][axis]).ToList();
         var half = sorted.Count / 2;
-        CreateNode(sorted.GetRange(0, half), centres);
-        CreateNode(sorted.GetRange(half, sorted.Count - half), centres);
+        node.Left = CreateNode(sorted.GetRange(0, half), centres);
+        node.Right = CreateNode(sorted.GetRange(half, sorted.Count - half), centres);
         return node;
     }
 
@@ -100,7 +111,7 @@ internal sealed class MeshCollider
                 {
                     for (var n = 0; n < p.Triangles.Count; n++)
                     {
-                        var (v0, v1, v2) = _triangles[p.Triangles[n]];
+                        var (v0, v1, v2, _, _) = _triangles[p.Triangles[n]];
                         a[n * 3] = t * _vertices[v0];
                         a[n * 3 + 1] = t * _vertices[v1];
                         a[n * 3 + 2] = t * _vertices[v2];
@@ -109,7 +120,7 @@ internal sealed class MeshCollider
                 }
                 foreach (var qt in q.Triangles)
                 {
-                    var (v0, v1, v2) = other._triangles[qt];
+                    var (v0, v1, v2, _, _) = other._triangles[qt];
                     b[0] = other._vertices[v0];
                     b[1] = other._vertices[v1];
                     b[2] = other._vertices[v2];
@@ -119,6 +130,57 @@ internal sealed class MeshCollider
             }
         }
         return false;
+    }
+
+    /// <summary>meshcollider.cpp <c>collide(line, radius, curr_coll, t)</c>: a sphere of <paramref name="radius"/>
+    /// swept along <paramref name="line"/> (world space) against this mesh placed by <paramref name="t"/>; every
+    /// triangle whose box overlaps the line's box goes through <see cref="HitResult.TriangleCollide"/> in world
+    /// space, and a hit also sets the surface and the triangle's index in it.</summary>
+    public bool Collide(in BLine line, float radius, ref HitResult currColl, in BTransform t)
+    {
+        // C++: if( !tree ) return false; -- the tree always exists here (an empty mesh is an empty leaf)
+
+        // create local box
+        var box = new BBox(line);
+        box.Expand(radius);
+        var localBox = t.Inverse() * box;
+
+        return Collide(localBox, line, radius, t, ref currColl, _tree);
+    }
+
+    bool Collide(in BBox lineBox, in BLine line, float radius, in BTransform tform, ref HitResult currColl, Node node)
+    {
+        if (!lineBox.Overlaps(node.Box)) return false;   // x87? (BBox.Overlaps)
+
+        var hit = false;
+        if (node.Triangles.Count == 0)
+        {
+            if (node.Left is not null) hit |= Collide(lineBox, line, radius, tform, ref currColl, node.Left);
+            if (node.Right is not null) hit |= Collide(lineBox, line, radius, tform, ref currColl, node.Right);
+            return hit;
+        }
+
+        foreach (var k in node.Triangles)
+        {
+            var tri = _triangles[k];
+            var tV0 = _vertices[tri.V0];
+            var tV1 = _vertices[tri.V1];
+            var tV2 = _vertices[tri.V2];
+
+            // tri box
+            var triBox = new BBox(tV0);
+            triBox.Update(tV1);
+            triBox.Update(tV2);
+            if (!triBox.Overlaps(lineBox)) continue;   // x87? (BBox.Overlaps)
+
+            if (!currColl.TriangleCollide(line, radius, tform * tV0, tform * tV1, tform * tV2)) continue;
+
+            currColl.Surface = tri.Surface;
+            currColl.Index = unchecked((ushort)tri.Index);   // C++ unsigned short index = int index
+
+            hit = true;
+        }
+        return hit;
     }
 
     static bool TrisIntersect(ReadOnlySpan<BVector> a, ReadOnlySpan<BVector> b) => TriTest(a, b) || TriTest(b, a);
