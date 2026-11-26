@@ -20,7 +20,7 @@ while (window.IsOpen)
 }
 ```
 
-Disposing the frame presents it. More in `samples/`: `HelloWindow`, `Shapes`, `Sprite`, `Text` and `Pixels`
+Disposing the frame presents it. More in `samples/`: `HelloWindow`, `Shapes`, `Sprite`, `Text`, `Pixels` and `Mesh3D` (3D)
 (`dotnet run --project samples/Shapes`).
 
 ## Build and test
@@ -170,3 +170,98 @@ needs a window to have been created).
 **Engine tests.** `dotnet test tests/Bolt.Tests` runs without a window. Wall-clock assertions run only with
 `BOLT_PERF_TESTS=1`. In `tests/Bolt.SmokeTests`, the tests that move the real mouse pointer or post key messages run only
 with `BOLT_INPUT_TESTS=1`, and the system-font tests are skipped, with the family named, where it is not installed.
+
+## Engine API added in Milestone 2
+
+**Draw layer.** `RenderTarget.Create(width, height, depth, samples)` makes a multisampled target (2, 4 or 8 samples,
+lowered to what the GPU supports) for antialiased edges; it is drawn into like any target but has no texture, so copy it
+out with `frame.Blit(source, sourceRect, destination, destinationRect)`, which copies colour between render targets and
+the window (null), resolving a multisampled source. Rectangles touching a multisampled target must be the same size;
+plain-to-plain copies may stretch (nearest pixel); a target cannot be copied onto itself.
+`geometry.ReadVertices<T>(destination)` and `geometry.ReadIndices(destination)` read a geometry's data back from the GPU
+(inside or outside a frame; it waits for the GPU, so not every frame).
+On OpenGL ES a multisampled target cannot be the destination of a blit, and a resolve needs the source and destination
+rectangles at the same position as well as the same size; the portable pattern is to seed a multisampled target by
+drawing the other target's texture into it as a quad, and to resolve into a plain target at the same rectangle. On
+desktop OpenGL both sides of a blit must have the same pixel format when either is multisampled (the window and engine
+targets are both RGBA8). `renderTarget.Samples` is the requested count after clamping to the device limit; the driver may
+allocate more.
+
+## 3D: the mesh layer
+
+The mesh layer draws lit, textured triangles with Blitz3D's lighting and texturing formulas, computed on the GPU. It is
+small on purpose: you give it meshes, materials, a camera and lights, and it draws them. `samples/Mesh3D` is a spinning
+textured cube and a sphere under a moving light (`dotnet run --project samples/Mesh3D`; L switches per-pixel lighting, W
+wireframe, A antialiasing).
+
+**Conventions.** Left-handed: X right, Y up, Z into the screen. Front faces are clockwise as the camera sees them; back
+faces are not drawn unless the material is `TwoSided`. Angles are degrees. Vectors and matrices are `System.Numerics`
+(row vectors, so a world matrix is built as scale, then rotation, then translation, left to right).
+
+**Vertices and meshes.** A `Vertex3D` has a position, a normal, a colour and two sets of texture coordinates. A `Mesh`
+is vertices plus three indices per triangle, kept on the GPU:
+
+```csharp
+Vertex3D V(float x, float y, float u, float v) => new() { Position = new(x, y, 2), Normal = new(0, 0, -1), Color = Color.White, TexCoord0 = new(u, v) };
+using var quad = Mesh.Create([V(-1, 1, 0, 0), V(1, 1, 1, 0), V(1, -1, 1, 1), V(-1, -1, 0, 1)], [0u, 1u, 2u, 2u, 3u, 0u]);
+```
+
+That quad, two units in front of a camera at the origin, faces it (its normal points at the camera, and its triangles run clockwise). Pass
+`dynamic: true` to `Mesh.Create` for a mesh you change often, and call `mesh.Update(vertices, indices)` to replace its
+contents. A mesh is a shape only; the vertices are not kept in main memory, so keep your own copy if you want to edit.
+
+**Materials and effects.** A `Material` is everything about looks except shape: `Color`, `Alpha`, `Shininess` (0 for no
+highlight), a `Blend` (`Replace`, `Alpha`, `Multiply`, `Add`) and `Effects`, which can be combined: `FullBright` (no
+lighting), `VertexColor` (use the vertices' colours too), `FlatShaded`, `NoFog`, `TwoSided` and `VertexAlpha`. A material
+that must be blended (`material.IsTransparent`) has to be drawn after the opaque ones: the layer does not sort for you.
+
+**Texture layers.** `material.Layers` holds up to 8 `TextureLayer`s, applied in order. Each has a `Texture`, a `Blend`
+that says how it combines with what the earlier layers made (`Multiply`, the default, `Add`, `Alpha` which mixes by the
+texel's alpha, `Dot3` for bump maps, `Multiply2x`, or `None` to skip it), a `CoordSet` (0 or 1), and `Scale`, `Offset` and
+`RotationDegrees` that move the texture on the surface. `SphereMap` takes the coordinates from the normal instead, for
+fake reflections; `Masked` cuts out texels by alpha. Set the texture's `Filter`, `Wrap` and `GenerateMipmaps()` yourself:
+a repeating, mipmapped texture is `texture.Filter = TextureFilter.Linear; texture.Wrap = TextureWrap.Repeat;
+texture.GenerateMipmaps();`.
+
+**Cameras.** A `Camera` has a `View` matrix (the inverse of where it stands: a camera at (0, 0, -6) looking along +Z has
+`Matrix4x4.CreateTranslation(0, 0, 6)`), a `Projection` (`Perspective`, `Orthographic`, or `None`, which draws nothing),
+`Zoom` (1 is a 90 degree view across; bigger is narrower), `Near` and `Far` (the range that is drawn), a `Viewport`
+rectangle on the target (null for all of it, so two cameras can share the screen), and linear fog (`Fog`, `FogColor`,
+`FogNear`, `FogFar`).
+
+**Lights and scene settings.** `SceneSettings` holds the `Ambient` colour and a list of `Light`s. A light is
+`Directional` (a `Direction`, no position, no falloff), `Point` (a `Position` and a `Range` that scales how fast it fades;
+it never cuts off) or `Spot` (position and direction, plus the `InnerConeDegrees` lit fully and the `OuterConeDegrees`
+beyond which it gives nothing). `Lighting` is `PerVertex` (the default, like Blitz3D) or `PerPixel` (the same formulas,
+smoother highlights). `MaxLights` limits how many are used (the first ones in the list; at most 32), and `Wireframe`
+draws triangle edges instead of surfaces.
+
+**Drawing.** `frame.DrawMesh(mesh, material, world, camera, scene)` draws one mesh with one draw call. 2D before and after
+works as usual, since the frame is one stream of drawing: draw 2D, call `frame.ClearDepth()` (so the 3D starts with a fresh depth buffer), draw the meshes, then draw 2D text or a heads-up display on top. `Mesh3D` does exactly that:
+a band before the 3D and the key help after it.
+
+**Antialiasing.** Edges are smoothed by drawing into a multisampled target and copying it back:
+
+```csharp
+var all = new Rect(0, 0, width, height);
+using var multisampled = RenderTarget.Create(width, height, depth: true, samples: 4);
+using var plain = RenderTarget.Create(width, height);
+
+frame.SetTarget(plain);
+// ... draw the 2D that goes underneath ...
+frame.SetTarget(multisampled);
+frame.DrawTexture(plain.Texture, all, all);           // seed the multisampled target from the plain one
+frame.ClearDepth();
+frame.DrawMesh(mesh, material, world, camera, scene);
+frame.Blit(multisampled, all, plain, all);            // resolve: the samples are averaged
+frame.SetTarget(null);
+frame.Blit(plain, all, null, all);                    // to the window
+```
+
+(The rectangles must match in size and position for a multisampled side; see "Draw layer" above.) In a real program
+create the targets once, not every frame.
+
+**What the layer does not do.** There is no scene graph: you keep the transforms and call `DrawMesh` for each mesh
+yourself; entities, parents and children come with the world layer, which is next. It does not load models, and has no
+shadows. It does not sort or cull for you either, and it makes no promise to look pixel for pixel like Blitz3D, only to
+use its formulas.

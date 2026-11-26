@@ -2,7 +2,10 @@ using Bolt.Graphics.Gpu;
 
 namespace Bolt;
 
-/// <summary>An off-screen surface to draw into. Owns the <see cref="Texture"/> that receives the colour output.</summary>
+/// <summary>
+/// An off-screen surface to draw into. A plain target owns the <see cref="Texture"/> that receives the colour output; a
+/// multisampled one (<see cref="Samples"/> above 1) has no texture and is copied out with <see cref="Frame.Blit"/>.
+/// </summary>
 /// <remarks>
 /// Drawing the texture with <see cref="Frame.DrawTexture(Texture, System.Numerics.Vector2)"/> shows it upright. A custom
 /// shader that samples it sees the OpenGL convention: texture coordinate V = 0 is its bottom row
@@ -11,24 +14,51 @@ namespace Bolt;
 public sealed class RenderTarget : GraphicsResource
 {
     private readonly GpuHandle _handle;
+    private readonly Texture? _texture;
+    private Frame? _drawingFrame;   // multisampled targets only; a plain one keeps it on its texture
 
-    private RenderTarget(GpuHandle handle, Texture texture)
+    private RenderTarget(GpuHandle handle, Texture? texture, int width, int height, int samples)
     {
         _handle = handle;
-        Texture = texture;
+        _texture = texture;
+        Width = width;
+        Height = height;
+        Samples = samples;
     }
 
-    /// <summary>The colour output; disposed together with the render target.</summary>
-    public Texture Texture { get; }
+    /// <summary>
+    /// The colour output; disposed together with the render target. A multisampled target has none and throws
+    /// <see cref="InvalidOperationException"/>: copy it into a plain target with <see cref="Frame.Blit"/> and use that one's texture.
+    /// </summary>
+    public Texture Texture => _texture ?? throw new InvalidOperationException(
+        $"This {Width}x{Height} render target is multisampled ({Samples} samples), so it has no texture to draw, sample or " +
+        "read. Copy it into a plain render target with Frame.Blit and use that one instead.");
 
-    public int Width => Texture.Width;
+    public int Width { get; }
 
-    public int Height => Texture.Height;
+    public int Height { get; }
+
+    /// <summary>Samples per pixel: 1 for a plain target, else 2, 4 or 8 (what was asked for, clamped to the device maximum).</summary>
+    public int Samples { get; }
 
     internal GpuHandle Handle
     {
         get { ThrowIfDisposed(); return _handle; }
     }
+
+    /// <summary>The frame drawing into this target, whose pending drawing a read or a copy must flush first.</summary>
+    internal Frame? DrawingFrame
+    {
+        get => _texture != null ? _texture.DrawingFrame : _drawingFrame;
+        set
+        {
+            if (_texture != null) _texture.DrawingFrame = value;
+            else _drawingFrame = value;
+        }
+    }
+
+    /// <summary>Its pixels changed (drawn into or copied into), so mipmaps of its texture are remade before the next sampling.</summary>
+    internal void MarkPixelsChanged() => _texture?.MarkPixelsChanged();
 
     public static RenderTarget Create(int width, int height, bool depth = false)
     {
@@ -36,7 +66,7 @@ public sealed class RenderTarget : GraphicsResource
         try
         {
             var handle = GraphicsDevice.Require().CreateRenderTarget(texture.Handle, depth);
-            return new RenderTarget(handle, texture);
+            return new RenderTarget(handle, texture, width, height, 1);
         }
         catch
         {
@@ -46,16 +76,53 @@ public sealed class RenderTarget : GraphicsResource
     }
 
     /// <summary>
+    /// Creates a target with <paramref name="samples"/> samples per pixel (1, 2, 4 or 8, else
+    /// <see cref="ArgumentOutOfRangeException"/>), for antialiased edges. The count is lowered to the largest of those the
+    /// device supports (see <see cref="Samples"/>); where that is 1 the result is a plain target, as with samples = 1.
+    /// A multisampled target is drawn into like any other (<see cref="Frame.SetTarget"/>) but cannot be sampled or read
+    /// directly: <see cref="Texture"/> and <see cref="ReadPixels()"/> throw <see cref="InvalidOperationException"/>, and so
+    /// does <see cref="Frame.ReadPixels"/> while it is the current target. Copy it into a plain target or the window with
+    /// <see cref="Frame.Blit"/>, which averages the samples. With <paramref name="depth"/> its depth buffer is multisampled too.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Samples"/> is the requested count after clamping to the device limit; the driver may allocate more.
+    /// On OpenGL ES 3.0 a multisampled target cannot be the destination of <see cref="Frame.Blit"/>, and a resolve needs
+    /// the source and destination rectangles at the same position and size: seed it by drawing the other target's texture
+    /// into it as a quad, and resolve into a plain target at the same rectangle. On desktop OpenGL both sides of a blit
+    /// need the same pixel format when either is multisampled (the window and engine targets are both RGBA8).
+    /// </remarks>
+    public static RenderTarget Create(int width, int height, bool depth, int samples)
+    {
+        if (samples is not (1 or 2 or 4 or 8))
+            throw new ArgumentOutOfRangeException(nameof(samples), $"Samples must be 1, 2, 4 or 8, not {samples}.");
+        GraphicsDevice.CheckThread();
+        var device = GraphicsDevice.Require();
+        while (samples > 1 && samples > device.MaxSamples) samples /= 2;
+        if (samples == 1) return Create(width, height, depth);
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        var max = device.MaxTextureSize;
+        if (width > max || height > max)
+            throw new ArgumentOutOfRangeException(width > max ? nameof(width) : nameof(height),
+                $"A {width}x{height} render target is larger than this GPU allows ({max} pixels a side). Use a smaller one.");
+        var handle = device.CreateMultisampleRenderTarget(width, height, samples, depth);
+        return new RenderTarget(handle, null, width, height, samples);
+    }
+
+    /// <summary>
     /// Reads the whole target back: <c>Width * Height</c> pixels, top row first. This waits for the GPU, so avoid calling
     /// it every frame. If a <see cref="Frame"/> is drawing into this target, its pending drawing is flushed first, so the
-    /// result includes everything drawn so far.
+    /// result includes everything drawn so far. A multisampled target throws <see cref="InvalidOperationException"/>
+    /// (copy it with <see cref="Frame.Blit"/> first).
     /// </summary>
     public Color[] ReadPixels() => Texture.ReadPixels();
 
     /// <summary>
     /// Reads a rectangle (pixels, top-left origin) into <paramref name="destination"/>, row by row, top row first.
     /// The destination needs at least <c>width * height</c> elements (<see cref="ArgumentException"/> otherwise); a zero
-    /// width or height reads nothing. Flushes a <see cref="Frame"/> that is drawing into this target first.
+    /// width or height reads nothing. Flushes a <see cref="Frame"/> that is drawing into this target first. A multisampled
+    /// target throws <see cref="InvalidOperationException"/> (copy it with <see cref="Frame.Blit"/> first).
     /// </summary>
     public void ReadPixels(int x, int y, int width, int height, Span<Color> destination) =>
         Texture.ReadPixels(x, y, width, height, destination);
@@ -63,8 +130,9 @@ public sealed class RenderTarget : GraphicsResource
     private protected override void Free(IGpuDevice device)
     {
         device.DestroyRenderTarget(_handle);
-        Texture.Dispose();
+        _texture?.Dispose();
     }
 
-    private protected override string Describe() => $"RenderTarget {Width}x{Height}";
+    private protected override string Describe() =>
+        Samples > 1 ? $"RenderTarget {Width}x{Height} {Samples} samples" : $"RenderTarget {Width}x{Height}";
 }

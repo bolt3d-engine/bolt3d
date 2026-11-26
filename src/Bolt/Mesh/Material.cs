@@ -1,0 +1,74 @@
+namespace Bolt;
+
+/// <summary>How a surface blends with what is behind it.</summary>
+public enum MaterialBlend { Replace, Alpha, Multiply, Add }
+
+/// <summary>Switches that change how a surface is lit and drawn.</summary>
+[Flags]
+public enum MaterialEffects
+{
+    None = 0,
+    FullBright = 1,
+    VertexColor = 2,
+    FlatShaded = 4,
+    NoFog = 8,
+    TwoSided = 16,
+    VertexAlpha = 32,
+}
+
+/// <summary>Everything about how a <see cref="Mesh"/> looks except its shape: colour, alpha, shininess, blend, effects and up to 8 texture layers.</summary>
+public sealed class Material
+{
+    /// <summary>Number of texture layers.</summary>
+    public const int MaxLayers = 8;
+
+    public Color Color { get; set; } = Color.White;
+
+    /// <summary>Opacity, 0 to 1.</summary>
+    public float Alpha { get; set; } = 1;
+
+    /// <summary>Specular strength, 0 for none.</summary>
+    public float Shininess { get; set; }
+
+    /// <summary>The requested blend. The blend actually used is <see cref="EffectiveBlend"/>.</summary>
+    public MaterialBlend Blend { get; set; }
+
+    public MaterialEffects Effects { get; set; }
+
+    /// <summary>The 8 texture layers; an entry is null when the layer is unused. Layer 0 is applied first.</summary>
+    public TextureLayer?[] Layers { get; } = new TextureLayer?[MaxLayers];
+
+    /// <summary>True when the surface must be blended, so it is drawn after opaque ones: <see cref="EffectiveBlend"/> is not Replace.</summary>
+    public bool IsTransparent => EffectiveBlend != MaterialBlend.Replace;
+
+    /// <summary>
+    /// The blend after Blitz3D's rules for a brush (blitz3d/brush.cpp, Brush::getBlend, lines 156-186). A requested
+    /// blend other than Replace and Alpha is used as is. A requested Alpha stays Alpha when any layer is transparent
+    /// (has alpha and is not masked); a requested Replace becomes Alpha when exactly one layer slot is in use (the
+    /// highest used index is 0) and that layer is transparent. Otherwise vertex alpha or an alpha below 1 gives Alpha,
+    /// and everything else gives Replace (so a requested Alpha with nothing to blend is Replace).
+    /// </summary>
+    public MaterialBlend EffectiveBlend
+    {
+        get
+        {
+            int used = 0; // brush.cpp max_tex: highest used layer index plus one
+            for (int k = 0; k < Layers.Length; k++)
+                if (Layers[k] != null) used = k + 1;
+
+            if (Blend != MaterialBlend.Replace)
+            {
+                if (Blend != MaterialBlend.Alpha) return Blend;
+                for (int k = 0; k < used; k++)
+                    if (Layers[k]?.IsTransparent == true) return MaterialBlend.Alpha;
+            }
+            else if (used == 1 && Layers[0]!.IsTransparent)
+            {
+                return MaterialBlend.Alpha;
+            }
+
+            if ((Effects & MaterialEffects.VertexAlpha) != 0 || Alpha < 1) return MaterialBlend.Alpha;
+            return MaterialBlend.Replace;
+        }
+    }
+}

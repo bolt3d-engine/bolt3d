@@ -6,11 +6,97 @@ internal sealed partial class GlDevice
 {
     private sealed class TargetRecord
     {
-        public int ColorTextureId;
+        public int ColorTextureId;       // 0 for a multisampled target
+        public uint ColorRenderbuffer;   // multisampled targets only
         public uint DepthRenderbuffer;   // 0 = none; renderbuffers are shared between contexts
     }
 
     private readonly Dictionary<int, TargetRecord> _targets = new();
+
+    private int _maxSamples = -1;
+
+    /// <summary>GL_MAX_SAMPLES of the context, asked once.</summary>
+    public int MaxSamples => _maxSamples >= 0 ? _maxSamples : _maxSamples = Math.Max(1, _gl.GetInteger((GetPName)GLEnum.MaxSamples));
+
+    public GpuHandle CreateMultisampleRenderTarget(int width, int height, int samples, bool withDepth)
+    {
+        // Multisampled renderbuffers, not multisample textures: those are not in GL ES 3.0.
+        var record = new TargetRecord { ColorRenderbuffer = MultisampleRenderbuffer(InternalFormat.Rgba8, width, height, samples) };
+        if (withDepth) record.DepthRenderbuffer = MultisampleRenderbuffer(InternalFormat.Depth24Stencil8, width, height, samples);
+        var handle = NextHandle();
+        _targets.Add(handle.Id, record);
+        BuildFramebufferNow(handle, record);
+        return handle;
+    }
+
+    private uint MultisampleRenderbuffer(InternalFormat format, int width, int height, int samples)
+    {
+        uint name = _gl.GenRenderbuffer();
+        _gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, name);
+        _gl.RenderbufferStorageMultisample(RenderbufferTarget.Renderbuffer, (uint)samples, format, (uint)width, (uint)height);
+        _gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, 0);
+        return name;
+    }
+
+    /// <summary>Builds the framebuffer in the current context now so an incomplete one fails at creation, not mid-frame.</summary>
+    private void BuildFramebufferNow(GpuHandle handle, TargetRecord record)
+    {
+        var s = Cur;
+        int previous = s.TargetId;
+        try
+        {
+            GetFramebuffer(s, handle.Id, record);
+            CheckGl("creating a render target");
+        }
+        catch
+        {
+            DestroyRenderTarget(handle);
+            throw;
+        }
+        finally
+        {
+            // Building it bound it; go back to whatever the frame was drawing into.
+            s.TargetId = -1;
+            if (previous >= 0) BindTargetFramebuffer(s, new GpuHandle(previous));
+        }
+    }
+
+    public void BlitColor(GpuHandle source, int sourceHeight, (int X, int Y, int W, int H) from,
+        GpuHandle destination, int destinationHeight, (int X, int Y, int W, int H) to)
+    {
+        var s = Cur;
+        int previous = s.TargetId;
+        try
+        {
+            uint read = FramebufferOf(s, source), draw = FramebufferOf(s, destination);
+            _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, read);
+            _gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, draw);
+            SetScissor(s, null);   // the scissor test applies to blits
+            // Window and render targets are stored the same way up (see the class remarks): convert each with its own height.
+            int fromY = sourceHeight - from.Y - from.H, toY = destinationHeight - to.Y - to.H;
+            _gl.BlitFramebuffer(from.X, fromY, from.X + from.W, fromY + from.H, to.X, toY, to.X + to.W, toY + to.H,
+                ClearBufferMask.ColorBufferBit, BlitFramebufferFilter.Nearest);
+            CheckGl("copying pixels between targets");
+        }
+        finally
+        {
+            // Give drawing (and reading) back the frame's target.
+            uint current = 0;
+            if (previous > 0 && !s.Fbos.TryGetValue(previous, out current)) previous = -1;
+            _gl.BindFramebuffer(FramebufferTarget.Framebuffer, current);
+            s.TargetId = previous;
+        }
+    }
+
+    /// <summary>The framebuffer of a target (0 = window) in this context; building it may change the bound one.</summary>
+    private uint FramebufferOf(ContextState s, GpuHandle target)
+    {
+        if (!target.IsValid) return 0;
+        if (s.Fbos.TryGetValue(target.Id, out uint fbo)) return fbo;
+        if (!_targets.TryGetValue(target.Id, out var record))
+            throw new InvalidOperationException($"Render target handle {target.Id} does not exist on this device.");
+        return GetFramebuffer(s, target.Id, record);
+    }
 
     public GpuHandle CreateRenderTarget(GpuHandle colorTexture, bool withDepth)
     {
@@ -26,25 +112,7 @@ internal sealed partial class GlDevice
         color.BottomUp = true;
         var handle = NextHandle();
         _targets.Add(handle.Id, record);
-        var s = Cur;
-        int previous = s.TargetId;
-        try
-        {
-            // Build the framebuffer in the current context now so an incomplete one fails here, not mid-frame.
-            GetFramebuffer(s, handle.Id, record);
-            CheckGl("creating a render target");
-        }
-        catch
-        {
-            DestroyRenderTarget(handle);
-            throw;
-        }
-        finally
-        {
-            // Building it bound it; go back to whatever the frame was drawing into.
-            s.TargetId = -1;
-            if (previous >= 0) BindTargetFramebuffer(s, new GpuHandle(previous));
-        }
+        BuildFramebufferNow(handle, record);
         return handle;
     }
 
@@ -59,6 +127,7 @@ internal sealed partial class GlDevice
             else state.PendingFboDeletes.Add(fbo);
         }
         if (record.DepthRenderbuffer != 0) _gl.DeleteRenderbuffer(record.DepthRenderbuffer);
+        if (record.ColorRenderbuffer != 0) _gl.DeleteRenderbuffer(record.ColorRenderbuffer);
     }
 
     /// <summary>The framebuffer of a render target in this context, built on first use. Leaves it bound.</summary>
@@ -72,8 +141,12 @@ internal sealed partial class GlDevice
         fbo = _gl.GenFramebuffer();
         _gl.BindFramebuffer(FramebufferTarget.Framebuffer, fbo);
         s.TargetId = -1;
-        _gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, TextureTarget.Texture2D,
-            GetTexture(new GpuHandle(record.ColorTextureId)).Name, 0);
+        if (record.ColorRenderbuffer != 0)
+            _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
+                RenderbufferTarget.Renderbuffer, record.ColorRenderbuffer);
+        else
+            _gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, TextureTarget.Texture2D,
+                GetTexture(new GpuHandle(record.ColorTextureId)).Name, 0);
         if (record.DepthRenderbuffer != 0)
             _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment,
                 RenderbufferTarget.Renderbuffer, record.DepthRenderbuffer);
@@ -145,6 +218,26 @@ internal sealed partial class GlDevice
         }
         _gl.Clear(mask);
         CheckGl("clearing");
+    }
+
+    public void ClearViewport(Color? color, bool clearDepth)
+    {
+        if (color == null && !clearDepth) return;
+        var s = Cur;
+        SetScissorBox(s, s.ViewportBox);   // OpenGL clears ignore the viewport but honour the scissor
+        var mask = default(ClearBufferMask);
+        if (color is { } c)
+        {
+            _gl.ClearColor(c.R / 255f, c.G / 255f, c.B / 255f, c.A / 255f);
+            mask |= ClearBufferMask.ColorBufferBit;
+        }
+        if (clearDepth)
+        {
+            SetDepthMask(s, true);
+            mask |= ClearBufferMask.DepthBufferBit;
+        }
+        _gl.Clear(mask);
+        CheckGl("clearing the viewport");
     }
 
     public unsafe void Draw(in DrawCall call)
@@ -376,11 +469,16 @@ internal sealed partial class GlDevice
             s.ScissorOn = false;
             return;
         }
-        if (s.ScissorOn != true) _gl.Enable(EnableCap.ScissorTest);
-        s.ScissorOn = true;
         int left = (int)MathF.Round(r.X), top = (int)MathF.Round(r.Y);
         int right = (int)MathF.Round(r.X + r.Width), bottom = (int)MathF.Round(r.Y + r.Height);
-        (int X, int Y, int W, int H) box = (left, s.TargetHeight - bottom, Math.Max(0, right - left), Math.Max(0, bottom - top));
+        SetScissorBox(s, (left, s.TargetHeight - bottom, Math.Max(0, right - left), Math.Max(0, bottom - top)));
+    }
+
+    /// <summary>Enables the scissor with a box in OpenGL (bottom-left) coordinates.</summary>
+    private void SetScissorBox(ContextState s, (int X, int Y, int W, int H) box)
+    {
+        if (s.ScissorOn != true) _gl.Enable(EnableCap.ScissorTest);
+        s.ScissorOn = true;
         if (s.ScissorBox == box) return;
         _gl.Scissor(box.X, box.Y, (uint)box.W, (uint)box.H);
         s.ScissorBox = box;

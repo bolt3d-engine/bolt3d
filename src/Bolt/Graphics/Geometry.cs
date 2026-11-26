@@ -76,6 +76,44 @@ public sealed class Geometry : GraphicsResource
         IndexCount = indices.Length;
     }
 
+    /// <summary>
+    /// Reads the vertices back from the GPU into the first <see cref="VertexCount"/> elements of
+    /// <paramref name="destination"/>; the rest is left alone. <typeparamref name="T"/> must be exactly as large as
+    /// <c>Layout.Stride</c> and the destination at least <see cref="VertexCount"/> long (<see cref="ArgumentException"/>
+    /// otherwise). Works inside or outside a frame, on the graphics thread. This waits for the GPU, so avoid calling it
+    /// every frame.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The geometry was disposed.</exception>
+    public void ReadVertices<T>(Span<T> destination) where T : unmanaged
+    {
+        ThrowIfDisposed();
+        GraphicsDevice.CheckThread();
+        CheckStride<T>(Layout);
+        if (destination.Length < VertexCount)
+            throw new ArgumentException(
+                $"The geometry has {VertexCount} vertices but the destination holds only {destination.Length}.", nameof(destination));
+        if (VertexCount == 0) return;
+        GraphicsDevice.Require().ReadBuffer(_vertexBuffer, MemoryMarshal.AsBytes(destination[..VertexCount]));
+    }
+
+    /// <summary>
+    /// Reads the indices back from the GPU into the first <see cref="IndexCount"/> elements of
+    /// <paramref name="destination"/>; the rest is left alone. The destination must be at least <see cref="IndexCount"/>
+    /// long (<see cref="ArgumentException"/> otherwise). Works inside or outside a frame, on the graphics thread. This
+    /// waits for the GPU, so avoid calling it every frame.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The geometry was disposed.</exception>
+    public void ReadIndices(Span<uint> destination)
+    {
+        ThrowIfDisposed();
+        GraphicsDevice.CheckThread();
+        if (destination.Length < IndexCount)
+            throw new ArgumentException(
+                $"The geometry has {IndexCount} indices but the destination holds only {destination.Length}.", nameof(destination));
+        if (IndexCount == 0) return;
+        GraphicsDevice.Require().ReadBuffer(_indexBuffer, MemoryMarshal.AsBytes(destination[..IndexCount]));
+    }
+
     /// <summary>Checked once here, so drawing never reads past the vertex buffer.</summary>
     private static void CheckIndices(ReadOnlySpan<uint> indices, int vertexCount)
     {

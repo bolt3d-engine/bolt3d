@@ -9,7 +9,9 @@ public sealed class Texture : GraphicsResource
 {
     private readonly GpuHandle _handle;
     private TextureFilter _filter;
-    private TextureWrap _wrap;
+    private TextureWrap _wrapU, _wrapV;
+    private float _anisotropy = 1;
+    private bool _hasMipmaps, _mipmapsStale;
 
     private Texture(GpuHandle handle, int width, int height, TextureFilter filter, TextureWrap wrap)
     {
@@ -17,7 +19,7 @@ public sealed class Texture : GraphicsResource
         Width = width;
         Height = height;
         _filter = filter;
-        _wrap = wrap;
+        _wrapU = _wrapV = wrap;
     }
 
     public int Width { get; }
@@ -33,22 +35,74 @@ public sealed class Texture : GraphicsResource
             ThrowIfDisposed();
             GraphicsDevice.CheckThread();
             _filter = value;
-            GraphicsDevice.Require().SetTextureSampling(_handle, _filter, _wrap);
+            ApplySampling();
         }
     }
 
-    /// <summary>How the texture is sampled outside 0..1. Defaults to <see cref="TextureWrap.Clamp"/>.</summary>
+    /// <summary>
+    /// How the texture is sampled outside 0..1 on both axes: setting it sets <see cref="WrapU"/> and <see cref="WrapV"/>;
+    /// reading it gives <see cref="WrapU"/>. Defaults to <see cref="TextureWrap.Clamp"/>.
+    /// </summary>
     public TextureWrap Wrap
     {
-        get { ThrowIfDisposed(); return _wrap; }
+        get { ThrowIfDisposed(); return _wrapU; }
         set
         {
             ThrowIfDisposed();
             GraphicsDevice.CheckThread();
-            _wrap = value;
-            GraphicsDevice.Require().SetTextureSampling(_handle, _filter, _wrap);
+            _wrapU = _wrapV = value;
+            ApplySampling();
         }
     }
+
+    /// <summary>How the texture is sampled outside 0..1 across (texture coordinate U). Defaults to <see cref="TextureWrap.Clamp"/>.</summary>
+    public TextureWrap WrapU
+    {
+        get { ThrowIfDisposed(); return _wrapU; }
+        set
+        {
+            ThrowIfDisposed();
+            GraphicsDevice.CheckThread();
+            _wrapU = value;
+            ApplySampling();
+        }
+    }
+
+    /// <summary>How the texture is sampled outside 0..1 down (texture coordinate V). Defaults to <see cref="TextureWrap.Clamp"/>.</summary>
+    public TextureWrap WrapV
+    {
+        get { ThrowIfDisposed(); return _wrapV; }
+        set
+        {
+            ThrowIfDisposed();
+            GraphicsDevice.CheckThread();
+            _wrapV = value;
+            ApplySampling();
+        }
+    }
+
+    /// <summary>
+    /// Anisotropic filtering: how many samples a texture seen at a slant may take along its slant. 1 (the default) is off.
+    /// Values above the GPU's maximum are clamped to it, and where the GPU has no anisotropic filtering it stays 1;
+    /// reading it gives the value in use. It applies with <see cref="TextureFilter.Linear"/> only. Below 1 (or NaN) throws
+    /// <see cref="ArgumentOutOfRangeException"/>.
+    /// </summary>
+    public float Anisotropy
+    {
+        get { ThrowIfDisposed(); return _anisotropy; }
+        set
+        {
+            ThrowIfDisposed();
+            GraphicsDevice.CheckThread();
+            if (!(value >= 1))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "Anisotropy must be 1 (off) or more.");
+            _anisotropy = Math.Min(value, Math.Max(1, GraphicsDevice.Require().MaxAnisotropy));
+            ApplySampling();
+        }
+    }
+
+    private void ApplySampling() =>
+        GraphicsDevice.Require().SetTextureSampling(_handle, _filter, _wrapU, _wrapV, _anisotropy);
 
     /// <summary>
     /// The frame currently drawing into this texture's render target, whose pending draws a read or an upload must flush
@@ -213,6 +267,23 @@ public sealed class Texture : GraphicsResource
             throw new ArgumentException($"A {width}x{height} region needs {(long)width * height} pixels but {pixels.Length} were given.", nameof(pixels));
         DrawingFrame?.FlushPending();   // draws still batched for this target would otherwise land after, and over, the upload
         GraphicsDevice.Require().UpdateTexture(_handle, x, y, width, height, MemoryMarshal.AsBytes(pixels));
+        MarkPixelsChanged();
+    }
+
+    /// <summary>
+    /// Records that the pixels changed (an upload, or drawing into this texture's render target), so mipmaps, if the
+    /// texture has them, are regenerated before it is next sampled.
+    /// </summary>
+    internal void MarkPixelsChanged() => _mipmapsStale = _hasMipmaps;
+
+    /// <summary>
+    /// Called before a draw samples this texture: regenerates its mipmaps when its pixels changed since they were made.
+    /// A frame drawing into this texture's render target is flushed first, so the mipmaps include its drawing.
+    /// </summary>
+    internal void PrepareForSampling()
+    {
+        if (!_mipmapsStale) return;
+        GenerateMipmaps();
     }
 
     /// <summary>
@@ -258,11 +329,20 @@ public sealed class Texture : GraphicsResource
                 "destination");
     }
 
+    /// <summary>
+    /// Makes the smaller copies of the image that <see cref="TextureFilter.Linear"/> uses when the texture is drawn
+    /// smaller than its size. From then on they are remade automatically, before the texture is next drawn, whenever its
+    /// pixels change (<see cref="SetPixels"/>, or drawing into its <see cref="RenderTarget"/>). A frame drawing into this
+    /// texture's render target is flushed first.
+    /// </summary>
     public void GenerateMipmaps()
     {
         ThrowIfDisposed();
         GraphicsDevice.CheckThread();
+        DrawingFrame?.FlushPending();
         GraphicsDevice.Require().GenerateMipmaps(_handle);
+        _hasMipmaps = true;
+        _mipmapsStale = false;
     }
 
     private protected override void Free(IGpuDevice device) => device.DestroyTexture(_handle);

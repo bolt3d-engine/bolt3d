@@ -4,23 +4,35 @@ namespace Bolt.Graphics.Gpu;
 internal interface IGpuDevice : IDisposable
 {
     int MaxTextureSize { get; }                                                   // largest width or height of a texture
+    float MaxAnisotropy { get; }                                                  // largest texture anisotropy; 1 where unsupported
     GpuHandle CreateTexture(in TextureDesc desc, ReadOnlySpan<byte> rgba);        // empty span = uninitialised
     void UpdateTexture(GpuHandle texture, int x, int y, int width, int height, ReadOnlySpan<byte> rgba);
-    void SetTextureSampling(GpuHandle texture, TextureFilter filter, TextureWrap wrap);
+    void SetTextureSampling(GpuHandle texture, TextureFilter filter, TextureWrap wrapU, TextureWrap wrapV, float anisotropy);
     void GenerateMipmaps(GpuHandle texture);
     void DestroyTexture(GpuHandle texture);
     GpuHandle CreateShader(string vertexSource, string fragmentSource);           // throws ShaderException
     void SetUniform(GpuHandle shader, string name, UniformKind kind, ReadOnlySpan<float> values);
+    int UniformArrayLength(GpuHandle shader, string name);                        // elements from name on ("a" or "a[k]"); 0 = no such uniform
+    void SetUniformArray(GpuHandle shader, string name, UniformKind kind, ReadOnlySpan<float> values);   // whole elements, from name on
     void DestroyShader(GpuHandle shader);
     GpuHandle CreateBuffer(BufferKind kind, int sizeInBytes, bool dynamic);
     void UpdateBuffer(GpuHandle buffer, ReadOnlySpan<byte> data);                 // may grow the buffer
+    void ReadBuffer(GpuHandle buffer, Span<byte> destination);                    // the first destination.Length bytes; waits for the GPU
     void DestroyBuffer(GpuHandle buffer);
     GpuHandle CreateRenderTarget(GpuHandle colorTexture, bool withDepth);
+    int MaxSamples { get; }                                                       // most samples a multisampled target can have; 1 or less = none
+    GpuHandle CreateMultisampleRenderTarget(int width, int height, int samples, bool withDepth);   // colour (and depth) in multisampled renderbuffers
     void DestroyRenderTarget(GpuHandle target);
+    // Copies colour between targets (default handle = window), rectangles top-left with each side's own height; resolves
+    // a multisampled source. Nearest-pixel when sizes differ. The caller has checked the GL rules (see Frame.Blit).
+    // Leaves the current target, viewport and scissor as the frame expects them.
+    void BlitColor(GpuHandle source, int sourceHeight, (int X, int Y, int W, int H) from,
+        GpuHandle destination, int destinationHeight, (int X, int Y, int W, int H) to);
     void SetTarget(GpuHandle target, int width, int height);                      // default handle = window; resets the viewport to the whole target
     void SetViewport(int x, int y, int width, int height);                        // current target, top-left origin
     bool IsTextureBottomUp(GpuHandle texture);                                    // true when row 0 in GPU memory is the image's bottom row
-    void Clear(Color color, bool clearDepth);
+    void Clear(Color color, bool clearDepth);                                     // the whole current target
+    void ClearViewport(Color? color, bool clearDepth);                            // the current viewport's rectangle only; null colour = keep colour
     void Draw(in DrawCall call);
     void ReadPixels(int x, int y, int width, int height, Span<byte> rgba);        // current target, top-left origin
     void ReadTexturePixels(GpuHandle texture, int x, int y, int width, int height, Span<byte> rgba);   // top-left origin, top row first, whatever IsTextureBottomUp says; leaves the current target alone
