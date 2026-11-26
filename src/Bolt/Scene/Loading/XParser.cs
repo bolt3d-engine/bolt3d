@@ -16,18 +16,39 @@ namespace Bolt.Scene.Loading;
 /// so no count can make the parser loop or allocate beyond what the file holds; lists start with a capacity of at
 /// most <see cref="InitialCapacity"/>. Objects nest at most <see cref="MaxObjectDepth"/> deep and template members at
 /// most <see cref="MaxStructDepth"/> deep; the braces of an opaque text object are skipped without recursion.</para>
+/// <para>Templates can multiply values without tokens: a "diamond" (T1 holds two T2, T2 two T3...) makes 2^n values
+/// of one object, and a template of many empty arrays used as an array element makes thousands of values per token.
+/// So each template's shape (the number of values one of its data objects makes when its variable arrays hold one
+/// element, and its nesting height) is computed once and memoised (forgotten when a template is declared under a
+/// name a shape looked up); a template whose shape exceeds <see cref="MaxTemplateValues"/> values or
+/// <see cref="MaxStructDepth"/> levels, contains itself or names an unknown type is unreadable and its objects
+/// opaque. Computing shapes is capped at <see cref="MaxShapeWork"/> member visits per file, and the values made at
+/// <see cref="ValueAllowance"/> plus <see cref="ValuesPerToken"/> per value token read: beyond either the file is
+/// refused.</para>
 /// </remarks>
 internal sealed class XParser
 {
     public const int MaxObjectDepth = 256;
     public const int MaxStructDepth = 32;
     const int InitialCapacity = 1024;
+    public const long MaxTemplateValues = 65_536;
+    public const long MaxShapeWork = 1 << 24;
+    public const long ValueAllowance = 16_384;
+    public const long ValuesPerToken = 8;
 
     readonly XTokenizer _tokens;
     readonly bool _binary;
     readonly Dictionary<string, XTemplate> _exact = new(StringComparer.Ordinal);
     readonly Dictionary<string, XTemplate> _loose = new(StringComparer.OrdinalIgnoreCase);
     long _valuesRead;
+    long _valuesMade;
+    long _shapeWork;
+
+    // Template shapes (see remarks). Values < 0: unreadable (Unreadable is permanent while the names it looked up keep
+    // their templates; TooDeep holds only from where it was reached and is never memoised).
+    const long Unreadable = -1, TooDeep = -2;
+    readonly Dictionary<XTemplate, (long Values, int Height)> _shapes = [];
+    readonly HashSet<string> _shapeNames = new(StringComparer.OrdinalIgnoreCase);
 
     public XParser(XTokenizer tokens, IReadOnlyDictionary<string, XTemplate> builtIn)
     {
@@ -46,6 +67,11 @@ internal sealed class XParser
     {
         _exact[template.Name] = template;
         _loose[template.Name] = template;
+        if (_shapeNames.Contains(template.Name))
+        {
+            _shapes.Clear();
+            _shapeNames.Clear();
+        }
     }
 
     XTemplate? Lookup(string name) =>
@@ -160,18 +186,67 @@ internal sealed class XParser
         }
     }
 
-    /// <summary>Whether data of this template can be read: every member type is known, with no template containing
-    /// itself (directly or through others) and no deeper nesting than <see cref="MaxStructDepth"/>.</summary>
-    bool IsReadable(XTemplate template, List<XTemplate> enclosing)
+    /// <summary>Whether data of this template can be read: every member type is known, no template contains itself
+    /// (directly or through others), the nesting is at most <see cref="MaxStructDepth"/> deep and one object makes at
+    /// most <see cref="MaxTemplateValues"/> values (variable arrays counted with one element).</summary>
+    bool IsReadable(XTemplate template) => Shape(template, 0, []).Values is >= 0 and <= MaxTemplateValues;
+
+    /// <summary>The number of values one object of <paramref name="template"/> makes (itself included, saturating just
+    /// above <see cref="MaxTemplateValues"/>) and its nesting height, reached at <paramref name="depth"/>; or
+    /// <see cref="Unreadable"/> / <see cref="TooDeep"/>. A failure returns at once without visiting further members,
+    /// so a failing walk costs at most its depth; a successful one memoises every template it visited.</summary>
+    (long Values, int Height) Shape(XTemplate template, int depth, HashSet<XTemplate> path)
     {
-        if (enclosing.Contains(template) || enclosing.Count >= MaxStructDepth)
-            return false;
-        enclosing.Add(template);
+        if (_shapes.TryGetValue(template, out var known))
+            return known.Values >= 0 && depth + known.Height > MaxStructDepth ? (TooDeep, 0) : known;
+        if (depth >= MaxStructDepth)
+            return (TooDeep, 0);
+        if (!path.Add(template))
+            return (Unreadable, 0);   // a cycle: every template on the path contains it (memoised below as it unwinds)
+        long values = 1;
+        var height = 1;
         foreach (var m in template.Members)
-            if (!XTemplate.Primitives.ContainsKey(m.Type) && (Lookup(m.Type) is not { } inner || !IsReadable(inner, enclosing)))
-                return false;
-        enclosing.RemoveAt(enclosing.Count - 1);
-        return true;
+        {
+            if (++_shapeWork > MaxShapeWork)
+                throw new XFormatException("the file's templates are too complex to read");
+            long element = 1;
+            if (!XTemplate.Primitives.ContainsKey(m.Type))
+            {
+                _shapeNames.Add(m.Type);
+                var (inner, innerHeight) = Lookup(m.Type) is { } t ? Shape(t, depth + 1, path) : (Unreadable, 0);
+                if (inner < 0)
+                {
+                    path.Remove(template);
+                    if (inner == Unreadable)
+                        _shapes[template] = (Unreadable, 0);
+                    return (inner, 0);
+                }
+                element = inner;
+                height = Math.Max(height, innerHeight + 1);
+            }
+            if (m.IsArray)
+            {
+                long count = 1;
+                foreach (var d in m.Dimensions)
+                    if (d.Member is null)
+                        count = SaturatingMultiply(count, d.Size);
+                element = SaturatingMultiply(count, element) + 1;   // the elements and the array value itself
+            }
+            values = Math.Min(values + Math.Min(element, MaxTemplateValues + 1), MaxTemplateValues + 1);
+        }
+        path.Remove(template);
+        _shapes[template] = (values, height);
+        return (values, height);
+    }
+
+    static long SaturatingMultiply(long a, long b) =>
+        a == 0 || b == 0 ? 0 : a > (MaxTemplateValues + 1) / b ? MaxTemplateValues + 1 : Math.Min(a * b, MaxTemplateValues + 1);
+
+    /// <summary>Counts one value made; refuses the file beyond the allowance (see remarks).</summary>
+    void Made()
+    {
+        if (++_valuesMade > ValueAllowance + ValuesPerToken * _valuesRead)
+            throw _tokens.Error(_tokens.Peek(), "the file's templates make too many values for the values it holds");
     }
 
     // ---------------------------------------------------------------- data objects
@@ -190,17 +265,21 @@ internal sealed class XParser
             name = _tokens.TextOf(token);
             token = _tokens.Next();
         }
+        var guid = Guid.Empty;
         if (token.Kind == XTokenKind.Guid)
+        {
+            guid = token.Guid;
             token = _tokens.Next();
+        }
         if (token.Kind != XTokenKind.OBrace)
             throw _tokens.Error(token, $"expected '{{' after {templateName} {name}, found {token}");
         var open = token;
         if (_tokens.Peek().Kind == XTokenKind.Guid)
-            _tokens.Next();
+            guid = _tokens.Next().Guid;
 
         var template = Lookup(templateName);
-        if (template is null || !IsReadable(template, []))
-            return _binary ? ReadOpaqueBinary(templateName, name, open, depth) : ReadOpaqueText(templateName, name, open);
+        if (template is null || !IsReadable(template))
+            return _binary ? ReadOpaqueBinary(templateName, name, open, depth, guid) : ReadOpaqueText(templateName, name, open, guid);
 
         var values = ReadMembers(template);
         var children = new List<XObject>();
@@ -210,7 +289,11 @@ internal sealed class XParser
             switch (token.Kind)
             {
                 case XTokenKind.CBrace:
-                    return new XObject(template.Name, template.Guid, name, values, children);
+                    return new XObject(template.Name, template.Guid, name, values, children)
+                    {
+                        ObjectGuid = guid,
+                        AllowedChildren = !template.IsOpen && template.Restrictions.Count > 0 ? template.Restrictions : null,
+                    };
                 case XTokenKind.Name:
                     children.Add(ReadObject(token, depth + 1));
                     break;
@@ -239,14 +322,18 @@ internal sealed class XParser
             name = _tokens.TextOf(token);
             token = _tokens.Next();
         }
+        var guid = Guid.Empty;
         if (token.Kind == XTokenKind.Guid)
+        {
+            guid = token.Guid;
             token = _tokens.Next();
+        }
         if (token.Kind != XTokenKind.CBrace)
             throw _tokens.Error(token, $"expected '}}' to close the reference begun at {_tokens.Where(open)}, found {token}");
-        return XObject.Reference(name);
+        return XObject.Reference(name, guid);
     }
 
-    XObject ReadOpaqueText(string templateName, string name, XToken open)
+    XObject ReadOpaqueText(string templateName, string name, XToken open, Guid guid)
     {
         var depth = 1;
         while (true)
@@ -256,13 +343,13 @@ internal sealed class XParser
                 depth++;
             else if (token.Kind == XTokenKind.CBrace && --depth == 0)
                 return new XObject(templateName, Guid.Empty, name, [], [], isOpaque: true,
-                    rawText: _tokens.Slice(open.Start + 1, token.Start));
+                    rawText: _tokens.Slice(open.Start + 1, token.Start)) { ObjectGuid = guid };
             else if (token.Kind == XTokenKind.End)
                 throw _tokens.Error(token, $"unexpected end of file in {templateName} {name} begun at {_tokens.Where(open)}");
         }
     }
 
-    XObject ReadOpaqueBinary(string templateName, string name, XToken open, int depth)
+    XObject ReadOpaqueBinary(string templateName, string name, XToken open, int depth, Guid guid)
     {
         var values = new List<XValue>();
         var children = new List<XObject>();
@@ -272,14 +359,20 @@ internal sealed class XParser
             switch (token.Kind)
             {
                 case XTokenKind.CBrace:
-                    return new XObject(templateName, Guid.Empty, name, values, children, isOpaque: true);
+                    return new XObject(templateName, Guid.Empty, name, values, children, isOpaque: true) { ObjectGuid = guid };
                 case XTokenKind.Integer:
+                    _valuesRead++;
+                    Made();
                     values.Add(XValue.OfInteger("", "", token.Integer));
                     break;
                 case XTokenKind.Float:
+                    _valuesRead++;
+                    Made();
                     values.Add(XValue.OfFloat("", "", token.Float));
                     break;
                 case XTokenKind.String:
+                    _valuesRead++;
+                    Made();
                     values.Add(XValue.OfString("", "", token.Text!));
                     break;
                 case XTokenKind.Name:
@@ -319,9 +412,11 @@ internal sealed class XParser
                         throw _tokens.Error(_tokens.Peek(), $"array {member.Name} of {template.Name} is sized by {sizeName}, which is not an earlier integer member");
                     size = holder.Integer;
                 }
-                if (size < 0 || (count *= size) > int.MaxValue)
+                // each factor first: a 64-bit size (ULONGLONG) times the count so far could wrap around
+                if (size < 0 || size > int.MaxValue || (count *= size) > int.MaxValue)
                     throw _tokens.Error(_tokens.Peek(), $"array {member.Name} of {template.Name} is too large ({size} elements)");
             }
+            Made();
             var elements = new List<XValue>((int)Math.Min(count, InitialCapacity));
             for (var i = 0; i < count; i++)
             {
@@ -340,8 +435,9 @@ internal sealed class XParser
     {
         if (!XTemplate.Primitives.TryGetValue(type, out var kind))
         {
-            // IsReadable checked the type exists and the nesting is finite and shallow.
+            // IsReadable checked the type exists, the nesting is finite and shallow, and the expansion small.
             var inner = Lookup(type)!;
+            Made();
             return XValue.OfStruct(name, inner.Name, ReadMembers(inner));
         }
 
@@ -353,6 +449,7 @@ internal sealed class XParser
                 ? _tokens.Error(token, $"unexpected end of file in member {name} of {owner.Name}")
                 : _tokens.Error(token, $"expected a value for member {name} of {owner.Name}, found {token}");
         _valuesRead++;
+        Made();
         switch (kind)
         {
             case XValueKind.Integer when token.Kind != XTokenKind.String:

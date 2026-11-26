@@ -72,7 +72,7 @@ internal sealed class XBinaryTokenizer : XTokenizer
                 else
                     value = BinaryPrimitives.ReadSingleLittleEndian(_data.AsSpan(_pos));
                 _pos += _floatSize / 8;
-                return new XToken(XTokenKind.Float, at, Integer: XTextTokenizer.Truncate(value), Float: value);
+                return new XToken(XTokenKind.Float, at, Integer: XNumbers.Truncate(value), Float: value);
             }
 
             var start = _pos;

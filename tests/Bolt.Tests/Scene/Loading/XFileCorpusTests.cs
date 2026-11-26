@@ -117,6 +117,17 @@ public sealed class XCorpusFactAttribute : FactAttribute
     }
 }
 
+/// <summary>A fact that needs the corpus samples (not only Blitz3D's 3d_examples media): skipped with a reason
+/// without them.</summary>
+public sealed class XSamplesFactAttribute : FactAttribute
+{
+    public XSamplesFactAttribute()
+    {
+        if (!XCorpus.HasSamples)
+            Skip = "the Blitz3D corpus samples (BOLT_CORPUS_DIR or %LOCALAPPDATA%/Bolt/corpus) were not found";
+    }
+}
+
 public sealed class XFileCorpusTests
 {
     static XFile Load(string name)
@@ -171,10 +182,9 @@ public sealed class XFileCorpusTests
         Assert.True(checkedNames.Count >= 20, string.Join(", ", checkedNames));
     }
 
-    [XCorpusFact]
+    [XSamplesFact]
     public void The_binary_teapot_has_one_mesh_of_1178_vertices_and_2256_triangles()
     {
-        if (!XCorpus.HasSamples) return;
         // Hand-checked bytes: after "Mesh {" (offset 0x104) comes INTEGER_LIST [1178], a FLOAT_LIST of 3534 = 3 x 1178
         // values, then (offset 0x3852) an INTEGER_LIST of 9025 = 1 + 2256 x (3 + 1) values starting with 2256.
         var file = Load("samples/mak/teapot/teapot.x");
@@ -187,10 +197,9 @@ public sealed class XFileCorpusTests
         Assert.All(mesh["faces"].Items, f => Assert.All(f["faceVertexIndices"].Items, i => Assert.InRange(i.AsInt(), 0, 1177)));
     }
 
-    [XCorpusFact]
+    [XSamplesFact]
     public void The_text_car_has_its_frames_and_mesh_sizes()
     {
-        if (!XCorpus.HasSamples) return;
         // Hand-checked text: Frame CAR20_Root holds frames hlights, plights, tires, windows, body, each with one mesh
         // of 24, 24, 40, 92 and 871 vertices (names with '-', such as mesh-hlights).
         var root = Load("samples/mak/driver/car.x").Objects.Single(o => o.Template == "Frame");
@@ -202,10 +211,9 @@ public sealed class XFileCorpusTests
         Assert.Equal([24, 24, 40, 92, 871], meshes.Select(m => m["vertices"].Items.Count));
     }
 
-    [XCorpusFact]
+    [XSamplesFact]
     public void The_text_biplane_has_its_frames_meshes_and_duplication_indices()
     {
-        if (!XCorpus.HasSamples) return;
         var file = Load("samples/mak/xfighter/biplane.x");
         Assert.Equal(["XSkinMeshHeader", "VertexDuplicationIndices", "SkinWeights"], file.Templates.Select(t => t.Name));
         var root = file.Objects.Single(o => o.Template == "Frame");

@@ -141,11 +141,7 @@ internal sealed class XTextTokenizer : XTokenizer
             && long.TryParse(word, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var integer))
             return new XToken(XTokenKind.Integer, line, Integer: integer, Float: integer, Start: start, Length: word.Length);
         if (double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
-            return new XToken(XTokenKind.Float, line, Integer: Truncate(number), Float: number, Start: start, Length: word.Length);
+            return new XToken(XTokenKind.Float, line, Integer: XNumbers.Truncate(number), Float: number, Start: start, Length: word.Length);
         return null;
     }
-
-    /// <summary>A double truncated toward zero to a long, saturating (NaN gives 0).</summary>
-    internal static long Truncate(double value) =>
-        double.IsNaN(value) ? 0 : value >= 9.2233720368547758E18 ? long.MaxValue : value <= -9.2233720368547758E18 ? long.MinValue : (long)value;
 }

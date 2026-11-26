@@ -12,10 +12,11 @@ namespace Bolt.Scene.Loading;
 /// <remarks>
 /// <para>Templates: the built-in set (<see cref="XTemplate.BuiltIn"/>, DirectX's <c>D3DRM_XTEMPLATES</c>) plus those
 /// the file declares (<see cref="Templates"/>), which add to or replace built-in ones from where they are declared.</para>
-/// <para>References resolve to the first object of that name in the file (any depth, any template, before or after
-/// the reference). Names are not unique in real files: 747.X calls a Material, a Frame and a Mesh all
-/// <c>x3dc_2</c>, and refers to the material from a MeshMaterialList and to the frame from an Animation; a loader
-/// wanting another rule finds every candidate with <see cref="ObjectsNamed"/>.</para>
+/// <para>References resolve by name to an object anywhere in the file, before or after the reference. Names are not
+/// unique in real files: 747.X calls a Material, a Frame and a Mesh all <c>x3dc_2</c>, and refers to the material
+/// from a MeshMaterialList and to the frame from an Animation. So a reference inside a template with a closed
+/// restriction list resolves to the first object of that name of an allowed template, otherwise to the first of that
+/// name; <see cref="XObject.ResolveAs"/> and <see cref="XObject.Candidates"/> give the others.</para>
 /// <para>Hostile files (truncated, huge counts, deep nesting, garbage) give null and an error naming the line or
 /// offset; no exception leaves <see cref="Parse"/> (see <see cref="XParser"/> for the limits).</para>
 /// </remarks>
@@ -118,19 +119,44 @@ internal sealed class XFile
         return file;
     }
 
+    /// <summary>Resolves every reference (see <see cref="XObject"/>): candidates by exact name, else by name ignoring
+    /// case, or by GUID for a reference without a name; the target is the first candidate of a template the parent
+    /// allows (a closed restriction list), else the first candidate.</summary>
     void ResolveReferences()
     {
-        var exact = new Dictionary<string, XObject>(StringComparer.Ordinal);
-        var loose = new Dictionary<string, XObject>(StringComparer.OrdinalIgnoreCase);
+        var exact = new Dictionary<string, List<XObject>>(StringComparer.Ordinal);
+        var loose = new Dictionary<string, List<XObject>>(StringComparer.OrdinalIgnoreCase);
+        var byGuid = new Dictionary<Guid, List<XObject>>();
+        static void Add<TKey>(Dictionary<TKey, List<XObject>> map, TKey key, XObject o) where TKey : notnull
+        {
+            if (!map.TryGetValue(key, out var list))
+                map[key] = list = [];
+            list.Add(o);
+        }
         foreach (var o in AllObjects())
+        {
             if (o.Name.Length > 0)
             {
-                exact.TryAdd(o.Name, o);
-                loose.TryAdd(o.Name, o);
+                Add(exact, o.Name, o);
+                Add(loose, o.Name, o);
             }
+            if (o.ObjectGuid != Guid.Empty)
+                Add(byGuid, o.ObjectGuid, o);
+        }
         foreach (var o in AllObjects())
             foreach (var c in o.Children)
-                if (c.IsReference && c.Name.Length > 0)
-                    c.Target = exact.TryGetValue(c.Name, out var target) ? target : loose.GetValueOrDefault(c.Name);
+            {
+                if (!c.IsReference)
+                    continue;
+                var candidates = c.Name.Length > 0
+                    ? exact.GetValueOrDefault(c.Name) ?? loose.GetValueOrDefault(c.Name)
+                    : c.ObjectGuid != Guid.Empty ? byGuid.GetValueOrDefault(c.ObjectGuid) : null;
+                if (candidates is null)
+                    continue;
+                c.Candidates = candidates;
+                c.Target = o.AllowedChildren is { } allowed
+                    ? candidates.FirstOrDefault(x => allowed.Contains(x.Template, StringComparer.OrdinalIgnoreCase)) ?? candidates[0]
+                    : candidates[0];
+            }
     }
 }

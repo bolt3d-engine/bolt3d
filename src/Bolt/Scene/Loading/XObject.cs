@@ -45,7 +45,7 @@ internal sealed class XValue
     public static XValue OfInteger(string name, string type, long value) => new(name, type, XValueKind.Integer, value, value, null, []);
 
     public static XValue OfFloat(string name, string type, double value) =>
-        new(name, type, XValueKind.Float, XTextTokenizer.Truncate(value), value, null, []);
+        new(name, type, XValueKind.Float, XNumbers.Truncate(value), value, null, []);
 
     public static XValue OfString(string name, string type, string value) => new(name, type, XValueKind.String, 0, 0, value, []);
 
@@ -115,10 +115,17 @@ internal sealed class XValue
 /// <c>TextureFileName</c> gives "TextureFilename"), <see cref="TemplateGuid"/> its GUID (what loader_x.cpp compared),
 /// <see cref="Name"/> the instance name ("" when none), <see cref="Values"/> the members in declaration order,
 /// <see cref="Children"/> the nested objects and references in file order.</para>
-/// <para>A reference (<see cref="IsReference"/>): <see cref="Template"/> is "", <see cref="Name"/> the name written,
-/// <see cref="Target"/> the object of that name (the first in the file, at any depth; null when none has it).
-/// <see cref="Resolved"/> is the object itself for a data object and the target for a reference, so a list of
-/// children with materials inline and by name reads the same.</para>
+/// <para>A reference (<see cref="IsReference"/>): <see cref="Template"/> is "", <see cref="Name"/> the name written
+/// ("" when only a GUID is), <see cref="ObjectGuid"/> the GUID written (or empty), <see cref="Candidates"/> every data
+/// object of that name in file order (exact name, else ignoring case; by GUID for a reference without a name) and
+/// <see cref="Target"/> the one it resolves to: inside a template with a closed restriction list (MeshMaterialList
+/// takes <c>[Material]</c>) the first candidate of an allowed template, otherwise (or when none is allowed) the first
+/// candidate; null when there is none. <see cref="ResolveAs"/> asks for a template instead (an Animation's
+/// <c>{ x3dc_2 }</c> as "Frame"). <see cref="Resolved"/> is the object itself for a data object and the target for a
+/// reference, so a list of children with materials inline and by name reads the same.</para>
+/// <para>References may form cycles: <c>Frame A { { A } }</c> gives a child whose <see cref="Target"/> is
+/// <c>A</c> itself. <see cref="XFile.AllObjects"/> does not follow references; a walk that does must guard against
+/// cycles.</para>
 /// <para>An opaque object (<see cref="IsOpaque"/>): its template is neither built in nor declared (or cannot be read:
 /// a member of an unknown type, a template containing itself). <see cref="Template"/> is the name as written. Text
 /// form: <see cref="RawText"/> holds what is between its braces, nothing else is read. Binary form: its values,
@@ -139,7 +146,8 @@ internal sealed class XObject
         IsReference = isReference;
     }
 
-    internal static XObject Reference(string name) => new("", Guid.Empty, name, [], [], isReference: true);
+    internal static XObject Reference(string name, Guid guid) =>
+        new("", Guid.Empty, name, [], [], isReference: true) { ObjectGuid = guid };
 
     public string Template { get; }
     public Guid TemplateGuid { get; }
@@ -151,11 +159,41 @@ internal sealed class XObject
     public bool IsReference { get; }
     public XObject? Target { get; internal set; }
 
+    /// <summary>The instance GUID the file gave the object or the reference (empty when none).</summary>
+    public Guid ObjectGuid { get; internal init; }
+
+    /// <summary>A reference's candidates (see remarks); empty for a data object.</summary>
+    public IReadOnlyList<XObject> Candidates { get; internal set; } = [];
+
+    /// <summary>The child templates a data object's template restricts it to, when its list is closed and not empty;
+    /// null otherwise (open, or no list). Used to resolve its references.</summary>
+    internal IReadOnlyList<string>? AllowedChildren { get; init; }
+
     public XObject? Resolved => IsReference ? Target : this;
+
+    /// <summary>A reference's first candidate of <paramref name="template"/> (ignoring case), or null; for a data
+    /// object, itself when it is of that template.</summary>
+    public XObject? ResolveAs(string template)
+    {
+        if (!IsReference)
+            return string.Equals(Template, template, StringComparison.OrdinalIgnoreCase) ? this : null;
+        foreach (var c in Candidates)
+            if (string.Equals(c.Template, template, StringComparison.OrdinalIgnoreCase))
+                return c;
+        return null;
+    }
 
     /// <summary>A member by name (exact, else ignoring case), or <see cref="XValue.Missing"/>.</summary>
     public XValue this[string member] => XValue.Find(Values, member);
 
     public override string ToString() =>
         IsReference ? $"{{ {Name} }}" : $"{Template}{(Name.Length > 0 ? " " + Name : "")}{(IsOpaque ? " (opaque)" : "")}";
+}
+
+/// <summary>Number helpers shared by the tokenizers and values.</summary>
+internal static class XNumbers
+{
+    /// <summary>A double truncated toward zero to a long, saturating (NaN gives 0).</summary>
+    public static long Truncate(double value) =>
+        double.IsNaN(value) ? 0 : value >= 9.2233720368547758E18 ? long.MaxValue : value <= -9.2233720368547758E18 ? long.MinValue : (long)value;
 }
