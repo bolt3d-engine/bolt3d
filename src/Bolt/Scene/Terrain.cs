@@ -289,16 +289,13 @@ public sealed class Terrain : Model
 
     // ------------------------------------------------------------------ collisions and picks (terrainrep.cpp collide)
 
-    /// <summary>The sweep of a sphere against one triangle, collision.cpp <c>Collision::triangleCollide</c>. A seam:
-    /// the face-only placeholder until the collision port is wired in.</summary>
-    internal static ITriangleSweep TriangleSweep { get; set; } = FaceOnlyTriangleSweep.Instance;
-
-    /// <summary>terrain.cpp <c>collide</c>: the swept sphere against the terrain's triangles.</summary>
+    /// <summary>terrain.cpp <c>collide</c>: the swept sphere against the terrain's triangles, each through
+    /// collision.cpp <c>Collision::triangleCollide</c> (faces, edges and corners).</summary>
     private protected override bool HitTest(in HitQuery query, ref HitResult result) =>
-        HitTest(query, ref result, TriangleSweep);
+        HitTest(query, ref result, HitResultSweep.Instance);
 
     /// <summary>terrainrep.cpp <c>collide(line, radius, curr_coll, tform)</c> with <paramref name="sweep"/> as the
-    /// triangle test: down the triangle tree, skipping subtrees whose box (from 0 to their highest point) the ray or
+    /// triangle test (a seam for tests; the real one is <see cref="HitResult.TriangleCollide"/>): down the triangle tree, skipping subtrees whose box (from 0 to their highest point) the ray or
     /// the swept sphere's box misses, to the triangles of the tree that are flat (error 0) or single cells, each
     /// handed to <paramref name="sweep"/> in world space (placed by the query's transform).</summary>
     internal bool HitTest(in HitQuery query, ref HitResult result, ITriangleSweep sweep)
@@ -426,50 +423,12 @@ internal interface ITriangleSweep
     bool TriangleCollide(in BLine line, float radius, BVector v0, BVector v1, BVector v2, ref HitResult result);
 }
 
-/// <summary>
-/// The placeholder <see cref="ITriangleSweep"/> until the collision port is wired in: collision.cpp's
-/// <c>triangleCollide</c> without its edge tests (exact for a ray, radius 0, and for a sphere meeting the inside of a
-/// face), with <c>Collision::update</c>.
-/// </summary>
-internal sealed class FaceOnlyTriangleSweep : ITriangleSweep
+/// <summary>The real <see cref="ITriangleSweep"/>: collision.cpp <c>Collision::triangleCollide</c>
+/// (<see cref="HitResult.TriangleCollide"/>), faces, edges and corners.</summary>
+internal sealed class HitResultSweep : ITriangleSweep
 {
-    public static readonly FaceOnlyTriangleSweep Instance = new();
+    public static readonly HitResultSweep Instance = new();
 
-    const float CollisionEpsilon = .001f;
-
-    public bool TriangleCollide(in BLine line, float radius, BVector v0, BVector v1, BVector v2, ref HitResult result)
-    {
-        // triangle plane
-        var p = new BPlane(v0, v1, v2);
-        if (p.N.Dot(line.D) >= 0) return false;
-
-        // move plane out
-        p = new BPlane(p.N, p.D - radius);
-        var t = p.TIntersect(line);
-        if (t > result.Time) return false;
-
-        // edge planes
-        BPlane p0 = new(v0 + p.N, v1, v0), p1 = new(v1 + p.N, v2, v1), p2 = new(v2 + p.N, v0, v2);
-
-        // intersects triangle?
-        var i = line * t;
-        if (p0.Distance(i) >= 0 && p1.Distance(i) >= 0 && p2.Distance(i) >= 0)
-            return Update(line, t, p.N, ref result);
-
-        // (the edge tests of a sphere, radius > 0, come with the collision port)
-        return false;
-    }
-
-    /// <summary>collision.cpp <c>Collision::update</c>.</summary>
-    static bool Update(in BLine line, float t, BVector n, ref HitResult result)
-    {
-        if (t > result.Time) return false;
-        var at = line * t;
-        var p = new BPlane(n, -n.Dot(at));   // Plane( line*t,n )
-        if (p.N.Dot(line.D) >= 0) return false;
-        if (p.Distance(line.O) < -CollisionEpsilon) return false;
-        result.Time = t;
-        result.Normal = n;
-        return true;
-    }
+    public bool TriangleCollide(in BLine line, float radius, BVector v0, BVector v1, BVector v2, ref HitResult result) =>
+        result.TriangleCollide(line, radius, v0, v1, v2);
 }

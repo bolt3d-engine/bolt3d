@@ -755,10 +755,10 @@ public sealed class TerrainTests : IDisposable
         using var world = new World();
         var t = PickTerrain(world);
         var line = new BLine(new BVector(1.5f, 5, 1.5f), new BVector(0, -10, 0));   // hits at time 0.5
-        var nearer = new HitResult { Time = 0.25f, Normal = new BVector(1, 0, 0), Triangle = 7 };
+        var nearer = new HitResult { Time = 0.25f, Normal = new BVector(1, 0, 0), Index = 7 };
         Assert.False(t.TestHit(new HitQuery(line, 0, t.WorldTform), ref nearer));
         Assert.Equal(0.25f, nearer.Time);
-        Assert.Equal(7, nearer.Triangle);
+        Assert.Equal(7, nearer.Index);
     }
 
     /// <summary>Records the triangles the terrain hands to the sweep (in world space) and hits none.</summary>
@@ -854,7 +854,7 @@ public sealed class TerrainTests : IDisposable
     }
 
     [Fact]
-    public void A_sphere_dropped_on_a_slope_hits_its_face_with_the_placeholder_sweep()
+    public void A_sphere_dropped_on_a_slope_hits_its_face()
     {
         // Hand values. Heights x*32/255 along x (a plane, except where x = 8 wraps to column 0), the terrain scaled
         // (2,4,2): the world surface is Y = k X with k = 64/255. A sphere of radius 0.5 dropping from (5,6,6.5) by 6
@@ -881,5 +881,175 @@ public sealed class TerrainTests : IDisposable
         result = HitResult.None;
         Assert.False(t.TestHit(new HitQuery(new BLine(new BVector(5, 6, 6.5f), new BVector(0, -1, 0)), 0.5f, t.WorldTform), ref result));
         Assert.Equal(1f, result.Time);
+    }
+
+    [Fact]
+    public void A_sphere_touching_only_the_terrains_edge_hits_the_edge()
+    {
+        // Hand values. A flat terrain (y = 0, x and z 0..8). A sphere of radius 0.5 dropping from (-0.3, 2, 4) by 2,
+        // beside the terrain: it never meets a face, only the edge x = 0, y = 0 (a side of the root triangle
+        // (0,0,8),(0,0,0),(8,0,8)). It touches when its centre is 0.5 from the edge: 0.3^2 + y^2 = 0.25, y = 0.4,
+        // at time (2 - 0.4) / 2 = 0.8, normal from the edge to the centre (-0.3, 0.4, 0) / 0.5.
+        using var world = new World();
+        var t = world.CreateTerrain(8);
+        var line = new BLine(new BVector(-0.3f, 2, 4), new BVector(0, -2, 0));
+        var result = HitResult.None;
+        Assert.True(t.TestHit(new HitQuery(line, 0.5f, t.WorldTform), ref result));
+        Assert.Equal(0.8f, result.Time, 5);
+        Assert.Equal(-0.6f, result.Normal.X, 5);
+        Assert.Equal(0.8f, result.Normal.Y, 5);
+        Assert.Equal(0f, result.Normal.Z, 5);
+
+        // 0.6 beside the terrain it misses.
+        result = HitResult.None;
+        Assert.False(t.TestHit(new HitQuery(new BLine(new BVector(-0.6f, 2, 4), new BVector(0, -2, 0)), 0.5f, t.WorldTform), ref result));
+        Assert.Equal(1f, result.Time);
+    }
+
+    [Fact]
+    public void A_sphere_touching_only_the_terrains_corner_hits_the_corner()
+    {
+        // Hand values. A flat terrain; a sphere of radius 0.5 dropping from (-0.24, 2, -0.32) by 2, beyond the corner
+        // (0,0,0): 0.24^2 + 0.32^2 = 0.16, so it touches the corner when y^2 = 0.25 - 0.16, y = 0.3, at time
+        // (2 - 0.3) / 2 = 0.85, normal (-0.24, 0.3, -0.32) / 0.5. Both root triangles hold the corner and agree.
+        using var world = new World();
+        var t = world.CreateTerrain(8);
+        var line = new BLine(new BVector(-0.24f, 2, -0.32f), new BVector(0, -2, 0));
+        var result = HitResult.None;
+        Assert.True(t.TestHit(new HitQuery(line, 0.5f, t.WorldTform), ref result));
+        Assert.Equal(0.85f, result.Time, 5);
+        Assert.Equal(-0.48f, result.Normal.X, 5);
+        Assert.Equal(0.6f, result.Normal.Y, 5);
+        Assert.Equal(-0.64f, result.Normal.Z, 5);
+    }
+
+    [Fact]
+    public void A_sphere_on_a_ridge_touches_the_ridge_line_between_two_faces()
+    {
+        // Hand values. Heights 0 except the row x = 4 (0.5): two slopes meeting in a ridge along x = 4, y = 0.5 (in
+        // every cell the ridge line is a cell side, not a diagonal). A sphere of radius 0.5 dropping straight onto the
+        // ridge from (4, 3, 2.5) touches the ridge line first, at centre y = 1: time (3 - 1) / 2.5 = 0.8, normal up.
+        // Each face alone would be met later (its plane moved out by 0.5 lies above the ridge only beyond it).
+        using var world = new World();
+        var t = world.CreateTerrain(8);
+        for (var z = 0; z <= 8; z++) t.SetHeight(4, z, 0.5f);
+        var h = t.GetHeight(4, 0);   // 0.498039 (one byte)
+        var line = new BLine(new BVector(4, 3, 2.5f), new BVector(0, -2.5f, 0));
+        var result = HitResult.None;
+        Assert.True(t.TestHit(new HitQuery(line, 0.5f, t.WorldTform), ref result));
+        Assert.Equal((3 - (h + 0.5f)) / 2.5f, result.Time, 5);
+        Assert.Equal(0f, result.Normal.X, 4);
+        Assert.Equal(1f, result.Normal.Y, 4);
+        Assert.Equal(0f, result.Normal.Z, 4);
+    }
+
+    /// <summary>The program behind <see cref="A_sphere_dropped_on_a_slope_collides_as_on_Blitz3D"/>.</summary>
+    const string SlopeDropProgram = """
+        Graphics3D 320,240,0,2
+        t=CreateTerrain(8)
+        For gz=0 To 8 : For gx=0 To 8 : ModifyTerrain t,gx,gz,gx/10.0 : Next : Next
+        ScaleEntity t,2,4,2
+        EntityType t,2
+        For r=1 To 3
+        Collisions 1,2,2,r
+        s=CreatePivot() : EntityType s,1 : EntityRadius s,0.5
+        PositionEntity s,5,6,6
+        For f=1 To 8
+        TranslateEntity s,0,-1,0
+        UpdateWorld
+        Print r+" "+f+" "+EntityX(s)+" "+EntityY(s)+" "+EntityZ(s)+" "+CountCollisions(s)
+        If CountCollisions(s) Then Print "  "+CollisionX(s,1)+" "+CollisionY(s,1)+" "+CollisionZ(s,1)+" "+CollisionNX(s,1)+" "+CollisionNY(s,1)+" "+CollisionNZ(s,1)+" "+CollisionTime(s,1)
+        Next
+        FreeEntity s
+        ClearCollisions
+        Next
+        End
+        """;
+
+    /// <summary>What <see cref="SlopeDropProgram"/> printed (confirmed on Blitz3D 1.98). Per response r and frame f:
+    /// "r f EntityX EntityY EntityZ CountCollisions", then, when there is one, the first collision's
+    /// "X Y Z NX NY NZ Time" on its own line.</summary>
+    const string SlopeDropPrinted = """
+        1 1 5.0 5.0 6.0 0
+        1 2 5.0 4.0 6.0 0
+        1 3 5.0 3.0 6.0 0
+        1 4 5.0 2.0 6.0 0
+        1 5 5.0 1.50662 6.0 1
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.494401
+        1 6 5.0 1.50662 6.0 1
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.00101909
+        1 7 5.0 1.50662 6.0 1
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.00101885
+        1 8 5.0 1.50662 6.0 1
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.00101885
+        2 1 5.0 5.0 6.0 0
+        2 2 5.0 4.0 6.0 0
+        2 3 5.0 3.0 6.0 0
+        2 4 5.0 2.0 6.0 0
+        2 5 4.90434 1.48786 6.0 1
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.494401
+        2 6 4.71552 1.45084 6.0 1
+          5.00055 0.996186 6.0 -0.192414 0.981314 0.0 0.00101903
+        2 7 4.5267 1.41382 6.0 1
+          4.81173 0.959163 6.0 -0.192414 0.981314 0.0 0.00101885
+        2 8 4.33788 1.37679 6.0 1
+          4.62291 0.922139 6.0 -0.192414 0.981314 0.0 0.00101891
+        3 1 5.0 5.0 6.0 0
+        3 2 5.0 4.0 6.0 0
+        3 3 5.0 3.0 6.0 0
+        3 4 5.0 2.0 6.0 0
+        3 5 5.0 1.50662 6.0 1
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.494401
+        3 6 5.0 1.50662 6.0 1
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.00101909
+        3 7 5.0 1.50662 6.0 1
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.00101885
+        3 8 5.0 1.50662 6.0 1
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.00101885
+        """;
+
+    /// <summary>
+    /// <see cref="SlopeDropProgram"/> through the scene layer: a terrain sloping along x (heights gx/10, column 8
+    /// wrapping to column 0), scaled (2,4,2); a radius-0.5 sphere dropped from (5,6,6) by 1 a frame for 8 frames,
+    /// under each response. To enable when the collide loop is merged: put the C2 calls where the comments name them
+    /// (the plan's names: <c>World.Collisions(1, 2, 2, r)</c>, <c>CollisionType</c>, <c>SetRadius</c>,
+    /// <c>Collisions</c>, <c>World.ClearCollisions()</c>), fill <c>printed</c> as the program prints, and remove the
+    /// skip. Times such as 0.00101909 are x87 last-digit values: mark them <c>~</c> if they differ.
+    /// </summary>
+    [Fact(Skip = "needs the collide loop (C2)")]
+    public void A_sphere_dropped_on_a_slope_collides_as_on_Blitz3D()
+    {
+        using var world = new World();
+        var t = world.CreateTerrain(8);
+        for (var gz = 0; gz <= 8; gz++)
+            for (var gx = 0; gx <= 8; gx++)
+                t.SetHeight(gx, gz, gx / 10.0f);
+        t.SetScale(2, 4, 2);
+        // t.CollisionType = 2;
+        var printed = new List<(string Line, float[] Values)>();
+        for (var r = 1; r <= 3; r++)
+        {
+            // world.Collisions(1, 2, 2, r);
+            var s = world.CreatePivot();
+            // s.CollisionType = 1; s.SetRadius(0.5f, 0.5f);
+            s.SetPosition(5, 6, 6);
+            for (var f = 1; f <= 8; f++)
+            {
+                s.Translate(0, -1, 0);
+                world.Update();
+                // printed.Add(($"{r} {f}", [s.X, s.Y, s.Z, s.Collisions.Count]));
+                // if (s.Collisions.Count > 0) printed.Add(("", [c.X, c.Y, c.Z, c.NX, c.NY, c.NZ, c.Time])) for c = s.Collisions[0]
+            }
+            s.Free();
+            // world.ClearCollisions();
+        }
+        var expected = SlopeDropPrinted.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(expected.Length, printed.Count);
+        for (var i = 0; i < expected.Length; i++)
+        {
+            var parts = expected[i].Split(' ');
+            var values = parts.Length == 6 ? parts[2..] : parts;
+            for (var n = 0; n < values.Length; n++) AssertPrinted(values[n], printed[i].Values[n], $"line {i + 1}[{n}]");
+        }
     }
 }
