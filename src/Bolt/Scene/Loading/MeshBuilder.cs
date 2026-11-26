@@ -15,9 +15,11 @@ namespace Bolt.Scene.Loading;
 /// <para>Order of the brushes: Blitz3D keeps them in a <c>std::map</c> ordered by <c>memcmp</c> of their render
 /// states (brush.cpp <c>operator&lt;</c>): the bytes of red, green, blue, shininess and alpha (little-endian floats,
 /// so the lowest mantissa byte first), then the blend and the effects (ints), then per texture layer the canvas
-/// pointer and the texture's settings. The bytes are compared here as Blitz3D does, and a layer without a picture
-/// compares as zeros, before any layer with one. Two textured brushes that differ only in their pictures are ordered
-/// by heap addresses in Blitz3D, which no file data gives: they stay in the order the triangles first use them.</para>
+/// pointer, the texture's matrix pointer, its blend and its flags (<c>TextureCoords</c>). The bytes are compared here as
+/// Blitz3D does, a layer without a picture as zeros, before any layer with one; a layer on the same canvas as the
+/// other's with no matrix on either (or the same texture) goes on to blend, flags and the next layer. Where two
+/// canvases or two matrices differ, Blitz3D compares heap addresses, which no file data gives: such brushes stay in
+/// the order the triangles first use them.</para>
 /// <para>A triangle naming a vertex that does not exist fails the build (Blitz3D would read out of bounds).</para>
 /// </remarks>
 internal sealed class MeshBuilder
@@ -104,13 +106,30 @@ internal sealed class MeshBuilder
         var c = x.SequenceCompareTo(y);
         if (c != 0)
             return c;
+        Span<byte> u = stackalloc byte[8], w = stackalloc byte[8];
         for (var k = 0; k < Brush.MaxTextures; k++)
         {
+            // TexState: canvas pointer, matrix pointer, blend, flags (a layer without a picture as zeros)
             bool pa = HasPicture(a, k), pb = HasPicture(b, k);
             if (pa != pb)
                 return pa ? 1 : -1;   // a null canvas pointer is all zero bytes
-            if (pa)
-                return 0;             // canvas addresses: unknown
+            if (!pa)
+                continue;
+            WorldTexture ta = a.GetTexture(k)!, tb = b.GetTexture(k)!;
+            if (!ReferenceEquals(ta.Data.Frames, tb.Data.Frames) || a.GetTextureFrame(k) != b.GetTextureFrame(k))
+                return 0;             // different canvases: their addresses decide, unknown
+            // texture.cpp getMatrix: null unless the texture is scaled, moved or rotated; else the texture's own
+            if (ta.HasMatrix != tb.HasMatrix)
+                return ta.HasMatrix ? 1 : -1;
+            if (ta.HasMatrix && !ReferenceEquals(ta.Data, tb.Data))
+                return 0;             // two matrices: their addresses decide, unknown
+            BinaryPrimitives.WriteInt32LittleEndian(u, (int)ta.Blend);
+            BinaryPrimitives.WriteInt32LittleEndian(u[4..], ta.CoordSet);
+            BinaryPrimitives.WriteInt32LittleEndian(w, (int)tb.Blend);
+            BinaryPrimitives.WriteInt32LittleEndian(w[4..], tb.CoordSet);
+            c = u.SequenceCompareTo(w);
+            if (c != 0)
+                return c;
         }
         return 0;
     }

@@ -1,12 +1,13 @@
 using System.Globalization;
 using System.Text;
 using Bolt.Scene;
+using Xunit.Abstractions;
 
 namespace Bolt.Tests.Scene.Loading;
 
 /// <summary>
 /// Writes what the Blitz probes in <c>Oracle/</c> print (<c>xloader-probe.bb</c>, <c>xloader-synth.bb</c>), from Bolt's
-/// scene, so the two texts can be compared line by line (<see cref="AssertSameAsBlitz"/>). Numbers are compared loosely:
+/// scene, so the two texts can be compared line by line (<see cref="AssertSameAsBlitz"/>). Numbers are compared as Blitz3D prints them, the ones matching only loosely listed:
 /// Blitz prints six significant digits, and last-digit differences of its x87 arithmetic are not chased.
 /// </summary>
 internal static class XLoaderProbe
@@ -16,10 +17,12 @@ internal static class XLoaderProbe
     static string Tail(string name)
     {
         var cut = Math.Max(name.LastIndexOf('\\'), name.LastIndexOf('/'));
-        return (cut >= 0 ? name[(cut + 1)..] : name).ToLowerInvariant();
+        return cut >= 0 ? name[(cut + 1)..] : name;
     }
 
-    static string TextureTail(Surface s) => Tail(s.BrushState.GetTexture(0)?.Name ?? "");
+    /// <summary>The file name of what Blitz3D's <c>TextureName</c> returns: the path lower-cased (as the Blitz command
+    /// does with the scene's name).</summary>
+    static string TextureTail(Surface s) => Tail((s.BrushState.GetTexture(0)?.Name ?? "").ToLowerInvariant());
 
     public static string Vert(Surface s, int v, bool synth)
     {
@@ -126,28 +129,48 @@ internal static class XLoaderProbe
         File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Scene", "Loading", "Oracle", file))
             .Where(l => !l.StartsWith('#')).ToArray();
 
-    static bool Close(string a, string b)
+    /// <summary>A Blitz3D token against ours: the same text, or our float printed as Blitz3D prints it (exact); else
+    /// within 2e-5 relative (absolute below 1): loose; else different.</summary>
+    static Match Compare(string blitz, string ours)
     {
-        if (a == b) return true;
-        if (!double.TryParse(a, NumberStyles.Float, CultureInfo.InvariantCulture, out var x)
-            || !double.TryParse(b, NumberStyles.Float, CultureInfo.InvariantCulture, out var y))
-            return false;
-        if (double.IsNaN(x) || double.IsNaN(y)) return double.IsNaN(x) && double.IsNaN(y);
-        return Math.Abs(x - y) <= 2e-5 * Math.Max(1, Math.Max(Math.Abs(x), Math.Abs(y)));
+        if (blitz == ours) return Match.Exact;
+        if (!double.TryParse(blitz, NumberStyles.Float, CultureInfo.InvariantCulture, out var x)
+            || !float.TryParse(ours, NumberStyles.Float, CultureInfo.InvariantCulture, out var f))
+            return Match.Different;
+        if (BlitzText.Float(f) == blitz) return Match.Exact;
+        double y = f;
+        if (double.IsNaN(x) || double.IsNaN(y)) return double.IsNaN(x) && double.IsNaN(y) ? Match.Exact : Match.Different;
+        return Math.Abs(x - y) <= 2e-5 * Math.Max(1, Math.Max(Math.Abs(x), Math.Abs(y))) ? Match.Loose : Match.Different;
     }
 
-    /// <summary>Line by line, token by token; numbers within 2e-5 relative (or absolute below 1).</summary>
-    public static void AssertSameAsBlitz(string[] expected, string actual)
+    enum Match { Exact, Loose, Different }
+
+    /// <summary>Line by line, token by token: every token as Blitz3D printed it, except numbers that differ only in
+    /// the last printed digits (within 2e-5 relative, absolute below 1: x87 differences, not chased). Those are
+    /// listed (file, line, Blitz3D's value, ours) to <paramref name="output"/> and returned.</summary>
+    public static List<string> AssertSameAsBlitz(string[] expected, string actual, string file, ITestOutputHelper? output = null)
     {
+        var loose = new List<string>();
         var lines = actual.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToArray();
         for (var i = 0; i < Math.Min(expected.Length, lines.Length); i++)
         {
             var e = expected[i].Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var a = lines[i].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            var same = e.Length == a.Length && e.Zip(a).All(p => Close(p.First, p.Second));
+            var same = e.Length == a.Length;
+            for (var k = 0; same && k < e.Length; k++)
+            {
+                switch (Compare(e[k], a[k]))
+                {
+                    case Match.Different: same = false; break;
+                    case Match.Loose: loose.Add($"{file} printed line {i + 1} token {k + 1}: Blitz3D {e[k]}, Bolt {BlitzText.Float(float.Parse(a[k], CultureInfo.InvariantCulture))} ({a[k]})"); break;
+                }
+            }
             Assert.True(same, $"line {i + 1} differs:\n  Blitz: {expected[i]}\n  Bolt:  {lines[i]}");
         }
         Assert.Equal(expected.Length, lines.Length);
+        output?.WriteLine($"{file}: {loose.Count} values matched only loosely");
+        foreach (var l in loose) output?.WriteLine("  " + l);
+        return loose;
     }
 
     /// <summary>The lines with every run of surface lines (a " sN ..." line and the detail lines under it) put in

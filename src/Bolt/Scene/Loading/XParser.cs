@@ -49,6 +49,7 @@ internal sealed class XParser
     const long Unreadable = -1, TooDeep = -2;
     readonly Dictionary<XTemplate, (long Values, int Height)> _shapes = [];
     readonly HashSet<string> _shapeNames = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<XTemplate, bool> _readable = [];
 
     public XParser(XTokenizer tokens, IReadOnlyDictionary<string, XTemplate> builtIn)
     {
@@ -71,6 +72,7 @@ internal sealed class XParser
         {
             _shapes.Clear();
             _shapeNames.Clear();
+            _readable.Clear();
         }
     }
 
@@ -188,8 +190,18 @@ internal sealed class XParser
 
     /// <summary>Whether data of this template can be read: every member type is known, no template contains itself
     /// (directly or through others), the nesting is at most <see cref="MaxStructDepth"/> deep and one object makes at
-    /// most <see cref="MaxTemplateValues"/> values (variable arrays counted with one element).</summary>
-    bool IsReadable(XTemplate template) => Shape(template, 0, []).Values is >= 0 and <= MaxTemplateValues;
+    /// most <see cref="MaxTemplateValues"/> values (variable arrays counted with one element).
+    /// Remembered per template (a walk from the top that finds it too deep is not memoised by <see cref="Shape"/>,
+    /// whose answers hold from any depth), and forgotten with the shapes.</summary>
+    bool IsReadable(XTemplate template)
+    {
+        if (!_readable.TryGetValue(template, out var readable))
+        {
+            readable = Shape(template, 0, []).Values is >= 0 and <= MaxTemplateValues;
+            _readable[template] = readable;
+        }
+        return readable;
+    }
 
     /// <summary>The number of values one object of <paramref name="template"/> makes (itself included, saturating just
     /// above <see cref="MaxTemplateValues"/>) and its nesting height, reached at <paramref name="depth"/>; or

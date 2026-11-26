@@ -4,6 +4,7 @@ using System.Text;
 using Bolt.Scene;
 using Bolt.Scene.Geom;
 using Bolt.Scene.Loading;
+using Xunit.Abstractions;
 
 namespace Bolt.Tests.Scene.Loading;
 
@@ -18,8 +19,13 @@ public sealed class XLoaderTests : IDisposable
 {
     readonly World _world = new();
     readonly string _temp = Path.Combine(Path.GetTempPath(), "bolt-xloader-" + Guid.NewGuid().ToString("N"));
+    readonly ITestOutputHelper _output;
 
-    public XLoaderTests() => Directory.CreateDirectory(_temp);
+    public XLoaderTests(ITestOutputHelper output)
+    {
+        _output = output;
+        Directory.CreateDirectory(_temp);
+    }
 
     public void Dispose()
     {
@@ -63,11 +69,12 @@ public sealed class XLoaderTests : IDisposable
     [InlineData("biplane", "mak/xfighter", "biplane.x")]
     [InlineData("castle", "mak/castle/castle", "CASTLE1.X")]
     [InlineData("robotic", "mak/anim/makbot", "mak_robotic.x")]
+    [InlineData("running", "mak/anim/makbot", "mak_running.x")]
     [InlineData("747", "Hi-Toro/Death Island/msh", "747.X")]
     public void A_corpus_model_loads_as_on_Blitz3D(string name, string folder, string file)
     {
         var path = CopySample(folder, file);
-        XLoaderProbe.AssertSameAsBlitz(XLoaderProbe.Expected($"x-{name}.txt"), XLoaderProbe.Corpus(_world, path));
+        XLoaderProbe.AssertSameAsBlitz(XLoaderProbe.Expected($"x-{name}.txt"), XLoaderProbe.Corpus(_world, path), $"x-{name}.txt", _output);
     }
 
     [XSamplesFact]
@@ -81,7 +88,7 @@ public sealed class XLoaderTests : IDisposable
         var path = CopySample("mak/castle/markio", "mariorun.x");
         var expected = XLoaderProbe.SurfacesUnordered(XLoaderProbe.Expected("x-mario.txt"));
         var actual = XLoaderProbe.SurfacesUnordered(XLoaderProbe.Corpus(_world, path).Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0));
-        XLoaderProbe.AssertSameAsBlitz(expected, string.Join("\n", actual));
+        XLoaderProbe.AssertSameAsBlitz(expected, string.Join("\n", actual), "x-mario.txt (surfaces sorted)", _output);
     }
 
     // ---------------------------------------------------------------- small files, against real Blitz3D
@@ -106,7 +113,7 @@ public sealed class XLoaderTests : IDisposable
         _world.SetLoaderMatrix("x", new Matrix4x4(0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
         o.AppendLine("swapped");
         XLoaderProbe.Synth(o, _world, synth, "synth.x");
-        XLoaderProbe.AssertSameAsBlitz(XLoaderProbe.Expected("x-synth.txt"), o.ToString());
+        XLoaderProbe.AssertSameAsBlitz(XLoaderProbe.Expected("x-synth.txt"), o.ToString(), "x-synth.txt", _output);
     }
 
     const string Triangle = "Mesh M { 3; 0.0;0.0;0.0;, 1.0;0.0;0.0;, 0.0;1.0;0.0;; 1; 3; 0,1,2;; }";
@@ -182,7 +189,11 @@ public sealed class XLoaderTests : IDisposable
         Assert.Equal([(4785, 1595, "rock.bmp", 256), (7305, 2435, "moss.bmp", 256)],
             m.Surfaces.Select(s => (s.VertexCount, s.TriangleCount, Path.GetFileName(s.BrushState.GetTexture(0)!.Name).ToLowerInvariant(),
                 s.BrushState.GetTexture(0)!.Width)));
-        Assert.Equal(Path.Combine(folder, "Textures", "Rock.bmp"), m.Surfaces[0].BrushState.GetTexture(0)!.Name, ignoreCase: true);
+        // The scene keeps the path in the case written (as World.Textures.Load does); Blitz3D's TextureName is that
+        // path lower-cased (cachedtexture.cpp), which the TextureName command does.
+        var name = m.Surfaces[0].BrushState.GetTexture(0)!.Name;
+        Assert.Equal(Path.Combine(folder, "Textures", "Rock.bmp"), name);
+        Assert.Equal(Path.Combine(folder, "textures", "rock.bmp").ToLowerInvariant(), name.ToLowerInvariant());
     }
 
     // ---------------------------------------------------------------- animation keys (no oracle read-back for keys)
@@ -263,12 +274,14 @@ public sealed class XLoaderTests : IDisposable
     [Fact]
     public void A_missing_file_an_unknown_extension_and_a_broken_file_give_null()
     {
+        using var failures = new LoaderFailures();
         Assert.Null(ModelLoader.Load(_world, Path.Combine(_temp, "missing.x")));
         Assert.Null(ModelLoader.LoadAnimated(_world, Path.Combine(_temp, "missing.x")));
         Assert.Null(ModelLoader.Load(_world, Write("model.obj", "xof 0302txt 0032\n" + Triangle)));
         Assert.Null(ModelLoader.Load(_world, Write("noextension", "xof 0302txt 0032\n" + Triangle)));
         Assert.Null(ModelLoader.Load(_world, Write("broken.x", "xof 0302txt 0032\nMesh { 3; 0.0;")));
         Assert.Empty(_world.Entities);
+        failures.AssertNone();
     }
 
     [Fact]
@@ -316,10 +329,12 @@ public sealed class XLoaderTests : IDisposable
     [InlineData("3; 0,1,-1;")]                     // a negative one (DWORD 4294967295)
     public void A_face_naming_a_vertex_that_does_not_exist_fails_the_load(string face)
     {
+        using var failures = new LoaderFailures();
         var text = $"xof 0302txt 0032\nFrame F {{ Mesh M {{ 3; 0.0;0.0;0.0;, 1.0;0.0;0.0;, 0.0;1.0;0.0;; 1; {face}; }} }}\n";
         Assert.Null(ModelLoader.Load(_world, Write("bad.x", text)));
         Assert.Null(ModelLoader.LoadAnimated(_world, Write("bad.x", text)));
         Assert.Empty(_world.Entities);
+        failures.AssertNone();
     }
 
     [Theory]
@@ -329,6 +344,7 @@ public sealed class XLoaderTests : IDisposable
     [InlineData("MeshVertexColors { 3; 0; 1.0;1.0;1.0;1.0;;, 1; 1.0;1.0;1.0;1.0;;, 9; 1.0;1.0;1.0;1.0;;; }")]       // a colour for a vertex that does not exist
     public void A_mesh_whose_lists_point_out_of_range_fails_the_load_or_loads_as_loader_x_does(string child)
     {
+        using var failures = new LoaderFailures();
         var text = $"xof 0302txt 0032\nMesh M {{ 3; 0.0;0.0;0.0;, 1.0;0.0;0.0;, 0.0;1.0;0.0;; 1; 3; 0,1,2;; {child} }}\n";
         var m = ModelLoader.Load(_world, Write("bad.x", text));
         if (child.Contains("{ 0; 1; 0;; }", StringComparison.Ordinal))
@@ -340,11 +356,13 @@ public sealed class XLoaderTests : IDisposable
         }
         Assert.Null(m);
         Assert.Empty(_world.Entities);
+        failures.AssertNone();
     }
 
     [Fact]
     public void Every_truncation_of_a_model_gives_a_model_or_null_quickly()
     {
+        using var failures = new LoaderFailures();
         var full = File.ReadAllBytes(CopyOracleFile("synth.x"));
         var watch = Stopwatch.StartNew();
         for (var n = 0; n < full.Length; n++)
@@ -356,11 +374,13 @@ public sealed class XLoaderTests : IDisposable
         }
         Assert.Empty(_world.Entities);
         Assert.True(watch.ElapsedMilliseconds < 20_000, $"{watch.ElapsedMilliseconds} ms");
+        failures.AssertNone();
     }
 
     [Fact]
     public void Random_damage_never_throws()
     {
+        using var failures = new LoaderFailures();
         var full = File.ReadAllBytes(CopyOracleFile("synth.x"));
         var random = new Random(4321);
         for (var i = 0; i < 300; i++)
@@ -374,15 +394,18 @@ public sealed class XLoaderTests : IDisposable
             ModelLoader.LoadAnimated(_world, path)?.Free();
         }
         Assert.Empty(_world.Entities);
+        failures.AssertNone();
     }
 
     [Fact]
     public void A_huge_face_claim_is_refused_without_allocating_by_it()
     {
+        using var failures = new LoaderFailures();
         var path = Write("huge.x", "xof 0302txt 0032\nMesh M { 3; 0.0;0.0;0.0;, 1.0;0.0;0.0;, 0.0;1.0;0.0;; 1; 2147483647; 0,1,2;; }\n");
         var before = GC.GetAllocatedBytesForCurrentThread();
         Assert.Null(ModelLoader.Load(_world, path));
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 4 << 20);
+        failures.AssertNone();
     }
 }
 

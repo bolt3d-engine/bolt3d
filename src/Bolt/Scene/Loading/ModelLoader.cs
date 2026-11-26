@@ -85,9 +85,21 @@ public static class ModelLoader
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             // A bug, not a file error (formats return null for those): still no exception for the caller.
+            UnexpectedFailure?.Invoke(e);
             context.FreeAll();
             return null;
         }
+    }
+
+    static readonly AsyncLocal<Action<Exception>?> unexpectedFailure = new();
+
+    /// <summary>Called with any exception a format let escape (a bug: formats refuse broken files by their own
+    /// checks and return null). For tests, which record it to tell a clean refusal from a crash; per async flow, so
+    /// tests running side by side do not see each other's.</summary>
+    internal static Action<Exception>? UnexpectedFailure
+    {
+        get => unexpectedFailure.Value;
+        set => unexpectedFailure.Value = value;
     }
 }
 

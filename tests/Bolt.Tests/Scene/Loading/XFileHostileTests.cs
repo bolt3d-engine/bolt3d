@@ -180,6 +180,23 @@ public sealed class XFileHostileTests
     }
 
     [Fact]
+    public void Many_objects_of_a_too_deep_template_walk_it_once()
+    {
+        // T0 holds T1 ... T40 holds a DWORD: deeper than MaxStructDepth, so T0's objects are opaque. Each walk that
+        // finds it too deep costs about MaxStructDepth visits; 600,000 objects would exceed the file's shape work
+        // allowance (2^24) unless the answer is remembered.
+        var text = new StringBuilder("xof 0302txt 0032\n");
+        for (var i = 0; i < 40; i++)
+            text.Append($"template T{i} {{ <11111111-2222-3333-5555-{i:000000000000}> T{i + 1} a; }}\n");
+        text.Append("template T40 { <11111111-2222-3333-5555-000000000040> DWORD x; }\n");
+        for (var i = 0; i < 600_000; i++) text.Append("T0 {}\n");
+        var file = XFile.Parse(Encoding.ASCII.GetBytes(text.ToString()), out var error);
+        Assert.True(file is not null, error);
+        Assert.Equal(600_000, file!.Objects.Count);
+        Assert.True(file.Objects[0].IsOpaque);
+    }
+
+    [Fact]
     public void A_wide_template_of_empty_arrays_used_as_an_array_element_is_refused()
     {
         // Each element of e takes one value token but makes over a thousand values.
