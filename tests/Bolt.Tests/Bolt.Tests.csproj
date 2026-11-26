@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <None Update="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Scene\Loading\xfile-corpus.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
