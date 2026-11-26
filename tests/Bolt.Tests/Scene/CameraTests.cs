@@ -199,6 +199,26 @@ public class CameraTests
         Assert.True(bad.Count == 0, "wrong: " + string.Join(", ", bad));
     }
 
+    /// <summary>bbEntityInView takes the mesh box only for a real mesh (<c>getMeshModel()</c>); a sprite is tested by
+    /// its position, so its empty "mesh" is not always in view. Confirmed on Blitz3D 1.98 (2026-11-26): a sprite at
+    /// (0,0,10) 1, (0,0,-10) 0, (20,0,10) 0, (10.5,0,10) 0 (its quad would reach into view; the position does not),
+    /// (0,-8,10) 0.</summary>
+    [Fact]
+    public void IsInView_tests_a_sprite_by_its_position()
+    {
+        var w = NewWorld();
+        var cam = w.CreateCamera();
+        var s = w.CreateSprite();
+        var bad = new List<string>();
+        foreach (var (x, y, z, expected) in new[] { (0f, 0f, 10f, true), (0f, 0f, -10f, false), (20f, 0f, 10f, false),
+                     (10.5f, 0f, 10f, false), (0f, -8f, 10f, false) })
+        {
+            s.SetPosition(x, y, z);
+            if (cam.IsInView(s) != expected) bad.Add($"({x},{y},{z})");
+        }
+        Assert.True(bad.Count == 0, "wrong: " + string.Join(", ", bad));
+    }
+
     [Fact]
     public void Camera_defaults_and_settings()
     {

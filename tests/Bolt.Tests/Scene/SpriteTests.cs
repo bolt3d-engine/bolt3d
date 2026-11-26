@@ -168,6 +168,29 @@ public sealed class SpriteTests : IDisposable
         AssertCorners([new(-4.33f, -3.5f, -1), new(-4.33f, -1.5f, -1), new(-4.33f, -1.5f, 1), new(-4.33f, -3.5f, 1)], Corners(w, s));
     }
 
+    /// <summary>The entity's own scale in view modes 3 and 4 (sprite.cpp <c>render</c>). Upright: the render matrix
+    /// diag(2,3,4) gets <c>m.k = camera.k</c> (camera pitched 45: (0,-r,r)), then <c>orthogonalize</c>: k normalised,
+    /// i = (j x k) normalised = ((0,3,0) x (0,-r,r)) = (3r,0,0) to (1,0,0), j = k x i = (0,r,r): the scale is gone,
+    /// the corners are the unscaled ones. Upright 2: <c>yawMatrix(90) * diag(2,3,4)</c> (camera yaw 90, pitch 30):
+    /// i = 2 * (0,0,1), j = 3 * (0,1,0), so a corner (x, y) lands at position + (0, 3y, 2x).</summary>
+    [Fact]
+    public void Upright_drops_the_entity_scale_and_upright_two_keeps_it()
+    {
+        var (w, cam) = Scene();
+        cam.SetRotation(45, 0, 0);
+        var s = w.CreateSprite();
+        s.ViewMode = SpriteViewMode.Upright;
+        s.SetPosition(0, -5, 5);
+        s.SetScale(2, 3, 4);
+        const float r = 0.70710678f;
+        AssertCorners([new(-1, -5 + r, 5 + r), new(1, -5 + r, 5 + r), new(1, -5 - r, 5 - r), new(-1, -5 - r, 5 - r)], Corners(w, s));
+
+        cam.SetRotation(30, 90, 0);
+        s.ViewMode = SpriteViewMode.UprightYaw;
+        s.SetPosition(-4.33f, -2.5f, 0);
+        AssertCorners([new(-4.33f, 0.5f, -2), new(-4.33f, 0.5f, 2), new(-4.33f, -5.5f, 2), new(-4.33f, -5.5f, -2)], Corners(w, s));
+    }
+
     [Fact]
     public void A_view_mode_outside_one_to_four_draws_as_fixed()
     {

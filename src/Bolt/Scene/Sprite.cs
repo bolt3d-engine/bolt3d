@@ -60,6 +60,9 @@ public sealed class Sprite : Model
 
     private protected override Entity Clone() => new Sprite(this);
 
+    /// <summary>Not a mesh model (Blitz3D's <c>Sprite</c> has no <c>getMeshModel</c>): in view by its position.</summary>
+    internal override bool IsMeshModel => false;
+
     /// <inheritdoc/>
     public override Sprite Copy(Entity? parent = null) => (Sprite)base.Copy(parent);
 
