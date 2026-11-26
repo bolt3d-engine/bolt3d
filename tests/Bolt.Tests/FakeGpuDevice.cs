@@ -30,6 +30,9 @@ internal sealed class FakeGpuDevice : IGpuDevice
     /// <summary>The vertex source of every shader created, in order.</summary>
     public List<string> VertexSources { get; } = new();
 
+    /// <summary>The fragment source of every shader created, in order.</summary>
+    public List<string> FragmentSources { get; } = new();
+
     /// <summary>What the device reports as its largest anisotropy (1 = none); settable for tests.</summary>
     public float MaxAnisotropy { get; set; } = 1;
 
@@ -154,6 +157,7 @@ internal sealed class FakeGpuDevice : IGpuDevice
     {
         Calls.Add("CreateShader");
         VertexSources.Add(vertexSource);
+        FragmentSources.Add(fragmentSource);
         return Next();
     }
 

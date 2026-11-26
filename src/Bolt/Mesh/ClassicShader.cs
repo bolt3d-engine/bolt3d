@@ -39,8 +39,9 @@ internal sealed class ClassicShader
     private static ClassicShader? s_instance;
     private static IGpuDevice? s_device;
 
-    private readonly Program?[] _programs = new Program?[6];   // [animation * 2 + perPixel]
+    private readonly Program?[] _programs = new Program?[12];   // [(cube * 3 + animation) * 2 + perPixel]
     private readonly Texture _white;   // bound to the texture units no layer uses
+    private CubeTexture? _whiteCube;   // bound to the cube units no layer uses; made with the first cube program
     private readonly int _boneCapacity;
 
     private ClassicShader()
@@ -49,8 +50,8 @@ internal sealed class ClassicShader
         _white = Texture.Create(1, 1, [Color.White]);
         try
         {
-            ProgramFor(MeshAnimation.None, perPixel: false);
-            ProgramFor(MeshAnimation.None, perPixel: true);
+            ProgramFor(MeshAnimation.None, perPixel: false, cube: false);
+            ProgramFor(MeshAnimation.None, perPixel: true, cube: false);
         }
         catch
         {
@@ -91,26 +92,50 @@ internal sealed class ClassicShader
         }
         if (abandon) _white.Abandon();
         else _white.Dispose();
+        if (abandon) _whiteCube?.Abandon();
+        else _whiteCube?.Dispose();
     }
 
-    private Program ProgramFor(MeshAnimation animation, bool perPixel)
+    private Program ProgramFor(MeshAnimation animation, bool perPixel, bool cube)
     {
-        int slot = (int)animation * 2 + (perPixel ? 1 : 0);
-        return _programs[slot] ??= new Program(Shader.Create(VertexSource(perPixel, animation, _boneCapacity), FragmentSource(perPixel)),
+        int slot = ((cube ? 3 : 0) + (int)animation) * 2 + (perPixel ? 1 : 0);
+        return _programs[slot] ??= new Program(
+            Shader.Create(VertexSource(perPixel, animation, _boneCapacity, cube), FragmentSource(perPixel, cube)),
             animation == MeshAnimation.Skinned ? _boneCapacity : 0);
+    }
+
+    /// <summary>A 1x1 white cube for the cube units no layer uses (the cube programs declare all eight).</summary>
+    private CubeTexture WhiteCube()
+    {
+        if (_whiteCube != null) return _whiteCube;
+        var cube = CubeTexture.Create(1);
+        for (int face = 0; face < 6; face++) cube.SetPixels((CubeFace)face, [Color.White]);
+        return _whiteCube = cube;
+    }
+
+    /// <summary>True when a layer in use is a cube: the material is drawn with a cube program.</summary>
+    private static bool HasCubeLayer(Material material)
+    {
+        foreach (var layer in material.Layers)
+            if (layer is { Blend: not LayerBlend.None, Cube: not null }) return true;
+        return false;
     }
 
     /// <summary>
     /// Sends everything a draw needs and returns the program to draw with. Normals go through the inverse transpose of
     /// <paramref name="world"/>; a singular world matrix (a zero scale on some axis) has no inverse, and the world matrix
     /// itself is used instead. <paramref name="textures"/> gets the textures of the layers in use, in order, to be bound
-    /// to units 0, 1, ... for the draw. <paramref name="bones"/> (skinned) and <paramref name="morph"/> (morphed) were
-    /// checked by the caller: at most <see cref="BoneCapacity"/> bones.
+    /// to units 0, 1, ... for the draw; <paramref name="cubes"/> the cube textures for <c>uCube0..7</c>, empty unless a
+    /// layer in use is a cube (then the material is drawn with a cube program, and every slot is filled).
+    /// <paramref name="bones"/> (skinned) and <paramref name="morph"/> (morphed) were checked by the caller: at most
+    /// <see cref="BoneCapacity"/> bones.
     /// </summary>
     public Shader Prepare(Material material, in Matrix4x4 world, Camera camera, in Matrix4x4 projection, SceneSettings scene,
-        MeshAnimation animation, ReadOnlySpan<Matrix4x4> bones, float morph, out ReadOnlySpan<Texture> textures)
+        MeshAnimation animation, ReadOnlySpan<Matrix4x4> bones, float morph, out ReadOnlySpan<Texture> textures,
+        out ReadOnlySpan<CubeTexture> cubes)
     {
-        var program = ProgramFor(animation, scene.Lighting == LightingMode.PerPixel);
+        bool cube = HasCubeLayer(material);
+        var program = ProgramFor(animation, scene.Lighting == LightingMode.PerPixel, cube);
         if (animation == MeshAnimation.Skinned) program.SetBones(bones);
         else if (animation == MeshAnimation.Morphed) program.Set("uMorph", ref program.Morph, morph);
         var effects = material.Effects;
@@ -134,7 +159,7 @@ internal sealed class ClassicShader
         count = Math.Max(0, count);
         program.SetLights(scene.Lights, count);
 
-        textures = program.SetLayers(material, _white);
+        textures = program.SetLayers(material, _white, cube ? WhiteCube() : null, out cubes);
 
         // Alpha test (brush.cpp: only when layer 0's texture is masked; gxscene.cpp: reference 128 * alpha, or 0 with
         // vertex alpha, compared "greater" with the pixel's final alpha). -1 lets every pixel through.
@@ -244,9 +269,10 @@ internal sealed class ClassicShader
         #endif
         """;
 
-    private static string VertexSource(bool perPixel, MeshAnimation animation, int boneCapacity) => $$"""
+    private static string VertexSource(bool perPixel, MeshAnimation animation, int boneCapacity, bool cube) => $$"""
         #version 330 core
         #define PER_PIXEL {{(perPixel ? 1 : 0)}}
+        #define CUBE {{(cube ? 1 : 0)}}
         #define SKINNED {{(animation == MeshAnimation.Skinned ? 1 : 0)}}
         #define MORPHED {{(animation == MeshAnimation.Morphed ? 1 : 0)}}
         layout(location = 0) in vec3 aPosition;
@@ -280,6 +306,10 @@ internal sealed class ClassicShader
         {{LightingFormula}}
         out vec3 vLit; flat out vec3 vLitFlat;
         out vec3 vSpecular; flat out vec3 vSpecularFlat;
+        #if CUBE
+        out vec3 vCubePosition;         // world space, for cube layers (per pixel lighting has vPosition and vNormal)
+        out vec3 vCubeNormal;
+        #endif
         #endif
         out float vAlpha; flat out float vAlphaFlat;
         out vec2 vTexCoord0;
@@ -307,6 +337,10 @@ internal sealed class ClassicShader
             vec3 spec;
             vLit = vLitFlat = classicLight(world.xyz, n, base, spec);
             vSpecular = vSpecularFlat = spec;
+        #if CUBE
+            vCubePosition = world.xyz;
+            vCubeNormal = n;
+        #endif
         #endif
             vTexCoord0 = aTexCoord0;
             vTexCoord1 = aTexCoord1;
@@ -327,10 +361,14 @@ internal sealed class ClassicShader
     /// (D3DTOP_SELECTARG2). Coordinates are the layer's set through texture.cpp's matrix, or for a sphere map
     /// <c>(N.x * 0.5 + 0.5, -N.y * 0.5 + 0.5)</c> from the camera-space normal (gxscene.cpp's sphere_mat, which replaces
     /// the layer's own transform). The alpha test compares the final alpha, after every layer, as Direct3D does.
+    /// Cube layers (cube programs only) are looked up per pixel by the world-space direction <see cref="CubeMode"/>
+    /// documents, from the interpolated (smooth, also when flat shaded: Blitz3D's flat shading only changes the lighting)
+    /// world position and normal.
     /// </summary>
     internal const string TexturingFormula = """
         uniform int uLayerCount;
-        uniform vec4 uLayerInfo[8];     // x blend (1 alpha, 2 multiply, 3 add, 4 dot3, 5 multiply 2x), y coordinate set, z has alpha, w sphere map
+        uniform vec4 uLayerInfo[8];     // x blend (1 alpha, 2 multiply, 3 add, 4 dot3, 5 multiply 2x), y coordinate set, z has alpha,
+                                        // w 0 plain, 1 sphere map, 2 cube reflection, 3 cube normal, 4 cube refraction
         uniform vec4 uLayerMatrix[8];   // u' = u * x + v * z + offset.x, v' = u * y + v * w + offset.y
         uniform vec4 uLayerOffset[8];   // xy offset, z 1 when the texture's rows are stored bottom-up
         uniform float uAlphaRef;        // the pixel is kept when its alpha is greater; -1 for no test
@@ -377,19 +415,52 @@ internal sealed class ClassicShader
         }
         """;
 
-    private static string FragmentSource(bool perPixel)   // the same for plain, skinned and morphed
+    /// <summary>
+    /// The cube directions of a pixel, world space (see <see cref="CubeMode"/>): from the interpolated world position P
+    /// and unit normal N and the camera position C, reflection <c>reflect(normalize(P - C), N)</c>, normal <c>N</c>,
+    /// refraction <c>P - C</c>. Looked up with <see cref="CubeTexture.GlslLookup"/>.
+    /// </summary>
+    internal const string CubeFormula = $$"""
+        #if !PER_PIXEL
+        uniform vec3 uCameraPos;
+        in vec3 vCubePosition;
+        in vec3 vCubeNormal;
+        #endif
+        {{CubeTexture.GlslLookup}}
+        vec3 cubeReflection, cubeNormal, cubeView;
+
+        void cubeDirections() {
+        #if PER_PIXEL
+            vec3 P = vPosition, N = vNormal;
+        #else
+            vec3 P = vCubePosition, N = vCubeNormal;
+        #endif
+            cubeNormal = dot(N, N) > 0.0 ? normalize(N) : vec3(0.0);
+            cubeView = P - uCameraPos;
+            cubeReflection = reflect(dot(cubeView, cubeView) > 0.0 ? normalize(cubeView) : vec3(0.0), cubeNormal);
+        }
+
+        // kind: uLayerInfo.w, 2 reflection, 3 normal, 4 refraction.
+        vec3 cubeDirection(float kind) { return kind < 2.5 ? cubeReflection : (kind < 3.5 ? cubeNormal : cubeView); }
+        """;
+
+    private static string FragmentSource(bool perPixel, bool cube)   // the same for plain, skinned and morphed
     {
         var samplers = new System.Text.StringBuilder();
         var layers = new System.Text.StringBuilder();
         for (int k = 0; k < Material.MaxLayers; k++)
         {
             samplers.Append($"uniform sampler2D uTexture{k};\n");
-            layers.Append($"    if (uLayerCount > {k}) current = applyLayer(current, texture(uTexture{k}, " +
-                $"layerCoord(uLayerInfo[{k}], uLayerMatrix[{k}], uLayerOffset[{k}])), uLayerInfo[{k}]);\n");
+            if (cube) samplers.Append($"uniform samplerCube uCube{k};\n");
+            // Layer k reads uTexture{k} or, when it is a cube (cube programs only), uCube{k}: samplers by constant index.
+            string texel = $"texture(uTexture{k}, layerCoord(uLayerInfo[{k}], uLayerMatrix[{k}], uLayerOffset[{k}]))";
+            if (cube) texel = $"uLayerInfo[{k}].w > 1.5 ? sampleCube(uCube{k}, cubeDirection(uLayerInfo[{k}].w)) : {texel}";
+            layers.Append($"    if (uLayerCount > {k}) current = applyLayer(current, {texel}, uLayerInfo[{k}]);\n");
         }
         return $$"""
         #version 330 core
         #define PER_PIXEL {{(perPixel ? 1 : 0)}}
+        #define CUBE {{(cube ? 1 : 0)}}
         uniform float uFlat;
         #if PER_PIXEL
         {{LightingFormula}}
@@ -408,6 +479,7 @@ internal sealed class ClassicShader
         in vec3 vBarycentric;
         {{samplers}}
         {{TexturingFormula}}
+        {{(cube ? CubeFormula : "")}}
         out vec4 fragColor;
 
         void main() {
@@ -423,6 +495,9 @@ internal sealed class ClassicShader
             vec3 spec = flatShaded ? vSpecularFlat : vSpecular;
         #endif
             vec4 current = vec4(lit, flatShaded ? vAlphaFlat : vAlpha);
+        #if CUBE
+            cubeDirections();
+        #endif
         {{layers}}
             if (offEdge || !(current.a > uAlphaRef)) discard;
             // Specular is added after the layers, then fog.
@@ -462,6 +537,7 @@ internal sealed class ClassicShader
         private readonly Vector4[] _layerInfo = new Vector4[Material.MaxLayers], _layerMatrix = new Vector4[Material.MaxLayers],
             _layerOffset = new Vector4[Material.MaxLayers];
         private readonly Texture[] _textures = new Texture[Material.MaxLayers];
+        private readonly CubeTexture[] _cubes = new CubeTexture[CubeTexture.MaxPerDraw];
         private readonly Vector4[] _pos = new Vector4[MaxLights], _dir = new Vector4[MaxLights], _color = new Vector4[MaxLights];
         private readonly Vector2[] _cone = new Vector2[MaxLights];
 
@@ -497,9 +573,14 @@ internal sealed class ClassicShader
         /// Sends the layers in use (present, with a blend other than None), packed in order, and returns their
         /// textures followed by <paramref name="filler"/> up to <see cref="Material.MaxLayers"/>. The transform is texture.cpp's matrix: turned, scaled, then moved, with the values Blitz3D's
         /// commands store (bbblitz3d.cpp: scale 1 / Scale, angle -Rotation, position -Offset).
+        /// A cube layer at place k of the packed order gets <paramref name="filler"/> as its texture and its cube as
+        /// <paramref name="cubes"/>[k]; the other cube slots get <paramref name="cubeFiller"/>. Without a cube filler
+        /// (a program without cube samplers) <paramref name="cubes"/> is empty.
         /// </summary>
-        public ReadOnlySpan<Texture> SetLayers(Material material, Texture filler)
+        public ReadOnlySpan<Texture> SetLayers(Material material, Texture filler, CubeTexture? cubeFiller,
+            out ReadOnlySpan<CubeTexture> cubes)
         {
+            if (cubeFiller != null) Array.Fill(_cubes, cubeFiller);
             Span<Vector4> info = stackalloc Vector4[Material.MaxLayers], matrix = stackalloc Vector4[Material.MaxLayers],
                 offset = stackalloc Vector4[Material.MaxLayers];
             int count = 0;
@@ -509,11 +590,21 @@ internal sealed class ClassicShader
                 float r = -layer.RotationDegrees * (MathF.PI / 180), c = MathF.Cos(r), s = MathF.Sin(r);
                 float sx = 1 / layer.Scale.X, sy = 1 / layer.Scale.Y;
                 // A masked texture has alpha too (texture.cpp), so its layer multiplies by the texel's alpha.
-                info[count] = new Vector4((float)layer.Blend, layer.CoordSet == 1 ? 1 : 0, layer.HasAlpha || layer.Masked ? 1 : 0,
-                    layer.SphereMap ? 1 : 0);
+                float kind = layer.Cube == null ? (layer.SphereMap ? 1 : 0)
+                    : layer.CubeMode switch { CubeMode.Normal => 3, CubeMode.Refraction => 4, _ => 2 };   // other values: reflection
+                info[count] = new Vector4((float)layer.Blend, layer.CoordSet == 1 ? 1 : 0, layer.HasAlpha || layer.Masked ? 1 : 0, kind);
                 matrix[count] = new Vector4(c * sx, -s * sy, s * sx, c * sy);
-                offset[count] = new Vector4(-layer.Offset, layer.Texture.IsBottomUp ? 1 : 0, 0);
-                _textures[count] = layer.Texture;
+                if (layer.Cube is { } cube)
+                {
+                    offset[count] = default;
+                    _textures[count] = filler;
+                    _cubes[count] = cube;
+                }
+                else
+                {
+                    offset[count] = new Vector4(-layer.Offset, layer.Texture!.IsBottomUp ? 1 : 0, 0);
+                    _textures[count] = layer.Texture;
+                }
                 count++;
             }
             if (_layerCount != count)
@@ -530,6 +621,7 @@ internal sealed class ClassicShader
             // The program declares a sampler on every unit, so units above the layers in use get the 1x1 white filler
             // rather than whatever was bound last (which could be the very texture being drawn into).
             for (int i = count; i < _textures.Length; i++) _textures[i] = filler;
+            cubes = cubeFiller != null ? _cubes : default;
             return _textures;
         }
 

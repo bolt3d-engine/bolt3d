@@ -417,7 +417,8 @@ public sealed class Frame : IDisposable
     /// <see cref="Camera.Far"/> equal to it, or a viewport with no area. Front faces are clockwise; back faces
     /// are culled unless the material is <see cref="MaterialEffects.TwoSided"/>. Lights beyond
     /// <c>min(scene.MaxLights, 32)</c> are ignored. The target needs depth for <paramref name="depth"/> to have effect.
-    /// The material's texture layers in use are bound to texture units in order; fog comes from the camera. With
+    /// The material's texture layers in use are bound to texture units in order (a cube layer, <see cref="TextureLayer.Cube"/>,
+    /// to the cube unit of its place in that order); fog comes from the camera. With
     /// <see cref="SceneSettings.Wireframe"/> only the edges of the drawn (front-facing, or all with TwoSided) triangles
     /// are drawn, about one pixel wide inside each triangle, in the colours the filled triangle would have.
     /// <paramref name="blend"/>, when given, is drawn with instead of <see cref="Material.EffectiveBlend"/>: for a caller
@@ -430,13 +431,15 @@ public sealed class Frame : IDisposable
     /// between blend position and normal linearly (used as given, not clamped).
     /// </summary>
     /// <exception cref="ObjectDisposedException">
-    /// The mesh was disposed, or the texture of a layer in use (present, blend other than None) was; the message names
-    /// the layer index. Checked before anything is sent to the GPU.
+    /// The mesh was disposed, or the texture or cube of a layer in use (present, blend other than None) was; the message
+    /// names the layer index. Checked before anything is sent to the GPU.
     /// </exception>
+    /// <exception cref="InvalidOperationException">A cube layer samples the cube whose face is the current target.</exception>
     /// <exception cref="ArgumentException">
     /// More than <see cref="Mesh.MaxBones"/> bones, or more than this device has room for (the message names its limit);
     /// fewer bones than the mesh uses; bones for a mesh that is not skinned, or a morph factor other than 0 for one that
-    /// is not morphed. Checked before anything is sent to the GPU.
+    /// is not morphed; a layer in use with neither a texture nor a cube (names the layer). Checked before anything is
+    /// sent to the GPU.
     /// </exception>
     public void DrawMesh(Mesh mesh, Material material, in Matrix4x4 world, Camera camera, SceneSettings scene,
         DepthMode depth = DepthMode.TestAndWrite, MaterialBlend? blend = null, ReadOnlySpan<Matrix4x4> bones = default,
@@ -450,9 +453,16 @@ public sealed class Frame : IDisposable
         CheckAnimation(mesh, bones, morph);
         for (int i = 0; i < material.Layers.Length; i++)
         {
-            if (material.Layers[i] is { Blend: not LayerBlend.None, Texture: { IsDisposed: true } gone })
+            if (material.Layers[i] is not { Blend: not LayerBlend.None } layer) continue;
+            if (layer is { Texture: null, Cube: null })
+                throw new ArgumentException(
+                    $"Material layer {i} has neither a texture nor a cube. Give it a Texture or a Cube, or remove the layer.", nameof(material));
+            if (layer is { Texture: { IsDisposed: true } gone })
                 throw new ObjectDisposedException(gone.GetType().Name,
                     $"The texture of material layer {i} was disposed. Remove the layer or give it a texture that exists.");
+            if (layer is { Cube: { IsDisposed: true } goneCube })
+                throw new ObjectDisposedException(goneCube.GetType().Name,
+                    $"The cube texture of material layer {i} was disposed. Remove the layer or give it a cube that exists.");
         }
         ThrowIfEnded();
         if (IsEmpty || mesh.TriangleCount == 0 || camera.Projection == CameraProjection.None) return;
@@ -465,7 +475,7 @@ public sealed class Frame : IDisposable
 
         var projection = camera.GetProjection(width, height);
         var shader = ClassicShader.ForCurrentDevice().Prepare(material, world, camera, projection, scene, mesh.Animation,
-            bones, morph, out var textures);
+            bones, morph, out var textures, out var cubes);
         var effects = material.Effects;
         var state = new RenderState(
             (blend ?? material.EffectiveBlend) switch
@@ -485,7 +495,7 @@ public sealed class Frame : IDisposable
         if (previous != camera.Viewport) Viewport = camera.Viewport;
         try
         {
-            Draw(geometry, shader, state, textures, start, mesh.TriangleCount * 3);
+            Draw(geometry, shader, state, textures, start, mesh.TriangleCount * 3, cubes);
         }
         finally
         {

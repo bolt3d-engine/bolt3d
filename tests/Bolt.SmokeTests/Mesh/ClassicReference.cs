@@ -215,6 +215,74 @@ internal static class ClassicReference
         return ([lit[0], lit[1], lit[2], alpha], spec);
     }
 
+    // ---- Cube layers (gxscene.cpp setTexState, CANVAS_TEX_CUBE) ----
+
+    /// <summary>
+    /// The world-space direction a cube layer looks up at a point. gxscene.cpp sets Direct3D 7's texture coordinate
+    /// generation and then the texture matrix <c>inv_viewmatrix</c> (the transposed 3x3 of the view, no translation), so
+    /// each camera-space vector is turned back into world space: mode 1 <c>D3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR</c>
+    /// (local viewer, the Direct3D default: <c>2 (E.N) N - E</c> with E the unit vector from the point to the eye), mode 2
+    /// <c>CAMERASPACENORMAL</c> (the normal), mode 3 <c>CAMERASPACEPOSITION</c> (the point relative to the camera: the
+    /// direction from the eye through the point, not bent). <paramref name="normal"/> need not be unit length.
+    /// </summary>
+    public static Vector3 CubeDirection(CubeMode mode, Vector3 point, Vector3 normal, Vector3 cameraPosition)
+    {
+        double[] p = [point.X - cameraPosition.X, point.Y - cameraPosition.Y, point.Z - cameraPosition.Z];
+        double[] n = Normalize([normal.X, normal.Y, normal.Z]);
+        double[] d = mode switch
+        {
+            CubeMode.Normal => n,
+            CubeMode.Refraction => p,
+            _ => Reflection(Normalize([-p[0], -p[1], -p[2]]), n),
+        };
+        return new Vector3((float)d[0], (float)d[1], (float)d[2]);
+
+        static double[] Reflection(double[] e, double[] n)
+        {
+            double en = Dot(e, n);
+            return [2 * en * n[0] - e[0], 2 * en * n[1] - e[1], 2 * en * n[2] - e[2]];
+        }
+    }
+
+    /// <summary>
+    /// The face a direction falls on and where on its picture, from the orientation table of Blitz3D's SetCubeFace faces
+    /// (each the picture a 90-degree camera at the centre sees): face, picture right and picture up, each -1..1, and how
+    /// far the direction is from the nearest face edge (0 on an edge, 1 at a face centre). Left -X (right +Z), Forward +Z
+    /// (right +X), Right +X (right -Z), Backward -Z (right -X), all with up +Y; Up +Y (up -Z, right +X), Down -Y (up +Z,
+    /// right +X).
+    /// </summary>
+    public static (CubeFace Face, double Right, double Up, double Margin) CubeFaceAt(Vector3 direction)
+    {
+        double x = direction.X, y = direction.Y, z = direction.Z, ax = Math.Abs(x), ay = Math.Abs(y), az = Math.Abs(z);
+        CubeFace face;
+        double right, up, major;
+        if (ax >= ay && ax >= az)
+        {
+            major = ax;
+            (face, right, up) = x > 0 ? (CubeFace.Right, -z, y) : (CubeFace.Left, z, y);
+        }
+        else if (ay >= az)
+        {
+            major = ay;
+            (face, right, up) = y > 0 ? (CubeFace.Up, x, -z) : (CubeFace.Down, x, z);
+        }
+        else
+        {
+            major = az;
+            (face, right, up) = z > 0 ? (CubeFace.Forward, x, y) : (CubeFace.Backward, -x, y);
+        }
+        right /= major;
+        up /= major;
+        return (face, right, up, 1 - Math.Max(Math.Abs(right), Math.Abs(up)));
+    }
+
+    /// <summary>The texel of an n x n face picture (top row first) at picture coordinates right, up (each -1..1).</summary>
+    public static Color CubeTexel(Color[] face, int n, double right, double up)
+    {
+        int x = Math.Clamp((int)Math.Floor((right + 1) / 2 * n), 0, n - 1), y = Math.Clamp((int)Math.Floor((1 - up) / 2 * n), 0, n - 1);
+        return face[y * n + x];
+    }
+
     /// <summary>Converts a 0..1 value to a byte the way the GPU writes an 8-bit target: clamped, then rounded.</summary>
     public static byte Byte(double x) => (byte)Math.Round(Clamp01(x) * 255);
 
