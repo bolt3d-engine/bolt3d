@@ -13,7 +13,20 @@ public sealed class Light
 
     public Vector3 Direction { get; set; } = Vector3.UnitZ;
 
-    public Color Color { get; set; } = Color.White;
+    /// <summary>
+    /// The colour, 1 = full in each channel; any value is kept. Above 1 the light is brighter than full (it can
+    /// light a surface past its own colour), and a negative channel takes light away from what other lights and the
+    /// ambient gave. Only the final lit colour is clamped to 0..1. White by default.
+    /// </summary>
+    public Vector3 Rgb { get; set; } = Vector3.One;
+
+    /// <summary><see cref="Rgb"/> as an 8-bit colour: setting it sets <see cref="Rgb"/> (alpha ignored); reading
+    /// it clamps <see cref="Rgb"/> to 0..1 and rounds.</summary>
+    public Color Color
+    {
+        get => Color.FromRgb(Rgb);
+        set => Rgb = value.ToRgb();
+    }
 
     /// <summary>Scales the falloff of point and spot lights; it never cuts the light off.</summary>
     public float Range { get; set; } = 1000;

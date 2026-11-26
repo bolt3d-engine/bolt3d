@@ -64,7 +64,7 @@ internal sealed class WorldRenderer
     /// (gxScene takes the first 8; the Blitz layer sets 8 in compatibility mode).</summary>
     void PrepareScene(RenderList list)
     {
-        _scene.Ambient = Truncated(_world.Ambient);
+        _scene.AmbientRgb = TruncatedSteps(_world.Ambient);
         _scene.Lighting = _world.Lighting;
         _scene.Wireframe = _world.Wireframe;
         var count = Math.Clamp(_world.MaxLights, 0, list.Lights.Count);
@@ -78,7 +78,7 @@ internal sealed class WorldRenderer
             light.Kind = entity.Kind;
             light.Position = t.Translation;
             light.Direction = new Vector3(t.M31, t.M32, t.M33);   // the entity's +Z axis
-            light.Color = Rounded(entity.Color);
+            light.Rgb = entity.Color;   // as given: above 1 brightens, negative darkens (Direct3D keeps floats)
             light.Range = entity.Range;
             light.InnerConeDegrees = entity.InnerConeDegrees;
             light.OuterConeDegrees = entity.OuterConeDegrees;
@@ -168,7 +168,7 @@ internal sealed class WorldRenderer
         var c = _combined;
         item.Surface.BrushState.Combine(item.Model.BrushState, item.Alpha, c);
         var m = _material;
-        m.Color = Rounded(c.Color);
+        m.Rgb = c.Color;   // as combined, unclamped: Direct3D keeps the material as floats
         m.Alpha = c.Alpha;
         m.Shininess = c.Shininess;
         // The used blend: the mesh layer recomputes the same rule from the layers and alpha below, so it agrees.
@@ -269,9 +269,9 @@ internal sealed class WorldRenderer
 
     static byte Truncate(float c) => (byte)Math.Clamp((int)(c * 255), 0, 255);
 
-    /// <summary>A 0..1 colour in 8 bits, rounded: material and light colours, which Direct3D keeps as floats.
-    /// Values outside 0..1 are clamped (the mesh layer's colours are 8-bit).</summary>
-    static Color Rounded(Vector3 c) => new(Round(c.X), Round(c.Y), Round(c.Z));
-
-    static byte Round(float c) => (byte)Math.Clamp(MathF.Round(c * 255), 0, 255);
+    /// <summary>The ambient light in gxScene::setAmbient's steps of 1/255, <c>int(c * 255) / 255</c> per channel,
+    /// but not clamped: a channel above 1 or below 0 is kept (Blitz3D packs it into 8 bits, where it would spill into
+    /// the neighbouring channel).</summary>
+    static Vector3 TruncatedSteps(Vector3 c) =>
+        new(MathF.Truncate(c.X * 255) / 255, MathF.Truncate(c.Y * 255) / 255, MathF.Truncate(c.Z * 255) / 255);
 }

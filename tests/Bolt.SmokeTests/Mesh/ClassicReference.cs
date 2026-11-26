@@ -36,11 +36,13 @@ internal static class ClassicReference
         double[] n = Normalize(WorldNormal(normal, world));
 
         bool vertexColour = (material.Effects & MaterialEffects.VertexColor) != 0;
-        Color mc = vertexColour ? vertexColor : material.Color;
-        double[] matColour = [mc.R / 255.0, mc.G / 255.0, mc.B / 255.0];
+        double[] matColour = vertexColour
+            ? [vertexColor.R / 255.0, vertexColor.G / 255.0, vertexColor.B / 255.0]
+            : [material.Rgb.X, material.Rgb.Y, material.Rgb.Z];
 
         bool fullBright = (material.Effects & MaterialEffects.FullBright) != 0;
-        double[] sum = fullBright ? [1, 1, 1] : [scene.Ambient.R / 255.0, scene.Ambient.G / 255.0, scene.Ambient.B / 255.0];
+        var ambient = scene.AmbientRgb;
+        double[] sum = fullBright ? [1, 1, 1] : [ambient.X, ambient.Y, ambient.Z];
         double spec = 0;
         int count = fullBright ? 0 : Math.Min(Math.Min(scene.MaxLights, 32), scene.Lights.Count);
         double[] v = Normalize([cameraPosition.X - p[0], cameraPosition.Y - p[1], cameraPosition.Z - p[2]]);
@@ -75,9 +77,9 @@ internal static class ClassicReference
             }
             double nl = Dot(n, l);
             if (nl <= 0) continue;
-            sum[0] += light.Color.R / 255.0 * nl * factor;
-            sum[1] += light.Color.G / 255.0 * nl * factor;
-            sum[2] += light.Color.B / 255.0 * nl * factor;
+            sum[0] += light.Rgb.X * nl * factor;
+            sum[1] += light.Rgb.Y * nl * factor;
+            sum[2] += light.Rgb.Z * nl * factor;
             if (material.Shininess > 0)
             {
                 double[] h = Normalize([l[0] + v[0], l[1] + v[1], l[2] + v[2]]);

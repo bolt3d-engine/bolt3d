@@ -104,6 +104,36 @@ public sealed class WorldRenderSmokeTests(GpuFixture fixture, ITestOutputHelper 
         Near(Yellow, Centre(Render(w)), " with both");
     });
 
+    [Fact] public void Light_colours_beyond_0_to_255_brighten_and_darken() => Gpu(() => {
+        var (w, _) = NewWorld();
+        w.Ambient = Vector3.Zero;
+        var cube = w.CreateCube();
+        cube.SetColor(new Color(100, 60, 20));
+        cube.SetPosition(0, 0, 5);
+        var bright = w.CreateLight();
+        bright.Color = new Vector3(500, 500, 500) / 255;   // LightColor 500,500,500
+        Near(new Color(196, 118, 39), Centre(Render(w)), " under a light of 500");
+
+        bright.SetColor(Color.White);
+        w.Ambient = new Vector3(0.5f, 0.5f, 0.5f);
+        cube.SetColor(new Color(200, 100, 50));
+        var dark = w.CreateLight();
+        dark.Color = new Vector3(-255, -255, -255) / 255;   // LightColor -255,-255,-255: takes back the white light
+        Near(new Color(100, 50, 25), Centre(Render(w)), " with a light of -255 cancelling a white one");
+        dark.Color = new Vector3(-1000, -1000, -1000) / 255;
+        Near(Color.Black, Centre(Render(w)), " with a light of -1000: clamped at black");
+    });
+
+    [Fact] public void An_entity_colour_above_255_brightens_the_lit_colour() => Gpu(() => {
+        var (w, _) = NewWorld();
+        w.Ambient = Vector3.Zero;
+        var cube = w.CreateCube();
+        cube.Color = new Vector3(400, 200, 100) / 255;   // EntityColor 400,200,100
+        cube.SetPosition(0, 0, 5);
+        w.CreateLight().SetColor(new Color(128, 128, 128));
+        Near(new Color(201, 100, 50), Centre(Render(w)), " (400, 200, 100 under a light of 128)");
+    });
+
     [Fact] public void Two_cameras_side_by_side_clear_their_own_viewports() => Gpu(() => {
         var (w, left) = NewWorld();
         left.SetViewport(0, 0, Size / 2, Size);

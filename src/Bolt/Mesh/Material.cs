@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Bolt;
 
 /// <summary>How a surface blends with what is behind it.</summary>
@@ -22,7 +24,20 @@ public sealed class Material
     /// <summary>Number of texture layers.</summary>
     public const int MaxLayers = 8;
 
-    public Color Color { get; set; } = Color.White;
+    /// <summary>
+    /// The colour, 1 = full in each channel; any value is kept. Above 1 a surface lit by less than full light can
+    /// still reach full brightness: only the final lit colour is clamped to 0..1. White by default. Ignored with
+    /// <see cref="MaterialEffects.VertexColor"/> (the vertex colours are used instead).
+    /// </summary>
+    public Vector3 Rgb { get; set; } = Vector3.One;
+
+    /// <summary><see cref="Rgb"/> as an 8-bit colour: setting it sets <see cref="Rgb"/> (alpha ignored: see
+    /// <see cref="Alpha"/>); reading it clamps <see cref="Rgb"/> to 0..1 and rounds.</summary>
+    public Color Color
+    {
+        get => Color.FromRgb(Rgb);
+        set => Rgb = value.ToRgb();
+    }
 
     /// <summary>Opacity, 0 to 1.</summary>
     public float Alpha { get; set; } = 1;

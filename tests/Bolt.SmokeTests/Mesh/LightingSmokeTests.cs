@@ -165,6 +165,55 @@ public sealed class LightingSmokeTests(GpuFixture fixture)
         Near(expected, Render(quad, m, scene, CameraFilling(2, 2)), " with a 33rd light");
     });
 
+    [Fact] public void A_light_brighter_than_full_scales_the_diffuse_term() => Gpu(() => {
+        using var quad = Quad(2, 2);
+        var m = new Material { Color = new Color(100, 60, 20) };
+        var scene = Scene(Color.Black, new Light { Kind = LightKind.Directional, Rgb = new Vector3(2, 2, 2), Direction = Vector3.UnitZ });
+        var expected = Corner(2, 2, m, scene);
+        Near(new Color(200, 120, 40), expected, " (reference: twice the material colour)");
+        Near(expected, Render(quad, m, scene, CameraFilling(2, 2)));
+    });
+
+    [Theory]
+    [InlineData(-0.5f, 140)]   // 200/255 * (0.2 + 1 - 0.5)
+    [InlineData(-3f, 0)]       // the sum goes below zero: the lit colour is clamped at 0
+    public void A_negative_light_darkens_what_another_light_lit(float dark, int expectedChannel) => Gpu(() => {
+        using var quad = Quad(2, 2);
+        var m = new Material { Color = new Color(200, 200, 200) };
+        var scene = Scene(new Color(51, 51, 51),
+            Directional(Color.White),
+            new Light { Kind = LightKind.Directional, Rgb = new Vector3(dark), Direction = Vector3.UnitZ });
+        var expected = Corner(2, 2, m, scene);
+        Near(new Color((byte)expectedChannel, (byte)expectedChannel, (byte)expectedChannel), expected, " (reference)");
+        Near(expected, Render(quad, m, scene, CameraFilling(2, 2)), $" with a light of {dark}");
+    });
+
+    [Fact] public void A_material_brighter_than_full_is_kept_until_the_final_clamp() => Gpu(() => {
+        using var quad = Quad(2, 2);
+        var m = new Material { Rgb = new Vector3(2, 1, 0.5f) };
+        var scene = Scene(new Color(0, 0, 0), new Light { Kind = LightKind.Directional, Rgb = new Vector3(0.5f), Direction = Vector3.UnitZ });
+        var expected = Corner(2, 2, m, scene);
+        Near(new Color(255, 128, 64), expected, " (reference: 2, 1, 0.5 times 0.5)");
+        Near(expected, Render(quad, m, scene, CameraFilling(2, 2)));
+        Assert.Equal(new Color(255, 255, 128), m.Color);   // read as 8 bits, clamped
+    });
+
+    [Fact] public void Colour_and_Rgb_are_two_views_of_one_value() {
+        var light = new Light { Color = new Color(51, 102, 255) };
+        Assert.Equal(new Vector3(0.2f, 0.4f, 1), light.Rgb);
+        light.Rgb = new Vector3(-1, 0.5f, 3);
+        Assert.Equal(new Color(0, 128, 255), light.Color);
+        var scene = new SceneSettings();
+        Assert.Equal(new Color(127, 127, 127), scene.Ambient);
+        scene.AmbientRgb = new Vector3(1.5f, -0.2f, 0.25f);
+        Assert.Equal(new Color(255, 0, 64), scene.Ambient);
+        var m = new Material();
+        Assert.Equal(Vector3.One, m.Rgb);
+        m.Color = new Color(0, 0, 0, 10);
+        Assert.Equal(Vector3.Zero, m.Rgb);
+        Assert.Equal(Color.Black, m.Color);   // alpha is not part of the colour; Alpha is
+    }
+
     [Fact] public void FullBright_shows_the_material_colour_whatever_the_lights() => Gpu(() => {
         using var quad = Quad(2, 2);
         var m = new Material { Color = new Color(200, 100, 50), Effects = MaterialEffects.FullBright };

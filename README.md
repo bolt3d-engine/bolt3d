@@ -239,6 +239,11 @@ beyond which it gives nothing). `Lighting` is `PerVertex` (the default, like Bli
 smoother highlights). `MaxLights` limits how many are used (the first ones in the list; at most 32), and `Wireframe`
 draws triangle edges instead of surfaces.
 
+Colours that light things are floats underneath: `light.Rgb`, `material.Rgb` and `scene.AmbientRgb` (1 is full) take any
+value, and only the final lit colour is clamped. A light of `new Vector3(2, 2, 2)` lights a surface twice as brightly, and
+a light with a negative colour takes light away, a "dark light". The `Color` properties are the same values in 8 bits:
+setting one sets the float, reading one clamps it to 0..255.
+
 **Drawing.** `frame.DrawMesh(mesh, material, world, camera, scene)` draws one mesh with one draw call. 2D before and after
 works as usual, since the frame is one stream of drawing: draw 2D, call `frame.ClearDepth()` (so the 3D starts with a fresh depth buffer), draw the meshes, then draw 2D text or a heads-up display on top. `Mesh3D` does exactly that:
 a band before the 3D and the key help after it.

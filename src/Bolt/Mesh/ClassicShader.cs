@@ -82,14 +82,12 @@ internal sealed class ClassicShader
         program.Set("uCameraPos", ref program.CameraPos,
             Matrix4x4.Invert(camera.View, out var cameraWorld) ? cameraWorld.Translation : Vector3.Zero);
 
-        var c = material.Color;
-        program.Set("uMaterialColor", ref program.MaterialColor, new Vector4(c.R / 255f, c.G / 255f, c.B / 255f, material.Alpha));
+        program.Set("uMaterialColor", ref program.MaterialColor, new Vector4(material.Rgb, material.Alpha));
         program.Set("uUseVertexColor", ref program.UseVertexColor, (effects & MaterialEffects.VertexColor) != 0 ? 1f : 0f);
         program.Set("uUseVertexAlpha", ref program.UseVertexAlpha, (effects & MaterialEffects.VertexAlpha) != 0 ? 1f : 0f);
         program.Set("uFlat", ref program.Flat, (effects & MaterialEffects.FlatShaded) != 0 ? 1f : 0f);
         program.Set("uShininess", ref program.Shininess, material.Shininess);
-        var a = scene.Ambient;
-        program.Set("uAmbient", ref program.Ambient, fullBright ? Vector3.One : new Vector3(a.R / 255f, a.G / 255f, a.B / 255f));
+        program.Set("uAmbient", ref program.Ambient, fullBright ? Vector3.One : scene.AmbientRgb);
 
         int count = fullBright ? 0 : Math.Min(Math.Min(scene.MaxLights, MaxLights), scene.Lights.Count);
         count = Math.Max(0, count);
@@ -119,7 +117,9 @@ internal sealed class ClassicShader
     /// range is at its maximum, a spot light's cones are full angles with falloff 1, the viewer is local.
     /// Looked up on real Blitz3D 1.98 (task E3): <c>range / distance</c> is not clamped near the light (a light at half
     /// its range gives twice its colour); a point or spot light exactly at the point gives no light; the clamp to 0..1
-    /// comes after the material colour is applied (material 0.5 under two full lights is 1, not 0.5).
+    /// comes after the material colour is applied (material 0.5 under two full lights is 1, not 0.5). Material, ambient
+    /// and light colours arrive as given, above 1 or negative (Direct3D keeps them as floats): a negative light takes
+    /// light away, and only the final lit colour is clamped.
     /// </summary>
     internal const string LightingFormula = """
         uniform vec3 uAmbient;          // scene ambient, white when full bright
@@ -443,7 +443,7 @@ internal sealed class ClassicShader
                 var d = light.Direction;
                 d = d.LengthSquared() > 0 ? Vector3.Normalize(d) : Vector3.UnitZ;
                 dir[i] = new Vector4(d, light.Range);
-                color[i] = new Vector4(light.Color.R / 255f, light.Color.G / 255f, light.Color.B / 255f, 1);
+                color[i] = new Vector4(light.Rgb, 1);
                 // As LightConeAngles: inner within 0..180, outer within inner..180; the shader works with half of each.
                 float inner = Math.Clamp(light.InnerConeDegrees, 0, 180);
                 float outer = Math.Clamp(light.OuterConeDegrees, inner, 180);
