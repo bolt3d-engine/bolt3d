@@ -31,7 +31,7 @@ design's first finish line.
 ## Non-goals
 
 Quake 3 BSP levels (`LoadBSP`, `BSPLighting`, `BSPAmbientLight`: no
-bundled program ships a `.bsp`); cube maps; tracker music and MIDI;
+bundled program ships a `.bsp`); tracker music and MIDI;
 CD audio; a physics library; speed work beyond what is named here; the Modern look;
 modern model formats (glTF and the like).
 
@@ -224,6 +224,29 @@ rules unchanged.
   what they cost today.
 - A camera-facing quad and a clipped large quad need nothing new.
 
+### 1c. Cube maps **(decided: wanted, in a modernised way; the shape below is my call)**
+
+- Draw layer: a cube-map texture kind (six faces, mipmaps, seamless
+  filtering across face edges), usable as a shader texture and as a
+  render target one face at a time.
+- Mesh layer: a texture layer may hold a cube map, with a mode as
+  Blitz3D's `SetCubeMode`: reflection (1, the default), normal (2) and
+  refraction (3). The lookup direction is computed per pixel from the
+  surface normal and the view direction, in both lighting modes; Blitz3D
+  computes it per vertex, so reflections on coarse meshes are smoother
+  here. That, the seamless edges and the mipmaps are the modernisation.
+- Scene layer: a texture created or loaded with the cube-map flag (128)
+  is a real cube map; a loaded file holds the six faces side by side in
+  one row, as Blitz3D expects. `SetCubeFace` chooses which face the
+  texture's 2D buffer and `CopyRect` address, so Blitz3D programs that
+  render six views and copy each into a face work as written.
+- One addition for C# users: `World.RenderCubeMap(texture, position)`
+  renders the six views around a point into a cube map in one call (the
+  usual way to get a live reflection of the surroundings). A Blitz
+  command for it waits for Milestone 5's new commands.
+- The no-effect warnings for `SetCubeFace`, `SetCubeMode` and the flag
+  are removed.
+
 ### 2. `Bolt.Audio` (new engine package)
 
 A small public API over OpenAL, with no dependency on `Bolt`:
@@ -287,7 +310,7 @@ Side by side **(my call)**:
 4. **Sprites, planes, mirrors**.
 5. **Audio** (`Bolt.Audio`).
 
-Also side by side: **mesh-layer skinning and morphing**. Then:
+Also side by side: **mesh-layer skinning and morphing**, and **cube maps**. Then:
 **Animation** (needs the loaders and the skinning), then the **Blitz commands** per
 group, then the **14 programs**, reports, documents and the side-by-side
 page.
@@ -298,7 +321,7 @@ page.
   with a smoke test, and someone has looked at a picture of each.
 - Number conformance passes against real Blitz3D for the groups above;
   every known difference is in `docs/blitz-differences.md`.
-- Command coverage: 3D 231 of 234 (all but BSP), audio 17 of 17.
+- Command coverage: 3D 231 of 234 (all but BSP), audio 17 of 17; cube maps work.
 - A report gives frame times and draw calls for the 14 programs and for
   stress scenes (many sprites, a 1024x1024 terrain, 50 animated models),
   with improvement ideas.
