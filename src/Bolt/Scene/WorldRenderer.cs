@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Diagnostics;
 using System.Numerics;
 
 namespace Bolt.Scene;
@@ -200,10 +199,11 @@ internal sealed class WorldRenderer
             source.Combine(item, _combined);
             PrepareMaterial();
             var mesh = source.GetMesh(item, out var triangles);
-            Debug.Assert(source.GetExtras(item).IsNone, "The mesh layer cannot draw bones or a morph factor yet.");
+            var extras = source.GetExtras(item);
             // The world layer's blend (brush.cpp getBlend), which also queued the item: the mesh layer's own rule sees
             // only the layers with a picture, so it could disagree.
-            frame.DrawMesh(mesh, _material, item.Transform, _camera, _scene, item.Depth, _combined.Blend);
+            frame.DrawMesh(mesh, _material, item.Transform, _camera, _scene, item.Depth, _combined.Blend,
+                extras.Bones.Span, extras.Morph);
             TrianglesRendered += triangles;
         }
     }
