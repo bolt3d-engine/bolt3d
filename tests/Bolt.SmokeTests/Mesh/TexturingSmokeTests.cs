@@ -308,6 +308,20 @@ public sealed class TexturingSmokeTests(GpuFixture fixture)
         Assert.Equal(expectedAlpha, reference.A);
     });
 
+    [Theory]
+    [InlineData(0f, 100f)]
+    [InlineData(-1f, 100f)]
+    [InlineData(1f, 1f)]
+    public void A_camera_with_near_at_or_below_0_or_far_equal_to_near_draws_nothing(float near, float far) => Gpu(() => {
+        using var quad = Quad();
+        var camera = CameraFilling();
+        camera.Near = near;
+        camera.Far = far;
+        var pixels = RenderAll(quad, new Material { Effects = MaterialEffects.FullBright }, new SceneSettings(), camera,
+            new Color(0, 0, 255));
+        Assert.All(pixels, p => NearRgb(new Color(0, 0, 255), p, $" (near {near}, far {far})"));
+    });
+
     [Fact] public void A_sphere_map_takes_its_coordinates_from_the_camera_space_normal() => Gpu(() => {
         using var sphere = LightingSmokeTests.Sphere(radius: 1.5f, z: 3, segments: 16, rings: 12);
         // 3x3 texels, all different, so the middle of the view shows exactly the centre texel.

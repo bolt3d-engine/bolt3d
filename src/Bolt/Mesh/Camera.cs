@@ -21,8 +21,12 @@ public sealed class Camera
     /// <summary>Zoom: the frustum is <c>Near * 2 / Zoom</c> wide at the near plane. 1 is a 90 degree horizontal view.</summary>
     public float Zoom { get; set; } = 1;
 
+    /// <summary>The distance of the near plane; nearer points are not drawn. 1 by default. A camera with
+    /// <see cref="Near"/> at or below 0 (or not a number) draws nothing.</summary>
     public float Near { get; set; } = 1;
 
+    /// <summary>The distance of the far plane; farther points are not drawn. 1000 by default. A camera whose
+    /// <see cref="Far"/> equals <see cref="Near"/> draws nothing.</summary>
     public float Far { get; set; } = 1000;
 
     /// <summary>Where to draw, in the units of the target; null for the whole target.</summary>
@@ -32,8 +36,10 @@ public sealed class Camera
 
     public Color FogColor { get; set; } = Color.Black;
 
+    /// <summary>The distance (along the view direction) where linear fog starts: nearer is unfogged. 1 by default.</summary>
     public float FogNear { get; set; } = 1;
 
+    /// <summary>The distance where the fog is full: farther is all <see cref="FogColor"/>. 1000 by default.</summary>
     public float FogFar { get; set; } = 1000;
 
     /// <summary>

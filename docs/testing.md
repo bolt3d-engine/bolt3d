@@ -110,3 +110,13 @@ installation and prints what it printed. It only ever ends processes it started 
 smoothing after a graphics program. Programs sent to it must open a window (`Graphics w,h,0,2`: in mode 0 Blitz3D goes
 fullscreen and changes the desktop's resolution), stay small and end by themselves (no `WaitKey`, no endless loop).
 Expected outputs in the smoke tests are only ever recorded from the oracle, never from Bolt.
+
+The oracle checks this itself before anything runs: a program in which any `Graphics` or `Graphics3D` call (in it or in
+a file it includes) is not written with literal arguments `w,h,<depth>,2` with `w` at most 640 and `h` at most 480 is
+refused with a message, as is an `Include` of a file it was not given (`--files`). A program with no such call runs in
+Blitz3D's default 400x300 window.
+
+`--picture <out.bmp>` is picture mode: instead of printing the output, the oracle writes the picture the program drew
+(the back buffer, saved when the program reaches `End` or the end of its main program) to that file. Picture mode also
+requires depth 0 (`Graphics3D w,h,0,2`). Pictures of 3D programs from real Blitz3D are used only for the side-by-side
+review page (`tools/SideBySide`); no test compares a 3D picture with real Blitz3D.

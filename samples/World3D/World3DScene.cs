@@ -134,7 +134,7 @@ public sealed class World3DScene : IDisposable
         for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
                 pixels[y * size + x] = (x * squares / size + y * squares / size) % 2 == 0 ? new Color(235, 235, 245) : new Color(70, 110, 190);
-        texture.GetFrame()!.SetPixels(0, 0, size, size, pixels);
+        texture.SetPixels(0, pixels);
         return texture;
     }
 }

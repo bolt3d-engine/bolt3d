@@ -66,6 +66,21 @@ Blitz3D's, while every number a program reads back is Blitz3D's.
   next channel.
 - **`EntityBlend` above 3** is treated as transparent and drawn unblended (Blitz3D leaves whatever blend Direct3D last
   used), and unknown `EntityFX` bits are ignored.
+- **A camera viewport that reaches past the display's edge** (`CameraViewport` partly off screen): real Blitz3D's
+  Direct3D 7 refuses such a viewport without an error and the camera draws into the previous camera's viewport instead;
+  Bolt clips the viewport to the display and draws where the program says.
+- **Vertex alpha (`EntityFX 32`) is the same as in Blitz3D** (fixed after the side-by-side review): vertex colours and
+  vertex alphas are read only with `EntityFX 2`, so the usual idiom is `EntityFX 34`; `EntityFX 32` alone only makes the
+  entity alpha-blended with its own `EntityAlpha`. With `EntityFX 2` the alpha drawn is the vertex's alone and
+  `EntityAlpha` below 1 only switches blending on, as real Blitz3D 1.98 showed in a pixel probe. Nothing is known to
+  differ here any more.
+- **An object cut by the near plane** (`CameraRange`) can differ by a few pixels along the cut: the clip distance is
+  the same, the rasterisation of the cut edge is not.
+- **A camera that cannot see** draws nothing, not even its clear colour: one whose scale is 0 on an axis or whose
+  position or rotation is not a number, and one with a near distance at or below 0 or a far distance equal to the near.
+- **Surfaces above 65,535 vertices.** `AddTriangle` keeps its indices in 16 bits as Blitz3D does (`TriangleVertex`
+  reads 70000 back as 4464), but `AddMesh` onto a surface that already holds more than 65,535 vertices adds the
+  triangles with their full indices, where Blitz3D's would wrap and draw wrong triangles.
 
 ### Compatibility mode
 

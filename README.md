@@ -279,6 +279,7 @@ using var multisampled = RenderTarget.Create(width, height, depth: true, samples
 using var plain = RenderTarget.Create(width, height);
 
 frame.SetTarget(plain);
+frame.Clear(Color.Black);                             // it still holds the last frame otherwise
 // ... draw the 2D that goes underneath ...
 frame.SetTarget(multisampled);
 frame.DrawTexture(plain.Texture, all, all);           // seed the multisampled target from the plain one
@@ -363,7 +364,7 @@ and a `Brush` painted on a surface (`surface.Paint(brush)`) or a whole model (`m
 the surface's and the entity's brushes combine as in Blitz3D (colours multiply, the entity's textures win). As in the
 mesh layer, `Rgb` is the colour as a `Vector3` that may go above 1 (`EntityColor 400,...` brightens) and `Color` the same
 in 8 bits. Textures come from `WorldTexture.Load(path, flags)` or
-`WorldTexture.Create(width, height, flags)` (then `texture.GetFrame()!.SetPixels(...)`), go into a layer with
+`WorldTexture.Create(width, height, flags)` (then `texture.SetPixels(frame, pixels)`), go into a layer with
 `model.SetTexture(texture, frame, layer)` or `brush.SetTexture`, and carry their own `Blend`, `Scale`, `Position` and
 `RotationDegrees`. The flags are Blitz3D's, as the `TextureFlags` enum (`Alpha`, `Masked`, `ClampU`, `SphereMap`...). A texture
 lives while anything uses it: `texture.Free()` drops your handle only.

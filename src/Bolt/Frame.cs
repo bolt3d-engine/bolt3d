@@ -389,7 +389,8 @@ public sealed class Frame : IDisposable
     /// Draws a mesh lit and textured with Blitz3D's formulas, through the camera, into the camera's
     /// <see cref="Camera.Viewport"/> (the whole target when it is null). Pending 2D drawing is flushed first; the frame's
     /// own <see cref="Viewport"/> is put back afterwards. One draw call. Nothing is drawn for a mesh without triangles, a
-    /// camera with <see cref="CameraProjection.None"/> or a viewport with no area. Front faces are clockwise; back faces
+    /// camera with <see cref="CameraProjection.None"/>, <see cref="Camera.Near"/> at or below 0 or
+    /// <see cref="Camera.Far"/> equal to it, or a viewport with no area. Front faces are clockwise; back faces
     /// are culled unless the material is <see cref="MaterialEffects.TwoSided"/>. Lights beyond
     /// <c>min(scene.MaxLights, 32)</c> are ignored. The target needs depth for <paramref name="depth"/> to have effect.
     /// The material's texture layers in use are bound to texture units in order; fog comes from the camera. With
@@ -418,6 +419,7 @@ public sealed class Frame : IDisposable
         }
         ThrowIfEnded();
         if (IsEmpty || mesh.TriangleCount == 0 || camera.Projection == CameraProjection.None) return;
+        if (!(camera.Near > 0) || camera.Far == camera.Near) return;   // no usable depth range
         var area = camera.Viewport ?? new Rect(0, 0, Width, Height);
         // The same rounding as the Viewport setter, so the projection's aspect is that of the pixels drawn into.
         int width = (int)MathF.Round(area.X + area.Width) - (int)MathF.Round(area.X);

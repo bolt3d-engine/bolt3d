@@ -110,14 +110,17 @@ What the mesh layer needs and the Draw layer lacks today:
 Immediate 3D drawing with everything passed explicitly.
 
 - `Vertex3D`: position, normal, colour, two texture coordinate sets.
-- `Mesh`: vertices and triangles on the GPU with a CPU copy; can be
+- `Mesh`: vertices and triangles on the GPU only (no CPU copy is kept:
+  the caller keeps its own, as the world layer's surfaces do); can be
   rebuilt or updated every frame (the `flag` sample does).
 - `Material`: colour, alpha, shininess, blend (replace, alpha, multiply,
   add), effect flags (full bright, vertex colour, flat shaded, no fog,
   two-sided, vertex alpha), and up to 8 texture layers. A layer has a
   texture, a blend (alpha, multiply, add, dot3, multiply 2x), a coordinate
   set, a 2D transform (scale, offset, rotation), and flags (alpha, masked,
-  sphere map, clamp per axis).
+  sphere map). Clamping per axis is not a layer setting: it lives on the
+  engine texture (`Texture.WrapU`/`WrapV`), which the world layer sets
+  from a texture's clamp flags.
 - `Camera`: view transform, projection (perspective by zoom, or
   orthographic), near and far range, viewport, fog (off or linear, colour,
   range).

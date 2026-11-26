@@ -92,14 +92,15 @@ public sealed class CameraEntity : Entity
         set { ThrowIfFreed(); field = value; }
     } = true;
 
-    /// <summary>The near distance (Blitz3D's <c>CameraRange</c>); 1 by default.</summary>
+    /// <summary>The near distance (Blitz3D's <c>CameraRange</c>); 1 by default. At or below 0 the camera draws nothing
+    /// (see <see cref="Camera.Near"/>).</summary>
     public float Near
     {
         get { ThrowIfFreed(); return field; }
         set { ThrowIfFreed(); field = value; _frustum = null; }
     } = 1;
 
-    /// <summary>The far distance; 1000 by default.</summary>
+    /// <summary>The far distance; 1000 by default. Equal to <see cref="Near"/>, the camera draws nothing.</summary>
     public float Far
     {
         get { ThrowIfFreed(); return field; }
