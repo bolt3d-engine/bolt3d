@@ -3,7 +3,8 @@ using Bolt.Blitz.Oracle;
 // Options before the program: --files <folder> copies that folder's contents into the run's directory first, and
 // --in <folder> writes and runs the program in that subfolder of it (for Include "../lib.bb" and relative file paths).
 // --picture <out.bmp> is picture mode: the picture the program drew is written to that file instead of printing its output
-// (only programs whose Graphics/Graphics3D calls are literally w,h,0,2 with w <= 640 and h <= 480 are run).
+// Only programs whose Graphics/Graphics3D calls are literally windowed (mode 2) with w <= 640 and h <= 480 are run
+// (picture mode also requires depth 0).
 string? files = null;
 var folder = "";
 string? picture = null;

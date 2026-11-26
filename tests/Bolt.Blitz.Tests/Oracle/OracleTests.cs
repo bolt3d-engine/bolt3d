@@ -208,6 +208,66 @@ public class OracleTests
     public void PictureModeAllowsSafeGraphicsCalls(string program) =>
         Assert.Null(GraphicsCheck.Refusal(program, null, ""));
 
+    // Plain runs (Run, RunWithProcessId, the CLI without --picture) are refused before anything starts when a Graphics or
+    // Graphics3D call could go fullscreen: the mode must be the literal 2 and the size at most 640x480; any literal depth will do.
+    [Theory]
+    [InlineData("Graphics 640,480")]
+    [InlineData("Graphics3D 320,240")]
+    [InlineData("Graphics 320,240,32")]
+    [InlineData("Graphics 320,240,0,0")]
+    [InlineData("Graphics 320,240,32,1")]
+    [InlineData("Graphics 800,600,32,2")]
+    [InlineData("Graphics 641,480,0,2")]
+    [InlineData("Graphics3D 320,481,0,2")]
+    [InlineData("w = 320 : Graphics w,240,0,2")]
+    [InlineData("Graphics 320,240,d,2")]
+    [InlineData("Graphics 320,240,32,2+0")]
+    [InlineData("Graphics 320,240,32,2,1")]
+    [InlineData("Print \"x\"\nGraphics 1024,768,32,2")]
+    [InlineData("Include \"lib.bb\"")]
+    public void PlainRunsRefuseUnsafeGraphicsCalls(string program)
+    {
+        var e = Assert.Throws<OracleException>(() => Blitz3DOracle.Run(program + "\nPrint )"));
+        Assert.StartsWith("refused", e.Message);
+        Assert.Equal(0, e.ProcessId);
+        e = Assert.Throws<OracleException>(() => Blitz3DOracle.RunWithProcessId(program + "\nPrint )"));
+        Assert.StartsWith("refused", e.Message);
+        Assert.Equal(0, e.ProcessId);
+    }
+
+    [Fact]
+    public void PlainRunsRefuseAnIncludedFileWithAnUnsafeGraphicsCall()
+    {
+        var files = Directory.CreateTempSubdirectory("bolt-oracle-files-");
+        try
+        {
+            File.WriteAllText(Path.Combine(files.FullName, "setup.bb"), "Graphics 640,480,32,0\n");
+            var e = Assert.Throws<OracleException>(() => Blitz3DOracle.Run("Include \"setup.bb\"\nPrint )", files: files.FullName));
+            Assert.StartsWith("refused", e.Message);
+            Assert.Contains("setup.bb", e.Message);
+        }
+        finally
+        {
+            files.Delete(true);
+        }
+    }
+
+    [Theory]
+    [InlineData("Print 1")]
+    [InlineData("Graphics 640,480,32,2")]
+    [InlineData("Graphics 320,240,16,2 : Print 1")]
+    [InlineData("Graphics3D(1,1,24,2)")]
+    [InlineData("Graphics 640,480,0,2")]
+    [InlineData("Print \"Graphics 1024,768\" ; Graphics 1024,768")]
+    public void PlainRunsAllowWindowedGraphicsCallsOfAnyDepth(string program) =>
+        Assert.Null(GraphicsCheck.Refusal(program, null, "", anyDepth: true));
+
+    [Theory]
+    [InlineData("Graphics 640,480,32,2")]
+    [InlineData("Graphics 320,240,16,2")]
+    public void PictureModeStillRequiresDepthZero(string program) =>
+        Assert.NotNull(GraphicsCheck.Refusal(program, null, ""));
+
     [OracleFact]
     public void EndlessLoopTimesOutAndLeavesNoProcess()
     {

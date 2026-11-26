@@ -1,8 +1,8 @@
 namespace Bolt.Blitz.Oracle;
 
-/// <summary>Decides, from the source text alone, whether a program may be sent to real Blitz3D in picture mode: every
+/// <summary>Decides, from the source text alone, whether a program may be sent to real Blitz3D: every
 /// <c>Graphics</c> and <c>Graphics3D</c> call, in the program and in every file it includes, must have the literal arguments
-/// <c>w,h,0,2</c> (windowed) with w ≤ 640 and h ≤ 480. Anything else may go fullscreen and change the owner's desktop
+/// <c>w,h,0,2</c> (windowed) with w ≤ 640 and h ≤ 480 (picture mode), or the same with any literal depth (plain runs). Anything else may go fullscreen and change the owner's desktop
 /// resolution, so it is refused before anything runs. A program with no such call at all draws on Blitz3D's default
 /// 400x300 window and is allowed.</summary>
 static class GraphicsCheck
@@ -12,13 +12,15 @@ static class GraphicsCheck
     /// <summary>Why the program is refused, or null when it may run.</summary>
     /// <param name="files">The folder of support files the run copies (null for none): the only place an Include may come from.</param>
     /// <param name="folder">The program's folder inside the run's directory, which Blitz3D resolves Include paths against.</param>
-    public static string? Refusal(string source, string? files, string folder)
+    /// <param name="anyDepth">True for plain runs: the depth argument may be any literal whole number (only the mode and the size
+    /// decide whether the desktop could change). False for picture mode: the depth must be 0.</param>
+    public static string? Refusal(string source, string? files, string folder, bool anyDepth = false)
     {
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        return Check(source, "the program", files, folder, visited);
+        return Check(source, "the program", files, folder, visited, anyDepth);
     }
 
-    static string? Check(string source, string name, string? files, string folder, HashSet<string> visited)
+    static string? Check(string source, string name, string? files, string folder, HashSet<string> visited, bool anyDepth)
     {
         var tokens = Tokenize(source);
         for (var i = 0; i < tokens.Count; i++)
@@ -28,8 +30,8 @@ static class GraphicsCheck
             if (token.Text.Equals("Graphics", StringComparison.OrdinalIgnoreCase)
                 || token.Text.Equals("Graphics3D", StringComparison.OrdinalIgnoreCase))
             {
-                if (GraphicsCallProblem(tokens, i) is { } problem)
-                    return $"{name}, line {token.Line}: {token.Text} {problem}; only literal arguments w,h,0,2 (windowed) with " +
+                if (GraphicsCallProblem(tokens, i, anyDepth) is { } problem)
+                    return $"{name}, line {token.Line}: {token.Text} {problem}; only literal arguments w,{(anyDepth ? "h,depth" : "h,0")},2 (windowed) with " +
                         $"w <= {MaxWidth} and h <= {MaxHeight} are allowed";
             }
             else if (token.Text.Equals("Include", StringComparison.OrdinalIgnoreCase))
@@ -42,7 +44,7 @@ static class GraphicsCheck
                     return $"{name}, line {token.Line}: Include \"{included}\" is not among the supplied files, so its Graphics calls cannot be checked";
                 if (!visited.Add(path)) continue; // Blitz3D includes a file once
                 var text = File.ReadAllText(path, System.Text.Encoding.Latin1);
-                if (Check(text, $"included file \"{included}\"", files, folder, visited) is { } refusal)
+                if (Check(text, $"included file \"{included}\"", files, folder, visited, anyDepth) is { } refusal)
                     return refusal;
             }
         }
@@ -70,7 +72,7 @@ static class GraphicsCheck
 
     /// <summary>What is wrong with the call whose command word is at <paramref name="at"/>, or null when it is
     /// <c>w,h,0,2</c> with literal integers in range, with or without parentheses, ending the statement.</summary>
-    static string? GraphicsCallProblem(List<Token> tokens, int at)
+    static string? GraphicsCallProblem(List<Token> tokens, int at, bool anyDepth)
     {
         var i = at + 1;
         bool Is(char symbol) => i < tokens.Count && tokens[i].Kind == Kind.Symbol && tokens[i].Text[0] == symbol;
@@ -98,7 +100,7 @@ static class GraphicsCheck
         if (!ends) return "has more than four arguments or an expression as an argument";
         var (w, h, depth, mode) = (values[0], values[1], values[2], values[3]);
         if (mode != 2) return $"has mode {mode}, not 2 (windowed)";
-        if (depth != 0) return $"has depth {depth}, not 0";
+        if (depth != 0 && !anyDepth) return $"has depth {depth}, not 0";
         if (w is < 1 or > MaxWidth || h is < 1 or > MaxHeight) return $"asks for {w}x{h}";
         return null;
     }

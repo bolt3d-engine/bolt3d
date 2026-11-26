@@ -40,6 +40,10 @@ public static partial class Blitz3DOracle
     /// <summary>Runs the program on real Blitz3D and returns what it printed, with "\n" line ends.
     /// Output is appended file by file as the program runs, so a program that crashes or is killed still yields what it printed before
     /// (it is included in the message of the exception).
+    /// Before anything runs, refuses (throws <see cref="OracleException"/>, process id 0) a program in which a <c>Graphics</c> or
+    /// <c>Graphics3D</c> call, in it or in any file it includes, does not have literal arguments with mode 2 and w ≤ 640, h ≤ 480
+    /// (any literal depth), or which includes a file that is not among <paramref name="files"/>: anything else could go fullscreen
+    /// and change the desktop resolution. A program with no such call draws on the default 400x300 window.
     /// Throws <see cref="OracleException"/> with the compiler's message on a compile error, when blitzcc fails otherwise,
     /// when a runtime error dialog appears, and on a timeout (after killing the process tree).</summary>
     /// <param name="drawText">Also draw Print, Write and Input text in Blitz3D's window as Blitz3D would (the text still goes
@@ -71,9 +75,6 @@ public static partial class Blitz3DOracle
     public static byte[] RunPicture(string source, string input = "", int timeoutMs = 20000, bool drawText = false,
         string? files = null, string folder = "")
     {
-        CheckFolders(files, folder);
-        if (GraphicsCheck.Refusal(source, files, folder) is { } reason)
-            throw new OracleException("refused to run in picture mode on real Blitz3D: " + reason);
         return RunAndCollect(source, input, timeoutMs, drawText, files, folder, picture: true).Picture!;
     }
 
@@ -91,6 +92,8 @@ public static partial class Blitz3DOracle
         string? files, string folder, bool picture)
     {
         CheckFolders(files, folder);
+        if (GraphicsCheck.Refusal(source, files, folder, anyDepth: !picture) is { } reason)
+            throw new OracleException($"refused to run{(picture ? " in picture mode" : "")} on real Blitz3D: " + reason);
         var compiler = CompilerPath ?? throw new OracleException("Blitz3D is not available: set BOLT_BLITZ3D or put it in Original/Blitz3D");
         // Two blitzcc runs at the same time corrupt each other (they share scratch files), so runs take turns, across processes too.
         using var turn = new Mutex(false, "Bolt.Blitz3DOracle");
