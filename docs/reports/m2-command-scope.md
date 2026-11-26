@@ -3,15 +3,15 @@
 Every command declared in `bbruntime/bbblitz3d.cpp` (Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`), by name
 as Blitz3D's command table writes it, in one of two lists. The plan (Track B) puts these out of scope: anything that
 loads models or BSP/MD2 files, animation, collisions and picking, terrain, sprites, planes, mirrors, listeners and 3D
-sound; the design adds cube-map face selection (cube-map textures are made as plain textures for now). Every other
-command is in scope. Out-of-scope commands keep their "not implemented" stop: a program that calls one compiles,
-`bolt check` lists it as missing, and the call is a runtime error.
+sound. Every other command is in scope; the cube-map commands (`SetCubeFace`, `SetCubeMode`) are kept with no effect
+(cube-map textures are made as plain textures for now, Task B4). Out-of-scope commands keep their "not implemented"
+stop: a program that calls one compiles, `bolt check` lists it as missing, and the call is a runtime error.
 
 `Graphics3D` is declared in `bbgraphics.cpp`, not here; it is in scope too (Task B1). `CommandScopeTests` in
 `tests/Bolt.Blitz.Tests` checks that the two lists hold every command of `bbblitz3d.cpp` exactly once, spelled as the
 command table spells it, and that no out-of-scope command is implemented.
 
-## In scope (158)
+## In scope (159)
 
 In the order `bbblitz3d.cpp` declares them.
 
@@ -42,6 +42,7 @@ In the order `bbblitz3d.cpp` declares them.
 - `TextureWidth`
 - `TextureHeight`
 - `TextureName`
+- `SetCubeFace`
 - `SetCubeMode`
 - `TextureBuffer`
 - `ClearTextureFilters`
@@ -174,7 +175,7 @@ In the order `bbblitz3d.cpp` declares them.
 - `EntityName`
 - `EntityClass`
 
-## Out of scope (76)
+## Out of scope (75)
 
 ### Loading models
 
@@ -277,7 +278,3 @@ In the order `bbblitz3d.cpp` declares them.
 
 - `CreateListener`
 - `EmitSound`
-
-### Cube-map face selection
-
-- `SetCubeFace`

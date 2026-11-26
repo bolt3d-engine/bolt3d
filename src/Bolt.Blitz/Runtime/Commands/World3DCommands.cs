@@ -31,6 +31,7 @@ public static class World3DCommands
         var world = state.World;
         var graphics = runtime.Graphics;
         graphics.FlushDrawing();
+        TextureBuffers.Of(runtime).Sync();   // drawing into texture buffers reaches the textures
         world.Render(graphics.DrawInto(graphics.Back), tween);
         state.TrisRendered = world.TrianglesRendered;
     }
