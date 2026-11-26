@@ -14,9 +14,12 @@ namespace Bolt.Scene.Loading;
 /// the file declares (<see cref="Templates"/>), which add to or replace built-in ones from where they are declared.</para>
 /// <para>References resolve by name to an object anywhere in the file, before or after the reference. Names are not
 /// unique in real files: 747.X calls a Material, a Frame and a Mesh all <c>x3dc_2</c>, and refers to the material
-/// from a MeshMaterialList and to the frame from an Animation. So a reference inside a template with a closed
-/// restriction list resolves to the first object of that name of an allowed template, otherwise to the first of that
-/// name; <see cref="XObject.ResolveAs"/> and <see cref="XObject.Candidates"/> give the others.</para>
+/// from a MeshMaterialList and to the frame from an Animation. DirectX resolved a reference to the first object of
+/// exactly that name in the file, whatever the template and the restrictions of the enclosing template (confirmed on
+/// Blitz3D 1.98: an Animation whose <c>{ A }</c> names a Material before Frame A leaves the frame unanimated, a
+/// MeshMaterialList whose <c>{ A }</c> names a Frame before Material A gets no material, and <c>{ a }</c> does not
+/// find <c>A</c>); <see cref="XObject.Target"/> does the same, and <see cref="XObject.ResolveAs"/> and
+/// <see cref="XObject.Candidates"/> give the others.</para>
 /// <para>Hostile files (truncated, huge counts, deep nesting, garbage) give null and an error naming the line or
 /// offset; no exception leaves <see cref="Parse"/> (see <see cref="XParser"/> for the limits).</para>
 /// </remarks>
@@ -119,13 +122,11 @@ internal sealed class XFile
         return file;
     }
 
-    /// <summary>Resolves every reference (see <see cref="XObject"/>): candidates by exact name, else by name ignoring
-    /// case, or by GUID for a reference without a name; the target is the first candidate of a template the parent
-    /// allows (a closed restriction list), else the first candidate.</summary>
+    /// <summary>Resolves every reference (see <see cref="XObject"/>): the candidates are the objects of exactly that
+    /// name, or of that GUID for a reference without a name, in file order; the target is the first of them.</summary>
     void ResolveReferences()
     {
         var exact = new Dictionary<string, List<XObject>>(StringComparer.Ordinal);
-        var loose = new Dictionary<string, List<XObject>>(StringComparer.OrdinalIgnoreCase);
         var byGuid = new Dictionary<Guid, List<XObject>>();
         static void Add<TKey>(Dictionary<TKey, List<XObject>> map, TKey key, XObject o) where TKey : notnull
         {
@@ -136,10 +137,7 @@ internal sealed class XFile
         foreach (var o in AllObjects())
         {
             if (o.Name.Length > 0)
-            {
                 Add(exact, o.Name, o);
-                Add(loose, o.Name, o);
-            }
             if (o.ObjectGuid != Guid.Empty)
                 Add(byGuid, o.ObjectGuid, o);
         }
@@ -149,14 +147,12 @@ internal sealed class XFile
                 if (!c.IsReference)
                     continue;
                 var candidates = c.Name.Length > 0
-                    ? exact.GetValueOrDefault(c.Name) ?? loose.GetValueOrDefault(c.Name)
+                    ? exact.GetValueOrDefault(c.Name)
                     : c.ObjectGuid != Guid.Empty ? byGuid.GetValueOrDefault(c.ObjectGuid) : null;
                 if (candidates is null)
                     continue;
                 c.Candidates = candidates;
-                c.Target = o.AllowedChildren is { } allowed
-                    ? candidates.FirstOrDefault(x => allowed.Contains(x.Template, StringComparer.OrdinalIgnoreCase)) ?? candidates[0]
-                    : candidates[0];
+                c.Target = candidates[0];
             }
     }
 }

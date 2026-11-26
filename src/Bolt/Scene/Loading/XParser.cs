@@ -289,11 +289,7 @@ internal sealed class XParser
             switch (token.Kind)
             {
                 case XTokenKind.CBrace:
-                    return new XObject(template.Name, template.Guid, name, values, children)
-                    {
-                        ObjectGuid = guid,
-                        AllowedChildren = !template.IsOpen && template.Restrictions.Count > 0 ? template.Restrictions : null,
-                    };
+                    return new XObject(template.Name, template.Guid, name, values, children) { ObjectGuid = guid };
                 case XTokenKind.Name:
                     children.Add(ReadObject(token, depth + 1));
                     break;

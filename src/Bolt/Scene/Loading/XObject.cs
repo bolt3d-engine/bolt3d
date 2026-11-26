@@ -117,10 +117,9 @@ internal sealed class XValue
 /// <see cref="Children"/> the nested objects and references in file order.</para>
 /// <para>A reference (<see cref="IsReference"/>): <see cref="Template"/> is "", <see cref="Name"/> the name written
 /// ("" when only a GUID is), <see cref="ObjectGuid"/> the GUID written (or empty), <see cref="Candidates"/> every data
-/// object of that name in file order (exact name, else ignoring case; by GUID for a reference without a name) and
-/// <see cref="Target"/> the one it resolves to: inside a template with a closed restriction list (MeshMaterialList
-/// takes <c>[Material]</c>) the first candidate of an allowed template, otherwise (or when none is allowed) the first
-/// candidate; null when there is none. <see cref="ResolveAs"/> asks for a template instead (an Animation's
+/// object of exactly that name in file order (by GUID for a reference without a name) and <see cref="Target"/> the
+/// first of them, whatever its template: DirectX's rule, which Blitz3D's loader relied on (see <see cref="XFile"/>);
+/// null when there is none. <see cref="ResolveAs"/> asks for a template instead (an Animation's
 /// <c>{ x3dc_2 }</c> as "Frame"). <see cref="Resolved"/> is the object itself for a data object and the target for a
 /// reference, so a list of children with materials inline and by name reads the same.</para>
 /// <para>References may form cycles: <c>Frame A { { A } }</c> gives a child whose <see cref="Target"/> is
@@ -164,10 +163,6 @@ internal sealed class XObject
 
     /// <summary>A reference's candidates (see remarks); empty for a data object.</summary>
     public IReadOnlyList<XObject> Candidates { get; internal set; } = [];
-
-    /// <summary>The child templates a data object's template restricts it to, when its list is closed and not empty;
-    /// null otherwise (open, or no list). Used to resolve its references.</summary>
-    internal IReadOnlyList<string>? AllowedChildren { get; init; }
 
     public XObject? Resolved => IsReference ? Target : this;
 

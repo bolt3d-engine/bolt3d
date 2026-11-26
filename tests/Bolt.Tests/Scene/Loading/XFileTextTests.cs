@@ -278,11 +278,17 @@ public sealed class XFileTextTests
         """;
 
     [Fact]
-    public void A_reference_in_a_closed_template_resolves_to_an_object_of_an_allowed_template()
+    public void A_reference_resolves_to_the_first_object_of_its_exact_name_whatever_the_restrictions()
     {
+        // Confirmed on Blitz3D 1.98: a MeshMaterialList's { A } with Frame A before Material A gives the mesh no
+        // material (DirectX handed the loader the frame), and { a } finds nothing.
         var file = Parse(SharedNames);
         var list = file.AllObjects().Single(o => o.Template == "MeshMaterialList");
-        Assert.Equal("Material", list.Children.Single().Target!.Template);
+        Assert.Equal("Frame", list.Children.Single().Target!.Template);
+        Assert.Equal("Material", list.Children.Single().ResolveAs("Material")!.Template);
+
+        var lower = Parse("xof 0302txt 0032\nMaterial A { 1;0;0;1;; 0; 0;0;0;; 0;0;0;; }\nFrame { { a } }\n");
+        Assert.Null(lower.Objects[1].Children.Single().Target);
     }
 
     [Fact]
