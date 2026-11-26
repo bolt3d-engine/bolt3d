@@ -37,6 +37,41 @@ public sealed class DrawAdditionsSmokeTests(GpuFixture fixture, ITestOutputHelpe
 
     private static readonly RenderState Opaque = new(BlendMode.None);
 
+    [Fact] public void An_array_read_only_at_some_indices_still_takes_its_declared_length() => Gpu(() => {
+        using var shader = FragmentShader("""
+            uniform vec4 uValues[8];
+            out vec4 fragColor;
+            void main() { fragColor = uValues[0] + uValues[2]; }
+            """);
+        using var tri = FullScreenTriangle();
+        using var rt = RenderTarget.Create(64, 64);
+        using var f = w.BeginFrame(Color.Black);
+        f.SetTarget(rt); f.Clear(Color.Black);
+        var values = new Vector4[8];
+        values[0] = new Vector4(0.5f, 0, 0, 0.5f);
+        values[2] = new Vector4(0, 0.5f, 0, 0.5f);
+        shader.Set("uValues", values);
+        f.Draw(tri, shader, Opaque);
+        Near(new Color(128, 128, 0, 255), rt.ReadPixels()[32 * 64 + 32]);
+        Assert.Throws<ArgumentException>(() => shader.Set("uValues", new Vector4[9]));
+    });
+
+    [Fact] public void A_member_of_a_struct_array_is_set_by_name() => Gpu(() => {
+        using var shader = FragmentShader("""
+            struct Light { vec4 color; };
+            uniform Light uL[2];
+            out vec4 fragColor;
+            void main() { fragColor = uL[1].color; }
+            """);
+        using var tri = FullScreenTriangle();
+        using var rt = RenderTarget.Create(64, 64);
+        using var f = w.BeginFrame(Color.Black);
+        f.SetTarget(rt); f.Clear(Color.Black);
+        shader.Set("uL[1].color", Color.Green);
+        f.Draw(tri, shader, Opaque);
+        Near(Color.Green, rt.ReadPixels()[32 * 64 + 32]);
+    });
+
     [Fact] public void A_shader_summing_a_vec4_array_uniform_outputs_the_sum() => Gpu(() => {
         using var shader = FragmentShader("""
             uniform vec4 uParts[4];

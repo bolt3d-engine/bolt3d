@@ -82,7 +82,7 @@ public class ShaderTests
     public void An_array_longer_than_the_uniform_is_refused_and_names_both_lengths()
     {
         using var scope = new DeviceScope(out var fake);
-        using var s = Shader.Create("v", "f");
+        using var s = Shader.Create("v", "uniform vec4 uLights[2];");
         fake.UniformArrayLengths["uLights"] = 2;
         var ex = Assert.Throws<ArgumentException>(() => s.Set("uLights", [Vector4.One, Vector4.One, Vector4.One]));
         Assert.Contains("uLights", ex.Message);
@@ -92,6 +92,30 @@ public class ShaderTests
         s.Set("uLights", [Vector4.One, Vector4.One]);   // exactly the length is fine, and so is less
         s.Set("uLights", [Vector4.One]);
         Assert.Equal(2, fake.Calls.Count(c => c.StartsWith("SetUniformArray")));
+    }
+
+    [Fact]
+    public void The_limit_is_the_declared_size_and_only_active_elements_are_sent()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var s = Shader.Create("v", "uniform vec4 uValues[8]; // [3]\nvoid main(){}");
+        fake.UniformArrayLengths["uValues"] = 3;   // the driver trimmed the array to the elements the shader reads
+        s.Set("uValues", new Vector4[8]);
+        Assert.Contains($"SetUniformArray {s.Handle.Id} uValues Float4 [{string.Join(",", Enumerable.Repeat("0", 12))}]", fake.Calls);
+        Assert.Throws<ArgumentException>(() => s.Set("uValues", new Vector4[9]));
+    }
+
+    [Fact]
+    public void Declared_sizes_may_come_from_a_define_or_const_and_unknown_sizes_are_not_checked()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var s = Shader.Create("#define N 2\nuniform float a[N];","const int M = 3; uniform float b[M]; uniform float c[SOMETHING_ELSE];");
+        foreach (var n in new[] { "a", "b", "c" }) fake.UniformArrayLengths[n] = 5;
+        Assert.Throws<ArgumentException>(() => s.Set("a", new float[3]));
+        s.Set("b", new float[3]);
+        Assert.Throws<ArgumentException>(() => s.Set("b", new float[4]));
+        s.Set("c", new float[5]);
+        s.Set("c", new float[9]);
     }
 
     [Fact]

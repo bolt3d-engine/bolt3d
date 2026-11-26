@@ -9,7 +9,13 @@ public sealed class Shader : GraphicsResource
 {
     private readonly GpuHandle _handle;
 
-    private Shader(GpuHandle handle) => _handle = handle;
+    private readonly Dictionary<string, int> _declaredSizes;
+
+    private Shader(GpuHandle handle, Dictionary<string, int> declaredSizes)
+    {
+        _handle = handle;
+        _declaredSizes = declaredSizes;
+    }
 
     internal GpuHandle Handle
     {
@@ -21,7 +27,8 @@ public sealed class Shader : GraphicsResource
         ArgumentNullException.ThrowIfNull(vertexSource);
         ArgumentNullException.ThrowIfNull(fragmentSource);
         GraphicsDevice.CheckThread();
-        return new Shader(GraphicsDevice.Require().CreateShader(vertexSource, fragmentSource));
+        var handle = GraphicsDevice.Require().CreateShader(vertexSource, fragmentSource);
+        return new Shader(handle, UniformDeclarations.ArraySizes(vertexSource, fragmentSource));
     }
 
     /// <summary>Reads the two source files and compiles them.</summary>
@@ -61,9 +68,12 @@ public sealed class Shader : GraphicsResource
         Send(name, UniformKind.Matrix4, MemoryMarshal.Cast<Matrix4x4, float>(new ReadOnlySpan<Matrix4x4>(in value)));
 
     // Arrays. Each sets elements 0..values.Length-1 of the uniform array `name` (or from element k on for "name[k]") and
-    // leaves the rest as they were. An empty span, or more values than the array has elements, throws ArgumentException;
-    // a name the shader lacks is ignored, as for single values. The driver may report an array shorter than declared
-    // when the shader reads only its first elements; the check uses what it reports.
+    // leaves the rest as they were. An empty span, or more values than the array declares in the shader source, throws
+    // ArgumentException; a name the shader lacks (or the compiler removed) is ignored, as for single values. The driver
+    // trims an array to the highest element the shader reads, so elements beyond that are accepted and not sent. When
+    // the declared size cannot be read from the source (a size that is not a literal or a simple #define or const int)
+    // no length check is made. Arrays of structs are set member by member with the single-value setters, for example
+    // Set("uLights[1].color", value).
 
     /// <summary>Sets an <c>int</c> array. Ints travel as floats in the seam, so each is exact only up to 2^24.</summary>
     public void Set(string name, ReadOnlySpan<int> values)
@@ -91,7 +101,7 @@ public sealed class Shader : GraphicsResource
     public void Set(string name, ReadOnlySpan<Vector3> values) =>
         SendArray(name, UniformKind.Float3, values.Length, MemoryMarshal.Cast<Vector3, float>(values));
 
-    /// <summary>Sets a <c>vec4</c> array.</summary>
+    /// <summary>Sets a <c>vec4</c> array. An array of structs is set member by member: <c>Set("uLights[1].color", value)</c>.</summary>
     public void Set(string name, ReadOnlySpan<Vector4> values) =>
         SendArray(name, UniformKind.Float4, values.Length, MemoryMarshal.Cast<Vector4, float>(values));
 
@@ -107,13 +117,15 @@ public sealed class Shader : GraphicsResource
         if (count == 0)
             throw new ArgumentException($"No values were given for the uniform array '{name}'. Pass at least one.", nameof(values));
         var device = GraphicsDevice.Require();
-        int length = device.UniformArrayLength(_handle, name);
-        if (length == 0) return;   // the shader has no such uniform (or the compiler removed it)
-        if (count > length)
+        int active = device.UniformArrayLength(_handle, name);
+        if (active == 0) return;   // the shader has no such uniform (or the compiler removed it)
+        int declared = UniformDeclarations.DeclaredLength(_declaredSizes, name);
+        if (declared >= 0 && count > declared)
             throw new ArgumentException(
-                $"The uniform array '{name}' has {length} elements but {count} values were given. Pass at most {length}, or make the array in the shader longer.",
+                $"The uniform array '{name}' has {declared} elements but {count} values were given. Pass at most {declared}, or make the array in the shader longer.",
                 nameof(values));
-        device.SetUniformArray(_handle, name, kind, values);
+        int send = Math.Min(count, active);
+        device.SetUniformArray(_handle, name, kind, values[..(send * (values.Length / count))]);
     }
 
     private void Send(string name, UniformKind kind, ReadOnlySpan<float> values)
