@@ -1114,4 +1114,179 @@ public class EntityTests
         AssertPrinted("-4.07469 -6.17824 9.44255", "translation", m.M41, m.M42, m.M43);
         Assert.Equal(new Vector4(0, 0, 0, 1), new Vector4(m.M14, m.M24, m.M34, m.M44));
     }
+
+    // ---------------------------------------------------------------- lifetime (W2 review)
+
+    [Fact]
+    public void Children_can_be_freed_or_reparented_while_enumerated()
+    {
+        var w = new Bolt.World.World();
+        var p = w.CreatePivot();
+        var q = w.CreatePivot();
+        var a = w.CreatePivot(p);
+        var b = w.CreatePivot(p);
+        var c = w.CreatePivot(p);
+        foreach (var e in p.Children)
+            if (e == b) e.Free();
+            else e.SetParent(q);
+        Assert.Empty(p.Children);
+        Assert.Equal([a, c], q.Children);
+        Assert.True(b.IsFreed);
+
+        foreach (var e in w.Entities)
+            if (!e.IsFreed) e.Free();   // freeing a root frees its children, which come later in the snapshot
+        Assert.Empty(w.Entities);
+    }
+
+    [Fact]
+    public void Children_is_a_snapshot()
+    {
+        var w = new Bolt.World.World();
+        var p = w.CreatePivot();
+        var before = p.Children;
+        w.CreatePivot(p);
+        Assert.Empty(before);
+        Assert.Single(p.Children);
+    }
+
+    sealed class Probe : Entity
+    {
+        readonly List<string> _log;
+        readonly string _name;
+
+        public Probe(Bolt.World.World w, List<string> log, string name, bool fail = false) : base(w)
+        {
+            _log = log;
+            _name = name;
+            if (fail) throw new InvalidOperationException("derived constructor failed");
+        }
+
+        Probe(Probe source) : base(source)
+        {
+            _log = source._log;
+            _name = source._name + "'";
+        }
+
+        private protected override Entity Clone() => new Probe(this);
+
+        private protected override void OnFreed() => _log.Add(_name);
+    }
+
+    [Fact]
+    public void OnFreed_runs_once_per_entity_children_first()
+    {
+        var w = new Bolt.World.World();
+        var log = new List<string>();
+        var root = new Probe(w, log, "root");
+        root.AttachTo(null);
+        var a = new Probe(w, log, "a");
+        a.AttachTo(root);
+        new Probe(w, log, "a1").AttachTo(a);
+        new Probe(w, log, "b").AttachTo(root);
+
+        root.Free();
+        Assert.Equal(["a1", "a", "b", "root"], log);
+        Assert.Throws<ObjectDisposedException>(() => root.Free());
+        Assert.Equal(4, log.Count);
+
+        var x = new Probe(w, log, "x");
+        x.AttachTo(null);
+        w.Clear();
+        Assert.Equal("x", log[^1]);
+    }
+
+    [Fact]
+    public void A_failing_constructor_registers_nothing()
+    {
+        var w = new Bolt.World.World();
+        Assert.Throws<InvalidOperationException>(() => new Probe(w, [], "bad", fail: true));
+        Assert.Empty(w.Entities);
+        var p = w.CreatePivot();
+        Assert.Equal([p], w.Entities);
+    }
+
+    [Fact]
+    public void Copy_of_a_root_is_registered_once()
+    {
+        var w = new Bolt.World.World();
+        var p = w.CreatePivot();
+        w.CreatePivot(p);
+        var copy = p.Copy();
+        Assert.Equal(4, w.Entities.Count());
+        Assert.Single(copy.Children);
+        Assert.Null(copy.Parent);
+    }
+
+    [Fact]
+    public void Freed_entity_drops_its_parent()
+    {
+        var w = new Bolt.World.World();
+        var p = w.CreatePivot();
+        var c = w.CreatePivot(p);
+        c.Free();
+        Assert.True(c.IsFreed);
+        Assert.Throws<ObjectDisposedException>(() => c.Parent);
+        Assert.Null(typeof(Entity).GetField("_parent", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(c));
+        Assert.Empty(p.Children);
+    }
+
+    /// <summary>A grandchild's global values after each change to its grandparent: no stale cached transform.
+    /// g=CreatePivot() : PositionEntity g,3,-2,5 : RotateEntity g,30,45,60 : ScaleEntity g,2,0.5,1.5
+    /// m=CreatePivot(g) : PositionEntity m,1,0,-1 : RotateEntity m,0,90,0
+    /// c=CreatePivot(m) : PositionEntity c,1,2,3 : RotateEntity c,10,20,30 : ScaleEntity c,2,3,4
+    /// q=CreatePivot() : PositionEntity q,-4,1,2 : RotateEntity q,-20,100,5 : ScaleEntity q,1,3,0.25</summary>
+    [Fact]
+    public void Grandchild_follows_every_change_of_its_grandparent()
+    {
+        var w = new Bolt.World.World();
+        var g = MakeParent(w);
+        var m = w.CreatePivot(g);
+        m.SetPosition(1, 0, -1);
+        m.SetRotation(0, 90, 0);
+        var c = w.CreatePivot(m);
+        c.SetPosition(1, 2, 3);
+        c.SetRotation(10, 20, 30);
+        c.SetScale(2, 3, 4);
+        var q = MakeOtherParent(w);
+
+        AssertShown("""
+            GP 2.02138 -4.56699 1.92545
+            GR 36.9302 -157.999 -35.3222
+            M0 -1.90065 -2.09629 0.229036
+            M1 0.43536 1.86047 -1.87619
+            M2 1.16097 -4.69241 -5.97056
+            """, c);
+        g.SetPosition(-1, 4, 2);
+        AssertShown("""
+            GP -1.97862 1.43301 -1.07456
+            GR 36.9302 -157.999 -35.3222
+            M0 -1.90065 -2.09629 0.229036
+            M1 0.43536 1.86047 -1.87619
+            M2 1.16097 -4.69241 -5.97056
+            """, c);
+        g.SetRotation(-15, 70, 10);
+        AssertShown("""
+            GP -2.3361 4.28033 -1.89053
+            GR 24.053 175.205 41.7425
+            M0 -2.61924 0.823756 -0.721362
+            M1 2.42716 0.639695 -0.933091
+            M2 -1.03448 -2.0952 -7.31807
+            """, c);
+        g.SetScale(0.5f, 2, 1);
+        AssertShown("""
+            GP -0.65856 7.63727 0.0885446
+            GR 24.053 175.205 41.7425
+            M0 -1.21184 2.21611 -0.318819
+            M1 2.35808 4.47047 -1.75721
+            M2 0.271108 -1.98061 -1.78166
+            """, c);
+        g.SetParent(q, keepGlobal: false);
+        AssertShown("""
+            GP 4.10875 22.4018 0.735915
+            GR 44.3488 -83.2487 37.4904
+            M0 2.57924 6.09712 -1.35945
+            M1 4.77092 12.5975 2.03967
+            M2 -1.71041 -5.69239 0.498506
+            """, c);
+    }
 }

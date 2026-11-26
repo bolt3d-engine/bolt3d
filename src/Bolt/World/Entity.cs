@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Numerics;
 using Bolt.World.Geom;
 
@@ -22,6 +21,7 @@ public abstract class Entity
 
     readonly List<Entity> _children = [];
     Entity? _parent;
+    bool _attached;   // in its parent's children or the world's roots; false until AttachTo, so a half-built entity is never registered
     bool _freed;
 
     BVector _localPos;
@@ -32,16 +32,17 @@ public abstract class Entity
     int _invalid = InvalidLocal | InvalidWorld;
     BTransform _localTform, _worldTform;
 
-    /// <summary>A new root entity of <paramref name="world"/> (entity.cpp <c>Entity()</c>).</summary>
+    /// <summary>A new entity of <paramref name="world"/> (entity.cpp <c>Entity()</c>). It joins the world only when
+    /// the creator calls <see cref="AttachTo"/> after construction, so a derived constructor that throws leaves
+    /// nothing behind.</summary>
     private protected Entity(World world)
     {
         World = world;
-        Children = new ReadOnlyCollection<Entity>(_children);
-        World.Roots.Add(this);
     }
 
-    /// <summary>A new root entity copying <paramref name="source"/>'s own state, not its children
-    /// (entity.cpp/object.cpp copy constructors: name, hidden flag, order, local position, rotation and scale).</summary>
+    /// <summary>A new entity copying <paramref name="source"/>'s own state, not its children
+    /// (entity.cpp/object.cpp copy constructors: name, hidden flag, order, local position, rotation and scale).
+    /// Not registered until <see cref="AttachTo"/>.</summary>
     private protected Entity(Entity source) : this(source.World)
     {
         Name = source.Name;
@@ -66,11 +67,11 @@ public abstract class Entity
         set => SetParent(value, keepGlobal: false);
     }
 
-    /// <summary>The children, in the order they were attached.</summary>
+    /// <summary>A snapshot of the children, in the order they were attached. Freeing or re-parenting entities
+    /// while enumerating it is safe; it does not follow later changes.</summary>
     public IReadOnlyList<Entity> Children
     {
-        get { ThrowIfFreed(); return field; }
-        private init;
+        get { ThrowIfFreed(); return _children.Count == 0 ? [] : _children.ToArray(); }
     }
 
     /// <summary>The name; empty by default.</summary>
@@ -142,13 +143,15 @@ public abstract class Entity
     }
 
     /// <summary>entity.cpp <c>setParent</c>: unlink, append to the new parent's children (or the world's roots),
-    /// invalidate the world transform. The caller has checked <paramref name="parent"/>.</summary>
+    /// invalidate the world transform. The first call registers a newly built entity. The caller has checked
+    /// <paramref name="parent"/>.</summary>
     internal void AttachTo(Entity? parent)
     {
-        if (_parent == parent) return;
-        Siblings.Remove(this);
+        if (_attached && _parent == parent) return;
+        if (_attached) Siblings.Remove(this);
         _parent = parent;
         Siblings.Add(this);
+        _attached = true;
         InvalidateWorld();
     }
 
@@ -193,8 +196,18 @@ public abstract class Entity
     {
         ThrowIfFreed();
         while (_children.Count > 0) _children[0].Free();
-        Siblings.Remove(this);
+        if (_attached) Siblings.Remove(this);
+        _attached = false;
+        _parent = null;
         _freed = true;
+        OnFreed();
+    }
+
+    /// <summary>Called exactly once when this entity is freed, after its children's (destruction order of
+    /// entity.cpp <c>~Entity</c>). The entity is already unlinked and <see cref="IsFreed"/>; derived kinds release
+    /// what they share here.</summary>
+    private protected virtual void OnFreed()
+    {
     }
 
     internal void ThrowIfFreed() => ObjectDisposedException.ThrowIf(_freed, this);

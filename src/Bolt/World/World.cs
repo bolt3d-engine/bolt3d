@@ -9,15 +9,17 @@ public sealed class World
     // Blitz3D's Entity::_orphans list: entities without a parent, in creation (or un-parenting) order.
     internal readonly List<Entity> Roots = [];
 
-    /// <summary>Every live entity in tree order: each root in turn (oldest first), followed by its descendants
-    /// depth first, children in order. Do not create, free or re-parent entities while enumerating.</summary>
-    public IEnumerable<Entity> Entities
+    /// <summary>A snapshot of every live entity in tree order: each root in turn (oldest first), followed by its
+    /// descendants depth first, children in order. Creating, freeing or re-parenting entities while enumerating it
+    /// is safe; it does not follow those changes (an entity freed meanwhile is still listed, with
+    /// <see cref="Entity.IsFreed"/> true).</summary>
+    public IReadOnlyList<Entity> Entities
     {
         get
         {
-            foreach (var root in Roots)
-                foreach (var e in root.SelfAndDescendants())
-                    yield return e;
+            var all = new List<Entity>();
+            foreach (var root in Roots) all.AddRange(root.SelfAndDescendants());
+            return all;
         }
     }
 
