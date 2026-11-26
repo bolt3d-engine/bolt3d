@@ -31,8 +31,30 @@ lists what is still different, so that a program that behaves differently here i
   display is stretched to it with nearest filtering (no blur; some rows and columns are doubled).
 - **Gamma.** `SetGamma` stores its values (`GammaRed` and the others read them back) but has no visible effect.
 - **Video memory.** `TotalVidMem()` and `AvailVidMem()` always answer 256 MB.
-- **3D queries.** `GfxMode3D`, `GfxMode3DExists` and `Windowed3D` answer as for 2D modes, but `Graphics3D` itself is
-  not implemented (see below).
+- **3D queries.** `GfxMode3D`, `GfxMode3DExists` and `Windowed3D` answer as for 2D modes.
+
+## 3D
+
+- **`Graphics3D` opens a window** like `Graphics`, in every mode, with the back buffer current as in Blitz3D.
+  `RenderWorld` always renders into the back buffer, whatever `SetBuffer` chose, as in Blitz3D (whose manual says
+  rendering to other buffers is not supported); 2D drawn after it lands on top.
+- **Pictures are not Blitz3D's.** The world is drawn by a modern renderer with Blitz3D's formulas; colours and edges
+  can differ by a few levels or pixels. Numbers a program reads back (positions, angles, projected points and so on)
+  are Blitz3D's exactly.
+- **Compatibility mode** (on by default) keeps two Blitz3D limits that change what a program reads or how bright a
+  scene is: textures stretched up to power-of-two sizes, and at most 8 lights. `bolt run --no-compat-3d` turns both
+  off (textures keep their size, up to 32 lights). `bolt run --pixel-lighting` lights per pixel instead of per vertex.
+- **`AntiAlias`** turns real multisampling on or off.
+- **Kept, doing nothing:** `HWMultiTex`, `Dither` and `WBuffer`. In debug mode each writes
+  `<Command> has no effect in Bolt` to the debug log (standard error with `bolt run`) the first time it is used in a
+  run.
+- **Driver queries.** `HWTexUnits()` answers 8 and `GfxDriverCaps3D()` answers 100 ("standard" operations) on every
+  machine. Real Blitz3D 1.98 answered 8 and 110 on the reference machine; 110 means cube maps are supported, which
+  Bolt does not have yet.
+- **3D before `Graphics3D`.** A 3D command run without a 3D display (before `Graphics3D`, or after `Graphics` or
+  `EndGraphics` closed it) stops with `3D Graphics mode not set`, in release mode too. Blitz3D's release build crashes
+  for most such commands and lets a few (such as `CreateCube`) run by accident. Entity handles from before `Graphics`,
+  `Graphics3D`, `EndGraphics` or `ClearWorld` stop with `Entity does not exist`, as in Blitz3D's debug build.
 
 ## Program lifetime
 
@@ -89,10 +111,12 @@ Accepted as real Blitz3D accepts them, with the same result (a future `--strict`
 
 ## Errors
 
-- **Checks are always on.** Bad image, font and buffer handles, frame numbers, array subscripts and fast pixel
-  coordinates stop the program with Blitz3D's debug-mode messages (`Image does not exist`, `Image frame out of range`,
-  `Buffer does not exist`, `Font does not exist`, `Array index out of bounds`, `Pixel out of range`), in release mode
-  too. Blitz3D's release builds skip these checks and crash or misbehave instead.
+- **Checks are always on.** Bad image, font, buffer, entity, texture and brush handles, frame numbers, array
+  subscripts and fast pixel coordinates stop the program with Blitz3D's debug-mode messages (`Image does not exist`,
+  `Image frame out of range`, `Buffer does not exist`, `Font does not exist`, `Entity does not exist`,
+  `Parent entity does not exist`, `Entity is not a model` and the like, `Texture does not exist`,
+  `Brush does not exist`, `3D Graphics mode not set`, `Array index out of bounds`, `Pixel out of range`), in release
+  mode too. Blitz3D's release builds skip these checks and crash or misbehave instead.
 - **Messages of Bolt's own,** where Blitz3D crashes, hangs or has no message:
   - `Memory access violation`: an image transform (`ScaleImage`, `ResizeImage`, `RotateImage`, `TFormImage`) whose
     result is empty (a zero scale) or too big; a negative `Dim` size; a freed or invalid timer handle.
@@ -102,6 +126,7 @@ Accepted as real Blitz3D accepts them, with the same result (a future `--strict`
   - `Timer frequency must be positive`: `CreateTimer` with 0 or less.
   - `Too many objects of one Type (no room left in the list's order)`: an extreme number of `Insert` operations.
   - `This command needs a window`: a graphics command run on a host without a window (tests and tools only).
+  - `Surface does not exist`: a bad surface handle (Blitz3D does not check surfaces).
   - `ExecFile is not supported`.
   - `Stack overflow!` (Blitz3D's own text) for runaway recursion or more than a million pending `Gosub`s, where Blitz3D
     crashes.
@@ -111,9 +136,10 @@ Accepted as real Blitz3D accepts them, with the same result (a future `--strict`
 
 ## Not implemented
 
-3D (`Graphics3D` and the entity, mesh, camera and texture commands), audio, networking, movies (`OpenMovie` and the
-others), `CallDLL` and DirectInput switches. Programs that use them still compile; they stop with
-`Command 'CreateCamera' is not implemented yet` (with the command's name) at the first such call.
+Most 3D commands (milestone 2 brings them in; models loaded from files, animation, collisions and picking, terrain,
+sprites, planes, mirrors and 3D sound come later: [`reports/m2-command-scope.md`](reports/m2-command-scope.md)), audio,
+networking, movies (`OpenMovie` and the others), `CallDLL` and DirectInput switches. Programs that use them still
+compile; they stop with `Command 'LoadMesh' is not implemented yet` (with the command's name) at the first such call.
 `bolt check program.bb` lists them in advance. The full list is in
 [`reports/command-coverage.md`](reports/command-coverage.md).
 

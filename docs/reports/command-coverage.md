@@ -3,8 +3,8 @@
 Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`.
 
 - Commands in the runtime table: 536
-- Implemented: 240
-- Commands used by at least one bundled program: 347, of which implemented: 138
+- Implemented: 260
+- Commands used by at least one bundled program: 347, of which implemented: 153
 
 ## By category
 
@@ -13,21 +13,20 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 
 | Category | Commands | Implemented | Missing |
 |---|---:|---:|---:|
-| Language runtime and 2D | 251 | 240 | 11 |
-| 3D | 234 | 0 | 234 |
+| Language runtime and 2D | 251 | 241 | 10 |
+| 3D | 234 | 19 | 215 |
 | Audio | 17 | 0 | 17 |
 | Networking | 34 | 0 | 34 |
 
 ## Missing outside 3D, audio and networking
 
-11 commands (Graphics3D is declared in bbgraphics.cpp but opens a 3D display):
+10 commands:
 
 - CallDLL (bbbank.cpp, used by 0 programs)
 - CloseMovie (bbgraphics.cpp, used by 0 programs)
 - DirectInputEnabled (bbinput.cpp, used by 0 programs)
 - DrawMovie (bbgraphics.cpp, used by 0 programs)
 - EnableDirectInput (bbinput.cpp, used by 0 programs)
-- Graphics3D (bbgraphics.cpp, used by 291 programs)
 - MovieHeight (bbgraphics.cpp, used by 0 programs)
 - MoviePlaying (bbgraphics.cpp, used by 0 programs)
 - MovieWidth (bbgraphics.cpp, used by 0 programs)
@@ -39,25 +38,25 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | Command | Module | Implemented | Programs using it |
 |---|---|---|---:|
 | End | bbruntime.cpp | yes | 295 |
-| Graphics3D | bbgraphics.cpp | no | 291 |
+| Graphics3D | bbgraphics.cpp | yes | 291 |
 | Flip | bbgraphics.cpp | yes | 289 |
-| CreateCamera | bbblitz3d.cpp | no | 280 |
-| RenderWorld | bbblitz3d.cpp | no | 280 |
+| CreateCamera | bbblitz3d.cpp | yes | 280 |
+| RenderWorld | bbblitz3d.cpp | yes | 280 |
 | BackBuffer | bbgraphics.cpp | yes | 269 |
 | SetBuffer | bbgraphics.cpp | yes | 268 |
-| PositionEntity | bbblitz3d.cpp | no | 259 |
-| CreateLight | bbblitz3d.cpp | no | 255 |
+| PositionEntity | bbblitz3d.cpp | yes | 259 |
+| CreateLight | bbblitz3d.cpp | yes | 255 |
 | KeyDown | bbinput.cpp | yes | 255 |
 | Text | bbgraphics.cpp | yes | 148 |
-| TurnEntity | bbblitz3d.cpp | no | 134 |
+| TurnEntity | bbblitz3d.cpp | yes | 134 |
 | RotateEntity | bbblitz3d.cpp | no | 120 |
 | EntityTexture | bbblitz3d.cpp | no | 109 |
 | CreateCone | bbblitz3d.cpp | no | 108 |
 | LoadTexture | bbblitz3d.cpp | no | 103 |
 | MoveEntity | bbblitz3d.cpp | no | 102 |
 | KeyHit | bbinput.cpp | yes | 95 |
-| UpdateWorld | bbblitz3d.cpp | no | 85 |
-| CreateCube | bbblitz3d.cpp | no | 66 |
+| UpdateWorld | bbblitz3d.cpp | yes | 85 |
+| CreateCube | bbblitz3d.cpp | yes | 66 |
 | ScaleEntity | bbblitz3d.cpp | no | 57 |
 | CreateSphere | bbblitz3d.cpp | no | 54 |
 | Color | bbgraphics.cpp | yes | 50 |
@@ -75,8 +74,8 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | EntityY | bbblitz3d.cpp | no | 39 |
 | Windowed3D | bbgraphics.cpp | yes | 39 |
 | EntityAlpha | bbblitz3d.cpp | no | 38 |
-| EntityColor | bbblitz3d.cpp | no | 38 |
-| AmbientLight | bbblitz3d.cpp | no | 36 |
+| EntityColor | bbblitz3d.cpp | yes | 38 |
+| AmbientLight | bbblitz3d.cpp | yes | 36 |
 | ScaleTexture | bbblitz3d.cpp | no | 36 |
 | Cls | bbgraphics.cpp | yes | 35 |
 | CopyEntity | bbblitz3d.cpp | no | 35 |
@@ -138,7 +137,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | PickedX | bbblitz3d.cpp | no | 16 |
 | PickedY | bbblitz3d.cpp | no | 16 |
 | PickedZ | bbblitz3d.cpp | no | 16 |
-| WireFrame | bbblitz3d.cpp | no | 16 |
+| WireFrame | bbblitz3d.cpp | yes | 16 |
 | CountSurfaces | bbblitz3d.cpp | no | 15 |
 | TerrainDetail | bbblitz3d.cpp | no | 15 |
 | TextureBuffer | bbblitz3d.cpp | no | 15 |
@@ -179,7 +178,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | LightRange | bbblitz3d.cpp | no | 10 |
 | LoadSound | bbaudio.cpp | no | 10 |
 | RotateSprite | bbblitz3d.cpp | no | 10 |
-| CaptureWorld | bbblitz3d.cpp | no | 9 |
+| CaptureWorld | bbblitz3d.cpp | yes | 9 |
 | CreateSprite | bbblitz3d.cpp | no | 9 |
 | EntityCollided | bbblitz3d.cpp | no | 9 |
 | FreeTexture | bbblitz3d.cpp | no | 9 |
@@ -230,7 +229,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | CountTriangles | bbblitz3d.cpp | no | 5 |
 | EntityInView | bbblitz3d.cpp | no | 5 |
 | FreeBrush | bbblitz3d.cpp | no | 5 |
-| HWMultiTex | bbblitz3d.cpp | no | 5 |
+| HWMultiTex | bbblitz3d.cpp | yes | 5 |
 | LightConeAngles | bbblitz3d.cpp | no | 5 |
 | Load3DSound | bbaudio.cpp | no | 5 |
 | TFormedY | bbblitz3d.cpp | no | 5 |
@@ -298,7 +297,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | AnimLength | bbblitz3d.cpp | no | 2 |
 | AnimSeq | bbblitz3d.cpp | no | 2 |
 | AnimTime | bbblitz3d.cpp | no | 2 |
-| AntiAlias | bbblitz3d.cpp | no | 2 |
+| AntiAlias | bbblitz3d.cpp | yes | 2 |
 | ChannelPlaying | bbaudio.cpp | no | 2 |
 | ClearCollisions | bbblitz3d.cpp | no | 2 |
 | ClearSurface | bbblitz3d.cpp | no | 2 |
@@ -307,7 +306,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | CollisionZ | bbblitz3d.cpp | no | 2 |
 | ColorRed | bbgraphics.cpp | yes | 2 |
 | CreateTimer | bbruntime.cpp | yes | 2 |
-| Dither | bbblitz3d.cpp | no | 2 |
+| Dither | bbblitz3d.cpp | yes | 2 |
 | EntityAutoFade | bbblitz3d.cpp | no | 2 |
 | EntityBox | bbblitz3d.cpp | no | 2 |
 | Eof | bbstream.cpp | yes | 2 |
@@ -402,7 +401,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | CameraProjMode | bbblitz3d.cpp | no | 0 |
 | Ceil | bbmath.cpp | yes | 0 |
 | ChannelPan | bbaudio.cpp | no | 0 |
-| ClearWorld | bbblitz3d.cpp | no | 0 |
+| ClearWorld | bbblitz3d.cpp | yes | 0 |
 | CloseMovie | bbgraphics.cpp | no | 0 |
 | CloseTCPServer | bbsockets.cpp | no | 0 |
 | CloseTCPStream | bbsockets.cpp | no | 0 |
@@ -459,14 +458,14 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | GetMouse | bbinput.cpp | yes | 0 |
 | GetParent | bbblitz3d.cpp | no | 0 |
 | GetSurfaceBrush | bbblitz3d.cpp | no | 0 |
-| GfxDriverCaps3D | bbblitz3d.cpp | no | 0 |
+| GfxDriverCaps3D | bbblitz3d.cpp | yes | 0 |
 | GraphicsBuffer | bbgraphics.cpp | yes | 0 |
 | GraphicsLost | bbgraphics.cpp | yes | 0 |
 | HandleImage | bbgraphics.cpp | yes | 0 |
 | Hex | bbstring.cpp | yes | 0 |
 | HostIP | bbsockets.cpp | no | 0 |
 | HostNetGame | multiplay.cpp | no | 0 |
-| HWTexUnits | bbblitz3d.cpp | no | 0 |
+| HWTexUnits | bbblitz3d.cpp | yes | 0 |
 | ImageRectCollide | bbgraphics.cpp | yes | 0 |
 | ImageRectOverlap | bbgraphics.cpp | yes | 0 |
 | ImagesCollide | bbgraphics.cpp | yes | 0 |
@@ -553,7 +552,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | TFormFilter | bbgraphics.cpp | yes | 0 |
 | TFormImage | bbgraphics.cpp | yes | 0 |
 | TotalVidMem | bbgraphics.cpp | yes | 0 |
-| TrisRendered | bbblitz3d.cpp | no | 0 |
+| TrisRendered | bbblitz3d.cpp | yes | 0 |
 | UDPMsgIP | bbsockets.cpp | no | 0 |
 | UDPMsgPort | bbsockets.cpp | no | 0 |
 | UDPStreamIP | bbsockets.cpp | no | 0 |
@@ -566,7 +565,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | Viewport | bbgraphics.cpp | yes | 0 |
 | WaitJoy | bbinput.cpp | yes | 0 |
 | WaitMouse | bbinput.cpp | yes | 0 |
-| WBuffer | bbblitz3d.cpp | no | 0 |
+| WBuffer | bbblitz3d.cpp | yes | 0 |
 | Write | bbgraphics.cpp | yes | 0 |
 | WriteByte | bbstream.cpp | yes | 0 |
 | WriteBytes | bbbank.cpp | yes | 0 |

@@ -58,7 +58,7 @@ public sealed partial class BlitzGraphics
         var surface = Display.Surface;
         int w = surface.Width, h = surface.Height;
         surface.PrepareGpuDraw();
-        scrollSpare ??= RenderTarget.Create(w, h);
+        scrollSpare ??= RenderTarget.Create(w, h, surface.HasDepth);   // it becomes the display's target
         var f = host.FrameFor(scrollSpare);
         f.Blend = BlendMode.None;
         if (dy < h)

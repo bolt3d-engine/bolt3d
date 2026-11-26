@@ -77,11 +77,18 @@ public sealed partial class BlitzGraphics : IDisposable
     /// changed frame. A new display is dirty.</summary>
     internal bool IsDirty => Display.Surface.Version != presentedVersion;
 
-    /// <summary>Graphics, EndGraphics and the start of the run: frees every image and font of the run, (re)opens the
-    /// display at <paramref name="width"/> x <paramref name="height"/> and resets colours, gamma and the buffer
-    /// (bbruntime graphics()).</summary>
-    internal void Open(int width, int height)
+    /// <summary>Called first when the display is reopened (Graphics, Graphics3D, EndGraphics) or freed at the end of the
+    /// run, while it still exists: what depends on it (the 3D world, Blitz3DState) is freed here, as freeGraphics() calls
+    /// blitz3d_close().</summary>
+    internal event Action? DisplayClosing;
+
+    /// <summary>Graphics, Graphics3D, EndGraphics and the start of the run: frees every image and font of the run,
+    /// (re)opens the display at <paramref name="width"/> x <paramref name="height"/> and resets colours, gamma and the
+    /// buffer (bbruntime graphics()). With <paramref name="threeD"/> (Graphics3D) the display surface has a depth buffer
+    /// and the back buffer is made current, as GRAPHICS_3D does; otherwise the front buffer.</summary>
+    internal void Open(int width, int height, bool threeD = false)
     {
+        DisplayClosing?.Invoke();
         host.EndFrame();
         FreeOwned();
         FreeScratch();
@@ -94,7 +101,7 @@ public sealed partial class BlitzGraphics : IDisposable
             Display = Back = null!;
         }
         host.OpenWindow(width, height);
-        Display = CreateCanvas(width, height);
+        Display = CreateCanvas(width, height, threeD);
         Back = new BlitzCanvas(Display.Surface, ownsSurface: false);
         FrontHandle = runtime.Handles.Add(Display);
         BackHandle = runtime.Handles.Add(Back);
@@ -103,14 +110,15 @@ public sealed partial class BlitzGraphics : IDisposable
         ClsColor = 0;
         Color = unchecked((int)0xFFFFFFFF);
         font = null;   // the default font, made when first needed
-        SetBuffer(FrontHandle);
+        SetBuffer(threeD ? BackHandle : FrontHandle);
         presentedVersion = Display.Surface.Version - 1;   // nothing of the new display was presented yet
     }
 
-    /// <summary>A new canvas cleared to opaque black (the colour a new gxCanvas is cleared to).</summary>
-    internal BlitzCanvas CreateCanvas(int width, int height)
+    /// <summary>A new canvas cleared to opaque black (the colour a new gxCanvas is cleared to); with
+    /// <paramref name="depth"/> its target has a depth buffer.</summary>
+    internal BlitzCanvas CreateCanvas(int width, int height, bool depth = false)
     {
-        var canvas = new BlitzCanvas(width, height, FlushDrawing);
+        var canvas = new BlitzCanvas(width, height, FlushDrawing, depth);
         try
         {
             host.FrameFor(canvas.Target).Clear(Bolt.Color.Black);
@@ -209,6 +217,7 @@ public sealed partial class BlitzGraphics : IDisposable
         if (disposed)
             return;
         disposed = true;
+        DisplayClosing?.Invoke();
         host.EndFrame();
         FreeOwned();
         FreeScratch();

@@ -15,8 +15,22 @@ public class CliArgumentsTests
         Assert.False(a.Release);
         Assert.False(a.NoWait);
         Assert.Null(a.Refresh);
+        Assert.False(a.NoCompat3D);
+        Assert.False(a.PixelLighting);
         Assert.Equal("", a.CommandLine);
         Assert.Null(a.Error);
+    }
+
+    [Fact]
+    public void The_3D_options_of_run_are_parsed_anywhere_before_the_double_dash()
+    {
+        var a = Parse("run", "--no-compat-3d", "game.bb", "--pixel-lighting");
+        Assert.True(a.NoCompat3D);
+        Assert.True(a.PixelLighting);
+        Assert.Null(a.Error);
+        var b = Parse("run", "game.bb", "--", "--pixel-lighting");
+        Assert.False(b.PixelLighting);
+        Assert.Equal("--pixel-lighting", b.CommandLine);
     }
 
     [Fact]
@@ -110,6 +124,8 @@ public class CliArgumentsTests
     [InlineData("run", "a.bb", "b.bb")]                  // two files
     [InlineData("run", "a.bb", "--frobnicate")]          // unknown option
     [InlineData("check", "a.bb", "--no-wait")]           // an option of run only
+    [InlineData("check", "a.bb", "--no-compat-3d")]      // an option of run only
+    [InlineData("check", "a.bb", "--pixel-lighting")]    // an option of run only
     [InlineData("check")]
     public void Bad_usage_is_an_error_with_a_message(params string[] args)
     {

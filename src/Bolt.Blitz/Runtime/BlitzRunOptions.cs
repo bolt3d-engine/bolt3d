@@ -20,6 +20,15 @@ public sealed class BlitzRunOptions
     public int RefreshRate { get; set; } = 60;
     public string? WorkingDirectory { get; set; }
 
+    /// <summary>3D compatibility with Blitz3D (default on; <c>bolt run --no-compat-3d</c> turns it off): textures are
+    /// stretched up to power-of-two sizes, as Blitz3D does, and at most 8 lights (the first 8) light the world. Off:
+    /// textures keep their size and up to 32 lights count. Read when Graphics3D opens the world.</summary>
+    public bool Compatibility3D { get; set; } = true;
+
+    /// <summary>Lighting computed per pixel instead of per vertex (Blitz3D's way, the default), with the same formulas
+    /// (<c>bolt run --pixel-lighting</c>). Read when Graphics3D opens the world.</summary>
+    public bool PixelLighting { get; set; }
+
     /// <summary>Called when a program compiled in debug mode pauses (Stop, <see cref="BlitzRuntime.RequestPause"/>,
     /// stepping). Null: Stop and pause requests do nothing. Ignored in release mode.</summary>
     public IBlitzDebugger? Debugger { get; set; }

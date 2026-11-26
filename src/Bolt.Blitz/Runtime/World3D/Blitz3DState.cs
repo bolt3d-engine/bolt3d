@@ -1,0 +1,277 @@
+using System.Numerics;
+using Bolt.World;
+using Scene = Bolt.World.World;
+
+namespace Bolt.Blitz;
+
+/// <summary>The 3D state of one run (the globals of bbblitz3d.cpp): the world that Graphics3D opens, the 3D handle kinds
+/// (entities, surfaces, textures, brushes) in the run's <see cref="HandleTable"/>, the count TrisRendered reports and the
+/// debug warnings already written. Get it with <see cref="Of"/>.
+///
+/// Every 3D command resolves its arguments here, with the always-on checks and Blitz3D's debug-mode messages
+/// (bbblitz3d.cpp debug3d, debugEntity, debugParent, debugModel, debugCamera, debugLight, debugTexture, debugBrush):
+/// <see cref="World"/> ("3D Graphics mode not set"), <see cref="Entity(int)"/> ("Entity does not exist"),
+/// <see cref="Parent"/>, <see cref="Model"/>, <see cref="Camera"/>, <see cref="Light"/>, <see cref="Texture"/>,
+/// <see cref="Brush"/>, <see cref="Surface"/>. Objects get their handles from <see cref="HandleOf(Entity)"/>,
+/// <see cref="HandleOf(Bolt.World.Surface)"/> (the same object always has the same handle) and <see cref="Add(WorldTexture)"/> /
+/// <see cref="Add(Bolt.World.Brush)"/> (each texture or brush object is one handle). Graphics, Graphics3D, EndGraphics and the end
+/// of the run free the world and forget every 3D handle (freeGraphics calls blitz3d_close, which clears the world).</summary>
+internal sealed class Blitz3DState : IDisposable
+{
+    /// <summary>Blitz3D's ctof: a 0..255 colour channel times this is the 0..1 value the world layer keeps.</summary>
+    internal const float ColorScale = 1.0f / 255.0f;
+
+    BlitzRuntime? runtime;
+    Scene? world;
+    bool listening;
+    readonly Dictionary<object, int> handleOf = new(ReferenceEqualityComparer.Instance);   // entities and surfaces
+    readonly HashSet<int> handles = new();                                                   // every 3D handle issued
+    readonly HashSet<string> warned = new(StringComparer.Ordinal);
+
+    /// <summary>The run's 3D state.</summary>
+    internal static Blitz3DState Of(BlitzRuntime runtime)
+    {
+        var state = runtime.State<Blitz3DState>();
+        state.runtime ??= runtime;
+        return state;
+    }
+
+    BlitzRuntime Runtime => runtime ?? throw new InvalidOperationException("Blitz3DState is used through Blitz3DState.Of.");
+
+    HandleTable Handles => Runtime.Handles;
+
+    /// <summary>The run's world, while Graphics3D is in effect; otherwise "3D Graphics mode not set" (debug3d), in both
+    /// modes (real Blitz3D's release build crashes or goes on by accident).</summary>
+    internal Scene World => world ?? throw new BlitzRuntimeException("3D Graphics mode not set");
+
+    /// <summary>Whether Graphics3D is in effect.</summary>
+    internal bool IsOpen => world is not null;
+
+    /// <summary>TrisRendered: the triangles of the last RenderWorld. A static of bbblitz3d.cpp: Graphics and Graphics3D
+    /// keep it (confirmed on Blitz3D 1.98).</summary>
+    internal int TrisRendered { get; set; }
+
+    /// <summary>blitz3d_open, after Graphics3D opened the display: a new world with the run's 3D options (at most 8
+    /// lights in compatibility mode, else 32; per-pixel lighting when asked for).</summary>
+    internal void Open()
+    {
+        Close();
+        if (!listening)
+        {
+            Runtime.Graphics.DisplayClosing += Close;
+            listening = true;
+        }
+        var options = Runtime.Options;
+        world = new Scene
+        {
+            MaxLights = options.Compatibility3D ? 8 : 32,
+            Lighting = options.PixelLighting ? LightingMode.PerPixel : LightingMode.PerVertex,
+        };
+    }
+
+    /// <summary>blitz3d_close: clears the world (every entity, brush and texture), frees its GPU objects and forgets every
+    /// 3D handle. Nothing happens when no world is open.</summary>
+    internal void Close()
+    {
+        if (world is not { } closing)
+            return;
+        try
+        {
+            ClearWorld(entities: true, brushes: true, textures: true);
+            closing.Dispose();
+        }
+        finally
+        {
+            world = null;
+            foreach (var handle in handles)
+                Handles.Remove(handle);
+            handles.Clear();
+            handleOf.Clear();
+        }
+    }
+
+    public void Dispose() => Close();
+
+    /// <summary>ClearWorld: frees every entity, brush and texture as asked (bbClearWorld, which has no 3D-mode check: with
+    /// no world there is nothing to free). Their handles are forgotten; surfaces go with the entities.</summary>
+    internal void ClearWorld(bool entities, bool brushes, bool textures)
+    {
+        if (world is null)
+            return;
+        Runtime.Graphics.PrepareToFree();   // the open frame may still hold drawing that uses these GPU objects
+        if (entities)
+        {
+            try
+            {
+                world.Clear();
+            }
+            finally
+            {
+                ForgetWhere(item => item is Bolt.World.Entity or Bolt.World.Surface);
+            }
+        }
+        if (brushes)
+            FreeAll<Bolt.World.Brush>(b => { if (!b.IsFreed) b.Free(); });
+        if (textures)
+            FreeAll<WorldTexture>(t => t.Free());
+    }
+
+    void FreeAll<T>(Action<T> free) where T : class
+    {
+        foreach (var handle in handles.Order().ToList())
+        {
+            if (!Handles.TryGet<T>(handle, out var item))
+                continue;
+            Forget(handle);
+            free(item);
+        }
+    }
+
+    void ForgetWhere(Func<object, bool> match)
+    {
+        foreach (var handle in handles.ToList())
+            if (Handles.TryGet<object>(handle, out var item) && match(item))
+                Forget(handle);
+    }
+
+    // ----- handles -----
+
+    /// <summary>The handle of <paramref name="item"/>, given on first use and the same afterwards; 0 for null.</summary>
+    int HandleOfObject(object? item)
+    {
+        if (item is null)
+            return 0;
+        if (handleOf.TryGetValue(item, out var handle))
+            return handle;
+        handle = Handles.Add(item);
+        handles.Add(handle);
+        handleOf.Add(item, handle);
+        return handle;
+    }
+
+    /// <summary>The handle of an entity (what Create… and GetParent return); 0 for null.</summary>
+    internal int HandleOf(Entity? entity) => HandleOfObject(entity);
+
+    /// <summary>The handle of a surface (CreateSurface, GetSurface); 0 for null.</summary>
+    internal int HandleOf(Bolt.World.Surface? surface) => HandleOfObject(surface);
+
+    /// <summary>A new handle for a texture object (each WorldTexture is one handle: <see cref="WorldTexture.Share"/> makes
+    /// another object for another handle).</summary>
+    internal int Add(WorldTexture texture) => HandleOfObject(texture);
+
+    /// <summary>A new handle for a brush object.</summary>
+    internal int Add(Bolt.World.Brush brush) => HandleOfObject(brush);
+
+    /// <summary>Forgets a 3D handle (after FreeTexture, FreeBrush, or an entity freed): using it again raises the kind's
+    /// "does not exist". The object itself is not freed here.</summary>
+    internal void Forget(int handle)
+    {
+        if (!handles.Remove(handle))
+            return;
+        if (Handles.TryGet<object>(handle, out var item))
+            handleOf.Remove(item);
+        Handles.Remove(handle);
+    }
+
+    /// <summary>Frees an entity and its descendants (FreeEntity) and forgets their handles.</summary>
+    internal void FreeEntity(Entity entity)
+    {
+        var tree = new List<Entity>();
+        Collect(entity, tree);
+        Runtime.Graphics.PrepareToFree();
+        try
+        {
+            entity.Free();
+        }
+        finally
+        {
+            foreach (var e in tree)
+                if (handleOf.TryGetValue(e, out var handle))
+                    Forget(handle);
+        }
+
+        static void Collect(Entity e, List<Entity> into)
+        {
+            into.Add(e);
+            foreach (var child in e.Children)
+                Collect(child, into);
+        }
+    }
+
+    /// <summary>The entity of a handle, or "Entity does not exist" (debugEntity; it does not check the 3D mode first).</summary>
+    internal Entity Entity(int handle)
+    {
+        if (Handles.TryGet<Entity>(handle, out var entity))
+        {
+            if (!entity.IsFreed)
+                return entity;
+            Forget(handle);   // freed with an ancestor some other way
+        }
+        throw new BlitzRuntimeException("Entity does not exist");
+    }
+
+    /// <summary>The entity of a handle as <typeparamref name="T"/>: "Entity does not exist" first, then
+    /// <paramref name="notKind"/> (for example "Entity is not a camera").</summary>
+    internal T Entity<T>(int handle, string notKind) where T : Entity =>
+        Entity(handle) as T ?? throw new BlitzRuntimeException(notKind);
+
+    /// <summary>A model (debugModel): "Entity is not a model".</summary>
+    internal Model Model(int handle) => Entity<Model>(handle, "Entity is not a model");
+
+    /// <summary>A mesh (debugMesh): "Entity is not a mesh". Every model of the world layer is a mesh.</summary>
+    internal Model Mesh(int handle) => Entity<Model>(handle, "Entity is not a mesh");
+
+    /// <summary>A camera (debugCamera): "Entity is not a camera".</summary>
+    internal CameraEntity Camera(int handle) => Entity<CameraEntity>(handle, "Entity is not a camera");
+
+    /// <summary>A light (debugLight): "Entity is not a light".</summary>
+    internal LightEntity Light(int handle) => Entity<LightEntity>(handle, "Entity is not a light");
+
+    /// <summary>The parent argument of a Create… command (debugParent): the 3D mode is checked first, then 0 is no parent
+    /// and anything else must be an entity ("Parent entity does not exist").</summary>
+    internal Entity? Parent(int handle)
+    {
+        _ = World;
+        if (handle == 0)
+            return null;
+        if (Handles.TryGet<Entity>(handle, out var entity) && !entity.IsFreed)
+            return entity;
+        throw new BlitzRuntimeException("Parent entity does not exist");
+    }
+
+    /// <summary>The surface of a handle, or "Surface does not exist" (Blitz3D has no check for surfaces; Bolt's always-on
+    /// check uses this text).</summary>
+    internal Bolt.World.Surface Surface(int handle) =>
+        Handles.Get<Bolt.World.Surface>(handle, "Surface does not exist");
+
+    /// <summary>The texture of a handle, or "Texture does not exist" (debugTexture).</summary>
+    internal WorldTexture Texture(int handle) =>
+        Handles.TryGet<WorldTexture>(handle, out var texture) && !texture.IsFreed
+            ? texture
+            : throw new BlitzRuntimeException("Texture does not exist");
+
+    /// <summary>The brush of a handle, or "Brush does not exist" (debugBrush).</summary>
+    internal Bolt.World.Brush Brush(int handle) =>
+        Handles.TryGet<Bolt.World.Brush>(handle, out var brush) && !brush.IsFreed
+            ? brush
+            : throw new BlitzRuntimeException("Brush does not exist");
+
+    /// <summary>Three 0..255 colour channels as the 0..1 vector the world layer keeps (r*ctof, g*ctof, b*ctof).</summary>
+    internal static Vector3 Rgb(float red, float green, float blue) =>
+        new(red * ColorScale, green * ColorScale, blue * ColorScale);
+
+    // ----- debug warnings -----
+
+    /// <summary>The owner's ruling for commands kept but doing nothing (HWMultiTex, Dither, WBuffer, a cube-map flag):
+    /// "&lt;Command&gt; has no effect in Bolt" to the debug log, once per command per run, in debug mode only.</summary>
+    internal void WarnNoEffect(string command) => WarnOnce(command, $"{command} has no effect in Bolt");
+
+    /// <summary>Writes <paramref name="text"/> to the debug log the first time <paramref name="key"/> is warned about in
+    /// this run, and only when the program runs in debug mode (for example "&lt;Command&gt; produced NaN: &lt;why&gt;"
+    /// with the command's name as the key).</summary>
+    internal void WarnOnce(string key, string text)
+    {
+        if (Runtime.Debug && warned.Add(key))
+            Runtime.Host.DebugLog(text);
+    }
+}

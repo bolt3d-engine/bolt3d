@@ -20,8 +20,14 @@ public sealed class BlitzRuntime : IDisposable
     {
         Host = host;
         Options = options;
+        Debug = options.Debug;
         Handles = State<HandleTable>();
     }
+
+    /// <summary>Whether the running program was compiled in debug mode (<see cref="BlitzProgram.Run"/> sets it from the
+    /// compiled program; until then the options' <see cref="BlitzRunOptions.Debug"/>). Debug-only output, such as the
+    /// "no effect" warnings, looks here.</summary>
+    internal bool Debug { get; set; }
 
     public IBlitzHost Host { get; }
     public BlitzRunOptions Options { get; }

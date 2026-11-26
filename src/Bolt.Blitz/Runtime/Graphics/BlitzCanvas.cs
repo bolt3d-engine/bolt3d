@@ -12,9 +12,9 @@ internal sealed class BlitzCanvas : IDisposable
 
     /// <summary>A canvas over a new surface of its own; its pixels are undefined until cleared
     /// (<see cref="BlitzGraphics.CreateCanvas"/> clears them). <paramref name="beforeUpload"/>: see
-    /// <see cref="BlitzSurface"/>.</summary>
-    internal BlitzCanvas(int width, int height, Action beforeUpload)
-        : this(new BlitzSurface(width, height, beforeUpload), ownsSurface: true)
+    /// <see cref="BlitzSurface"/>; <paramref name="depth"/>: the surface's target has a depth buffer.</summary>
+    internal BlitzCanvas(int width, int height, Action beforeUpload, bool depth = false)
+        : this(new BlitzSurface(width, height, beforeUpload, depth), ownsSurface: true)
     {
     }
 
