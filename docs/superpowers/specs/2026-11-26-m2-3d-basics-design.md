@@ -19,11 +19,17 @@ calls onto them.
    `start.bb` (a 2D mode picker that then calls `Graphics3D`), which must
    work too; `multicam` calls `Graphics3D` itself.
 2. Every 3D command in the groups listed under "Commands" exists.
-3. **Same maths, near-match pictures (decided).** Everything a program can
-   read back (positions, angles, sizes, transformed points, projected
-   coordinates) equals real Blitz3D's value as Blitz prints it. Lighting,
-   fog, blending and draw order follow Blitz3D's formulas. Screenshots are
-   compared with real Blitz3D under the tolerance defined below.
+3. **Blitz3D's scene model on a sensible modern renderer (decided,
+   2026-11-26).** This is not DirectX 7 re-implemented. Lighting and
+   texturing are computed on the GPU with Blitz3D's formulas where they
+   make sense; pictures may differ from real Blitz3D and are judged by
+   eye. Behaviour that is obsolete, hard to imitate or better replaced is
+   replaced or dropped; an old command that no longer does anything is
+   kept, does nothing, and writes a debug warning.
+   **Numbers stay exact (decided).** Everything a program can read back
+   (positions, angles, sizes, transformed points, projected coordinates,
+   texture sizes) equals real Blitz3D's value as Blitz prints it, because
+   old programs build their logic on them.
 4. The engine has a public mesh layer and a public world layer, each with a
    C# sample, documented in the README in the existing style.
 5. Programs that need a command outside this milestone still compile and
@@ -44,9 +50,8 @@ textures; speed work beyond the naive path.
 - No hard performance limits and no batching or instancing work
   **(decided earlier for 2D; applied here as my call)**: one draw call per
   surface, with draw calls and frame time measured and written down.
-- No imitation of driver accidents. Where real Blitz3D's picture depends on
-  the graphics driver (for example table fog against vertex fog), we match
-  what the owner's machine shows and record it in
+- No chasing of pixel equality with real Blitz3D, and no imitation of
+  driver behaviour. Visible departures are listed in
   `docs/blitz-differences.md`.
 
 ## Constraints
@@ -78,9 +83,11 @@ transforms differ in printed digits. `System.Numerics` types remain the
 public surface; the ported maths is internal to the world layer.
 
 **Checking pictures.**
-(a) The test program calls `SaveBuffer` itself on both sides; a comparer
-masks triangle edges and applies a tolerance: chosen.
-(b) Capturing the real window from outside: fragile and intrusive.
+(a) Pass or fail against real Blitz3D with a tolerance: dropped by the
+owner; pictures are allowed to differ.
+(b) Our own recorded pictures as the regression baseline, plus one
+side-by-side review against real Blitz3D at the end of the milestone:
+chosen.
 
 ## Design
 
@@ -115,7 +122,9 @@ Immediate 3D drawing with everything passed explicitly.
   orthographic), near and far range, viewport, fog (off or linear, colour,
   range).
 - `Light`: directional, point or spot; colour; range; inner and outer cone.
-- `SceneSettings`: ambient colour and the lights in effect.
+- `SceneSettings`: ambient colour, the lights in effect, and the lighting
+  mode: **per vertex (default) or per pixel (decided)**. Per pixel uses
+  the same formulas evaluated at each pixel.
 - `frame.DrawMesh(mesh, material, transform, camera, scene)`.
 
 The classic shader reproduces, from `gxruntime/gxscene.cpp` and
@@ -126,12 +135,13 @@ The classic shader reproduces, from `gxruntime/gxscene.cpp` and
   last, so the mesh layer reorders or duplicates vertices for flat
   materials). Diffuse and ambient material colour come from the material colour;
   vertex colour replaces it only with the vertex-colour flag.
-- At most 8 lights; when more are given, the first 8 are used.
+- Lights: in compatibility mode (see below) at most 8, the first 8
+  given; otherwise up to 32 **(my call on the number)**.
 - Point and spot attenuation is `range / distance`. `LightRange` only
   scales this falloff; it never cuts the light off (Blitz3D leaves
   Direct3D's cut-off range at its maximum). Whether the factor is clamped
-  near the light, and what happens at distance 0, is measured on the
-  oracle and matched.
+  near the light, and what happens at distance 0, is looked up on the
+  oracle once and followed.
 - Spot cones: the angles given are full cone angles (Direct3D's theta and
   phi), so the shader works with half of each; falloff 1; defaults inner
   0, outer 90 degrees; clamped to 0..180 with outer at least inner.
@@ -148,8 +158,9 @@ The classic shader reproduces, from `gxruntime/gxscene.cpp` and
 - A surface is transparent when its blend is not replace after Blitz3D's
   rules (`brush.cpp`): an alpha texture without the mask flag, entity
   alpha below 1, or vertex alpha force alpha blending.
-- Linear fog between the fog range. Whether it is evaluated per pixel or
-  per vertex is measured on the owner's real Blitz3D and matched.
+- Linear fog between the fog range, always evaluated per pixel.
+- Textures are filtered with mipmaps always (a request for no mipmaps is
+  ignored) and with anisotropic filtering where the card has it.
 - Projection: `frustum width = near * 2 / zoom`, height by the viewport's
   aspect; depth mapped for OpenGL.
 
@@ -207,16 +218,30 @@ Blitz3D's scene model as ordinary C# objects.
 - `LoadTexture` uses the existing image loading; flags as in Blitz3D
   (colour and mipmap always added for files; alpha from the mean of red,
   green and blue when the file has none; black is transparent when
-  masked). Textures are stretched up to power-of-two sizes exactly as
-  Blitz3D does, since that changes both the picture and what
-  `TextureWidth`, `TextureHeight` and the texture buffer report.
-- Accepted with no effect and listed in the differences document
-  **(my call)**: `HWMultiTex`, `AntiAlias`, `Dither`, `WBuffer`. With
-  `HWMultiTex` off real Blitz3D draws extra layers as separate unlit
-  passes, which changes the picture (`multi_tex` toggles it with Space);
-  we always draw as with it on. `HWTexUnits` answers 8;
-  `GfxDriverCaps3D` answers as a card with cube maps absent. A texture
-  asked for with the cube-map flag is created as a plain texture.
+  masked). In compatibility mode textures are stretched up to
+  power-of-two sizes as Blitz3D does, because `TextureWidth`,
+  `TextureHeight` and the texture buffer's size are numbers programs
+  use; otherwise they keep the file's size.
+- **Compatibility mode (decided: a switch, on by default).** It covers
+  only the two places where the nicer behaviour changes what a program
+  can read or how bright a scene is: power-of-two texture sizes and the
+  8-light limit. It is `BlitzRunOptions.Compatibility3D` and
+  `bolt run --no-compat-3d` **(my call on the names)**; in the engine the
+  same two things are plain settings of the world and of texture loading,
+  off by default for C# users. The maths has no switch: there is one
+  implementation and it is the exact one.
+- **Lighting mode** for Blitz programs: per vertex by default;
+  `BlitzRunOptions.PixelLighting` and `bolt run --pixel-lighting`
+  **(my call)**. A Blitz command to switch it from inside a program comes
+  with the other new commands in Milestone 5.
+- **Kept, doing nothing, with a debug warning**: `HWMultiTex`, `Dither`,
+  `WBuffer`. The warning goes to the debug log once per command per run,
+  in debug mode only, for example `HWMultiTex has no effect in Bolt`.
+  `HWTexUnits` answers 8.
+- **Replaced by something better**: `AntiAlias` turns real multisampling
+  on or off. A texture asked for with the cube-map flag is created as a
+  plain texture until cube maps are done properly in a later milestone
+  (debug warning).
 - Wireframe keeps back-face culling, as Direct3D does: edges of
   triangles facing away are not drawn **(my call on doing it where the
   lines are built)**.
@@ -247,18 +272,15 @@ Out of scope commands keep their "not implemented" stop.
 
 - **Numbers.** Conformance programs print values; the existing oracle
   compares text. They open `Graphics3D 320,240,0,2` on the real side.
-- **Pictures.** The oracle tool gains a mode in which the program ends by
-  `SaveBuffer`-ing its back buffer to a file the tool collects. Reference
-  pictures are recorded only behind `BOLT_RECORD_ORACLE=1` and checked in;
-  normal test runs compare our picture with the recorded one.
-- **The comparer** **(my call on the starting numbers; tuned by ruling and
-  recorded)**: a pixel is an edge pixel if, in the reference, any of its 8
-  neighbours differs from it by more than 16 in a channel. Non-edge pixels
-  must be within 2 per channel for untextured scenes and within 8 for
-  textured ones, for at least 99.5% of them; no more than 2% of the
-  picture may be edge pixels that differ by more than 64. A failing
-  comparison writes both pictures and a difference picture next to the
-  test output.
+- **Pictures.** Our own pictures are the regression baseline: each scene
+  is rendered, compared with a checked-in picture of ours within a small
+  tolerance (for differences between graphics cards), and re-recorded
+  only behind a switch. Real Blitz3D is not part of pass or fail.
+- **The final review.** The oracle tool gains a mode in which a program
+  ends by `SaveBuffer`-ing its back buffer to a file the tool collects.
+  At the end of the milestone every scene and the seven programs are
+  rendered on both sides, in both lighting modes on ours, and put on one
+  side-by-side page for the owner, who decides what needs changing.
 - Scenes: each light type alone and combined, more than 8 lights, range
   and cone falloff, shininess, every effect flag, every entity blend,
   alpha ordering, entity order, each texture blend and flag, texture
@@ -274,7 +296,7 @@ Three tracks can run side by side, then two more in sequence
 1. **Engine**: Draw additions, mesh layer, classic shader, C# sample.
 2. **World**: maths port, entities, models and mesh operations, primitives,
    brushes; headless, no rendering.
-3. **Oracle**: picture mode and the comparer.
+3. **Oracle**: picture mode and the side-by-side page builder.
 4. **World rendering**: `World.Render` on the mesh layer; C# sample.
 5. **Blitz**: commands, `Graphics3D`, texture buffers, picture and number
    conformance, the seven programs, reports, documents.
@@ -283,9 +305,9 @@ Three tracks can run side by side, then two more in sequence
 
 - The seven programs run unchanged through `bolt run`, each with a smoke
   test that scripts the launcher and checks the scene drew.
-- Number conformance and picture comparison pass against real Blitz3D for
-  the scene list above; every remaining difference is in
-  `docs/blitz-differences.md`.
+- Number conformance passes against real Blitz3D; our picture baselines
+  pass; the side-by-side page exists and the owner has looked at it; every
+  known difference is in `docs/blitz-differences.md`.
 - The corpus compile report still shows 325 of 328; the command coverage
   report shows the new counts.
 - A report gives draw calls and frame time for the seven programs and a
