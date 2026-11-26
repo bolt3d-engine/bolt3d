@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Bolt.Audio;
 
 /// <summary>
@@ -39,7 +41,12 @@ public sealed partial class AudioDevice : IDisposable
     {
         _open = open;
         StreamThread = streamThread;
+        Listener = new Listener(this);
     }
+
+    /// <summary>The listener 3D channels are heard with; it exists from the start, at the origin facing +Z (see
+    /// <see cref="Bolt.Audio.Listener"/>).</summary>
+    public Listener Listener { get; }
 
     /// <summary>The device everything plays on.</summary>
     public static AudioDevice Default => s_default;
@@ -126,6 +133,7 @@ public sealed partial class AudioDevice : IDisposable
             }
             _backend = new GuardedBackend(opened ?? new NullAudioBackend(manualClock: _closed));
             _backend.SetMuted(_mute);
+            _backend.SetListener(Listener.ToOpenAl());
             return _backend;
         }
     }
@@ -146,6 +154,44 @@ public sealed partial class AudioDevice : IDisposable
             if (!Guarded.Start(source, sound.Buffer, start)) Release(channel);
             return channel;
         }
+    }
+
+    /// <summary>Starts the sound as a 3D channel at <paramref name="position"/> moving at <paramref name="velocity"/>
+    /// (Blitz3D coordinates, cleaned of non-finite components here). A stereo sound plays its mono mix, made the first
+    /// time and kept with the sound.</summary>
+    internal Channel Play3D(Sound sound, ChannelStart start, Vector3 position, Vector3 velocity)
+    {
+        lock (_gate)
+        {
+            var buffer = _closed ? -1 : MonoBuffer(sound);
+            var source = buffer < 0 ? -1 : AcquireSource();
+            var channel = new Channel(this, sound, source, start, _plays++, is3D: true);
+            if (source < 0) return channel;
+            _owners[source] = channel;
+            var started = Guarded.Start3D(source, buffer, start,
+                Spatial.ToOpenAl(Spatial.Finite(position)), Spatial.ToOpenAl(Spatial.Finite(velocity)));
+            if (!started) Release(channel);
+            return channel;
+        }
+    }
+
+    /// <summary>The buffer a 3D channel of the sound plays: its own when it is mono, else its mono mix (made now if it
+    /// was not yet); -1 when the backend could not make one. Call holding <see cref="_gate"/>.</summary>
+    private int MonoBuffer(Sound sound)
+    {
+        if (sound.ChannelCount == 1) return sound.Buffer;
+        if (sound.MonoBuffer < 0 && sound.Stereo is { } stereo)
+        {
+            sound.MonoBuffer = Guarded.CreateBuffer(stereo.ToMono());
+            if (sound.MonoBuffer >= 0) sound.Stereo = null; // the samples are no longer needed
+        }
+        return sound.MonoBuffer;
+    }
+
+    /// <summary>Hands the listener to the backend, if the device is open. Call holding <see cref="_gate"/>.</summary>
+    internal void PushListener()
+    {
+        if (!_closed) Guarded.SetListener(Listener.ToOpenAl());
     }
 
     internal bool IsPlaying(Channel channel)
@@ -191,6 +237,9 @@ public sealed partial class AudioDevice : IDisposable
             if (_closed) return;
             foreach (var channel in _owners.Values.Where(c => c.Sound == sound).ToList()) Stop(channel);
             Guarded.DeleteBuffer(sound.Buffer);
+            if (sound.MonoBuffer >= 0) Guarded.DeleteBuffer(sound.MonoBuffer);
+            sound.MonoBuffer = -1;
+            sound.Stereo = null;
         }
     }
 

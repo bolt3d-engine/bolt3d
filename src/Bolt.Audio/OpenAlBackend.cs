@@ -1,11 +1,14 @@
+using System.Numerics;
 using Silk.NET.OpenAL;
 
 namespace Bolt.Audio;
 
 /// <summary>
 /// Sound through OpenAL Soft (Silk.NET's binding, the native library loaded at run time). Each source plays one buffer,
-/// or a queue of buffers for streamed music, relative to the listener with no distance attenuation: pan places a mono source on a half circle in front of the
-/// listener, and turns a stereo source's two channels with AL_EXT_STEREO_ANGLES.
+/// or a queue of buffers for streamed music. A 2D source is relative to the listener with no distance attenuation: pan
+/// places a mono source on a half circle in front of the listener, and turns a stereo source's two channels with
+/// AL_EXT_STEREO_ANGLES. A 3D source is placed in the world and heard through the listener under
+/// AL_INVERSE_DISTANCE_CLAMPED (see <see cref="Listener"/> for the mapping from FMOD 3).
 /// </summary>
 internal sealed unsafe class OpenAlBackend : IAudioBackend
 {
@@ -24,6 +27,7 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
     private readonly Dictionary<int, BufferInfo> _buffers = new();
     private readonly List<SourceInfo> _sources = new();
     private bool _disposed;
+    private float _rolloff = 1; // the listener's, given to every 3D source
 
     private sealed class BufferInfo(uint id, int sampleRate, int channels)
     {
@@ -45,6 +49,9 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
 
         /// <summary>The queue of a source playing a stream; null otherwise.</summary>
         public StreamQueue? Stream { get; set; }
+
+        /// <summary>Placed in the world (<see cref="Start3D"/>) rather than relative to the listener.</summary>
+        public bool Is3D { get; set; }
     }
 
     private sealed class StreamQueue
@@ -62,6 +69,7 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
         _device = device;
         _context = context;
         _stereoAngles = al.IsExtensionPresent("AL_EXT_STEREO_ANGLES");
+        al.DistanceModel(DistanceModel.InverseDistanceClamped); // OpenAL's default, set so it is not left to chance
     }
 
     /// <summary>Opens the default output device; null when OpenAL Soft or a device is not there.</summary>
@@ -167,8 +175,66 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
         _al.SetSourceProperty(s.Id, SourceBoolean.Looping, start.Loop);
         _al.SetSourceProperty(s.Id, SourceFloat.Gain, start.Volume);
         ApplyPitch(s, start.Pitch);
+        Make2D(s);
         ApplyPan(s, start.Pan);
         _al.SourcePlay(s.Id);
+    }
+
+    public void Start3D(int source, int buffer, ChannelStart start, Vector3 position, Vector3 velocity)
+    {
+        var s = _sources[source];
+        var info = _buffers[buffer];
+        Reset(s);
+        _al.SetSourceProperty(s.Id, SourceInteger.Buffer, info.Id);
+        s.Buffer = info;
+        _al.SetSourceProperty(s.Id, SourceBoolean.Looping, start.Loop);
+        _al.SetSourceProperty(s.Id, SourceFloat.Gain, start.Volume);
+        ApplyPitch(s, start.Pitch);
+        s.Is3D = true;
+        _al.SetSourceProperty(s.Id, SourceBoolean.SourceRelative, false);
+        _al.SetSourceProperty(s.Id, SourceFloat.ReferenceDistance, Spatial.ReferenceDistance);
+        _al.SetSourceProperty(s.Id, SourceFloat.MaxDistance, Spatial.MaxDistance);
+        _al.SetSourceProperty(s.Id, SourceFloat.RolloffFactor, _rolloff);
+        Place(s, position, velocity);
+        _al.SourcePlay(s.Id);
+    }
+
+    /// <summary>Makes the source relative to the listener, unattenuated and still: a 2D source, placed by pan.</summary>
+    private void Make2D(SourceInfo s)
+    {
+        if (!s.Is3D) return;
+        s.Is3D = false;
+        _al.SetSourceProperty(s.Id, SourceBoolean.SourceRelative, true);
+        _al.SetSourceProperty(s.Id, SourceFloat.RolloffFactor, 0f);
+        _al.SetSourceProperty(s.Id, SourceVector3.Velocity, 0f, 0f, 0f);
+    }
+
+    private void Place(SourceInfo s, Vector3 position, Vector3 velocity)
+    {
+        _al.SetSourceProperty(s.Id, SourceVector3.Position, position.X, position.Y, position.Z);
+        _al.SetSourceProperty(s.Id, SourceVector3.Velocity, velocity.X, velocity.Y, velocity.Z);
+    }
+
+    public void SetPosition(int source, Vector3 position, Vector3 velocity)
+    {
+        var s = _sources[source];
+        if (s.Is3D) Place(s, position, velocity);
+    }
+
+    public void SetListener(AlListener listener)
+    {
+        _al.SetListenerProperty(ListenerVector3.Position, listener.Position.X, listener.Position.Y, listener.Position.Z);
+        _al.SetListenerProperty(ListenerVector3.Velocity, listener.Velocity.X, listener.Velocity.Y, listener.Velocity.Z);
+        var orientation = stackalloc float[]
+        {
+            listener.At.X, listener.At.Y, listener.At.Z, listener.Up.X, listener.Up.Y, listener.Up.Z,
+        };
+        _al.SetListenerProperty(ListenerFloatArray.Orientation, orientation);
+        _al.DopplerFactor(listener.DopplerFactor);
+        _al.SpeedOfSound(listener.SpeedOfSound);
+        _rolloff = listener.Rolloff;
+        foreach (var s in _sources)
+            if (s.Is3D) _al.SetSourceProperty(s.Id, SourceFloat.RolloffFactor, _rolloff);
     }
 
     public void Stop(int source)
@@ -206,6 +272,7 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
         _al.SetSourceProperty(s.Id, SourceBoolean.Looping, false);
         _al.SetSourceProperty(s.Id, SourceFloat.Gain, start.Volume);
         ApplyPitch(s, start.Pitch);
+        Make2D(s);
         ApplyPan(s, start.Pan);
     }
 
@@ -285,7 +352,11 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
 
     public void SetVolume(int source, float volume) => _al.SetSourceProperty(_sources[source].Id, SourceFloat.Gain, volume);
 
-    public void SetPan(int source, float pan) => ApplyPan(_sources[source], pan);
+    public void SetPan(int source, float pan)
+    {
+        var s = _sources[source];
+        if (!s.Is3D) ApplyPan(s, pan);
+    }
 
     public bool IsFinished(int source)
     {

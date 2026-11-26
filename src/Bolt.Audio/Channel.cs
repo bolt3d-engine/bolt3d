@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Bolt.Audio;
 
 /// <summary>
@@ -11,8 +13,9 @@ public sealed class Channel
     private int _pitch;
     private float _volume, _pan;
 
-    internal Channel(AudioDevice device, Sound? sound, int source, ChannelStart start, long order)
+    internal Channel(AudioDevice device, Sound? sound, int source, ChannelStart start, long order, bool is3D = false)
     {
+        Is3D = is3D;
         _device = device;
         Sound = sound;
         Source = source;
@@ -20,8 +23,12 @@ public sealed class Channel
         Order = order;
         _pitch = start.Pitch;
         _volume = start.Volume;
-        _pan = start.Pan;
+        _pan = is3D ? 0 : start.Pan;
     }
+
+    /// <summary>True for a channel from <see cref="Sound.Play3D"/>: placed in the world and heard through the
+    /// <see cref="AudioDevice.Listener"/>, rather than panned between the speakers.</summary>
+    public bool Is3D { get; }
 
     /// <summary>The backend source this channel plays on; -1 once it has finished.</summary>
     internal int Source { get; private set; }
@@ -64,16 +71,31 @@ public sealed class Channel
     /// Position between the speakers from -1 (left) through 0 (centre) to 1 (right); values outside are clamped and NaN
     /// counts as 0. A mono sound is placed at that angle. A stereo sound keeps both its channels audible and turns them
     /// together: at 1 both come from the right, at -1 both from the left (on OpenAL Soft through AL_EXT_STEREO_ANGLES;
-    /// without that extension pan does nothing to stereo sounds).
+    /// without that extension pan does nothing to stereo sounds). A 3D channel (<see cref="Is3D"/>) ignores pan, as
+    /// FMOD 3 does: it is placed by its position, its pan stays 0 and setting it does nothing.
     /// </summary>
     public float Pan
     {
         get => _pan;
         set
         {
+            if (Is3D) return;
             var pan = ClampPan(value);
             if (_device.Control(this, (backend, source) => backend.SetPan(source, pan))) _pan = pan;
         }
+    }
+
+    /// <summary>
+    /// Moves a 3D channel: where its sound comes from and how fast it moves, in units a second (for doppler), in
+    /// Blitz3D's left-handed coordinates; a NaN or infinite component counts as 0. Does nothing to a 2D channel or one
+    /// that has finished. See <see cref="Listener"/> for how position becomes loudness and direction.
+    /// </summary>
+    public void SetPosition(Vector3 position, Vector3 velocity)
+    {
+        if (!Is3D) return;
+        var at = Spatial.ToOpenAl(Spatial.Finite(position));
+        var moving = Spatial.ToOpenAl(Spatial.Finite(velocity));
+        _device.Control(this, (backend, source) => backend.SetPosition(source, at, moving));
     }
 
     /// <summary>Ends the channel at once.</summary>

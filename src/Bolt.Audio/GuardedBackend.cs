@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Bolt.Audio;
 
 /// <summary>
@@ -57,6 +59,15 @@ internal sealed class GuardedBackend(IAudioBackend inner)
     public void EndStream(int source) => Try(() => inner.EndStream(source));
 
     public void SetMuted(bool muted) => Try(() => inner.Muted = muted);
+
+    public void SetListener(AlListener listener) => Try(() => inner.SetListener(listener));
+
+    /// <summary>False when the backend failed to start the source.</summary>
+    public bool Start3D(int source, int buffer, ChannelStart start, Vector3 position, Vector3 velocity) =>
+        Try(() => inner.Start3D(source, buffer, start, position, velocity));
+
+    public void SetPosition(int source, Vector3 position, Vector3 velocity) =>
+        Try(() => inner.SetPosition(source, position, velocity));
 
     public void Dispose() => Try(inner.Dispose);
 

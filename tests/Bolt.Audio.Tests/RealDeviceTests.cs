@@ -62,6 +62,56 @@ public class RealDeviceTests
     }
 
     [AudioDeviceFact]
+    public void A_quiet_400_ms_tone_moves_from_left_to_right_in_3d()
+    {
+        AudioDevice.UseSystemBackend();
+        try
+        {
+            var device = AudioDevice.Default;
+            Assert.True(device.IsAvailable, "OpenAL did not open a device");
+            var backend = Assert.IsType<OpenAlBackend>(device.Backend);
+            // Facing +X so that "right" is -Z: the Z flip and the orientation are both on the path that is heard.
+            device.Listener.Set(new System.Numerics.Vector3(0, 0, 0), System.Numerics.Vector3.Zero,
+                System.Numerics.Vector3.UnitX, System.Numerics.Vector3.UnitY);
+            device.Listener.Rolloff = 1;
+
+            using var sound = Sound.FromPcm(TestAudio.Tone(0.4, 440, peak: 0.1));
+            sound.Volume = 0.6f;
+            var start = new System.Numerics.Vector3(2, 0, 3); // 3 units to the left, 2 ahead
+            var channel = sound.Play3D(start, new System.Numerics.Vector3(0, 0, -15));
+            Assert.True(channel.Is3D);
+
+            var clock = Stopwatch.StartNew();
+            while (channel.IsPlaying && clock.Elapsed < TimeSpan.FromSeconds(2))
+            {
+                var t = (float)Math.Min(clock.Elapsed.TotalSeconds / 0.4, 1);
+                channel.SetPosition(new System.Numerics.Vector3(2, 0, 3 - 6 * t), new System.Numerics.Vector3(0, 0, -15));
+                Thread.Sleep(10);
+            }
+            Assert.False(channel.IsPlaying, "the tone was still playing after 2 s");
+            Assert.InRange(clock.Elapsed.TotalSeconds, 0.3, 1.5);
+            lock (device.Gate) Assert.Equal(Silk.NET.OpenAL.AudioError.NoError, backend.TakeError());
+
+            // A 2D sound on a source that was 3D is relative again; the stereo sound plays in 3D through its mono mix.
+            var mono = TestAudio.Tone(0.05, 440, peak: 0.05);
+            var stereo = new short[mono.Samples.Length * 2];
+            for (var i = 0; i < mono.Samples.Length; i++) stereo[2 * i] = stereo[2 * i + 1] = mono.Samples[i];
+            using var wide = Sound.FromPcm(new PcmAudio(2, mono.SampleRate, stereo));
+            wide.Volume = 0.3f;
+            var flat = wide.Play();
+            var placed = wide.Play3D(new System.Numerics.Vector3(1, 0, 0), System.Numerics.Vector3.Zero);
+            clock.Restart();
+            while ((flat.IsPlaying || placed.IsPlaying) && clock.Elapsed < TimeSpan.FromSeconds(2)) Thread.Sleep(5);
+            Assert.False(placed.IsPlaying);
+            lock (device.Gate) Assert.Equal(Silk.NET.OpenAL.AudioError.NoError, backend.TakeError());
+        }
+        finally
+        {
+            AudioDevice.UseNullBackend();
+        }
+    }
+
+    [AudioDeviceFact]
     public void A_quiet_streamed_tone_plays_for_300_ms_refilled_by_the_device_thread()
     {
         AudioDevice.UseSystemBackend();

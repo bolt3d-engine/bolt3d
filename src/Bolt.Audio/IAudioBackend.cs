@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Bolt.Audio;
 
 /// <summary>How a channel starts: whether it loops, its pitch in hertz (always above 0), volume 0..1 and pan -1..1.</summary>
@@ -60,4 +62,18 @@ internal interface IAudioBackend : IDisposable
 
     /// <summary>Silences everything without stopping anything.</summary>
     bool Muted { set; }
+
+    /// <summary>The listener 3D sources are heard with, already in OpenAL's terms; its rolloff applies to every 3D
+    /// source, those playing included. The distance model is inverse distance, clamped.</summary>
+    void SetListener(AlListener listener);
+
+    /// <summary>Starts a mono buffer from its beginning as a 3D source at <paramref name="position"/> moving at
+    /// <paramref name="velocity"/> (OpenAL coordinates), heard relative to the listener with reference distance
+    /// <see cref="Spatial.ReferenceDistance"/>, maximum distance <see cref="Spatial.MaxDistance"/> and the listener's
+    /// rolloff. <paramref name="start"/>'s pan is not used. A later <see cref="Start"/> or <see cref="StartStream"/> on
+    /// the source makes it a 2D source again (listener-relative, no attenuation, placed by pan).</summary>
+    void Start3D(int source, int buffer, ChannelStart start, Vector3 position, Vector3 velocity);
+
+    /// <summary>Moves a 3D source (OpenAL coordinates); does nothing to a 2D source.</summary>
+    void SetPosition(int source, Vector3 position, Vector3 velocity);
 }

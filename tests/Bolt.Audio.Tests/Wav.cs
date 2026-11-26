@@ -20,9 +20,9 @@ internal sealed class Wav
         return Pcm(channels, rate, 16, data);
     }
 
-    /// <summary>A 16-bit mono file of silence lasting <paramref name="seconds"/>.</summary>
-    public static byte[] Silence(double seconds, int rate = 8000) =>
-        Pcm(1, rate, 16, new byte[(int)Math.Round(seconds * rate) * 2]);
+    /// <summary>A 16-bit file of silence lasting <paramref name="seconds"/>, mono unless told otherwise.</summary>
+    public static byte[] Silence(double seconds, int rate = 8000, int channels = 1) =>
+        Pcm(channels, rate, 16, new byte[(int)Math.Round(seconds * rate) * 2 * channels]);
 
     public Wav Fmt(int tag, int channels, int rate, int bits, byte[]? extra = null)
     {

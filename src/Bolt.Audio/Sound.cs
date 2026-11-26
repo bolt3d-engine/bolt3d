@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Bolt.Audio;
 
 /// <summary>
@@ -20,6 +22,7 @@ public sealed class Sound : IDisposable
         SampleRate = audio.SampleRate;
         ChannelCount = audio.Channels;
         FrameCount = audio.FrameCount;
+        if (audio.Channels == 2) Stereo = audio;
     }
 
     /// <summary>
@@ -87,6 +90,14 @@ public sealed class Sound : IDisposable
 
     internal int Buffer => _buffer;
 
+    /// <summary>A stereo sound's samples, kept until its mono mix for 3D play is made; null for a mono sound. Used under
+    /// the device's lock.</summary>
+    internal PcmAudio? Stereo { get; set; }
+
+    /// <summary>A stereo sound's mono mix for 3D play, made the first time it plays in 3D; -1 until then. Used under the
+    /// device's lock.</summary>
+    internal int MonoBuffer { get; set; } = -1;
+
     /// <summary>Whether new channels play the sound over and over until stopped. False to begin with.</summary>
     public bool Loop
     {
@@ -123,6 +134,26 @@ public sealed class Sound : IDisposable
     {
         ThrowIfDisposed();
         return _device.Play(this, new ChannelStart(_loop, _pitch > 0 ? _pitch : SampleRate, _volume, _pan));
+    }
+
+    /// <summary>
+    /// Starts the sound on a new 3D channel at <paramref name="position"/>, moving at <paramref name="velocity"/> (units
+    /// a second, for doppler), in Blitz3D's left-handed coordinates (+X right, +Y up, +Z forward); a NaN or infinite
+    /// component counts as 0. It is heard through <see cref="AudioDevice.Listener"/>: louder near it, from its side
+    /// (the formulas are on <see cref="Bolt.Audio.Listener"/>). The sound's <see cref="Loop"/>, <see cref="Pitch"/> and
+    /// <see cref="Volume"/> apply; <see cref="Pan"/> does not. Move the channel with <see cref="Channel.SetPosition"/>.
+    /// <para>
+    /// OpenAL places only mono sound, so a stereo sound plays its two channels averaged: the mix is made the first time
+    /// the sound plays in 3D and kept with it (the stereo samples are held in memory until then). Loading with
+    /// <c>forceMono</c>, as Blitz3D's <c>Load3DSound</c> does, avoids the second buffer.
+    /// </para>
+    /// When every voice is busy the oldest channel that does not loop is ended to make room; when all of them loop, the
+    /// channel returned has already finished.
+    /// </summary>
+    public Channel Play3D(Vector3 position, Vector3 velocity)
+    {
+        ThrowIfDisposed();
+        return _device.Play3D(this, new ChannelStart(_loop, _pitch > 0 ? _pitch : SampleRate, _volume, 0), position, velocity);
     }
 
     /// <summary>Stops the sound's channels and frees it. Disposing twice does nothing.</summary>

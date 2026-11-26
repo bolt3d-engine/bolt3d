@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Bolt.Audio;
 
 internal enum NullSourceState { Stopped, Playing, Paused }
@@ -30,6 +32,24 @@ internal sealed class NullSource
     public long FramesQueued { get; set; }
 
     public bool StreamEnded { get; set; }
+
+    /// <summary>True for a source started by <see cref="NullAudioBackend.Start3D"/>, until it is started again in 2D.</summary>
+    public bool Is3D { get; set; }
+
+    /// <summary>Positioned relative to the listener (a 2D source); false for a 3D one.</summary>
+    public bool Relative { get; set; } = true;
+
+    public float Rolloff { get; set; }
+
+    public float ReferenceDistance { get; set; } = Spatial.ReferenceDistance;
+
+    public float MaxDistance { get; set; } = float.MaxValue;
+
+    /// <summary>The source's position in OpenAL coordinates: a 3D source's own, a 2D source's place on the pan arc.</summary>
+    public Vector3 SpatialPosition { get; set; }
+
+    /// <summary>The source's velocity in OpenAL coordinates.</summary>
+    public Vector3 SpatialVelocity { get; set; }
 }
 
 /// <summary>
@@ -45,7 +65,7 @@ internal sealed class NullAudioBackend : IAudioBackend
     /// <summary>OpenAL Soft's default number of sources.</summary>
     public const int DefaultMaxSources = 256;
 
-    private readonly Dictionary<int, int> _buffers = new(); // id → frame count
+    private readonly Dictionary<int, (int Frames, int Channels)> _buffers = new();
     private readonly List<NullSource> _sources = new();
     private int _nextBuffer = 1;
 
@@ -87,7 +107,7 @@ internal sealed class NullAudioBackend : IAudioBackend
                 AdvanceStream(source, seconds);
                 continue;
             }
-            var frames = _buffers.GetValueOrDefault(source.Buffer);
+            var frames = _buffers.GetValueOrDefault(source.Buffer).Frames;
             source.Position += seconds * source.Pitch;
             if (source.Position < frames) continue;
             if (source.Loop && frames > 0) source.Position %= frames;
@@ -143,7 +163,7 @@ internal sealed class NullAudioBackend : IAudioBackend
     public int CreateBuffer(PcmAudio audio)
     {
         var id = _nextBuffer++;
-        _buffers[id] = audio.FrameCount;
+        _buffers[id] = (audio.FrameCount, audio.Channels);
         return id;
     }
 
@@ -179,7 +199,87 @@ internal sealed class NullAudioBackend : IAudioBackend
         s.StreamEnded = false;
         s.Pending.Clear();
         s.State = NullSourceState.Playing;
+        s.Is3D = false;
+        s.Relative = true;
+        s.Rolloff = 0;
+        s.ReferenceDistance = Spatial.ReferenceDistance;
+        s.MaxDistance = float.MaxValue;
+        s.SpatialPosition = PanPlace(start.Pan);
+        s.SpatialVelocity = Vector3.Zero;
     }
+
+    /// <summary>Where the OpenAL backend puts a 2D source panned to <paramref name="pan"/>: on a half circle in front
+    /// of the listener, relative to it.</summary>
+    private static Vector3 PanPlace(float pan)
+    {
+        var angle = pan * MathF.PI / 2;
+        return new Vector3(MathF.Sin(angle), 0, -MathF.Cos(angle));
+    }
+
+    /// <summary>The listener last set, in OpenAL coordinates.</summary>
+    public AlListener Listener { get; private set; }
+
+    public void SetListener(AlListener listener)
+    {
+        Listener = listener;
+        foreach (var source in _sources)
+            if (source.Is3D) source.Rolloff = listener.Rolloff;
+    }
+
+    public void Start3D(int source, int buffer, ChannelStart start, Vector3 position, Vector3 velocity)
+    {
+        Start(source, buffer, start with { Pan = 0 });
+        var s = _sources[source];
+        s.Pan = 0;
+        s.Is3D = true;
+        s.Relative = false;
+        s.Rolloff = Listener.Rolloff;
+        s.ReferenceDistance = Spatial.ReferenceDistance;
+        s.MaxDistance = Spatial.MaxDistance;
+        s.SpatialPosition = position;
+        s.SpatialVelocity = velocity;
+    }
+
+    public void SetPosition(int source, Vector3 position, Vector3 velocity)
+    {
+        var s = _sources[source];
+        if (!s.Is3D) return;
+        s.SpatialPosition = position;
+        s.SpatialVelocity = velocity;
+    }
+
+    /// <summary>Where the source is as the listener hears it: relative to the listener's position (a 2D source already
+    /// is), in OpenAL coordinates.</summary>
+    private Vector3 Offset(NullSource s) => s.Relative ? s.SpatialPosition : s.SpatialPosition - Listener.Position;
+
+    /// <summary>
+    /// The gain distance gives the source under OpenAL's AL_INVERSE_DISTANCE_CLAMPED model, from what the backend was
+    /// told: <c>ref / (ref + rolloff * (clamp(distance, ref, max) - ref))</c> (the source's own volume not included).
+    /// </summary>
+    public float DistanceGain(int source)
+    {
+        var s = _sources[source];
+        var distance = Math.Clamp(Offset(s).Length(), s.ReferenceDistance, s.MaxDistance);
+        return s.ReferenceDistance / (s.ReferenceDistance + s.Rolloff * (distance - s.ReferenceDistance));
+    }
+
+    /// <summary>How far to the listener's right the source is heard, from -1 (straight left) through 0 (ahead, behind,
+    /// above or on the listener) to 1 (straight right): the direction to the source along the listener's right, which
+    /// in OpenAL's right-handed space is at × up (for a 2D source, listener-relative +X).</summary>
+    public float Side(int source)
+    {
+        var s = _sources[source];
+        var offset = Offset(s);
+        if (offset.Length() < 1e-6f) return 0;
+        var right = s.Relative ? Vector3.UnitX : Vector3.Normalize(Vector3.Cross(Listener.At, Listener.Up));
+        return Vector3.Dot(Vector3.Normalize(offset), right);
+    }
+
+    /// <summary>The frame count of a buffer that exists.</summary>
+    public int BufferFrames(int buffer) => _buffers[buffer].Frames;
+
+    /// <summary>The channel count of a buffer that exists.</summary>
+    public int BufferChannels(int buffer) => _buffers[buffer].Channels;
 
     public void Stop(int source)
     {
@@ -209,7 +309,13 @@ internal sealed class NullAudioBackend : IAudioBackend
 
     public void SetVolume(int source, float volume) => _sources[source].Volume = volume;
 
-    public void SetPan(int source, float pan) => _sources[source].Pan = pan;
+    public void SetPan(int source, float pan)
+    {
+        var s = _sources[source];
+        if (s.Is3D) return;
+        s.Pan = pan;
+        s.SpatialPosition = PanPlace(pan);
+    }
 
     /// <summary>How many times <see cref="IsFinished"/> was asked.</summary>
     public int IsFinishedCalls { get; private set; }
