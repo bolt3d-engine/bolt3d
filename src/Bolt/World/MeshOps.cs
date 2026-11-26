@@ -191,6 +191,19 @@ public static class MeshOps
         }
     }
 
+    /// <summary>Whether any vertex coordinate or normal of the mesh is not a number (for example after
+    /// <see cref="Fit"/> of a mesh flat along an axis, or <see cref="UpdateNormals"/> with a vertex in no
+    /// triangle). Infinity is a number.</summary>
+    public static bool HasNaN(Model model)
+    {
+        foreach (var s in model.Mesh.Surfaces)
+            foreach (ref var v in s.Vertices)
+                if (float.IsNaN(v.Coords.X) || float.IsNaN(v.Coords.Y) || float.IsNaN(v.Coords.Z)
+                    || float.IsNaN(v.Normal.X) || float.IsNaN(v.Normal.Y) || float.IsNaN(v.Normal.Z))
+                    return true;
+        return false;
+    }
+
     /// <summary>Blitz3D's <c>MeshesIntersect</c>: whether any triangle of <paramref name="a"/> crosses any triangle of
     /// <paramref name="b"/>, both placed by their world transforms. A mesh wholly inside the other does not
     /// intersect it.</summary>
