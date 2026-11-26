@@ -188,6 +188,9 @@ public sealed class WorldTexture
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
         var (w, h) = TextureSize(width, height, powerOfTwo);
+        // GraphicsDevice is internal to the engine: the world layer works headless (no window), and the public API has
+        // no "is there a device" query (Texture.MaxSize throws without one), so the device is read directly here and in
+        // LoadFile and Upload.
         var max = GraphicsDevice.Current?.MaxTextureSize ?? 16384;   // checked before the pixels are allocated
         if (w > max || h > max)
             throw new ArgumentOutOfRangeException(w > max ? nameof(width) : nameof(height),
@@ -200,9 +203,13 @@ public sealed class WorldTexture
         return new WorldTexture(w, h, flags, frames, "", textures);
     }
 
-    /// <summary>Loads a BMP, PNG or JPG file as a one-frame texture (Blitz3D's <c>LoadTexture</c>): flags as for
-    /// files (<see cref="FileFlags"/>), alpha and mask rules as Blitz3D (<see cref="ApplyAlphaRules"/>), and with
-    /// <paramref name="powerOfTwo"/> stretched up to power-of-two sides.</summary>
+    /// <summary>Loads a BMP, PNG or JPG file as a one-frame texture (Blitz3D's <c>LoadTexture</c> with its default
+    /// texture filter): <paramref name="flags"/> plus <see cref="TextureFlags.Color"/> and
+    /// <see cref="TextureFlags.Mipmap"/> (<see cref="FileFlags"/>), alpha and mask rules as Blitz3D
+    /// (<see cref="ApplyAlphaRules"/>), and with <paramref name="powerOfTwo"/> stretched up to power-of-two sides.
+    /// Every call reads the file. <see cref="TextureLoader.Load"/> differs on purpose: it takes the flags exactly as given
+    /// (run them through <see cref="TextureLoader.Filter"/> for the filters, whose default adds the same two) and shares
+    /// the frames of textures loaded from the same file.</summary>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     /// <exception cref="InvalidDataException">The file cannot be decoded.</exception>
     public static WorldTexture Load(string path, TextureFlags flags = TextureFlags.Color, bool powerOfTwo = false) =>
@@ -213,7 +220,7 @@ public sealed class WorldTexture
     public static WorldTexture CreateEmpty() => new(0, 0, TextureFlags.None, 0, "", []);
 
     /// <summary>Loads <paramref name="count"/> frames of <paramref name="frameWidth"/> x
-    /// <paramref name="frameHeight"/> pixels from one image, left to right and top to bottom starting at frame
+    /// <paramref name="frameHeight"/> pixels from one image (flags and file reading as <see cref="Load"/>), left to right and top to bottom starting at frame
     /// <paramref name="first"/> (Blitz3D's <c>LoadAnimTexture</c>). A size, first frame or count out of range
     /// (not positive, first negative) loads the whole file as one frame, as Blitz3D does. Returns null when the
     /// frames do not fit in the image.</summary>
@@ -258,7 +265,7 @@ public sealed class WorldTexture
 
     static Color[] LoadFile(string path, TextureFlags flags, out int width, out int height)
     {
-        var max = GraphicsDevice.Current?.MaxTextureSize ?? 16384;
+        var max = GraphicsDevice.Current?.MaxTextureSize ?? 16384;   // internal: see Create
         var pixels = Texture.LoadPixels(path, max, (long)max * max, out width, out height);
         ApplyAlphaRules(pixels, flags, FileHasAlpha(path));
         return pixels;
@@ -280,7 +287,7 @@ public sealed class WorldTexture
     /// along an axis clamped by <see cref="TextureFlags.ClampU"/> or <see cref="TextureFlags.ClampV"/>.</summary>
     static Texture? Upload(int width, int height, Color[] pixels, TextureFlags flags)
     {
-        if (GraphicsDevice.Current is null) return null;
+        if (GraphicsDevice.Current is null) return null;   // internal: headless has no public test (see Create)
         var t = Texture.Create(width, height, pixels);
         try
         {

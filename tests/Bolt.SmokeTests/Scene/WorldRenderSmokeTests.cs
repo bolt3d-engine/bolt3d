@@ -178,6 +178,99 @@ public sealed class WorldRenderSmokeTests(GpuFixture fixture, ITestOutputHelper 
         Assert.Same(rt, f.Target);
     });
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void The_callers_scissor_does_not_cut_the_render(bool antialias, bool intoWindow) => Gpu(() => {
+        var (w, cam) = NewWorld();
+        w.Antialias = antialias;
+        cam.ClearColor = Blue;
+        Cube(w, Red, 5);
+        using var rt = RenderTarget.Create(Size, Size, depth: true);
+        using var f = Win.BeginFrame(Color.Black);
+        if (!intoWindow) f.SetTarget(rt);
+        f.Scissor = new Rect(0, 0, 8, 8);                  // a scissor left on by 2D drawing before the render
+        w.Render(f);
+        Assert.Equal(new Rect(0, 0, 8, 8), f.Scissor);
+        f.Scissor = null;
+        var pixels = new Color[Size * Size];
+        f.ReadPixels(0, 0, Size, Size, pixels);
+        Near(Red, Centre(pixels), " (the cube, outside the caller's scissor)");
+        Near(Blue, At(pixels, 1, 1), " (the clear)");
+    });
+
+    [Theory]
+    [InlineData("scale 0", false)]
+    [InlineData("position NaN", false)]
+    [InlineData("scale 0", true)]
+    public void A_camera_without_a_usable_transform_draws_nothing(string how, bool antialias) => Gpu(() => {
+        var (w, cam) = NewWorld();
+        w.Antialias = antialias;
+        cam.ClearColor = Blue;
+        Cube(w, Red, 5);
+        var other = w.CreateCamera();                      // a good camera drawn before it, on the left half only
+        other.SetViewport(0, 0, Size / 2, Size);
+        other.Order = 1;
+        other.ClearColor = Green;
+        if (how == "scale 0") cam.SetScale(0, 0, 0);
+        else cam.SetPosition(float.NaN, 0, 0);
+        var pixels = Render(w, before: f => f.DrawRectangle(new Rect(0, 0, Size, Size), Yellow));
+        Near(Yellow, At(pixels, 48, 32), $" (camera with {how}: neither cleared nor drawn)");
+        Near(Red, At(pixels, 16, 32), " (the other camera still draws)");
+        Near(Green, At(pixels, 1, 1), " (and clears)");
+    });
+
+    [Fact] public void A_tween_below_1_draws_between_the_captured_and_the_current_position() => Gpu(() => {
+        var (w, _) = NewWorld();
+        var cube = Cube(w, Red, 5, size: 0.5f);
+        cube.SetPosition(-2.5f, 0, 5);
+        w.Capture();
+        cube.SetPosition(2.5f, 0, 5);
+        Color[] RenderAt(float tween)
+        {
+            using var rt = RenderTarget.Create(Size, Size, depth: true);
+            using var f = Win.BeginFrame(Color.Black);
+            f.SetTarget(rt);
+            w.Render(f, tween);
+            var pixels = new Color[Size * Size];
+            f.ReadPixels(0, 0, Size, Size, pixels);
+            return pixels;
+        }
+        // x = -2.5 at depth 5 lands on pixel 16, x = 2.5 on pixel 48; the cube is about 7 pixels wide
+        var start = RenderAt(0);
+        Near(Red, At(start, 16, 32), " (tween 0: at the captured place)");
+        Near(Color.Black, Centre(start), " (tween 0: not at the centre)");
+        var half = RenderAt(0.5f);
+        Near(Red, Centre(half), " (tween 0.5: half way, at the centre)");
+        Near(Color.Black, At(half, 16, 32), " (tween 0.5: no longer at the captured place)");
+        Near(Color.Black, At(half, 48, 32), " (tween 0.5: not yet at the current place)");
+        var end = RenderAt(1);
+        Near(Red, At(end, 48, 32), " (tween 1: at the current place)");
+        Near(Color.Black, Centre(end), " (tween 1: not at the centre)");
+    });
+
+    [Fact] public void An_exception_in_the_middle_of_a_render_leaves_the_frame_as_it_was() => Gpu(() => {
+        var (w, _) = NewWorld();
+        w.Antialias = true;
+        var tex = WorldTexture.Create(1, 1);
+        Cube(w, Color.White, 5).SetTexture(tex);
+        tex.GetFrame()!.Dispose();                          // the engine texture gone under the world: DrawMesh throws
+        using var rt = RenderTarget.Create(Size, Size, depth: true);
+        using var f = Win.BeginFrame(Color.Black);
+        f.SetTarget(rt);
+        f.Viewport = new Rect(4, 4, 20, 20);
+        f.Scissor = new Rect(1, 2, 3, 4);
+        f.Blend = BlendMode.Additive;
+        Assert.Throws<ObjectDisposedException>(() => w.Render(f));
+        Assert.Same(rt, f.Target);
+        Assert.Equal(new Rect(4, 4, 20, 20), f.Viewport);
+        Assert.Equal(new Rect(1, 2, 3, 4), f.Scissor);
+        Assert.Equal(BlendMode.Additive, f.Blend);
+        Assert.All(w.Renderer!.Material.Layers, Assert.Null);
+    });
+
     /// <summary>The pairs of world.cpp's order: which colour wins where two models overlap at the centre.</summary>
     [Theory]
     [InlineData("ordered 1 near, unordered far: unordered drawn after, depth not written by ordered", 1, 3, 0, 10, "B")]

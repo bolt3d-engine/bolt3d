@@ -227,7 +227,7 @@ public abstract class Entity
         ThrowIfFreed();
         // every child and this entity are freed even if one release throws; the first exception is rethrown after
         Cleanup.All(
-            () => Cleanup.ForEach(_children.ToArray(), c => c.Free()),
+            () => FreeAll(_children),
             () =>
             {
                 if (_attached) Siblings.Remove(this);
@@ -236,6 +236,17 @@ public abstract class Entity
                 _freed = true;
                 OnFreed();
             });
+    }
+
+    /// <summary>Frees every entity of <paramref name="list"/> (a parent's children or the world's roots), in order,
+    /// all of them even if one throws. The list is emptied first, so no entity searches it to unlink itself (freeing
+    /// n siblings one by one from the front would cost n squared).</summary>
+    internal static void FreeAll(List<Entity> list)
+    {
+        var all = list.ToArray();
+        list.Clear();
+        foreach (var e in all) e._attached = false;
+        Cleanup.ForEach(all, e => e.Free());
     }
 
     /// <summary>Called exactly once when this entity is freed, after its children's (destruction order of

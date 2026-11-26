@@ -1207,6 +1207,33 @@ public class EntityTests
     }
 
     [Fact]
+    public void Clear_frees_every_root_in_order_even_when_one_throws()
+    {
+        var w = new World();
+        var log = new List<string>();
+        new Probe(w, log, "a").AttachTo(null);
+        new Thrower(w).AttachTo(null);
+        new Probe(w, log, "b").AttachTo(null);
+        Assert.Throws<InvalidOperationException>(() => w.Clear());
+        Assert.Equal(["a", "b"], log);
+        Assert.Empty(w.Entities);
+    }
+
+    [PerfFact]
+    public void Clear_and_Free_are_not_quadratic_in_the_number_of_siblings()
+    {
+        var w = new World();
+        for (var i = 0; i < 200_000; i++) w.CreatePivot();
+        var parent = w.CreatePivot();
+        for (var i = 0; i < 200_000; i++) w.CreatePivot(parent);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        parent.Free();
+        w.Clear();
+        Assert.True(clock.ElapsedMilliseconds < 1000, $"{clock.ElapsedMilliseconds} ms for 400000 entities");
+        Assert.Empty(w.Entities);
+    }
+
+    [Fact]
     public void A_throwing_release_does_not_stop_the_rest_of_the_free()
     {
         var w = new World();

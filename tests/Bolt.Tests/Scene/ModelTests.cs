@@ -930,6 +930,25 @@ public class ModelTests
     // ---------------------------------------------------------------- lifetime and caching
 
     [Fact]
+    public void The_mesh_box_is_kept_until_the_geometry_changes()
+    {
+        var w = new World();
+        var m = Cube24(w);
+        var width = MeshOps.Width(m);
+        Assert.Equal(width, MeshOps.Width(m));
+        Assert.Equal(1, m.Mesh.BoxesBuilt);
+        m.Surfaces[0].SetColor(0, 1, 2, 3);                 // not a geometry edit
+        _ = m.Mesh.Box;
+        Assert.Equal(1, m.Mesh.BoxesBuilt);
+        m.Surfaces[0].SetCoords(0, 50, 0, 0);               // a vertex moved: the box follows
+        Assert.True(MeshOps.Width(m) > width);
+        Assert.Equal(2, m.Mesh.BoxesBuilt);
+        m.Surfaces[0].Clear();
+        m.Surfaces[0].AddVertex(0, 0, 0);
+        Assert.Equal(0, MeshOps.Width(m));
+    }
+
+    [Fact]
     public void MeshesIntersect_reuses_the_collider_until_the_geometry_changes()
     {
         var w = new World();

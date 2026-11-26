@@ -147,6 +147,56 @@ public class RenderPreparationDeviceTests
     }
 
     [Fact]
+    public void A_surface_is_drawn_with_the_blend_it_was_queued_with()
+    {
+        // Requested Alpha with a transparent texture in layer 0 whose frame does not exist and an opaque one in layer 1:
+        // brush.cpp's getBlend sees the transparent texture (Alpha, the transparent queue), the mesh layer alone would see
+        // no transparent layer with a picture (Replace). The renderer must draw with the world layer's decision.
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake, 64, 64);
+        var w = new World();
+        w.SetDefaultViewport(0, 0, 64, 64);
+        w.CreateCamera();
+        var model = w.CreateModel();
+        model.SetPosition(0, 0, 5);
+        var brush = new Brush();
+        brush.SetTexture(WorldTexture.Create(2, 2, TextureFlags.Color | TextureFlags.Alpha), frame: 5, index: 0);
+        brush.SetTexture(WorldTexture.Create(2, 2, TextureFlags.Color), frame: 0, index: 1);
+        var s = model.CreateSurface(brush);
+        s.AddVertex(-1, 1, 0); s.AddVertex(1, 1, 0); s.AddVertex(1, -1, 0);
+        s.AddTriangle(0, 1, 2);
+        model.Blend = MaterialBlend.Alpha;
+        var item = Assert.Single(Assert.Single(w.BuildRenderList(1, 64, 64).Cameras).Items);
+        Assert.Equal(DepthMode.Test, item.Depth);                       // queued transparent: no depth write
+        w.Render(tf.Frame);
+        var call = fake.DrawCalls[^1];
+        Assert.Equal(BlendMode.Alpha, call.State.Blend);
+        Assert.Equal(DepthMode.Test, call.State.Depth);
+    }
+
+    [Fact]
+    public void Antialiasing_on_a_device_without_multisampling_renders_plainly()
+    {
+        using var scope = new DeviceScope(out var fake);
+        fake.MaxSamples = 1;
+        using var tf = new TestFrame(fake, 64, 64);
+        var w = new World { Antialias = true };
+        w.SetDefaultViewport(0, 0, 64, 64);
+        w.CreateCamera();
+        w.CreateCube().SetPosition(0, 0, 5);
+        for (var i = 0; i < 2; i++)
+        {
+            fake.Calls.Clear();
+            w.Render(tf.Frame);
+            Assert.Contains(fake.Calls, c => c.StartsWith("Draw "));
+            Assert.DoesNotContain(fake.Calls, c => c.StartsWith("BlitColor"));   // drawn straight into the frame's target
+            if (i == 1)   // the engine's 1-sample answer is asked for once, then not again
+                Assert.DoesNotContain(fake.Calls, c => c.StartsWith("CreateRenderTarget"));
+        }
+        w.Dispose();
+    }
+
+    [Fact]
     public void Freeing_the_last_model_on_a_mesh_disposes_its_GPU_copies()
     {
         using var scope = new DeviceScope(out _);

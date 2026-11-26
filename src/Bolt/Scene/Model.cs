@@ -224,15 +224,27 @@ internal sealed class MeshData
         return null;
     }
 
-    /// <summary>The box around every vertex (meshmodel.cpp <c>getBox</c>); empty without vertices.</summary>
+    BBox _box;
+    int _boxValid;
+    bool _boxBuilt;
+
+    /// <summary>Built by <see cref="Box"/> (for tests: a second call without edits does not rescan).</summary>
+    internal int BoxesBuilt;
+
+    /// <summary>The box around every vertex (meshmodel.cpp <c>getBox</c>); empty without vertices. Kept until
+    /// <see cref="GeometryChanges"/> moves on (every vertex position edit bumps it), so rendering does not rescan the
+    /// vertices of every model for every camera.</summary>
     public BBox Box
     {
         get
         {
+            if (_boxBuilt && _boxValid == GeometryChanges) return _box;
             var box = new BBox();
             foreach (var s in _surfaces)
                 foreach (ref var v in s.Vertices)
                     box.Update(v.Coords);
+            (_box, _boxValid, _boxBuilt) = (box, GeometryChanges, true);
+            BoxesBuilt++;
             return box;
         }
     }

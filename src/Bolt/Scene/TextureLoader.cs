@@ -82,7 +82,9 @@ public sealed class TextureLoader
     /// <summary>Loads <paramref name="path"/> as a one-frame texture with exactly <paramref name="flags"/> (run them
     /// through <see cref="Filter"/> first for Blitz3D's filters; <see cref="TextureFlags.Masked"/> adds colour and
     /// alpha), sharing the frames of a live texture loaded the same way. Pixels, sizes and
-    /// <paramref name="powerOfTwo"/> as <see cref="WorldTexture.Load"/>.</summary>
+    /// <paramref name="powerOfTwo"/> as <see cref="WorldTexture.Load"/>, which by contrast adds
+    /// <see cref="TextureFlags.Color"/> and <see cref="TextureFlags.Mipmap"/> itself (the default filter) and does not
+    /// share frames.</summary>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     /// <exception cref="InvalidDataException">The file cannot be decoded.</exception>
     public WorldTexture Load(string path, TextureFlags flags, bool powerOfTwo = false) =>

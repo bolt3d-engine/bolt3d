@@ -26,6 +26,7 @@ internal sealed class WorldRenderer
     readonly SceneSettings _scene = new();
     readonly List<Light> _lights = [];
     RenderTarget? _antialiasTarget;
+    bool _noMultisampling;   // the device gave a 1-sample target: render plainly until Release
 
     public WorldRenderer(World world) => _world = world;
 
@@ -54,9 +55,9 @@ internal sealed class WorldRenderer
         var blend = frame.Blend;
         try
         {
-            if (UsesAntialiasing(list, target))
+            if (UsesAntialiasing(list, target) && AntialiasTarget(width, height) is { } ms)
             {
-                RenderAntialiased(frame, list, target, width, height);
+                RenderAntialiased(frame, list, target, ms, width, height);
             }
             else
             {
@@ -81,7 +82,7 @@ internal sealed class WorldRenderer
     /// </summary>
     bool UsesAntialiasing(RenderList list, RenderTarget? destination)
     {
-        if (!_world.Antialias || destination is { Samples: > 1 }) return false;
+        if (!_world.Antialias || _noMultisampling || destination is { Samples: > 1 }) return false;
         if (destination != null) return true;
         foreach (var pass in list.Cameras)
             if (!pass.Camera.ClearColorEnabled) return false;
@@ -94,10 +95,9 @@ internal sealed class WorldRenderer
     /// portable to OpenGL ES) and resolved back whole at the end; into the window, where every camera clears colour,
     /// each camera's visible rectangle is resolved at its own position. The multisampled depth starts cleared.
     /// </summary>
-    void RenderAntialiased(Frame frame, RenderList list, RenderTarget? destination, int width, int height)
+    void RenderAntialiased(Frame frame, RenderList list, RenderTarget? destination, RenderTarget ms, int width, int height)
     {
         var all = new Rect(0, 0, width, height);
-        var ms = AntialiasTarget(width, height);
         frame.SetTarget(ms);
         if (destination != null)
         {
@@ -109,8 +109,7 @@ internal sealed class WorldRenderer
         List<Rect>? drawn = destination == null ? [] : null;
         foreach (var pass in list.Cameras)
         {
-            if (VisiblePart(pass.Camera, width, height) is not { } visible) continue;
-            RenderPass(frame, pass, visible);
+            if (VisiblePart(pass.Camera, width, height) is not { } visible || !RenderPass(frame, pass, visible)) continue;
             drawn?.Add(visible);
         }
         frame.SetTarget(destination);
@@ -174,12 +173,14 @@ internal sealed class WorldRenderer
 
     /// <summary>One camera (camera.cpp <c>beginRenderFrame</c>, world.cpp <c>render(Camera*)</c>): the
     /// <paramref name="visible"/> part of its viewport (the part on the target) cleared as its switches say, then
-    /// its items.</summary>
-    void RenderPass(Frame frame, CameraPass pass, Rect visible)
+    /// its items. A camera whose transform cannot be inverted (a scale of 0) or holds NaN sees nothing: its pass is
+    /// skipped, clear included, and false returned.</summary>
+    bool RenderPass(Frame frame, CameraPass pass, Rect visible)
     {
-        PrepareCamera(pass);
+        if (!PrepareCamera(pass)) return false;
         Clear(frame, visible, pass.Camera, depth: pass.Camera.ClearDepthEnabled);
         DrawItems(frame, pass);
+        return true;
     }
 
     static void Clear(Frame frame, Rect visible, CameraEntity cam, bool depth)
@@ -194,15 +195,18 @@ internal sealed class WorldRenderer
         foreach (var item in pass.Items)
         {
             PrepareMaterial(item);
-            frame.DrawMesh(GpuMeshOf(item.Surface), _material, item.Transform, _camera, _scene, item.Depth);
+            // The world layer's blend (brush.cpp getBlend), which also queued the item: the mesh layer's own rule sees
+            // only the layers with a picture, so it could disagree.
+            frame.DrawMesh(GpuMeshOf(item.Surface), _material, item.Transform, _camera, _scene, item.Depth, _combined.Blend);
             TrianglesRendered += item.Surface.GpuMeshTriangles;
         }
     }
 
-    void PrepareCamera(CameraPass pass)
+    bool PrepareCamera(CameraPass pass)
     {
         var cam = pass.Camera;
-        _camera.View = Matrix4x4.Invert(pass.Transform, out var view) ? view : Matrix4x4.Identity;
+        if (!Matrix4x4.Invert(pass.Transform, out var view) || !IsFinite(view)) return false;
+        _camera.View = view;
         // CameraProjMode: values other than 2 project as perspective (None never reaches the list)
         _camera.Projection = cam.Projection == CameraProjection.Orthographic
             ? CameraProjection.Orthographic : CameraProjection.Perspective;
@@ -214,7 +218,14 @@ internal sealed class WorldRenderer
         _camera.FogColor = Truncated(cam.FogRgb);
         _camera.FogNear = cam.FogNear;
         _camera.FogFar = cam.FogFar;
+        return true;
     }
+
+    static bool IsFinite(in Matrix4x4 m) =>
+        float.IsFinite(m.M11) && float.IsFinite(m.M12) && float.IsFinite(m.M13) && float.IsFinite(m.M14) &&
+        float.IsFinite(m.M21) && float.IsFinite(m.M22) && float.IsFinite(m.M23) && float.IsFinite(m.M24) &&
+        float.IsFinite(m.M31) && float.IsFinite(m.M32) && float.IsFinite(m.M33) && float.IsFinite(m.M34) &&
+        float.IsFinite(m.M41) && float.IsFinite(m.M42) && float.IsFinite(m.M43) && float.IsFinite(m.M44);
 
     /// <summary>The material of one item: the surface brush combined with the entity's render brush
     /// (<see cref="Brush.Combine"/>, brush.cpp:58-80), each layer's texture settings from its
@@ -228,8 +239,7 @@ internal sealed class WorldRenderer
         m.Rgb = c.Rgb;   // as combined, unclamped: Direct3D keeps the material as floats
         m.Alpha = c.Alpha;
         m.Shininess = c.Shininess;
-        // The used blend: the mesh layer recomputes the same rule from the layers and alpha below, so it agrees.
-        m.Blend = c.Blend;
+        m.Blend = c.Blend;   // drawn with c.Blend itself (see DrawItems)
         m.Effects = c.Effects & KnownEffects;
         for (var k = 0; k < Material.MaxLayers; k++)
         {
@@ -254,19 +264,26 @@ internal sealed class WorldRenderer
         }
     }
 
-    RenderTarget AntialiasTarget(int width, int height)
+    /// <summary>The multisampled target, made or remade at this size; null when the device cannot multisample (the
+    /// engine then gives a 1-sample target): the render is drawn plainly, and is until <see cref="Release"/>.</summary>
+    RenderTarget? AntialiasTarget(int width, int height)
     {
         if (_antialiasTarget is { IsDisposed: false } t && t.Width == width && t.Height == height) return t;
         _antialiasTarget?.Dispose();
         _antialiasTarget = null;
-        return _antialiasTarget = RenderTarget.Create(width, height, true, AntialiasSamples);
+        var made = RenderTarget.Create(width, height, true, AntialiasSamples);
+        if (made.Samples > 1) return _antialiasTarget = made;
+        made.Dispose();
+        _noMultisampling = true;
+        return null;
     }
 
-    /// <summary>Frees the antialiasing target.</summary>
+    /// <summary>Frees the antialiasing target (a new device may multisample again).</summary>
     public void Release()
     {
         _antialiasTarget?.Dispose();
         _antialiasTarget = null;
+        _noMultisampling = false;
     }
 
     /// <summary>

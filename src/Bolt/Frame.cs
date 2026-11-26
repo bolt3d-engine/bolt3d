@@ -395,13 +395,15 @@ public sealed class Frame : IDisposable
     /// The material's texture layers in use are bound to texture units in order; fog comes from the camera. With
     /// <see cref="SceneSettings.Wireframe"/> only the edges of the drawn (front-facing, or all with TwoSided) triangles
     /// are drawn, about one pixel wide inside each triangle, in the colours the filled triangle would have.
+    /// <paramref name="blend"/>, when given, is drawn with instead of <see cref="Material.EffectiveBlend"/>: for a caller
+    /// that decided the blend itself (and sorted by it), so what it queued and what is drawn cannot differ.
     /// </summary>
     /// <exception cref="ObjectDisposedException">
     /// The mesh was disposed, or the texture of a layer in use (present, blend other than None) was; the message names
     /// the layer index. Checked before anything is sent to the GPU.
     /// </exception>
     public void DrawMesh(Mesh mesh, Material material, in Matrix4x4 world, Camera camera, SceneSettings scene,
-        DepthMode depth = DepthMode.TestAndWrite)
+        DepthMode depth = DepthMode.TestAndWrite, MaterialBlend? blend = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(material);
@@ -426,7 +428,7 @@ public sealed class Frame : IDisposable
         var shader = ClassicShader.ForCurrentDevice().Prepare(material, world, camera, projection, scene, out var textures);
         var effects = material.Effects;
         var state = new RenderState(
-            material.EffectiveBlend switch
+            (blend ?? material.EffectiveBlend) switch
             {
                 MaterialBlend.Alpha => BlendMode.Alpha,
                 MaterialBlend.Multiply => BlendMode.Multiply,

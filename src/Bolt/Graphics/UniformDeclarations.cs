@@ -18,7 +18,8 @@ internal static partial class UniformDeclarations
     [GeneratedRegex(@"\buniform\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+(\w+)\s*\[\s*(\w+)\s*\]")]
     private static partial Regex Arrays();
 
-    /// <summary>Declared element counts by uniform name; arrays whose size is not a literal or a simple define/const are left out.</summary>
+    /// <summary>Declared element counts by uniform name (the largest when an array is declared more than once); arrays whose
+    /// size is not a literal or a simple define/const are left out.</summary>
     public static Dictionary<string, int> ArraySizes(params string[] sources)
     {
         var result = new Dictionary<string, int>();
@@ -31,8 +32,11 @@ internal static partial class UniformDeclarations
             foreach (Match m in Arrays().Matches(source))
             {
                 string size = m.Groups[2].Value;
-                if (char.IsDigit(size[0])) result[m.Groups[1].Value] = Parse(size);
-                else if (names.TryGetValue(size, out int n)) result[m.Groups[1].Value] = n;
+                int n;
+                if (char.IsDigit(size[0])) n = Parse(size);
+                else if (!names.TryGetValue(size, out n)) continue;
+                // Declared more than once (in #if branches, or in both stages): the largest, so that no valid Set throws.
+                result[m.Groups[1].Value] = result.TryGetValue(m.Groups[1].Value, out int known) ? Math.Max(known, n) : n;
             }
         }
         return result;

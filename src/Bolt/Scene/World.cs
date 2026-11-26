@@ -210,7 +210,7 @@ public sealed partial class World : IDisposable
     {
         try
         {
-            while (Roots.Count > 0) Roots[0].Free();
+            Entity.FreeAll(Roots);
         }
         finally
         {
