@@ -74,9 +74,68 @@ public class TextureTests
         using var scope = new DeviceScope(out var fake);
         using var t = Texture.Create(1, 1);
         t.Filter = TextureFilter.Linear;
-        Assert.Contains("SetTextureSampling 1 Linear Clamp", fake.Calls);
+        Assert.Contains("SetTextureSampling 1 Linear Clamp Clamp 1", fake.Calls);
         t.Wrap = TextureWrap.Repeat;
-        Assert.Contains("SetTextureSampling 1 Linear Repeat", fake.Calls);
+        Assert.Contains("SetTextureSampling 1 Linear Repeat Repeat 1", fake.Calls);
+    }
+
+    [Fact]
+    public void WrapU_and_WrapV_are_set_on_their_own_and_Wrap_sets_both()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var t = Texture.Create(1, 1);
+        Assert.Equal((TextureWrap.Clamp, TextureWrap.Clamp), (t.WrapU, t.WrapV));
+        t.WrapU = TextureWrap.Repeat;
+        Assert.Equal("SetTextureSampling 1 Nearest Repeat Clamp 1", fake.Calls.Last());
+        t.WrapV = TextureWrap.Repeat;
+        t.WrapU = TextureWrap.Clamp;
+        Assert.Equal("SetTextureSampling 1 Nearest Clamp Repeat 1", fake.Calls.Last());
+        Assert.Equal((TextureWrap.Clamp, TextureWrap.Repeat), (t.WrapU, t.WrapV));
+        t.Wrap = TextureWrap.Repeat;
+        Assert.Equal((TextureWrap.Repeat, TextureWrap.Repeat), (t.WrapU, t.WrapV));
+        Assert.Equal("SetTextureSampling 1 Nearest Repeat Repeat 1", fake.Calls.Last());
+    }
+
+    [Theory]
+    [InlineData(0.99f)]
+    [InlineData(0f)]
+    [InlineData(-1f)]
+    [InlineData(float.NaN)]
+    public void Anisotropy_below_one_is_refused(float value)
+    {
+        using var scope = new DeviceScope(out var fake);
+        fake.MaxAnisotropy = 16;
+        using var t = Texture.Create(1, 1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => t.Anisotropy = value);
+        Assert.Equal(1f, t.Anisotropy);
+        Assert.DoesNotContain(fake.Calls, c => c.StartsWith("SetTextureSampling"));
+    }
+
+    [Fact]
+    public void Anisotropy_is_clamped_to_the_device_maximum_and_reaches_the_device()
+    {
+        using var scope = new DeviceScope(out var fake);
+        fake.MaxAnisotropy = 8;
+        using var t = Texture.Create(1, 1);
+        Assert.Equal(1f, t.Anisotropy);
+        t.Anisotropy = 4;
+        Assert.Equal(4f, t.Anisotropy);
+        Assert.Equal("SetTextureSampling 1 Nearest Clamp Clamp 4", fake.Calls.Last());
+        t.Anisotropy = 16;
+        Assert.Equal(8f, t.Anisotropy);
+        Assert.Equal("SetTextureSampling 1 Nearest Clamp Clamp 8", fake.Calls.Last());
+        t.Anisotropy = float.PositiveInfinity;
+        Assert.Equal(8f, t.Anisotropy);
+    }
+
+    [Fact]
+    public void Anisotropy_is_silently_one_where_the_device_has_none()
+    {
+        using var scope = new DeviceScope(out var fake);
+        fake.MaxAnisotropy = 1;
+        using var t = Texture.Create(1, 1);
+        t.Anisotropy = 16;
+        Assert.Equal(1f, t.Anisotropy);
     }
 
     [Fact]

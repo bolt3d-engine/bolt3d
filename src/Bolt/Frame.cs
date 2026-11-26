@@ -138,6 +138,31 @@ public sealed class Frame : IDisposable
         _device.Clear(color, true);
     }
 
+    /// <summary>
+    /// Fills the current <see cref="Viewport"/> (the whole target when it is null) with the colour; pixels outside it and
+    /// the depth buffer are untouched. <see cref="Scissor"/> does not apply. Pending drawing is flushed first.
+    /// </summary>
+    public void ClearColor(Color color)
+    {
+        ThrowIfEnded();
+        if (IsEmpty) return;
+        _batcher.Flush();
+        _device.ClearViewport(color, false);
+    }
+
+    /// <summary>
+    /// Resets depth to the farthest value inside the current <see cref="Viewport"/> (the whole target when it is null),
+    /// so anything drawn there next passes the depth test; colour and depth outside it are untouched. Does nothing to a
+    /// target without depth. <see cref="Scissor"/> does not apply. Pending drawing is flushed first.
+    /// </summary>
+    public void ClearDepth()
+    {
+        ThrowIfEnded();
+        if (IsEmpty) return;
+        _batcher.Flush();
+        _device.ClearViewport(null, true);
+    }
+
     /// <summary>Draws into the render target instead of the window; null goes back to the window. Pending drawing is flushed first.</summary>
     public void SetTarget(RenderTarget? target)
     {
@@ -352,6 +377,7 @@ public sealed class Frame : IDisposable
         };
         for (int i = 0; i < textures.Length; i++) call.Textures[i] = textures[i].Handle;
         _batcher.Flush();
+        foreach (var texture in textures) texture.PrepareForSampling();
         _device.Draw(call);
         _rawDraws++;
     }
@@ -400,12 +426,23 @@ public sealed class Frame : IDisposable
         if (!_disposed) _batcher.Flush();
     }
 
-    /// <summary>Records which render target this frame draws into, so a read of it can flush this frame first.</summary>
+    /// <summary>
+    /// Records which render target this frame draws into, so a read of it can flush this frame first. Its texture is
+    /// marked changed both when drawing into it starts and when it stops, so mipmaps are remade before it is next sampled.
+    /// </summary>
     private void BindTarget(RenderTarget? target)
     {
-        if (_target != null) _target.Texture.DrawingFrame = null;
+        if (_target != null)
+        {
+            _target.Texture.DrawingFrame = null;
+            _target.Texture.MarkPixelsChanged();
+        }
         _target = target;
-        if (target != null) target.Texture.DrawingFrame = this;
+        if (target != null)
+        {
+            target.Texture.DrawingFrame = this;
+            target.Texture.MarkPixelsChanged();
+        }
     }
 
     /// <summary>Flushes pending drawing and ends the frame.</summary>
@@ -553,6 +590,7 @@ public sealed class Frame : IDisposable
     private void TextureQuad(Texture texture, Rect source, Rect destination, float rotationDegrees, Vector2 origin, Color tint)
     {
         var handle = texture.Handle;   // throws if the texture was disposed
+        texture.PrepareForSampling();
         float u0 = source.X / texture.Width, u1 = (source.X + source.Width) / texture.Width;
         float v0 = source.Y / texture.Height, v1 = (source.Y + source.Height) / texture.Height;
         if (_device.IsTextureBottomUp(handle))

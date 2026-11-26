@@ -147,6 +147,26 @@ internal sealed partial class GlDevice
         CheckGl("clearing");
     }
 
+    public void ClearViewport(Color? color, bool clearDepth)
+    {
+        if (color == null && !clearDepth) return;
+        var s = Cur;
+        SetScissorBox(s, s.ViewportBox);   // OpenGL clears ignore the viewport but honour the scissor
+        var mask = default(ClearBufferMask);
+        if (color is { } c)
+        {
+            _gl.ClearColor(c.R / 255f, c.G / 255f, c.B / 255f, c.A / 255f);
+            mask |= ClearBufferMask.ColorBufferBit;
+        }
+        if (clearDepth)
+        {
+            SetDepthMask(s, true);
+            mask |= ClearBufferMask.DepthBufferBit;
+        }
+        _gl.Clear(mask);
+        CheckGl("clearing the viewport");
+    }
+
     public unsafe void Draw(in DrawCall call)
     {
         if (call.IndexCount <= 0) return;
@@ -376,11 +396,16 @@ internal sealed partial class GlDevice
             s.ScissorOn = false;
             return;
         }
-        if (s.ScissorOn != true) _gl.Enable(EnableCap.ScissorTest);
-        s.ScissorOn = true;
         int left = (int)MathF.Round(r.X), top = (int)MathF.Round(r.Y);
         int right = (int)MathF.Round(r.X + r.Width), bottom = (int)MathF.Round(r.Y + r.Height);
-        (int X, int Y, int W, int H) box = (left, s.TargetHeight - bottom, Math.Max(0, right - left), Math.Max(0, bottom - top));
+        SetScissorBox(s, (left, s.TargetHeight - bottom, Math.Max(0, right - left), Math.Max(0, bottom - top)));
+    }
+
+    /// <summary>Enables the scissor with a box in OpenGL (bottom-left) coordinates.</summary>
+    private void SetScissorBox(ContextState s, (int X, int Y, int W, int H) box)
+    {
+        if (s.ScissorOn != true) _gl.Enable(EnableCap.ScissorTest);
+        s.ScissorOn = true;
         if (s.ScissorBox == box) return;
         _gl.Scissor(box.X, box.Y, (uint)box.W, (uint)box.H);
         s.ScissorBox = box;

@@ -18,6 +18,12 @@ internal sealed class FakeGpuDevice : IGpuDevice
     public byte[] LastTexturePixels { get; private set; } = Array.Empty<byte>();
     public Dictionary<(int shader, string name), float[]> Uniforms { get; } = new();
 
+    /// <summary>Element counts the device reports per uniform name (any shader); a name not listed is a uniform the shader lacks.</summary>
+    public Dictionary<string, int> UniformArrayLengths { get; } = new();
+
+    /// <summary>What the device reports as its largest anisotropy (1 = none); settable for tests.</summary>
+    public float MaxAnisotropy { get; set; } = 1;
+
     private readonly Dictionary<int, BufferKind> _bufferKinds = new();
     private readonly Dictionary<int, (int Width, int Height, byte[] Rgba)> _texels = new();   // in GPU row order
     private readonly HashSet<int> _renderTargetTextures = new();
@@ -128,8 +134,8 @@ internal sealed class FakeGpuDevice : IGpuDevice
                 t.Rgba.AsSpan(((bottomUp ? t.Height - 1 - (y + row) : y + row) * t.Width + x) * 4, width * 4));
     }
 
-    public void SetTextureSampling(GpuHandle texture, TextureFilter filter, TextureWrap wrap) =>
-        Calls.Add($"SetTextureSampling {texture.Id} {filter} {wrap}");
+    public void SetTextureSampling(GpuHandle texture, TextureFilter filter, TextureWrap wrapU, TextureWrap wrapV, float anisotropy) =>
+        Calls.Add($"SetTextureSampling {texture.Id} {filter} {wrapU} {wrapV} {F(anisotropy)}");
 
     public void GenerateMipmaps(GpuHandle texture) => Calls.Add($"GenerateMipmaps {texture.Id}");
 
@@ -144,6 +150,14 @@ internal sealed class FakeGpuDevice : IGpuDevice
     public void SetUniform(GpuHandle shader, string name, UniformKind kind, ReadOnlySpan<float> values)
     {
         Calls.Add($"SetUniform {shader.Id} {name} {kind} [{string.Join(",", values.ToArray().Select(F))}]");
+        Uniforms[(shader.Id, name)] = values.ToArray();
+    }
+
+    public int UniformArrayLength(GpuHandle shader, string name) => UniformArrayLengths.GetValueOrDefault(name);
+
+    public void SetUniformArray(GpuHandle shader, string name, UniformKind kind, ReadOnlySpan<float> values)
+    {
+        Calls.Add($"SetUniformArray {shader.Id} {name} {kind} [{string.Join(",", values.ToArray().Select(F))}]");
         Uniforms[(shader.Id, name)] = values.ToArray();
     }
 
@@ -186,6 +200,9 @@ internal sealed class FakeGpuDevice : IGpuDevice
 
     public void Clear(Color color, bool clearDepth) =>
         Calls.Add($"Clear {color.R},{color.G},{color.B},{color.A} depth={clearDepth}");
+
+    public void ClearViewport(Color? color, bool clearDepth) =>
+        Calls.Add($"ClearViewport color={(color is { } c ? $"{c.R},{c.G},{c.B},{c.A}" : "none")} depth={clearDepth}");
 
     public void Draw(in DrawCall call)
     {
