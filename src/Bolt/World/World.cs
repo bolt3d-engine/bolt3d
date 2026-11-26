@@ -4,7 +4,7 @@ namespace Bolt.World;
 /// A Blitz3D-style scene: a forest of <see cref="Entity"/> trees. Entities are created by the world and belong to
 /// it until freed. Headless: nothing here needs a window.
 /// </summary>
-public sealed class World
+public sealed partial class World
 {
     // Blitz3D's Entity::_orphans list: entities without a parent, in creation (or un-parenting) order.
     internal readonly List<Entity> Roots = [];
