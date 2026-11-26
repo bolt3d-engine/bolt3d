@@ -1,6 +1,5 @@
 using System.Numerics;
-using Bolt.World;
-using Scene = Bolt.World.World;
+using Bolt.Scene;
 
 namespace Bolt.Blitz;
 
@@ -67,7 +66,7 @@ public static class CameraCommands
     /// keeps it.</summary>
     sealed class Projected
     {
-        internal Scene? World;
+        internal World? World;
         internal Vector3 Value;
     }
 

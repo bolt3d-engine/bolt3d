@@ -1,6 +1,6 @@
 using System.Numerics;
 using Bolt;
-using Bolt.World;
+using Bolt.Scene;
 
 namespace World3D;
 
@@ -19,7 +19,7 @@ public sealed class World3DScene : IDisposable
     public bool Wireframe { get; set; }
     public bool Antialias { get; set; } = true;
 
-    private readonly Bolt.World.World _world = new();
+    private readonly World _world = new();
     private readonly WorldTexture _checker = Checker(64, 8);
     private readonly Pivot _spinner;
     private readonly Model _crate;

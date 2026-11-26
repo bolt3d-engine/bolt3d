@@ -1,4 +1,4 @@
-using Bolt.World;
+using Bolt.Scene;
 
 namespace Bolt.Blitz.SmokeTests;
 

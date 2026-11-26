@@ -297,7 +297,7 @@ use its formulas.
 
 ## 3D: the world layer
 
-`Bolt.World` is Blitz3D's scene model as C# objects on top of the mesh layer: a `World` of entities (pivots, models,
+The namespace `Bolt.Scene` is Blitz3D's scene model as C# objects on top of the mesh layer: a `World` of entities (pivots, models,
 cameras, lights) in parent-child trees, models made of surfaces with brushes and textures, Blitz3D's primitives, and its
 exact maths for everything a program can read back (positions, angles, projected points). Everything but drawing works
 without a window. `samples/World3D` is four primitives circling on a spinning pivot, a textured floor and crate in a
@@ -305,8 +305,10 @@ glass ball, three kinds of light and a map camera in the corner (`dotnet run --p
 per-pixel lighting, W wireframe, A antialiasing).
 
 ```csharp
+using Bolt.Scene;
+
 using var window = new Window(800, 600, "World");
-using var world = new Bolt.World.World();      // disposed before the window: frees its GPU objects
+using var world = new World();                 // disposed before the window: frees its GPU objects
 var camera = world.CreateCamera();             // fills the target, as no default viewport was set
 camera.SetPosition(0, 2, -6);
 camera.PointAt(Vector3.Zero);

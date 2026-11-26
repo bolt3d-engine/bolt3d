@@ -1,6 +1,5 @@
 using System.Numerics;
-using Bolt.World;
-using Scene = Bolt.World.World;
+using Bolt.Scene;
 
 namespace Bolt.Blitz;
 
@@ -36,7 +35,7 @@ public static class EntityCommands
     {
         var state = S(runtime);
         var p = state.Parent(parent);
-        CheckSegments(segments, Scene.MinSphereSegments);
+        CheckSegments(segments, World.MinSphereSegments);
         return state.HandleOf(state.World.CreateSphere(segments, p));
     }
 
@@ -44,7 +43,7 @@ public static class EntityCommands
     {
         var state = S(runtime);
         var p = state.Parent(parent);
-        CheckSegments(segments, Scene.MinCylinderSegments);
+        CheckSegments(segments, World.MinCylinderSegments);
         return state.HandleOf(state.World.CreateCylinder(segments, solid != 0, p));
     }
 
@@ -52,15 +51,15 @@ public static class EntityCommands
     {
         var state = S(runtime);
         var p = state.Parent(parent);
-        CheckSegments(segments, Scene.MinConeSegments);
+        CheckSegments(segments, World.MinConeSegments);
         return state.HandleOf(state.World.CreateCone(segments, solid != 0, p));
     }
 
     /// <summary>The world layer clamps segment counts; the Blitz command refuses them, as Blitz3D's debug build does.</summary>
     static void CheckSegments(int segments, int min)
     {
-        if (segments < min || segments > Scene.MaxSegments)
-            throw new BlitzRuntimeException($"Illegal number of segments: {segments} (allowed {min}-{Scene.MaxSegments})");
+        if (segments < min || segments > World.MaxSegments)
+            throw new BlitzRuntimeException($"Illegal number of segments: {segments} (allowed {min}-{World.MaxSegments})");
     }
 
     /// <summary>CopyEntity: the entity and its subtree, shown, under the parent (a camera or light copies as a pivot).</summary>

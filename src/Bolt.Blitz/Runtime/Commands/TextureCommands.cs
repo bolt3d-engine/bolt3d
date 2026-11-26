@@ -1,4 +1,4 @@
-using Bolt.World;
+using Bolt.Scene;
 
 namespace Bolt.Blitz;
 
@@ -24,7 +24,7 @@ public static class TextureCommands
     /// <summary>A texture layer index of EntityTexture, BrushTexture, GetBrushTexture: 0..7. Blitz3D does not check it (it
     /// writes past its arrays); Bolt raises "Texture index out of range".</summary>
     internal static int Layer(int index) =>
-        index is >= 0 and < Bolt.World.Brush.MaxTextures ? index : throw new BlitzRuntimeException("Texture index out of range");
+        index is >= 0 and < Brush.MaxTextures ? index : throw new BlitzRuntimeException("Texture index out of range");
 
     static void WarnCubeMap(Blitz3DState state, int flags)
     {

@@ -164,7 +164,7 @@ The classic shader reproduces, from `gxruntime/gxscene.cpp` and
 - Projection: `frustum width = near * 2 / zoom`, height by the viewport's
   aspect; depth mapped for OpenGL.
 
-### 3. World layer (engine, public, namespace `Bolt.World` **(my call)**)
+### 3. World layer (engine, public, namespace `Bolt.Scene` **(my call)**; named `Bolt.World` until the final review renamed it so that it no longer clashes with the class `World`)
 
 Blitz3D's scene model as ordinary C# objects.
 

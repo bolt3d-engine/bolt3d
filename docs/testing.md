@@ -50,7 +50,7 @@ tutorials), real Blitz3D (the bundled examples, the oracle), a font such as Aria
 
 `WorldBaselineTests` in `tests/Bolt.SmokeTests` draws eight world-layer scenes (lights, effects, blends, texture
 layers, fog, wireframe, draw order, viewports), each per vertex and per pixel, into a 256x192 render target and
-compares the pixels with a picture checked in under `tests/Bolt.SmokeTests/World/Baselines/` (PNG, named
+compares the pixels with a picture checked in under `tests/Bolt.SmokeTests/Scene/Baselines/` (PNG, named
 `<scene>-per-vertex.png` and `<scene>-per-pixel.png`). The comparison is `PictureBaseline.Check`: a picture passes
 when at least 99.5% of its pixels are within 4 of the baseline in each of red, green and blue.
 

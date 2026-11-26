@@ -1,9 +1,9 @@
-using Bolt.World;
+using Bolt.Scene;
 
 namespace Bolt.Blitz;
 
 /// <summary>The brush commands of bbblitz3d.cpp: CreateBrush, LoadBrush, FreeBrush, the brush settings, BrushTexture,
-/// GetBrushTexture and GetEntityBrush. Thin over <see cref="Bolt.World.Brush"/>; <see cref="Blitz3DState"/> resolves
+/// GetBrushTexture and GetEntityBrush. Thin over <see cref="Brush"/>; <see cref="Blitz3DState"/> resolves
 /// handles with Blitz3D's debug-mode messages. Colours are 0..255 per channel times Blitz3D's ctof. Values confirmed on
 /// Blitz3D 1.98 (Bolt.Blitz.SmokeTests World3DTextureTests).</summary>
 [BlitzCommands]
@@ -15,7 +15,7 @@ public static class BrushCommands
     {
         var state = S(runtime);
         _ = state.World;
-        return state.Add(new Bolt.World.Brush { Color = Blitz3DState.Rgb(red, green, blue) });
+        return state.Add(new Brush { Color = Blitz3DState.Rgb(red, green, blue) });
     }
 
     /// <summary>LoadBrush: a white brush with the file loaded as LoadTexture does (filters, cache) in layer 0, scaled
@@ -28,7 +28,7 @@ public static class BrushCommands
             return 0;
         if (u_scale != 1 || v_scale != 1)
             texture.Scale = new(u_scale, v_scale);
-        var brush = new Bolt.World.Brush();
+        var brush = new Brush();
         brush.SetTexture(texture);
         texture.Free();   // the brush holds it
         return state.Add(brush);

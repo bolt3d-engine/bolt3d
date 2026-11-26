@@ -25,7 +25,7 @@
 
   <ItemGroup>
     <!-- Picture baselines (PictureBaseline): next to the tests in the source tree, read from the output folder. -->
-    <None Update="World\Baselines\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Scene\Baselines\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

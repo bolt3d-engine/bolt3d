@@ -1,10 +1,10 @@
-using Bolt.World;
+using Bolt.Scene;
 
 namespace Bolt.Blitz;
 
 /// <summary>The light commands of bbblitz3d.cpp (LightColor, LightRange, LightConeAngles). Thin: the world layer's
 /// <see cref="LightEntity"/> keeps the settings and clamps the cone as bbLightConeAngles does. CreateLight is in
-/// <see cref="World3DCommands"/>; how many lights take part (8 in compatibility mode, else 32) is <see cref="Bolt.World.World.MaxLights"/>,
+/// <see cref="World3DCommands"/>; how many lights take part (8 in compatibility mode, else 32) is <see cref="World.MaxLights"/>,
 /// set when Graphics3D opens the world.</summary>
 [BlitzCommands]
 public static class LightCommands

@@ -5,7 +5,7 @@ using System.Runtime.CompilerServices;
 namespace Bolt.SmokeTests;
 
 /// <summary>
-/// Compares a rendered picture with a checked-in baseline PNG (<c>World/Baselines/&lt;name&gt;.png</c>, copied next to
+/// Compares a rendered picture with a checked-in baseline PNG (<c>Scene/Baselines/&lt;name&gt;.png</c>, copied next to
 /// the test assembly by the project file). A picture passes when at least 99.5% of its pixels are within 4 of the
 /// baseline in each of red, green and blue (alpha is not compared). On failure the actual, expected and difference
 /// pictures are written to <c>BaselineFailures</c> in the test output folder and named in the message. With
@@ -29,10 +29,10 @@ internal static class PictureBaseline
     /// records it when <c>BOLT_RECORD_BASELINES=1</c>. Throws with the details when the picture differs.</summary>
     public static void Check(string name, ReadOnlySpan<Color> pixels, int width, int height) =>
         Check(name, pixels, width, height,
-            Path.Combine(AppContext.BaseDirectory, "World", "Baselines"),
+            Path.Combine(AppContext.BaseDirectory, "Scene", "Baselines"),
             Path.Combine(AppContext.BaseDirectory, "BaselineFailures"),
             Environment.GetEnvironmentVariable(RecordVariable) == "1",
-            Path.Combine(SourceFolder(), "World", "Baselines"));
+            Path.Combine(SourceFolder(), "Scene", "Baselines"));
 
     /// <summary><see cref="Check(string, ReadOnlySpan{Color}, int, int)"/> with its folders and switch given:
     /// baselines are read from <paramref name="baselines"/>; failure pictures go to <paramref name="failures"/>;

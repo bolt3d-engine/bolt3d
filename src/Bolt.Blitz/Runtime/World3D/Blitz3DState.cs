@@ -1,6 +1,5 @@
 using System.Numerics;
-using Bolt.World;
-using Scene = Bolt.World.World;
+using Bolt.Scene;
 
 namespace Bolt.Blitz;
 
@@ -13,8 +12,8 @@ namespace Bolt.Blitz;
 /// <see cref="World"/> ("3D Graphics mode not set"), <see cref="Entity(int)"/> ("Entity does not exist"),
 /// <see cref="Parent"/>, <see cref="Model"/>, <see cref="Camera"/>, <see cref="Light"/>, <see cref="Texture"/>,
 /// <see cref="Brush"/>, <see cref="Surface"/>. Objects get their handles from <see cref="HandleOf(Entity)"/>,
-/// <see cref="HandleOf(Bolt.World.Surface)"/> (the same object always has the same handle) and <see cref="Add(WorldTexture)"/> /
-/// <see cref="Add(Bolt.World.Brush)"/> (each texture or brush object is one handle). Graphics, Graphics3D, EndGraphics and the end
+/// <see cref="HandleOf(Bolt.Scene.Surface)"/> (the same object always has the same handle) and <see cref="Add(WorldTexture)"/> /
+/// <see cref="Add(Bolt.Scene.Brush)"/> (each texture or brush object is one handle). Graphics, Graphics3D, EndGraphics and the end
 /// of the run free the world and forget every 3D handle (freeGraphics calls blitz3d_close, which clears the world).</summary>
 internal sealed class Blitz3DState : IDisposable
 {
@@ -22,7 +21,7 @@ internal sealed class Blitz3DState : IDisposable
     internal const float ColorScale = 1.0f / 255.0f;
 
     BlitzRuntime? runtime;
-    Scene? world;
+    World? world;
     bool listening;
     readonly Dictionary<object, int> handleOf = new(ReferenceEqualityComparer.Instance);   // entities and surfaces
     readonly HashSet<int> handles = new();                                                   // every 3D handle issued
@@ -42,7 +41,7 @@ internal sealed class Blitz3DState : IDisposable
 
     /// <summary>The run's world, while Graphics3D is in effect; otherwise "3D Graphics mode not set" (debug3d), in both
     /// modes (real Blitz3D's release build crashes or goes on by accident).</summary>
-    internal Scene World => world ?? throw new BlitzRuntimeException("3D Graphics mode not set");
+    internal World World => world ?? throw new BlitzRuntimeException("3D Graphics mode not set");
 
     /// <summary>Whether Graphics3D is in effect.</summary>
     internal bool IsOpen => world is not null;
@@ -62,7 +61,7 @@ internal sealed class Blitz3DState : IDisposable
             listening = true;
         }
         var options = Runtime.Options;
-        world = new Scene
+        world = new World
         {
             MaxLights = options.Compatibility3D ? 8 : 32,
             Lighting = options.PixelLighting ? LightingMode.PerPixel : LightingMode.PerVertex,
@@ -107,11 +106,11 @@ internal sealed class Blitz3DState : IDisposable
             }
             finally
             {
-                ForgetWhere(item => item is Bolt.World.Entity or Bolt.World.Surface);
+                ForgetWhere(item => item is Bolt.Scene.Entity or Bolt.Scene.Surface);
             }
         }
         if (brushes)
-            FreeAll<Bolt.World.Brush>(b => { if (!b.IsFreed) b.Free(); });
+            FreeAll<Bolt.Scene.Brush>(b => { if (!b.IsFreed) b.Free(); });
         if (textures)
             FreeAll<WorldTexture>(t => t.Free());
     }
@@ -153,14 +152,14 @@ internal sealed class Blitz3DState : IDisposable
     internal int HandleOf(Entity? entity) => HandleOfObject(entity);
 
     /// <summary>The handle of a surface (CreateSurface, GetSurface); 0 for null.</summary>
-    internal int HandleOf(Bolt.World.Surface? surface) => HandleOfObject(surface);
+    internal int HandleOf(Bolt.Scene.Surface? surface) => HandleOfObject(surface);
 
     /// <summary>A new handle for a texture object (each WorldTexture is one handle: <see cref="WorldTexture.Share"/> makes
     /// another object for another handle).</summary>
     internal int Add(WorldTexture texture) => HandleOfObject(texture);
 
     /// <summary>A new handle for a brush object.</summary>
-    internal int Add(Bolt.World.Brush brush) => HandleOfObject(brush);
+    internal int Add(Bolt.Scene.Brush brush) => HandleOfObject(brush);
 
     /// <summary>Forgets a 3D handle (after FreeTexture, FreeBrush, or an entity freed): using it again raises the kind's
     /// "does not exist". The object itself is not freed here.</summary>
@@ -246,9 +245,9 @@ internal sealed class Blitz3DState : IDisposable
     /// <summary>The surface of a handle, or "Surface does not exist" (Blitz3D has no check for surfaces; Bolt's always-on
     /// check uses this text). A surface whose mesh is gone (the last model sharing it freed) does not exist either; its
     /// handle is forgotten then.</summary>
-    internal Bolt.World.Surface Surface(int handle)
+    internal Bolt.Scene.Surface Surface(int handle)
     {
-        if (Handles.TryGet<Bolt.World.Surface>(handle, out var surface))
+        if (Handles.TryGet<Bolt.Scene.Surface>(handle, out var surface))
         {
             if (!surface.IsFreed)
                 return surface;
@@ -264,8 +263,8 @@ internal sealed class Blitz3DState : IDisposable
             : throw new BlitzRuntimeException("Texture does not exist");
 
     /// <summary>The brush of a handle, or "Brush does not exist" (debugBrush).</summary>
-    internal Bolt.World.Brush Brush(int handle) =>
-        Handles.TryGet<Bolt.World.Brush>(handle, out var brush) && !brush.IsFreed
+    internal Bolt.Scene.Brush Brush(int handle) =>
+        Handles.TryGet<Bolt.Scene.Brush>(handle, out var brush) && !brush.IsFreed
             ? brush
             : throw new BlitzRuntimeException("Brush does not exist");
 
