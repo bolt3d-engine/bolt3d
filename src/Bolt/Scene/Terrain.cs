@@ -17,7 +17,7 @@ namespace Bolt.Scene;
 /// <para>Copying a terrain gives no terrain: Blitz3D's terrain does not override <c>clone()</c>, so a copy is a
 /// plain object with the transform (EntityClass "Pivot" on Blitz3D 1.98). Here it is a model with no surfaces.</para>
 /// </remarks>
-public sealed class Terrain : Model
+public sealed partial class Terrain : Model
 {
     /// <summary>The largest <see cref="Size"/>: terrainrep.cpp counts the triangles of the tree (size * size * 2) in
     /// an int, which a size of 32768 overflows.</summary>
@@ -118,6 +118,7 @@ public sealed class Terrain : Model
         // h*255.0f is exact in the x87's 53-bit precision (as in double); the conversion to unsigned char is _ftol
         // (truncation, 0x80000000 when out of range) keeping the low byte, as real Blitz3D prints.
         _cells![((z & _cellMask) << _cellShift) | (x & _cellMask)] = (byte)Ftol((double)h * 255.0);
+        MarkChunksChanged(x & _cellMask, z & _cellMask);
         if (!_errorsValid) return;
         if (realtime)
         {
@@ -181,6 +182,7 @@ public sealed class Terrain : Model
 
     private protected override void OnFreed()
     {
+        FreeChunks();
         _cells = null;
         _errors = null;
         base.OnFreed();
