@@ -390,6 +390,7 @@ public sealed class Frame : IDisposable
     /// are culled unless the material is <see cref="MaterialEffects.TwoSided"/>. Lights beyond
     /// <c>min(scene.MaxLights, 32)</c> are ignored. The target needs depth for <paramref name="depth"/> to have effect.
     /// </summary>
+    /// <exception cref="ObjectDisposedException">The mesh was disposed.</exception>
     public void DrawMesh(Mesh mesh, Material material, in Matrix4x4 world, Camera camera, SceneSettings scene,
         DepthMode depth = DepthMode.TestAndWrite)
     {
@@ -397,6 +398,7 @@ public sealed class Frame : IDisposable
         ArgumentNullException.ThrowIfNull(material);
         ArgumentNullException.ThrowIfNull(camera);
         ArgumentNullException.ThrowIfNull(scene);
+        ObjectDisposedException.ThrowIf(mesh.IsDisposed, mesh);
         ThrowIfEnded();
         if (IsEmpty || mesh.TriangleCount == 0 || camera.Projection == CameraProjection.None) return;
         var area = camera.Viewport ?? new Rect(0, 0, Width, Height);

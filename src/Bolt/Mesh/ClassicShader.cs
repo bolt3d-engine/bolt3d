@@ -49,7 +49,11 @@ internal sealed class ClassicShader
         return s_instance;
     }
 
-    /// <summary>Sends everything a draw needs and returns the program to draw with.</summary>
+    /// <summary>
+    /// Sends everything a draw needs and returns the program to draw with. Normals go through the inverse transpose of
+    /// <paramref name="world"/>; a singular world matrix (a zero scale on some axis) has no inverse, and the world matrix
+    /// itself is used instead.
+    /// </summary>
     public Shader Prepare(Material material, in Matrix4x4 world, Camera camera, in Matrix4x4 projection, SceneSettings scene)
     {
         var program = scene.Lighting == LightingMode.PerPixel ? _perPixel : _perVertex;

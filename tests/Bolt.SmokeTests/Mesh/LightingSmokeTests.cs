@@ -399,6 +399,99 @@ public sealed class LightingSmokeTests(GpuFixture fixture)
         Assert.Equal(calls, f.DrawCalls);
     });
 
+    [Theory]
+    [InlineData(LightingMode.PerVertex)]
+    [InlineData(LightingMode.PerPixel)]
+    public void A_scaled_rotated_mesh_seen_by_a_moved_and_turned_camera_matches_the_reference(LightingMode mode) => Gpu(() => {
+        // Non-uniform scale then a turn: the inverse and the inverse transpose of the world give different normals.
+        var world = Matrix4x4.CreateScale(1, 3, 1) * Matrix4x4.CreateRotationY(30 * MathF.PI / 180)
+            * Matrix4x4.CreateTranslation(0.3f, -0.2f, 4);
+        var cameraPosition = new Vector3(0.5f, 0.3f, -1);
+        var cameraWorld = Matrix4x4.CreateRotationX(8 * MathF.PI / 180) * Matrix4x4.CreateRotationY(-12 * MathF.PI / 180)
+            * Matrix4x4.CreateTranslation(cameraPosition);
+        Assert.True(Matrix4x4.Invert(cameraWorld, out var view));
+        var camera = new Camera { View = view, Zoom = 1, Near = 0.1f, Far = 100 };
+
+        // A square of half-size 1 at object z = 0, one normal (not along an axis) shared by its four vertices.
+        var normal = Vector3.Normalize(new Vector3(0.3f, 0.4f, -1));
+        Vector3[] corners = [new(-1, 1, 0), new(1, 1, 0), new(1, -1, 0), new(-1, -1, 0)];
+        using var quad = Mesh.Create(corners.Select(c => V(c.X, c.Y, c.Z, normal)).ToArray(), [0u, 1u, 2u, 2u, 3u, 0u]);
+        var m = new Material { Color = new Color(220, 180, 140), Shininess = 0.6f };
+        var light = new Light { Kind = LightKind.Point, Color = new Color(200, 190, 180), Range = 3, Position = new Vector3(-0.8f, 1.2f, 2.5f) };
+        var scene = Scene(new Color(25, 30, 35), light);
+        scene.Lighting = mode;
+
+        var pixels = RenderAll(quad, m, scene, camera, world: world);
+        var viewProj = view * camera.GetProjection(Size, Size);
+        Assert.True(Matrix4x4.Invert(viewProj, out var inverseViewProj));
+        Assert.True(Matrix4x4.Invert(world, out var inverseWorld));
+        Color Shade(Vector3 p) => ClassicReference.Shade(p, normal, Color.White, world, m, scene, cameraPosition);
+
+        foreach (var target in new[] { new Vector2(0.37f, -0.21f), new Vector2(-0.52f, 0.44f), new Vector2(0.18f, 0.71f) })
+        {
+            // The pixel showing that object point, then the object point exactly under that pixel's centre.
+            var clip = Vector4.Transform(Vector3.Transform(new Vector3(target, 0), world), viewProj);
+            int x = (int)((clip.X / clip.W + 1) / 2 * Size), y = (int)((1 - clip.Y / clip.W) / 2 * Size);
+            float ndcX = (x + 0.5f) / Size * 2 - 1, ndcY = 1 - (y + 0.5f) / Size * 2;
+            Vector3 Unproject(float z)
+            {
+                var h = Vector4.Transform(new Vector4(ndcX, ndcY, z, 1), inverseViewProj);
+                return Vector3.Transform(new Vector3(h.X, h.Y, h.Z) / h.W, inverseWorld);
+            }
+            Vector3 a = Unproject(-1), b = Unproject(1);
+            var p = a + (b - a) * (a.Z / (a.Z - b.Z));   // where the ray meets the plane z = 0
+
+            Color expected;
+            if (mode == LightingMode.PerPixel)
+            {
+                expected = Shade(p);
+            }
+            else
+            {
+                // Per vertex: the vertex colours interpolated across the triangle the point lies in (perspective-correct
+                // interpolation is linear in object space). Triangle (0,1,2) is the half with x + y > 0.
+                int[] tri = p.X + p.Y > 0 ? [0, 1, 2] : [2, 3, 0];
+                Vector3 p0 = corners[tri[0]], p1 = corners[tri[1]], p2 = corners[tri[2]];
+                float area = Cross2(p1 - p0, p2 - p0);
+                float w1 = Cross2(p - p0, p2 - p0) / area, w2 = Cross2(p1 - p0, p - p0) / area, w0 = 1 - w1 - w2;
+                Color c0 = Shade(p0), c1 = Shade(p1), c2 = Shade(p2);
+                byte Mix(Func<Color, byte> ch) => ClassicReference.Byte((w0 * ch(c0) + w1 * ch(c1) + w2 * ch(c2)) / 255.0);
+                expected = new Color(Mix(c => c.R), Mix(c => c.G), Mix(c => c.B), 255);
+            }
+            Near(expected, pixels[y * Size + x], $" {mode} at pixel ({x},{y}), object point {p}");
+        }
+
+        static float Cross2(Vector3 u, Vector3 v) => u.X * v.Y - u.Y * v.X;
+    });
+
+    [Fact] public void A_point_light_exactly_at_a_vertex_gives_it_nothing_and_ambient_stays() => Gpu(() => {
+        // Only vertex 0 faces the light; the others face away. With the light exactly at vertex 0 every vertex is ambient.
+        const float s = 2, z = 2;
+        using var quad = Quad(s, z, normals: [Toward, -Toward, -Toward, -Toward]);
+        var m = new Material { Color = new Color(200, 200, 200) };
+        var light = new Light { Kind = LightKind.Point, Color = Color.White, Range = 1, Position = new Vector3(-s, s, z) };
+        var scene = Scene(new Color(64, 64, 64), light);
+        var expected = ClassicReference.Shade(new Vector3(-s, s, z), Toward, Color.White, Matrix4x4.Identity, m, scene, Vector3.Zero);
+        Near(new Color(50, 50, 50), expected, " (reference: ambient only, 200 * 64 / 255)");
+        var pixels = RenderAll(quad, m, scene, CameraFilling(s, z), Color.Red);
+        Near(expected, pixels[1 * Size + 1], " next to vertex 0");
+        Near(expected, pixels[32 * Size + 32], " at the centre");
+    });
+
+    [Fact] public void DrawMesh_with_a_disposed_mesh_throws_ObjectDisposedException() => Gpu(() => {
+        var quad = Quad(2, 2);
+        quad.Dispose();
+        using var rt = RenderTarget.Create(Size, Size, depth: true);
+        using var f = w.BeginFrame(Color.Black);
+        f.SetTarget(rt);
+        int calls = f.DrawCalls;
+        var ex = Assert.Throws<ObjectDisposedException>(() =>
+            f.DrawMesh(quad, new Material(), Matrix4x4.Identity, CameraFilling(2, 2), Scene(Color.Black)));
+        Assert.Contains("Mesh", ex.ObjectName);
+        Assert.Equal(calls, f.DrawCalls);
+        Assert.Null(f.Viewport);
+    });
+
     /// <summary>The point of the plane at <paramref name="z"/> seen through the centre of pixel (x, y) of the 64x64 target.</summary>
     private static Vector3 PointUnderPixel(int x, int y, float z, Camera camera)
     {

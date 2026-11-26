@@ -21,6 +21,9 @@ public sealed class Mesh : IDisposable
         TriangleCount = triangleCount;
     }
 
+    /// <summary>True once <see cref="Dispose"/> was called.</summary>
+    public bool IsDisposed => _geometry.IsDisposed;
+
     /// <summary>Number of vertices.</summary>
     public int VertexCount => _geometry.VertexCount;
 
