@@ -1,0 +1,115 @@
+namespace Bolt.Audio;
+
+/// <summary>
+/// A sound decoded into memory, ready to play any number of times at once. <see cref="Loop"/>, <see cref="Pitch"/>,
+/// <see cref="Volume"/> and <see cref="Pan"/> are the settings each new channel starts with; changing them leaves
+/// channels already playing alone. Dispose it when done: its channels stop.
+/// </summary>
+public sealed class Sound : IDisposable
+{
+    private readonly AudioDevice _device;
+    private readonly int _buffer;
+    private int _pitch;
+    private float _volume = 1, _pan;
+    private bool _loop, _disposed;
+
+    private Sound(AudioDevice device, int buffer, PcmAudio audio)
+    {
+        _device = device;
+        _buffer = buffer;
+        SampleRate = audio.SampleRate;
+        ChannelCount = audio.Channels;
+        FrameCount = audio.FrameCount;
+    }
+
+    /// <summary>
+    /// Loads a WAV file (PCM, 8 or 16 bits, mono or stereo) on <see cref="AudioDevice.Default"/>. Returns null when the
+    /// file is missing, unreadable, or not a sound this library can decode; it never throws for a bad file.
+    /// <paramref name="forceMono"/> mixes a stereo file down to one channel.
+    /// </summary>
+    public static Sound? Load(string path, bool forceMono = false)
+    {
+        byte[] bytes;
+        try
+        {
+            bytes = File.ReadAllBytes(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+
+        // Format tag 0x55 (MP3 inside a WAV) comes back as WavMp3: it has no decoder yet, so it loads as nothing.
+        if (WavReader.Read(bytes) is not WavPcm pcm) return null;
+        return Create(AudioDevice.Default, forceMono ? pcm.Audio.ToMono() : pcm.Audio);
+    }
+
+    /// <summary>A sound from samples already decoded, on <see cref="AudioDevice.Default"/>.</summary>
+    internal static Sound FromPcm(PcmAudio audio) =>
+        Create(AudioDevice.Default, audio) ?? throw new InvalidOperationException("the audio backend could not make a buffer");
+
+    private static Sound? Create(AudioDevice device, PcmAudio audio)
+    {
+        var buffer = device.CreateBuffer(audio);
+        return buffer < 0 ? null : new Sound(device, buffer, audio);
+    }
+
+    /// <summary>Frames a second the sound was recorded at, in hertz.</summary>
+    internal int SampleRate { get; }
+
+    /// <summary>1 (mono) or 2 (stereo).</summary>
+    internal int ChannelCount { get; }
+
+    /// <summary>The length in frames (one sample a channel).</summary>
+    internal int FrameCount { get; }
+
+    internal int Buffer => _buffer;
+
+    /// <summary>Whether new channels play the sound over and over until stopped. False to begin with.</summary>
+    public bool Loop
+    {
+        get { ThrowIfDisposed(); return _loop; }
+        set { ThrowIfDisposed(); _loop = value; }
+    }
+
+    /// <summary>The rate in hertz new channels play at; 0 (the start value), or any value not above 0, means the rate
+    /// the sound was recorded at.</summary>
+    public int Pitch
+    {
+        get { ThrowIfDisposed(); return _pitch; }
+        set { ThrowIfDisposed(); _pitch = value; }
+    }
+
+    /// <summary>The volume new channels start at, 0 to 1 (1 to begin with); see <see cref="Channel.Volume"/>.</summary>
+    public float Volume
+    {
+        get { ThrowIfDisposed(); return _volume; }
+        set { ThrowIfDisposed(); _volume = Channel.ClampVolume(value); }
+    }
+
+    /// <summary>The pan new channels start at, -1 to 1 (0 to begin with); see <see cref="Channel.Pan"/>.</summary>
+    public float Pan
+    {
+        get { ThrowIfDisposed(); return _pan; }
+        set { ThrowIfDisposed(); _pan = Channel.ClampPan(value); }
+    }
+
+    /// <summary>Starts the sound on a new channel with this sound's settings. When every voice of the device is busy the
+    /// oldest channel that does not loop is ended to make room; when all of them loop, the channel returned has already
+    /// finished.</summary>
+    public Channel Play()
+    {
+        ThrowIfDisposed();
+        return _device.Play(this, new ChannelStart(_loop, _pitch > 0 ? _pitch : SampleRate, _volume, _pan));
+    }
+
+    /// <summary>Stops the sound's channels and frees it. Disposing twice does nothing.</summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _device.Free(this);
+    }
+
+    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+}

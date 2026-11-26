@@ -1,0 +1,106 @@
+namespace Bolt.Audio;
+
+/// <summary>
+/// One playing of a sound, from <see cref="Sound.Play"/>. Once it has finished (played to its end, been stopped, lost
+/// its voice to a newer sound, or its sound was disposed) it stays finished: <see cref="IsPlaying"/> is false and every
+/// command does nothing. Keeping a channel after that is harmless; there is nothing to dispose.
+/// </summary>
+public sealed class Channel
+{
+    private readonly AudioDevice _device;
+    private int _pitch;
+    private float _volume, _pan;
+
+    internal Channel(AudioDevice device, Sound sound, int source, ChannelStart start, long order)
+    {
+        _device = device;
+        Sound = sound;
+        Source = source;
+        Loop = start.Loop;
+        Order = order;
+        _pitch = start.Pitch;
+        _volume = start.Volume;
+        _pan = start.Pan;
+    }
+
+    /// <summary>The backend source this channel plays on; -1 once it has finished.</summary>
+    internal int Source { get; private set; }
+
+    internal Sound Sound { get; }
+
+    internal bool Loop { get; }
+
+    /// <summary>When the channel started, counting plays on its device: smaller is older.</summary>
+    internal long Order { get; }
+
+    /// <summary>True from the start until the sound has played to its end or the channel was stopped. A paused channel
+    /// is still playing, and so is one held still at a pitch of 0.</summary>
+    public bool IsPlaying => _device.IsPlaying(this);
+
+    /// <summary>Playback rate in hertz: the sound's sample rate plays it as recorded, double that an octave up and twice
+    /// as fast. At 0 or below the channel holds still, silent, until a rate above 0 is set; it does not end meanwhile.</summary>
+    public int Pitch
+    {
+        get => _pitch;
+        set
+        {
+            if (!IsPlaying) return;
+            _pitch = value;
+            _device.Backend.SetPitch(Source, value);
+        }
+    }
+
+    /// <summary>Loudness from 0 (silent) to 1 (as recorded); values outside are clamped and NaN counts as 0.</summary>
+    public float Volume
+    {
+        get => _volume;
+        set
+        {
+            if (!IsPlaying) return;
+            _volume = ClampVolume(value);
+            _device.Backend.SetVolume(Source, _volume);
+        }
+    }
+
+    /// <summary>
+    /// Position between the speakers from -1 (left) through 0 (centre) to 1 (right); values outside are clamped and NaN
+    /// counts as 0. A mono sound is placed at that angle. A stereo sound keeps both its channels audible and turns them
+    /// together: at 1 both come from the right, at -1 both from the left (on OpenAL Soft through AL_EXT_STEREO_ANGLES;
+    /// without that extension pan does nothing to stereo sounds).
+    /// </summary>
+    public float Pan
+    {
+        get => _pan;
+        set
+        {
+            if (!IsPlaying) return;
+            _pan = ClampPan(value);
+            _device.Backend.SetPan(Source, _pan);
+        }
+    }
+
+    /// <summary>Ends the channel at once.</summary>
+    public void Stop()
+    {
+        if (IsPlaying) _device.Stop(this);
+    }
+
+    /// <summary>Holds the channel where it is; <see cref="Resume"/> carries on from there.</summary>
+    public void Pause()
+    {
+        if (IsPlaying) _device.Backend.Pause(Source);
+    }
+
+    /// <summary>Carries on after <see cref="Pause"/>; does nothing to a channel that is not paused.</summary>
+    public void Resume()
+    {
+        if (IsPlaying) _device.Backend.Resume(Source);
+    }
+
+    /// <summary>Marks the channel finished; its source now belongs to the device again.</summary>
+    internal void Detach() => Source = -1;
+
+    internal static float ClampVolume(float volume) => float.IsNaN(volume) ? 0 : Math.Clamp(volume, 0, 1);
+
+    internal static float ClampPan(float pan) => float.IsNaN(pan) ? 0 : Math.Clamp(pan, -1, 1);
+}

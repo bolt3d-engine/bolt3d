@@ -1,0 +1,31 @@
+namespace Bolt.Audio.Tests;
+
+internal static class TestAudio
+{
+    /// <summary>Puts <see cref="AudioDevice.Default"/> on a fresh null backend whose clock moves only when the test
+    /// advances it, and returns that backend.</summary>
+    public static NullAudioBackend UseNull(int maxSources = NullAudioBackend.DefaultMaxSources)
+    {
+        AudioDevice.UseBackend(() => new NullAudioBackend(manualClock: true));
+        var backend = (NullAudioBackend)AudioDevice.Default.Backend;
+        backend.MaxSources = maxSources;
+        return backend;
+    }
+
+    /// <summary>A silent mono sound of the given length, on the default device.</summary>
+    public static Sound Sound(double seconds, int rate = 8000, int channels = 1) =>
+        Audio.Sound.FromPcm(new PcmAudio(channels, rate, new short[(int)Math.Round(seconds * rate) * channels]));
+
+    /// <summary>A sine tone at the given peak (0..1), 16-bit mono.</summary>
+    public static PcmAudio Tone(double seconds, double hertz, double peak, int rate = 44100)
+    {
+        var samples = new short[(int)Math.Round(seconds * rate)];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            // A short fade at each end, so the tone starts and stops without a click.
+            var fade = Math.Min(1.0, Math.Min(i, samples.Length - 1 - i) / (0.005 * rate));
+            samples[i] = (short)Math.Round(Math.Sin(2 * Math.PI * hertz * i / rate) * peak * fade * short.MaxValue);
+        }
+        return new PcmAudio(1, rate, samples);
+    }
+}
