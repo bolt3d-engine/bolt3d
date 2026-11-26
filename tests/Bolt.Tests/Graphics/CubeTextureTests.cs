@@ -182,6 +182,42 @@ public class CubeTextureTests : IDisposable
     }
 
     [Fact]
+    public void Sampling_the_cube_whose_face_is_the_current_target_throws_before_anything_is_sent()
+    {
+        using var g = Geometry.Create<Vector2>(new VertexLayout(new VertexElement("aPosition", VertexFormat.Float2)), new Vector2[3], [0u, 1u, 2u]);
+        using var shader = Shader.Create("v", "f");
+        using var cube = CubeTexture.Create(4);
+        using var other = CubeTexture.Create(4);
+        using var rt = RenderTarget.CreateCubeFace(cube, CubeFace.Left);
+        f.SetTarget(rt);
+        _fake.Calls.Clear();
+        var e = Assert.Throws<InvalidOperationException>(() => f.Draw(g, shader, new RenderState(), cubeTextures: [other, cube]));
+        Assert.Contains("current render target", e.Message);
+        Assert.Contains("Cube texture 1", e.Message);
+        Assert.Empty(_fake.DrawCalls);
+        f.Draw(g, shader, new RenderState(), cubeTextures: [other]);   // another cube is fine
+        f.SetTarget(null);
+        f.Draw(g, shader, new RenderState(), cubeTextures: [cube]);    // and so is the cube once drawing went elsewhere
+        Assert.Equal(2, _fake.DrawCalls.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Disposing_a_target_with_drawing_still_batched_for_it_sends_that_drawing_first(bool face)
+    {
+        using var cube = CubeTexture.Create(4);
+        var rt = face ? RenderTarget.CreateCubeFace(cube, CubeFace.Up) : RenderTarget.Create(4, 4);
+        f.SetTarget(rt);
+        f.DrawRectangle(new Rect(0, 0, 2, 2), Color.Red);
+        _fake.Calls.Clear();
+        rt.Dispose();
+        int draw = Index("Draw"), destroy = Index("DestroyRenderTarget");
+        Assert.True(draw >= 0 && draw < destroy, string.Join("; ", _fake.Calls));
+        f.SetTarget(null);
+    }
+
+    [Fact]
     public void A_plain_target_is_not_a_face()
     {
         using var rt = RenderTarget.Create(4, 4);

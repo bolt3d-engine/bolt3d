@@ -104,14 +104,8 @@ public sealed class Geometry : GraphicsResource
         GraphicsDevice.CheckThread();
         var device = GraphicsDevice.Require();
         int attributes = device.MaxVertexAttributes;
-        foreach (var (l, end, name) in new[] { (layout, firstEnd, nameof(layout)), (extraLayout, extraEnd, nameof(extraLayout)) })
-        {
-            if (end > attributes)
-                throw new ArgumentException(
-                    $"The {(name == nameof(layout) ? "first" : "extra")} layout feeds attribute locations {l.FirstLocation}..{end - 1}, " +
-                    $"but this graphics device has {attributes} vertex attributes (locations 0..{attributes - 1}). Use fewer elements " +
-                    "or a lower first location.", name);
-        }
+        CheckAttributeRoom(layout, firstEnd, attributes, "first", nameof(layout));
+        CheckAttributeRoom(extraLayout, extraEnd, attributes, "extra", nameof(extraLayout));
         var vb = device.CreateBuffer(BufferKind.Vertex, Math.Max(1, vertices.Length * layout.Stride), dynamic);
         GpuHandle ib = default, xb = default;
         try
@@ -260,6 +254,15 @@ public sealed class Geometry : GraphicsResource
                     $"Index {indices[i]} (at position {i}) is out of range: the geometry has {vertexCount} vertices, so indices must be less than {vertexCount}.",
                     nameof(indices));
         }
+    }
+
+    private static void CheckAttributeRoom(VertexLayout layout, int end, int attributes, string which, string parameter)
+    {
+        if (end > attributes)
+            throw new ArgumentException(
+                $"The {which} layout feeds attribute locations {layout.FirstLocation}..{end - 1}, " +
+                $"but this graphics device has {attributes} vertex attributes (locations 0..{attributes - 1}). Use fewer elements " +
+                "or a lower first location.", parameter);
     }
 
     private static void CheckStride<T>(VertexLayout layout) where T : unmanaged

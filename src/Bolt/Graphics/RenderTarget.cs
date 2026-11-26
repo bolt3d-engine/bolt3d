@@ -183,6 +183,9 @@ public sealed class RenderTarget : GraphicsResource
 
     private protected override void Free(IGpuDevice device)
     {
+        // Drawing still batched for this target must reach it before it goes (as SetTarget flushes first). The frame
+        // drawing into a face target is recorded on its cube, so this may flush for another face of it: harmless.
+        DrawingFrame?.FlushPending();
         device.DestroyRenderTarget(_handle);
         _texture?.Dispose();
     }

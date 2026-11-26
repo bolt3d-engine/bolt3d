@@ -123,6 +123,19 @@ public sealed class CubeTextureSmokeTests(GpuFixture fixture)
         for (int i = 0; i < 6; i++) Near(Centres[i], got[i], $"along {axes[i]} ({AllFaces[i]})");
     });
 
+    [Fact] public void Filtering_is_seamless_across_a_face_edge() => Gpu(() => {
+        // Without seamless filtering a lookup exactly on the edge picks one face and clamps to its edge texels: a pure
+        // face colour. Seamless filtering takes texels from both faces: about half of each.
+        using var cube = CubeTexture.Create(2);
+        foreach (var face in AllFaces) cube.SetPixels(face, Enumerable.Repeat(Color.Black, 4).ToArray());
+        cube.SetPixels(CubeFace.Right, Enumerable.Repeat(Color.Red, 4).ToArray());
+        cube.SetPixels(CubeFace.Forward, Enumerable.Repeat(Color.Green, 4).ToArray());
+        using var f = w.BeginFrame(Color.Black);
+        var got = Lookup(f, cube, [new Vector3(1, 0, 1)])[0];
+        Assert.True(got.R is > 90 and < 170 && got.G is > 90 and < 170 && got.B < 10,
+            $"Expected about half red and half green on the edge between Right and Forward but read {got}.");
+    });
+
     [Fact] public void A_face_reads_back_as_it_was_set_and_as_it_was_drawn_top_row_first() => Gpu(() => {
         const int n = 8;
         using var cube = CubeTexture.Create(n);

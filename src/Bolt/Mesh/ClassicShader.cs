@@ -27,7 +27,7 @@ internal sealed class ClassicShader
 
     /// <summary>
     /// Vertex uniform vectors the per-vertex program may use besides the bones: four matrices (16), the lights (4 * 32),
-    /// the material, ambient, camera and morph values (8), rounded up for the driver's packing.
+    /// the material, ambient, camera and morph values (7), rounded up for the driver's packing.
     /// </summary>
     // Counted in the per-vertex program: uWorld, uNormalMatrix, uView, uViewProj (4 mat4 = 16 vectors), uLightPos,
     // uLightDir, uLightColor, uLightCone (4 x 32 = 128; a vec2 array takes a whole slot per element), and uMaterialColor,

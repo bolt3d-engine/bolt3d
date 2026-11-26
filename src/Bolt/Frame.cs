@@ -356,7 +356,8 @@ public sealed class Frame : IDisposable
     /// <paramref name="cubeTextures"/> (at most <see cref="CubeTexture.MaxPerDraw"/>) by <c>uniform samplerCube uCube0..7</c>
     /// (look them up with <see cref="CubeTexture.GlslLookup"/>). The two kinds use separate texture units, so a shader may
     /// declare both. Samplers of other names all read unit 0 (uTexture0's): do not give a shader other cube samplers.
-    /// Textures and cubes with mipmaps whose pixels changed have them remade first.
+    /// Textures and cubes with mipmaps whose pixels changed have them remade first. A cube whose face is the current
+    /// target cannot be sampled (a feedback loop): <see cref="InvalidOperationException"/>, before anything is sent.
     /// </summary>
     public void Draw(Geometry geometry, Shader shader, in RenderState state, ReadOnlySpan<Texture> textures = default,
         int indexStart = 0, int indexCount = -1, ReadOnlySpan<CubeTexture> cubeTextures = default)
@@ -379,6 +380,10 @@ public sealed class Frame : IDisposable
             if (cubeTextures[i] == null)
                 throw new ArgumentNullException(nameof(cubeTextures), $"Cube texture {i} is null. Pass only cube textures that exist.");
             ObjectDisposedException.ThrowIf(cubeTextures[i].IsDisposed, cubeTextures[i]);
+            if (_target?.Cube is { } drawnInto && ReferenceEquals(drawnInto, cubeTextures[i]))
+                throw new InvalidOperationException(
+                    $"Cube texture {i} of this draw is the cube whose {_target.Face} face is the current render target: a " +
+                    "draw cannot sample the cube it draws into. Draw into another target, or sample another cube.");
         }
         if (IsEmpty) return;
         int total = geometry.IndexCount;
