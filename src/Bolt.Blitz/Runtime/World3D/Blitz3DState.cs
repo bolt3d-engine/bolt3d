@@ -234,8 +234,12 @@ internal sealed class Blitz3DState : IDisposable
         _ = World;
         if (handle == 0)
             return null;
-        if (Handles.TryGet<Entity>(handle, out var entity) && !entity.IsFreed)
-            return entity;
+        if (Handles.TryGet<Entity>(handle, out var entity))
+        {
+            if (!entity.IsFreed)
+                return entity;
+            Forget(handle);   // freed with an ancestor some other way, as in Entity(int)
+        }
         throw new BlitzRuntimeException("Parent entity does not exist");
     }
 

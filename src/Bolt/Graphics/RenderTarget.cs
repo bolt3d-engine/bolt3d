@@ -17,13 +17,14 @@ public sealed class RenderTarget : GraphicsResource
     private readonly Texture? _texture;
     private Frame? _drawingFrame;   // multisampled targets only; a plain one keeps it on its texture
 
-    private RenderTarget(GpuHandle handle, Texture? texture, int width, int height, int samples)
+    private RenderTarget(GpuHandle handle, Texture? texture, int width, int height, int samples, bool depth)
     {
         _handle = handle;
         _texture = texture;
         Width = width;
         Height = height;
         Samples = samples;
+        HasDepth = depth;
     }
 
     /// <summary>
@@ -40,6 +41,9 @@ public sealed class RenderTarget : GraphicsResource
 
     /// <summary>Samples per pixel: 1 for a plain target, else 2, 4 or 8 (what was asked for, clamped to the device maximum).</summary>
     public int Samples { get; }
+
+    /// <summary>Whether the target has a depth buffer (the <c>depth</c> it was created with).</summary>
+    public bool HasDepth { get; }
 
     internal GpuHandle Handle
     {
@@ -66,7 +70,7 @@ public sealed class RenderTarget : GraphicsResource
         try
         {
             var handle = GraphicsDevice.Require().CreateRenderTarget(texture.Handle, depth);
-            return new RenderTarget(handle, texture, width, height, 1);
+            return new RenderTarget(handle, texture, width, height, 1, depth);
         }
         catch
         {
@@ -107,7 +111,7 @@ public sealed class RenderTarget : GraphicsResource
             throw new ArgumentOutOfRangeException(width > max ? nameof(width) : nameof(height),
                 $"A {width}x{height} render target is larger than this GPU allows ({max} pixels a side). Use a smaller one.");
         var handle = device.CreateMultisampleRenderTarget(width, height, samples, depth);
-        return new RenderTarget(handle, null, width, height, samples);
+        return new RenderTarget(handle, null, width, height, samples, depth);
     }
 
     /// <summary>

@@ -30,7 +30,6 @@ public static class World3DCommands
         var state = S(runtime);
         var world = state.World;
         var graphics = runtime.Graphics;
-        graphics.FlushDrawing();
         world.Render(graphics.DrawInto(graphics.Back), tween);
         state.TrisRendered = world.TrianglesRendered;
     }

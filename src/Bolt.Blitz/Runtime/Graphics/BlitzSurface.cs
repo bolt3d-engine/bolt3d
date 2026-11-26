@@ -172,6 +172,8 @@ internal sealed class BlitzSurface : IDisposable
     {
         if (replacement.Width != Width || replacement.Height != Height)
             throw new ArgumentException("The replacement target must have the surface's size.", nameof(replacement));
+        if (replacement.HasDepth != HasDepth)
+            throw new ArgumentException("The replacement target must have a depth buffer exactly when the surface has one.", nameof(replacement));
         SyncGpu();
         cpuValid = false;
         Version++;
