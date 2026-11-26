@@ -24,6 +24,9 @@ internal static class XCorpus
     /// <summary>Relative name ("samples/mak/teapot/teapot.x", "media/room.X") to the path of the temporary copy.</summary>
     public static IReadOnlyDictionary<string, string> Files => files.Value;
 
+    /// <summary>The corpus's <c>_release/samples</c> folder (read only: copy what a test needs), or null.</summary>
+    public static string? SamplesRoot => SamplesFolder();
+
     public static bool HasSamples => Files.Keys.Any(k => k.StartsWith("samples/", StringComparison.Ordinal));
 
     public static bool HasMedia => Files.Keys.Any(k => k.StartsWith("media/", StringComparison.Ordinal));
@@ -122,6 +125,16 @@ public sealed class XCorpusFactAttribute : FactAttribute
 public sealed class XSamplesFactAttribute : FactAttribute
 {
     public XSamplesFactAttribute()
+    {
+        if (!XCorpus.HasSamples)
+            Skip = "the Blitz3D corpus samples (BOLT_CORPUS_DIR or %LOCALAPPDATA%/Bolt/corpus) were not found";
+    }
+}
+
+/// <summary>A theory that needs the corpus samples: skipped with a reason without them.</summary>
+public sealed class XSamplesTheoryAttribute : TheoryAttribute
+{
+    public XSamplesTheoryAttribute()
     {
         if (!XCorpus.HasSamples)
             Skip = "the Blitz3D corpus samples (BOLT_CORPUS_DIR or %LOCALAPPDATA%/Bolt/corpus) were not found";

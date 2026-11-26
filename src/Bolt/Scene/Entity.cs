@@ -599,13 +599,13 @@ public abstract class Entity
         InvalidateLocal();
     }
 
-    void SetLocalRotation(BQuat q)
+    internal void SetLocalRotation(BQuat q)
     {
         _localRot = q.Normalized();
         InvalidateLocal();
     }
 
-    void SetLocalTform(BTransform t)
+    internal void SetLocalTform(BTransform t)
     {
         _localPos = t.V;
         _localScale = new BVector(t.M.I.Length(), t.M.J.Length(), t.M.K.Length());
