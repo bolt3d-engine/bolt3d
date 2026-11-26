@@ -393,7 +393,10 @@ public sealed class Frame : IDisposable
     /// <see cref="SceneSettings.Wireframe"/> only the edges of the drawn (front-facing, or all with TwoSided) triangles
     /// are drawn, about one pixel wide inside each triangle, in the colours the filled triangle would have.
     /// </summary>
-    /// <exception cref="ObjectDisposedException">The mesh was disposed.</exception>
+    /// <exception cref="ObjectDisposedException">
+    /// The mesh was disposed, or the texture of a layer in use (present, blend other than None) was; the message names
+    /// the layer index. Checked before anything is sent to the GPU.
+    /// </exception>
     public void DrawMesh(Mesh mesh, Material material, in Matrix4x4 world, Camera camera, SceneSettings scene,
         DepthMode depth = DepthMode.TestAndWrite)
     {
@@ -402,6 +405,12 @@ public sealed class Frame : IDisposable
         ArgumentNullException.ThrowIfNull(camera);
         ArgumentNullException.ThrowIfNull(scene);
         ObjectDisposedException.ThrowIf(mesh.IsDisposed, mesh);
+        for (int i = 0; i < material.Layers.Length; i++)
+        {
+            if (material.Layers[i] is { Blend: not LayerBlend.None, Texture: { IsDisposed: true } gone })
+                throw new ObjectDisposedException(gone.GetType().Name,
+                    $"The texture of material layer {i} was disposed. Remove the layer or give it a texture that exists.");
+        }
         ThrowIfEnded();
         if (IsEmpty || mesh.TriangleCount == 0 || camera.Projection == CameraProjection.None) return;
         var area = camera.Viewport ?? new Rect(0, 0, Width, Height);

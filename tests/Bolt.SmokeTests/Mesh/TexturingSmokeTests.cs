@@ -98,7 +98,7 @@ public sealed class TexturingSmokeTests(GpuFixture fixture)
             if (layer == null || layer.Blend == LayerBlend.None) continue;
             var image = images.Single(i => i.Texture == layer.Texture);
             var (u, v) = ClassicReference.Coordinates(layer, uv0, uv1, Toward);
-            rgba = ClassicReference.Layer(rgba, layer.Blend, layer.HasAlpha, ClassicReference.Texel(image.Pixels, image.Width, image.Height, u, v));
+            rgba = ClassicReference.Layer(rgba, layer.Blend, layer.HasAlpha || layer.Masked,ClassicReference.Texel(image.Pixels, image.Width, image.Height, u, v));
         }
         return ClassicReference.Finish(rgba, spec, fog, z);
     }
@@ -222,10 +222,11 @@ public sealed class TexturingSmokeTests(GpuFixture fixture)
     });
 
     [Theory]
-    [InlineData(1f, false)]
-    [InlineData(0.5f, false)]
-    [InlineData(1f, true)]
-    public void A_masked_layer_0_keeps_pixels_whose_alpha_is_above_128_times_the_alpha(float alpha, bool vertexAlpha) => Gpu(() => {
+    [InlineData(1f, false, true)]
+    [InlineData(0.5f, false, true)]
+    [InlineData(1f, true, true)]
+    [InlineData(1f, false, false)]   // masked implies alpha (Blitz3D texture.cpp): transparent texels are cut all the same
+    public void A_masked_layer_0_keeps_pixels_whose_alpha_is_above_128_times_the_alpha(float alpha, bool vertexAlpha, bool hasAlpha) => Gpu(() => {
         using var quad = Quad();
         // Alphas 0, 100, 200 and 255.
         Color[] texels = [new(255, 0, 0, 0), new(0, 255, 0, 100), new(0, 0, 255, 200), new(255, 255, 0, 255)];
@@ -235,7 +236,7 @@ public sealed class TexturingSmokeTests(GpuFixture fixture)
         {
             Alpha = alpha, Effects = MaterialEffects.FullBright | (vertexAlpha ? MaterialEffects.VertexAlpha : 0),
         };
-        m.Layers[0] = new TextureLayer { Texture = texture, Masked = true, HasAlpha = true };
+        m.Layers[0] = new TextureLayer { Texture = texture, Masked = true, HasAlpha = hasAlpha };
         var scene = new SceneSettings();
         var bg = new Color(10, 120, 60);
         var pixels = RenderAll(quad, m, scene, CameraFilling(), bg);

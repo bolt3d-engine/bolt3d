@@ -178,3 +178,5 @@ lowered to what the GPU supports) for antialiased edges; it is drawn into like a
 out with `frame.Blit(source, sourceRect, destination, destinationRect)`, which copies colour between render targets and
 the window (null), resolving a multisampled source. Rectangles touching a multisampled target must be the same size;
 plain-to-plain copies may stretch (nearest pixel); a target cannot be copied onto itself.
+`geometry.ReadVertices<T>(destination)` and `geometry.ReadIndices(destination)` read a geometry's data back from the GPU
+(inside or outside a frame; it waits for the GPU, so not every frame).

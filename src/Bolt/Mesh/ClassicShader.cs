@@ -18,10 +18,20 @@ internal sealed class ClassicShader
     private static IGpuDevice? s_device;
 
     private readonly Program _perVertex, _perPixel;
+    private readonly Texture _white;   // bound to the texture units no layer uses
 
     private ClassicShader()
     {
-        _perVertex = new Program(Shader.Create(VertexSource(perPixel: false), FragmentSource(perPixel: false)));
+        _white = Texture.Create(1, 1, [Color.White]);
+        try
+        {
+            _perVertex = new Program(Shader.Create(VertexSource(perPixel: false), FragmentSource(perPixel: false)));
+        }
+        catch
+        {
+            _white.Dispose();
+            throw;
+        }
         try
         {
             _perPixel = new Program(Shader.Create(VertexSource(perPixel: true), FragmentSource(perPixel: true)));
@@ -29,6 +39,7 @@ internal sealed class ClassicShader
         catch
         {
             _perVertex.Shader.Dispose();
+            _white.Dispose();
             throw;
         }
     }
@@ -42,6 +53,7 @@ internal sealed class ClassicShader
         {
             s_instance._perVertex.Shader.Abandon();
             s_instance._perPixel.Shader.Abandon();
+            s_instance._white.Abandon();
             s_instance = null;
         }
         s_instance = new ClassicShader();
@@ -83,7 +95,7 @@ internal sealed class ClassicShader
         count = Math.Max(0, count);
         program.SetLights(scene.Lights, count);
 
-        textures = program.SetLayers(material);
+        textures = program.SetLayers(material, _white);
 
         // Alpha test (brush.cpp: only when layer 0's texture is masked; gxscene.cpp: reference 128 * alpha, or 0 with
         // vertex alpha, compared "greater" with the pixel's final alpha). -1 lets every pixel through.
@@ -221,7 +233,7 @@ internal sealed class ClassicShader
     /// stage set-up: one Direct3D 7 stage per layer in use, in layer order, starting from the lit colour and alpha. Each
     /// layer makes <c>current = op(current, texel)</c>, clamped to 0..1: Alpha mixes by the texel's alpha, Multiply,
     /// Add, Dot3 (the dot of the two colours expanded from 0..1 to -1..1, in every channel), Multiply2x. The alpha is
-    /// multiplied by the texel's alpha only for a layer with alpha (D3DTOP_MODULATE); other layers keep it
+    /// multiplied by the texel's alpha only for a layer with alpha or a mask (D3DTOP_MODULATE); other layers keep it
     /// (D3DTOP_SELECTARG2). Coordinates are the layer's set through texture.cpp's matrix, or for a sphere map
     /// <c>(N.x * 0.5 + 0.5, -N.y * 0.5 + 0.5)</c> from the camera-space normal (gxscene.cpp's sphere_mat, which replaces
     /// the layer's own transform). The alpha test compares the final alpha, after every layer, as Direct3D does.
@@ -254,7 +266,7 @@ internal sealed class ClassicShader
             if (blend == 1) c = mix(c, t, texel.a);
             else if (blend == 2) c = c * t;
             else if (blend == 3) c = c + t;
-            else if (blend == 4) c = vec3(dot(c * 2.0 - 1.0, t * 2.0 - 1.0));
+            else if (blend == 4) c = vec3(dot(c * 2.0 - 1.0, t * 2.0 - 1.0));   // Direct3D 7 also copies this into alpha; Bolt keeps alpha
             else if (blend == 5) c = c * t * 2.0;
             return vec4(clamp(c, 0.0, 1.0), info.z > 0.5 ? current.a * texel.a : current.a);
         }
@@ -270,8 +282,8 @@ internal sealed class ClassicShader
         // Wireframe keeps only the pixels next to a triangle's edges: along each row or column, the last pixel inside
         // the triangle (vBarycentric is 0 on the edge opposite each corner and changes by about one step per pixel).
         bool awayFromTheEdges() {
-            vec3 step = max(abs(dFdx(vBarycentric)), abs(dFdy(vBarycentric)));
-            return uWireframe > 0.5 && all(greaterThanEqual(vBarycentric, step));
+            vec3 perPixel = max(abs(dFdx(vBarycentric)), abs(dFdy(vBarycentric)));
+            return uWireframe > 0.5 && all(greaterThanEqual(vBarycentric, perPixel));
         }
         """;
 
@@ -374,12 +386,11 @@ internal sealed class ClassicShader
 
         /// <summary>
         /// Sends the layers in use (present, with a blend other than None), packed in order, and returns their
-        /// textures. The transform is texture.cpp's matrix: turned, scaled, then moved, with the values Blitz3D's
+        /// textures followed by <paramref name="filler"/> up to <see cref="Material.MaxLayers"/>. The transform is texture.cpp's matrix: turned, scaled, then moved, with the values Blitz3D's
         /// commands store (bbblitz3d.cpp: scale 1 / Scale, angle -Rotation, position -Offset).
         /// </summary>
-        public ReadOnlySpan<Texture> SetLayers(Material material)
+        public ReadOnlySpan<Texture> SetLayers(Material material, Texture filler)
         {
-            var device = GraphicsDevice.Require();
             Span<Vector4> info = stackalloc Vector4[Material.MaxLayers], matrix = stackalloc Vector4[Material.MaxLayers],
                 offset = stackalloc Vector4[Material.MaxLayers];
             int count = 0;
@@ -388,9 +399,11 @@ internal sealed class ClassicShader
                 if (layer == null || layer.Blend == LayerBlend.None) continue;
                 float r = -layer.RotationDegrees * (MathF.PI / 180), c = MathF.Cos(r), s = MathF.Sin(r);
                 float sx = 1 / layer.Scale.X, sy = 1 / layer.Scale.Y;
-                info[count] = new Vector4((float)layer.Blend, layer.CoordSet == 1 ? 1 : 0, layer.HasAlpha ? 1 : 0, layer.SphereMap ? 1 : 0);
+                // A masked texture has alpha too (texture.cpp), so its layer multiplies by the texel's alpha.
+                info[count] = new Vector4((float)layer.Blend, layer.CoordSet == 1 ? 1 : 0, layer.HasAlpha || layer.Masked ? 1 : 0,
+                    layer.SphereMap ? 1 : 0);
                 matrix[count] = new Vector4(c * sx, -s * sy, s * sx, c * sy);
-                offset[count] = new Vector4(-layer.Offset, device.IsTextureBottomUp(layer.Texture.Handle) ? 1 : 0, 0);
+                offset[count] = new Vector4(-layer.Offset, layer.Texture.IsBottomUp ? 1 : 0, 0);
                 _textures[count] = layer.Texture;
                 count++;
             }
@@ -405,8 +418,10 @@ internal sealed class ClassicShader
                 SendIfChanged("uLayerMatrix", matrix[..count], _layerMatrix);
                 SendIfChanged("uLayerOffset", offset[..count], _layerOffset);
             }
-            for (int i = count; i < _textures.Length; i++) _textures[i] = null!;   // hold no texture longer than needed
-            return _textures.AsSpan(0, count);
+            // The program declares a sampler on every unit, so units above the layers in use get the 1x1 white filler
+            // rather than whatever was bound last (which could be the very texture being drawn into).
+            for (int i = count; i < _textures.Length; i++) _textures[i] = filler;
+            return _textures;
         }
 
         /// <summary>Sends the first <paramref name="count"/> lights; arrays only when some element changed.</summary>

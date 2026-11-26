@@ -51,14 +51,14 @@ public sealed class Mesh : IDisposable
         get
         {
             if (_wireframe != null) return _wireframe;
-            var device = GraphicsDevice.Require();
             int vertexCount = VertexCount, indexCount = TriangleCount * 3;
             var vertices = ArrayPool<Vertex3D>.Shared.Rent(Math.Max(1, vertexCount));
-            var indices = ArrayPool<uint>.Shared.Rent(Math.Max(1, indexCount));
+            // The GPU holds the triangles twice (see the remarks); only the first copy is wanted.
+            var indices = ArrayPool<uint>.Shared.Rent(Math.Max(1, _geometry.IndexCount));
             try
             {
-                device.ReadBuffer(_geometry.VertexBuffer, MemoryMarshal.AsBytes(vertices.AsSpan(0, vertexCount)));
-                device.ReadBuffer(_geometry.IndexBuffer, MemoryMarshal.AsBytes(indices.AsSpan(0, indexCount)));
+                _geometry.ReadVertices(vertices.AsSpan(0, vertexCount));
+                _geometry.ReadIndices(indices.AsSpan(0, _geometry.IndexCount));
                 _wireframe = BuildWireframe(vertices.AsSpan(0, vertexCount), indices.AsSpan(0, indexCount), null);
             }
             finally

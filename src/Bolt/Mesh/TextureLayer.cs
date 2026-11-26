@@ -10,7 +10,11 @@ public sealed class TextureLayer
 {
     public required Texture Texture { get; set; }
 
-    /// <summary>How this layer combines with the layers before it. Defaults to <see cref="LayerBlend.Multiply"/>; <see cref="LayerBlend.None"/> skips the layer.</summary>
+    /// <summary>
+    /// How this layer combines with the layers before it. Defaults to <see cref="LayerBlend.Multiply"/>;
+    /// <see cref="LayerBlend.None"/> skips the layer. <see cref="LayerBlend.Alpha"/> mixes by the texel's alpha whatever
+    /// <see cref="HasAlpha"/> says, so a texture that should cover fully must have opaque pixels.
+    /// </summary>
     public LayerBlend Blend { get; set; } = LayerBlend.Multiply;
 
     /// <summary>Which vertex texture coordinate set to use: 0 or 1.</summary>
@@ -31,10 +35,17 @@ public sealed class TextureLayer
     /// </remarks>
     public float RotationDegrees { get; set; }
 
-    /// <summary>The texture's pixels carry alpha that should be blended.</summary>
+    /// <summary>
+    /// The texture's pixels carry alpha that should be blended: the running alpha is multiplied by the texel's alpha.
+    /// Without it (and without <see cref="Masked"/>) the layer leaves alpha alone. It does not change the colour mix of a
+    /// <see cref="LayerBlend.Alpha"/> layer, which always mixes by the texel's alpha.
+    /// </summary>
     public bool HasAlpha { get; set; }
 
-    /// <summary>The texture's alpha is a cut-out mask (alpha tested, not blended).</summary>
+    /// <summary>
+    /// The texture's alpha is a cut-out mask (alpha tested, not blended). Implies alpha, as in Blitz3D (texture.cpp): the
+    /// layer multiplies the running alpha by the texel's alpha even when <see cref="HasAlpha"/> is false.
+    /// </summary>
     public bool Masked { get; set; }
 
     /// <summary>Texture coordinates come from the camera-space normal instead of the vertex.</summary>

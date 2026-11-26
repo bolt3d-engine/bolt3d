@@ -119,6 +119,19 @@ public sealed class DrawAdditionsSmokeTests(GpuFixture fixture, ITestOutputHelpe
         Near(new Color(255, 128, 128, 128), px[32 * 64 + 32]);
     });
 
+    [Fact] public void Geometry_reads_back_its_vertices_and_indices_after_an_update_outside_a_frame() => Gpu(() => {
+        var layout = new VertexLayout(new VertexElement("aPosition", VertexFormat.Float3));
+        using var g = Geometry.Create<Vector3>(layout, [new(1, 2, 3)], [0u, 0u, 0u], dynamic: true);
+        Vector3[] vertices = [new(1, 2, 3), new(4, 5, 6), new(-7, 8.5f, 9)];
+        g.Update<Vector3>(vertices, [2u, 0u, 1u, 1u, 2u, 0u]);
+        var readVertices = new Vector3[3];
+        var readIndices = new uint[6];
+        g.ReadVertices<Vector3>(readVertices);
+        g.ReadIndices(readIndices);
+        Assert.Equal(vertices, readVertices);
+        Assert.Equal([2u, 0u, 1u, 1u, 2u, 0u], readIndices);
+    });
+
     [Fact] public void ClearColor_with_a_16x16_viewport_leaves_pixels_outside_untouched() => Gpu(() => {
         using var rt = RenderTarget.Create(64, 64);
         using var f = w.BeginFrame(Color.Black);
