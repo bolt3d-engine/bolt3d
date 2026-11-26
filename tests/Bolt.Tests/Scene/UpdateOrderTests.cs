@@ -191,6 +191,117 @@ public class UpdateOrderTests
         Assert.Equal(Vector3.Zero, copy.Velocity);
     }
 
+    /// <summary>An entity kind whose update hooks run a test action and log themselves.</summary>
+    sealed class Hook : Entity
+    {
+        readonly List<string> _log;
+        public Action? OnBegin;
+
+        public Hook(World world, List<string> log, string name) : base(world)
+        {
+            _log = log;
+            Name = name;
+        }
+
+        private protected override Entity Clone() => new Hook(World, _log, Name);
+
+        internal override void ClearCollisions() => _log.Add($"clear {Name}");
+
+        private protected override void BeginUpdate(float elapsed)
+        {
+            _log.Add($"begin {Name}");
+            OnBegin?.Invoke();
+        }
+
+        private protected override void EndUpdate(float elapsed) => _log.Add($"end {Name}");
+    }
+
+    [Fact]
+    public void Clearing_collisions_is_the_first_step_of_each_entitys_own_turn()
+    {
+        var w = new World();
+        var log = new List<string>();
+        var a = new Hook(w, log, "a"); a.AttachTo(null);
+        var b = new Hook(w, log, "b"); b.AttachTo(null);
+
+        w.Update(1);
+
+        Assert.Equal(["clear a", "begin a", "end a", "clear b", "begin b", "end b"], log);
+    }
+
+    [Fact]
+    public void An_entity_freed_during_the_update_gets_no_later_hooks()
+    {
+        var w = new World();
+        var log = new List<string>();
+        var a = new Hook(w, log, "a"); a.AttachTo(null);
+        var b = new Hook(w, log, "b"); b.AttachTo(null);
+        var c = new Hook(w, log, "c"); c.AttachTo(null);
+        a.OnBegin = b.Free;
+
+        w.Update(1);
+
+        Assert.True(b.IsFreed);
+        Assert.Equal(["clear a", "begin a", "end a", "clear c", "begin c", "end c"], log);
+    }
+
+    [Fact]
+    public void An_entity_created_during_the_update_is_not_updated_in_that_walk()
+    {
+        var w = new World();
+        var log = new List<string>();
+        var a = new Hook(w, log, "a"); a.AttachTo(null);
+        Hook? created = null;
+        a.OnBegin = () => { created = new Hook(w, log, "new"); created.AttachTo(null); };
+
+        w.Update(1);
+        Assert.Equal(["clear a", "begin a", "end a"], log);
+
+        a.OnBegin = null;
+        log.Clear();
+        w.Update(1);
+        Assert.Equal(["clear a", "begin a", "end a", "clear new", "begin new", "end new"], log);
+        Assert.NotNull(created);
+    }
+
+    [Fact]
+    public void Updating_the_world_from_a_hook_throws_and_the_world_stays_usable()
+    {
+        var w = new World();
+        var log = new List<string>();
+        var a = new Hook(w, log, "a"); a.AttachTo(null);
+        a.OnBegin = () => w.Update(1);
+
+        Assert.Throws<InvalidOperationException>(() => w.Update(1));
+
+        a.OnBegin = null;
+        log.Clear();
+        w.Update(1);
+        Assert.Equal(["clear a", "begin a", "end a"], log);
+    }
+
+    [Fact]
+    public void A_tree_built_detached_and_attached_later_has_no_velocity_anywhere()
+    {
+        var w = new World();
+        var log = new List<string>();
+        var root = new Hook(w, log, "root");                 // built the way a loader or Copy builds: not yet attached
+        var child = new Hook(w, log, "child");
+        child.AttachTo(root);
+        var grandchild = new Hook(w, log, "grandchild");
+        grandchild.AttachTo(child);
+        root.SetPosition(5, 0, 0);
+        child.SetPosition(0, 3, 0);
+        grandchild.SetPosition(0, 0, 2);
+
+        root.AttachTo(null);
+        w.Update(1);
+
+        Assert.Equal(Vector3.Zero, root.Velocity);
+        Assert.Equal(Vector3.Zero, child.Velocity);
+        Assert.Equal(Vector3.Zero, grandchild.Velocity);
+    }
+
     [Fact]
     public void Velocity_of_a_freed_entity_throws()
     {
