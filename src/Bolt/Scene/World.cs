@@ -1,4 +1,5 @@
 using System.Numerics;
+using Bolt.Scene.Collision;
 using Bolt.Scene.Geom;
 
 namespace Bolt.Scene;
@@ -16,6 +17,9 @@ public sealed partial class World : IDisposable
     internal long NextCreationIndex;
 
     (int X, int Y, int Width, int Height)? _defaultViewport;
+
+    /// <summary>An empty world.</summary>
+    public World() => Collider = new CollideLoop(this);
 
     /// <summary>A snapshot of every live entity in tree order: each root in turn (oldest first), followed by its
     /// descendants depth first, children in order. Creating, freeing or re-parenting entities while enumerating it
@@ -120,11 +124,48 @@ public sealed partial class World : IDisposable
 
     // ------------------------------------------------------------------ update, capture, render
 
-    /// <summary>Blitz3D's <c>UpdateWorld</c>. It moves entities by collisions and animations, which this milestone
-    /// does not have yet, so it does nothing.</summary>
-    /// <param name="elapsed">The animation time step (1 = one frame).</param>
+    readonly List<Entity> _enabled = [];
+    bool _updating;
+
+    /// <summary>The collide step of <see cref="Update"/>; the world's own <see cref="CollideLoop"/> by default.
+    /// Internal: an extension point inside the engine assembly (tests put a recording one here).</summary>
+    internal ICollider Collider { get; set; }
+
+    /// <summary>
+    /// Blitz3D's <c>UpdateWorld</c> (blitz3d/world.cpp <c>World::update</c>): goes through the enabled entities
+    /// (neither they nor an ancestor <see cref="Entity.Hidden"/>) in tree order, and for each in turn advances it
+    /// (animation), runs its collisions, then sets its <see cref="Entity.Velocity"/> from the world distance it moved
+    /// since its last update or reset. Collisions and animations are not there yet, so for now it only sets
+    /// velocities.
+    /// </summary>
+    /// <param name="elapsed">The time step (1 = one frame). Velocities are divided by it, with no guard: 0 gives
+    /// infinities and NaN as in Blitz3D.</param>
+    /// <exception cref="InvalidOperationException">Called again during an update.</exception>
     public void Update(float elapsed = 1)
     {
+        if (_updating) throw new InvalidOperationException("World.Update cannot be called during an update.");
+        _updating = true;
+        var collider = Collider;
+        try
+        {
+            _enabled.Clear();
+            foreach (var root in Roots) root.CollectVisible(_enabled);
+            collider.Begin(_enabled);
+            try
+            {
+                foreach (var e in _enabled)
+                    if (!e.IsFreed) e.Update(elapsed, collider);
+            }
+            finally
+            {
+                collider.End();
+            }
+        }
+        finally
+        {
+            _enabled.Clear();
+            _updating = false;
+        }
     }
 
     /// <summary>Blitz3D's <c>CaptureWorld</c>: every visible entity remembers its local transform (and a model its
@@ -200,8 +241,7 @@ public sealed partial class World : IDisposable
         _renderer?.Release();
         foreach (var root in Roots)
             foreach (var e in root.SelfAndDescendants())
-                if (e is Model { IsFreed: false } model)
-                    foreach (var s in model.Mesh.Surfaces) s.ReleaseGpuMesh();
+                if (!e.IsFreed) e.ReleaseGpuObjects();
     }
 
     /// <summary>Frees every entity (Blitz3D's <c>ClearWorld</c> for entities) and the GPU objects rendering made (the

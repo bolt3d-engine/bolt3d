@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Numerics;
+using Bolt.Scene.Collision;
 using Bolt.Scene.Geom;
 
 namespace Bolt.Scene;
@@ -36,6 +38,10 @@ public abstract class Entity
     bool _captured;
     BVector _captPos, _captScale;
     BQuat _captRot;
+
+    // object.cpp prev_tform and velocity: the world transform at the last update or reset, and the motion since
+    BTransform _prevTform;
+    BVector _velocity;
 
     /// <summary>A new entity of <paramref name="world"/> (entity.cpp <c>Entity()</c>). It joins the world only when
     /// the creator calls <see cref="AttachTo"/> after construction, so a derived constructor that throws leaves
@@ -92,10 +98,17 @@ public abstract class Entity
 
     /// <summary>Whether this entity itself is hidden (Blitz3D's <c>HideEntity</c>/<c>ShowEntity</c>). A hidden
     /// entity hides its descendants too; see <see cref="IsVisible"/>.</summary>
+    /// <remarks>Setting it to false is Blitz3D's <c>ShowEntity</c>, which also resets the motion: the next
+    /// <see cref="World.Update"/> measures <see cref="Velocity"/> from where the entity is now.</remarks>
     public bool Hidden
     {
         get { ThrowIfFreed(); return field; }
-        set { ThrowIfFreed(); field = value; }
+        set
+        {
+            ThrowIfFreed();
+            field = value;
+            if (!value) ResetMotion();
+        }
     }
 
     /// <summary>True when neither this entity nor any ancestor is <see cref="Hidden"/>.</summary>
@@ -128,7 +141,8 @@ public abstract class Entity
 
     /// <summary>Moves this entity under <paramref name="parent"/> (null: to the root), as Blitz3D's
     /// <c>EntityParent</c>. With <paramref name="keepGlobal"/> the world transform is kept (entity.cpp
-    /// <c>setWorldTform</c>: scale becomes axis lengths, so a reflection is lost); otherwise the local one.</summary>
+    /// <c>setWorldTform</c>: scale becomes axis lengths, so a reflection is lost); otherwise the local one, and the
+    /// motion is reset as <c>bbEntityParent</c> does (<see cref="Velocity"/> is measured from the new place).</summary>
     /// <exception cref="ArgumentException"><paramref name="parent"/> is this entity, one of its descendants, or an
     /// entity of another world.</exception>
     public void SetParent(Entity? parent, bool keepGlobal = true)
@@ -148,20 +162,24 @@ public abstract class Entity
         else
         {
             AttachTo(parent);
+            ResetMotion();
         }
     }
 
     /// <summary>entity.cpp <c>setParent</c>: unlink, append to the new parent's children (or the world's roots),
-    /// invalidate the world transform. The first call registers a newly built entity. The caller has checked
-    /// <paramref name="parent"/>.</summary>
+    /// invalidate the world transform. The first call registers a newly built entity and resets its motion
+    /// (bbblitz3d.cpp <c>insert</c>). The caller has checked <paramref name="parent"/>.</summary>
     internal void AttachTo(Entity? parent)
     {
         if (_attached && _parent == parent) return;
+        var first = !_attached;
         if (_attached) Siblings.Remove(this);
         _parent = parent;
         Siblings.Add(this);
         _attached = true;
         InvalidateWorld();
+        if (first)
+            foreach (var e in SelfAndDescendants()) e.ResetMotion();   // insert resets the whole subtree
     }
 
     List<Entity> Siblings => _parent?._children ?? World.Roots;
@@ -197,15 +215,19 @@ public abstract class Entity
 
     /// <summary>Copies this entity and all its descendants (Blitz3D's <c>CopyEntity</c>) under
     /// <paramref name="parent"/>, keeping the local transforms. Every entity of the copy is shown
-    /// (<see cref="Hidden"/> false), as in Blitz3D.</summary>
+    /// (<see cref="Hidden"/> false) and starts without motion where it is, as in Blitz3D.</summary>
     /// <exception cref="ArgumentException"><paramref name="parent"/> belongs to another world.</exception>
     public virtual Entity Copy(Entity? parent = null)
     {
         ThrowIfFreed();
         World.CheckNewParent(parent);
         var copy = CopyTree();
+        // A kind that forgets to override Clone would silently copy as its base kind. Cameras and lights copy as
+        // Pivots by design (CopyEntity of either gives a plain object with the transform), so they are exempt.
+        Debug.Assert(copy.GetType() == GetType() || this is CameraEntity or LightEntity,
+            $"{GetType().Name}.Clone made a {copy.GetType().Name}; override Clone in the new kind.");
         copy.AttachTo(parent);
-        foreach (var e in copy.SelfAndDescendants()) e.Hidden = false;
+        foreach (var e in copy.SelfAndDescendants()) e.Hidden = false;   // ShowEntity's reset included
         return copy;
     }
 
@@ -533,6 +555,114 @@ public abstract class Entity
         m.J *= scl.Y;
         m.K *= scl.Z;
         return new BTransform(m, pos);
+    }
+
+    // ------------------------------------------------------------------ update (object.cpp, world.cpp)
+
+    /// <summary>The world distance moved per unit of elapsed time in the last <see cref="World.Update"/> that
+    /// included this entity (object.cpp <c>endUpdate</c>: no guard, so an update with elapsed 0 gives infinities and
+    /// NaN as in Blitz3D); zero after creation, a copy, showing (<see cref="Hidden"/> set to false) and
+    /// re-parenting that keeps the local transform.</summary>
+    public Vector3 Velocity
+    {
+        get { ThrowIfFreed(); return _velocity.ToNumerics(); }
+    }
+
+    /// <summary>object.cpp <c>getPrevWorldTform</c>: the world transform at the last update or reset, where the
+    /// collide step sweeps from.</summary>
+    internal BTransform PreviousWorldTform => _prevTform;
+
+    /// <summary>object.cpp <c>reset</c> for motion: no velocity, and the next update measures from here. Nothing for
+    /// an entity still being built (its transform is not final; <see cref="AttachTo"/> resets it).</summary>
+    internal void ResetMotion()
+    {
+        if (!_attached) return;
+        _velocity = default;
+        _prevTform = WorldTform;
+    }
+
+    /// <summary>One entity's turn in <see cref="World.Update"/> (world.cpp <c>World::update</c>):
+    /// <see cref="ClearCollisions"/>, <see cref="BeginUpdate"/>, the world's collide step, <see cref="EndUpdate"/>,
+    /// then the velocity (object.cpp <c>endUpdate</c>).</summary>
+    internal void Update(float elapsed, ICollider collider)
+    {
+        ClearCollisions();
+        BeginUpdate(elapsed);
+        collider.Collide(this, elapsed);
+        EndUpdate(elapsed);
+        var now = WorldTform;
+        _velocity = (now.V - _prevTform.V) / elapsed;
+        _prevTform = now;
+    }
+
+    /// <summary>The very first step of this entity's turn in <see cref="World.Update"/> (the <c>colls.clear()</c> of
+    /// object.cpp <c>beginUpdate</c>): empties its collision list. It happens at this entity's own turn, never all at
+    /// once: a collision adds a record to both its source and its destination, so a destination later in tree order
+    /// loses the records an earlier source left it, and a hidden entity (no turn) keeps its records. Does nothing
+    /// yet; the collision kinds override it. An extension point inside the engine assembly, not public API.</summary>
+    internal virtual void ClearCollisions()
+    {
+    }
+
+    /// <summary>The first step of this entity's turn in <see cref="World.Update"/> after <see cref="ClearCollisions"/>, before its collide step
+    /// (object.cpp <c>beginUpdate</c>, which animates). Does nothing by default; a kind need not call the base.
+    /// An extension point for entity kinds inside the engine assembly, not public API.</summary>
+    /// <param name="elapsed">The update's time step.</param>
+    private protected virtual void BeginUpdate(float elapsed)
+    {
+    }
+
+    /// <summary>The last step of this entity's turn in <see cref="World.Update"/>, after its collide step and before
+    /// its <see cref="Velocity"/> is set. Does nothing by default; a kind need not call the base. An extension point
+    /// for entity kinds inside the engine assembly, not public API.</summary>
+    /// <param name="elapsed">The update's time step.</param>
+    private protected virtual void EndUpdate(float elapsed)
+    {
+    }
+
+    // ------------------------------------------------------------------ hit test (object.cpp collide)
+
+    /// <summary>Runs <see cref="HitTest"/> (for collisions and picking).</summary>
+    internal bool TestHit(in HitQuery query, ref HitResult result) => HitTest(in query, ref result);
+
+    /// <summary>object.cpp <c>Object::collide</c>: whether the query's swept sphere hits this entity nearer than
+    /// <paramref name="result"/> already holds; if so <paramref name="result"/> is replaced with the hit. False by
+    /// default (an entity with no shape is never hit). An extension point for entity kinds inside the engine
+    /// assembly (models, terrain, planes), not public API.</summary>
+    private protected virtual bool HitTest(in HitQuery query, ref HitResult result) => false;
+
+    // ------------------------------------------------------------------ rendering (world.cpp render)
+
+    /// <summary>Runs <see cref="BeginRender"/>.</summary>
+    internal bool PrepareRender(float tween) => BeginRender(tween);
+
+    /// <summary>Runs <see cref="CollectDrawItems"/>.</summary>
+    internal void AddDrawItems(RenderCollector collector) => CollectDrawItems(collector);
+
+    /// <summary>object.cpp/model.cpp <c>beginRender</c>, once per render for a visible entity before any camera:
+    /// whether it may draw in this render (it then takes its place in the draw order and is asked for draw items per
+    /// camera). False by default: an entity with nothing to draw. An extension point for entity kinds inside the
+    /// engine assembly, not public API.</summary>
+    /// <param name="tween">The render's tween (1 = the current state).</param>
+    private protected virtual bool BeginRender(float tween) => false;
+
+    /// <summary>The draw items of this entity for the camera <paramref name="collector"/> describes (model.cpp
+    /// <c>render</c> and <c>enqueue</c>), called once per camera for an entity whose <see cref="BeginRender"/> was
+    /// true. Each <see cref="RenderCollector.Add"/> joins Blitz3D's opaque or transparent queue by its blend; adding
+    /// nothing draws nothing for that camera. An extension point for entity kinds inside the engine assembly, not
+    /// public API.</summary>
+    private protected virtual void CollectDrawItems(RenderCollector collector)
+    {
+    }
+
+    /// <summary>Runs <see cref="ReleaseGraphics"/>.</summary>
+    internal void ReleaseGpuObjects() => ReleaseGraphics();
+
+    /// <summary>Frees the GPU objects this entity made for drawing, to be made again when next drawn
+    /// (<see cref="World.ReleaseGraphics"/>, before the graphics device goes). Nothing by default; a model frees its
+    /// surfaces' engine meshes. An extension point for entity kinds inside the engine assembly, not public API.</summary>
+    private protected virtual void ReleaseGraphics()
+    {
     }
 
     // ------------------------------------------------------------------ entity.cpp

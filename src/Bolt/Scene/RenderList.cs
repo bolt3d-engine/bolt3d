@@ -3,20 +3,64 @@ using Bolt.Scene.Geom;
 
 namespace Bolt.Scene;
 
-/// <summary>One surface of one model to draw.</summary>
-/// <param name="Model">The model.</param>
-/// <param name="Surface">The surface (it has vertices and triangles).</param>
+/// <summary>One thing to draw: a model's surface, or a part of another entity kind, with what the renderer needs to
+/// draw it in its place.</summary>
+/// <param name="Entity">The entity it belongs to.</param>
+/// <param name="Source">Gives the renderer the engine mesh, the render state and the per-draw extras at draw time.</param>
+/// <param name="Part">What of the entity it is, for <paramref name="Source"/>: a model's <see cref="Scene.Surface"/>;
+/// for another kind whatever it chooses (a chunk, per-camera data), or null.</param>
 /// <param name="Depth">How it uses the depth buffer (blitz3d/world.cpp <c>setZMode</c>: ordered entities
 /// <see cref="DepthMode.None"/>, unordered opaque <see cref="DepthMode.TestAndWrite"/>, unordered transparent
 /// <see cref="DepthMode.Test"/>).</param>
 /// <param name="Transparent">Whether it is in Blitz3D's transparent queue (<see cref="Blend"/> is not
 /// <see cref="MaterialBlend.Replace"/>).</param>
-/// <param name="Alpha">The model's alpha for this draw: <see cref="Model.Alpha"/> after render tweening and auto
-/// fade (model.cpp <c>render_brush</c>); it multiplies the surface brush's alpha.</param>
-/// <param name="Blend">The blend of the surface brush combined with the model's (<see cref="Brush.CombinedBlend"/>).</param>
-/// <param name="Transform">The model's render transform (tweened), row vectors as <see cref="Entity.WorldMatrix"/>.</param>
+/// <param name="Alpha">The entity's alpha for this draw: for a model <see cref="Model.Alpha"/> after render tweening
+/// and auto fade (model.cpp <c>render_brush</c>); it multiplies the surface brush's alpha.</param>
+/// <param name="Blend">The blend it is drawn with: for a model's surface the surface brush combined with the model's
+/// (<see cref="Brush.CombinedBlend"/>).</param>
+/// <param name="Transform">Its render transform (tweened), row vectors as <see cref="Entity.WorldMatrix"/>; identity
+/// for geometry built in world space.</param>
 internal readonly record struct DrawItem(
-    Model Model, Surface Surface, DepthMode Depth, bool Transparent, float Alpha, MaterialBlend Blend, Matrix4x4 Transform);
+    Entity Entity, IDrawSource Source, object? Part, DepthMode Depth, bool Transparent, float Alpha,
+    MaterialBlend Blend, Matrix4x4 Transform)
+{
+    /// <summary><see cref="Entity"/> as the model, for an item of a model's surface.</summary>
+    public Model Model => (Model)Entity;
+
+    /// <summary><see cref="Part"/> as the surface, for an item of a model's surface.</summary>
+    public Surface Surface => (Surface)Part!;
+}
+
+/// <summary>
+/// What the renderer asks of a draw item at draw time, in this order: <see cref="Combine"/> (the render state),
+/// <see cref="GetMesh"/>, <see cref="GetExtras"/>. One instance may serve many items (the item says which part).
+/// Internal: an extension point for entity kinds inside the engine assembly, not public API.
+/// </summary>
+internal interface IDrawSource
+{
+    /// <summary>The engine mesh to draw for <paramref name="item"/>, made or refreshed here if need be, and how many
+    /// of its triangles are drawn (counted in <see cref="World.TrianglesRendered"/>).</summary>
+    Mesh GetMesh(in DrawItem item, out int triangles);
+
+    /// <summary>The render state of <paramref name="item"/> (brush.cpp's combined brush: colour, alpha, shininess,
+    /// blend, effects, texture layers) into <paramref name="into"/>, which is reused from item to item: set every
+    /// field. The renderer turns it into the mesh layer's material and draws with its
+    /// <see cref="CombinedBrush.Blend"/>.</summary>
+    void Combine(in DrawItem item, CombinedBrush into);
+
+    /// <summary>Per-draw extras for <paramref name="item"/>: bone matrices and a morph factor; none by
+    /// default.</summary>
+    DrawExtras GetExtras(in DrawItem item) => default;
+}
+
+/// <summary>Per-draw extras of a draw item (<see cref="IDrawSource.GetExtras"/>).</summary>
+/// <param name="Bones">Bone matrices for a skinned mesh; empty for an ordinary one.</param>
+/// <param name="Morph">The blend towards a morphed mesh's second frame, 0..1; 0 for an ordinary one.</param>
+internal readonly record struct DrawExtras(ReadOnlyMemory<Matrix4x4> Bones, float Morph)
+{
+    /// <summary>Whether there is nothing beyond an ordinary draw.</summary>
+    public bool IsNone => Bones.IsEmpty && Morph == 0;
+}
 
 /// <summary>One camera to render, in order.</summary>
 /// <param name="Camera">The camera (its viewport, clear switches, projection and fog apply).</param>
@@ -24,19 +68,27 @@ internal readonly record struct DrawItem(
 /// <param name="Items">What it draws, in drawing order.</param>
 internal sealed record CameraPass(CameraEntity Camera, Matrix4x4 Transform, IReadOnlyList<DrawItem> Items);
 
+/// <summary>A pass drawn for a camera before its own pass (world.cpp draws each mirror's reflected view before the
+/// camera's): <paramref name="Pass"/> is what it draws, for <paramref name="Camera"/>, on behalf of
+/// <paramref name="Source"/>.</summary>
+internal sealed record PrePass(CameraEntity Camera, Entity Source, CameraPass Pass);
+
 /// <summary>One light, with its render transform (tweened): position = translation, direction = third row.</summary>
 internal readonly record struct LightItem(LightEntity Light, Matrix4x4 Transform);
 
 /// <summary>
-/// What one render of a <see cref="World"/> draws: the cameras in order, each with its draw items in order, and
-/// the lights (all cameras share them). Plain data with no GPU types, built by <see cref="World.BuildRenderList"/>.
+/// What one render of a <see cref="World"/> draws: the cameras in order, each with its draw items in order, the
+/// pre-passes, and the lights (all cameras share them). Plain data with no GPU types, built by
+/// <see cref="World.BuildRenderList"/>.
 /// </summary>
 internal sealed class RenderList
 {
-    public RenderList(IReadOnlyList<CameraPass> cameras, IReadOnlyList<LightItem> lights)
+    public RenderList(IReadOnlyList<CameraPass> cameras, IReadOnlyList<LightItem> lights,
+        IReadOnlyList<PrePass>? prePasses = null)
     {
         Cameras = cameras;
         Lights = lights;
+        PrePasses = prePasses ?? [];
     }
 
     /// <summary>The cameras to render, in order.</summary>
@@ -46,20 +98,141 @@ internal sealed class RenderList
     /// takes the first ones).</summary>
     public IReadOnlyList<LightItem> Lights { get; }
 
+    /// <summary>The passes drawn before a camera's own, in order, each naming its camera; none yet (no entity kind
+    /// makes one).</summary>
+    public IReadOnlyList<PrePass> PrePasses { get; }
+
     /// <summary>True when no camera renders: nothing is drawn or cleared.</summary>
     public bool IsEmpty => Cameras.Count == 0;
 }
 
-/// <summary>blitz3d/world.cpp <c>World::render</c> without the drawing: which models, surfaces, cameras and lights,
-/// in which order, with the render transforms of object.cpp <c>beginRender</c>/<c>getRenderTform</c>.</summary>
+/// <summary>
+/// What an entity kind's <c>CollectDrawItems</c> sees: the render (tween, render transforms), the camera being built
+/// (its transform, eye and frustum), and <see cref="Add"/> to contribute draw items, which take Blitz3D's queues by
+/// their blend (world.cpp <c>render(Model*)</c>, model.cpp <c>enqueue</c>/<c>renderQueue</c>). Internal: an extension
+/// point for entity kinds inside the engine assembly, not public API.
+/// </summary>
+internal sealed class RenderCollector
+{
+    readonly Dictionary<Entity, BTransform> _renderTforms = [];
+
+    // the camera being built
+    List<DrawItem> _items = null!;
+    BFrustum _worldFrustum = null!;
+
+    // the entity being asked
+    Entity? _entity;
+    DepthMode _opaqueDepth, _transparentDepth;
+
+    /// <summary>The transparent items of the entity being asked, then of every queued entity of this camera.</summary>
+    readonly List<DrawItem> _transparent = [];
+
+    internal RenderCollector(float tween) => Tween = tween;
+
+    /// <summary>The render's tween: 1 draws the current state, 0 the state at the last <see cref="World.Capture"/>.</summary>
+    public float Tween { get; }
+
+    /// <summary>The camera being built.</summary>
+    public CameraEntity Camera { get; private set; } = null!;
+
+    /// <summary>The camera's render transform (reflected in a mirror's pre-pass).</summary>
+    public BTransform CameraTform { get; private set; }
+
+    /// <summary>The eye: the camera's render position.</summary>
+    public BVector Eye => CameraTform.V;
+
+    /// <summary>The camera's view frustum in world space.</summary>
+    public BFrustum WorldFrustum => _worldFrustum;
+
+    /// <summary>Whether this pass is seen in a mirror (triangle winding flipped); false for a camera's own pass.</summary>
+    public bool IsReflected { get; private set; }
+
+    /// <summary>A scratch combined brush for working out a blend before <see cref="Add"/>.</summary>
+    public CombinedBrush Combined { get; } = new();
+
+    /// <summary>object.cpp <c>getRenderTform</c>: the world transform at tween 1 or when not captured, otherwise the
+    /// parent's render transform times the tweened local transform. Computed once per render.</summary>
+    public BTransform RenderTform(Entity e)
+    {
+        if (_renderTforms.TryGetValue(e, out var t)) return t;
+        if (Tween == 1 || !e.IsCaptured)
+        {
+            t = e.WorldTform;
+        }
+        else
+        {
+            t = e.TweenedLocalTform(Tween);
+            if (e.Parent is { } parent) t = RenderTform(parent) * t;
+        }
+        _renderTforms[e] = t;
+        return t;
+    }
+
+    /// <summary>Adds a draw item of the entity being asked: into the opaque queue when <paramref name="blend"/> is
+    /// <see cref="MaterialBlend.Replace"/>, otherwise the transparent one. Each queue of an entity is drawn last item
+    /// first, as model.cpp <c>renderQueue</c> pops it.</summary>
+    /// <param name="source">What the renderer asks at draw time.</param>
+    /// <param name="part">What of the entity the item is, for <paramref name="source"/>.</param>
+    /// <param name="blend">The blend it is drawn with; decides the queue.</param>
+    /// <param name="alpha">The entity's alpha for this draw.</param>
+    /// <param name="transform">The item's world matrix (row vectors).</param>
+    public void Add(IDrawSource source, object? part, MaterialBlend blend, float alpha, in Matrix4x4 transform)
+    {
+        var entity = _entity ?? throw new InvalidOperationException("Draw items are added while an entity is asked.");
+        if (blend == MaterialBlend.Replace)
+            _items.Add(new DrawItem(entity, source, part, _opaqueDepth, false, alpha, blend, transform));
+        else
+            _transparent.Add(new DrawItem(entity, source, part, _transparentDepth, true, alpha, blend, transform));
+    }
+
+    /// <summary>Starts a camera's pass into <paramref name="items"/>.</summary>
+    internal void BeginCamera(CameraEntity camera, BTransform cameraTform, bool reflected, List<DrawItem> items)
+    {
+        Camera = camera;
+        CameraTform = cameraTform;
+        IsReflected = reflected;
+        _worldFrustum = new BFrustum(camera.Frustum, cameraTform);
+        _items = items;
+        _transparent.Clear();
+    }
+
+    /// <summary>world.cpp <c>render(Model*)</c> for <paramref name="entity"/>: its opaque items go to the camera's
+    /// list, last first; its transparent items, last first, stay queued from the returned start to the end of
+    /// <see cref="Transparent"/>.</summary>
+    internal int Collect(Entity entity, DepthMode opaqueDepth, DepthMode transparentDepth)
+    {
+        (_entity, _opaqueDepth, _transparentDepth) = (entity, opaqueDepth, transparentDepth);
+        int opaqueStart = _items.Count, transparentStart = _transparent.Count;
+        try
+        {
+            entity.AddDrawItems(this);
+        }
+        finally
+        {
+            _entity = null;
+        }
+        _items.Reverse(opaqueStart, _items.Count - opaqueStart);
+        _transparent.Reverse(transparentStart, _transparent.Count - transparentStart);
+        return transparentStart;
+    }
+
+    /// <summary>The queued transparent items of this camera.</summary>
+    internal List<DrawItem> Transparent => _transparent;
+}
+
+/// <summary>blitz3d/world.cpp <c>World::render</c> without the drawing: which entities, items, cameras and lights,
+/// in which order, with the render transforms of object.cpp <c>beginRender</c>/<c>getRenderTform</c>. Each entity
+/// that may draw contributes its own items (<see cref="Entity"/>'s <c>CollectDrawItems</c>).</summary>
 internal sealed class RenderListBuilder
 {
     readonly float _tween;
-    readonly Dictionary<Entity, BTransform> _renderTforms = [];
-    readonly Dictionary<Model, float> _tweenedAlpha = [];
-    readonly CombinedBrush _combined = new();
+    readonly RenderCollector _collector;
 
-    RenderListBuilder(float tween) => _tween = tween;
+    RenderListBuilder(float tween)
+    {
+        _tween = tween;
+        _collector = new RenderCollector(tween);
+    }
 
     public static RenderList Build(World world, float tween) => new RenderListBuilder(tween).Build(world);
 
@@ -70,21 +243,21 @@ internal sealed class RenderListBuilder
 
         var lights = new List<LightItem>();
         var cameras = new List<CameraEntity>();
-        var ordered = new List<Model>();
-        var unordered = new List<Model>();
+        var ordered = new List<Entity>();
+        var unordered = new List<Entity>();
         foreach (var e in visible)
         {
             switch (e)
             {
                 case LightEntity light:
-                    lights.Add(new LightItem(light, RenderTform(light).ToNumerics()));
+                    lights.Add(new LightItem(light, _collector.RenderTform(light).ToNumerics()));
                     break;
                 case CameraEntity camera:
                     if (camera.Draws) cameras.Add(camera);
                     break;
-                case Model model:
-                    if (!BeginRender(model)) continue;
-                    (model.Order != 0 ? ordered : unordered).Add(model);
+                default:
+                    if (!e.PrepareRender(_tween)) continue;
+                    (e.Order != 0 ? ordered : unordered).Add(e);
                     break;
             }
         }
@@ -95,7 +268,7 @@ internal sealed class RenderListBuilder
 
         var passes = new List<CameraPass>(cameras.Count);
         foreach (var camera in cameras)
-            passes.Add(RenderCamera(camera, ordered, unordered));
+            passes.Add(RenderCamera(camera, _collector.RenderTform(camera), reflected: false, ordered, unordered));
         return new RenderList(passes, lights);
     }
 
@@ -105,64 +278,39 @@ internal sealed class RenderListBuilder
         return c != 0 ? c : a.CreationIndex.CompareTo(b.CreationIndex);
     }
 
-    /// <summary>model.cpp <c>beginRender</c>: the alpha tweened from the captured one; false when it is not above
-    /// 0 (the model is skipped for every camera).</summary>
-    bool BeginRender(Model model)
+    /// <summary>world.cpp <c>render(Camera*, Mirror*)</c>: the pass of <paramref name="camera"/> seen from
+    /// <paramref name="camTform"/> (its own render transform, or reflected in a mirror).</summary>
+    CameraPass RenderCamera(CameraEntity camera, BTransform camTform, bool reflected, List<Entity> ordered,
+        List<Entity> unordered)
     {
-        var alpha = model.Alpha;
-        if (_tween != 1 && alpha != model.CapturedAlpha)
-            alpha = (alpha - model.CapturedAlpha) * _tween + model.CapturedAlpha;
-        _tweenedAlpha[model] = alpha;
-        return alpha > 0;
-    }
-
-    /// <summary>object.cpp <c>getRenderTform</c>: the world transform at tween 1 or when not captured, otherwise the
-    /// parent's render transform times the tweened local transform.</summary>
-    BTransform RenderTform(Entity e)
-    {
-        if (_renderTforms.TryGetValue(e, out var t)) return t;
-        if (_tween == 1 || !e.IsCaptured)
-        {
-            t = e.WorldTform;
-        }
-        else
-        {
-            t = e.TweenedLocalTform(_tween);
-            if (e.Parent is { } parent) t = RenderTform(parent) * t;
-        }
-        _renderTforms[e] = t;
-        return t;
-    }
-
-    /// <summary>world.cpp <c>render(Camera*, Mirror*)</c>.</summary>
-    CameraPass RenderCamera(CameraEntity camera, List<Model> ordered, List<Model> unordered)
-    {
-        var camTform = RenderTform(camera);
-        var worldFrustum = new BFrustum(camera.Frustum, camTform);
+        var c = _collector;
         var eye = camTform.V;
         var items = new List<DrawItem>();
-        var transparents = new List<(List<DrawItem> Items, float Distance, long CreationIndex)>();
+        c.BeginCamera(camera, camTform, reflected, items);
+        var queued = new List<(int Start, int End, float Distance, long CreationIndex)>();
 
-        // ordered entities above 0, highest first: depth off, each one's transparent surfaces straight after it
+        // ordered entities above 0, highest first: depth off, each one's transparent items straight after it
         var ord = 0;
         while (ord < ordered.Count && ordered[ord].Order > 0)
             RenderOrdered(ordered[ord++]);
 
-        // unordered opaque surfaces with depth, transparent ones queued
-        foreach (var model in unordered)
+        // unordered opaque items with depth, transparent ones queued
+        foreach (var e in unordered)
         {
-            if (!AutoFade(model, eye, out var alpha)) continue;
-            var queued = RenderModel(model, alpha, worldFrustum, DepthMode.TestAndWrite, DepthMode.Test, items);
-            if (queued.Count > 0) transparents.Add((queued, eye.Distance(RenderTform(model).V), model.CreationIndex));
+            var start = c.Collect(e, DepthMode.TestAndWrite, DepthMode.Test);
+            var end = c.Transparent.Count;
+            if (end > start) queued.Add((start, end, eye.Distance(c.RenderTform(e).V), e.CreationIndex));
         }
 
-        // world.cpp flushTransparent: far to near by the distance of the model's position to the eye
-        transparents.Sort((a, b) =>
+        // world.cpp flushTransparent: far to near by the distance of the entity's position to the eye
+        queued.Sort((a, b) =>
         {
-            var c = b.Distance.CompareTo(a.Distance);
-            return c != 0 ? c : a.CreationIndex.CompareTo(b.CreationIndex);
+            var d = b.Distance.CompareTo(a.Distance);
+            return d != 0 ? d : a.CreationIndex.CompareTo(b.CreationIndex);
         });
-        foreach (var t in transparents) items.AddRange(t.Items);
+        foreach (var q in queued)
+            for (var i = q.Start; i < q.End; i++) items.Add(c.Transparent[i]);
+        c.Transparent.Clear();
 
         // ordered entities below 0, as those above
         while (ord < ordered.Count)
@@ -170,59 +318,11 @@ internal sealed class RenderListBuilder
 
         return new CameraPass(camera, camTform.ToNumerics(), items);
 
-        void RenderOrdered(Model model)
+        void RenderOrdered(Entity e)
         {
-            if (!AutoFade(model, eye, out var alpha)) return;
-            var queued = RenderModel(model, alpha, worldFrustum, DepthMode.None, DepthMode.None, items);
-            items.AddRange(queued);
+            var start = c.Collect(e, DepthMode.None, DepthMode.None);
+            for (var i = start; i < c.Transparent.Count; i++) items.Add(c.Transparent[i]);
+            c.Transparent.Clear();
         }
-    }
-
-    /// <summary>model.cpp <c>doAutoFade</c>: the model's alpha for this camera, or false when it fades out.</summary>
-    bool AutoFade(Model model, BVector eye, out float alpha)
-    {
-        alpha = _tweenedAlpha[model];
-        if (!model.HasAutoFade) return true;
-        var d = eye.Distance(RenderTform(model).V);
-        if (d >= model.AutoFadeFar) return false;
-        if (d >= model.AutoFadeNear)
-        {
-            var t = 1 - (d - model.AutoFadeNear) / (model.AutoFadeFar - model.AutoFadeNear);
-            alpha *= t;
-            if (alpha <= 0) return false;
-        }
-        return true;
-    }
-
-    /// <summary>meshmodel.cpp <c>render</c> then model.cpp <c>renderQueue</c>: nothing when the model's cull box
-    /// (or mesh box) is empty or outside the view; otherwise its opaque surfaces go to <paramref name="items"/> and
-    /// its transparent ones are returned, each queue last surface first (the queues are popped from the back).
-    /// Surfaces without vertices or triangles draw nothing and are left out.</summary>
-    List<DrawItem> RenderModel(Model model, float alpha, BFrustum worldFrustum, DepthMode opaqueDepth,
-        DepthMode transparentDepth, List<DrawItem> items)
-    {
-        var transparent = new List<DrawItem>();
-        var mesh = model.Mesh;
-        var box = mesh.CullBox.Empty ? mesh.Box : mesh.CullBox;
-        if (box.Empty) return transparent;
-        var tform = RenderTform(model);
-        if (!new BFrustum(worldFrustum, tform.Inverse()).Cull(box)) return transparent;
-
-        var matrix = tform.ToNumerics();
-        var entityBrush = model.BrushState;
-        var opaqueStart = items.Count;
-        foreach (var surface in mesh.Surfaces)
-        {
-            if (surface.VertexCount == 0 || surface.TriangleCount == 0) continue;
-            surface.BrushState.Combine(entityBrush, alpha, _combined);
-            var blend = _combined.Blend;
-            if (blend == MaterialBlend.Replace)
-                items.Add(new DrawItem(model, surface, opaqueDepth, false, alpha, blend, matrix));
-            else
-                transparent.Add(new DrawItem(model, surface, transparentDepth, true, alpha, blend, matrix));
-        }
-        items.Reverse(opaqueStart, items.Count - opaqueStart);
-        transparent.Reverse();
-        return transparent;
     }
 }
