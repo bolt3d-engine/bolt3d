@@ -8,7 +8,8 @@ namespace Bolt.Tests.World;
 /// expected line below was printed by a Blitz program on Blitz3D 1.98 (tools/BlitzOracle, 2026-11-26,
 /// <c>Graphics3D 320,240,0,2</c>) that built the primitive and dumped, per surface, its counts, the first, a middle
 /// (index count/2) and the last vertex, the first, middle and last triangle, and (for the cube and the smallest
-/// cases) every vertex and triangle, then MeshWidth/Height/Depth. Line formats: <c>S surface vertices triangles</c>,
+/// cases) every vertex and triangle, then MeshWidth/Height/Depth. Sphere 3 lists all 24 triangles and sphere 8 the
+/// odd triangles 111 and 113 around the middle, so the second triangle of each band quad is checked too. Line formats: <c>S surface vertices triangles</c>,
 /// <c>V surface index x y z nx ny nz u v</c>, <c>T surface index a b c</c>, <c>D width height depth</c>.
 /// Comparison as in EntityTests: 6 significant digits, a printed 0.0 demands exactly zero; a value written
 /// <c>~v</c> is a known x87 difference checked to 4 digits.
@@ -63,7 +64,9 @@ V 0 0 0.0 1.0 0.0 0.0 1.0 0.0 0.03125 0.0
 V 0 75 8.74228e-008 0.0 -1.0 8.74228e-008 0.0 -1.0 0.5 0.5
 V 0 150 0.0 -1.0 0.0 0.0 -1.0 0.0 0.96875 1.0
 T 0 0 0 17 16
+T 0 111 65 83 82
 T 0 112 67 68 85
+T 0 113 67 85 84
 T 0 223 133 134 150
 D 2.0 2.0 2.0
 CASE sphere 2
@@ -98,7 +101,28 @@ V 0 0 0.0 1.0 0.0 0.0 1.0 0.0 0.0833333 0.0
 V 0 13 0.0 -0.5 0.866025 0.0 -0.5 0.866025 0.0 0.666667
 V 0 25 0.0 -1.0 0.0 0.0 -1.0 0.0 0.916667 1.0
 T 0 0 0 7 6
+T 0 1 1 8 7
+T 0 2 2 9 8
+T 0 3 3 10 9
+T 0 4 4 11 10
+T 0 5 5 12 11
+T 0 6 6 7 14
+T 0 7 6 14 13
+T 0 8 7 8 15
+T 0 9 7 15 14
+T 0 10 8 9 16
+T 0 11 8 16 15
 T 0 12 9 10 17
+T 0 13 9 17 16
+T 0 14 10 11 18
+T 0 15 10 18 17
+T 0 16 11 12 19
+T 0 17 11 19 18
+T 0 18 13 14 20
+T 0 19 14 15 21
+T 0 20 15 16 22
+T 0 21 16 17 23
+T 0 22 17 18 24
 T 0 23 18 19 25
 D 1.5 2.0 1.73205
 CASE sphere 16
