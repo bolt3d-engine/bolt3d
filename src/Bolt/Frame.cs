@@ -484,11 +484,11 @@ public sealed class Frame : IDisposable
         if (bones.Length > Mesh.MaxBones)
             throw new ArgumentException(
                 $"{bones.Length} bone matrices were given, but a draw can have at most {Mesh.MaxBones} bones.", nameof(bones));
-        int capacity = ClassicShader.BoneCapacity(_device);
+        int capacity = Mesh.MaxBonesOnThisDevice;
         if (bones.Length > capacity)
             throw new ArgumentException(
                 $"{bones.Length} bone matrices were given, but this graphics device has room for only {capacity} bones a draw " +
-                $"({_device.MaxVertexUniformVectors} vertex uniform vectors; {Mesh.MaxBones} bones need " +
+                $"({Shader.MaxVertexUniformVectors} vertex uniform vectors; {Mesh.MaxBones} bones need " +
                 $"{ClassicShader.ReservedVertexVectors + 3 * Mesh.MaxBones}). Split the mesh into parts with fewer bones.", nameof(bones));
         if (bones.Length < mesh.BoneCount)
             throw new ArgumentException(

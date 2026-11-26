@@ -37,6 +37,12 @@ internal sealed partial class GlDevice : IGpuDevice
     public int MaxVertexUniformVectors => _maxVertexUniformVectors != 0 ? _maxVertexUniformVectors
         : _maxVertexUniformVectors = Math.Max(1, _gl.GetInteger(GetPName.MaxVertexUniformComponents) / 4);
 
+    private int _maxVertexAttributes;
+
+    /// <summary>GL_MAX_VERTEX_ATTRIBS of the context, asked once.</summary>
+    public int MaxVertexAttributes => _maxVertexAttributes != 0 ? _maxVertexAttributes
+        : _maxVertexAttributes = Math.Max(1, _gl.GetInteger(GetPName.MaxVertexAttribs));
+
     private ContextState Cur =>
         _current ?? throw new InvalidOperationException("No OpenGL context is current. Create a Window first.");
 

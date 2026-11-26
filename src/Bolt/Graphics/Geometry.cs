@@ -84,7 +84,8 @@ public sealed class Geometry : GraphicsResource
     /// out as <paramref name="extraLayout"/>, whose attribute locations must not overlap <paramref name="layout"/>'s (give
     /// it a <see cref="VertexLayout.FirstLocation"/> past them). Each type must be exactly as large as its layout's stride.
     /// </summary>
-    /// <exception cref="ArgumentException">A stride does not match, the counts differ, the locations overlap, or an index is out of range.</exception>
+    /// <exception cref="ArgumentException">A stride does not match, the counts differ, the locations overlap or go beyond the
+    /// device's vertex attributes (16 at least, OpenGL's guaranteed minimum), or an index is out of range.</exception>
     public static Geometry Create<T, TExtra>(VertexLayout layout, ReadOnlySpan<T> vertices, VertexLayout extraLayout,
         ReadOnlySpan<TExtra> extraVertices, ReadOnlySpan<uint> indices, bool dynamic = false)
         where T : unmanaged where TExtra : unmanaged
@@ -102,6 +103,15 @@ public sealed class Geometry : GraphicsResource
         CheckIndices(indices, vertices.Length);
         GraphicsDevice.CheckThread();
         var device = GraphicsDevice.Require();
+        int attributes = device.MaxVertexAttributes;
+        foreach (var (l, end, name) in new[] { (layout, firstEnd, nameof(layout)), (extraLayout, extraEnd, nameof(extraLayout)) })
+        {
+            if (end > attributes)
+                throw new ArgumentException(
+                    $"The {(name == nameof(layout) ? "first" : "extra")} layout feeds attribute locations {l.FirstLocation}..{end - 1}, " +
+                    $"but this graphics device has {attributes} vertex attributes (locations 0..{attributes - 1}). Use fewer elements " +
+                    "or a lower first location.", name);
+        }
         var vb = device.CreateBuffer(BufferKind.Vertex, Math.Max(1, vertices.Length * layout.Stride), dynamic);
         GpuHandle ib = default, xb = default;
         try

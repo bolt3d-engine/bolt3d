@@ -6,6 +6,7 @@ internal interface IGpuDevice : IDisposable
     int MaxTextureSize { get; }                                                   // largest width or height of a texture
     float MaxAnisotropy { get; }                                                  // largest texture anisotropy; 1 where unsupported
     int MaxVertexUniformVectors { get; }                                          // vec4 uniform slots a vertex shader can have
+    int MaxVertexAttributes { get; }                                              // vertex attribute locations (GL_MAX_VERTEX_ATTRIBS, 16 at least)
     GpuHandle CreateTexture(in TextureDesc desc, ReadOnlySpan<byte> rgba);        // empty span = uninitialised
     void UpdateTexture(GpuHandle texture, int x, int y, int width, int height, ReadOnlySpan<byte> rgba);
     void SetTextureSampling(GpuHandle texture, TextureFilter filter, TextureWrap wrapU, TextureWrap wrapV, float anisotropy);

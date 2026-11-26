@@ -29,6 +29,11 @@ internal sealed class ClassicShader
     /// Vertex uniform vectors the per-vertex program may use besides the bones: four matrices (16), the lights (4 * 32),
     /// the material, ambient, camera and morph values (8), rounded up for the driver's packing.
     /// </summary>
+    // Counted in the per-vertex program: uWorld, uNormalMatrix, uView, uViewProj (4 mat4 = 16 vectors), uLightPos,
+    // uLightDir, uLightColor, uLightCone (4 x 32 = 128; a vec2 array takes a whole slot per element), and uMaterialColor,
+    // uUseVertexColor, uAmbient, uShininess, uCameraPos, uLightCount, uMorph (7, one slot each): 151, so 160 leaves 9 for
+    // a driver that packs less tightly. A driver that counts more than that for the same source fails to link the
+    // skinned program, which surfaces as a ShaderException at the first skinned draw, not as a wrong picture.
     public const int ReservedVertexVectors = 160;
 
     private static ClassicShader? s_instance;
@@ -38,9 +43,9 @@ internal sealed class ClassicShader
     private readonly Texture _white;   // bound to the texture units no layer uses
     private readonly int _boneCapacity;
 
-    private ClassicShader(IGpuDevice device)
+    private ClassicShader()
     {
-        _boneCapacity = BoneCapacity(device);
+        _boneCapacity = BoneCapacity(Shader.MaxVertexUniformVectors);
         _white = Texture.Create(1, 1, [Color.White]);
         try
         {
@@ -55,11 +60,11 @@ internal sealed class ClassicShader
     }
 
     /// <summary>
-    /// The most bones a draw can pass on <paramref name="device"/>: <see cref="Mesh.MaxBones"/>, or fewer when its vertex
-    /// uniform vectors do not hold three per bone besides <see cref="ReservedVertexVectors"/>.
+    /// The most bones a draw can pass with <paramref name="vertexUniformVectors"/> (<see cref="Shader.MaxVertexUniformVectors"/>):
+    /// <see cref="Mesh.MaxBones"/>, or fewer when they do not hold three per bone besides <see cref="ReservedVertexVectors"/>.
     /// </summary>
-    public static int BoneCapacity(IGpuDevice device) =>
-        Math.Clamp((device.MaxVertexUniformVectors - ReservedVertexVectors) / 3, 0, Mesh.MaxBones);
+    public static int BoneCapacity(int vertexUniformVectors) =>
+        Math.Clamp((vertexUniformVectors - ReservedVertexVectors) / 3, 0, Mesh.MaxBones);
 
     /// <summary>The instance for the current graphics device; one made for an earlier device is dropped (its GPU objects went with that device).</summary>
     public static ClassicShader ForCurrentDevice()
@@ -71,7 +76,7 @@ internal sealed class ClassicShader
             s_instance.Release(abandon: true);
             s_instance = null;
         }
-        s_instance = new ClassicShader(device);
+        s_instance = new ClassicShader();
         s_device = device;
         return s_instance;
     }

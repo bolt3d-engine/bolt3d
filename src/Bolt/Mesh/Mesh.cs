@@ -26,6 +26,15 @@ public sealed class Mesh : IDisposable
     /// <summary>The most bones a skinned mesh can use: bone indices are less than this, and a draw passes at most this many matrices.</summary>
     public const int MaxBones = 128;
 
+    /// <summary>
+    /// The most bone matrices a draw can pass on this GPU: <see cref="MaxBones"/>, or fewer where its vertex shaders have
+    /// fewer uniform slots (<see cref="Shader.MaxVertexUniformVectors"/>; each bone takes three, and the rest of the
+    /// mesh layer's shader keeps 160): <c>min(128, (vectors - 160) / 3)</c>, 32 at the 256 OpenGL guarantees. A draw with
+    /// more bones throws <see cref="ArgumentException"/>. Needs a graphics device and the graphics thread, as
+    /// <see cref="Shader.MaxVertexUniformVectors"/> does.
+    /// </summary>
+    public static int MaxBonesOnThisDevice => ClassicShader.BoneCapacity(Shader.MaxVertexUniformVectors);
+
     private readonly Geometry _geometry;
     private readonly MeshAnimation _animation;
     private Geometry? _wireframe;

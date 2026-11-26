@@ -24,6 +24,9 @@ internal sealed class FakeGpuDevice : IGpuDevice
     /// <summary>What the device reports as its vertex uniform vectors (vec4 slots); settable for tests.</summary>
     public int MaxVertexUniformVectors { get; set; } = 1024;
 
+    /// <summary>What the device reports as its vertex attribute locations; settable for tests.</summary>
+    public int MaxVertexAttributes { get; set; } = 16;
+
     /// <summary>The vertex source of every shader created, in order.</summary>
     public List<string> VertexSources { get; } = new();
 

@@ -53,6 +53,22 @@ public class GeometryExtraStreamTests
     }
 
     [Fact]
+    public void The_extra_layout_must_stay_within_the_devices_vertex_attributes()
+    {
+        using var scope = new DeviceScope(out var fake);
+        fake.MaxVertexAttributes = 4;
+        var fits = new VertexLayout(new VertexElement("aA", VertexFormat.Float1), new VertexElement("aB", VertexFormat.Float1)) { FirstLocation = 2 };
+        using (Geometry.Create<Vector2, Vector2>(Main, new Vector2[3], fits, new Vector2[3], [0u, 1u, 2u])) { }
+        var beyond = new VertexLayout(new VertexElement("aA", VertexFormat.Float1), new VertexElement("aB", VertexFormat.Float1)) { FirstLocation = 3 };
+        fake.Calls.Clear();
+        var e = Assert.Throws<ArgumentException>(() =>
+            Geometry.Create<Vector2, Vector2>(Main, new Vector2[3], beyond, new Vector2[3], [0u, 1u, 2u]));
+        Assert.Contains("3..4", e.Message);
+        Assert.Contains("4 vertex attributes", e.Message);
+        Assert.DoesNotContain(fake.Calls, c => c.StartsWith("CreateBuffer"));
+    }
+
+    [Fact]
     public void The_two_layouts_must_feed_different_attribute_locations()
     {
         using var scope = new DeviceScope(out _);

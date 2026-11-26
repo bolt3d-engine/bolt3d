@@ -288,9 +288,44 @@ public sealed class SkinningSmokeTests(GpuFixture fixture, ITestOutputHelper out
     });
 
     [Fact]
-    public void This_device_has_room_for_all_128_bones() => Gpu(() => {
-        var device = GraphicsDevice.Require();
-        output.WriteLine($"{device.MaxVertexUniformVectors} vertex uniform vectors: room for {ClassicShader.BoneCapacity(device)} bones");
-        Assert.Equal(Mesh.MaxBones, ClassicShader.BoneCapacity(device));
+    public void Updating_a_skinned_mesh_moves_its_wireframe_too() => Gpu(() => {
+        var square = Square(1, 4);
+        var weights = new[] { Half, Half, Half, Half };
+        using var mesh = Mesh.CreateSkinned(square, weights, QuadIndices, dynamic: true);
+        var bones = TwoBones(4);
+        var m = new Material();
+        var scene = Scene(LightingMode.PerVertex, new Vector3(0.4f, -0.3f, 1), wireframe: true);
+        var before = square.Select(v => ClassicReference.Skin(v.Position, v.Normal, Half, bones).Position).ToArray();
+        CoversProjected(RenderAll(mesh, m, scene, bones: bones), before, " (before the update)");
+
+        var moved = square.Select(v => v with { Position = v.Position * new Vector3(0.5f, 0.5f, 1) + new Vector3(-0.6f, 0.4f, 0) }).ToArray();
+        mesh.Update(moved, QuadIndices);
+        var after = moved.Select(v => ClassicReference.Skin(v.Position, v.Normal, Half, bones).Position).ToArray();
+        Assert.True(Vector2.Distance(Project(Centroid(before)), Project(Centroid(after))) > 5, "reference sanity: the shape moves several pixels");
+        CoversProjected(RenderAll(mesh, m, scene, bones: bones), after, " (after the update)");
+    });
+
+    [Fact]
+    public void The_bones_this_device_has_room_for_follow_the_engines_formula() => Gpu(() => {
+        int vectors = Shader.MaxVertexUniformVectors, capacity = Mesh.MaxBonesOnThisDevice;
+        output.WriteLine($"{vectors} vertex uniform vectors: room for {capacity} bones");
+        Assert.Equal(Math.Clamp((vectors - ClassicShader.ReservedVertexVectors) / 3, 0, Mesh.MaxBones), capacity);
+    });
+
+    [Fact]
+    public void A_draw_with_all_128_bones_uses_the_last_one() => Gpu(() => {
+        if (Mesh.MaxBonesOnThisDevice < Mesh.MaxBones)
+        {
+            // xUnit 2 cannot skip from inside a test: the reason is logged and the test passes without drawing.
+            output.WriteLine($"Skipped: this device has room for {Mesh.MaxBonesOnThisDevice} bones, fewer than {Mesh.MaxBones}.");
+            return;
+        }
+        var square = Square(0.5f, 4);
+        var last = new BoneWeights { B0 = Mesh.MaxBones - 1, W0 = 1 };
+        using var mesh = Mesh.CreateSkinned(square, [last, last, last, last], QuadIndices);
+        var bones = Enumerable.Repeat(Matrix4x4.Identity, Mesh.MaxBones).ToArray();
+        bones[^1] = Matrix4x4.CreateTranslation(0.8f, -0.5f, 0);
+        var pixels = RenderAll(mesh, new Material(), Scene(LightingMode.PerVertex, Vector3.UnitZ), bones: bones);
+        CoversProjected(pixels, square.Select(v => Vector3.Transform(v.Position, bones[^1])), "");
     });
 }

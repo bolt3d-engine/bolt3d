@@ -202,6 +202,19 @@ public class MeshAnimationTests : IDisposable
         Assert.Contains("256", e.Message);
     }
 
+    [Theory]
+    [InlineData(1024, 128)]
+    [InlineData(544, 128)]
+    [InlineData(543, 127)]
+    [InlineData(256, 32)]
+    [InlineData(100, 0)]
+    public void The_bones_this_device_has_room_for_are_public(int vectors, int bones)
+    {
+        _fake.MaxVertexUniformVectors = vectors;
+        Assert.Equal(vectors, Shader.MaxVertexUniformVectors);
+        Assert.Equal(bones, Bolt.Mesh.MaxBonesOnThisDevice);
+    }
+
     [Fact]
     public void A_morphed_mesh_keeps_the_second_frame_in_a_stream_of_its_own_and_sends_the_factor()
     {
