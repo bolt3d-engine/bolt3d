@@ -39,7 +39,7 @@ try
         Console.Out.Write(Blitz3DOracle.Run(source, input, files: files, folder: folder));
     return 0;
 }
-catch (OracleException e)
+catch (Exception e) when (e is OracleException or IOException or UnauthorizedAccessException)
 {
     Console.Error.WriteLine(e.Message);
     return 1;

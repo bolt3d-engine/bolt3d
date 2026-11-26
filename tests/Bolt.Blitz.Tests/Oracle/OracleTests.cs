@@ -174,24 +174,119 @@ public class OracleTests
         Assert.Equal(0, e.ProcessId);
     }
 
-    [Fact]
-    public void PictureModeRefusesAnIncludedFileWithAnUnsafeGraphicsCall()
+    // Nested Include paths, confirmed on Blitz3D 1.98 (2026-11-26): every Include path, in the main program and in an included
+    // file alike, is resolved against the working directory (the main program's folder), not against the including file's folder.
+    // With b.bb in the root and in sub/, a main program including "sub/a.bb" (which includes "b.bb") printed the root one. With only
+    // sub/b.bb: "Unable to open include file". Main run in folder "sub" including "a.bb", which includes "b.bb": sub/b.bb is used.
+    // GraphicsCheck resolves every Include against the program's folder, so it reads the file blitzcc will read.
+
+    /// <summary>The check's verdict on a program whose Include files are the given (path, text) pairs below a files folder;
+    /// the program runs in <paramref name="folder"/> of it.</summary>
+    static string? Refusal(string source, string folder, params (string Path, string Text)[] included)
     {
         var files = Directory.CreateTempSubdirectory("bolt-oracle-files-");
         try
         {
-            File.WriteAllText(Path.Combine(files.FullName, "ok.bb"), "Include \"setup.bb\"\n");
-            File.WriteAllText(Path.Combine(files.FullName, "setup.bb"), "Graphics3D 800,600,0,2\n");
+            foreach (var (path, text) in included)
+            {
+                var full = Path.Combine(files.FullName, path);
+                Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+                File.WriteAllText(full, text);
+            }
+            Directory.CreateDirectory(Path.Combine(files.FullName, folder));
+            return GraphicsCheck.Refusal(source, files.FullName, folder, anyDepth: true);
+        }
+        finally
+        {
+            files.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void PictureModeRefusesTheGraphicsCallOfANestedInclude()
+    {
+        var files = Directory.CreateTempSubdirectory("bolt-oracle-files-");
+        try
+        {
             Directory.CreateDirectory(Path.Combine(files.FullName, "app"));
+            File.WriteAllText(Path.Combine(files.FullName, "app", "ok.bb"), "Include \"setup.bb\"\n");
+            File.WriteAllText(Path.Combine(files.FullName, "app", "setup.bb"), "Graphics3D 800,600,0,2\n");
             var e = Assert.Throws<OracleException>(() =>
-                Blitz3DOracle.RunPicture("Include \"../ok.bb\"\nPrint )", files: files.FullName, folder: "app"));
+                Blitz3DOracle.RunPicture("Include \"ok.bb\"\nPrint )", files: files.FullName, folder: "app"));
             Assert.StartsWith("refused", e.Message);
-            Assert.Contains("setup.bb", e.Message);
+            Assert.Contains("included file \"setup.bb\", line 1: Graphics3D", e.Message); // the call itself, not a missing file
+            Assert.Contains("800x600", e.Message);
+            Assert.DoesNotContain("not among", e.Message);
             // An Include outside the supplied files is refused even when the file exists there.
-            File.WriteAllText(Path.Combine(files.FullName, "setup.bb"), "Graphics3D 320,240,0,2\n");
+            File.WriteAllText(Path.Combine(files.FullName, "app", "setup.bb"), "Graphics3D 320,240,0,2\n");
             var outside = Path.Combine(Path.GetDirectoryName(files.FullName)!, "x.bb");
             Assert.StartsWith("refused", Assert.Throws<OracleException>(() =>
                 Blitz3DOracle.RunPicture($"Include \"{outside}\"\nPrint )", files: files.FullName)).Message);
+        }
+        finally
+        {
+            files.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void ABadCallAtTheBottomOfAnIncludeChainIsFound()
+    {
+        var verdict = Refusal("Include \"a.bb\"", "app",
+            ("app/a.bb", "Include \"b.bb\"\n"), ("app/b.bb", "Include \"c.bb\"\n"), ("app/c.bb", "Print 1\nGraphics 800,600,0,2\n"));
+        Assert.NotNull(verdict);
+        Assert.Contains("included file \"c.bb\", line 2: Graphics", verdict);
+        Assert.Null(Refusal("Include \"a.bb\"", "app",
+            ("app/a.bb", "Include \"b.bb\"\n"), ("app/b.bb", "Include \"c.bb\"\n"), ("app/c.bb", "Graphics 640,480,0,2\n")));
+    }
+
+    [Fact]
+    public void IncludesResolveFromTheProgramsFolderNotTheIncludingFile()
+    {
+        // Blitz3D (see above) reads the root b.bb here, so the unsafe sub/b.bb is never compiled; and with only sub/b.bb it cannot
+        // open the file at all, so the check refuses that too.
+        Assert.Null(Refusal("Include \"sub/a.bb\"", "", ("sub/a.bb", "Include \"b.bb\"\n"), ("b.bb", "Print 1\n"),
+            ("sub/b.bb", "Graphics 800,600,0,2\n")));
+        Assert.Contains("not among", Refusal("Include \"sub/a.bb\"", "", ("sub/a.bb", "Include \"b.bb\"\n"), ("sub/b.bb", "Print 1\n")));
+        Assert.Contains("Graphics", Refusal("Include \"sub/a.bb\"", "", ("sub/a.bb", "Include \"b.bb\"\n"), ("b.bb", "Graphics 800,600,0,2\n"),
+            ("sub/b.bb", "Print 1\n")));
+    }
+
+    [Fact]
+    public void TheSameFileIncludedTwiceIsCheckedAndBlitzIncludesItOnce()
+    {
+        Assert.NotNull(Refusal("Include \"bad.bb\"\nInclude \"bad.bb\"", "", ("bad.bb", "Graphics 800,600,0,2\n")));
+        Assert.Null(Refusal("Include \"ok.bb\"\nInclude \"./ok.bb\"\nInclude \"OK.bb\"", "", ("ok.bb", "Graphics 320,240,0,2\n")));
+        // Two files including each other end the walk.
+        Assert.Null(Refusal("Include \"a.bb\"", "", ("a.bb", "Include \"b.bb\"\n"), ("b.bb", "Include \"a.bb\"\n")));
+    }
+
+    [Theory]
+    [InlineData("Graphics\t800,\t600,\t0,\t2", true)]
+    [InlineData("Graphics\t320,\t240,\t0,\t2", false)]
+    [InlineData("Graphics3D\t(\t320\t,\t240\t,\t0\t,\t1\t)", true)]
+    [InlineData("If x Then Graphics 800,600,0,2", true)]
+    [InlineData("If x Then Graphics 320,240,0,2", false)]
+    [InlineData("If x Then Graphics 320,240", true)]
+    [InlineData("Const W = 800 : Graphics W,600,0,2", true)]
+    [InlineData("Const M = 2\nGraphics3D 320,240,0,M", true)]
+    [InlineData("Const W = 320\nGraphics W,240,0,2", true)]
+    public void CheckHandlesTabsOneLineIfsAndConstants(string program, bool refused) =>
+        Assert.Equal(refused, GraphicsCheck.Refusal(program, null, "", anyDepth: true) is not null);
+
+    [OracleFact]
+    public void AnIncludeOfAFileTheRunOverwritesIsCheckedAsWritten()
+    {
+        // The supplied oracle-in.txt looks harmless; the run overwrites it with the input text, which blitzcc then compiles.
+        var files = Directory.CreateTempSubdirectory("bolt-oracle-files-");
+        try
+        {
+            File.WriteAllText(Path.Combine(files.FullName, OracleSource.InputFile), "Print 1\n");
+            var e = Assert.Throws<OracleException>(() => Blitz3DOracle.Run($"Include \"{OracleSource.InputFile}\"", "Graphics 800,600,32,0\n",
+                files: files.FullName));
+            Assert.StartsWith("refused", e.Message);
+            Assert.Contains($"included file \"{OracleSource.InputFile}\", line 1: Graphics", e.Message);
+            Assert.Equal(0, e.ProcessId);
         }
         finally
         {

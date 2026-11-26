@@ -78,6 +78,9 @@ public static partial class Blitz3DOracle
         return RunAndCollect(source, input, timeoutMs, drawText, files, folder, picture: true).Picture!;
     }
 
+    static string RefusalMessage(bool picture, string reason) =>
+        $"refused to run{(picture ? " in picture mode" : "")} on real Blitz3D: {reason}";
+
     static void CheckFolders(string? files, string folder)
     {
         if (files is not null && !Directory.Exists(files))
@@ -88,12 +91,15 @@ public static partial class Blitz3DOracle
 
     const string PictureFile = "oracle-picture.bmp";
 
-    static (OracleResult Result, byte[]? Picture) RunAndCollect(string source, string input, int timeoutMs, bool drawText,
+    /// <summary>What one run produced: the printed output with the process id, and the picture in picture mode.</summary>
+    readonly record struct Outcome(OracleResult Result, byte[]? Picture);
+
+    static Outcome RunAndCollect(string source, string input, int timeoutMs, bool drawText,
         string? files, string folder, bool picture)
     {
         CheckFolders(files, folder);
         if (GraphicsCheck.Refusal(source, files, folder, anyDepth: !picture) is { } reason)
-            throw new OracleException($"refused to run{(picture ? " in picture mode" : "")} on real Blitz3D: " + reason);
+            throw new OracleException(RefusalMessage(picture, reason));
         var compiler = CompilerPath ?? throw new OracleException("Blitz3D is not available: set BOLT_BLITZ3D or put it in Original/Blitz3D");
         // Two blitzcc runs at the same time corrupt each other (they share scratch files), so runs take turns, across processes too.
         using var turn = new Mutex(false, "Bolt.Blitz3DOracle");
@@ -107,15 +113,15 @@ public static partial class Blitz3DOracle
         {
             SweepStaleDirectories();
             DirectoryInfo? dir = null;
-            (OracleResult, byte[]?)? result = null;
+            Outcome? outcome = null;
             OracleException? failure = null;
             try
             {
                 dir = Directory.CreateTempSubdirectory("bolt-oracle-");
                 if (files is not null) CopyFolder(new DirectoryInfo(files), dir);
                 var picturePath = picture ? Path.Combine(dir.FullName, PictureFile) : null;
-                result = RunIn(compiler, dir.CreateSubdirectory(folder.Length == 0 ? "." : folder), source, input, timeoutMs, drawText,
-                    picturePath);
+                outcome = RunIn(compiler, dir, dir.CreateSubdirectory(folder.Length == 0 ? "." : folder), source, input, timeoutMs, drawText,
+                    picturePath, folder, picture);
             }
             catch (OracleException e)
             {
@@ -130,8 +136,8 @@ public static partial class Blitz3DOracle
             if (failure is not null)
                 throw leftover is null ? failure : new OracleException($"{failure.Message}\n{leftover}", failure.ProcessId);
             if (leftover is not null)
-                throw new OracleException(leftover, result!.Value.Item1.ProcessId);
-            return result!.Value;
+                throw new OracleException(leftover, outcome!.Value.Result.ProcessId);
+            return outcome!.Value;
         }
         finally
         {
@@ -139,12 +145,17 @@ public static partial class Blitz3DOracle
         }
     }
 
-    static (OracleResult, byte[]?) RunIn(string compiler, DirectoryInfo dir, string source, string input, int timeoutMs,
-        bool drawText, string? picturePath)
+    static Outcome RunIn(string compiler, DirectoryInfo root, DirectoryInfo dir, string source, string input, int timeoutMs,
+        bool drawText, string? picturePath, string folder, bool picture)
     {
         File.WriteAllBytes(Path.Combine(dir.FullName, "program.bb"),
             Encoding.Latin1.GetBytes(OracleSource.Rewrite(source, drawText, picturePath)));
         File.WriteAllBytes(Path.Combine(dir.FullName, OracleSource.InputFile), Encoding.Latin1.GetBytes(input));
+        // The first check read the includes from the supplied files; the run's directory now also holds the files the tool wrote
+        // (the program, the input file), so check once more what blitzcc will really compile: that directory, as written.
+        var written = File.ReadAllText(Path.Combine(dir.FullName, "program.bb"), Encoding.Latin1);
+        if (GraphicsCheck.Refusal(written, root.FullName, folder, anyDepth: !picture) is { } reason)
+            throw new OracleException(RefusalMessage(picture, reason));
         var (stdout, exitCode, processId) = Execute(compiler, dir.FullName, timeoutMs);
 
         if (CompileErrorLine().Match(stdout) is { Success: true } error)
@@ -155,11 +166,11 @@ public static partial class Blitz3DOracle
             throw new OracleException("the program asked for more input than was supplied; output so far:\n" + Output(dir.FullName), processId);
         var result = new OracleResult(Output(dir.FullName), processId);
         if (picturePath is null)
-            return (result, null);
+            return new Outcome(result, null);
         if (!File.Exists(picturePath))
             throw new OracleException("the program ended without saving a picture (picture mode saves it at a plain End of the " +
                 "program or at the end of its main program, not at an End in an included file); output so far:\n" + result.Output, processId);
-        return (result, File.ReadAllBytes(picturePath));
+        return new Outcome(result, File.ReadAllBytes(picturePath));
     }
 
     /// <summary>Copies the files and subfolders of <paramref name="from"/> into <paramref name="to"/>.</summary>
