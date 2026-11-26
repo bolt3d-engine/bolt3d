@@ -13,8 +13,12 @@ internal static class TestAudio
     }
 
     /// <summary>A silent mono sound of the given length, on the default device.</summary>
-    public static Sound Sound(double seconds, int rate = 8000, int channels = 1) =>
-        Audio.Sound.FromPcm(new PcmAudio(channels, rate, new short[(int)Math.Round(seconds * rate) * channels]));
+    public static Sound Sound(double seconds, int rate = 8000, int channels = 1)
+    {
+        var audio = new PcmAudio(channels, rate, new short[(int)Math.Round(seconds * rate) * channels]);
+        // A stereo sound drops its samples after the upload; this stand-in hands them back for its first 3D play.
+        return Audio.Sound.FromPcm(audio, () => audio);
+    }
 
     /// <summary>A sine tone at the given peak (0..1), 16-bit mono.</summary>
     public static PcmAudio Tone(double seconds, double hertz, double peak, int rate = 44100)

@@ -180,10 +180,18 @@ public sealed partial class AudioDevice : IDisposable
     private int MonoBuffer(Sound sound)
     {
         if (sound.ChannelCount == 1) return sound.Buffer;
-        if (sound.MonoBuffer < 0 && sound.Stereo is { } stereo)
+        if (sound.MonoBuffer < 0 && sound.Reload is { } reload)
         {
-            sound.MonoBuffer = Guarded.CreateBuffer(stereo.ToMono());
-            if (sound.MonoBuffer >= 0) sound.Stereo = null; // the samples are no longer needed
+            try
+            {
+                // The samples were let go after the upload; decode them again. A file changed since (other shape) or
+                // gone, or a mix too big to allocate, leaves the sound without a 3D play.
+                if (reload() is { Channels: 2 } stereo && stereo.FrameCount == sound.FrameCount)
+                    sound.MonoBuffer = Guarded.CreateBuffer(stereo.ToMono());
+            }
+            catch (OutOfMemoryException)
+            {
+            }
         }
         return sound.MonoBuffer;
     }
@@ -239,7 +247,6 @@ public sealed partial class AudioDevice : IDisposable
             Guarded.DeleteBuffer(sound.Buffer);
             if (sound.MonoBuffer >= 0) Guarded.DeleteBuffer(sound.MonoBuffer);
             sound.MonoBuffer = -1;
-            sound.Stereo = null;
         }
     }
 
@@ -337,7 +344,14 @@ public sealed partial class AudioDevice : IDisposable
         var joined = true;
         if (thread is not null && thread != Thread.CurrentThread)
         {
-            _wake.Set();
+            try
+            {
+                _wake.Set();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Another close already joined the thread and disposed the handle: nothing is left to wake.
+            }
             joined = thread.Join(wait < ThreadWait && wait != Timeout.InfiniteTimeSpan ? wait : ThreadWait);
         }
         if (!joined) return true;

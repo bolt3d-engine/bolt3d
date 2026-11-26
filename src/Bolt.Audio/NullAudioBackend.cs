@@ -204,7 +204,7 @@ internal sealed class NullAudioBackend : IAudioBackend
         s.Rolloff = 0;
         s.ReferenceDistance = Spatial.ReferenceDistance;
         s.MaxDistance = float.MaxValue;
-        s.SpatialPosition = PanPlace(start.Pan);
+        s.SpatialPosition = PanPosition(s, start.Pan);
         s.SpatialVelocity = Vector3.Zero;
     }
 
@@ -215,6 +215,11 @@ internal sealed class NullAudioBackend : IAudioBackend
         var angle = pan * MathF.PI / 2;
         return new Vector3(MathF.Sin(angle), 0, -MathF.Cos(angle));
     }
+
+    /// <summary>Where a 2D source plays: a mono one on the pan half circle, a stereo one at the listener (OpenAL never
+    /// places a stereo source; pan moves its channel angles instead).</summary>
+    private Vector3 PanPosition(NullSource s, float pan) =>
+        _buffers.GetValueOrDefault(s.Buffer).Channels == 2 ? Vector3.Zero : PanPlace(pan);
 
     /// <summary>The listener last set, in OpenAL coordinates.</summary>
     public AlListener Listener { get; private set; }
@@ -314,7 +319,7 @@ internal sealed class NullAudioBackend : IAudioBackend
         var s = _sources[source];
         if (s.Is3D) return;
         s.Pan = pan;
-        s.SpatialPosition = PanPlace(pan);
+        s.SpatialPosition = PanPosition(s, pan);
     }
 
     /// <summary>How many times <see cref="IsFinished"/> was asked.</summary>

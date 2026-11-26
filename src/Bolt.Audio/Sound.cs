@@ -15,14 +15,14 @@ public sealed class Sound : IDisposable
     private float _volume = 1, _pan;
     private bool _loop, _disposed;
 
-    private Sound(AudioDevice device, int buffer, PcmAudio audio)
+    private Sound(AudioDevice device, int buffer, PcmAudio audio, Func<PcmAudio?>? reload)
     {
         _device = device;
         _buffer = buffer;
         SampleRate = audio.SampleRate;
         ChannelCount = audio.Channels;
         FrameCount = audio.FrameCount;
-        if (audio.Channels == 2) Stereo = audio;
+        if (audio.Channels == 2) Reload = reload;
     }
 
     /// <summary>
@@ -40,7 +40,7 @@ public sealed class Sound : IDisposable
             var bytes = ReadFile(path);
             if (bytes is null) return null;
             if (AudioFile.Decode(bytes, path) is not { } audio) return null;
-            return Create(AudioDevice.Default, forceMono ? audio.ToMono() : audio);
+            return Create(AudioDevice.Default, forceMono ? audio.ToMono() : audio, () => Redecode(path));
         }
         catch (OutOfMemoryException)
         {
@@ -69,14 +69,18 @@ public sealed class Sound : IDisposable
         }
     }
 
-    /// <summary>A sound from samples already decoded, on <see cref="AudioDevice.Default"/>.</summary>
-    internal static Sound FromPcm(PcmAudio audio) =>
-        Create(AudioDevice.Default, audio) ?? throw new InvalidOperationException("the audio backend could not make a buffer");
+    /// <summary>The file decoded again, for a stereo sound's first 3D play; null when it is gone or no longer decodes.</summary>
+    private static PcmAudio? Redecode(string path) => ReadFile(path) is { } bytes ? AudioFile.Decode(bytes, path) : null;
 
-    private static Sound? Create(AudioDevice device, PcmAudio audio)
+    /// <summary>A sound from samples already decoded, on <see cref="AudioDevice.Default"/>. The samples are not kept:
+    /// <paramref name="reload"/> (if any) gives them again when a stereo sound first plays in 3D.</summary>
+    internal static Sound FromPcm(PcmAudio audio, Func<PcmAudio?>? reload = null) =>
+        Create(AudioDevice.Default, audio, reload) ?? throw new InvalidOperationException("the audio backend could not make a buffer");
+
+    private static Sound? Create(AudioDevice device, PcmAudio audio, Func<PcmAudio?>? reload)
     {
         var buffer = device.CreateBuffer(audio);
-        return buffer < 0 ? null : new Sound(device, buffer, audio);
+        return buffer < 0 ? null : new Sound(device, buffer, audio, reload);
     }
 
     /// <summary>Frames a second the sound was recorded at, in hertz.</summary>
@@ -90,9 +94,9 @@ public sealed class Sound : IDisposable
 
     internal int Buffer => _buffer;
 
-    /// <summary>A stereo sound's samples, kept until its mono mix for 3D play is made; null for a mono sound. Used under
-    /// the device's lock.</summary>
-    internal PcmAudio? Stereo { get; set; }
+    /// <summary>Decodes a stereo sound's samples again, for the mono mix of its first 3D play (the samples are not kept
+    /// after the upload); null for a mono sound, or one with no way back to its samples.</summary>
+    internal Func<PcmAudio?>? Reload { get; }
 
     /// <summary>A stereo sound's mono mix for 3D play, made the first time it plays in 3D; -1 until then. Used under the
     /// device's lock.</summary>
@@ -144,7 +148,8 @@ public sealed class Sound : IDisposable
     /// <see cref="Volume"/> apply; <see cref="Pan"/> does not. Move the channel with <see cref="Channel.SetPosition"/>.
     /// <para>
     /// OpenAL places only mono sound, so a stereo sound plays its two channels averaged: the mix is made the first time
-    /// the sound plays in 3D and kept with it (the stereo samples are held in memory until then). Loading with
+    /// the sound plays in 3D, by decoding the file again, and kept with it (if the file is gone or no longer decodes, the
+    /// channel returned has already finished). Loading with
     /// <c>forceMono</c>, as Blitz3D's <c>Load3DSound</c> does, avoids the second buffer.
     /// </para>
     /// When every voice is busy the oldest channel that does not loop is ended to make room; when all of them loop, the

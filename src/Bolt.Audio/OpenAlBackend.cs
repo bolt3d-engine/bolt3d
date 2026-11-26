@@ -206,6 +206,7 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
         s.Is3D = false;
         _al.SetSourceProperty(s.Id, SourceBoolean.SourceRelative, true);
         _al.SetSourceProperty(s.Id, SourceFloat.RolloffFactor, 0f);
+        _al.SetSourceProperty(s.Id, SourceVector3.Position, 0f, 0f, 0f); // a stereo source is never placed by pan
         _al.SetSourceProperty(s.Id, SourceVector3.Velocity, 0f, 0f, 0f);
     }
 
