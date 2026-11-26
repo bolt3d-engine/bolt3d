@@ -45,4 +45,24 @@ public class OracleSourceTests
         Assert.Contains(": Print o_r4c1e_prompt$ + o_r4c1e_line$", text);
         Assert.DoesNotContain(": Print", OracleSource.Rewrite("Print 1"));
     }
+
+    /// <summary>Blitz3D's toker joins End and If/Function/Type/Select only across exactly one space, so "End  If" is a plain End.</summary>
+    [Fact]
+    public void PictureModeRenamesOnlyPlainEnds() =>
+        Assert.Equal("o_r4c1e_end : If x Then o_r4c1e_end\nEnd If\nend function : o_r4c1e_end  If : EndIf\nEnd Select\nEnd Type\n" +
+            "o_r4c1e_end Iffy\n\"End\" ; End",
+            OracleSource.Rename("End : If x Then End\nEnd If\nend function : End  If : EndIf\nEnd Select\nEnd Type\n" +
+                "End Iffy\n\"End\" ; End", renameEnd: true));
+
+    [Fact]
+    public void EndsAreKeptOutsidePictureMode() => Assert.Equal("End", OracleSource.Rename("End"));
+
+    [Fact]
+    public void PictureModeSavesTheBackBufferAtTheEndOfTheMainProgram()
+    {
+        var text = OracleSource.Rewrite("Cls\nEnd", picturePath: @"C:\t\p.bmp");
+        Assert.StartsWith("Cls\no_r4c1e_end\no_r4c1e_end\n", text);
+        Assert.Contains("Function o_r4c1e_end()\n\tSaveBuffer BackBuffer(), \"C:\\t\\p.bmp\"\n\tEnd\nEnd Function", text.Replace("\r\n", "\n"));
+        Assert.DoesNotContain("o_r4c1e_end", OracleSource.Rewrite("Cls\nEnd"));
+    }
 }

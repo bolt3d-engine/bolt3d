@@ -99,6 +99,115 @@ public class OracleTests
         Assert.Throws<OracleException>(() => Blitz3DOracle.Run("Print 1", files: Path.Combine(Path.GetTempPath(), "bolt-no-such-folder-" + Guid.NewGuid())));
     }
 
+    // Picture mode. Pictures confirmed on Blitz3D 1.98.
+
+    [OracleFact]
+    public void PictureOfA2DRectangleIsRedInside()
+    {
+        var bmp = Bmp.Read(Blitz3DOracle.RunPicture("""
+            Graphics 320,240,0,2
+            Color 255,0,0
+            Rect 100,80,60,40,1
+            If 1 Then End
+            Color 0,0,255 : Rect 0,0,320,240,1
+            """));
+        Assert.Equal((320, 240), (bmp.Width, bmp.Height));
+        Assert.Equal((255, 0, 0), bmp.Pixel(130, 100));
+        Assert.Equal((0, 0, 0), bmp.Pixel(10, 10)); // the End inside If saved the picture before the blue fill
+    }
+
+    [OracleFact]
+    public void PictureOfA3DCubeHasTheWindowsSizeAndMoreThanOneColour()
+    {
+        // No End: the picture is taken at the end of the main program, after the function definition.
+        var bmp = Bmp.Read(Blitz3DOracle.RunPicture("""
+            Graphics3D 320,240,0,2
+            camera = CreateCamera()
+            light = CreateLight()
+            cube = MakeCube()
+            RenderWorld
+            Function MakeCube()
+            	Local c = CreateCube()
+            	PositionEntity c,0,0,5 : TurnEntity c,30,40,0
+            	Return c
+            End Function
+            """));
+        Assert.Equal((320, 240), (bmp.Width, bmp.Height));
+        Assert.True(bmp.DistinctColours() > 1);
+    }
+
+    [OracleFact]
+    public void PictureWithoutAGraphicsCallIsOfTheDefaultWindow()
+    {
+        var bmp = Bmp.Read(Blitz3DOracle.RunPicture("Color 0,255,0 : Rect 0,0,10,10,1"));
+        Assert.Equal((400, 300), (bmp.Width, bmp.Height));
+        Assert.Equal((0, 255, 0), bmp.Pixel(5, 5));
+    }
+
+    // Refusals run nothing. Each program also has a compile error after the call: if the check ever let one through,
+    // blitzcc would stop at the compile error (no window, no mode change) and the test would fail on the message.
+    [Theory]
+    [InlineData("Graphics3D 800,600")]
+    [InlineData("Graphics3D 800,600,0,2")]
+    [InlineData("Graphics3D 320,240")]
+    [InlineData("Graphics3D 320,240,0")]
+    [InlineData("Graphics3D 320,240,0,1")]
+    [InlineData("Graphics3D 320,240,0,0")]
+    [InlineData("Graphics 320,240,0,1")]
+    [InlineData("Graphics 640,480")]
+    [InlineData("Graphics 641,480,0,2")]
+    [InlineData("Graphics 640,481,0,2")]
+    [InlineData("Graphics 320,240,32,2")]
+    [InlineData("w = 320 : h = 240 : Graphics3D w,h,0,2")]
+    [InlineData("Graphics3D 320,240,0,m")]
+    [InlineData("Graphics3D 320,240,0,2+1")]
+    [InlineData("Graphics3D 320,240,0,2.0")]
+    [InlineData("Graphics3D 320,240,0,$2")]
+    [InlineData("Graphics3D(320,240,0,2,1)")]
+    [InlineData("gRaPhIcS3d 800,600,0,2")]
+    [InlineData("Print \"Graphics\"\nGraphics3D 320,240,0,2\nGraphics 1024,768,0,2")]
+    [InlineData("Include \"lib.bb\"")]
+    public void PictureModeRefusesUnsafeGraphicsCalls(string program)
+    {
+        var e = Assert.Throws<OracleException>(() => Blitz3DOracle.RunPicture(program + "\nPrint )"));
+        Assert.StartsWith("refused", e.Message);
+        Assert.Equal(0, e.ProcessId);
+    }
+
+    [Fact]
+    public void PictureModeRefusesAnIncludedFileWithAnUnsafeGraphicsCall()
+    {
+        var files = Directory.CreateTempSubdirectory("bolt-oracle-files-");
+        try
+        {
+            File.WriteAllText(Path.Combine(files.FullName, "ok.bb"), "Include \"setup.bb\"\n");
+            File.WriteAllText(Path.Combine(files.FullName, "setup.bb"), "Graphics3D 800,600,0,2\n");
+            Directory.CreateDirectory(Path.Combine(files.FullName, "app"));
+            var e = Assert.Throws<OracleException>(() =>
+                Blitz3DOracle.RunPicture("Include \"../ok.bb\"\nPrint )", files: files.FullName, folder: "app"));
+            Assert.StartsWith("refused", e.Message);
+            Assert.Contains("setup.bb", e.Message);
+            // An Include outside the supplied files is refused even when the file exists there.
+            File.WriteAllText(Path.Combine(files.FullName, "setup.bb"), "Graphics3D 320,240,0,2\n");
+            var outside = Path.Combine(Path.GetDirectoryName(files.FullName)!, "x.bb");
+            Assert.StartsWith("refused", Assert.Throws<OracleException>(() =>
+                Blitz3DOracle.RunPicture($"Include \"{outside}\"\nPrint )", files: files.FullName)).Message);
+        }
+        finally
+        {
+            files.Delete(true);
+        }
+    }
+
+    [Theory]
+    [InlineData("Print 1")]
+    [InlineData("Graphics3D 320,240,0,2")]
+    [InlineData("Graphics 640,480,0,2 : Print GraphicsWidth()")]
+    [InlineData("Graphics3D(1,1,0,2) ; Graphics 1024,768")]
+    [InlineData("Graphics  640 , 480 , 0 , 2\nEndGraphics\nPrint \"Graphics 1024,768\"")]
+    public void PictureModeAllowsSafeGraphicsCalls(string program) =>
+        Assert.Null(GraphicsCheck.Refusal(program, null, ""));
+
     [OracleFact]
     public void EndlessLoopTimesOutAndLeavesNoProcess()
     {
@@ -109,5 +218,33 @@ public class OracleTests
         // Only the process this run started is checked: the owner may run other Blitz3D programs at the same time.
         Assert.NotEqual(0, e.ProcessId);
         Assert.Throws<ArgumentException>(() => Process.GetProcessById(e.ProcessId));
+    }
+
+    /// <summary>The 24-bit BMP Blitz3D's SaveBuffer writes: 54-byte header, rows bottom-up, BGR, padded to 4 bytes.</summary>
+    sealed record Bmp(byte[] Bytes, int Width, int Height)
+    {
+        public static Bmp Read(byte[] bytes)
+        {
+            Assert.Equal("BM", System.Text.Encoding.ASCII.GetString(bytes, 0, 2));
+            Assert.Equal(24, BitConverter.ToInt16(bytes, 28));
+            return new Bmp(bytes, BitConverter.ToInt32(bytes, 18), BitConverter.ToInt32(bytes, 22));
+        }
+
+        int Offset(int x, int y) => BitConverter.ToInt32(Bytes, 10) + (Height - 1 - y) * ((Width * 3 + 3) & ~3) + x * 3;
+
+        public (int R, int G, int B) Pixel(int x, int y)
+        {
+            var o = Offset(x, y);
+            return (Bytes[o + 2], Bytes[o + 1], Bytes[o]);
+        }
+
+        public int DistinctColours()
+        {
+            var colours = new HashSet<(int, int, int)>();
+            for (var y = 0; y < Height; y++)
+                for (var x = 0; x < Width; x++)
+                    colours.Add(Pixel(x, y));
+            return colours.Count;
+        }
     }
 }
