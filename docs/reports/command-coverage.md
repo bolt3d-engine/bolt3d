@@ -3,7 +3,7 @@
 Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`.
 
 - Commands in the runtime table: 536
-- Implemented: 398
+- Implemented: 400
 - Commands used by at least one bundled program: 347, of which implemented: 272
 
 ## By category
@@ -14,7 +14,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | Category | Commands | Implemented | Missing |
 |---|---:|---:|---:|
 | Language runtime and 2D | 251 | 241 | 10 |
-| 3D | 234 | 157 | 77 |
+| 3D | 234 | 159 | 75 |
 | Audio | 17 | 0 | 17 |
 | Networking | 34 | 0 | 34 |
 
@@ -386,7 +386,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | WriteInt | bbstream.cpp | yes | 1 |
 | AcceptTCPStream | bbsockets.cpp | no | 0 |
 | ACos | bbmath.cpp | yes | 0 |
-| ActiveTextures | bbblitz3d.cpp | no | 0 |
+| ActiveTextures | bbblitz3d.cpp | yes | 0 |
 | AddMesh | bbblitz3d.cpp | yes | 0 |
 | Animating | bbblitz3d.cpp | no | 0 |
 | Asc | bbstring.cpp | yes | 0 |
@@ -540,7 +540,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | ShowPointer | bbgraphics.cpp | yes | 0 |
 | SoundPan | bbaudio.cpp | no | 0 |
 | StartNetGame | multiplay.cpp | no | 0 |
-| Stats3D | bbblitz3d.cpp | no | 0 |
+| Stats3D | bbblitz3d.cpp | yes | 0 |
 | Stop | bbruntime.cpp | yes | 0 |
 | StopNetGame | multiplay.cpp | no | 0 |
 | SystemProperty | bbruntime.cpp | yes | 0 |

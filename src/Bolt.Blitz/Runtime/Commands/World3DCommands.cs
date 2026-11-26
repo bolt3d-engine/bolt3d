@@ -3,8 +3,8 @@ using Bolt.World;
 namespace Bolt.Blitz;
 
 /// <summary>The world and setup commands of bbblitz3d.cpp (RenderWorld, UpdateWorld, CaptureWorld, ClearWorld, AmbientLight,
-/// WireFrame, AntiAlias, TrisRendered, the driver queries and the commands kept without effect), plus the few creation and
-/// entity commands B1 needs to test with. Thin: the world layer does the work; <see cref="Blitz3DState"/> resolves handles
+/// WireFrame, AntiAlias, TrisRendered, ActiveTextures, Stats3D, the driver queries and the commands kept without effect),
+/// plus the few creation and entity commands B1 needs to test with. Thin: the world layer does the work; <see cref="Blitz3DState"/> resolves handles
 /// with Blitz3D's debug-mode messages. Graphics3D is in <see cref="GraphicsCommands"/>.</summary>
 [BlitzCommands]
 public static class World3DCommands
@@ -44,6 +44,18 @@ public static class World3DCommands
         S(runtime).ClearWorld(entities != 0, brushes != 0, textures != 0);
 
     [BlitzCommand] public static int TrisRendered(BlitzRuntime runtime) => S(runtime).TrisRendered;
+
+    /// <summary>ActiveTextures: the textures' pixels alive (see <see cref="TextureLoader.ActiveCount"/>); 0 without
+    /// Graphics3D (bbActiveTextures has no 3D-mode check; closing the 3D mode frees every texture).</summary>
+    [BlitzCommand] public static int ActiveTextures(BlitzRuntime runtime)
+    {
+        var state = S(runtime);
+        return state.IsOpen ? state.World.Textures.ActiveCount : 0;
+    }
+
+    /// <summary>Stats3D: Blitz3D's collision and terrain statistics, which Bolt does not have yet: 0 for every type
+    /// (bbStats3D has no checks; it reads past its ten numbers for a type outside 0..9).</summary>
+    [BlitzCommand] public static float Stats3D(BlitzRuntime runtime, int type) => 0;
 
     // ----- settings -----
 

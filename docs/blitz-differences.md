@@ -88,6 +88,10 @@ Blitz3D's, while every number a program reads back is Blitz3D's.
 
 - `HWTexUnits()` answers 8 and `GfxDriverCaps3D()` answers 100 ("standard" operations) on every machine. Real Blitz3D
   1.98 answered 8 and 110 on the reference machine; 110 means cube maps are supported, which Bolt does not have yet.
+- `Stats3D(type)` answers 0 for every type. Blitz3D reports collision and terrain statistics there, which Bolt does not
+  have yet; for a type outside 0 to 9 Blitz3D reads past its ten numbers, where Bolt answers 0 too. `ActiveTextures()`
+  counts as Blitz3D does (one per created texture and per file loaded, loads of one file with the same flags counted
+  once, a texture still held by a brush or entity counted until it goes).
 
 ### Numbers
 
@@ -249,7 +253,7 @@ Accepted as real Blitz3D accepts them, with the same result (a future `--strict`
 
 The 3D commands for models loaded from files (`LoadMesh` and the others), animation, collisions and picking, terrain,
 sprites, planes and mirrors, listeners and 3D sound, which come in later milestones
-([`reports/m2-command-scope.md`](reports/m2-command-scope.md)); `ActiveTextures` and `Stats3D`; audio, networking,
+([`reports/m2-command-scope.md`](reports/m2-command-scope.md)); audio, networking,
 movies (`OpenMovie` and the others), `CallDLL` and DirectInput switches. Programs that use them still
 compile; they stop with `Command 'LoadMesh' is not implemented yet` (with the command's name) at the first such call.
 `bolt check program.bb` lists them in advance. The full list is in

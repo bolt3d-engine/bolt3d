@@ -4,7 +4,9 @@ namespace Bolt.World;
 /// Loads textures from files the way Blitz3D's <c>LoadTexture</c>, <c>LoadAnimTexture</c> and <c>LoadBrush</c> do:
 /// with its texture filters (texture.cpp <c>filterFile</c>; Blitz3D's <c>TextureFilter</c> and
 /// <c>ClearTextureFilters</c>) and its texture cache (cachedtexture.cpp). Each <see cref="World"/> has one
-/// (<see cref="World.Textures"/>), made with Blitz3D's default filter, as <c>Graphics3D</c> sets it up.
+/// (<see cref="World.Textures"/>), made with Blitz3D's default filter, as <c>Graphics3D</c> sets it up. It also makes
+/// textures (<see cref="Create"/>, Blitz3D's <c>CreateTexture</c>) and counts the pixels of every texture it made or
+/// loaded while they live (<see cref="ActiveCount"/>, Blitz3D's <c>ActiveTextures</c>).
 /// </summary>
 /// <remarks>
 /// <para>Filters: a filter is a piece of text and flags; a file whose name, as the program wrote it, contains the
@@ -51,6 +53,32 @@ public sealed class TextureLoader
     /// <summary>The number of frame sets loaded from files that are alive (for tests).</summary>
     internal int CachedCount => _cache.Count;
 
+    /// <summary>The number of frame sets made or loaded through this loader that are alive (Blitz3D's
+    /// <c>ActiveTextures</c>, cachedtexture.cpp <c>active_texs</c>): one per <see cref="Create"/> and per load that read
+    /// the file (loads sharing frames count once); a set goes when the last texture using it, through a handle or a brush
+    /// layer, is gone.</summary>
+    public int ActiveCount { get; private set; }
+
+    /// <summary><see cref="WorldTexture.Create"/>, counted in <see cref="ActiveCount"/> (Blitz3D's
+    /// <c>CreateTexture</c>).</summary>
+    /// <exception cref="ArgumentOutOfRangeException">As <see cref="WorldTexture.Create"/>.</exception>
+    public WorldTexture Create(int width, int height, int flags = 0, int frames = 1, bool powerOfTwo = false)
+    {
+        var texture = WorldTexture.Create(width, height, flags, frames, powerOfTwo);
+        Count(texture.Data.Frames, onReleased: null);
+        return texture;
+    }
+
+    void Count(TextureFrames frames, Action? onReleased)
+    {
+        ActiveCount++;
+        frames.OnReleased = _ =>
+        {
+            ActiveCount--;
+            onReleased?.Invoke();
+        };
+    }
+
     /// <summary>Loads <paramref name="path"/> as a one-frame texture with exactly <paramref name="flags"/> (run them
     /// through <see cref="Filter"/> first for Blitz3D's filters; <see cref="WorldTexture.FlagMasked"/> adds colour and
     /// alpha), sharing the frames of a live texture loaded the same way. Pixels, sizes and
@@ -82,11 +110,10 @@ public sealed class TextureLoader
             frames = loaded;
             // cachedtexture.cpp findRep also compares the frame count: a whole-file load (layout out of range) is shared
             // only by a load asking for one frame.
-            if (frames.Count == count)
-            {
+            var cached = frames.Count == count;
+            if (cached)
                 _cache.Add(key, frames);
-                frames.OnReleased = gone => _cache.Remove(key);
-            }
+            Count(frames, cached ? () => _cache.Remove(key) : null);
         }
         return new WorldTexture(new TextureData(frames.Width, frames.Height, flags, full, frames));
     }

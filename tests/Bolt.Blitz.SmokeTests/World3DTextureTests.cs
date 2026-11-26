@@ -122,6 +122,37 @@ public sealed class World3DTextureTests
             Print LoadTexture(Asset$+"nothere.bmp")+" "+LoadTexture(Asset$+"corrupt.bmp")+" "+LoadBrush(Asset$+"nothere.bmp")+" "+LoadAnimTexture(Asset$+"nothere.bmp",1,4,4,0,2)+" "+LoadAnimTexture(Asset$+"strip.bmp",1,6,5,0,5)
             """));
 
+    /// <summary>ActiveTextures counts the textures' pixels alive (cachedtexture.cpp active_texs): one per CreateTexture,
+    /// one per file and flags and frame layout loaded (two loads of one file are one), none for a failed load or the empty
+    /// texture of GetBrushTexture; FreeTexture lowers it only when nothing else (another load, a brush, an entity, a
+    /// GetBrushTexture handle) holds the pixels. EndGraphics frees every texture.</summary>
+    [Fact]
+    public void ActiveTextures_counts_the_textures_alive() =>
+        Assert.Equal("0 1 2 3 3 4 5 6 6\n6 5 5 4 4 3\n3 3 2 0\n", GraphicsRun.Output(Header + """
+            n$=ActiveTextures()
+            t1=CreateTexture(16,16) : n$=n$+" "+ActiveTextures()
+            t2=CreateTexture(16,16,0,3) : n$=n$+" "+ActiveTextures()
+            a=LoadTexture(Asset$+"pattern.bmp") : n$=n$+" "+ActiveTextures()
+            b=LoadTexture(Asset$+"pattern.bmp") : n$=n$+" "+ActiveTextures()
+            c=LoadTexture(Asset$+"pattern.bmp",2) : n$=n$+" "+ActiveTextures()
+            d=LoadAnimTexture(Asset$+"strip.bmp",1,6,5,0,2) : n$=n$+" "+ActiveTextures()
+            e=LoadAnimTexture(Asset$+"strip.bmp",1,0,0,0,0) : n$=n$+" "+ActiveTextures()
+            x=LoadTexture(Asset$+"nothere.bmp") : n$=n$+" "+ActiveTextures()
+            Print n$
+            FreeTexture a : n$=ActiveTextures()
+            FreeTexture b : n$=n$+" "+ActiveTextures()
+            br=CreateBrush() : BrushTexture br,t1 : FreeTexture t1 : n$=n$+" "+ActiveTextures()
+            FreeBrush br : n$=n$+" "+ActiveTextures()
+            cube=CreateCube() : EntityTexture cube,t2 : FreeTexture t2 : n$=n$+" "+ActiveTextures()
+            FreeEntity cube : n$=n$+" "+ActiveTextures()
+            Print n$
+            g=GetBrushTexture(CreateBrush()) : n$=ActiveTextures()
+            br3=CreateBrush() : BrushTexture br3,c : g2=GetBrushTexture(br3) : FreeTexture c : FreeBrush br3 : n$=n$+" "+ActiveTextures()
+            FreeTexture g2 : n$=n$+" "+ActiveTextures()
+            EndGraphics : n$=n$+" "+ActiveTextures()
+            Print n$
+            """));
+
     /// <summary>TextureFilter: the flags of every filter whose text the file name, as written, contains (ignoring case)
     /// are added to LoadTexture, LoadAnimTexture and LoadBrush, not CreateTexture; the default filter adds colour (and
     /// mipmap); ClearTextureFilters removes it too; a new Graphics3D brings the default back. A texture with alpha but no

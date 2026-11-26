@@ -40,14 +40,14 @@ public static class TextureCommands
     [BlitzCommand] public static int CreateTexture(BlitzRuntime runtime, int width, int height, int flags = 0, int frames = 1)
     {
         var state = S(runtime);
-        _ = state.World;
+        var loader = state.World.Textures;
         if (frames <= 0)
             throw new BlitzRuntimeException("Illegal number of texture frames");
         WarnCubeMap(state, flags);
         WorldTexture texture;
         try
         {
-            texture = WorldTexture.Create(width, height, flags, frames, PowerOfTwo(runtime));
+            texture = loader.Create(width, height, flags, frames, PowerOfTwo(runtime));
         }
         catch (ArgumentOutOfRangeException)
         {

@@ -141,6 +141,61 @@ public sealed class TextureLoaderTests : IDisposable
         Assert.Null(loader.LoadAnimated(path, 1, 2, 2, 0, 7));   // 3x2 frames fit
     }
 
+    /// <summary>Blitz3D's <c>ActiveTextures</c> counts live frame sets (cachedtexture.cpp <c>active_texs</c>), confirmed
+    /// on Blitz3D 1.98 (tools/BlitzOracle, 2026-11-26): each CreateTexture is one (of any frame count); two loads of one
+    /// file with the same flags are one; other flags, an animated layout or a whole-file LoadAnimTexture are one more
+    /// each; a failed load is none; a set goes when its last texture does, so one held by a brush or another handle
+    /// still counts after FreeTexture.</summary>
+    [Fact]
+    public void Live_frame_sets_are_counted_as_Blitz3D_ActiveTextures_counts_them()
+    {
+        var loader = new TextureLoader();
+        var path = Bmp();
+        Assert.Equal(0, loader.ActiveCount);
+        var t1 = loader.Create(16, 16);
+        Assert.Equal(1, loader.ActiveCount);
+        var t2 = loader.Create(16, 16, 0, 3);
+        Assert.Equal(2, loader.ActiveCount);
+        var a = loader.Load(path, 9);
+        var b = loader.Load(path, 9);
+        Assert.Equal(3, loader.ActiveCount);
+        _ = loader.Load(path, 9 | 2);
+        Assert.Equal(4, loader.ActiveCount);
+        _ = loader.LoadAnimated(path, 9, 2, 2, 0, 4);
+        Assert.Equal(5, loader.ActiveCount);
+        _ = loader.LoadAnimated(path, 9, 0, 0, 0, 0);
+        Assert.Equal(6, loader.ActiveCount);
+        Assert.Throws<FileNotFoundException>(() => loader.Load(Path.Combine(_dir, "nothere.bmp"), 9));
+        Assert.Null(loader.LoadAnimated(path, 9, 2, 2, 0, 7));
+        Assert.Equal(6, loader.ActiveCount);
+
+        a.Free();
+        Assert.Equal(6, loader.ActiveCount);   // b still uses the frames
+        b.Free();
+        Assert.Equal(5, loader.ActiveCount);
+
+        var brush = new Brush();
+        brush.SetTexture(t1);
+        t1.Free();
+        Assert.Equal(5, loader.ActiveCount);   // the brush holds it
+        brush.Free();
+        Assert.Equal(4, loader.ActiveCount);
+
+        var shared = t2.Share();
+        t2.Free();
+        Assert.Equal(4, loader.ActiveCount);
+        shared.Free();
+        Assert.Equal(3, loader.ActiveCount);
+    }
+
+    [Fact]
+    public void Create_makes_the_texture_WorldTexture_Create_makes()
+    {
+        var t = new TextureLoader().Create(5, 3, WorldTexture.FlagMasked, 2, powerOfTwo: true);
+        Assert.Equal("8x4 7 2 []", $"{t.Width}x{t.Height} {t.Flags} {t.FrameCount} [{t.Name}]");
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TextureLoader().Create(0, 4));
+    }
+
     [Fact]
     public void A_file_that_cannot_be_loaded_throws_and_leaves_nothing_cached()
     {
