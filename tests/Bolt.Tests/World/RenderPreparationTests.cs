@@ -102,7 +102,7 @@ public class RenderPreparationTests
         var cube = w.CreateCube();
         cube.SetPosition(0, 0, 5);
         cube.SetTexture(WorldTexture.Create(4, 4));
-        Assert.Single(Assert.Single(w.BuildRenderList(1).Cameras).Items.Select(i => i.Model).Distinct());
+        Assert.Single(Assert.Single(w.BuildRenderList(1, 64, 64).Cameras).Items.Select(i => i.Model).Distinct());
         Assert.Null(cube.Surfaces[0].GpuMesh);
         w.ReleaseGraphics();                                         // nothing to release: no throw
     }

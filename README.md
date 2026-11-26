@@ -296,11 +296,14 @@ world.Render(frame);                           // into the frame's target; 2D be
 far to near) into the frame's current target, which needs depth; each camera clears its viewport as its switches say,
 so 2D drawn before stays where a camera does not clear colour, and 2D drawn after lands on top. Each surface gets one
 engine mesh, shared by copies of the model and rebuilt when the surface changes; freeing the last model frees it, and
-`world.ReleaseGraphics()` frees them all (they come back on the next render). `world.MaxLights` (32) limits the lights
+`world.ReleaseGraphics()` frees them all (they come back on the next render). At shutdown, dispose the world before the
+window (`using var world = new World();` after `using var window = ...`): `Dispose`, like `world.Clear()`, frees every
+entity and every GPU object the world made. `world.MaxLights` (32) limits the lights
 used, `world.Lighting` picks per-vertex or per-pixel lighting, `world.Wireframe` draws edges, and
 `world.TrianglesRendered` reports the last render. World textures are always mipmapped and linear, with anisotropic
 filtering 8 where the GPU has it, and repeat unless a clamp flag says otherwise.
 
-`world.Antialias = true` draws each camera into a 4-sample target and copies it back. A camera that does not clear
-colour is first given the target's pixels, which needs a render target (its texture): drawing such a camera straight to
-the window is done without antialiasing. With antialiasing a camera always starts with a cleared depth buffer.
+`world.Antialias = true` draws the whole render into one 4-sample target and copies it back, so cameras share depth
+as they do without it. Into a render target, the target's pixels are copied in first, so 2D drawn before stays. The
+window has no texture to copy from: a render there is antialiased only when every camera clears colour, and drawn
+without antialiasing otherwise. An antialiased render starts with a cleared depth buffer.

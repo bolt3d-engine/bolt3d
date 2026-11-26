@@ -7,7 +7,7 @@ namespace Bolt.World;
 /// A Blitz3D-style scene: a forest of <see cref="Entity"/> trees. Entities are created by the world and belong to
 /// it until freed. Headless: nothing here needs a window.
 /// </summary>
-public sealed partial class World
+public sealed partial class World : IDisposable
 {
     // Blitz3D's Entity::_orphans list: entities without a parent, in creation (or un-parenting) order.
     internal readonly List<Entity> Roots = [];
@@ -131,7 +131,7 @@ public sealed partial class World
     /// order, per camera its draw items in order, and the lights. <paramref name="tween"/> 1 draws the current
     /// state, 0 the state at the last <see cref="Capture"/>. Cameras that <see cref="CameraEntity.FollowsTarget"/>
     /// first take a viewport of <paramref name="targetWidth"/> x <paramref name="targetHeight"/>.</summary>
-    internal RenderList BuildRenderList(float tween, int targetWidth = 0, int targetHeight = 0)
+    internal RenderList BuildRenderList(float tween, int targetWidth, int targetHeight)
     {
         foreach (var root in Roots)
             foreach (var e in root.SelfAndDescendants())
@@ -142,6 +142,9 @@ public sealed partial class World
     // ------------------------------------------------------------------ rendering (the only part needing a device)
 
     WorldRenderer? _renderer;
+
+    /// <summary>The renderer, made by the first <see cref="Render"/>; null before.</summary>
+    internal WorldRenderer? Renderer => _renderer;
 
     /// <summary>Whether each camera is drawn with 4x multisampling (Blitz3D's <c>AntiAlias</c>, here real
     /// multisampling); false by default. See <see cref="Render"/> for where it cannot apply.</summary>
@@ -165,13 +168,14 @@ public sealed partial class World
     /// <param name="tween">1 draws the current state, 0 the state at the last <see cref="Capture"/>, values between
     /// interpolate (Blitz3D's render tweening).</param>
     /// <remarks>
-    /// With <see cref="Antialias"/> each camera is drawn into a 4-sample target the size of the frame's target and
-    /// copied back with <see cref="Frame.Blit"/> over the part of its viewport on the target. A camera that does not
-    /// clear colour first gets the target's current pixels drawn into the multisampled target; that needs the
-    /// target's texture, so such a camera is drawn without antialiasing when the target is the window (or a
-    /// multisampled render target). The multisampled target's depth always starts cleared, so with antialiasing a
-    /// camera that does not clear depth does not see the depth left by the cameras before it. GPU objects are made
-    /// on the first render; <see cref="ReleaseGraphics"/> frees them.
+    /// With <see cref="Antialias"/> the whole render goes into one 4-sample target the size of the frame's target,
+    /// so cameras share depth exactly as without antialiasing. A render target's current pixels are first drawn into
+    /// it and the whole of it is copied back at the end (<see cref="Frame.Blit"/>). The window has no texture to take
+    /// its pixels from: there, a render whose cameras all clear colour copies back each camera's visible rectangle,
+    /// and a render with a camera that keeps colour is drawn without antialiasing. A multisampled render target is
+    /// always drawn into without it. The depth left in the frame's target before the render is not seen by an
+    /// antialiased render (its depth starts cleared). GPU objects are made on the first render;
+    /// <see cref="ReleaseGraphics"/>, <see cref="Clear"/> and <see cref="Dispose"/> free them.
     /// </remarks>
     public void Render(Frame frame, float tween = 1)
     {
@@ -191,11 +195,24 @@ public sealed partial class World
                     foreach (var s in model.Mesh.Surfaces) s.ReleaseGpuMesh();
     }
 
-    /// <summary>Frees every entity (Blitz3D's <c>ClearWorld</c> for entities). The world stays usable.</summary>
+    /// <summary>Frees every entity (Blitz3D's <c>ClearWorld</c> for entities) and the GPU objects rendering made (the
+    /// meshes go with their models; the antialiasing target too). The world stays usable.</summary>
     public void Clear()
     {
-        while (Roots.Count > 0) Roots[0].Free();
+        try
+        {
+            while (Roots.Count > 0) Roots[0].Free();
+        }
+        finally
+        {
+            _renderer?.Release();
+        }
     }
+
+    /// <summary>Frees everything the world holds, as <see cref="Clear"/>: call it before the window (graphics
+    /// device) closes, so no GPU object is left to be reported as a leak. Textures the program loaded itself are
+    /// its own to free. The world can still be used afterwards, like after <see cref="Clear"/>.</summary>
+    public void Dispose() => Clear();
 
     /// <summary>Checks an entity given as the parent of a new entity.</summary>
     internal void CheckNewParent(Entity? parent)

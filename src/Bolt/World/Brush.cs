@@ -67,7 +67,8 @@ public sealed class Brush
 
     /// <summary>The blend mode as set (Blitz3D's <c>BrushBlend</c>/<c>EntityBlend</c>, same numbers):
     /// <see cref="MaterialBlend.Replace"/> (0) is the default, which means alpha blending when the brush is
-    /// transparent (see <see cref="EffectiveBlend"/>). Values outside the enum are kept as given.</summary>
+    /// transparent (see <see cref="EffectiveBlend"/>). Values outside 0..3 are kept as given, for reading back, and
+    /// draw unblended.</summary>
     public MaterialBlend Blend
     {
         get { ThrowIfFreed(); return field; }
@@ -278,7 +279,8 @@ public sealed class Brush
 }
 
 /// <summary>The render state of a surface on an entity (brush.cpp's combined brush): see
-/// <see cref="Brush.Combine"/>. Holds no texture references; read it right after combining.</summary>
+/// <see cref="Brush.Combine"/>. Its texture slots take no reference counts: read it right after combining, and call
+/// <see cref="ClearTextures"/> when done so it does not keep the textures reachable.</summary>
 internal sealed class CombinedBrush
 {
     public Vector3 Color;
@@ -300,4 +302,11 @@ internal sealed class CombinedBrush
 
     public readonly WorldTexture?[] Textures = new WorldTexture?[Brush.MaxTextures];
     public readonly int[] Frames = new int[Brush.MaxTextures];
+
+    /// <summary>Empties the texture slots.</summary>
+    public void ClearTextures()
+    {
+        Array.Clear(Textures);
+        Array.Clear(Frames);
+    }
 }

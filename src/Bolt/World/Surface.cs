@@ -292,6 +292,9 @@ public sealed class Surface
     /// <summary>The <see cref="Version"/> <see cref="GpuMesh"/> was last built from.</summary>
     internal int GpuMeshVersion;
 
+    /// <summary>The number of triangles in <see cref="GpuMesh"/>: those naming existing vertices.</summary>
+    internal int GpuMeshTriangles;
+
     /// <summary>Disposes <see cref="GpuMesh"/> (on the graphics thread, or queued to it, as engine resources
     /// do).</summary>
     internal void ReleaseGpuMesh()

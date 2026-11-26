@@ -386,6 +386,94 @@ public sealed class WorldRenderSmokeTests(GpuFixture fixture, ITestOutputHelper 
         w.ReleaseGraphics();
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_camera_that_keeps_depth_sees_the_depth_of_the_cameras_before_it(bool antialias) => Gpu(() => {
+        // Camera 1 (range 1..5) sees only the near red cube; camera 2 (range 5..1000, keeps colour and depth) sees only
+        // the huge far green one. In depth-buffer values the red front face (0.625) is nearer than the green (0.988),
+        // so with the depth carried over the red stays at the centre and the green shows only around it.
+        var (w, first) = NewWorld();
+        w.Antialias = antialias;
+        first.Far = 5;
+        var second = w.CreateCamera();
+        second.Near = 5;
+        second.ClearColorEnabled = false;
+        second.ClearDepthEnabled = false;
+        Cube(w, Red, 3);
+        Cube(w, Green, 900, size: 600);
+        var pixels = Render(w);
+        Near(Red, Centre(pixels), " (the near cube of camera 1 hides the far one of camera 2)");
+        Near(Green, At(pixels, 2, 2), " (the far cube of camera 2 around it)");
+    });
+
+    [Fact] public void Antialiasing_seeds_from_the_target_without_moving_flipping_or_scaling_it() => Gpu(() => {
+        // Four 2D quadrants of different colours; a partial viewport that keeps colour, with a small cube in it.
+        var (w, cam) = NewWorld();
+        w.Antialias = true;
+        cam.SetViewport(10, 10, 44, 44);
+        cam.ClearColorEnabled = false;
+        Cube(w, Color.White, 10);
+        const int h = Size / 2;
+        var pixels = Render(w, before: f =>
+        {
+            f.DrawRectangle(new Rect(0, 0, h, h), Red);
+            f.DrawRectangle(new Rect(h, 0, h, h), Green);
+            f.DrawRectangle(new Rect(0, h, h, h), Blue);
+            f.DrawRectangle(new Rect(h, h, h, h), Yellow);
+        });
+        foreach (var (x, y, c, where) in new[]
+        {
+            (2, 2, Red, "top left, outside the viewport"), (61, 2, Green, "top right, outside"),
+            (2, 61, Blue, "bottom left, outside"), (61, 61, Yellow, "bottom right, outside"),
+            (14, 14, Red, "top left, inside the viewport"), (50, 14, Green, "top right, inside"),
+            (14, 50, Blue, "bottom left, inside"), (50, 50, Yellow, "bottom right, inside"),
+            (h - 1, 14, Red, "last red column"), (h, 14, Green, "first green column"),
+            (14, h - 1, Red, "last red row"), (14, h, Blue, "first blue row"),
+        })
+            Near(c, At(pixels, x, y), $" ({where})");
+        Near(Color.White, Centre(pixels), " (the cube)");
+    });
+
+    [Fact] public void After_a_render_the_renderer_holds_no_textures() => Gpu(() => {
+        var (w, _) = NewWorld();
+        var tex = WorldTexture.Create(1, 1);
+        Cube(w, Color.White, 5).SetTexture(tex);
+        Render(w);
+        Assert.All(w.Renderer!.Combined.Textures, Assert.Null);
+        Assert.All(w.Renderer.Material.Layers, Assert.Null);
+        tex.Free();
+    });
+
+    [Fact] public void TrianglesRendered_counts_only_the_triangles_drawn() => Gpu(() => {
+        var (w, _) = NewWorld();
+        var s = w.CreateModel().CreateSurface();
+        s.AddVertex(-1, 1, 5); s.AddVertex(1, 1, 5); s.AddVertex(1, -1, 5);
+        s.AddTriangle(0, 1, 2);
+        s.AddTriangle(0, 1, 9);                               // names a vertex that does not exist: left out
+        Render(w);
+        Assert.Equal(1, w.TrianglesRendered);
+    });
+
+    [Fact] public void Clear_and_Dispose_free_the_GPU_objects_of_a_world() => Gpu(() => {
+        var live = Diagnostics.LiveGraphicsResources;
+        var (w, _) = NewWorld();
+        w.Antialias = true;
+        Cube(w, Red, 5);
+        w.CreateSphere().SetPosition(1, 0, 6);
+        Render(w);
+        Assert.True(Diagnostics.LiveGraphicsResources > live);
+        w.Clear();
+        Assert.Equal(live, Diagnostics.LiveGraphicsResources);
+
+        var (w2, _) = NewWorld();
+        w2.Antialias = true;
+        Cube(w2, Red, 5);
+        Render(w2);
+        w2.Dispose();
+        Assert.Equal(live, Diagnostics.LiveGraphicsResources);
+    });
+
     [Fact] public void Measure_a_200_model_scene() => Gpu(() => {
         // Not a pass/fail on speed (no speed work this milestone): draw calls and bytes allocated per render.
         var (w, _) = NewWorld();

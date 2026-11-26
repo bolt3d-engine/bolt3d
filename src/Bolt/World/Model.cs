@@ -130,7 +130,8 @@ public sealed class Model : Entity
         set { BrushState.Shininess = value; }
     }
 
-    /// <summary>Blitz3D's <c>EntityBlend</c> (same numbers; see <see cref="Bolt.World.Brush.Blend"/>).</summary>
+    /// <summary>Blitz3D's <c>EntityBlend</c> (same numbers; see <see cref="Bolt.World.Brush.Blend"/>). Values outside
+    /// 0..3 are kept for reading back and draw unblended.</summary>
     public MaterialBlend Blend
     {
         get { return BrushState.Blend; }

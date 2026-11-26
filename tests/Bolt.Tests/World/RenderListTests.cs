@@ -62,7 +62,7 @@ public class RenderListTests
         Cube(w, "behind", -10);
         _ = (neg2, near, opaque, ord2, far, neg1);
 
-        var list = w.BuildRenderList(1);
+        var list = w.BuildRenderList(1, 320, 240);
         var pass = Assert.Single(list.Cameras);
         Assert.Same(cam, pass.Camera);
         Assert.Equal(
@@ -91,7 +91,7 @@ public class RenderListTests
             m.SetPosition(x, 0, z);
             m.Alpha = 0.25f;
         }
-        var pass = Assert.Single(w.BuildRenderList(1).Cameras);
+        var pass = Assert.Single(w.BuildRenderList(1, 320, 240).Cameras);
         // distances 15, 35, 9.49, 25, 9.49, 20; c and e tie
         Assert.Equal(["b", "d", "f", "a", "c", "e"], pass.Items.Select(i => i.Model.Name).ToArray());
         Assert.All(pass.Items, i => Assert.Equal(DepthMode.Test, i.Depth));
@@ -109,7 +109,7 @@ public class RenderListTests
         s2.AddVertex(0, 0, 0); s2.AddVertex(1, 0, 0); s2.AddVertex(0, 1, 0); s2.AddTriangle(0, 1, 2);
         var s3 = m.CreateSurface(new Brush { Alpha = 0.5f });
         s3.AddVertex(0, 0, 0); s3.AddVertex(1, 0, 0); s3.AddVertex(0, 1, 0); s3.AddTriangle(0, 1, 2);
-        var pass = Assert.Single(w.BuildRenderList(1).Cameras);
+        var pass = Assert.Single(w.BuildRenderList(1, 320, 240).Cameras);
         Assert.Equal(["m/1/TestAndWrite/O", "m/0/TestAndWrite/O", "m/3/Test/T", "m/2/Test/T"], Describe(pass));
     }
 
@@ -149,7 +149,7 @@ public class RenderListTests
         twoLayersAlpha.SetTexture(plainTexture, 0, 1);
         twoLayersAlpha.Blend = MaterialBlend.Alpha;           // blend 1 looks at every layer
 
-        var items = Assert.Single(w.BuildRenderList(1).Cameras).Items.ToDictionary(i => i.Model.Name);
+        var items = Assert.Single(w.BuildRenderList(1, 320, 240).Cameras).Items.ToDictionary(i => i.Model.Name);
         Assert.True(items["surfTexture"].Transparent);
         Assert.False(items["entityTexture"].Transparent);
         Assert.False(items["twoLayers"].Transparent);
@@ -171,7 +171,7 @@ public class RenderListTests
         var gone = Cube(w, "gone", 10); gone.AutoFade(5, 10);           // at far: not drawn
         var faint = Cube(w, "faint", 10); faint.AutoFade(0, 10.0001f); faint.Alpha = 0.5f;
         _ = gone;
-        var items = Assert.Single(w.BuildRenderList(1).Cameras).Items.ToDictionary(i => i.Model.Name);
+        var items = Assert.Single(w.BuildRenderList(1, 320, 240).Cameras).Items.ToDictionary(i => i.Model.Name);
         Assert.Equal((true, 0.5f), (items["half"].Transparent, items["half"].Alpha));
         Assert.Equal((false, 1f), (items["inside"].Transparent, items["inside"].Alpha));
         Assert.False(items.ContainsKey("gone"));
@@ -191,7 +191,7 @@ public class RenderListTests
         var emptySurface = Cube(w, "emptySurface", 10); emptySurface.CreateSurface();
         var culledBox = Cube(w, "cullBox", -10);
         MeshOps.SetCullBox(culledBox, -1, -1, 18, 2, 2, 2);   // the cull box, not the mesh, decides
-        var pass = Assert.Single(w.BuildRenderList(1).Cameras);
+        var pass = Assert.Single(w.BuildRenderList(1, 320, 240).Cameras);
         Assert.Equal(["emptySurface/0/TestAndWrite/O", "cullBox/0/TestAndWrite/O"], Describe(pass));
     }
 
@@ -212,7 +212,7 @@ public class RenderListTests
         var c0 = w.CreateCamera(); c0.Name = "c0";
         c1.SetParent(c0);   // tree order differs from creation order; creation order decides
         _ = (c3, c4, c5, c6, c7, c8);
-        var list = w.BuildRenderList(1);
+        var list = w.BuildRenderList(1, 320, 240);
         Assert.Equal(["c2", "c1", "c3", "c0", "c4"], list.Cameras.Select(p => p.Camera.Name).ToArray());
     }
 
@@ -226,7 +226,7 @@ public class RenderListTests
         Cube(w, "ahead", 10);
         Cube(w, "astern", -10);
         var t = Cube(w, "fading", 10); t.AutoFade(5, 15);
-        var list = w.BuildRenderList(1);
+        var list = w.BuildRenderList(1, 320, 240);
         Assert.Equal(2, list.Cameras.Count);
         Assert.Equal(["ahead/0/TestAndWrite/O", "fading/0/Test/T"], Describe(list.Cameras[0]));
         Assert.Equal(["astern/0/TestAndWrite/O"], Describe(list.Cameras[1]));
@@ -245,7 +245,7 @@ public class RenderListTests
         var l4 = w.CreateLight();
         l4.SetPosition(1, 2, 3);
         l4.Turn(0, 90, 0);
-        var list = w.BuildRenderList(1);
+        var list = w.BuildRenderList(1, 320, 240);
         Assert.Equal(new Entity[] { l2, l1, l4 }, list.Lights.Select(l => (Entity)l.Light).ToArray());
         Assert.Equal(l4.WorldMatrix, list.Lights[2].Transform);
         _ = l3;
@@ -255,18 +255,18 @@ public class RenderListTests
     public void An_empty_world_or_a_zero_size_viewport_gives_an_empty_list()
     {
         var w = new Bolt.World.World();
-        var empty = w.BuildRenderList(1);
+        var empty = w.BuildRenderList(1, 320, 240);
         Assert.Empty(empty.Cameras);
         Assert.Empty(empty.Lights);
         Assert.True(empty.IsEmpty);
 
-        var cam = w.CreateCamera();           // default viewport 0x0: nothing to draw into
+        var cam = w.CreateCamera();           // follows the target: a 0x0 target has nothing to draw into
         Cube(w, "a", 10);
-        Assert.True(w.BuildRenderList(1).IsEmpty);
+        Assert.True(w.BuildRenderList(1, 0, 0).IsEmpty);
         cam.SetViewport(0, 0, 320, 240);
-        Assert.False(w.BuildRenderList(0.5f).IsEmpty);
+        Assert.False(w.BuildRenderList(0.5f, 320, 240).IsEmpty);
         cam.SetViewport(10, 10, -5, 240);
-        Assert.True(w.BuildRenderList(1).IsEmpty);
+        Assert.True(w.BuildRenderList(1, 320, 240).IsEmpty);
     }
 
     [Fact]
@@ -282,7 +282,7 @@ public class RenderListTests
         m.SetScale(3, 1, 1);
         cam.SetPosition(0, 0, -6);
 
-        Matrix4x4 ItemAt(float tween) => Assert.Single(Assert.Single(w.BuildRenderList(tween).Cameras).Items).Transform;
+        Matrix4x4 ItemAt(float tween) => Assert.Single(Assert.Single(w.BuildRenderList(tween, 320, 240).Cameras).Items).Transform;
 
         var t0 = ItemAt(0);
         Assert.Equal(new Vector3(0, 0, 10), t0.Translation);
@@ -296,8 +296,8 @@ public class RenderListTests
         Assert.Equal(2 * MathF.Sqrt(0.5f) * MathF.Sign(final.M13), t5.M13, 5);
         Assert.Equal(1f, t5.M22, 5);
         Assert.Equal(final, ItemAt(1));
-        Assert.Equal(new Vector3(0, 0, -4), Assert.Single(w.BuildRenderList(0.5f).Cameras).Transform.Translation);
-        Assert.Equal(cam.WorldMatrix, Assert.Single(w.BuildRenderList(1).Cameras).Transform);
+        Assert.Equal(new Vector3(0, 0, -4), Assert.Single(w.BuildRenderList(0.5f, 320, 240).Cameras).Transform.Translation);
+        Assert.Equal(cam.WorldMatrix, Assert.Single(w.BuildRenderList(1, 320, 240).Cameras).Transform);
 
         // the parent was captured at the origin and is now at y 10: half way it is at y 5, and the child with it
         parent.SetPosition(0, 10, 0);
@@ -313,7 +313,7 @@ public class RenderListTests
         w.Capture();
         parent.SetPosition(0, 4, 0);
         m.SetPosition(2, 0, 10);
-        var item = Assert.Single(Assert.Single(w.BuildRenderList(0.5f).Cameras).Items);
+        var item = Assert.Single(Assert.Single(w.BuildRenderList(0.5f, 320, 240).Cameras).Items);
         Assert.Equal(new Vector3(1, 2, 10), item.Transform.Translation);
     }
 
@@ -330,7 +330,7 @@ public class RenderListTests
         fresh.SetPosition(-4, 0, 10);
         var copy = fresh.Copy();             // a copy is not captured either
         copy.Name = "copy";
-        var items = Assert.Single(w.BuildRenderList(0.25f).Cameras).Items.ToDictionary(i => i.Model.Name);
+        var items = Assert.Single(w.BuildRenderList(0.25f, 320, 240).Cameras).Items.ToDictionary(i => i.Model.Name);
         Assert.Equal(new Vector3(4, 0, 10), items["h"].Transform.Translation);
         Assert.Equal(new Vector3(-4, 0, 10), items["fresh"].Transform.Translation);
         Assert.Equal(new Vector3(-4, 0, 10), items["copy"].Transform.Translation);
@@ -342,16 +342,16 @@ public class RenderListTests
         var (w, _) = Scene();
         var m = Cube(w, "m", 10);
         m.Alpha = 0.5f;                       // never captured: the captured alpha is 1 (model.cpp)
-        Assert.Equal(0.75f, Assert.Single(Assert.Single(w.BuildRenderList(0.5f).Cameras).Items).Alpha);
+        Assert.Equal(0.75f, Assert.Single(Assert.Single(w.BuildRenderList(0.5f, 320, 240).Cameras).Items).Alpha);
         w.Capture();
         m.Alpha = 0;
-        var item = Assert.Single(Assert.Single(w.BuildRenderList(0.5f).Cameras).Items);
+        var item = Assert.Single(Assert.Single(w.BuildRenderList(0.5f, 320, 240).Cameras).Items);
         Assert.Equal((0.25f, true), (item.Alpha, item.Transparent));
-        Assert.Empty(Assert.Single(w.BuildRenderList(1).Cameras).Items);   // alpha 0 at tween 1: skipped
+        Assert.Empty(Assert.Single(w.BuildRenderList(1, 320, 240).Cameras).Items);   // alpha 0 at tween 1: skipped
         m.Alpha = 1;
         w.Capture();
         m.Alpha = 0;
-        item = Assert.Single(Assert.Single(w.BuildRenderList(0.5f).Cameras).Items);
+        item = Assert.Single(Assert.Single(w.BuildRenderList(0.5f, 320, 240).Cameras).Items);
         Assert.Equal((0.5f, true), (item.Alpha, item.Transparent));
     }
 

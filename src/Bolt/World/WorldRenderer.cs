@@ -29,12 +29,17 @@ internal sealed class WorldRenderer
 
     public WorldRenderer(World world) => _world = world;
 
-    /// <summary>Triangles drawn by the last <see cref="Render"/> (Blitz3D's <c>TrisRendered</c>: each drawn
-    /// surface's triangle count).</summary>
+    /// <summary>The combined brush and the material reused for each draw (for tests).</summary>
+    internal CombinedBrush Combined => _combined;
+    internal Material Material => _material;
+
+    /// <summary>Triangles drawn by the last <see cref="Render"/> (Blitz3D's <c>TrisRendered</c>): the triangles of
+    /// each drawn surface's engine mesh, so a triangle naming a missing vertex is not counted.</summary>
     public int TrianglesRendered { get; private set; }
 
     /// <summary>world.cpp <c>render</c>: every camera of the list in order, each cleared as its switches say, then
-    /// its items. The frame's target, viewport, scissor and blend are as they were afterwards.</summary>
+    /// its items. The frame's target, viewport, scissor and blend are as they were afterwards, and the renderer
+    /// holds no texture of the world afterwards.</summary>
     public void Render(Frame frame, float tween)
     {
         TrianglesRendered = 0;
@@ -49,7 +54,15 @@ internal sealed class WorldRenderer
         var blend = frame.Blend;
         try
         {
-            foreach (var pass in list.Cameras) RenderPass(frame, pass, width, height);
+            if (UsesAntialiasing(list, target))
+            {
+                RenderAntialiased(frame, list, target, width, height);
+            }
+            else
+            {
+                foreach (var pass in list.Cameras)
+                    if (VisiblePart(pass.Camera, width, height) is { } visible) RenderPass(frame, pass, visible);
+            }
         }
         finally
         {
@@ -57,6 +70,79 @@ internal sealed class WorldRenderer
             frame.Viewport = viewport;
             frame.Scissor = scissor;
             frame.Blend = blend;
+            ForgetTextures();
+        }
+    }
+
+    /// <summary>
+    /// Whether this render is antialiased: <see cref="World.Antialias"/> is on and the destination can take it. A
+    /// multisampled render target cannot. The window cannot when a camera keeps colour, because keeping it needs
+    /// the destination's pixels as a texture to seed from; then the whole render is drawn without antialiasing.
+    /// </summary>
+    bool UsesAntialiasing(RenderList list, RenderTarget? destination)
+    {
+        if (!_world.Antialias || destination is { Samples: > 1 }) return false;
+        if (destination != null) return true;
+        foreach (var pass in list.Cameras)
+            if (!pass.Camera.ClearColorEnabled) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// The whole render into one multisampled target the size of the destination, so depth carries from camera to
+    /// camera exactly as without antialiasing. A render-target destination is first copied in (drawn as a quad,
+    /// portable to OpenGL ES) and resolved back whole at the end; into the window, where every camera clears colour,
+    /// each camera's visible rectangle is resolved at its own position. The multisampled depth starts cleared.
+    /// </summary>
+    void RenderAntialiased(Frame frame, RenderList list, RenderTarget? destination, int width, int height)
+    {
+        var all = new Rect(0, 0, width, height);
+        var ms = AntialiasTarget(width, height);
+        frame.SetTarget(ms);
+        if (destination != null)
+        {
+            frame.Scissor = null;
+            frame.Blend = BlendMode.None;
+            frame.DrawTexture(destination.Texture, all, all);
+        }
+        frame.ClearDepth();
+        List<Rect>? drawn = destination == null ? [] : null;
+        foreach (var pass in list.Cameras)
+        {
+            if (VisiblePart(pass.Camera, width, height) is not { } visible) continue;
+            RenderPass(frame, pass, visible);
+            drawn?.Add(visible);
+        }
+        frame.SetTarget(destination);
+        if (drawn == null)
+        {
+            frame.Blit(ms, all, destination, all);
+        }
+        else
+        {
+            foreach (var r in drawn) frame.Blit(ms, r, null, r);
+        }
+    }
+
+    /// <summary>The part of the camera's viewport on a target of <paramref name="width"/> x
+    /// <paramref name="height"/>, or null when none of it is.</summary>
+    static Rect? VisiblePart(CameraEntity cam, int width, int height)
+    {
+        var vp = cam.Viewport;
+        int left = Math.Max(0, (int)vp.X), top = Math.Max(0, (int)vp.Y);
+        int right = (int)Math.Min(width, (long)vp.X + (long)vp.Width), bottom = (int)Math.Min(height, (long)vp.Y + (long)vp.Height);
+        return right <= left || bottom <= top ? null : new Rect(left, top, right - left, bottom - top);
+    }
+
+    /// <summary>Drops the renderer's hold on the textures last drawn (in the reused combined brush and material),
+    /// so a texture the program freed is not kept reachable by the renderer.</summary>
+    void ForgetTextures()
+    {
+        _combined.ClearTextures();
+        for (var k = 0; k < Material.MaxLayers; k++)
+        {
+            _material.Layers[k] = null;
+            _layers[k] = null;
         }
     }
 
@@ -86,43 +172,14 @@ internal sealed class WorldRenderer
         }
     }
 
-    /// <summary>One camera (camera.cpp <c>beginRenderFrame</c>, world.cpp <c>render(Camera*)</c>). Only the part of
-    /// the viewport on the target is cleared; a viewport wholly off the target is skipped.</summary>
-    void RenderPass(Frame frame, CameraPass pass, int width, int height)
+    /// <summary>One camera (camera.cpp <c>beginRenderFrame</c>, world.cpp <c>render(Camera*)</c>): the
+    /// <paramref name="visible"/> part of its viewport (the part on the target) cleared as its switches say, then
+    /// its items.</summary>
+    void RenderPass(Frame frame, CameraPass pass, Rect visible)
     {
-        var cam = pass.Camera;
-        var vp = cam.Viewport;
-        int left = Math.Max(0, (int)vp.X), top = Math.Max(0, (int)vp.Y);
-        int right = (int)Math.Min(width, (long)vp.X + (long)vp.Width), bottom = (int)Math.Min(height, (long)vp.Y + (long)vp.Height);
-        if (right <= left || bottom <= top) return;
-        var visible = new Rect(left, top, right - left, bottom - top);
         PrepareCamera(pass);
-
-        var destination = frame.Target;
-        // Seeding the antialiasing target needs the destination's pixels as a texture: the window has none, and a
-        // multisampled target cannot be sampled. A camera that keeps the colour there is drawn without antialiasing.
-        var seed = !cam.ClearColorEnabled;
-        var antialias = _world.Antialias && destination is not { Samples: > 1 } && !(seed && destination == null);
-        if (!antialias)
-        {
-            Clear(frame, visible, cam, depth: cam.ClearDepthEnabled);
-            DrawItems(frame, pass);
-            return;
-        }
-
-        var ms = AntialiasTarget(width, height);
-        frame.SetTarget(ms);
-        if (seed)
-        {
-            frame.Scissor = null;
-            frame.Blend = BlendMode.None;
-            frame.DrawTexture(destination!.Texture, visible, visible);
-        }
-        // The multisampled target's depth cannot be seeded: it always starts cleared.
-        Clear(frame, visible, cam, depth: true);
+        Clear(frame, visible, pass.Camera, depth: pass.Camera.ClearDepthEnabled);
         DrawItems(frame, pass);
-        frame.SetTarget(destination);
-        frame.Blit(ms, visible, destination, visible);
     }
 
     static void Clear(Frame frame, Rect visible, CameraEntity cam, bool depth)
@@ -138,7 +195,7 @@ internal sealed class WorldRenderer
         {
             PrepareMaterial(item);
             frame.DrawMesh(GpuMeshOf(item.Surface), _material, item.Transform, _camera, _scene, item.Depth);
-            TrianglesRendered += item.Surface.TriangleCount;
+            TrianglesRendered += item.Surface.GpuMeshTriangles;
         }
     }
 
@@ -254,6 +311,7 @@ internal sealed class WorldRenderer
             if (mesh is { IsDisposed: false }) mesh.Update(vs, ts);
             else surface.GpuMesh = mesh = Mesh.Create(vs, ts);
             surface.GpuMeshVersion = surface.Version;
+            surface.GpuMeshTriangles = n / 3;
             return mesh;
         }
         finally
