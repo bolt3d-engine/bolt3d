@@ -382,6 +382,56 @@ public sealed class Frame : IDisposable
         _rawDraws++;
     }
 
+    /// <summary>
+    /// Draws a mesh lit with Blitz3D's lighting formulas, through the camera, into the camera's
+    /// <see cref="Camera.Viewport"/> (the whole target when it is null). Pending 2D drawing is flushed first; the frame's
+    /// own <see cref="Viewport"/> is put back afterwards. One draw call. Nothing is drawn for a mesh without triangles, a
+    /// camera with <see cref="CameraProjection.None"/> or a viewport with no area. Front faces are clockwise; back faces
+    /// are culled unless the material is <see cref="MaterialEffects.TwoSided"/>. Lights beyond
+    /// <c>min(scene.MaxLights, 32)</c> are ignored. The target needs depth for <paramref name="depth"/> to have effect.
+    /// </summary>
+    public void DrawMesh(Mesh mesh, Material material, in Matrix4x4 world, Camera camera, SceneSettings scene,
+        DepthMode depth = DepthMode.TestAndWrite)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(material);
+        ArgumentNullException.ThrowIfNull(camera);
+        ArgumentNullException.ThrowIfNull(scene);
+        ThrowIfEnded();
+        if (IsEmpty || mesh.TriangleCount == 0 || camera.Projection == CameraProjection.None) return;
+        var area = camera.Viewport ?? new Rect(0, 0, Width, Height);
+        // The same rounding as the Viewport setter, so the projection's aspect is that of the pixels drawn into.
+        int width = (int)MathF.Round(area.X + area.Width) - (int)MathF.Round(area.X);
+        int height = (int)MathF.Round(area.Y + area.Height) - (int)MathF.Round(area.Y);
+        if (width <= 0 || height <= 0) return;
+
+        var projection = camera.GetProjection(width, height);
+        var shader = ClassicShader.ForCurrentDevice().Prepare(material, world, camera, projection, scene);
+        var effects = material.Effects;
+        var state = new RenderState(
+            material.EffectiveBlend switch
+            {
+                MaterialBlend.Alpha => BlendMode.Alpha,
+                MaterialBlend.Multiply => BlendMode.Multiply,
+                MaterialBlend.Add => BlendMode.Additive,
+                _ => BlendMode.None,
+            },
+            depth,
+            (effects & MaterialEffects.TwoSided) != 0 ? CullMode.None : CullMode.Back);
+        int start = (effects & MaterialEffects.FlatShaded) != 0 ? mesh.FlatIndexStart : 0;
+
+        var previous = _viewport;
+        if (previous != camera.Viewport) Viewport = camera.Viewport;
+        try
+        {
+            Draw(mesh.Geometry, shader, state, default, start, mesh.TriangleCount * 3);
+        }
+        finally
+        {
+            if (previous != camera.Viewport) Viewport = previous;
+        }
+    }
+
     /// <summary>Reads one pixel of the current target (top-left origin). Flushes first.</summary>
     internal Color ReadPixel(int x, int y)
     {
