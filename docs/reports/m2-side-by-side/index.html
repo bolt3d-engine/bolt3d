@@ -1,0 +1,1218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blitz3D and Bolt, side by side</title>
+<style>
+:root { color-scheme: light dark; --bg: #fff; --fg: #1d1d1f; --muted: #5f6368; --line: #d0d4d9; --panel: #f3f4f6; }
+@media (prefers-color-scheme: dark) { :root { --bg: #17181a; --fg: #e8e8ea; --muted: #a0a4aa; --line: #3a3d42; --panel: #222427; } }
+body { margin: 0 auto; max-width: 1400px; padding: 16px; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, sans-serif; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.1rem; margin: 0 0 8px; }
+section { border-top: 1px solid var(--line); padding: 16px 0; }
+.pics { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+figure { margin: 0; }
+figcaption { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+img { display: block; image-rendering: pixelated; border: 1px solid var(--line); }
+.missing { display: flex; align-items: center; justify-content: center; width: 320px; height: 240px; border: 1px dashed var(--line); background: var(--panel); color: var(--muted); }
+.intro, .note { color: var(--muted); }
+.note { white-space: pre-wrap; }
+pre { overflow-x: auto; padding: 8px; background: var(--panel); border: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<h1>Blitz3D and Bolt, side by side</h1>
+<p class="intro">Each row is one scene. Left: the picture real Blitz3D 1.98 drew. Middle and right: Bolt, with lighting computed per vertex
+(the default) and per pixel. Pictures are shown at 1:1; Bolt is a modern renderer, so small differences are expected.</p>
+<section>
+<h2>Differences found</h2>
+<p class="note">26 rows, each with all three pictures. Most rows match apart from lighting smoothness and edge pixels. These differ, the most visible first:
+1. viewports: a camera whose viewport crosses the display edge draws into the large viewport on Blitz3D (Direct3D 7 refuses the viewport and the previous one stays); Bolt clips it and draws it where it says.
+2. effects: EntityFX 32 without FX 2 is opaque on Blitz3D (vertex alpha is read only with vertex colours, FX 2); Bolt applies the vertex alpha.
+3. wireframe: Bolt&#39;s lines are thicker (Bolt&#39;s documented edge width).
+4. zoom_range: the near plane leaves a longer sliver of the cut cube on Bolt (near-plane depth convention).</p>
+</section>
+<section>
+<h2>alpha_order</h2>
+<div class="pics">
+<figure><img src="scene-01-alpha-order-blitz3d.png" alt="alpha_order: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-01-alpha-order-bolt-vertex.png" alt="alpha_order: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-01-alpha-order-bolt-pixel.png" alt="alpha_order: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<details><summary>Source</summary><pre>; Three half-transparent full-bright squares made nearest first (red at z=0, green at z=1, blue at z=2), overlapping
+; in front of an opaque grey cube: they must be drawn far to near whatever order they were made in.
+Graphics3D 320,240,0,2
+cam=CreateCamera() : PositionEntity cam,0,0,-5
+cube=CreateCube() : PositionEntity cube,0.8,-0.6,3 : EntityColor cube,160,160,160
+l=CreateLight() : TurnEntity l,30,-30,0
+For k=0 To 2
+	q=CreateCube() : ScaleEntity q,1,1,0.01
+	PositionEntity q,k*0.7-0.7,k*0.4-0.4,k
+	EntityFX q,1 : EntityAlpha q,0.5
+	If k=0 Then EntityColor q,255,0,0
+	If k=1 Then EntityColor q,0,255,0
+	If k=2 Then EntityColor q,0,0,255
+Next
+RenderWorld
+End
+</pre></details>
+</section>
+<section>
+<h2>blends</h2>
+<div class="pics">
+<figure><img src="scene-02-blends-blitz3d.png" alt="blends: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-02-blends-bolt-vertex.png" alt="blends: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-02-blends-bolt-pixel.png" alt="blends: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<details><summary>Source</summary><pre>; Entity blends over a full-bright backdrop of red, green, blue and white stripes: a blue-grey sphere with blend 1 and
+; alpha 1 (top left), blend 1 with alpha 0.5 (top right), 2 multiply (bottom left), 3 add (bottom right).
+Graphics3D 320,240,0,2
+cam=CreateCamera() : PositionEntity cam,0,0,-5
+l=CreateLight() : TurnEntity l,30,-30,0
+t=CreateTexture(64,64)
+SetBuffer TextureBuffer(t)
+Color 255,0,0 : Rect 0,0,16,64
+Color 0,255,0 : Rect 16,0,16,64
+Color 0,0,255 : Rect 32,0,16,64
+Color 255,255,255 : Rect 48,0,16,64
+SetBuffer BackBuffer()
+back=CreateCube() : ScaleEntity back,4,3,0.1 : PositionEntity back,0,0,2 : EntityTexture back,t : EntityFX back,1
+For k=0 To 3
+	s=CreateSphere(16)
+	PositionEntity s,(k Mod 2)*2.4-1.2,0.9-(k/2)*1.8,0
+	ScaleEntity s,0.8,0.8,0.8
+	EntityColor s,128,160,255
+	If k=0 Then EntityBlend s,1
+	If k=1 Then EntityBlend s,1 : EntityAlpha s,0.5
+	If k=2 Then EntityBlend s,2
+	If k=3 Then EntityBlend s,3
+Next
+RenderWorld
+End
+</pre></details>
+</section>
+<section>
+<h2>clear_modes</h2>
+<div class="pics">
+<figure><img src="scene-03-clear-modes-blitz3d.png" alt="clear_modes: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-03-clear-modes-bolt-vertex.png" alt="clear_modes: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-03-clear-modes-bolt-pixel.png" alt="clear_modes: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<details><summary>Source</summary><pre>; Camera clear modes over 2D: the display is cleared to blue and a yellow 2D rectangle drawn first. The left camera
+; clears depth only (the 2D stays behind its cube), the right one clears colour (dark red) and depth. A second
+; RenderWorld with a third camera that clears nothing draws a green sphere over the left cube&#39;s place: where the first
+; render left nearer depth, the sphere is hidden and the first cube&#39;s pixels stay.
+Graphics3D 320,240,0,2
+ClsColor 0,0,160 : Cls
+Color 255,255,0 : Rect 40,60,240,120
+l=CreateLight() : TurnEntity l,30,-30,0
+cube=CreateCube() : EntityColor cube,255,255,255 : TurnEntity cube,20,30,0
+a=CreateCamera() : PositionEntity a,0,0,-5 : CameraViewport a,0,0,160,240 : CameraClsMode a,0,1
+b=CreateCamera() : PositionEntity b,0,0,-5 : CameraViewport b,160,0,160,240 : CameraClsMode b,1,1 : CameraClsColor b,100,0,0
+RenderWorld
+HideEntity a : HideEntity b : HideEntity cube
+s=CreateSphere(16) : EntityColor s,0,255,0 : PositionEntity s,-2.6,0.3,1 : ScaleEntity s,1.2,1.2,1.2
+c=CreateCamera() : PositionEntity c,0,0,-5 : CameraClsMode c,0,0
+RenderWorld
+End
+</pre></details>
+</section>
+<section>
+<h2>effects</h2>
+<div class="pics">
+<figure><img src="scene-04-effects-blitz3d.png" alt="effects: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-04-effects-bolt-vertex.png" alt="effects: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-04-effects-bolt-pixel.png" alt="effects: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<p class="note">Differs: the EntityFX 32 sphere (bottom right) is opaque on Blitz3D; on Bolt it fades out towards the bottom with its vertex alpha.
+Guess: Blitz3D reads vertex colour and alpha only with FX 2 (gxscene.cpp turns D3DRENDERSTATE_COLORVERTEX on only for FX 2), so FX 32 alone just forces alpha blending with the entity&#39;s own alpha.</p>
+<details><summary>Source</summary><pre>; Every EntityFX flag on one sphere or grid each, in linear fog over a dark backdrop. Top row: 0, 1 (full bright),
+; 2 (vertex colour), 4 (flat shaded). Bottom row: 8 (no fog), a grid seen from behind with 0 (not drawn) and with 16
+; (two-sided), 32 (vertex alpha: transparent towards the bottom).
+Graphics3D 320,240,0,2
+cam=CreateCamera() : PositionEntity cam,0,0,-6
+CameraFogMode cam,1 : CameraFogRange cam,3,12 : CameraFogColor cam,60,80,140 : CameraClsColor cam,60,80,140
+l=CreateLight() : TurnEntity l,30,-30,0
+back=Grid(1) : ScaleEntity back,6,4,1 : PositionEntity back,0,0,3 : EntityColor back,90,90,90
+Dim fx(7) : fx(0)=0 : fx(1)=1 : fx(2)=2 : fx(3)=4 : fx(4)=8 : fx(5)=0 : fx(6)=16 : fx(7)=32
+For k=0 To 7
+	x#=(k Mod 4)*2.2-3.3 : y#=1.1-(k/4)*2.2
+	If k=5 Or k=6
+		e=Grid(4) : TurnEntity e,0,180,0 : EntityColor e,255,220,60 : ScaleEntity e,0.8,0.8,0.8
+	Else
+		e=CreateSphere(12) : EntityColor e,255,220,60 : ScaleEntity e,0.9,0.9,0.9
+		su=GetSurface(e,1)
+		For v=0 To CountVertices(su)-1
+			VertexColor su,v,(VertexX(su,v)+1)*127,(VertexY(su,v)+1)*127,(VertexZ(su,v)+1)*127,(VertexY(su,v)+1)/2
+		Next
+	EndIf
+	PositionEntity e,x,y,0
+	EntityFX e,fx(k)
+Next
+RenderWorld
+End
+
+; A flat n x n grid from -1 to 1 in X and Y, facing the camera (-Z), with texture coordinates 0 to 1.
+Function Grid(n)
+	m=CreateMesh() : su=CreateSurface(m)
+	For j=0 To n
+		For i=0 To n
+			v=AddVertex(su,Float(i)/n*2-1,1-Float(j)/n*2,0,Float(i)/n,Float(j)/n)
+			VertexNormal su,v,0,0,-1
+		Next
+	Next
+	For j=0 To n-1
+		For i=0 To n-1
+			v=j*(n+1)+i
+			AddTriangle su,v,v+1,v+n+2
+			AddTriangle su,v,v+n+2,v+n+1
+		Next
+	Next
+	Return m
+End Function
+</pre></details>
+</section>
+<section>
+<h2>entity_order</h2>
+<div class="pics">
+<figure><img src="scene-05-entity-order-blitz3d.png" alt="entity_order: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-05-entity-order-bolt-vertex.png" alt="entity_order: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-05-entity-order-bolt-pixel.png" alt="entity_order: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<details><summary>Source</summary><pre>; EntityOrder: a red cube in the middle (order 0), a green cube behind it with order -1 (drawn last, on top of the red
+; one), a blue sphere in front of it with order 1 (drawn first, so the red cube covers it).
+Graphics3D 320,240,0,2
+cam=CreateCamera() : PositionEntity cam,0,0,-5
+l=CreateLight() : TurnEntity l,30,-30,0
+a=CreateCube() : EntityColor a,255,40,40 : TurnEntity a,20,30,0
+b=CreateCube() : EntityColor b,40,255,40 : PositionEntity b,1.5,0.8,4 : EntityOrder b,-1
+c=CreateSphere(16) : EntityColor c,40,40,255 : PositionEntity c,-1,-0.6,-1.5 : ScaleEntity c,0.6,0.6,0.6 : EntityOrder c,1
+RenderWorld
+End
+</pre></details>
+</section>
+<section>
+<h2>falloff</h2>
+<div class="pics">
+<figure><img src="scene-06-falloff-blitz3d.png" alt="falloff: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-06-falloff-bolt-vertex.png" alt="falloff: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-06-falloff-bolt-pixel.png" alt="falloff: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<details><summary>Source</summary><pre>; Range and cone falloff on a grid: on the left two white point lights at the same distance, range 0.4 (top) and 2
+; (bottom); on the right a spot light with a 10 degree inner and 50 degree outer cone, and below it one with equal
+; cones (a hard edge).
+Graphics3D 320,240,0,2
+AmbientLight 0,0,0
+back=Grid(40) : ScaleEntity back,4,3,1 : PositionEntity back,0,0,1
+cam=CreateCamera() : PositionEntity cam,0,0,-4
+a=CreateLight(2) : PositionEntity a,-2.2,1.2,0.5 : LightRange a,0.4
+b=CreateLight(2) : PositionEntity b,-2.2,-1.2,0.5 : LightRange b,2
+s=CreateLight(3) : PositionEntity s,1.6,1.1,-1 : LightConeAngles s,10,50 : LightRange s,1.2
+h=CreateLight(3) : PositionEntity h,1.6,-1.4,-1 : LightConeAngles h,30,30 : LightRange h,5 : LightColor h,255,200,0
+RenderWorld
+End
+
+; A flat n x n grid from -1 to 1 in X and Y, facing the camera (-Z), with texture coordinates 0 to 1.
+Function Grid(n)
+	m=CreateMesh() : su=CreateSurface(m)
+	For j=0 To n
+		For i=0 To n
+			v=AddVertex(su,Float(i)/n*2-1,1-Float(j)/n*2,0,Float(i)/n,Float(j)/n)
+			VertexNormal su,v,0,0,-1
+		Next
+	Next
+	For j=0 To n-1
+		For i=0 To n-1
+			v=j*(n+1)+i
+			AddTriangle su,v,v+1,v+n+2
+			AddTriangle su,v,v+n+2,v+n+1
+		Next
+	Next
+	Return m
+End Function
+</pre></details>
+</section>
+<section>
+<h2>fog</h2>
+<div class="pics">
+<figure><img src="scene-07-fog-blitz3d.png" alt="fog: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-07-fog-bolt-vertex.png" alt="fog: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-07-fog-bolt-pixel.png" alt="fog: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<details><summary>Source</summary><pre>; Linear fog: eight lit cubes receding from z=0 to z=14 along a diagonal, fog from 2 to 14 in blue-grey, the camera
+; clearing to the fog colour; the farthest cubes all but vanish.
+Graphics3D 320,240,0,2
+cam=CreateCamera() : PositionEntity cam,0,1,-4
+CameraFogMode cam,1 : CameraFogRange cam,2,14 : CameraFogColor cam,100,120,160 : CameraClsColor cam,100,120,160
+l=CreateLight() : TurnEntity l,30,-30,0
+For k=0 To 7
+	c=CreateCube() : ScaleEntity c,0.6,0.6,0.6 : EntityColor c,255,140,40 : TurnEntity c,0,30,0
+	PositionEntity c,k*1.1-2.5,0,k*2
+Next
+RenderWorld
+End
+</pre></details>
+</section>
+<section>
+<h2>hierarchy</h2>
+<div class="pics">
+<figure><img src="scene-08-hierarchy-blitz3d.png" alt="hierarchy: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-08-hierarchy-bolt-vertex.png" alt="hierarchy: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-08-hierarchy-bolt-pixel.png" alt="hierarchy: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<details><summary>Source</summary><pre>; A hierarchy with scale: a pivot scaled 2,0.5,1 and rolled 20 degrees carries a cube turned 45 degrees (sheared by
+; the parent&#39;s scale), which carries a small sphere above it; a second cube outside the hierarchy for comparison.
+Graphics3D 320,240,0,2
+cam=CreateCamera() : PositionEntity cam,0,0,-6
+l=CreateLight() : TurnEntity l,30,-30,0
+p=CreatePivot() : ScaleEntity p,2,0.5,1 : TurnEntity p,0,0,20 : PositionEntity p,-0.5,0,0
+c=CreateCube(p) : PositionEntity c,0.5,0,0 : TurnEntity c,0,45,0 : EntityColor c,255,120,60
+s=CreateSphere(12,c) : PositionEntity s,0,2.5,0 : ScaleEntity s,0.4,0.4,0.4 : EntityColor s,60,160,255
+r=CreateCube() : PositionEntity r,2.5,-1.5,0 : ScaleEntity r,0.5,0.5,0.5 : TurnEntity r,0,45,0 : EntityColor r,200,200,200
+RenderWorld
+End
+</pre></details>
+</section>
+<section>
+<h2>lights</h2>
+<div class="pics">
+<figure><img src="scene-09-lights-blitz3d.png" alt="lights: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-09-lights-bolt-vertex.png" alt="lights: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-09-lights-bolt-pixel.png" alt="lights: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<details><summary>Source</summary><pre>; Each light type alone, then all three: directional (top left), point (top right), spot (bottom left), all (bottom right).
+; One camera rendered four times into the four quarters, the lights shown and hidden between renders.
+Graphics3D 320,240,0,2
+AmbientLight 30,30,30
+back=Grid(24) : ScaleEntity back,3,3,1 : PositionEntity back,0,0,2
+ball=CreateSphere(16) : PositionEntity ball,0.9,-0.4,0 : ScaleEntity ball,0.8,0.8,0.8
+aim=CreatePivot() : PositionEntity aim,-1.3,0.9,2
+cam=CreateCamera() : PositionEntity cam,0,0,-4
+d=CreateLight(1) : TurnEntity d,30,-40,0 : LightColor d,255,200,160
+p=CreateLight(2) : PositionEntity p,1.5,1,-1 : LightColor p,120,255,120 : LightRange p,3
+s=CreateLight(3) : PositionEntity s,-1,-1,-3 : PointEntity s,aim : LightColor s,120,160,255
+LightConeAngles s,10,30 : LightRange s,6
+For q=0 To 3
+	If q=0 Or q=3 Then ShowEntity d Else HideEntity d
+	If q=1 Or q=3 Then ShowEntity p Else HideEntity p
+	If q=2 Or q=3 Then ShowEntity s Else HideEntity s
+	CameraViewport cam,(q Mod 2)*160,(q/2)*120,160,120
+	RenderWorld
+Next
+End
+
+; A flat n x n grid from -1 to 1 in X and Y, facing the camera (-Z), with texture coordinates 0 to 1.
+Function Grid(n)
+	m=CreateMesh() : su=CreateSurface(m)
+	For j=0 To n
+		For i=0 To n
+			v=AddVertex(su,Float(i)/n*2-1,1-Float(j)/n*2,0,Float(i)/n,Float(j)/n)
+			VertexNormal su,v,0,0,-1
+		Next
+	Next
+	For j=0 To n-1
+		For i=0 To n-1
+			v=j*(n+1)+i
+			AddTriangle su,v,v+1,v+n+2
+			AddTriangle su,v,v+n+2,v+n+1
+		Next
+	Next
+	Return m
+End Function
+</pre></details>
+</section>
+<section>
+<h2>many_lights</h2>
+<div class="pics">
+<figure><img src="scene-10-many-lights-blitz3d.png" alt="many_lights: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-10-many-lights-bolt-vertex.png" alt="many_lights: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-10-many-lights-bolt-pixel.png" alt="many_lights: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<details><summary>Source</summary><pre>; Twelve point lights of different colours in a ring in front of a grid, created clockwise from the top. With Blitz3D&#39;s
+; limit (compatibility mode) only the first eight light the grid: the left part of the ring stays dark.
+Graphics3D 320,240,0,2
+AmbientLight 0,0,0
+back=Grid(32) : ScaleEntity back,3,3,1
+cam=CreateCamera() : PositionEntity cam,0,0,-4
+For k=0 To 11
+	l=CreateLight(2)
+	PositionEntity l,Sin(k*30)*1.8,Cos(k*30)*1.8,-0.3
+	LightRange l,0.6
+	LightColor l,128+127*Sin(k*90),128+127*Sin(k*90+120),128+127*Sin(k*90+240)
+Next
+RenderWorld
+End
+
+; A flat n x n grid from -1 to 1 in X and Y, facing the camera (-Z), with texture coordinates 0 to 1.
+Function Grid(n)
+	m=CreateMesh() : su=CreateSurface(m)
+	For j=0 To n
+		For i=0 To n
+			v=AddVertex(su,Float(i)/n*2-1,1-Float(j)/n*2,0,Float(i)/n,Float(j)/n)
+			VertexNormal su,v,0,0,-1
+		Next
+	Next
+	For j=0 To n-1
+		For i=0 To n-1
+			v=j*(n+1)+i
+			AddTriangle su,v,v+1,v+n+2
+			AddTriangle su,v,v+n+2,v+n+1
+		Next
+	Next
+	Return m
+End Function
+</pre></details>
+</section>
+<section>
+<h2>primitives</h2>
+<div class="pics">
+<figure><img src="scene-11-primitives-blitz3d.png" alt="primitives: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-11-primitives-bolt-vertex.png" alt="primitives: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-11-primitives-bolt-pixel.png" alt="primitives: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<details><summary>Source</summary><pre>; The primitives at default and odd segment counts, lit and turned so their facets show. Top row: CreateCube,
+; CreateSphere() (8), CreateSphere(5), CreateSphere(3). Bottom row: CreateCylinder() (8), CreateCylinder(5),
+; CreateCone() (8), CreateCone(5).
+Graphics3D 320,240,0,2
+cam=CreateCamera() : PositionEntity cam,0,0,-6.5
+l=CreateLight() : TurnEntity l,30,-30,0
+For k=0 To 7
+	Select k
+	Case 0 : e=CreateCube()
+	Case 1 : e=CreateSphere()
+	Case 2 : e=CreateSphere(5)
+	Case 3 : e=CreateSphere(3)
+	Case 4 : e=CreateCylinder()
+	Case 5 : e=CreateCylinder(5)
+	Case 6 : e=CreateCone()
+	Case 7 : e=CreateCone(5)
+	End Select
+	ScaleEntity e,0.8,0.8,0.8 : TurnEntity e,25,20,0
+	PositionEntity e,(k Mod 4)*2.2-3.3,1.1-(k/4)*2.2,0
+	EntityColor e,120+k*15,200,255-k*15
+Next
+RenderWorld
+End
+</pre></details>
+</section>
+<section>
+<h2>shininess</h2>
+<div class="pics">
+<figure><img src="scene-12-shininess-blitz3d.png" alt="shininess: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-12-shininess-bolt-vertex.png" alt="shininess: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-12-shininess-bolt-pixel.png" alt="shininess: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<details><summary>Source</summary><pre>; Five red spheres with EntityShininess 0, 0.25, 0.5, 0.75 and 1, lit from the upper left.
+Graphics3D 320,240,0,2
+cam=CreateCamera() : PositionEntity cam,0,0,-5
+l=CreateLight() : TurnEntity l,30,-30,0
+For k=0 To 4
+	s=CreateSphere(24)
+	ScaleEntity s,0.7,0.7,0.7
+	PositionEntity s,k*1.6-3.2,0,0
+	EntityColor s,200,40,40
+	EntityShininess s,k*0.25
+Next
+RenderWorld
+End
+</pre></details>
+</section>
+<section>
+<h2>texture_blends</h2>
+<div class="pics">
+<figure><img src="scene-13-texture-blends-blitz3d.png" alt="texture_blends: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-13-texture-blends-bolt-vertex.png" alt="texture_blends: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-13-texture-blends-bolt-pixel.png" alt="texture_blends: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<details><summary>Source</summary><pre>; Each TextureBlend on a second layer: every cube has a red and white checker on layer 0 and blue-to-yellow stripes on
+; layer 1 with blend 0 (off), 1 (alpha), 2 (multiply), 3 (add) in the top row and 4 (dot3), 5 (multiply 2x) and the
+; checker alone below.
+Graphics3D 320,240,0,2
+cam=CreateCamera() : PositionEntity cam,0,0,-6
+l=CreateLight() : TurnEntity l,20,-20,0
+base=CreateTexture(32,32)
+SetBuffer TextureBuffer(base)
+Color 255,255,255 : Rect 0,0,32,32
+Color 255,60,60 : Rect 0,0,16,16 : Rect 16,16,16,16
+SetBuffer BackBuffer()
+For k=0 To 6
+	c=CreateCube() : ScaleEntity c,0.8,0.8,0.8 : TurnEntity c,15,25,0
+	PositionEntity c,(k Mod 4)*2.2-3.3,1.1-(k/4)*2.2,0
+	EntityTexture c,base,0,0
+	If k&lt;6
+		t=CreateTexture(32,32)
+		SetBuffer TextureBuffer(t)
+		For x=0 To 31
+			Color x*8,x*8,255-x*8 : Line x,0,x,31
+		Next
+		SetBuffer BackBuffer()
+		TextureBlend t,k
+		EntityTexture c,t,0,1
+	EndIf
+Next
+RenderWorld
+End
+</pre></details>
+</section>
+<section>
+<h2>texture_coords</h2>
+<div class="pics">
+<figure><img src="scene-14-texture-coords-blitz3d.png" alt="texture_coords: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-14-texture-coords-bolt-vertex.png" alt="texture_coords: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-14-texture-coords-bolt-pixel.png" alt="texture_coords: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<details><summary>Source</summary><pre>; Two texture coordinate sets: both grids have a checker on layer 0 (set 0, 0 to 1) and stripes on layer 1
+; (multiply). On the left layer 1 uses set 0; on the right it uses set 1, whose coordinates run 0 to 3 across and
+; 0 to 1 down, so its stripes repeat three times.
+Graphics3D 320,240,0,2
+cam=CreateCamera() : PositionEntity cam,0,0,-4
+check=CreateTexture(32,32)
+SetBuffer TextureBuffer(check)
+Color 255,255,255 : Rect 0,0,32,32 : Color 255,160,0 : Rect 0,0,16,16 : Rect 16,16,16,16
+SetBuffer BackBuffer()
+For k=0 To 1
+	stripes=CreateTexture(32,32)
+	SetBuffer TextureBuffer(stripes)
+	Color 255,255,255 : Rect 0,0,32,32 : Color 0,80,255 : Rect 0,0,8,32
+	SetBuffer BackBuffer()
+	TextureCoords stripes,k
+	g=Grid(4) : PositionEntity g,k*2.2-1.1,0,0 : EntityFX g,1
+	su=GetSurface(g,1)
+	For v=0 To CountVertices(su)-1
+		VertexTexCoords su,v,VertexU(su,v,0)*3,VertexV(su,v,0),0,1
+	Next
+	EntityTexture g,check,0,0
+	EntityTexture g,stripes,0,1
+Next
+RenderWorld
+End
+
+; A flat n x n grid from -1 to 1 in X and Y, facing the camera (-Z), with texture coordinates 0 to 1.
+Function Grid(n)
+	m=CreateMesh() : su=CreateSurface(m)
+	For j=0 To n
+		For i=0 To n
+			v=AddVertex(su,Float(i)/n*2-1,1-Float(j)/n*2,0,Float(i)/n,Float(j)/n)
+			VertexNormal su,v,0,0,-1
+		Next
+	Next
+	For j=0 To n-1
+		For i=0 To n-1
+			v=j*(n+1)+i
+			AddTriangle su,v,v+1,v+n+2
+			AddTriangle su,v,v+n+2,v+n+1
+		Next
+	Next
+	Return m
+End Function
+</pre></details>
+</section>
+<section>
+<h2>texture_flags</h2>
+<div class="pics">
+<figure><img src="scene-15-texture-flags-blitz3d.png" alt="texture_flags: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-15-texture-flags-bolt-vertex.png" alt="texture_flags: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-15-texture-flags-bolt-pixel.png" alt="texture_flags: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<details><summary>Source</summary><pre>; Texture flags on full-bright squares over a striped backdrop. Top row: 1 (colour), 3 (colour and alpha: alpha falls
+; from left to right), 4 (masked: holes where alpha is 0), 9 (colour and mipmaps, drawn small). Bottom row:
+; 17 (clamp U), 33 (clamp V), 49 (clamp both), each scaled by 0.5, and 65 (sphere map) on a sphere.
+Graphics3D 320,240,0,2
+cam=CreateCamera() : PositionEntity cam,0,0,-6
+back=CreateCube() : ScaleEntity back,5,4,0.1 : PositionEntity back,0,0,2 : EntityFX back,1
+stripes=CreateTexture(16,16)
+SetBuffer TextureBuffer(stripes)
+Color 40,40,40 : Rect 0,0,16,16 : Color 200,200,200 : Rect 0,0,8,16
+SetBuffer BackBuffer()
+EntityTexture back,stripes : ScaleTexture stripes,0.125,0.125
+Dim fl(7) : fl(0)=1 : fl(1)=3 : fl(2)=4 : fl(3)=9 : fl(4)=17 : fl(5)=33 : fl(6)=49 : fl(7)=65
+For k=0 To 7
+	t=CreateTexture(32,32,fl(k))
+	SetBuffer TextureBuffer(t)
+	Color 255,200,0 : Rect 0,0,32,32
+	Color 0,120,255 : Oval 6,6,20,20
+	Color 255,0,0 : Rect 0,0,8,8
+	LockBuffer TextureBuffer(t)
+	For y=0 To 31
+		For x=0 To 31
+			If fl(k)=3 Then WritePixelFast x,y,((255-x*8) Shl 24) Or (ReadPixelFast(x,y) And $FFFFFF)
+			If fl(k)=4 And (x+y) Mod 8&lt;3 Then WritePixelFast x,y,0
+		Next
+	Next
+	UnlockBuffer TextureBuffer(t)
+	SetBuffer BackBuffer()
+	If fl(k)&gt;16 And fl(k)&lt;64 Then ScaleTexture t,0.5,0.5
+	If k=7
+		e=CreateSphere(16)
+	Else
+		e=CreateCube() : ScaleEntity e,0.8,0.8,0.01
+	EndIf
+	If k=3 Then ScaleEntity e,0.2,0.2,0.01
+	PositionEntity e,(k Mod 4)*2.2-3.3,1.1-(k/4)*2.2,0
+	EntityTexture e,t : EntityFX e,1
+Next
+RenderWorld
+End
+</pre></details>
+</section>
+<section>
+<h2>texture_transforms</h2>
+<div class="pics">
+<figure><img src="scene-16-texture-transforms-blitz3d.png" alt="texture_transforms: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-16-texture-transforms-bolt-vertex.png" alt="texture_transforms: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-16-texture-transforms-bolt-pixel.png" alt="texture_transforms: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<details><summary>Source</summary><pre>; Texture transforms on full-bright cubes, each with its own copy of a four-colour texture (red top left, green top
+; right, blue bottom left, white bottom right): untouched, ScaleTexture 0.5,0.5, PositionTexture 0.25,0.5 and
+; RotateTexture 30.
+Graphics3D 320,240,0,2
+cam=CreateCamera() : PositionEntity cam,0,0,-5
+For k=0 To 3
+	t=CreateTexture(64,64)
+	SetBuffer TextureBuffer(t)
+	Color 255,0,0 : Rect 0,0,32,32
+	Color 0,255,0 : Rect 32,0,32,32
+	Color 0,0,255 : Rect 0,32,32,32
+	Color 255,255,255 : Rect 32,32,32,32
+	SetBuffer BackBuffer()
+	If k=1 Then ScaleTexture t,0.5,0.5
+	If k=2 Then PositionTexture t,0.25,0.5
+	If k=3 Then RotateTexture t,30
+	c=CreateCube() : ScaleEntity c,0.9,0.9,0.01 : EntityFX c,1 : EntityTexture c,t
+	PositionEntity c,(k Mod 2)*2.2-1.1,1.1-(k/2)*2.2,0
+Next
+RenderWorld
+End
+</pre></details>
+</section>
+<section>
+<h2>viewports</h2>
+<div class="pics">
+<figure><img src="scene-17-viewports-blitz3d.png" alt="viewports: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-17-viewports-bolt-vertex.png" alt="viewports: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-17-viewports-bolt-pixel.png" alt="viewports: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<p class="note">Differs: the camera whose viewport crosses the right edge (220,40,140,120) is drawn nowhere near it on Blitz3D: its green clear and its view of the cone fill the large viewport (0,0,200,200) instead, and the right of the display stays black. Bolt clips that viewport to the display and draws the visible part at the right.
+Guess: Direct3D 7 rejects a viewport that does not fit in the render target and gxScene::setViewport ignores the failure, so that camera renders into the viewport set before it.</p>
+<details><summary>Source</summary><pre>; Several viewports: four cameras looking at one lit cone from different places, each with its own clear colour and
+; viewport: a large one, a small one inside it (made later, drawn on top), one overlapping the right edge of the
+; display and a thin strip along the bottom.
+Graphics3D 320,240,0,2
+l=CreateLight() : TurnEntity l,30,-30,0
+cone=CreateCone(16) : EntityColor cone,255,220,80
+a=CreateCamera() : PositionEntity a,0,0,-4 : CameraViewport a,0,0,200,200 : CameraClsColor a,40,40,90
+b=CreateCamera() : PositionEntity b,0,4,0 : TurnEntity b,90,0,0 : CameraViewport b,20,20,80,60 : CameraClsColor b,90,40,40
+c=CreateCamera() : PositionEntity c,4,0,0 : TurnEntity c,0,90,0 : CameraViewport c,220,40,140,120 : CameraClsColor c,40,90,40
+d=CreateCamera() : PositionEntity d,0,-4,-1 : PointEntity d,cone : CameraViewport d,0,210,320,30 : CameraClsColor d,90,90,90
+RenderWorld
+End
+</pre></details>
+</section>
+<section>
+<h2>wireframe</h2>
+<div class="pics">
+<figure><img src="scene-18-wireframe-blitz3d.png" alt="wireframe: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-18-wireframe-bolt-vertex.png" alt="wireframe: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-18-wireframe-bolt-pixel.png" alt="wireframe: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<p class="note">Differs: Bolt&#39;s wireframe lines are thicker (about half as many again lit pixels), so the sphere looks denser and brighter.
+Guess: Bolt&#39;s own choice of edge width for WireFrame (already listed in docs/blitz-differences.md), not a lighting difference.</p>
+<details><summary>Source</summary><pre>; WireFrame 1: a lit sphere, a turned cube and a cone; triangles facing away are not drawn.
+Graphics3D 320,240,0,2
+WireFrame 1
+cam=CreateCamera() : PositionEntity cam,0,0,-5
+l=CreateLight() : TurnEntity l,30,-30,0
+s=CreateSphere(12) : PositionEntity s,-2,0,0 : EntityColor s,255,200,100
+c=CreateCube() : TurnEntity c,20,30,0 : ScaleEntity c,0.8,0.8,0.8 : EntityColor c,100,255,200
+k=CreateCone(10) : PositionEntity k,2,0,0 : EntityColor k,200,150,255
+RenderWorld
+End
+</pre></details>
+</section>
+<section>
+<h2>zoom_range</h2>
+<div class="pics">
+<figure><img src="scene-19-zoom-range-blitz3d.png" alt="zoom_range: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-19-zoom-range-bolt-vertex.png" alt="zoom_range: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-19-zoom-range-bolt-pixel.png" alt="zoom_range: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<p class="note">Differs (small): in the bottom left view (CameraRange 4.6,9) the nearest cube, cut by the near plane, leaves a sliver about 7 pixels long on Bolt and about 1 pixel on Blitz3D.
+Guess: the near plane clips at a slightly different depth (Direct3D&#39;s 0..1 depth range against OpenGL&#39;s -1..1 at a cube face lying almost on the plane).</p>
+<details><summary>Source</summary><pre>; Zoom, range and projection mode: the same row of five cubes (z=1 to z=9) seen by four cameras. Top left: zoom 1.
+; Top right: zoom 2. Bottom left: zoom 1 with CameraRange 4.6,9 (the nearest cube is cut open, the farthest are gone). Bottom right:
+; orthographic (CameraProjMode 2) with zoom 0.2.
+Graphics3D 320,240,0,2
+l=CreateLight() : TurnEntity l,30,-30,0
+For k=0 To 4
+	c=CreateCube() : ScaleEntity c,0.5,0.5,0.5 : TurnEntity c,0,30,0 : EntityColor c,60+k*45,255-k*45,120
+	PositionEntity c,k*0.8-1.6,0,k*2+1
+Next
+For q=0 To 3
+	cam=CreateCamera() : PositionEntity cam,0,1.5,-3 : TurnEntity cam,15,0,0
+	CameraViewport cam,(q Mod 2)*160,(q/2)*120,160,120
+	CameraClsColor cam,30+q*20,30,60
+	If q=1 Then CameraZoom cam,2
+	If q=2 Then CameraRange cam,4.6,9
+	If q=3 Then CameraProjMode cam,2 : CameraZoom cam,0.2
+Next
+RenderWorld
+End
+</pre></details>
+</section>
+<section>
+<h2>mak primitives</h2>
+<div class="pics">
+<figure><img src="scene-20-mak-primitives-blitz3d.png" alt="mak primitives: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-20-mak-primitives-bolt-vertex.png" alt="mak primitives: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-20-mak-primitives-bolt-pixel.png" alt="mak primitives: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<p class="note">samples/mak/primitives, changed the same way for both sides:
+Include &quot;../start.bb&quot; (the launcher) replaced by Graphics3D 640,480,0,2 : SetBuffer BackBuffer(), what it opens when Return is pressed in windowed mode.
+The main loop ends the program (b7_frame=b7_frame+1 : If b7_frame=60 Then End) just before its 60th Flip: the picture is frame 60.</p>
+<details><summary>Source</summary><pre>
+Global info1$=&quot;Primitives demo&quot;
+
+Graphics3D 640,480,0,2 : SetBuffer BackBuffer()
+
+tex=CreateTexture( 64,64 )
+ScaleTexture tex,.125,.125
+SetBuffer TextureBuffer( tex )
+Color 64,192,255:Rect 32,0,32,32:Rect 0,32,32,32
+Color 255,255,255:Rect 0,0,32,32:Rect 32,32,32,32
+SetBuffer BackBuffer()
+Color 255,255,255
+
+cam=CreateCamera()
+PositionEntity cam,0,0,-6
+
+light=CreateLight()
+TurnEntity light,45,45,0
+
+segs=16
+rebuild=True
+
+brush=CreateBrush()
+BrushTexture brush,tex
+
+pivot=CreatePivot()
+
+While Not KeyHit(1)
+
+	If KeyHit(17)
+		wire=Not wire
+		WireFrame wire
+	EndIf
+	If KeyHit(26)
+		If segs&gt;3 Then segs=segs-1:rebuild=True
+	Else If KeyHit(27)
+		If segs&lt;100 Then segs=segs+1:rebuild=True
+	EndIf
+	
+	If rebuild
+		If cube FreeEntity cube
+		If sphere FreeEntity sphere
+		If cylinder FreeEntity cylinder
+		If cone FreeEntity cone
+		cube=CreateCube( pivot )
+		PaintEntity cube,brush
+		PositionEntity cube,-3,0,0
+		cylinder=CreateCylinder( segs,True,pivot )
+		PaintEntity cylinder,brush
+		PositionEntity cylinder,1,0,0
+		cone=CreateCone( segs,True,pivot )
+		PaintEntity cone,brush
+		PositionEntity cone,-1,0,0
+		sphere=CreateSphere( segs,pivot )
+		PaintEntity sphere,brush
+		PositionEntity sphere,3,0,0
+		rebuild=False
+	EndIf
+	
+	If KeyDown(203) TurnEntity pivot,0,-3,0
+	If KeyDown(205) TurnEntity pivot,0,+3,0
+	If KeyDown(200) TurnEntity pivot,-3,0,0
+	If KeyDown(208) TurnEntity pivot,+3,0,0
+	If KeyDown(30) TranslateEntity pivot,0,0,-.2
+	If KeyDown(44) TranslateEntity pivot,0,0,+.2
+	
+	UpdateWorld
+	RenderWorld
+	Text 0,0,&quot;Segs=&quot;+segs+&quot; - [] to adjust, &#39;W&#39; for wireframe&quot;
+	b7_frame=b7_frame+1 : If b7_frame=60 Then End
+	Flip
+	
+Wend
+End</pre></details>
+</section>
+<section>
+<h2>mak lights</h2>
+<div class="pics">
+<figure><img src="scene-21-mak-lights-blitz3d.png" alt="mak lights: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-21-mak-lights-bolt-vertex.png" alt="mak lights: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-21-mak-lights-bolt-pixel.png" alt="mak lights: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<p class="note">samples/mak/lights, changed the same way for both sides:
+Include &quot;../start.bb&quot; (the launcher) replaced by Graphics3D 640,480,0,2 : SetBuffer BackBuffer(), what it opens when Return is pressed in windowed mode.
+The main loop ends the program (b7_frame=b7_frame+1 : If b7_frame=60 Then End) just before its 60th Flip: the picture is frame 60.
+MilliSecs() replaced by (b7_frame*17): a fixed 17 ms a frame.</p>
+<details><summary>Source</summary><pre>
+Global info1$=&quot;Lights demo&quot;
+Global info2$=&quot;Features directional, point and spot lights&quot;
+
+Graphics3D 640,480,0,2 : SetBuffer BackBuffer()
+
+AmbientLight 0,0,0
+
+sphere=CreateSphere(32)
+
+camera=CreateCamera()
+PositionEntity camera,0,0,-3
+
+;directional light
+light1=CreateLight( 1 )
+TurnEntity light1,0,-30,0
+LightColor light1,255,0,0
+HideEntity light1
+
+;point light
+light2=CreateLight( 2 )
+PositionEntity light2,5,0,-10
+LightColor light2,0,255,0
+LightRange light2,15
+HideEntity light2
+
+;spot light
+light3=CreateLight( 3 )
+PositionEntity light3,0,0,-10
+LightColor light3,0,0,255
+LightConeAngles light3,0,10
+LightRange light3,15
+HideEntity light3
+
+on1=True
+on2=True
+on3=True
+
+If on1 Then ShowEntity light1
+If on2 Then ShowEntity light2
+If on3 Then ShowEntity light3
+
+While Not KeyHit(1)
+	If KeyHit(59)
+		on1=Not on1
+		If on1 Then ShowEntity light1 Else HideEntity light1
+	EndIf
+	If KeyHit(60)
+		on2=Not on2
+		If on2 Then ShowEntity light2 Else HideEntity light2
+	EndIf
+	If KeyHit(61)
+		on3=Not on3
+		If on3 Then ShowEntity light3 Else HideEntity light3
+	EndIf
+	
+	If on3
+		RotateEntity light3,Sin((b7_frame*17)*.07)*5,Sin((b7_frame*17)*.05)*5,0
+;		TurnEntity light3,0,1,0
+	EndIf
+	
+	UpdateWorld
+	RenderWorld
+	
+	Text 0,FontHeight()*0,&quot;(F1) Light1=&quot;+on1
+	Text 0,FontHeight()*1,&quot;(F2) Light2=&quot;+on2
+	Text 0,FontHeight()*2,&quot;(F3) Light3=&quot;+on3
+	b7_frame=b7_frame+1 : If b7_frame=60 Then End
+	Flip
+Wend
+
+End</pre></details>
+</section>
+<section>
+<h2>mak multicam</h2>
+<div class="pics">
+<figure><img src="scene-22-mak-multicam-blitz3d.png" alt="mak multicam: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-22-mak-multicam-bolt-vertex.png" alt="mak multicam: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-22-mak-multicam-bolt-pixel.png" alt="mak multicam: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<p class="note">samples/mak/multicam, changed the same way for both sides:
+Graphics3D 640,480 written as Graphics3D 640,480,0,2 (windowed).
+The main loop ends the program (b7_frame=b7_frame+1 : If b7_frame=60 Then End) just before its 60th Flip: the picture is frame 60.</p>
+<details><summary>Source</summary><pre>
+Graphics3D 640,480,0,2
+
+tex=CreateTexture( 64,64 )
+SetBuffer TextureBuffer( tex )
+Color 255,0,0:Rect 0,0,32,32:Rect 32,32,32,32
+Color 255,128,0:Rect 32,0,32,32:Rect 0,32,32,32
+SetBuffer BackBuffer()
+Color 255,255,255
+
+cone=CreateCone(20)
+EntityTexture cone,tex
+
+sphere=CreateSphere(10)
+PositionEntity sphere,2,0,0
+EntityTexture sphere,tex
+
+cylinder=CreateCylinder(20)
+PositionEntity cylinder,-2,0,0
+EntityTexture cylinder,tex
+
+light=CreateLight()
+TurnEntity light,45,45,0
+
+pivot=CreatePivot()
+
+z_cam=CreateCamera( pivot )
+CameraViewport z_cam,0,0,320,240
+PositionEntity z_cam,0,0,-5
+
+y_cam=CreateCamera( pivot )
+CameraViewport y_cam,320,0,320,240
+PositionEntity y_cam,0,5,0
+TurnEntity y_cam,90,0,0
+
+x_cam=CreateCamera( pivot )
+CameraViewport x_cam,0,240,320,240
+TurnEntity x_cam,0,-90,0
+PositionEntity x_cam,-5,0,0
+
+While Not KeyHit(1)
+
+	If KeyDown(203) MoveEntity pivot,-.1,0,0
+	If KeyDown(205) MoveEntity pivot,.1,0,0
+	If KeyDown(200) MoveEntity pivot,0,.1,0
+	If KeyDown(208) MoveEntity pivot,0,-.1,0
+	If KeyDown(30) MoveEntity pivot,0,0,.1
+	If KeyDown(44) MoveEntity pivot,0,0,-.1
+
+	UpdateWorld
+	RenderWorld
+	Text 0,0,&quot;Front&quot;
+	Text 320,0,&quot;Top&quot;
+	Text 0,240,&quot;Left&quot;
+	b7_frame=b7_frame+1 : If b7_frame=60 Then End
+	Flip
+
+Wend
+
+End</pre></details>
+</section>
+<section>
+<h2>mak multi_tex</h2>
+<div class="pics">
+<figure><img src="scene-23-mak-multi-tex-blitz3d.png" alt="mak multi_tex: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-23-mak-multi-tex-bolt-vertex.png" alt="mak multi_tex: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-23-mak-multi-tex-bolt-pixel.png" alt="mak multi_tex: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<p class="note">samples/mak/multi_tex, changed the same way for both sides:
+Include &quot;../start.bb&quot; (the launcher) replaced by Graphics3D 640,480,0,2 : SetBuffer BackBuffer(), what it opens when Return is pressed in windowed mode.
+The main loop ends the program (b7_frame=b7_frame+1 : If b7_frame=60 Then End) just before its 60th Flip: the picture is frame 60.</p>
+<details><summary>Source</summary><pre>
+Global info1$=&quot;Multitexturing demo&quot;
+
+Graphics3D 640,480,0,2 : SetBuffer BackBuffer()
+
+AmbientLight 0,0,0
+
+;Load base texture
+logo=LoadTexture( &quot;blitzlogo.bmp&quot; )
+
+;create next grid texture
+grid=CreateTexture( 64,64,0 )
+ScaleTexture grid,.5,.5
+SetBuffer TextureBuffer( grid )
+Color 255,255,255:Rect 0,0,32,32
+Color 128,128,128:Rect 32,0,32,32
+Color 128,128,128:Rect 0,32,32,32
+Color 255,255,255:Rect 32,32,32,32
+Color 0,0,255
+SetBuffer BackBuffer()
+Color 255,255,255
+
+;load top environment texture
+env=LoadTexture( &quot;spheremap.bmp&quot;,67 )
+
+;create cube
+cube=CreateCube()
+EntityTexture cube,logo,0,0
+EntityTexture cube,grid,0,1
+EntityTexture cube,env,0,2
+UpdateNormals cube
+
+camera=CreateCamera()
+PositionEntity camera,0,0,-4
+
+light=CreateLight()
+TurnEntity light,45,45,0
+LightColor light,255,0,0
+
+light=CreateLight()
+TurnEntity light,-45,45,0
+LightColor light,0,255,0
+
+light=CreateLight()
+TurnEntity light,45,-45,0
+LightColor light,0,0,255
+
+hw=True
+HWMultiTex hw
+
+blend1=2
+blend2=2
+blend3=1
+TextureBlend logo,blend1
+TextureBlend grid,blend2
+TextureBlend env,blend3
+
+While Not KeyHit(1)
+	If KeyHit(59)
+		blend1=blend1+1
+		If blend1=4 blend1=0
+		TextureBlend logo,blend1
+	EndIf
+	If KeyHit(60)
+		blend2=blend2+1
+		If blend2=4 blend2=0
+		TextureBlend grid,blend2
+	EndIf
+	If KeyHit(61)
+		blend3=blend3+1
+		If blend3=4 blend3=0
+		TextureBlend env,blend3
+	EndIf
+	If KeyHit(57)
+		hw=Not hw
+		HWMultiTex hw
+	EndIf
+	If KeyDown(30)
+		TranslateEntity camera,0,0,.1
+	EndIf
+	If KeyDown(44)
+		TranslateEntity camera,0,0,-.1
+	EndIf
+
+	off#=off#-.01
+	PositionTexture logo,off,0
+	
+	TurnEntity cube,.1,.2,.3
+	
+	UpdateWorld
+	RenderWorld
+	
+	Text 0,FontHeight()*0,&quot;(F1) TextureBlend 1=&quot;+mode$(blend1)
+	Text 0,FontHeight()*1,&quot;(F2) TextureBlend 2=&quot;+mode$(blend2)
+	Text 0,FontHeight()*2,&quot;(F3) TextureBlend 3=&quot;+mode$(blend3)
+	If hw t$=&quot;On&quot; Else t$=&quot;Off&quot;
+	Text 0,FontHeight()*4,&quot;(SPC) HW Multitexture=&quot;+t$
+	
+	b7_frame=b7_frame+1 : If b7_frame=60 Then End
+	Flip
+Wend
+
+End
+
+Function mode$( mode )
+	Select mode
+	Case 0:Return &quot;0 (Off)&quot;
+	Case 1:Return &quot;1 (Alpha)&quot;
+	Case 2:Return &quot;2 (Multiply)&quot;
+	Case 3:Return &quot;3 (Add)&quot;
+	End Select
+	Return &quot;Unkown&quot;
+End Function</pre></details>
+</section>
+<section>
+<h2>mak detailtex</h2>
+<div class="pics">
+<figure><img src="scene-24-mak-detailtex-blitz3d.png" alt="mak detailtex: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-24-mak-detailtex-bolt-vertex.png" alt="mak detailtex: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-24-mak-detailtex-bolt-pixel.png" alt="mak detailtex: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<p class="note">samples/mak/detailtex, changed the same way for both sides:
+Include &quot;../start.bb&quot; (the launcher) replaced by Graphics3D 640,480,0,2 : SetBuffer BackBuffer(), what it opens when Return is pressed in windowed mode.
+The main loop ends the program (b7_frame=b7_frame+1 : If b7_frame=60 Then End) just before its 60th Flip: the picture is frame 60.</p>
+<details><summary>Source</summary><pre>
+Global info1$=&quot;Detail texturing&quot;
+Global info2$=&quot;Space to toggle, arrows to zoom&quot;
+
+Graphics3D 640,480,0,2 : SetBuffer BackBuffer()
+
+tex1=LoadTexture( &quot;texture.jpg&quot; )
+tex2=LoadTexture( &quot;detail2.jpg&quot; )
+
+ScaleTexture tex2,.1,.1
+
+sphere=CreateSphere( 16 )
+ScaleMesh sphere,10,10,10
+
+EntityTexture sphere,tex1,0,0
+EntityTexture sphere,tex2,0,1
+
+camera=CreateCamera()
+PositionEntity camera,0,0,-100
+
+light=CreateLight()
+TurnEntity light,45,45,0
+
+on=1
+
+While Not KeyHit(1)
+
+	If KeyHit(57)
+		on=1-on
+		If on TextureBlend tex2,2 Else TextureBlend tex2,0
+	EndIf
+
+	TurnEntity sphere,0,.1,0
+
+	If KeyDown( 200 ) MoveEntity camera,0,0,.5
+	If KeyDown( 208 ) MoveEntity camera,0,0,-.5
+
+	UpdateWorld
+	RenderWorld
+	If on Text 0,0,&quot;Detail On&quot; Else Text 0,0,&quot;Detail Off&quot;
+	b7_frame=b7_frame+1 : If b7_frame=60 Then End
+	Flip
+
+Wend</pre></details>
+</section>
+<section>
+<h2>mak fakelight</h2>
+<div class="pics">
+<figure><img src="scene-25-mak-fakelight-blitz3d.png" alt="mak fakelight: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-25-mak-fakelight-bolt-vertex.png" alt="mak fakelight: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-25-mak-fakelight-bolt-pixel.png" alt="mak fakelight: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<p class="note">samples/mak/fakelight, changed the same way for both sides:
+Include &quot;../start.bb&quot; (the launcher) replaced by Graphics3D 640,480,0,2 : SetBuffer BackBuffer(), what it opens when Return is pressed in windowed mode.
+The main loop ends the program (b7_frame=b7_frame+1 : If b7_frame=60 Then End) just before its 60th Flip: the picture is frame 60.</p>
+<details><summary>Source</summary><pre>
+Global info1$=&quot;Fakelighting demo&quot;
+Global info2$=&quot;Hit &lt;return&gt; to toggle real/fake lighting&quot;
+Graphics3D 640,480,0,2 : SetBuffer BackBuffer()
+
+AmbientLight 0,0,0
+
+cube=CreateSphere( 32 )
+tex=LoadTexture( &quot;brick.bmp&quot; )
+EntityTexture cube,tex
+
+range#=5
+
+For k=1 To 6
+	Read lx#,ly#,lz#,lr#,lg#,lb#
+	light=CreateLight(2,cube)
+	LightRange light,range
+	LightColor light,lr,lg,lb
+	PositionEntity light,lx,ly,lz
+	LightMesh cube,lr,lg,lb,range,lx,ly,lz
+Next
+
+camera=CreateCamera()
+PositionEntity camera,0,0,-5
+
+fake=0
+
+While Not KeyHit(1)
+
+	TurnEntity cube,.1,.2,.3
+
+	If KeyHit(28)
+		fake=3-fake
+		EntityFX cube,fake
+	EndIf
+
+	UpdateWorld
+	RenderWorld
+	If fake t$=&quot;Y&quot; Else t$=&quot;N&quot;
+	Text 0,0,&quot;Fake light:&quot;+t$
+	b7_frame=b7_frame+1 : If b7_frame=60 Then End
+	Flip
+Wend
+
+End
+
+Data -2,0,0,255,0,0
+Data +2,0,0,0,255,0
+Data 0,+2,0,255,255,0
+Data 0,-2,0,255,0,255
+Data 0,0,-2,0,255,255
+Data 0,0,+2,255,255,255</pre></details>
+</section>
+<section>
+<h2>mak flag</h2>
+<div class="pics">
+<figure><img src="scene-26-mak-flag-blitz3d.png" alt="mak flag: Blitz3D"><figcaption>Blitz3D</figcaption></figure>
+<figure><img src="scene-26-mak-flag-bolt-vertex.png" alt="mak flag: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
+<figure><img src="scene-26-mak-flag-bolt-pixel.png" alt="mak flag: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
+</div>
+<p class="note">samples/mak/flag, changed the same way for both sides:
+Include &quot;../start.bb&quot; (the launcher) replaced by Graphics3D 640,480,0,2 : SetBuffer BackBuffer(), what it opens when Return is pressed in windowed mode.
+The main loop ends the program (b7_frame=b7_frame+1 : If b7_frame=60 Then End) just before its 60th Flip: the picture is frame 60.
+MilliSecs() replaced by (b7_frame*17): a fixed 17 ms a frame.</p>
+<details><summary>Source</summary><pre>
+Global info1$=&quot;Flag demo&quot;
+Global info2$=&quot;Features mesh deformation&quot;
+
+Graphics3D 640,480,0,2 : SetBuffer BackBuffer()
+
+Const segs=128,width#=4,depth#=.125
+
+mesh=CreateMesh()
+surf=CreateSurface( mesh )
+
+For k=0 To segs
+	x#=Float(k)*width/segs-width/2
+	u#=Float(k)/segs
+	AddVertex surf,x,1,0,u,0
+	AddVertex surf,x,-1,0,u,1
+Next
+
+For k=0 To segs-1
+	AddTriangle surf,k*2,k*2+2,k*2+3
+	AddTriangle surf,k*2,k*2+3,k*2+1
+Next
+
+b=LoadBrush( &quot;b3dlogo.jpg&quot; )
+PaintSurface surf,b
+
+camera=CreateCamera()
+PositionEntity camera,0,0,-5
+
+light=CreateLight()
+TurnEntity light,45,45,0
+
+While Not KeyHit(1)
+
+	ph#=(b7_frame*17)/4
+	cnt=CountVertices(surf)-1
+	For k=0 To cnt
+		x#=VertexX(surf,k)
+		y#=VertexY(surf,k)
+		z#=Sin(ph+x*300)*depth
+		VertexCoords surf,k,x,y,z
+	Next
+	UpdateNormals mesh
+	
+	If KeyDown(26) TurnEntity camera,0,1,0
+	If KeyDown(27) TurnEntity camera,0,-1,0
+	If KeyDown(30) MoveEntity camera,0,0,.1
+	If KeyDown(44) MoveEntity camera,0,0,-.1
+	
+	If KeyDown(203) TurnEntity mesh,0,1,0,True
+	If KeyDown(205) TurnEntity mesh,0,-1,0,True
+	If KeyDown(200) TurnEntity mesh,1,0,0,True
+	If KeyDown(208) TurnEntity mesh,-1,0,0,True
+	
+	UpdateWorld
+	RenderWorld
+	b7_frame=b7_frame+1 : If b7_frame=60 Then End
+	Flip
+Wend
+End</pre></details>
+</section>
+</body>
+</html>
