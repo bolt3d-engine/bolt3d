@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Bolt\Bolt.csproj" />
+    <ProjectReference Include="..\..\samples\Mesh3D\Mesh3D.csproj" />
   </ItemGroup>
 
 </Project>
