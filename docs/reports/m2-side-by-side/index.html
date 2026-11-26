@@ -27,6 +27,7 @@ pre { overflow-x: auto; padding: 8px; background: var(--panel); border: 1px soli
 (the default) and per pixel. Pictures are shown at 1:1; Bolt is a modern renderer, so small differences are expected.</p>
 <section>
 <h2>Differences found</h2>
+<p class="note"><strong>Fixed after this page was captured:</strong> the EntityFX 32 difference shown in the "effects" row (item 2 below); Bolt now reads vertex alpha only with FX 2, as Blitz3D does. The pictures below are from before the fix.</p>
 <p class="note">26 rows, each with all three pictures. Most rows match apart from lighting smoothness and edge pixels. These differ, the most visible first:
 1. viewports: a camera whose viewport crosses the display edge draws into the large viewport on Blitz3D (Direct3D 7 refuses the viewport and the previous one stays); Bolt clips it and draws it where it says.
 2. effects: EntityFX 32 without FX 2 is opaque on Blitz3D (vertex alpha is read only with vertex colours, FX 2); Bolt applies the vertex alpha.

@@ -261,6 +261,53 @@ public sealed class TexturingSmokeTests(GpuFixture fixture)
         Assert.Equal(vertexAlpha ? new[] { false, true, true, true } : [false, false, true, true], kept);
     });
 
+    /// <summary>
+    /// Where the alpha comes from, as real Blitz3D 1.98 draws it (oracle pixel probe, 2026-11-26): a quad with red vertex
+    /// colours of alpha 0.5 (stored 127), material colour green, over blue, full bright and lit by full ambient.
+    /// Blitz3D printed: FX 3 alpha 1 = 255 0 0; FX 35 alpha 1 = 127 0 128; FX 33 alpha 1 = 0 255 0; FX 3, 35 alpha .5 =
+    /// 127 0 128; FX 33 alpha .5 = 0 128 127; lit FX 2, 34 alpha .5 = 127 0 128; lit FX 32 alpha .5 = 0 128 127; FX 3, 35
+    /// and lit FX 2, 34 with alpha .25 = 127 0 128 (vertex alpha .5) and 255 0 0 (vertex alpha 1). So with vertex colour
+    /// the alpha is the vertex's alone (the material alpha only makes the surface blended), without it the material's
+    /// alone, and vertex alpha (FX 32) only forces blending.
+    /// </summary>
+    [Theory]
+    [InlineData(MaterialEffects.VertexColor, 1f, 127, true, 255, 0, 0)]
+    [InlineData(MaterialEffects.VertexColor | MaterialEffects.VertexAlpha, 1f, 127, true, 127, 0, 128)]
+    [InlineData(MaterialEffects.VertexAlpha, 1f, 127, true, 0, 255, 0)]
+    [InlineData(MaterialEffects.VertexColor, 0.5f, 127, true, 127, 0, 128)]
+    [InlineData(MaterialEffects.VertexColor | MaterialEffects.VertexAlpha, 0.5f, 127, true, 127, 0, 128)]
+    [InlineData(MaterialEffects.VertexAlpha, 0.5f, 127, true, 0, 128, 127)]
+    [InlineData(MaterialEffects.VertexColor, 0.5f, 127, false, 127, 0, 128)]
+    [InlineData(MaterialEffects.VertexColor | MaterialEffects.VertexAlpha, 0.5f, 127, false, 127, 0, 128)]
+    [InlineData(MaterialEffects.VertexAlpha, 0.5f, 127, false, 0, 128, 127)]
+    [InlineData(MaterialEffects.VertexColor, 0.25f, 127, true, 127, 0, 128)]
+    [InlineData(MaterialEffects.VertexColor | MaterialEffects.VertexAlpha, 0.25f, 127, true, 127, 0, 128)]
+    [InlineData(MaterialEffects.VertexColor, 0.25f, 127, false, 127, 0, 128)]
+    [InlineData(MaterialEffects.VertexColor | MaterialEffects.VertexAlpha, 0.25f, 127, false, 127, 0, 128)]
+    [InlineData(MaterialEffects.VertexColor, 0.25f, 255, true, 255, 0, 0)]
+    [InlineData(MaterialEffects.VertexColor | MaterialEffects.VertexAlpha, 0.25f, 255, true, 255, 0, 0)]
+    [InlineData(MaterialEffects.VertexColor, 0.25f, 255, false, 255, 0, 0)]
+    public void Vertex_alpha_is_read_only_with_vertex_colour_and_then_alone(MaterialEffects effects, float alpha,
+        int vertexAlpha, bool fullBright, int r, int g, int b) => Gpu(() => {
+        Vertex3D V(float x, float y) => new()
+        {
+            Position = new Vector3(x, y, Z), Normal = Toward, Color = new Color(255, 0, 0, (byte)vertexAlpha),
+        };
+        using var quad = Mesh.Create([V(-S, S), V(S, S), V(S, -S), V(-S, -S)], [0u, 1u, 2u, 2u, 3u, 0u]);
+        var m = new Material
+        {
+            Rgb = new Vector3(0, 1, 0), Alpha = alpha,
+            Effects = effects | (fullBright ? MaterialEffects.FullBright : MaterialEffects.None),
+        };
+        var scene = new SceneSettings { AmbientRgb = Vector3.One };
+        var pixels = RenderAll(quad, m, scene, CameraFilling(), new Color(0, 0, 255));
+        NearRgb(new Color((byte)r, (byte)g, (byte)b), At(pixels, Size / 2, Size / 2), " (Blitz3D 1.98's pixel)");
+        var reference = ClassicReference.Shade(Vector3.Zero, Toward, new Color(255, 0, 0, (byte)vertexAlpha), Matrix4x4.Identity, m,
+            scene, Vector3.Zero);
+        var expectedAlpha = (effects & MaterialEffects.VertexColor) != 0 ? vertexAlpha : ClassicReference.Byte(alpha);
+        Assert.Equal(expectedAlpha, reference.A);
+    });
+
     [Fact] public void A_sphere_map_takes_its_coordinates_from_the_camera_space_normal() => Gpu(() => {
         using var sphere = LightingSmokeTests.Sphere(radius: 1.5f, z: 3, segments: 16, rings: 12);
         // 3x3 texels, all different, so the middle of the view shows exactly the centre texel.

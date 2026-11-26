@@ -18,9 +18,15 @@ internal static class ClassicReference
         SceneSettings scene, Vector3 cameraPosition)
     {
         var (lit, spec) = Light(position, normal, vertexColor, world, material, scene, cameraPosition);
-        double alpha = material.Alpha * ((material.Effects & MaterialEffects.VertexAlpha) != 0 ? vertexColor.A / 255.0 : 1);
+        double alpha = Alpha(material, vertexColor);
         return new Color(Byte(lit[0] + spec), Byte(lit[1] + spec), Byte(lit[2] + spec), Byte(alpha));
     }
+
+    /// <summary>The alpha of a vertex before texturing: Direct3D 7 takes the diffuse alpha from the vertex when vertex
+    /// colours are on (gxscene.cpp sets COLORVERTEX for FX 2 only), else from the material. Vertex alpha (FX 32) only
+    /// forces blending. Confirmed on Blitz3D 1.98 (see TexturingSmokeTests).</summary>
+    public static double Alpha(Material material, Color vertexColor) =>
+        (material.Effects & MaterialEffects.VertexColor) != 0 ? vertexColor.A / 255.0 : material.Alpha;
 
     /// <summary>The lit colour (0..1 per channel, clamped) and the white specular term (0..1) of one vertex.</summary>
     public static (double[] Lit, double Specular) Light(Vector3 position, Vector3 normal, Color vertexColor,
@@ -170,7 +176,7 @@ internal static class ClassicReference
         Material material, SceneSettings scene, Vector3 cameraPosition)
     {
         var (lit, spec) = Light(position, normal, vertexColor, world, material, scene, cameraPosition);
-        double alpha = material.Alpha * ((material.Effects & MaterialEffects.VertexAlpha) != 0 ? vertexColor.A / 255.0 : 1);
+        double alpha = Alpha(material, vertexColor);
         return ([lit[0], lit[1], lit[2], alpha], spec);
     }
 

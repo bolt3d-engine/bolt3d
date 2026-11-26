@@ -84,7 +84,6 @@ internal sealed class ClassicShader
 
         program.Set("uMaterialColor", ref program.MaterialColor, new Vector4(material.Rgb, material.Alpha));
         program.Set("uUseVertexColor", ref program.UseVertexColor, (effects & MaterialEffects.VertexColor) != 0 ? 1f : 0f);
-        program.Set("uUseVertexAlpha", ref program.UseVertexAlpha, (effects & MaterialEffects.VertexAlpha) != 0 ? 1f : 0f);
         program.Set("uFlat", ref program.Flat, (effects & MaterialEffects.FlatShaded) != 0 ? 1f : 0f);
         program.Set("uShininess", ref program.Shininess, material.Shininess);
         program.Set("uAmbient", ref program.Ambient, fullBright ? Vector3.One : scene.AmbientRgb);
@@ -184,7 +183,6 @@ internal sealed class ClassicShader
         uniform mat4 uViewProj;
         uniform vec4 uMaterialColor;    // rgb, alpha
         uniform float uUseVertexColor;
-        uniform float uUseVertexAlpha;
         // Each value is passed twice: interpolated, and flat (OpenGL takes a flat value from a triangle's last vertex;
         // flat shading draws triangles rotated so that is the first one, as in Direct3D).
         #if PER_PIXEL
@@ -208,7 +206,9 @@ internal sealed class ClassicShader
             vec3 n = mat3(uNormalMatrix) * aNormal;
             n = dot(n, n) > 0.0 ? normalize(n) : vec3(0.0);
             vec3 base = mix(uMaterialColor.rgb, aColor.rgb, uUseVertexColor);
-            vAlpha = vAlphaFlat = uMaterialColor.a * mix(1.0, aColor.a, uUseVertexAlpha);
+            // Blitz3D (gxscene.cpp COLORVERTEX for FX 2 only, confirmed on Blitz3D 1.98): with vertex colour the alpha is
+            // the vertex's alone; without it the material's. Vertex alpha (FX 32) only forces blending.
+            vAlpha = vAlphaFlat = mix(uMaterialColor.a, aColor.a, uUseVertexColor);
         #if PER_PIXEL
             vPosition = vPositionFlat = world.xyz;
             vNormal = vNormalFlat = n;
@@ -348,7 +348,7 @@ internal sealed class ClassicShader
         public Matrix4x4? World, NormalMatrix, View, ViewProj;
         public Vector3? CameraPos, Ambient, FogRange, FogColor;
         public Vector4? MaterialColor;
-        public float? UseVertexColor, UseVertexAlpha, Flat, Shininess, AlphaRef, Wireframe;
+        public float? UseVertexColor, Flat, Shininess, AlphaRef, Wireframe;
         private int? _lightCount, _layerCount;
         private readonly Vector4[] _layerInfo = new Vector4[Material.MaxLayers], _layerMatrix = new Vector4[Material.MaxLayers],
             _layerOffset = new Vector4[Material.MaxLayers];

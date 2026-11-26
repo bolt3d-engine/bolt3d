@@ -236,7 +236,9 @@ contents. A mesh is a shape only; the vertices are not kept in main memory, so k
 
 **Materials and effects.** A `Material` is everything about looks except shape: `Color`, `Alpha`, `Shininess` (0 for no
 highlight), a `Blend` (`Replace`, `Alpha`, `Multiply`, `Add`) and `Effects`, which can be combined: `FullBright` (no
-lighting), `VertexColor` (use the vertices' colours too), `FlatShaded`, `NoFog`, `TwoSided` and `VertexAlpha`. A material
+lighting), `VertexColor` (use the vertices' colours and alphas instead of the material's), `FlatShaded`, `NoFog`,
+`TwoSided` and `VertexAlpha` (blend the surface; as in Blitz3D the vertices' alphas are read only together with
+`VertexColor`, the usual FX 34). A material
 that must be blended (`material.IsTransparent`) has to be drawn after the opaque ones: the layer does not sort for you.
 
 **Texture layers.** `material.Layers` holds up to 8 `TextureLayer`s, applied in order. Each has a `Texture`, a `Blend`

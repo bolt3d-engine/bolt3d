@@ -11,10 +11,17 @@ public enum MaterialEffects
 {
     None = 0,
     FullBright = 1,
+
+    /// <summary>The vertices' colours and alphas replace <see cref="Material.Rgb"/> and <see cref="Material.Alpha"/>
+    /// (Blitz3D's FX 2). <see cref="Material.Alpha"/> below 1 still makes the surface blended, with the vertex alpha.</summary>
     VertexColor = 2,
     FlatShaded = 4,
     NoFog = 8,
     TwoSided = 16,
+
+    /// <summary>Blitz3D's FX 32: the surface is alpha blended and a masked layer 0 keeps every pixel with alpha above
+    /// 0. It does not by itself read the vertices' alphas: as in Blitz3D, they are used only with
+    /// <see cref="VertexColor"/> (the usual FX 34 is both).</summary>
     VertexAlpha = 32,
 }
 
@@ -39,7 +46,8 @@ public sealed class Material
         set => Rgb = value.ToRgb();
     }
 
-    /// <summary>Opacity, 0 to 1.</summary>
+    /// <summary>Opacity, 0 to 1. With <see cref="MaterialEffects.VertexColor"/> the vertices' alphas are drawn
+    /// instead, and an alpha below 1 only makes the surface blended (as Blitz3D).</summary>
     public float Alpha { get; set; } = 1;
 
     /// <summary>Specular strength, 0 for none.</summary>
