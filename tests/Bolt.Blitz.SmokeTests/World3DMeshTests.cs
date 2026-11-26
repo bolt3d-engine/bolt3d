@@ -1,5 +1,3 @@
-using Bolt.World;
-
 namespace Bolt.Blitz.SmokeTests;
 
 /// <summary>The mesh commands on screen and their checks (Task B3): a mesh edited every frame in the shape of flag.bb,
@@ -10,8 +8,6 @@ namespace Bolt.Blitz.SmokeTests;
 [Trait("Category", "Gpu")]
 public sealed class World3DMeshTests
 {
-    static readonly Type Probe = typeof(World3DMeshProbe);
-
     static string[] Lines(string output) => output.TrimEnd('\n').Split('\n');
 
     /// <summary>The shape of flag.bb: a 32-segment strip, every vertex moved with VertexCoords each frame (a wave in Z
@@ -88,7 +84,7 @@ public sealed class World3DMeshTests
             m=CreateMesh() : s=CreateSurface(m)
             AddVertex s,-1,1,0 : AddVertex s,1,1,0 : AddVertex s,1,-1,0 : AddVertex s,-1,-1,0
             AddTriangle s,0,1,2 : AddTriangle s,0,2,3
-            cp=ProbeCopyEntity(m)
+            cp=CopyEntity(m)
             PositionEntity m,-2,0,5 : PositionEntity cp,2,0,5
             RenderWorld
             Print Hex(ReadPixel(48,60))+" "+Hex(ReadPixel(112,60))
@@ -100,7 +96,7 @@ public sealed class World3DMeshTests
             RenderWorld
             Print Hex(ReadPixel(48,60))+" "+Hex(ReadPixel(112,60))
             Print (GetSurface(cp,1)=s)
-            """, null, Probe).Output);
+            """).Output);
         Assert.Equal(["FFFFFFFF FFFFFFFF", "FF000000 FF000000", "FFFFFFFF FFFFFFFF", "1"], lines);
     }
 
@@ -112,23 +108,23 @@ public sealed class World3DMeshTests
         Assert.Equal("3\n3\n", GraphicsRun.Run("""
             Graphics3D 160,120,0,2
             m=CreateMesh() : s=CreateSurface(m) : AddVertex s,0,0,0 : AddVertex s,1,0,0 : AddVertex s,0,1,0
-            cp=ProbeCopyEntity(m)
+            cp=CopyEntity(m)
             Print CountVertices(s)
-            ProbeFreeEntity m
+            FreeEntity m
             Print CountVertices(s)
-            """, null, Probe).Output);
+            """).Output);
         Assert.Equal("Surface does not exist", GraphicsRun.Fails("""
             Graphics3D 160,120,0,2
             m=CreateMesh() : s=CreateSurface(m) : AddVertex s,0,0,0
-            cp=ProbeCopyEntity(m)
-            ProbeFreeEntity m
-            ProbeFreeEntity cp
+            cp=CopyEntity(m)
+            FreeEntity m
+            FreeEntity cp
             VertexCoords s,0,1,2,3
-            """, Probe).BlitzMessage);
+            """).BlitzMessage);
     }
 
-    /// <summary>PaintEntity, PaintMesh and PaintSurface with brushes made by a test command (brush commands come with
-    /// B4); FindSurface tells brushes apart; GetSurfaceBrush gives a copy of the surface's brush.</summary>
+    /// <summary>PaintEntity, PaintMesh and PaintSurface with brushes from CreateBrush; FindSurface tells brushes apart;
+    /// GetSurfaceBrush gives a new brush handle holding a copy of the surface's brush (painting with it draws green).</summary>
     [Fact]
     public void Painting_with_brushes()
     {
@@ -136,7 +132,7 @@ public sealed class World3DMeshTests
             Graphics3D 160,120,0,2
             AmbientLight 255,255,255
             cam=CreateCamera()
-            red=ProbeBrush(255,0,0) : green=ProbeBrush(0,255,0) : blue=ProbeBrush(0,0,255)
+            red=CreateBrush(255,0,0) : green=CreateBrush(0,255,0) : blue=CreateBrush(0,0,255)
             m=CreateMesh() : s=CreateSurface(m,red)
             AddVertex s,-1,1,0 : AddVertex s,1,1,0 : AddVertex s,1,-1,0 : AddVertex s,-1,-1,0
             AddTriangle s,0,1,2 : AddTriangle s,0,2,3
@@ -145,14 +141,16 @@ public sealed class World3DMeshTests
             Print (FindSurface(m,red)=s)+" "+FindSurface(m,green)
             PaintSurface s,green
             RenderWorld : Print Hex(ReadPixel(80,60))
-            b=GetSurfaceBrush(s) : Print ProbeBrushColor(b)+" "+(b<>green)
+            b=GetSurfaceBrush(s) : Print (b<>green)
             PaintMesh m,blue
             RenderWorld : Print Hex(ReadPixel(80,60))
             Print (FindSurface(m,blue)=s)+" "+FindSurface(m,green)
+            PaintSurface s,b
+            RenderWorld : Print Hex(ReadPixel(80,60))
             PaintEntity m,red
             RenderWorld : Print Hex(ReadPixel(80,60))
-            """, null, Probe).Output);
-        Assert.Equal(["FFFF0000", "1 0", "FF00FF00", "0,255,0 1", "FF0000FF", "1 0", "FF000000"], lines);
+            """).Output);
+        Assert.Equal(["FFFF0000", "1 0", "FF00FF00", "1", "FF0000FF", "1 0", "FF00FF00", "FF000000"], lines);
     }
 
     /// <summary>MeshCullBox is kept: a box out of view stops a visible mesh being drawn, a box in view draws it again.</summary>
@@ -216,9 +214,9 @@ public sealed class World3DMeshTests
     [InlineData("l=CreateLight() : PaintEntity l,GetSurfaceBrush(s)", "Entity is not a model")]
     [InlineData("c=CreateMesh(12345)", "Parent entity does not exist")]
     [InlineData("c=CopyMesh(m,12345)", "Parent entity does not exist")]
-    [InlineData("ProbeFreeEntity m : Print MeshWidth(m)", "Entity does not exist")]
+    [InlineData("FreeEntity m : Print MeshWidth(m)", "Entity does not exist")]
     public void Bad_arguments_are_Blitz_errors(string line, string message) =>
-        Assert.Equal(message, GraphicsRun.Fails(Setup + line, Probe).BlitzMessage);
+        Assert.Equal(message, GraphicsRun.Fails(Setup + line).BlitzMessage);
 
     [Fact]
     public void CreateMesh_without_Graphics3D_is_an_error() =>
@@ -273,30 +271,4 @@ public sealed class World3DMeshTests
 
     [Fact]
     public void A_NaN_result_is_not_warned_about_in_release_mode() => Assert.Equal("", DebugLogOf(debug: false));
-}
-
-/// <summary>Test commands standing in for commands of other tasks (CopyEntity, FreeEntity: B2; brushes: B4) and for
-/// looking at a brush.</summary>
-public static class World3DMeshProbe
-{
-    [BlitzCommand] public static int ProbeCopyEntity(BlitzRuntime runtime, int entity)
-    {
-        var state = Blitz3DState.Of(runtime);
-        return state.HandleOf(state.Entity(entity).Copy());
-    }
-
-    [BlitzCommand] public static void ProbeFreeEntity(BlitzRuntime runtime, int entity)
-    {
-        var state = Blitz3DState.Of(runtime);
-        state.FreeEntity(state.Entity(entity));
-    }
-
-    [BlitzCommand] public static int ProbeBrush(BlitzRuntime runtime, int red, int green, int blue) =>
-        Blitz3DState.Of(runtime).Add(new Brush(new Color((byte)red, (byte)green, (byte)blue)));
-
-    [BlitzCommand] public static string ProbeBrushColor(BlitzRuntime runtime, int brush)
-    {
-        var c = Blitz3DState.Of(runtime).Brush(brush).Color * 255;
-        return $"{MathF.Round(c.X)},{MathF.Round(c.Y)},{MathF.Round(c.Z)}";
-    }
 }

@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using Bolt.World;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -13,8 +12,6 @@ namespace Bolt.Blitz.SmokeTests;
 [Trait("Category", "Gpu")]
 public sealed class World3DTextureTests
 {
-    static readonly Type Probe = typeof(World3DTextureProbe);
-
     static string AssetDir([CallerFilePath] string thisFile = "") =>
         Path.Combine(Path.GetDirectoryName(thisFile)!, "assets") + Path.DirectorySeparatorChar;
 
@@ -363,9 +360,9 @@ public sealed class World3DTextureTests
     /// Tx(u)/Ty(v) give the screen pixel at texture coordinates u,v (0..1).</summary>
     const string Scene = """
         cam=CreateCamera()
-        ProbeCameraClsColor cam,255,0,0
+        CameraClsColor cam,255,0,0
         c=CreateCube()
-        ProbeFullBright c
+        EntityFX c,1
         PositionEntity c,0,0,3
 
         Function Tx(u#)
@@ -396,7 +393,7 @@ public sealed class World3DTextureTests
             Color 255,255,255 : Rect 32,32,32,32
             SetBuffer BackBuffer()
             EntityTexture c,t
-            ProbeCameraClsColor cam,0,0,0
+            CameraClsColor cam,0,0,0
             RenderWorld
             Print Px(0.25,0.25)+" "+Px(0.75,0.25)+" "+Px(0.25,0.75)+" "+Px(0.75,0.75)
             ClsColor 0,255,255 : Cls
@@ -416,7 +413,7 @@ public sealed class World3DTextureTests
                 p=ReadPixel(x,y,BackBuffer())
                 Return ((p Shr 16) And 255)+","+((p Shr 8) And 255)+","+(p And 255)
             End Function
-            """, null, Probe).Output);
+            """).Output);
         Assert.Equal("FFFF0000 FF00FF00 FF0000FF FFFFFFFF", lines[0]);
         Assert.Equal("FF00FFFF FF00FF00", lines[1]);
         Assert.Equal("FFFFFFFF FF000000", lines[2]);
@@ -467,7 +464,7 @@ public sealed class World3DTextureTests
                 SetBuffer BackBuffer()
                 ScaleTexture t,0.5,0.5
                 EntityTexture c,t
-                ProbeCameraClsColor cam,0,0,0
+                CameraClsColor cam,0,0,0
                 RenderWorld
                 Print fl+": "+Px(0.125,0.5)+" "+Px(0.375,0.5)+" "+Px(0.625,0.5)+" "+Px(0.875,0.5)
             Next
@@ -486,7 +483,7 @@ public sealed class World3DTextureTests
                 p=ReadPixel(x,y,BackBuffer())
                 Return ((p Shr 16) And 255)+","+((p Shr 8) And 255)+","+(p And 255)
             End Function
-            """, null, Probe).Output);
+            """).Output);
         Assert.Equal("1: FFFFFFFF FF000000 FF000000", lines[0]);
         Assert.Equal("4: FFFFFFFF FF000000 FFFF0000", lines[1]);
         var half = lines[2].Split(' ')[1].Split(',').Select(int.Parse).ToArray();
@@ -513,7 +510,7 @@ public sealed class World3DTextureTests
                 s$=s$+Px(5.5/8,1.5/8)+" "
             Next
             Print Trim(s$)
-            """, null, Probe).Output);
+            """).Output);
 
     /// <summary>Review Focus 2: FreeTexture while the texture is applied leaves it drawn, and its buffer (taken before)
     /// still draws into it; when the entity goes too, the buffer is gone: being the current buffer, the front buffer
@@ -532,7 +529,7 @@ public sealed class World3DTextureTests
             RenderWorld
             Print Px(0.5,0.5)
             SetBuffer tb
-            ProbeFreeEntity c
+            FreeEntity c
             Rect 0,0,4,4
             RenderWorld
             Print GraphicsBuffer()=FrontBuffer()
@@ -543,22 +540,5 @@ public sealed class World3DTextureTests
             Rect 0,0,4,4
             RenderWorld
             Print GraphicsBuffer()=FrontBuffer()
-            """, null, Probe).Output);
-}
-
-/// <summary>Commands that stand in for the entity and camera commands of other tasks (EntityFX, CameraClsColor,
-/// FreeEntity), straight on the world layer.</summary>
-public static class World3DTextureProbe
-{
-    [BlitzCommand] public static void ProbeFullBright(BlitzRuntime runtime, int entity) =>
-        Blitz3DState.Of(runtime).Model(entity).Effects = MaterialEffects.FullBright;
-
-    [BlitzCommand] public static void ProbeCameraClsColor(BlitzRuntime runtime, int camera, int red, int green, int blue) =>
-        Blitz3DState.Of(runtime).Camera(camera).SetClearColor(new Color((byte)red, (byte)green, (byte)blue));
-
-    [BlitzCommand] public static void ProbeFreeEntity(BlitzRuntime runtime, int entity)
-    {
-        var state = Blitz3DState.Of(runtime);
-        state.FreeEntity(state.Entity(entity));
-    }
+            """).Output);
 }
