@@ -324,6 +324,8 @@ same milestone are independent of each other.
 | 5 | Modern look | New shader commands for Blitz code | Owner's own demos |
 | 6 | Remaining samples, tutorials, games | Same | **Second finish line** |
 | later | Linux pass, then macOS pass | | |
+| desired later | A physics library (Jolt, Bullet or similar) for the engine, beside Blitz3D's own collisions (owner, 2026-11-27) | New commands if Blitz code should reach it | Real physics for new games |
+| desired later | Modern model formats through a managed glTF library (owner, 2026-11-27) | `LoadMesh` could accept them | |
 | future | | `--strict` compile mode rejecting undocumented-but-tolerated syntax; warnings in lenient mode | Stricter checking for new code |
 | possible later | | Export step: print the finished expression trees as C# and compile with Roslyn | Compiled games as `.dll`/`.exe` files; IDE debugging of `.bb` source |
 

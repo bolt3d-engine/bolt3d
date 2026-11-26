@@ -32,13 +32,16 @@ design's first finish line.
 
 Quake 3 BSP levels (`LoadBSP`, `BSPLighting`, `BSPAmbientLight`: no
 bundled program ships a `.bsp`); cube maps; tracker music and MIDI;
-CD audio; shader-side skinning and other speed work; the Modern look;
+CD audio; a physics library; speed work beyond what is named here; the Modern look;
 modern model formats (glTF and the like).
 
 ## Anti-goals
 
-- No physics engine and no "improved" collision response: Blitz3D's rules
-  exactly, because game logic is built on them.
+- No "improved" collision response for Blitz programs: Blitz3D's rules
+  exactly, because game logic is built on them. **(decided)** A real
+  physics library (Jolt, Bullet or similar) is a desired later step for
+  the engine, beside Blitz3D's collisions, not instead of them; it is
+  recorded in the roadmap.
 - No native model-import library. **(decided)** Modern formats, when they
   come, come through a managed glTF library; Assimp is dropped from the
   roadmap.
@@ -69,12 +72,20 @@ native dependency. (b) Assimp: more formats, but its own vertex merging
 and a native library per platform.
 
 **Collisions.** (a) Line-by-line port of `collision.cpp`,
-`meshcollider.cpp` and the collide loop in `world.cpp`: chosen. (b) A
-physics library: cannot reproduce stop and slide.
+`meshcollider.cpp` and the collide loop in `world.cpp`: chosen
+**(decided)**. (b) A physics library now: cannot reproduce stop and
+slide; wanted later as a separate feature.
 
-**Animation.** (a) Animated vertices computed on the CPU each frame:
-chosen; one path for node animation, bones and MD2 frames. (b) Skinning
-in the shader: faster, a later improvement behind the same API.
+**Animation.** (a) In the shader **(decided)**: bone skinning and the
+blend between two MD2 frames happen on the GPU; the mesh layer gains
+bone weights and a second position stream. (b) Animated vertices
+computed on the CPU each frame: simpler, slower with many models.
+
+**Mirrors.** (a) The scene drawn a second time, reflected, into a
+smaller picture that becomes the background of the normal pass
+**(decided: re-render, at lower resolution)**. (b) Blitz3D's way, the
+reflected pass at full resolution straight into the display: twice the
+drawing cost for something usually seen through a tinted floor.
 
 **Terrain.** (a) Full detail in chunks with view culling: chosen. (b)
 Port of Blitz3D's per-frame re-triangulation: faithful popping, complex,
@@ -119,9 +130,13 @@ and rotation per node; sequences (`AddSequence`, `ExtractSequence`,
 `LoadSequence` from a file); `Animate(mode, speed, sequence, transition)`
 with modes loop, ping-pong and one-shot and transition blending as
 `animator.cpp`; `SetTime`, and the getters. Manual keys (`SetAnimKey`)
-on any entity. Bones (`.b3d`) deform the mesh on the CPU when the pose
-changed. MD2 models are their own entity kind with frame interpolation
-on the CPU. Tweening (`Capture`) covers bones; MD2 frames are not
+on any entity. Node animation (`.x`, `.3ds`, manual keys) only moves
+entities and needs nothing from the shader. Bones (`.b3d`) deform the
+mesh in the shader: the scene layer hands the mesh layer the bone
+matrices each frame. MD2 models are their own entity kind; the shader
+blends between the two frames around the current time. What a program
+reads back from an animated mesh (`VertexX` and the like) is the
+unanimated mesh, as in Blitz3D, and collisions and picks use it too. Tweening (`Capture`) covers bones; MD2 frames are not
 tweened, as in Blitz3D.
 
 **`World.Update(elapsed)`** works as Blitz3D's: it goes through enabled
@@ -180,16 +195,34 @@ grid; Blitz3D's grid exists for per-vertex fog and lighting; ours is lit
 at the quad's corners and fogged per pixel, noted as a difference)**.
 Collisions and picks against it are exact.
 
-**Mirrors.** `Mirror` entity: before the normal pass, `World.Render`
-draws the scene once more per mirror with the camera reflected through
-the mirror's plane and triangle winding flipped, exactly as `world.cpp`:
-no clipping at the mirror and no depth clear in between (geometry below
-the mirror plane therefore shows through, as in Blitz3D; noted as a
-difference we keep). Planes follow their eye-side rule in the reflected
-pass and sprites swap their winding.
+**Mirrors.** `Mirror` entity. For a camera with visible mirrors,
+`World.Render` first draws the scene once per mirror with the camera
+reflected through the mirror's plane and triangle winding flipped, as
+`world.cpp` does, but into a smaller render target (`World.MirrorScale`,
+**my call: default 0.5 of the viewport in each direction**, settable up
+to 1), and puts that picture in the camera's viewport as the background
+of the normal pass. As in Blitz3D there is no clipping at the mirror
+plane, so geometry below it shows in the reflection. Unlike Blitz3D the
+reflection does not share the depth buffer with the normal pass, so
+reflected geometry can never hide real geometry (in Blitz3D it can;
+noted as a difference). Planes follow their eye-side rule in the
+reflected pass and sprites swap their winding.
 
 **Render list.** Gains the new kinds and the mirror passes; ordering
 rules unchanged.
+
+### 1b. Mesh layer additions (engine)
+
+- Skinned meshes: per-vertex bone indices and weights (up to 4 bones a
+  vertex, as `.b3d` allows) and an array of bone matrices passed with the
+  draw; the classic shader applies them before lighting, in both lighting
+  modes. **(my call: a limit of 128 bones a mesh, more is an error naming
+  the limit.)**
+- Morphed meshes: a second position and normal per vertex and a blend
+  factor, for MD2.
+- Both are optional parts of the vertex data, so ordinary meshes cost
+  what they cost today.
+- A camera-facing quad and a clipped large quad need nothing new.
 
 ### 2. `Bolt.Audio` (new engine package)
 
@@ -254,7 +287,8 @@ Side by side **(my call)**:
 4. **Sprites, planes, mirrors**.
 5. **Audio** (`Bolt.Audio`).
 
-Then: **Animation** (needs the loaders), then the **Blitz commands** per
+Also side by side: **mesh-layer skinning and morphing**. Then:
+**Animation** (needs the loaders and the skinning), then the **Blitz commands** per
 group, then the **14 programs**, reports, documents and the side-by-side
 page.
 
@@ -269,8 +303,9 @@ page.
   stress scenes (many sprites, a 1024x1024 terrain, 50 animated models),
   with improvement ideas.
 - The roadmap in the overall design is updated: Assimp removed, glTF
-  through a managed library noted as the route to modern formats, the
-  first finish line reached.
+  through a managed library noted as the route to modern formats, a
+  physics library (Jolt, Bullet or similar) noted as a desired later
+  step, the first finish line reached.
 - Build with 0 warnings; all test projects and oracle passes green.
 
 ## Left to the builder
