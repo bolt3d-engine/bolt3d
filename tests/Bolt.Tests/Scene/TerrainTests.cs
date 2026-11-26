@@ -24,12 +24,16 @@ public sealed class TerrainTests : IDisposable
 
     // ---------------------------------------------------------------- comparison helpers
 
+    /// <summary>Whether <paramref name="actual"/> prints as <paramref name="expected"/> (Blitz3D prints 6 significant
+    /// digits). A value marked <c>~</c> is an x87 last-digit difference: within 2e-6 relative. <c>~~</c> (used once,
+    /// with the observed difference beside it) is within 1e-5 relative.</summary>
     static string? Mismatch(string expected, float actual, string what)
     {
-        var loose = expected.StartsWith('~');
-        var e = float.Parse(loose ? expected[1..] : expected, NumberStyles.Float, CultureInfo.InvariantCulture);
+        var tolerance = expected.StartsWith("~~") ? 1e-5f : expected.StartsWith('~') ? 2e-6f : 0;
+        var loose = tolerance > 0;
+        var e = float.Parse(expected.TrimStart('~'), NumberStyles.Float, CultureInfo.InvariantCulture);
         bool ok;
-        if (loose) ok = MathF.Abs(actual - e) <= 1e-4f * MathF.Max(1, MathF.Abs(e));
+        if (loose) ok = MathF.Abs(actual - e) <= tolerance * MathF.Abs(e);
         else if (e == 0) ok = actual == 0;
         else ok = e.ToString("E5", CultureInfo.InvariantCulture) == actual.ToString("E5", CultureInfo.InvariantCulture);
         return ok ? null : $"{what}: expected {expected}, got {actual:R}";
@@ -446,6 +450,45 @@ public sealed class TerrainTests : IDisposable
     }
 
     [Theory]
+    [InlineData(16384)]
+    [InlineData(4096)]
+    public void LoadTerrain_of_a_valid_claimed_size_with_no_data_fails_without_decoding(int side)
+    {
+        // A BMP header claiming side x side (a valid terrain size, more than 4M pixels) and no pixel data. Blitz3D
+        // would allocate the image (1 GB for 16384) and make a flat terrain; here a claim larger than DecodeFirstPixels
+        // must be backed by the file's length, so this is unreadable, allocating next to nothing. (Short BMPs within
+        // that limit still load with black pixels, as on Blitz3D.)
+        var path = Path.Combine(_dir, "claim.bmp");
+        var bytes = File.ReadAllBytes(Four())[..54];
+        BitConverter.GetBytes(side).CopyTo(bytes, 18);
+        BitConverter.GetBytes(side).CopyTo(bytes, 22);
+        File.WriteAllBytes(path, bytes);
+        using var world = new World();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Null(world.LoadTerrain(path, null, out var error));
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 10_000_000);
+        Assert.Equal(TerrainLoadError.Unreadable, error);
+        Assert.Empty(world.Entities);
+    }
+
+    [Fact]
+    public void LoadTerrain_of_a_claimed_size_beyond_its_png_data_fails_without_decoding()
+    {
+        // A PNG's pixels cannot shrink more than about 1032 times (deflate's limit), so an 8x8 PNG with its header
+        // patched to claim 16384x16384 cannot hold that image: unreadable without decoding.
+        var path = Path.Combine(_dir, "claim.png");
+        var png = Png8();
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(16), 16384);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(20), 16384);
+        File.WriteAllBytes(path, png);
+        using var world = new World();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Null(world.LoadTerrain(path, null, out var error));
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 10_000_000);
+        Assert.Equal(TerrainLoadError.Unreadable, error);
+    }
+
+    [Theory]
     // The first n bytes of four.bmp (54 bytes of header, then rows of 12 bytes bottom row first): real Blitz3D
     // loads what is there and reads the missing pixels as black.
     [InlineData(54, new[] { "0.0 0.0 0.0 0.0", "0.0 0.0 0.0 0.0", "0.0 0.0 0.0 0.0", "0.0 0.0 0.0 0.0" })]
@@ -583,7 +626,13 @@ public sealed class TerrainTests : IDisposable
     /// is kept (and so the normal) depends on the last bits of the two times: real Blitz3D's x87 arithmetic and ours
     /// pick differently on the turned terrain, so only the point and the time are compared there. Line 10 runs along
     /// such edges all its length (the diagonals of the cells with x + z = 7): where it first meets the surface depends
-    /// on whether rounding lets it slip between two triangles, so for it only whether it hits is compared.</summary>
+    /// on whether rounding lets it slip between two triangles, so for it only whether it hits is compared. These
+    /// exemptions apply to the turned, scaled and moved terrain, plus one on the unturned terrain: there lines 1, 2, 3
+    /// are compared whole (normals included, so the order in which the tree tries the triangles, where an equal time
+    /// replaces the earlier hit, is pinned), and line 10 by point and time. Line 10 meets the diagonal of cell (3,4)
+    /// exactly; our float sweep finds the point outside the half (3,4),(4,4),(3,5) by rounding (its edge-plane
+    /// distance is negative) and keeps the other half, normal (-0.0108, 0.919, 0.393), while real Blitz3D keeps the
+    /// first, normal (-0.402137, 0.91558, 0): rounding decides, not the order.</summary>
     static readonly HashSet<int> OnSharedEdge = [1, 2, 3, 10];
 
     const int AlongEdges = 10;
@@ -620,10 +669,11 @@ public sealed class TerrainTests : IDisposable
                 if (result.Time != 1) mismatches.Add($"line {i + 1}: missed but changed the time to {result.Time}");
                 continue;
             }
-            if (i + 1 == AlongEdges) continue;
+            var tie = OnSharedEdge.Contains(i + 1) && (tformLines || i + 1 == AlongEdges);
+            if (tformLines && i + 1 == AlongEdges) continue;
             var at = line * result.Time;
-            string[] expected = OnSharedEdge.Contains(i + 1) ? [.. parts[1..4], parts[7]] : parts[1..];
-            float[] actual = OnSharedEdge.Contains(i + 1)
+            string[] expected = tie ? [.. parts[1..4], parts[7]] : parts[1..];
+            float[] actual = tie
                 ? [at.X, at.Y, at.Z, result.Time]
                 : [at.X, at.Y, at.Z, result.Normal.X, result.Normal.Y, result.Normal.Z, result.Time];
             mismatches.AddRange(expected.Select((e, n) => Mismatch(e, actual[n], $"line {i + 1}[{n}]")));
@@ -702,6 +752,9 @@ public sealed class TerrainTests : IDisposable
         t.SetPosition(-3, 1, 2);
         t.SetScale(1.5f, 4, 0.75f);
         t.Turn(0, 25, 0);
+        // Observed differences of the ~ values: line 5 time 0.483734, line 6 Y 2.88248 and time
+        // 0.611752, line 11 time 0.474275 (each within 2e-6 relative); line 9 Y 1.23529 is 1.2352982 here (6.6e-6
+        // relative, so ~~).
         AssertPicks(t, """
             1 -1.43625 2.79608 3.97049 -0.413697 0.204381 0.887177 0.455098
             1 -1.12983 1.0 5.97533 0.0 1.0 0.0 0.5
@@ -711,7 +764,7 @@ public sealed class TerrainTests : IDisposable
             1 2.59227 ~2.88248 8.17098 -0.521625 0.396934 0.755216 ~0.611752
             0
             0
-            1 7.39109 ~1.23529 7.75573 0.764223 0.537557 0.356363 0.494118
+            1 7.39109 ~~1.23529 7.75573 0.764223 0.537557 0.356363 0.494118
             1 0.859741 2.43173 7.26311 -0.689259 0.649322 -0.321407 0.473562
             1 -1.7807 3.51451 3.64436 -0.413697 0.204381 0.887177 ~0.474275
             1 -1.37634 1.59608 7.39131 0.563901 0.782862 0.262951 0.570196

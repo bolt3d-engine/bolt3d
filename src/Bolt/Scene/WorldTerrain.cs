@@ -28,6 +28,9 @@ public sealed partial class World
 
     /// <summary>Creates a flat terrain of <paramref name="size"/> x <paramref name="size"/> grid squares (Blitz3D's
     /// <c>CreateTerrain</c>) under <paramref name="parent"/>, or at the root.</summary>
+    /// <remarks>Memory grows with the square of the size, as in Blitz3D (one byte of height and, for two triangles of the
+    /// collision tree, four bytes a grid square): a size of 1024 needs about 5 MB, 16384 about 1.3 GB (more when
+    /// drawn).</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is not <see cref="Terrain.IsValidSize"/>
     /// (Blitz3D: "Illegal terrain size").</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="parent"/> has been freed.</exception>
@@ -66,7 +69,7 @@ public sealed partial class World
             if ((long)w * h <= DecodeFirstPixels) pixels = Texture.LoadPixels(path, out w, out h);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException
-                                      or ArgumentException or NotSupportedException)
+                                      or ArgumentException or NotSupportedException or OutOfMemoryException)
         {
             error = TerrainLoadError.Unreadable;
             return null;
@@ -81,22 +84,28 @@ public sealed partial class World
             error = TerrainLoadError.IllegalSize;
             return null;
         }
-        if (pixels is null)
+        Terrain terrain;
+        try
         {
-            try
+            if (pixels is null)
             {
+                if (!FileCanHold(path, w, h))
+                {
+                    error = TerrainLoadError.Unreadable;
+                    return null;
+                }
                 pixels = Texture.LoadPixels(path, w, (long)w * w, out var dw, out var dh);
                 if (dw != w || dh != h) throw new InvalidDataException("The image's size changed while loading.");
             }
-            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException
-                                          or ArgumentException or NotSupportedException)
-            {
-                error = TerrainLoadError.Unreadable;
-                return null;
-            }
+            terrain = new Terrain(this, Shift(w));
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException
+                                      or ArgumentException or NotSupportedException or OutOfMemoryException)
+        {
+            error = TerrainLoadError.Unreadable;
+            return null;
         }
 
-        var terrain = new Terrain(this, Shift(w));
         for (var y = 0; y < h; ++y)
             for (var x = 0; x < w; ++x)
             {
@@ -112,6 +121,37 @@ public sealed partial class World
 
     /// <summary><see cref="LoadTerrain(string, Entity?, out TerrainLoadError)"/> without the reason.</summary>
     public Terrain? LoadTerrain(string path, Entity? parent = null) => LoadTerrain(path, parent, out _);
+
+    /// <summary>
+    /// Whether the file is long enough to hold a <paramref name="w"/> x <paramref name="h"/> image, for an image too
+    /// large to decode before judging it (more than <see cref="DecodeFirstPixels"/>), so that a small file claiming a
+    /// huge size is not decoded. An uncompressed BMP must hold all its rows (unlike Blitz3D, which would fill the
+    /// missing pixels black, as it still does here for smaller images); a PNG must hold at least its rows at
+    /// deflate's best ratio (about 1032 to 1, rows of one bit a pixel and a filter byte). Other formats (a JPG, a
+    /// compressed BMP) are decoded, and running out of memory then counts as unreadable.
+    /// </summary>
+    static bool FileCanHold(string path, int w, int h)
+    {
+        Span<byte> head = stackalloc byte[34];
+        long length;
+        using (var stream = File.OpenRead(path))
+        {
+            length = stream.Length;
+            if (stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) < head.Length) return false;
+        }
+        if (head[0] == 'B' && head[1] == 'M')
+        {
+            var offset = BitConverter.ToUInt32(head[10..]);
+            var bits = BitConverter.ToUInt16(head[28..]);
+            var compression = BitConverter.ToUInt32(head[30..]);
+            if (compression != 0) return true;
+            var row = ((long)w * bits + 31) / 32 * 4;
+            return offset + row * h <= length;
+        }
+        if (head[0] == 0x89 && head[1] == 'P' && head[2] == 'N' && head[3] == 'G')
+            return length * 1032 >= (1 + ((long)w + 7) / 8) * h;
+        return true;
+    }
 
     static int Shift(int size)
     {
