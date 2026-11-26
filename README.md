@@ -170,3 +170,11 @@ needs a window to have been created).
 **Engine tests.** `dotnet test tests/Bolt.Tests` runs without a window. Wall-clock assertions run only with
 `BOLT_PERF_TESTS=1`. In `tests/Bolt.SmokeTests`, the tests that move the real mouse pointer or post key messages run only
 with `BOLT_INPUT_TESTS=1`, and the system-font tests are skipped, with the family named, where it is not installed.
+
+## Engine API added in Milestone 2
+
+**Draw layer.** `RenderTarget.Create(width, height, depth, samples)` makes a multisampled target (2, 4 or 8 samples,
+lowered to what the GPU supports) for antialiased edges; it is drawn into like any target but has no texture, so copy it
+out with `frame.Blit(source, sourceRect, destination, destinationRect)`, which copies colour between render targets and
+the window (null), resolving a multisampled source. Rectangles touching a multisampled target must be the same size;
+plain-to-plain copies may stretch (nearest pixel); a target cannot be copied onto itself.

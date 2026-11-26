@@ -193,7 +193,21 @@ internal sealed class FakeGpuDevice : IGpuDevice
         return Next();
     }
 
+    /// <summary>What the device reports as its most samples per pixel; settable for tests.</summary>
+    public int MaxSamples { get; set; } = 8;
+
+    public GpuHandle CreateMultisampleRenderTarget(int width, int height, int samples, bool withDepth)
+    {
+        Calls.Add($"CreateMultisampleRenderTarget {width}x{height} samples={samples} depth={withDepth}");
+        return Next();
+    }
+
     public void DestroyRenderTarget(GpuHandle target) => Calls.Add($"DestroyRenderTarget {target.Id}");
+
+    public void BlitColor(GpuHandle source, int sourceHeight, (int X, int Y, int W, int H) from,
+        GpuHandle destination, int destinationHeight, (int X, int Y, int W, int H) to) =>
+        Calls.Add($"BlitColor {source.Id} h={sourceHeight} {from.X},{from.Y} {from.W}x{from.H} -> " +
+                  $"{destination.Id} h={destinationHeight} {to.X},{to.Y} {to.W}x{to.H}");
 
     public void SetTarget(GpuHandle target, int width, int height) =>
         Calls.Add($"SetTarget {target.Id} {width}x{height}");

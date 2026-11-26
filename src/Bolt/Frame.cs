@@ -443,6 +443,7 @@ public sealed class Frame : IDisposable
     internal Color ReadPixel(int x, int y)
     {
         ThrowIfEnded();
+        ThrowIfReadingMultisampled();
         if (IsEmpty) return Color.Transparent;
         _batcher.Flush();
         Span<byte> rgba = stackalloc byte[4];
@@ -456,14 +457,75 @@ public sealed class Frame : IDisposable
     /// afterwards. The destination needs at least <c>width * height</c> elements (<see cref="ArgumentException"/> otherwise);
     /// a zero width or height reads nothing. This waits for the GPU, so avoid calling it every frame. A non-empty read
     /// of a zero-size window (for example a minimised one) throws <see cref="ArgumentOutOfRangeException"/>, as nothing fits inside it.
+    /// A multisampled current target throws <see cref="InvalidOperationException"/>: copy it with <see cref="Blit"/> first.
     /// </summary>
     public void ReadPixels(int x, int y, int width, int height, Span<Color> destination)
     {
         ThrowIfEnded();
+        ThrowIfReadingMultisampled();
         Texture.CheckReadRegion(x, y, width, height, destination.Length, Width, Height, "target");
         if (width == 0 || height == 0) return;
         _batcher.Flush();
         _device.ReadPixels(x, y, width, height, System.Runtime.InteropServices.MemoryMarshal.AsBytes(destination));
+    }
+
+    /// <summary>
+    /// Copies colour (all four channels, no blending) from a rectangle of <paramref name="source"/> to a rectangle of
+    /// <paramref name="destination"/>; null is the window, whatever the current target is. Rectangles are pixels of their
+    /// own target, top-left origin, edges rounded to whole pixels as for <see cref="Viewport"/>; the picture keeps its way up.
+    /// A multisampled source is resolved (its samples averaged per pixel); a plain source copied into a multisampled
+    /// destination fills every sample of each pixel. Between two plain targets the rectangles may differ in size and the
+    /// picture is stretched, nearest pixel. Depth is not copied. <see cref="Scissor"/> and <see cref="Viewport"/> do not
+    /// apply. Pending drawing is flushed first; the current target, viewport, scissor and other state stay as they were.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// Source and destination are the same target (the window counts as one: copy through a second target instead); a
+    /// rectangle has a negative size; either side is multisampled and the rectangles differ in size; or both are
+    /// multisampled with different <see cref="RenderTarget.Samples"/>.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">A rectangle does not lie inside its target.</exception>
+    /// <exception cref="ObjectDisposedException">Either target was disposed.</exception>
+    /// <remarks>An empty rectangle (zero width or height) copies nothing.</remarks>
+    public void Blit(RenderTarget? source, Rect sourceRect, RenderTarget? destination, Rect destinationRect)
+    {
+        ThrowIfEnded();
+        if (ReferenceEquals(source, destination))
+            throw new ArgumentException(
+                $"Blit cannot copy {(source == null ? "the window" : "a render target")} onto itself. Copy through a second render target.",
+                nameof(destination));
+        GpuHandle from = source?.Handle ?? default, to = destination?.Handle ?? default;   // throw for disposed targets
+        var s = BlitBox(sourceRect, source?.Width ?? _windowWidth, source?.Height ?? _windowHeight, "source", nameof(sourceRect));
+        var d = BlitBox(destinationRect, destination?.Width ?? _windowWidth, destination?.Height ?? _windowHeight,
+            "destination", nameof(destinationRect));
+        int fromSamples = source?.Samples ?? 1, toSamples = destination?.Samples ?? 1;
+        if ((fromSamples > 1 || toSamples > 1) && (s.W != d.W || s.H != d.H))
+            throw new ArgumentException(
+                $"A multisampled render target can only be copied to or from a rectangle of the same size, but the source is " +
+                $"{s.W}x{s.H} and the destination {d.W}x{d.H}. Copy through a plain render target to stretch.", nameof(destinationRect));
+        if (fromSamples > 1 && toSamples > 1 && fromSamples != toSamples)
+            throw new ArgumentException(
+                $"Two multisampled render targets must have the same samples to be copied, but the source has {fromSamples} " +
+                $"and the destination {toSamples}.", nameof(destination));
+        if (s.W == 0 || s.H == 0 || d.W == 0 || d.H == 0) return;
+
+        _batcher.Flush();
+        if (source?.DrawingFrame is { } sf && sf != this) sf.FlushPending();
+        if (destination?.DrawingFrame is { } df && df != this) df.FlushPending();
+        _device.BlitColor(from, source?.Height ?? _windowHeight, s, to, destination?.Height ?? _windowHeight, d);
+        destination?.MarkPixelsChanged();
+    }
+
+    /// <summary>A blit rectangle in whole pixels, rounded as the viewport is; checked to lie inside a target of that size.</summary>
+    private static (int X, int Y, int W, int H) BlitBox(Rect r, int targetWidth, int targetHeight, string side, string paramName)
+    {
+        int left = (int)MathF.Round(r.X), top = (int)MathF.Round(r.Y);
+        int right = (int)MathF.Round(r.X + r.Width), bottom = (int)MathF.Round(r.Y + r.Height);
+        if (right < left || bottom < top)
+            throw new ArgumentException($"The {side} rectangle {r} has a negative size.", paramName);
+        if (left < 0 || top < 0 || right > targetWidth || bottom > targetHeight)
+            throw new ArgumentOutOfRangeException(paramName,
+                $"The {side} rectangle {left},{top} {right - left}x{bottom - top} does not lie inside the {side}, which is {targetWidth}x{targetHeight}.");
+        return (left, top, right - left, bottom - top);
     }
 
     /// <summary>
@@ -491,15 +553,24 @@ public sealed class Frame : IDisposable
     {
         if (_target != null)
         {
-            _target.Texture.DrawingFrame = null;
-            _target.Texture.MarkPixelsChanged();
+            _target.DrawingFrame = null;
+            _target.MarkPixelsChanged();
         }
         _target = target;
         if (target != null)
         {
-            target.Texture.DrawingFrame = this;
-            target.Texture.MarkPixelsChanged();
+            target.DrawingFrame = this;
+            target.MarkPixelsChanged();
         }
+    }
+
+    /// <summary>A multisampled current target cannot be read directly.</summary>
+    private void ThrowIfReadingMultisampled()
+    {
+        if (_target is { Samples: > 1 } t)
+            throw new InvalidOperationException(
+                $"The current render target is multisampled ({t.Samples} samples) and cannot be read directly. Copy it into " +
+                "a plain render target with Frame.Blit and read that one.");
     }
 
     /// <summary>Flushes pending drawing and ends the frame.</summary>

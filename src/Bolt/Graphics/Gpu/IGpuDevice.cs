@@ -20,7 +20,14 @@ internal interface IGpuDevice : IDisposable
     void ReadBuffer(GpuHandle buffer, Span<byte> destination);                    // the first destination.Length bytes; waits for the GPU
     void DestroyBuffer(GpuHandle buffer);
     GpuHandle CreateRenderTarget(GpuHandle colorTexture, bool withDepth);
+    int MaxSamples { get; }                                                       // most samples a multisampled target can have; 1 or less = none
+    GpuHandle CreateMultisampleRenderTarget(int width, int height, int samples, bool withDepth);   // colour (and depth) in multisampled renderbuffers
     void DestroyRenderTarget(GpuHandle target);
+    // Copies colour between targets (default handle = window), rectangles top-left with each side's own height; resolves
+    // a multisampled source. Nearest-pixel when sizes differ. The caller has checked the GL rules (see Frame.Blit).
+    // Leaves the current target, viewport and scissor as the frame expects them.
+    void BlitColor(GpuHandle source, int sourceHeight, (int X, int Y, int W, int H) from,
+        GpuHandle destination, int destinationHeight, (int X, int Y, int W, int H) to);
     void SetTarget(GpuHandle target, int width, int height);                      // default handle = window; resets the viewport to the whole target
     void SetViewport(int x, int y, int width, int height);                        // current target, top-left origin
     bool IsTextureBottomUp(GpuHandle texture);                                    // true when row 0 in GPU memory is the image's bottom row
