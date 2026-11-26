@@ -1,0 +1,23 @@
+namespace Bolt.Scene.Collision;
+
+/// <summary>
+/// The collide step of <see cref="World.Update"/> (blitz3d/world.cpp <c>World::update</c> and <c>collide</c>),
+/// called by the world in this order: <see cref="Begin"/> once with every enabled entity, then for each of them in
+/// turn <see cref="Collide"/> between that entity's begin-update and end-update steps, then <see cref="End"/>, also
+/// when an entity's step throws. The world's own is <see cref="World.Collider"/>. Internal: an extension point inside
+/// the engine assembly, not public API.
+/// </summary>
+internal interface ICollider
+{
+    /// <summary>The update starts; <paramref name="enabled"/> is every entity it will update, in tree order (valid
+    /// until <see cref="End"/>). world.cpp files the objects by collision type here.</summary>
+    void Begin(IReadOnlyList<Entity> enabled);
+
+    /// <summary>Moves <paramref name="entity"/> by its collisions (world.cpp <c>collide(Object*)</c>), from where it
+    /// was at its last update or reset (<see cref="Entity.PreviousWorldTform"/>) towards where it is now. Called for
+    /// every enabled entity; the collider decides which have collisions.</summary>
+    void Collide(Entity entity, float elapsed);
+
+    /// <summary>The update is over.</summary>
+    void End();
+}

@@ -1,11 +1,13 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Numerics;
 
 namespace Bolt.Scene;
 
 /// <summary>
-/// Draws a <see cref="World"/>'s render list (<see cref="World.BuildRenderList"/>) with the mesh layer: one engine
-/// <see cref="Mesh"/> per surface, one <see cref="Frame.DrawMesh"/> per draw item, in the list's order. The world
+/// Draws a <see cref="World"/>'s render list (<see cref="World.BuildRenderList"/>) with the mesh layer: one
+/// <see cref="Frame.DrawMesh"/> per draw item, in the list's order, with the engine <see cref="Mesh"/> and render
+/// state its <see cref="IDrawSource"/> gives (for a model's surface, one engine mesh per surface). The world
 /// keeps one renderer, made on its first <see cref="World.Render"/>, and reuses its material, camera, lights and
 /// antialiasing target from render to render.
 /// </summary>
@@ -194,11 +196,15 @@ internal sealed class WorldRenderer
     {
         foreach (var item in pass.Items)
         {
-            PrepareMaterial(item);
+            var source = item.Source;
+            source.Combine(item, _combined);
+            PrepareMaterial();
+            var mesh = source.GetMesh(item, out var triangles);
+            Debug.Assert(source.GetExtras(item).IsNone, "The mesh layer cannot draw bones or a morph factor yet.");
             // The world layer's blend (brush.cpp getBlend), which also queued the item: the mesh layer's own rule sees
             // only the layers with a picture, so it could disagree.
-            frame.DrawMesh(GpuMeshOf(item.Surface), _material, item.Transform, _camera, _scene, item.Depth, _combined.Blend);
-            TrianglesRendered += item.Surface.GpuMeshTriangles;
+            frame.DrawMesh(mesh, _material, item.Transform, _camera, _scene, item.Depth, _combined.Blend);
+            TrianglesRendered += triangles;
         }
     }
 
@@ -227,14 +233,13 @@ internal sealed class WorldRenderer
         float.IsFinite(m.M31) && float.IsFinite(m.M32) && float.IsFinite(m.M33) && float.IsFinite(m.M34) &&
         float.IsFinite(m.M41) && float.IsFinite(m.M42) && float.IsFinite(m.M43) && float.IsFinite(m.M44);
 
-    /// <summary>The material of one item: the surface brush combined with the entity's render brush
-    /// (<see cref="Brush.Combine"/>, brush.cpp:58-80), each layer's texture settings from its
-    /// <see cref="WorldTexture"/> (brush.cpp <c>getRenderState</c>: matrix, blend and flags come from the
-    /// texture).</summary>
-    void PrepareMaterial(DrawItem item)
+    /// <summary>The material of one item from its render state in <see cref="Combined"/> (for a model's surface the
+    /// surface brush combined with the entity's render brush, <see cref="Brush.Combine"/>, brush.cpp:58-80), each
+    /// layer's texture settings from its <see cref="WorldTexture"/> (brush.cpp <c>getRenderState</c>: matrix, blend
+    /// and flags come from the texture).</summary>
+    void PrepareMaterial()
     {
         var c = _combined;
-        item.Surface.BrushState.Combine(item.Model.BrushState, item.Alpha, c);
         var m = _material;
         m.Rgb = c.Rgb;   // as combined, unclamped: Direct3D keeps the material as floats
         m.Alpha = c.Alpha;
