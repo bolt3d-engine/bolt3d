@@ -168,12 +168,57 @@ public sealed class World3DLifetimeTests
         Assert.Equal(before, Live());
     }
 
+    /// <summary>When disposing the graphics throws (a display-closing hook), the run's other states are still released:
+    /// a file the program left open is closed.</summary>
+    [Fact]
+    public void A_display_closing_hook_that_throws_still_closes_open_files()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"bolt-close-{Guid.NewGuid():N}.txt");
+        try
+        {
+            var error = Assert.Throws<InvalidOperationException>(() =>
+                GraphicsRun.Run(Scene + $"f=WriteFile(\"{path}\")\nWriteLine f,\"x\"\nProbeThrowOnClose()", null, Probe));
+            Assert.Equal("closing hook failed", error.Message);
+            using var reopened = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);   // closed by the run
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     // ---------------------------------------------------------------- small checks
 
     /// <summary>BlitzSurface.SwapTarget takes only a target of the surface's size and depth.</summary>
     [Fact]
     public void A_swapped_in_target_must_have_the_surfaces_depth() =>
         Assert.Equal("1\n", GraphicsRun.Run("Graphics3D 160,120,0,2\nPrint ProbeSwapWithoutDepth()", null, Probe).Output);
+
+    /// <summary>FreeEntity forgets the surface handles of the meshes it frees (CreateSurface, GetSurface, FindSurface),
+    /// so a program that makes and frees a mesh every frame does not grow; a surface still shared by a copy keeps its
+    /// handle until the copy goes.</summary>
+    [Fact]
+    public void FreeEntity_forgets_the_surface_handles_of_the_meshes_it_frees()
+    {
+        var (_, output) = GraphicsRun.Run("""
+            Graphics3D 160,120,0,2
+            b=CreateBrush()
+            n0=ProbeHandleCount()
+            For k=1 To 1000
+                p=CreatePivot()
+                m=CreateMesh(p) : s=CreateSurface(m) : AddVertex s,0,0,0
+                s2=CreateSurface(m,b) : t=GetSurface(m,2) : u=FindSurface(m,b)
+                FreeEntity p
+            Next
+            Print ProbeHandleCount()-n0
+            m=CreateMesh() : s=CreateSurface(m) : c=CopyEntity(m)
+            FreeEntity m
+            Print ProbeKnown(s)+" "+CountVertices(s)
+            FreeEntity c
+            Print ProbeKnown(s)
+            """, null, Probe);
+        Assert.Equal("0\n1 0\n0\n", output);
+    }
 
     /// <summary>A parent handle whose entity was freed some other way than FreeEntity is forgotten, as
     /// Blitz3DState.Entity forgets one.</summary>
@@ -221,6 +266,8 @@ public static class LifetimeProbe
         runtime.Graphics.PrepareToFree();
         Blitz3DState.Of(runtime).Entity(entity).Free();
     }
+
+    [BlitzCommand] public static int ProbeHandleCount(BlitzRuntime runtime) => runtime.Handles.All<object>().Count();
 
     [BlitzCommand] public static int ProbeKnown(BlitzRuntime runtime, int handle) =>
         runtime.Handles.TryGet<object>(handle, out _) ? 1 : 0;

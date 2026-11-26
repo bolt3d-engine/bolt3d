@@ -65,7 +65,8 @@ public sealed class WorldTexture
         set => Data.Blend = value;
     }
 
-    /// <summary>The vertex texture coordinate set used, 0 or 1 (Blitz3D's <c>TextureCoords</c>).</summary>
+    /// <summary>The vertex texture coordinate set as given to Blitz3D's <c>TextureCoords</c>: drawing uses set 1 when the
+    /// lowest bit is set (gxscene.cpp tests TEX_COORDS2), else set 0.</summary>
     public int CoordSet
     {
         get => Data.CoordSet;

@@ -172,11 +172,16 @@ internal sealed class Blitz3DState : IDisposable
         Handles.Remove(handle);
     }
 
-    /// <summary>Frees an entity and its descendants (FreeEntity) and forgets their handles.</summary>
+    /// <summary>Frees an entity and its descendants (FreeEntity) and forgets their handles, and those of the surfaces
+    /// that went with them (a surface shared by a copy outside the tree lives on, and keeps its handle).</summary>
     internal void FreeEntity(Entity entity)
     {
         var tree = new List<Entity>();
         Collect(entity, tree);
+        var surfaces = new List<Bolt.Scene.Surface>();
+        foreach (var e in tree)
+            if (e is Model model)
+                surfaces.AddRange(model.Surfaces);
         Runtime.Graphics.PrepareToFree();
         try
         {
@@ -186,6 +191,9 @@ internal sealed class Blitz3DState : IDisposable
         {
             foreach (var e in tree)
                 if (handleOf.TryGetValue(e, out var handle))
+                    Forget(handle);
+            foreach (var s in surfaces)   // checked after freeing: copies share surfaces
+                if (s.IsFreed && handleOf.TryGetValue(s, out var handle))
                     Forget(handle);
         }
 

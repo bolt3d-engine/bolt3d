@@ -23,15 +23,9 @@ public static class BrushCommands
     [BlitzCommand] public static int LoadBrush(BlitzRuntime runtime, string file, int texture_flags = 1, float u_scale = 1,
         float v_scale = 1)
     {
-        var state = S(runtime);
-        if (TextureCommands.Load(runtime, file, texture_flags, 0, 0, 0, 1) is not { } texture)
-            return 0;
-        if (u_scale != 1 || v_scale != 1)
-            texture.Scale = new(u_scale, v_scale);
-        var brush = new Brush();
-        brush.SetTexture(texture);
-        texture.Free();   // the brush holds it
-        return state.Add(brush);
+        var brush = TextureCommands.Load(runtime, file, texture_flags,
+            (loader, path, flags, powerOfTwo) => loader.LoadBrush(path, flags, new(u_scale, v_scale), powerOfTwo));
+        return brush is null ? 0 : S(runtime).Add(brush);
     }
 
     /// <summary>FreeBrush: 0 is ignored. What the brush was applied to keeps its own copy.</summary>

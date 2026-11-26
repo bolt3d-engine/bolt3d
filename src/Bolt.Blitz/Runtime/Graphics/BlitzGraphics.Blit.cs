@@ -130,10 +130,17 @@ public sealed partial class BlitzGraphics
     /// CopyRect, LoadBuffer), rectangles already clipped by <see cref="Raster.Blit"/>. On the CPU when the canvases' CPU
     /// copies are valid (through a temporary copy, so overlaps within one surface are right); within one surface whose CPU
     /// copy is stale, on the GPU through a spare render target (no readback: a display-to-display scroll stays on the GPU);
-    /// between two surfaces otherwise, one blend-off quad sampling the source's render target.</summary>
+    /// between two surfaces otherwise, one blend-off quad sampling the source's render target. A source that keeps no
+    /// alpha copied into one that does (the display into a texture with an alpha channel) gives opaque pixels, as on
+    /// Blitz3D 1.98, whose display has no alpha: after RenderWorld Bolt's display can hold alpha below 1.</summary>
     internal void CopyPixels(BlitzCanvas source, BlitzCanvas dest, in BlitRects r)
     {
         int w = r.Dest.Width, h = r.Dest.Height;
+        if (dest.KeepsAlpha && !source.KeepsAlpha)
+        {
+            CopyOpaque(source, dest, r);
+            return;
+        }
         var sameSurface = ReferenceEquals(source.Surface, dest.Surface);
         if (sameSurface && (!dest.CpuValid || !CpuShortcuts))
         {
@@ -155,6 +162,21 @@ public sealed partial class BlitzGraphics
         var f = DrawInto(dest);
         f.Blend = BlendMode.None;
         f.DrawTexture(source.Target.Texture, new Rect(r.Source.X, r.Source.Y, w, h), new Rect(r.Dest.X, r.Dest.Y, w, h));
+    }
+
+    /// <summary><see cref="CopyPixels"/> into a canvas that keeps alpha from one that does not, on the CPU (the source's
+    /// pixels read back if needed) with every alpha set to 255.</summary>
+    static void CopyOpaque(BlitzCanvas source, BlitzCanvas dest, in BlitRects r)
+    {
+        int w = r.Dest.Width, h = r.Dest.Height;
+        var copy = new Color[w * h];
+        var from = source.Pixels;
+        for (var row = 0; row < h; row++)
+            from.Slice((r.Source.Y + row) * source.Width + r.Source.X, w).CopyTo(copy.AsSpan(row * w, w));
+        foreach (ref var p in copy.AsSpan()) p = p with { A = 255 };
+        var to = dest.WritePixels(r.Dest.Y, r.Dest.Y + h);
+        for (var row = 0; row < h; row++)
+            copy.AsSpan(row * w, w).CopyTo(to.Slice((r.Dest.Y + row) * dest.Width + r.Dest.X, w));
     }
 
     /// <summary>A copy within one surface on the GPU: the source rectangle is drawn into a spare target, then back.</summary>

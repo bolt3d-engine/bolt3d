@@ -95,7 +95,8 @@ public static class PixelCommands
     // ----- copies -----
 
     /// <summary>CopyPixel (gxCanvas::copyPixel): both points take their buffer's origin and must lie in its viewport,
-    /// otherwise nothing happens. Source buffer 0 is the current buffer.</summary>
+    /// otherwise nothing happens. Source buffer 0 is the current buffer. The alpha is kept between two buffers that keep
+    /// alpha, else the pixel lands opaque (confirmed on Blitz3D 1.98).</summary>
     [BlitzCommand] public static void CopyPixel(BlitzRuntime runtime, int src_x, int src_y, int src_buffer, int dest_x,
         int dest_y, int dest_buffer = 0)
     {
@@ -111,12 +112,14 @@ public static class PixelCommands
         }
         if (!dest.Viewport.Contains(dest_x, dest_y) || !source.Viewport.Contains(src_x, src_y))
             return;
-        var argb = Argb(source.Pixels[src_y * source.Width + src_x]);
+        var keepAlpha = source.KeepsAlpha && dest.KeepsAlpha;
+        var pixel = source.Pixels[src_y * source.Width + src_x];
+        var argb = keepAlpha ? Argb(source, pixel) : Argb(pixel);
         graphics.Runs.Add(new RasterRect(dest_x, dest_y, 1, 1));
-        graphics.Fill(dest, graphics.Runs, argb);
+        graphics.Fill(dest, graphics.Runs, argb, keepAlpha);
     }
 
-    /// <summary>CopyPixelFast: raw positions in both buffers, "Pixel out of range" outside either.</summary>
+    /// <summary>CopyPixelFast: raw positions in both buffers, "Pixel out of range" outside either; alpha as CopyPixel.</summary>
     [BlitzCommand] public static void CopyPixelFast(BlitzRuntime runtime, int src_x, int src_y, int src_buffer, int dest_x,
         int dest_y, int dest_buffer = 0)
     {
@@ -125,7 +128,7 @@ public static class PixelCommands
         var dest = Buffer(graphics, dest_buffer);
         var from = FastIndex(source, src_x, src_y);
         var to = FastIndex(dest, dest_x, dest_y);
-        var pixel = source.Pixels[from] with { A = 255 };
+        var pixel = source.KeepsAlpha && dest.KeepsAlpha ? source.Pixels[from] : source.Pixels[from] with { A = 255 };
         dest.WritePixels(dest_y, dest_y + 1)[to] = pixel;
     }
 

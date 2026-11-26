@@ -189,6 +189,25 @@ public sealed class TextureLoaderTests : IDisposable
     }
 
     [Fact]
+    public void LoadBrush_puts_the_loaded_texture_in_layer_0_of_a_white_brush()
+    {
+        using var scope = new DeviceScope(out _);
+        var loader = new TextureLoader();
+        var path = Bmp();
+        var brush = loader.LoadBrush(path, TextureFlags.Color | TextureFlags.Mipmap, new System.Numerics.Vector2(2, 3))!;
+        var t = brush.GetTexture(0)!;
+        Assert.Equal(System.Numerics.Vector3.One, brush.Rgb);
+        Assert.Equal(new System.Numerics.Vector2(2, 3), t.Scale);
+        Assert.True(t.IsFreed);                                       // the brush holds the only reference
+        Assert.Same(t.GetFrame(), loader.Load(path, TextureFlags.Color | TextureFlags.Mipmap).GetFrame());   // shared
+        Assert.Equal(System.Numerics.Vector2.One, loader.LoadBrush(path, TextureFlags.Color, System.Numerics.Vector2.One)!
+            .GetTexture(0)!.Scale);
+        Assert.Throws<FileNotFoundException>(() => loader.LoadBrush(Path.Combine(_dir, "nothere.bmp"), TextureFlags.Color,
+            System.Numerics.Vector2.One));
+        brush.Free();
+    }
+
+    [Fact]
     public void Flags_outside_the_named_bits_are_kept()
     {
         // CreateTexture/LoadTexture keep the whole int; the Blitz commands cast it to TextureFlags.

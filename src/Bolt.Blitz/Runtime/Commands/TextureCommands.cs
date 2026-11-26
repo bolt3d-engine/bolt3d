@@ -68,7 +68,15 @@ public static class TextureCommands
         Load(runtime, file, flags, width, height, first, count) is { } texture ? S(runtime).Add(texture) : 0;
 
     /// <summary>A texture loaded as LoadAnimTexture does (filters, cache, compatibility), or null when it cannot be.</summary>
-    internal static WorldTexture? Load(BlitzRuntime runtime, string file, int flags, int width, int height, int first, int count)
+    internal static WorldTexture? Load(BlitzRuntime runtime, string file, int flags, int width, int height, int first, int count) =>
+        Load(runtime, file, flags,
+            (loader, path, filtered, powerOfTwo) => loader.LoadAnimated(path, filtered, width, height, first, count, powerOfTwo));
+
+    /// <summary>The steps every texture-loading command shares around <paramref name="load"/>: the flags through the
+    /// texture filters (the name as written), the cube-map warning, the path resolved as BlitzPath does, compatibility's
+    /// power-of-two sizes; null when the file is missing or cannot be read (Blitz3D returns 0).</summary>
+    internal static T? Load<T>(BlitzRuntime runtime, string file, int flags, Func<TextureLoader, string, TextureFlags, bool, T?> load)
+        where T : class
     {
         var state = S(runtime);
         var loader = state.World.Textures;
@@ -78,7 +86,7 @@ public static class TextureCommands
             return null;
         try
         {
-            return loader.LoadAnimated(BlitzPath.Resolve(runtime, file), filtered, width, height, first, count, PowerOfTwo(runtime));
+            return load(loader, BlitzPath.Resolve(runtime, file), filtered, PowerOfTwo(runtime));
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException
                                        or NotSupportedException)

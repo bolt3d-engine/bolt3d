@@ -119,4 +119,22 @@ public sealed class TextureLoader
         }
         return new WorldTexture(new TextureData(frames.Width, frames.Height, flags, full, frames));
     }
+
+    /// <summary>Blitz3D's <c>LoadBrush</c> (bbblitz3d.cpp <c>bbLoadBrush</c>): a white brush with <paramref name="path"/>
+    /// loaded as <see cref="Load"/> does (exactly <paramref name="flags"/>, shared frames) in layer 0, the texture scaled by
+    /// <paramref name="scale"/> when it is not (1, 1); null when the frames do not fit. The brush holds the only
+    /// reference to the texture.</summary>
+    /// <exception cref="FileNotFoundException">The file does not exist.</exception>
+    /// <exception cref="InvalidDataException">The file cannot be decoded.</exception>
+    public Brush? LoadBrush(string path, TextureFlags flags, System.Numerics.Vector2 scale, bool powerOfTwo = false)
+    {
+        if (LoadAnimated(path, flags, 0, 0, 0, 1, powerOfTwo) is not { } texture)
+            return null;
+        if (scale != System.Numerics.Vector2.One)
+            texture.Scale = scale;
+        var brush = new Brush();
+        brush.SetTexture(texture);
+        texture.Free();   // the brush holds it
+        return brush;
+    }
 }

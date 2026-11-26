@@ -271,4 +271,33 @@ public sealed class World3DMeshTests
 
     [Fact]
     public void A_NaN_result_is_not_warned_about_in_release_mode() => Assert.Equal("", DebugLogOf(debug: false));
+
+    /// <summary>The mesh commands look for NaN only while a warning could still be written: never in release mode, and
+    /// not again for a command that already warned (UpdateNormals every frame).</summary>
+    [Theory]
+    [InlineData(false, "0")]
+    [InlineData(true, "1")]
+    public void The_NaN_check_of_the_mesh_commands_runs_only_while_it_could_warn(bool debug, string scans)
+    {
+        var (_, output) = GraphicsRun.RunWithOptions(o =>
+        {
+            o.Debug = debug;
+            o.Commands.Add(typeof(MeshNaNProbe));
+        }, """
+            Graphics3D 160,120,0,2
+            o=CreateMesh() : t=CreateSurface(o)
+            AddVertex t,0,0,0 : AddVertex t,1,0,0 : AddVertex t,0,1,0 : AddVertex t,5,5,5 : AddTriangle t,0,1,2
+            For i=1 To 1000
+                UpdateNormals o
+            Next
+            Print ProbeMeshNaNScans()
+            """);
+        Assert.Equal(scans + "\n", output);
+    }
+}
+
+public static class MeshNaNProbe
+{
+    /// <summary>How many mesh edits were watched for NaN in this run.</summary>
+    [BlitzCommand] public static int ProbeMeshNaNScans(BlitzRuntime runtime) => MeshCommands.NaNScans(runtime);
 }

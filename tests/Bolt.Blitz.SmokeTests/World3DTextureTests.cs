@@ -572,4 +572,33 @@ public sealed class World3DTextureTests
             RenderWorld
             Print GraphicsBuffer()=FrontBuffer()
             """).Output);
+
+    /// <summary>Alpha across the alpha-keeping boundary (confirmed on Blitz3D 1.98, oracle, 2026-11-26): the display keeps
+    /// no alpha, so CopyRect from the back buffer after RenderWorld (where a multiply-blended, half-transparent cube left
+    /// alpha below 1 in Bolt's target) into a texture with an alpha channel gives opaque pixels; CopyPixel and
+    /// CopyPixelFast between two alpha textures keep the alpha, and into a texture without alpha make it opaque.</summary>
+    [Fact]
+    public void Copies_keep_alpha_only_between_canvases_that_keep_it() =>
+        Assert.Equal("000000FF 000000FF\n80112233\n80112233\nFF112233\n", GraphicsRun.Output(Header + """
+            SetBuffer BackBuffer()
+            cam=CreateCamera()
+            CameraClsColor cam,40,80,120
+            c=CreateCube() : PositionEntity c,0,0,5 : EntityBlend c,2 : EntityAlpha c,.5 : EntityColor c,128,128,128 : EntityFX c,1
+            RenderWorld
+            t=CreateTexture(64,64,3)
+            CopyRect 128,88,64,64,0,0,BackBuffer(),TextureBuffer(t)
+            Print Hex((ReadPixel(32,32,TextureBuffer(t)) Shr 24) And 255)+" "+Hex((ReadPixel(0,0,TextureBuffer(t)) Shr 24) And 255)
+            a=CreateTexture(4,4,3) : b=CreateTexture(4,4,3)
+            WritePixel 1,1,$80112233,TextureBuffer(a)
+            CopyPixel 1,1,TextureBuffer(a),2,2,TextureBuffer(b)
+            Print Hex(ReadPixel(2,2,TextureBuffer(b)))
+            LockBuffer TextureBuffer(a) : LockBuffer TextureBuffer(b)
+            CopyPixelFast 1,1,TextureBuffer(a),3,3,TextureBuffer(b)
+            UnlockBuffer TextureBuffer(b) : UnlockBuffer TextureBuffer(a)
+            Print Hex(ReadPixel(3,3,TextureBuffer(b)))
+            p=CreateTexture(4,4,1)
+            CopyPixel 1,1,TextureBuffer(a),0,0,TextureBuffer(p)
+            Print Hex(ReadPixel(0,0,TextureBuffer(p)))
+            End
+            """));
 }

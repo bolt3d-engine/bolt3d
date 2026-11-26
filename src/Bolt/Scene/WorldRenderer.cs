@@ -253,7 +253,7 @@ internal sealed class WorldRenderer
             var layer = _layers[k] ??= new TextureLayer { Texture = frameTexture };
             layer.Texture = frameTexture;
             layer.Blend = t.Blend;
-            layer.CoordSet = t.CoordSet == 1 ? 1 : 0;
+            layer.CoordSet = (t.CoordSet & 1) != 0 ? 1 : 0;   // gxscene.cpp:136 tests the TEX_COORDS2 bit
             layer.Scale = t.Scale;
             layer.Offset = t.Position;
             layer.RotationDegrees = t.RotationDegrees;

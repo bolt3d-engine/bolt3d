@@ -49,27 +49,34 @@ public static class MeshCommands
     [BlitzCommand] public static void ScaleMesh(BlitzRuntime runtime, int mesh, float x_scale, float y_scale, float z_scale)
     {
         var m = S(runtime).Mesh(mesh);
-        WarnIfNaN(runtime, m, nameof(ScaleMesh), TransformWhy, () => MeshOps.Scale(m, x_scale, y_scale, z_scale));
+        var watch = NaNWatch.Begin(runtime, m, nameof(ScaleMesh));
+        MeshOps.Scale(m, x_scale, y_scale, z_scale);
+        watch.End(TransformWhy);
     }
 
     [BlitzCommand] public static void RotateMesh(BlitzRuntime runtime, int mesh, float pitch, float yaw, float roll)
     {
         var m = S(runtime).Mesh(mesh);
-        WarnIfNaN(runtime, m, nameof(RotateMesh), TransformWhy, () => MeshOps.Rotate(m, pitch, yaw, roll));
+        var watch = NaNWatch.Begin(runtime, m, nameof(RotateMesh));
+        MeshOps.Rotate(m, pitch, yaw, roll);
+        watch.End(TransformWhy);
     }
 
     [BlitzCommand] public static void PositionMesh(BlitzRuntime runtime, int mesh, float x, float y, float z)
     {
         var m = S(runtime).Mesh(mesh);
-        WarnIfNaN(runtime, m, nameof(PositionMesh), TransformWhy, () => MeshOps.Position(m, x, y, z));
+        var watch = NaNWatch.Begin(runtime, m, nameof(PositionMesh));
+        MeshOps.Position(m, x, y, z);
+        watch.End(TransformWhy);
     }
 
     [BlitzCommand] public static void FitMesh(BlitzRuntime runtime, int mesh, float x, float y, float z, float width, float height,
         float depth, int uniform = 0)
     {
         var m = S(runtime).Mesh(mesh);
-        WarnIfNaN(runtime, m, nameof(FitMesh), "the mesh is flat along an axis",
-            () => MeshOps.Fit(m, x, y, z, width, height, depth, uniform != 0));
+        var watch = NaNWatch.Begin(runtime, m, nameof(FitMesh));
+        MeshOps.Fit(m, x, y, z, width, height, depth, uniform != 0);
+        watch.End("the mesh is flat along an axis");
     }
 
     [BlitzCommand] public static void FlipMesh(BlitzRuntime runtime, int mesh) => MeshOps.Flip(S(runtime).Mesh(mesh));
@@ -77,8 +84,9 @@ public static class MeshCommands
     [BlitzCommand] public static void UpdateNormals(BlitzRuntime runtime, int mesh)
     {
         var m = S(runtime).Mesh(mesh);
-        WarnIfNaN(runtime, m, nameof(UpdateNormals),
-            "a vertex has no normal (it is in no triangle with an area, or their normals cancel out)", () => MeshOps.UpdateNormals(m));
+        var watch = NaNWatch.Begin(runtime, m, nameof(UpdateNormals));
+        MeshOps.UpdateNormals(m);
+        watch.End("a vertex has no normal (it is in no triangle with an area, or their normals cancel out)");
     }
 
     [BlitzCommand] public static void PaintMesh(BlitzRuntime runtime, int mesh, int brush)
@@ -246,18 +254,40 @@ public static class MeshCommands
 
     const string TransformWhy = "a vertex coordinate or normal is not a number";
 
-    /// <summary>Runs <paramref name="edit"/>; in debug mode, warns once per run when the mesh holds NaN afterwards and did
-    /// not before (owner's ruling 2).</summary>
-    static void WarnIfNaN(BlitzRuntime runtime, Model mesh, string command, string why, Action edit)
+    /// <summary>Around a mesh edit (owner's ruling 2): <see cref="Begin"/> before, <see cref="End"/> after; warns once
+    /// per run when the mesh holds NaN afterwards and did not before. The mesh is scanned only while the warning could
+    /// still be written (debug mode, not warned yet), as the entity setters do; nothing is allocated.</summary>
+    readonly struct NaNWatch
     {
-        if (!runtime.Debug)
+        readonly Blitz3DState? state;
+        readonly Model mesh;
+        readonly string command;
+        readonly bool before;
+
+        NaNWatch(Blitz3DState? state, Model mesh, string command, bool before) =>
+            (this.state, this.mesh, this.command, this.before) = (state, mesh, command, before);
+
+        internal static NaNWatch Begin(BlitzRuntime runtime, Model mesh, string command)
         {
-            edit();
-            return;
+            var state = S(runtime);
+            if (!state.WouldWarn(command))
+                return new NaNWatch(null, mesh, command, true);
+            runtime.State<NaNScanCount>().Value++;
+            return new NaNWatch(state, mesh, command, MeshOps.HasNaN(mesh));
         }
-        var before = MeshOps.HasNaN(mesh);
-        edit();
-        if (!before && MeshOps.HasNaN(mesh))
-            S(runtime).WarnOnce(command, $"{command} produced NaN: {why}");
+
+        internal void End(string why)
+        {
+            if (state is not null && !before && MeshOps.HasNaN(mesh))
+                state.WarnOnce(command, $"{command} produced NaN: {why}");
+        }
     }
+
+    /// <summary>How many mesh edits were watched for NaN in this run (for tests).</summary>
+    sealed class NaNScanCount
+    {
+        internal int Value;
+    }
+
+    internal static int NaNScans(BlitzRuntime runtime) => runtime.State<NaNScanCount>().Value;
 }

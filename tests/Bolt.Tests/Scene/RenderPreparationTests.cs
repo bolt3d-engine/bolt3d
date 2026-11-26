@@ -174,6 +174,28 @@ public class RenderPreparationDeviceTests
         Assert.Equal(DepthMode.Test, call.State.Depth);
     }
 
+    [Theory]
+    [InlineData(0, 0f)]
+    [InlineData(1, 1f)]
+    [InlineData(2, 0f)]
+    [InlineData(3, 1f)]   // gxscene.cpp:136 tests the TEX_COORDS2 bit (1): 3 selects set 1
+    public void TextureCoords_selects_the_set_by_its_lowest_bit(int coords, float set)
+    {
+        using var scope = new DeviceScope(out var fake);
+        fake.UniformArrayLengths["uLayerInfo"] = 8;
+        using var tf = new TestFrame(fake, 64, 64);
+        var w = new World();
+        w.SetDefaultViewport(0, 0, 64, 64);
+        w.CreateCamera();
+        var cube = w.CreateCube();
+        cube.SetPosition(0, 0, 5);
+        var t = WorldTexture.Create(2, 2);
+        t.CoordSet = coords;
+        cube.SetTexture(t);
+        w.Render(tf.Frame);
+        Assert.Equal(set, fake.Uniforms.Last(kv => kv.Key.name == "uLayerInfo").Value[1]);
+    }
+
     [Fact]
     public void Antialiasing_on_a_device_without_multisampling_renders_plainly()
     {
