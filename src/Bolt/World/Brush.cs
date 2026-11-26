@@ -144,19 +144,41 @@ public sealed class Brush
         get
         {
             ThrowIfFreed();
-            var layers = LayerCount;
-            if (Blend != 0)
-            {
-                if (Blend != BlendAlpha) return Blend;
-                for (var k = 0; k < layers; k++)
-                    if (_textures[k] is { IsTransparent: true }) return BlendAlpha;
-            }
-            else if (layers == 1 && _textures[0] is { IsTransparent: true })
-            {
-                return BlendAlpha;
-            }
-            return (EffectiveEffects & FxVertexAlpha) != 0 || Alpha < 1 ? BlendAlpha : BlendReplace;
+            return BlendOf(Blend, Alpha, Effects, _textures.AsSpan(0, LayerCount));
         }
+    }
+
+    /// <summary>The blend mode of a surface drawn with this (surface) brush on an entity with brush
+    /// <paramref name="entity"/> whose alpha is <paramref name="entityAlpha"/> (after tween and auto fade): the
+    /// <see cref="EffectiveBlend"/> of brush.cpp's combined <c>Brush(a,b)</c>, which multiplies the alphas, takes the
+    /// entity's blend when it is not 0, or-s the effects and takes the entity's texture in every layer where it has
+    /// a picture.</summary>
+    internal int CombinedBlend(Brush entity, float entityAlpha)
+    {
+        ThrowIfFreed();
+        entity.ThrowIfFreed();
+        int own = LayerCount, theirs = entity.LayerCount, layers = Math.Max(own, theirs);
+        Span<WorldTexture?> textures = new WorldTexture?[layers];
+        for (var k = 0; k < layers; k++)
+            textures[k] = k < theirs && entity.HasPicture(k) ? entity._textures[k] : k < own ? _textures[k] : null;
+        return BlendOf(entity.Blend != 0 ? entity.Blend : Blend, Alpha * entityAlpha, Effects | entity.Effects, textures);
+    }
+
+    /// <summary>brush.cpp <c>getBlend</c> on the given state; <paramref name="textures"/> holds the layers up to
+    /// the last with a picture.</summary>
+    static int BlendOf(int blend, float alpha, int effects, ReadOnlySpan<WorldTexture?> textures)
+    {
+        if (blend != 0)
+        {
+            if (blend != BlendAlpha) return blend;
+            foreach (var t in textures)
+                if (t is { IsTransparent: true }) return BlendAlpha;
+        }
+        else if (textures.Length == 1 && textures[0] is { IsTransparent: true })
+        {
+            return BlendAlpha;
+        }
+        return (effects & FxVertexAlpha) != 0 || alpha < 1 ? BlendAlpha : BlendReplace;
     }
 
     /// <summary>The effect flags used for drawing: <see cref="Effects"/> with <see cref="FxAlphaTest"/> set

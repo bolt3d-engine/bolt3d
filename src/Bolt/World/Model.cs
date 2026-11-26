@@ -36,6 +36,7 @@ public sealed class Model : Entity
         AutoFadeNear = source.AutoFadeNear;
         AutoFadeFar = source.AutoFadeFar;
         HasAutoFade = source.HasAutoFade;
+        CapturedAlpha = source.CapturedAlpha;
     }
 
     private protected override Entity Clone() => new Model(this);
@@ -157,6 +158,17 @@ public sealed class Model : Entity
         AutoFadeNear = near;
         AutoFadeFar = far;
         HasAutoFade = true;
+    }
+
+    /// <summary>model.cpp <c>captured_alpha</c>: the alpha at the last <see cref="World.Capture"/>, 1 before any
+    /// (render tweening of alpha uses it even when the model was never captured).</summary>
+    internal float CapturedAlpha { get; private set; } = 1;
+
+    /// <summary>model.cpp <c>capture</c>: the transform and the alpha.</summary>
+    internal override void Capture()
+    {
+        base.Capture();
+        CapturedAlpha = Alpha;
     }
 
     /// <summary>Whether <see cref="AutoFade"/> has been called.</summary>

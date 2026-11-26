@@ -7,7 +7,10 @@ public sealed class Pivot : Entity
     {
     }
 
-    Pivot(Pivot source) : base(source)
+    /// <summary>A pivot copying <paramref name="source"/>'s own entity state. Also what copying a camera or a light
+    /// gives: Blitz3D's <c>Camera</c> and <c>Light</c> do not override <c>clone()</c>, so <c>CopyEntity</c> makes a
+    /// plain object (EntityClass "Pivot", confirmed on Blitz3D 1.98).</summary>
+    internal Pivot(Entity source) : base(source)
     {
     }
 

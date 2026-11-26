@@ -79,12 +79,21 @@ internal readonly struct BPlane
     public readonly BVector N;
     public readonly float D;
 
+    /// <summary>Normal/offset form (C++ <c>Plane(n,d)</c>).</summary>
+    public BPlane(BVector n, float d)
+    {
+        N = n; D = d;
+    }
+
     /// <summary>The plane of a triangle (C++ <c>Plane(v0,v1,v2)</c>).</summary>
     public BPlane(BVector v0, BVector v1, BVector v2)
     {
         N = (v1 - v0).Cross(v2 - v0).Normalized();
         D = -N.Dot(v0);
     }
+
+    /// <summary>C++ unary <c>operator-</c>: the same plane facing the other way.</summary>
+    public static BPlane operator -(BPlane p) => new(-p.N, -p.D);
 
     public float TIntersect(BLine q) => -Distance(q.O) / N.Dot(q.D);
 

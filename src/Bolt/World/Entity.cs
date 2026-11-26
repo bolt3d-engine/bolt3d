@@ -32,12 +32,18 @@ public abstract class Entity
     int _invalid = InvalidLocal | InvalidWorld;
     BTransform _localTform, _worldTform;
 
+    // object.cpp capture(): the local transform at the last World.Capture, for render tweening
+    bool _captured;
+    BVector _captPos, _captScale;
+    BQuat _captRot;
+
     /// <summary>A new entity of <paramref name="world"/> (entity.cpp <c>Entity()</c>). It joins the world only when
     /// the creator calls <see cref="AttachTo"/> after construction, so a derived constructor that throws leaves
     /// nothing behind.</summary>
     private protected Entity(World world)
     {
         World = world;
+        CreationIndex = world.NextCreationIndex++;
     }
 
     /// <summary>A new entity copying <paramref name="source"/>'s own state, not its children
@@ -52,6 +58,9 @@ public abstract class Entity
         _localScale = source._localScale;
         _localRot = source._localRot;
     }
+
+    /// <summary>Increases with every entity created (copies included); orders entities Blitz3D leaves unordered.</summary>
+    internal long CreationIndex { get; }
 
     /// <summary>The world this entity belongs to (also readable after <see cref="Free"/>).</summary>
     public World World { get; }
@@ -156,6 +165,15 @@ public abstract class Entity
     }
 
     List<Entity> Siblings => _parent?._children ?? World.Roots;
+
+    /// <summary>entity.cpp <c>enumVisible</c>: this entity and its descendants in tree order, skipping hidden
+    /// subtrees.</summary>
+    internal void CollectVisible(List<Entity> into)
+    {
+        if (Hidden) return;
+        into.Add(this);
+        foreach (var child in _children) child.CollectVisible(into);
+    }
 
     internal IEnumerable<Entity> SelfAndDescendants()
     {
@@ -437,11 +455,46 @@ public abstract class Entity
         return WrapDelta(y - x);
     }
 
+    /// <summary>Blitz3D's <c>VectorYaw</c>: the yaw in degrees of a vector (0 along +Z, positive towards -X).</summary>
+    public static float VectorYaw(Vector3 vector) => BVector.FromNumerics(vector).Yaw() * BGeom.RadToDeg;
+
+    /// <summary>Blitz3D's <c>VectorPitch</c>: the pitch in degrees of a vector (positive downwards).</summary>
+    public static float VectorPitch(Vector3 vector) => BVector.FromNumerics(vector).Pitch() * BGeom.RadToDeg;
+
     static float WrapDelta(float d)
     {
         if (d < -BGeom.Pi) d += BGeom.TwoPi;
         else if (d >= BGeom.Pi) d -= BGeom.TwoPi;
         return d * BGeom.RadToDeg;
+    }
+
+    // ------------------------------------------------------------------ capture and tween (object.cpp)
+
+    /// <summary>object.cpp <c>capture</c>: remembers the local position, scale and rotation for render
+    /// tweening.</summary>
+    internal virtual void Capture()
+    {
+        _captPos = _localPos;
+        _captScale = _localScale;
+        _captRot = _localRot;
+        _captured = true;
+    }
+
+    /// <summary>Whether <see cref="Capture"/> has been called (a copy starts uncaptured).</summary>
+    internal bool IsCaptured => _captured;
+
+    /// <summary>object.cpp <c>beginRender</c>'s <c>tween_tform</c>: the local transform interpolated from the
+    /// captured one (position and scale linearly, rotation by slerp). Only meaningful when captured.</summary>
+    internal BTransform TweenedLocalTform(float tween)
+    {
+        var pos = (_localPos - _captPos) * tween + _captPos;
+        var scl = (_localScale - _captScale) * tween + _captScale;
+        var rot = _captRot.SlerpTo(_localRot, tween);
+        var m = new BMatrix(rot);
+        m.I *= scl.X;
+        m.J *= scl.Y;
+        m.K *= scl.Z;
+        return new BTransform(m, pos);
     }
 
     // ------------------------------------------------------------------ entity.cpp
