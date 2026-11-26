@@ -776,6 +776,78 @@ public class CollideLoopTests
         AssertPrinted(T1Printed, p.Output);
     }
 
+    [Fact]
+    public void S14_box_method_with_response_3_and_a_nearer_sphere_or_box_hit_found_after_a_polygon_hit()
+    {
+        var p = new Probe();
+        p.Reg(p.Boxy(0, 0, 0, 12), "b1");
+        var b2 = p.Reg(p.Boxy(10, 0, 0, 12), "b2");
+        b2.SetRotation(0, 30, 0);
+        var r1 = p.Reg(p.Ball(-3, 0, 0.5f, 1, 0.5f), "r1");
+        var r2 = p.Reg(p.Ball(10, 3, -1, 1, 0.5f), "r2");
+        var r3 = p.Reg(p.Ball(7, 0, -1, 1, 0.5f), "r3");
+        p.W.Collisions(1, 12, 3, 3);
+        r1.Translate(3, 0, 1);
+        r2.Translate(1, -2, 0.5f);
+        r3.Translate(3, 0, 2);
+        p.U("box slide xz");
+        r2.Translate(1, -1, 1);
+        p.U("box slide xz again");
+        // the C++ keeps one Collision per pass: the sphere and box tests do not reset its surface and triangle, so the
+        // nearer sphere/box hit found after the wall keeps the wall's surface (printed -1: not the pivot's) and index 0
+        p.Reg(p.Wall(100, 0, 5, 11), "w");
+        p.Reg(p.Ball(100, 0, 3, 13, 1), "s");
+        p.Reg(p.Wall(200, 0, 5, 11), "w2");
+        p.Reg(p.Boxy(200, 0, 3, 12), "bx");
+        var q = p.Reg(p.Ball(100, 0, 0, 2, 0.5f), "q");
+        var q2 = p.Reg(p.Ball(200, 0, 0, 2, 0.5f), "q2");
+        p.W.Collisions(2, 11, 2, 1);
+        p.W.Collisions(2, 13, 1, 1);
+        p.W.Collisions(2, 12, 3, 1);
+        q.Translate(0, 0, 6);
+        q2.Translate(0, 0, 6);
+        p.U("polygon then nearer sphere/box");
+        AssertPrinted(S14Printed, p.Output);
+    }
+
+    [Fact]
+    public void S15_squeezed_between_a_floor_and_a_ceiling_goes_back_to_where_it_started()
+    {
+        var p = new Probe();
+        Model Flat(float x, float y, bool up)
+        {
+            var m = up ? p.Mesh(x, y, 0, 11, [-20, 0, -20, -20, 0, 40, 40, 0, -20])
+                       : p.Mesh(x, y, 0, 11, [-20, 0, -20, 40, 0, -20, -20, 0, 40]);
+            return m;
+        }
+        p.Reg(Flat(0, 0, true), "f1");
+        p.Reg(Flat(0, 2.0005f, false), "c1");
+        p.Reg(Flat(100, 0, true), "f2");
+        p.Reg(Flat(100, 2.01f, false), "c2");
+        var a = p.Reg(p.Ball(0, 0.9995f, 0, 1, 1), "a");
+        var b = p.Reg(p.Ball(100, 0.9995f, 0, 1, 1), "b");
+        p.W.Collisions(1, 11, 2, 2);
+        a.Translate(1, -0.1f, 0);
+        b.Translate(1, -0.1f, 0);
+        p.U("squeeze");
+        AssertPrinted(S15Printed, p.Output);
+    }
+
+    [Fact]
+    public void Enumerating_the_collision_list_across_an_update_throws()
+    {
+        var p = new Probe();
+        p.Ball(0, 0, 3, 10, 1);
+        var e = p.Ball(0, 0, 0, 1, 1);
+        p.W.Collisions(1, 10, 1, 1);
+        e.Translate(0, 0, 2);
+        p.W.Update();
+        Assert.Single(e.Collisions);
+        var en = e.Collisions.GetEnumerator();
+        p.W.Update();   // clears the list at e's turn
+        Assert.Throws<InvalidOperationException>(() => en.MoveNext());
+    }
+
     // ---------------------------------------------------------------- engine contract
 
     [Fact]

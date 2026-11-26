@@ -1442,4 +1442,112 @@ bcorner 11.2893 1.28925 1.28925 1
 bedge 11.3543 1.35426 0.3 1
   11.0 1.0 0.3 0.707107 0.707107 0.0 0.323223 box 0 65535
 """;
+
+    public const string S14Program = """
+; s14: box method with response 3; a polygon hit found first, then a nearer sphere / box hit in the same pass
+b1=Boxy(0,0,0,12) : Reg(b1,"b1")
+b2=Boxy(10,0,0,12) : RotateEntity b2,0,30,0 : Reg(b2,"b2")
+r1=Ball(-3,0,0.5,1,0.5) : Reg(r1,"r1")
+r2=Ball(10,3,-1,1,0.5) : Reg(r2,"r2")
+r3=Ball(7,0,-1,1,0.5) : Reg(r3,"r3")
+Collisions 1,12,3,3
+TranslateEntity r1,3,0,1
+TranslateEntity r2,1,-2,0.5
+TranslateEntity r3,3,0,2
+U("box slide xz")
+TranslateEntity r2,1,-1,1
+U("box slide xz again")
+; polygon first (rule 1), nearer sphere (rule 2) and nearer box (rule 3) found after it
+w=Wall(100,0,5,11) : Reg(w,"w")
+s=Ball(100,0,3,13,1) : Reg(s,"s")
+w2=Wall(200,0,5,11) : Reg(w2,"w2")
+bx=Boxy(200,0,3,12) : Reg(bx,"bx")
+q=Ball(100,0,0,2,0.5) : Reg(q,"q")
+q2=Ball(200,0,0,2,0.5) : Reg(q2,"q2")
+Collisions 2,11,2,1
+Collisions 2,13,1,1
+Collisions 2,12,3,1
+TranslateEntity q,0,0,6
+TranslateEntity q2,0,0,6
+U("polygon then nearer sphere/box")
+""";
+
+    public const string S14Printed = """
+-- box slide xz
+b1 0.0 0.0 0.0 1
+  -1.0 0.0 1.0 -1.0 0.0 0.0 0.5 r1 0 65535
+b2 10.0 0.0 0.0 2
+  10.75 1.0 -0.625 0.0 1.0 0.0 0.75 r2 0 65535
+  8.76546 0.0 0.138295 -0.866025 0.0 -0.5 0.444147 r3 0 65535
+r1 -1.501 0.0 1.5 1
+  -1.0 0.0 1.0 -1.0 0.0 0.0 0.5 b1 0 65535
+r2 11.0 1.501 -0.5 1
+  10.75 1.0 -0.625 0.0 1.0 0.0 0.75 b2 0 65535
+r3 8.26708 0.0 -5.00083e-004 1
+  8.76546 0.0 0.138295 -0.866025 0.0 -0.5 0.444147 b2 0 65535
+-- box slide xz again
+b1 0.0 0.0 0.0 0
+b2 10.0 0.0 0.0 1
+  11.001 1.0 -0.499 0.0 1.0 0.0 0.00100005 r2 0 65535
+r1 -1.501 0.0 1.5 0
+r2 12.0 1.501 0.5 1
+  11.001 1.0 -0.499 0.0 1.0 0.0 0.00100005 b2 0 65535
+r3 8.26708 0.0 -5.00083e-004 0
+-- polygon then nearer sphere/box
+b1 0.0 0.0 0.0 0
+b2 10.0 0.0 0.0 0
+r1 -1.501 0.0 1.5 0
+r2 12.0 1.501 0.5 0
+r3 8.26708 0.0 -5.00083e-004 0
+w 100.0 0.0 5.0 0
+s 100.0 0.0 3.0 1
+  100.0 0.0 2.0 0.0 0.0 -1.0 0.25 q -1 0
+w2 200.0 0.0 5.0 0
+bx 200.0 0.0 3.0 1
+  200.0 0.0 2.0 0.0 0.0 -1.0 0.25 q2 -1 0
+q 100.0 0.0 1.499 1
+  100.0 0.0 2.0 0.0 0.0 -1.0 0.25 s -1 0
+q2 200.0 0.0 1.499 1
+  200.0 0.0 2.0 0.0 0.0 -1.0 0.25 bx -1 0
+""";
+
+    public const string S15Program = """
+; s15: squeezed between a floor and a ceiling (the "squished" branch), and a wider gap for contrast
+Function Floor(x#,y#,t)
+	m=CreateMesh() : s=CreateSurface(m)
+	Tri(s,-20,0,-20, -20,0,40, 40,0,-20)
+	PositionEntity m,x,y,0 : EntityType m,t
+	Return m
+End Function
+Function Ceiling(x#,y#,t)
+	m=CreateMesh() : s=CreateSurface(m)
+	Tri(s,-20,0,-20, 40,0,-20, -20,0,40)
+	PositionEntity m,x,y,0 : EntityType m,t
+	Return m
+End Function
+f1=Floor(0,0,11) : Reg(f1,"f1") : c1=Ceiling(0,2.0005,11) : Reg(c1,"c1")
+f2=Floor(100,0,11) : Reg(f2,"f2") : c2=Ceiling(100,2.01,11) : Reg(c2,"c2")
+a=Ball(0,0.9995,0,1,1) : Reg(a,"a")
+b=Ball(100,0.9995,0,1,1) : Reg(b,"b")
+Collisions 1,11,2,2
+TranslateEntity a,1,-0.1,0
+TranslateEntity b,1,-0.1,0
+U("squeeze")
+""";
+
+    public const string S15Printed = """
+-- squeeze
+f1 0.0 0.0 0.0 1
+  -0.00500023 0.0 0.0 0.0 1.0 0.0 -0.00500023 a -1 0
+c1 0.0 2.0005 0.0 1
+  0.666627 2.0005 0.0 0.0 -1.0 0.0 0.666627 a -1 0
+f2 100.0 0.0 0.0 1
+  99.995 0.0 0.0 0.0 1.0 0.0 -0.00500023 b -1 0
+c2 100.0 2.01 0.0 0
+a 0.0 0.9995 0.0 2
+  -0.00500023 0.0 0.0 0.0 1.0 0.0 -0.00500023 f1 1 0
+  0.666627 2.0005 0.0 0.0 -1.0 0.0 0.666627 c1 1 0
+b 101.0 1.001 0.0 1
+  99.995 0.0 0.0 0.0 1.0 0.0 -0.00500023 f2 1 0
+""";
 }

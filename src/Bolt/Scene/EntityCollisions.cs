@@ -123,7 +123,12 @@ public abstract partial class Entity
     /// live view: the list is emptied at the start of the entity's own turn in an update (so a destination updated
     /// after the source loses records the source gave it in that update; a hidden entity, which has no turn, keeps
     /// its records), and by <see cref="Reset"/>, showing, copying and re-parenting without keeping the global
-    /// transform.</summary>
+    /// transform. Being live, it changes during <see cref="World.Update"/>: enumerating it across an update that
+    /// changes it throws <see cref="InvalidOperationException"/>; copy it first to keep it.</summary>
+    /// <remarks>A hidden entity keeps its own last records unchanged until it is shown and updated again. Real
+    /// Blitz3D differs here by accident: its records are pooled and recycled by later updates, so a hidden entity's
+    /// <c>CollisionX…</c> read after another update shows some other collision's data. Bolt does not imitate
+    /// that.</remarks>
     public IReadOnlyList<CollisionInfo> Collisions
     {
         get { ThrowIfFreed(); return _collisionsView ??= _collisions.AsReadOnly(); }

@@ -14,7 +14,9 @@ namespace Bolt.Scene.Collision;
 /// <para>The 1.98 binary evaluates comparisons on the x87, where a strict comparison with a NaN operand counts as
 /// true (see <see cref="BGeom.LessX87"/>). The comparisons marked <c>// x87 (probe …)</c> were settled against real
 /// Blitz3D with the programs of tests/Bolt.Tests/Scene/Collision/CollideLoopOracle.cs: a zero-area triangle, a NaN
-/// move, a NaN radius and radius 0 against radius 0 all collide with nothing there. Those marked <c>// x87?</c> are
+/// move, a NaN radius and radius 0 against radius 0 all collide with nothing there. Those marked <c>// x87: consistent
+/// with the measured rule</c> are the remaining "farther than the nearest hit so far" tests, switched to the same rule
+/// although no probe reaches them with a NaN (an earlier check rejects it first). Those marked <c>// x87?</c> are
 /// plain IEEE comparisons whose NaN case no probe could reach on its own (the settled ones reject NaN first).</para>
 /// </remarks>
 internal struct HitResult
@@ -53,7 +55,7 @@ internal struct HitResult
     {
         //	if( t<0 || t>time ) return false;
 
-        if (BGeom.LessX87(Time, t)) return false;   // x87 (probes x1: a zero-area triangle; x2 nanW: a NaN move)
+        if (BGeom.LessX87(Time, t)) return false;   // x87: consistent with the measured rule; not isolated by a probe
         var p = new BPlane(line * t, n);
         if (p.N.Dot(line.D) >= 0) return false;   // x87?
         if (BGeom.LessX87(p.Distance(line.O), -Epsilon)) return false;   // x87 (probe x2 r0S0: radius 0 against radius 0, NaN normal)
@@ -82,7 +84,7 @@ internal struct HitResult
 
         var t = t1 < t2 ? t1 : t2;   // x87?
 
-        if (BGeom.LessX87(Time, t)) return false;   // x87 (probes x2 nanS, x3 rS)
+        if (BGeom.LessX87(Time, t)) return false;   // x87: consistent with the measured rule; not isolated by a probe
 
         return Update(line, t, (l * t).Normalized());
     }
@@ -107,7 +109,7 @@ internal struct HitResult
         t1 = (-b + MathF.Sqrt(d)) / (2 * a);
         t2 = (-b - MathF.Sqrt(d)) / (2 * a);
         t = t1 < t2 ? t1 : t2;   // x87?
-        if (t > currColl.Time) return false;   // x87? intersects too far away
+        if (BGeom.LessX87(currColl.Time, t)) return false;   // x87: consistent with the measured rule; not isolated by a probe (intersects too far away)
         BVector i = l * t, p = default;
         if (i.Y > v0.Distance(v1)) return false;   // x87? intersection above cylinder
         if (i.Y >= 0)   // x87?
@@ -126,7 +128,7 @@ internal struct HitResult
             t1 = (-b + MathF.Sqrt(d)) / (2 * a);
             t2 = (-b - MathF.Sqrt(d)) / (2 * a);
             t = t1 < t2 ? t1 : t2;   // x87?
-            if (t > currColl.Time) return false;   // x87?
+            if (BGeom.LessX87(currColl.Time, t)) return false;   // x87: consistent with the measured rule; not isolated by a probe
             i = l * t;
         }
 

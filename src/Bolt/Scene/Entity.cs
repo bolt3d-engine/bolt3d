@@ -625,8 +625,10 @@ public abstract partial class Entity
     /// <summary>Runs <see cref="HitTest"/> (for collisions and picking).</summary>
     internal bool TestHit(in HitQuery query, ref HitResult result)
     {
-        // default(HitResult) has time 0 and rejects every hit: start from new HitResult() / HitResult.None
-        Debug.Assert(result.Index != 0 || result.Surface is not null, "HitResult not initialized; use new HitResult().");
+        // default(HitResult) has time 0 and rejects every hit: start from new HitResult() / HitResult.None. Only that
+        // is caught: a real hit never has a zero normal, but triangle 0 with no surface is a valid hit (terrain, planes).
+        Debug.Assert(result.Time != 0 || result.Normal.X != 0 || result.Normal.Y != 0 || result.Normal.Z != 0,
+            "HitResult not initialized; use new HitResult().");
         return HitTest(in query, ref result);
     }
 
