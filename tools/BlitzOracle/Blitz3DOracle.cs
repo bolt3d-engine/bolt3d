@@ -40,6 +40,10 @@ public static partial class Blitz3DOracle
     /// <summary>Runs the program on real Blitz3D and returns what it printed, with "\n" line ends.
     /// Output is appended file by file as the program runs, so a program that crashes or is killed still yields what it printed before
     /// (it is included in the message of the exception).
+    /// Before anything runs, refuses (throws <see cref="OracleException"/>, process id 0) a program in which a <c>Graphics</c> or
+    /// <c>Graphics3D</c> call, in it or in any file it includes, does not have literal arguments with mode 2 and w ≤ 640, h ≤ 480
+    /// (any literal depth), or which includes a file that is not among <paramref name="files"/>: anything else could go fullscreen
+    /// and change the desktop resolution. A program with no such call draws on the default 400x300 window.
     /// Throws <see cref="OracleException"/> with the compiler's message on a compile error, when blitzcc fails otherwise,
     /// when a runtime error dialog appears, and on a timeout (after killing the process tree).</summary>
     /// <param name="drawText">Also draw Print, Write and Input text in Blitz3D's window as Blitz3D would (the text still goes
@@ -57,12 +61,45 @@ public static partial class Blitz3DOracle
     /// kills that process and its descendants, never others by name or window title. When the run fails, the exception
     /// carries the same id in <see cref="OracleException.ProcessId"/>.</summary>
     public static OracleResult RunWithProcessId(string source, string input = "", int timeoutMs = 20000, bool drawText = false,
+        string? files = null, string folder = "") =>
+        RunAndCollect(source, input, timeoutMs, drawText, files, folder, picture: false).Result;
+
+    /// <summary>Picture mode: runs the program on real Blitz3D and returns the picture it drew, as the bytes of the BMP file
+    /// Blitz3D's <c>SaveBuffer(BackBuffer(), …)</c> writes when the program ends (at a plain <c>End</c> statement or at the end
+    /// of its main program). Options are as for <see cref="Run"/>.
+    /// Before anything runs, refuses (throws <see cref="OracleException"/>) a program in which a <c>Graphics</c> or
+    /// <c>Graphics3D</c> call, in it or in any file it includes, does not have the literal arguments <c>w,h,0,2</c> with
+    /// w ≤ 640 and h ≤ 480, or which includes a file that is not among <paramref name="files"/>: anything else could go
+    /// fullscreen and change the desktop resolution. A program with no such call draws on the default 400x300 window.
+    /// Also throws when the program ends without saving a picture (it ended in an included file, or through a runtime error).</summary>
+    public static byte[] RunPicture(string source, string input = "", int timeoutMs = 20000, bool drawText = false,
         string? files = null, string folder = "")
+    {
+        return RunAndCollect(source, input, timeoutMs, drawText, files, folder, picture: true).Picture!;
+    }
+
+    static string RefusalMessage(bool picture, string reason) =>
+        $"refused to run{(picture ? " in picture mode" : "")} on real Blitz3D: {reason}";
+
+    static void CheckFolders(string? files, string folder)
     {
         if (files is not null && !Directory.Exists(files))
             throw new OracleException($"the folder of files to copy does not exist: {files}");
         if (Path.IsPathRooted(folder) || folder.Split('/', '\\').Contains(".."))
             throw new OracleException($"the program's folder must be relative to the run's directory and stay inside it: {folder}");
+    }
+
+    const string PictureFile = "oracle-picture.bmp";
+
+    /// <summary>What one run produced: the printed output with the process id, and the picture in picture mode.</summary>
+    readonly record struct Outcome(OracleResult Result, byte[]? Picture);
+
+    static Outcome RunAndCollect(string source, string input, int timeoutMs, bool drawText,
+        string? files, string folder, bool picture)
+    {
+        CheckFolders(files, folder);
+        if (GraphicsCheck.Refusal(source, files, folder, anyDepth: !picture) is { } reason)
+            throw new OracleException(RefusalMessage(picture, reason));
         var compiler = CompilerPath ?? throw new OracleException("Blitz3D is not available: set BOLT_BLITZ3D or put it in Original/Blitz3D");
         // Two blitzcc runs at the same time corrupt each other (they share scratch files), so runs take turns, across processes too.
         using var turn = new Mutex(false, "Bolt.Blitz3DOracle");
@@ -76,13 +113,15 @@ public static partial class Blitz3DOracle
         {
             SweepStaleDirectories();
             DirectoryInfo? dir = null;
-            OracleResult? result = null;
+            Outcome? outcome = null;
             OracleException? failure = null;
             try
             {
                 dir = Directory.CreateTempSubdirectory("bolt-oracle-");
                 if (files is not null) CopyFolder(new DirectoryInfo(files), dir);
-                result = RunIn(compiler, dir.CreateSubdirectory(folder.Length == 0 ? "." : folder), source, input, timeoutMs, drawText);
+                var picturePath = picture ? Path.Combine(dir.FullName, PictureFile) : null;
+                outcome = RunIn(compiler, dir, dir.CreateSubdirectory(folder.Length == 0 ? "." : folder), source, input, timeoutMs, drawText,
+                    picturePath, folder, picture);
             }
             catch (OracleException e)
             {
@@ -97,8 +136,8 @@ public static partial class Blitz3DOracle
             if (failure is not null)
                 throw leftover is null ? failure : new OracleException($"{failure.Message}\n{leftover}", failure.ProcessId);
             if (leftover is not null)
-                throw new OracleException(leftover, result!.ProcessId);
-            return result!;
+                throw new OracleException(leftover, outcome!.Value.Result.ProcessId);
+            return outcome!.Value;
         }
         finally
         {
@@ -106,10 +145,17 @@ public static partial class Blitz3DOracle
         }
     }
 
-    static OracleResult RunIn(string compiler, DirectoryInfo dir, string source, string input, int timeoutMs, bool drawText)
+    static Outcome RunIn(string compiler, DirectoryInfo root, DirectoryInfo dir, string source, string input, int timeoutMs,
+        bool drawText, string? picturePath, string folder, bool picture)
     {
-        File.WriteAllBytes(Path.Combine(dir.FullName, "program.bb"), Encoding.Latin1.GetBytes(OracleSource.Rewrite(source, drawText)));
+        File.WriteAllBytes(Path.Combine(dir.FullName, "program.bb"),
+            Encoding.Latin1.GetBytes(OracleSource.Rewrite(source, drawText, picturePath)));
         File.WriteAllBytes(Path.Combine(dir.FullName, OracleSource.InputFile), Encoding.Latin1.GetBytes(input));
+        // The first check read the includes from the supplied files; the run's directory now also holds the files the tool wrote
+        // (the program, the input file), so check once more what blitzcc will really compile: that directory, as written.
+        var written = File.ReadAllText(Path.Combine(dir.FullName, "program.bb"), Encoding.Latin1);
+        if (GraphicsCheck.Refusal(written, root.FullName, folder, anyDepth: !picture) is { } reason)
+            throw new OracleException(RefusalMessage(picture, reason));
         var (stdout, exitCode, processId) = Execute(compiler, dir.FullName, timeoutMs);
 
         if (CompileErrorLine().Match(stdout) is { Success: true } error)
@@ -118,7 +164,13 @@ public static partial class Blitz3DOracle
             throw new OracleException($"blitzcc failed with exit code {exitCode}:\n{stdout.TrimEnd()}", processId);
         if (File.Exists(Path.Combine(dir.FullName, OracleSource.InputExhaustedFile)))
             throw new OracleException("the program asked for more input than was supplied; output so far:\n" + Output(dir.FullName), processId);
-        return new OracleResult(Output(dir.FullName), processId);
+        var result = new OracleResult(Output(dir.FullName), processId);
+        if (picturePath is null)
+            return new Outcome(result, null);
+        if (!File.Exists(picturePath))
+            throw new OracleException("the program ended without saving a picture (picture mode saves it at a plain End of the " +
+                "program or at the end of its main program, not at an End in an included file); output so far:\n" + result.Output, processId);
+        return new Outcome(result, File.ReadAllBytes(picturePath));
     }
 
     /// <summary>Copies the files and subfolders of <paramref name="from"/> into <paramref name="to"/>.</summary>

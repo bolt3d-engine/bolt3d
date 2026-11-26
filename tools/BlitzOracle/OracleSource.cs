@@ -49,10 +49,25 @@ static class OracleSource
     /// Line numbers do not change, so compiler messages still point at the original lines. With
     /// <paramref name="drawText"/> the replacements also call the real Print and Write (the definitions come after the
     /// renaming, so their own Print and Write are Blitz's), so the text shows in the window as it would.</summary>
-    public static string Rewrite(string source, bool drawText = false)
+    /// <param name="picturePath">When not null (picture mode), every plain <c>End</c> statement of the program, and the end of
+    /// its main program, first saves the back buffer as a BMP at this absolute path and then ends. In windowed modes
+    /// Blitz3D's front and back buffers are one surface, so this is the picture the window shows, for 2D and 3D alike.</param>
+    public static string Rewrite(string source, bool drawText = false, string? picturePath = null)
     {
-        var renamed = Rename(source);
+        var renamed = Rename(source, renameEnd: picturePath is not null);
         var definitions = drawText ? DrawingDefinitions : Definitions;
+        if (picturePath is not null)
+        {
+            renamed = renamed.Length == 0 || renamed[^1] == '\n' ? renamed : renamed + "\n";
+            renamed += $"{Prefix}end\n";
+            definitions += $"""
+                Function {Prefix}end()
+                	SaveBuffer BackBuffer(), "{picturePath}"
+                	End
+                End Function
+
+                """;
+        }
         return renamed.Length == 0 || renamed[^1] == '\n' ? renamed + definitions : renamed + "\n" + definitions;
     }
 
@@ -63,8 +78,10 @@ static class OracleSource
                 "o_r4c1e_emit o_r4c1e_prompt$ + o_r4c1e_line$ + Chr$(10) : Print o_r4c1e_prompt$ + o_r4c1e_line$"),
         @"o_r4c1e_emit o_r4c1e_s\$(?=\r?\n)", "o_r4c1e_emit o_r4c1e_s$$ : Write o_r4c1e_s$$");
 
-    /// <summary>Renames the words Print, Write and Input (any case, whole identifiers) outside strings and comments.</summary>
-    internal static string Rename(string source)
+    /// <summary>Renames the words Print, Write and Input (any case, whole identifiers) outside strings and comments; with
+    /// <paramref name="renameEnd"/> also every End that is a statement of its own (not End If, End Function, End Type or
+    /// End Select, which Blitz3D's toker reads as one token only when exactly one space separates the words).</summary>
+    internal static string Rename(string source, bool renameEnd = false)
     {
         var sb = new StringBuilder(source.Length + 64);
         var i = 0;
@@ -100,6 +117,8 @@ static class OracleSource
                     || word.Equals("Write", StringComparison.OrdinalIgnoreCase)
                     || word.Equals("Input", StringComparison.OrdinalIgnoreCase))
                     sb.Append(Prefix).Append(word.ToString().ToLowerInvariant());
+                else if (renameEnd && word.Equals("End", StringComparison.OrdinalIgnoreCase) && !EndsABlock(source, end))
+                    sb.Append(Prefix).Append("end");
                 else
                     sb.Append(word);
                 i = end;
@@ -111,5 +130,19 @@ static class OracleSource
             }
         }
         return sb.ToString();
+    }
+
+    /// <summary>Whether the End word that stops at <paramref name="after"/> is followed by exactly one space and the word If,
+    /// Function, Type or Select (Blitz3D's toker joins those into one token).</summary>
+    static bool EndsABlock(string source, int after)
+    {
+        if (after + 1 >= source.Length || source[after] != ' ' || !char.IsAsciiLetter(source[after + 1]))
+            return false;
+        var end = after + 1;
+        while (end < source.Length && (char.IsAsciiLetterOrDigit(source[end]) || source[end] == '_'))
+            end++;
+        var next = source.AsSpan(after + 1, end - after - 1);
+        return next.Equals("If", StringComparison.OrdinalIgnoreCase) || next.Equals("Function", StringComparison.OrdinalIgnoreCase)
+            || next.Equals("Type", StringComparison.OrdinalIgnoreCase) || next.Equals("Select", StringComparison.OrdinalIgnoreCase);
     }
 }
