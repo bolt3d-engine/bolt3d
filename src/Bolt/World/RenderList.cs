@@ -57,6 +57,7 @@ internal sealed class RenderListBuilder
     readonly float _tween;
     readonly Dictionary<Entity, BTransform> _renderTforms = [];
     readonly Dictionary<Model, float> _tweenedAlpha = [];
+    readonly CombinedBrush _combined = new();
 
     RenderListBuilder(float tween) => _tween = tween;
 
@@ -213,7 +214,8 @@ internal sealed class RenderListBuilder
         foreach (var surface in mesh.Surfaces)
         {
             if (surface.VertexCount == 0 || surface.TriangleCount == 0) continue;
-            var blend = surface.BrushState.CombinedBlend(entityBrush, alpha);
+            surface.BrushState.Combine(entityBrush, alpha, _combined);
+            var blend = _combined.Blend;
             if (blend == MaterialBlend.Replace)
                 items.Add(new DrawItem(model, surface, opaqueDepth, false, alpha, blend, matrix));
             else

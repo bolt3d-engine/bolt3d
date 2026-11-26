@@ -1,0 +1,277 @@
+using System.Buffers;
+using System.Numerics;
+
+namespace Bolt.World;
+
+/// <summary>
+/// Draws a <see cref="World"/>'s render list (<see cref="World.BuildRenderList"/>) with the mesh layer: one engine
+/// <see cref="Mesh"/> per surface, one <see cref="Frame.DrawMesh"/> per draw item, in the list's order. The world
+/// keeps one renderer, made on its first <see cref="World.Render"/>, and reuses its material, camera, lights and
+/// antialiasing target from render to render.
+/// </summary>
+internal sealed class WorldRenderer
+{
+    /// <summary>The effects the mesh layer knows (Blitz3D's <c>EntityFX</c> 1..32); other bits are dropped.</summary>
+    const MaterialEffects KnownEffects = MaterialEffects.FullBright | MaterialEffects.VertexColor |
+        MaterialEffects.FlatShaded | MaterialEffects.NoFog | MaterialEffects.TwoSided | MaterialEffects.VertexAlpha;
+
+    /// <summary>Samples of the antialiasing target (clamped by the engine to what the GPU has).</summary>
+    const int AntialiasSamples = 4;
+
+    readonly World _world;
+    readonly CombinedBrush _combined = new();
+    readonly Material _material = new();
+    readonly TextureLayer?[] _layers = new TextureLayer?[Material.MaxLayers];
+    readonly Camera _camera = new();
+    readonly SceneSettings _scene = new();
+    readonly List<Light> _lights = [];
+    RenderTarget? _antialiasTarget;
+
+    public WorldRenderer(World world) => _world = world;
+
+    /// <summary>Triangles drawn by the last <see cref="Render"/> (Blitz3D's <c>TrisRendered</c>: each drawn
+    /// surface's triangle count).</summary>
+    public int TrianglesRendered { get; private set; }
+
+    /// <summary>world.cpp <c>render</c>: every camera of the list in order, each cleared as its switches say, then
+    /// its items. The frame's target, viewport, scissor and blend are as they were afterwards.</summary>
+    public void Render(Frame frame, float tween)
+    {
+        TrianglesRendered = 0;
+        int width = frame.Width, height = frame.Height;
+        var list = _world.BuildRenderList(tween, width, height);
+        if (list.IsEmpty || width <= 0 || height <= 0) return;
+        PrepareScene(list);
+
+        var target = frame.Target;
+        var viewport = frame.Viewport;
+        var scissor = frame.Scissor;
+        var blend = frame.Blend;
+        try
+        {
+            foreach (var pass in list.Cameras) RenderPass(frame, pass, width, height);
+        }
+        finally
+        {
+            if (frame.Target != target) frame.SetTarget(target);
+            frame.Viewport = viewport;
+            frame.Scissor = scissor;
+            frame.Blend = blend;
+        }
+    }
+
+    /// <summary>Ambient, lighting mode, wireframe and the first <see cref="World.MaxLights"/> lights of the list
+    /// (gxScene takes the first 8; the Blitz layer sets 8 in compatibility mode).</summary>
+    void PrepareScene(RenderList list)
+    {
+        _scene.Ambient = Truncated(_world.Ambient);
+        _scene.Lighting = _world.Lighting;
+        _scene.Wireframe = _world.Wireframe;
+        var count = Math.Clamp(_world.MaxLights, 0, list.Lights.Count);
+        _scene.MaxLights = count;
+        _scene.Lights.Clear();
+        for (var i = 0; i < count; i++)
+        {
+            if (_lights.Count == i) _lights.Add(new Light());
+            var light = _lights[i];
+            var (entity, t) = list.Lights[i];
+            light.Kind = entity.Kind;
+            light.Position = t.Translation;
+            light.Direction = new Vector3(t.M31, t.M32, t.M33);   // the entity's +Z axis
+            light.Color = Rounded(entity.Color);
+            light.Range = entity.Range;
+            light.InnerConeDegrees = entity.InnerConeDegrees;
+            light.OuterConeDegrees = entity.OuterConeDegrees;
+            _scene.Lights.Add(light);
+        }
+    }
+
+    /// <summary>One camera (camera.cpp <c>beginRenderFrame</c>, world.cpp <c>render(Camera*)</c>). Only the part of
+    /// the viewport on the target is cleared; a viewport wholly off the target is skipped.</summary>
+    void RenderPass(Frame frame, CameraPass pass, int width, int height)
+    {
+        var cam = pass.Camera;
+        var vp = cam.Viewport;
+        int left = Math.Max(0, (int)vp.X), top = Math.Max(0, (int)vp.Y);
+        int right = (int)Math.Min(width, (long)vp.X + (long)vp.Width), bottom = (int)Math.Min(height, (long)vp.Y + (long)vp.Height);
+        if (right <= left || bottom <= top) return;
+        var visible = new Rect(left, top, right - left, bottom - top);
+        PrepareCamera(pass);
+
+        var destination = frame.Target;
+        // Seeding the antialiasing target needs the destination's pixels as a texture: the window has none, and a
+        // multisampled target cannot be sampled. A camera that keeps the colour there is drawn without antialiasing.
+        var seed = !cam.ClearColorEnabled;
+        var antialias = _world.Antialias && destination is not { Samples: > 1 } && !(seed && destination == null);
+        if (!antialias)
+        {
+            Clear(frame, visible, cam, depth: cam.ClearDepthEnabled);
+            DrawItems(frame, pass);
+            return;
+        }
+
+        var ms = AntialiasTarget(width, height);
+        frame.SetTarget(ms);
+        if (seed)
+        {
+            frame.Scissor = null;
+            frame.Blend = BlendMode.None;
+            frame.DrawTexture(destination!.Texture, visible, visible);
+        }
+        // The multisampled target's depth cannot be seeded: it always starts cleared.
+        Clear(frame, visible, cam, depth: true);
+        DrawItems(frame, pass);
+        frame.SetTarget(destination);
+        frame.Blit(ms, visible, destination, visible);
+    }
+
+    static void Clear(Frame frame, Rect visible, CameraEntity cam, bool depth)
+    {
+        frame.Viewport = visible;
+        if (cam.ClearColorEnabled) frame.ClearColor(Truncated(cam.ClearColor));   // alpha 1, as gxScene::clear
+        if (depth) frame.ClearDepth();
+    }
+
+    void DrawItems(Frame frame, CameraPass pass)
+    {
+        foreach (var item in pass.Items)
+        {
+            PrepareMaterial(item);
+            frame.DrawMesh(GpuMeshOf(item.Surface), _material, item.Transform, _camera, _scene, item.Depth);
+            TrianglesRendered += item.Surface.TriangleCount;
+        }
+    }
+
+    void PrepareCamera(CameraPass pass)
+    {
+        var cam = pass.Camera;
+        _camera.View = Matrix4x4.Invert(pass.Transform, out var view) ? view : Matrix4x4.Identity;
+        // CameraProjMode: values other than 2 project as perspective (None never reaches the list)
+        _camera.Projection = cam.ProjectionMode == CameraProjection.Orthographic
+            ? CameraProjection.Orthographic : CameraProjection.Perspective;
+        _camera.Zoom = cam.Zoom;
+        _camera.Near = cam.Near;
+        _camera.Far = cam.Far;
+        _camera.Viewport = cam.Viewport;
+        _camera.Fog = cam.FogMode == FogMode.Linear ? FogMode.Linear : FogMode.None;
+        _camera.FogColor = Truncated(cam.FogColor);
+        _camera.FogNear = cam.FogNear;
+        _camera.FogFar = cam.FogFar;
+    }
+
+    /// <summary>The material of one item: the surface brush combined with the entity's render brush
+    /// (<see cref="Brush.Combine"/>, brush.cpp:58-80), each layer's texture settings from its
+    /// <see cref="WorldTexture"/> (brush.cpp <c>getRenderState</c>: matrix, blend and flags come from the
+    /// texture).</summary>
+    void PrepareMaterial(DrawItem item)
+    {
+        var c = _combined;
+        item.Surface.BrushState.Combine(item.Model.BrushState, item.Alpha, c);
+        var m = _material;
+        m.Color = Rounded(c.Color);
+        m.Alpha = c.Alpha;
+        m.Shininess = c.Shininess;
+        // The used blend: the mesh layer recomputes the same rule from the layers and alpha below, so it agrees.
+        m.Blend = c.Blend;
+        m.Effects = c.Effects & KnownEffects;
+        for (var k = 0; k < Material.MaxLayers; k++)
+        {
+            var frameTexture = k < c.LayerCount && Brush.HasPicture(c, k) ? c.Textures[k]!.GetFrame(c.Frames[k]) : null;
+            if (frameTexture is null)
+            {
+                m.Layers[k] = null;
+                continue;
+            }
+            var t = c.Textures[k]!;
+            var layer = _layers[k] ??= new TextureLayer { Texture = frameTexture };
+            layer.Texture = frameTexture;
+            layer.Blend = t.Blend;
+            layer.CoordSet = t.CoordSet == 1 ? 1 : 0;
+            layer.Scale = t.Scale;
+            layer.Offset = t.Position;
+            layer.RotationDegrees = t.RotationDegrees;
+            layer.HasAlpha = (t.Flags & WorldTexture.FlagAlpha) != 0;
+            layer.Masked = (t.Flags & WorldTexture.FlagMasked) != 0;
+            layer.SphereMap = (t.Flags & WorldTexture.FlagSphereMap) != 0;
+            m.Layers[k] = layer;
+        }
+    }
+
+    RenderTarget AntialiasTarget(int width, int height)
+    {
+        if (_antialiasTarget is { IsDisposed: false } t && t.Width == width && t.Height == height) return t;
+        _antialiasTarget?.Dispose();
+        _antialiasTarget = null;
+        return _antialiasTarget = RenderTarget.Create(width, height, true, AntialiasSamples);
+    }
+
+    /// <summary>Frees the antialiasing target.</summary>
+    public void Release()
+    {
+        _antialiasTarget?.Dispose();
+        _antialiasTarget = null;
+    }
+
+    /// <summary>
+    /// The engine mesh of <paramref name="surface"/>, made on first use and rebuilt in place when the surface's
+    /// <see cref="Surface.Version"/> changed since. It hangs on the surface, which belongs to the mesh data shared
+    /// by a model and its copies, so they all draw (and update) the same one; it is disposed when the last of them
+    /// is freed. Triangles naming a vertex that does not exist are left out.
+    /// </summary>
+    internal static Mesh GpuMeshOf(Surface surface)
+    {
+        var mesh = surface.GpuMesh;
+        if (mesh is { IsDisposed: false } && surface.GpuMeshVersion == surface.Version) return mesh;
+
+        var source = surface.Vertices;
+        var vertices = ArrayPool<Vertex3D>.Shared.Rent(Math.Max(1, source.Length));
+        var indices = ArrayPool<uint>.Shared.Rent(Math.Max(3, surface.Triangles.Length * 3));
+        try
+        {
+            for (var i = 0; i < source.Length; i++)
+            {
+                ref var v = ref source[i];
+                var argb = v.Argb;
+                vertices[i] = new Vertex3D
+                {
+                    Position = v.Coords.ToNumerics(),
+                    Normal = v.Normal.ToNumerics(),
+                    Color = new Color((byte)(argb >> 16), (byte)(argb >> 8), (byte)argb, (byte)(argb >> 24)),
+                    TexCoord0 = new Vector2(v.U0, v.V0),
+                    TexCoord1 = new Vector2(v.U1, v.V1),
+                };
+            }
+            var n = 0;
+            foreach (var t in surface.Triangles)
+            {
+                if (!surface.IsValidTriangle(t)) continue;
+                indices[n++] = t.V0;
+                indices[n++] = t.V1;
+                indices[n++] = t.V2;
+            }
+            ReadOnlySpan<Vertex3D> vs = vertices.AsSpan(0, source.Length);
+            ReadOnlySpan<uint> ts = indices.AsSpan(0, n);
+            if (mesh is { IsDisposed: false }) mesh.Update(vs, ts);
+            else surface.GpuMesh = mesh = Mesh.Create(vs, ts);
+            surface.GpuMeshVersion = surface.Version;
+            return mesh;
+        }
+        finally
+        {
+            ArrayPool<Vertex3D>.Shared.Return(vertices);
+            ArrayPool<uint>.Shared.Return(indices);
+        }
+    }
+
+    /// <summary>A 0..1 colour in 8 bits as Blitz3D's gxScene stores ambient, fog and clear colours:
+    /// <c>int(c * 255)</c> (clamped here), alpha opaque.</summary>
+    static Color Truncated(Vector3 c) => new(Truncate(c.X), Truncate(c.Y), Truncate(c.Z));
+
+    static byte Truncate(float c) => (byte)Math.Clamp((int)(c * 255), 0, 255);
+
+    /// <summary>A 0..1 colour in 8 bits, rounded: material and light colours, which Direct3D keeps as floats.
+    /// Values outside 0..1 are clamped (the mesh layer's colours are 8-bit).</summary>
+    static Color Rounded(Vector3 c) => new(Round(c.X), Round(c.Y), Round(c.Z));
+
+    static byte Round(float c) => (byte)Math.Clamp(MathF.Round(c * 255), 0, 255);
+}

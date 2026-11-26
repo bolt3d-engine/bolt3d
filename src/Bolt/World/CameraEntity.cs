@@ -17,11 +17,30 @@ public sealed class CameraEntity : Entity
     float _frustumWidth, _frustumHeight;
 
     /// <summary>A camera with <paramref name="world"/>'s <see cref="World.DefaultViewport"/>
-    /// (bbCreateCamera takes the current viewport of the graphics buffer).</summary>
+    /// (bbCreateCamera takes the current viewport of the graphics buffer), or following the target when the world's
+    /// default viewport was never set.</summary>
     internal CameraEntity(World world) : base(world)
     {
-        var v = world.DefaultViewportPixels;
-        SetViewport(v.X, v.Y, v.Width, v.Height);
+        if (world.DefaultViewportPixels is { } v) SetViewport(v.X, v.Y, v.Width, v.Height);
+        else FollowsTarget = true;
+    }
+
+    /// <summary>True while the viewport was never set: the camera was made before the world's
+    /// <see cref="World.DefaultViewport"/> was set and <see cref="SetViewport"/> was not called since. Such a camera
+    /// draws into the whole target: each <see cref="World.Render"/> sets its viewport to the target's size (0,0,0,0
+    /// before the first render).</summary>
+    public bool FollowsTarget
+    {
+        get { ThrowIfFreed(); return field; }
+        private set;
+    }
+
+    /// <summary>For a camera that <see cref="FollowsTarget"/>: the viewport becomes the whole target.</summary>
+    internal void FollowTarget(int width, int height)
+    {
+        if (!FollowsTarget || (_vpX, _vpY, _vpWidth, _vpHeight) == (0, 0, width, height)) return;
+        (_vpX, _vpY, _vpWidth, _vpHeight) = (0, 0, width, height);
+        _frustum = null;
     }
 
     private protected override Entity Clone() => new Pivot(this);
@@ -39,6 +58,7 @@ public sealed class CameraEntity : Entity
         ThrowIfFreed();
         (_vpX, _vpY, _vpWidth, _vpHeight) = (x, y, width, height);
         _frustum = null;
+        FollowsTarget = false;
     }
 
     /// <summary>The colour the viewport is cleared to, 0..1 per channel; black by default.</summary>

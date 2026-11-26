@@ -145,8 +145,9 @@ public sealed class WorldTexture
         var pixels = new Color[w * h];
         Array.Fill(pixels, new Color(0, 0, 0, 255));
         var textures = new Texture?[frames];
-        for (var k = 0; k < frames; k++) textures[k] = Upload(w, h, pixels);
-        return new WorldTexture(w, h, CreatedFlags(flags), frames, "", textures);
+        flags = CreatedFlags(flags);
+        for (var k = 0; k < frames; k++) textures[k] = Upload(w, h, pixels, flags);
+        return new WorldTexture(w, h, flags, frames, "", textures);
     }
 
     /// <summary>Loads a BMP, PNG or JPG file as a one-frame texture (Blitz3D's <c>LoadTexture</c>): flags as for
@@ -160,7 +161,7 @@ public sealed class WorldTexture
         var pixels = LoadFile(path, flags, out var width, out var height);
         var (w, h) = TextureSize(width, height, powerOfTwo);
         var frame = Stretch(pixels, width, 0, 0, width, height, w, h);
-        return new WorldTexture(w, h, flags, 1, Path.GetFullPath(path), [Upload(w, h, frame)]);
+        return new WorldTexture(w, h, flags, 1, Path.GetFullPath(path), [Upload(w, h, frame, flags)]);
     }
 
     /// <summary>Loads <paramref name="count"/> frames of <paramref name="frameWidth"/> x
@@ -180,7 +181,7 @@ public sealed class WorldTexture
         var (w, h) = TextureSize(frameWidth, frameHeight, powerOfTwo);
         var textures = new Texture?[count];
         for (var k = 0; k < count; k++)
-            textures[k] = Upload(w, h, Stretch(pixels, width, origins[k].X, origins[k].Y, frameWidth, frameHeight, w, h));
+            textures[k] = Upload(w, h, Stretch(pixels, width, origins[k].X, origins[k].Y, frameWidth, frameHeight, w, h), flags);
         return new WorldTexture(w, h, flags, count, Path.GetFullPath(path), textures);
     }
 
@@ -199,8 +200,32 @@ public sealed class WorldTexture
         return ImageInfo.FromStream(stream) is { ColorComponents: ColorComponents.RedGreenBlueAlpha or ColorComponents.GreyAlpha };
     }
 
-    static Texture? Upload(int width, int height, Color[] pixels) =>
-        GraphicsDevice.Current is null ? null : Texture.Create(width, height, pixels);
+    /// <summary>The anisotropic filtering asked for; the engine clamps it to what the GPU has.</summary>
+    const float Anisotropy = 8;
+
+    /// <summary>One frame as an engine texture, or null headless. Sampled the way the renderer wants every world
+    /// texture (the owner's decisions): linear with mipmaps always (Blitz's mipmap flag is not needed; the mipmaps
+    /// are remade whenever the pixels change), anisotropic filtering 8 where the GPU has it, and repeating except
+    /// along an axis clamped by <see cref="FlagClampU"/> or <see cref="FlagClampV"/>.</summary>
+    static Texture? Upload(int width, int height, Color[] pixels, int flags)
+    {
+        if (GraphicsDevice.Current is null) return null;
+        var t = Texture.Create(width, height, pixels);
+        try
+        {
+            t.Filter = TextureFilter.Linear;
+            t.WrapU = (flags & FlagClampU) != 0 ? TextureWrap.Clamp : TextureWrap.Repeat;
+            t.WrapV = (flags & FlagClampV) != 0 ? TextureWrap.Clamp : TextureWrap.Repeat;
+            t.Anisotropy = Anisotropy;
+            t.GenerateMipmaps();
+            return t;
+        }
+        catch
+        {
+            t.Dispose();
+            throw;
+        }
+    }
 
     // ------------------------------------------------------------------ pure rules (no device)
 

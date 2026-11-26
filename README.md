@@ -186,6 +186,9 @@ drawing the other target's texture into it as a quad, and to resolve into a plai
 desktop OpenGL both sides of a blit must have the same pixel format when either is multisampled (the window and engine
 targets are both RGBA8). `renderTarget.Samples` is the requested count after clamping to the device limit; the driver may
 allocate more.
+`frame.Target` is the render target being drawn into (null for the window). `Diagnostics.LiveGraphicsResources` counts
+GPU resources created and not yet freed (textures, targets, shaders, geometry and so meshes): a number that keeps
+growing frame after frame is a leak.
 
 ## 3D: the mesh layer
 
@@ -265,3 +268,34 @@ create the targets once, not every frame.
 yourself; entities, parents and children come with the world layer, which is next. It does not load models, and has no
 shadows. It does not sort or cull for you either, and it makes no promise to look pixel for pixel like Blitz3D, only to
 use its formulas.
+
+## 3D: the world layer
+
+`Bolt.World` is Blitz3D's scene model as C# objects on top of the mesh layer: a `World` of entities (pivots, models,
+cameras, lights) in parent-child trees, models made of surfaces with brushes and textures, Blitz3D's primitives, and its
+exact maths for everything a program can read back. Everything but drawing works without a window.
+
+```csharp
+var world = new Bolt.World.World();
+var camera = world.CreateCamera();             // viewport: the whole target, as no default viewport was set
+var cube = world.CreateCube();
+cube.SetPosition(0, 0, 5);
+cube.SetColor(new Color(255, 128, 0));
+world.CreateLight();                           // directional, shining along +Z
+// each frame:
+cube.Turn(0, 1, 0);
+world.Render(frame);                           // into the frame's target; 2D before and after as usual
+```
+
+`world.Render(frame, tween)` draws every camera in Blitz3D's order (ordered entities, opaque surfaces, transparent ones
+far to near) into the frame's current target, which needs depth; each camera clears its viewport as its switches say,
+so 2D drawn before stays where a camera does not clear colour, and 2D drawn after lands on top. Each surface gets one
+engine mesh, shared by copies of the model and rebuilt when the surface changes; freeing the last model frees it, and
+`world.ReleaseGraphics()` frees them all (they come back on the next render). `world.MaxLights` (32) limits the lights
+used, `world.Lighting` picks per-vertex or per-pixel lighting, `world.Wireframe` draws edges, and
+`world.TrianglesRendered` reports the last render. World textures are always mipmapped and linear, with anisotropic
+filtering 8 where the GPU has it, and repeat unless a clamp flag says otherwise.
+
+`world.Antialias = true` draws each camera into a 4-sample target and copies it back. A camera that does not clear
+colour is first given the target's pixels, which needs a render target (its texture): drawing such a camera straight to
+the window is done without antialiasing. With antialiasing a camera always starts with a cleared depth buffer.

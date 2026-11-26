@@ -284,12 +284,30 @@ public sealed class Surface
 
     internal bool IsValidTriangle(Triangle t) => t.V0 < _vertices.Count && t.V1 < _vertices.Count && t.V2 < _vertices.Count;
 
-    /// <summary>Called when the last model sharing the mesh is freed.</summary>
+    /// <summary>The engine mesh drawing this surface, made and kept current by <see cref="WorldRenderer"/>; null
+    /// until the first render and after <see cref="ReleaseGpuMesh"/>. It belongs to the shared mesh data, so every
+    /// copy of the model draws it.</summary>
+    internal Mesh? GpuMesh;
+
+    /// <summary>The <see cref="Version"/> <see cref="GpuMesh"/> was last built from.</summary>
+    internal int GpuMeshVersion;
+
+    /// <summary>Disposes <see cref="GpuMesh"/> (on the graphics thread, or queued to it, as engine resources
+    /// do).</summary>
+    internal void ReleaseGpuMesh()
+    {
+        var mesh = GpuMesh;
+        GpuMesh = null;
+        mesh?.Dispose();
+    }
+
+    /// <summary>Called when the last model sharing the mesh is freed: frees the brush and the GPU copy, both even
+    /// if one throws.</summary>
     internal void Release()
     {
         if (_freed) return;
         _freed = true;
-        _brush.Free();
+        Cleanup.All(() => _brush.Free(), ReleaseGpuMesh);
     }
 
     /// <summary>surface.cpp <c>updateNormals</c>: each vertex gets the normalized sum of the unit normals of the

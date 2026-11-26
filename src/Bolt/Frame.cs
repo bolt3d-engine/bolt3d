@@ -163,6 +163,9 @@ public sealed class Frame : IDisposable
         _device.ClearViewport(null, true);
     }
 
+    /// <summary>The render target drawing goes into, or null for the window (see <see cref="SetTarget"/>).</summary>
+    public RenderTarget? Target => _target;
+
     /// <summary>Draws into the render target instead of the window; null goes back to the window. Pending drawing is flushed first.</summary>
     public void SetTarget(RenderTarget? target)
     {

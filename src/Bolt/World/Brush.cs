@@ -151,21 +151,50 @@ public sealed class Brush
         }
     }
 
-    /// <summary>The blend mode of a surface drawn with this (surface) brush on an entity with brush
-    /// <paramref name="entity"/> whose alpha is <paramref name="entityAlpha"/> (after tween and auto fade): the
-    /// <see cref="EffectiveBlend"/> of brush.cpp's combined <c>Brush(a,b)</c>, which multiplies the alphas, takes the
-    /// entity's blend when it is not 0, or-s the effects and takes the entity's texture in every layer where it has
-    /// a picture.</summary>
-    internal MaterialBlend CombinedBlend(Brush entity, float entityAlpha)
+    /// <summary>brush.cpp <c>Brush(a,b)</c> (lines 58-80) with this brush as <c>a</c> (a surface's) and
+    /// <paramref name="entity"/> as <c>b</c> (the entity's render brush, whose alpha is
+    /// <paramref name="entityAlpha"/> after tween and auto fade, model.cpp <c>doAutoFade</c>), then <c>getBlend</c>
+    /// (lines 150-188): colours multiply, alphas multiply, shininess adds, the entity's blend replaces the surface's
+    /// when it is not 0, effects are or-ed, and in every layer where the entity's texture has a picture it replaces
+    /// the surface's; the layer count is the larger of the two. The result goes into <paramref name="into"/>, which
+    /// is reused (the render list and the renderer each keep one).</summary>
+    internal void Combine(Brush entity, float entityAlpha, CombinedBrush into)
     {
         ThrowIfFreed();
         entity.ThrowIfFreed();
         int own = LayerCount, theirs = entity.LayerCount, layers = Math.Max(own, theirs);
-        Span<WorldTexture?> textures = new WorldTexture?[layers];
-        for (var k = 0; k < layers; k++)
-            textures[k] = k < theirs && entity.HasPicture(k) ? entity._textures[k] : k < own ? _textures[k] : null;
-        return BlendOf(entity.Blend != MaterialBlend.Replace ? entity.Blend : Blend, Alpha * entityAlpha, Effects | entity.Effects, textures);
+        into.Color = Color * entity.Color;
+        into.Alpha = Alpha * entityAlpha;
+        into.Shininess = Shininess + entity.Shininess;
+        into.RequestedBlend = entity.Blend != MaterialBlend.Replace ? entity.Blend : Blend;
+        into.LayerCount = layers;
+        for (var k = 0; k < MaxTextures; k++)
+        {
+            if (k < theirs && entity.HasPicture(k))
+                (into.Textures[k], into.Frames[k]) = (entity._textures[k], entity._frames[k]);
+            else if (k < own)
+                (into.Textures[k], into.Frames[k]) = (_textures[k], _frames[k]);
+            else
+                (into.Textures[k], into.Frames[k]) = (null, 0);
+        }
+        var effects = Effects | entity.Effects;
+        var masked = into.Textures[0] is { } t0 && (t0.Flags & WorldTexture.FlagMasked) != 0;
+        into.Effects = masked ? effects | AlphaTestEffect : effects & ~AlphaTestEffect;
+        into.Blend = BlendOf(into.RequestedBlend, into.Alpha, effects, into.Textures.AsSpan(0, layers));
     }
+
+    /// <summary>The blend of <see cref="Combine"/> alone (a new result each call).</summary>
+    internal MaterialBlend CombinedBlend(Brush entity, float entityAlpha)
+    {
+        var c = new CombinedBrush();
+        Combine(entity, entityAlpha, c);
+        return c.Blend;
+    }
+
+    /// <summary>Whether layer <paramref name="k"/> of <paramref name="combined"/> has a picture: a texture whose
+    /// frame exists.</summary>
+    internal static bool HasPicture(CombinedBrush combined, int k) =>
+        combined.Textures[k] is { } t && combined.Frames[k] >= 0 && combined.Frames[k] < t.FrameCount;
 
     /// <summary>brush.cpp <c>getBlend</c> on the given state; <paramref name="textures"/> holds the layers up to
     /// the last with a picture.</summary>
@@ -246,4 +275,29 @@ public sealed class Brush
     static bool SameBits(float a, float b) => BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b);
 
     void ThrowIfFreed() => ObjectDisposedException.ThrowIf(_freed, this);
+}
+
+/// <summary>The render state of a surface on an entity (brush.cpp's combined brush): see
+/// <see cref="Brush.Combine"/>. Holds no texture references; read it right after combining.</summary>
+internal sealed class CombinedBrush
+{
+    public Vector3 Color;
+    public float Alpha;
+    public float Shininess;
+
+    /// <summary>The blend asked for: the entity's when not Replace, else the surface's.</summary>
+    public MaterialBlend RequestedBlend;
+
+    /// <summary>The blend used (brush.cpp <c>getBlend</c>); not Replace means the transparent queue.</summary>
+    public MaterialBlend Blend;
+
+    /// <summary>The or-ed effects, with Blitz3D's alpha-test bit (<see cref="Brush.AlphaTestEffect"/>) when layer 0
+    /// holds a masked texture.</summary>
+    public MaterialEffects Effects;
+
+    /// <summary>brush.cpp <c>max_tex</c>: layers 0..LayerCount-1 may hold textures.</summary>
+    public int LayerCount;
+
+    public readonly WorldTexture?[] Textures = new WorldTexture?[Brush.MaxTextures];
+    public readonly int[] Frames = new int[Brush.MaxTextures];
 }

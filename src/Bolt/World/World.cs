@@ -15,7 +15,7 @@ public sealed partial class World
     /// <summary>The next <see cref="Entity.CreationIndex"/>.</summary>
     internal long NextCreationIndex;
 
-    (int X, int Y, int Width, int Height) _defaultViewport;
+    (int X, int Y, int Width, int Height)? _defaultViewport;
 
     /// <summary>A snapshot of every live entity in tree order: each root in turn (oldest first), followed by its
     /// descendants depth first, children in order. Creating, freeing or re-parenting entities while enumerating it
@@ -81,14 +81,16 @@ public sealed partial class World
     // ------------------------------------------------------------------ world settings
 
     /// <summary>The viewport, in pixels of the target, that <see cref="CreateCamera"/> gives a new camera; 0,0,0,0
-    /// (draws nothing) until set. Blitz3D's <c>CreateCamera</c> takes the current viewport of the graphics buffer,
-    /// so a host sets this from its display (and its 2D viewport).</summary>
-    public Rect DefaultViewport => new(_defaultViewport.X, _defaultViewport.Y, _defaultViewport.Width, _defaultViewport.Height);
+    /// until set. Blitz3D's <c>CreateCamera</c> takes the current viewport of the graphics buffer, so a host sets
+    /// this from its display (and its 2D viewport). While it was never set, new cameras follow the target instead
+    /// (<see cref="CameraEntity.FollowsTarget"/>): they draw into the whole target of each render.</summary>
+    public Rect DefaultViewport => _defaultViewport is { } v ? new(v.X, v.Y, v.Width, v.Height) : default;
 
     /// <summary>Sets <see cref="DefaultViewport"/>; cameras already created keep theirs.</summary>
     public void SetDefaultViewport(int x, int y, int width, int height) => _defaultViewport = (x, y, width, height);
 
-    internal (int X, int Y, int Width, int Height) DefaultViewportPixels => _defaultViewport;
+    /// <summary>The default viewport, or null while it was never set.</summary>
+    internal (int X, int Y, int Width, int Height)? DefaultViewportPixels => _defaultViewport;
 
     /// <summary>The ambient light, 0..1 per channel; 0.5 grey by default (Blitz3D's <c>AmbientLight</c>).</summary>
     public Vector3 Ambient { get; set; } = new(0.5f, 0.5f, 0.5f);
@@ -127,8 +129,67 @@ public sealed partial class World
 
     /// <summary>What a render with <paramref name="tween"/> draws (blitz3d/world.cpp <c>render</c>): the cameras in
     /// order, per camera its draw items in order, and the lights. <paramref name="tween"/> 1 draws the current
-    /// state, 0 the state at the last <see cref="Capture"/>.</summary>
-    internal RenderList BuildRenderList(float tween) => RenderListBuilder.Build(this, tween);
+    /// state, 0 the state at the last <see cref="Capture"/>. Cameras that <see cref="CameraEntity.FollowsTarget"/>
+    /// first take a viewport of <paramref name="targetWidth"/> x <paramref name="targetHeight"/>.</summary>
+    internal RenderList BuildRenderList(float tween, int targetWidth = 0, int targetHeight = 0)
+    {
+        foreach (var root in Roots)
+            foreach (var e in root.SelfAndDescendants())
+                if (e is CameraEntity { FollowsTarget: true } camera) camera.FollowTarget(targetWidth, targetHeight);
+        return RenderListBuilder.Build(this, tween);
+    }
+
+    // ------------------------------------------------------------------ rendering (the only part needing a device)
+
+    WorldRenderer? _renderer;
+
+    /// <summary>Whether each camera is drawn with 4x multisampling (Blitz3D's <c>AntiAlias</c>, here real
+    /// multisampling); false by default. See <see cref="Render"/> for where it cannot apply.</summary>
+    public bool Antialias { get; set; }
+
+    /// <summary>The number of triangles the last <see cref="Render"/> drew (Blitz3D's <c>TrisRendered</c>): the
+    /// triangle count of every surface drawn, once per camera that drew it.</summary>
+    public int TrianglesRendered => _renderer?.TrianglesRendered ?? 0;
+
+    /// <summary>
+    /// Blitz3D's <c>RenderWorld</c>: draws the world into the frame's current target (the window or a render target,
+    /// which needs depth). Cameras go in <see cref="Entity.Order"/>, highest first; each clears the part of its
+    /// viewport on the target as its <see cref="CameraEntity.ClearColorEnabled"/> and
+    /// <see cref="CameraEntity.ClearDepthEnabled"/> say, then draws the models in Blitz3D's order (ordered entities,
+    /// opaque, transparent far to near) lit by the first <see cref="MaxLights"/> visible lights. A camera whose
+    /// viewport lies off the target draws nothing; a camera that <see cref="CameraEntity.FollowsTarget"/> draws into
+    /// the whole target. 2D drawn on the frame before stays where a camera does not clear it; 2D drawn after lands on
+    /// top. The frame's target, viewport, scissor and blend are as they were afterwards.
+    /// </summary>
+    /// <param name="frame">The frame to draw into.</param>
+    /// <param name="tween">1 draws the current state, 0 the state at the last <see cref="Capture"/>, values between
+    /// interpolate (Blitz3D's render tweening).</param>
+    /// <remarks>
+    /// With <see cref="Antialias"/> each camera is drawn into a 4-sample target the size of the frame's target and
+    /// copied back with <see cref="Frame.Blit"/> over the part of its viewport on the target. A camera that does not
+    /// clear colour first gets the target's current pixels drawn into the multisampled target; that needs the
+    /// target's texture, so such a camera is drawn without antialiasing when the target is the window (or a
+    /// multisampled render target). The multisampled target's depth always starts cleared, so with antialiasing a
+    /// camera that does not clear depth does not see the depth left by the cameras before it. GPU objects are made
+    /// on the first render; <see cref="ReleaseGraphics"/> frees them.
+    /// </remarks>
+    public void Render(Frame frame, float tween = 1)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        (_renderer ??= new WorldRenderer(this)).Render(frame, tween);
+    }
+
+    /// <summary>Frees the GPU objects rendering made: the engine mesh of every surface (made again by the next
+    /// <see cref="Render"/>) and the antialiasing target. Call it before the window (graphics device) goes, for
+    /// example before changing graphics mode; freeing models frees their meshes anyway.</summary>
+    public void ReleaseGraphics()
+    {
+        _renderer?.Release();
+        foreach (var root in Roots)
+            foreach (var e in root.SelfAndDescendants())
+                if (e is Model { IsFreed: false } model)
+                    foreach (var s in model.Mesh.Surfaces) s.ReleaseGpuMesh();
+    }
 
     /// <summary>Frees every entity (Blitz3D's <c>ClearWorld</c> for entities). The world stays usable.</summary>
     public void Clear()
