@@ -62,6 +62,17 @@ viewports, clear modes, wireframe, primitives, hierarchy), each run per vertex a
 `Graphics3D 320,240,0,2` and ends by itself, so the same files can be sent to real Blitz3D for the side-by-side review;
 they are never compared with it.
 
+The side-by-side review page, [`reports/m2-side-by-side/index.html`](reports/m2-side-by-side/index.html), shows each of
+these scenes and the seven `samples/mak` programs as real Blitz3D 1.98 drew it next to Bolt per vertex and per pixel,
+with the differences found. It is made in two steps by `tools/SideBySide`:
+`dotnet run --project tools/SideBySide -- capture <work-folder>` (needs real Blitz3D through `BOLT_BLITZ3D` and the
+corpus; opens 26 short Blitz3D windows, one at a time, and 52 Bolt windows) draws every row into a work folder, one
+sub-folder per row; the reviewer then writes `note.txt` in the rows that differ and `summary.txt` at the top, and
+`dotnet run --project tools/SideBySide -- <work-folder> docs/reports/m2-side-by-side` writes the page. Both sides take
+the picture at the same moment: Bolt runs the oracle's own picture rewrite, which saves the back buffer at the program's
+`End`. The programs run from patched copies (the launcher replaced by a windowed `Graphics3D`, the loop ended before
+its 60th `Flip`, `MilliSecs()` replaced by a fixed step), described in each row's note.
+
 When a picture fails, three files are written to `BaselineFailures/` in the test output folder
 (`tests/Bolt.SmokeTests/bin/Debug/net10.0/BaselineFailures/`, or the same folder of `Bolt.Blitz.SmokeTests`) and named in the message: `<name>.actual.png` (what was
 drawn), `<name>.expected.png` (the baseline) and `<name>.difference.png` (the baseline darkened, with every pixel

@@ -142,6 +142,73 @@ public class PageTests : IDisposable
         Assert.Throws<ArgumentException>(() => SideBySidePage.Write(folder.FullName, [Row("x") with { Blitz3D = Bmp(4, 4, 0)[..60] }]));
     }
 
+    /// <summary>The error names the scene and the picture, so a failed page build says which file to look at.</summary>
+    [Fact]
+    public void APictureThatCannotBeDecodedIsNamedInTheError()
+    {
+        var e = Assert.Throws<ArgumentException>(() =>
+            SideBySidePage.Write(folder.FullName, [Row("Cube"), Row("Cone") with { BoltVertex = [1, 2, 3] }]));
+        Assert.Contains("Cone", e.Message);
+        Assert.Contains("Bolt, per vertex", e.Message);
+    }
+
+    [Fact]
+    public void NotesKeepTheirLineBreaks()
+    {
+        SideBySidePage.Write(folder.FullName, [Row("Cube") with { Note = "first line\nsecond line" }]);
+        var html = Html();
+        Assert.Contains("<p class=\"note\">first line\nsecond line</p>", html);
+        Assert.Matches(@"\.note \{[^}]*white-space: pre-wrap", html);
+    }
+
+    /// <summary>The reviewer's summary (the differences found, over all rows) goes above the rows, escaped, line breaks
+    /// kept; without one there is none.</summary>
+    [Fact]
+    public void ASummaryGoesAboveTheRows()
+    {
+        SideBySidePage.Write(folder.FullName, [Row("Cube")], "1. a < b\n2. c");
+        var html = Html();
+        Assert.Contains("<h2>Differences found</h2>\n<p class=\"note\">1. a &lt; b\n2. c</p>", html);
+        Assert.True(html.IndexOf("Differences found", StringComparison.Ordinal) < html.IndexOf("<h2>Cube</h2>", StringComparison.Ordinal));
+        SideBySidePage.Write(folder.FullName, [Row("Cube")]);
+        Assert.DoesNotContain("Differences found", Html());
+    }
+
+    /// <summary>A missing picture's placeholder is as big as the row's other pictures (programs are 640x480, scenes
+    /// 320x240); with no picture in the row it keeps the default size.</summary>
+    [Fact]
+    public void APlaceholderTakesTheSizeOfTheRowsOtherPictures()
+    {
+        var none = new SceneRow("None", "", null, null, null, null);
+        SideBySidePage.Write(folder.FullName, [Row("Half", all: false), none]);
+        var placeholders = Regex.Matches(Html(), "<div class=\"missing\"( style=\"[^\"]*\")?>").Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal([" style=\"width: 5px; height: 3px\"", " style=\"width: 5px; height: 3px\"", "", "", ""], placeholders);
+    }
+
+    /// <summary>A folder of scenes as the capture writes it: one sub-folder per scene, the source read as Latin-1 (Blitz
+    /// sources are not UTF-8), shown in the order of order.txt when there is one, else by name.</summary>
+    [Fact]
+    public void SceneFoldersAreReadAsLatin1InTheirOrder()
+    {
+        var scenes = folder.CreateSubdirectory("scenes");
+        foreach (var name in new[] { "b", "a", "mak c" })
+        {
+            var d = scenes.CreateSubdirectory(name);
+            File.WriteAllBytes(Path.Combine(d.FullName, "scene.bb"), [(byte)';', 0xE9, (byte)'\n']);
+        }
+        File.WriteAllBytes(Path.Combine(scenes.FullName, "a", "blitz3d.bmp"), Bmp(2, 2, 0));
+        File.WriteAllText(Path.Combine(scenes.FullName, "a", "note.txt"), "x");
+        var rows = SceneFolders.Read(scenes.FullName);
+        Assert.Equal(["a", "b", "mak c"], rows.Select(r => r.Name));
+        Assert.Equal(";\u00e9\n", rows[0].Source);
+        Assert.Equal(("x", true, false), (rows[0].Note, rows[0].Blitz3D is not null, rows[0].BoltVertex is not null));
+        File.WriteAllLines(Path.Combine(scenes.FullName, "order.txt"), ["b", "mak c", "a"]);
+        Assert.Equal(["b", "mak c", "a"], SceneFolders.Read(scenes.FullName).Select(r => r.Name));
+        Assert.Null(SceneFolders.Summary(scenes.FullName));
+        File.WriteAllText(Path.Combine(scenes.FullName, "summary.txt"), "s");
+        Assert.Equal("s", SceneFolders.Summary(scenes.FullName));
+    }
+
     [Fact]
     public void ManyScenesWithTheSameNameGetDifferentFiles()
     {

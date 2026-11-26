@@ -78,6 +78,13 @@ public static partial class Blitz3DOracle
         return RunAndCollect(source, input, timeoutMs, drawText, files, folder, picture: true).Picture!;
     }
 
+    /// <summary>The program as picture mode sends it to Blitz3D (no text drawn): every plain <c>End</c>, and the end of
+    /// the main program, saves the back buffer as a BMP at <paramref name="picturePath"/> (absolute) and ends; Print,
+    /// Write and Input go to files in the current directory. Lets another runner take its picture at the same moment.
+    /// Nothing is checked or run.</summary>
+    public static string PictureProgram(string source, string picturePath) =>
+        OracleSource.Rewrite(source, drawText: false, picturePath);
+
     static string RefusalMessage(bool picture, string reason) =>
         $"refused to run{(picture ? " in picture mode" : "")} on real Blitz3D: {reason}";
 

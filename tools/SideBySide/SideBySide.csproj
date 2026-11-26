@@ -8,5 +8,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Bolt.Blitz.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Bolt.Blitz\Bolt.Blitz.csproj" />
+    <ProjectReference Include="..\BlitzOracle\BlitzOracle.csproj" />
+  </ItemGroup>
 
 </Project>

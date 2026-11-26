@@ -65,4 +65,11 @@ public class OracleSourceTests
         Assert.Contains("Function o_r4c1e_end()\n\tSaveBuffer BackBuffer(), \"C:\\t\\p.bmp\"\n\tEnd\nEnd Function", text.Replace("\r\n", "\n"));
         Assert.DoesNotContain("o_r4c1e_end", OracleSource.Rewrite("Cls\nEnd"));
     }
+
+    /// <summary>The public form of the picture rewrite, so that another runner (Bolt, for the side-by-side page) takes its
+    /// picture at the same moment real Blitz3D does.</summary>
+    [Fact]
+    public void ThePictureProgramIsThePictureModeRewrite() =>
+        Assert.Equal(OracleSource.Rewrite("Print 1\nEnd", picturePath: @"C:\t\p.bmp"),
+            Blitz3DOracle.PictureProgram("Print 1\nEnd", @"C:\t\p.bmp"));
 }
