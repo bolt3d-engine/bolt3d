@@ -183,6 +183,18 @@ public abstract class Entity
                 yield return e;
     }
 
+    /// <summary>This entity if it is named <paramref name="name"/>, else the first such descendant, each child's subtree
+    /// searched in turn, depth first (Blitz3D's <c>FindChild</c>, bbblitz3d.cpp <c>findChild</c>); names compare
+    /// exactly. Null when there is none.</summary>
+    public Entity? FindByName(string name)
+    {
+        ThrowIfFreed();
+        if (Name == name) return this;
+        foreach (var child in _children)
+            if (child.FindByName(name) is { } found) return found;
+        return null;
+    }
+
     /// <summary>Copies this entity and all its descendants (Blitz3D's <c>CopyEntity</c>) under
     /// <paramref name="parent"/>, keeping the local transforms. Every entity of the copy is shown
     /// (<see cref="Hidden"/> false), as in Blitz3D.</summary>
