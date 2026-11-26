@@ -7,7 +7,7 @@
 | `tests/Bolt.Tests` | The engine's logic, without a GPU | nothing |
 | `tests/Bolt.SmokeTests` | The engine on screen: windows, OpenGL drawing read back | a desktop session and a graphics driver |
 | `tests/Bolt.Blitz.Tests` | The Blitz BASIC compiler, runtime and the `bolt` tool, without a window; the conformance programs | nothing (the corpus, fetched once, for the corpus tests) |
-| `tests/Bolt.Blitz.SmokeTests` | Blitz programs in real windows: drawing, text, images, pixels, input, the tutorials, the demos, the examples bundled with Blitz3D, the `bolt` executable | a desktop session and a graphics driver |
+| `tests/Bolt.Blitz.SmokeTests` | Blitz programs in real windows: drawing, text, images, pixels, input, 3D, the tutorials, the demos, the examples and 3D samples bundled with Blitz3D, the `bolt` executable | a desktop session and a graphics driver |
 
 ```
 dotnet test tests/Bolt.Blitz.Tests
@@ -37,7 +37,7 @@ tutorials), real Blitz3D (the bundled examples, the oracle), a font such as Aria
 | `BOLT_ORACLE=1` | Also run the conformance programs (`Bolt.Blitz.Tests`) and the drawing, text, image and pixel programs (`Bolt.Blitz.SmokeTests`) on real Blitz3D and compare |
 | `BOLT_BLITZ3D` | The Blitz3D folder, instead of `Original/Blitz3D` (the oracle and the bundled-examples tests use it) |
 | `BOLT_RECORD_ORACLE=1` | Rewrite the recorded Blitz3D outputs of the smoke tests from the oracle |
-| `BOLT_RECORD_BASELINES=1` | Record the picture baselines of `Bolt.SmokeTests` instead of comparing with them (see below) |
+| `BOLT_RECORD_BASELINES=1` | Record the picture baselines of `Bolt.SmokeTests` and of the Blitz 3D scenes (`Bolt.Blitz.SmokeTests`) instead of comparing with them (see below) |
 | `BOLT_RELEASE=1` | Compile every conformance program in release mode (shows debug mode changes no output) |
 | `BOLT_CORPUS_DIR` | The unpacked Blitz3D repository, instead of the copy fetched into `%LOCALAPPDATA%/Bolt/corpus` |
 | `BOLT_PERF_TESTS=1` | Run the speed measurements and wall-clock limits, which are skipped otherwise (other load on the machine can fail them) |
@@ -54,8 +54,16 @@ compares the pixels with a picture checked in under `tests/Bolt.SmokeTests/World
 `<scene>-per-vertex.png` and `<scene>-per-pixel.png`). The comparison is `PictureBaseline.Check`: a picture passes
 when at least 99.5% of its pixels are within 4 of the baseline in each of red, green and blue.
 
+`World3DSceneTests` in `tests/Bolt.Blitz.SmokeTests` does the same for Blitz programs: one small scene per item of
+Milestone 2's scene list in `tests/Bolt.Blitz.SmokeTests/Scenes/*.bb` (lights, many lights, falloff, shininess,
+effects, blends, alpha and entity order, texture blends, flags, transforms and coordinate sets, fog, zoom and range,
+viewports, clear modes, wireframe, primitives, hierarchy), each run per vertex and per pixel, with its baselines in
+`Scenes/Baselines/` (read from the source folder). Each scene is also a valid Blitz3D 1.98 program that opens
+`Graphics3D 320,240,0,2` and ends by itself, so the same files can be sent to real Blitz3D for the side-by-side review;
+they are never compared with it.
+
 When a picture fails, three files are written to `BaselineFailures/` in the test output folder
-(`tests/Bolt.SmokeTests/bin/Debug/net10.0/BaselineFailures/`) and named in the message: `<name>.actual.png` (what was
+(`tests/Bolt.SmokeTests/bin/Debug/net10.0/BaselineFailures/`, or the same folder of `Bolt.Blitz.SmokeTests`) and named in the message: `<name>.actual.png` (what was
 drawn), `<name>.expected.png` (the baseline) and `<name>.difference.png` (the baseline darkened, with every pixel
 beyond the tolerance in magenta). The message also gives the worst pixel, its coordinates and both colours.
 
@@ -74,6 +82,12 @@ dotnet test tests/Bolt.SmokeTests --filter "FullyQualifiedName~WorldBaselineTest
 Remove-Item Env:BOLT_RECORD_BASELINES
 dotnet test tests/Bolt.SmokeTests --filter "FullyQualifiedName~WorldBaselineTests"   # must pass without the switch
 ```
+
+(and the same with `tests/Bolt.Blitz.SmokeTests` and `World3DSceneTests` for the Blitz scenes).
+
+`MakProgramsTests` runs seven of the 3D samples bundled with Blitz3D and saves a picture of each to `MakPictures/` in
+the test output folder; it checks only that each draws a scene, so look at the pictures after a change to the
+renderer (copies are in `docs/reports/m2-pictures/`).
 
 Recording writes each picture into the source folder and the output folder and passes. Never record to make a failure
 go away without looking at the pictures first.

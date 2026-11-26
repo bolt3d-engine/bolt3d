@@ -67,18 +67,16 @@ $ bolt check samples/blitz/bounce.bb
 ok
 ```
 
-A 3D program (here the `collide` sample that comes with Blitz3D's open-source release) compiles, and lists the 3D
-commands it uses:
+A 3D program that uses collisions (here the `collide` sample that comes with Blitz3D's open-source release) compiles,
+and lists the collision commands, which come in a later milestone:
 
 ```
 $ bolt check samples/mak/collide/collide.bb
 ok
-missing: CameraClsColor
 missing: Collisions
-missing: CopyEntity
-missing: CreateCamera
-...
-missing: UpdateWorld
+missing: EntityRadius
+missing: EntityType
+missing: ResetEntity
 ```
 
 `--release` on `check` compiles the program the way `run --release` would. The result (`ok`, compile errors, missing

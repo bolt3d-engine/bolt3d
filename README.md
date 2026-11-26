@@ -3,7 +3,7 @@
 Bolt is a .NET game engine meant to be as easy as Raylib for 2D, with an equally easy 3D world on top, usable directly from C#.
 The same engine is the base for a Blitz3D compiler whose Blitz BASIC programs run on it.
 
-Status: Milestone 1 (Blitz 2D programs run), Windows only.
+Status: Milestone 2 (Blitz 3D programs built from primitives and hand-made meshes run), Windows only.
 
 ## Hello window
 
@@ -47,13 +47,18 @@ program's window, drawing, text and input on the Bolt engine.
 
 **What runs today:** the whole language (types, arrays, functions, `Goto`/`Gosub`, `Data`, banks, files, strings and
 maths), the whole 2D command set (display and buffers, pixel-exact shapes, text and fonts with on-screen `Print` and
-`Input`, images, masks and animation frames, pixel access, collisions, keyboard and mouse), and debug mode (runtime
-error lines, array bounds checks, a console debugger). All 25 basic tutorials bundled with Blitz3D run unchanged.
-**What does not yet:** 3D, audio and networking. Programs that use them still compile, and stop with a clear message
-(`Command 'CreateCamera' is not implemented yet`) at the first such call. The few other commands still missing are
+`Input`, images, masks and animation frames, pixel access, collisions, keyboard and mouse), debug mode (runtime
+error lines, array bounds checks, a console debugger), and 3D scenes built in the program: `Graphics3D`, entities and
+their hierarchy, cameras, lights, the primitives, meshes made and edited vertex by vertex, textures (including drawing
+into them), brushes, fog, several viewports and wireframe, with every number a program reads back equal to Blitz3D's.
+All 25 basic tutorials bundled with Blitz3D run unchanged, and so do seven of its 3D samples (`primitives`, `lights`,
+`multicam`, `multi_tex`, `detailtex`, `fakelight`, `flag`).
+**What does not yet:** loading models from files, animation, collisions and picking, terrain, sprites, planes and
+mirrors, audio and networking. Programs that use them still compile, and stop with a clear message
+(`Command 'LoadMesh' is not implemented yet`) at the first such call. The few other commands still missing are
 listed in [`docs/reports/command-coverage.md`](docs/reports/command-coverage.md). What still behaves differently from
-Blitz3D (always a window, fonts, error messages, invalid code Blitz3D tolerates) is in
-[`docs/blitz-differences.md`](docs/blitz-differences.md).
+Blitz3D (always a window, fonts, error messages, invalid code Blitz3D tolerates, 3D pictures drawn by a modern
+renderer) is in [`docs/blitz-differences.md`](docs/blitz-differences.md).
 
 ### Running a program
 
@@ -62,9 +67,10 @@ dotnet run --project tools/Bolt.Cli -- run samples/blitz/bounce.bb
 ```
 
 A program runs in its own folder, so it finds the files beside it. The `bolt` tool and its options (release mode, the
-debugger) are described in [`docs/bolt-cli.md`](docs/bolt-cli.md). Two demo programs written for this project are in
-`samples/blitz/`: `bounce.bb` (shapes, colours, text and timing) and `sprites.bb` (a tiled background, an animated
-sprite following the mouse, masks, pixel-exact collisions, a loaded font). Esc quits both.
+debugger, per-pixel lighting, the 3D compatibility switch) are described in [`docs/bolt-cli.md`](docs/bolt-cli.md).
+Two demo programs written for this project are in `samples/blitz/`: `bounce.bb` (shapes, colours, text and timing)
+and `sprites.bb` (a tiled background, an animated sprite following the mouse, masks, pixel-exact collisions, a loaded
+font). Esc quits both.
 
 ### Running the Blitz3D tutorials
 
@@ -79,18 +85,31 @@ dotnet run --project tools/Bolt.Cli -- run "%LOCALAPPDATA%/Bolt/corpus/6beb288cb
 `dotnet test tests/Bolt.Blitz.SmokeTests --filter "FullyQualifiedName~TutorialTests"` runs all 25 in windows, with
 the keys, clicks and answers they wait for typed in by the test, in about ten seconds.
 
+The 3D samples are in `_release/samples/mak` of the same folder. Six of them start with a mode picker (`start.bb`):
+press Return to begin, Esc to quit.
+
+```
+dotnet run --project tools/Bolt.Cli -- run "%LOCALAPPDATA%/Bolt/corpus/6beb288cb5962393684a59a4a44ac11524894939/_release/samples/mak/flag/flag.bb"
+```
+
+`dotnet test tests/Bolt.Blitz.SmokeTests --filter "FullyQualifiedName~MakProgramsTests"` runs the seven and saves a
+picture of each; the pictures are also in [`docs/reports/m2-pictures/`](docs/reports/m2-pictures/).
+
 ### How correctness is checked
 
 Blitz3D's behaviour is the reference: a real Blitz3D 1.98 installation (in `Original/Blitz3D`, git-ignored) runs the
 same test programs as Bolt, through the oracle tool (`dotnet run --project tools/BlitzOracle -- program.bb
-[input.txt]`), and the outputs, including pixels read back and text metrics, must be equal. Without the switches below
-the tests run on Bolt alone, against outputs recorded from Blitz3D.
+[input.txt]`), and the outputs, including pixels read back, text metrics and every 3D number a program prints, must be
+equal. 3D pictures are not compared with Blitz3D's: they are checked against pictures of Bolt's own, recorded once and
+looked at (`BOLT_RECORD_BASELINES=1` records them again). Without the switches below the tests run on Bolt alone,
+against outputs recorded from Blitz3D.
 
 | Variable | Effect |
 |---|---|
 | `BOLT_ORACLE=1` | Also run the conformance programs (`Bolt.Blitz.Tests`) and the drawing, text, image and pixel programs (`Bolt.Blitz.SmokeTests`) on real Blitz3D and compare |
 | `BOLT_BLITZ3D` | The Blitz3D folder, instead of `Original/Blitz3D` |
 | `BOLT_RECORD_ORACLE=1` | Rewrite the recorded Blitz3D outputs of the smoke tests from the oracle |
+| `BOLT_RECORD_BASELINES=1` | Record the picture baselines (engine and Blitz 3D scenes) instead of comparing with them |
 | `BOLT_RELEASE=1` | Compile every conformance program in release mode (shows debug mode changes no output) |
 | `BOLT_CORPUS_DIR` | The unpacked Blitz3D repository, instead of the copy fetched into `%LOCALAPPDATA%/Bolt/corpus` |
 | `BOLT_WRITE_CORPUS_REPORT=1` | Rewrite the reports in `docs/reports/` (`dotnet test tests/Bolt.Blitz.Tests`) |
@@ -100,14 +119,16 @@ the tests run on Bolt alone, against outputs recorded from Blitz3D.
 | `BOLT_TRACE=1` | The `bolt` tool prints the full stack trace of an internal error |
 
 The oracle only ever ends processes it started itself, restores Windows font smoothing after a graphics program, and
-is only sent graphics programs that open a window (`Graphics w,h,0,2`): in mode 0 Blitz3D goes fullscreen.
+is only sent graphics programs that open a window (`Graphics w,h,0,2`, or `Graphics3D w,h,0,2`): in mode 0 Blitz3D
+goes fullscreen.
 [`docs/testing.md`](docs/testing.md) describes the test projects, the on-screen tests (do not move the mouse over a
 test window or press Esc while they run) and these switches.
 
 ### Reports and designs
 
 - `docs/reports/`: command coverage (by category, and the commands still missing), how much of the bundled corpus
-  parses and compiles, speed and sprite-batching measurements.
+  parses and compiles, speed and sprite-batching measurements, the 3D commands in and out of scope
+  (`m2-command-scope.md`), and draw calls and frame times of the 3D samples (`m2-3d.md`).
 - `docs/superpowers/specs/`: the designs; `docs/superpowers/plans/`: the plans each milestone was built from.
 
 ## System fonts

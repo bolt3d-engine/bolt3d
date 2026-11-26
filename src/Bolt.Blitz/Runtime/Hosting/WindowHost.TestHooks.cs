@@ -69,6 +69,9 @@ public sealed partial class WindowHost
     /// <summary>The most draw calls one presented frame took (with <see cref="CountDrawCalls"/>).</summary>
     internal int MostDrawCallsInAPresent { get; private set; }
 
+    /// <summary>The draw calls of the last presented frame (with <see cref="CountDrawCalls"/>).</summary>
+    internal int DrawCallsInLastPresent { get; private set; }
+
     /// <summary>How many times the display was presented.</summary>
     internal int Presents { get; private set; }
 
@@ -80,6 +83,9 @@ public sealed partial class WindowHost
 
     /// <summary>What the last run's <see cref="ProgramEnded"/> was told: true when End stopped it; null while running.</summary>
     internal bool? EndedByEnd { get; private set; }
+
+    /// <summary>The running program's runtime (null between runs), for tests and measurements.</summary>
+    internal BlitzRuntime? RuntimeForTests => runtime;
 
     /// <summary>The window, for tests.</summary>
     internal Window? OpenWindowForTests => window;
