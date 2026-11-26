@@ -1,0 +1,224 @@
+﻿using System.Collections.ObjectModel;
+using System.Numerics;
+using Bolt.World.Geom;
+
+namespace Bolt.World;
+
+/// <summary>
+/// An entity with a mesh: a list of <see cref="Surface"/>s, plus entity-wide drawing properties (colour, alpha,
+/// shininess, blend, effects, textures, auto fade), as Blitz3D's mesh entity (blitz3d/meshmodel.cpp, model.cpp).
+/// </summary>
+/// <remarks>
+/// <para>The mesh is shared by copies for good, as in Blitz3D: <see cref="Copy"/> gives a new entity on the same
+/// surfaces, so editing the mesh through one changes all of them (use <see cref="MeshOps.CopyMesh"/> for an
+/// independent mesh). The mesh lives until the last model sharing it is freed.</para>
+/// <para>The entity properties live in the model's own brush, which is combined with each surface's brush when
+/// drawing; <see cref="Paint"/> replaces it.</para>
+/// </remarks>
+public sealed class Model : Entity
+{
+    MeshData _mesh;
+    Brush _brush;
+
+    internal Model(World world) : base(world)
+    {
+        _mesh = new MeshData();
+        _brush = new Brush();
+    }
+
+    /// <summary>model.cpp/meshmodel.cpp copy constructors: same mesh (one more reference), a copy of the brush and
+    /// the auto fade.</summary>
+    Model(Model source) : base(source)
+    {
+        _brush = source._brush.Clone();
+        _mesh = source._mesh;
+        _mesh.References++;
+        AutoFadeNear = source.AutoFadeNear;
+        AutoFadeFar = source.AutoFadeFar;
+        HasAutoFade = source.HasAutoFade;
+    }
+
+    private protected override Entity Clone() => new Model(this);
+
+    /// <inheritdoc/>
+    public override Model Copy(Entity? parent = null) => (Model)base.Copy(parent);
+
+    private protected override void OnFreed()
+    {
+        _brush.Free();
+        _mesh.Release();
+    }
+
+    /// <summary>The shared mesh (for mesh operations and drawing).</summary>
+    internal MeshData Mesh
+    {
+        get { ThrowIfFreed(); return _mesh; }
+    }
+
+    // ------------------------------------------------------------------ surfaces
+
+    /// <summary>The surfaces in creation order (Blitz3D's <c>GetSurface</c> index - 1), shared with every copy.
+    /// A live view: do not add surfaces while enumerating it.</summary>
+    public IReadOnlyList<Surface> Surfaces => Mesh.View;
+
+    /// <summary>Adds an empty surface with a copy of <paramref name="brush"/> (null: a default brush), as
+    /// Blitz3D's <c>CreateSurface</c>.</summary>
+    public Surface CreateSurface(Brush? brush = null) => Mesh.CreateSurface(brush);
+
+    /// <summary>The first surface whose brush draws like <paramref name="brush"/> (Blitz3D's <c>FindSurface</c>:
+    /// same colour, alpha and shininess bits, effective blend and effects, and texture frames), or null.</summary>
+    public Surface? FindSurface(Brush brush)
+    {
+        ArgumentNullException.ThrowIfNull(brush);
+        return Mesh.FindSurface(brush);
+    }
+
+    // ------------------------------------------------------------------ entity brush
+
+    /// <summary>A copy of the entity's brush (Blitz3D's <c>GetEntityBrush</c>; free it when done).</summary>
+    public Brush Brush
+    {
+        get { ThrowIfFreed(); return _brush.Clone(); }
+    }
+
+    /// <summary>The entity's brush itself, for drawing.</summary>
+    internal Brush BrushState => _brush;
+
+    /// <summary>Replaces the entity's brush with a copy of <paramref name="brush"/> (Blitz3D's
+    /// <c>PaintEntity</c>).</summary>
+    public void Paint(Brush brush)
+    {
+        ThrowIfFreed();
+        ArgumentNullException.ThrowIfNull(brush);
+        var old = _brush;
+        _brush = brush.Clone();
+        old.Free();
+    }
+
+    /// <summary>The entity colour, nominally 0..1 per channel.</summary>
+    public Vector3 Color
+    {
+        get { ThrowIfFreed(); return _brush.Color; }
+        set { ThrowIfFreed(); _brush.Color = value; }
+    }
+
+    /// <summary>Blitz3D's <c>EntityColor</c>: channels in 0..255 (each times 1/255, not clamped).</summary>
+    public void SetColor(float red, float green, float blue)
+    {
+        ThrowIfFreed();
+        _brush.SetColor(red, green, blue);
+    }
+
+    /// <summary>Blitz3D's <c>EntityAlpha</c>: 1 opaque, 0 or less not drawn.</summary>
+    public float Alpha
+    {
+        get { ThrowIfFreed(); return _brush.Alpha; }
+        set { ThrowIfFreed(); _brush.Alpha = value; }
+    }
+
+    /// <summary>Blitz3D's <c>EntityShininess</c>.</summary>
+    public float Shininess
+    {
+        get { ThrowIfFreed(); return _brush.Shininess; }
+        set { ThrowIfFreed(); _brush.Shininess = value; }
+    }
+
+    /// <summary>Blitz3D's <c>EntityBlend</c> (see <see cref="Bolt.World.Brush"/> blend constants).</summary>
+    public int Blend
+    {
+        get { ThrowIfFreed(); return _brush.Blend; }
+        set { ThrowIfFreed(); _brush.Blend = value; }
+    }
+
+    /// <summary>Blitz3D's <c>EntityFX</c> (see <see cref="Bolt.World.Brush"/> effect flags).</summary>
+    public int Effects
+    {
+        get { ThrowIfFreed(); return _brush.Effects; }
+        set { ThrowIfFreed(); _brush.Effects = value; }
+    }
+
+    /// <summary>Blitz3D's <c>EntityTexture</c>: frame <paramref name="frame"/> of <paramref name="texture"/> in
+    /// layer <paramref name="layer"/> (0..7) of the entity's brush.</summary>
+    public void SetTexture(WorldTexture texture, int frame = 0, int layer = 0)
+    {
+        ThrowIfFreed();
+        _brush.SetTexture(texture, frame, layer);
+    }
+
+    /// <summary>Blitz3D's <c>EntityAutoFade</c>: from distance <paramref name="near"/> to <paramref name="far"/>
+    /// from the camera the entity fades out; beyond <paramref name="far"/> it is not drawn.</summary>
+    public void AutoFade(float near, float far)
+    {
+        ThrowIfFreed();
+        AutoFadeNear = near;
+        AutoFadeFar = far;
+        HasAutoFade = true;
+    }
+
+    /// <summary>Whether <see cref="AutoFade"/> has been called.</summary>
+    public bool HasAutoFade { get; private set; }
+
+    /// <summary>The near distance of <see cref="AutoFade"/>.</summary>
+    public float AutoFadeNear { get; private set; }
+
+    /// <summary>The far distance of <see cref="AutoFade"/>.</summary>
+    public float AutoFadeFar { get; private set; }
+}
+
+/// <summary>meshmodel.cpp <c>MeshModel::Rep</c>: the surfaces shared by a model and its copies, with Blitz3D's
+/// change counter (for the normals cache) and cull box.</summary>
+internal sealed class MeshData
+{
+    readonly List<Surface> _surfaces = [];
+
+    public MeshData() => View = new ReadOnlyCollection<Surface>(_surfaces);
+
+    public ReadOnlyCollection<Surface> View { get; }
+
+    public List<Surface> Surfaces => _surfaces;
+
+    /// <summary>The number of models sharing this mesh.</summary>
+    public int References = 1;
+
+    /// <summary>Blitz3D's <c>geom_changes</c>: bumped by every change of vertex positions or triangles.</summary>
+    public int GeometryChanges;
+
+    /// <summary>Blitz3D's <c>norms_valid</c>: <see cref="GeometryChanges"/> when normals were last computed.</summary>
+    public int NormalsValid = -1;
+
+    /// <summary>Blitz3D's <c>MeshCullBox</c>; empty when not set.</summary>
+    public BBox CullBox = new();
+
+    public Surface CreateSurface(Brush? brush)
+    {
+        var s = new Surface(this, brush);
+        _surfaces.Add(s);
+        return s;
+    }
+
+    public Surface? FindSurface(Brush brush)
+    {
+        foreach (var s in _surfaces)
+            if (s.BrushState.DrawsLike(brush)) return s;
+        return null;
+    }
+
+    /// <summary>The box around every vertex (meshmodel.cpp <c>getBox</c>); empty without vertices.</summary>
+    public BBox Box
+    {
+        get
+        {
+            var box = new BBox();
+            foreach (var s in _surfaces)
+                foreach (ref var v in s.Vertices)
+                    box.Update(v.Coords);
+            return box;
+        }
+    }
+
+    public void Release()
+    {
+        if (--References > 0) return;
+        foreach (var s in _surfaces) s.Release();
+    }
+}

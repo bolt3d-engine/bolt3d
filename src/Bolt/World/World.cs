@@ -34,6 +34,18 @@ public sealed class World
         return pivot;
     }
 
+    /// <summary>Creates a model with an empty mesh (Blitz3D's <c>CreateMesh</c>) under <paramref name="parent"/>,
+    /// or at the root.</summary>
+    /// <exception cref="ObjectDisposedException"><paramref name="parent"/> has been freed.</exception>
+    /// <exception cref="ArgumentException"><paramref name="parent"/> belongs to another world.</exception>
+    public Model CreateModel(Entity? parent = null)
+    {
+        CheckNewParent(parent);
+        var model = new Model(this);
+        model.AttachTo(parent);
+        return model;
+    }
+
     /// <summary>Frees every entity (Blitz3D's <c>ClearWorld</c> for entities). The world stays usable.</summary>
     public void Clear()
     {
