@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using Bolt.World;
 using Bolt.World.Geom;
 
 namespace Bolt.Tests.World;
@@ -14,8 +15,8 @@ namespace Bolt.Tests.World;
 /// would print the same digits for our value. A printed 0.0 requires our value to be exactly zero (either sign),
 /// since Blitz prints any other value with an exponent.
 ///
-/// The entity commands themselves are a later task: <see cref="Pivot"/> repeats entity.cpp's local/world rules
-/// and the command bodies of bbblitz3d.cpp (RotateEntity, TurnEntity, EntityPitch, TFormPoint, ...) on top of the port.
+/// The entity commands (RotateEntity, TurnEntity, EntityPitch, TFormPoint, ...) are driven through
+/// <see cref="Pivot"/>, the world layer's entity built on the port; EntityTests covers the entities themselves.
 /// </summary>
 public class GeomTests
 {
@@ -40,68 +41,13 @@ public class GeomTests
         AssertPrinted(parts[2], c);
     }
 
-    /// <summary>Entity rules from blitz3d/entity.cpp (no caching) and command bodies from bbruntime/bbblitz3d.cpp.</summary>
-    sealed class Pivot(Pivot? parent = null)
-    {
-        public BVector LocalPos;
-        public BVector LocalScale = new(1, 1, 1);
-        public BQuat LocalRot = BQuat.Identity;
+    static Pivot NewPivot() => new Bolt.World.World().CreatePivot();
 
-        BTransform LocalTform
-        {
-            get
-            {
-                var m = new BMatrix(LocalRot);
-                m.I *= LocalScale.X;
-                m.J *= LocalScale.Y;
-                m.K *= LocalScale.Z;
-                return new BTransform(m, LocalPos);
-            }
-        }
+    static BVector TFormPoint(BVector v, Pivot? src, Pivot? dest) => BVector.FromNumerics(Entity.TFormPoint(v.ToNumerics(), src, dest));
 
-        public BTransform WorldTform => parent is null ? LocalTform : parent.WorldTform * LocalTform;
-        public BQuat WorldRot => parent is null ? LocalRot : parent.WorldRot * LocalRot;
+    static BVector TFormVector(BVector v, Pivot? src, Pivot? dest) => BVector.FromNumerics(Entity.TFormVector(v.ToNumerics(), src, dest));
 
-        void SetLocalRotation(BQuat q) => LocalRot = q.Normalized();
-        void SetWorldRotation(BQuat q) => SetLocalRotation(parent is null ? q : -parent.WorldRot * q);
-
-        static BQuat Rotation(float p, float y, float r) =>
-            BQuat.Rotation(p * BGeom.DegToRad, y * BGeom.DegToRad, r * BGeom.DegToRad);
-
-        public void Rotate(float p, float y, float r) => SetLocalRotation(Rotation(p, y, r));
-
-        public void Turn(float p, float y, float r, bool global = false)
-        {
-            if (global) SetWorldRotation(Rotation(p, y, r) * WorldRot);
-            else SetLocalRotation(LocalRot * Rotation(p, y, r));
-        }
-
-        public float Pitch(bool global = false) => (global ? WorldRot : LocalRot).Pitch() * BGeom.RadToDeg;
-        public float Yaw(bool global = false) => (global ? WorldRot : LocalRot).Yaw() * BGeom.RadToDeg;
-        public float Roll(bool global = false) => (global ? WorldRot : LocalRot).Roll() * BGeom.RadToDeg;
-    }
-
-    static BVector TFormPoint(BVector v, Pivot? src, Pivot? dest)
-    {
-        if (src is not null) v = src.WorldTform * v;
-        if (dest is not null) v = dest.WorldTform.Inverse() * v;
-        return v;
-    }
-
-    static BVector TFormVector(BVector v, Pivot? src, Pivot? dest)
-    {
-        if (src is not null) v = src.WorldTform.M * v;
-        if (dest is not null) v = dest.WorldTform.M.Inverse() * v;
-        return v;
-    }
-
-    static BVector TFormNormal(BVector v, Pivot? src, Pivot? dest)
-    {
-        if (src is not null) v = src.WorldTform.M.Cofactor() * v;
-        if (dest is not null) v = dest.WorldTform.M.Inverse().Cofactor() * v;
-        v.Normalize();
-        return v;
-    }
+    static BVector TFormNormal(BVector v, Pivot? src, Pivot? dest) => BVector.FromNumerics(Entity.TFormNormal(v.ToNumerics(), src, dest));
 
     [Theory]
     [InlineData(0f, 0f, 0f, "0.0 0.0 0.0")]
@@ -112,8 +58,8 @@ public class GeomTests
     [InlineData(200f, 400f, -500f, "-20.0 -140.0 40.0")]
     public void RotateEntity_then_EntityPitch_Yaw_Roll(float p, float y, float r, string printed)
     {
-        var e = new Pivot();
-        e.Rotate(p, y, r);
+        var e = NewPivot();
+        e.SetRotation(p, y, r);
         AssertPrinted(printed, e.Pitch(), e.Yaw(), e.Roll());
     }
 
@@ -128,7 +74,7 @@ public class GeomTests
             "69.0248 10.9694 141.322",
             "62.9888 -43.9073 -136.095",
         ];
-        var e = new Pivot();
+        var e = NewPivot();
         foreach (var line in printed)
         {
             e.Turn(10, 20, 30);
@@ -139,7 +85,7 @@ public class GeomTests
     [Fact]
     public void TurnEntity_72_yaw_steps_of_5_degrees()
     {
-        var e = new Pivot();
+        var e = NewPivot();
         for (var n = 0; n < 72; n++) e.Turn(0, 5, 0);
         AssertPrinted("0.0 -3.45778e-005 0.0", e.Pitch(), e.Yaw(), e.Roll());
     }
@@ -147,7 +93,7 @@ public class GeomTests
     [Fact]
     public void TurnEntity_10_steps_of_7_minus11_13()
     {
-        var e = new Pivot();
+        var e = NewPivot();
         for (var n = 0; n < 10; n++) e.Turn(7, -11, 13);
         AssertPrinted("-50.2689 -95.438 124.056", e.Pitch(), e.Yaw(), e.Roll());
     }
@@ -156,11 +102,14 @@ public class GeomTests
     /// ch (child of par): PositionEntity 5,6,7 : RotateEntity 10,20,30 : TurnEntity 5,6,7,True.</summary>
     static (Pivot Par, Pivot Ch) ScaledRotatedParentWithChild()
     {
-        var par = new Pivot { LocalScale = new BVector(2, 3, 4) };
-        par.Rotate(30, 45, 60);
-        par.LocalPos = new BVector(1, 2, 3);
-        var ch = new Pivot(par) { LocalPos = new BVector(5, 6, 7) };
-        ch.Rotate(10, 20, 30);
+        var w = new Bolt.World.World();
+        var par = w.CreatePivot();
+        par.SetScale(2, 3, 4);
+        par.SetRotation(30, 45, 60);
+        par.SetPosition(1, 2, 3);
+        var ch = w.CreatePivot(par);
+        ch.SetPosition(5, 6, 7);
+        ch.SetRotation(10, 20, 30);
         ch.Turn(5, 6, 7, global: true);
         return (par, ch);
     }
@@ -169,7 +118,7 @@ public class GeomTests
     public void Child_of_scaled_rotated_parent_local_and_global()
     {
         var (_, ch) = ScaledRotatedParentWithChild();
-        AssertPrinted("5.0 6.0 7.0", ch.LocalPos.X, ch.LocalPos.Y, ch.LocalPos.Z);
+        AssertPrinted("5.0 6.0 7.0", ch.GetX(), ch.GetY(), ch.GetZ());
         AssertPrinted("12.217 28.7103 34.292", ch.Pitch(), ch.Yaw(), ch.Roll());
         var w = ch.WorldTform.V;
         AssertPrinted("-29.8774 3.29423 18.9031", w.X, w.Y, w.Z);
