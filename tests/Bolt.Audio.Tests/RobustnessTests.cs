@@ -161,6 +161,73 @@ public sealed class RobustnessTests : IDisposable
         device.Dispose(); // twice is fine
     }
 
+    /// <summary>Gives four chunks of silence at once, then blocks in its next read until released.</summary>
+    private sealed class BlockingDecoder : IAudioDecoder
+    {
+        private int _reads;
+
+        public ManualResetEventSlim Entered { get; } = new();
+        public ManualResetEventSlim Release { get; } = new();
+        public int Disposals { get; private set; }
+        public bool ReadAfterDispose { get; private set; }
+
+        public int Channels => 1;
+        public int SampleRate => 8000;
+
+        public int Read(Span<short> samples)
+        {
+            if (Disposals > 0) ReadAfterDispose = true;
+            if (++_reads > AudioDevice.StreamQueueLength)
+            {
+                Entered.Set();
+                Release.Wait(TimeSpan.FromSeconds(10));
+            }
+            samples.Clear();
+            return samples.Length;
+        }
+
+        public void Rewind() { }
+        public void Dispose() => Disposals++;
+    }
+
+    [Fact]
+    public void A_close_that_times_out_leaves_the_threads_streams_alone_and_a_later_dispose_finishes_the_job()
+    {
+        AudioDevice.UseBackend(() => new NullAudioBackend(manualClock: true), streamThread: true);
+        var device = AudioDevice.Default;
+        var backend = (NullAudioBackend)device.Backend;
+        var decoder = new BlockingDecoder();
+        var channel = Music.Play(device, decoder, loop: true);
+        Assert.NotNull(channel);
+        lock (device.Gate) backend.Advance(0.3); // one buffer played: the thread decodes the next and blocks
+        Assert.True(decoder.Entered.Wait(TimeSpan.FromSeconds(5)), "the refill thread never asked for more");
+
+        Assert.True(device.Close(TimeSpan.FromMilliseconds(50)));
+        Assert.True(device.IsClosed);
+        Assert.False(channel.IsPlaying);
+        Assert.Equal(0, decoder.Disposals); // the thread is still inside it: not disposed under its feet
+        Assert.True(device.StreamThreadRunning);
+
+        decoder.Release.Set();
+        device.Dispose(); // joins this time, then lets go of what is left
+        Assert.False(device.StreamThreadRunning);
+        Assert.Equal(1, decoder.Disposals);
+        Assert.False(decoder.ReadAfterDispose);
+    }
+
+    [Fact]
+    public void Music_started_after_the_device_closed_starts_no_thread()
+    {
+        AudioDevice.UseBackend(() => new NullAudioBackend(manualClock: true), streamThread: true);
+        var device = AudioDevice.Default;
+        device.Dispose();
+        var decoder = new BlockingDecoder();
+        var channel = Music.Play(device, decoder, loop: true);
+        Assert.False(channel?.IsPlaying ?? false);
+        Assert.False(device.StreamThreadRunning);
+        Assert.Equal(1, decoder.Disposals);
+    }
+
     [Fact]
     public void Closing_at_process_exit_never_throws_even_when_the_backend_does()
     {

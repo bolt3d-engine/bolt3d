@@ -20,14 +20,14 @@ internal sealed class VorbisDecoder : IAudioDecoder
     }
 
     /// <summary>A decoder over the stream, which it then owns; null (the stream disposed) when the stream holds no
-    /// mono or stereo Vorbis audio.</summary>
+    /// mono or stereo Vorbis audio at a supported rate.</summary>
     public static VorbisDecoder? Open(Stream stream)
     {
         VorbisDecoder? decoder = null;
         try
         {
             decoder = new VorbisDecoder(stream);
-            if (AudioFile.SupportedChannels(decoder.Channels) && decoder.SampleRate > 0) return decoder;
+            if (AudioFile.SupportedFormat(decoder.Channels, decoder.SampleRate)) return decoder;
         }
         catch (Exception)
         {

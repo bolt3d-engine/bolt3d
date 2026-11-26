@@ -15,7 +15,16 @@ internal static class AudioFile
     /// of 44.1 kHz stereo). A file that decodes to more fails to load.</summary>
     internal const int MaxDecodedSamples = 1 << 28;
 
+    /// <summary>The lowest and highest sample rates a sound may claim: FMOD 3's playback frequency range, 100 to 705,600
+    /// Hz. A file claiming a rate outside it is refused, so that no buffer is ever sized from an absurd claim.</summary>
+    internal const int MinSampleRate = 100, MaxSampleRate = 705_600;
+
     public static bool SupportedChannels(int channels) => channels is 1 or 2;
+
+    public static bool SupportedRate(int rate) => rate is >= MinSampleRate and <= MaxSampleRate;
+
+    /// <summary>Mono or stereo at a rate in <see cref="MinSampleRate"/>..<see cref="MaxSampleRate"/>.</summary>
+    public static bool SupportedFormat(int channels, int rate) => SupportedChannels(channels) && SupportedRate(rate);
 
     /// <summary>The kind the first bytes of a file show; <see cref="AudioKind.Unknown"/> when they show none.</summary>
     public static AudioKind Sniff(ReadOnlySpan<byte> head)
@@ -131,7 +140,8 @@ internal static class AudioFile
         if (decoder is null) return null;
         using (decoder)
         {
-            var samples = new short[Math.Max(4096, decoder.Channels * decoder.SampleRate)];
+            // One second to begin with; the decoders only report rates up to MaxSampleRate, and the clamp holds anyway.
+            var samples = new short[Math.Clamp((long)decoder.Channels * decoder.SampleRate, 4096, 2 * MaxSampleRate)];
             var count = 0;
             while (true)
             {

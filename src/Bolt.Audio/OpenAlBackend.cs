@@ -217,7 +217,10 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
         if (processed > 0)
         {
             var played = new uint[processed];
+            _al.GetError();
             _al.SourceUnqueueBuffers(s.Id, played);
+            // Our record of the queue only changes once OpenAL has really let the buffers go.
+            if (_al.GetError() != AudioError.NoError) throw new InvalidOperationException("unqueueing stream buffers failed");
             foreach (var buffer in played)
             {
                 _al.DeleteBuffer(buffer);

@@ -14,47 +14,80 @@ public static class Music
     private static readonly string[] Tracker = [".mod", ".s3m", ".xm", ".it"];
     private static readonly string[] Midi = [".mid", ".midi", ".rmi"];
 
+    private static volatile string? s_lastError;
+
     /// <summary>
-    /// Why the latest <see cref="Play"/> returned null, for example "tracker music (.xm) is not supported", "MIDI is not
-    /// supported", ".wma is not supported", "cannot open …" or "not a sound file Bolt can decode"; null after a
-    /// <see cref="Play"/> that returned a channel. One value for the whole process (it describes the latest call from
-    /// any thread), not one per device: there is one device that music plays on, <see cref="AudioDevice.Default"/>.
+    /// Why the latest <see cref="Play"/> returned null, or a channel that has already finished: for example "tracker
+    /// music (.xm) is not supported", "MIDI is not supported", ".wma is not supported", "cannot open …", "not a sound
+    /// file Bolt can decode", "no free sound channel" (every voice is held by a looping channel) or "out of memory";
+    /// null after a <see cref="Play"/> whose channel started. Written once, at the end of each call. One value for the
+    /// whole process (it describes the latest call from any thread), not one per device: there is one device that music
+    /// plays on, <see cref="AudioDevice.Default"/>.
     /// </summary>
-    public static string? LastError { get; private set; }
+    public static string? LastError => s_lastError;
 
     /// <summary>
     /// Starts streaming the file on <see cref="AudioDevice.Default"/> and returns its channel, which is controlled as
     /// any other (<see cref="Channel.Stop"/>, <see cref="Channel.Pause"/>, <see cref="Channel.Volume"/>, …) and plays at
     /// the file's own rate. With <paramref name="loop"/> the file starts over each time it ends, until stopped. A file
     /// that breaks part way through ends there, quietly. Returns null, with <see cref="LastError"/> saying why, when the
-    /// name is of a kind Bolt does not play, or the file is missing or not a sound it decodes. Never throws for a bad
-    /// file.
+    /// name is of a kind Bolt does not play, or the file is missing or not a sound it decodes. When every voice of the
+    /// device is held by a looping channel the channel returned has already finished, and <see cref="LastError"/> says
+    /// so. Never throws for a bad file, and not when memory runs out either (null, "out of memory").
     /// </summary>
-    public static Channel? Play(string path, bool loop = false)
+    public static Channel? Play(string path, bool loop = false) => Run(() =>
     {
-        LastError = Unsupported(path);
-        if (LastError is not null) return null;
+        if (Unsupported(path) is { } unsupported) return (null, unsupported);
         var device = AudioDevice.Default;
-        if (device.IsClosed)
-        {
-            LastError = "the audio device is closed";
-            return null;
-        }
+        if (device.IsClosed) return (null, "the audio device is closed");
         var decoder = AudioFile.OpenFile(path, out var error);
-        if (decoder is null)
-        {
-            LastError = error;
-            return null;
-        }
-        var channel = Play(device, decoder, loop);
-        if (channel is null) LastError = "not a sound file Bolt can decode";
-        return channel;
-    }
+        return decoder is null ? (null, error) : Start(device, decoder, loop);
+    });
+
+    /// <summary>Starts streaming what <paramref name="open"/> gives on <paramref name="device"/>, as
+    /// <see cref="Play(string, bool)"/> does with a file (for tests).</summary>
+    internal static Channel? Play(AudioDevice device, Func<IAudioDecoder?> open, bool loop) => Run(() =>
+        open() is { } decoder ? Start(device, decoder, loop) : (null, NotDecodable));
 
     /// <summary>Starts streaming what <paramref name="decoder"/> gives, which the stream then owns; null (the decoder
     /// disposed) when it gives nothing at all.</summary>
-    internal static Channel? Play(AudioDevice device, IAudioDecoder decoder, bool loop) =>
-        device.PlayStream(new MusicStream(decoder, loop, device.StreamChunkSeconds));
+    internal static Channel? Play(AudioDevice device, IAudioDecoder decoder, bool loop) => Play(device, () => decoder, loop);
+
+    private const string NotDecodable = "not a sound file Bolt can decode";
+
+    private static (Channel?, string?) Start(AudioDevice device, IAudioDecoder decoder, bool loop)
+    {
+        MusicStream stream;
+        try
+        {
+            stream = new MusicStream(decoder, loop, device.StreamChunkSeconds);
+        }
+        catch (OutOfMemoryException)
+        {
+            decoder.Dispose();
+            throw;
+        }
+        var channel = device.PlayStream(stream, out var failure);
+        return (channel, channel is null ? NotDecodable : failure);
+    }
+
+    /// <summary>Runs one play, writes <see cref="LastError"/> once with its outcome, and turns running out of memory
+    /// into null.</summary>
+    private static Channel? Run(Func<(Channel? Channel, string? Error)> play)
+    {
+        (Channel? Channel, string? Error) result;
+        try
+        {
+            result = play();
+        }
+        catch (OutOfMemoryException)
+        {
+            // A decoder or a buffer sized past what the process can hold: the music does not play.
+            result = (null, "out of memory");
+        }
+        s_lastError = result.Error;
+        return result.Channel;
+    }
 
     /// <summary>Why the name is not one Bolt streams, following Blitz3D's test of the lower-cased name; null when it
     /// is.</summary>
@@ -84,9 +117,16 @@ internal sealed class MusicStream : IDisposable
     {
         _decoder = decoder;
         Loop = loop;
-        var frames = Math.Max(1, (int)Math.Round(decoder.SampleRate * chunkSeconds));
-        _chunk = new short[frames * decoder.Channels];
+        // Decoders only report rates in AudioFile's range, but the buffer is bounded here as well, whatever they say.
+        var frames = (int)Math.Clamp(Math.Round((double)decoder.SampleRate * chunkSeconds), 1, MaxChunkFrames);
+        _chunk = new short[frames * Math.Clamp(decoder.Channels, 1, 2)];
     }
+
+    /// <summary>The most frames one chunk holds: about 0.37 s at the highest rate a file may claim.</summary>
+    internal const int MaxChunkFrames = 1 << 18;
+
+    /// <summary>The length of the chunk buffer, in samples.</summary>
+    internal int ChunkSamples => _chunk.Length;
 
     public bool Loop { get; }
 

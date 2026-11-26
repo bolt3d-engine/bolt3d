@@ -69,7 +69,7 @@ internal static class WavReader
         }
 
         if (tag == TagMp3) return dataLength > 0 ? new WavMp3(dataOffset, dataLength) : null;
-        if (tag != TagPcm || channels is not (1 or 2) || bits is not (8 or 16) || rate <= 0) return null;
+        if (tag != TagPcm || channels is not (1 or 2) || bits is not (8 or 16) || !AudioFile.SupportedRate(rate)) return null;
 
         var frameBytes = channels * bits / 8;
         var frames = dataLength / frameBytes;
