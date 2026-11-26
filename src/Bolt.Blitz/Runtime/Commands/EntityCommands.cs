@@ -36,7 +36,7 @@ public static class EntityCommands
     {
         var state = S(runtime);
         var p = state.Parent(parent);
-        CheckSegments(segments, 2);
+        CheckSegments(segments, Scene.MinSphereSegments);
         return state.HandleOf(state.World.CreateSphere(segments, p));
     }
 
@@ -44,7 +44,7 @@ public static class EntityCommands
     {
         var state = S(runtime);
         var p = state.Parent(parent);
-        CheckSegments(segments, 3);
+        CheckSegments(segments, Scene.MinCylinderSegments);
         return state.HandleOf(state.World.CreateCylinder(segments, solid != 0, p));
     }
 
@@ -52,7 +52,7 @@ public static class EntityCommands
     {
         var state = S(runtime);
         var p = state.Parent(parent);
-        CheckSegments(segments, 3);
+        CheckSegments(segments, Scene.MinConeSegments);
         return state.HandleOf(state.World.CreateCone(segments, solid != 0, p));
     }
 
@@ -329,13 +329,26 @@ public static class EntityCommands
     }
 
     /// <summary>After a command that changed <paramref name="entity"/>'s transform: the debug warning when its local
-    /// position, scale or rotation became NaN (for example a global setter under a parent scaled to 0 on an axis).</summary>
+    /// position, scale or rotation became NaN (for example a global setter under a parent scaled to 0 on an axis).
+    /// Setters run every frame, so nothing is looked at unless the warning could still be written (debug mode, not
+    /// warned yet), and then only the stored fields (<see cref="Entity.TransformHasNaN"/>).</summary>
     internal static void WarnIfNaN(BlitzRuntime runtime, string command, Entity entity)
     {
-        if (HasNaN(entity.GetPosition()) || HasNaN(entity.GetScale()) ||
-            HasNaN(new Vector3(entity.Pitch(), entity.Yaw(), entity.Roll())))
-            S(runtime).WarnOnce(command, $"{command} produced NaN: {ScaledToZero}");
+        var state = S(runtime);
+        if (!state.WouldWarn(command))
+            return;
+        runtime.State<NaNScanCount>().Value++;
+        if (entity.TransformHasNaN)
+            state.WarnOnce(command, $"{command} produced NaN: {ScaledToZero}");
     }
+
+    /// <summary>How many times the transform setters looked for NaN in this run (for tests).</summary>
+    sealed class NaNScanCount
+    {
+        internal int Value;
+    }
+
+    internal static int NaNScans(BlitzRuntime runtime) => runtime.State<NaNScanCount>().Value;
 
     static bool HasNaN(Vector3 v) => float.IsNaN(v.X) || float.IsNaN(v.Y) || float.IsNaN(v.Z);
 }

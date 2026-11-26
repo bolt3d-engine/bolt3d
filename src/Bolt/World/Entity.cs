@@ -322,6 +322,21 @@ public abstract class Entity
         return (global ? WorldScale : _localScale).ToNumerics();
     }
 
+    /// <summary>Whether the stored local position, scale or rotation holds NaN (a global setter under a parent scaled to
+    /// 0 on an axis gives it). Reads the stored fields only, so it is cheap; a rotation component that is not finite
+    /// counts too, since its angles are then NaN.</summary>
+    public bool TransformHasNaN
+    {
+        get
+        {
+            ThrowIfFreed();
+            return float.IsNaN(_localPos.X) || float.IsNaN(_localPos.Y) || float.IsNaN(_localPos.Z)
+                || float.IsNaN(_localScale.X) || float.IsNaN(_localScale.Y) || float.IsNaN(_localScale.Z)
+                || !float.IsFinite(_localRot.W) || !float.IsFinite(_localRot.V.X) || !float.IsFinite(_localRot.V.Y)
+                || !float.IsFinite(_localRot.V.Z);
+        }
+    }
+
     // ------------------------------------------------------------------ movement
 
     /// <summary>Blitz3D's <c>MoveEntity</c>: moves along the entity's own rotated axes (scale not applied).</summary>

@@ -109,8 +109,12 @@ public static class World3DCommands
         EntityCommands.WarnIfNaN(runtime, nameof(PositionEntity), e);
     }
 
-    [BlitzCommand] public static void TurnEntity(BlitzRuntime runtime, int entity, float pitch, float yaw, float roll, int global = 0) =>
-        S(runtime).Entity(entity).Turn(pitch, yaw, roll, global != 0);
+    [BlitzCommand] public static void TurnEntity(BlitzRuntime runtime, int entity, float pitch, float yaw, float roll, int global = 0)
+    {
+        var e = S(runtime).Entity(entity);
+        e.Turn(pitch, yaw, roll, global != 0);
+        EntityCommands.WarnIfNaN(runtime, nameof(TurnEntity), e);
+    }
 
     [BlitzCommand] public static void EntityColor(BlitzRuntime runtime, int entity, float red, float green, float blue) =>
         S(runtime).Model(entity).Color = Blitz3DState.Rgb(red, green, blue);

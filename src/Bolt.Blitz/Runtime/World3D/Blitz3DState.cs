@@ -278,4 +278,8 @@ internal sealed class Blitz3DState : IDisposable
         if (Runtime.Debug && warned.Add(key))
             Runtime.Host.DebugLog(text);
     }
+
+    /// <summary>Whether <see cref="WarnOnce"/> with <paramref name="key"/> would still write: debug mode and not warned
+    /// yet. Lets a check that costs something be skipped when its warning could not be written anyway.</summary>
+    internal bool WouldWarn(string key) => Runtime.Debug && !warned.Contains(key);
 }

@@ -15,8 +15,9 @@ namespace Bolt.Blitz.SmokeTests;
 /// </summary>
 /// <remarks>A value written <c>~v</c> in an expected output is a known x87 difference (owner's ruling of 2026-11-26): real
 /// Blitz3D printed v, but evaluates some expressions at extended precision, and the single-precision port differs in the
-/// last bits, which cancellation can magnify into the printed digits. It is compared to 4 significant digits (absolute
-/// 1e-4 near zero; an angle of -180 may come out as 180). Every other value must print exactly the same.</remarks>
+/// last bits, which cancellation can magnify into the printed digits. It is compared within 2e-5 (relative, absolute below
+/// 1); two named exceptions: <c>RollNoise</c> values are noise around 0, and an angle of -180 may come out as 180. Every
+/// other value must print exactly the same.</remarks>
 [Collection(WindowCollection.Name)]
 [Trait("Category", "Gpu")]
 public sealed class World3DEntityTests
@@ -92,11 +93,18 @@ public sealed class World3DEntityTests
             if (!float.TryParse(e[n][1..], NumberStyles.Float, CultureInfo.InvariantCulture, out var ev) ||
                 !float.TryParse(a[n], NumberStyles.Float, CultureInfo.InvariantCulture, out var av))
                 return false;
-            var close = MathF.Abs(av - ev) <= 1e-4f * MathF.Max(1, MathF.Abs(ev)) || (MathF.Abs(ev) == 180 && MathF.Abs(av) == 180);
+            var close = MathF.Abs(av - ev) <= 2e-5f * MathF.Max(1, MathF.Abs(ev))
+                || (RollNoise.Contains(e[n][1..]) && MathF.Abs(av) < 1e-4f)
+                || (MathF.Abs(ev) == 180 && MathF.Abs(av) == 180);   // AngleWrap: -180 and 180 are the same angle
             if (!close) return false;
         }
         return true;
     }
+
+    /// <summary>Expected values that are rounding noise around 0, not a number Blitz3D computes to its last digits: the
+    /// global roll of the entity pointed straight up under the turned, scaled parent (Blitz3D 1.16147e-005, Bolt
+    /// 2.03256e-005). Such a value matches anything below 1e-4 in size.</summary>
+    static readonly HashSet<string> RollNoise = ["1.16147e-005"];
 
     static string Error(string source) => GraphicsRun.Fails(source).BlitzMessage;
 
@@ -808,11 +816,65 @@ public sealed class World3DEntityTests
 
     [Fact]
     public void The_NaN_warning_is_not_written_in_release_mode() => Assert.Equal("", DebugLogOf(debug: false));
+
+    /// <summary>TurnEntity warns like the other transform setters when the rotation it leaves is NaN (here from a NaN
+    /// angle: turning is done on quaternions, so a parent scaled to 0 does not make it NaN), once per run.</summary>
+    [Fact]
+    public void TurnEntity_warns_when_it_produces_NaN()
+    {
+        var log = new StringWriter { NewLine = "\n" };
+        var previous = Console.Error;
+        GraphicsRun.OnGpu(() => Console.SetError(log));
+        try
+        {
+            Assert.Equal("NaN\n", GraphicsRun.Run("""
+                Graphics3D 320,240,0,2
+                k=CreatePivot()
+                n#=Sqr(-1)
+                TurnEntity k,n,20,30
+                TurnEntity k,10,20,30,1
+                Print EntityPitch(k)
+                """).Output);
+        }
+        finally
+        {
+            GraphicsRun.OnGpu(() => Console.SetError(previous));
+        }
+        Assert.StartsWith("TurnEntity produced NaN: an entity above it is scaled to 0 on an axis\n", log.ToString());
+        Assert.Single(log.ToString().Split('\n'), l => l.StartsWith("TurnEntity"));
+    }
+
+    /// <summary>The transform setters look for NaN only while a warning could still be written: never in release mode,
+    /// and not again for a command that already warned (they are called every frame).</summary>
+    [Theory]
+    [InlineData(false, "0")]
+    [InlineData(true, "3")]   // ScaleEntity (no NaN), PositionEntity, the first MoveEntity; the last two warned, so the other 999 do not look
+    public void The_NaN_check_of_the_setters_runs_only_while_it_could_warn(bool debug, string scans)
+    {
+        var (_, output) = GraphicsRun.RunWithOptions(o =>
+        {
+            o.Debug = debug;
+            o.Commands.Add(typeof(EntityProbe));
+        }, """
+            Graphics3D 320,240,0,2
+            z=CreatePivot() : ScaleEntity z,0,1,1
+            k=CreatePivot(z)
+            PositionEntity k,1,2,3,1
+            For i=1 To 1000
+                MoveEntity k,1,0,0
+            Next
+            Print ProbeNaNScans()
+            """);
+        Assert.Equal(scans + "\n", output);
+    }
 }
 
 /// <summary>Reads back world-layer state the Blitz commands set but Blitz3D cannot read.</summary>
 public static class EntityProbe
 {
+    /// <summary>How many times the transform setters looked for NaN in this run.</summary>
+    [BlitzCommand] public static int ProbeNaNScans(BlitzRuntime runtime) => EntityCommands.NaNScans(runtime);
+
     /// <summary>"alpha shininess blend fx fade" of a model.</summary>
     [BlitzCommand] public static string ProbeModel(BlitzRuntime runtime, int entity)
     {
