@@ -245,7 +245,11 @@ internal sealed partial class GlDevice
         if (call.IndexCount <= 0) return;
         var s = Cur;
         var program = GetProgram(call.Shader);
-        if (Diagnostics.Enabled) CheckAttributes(program, call.Layout);
+        if (Diagnostics.Enabled)
+        {
+            CheckAttributes(program, call.Layout);
+            if (call.ExtraLayout != null) CheckAttributes(program, call.ExtraLayout);
+        }
         UseProgram(call.Shader.Id, program.Name);
         for (int i = 0; i < call.TextureCount; i++)
         {
@@ -253,15 +257,15 @@ internal sealed partial class GlDevice
             BindTexture(s, i, handle.Id, GetTexture(handle).Name);
         }
         ApplyState(s, call.State);
-        BindVertexArray(s, call.VertexBuffer, call.IndexBuffer, call.Layout);
+        BindVertexArray(s, call);
         _gl.DrawElements(PrimitiveType.Triangles, (uint)call.IndexCount, DrawElementsType.UnsignedInt,
             (void*)((nint)call.IndexStart * sizeof(uint)));
         CheckGl("drawing");
     }
 
     /// <summary>
-    /// Element i of a layout feeds attribute location i. Once per shader and layout, checks that every element name the
-    /// program has is at that location; a name the program lacks (unused or optimised out) is fine.
+    /// Element i of a layout feeds attribute location FirstLocation + i. Once per shader and layout, checks that every
+    /// element name the program has is at that location; a name the program lacks (unused or optimised out) is fine.
     /// </summary>
     private void CheckAttributes(ProgramRecord program, VertexLayout layout)
     {
@@ -269,11 +273,12 @@ internal sealed partial class GlDevice
         for (int i = 0; i < layout.Elements.Count; i++)
         {
             string name = layout.Elements[i].Name;
+            int expected = layout.FirstLocation + i;
             int location = _gl.GetAttribLocation(program.Name, name);
-            if (location >= 0 && location != i)
+            if (location >= 0 && location != expected)
                 throw new InvalidOperationException(
-                    $"Vertex attribute '{name}' is element {i} of the vertex layout, so the shader must read it from location {i}, " +
-                    $"but the shader has it at location {location}. Add layout(location = {i}) to its declaration in the vertex shader.");
+                    $"Vertex attribute '{name}' is element {i} of the vertex layout, so the shader must read it from location {expected}, " +
+                    $"but the shader has it at location {location}. Add layout(location = {expected}) to its declaration in the vertex shader.");
         }
         program.CheckedLayouts.Add(layout);
     }
@@ -365,31 +370,17 @@ internal sealed partial class GlDevice
         }
     }
 
-    private unsafe void BindVertexArray(ContextState s, GpuHandle vertexBuffer, GpuHandle indexBuffer, VertexLayout layout)
+    private void BindVertexArray(ContextState s, in DrawCall call)
     {
-        var key = new VaoKey(vertexBuffer.Id, indexBuffer.Id, layout);
+        var key = new VaoKey(call.VertexBuffer.Id, call.IndexBuffer.Id, call.Layout, call.ExtraVertexBuffer.Id, call.ExtraLayout);
         if (!s.Vaos.TryGetValue(key, out uint vao))
         {
-            var vb = GetBuffer(vertexBuffer);
-            var ib = GetBuffer(indexBuffer);
+            var ib = GetBuffer(call.IndexBuffer);
             vao = _gl.GenVertexArray();
             _gl.BindVertexArray(vao);
             s.BoundVao = vao;
-            _gl.BindBuffer(BufferTargetARB.ArrayBuffer, vb.Name);
-            for (int i = 0; i < layout.Elements.Count; i++)
-            {
-                var (size, type, normalized) = layout.Elements[i].Format switch
-                {
-                    VertexFormat.Float1 => (1, VertexAttribPointerType.Float, false),
-                    VertexFormat.Float2 => (2, VertexAttribPointerType.Float, false),
-                    VertexFormat.Float3 => (3, VertexAttribPointerType.Float, false),
-                    VertexFormat.Float4 => (4, VertexAttribPointerType.Float, false),
-                    VertexFormat.Byte4Normalized => (4, VertexAttribPointerType.UnsignedByte, true),
-                    _ => throw new ArgumentOutOfRangeException(nameof(layout)),
-                };
-                _gl.EnableVertexAttribArray((uint)i);
-                _gl.VertexAttribPointer((uint)i, size, type, normalized, (uint)layout.Stride, (void*)layout.OffsetOf(i));
-            }
+            Attributes(call.VertexBuffer, call.Layout);
+            if (call.ExtraVertexBuffer.IsValid && call.ExtraLayout != null) Attributes(call.ExtraVertexBuffer, call.ExtraLayout);
             _gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, ib.Name);
             s.Vaos.Add(key, vao);
             return;
@@ -397,6 +388,29 @@ internal sealed partial class GlDevice
         if (s.BoundVao == vao) return;
         _gl.BindVertexArray(vao);
         s.BoundVao = vao;
+    }
+
+    /// <summary>Points the bound vertex array's attributes FirstLocation.. at one vertex buffer, as the layout describes.</summary>
+    private unsafe void Attributes(GpuHandle vertexBuffer, VertexLayout layout)
+    {
+        var vb = GetBuffer(vertexBuffer);
+        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, vb.Name);
+        for (int i = 0; i < layout.Elements.Count; i++)
+        {
+            var (size, type, normalized) = layout.Elements[i].Format switch
+            {
+                VertexFormat.Float1 => (1, VertexAttribPointerType.Float, false),
+                VertexFormat.Float2 => (2, VertexAttribPointerType.Float, false),
+                VertexFormat.Float3 => (3, VertexAttribPointerType.Float, false),
+                VertexFormat.Float4 => (4, VertexAttribPointerType.Float, false),
+                VertexFormat.Byte4Normalized => (4, VertexAttribPointerType.UnsignedByte, true),
+                VertexFormat.Byte4 => (4, VertexAttribPointerType.UnsignedByte, false),
+                _ => throw new ArgumentOutOfRangeException(nameof(layout)),
+            };
+            uint location = (uint)(layout.FirstLocation + i);
+            _gl.EnableVertexAttribArray(location);
+            _gl.VertexAttribPointer(location, size, type, normalized, (uint)layout.Stride, (void*)layout.OffsetOf(i));
+        }
     }
 
     private void ApplyState(ContextState s, in RenderState state)

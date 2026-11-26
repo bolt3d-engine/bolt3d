@@ -23,6 +23,8 @@ internal struct DrawCall
 {
     public GpuHandle VertexBuffer, IndexBuffer, Shader;
     public VertexLayout Layout;
+    public GpuHandle ExtraVertexBuffer;     // a second vertex stream, or default for none
+    public VertexLayout? ExtraLayout;
     public RenderState State;
     public int IndexStart, IndexCount;
     public TextureSlots Textures;

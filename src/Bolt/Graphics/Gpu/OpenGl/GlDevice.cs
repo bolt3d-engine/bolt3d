@@ -31,6 +31,12 @@ internal sealed partial class GlDevice : IGpuDevice
     /// <summary>GL_MAX_TEXTURE_SIZE of the context, asked once.</summary>
     public int MaxTextureSize => _maxTextureSize != 0 ? _maxTextureSize : _maxTextureSize = Math.Max(1, _gl.GetInteger(GetPName.MaxTextureSize));
 
+    private int _maxVertexUniformVectors;
+
+    /// <summary>GL_MAX_VERTEX_UNIFORM_COMPONENTS / 4 of the context (OpenGL 3.3 core has no vector count of its own), asked once.</summary>
+    public int MaxVertexUniformVectors => _maxVertexUniformVectors != 0 ? _maxVertexUniformVectors
+        : _maxVertexUniformVectors = Math.Max(1, _gl.GetInteger(GetPName.MaxVertexUniformComponents) / 4);
+
     private ContextState Cur =>
         _current ?? throw new InvalidOperationException("No OpenGL context is current. Create a Window first.");
 
@@ -106,7 +112,7 @@ internal sealed partial class GlDevice : IGpuDevice
     {
     }
 
-    private readonly record struct VaoKey(int VertexBuffer, int IndexBuffer, VertexLayout Layout);
+    private readonly record struct VaoKey(int VertexBuffer, int IndexBuffer, VertexLayout Layout, int ExtraVertexBuffer, VertexLayout? ExtraLayout);
 
     /// <summary>Per-context cache of objects that are not shared and of the fixed-function state.</summary>
     private sealed class ContextState

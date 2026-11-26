@@ -309,7 +309,8 @@ internal sealed partial class GlDevice
         {
             List<VaoKey>? stale = null;
             foreach (var key in state.Vaos.Keys)
-                if (key.VertexBuffer == buffer.Id || key.IndexBuffer == buffer.Id) (stale ??= new()).Add(key);
+                if (key.VertexBuffer == buffer.Id || key.IndexBuffer == buffer.Id || key.ExtraVertexBuffer == buffer.Id)
+                    (stale ??= new()).Add(key);
             if (stale == null) continue;
             foreach (var key in stale)
             {

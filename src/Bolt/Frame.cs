@@ -375,7 +375,8 @@ public sealed class Frame : IDisposable
         var call = new DrawCall
         {
             VertexBuffer = geometry.VertexBuffer, IndexBuffer = geometry.IndexBuffer, Shader = shader.Handle,
-            Layout = geometry.Layout, State = state, IndexStart = indexStart, IndexCount = indexCount,
+            Layout = geometry.Layout, ExtraVertexBuffer = geometry.ExtraVertexBuffer, ExtraLayout = geometry.ExtraLayout,
+            State = state, IndexStart = indexStart, IndexCount = indexCount,
             TextureCount = textures.Length,
         };
         for (int i = 0; i < textures.Length; i++) call.Textures[i] = textures[i].Handle;
@@ -398,19 +399,32 @@ public sealed class Frame : IDisposable
     /// are drawn, about one pixel wide inside each triangle, in the colours the filled triangle would have.
     /// <paramref name="blend"/>, when given, is drawn with instead of <see cref="Material.EffectiveBlend"/>: for a caller
     /// that decided the blend itself (and sorted by it), so what it queued and what is drawn cannot differ.
+    /// A skinned mesh (<see cref="Mesh.CreateSkinned"/>) takes <paramref name="bones"/>: at least
+    /// <see cref="Mesh.BoneCount"/> and at most <see cref="Mesh.MaxBones"/> matrices, bone i's bind-pose-to-current
+    /// transform in the model's own space, row-vector convention as everywhere (a vertex is <c>p * bones[i]</c> before
+    /// <paramref name="world"/>); each must be affine (fourth column 0, 0, 0, 1). A morphed mesh
+    /// (<see cref="Mesh.CreateMorphed"/>) takes <paramref name="morph"/>: 0 draws the first frame, 1 the second, values
+    /// between blend position and normal linearly (used as given, not clamped).
     /// </summary>
     /// <exception cref="ObjectDisposedException">
     /// The mesh was disposed, or the texture of a layer in use (present, blend other than None) was; the message names
     /// the layer index. Checked before anything is sent to the GPU.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    /// More than <see cref="Mesh.MaxBones"/> bones, or more than this device has room for (the message names its limit);
+    /// fewer bones than the mesh uses; bones for a mesh that is not skinned, or a morph factor other than 0 for one that
+    /// is not morphed. Checked before anything is sent to the GPU.
+    /// </exception>
     public void DrawMesh(Mesh mesh, Material material, in Matrix4x4 world, Camera camera, SceneSettings scene,
-        DepthMode depth = DepthMode.TestAndWrite, MaterialBlend? blend = null)
+        DepthMode depth = DepthMode.TestAndWrite, MaterialBlend? blend = null, ReadOnlySpan<Matrix4x4> bones = default,
+        float morph = 0)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(material);
         ArgumentNullException.ThrowIfNull(camera);
         ArgumentNullException.ThrowIfNull(scene);
         ObjectDisposedException.ThrowIf(mesh.IsDisposed, mesh);
+        CheckAnimation(mesh, bones, morph);
         for (int i = 0; i < material.Layers.Length; i++)
         {
             if (material.Layers[i] is { Blend: not LayerBlend.None, Texture: { IsDisposed: true } gone })
@@ -427,7 +441,8 @@ public sealed class Frame : IDisposable
         if (width <= 0 || height <= 0) return;
 
         var projection = camera.GetProjection(width, height);
-        var shader = ClassicShader.ForCurrentDevice().Prepare(material, world, camera, projection, scene, out var textures);
+        var shader = ClassicShader.ForCurrentDevice().Prepare(material, world, camera, projection, scene, mesh.Animation,
+            bones, morph, out var textures);
         var effects = material.Effects;
         var state = new RenderState(
             (blend ?? material.EffectiveBlend) switch
@@ -453,6 +468,32 @@ public sealed class Frame : IDisposable
         {
             if (previous != camera.Viewport) Viewport = previous;
         }
+    }
+
+    private void CheckAnimation(Mesh mesh, ReadOnlySpan<Matrix4x4> bones, float morph)
+    {
+        if (!bones.IsEmpty && !mesh.IsSkinned)
+            throw new ArgumentException(
+                $"{bones.Length} bone matrices were given for a mesh that is not skinned. Pass none, or create the mesh with Mesh.CreateSkinned.",
+                nameof(bones));
+        if (morph != 0 && !mesh.IsMorphed)
+            throw new ArgumentException(
+                $"A morph factor of {morph} was given for a mesh that is not morphed. Pass 0, or create the mesh with Mesh.CreateMorphed.",
+                nameof(morph));
+        if (!mesh.IsSkinned) return;
+        if (bones.Length > Mesh.MaxBones)
+            throw new ArgumentException(
+                $"{bones.Length} bone matrices were given, but a draw can have at most {Mesh.MaxBones} bones.", nameof(bones));
+        int capacity = ClassicShader.BoneCapacity(_device);
+        if (bones.Length > capacity)
+            throw new ArgumentException(
+                $"{bones.Length} bone matrices were given, but this graphics device has room for only {capacity} bones a draw " +
+                $"({_device.MaxVertexUniformVectors} vertex uniform vectors; {Mesh.MaxBones} bones need " +
+                $"{ClassicShader.ReservedVertexVectors + 3 * Mesh.MaxBones}). Split the mesh into parts with fewer bones.", nameof(bones));
+        if (bones.Length < mesh.BoneCount)
+            throw new ArgumentException(
+                $"The mesh uses {mesh.BoneCount} bones but {bones.Length} bone matrices were given. Pass one matrix per bone, at least {mesh.BoneCount}.",
+                nameof(bones));
     }
 
     /// <summary>Reads one pixel of the current target (top-left origin). Flushes first.</summary>

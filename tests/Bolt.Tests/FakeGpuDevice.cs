@@ -21,6 +21,12 @@ internal sealed class FakeGpuDevice : IGpuDevice
     /// <summary>Element counts the device reports per uniform name (any shader); a name not listed is a uniform the shader lacks.</summary>
     public Dictionary<string, int> UniformArrayLengths { get; } = new();
 
+    /// <summary>What the device reports as its vertex uniform vectors (vec4 slots); settable for tests.</summary>
+    public int MaxVertexUniformVectors { get; set; } = 1024;
+
+    /// <summary>The vertex source of every shader created, in order.</summary>
+    public List<string> VertexSources { get; } = new();
+
     /// <summary>What the device reports as its largest anisotropy (1 = none); settable for tests.</summary>
     public float MaxAnisotropy { get; set; } = 1;
 
@@ -144,6 +150,7 @@ internal sealed class FakeGpuDevice : IGpuDevice
     public GpuHandle CreateShader(string vertexSource, string fragmentSource)
     {
         Calls.Add("CreateShader");
+        VertexSources.Add(vertexSource);
         return Next();
     }
 

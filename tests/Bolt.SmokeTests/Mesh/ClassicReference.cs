@@ -96,6 +96,41 @@ internal static class ClassicReference
         return (lit, Clamp01(spec));
     }
 
+    // ---- Animation: bones and frames, applied before the world transform and the lighting ----
+
+    /// <summary>
+    /// A skinned vertex in object space: position <c>sum of w_k * (p times bone_k)</c> (row vector, the whole matrix),
+    /// normal <c>sum of w_k * (n times the bone's 3x3)</c>, not normalised (<see cref="Light"/> normalises after the world
+    /// transform). Weights as given; when they add up to 0 the vertex is not skinned and comes back as it was.
+    /// </summary>
+    public static (Vector3 Position, Vector3 Normal) Skin(Vector3 position, Vector3 normal, BoneWeights weights,
+        ReadOnlySpan<Matrix4x4> bones)
+    {
+        (int Bone, double Weight)[] terms = [(weights.B0, weights.W0), (weights.B1, weights.W1), (weights.B2, weights.W2), (weights.B3, weights.W3)];
+        if (terms.Sum(t => t.Weight) == 0) return (position, normal);
+        double px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0;
+        foreach (var (bone, w) in terms)
+        {
+            if (w == 0) continue;
+            var m = bones[bone];
+            px += w * (position.X * m.M11 + position.Y * m.M21 + position.Z * m.M31 + m.M41);
+            py += w * (position.X * m.M12 + position.Y * m.M22 + position.Z * m.M32 + m.M42);
+            pz += w * (position.X * m.M13 + position.Y * m.M23 + position.Z * m.M33 + m.M43);
+            nx += w * (normal.X * m.M11 + normal.Y * m.M21 + normal.Z * m.M31);
+            ny += w * (normal.X * m.M12 + normal.Y * m.M22 + normal.Z * m.M32);
+            nz += w * (normal.X * m.M13 + normal.Y * m.M23 + normal.Z * m.M33);
+        }
+        return (new Vector3((float)px, (float)py, (float)pz), new Vector3((float)nx, (float)ny, (float)nz));
+    }
+
+    /// <summary>A vertex between two frames: position and normal each <c>a + (b - a) * t</c>; the normal is normalised later.</summary>
+    public static (Vector3 Position, Vector3 Normal) Morph(Vector3 position, Vector3 normal, MorphTarget second, double t)
+    {
+        static float Mix(float a, float b, double t) => (float)(a + (b - a) * t);
+        return (new Vector3(Mix(position.X, second.Position.X, t), Mix(position.Y, second.Position.Y, t), Mix(position.Z, second.Position.Z, t)),
+            new Vector3(Mix(normal.X, second.Normal.X, t), Mix(normal.Y, second.Normal.Y, t), Mix(normal.Z, second.Normal.Z, t)));
+    }
+
     // ---- Texturing and fog (gxscene.cpp's Direct3D 7 texture stages, texture.cpp, bbblitz3d.cpp) ----
 
     /// <summary>

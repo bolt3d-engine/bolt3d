@@ -5,44 +5,61 @@ namespace Bolt;
 
 /// <summary>
 /// The one shader the mesh layer draws with: Blitz3D's lighting (gxruntime/gxscene.cpp, gxlight.cpp, which hand the
-/// work to Direct3D 7's fixed-function lighting) on the GPU. Two programs are compiled from one source: lighting per
-/// vertex (the default) and per pixel; both run the same formula text, <see cref="LightingFormula"/>. One instance per
-/// graphics device, made on first use. Uniforms are sent only when their value changed since the program last had them.
+/// work to Direct3D 7's fixed-function lighting) on the GPU. Programs are compiled from one source with
+/// <c>#define</c>s: lighting per vertex (the default) or per pixel, each plain, skinned or morphed; all run the same
+/// formula text, <see cref="LightingFormula"/>. The two plain programs are made with the instance, the animated ones on
+/// their first draw, so ordinary meshes pay nothing for animation. One instance per graphics device, made on first use.
+/// Each program has its own uniform cache: a uniform is sent only when its value changed since that program last had it.
 /// </summary>
+/// <remarks>
+/// Bone matrices travel as uniforms, three vec4 per bone (the first three columns of the row-vector matrix; the fourth
+/// is taken as 0, 0, 0, 1). 128 bones take 384 vectors and the rest of the vertex stage up to
+/// <see cref="ReservedVertexVectors"/>: 544 in all. Desktop GPUs commonly report 1024 or more (the development machine:
+/// 1024), but OpenGL 3.3 (1024 components) and ES 3.0 guarantee only 256, which leaves room for 32 bones. <see cref="BoneCapacity"/> is what the device has room for; a draw with more bones is
+/// an <see cref="ArgumentException"/> naming that limit. Uniforms were chosen over a float texture: nothing new is
+/// needed in the Draw layer, no texture unit is taken from the material's eight layers, and the device decides the
+/// limit at run time rather than the shader failing to link.
+/// </remarks>
 internal sealed class ClassicShader
 {
     /// <summary>The most lights a draw can use.</summary>
     public const int MaxLights = 32;
 
+    /// <summary>
+    /// Vertex uniform vectors the per-vertex program may use besides the bones: four matrices (16), the lights (4 * 32),
+    /// the material, ambient, camera and morph values (8), rounded up for the driver's packing.
+    /// </summary>
+    public const int ReservedVertexVectors = 160;
+
     private static ClassicShader? s_instance;
     private static IGpuDevice? s_device;
 
-    private readonly Program _perVertex, _perPixel;
+    private readonly Program?[] _programs = new Program?[6];   // [animation * 2 + perPixel]
     private readonly Texture _white;   // bound to the texture units no layer uses
+    private readonly int _boneCapacity;
 
-    private ClassicShader()
+    private ClassicShader(IGpuDevice device)
     {
+        _boneCapacity = BoneCapacity(device);
         _white = Texture.Create(1, 1, [Color.White]);
         try
         {
-            _perVertex = new Program(Shader.Create(VertexSource(perPixel: false), FragmentSource(perPixel: false)));
+            ProgramFor(MeshAnimation.None, perPixel: false);
+            ProgramFor(MeshAnimation.None, perPixel: true);
         }
         catch
         {
-            _white.Dispose();
-            throw;
-        }
-        try
-        {
-            _perPixel = new Program(Shader.Create(VertexSource(perPixel: true), FragmentSource(perPixel: true)));
-        }
-        catch
-        {
-            _perVertex.Shader.Dispose();
-            _white.Dispose();
+            Release(abandon: false);
             throw;
         }
     }
+
+    /// <summary>
+    /// The most bones a draw can pass on <paramref name="device"/>: <see cref="Mesh.MaxBones"/>, or fewer when its vertex
+    /// uniform vectors do not hold three per bone besides <see cref="ReservedVertexVectors"/>.
+    /// </summary>
+    public static int BoneCapacity(IGpuDevice device) =>
+        Math.Clamp((device.MaxVertexUniformVectors - ReservedVertexVectors) / 3, 0, Mesh.MaxBones);
 
     /// <summary>The instance for the current graphics device; one made for an earlier device is dropped (its GPU objects went with that device).</summary>
     public static ClassicShader ForCurrentDevice()
@@ -51,26 +68,46 @@ internal sealed class ClassicShader
         if (s_instance != null && ReferenceEquals(s_device, device)) return s_instance;
         if (s_instance != null)
         {
-            s_instance._perVertex.Shader.Abandon();
-            s_instance._perPixel.Shader.Abandon();
-            s_instance._white.Abandon();
+            s_instance.Release(abandon: true);
             s_instance = null;
         }
-        s_instance = new ClassicShader();
+        s_instance = new ClassicShader(device);
         s_device = device;
         return s_instance;
+    }
+
+    private void Release(bool abandon)
+    {
+        foreach (var program in _programs)
+        {
+            if (program == null) continue;
+            if (abandon) program.Shader.Abandon();
+            else program.Shader.Dispose();
+        }
+        if (abandon) _white.Abandon();
+        else _white.Dispose();
+    }
+
+    private Program ProgramFor(MeshAnimation animation, bool perPixel)
+    {
+        int slot = (int)animation * 2 + (perPixel ? 1 : 0);
+        return _programs[slot] ??= new Program(Shader.Create(VertexSource(perPixel, animation, _boneCapacity), FragmentSource(perPixel)),
+            animation == MeshAnimation.Skinned ? _boneCapacity : 0);
     }
 
     /// <summary>
     /// Sends everything a draw needs and returns the program to draw with. Normals go through the inverse transpose of
     /// <paramref name="world"/>; a singular world matrix (a zero scale on some axis) has no inverse, and the world matrix
     /// itself is used instead. <paramref name="textures"/> gets the textures of the layers in use, in order, to be bound
-    /// to units 0, 1, ... for the draw.
+    /// to units 0, 1, ... for the draw. <paramref name="bones"/> (skinned) and <paramref name="morph"/> (morphed) were
+    /// checked by the caller: at most <see cref="BoneCapacity"/> bones.
     /// </summary>
     public Shader Prepare(Material material, in Matrix4x4 world, Camera camera, in Matrix4x4 projection, SceneSettings scene,
-        out ReadOnlySpan<Texture> textures)
+        MeshAnimation animation, ReadOnlySpan<Matrix4x4> bones, float morph, out ReadOnlySpan<Texture> textures)
     {
-        var program = scene.Lighting == LightingMode.PerPixel ? _perPixel : _perVertex;
+        var program = ProgramFor(animation, scene.Lighting == LightingMode.PerPixel);
+        if (animation == MeshAnimation.Skinned) program.SetBones(bones);
+        else if (animation == MeshAnimation.Morphed) program.Set("uMorph", ref program.Morph, morph);
         var effects = material.Effects;
         bool fullBright = (effects & MaterialEffects.FullBright) != 0;
 
@@ -168,15 +205,60 @@ internal sealed class ClassicShader
         }
         """;
 
-    private static string VertexSource(bool perPixel) => $$"""
+    /// <summary>
+    /// Skinning and morphing, applied to the object-space position and normal before the world transform (and so before
+    /// the lighting, the flat values and the wireframe, which all follow from them). Skinned: position
+    /// <c>sum of w_k * (p times bone_k)</c>, normal <c>sum of w_k * (n times bone_k's 3x3)</c>, normalised later; slots of
+    /// weight 0 are skipped (their index may be anything), and a vertex whose weights add up to 0 is left as given.
+    /// Morphed: position and normal <c>mix(first, second, uMorph)</c>.
+    /// </summary>
+    internal const string AnimationFormula = """
+        #if SKINNED
+        void animate(inout vec3 position, inout vec3 normal) {
+            if (aWeights.x + aWeights.y + aWeights.z + aWeights.w == 0.0) return;
+            vec4 p = vec4(position, 1.0);
+            vec3 sp = vec3(0.0), sn = vec3(0.0);
+            for (int k = 0; k < 4; k++) {
+                float w = aWeights[k];
+                if (w == 0.0) continue;
+                int b = int(aBones[k] + 0.5) * 3;
+                vec4 c0 = uBones[b], c1 = uBones[b + 1], c2 = uBones[b + 2];
+                sp += w * vec3(dot(p, c0), dot(p, c1), dot(p, c2));
+                sn += w * vec3(dot(normal, c0.xyz), dot(normal, c1.xyz), dot(normal, c2.xyz));
+            }
+            position = sp;
+            normal = sn;
+        }
+        #elif MORPHED
+        void animate(inout vec3 position, inout vec3 normal) {
+            position = mix(position, aPosition2, uMorph);
+            normal = mix(normal, aNormal2, uMorph);
+        }
+        #else
+        void animate(inout vec3 position, inout vec3 normal) { }
+        #endif
+        """;
+
+    private static string VertexSource(bool perPixel, MeshAnimation animation, int boneCapacity) => $$"""
         #version 330 core
         #define PER_PIXEL {{(perPixel ? 1 : 0)}}
+        #define SKINNED {{(animation == MeshAnimation.Skinned ? 1 : 0)}}
+        #define MORPHED {{(animation == MeshAnimation.Morphed ? 1 : 0)}}
         layout(location = 0) in vec3 aPosition;
         layout(location = 1) in vec3 aNormal;
         layout(location = 2) in vec4 aColor;
         layout(location = 3) in vec2 aTexCoord0;
         layout(location = 4) in vec2 aTexCoord1;
         layout(location = 5) in vec3 aBarycentric;  // only the wireframe copy of a mesh has it; (0,0,0) otherwise
+        #if SKINNED
+        layout(location = 6) in vec4 aBones;        // bone indices, 0..255 as floats
+        layout(location = 7) in vec4 aWeights;
+        uniform vec4 uBones[{{3 * Math.Max(1, boneCapacity)}}];       // three per bone: columns 1, 2, 3 of the row-vector matrix
+        #elif MORPHED
+        layout(location = 6) in vec3 aPosition2;    // the second frame
+        layout(location = 7) in vec3 aNormal2;
+        uniform float uMorph;
+        #endif
         uniform mat4 uWorld;
         uniform mat4 uNormalMatrix;     // inverse transpose of uWorld
         uniform mat4 uView;
@@ -200,10 +282,13 @@ internal sealed class ClassicShader
         out vec3 vViewNormal;           // unit camera-space normal (or zero), for sphere maps
         out float vViewDepth;           // camera-space z, for fog
         out vec3 vBarycentric;
+        {{AnimationFormula}}
 
         void main() {
-            vec4 world = uWorld * vec4(aPosition, 1.0);
-            vec3 n = mat3(uNormalMatrix) * aNormal;
+            vec3 position = aPosition, normal = aNormal;
+            animate(position, normal);
+            vec4 world = uWorld * vec4(position, 1.0);
+            vec3 n = mat3(uNormalMatrix) * normal;
             n = dot(n, n) > 0.0 ? normalize(n) : vec3(0.0);
             vec3 base = mix(uMaterialColor.rgb, aColor.rgb, uUseVertexColor);
             // Blitz3D (gxscene.cpp COLORVERTEX for FX 2 only, confirmed on Blitz3D 1.98): with vertex colour the alpha is
@@ -287,7 +372,7 @@ internal sealed class ClassicShader
         }
         """;
 
-    private static string FragmentSource(bool perPixel)
+    private static string FragmentSource(bool perPixel)   // the same for plain, skinned and morphed
     {
         var samplers = new System.Text.StringBuilder();
         var layers = new System.Text.StringBuilder();
@@ -342,13 +427,32 @@ internal sealed class ClassicShader
     }
 
     /// <summary>One compiled program and the uniform values it was last given (null: not sent yet).</summary>
-    private sealed class Program(Shader shader)
+    private sealed class Program(Shader shader, int boneCapacity)
     {
         public readonly Shader Shader = shader;
         public Matrix4x4? World, NormalMatrix, View, ViewProj;
         public Vector3? CameraPos, Ambient, FogRange, FogColor;
         public Vector4? MaterialColor;
-        public float? UseVertexColor, Flat, Shininess, AlphaRef, Wireframe;
+        public float? UseVertexColor, Flat, Shininess, AlphaRef, Wireframe, Morph;
+        private readonly Vector4[] _bones = new Vector4[3 * boneCapacity], _packed = new Vector4[3 * boneCapacity];
+
+        /// <summary>
+        /// Sends the bones as three vec4 each, the first three columns of the row-vector matrix, so the shader's
+        /// <c>dot(vec4(p, 1), column)</c> is <c>p * M</c>; only when some changed since this program last had them.
+        /// </summary>
+        public void SetBones(ReadOnlySpan<Matrix4x4> bones)
+        {
+            if (bones.IsEmpty) return;
+            var packed = _packed.AsSpan(0, bones.Length * 3);
+            for (int i = 0; i < bones.Length; i++)
+            {
+                var m = bones[i];
+                packed[3 * i] = new Vector4(m.M11, m.M21, m.M31, m.M41);
+                packed[3 * i + 1] = new Vector4(m.M12, m.M22, m.M32, m.M42);
+                packed[3 * i + 2] = new Vector4(m.M13, m.M23, m.M33, m.M43);
+            }
+            SendIfChanged("uBones", packed, _bones);
+        }
         private int? _lightCount, _layerCount;
         private readonly Vector4[] _layerInfo = new Vector4[Material.MaxLayers], _layerMatrix = new Vector4[Material.MaxLayers],
             _layerOffset = new Vector4[Material.MaxLayers];
