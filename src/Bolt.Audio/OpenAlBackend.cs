@@ -3,8 +3,8 @@ using Silk.NET.OpenAL;
 namespace Bolt.Audio;
 
 /// <summary>
-/// Sound through OpenAL Soft (Silk.NET's binding, the native library loaded at run time). Each source plays one buffer
-/// relative to the listener with no distance attenuation: pan places a mono source on a half circle in front of the
+/// Sound through OpenAL Soft (Silk.NET's binding, the native library loaded at run time). Each source plays one buffer,
+/// or a queue of buffers for streamed music, relative to the listener with no distance attenuation: pan places a mono source on a half circle in front of the
 /// listener, and turns a stereo source's two channels with AL_EXT_STEREO_ANGLES.
 /// </summary>
 internal sealed unsafe class OpenAlBackend : IAudioBackend
@@ -42,6 +42,17 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
 
         /// <summary>Held still because its pitch is 0 or below (OpenAL has no zero pitch).</summary>
         public bool Frozen { get; set; }
+
+        /// <summary>The queue of a source playing a stream; null otherwise.</summary>
+        public StreamQueue? Stream { get; set; }
+    }
+
+    private sealed class StreamQueue
+    {
+        /// <summary>The buffers queued on the source and not yet let go, oldest first.</summary>
+        public Queue<uint> Buffers { get; } = new();
+
+        public bool Ended { get; set; }
     }
 
     private OpenAlBackend(ALContext alc, AL al, Device* device, Context* context)
@@ -91,6 +102,9 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
 
     /// <summary>Whether stereo sounds can be panned (AL_EXT_STEREO_ANGLES).</summary>
     internal bool HasStereoAngles => _stereoAngles;
+
+    /// <summary>How many stream buffers have been queued since the device opened: for tests on a real device.</summary>
+    internal int StreamBuffersQueued { get; private set; }
 
     /// <summary>OpenAL's error flag, cleared by reading it: for tests on a real device.</summary>
     internal AudioError TakeError() => _al.GetError();
@@ -147,11 +161,9 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
     {
         var s = _sources[source];
         var info = _buffers[buffer];
-        _al.SourceStop(s.Id);
+        Reset(s);
         _al.SetSourceProperty(s.Id, SourceInteger.Buffer, info.Id);
         s.Buffer = info;
-        s.Paused = false;
-        s.Frozen = false;
         _al.SetSourceProperty(s.Id, SourceBoolean.Looping, start.Loop);
         _al.SetSourceProperty(s.Id, SourceFloat.Gain, start.Volume);
         ApplyPitch(s, start.Pitch);
@@ -162,8 +174,84 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
     public void Stop(int source)
     {
         var s = _sources[source];
-        s.Paused = s.Frozen = false;
+        if (s.Stream is null)
+        {
+            s.Paused = s.Frozen = false;
+            _al.SourceStop(s.Id);
+            return;
+        }
+        Reset(s);
+        s.Buffer = null;
+    }
+
+    /// <summary>Stops the source and empties it, letting go of a stream's buffers.</summary>
+    private void Reset(SourceInfo s)
+    {
         _al.SourceStop(s.Id);
+        _al.SetSourceProperty(s.Id, SourceInteger.Buffer, 0); // on a stopped source this also empties its queue
+        if (s.Stream is { } stream)
+        {
+            foreach (var buffer in stream.Buffers) _al.DeleteBuffer(buffer);
+            s.Stream = null;
+        }
+        s.Paused = s.Frozen = false;
+    }
+
+    public void StartStream(int source, int channels, int sampleRate, ChannelStart start)
+    {
+        var s = _sources[source];
+        Reset(s);
+        s.Buffer = new BufferInfo(0, sampleRate, channels); // the format only: a stream has no buffer of its own
+        s.Stream = new StreamQueue();
+        _al.SetSourceProperty(s.Id, SourceBoolean.Looping, false);
+        _al.SetSourceProperty(s.Id, SourceFloat.Gain, start.Volume);
+        ApplyPitch(s, start.Pitch);
+        ApplyPan(s, start.Pan);
+    }
+
+    public int StreamSpace(int source)
+    {
+        var s = _sources[source];
+        if (s.Stream is not { } stream) return 0;
+        _al.GetSourceProperty(s.Id, GetSourceInteger.BuffersProcessed, out var processed);
+        if (processed > 0)
+        {
+            var played = new uint[processed];
+            _al.SourceUnqueueBuffers(s.Id, played);
+            foreach (var buffer in played)
+            {
+                _al.DeleteBuffer(buffer);
+                stream.Buffers.Dequeue();
+            }
+        }
+        return AudioDevice.StreamQueueLength - stream.Buffers.Count;
+    }
+
+    public void QueueStream(int source, ReadOnlySpan<short> samples)
+    {
+        var s = _sources[source];
+        if (s.Stream is not { } stream || s.Buffer is not { } format) return;
+        _al.GetError();
+        var id = _al.GenBuffer();
+        if (_al.GetError() != AudioError.NoError) throw new InvalidOperationException("alGenBuffers failed");
+        fixed (short* data = samples)
+            _al.BufferData(id, format.Channels == 2 ? BufferFormat.Stereo16 : BufferFormat.Mono16, data,
+                samples.Length * sizeof(short), format.SampleRate);
+        _al.SourceQueueBuffers(s.Id, [id]);
+        if (_al.GetError() != AudioError.NoError)
+        {
+            _al.DeleteBuffer(id);
+            throw new InvalidOperationException("queueing a stream buffer failed");
+        }
+        stream.Buffers.Enqueue(id);
+        StreamBuffersQueued++;
+        _al.GetSourceProperty(s.Id, GetSourceInteger.SourceState, out var state);
+        if ((SourceState)state is SourceState.Initial or SourceState.Stopped && !s.Paused && !s.Frozen) _al.SourcePlay(s.Id);
+    }
+
+    public void EndStream(int source)
+    {
+        if (_sources[source].Stream is { } stream) stream.Ended = true;
     }
 
     public void Pause(int source)
@@ -198,8 +286,10 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
 
     public bool IsFinished(int source)
     {
-        _al.GetSourceProperty(_sources[source].Id, GetSourceInteger.SourceState, out var state);
-        return (SourceState)state is SourceState.Stopped or SourceState.Initial;
+        var s = _sources[source];
+        _al.GetSourceProperty(s.Id, GetSourceInteger.SourceState, out var state);
+        // A stream that has run dry before its end stops too: it is waiting for its next buffer, not finished.
+        return (SourceState)state is SourceState.Stopped or SourceState.Initial && s.Stream is not { Ended: false };
     }
 
     private void ApplyPitch(SourceInfo s, int hertz)
@@ -231,6 +321,9 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
         if (_disposed) return;
         _disposed = true;
         foreach (var source in _sources) _al.DeleteSource(source.Id);
+        foreach (var source in _sources)
+            if (source.Stream is { } stream)
+                foreach (var buffer in stream.Buffers) _al.DeleteBuffer(buffer);
         foreach (var buffer in _buffers.Values) _al.DeleteBuffer(buffer.Id);
         _sources.Clear();
         _buffers.Clear();

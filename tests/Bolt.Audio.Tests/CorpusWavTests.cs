@@ -49,7 +49,7 @@ public class CorpusWavTests
             if (header.Tag == 0x55)
             {
                 Assert.IsType<WavMp3>(content);
-                Assert.Null(Sound.Load(path)); // until the MP3 decoder arrives
+                using (var decoded = Sound.Load(path)) Assert.NotNull(decoded);
                 mp3++;
                 continue;
             }

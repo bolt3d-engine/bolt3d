@@ -12,8 +12,24 @@ internal sealed class NullSource
     public float Pan { get; set; }
     public NullSourceState State { get; set; }
 
-    /// <summary>How far through its buffer the source is, in frames.</summary>
+    /// <summary>How far through its buffer (or the first queued buffer of a stream) the source is, in frames.</summary>
     public double Position { get; set; }
+
+    /// <summary>True while the source plays a stream (from <see cref="NullAudioBackend.StartStream"/> until stopped or
+    /// started on a buffer).</summary>
+    public bool Streaming { get; set; }
+
+    public int Channels { get; set; } = 1;
+
+    /// <summary>The frame count of each queued stream buffer not yet played, oldest first.</summary>
+    public Queue<int> Pending { get; } = new();
+
+    public int QueuedBuffers => Pending.Count;
+
+    /// <summary>All the frames queued since the stream started.</summary>
+    public long FramesQueued { get; set; }
+
+    public bool StreamEnded { get; set; }
 }
 
 /// <summary>
@@ -66,12 +82,62 @@ internal sealed class NullAudioBackend : IAudioBackend
         foreach (var source in _sources)
         {
             if (source.State != NullSourceState.Playing || source.Pitch <= 0) continue;
+            if (source.Streaming)
+            {
+                AdvanceStream(source, seconds);
+                continue;
+            }
             var frames = _buffers.GetValueOrDefault(source.Buffer);
             source.Position += seconds * source.Pitch;
             if (source.Position < frames) continue;
             if (source.Loop && frames > 0) source.Position %= frames;
             else source.State = NullSourceState.Stopped;
         }
+    }
+
+    private static void AdvanceStream(NullSource source, double seconds)
+    {
+        var position = source.Position + seconds * source.Pitch;
+        while (source.Pending.Count > 0 && position >= source.Pending.Peek()) position -= source.Pending.Dequeue();
+        if (source.Pending.Count == 0)
+        {
+            position = 0; // run dry: waits for more, or is done
+            if (source.StreamEnded) source.State = NullSourceState.Stopped;
+        }
+        source.Position = position;
+    }
+
+    public void StartStream(int source, int channels, int sampleRate, ChannelStart start)
+    {
+        Start(source, -1, start);
+        var s = _sources[source];
+        s.Loop = false;
+        s.Streaming = true;
+        s.Channels = channels;
+        s.FramesQueued = 0;
+    }
+
+    public int StreamSpace(int source)
+    {
+        CatchUp();
+        var s = _sources[source];
+        return s.Streaming ? AudioDevice.StreamQueueLength - s.Pending.Count : 0;
+    }
+
+    public void QueueStream(int source, ReadOnlySpan<short> samples)
+    {
+        var s = _sources[source];
+        var frames = samples.Length / s.Channels;
+        s.Pending.Enqueue(frames);
+        s.FramesQueued += frames;
+    }
+
+    public void EndStream(int source)
+    {
+        CatchUp();
+        var s = _sources[source];
+        s.StreamEnded = true;
+        if (s.Pending.Count == 0) s.State = NullSourceState.Stopped;
     }
 
     public int CreateBuffer(PcmAudio audio)
@@ -109,10 +175,19 @@ internal sealed class NullAudioBackend : IAudioBackend
         s.Volume = start.Volume;
         s.Pan = start.Pan;
         s.Position = 0;
+        s.Streaming = false;
+        s.StreamEnded = false;
+        s.Pending.Clear();
         s.State = NullSourceState.Playing;
     }
 
-    public void Stop(int source) => _sources[source].State = NullSourceState.Stopped;
+    public void Stop(int source)
+    {
+        var s = _sources[source];
+        s.State = NullSourceState.Stopped;
+        s.Streaming = false;
+        s.Pending.Clear();
+    }
 
     public void Pause(int source)
     {

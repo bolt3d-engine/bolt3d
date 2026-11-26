@@ -23,8 +23,11 @@ public sealed class Sound : IDisposable
     }
 
     /// <summary>
-    /// Loads a WAV file (PCM, 8 or 16 bits, mono or stereo) on <see cref="AudioDevice.Default"/>. Returns null when the
-    /// file is missing, unreadable, or not a sound this library can decode; it never throws for a bad file.
+    /// Loads a sound file on <see cref="AudioDevice.Default"/>, decoding it whole into memory: WAV (PCM, 8 or 16 bits,
+    /// mono or stereo, or MPEG audio inside a WAV), MP3 (and MP2) and Ogg Vorbis, mono or stereo. The content decides
+    /// the kind, the extension only when the content does not say. Returns null when the file is missing, unreadable,
+    /// larger than 512 MB, or not a sound this library can decode; a file cut short loads up to where it ends. It
+    /// never throws for a bad file.
     /// <paramref name="forceMono"/> mixes a stereo file down to one channel.
     /// </summary>
     public static Sound? Load(string path, bool forceMono = false)
@@ -33,9 +36,8 @@ public sealed class Sound : IDisposable
         {
             var bytes = ReadFile(path);
             if (bytes is null) return null;
-            // Format tag 0x55 (MP3 inside a WAV) comes back as WavMp3: it has no decoder yet, so it loads as nothing.
-            if (WavReader.Read(bytes) is not WavPcm pcm) return null;
-            return Create(AudioDevice.Default, forceMono ? pcm.Audio.ToMono() : pcm.Audio);
+            if (AudioFile.Decode(bytes, path) is not { } audio) return null;
+            return Create(AudioDevice.Default, forceMono ? audio.ToMono() : audio);
         }
         catch (OutOfMemoryException)
         {

@@ -1,9 +1,9 @@
 namespace Bolt.Audio;
 
 /// <summary>
-/// One playing of a sound, from <see cref="Sound.Play"/>. Once it has finished (played to its end, been stopped, lost
-/// its voice to a newer sound, or its sound was disposed) it stays finished: <see cref="IsPlaying"/> is false and every
-/// command does nothing. Keeping a channel after that is harmless; there is nothing to dispose.
+/// One playing of a sound, from <see cref="Sound.Play"/>, or of streamed music, from <see cref="Music.Play"/>. Once it
+/// has finished (played to its end, been stopped, lost its voice to a newer sound, or its sound was disposed) it stays
+/// finished: <see cref="IsPlaying"/> is false and every command does nothing. Keeping a channel after that is harmless; there is nothing to dispose.
 /// </summary>
 public sealed class Channel
 {
@@ -11,7 +11,7 @@ public sealed class Channel
     private int _pitch;
     private float _volume, _pan;
 
-    internal Channel(AudioDevice device, Sound sound, int source, ChannelStart start, long order)
+    internal Channel(AudioDevice device, Sound? sound, int source, ChannelStart start, long order)
     {
         _device = device;
         Sound = sound;
@@ -26,7 +26,8 @@ public sealed class Channel
     /// <summary>The backend source this channel plays on; -1 once it has finished.</summary>
     internal int Source { get; private set; }
 
-    internal Sound Sound { get; }
+    /// <summary>The sound playing; null for streamed music.</summary>
+    internal Sound? Sound { get; }
 
     internal bool Loop { get; }
 

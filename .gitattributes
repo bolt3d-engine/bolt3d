@@ -3,3 +3,6 @@
 *.ttf binary
 *.jpg binary
 *.bmp binary
+*.mp3 binary
+*.ogg binary
+*.wav binary

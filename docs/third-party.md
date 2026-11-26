@@ -15,6 +15,8 @@ are not listed.
 | Sprache | 2.3.1 | nuspec gives a licence URL only (`github.com/sprache/Sprache/blob/master/licence.txt`) | `Bolt.Blitz` | parser combinators |
 | Silk.NET.OpenAL | 2.23.0 | MIT | `Bolt.Audio` | OpenAL binding: sound output (brings Silk.NET.Core: MIT) |
 | Silk.NET.OpenAL.Soft.Native | 1.23.1 | LGPL-2.0-or-later | `Bolt.Audio` | the native OpenAL Soft library (`soft_oal.dll`, `libopenal.so`, `libopenal.dylib`) |
+| NLayer | 3.0.1 | MIT | `Bolt.Audio` | decoding MP3 (and MP2) files, fully managed |
+| NVorbis | 0.10.5 | MIT (licence file in the package; the nuspec points to it) | `Bolt.Audio` | decoding Ogg Vorbis files, fully managed |
 
 ## OpenAL Soft and the LGPL
 

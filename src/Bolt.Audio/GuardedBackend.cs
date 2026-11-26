@@ -33,6 +33,29 @@ internal sealed class GuardedBackend(IAudioBackend inner)
     /// <summary>True also when the backend cannot say: a source nobody can ask about plays nothing.</summary>
     public bool IsFinished(int source) => Try(() => inner.IsFinished(source), true);
 
+    /// <summary>False when the backend failed to make the source ready.</summary>
+    public bool StartStream(int source, int channels, int sampleRate, ChannelStart start) =>
+        Try(() => inner.StartStream(source, channels, sampleRate, start));
+
+    public int StreamSpace(int source) => Try(() => inner.StreamSpace(source), 0);
+
+    /// <summary>False when the backend failed to queue the samples.</summary>
+    public bool QueueStream(int source, ReadOnlySpan<short> samples)
+    {
+        try
+        {
+            inner.QueueStream(source, samples);
+            return true;
+        }
+        catch (Exception)
+        {
+            // Deliberately broad, as above.
+            return false;
+        }
+    }
+
+    public void EndStream(int source) => Try(() => inner.EndStream(source));
+
     public void SetMuted(bool muted) => Try(() => inner.Muted = muted);
 
     public void Dispose() => Try(inner.Dispose);

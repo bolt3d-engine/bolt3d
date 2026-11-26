@@ -60,4 +60,36 @@ public class RealDeviceTests
             AudioDevice.UseNullBackend();
         }
     }
+
+    [AudioDeviceFact]
+    public void A_quiet_streamed_tone_plays_for_300_ms_refilled_by_the_device_thread()
+    {
+        AudioDevice.UseSystemBackend();
+        try
+        {
+            var device = AudioDevice.Default;
+            Assert.True(device.IsAvailable, "OpenAL did not open a device");
+            var backend = Assert.IsType<OpenAlBackend>(device.Backend);
+            device.StreamChunkSeconds = 0.05; // short buffers, so the thread must refill several times in 300 ms
+
+            var channel = Music.Play(Tones.Ogg, loop: true);
+            Assert.NotNull(channel);
+            channel.Volume = 0.3f;
+            Thread.Sleep(300);
+            Assert.True(channel.IsPlaying);
+            Assert.True(device.StreamThreadRunning);
+            var queued = backend.StreamBuffersQueued;
+            Assert.True(queued > AudioDevice.StreamQueueLength + 2, $"only {queued} buffers queued");
+            channel.Stop();
+            Assert.False(channel.IsPlaying);
+            lock (device.Gate) Assert.Equal(Silk.NET.OpenAL.AudioError.NoError, backend.TakeError());
+
+            device.Dispose();
+            Assert.False(device.StreamThreadRunning);
+        }
+        finally
+        {
+            AudioDevice.UseNullBackend();
+        }
+    }
 }

@@ -29,6 +29,15 @@ internal sealed class ThrowingBackend : IAudioBackend
     public void SetVolume(int source, float volume) => Call(() => _inner.SetVolume(source, volume));
     public void SetPan(int source, float pan) => Call(() => _inner.SetPan(source, pan));
     public bool IsFinished(int source) => Call(() => _inner.IsFinished(source));
+    public void StartStream(int source, int channels, int sampleRate, ChannelStart start) =>
+        Call(() => _inner.StartStream(source, channels, sampleRate, start));
+    public int StreamSpace(int source) => Call(() => _inner.StreamSpace(source));
+    public void QueueStream(int source, ReadOnlySpan<short> samples)
+    {
+        if (Broken) throw new InvalidOperationException("native failure");
+        _inner.QueueStream(source, samples);
+    }
+    public void EndStream(int source) => Call(() => _inner.EndStream(source));
     public bool Muted { set => Call(() => _inner.Muted = value); }
 
     public void Dispose()

@@ -5,7 +5,9 @@ namespace Bolt.Audio;
 /// device can be opened (no sound card, no OpenAL library), or the sound system fails later, everything carries on in
 /// silence: sounds load, channels play and end on time, nothing throws, and <see cref="IsAvailable"/> is false.
 /// The device is closed by <see cref="Dispose"/>, and at the latest when the process exits; a closed device is silent
-/// and inert for good (see <see cref="Dispose"/>). Its members may be called from any thread.
+/// and inert for good (see <see cref="Dispose"/>). Its members may be called from any thread: every call to the sound
+/// system is made under one lock, which the device's music refill thread (started by the first <see cref="Music.Play"/>,
+/// stopped and joined when the device closes) takes as well.
 /// </summary>
 public sealed class AudioDevice : IDisposable
 {
@@ -19,9 +21,22 @@ public sealed class AudioDevice : IDisposable
     private readonly List<int> _sources = new();
     private readonly Stack<int> _free = new(); // sources known to hold no channel
     private readonly Dictionary<int, Channel> _owners = new(); // source → the channel on it
+    private readonly List<MusicStream> _streams = new(); // music still being refilled
+    private readonly AutoResetEvent _wake = new(false);
     private GuardedBackend? _backend;
+    private Thread? _thread;
+    private volatile bool _stopThread;
     private long _plays;
     private bool _mute, _closed;
+
+    /// <summary>How many buffers a music channel has queued at most.</summary>
+    internal const int StreamQueueLength = 4;
+
+    /// <summary>How often the refill thread looks at the queues; well inside one buffer's length.</summary>
+    private static readonly TimeSpan RefillInterval = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>How long closing waits for the refill thread to finish its round.</summary>
+    private static readonly TimeSpan ThreadWait = TimeSpan.FromSeconds(2);
 
     static AudioDevice() => AppDomain.CurrentDomain.ProcessExit += (_, _) => CloseAtExit();
 
@@ -75,8 +90,25 @@ public sealed class AudioDevice : IDisposable
         old.Dispose();
     }
 
-    /// <summary>Whether streamed music is refilled by the device's own thread.</summary>
+    /// <summary>Whether streamed music is refilled by the device's own thread (else by <see cref="PumpStreams"/>).</summary>
     internal bool StreamThread { get; }
+
+    /// <summary>The length of each queued buffer of music, in seconds.</summary>
+    internal double StreamChunkSeconds { get; set; } = 0.25;
+
+    /// <summary>True while the refill thread runs: from the first music played until the device closes.</summary>
+    internal bool StreamThreadRunning => _thread is { IsAlive: true };
+
+    /// <summary>The lock every backend call is made under; tests that drive a backend directly take it too.</summary>
+    internal object Gate => _gate;
+
+    internal bool IsClosed
+    {
+        get
+        {
+            lock (_gate) return _closed;
+        }
+    }
 
     /// <summary>The backend itself (opened if need be), for tests that look at what it was told.</summary>
     internal IAudioBackend Backend
@@ -176,6 +208,120 @@ public sealed class AudioDevice : IDisposable
         }
     }
 
+    /// <summary>Starts a music stream: its first buffers are decoded here, before the channel exists; from then on
+    /// the refill owns the stream. Null (the stream disposed) when the decoder gives nothing at all.</summary>
+    internal Channel? PlayStream(MusicStream stream)
+    {
+        var chunks = new List<short[]>();
+        while (chunks.Count < StreamQueueLength && !stream.Ended)
+        {
+            var chunk = stream.Next();
+            if (chunk.Length > 0) chunks.Add(chunk.ToArray());
+        }
+        if (chunks.Count == 0)
+        {
+            stream.Dispose();
+            return null;
+        }
+
+        lock (_gate)
+        {
+            var start = new ChannelStart(stream.Loop, stream.SampleRate, 1, 0);
+            var source = _closed ? -1 : AcquireSource();
+            var channel = new Channel(this, null, source, start, _plays++);
+            stream.Channel = channel;
+            if (source >= 0)
+            {
+                _owners[source] = channel;
+                var started = Guarded.StartStream(source, stream.Channels, stream.SampleRate, start);
+                foreach (var chunk in chunks) started = started && Guarded.QueueStream(source, chunk);
+                if (!started)
+                {
+                    Guarded.Stop(source);
+                    Release(channel);
+                }
+                else if (stream.Ended)
+                {
+                    Guarded.EndStream(source);
+                }
+                else
+                {
+                    _streams.Add(stream);
+                    StartThread();
+                    return channel;
+                }
+            }
+            stream.Dispose();
+            return channel;
+        }
+    }
+
+    /// <summary>Refills every music queue that has room, and lets go of streams whose channel has finished. The refill
+    /// thread calls this; so do tests, on a device without the thread. Decoding happens outside the lock.</summary>
+    internal void PumpStreams()
+    {
+        MusicStream[] streams;
+        lock (_gate) streams = _streams.ToArray();
+        foreach (var stream in streams) Refill(stream);
+    }
+
+    private void Refill(MusicStream stream)
+    {
+        while (true)
+        {
+            lock (_gate)
+            {
+                if (!IsPlayingLocked(stream.Channel))
+                {
+                    _streams.Remove(stream);
+                    stream.Dispose();
+                    return;
+                }
+                if (Guarded.StreamSpace(stream.Channel.Source) <= 0) return;
+            }
+
+            var chunk = stream.Next();
+
+            lock (_gate)
+            {
+                var source = stream.Channel.Source;
+                if (source < 0) continue; // stopped while decoding: the next round lets it go
+                var queued = chunk.Length == 0 || Guarded.QueueStream(source, chunk);
+                if (stream.Ended || !queued)
+                {
+                    Guarded.EndStream(source);
+                    _streams.Remove(stream);
+                    stream.Dispose();
+                    return;
+                }
+            }
+        }
+    }
+
+    private void StartThread()
+    {
+        if (!StreamThread || _thread is not null || _closed) return;
+        _thread = new Thread(RefillLoop) { IsBackground = true, Name = "Bolt.Audio music refill" };
+        _thread.Start();
+    }
+
+    private void RefillLoop()
+    {
+        while (!_stopThread)
+        {
+            try
+            {
+                PumpStreams();
+            }
+            catch (Exception)
+            {
+                // Deliberately broad: the refill thread must never die and take the process with it; a stream whose
+                // refill fails simply runs dry and ends.
+            }
+            _wake.WaitOne(RefillInterval);
+        }
+    }
+
     /// <summary>A source to start a channel on: one known to be free, else the first finished one, else a new one, else
     /// the oldest playing channel's that does not loop; -1 when every source is held by a looping channel.</summary>
     private int AcquireSource()
@@ -236,11 +382,29 @@ public sealed class AudioDevice : IDisposable
     /// <returns>False when the device could not be taken within <paramref name="wait"/>.</returns>
     private bool Close(TimeSpan wait)
     {
+        // The refill thread is stopped and joined first, outside the lock it takes; only then is the backend closed,
+        // so no OpenAL call of the thread's can run alongside closing.
+        var joined = true;
+        if (_thread is { } thread && !_stopThread && thread != Thread.CurrentThread)
+        {
+            _stopThread = true;
+            _wake.Set();
+            joined = thread.Join(wait < ThreadWait && wait != Timeout.InfiniteTimeSpan ? wait : ThreadWait);
+        }
         if (!Monitor.TryEnter(_gate, wait)) return false;
         try
         {
             if (_closed) return true;
             _closed = true;
+            _stopThread = true;
+            // A thread that did not finish in time may still be decoding: its streams are left to it (the process is
+            // ending); otherwise they are let go here.
+            if (joined)
+            {
+                foreach (var stream in _streams) stream.Dispose();
+                _wake.Dispose();
+            }
+            _streams.Clear();
             foreach (var channel in _owners.Values) channel.Detach();
             _owners.Clear();
             _free.Clear();

@@ -5,7 +5,8 @@ internal readonly record struct ChannelStart(bool Loop, int Pitch, float Volume,
 
 /// <summary>
 /// What <see cref="AudioDevice"/> needs from a sound system: buffers of decoded sound, and sources that play one buffer
-/// each. Ids are the backend's own; the device decides which source plays what. All calls come from one thread.
+/// each, or a queue of buffers for streamed music. Ids are the backend's own; the device decides which source plays
+/// what. Calls come from more than one thread but never at the same time: the device makes every one under its lock.
 /// </summary>
 internal interface IAudioBackend : IDisposable
 {
@@ -37,8 +38,25 @@ internal interface IAudioBackend : IDisposable
 
     void SetPan(int source, float pan);
 
-    /// <summary>True once the source has played to its end or was stopped (or never started).</summary>
+    /// <summary>True once the source has played to its end or was stopped (or never started). A stream source has
+    /// played to its end only once <see cref="EndStream"/> was called and everything queued has played; a stream that
+    /// has run dry before that is waiting, not finished.</summary>
     bool IsFinished(int source);
+
+    /// <summary>Gets the source ready to play a stream of 16-bit sound in the given format, stopping whatever it played.
+    /// Nothing sounds until the first <see cref="QueueStream"/>. The source itself never loops (the stream does).</summary>
+    void StartStream(int source, int channels, int sampleRate, ChannelStart start);
+
+    /// <summary>How many more buffers the stream source takes now, at most <see cref="AudioDevice.StreamQueueLength"/>
+    /// (buffers that have played are let go first); 0 for a source that is not streaming.</summary>
+    int StreamSpace(int source);
+
+    /// <summary>Copies whole frames of interleaved samples into a new buffer at the end of the source's queue, and sets
+    /// the source going again if it had run dry (unless it is paused or held still).</summary>
+    void QueueStream(int source, ReadOnlySpan<short> samples);
+
+    /// <summary>No more buffers will come: the source finishes once its queue has played.</summary>
+    void EndStream(int source);
 
     /// <summary>Silences everything without stopping anything.</summary>
     bool Muted { set; }
