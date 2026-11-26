@@ -136,8 +136,12 @@ internal sealed class NullAudioBackend : IAudioBackend
 
     public void SetPan(int source, float pan) => _sources[source].Pan = pan;
 
+    /// <summary>How many times <see cref="IsFinished"/> was asked.</summary>
+    public int IsFinishedCalls { get; private set; }
+
     public bool IsFinished(int source)
     {
+        IsFinishedCalls++;
         CatchUp();
         return _sources[source].State == NullSourceState.Stopped;
     }

@@ -2,27 +2,47 @@ namespace Bolt.Audio;
 
 /// <summary>
 /// The sound output: the machine's default device through OpenAL, opened the first time anything needs it. When no
-/// device can be opened (no sound card, no OpenAL library) everything carries on in silence: sounds load, channels
-/// play and end on time, nothing throws, and <see cref="IsAvailable"/> is false. Use it from one thread.
+/// device can be opened (no sound card, no OpenAL library), or the sound system fails later, everything carries on in
+/// silence: sounds load, channels play and end on time, nothing throws, and <see cref="IsAvailable"/> is false.
+/// The device is closed by <see cref="Dispose"/>, and at the latest when the process exits; a closed device is silent
+/// and inert for good (see <see cref="Dispose"/>). Its members may be called from any thread.
 /// </summary>
-public sealed class AudioDevice
+public sealed class AudioDevice : IDisposable
 {
-    private static AudioDevice s_default = new(OpenAlBackend.TryOpen);
+    private static AudioDevice s_default = new(OpenAlBackend.TryOpen, streamThread: true);
+
+    /// <summary>How long closing at process exit waits for another thread still using the device.</summary>
+    private static readonly TimeSpan ExitWait = TimeSpan.FromMilliseconds(500);
 
     private readonly Func<IAudioBackend?> _open;
+    private readonly object _gate = new(); // every backend call is made holding it
     private readonly List<int> _sources = new();
+    private readonly Stack<int> _free = new(); // sources known to hold no channel
     private readonly Dictionary<int, Channel> _owners = new(); // source → the channel on it
-    private IAudioBackend? _backend;
+    private GuardedBackend? _backend;
     private long _plays;
     private bool _mute, _closed;
 
-    private AudioDevice(Func<IAudioBackend?> open) => _open = open;
+    static AudioDevice() => AppDomain.CurrentDomain.ProcessExit += (_, _) => CloseAtExit();
+
+    private AudioDevice(Func<IAudioBackend?> open, bool streamThread)
+    {
+        _open = open;
+        StreamThread = streamThread;
+    }
 
     /// <summary>The device everything plays on.</summary>
     public static AudioDevice Default => s_default;
 
-    /// <summary>True when a real device is open; false when sound goes nowhere. Asking opens the device.</summary>
-    public bool IsAvailable => Backend is not NullAudioBackend;
+    /// <summary>True when a real device is open; false when sound goes nowhere (no device, or the device is closed).
+    /// Asking opens the device.</summary>
+    public bool IsAvailable
+    {
+        get
+        {
+            lock (_gate) return !_closed && Guarded.Inner is not NullAudioBackend;
+        }
+    }
 
     /// <summary>Silences everything without stopping anything: channels go on playing, and end, as before.</summary>
     public bool Mute
@@ -30,8 +50,11 @@ public sealed class AudioDevice
         get => _mute;
         set
         {
-            _mute = value;
-            if (!_closed) Backend.Muted = value;
+            lock (_gate)
+            {
+                _mute = value;
+                if (!_closed) Guarded.SetMuted(value);
+            }
         }
     }
 
@@ -43,84 +66,130 @@ public sealed class AudioDevice
     internal static void UseSystemBackend() => UseBackend(OpenAlBackend.TryOpen);
 
     /// <summary>Replaces <see cref="Default"/> with a device on the backend <paramref name="open"/> gives (opened on
-    /// first use; a throw or null there means silence), and closes the old one.</summary>
-    internal static void UseBackend(Func<IAudioBackend?> open)
+    /// first use; a throw or null there means silence), and closes the old one. <paramref name="streamThread"/> false
+    /// leaves streamed music to explicit pumping (tests).</summary>
+    internal static void UseBackend(Func<IAudioBackend?> open, bool streamThread = true)
     {
         var old = s_default;
-        s_default = new AudioDevice(open);
-        old.Close();
+        s_default = new AudioDevice(open, streamThread);
+        old.Dispose();
     }
 
+    /// <summary>Whether streamed music is refilled by the device's own thread.</summary>
+    internal bool StreamThread { get; }
+
+    /// <summary>The backend itself (opened if need be), for tests that look at what it was told.</summary>
     internal IAudioBackend Backend
     {
         get
         {
+            lock (_gate) return Guarded.Inner;
+        }
+    }
+
+    /// <summary>The backend behind its guard, opened on first use. Call holding <see cref="_gate"/>.</summary>
+    private GuardedBackend Guarded
+    {
+        get
+        {
             if (_backend is not null) return _backend;
-            if (_closed) return _backend = new NullAudioBackend(manualClock: true); // closed before it was ever opened
-            try
+            IAudioBackend? opened = null;
+            if (!_closed)
             {
-                _backend = _open();
+                try
+                {
+                    opened = _open();
+                }
+                catch (Exception)
+                {
+                    // Any failure to open (a missing native library, a driver error) means silence, by design.
+                    opened = null;
+                }
             }
-            catch (Exception)
-            {
-                // Any failure to open (a missing native library, a driver error) means silence, by design.
-                _backend = null;
-            }
-            _backend ??= new NullAudioBackend(manualClock: false);
-            _backend.Muted = _mute;
+            _backend = new GuardedBackend(opened ?? new NullAudioBackend(manualClock: _closed));
+            _backend.SetMuted(_mute);
             return _backend;
         }
     }
 
-    internal int CreateBuffer(PcmAudio audio) => _closed ? -1 : Backend.CreateBuffer(audio);
+    internal int CreateBuffer(PcmAudio audio)
+    {
+        lock (_gate) return _closed ? -1 : Guarded.CreateBuffer(audio);
+    }
 
     internal Channel Play(Sound sound, ChannelStart start)
     {
-        var source = _closed ? -1 : AcquireSource();
-        var channel = new Channel(this, sound, source, start, _plays++);
-        if (source < 0) return channel;
-        _owners[source] = channel;
-        Backend.Start(source, sound.Buffer, start);
-        return channel;
+        lock (_gate)
+        {
+            var source = _closed ? -1 : AcquireSource();
+            var channel = new Channel(this, sound, source, start, _plays++);
+            if (source < 0) return channel;
+            _owners[source] = channel;
+            if (!Guarded.Start(source, sound.Buffer, start)) Release(channel);
+            return channel;
+        }
     }
 
     internal bool IsPlaying(Channel channel)
     {
+        lock (_gate) return IsPlayingLocked(channel);
+    }
+
+    private bool IsPlayingLocked(Channel channel)
+    {
         if (channel.Source < 0) return false;
-        if (!Backend.IsFinished(channel.Source)) return true;
+        if (!Guarded.IsFinished(channel.Source)) return true;
         Release(channel);
         return false;
     }
 
+    /// <summary>Runs <paramref name="command"/> on the channel's source if the channel is still playing; false when it
+    /// is not (the command then did nothing).</summary>
+    internal bool Control(Channel channel, Action<GuardedBackend, int> command)
+    {
+        lock (_gate)
+        {
+            if (!IsPlayingLocked(channel)) return false;
+            command(Guarded, channel.Source);
+            return true;
+        }
+    }
+
     internal void Stop(Channel channel)
     {
-        Backend.Stop(channel.Source);
-        Release(channel);
+        lock (_gate)
+        {
+            if (channel.Source < 0) return;
+            Guarded.Stop(channel.Source);
+            Release(channel);
+        }
     }
 
     /// <summary>Ends the sound's channels and frees its buffer.</summary>
     internal void Free(Sound sound)
     {
-        if (_closed) return;
-        foreach (var channel in _owners.Values.Where(c => c.Sound == sound).ToList()) Stop(channel);
-        Backend.DeleteBuffer(sound.Buffer);
+        lock (_gate)
+        {
+            if (_closed) return;
+            foreach (var channel in _owners.Values.Where(c => c.Sound == sound).ToList()) Stop(channel);
+            Guarded.DeleteBuffer(sound.Buffer);
+        }
     }
 
-    /// <summary>A source to start a channel on: a free or finished one, else a new one, else the oldest playing
-    /// channel's that does not loop; -1 when every source is held by a looping channel.</summary>
+    /// <summary>A source to start a channel on: one known to be free, else the first finished one, else a new one, else
+    /// the oldest playing channel's that does not loop; -1 when every source is held by a looping channel.</summary>
     private int AcquireSource()
     {
+        if (_free.TryPop(out var free)) return free;
+
         foreach (var source in _sources)
         {
-            if (!_owners.TryGetValue(source, out var owner)) return source;
-            if (Backend.IsFinished(source))
-            {
-                Release(owner);
-                return source;
-            }
+            if (!_owners.TryGetValue(source, out var owner) || !Guarded.IsFinished(source)) continue;
+            Release(owner);
+            return _free.Pop();
         }
 
-        var created = Backend.CreateSource();
+        var created = Guarded.CreateSource();
         if (created >= 0)
         {
             _sources.Add(created);
@@ -131,24 +200,57 @@ public sealed class AudioDevice
         foreach (var owner in _owners.Values)
             if (!owner.Loop && (oldest is null || owner.Order < oldest.Order)) oldest = owner;
         if (oldest is null) return -1;
-        var taken = oldest.Source;
         Stop(oldest);
-        return taken;
+        return _free.Pop();
     }
 
+    /// <summary>Marks the channel finished and gives its source back.</summary>
     private void Release(Channel channel)
     {
-        _owners.Remove(channel.Source);
+        if (_owners.Remove(channel.Source)) _free.Push(channel.Source);
         channel.Detach();
     }
 
-    /// <summary>Ends every channel and lets the backend go; the device does nothing from then on.</summary>
-    private void Close()
+    /// <summary>
+    /// Closes the device: every channel ends, every source and buffer is freed and the sound device is let go. Closing
+    /// is for good: afterwards the device is silent and inert. <see cref="IsAvailable"/> is false, sounds no longer
+    /// load (null), and plays give channels that have already finished. Use <see cref="UseNullBackend"/> to put a
+    /// working device in <see cref="Default"/> again. Disposing twice does nothing.
+    /// </summary>
+    public void Dispose() => Close(Timeout.InfiniteTimeSpan);
+
+    /// <summary>What the process-exit hook runs: closes <see cref="Default"/>, waiting only briefly for a thread still
+    /// using it, and never throws.</summary>
+    internal static void CloseAtExit()
     {
-        if (_closed) return;
-        _closed = true;
-        foreach (var channel in _owners.Values) channel.Detach();
-        _owners.Clear();
-        _backend?.Dispose();
+        try
+        {
+            s_default.Close(ExitWait);
+        }
+        catch (Exception)
+        {
+            // Nothing may escape a process-exit handler; the process is ending anyway.
+        }
+    }
+
+    /// <returns>False when the device could not be taken within <paramref name="wait"/>.</returns>
+    private bool Close(TimeSpan wait)
+    {
+        if (!Monitor.TryEnter(_gate, wait)) return false;
+        try
+        {
+            if (_closed) return true;
+            _closed = true;
+            foreach (var channel in _owners.Values) channel.Detach();
+            _owners.Clear();
+            _free.Clear();
+            _sources.Clear();
+            _backend?.Dispose();
+            return true;
+        }
+        finally
+        {
+            Monitor.Exit(_gate);
+        }
     }
 }

@@ -6,7 +6,7 @@ internal static class TestAudio
     /// advances it, and returns that backend.</summary>
     public static NullAudioBackend UseNull(int maxSources = NullAudioBackend.DefaultMaxSources)
     {
-        AudioDevice.UseBackend(() => new NullAudioBackend(manualClock: true));
+        AudioDevice.UseBackend(() => new NullAudioBackend(manualClock: true), streamThread: false);
         var backend = (NullAudioBackend)AudioDevice.Default.Backend;
         backend.MaxSources = maxSources;
         return backend;

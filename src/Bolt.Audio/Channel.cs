@@ -44,9 +44,7 @@ public sealed class Channel
         get => _pitch;
         set
         {
-            if (!IsPlaying) return;
-            _pitch = value;
-            _device.Backend.SetPitch(Source, value);
+            if (_device.Control(this, (backend, source) => backend.SetPitch(source, value))) _pitch = value;
         }
     }
 
@@ -56,9 +54,8 @@ public sealed class Channel
         get => _volume;
         set
         {
-            if (!IsPlaying) return;
-            _volume = ClampVolume(value);
-            _device.Backend.SetVolume(Source, _volume);
+            var volume = ClampVolume(value);
+            if (_device.Control(this, (backend, source) => backend.SetVolume(source, volume))) _volume = volume;
         }
     }
 
@@ -73,28 +70,24 @@ public sealed class Channel
         get => _pan;
         set
         {
-            if (!IsPlaying) return;
-            _pan = ClampPan(value);
-            _device.Backend.SetPan(Source, _pan);
+            var pan = ClampPan(value);
+            if (_device.Control(this, (backend, source) => backend.SetPan(source, pan))) _pan = pan;
         }
     }
 
     /// <summary>Ends the channel at once.</summary>
-    public void Stop()
-    {
-        if (IsPlaying) _device.Stop(this);
-    }
+    public void Stop() => _device.Stop(this);
 
     /// <summary>Holds the channel where it is; <see cref="Resume"/> carries on from there.</summary>
     public void Pause()
     {
-        if (IsPlaying) _device.Backend.Pause(Source);
+        _device.Control(this, (backend, source) => backend.Pause(source));
     }
 
     /// <summary>Carries on after <see cref="Pause"/>; does nothing to a channel that is not paused.</summary>
     public void Resume()
     {
-        if (IsPlaying) _device.Backend.Resume(Source);
+        _device.Control(this, (backend, source) => backend.Resume(source));
     }
 
     /// <summary>Marks the channel finished; its source now belongs to the device again.</summary>

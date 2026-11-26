@@ -29,19 +29,39 @@ public sealed class Sound : IDisposable
     /// </summary>
     public static Sound? Load(string path, bool forceMono = false)
     {
-        byte[] bytes;
         try
         {
-            bytes = File.ReadAllBytes(path);
+            var bytes = ReadFile(path);
+            if (bytes is null) return null;
+            // Format tag 0x55 (MP3 inside a WAV) comes back as WavMp3: it has no decoder yet, so it loads as nothing.
+            if (WavReader.Read(bytes) is not WavPcm pcm) return null;
+            return Create(AudioDevice.Default, forceMono ? pcm.Audio.ToMono() : pcm.Audio);
+        }
+        catch (OutOfMemoryException)
+        {
+            // A file under the cap can still decode to more than the process can hold: it fails to load.
+            return null;
+        }
+    }
+
+    /// <summary>The largest file <see cref="Load"/> reads: 512 MB. A larger one fails to load without being read.</summary>
+    internal const long MaxFileBytes = 512L << 20;
+
+    /// <summary>The whole file, or null when it is missing, unreadable or larger than <see cref="MaxFileBytes"/>.</summary>
+    internal static byte[]? ReadFile(string path)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (file.Length > MaxFileBytes) return null;
+            var bytes = new byte[file.Length];
+            file.ReadExactly(bytes);
+            return bytes;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return null;
         }
-
-        // Format tag 0x55 (MP3 inside a WAV) comes back as WavMp3: it has no decoder yet, so it loads as nothing.
-        if (WavReader.Read(bytes) is not WavPcm pcm) return null;
-        return Create(AudioDevice.Default, forceMono ? pcm.Audio.ToMono() : pcm.Audio);
     }
 
     /// <summary>A sound from samples already decoded, on <see cref="AudioDevice.Default"/>.</summary>
