@@ -17,6 +17,7 @@ internal interface IGpuDevice : IDisposable
     void DestroyShader(GpuHandle shader);
     GpuHandle CreateBuffer(BufferKind kind, int sizeInBytes, bool dynamic);
     void UpdateBuffer(GpuHandle buffer, ReadOnlySpan<byte> data);                 // may grow the buffer
+    void ReadBuffer(GpuHandle buffer, Span<byte> destination);                    // the first destination.Length bytes; waits for the GPU
     void DestroyBuffer(GpuHandle buffer);
     GpuHandle CreateRenderTarget(GpuHandle colorTexture, bool withDepth);
     void DestroyRenderTarget(GpuHandle target);

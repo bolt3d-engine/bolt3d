@@ -16,10 +16,19 @@ public sealed class TextureLayer
     /// <summary>Which vertex texture coordinate set to use: 0 or 1.</summary>
     public int CoordSet { get; set; }
 
+    /// <summary>How many times larger the texture appears on the surface, per axis (2: twice as large, so it repeats half as often).</summary>
     public Vector2 Scale { get; set; } = Vector2.One;
 
+    /// <summary>How far the texture is moved on the surface, in texture widths and heights.</summary>
     public Vector2 Offset { get; set; }
 
+    /// <summary>How far the texture is turned on the surface, in degrees.</summary>
+    /// <remarks>
+    /// Scale, offset and rotation map a vertex coordinate (u, v) as Blitz3D's texture matrix (texture.cpp, with the
+    /// values its ScaleTexture, PositionTexture and RotateTexture commands store): with a = -rotation,
+    /// <c>u' = (cos a * u + sin a * v) / Scale.X - Offset.X</c> and <c>v' = (-sin a * u + cos a * v) / Scale.Y - Offset.Y</c>.
+    /// Sphere-mapped layers ignore them.
+    /// </remarks>
     public float RotationDegrees { get; set; }
 
     /// <summary>The texture's pixels carry alpha that should be blended.</summary>

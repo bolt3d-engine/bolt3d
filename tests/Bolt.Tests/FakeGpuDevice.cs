@@ -178,6 +178,12 @@ internal sealed class FakeGpuDevice : IGpuDevice
         (_bufferKinds.GetValueOrDefault(buffer.Id) == BufferKind.Vertex ? _vertexUploads : _indexUploads).Add(data.ToArray());
     }
 
+    public void ReadBuffer(GpuHandle buffer, Span<byte> destination)
+    {
+        Calls.Add($"ReadBuffer {buffer.Id} {destination.Length}");
+        BufferData.GetValueOrDefault(buffer.Id, []).AsSpan(0, destination.Length).CopyTo(destination);
+    }
+
     public void DestroyBuffer(GpuHandle buffer) => Calls.Add($"DestroyBuffer {buffer.Id}");
 
     public GpuHandle CreateRenderTarget(GpuHandle colorTexture, bool withDepth)

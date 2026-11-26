@@ -52,9 +52,11 @@ internal sealed class ClassicShader
     /// <summary>
     /// Sends everything a draw needs and returns the program to draw with. Normals go through the inverse transpose of
     /// <paramref name="world"/>; a singular world matrix (a zero scale on some axis) has no inverse, and the world matrix
-    /// itself is used instead.
+    /// itself is used instead. <paramref name="textures"/> gets the textures of the layers in use, in order, to be bound
+    /// to units 0, 1, ... for the draw.
     /// </summary>
-    public Shader Prepare(Material material, in Matrix4x4 world, Camera camera, in Matrix4x4 projection, SceneSettings scene)
+    public Shader Prepare(Material material, in Matrix4x4 world, Camera camera, in Matrix4x4 projection, SceneSettings scene,
+        out ReadOnlySpan<Texture> textures)
     {
         var program = scene.Lighting == LightingMode.PerPixel ? _perPixel : _perVertex;
         var effects = material.Effects;
@@ -63,6 +65,7 @@ internal sealed class ClassicShader
         program.Set("uWorld", ref program.World, world);
         program.Set("uNormalMatrix", ref program.NormalMatrix,
             Matrix4x4.Invert(world, out var inverse) ? Matrix4x4.Transpose(inverse) : world);
+        program.Set("uView", ref program.View, camera.View);
         program.Set("uViewProj", ref program.ViewProj, camera.View * projection);
         program.Set("uCameraPos", ref program.CameraPos,
             Matrix4x4.Invert(camera.View, out var cameraWorld) ? cameraWorld.Translation : Vector3.Zero);
@@ -79,6 +82,21 @@ internal sealed class ClassicShader
         int count = fullBright ? 0 : Math.Min(Math.Min(scene.MaxLights, MaxLights), scene.Lights.Count);
         count = Math.Max(0, count);
         program.SetLights(scene.Lights, count);
+
+        textures = program.SetLayers(material);
+
+        // Alpha test (brush.cpp: only when layer 0's texture is masked; gxscene.cpp: reference 128 * alpha, or 0 with
+        // vertex alpha, compared "greater" with the pixel's final alpha). -1 lets every pixel through.
+        float alphaRef = material.Layers[0]?.Masked == true
+            ? ((effects & MaterialEffects.VertexAlpha) != 0 ? 0f : 128f / 255f * material.Alpha)
+            : -1f;
+        program.Set("uAlphaRef", ref program.AlphaRef, alphaRef);
+
+        bool fog = camera.Fog == FogMode.Linear && (effects & MaterialEffects.NoFog) == 0;
+        program.Set("uFogRange", ref program.FogRange, new Vector3(camera.FogNear, camera.FogFar, fog ? 1 : 0));
+        var fc = camera.FogColor;
+        program.Set("uFogColor", ref program.FogColor, new Vector3(fc.R / 255f, fc.G / 255f, fc.B / 255f));
+        program.Set("uWireframe", ref program.Wireframe, scene.Wireframe ? 1f : 0f);
         return program.Shader;
     }
 
@@ -145,8 +163,12 @@ internal sealed class ClassicShader
         layout(location = 0) in vec3 aPosition;
         layout(location = 1) in vec3 aNormal;
         layout(location = 2) in vec4 aColor;
+        layout(location = 3) in vec2 aTexCoord0;
+        layout(location = 4) in vec2 aTexCoord1;
+        layout(location = 5) in vec3 aBarycentric;  // only the wireframe copy of a mesh has it; (0,0,0) otherwise
         uniform mat4 uWorld;
         uniform mat4 uNormalMatrix;     // inverse transpose of uWorld
+        uniform mat4 uView;
         uniform mat4 uViewProj;
         uniform vec4 uMaterialColor;    // rgb, alpha
         uniform float uUseVertexColor;
@@ -163,6 +185,11 @@ internal sealed class ClassicShader
         out vec3 vSpecular; flat out vec3 vSpecularFlat;
         #endif
         out float vAlpha; flat out float vAlphaFlat;
+        out vec2 vTexCoord0;
+        out vec2 vTexCoord1;
+        out vec3 vViewNormal;           // unit camera-space normal (or zero), for sphere maps
+        out float vViewDepth;           // camera-space z, for fog
+        out vec3 vBarycentric;
 
         void main() {
             vec4 world = uWorld * vec4(aPosition, 1.0);
@@ -179,11 +206,86 @@ internal sealed class ClassicShader
             vLit = vLitFlat = classicLight(world.xyz, n, base, spec);
             vSpecular = vSpecularFlat = spec;
         #endif
+            vTexCoord0 = aTexCoord0;
+            vTexCoord1 = aTexCoord1;
+            vec3 vn = mat3(uView) * n;
+            vViewNormal = dot(vn, vn) > 0.0 ? normalize(vn) : vec3(0.0);
+            vViewDepth = (uView * world).z;
+            vBarycentric = aBarycentric;
             gl_Position = uViewProj * world;
         }
         """;
 
-    private static string FragmentSource(bool perPixel) => $$"""
+    /// <summary>
+    /// Texture layers, alpha test, fog and wireframe, the fragment stage of both programs. From gxscene.cpp's texture
+    /// stage set-up: one Direct3D 7 stage per layer in use, in layer order, starting from the lit colour and alpha. Each
+    /// layer makes <c>current = op(current, texel)</c>, clamped to 0..1: Alpha mixes by the texel's alpha, Multiply,
+    /// Add, Dot3 (the dot of the two colours expanded from 0..1 to -1..1, in every channel), Multiply2x. The alpha is
+    /// multiplied by the texel's alpha only for a layer with alpha (D3DTOP_MODULATE); other layers keep it
+    /// (D3DTOP_SELECTARG2). Coordinates are the layer's set through texture.cpp's matrix, or for a sphere map
+    /// <c>(N.x * 0.5 + 0.5, -N.y * 0.5 + 0.5)</c> from the camera-space normal (gxscene.cpp's sphere_mat, which replaces
+    /// the layer's own transform). The alpha test compares the final alpha, after every layer, as Direct3D does.
+    /// </summary>
+    internal const string TexturingFormula = """
+        uniform int uLayerCount;
+        uniform vec4 uLayerInfo[8];     // x blend (1 alpha, 2 multiply, 3 add, 4 dot3, 5 multiply 2x), y coordinate set, z has alpha, w sphere map
+        uniform vec4 uLayerMatrix[8];   // u' = u * x + v * z + offset.x, v' = u * y + v * w + offset.y
+        uniform vec4 uLayerOffset[8];   // xy offset, z 1 when the texture's rows are stored bottom-up
+        uniform float uAlphaRef;        // the pixel is kept when its alpha is greater; -1 for no test
+        uniform vec3 uFogRange;         // near, far, 1 when fog is on
+        uniform vec3 uFogColor;
+        uniform float uWireframe;
+
+        vec2 layerCoord(vec4 info, vec4 m, vec4 o) {
+            vec2 uv;
+            if (info.w > 0.5) {
+                uv = vec2(vViewNormal.x * 0.5 + 0.5, -vViewNormal.y * 0.5 + 0.5);
+            } else {
+                vec2 t = info.y > 0.5 ? vTexCoord1 : vTexCoord0;
+                uv = vec2(t.x * m.x + t.y * m.z, t.x * m.y + t.y * m.w) + o.xy;
+            }
+            if (o.z > 0.5) uv.y = 1.0 - uv.y;
+            return uv;
+        }
+
+        vec4 applyLayer(vec4 current, vec4 texel, vec4 info) {
+            int blend = int(info.x + 0.5);
+            vec3 c = current.rgb, t = texel.rgb;
+            if (blend == 1) c = mix(c, t, texel.a);
+            else if (blend == 2) c = c * t;
+            else if (blend == 3) c = c + t;
+            else if (blend == 4) c = vec3(dot(c * 2.0 - 1.0, t * 2.0 - 1.0));
+            else if (blend == 5) c = c * t * 2.0;
+            return vec4(clamp(c, 0.0, 1.0), info.z > 0.5 ? current.a * texel.a : current.a);
+        }
+
+        // Linear fog by camera-space depth: none up to near, all from far on.
+        vec3 applyFog(vec3 color) {
+            if (uFogRange.z < 0.5) return color;
+            float nearZ = uFogRange.x, farZ = uFogRange.y;
+            float f = farZ != nearZ ? clamp((farZ - vViewDepth) / (farZ - nearZ), 0.0, 1.0) : (vViewDepth < farZ ? 1.0 : 0.0);
+            return mix(uFogColor, color, f);
+        }
+
+        // Wireframe keeps only the pixels next to a triangle's edges: along each row or column, the last pixel inside
+        // the triangle (vBarycentric is 0 on the edge opposite each corner and changes by about one step per pixel).
+        bool awayFromTheEdges() {
+            vec3 step = max(abs(dFdx(vBarycentric)), abs(dFdy(vBarycentric)));
+            return uWireframe > 0.5 && all(greaterThanEqual(vBarycentric, step));
+        }
+        """;
+
+    private static string FragmentSource(bool perPixel)
+    {
+        var samplers = new System.Text.StringBuilder();
+        var layers = new System.Text.StringBuilder();
+        for (int k = 0; k < Material.MaxLayers; k++)
+        {
+            samplers.Append($"uniform sampler2D uTexture{k};\n");
+            layers.Append($"    if (uLayerCount > {k}) current = applyLayer(current, texture(uTexture{k}, " +
+                $"layerCoord(uLayerInfo[{k}], uLayerMatrix[{k}], uLayerOffset[{k}])), uLayerInfo[{k}]);\n");
+        }
+        return $$"""
         #version 330 core
         #define PER_PIXEL {{(perPixel ? 1 : 0)}}
         uniform float uFlat;
@@ -197,10 +299,18 @@ internal sealed class ClassicShader
         in vec3 vSpecular; flat in vec3 vSpecularFlat;
         #endif
         in float vAlpha; flat in float vAlphaFlat;
+        in vec2 vTexCoord0;
+        in vec2 vTexCoord1;
+        in vec3 vViewNormal;
+        in float vViewDepth;
+        in vec3 vBarycentric;
+        {{samplers}}
+        {{TexturingFormula}}
         out vec4 fragColor;
 
         void main() {
             bool flatShaded = uFlat > 0.5;
+            bool offEdge = awayFromTheEdges();   // derivatives before any discard
         #if PER_PIXEL
             vec3 n = flatShaded ? vNormalFlat : vNormal;
             n = dot(n, n) > 0.0 ? normalize(n) : vec3(0.0);
@@ -210,21 +320,27 @@ internal sealed class ClassicShader
             vec3 lit = flatShaded ? vLitFlat : vLit;
             vec3 spec = flatShaded ? vSpecularFlat : vSpecular;
         #endif
-            float alpha = flatShaded ? vAlphaFlat : vAlpha;
-            // Texture layers combine with lit here; specular is added after texturing.
-            fragColor = vec4(clamp(lit + spec, 0.0, 1.0), alpha);
+            vec4 current = vec4(lit, flatShaded ? vAlphaFlat : vAlpha);
+        {{layers}}
+            if (offEdge || !(current.a > uAlphaRef)) discard;
+            // Specular is added after the layers, then fog.
+            fragColor = vec4(applyFog(clamp(current.rgb + spec, 0.0, 1.0)), current.a);
         }
         """;
+    }
 
     /// <summary>One compiled program and the uniform values it was last given (null: not sent yet).</summary>
     private sealed class Program(Shader shader)
     {
         public readonly Shader Shader = shader;
-        public Matrix4x4? World, NormalMatrix, ViewProj;
-        public Vector3? CameraPos, Ambient;
+        public Matrix4x4? World, NormalMatrix, View, ViewProj;
+        public Vector3? CameraPos, Ambient, FogRange, FogColor;
         public Vector4? MaterialColor;
-        public float? UseVertexColor, UseVertexAlpha, Flat, Shininess;
-        private int? _lightCount;
+        public float? UseVertexColor, UseVertexAlpha, Flat, Shininess, AlphaRef, Wireframe;
+        private int? _lightCount, _layerCount;
+        private readonly Vector4[] _layerInfo = new Vector4[Material.MaxLayers], _layerMatrix = new Vector4[Material.MaxLayers],
+            _layerOffset = new Vector4[Material.MaxLayers];
+        private readonly Texture[] _textures = new Texture[Material.MaxLayers];
         private readonly Vector4[] _pos = new Vector4[MaxLights], _dir = new Vector4[MaxLights], _color = new Vector4[MaxLights];
         private readonly Vector2[] _cone = new Vector2[MaxLights];
 
@@ -254,6 +370,43 @@ internal sealed class ClassicShader
             if (cache == value) return;
             Shader.Set(name, value);
             cache = value;
+        }
+
+        /// <summary>
+        /// Sends the layers in use (present, with a blend other than None), packed in order, and returns their
+        /// textures. The transform is texture.cpp's matrix: turned, scaled, then moved, with the values Blitz3D's
+        /// commands store (bbblitz3d.cpp: scale 1 / Scale, angle -Rotation, position -Offset).
+        /// </summary>
+        public ReadOnlySpan<Texture> SetLayers(Material material)
+        {
+            var device = GraphicsDevice.Require();
+            Span<Vector4> info = stackalloc Vector4[Material.MaxLayers], matrix = stackalloc Vector4[Material.MaxLayers],
+                offset = stackalloc Vector4[Material.MaxLayers];
+            int count = 0;
+            foreach (var layer in material.Layers)
+            {
+                if (layer == null || layer.Blend == LayerBlend.None) continue;
+                float r = -layer.RotationDegrees * (MathF.PI / 180), c = MathF.Cos(r), s = MathF.Sin(r);
+                float sx = 1 / layer.Scale.X, sy = 1 / layer.Scale.Y;
+                info[count] = new Vector4((float)layer.Blend, layer.CoordSet == 1 ? 1 : 0, layer.HasAlpha ? 1 : 0, layer.SphereMap ? 1 : 0);
+                matrix[count] = new Vector4(c * sx, -s * sy, s * sx, c * sy);
+                offset[count] = new Vector4(-layer.Offset, device.IsTextureBottomUp(layer.Texture.Handle) ? 1 : 0, 0);
+                _textures[count] = layer.Texture;
+                count++;
+            }
+            if (_layerCount != count)
+            {
+                Shader.Set("uLayerCount", count);
+                _layerCount = count;
+            }
+            if (count > 0)
+            {
+                SendIfChanged("uLayerInfo", info[..count], _layerInfo);
+                SendIfChanged("uLayerMatrix", matrix[..count], _layerMatrix);
+                SendIfChanged("uLayerOffset", offset[..count], _layerOffset);
+            }
+            for (int i = count; i < _textures.Length; i++) _textures[i] = null!;   // hold no texture longer than needed
+            return _textures.AsSpan(0, count);
         }
 
         /// <summary>Sends the first <paramref name="count"/> lights; arrays only when some element changed.</summary>

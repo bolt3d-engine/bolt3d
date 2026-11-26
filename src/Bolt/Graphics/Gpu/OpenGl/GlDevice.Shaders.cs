@@ -282,6 +282,25 @@ internal sealed partial class GlDevice
         CheckGl($"uploading {data.Length} bytes to a buffer");
     }
 
+    public unsafe void ReadBuffer(GpuHandle buffer, Span<byte> destination)
+    {
+        var record = GetBuffer(buffer);
+        if (destination.Length == 0) return;
+        if (destination.Length > record.Size)
+            throw new ArgumentException($"Cannot read {destination.Length} bytes from a buffer of {record.Size} bytes.", nameof(destination));
+        // Through COPY_READ_BUFFER, like uploads, so no vertex array binding changes.
+        _gl.BindBuffer(BufferTargetARB.CopyReadBuffer, record.Name);
+        void* p = _gl.MapBufferRange(BufferTargetARB.CopyReadBuffer, 0, (nuint)destination.Length, MapBufferAccessMask.ReadBit);
+        if (p == null)
+        {
+            CheckGl("mapping a buffer for reading");
+            throw new InvalidOperationException("The graphics driver could not map a buffer for reading.");
+        }
+        new ReadOnlySpan<byte>(p, destination.Length).CopyTo(destination);
+        _gl.UnmapBuffer(BufferTargetARB.CopyReadBuffer);
+        CheckGl($"reading {destination.Length} bytes from a buffer");
+    }
+
     public void DestroyBuffer(GpuHandle buffer)
     {
         if (!_buffers.Remove(buffer.Id, out var record)) return;

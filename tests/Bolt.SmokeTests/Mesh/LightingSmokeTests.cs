@@ -503,7 +503,7 @@ public sealed class LightingSmokeTests(GpuFixture fixture)
     /// A UV sphere with smooth normals. Longitudes are offset so the point facing the camera lies inside a triangle,
     /// away from its edges.
     /// </summary>
-    private static Mesh Sphere(float radius, float z, int segments, int rings)
+    internal static Mesh Sphere(float radius, float z, int segments, int rings)
     {
         var vertices = new List<Vertex3D>();
         var indices = new List<uint>();

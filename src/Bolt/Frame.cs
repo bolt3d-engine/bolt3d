@@ -383,12 +383,15 @@ public sealed class Frame : IDisposable
     }
 
     /// <summary>
-    /// Draws a mesh lit with Blitz3D's lighting formulas, through the camera, into the camera's
+    /// Draws a mesh lit and textured with Blitz3D's formulas, through the camera, into the camera's
     /// <see cref="Camera.Viewport"/> (the whole target when it is null). Pending 2D drawing is flushed first; the frame's
     /// own <see cref="Viewport"/> is put back afterwards. One draw call. Nothing is drawn for a mesh without triangles, a
     /// camera with <see cref="CameraProjection.None"/> or a viewport with no area. Front faces are clockwise; back faces
     /// are culled unless the material is <see cref="MaterialEffects.TwoSided"/>. Lights beyond
     /// <c>min(scene.MaxLights, 32)</c> are ignored. The target needs depth for <paramref name="depth"/> to have effect.
+    /// The material's texture layers in use are bound to texture units in order; fog comes from the camera. With
+    /// <see cref="SceneSettings.Wireframe"/> only the edges of the drawn (front-facing, or all with TwoSided) triangles
+    /// are drawn, about one pixel wide inside each triangle, in the colours the filled triangle would have.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The mesh was disposed.</exception>
     public void DrawMesh(Mesh mesh, Material material, in Matrix4x4 world, Camera camera, SceneSettings scene,
@@ -408,7 +411,7 @@ public sealed class Frame : IDisposable
         if (width <= 0 || height <= 0) return;
 
         var projection = camera.GetProjection(width, height);
-        var shader = ClassicShader.ForCurrentDevice().Prepare(material, world, camera, projection, scene);
+        var shader = ClassicShader.ForCurrentDevice().Prepare(material, world, camera, projection, scene, out var textures);
         var effects = material.Effects;
         var state = new RenderState(
             material.EffectiveBlend switch
@@ -420,13 +423,15 @@ public sealed class Frame : IDisposable
             },
             depth,
             (effects & MaterialEffects.TwoSided) != 0 ? CullMode.None : CullMode.Back);
-        int start = (effects & MaterialEffects.FlatShaded) != 0 ? mesh.FlatIndexStart : 0;
+        // Wireframe draws the mesh's wireframe copy, whose triangles are already rotated for flat shading.
+        var geometry = scene.Wireframe ? mesh.WireframeGeometry : mesh.Geometry;
+        int start = !scene.Wireframe && (effects & MaterialEffects.FlatShaded) != 0 ? mesh.FlatIndexStart : 0;
 
         var previous = _viewport;
         if (previous != camera.Viewport) Viewport = camera.Viewport;
         try
         {
-            Draw(mesh.Geometry, shader, state, default, start, mesh.TriangleCount * 3);
+            Draw(geometry, shader, state, textures, start, mesh.TriangleCount * 3);
         }
         finally
         {

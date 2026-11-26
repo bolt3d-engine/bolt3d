@@ -88,6 +88,90 @@ internal static class ClassicReference
         return (lit, Clamp01(spec));
     }
 
+    // ---- Texturing and fog (gxscene.cpp's Direct3D 7 texture stages, texture.cpp, bbblitz3d.cpp) ----
+
+    /// <summary>
+    /// The texture coordinate a layer samples. Sphere maps: gxscene.cpp's sphere_mat on the camera-space normal,
+    /// (0.5 * x + 0.5, -0.5 * y + 0.5). Otherwise the layer's coordinate set through texture.cpp's matrix, built from the
+    /// values bbblitz3d.cpp stores: scale 1/Scale, angle -Rotation (radians), position -Offset; as a row vector
+    /// (u, v, 1) times rows (c*sx, -s*sy), (s*sx, c*sy), (tx, ty).
+    /// </summary>
+    public static (double U, double V) Coordinates(TextureLayer layer, Vector2 uv0, Vector2 uv1, Vector3 cameraNormal)
+    {
+        if (layer.SphereMap) return (0.5 * cameraNormal.X + 0.5, -0.5 * cameraNormal.Y + 0.5);
+        var t = layer.CoordSet == 1 ? uv1 : uv0;
+        double angle = -(double)layer.RotationDegrees * Math.PI / 180, c = Math.Cos(angle), s = Math.Sin(angle);
+        double sx = 1.0 / layer.Scale.X, sy = 1.0 / layer.Scale.Y, tx = -layer.Offset.X, ty = -layer.Offset.Y;
+        return (t.X * c * sx + t.Y * s * sx + tx, t.X * -s * sy + t.Y * c * sy + ty);
+    }
+
+    /// <summary>The texel a nearest-filtered, repeating texture of the given size shows at (u, v); pixels top row first.</summary>
+    public static Color Texel(Color[] pixels, int width, int height, double u, double v)
+    {
+        int x = (int)Math.Floor((u - Math.Floor(u)) * width), y = (int)Math.Floor((v - Math.Floor(v)) * height);
+        return pixels[Math.Min(y, height - 1) * width + Math.Min(x, width - 1)];
+    }
+
+    /// <summary>
+    /// One texture stage: <paramref name="current"/> (r, g, b, a in 0..1) combined with the texel. Colour operations:
+    /// BLENDTEXTUREALPHA, MODULATE, ADD, DOTPRODUCT3 (4 * sum of (a - 0.5)(b - 0.5), in every channel), MODULATE2X,
+    /// each clamped to 0..1. Alpha: MODULATE with a layer that has alpha, SELECTARG2 (unchanged) without.
+    /// </summary>
+    public static double[] Layer(double[] current, LayerBlend blend, bool hasAlpha, Color texel)
+    {
+        double[] t = [texel.R / 255.0, texel.G / 255.0, texel.B / 255.0];
+        double ta = texel.A / 255.0;
+        var r = new double[4];
+        double dot = 4 * ((current[0] - 0.5) * (t[0] - 0.5) + (current[1] - 0.5) * (t[1] - 0.5) + (current[2] - 0.5) * (t[2] - 0.5));
+        for (int i = 0; i < 3; i++)
+        {
+            r[i] = Clamp01(blend switch
+            {
+                LayerBlend.Alpha => t[i] * ta + current[i] * (1 - ta),
+                LayerBlend.Multiply => current[i] * t[i],
+                LayerBlend.Add => current[i] + t[i],
+                LayerBlend.Dot3 => dot,
+                LayerBlend.Multiply2x => 2 * current[i] * t[i],
+                _ => current[i],
+            });
+        }
+        r[3] = hasAlpha ? current[3] * ta : current[3];
+        return r;
+    }
+
+    /// <summary>
+    /// The pixel written: specular added to the textured colour and clamped, then Direct3D's linear fog by camera-space
+    /// depth, <c>f = (far - depth) / (far - near)</c> clamped to 0..1, <c>f * colour + (1 - f) * fog colour</c>.
+    /// </summary>
+    public static Color Finish(double[] rgba, double specular, Camera? fog = null, double depth = 0)
+    {
+        double f = 1;
+        if (fog is { Fog: FogMode.Linear }) f = Clamp01((fog.FogFar - depth) / (fog.FogFar - fog.FogNear));
+        Color fc = fog?.FogColor ?? Color.Black;
+        double Channel(int i, byte fogChannel) => f * Clamp01(rgba[i] + specular) + (1 - f) * fogChannel / 255.0;
+        return new Color(Byte(Channel(0, fc.R)), Byte(Channel(1, fc.G)), Byte(Channel(2, fc.B)), Byte(rgba[3]));
+    }
+
+    /// <summary>
+    /// brush.cpp turns the alpha test on only when layer 0's texture is masked; gxscene.cpp sets the reference to
+    /// 128 * alpha (0 with vertex alpha) and the test to "greater", on the pixel's final alpha.
+    /// </summary>
+    public static bool PassesAlphaTest(Material material, double finalAlpha)
+    {
+        if (material.Layers[0]?.Masked != true) return true;
+        double reference = (material.Effects & MaterialEffects.VertexAlpha) != 0 ? 0 : 128.0 / 255 * material.Alpha;
+        return finalAlpha > reference;
+    }
+
+    /// <summary>The lit colour of a vertex as r, g, b, a (0..1) for <see cref="Layer"/>, and its specular term.</summary>
+    public static (double[] Rgba, double Specular) Start(Vector3 position, Vector3 normal, Color vertexColor, Matrix4x4 world,
+        Material material, SceneSettings scene, Vector3 cameraPosition)
+    {
+        var (lit, spec) = Light(position, normal, vertexColor, world, material, scene, cameraPosition);
+        double alpha = material.Alpha * ((material.Effects & MaterialEffects.VertexAlpha) != 0 ? vertexColor.A / 255.0 : 1);
+        return ([lit[0], lit[1], lit[2], alpha], spec);
+    }
+
     /// <summary>Converts a 0..1 value to a byte the way the GPU writes an 8-bit target: clamped, then rounded.</summary>
     public static byte Byte(double x) => (byte)Math.Round(Clamp01(x) * 255);
 
