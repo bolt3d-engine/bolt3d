@@ -1,0 +1,293 @@
+using System.Numerics;
+using StbImageSharp;
+
+namespace Bolt.World;
+
+/// <summary>
+/// A handle to a texture as Blitz3D's scene uses it (blitz3d/texture.cpp, cachedtexture.cpp, gxruntime/ddutil.cpp):
+/// one or more frames of the same size plus per-texture settings (flags, blend, coordinate set, scale, position,
+/// rotation).
+/// </summary>
+/// <remarks>
+/// <para>Each frame is an engine <see cref="Texture"/>, uploaded only when a graphics device exists; without one
+/// (headless) <see cref="GetFrame"/> returns null and everything else still works. Sizes, flags and pixel rules are
+/// computed without a device.</para>
+/// <para>As in Blitz3D, the texture itself is shared and reference counted: each handle (the one a
+/// <c>Create</c>/<c>Load</c> returns, and each made by <see cref="Share"/>) holds one reference until its
+/// <see cref="Free"/>, and every brush layer holding the texture (including the brushes of surfaces and models)
+/// holds another. The frames are disposed when the last reference goes, so freeing a handle of a texture still
+/// applied to a brush or entity leaves it drawn with that texture, which is what real Blitz3D 1.98 does. Settings
+/// (blend, scale...) belong to the shared texture: every handle sees the same ones. A freed handle stays readable
+/// while the texture lives; once the frames are disposed, <see cref="GetFrame"/> and <see cref="Share"/> throw
+/// <see cref="ObjectDisposedException"/>.</para>
+/// </remarks>
+public sealed class WorldTexture
+{
+    /// <summary>Texture flags (Blitz3D's <c>CreateTexture</c>/<c>LoadTexture</c> flags).</summary>
+    public const int FlagColor = 0x1, FlagAlpha = 0x2, FlagMasked = 0x4, FlagMipmap = 0x8, FlagClampU = 0x10,
+        FlagClampV = 0x20, FlagSphereMap = 0x40, FlagCubeMap = 0x80, FlagVideoMemory = 0x100, FlagHighColor = 0x200;
+
+    /// <summary>Texture blend modes (Blitz3D's <c>TextureBlend</c>).</summary>
+    public const int BlendNone = 0, BlendAlpha = 1, BlendMultiply = 2, BlendAdd = 3, BlendDot3 = 4, BlendMultiply2 = 5;
+
+    WorldTexture(TextureData data) => Data = data;
+
+    WorldTexture(int width, int height, int flags, int frameCount, string name, Texture?[] frames)
+        : this(new TextureData(width, height, flags, frameCount, name, frames))
+    {
+    }
+
+    /// <summary>The shared texture (texture.cpp <c>Texture::Rep</c>).</summary>
+    internal TextureData Data { get; }
+
+    /// <summary>The width of every frame in pixels (Blitz3D's <c>TextureWidth</c>).</summary>
+    public int Width => Data.Width;
+
+    /// <summary>The height of every frame in pixels (Blitz3D's <c>TextureHeight</c>).</summary>
+    public int Height => Data.Height;
+
+    /// <summary>The flags in effect: those asked for plus what Blitz3D adds (<see cref="FlagColor"/> and
+    /// <see cref="FlagAlpha"/> with <see cref="FlagMasked"/>; <see cref="FlagColor"/> and <see cref="FlagMipmap"/>
+    /// for files).</summary>
+    public int Flags => Data.Flags;
+
+    /// <summary>The number of frames.</summary>
+    public int FrameCount => Data.FrameCount;
+
+    /// <summary>The full path of the file it was loaded from, or "" for a created texture. (Blitz3D's
+    /// <c>TextureName</c> returns this in lower case.)</summary>
+    public string Name => Data.Name;
+
+    /// <summary>Whether drawing blends with the alpha channel: <see cref="FlagAlpha"/> without
+    /// <see cref="FlagMasked"/> (texture.cpp <c>transparent</c>).</summary>
+    public bool IsTransparent => Data.IsTransparent;
+
+    /// <summary>How this texture combines with the layers below (Blitz3D's <c>TextureBlend</c>);
+    /// <see cref="BlendMultiply"/> by default.</summary>
+    public int Blend
+    {
+        get => Data.Blend;
+        set => Data.Blend = value;
+    }
+
+    /// <summary>The vertex texture coordinate set used, 0 or 1 (Blitz3D's <c>TextureCoords</c>).</summary>
+    public int CoordSet
+    {
+        get => Data.CoordSet;
+        set => Data.CoordSet = value;
+    }
+
+    /// <summary>The scale as given to Blitz3D's <c>ScaleTexture</c> (the texture matrix uses its reciprocal);
+    /// (1, 1) by default.</summary>
+    public Vector2 Scale
+    {
+        get => Data.Scale;
+        set => Data.Scale = value;
+    }
+
+    /// <summary>The position as given to Blitz3D's <c>PositionTexture</c> (the texture matrix uses its
+    /// negation); (0, 0) by default.</summary>
+    public Vector2 Position
+    {
+        get => Data.Position;
+        set => Data.Position = value;
+    }
+
+    /// <summary>The rotation in degrees as given to Blitz3D's <c>RotateTexture</c> (the texture matrix uses its
+    /// negation).</summary>
+    public float RotationDegrees
+    {
+        get => Data.RotationDegrees;
+        set => Data.RotationDegrees = value;
+    }
+
+    /// <summary>Whether a texture matrix applies: <see cref="Scale"/>, <see cref="Position"/> or
+    /// <see cref="RotationDegrees"/> differ from their defaults (texture.cpp <c>mat_used</c>).</summary>
+    public bool HasMatrix => Scale != Vector2.One || Position != Vector2.Zero || RotationDegrees != 0;
+
+    /// <summary>Whether this handle has been freed.</summary>
+    public bool IsFreed { get; private set; }
+
+    /// <summary>Whether the texture is gone: every handle freed and no brush holding it, frames disposed.</summary>
+    public bool IsReleased => Data.IsReleased;
+
+    /// <summary>Frame <paramref name="frame"/> as an engine texture, or null when there is no such frame or no
+    /// graphics device was present when the texture was made.</summary>
+    /// <exception cref="ObjectDisposedException">The texture is gone (<see cref="IsReleased"/>).</exception>
+    public Texture? GetFrame(int frame = 0) => Data.GetFrame(frame);
+
+    /// <summary>A new handle on the same texture, holding its own reference (Blitz3D's <c>GetBrushTexture</c>
+    /// makes one); free it separately. Works on a freed handle while the texture lives.</summary>
+    /// <exception cref="ObjectDisposedException">The texture is gone (<see cref="IsReleased"/>).</exception>
+    public WorldTexture Share()
+    {
+        Data.AddReference();
+        return new WorldTexture(Data);
+    }
+
+    /// <summary>Frees this handle (Blitz3D's <c>FreeTexture</c>): drops its reference; the frames go when nothing
+    /// else holds the texture. A second call does nothing.</summary>
+    public void Free()
+    {
+        if (IsFreed) return;
+        IsFreed = true;
+        Data.Release();
+    }
+    // ------------------------------------------------------------------ making textures
+
+    /// <summary>Creates a texture of <paramref name="frames"/> opaque black frames (Blitz3D's
+    /// <c>CreateTexture</c>). With <paramref name="powerOfTwo"/> each side is rounded up to a power of two as
+    /// Blitz3D does (compatibility mode); otherwise the size is as asked.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A side or <paramref name="frames"/> is less than 1.</exception>
+    public static WorldTexture Create(int width, int height, int flags = 0, int frames = 1, bool powerOfTwo = false)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
+        var (w, h) = TextureSize(width, height, powerOfTwo);
+        var pixels = new Color[w * h];
+        Array.Fill(pixels, new Color(0, 0, 0, 255));
+        var textures = new Texture?[frames];
+        for (var k = 0; k < frames; k++) textures[k] = Upload(w, h, pixels);
+        return new WorldTexture(w, h, CreatedFlags(flags), frames, "", textures);
+    }
+
+    /// <summary>Loads a BMP, PNG or JPG file as a one-frame texture (Blitz3D's <c>LoadTexture</c>): flags as for
+    /// files (<see cref="FileFlags"/>), alpha and mask rules as Blitz3D (<see cref="ApplyAlphaRules"/>), and with
+    /// <paramref name="powerOfTwo"/> stretched up to power-of-two sides.</summary>
+    /// <exception cref="FileNotFoundException">The file does not exist.</exception>
+    /// <exception cref="InvalidDataException">The file cannot be decoded.</exception>
+    public static WorldTexture Load(string path, int flags = FlagColor, bool powerOfTwo = false)
+    {
+        flags = FileFlags(flags);
+        var pixels = LoadFile(path, flags, out var width, out var height);
+        var (w, h) = TextureSize(width, height, powerOfTwo);
+        var frame = Stretch(pixels, width, 0, 0, width, height, w, h);
+        return new WorldTexture(w, h, flags, 1, Path.GetFullPath(path), [Upload(w, h, frame)]);
+    }
+
+    /// <summary>Loads <paramref name="count"/> frames of <paramref name="frameWidth"/> x
+    /// <paramref name="frameHeight"/> pixels from one image, left to right and top to bottom starting at frame
+    /// <paramref name="first"/> (Blitz3D's <c>LoadAnimTexture</c>). A size, first frame or count out of range
+    /// (not positive, first negative) loads the whole file as one frame, as Blitz3D does. Returns null when the
+    /// frames do not fit in the image.</summary>
+    /// <exception cref="FileNotFoundException">The file does not exist.</exception>
+    /// <exception cref="InvalidDataException">The file cannot be decoded.</exception>
+    public static WorldTexture? LoadAnimated(string path, int flags, int frameWidth, int frameHeight, int first, int count,
+        bool powerOfTwo = false)
+    {
+        if (frameWidth <= 0 || frameHeight <= 0 || first < 0 || count <= 0) return Load(path, flags, powerOfTwo);
+        flags = FileFlags(flags);
+        var pixels = LoadFile(path, flags, out var width, out var height);
+        if (FrameOrigins(width, height, frameWidth, frameHeight, first, count) is not { } origins) return null;
+        var (w, h) = TextureSize(frameWidth, frameHeight, powerOfTwo);
+        var textures = new Texture?[count];
+        for (var k = 0; k < count; k++)
+            textures[k] = Upload(w, h, Stretch(pixels, width, origins[k].X, origins[k].Y, frameWidth, frameHeight, w, h));
+        return new WorldTexture(w, h, flags, count, Path.GetFullPath(path), textures);
+    }
+
+    static Color[] LoadFile(string path, int flags, out int width, out int height)
+    {
+        var max = GraphicsDevice.Current?.MaxTextureSize ?? 16384;
+        var pixels = Texture.LoadPixels(path, max, (long)max * max, out width, out height);
+        ApplyAlphaRules(pixels, flags, FileHasAlpha(path));
+        return pixels;
+    }
+
+    /// <summary>Whether the file stores an alpha channel (ddutil.cpp <c>loadSurface</c>'s <c>trans</c>).</summary>
+    static bool FileHasAlpha(string path)
+    {
+        using var stream = File.OpenRead(Path.GetFullPath(path));
+        return ImageInfo.FromStream(stream) is { ColorComponents: ColorComponents.RedGreenBlueAlpha or ColorComponents.GreyAlpha };
+    }
+
+    static Texture? Upload(int width, int height, Color[] pixels) =>
+        GraphicsDevice.Current is null ? null : Texture.Create(width, height, pixels);
+
+    // ------------------------------------------------------------------ pure rules (no device)
+
+    /// <summary>The size of a texture asked for as <paramref name="width"/> x <paramref name="height"/>: with
+    /// <paramref name="powerOfTwo"/> each side rounded up to a power of two (ddutil.cpp <c>adjustTexSize</c>; real
+    /// Blitz3D 1.98 applies no square or aspect limit on current hardware), else unchanged.</summary>
+    internal static (int Width, int Height) TextureSize(int width, int height, bool powerOfTwo)
+    {
+        if (!powerOfTwo) return (width, height);
+        int w = 1, h = 1;
+        while (w < width) w <<= 1;
+        while (h < height) h <<= 1;
+        return (w, h);
+    }
+
+    /// <summary>texture.cpp: <see cref="FlagMasked"/> adds <see cref="FlagColor"/> and <see cref="FlagAlpha"/>.</summary>
+    internal static int CreatedFlags(int flags) =>
+        (flags & FlagMasked) != 0 ? flags | FlagColor | FlagAlpha : flags;
+
+    /// <summary>The flags of a texture loaded from a file: Blitz3D's default texture filter adds
+    /// <see cref="FlagColor"/> and <see cref="FlagMipmap"/> (bbblitz3d.cpp <c>blitz3d_open</c>), then
+    /// <see cref="CreatedFlags"/>.</summary>
+    internal static int FileFlags(int flags) => CreatedFlags(flags | FlagColor | FlagMipmap);
+
+    /// <summary>ddutil.cpp <c>loadSurface</c> on a decoded file: without <see cref="FlagAlpha"/> every pixel becomes
+    /// opaque; with <see cref="FlagMasked"/> black pixels become transparent (alpha 0) and all others opaque; with
+    /// <see cref="FlagAlpha"/> alone a file without alpha gets alpha = the mean of red, green and blue (rounded
+    /// down), and white colour too when <see cref="FlagColor"/> is absent; a file with alpha keeps it.</summary>
+    internal static void ApplyAlphaRules(Span<Color> pixels, int flags, bool fileHasAlpha)
+    {
+        if ((flags & FlagAlpha) == 0)
+        {
+            foreach (ref var p in pixels) p = p with { A = 255 };
+        }
+        else if ((flags & FlagMasked) != 0)
+        {
+            foreach (ref var p in pixels) p = p with { A = (byte)(p.R != 0 || p.G != 0 || p.B != 0 ? 255 : 0) };
+        }
+        else if (!fileHasAlpha)
+        {
+            var whiten = (flags & FlagColor) == 0;
+            foreach (ref var p in pixels)
+            {
+                var a = (byte)((p.R + p.G + p.B) / 3);
+                p = whiten ? new Color(255, 255, 255, a) : p with { A = a };
+            }
+        }
+    }
+
+    /// <summary>ddutil.cpp <c>copy</c>: the <paramref name="width"/> x <paramref name="height"/> rectangle at
+    /// (<paramref name="x"/>, <paramref name="y"/>) of an image <paramref name="stride"/> pixels wide, stretched to
+    /// <paramref name="toWidth"/> x <paramref name="toHeight"/> by nearest pixel (destination pixel (i, j) takes
+    /// source column <c>i * width / toWidth</c>, row <c>j * height / toHeight</c>, integer division).</summary>
+    internal static Color[] Stretch(ReadOnlySpan<Color> source, int stride, int x, int y, int width, int height,
+        int toWidth, int toHeight)
+    {
+        var result = new Color[toWidth * toHeight];
+        for (var j = 0; j < toHeight; j++)
+        {
+            var row = (y + (int)((long)j * height / toHeight)) * stride + x;
+            for (var i = 0; i < toWidth; i++)
+                result[j * toWidth + i] = source[row + (int)((long)i * width / toWidth)];
+        }
+        return result;
+    }
+
+    /// <summary>cachedtexture.cpp: the top-left corners of <paramref name="count"/> frames from frame
+    /// <paramref name="first"/>, numbered left to right then top to bottom over the whole frames that fit; null when
+    /// <c>first + count</c> is more than fit. (After the first frame Blitz3D moves right and wraps when the next
+    /// frame would cross the right edge.)</summary>
+    internal static (int X, int Y)[]? FrameOrigins(int imageWidth, int imageHeight, int frameWidth, int frameHeight,
+        int first, int count)
+    {
+        var across = imageWidth / frameWidth;
+        var down = imageHeight / frameHeight;
+        if ((long)first + count > (long)across * down) return null;
+        var origins = new (int, int)[count];
+        int x = first % across * frameWidth, y = first / across * frameHeight;
+        for (var k = 0; k < count; k++)
+        {
+            origins[k] = (x, y);
+            x += frameWidth;
+            if (x + frameWidth > imageWidth) { x = 0; y += frameHeight; }
+        }
+        return origins;
+    }
+}
