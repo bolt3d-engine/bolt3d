@@ -1,0 +1,36 @@
+using System.Numerics;
+
+namespace Bolt;
+
+/// <summary>How a texture layer combines with the colour so far (the values are Blitz3D's texture blend modes).</summary>
+public enum LayerBlend { None = 0, Alpha = 1, Multiply = 2, Add = 3, Dot3 = 4, Multiply2x = 5 }
+
+/// <summary>One texture of a <see cref="Material"/> with the way it is combined and mapped.</summary>
+public sealed class TextureLayer
+{
+    public required Texture Texture { get; set; }
+
+    /// <summary>How this layer combines with the layers before it. Defaults to <see cref="LayerBlend.Multiply"/>; <see cref="LayerBlend.None"/> skips the layer.</summary>
+    public LayerBlend Blend { get; set; } = LayerBlend.Multiply;
+
+    /// <summary>Which vertex texture coordinate set to use: 0 or 1.</summary>
+    public int CoordSet { get; set; }
+
+    public Vector2 Scale { get; set; } = Vector2.One;
+
+    public Vector2 Offset { get; set; }
+
+    public float RotationDegrees { get; set; }
+
+    /// <summary>The texture's pixels carry alpha that should be blended.</summary>
+    public bool HasAlpha { get; set; }
+
+    /// <summary>The texture's alpha is a cut-out mask (alpha tested, not blended).</summary>
+    public bool Masked { get; set; }
+
+    /// <summary>Texture coordinates come from the camera-space normal instead of the vertex.</summary>
+    public bool SphereMap { get; set; }
+
+    /// <summary>True when blending is needed for this layer: it has alpha and is not masked (Blitz3D's <c>Texture::isTransparent</c>, texture.cpp).</summary>
+    internal bool IsTransparent => HasAlpha && !Masked;
+}
