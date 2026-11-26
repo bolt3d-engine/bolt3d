@@ -1,0 +1,5 @@
+cubes 1 1 1 0 1 1
+empty 0 0
+grid 11 11 00 11 11 00 11
+scaled 0
+moved 1

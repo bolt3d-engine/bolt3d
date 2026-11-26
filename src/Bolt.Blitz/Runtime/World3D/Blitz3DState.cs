@@ -240,9 +240,18 @@ internal sealed class Blitz3DState : IDisposable
     }
 
     /// <summary>The surface of a handle, or "Surface does not exist" (Blitz3D has no check for surfaces; Bolt's always-on
-    /// check uses this text).</summary>
-    internal Bolt.World.Surface Surface(int handle) =>
-        Handles.Get<Bolt.World.Surface>(handle, "Surface does not exist");
+    /// check uses this text). A surface whose mesh is gone (the last model sharing it freed) does not exist either; its
+    /// handle is forgotten then.</summary>
+    internal Bolt.World.Surface Surface(int handle)
+    {
+        if (Handles.TryGet<Bolt.World.Surface>(handle, out var surface))
+        {
+            if (!surface.IsFreed)
+                return surface;
+            Forget(handle);
+        }
+        throw new BlitzRuntimeException("Surface does not exist");
+    }
 
     /// <summary>The texture of a handle, or "Texture does not exist" (debugTexture).</summary>
     internal WorldTexture Texture(int handle) =>
