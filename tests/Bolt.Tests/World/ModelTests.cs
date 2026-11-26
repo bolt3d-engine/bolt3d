@@ -600,7 +600,7 @@ public class ModelTests
         var x = Red(); x.Alpha = 0.5f; Assert.Null(a.FindSurface(x));          // find alpha 0
         x = Red(); x.Shininess = 0; Assert.NotNull(a.FindSurface(x));         // find shin0 1
         x = Red(); x.Blend = 0; Assert.NotNull(a.FindSurface(x));             // find blend0 1
-        x = Red(); x.Blend = 1; Assert.NotNull(a.FindSurface(x));             // find blend1 1 (alpha blend of an opaque brush is replace)
+        x = Red(); x.Blend = MaterialBlend.Alpha; Assert.NotNull(a.FindSurface(x));             // find blend1 1 (alpha blend of an opaque brush is replace)
         x = Red(); x.Effects = 0; Assert.NotNull(a.FindSurface(x));           // find fx0 1
         x = Red(); x.SetColor(255, 0, 0.001f); Assert.Null(a.FindSurface(x)); // find col 0
 
@@ -612,7 +612,7 @@ public class ModelTests
         Assert.NotNull(d.FindSurface(y2));   // find tex 1 0
         Assert.Null(d.FindSurface(Red()));
         Assert.Null(d.FindSurface(y3));      // find texslot 0
-        t.Blend = 3;
+        t.Blend = LayerBlend.Add;
         Assert.NotNull(d.FindSurface(y2));   // find texblend 1
     }
 
@@ -983,7 +983,7 @@ public class ModelTests
         Assert.Equal(3, t.FrameCount);
         Assert.False(t.IsTransparent);
         Assert.True(WorldTexture.Create(4, 4, 2).IsTransparent);
-        Assert.Equal(WorldTexture.BlendMultiply, t.Blend);
+        Assert.Equal(LayerBlend.Multiply, t.Blend);
         Assert.Equal(0, t.CoordSet);
         Assert.Equal(Vector2.One, t.Scale);
         Assert.Equal("", t.Name);
@@ -1257,8 +1257,8 @@ public class WorldTextureDeviceTests : IDisposable
         b.SetTexture(t);
         t.Free();
         var t2 = b.GetTexture()!.Share();   // works on the freed handle while the texture lives
-        t2.Blend = 3;
-        Assert.Equal(3, t.Blend);           // settings are the texture's, shared by all handles
+        t2.Blend = LayerBlend.Add;
+        Assert.Equal(LayerBlend.Add, t.Blend);           // settings are the texture's, shared by all handles
         b.Free();
         Assert.False(t2.IsReleased);
         t2.Free();

@@ -3,19 +3,6 @@ using Bolt.World.Geom;
 
 namespace Bolt.World;
 
-/// <summary>The kind of a light (Blitz3D's <c>CreateLight</c> type).</summary>
-public enum LightKind
-{
-    /// <summary>Parallel light along the entity's +Z axis; its position does not matter (the default).</summary>
-    Directional = 1,
-
-    /// <summary>Light from the entity's position in every direction, fading with distance.</summary>
-    Point = 2,
-
-    /// <summary>A cone of light from the entity's position along its +Z axis.</summary>
-    Spot = 3
-}
-
 /// <summary>
 /// An entity that lights the world, as Blitz3D's light (blitz3d/light.cpp, gxruntime/gxlight.cpp and the light
 /// commands of bbruntime/bbblitz3d.cpp): a kind, a colour, a range and, for spot lights, cone angles. It shines along

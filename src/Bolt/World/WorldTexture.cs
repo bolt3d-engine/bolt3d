@@ -27,9 +27,6 @@ public sealed class WorldTexture
     public const int FlagColor = 0x1, FlagAlpha = 0x2, FlagMasked = 0x4, FlagMipmap = 0x8, FlagClampU = 0x10,
         FlagClampV = 0x20, FlagSphereMap = 0x40, FlagCubeMap = 0x80, FlagVideoMemory = 0x100, FlagHighColor = 0x200;
 
-    /// <summary>Texture blend modes (Blitz3D's <c>TextureBlend</c>).</summary>
-    public const int BlendNone = 0, BlendAlpha = 1, BlendMultiply = 2, BlendAdd = 3, BlendDot3 = 4, BlendMultiply2 = 5;
-
     WorldTexture(TextureData data) => Data = data;
 
     WorldTexture(int width, int height, int flags, int frameCount, string name, Texture?[] frames)
@@ -62,9 +59,9 @@ public sealed class WorldTexture
     /// <see cref="FlagMasked"/> (texture.cpp <c>transparent</c>).</summary>
     public bool IsTransparent => Data.IsTransparent;
 
-    /// <summary>How this texture combines with the layers below (Blitz3D's <c>TextureBlend</c>);
-    /// <see cref="BlendMultiply"/> by default.</summary>
-    public int Blend
+    /// <summary>How this texture combines with the layers below (Blitz3D's <c>TextureBlend</c>, same numbers);
+    /// <see cref="LayerBlend.Multiply"/> by default.</summary>
+    public LayerBlend Blend
     {
         get => Data.Blend;
         set => Data.Blend = value;

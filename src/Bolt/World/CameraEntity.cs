@@ -3,30 +3,6 @@ using Bolt.World.Geom;
 
 namespace Bolt.World;
 
-/// <summary>How a camera projects (Blitz3D's <c>CameraProjMode</c>).</summary>
-public enum CameraProjection
-{
-    /// <summary>The camera draws nothing.</summary>
-    None = 0,
-
-    /// <summary>Perspective projection (the default).</summary>
-    Perspective = 1,
-
-    /// <summary>Orthographic projection: the view volume is a box as wide and high as the perspective one is at the
-    /// near distance.</summary>
-    Orthographic = 2
-}
-
-/// <summary>A camera's fog (Blitz3D's <c>CameraFogMode</c>).</summary>
-public enum CameraFogMode
-{
-    /// <summary>No fog (the default).</summary>
-    None = 0,
-
-    /// <summary>Fog growing linearly from <see cref="CameraEntity.FogNear"/> to <see cref="CameraEntity.FogFar"/>.</summary>
-    Linear = 1
-}
-
 /// <summary>
 /// An entity the world is seen through, as Blitz3D's camera (blitz3d/camera.cpp and the camera commands of
 /// bbruntime/bbblitz3d.cpp): a viewport in pixels of the target, clear colour and switches, near and far range, zoom,
@@ -122,7 +98,7 @@ public sealed class CameraEntity : Entity
     } = CameraProjection.Perspective;
 
     /// <summary>The fog (Blitz3D's <c>CameraFogMode</c>); none by default.</summary>
-    public CameraFogMode FogMode
+    public FogMode FogMode
     {
         get { ThrowIfFreed(); return field; }
         set { ThrowIfFreed(); field = value; }

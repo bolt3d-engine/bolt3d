@@ -13,15 +13,12 @@ namespace Bolt.World;
 public sealed class Brush
 {
     /// <summary>The number of texture layers.</summary>
-    public const int MaxTextures = 8;
+    public const int MaxTextures = Material.MaxLayers;
 
-    /// <summary>Blend modes (Blitz3D's <c>BrushBlend</c>/<c>EntityBlend</c>); 0 is the default, which means
-    /// <see cref="BlendAlpha"/> when the brush is transparent and <see cref="BlendReplace"/> otherwise.</summary>
-    public const int BlendReplace = 0, BlendAlpha = 1, BlendMultiply = 2, BlendAdd = 3;
-
-    /// <summary>Effect flags (Blitz3D's <c>BrushFX</c>/<c>EntityFX</c>).</summary>
-    public const int FxFullBright = 0x1, FxVertexColor = 0x2, FxFlatShaded = 0x4, FxNoFog = 0x8,
-        FxDoubleSided = 0x10, FxVertexAlpha = 0x20, FxAlphaTest = 0x2000;
+    /// <summary>The effect bit Blitz3D sets internally for alpha testing (gxScene::FX_ALPHATEST): in
+    /// <see cref="EffectiveEffects"/> when layer 0 holds a masked texture. Not one of <see cref="MaterialEffects"/>'s
+    /// switches; the renderer derives alpha testing from the masked layer itself.</summary>
+    internal const MaterialEffects AlphaTestEffect = (MaterialEffects)0x2000;
 
     /// <summary>Blitz3D's <c>ctof</c>: colour 0..255 to 0..1.</summary>
     internal const float ColorScale = 1.0f / 255.0f;
@@ -65,15 +62,18 @@ public sealed class Brush
         set { ThrowIfFreed(); field = value; }
     }
 
-    /// <summary>The blend mode as set (0 = default; see <see cref="EffectiveBlend"/>).</summary>
-    public int Blend
+    /// <summary>The blend mode as set (Blitz3D's <c>BrushBlend</c>/<c>EntityBlend</c>, same numbers):
+    /// <see cref="MaterialBlend.Replace"/> (0) is the default, which means alpha blending when the brush is
+    /// transparent (see <see cref="EffectiveBlend"/>). Values outside the enum are kept as given.</summary>
+    public MaterialBlend Blend
     {
         get { ThrowIfFreed(); return field; }
         set { ThrowIfFreed(); field = value; }
     }
 
-    /// <summary>The effect flags as set (see <see cref="EffectiveEffects"/>).</summary>
-    public int Effects
+    /// <summary>The effect flags as set (Blitz3D's <c>BrushFX</c>/<c>EntityFX</c>, same bits; see
+    /// <see cref="EffectiveEffects"/>).</summary>
+    public MaterialEffects Effects
     {
         get { ThrowIfFreed(); return field; }
         set { ThrowIfFreed(); field = value; }
@@ -135,11 +135,11 @@ public sealed class Brush
 
     bool HasPicture(int k) => _textures[k] is { } t && _frames[k] >= 0 && _frames[k] < t.FrameCount;
 
-    /// <summary>The blend mode used for drawing (brush.cpp <c>getBlend</c>): a blend other than 0 and 1 as set;
-    /// otherwise alpha blending when a texture is transparent (for blend 1: any layer; for blend 0: the only
-    /// layer), when <see cref="FxVertexAlpha"/> is set or when <see cref="Alpha"/> is below 1; else
-    /// <see cref="BlendReplace"/>.</summary>
-    public int EffectiveBlend
+    /// <summary>The blend mode used for drawing (brush.cpp <c>getBlend</c>): a blend other than Replace and Alpha as
+    /// set; otherwise alpha blending when a texture is transparent (for Alpha: any layer; for Replace: the only
+    /// layer), when <see cref="MaterialEffects.VertexAlpha"/> is set or when <see cref="Alpha"/> is below 1; else
+    /// <see cref="MaterialBlend.Replace"/>.</summary>
+    public MaterialBlend EffectiveBlend
     {
         get
         {
@@ -153,7 +153,7 @@ public sealed class Brush
     /// <see cref="EffectiveBlend"/> of brush.cpp's combined <c>Brush(a,b)</c>, which multiplies the alphas, takes the
     /// entity's blend when it is not 0, or-s the effects and takes the entity's texture in every layer where it has
     /// a picture.</summary>
-    internal int CombinedBlend(Brush entity, float entityAlpha)
+    internal MaterialBlend CombinedBlend(Brush entity, float entityAlpha)
     {
         ThrowIfFreed();
         entity.ThrowIfFreed();
@@ -161,35 +161,35 @@ public sealed class Brush
         Span<WorldTexture?> textures = new WorldTexture?[layers];
         for (var k = 0; k < layers; k++)
             textures[k] = k < theirs && entity.HasPicture(k) ? entity._textures[k] : k < own ? _textures[k] : null;
-        return BlendOf(entity.Blend != 0 ? entity.Blend : Blend, Alpha * entityAlpha, Effects | entity.Effects, textures);
+        return BlendOf(entity.Blend != MaterialBlend.Replace ? entity.Blend : Blend, Alpha * entityAlpha, Effects | entity.Effects, textures);
     }
 
     /// <summary>brush.cpp <c>getBlend</c> on the given state; <paramref name="textures"/> holds the layers up to
     /// the last with a picture.</summary>
-    static int BlendOf(int blend, float alpha, int effects, ReadOnlySpan<WorldTexture?> textures)
+    static MaterialBlend BlendOf(MaterialBlend blend, float alpha, MaterialEffects effects, ReadOnlySpan<WorldTexture?> textures)
     {
-        if (blend != 0)
+        if (blend != MaterialBlend.Replace)
         {
-            if (blend != BlendAlpha) return blend;
+            if (blend != MaterialBlend.Alpha) return blend;
             foreach (var t in textures)
-                if (t is { IsTransparent: true }) return BlendAlpha;
+                if (t is { IsTransparent: true }) return MaterialBlend.Alpha;
         }
         else if (textures.Length == 1 && textures[0] is { IsTransparent: true })
         {
-            return BlendAlpha;
+            return MaterialBlend.Alpha;
         }
-        return (effects & FxVertexAlpha) != 0 || alpha < 1 ? BlendAlpha : BlendReplace;
+        return (effects & MaterialEffects.VertexAlpha) != 0 || alpha < 1 ? MaterialBlend.Alpha : MaterialBlend.Replace;
     }
 
-    /// <summary>The effect flags used for drawing: <see cref="Effects"/> with <see cref="FxAlphaTest"/> set
-    /// exactly when layer 0 holds a masked texture (brush.cpp <c>getBlend</c>).</summary>
-    public int EffectiveEffects
+    /// <summary>The effect flags used for drawing: <see cref="Effects"/> with Blitz3D's internal alpha-test bit
+    /// (0x2000) set exactly when layer 0 holds a masked texture (brush.cpp <c>getBlend</c>).</summary>
+    public MaterialEffects EffectiveEffects
     {
         get
         {
             ThrowIfFreed();
             var masked = _textures[0] is { } t && (t.Flags & WorldTexture.FlagMasked) != 0;
-            return masked ? Effects | FxAlphaTest : Effects & ~FxAlphaTest;
+            return masked ? Effects | AlphaTestEffect : Effects & ~AlphaTestEffect;
         }
     }
 

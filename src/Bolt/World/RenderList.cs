@@ -21,13 +21,13 @@ internal enum RenderDepth
 /// <param name="Surface">The surface (it has vertices and triangles).</param>
 /// <param name="Depth">How it uses the depth buffer.</param>
 /// <param name="Transparent">Whether it is in Blitz3D's transparent queue (<see cref="Blend"/> is not
-/// <see cref="Brush.BlendReplace"/>).</param>
+/// <see cref="MaterialBlend.Replace"/>).</param>
 /// <param name="Alpha">The model's alpha for this draw: <see cref="Model.Alpha"/> after render tweening and auto
 /// fade (model.cpp <c>render_brush</c>); it multiplies the surface brush's alpha.</param>
 /// <param name="Blend">The blend of the surface brush combined with the model's (<see cref="Brush.CombinedBlend"/>).</param>
 /// <param name="Transform">The model's render transform (tweened), row vectors as <see cref="Entity.WorldMatrix"/>.</param>
 internal readonly record struct DrawItem(
-    Model Model, Surface Surface, RenderDepth Depth, bool Transparent, float Alpha, int Blend, Matrix4x4 Transform);
+    Model Model, Surface Surface, RenderDepth Depth, bool Transparent, float Alpha, MaterialBlend Blend, Matrix4x4 Transform);
 
 /// <summary>One camera to render, in order.</summary>
 /// <param name="Camera">The camera (its viewport, clear switches, projection and fog apply).</param>
@@ -225,7 +225,7 @@ internal sealed class RenderListBuilder
         {
             if (surface.VertexCount == 0 || surface.TriangleCount == 0) continue;
             var blend = surface.BrushState.CombinedBlend(entityBrush, alpha);
-            if (blend == Brush.BlendReplace)
+            if (blend == MaterialBlend.Replace)
                 items.Add(new DrawItem(model, surface, opaqueDepth, false, alpha, blend, matrix));
             else
                 transparent.Add(new DrawItem(model, surface, transparentDepth, true, alpha, blend, matrix));

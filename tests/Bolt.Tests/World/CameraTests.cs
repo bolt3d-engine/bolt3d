@@ -214,7 +214,7 @@ public class CameraTests
         Assert.True(c.ClearDepthEnabled);
         Assert.Equal((1f, 1000f, 1f), (c.Near, c.Far, c.Zoom));
         Assert.Equal(CameraProjection.Perspective, c.ProjectionMode);
-        Assert.Equal(CameraFogMode.None, c.FogMode);
+        Assert.Equal(FogMode.None, c.FogMode);
         Assert.Equal(Vector3.Zero, c.FogColor);
         Assert.Equal((1f, 1000f), (c.FogNear, c.FogFar));
 
@@ -222,10 +222,10 @@ public class CameraTests
         Assert.Equal(new Vector3(255 * (1f / 255), 51 * (1f / 255), 0), c.ClearColor);
         c.SetFogColor(0, 102, 510);
         Assert.Equal(new Vector3(0, 102 * (1f / 255), 510 * (1f / 255)), c.FogColor);
-        c.FogMode = CameraFogMode.Linear;
+        c.FogMode = FogMode.Linear;
         c.FogNear = 5; c.FogFar = 50;
         c.ClearColorEnabled = false;
-        Assert.Equal((CameraFogMode.Linear, 5f, 50f, false), (c.FogMode, c.FogNear, c.FogFar, c.ClearColorEnabled));
+        Assert.Equal((FogMode.Linear, 5f, 50f, false), (c.FogMode, c.FogNear, c.FogFar, c.ClearColorEnabled));
         c.Free();
         Assert.Throws<ObjectDisposedException>(() => c.Zoom = 3);
         Assert.Throws<ObjectDisposedException>(() => c.Project(Vector3.Zero));

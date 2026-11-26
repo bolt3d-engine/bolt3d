@@ -100,9 +100,8 @@ public sealed partial class World
     /// <summary>Whether triangles are drawn as outlines (Blitz3D's <c>WireFrame</c>); false by default.</summary>
     public bool Wireframe { get; set; }
 
-    /// <summary>Whether lighting is computed per pixel instead of per vertex; false by default. (The renderer maps it
-    /// to the mesh layer's lighting mode.)</summary>
-    public bool PixelLighting { get; set; }
+    /// <summary>Whether lighting is computed per vertex (the default) or per pixel, with the same formulas.</summary>
+    public LightingMode Lighting { get; set; }
 
     /// <summary>How many lights the renderer uses, the first ones of <see cref="RenderList.Lights"/>; 32 by
     /// default.</summary>

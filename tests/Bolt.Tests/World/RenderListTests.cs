@@ -51,7 +51,7 @@ public class RenderListTests
         var near = Cube(w, "near", 5); near.Alpha = 0.5f;
         var opaque = Cube(w, "opaque", 10);
         var ord2 = Cube(w, "ord2", 10, 2);
-        var far = Cube(w, "far", 20); far.Blend = Brush.BlendAdd;
+        var far = Cube(w, "far", 20); far.Blend = MaterialBlend.Add;
         var neg1 = Cube(w, "neg1", 10, -1);
         var hidden = w.CreatePivot(); hidden.Hidden = true;
         Cube(w, "hiddenChild", 10, 0, hidden);
@@ -74,8 +74,8 @@ public class RenderListTests
             "neg1/0/Off/O",
             "neg2/0/Off/O",
         ], Describe(pass));
-        Assert.Equal(Brush.BlendAdd, pass.Items[4].Blend);
-        Assert.Equal(Brush.BlendAlpha, pass.Items[5].Blend);
+        Assert.Equal(MaterialBlend.Add, pass.Items[4].Blend);
+        Assert.Equal(MaterialBlend.Alpha, pass.Items[5].Blend);
         Assert.Equal(0.5f, pass.Items[5].Alpha);
         Assert.Equal(1f, pass.Items[0].Alpha);
     }
@@ -120,14 +120,14 @@ public class RenderListTests
         var surfAlpha = Cube(w, "surfAlpha", 10);
         surfAlpha.Surfaces[0].Paint(new Brush { Alpha = 0.5f });
         var surfAdd = Cube(w, "surfAdd", 10);
-        surfAdd.Surfaces[0].Paint(new Brush { Blend = Brush.BlendAdd });
+        surfAdd.Surfaces[0].Paint(new Brush { Blend = MaterialBlend.Add });
         var entityMultiply = Cube(w, "entityMultiply", 10);
-        entityMultiply.Surfaces[0].Paint(new Brush { Blend = Brush.BlendAdd });
-        entityMultiply.Blend = Brush.BlendMultiply;     // the entity's blend wins when set
+        entityMultiply.Surfaces[0].Paint(new Brush { Blend = MaterialBlend.Add });
+        entityMultiply.Blend = MaterialBlend.Multiply;     // the entity's blend wins when set
         var vertexAlpha = Cube(w, "vertexAlpha", 10);
-        vertexAlpha.Effects = Brush.FxVertexAlpha;      // effects are or-ed
+        vertexAlpha.Effects = MaterialEffects.VertexAlpha;      // effects are or-ed
         var alphaBlendOpaque = Cube(w, "alphaBlendOpaque", 10);
-        alphaBlendOpaque.Blend = Brush.BlendAlpha;      // blend 1 without anything transparent stays opaque
+        alphaBlendOpaque.Blend = MaterialBlend.Alpha;      // blend 1 without anything transparent stays opaque
         var both = Cube(w, "both", 10);
         both.Surfaces[0].Paint(new Brush { Alpha = 0.8f });
         both.Alpha = 0.5f;                               // alphas multiply: still transparent
@@ -147,18 +147,18 @@ public class RenderListTests
         var twoLayersAlpha = Cube(w, "twoLayersAlpha", 10);
         twoLayersAlpha.Surfaces[0].Paint(b1);
         twoLayersAlpha.SetTexture(plainTexture, 0, 1);
-        twoLayersAlpha.Blend = Brush.BlendAlpha;           // blend 1 looks at every layer
+        twoLayersAlpha.Blend = MaterialBlend.Alpha;           // blend 1 looks at every layer
 
         var items = Assert.Single(w.BuildRenderList(1).Cameras).Items.ToDictionary(i => i.Model.Name);
         Assert.True(items["surfTexture"].Transparent);
         Assert.False(items["entityTexture"].Transparent);
         Assert.False(items["twoLayers"].Transparent);
         Assert.True(items["twoLayersAlpha"].Transparent);
-        Assert.Equal((true, Brush.BlendAlpha), (items["surfAlpha"].Transparent, items["surfAlpha"].Blend));
-        Assert.Equal((true, Brush.BlendAdd), (items["surfAdd"].Transparent, items["surfAdd"].Blend));
-        Assert.Equal((true, Brush.BlendMultiply), (items["entityMultiply"].Transparent, items["entityMultiply"].Blend));
-        Assert.Equal((true, Brush.BlendAlpha), (items["vertexAlpha"].Transparent, items["vertexAlpha"].Blend));
-        Assert.Equal((false, Brush.BlendReplace), (items["alphaBlendOpaque"].Transparent, items["alphaBlendOpaque"].Blend));
+        Assert.Equal((true, MaterialBlend.Alpha), (items["surfAlpha"].Transparent, items["surfAlpha"].Blend));
+        Assert.Equal((true, MaterialBlend.Add), (items["surfAdd"].Transparent, items["surfAdd"].Blend));
+        Assert.Equal((true, MaterialBlend.Multiply), (items["entityMultiply"].Transparent, items["entityMultiply"].Blend));
+        Assert.Equal((true, MaterialBlend.Alpha), (items["vertexAlpha"].Transparent, items["vertexAlpha"].Blend));
+        Assert.Equal((false, MaterialBlend.Replace), (items["alphaBlendOpaque"].Transparent, items["alphaBlendOpaque"].Blend));
         Assert.Equal((true, 0.5f), (items["both"].Transparent, items["both"].Alpha));   // Alpha = the entity's
     }
 
@@ -361,7 +361,7 @@ public class RenderListTests
         var w = new Bolt.World.World();
         Assert.Equal(new Vector3(0.5f, 0.5f, 0.5f), w.Ambient);
         Assert.False(w.Wireframe);
-        Assert.False(w.PixelLighting);
+        Assert.Equal(LightingMode.PerVertex, w.Lighting);
         Assert.Equal(32, w.MaxLights);
         w.SetAmbient(255, 51, 0);
         Assert.Equal(new Vector3(1, 51 * (1f / 255), 0), w.Ambient);

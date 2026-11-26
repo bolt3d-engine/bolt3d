@@ -13,7 +13,7 @@ internal sealed class TextureData(int width, int height, int flags, int frameCou
     public int Flags { get; } = flags;
     public int FrameCount { get; } = frameCount;
     public string Name { get; } = name;
-    public int Blend { get; set; } = WorldTexture.BlendMultiply;
+    public LayerBlend Blend { get; set; } = LayerBlend.Multiply;
     public int CoordSet { get; set; }
     public Vector2 Scale { get; set; } = Vector2.One;
     public Vector2 Position { get; set; }

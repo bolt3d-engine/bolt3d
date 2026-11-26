@@ -129,15 +129,15 @@ public sealed class Model : Entity
         set { BrushState.Shininess = value; }
     }
 
-    /// <summary>Blitz3D's <c>EntityBlend</c> (see <see cref="Bolt.World.Brush"/> blend constants).</summary>
-    public int Blend
+    /// <summary>Blitz3D's <c>EntityBlend</c> (same numbers; see <see cref="Bolt.World.Brush.Blend"/>).</summary>
+    public MaterialBlend Blend
     {
         get { return BrushState.Blend; }
         set { BrushState.Blend = value; }
     }
 
-    /// <summary>Blitz3D's <c>EntityFX</c> (see <see cref="Bolt.World.Brush"/> effect flags).</summary>
-    public int Effects
+    /// <summary>Blitz3D's <c>EntityFX</c> (same bits; see <see cref="Bolt.World.Brush.Effects"/>).</summary>
+    public MaterialEffects Effects
     {
         get { return BrushState.Effects; }
         set { BrushState.Effects = value; }
