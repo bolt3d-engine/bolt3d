@@ -350,9 +350,16 @@ public sealed class Frame : IDisposable
         DrawText(Font.Default, text, position, color);
     }
 
-    /// <summary>Flushes pending 2D drawing, then draws the geometry with the shader. The scissor in <paramref name="state"/> is used as is.</summary>
+    /// <summary>
+    /// Flushes pending 2D drawing, then draws the geometry with the shader. The scissor in <paramref name="state"/> is used
+    /// as is. <paramref name="textures"/> (at most 8) are read by <c>uniform sampler2D uTexture0..7</c>, in order;
+    /// <paramref name="cubeTextures"/> (at most <see cref="CubeTexture.MaxPerDraw"/>) by <c>uniform samplerCube uCube0..7</c>
+    /// (look them up with <see cref="CubeTexture.GlslLookup"/>). The two kinds use separate texture units, so a shader may
+    /// declare both. Samplers of other names all read unit 0 (uTexture0's): do not give a shader other cube samplers.
+    /// Textures and cubes with mipmaps whose pixels changed have them remade first.
+    /// </summary>
     public void Draw(Geometry geometry, Shader shader, in RenderState state, ReadOnlySpan<Texture> textures = default,
-        int indexStart = 0, int indexCount = -1)
+        int indexStart = 0, int indexCount = -1, ReadOnlySpan<CubeTexture> cubeTextures = default)
     {
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentNullException.ThrowIfNull(shader);
@@ -363,6 +370,15 @@ public sealed class Frame : IDisposable
         {
             if (textures[i] == null)
                 throw new ArgumentNullException(nameof(textures), $"Texture {i} is null. Pass only textures that exist.");
+        }
+        if (cubeTextures.Length > CubeTexture.MaxPerDraw)
+            throw new ArgumentException(
+                $"A draw call can use at most {CubeTexture.MaxPerDraw} cube textures but {cubeTextures.Length} were given.", nameof(cubeTextures));
+        for (int i = 0; i < cubeTextures.Length; i++)
+        {
+            if (cubeTextures[i] == null)
+                throw new ArgumentNullException(nameof(cubeTextures), $"Cube texture {i} is null. Pass only cube textures that exist.");
+            ObjectDisposedException.ThrowIf(cubeTextures[i].IsDisposed, cubeTextures[i]);
         }
         if (IsEmpty) return;
         int total = geometry.IndexCount;
@@ -377,11 +393,13 @@ public sealed class Frame : IDisposable
             VertexBuffer = geometry.VertexBuffer, IndexBuffer = geometry.IndexBuffer, Shader = shader.Handle,
             Layout = geometry.Layout, ExtraVertexBuffer = geometry.ExtraVertexBuffer, ExtraLayout = geometry.ExtraLayout,
             State = state, IndexStart = indexStart, IndexCount = indexCount,
-            TextureCount = textures.Length,
+            TextureCount = textures.Length, CubeTextureCount = cubeTextures.Length,
         };
         for (int i = 0; i < textures.Length; i++) call.Textures[i] = textures[i].Handle;
+        for (int i = 0; i < cubeTextures.Length; i++) call.CubeTextures[i] = cubeTextures[i].Handle;
         _batcher.Flush();
         foreach (var texture in textures) texture.PrepareForSampling();
+        foreach (var cube in cubeTextures) cube.PrepareForSampling();
         _device.Draw(call);
         _rawDraws++;
     }

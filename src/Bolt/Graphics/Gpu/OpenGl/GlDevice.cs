@@ -78,6 +78,7 @@ internal sealed partial class GlDevice : IGpuDevice
             _gl.PixelStore(PixelStoreParameter.PackAlignment, 1);
             _gl.Disable(EnableCap.FramebufferSrgb);
             _gl.FrontFace(FrontFaceDirection.CW);
+            EnableSeamlessCubeMaps();
         }
         _current = state;
         DeletePending(state);
@@ -130,7 +131,7 @@ internal sealed partial class GlDevice : IGpuDevice
 
         public int ProgramId = -1;
         public int ActiveUnit = -1;
-        public readonly int[] TextureIds = [-1, -1, -1, -1, -1, -1, -1, -1];
+        public readonly int[] TextureIds = Enumerable.Repeat(-1, CubeUnitBase + MaxCubeSlots).ToArray();   // per unit: 2D on 0..7, cube on 8..15
         public uint BoundVao = uint.MaxValue;
 
         public int TargetId = -1;               // 0 = window, -1 = unknown

@@ -1,8 +1,18 @@
 namespace Bolt.Graphics.Gpu;
 
-/// <summary>The thin seam between the engine and the graphics API. Samplers are named uTexture0..uTexture7.</summary>
+/// <summary>
+/// The thin seam between the engine and the graphics API. 2D samplers are named uTexture0..uTexture7 (units 0..7), cube
+/// samplers uCube0..uCube7 (units 8..15). Cube faces are given as <see cref="CubeFace"/> with pixels top row first; how
+/// they are stored and which API face each one is lives in the device (see <see cref="CubeTexture"/> for the contract).
+/// </summary>
 internal interface IGpuDevice : IDisposable
 {
+    int MaxCubeTextureSize { get; }                                               // largest side of a cube map
+    GpuHandle CreateCubeTexture(int size);                                        // six uninitialised faces, linear filtering, no mipmaps yet
+    void UpdateCubeFace(GpuHandle cube, CubeFace face, int x, int y, int width, int height, ReadOnlySpan<byte> rgba);   // top-left origin, top row first
+    void ReadCubeFacePixels(GpuHandle cube, CubeFace face, int x, int y, int width, int height, Span<byte> rgba);       // top-left origin, top row first; leaves the current target alone
+    GpuHandle CreateCubeFaceRenderTarget(GpuHandle cube, CubeFace face, bool withDepth);   // draws into one face (level 0); its own depth renderbuffer
+    // GenerateMipmaps and DestroyTexture take cube handles too.
     int MaxTextureSize { get; }                                                   // largest width or height of a texture
     float MaxAnisotropy { get; }                                                  // largest texture anisotropy; 1 where unsupported
     int MaxVertexUniformVectors { get; }                                          // vec4 uniform slots a vertex shader can have

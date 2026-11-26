@@ -6,7 +6,8 @@ internal sealed partial class GlDevice
 {
     private sealed class TargetRecord
     {
-        public int ColorTextureId;       // 0 for a multisampled target
+        public int ColorTextureId;       // 0 for a multisampled target; the cube for a face target
+        public CubeFace? Face;           // face targets only: the cube face drawn into
         public uint ColorRenderbuffer;   // multisampled targets only
         public uint DepthRenderbuffer;   // 0 = none; renderbuffers are shared between contexts
     }
@@ -145,7 +146,8 @@ internal sealed partial class GlDevice
             _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
                 RenderbufferTarget.Renderbuffer, record.ColorRenderbuffer);
         else
-            _gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, TextureTarget.Texture2D,
+            _gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
+                record.Face is { } face ? GlCubeFace(face) : TextureTarget.Texture2D,
                 GetTexture(new GpuHandle(record.ColorTextureId)).Name, 0);
         if (record.DepthRenderbuffer != 0)
             _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment,
@@ -254,7 +256,12 @@ internal sealed partial class GlDevice
         for (int i = 0; i < call.TextureCount; i++)
         {
             var handle = call.Textures[i];
-            BindTexture(s, i, handle.Id, GetTexture(handle).Name);
+            BindTexture(s, i, handle.Id, GetTexture(handle));
+        }
+        for (int i = 0; i < call.CubeTextureCount; i++)
+        {
+            var handle = call.CubeTextures[i];
+            BindTexture(s, CubeUnitBase + i, handle.Id, GetTexture(handle));
         }
         ApplyState(s, call.State);
         BindVertexArray(s, call);
@@ -313,7 +320,7 @@ internal sealed partial class GlDevice
         int ownerId = 0;
         TargetRecord? owner = null;
         foreach (var (id, t) in _targets)
-            if (t.ColorTextureId == texture.Id) { ownerId = id; owner = t; break; }
+            if (t.ColorTextureId == texture.Id && t.Face == null) { ownerId = id; owner = t; break; }
         int previousTarget = s.TargetId;
         bool temporary = owner == null;
         uint fbo = 0;

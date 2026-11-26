@@ -6,6 +6,11 @@ internal sealed partial class GlDevice
 {
     private const int MaxTextureSlots = 8;
 
+    // Cube samplers uCube0..7 read units 8..15: a unit is never sampled as two kinds (which OpenGL rejects at draw
+    // time), and 16 units is what a fragment shader is guaranteed on OpenGL 3.3 and ES 3.0.
+    private const int CubeUnitBase = MaxTextureSlots;
+    private const int MaxCubeSlots = 8;
+
     private sealed class ProgramRecord
     {
         public uint Name;
@@ -76,6 +81,11 @@ internal sealed partial class GlDevice
         {
             int location = Location(record, "uTexture" + i);
             if (location >= 0) _gl.Uniform1(location, i);
+        }
+        for (int i = 0; i < MaxCubeSlots; i++)
+        {
+            int location = Location(record, "uCube" + i);
+            if (location >= 0) _gl.Uniform1(location, CubeUnitBase + i);
         }
         try
         {

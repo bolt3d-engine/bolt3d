@@ -256,6 +256,41 @@ internal sealed class FakeGpuDevice : IGpuDevice
                 .CopyTo(rgba.Slice(row * width * 4, width * 4));
     }
 
+    /// <summary>What the device reports as its largest cube-map side; settable for tests.</summary>
+    public int MaxCubeTextureSize { get; set; } = 16384;
+
+    private readonly Dictionary<int, (int Size, byte[][] Faces)> _cubes = new();   // faces top row first
+
+    public GpuHandle CreateCubeTexture(int size)
+    {
+        Calls.Add($"CreateCubeTexture {size}");
+        var handle = Next();
+        _cubes[handle.Id] = (size, Enumerable.Range(0, 6).Select(_ => new byte[size * size * 4]).ToArray());
+        return handle;
+    }
+
+    public void UpdateCubeFace(GpuHandle cube, CubeFace face, int x, int y, int width, int height, ReadOnlySpan<byte> rgba)
+    {
+        Calls.Add($"UpdateCubeFace {cube.Id} {face} {x},{y} {width}x{height}");
+        var (size, faces) = _cubes[cube.Id];
+        for (int row = 0; row < height; row++)
+            rgba.Slice(row * width * 4, width * 4).CopyTo(faces[(int)face].AsSpan(((y + row) * size + x) * 4, width * 4));
+    }
+
+    public void ReadCubeFacePixels(GpuHandle cube, CubeFace face, int x, int y, int width, int height, Span<byte> rgba)
+    {
+        Calls.Add($"ReadCubeFacePixels {cube.Id} {face} {x},{y} {width}x{height}");
+        var (size, faces) = _cubes[cube.Id];
+        for (int row = 0; row < height; row++)
+            faces[(int)face].AsSpan(((y + row) * size + x) * 4, width * 4).CopyTo(rgba.Slice(row * width * 4, width * 4));
+    }
+
+    public GpuHandle CreateCubeFaceRenderTarget(GpuHandle cube, CubeFace face, bool withDepth)
+    {
+        Calls.Add($"CreateCubeFaceRenderTarget cube={cube.Id} {face} depth={withDepth}");
+        return Next();
+    }
+
     public void Dispose() => Calls.Add("Dispose");
 }
 

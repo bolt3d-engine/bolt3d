@@ -29,4 +29,6 @@ internal struct DrawCall
     public int IndexStart, IndexCount;
     public TextureSlots Textures;
     public int TextureCount;
+    public TextureSlots CubeTextures;       // bound to units CubeUnitBase + i, read by samplerCube uCube0..7
+    public int CubeTextureCount;
 }
