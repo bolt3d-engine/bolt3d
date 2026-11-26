@@ -1,0 +1,885 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Numerics;
+using Bolt.Scene;
+using Bolt.Scene.Collision;
+using Bolt.Scene.Geom;
+
+namespace Bolt.Tests.Scene;
+
+/// <summary>
+/// <see cref="Terrain"/> (blitz3d/terrain.cpp, terrainrep.cpp and the terrain commands of bbruntime/bbblitz3d.cpp)
+/// against real Blitz3D. Every printed value below is what a Blitz program printed, confirmed on Blitz3D 1.98
+/// (tools/BlitzOracle, 2026-11-26); the Blitz lines are quoted in the comments. Comparison as in EntityTests: rounded
+/// to 6 significant digits; a printed 0.0 demands exactly zero; <c>~v</c> marks a known x87 difference (4 digits).
+/// </summary>
+public sealed class TerrainTests : IDisposable
+{
+    readonly string _dir = Directory.CreateTempSubdirectory("bolt-t1-").FullName;
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
+    }
+
+    // ---------------------------------------------------------------- comparison helpers
+
+    static string? Mismatch(string expected, float actual, string what)
+    {
+        var loose = expected.StartsWith('~');
+        var e = float.Parse(loose ? expected[1..] : expected, NumberStyles.Float, CultureInfo.InvariantCulture);
+        bool ok;
+        if (loose) ok = MathF.Abs(actual - e) <= 1e-4f * MathF.Max(1, MathF.Abs(e));
+        else if (e == 0) ok = actual == 0;
+        else ok = e.ToString("E5", CultureInfo.InvariantCulture) == actual.ToString("E5", CultureInfo.InvariantCulture);
+        return ok ? null : $"{what}: expected {expected}, got {actual:R}";
+    }
+
+    static void AssertPrinted(string expected, string what, params float[] actual)
+    {
+        var parts = expected.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(parts.Length, actual.Length);
+        var all = parts.Select((p, n) => Mismatch(p, actual[n], $"{what}[{n}]")).OfType<string>().ToList();
+        Assert.True(all.Count == 0, string.Join("; ", all));
+    }
+
+    static void AssertPrinted(string expected, float actual, string what = "") => AssertPrinted(expected, what, actual);
+
+    // ---------------------------------------------------------------- creation
+
+    [Fact]
+    public void CreateTerrain_starts_flat_with_Blitz3D_defaults()
+    {
+        using var world = new World();
+        var t = world.CreateTerrain(8);
+        Assert.Equal(8, t.Size);                         // Print "size " + TerrainSize(t)  -> size 8
+        Assert.Equal(0f, t.GetHeight(3, 3));             // TerrainHeight(t,3,3)        -> 0.0
+        Assert.Equal(2000, t.Detail);                    // terrainrep.cpp: setDetail( 2000,false )
+        Assert.False(t.DetailMorph);
+        Assert.False(t.Shading);
+        Assert.Null(t.Parent);
+        Assert.Equal(Vector3.Zero, t.GetPosition());
+        Assert.Contains(t, world.Entities);
+    }
+
+    [Fact]
+    public void CreateTerrain_takes_a_parent()
+    {
+        using var world = new World();
+        var p = world.CreatePivot();
+        p.SetPosition(1, 2, 3);
+        var t = world.CreateTerrain(4, p);
+        Assert.Same(p, t.Parent);
+        Assert.Equal(new Vector3(1, 2, 3), t.GetPosition(global: true));
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(1024, true)]
+    [InlineData(16384, true)]    // CreateTerrain(16384) works on Blitz3D 1.98
+    [InlineData(0, false)]       // runtime error "Illegal terrain size" (confirmed: 0, -4, 3 stop the program)
+    [InlineData(-4, false)]
+    [InlineData(3, false)]
+    [InlineData(100, false)]
+    [InlineData(32768, false)]   // terrainrep.cpp: end_tri_id = size*size*2 overflows an int
+    [InlineData(int.MinValue, false)]
+    public void IsValidSize_is_a_power_of_two_the_triangle_ids_fit(int size, bool valid)
+    {
+        Assert.Equal(valid, Terrain.IsValidSize(size));
+        if (valid) return;
+        using var world = new World();
+        Assert.Throws<ArgumentOutOfRangeException>(() => world.CreateTerrain(size));
+        Assert.Empty(world.Entities);
+    }
+
+    [Fact]
+    public void Detail_and_shading_are_stored()
+    {
+        using var world = new World();
+        var t = world.CreateTerrain(4);
+        t.SetDetail(500, morph: true);
+        t.Shading = true;
+        Assert.Equal(500, t.Detail);
+        Assert.True(t.DetailMorph);
+        Assert.True(t.Shading);
+    }
+
+    // ---------------------------------------------------------------- heights
+
+    [Fact]
+    public void Heights_are_stored_as_one_byte_like_Blitz3D()
+    {
+        // ModifyTerrain t,2,2,v : Print TerrainHeight(t,2,2)
+        using var world = new World();
+        var t = world.CreateTerrain(8);
+        (float Set, string Printed)[] cases =
+        [
+            (0.5f, "0.498039"), (2.0f, "0.996078"), (1.5f, "0.494118"), (-0.5f, "0.505882"), (-0.001f, "0.0"),
+            (-1.0f, "0.00392157"), (1000.0f, "~0.0941177"), (10000000000.0f, "0.0"), (-10000000000.0f, "0.0"),
+            (0.999f, "0.996078"), (0.3f, "0.298039"), (0.7f, "0.698039"), (float.NaN, "0.0"),
+        ];
+        foreach (var (set, printed) in cases)
+        {
+            t.SetHeight(2, 2, set);
+            AssertPrinted(printed, t.GetHeight(2, 2), $"height {set}");
+        }
+    }
+
+    [Fact]
+    public void Every_byte_value_reads_back_as_itself()
+    {
+        // For i=0 To 255 : ModifyTerrain t,1,1,i/255.0 : v=Int(TerrainHeight(t,1,1)*255.0) : ... no differences,
+        // and the same for (i+0.5)/255.0.
+        using var world = new World();
+        var t = world.CreateTerrain(8);
+        for (var i = 0; i < 256; i++)
+        {
+            t.SetHeight(1, 1, i / 255.0f);
+            Assert.Equal(i / 255.0f, t.GetHeight(1, 1));
+            t.SetHeight(1, 1, (i + 0.5f) / 255.0f);
+            Assert.Equal(i / 255.0f, t.GetHeight(1, 1));
+        }
+    }
+
+    [Fact]
+    public void Grid_indices_wrap_at_the_far_edge_and_read_0_beyond()
+    {
+        using var world = new World();
+        var t = world.CreateTerrain(8);
+        t.SetHeight(0, 0, 0.6f);
+        // Print TerrainHeight 8,0 / 0,8 / 8,8 / 9,0 / -1,0 / 16,0 -> 0.6 0.6 0.6 0.0 0.0 0.0
+        AssertPrinted("0.6 0.6 0.6 0.0 0.0 0.0", "edge",
+            t.GetHeight(8, 0), t.GetHeight(0, 8), t.GetHeight(8, 8), t.GetHeight(9, 0), t.GetHeight(-1, 0),
+            t.GetHeight(16, 0));
+        Assert.Equal(0f, t.GetHeight(int.MinValue, int.MaxValue));
+
+        // ModifyTerrain t,8,3,0.4 : TerrainHeight(t,0,3) TerrainHeight(t,8,3) -> 0.4 0.4
+        t.SetHeight(8, 3, 0.4f);
+        AssertPrinted("0.4 0.4", "m8", t.GetHeight(0, 3), t.GetHeight(8, 3));
+        // ModifyTerrain t,9,4,0.4 : TerrainHeight(t,1,4) -> 0.0 ; ModifyTerrain t,-1,5,0.4 : TerrainHeight(t,7,5) -> 0.0
+        t.SetHeight(9, 4, 0.4f);
+        t.SetHeight(-1, 5, 0.4f);
+        t.SetHeight(int.MaxValue, int.MinValue, 0.4f);
+        AssertPrinted("0.0 0.0", "beyond", t.GetHeight(1, 4), t.GetHeight(7, 5));
+        // ModifyTerrain t,3,6,0.8,1 -> 0.8
+        t.SetHeight(3, 6, 0.8f, realtime: true);
+        AssertPrinted("0.8", t.GetHeight(3, 6));
+    }
+
+    [Fact]
+    public void A_one_cell_terrain_reads_its_one_height_at_every_corner()
+    {
+        // t1=CreateTerrain(1) : ModifyTerrain t1,1,1,0.2 : TerrainSize, TerrainHeight 0,0 and 1,0 -> 1 0.2 0.2
+        using var world = new World();
+        var t = world.CreateTerrain(1);
+        t.SetHeight(1, 1, 0.2f);
+        Assert.Equal(1, t.Size);
+        AssertPrinted("0.2 0.2", "t1", t.GetHeight(0, 0), t.GetHeight(1, 0));
+    }
+
+    // ---------------------------------------------------------------- TerrainX/Y/Z
+
+    static readonly float[][] Points =
+    [
+        [0.5f, 0, 0.5f], [1.25f, 7, 2.75f], [3.5f, 0, 3.5f], [3.9f, 1, 0.1f], [-0.5f, 0, 1], [4.5f, 0, 2], [2, 0, 2],
+        [0.3f, 0, 3.8f],
+    ];
+
+    [Fact]
+    public void TerrainXYZ_interpolate_between_grid_points_on_a_moved_scaled_and_turned_terrain()
+    {
+        // t=CreateTerrain(4) : ModifyTerrain t,gx,gz,((gx*37+gz*91) Mod 255)/255.0 for gx,gz in 0..3
+        using var world = new World();
+        var t = world.CreateTerrain(4);
+        for (var gz = 0; gz < 4; gz++)
+            for (var gx = 0; gx < 4; gx++)
+                t.SetHeight(gx, gz, (gx * 37 + gz * 91) % 255 / 255.0f);
+
+        string[] a =
+        [
+            "0.5 0.25098 0.5", "1.25 0.350245 2.75", "3.5 0.252941 3.5", "3.9 0.0792156 0.1", "-0.5 0.178431 1.0",
+            "4.5 0.356863 2.0", "2.0 0.00392157 2.0", "0.3 0.0576471 3.8",
+        ];
+        for (var i = 0; i < Points.Length; i++)
+        {
+            var p = Points[i];
+            AssertPrinted(a[i], $"A{i + 1}", t.TerrainX(p[0], p[1], p[2]), t.TerrainY(p[0], p[1], p[2]), t.TerrainZ(p[0], p[1], p[2]));
+        }
+
+        // PositionEntity t,10,-2,5 : ScaleEntity t,2,30,3 ; points x*2+10, y, z*3+5
+        t.SetPosition(10, -2, 5);
+        t.SetScale(2, 30, 3);
+        string[] b =
+        [
+            "11.0 5.52941 6.5", "12.5 8.50735 13.25", "17.0 5.58823 15.5", "17.8 0.376476 5.3", "9.0 3.35294 8.0",
+            "19.0 8.70588 11.0", "14.0 -1.88235 11.0", "10.6 -0.270587 16.4",
+        ];
+        for (var i = 0; i < Points.Length; i++)
+        {
+            var p = Points[i];
+            var v = t.TerrainPoint(new Vector3(p[0] * 2 + 10, p[1], p[2] * 3 + 5));
+            AssertPrinted(b[i], $"B{i + 1}", v.X, v.Y, v.Z);
+        }
+
+        // p=CreatePivot() : TurnEntity p,10,30,5 : PositionEntity p,1,2,3 : EntityParent t,p,False
+        var pivot = world.CreatePivot();
+        pivot.Turn(10, 30, 5);
+        pivot.SetPosition(1, 2, 3);
+        t.SetParent(pivot, keepGlobal: false);
+        string[] c =
+        [
+            "0.476235 0.143939 0.515585", "2.35761 0.291265 2.02355", "3.44915 0.30799 3.53335",
+            "3.93906 0.763426 0.0743809", "-0.488926 -0.0670765 0.992736", "4.39711 0.623227 2.06748",
+            "1.96269 0.225965 2.02447", "0.338265 -0.231773 3.7749",
+        ];
+        for (var i = 0; i < Points.Length; i++)
+        {
+            var p = Points[i];
+            AssertPrinted(c[i], $"C{i + 1}", t.TerrainX(p[0], p[1], p[2]), t.TerrainY(p[0], p[1], p[2]), t.TerrainZ(p[0], p[1], p[2]));
+        }
+    }
+
+    [Fact]
+    public void TerrainY_of_NaN_and_huge_coordinates_does_not_throw()
+    {
+        using var world = new World();
+        var t = world.CreateTerrain(4);
+        t.SetHeight(1, 1, 1);
+        Assert.True(float.IsNaN(t.TerrainY(float.NaN, 0, 0)));
+        Assert.Equal(0f, t.TerrainY(1e20f, 0, 1e20f));
+        Assert.Equal(0f, t.TerrainY(-1e20f, 0, 3));
+    }
+
+    // ---------------------------------------------------------------- copy
+
+    [Fact]
+    public void A_copy_is_not_a_terrain()
+    {
+        // c=CopyEntity(t) : EntityClass$(c) -> Pivot (terrain.h does not override clone(), so Object::clone runs)
+        using var world = new World();
+        var t = world.CreateTerrain(8);
+        t.SetHeight(1, 1, 0.5f);
+        t.Name = "land";
+        t.SetPosition(1, 2, 3);
+        var child = world.CreatePivot(t);
+        var copy = t.Copy();
+        Assert.IsNotType<Terrain>(copy);
+        Assert.Empty(((Model)copy).Surfaces);
+        Assert.Equal("land", copy.Name);
+        Assert.Equal(new Vector3(1, 2, 3), copy.GetPosition());
+        Assert.Single(copy.Children);
+        Assert.IsType<Pivot>(copy.Children[0]);
+        var result = HitResult.None;
+        Assert.False(copy.TestHit(new HitQuery(new BLine(new BVector(1, 5, 1), new BVector(0, -10, 0)), 0, copy.WorldTform), ref result));
+        _ = child;
+    }
+
+    [Fact]
+    public void Freed_terrain_throws()
+    {
+        using var world = new World();
+        var t = world.CreateTerrain(4);
+        t.Free();
+        Assert.Throws<ObjectDisposedException>(() => t.GetHeight(0, 0));
+        Assert.Throws<ObjectDisposedException>(() => t.SetHeight(0, 0, 1));
+        Assert.Throws<ObjectDisposedException>(() => t.TerrainY(0, 0, 0));
+        Assert.Throws<ObjectDisposedException>(() => _ = t.Size);
+    }
+
+    // ---------------------------------------------------------------- loading
+
+    static void WriteBmp(string path, int w, int h, Func<int, int, (int R, int G, int B)> pixel)
+    {
+        var row = (w * 3 + 3) & ~3;
+        var data = new byte[row * h];
+        for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+            {
+                var (r, g, b) = pixel(x, y);
+                var o = (h - 1 - y) * row + x * 3;
+                data[o] = (byte)b;
+                data[o + 1] = (byte)g;
+                data[o + 2] = (byte)r;
+            }
+        using var f = new BinaryWriter(File.Create(path));
+        f.Write("BM"u8);
+        f.Write(54 + data.Length); f.Write(0); f.Write(54);
+        f.Write(40); f.Write(w); f.Write(h); f.Write((short)1); f.Write((short)24); f.Write(0); f.Write(data.Length);
+        f.Write(2835); f.Write(2835); f.Write(0); f.Write(0);
+        f.Write(data);
+    }
+
+    string Four()
+    {
+        var path = Path.Combine(_dir, "four.bmp");
+        WriteBmp(path, 4, 4, (x, y) => (x * 60 % 256, y * 70 % 256, x * y * 20 % 256));
+        return path;
+    }
+
+    static void AssertRows(string[] rows, Terrain t, int columns)
+    {
+        for (var z = 0; z < rows.Length; z++)
+            AssertPrinted(rows[z], $"z{z}", Enumerable.Range(0, columns).Select(x => t.GetHeight(x, z)).ToArray());
+    }
+
+    [Fact]
+    public void LoadTerrain_takes_the_brightest_channel_bottom_row_first()
+    {
+        // t=LoadTerrain("four.bmp") : TerrainSize, then TerrainHeight(t,x,z) for z,x in 0..4
+        // (pixel x,y = R x*60, G y*70, B x*y*20: the manual says red, real Blitz3D takes the largest channel)
+        using var world = new World();
+        var t = world.LoadTerrain(Four(), null, out var error);
+        Assert.Equal(TerrainLoadError.None, error);
+        Assert.NotNull(t);
+        Assert.Equal(4, t.Size);
+        AssertRows(
+        [
+            "0.823529 0.823529 0.823529 0.823529 0.823529",
+            "0.54902 0.54902 0.54902 0.705882 0.54902",
+            "0.27451 0.27451 0.470588 0.705882 0.27451",
+            "0.0 0.235294 0.470588 0.705882 0.0",
+            "0.823529 0.823529 0.823529 0.823529 0.823529",
+        ], t, 5);
+    }
+
+    [Fact]
+    public void LoadTerrain_of_a_one_pixel_image_is_a_one_cell_terrain()
+    {
+        // one.bmp: 1x1, R200 G10 B30 -> TerrainSize 1, TerrainHeight 0,0 and 1,1 -> 1 0.784314 0.784314
+        var path = Path.Combine(_dir, "one.bmp");
+        WriteBmp(path, 1, 1, (_, _) => (200, 10, 30));
+        using var world = new World();
+        var t = world.LoadTerrain(path);
+        Assert.NotNull(t);
+        Assert.Equal(1, t.Size);
+        AssertPrinted("0.784314 0.784314", "one", t.GetHeight(0, 0), t.GetHeight(1, 1));
+    }
+
+    [Fact]
+    public void LoadTerrain_of_a_PNG()
+    {
+        // p8.png: 8x8 RGB, pixel x,y = R x*30, G y*30, B 7 -> 8 0.705882 0.823529 0.027451 0.705882
+        var path = Path.Combine(_dir, "p8.png");
+        File.WriteAllBytes(path, Png8());
+        using var world = new World();
+        var t = world.LoadTerrain(path);
+        Assert.NotNull(t);
+        Assert.Equal(8, t.Size);
+        AssertPrinted("0.705882 0.823529 0.027451 0.705882", "p8", t.GetHeight(1, 1), t.GetHeight(7, 0), t.GetHeight(0, 7), t.GetHeight(6, 6));
+    }
+
+    static byte[] Png8()
+    {
+        static byte[] Chunk(string type, byte[] data)
+        {
+            var t = System.Text.Encoding.ASCII.GetBytes(type);
+            var crc = Crc32([.. t, .. data]);
+            return [.. BigEndian((uint)data.Length), .. t, .. data, .. BigEndian(crc)];
+        }
+        static uint Crc32(byte[] bytes)
+        {
+            var c = 0xFFFFFFFFu;
+            foreach (var b in bytes)
+            {
+                c ^= b;
+                for (var k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            }
+            return ~c;
+        }
+        static byte[] BigEndian(uint v) => [(byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v];
+        var raw = new List<byte>();
+        for (var y = 0; y < 8; y++)
+        {
+            raw.Add(0);
+            for (var x = 0; x < 8; x++) raw.AddRange([(byte)(x * 30), (byte)(y * 30), 7]);
+        }
+        var z = new MemoryStream();
+        using (var zs = new ZLibStream(z, CompressionLevel.Optimal, leaveOpen: true)) zs.Write(raw.ToArray());
+        byte[] ihdr = [.. BigEndian(8), .. BigEndian(8), 8, 2, 0, 0, 0];
+        return [0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10, .. Chunk("IHDR", ihdr), .. Chunk("IDAT", z.ToArray()), .. Chunk("IEND", [])];
+    }
+
+    [Theory]
+    // Each stops real Blitz3D with a runtime error (bbLoadTerrain's RTEX): "Terrain must be square",
+    // "Illegal terrain size", "Unable to load heightmap image".
+    [InlineData("wide", TerrainLoadError.NotSquare)]          // 5000x3
+    [InlineData("four_by_eight", TerrainLoadError.NotSquare)] // 4x8
+    [InlineData("three", TerrainLoadError.IllegalSize)]       // 3x3
+    [InlineData("hdr", TerrainLoadError.Unreadable)]          // the first 20 bytes of four.bmp
+    [InlineData("missing", TerrainLoadError.Unreadable)]
+    [InlineData("p8t", TerrainLoadError.Unreadable)]          // the first half of p8.png
+    [InlineData("garbage", TerrainLoadError.Unreadable)]
+    public void LoadTerrain_fails_as_Blitz3D_stops(string name, TerrainLoadError expected)
+    {
+        var path = Path.Combine(_dir, name + (name == "p8t" ? ".png" : ".bmp"));
+        switch (name)
+        {
+            case "wide": WriteBmp(path, 5000, 3, (x, y) => (x % 256, y * 50, 0)); break;
+            case "four_by_eight": WriteBmp(path, 4, 8, (x, y) => (x * 60, y * 30, 0)); break;
+            case "three": WriteBmp(path, 3, 3, (x, y) => (x * 80, y * 80, 10)); break;
+            case "hdr": File.WriteAllBytes(path, File.ReadAllBytes(Four())[..20]); break;
+            case "p8t": var png = Png8(); File.WriteAllBytes(path, png[..(png.Length / 2)]); break;
+            case "garbage": File.WriteAllBytes(path, [1, 2, 3, 4, 5, 6, 7, 8, 9]); break;
+        }
+        using var world = new World();
+        Assert.Null(world.LoadTerrain(path, null, out var error));
+        Assert.Equal(expected, error);
+        Assert.Null(world.LoadTerrain(path));
+        Assert.Empty(world.Entities);
+    }
+
+    [Fact]
+    public void LoadTerrain_of_a_huge_claimed_size_fails_without_decoding()
+    {
+        // A BMP header claiming 100000x100000 pixels and no data: not a terrain size (larger than any valid one).
+        var path = Path.Combine(_dir, "huge.bmp");
+        var bytes = File.ReadAllBytes(Four())[..54];
+        BitConverter.GetBytes(100000).CopyTo(bytes, 18);
+        BitConverter.GetBytes(100000).CopyTo(bytes, 22);
+        File.WriteAllBytes(path, bytes);
+        using var world = new World();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Null(world.LoadTerrain(path, null, out var error));
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 10_000_000);
+        Assert.Equal(TerrainLoadError.IllegalSize, error);
+    }
+
+    [Theory]
+    // The first n bytes of four.bmp (54 bytes of header, then rows of 12 bytes bottom row first): real Blitz3D
+    // loads what is there and reads the missing pixels as black.
+    [InlineData(54, new[] { "0.0 0.0 0.0 0.0", "0.0 0.0 0.0 0.0", "0.0 0.0 0.0 0.0", "0.0 0.0 0.0 0.0" })]
+    [InlineData(57, new[] { "0.823529 0.0 0.0 0.0", "0.0 0.0 0.0 0.0", "0.0 0.0 0.0 0.0", "0.0 0.0 0.0 0.0" })]
+    [InlineData(60, new[] { "0.823529 0.823529 0.0 0.0", "0.0 0.0 0.0 0.0", "0.0 0.0 0.0 0.0", "0.0 0.0 0.0 0.0" })]
+    [InlineData(66, new[] { "0.823529 0.823529 0.823529 0.823529", "0.0 0.0 0.0 0.0", "0.0 0.0 0.0 0.0", "0.0 0.0 0.0 0.0" })]
+    [InlineData(80, new[] { "0.823529 0.823529 0.823529 0.823529", "0.54902 0.54902 0.54902 0.705882", "0.27451 0.0 0.0 0.0", "0.0 0.0 0.0 0.0" })]
+    [InlineData(101, new[] { "0.823529 0.823529 0.823529 0.823529", "0.54902 0.54902 0.54902 0.705882", "0.27451 0.27451 0.470588 0.705882", "0.0 0.235294 0.470588 0.0" })]
+    public void LoadTerrain_of_a_truncated_BMP_reads_missing_pixels_as_black(int length, string[] rows)
+    {
+        var path = Path.Combine(_dir, $"tr{length}.bmp");
+        File.WriteAllBytes(path, File.ReadAllBytes(Four())[..length]);
+        using var world = new World();
+        var t = world.LoadTerrain(path, null, out var error);
+        Assert.Equal(TerrainLoadError.None, error);
+        Assert.NotNull(t);
+        AssertRows(rows, t, 4);
+    }
+
+    // ---------------------------------------------------------------- the corpus heightmaps
+
+    static string? CorpusFile(string relative)
+    {
+        var env = Environment.GetEnvironmentVariable("BOLT_CORPUS_DIR");
+        var root = !string.IsNullOrWhiteSpace(env)
+            ? env
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Bolt", "corpus",
+                "6beb288cb5962393684a59a4a44ac11524894939");
+        var path = Path.Combine(root, "_release", relative);
+        return File.Exists(path) ? path : null;
+    }
+
+    /// <summary>A fact over a file of the Blitz3D corpus: skipped, with the reason, when the corpus is not cached.</summary>
+    public sealed class CorpusFileFactAttribute : FactAttribute
+    {
+        public CorpusFileFactAttribute(string relative)
+        {
+            if (CorpusFile(relative) is null)
+                Skip = $"the Blitz3D corpus is not cached (%LOCALAPPDATA%/Bolt/corpus or BOLT_CORPUS_DIR): no {relative}";
+        }
+    }
+
+    Terrain LoadCopy(World world, string relative)
+    {
+        var path = Path.Combine(_dir, Path.GetFileName(relative));
+        File.Copy(CorpusFile(relative)!, path);
+        var t = world.LoadTerrain(path, null, out var error);
+        Assert.Equal(TerrainLoadError.None, error);
+        return t!;
+    }
+
+    static void AssertSamples(Terrain t, string samples)
+    {
+        foreach (var line in samples.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = line.Split(' ');
+            var xz = parts[0].Split(',');
+            int x = int.Parse(xz[0], CultureInfo.InvariantCulture), z = int.Parse(xz[1], CultureInfo.InvariantCulture);
+            AssertPrinted(parts[1], t.GetHeight(x, z), parts[0]);
+        }
+    }
+
+    [CorpusFileFact("samples/mak/castle/environ/heightmap_256.BMP")]
+    public void LoadTerrain_of_the_castle_heightmap_24_bit()
+    {
+        // t=LoadTerrain("heightmap_256.BMP") : Print TerrainSize(t), then x+","+z+" "+TerrainHeight(t,x,z)
+        using var world = new World();
+        var t = LoadCopy(world, "samples/mak/castle/environ/heightmap_256.BMP");
+        Assert.Equal(256, t.Size);
+        AssertSamples(t, """
+            0,0 0.0
+            255,0 0.0
+            0,255 0.0
+            255,255 0.0
+            256,17 0.0
+            128,128 1.0
+            17,200 0.0
+            200,17 0.270588
+            64,64 0.87451
+            100,30 0.45098
+            30,100 0.0
+            77,150 0.745098
+            150,77 0.188235
+            250,5 0.0
+            5,250 0.0
+            128,40 0.0
+            40,128 0.0
+            190,190 0.105882
+            222,111 0.0
+            111,222 0.729412
+            """);
+    }
+
+    [CorpusFileFact("samples/mak/xfighter/hmap_1024.BMP")]
+    public void LoadTerrain_of_the_xfighter_heightmap_8_bit_palette()
+    {
+        using var world = new World();
+        var t = LoadCopy(world, "samples/mak/xfighter/hmap_1024.BMP");
+        Assert.Equal(1024, t.Size);
+        AssertSamples(t, """
+            0,0 0.294118
+            1023,0 0.333333
+            0,1023 0.313726
+            1023,1023 0.376471
+            1024,77 0.0
+            512,512 0.705882
+            300,700 0.0
+            700,300 0.00784314
+            100,900 0.0862745
+            900,100 0.180392
+            256,256 0.0
+            768,768 0.882353
+            400,450 0.0
+            450,400 0.0
+            333,666 0.0
+            666,333 0.0
+            1000,512 0.580392
+            512,1000 0.0
+            123,456 0.0
+            789,321 0.172549
+            """);
+    }
+
+    // ---------------------------------------------------------------- hit tests (terrainrep.cpp collide)
+
+    static readonly float[][] PickLines =
+    [
+        [1.5f, 5, 1.5f, 0, -10, 0], [2.25f, 5, 3.75f, 0, -10, 0], [5.5f, 5, 5.5f, 0, -10, 0], [4.1f, 5, 0.3f, 0, -10, 0],
+        [6.7f, 5, 6.2f, 0.5f, -10, 0.2f], [-1, 2, 4, 10, -2.5f, 0.5f], [3, -1, 3, 0, 10, 0], [9, 5, 9, 0, -10, 0],
+        [7.9f, 5, 1.1f, 0, -10, 0], [0.5f, 0.5f, 7.5f, 7, -0.3f, -7], [1.2f, 3, 1.3f, 0, -5, 0], [2.5f, 3, 5.6f, 0, -5, 0],
+    ];
+
+    /// <summary>The lines that run along an edge two triangles share (1: x = z in cell 1,1; 2: x + z = 6 in cell 2,3;
+    /// 3: x = z in cell 5,5; 10: in the plane x + z = 8). Both triangles are hit at the same time, and which of the two
+    /// is kept (and so the normal) depends on the last bits of the two times: real Blitz3D's x87 arithmetic and ours
+    /// pick differently on the turned terrain, so only the point and the time are compared there. Line 10 runs along
+    /// such edges all its length (the diagonals of the cells with x + z = 7): where it first meets the surface depends
+    /// on whether rounding lets it slip between two triangles, so for it only whether it hits is compared.</summary>
+    static readonly HashSet<int> OnSharedEdge = [1, 2, 3, 10];
+
+    const int AlongEdges = 10;
+
+    /// <summary>LinePick against the terrain (EntityPickMode t,2): what <c>World::traceRay</c> asks of it, a ray in
+    /// world space against the terrain at its world transform. Prints hit, PickedX/Y/Z, PickedNX/NY/NZ, PickedTime.</summary>
+    static void AssertPicks(Terrain t, string printed, bool tformLines)
+    {
+        var lines = printed.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(PickLines.Length, lines.Length);
+        var mismatches = new List<string?>();
+        for (var i = 0; i < PickLines.Length; i++)
+        {
+            var p = PickLines[i];
+            var o = new BVector(p[0], p[1], p[2]);
+            var d = new BVector(p[3], p[4], p[5]);
+            if (tformLines)
+            {
+                // TFormPoint x,y,z,t,0 and TFormVector dx,dy,dz,t,0
+                o = BVector.FromNumerics(Entity.TFormPoint(o.ToNumerics(), t, null));
+                d = BVector.FromNumerics(Entity.TFormVector(d.ToNumerics(), t, null));
+            }
+            var line = new BLine(o, d);
+            var result = HitResult.None;
+            var hit = t.TestHit(new HitQuery(line, 0, t.WorldTform), ref result);
+            var parts = lines[i].Split(' ');
+            if (parts[0] != (hit ? "1" : "0"))
+            {
+                mismatches.Add($"line {i + 1}: hit {hit}, expected {parts[0]}");
+                continue;
+            }
+            if (!hit)
+            {
+                if (result.Time != 1) mismatches.Add($"line {i + 1}: missed but changed the time to {result.Time}");
+                continue;
+            }
+            if (i + 1 == AlongEdges) continue;
+            var at = line * result.Time;
+            string[] expected = OnSharedEdge.Contains(i + 1) ? [.. parts[1..4], parts[7]] : parts[1..];
+            float[] actual = OnSharedEdge.Contains(i + 1)
+                ? [at.X, at.Y, at.Z, result.Time]
+                : [at.X, at.Y, at.Z, result.Normal.X, result.Normal.Y, result.Normal.Z, result.Time];
+            mismatches.AddRange(expected.Select((e, n) => Mismatch(e, actual[n], $"line {i + 1}[{n}]")));
+        }
+        var all = mismatches.OfType<string>().ToList();
+        Assert.True(all.Count == 0, string.Join("; ", all));
+    }
+
+    static Terrain PickTerrain(World world)
+    {
+        // t=CreateTerrain(8) : EntityPickMode t,2 : If gx>=4 Then ModifyTerrain t,gx,gz,((gx*37+gz*91) Mod 200)/255.0
+        var t = world.CreateTerrain(8);
+        for (var gz = 0; gz < 8; gz++)
+            for (var gx = 4; gx < 8; gx++)
+                t.SetHeight(gx, gz, (gx * 37 + gz * 91) % 200 / 255.0f);
+        return t;
+    }
+
+    [Fact]
+    public void Ray_hits_as_LinePick_on_Blitz3D()
+    {
+        using var world = new World();
+        var t = PickTerrain(world);
+        AssertPicks(t, """
+            1 1.5 0.0 1.5 0.0 1.0 0.0 0.5
+            1 2.25 0.0 3.75 0.0 1.0 0.0 0.5
+            1 5.5 0.407843 5.5 -0.135399 0.933152 -0.333007 0.459216
+            1 4.1 0.466667 0.3 -0.132248 0.911441 0.389596 0.453333
+            1 6.94187 0.162665 6.29675 0.515774 0.806885 -0.287947 0.483733
+            1 5.11752 0.470619 4.30588 -0.132248 0.911441 0.389596 0.611752
+            0
+            0
+            1 7.9 0.0588231 1.1 0.50702 0.861934 0.0 0.494118
+            1 3.81493 0.357931 4.18507 -0.402137 0.91558 0.0 0.473562
+            1 1.2 0.0 1.3 0.0 1.0 0.0 0.6
+            1 2.5 0.0 5.6 0.0 1.0 0.0 0.6
+            """, tformLines: false);
+    }
+
+    [Fact]
+    public void Ray_hits_after_realtime_and_deferred_height_changes()
+    {
+        // ModifyTerrain t,1,1,0.9,1 : ModifyTerrain t,6,2,0.1,1 : ModifyTerrain t,2,6,0.3,0
+        using var world = new World();
+        var t = PickTerrain(world);
+        var warm = HitResult.None;
+        t.TestHit(new HitQuery(new BLine(new BVector(1, 5, 1), new BVector(0, -10, 0)), 0, t.WorldTform), ref warm);
+        t.SetHeight(1, 1, 0.9f, realtime: true);
+        t.SetHeight(6, 2, 0.1f, realtime: true);
+        t.SetHeight(2, 6, 0.3f);
+        AssertPicks(t, """
+            1 1.5 0.449019 1.5 0.0 0.744019 0.668158 0.455098
+            1 2.25 0.0 3.75 0.0 1.0 0.0 0.5
+            1 5.5 0.407843 5.5 -0.135399 0.933152 -0.333007 0.459216
+            1 4.1 0.466667 0.3 -0.132248 0.911441 0.389596 0.453333
+            1 6.94187 0.162665 6.29675 0.515774 0.806885 -0.287947 0.483733
+            1 5.11752 0.470619 4.30588 -0.132248 0.911441 0.389596 0.611752
+            0
+            0
+            1 7.9 0.0588231 1.1 0.50702 0.861934 0.0 0.494118
+            1 3.81493 0.357931 4.18507 -0.402137 0.91558 0.0 0.473562
+            1 1.2 0.628627 1.3 0.0 0.744019 0.668158 0.474275
+            1 2.5 0.149019 5.6 0.285623 0.958342 0.0 0.570196
+            """, tformLines: false);
+    }
+
+    [Fact]
+    public void Ray_hits_a_moved_scaled_and_turned_terrain()
+    {
+        using var world = new World();
+        var t = PickTerrain(world);
+        t.SetHeight(1, 1, 0.9f, realtime: true);
+        t.SetHeight(6, 2, 0.1f, realtime: true);
+        t.SetHeight(2, 6, 0.3f);
+        // PositionEntity t,-3,1,2 : ScaleEntity t,1.5,4,0.75 : TurnEntity t,0,25,0 ; lines through TFormPoint/TFormVector
+        t.SetPosition(-3, 1, 2);
+        t.SetScale(1.5f, 4, 0.75f);
+        t.Turn(0, 25, 0);
+        AssertPicks(t, """
+            1 -1.43625 2.79608 3.97049 -0.413697 0.204381 0.887177 0.455098
+            1 -1.12983 1.0 5.97533 0.0 1.0 0.0 0.5
+            1 2.73374 2.63138 9.22512 0.207679 0.457766 -0.864477 0.459216
+            1 2.4787 2.86667 4.80302 -0.521625 0.396934 0.755215 0.453333
+            1 4.44136 1.65066 10.6807 0.856219 0.364469 -0.366131 ~0.483734
+            1 2.59227 ~2.88248 8.17098 -0.521625 0.396934 0.755216 ~0.611752
+            0
+            0
+            1 7.39109 ~1.23529 7.75573 0.764223 0.537557 0.356363 0.494118
+            1 0.859741 2.43173 7.26311 -0.689259 0.649322 -0.321407 0.473562
+            1 -1.7807 3.51451 3.64436 -0.413697 0.204381 0.887177 ~0.474275
+            1 -1.37634 1.59608 7.39131 0.563901 0.782862 0.262951 0.570196
+            """, tformLines: true);
+    }
+
+    [Fact]
+    public void Realtime_changes_inside_the_grid_hit_as_a_rebuilt_tree_does()
+    {
+        // terrainrep.cpp setHeight with realtime: only the triangles of the tree holding the point are recomputed,
+        // which are all those whose error can change, so rays hit as after a full rebuild.
+        using var world = new World();
+        var live = world.CreateTerrain(16);
+        var rebuilt = world.CreateTerrain(16);
+        var random = new Random(11);
+        var warm = HitResult.None;
+        var down = new HitQuery(new BLine(new BVector(3, 5, 3), new BVector(0, -10, 0)), 0, live.WorldTform);
+        live.TestHit(down, ref warm);
+        for (var n = 0; n < 60; n++)
+        {
+            int x = random.Next(1, 16), z = random.Next(1, 16);
+            var h = random.Next(256) / 255.0f;
+            live.SetHeight(x, z, h, realtime: true);
+            rebuilt.SetHeight(x, z, h);
+        }
+        for (var n = 0; n < 200; n++)
+        {
+            var o = new BVector(random.NextSingle() * 16, 2, random.NextSingle() * 16);
+            var d = new BVector(random.NextSingle() - 0.5f, -4, random.NextSingle() - 0.5f);
+            var query = new HitQuery(new BLine(o, d), 0, live.WorldTform);
+            HitResult a = HitResult.None, b = HitResult.None;
+            Assert.Equal(live.TestHit(query, ref a), rebuilt.TestHit(query, ref b));
+            Assert.Equal(b.Time, a.Time);
+            Assert.Equal(b.Normal, a.Normal);
+        }
+    }
+
+    [Fact]
+    public void A_hit_further_than_the_current_one_is_not_taken()
+    {
+        using var world = new World();
+        var t = PickTerrain(world);
+        var line = new BLine(new BVector(1.5f, 5, 1.5f), new BVector(0, -10, 0));   // hits at time 0.5
+        var nearer = new HitResult { Time = 0.25f, Normal = new BVector(1, 0, 0), Triangle = 7 };
+        Assert.False(t.TestHit(new HitQuery(line, 0, t.WorldTform), ref nearer));
+        Assert.Equal(0.25f, nearer.Time);
+        Assert.Equal(7, nearer.Triangle);
+    }
+
+    /// <summary>Records the triangles the terrain hands to the sweep (in world space) and hits none.</summary>
+    sealed class RecordingSweep : ITriangleSweep
+    {
+        public readonly List<(BVector V0, BVector V1, BVector V2, float Radius)> Triangles = [];
+
+        public bool TriangleCollide(in BLine line, float radius, BVector v0, BVector v1, BVector v2, ref HitResult result)
+        {
+            Triangles.Add((v0, v1, v2, radius));
+            return false;
+        }
+    }
+
+    [Fact]
+    public void A_sphere_is_tested_against_the_cells_its_swept_box_covers_split_along_Blitz3Ds_diagonals()
+    {
+        // terrainrep.cpp collide: the bintree of triangles walked down to the cells (two triangles each) whose box,
+        // from 0 to the subtree's highest point, overlaps the swept sphere's box in terrain space.
+        using var world = new World();
+        var t = world.CreateTerrain(8);
+        var random = new Random(5);
+        for (var z = 0; z < 8; z++)
+            for (var x = 0; x < 8; x++)
+                t.SetHeight(x, z, random.Next(256) / 255.0f);
+        var sweep = new RecordingSweep();
+
+        // A sphere of radius 0.25 dropping onto cell (2,5): its box spans x 2.25..2.75, z 5.25..5.75.
+        var line = new BLine(new BVector(2.5f, 3, 5.5f), new BVector(0, -3, 0));
+        var result = HitResult.None;
+        Assert.False(t.HitTest(new HitQuery(line, 0.25f, t.WorldTform), ref result, sweep));
+        Assert.Equal(2, sweep.Triangles.Count);
+        foreach (var (v0, v1, v2, radius) in sweep.Triangles)
+        {
+            Assert.Equal(0.25f, radius);
+            AssertCellHalf(t, v0, v1, v2, 2, 5);
+        }
+
+        // A sphere whose box covers everything: every cell, both halves, each once.
+        sweep.Triangles.Clear();
+        line = new BLine(new BVector(4, 3, 4), new BVector(0, -3, 0));
+        Assert.False(t.HitTest(new HitQuery(line, 10, t.WorldTform), ref result, sweep));
+        Assert.Equal(128, sweep.Triangles.Count);
+        var cells = new HashSet<(int, int, float)>();
+        foreach (var (v0, v1, v2, _) in sweep.Triangles)
+        {
+            var x = (int)MathF.Min(v0.X, MathF.Min(v1.X, v2.X));
+            var z = (int)MathF.Min(v0.Z, MathF.Min(v1.Z, v2.Z));
+            AssertCellHalf(t, v0, v1, v2, x, z);
+            Assert.True(cells.Add((x, z, v0.X + v1.X + v2.X)), $"cell {x},{z} tested twice");
+        }
+
+        // A sphere beside the terrain: nothing to test.
+        sweep.Triangles.Clear();
+        line = new BLine(new BVector(-3, 3, 4), new BVector(0, -3, 0));
+        Assert.False(t.HitTest(new HitQuery(line, 1, t.WorldTform), ref result, sweep));
+        Assert.Empty(sweep.Triangles);
+    }
+
+    /// <summary>The triangle is half of cell (x,z), cut along (x,z)-(x+1,z+1) when x+z is even and along
+    /// (x+1,z)-(x,z+1) when odd (the bintree's pattern), at the cell's grid heights, wound so its normal faces
+    /// up.</summary>
+    static void AssertCellHalf(Terrain t, BVector v0, BVector v1, BVector v2, int x, int z)
+    {
+        BVector[] vs = [v0, v1, v2];
+        foreach (var v in vs)
+        {
+            Assert.True(v.X == x || v.X == x + 1, $"{v} not in cell {x},{z}");
+            Assert.True(v.Z == z || v.Z == z + 1, $"{v} not in cell {x},{z}");
+            Assert.Equal(t.GetHeight((int)v.X, (int)v.Z), v.Y);
+        }
+        var even = (x + z) % 2 == 0;
+        // the two corners off the diagonal: exactly one of them is in the triangle
+        (int, int) a = even ? (x + 1, z) : (x, z), b = even ? (x, z + 1) : (x + 1, z + 1);
+        var hasA = vs.Any(v => v.X == a.Item1 && v.Z == a.Item2);
+        var hasB = vs.Any(v => v.X == b.Item1 && v.Z == b.Item2);
+        Assert.True(hasA ^ hasB, $"cell {x},{z}: triangle {v0} {v1} {v2} does not follow the diagonal");
+        Assert.True((v1 - v0).Cross(v2 - v0).Y > 0, "triangle faces down");
+    }
+
+    [Fact]
+    public void A_flat_terrain_is_tested_as_its_two_big_triangles()
+    {
+        // errors[] are 0 for a flat subtree, so terrainrep.cpp stops at the two root triangles.
+        using var world = new World();
+        var t = world.CreateTerrain(8);
+        var sweep = new RecordingSweep();
+        var result = HitResult.None;
+        t.HitTest(new HitQuery(new BLine(new BVector(2.5f, 3, 5.5f), new BVector(0, -3, 0)), 0.25f, t.WorldTform), ref result, sweep);
+        Assert.Equal(2, sweep.Triangles.Count);
+        Assert.Contains(sweep.Triangles, tri => tri.V0.Equals(new BVector(8, 0, 0)) && tri.V1.Equals(new BVector(0, 0, 0)) && tri.V2.Equals(new BVector(8, 0, 8)));
+        Assert.Contains(sweep.Triangles, tri => tri.V0.Equals(new BVector(0, 0, 8)) && tri.V1.Equals(new BVector(8, 0, 8)) && tri.V2.Equals(new BVector(0, 0, 0)));
+    }
+
+    [Fact]
+    public void A_sphere_dropped_on_a_slope_hits_its_face_with_the_placeholder_sweep()
+    {
+        // Hand values. Heights x*32/255 along x (a plane, except where x = 8 wraps to column 0), the terrain scaled
+        // (2,4,2): the world surface is Y = k X with k = 64/255. A sphere of radius 0.5 dropping from (5,6,6.5) by 6
+        // touches the plane moved out by 0.5 along its normal (-k,1,0)/sqrt(1+k*k) where 6 - 6t - 5k = 0.5
+        // sqrt(1+k*k).
+        using var world = new World();
+        var t = world.CreateTerrain(8);
+        for (var z = 0; z <= 8; z++)
+            for (var x = 0; x < 8; x++)
+                t.SetHeight(x, z, x * 32 / 255.0f);
+        t.SetScale(2, 4, 2);
+        var line = new BLine(new BVector(5, 6, 6.5f), new BVector(0, -6, 0));
+        var result = HitResult.None;
+        Assert.True(t.TestHit(new HitQuery(line, 0.5f, t.WorldTform), ref result));
+        var k = 64 / 255.0;
+        var len = Math.Sqrt(1 + k * k);
+        Assert.Equal((6 - 5 * k - 0.5 * len) / 6, result.Time, 5);
+        Assert.Equal(-k / len, result.Normal.X, 5);
+        Assert.Equal(1 / len, result.Normal.Y, 5);
+        Assert.Equal(0, result.Normal.Z, 5);
+        Assert.Null(result.Surface);
+
+        // Dropping only by 1 does not reach it.
+        result = HitResult.None;
+        Assert.False(t.TestHit(new HitQuery(new BLine(new BVector(5, 6, 6.5f), new BVector(0, -1, 0)), 0.5f, t.WorldTform), ref result));
+        Assert.Equal(1f, result.Time);
+    }
+}
