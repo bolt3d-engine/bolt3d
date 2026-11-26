@@ -5,11 +5,11 @@ namespace Bolt.Scene;
 /// <summary>texture.cpp <c>Texture::Rep</c>: the settings shared by every <see cref="WorldTexture"/> handle and brush
 /// layer on one texture, with their reference count, over its <see cref="TextureFrames"/> (which several textures
 /// loaded from the same file share, as Blitz3D's texture cache does).</summary>
-internal sealed class TextureData(int width, int height, int flags, string name, TextureFrames frames)
+internal sealed class TextureData(int width, int height, TextureFlags flags, string name, TextureFrames frames)
 {
     int _references = 1;
 
-    public TextureData(int width, int height, int flags, int frameCount, string name, Texture?[] frames)
+    public TextureData(int width, int height, TextureFlags flags, int frameCount, string name, Texture?[] frames)
         : this(width, height, flags, name, new TextureFrames(width, height, frames))
     {
         if (frames.Length != frameCount) throw new ArgumentException("One engine texture (or null) per frame.", nameof(frames));
@@ -17,7 +17,7 @@ internal sealed class TextureData(int width, int height, int flags, string name,
 
     public int Width { get; } = width;
     public int Height { get; } = height;
-    public int Flags { get; } = flags;
+    public TextureFlags Flags { get; } = flags;
     public int FrameCount => Frames.Count;
     public string Name { get; } = name;
 
@@ -29,7 +29,7 @@ internal sealed class TextureData(int width, int height, int flags, string name,
     public Vector2 Position { get; set; }
     public float RotationDegrees { get; set; }
 
-    public bool IsTransparent => (Flags & WorldTexture.FlagAlpha) != 0 && (Flags & WorldTexture.FlagMasked) == 0;
+    public bool IsTransparent => (Flags & TextureFlags.Alpha) != 0 && (Flags & TextureFlags.Masked) == 0;
 
     public bool IsReleased => _references == 0;
 

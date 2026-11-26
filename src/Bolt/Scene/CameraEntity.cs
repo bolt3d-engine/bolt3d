@@ -61,16 +61,21 @@ public sealed class CameraEntity : Entity
         FollowsTarget = false;
     }
 
-    /// <summary>The colour the viewport is cleared to, 0..1 per channel; black by default.</summary>
-    public Vector3 ClearColor
+    /// <summary>The colour the viewport is cleared to, 1 = full in each channel (Blitz3D's <c>CameraClsColor</c>
+    /// divided by 255); black by default. Clearing writes 8-bit colour, so each channel is clamped to 0..1 there.</summary>
+    public Vector3 ClearRgb
     {
         get { ThrowIfFreed(); return field; }
         set { ThrowIfFreed(); field = value; }
     }
 
-    /// <summary>Sets <see cref="ClearColor"/> from an 8-bit colour (alpha ignored), as Blitz3D's
-    /// <c>CameraClsColor</c>.</summary>
-    public void SetClearColor(Color color) => ClearColor = Brush.ToVector(color);
+    /// <summary><see cref="ClearRgb"/> as an 8-bit colour: setting it sets <see cref="ClearRgb"/> to each channel
+    /// times 1/255, as Blitz3D's <c>CameraClsColor</c> (alpha ignored); reading it clamps to 0..1 and rounds.</summary>
+    public Color ClearColor
+    {
+        get => Color.FromRgb(ClearRgb);
+        set => ClearRgb = Brush.ToVector(value);
+    }
 
     /// <summary>Whether the viewport's colour is cleared before drawing (Blitz3D's <c>CameraClsMode</c>); true by
     /// default.</summary>
@@ -111,29 +116,35 @@ public sealed class CameraEntity : Entity
 
     /// <summary>The projection (Blitz3D's <c>CameraProjMode</c>). Values other than the named ones project as
     /// <see cref="CameraProjection.Perspective"/>, as in Blitz3D.</summary>
-    public CameraProjection ProjectionMode
+    public CameraProjection Projection
     {
         get { ThrowIfFreed(); return field; }
         set { ThrowIfFreed(); field = value; }
     } = CameraProjection.Perspective;
 
     /// <summary>The fog (Blitz3D's <c>CameraFogMode</c>); none by default.</summary>
-    public FogMode FogMode
+    public FogMode Fog
     {
         get { ThrowIfFreed(); return field; }
         set { ThrowIfFreed(); field = value; }
     }
 
-    /// <summary>The fog colour, 0..1 per channel; black by default.</summary>
-    public Vector3 FogColor
+    /// <summary>The fog colour, 1 = full in each channel (Blitz3D's <c>CameraFogColor</c> divided by 255); black by
+    /// default. The fog is drawn with 8-bit colour (<see cref="Camera.FogColor"/>), so each channel is clamped to 0..1
+    /// there.</summary>
+    public Vector3 FogRgb
     {
         get { ThrowIfFreed(); return field; }
         set { ThrowIfFreed(); field = value; }
     }
 
-    /// <summary>Sets <see cref="FogColor"/> from an 8-bit colour (alpha ignored), as Blitz3D's
-    /// <c>CameraFogColor</c>.</summary>
-    public void SetFogColor(Color color) => FogColor = Brush.ToVector(color);
+    /// <summary><see cref="FogRgb"/> as an 8-bit colour: setting it sets <see cref="FogRgb"/> to each channel times
+    /// 1/255, as Blitz3D's <c>CameraFogColor</c> (alpha ignored); reading it clamps to 0..1 and rounds.</summary>
+    public Color FogColor
+    {
+        get => Color.FromRgb(FogRgb);
+        set => FogRgb = Brush.ToVector(value);
+    }
 
     /// <summary>Where the fog starts (Blitz3D's <c>CameraFogRange</c>); 1 by default.</summary>
     public float FogNear
@@ -170,7 +181,7 @@ public sealed class CameraEntity : Entity
     /// <summary>Whether this camera draws: not <see cref="CameraProjection.None"/> (camera.cpp
     /// <c>beginRenderFrame</c>) and a viewport with a positive width and height (a smaller one has nothing to
     /// draw into).</summary>
-    internal bool Draws => ProjectionMode != CameraProjection.None && _vpWidth > 0 && _vpHeight > 0;
+    internal bool Draws => Projection != CameraProjection.None && _vpWidth > 0 && _vpHeight > 0;
 
     /// <summary>Blitz3D's <c>CameraProject</c>: the world point projected onto the viewport, as X and Y in pixels
     /// from the viewport's top left corner and Z = the camera's near distance; null for a point behind the camera
@@ -181,7 +192,7 @@ public sealed class CameraEntity : Entity
         ThrowIfFreed();
         var v = WorldTform.Inverse() * BVector.FromNumerics(point);
         var f = Frustum;
-        if (ProjectionMode == CameraProjection.Orthographic)
+        if (Projection == CameraProjection.Orthographic)
         {
             return new Vector3((v.X / _frustumWidth + .5f) * _vpWidth, (.5f - v.Y / _frustumHeight) * _vpHeight, Near);
         }

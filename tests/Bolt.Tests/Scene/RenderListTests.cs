@@ -134,8 +134,8 @@ public class RenderListTests
 
         // textures: a single alpha texture makes a surface transparent; an entity texture with a picture replaces the
         // surface's in its layer; a surface texture in another layer is kept (two layers: blend 0 no longer looks)
-        var alphaTexture = WorldTexture.Create(4, 4, WorldTexture.FlagColor | WorldTexture.FlagAlpha);
-        var plainTexture = WorldTexture.Create(4, 4, WorldTexture.FlagColor);
+        var alphaTexture = WorldTexture.Create(4, 4, TextureFlags.Color | TextureFlags.Alpha);
+        var plainTexture = WorldTexture.Create(4, 4, TextureFlags.Color);
         var surfTexture = Cube(w, "surfTexture", 10);
         var b1 = new Brush(); b1.SetTexture(alphaTexture); surfTexture.Surfaces[0].Paint(b1);
         var entityTexture = Cube(w, "entityTexture", 10);
@@ -206,7 +206,7 @@ public class RenderListTests
         var c3 = w.CreateCamera(parent); c3.Name = "c3";
         var c4 = w.CreateCamera(); c4.Name = "c4"; c4.Order = -1;
         var c5 = w.CreateCamera(); c5.Name = "c5"; c5.Hidden = true;
-        var c6 = w.CreateCamera(); c6.Name = "c6"; c6.ProjectionMode = CameraProjection.None;
+        var c6 = w.CreateCamera(); c6.Name = "c6"; c6.Projection = CameraProjection.None;
         var c7 = w.CreateCamera(); c7.Name = "c7"; c7.SetViewport(0, 0, 0, 240);
         var c8 = w.CreateCamera(); c8.Name = "c8"; c8.SetViewport(5, 5, 100, 0);
         var c0 = w.CreateCamera(); c0.Name = "c0";
@@ -359,12 +359,12 @@ public class RenderListTests
     public void World_settings_have_Blitz3D_defaults()
     {
         var w = new World();
-        Assert.Equal(new Vector3(0.5f, 0.5f, 0.5f), w.Ambient);
+        Assert.Equal(new Vector3(0.5f, 0.5f, 0.5f), w.AmbientRgb);
         Assert.False(w.Wireframe);
         Assert.Equal(LightingMode.PerVertex, w.Lighting);
         Assert.Equal(32, w.MaxLights);
-        w.SetAmbient(new Color(255, 51, 0));
-        Assert.Equal(new Vector3(1, 51 * (1f / 255), 0), w.Ambient);
+        w.Ambient = new Color(255, 51, 0);
+        Assert.Equal(new Vector3(1, 51 * (1f / 255), 0), w.AmbientRgb);
         w.Update();                           // nothing to update yet (no collisions or animation): must not throw
         w.Update(0.5f);
     }

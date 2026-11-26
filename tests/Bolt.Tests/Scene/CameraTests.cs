@@ -80,14 +80,14 @@ public class CameraTests
         bad.AddRange(Projects(cam, "z2 0.0 0.0 0.0", 1, 2, 60));
         bad.AddRange(Projects(cam, "z3 115.965 -22.2471 0.5", -2.5f, 4.25f, 7.5f));
 
-        cam.ProjectionMode = CameraProjection.Orthographic;   // CameraProjMode cam,2
+        cam.Projection = CameraProjection.Orthographic;   // CameraProjMode cam,2
         bad.AddRange(Projects(cam, "o0 408.163 487.738 0.5", 0, 0, 0));
         bad.AddRange(Projects(cam, "o1 2083.03 691.849 0.5", 3, -1, 4));
         bad.AddRange(Projects(cam, "o2 -584.04 376.352 0.5", 1, 2, -10));   // behind: orthographic projects anyway
 
-        cam.ProjectionMode = CameraProjection.None;           // CameraProjMode cam,0: projects as perspective
+        cam.Projection = CameraProjection.None;           // CameraProjMode cam,0: projects as perspective
         bad.AddRange(Projects(cam, "n0 129.011 91.2089 0.5", 0, 0, 0));
-        cam.ProjectionMode = CameraProjection.Perspective;
+        cam.Projection = CameraProjection.Perspective;
         bad.AddRange(Projects(cam, "q0 129.011 91.2089 0.5", 0, 0, 0));
         bad.AddRange(Projects(cam, "q1 0.0 0.0 0.0", 1, 2, -5));
 
@@ -194,7 +194,7 @@ public class CameraTests
         cam2.SetViewport(0, 0, 320, 0); V("vp1", false, pv, cam2);
         cam2.SetViewport(0, 0, 0, 240); V("vp2", false, pv, cam2);
         cam2.SetViewport(0, 0, 320, 240);
-        cam2.ProjectionMode = CameraProjection.None; V("pm0", true, pv, cam2);
+        cam2.Projection = CameraProjection.None; V("pm0", true, pv, cam2);
         cam2.Hidden = true; V("h0", true, pv, cam2);
         Assert.True(bad.Count == 0, "wrong: " + string.Join(", ", bad));
     }
@@ -205,25 +205,25 @@ public class CameraTests
         var w = NewWorld();
         var c = w.CreateCamera();
         Assert.Equal(new Rect(0, 0, 320, 240), c.Viewport);
-        Assert.Equal(Vector3.Zero, c.ClearColor);
+        Assert.Equal(Vector3.Zero, c.ClearRgb);
         Assert.True(c.ClearColorEnabled);
         Assert.True(c.ClearDepthEnabled);
         Assert.Equal((1f, 1000f, 1f), (c.Near, c.Far, c.Zoom));
-        Assert.Equal(CameraProjection.Perspective, c.ProjectionMode);
-        Assert.Equal(FogMode.None, c.FogMode);
-        Assert.Equal(Vector3.Zero, c.FogColor);
+        Assert.Equal(CameraProjection.Perspective, c.Projection);
+        Assert.Equal(FogMode.None, c.Fog);
+        Assert.Equal(Vector3.Zero, c.FogRgb);
         Assert.Equal((1f, 1000f), (c.FogNear, c.FogFar));
 
-        c.SetClearColor(new Color(255, 51, 0));       // CameraClsColor: times 1/255
-        Assert.Equal(new Vector3(255 * (1f / 255), 51 * (1f / 255), 0), c.ClearColor);
-        c.SetFogColor(new Color(0, 102, 255, 7));      // alpha ignored
-        Assert.Equal(new Vector3(0, 102 * (1f / 255), 255 * (1f / 255)), c.FogColor);
-        c.FogColor = new Vector3(0, 0, 2);             // beyond 1 only through the property
-        Assert.Equal(new Vector3(0, 0, 2), c.FogColor);
-        c.FogMode = FogMode.Linear;
+        c.ClearColor = new Color(255, 51, 0);       // CameraClsColor: times 1/255
+        Assert.Equal(new Vector3(255 * (1f / 255), 51 * (1f / 255), 0), c.ClearRgb);
+        c.FogColor = new Color(0, 102, 255, 7);      // alpha ignored
+        Assert.Equal(new Vector3(0, 102 * (1f / 255), 255 * (1f / 255)), c.FogRgb);
+        c.FogRgb = new Vector3(0, 0, 2);             // beyond 1 only through the property
+        Assert.Equal(new Vector3(0, 0, 2), c.FogRgb);
+        c.Fog = FogMode.Linear;
         c.FogNear = 5; c.FogFar = 50;
         c.ClearColorEnabled = false;
-        Assert.Equal((FogMode.Linear, 5f, 50f, false), (c.FogMode, c.FogNear, c.FogFar, c.ClearColorEnabled));
+        Assert.Equal((FogMode.Linear, 5f, 50f, false), (c.Fog, c.FogNear, c.FogFar, c.ClearColorEnabled));
         c.Free();
         Assert.Throws<ObjectDisposedException>(() => c.Zoom = 3);
         Assert.Throws<ObjectDisposedException>(() => c.Project(Vector3.Zero));
@@ -257,7 +257,7 @@ public class CameraTests
         var l = w.CreateLight(LightKind.Spot, parent);
         Assert.Same(parent, l.Parent);
         Assert.Equal(LightKind.Spot, l.Kind);
-        Assert.Equal(Vector3.One, l.Color);
+        Assert.Equal(Vector3.One, l.Rgb);
         Assert.Equal(1000f, l.Range);
         Assert.Equal(0f, l.InnerConeDegrees);
         Assert.Equal(90f, l.OuterConeDegrees, 4);
@@ -266,10 +266,10 @@ public class CameraTests
         Assert.Equal(LightKind.Directional, w.CreateLight((LightKind)7).Kind);   // gxLight: any other type is directional
         Assert.Equal(LightKind.Directional, w.CreateLight((LightKind)0).Kind);
 
-        l.SetColor(new Color(255, 127, 0));          // LightColor: times 1/255
-        Assert.Equal(new Vector3(255 * (1f / 255), 127 * (1f / 255), 0), l.Color);
-        l.Color = new Vector3(2, -0.5f, 0);          // not clamped through the property
-        Assert.Equal(new Vector3(2, -0.5f, 0), l.Color);
+        l.Color = new Color(255, 127, 0);          // LightColor: times 1/255
+        Assert.Equal(new Vector3(255 * (1f / 255), 127 * (1f / 255), 0), l.Rgb);
+        l.Rgb = new Vector3(2, -0.5f, 0);          // not clamped through the property
+        Assert.Equal(new Vector3(2, -0.5f, 0), l.Rgb);
         l.Range = 5;
         Assert.Equal(5f, l.Range);
     }

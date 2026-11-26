@@ -150,7 +150,7 @@ internal sealed class WorldRenderer
     /// (gxScene takes the first 8; the Blitz layer sets 8 in compatibility mode).</summary>
     void PrepareScene(RenderList list)
     {
-        _scene.AmbientRgb = TruncatedSteps(_world.Ambient);
+        _scene.AmbientRgb = TruncatedSteps(_world.AmbientRgb);
         _scene.Lighting = _world.Lighting;
         _scene.Wireframe = _world.Wireframe;
         var count = Math.Clamp(_world.MaxLights, 0, list.Lights.Count);
@@ -164,7 +164,7 @@ internal sealed class WorldRenderer
             light.Kind = entity.Kind;
             light.Position = t.Translation;
             light.Direction = new Vector3(t.M31, t.M32, t.M33);   // the entity's +Z axis
-            light.Rgb = entity.Color;   // as given: above 1 brightens, negative darkens (Direct3D keeps floats)
+            light.Rgb = entity.Rgb;   // as given: above 1 brightens, negative darkens (Direct3D keeps floats)
             light.Range = entity.Range;
             light.InnerConeDegrees = entity.InnerConeDegrees;
             light.OuterConeDegrees = entity.OuterConeDegrees;
@@ -185,7 +185,7 @@ internal sealed class WorldRenderer
     static void Clear(Frame frame, Rect visible, CameraEntity cam, bool depth)
     {
         frame.Viewport = visible;
-        if (cam.ClearColorEnabled) frame.ClearColor(Truncated(cam.ClearColor));   // alpha 1, as gxScene::clear
+        if (cam.ClearColorEnabled) frame.ClearColor(Truncated(cam.ClearRgb));   // alpha 1, as gxScene::clear
         if (depth) frame.ClearDepth();
     }
 
@@ -204,14 +204,14 @@ internal sealed class WorldRenderer
         var cam = pass.Camera;
         _camera.View = Matrix4x4.Invert(pass.Transform, out var view) ? view : Matrix4x4.Identity;
         // CameraProjMode: values other than 2 project as perspective (None never reaches the list)
-        _camera.Projection = cam.ProjectionMode == CameraProjection.Orthographic
+        _camera.Projection = cam.Projection == CameraProjection.Orthographic
             ? CameraProjection.Orthographic : CameraProjection.Perspective;
         _camera.Zoom = cam.Zoom;
         _camera.Near = cam.Near;
         _camera.Far = cam.Far;
         _camera.Viewport = cam.Viewport;
-        _camera.Fog = cam.FogMode == FogMode.Linear ? FogMode.Linear : FogMode.None;
-        _camera.FogColor = Truncated(cam.FogColor);
+        _camera.Fog = cam.Fog == FogMode.Linear ? FogMode.Linear : FogMode.None;
+        _camera.FogColor = Truncated(cam.FogRgb);
         _camera.FogNear = cam.FogNear;
         _camera.FogFar = cam.FogFar;
     }
@@ -225,7 +225,7 @@ internal sealed class WorldRenderer
         var c = _combined;
         item.Surface.BrushState.Combine(item.Model.BrushState, item.Alpha, c);
         var m = _material;
-        m.Rgb = c.Color;   // as combined, unclamped: Direct3D keeps the material as floats
+        m.Rgb = c.Rgb;   // as combined, unclamped: Direct3D keeps the material as floats
         m.Alpha = c.Alpha;
         m.Shininess = c.Shininess;
         // The used blend: the mesh layer recomputes the same rule from the layers and alpha below, so it agrees.
@@ -247,9 +247,9 @@ internal sealed class WorldRenderer
             layer.Scale = t.Scale;
             layer.Offset = t.Position;
             layer.RotationDegrees = t.RotationDegrees;
-            layer.HasAlpha = (t.Flags & WorldTexture.FlagAlpha) != 0;
-            layer.Masked = (t.Flags & WorldTexture.FlagMasked) != 0;
-            layer.SphereMap = (t.Flags & WorldTexture.FlagSphereMap) != 0;
+            layer.HasAlpha = (t.Flags & TextureFlags.Alpha) != 0;
+            layer.Masked = (t.Flags & TextureFlags.Masked) != 0;
+            layer.SphereMap = (t.Flags & TextureFlags.SphereMap) != 0;
             m.Layers[k] = layer;
         }
     }
@@ -302,9 +302,9 @@ internal sealed class WorldRenderer
             foreach (var t in surface.Triangles)
             {
                 if (!surface.IsValidTriangle(t)) continue;
-                indices[n++] = t.V0;
-                indices[n++] = t.V1;
-                indices[n++] = t.V2;
+                indices[n++] = (uint)t.V0;   // checked by IsValidTriangle
+                indices[n++] = (uint)t.V1;   // checked by IsValidTriangle
+                indices[n++] = (uint)t.V2;   // checked by IsValidTriangle
             }
             ReadOnlySpan<Vertex3D> vs = vertices.AsSpan(0, source.Length);
             ReadOnlySpan<uint> ts = indices.AsSpan(0, n);

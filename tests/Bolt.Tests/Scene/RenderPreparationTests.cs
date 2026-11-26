@@ -15,13 +15,13 @@ public class RenderPreparationTests
     {
         // brush.cpp:58-80, a = surface brush, b = entity (render) brush
         var w = new World();
-        var surface = new Brush { Color = new Vector3(0.5f, 1, 0.25f), Alpha = 0.8f, Shininess = 0.25f,
+        var surface = new Brush { Rgb = new Vector3(0.5f, 1, 0.25f), Alpha = 0.8f, Shininess = 0.25f,
             Blend = MaterialBlend.Add, Effects = MaterialEffects.FullBright };
-        var entity = new Brush { Color = new Vector3(0.5f, 0.5f, 2), Alpha = 0.9f, Shininess = 0.5f,
+        var entity = new Brush { Rgb = new Vector3(0.5f, 0.5f, 2), Alpha = 0.9f, Shininess = 0.5f,
             Effects = MaterialEffects.NoFog };
-        var t0 = WorldTexture.Create(2, 2, WorldTexture.FlagColor);
-        var t1 = WorldTexture.Create(2, 2, WorldTexture.FlagColor | WorldTexture.FlagMasked, frames: 2);
-        var t2 = WorldTexture.Create(2, 2, WorldTexture.FlagColor);
+        var t0 = WorldTexture.Create(2, 2, TextureFlags.Color);
+        var t1 = WorldTexture.Create(2, 2, TextureFlags.Color | TextureFlags.Masked, frames: 2);
+        var t2 = WorldTexture.Create(2, 2, TextureFlags.Color);
         surface.SetTexture(t0, 0, 0);
         surface.SetTexture(t2, 0, 1);
         entity.SetTexture(t1, 1, 0);        // entity texture with a picture replaces the surface's layer 0
@@ -30,7 +30,7 @@ public class RenderPreparationTests
 
         var c = new CombinedBrush();
         surface.Combine(entity, 0.5f, c);   // 0.5: the entity's render alpha (tween, fade), not entity.Alpha
-        Assert.Equal(new Vector3(0.25f, 0.5f, 0.5f), c.Color);       // colours multiply
+        Assert.Equal(new Vector3(0.25f, 0.5f, 0.5f), c.Rgb);       // colours multiply
         Assert.Equal(0.8f * 0.5f, c.Alpha);                          // alphas multiply
         Assert.Equal(0.75f, c.Shininess);                            // shininess adds
         Assert.Equal(MaterialBlend.Add, c.Blend);                    // entity blend 0: the surface's
@@ -51,7 +51,7 @@ public class RenderPreparationTests
     [Fact]
     public void Combine_blend_rules_match_getBlend()
     {
-        var alphaTexture = WorldTexture.Create(2, 2, WorldTexture.FlagColor | WorldTexture.FlagAlpha);
+        var alphaTexture = WorldTexture.Create(2, 2, TextureFlags.Color | TextureFlags.Alpha);
         var c = new CombinedBrush();
         var surface = new Brush();
         var entity = new Brush();
@@ -117,14 +117,14 @@ public class RenderPreparationDeviceTests
     {
         using var scope = new DeviceScope(out var fake);
         fake.MaxAnisotropy = 16;
-        var t = WorldTexture.Create(4, 4, WorldTexture.FlagColor | WorldTexture.FlagClampU);
+        var t = WorldTexture.Create(4, 4, TextureFlags.Color | TextureFlags.ClampU);
         var frame = t.GetFrame()!;
         Assert.Equal(TextureFilter.Linear, frame.Filter);
         Assert.Equal((TextureWrap.Clamp, TextureWrap.Repeat), (frame.WrapU, frame.WrapV));
         Assert.Equal(8f, frame.Anisotropy);
         Assert.Contains(fake.Calls, c => c.StartsWith("GenerateMipmaps"));
 
-        var v = WorldTexture.Create(4, 4, WorldTexture.FlagClampV).GetFrame()!;   // mipmaps even without the flag
+        var v = WorldTexture.Create(4, 4, TextureFlags.ClampV).GetFrame()!;   // mipmaps even without the flag
         Assert.Equal((TextureWrap.Repeat, TextureWrap.Clamp), (v.WrapU, v.WrapV));
 
         fake.MaxAnisotropy = 1;                                      // no anisotropic filtering on this GPU

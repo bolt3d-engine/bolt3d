@@ -32,19 +32,25 @@ public sealed class Brush
     {
     }
 
-    /// <summary>A brush with colour <paramref name="color"/> (its alpha is ignored; see <see cref="SetColor"/>).</summary>
-    public Brush(Color color) => SetColor(color);
+    /// <summary>A brush with colour <paramref name="color"/> (its alpha is ignored; see <see cref="Color"/>).</summary>
+    public Brush(Color color) => Color = color;
 
-    /// <summary>The colour, each channel nominally 0..1 (not clamped).</summary>
-    public Vector3 Color
+    /// <summary>The colour, 1 = full in each channel (Blitz3D's <c>BrushColor</c> divided by 255); any value is kept,
+    /// above 1 or negative. White by default.</summary>
+    public Vector3 Rgb
     {
         get { ThrowIfFreed(); return field; }
         set { ThrowIfFreed(); field = value; }
     } = Vector3.One;
 
-    /// <summary>Sets <see cref="Color"/> from an 8-bit colour (alpha ignored; each channel times 1/255, as Blitz3D's
-    /// <c>BrushColor</c>). Set <see cref="Color"/> itself for values outside 0..1.</summary>
-    public void SetColor(Color color) => Color = ToVector(color);
+    /// <summary><see cref="Rgb"/> as an 8-bit colour: setting it sets <see cref="Rgb"/> to each channel times 1/255,
+    /// as Blitz3D's <c>BrushColor</c> (alpha ignored: see <see cref="Alpha"/>); reading it clamps <see cref="Rgb"/>
+    /// to 0..1 and rounds.</summary>
+    public Color Color
+    {
+        get => Color.FromRgb(Rgb);
+        set => Rgb = ToVector(value);
+    }
 
     /// <summary>An 8-bit colour as 0..1 channels, each times 1/255 in single precision as Blitz3D's <c>ctof</c>
     /// (alpha ignored).</summary>
@@ -164,7 +170,7 @@ public sealed class Brush
         ThrowIfFreed();
         entity.ThrowIfFreed();
         int own = LayerCount, theirs = entity.LayerCount, layers = Math.Max(own, theirs);
-        into.Color = Color * entity.Color;
+        into.Rgb = Rgb * entity.Rgb;
         into.Alpha = Alpha * entityAlpha;
         into.Shininess = Shininess + entity.Shininess;
         into.RequestedBlend = entity.Blend != MaterialBlend.Replace ? entity.Blend : Blend;
@@ -179,7 +185,7 @@ public sealed class Brush
                 (into.Textures[k], into.Frames[k]) = (null, 0);
         }
         var effects = Effects | entity.Effects;
-        var masked = into.Textures[0] is { } t0 && (t0.Flags & WorldTexture.FlagMasked) != 0;
+        var masked = into.Textures[0] is { } t0 && (t0.Flags & TextureFlags.Masked) != 0;
         into.Effects = masked ? effects | AlphaTestEffect : effects & ~AlphaTestEffect;
         into.Blend = BlendOf(into.RequestedBlend, into.Alpha, effects, into.Textures.AsSpan(0, layers));
     }
@@ -221,7 +227,7 @@ public sealed class Brush
         get
         {
             ThrowIfFreed();
-            var masked = _textures[0] is { } t && (t.Flags & WorldTexture.FlagMasked) != 0;
+            var masked = _textures[0] is { } t && (t.Flags & TextureFlags.Masked) != 0;
             return masked ? Effects | AlphaTestEffect : Effects & ~AlphaTestEffect;
         }
     }
@@ -230,7 +236,7 @@ public sealed class Brush
     public Brush Clone()
     {
         ThrowIfFreed();
-        var b = new Brush { Color = Color, Alpha = Alpha, Shininess = Shininess, Blend = Blend, Effects = Effects };
+        var b = new Brush { Rgb = Rgb, Alpha = Alpha, Shininess = Shininess, Blend = Blend, Effects = Effects };
         for (var k = 0; k < MaxTextures; k++)
         {
             if (_textures[k] is not { } t) continue;
@@ -260,7 +266,7 @@ public sealed class Brush
     {
         ThrowIfFreed();
         other.ThrowIfFreed();
-        if (!SameBits(Color.X, other.Color.X) || !SameBits(Color.Y, other.Color.Y) || !SameBits(Color.Z, other.Color.Z)
+        if (!SameBits(Rgb.X, other.Rgb.X) || !SameBits(Rgb.Y, other.Rgb.Y) || !SameBits(Rgb.Z, other.Rgb.Z)
             || !SameBits(Shininess, other.Shininess) || !SameBits(Alpha, other.Alpha)
             || EffectiveBlend != other.EffectiveBlend || EffectiveEffects != other.EffectiveEffects)
             return false;
@@ -285,7 +291,7 @@ public sealed class Brush
 /// <see cref="ClearTextures"/> when done so it does not keep the textures reachable.</summary>
 internal sealed class CombinedBrush
 {
-    public Vector3 Color;
+    public Vector3 Rgb;
     public float Alpha;
     public float Shininess;
 

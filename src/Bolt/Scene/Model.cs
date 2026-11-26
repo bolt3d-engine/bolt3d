@@ -102,18 +102,21 @@ public sealed class Model : Entity
         old.Free();
     }
 
-    /// <summary>The entity colour, nominally 0..1 per channel.</summary>
-    public Vector3 Color
+    /// <summary>The entity colour, 1 = full in each channel (Blitz3D's <c>EntityColor</c> divided by 255); any value
+    /// is kept, above 1 or negative. White by default.</summary>
+    public Vector3 Rgb
+    {
+        get { return BrushState.Rgb; }
+        set { BrushState.Rgb = value; }
+    }
+
+    /// <summary><see cref="Rgb"/> as an 8-bit colour: setting it sets <see cref="Rgb"/> to each channel times 1/255,
+    /// as Blitz3D's <c>EntityColor</c> (alpha ignored: see <see cref="Alpha"/>); reading it clamps <see cref="Rgb"/>
+    /// to 0..1 and rounds.</summary>
+    public Color Color
     {
         get { return BrushState.Color; }
         set { BrushState.Color = value; }
-    }
-
-    /// <summary>Sets <see cref="Color"/> from an 8-bit colour (alpha ignored), as Blitz3D's <c>EntityColor</c>.
-    /// Set <see cref="Color"/> itself for values outside 0..1.</summary>
-    public void SetColor(Color color)
-    {
-        BrushState.SetColor(color);
     }
 
     /// <summary>Blitz3D's <c>EntityAlpha</c>: 1 opaque, 0 or less not drawn.</summary>

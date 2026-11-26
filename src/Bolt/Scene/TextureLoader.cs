@@ -10,8 +10,8 @@ namespace Bolt.Scene;
 /// </summary>
 /// <remarks>
 /// <para>Filters: a filter is a piece of text and flags; a file whose name, as the program wrote it, contains the
-/// text (ignoring case) gets the flags added. The default filter "" (every file) adds <see cref="WorldTexture.FlagColor"/>
-/// and <see cref="WorldTexture.FlagMipmap"/>; <see cref="ClearFilters"/> removes it too.</para>
+/// text (ignoring case) gets the flags added. The default filter "" (every file) adds <see cref="TextureFlags.Color"/>
+/// and <see cref="TextureFlags.Mipmap"/>; <see cref="ClearFilters"/> removes it too.</para>
 /// <para>Cache: loading a file again (same full path, ignoring case, same flags and frame layout) while textures
 /// loaded from it live gives a new texture (its own handle and settings: blend, scale...) over the same frames, so
 /// pixels written through one show in the other. When the last of them is gone the frames are freed and the next
@@ -19,17 +19,17 @@ namespace Bolt.Scene;
 /// </remarks>
 public sealed class TextureLoader
 {
-    readonly List<(string Text, int Flags)> _filters = [];
+    readonly List<(string Text, TextureFlags Flags)> _filters = [];
     readonly Dictionary<Key, TextureFrames> _cache = [];
 
-    readonly record struct Key(string File, int Flags, int FrameWidth, int FrameHeight, int First, int Count, bool PowerOfTwo);
+    readonly record struct Key(string File, TextureFlags Flags, int FrameWidth, int FrameHeight, int First, int Count, bool PowerOfTwo);
 
     /// <summary>A loader with Blitz3D's default filter ("" adds colour and mipmap).</summary>
-    public TextureLoader() => AddFilter("", WorldTexture.FlagColor | WorldTexture.FlagMipmap);
+    public TextureLoader() => AddFilter("", TextureFlags.Color | TextureFlags.Mipmap);
 
     /// <summary>Blitz3D's <c>TextureFilter</c>: files whose name contains <paramref name="text"/> (ignoring case) get
     /// <paramref name="flags"/> added.</summary>
-    public void AddFilter(string text, int flags)
+    public void AddFilter(string text, TextureFlags flags)
     {
         ArgumentNullException.ThrowIfNull(text);
         _filters.Add((text.ToLowerInvariant(), flags));
@@ -40,7 +40,7 @@ public sealed class TextureLoader
 
     /// <summary>The flags a file named <paramref name="file"/> (as the program wrote it) is loaded with when
     /// <paramref name="flags"/> are asked for: those plus the flags of every filter whose text it contains.</summary>
-    public int Filter(string file, int flags)
+    public TextureFlags Filter(string file, TextureFlags flags)
     {
         ArgumentNullException.ThrowIfNull(file);
         var name = file.ToLowerInvariant();
@@ -62,7 +62,7 @@ public sealed class TextureLoader
     /// <summary><see cref="WorldTexture.Create"/>, counted in <see cref="ActiveCount"/> (Blitz3D's
     /// <c>CreateTexture</c>).</summary>
     /// <exception cref="ArgumentOutOfRangeException">As <see cref="WorldTexture.Create"/>.</exception>
-    public WorldTexture Create(int width, int height, int flags = 0, int frames = 1, bool powerOfTwo = false)
+    public WorldTexture Create(int width, int height, TextureFlags flags = 0, int frames = 1, bool powerOfTwo = false)
     {
         var texture = WorldTexture.Create(width, height, flags, frames, powerOfTwo);
         Count(texture.Data.Frames, onReleased: null);
@@ -80,19 +80,19 @@ public sealed class TextureLoader
     }
 
     /// <summary>Loads <paramref name="path"/> as a one-frame texture with exactly <paramref name="flags"/> (run them
-    /// through <see cref="Filter"/> first for Blitz3D's filters; <see cref="WorldTexture.FlagMasked"/> adds colour and
+    /// through <see cref="Filter"/> first for Blitz3D's filters; <see cref="TextureFlags.Masked"/> adds colour and
     /// alpha), sharing the frames of a live texture loaded the same way. Pixels, sizes and
     /// <paramref name="powerOfTwo"/> as <see cref="WorldTexture.Load"/>.</summary>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     /// <exception cref="InvalidDataException">The file cannot be decoded.</exception>
-    public WorldTexture Load(string path, int flags, bool powerOfTwo = false) =>
+    public WorldTexture Load(string path, TextureFlags flags, bool powerOfTwo = false) =>
         LoadAnimated(path, flags, 0, 0, 0, 1, powerOfTwo)!;
 
     /// <summary><see cref="WorldTexture.LoadAnimated"/> with exactly <paramref name="flags"/> (see
     /// <see cref="Load"/>), sharing frames as <see cref="Load"/> does; null when the frames do not fit.</summary>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     /// <exception cref="InvalidDataException">The file cannot be decoded.</exception>
-    public WorldTexture? LoadAnimated(string path, int flags, int frameWidth, int frameHeight, int first, int count,
+    public WorldTexture? LoadAnimated(string path, TextureFlags flags, int frameWidth, int frameHeight, int first, int count,
         bool powerOfTwo = false)
     {
         ArgumentNullException.ThrowIfNull(path);

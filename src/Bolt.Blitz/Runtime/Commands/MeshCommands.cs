@@ -206,9 +206,11 @@ public static class MeshCommands
 
     // ----- triangles -----
 
-    /// <summary>AddTriangle: the indices are kept in 16 bits and not checked, as in Blitz3D.</summary>
+    /// <summary>AddTriangle: the indices are kept in 16 bits and not checked, as in Blitz3D (surface.h stores
+    /// <c>unsigned short</c>: TriangleVertex reads 70000 back as 4464, confirmed on Blitz3D 1.98). The world layer keeps
+    /// 32-bit indices, so the wrap is done here.</summary>
     [BlitzCommand] public static int AddTriangle(BlitzRuntime runtime, int surface, int v0, int v1, int v2) =>
-        S(runtime).Surface(surface).AddTriangle(v0, v1, v2);
+        S(runtime).Surface(surface).AddTriangle(unchecked((ushort)v0), unchecked((ushort)v1), unchecked((ushort)v2));
 
     [BlitzCommand] public static int TriangleVertex(BlitzRuntime runtime, int surface, int index, int vertex)
     {

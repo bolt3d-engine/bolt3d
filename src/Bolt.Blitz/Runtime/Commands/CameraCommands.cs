@@ -19,7 +19,7 @@ public static class CameraCommands
         Camera(runtime, camera).SetViewport(x, y, width, height);
 
     [BlitzCommand] public static void CameraClsColor(BlitzRuntime runtime, int camera, float red, float green, float blue) =>
-        Camera(runtime, camera).ClearColor = Blitz3DState.Rgb(red, green, blue);
+        Camera(runtime, camera).ClearRgb = Blitz3DState.Rgb(red, green, blue);
 
     /// <summary>CameraClsMode: whether the camera clears its viewport's colour and depth before drawing. With colour off,
     /// what is in the back buffer (2D drawn before RenderWorld, an earlier camera's picture) stays under the 3D.</summary>
@@ -42,15 +42,15 @@ public static class CameraCommands
     /// <summary>CameraProjMode: 0 draws nothing, 1 perspective, 2 orthographic; any other value is kept and projects as
     /// perspective (Camera::setProjMode keeps the int).</summary>
     [BlitzCommand] public static void CameraProjMode(BlitzRuntime runtime, int camera, int mode) =>
-        Camera(runtime, camera).ProjectionMode = (CameraProjection)mode;
+        Camera(runtime, camera).Projection = (CameraProjection)mode;
 
     /// <summary>CameraFogMode: 1 is linear fog; any other value is kept and draws without fog (gxScene fogs only
     /// FOG_LINEAR).</summary>
     [BlitzCommand] public static void CameraFogMode(BlitzRuntime runtime, int camera, int mode) =>
-        Camera(runtime, camera).FogMode = (FogMode)mode;
+        Camera(runtime, camera).Fog = (FogMode)mode;
 
     [BlitzCommand] public static void CameraFogColor(BlitzRuntime runtime, int camera, float red, float green, float blue) =>
-        Camera(runtime, camera).FogColor = Blitz3DState.Rgb(red, green, blue);
+        Camera(runtime, camera).FogRgb = Blitz3DState.Rgb(red, green, blue);
 
     [BlitzCommand] public static void CameraFogRange(BlitzRuntime runtime, int camera, float near, float far)
     {

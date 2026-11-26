@@ -27,7 +27,7 @@ public sealed class World3DScene : IDisposable
 
     public World3DScene()
     {
-        _world.SetAmbient(new Color(40, 40, 50));
+        _world.Ambient = new Color(40, 40, 50);
 
         // The floor: a flattened cube, the checker repeated three times across it.
         var floor = _world.CreateCube();
@@ -49,7 +49,7 @@ public sealed class World3DScene : IDisposable
         _crate.SetTexture(_checker);
         var glass = _world.CreateSphere(24);
         glass.SetScale(1.2f, 1.2f, 1.2f);
-        glass.SetColor(new Color(180, 220, 255));
+        glass.Color = new Color(180, 220, 255);
         glass.Alpha = 0.35f;
         glass.Shininess = 1;
 
@@ -57,40 +57,40 @@ public sealed class World3DScene : IDisposable
         // is), and a spot light above shining straight down.
         var sun = _world.CreateLight(LightKind.Directional);
         sun.SetRotation(50, 30, 0);
-        sun.SetColor(new Color(110, 110, 130));
+        sun.Color = new Color(110, 110, 130);
         var lamp = _world.CreateLight(LightKind.Point, _spinner);
         lamp.SetPosition(1.8f, 0.8f, 1.8f);
-        lamp.SetColor(new Color(255, 170, 90));
+        lamp.Color = new Color(255, 170, 90);
         lamp.Range = 2;
         var bulb = _world.CreateSphere(8, lamp);
         bulb.SetScale(0.1f, 0.1f, 0.1f);
-        bulb.SetColor(new Color(255, 220, 160));
+        bulb.Color = new Color(255, 220, 160);
         bulb.Effects = MaterialEffects.FullBright;
         var spot = _world.CreateLight(LightKind.Spot);
         spot.SetPosition(0, 4, 0);
         spot.SetRotation(90, 0, 0);   // pitch 90: its +Z axis points down
         spot.SetConeAngles(30, 60);
-        spot.SetColor(new Color(150, 255, 150));
+        spot.Color = new Color(150, 255, 150);
         spot.Range = 3;
 
         // The main camera fills the target (its viewport was never set, so it follows the target's size).
         _camera = _world.CreateCamera();
         _camera.SetPosition(0, 3, -7.5f);
         _camera.PointAt(Vector3.Zero);
-        _camera.SetClearColor(Sky);
+        _camera.ClearColor = Sky;
 
         // The map camera looks down from above into a corner; created later, so it draws after the main one.
         _map = _world.CreateCamera();
         _map.SetPosition(0, 12, 0);
         _map.SetRotation(90, 0, 0);
-        _map.SetClearColor(MapBackground);
+        _map.ClearColor = MapBackground;
     }
 
     private static Model Place(Model model, float x, float y, float z, Color color)
     {
         model.SetPosition(x, y, z);
         model.SetScale(0.7f, 0.7f, 0.7f);
-        model.SetColor(color);
+        model.Color = color;
         return model;
     }
 

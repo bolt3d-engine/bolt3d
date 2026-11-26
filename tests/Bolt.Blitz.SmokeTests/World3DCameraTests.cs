@@ -462,14 +462,14 @@ public static class CameraProbe
     [BlitzCommand] public static string ProbeLight(BlitzRuntime runtime, int light)
     {
         var l = Blitz3DState.Of(runtime).Light(light);
-        return $"{l.Kind} {F(l.Color.X)} {F(l.Color.Y)} {F(l.Color.Z)} {F(l.Range)} {F(l.InnerConeDegrees)} {F(l.OuterConeDegrees)}";
+        return $"{l.Kind} {F(l.Rgb.X)} {F(l.Rgb.Y)} {F(l.Rgb.Z)} {F(l.Range)} {F(l.InnerConeDegrees)} {F(l.OuterConeDegrees)}";
     }
 
     [BlitzCommand] public static string ProbeCamera(BlitzRuntime runtime, int camera)
     {
         var c = Blitz3DState.Of(runtime).Camera(camera);
         var vp = c.Viewport;
-        return $"{vp.X},{vp.Y},{vp.Width},{vp.Height} {V(c.ClearColor)} {(c.ClearColorEnabled ? 1 : 0)} {(c.ClearDepthEnabled ? 1 : 0)} " +
-            $"{F(c.Near)} {F(c.Far)} {F(c.Zoom)} {(int)c.ProjectionMode} {(int)c.FogMode} {V(c.FogColor)} {F(c.FogNear)} {F(c.FogFar)}";
+        return $"{vp.X},{vp.Y},{vp.Width},{vp.Height} {V(c.ClearRgb)} {(c.ClearColorEnabled ? 1 : 0)} {(c.ClearDepthEnabled ? 1 : 0)} " +
+            $"{F(c.Near)} {F(c.Far)} {F(c.Zoom)} {(int)c.Projection} {(int)c.Fog} {V(c.FogRgb)} {F(c.FogNear)} {F(c.FogFar)}";
     }
 }

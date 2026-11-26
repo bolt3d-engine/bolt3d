@@ -15,7 +15,7 @@ public static class BrushCommands
     {
         var state = S(runtime);
         _ = state.World;
-        return state.Add(new Brush { Color = Blitz3DState.Rgb(red, green, blue) });
+        return state.Add(new Brush { Rgb = Blitz3DState.Rgb(red, green, blue) });
     }
 
     /// <summary>LoadBrush: a white brush with the file loaded as LoadTexture does (filters, cache) in layer 0, scaled
@@ -46,7 +46,7 @@ public static class BrushCommands
     }
 
     [BlitzCommand] public static void BrushColor(BlitzRuntime runtime, int brush, float red, float green, float blue) =>
-        S(runtime).Brush(brush).Color = Blitz3DState.Rgb(red, green, blue);
+        S(runtime).Brush(brush).Rgb = Blitz3DState.Rgb(red, green, blue);
 
     [BlitzCommand] public static void BrushAlpha(BlitzRuntime runtime, int brush, float alpha) => S(runtime).Brush(brush).Alpha = alpha;
 

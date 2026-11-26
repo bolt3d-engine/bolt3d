@@ -60,7 +60,7 @@ public static class World3DCommands
     // ----- settings -----
 
     [BlitzCommand] public static void AmbientLight(BlitzRuntime runtime, float red, float green, float blue) =>
-        S(runtime).World.Ambient = Blitz3DState.Rgb(red, green, blue);
+        S(runtime).World.AmbientRgb = Blitz3DState.Rgb(red, green, blue);
 
     [BlitzCommand] public static void WireFrame(BlitzRuntime runtime, int enable) => S(runtime).World.Wireframe = enable != 0;
 
@@ -131,5 +131,5 @@ public static class World3DCommands
     }
 
     [BlitzCommand] public static void EntityColor(BlitzRuntime runtime, int entity, float red, float green, float blue) =>
-        S(runtime).Model(entity).Color = Blitz3DState.Rgb(red, green, blue);
+        S(runtime).Model(entity).Rgb = Blitz3DState.Rgb(red, green, blue);
 }

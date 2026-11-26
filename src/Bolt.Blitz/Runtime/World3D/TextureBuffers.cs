@@ -51,8 +51,8 @@ internal sealed class TextureBuffers
     {
         if (frame < 0 || frame >= texture.FrameCount)
             throw new BlitzRuntimeException("Texture frame out of range");
-        const int colour = WorldTexture.FlagColor | WorldTexture.FlagMasked;
-        if ((texture.Flags & colour) == 0 && (texture.Flags & WorldTexture.FlagAlpha) != 0)
+        const TextureFlags colour = TextureFlags.Color | TextureFlags.Masked;
+        if ((texture.Flags & colour) == 0 && (texture.Flags & TextureFlags.Alpha) != 0)
             return 0;
         DropGone();
         var gpu = texture.GetFrame(frame) ?? throw new InvalidOperationException("A texture made with a window has engine frames.");

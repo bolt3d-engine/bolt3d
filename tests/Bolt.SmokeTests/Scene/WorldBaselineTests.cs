@@ -65,7 +65,7 @@ public sealed class WorldBaselineTests(GpuFixture fixture)
         var cam = w.CreateCamera();
         cam.SetPosition(0, 2, -6);
         cam.PointAt(Vector3.Zero);
-        cam.SetClearColor(new Color(20, 24, 40));
+        cam.ClearColor = new Color(20, 24, 40);
         return cam;
     }
 
@@ -74,7 +74,7 @@ public sealed class WorldBaselineTests(GpuFixture fixture)
         var floor = w.CreateCube();
         floor.SetScale(4, 0.1f, 4);
         floor.SetPosition(0, -1.1f, 0);
-        floor.SetColor(color);
+        floor.Color = color;
         return floor;
     }
 
@@ -82,11 +82,11 @@ public sealed class WorldBaselineTests(GpuFixture fixture)
     {
         m.SetPosition(x, y, z);
         m.SetScale(scale, scale, scale);
-        m.SetColor(color);
+        m.Color = color;
         return m;
     }
 
-    private static WorldTexture Texture(List<WorldTexture> textures, int size, Func<int, int, Color> pixel, int flags = 0)
+    private static WorldTexture Texture(List<WorldTexture> textures, int size, Func<int, int, Color> pixel, TextureFlags flags = TextureFlags.None)
     {
         var t = WorldTexture.Create(size, size, flags);
         var pixels = new Color[size * size];
@@ -106,7 +106,7 @@ public sealed class WorldBaselineTests(GpuFixture fixture)
     private static void Lights(World w)
     {
         Camera(w);
-        w.SetAmbient(new Color(30, 30, 30));
+        w.Ambient = new Color(30, 30, 30);
         Floor(w, new Color(200, 200, 200));
         Shape(w.CreateSphere(24), -1.2f, 0, 0, new Color(220, 220, 220));
         var cube = Shape(w.CreateCube(), 1.3f, -0.2f, 0, new Color(220, 220, 220), 0.7f);
@@ -114,16 +114,16 @@ public sealed class WorldBaselineTests(GpuFixture fixture)
 
         var sun = w.CreateLight(LightKind.Directional);
         sun.SetRotation(40, -40, 0);
-        sun.SetColor(new Color(200, 150, 100));
+        sun.Color = new Color(200, 150, 100);
         var point = w.CreateLight(LightKind.Point);
         point.SetPosition(-0.5f, 0.3f, -1.5f);
-        point.SetColor(new Color(60, 100, 255));
+        point.Color = new Color(60, 100, 255);
         point.Range = 1.5f;
         var spot = w.CreateLight(LightKind.Spot);
         spot.SetPosition(1.3f, 2.5f, 0);
         spot.SetRotation(90, 0, 0);
         spot.SetConeAngles(20, 50);
-        spot.SetColor(new Color(80, 255, 80));
+        spot.Color = new Color(80, 255, 80);
         spot.Range = 3;
     }
 
@@ -134,7 +134,7 @@ public sealed class WorldBaselineTests(GpuFixture fixture)
         var cam = Camera(w);
         cam.SetPosition(0, 1.5f, -7);
         cam.PointAt(new Vector3(0, 0, 0));
-        w.SetAmbient(new Color(40, 40, 40));
+        w.Ambient = new Color(40, 40, 40);
         var sun = w.CreateLight();
         sun.SetRotation(30, -30, 0);
 
@@ -163,7 +163,7 @@ public sealed class WorldBaselineTests(GpuFixture fixture)
         var cam = Camera(w);
         cam.SetPosition(0, 0, -6);
         cam.SetRotation(0, 0, 0);
-        w.SetAmbient(new Color(80, 80, 80));
+        w.Ambient = new Color(80, 80, 80);
         var sun = w.CreateLight();
         sun.SetRotation(20, -20, 0);
 
@@ -187,7 +187,7 @@ public sealed class WorldBaselineTests(GpuFixture fixture)
         var cam = Camera(w);
         cam.SetPosition(0, 1, -6.5f);
         cam.PointAt(new Vector3(0, 0, 0));
-        w.SetAmbient(new Color(70, 70, 70));
+        w.Ambient = new Color(70, 70, 70);
         var sun = w.CreateLight();
         sun.SetRotation(30, -30, 0);
 
@@ -198,12 +198,12 @@ public sealed class WorldBaselineTests(GpuFixture fixture)
         {
             int r = (int)MathF.Sqrt((x - 16) * (x - 16) + (y - 16) * (y - 16));
             return r / 4 % 2 == 0 ? new Color(255, 200, 40) : new Color(0, 0, 0, 0);
-        }, WorldTexture.FlagColor | WorldTexture.FlagMasked);
+        }, TextureFlags.Color | TextureFlags.Masked);
         var turned = Texture(textures, 32, (x, y) => (x / 8 + y / 8) % 2 == 0 ? new Color(250, 250, 250) : new Color(160, 40, 40));
         turned.Scale = new Vector2(0.5f, 0.5f);
         turned.RotationDegrees = 30;
         var shiny = Texture(textures, 32, (x, y) => new Color((byte)(x * 8), (byte)(y * 8), 200),
-            WorldTexture.FlagColor | WorldTexture.FlagSphereMap);
+            TextureFlags.Color | TextureFlags.SphereMap);
 
         Shape(w.CreateCube(), -2.4f, 0.9f, 0, Color.White, 0.6f).SetTexture(checker);
         var twoLayers = Shape(w.CreateCube(), 0, 0.9f, 0, Color.White, 0.6f);
@@ -223,12 +223,12 @@ public sealed class WorldBaselineTests(GpuFixture fixture)
         var cam = Camera(w);
         cam.SetPosition(0, 1, -4);
         cam.SetRotation(5, 0, 0);
-        cam.FogMode = FogMode.Linear;
+        cam.Fog = FogMode.Linear;
         cam.FogNear = 4;
         cam.FogFar = 20;
-        cam.SetFogColor(new Color(120, 130, 160));
-        cam.SetClearColor(new Color(120, 130, 160));
-        w.SetAmbient(new Color(60, 60, 60));
+        cam.FogColor = new Color(120, 130, 160);
+        cam.ClearColor = new Color(120, 130, 160);
+        w.Ambient = new Color(60, 60, 60);
         var sun = w.CreateLight();
         sun.SetRotation(30, -30, 0);
         for (int i = 0; i < 6; i++)
@@ -244,7 +244,7 @@ public sealed class WorldBaselineTests(GpuFixture fixture)
     {
         Camera(w);
         w.Wireframe = true;
-        w.SetAmbient(new Color(60, 60, 60));
+        w.Ambient = new Color(60, 60, 60);
         var sun = w.CreateLight();
         sun.SetRotation(30, -30, 0);
         Shape(w.CreateSphere(12), -1.8f, 0, 0, new Color(240, 240, 120));
@@ -260,7 +260,7 @@ public sealed class WorldBaselineTests(GpuFixture fixture)
         var cam = Camera(w);
         cam.SetPosition(0, 0, -6);
         cam.SetRotation(0, 0, 0);
-        w.SetAmbient(new Color(255, 255, 255));
+        w.Ambient = new Color(255, 255, 255);
         Shape(w.CreateCube(), -1.5f, 0, -1, new Color(230, 40, 40), 0.6f).Order = 1;
         Shape(w.CreateCube(), -1, 0, 2, new Color(40, 200, 40), 1.5f);
         Shape(w.CreateCube(), -0.3f, 0.6f, 8, new Color(40, 60, 230), 0.8f).Order = -1;
@@ -275,7 +275,7 @@ public sealed class WorldBaselineTests(GpuFixture fixture)
     /// clears depth.</summary>
     private static void Viewports(World w)
     {
-        w.SetAmbient(new Color(50, 50, 50));
+        w.Ambient = new Color(50, 50, 50);
         var sun = w.CreateLight();
         sun.SetRotation(30, -30, 0);
         Floor(w, new Color(160, 160, 160));
@@ -285,15 +285,15 @@ public sealed class WorldBaselineTests(GpuFixture fixture)
 
         var left = Camera(w);
         left.SetViewport(0, 0, Width / 2, Height);
-        left.SetClearColor(new Color(60, 20, 20));
+        left.ClearColor = new Color(60, 20, 20);
         var right = w.CreateCamera();
         right.SetViewport(Width / 2, 0, Width / 2, Height);
-        right.SetClearColor(new Color(20, 20, 60));
+        right.ClearColor = new Color(20, 20, 60);
         right.SetPosition(6, 2, 0);
         right.PointAt(Vector3.Zero);
         var top = w.CreateCamera();
         top.SetViewport(Width - 80, 8, 72, 54);
-        top.ProjectionMode = CameraProjection.Orthographic;
+        top.Projection = CameraProjection.Orthographic;
         top.Zoom = 0.1f;
         top.ClearColorEnabled = false;
         top.SetPosition(0, 10, 0);

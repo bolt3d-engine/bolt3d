@@ -26,16 +26,21 @@ public sealed class LightEntity : Entity
         get { ThrowIfFreed(); return field; }
     }
 
-    /// <summary>The colour, nominally 0..1 per channel (not clamped); white by default.</summary>
-    public Vector3 Color
+    /// <summary>The colour, 1 = full in each channel (Blitz3D's <c>LightColor</c> divided by 255); any value is
+    /// kept, above 1 or negative (see <see cref="Light.Rgb"/>). White by default.</summary>
+    public Vector3 Rgb
     {
         get { ThrowIfFreed(); return field; }
         set { ThrowIfFreed(); field = value; }
     } = Vector3.One;
 
-    /// <summary>Sets <see cref="Color"/> from an 8-bit colour (alpha ignored), as Blitz3D's <c>LightColor</c>. Set
-    /// <see cref="Color"/> itself for values outside 0..1.</summary>
-    public void SetColor(Color color) => Color = Brush.ToVector(color);
+    /// <summary><see cref="Rgb"/> as an 8-bit colour: setting it sets <see cref="Rgb"/> to each channel times 1/255,
+    /// as Blitz3D's <c>LightColor</c> (alpha ignored); reading it clamps <see cref="Rgb"/> to 0..1 and rounds.</summary>
+    public Color Color
+    {
+        get => Color.FromRgb(Rgb);
+        set => Rgb = Brush.ToVector(value);
+    }
 
     /// <summary>The range of a point or spot light (Blitz3D's <c>LightRange</c>): its light falls off as
     /// <c>range / distance</c>; 1000 by default.</summary>

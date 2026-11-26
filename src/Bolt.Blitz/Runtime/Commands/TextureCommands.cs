@@ -26,9 +26,9 @@ public static class TextureCommands
     internal static int Layer(int index) =>
         index is >= 0 and < Brush.MaxTextures ? index : throw new BlitzRuntimeException("Texture index out of range");
 
-    static void WarnCubeMap(Blitz3DState state, int flags)
+    static void WarnCubeMap(Blitz3DState state, TextureFlags flags)
     {
-        if ((flags & WorldTexture.FlagCubeMap) != 0)
+        if ((flags & TextureFlags.CubeMap) != 0)
             state.WarnNoEffect(CubeMapFlag);
     }
 
@@ -43,11 +43,11 @@ public static class TextureCommands
         var loader = state.World.Textures;
         if (frames <= 0)
             throw new BlitzRuntimeException("Illegal number of texture frames");
-        WarnCubeMap(state, flags);
+        WarnCubeMap(state, (TextureFlags)flags);
         WorldTexture texture;
         try
         {
-            texture = loader.Create(width, height, flags, frames, PowerOfTwo(runtime));
+            texture = loader.Create(width, height, (TextureFlags)flags, frames, PowerOfTwo(runtime));
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -72,13 +72,13 @@ public static class TextureCommands
     {
         var state = S(runtime);
         var loader = state.World.Textures;
-        flags = loader.Filter(file, flags);
-        WarnCubeMap(state, flags);
+        var filtered = loader.Filter(file, (TextureFlags)flags);   // any int survives the cast, for read-back
+        WarnCubeMap(state, filtered);
         if (file.Length == 0)
             return null;
         try
         {
-            return loader.LoadAnimated(BlitzPath.Resolve(runtime, file), flags, width, height, first, count, PowerOfTwo(runtime));
+            return loader.LoadAnimated(BlitzPath.Resolve(runtime, file), filtered, width, height, first, count, PowerOfTwo(runtime));
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException
                                        or NotSupportedException)
@@ -156,7 +156,7 @@ public static class TextureCommands
         TextureBuffers.Of(runtime).Handle(Texture(runtime, texture), frame);
 
     [BlitzCommand] public static void TextureFilter(BlitzRuntime runtime, string match_text, int texture_flags = 0) =>
-        S(runtime).World.Textures.AddFilter(match_text, texture_flags);
+        S(runtime).World.Textures.AddFilter(match_text, (TextureFlags)texture_flags);
 
     [BlitzCommand] public static void ClearTextureFilters(BlitzRuntime runtime) => S(runtime).World.Textures.ClearFilters();
 

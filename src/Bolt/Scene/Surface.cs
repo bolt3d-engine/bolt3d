@@ -10,9 +10,9 @@ namespace Bolt.Scene;
 /// </summary>
 /// <remarks>
 /// <para>Indices are 0-based. A vertex has coordinates, a normal, a colour stored as Blitz3D stores it (8 bits per
-/// channel, see <see cref="SetColor"/>) and two texture coordinate sets. Triangle corners are stored as 16-bit
-/// vertex indices, as in Blitz3D (70000 is kept as 4464); a triangle whose corner names a vertex that does not exist
-/// is kept but skipped by normals, intersection tests and drawing.</para>
+/// channel, see <see cref="SetColor"/>) and two texture coordinate sets. Triangle corners are 32-bit vertex
+/// indices (Blitz3D stores 16 bits; its <c>AddTriangle</c> command wraps them itself); a triangle whose corner names a
+/// vertex that does not exist is kept but skipped by normals, intersection tests and drawing.</para>
 /// <para><see cref="Version"/> changes on every edit, so a renderer can tell when to upload again. A surface whose
 /// mesh is gone (every model sharing it freed) throws <see cref="ObjectDisposedException"/>.</para>
 /// </remarks>
@@ -25,9 +25,9 @@ public sealed class Surface
         public float U0, V0, U1, V1;
     }
 
-    internal readonly struct Triangle(ushort v0, ushort v1, ushort v2)
+    internal readonly struct Triangle(int v0, int v1, int v2)
     {
-        public readonly ushort V0 = v0, V1 = v1, V2 = v2;
+        public readonly int V0 = v0, V1 = v1, V2 = v2;
     }
 
     readonly List<Vertex> _vertices = [];
@@ -188,12 +188,13 @@ public sealed class Surface
 
     // ------------------------------------------------------------------ triangles
 
-    /// <summary>Adds a triangle (Blitz3D's <c>AddTriangle</c>); front faces are clockwise. Each index is stored in
-    /// 16 bits as Blitz3D does and is not checked. Returns the triangle's index.</summary>
+    /// <summary>Adds a triangle (Blitz3D's <c>AddTriangle</c>); front faces are clockwise. The indices are kept as
+    /// given and not checked: a triangle naming a vertex that does not exist (yet) is skipped until it does. Returns
+    /// the triangle's index.</summary>
     public int AddTriangle(int v0, int v1, int v2)
     {
         ThrowIfFreed();
-        _triangles.Add(new Triangle(unchecked((ushort)v0), unchecked((ushort)v1), unchecked((ushort)v2)));
+        _triangles.Add(new Triangle(v0, v1, v2));
         GeometryChanged();
         return _triangles.Count - 1;
     }
@@ -282,7 +283,8 @@ public sealed class Surface
         Changed();
     }
 
-    internal bool IsValidTriangle(Triangle t) => t.V0 < _vertices.Count && t.V1 < _vertices.Count && t.V2 < _vertices.Count;
+    internal bool IsValidTriangle(Triangle t) =>
+        (uint)t.V0 < (uint)_vertices.Count && (uint)t.V1 < (uint)_vertices.Count && (uint)t.V2 < (uint)_vertices.Count;
 
     /// <summary>The engine mesh drawing this surface, made and kept current by <see cref="WorldRenderer"/>; null
     /// until the first render and after <see cref="ReleaseGpuMesh"/>. It belongs to the shared mesh data, so every

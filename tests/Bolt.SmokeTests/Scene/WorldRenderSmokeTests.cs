@@ -45,7 +45,7 @@ public sealed class WorldRenderSmokeTests(GpuFixture fixture, ITestOutputHelper 
     private static Model Cube(World w, Color color, float z, float size = 1, int order = 0)
     {
         var m = w.CreateCube();
-        m.SetColor(color);
+        m.Color = color;
         m.Effects = MaterialEffects.FullBright;
         m.SetPosition(0, 0, z);
         m.SetScale(size, size, size);
@@ -73,10 +73,10 @@ public sealed class WorldRenderSmokeTests(GpuFixture fixture, ITestOutputHelper 
 
     [Fact] public void A_lit_cube_in_front_of_the_camera_shows_its_lit_colour_and_the_corner_the_clear_colour() => Gpu(() => {
         var (w, cam) = NewWorld();
-        cam.SetClearColor(Blue);
-        w.Ambient = Vector3.Zero;
+        cam.ClearColor = Blue;
+        w.AmbientRgb = Vector3.Zero;
         var cube = w.CreateCube();
-        cube.SetColor(new Color(255, 128, 0));
+        cube.Color = new Color(255, 128, 0);
         cube.SetPosition(0, 0, 5);
         w.CreateLight();                                  // directional along +Z: lights the face looking at the camera
         var pixels = Render(w);
@@ -84,7 +84,7 @@ public sealed class WorldRenderSmokeTests(GpuFixture fixture, ITestOutputHelper 
         Near(Blue, At(pixels, 1, 1), " in the corner");
         Assert.Equal(12, w.TrianglesRendered);
 
-        w.Ambient = new Vector3(0.5f, 0.5f, 0.5f);         // light from behind: only ambient
+        w.AmbientRgb = new Vector3(0.5f, 0.5f, 0.5f);         // light from behind: only ambient
         var back = w.CreateLight();
         back.SetRotation(0, 180, 0);
         w.MaxLights = 0;
@@ -93,11 +93,11 @@ public sealed class WorldRenderSmokeTests(GpuFixture fixture, ITestOutputHelper 
 
     [Fact] public void Only_the_first_MaxLights_lights_count() => Gpu(() => {
         var (w, _) = NewWorld();
-        w.Ambient = Vector3.Zero;
+        w.AmbientRgb = Vector3.Zero;
         var cube = w.CreateCube();
         cube.SetPosition(0, 0, 5);
-        w.CreateLight().SetColor(Red);
-        w.CreateLight().SetColor(Green);
+        w.CreateLight().Color = Red;
+        w.CreateLight().Color = Green;
         w.MaxLights = 1;
         Near(Red, Centre(Render(w)), " with one light");
         w.MaxLights = 32;
@@ -106,41 +106,41 @@ public sealed class WorldRenderSmokeTests(GpuFixture fixture, ITestOutputHelper 
 
     [Fact] public void Light_colours_beyond_0_to_255_brighten_and_darken() => Gpu(() => {
         var (w, _) = NewWorld();
-        w.Ambient = Vector3.Zero;
+        w.AmbientRgb = Vector3.Zero;
         var cube = w.CreateCube();
-        cube.SetColor(new Color(100, 60, 20));
+        cube.Color = new Color(100, 60, 20);
         cube.SetPosition(0, 0, 5);
         var bright = w.CreateLight();
-        bright.Color = new Vector3(500, 500, 500) / 255;   // LightColor 500,500,500
+        bright.Rgb = new Vector3(500, 500, 500) / 255;   // LightColor 500,500,500
         Near(new Color(196, 118, 39), Centre(Render(w)), " under a light of 500");
 
-        bright.SetColor(Color.White);
-        w.Ambient = new Vector3(0.5f, 0.5f, 0.5f);
-        cube.SetColor(new Color(200, 100, 50));
+        bright.Color = Color.White;
+        w.AmbientRgb = new Vector3(0.5f, 0.5f, 0.5f);
+        cube.Color = new Color(200, 100, 50);
         var dark = w.CreateLight();
-        dark.Color = new Vector3(-255, -255, -255) / 255;   // LightColor -255,-255,-255: takes back the white light
+        dark.Rgb = new Vector3(-255, -255, -255) / 255;   // LightColor -255,-255,-255: takes back the white light
         Near(new Color(100, 50, 25), Centre(Render(w)), " with a light of -255 cancelling a white one");
-        dark.Color = new Vector3(-1000, -1000, -1000) / 255;
+        dark.Rgb = new Vector3(-1000, -1000, -1000) / 255;
         Near(Color.Black, Centre(Render(w)), " with a light of -1000: clamped at black");
     });
 
     [Fact] public void An_entity_colour_above_255_brightens_the_lit_colour() => Gpu(() => {
         var (w, _) = NewWorld();
-        w.Ambient = Vector3.Zero;
+        w.AmbientRgb = Vector3.Zero;
         var cube = w.CreateCube();
-        cube.Color = new Vector3(400, 200, 100) / 255;   // EntityColor 400,200,100
+        cube.Rgb = new Vector3(400, 200, 100) / 255;   // EntityColor 400,200,100
         cube.SetPosition(0, 0, 5);
-        w.CreateLight().SetColor(new Color(128, 128, 128));
+        w.CreateLight().Color = new Color(128, 128, 128);
         Near(new Color(201, 100, 50), Centre(Render(w)), " (400, 200, 100 under a light of 128)");
     });
 
     [Fact] public void Two_cameras_side_by_side_clear_their_own_viewports() => Gpu(() => {
         var (w, left) = NewWorld();
         left.SetViewport(0, 0, Size / 2, Size);
-        left.SetClearColor(Red);
+        left.ClearColor = Red;
         var right = w.CreateCamera();
         right.SetViewport(Size / 2, 0, Size / 2, Size);
-        right.SetClearColor(Green);
+        right.ClearColor = Green;
         Cube(w, Blue, 5);
         var pixels = Render(w);
         Near(Red, At(pixels, 2, 32));
@@ -296,7 +296,7 @@ public sealed class WorldRenderSmokeTests(GpuFixture fixture, ITestOutputHelper 
         Near(Yellow, Centre(Render(w, yellow)), " (zero-size viewport)");
 
         cam.SetViewport(0, 0, Size, Size);
-        cam.SetClearColor(Blue);
+        cam.ClearColor = Blue;
         var noTriangles = w.CreateModel();
         noTriangles.CreateSurface().AddVertex(0, 0, 5);
         var missing = w.CreateModel().CreateSurface();
@@ -325,7 +325,7 @@ public sealed class WorldRenderSmokeTests(GpuFixture fixture, ITestOutputHelper 
     [Fact] public void A_camera_whose_viewport_was_never_set_fills_the_target() => Gpu(() => {
         var w = new World();                      // no SetDefaultViewport
         var cam = w.CreateCamera();
-        cam.SetClearColor(Blue);
+        cam.ClearColor = Blue;
         Cube(w, Red, 5);
         var pixels = Render(w);
         Near(Red, Centre(pixels));
@@ -455,6 +455,19 @@ public sealed class WorldRenderSmokeTests(GpuFixture fixture, ITestOutputHelper 
         Assert.Equal(1, w.TrianglesRendered);
     });
 
+    [Fact] public void A_surface_above_65535_vertices_draws_triangles_naming_its_last_vertices() => Gpu(() => {
+        var (w, _) = NewWorld();
+        var m = w.CreateModel();
+        m.Effects = MaterialEffects.FullBright;
+        m.Color = Red;
+        var s = m.CreateSurface();
+        for (var i = 0; i < 70000 - 3; i++) s.AddVertex(1000, 1000, -1000);   // behind the camera: never seen
+        int a = s.AddVertex(-10, 10, 5), b = s.AddVertex(10, 10, 5), c = s.AddVertex(0, -10, 5);
+        s.AddTriangle(a, b, c);   // 69997..69999: cut to 16 bits they would name vertices behind the camera
+        Near(Red, Centre(Render(w)), " (a triangle of vertices 69997-69999)");
+        Assert.Equal(1, w.TrianglesRendered);
+    });
+
     [Fact] public void Clear_and_Dispose_free_the_GPU_objects_of_a_world() => Gpu(() => {
         var live = Diagnostics.LiveGraphicsResources;
         var (w, _) = NewWorld();
@@ -483,7 +496,7 @@ public sealed class WorldRenderSmokeTests(GpuFixture fixture, ITestOutputHelper 
             var m = w.CreateCube();
             m.SetPosition((i % 20 - 10) * 0.5f, (i / 20 - 5) * 0.5f, 10 + i % 3);
             m.SetScale(0.2f, 0.2f, 0.2f);
-            m.SetColor(new Color((byte)i, 100, 200));
+            m.Color = new Color((byte)i, 100, 200);
         }
         using var rt = RenderTarget.Create(Size, Size, depth: true);
         using var f = Win.BeginFrame(Color.Black);

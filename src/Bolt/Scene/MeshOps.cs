@@ -49,8 +49,7 @@ public static class MeshOps
             for (var j = 0; j < triangleCount; j++)
             {
                 var t = src.Triangles[j];
-                to.AddRaw(new Surface.Triangle(
-                    unchecked((ushort)(t.V0 + offset)), unchecked((ushort)(t.V1 + offset)), unchecked((ushort)(t.V2 + offset))));
+                to.AddRaw(new Surface.Triangle(t.V0 + offset, t.V1 + offset, t.V2 + offset));
             }
             for (var j = 0; j < vertexCount; j++) to.AddRaw(src.Vertices[j]);
         }

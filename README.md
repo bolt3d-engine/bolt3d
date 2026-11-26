@@ -313,7 +313,7 @@ var camera = world.CreateCamera();             // fills the target, as no defaul
 camera.SetPosition(0, 2, -6);
 camera.PointAt(Vector3.Zero);
 var cube = world.CreateCube();
-cube.SetColor(new Color(255, 128, 0));
+cube.Color = new Color(255, 128, 0);
 world.CreateLight();                           // directional, shining along +Z
 while (window.IsOpen)
 {
@@ -355,28 +355,30 @@ MeshOps.UpdateNormals(model);
 `LightMesh`, `Width`/`Height`/`Depth`, `MeshesIntersect`). A surface can be edited at any time
 (`SetCoords`, `SetColor`, `SetTexCoords`...); the next render picks the change up.
 
-**Brushes and textures.** A model's look is its brush: `SetColor`, `Alpha`, `Shininess`, `Blend` (`Alpha`, `Multiply`,
+**Brushes and textures.** A model's look is its brush: `Color`, `Alpha`, `Shininess`, `Blend` (`Alpha`, `Multiply`,
 `Add`) and `Effects` (`FullBright`, `VertexColor`, `FlatShaded`, `NoFog`, `TwoSided`, `VertexAlpha`) set it directly,
 and a `Brush` painted on a surface (`surface.Paint(brush)`) or a whole model (`model.Paint(brush)`) sets several at once;
-the surface's and the entity's brushes combine as in Blitz3D (colours multiply, the entity's textures win). `Color` is a
-`Vector3` that may go above 1 (`EntityColor 400,...` brightens). Textures come from `WorldTexture.Load(path, flags)` or
+the surface's and the entity's brushes combine as in Blitz3D (colours multiply, the entity's textures win). As in the
+mesh layer, `Rgb` is the colour as a `Vector3` that may go above 1 (`EntityColor 400,...` brightens) and `Color` the same
+in 8 bits. Textures come from `WorldTexture.Load(path, flags)` or
 `WorldTexture.Create(width, height, flags)` (then `texture.GetFrame()!.SetPixels(...)`), go into a layer with
 `model.SetTexture(texture, frame, layer)` or `brush.SetTexture`, and carry their own `Blend`, `Scale`, `Position` and
-`RotationDegrees`. The flags are Blitz3D's (`FlagAlpha`, `FlagMasked`, `FlagClampU`, `FlagSphereMap`...). A texture
+`RotationDegrees`. The flags are Blitz3D's, as the `TextureFlags` enum (`Alpha`, `Masked`, `ClampU`, `SphereMap`...). A texture
 lives while anything uses it: `texture.Free()` drops your handle only.
 
 **Cameras and viewports.** A camera draws into its `Viewport` on the target. One whose viewport was never set (and
 none set with `world.SetDefaultViewport`) fills whatever target it is rendered into. `SetViewport(x, y, w, h)` gives
 split screens and picture-in-picture; cameras are drawn by `Order`, highest first, then in creation order. Each has
-`Zoom` (1 is 90 degrees across), `Near`/`Far`, `ProjectionMode` (`Perspective`, `Orthographic`, `None`), clear switches
-(`ClearColorEnabled`, `ClearDepthEnabled`, `SetClearColor`) and linear fog (`FogMode`, `SetFogColor`, `FogNear`,
-`FogFar`). `camera.Project(point)` gives where a point lands in pixels (null behind the camera) and
+`Zoom` (1 is 90 degrees across), `Near`/`Far`, `Projection` (`Perspective`, `Orthographic`, `None`), clear switches
+(`ClearColorEnabled`, `ClearDepthEnabled`) and colour (`ClearColor`, or `ClearRgb` as floats) and linear fog (`Fog`,
+`FogColor` or `FogRgb`, `FogNear`, `FogFar`). `camera.Project(point)` gives where a point lands in pixels (null behind the camera) and
 `camera.IsInView(entity)` whether an entity is in sight.
 
 **Lights.** `CreateLight(LightKind.Directional | Point | Spot)`: a light shines along its own +Z axis, so turn it to
 aim it (`SetRotation(90, 0, 0)` shines down). Point and spot lights fade as `Range` / distance, and
-`SetConeAngles(inner, outer)` shapes a spot. `SetColor` takes a `Color`; `Color` itself is a `Vector3` that may go above
-1 (a light brighter than full) or below 0 (a light that darkens). `world.SetAmbient` sets the ambient light.
+`SetConeAngles(inner, outer)` shapes a spot. `Color` sets the colour in 8 bits; `Rgb` is the same as a `Vector3` that
+may go above 1 (a light brighter than full) or below 0 (a light that darkens). `world.Ambient` (or `world.AmbientRgb`)
+is the ambient light.
 
 **Draw order.** For each camera: entities with `Order` above 0 first (highest first, without depth testing, so later
 ones cover them), then opaque surfaces, then transparent ones (alpha below 1, an alpha texture, `Alpha`/`Add`/`Multiply`

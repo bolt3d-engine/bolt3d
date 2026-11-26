@@ -14,7 +14,7 @@ public static class LightCommands
     /// <summary>LightColor: r*ctof, g*ctof, b*ctof, unclamped, as Blitz3D keeps it: above 255 lights brighter than
     /// white, a negative channel darkens.</summary>
     [BlitzCommand] public static void LightColor(BlitzRuntime runtime, int light, float red, float green, float blue) =>
-        Light(runtime, light).Color = Blitz3DState.Rgb(red, green, blue);
+        Light(runtime, light).Rgb = Blitz3DState.Rgb(red, green, blue);
 
     /// <summary>LightRange: a point or spot light's light falls off as range / distance.</summary>
     [BlitzCommand] public static void LightRange(BlitzRuntime runtime, int light, float range) => Light(runtime, light).Range = range;

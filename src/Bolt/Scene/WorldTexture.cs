@@ -25,13 +25,9 @@ namespace Bolt.Scene;
 /// </remarks>
 public sealed class WorldTexture
 {
-    /// <summary>Texture flags (Blitz3D's <c>CreateTexture</c>/<c>LoadTexture</c> flags).</summary>
-    public const int FlagColor = 0x1, FlagAlpha = 0x2, FlagMasked = 0x4, FlagMipmap = 0x8, FlagClampU = 0x10,
-        FlagClampV = 0x20, FlagSphereMap = 0x40, FlagCubeMap = 0x80, FlagVideoMemory = 0x100, FlagHighColor = 0x200;
-
     internal WorldTexture(TextureData data) => Data = data;
 
-    WorldTexture(int width, int height, int flags, int frameCount, string name, Texture?[] frames)
+    WorldTexture(int width, int height, TextureFlags flags, int frameCount, string name, Texture?[] frames)
         : this(new TextureData(width, height, flags, frameCount, name, frames))
     {
     }
@@ -45,10 +41,10 @@ public sealed class WorldTexture
     /// <summary>The height of every frame in pixels (Blitz3D's <c>TextureHeight</c>).</summary>
     public int Height => Data.Height;
 
-    /// <summary>The flags in effect: those asked for plus what Blitz3D adds (<see cref="FlagColor"/> and
-    /// <see cref="FlagAlpha"/> with <see cref="FlagMasked"/>; <see cref="FlagColor"/> and <see cref="FlagMipmap"/>
+    /// <summary>The flags in effect: those asked for plus what Blitz3D adds (<see cref="TextureFlags.Color"/> and
+    /// <see cref="TextureFlags.Alpha"/> with <see cref="TextureFlags.Masked"/>; <see cref="TextureFlags.Color"/> and <see cref="TextureFlags.Mipmap"/>
     /// for files).</summary>
-    public int Flags => Data.Flags;
+    public TextureFlags Flags => Data.Flags;
 
     /// <summary>The number of frames.</summary>
     public int FrameCount => Data.FrameCount;
@@ -57,8 +53,8 @@ public sealed class WorldTexture
     /// <c>TextureName</c> returns this in lower case.)</summary>
     public string Name => Data.Name;
 
-    /// <summary>Whether drawing blends with the alpha channel: <see cref="FlagAlpha"/> without
-    /// <see cref="FlagMasked"/> (texture.cpp <c>transparent</c>).</summary>
+    /// <summary>Whether drawing blends with the alpha channel: <see cref="TextureFlags.Alpha"/> without
+    /// <see cref="TextureFlags.Masked"/> (texture.cpp <c>transparent</c>).</summary>
     public bool IsTransparent => Data.IsTransparent;
 
     /// <summary>How this texture combines with the layers below (Blitz3D's <c>TextureBlend</c>, same numbers);
@@ -135,10 +131,10 @@ public sealed class WorldTexture
 
     // ------------------------------------------------------------------ pixels
 
-    /// <summary>Whether the pixels keep the alpha written to them: <see cref="FlagAlpha"/> (which
-    /// <see cref="FlagMasked"/> adds). Without it a texture has no alpha channel and every pixel is opaque, as Blitz3D's
+    /// <summary>Whether the pixels keep the alpha written to them: <see cref="TextureFlags.Alpha"/> (which
+    /// <see cref="TextureFlags.Masked"/> adds). Without it a texture has no alpha channel and every pixel is opaque, as Blitz3D's
     /// texture formats.</summary>
-    public bool HasAlphaChannel => (Flags & FlagAlpha) != 0;
+    public bool HasAlphaChannel => (Flags & TextureFlags.Alpha) != 0;
 
     /// <summary>The pixels of frame <paramref name="frame"/>, top row first, read back from the GPU (Blitz3D's
     /// <c>TextureBuffer</c> reads and writes them). They belong to the frames, which textures loaded from the same file
@@ -186,7 +182,7 @@ public sealed class WorldTexture
     /// Blitz3D does (compatibility mode); otherwise the size is as asked.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A side or <paramref name="frames"/> is less than 1, or a side is
     /// larger than the graphics device allows (16384 without one).</exception>
-    public static WorldTexture Create(int width, int height, int flags = 0, int frames = 1, bool powerOfTwo = false)
+    public static WorldTexture Create(int width, int height, TextureFlags flags = 0, int frames = 1, bool powerOfTwo = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
@@ -209,12 +205,12 @@ public sealed class WorldTexture
     /// <paramref name="powerOfTwo"/> stretched up to power-of-two sides.</summary>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     /// <exception cref="InvalidDataException">The file cannot be decoded.</exception>
-    public static WorldTexture Load(string path, int flags = FlagColor, bool powerOfTwo = false) =>
+    public static WorldTexture Load(string path, TextureFlags flags = TextureFlags.Color, bool powerOfTwo = false) =>
         LoadAnimated(path, flags, 0, 0, 0, 0, powerOfTwo)!;
 
     /// <summary>A texture with no frames, 0 x 0, named "" (what Blitz3D's <c>GetBrushTexture</c> gives for a layer
     /// holding no texture). Put in a brush layer, it leaves the layer without a picture.</summary>
-    public static WorldTexture CreateEmpty() => new(0, 0, 0, 0, "", []);
+    public static WorldTexture CreateEmpty() => new(0, 0, TextureFlags.None, 0, "", []);
 
     /// <summary>Loads <paramref name="count"/> frames of <paramref name="frameWidth"/> x
     /// <paramref name="frameHeight"/> pixels from one image, left to right and top to bottom starting at frame
@@ -223,7 +219,7 @@ public sealed class WorldTexture
     /// frames do not fit in the image.</summary>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     /// <exception cref="InvalidDataException">The file cannot be decoded.</exception>
-    public static WorldTexture? LoadAnimated(string path, int flags, int frameWidth, int frameHeight, int first, int count,
+    public static WorldTexture? LoadAnimated(string path, TextureFlags flags, int frameWidth, int frameHeight, int first, int count,
         bool powerOfTwo = false)
     {
         flags = FileFlags(flags);
@@ -234,7 +230,7 @@ public sealed class WorldTexture
 
     /// <summary>The frames of <see cref="LoadAnimated"/> with <paramref name="flags"/> taken as they are (already
     /// through <see cref="CreatedFlags"/>), or null when they do not fit in the image.</summary>
-    internal static TextureFrames? LoadFrames(string path, int flags, int frameWidth,
+    internal static TextureFrames? LoadFrames(string path, TextureFlags flags, int frameWidth,
         int frameHeight, int first, int count, bool powerOfTwo)
     {
         var pixels = LoadFile(path, flags, out var width, out var height);
@@ -260,7 +256,7 @@ public sealed class WorldTexture
         return new TextureFrames(w, h, textures);
     }
 
-    static Color[] LoadFile(string path, int flags, out int width, out int height)
+    static Color[] LoadFile(string path, TextureFlags flags, out int width, out int height)
     {
         var max = GraphicsDevice.Current?.MaxTextureSize ?? 16384;
         var pixels = Texture.LoadPixels(path, max, (long)max * max, out width, out height);
@@ -281,16 +277,16 @@ public sealed class WorldTexture
     /// <summary>One frame as an engine texture, or null headless. Sampled the way the renderer wants every world
     /// texture (the owner's decisions): linear with mipmaps always (Blitz's mipmap flag is not needed; the mipmaps
     /// are remade whenever the pixels change), anisotropic filtering 8 where the GPU has it, and repeating except
-    /// along an axis clamped by <see cref="FlagClampU"/> or <see cref="FlagClampV"/>.</summary>
-    static Texture? Upload(int width, int height, Color[] pixels, int flags)
+    /// along an axis clamped by <see cref="TextureFlags.ClampU"/> or <see cref="TextureFlags.ClampV"/>.</summary>
+    static Texture? Upload(int width, int height, Color[] pixels, TextureFlags flags)
     {
         if (GraphicsDevice.Current is null) return null;
         var t = Texture.Create(width, height, pixels);
         try
         {
             t.Filter = TextureFilter.Linear;
-            t.WrapU = (flags & FlagClampU) != 0 ? TextureWrap.Clamp : TextureWrap.Repeat;
-            t.WrapV = (flags & FlagClampV) != 0 ? TextureWrap.Clamp : TextureWrap.Repeat;
+            t.WrapU = (flags & TextureFlags.ClampU) != 0 ? TextureWrap.Clamp : TextureWrap.Repeat;
+            t.WrapV = (flags & TextureFlags.ClampV) != 0 ? TextureWrap.Clamp : TextureWrap.Repeat;
             t.Anisotropy = Anisotropy;
             t.GenerateMipmaps();
             return t;
@@ -316,32 +312,32 @@ public sealed class WorldTexture
         return (w, h);
     }
 
-    /// <summary>texture.cpp: <see cref="FlagMasked"/> adds <see cref="FlagColor"/> and <see cref="FlagAlpha"/>.</summary>
-    internal static int CreatedFlags(int flags) =>
-        (flags & FlagMasked) != 0 ? flags | FlagColor | FlagAlpha : flags;
+    /// <summary>texture.cpp: <see cref="TextureFlags.Masked"/> adds <see cref="TextureFlags.Color"/> and <see cref="TextureFlags.Alpha"/>.</summary>
+    internal static TextureFlags CreatedFlags(TextureFlags flags) =>
+        (flags & TextureFlags.Masked) != 0 ? flags | TextureFlags.Color | TextureFlags.Alpha : flags;
 
     /// <summary>The flags of a texture loaded from a file: Blitz3D's default texture filter adds
-    /// <see cref="FlagColor"/> and <see cref="FlagMipmap"/> (bbblitz3d.cpp <c>blitz3d_open</c>), then
+    /// <see cref="TextureFlags.Color"/> and <see cref="TextureFlags.Mipmap"/> (bbblitz3d.cpp <c>blitz3d_open</c>), then
     /// <see cref="CreatedFlags"/>.</summary>
-    internal static int FileFlags(int flags) => CreatedFlags(flags | FlagColor | FlagMipmap);
+    internal static TextureFlags FileFlags(TextureFlags flags) => CreatedFlags(flags | TextureFlags.Color | TextureFlags.Mipmap);
 
-    /// <summary>ddutil.cpp <c>loadSurface</c> on a decoded file: without <see cref="FlagAlpha"/> every pixel becomes
-    /// opaque; with <see cref="FlagMasked"/> black pixels become transparent (alpha 0) and all others opaque; with
-    /// <see cref="FlagAlpha"/> alone a file without alpha gets alpha = the mean of red, green and blue (rounded
-    /// down), and white colour too when <see cref="FlagColor"/> is absent; a file with alpha keeps it.</summary>
-    internal static void ApplyAlphaRules(Span<Color> pixels, int flags, bool fileHasAlpha)
+    /// <summary>ddutil.cpp <c>loadSurface</c> on a decoded file: without <see cref="TextureFlags.Alpha"/> every pixel becomes
+    /// opaque; with <see cref="TextureFlags.Masked"/> black pixels become transparent (alpha 0) and all others opaque; with
+    /// <see cref="TextureFlags.Alpha"/> alone a file without alpha gets alpha = the mean of red, green and blue (rounded
+    /// down), and white colour too when <see cref="TextureFlags.Color"/> is absent; a file with alpha keeps it.</summary>
+    internal static void ApplyAlphaRules(Span<Color> pixels, TextureFlags flags, bool fileHasAlpha)
     {
-        if ((flags & FlagAlpha) == 0)
+        if ((flags & TextureFlags.Alpha) == 0)
         {
             foreach (ref var p in pixels) p = p with { A = 255 };
         }
-        else if ((flags & FlagMasked) != 0)
+        else if ((flags & TextureFlags.Masked) != 0)
         {
             foreach (ref var p in pixels) p = p with { A = (byte)(p.R != 0 || p.G != 0 || p.B != 0 ? 255 : 0) };
         }
         else if (!fileHasAlpha)
         {
-            var whiten = (flags & FlagColor) == 0;
+            var whiten = (flags & TextureFlags.Color) == 0;
             foreach (ref var p in pixels)
             {
                 var a = (byte)((p.R + p.G + p.B) / 3);

@@ -96,12 +96,17 @@ public sealed partial class World : IDisposable
     /// <c>TextureFilter</c>; a new world starts with the default filter, as <c>Graphics3D</c> does).</summary>
     public TextureLoader Textures { get; } = new();
 
-    /// <summary>The ambient light, 0..1 per channel; 0.5 grey by default (Blitz3D's <c>AmbientLight</c>).</summary>
-    public Vector3 Ambient { get; set; } = new(0.5f, 0.5f, 0.5f);
+    /// <summary>The ambient light, 1 = full in each channel (Blitz3D's <c>AmbientLight</c> divided by 255); any value
+    /// is kept, above 1 or negative. 0.5 grey by default.</summary>
+    public Vector3 AmbientRgb { get; set; } = new(0.5f, 0.5f, 0.5f);
 
-    /// <summary>Sets <see cref="Ambient"/> from an 8-bit colour (alpha ignored), as Blitz3D's
-    /// <c>AmbientLight</c>.</summary>
-    public void SetAmbient(Color color) => Ambient = Brush.ToVector(color);
+    /// <summary><see cref="AmbientRgb"/> as an 8-bit colour: setting it sets <see cref="AmbientRgb"/> to each channel
+    /// times 1/255, as Blitz3D's <c>AmbientLight</c> (alpha ignored); reading it clamps to 0..1 and rounds.</summary>
+    public Color Ambient
+    {
+        get => Color.FromRgb(AmbientRgb);
+        set => AmbientRgb = Brush.ToVector(value);
+    }
 
     /// <summary>Whether triangles are drawn as outlines (Blitz3D's <c>WireFrame</c>); false by default.</summary>
     public bool Wireframe { get; set; }

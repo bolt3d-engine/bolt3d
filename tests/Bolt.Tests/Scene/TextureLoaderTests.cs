@@ -43,8 +43,8 @@ public sealed class TextureLoaderTests : IDisposable
     public void The_default_filter_adds_colour_and_mipmap_to_every_file()
     {
         var loader = new TextureLoader();
-        Assert.Equal(WorldTexture.FlagColor | WorldTexture.FlagMipmap, loader.Filter("any.bmp", 0));
-        Assert.Equal(WorldTexture.FlagColor | WorldTexture.FlagMipmap | WorldTexture.FlagAlpha, loader.Filter("any.bmp", 2));
+        Assert.Equal(TextureFlags.Color | TextureFlags.Mipmap, loader.Filter("any.bmp", TextureFlags.None));
+        Assert.Equal(TextureFlags.Color | TextureFlags.Mipmap | TextureFlags.Alpha, loader.Filter("any.bmp", (TextureFlags)2));
     }
 
     /// <summary>TextureFilter "PATTERN",4 masks "Pattern.BMP"; TextureFilter "oracle",2 matches CurrentDir()+"strip.bmp"
@@ -53,18 +53,18 @@ public sealed class TextureLoaderTests : IDisposable
     public void Filters_match_the_name_as_written_without_regard_to_case_and_add_up()
     {
         var loader = new TextureLoader();
-        loader.AddFilter("PATTERN", WorldTexture.FlagMasked);
-        Assert.Equal(1 | 8 | 4, loader.Filter("Pattern.BMP", 0));
-        loader.AddFilter("oracle", WorldTexture.FlagAlpha);
-        Assert.Equal(1 | 8, loader.Filter("strip.bmp", 0));
-        Assert.Equal(1 | 8 | 2, loader.Filter(@"c:\temp\bolt-ORACLE-x\strip.bmp", 0));
+        loader.AddFilter("PATTERN", TextureFlags.Masked);
+        Assert.Equal((TextureFlags)(1 | 8 | 4), loader.Filter("Pattern.BMP", TextureFlags.None));
+        loader.AddFilter("oracle", TextureFlags.Alpha);
+        Assert.Equal((TextureFlags)(1 | 8), loader.Filter("strip.bmp", TextureFlags.None));
+        Assert.Equal((TextureFlags)(1 | 8 | 2), loader.Filter(@"c:\temp\bolt-ORACLE-x\strip.bmp", TextureFlags.None));
         loader.ClearFilters();
-        Assert.Equal(0, loader.Filter("pattern.bmp", 0));
-        Assert.Equal(2, loader.Filter("pattern.bmp", 2));
-        loader.AddFilter("", 6);
-        loader.AddFilter("pat", 1);
-        Assert.Equal(7, loader.Filter("pattern.bmp", 0));
-        Assert.Equal(6, loader.Filter("strip.bmp", 0));
+        Assert.Equal(TextureFlags.None, loader.Filter("pattern.bmp", TextureFlags.None));
+        Assert.Equal((TextureFlags)2, loader.Filter("pattern.bmp", (TextureFlags)2));
+        loader.AddFilter("", (TextureFlags)6);
+        loader.AddFilter("pat", (TextureFlags)1);
+        Assert.Equal((TextureFlags)7, loader.Filter("pattern.bmp", TextureFlags.None));
+        Assert.Equal((TextureFlags)6, loader.Filter("strip.bmp", TextureFlags.None));
     }
 
     [Fact]
@@ -72,8 +72,8 @@ public sealed class TextureLoaderTests : IDisposable
     {
         var a = new World();
         a.Textures.ClearFilters();
-        Assert.Equal(0, a.Textures.Filter("x.bmp", 0));
-        Assert.Equal(1 | 8, new World().Textures.Filter("x.bmp", 0));
+        Assert.Equal(TextureFlags.None, a.Textures.Filter("x.bmp", TextureFlags.None));
+        Assert.Equal((TextureFlags)(1 | 8), new World().Textures.Filter("x.bmp", TextureFlags.None));
     }
 
     // ---------------------------------------------------------------- the cache
@@ -84,25 +84,25 @@ public sealed class TextureLoaderTests : IDisposable
         using var scope = new DeviceScope(out _);
         var loader = new TextureLoader();
         var path = Bmp();
-        var a = loader.Load(path, 1 | 8, powerOfTwo: true);
-        var b = loader.Load(path.ToUpperInvariant(), 1 | 8, powerOfTwo: true);
+        var a = loader.Load(path, (TextureFlags)(1 | 8), powerOfTwo: true);
+        var b = loader.Load(path.ToUpperInvariant(), (TextureFlags)(1 | 8), powerOfTwo: true);
         Assert.NotSame(a, b);
         Assert.Same(a.GetFrame(), b.GetFrame());
         Assert.Equal(1, loader.CachedCount);
-        Assert.Equal("8x8 9", $"{b.Width}x{b.Height} {b.Flags}");
+        Assert.Equal("8x8 9", $"{b.Width}x{b.Height} {(int)b.Flags}");
         Assert.Equal(Path.GetFullPath(path), a.Name);
 
         a.Blend = LayerBlend.Add;                   // settings belong to each texture
         Assert.Equal(LayerBlend.Multiply, b.Blend);
 
-        var other = loader.Load(path, 1 | 8 | 4, powerOfTwo: true);   // other flags: other pixels
+        var other = loader.Load(path, (TextureFlags)(1 | 8 | 4), powerOfTwo: true);   // other flags: other pixels
         Assert.NotSame(a.GetFrame(), other.GetFrame());
         Assert.Equal(2, loader.CachedCount);
 
         var frame = a.GetFrame()!;
         a.Free();
         Assert.False(frame.IsDisposed);             // b still uses the pixels
-        Assert.Same(frame, loader.Load(path, 1 | 8, powerOfTwo: true).GetFrame());
+        Assert.Same(frame, loader.Load(path, (TextureFlags)(1 | 8), powerOfTwo: true).GetFrame());
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class TextureLoaderTests : IDisposable
         using var scope = new DeviceScope(out _);
         var loader = new TextureLoader();
         var path = Bmp();
-        var a = loader.Load(path, 1);
+        var a = loader.Load(path, (TextureFlags)1);
         var frame = a.GetFrame()!;
         var brush = new Brush();
         brush.SetTexture(a);
@@ -120,7 +120,7 @@ public sealed class TextureLoaderTests : IDisposable
         brush.Free();
         Assert.True(frame.IsDisposed);
         Assert.Equal(0, loader.CachedCount);
-        var b = loader.Load(path, 1);
+        var b = loader.Load(path, (TextureFlags)1);
         Assert.NotSame(frame, b.GetFrame());
         Assert.False(b.GetFrame()!.IsDisposed);
     }
@@ -133,12 +133,12 @@ public sealed class TextureLoaderTests : IDisposable
         using var scope = new DeviceScope(out _);
         var loader = new TextureLoader();
         var path = Bmp();
-        var a = loader.LoadAnimated(path, 1, 2, 2, 0, 3)!;
-        var b = loader.LoadAnimated(path, 1, 2, 2, 0, 3)!;
+        var a = loader.LoadAnimated(path, (TextureFlags)1, 2, 2, 0, 3)!;
+        var b = loader.LoadAnimated(path, (TextureFlags)1, 2, 2, 0, 3)!;
         Assert.Same(a.GetFrame(2), b.GetFrame(2));
-        Assert.NotSame(a.GetFrame(0), loader.LoadAnimated(path, 1, 2, 2, 1, 2)!.GetFrame(0));
-        Assert.Same(loader.Load(path, 1).GetFrame(), loader.LoadAnimated(path, 1, 0, 0, 0, 1)!.GetFrame());
-        Assert.Null(loader.LoadAnimated(path, 1, 2, 2, 0, 7));   // 3x2 frames fit
+        Assert.NotSame(a.GetFrame(0), loader.LoadAnimated(path, (TextureFlags)1, 2, 2, 1, 2)!.GetFrame(0));
+        Assert.Same(loader.Load(path, (TextureFlags)1).GetFrame(), loader.LoadAnimated(path, (TextureFlags)1, 0, 0, 0, 1)!.GetFrame());
+        Assert.Null(loader.LoadAnimated(path, (TextureFlags)1, 2, 2, 0, 7));   // 3x2 frames fit
     }
 
     /// <summary>Blitz3D's <c>ActiveTextures</c> counts live frame sets (cachedtexture.cpp <c>active_texs</c>), confirmed
@@ -154,19 +154,19 @@ public sealed class TextureLoaderTests : IDisposable
         Assert.Equal(0, loader.ActiveCount);
         var t1 = loader.Create(16, 16);
         Assert.Equal(1, loader.ActiveCount);
-        var t2 = loader.Create(16, 16, 0, 3);
+        var t2 = loader.Create(16, 16, TextureFlags.None, 3);
         Assert.Equal(2, loader.ActiveCount);
-        var a = loader.Load(path, 9);
-        var b = loader.Load(path, 9);
+        var a = loader.Load(path, (TextureFlags)9);
+        var b = loader.Load(path, (TextureFlags)9);
         Assert.Equal(3, loader.ActiveCount);
-        _ = loader.Load(path, 9 | 2);
+        _ = loader.Load(path, (TextureFlags)(9 | 2));
         Assert.Equal(4, loader.ActiveCount);
-        _ = loader.LoadAnimated(path, 9, 2, 2, 0, 4);
+        _ = loader.LoadAnimated(path, (TextureFlags)9, 2, 2, 0, 4);
         Assert.Equal(5, loader.ActiveCount);
-        _ = loader.LoadAnimated(path, 9, 0, 0, 0, 0);
+        _ = loader.LoadAnimated(path, (TextureFlags)9, 0, 0, 0, 0);
         Assert.Equal(6, loader.ActiveCount);
-        Assert.Throws<FileNotFoundException>(() => loader.Load(Path.Combine(_dir, "nothere.bmp"), 9));
-        Assert.Null(loader.LoadAnimated(path, 9, 2, 2, 0, 7));
+        Assert.Throws<FileNotFoundException>(() => loader.Load(Path.Combine(_dir, "nothere.bmp"), (TextureFlags)9));
+        Assert.Null(loader.LoadAnimated(path, (TextureFlags)9, 2, 2, 0, 7));
         Assert.Equal(6, loader.ActiveCount);
 
         a.Free();
@@ -189,10 +189,21 @@ public sealed class TextureLoaderTests : IDisposable
     }
 
     [Fact]
+    public void Flags_outside_the_named_bits_are_kept()
+    {
+        // CreateTexture/LoadTexture keep the whole int; the Blitz commands cast it to TextureFlags.
+        Assert.Equal(0x10001, (int)WorldTexture.Create(2, 2, (TextureFlags)0x10001).Flags);
+        Assert.Equal(-1, (int)WorldTexture.CreatedFlags((TextureFlags)(-1)));
+        var loader = new TextureLoader();
+        loader.AddFilter("x", (TextureFlags)0x4000);
+        Assert.Equal(0x4000 | 1 | 8, (int)loader.Filter("x.bmp", TextureFlags.None));
+    }
+
+    [Fact]
     public void Create_makes_the_texture_WorldTexture_Create_makes()
     {
-        var t = new TextureLoader().Create(5, 3, WorldTexture.FlagMasked, 2, powerOfTwo: true);
-        Assert.Equal("8x4 7 2 []", $"{t.Width}x{t.Height} {t.Flags} {t.FrameCount} [{t.Name}]");
+        var t = new TextureLoader().Create(5, 3, TextureFlags.Masked, 2, powerOfTwo: true);
+        Assert.Equal("8x4 7 2 []", $"{t.Width}x{t.Height} {(int)t.Flags} {t.FrameCount} [{t.Name}]");
         Assert.Throws<ArgumentOutOfRangeException>(() => new TextureLoader().Create(0, 4));
     }
 
@@ -201,9 +212,9 @@ public sealed class TextureLoaderTests : IDisposable
     {
         using var scope = new DeviceScope(out _);
         var loader = new TextureLoader();
-        Assert.Throws<FileNotFoundException>(() => loader.Load(Path.Combine(_dir, "nothere.bmp"), 1));
+        Assert.Throws<FileNotFoundException>(() => loader.Load(Path.Combine(_dir, "nothere.bmp"), (TextureFlags)1));
         File.WriteAllText(Path.Combine(_dir, "bad.bmp"), "not a picture");
-        Assert.Throws<InvalidDataException>(() => loader.Load(Path.Combine(_dir, "bad.bmp"), 1));
+        Assert.Throws<InvalidDataException>(() => loader.Load(Path.Combine(_dir, "bad.bmp"), (TextureFlags)1));
         Assert.Equal(0, loader.CachedCount);
     }
 
@@ -216,14 +227,14 @@ public sealed class TextureLoaderTests : IDisposable
         var loader = new TextureLoader();
         var path = Bmp();
         var b1 = new Brush();
-        b1.SetTexture(loader.Load(path, 1));
+        b1.SetTexture(loader.Load(path, (TextureFlags)1));
         var b2 = new Brush();
-        b2.SetTexture(loader.Load(path, 1));
+        b2.SetTexture(loader.Load(path, (TextureFlags)1));
         var m = new World().CreateModel();
         var s = m.CreateSurface(b1);
         Assert.Same(s, m.FindSurface(b2));
         var b3 = new Brush();
-        b3.SetTexture(loader.Load(path, 1 | 4));
+        b3.SetTexture(loader.Load(path, (TextureFlags)(1 | 4)));
         Assert.Null(m.FindSurface(b3));
     }
 
@@ -237,11 +248,11 @@ public sealed class TextureLoaderTests : IDisposable
     {
         using var scope = new DeviceScope(out _);
         Color[] four = [new(1, 2, 3, 0), new(4, 5, 6, 0x40), new(0, 0, 0, 0), new(7, 8, 9, 255)];
-        var plain = WorldTexture.Create(2, 2, WorldTexture.FlagColor);
+        var plain = WorldTexture.Create(2, 2, TextureFlags.Color);
         Assert.False(plain.HasAlphaChannel);
         plain.SetPixels(0, four);
         Assert.Equal([new(1, 2, 3, 255), new(4, 5, 6, 255), new(0, 0, 0, 255), new(7, 8, 9, 255)], plain.GetPixels(0));
-        foreach (var flags in new[] { 2, 3, 4 })
+        foreach (var flags in new[] { TextureFlags.Alpha, TextureFlags.Color | TextureFlags.Alpha, TextureFlags.Masked })
         {
             var t = WorldTexture.Create(2, 2, flags);
             Assert.True(t.HasAlphaChannel);
@@ -255,7 +266,7 @@ public sealed class TextureLoaderTests : IDisposable
     public void Pixels_are_per_frame_and_checked()
     {
         using var scope = new DeviceScope(out _);
-        var t = WorldTexture.Create(2, 1, 1, frames: 2);
+        var t = WorldTexture.Create(2, 1, (TextureFlags)1, frames: 2);
         t.SetPixels(1, [new Color(9, 9, 9), new Color(8, 8, 8)]);
         Assert.Equal([new Color(0, 0, 0), new Color(0, 0, 0)], t.GetPixels(0));
         Assert.Equal([new Color(9, 9, 9), new Color(8, 8, 8)], t.GetPixels(1));
@@ -272,8 +283,8 @@ public sealed class TextureLoaderTests : IDisposable
         using var scope = new DeviceScope(out _);
         var loader = new TextureLoader();
         var path = Bmp();
-        var a = loader.Load(path, 1);
-        var b = loader.Load(path, 1);
+        var a = loader.Load(path, (TextureFlags)1);
+        var b = loader.Load(path, (TextureFlags)1);
         var pixels = a.GetPixels(0);
         Assert.Equal(new Color(255, 0, 0), pixels[0]);
         pixels[0] = new Color(1, 2, 3);
@@ -304,7 +315,7 @@ public sealed class TextureLoaderTests : IDisposable
     public void The_empty_texture_has_no_frames_and_no_picture()
     {
         var e = WorldTexture.CreateEmpty();
-        Assert.Equal("0x0 0 [] 0", $"{e.Width}x{e.Height} {e.FrameCount} [{e.Name}] {e.Flags}");
+        Assert.Equal("0x0 0 [] 0", $"{e.Width}x{e.Height} {e.FrameCount} [{e.Name}] {(int)e.Flags}");
         Assert.Null(e.GetFrame());
         var b = new Brush();
         b.SetTexture(e, 0, 1);

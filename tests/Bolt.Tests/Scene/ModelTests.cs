@@ -140,7 +140,8 @@ public class ModelTests
         Assert.Equal(0, s.AddTriangle(0, 1, 2));                                                    // at 0 1 2
         Assert.Equal(1, s.AddTriangle(2, 1, 0));
         Assert.Equal(2, s.AddTriangle(0, 0, 70000));
-        Assert.Equal("0 1 2 2 4464", $"{s.TriangleVertex(0, 0)} {s.TriangleVertex(0, 1)} {s.TriangleVertex(0, 2)} {s.TriangleVertex(1, 0)} {s.TriangleVertex(2, 2)}");
+        // Blitz3D prints 4464 for the last (16-bit indices); its AddTriangle command wraps, the world layer keeps 32 bits.
+        Assert.Equal("0 1 2 2 70000", $"{s.TriangleVertex(0, 0)} {s.TriangleVertex(0, 1)} {s.TriangleVertex(0, 2)} {s.TriangleVertex(1, 0)} {s.TriangleVertex(2, 2)}");
         AssertVertex("C 1.0 2.0 3.0 N 0.0 0.0 0.0 K 255.0 255.0 255.0 1.0 T 0.0 0.0 1.0 0.0 0.0 1.0", s, 0);
         AssertVertex("C -1.5 0.25 7.0 N 0.0 0.0 0.0 K 255.0 255.0 255.0 1.0 T 0.5 0.75 1.0 0.5 0.75 1.0", s, 1);
         AssertVertex("C 0.0 0.0 0.0 N 0.0 0.0 0.0 K 255.0 255.0 255.0 1.0 T 2.0 -3.0 1.0 2.0 -3.0 1.0", s, 2);
@@ -158,6 +159,27 @@ public class ModelTests
         Assert.Equal("3 0", $"{s.VertexCount} {s.TriangleCount}");
         s.Clear();
         Assert.Equal("0 0", $"{s.VertexCount} {s.TriangleCount}");
+    }
+
+    [Fact]
+    public void A_surface_above_65535_vertices_keeps_32_bit_triangle_indices()
+    {
+        var w = new World();
+        var m = w.CreateModel();
+        var s = m.CreateSurface();
+        for (var i = 0; i < 70000; i++) s.AddVertex(i, 0, 0);
+        s.AddTriangle(69997, 69998, 69999);
+        Assert.Equal("69997 69998 69999", $"{s.TriangleVertex(0, 0)} {s.TriangleVertex(0, 1)} {s.TriangleVertex(0, 2)}");
+        Assert.True(s.IsValidTriangle(s.Triangles[0]));
+        s.AddTriangle(-1, 0, 1);                             // a negative index names no vertex: kept, never drawn
+        Assert.Equal(-1, s.TriangleVertex(1, 0));
+        Assert.False(s.IsValidTriangle(s.Triangles[1]));
+
+        var copy = w.CreateModel();                          // AddMesh offsets past 65535 without wrapping
+        copy.CreateSurface().AddVertex(0, 0, 0);
+        MeshOps.AddMesh(m, copy);
+        var added = copy.Surfaces[0];
+        Assert.Equal("69998 69999 70000", $"{added.TriangleVertex(0, 0)} {added.TriangleVertex(0, 1)} {added.TriangleVertex(0, 2)}");
     }
 
     [Theory]
@@ -602,7 +624,7 @@ public class ModelTests
         x = Red(); x.Blend = 0; Assert.NotNull(a.FindSurface(x));             // find blend0 1
         x = Red(); x.Blend = MaterialBlend.Alpha; Assert.NotNull(a.FindSurface(x));             // find blend1 1 (alpha blend of an opaque brush is replace)
         x = Red(); x.Effects = 0; Assert.NotNull(a.FindSurface(x));           // find fx0 1
-        x = Red(); x.Color = new Vector3(255 * (1f / 255), 0, 0.001f * (1f / 255)); Assert.Null(a.FindSurface(x)); // find col 0
+        x = Red(); x.Rgb = new Vector3(255 * (1f / 255), 0, 0.001f * (1f / 255)); Assert.Null(a.FindSurface(x)); // find col 0
 
         var t = WorldTexture.Create(8, 8);
         Brush y1 = Red(), y2 = Red(), y3 = Red();
@@ -623,7 +645,7 @@ public class ModelTests
         var e = w.CreateModel();
         var z = new Brush(new Color(0, 0, 255));
         e.CreateSurface(z);
-        z.SetColor(new Color(1, 2, 3));
+        z.Color = new Color(1, 2, 3);
         Assert.Null(e.FindSurface(z));                       // copybrush 0
         Assert.NotNull(e.FindSurface(new Brush(new Color(0, 0, 255)))); // copybrush2 1
         var red = new Brush(new Color(255, 0, 0));
@@ -634,16 +656,16 @@ public class ModelTests
         Assert.NotNull(e.FindSurface(green));                // paintsurf 1
 
         var got = e.Surfaces[0].GetBrush();
-        got.SetColor(new Color(9, 9, 9));
+        got.Color = new Color(9, 9, 9);
         Assert.NotNull(e.FindSurface(green));
 
         var m = w.CreateModel();
         var b = new Brush(new Color(10, 20, 30));
         m.Paint(b);
-        b.SetColor(new Color(1, 1, 1));
-        Assert.Equal(new Vector3(10, 20, 30) * (1f / 255), m.Color);
-        m.SetColor(new Color(255, 0, 0));
-        Assert.Equal(new Vector3(1, 0, 0), m.GetBrush().Color);
+        b.Color = new Color(1, 1, 1);
+        Assert.Equal(new Vector3(10, 20, 30) * (1f / 255), m.Rgb);
+        m.Color = new Color(255, 0, 0);
+        Assert.Equal(new Vector3(1, 0, 0), m.GetBrush().Rgb);
     }
 
     // ---------------------------------------------------------------- copies
@@ -710,12 +732,12 @@ public class ModelTests
     {
         var w = new World();
         var m = w.CreateModel();
-        m.SetColor(new Color(255, 0, 0));
+        m.Color = new Color(255, 0, 0);
         m.Alpha = 0.5f;
         m.AutoFade(10, 20);
         var cp = m.Copy();
-        cp.SetColor(new Color(0, 255, 0));
-        Assert.Equal(new Vector3(1, 0, 0), m.Color);
+        cp.Color = new Color(0, 255, 0);
+        Assert.Equal(new Vector3(1, 0, 0), m.Rgb);
         Assert.Equal(0.5f, cp.Alpha);
         Assert.True(cp.HasAutoFade);
         Assert.Equal((10f, 20f), (cp.AutoFadeNear, cp.AutoFadeFar));
@@ -968,21 +990,21 @@ public class ModelTests
     public void CreateTexture_rejects_empty_sizes_and_frames()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => WorldTexture.Create(0, 0));   // a runtime error in Blitz3D
-        Assert.Throws<ArgumentOutOfRangeException>(() => WorldTexture.Create(4, 4, 0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => WorldTexture.Create(4, 4, TextureFlags.None, 0));
     }
 
     [Fact]
     public void Texture_flags_and_defaults()
     {
-        Assert.Equal(1 | 8, WorldTexture.FileFlags(0));
-        Assert.Equal(1 | 2 | 4 | 8, WorldTexture.FileFlags(4));
-        Assert.Equal(7, WorldTexture.CreatedFlags(4));
-        Assert.Equal(2, WorldTexture.CreatedFlags(2));
-        var t = WorldTexture.Create(4, 4, 4, 3);
-        Assert.Equal(7, t.Flags);
+        Assert.Equal((TextureFlags)(1 | 8), WorldTexture.FileFlags(0));
+        Assert.Equal((TextureFlags)(1 | 2 | 4 | 8), WorldTexture.FileFlags((TextureFlags)4));
+        Assert.Equal((TextureFlags)7, WorldTexture.CreatedFlags((TextureFlags)4));
+        Assert.Equal((TextureFlags)2, WorldTexture.CreatedFlags((TextureFlags)2));
+        var t = WorldTexture.Create(4, 4, (TextureFlags)4, 3);
+        Assert.Equal((TextureFlags)7, t.Flags);
         Assert.Equal(3, t.FrameCount);
         Assert.False(t.IsTransparent);
-        Assert.True(WorldTexture.Create(4, 4, 2).IsTransparent);
+        Assert.True(WorldTexture.Create(4, 4, (TextureFlags)2).IsTransparent);
         Assert.Equal(LayerBlend.Multiply, t.Blend);
         Assert.Equal(0, t.CoordSet);
         Assert.Equal(Vector2.One, t.Scale);
@@ -1029,7 +1051,7 @@ public class ModelTests
     {
         // t=LoadTexture("tex100x60.bmp",flags) : ReadPixelFast at the points
         var p = ProbeImage();
-        WorldTexture.ApplyAlphaRules(p, WorldTexture.FileFlags(flags), fileHasAlpha: false);
+        WorldTexture.ApplyAlphaRules(p, WorldTexture.FileFlags((TextureFlags)flags), fileHasAlpha: false);
         Assert.Equal(printed, Sample(WorldTexture.Stretch(p, 100, 0, 0, 100, 60, 128, 64), 128));
     }
 
@@ -1045,7 +1067,7 @@ public class ModelTests
         for (var y = 0; y < 60; y++)
             for (var x = 0; x < 100; x++)
                 p[y * 100 + x] = new Color((byte)(x * 2), (byte)(y * 4), (byte)(x + y), (byte)(x * 2));
-        WorldTexture.ApplyAlphaRules(p, WorldTexture.FileFlags(flags), fileHasAlpha: true);
+        WorldTexture.ApplyAlphaRules(p, WorldTexture.FileFlags((TextureFlags)flags), fileHasAlpha: true);
         Assert.Equal(printed, Sample(WorldTexture.Stretch(p, 100, 0, 0, 100, 60, 128, 64), 128));
     }
 
@@ -1053,7 +1075,7 @@ public class ModelTests
     public void Alpha_without_colour_flag_whitens()
     {
         Span<Color> p = [new Color(30, 60, 91)];
-        WorldTexture.ApplyAlphaRules(p, WorldTexture.FlagAlpha, fileHasAlpha: false);
+        WorldTexture.ApplyAlphaRules(p, TextureFlags.Alpha, fileHasAlpha: false);
         Assert.Equal(new Color(255, 255, 255, 60), p[0]);
     }
 
@@ -1110,12 +1132,12 @@ public class WorldTextureDeviceTests : IDisposable
     {
         using var scope = new DeviceScope(out _);
         var path = ProbeBmp();
-        var t = WorldTexture.Load(path, 2, powerOfTwo: true);
-        Assert.Equal("128x64 11", $"{t.Width}x{t.Height} {t.Flags}");
+        var t = WorldTexture.Load(path, (TextureFlags)2, powerOfTwo: true);
+        Assert.Equal("128x64 11", $"{t.Width}x{t.Height} {(int)t.Flags}");
         Assert.Equal(Path.GetFullPath(path), t.Name);
         Assert.Equal("0,0=00000000 5,5=00000000 127,63=C5C6EC9E 64,32=64647850 13,40=4714942F",
             ModelTests.Sample(t.GetFrame()!.ReadPixels(), 128));
-        var real = WorldTexture.Load(path, 1);
+        var real = WorldTexture.Load(path, (TextureFlags)1);
         Assert.Equal("100x60", $"{real.Width}x{real.Height}");
         Assert.Equal(new Color(198, 236, 158), real.GetFrame()!.ReadPixels()[59 * 100 + 99]);
         Assert.Throws<FileNotFoundException>(() => WorldTexture.Load(Path.Combine(_dir, "nothere.bmp")));
@@ -1126,7 +1148,7 @@ public class WorldTextureDeviceTests : IDisposable
     {
         using var scope = new DeviceScope(out _);
         var path = StripBmp();
-        var a = WorldTexture.LoadAnimated(path, 1, 24, 20, 0, 5, powerOfTwo: true)!;
+        var a = WorldTexture.LoadAnimated(path, (TextureFlags)1, 24, 20, 0, 5, powerOfTwo: true)!;
         Assert.Equal("32x32 5", $"{a.Width}x{a.Height} {a.FrameCount}");
         string[] printed =
         [
@@ -1139,13 +1161,13 @@ public class WorldTextureDeviceTests : IDisposable
         for (var f = 0; f < 5; f++) Assert.Equal(printed[f], Sample(a, f));
         Assert.Null(a.GetFrame(5));
 
-        a = WorldTexture.LoadAnimated(path, 1, 24, 20, 2, 3, powerOfTwo: true)!;
+        a = WorldTexture.LoadAnimated(path, (TextureFlags)1, 24, 20, 2, 3, powerOfTwo: true)!;
         Assert.Equal(printed[2], Sample(a, 0));   // animF2
         Assert.Equal(printed[4], Sample(a, 2));   // animF2b
-        Assert.Null(WorldTexture.LoadAnimated(path, 1, 24, 20, 2, 5, powerOfTwo: true));   // animbad 0
-        a = WorldTexture.LoadAnimated(path, 1, 30, 20, 0, 3, powerOfTwo: true)!;
+        Assert.Null(WorldTexture.LoadAnimated(path, (TextureFlags)1, 24, 20, 2, 5, powerOfTwo: true));   // animbad 0
+        a = WorldTexture.LoadAnimated(path, (TextureFlags)1, 30, 20, 0, 3, powerOfTwo: true)!;
         Assert.Equal("0,0=FF780014 31,31=FFA01D27 16,16=FF780F1E 0,31=FF780027 31,0=FFA01D14", Sample(a, 2));   // anim30b2
-        a = WorldTexture.LoadAnimated(path, 1, 24, 20, 0, 0, powerOfTwo: true)!;
+        a = WorldTexture.LoadAnimated(path, (TextureFlags)1, 24, 20, 0, 0, powerOfTwo: true)!;
         Assert.Equal("128x64 1", $"{a.Width}x{a.Height} {a.FrameCount}");   // anim0: the whole file
 
         static string Sample(WorldTexture t, int frame)
@@ -1160,7 +1182,7 @@ public class WorldTextureDeviceTests : IDisposable
     public void CreateTexture_frames_are_opaque_black()
     {
         using var scope = new DeviceScope(out _);
-        var t = WorldTexture.Create(4, 4, 2, 2);
+        var t = WorldTexture.Create(4, 4, (TextureFlags)2, 2);
         Assert.All(t.GetFrame(1)!.ReadPixels(), p => Assert.Equal(new Color(0, 0, 0, 255), p));   // cpxa FF000000
     }
 
