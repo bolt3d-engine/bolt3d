@@ -16,9 +16,11 @@ namespace Bolt.Scene.Loading;
 /// <para><b>Axes.</b> Quake (x, y, z) becomes Blitz3D (y, z, x), no sign change, for positions (md2rep.cpp swaps the
 /// vertex bytes, the frame scale and the translate) and for the normals table (<see cref="Md2Normals"/>). A position is
 /// <c>byte * scale + translate</c> in single precision.</para>
-/// <para><b>Storage.</b> Frames stay compressed as Blitz3D keeps them (4 bytes per render vertex and frame: x, y, z in
-/// Blitz3D axis order, then the normal index) and are decoded on request: <see cref="Position"/>, <see cref="Normal"/>,
-/// <see cref="DecodeFrame"/>. That keeps memory at a quarter of decoded arrays, whatever a hostile file claims.</para>
+/// <para><b>Storage.</b> Blitz3D expands every frame to one 4-byte entry per render vertex. This keeps each frame's raw
+/// vertex bytes as the file has them (x, y, z in Quake order, then the normal index) plus one table mapping each render
+/// vertex to its raw vertex, and decodes on request: <see cref="Position"/>, <see cref="Normal"/>,
+/// <see cref="DecodeFrame"/>. Memory and the work of reading are then proportional to the file, whatever a hostile file
+/// makes of its render vertices (one raw vertex with 65,536 st indices over many tiny frames).</para>
 /// <para><b>What Blitz3D ignores, and so does this:</b> the skin names, the GL command list, the frame names, the
 /// header fields numSkins, numGlCommands and the end offset. It has no limit on frames or vertices beyond its 16-bit
 /// triangle indices. It checks only the magic and version 8, and reads frames one after another assuming
@@ -34,17 +36,18 @@ internal sealed class Md2Data
     const int HeaderSize = 68;
     const int FrameHeaderSize = 40;
     const int MagicIdp2 = 0x32504449; // "IDP2" as little-endian bytes
-    const long MaxFrameBytes = 1L << 30;
 
     readonly Frame[] frames;
     readonly int[] triangles;
     readonly Vector2[] texCoords;
+    readonly int[] rawOf;
 
-    Md2Data(Frame[] frames, int[] triangles, Vector2[] texCoords, Vector3 boundsMin, Vector3 boundsMax)
+    Md2Data(Frame[] frames, int[] triangles, Vector2[] texCoords, int[] rawOf, Vector3 boundsMin, Vector3 boundsMax)
     {
         this.frames = frames;
         this.triangles = triangles;
         this.texCoords = texCoords;
+        this.rawOf = rawOf;
         BoundsMin = boundsMin;
         BoundsMax = boundsMax;
     }
@@ -70,40 +73,53 @@ internal sealed class Md2Data
     public Vector3 BoundsMax { get; }
 
     /// <summary>Render vertex <paramref name="vertex"/> of frame <paramref name="frame"/>, in Blitz3D axes.</summary>
-    public Vector3 Position(int frame, int vertex)
-    {
-        var f = frames[frame];
-        return Decode(f, vertex * 4);
-    }
+    public Vector3 Position(int frame, int vertex) => Decode(FrameAt(frame), RawAt(vertex) * 4);
 
     /// <summary>The unit normal of that vertex, from the table, in Blitz3D axes.</summary>
-    public Vector3 Normal(int frame, int vertex) => Md2Normals.Get(frames[frame].Verts[vertex * 4 + 3]);
+    public Vector3 Normal(int frame, int vertex) => Md2Normals.Get(FrameAt(frame).Verts[RawAt(vertex) * 4 + 3]);
 
     /// <summary>Fills <paramref name="positions"/> and <paramref name="normals"/> (each at least <see cref="VertexCount"/> long).</summary>
     public void DecodeFrame(int frame, Span<Vector3> positions, Span<Vector3> normals)
     {
-        var f = frames[frame];
+        var f = FrameAt(frame);
         var count = VertexCount;
         if (positions.Length < count || normals.Length < count)
             throw new ArgumentException("spans shorter than VertexCount");
         for (var v = 0; v < count; v++)
         {
-            positions[v] = Decode(f, v * 4);
-            normals[v] = Md2Normals.Get(f.Verts[v * 4 + 3]);
+            var at = rawOf[v] * 4;
+            positions[v] = Decode(f, at);
+            normals[v] = Md2Normals.Get(f.Verts[at + 3]);
         }
     }
 
+    Frame FrameAt(int frame)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(frame);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(frame, frames.Length);
+        return frames[frame];
+    }
+
+    int RawAt(int vertex)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(vertex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(vertex, rawOf.Length);
+        return rawOf[vertex];
+    }
+
+    // raw bytes are Quake (x, y, z); Blitz3D (x, y, z) = Quake (y, z, x), as md2rep.cpp's v->x=mv.y, v->y=mv.z, v->z=mv.x
     static Vector3 Decode(Frame f, int at) => new(
-        f.Verts[at] * f.Scale.X + f.Trans.X,
-        f.Verts[at + 1] * f.Scale.Y + f.Trans.Y,
-        f.Verts[at + 2] * f.Scale.Z + f.Trans.Z);
+        f.Verts[at + 1] * f.Scale.X + f.Trans.X,
+        f.Verts[at + 2] * f.Scale.Y + f.Trans.Y,
+        f.Verts[at] * f.Scale.Z + f.Trans.Z);
 
     /// <summary>Reads <paramref name="path"/>; null when it cannot be read or is not a usable MD2 file.</summary>
     public static Md2Data? Load(string path)
     {
         byte[] bytes;
         try { bytes = File.ReadAllBytes(path); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException
+                                      or OutOfMemoryException)
         {
             return null;
         }
@@ -166,12 +182,16 @@ internal sealed class Md2Data
         }
 
         var vertexCount = pairs.Count;
-        if ((long)vertexCount * 4 * numFrames > MaxFrameBytes)
-            return null;
-
         var uvs = new Vector2[vertexCount];
+        var rawOf = new int[vertexCount];
+        // the raw vertices the render vertices use, each once, in order of first use
+        var used = new List<int>();
+        var seen = new HashSet<int>();
         for (var i = 0; i < vertexCount; i++)
         {
+            rawOf[i] = pairs[i].vertex;
+            if (seen.Add(pairs[i].vertex))
+                used.Add(pairs[i].vertex);
             var st = data[(offTex + pairs[i].st * 4)..];
             uvs[i] = new Vector2(
                 BinaryPrimitives.ReadInt16LittleEndian(st) / (float)skinWidth,
@@ -187,19 +207,15 @@ internal sealed class Md2Data
             // Quake (x, y, z) -> Blitz3D (y, z, x), also for scale and translate
             var scale = new Vector3(Float(f, 1), Float(f, 2), Float(f, 0));
             var trans = new Vector3(Float(f, 4), Float(f, 5), Float(f, 3));
-            var raw = f[FrameHeaderSize..];
-            var verts = new byte[vertexCount * 4];
+            // frames are stepped by frameSize >= 40 + 4 * numVertices: together these copies are no longer than the file
+            var verts = f.Slice(FrameHeaderSize, 4 * numVertices).ToArray();
             var frame = new Frame(scale, trans, verts);
-            for (var v = 0; v < vertexCount; v++)
+            // the box and the normal check over the raw vertices in use: the same positions as all render vertices
+            foreach (var r in used)
             {
-                var m = raw[(pairs[v].vertex * 4)..];
-                if (m[3] >= Md2Normals.Count)
+                if (verts[r * 4 + 3] >= Md2Normals.Count)
                     return null;
-                verts[v * 4] = m[1];
-                verts[v * 4 + 1] = m[2];
-                verts[v * 4 + 2] = m[0];
-                verts[v * 4 + 3] = m[3];
-                var p = Decode(frame, v * 4);
+                var p = Decode(frame, r * 4);
                 min = Vector3.Min(min, p);
                 max = Vector3.Max(max, p);
             }
@@ -207,7 +223,7 @@ internal sealed class Md2Data
         }
         if (vertexCount == 0 || numFrames == 0)
             min = max = Vector3.Zero;
-        return new Md2Data(frames, tris, uvs, min, max);
+        return new Md2Data(frames, tris, uvs, rawOf, min, max);
     }
 
     static int Int(ReadOnlySpan<byte> data, int index) => BinaryPrimitives.ReadInt32LittleEndian(data[(index * 4)..]);

@@ -69,6 +69,15 @@ public sealed class Md2CorpusFactAttribute : FactAttribute
     }
 }
 
+public sealed class Md2DragonFactAttribute : FactAttribute
+{
+    public Md2DragonFactAttribute()
+    {
+        if (!Md2DataTests.CorpusFiles().Any(f => Path.GetFileName(f) == "dragon.md2"))
+            Skip = "dragon.md2 is not in the Blitz3D corpus (BOLT_CORPUS_DIR or %LOCALAPPDATA%/Bolt/corpus)";
+    }
+}
+
 public sealed class Md2DataTests
 {
     static Md2Data Parse(Md2Builder b) => Md2Data.Parse(b.Build()) ?? throw new Xunit.Sdk.XunitException("Parse returned null");
@@ -241,6 +250,86 @@ public sealed class Md2DataTests
     }
 
     [Fact]
+    public void A_normal_index_of_162_used_only_in_a_later_frame_gives_null()
+    {
+        var b = new Md2Builder();
+        b.Frames.Add((Vector3.One, Vector3.Zero, [(1, 2, 3, 0), (4, 5, 6, 1), (7, 8, 9, 162)]));
+        Assert.Null(Md2Data.Parse(b.Build()));
+        b.Frames[2] = (Vector3.One, Vector3.Zero, [(1, 2, 3, 0), (4, 5, 6, 1), (7, 8, 9, 161)]);
+        Assert.Equal(3, Md2Data.Parse(b.Build())?.FrameCount);
+    }
+
+    /// <summary>Corners 0..n-1 as (vertex, st): the first 65536 on raw vertex 0 with st = corner, the rest on raw vertex 1.</summary>
+    static Md2Builder ManyRenderVertices(int distinct)
+    {
+        var b = new Md2Builder { NumVertices = 2, Uvs = [], Tris = [] };
+        for (var i = 0; i < 65536; i++)
+            b.Uvs.Add(((short)(i % 64), (short)(i / 64 % 32)));
+        var corners = new List<(ushort v, ushort st)>();
+        for (var c = 0; c < distinct; c++)
+            corners.Add(c < 65536 ? ((ushort)0, (ushort)c) : ((ushort)1, (ushort)(c - 65536)));
+        while (corners.Count % 3 != 0)
+            corners.Add(corners[0]);
+        for (var k = 0; k < corners.Count; k += 3)
+            b.Tris.Add((corners[k].v, corners[k + 1].v, corners[k + 2].v, corners[k].st, corners[k + 1].st, corners[k + 2].st));
+        b.Frames = [(Vector3.One, Vector3.Zero, [(1, 2, 3, 0), (4, 5, 6, 1)])];
+        return b;
+    }
+
+    [Fact]
+    public void Exactly_65536_render_vertices_load_and_65537_give_null()
+    {
+        Assert.Equal(65536, Md2Data.Parse(ManyRenderVertices(65536).Build())?.VertexCount);
+        Assert.Null(Md2Data.Parse(ManyRenderVertices(65537).Build()));
+    }
+
+    [Fact]
+    public void Many_render_vertices_on_one_raw_vertex_over_many_frames_stay_proportional_to_the_file()
+    {
+        // one raw vertex, 65535 distinct st indices, 6000 frames of 44 bytes: a file under 1 MB whose frames,
+        // expanded per render vertex, would be 65535 * 4 * 6000 bytes (1.5 GB)
+        var b = new Md2Builder { NumVertices = 1, Uvs = [], Tris = [] };
+        for (var i = 0; i < 65535; i++)
+            b.Uvs.Add(((short)(i % 64), 0));
+        for (var k = 0; k < 65535; k += 3)
+            b.Tris.Add((0, 0, 0, (ushort)k, (ushort)(k + 1), (ushort)(k + 2)));
+        b.Frames = [];
+        for (var f = 0; f < 6000; f++)
+            b.Frames.Add((Vector3.One, new Vector3(f, 0, 0), [(1, 2, 3, 4)]));
+        var bytes = b.Build();
+        Assert.True(bytes.Length < 1_000_000);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var d = Md2Data.Parse(bytes);
+        watch.Stop();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.NotNull(d);
+        Assert.Equal(65535, d.VertexCount);
+        Assert.Equal(6000, d.FrameCount);
+        Assert.True(allocated < 16_000_000, $"allocated {allocated} bytes");
+        Assert.True(watch.ElapsedMilliseconds < 2000, $"took {watch.ElapsedMilliseconds} ms");
+        // Quake (1,2,3) + (5999,0,0) -> Blitz (2, 3, 6000)
+        Assert.Equal(new Vector3(2f, 3f, 6000f), d.Position(5999, 65534));
+        Assert.Equal(d.Normal(0, 0), d.Normal(5999, 65534));
+    }
+
+    [Fact]
+    public void Accessors_out_of_range_throw_argument_exceptions()
+    {
+        var d = Parse(new Md2Builder());
+        Assert.Throws<ArgumentOutOfRangeException>(() => d.Position(2, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => d.Position(-1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => d.Position(0, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => d.Position(0, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => d.Normal(2, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => d.Normal(0, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => d.Normal(0, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => d.DecodeFrame(2, new Vector3[3], new Vector3[3]));
+        Assert.Throws<ArgumentException>(() => d.DecodeFrame(0, new Vector3[2], new Vector3[3]));
+        Assert.Throws<ArgumentException>(() => d.DecodeFrame(0, new Vector3[3], new Vector3[2]));
+    }
+
+    [Fact]
     public void Every_truncation_gives_null_and_never_throws()
     {
         var full = new Md2Builder().Build();
@@ -295,7 +384,7 @@ public sealed class Md2DataTests
             : [];
     }
 
-    [Md2CorpusFact]
+    [Md2DragonFact]
     public void The_dragon_matches_its_header_and_is_plausible()
     {
         var source = CorpusFiles().Single(f => Path.GetFileName(f) == "dragon.md2");
