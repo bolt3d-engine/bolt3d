@@ -1195,6 +1195,34 @@ public class EntityTests
         Assert.Equal("x", log[^1]);
     }
 
+    sealed class Thrower : Entity
+    {
+        public Thrower(Bolt.World.World w) : base(w) { }
+
+        Thrower(Thrower source) : base(source) { }
+
+        private protected override Entity Clone() => new Thrower(this);
+
+        private protected override void OnFreed() => throw new InvalidOperationException("release failed");
+    }
+
+    [Fact]
+    public void A_throwing_release_does_not_stop_the_rest_of_the_free()
+    {
+        var w = new Bolt.World.World();
+        var log = new List<string>();
+        var root = new Probe(w, log, "root");
+        root.AttachTo(null);
+        var bad = new Thrower(w);
+        bad.AttachTo(root);
+        new Probe(w, log, "after").AttachTo(root);
+
+        Assert.Throws<InvalidOperationException>(() => root.Free());
+        Assert.Equal(["after", "root"], log);
+        Assert.True(root.IsFreed && bad.IsFreed);
+        Assert.Empty(w.Entities);
+    }
+
     [Fact]
     public void A_failing_constructor_registers_nothing()
     {

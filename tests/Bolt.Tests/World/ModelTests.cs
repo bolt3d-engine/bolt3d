@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Numerics;
 using Bolt.World;
 
@@ -203,7 +203,7 @@ public class ModelTests
             ("SetNormal", () => s.SetNormal(0, 0, 1, 0)),
             ("SetColor", () => s.SetColor(0, 1, 2, 3)),
             ("SetTexCoords", () => s.SetTexCoords(0, 1, 1)),
-            ("Brush", () => s.Brush = new Brush(1, 2, 3)),
+            ("Paint", () => s.Paint(new Brush(1, 2, 3))),
             ("UpdateNormals", () => MeshOps.UpdateNormals(m)),
             ("Scale", () => MeshOps.Scale(m, 2, 2, 2)),
             ("Flip", () => MeshOps.Flip(m)),
@@ -630,10 +630,10 @@ public class ModelTests
         MeshOps.Paint(e, red);
         Assert.NotNull(e.FindSurface(red));                  // paintmesh 1
         var green = new Brush(0, 255, 0);
-        e.Surfaces[0].Brush = green;
+        e.Surfaces[0].Paint(green);
         Assert.NotNull(e.FindSurface(green));                // paintsurf 1
 
-        var got = e.Surfaces[0].Brush;
+        var got = e.Surfaces[0].GetBrush();
         got.SetColor(9, 9, 9);
         Assert.NotNull(e.FindSurface(green));
 
@@ -643,7 +643,7 @@ public class ModelTests
         b.SetColor(1, 1, 1);
         Assert.Equal(new Vector3(10, 20, 30) * (1f / 255), m.Color);
         m.SetColor(255, 0, 0);
-        Assert.Equal(new Vector3(1, 0, 0), m.Brush.Color);
+        Assert.Equal(new Vector3(1, 0, 0), m.GetBrush().Color);
     }
 
     // ---------------------------------------------------------------- copies
@@ -832,6 +832,115 @@ public class ModelTests
         Assert.Equal("1 0 1 0", string.Join(' ', results));
     }
 
+    // ---------------------------------------------------------------- NaN cases (x87 comparisons)
+
+    /// <summary>Quad (-1,0,-1),(-1,0,1),(1,0,1),(1,0,-1), triangles 0,1,2 / 0,2,3, no normals set.</summary>
+    static Model FlatQuad(Bolt.World.World w)
+    {
+        var m = w.CreateModel();
+        var s = m.CreateSurface();
+        s.AddVertex(-1, 0, -1); s.AddVertex(-1, 0, 1); s.AddVertex(1, 0, 1); s.AddVertex(1, 0, -1);
+        s.AddTriangle(0, 1, 2); s.AddTriangle(0, 2, 3);
+        return m;
+    }
+
+    static string Colours(Surface s) =>
+        string.Join(' ', Enumerable.Range(0, s.VertexCount).Select(i => $"{s.GetRed(i)},{s.GetGreen(i)},{s.GetBlue(i)},{s.GetAlpha(i).ToString("0.000000", CultureInfo.InvariantCulture)}"));
+
+    /// <summary>LightMesh with a range skips a vertex whose normal is (0,0,0): normalising gives NaN and the
+    /// binary's x87 <c>dp&lt;=0</c> is true for NaN. Without a range every vertex is lit.</summary>
+    [Fact]
+    public void LightMesh_skips_vertices_without_a_normal()
+    {
+        var w = new Bolt.World.World();
+        var q = FlatQuad(w);
+        var s = q.Surfaces[0];
+        for (var i = 0; i < 4; i++) s.SetColor(i, 10, 20, 30, 0.5f);
+        MeshOps.LightMesh(q, 100, 50, 25, 10, 0, 5, 0);
+        Assert.Equal("10,20,30,0.498039 10,20,30,0.498039 10,20,30,0.498039 10,20,30,0.498039", Colours(s));   // range
+        MeshOps.LightMesh(q, 100, 50, 25);
+        Assert.Equal("110,70,55,1.000000 110,70,55,1.000000 110,70,55,1.000000 110,70,55,1.000000", Colours(s)); // norange
+
+        q = FlatQuad(w);
+        s = q.Surfaces[0];
+        for (var i = 0; i < 4; i++) s.SetColor(i, 10, 20, 30, 0.5f);
+        s.SetNormal(0, 0, 1, 0);
+        MeshOps.LightMesh(q, 100, 50, 25, 10, 0, 5, 0);
+        Assert.Equal("195,112,76,1.000000 10,20,30,0.498039 10,20,30,0.498039 10,20,30,0.498039", Colours(s));  // one
+    }
+
+    static string CoordsAndDims(Model m)
+    {
+        var s = m.Surfaces[0];
+        string F(float v) => float.IsNaN(v) ? "NaN" : v.ToString("0.0###", CultureInfo.InvariantCulture);
+        return string.Join(' ', Enumerable.Range(0, s.VertexCount).Select(i =>
+        {
+            var c = s.GetCoords(i);
+            return $"{F(c.X)},{F(c.Y)},{F(c.Z)}";
+        })) + $" WHD {F(MeshOps.Width(m))} {F(MeshOps.Height(m))} {F(MeshOps.Depth(m))}";
+    }
+
+    /// <summary>FitMesh on a flat mesh: a 0/0 scale is NaN; with uniform the binary's x87 comparisons pick the
+    /// NaN as the smallest scale; the mesh box takes NaN coordinates (printed as NaN).</summary>
+    [Fact]
+    public void FitMesh_on_a_flat_mesh()
+    {
+        var w = new Bolt.World.World();
+        var q = FlatQuad(w);
+        MeshOps.Fit(q, 0, 0, 0, 4, 4, 4, uniform: true);
+        Assert.Equal("0.0,2.0,0.0 0.0,2.0,4.0 4.0,2.0,4.0 4.0,2.0,0.0 WHD 4.0 0.0 4.0", CoordsAndDims(q));              // fitu
+        q = FlatQuad(w);
+        MeshOps.Fit(q, 0, 0, 0, 4, 4, 4);
+        Assert.Equal("0.0,NaN,0.0 0.0,NaN,4.0 4.0,NaN,4.0 4.0,NaN,0.0 WHD 4.0 NaN 4.0", CoordsAndDims(q));              // fit
+        q = FlatQuad(w);
+        MeshOps.Fit(q, 1, 2, 3, 4, 0, 4, uniform: true);
+        Assert.Equal("NaN,NaN,NaN NaN,NaN,NaN NaN,NaN,NaN NaN,NaN,NaN WHD NaN NaN NaN", CoordsAndDims(q));              // fitu0
+        q = FlatQuad(w);
+        MeshOps.Fit(q, 1, 2, 3, 4, 0, 4);
+        Assert.Equal("1.0,NaN,3.0 1.0,NaN,7.0 5.0,NaN,7.0 5.0,NaN,3.0 WHD 4.0 NaN 4.0", CoordsAndDims(q));              // fit0
+        q = FlatQuad(w);
+        MeshOps.Scale(q, 1, 0, 1);
+        MeshOps.Rotate(q, 0, 0, 0);
+        MeshOps.Fit(q, 0, 0, 0, 2, 2, 2, uniform: true);
+        Assert.Equal("0.0,1.0,0.0 0.0,1.0,2.0 2.0,1.0,2.0 2.0,1.0,0.0 WHD 2.0 0.0 2.0", CoordsAndDims(q));              // fitu2
+    }
+
+    // ---------------------------------------------------------------- lifetime and caching
+
+    [Fact]
+    public void MeshesIntersect_reuses_the_collider_until_the_geometry_changes()
+    {
+        var w = new Bolt.World.World();
+        var a = Cube24(w);
+        var b = Cube24(w);
+        b.SetPosition(1.5f, 0, 0);
+        Assert.True(MeshOps.MeshesIntersect(a, b));
+        Assert.Equal((1, 1), (a.Mesh.CollidersBuilt, b.Mesh.CollidersBuilt));
+        b.SetPosition(3, 0, 0);                    // moving the entity is not a mesh edit
+        Assert.False(MeshOps.MeshesIntersect(a, b));
+        Assert.Equal((1, 1), (a.Mesh.CollidersBuilt, b.Mesh.CollidersBuilt));
+        a.Surfaces[0].SetColor(0, 1, 2, 3);        // nor is a colour
+        MeshOps.MeshesIntersect(a, b);
+        Assert.Equal(1, a.Mesh.CollidersBuilt);
+        MeshOps.Scale(a, 2, 1, 1);                 // a geometry edit rebuilds
+        Assert.True(MeshOps.MeshesIntersect(a, b));
+        Assert.Equal((2, 1), (a.Mesh.CollidersBuilt, b.Mesh.CollidersBuilt));
+    }
+
+    [Fact]
+    public void A_freed_model_drops_its_mesh_and_brush()
+    {
+        var m = new Bolt.World.World().CreateModel();
+        Tri(m);
+        m.Free();
+        Assert.True(m.IsFreed);
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        Assert.Null(typeof(Model).GetField("_mesh", Private)!.GetValue(m));
+        Assert.Null(typeof(Model).GetField("_brush", Private)!.GetValue(m));
+        Assert.Throws<ObjectDisposedException>(() => m.Surfaces);
+        Assert.Throws<ObjectDisposedException>(() => m.GetBrush());
+        Assert.Throws<ObjectDisposedException>(() => m.Color);
+    }
     // ---------------------------------------------------------------- textures (no device)
 
     [Theory]
@@ -1066,7 +1175,8 @@ public class WorldTextureDeviceTests : IDisposable
         var frame = t.GetFrame()!;
         var b = new Brush();
         b.SetTexture(t);
-        t.Release();
+        t.Free();
+        Assert.True(t.IsFreed);
         Assert.False(t.IsReleased);
         Assert.Same(t, b.GetTexture(0));
         Assert.Equal("64x32", $"{b.GetTexture(0)!.Width}x{b.GetTexture(0)!.Height}");
@@ -1086,7 +1196,7 @@ public class WorldTextureDeviceTests : IDisposable
         Assert.True(t.IsReleased);
         Assert.True(s.IsFreed);
         Assert.Contains(fake.Calls, c => c.StartsWith("DestroyTexture"));
-        Assert.Throws<ObjectDisposedException>(() => t.AddReference());
+        Assert.Throws<ObjectDisposedException>(() => t.Share());
         Assert.Throws<ObjectDisposedException>(() => new Brush().SetTexture(t));
     }
 
@@ -1100,12 +1210,60 @@ public class WorldTextureDeviceTests : IDisposable
         b.SetTexture(t);
         var s = m.CreateSurface(b);
         b.Free();
-        t.Release();
-        var copy = s.Brush;           // GetSurfaceBrush
+        t.Free();
+        var copy = s.GetBrush();      // GetSurfaceBrush
         m.Free();
         Assert.False(t.IsReleased);
         Assert.Same(t, copy.GetTexture());
         copy.Free();
         Assert.True(t.IsReleased);
+    }
+
+    /// <summary>FreeTexture is once per handle: a second Free of the same handle does nothing, so a brush, a
+    /// surface brush and an entity holding the texture keep it until they go.</summary>
+    [Fact]
+    public void Freeing_a_handle_twice_does_not_take_the_holders_references()
+    {
+        using var scope = new DeviceScope(out _);
+        var t = WorldTexture.Create(16, 16);
+        var frame = t.GetFrame()!;
+        var b = new Brush();
+        b.SetTexture(t);
+        var m = new Bolt.World.World().CreateModel();
+        m.CreateSurface(b);
+        m.SetTexture(t);
+        t.Free();
+        t.Free();
+        Assert.True(t.IsFreed);
+        Assert.False(t.IsReleased);
+        Assert.Equal(1, b.LayerCount);
+        Assert.Same(frame, t.GetFrame());
+        b.Free();
+        Assert.False(frame.IsDisposed);     // surface brush and entity brush still hold it
+        Assert.Equal(1, m.Surfaces[0].BrushState.LayerCount);
+        m.Free();                           // entity brush and surface brush released, no exception
+        Assert.True(frame.IsDisposed);
+        Assert.True(t.IsReleased);
+        t.Free();                           // still nothing
+    }
+
+    /// <summary>GetBrushTexture: a new handle on the texture, freed on its own.</summary>
+    [Fact]
+    public void A_shared_handle_holds_its_own_reference()
+    {
+        using var scope = new DeviceScope(out _);
+        var t = WorldTexture.Create(16, 16);
+        var b = new Brush();
+        b.SetTexture(t);
+        t.Free();
+        var t2 = b.GetTexture()!.Share();   // works on the freed handle while the texture lives
+        t2.Blend = 3;
+        Assert.Equal(3, t.Blend);           // settings are the texture's, shared by all handles
+        b.Free();
+        Assert.False(t2.IsReleased);
+        t2.Free();
+        t2.Free();
+        Assert.True(t.IsReleased);
+        Assert.Throws<ObjectDisposedException>(() => t2.GetFrame());
     }
 }

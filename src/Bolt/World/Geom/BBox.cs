@@ -31,14 +31,17 @@ internal struct BBox
     public readonly BVector Corner(int n) =>
         new(((n & 1) != 0 ? B : A).X, ((n & 2) != 0 ? B : A).Y, ((n & 4) != 0 ? B : A).Z);
 
+    /// <summary>Grows the box to hold <paramref name="q"/>, with the x87 comparisons (<see cref="BGeom.LessX87"/>):
+    /// a NaN coordinate is taken, so the box (and MeshWidth etc.) becomes NaN on that axis, as real Blitz3D
+    /// prints.</summary>
     public void Update(BVector q)
     {
-        if (q.X < A.X) A.X = q.X;
-        if (q.Y < A.Y) A.Y = q.Y;
-        if (q.Z < A.Z) A.Z = q.Z;
-        if (q.X > B.X) B.X = q.X;
-        if (q.Y > B.Y) B.Y = q.Y;
-        if (q.Z > B.Z) B.Z = q.Z;
+        if (BGeom.LessX87(q.X, A.X)) A.X = q.X;
+        if (BGeom.LessX87(q.Y, A.Y)) A.Y = q.Y;
+        if (BGeom.LessX87(q.Z, A.Z)) A.Z = q.Z;
+        if (BGeom.LessX87(B.X, q.X)) B.X = q.X;
+        if (BGeom.LessX87(B.Y, q.Y)) B.Y = q.Y;
+        if (BGeom.LessX87(B.Z, q.Z)) B.Z = q.Z;
     }
 
     public readonly bool Overlaps(BBox q) =>

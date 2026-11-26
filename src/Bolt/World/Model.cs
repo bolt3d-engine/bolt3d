@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Numerics;
 using Bolt.World.Geom;
 
@@ -17,8 +17,8 @@ namespace Bolt.World;
 /// </remarks>
 public sealed class Model : Entity
 {
-    MeshData _mesh;
-    Brush _brush;
+    MeshData? _mesh;   // both null once freed (after being released)
+    Brush? _brush;
 
     internal Model(World world) : base(world)
     {
@@ -30,8 +30,8 @@ public sealed class Model : Entity
     /// the auto fade.</summary>
     Model(Model source) : base(source)
     {
-        _brush = source._brush.Clone();
-        _mesh = source._mesh;
+        _brush = source.BrushState.Clone();
+        _mesh = source.Mesh;
         _mesh.References++;
         AutoFadeNear = source.AutoFadeNear;
         AutoFadeFar = source.AutoFadeFar;
@@ -43,16 +43,21 @@ public sealed class Model : Entity
     /// <inheritdoc/>
     public override Model Copy(Entity? parent = null) => (Model)base.Copy(parent);
 
+    /// <summary>Releases the entity brush and this model's share of the mesh, both even if one throws, and drops
+    /// the references.</summary>
     private protected override void OnFreed()
     {
-        _brush.Free();
-        _mesh.Release();
+        var brush = _brush;
+        var mesh = _mesh;
+        _brush = null;
+        _mesh = null;
+        Cleanup.All(() => brush?.Free(), () => mesh?.Release());
     }
 
     /// <summary>The shared mesh (for mesh operations and drawing).</summary>
     internal MeshData Mesh
     {
-        get { ThrowIfFreed(); return _mesh; }
+        get { ThrowIfFreed(); return _mesh!; }
     }
 
     // ------------------------------------------------------------------ surfaces
@@ -75,14 +80,15 @@ public sealed class Model : Entity
 
     // ------------------------------------------------------------------ entity brush
 
-    /// <summary>A copy of the entity's brush (Blitz3D's <c>GetEntityBrush</c>; free it when done).</summary>
-    public Brush Brush
-    {
-        get { ThrowIfFreed(); return _brush.Clone(); }
-    }
+    /// <summary>A new brush copying the entity's (Blitz3D's <c>GetEntityBrush</c>); it holds its own texture
+    /// references, so free it when done.</summary>
+    public Brush GetBrush() => BrushState.Clone();
 
-    /// <summary>The entity's brush itself, for drawing.</summary>
-    internal Brush BrushState => _brush;
+    /// <summary>The entity's brush itself, not a copy, for drawing.</summary>
+    internal Brush BrushState
+    {
+        get { ThrowIfFreed(); return _brush!; }
+    }
 
     /// <summary>Replaces the entity's brush with a copy of <paramref name="brush"/> (Blitz3D's
     /// <c>PaintEntity</c>).</summary>
@@ -90,7 +96,7 @@ public sealed class Model : Entity
     {
         ThrowIfFreed();
         ArgumentNullException.ThrowIfNull(brush);
-        var old = _brush;
+        var old = BrushState;
         _brush = brush.Clone();
         old.Free();
     }
@@ -98,51 +104,49 @@ public sealed class Model : Entity
     /// <summary>The entity colour, nominally 0..1 per channel.</summary>
     public Vector3 Color
     {
-        get { ThrowIfFreed(); return _brush.Color; }
-        set { ThrowIfFreed(); _brush.Color = value; }
+        get { return BrushState.Color; }
+        set { BrushState.Color = value; }
     }
 
     /// <summary>Blitz3D's <c>EntityColor</c>: channels in 0..255 (each times 1/255, not clamped).</summary>
     public void SetColor(float red, float green, float blue)
     {
-        ThrowIfFreed();
-        _brush.SetColor(red, green, blue);
+        BrushState.SetColor(red, green, blue);
     }
 
     /// <summary>Blitz3D's <c>EntityAlpha</c>: 1 opaque, 0 or less not drawn.</summary>
     public float Alpha
     {
-        get { ThrowIfFreed(); return _brush.Alpha; }
-        set { ThrowIfFreed(); _brush.Alpha = value; }
+        get { return BrushState.Alpha; }
+        set { BrushState.Alpha = value; }
     }
 
     /// <summary>Blitz3D's <c>EntityShininess</c>.</summary>
     public float Shininess
     {
-        get { ThrowIfFreed(); return _brush.Shininess; }
-        set { ThrowIfFreed(); _brush.Shininess = value; }
+        get { return BrushState.Shininess; }
+        set { BrushState.Shininess = value; }
     }
 
     /// <summary>Blitz3D's <c>EntityBlend</c> (see <see cref="Bolt.World.Brush"/> blend constants).</summary>
     public int Blend
     {
-        get { ThrowIfFreed(); return _brush.Blend; }
-        set { ThrowIfFreed(); _brush.Blend = value; }
+        get { return BrushState.Blend; }
+        set { BrushState.Blend = value; }
     }
 
     /// <summary>Blitz3D's <c>EntityFX</c> (see <see cref="Bolt.World.Brush"/> effect flags).</summary>
     public int Effects
     {
-        get { ThrowIfFreed(); return _brush.Effects; }
-        set { ThrowIfFreed(); _brush.Effects = value; }
+        get { return BrushState.Effects; }
+        set { BrushState.Effects = value; }
     }
 
     /// <summary>Blitz3D's <c>EntityTexture</c>: frame <paramref name="frame"/> of <paramref name="texture"/> in
     /// layer <paramref name="layer"/> (0..7) of the entity's brush.</summary>
     public void SetTexture(WorldTexture texture, int frame = 0, int layer = 0)
     {
-        ThrowIfFreed();
-        _brush.SetTexture(texture, frame, layer);
+        BrushState.SetTexture(texture, frame, layer);
     }
 
     /// <summary>Blitz3D's <c>EntityAutoFade</c>: from distance <paramref name="near"/> to <paramref name="far"/>
@@ -216,9 +220,33 @@ internal sealed class MeshData
         }
     }
 
+    /// <summary>Built by <see cref="Collider"/> (for tests: a second call without edits does not rebuild).</summary>
+    internal int CollidersBuilt;
+
+    MeshCollider? _collider;
+    int _colliderValid = -1;
+
+    /// <summary>meshmodel.cpp <c>getCollider</c>: the triangle tree, rebuilt only when
+    /// <see cref="GeometryChanges"/> moved on since it was built.</summary>
+    public MeshCollider Collider
+    {
+        get
+        {
+            if (_collider is null || _colliderValid != GeometryChanges)
+            {
+                _collider = new MeshCollider(this);
+                _colliderValid = GeometryChanges;
+                CollidersBuilt++;
+            }
+            return _collider;
+        }
+    }
+
+    /// <summary>One model fewer; the last releases every surface (all of them even if one throws).</summary>
     public void Release()
     {
         if (--References > 0) return;
-        foreach (var s in _surfaces) s.Release();
+        _collider = null;
+        Cleanup.ForEach(_surfaces, s => s.Release());
     }
 }

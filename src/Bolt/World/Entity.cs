@@ -195,12 +195,17 @@ public abstract class Entity
     public void Free()
     {
         ThrowIfFreed();
-        while (_children.Count > 0) _children[0].Free();
-        if (_attached) Siblings.Remove(this);
-        _attached = false;
-        _parent = null;
-        _freed = true;
-        OnFreed();
+        // every child and this entity are freed even if one release throws; the first exception is rethrown after
+        Cleanup.All(
+            () => Cleanup.ForEach(_children.ToArray(), c => c.Free()),
+            () =>
+            {
+                if (_attached) Siblings.Remove(this);
+                _attached = false;
+                _parent = null;
+                _freed = true;
+                OnFreed();
+            });
     }
 
     /// <summary>Called exactly once when this entity is freed, after its children's (destruction order of

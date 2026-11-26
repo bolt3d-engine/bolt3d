@@ -19,4 +19,9 @@ internal static class BGeom
 
     /// <summary>bbblitz3d.cpp's rtod (1/dtor, in single precision): radians to degrees.</summary>
     public const float RadToDeg = 1 / DegToRad;
+
+    /// <summary>C++ <c>a &lt; b</c> as the Blitz3D 1.98 binary evaluates it on the x87: true when either side is NaN
+    /// (unlike IEEE and C#). Seen on the oracle through FitMesh, LightMesh, MeshesIntersect and the mesh box; used
+    /// only where a NaN can reach the comparison and the oracle shows it matters.</summary>
+    public static bool LessX87(float a, float b) => !(a >= b);
 }

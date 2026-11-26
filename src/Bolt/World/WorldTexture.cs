@@ -4,18 +4,22 @@ using StbImageSharp;
 namespace Bolt.World;
 
 /// <summary>
-/// A texture as Blitz3D's scene uses it (blitz3d/texture.cpp, cachedtexture.cpp, gxruntime/ddutil.cpp): one or
-/// more frames of the same size plus per-texture settings (flags, blend, coordinate set, scale, position,
+/// A handle to a texture as Blitz3D's scene uses it (blitz3d/texture.cpp, cachedtexture.cpp, gxruntime/ddutil.cpp):
+/// one or more frames of the same size plus per-texture settings (flags, blend, coordinate set, scale, position,
 /// rotation).
 /// </summary>
 /// <remarks>
 /// <para>Each frame is an engine <see cref="Texture"/>, uploaded only when a graphics device exists; without one
 /// (headless) <see cref="GetFrame"/> returns null and everything else still works. Sizes, flags and pixel rules are
 /// computed without a device.</para>
-/// <para>Reference counted, as in Blitz3D: the creator holds one reference; each brush layer holding the texture
-/// (including the brushes of surfaces and models) holds another. <see cref="Release"/> drops one; when none is left
-/// the frames are disposed. So releasing a texture still applied to a brush or entity leaves it drawn with that
-/// texture, which is what real Blitz3D 1.98 does.</para>
+/// <para>As in Blitz3D, the texture itself is shared and reference counted: each handle (the one a
+/// <c>Create</c>/<c>Load</c> returns, and each made by <see cref="Share"/>) holds one reference until its
+/// <see cref="Free"/>, and every brush layer holding the texture (including the brushes of surfaces and models)
+/// holds another. The frames are disposed when the last reference goes, so freeing a handle of a texture still
+/// applied to a brush or entity leaves it drawn with that texture, which is what real Blitz3D 1.98 does. Settings
+/// (blend, scale...) belong to the shared texture: every handle sees the same ones. A freed handle stays readable
+/// while the texture lives; once the frames are disposed, <see cref="GetFrame"/> and <see cref="Share"/> throw
+/// <see cref="ObjectDisposedException"/>.</para>
 /// </remarks>
 public sealed class WorldTexture
 {
@@ -26,96 +30,109 @@ public sealed class WorldTexture
     /// <summary>Texture blend modes (Blitz3D's <c>TextureBlend</c>).</summary>
     public const int BlendNone = 0, BlendAlpha = 1, BlendMultiply = 2, BlendAdd = 3, BlendDot3 = 4, BlendMultiply2 = 5;
 
-    readonly Texture?[] _frames;
-    int _references = 1;
+    WorldTexture(TextureData data) => Data = data;
 
     WorldTexture(int width, int height, int flags, int frameCount, string name, Texture?[] frames)
+        : this(new TextureData(width, height, flags, frameCount, name, frames))
     {
-        Width = width;
-        Height = height;
-        Flags = flags;
-        FrameCount = frameCount;
-        Name = name;
-        _frames = frames;
     }
 
+    /// <summary>The shared texture (texture.cpp <c>Texture::Rep</c>).</summary>
+    internal TextureData Data { get; }
+
     /// <summary>The width of every frame in pixels (Blitz3D's <c>TextureWidth</c>).</summary>
-    public int Width { get; }
+    public int Width => Data.Width;
 
     /// <summary>The height of every frame in pixels (Blitz3D's <c>TextureHeight</c>).</summary>
-    public int Height { get; }
+    public int Height => Data.Height;
 
     /// <summary>The flags in effect: those asked for plus what Blitz3D adds (<see cref="FlagColor"/> and
     /// <see cref="FlagAlpha"/> with <see cref="FlagMasked"/>; <see cref="FlagColor"/> and <see cref="FlagMipmap"/>
     /// for files).</summary>
-    public int Flags { get; }
+    public int Flags => Data.Flags;
 
     /// <summary>The number of frames.</summary>
-    public int FrameCount { get; }
+    public int FrameCount => Data.FrameCount;
 
     /// <summary>The full path of the file it was loaded from, or "" for a created texture. (Blitz3D's
     /// <c>TextureName</c> returns this in lower case.)</summary>
-    public string Name { get; }
+    public string Name => Data.Name;
 
     /// <summary>Whether drawing blends with the alpha channel: <see cref="FlagAlpha"/> without
     /// <see cref="FlagMasked"/> (texture.cpp <c>transparent</c>).</summary>
-    public bool IsTransparent => (Flags & FlagAlpha) != 0 && (Flags & FlagMasked) == 0;
+    public bool IsTransparent => Data.IsTransparent;
 
     /// <summary>How this texture combines with the layers below (Blitz3D's <c>TextureBlend</c>);
     /// <see cref="BlendMultiply"/> by default.</summary>
-    public int Blend { get; set; } = BlendMultiply;
+    public int Blend
+    {
+        get => Data.Blend;
+        set => Data.Blend = value;
+    }
 
     /// <summary>The vertex texture coordinate set used, 0 or 1 (Blitz3D's <c>TextureCoords</c>).</summary>
-    public int CoordSet { get; set; }
+    public int CoordSet
+    {
+        get => Data.CoordSet;
+        set => Data.CoordSet = value;
+    }
 
     /// <summary>The scale as given to Blitz3D's <c>ScaleTexture</c> (the texture matrix uses its reciprocal);
     /// (1, 1) by default.</summary>
-    public Vector2 Scale { get; set; } = Vector2.One;
+    public Vector2 Scale
+    {
+        get => Data.Scale;
+        set => Data.Scale = value;
+    }
 
     /// <summary>The position as given to Blitz3D's <c>PositionTexture</c> (the texture matrix uses its
     /// negation); (0, 0) by default.</summary>
-    public Vector2 Position { get; set; }
+    public Vector2 Position
+    {
+        get => Data.Position;
+        set => Data.Position = value;
+    }
 
     /// <summary>The rotation in degrees as given to Blitz3D's <c>RotateTexture</c> (the texture matrix uses its
     /// negation).</summary>
-    public float RotationDegrees { get; set; }
+    public float RotationDegrees
+    {
+        get => Data.RotationDegrees;
+        set => Data.RotationDegrees = value;
+    }
 
     /// <summary>Whether a texture matrix applies: <see cref="Scale"/>, <see cref="Position"/> or
-    /// <see cref="RotationDegrees"/> has been set at least once (texture.cpp <c>mat_used</c>).</summary>
+    /// <see cref="RotationDegrees"/> differ from their defaults (texture.cpp <c>mat_used</c>).</summary>
     public bool HasMatrix => Scale != Vector2.One || Position != Vector2.Zero || RotationDegrees != 0;
 
-    /// <summary>Whether every reference has been released and the frames disposed.</summary>
-    public bool IsReleased => _references == 0;
+    /// <summary>Whether this handle has been freed.</summary>
+    public bool IsFreed { get; private set; }
+
+    /// <summary>Whether the texture is gone: every handle freed and no brush holding it, frames disposed.</summary>
+    public bool IsReleased => Data.IsReleased;
 
     /// <summary>Frame <paramref name="frame"/> as an engine texture, or null when there is no such frame or no
     /// graphics device was present when the texture was made.</summary>
-    /// <exception cref="ObjectDisposedException">The texture has been released.</exception>
-    public Texture? GetFrame(int frame = 0)
+    /// <exception cref="ObjectDisposedException">The texture is gone (<see cref="IsReleased"/>).</exception>
+    public Texture? GetFrame(int frame = 0) => Data.GetFrame(frame);
+
+    /// <summary>A new handle on the same texture, holding its own reference (Blitz3D's <c>GetBrushTexture</c>
+    /// makes one); free it separately. Works on a freed handle while the texture lives.</summary>
+    /// <exception cref="ObjectDisposedException">The texture is gone (<see cref="IsReleased"/>).</exception>
+    public WorldTexture Share()
     {
-        ThrowIfReleased();
-        return frame >= 0 && frame < _frames.Length ? _frames[frame] : null;
+        Data.AddReference();
+        return new WorldTexture(Data);
     }
 
-    /// <summary>Takes one more reference (for each extra handle or holder of this texture).</summary>
-    /// <exception cref="ObjectDisposedException">The texture has been released.</exception>
-    public void AddReference()
+    /// <summary>Frees this handle (Blitz3D's <c>FreeTexture</c>): drops its reference; the frames go when nothing
+    /// else holds the texture. A second call does nothing.</summary>
+    public void Free()
     {
-        ThrowIfReleased();
-        _references++;
+        if (IsFreed) return;
+        IsFreed = true;
+        Data.Release();
     }
-
-    /// <summary>Drops one reference (Blitz3D's <c>FreeTexture</c> for the creator's); the last one disposes the
-    /// frames.</summary>
-    /// <exception cref="ObjectDisposedException">The texture has already been released completely.</exception>
-    public void Release()
-    {
-        ThrowIfReleased();
-        if (--_references > 0) return;
-        foreach (var t in _frames) t?.Dispose();
-    }
-
-    void ThrowIfReleased() => ObjectDisposedException.ThrowIf(_references == 0, this);
-
     // ------------------------------------------------------------------ making textures
 
     /// <summary>Creates a texture of <paramref name="frames"/> opaque black frames (Blitz3D's

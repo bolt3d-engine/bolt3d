@@ -7,7 +7,7 @@ namespace Bolt.World;
 /// effects and up to <see cref="MaxTextures"/> texture layers. Surfaces and models keep their own copy of a brush
 /// given to them, so changing a brush afterwards does not change what it was applied to.
 /// </summary>
-/// <remarks>A brush holds a reference to each of its textures (see <see cref="WorldTexture.Release"/>); call
+/// <remarks>A brush holds a reference to each of its textures (see <see cref="WorldTexture"/>); call
 /// <see cref="Free"/> when done with it so the textures can be released. Every member of a freed brush throws
 /// <see cref="ObjectDisposedException"/> except <see cref="IsFreed"/>.</remarks>
 public sealed class Brush
@@ -86,20 +86,23 @@ public sealed class Brush
     /// (Blitz3D's <c>BrushTexture</c>). A frame the texture does not have leaves the layer without a picture, as in
     /// Blitz3D, but the texture is still kept.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not 0..7.</exception>
-    /// <exception cref="ObjectDisposedException"><paramref name="texture"/> has been released.</exception>
+    /// <exception cref="ObjectDisposedException">The texture is gone (<see cref="WorldTexture.IsReleased"/>); a
+    /// freed handle of a texture that still lives is accepted.</exception>
     public void SetTexture(WorldTexture texture, int frame = 0, int index = 0)
     {
         ThrowIfFreed();
         ArgumentNullException.ThrowIfNull(texture);
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, MaxTextures);
-        texture.AddReference();
-        _textures[index]?.Release();
+        texture.Data.AddReference();
+        var old = _textures[index];
         _textures[index] = texture;
+        old?.Data.Release();
         _frames[index] = frame;
     }
 
-    /// <summary>The texture in layer <paramref name="index"/>, or null.</summary>
+    /// <summary>The handle put in layer <paramref name="index"/>, or null. Not a new reference: use
+    /// <see cref="WorldTexture.Share"/> to keep it beyond the brush.</summary>
     public WorldTexture? GetTexture(int index = 0)
     {
         ThrowIfFreed();
@@ -176,7 +179,7 @@ public sealed class Brush
         for (var k = 0; k < MaxTextures; k++)
         {
             if (_textures[k] is not { } t) continue;
-            t.AddReference();
+            t.Data.AddReference();
             b._textures[k] = t;
             b._frames[k] = _frames[k];
         }
@@ -188,12 +191,10 @@ public sealed class Brush
     public void Free()
     {
         ThrowIfFreed();
-        for (var k = 0; k < MaxTextures; k++)
-        {
-            _textures[k]?.Release();
-            _textures[k] = null;
-        }
         _freed = true;
+        var held = _textures.OfType<WorldTexture>().ToArray();
+        Array.Clear(_textures);
+        Cleanup.ForEach(held, t => t.Data.Release());
     }
 
     /// <summary>Whether a surface with this brush is a surface "with" <paramref name="other"/> for
@@ -212,7 +213,7 @@ public sealed class Brush
         {
             bool a = HasPicture(k), b = other.HasPicture(k);
             if (a != b) return false;
-            if (a && (!ReferenceEquals(_textures[k], other._textures[k]) || _frames[k] != other._frames[k])) return false;
+            if (a && (!ReferenceEquals(_textures[k]!.Data, other._textures[k]!.Data) || _frames[k] != other._frames[k])) return false;
         }
         return true;
     }

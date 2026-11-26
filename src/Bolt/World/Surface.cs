@@ -62,24 +62,30 @@ public sealed class Surface
         get { ThrowIfFreed(); return _triangles.Count; }
     }
 
-    /// <summary>A copy of the surface's brush (Blitz3D's <c>GetSurfaceBrush</c>; free it when done). Setting it
-    /// stores a copy (Blitz3D's <c>PaintSurface</c>).</summary>
-    public Brush Brush
+    /// <summary>A new brush copying the surface's (Blitz3D's <c>GetSurfaceBrush</c>); it holds its own texture
+    /// references, so free it when done.</summary>
+    public Brush GetBrush()
     {
-        get { ThrowIfFreed(); return _brush.Clone(); }
-        set
-        {
-            ThrowIfFreed();
-            ArgumentNullException.ThrowIfNull(value);
-            var old = _brush;
-            _brush = value.Clone();
-            old.Free();
-            Changed();
-        }
+        ThrowIfFreed();
+        return _brush.Clone();
     }
 
-    /// <summary>The brush itself, for drawing and comparisons.</summary>
-    internal Brush BrushState => _brush;
+    /// <summary>Gives the surface a copy of <paramref name="brush"/> (Blitz3D's <c>PaintSurface</c>).</summary>
+    public void Paint(Brush brush)
+    {
+        ThrowIfFreed();
+        ArgumentNullException.ThrowIfNull(brush);
+        var old = _brush;
+        _brush = brush.Clone();
+        Changed();
+        old.Free();
+    }
+
+    /// <summary>The brush itself, not a copy, for drawing and comparisons.</summary>
+    internal Brush BrushState
+    {
+        get { ThrowIfFreed(); return _brush; }
+    }
 
     // ------------------------------------------------------------------ vertices
 
@@ -281,8 +287,9 @@ public sealed class Surface
     /// <summary>Called when the last model sharing the mesh is freed.</summary>
     internal void Release()
     {
-        _brush.Free();
+        if (_freed) return;
         _freed = true;
+        _brush.Free();
     }
 
     /// <summary>surface.cpp <c>updateNormals</c>: each vertex gets the normalized sum of the unit normals of the

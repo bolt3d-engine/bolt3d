@@ -82,8 +82,9 @@ public static class MeshOps
         var zScale = box.Depth / current.Depth;
         if (uniform)
         {
-            if (xScale < yScale && xScale < zScale) yScale = zScale = xScale;
-            else if (yScale < xScale && yScale < zScale) xScale = zScale = yScale;
+            // x87 comparisons: a NaN scale (a flat mesh fitted to a flat box, 0/0) compares "less" (BGeom.LessX87)
+            if (BGeom.LessX87(xScale, yScale) && BGeom.LessX87(xScale, zScale)) yScale = zScale = xScale;
+            else if (BGeom.LessX87(yScale, xScale) && BGeom.LessX87(yScale, zScale)) xScale = zScale = yScale;
             else xScale = yScale = zScale;
         }
         var t = new BTransform();
@@ -139,7 +140,7 @@ public static class MeshOps
     public static void Paint(Model model, Brush brush)
     {
         ArgumentNullException.ThrowIfNull(brush);
-        foreach (var s in model.Mesh.Surfaces) s.Brush = brush;
+        foreach (var s in model.Mesh.Surfaces) s.Paint(brush);
     }
 
     /// <summary>Blitz3D's <c>MeshWidth</c>: the extent of the vertices along X (-20000000 without vertices).</summary>
@@ -158,7 +159,7 @@ public static class MeshOps
     /// <summary>Blitz3D's <c>LightMesh</c> (meshutil.cpp <c>lightMesh</c>): adds a light of colour
     /// (<paramref name="red"/>, <paramref name="green"/>, <paramref name="blue"/>) in 0..255 to the vertex colours.
     /// With <paramref name="range"/> 0 the full colour is added to every vertex; otherwise a point light at
-    /// (x, y, z) adds <c>colour * range / d * (n·l / d)</c> to vertices whose normal faces it. Each channel is
+    /// (x, y, z) adds <c>colour * range / d * (n.l / d)</c> to vertices whose normal faces it. Each channel is
     /// clamped to 0..255 and stored in 8 bits; vertex alpha becomes 1.</summary>
     public static void LightMesh(Model model, float red, float green, float blue, float range = 0, float x = 0, float y = 0, float z = 0)
     {
@@ -175,7 +176,7 @@ public static class MeshOps
                 {
                     var lv = pos - vertices[j].Coords;
                     var dp = vertices[j].Normal.Normalized().Dot(lv);
-                    if (dp <= 0) continue;
+                    if (!(dp > 0)) continue;   // x87: a vertex without a normal (NaN) is skipped, as in real Blitz3D
                     var d = lv.Length();
                     var i = 1 / (d * att) * (dp / d);
                     s.SetColorVector(j, s.GetColorVector(j) + rgb * i);
@@ -195,8 +196,8 @@ public static class MeshOps
     /// intersect it.</summary>
     public static bool MeshesIntersect(Model a, Model b)
     {
-        var ca = new MeshCollider(a.Mesh);
-        var cb = new MeshCollider(b.Mesh);
+        var ca = a.Mesh.Collider;
+        var cb = b.Mesh.Collider;
         return ca.Intersects(cb, b.WorldTform.Inverse() * a.WorldTform);
     }
 }
