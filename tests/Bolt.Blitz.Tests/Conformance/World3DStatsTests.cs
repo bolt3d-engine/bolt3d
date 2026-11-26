@@ -14,6 +14,15 @@ public class World3DStatsTests
 
     [Fact]
     public void Stats3D_is_0_for_every_type() =>
-        Assert.Equal("0.0 0.0 0.0 0.0 0.0 0.0\n",
-            BlitzRun.Output("Print Stats3D(0)+\" \"+Stats3D(1)+\" \"+Stats3D(2)+\" \"+Stats3D(9)+\" \"+Stats3D(-1)+\" \"+Stats3D(10)"));
+        Assert.Equal("0.0 0.0 0.0 0.0\n",
+            BlitzRun.Output("Print Stats3D(0)+\" \"+Stats3D(1)+\" \"+Stats3D(2)+\" \"+Stats3D(9)"));
+
+    /// <summary>Not sent to real Blitz3D: there a type outside 0..9 reads memory past the array (it printed 1.5708).</summary>
+    [Fact]
+    public void Stats3D_is_0_for_a_type_out_of_range()
+    {
+        var host = new TestHost();
+        BlitzRun.Load("Print Stats3D(-1)+\" \"+Stats3D(10)", host).Run();
+        Assert.Equal("0.0 0.0\n", host.Output.ToString());
+    }
 }
