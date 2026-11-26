@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace Bolt;
@@ -25,4 +26,12 @@ public readonly record struct Color(byte R, byte G, byte B, byte A = 255)
     public uint ToRgba() => ((uint)R << 24) | ((uint)G << 16) | ((uint)B << 8) | A;
 
     public Color WithAlpha(byte a) => this with { A = a };
+
+    /// <summary>R, G, B as 0..1 (each divided by 255); alpha left out.</summary>
+    internal Vector3 ToRgb() => new(R / 255f, G / 255f, B / 255f);
+
+    /// <summary>An opaque colour from 0..1 channels: each clamped to 0..1, then rounded to 8 bits.</summary>
+    internal static Color FromRgb(Vector3 rgb) => new(Channel(rgb.X), Channel(rgb.Y), Channel(rgb.Z));
+
+    private static byte Channel(float c) => (byte)MathF.Round(Math.Clamp(c, 0f, 1f) * 255);
 }

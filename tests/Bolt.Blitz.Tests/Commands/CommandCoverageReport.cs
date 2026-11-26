@@ -68,10 +68,10 @@ public partial class CommandCoverageReport
         Assert.True(rows.Single(r => r.Name.Equals("Print", StringComparison.OrdinalIgnoreCase)).Done);
         Assert.All(rows.Where(r => r.Uses > 0), r => Assert.NotEqual("?", r.Module));
         Assert.Contains(rows, r => !r.Done); // the table lists commands of the 3D and sound parts, not implemented yet
-        // Outside 3D, audio and networking only these are missing (milestone 1 done): Graphics3D, the six movie
-        // commands, EnableDirectInput, DirectInputEnabled, CallDLL and RuntimeStats.
+        // Outside 3D, audio and networking only these are missing (milestone 1 done, Graphics3D from milestone 2): the
+        // six movie commands, EnableDirectInput, DirectInputEnabled, CallDLL and RuntimeStats.
         Assert.Equal(
-            ["CallDLL", "CloseMovie", "DirectInputEnabled", "DrawMovie", "EnableDirectInput", "Graphics3D", "MovieHeight",
+            ["CallDLL", "CloseMovie", "DirectInputEnabled", "DrawMovie", "EnableDirectInput", "MovieHeight",
              "MoviePlaying", "MovieWidth", "OpenMovie", "RuntimeStats"],
             rows.Where(r => r.Category == CategoryCore && !r.Done).Select(r => r.Name).Order(StringComparer.OrdinalIgnoreCase));
     }
@@ -106,7 +106,7 @@ public partial class CommandCoverageReport
         var missingCore = rows.Where(r => r.Category == CategoryCore && !r.Done)
             .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
         sb.AppendLine("## Missing outside 3D, audio and networking").AppendLine();
-        sb.AppendLine($"{missingCore.Count} commands (Graphics3D is declared in bbgraphics.cpp but opens a 3D display):").AppendLine();
+        sb.AppendLine($"{missingCore.Count} commands:").AppendLine();
         foreach (var r in missingCore)
             sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"- {r.Name} ({r.Module}, used by {r.Uses} programs)"));
         sb.AppendLine();

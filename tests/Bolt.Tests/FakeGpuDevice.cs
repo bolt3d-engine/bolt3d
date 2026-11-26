@@ -18,6 +18,12 @@ internal sealed class FakeGpuDevice : IGpuDevice
     public byte[] LastTexturePixels { get; private set; } = Array.Empty<byte>();
     public Dictionary<(int shader, string name), float[]> Uniforms { get; } = new();
 
+    /// <summary>Element counts the device reports per uniform name (any shader); a name not listed is a uniform the shader lacks.</summary>
+    public Dictionary<string, int> UniformArrayLengths { get; } = new();
+
+    /// <summary>What the device reports as its largest anisotropy (1 = none); settable for tests.</summary>
+    public float MaxAnisotropy { get; set; } = 1;
+
     private readonly Dictionary<int, BufferKind> _bufferKinds = new();
     private readonly Dictionary<int, (int Width, int Height, byte[] Rgba)> _texels = new();   // in GPU row order
     private readonly HashSet<int> _renderTargetTextures = new();
@@ -128,8 +134,8 @@ internal sealed class FakeGpuDevice : IGpuDevice
                 t.Rgba.AsSpan(((bottomUp ? t.Height - 1 - (y + row) : y + row) * t.Width + x) * 4, width * 4));
     }
 
-    public void SetTextureSampling(GpuHandle texture, TextureFilter filter, TextureWrap wrap) =>
-        Calls.Add($"SetTextureSampling {texture.Id} {filter} {wrap}");
+    public void SetTextureSampling(GpuHandle texture, TextureFilter filter, TextureWrap wrapU, TextureWrap wrapV, float anisotropy) =>
+        Calls.Add($"SetTextureSampling {texture.Id} {filter} {wrapU} {wrapV} {F(anisotropy)}");
 
     public void GenerateMipmaps(GpuHandle texture) => Calls.Add($"GenerateMipmaps {texture.Id}");
 
@@ -144,6 +150,14 @@ internal sealed class FakeGpuDevice : IGpuDevice
     public void SetUniform(GpuHandle shader, string name, UniformKind kind, ReadOnlySpan<float> values)
     {
         Calls.Add($"SetUniform {shader.Id} {name} {kind} [{string.Join(",", values.ToArray().Select(F))}]");
+        Uniforms[(shader.Id, name)] = values.ToArray();
+    }
+
+    public int UniformArrayLength(GpuHandle shader, string name) => UniformArrayLengths.GetValueOrDefault(name);
+
+    public void SetUniformArray(GpuHandle shader, string name, UniformKind kind, ReadOnlySpan<float> values)
+    {
+        Calls.Add($"SetUniformArray {shader.Id} {name} {kind} [{string.Join(",", values.ToArray().Select(F))}]");
         Uniforms[(shader.Id, name)] = values.ToArray();
     }
 
@@ -164,6 +178,12 @@ internal sealed class FakeGpuDevice : IGpuDevice
         (_bufferKinds.GetValueOrDefault(buffer.Id) == BufferKind.Vertex ? _vertexUploads : _indexUploads).Add(data.ToArray());
     }
 
+    public void ReadBuffer(GpuHandle buffer, Span<byte> destination)
+    {
+        Calls.Add($"ReadBuffer {buffer.Id} {destination.Length}");
+        BufferData.GetValueOrDefault(buffer.Id, []).AsSpan(0, destination.Length).CopyTo(destination);
+    }
+
     public void DestroyBuffer(GpuHandle buffer) => Calls.Add($"DestroyBuffer {buffer.Id}");
 
     public GpuHandle CreateRenderTarget(GpuHandle colorTexture, bool withDepth)
@@ -173,7 +193,21 @@ internal sealed class FakeGpuDevice : IGpuDevice
         return Next();
     }
 
+    /// <summary>What the device reports as its most samples per pixel; settable for tests.</summary>
+    public int MaxSamples { get; set; } = 8;
+
+    public GpuHandle CreateMultisampleRenderTarget(int width, int height, int samples, bool withDepth)
+    {
+        Calls.Add($"CreateMultisampleRenderTarget {width}x{height} samples={samples} depth={withDepth}");
+        return Next();
+    }
+
     public void DestroyRenderTarget(GpuHandle target) => Calls.Add($"DestroyRenderTarget {target.Id}");
+
+    public void BlitColor(GpuHandle source, int sourceHeight, (int X, int Y, int W, int H) from,
+        GpuHandle destination, int destinationHeight, (int X, int Y, int W, int H) to) =>
+        Calls.Add($"BlitColor {source.Id} h={sourceHeight} {from.X},{from.Y} {from.W}x{from.H} -> " +
+                  $"{destination.Id} h={destinationHeight} {to.X},{to.Y} {to.W}x{to.H}");
 
     public void SetTarget(GpuHandle target, int width, int height) =>
         Calls.Add($"SetTarget {target.Id} {width}x{height}");
@@ -186,6 +220,9 @@ internal sealed class FakeGpuDevice : IGpuDevice
 
     public void Clear(Color color, bool clearDepth) =>
         Calls.Add($"Clear {color.R},{color.G},{color.B},{color.A} depth={clearDepth}");
+
+    public void ClearViewport(Color? color, bool clearDepth) =>
+        Calls.Add($"ClearViewport color={(color is { } c ? $"{c.R},{c.G},{c.B},{c.A}" : "none")} depth={clearDepth}");
 
     public void Draw(in DrawCall call)
     {

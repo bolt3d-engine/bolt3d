@@ -11,6 +11,12 @@ public sealed record CliArguments
     public bool Release { get; init; }
     public bool NoWait { get; init; }
 
+    /// <summary>--no-compat-3d: <see cref="Bolt.Blitz.BlitzRunOptions.Compatibility3D"/> off.</summary>
+    public bool NoCompat3D { get; init; }
+
+    /// <summary>--pixel-lighting: <see cref="Bolt.Blitz.BlitzRunOptions.PixelLighting"/> on.</summary>
+    public bool PixelLighting { get; init; }
+
     /// <summary>The rate given with --refresh; null when not given.</summary>
     public int? Refresh { get; init; }
 
@@ -35,7 +41,7 @@ public sealed record CliArguments
         if (command == CliCommand.None) return Fail($"unknown command '{args[0]}'");
 
         string? file = null;
-        bool release = false, noWait = false;
+        bool release = false, noWait = false, noCompat3D = false, pixelLighting = false;
         int? refresh = null;
         var commandLine = "";
         for (var i = 1; i < args.Count; i++)
@@ -51,6 +57,8 @@ public sealed record CliArguments
             {
                 case "--release": release = true; break;
                 case "--no-wait" when command == CliCommand.Run: noWait = true; break;
+                case "--no-compat-3d" when command == CliCommand.Run: noCompat3D = true; break;
+                case "--pixel-lighting" when command == CliCommand.Run: pixelLighting = true; break;
                 case "--refresh" when command == CliCommand.Run:
                     if (i + 1 >= args.Count || !int.TryParse(args[i + 1], out var hz) || hz < 0 || hz > MaxRefresh)
                         return Fail($"--refresh needs a rate in Hz from 0 to {MaxRefresh} (0 follows the monitor)");
@@ -65,7 +73,11 @@ public sealed record CliArguments
             }
         }
         if (file is null) return Fail($"'{args[0]}' needs a .bb file");
-        return new CliArguments { Command = command, File = file, Release = release, NoWait = noWait, Refresh = refresh, CommandLine = commandLine };
+        return new CliArguments
+        {
+            Command = command, File = file, Release = release, NoWait = noWait, NoCompat3D = noCompat3D,
+            PixelLighting = pixelLighting, Refresh = refresh, CommandLine = commandLine,
+        };
     }
 
     static bool IsHelp(string arg) => arg is "--help" or "-h" or "help";

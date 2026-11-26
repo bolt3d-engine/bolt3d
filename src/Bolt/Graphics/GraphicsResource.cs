@@ -5,7 +5,13 @@ namespace Bolt;
 /// <summary>Base of every object that owns GPU memory. Dispose it when done; leaks are freed late and reported.</summary>
 public abstract class GraphicsResource : IDisposable
 {
+    private static int _live;
     private int _disposed;
+
+    private protected GraphicsResource() => Interlocked.Increment(ref _live);
+
+    /// <summary>Resources created and not yet marked disposed (see <see cref="Diagnostics.LiveGraphicsResources"/>).</summary>
+    internal static int LiveCount => Volatile.Read(ref _live);
 
     public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
@@ -16,6 +22,7 @@ public abstract class GraphicsResource : IDisposable
     public virtual void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        Interlocked.Decrement(ref _live);
         GC.SuppressFinalize(this);
         var device = GraphicsDevice.Current;
         if (device == null) return;
@@ -26,7 +33,7 @@ public abstract class GraphicsResource : IDisposable
     /// <summary>Marks the resource as gone without freeing it, for when the device that owned it no longer exists.</summary>
     internal void Abandon()
     {
-        Interlocked.Exchange(ref _disposed, 1);
+        if (Interlocked.Exchange(ref _disposed, 1) == 0) Interlocked.Decrement(ref _live);
         GC.SuppressFinalize(this);
     }
 
@@ -34,10 +41,17 @@ public abstract class GraphicsResource : IDisposable
     {
         if (IsDisposed) return;
         var device = GraphicsDevice.Current;
-        if (device == null) return;
+        if (device == null)
+        {
+            // nothing left to free it on: it is gone with its device
+            if (Interlocked.Exchange(ref _disposed, 1) == 0) Interlocked.Decrement(ref _live);
+            return;
+        }
         GraphicsDevice.EnqueueLeak(() =>
         {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0) Free(device);
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            Interlocked.Decrement(ref _live);
+            Free(device);
         }, SafeDescribe());
     }
 

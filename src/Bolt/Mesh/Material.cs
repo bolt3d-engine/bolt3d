@@ -1,0 +1,97 @@
+using System.Numerics;
+
+namespace Bolt;
+
+/// <summary>How a surface blends with what is behind it.</summary>
+public enum MaterialBlend { Replace, Alpha, Multiply, Add }
+
+/// <summary>Switches that change how a surface is lit and drawn.</summary>
+[Flags]
+public enum MaterialEffects
+{
+    None = 0,
+    FullBright = 1,
+
+    /// <summary>The vertices' colours and alphas replace <see cref="Material.Rgb"/> and <see cref="Material.Alpha"/>
+    /// (Blitz3D's FX 2). <see cref="Material.Alpha"/> below 1 still makes the surface blended, with the vertex alpha.</summary>
+    VertexColor = 2,
+    FlatShaded = 4,
+    NoFog = 8,
+    TwoSided = 16,
+
+    /// <summary>Blitz3D's FX 32: the surface is alpha blended and a masked layer 0 keeps every pixel with alpha above
+    /// 0. It does not by itself read the vertices' alphas: as in Blitz3D, they are used only with
+    /// <see cref="VertexColor"/> (the usual FX 34 is both).</summary>
+    VertexAlpha = 32,
+}
+
+/// <summary>Everything about how a <see cref="Mesh"/> looks except its shape: colour, alpha, shininess, blend, effects and up to 8 texture layers.</summary>
+public sealed class Material
+{
+    /// <summary>Number of texture layers.</summary>
+    public const int MaxLayers = 8;
+
+    /// <summary>
+    /// The colour, 1 = full in each channel; any value is kept. Above 1 a surface lit by less than full light can
+    /// still reach full brightness: only the final lit colour is clamped to 0..1. White by default. Ignored with
+    /// <see cref="MaterialEffects.VertexColor"/> (the vertex colours are used instead).
+    /// </summary>
+    public Vector3 Rgb { get; set; } = Vector3.One;
+
+    /// <summary><see cref="Rgb"/> as an 8-bit colour: setting it sets <see cref="Rgb"/> (alpha ignored: see
+    /// <see cref="Alpha"/>); reading it clamps <see cref="Rgb"/> to 0..1 and rounds.</summary>
+    public Color Color
+    {
+        get => Color.FromRgb(Rgb);
+        set => Rgb = value.ToRgb();
+    }
+
+    /// <summary>Opacity, 0 to 1. With <see cref="MaterialEffects.VertexColor"/> the vertices' alphas are drawn
+    /// instead, and an alpha below 1 only makes the surface blended (as Blitz3D).</summary>
+    public float Alpha { get; set; } = 1;
+
+    /// <summary>Specular strength, 0 for none.</summary>
+    public float Shininess { get; set; }
+
+    /// <summary>The requested blend. The blend actually used is <see cref="EffectiveBlend"/>.</summary>
+    public MaterialBlend Blend { get; set; }
+
+    public MaterialEffects Effects { get; set; }
+
+    /// <summary>The 8 texture layers; an entry is null when the layer is unused. Layer 0 is applied first.</summary>
+    public TextureLayer?[] Layers { get; } = new TextureLayer?[MaxLayers];
+
+    /// <summary>True when the surface must be blended, so it is drawn after opaque ones: <see cref="EffectiveBlend"/> is not Replace.</summary>
+    public bool IsTransparent => EffectiveBlend != MaterialBlend.Replace;
+
+    /// <summary>
+    /// The blend after Blitz3D's rules for a brush (blitz3d/brush.cpp, Brush::getBlend, lines 156-186). A requested
+    /// blend other than Replace and Alpha is used as is. A requested Alpha stays Alpha when any layer is transparent
+    /// (has alpha and is not masked); a requested Replace becomes Alpha when exactly one layer slot is in use (the
+    /// highest used index is 0) and that layer is transparent. Otherwise vertex alpha or an alpha below 1 gives Alpha,
+    /// and everything else gives Replace (so a requested Alpha with nothing to blend is Replace).
+    /// </summary>
+    public MaterialBlend EffectiveBlend
+    {
+        get
+        {
+            int used = 0; // brush.cpp max_tex: highest used layer index plus one
+            for (int k = 0; k < Layers.Length; k++)
+                if (Layers[k] != null) used = k + 1;
+
+            if (Blend != MaterialBlend.Replace)
+            {
+                if (Blend != MaterialBlend.Alpha) return Blend;
+                for (int k = 0; k < used; k++)
+                    if (Layers[k]?.IsTransparent == true) return MaterialBlend.Alpha;
+            }
+            else if (used == 1 && Layers[0]!.IsTransparent)
+            {
+                return MaterialBlend.Alpha;
+            }
+
+            if ((Effects & MaterialEffects.VertexAlpha) != 0 || Alpha < 1) return MaterialBlend.Alpha;
+            return MaterialBlend.Replace;
+        }
+    }
+}

@@ -327,6 +327,17 @@ same milestone are independent of each other.
 | future | | `--strict` compile mode rejecting undocumented-but-tolerated syntax; warnings in lenient mode | Stricter checking for new code |
 | possible later | | Export step: print the finished expression trees as C# and compile with Roslyn | Compiled games as `.dll`/`.exe` files; IDE debugging of `.bb` source |
 
+**Known work for the Linux and macOS passes (noted at the end of Milestone 2, 2026-11-26; not built).** The
+renderer targets OpenGL 3.3 core within GL ES 3.0, but these points still assume desktop OpenGL on Windows:
+- The shaders say `#version 330 core`; an OpenGL ES variant needs `#version 300 es` and precision qualifiers.
+- The context request is hard-coded to desktop OpenGL 3.3 core.
+- `Frame.Blit`'s OpenGL ES limits (a multisampled side needs equal rectangles; a multisampled target cannot be the
+  destination) are documented but surface as GL errors rather than clear exceptions.
+- Antialiased `World.Render` into the window resolves a multisampled target straight into the window, which on
+  OpenGL ES needs identical formats on both sides.
+- `TextureLoader` lower-cases full paths for its cache key (as Blitz3D does on Windows), so two files differing only in
+  case collide on a case-sensitive file system.
+
 **Possible later export through Roslyn (noted 2026-11-23, owner's request).**
 Expression trees stay the compiler and the thing that runs programs
 **(decided: they are the point of the project, not only a means)**. They

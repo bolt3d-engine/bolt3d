@@ -221,6 +221,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         if (CountDrawCalls)
         {
             f.Flush();
+            DrawCallsInLastPresent = f.DrawCalls;
             MostDrawCallsInAPresent = Math.Max(MostDrawCallsInAPresent, f.DrawCalls);
         }
         if (CapturePresents && f.Width > 0 && f.Height > 0)

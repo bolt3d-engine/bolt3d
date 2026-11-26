@@ -1,0 +1,119 @@
+using System.Numerics;
+
+namespace Bolt.Scene;
+
+/// <summary>texture.cpp <c>Texture::Rep</c>: the settings shared by every <see cref="WorldTexture"/> handle and brush
+/// layer on one texture, with their reference count, over its <see cref="TextureFrames"/> (which several textures
+/// loaded from the same file share, as Blitz3D's texture cache does).</summary>
+internal sealed class TextureData(int width, int height, TextureFlags flags, string name, TextureFrames frames)
+{
+    int _references = 1;
+
+    public TextureData(int width, int height, TextureFlags flags, int frameCount, string name, Texture?[] frames)
+        : this(width, height, flags, name, new TextureFrames(width, height, frames))
+    {
+        if (frames.Length != frameCount) throw new ArgumentException("One engine texture (or null) per frame.", nameof(frames));
+    }
+
+    public int Width { get; } = width;
+    public int Height { get; } = height;
+    public TextureFlags Flags { get; } = flags;
+    public int FrameCount => Frames.Count;
+    public string Name { get; } = name;
+
+    /// <summary>The frames' pixels, possibly shared with other textures (cachedtexture.cpp <c>CachedTexture</c>).</summary>
+    public TextureFrames Frames { get; } = frames;
+    public LayerBlend Blend { get; set; } = LayerBlend.Multiply;
+    public int CoordSet { get; set; }
+    public Vector2 Scale { get; set; } = Vector2.One;
+    public Vector2 Position { get; set; }
+    public float RotationDegrees { get; set; }
+
+    public bool IsTransparent => (Flags & TextureFlags.Alpha) != 0 && (Flags & TextureFlags.Masked) == 0;
+
+    public bool IsReleased => _references == 0;
+
+    public Texture? GetFrame(int frame)
+    {
+        ObjectDisposedException.ThrowIf(IsReleased, this);
+        return Frames.Get(frame);
+    }
+
+    /// <summary>One more holder (a handle or a brush layer).</summary>
+    /// <exception cref="ObjectDisposedException">The texture is gone.</exception>
+    public void AddReference()
+    {
+        ObjectDisposedException.ThrowIf(IsReleased, this);
+        _references++;
+    }
+
+    /// <summary>One holder fewer; the last releases the frames (disposed when no other texture shares them). Each
+    /// holder calls this exactly once, so it never throws; a call on a texture already gone does nothing.</summary>
+    public void Release()
+    {
+        if (_references == 0 || --_references > 0) return;
+        Frames.Release();
+    }
+}
+
+/// <summary>cachedtexture.cpp <c>CachedTexture::Rep</c>: the frames of one or more textures, as engine textures (null
+/// headless), with the count of <see cref="TextureData"/> using them. A <see cref="TextureLoader"/> lists the frames it
+/// loaded from files while they live, so loading the same file again with the same flags shares them.</summary>
+internal sealed class TextureFrames(int width, int height, Texture?[] frames)
+{
+    int _references = 1;
+
+    public int Width { get; } = width;
+    public int Height { get; } = height;
+
+    /// <summary>Called once when the last user goes, before the frames are disposed (the loader forgets them).</summary>
+    public Action<TextureFrames>? OnReleased { get; set; }
+
+    public int Count => frames.Length;
+
+    public bool IsReleased => _references == 0;
+
+    public Texture? Get(int frame) => frame >= 0 && frame < frames.Length ? frames[frame] : null;
+
+    /// <summary>One more texture uses these frames.</summary>
+    /// <exception cref="ObjectDisposedException">The frames are gone.</exception>
+    public void AddReference()
+    {
+        ObjectDisposedException.ThrowIf(IsReleased, this);
+        _references++;
+    }
+
+    /// <summary>One user fewer; the last disposes the frames. Never throws for a call on frames already gone.</summary>
+    public void Release()
+    {
+        if (_references == 0 || --_references > 0) return;
+        Cleanup.All(() => OnReleased?.Invoke(this), () => Cleanup.ForEach(frames, t => t?.Dispose()));
+    }
+}
+
+/// <summary>Freeing several things so that one failure does not leave the others unreleased.</summary>
+internal static class Cleanup
+{
+    /// <summary>Runs <paramref name="action"/> on every item even when some throw; then rethrows the first
+    /// exception (or an <see cref="AggregateException"/> of several).</summary>
+    public static void ForEach<T>(IEnumerable<T> items, Action<T> action)
+    {
+        List<Exception>? errors = null;
+        foreach (var item in items)
+        {
+            try { action(item); }
+            catch (Exception e) { (errors ??= []).Add(e); }
+        }
+        Throw(errors);
+    }
+
+    /// <summary>Runs every action even when some throw; then rethrows as <see cref="ForEach{T}"/>.</summary>
+    public static void All(params Action[] actions) => ForEach(actions, a => a());
+
+    static void Throw(List<Exception>? errors)
+    {
+        if (errors is null) return;
+        if (errors.Count == 1) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(errors[0]);
+        throw new AggregateException(errors);
+    }
+}

@@ -100,9 +100,9 @@ public sealed class CliTests : IDisposable
     [Fact]
     public void Check_lists_the_missing_commands_and_exits_0()
     {
-        var r = Bolt("", "check", Write("m.bb", "Print 1\nCreateMesh()\nCreateCube()"));
+        var r = Bolt("", "check", Write("m.bb", "Print 1\nCreateTerrain(16)\nCreateSprite()"));   // out of scope in milestone 2
         Assert.Equal(0, r.Exit);
-        Assert.Equal("ok\nmissing: CreateCube\nmissing: CreateMesh\n", r.Out);
+        Assert.Equal("ok\nmissing: CreateSprite\nmissing: CreateTerrain\n", r.Out);
     }
 
     [Fact]

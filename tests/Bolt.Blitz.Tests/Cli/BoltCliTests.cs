@@ -51,6 +51,18 @@ public sealed class BoltCliTests : IDisposable
     }
 
     [Fact]
+    public void The_3D_flags_reach_the_run_options()
+    {
+        var file = Write("ok.bb", "Print 1");
+        var plain = Run("", "run", file).Options!;
+        Assert.True(plain.Compatibility3D);
+        Assert.False(plain.PixelLighting);
+        var flagged = Run("", "run", file, "--no-compat-3d", "--pixel-lighting").Options!;
+        Assert.False(flagged.Compatibility3D);
+        Assert.True(flagged.PixelLighting);
+    }
+
+    [Fact]
     public void The_options_carry_the_refresh_rate_command_line_and_the_files_folder()
     {
         var file = Write("ok.bb", "Print CommandLine()");
@@ -156,19 +168,19 @@ public sealed class BoltCliTests : IDisposable
     [Fact]
     public void Check_lists_missing_commands_sorted_and_is_still_ok()
     {
-        var file = Write("m.bb", "Print 1\nCreateMesh()\nCreateCube()\nPrint 2");
+        var file = Write("m.bb", "Print 1\nCreateTerrain(16)\nCreateSprite()\nPrint 2");   // out of scope in milestone 2
         var r = Run("", "check", file);
         Assert.Equal(0, r.Exit);
-        Assert.Equal("ok\nmissing: CreateCube\nmissing: CreateMesh\n", r.Out);
+        Assert.Equal("ok\nmissing: CreateSprite\nmissing: CreateTerrain\n", r.Out);
     }
 
     [Fact]
     public void Check_names_missing_commands_as_the_command_table_writes_them_sorted_ignoring_case()
     {
-        var file = Write("m.bb", "renderworld\nCREATECAMERA()\nambientlight 1,2,3\nCreateCube()\nb=createbank(1)");
+        var file = Write("m.bb", "loadmesh(\"a.x\")\nCREATESPRITE()\nentitypick 1,2\nCreateTerrain(16)\nb=createbank(1)");
         var r = Run("", "check", file);
         Assert.Equal(0, r.Exit);
-        Assert.Equal("ok\nmissing: AmbientLight\nmissing: CreateCamera\nmissing: CreateCube\nmissing: RenderWorld\n", r.Out);
+        Assert.Equal("ok\nmissing: CreateSprite\nmissing: CreateTerrain\nmissing: EntityPick\nmissing: LoadMesh\n", r.Out);
     }
 
     [Fact]
@@ -236,6 +248,8 @@ public sealed class BoltCliTests : IDisposable
         Assert.Contains("Usage:", r.Out);
         Assert.Contains("bolt run", r.Out);
         Assert.Contains("--no-wait", r.Out);
+        Assert.Contains("--no-compat-3d", r.Out);
+        Assert.Contains("--pixel-lighting", r.Out);
         Assert.Equal("", r.Err);
     }
 }

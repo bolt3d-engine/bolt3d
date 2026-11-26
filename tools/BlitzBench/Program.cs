@@ -4,6 +4,7 @@ using BlitzBench;
 
 // dotnet run -c Release --project tools/BlitzBench -- [--cpu N] [--only 1a,3] [--runs N]    speed table
 // dotnet run -c Release --project tools/BlitzBench -- --compile <what> [--cpu N]            compile times
+// dotnet run -c Release --project tools/BlitzBench -- --sprites | --3d [--cpu N]             2D and 3D drawing (opens windows)
 int cpu = -1, runs = 5;
 HashSet<string>? only = null;
 string? compileWhat = null;
@@ -23,6 +24,7 @@ try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.High; } c
 
 if (compileWhat is not null) return CompileTimes.Run(compileWhat);
 if (args.Contains("--sprites")) return SpriteBench.Run();   // D5b: sprite batching baseline (opens windows)
+if (args.Contains("--3d")) return World3DBench.Run();        // B6: the seven samples/mak programs and a stress scene (opens windows)
 
 var rt = new BlitzRuntime(new TestHost(), new BlitzRunOptions());
 

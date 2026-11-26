@@ -26,12 +26,15 @@ internal sealed class BlitzSurface : IDisposable
     bool gpuValid = true;       // the target holds them
     int dirtyTop, dirtyBottom;  // rows of the shadow newer than the target, [top, bottom), while !gpuValid
 
-    internal BlitzSurface(int width, int height, Action beforeUpload)
+    /// <summary>A surface with a render target of its own; with <paramref name="depth"/> the target has a depth buffer
+    /// (the display opened by Graphics3D, which RenderWorld draws into).</summary>
+    internal BlitzSurface(int width, int height, Action beforeUpload, bool depth = false)
     {
         this.beforeUpload = beforeUpload;
-        target = RenderTarget.Create(width, height);
+        target = RenderTarget.Create(width, height, depth);
         Width = width;
         Height = height;
+        HasDepth = depth;
     }
 
     /// <summary>A surface over <paramref name="pixels"/> (width x height, top row first), which becomes its CPU copy and
@@ -63,6 +66,10 @@ internal sealed class BlitzSurface : IDisposable
 
     /// <summary>True once the surface has a render target.</summary>
     internal bool HasTarget => target is not null;
+
+    /// <summary>Whether the render target has a depth buffer; a target swapped in (<see cref="SwapTarget"/>) must have
+    /// one too.</summary>
+    internal bool HasDepth { get; }
 
     internal int Width { get; }
     internal int Height { get; }
@@ -158,13 +165,15 @@ internal sealed class BlitzSurface : IDisposable
         gpuValid = true;
     }
 
-    /// <summary>Puts <paramref name="replacement"/> (same size, already holding this surface's new pixels) in place of
+    /// <summary>Puts <paramref name="replacement"/> (same size and depth, already holding this surface's new pixels) in place of
     /// the target and returns the old one, for the caller to reuse or free. The CPU copy becomes stale. Used by Print's
     /// scroll, which draws the shifted display into a second target and swaps instead of copying back.</summary>
     internal RenderTarget SwapTarget(RenderTarget replacement)
     {
         if (replacement.Width != Width || replacement.Height != Height)
             throw new ArgumentException("The replacement target must have the surface's size.", nameof(replacement));
+        if (replacement.HasDepth != HasDepth)
+            throw new ArgumentException("The replacement target must have a depth buffer exactly when the surface has one.", nameof(replacement));
         SyncGpu();
         cpuValid = false;
         Version++;

@@ -71,7 +71,7 @@ public sealed class BlitzProgram
     {
         var ownHost = options.Host is null;
         var host = options.Host ?? new WindowHost(options);
-        var runtime = new BlitzRuntime(host, options);
+        var runtime = new BlitzRuntime(host, options) { Debug = compiled.Debug };
         if (Interlocked.CompareExchange(ref ProgramState.Runtime, runtime, null) is not null)
         {
             runtime.Dispose();

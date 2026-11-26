@@ -11,6 +11,7 @@ internal sealed partial class GlDevice
         public uint Name;
         public readonly Dictionary<string, int> Locations = new();
         public readonly HashSet<VertexLayout> CheckedLayouts = new(ReferenceEqualityComparer.Instance);   // see CheckAttributes
+        public Dictionary<string, int>? UniformSizes;   // active uniform name (array names without "[0]") -> elements; read on first use
     }
 
     private sealed class BufferRecord
@@ -141,6 +142,89 @@ internal sealed partial class GlDevice
         }
     }
 
+    /// <summary>
+    /// Elements of the uniform array from <paramref name="name"/> on: the active size the driver reports for "a" (or "a[0]"),
+    /// that size minus k for "a[k]", 1 for a uniform that is not an array, 0 for a name the program lacks. The driver
+    /// may report an array shorter than declared when the shader reads only its first elements.
+    /// </summary>
+    public int UniformArrayLength(GpuHandle shader, string name)
+    {
+        var record = GetProgram(shader);
+        var sizes = record.UniformSizes ??= ActiveUniformSizes(record.Name);
+        if (sizes.TryGetValue(name, out int size)) return size;
+        int open = name.LastIndexOf('[');
+        if (open > 0 && name.EndsWith(']')
+            && int.TryParse(name.AsSpan(open + 1, name.Length - open - 2), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out int index)
+            && sizes.TryGetValue(name[..open], out size))
+            return Math.Max(0, size - index);
+        return 0;
+    }
+
+    private Dictionary<string, int> ActiveUniformSizes(uint program)
+    {
+        var sizes = new Dictionary<string, int>();
+        _gl.GetProgram(program, ProgramPropertyARB.ActiveUniforms, out int count);
+        for (uint i = 0; i < count; i++)
+        {
+            string name = _gl.GetActiveUniform(program, i, out int size, out _);
+            if (name.EndsWith("[0]", StringComparison.Ordinal)) name = name[..^3];
+            sizes[name] = size;
+        }
+        return sizes;
+    }
+
+    public unsafe void SetUniformArray(GpuHandle shader, string name, UniformKind kind, ReadOnlySpan<float> values)
+    {
+        var record = GetProgram(shader);
+        int location = Location(record, name);
+        if (location < 0) return;   // the shader has no such uniform (or the compiler removed it)
+        int per = kind switch
+        {
+            UniformKind.Int1 or UniformKind.Float1 => 1,
+            UniformKind.Float2 => 2,
+            UniformKind.Float3 => 3,
+            UniformKind.Float4 => 4,
+            UniformKind.Matrix4 => 16,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+        if (values.Length == 0 || values.Length % per != 0)
+            throw new ArgumentException($"Uniform array '{name}' of kind {kind} needs a whole number of {per}-float elements but {values.Length} floats were given.", nameof(values));
+        uint count = (uint)(values.Length / per);
+        UseProgram(shader.Id, record.Name);
+        if (kind == UniformKind.Int1)
+        {
+            var ints = System.Buffers.ArrayPool<int>.Shared.Rent(values.Length);
+            try
+            {
+                for (int i = 0; i < values.Length; i++) ints[i] = (int)values[i];
+                fixed (int* p = ints) _gl.Uniform1(location, count, p);
+            }
+            finally
+            {
+                System.Buffers.ArrayPool<int>.Shared.Return(ints);
+            }
+        }
+        else
+        {
+            fixed (float* p = values)
+            {
+                switch (kind)
+                {
+                    case UniformKind.Float1: _gl.Uniform1(location, count, p); break;
+                    case UniformKind.Float2: _gl.Uniform2(location, count, p); break;
+                    case UniformKind.Float3: _gl.Uniform3(location, count, p); break;
+                    case UniformKind.Float4: _gl.Uniform4(location, count, p); break;
+                    case UniformKind.Matrix4:
+                        // Field order M11..M44 per matrix, uploaded untransposed as SetUniform does.
+                        _gl.UniformMatrix4(location, count, false, p);
+                        break;
+                }
+            }
+        }
+        CheckGl($"setting the uniform array '{name}'");
+    }
+
     public void DestroyShader(GpuHandle shader)
     {
         if (!_programs.Remove(shader.Id, out var record)) return;
@@ -196,6 +280,25 @@ internal sealed partial class GlDevice
             }
         }
         CheckGl($"uploading {data.Length} bytes to a buffer");
+    }
+
+    public unsafe void ReadBuffer(GpuHandle buffer, Span<byte> destination)
+    {
+        var record = GetBuffer(buffer);
+        if (destination.Length == 0) return;
+        if (destination.Length > record.Size)
+            throw new ArgumentException($"Cannot read {destination.Length} bytes from a buffer of {record.Size} bytes.", nameof(destination));
+        // Through COPY_READ_BUFFER, like uploads, so no vertex array binding changes.
+        _gl.BindBuffer(BufferTargetARB.CopyReadBuffer, record.Name);
+        void* p = _gl.MapBufferRange(BufferTargetARB.CopyReadBuffer, 0, (nuint)destination.Length, MapBufferAccessMask.ReadBit);
+        if (p == null)
+        {
+            CheckGl("mapping a buffer for reading");
+            throw new InvalidOperationException("The graphics driver could not map a buffer for reading.");
+        }
+        new ReadOnlySpan<byte>(p, destination.Length).CopyTo(destination);
+        _gl.UnmapBuffer(BufferTargetARB.CopyReadBuffer);
+        CheckGl($"reading {destination.Length} bytes from a buffer");
     }
 
     public void DestroyBuffer(GpuHandle buffer)

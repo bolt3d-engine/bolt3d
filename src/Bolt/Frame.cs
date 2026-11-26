@@ -138,6 +138,34 @@ public sealed class Frame : IDisposable
         _device.Clear(color, true);
     }
 
+    /// <summary>
+    /// Fills the current <see cref="Viewport"/> (the whole target when it is null) with the colour; pixels outside it and
+    /// the depth buffer are untouched. <see cref="Scissor"/> does not apply. Pending drawing is flushed first.
+    /// </summary>
+    public void ClearColor(Color color)
+    {
+        ThrowIfEnded();
+        if (IsEmpty) return;
+        _batcher.Flush();
+        _device.ClearViewport(color, false);
+    }
+
+    /// <summary>
+    /// Resets depth to the farthest value inside the current <see cref="Viewport"/> (the whole target when it is null),
+    /// so anything drawn there next passes the depth test; colour and depth outside it are untouched. Does nothing to a
+    /// target without depth. <see cref="Scissor"/> does not apply. Pending drawing is flushed first.
+    /// </summary>
+    public void ClearDepth()
+    {
+        ThrowIfEnded();
+        if (IsEmpty) return;
+        _batcher.Flush();
+        _device.ClearViewport(null, true);
+    }
+
+    /// <summary>The render target drawing goes into, or null for the window (see <see cref="SetTarget"/>).</summary>
+    public RenderTarget? Target => _target;
+
     /// <summary>Draws into the render target instead of the window; null goes back to the window. Pending drawing is flushed first.</summary>
     public void SetTarget(RenderTarget? target)
     {
@@ -352,14 +380,86 @@ public sealed class Frame : IDisposable
         };
         for (int i = 0; i < textures.Length; i++) call.Textures[i] = textures[i].Handle;
         _batcher.Flush();
+        foreach (var texture in textures) texture.PrepareForSampling();
         _device.Draw(call);
         _rawDraws++;
+    }
+
+    /// <summary>
+    /// Draws a mesh lit and textured with Blitz3D's formulas, through the camera, into the camera's
+    /// <see cref="Camera.Viewport"/> (the whole target when it is null). Pending 2D drawing is flushed first; the frame's
+    /// own <see cref="Viewport"/> is put back afterwards. One draw call. Nothing is drawn for a mesh without triangles, a
+    /// camera with <see cref="CameraProjection.None"/>, <see cref="Camera.Near"/> at or below 0 or
+    /// <see cref="Camera.Far"/> equal to it, or a viewport with no area. Front faces are clockwise; back faces
+    /// are culled unless the material is <see cref="MaterialEffects.TwoSided"/>. Lights beyond
+    /// <c>min(scene.MaxLights, 32)</c> are ignored. The target needs depth for <paramref name="depth"/> to have effect.
+    /// The material's texture layers in use are bound to texture units in order; fog comes from the camera. With
+    /// <see cref="SceneSettings.Wireframe"/> only the edges of the drawn (front-facing, or all with TwoSided) triangles
+    /// are drawn, about one pixel wide inside each triangle, in the colours the filled triangle would have.
+    /// <paramref name="blend"/>, when given, is drawn with instead of <see cref="Material.EffectiveBlend"/>: for a caller
+    /// that decided the blend itself (and sorted by it), so what it queued and what is drawn cannot differ.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">
+    /// The mesh was disposed, or the texture of a layer in use (present, blend other than None) was; the message names
+    /// the layer index. Checked before anything is sent to the GPU.
+    /// </exception>
+    public void DrawMesh(Mesh mesh, Material material, in Matrix4x4 world, Camera camera, SceneSettings scene,
+        DepthMode depth = DepthMode.TestAndWrite, MaterialBlend? blend = null)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(material);
+        ArgumentNullException.ThrowIfNull(camera);
+        ArgumentNullException.ThrowIfNull(scene);
+        ObjectDisposedException.ThrowIf(mesh.IsDisposed, mesh);
+        for (int i = 0; i < material.Layers.Length; i++)
+        {
+            if (material.Layers[i] is { Blend: not LayerBlend.None, Texture: { IsDisposed: true } gone })
+                throw new ObjectDisposedException(gone.GetType().Name,
+                    $"The texture of material layer {i} was disposed. Remove the layer or give it a texture that exists.");
+        }
+        ThrowIfEnded();
+        if (IsEmpty || mesh.TriangleCount == 0 || camera.Projection == CameraProjection.None) return;
+        if (!(camera.Near > 0) || camera.Far == camera.Near) return;   // no usable depth range
+        var area = camera.Viewport ?? new Rect(0, 0, Width, Height);
+        // The same rounding as the Viewport setter, so the projection's aspect is that of the pixels drawn into.
+        int width = (int)MathF.Round(area.X + area.Width) - (int)MathF.Round(area.X);
+        int height = (int)MathF.Round(area.Y + area.Height) - (int)MathF.Round(area.Y);
+        if (width <= 0 || height <= 0) return;
+
+        var projection = camera.GetProjection(width, height);
+        var shader = ClassicShader.ForCurrentDevice().Prepare(material, world, camera, projection, scene, out var textures);
+        var effects = material.Effects;
+        var state = new RenderState(
+            (blend ?? material.EffectiveBlend) switch
+            {
+                MaterialBlend.Alpha => BlendMode.Alpha,
+                MaterialBlend.Multiply => BlendMode.Multiply,
+                MaterialBlend.Add => BlendMode.Additive,
+                _ => BlendMode.None,
+            },
+            depth,
+            (effects & MaterialEffects.TwoSided) != 0 ? CullMode.None : CullMode.Back);
+        // Wireframe draws the mesh's wireframe copy, whose triangles are already rotated for flat shading.
+        var geometry = scene.Wireframe ? mesh.WireframeGeometry : mesh.Geometry;
+        int start = !scene.Wireframe && (effects & MaterialEffects.FlatShaded) != 0 ? mesh.FlatIndexStart : 0;
+
+        var previous = _viewport;
+        if (previous != camera.Viewport) Viewport = camera.Viewport;
+        try
+        {
+            Draw(geometry, shader, state, textures, start, mesh.TriangleCount * 3);
+        }
+        finally
+        {
+            if (previous != camera.Viewport) Viewport = previous;
+        }
     }
 
     /// <summary>Reads one pixel of the current target (top-left origin). Flushes first.</summary>
     internal Color ReadPixel(int x, int y)
     {
         ThrowIfEnded();
+        ThrowIfReadingMultisampled();
         if (IsEmpty) return Color.Transparent;
         _batcher.Flush();
         Span<byte> rgba = stackalloc byte[4];
@@ -373,14 +473,83 @@ public sealed class Frame : IDisposable
     /// afterwards. The destination needs at least <c>width * height</c> elements (<see cref="ArgumentException"/> otherwise);
     /// a zero width or height reads nothing. This waits for the GPU, so avoid calling it every frame. A non-empty read
     /// of a zero-size window (for example a minimised one) throws <see cref="ArgumentOutOfRangeException"/>, as nothing fits inside it.
+    /// A multisampled current target throws <see cref="InvalidOperationException"/>: copy it with <see cref="Blit"/> first.
     /// </summary>
     public void ReadPixels(int x, int y, int width, int height, Span<Color> destination)
     {
         ThrowIfEnded();
+        ThrowIfReadingMultisampled();
         Texture.CheckReadRegion(x, y, width, height, destination.Length, Width, Height, "target");
         if (width == 0 || height == 0) return;
         _batcher.Flush();
         _device.ReadPixels(x, y, width, height, System.Runtime.InteropServices.MemoryMarshal.AsBytes(destination));
+    }
+
+    /// <summary>
+    /// Copies colour (all four channels, no blending) from a rectangle of <paramref name="source"/> to a rectangle of
+    /// <paramref name="destination"/>; null is the window, whatever the current target is. Rectangles are pixels of their
+    /// own target, top-left origin, edges rounded to whole pixels as for <see cref="Viewport"/>; the picture keeps its way up.
+    /// A multisampled source is resolved (its samples averaged per pixel); a plain source copied into a multisampled
+    /// destination fills every sample of each pixel. Between two plain targets the rectangles may differ in size and the
+    /// picture is stretched, nearest pixel. Depth is not copied. <see cref="Scissor"/> and <see cref="Viewport"/> do not
+    /// apply. Pending drawing is flushed first; the current target, viewport, scissor and other state stay as they were.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// Source and destination are the same target (the window counts as one: copy through a second target instead); a
+    /// rectangle has a negative size; either side is multisampled and the rectangles differ in size; or both are
+    /// multisampled with different <see cref="RenderTarget.Samples"/>.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">A rectangle does not lie inside its target.</exception>
+    /// <exception cref="ObjectDisposedException">Either target was disposed.</exception>
+    /// <remarks>
+    /// An empty rectangle (zero width or height) copies nothing.
+    /// Portability: OpenGL ES 3.0 is stricter than desktop OpenGL. There a multisampled target cannot be the destination
+    /// of a blit, and a resolve (multisampled source) needs the source and destination rectangles at the same position
+    /// as well as the same size. The portable pattern is to seed a multisampled target by drawing the other target's
+    /// texture into it as a quad (<see cref="DrawTexture(Texture, Rect, Rect, float, Vector2, Color?)"/> with a plain
+    /// <see cref="RenderTarget"/>), and to resolve into a plain target at the same rectangle. On desktop OpenGL, when either
+    /// side is multisampled both must have the same pixel format; the window and engine render targets are both RGBA8.
+    /// </remarks>
+    public void Blit(RenderTarget? source, Rect sourceRect, RenderTarget? destination, Rect destinationRect)
+    {
+        ThrowIfEnded();
+        if (ReferenceEquals(source, destination))
+            throw new ArgumentException(
+                $"Blit cannot copy {(source == null ? "the window" : "a render target")} onto itself. Copy through a second render target.",
+                nameof(destination));
+        GpuHandle from = source?.Handle ?? default, to = destination?.Handle ?? default;   // throw for disposed targets
+        var s = BlitBox(sourceRect, source?.Width ?? _windowWidth, source?.Height ?? _windowHeight, "source", nameof(sourceRect));
+        var d = BlitBox(destinationRect, destination?.Width ?? _windowWidth, destination?.Height ?? _windowHeight,
+            "destination", nameof(destinationRect));
+        int fromSamples = source?.Samples ?? 1, toSamples = destination?.Samples ?? 1;
+        if ((fromSamples > 1 || toSamples > 1) && (s.W != d.W || s.H != d.H))
+            throw new ArgumentException(
+                $"A multisampled render target can only be copied to or from a rectangle of the same size, but the source is " +
+                $"{s.W}x{s.H} and the destination {d.W}x{d.H}. Copy through a plain render target to stretch.", nameof(destinationRect));
+        if (fromSamples > 1 && toSamples > 1 && fromSamples != toSamples)
+            throw new ArgumentException(
+                $"Two multisampled render targets must have the same samples to be copied, but the source has {fromSamples} " +
+                $"and the destination {toSamples}.", nameof(destination));
+        if (s.W == 0 || s.H == 0 || d.W == 0 || d.H == 0) return;
+
+        _batcher.Flush();
+        if (source?.DrawingFrame is { } sf && sf != this) sf.FlushPending();
+        if (destination?.DrawingFrame is { } df && df != this) df.FlushPending();
+        _device.BlitColor(from, source?.Height ?? _windowHeight, s, to, destination?.Height ?? _windowHeight, d);
+        destination?.MarkPixelsChanged();
+    }
+
+    /// <summary>A blit rectangle in whole pixels, rounded as the viewport is; checked to lie inside a target of that size.</summary>
+    private static (int X, int Y, int W, int H) BlitBox(Rect r, int targetWidth, int targetHeight, string side, string paramName)
+    {
+        int left = (int)MathF.Round(r.X), top = (int)MathF.Round(r.Y);
+        int right = (int)MathF.Round(r.X + r.Width), bottom = (int)MathF.Round(r.Y + r.Height);
+        if (right < left || bottom < top)
+            throw new ArgumentException($"The {side} rectangle {r} has a negative size.", paramName);
+        if (left < 0 || top < 0 || right > targetWidth || bottom > targetHeight)
+            throw new ArgumentOutOfRangeException(paramName,
+                $"The {side} rectangle {left},{top} {right - left}x{bottom - top} does not lie inside the {side}, which is {targetWidth}x{targetHeight}.");
+        return (left, top, right - left, bottom - top);
     }
 
     /// <summary>
@@ -400,12 +569,32 @@ public sealed class Frame : IDisposable
         if (!_disposed) _batcher.Flush();
     }
 
-    /// <summary>Records which render target this frame draws into, so a read of it can flush this frame first.</summary>
+    /// <summary>
+    /// Records which render target this frame draws into, so a read of it can flush this frame first. Its texture is
+    /// marked changed both when drawing into it starts and when it stops, so mipmaps are remade before it is next sampled.
+    /// </summary>
     private void BindTarget(RenderTarget? target)
     {
-        if (_target != null) _target.Texture.DrawingFrame = null;
+        if (_target != null)
+        {
+            _target.DrawingFrame = null;
+            _target.MarkPixelsChanged();
+        }
         _target = target;
-        if (target != null) target.Texture.DrawingFrame = this;
+        if (target != null)
+        {
+            target.DrawingFrame = this;
+            target.MarkPixelsChanged();
+        }
+    }
+
+    /// <summary>A multisampled current target cannot be read directly.</summary>
+    private void ThrowIfReadingMultisampled()
+    {
+        if (_target is { Samples: > 1 } t)
+            throw new InvalidOperationException(
+                $"The current render target is multisampled ({t.Samples} samples) and cannot be read directly. Copy it into " +
+                "a plain render target with Frame.Blit and read that one.");
     }
 
     /// <summary>Flushes pending drawing and ends the frame.</summary>
@@ -553,6 +742,7 @@ public sealed class Frame : IDisposable
     private void TextureQuad(Texture texture, Rect source, Rect destination, float rotationDegrees, Vector2 origin, Color tint)
     {
         var handle = texture.Handle;   // throws if the texture was disposed
+        texture.PrepareForSampling();
         float u0 = source.X / texture.Width, u1 = (source.X + source.Width) / texture.Width;
         float v0 = source.Y / texture.Height, v1 = (source.Y + source.Height) / texture.Height;
         if (_device.IsTextureBottomUp(handle))

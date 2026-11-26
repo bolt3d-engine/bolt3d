@@ -58,13 +58,15 @@ public sealed partial class BlitzGraphics
         var surface = Display.Surface;
         int w = surface.Width, h = surface.Height;
         surface.PrepareGpuDraw();
-        scrollSpare ??= RenderTarget.Create(w, h);
+        scrollSpare ??= RenderTarget.Create(w, h, surface.HasDepth);   // it becomes the display's target
         var f = host.FrameFor(scrollSpare);
         f.Blend = BlendMode.None;
         if (dy < h)
             f.DrawTexture(surface.Target.Texture, new Rect(0, dy, w, h - dy), new Rect(0, 0, w, h - dy));
         var strip = Math.Min(dy, h);
         f.DrawRectangle(new Rect(0, h - strip, w, strip), GraphicsCommands.Opaque(ClsColor));
+        if (surface.HasDepth)
+            f.ClearDepth();   // the spare's depth is older than its new pixels: a camera that keeps depth must not test against it
         scrollSpare = surface.SwapTarget(scrollSpare);
         Scrolls++;
     }

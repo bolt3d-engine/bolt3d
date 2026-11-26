@@ -1,0 +1,182 @@
+using Bolt.Scene;
+
+namespace Bolt.Blitz;
+
+/// <summary>The texture commands of bbblitz3d.cpp: making, loading (with the world's texture filters and cache) and
+/// freeing textures, their sizes, names and settings, texture buffers, and EntityTexture. Thin: the world layer
+/// (<see cref="WorldTexture"/>, <see cref="TextureLoader"/>) does the work; <see cref="Blitz3DState"/> resolves handles
+/// with Blitz3D's debug-mode messages; <see cref="TextureBuffers"/> keeps the buffers. Sizes follow the run's
+/// Compatibility3D option (power-of-two sides when on). Values confirmed on Blitz3D 1.98 (Bolt.Blitz.SmokeTests
+/// World3DTextureTests).</summary>
+[BlitzCommands]
+public static class TextureCommands
+{
+    /// <summary>The cube-map flag: kept, but the texture is a plain one.</summary>
+    const string CubeMapFlag = "Texture flag 128";
+
+    static Blitz3DState S(BlitzRuntime runtime) => Blitz3DState.Of(runtime);
+
+    static bool PowerOfTwo(BlitzRuntime runtime) => runtime.Options.Compatibility3D;
+
+    /// <summary>A texture argument; the empty texture of GetBrushTexture included.</summary>
+    static WorldTexture Texture(BlitzRuntime runtime, int texture) => S(runtime).Texture(texture);
+
+    /// <summary>A texture layer index of EntityTexture, BrushTexture, GetBrushTexture: 0..7. Blitz3D does not check it (it
+    /// writes past its arrays); Bolt raises "Texture index out of range".</summary>
+    internal static int Layer(int index) =>
+        index is >= 0 and < Brush.MaxTextures ? index : throw new BlitzRuntimeException("Texture index out of range");
+
+    static void WarnCubeMap(Blitz3DState state, TextureFlags flags)
+    {
+        if ((flags & TextureFlags.CubeMap) != 0)
+            state.WarnNoEffect(CubeMapFlag);
+    }
+
+    // ----- making and freeing -----
+
+    /// <summary>CreateTexture: frames of opaque black. "Illegal number of texture frames" for frames below 1 (debug-mode
+    /// text, always on); "Illegal texture size" for a side below 1 or larger than the GPU allows (real Blitz3D stops with
+    /// an error).</summary>
+    [BlitzCommand] public static int CreateTexture(BlitzRuntime runtime, int width, int height, int flags = 0, int frames = 1)
+    {
+        var state = S(runtime);
+        var loader = state.World.Textures;
+        if (frames <= 0)
+            throw new BlitzRuntimeException("Illegal number of texture frames");
+        WarnCubeMap(state, (TextureFlags)flags);
+        WorldTexture texture;
+        try
+        {
+            texture = loader.Create(width, height, (TextureFlags)flags, frames, PowerOfTwo(runtime));
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new BlitzRuntimeException("Illegal texture size");
+        }
+        return state.Add(texture);
+    }
+
+    /// <summary>LoadTexture: the file (BlitzPath rules) with the flags plus those of the texture filters its name, as
+    /// written, matches; two loads of one file share pixels. 0 when the file is missing or cannot be read.</summary>
+    [BlitzCommand] public static int LoadTexture(BlitzRuntime runtime, string file, int flags = 1) =>
+        LoadAnimTexture(runtime, file, flags, 0, 0, 0, 1);
+
+    /// <summary>LoadAnimTexture: count frames of width x height from the file, from frame first on (a size, first or
+    /// count out of range loads the whole file as one frame); 0 when the frames do not fit or the file cannot be read.</summary>
+    [BlitzCommand] public static int LoadAnimTexture(BlitzRuntime runtime, string file, int flags, int width, int height,
+        int first, int count) =>
+        Load(runtime, file, flags, width, height, first, count) is { } texture ? S(runtime).Add(texture) : 0;
+
+    /// <summary>A texture loaded as LoadAnimTexture does (filters, cache, compatibility), or null when it cannot be.</summary>
+    internal static WorldTexture? Load(BlitzRuntime runtime, string file, int flags, int width, int height, int first, int count) =>
+        Load(runtime, file, flags,
+            (loader, path, filtered, powerOfTwo) => loader.LoadAnimated(path, filtered, width, height, first, count, powerOfTwo));
+
+    /// <summary>The steps every texture-loading command shares around <paramref name="load"/>: the flags through the
+    /// texture filters (the name as written), the cube-map warning, the path resolved as BlitzPath does, compatibility's
+    /// power-of-two sizes; null when the file is missing or cannot be read (Blitz3D returns 0).</summary>
+    internal static T? Load<T>(BlitzRuntime runtime, string file, int flags, Func<TextureLoader, string, TextureFlags, bool, T?> load)
+        where T : class
+    {
+        var state = S(runtime);
+        var loader = state.World.Textures;
+        var filtered = loader.Filter(file, (TextureFlags)flags);   // any int survives the cast, for read-back
+        WarnCubeMap(state, filtered);
+        if (file.Length == 0)
+            return null;
+        try
+        {
+            return load(loader, BlitzPath.Resolve(runtime, file), filtered, PowerOfTwo(runtime));
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException
+                                       or NotSupportedException)
+        {
+            return null;   // Blitz3D returns 0
+        }
+    }
+
+    /// <summary>FreeTexture: 0 is ignored. A texture still applied to brushes or entities stays drawn (and its buffer
+    /// usable) until they go too.</summary>
+    [BlitzCommand] public static void FreeTexture(BlitzRuntime runtime, int texture)
+    {
+        if (texture == 0)
+            return;
+        var state = S(runtime);
+        var t = state.Texture(texture);
+        state.Forget(texture);
+        runtime.Graphics.PrepareToFree();   // pending drawing may use the frames
+        t.Free();
+    }
+
+    // ----- size, name -----
+
+    /// <summary>TextureWidth: the frames' width (rounded up to a power of two in compatibility mode). The empty texture
+    /// of GetBrushTexture has no frames: "Texture has no frames" (real Blitz3D stops with an error).</summary>
+    [BlitzCommand] public static int TextureWidth(BlitzRuntime runtime, int texture) => WithFrames(runtime, texture).Width;
+
+    [BlitzCommand] public static int TextureHeight(BlitzRuntime runtime, int texture) => WithFrames(runtime, texture).Height;
+
+    static WorldTexture WithFrames(BlitzRuntime runtime, int texture)
+    {
+        var t = Texture(runtime, texture);
+        return t.FrameCount > 0 ? t : throw new BlitzRuntimeException("Texture has no frames");
+    }
+
+    /// <summary>TextureName: the full path of the file in lower case, as Blitz3D's texture cache keeps it; "" for a
+    /// created texture.</summary>
+    [BlitzCommand] public static string TextureName(BlitzRuntime runtime, int texture) =>
+        Texture(runtime, texture).Name.ToLowerInvariant();
+
+    // ----- settings (shared by every handle of the texture) -----
+
+    [BlitzCommand] public static void TextureBlend(BlitzRuntime runtime, int texture, int blend) =>
+        Texture(runtime, texture).Blend = (LayerBlend)blend;
+
+    [BlitzCommand] public static void TextureCoords(BlitzRuntime runtime, int texture, int coords) =>
+        Texture(runtime, texture).CoordSet = coords;
+
+    [BlitzCommand] public static void ScaleTexture(BlitzRuntime runtime, int texture, float u_scale, float v_scale) =>
+        Texture(runtime, texture).Scale = new(u_scale, v_scale);
+
+    [BlitzCommand] public static void PositionTexture(BlitzRuntime runtime, int texture, float u_offset, float v_offset) =>
+        Texture(runtime, texture).Position = new(u_offset, v_offset);
+
+    [BlitzCommand] public static void RotateTexture(BlitzRuntime runtime, int texture, float angle) =>
+        Texture(runtime, texture).RotationDegrees = angle;
+
+    // ----- cube maps (kept, no effect) -----
+
+    [BlitzCommand] public static void SetCubeFace(BlitzRuntime runtime, int texture, int face) => NoEffect(runtime, texture, nameof(SetCubeFace));
+
+    [BlitzCommand] public static void SetCubeMode(BlitzRuntime runtime, int texture, int mode) => NoEffect(runtime, texture, nameof(SetCubeMode));
+
+    static void NoEffect(BlitzRuntime runtime, int texture, string command)
+    {
+        _ = Texture(runtime, texture);
+        S(runtime).WarnNoEffect(command);
+    }
+
+    // ----- buffers, filters -----
+
+    /// <summary>TextureBuffer: the frame as a 2D buffer (see <see cref="TextureBuffers"/>); 0 for a texture with alpha but
+    /// no colour.</summary>
+    [BlitzCommand] public static int TextureBuffer(BlitzRuntime runtime, int texture, int frame = 0) =>
+        TextureBuffers.Of(runtime).Handle(Texture(runtime, texture), frame);
+
+    [BlitzCommand] public static void TextureFilter(BlitzRuntime runtime, string match_text, int texture_flags = 0) =>
+        S(runtime).World.Textures.AddFilter(match_text, (TextureFlags)texture_flags);
+
+    [BlitzCommand] public static void ClearTextureFilters(BlitzRuntime runtime) => S(runtime).World.Textures.ClearFilters();
+
+    // ----- entities -----
+
+    /// <summary>EntityTexture: frame <paramref name="frame"/> of the texture in layer <paramref name="index"/> of the
+    /// model's brush (the empty texture clears the layer).</summary>
+    [BlitzCommand] public static void EntityTexture(BlitzRuntime runtime, int entity, int texture, int frame = 0, int index = 0)
+    {
+        var state = S(runtime);
+        var model = state.Model(entity);
+        var t = state.Texture(texture);
+        model.SetTexture(t, frame, Layer(index));
+    }
+}

@@ -1,0 +1,13 @@
+q n=2 [3v 1t 0,1,2] [3v 1t 0,1,2]
+handles 1 1 1 1
+copymesh merge n=1 [6v 2t 0,1,2 3,4,5]
+addmesh n=1 [9v 3t 0,1,2 3,4,5 6,7,8]
+addmesh back n=2 [12v 4t 0,1,2 3,4,5 6,7,8 9,10,11] [3v 1t 0,1,2]
+brush handles 1 1
+find 1 0
+painted 1
+empty 0 1 1
+clear verts 0 4
+clear tris 0 0
+child 1 0
+copy child 1

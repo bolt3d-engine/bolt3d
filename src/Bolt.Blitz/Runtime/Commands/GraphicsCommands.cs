@@ -35,10 +35,20 @@ public static class GraphicsCommands
         Open(runtime, width, height);
     }
 
+    /// <summary>Graphics3D (bbGraphics3D): opens the display as Graphics does, with a depth buffer and the back buffer
+    /// current, then creates the run's 3D world (blitz3d_open). Graphics, Graphics3D and EndGraphics free the world first.</summary>
+    [BlitzCommand] public static void Graphics3D(BlitzRuntime runtime, int width, int height, int depth = 0, int mode = 0)
+    {
+        if (mode is not (0 or 1 or 2 or 3 or 6 or 7))
+            throw new BlitzRuntimeException("Illegal Graphics3D mode");
+        Open(runtime, width, height, threeD: true);
+    }
+
     [BlitzCommand] public static void EndGraphics(BlitzRuntime runtime) => Open(runtime, 400, 300);
 
-    /// <summary>graphics(): frees images and fonts, reopens the display and resets the drawing state, then checks the window.</summary>
-    static void Open(BlitzRuntime runtime, int width, int height)
+    /// <summary>graphics(): frees images and fonts (and the 3D world), reopens the display and resets the drawing state,
+    /// creates the 3D world for Graphics3D, then checks the window.</summary>
+    static void Open(BlitzRuntime runtime, int width, int height, bool threeD = false)
     {
         if (!DisplayFits(width, height, MaxSize))
             throw new BlitzRuntimeException("Unable to set graphics mode");
@@ -47,12 +57,14 @@ public static class GraphicsCommands
             throw new BlitzRuntimeException("Unable to set graphics mode");
         try
         {
-            graphics.Open(width, height);
+            graphics.Open(width, height, threeD);
         }
         catch (OutOfMemoryException e)   // sizes are checked above; anything else is a bug and must show as one
         {
             throw new BlitzRuntimeException("Unable to set graphics mode", e);
         }
+        if (threeD)
+            Blitz3DState.Of(runtime).Open();
         Host(runtime).Pump();
     }
 

@@ -10,7 +10,8 @@ internal sealed partial class GlDevice
         public uint Name;
         public int Width, Height;
         public TextureFilter Filter;
-        public TextureWrap Wrap;
+        public TextureWrap WrapU, WrapV;
+        public float Anisotropy = 1;
         public bool HasMipmaps;
         public bool BottomUp;   // a render target's colour texture: OpenGL row 0 is the image's bottom row
     }
@@ -32,7 +33,7 @@ internal sealed partial class GlDevice
         var handle = NextHandle();
         var record = new TextureRecord
         {
-            Name = _gl.GenTexture(), Width = desc.Width, Height = desc.Height, Filter = desc.Filter, Wrap = desc.Wrap,
+            Name = _gl.GenTexture(), Width = desc.Width, Height = desc.Height, Filter = desc.Filter, WrapU = desc.Wrap, WrapV = desc.Wrap,
         };
         _textures.Add(handle.Id, record);
         BindForEdit(handle.Id, record.Name);
@@ -89,11 +90,13 @@ internal sealed partial class GlDevice
 
     public bool IsTextureBottomUp(GpuHandle texture) => GetTexture(texture).BottomUp;
 
-    public void SetTextureSampling(GpuHandle texture, TextureFilter filter, TextureWrap wrap)
+    public void SetTextureSampling(GpuHandle texture, TextureFilter filter, TextureWrap wrapU, TextureWrap wrapV, float anisotropy)
     {
         var record = GetTexture(texture);
         record.Filter = filter;
-        record.Wrap = wrap;
+        record.WrapU = wrapU;
+        record.WrapV = wrapV;
+        record.Anisotropy = Math.Clamp(anisotropy, 1, MaxAnisotropy);
         BindForEdit(texture.Id, record.Name);
         ApplySampling(record);
         CheckGl("setting texture sampling");
@@ -116,18 +119,52 @@ internal sealed partial class GlDevice
         _gl.DeleteTexture(record.Name);
     }
 
-    /// <summary>Sets filter and wrap on the texture bound for editing. Linear minification uses mipmaps once they exist.</summary>
+    /// <summary>
+    /// Sets filter, wrap and anisotropy on the texture bound for editing. Linear minification uses mipmaps once they
+    /// exist. Anisotropy applies to linear filtering only, so a nearest-filtered texture stays exact.
+    /// </summary>
     private void ApplySampling(TextureRecord record)
     {
         int mag = record.Filter == TextureFilter.Linear ? (int)GLEnum.Linear : (int)GLEnum.Nearest;
         int min = record.Filter == TextureFilter.Linear
             ? (int)(record.HasMipmaps ? GLEnum.LinearMipmapLinear : GLEnum.Linear)
             : (int)GLEnum.Nearest;
-        int wrap = record.Wrap == TextureWrap.Repeat ? (int)GLEnum.Repeat : (int)GLEnum.ClampToEdge;
         _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, mag);
         _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, min);
-        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, wrap);
-        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, wrap);
+        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, GlWrap(record.WrapU));
+        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, GlWrap(record.WrapV));
+        if (MaxAnisotropy > 1)
+            _gl.TexParameter(TextureTarget.Texture2D, (TextureParameterName)TextureMaxAnisotropy,
+                record.Filter == TextureFilter.Linear ? record.Anisotropy : 1f);
+    }
+
+    private static int GlWrap(TextureWrap wrap) => wrap == TextureWrap.Repeat ? (int)GLEnum.Repeat : (int)GLEnum.ClampToEdge;
+
+    // GL_EXT_texture_filter_anisotropic (also GL_ARB_texture_filter_anisotropic, same values): not core in GL 3.3 or GL ES 3.0.
+    private const int TextureMaxAnisotropy = 0x84FE;
+    private const int MaxTextureMaxAnisotropy = 0x84FF;
+
+    private float _maxAnisotropy;
+
+    /// <summary>GL_MAX_TEXTURE_MAX_ANISOTROPY of the context when the extension is present, else 1. Asked once.</summary>
+    public float MaxAnisotropy
+    {
+        get
+        {
+            if (_maxAnisotropy != 0) return _maxAnisotropy;
+            float max = 1;
+            if (HasExtension("GL_EXT_texture_filter_anisotropic") || HasExtension("GL_ARB_texture_filter_anisotropic"))
+                max = Math.Max(1, _gl.GetFloat((GetPName)MaxTextureMaxAnisotropy));
+            return _maxAnisotropy = max;
+        }
+    }
+
+    private bool HasExtension(string name)
+    {
+        int count = _gl.GetInteger(GetPName.NumExtensions);
+        for (uint i = 0; i < count; i++)
+            if (_gl.GetStringS(StringName.Extensions, i) == name) return true;
+        return false;
     }
 
     /// <summary>Binds the texture on the active unit (unit 0 if none is known yet) so it can be edited.</summary>
