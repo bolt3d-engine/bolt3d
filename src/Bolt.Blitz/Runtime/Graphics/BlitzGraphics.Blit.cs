@@ -21,12 +21,14 @@ public sealed partial class BlitzGraphics
     /// <summary>Fills the rectangles (already clipped, from <see cref="Raster"/>) with an opaque colour, then empties the
     /// list. The policy: when the canvas's CPU copy is valid (a pixel was read since the last GPU drawing) and the shape
     /// covers at most <see cref="CpuFillLimit"/> pixels, it is written into that copy, so Plot/ReadPixel loops never wait
-    /// for the GPU; otherwise each rectangle is one quad on the GPU (batched; no scissor change).</summary>
-    internal void Fill(BlitzCanvas canvas, List<RasterRect> runs, int rgb)
+    /// for the GPU; otherwise each rectangle is one quad on the GPU (batched; no scissor change). With
+    /// <paramref name="keepAlpha"/> (WritePixel into a buffer that keeps alpha) the colour's alpha byte is written as it
+    /// is, replacing the pixel rather than blending.</summary>
+    internal void Fill(BlitzCanvas canvas, List<RasterRect> runs, int rgb, bool keepAlpha = false)
     {
         if (runs.Count == 0)
             return;
-        var color = GraphicsCommands.Opaque(rgb);
+        var color = keepAlpha ? GraphicsCommands.Opaque(rgb) with { A = (byte)(rgb >>> 24) } : GraphicsCommands.Opaque(rgb);
         try
         {
             if (CpuShortcuts && canvas.CpuValid && CoveredPixels(runs) <= CpuFillLimit)
@@ -45,6 +47,8 @@ public sealed partial class BlitzGraphics
                 return;
             }
             var frame = DrawInto(canvas);
+            if (keepAlpha)
+                frame.Blend = BlendMode.None;
             foreach (var r in runs)
                 frame.DrawRectangle(new Rect(r.X, r.Y, r.Width, r.Height), color);
             QuadsDrawn += runs.Count;

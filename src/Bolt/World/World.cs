@@ -92,6 +92,10 @@ public sealed partial class World : IDisposable
     /// <summary>The default viewport, or null while it was never set.</summary>
     internal (int X, int Y, int Width, int Height)? DefaultViewportPixels => _defaultViewport;
 
+    /// <summary>Loads textures from files with this world's texture filters and cache (Blitz3D's <c>LoadTexture</c>,
+    /// <c>TextureFilter</c>; a new world starts with the default filter, as <c>Graphics3D</c> does).</summary>
+    public TextureLoader Textures { get; } = new();
+
     /// <summary>The ambient light, 0..1 per channel; 0.5 grey by default (Blitz3D's <c>AmbientLight</c>).</summary>
     public Vector3 Ambient { get; set; } = new(0.5f, 0.5f, 0.5f);
 

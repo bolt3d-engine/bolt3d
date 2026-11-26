@@ -20,6 +20,8 @@ namespace Bolt.World;
 /// (blend, scale...) belong to the shared texture: every handle sees the same ones. A freed handle stays readable
 /// while the texture lives; once the frames are disposed, <see cref="GetFrame"/> and <see cref="Share"/> throw
 /// <see cref="ObjectDisposedException"/>.</para>
+/// <para>Textures loaded from the same file through a <see cref="TextureLoader"/> are separate textures (own settings,
+/// own references) over shared frames, as Blitz3D's texture cache: the frames go when the last of them does.</para>
 /// </remarks>
 public sealed class WorldTexture
 {
@@ -27,7 +29,7 @@ public sealed class WorldTexture
     public const int FlagColor = 0x1, FlagAlpha = 0x2, FlagMasked = 0x4, FlagMipmap = 0x8, FlagClampU = 0x10,
         FlagClampV = 0x20, FlagSphereMap = 0x40, FlagCubeMap = 0x80, FlagVideoMemory = 0x100, FlagHighColor = 0x200;
 
-    WorldTexture(TextureData data) => Data = data;
+    internal WorldTexture(TextureData data) => Data = data;
 
     WorldTexture(int width, int height, int flags, int frameCount, string name, Texture?[] frames)
         : this(new TextureData(width, height, flags, frameCount, name, frames))
@@ -130,18 +132,70 @@ public sealed class WorldTexture
         IsFreed = true;
         Data.Release();
     }
+
+    // ------------------------------------------------------------------ pixels
+
+    /// <summary>Whether the pixels keep the alpha written to them: <see cref="FlagAlpha"/> (which
+    /// <see cref="FlagMasked"/> adds). Without it a texture has no alpha channel and every pixel is opaque, as Blitz3D's
+    /// texture formats.</summary>
+    public bool HasAlphaChannel => (Flags & FlagAlpha) != 0;
+
+    /// <summary>The pixels of frame <paramref name="frame"/>, top row first, read back from the GPU (Blitz3D's
+    /// <c>TextureBuffer</c> reads and writes them). They belong to the frames, which textures loaded from the same file
+    /// share (see <see cref="TextureLoader"/>), so this works on a freed handle while the frames live.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such frame.</exception>
+    /// <exception cref="ObjectDisposedException">The frames are gone.</exception>
+    /// <exception cref="InvalidOperationException">There was no graphics device when the texture was made.</exception>
+    public Color[] GetPixels(int frame = 0) => EngineFrame(frame).ReadPixels();
+
+    /// <summary>Replaces the pixels of frame <paramref name="frame"/> (Width x Height, top row first); every
+    /// texture sharing the frames shows them. Without an alpha channel (<see cref="HasAlphaChannel"/>) each pixel is
+    /// made opaque. Mipmaps are remade before the frame is next drawn.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such frame.</exception>
+    /// <exception cref="ArgumentException"><paramref name="pixels"/> is not Width x Height long.</exception>
+    /// <exception cref="ObjectDisposedException">The frames are gone.</exception>
+    /// <exception cref="InvalidOperationException">There was no graphics device when the texture was made.</exception>
+    public void SetPixels(int frame, ReadOnlySpan<Color> pixels)
+    {
+        var texture = EngineFrame(frame);
+        if (pixels.Length != Width * Height)
+            throw new ArgumentException($"A {Width}x{Height} frame needs {Width * Height} pixels, not {pixels.Length}.", nameof(pixels));
+        if (HasAlphaChannel)
+        {
+            texture.SetPixels(0, 0, Width, Height, pixels);
+            return;
+        }
+        var opaque = pixels.ToArray();
+        foreach (ref var p in opaque.AsSpan()) p = p with { A = 255 };
+        texture.SetPixels(0, 0, Width, Height, opaque);
+    }
+
+    Texture EngineFrame(int frame)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(frame);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(frame, FrameCount);
+        ObjectDisposedException.ThrowIf(Data.Frames.IsReleased, this);
+        return Data.Frames.Get(frame)
+               ?? throw new InvalidOperationException("The texture has no pixels on the GPU: it was made without a graphics device.");
+    }
+
     // ------------------------------------------------------------------ making textures
 
     /// <summary>Creates a texture of <paramref name="frames"/> opaque black frames (Blitz3D's
     /// <c>CreateTexture</c>). With <paramref name="powerOfTwo"/> each side is rounded up to a power of two as
     /// Blitz3D does (compatibility mode); otherwise the size is as asked.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A side or <paramref name="frames"/> is less than 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A side or <paramref name="frames"/> is less than 1, or a side is
+    /// larger than the graphics device allows (16384 without one).</exception>
     public static WorldTexture Create(int width, int height, int flags = 0, int frames = 1, bool powerOfTwo = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
         var (w, h) = TextureSize(width, height, powerOfTwo);
+        var max = GraphicsDevice.Current?.MaxTextureSize ?? 16384;   // checked before the pixels are allocated
+        if (w > max || h > max)
+            throw new ArgumentOutOfRangeException(w > max ? nameof(width) : nameof(height),
+                $"A {w}x{h} texture is larger than allowed ({max} pixels a side).");
         var pixels = new Color[w * h];
         Array.Fill(pixels, new Color(0, 0, 0, 255));
         var textures = new Texture?[frames];
@@ -155,14 +209,12 @@ public sealed class WorldTexture
     /// <paramref name="powerOfTwo"/> stretched up to power-of-two sides.</summary>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     /// <exception cref="InvalidDataException">The file cannot be decoded.</exception>
-    public static WorldTexture Load(string path, int flags = FlagColor, bool powerOfTwo = false)
-    {
-        flags = FileFlags(flags);
-        var pixels = LoadFile(path, flags, out var width, out var height);
-        var (w, h) = TextureSize(width, height, powerOfTwo);
-        var frame = Stretch(pixels, width, 0, 0, width, height, w, h);
-        return new WorldTexture(w, h, flags, 1, Path.GetFullPath(path), [Upload(w, h, frame, flags)]);
-    }
+    public static WorldTexture Load(string path, int flags = FlagColor, bool powerOfTwo = false) =>
+        LoadAnimated(path, flags, 0, 0, 0, 0, powerOfTwo)!;
+
+    /// <summary>A texture with no frames, 0 x 0, named "" (what Blitz3D's <c>GetBrushTexture</c> gives for a layer
+    /// holding no texture). Put in a brush layer, it leaves the layer without a picture.</summary>
+    public static WorldTexture CreateEmpty() => new(0, 0, 0, 0, "", []);
 
     /// <summary>Loads <paramref name="count"/> frames of <paramref name="frameWidth"/> x
     /// <paramref name="frameHeight"/> pixels from one image, left to right and top to bottom starting at frame
@@ -174,15 +226,38 @@ public sealed class WorldTexture
     public static WorldTexture? LoadAnimated(string path, int flags, int frameWidth, int frameHeight, int first, int count,
         bool powerOfTwo = false)
     {
-        if (frameWidth <= 0 || frameHeight <= 0 || first < 0 || count <= 0) return Load(path, flags, powerOfTwo);
         flags = FileFlags(flags);
+        return LoadFrames(path, flags, frameWidth, frameHeight, first, count, powerOfTwo) is { } f
+            ? new WorldTexture(new TextureData(f.Width, f.Height, flags, Path.GetFullPath(path), f))
+            : null;
+    }
+
+    /// <summary>The frames of <see cref="LoadAnimated"/> with <paramref name="flags"/> taken as they are (already
+    /// through <see cref="CreatedFlags"/>), or null when they do not fit in the image.</summary>
+    internal static TextureFrames? LoadFrames(string path, int flags, int frameWidth,
+        int frameHeight, int first, int count, bool powerOfTwo)
+    {
         var pixels = LoadFile(path, flags, out var width, out var height);
-        if (FrameOrigins(width, height, frameWidth, frameHeight, first, count) is not { } origins) return null;
+        (int X, int Y)[] origins;
+        if (frameWidth <= 0 || frameHeight <= 0 || first < 0 || count <= 0)
+            (frameWidth, frameHeight, origins) = (width, height, [(0, 0)]);
+        else if (FrameOrigins(width, height, frameWidth, frameHeight, first, count) is { } fit)
+            origins = fit;
+        else
+            return null;
         var (w, h) = TextureSize(frameWidth, frameHeight, powerOfTwo);
-        var textures = new Texture?[count];
-        for (var k = 0; k < count; k++)
-            textures[k] = Upload(w, h, Stretch(pixels, width, origins[k].X, origins[k].Y, frameWidth, frameHeight, w, h), flags);
-        return new WorldTexture(w, h, flags, count, Path.GetFullPath(path), textures);
+        var textures = new Texture?[origins.Length];
+        try
+        {
+            for (var k = 0; k < origins.Length; k++)
+                textures[k] = Upload(w, h, Stretch(pixels, width, origins[k].X, origins[k].Y, frameWidth, frameHeight, w, h), flags);
+        }
+        catch
+        {
+            Cleanup.ForEach(textures, t => t?.Dispose());
+            throw;
+        }
+        return new TextureFrames(w, h, textures);
     }
 
     static Color[] LoadFile(string path, int flags, out int width, out int height)

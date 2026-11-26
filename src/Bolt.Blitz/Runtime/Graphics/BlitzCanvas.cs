@@ -52,7 +52,16 @@ internal sealed class BlitzCanvas : IDisposable
     internal int HandleX { get; set; }
     internal int HandleY { get; set; }
 
-    internal bool IsDisposed => disposed || Surface.IsDisposed;
+    internal bool IsDisposed => disposed || Surface.IsDisposed || Alive?.Invoke() == false;
+
+    /// <summary>For a canvas over pixels that can go away without it (a texture buffer): false once they are gone, and
+    /// from then on the canvas counts as disposed for its buffer handle. Null for every other canvas.</summary>
+    internal Func<bool>? Alive { get; init; }
+
+    /// <summary>True for a buffer whose pixels keep their alpha (the texture buffer of a texture with an alpha channel):
+    /// WritePixel and WritePixelFast store the alpha given, ReadPixel and ReadPixelFast return the alpha stored. Every
+    /// other buffer reads alpha $FF.</summary>
+    internal bool KeepsAlpha { get; init; }
 
     /// <summary>What SetBuffer does to the canvas (bbSetBuffer): origin (0,0), viewport the whole canvas.</summary>
     internal void ResetDrawState()

@@ -268,7 +268,9 @@ public sealed class Brush
         {
             bool a = HasPicture(k), b = other.HasPicture(k);
             if (a != b) return false;
-            if (a && (!ReferenceEquals(_textures[k]!.Data, other._textures[k]!.Data) || _frames[k] != other._frames[k])) return false;
+            // The frames, not the textures: two loads of one file share them (texture.cpp compares the cached texture).
+            if (a && (!ReferenceEquals(_textures[k]!.Data.Frames, other._textures[k]!.Data.Frames) || _frames[k] != other._frames[k]))
+                return false;
         }
         return true;
     }
