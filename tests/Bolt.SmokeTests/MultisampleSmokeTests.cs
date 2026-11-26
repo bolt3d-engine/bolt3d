@@ -170,4 +170,15 @@ public sealed class MultisampleSmokeTests(GpuFixture fixture, ITestOutputHelper 
         Assert.Contains("Blit", e.Message);
         Assert.Throws<InvalidOperationException>(() => ms.ReadPixels());
     });
+
+    [Fact] public void A_render_target_says_whether_it_has_depth() => Gpu(() => {
+        using var plain = RenderTarget.Create(8, 8);
+        using var depth = RenderTarget.Create(8, 8, true);
+        using var ms = RenderTarget.Create(8, 8, true, 4);
+        using var msPlain = RenderTarget.Create(8, 8, false, 4);
+        Assert.False(plain.HasDepth);
+        Assert.True(depth.HasDepth);
+        Assert.True(ms.HasDepth);
+        Assert.False(msPlain.HasDepth);
+    });
 }

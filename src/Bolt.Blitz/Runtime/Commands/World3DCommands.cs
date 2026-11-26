@@ -30,7 +30,7 @@ public static class World3DCommands
         var state = S(runtime);
         var world = state.World;
         var graphics = runtime.Graphics;
-        graphics.FlushDrawing();
+        graphics.FlushDrawing();             // pending 2D drawing into texture buffers must land before they are synced
         TextureBuffers.Of(runtime).Sync();   // drawing into texture buffers reaches the textures
         world.Render(graphics.DrawInto(graphics.Back), tween);
         state.TrisRendered = world.TrianglesRendered;
@@ -104,11 +104,19 @@ public static class World3DCommands
         return state.HandleOf(state.World.CreateCube(p));
     }
 
-    [BlitzCommand] public static void PositionEntity(BlitzRuntime runtime, int entity, float x, float y, float z, int global = 0) =>
-        S(runtime).Entity(entity).SetPosition(x, y, z, global != 0);
+    [BlitzCommand] public static void PositionEntity(BlitzRuntime runtime, int entity, float x, float y, float z, int global = 0)
+    {
+        var e = S(runtime).Entity(entity);
+        e.SetPosition(x, y, z, global != 0);
+        EntityCommands.WarnIfNaN(runtime, nameof(PositionEntity), e);
+    }
 
-    [BlitzCommand] public static void TurnEntity(BlitzRuntime runtime, int entity, float pitch, float yaw, float roll, int global = 0) =>
-        S(runtime).Entity(entity).Turn(pitch, yaw, roll, global != 0);
+    [BlitzCommand] public static void TurnEntity(BlitzRuntime runtime, int entity, float pitch, float yaw, float roll, int global = 0)
+    {
+        var e = S(runtime).Entity(entity);
+        e.Turn(pitch, yaw, roll, global != 0);
+        EntityCommands.WarnIfNaN(runtime, nameof(TurnEntity), e);
+    }
 
     [BlitzCommand] public static void EntityColor(BlitzRuntime runtime, int entity, float red, float green, float blue) =>
         S(runtime).Model(entity).Color = Blitz3DState.Rgb(red, green, blue);

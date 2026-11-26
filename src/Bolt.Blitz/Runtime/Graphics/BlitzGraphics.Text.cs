@@ -65,6 +65,8 @@ public sealed partial class BlitzGraphics
             f.DrawTexture(surface.Target.Texture, new Rect(0, dy, w, h - dy), new Rect(0, 0, w, h - dy));
         var strip = Math.Min(dy, h);
         f.DrawRectangle(new Rect(0, h - strip, w, strip), GraphicsCommands.Opaque(ClsColor));
+        if (surface.HasDepth)
+            f.ClearDepth();   // the spare's depth is older than its new pixels: a camera that keeps depth must not test against it
         scrollSpare = surface.SwapTarget(scrollSpare);
         Scrolls++;
     }

@@ -217,13 +217,20 @@ public sealed partial class BlitzGraphics : IDisposable
         if (disposed)
             return;
         disposed = true;
-        DisplayClosing?.Invoke();
-        host.EndFrame();
-        FreeOwned();
-        FreeScratch();
-        Back?.Dispose();
-        Display?.Dispose();
-        defaultFont?.Dispose();
+        try
+        {
+            DisplayClosing?.Invoke();
+        }
+        finally
+        {
+            // The 2D resources are freed even when a hook failed; the hook's exception is raised afterwards.
+            host.EndFrame();
+            FreeOwned();
+            FreeScratch();
+            Back?.Dispose();
+            Display?.Dispose();
+            defaultFont?.Dispose();
+        }
     }
 
     /// <summary>Frees the text scratch targets; the open frame first sends what it drew (a pending quad may sample them).</summary>

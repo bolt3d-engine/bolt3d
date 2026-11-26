@@ -183,6 +183,18 @@ public abstract class Entity
                 yield return e;
     }
 
+    /// <summary>This entity if it is named <paramref name="name"/>, else the first such descendant, each child's subtree
+    /// searched in turn, depth first (Blitz3D's <c>FindChild</c>, bbblitz3d.cpp <c>findChild</c>); names compare
+    /// exactly. Null when there is none.</summary>
+    public Entity? FindByName(string name)
+    {
+        ThrowIfFreed();
+        if (Name == name) return this;
+        foreach (var child in _children)
+            if (child.FindByName(name) is { } found) return found;
+        return null;
+    }
+
     /// <summary>Copies this entity and all its descendants (Blitz3D's <c>CopyEntity</c>) under
     /// <paramref name="parent"/>, keeping the local transforms. Every entity of the copy is shown
     /// (<see cref="Hidden"/> false), as in Blitz3D.</summary>
@@ -308,6 +320,21 @@ public abstract class Entity
     {
         ThrowIfFreed();
         return (global ? WorldScale : _localScale).ToNumerics();
+    }
+
+    /// <summary>Whether the stored local position, scale or rotation holds NaN (a global setter under a parent scaled to
+    /// 0 on an axis gives it). Reads the stored fields only, so it is cheap; a rotation component that is not finite
+    /// counts too, since its angles are then NaN.</summary>
+    public bool TransformHasNaN
+    {
+        get
+        {
+            ThrowIfFreed();
+            return float.IsNaN(_localPos.X) || float.IsNaN(_localPos.Y) || float.IsNaN(_localPos.Z)
+                || float.IsNaN(_localScale.X) || float.IsNaN(_localScale.Y) || float.IsNaN(_localScale.Z)
+                || !float.IsFinite(_localRot.W) || !float.IsFinite(_localRot.V.X) || !float.IsFinite(_localRot.V.Y)
+                || !float.IsFinite(_localRot.V.Z);
+        }
     }
 
     // ------------------------------------------------------------------ movement

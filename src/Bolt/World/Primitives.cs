@@ -14,6 +14,15 @@ public sealed partial class World
     /// <summary>Largest segment count of a sphere, cylinder or cone.</summary>
     public const int MaxSegments = 100;
 
+    /// <summary>Smallest segment count of a sphere.</summary>
+    public const int MinSphereSegments = 2;
+
+    /// <summary>Smallest segment count of a cylinder.</summary>
+    public const int MinCylinderSegments = 3;
+
+    /// <summary>Smallest segment count of a cone.</summary>
+    public const int MinConeSegments = 3;
+
     /// <summary>Blitz3D's <c>CreateCube</c>: a cube of side 2 centred on the origin; one surface, 24 vertices (four
     /// per face, with the face's normal), 12 triangles.</summary>
     /// <exception cref="ObjectDisposedException"><paramref name="parent"/> has been freed.</exception>
@@ -53,7 +62,7 @@ public sealed partial class World
     /// <exception cref="ArgumentException"><paramref name="parent"/> belongs to another world.</exception>
     public Model CreateSphere(int segments = 8, Entity? parent = null)
     {
-        var segs = Math.Clamp(segments, 2, MaxSegments);
+        var segs = Math.Clamp(segments, MinSphereSegments, MaxSegments);
         var model = CreateModel(parent);
         int hSegs = segs * 2, vSegs = segs;
         var s = model.CreateSurface();
@@ -107,7 +116,7 @@ public sealed partial class World
     /// <exception cref="ArgumentException"><paramref name="parent"/> belongs to another world.</exception>
     public Model CreateCylinder(int segments = 8, bool solid = true, Entity? parent = null)
     {
-        var segs = Math.Clamp(segments, 3, MaxSegments);
+        var segs = Math.Clamp(segments, MinCylinderSegments, MaxSegments);
         var model = CreateModel(parent);
         var s = model.CreateSurface();
 
@@ -165,7 +174,7 @@ public sealed partial class World
     /// <exception cref="ArgumentException"><paramref name="parent"/> belongs to another world.</exception>
     public Model CreateCone(int segments = 8, bool solid = true, Entity? parent = null)
     {
-        var segs = Math.Clamp(segments, 3, MaxSegments);
+        var segs = Math.Clamp(segments, MinConeSegments, MaxSegments);
         var model = CreateModel(parent);
         var s = model.CreateSurface();
 

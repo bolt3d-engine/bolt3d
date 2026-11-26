@@ -234,8 +234,12 @@ internal sealed class Blitz3DState : IDisposable
         _ = World;
         if (handle == 0)
             return null;
-        if (Handles.TryGet<Entity>(handle, out var entity) && !entity.IsFreed)
-            return entity;
+        if (Handles.TryGet<Entity>(handle, out var entity))
+        {
+            if (!entity.IsFreed)
+                return entity;
+            Forget(handle);   // freed with an ancestor some other way, as in Entity(int)
+        }
         throw new BlitzRuntimeException("Parent entity does not exist");
     }
 
@@ -283,4 +287,8 @@ internal sealed class Blitz3DState : IDisposable
         if (Runtime.Debug && warned.Add(key))
             Runtime.Host.DebugLog(text);
     }
+
+    /// <summary>Whether <see cref="WarnOnce"/> with <paramref name="key"/> would still write: debug mode and not warned
+    /// yet. Lets a check that costs something be skipped when its warning could not be written anyway.</summary>
+    internal bool WouldWarn(string key) => Runtime.Debug && !warned.Contains(key);
 }
