@@ -305,7 +305,7 @@ decision, since expression trees were their choice.
 |---|---|
 | `Bolt` | Window, input, Draw layer, 2D, Mesh layer, World, both looks |
 | `Bolt.Audio` | Sound and music over OpenAL. No graphics dependency |
-| `Bolt.Import` | Model loading over Assimp, kept separate because of its native payload |
+| (dropped) `Bolt.Import` | Decided 2026-11-27: no Assimp. Blitz3D's own formats (`.x`, `.3ds`, `.b3d`, `.md2`) are loaded by our own loaders in the scene layer; modern formats, when wanted, come through a managed glTF library |
 | `Bolt.Blitz` | Compiler, command table, Blitz runtime |
 | `bolt` (tool) | Command-line host for `.bb` files |
 
