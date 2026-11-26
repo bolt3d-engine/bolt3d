@@ -11,10 +11,11 @@ namespace Bolt.Scene.Collision;
 /// <remarks>
 /// <para>Time is the line's parameter of the sphere centre at contact (0 = the line's origin, 1 = its end) and can
 /// be slightly negative: a sphere starting less than <see cref="Epsilon"/> inside a surface is pushed out.</para>
-/// <para>Comparisons are plain IEEE comparisons, as the C++ is written. Those marked <c>// x87?</c> change the
-/// outcome when an operand is NaN; the 1.98 binary evaluates comparisons on the x87, where NaN can count as true
-/// (see <see cref="BGeom.LessX87"/>). They are not measured yet: the task that drives collisions from Blitz
-/// programs compares them with real Blitz3D.</para>
+/// <para>The 1.98 binary evaluates comparisons on the x87, where a strict comparison with a NaN operand counts as
+/// true (see <see cref="BGeom.LessX87"/>). The comparisons marked <c>// x87 (probe …)</c> were settled against real
+/// Blitz3D with the programs of tests/Bolt.Tests/Scene/Collision/CollideLoopOracle.cs: a zero-area triangle, a NaN
+/// move, a NaN radius and radius 0 against radius 0 all collide with nothing there. Those marked <c>// x87?</c> are
+/// plain IEEE comparisons whose NaN case no probe could reach on its own (the settled ones reject NaN first).</para>
 /// </remarks>
 internal struct HitResult
 {
@@ -52,10 +53,10 @@ internal struct HitResult
     {
         //	if( t<0 || t>time ) return false;
 
-        if (t > Time) return false;   // x87?
+        if (BGeom.LessX87(Time, t)) return false;   // x87 (probes x1: a zero-area triangle; x2 nanW: a NaN move)
         var p = new BPlane(line * t, n);
         if (p.N.Dot(line.D) >= 0) return false;   // x87?
-        if (p.Distance(line.O) < -Epsilon) return false;   // x87?
+        if (BGeom.LessX87(p.Distance(line.O), -Epsilon)) return false;   // x87 (probe x2 r0S0: radius 0 against radius 0, NaN normal)
 
         Time = t;
         Normal = n;
@@ -74,14 +75,14 @@ internal struct HitResult
         var b = l.O.Dot(l.D) * 2;
         var c = l.O.Dot(l.O) - radius * radius;
         var d = b * b - 4 * a * c;
-        if (d < 0) return false;   // x87?
+        if (BGeom.LessX87(d, 0)) return false;   // x87 (probes x2 nanS, x3 rS and toNan: NaN in the line or the radius)
 
         var t1 = (-b + MathF.Sqrt(d)) / (2 * a);
         var t2 = (-b - MathF.Sqrt(d)) / (2 * a);
 
         var t = t1 < t2 ? t1 : t2;   // x87?
 
-        if (t > Time) return false;   // x87?
+        if (BGeom.LessX87(Time, t)) return false;   // x87 (probes x2 nanS, x3 rS)
 
         return Update(line, t, (l * t).Normalized());
     }
@@ -144,7 +145,7 @@ internal struct HitResult
         // move plane out
         p.D -= radius;
         var t = p.TIntersect(line);
-        if (t > Time) return false;   // x87?
+        if (BGeom.LessX87(Time, t)) return false;   // x87 (probes x1: zero-area triangles; x2 nanW, x3 rW: NaN line, NaN radius)
 
         // edge planes
         BPlane p0 = new(v0 + p.N, v1, v0), p1 = new(v1 + p.N, v2, v1), p2 = new(v2 + p.N, v0, v2);
@@ -202,7 +203,7 @@ internal struct HitResult
             // move plane out
             p.D -= radius;
             var t = p.TIntersect(line);
-            if (t > Time) return false;   // x87? (return, not continue, as the C++)
+            if (BGeom.LessX87(Time, t)) return false;   // x87 (probes x2 nanB, x3 rB); return, not continue, as the C++
 
             // edge planes
             BPlane
