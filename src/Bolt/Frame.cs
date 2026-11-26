@@ -494,7 +494,15 @@ public sealed class Frame : IDisposable
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">A rectangle does not lie inside its target.</exception>
     /// <exception cref="ObjectDisposedException">Either target was disposed.</exception>
-    /// <remarks>An empty rectangle (zero width or height) copies nothing.</remarks>
+    /// <remarks>
+    /// An empty rectangle (zero width or height) copies nothing.
+    /// Portability: OpenGL ES 3.0 is stricter than desktop OpenGL. There a multisampled target cannot be the destination
+    /// of a blit, and a resolve (multisampled source) needs the source and destination rectangles at the same position
+    /// as well as the same size. The portable pattern is to seed a multisampled target by drawing the other target's
+    /// texture into it as a quad (<see cref="DrawTexture(Texture, Rect, Rect, float, Vector2, Color?)"/> with a plain
+    /// <see cref="RenderTarget"/>), and to resolve into a plain target at the same rectangle. On desktop OpenGL, when either
+    /// side is multisampled both must have the same pixel format; the window and engine render targets are both RGBA8.
+    /// </remarks>
     public void Blit(RenderTarget? source, Rect sourceRect, RenderTarget? destination, Rect destinationRect)
     {
         ThrowIfEnded();

@@ -109,6 +109,33 @@ public sealed class MultisampleSmokeTests(GpuFixture fixture, ITestOutputHelper 
                 Near(RedOverGreenAt(x, y, 20, 30, Color.Blue), px[y * 48 + x], $" at {x},{y}");
     });
 
+    // The window and a plain target in both directions, each with red over green: a flip on the way would show, and the
+    // multisampled round trip above could not tell (two flips cancel).
+    [Fact] public void A_plain_target_blitted_to_the_window_arrives_the_same_way_up() => Gpu(() => {
+        using var source = RenderTarget.Create(16, 16);
+        using var f = w.BeginFrame(Color.Blue);
+        f.SetTarget(source); DrawRedOverGreen(f);
+        f.SetTarget(null);
+        f.Blit(source, new Rect(0, 0, 16, 16), null, new Rect(20, 30, 16, 16));
+        var px = new Color[48 * 48];
+        f.ReadPixels(0, 0, 48, 48, px);
+        for (int y = 0; y < 48; y++)
+            for (int x = 0; x < 48; x++)
+                Near(RedOverGreenAt(x, y, 20, 30, Color.Blue), px[y * 48 + x], $" at {x},{y}");
+    });
+
+    [Fact] public void The_window_blitted_to_a_plain_target_arrives_the_same_way_up() => Gpu(() => {
+        using var dest = RenderTarget.Create(32, 32);
+        using var f = w.BeginFrame(Color.Blue);
+        DrawRedOverGreen(f);   // at the window's top-left
+        f.SetTarget(dest); f.Clear(Color.White);
+        f.Blit(null, new Rect(0, 0, 16, 16), dest, new Rect(8, 12, 16, 16));
+        var px = dest.ReadPixels();
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 32; x++)
+                Near(RedOverGreenAt(x, y, 8, 12, Color.White), px[y * 32 + x], $" at {x},{y}");
+    });
+
     [Fact] public void Plain_targets_of_different_sizes_stretch_by_nearest_pixel() => Gpu(() => {
         using var source = RenderTarget.Create(2, 2);
         using var dest = RenderTarget.Create(8, 8);

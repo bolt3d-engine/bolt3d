@@ -84,6 +84,13 @@ public sealed class RenderTarget : GraphicsResource
     /// does <see cref="Frame.ReadPixels"/> while it is the current target. Copy it into a plain target or the window with
     /// <see cref="Frame.Blit"/>, which averages the samples. With <paramref name="depth"/> its depth buffer is multisampled too.
     /// </summary>
+    /// <remarks>
+    /// <see cref="Samples"/> is the requested count after clamping to the device limit; the driver may allocate more.
+    /// On OpenGL ES 3.0 a multisampled target cannot be the destination of <see cref="Frame.Blit"/>, and a resolve needs
+    /// the source and destination rectangles at the same position and size: seed it by drawing the other target's texture
+    /// into it as a quad, and resolve into a plain target at the same rectangle. On desktop OpenGL both sides of a blit
+    /// need the same pixel format when either is multisampled (the window and engine targets are both RGBA8).
+    /// </remarks>
     public static RenderTarget Create(int width, int height, bool depth, int samples)
     {
         if (samples is not (1 or 2 or 4 or 8))

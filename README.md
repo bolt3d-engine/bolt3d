@@ -180,3 +180,9 @@ the window (null), resolving a multisampled source. Rectangles touching a multis
 plain-to-plain copies may stretch (nearest pixel); a target cannot be copied onto itself.
 `geometry.ReadVertices<T>(destination)` and `geometry.ReadIndices(destination)` read a geometry's data back from the GPU
 (inside or outside a frame; it waits for the GPU, so not every frame).
+On OpenGL ES a multisampled target cannot be the destination of a blit, and a resolve needs the source and destination
+rectangles at the same position as well as the same size; the portable pattern is to seed a multisampled target by
+drawing the other target's texture into it as a quad, and to resolve into a plain target at the same rectangle. On
+desktop OpenGL both sides of a blit must have the same pixel format when either is multisampled (the window and engine
+targets are both RGBA8). `renderTarget.Samples` is the requested count after clamping to the device limit; the driver may
+allocate more.

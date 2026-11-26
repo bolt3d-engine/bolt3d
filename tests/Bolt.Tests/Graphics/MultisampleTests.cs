@@ -235,4 +235,19 @@ public class MultisampleTests : IDisposable
         Assert.Contains($"DestroyRenderTarget {id}", _fake.Calls);
         Assert.DoesNotContain(_fake.Calls, c => c.StartsWith("DestroyTexture"));
     }
+
+    /// <summary>
+    /// The fake device has no renderbuffers: it sees one target handle, and the device frees both of its renderbuffers
+    /// (colour and depth) when that handle is destroyed (GlDevice.DestroyRenderTarget). So the engine must destroy the
+    /// handle of a multisampled target with depth exactly once, however often it is disposed.
+    /// </summary>
+    [Fact]
+    public void Freeing_a_multisampled_target_with_depth_destroys_its_handle_exactly_once()
+    {
+        var rt = RenderTarget.Create(8, 8, true, 4);
+        int id = rt.Handle.Id;
+        rt.Dispose();
+        rt.Dispose();
+        Assert.Single(_fake.Calls, $"DestroyRenderTarget {id}");
+    }
 }
