@@ -434,7 +434,8 @@ public sealed class Frame : IDisposable
     /// The mesh was disposed, or the texture or cube of a layer in use (present, blend other than None) was; the message
     /// names the layer index. Checked before anything is sent to the GPU.
     /// </exception>
-    /// <exception cref="InvalidOperationException">A cube layer samples the cube whose face is the current target.</exception>
+    /// <exception cref="InvalidOperationException">A cube layer in use samples the cube whose face is the current target
+    /// (the message names the layer). Checked before anything is sent to the GPU.</exception>
     /// <exception cref="ArgumentException">
     /// More than <see cref="Mesh.MaxBones"/> bones, or more than this device has room for (the message names its limit);
     /// fewer bones than the mesh uses; bones for a mesh that is not skinned, or a morph factor other than 0 for one that
@@ -463,6 +464,10 @@ public sealed class Frame : IDisposable
             if (layer is { Cube: { IsDisposed: true } goneCube })
                 throw new ObjectDisposedException(goneCube.GetType().Name,
                     $"The cube texture of material layer {i} was disposed. Remove the layer or give it a cube that exists.");
+            if (layer.Cube is { } cube && _target?.Cube is { } drawnInto && ReferenceEquals(drawnInto, cube))
+                throw new InvalidOperationException(
+                    $"The cube texture of material layer {i} is the cube whose {_target.Face} face is the current render " +
+                    "target: a draw cannot sample the cube it draws into. Draw into another target, or sample another cube.");
         }
         ThrowIfEnded();
         if (IsEmpty || mesh.TriangleCount == 0 || camera.Projection == CameraProjection.None) return;

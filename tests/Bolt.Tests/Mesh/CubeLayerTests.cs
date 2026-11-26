@@ -195,6 +195,81 @@ public class CubeLayerTests : IDisposable
     }
 
     [Fact]
+    public void Drawing_into_a_face_of_a_cube_a_layer_samples_throws_naming_the_layer_before_anything_is_sent()
+    {
+        using var c = CubeTexture.Create(2);
+        using var rt = RenderTarget.CreateCubeFace(c, CubeFace.Down);
+        var m = new Material();
+        m.Layers[3] = new TextureLayer { Cube = c };
+        _tf.Frame.SetTarget(rt);
+        _fake.Calls.Clear();
+        var e = Assert.Throws<InvalidOperationException>(() => Draw(m));
+        Assert.Contains("layer 3", e.Message);
+        Assert.Contains("Down", e.Message);
+        // No uniforms, no draw, and not even the filler cube or a cube program made.
+        Assert.DoesNotContain(_fake.Calls, call => call.StartsWith("SetUniform") || call.StartsWith("Draw") ||
+                                                   call.StartsWith("CreateCubeTexture") || call.StartsWith("CreateShader"));
+        m.Layers[3]!.Blend = LayerBlend.None;
+        Draw(m);   // not in use: not checked
+        _tf.Frame.SetTarget(null);
+    }
+
+    [Fact]
+    public void A_cube_layer_with_an_alpha_blend_and_HasAlpha_sends_both()
+    {
+        using var c = CubeTexture.Create(2);
+        var m = new Material();
+        m.Layers[0] = new TextureLayer { Cube = c, Blend = LayerBlend.Alpha, HasAlpha = true };
+        Draw(m);
+        var info = LayerInfo(_fake.DrawCalls[^1].Shader.Id);
+        Assert.Equal((float)LayerBlend.Alpha, info[0]);
+        Assert.Equal(1f, info[2]);
+        Assert.Equal(2f, info[3]);
+    }
+
+    [Fact]
+    public void A_cube_layer_counts_for_the_materials_blend_as_a_2D_layer_does()
+    {
+        using var c = CubeTexture.Create(2);
+        var m = new Material();
+        m.Layers[0] = new TextureLayer { Cube = c };
+        Assert.Equal(MaterialBlend.Replace, m.EffectiveBlend);
+        Assert.False(m.IsTransparent);
+        m.Layers[0]!.HasAlpha = true;   // the only layer, transparent: alpha blended
+        Assert.Equal(MaterialBlend.Alpha, m.EffectiveBlend);
+        Assert.True(m.IsTransparent);
+        m.Layers[0]!.Masked = true;     // masked is alpha tested, not blended
+        Assert.Equal(MaterialBlend.Replace, m.EffectiveBlend);
+        Assert.False(m.IsTransparent);
+    }
+
+    [Fact]
+    public void A_masked_cube_layer_0_turns_the_alpha_test_on()
+    {
+        using var c = CubeTexture.Create(2);
+        var m = new Material { Alpha = 0.5f };
+        m.Layers[0] = new TextureLayer { Cube = c, Masked = true };
+        Draw(m);
+        var shader = _fake.DrawCalls[^1].Shader.Id;
+        Assert.Equal(128f / 255f * 0.5f, _fake.Uniforms[(shader, "uAlphaRef")][0], 6);
+        Assert.Equal(1f, LayerInfo(shader)[2]);   // the texel alpha is used
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(-1)]
+    [InlineData(99)]
+    public void A_cube_mode_outside_1_to_3_draws_as_reflection(int mode)
+    {
+        using var c = CubeTexture.Create(2);
+        var m = new Material();
+        m.Layers[0] = new TextureLayer { Cube = c, CubeMode = (CubeMode)mode };
+        Draw(m);
+        Assert.Equal(2f, LayerInfo(_fake.DrawCalls[^1].Shader.Id)[3]);
+    }
+
+    [Fact]
     public void Wireframe_draws_with_a_cube_layer()
     {
         using var c = CubeTexture.Create(2);
