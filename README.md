@@ -20,7 +20,7 @@ while (window.IsOpen)
 }
 ```
 
-Disposing the frame presents it. More in `samples/`: `HelloWindow`, `Shapes`, `Sprite`, `Text`, `Pixels` and `Mesh3D` (3D)
+Disposing the frame presents it. More in `samples/`: `HelloWindow`, `Shapes`, `Sprite`, `Text`, `Pixels`, `Mesh3D` and `World3D` (3D)
 (`dotnet run --project samples/Shapes`).
 
 ## Build and test
@@ -278,32 +278,110 @@ use its formulas.
 
 `Bolt.World` is Blitz3D's scene model as C# objects on top of the mesh layer: a `World` of entities (pivots, models,
 cameras, lights) in parent-child trees, models made of surfaces with brushes and textures, Blitz3D's primitives, and its
-exact maths for everything a program can read back. Everything but drawing works without a window.
+exact maths for everything a program can read back (positions, angles, projected points). Everything but drawing works
+without a window. `samples/World3D` is four primitives circling on a spinning pivot, a textured floor and crate in a
+glass ball, three kinds of light and a map camera in the corner (`dotnet run --project samples/World3D`; L switches
+per-pixel lighting, W wireframe, A antialiasing).
 
 ```csharp
-var world = new Bolt.World.World();
-var camera = world.CreateCamera();             // viewport: the whole target, as no default viewport was set
+using var window = new Window(800, 600, "World");
+using var world = new Bolt.World.World();      // disposed before the window: frees its GPU objects
+var camera = world.CreateCamera();             // fills the target, as no default viewport was set
+camera.SetPosition(0, 2, -6);
+camera.PointAt(Vector3.Zero);
 var cube = world.CreateCube();
-cube.SetPosition(0, 0, 5);
 cube.SetColor(new Color(255, 128, 0));
 world.CreateLight();                           // directional, shining along +Z
-// each frame:
-cube.Turn(0, 1, 0);
-world.Render(frame);                           // into the frame's target; 2D before and after as usual
+while (window.IsOpen)
+{
+    cube.Turn(0, 90 * window.DeltaTime, 0);    // degrees
+    using var frame = window.BeginFrame(Color.Black);
+    world.Render(frame);                       // 2D before and after works as usual
+}
 ```
 
-`world.Render(frame, tween)` draws every camera in Blitz3D's order (ordered entities, opaque surfaces, transparent ones
-far to near) into the frame's current target, which needs depth; each camera clears its viewport as its switches say,
-so 2D drawn before stays where a camera does not clear colour, and 2D drawn after lands on top. Each surface gets one
-engine mesh, shared by copies of the model and rebuilt when the surface changes; freeing the last model frees it, and
-`world.ReleaseGraphics()` frees them all (they come back on the next render). At shutdown, dispose the world before the
-window (`using var world = new World();` after `using var window = ...`): `Dispose`, like `world.Clear()`, frees every
-entity and every GPU object the world made. `world.MaxLights` (32) limits the lights
-used, `world.Lighting` picks per-vertex or per-pixel lighting, `world.Wireframe` draws edges, and
-`world.TrianglesRendered` reports the last render. World textures are always mipmapped and linear, with anisotropic
-filtering 8 where the GPU has it, and repeat unless a clamp flag says otherwise.
+**Entities and hierarchy.** Every `Create...` method takes an optional parent. A child moves, turns and scales with
+its parent: `SetPosition`, `SetRotation` (pitch, yaw, roll in degrees) and `SetScale` are relative to the parent unless
+you pass `global: true`, `Move` goes along the entity's own axes, `Translate` along the world's, `Turn` adds to the
+rotation, and `PointAt` turns an entity to face a point or another entity. `SetParent(newParent)` re-parents, keeping
+the global position unless told otherwise. `Hidden` hides an entity and its children, `Copy()` copies one (a model's
+copy shares its mesh), and `Free()` frees it and everything under it. `Entity.TFormPoint`, `TFormVector` and
+`TFormNormal` move points between entities' spaces. A `Pivot` is an entity with no shape, for grouping and turning
+things together:
+
+```csharp
+var spinner = world.CreatePivot();
+var moon = world.CreateSphere(16, spinner);
+moon.SetPosition(3, 0, 0);
+// each frame: spinner.Turn(0, 1, 0) carries the moon round
+```
+
+**Primitives and hand-built meshes.** `CreateCube`, `CreateSphere(segments)`, `CreateCylinder(segments, solid)` and
+`CreateCone(segments, solid)` give Blitz3D's meshes, vertex for vertex. For your own, `CreateModel()` gives an empty
+model; add a surface, vertices and clockwise triangles, then normals:
+
+```csharp
+var model = world.CreateModel();
+var surface = model.CreateSurface();
+surface.AddVertex(-1, 1, 0, 0, 0); surface.AddVertex(1, 1, 0, 1, 0); surface.AddVertex(1, -1, 0, 1, 1);
+surface.AddTriangle(0, 1, 2);
+MeshOps.UpdateNormals(model);
+```
+
+`MeshOps` has the mesh-wide operations (`Scale`, `Rotate`, `Position`, `Fit`, `Flip`, `AddMesh`, `CopyMesh`,
+`LightMesh`, `Width`/`Height`/`Depth`, `MeshesIntersect`). A surface can be edited at any time
+(`SetCoords`, `SetColor`, `SetTexCoords`...); the next render picks the change up.
+
+**Brushes and textures.** A model's look is its brush: `SetColor`, `Alpha`, `Shininess`, `Blend` (`Alpha`, `Multiply`,
+`Add`) and `Effects` (`FullBright`, `VertexColor`, `FlatShaded`, `NoFog`, `TwoSided`, `VertexAlpha`) set it directly,
+and a `Brush` painted on a surface (`surface.Paint(brush)`) or a whole model (`model.Paint(brush)`) sets several at once;
+the surface's and the entity's brushes combine as in Blitz3D (colours multiply, the entity's textures win). `Color` is a
+`Vector3` that may go above 1 (`EntityColor 400,...` brightens). Textures come from `WorldTexture.Load(path, flags)` or
+`WorldTexture.Create(width, height, flags)` (then `texture.GetFrame()!.SetPixels(...)`), go into a layer with
+`model.SetTexture(texture, frame, layer)` or `brush.SetTexture`, and carry their own `Blend`, `Scale`, `Position` and
+`RotationDegrees`. The flags are Blitz3D's (`FlagAlpha`, `FlagMasked`, `FlagClampU`, `FlagSphereMap`...). A texture
+lives while anything uses it: `texture.Free()` drops your handle only.
+
+**Cameras and viewports.** A camera draws into its `Viewport` on the target. One whose viewport was never set (and
+none set with `world.SetDefaultViewport`) fills whatever target it is rendered into. `SetViewport(x, y, w, h)` gives
+split screens and picture-in-picture; cameras are drawn by `Order`, highest first, then in creation order. Each has
+`Zoom` (1 is 90 degrees across), `Near`/`Far`, `ProjectionMode` (`Perspective`, `Orthographic`, `None`), clear switches
+(`ClearColorEnabled`, `ClearDepthEnabled`, `SetClearColor`) and linear fog (`FogMode`, `SetFogColor`, `FogNear`,
+`FogFar`). `camera.Project(point)` gives where a point lands in pixels (null behind the camera) and
+`camera.IsInView(entity)` whether an entity is in sight.
+
+**Lights.** `CreateLight(LightKind.Directional | Point | Spot)`: a light shines along its own +Z axis, so turn it to
+aim it (`SetRotation(90, 0, 0)` shines down). Point and spot lights fade as `Range` / distance, and
+`SetConeAngles(inner, outer)` shapes a spot. `SetColor` takes a `Color`; `Color` itself is a `Vector3` that may go above
+1 (a light brighter than full) or below 0 (a light that darkens). `world.SetAmbient` sets the ambient light.
+
+**Draw order.** For each camera: entities with `Order` above 0 first (highest first, without depth testing, so later
+ones cover them), then opaque surfaces, then transparent ones (alpha below 1, an alpha texture, `Alpha`/`Add`/`Multiply`
+blends) from far to near, then entities with `Order` below 0 (on top of everything). Within one model the surfaces go
+last first, as in Blitz3D.
+
+**Tweening.** For a smooth picture at a fixed update rate, call `world.Capture()` after each update and
+`world.Render(frame, tween)` with `tween` between 0 (as captured) and 1 (as now): positions, rotations, scales and
+alpha are interpolated.
+
+**Rendering, lighting and antialiasing.** `world.Render(frame, tween)` draws into the frame's current target (the
+window or a render target, which needs depth); 2D drawn before stays where a camera does not clear colour, and 2D drawn
+after lands on top. `world.Lighting` is `PerVertex` (default, like Blitz3D) or `PerPixel` (same formulas, smoother),
+`world.Wireframe` draws edges, and `world.TrianglesRendered` reports the last render. Each surface gets one engine mesh,
+shared by copies of the model and rebuilt when the surface changes. `world.ReleaseGraphics()` frees the GPU objects
+(they come back on the next render), for example before the window changes; at shutdown, dispose the world before the
+window: `Dispose`, like `world.Clear()`, frees every entity and every GPU object the world made.
 
 `world.Antialias = true` draws the whole render into one 4-sample target and copies it back, so cameras share depth
 as they do without it. Into a render target, the target's pixels are copied in first, so 2D drawn before stays. The
 window has no texture to copy from: a render there is antialiased only when every camera clears colour, and drawn
 without antialiasing otherwise. An antialiased render starts with a cleared depth buffer.
+
+**Compatibility settings.** Two things Blitz3D did for its hardware are settings here, off by default: `world.MaxLights`
+(32; Blitz3D used the first 8) and power-of-two texture sizes (`WorldTexture.Load(path, flags, powerOfTwo: true)` and
+`WorldTexture.Create(width, height, flags, frames, powerOfTwo: true)` stretch a texture up to power-of-two sides, as
+Blitz3D did). The Blitz layer turns both on in its compatibility mode. World textures are always mipmapped and linear,
+with anisotropic filtering 8 where the GPU has it, and repeat unless a clamp flag says otherwise.
+
+**Not there yet.** Loading models (`.3ds`, `.x`, `.b3d`, `.md2`, BSP), animation, collisions and picking, terrain,
+sprites, planes and mirrors. `world.Update()` exists and does nothing until collisions and animation come.

@@ -37,6 +37,7 @@ tutorials), real Blitz3D (the bundled examples, the oracle), a font such as Aria
 | `BOLT_ORACLE=1` | Also run the conformance programs (`Bolt.Blitz.Tests`) and the drawing, text, image and pixel programs (`Bolt.Blitz.SmokeTests`) on real Blitz3D and compare |
 | `BOLT_BLITZ3D` | The Blitz3D folder, instead of `Original/Blitz3D` (the oracle and the bundled-examples tests use it) |
 | `BOLT_RECORD_ORACLE=1` | Rewrite the recorded Blitz3D outputs of the smoke tests from the oracle |
+| `BOLT_RECORD_BASELINES=1` | Record the picture baselines of `Bolt.SmokeTests` instead of comparing with them (see below) |
 | `BOLT_RELEASE=1` | Compile every conformance program in release mode (shows debug mode changes no output) |
 | `BOLT_CORPUS_DIR` | The unpacked Blitz3D repository, instead of the copy fetched into `%LOCALAPPDATA%/Bolt/corpus` |
 | `BOLT_PERF_TESTS=1` | Run the speed measurements and wall-clock limits, which are skipped otherwise (other load on the machine can fail them) |
@@ -44,6 +45,38 @@ tutorials), real Blitz3D (the bundled examples, the oracle), a font such as Aria
 | `BOLT_WRITE_CORPUS_REPORT=1` | Rewrite the reports in `docs/reports/` (`dotnet test tests/Bolt.Blitz.Tests`) |
 | `BOLT_WRITE_COMMAND_TABLE=1` | Regenerate `src/Bolt.Blitz/Commands/blitz3d-commands.txt` from the corpus |
 | `BOLT_TRACE=1` | The `bolt` tool prints the full .NET stack trace of an internal error |
+
+## Picture baselines
+
+`WorldBaselineTests` in `tests/Bolt.SmokeTests` draws eight world-layer scenes (lights, effects, blends, texture
+layers, fog, wireframe, draw order, viewports), each per vertex and per pixel, into a 256x192 render target and
+compares the pixels with a picture checked in under `tests/Bolt.SmokeTests/World/Baselines/` (PNG, named
+`<scene>-per-vertex.png` and `<scene>-per-pixel.png`). The comparison is `PictureBaseline.Check`: a picture passes
+when at least 99.5% of its pixels are within 4 of the baseline in each of red, green and blue.
+
+When a picture fails, three files are written to `BaselineFailures/` in the test output folder
+(`tests/Bolt.SmokeTests/bin/Debug/net10.0/BaselineFailures/`) and named in the message: `<name>.actual.png` (what was
+drawn), `<name>.expected.png` (the baseline) and `<name>.difference.png` (the baseline darkened, with every pixel
+beyond the tolerance in magenta). The message also gives the worst pixel, its coordinates and both colours.
+
+The baselines were recorded on one machine, and different graphics cards and drivers rasterise, filter and round
+slightly differently. A failure on another GPU is not by itself a bug: open the three pictures and judge. If the actual
+picture shows the same scene (same objects, lighting, colours and order, differing only along edges or by small
+shading steps), the difference is the GPU's. If something is missing, black, upside down, inside out or lit wrongly,
+it is a bug.
+
+To record the baselines again (after a change that is meant to change the pictures), run the tests with the switch,
+look at every picture written, and commit them:
+
+```
+$env:BOLT_RECORD_BASELINES = "1"    # PowerShell; BOLT_RECORD_BASELINES=1 in bash
+dotnet test tests/Bolt.SmokeTests --filter "FullyQualifiedName~WorldBaselineTests"
+Remove-Item Env:BOLT_RECORD_BASELINES
+dotnet test tests/Bolt.SmokeTests --filter "FullyQualifiedName~WorldBaselineTests"   # must pass without the switch
+```
+
+Recording writes each picture into the source folder and the output folder and passes. Never record to make a failure
+go away without looking at the pictures first.
 
 ## Real Blitz3D
 
