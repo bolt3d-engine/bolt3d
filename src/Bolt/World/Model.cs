@@ -109,10 +109,11 @@ public sealed class Model : Entity
         set { BrushState.Color = value; }
     }
 
-    /// <summary>Blitz3D's <c>EntityColor</c>: channels in 0..255 (each times 1/255, not clamped).</summary>
-    public void SetColor(float red, float green, float blue)
+    /// <summary>Sets <see cref="Color"/> from an 8-bit colour (alpha ignored), as Blitz3D's <c>EntityColor</c>.
+    /// Set <see cref="Color"/> itself for values outside 0..1.</summary>
+    public void SetColor(Color color)
     {
-        BrushState.SetColor(red, green, blue);
+        BrushState.SetColor(color);
     }
 
     /// <summary>Blitz3D's <c>EntityAlpha</c>: 1 opaque, 0 or less not drawn.</summary>

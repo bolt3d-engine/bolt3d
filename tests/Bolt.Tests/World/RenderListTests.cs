@@ -67,12 +67,12 @@ public class RenderListTests
         Assert.Same(cam, pass.Camera);
         Assert.Equal(
         [
-            "ord2/0/Off/O",
-            "ord1/0/Off/O", "ord1/1/Off/T",
-            "opaque/0/Normal/O",
-            "far/0/TestOnly/T", "near/0/TestOnly/T",
-            "neg1/0/Off/O",
-            "neg2/0/Off/O",
+            "ord2/0/None/O",
+            "ord1/0/None/O", "ord1/1/None/T",
+            "opaque/0/TestAndWrite/O",
+            "far/0/Test/T", "near/0/Test/T",
+            "neg1/0/None/O",
+            "neg2/0/None/O",
         ], Describe(pass));
         Assert.Equal(MaterialBlend.Add, pass.Items[4].Blend);
         Assert.Equal(MaterialBlend.Alpha, pass.Items[5].Blend);
@@ -94,7 +94,7 @@ public class RenderListTests
         var pass = Assert.Single(w.BuildRenderList(1).Cameras);
         // distances 15, 35, 9.49, 25, 9.49, 20; c and e tie
         Assert.Equal(["b", "d", "f", "a", "c", "e"], pass.Items.Select(i => i.Model.Name).ToArray());
-        Assert.All(pass.Items, i => Assert.Equal(RenderDepth.TestOnly, i.Depth));
+        Assert.All(pass.Items, i => Assert.Equal(DepthMode.Test, i.Depth));
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public class RenderListTests
         var s3 = m.CreateSurface(new Brush { Alpha = 0.5f });
         s3.AddVertex(0, 0, 0); s3.AddVertex(1, 0, 0); s3.AddVertex(0, 1, 0); s3.AddTriangle(0, 1, 2);
         var pass = Assert.Single(w.BuildRenderList(1).Cameras);
-        Assert.Equal(["m/1/Normal/O", "m/0/Normal/O", "m/3/TestOnly/T", "m/2/TestOnly/T"], Describe(pass));
+        Assert.Equal(["m/1/TestAndWrite/O", "m/0/TestAndWrite/O", "m/3/Test/T", "m/2/Test/T"], Describe(pass));
     }
 
     [Fact]
@@ -192,7 +192,7 @@ public class RenderListTests
         var culledBox = Cube(w, "cullBox", -10);
         MeshOps.SetCullBox(culledBox, -1, -1, 18, 2, 2, 2);   // the cull box, not the mesh, decides
         var pass = Assert.Single(w.BuildRenderList(1).Cameras);
-        Assert.Equal(["emptySurface/0/Normal/O", "cullBox/0/Normal/O"], Describe(pass));
+        Assert.Equal(["emptySurface/0/TestAndWrite/O", "cullBox/0/TestAndWrite/O"], Describe(pass));
     }
 
     [Fact]
@@ -228,8 +228,8 @@ public class RenderListTests
         var t = Cube(w, "fading", 10); t.AutoFade(5, 15);
         var list = w.BuildRenderList(1);
         Assert.Equal(2, list.Cameras.Count);
-        Assert.Equal(["ahead/0/Normal/O", "fading/0/TestOnly/T"], Describe(list.Cameras[0]));
-        Assert.Equal(["astern/0/Normal/O"], Describe(list.Cameras[1]));
+        Assert.Equal(["ahead/0/TestAndWrite/O", "fading/0/Test/T"], Describe(list.Cameras[0]));
+        Assert.Equal(["astern/0/TestAndWrite/O"], Describe(list.Cameras[1]));
     }
 
     [Fact]
@@ -363,7 +363,7 @@ public class RenderListTests
         Assert.False(w.Wireframe);
         Assert.Equal(LightingMode.PerVertex, w.Lighting);
         Assert.Equal(32, w.MaxLights);
-        w.SetAmbient(255, 51, 0);
+        w.SetAmbient(new Color(255, 51, 0));
         Assert.Equal(new Vector3(1, 51 * (1f / 255), 0), w.Ambient);
         w.Update();                           // nothing to update yet (no collisions or animation): must not throw
         w.Update(0.5f);

@@ -33,9 +33,9 @@ public sealed class LightEntity : Entity
         set { ThrowIfFreed(); field = value; }
     } = Vector3.One;
 
-    /// <summary>Blitz3D's <c>LightColor</c>: channels in 0..255 (each times 1/255, not clamped).</summary>
-    public void SetColor(float red, float green, float blue) =>
-        Color = new Vector3(red * Brush.ColorScale, green * Brush.ColorScale, blue * Brush.ColorScale);
+    /// <summary>Sets <see cref="Color"/> from an 8-bit colour (alpha ignored), as Blitz3D's <c>LightColor</c>. Set
+    /// <see cref="Color"/> itself for values outside 0..1.</summary>
+    public void SetColor(Color color) => Color = Brush.ToVector(color);
 
     /// <summary>The range of a point or spot light (Blitz3D's <c>LightRange</c>): its light falls off as
     /// <c>range / distance</c>; 1000 by default.</summary>
@@ -53,13 +53,13 @@ public sealed class LightEntity : Entity
     internal float OuterConeRadians { get; private set; } = BGeom.HalfPi;
 
     /// <summary>The inner cone angle in degrees (full cone, not half).</summary>
-    public float InnerConeAngle
+    public float InnerConeDegrees
     {
         get { ThrowIfFreed(); return InnerConeRadians * BGeom.RadToDeg; }
     }
 
     /// <summary>The outer cone angle in degrees (full cone, not half); 90 by default.</summary>
-    public float OuterConeAngle
+    public float OuterConeDegrees
     {
         get { ThrowIfFreed(); return OuterConeRadians * BGeom.RadToDeg; }
     }

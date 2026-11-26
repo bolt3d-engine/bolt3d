@@ -48,9 +48,9 @@ public sealed class CameraEntity : Entity
         set { ThrowIfFreed(); field = value; }
     }
 
-    /// <summary>Blitz3D's <c>CameraClsColor</c>: channels in 0..255 (each times 1/255).</summary>
-    public void SetClearColor(float red, float green, float blue) =>
-        ClearColor = new Vector3(red * Brush.ColorScale, green * Brush.ColorScale, blue * Brush.ColorScale);
+    /// <summary>Sets <see cref="ClearColor"/> from an 8-bit colour (alpha ignored), as Blitz3D's
+    /// <c>CameraClsColor</c>.</summary>
+    public void SetClearColor(Color color) => ClearColor = Brush.ToVector(color);
 
     /// <summary>Whether the viewport's colour is cleared before drawing (Blitz3D's <c>CameraClsMode</c>); true by
     /// default.</summary>
@@ -111,9 +111,9 @@ public sealed class CameraEntity : Entity
         set { ThrowIfFreed(); field = value; }
     }
 
-    /// <summary>Blitz3D's <c>CameraFogColor</c>: channels in 0..255 (each times 1/255).</summary>
-    public void SetFogColor(float red, float green, float blue) =>
-        FogColor = new Vector3(red * Brush.ColorScale, green * Brush.ColorScale, blue * Brush.ColorScale);
+    /// <summary>Sets <see cref="FogColor"/> from an 8-bit colour (alpha ignored), as Blitz3D's
+    /// <c>CameraFogColor</c>.</summary>
+    public void SetFogColor(Color color) => FogColor = Brush.ToVector(color);
 
     /// <summary>Where the fog starts (Blitz3D's <c>CameraFogRange</c>); 1 by default.</summary>
     public float FogNear
@@ -152,20 +152,18 @@ public sealed class CameraEntity : Entity
     /// draw into).</summary>
     internal bool Draws => ProjectionMode != CameraProjection.None && _vpWidth > 0 && _vpHeight > 0;
 
-    /// <summary>Blitz3D's <c>CameraProject</c>: projects the world point onto the viewport and stores the result in
-    /// <see cref="World.ProjectedX"/>, <see cref="World.ProjectedY"/> (pixels from the viewport's top left corner)
-    /// and <see cref="World.ProjectedZ"/> (the near distance). A point behind the camera or beyond the far distance
-    /// is not projected: all three become 0 and the result is false. Orthographic cameras project every point.
-    /// Uses the camera's current transform (not a tweened one).</summary>
-    public bool Project(Vector3 point)
+    /// <summary>Blitz3D's <c>CameraProject</c>: the world point projected onto the viewport, as X and Y in pixels
+    /// from the viewport's top left corner and Z = the camera's near distance; null for a point behind the camera
+    /// or beyond the far distance (Blitz3D's <c>ProjectedX/Y/Z</c> are then 0). Orthographic cameras project every
+    /// point. Uses the camera's current transform (not a tweened one).</summary>
+    public Vector3? Project(Vector3 point)
     {
         ThrowIfFreed();
         var v = WorldTform.Inverse() * BVector.FromNumerics(point);
         var f = Frustum;
         if (ProjectionMode == CameraProjection.Orthographic)
         {
-            World.Projected = new BVector((v.X / _frustumWidth + .5f) * _vpWidth, (.5f - v.Y / _frustumHeight) * _vpHeight, Near);
-            return true;
+            return new Vector3((v.X / _frustumWidth + .5f) * _vpWidth, (.5f - v.Y / _frustumHeight) * _vpHeight, Near);
         }
         if (v.Z > 0)
         {
@@ -173,14 +171,12 @@ public sealed class CameraEntity : Entity
             if (v.Z <= fr)
             {
                 var nr = Near;
-                World.Projected = new BVector(
+                return new Vector3(
                     (v.X * nr / v.Z / _frustumWidth + .5f) * _vpWidth,
                     (.5f - v.Y * nr / v.Z / _frustumHeight) * _vpHeight, nr);
-                return true;
             }
         }
-        World.Projected = new BVector();
-        return false;
+        return null;
     }
 
     /// <summary>Blitz3D's <c>EntityInView</c>: whether <paramref name="entity"/> may be in this camera's view

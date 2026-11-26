@@ -93,9 +93,9 @@ public sealed partial class World
     /// <summary>The ambient light, 0..1 per channel; 0.5 grey by default (Blitz3D's <c>AmbientLight</c>).</summary>
     public Vector3 Ambient { get; set; } = new(0.5f, 0.5f, 0.5f);
 
-    /// <summary>Blitz3D's <c>AmbientLight</c>: channels in 0..255 (each times 1/255).</summary>
-    public void SetAmbient(float red, float green, float blue) =>
-        Ambient = new Vector3(red * Brush.ColorScale, green * Brush.ColorScale, blue * Brush.ColorScale);
+    /// <summary>Sets <see cref="Ambient"/> from an 8-bit colour (alpha ignored), as Blitz3D's
+    /// <c>AmbientLight</c>.</summary>
+    public void SetAmbient(Color color) => Ambient = Brush.ToVector(color);
 
     /// <summary>Whether triangles are drawn as outlines (Blitz3D's <c>WireFrame</c>); false by default.</summary>
     public bool Wireframe { get; set; }
@@ -106,19 +106,6 @@ public sealed partial class World
     /// <summary>How many lights the renderer uses, the first ones of <see cref="RenderList.Lights"/>; 32 by
     /// default.</summary>
     public int MaxLights { get; set; } = 32;
-
-    /// <summary>The result of the last <see cref="CameraEntity.Project"/> (Blitz3D's <c>ProjectedX</c>): pixels from
-    /// the viewport's left edge; 0 when the point was not projected.</summary>
-    public float ProjectedX => Projected.X;
-
-    /// <summary>Blitz3D's <c>ProjectedY</c>: pixels from the viewport's top edge.</summary>
-    public float ProjectedY => Projected.Y;
-
-    /// <summary>Blitz3D's <c>ProjectedZ</c>: the camera's near distance (0 when not projected).</summary>
-    public float ProjectedZ => Projected.Z;
-
-    /// <summary>bbblitz3d.cpp's <c>projected</c>.</summary>
-    internal BVector Projected;
 
     // ------------------------------------------------------------------ update, capture, render
 

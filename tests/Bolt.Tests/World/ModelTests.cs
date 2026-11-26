@@ -203,7 +203,7 @@ public class ModelTests
             ("SetNormal", () => s.SetNormal(0, 0, 1, 0)),
             ("SetColor", () => s.SetColor(0, 1, 2, 3)),
             ("SetTexCoords", () => s.SetTexCoords(0, 1, 1)),
-            ("Paint", () => s.Paint(new Brush(1, 2, 3))),
+            ("Paint", () => s.Paint(new Brush(new Color(1, 2, 3)))),
             ("UpdateNormals", () => MeshOps.UpdateNormals(m)),
             ("Scale", () => MeshOps.Scale(m, 2, 2, 2)),
             ("Flip", () => MeshOps.Flip(m)),
@@ -566,7 +566,7 @@ public class ModelTests
     public void AddMesh_merges_surfaces_whose_brushes_draw_alike()
     {
         var w = new Bolt.World.World();
-        Brush red = new(255, 0, 0), red2 = new(255, 0, 0), green = new(0, 255, 0), white = new(255, 255, 255), white0 = new();
+        Brush red = new(new Color(255, 0, 0)), red2 = new(new Color(255, 0, 0)), green = new(new Color(0, 255, 0)), white = new(new Color(255, 255, 255)), white0 = new();
         var a = w.CreateModel();
         var s = a.CreateSurface(red); s.AddVertex(0, 0, 0); s.AddVertex(1, 0, 0); s.AddVertex(0, 1, 0); s.AddTriangle(0, 1, 2);
         s = a.CreateSurface(); s.AddVertex(0, 0, 0); s.AddTriangle(0, 0, 0);
@@ -594,15 +594,15 @@ public class ModelTests
     {
         var w = new Bolt.World.World();
         var a = w.CreateModel();
-        a.CreateSurface(new Brush(255, 0, 0));
-        Brush Red() => new(255, 0, 0);
+        a.CreateSurface(new Brush(new Color(255, 0, 0)));
+        Brush Red() => new(new Color(255, 0, 0));
 
         var x = Red(); x.Alpha = 0.5f; Assert.Null(a.FindSurface(x));          // find alpha 0
         x = Red(); x.Shininess = 0; Assert.NotNull(a.FindSurface(x));         // find shin0 1
         x = Red(); x.Blend = 0; Assert.NotNull(a.FindSurface(x));             // find blend0 1
         x = Red(); x.Blend = MaterialBlend.Alpha; Assert.NotNull(a.FindSurface(x));             // find blend1 1 (alpha blend of an opaque brush is replace)
         x = Red(); x.Effects = 0; Assert.NotNull(a.FindSurface(x));           // find fx0 1
-        x = Red(); x.SetColor(255, 0, 0.001f); Assert.Null(a.FindSurface(x)); // find col 0
+        x = Red(); x.Color = new Vector3(255 * (1f / 255), 0, 0.001f * (1f / 255)); Assert.Null(a.FindSurface(x)); // find col 0
 
         var t = WorldTexture.Create(8, 8);
         Brush y1 = Red(), y2 = Red(), y3 = Red();
@@ -621,28 +621,28 @@ public class ModelTests
     {
         var w = new Bolt.World.World();
         var e = w.CreateModel();
-        var z = new Brush(0, 0, 255);
+        var z = new Brush(new Color(0, 0, 255));
         e.CreateSurface(z);
-        z.SetColor(1, 2, 3);
+        z.SetColor(new Color(1, 2, 3));
         Assert.Null(e.FindSurface(z));                       // copybrush 0
-        Assert.NotNull(e.FindSurface(new Brush(0, 0, 255))); // copybrush2 1
-        var red = new Brush(255, 0, 0);
+        Assert.NotNull(e.FindSurface(new Brush(new Color(0, 0, 255)))); // copybrush2 1
+        var red = new Brush(new Color(255, 0, 0));
         MeshOps.Paint(e, red);
         Assert.NotNull(e.FindSurface(red));                  // paintmesh 1
-        var green = new Brush(0, 255, 0);
+        var green = new Brush(new Color(0, 255, 0));
         e.Surfaces[0].Paint(green);
         Assert.NotNull(e.FindSurface(green));                // paintsurf 1
 
         var got = e.Surfaces[0].GetBrush();
-        got.SetColor(9, 9, 9);
+        got.SetColor(new Color(9, 9, 9));
         Assert.NotNull(e.FindSurface(green));
 
         var m = w.CreateModel();
-        var b = new Brush(10, 20, 30);
+        var b = new Brush(new Color(10, 20, 30));
         m.Paint(b);
-        b.SetColor(1, 1, 1);
+        b.SetColor(new Color(1, 1, 1));
         Assert.Equal(new Vector3(10, 20, 30) * (1f / 255), m.Color);
-        m.SetColor(255, 0, 0);
+        m.SetColor(new Color(255, 0, 0));
         Assert.Equal(new Vector3(1, 0, 0), m.GetBrush().Color);
     }
 
@@ -710,11 +710,11 @@ public class ModelTests
     {
         var w = new Bolt.World.World();
         var m = w.CreateModel();
-        m.SetColor(255, 0, 0);
+        m.SetColor(new Color(255, 0, 0));
         m.Alpha = 0.5f;
         m.AutoFade(10, 20);
         var cp = m.Copy();
-        cp.SetColor(0, 255, 0);
+        cp.SetColor(new Color(0, 255, 0));
         Assert.Equal(new Vector3(1, 0, 0), m.Color);
         Assert.Equal(0.5f, cp.Alpha);
         Assert.True(cp.HasAutoFade);

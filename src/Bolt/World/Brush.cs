@@ -32,9 +32,8 @@ public sealed class Brush
     {
     }
 
-    /// <summary>A brush with colour (<paramref name="red"/>, <paramref name="green"/>, <paramref name="blue"/>) in
-    /// 0..255, as Blitz3D's <c>CreateBrush</c>.</summary>
-    public Brush(float red, float green, float blue) => SetColor(red, green, blue);
+    /// <summary>A brush with colour <paramref name="color"/> (its alpha is ignored; see <see cref="SetColor"/>).</summary>
+    public Brush(Color color) => SetColor(color);
 
     /// <summary>The colour, each channel nominally 0..1 (not clamped).</summary>
     public Vector3 Color
@@ -43,10 +42,14 @@ public sealed class Brush
         set { ThrowIfFreed(); field = value; }
     } = Vector3.One;
 
-    /// <summary>Sets <see cref="Color"/> from channels in 0..255, as Blitz3D's <c>BrushColor</c> (each times 1/255
-    /// in single precision, not clamped).</summary>
-    public void SetColor(float red, float green, float blue) =>
-        Color = new Vector3(red * ColorScale, green * ColorScale, blue * ColorScale);
+    /// <summary>Sets <see cref="Color"/> from an 8-bit colour (alpha ignored; each channel times 1/255, as Blitz3D's
+    /// <c>BrushColor</c>). Set <see cref="Color"/> itself for values outside 0..1.</summary>
+    public void SetColor(Color color) => Color = ToVector(color);
+
+    /// <summary>An 8-bit colour as 0..1 channels, each times 1/255 in single precision as Blitz3D's <c>ctof</c>
+    /// (alpha ignored).</summary>
+    internal static Vector3 ToVector(Color color) =>
+        new(color.R * ColorScale, color.G * ColorScale, color.B * ColorScale);
 
     /// <summary>The alpha, 1 = opaque; below 1 the brush is drawn blended.</summary>
     public float Alpha

@@ -3,23 +3,12 @@ using Bolt.World.Geom;
 
 namespace Bolt.World;
 
-/// <summary>How a draw item uses the depth buffer (blitz3d/world.cpp <c>setZMode</c>).</summary>
-internal enum RenderDepth
-{
-    /// <summary>No depth test, no depth write (ordered entities).</summary>
-    Off,
-
-    /// <summary>Depth test and write (unordered opaque surfaces).</summary>
-    Normal,
-
-    /// <summary>Depth test without write (unordered transparent surfaces).</summary>
-    TestOnly
-}
-
 /// <summary>One surface of one model to draw.</summary>
 /// <param name="Model">The model.</param>
 /// <param name="Surface">The surface (it has vertices and triangles).</param>
-/// <param name="Depth">How it uses the depth buffer.</param>
+/// <param name="Depth">How it uses the depth buffer (blitz3d/world.cpp <c>setZMode</c>: ordered entities
+/// <see cref="DepthMode.None"/>, unordered opaque <see cref="DepthMode.TestAndWrite"/>, unordered transparent
+/// <see cref="DepthMode.Test"/>).</param>
 /// <param name="Transparent">Whether it is in Blitz3D's transparent queue (<see cref="Blend"/> is not
 /// <see cref="MaterialBlend.Replace"/>).</param>
 /// <param name="Alpha">The model's alpha for this draw: <see cref="Model.Alpha"/> after render tweening and auto
@@ -27,7 +16,7 @@ internal enum RenderDepth
 /// <param name="Blend">The blend of the surface brush combined with the model's (<see cref="Brush.CombinedBlend"/>).</param>
 /// <param name="Transform">The model's render transform (tweened), row vectors as <see cref="Entity.WorldMatrix"/>.</param>
 internal readonly record struct DrawItem(
-    Model Model, Surface Surface, RenderDepth Depth, bool Transparent, float Alpha, MaterialBlend Blend, Matrix4x4 Transform);
+    Model Model, Surface Surface, DepthMode Depth, bool Transparent, float Alpha, MaterialBlend Blend, Matrix4x4 Transform);
 
 /// <summary>One camera to render, in order.</summary>
 /// <param name="Camera">The camera (its viewport, clear switches, projection and fog apply).</param>
@@ -162,7 +151,7 @@ internal sealed class RenderListBuilder
         foreach (var model in unordered)
         {
             if (!AutoFade(model, eye, out var alpha)) continue;
-            var queued = RenderModel(model, alpha, worldFrustum, RenderDepth.Normal, RenderDepth.TestOnly, items);
+            var queued = RenderModel(model, alpha, worldFrustum, DepthMode.TestAndWrite, DepthMode.Test, items);
             if (queued.Count > 0) transparents.Add((queued, eye.Distance(RenderTform(model).V), model.CreationIndex));
         }
 
@@ -183,7 +172,7 @@ internal sealed class RenderListBuilder
         void RenderOrdered(Model model)
         {
             if (!AutoFade(model, eye, out var alpha)) return;
-            var queued = RenderModel(model, alpha, worldFrustum, RenderDepth.Off, RenderDepth.Off, items);
+            var queued = RenderModel(model, alpha, worldFrustum, DepthMode.None, DepthMode.None, items);
             items.AddRange(queued);
         }
     }
@@ -208,8 +197,8 @@ internal sealed class RenderListBuilder
     /// (or mesh box) is empty or outside the view; otherwise its opaque surfaces go to <paramref name="items"/> and
     /// its transparent ones are returned, each queue last surface first (the queues are popped from the back).
     /// Surfaces without vertices or triangles draw nothing and are left out.</summary>
-    List<DrawItem> RenderModel(Model model, float alpha, BFrustum worldFrustum, RenderDepth opaqueDepth,
-        RenderDepth transparentDepth, List<DrawItem> items)
+    List<DrawItem> RenderModel(Model model, float alpha, BFrustum worldFrustum, DepthMode opaqueDepth,
+        DepthMode transparentDepth, List<DrawItem> items)
     {
         var transparent = new List<DrawItem>();
         var mesh = model.Mesh;
