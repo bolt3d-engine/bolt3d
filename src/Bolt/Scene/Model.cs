@@ -215,6 +215,13 @@ public class Model : Entity
     /// surface order, each queued by the blend of its brush combined with the model's.</summary>
     private protected override void CollectDrawItems(RenderCollector collector)
     {
+        AddSurfaceItems(collector, SurfaceDrawSource.Instance);
+    }
+
+    /// <summary>The fade, cull and per-surface loop of <see cref="CollectDrawItems"/>, queueing each surface with
+    /// <paramref name="source"/> (a skinned model passes its own).</summary>
+    private protected void AddSurfaceItems(RenderCollector collector, IDrawSource source)
+    {
         var tform = collector.RenderTform(this);
         if (!AutoFadeAlpha(collector.Eye, tform.V, out var alpha)) return;
         var mesh = Mesh;
@@ -229,7 +236,7 @@ public class Model : Entity
         {
             if (surface.VertexCount == 0 || surface.TriangleCount == 0) continue;
             surface.BrushState.Combine(entityBrush, alpha, combined);
-            collector.Add(SurfaceDrawSource.Instance, surface, combined.Blend, alpha, matrix);
+            collector.Add(source, surface, combined.Blend, alpha, matrix);
         }
     }
 

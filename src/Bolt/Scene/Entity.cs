@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Bolt.Scene.Collision;
 using Bolt.Scene.Geom;
@@ -177,7 +178,8 @@ public abstract class Entity
         Siblings.Add(this);
         _attached = true;
         InvalidateWorld();
-        if (first) ResetMotion();
+        if (first)
+            foreach (var e in SelfAndDescendants()) e.ResetMotion();   // insert resets the whole subtree
     }
 
     List<Entity> Siblings => _parent?._children ?? World.Roots;
@@ -220,6 +222,10 @@ public abstract class Entity
         ThrowIfFreed();
         World.CheckNewParent(parent);
         var copy = CopyTree();
+        // A kind that forgets to override Clone would silently copy as its base kind. Cameras and lights copy as
+        // Pivots by design (CopyEntity of either gives a plain object with the transform), so they are exempt.
+        Debug.Assert(copy.GetType() == GetType() || this is CameraEntity or LightEntity,
+            $"{GetType().Name}.Clone made a {copy.GetType().Name}; override Clone in the new kind.");
         copy.AttachTo(parent);
         foreach (var e in copy.SelfAndDescendants()) e.Hidden = false;   // ShowEntity's reset included
         return copy;
@@ -576,10 +582,11 @@ public abstract class Entity
     }
 
     /// <summary>One entity's turn in <see cref="World.Update"/> (world.cpp <c>World::update</c>):
-    /// <see cref="BeginUpdate"/>, the world's collide step, <see cref="EndUpdate"/>, then the velocity
-    /// (object.cpp <c>endUpdate</c>).</summary>
+    /// <see cref="ClearCollisions"/>, <see cref="BeginUpdate"/>, the world's collide step, <see cref="EndUpdate"/>,
+    /// then the velocity (object.cpp <c>endUpdate</c>).</summary>
     internal void Update(float elapsed, ICollider collider)
     {
+        ClearCollisions();
         BeginUpdate(elapsed);
         collider.Collide(this, elapsed);
         EndUpdate(elapsed);
@@ -588,7 +595,16 @@ public abstract class Entity
         _prevTform = now;
     }
 
-    /// <summary>The first step of this entity's turn in <see cref="World.Update"/>, before its collide step
+    /// <summary>The very first step of this entity's turn in <see cref="World.Update"/> (the <c>colls.clear()</c> of
+    /// object.cpp <c>beginUpdate</c>): empties its collision list. It happens at this entity's own turn, never all at
+    /// once: a collision adds a record to both its source and its destination, so a destination later in tree order
+    /// loses the records an earlier source left it, and a hidden entity (no turn) keeps its records. Does nothing
+    /// yet; the collision kinds override it. An extension point inside the engine assembly, not public API.</summary>
+    internal virtual void ClearCollisions()
+    {
+    }
+
+    /// <summary>The first step of this entity's turn in <see cref="World.Update"/> after <see cref="ClearCollisions"/>, before its collide step
     /// (object.cpp <c>beginUpdate</c>, which animates). Does nothing by default; a kind need not call the base.
     /// An extension point for entity kinds inside the engine assembly, not public API.</summary>
     /// <param name="elapsed">The update's time step.</param>
