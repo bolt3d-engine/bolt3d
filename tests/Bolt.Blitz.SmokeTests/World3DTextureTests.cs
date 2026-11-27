@@ -351,40 +351,6 @@ public sealed class World3DTextureTests
     public void Bad_texture_and_brush_arguments_are_errors(string source, string message) =>
         Assert.Equal(message, GraphicsRun.Fails(source).BlitzMessage);
 
-    // ----- no effect -----
-
-    static string DebugLogOf(string source)
-    {
-        var log = new StringWriter { NewLine = "\n" };
-        var previous = Console.Error;
-        GraphicsRun.OnGpu(() => Console.SetError(log));
-        try
-        {
-            Assert.Equal("done\n", GraphicsRun.RunWithOptions(o => o.Debug = true, source).Output);
-        }
-        finally
-        {
-            GraphicsRun.OnGpu(() => Console.SetError(previous));
-        }
-        return log.ToString();
-    }
-
-    /// <summary>Cube maps: SetCubeFace, SetCubeMode and the cube-map flag (128) warn once each until the commands are
-    /// made real (Milestone 3 task B5). The world layer already makes a real cube map: square faces, and a file that is
-    /// not six square faces in a row does not load (0), as real Blitz3D 1.98.</summary>
-    [Fact]
-    public void Cube_map_commands_warn_until_they_are_real() =>
-        Assert.Equal("Texture flag 128 has no effect in Bolt\nSetCubeFace has no effect in Bolt\nSetCubeMode has no effect in Bolt\n",
-            DebugLogOf(Header + """
-                t=CreateTexture(64,64,128)
-                l=LoadTexture(Asset$+"pattern.bmp",1+128)
-                If TextureWidth(t)<>64 Or TextureHeight(t)<>64 Or l<>0 Then RuntimeError "not as Blitz3D"
-                SetCubeFace t,2
-                SetCubeMode t,1 : SetCubeMode t,2
-                c=CreateTexture(8,8,128)
-                Print "done"
-                """));
-
     // ----- the 3D picture (Bolt only) -----
 
     /// <summary>The scene of the picture tests: a camera at the origin clearing to red, and a full-bright cube at

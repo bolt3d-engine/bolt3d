@@ -28,6 +28,9 @@
     <Compile Include="..\Bolt.Blitz.Tests\Conformance\BasicTutorials.cs" Link="Shared\BasicTutorials.cs" />
     <!-- The picture comparison and PNG writer of the engine's smoke tests (one copy of the code). -->
     <Compile Include="..\Bolt.SmokeTests\PictureBaseline.cs" Link="Shared\PictureBaseline.cs" />
+    <!-- The collide-loop and picking programs with what real Blitz3D printed (one copy of the recordings). -->
+    <Compile Include="..\Bolt.Tests\Scene\Collision\CollideLoopOracle.cs" Link="Shared\CollideLoopOracle.cs" />
+    <Compile Include="..\Bolt.Tests\Scene\Collision\PickingOracle.cs" Link="Shared\PickingOracle.cs" />
   </ItemGroup>
 
   <ItemGroup>

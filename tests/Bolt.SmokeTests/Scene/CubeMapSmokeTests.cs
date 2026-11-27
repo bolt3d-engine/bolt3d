@@ -124,6 +124,70 @@ public sealed class CubeMapSmokeTests(GpuFixture fixture)
         cube.Free();
     });
 
+    /// <summary>The Up, Down and Backward faces of a <see cref="World.RenderCubeMap(Frame, WorldTexture, Vector3, Entity?)"/>
+    /// result are the right way round (no roll or mirror): a yellow square above the centre at +X -Z, a magenta one below
+    /// at +X -Z and a cyan one behind at +X +Y land in the quadrants the face table gives, read back through
+    /// <see cref="WorldTexture.GetFacePixels"/> in the same frame as the drawing (still pending on the GPU), and a sphere
+    /// looked up by its normal shows each where its normal points at it and black at the mirrored place.</summary>
+    [Fact]
+    public void The_up_down_and_backward_faces_are_the_right_way_round_and_read_back_in_the_same_frame() => GpuThread.Run(() =>
+    {
+        using var w = new World();
+        w.SetDefaultViewport(0, 0, Width, Height);
+        Color yellow = new(255, 255, 0), magenta = new(255, 0, 255), cyan = new(0, 255, 255);
+        Model Block(Color color, float x, float y, float z, float sx, float sy, float sz)
+        {
+            var m = w.CreateCube();
+            m.Color = color;
+            m.Effects = MaterialEffects.FullBright;
+            m.SetScale(sx, sy, sz);
+            m.SetPosition(x, y, z);
+            return m;
+        }
+        Model[] markers = [Block(yellow, 1, 3, -1, 1, 0.1f, 1), Block(magenta, 1, -3, -1, 1, 0.1f, 1), Block(cyan, 1, 1, -3, 1, 1, 0.1f)];
+        var cam = w.CreateCamera();
+        cam.SetPosition(0, 0, -10);
+        cam.Projection = CameraProjection.Orthographic;
+        cam.Zoom = 0.5f;                                    // 40 pixels a unit
+        var sphere = w.CreateSphere(48);
+        sphere.SetScale(1.2f, 1.2f, 1.2f);                  // 48 pixels from the middle to the edge
+        sphere.Effects = MaterialEffects.FullBright;
+        var cube = WorldTexture.Create(64, 64, TextureFlags.Color | TextureFlags.CubeMap);
+        cube.CubeMode = CubeMode.Normal;
+        sphere.SetTexture(cube);
+
+        using var rt = RenderTarget.Create(Width, Height, depth: true);
+        using var f = fixture.Window.BeginFrame(Color.Black);
+        f.SetTarget(rt);
+        w.RenderCubeMap(f, cube, Vector3.Zero);   // the sphere samples the cube: left out
+        Color Face(CubeFace face, int x, int y) => cube.GetFacePixels(0, face)[y * 64 + x];
+        // Up: picture up -Z, right +X; Down: up +Z, right +X; Backward: up +Y, right -X
+        Near(yellow, Face(CubeFace.Up, 48, 16), "in Up's top right", 2);
+        Near(Color.Black, Face(CubeFace.Up, 16, 16), "in Up's top left", 2);
+        Near(Color.Black, Face(CubeFace.Up, 48, 48), "in Up's bottom right", 2);
+        Near(magenta, Face(CubeFace.Down, 48, 48), "in Down's bottom right", 2);
+        Near(Color.Black, Face(CubeFace.Down, 48, 16), "in Down's top right", 2);
+        Near(Color.Black, Face(CubeFace.Down, 16, 48), "in Down's bottom left", 2);
+        Near(cyan, Face(CubeFace.Backward, 16, 16), "in Backward's top left", 2);
+        Near(Color.Black, Face(CubeFace.Backward, 48, 16), "in Backward's top right", 2);
+        Near(Color.Black, Face(CubeFace.Backward, 16, 48), "in Backward's bottom left", 2);
+
+        foreach (var m in markers) m.Hidden = true;   // the behind marker would cover the sphere
+        f.Clear(Color.Black);
+        w.Render(f);
+        var pixels = new Color[Width * Height];
+        f.ReadPixels(0, 0, Width, Height, pixels);
+        Color At(int x, int y) => pixels[y * Width + x];
+        // the normal (±0.41, ±0.82, -0.41) is 20 pixels across and 39 up or down; (±0.41, 0.41, -0.82) 20 and 20
+        Near(yellow, At(100, 21), "where the normal points up at +X -Z");
+        Near(Color.Black, At(60, 21), "where it points up at -X -Z");
+        Near(magenta, At(100, 99), "where the normal points down at +X -Z");
+        Near(Color.Black, At(60, 99), "where it points down at -X -Z");
+        Near(cyan, At(100, 40), "where the normal points back at +X +Y");
+        Near(Color.Black, At(60, 40), "where it points back at -X +Y");
+        cube.Free();
+    });
+
     /// <summary>A six-in-a-row image (16-pixel squares, square k a colour of its own, square 3 in four coloured quarters)
     /// loaded as a cube map onto a sphere looked up by its normal, seen from z = -3 through an orthographic camera.</summary>
     [Fact]

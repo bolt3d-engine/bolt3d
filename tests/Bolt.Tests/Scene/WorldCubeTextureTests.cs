@@ -522,6 +522,64 @@ public sealed class WorldCubeTextureTests : IDisposable
     }
 
     [Fact]
+    public void RenderCubeMap_restores_the_frame_when_a_draw_throws()
+    {
+        var (w, ball, fake, tf, scope) = Scene(null);
+        using var _s = scope;
+        using var _f = tf;
+        var t = WorldTexture.Create(8, 8, Cube);
+        var target = RenderTarget.Create(64, 64, depth: true);
+        tf.Frame.SetTarget(target);
+        tf.Frame.Viewport = new Rect(1, 2, 30, 40);
+        tf.Frame.Scissor = new Rect(3, 4, 5, 6);
+        fake.ThrowOnDraw = new InvalidOperationException("device lost");
+
+        var e = Assert.Throws<InvalidOperationException>(() => w.RenderCubeMap(tf.Frame, t, Vector3.Zero));   // the ball is drawn in Forward
+
+        Assert.Equal("device lost", e.Message);
+        Assert.Same(target, tf.Frame.Target);
+        Assert.Equal(new Rect(1, 2, 30, 40), tf.Frame.Viewport);
+        Assert.Equal(new Rect(3, 4, 5, 6), tf.Frame.Scissor);
+        fake.ThrowOnDraw = null;
+        w.RenderCubeMap(tf.Frame, t, Vector3.Zero);   // and it works again
+        Assert.Same(target, tf.Frame.Target);
+        tf.Frame.SetTarget(null);
+        target.Dispose();
+        w.Dispose();
+        t.Free();
+    }
+
+    [Fact]
+    public void A_failed_read_back_of_drawn_faces_is_tried_again_at_the_next_pixel_access()
+    {
+        var (w, _, fake, tf, scope) = Scene(null);
+        using var _s = scope;
+        using var _f = tf;
+        var t = WorldTexture.Create(8, 8, Cube);
+        w.RenderCubeMap(tf.Frame, t, Vector3.Zero);
+        var cube = t.GetCubeFrame()!;
+        fake.FailingCubeReads = 1;
+        Assert.Throws<InvalidOperationException>(() => t.GetPixels());
+        fake.Calls.Clear();
+        _ = t.GetPixels();
+        Assert.Equal(6, fake.Calls.Count(c => c.StartsWith($"ReadCubeFacePixels {cube.Handle.Id}")));
+        w.Dispose();
+        t.Free();
+    }
+
+    [Fact]
+    public void A_cube_texture_larger_than_the_device_allows_is_refused_before_its_pixels_are_made()
+    {
+        using var scope = new DeviceScope(out var fake);
+        fake.MaxCubeTextureSize = 32;
+        Assert.Throws<ArgumentOutOfRangeException>(() => WorldTexture.Create(64, 64, Cube));
+        Assert.Throws<ArgumentOutOfRangeException>(() => WorldTexture.Create(33, 33, Cube, powerOfTwo: true));   // 64 after rounding
+        var t = WorldTexture.Create(32, 32, Cube);
+        Assert.Equal(32, t.Width);
+        t.Free();
+    }
+
+    [Fact]
     public void RenderCubeMap_checks_its_arguments()
     {
         using var scope = new DeviceScope(out var fake);

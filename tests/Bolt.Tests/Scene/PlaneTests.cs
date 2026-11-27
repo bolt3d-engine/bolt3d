@@ -199,7 +199,8 @@ public sealed class PlaneTests
     }
 
     /// <summary>In a reflected (mirror) pass the eye is the reflected camera's (RenderCollector.Eye): a camera above a
-    /// mirror at y = 0 sees the plane's underside there, so nothing; a camera below sees it from above.</summary>
+    /// mirror at y = 0 sees the plane's underside there, so nothing; a camera below sees it from above, with its
+    /// polygon in the same on-screen order as in a camera's own pass.</summary>
     [Fact]
     public void The_eye_side_rule_is_evaluated_in_a_reflected_pass()
     {
@@ -221,7 +222,11 @@ public sealed class PlaneTests
         Assert.Null(Reflected(2, 20));
         var v = Reflected(-2, -20);
         Assert.NotNull(v);
-        Assert.True(SignedArea(v) > 0);   // the reflected camera is left-handed; the mirror pass flips culling
+        // Clockwise on screen as in a camera's own pass (a positive area here, the reflected camera turning the
+        // handedness around), as planemodel.cpp builds it from the view's corners. The mirror pass flips culling, so
+        // this is back-facing there: confirmed on Blitz3D 1.98, a plane is only seen in a mirror when two-sided
+        // (MirrorSmokeTests.A_plane_below_the_mirror_is_back_facing_in_the_reflection).
+        Assert.True(SignedArea(v) > 0);
     }
 
     [Fact]
@@ -419,7 +424,7 @@ public sealed class PlaneTests
     [Fact]
     public void A_sphere_dropped_onto_the_plane_stops_on_it()
     {
-        var w = new World();
+        using var w = new World();
         var p = w.CreatePlane();
         p.CollisionType = 2;
         var s = w.CreatePivot();
@@ -441,6 +446,54 @@ public sealed class PlaneTests
         Assert.Same(p, c.Entity);
         Assert.Equal(new Vector3(0.966667f, 0, 0.2f), c.Position, new Vec3Tolerance(2e-6f));
         Assert.Equal(0.00333349f, c.Time, 1e-6f);   // printed six digits; x87 last-digit differences not chased
+    }
+
+    /// <summary>
+    /// A sphere touching the plane (exactly its radius away in the plane's space, where planemodel.cpp's
+    /// <c>t_intersect</c> is 0/0 = NaN for a move along the plane) or moving along it is not stopped. Blitz 1.98:
+    /// <code>
+    /// p=CreatePlane() : EntityType p,2 : Collisions 1,2,2,2
+    /// Try(label,x,y,z,r,dx,dy,dz): a pivot of type 1 and radius r at (x,y,z), TranslateEntity dx,dy,dz, UpdateWorld
+    /// flat-x (0,1,0) r1 +(1,0,0)     -> 0 collisions, at 1 1 0
+    /// flat-z (0,1,0) r1 +(0,0,1)     -> 0, at 0 1 1
+    /// flat-in (0,0.5,0) r1 +(1,0,0)  -> 0, at 1 0.5 0
+    /// RotateEntity p,0,0,30
+    /// rot-z TFormPoint(0,1,0,p,0) r1 +(0,0,1)          -> 0, at -0.5 0.866025 1
+    /// rot-x (-0.5,0.866025,0) r1 +TFormVector(1,0,0,p,0) -> 0, at 0.366025 1.36602 0
+    /// rot-z2 TFormPoint(0,2,0,p,0) r2 +(0,0,1)         -> 0, at -1 1.73205 1
+    /// </code>
+    /// </summary>
+    [Fact]
+    public void A_sphere_moving_along_the_plane_at_its_radius_is_not_stopped()
+    {
+        using var w = new World();
+        var p = w.CreatePlane();
+        p.CollisionType = 2;
+        w.Collisions(1, 2, 2, 2);
+        var wrong = new List<string>();
+        void Try(string label, Vector3 at, float r, Vector3 move, Vector3 expected)
+        {
+            var s = w.CreatePivot();
+            s.CollisionType = 1;
+            s.SetRadius(r);
+            s.SetPosition(at.X, at.Y, at.Z);
+            s.Translate(move.X, move.Y, move.Z);
+            w.Update();
+            var end = s.GetPosition(true);
+            if (s.Collisions.Count != 0 || Vector3.Distance(end, expected) > 1e-5f)
+                wrong.Add($"{label}: {s.Collisions.Count} collisions, at {end}");
+            s.Free();
+        }
+        Try("flat-x", new(0, 1, 0), 1, new(1, 0, 0), new(1, 1, 0));
+        Try("flat-z", new(0, 1, 0), 1, new(0, 0, 1), new(0, 1, 1));
+        Try("flat-in", new(0, 0.5f, 0), 1, new(1, 0, 0), new(1, 0.5f, 0));
+        p.SetRotation(0, 0, 30);
+        var tf = p.WorldTform;
+        var on1 = (tf * new BVector(0, 1, 0)).ToNumerics();
+        Try("rot-z", on1, 1, new(0, 0, 1), new(-0.5f, 0.866025f, 1));
+        Try("rot-x", new(-0.5f, 0.866025f, 0), 1, (tf.M * new BVector(1, 0, 0)).ToNumerics(), new(0.366025f, 1.36602f, 0));
+        Try("rot-z2", (tf * new BVector(0, 2, 0)).ToNumerics(), 2, new(0, 0, 1), new(-1, 1.73205f, 1));
+        Assert.True(wrong.Count == 0, string.Join("; ", wrong));
     }
 
     sealed class Vec3Tolerance(float tolerance) : IEqualityComparer<Vector3>

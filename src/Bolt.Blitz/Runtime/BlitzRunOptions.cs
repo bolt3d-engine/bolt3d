@@ -29,6 +29,10 @@ public sealed class BlitzRunOptions
     /// (<c>bolt run --pixel-lighting</c>). Read when Graphics3D opens the world.</summary>
     public bool PixelLighting { get; set; }
 
+    /// <summary>Silence (<c>bolt run --mute</c>): the sound device is muted while the run uses sound, and put back as it was
+    /// when the run ends. Sounds still load, play and end on time, so the program behaves the same.</summary>
+    public bool Mute { get; set; }
+
     /// <summary>Called when a program compiled in debug mode pauses (Stop, <see cref="BlitzRuntime.RequestPause"/>,
     /// stepping). Null: Stop and pause requests do nothing. Ignored in release mode.</summary>
     public IBlitzDebugger? Debugger { get; set; }

@@ -238,6 +238,34 @@ public sealed class AnimatorTests : IDisposable
         AssertSameAsBlitz(Expected("anim-time.txt"), o.ToString());
     }
 
+    // ---------------------------------------------------------------- Oracle/anim-nan.bb
+
+    [Fact]
+    public void NaN_speed_transition_and_elapsed_as_on_Blitz3D()
+    {
+        // Real Blitz3D's x87 code takes "!speed", "trans<=0", "_trans_time<1" and the one-shot "_time<0" as true for NaN.
+        var o = new StringBuilder();
+        var w = _world;
+        var nan = float.NaN;
+        o.AppendLine("nan NaN");
+        var p = Make(w);
+        p.Animate(1, nan); Show(o, p, "speed nan"); w.Update(5); Show(o, p, "speed nan upd");
+        p.Animate(3, nan); Show(o, p, "once speed nan"); w.Update(5); Show(o, p, "once speed nan upd");
+        p.Animate(0, nan); Show(o, p, "m0 speed nan"); w.Update(5); Show(o, p, "m0 speed nan upd");
+        p.Animate(1, 1); w.Update(10);
+        p.Animate(1, 1, 0, nan); Show(o, p, "trans nan"); w.Update(5); Show(o, p, "trans nan upd"); w.Update(5); Show(o, p, "trans nan upd2");
+        p.Animate(1, 0, 0, nan); Show(o, p, "trans nan v0"); w.Update(5); Show(o, p, "trans nan v0 upd");
+        p.Animate(1, 1); w.Update(10); w.Update(nan); Show(o, p, "loop e nan"); w.Update(5); Show(o, p, "loop e nan then 5");
+        p.Animate(2, 1); w.Update(10); w.Update(nan); Show(o, p, "pp e nan"); w.Update(5); Show(o, p, "pp e nan then 5");
+        p.Animate(3, 1); w.Update(10); w.Update(nan); Show(o, p, "once e nan"); w.Update(5); Show(o, p, "once e nan then 5");
+        p.Animate(1, 1, 0, 10); w.Update(2); w.Update(nan); Show(o, p, "tr e nan"); w.Update(5); Show(o, p, "tr e nan then 5");
+        p.SetAnimTime(nan); Show(o, p, "sat nan");
+        p.Animate(1, 1); w.Update(10);
+        p.Animate(1, nan, 0, 10); Show(o, p, "tr10 speed nan"); w.Update(5); Show(o, p, "tr10 speed nan upd");
+        w.Update(10); Show(o, p, "tr10 speed nan end"); w.Update(5); Show(o, p, "tr10 speed nan after");
+        AssertSameAsBlitz(Expected("anim-nan.txt"), o.ToString());
+    }
+
     // ---------------------------------------------------------------- Oracle/anim-robot.bb
 
     static readonly string[] RobotNodes = ["bone", "bone_Pelvi", "bone_L_Thi", "bone_R_Cal", "bone_Head", "bone_L_Han", "eye", "Box05", "bod"];
@@ -459,6 +487,41 @@ public sealed class AnimatorTests : IDisposable
         c.LoadAnimSeq(Path.Combine(_temp, "missing.x"));
         c.AddAnimSeq(3);
         Assert.Equal(2, c.AnimSeqCount);
+    }
+
+    [Fact]
+    public void A_copy_made_after_a_child_was_freed_never_drives_an_earlier_copys_nodes()
+    {
+        // Review finding: the freed child's last copy belongs to the first copy; a later copy's animator must not
+        // take it over (Blitz3D reads deleted memory here).
+        var w = _world;
+        var q = w.CreatePivot();
+        var k = w.CreatePivot(q);
+        k.SetAnimKey(0); k.SetPosition(0, 10, 0); k.SetAnimKey(10);
+        q.AddAnimSeq(10);
+        var c1 = q.Copy();
+        var c1k = c1.Children[0];
+        c1k.SetPosition(5, 5, 5);
+        k.Free();
+        Assert.Null(k.LastCopy);
+        var c2 = q.Copy();
+        c2.Animate(1, 1);
+        w.Update(3);
+        Assert.Equal(new Vector3(5, 5, 5), c1k.GetPosition());
+        Assert.Null(c2.Animator!.Objects[1]);
+
+        // a child copied on its own, then freed: copying the root afterwards must not animate that standalone copy
+        var r = w.CreatePivot();
+        var rk = w.CreatePivot(r);
+        rk.SetAnimKey(0); rk.SetPosition(0, 10, 0); rk.SetAnimKey(10);
+        r.AddAnimSeq(10);
+        var alone = rk.Copy();
+        alone.SetPosition(7, 7, 7);
+        rk.Free();
+        var c3 = r.Copy();
+        c3.Animate(1, 1);
+        w.Update(4);
+        Assert.Equal(new Vector3(7, 7, 7), alone.GetPosition());
     }
 
     [Fact]

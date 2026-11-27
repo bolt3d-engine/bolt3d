@@ -181,7 +181,24 @@ public abstract partial class Entity
         _attached = true;
         InvalidateWorld();
         if (first)
+        {
             foreach (var e in SelfAndDescendants()) e.ResetMotion();   // insert resets the whole subtree
+            OnInserted();
+        }
+    }
+
+    /// <summary>Called once, when this entity first joins the world (<see cref="AttachTo"/>); a half-built entity never
+    /// gets here.</summary>
+    private protected virtual void OnInserted()
+    {
+    }
+
+    /// <summary>The indices from the root down to this entity (its root's place among the roots, then each child's
+    /// place among its siblings): comparing two paths element by element gives tree order.</summary>
+    internal void AppendTreePath(List<int> path)
+    {
+        _parent?.AppendTreePath(path);
+        path.Add(Siblings.IndexOf(this));
     }
 
     List<Entity> Siblings => _parent?._children ?? World.Roots;
@@ -257,6 +274,7 @@ public abstract partial class Entity
         ThrowIfFreed();
         // every child and this entity are freed even if one release throws; the first exception is rethrown after
         Cleanup.All(
+            () => World.RaiseEntityFreeing(this),
             () => FreeAll(_children),
             () =>
             {
@@ -264,6 +282,7 @@ public abstract partial class Entity
                 _attached = false;
                 _parent = null;
                 _freed = true;
+                ForgetCopy();
                 OnFreed();
             });
     }

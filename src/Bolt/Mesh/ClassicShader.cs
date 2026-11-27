@@ -132,7 +132,7 @@ internal sealed class ClassicShader
     /// </summary>
     public Shader Prepare(Material material, in Matrix4x4 world, Camera camera, in Matrix4x4 projection, SceneSettings scene,
         MeshAnimation animation, ReadOnlySpan<Matrix4x4> bones, float morph, out ReadOnlySpan<Texture> textures,
-        out ReadOnlySpan<CubeTexture> cubes)
+        out ReadOnlySpan<CubeTexture> cubes, bool opaque = false)
     {
         bool cube = HasCubeLayer(material);
         var program = ProgramFor(animation, scene.Lighting == LightingMode.PerPixel, cube);
@@ -173,6 +173,7 @@ internal sealed class ClassicShader
         var fc = camera.FogColor;
         program.Set("uFogColor", ref program.FogColor, new Vector3(fc.R / 255f, fc.G / 255f, fc.B / 255f));
         program.Set("uWireframe", ref program.Wireframe, scene.Wireframe ? 1f : 0f);
+        program.Set("uOpaque", ref program.Opaque, opaque ? 1f : 0f);
         return program.Shader;
     }
 
@@ -375,6 +376,8 @@ internal sealed class ClassicShader
         uniform vec3 uFogRange;         // near, far, 1 when fog is on
         uniform vec3 uFogColor;
         uniform float uWireframe;
+        uniform float uOpaque;          // 1: an unblended draw for a mirrored camera writes alpha 1 (the reflection
+                                        // is composited by alpha); the alpha test above still uses the pixel's alpha
 
         vec2 layerCoord(vec4 info, vec4 m, vec4 o) {
             vec2 uv;
@@ -501,7 +504,7 @@ internal sealed class ClassicShader
         {{layers}}
             if (offEdge || !(current.a > uAlphaRef)) discard;
             // Specular is added after the layers, then fog.
-            fragColor = vec4(applyFog(clamp(current.rgb + spec, 0.0, 1.0)), current.a);
+            fragColor = vec4(applyFog(clamp(current.rgb + spec, 0.0, 1.0)), uOpaque > 0.5 ? 1.0 : current.a);
         }
         """;
     }
@@ -513,7 +516,7 @@ internal sealed class ClassicShader
         public Matrix4x4? World, NormalMatrix, View, ViewProj;
         public Vector3? CameraPos, Ambient, FogRange, FogColor;
         public Vector4? MaterialColor;
-        public float? UseVertexColor, Flat, Shininess, AlphaRef, Wireframe, Morph;
+        public float? UseVertexColor, Flat, Shininess, AlphaRef, Wireframe, Morph, Opaque;
         private readonly Vector4[] _bones = new Vector4[3 * boneCapacity], _packed = new Vector4[3 * boneCapacity];
 
         /// <summary>

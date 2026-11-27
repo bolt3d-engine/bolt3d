@@ -414,8 +414,9 @@ public sealed class Frame : IDisposable
     /// <see cref="Camera.Viewport"/> (the whole target when it is null). Pending 2D drawing is flushed first; the frame's
     /// own <see cref="Viewport"/> is put back afterwards. One draw call. Nothing is drawn for a mesh without triangles, a
     /// camera with <see cref="CameraProjection.None"/>, <see cref="Camera.Near"/> at or below 0 or
-    /// <see cref="Camera.Far"/> equal to it, or a viewport with no area. Front faces are clockwise; back faces
-    /// are culled unless the material is <see cref="MaterialEffects.TwoSided"/>. Lights beyond
+    /// <see cref="Camera.Far"/> equal to it, or a viewport with no area. Front faces are clockwise (counter-clockwise
+    /// for a <see cref="Camera.Mirrored"/> camera); back faces are culled unless the material is
+    /// <see cref="MaterialEffects.TwoSided"/>. Lights beyond
     /// <c>min(scene.MaxLights, 32)</c> are ignored. The target needs depth for <paramref name="depth"/> to have effect.
     /// The material's texture layers in use are bound to texture units in order (a cube layer, <see cref="TextureLayer.Cube"/>,
     /// to the cube unit of its place in that order); fog comes from the camera. With
@@ -479,19 +480,22 @@ public sealed class Frame : IDisposable
         if (width <= 0 || height <= 0) return;
 
         var projection = camera.GetProjection(width, height);
+        var blendMode = (blend ?? material.EffectiveBlend) switch
+        {
+            MaterialBlend.Alpha => BlendMode.Alpha,
+            MaterialBlend.Multiply => BlendMode.Multiply,
+            MaterialBlend.Add => BlendMode.Additive,
+            _ => BlendMode.None,
+        };
+        // An unblended draw for a mirrored camera writes alpha 1: the reflection is composited by its alpha, and an
+        // opaque item covers whatever its vertex or material alpha. (Otherwise an unblended draw writes its alpha.)
         var shader = ClassicShader.ForCurrentDevice().Prepare(material, world, camera, projection, scene, mesh.Animation,
-            bones, morph, out var textures, out var cubes);
+            bones, morph, out var textures, out var cubes, opaque: blendMode == BlendMode.None && camera.Mirrored);
         var effects = material.Effects;
         var state = new RenderState(
-            (blend ?? material.EffectiveBlend) switch
-            {
-                MaterialBlend.Alpha => BlendMode.Alpha,
-                MaterialBlend.Multiply => BlendMode.Multiply,
-                MaterialBlend.Add => BlendMode.Additive,
-                _ => BlendMode.None,
-            },
+            blendMode,
             depth,
-            (effects & MaterialEffects.TwoSided) != 0 ? CullMode.None : CullMode.Back);
+            (effects & MaterialEffects.TwoSided) != 0 ? CullMode.None : camera.Mirrored ? CullMode.Front : CullMode.Back);
         // Wireframe draws the mesh's wireframe copy, whose triangles are already rotated for flat shading.
         var geometry = scene.Wireframe ? mesh.WireframeGeometry : mesh.Geometry;
         int start = !scene.Wireframe && (effects & MaterialEffects.FlatShaded) != 0 ? mesh.FlatIndexStart : 0;

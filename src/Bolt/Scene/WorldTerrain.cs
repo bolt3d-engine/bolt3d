@@ -128,7 +128,8 @@ public sealed partial class World
     /// huge size is not decoded. An uncompressed BMP must hold all its rows (unlike Blitz3D, which would fill the
     /// missing pixels black, as it still does here for smaller images); a PNG must hold at least its rows at
     /// deflate's best ratio (about 1032 to 1, rows of one bit a pixel and a filter byte). Other formats (a JPG, a
-    /// compressed BMP, a BMP with an OS/2 header) are decoded, and running out of memory then counts as unreadable.
+    /// compressed BMP, a BMP with a header of an unknown kind) are decoded, and running out of memory then counts as
+    /// unreadable.
     /// </summary>
     static bool FileCanHold(string path, int w, int h)
     {
@@ -141,14 +142,29 @@ public sealed partial class World
         }
         if (head[0] == 'B' && head[1] == 'M')
         {
-            // The bit count (28) and compression (30) are there only in BITMAPINFOHEADER (40 bytes) and the headers
-            // that extend it (52, 56, V4 108, V5 124); other kinds (the OS/2 headers) are decoded.
+            // Where the bit count and compression are depends on the header: the OS/2 BITMAPCOREHEADER (12 bytes) has
+            // the bit count at 24 and no compression; the OS/2 2.x short header (16) the bit count at 28 and no
+            // compression; BITMAPINFOHEADER (40), the headers extending it (52, 56, V4 108, V5 124) and the OS/2 2.x
+            // full header (64) the bit count at 28 and the compression at 30. Unknown kinds are decoded.
             var headerSize = BitConverter.ToUInt32(head[14..]);
-            if (headerSize is not (40 or 52 or 56 or 108 or 124)) return true;
+            int bits;
+            switch (headerSize)
+            {
+                case 12:
+                    bits = BitConverter.ToUInt16(head[24..]);
+                    break;
+                case 16:
+                    bits = BitConverter.ToUInt16(head[28..]);
+                    break;
+                case 40 or 52 or 56 or 64 or 108 or 124:
+                    bits = BitConverter.ToUInt16(head[28..]);
+                    if (BitConverter.ToUInt32(head[30..]) != 0) return true;
+                    break;
+                default:
+                    return true;
+            }
+            if (bits == 0) return false;   // no pixels in any row: cannot hold the image
             var offset = BitConverter.ToUInt32(head[10..]);
-            var bits = BitConverter.ToUInt16(head[28..]);
-            var compression = BitConverter.ToUInt32(head[30..]);
-            if (compression != 0) return true;
             var row = ((long)w * bits + 31) / 32 * 4;
             return offset + row * h <= length;
         }
