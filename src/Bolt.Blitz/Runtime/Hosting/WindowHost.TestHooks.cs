@@ -18,6 +18,16 @@ public sealed partial class WindowHost
     /// <summary>The mouse moves to (x, y) pixels of the display surface. Where the real pointer rests is then ignored until it moves.</summary>
     internal void InjectMouseMove(int x, int y) => feed.InjectMouseMove(x, y, window);
 
+    /// <summary>When set, the real mouse does not reach the program (its position, buttons and wheel are ignored; only
+    /// the Inject members move and press it), and MoveMouse does not move the real pointer. For tests: while the real
+    /// pointer counts, a move of it over the window at any moment (a hand on the mouse, or Windows reporting a resting
+    /// pointer some frames after the window opened or changed size) replaces an injected position.</summary>
+    internal bool IgnoreRealMouse
+    {
+        get => feed.RealMouseIgnored;
+        set => feed.RealMouseIgnored = value;
+    }
+
     /// <summary>The wheel turns by whole notches (positive away from the user).</summary>
     internal void InjectWheel(int notches) => feed.InjectWheel(notches);
 

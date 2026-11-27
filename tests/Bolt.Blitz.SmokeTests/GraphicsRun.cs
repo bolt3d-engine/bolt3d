@@ -44,7 +44,8 @@ static class GraphicsRun
         return output;
     }
 
-    /// <summary>Runs the program on a new WindowHost (WaitAtEnd off) and returns the host and what it printed. Extra command
+    /// <summary>Runs the program on a new WindowHost (WaitAtEnd off; the real mouse ignored, see
+    /// <see cref="WindowHost.IgnoreRealMouse"/>, unless <paramref name="setup"/> turns that off) and returns the host and what it printed. Extra command
     /// classes (probes) may be given; <paramref name="setup"/> runs on the GPU thread before the run.</summary>
     public static (WindowHost Host, string Output) Run(string source, Action<WindowHost>? setup = null, params Type[] commands) =>
         Run(source, null, setup, commands);
@@ -73,7 +74,7 @@ static class GraphicsRun
             var options = new BlitzRunOptions();
             configure?.Invoke(options);
             foreach (var type in commands) options.Commands.Add(type);
-            host = new WindowHost(options) { Transcript = transcript, WaitAtEnd = false };
+            host = new WindowHost(options) { Transcript = transcript, WaitAtEnd = false, IgnoreRealMouse = true };
             options.Host = host;
             setup?.Invoke(host);
             try

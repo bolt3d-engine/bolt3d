@@ -572,6 +572,7 @@ A text marked "(Blitz3D's text)" is one Blitz3D uses elsewhere, applied here whe
 | an extreme number of `Insert` operations | `Too many objects of one Type (no room left in the list's order)` | no such limit |
 | runaway recursion, more than a million pending `Gosub`s | `Stack overflow!` (Blitz3D's text) | crashes |
 | `ExecFile` | `ExecFile is not supported` | starts the program |
+| any drawing command, on a graphics device that cannot compile one of Bolt's shaders | `The graphics device could not build a shader: ` and the driver's message | does not arise (no shaders) |
 | a graphics command on a host without a window (tests and tools only) | `This command needs a window` | (always has a window) |
 | `CreateSphere` with segments outside 2 to 100; `CreateCylinder`, `CreateCone` outside 3 to 100 | `Illegal number of segments: <n> (allowed 2-100)` (or `3-100`) | debug build: `Illegal number of segments`; release build: a broken mesh or a crash |
 | `GetMatElement` with a negative row or a column outside 0 to 2 | `GetMatElement index out of range` | reads outside the matrix |

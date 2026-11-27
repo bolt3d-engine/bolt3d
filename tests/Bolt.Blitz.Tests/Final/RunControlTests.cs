@@ -107,6 +107,19 @@ public class RunControlTests
         Assert.Equal([false], host.Ended);
     }
 
+    /// <summary>The engine's ShaderException (a device that cannot compile a shader) is no program's fault, but it must
+    /// not leave Run as a CLR exception. Tested with a command that throws it: the Blitz layer has no fake device.</summary>
+    [Fact]
+    public void A_shader_the_device_cannot_build_is_a_Blitz_error_at_its_line()
+    {
+        RunControlCommands.Hook = () => throw new ShaderException("0:12: syntax error");
+        var host = new HookHost();
+        var e = Assert.Throws<BlitzRuntimeException>(Load("Print 1\nRunHook\nPrint 2", host).Run);
+        Assert.Equal("m.bb(2): The graphics device could not build a shader: 0:12: syntax error", e.Message);
+        Assert.IsType<ShaderException>(e.InnerException);
+        Assert.Equal("1\n", host.Output);
+    }
+
     [Fact]
     public void An_InvalidOperationException_from_a_user_command_surfaces_unchanged()
     {
