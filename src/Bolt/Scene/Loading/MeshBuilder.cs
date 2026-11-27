@@ -1,0 +1,148 @@
+using System.Buffers.Binary;
+using Bolt.Scene.Geom;
+
+namespace Bolt.Scene.Loading;
+
+/// <summary>
+/// meshloader.cpp <c>MeshLoader</c>, which every Blitz3D loader builds its meshes with: vertices, then triangles each
+/// with a brush, then <see cref="End"/> puts them into a model's surfaces, one per distinct brush.
+/// </summary>
+/// <remarks>
+/// <para><see cref="End"/> as <c>endMesh</c>: the brushes in the order of their render states (below); for each, the
+/// model's first surface that draws alike (<see cref="Model.FindSurface"/>), else a new one; into it only the vertices
+/// its triangles use, in the order they first use them (a vertex used by two brushes is copied into both surfaces, a
+/// vertex no triangle uses is dropped), then the triangles.</para>
+/// <para>Order of the brushes: Blitz3D keeps them in a <c>std::map</c> ordered by <c>memcmp</c> of their render
+/// states (brush.cpp <c>operator&lt;</c>): the bytes of red, green, blue, shininess and alpha (little-endian floats,
+/// so the lowest mantissa byte first), then the blend and the effects (ints), then per texture layer the canvas
+/// pointer and the texture's settings. The bytes are compared here as Blitz3D does, and a layer without a picture
+/// compares as zeros, before any layer with one. Two textured brushes that differ only in their pictures are ordered
+/// by heap addresses in Blitz3D, which no file data gives: they stay in the order the triangles first use them.</para>
+/// <para>A triangle naming a vertex that does not exist fails the build (Blitz3D would read out of bounds).</para>
+/// </remarks>
+internal sealed class MeshBuilder
+{
+    readonly List<Surface.Vertex> _vertices = [];
+    readonly List<(Brush Brush, List<int> Corners)> _groups = [];
+    readonly Dictionary<Brush, int> _groupOf = new(DrawsAlike.Instance);
+
+    public int VertexCount => _vertices.Count;
+
+    /// <summary><c>addVertex</c>.</summary>
+    public void AddVertex(in Surface.Vertex v) => _vertices.Add(v);
+
+    /// <summary>Whether a vertex exists at <paramref name="index"/> (for <see cref="Vertex"/>).</summary>
+    public bool HasVertex(int index) => (uint)index < (uint)_vertices.Count;
+
+    /// <summary><c>refVertex</c>; the index must exist (<see cref="HasVertex"/>).</summary>
+    public ref Surface.Vertex Vertex(int index) => ref System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_vertices)[index];
+
+    /// <summary><c>addTriangle</c>: false when a corner names no vertex. The brush is the caller's and must live
+    /// until <see cref="End"/>.</summary>
+    public bool AddTriangle(int v0, int v1, int v2, Brush brush)
+    {
+        if (!HasVertex(v0) || !HasVertex(v1) || !HasVertex(v2))
+            return false;
+        if (!_groupOf.TryGetValue(brush, out var group))
+        {
+            group = _groups.Count;
+            _groups.Add((brush, []));
+            _groupOf.Add(brush, group);
+        }
+        var corners = _groups[group].Corners;
+        corners.Add(v0);
+        corners.Add(v1);
+        corners.Add(v2);
+        return true;
+    }
+
+    /// <summary><c>endMesh</c> into <paramref name="model"/>'s mesh (see remarks).</summary>
+    public void End(Model model)
+    {
+        var order = Enumerable.Range(0, _groups.Count).ToList();
+        order.Sort((a, b) =>
+        {
+            var c = CompareRenderStates(_groups[a].Brush, _groups[b].Brush);
+            return c != 0 ? c : a.CompareTo(b);
+        });
+        var map = new Dictionary<int, int>();
+        var fresh = model.Surfaces.Count == 0;   // then no group finds a surface: they all draw differently
+        Span<int> ids = stackalloc int[3];
+        foreach (var index in order)
+        {
+            var (brush, corners) = _groups[index];
+            var surface = (fresh ? null : model.FindSurface(brush)) ?? model.CreateSurface(brush);
+            map.Clear();
+            for (var k = 0; k < corners.Count; k += 3)
+            {
+                for (var j = 0; j < 3; j++)
+                {
+                    var n = corners[k + j];
+                    if (!map.TryGetValue(n, out var id))
+                    {
+                        id = surface.VertexCount;
+                        surface.AddRaw(_vertices[n]);
+                        map.Add(n, id);
+                    }
+                    ids[j] = id;
+                }
+                surface.AddRaw(new Surface.Triangle(ids[0], ids[1], ids[2]));
+            }
+        }
+        _vertices.Clear();
+        _groups.Clear();
+        _groupOf.Clear();
+    }
+
+    /// <summary>brush.cpp <c>operator&lt;</c> as far as file data decides it (see remarks): negative when
+    /// <paramref name="a"/> comes first, 0 when only the pictures' addresses would decide.</summary>
+    internal static int CompareRenderStates(Brush a, Brush b)
+    {
+        Span<byte> x = stackalloc byte[28], y = stackalloc byte[28];
+        Bytes(a, x);
+        Bytes(b, y);
+        var c = x.SequenceCompareTo(y);
+        if (c != 0)
+            return c;
+        for (var k = 0; k < Brush.MaxTextures; k++)
+        {
+            bool pa = HasPicture(a, k), pb = HasPicture(b, k);
+            if (pa != pb)
+                return pa ? 1 : -1;   // a null canvas pointer is all zero bytes
+            if (pa)
+                return 0;             // canvas addresses: unknown
+        }
+        return 0;
+    }
+
+    static bool HasPicture(Brush b, int k) =>
+        b.GetTexture(k) is { } t && b.GetTextureFrame(k) >= 0 && b.GetTextureFrame(k) < t.FrameCount;
+
+    static void Bytes(Brush b, Span<byte> into)
+    {
+        BinaryPrimitives.WriteSingleLittleEndian(into[0..], b.Rgb.X);
+        BinaryPrimitives.WriteSingleLittleEndian(into[4..], b.Rgb.Y);
+        BinaryPrimitives.WriteSingleLittleEndian(into[8..], b.Rgb.Z);
+        BinaryPrimitives.WriteSingleLittleEndian(into[12..], b.Shininess);
+        BinaryPrimitives.WriteSingleLittleEndian(into[16..], b.Alpha);
+        BinaryPrimitives.WriteInt32LittleEndian(into[20..], (int)b.EffectiveBlend);
+        BinaryPrimitives.WriteInt32LittleEndian(into[24..], (int)b.EffectiveEffects);
+    }
+
+    /// <summary>Brushes that draw alike (<see cref="Brush.DrawsLike"/>) are equal; the hash takes the colour bits,
+    /// which drawing alike requires to be the same.</summary>
+    sealed class DrawsAlike : IEqualityComparer<Brush>
+    {
+        public static readonly DrawsAlike Instance = new();
+
+        public bool Equals(Brush? a, Brush? b) => ReferenceEquals(a, b) || (a is not null && b is not null && a.DrawsLike(b));
+
+        public int GetHashCode(Brush b) =>
+            HashCode.Combine(BitConverter.SingleToInt32Bits(b.Rgb.X), BitConverter.SingleToInt32Bits(b.Rgb.Y),
+                BitConverter.SingleToInt32Bits(b.Rgb.Z), BitConverter.SingleToInt32Bits(b.Alpha));
+    }
+
+    /// <summary>A vertex as the loaders start one (surface.h <c>Vertex()</c> with loader_x.cpp's white colour):
+    /// coordinates, everything else zero.</summary>
+    public static Surface.Vertex NewVertex(BVector coords) => new() { Coords = coords, Argb = 0xffffffff };
+}

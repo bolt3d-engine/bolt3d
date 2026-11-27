@@ -100,6 +100,35 @@ public sealed partial class World : IDisposable
     /// <c>TextureFilter</c>; a new world starts with the default filter, as <c>Graphics3D</c> does).</summary>
     public TextureLoader Textures { get; } = new();
 
+    // bbblitz3d.cpp loader_mat_map, as blitz3d_open sets it up: "x" none, "3ds" swaps Y and Z.
+    readonly Dictionary<string, BTransform> _loaderMatrices = new(StringComparer.Ordinal)
+    {
+        ["x"] = new BTransform(),
+        ["3ds"] = new BTransform(new BMatrix(new BVector(1, 0, 0), new BVector(0, 0, 1), new BVector(0, 1, 0))),
+    };
+
+    /// <summary>The matrix models loaded from files with this extension (lower case, without the dot) are converted
+    /// by (Blitz3D's <c>LoaderMatrix</c>): identity for "x" and for extensions never set, Y and Z swapped for "3ds".
+    /// Rows 1 to 3 are the images of the X, Y and Z axes; there is no translation.</summary>
+    public Matrix4x4 GetLoaderMatrix(string extension)
+    {
+        ArgumentNullException.ThrowIfNull(extension);
+        return LoaderTransform(extension).ToNumerics();
+    }
+
+    /// <summary>Blitz3D's <c>LoaderMatrix</c>: sets <see cref="GetLoaderMatrix"/> for <paramref name="extension"/>, taken
+    /// exactly as given (Blitz3D matches it against the lower-case extension of the file, so "X" never applies). Only
+    /// the 3x3 part of <paramref name="matrix"/> is used.</summary>
+    public void SetLoaderMatrix(string extension, Matrix4x4 matrix)
+    {
+        ArgumentNullException.ThrowIfNull(extension);
+        _loaderMatrices[extension] = new BTransform(BMatrix.FromNumerics(matrix));
+    }
+
+    /// <summary>The loader matrix of an extension as Blitz3D's transform (identity when never set).</summary>
+    internal BTransform LoaderTransform(string extension) =>
+        _loaderMatrices.TryGetValue(extension, out var t) ? t : new BTransform();
+
     /// <summary>The ambient light, 1 = full in each channel (Blitz3D's <c>AmbientLight</c> divided by 255); any value
     /// is kept, above 1 or negative. 0.5 grey by default.</summary>
     public Vector3 AmbientRgb { get; set; } = new(0.5f, 0.5f, 0.5f);

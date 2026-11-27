@@ -1,0 +1,16 @@
+# Printed by real Blitz3D 1.98 (confirmed on Blitz3D 1.98, teapot) running xloader-probe.bb on a copy of the model's folder.
+LoadMesh
+ surfaces 1
+ s1 1178 2256 tex[]
+  v0 0.678873 0.330678 0.0 n -0.945751 -0.322256 -0.041309 uv 0.0 0.0 uv1 0.0 0.0 c 255 255 255 1.0
+  v589 -1.38224 0.030678 0.0625 n 0.912351 -0.095332 0.398156 uv 0.0 0.0 uv1 0.0 0.0 c 255 255 255 1.0
+  v1177 0.606002 0.330678 -0.174537 n 0.654648 0.727038 -0.207008 uv 0.0 0.0 uv1 0.0 0.0 c 255 255 255 1.0
+  t0 0 1 2
+  tl 1045 1177 1176
+ size 3.21482 1.575 2.0
+ children 0 name []
+LoadAnimMesh animlength 0
+[] Mesh children 0 pos 0.0 0.0 0.0 rot 0.0 0.0 0.0
+ m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 1178 2256 tex[]
