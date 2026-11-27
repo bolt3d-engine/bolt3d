@@ -293,7 +293,7 @@ public sealed class World3DTextureTests
             If v<>$FF000000 Then s$=s$+" "+x+","+y+"="+Hex(v)
             Next : Next
             Print s$
-            """));
+            """, text => GraphicsRun.WithoutAlphaInLine(text, 2)));   // driver-filled alpha on real Blitz3D (docs/testing.md)
 
     // ----- brushes (numbers) -----
 
@@ -568,5 +568,5 @@ public sealed class World3DTextureTests
             CopyPixel 1,1,TextureBuffer(a),0,0,TextureBuffer(p)
             Print Hex(ReadPixel(0,0,TextureBuffer(p)))
             End
-            """));
+            """, text => text[(text.IndexOf('\n') + 1)..]));   // the first line is driver-filled alpha on real Blitz3D (docs/testing.md)
 }

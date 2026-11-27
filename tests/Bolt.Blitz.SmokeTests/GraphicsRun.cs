@@ -33,15 +33,30 @@ static class GraphicsRun
     }
 
     /// <summary>What the program prints, with "\n" line ends; compared with real Blitz3D when BOLT_ORACLE=1.</summary>
-    public static string Output(string source)
+    public static string Output(string source) => Output(source, text => text);
+
+    /// <summary><see cref="Output(string)"/>, with both texts passed through <paramref name="machineDependent"/> before
+    /// the live comparison only: for values real Blitz3D leaves to the graphics driver (docs/testing.md). What is
+    /// returned, and so compared with the recorded text, is Bolt's output unchanged.</summary>
+    public static string Output(string source, Func<string, string> machineDependent)
     {
         var output = Run(source).Output;
         if (UseOracle)
         {
             var blitz = Blitz3DOracle.Run(source, drawText: true);
-            Assert.True(blitz == output, $"Blitz3D printed:\n[{blitz}]\nBolt printed:\n[{output}]");
+            Assert.True(machineDependent(blitz) == machineDependent(output), $"Blitz3D printed:\n[{blitz}]\nBolt printed:\n[{output}]");
         }
         return output;
+    }
+
+    /// <summary>The text with the alpha byte (the first two digits) of every 8-digit hexadecimal number in line
+    /// <paramref name="line"/> (from 0) replaced by "--".</summary>
+    public static string WithoutAlphaInLine(string text, int line)
+    {
+        var lines = text.Split('\n');
+        if (line < lines.Length)
+            lines[line] = System.Text.RegularExpressions.Regex.Replace(lines[line], @"\b[0-9A-F]{2}([0-9A-F]{6})\b", "--$1");
+        return string.Join("\n", lines);
     }
 
     /// <summary>Runs the program on a new WindowHost (WaitAtEnd off; the real mouse ignored, see

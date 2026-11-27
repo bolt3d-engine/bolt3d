@@ -190,4 +190,4 @@ Two live comparisons depend on the machine: `World3DTextureTests.Animation_frame
 and `Copies_keep_alpha_only_between_canvases_that_keep_it` read the alpha of pixels that `CopyRect` copied from the back
 buffer into a texture with an alpha channel. Real Blitz3D printed `FF` there when the tests were recorded (2026-11-26) and
 prints `00` on the same computer a day later (the desktop is now on another display and graphics adapter, the probable
-cause, not proven: DirectDraw leaves that byte to the driver). Bolt gives `FF`. With `BOLT_ORACLE=1` these two tests can fail for that reason alone.
+cause, not proven: DirectDraw leaves that byte to the driver). Bolt gives `FF` and the recording keeps it (owner, 2026-11-27); the live comparison of these two tests leaves those alpha digits out.
