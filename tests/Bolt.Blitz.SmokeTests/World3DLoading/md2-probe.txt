@@ -1,0 +1,36 @@
+# Printed by real Blitz3D 1.98 (confirmed on Blitz3D 1.98, tools/BlitzOracle, 2026-11-27) running md2-probe.bb in a folder holding dragon.md2 (samples/mak/dragon/model), sub/d.md2 (a copy of it), junk.md2 (102 bytes of text) and empty.md2 (0 bytes).
+missing 0 0 0 0 0
+class MD2 0.0 0 200
+entity anim -1.0 -1 0 -1
+tree 0 [] 0
+model ok
+parent 1 1 MD2 0.0 0 200
+copy MD2 0.0 0 200 orig 6.0 1 200
+copy upd 0.0 0 200 orig 8.0 1 200
+copy hidden 10.0 1 200 orig 12.0 1 200
+copy shown 12.0 1 200
+after free 13.0 1 200
+copy of copy MD2 0.0 0 200
+changedir 1 0
+speed nan 0.0 0 200
+speed nan upd 0.0 0 200
+speed nan upd2 0.0 0 200
+once speed nan 40.0 0 200
+once speed nan upd 40.0 0 200
+e nan NaN 1 200
+e nan then 1 NaN 1 200
+trans nan 0.0 1 200
+trans nan upd 1.0 1 200
+trans nan v0 5.0 0 200
+trans nan v0 upd 5.0 0 200
+pp speed nan 20.0 0 200
+pp speed nan upd 20.0 0 200
+once e nan 10.0 0 200
+onceneg e nan 10.0 0 200
+mode5 e nan 10.0 0 200
+pp e nan NaN 1 200
+pp e nan then 1 NaN 1 200
+trans e nan 0.0 1 200
+trans e nan 2 NaN 1 200
+trans e nan 3 NaN 1 200
+stop 0.0 0 200
