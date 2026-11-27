@@ -12,7 +12,9 @@ namespace BlitzBench;
 /// answers the program's Input question (collide, xfighter) and start.bb's mode picker, gives the program the keys or
 /// mouse its loop is about (as MakProgramsTests does), lets the loop run 60 frames, then takes a timestamp and the
 /// engine's draw calls (Frame.DrawCalls of the presented frame, its copy to the window included) after each of the next
-/// 300 presents, then holds Esc. Nothing here tunes anything. Run: dotnet run -c Release --project tools/BlitzBench -- --3d</summary>
+/// 300 presents, then holds Esc. Nothing here tunes anything. Run: dotnet run -c Release --project tools/BlitzBench -- --3d.
+/// With the environment variable BENCH_DIAG=1 each run first prints the bytes allocated per measured frame, the garbage
+/// collections of each generation in the measured frames, and which frames took over 5 ms.</summary>
 static class World3DBench
 {
     const int Warm = 60, Frames = 300, Esc = 1, Enter = 28, Space = 57, A = 30, LeftAlt = 56, Up = 200, Left = 203;
@@ -192,6 +194,7 @@ static class World3DBench
         var stamps = new List<long>();
         var calls = new List<int>();
         var tris = 0;
+        var gcs = new List<(int, int, int, long)>();
         var start = 0;
         var first = 0;
         if (Answer(name) is { } keys)
@@ -214,6 +217,7 @@ static class World3DBench
             {
                 stamps.Add(Stopwatch.GetTimestamp());
                 calls.Add(x.DrawCallsInLastPresent);
+                gcs.Add((GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalAllocatedBytes()));
             });
         }
         host.Script.When(() => true, x =>
@@ -230,6 +234,12 @@ static class World3DBench
             host.Dispose();
         }
         var tick = 1000.0 / Stopwatch.Frequency;
+        if (Environment.GetEnvironmentVariable("BENCH_DIAG") == "1")
+        {
+            Console.WriteLine($"  alloc/frame {(gcs[^1].Item4 - gcs[0].Item4) / (gcs.Count - 1)} B, gen0 {gcs[^1].Item1 - gcs[0].Item1}, gen1 {gcs[^1].Item2 - gcs[0].Item2}, gen2 {gcs[^1].Item3 - gcs[0].Item3}");
+            var slow = Enumerable.Range(1, stamps.Count - 1).Where(i => (stamps[i] - stamps[i - 1]) * tick > 5).ToList();
+            Console.WriteLine("  slow at " + string.Join(",", slow) + " gc there: " + slow.Count(i => gcs[i].Item1 != gcs[i - 1].Item1));
+        }
         var gaps = Enumerable.Range(1, stamps.Count - 1).Select(i => (stamps[i] - stamps[i - 1]) * tick).Order().ToList();
         return new Result(name, gaps[gaps.Count / 2], (stamps[^1] - stamps[0]) * tick / (stamps.Count - 1),
             gaps[gaps.Count * 9 / 10], gaps[^1], gaps.Count(g => g > 5), calls.Order().ElementAt(calls.Count / 2), tris);
