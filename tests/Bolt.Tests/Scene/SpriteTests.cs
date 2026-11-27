@@ -265,6 +265,31 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal(new Vector3(-3, 3, 5), Corners(w, s, 1)[1], new Vec3Tolerance(1e-5f));
     }
 
+    /// <summary>The views of a cube-map render (our own; always the current state) go through the same
+    /// <c>beginRender</c>: they must not move the captured rotation and scale a later tweened render starts from.</summary>
+    [Fact]
+    public void A_cube_map_render_between_capture_and_a_tweened_render_does_not_disturb_the_tween()
+    {
+        var (w, _) = Scene();
+        var s = w.CreateSprite();
+        s.ViewMode = SpriteViewMode.Fixed;
+        s.SetPosition(0, 0, 5);
+        w.Capture();
+        s.Rotation = 90;
+        s.ScaleX = s.ScaleY = 3;
+        var cube = WorldTexture.Create(16, 16, TextureFlags.Color | TextureFlags.CubeMap);
+        var faces = w.BuildCubeMapList(cube, Vector3.Zero, settings: null, hide: null);
+        // the faces show the current state: top right (3,3) rolled by 90 = (-3, 3)
+        var item = Assert.Single(faces.Cameras[(int)CubeFace.Forward].Items, i => i.Entity == s);
+        Assert.Equal(new Vector3(-3, 3, 5), Vector3.Transform(Unit[1], item.Transform), new Vec3Tolerance(1e-5f));
+        // the render after it tweens from the captured values, as without the cube-map render
+        Assert.Equal(new Vector3(0, 2.828427f, 5), Corners(w, s, 0.5f)[1], new Vec3Tolerance(1e-5f));
+        float c = MathF.Cos(67.5f * BGeom.DegToRad), sn = MathF.Sin(67.5f * BGeom.DegToRad);
+        w.BuildCubeMapList(cube, Vector3.Zero, settings: null, hide: null);
+        Assert.Equal(new Vector3(2.5f * (c - sn), 2.5f * (sn + c), 5), Corners(w, s, 0.5f)[1], new Vec3Tolerance(1e-5f));
+        cube.Free();
+    }
+
     [Fact]
     public void A_sprite_never_captured_draws_its_current_rotation_and_scale_at_any_tween()
     {

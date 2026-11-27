@@ -154,6 +154,16 @@ public sealed class Sprite : Model
         return true;
     }
 
+    /// <summary>The rotation and scale <see cref="BeginRender"/> left (sprite.cpp <c>r_rot</c>, <c>r_xscale</c>,
+    /// <c>r_yscale</c>), which the next tweened render starts from: read and put back around the views of
+    /// <see cref="World.RenderCubeMap(Frame, WorldTexture, Vector3, Entity?)"/>, which are no render of the world's
+    /// cameras and must not move them.</summary>
+    internal (float Rotation, float XScale, float YScale) TweenState
+    {
+        get => (_rRot, _rXScale, _rYScale);
+        set => (_rRot, _rXScale, _rYScale) = value;
+    }
+
     /// <summary>sprite.cpp <c>render</c> for one camera (after model.cpp <c>doAutoFade</c>): nothing when it fades
     /// out or its four corners are outside the view; otherwise one item, queued by the entity brush's blend, drawing
     /// the world's shared quad (<see cref="SpriteQuad"/>) through the view mode's matrix with the handle folded in,
