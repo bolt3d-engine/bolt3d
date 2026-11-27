@@ -46,6 +46,10 @@ public abstract partial class Entity
     /// children are copied.</summary>
     void RememberCopy(Entity copy) => LastCopy = copy;
 
+    /// <summary>Called when this entity is freed: it no longer names a copy, so no later animator copy can be remapped
+    /// through it onto a tree it does not belong to.</summary>
+    void ForgetCopy() => LastCopy = null;
+
     /// <summary>object.cpp <c>copy</c>, after the children: the copy's animator over the copied entities.</summary>
     void CopyAnimatorTo(Entity copy)
     {

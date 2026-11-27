@@ -238,8 +238,15 @@ internal sealed class FakeGpuDevice : IGpuDevice
     public void ClearViewport(Color? color, bool clearDepth) =>
         Calls.Add($"ClearViewport color={(color is { } c ? $"{c.R},{c.G},{c.B},{c.A}" : "none")} depth={clearDepth}");
 
+    /// <summary>When set, every <see cref="Draw"/> throws it (after recording nothing): a device failing mid-frame.</summary>
+    public Exception? ThrowOnDraw { get; set; }
+
+    /// <summary>How many of the next <see cref="ReadCubeFacePixels"/> calls throw <see cref="InvalidOperationException"/>.</summary>
+    public int FailingCubeReads { get; set; }
+
     public void Draw(in DrawCall call)
     {
+        if (ThrowOnDraw is { } e) throw e;
         DrawCalls.Add(call);
         var tex = new List<int>();
         for (int i = 0; i < call.TextureCount; i++) tex.Add(call.Textures[i].Id);
@@ -283,6 +290,11 @@ internal sealed class FakeGpuDevice : IGpuDevice
 
     public void ReadCubeFacePixels(GpuHandle cube, CubeFace face, int x, int y, int width, int height, Span<byte> rgba)
     {
+        if (FailingCubeReads > 0)
+        {
+            FailingCubeReads--;
+            throw new InvalidOperationException("The cube face could not be read.");
+        }
         Calls.Add($"ReadCubeFacePixels {cube.Id} {face} {x},{y} {width}x{height}");
         var (size, faces) = _cubes[cube.Id];
         for (int row = 0; row < height; row++)

@@ -82,7 +82,8 @@ side. Pixel-identical output is not required.
 ## Constraints
 
 - Bindings: Silk.NET 2.x (2.23 at time of writing) for OpenGL, GLFW
-  windowing and input, OpenAL, and Assimp. **(decided)** Its 2.x line is in
+  windowing and input, OpenAL, and Assimp (Assimp dropped on 2026-11-27: see
+  Packages). **(decided)** Its 2.x line is in
   low-maintenance mode while a 3.0 with a different API is developed, so
   all Silk.NET use stays behind internal seams (drawing layer, window and
   input, audio device, model import) to keep a future port contained.
@@ -316,11 +317,11 @@ same milestone are independent of each other.
 
 | Milestone | Engine track(s) | Compiler track | Runs at the end |
 |---|---|---|---|
-| 0 | Window, input, Draw layer, 2D shapes, images, text | Front end parses every bundled `.bb` file; expression tree spike | A C# 2D sample; nothing in Blitz yet |
-| 1 | 2D completeness: image buffers, pixel access, masks, fonts | Code generation; core, maths, string, 2D and input commands | Text-only and 2D programs from the tutorials |
-| 2 | Mesh layer, World basics (primitives, camera, lights, textures), Classic look | 3D commands as the engine gains them | `mak/primitives`, `mak/lights`, similar |
-| 3 | Parallel: model import; animation; collisions and picking; terrain and sprites; audio | Commands for each | Most of `samples/mak` |
-| 4 | Whatever the remaining `mak` programs need | Same | **First finish line: all 21 `samples/mak`** |
+| 0 (done) | Window, input, Draw layer, 2D shapes, images, text | Front end parses every bundled `.bb` file; expression tree spike | A C# 2D sample; nothing in Blitz yet |
+| 1 (done) | 2D completeness: image buffers, pixel access, masks, fonts | Code generation; core, maths, string, 2D and input commands | Text-only and 2D programs from the tutorials |
+| 2 (done) | Mesh layer, World basics (primitives, camera, lights, textures), Classic look | 3D commands as the engine gains them | `mak/primitives`, `mak/lights`, similar: seven `mak` programs |
+| 3 (done) | Parallel: our own model loaders (`.x`, `.3ds`, `.b3d`, `.md2`; no Assimp); animation (bones and MD2 frames in the shader); Blitz3D's collisions and picking, ported; terrain, sprites, planes, mirrors; real cube maps; audio (`Bolt.Audio` over OpenAL) | Commands for each: 3D all but the BSP commands, audio 17 of 17 | **First finish line: all 21 `samples/mak`** (in progress) |
+| 4 | Taken into Milestone 3: the first finish line moved there (2026-11-27) | | |
 | 5 | Modern look | New shader commands for Blitz code | Owner's own demos |
 | 6 | Remaining samples, tutorials, games | Same | **Second finish line** |
 | later | Linux pass, then macOS pass | | |

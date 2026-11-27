@@ -26,7 +26,7 @@ public sealed class TerrainTests : IDisposable
 
     /// <summary>Whether <paramref name="actual"/> prints as <paramref name="expected"/> (Blitz3D prints 6 significant
     /// digits). A value marked <c>~</c> is an x87 last-digit difference: within 2e-6 relative. <c>~~</c> (used once,
-    /// with the observed difference beside it) is within 1e-5 relative. <c>~a</c> is within 1e-6 absolute: the
+    /// with the observed difference beside it) is within 1e-5 relative. <c>~a</c> is within 4e-7 absolute (3e-7 observed: 0.00101885 printed, 0.0010191505 here): the
     /// collision time of a sphere resting on a slope (about 0.001, the epsilon over a move of length 1), where a
     /// last-bit difference in the resting position shows directly.</summary>
     static string? Mismatch(string expected, float actual, string what)
@@ -36,7 +36,7 @@ public sealed class TerrainTests : IDisposable
         var loose = tolerance > 0;
         var e = float.Parse(expected.TrimStart('~', 'a'), NumberStyles.Float, CultureInfo.InvariantCulture);
         bool ok;
-        if (absolute) ok = MathF.Abs(actual - e) <= 1e-6f;
+        if (absolute) ok = MathF.Abs(actual - e) <= 4e-7f;
         else if (loose) ok = MathF.Abs(actual - e) <= tolerance * MathF.Abs(e);
         else if (e == 0) ok = actual == 0;
         else ok = e.ToString("E5", CultureInfo.InvariantCulture) == actual.ToString("E5", CultureInfo.InvariantCulture);
@@ -473,6 +473,44 @@ public sealed class TerrainTests : IDisposable
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 10_000_000);
         Assert.Equal(TerrainLoadError.Unreadable, error);
         Assert.Empty(world.Entities);
+    }
+
+    [Theory]
+    [InlineData(12, 1)]    // OS/2 BITMAPCOREHEADER: 16-bit sizes, bit count at 24
+    [InlineData(16, 1)]    // OS/2 2.x short header: bit count at 28
+    [InlineData(64, 1)]    // OS/2 2.x full header
+    [InlineData(40, 0)]    // a bit count of 0 holds nothing
+    public void LoadTerrain_of_a_small_bmp_claiming_a_huge_size_fails_without_decoding(int headerSize, int bits)
+    {
+        // 16384x16384 claimed by a file of a few dozen bytes: unreadable, allocating next to nothing, whatever the
+        // header kind.
+        var bytes = new byte[14 + headerSize + 8];
+        bytes[0] = (byte)'B'; bytes[1] = (byte)'M';
+        BitConverter.GetBytes(bytes.Length).CopyTo(bytes, 2);
+        BitConverter.GetBytes(14 + headerSize + 8).CopyTo(bytes, 10);
+        BitConverter.GetBytes(headerSize).CopyTo(bytes, 14);
+        if (headerSize == 12)
+        {
+            BitConverter.GetBytes((ushort)16384).CopyTo(bytes, 18);
+            BitConverter.GetBytes((ushort)16384).CopyTo(bytes, 20);
+            BitConverter.GetBytes((ushort)1).CopyTo(bytes, 22);
+            BitConverter.GetBytes((ushort)bits).CopyTo(bytes, 24);
+            bytes[29] = 255;   // palette entry 1 blue: bytes 28.. are no bit count here
+        }
+        else
+        {
+            BitConverter.GetBytes(16384).CopyTo(bytes, 18);
+            BitConverter.GetBytes(16384).CopyTo(bytes, 22);
+            BitConverter.GetBytes((ushort)1).CopyTo(bytes, 26);
+            BitConverter.GetBytes((ushort)bits).CopyTo(bytes, 28);
+        }
+        var path = Path.Combine(_dir, "claim.bmp");
+        File.WriteAllBytes(path, bytes);
+        using var world = new World();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Null(world.LoadTerrain(path, null, out var error));
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 10_000_000);
+        Assert.Equal(TerrainLoadError.Unreadable, error);
     }
 
     [Fact]

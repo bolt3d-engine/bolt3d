@@ -17,6 +17,7 @@ public class CliArgumentsTests
         Assert.Null(a.Refresh);
         Assert.False(a.NoCompat3D);
         Assert.False(a.PixelLighting);
+        Assert.False(a.Mute);
         Assert.Equal("", a.CommandLine);
         Assert.Null(a.Error);
     }
@@ -31,6 +32,16 @@ public class CliArgumentsTests
         var b = Parse("run", "game.bb", "--", "--pixel-lighting");
         Assert.False(b.PixelLighting);
         Assert.Equal("--pixel-lighting", b.CommandLine);
+    }
+
+    [Fact]
+    public void Mute_is_an_option_of_run()
+    {
+        Assert.True(Parse("run", "--mute", "game.bb").Mute);
+        Assert.True(Parse("run", "game.bb", "--mute").Mute);
+        var b = Parse("run", "game.bb", "--", "--mute");
+        Assert.False(b.Mute);
+        Assert.Equal("--mute", b.CommandLine);
     }
 
     [Fact]
@@ -126,6 +137,7 @@ public class CliArgumentsTests
     [InlineData("check", "a.bb", "--no-wait")]           // an option of run only
     [InlineData("check", "a.bb", "--no-compat-3d")]      // an option of run only
     [InlineData("check", "a.bb", "--pixel-lighting")]    // an option of run only
+    [InlineData("check", "a.bb", "--mute")]              // an option of run only
     [InlineData("check")]
     public void Bad_usage_is_an_error_with_a_message(params string[] args)
     {

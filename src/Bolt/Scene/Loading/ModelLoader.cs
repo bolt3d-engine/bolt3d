@@ -32,12 +32,14 @@ public static class ModelLoader
     /// file cannot be loaded.</summary>
     /// <param name="currentDirectory">Where a texture name as the file writes it is looked for when the file name
     /// alone is not next to the model (Blitz3D's current folder); null: the model's folder.</param>
-    public static Model? Load(World world, string path, Entity? parent = null, string? currentDirectory = null)
+    /// <param name="powerOfTwo">The textures the file names are stretched to power-of-two sides, as
+    /// <see cref="TextureLoader.Load"/> does (Blitz3D always does; the Blitz layer's compatibility mode).</param>
+    public static Model? Load(World world, string path, Entity? parent = null, string? currentDirectory = null, bool powerOfTwo = false)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(path);
         world.CheckNewParent(parent);
-        if (Read(world, path, LoadHints.Collapse, currentDirectory) is not { } tree)
+        if (Read(world, path, LoadHints.Collapse, currentDirectory, powerOfTwo) is not { } tree)
             return null;
         return MeshCollapse.Collapse(world, tree, parent);
     }
@@ -46,12 +48,14 @@ public static class ModelLoader
     /// unnamed root model) with its animation on the root (<see cref="Entity.HasAnimation"/>) posed at frame 0, under
     /// <paramref name="parent"/>. Null when the file cannot be loaded.</summary>
     /// <param name="currentDirectory">As for <see cref="Load"/>.</param>
-    public static Entity? LoadAnimated(World world, string path, Entity? parent = null, string? currentDirectory = null)
+    /// <param name="powerOfTwo">As for <see cref="Load"/>.</param>
+    public static Entity? LoadAnimated(World world, string path, Entity? parent = null, string? currentDirectory = null,
+        bool powerOfTwo = false)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(path);
         world.CheckNewParent(parent);
-        if (Read(world, path, LoadHints.None, currentDirectory) is not { } root)
+        if (Read(world, path, LoadHints.None, currentDirectory, powerOfTwo) is not { } root)
             return null;
         // bbLoadAnimMesh: anim->animate( 1,0,0,0 ), then insertEntity (setParent keeps the local transform)
         root.Animator?.Animate(1, 0, 0, 0);
@@ -61,7 +65,8 @@ public static class ModelLoader
 
     /// <summary>bbblitz3d.cpp <c>loadEntity</c>: the format's tree at the world's root, or null. Any failure leaves
     /// nothing in the world.</summary>
-    internal static Model? Read(World world, string path, LoadHints hints, string? currentDirectory = null)
+    internal static Model? Read(World world, string path, LoadHints hints, string? currentDirectory = null,
+        bool powerOfTwo = false)
     {
         var dot = path.LastIndexOf('.');
         if (dot < 0 || !Formats.TryGetValue(path[(dot + 1)..].ToLowerInvariant(), out var format))
@@ -76,7 +81,7 @@ public static class ModelLoader
             return null;
         }
         var context = new ModelReadContext(world, path, data, world.LoaderTransform(path[(dot + 1)..].ToLowerInvariant()), hints,
-            currentDirectory);
+            currentDirectory, powerOfTwo);
         try
         {
             var root = format.Read(context);
@@ -96,9 +101,10 @@ public static class ModelLoader
     static readonly AsyncLocal<Action<Exception>?> unexpectedFailure = new();
 
     /// <summary>Called with any exception a format let escape (a bug: formats refuse broken files by their own
-    /// checks and return null). For tests, which record it to tell a clean refusal from a crash; per async flow, so
-    /// tests running side by side do not see each other's.</summary>
-    internal static Action<Exception>? UnexpectedFailure
+    /// checks and return null), before the load returns null. Tests record it to tell a clean refusal from a crash; the
+    /// Blitz layer turns it into a debug warning. Per async flow, so callers running side by side do not see each
+    /// other's: set it around a load and restore the previous value after.</summary>
+    public static Action<Exception>? UnexpectedFailure
     {
         get => unexpectedFailure.Value;
         set => unexpectedFailure.Value = value;
@@ -128,7 +134,8 @@ internal interface IModelFormat
 }
 
 /// <summary>What a format reads with: the file, the conversion, the hints, entity and texture making.</summary>
-internal sealed class ModelReadContext(World world, string path, byte[] data, BTransform conversion, LoadHints hints, string? currentDirectory)
+internal sealed class ModelReadContext(World world, string path, byte[] data, BTransform conversion, LoadHints hints, string? currentDirectory,
+    bool powerOfTwo = false)
 {
     readonly List<Entity> _made = [];
 
@@ -193,7 +200,7 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
     {
         try
         {
-            return File.Exists(file) ? World.Textures.Load(file, flags) : null;
+            return File.Exists(file) ? World.Textures.Load(file, flags, powerOfTwo) : null;
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

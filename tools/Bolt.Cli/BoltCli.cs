@@ -11,7 +11,7 @@ public static class BoltCli
     public const string Usage = """
         Usage:
           bolt run <file.bb> [--release] [--no-wait] [--refresh <hz>] [--no-compat-3d] [--pixel-lighting]
-                   [-- <command line for the program>]
+                   [--mute] [-- <command line for the program>]
           bolt check <file.bb> [--release]
           bolt --help
 
@@ -27,6 +27,7 @@ public static class BoltCli
           --no-compat-3d     3D without Blitz3D's limits: textures keep their size (not stretched to powers of two)
                              and up to 32 lights count (not 8).
           --pixel-lighting   3D lighting computed per pixel instead of per vertex.
+          --mute             No sound: sounds and music play silently (they still end on time).
           -- <words...>      Everything after -- is the program's CommandLine(), joined by single spaces.
 
         Exit codes: 0 the program ended, 1 compile error or file not found, 2 runtime error, 64 bad usage, 70 internal error,
@@ -82,6 +83,7 @@ public static class BoltCli
         if (arguments.Refresh is { } hz) options.RefreshRate = hz;
         options.Compatibility3D = !arguments.NoCompat3D;
         options.PixelLighting = arguments.PixelLighting;
+        options.Mute = arguments.Mute;
 
         ConsoleDebugger? debugger = null;
         if (arguments.Command == CliCommand.Run && options.Debug)

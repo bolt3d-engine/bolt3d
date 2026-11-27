@@ -49,6 +49,7 @@ Options:
 | `--refresh <hz>` | The rate `Flip` and `VWait` run at. The default is 60; `0` follows the monitor. | `bolt run game.bb --refresh 30` |
 | `--no-compat-3d` | 3D without Blitz3D's two limits: textures keep their own size instead of being stretched up to powers of two, and up to 32 lights count instead of the first 8. | `bolt run game.bb --no-compat-3d` |
 | `--pixel-lighting` | 3D lighting computed per pixel instead of per vertex (smoother highlights and spot lights; Blitz3D lights per vertex). | `bolt run game.bb --pixel-lighting` |
+| `--mute` | No sound: sounds and music play silently, and still end when they would have, so the program behaves the same (`ChannelPlaying` answers as with sound). Without a sound device Bolt is silent anyway. Tracker music, MIDI and CD tracks are always silent (see `docs/blitz-differences.md`). | `bolt run game.bb --mute` |
 | `-- <words>` | Everything after `--` becomes the program's `CommandLine()`, joined by single spaces. | `bolt run game.bb -- level 2` makes `CommandLine()` return `level 2` |
 
 Options may come before or after the file name. `--refresh` takes 0 to 1000. A file whose name starts with `-` must be given
@@ -67,16 +68,14 @@ $ bolt check samples/blitz/bounce.bb
 ok
 ```
 
-A 3D program that uses collisions (here the `collide` sample that comes with Blitz3D's open-source release) compiles,
-and lists the collision commands, which come in a later milestone:
+A program that loads a Quake 3 level (the BSP commands are the 3D commands Bolt does not have) compiles, and lists
+them:
 
 ```
-$ bolt check samples/mak/collide/collide.bb
+$ bolt check level.bb
 ok
-missing: Collisions
-missing: EntityRadius
-missing: EntityType
-missing: ResetEntity
+missing: BSPLighting
+missing: LoadBSP
 ```
 
 `--release` on `check` compiles the program the way `run --release` would. The result (`ok`, compile errors, missing

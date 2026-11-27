@@ -122,9 +122,11 @@ internal sealed class MeshBuilder
             if (!ReferenceEquals(ta.Data.Frames, tb.Data.Frames) || a.GetTextureFrame(k) != b.GetTextureFrame(k))
                 return 0;             // different canvases: their addresses decide, unknown
             // texture.cpp getMatrix: null unless the texture is scaled, moved or rotated; else the texture's own
-            if (ta.HasMatrix != tb.HasMatrix)
-                return ta.HasMatrix ? 1 : -1;
-            if (ta.HasMatrix && !ReferenceEquals(ta.Data, tb.Data))
+            // (texture.cpp mat_used: once ever scaled, moved or rotated, even back to the plain values)
+            bool ma = ta.Data.MatrixUsed, mb = tb.Data.MatrixUsed;
+            if (ma != mb)
+                return ma ? 1 : -1;
+            if (ma && !ReferenceEquals(ta.Data, tb.Data))
                 return 0;             // two matrices: their addresses decide, unknown
             BinaryPrimitives.WriteInt32LittleEndian(u, (int)ta.Blend);
             BinaryPrimitives.WriteInt32LittleEndian(u[4..], ta.CoordSet);

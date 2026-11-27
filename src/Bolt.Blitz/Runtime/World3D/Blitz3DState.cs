@@ -8,9 +8,11 @@ namespace Bolt.Blitz;
 /// debug warnings already written. Get it with <see cref="Of"/>.
 ///
 /// Every 3D command resolves its arguments here, with the always-on checks and Blitz3D's debug-mode messages
-/// (bbblitz3d.cpp debug3d, debugEntity, debugParent, debugModel, debugCamera, debugLight, debugTexture, debugBrush):
+/// (bbblitz3d.cpp debug3d, debugEntity, debugParent, debugModel, debugMesh, debugTerrain, debugSprite, debugCamera,
+/// debugLight, debugTexture, debugBrush):
 /// <see cref="World"/> ("3D Graphics mode not set"), <see cref="Entity(int)"/> ("Entity does not exist"),
-/// <see cref="Parent"/>, <see cref="Model"/>, <see cref="Camera"/>, <see cref="Light"/>, <see cref="Texture"/>,
+/// <see cref="Parent"/>, <see cref="Model"/>, <see cref="Mesh"/>, <see cref="Terrain"/>, <see cref="Sprite"/>,
+/// <see cref="Camera"/>, <see cref="Light"/>, <see cref="Texture"/>,
 /// <see cref="Brush"/>, <see cref="Surface"/>. Objects get their handles from <see cref="HandleOf(Entity)"/>,
 /// <see cref="HandleOf(Bolt.Scene.Surface)"/> (the same object always has the same handle) and <see cref="Add(WorldTexture)"/> /
 /// <see cref="Add(Bolt.Scene.Brush)"/> (each texture or brush object is one handle). Graphics, Graphics3D, EndGraphics and the end
@@ -50,6 +52,13 @@ internal sealed class Blitz3DState : IDisposable
     /// keep it (confirmed on Blitz3D 1.98).</summary>
     internal int TrisRendered { get; set; }
 
+    /// <summary>The Picked… values (bbblitz3d.cpp's static <c>picked</c>): the world's pick state while Graphics3D is in
+    /// effect; otherwise what the last world left (Blitz3D keeps the static when the 3D mode closes; its entity and
+    /// surface, freed with the world, are dropped), or before any world time 1 and triangle 65535.</summary>
+    internal PickResult LastPick => world?.LastPick ?? closedPick;
+
+    PickResult closedPick = new(Vector3.Zero, Vector3.Zero, 1, null, null, 65535);
+
     /// <summary>blitz3d_open, after Graphics3D opened the display: a new world with the run's 3D options (at most 8
     /// lights in compatibility mode, else 32; per-pixel lighting when asked for).</summary>
     internal void Open()
@@ -74,6 +83,7 @@ internal sealed class Blitz3DState : IDisposable
     {
         if (world is not { } closing)
             return;
+        closedPick = closing.LastPick with { Entity = null, Surface = null };
         try
         {
             ClearWorld(entities: true, brushes: true, textures: true);
@@ -225,8 +235,23 @@ internal sealed class Blitz3DState : IDisposable
     /// <summary>A model (debugModel): "Entity is not a model".</summary>
     internal Model Model(int handle) => Entity<Model>(handle, "Entity is not a model");
 
-    /// <summary>A mesh (debugMesh): "Entity is not a mesh". Every model of the world layer is a mesh.</summary>
-    internal Model Mesh(int handle) => Entity<Model>(handle, "Entity is not a mesh");
+    /// <summary>A mesh (debugMesh): "Entity is not a mesh" for anything but a mesh model. Sprites, planes, terrains and
+    /// a terrain's copy are models but not meshes (Blitz3D's getMeshModel answers null for them).</summary>
+    internal Model Mesh(int handle)
+    {
+        var model = Entity<Model>(handle, "Entity is not a mesh");
+        return model.IsMesh
+            ? model
+            : throw new BlitzRuntimeException("Entity is not a mesh");
+    }
+
+    /// <summary>A terrain (debugTerrain): "Entity is not a model" first, then "Entity is not a terrain".</summary>
+    internal Bolt.Scene.Terrain Terrain(int handle) =>
+        Model(handle) as Bolt.Scene.Terrain ?? throw new BlitzRuntimeException("Entity is not a terrain");
+
+    /// <summary>A sprite (debugSprite): "Entity is not a model" first, then "Entity is not a sprite".</summary>
+    internal Bolt.Scene.Sprite Sprite(int handle) =>
+        Model(handle) as Bolt.Scene.Sprite ?? throw new BlitzRuntimeException("Entity is not a sprite");
 
     /// <summary>A camera (debugCamera): "Entity is not a camera".</summary>
     internal CameraEntity Camera(int handle) => Entity<CameraEntity>(handle, "Entity is not a camera");

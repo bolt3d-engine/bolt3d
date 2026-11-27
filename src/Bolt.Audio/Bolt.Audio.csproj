@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Bolt.Audio.Tests" />
+    <InternalsVisibleTo Include="Bolt.Blitz.Tests" />
+    <InternalsVisibleTo Include="Bolt.Blitz.SmokeTests" />
   </ItemGroup>
 
   <ItemGroup>

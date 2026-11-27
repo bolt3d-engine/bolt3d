@@ -102,11 +102,11 @@ internal sealed class CubeFrames : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_drawn[frame]) return;
-        _drawn[frame] = false;
-        if (_engine[frame] is not { } cube) return;
-        for (var f = 0; f < Faces; f++)
-            if ((_changed[frame] & (1 << f)) == 0)   // a face changed since is newer than the GPU's
-                cube.ReadPixels((CubeFace)f, 0, 0, Size, Size, _pixels[frame].AsSpan(f * Size * Size, Size * Size));
+        if (_engine[frame] is { } cube)
+            for (var f = 0; f < Faces; f++)
+                if ((_changed[frame] & (1 << f)) == 0)   // a face changed since is newer than the GPU's
+                    cube.ReadPixels((CubeFace)f, 0, 0, Size, Size, _pixels[frame].AsSpan(f * Size * Size, Size * Size));
+        _drawn[frame] = false;   // only once read: a read that throws is tried again at the next access
     }
 
     /// <summary>Disposes the face targets, then the engine cubes.</summary>

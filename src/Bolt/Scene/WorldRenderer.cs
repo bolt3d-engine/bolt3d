@@ -10,7 +10,7 @@ namespace Bolt.Scene;
 /// keeps one renderer, made on its first <see cref="World.Render"/>, and reuses its material, camera, lights and
 /// antialiasing target from render to render.
 /// </summary>
-internal sealed class WorldRenderer
+internal sealed partial class WorldRenderer
 {
     /// <summary>The effects the mesh layer knows (Blitz3D's <c>EntityFX</c> 1..32); other bits are dropped.</summary>
     const MaterialEffects KnownEffects = MaterialEffects.FullBright | MaterialEffects.VertexColor |
@@ -39,16 +39,25 @@ internal sealed class WorldRenderer
     /// each drawn surface's engine mesh, so a triangle naming a missing vertex is not counted.</summary>
     public int TrianglesRendered { get; private set; }
 
+    /// <summary>Whether the last <see cref="Render"/> was drawn into a multisampled target (for tests).</summary>
+    internal bool LastRenderAntialiased { get; private set; }
+
+    /// <summary>Whether the device gave no multisampled target, so <see cref="World.Antialias"/> has no effect until
+    /// <see cref="Release"/> (for tests).</summary>
+    internal bool MultisamplingUnavailable => _noMultisampling;
+
     /// <summary>world.cpp <c>render</c>: every camera of the list in order, each cleared as its switches say, then
     /// its items. The frame's target, viewport, scissor and blend are as they were afterwards, and the renderer
     /// holds no texture of the world afterwards.</summary>
     public void Render(Frame frame, float tween)
     {
         TrianglesRendered = 0;
+        LastRenderAntialiased = false;
         int width = frame.Width, height = frame.Height;
         var list = _world.BuildRenderList(tween, width, height);
         if (list.IsEmpty || width <= 0 || height <= 0) return;
         PrepareScene(list);
+        PrepareMirrors(list, width, height);
 
         var target = frame.Target;
         var viewport = frame.Viewport;
@@ -58,6 +67,7 @@ internal sealed class WorldRenderer
         {
             if (UsesAntialiasing(list, target) && AntialiasTarget(width, height) is { } ms)
             {
+                LastRenderAntialiased = true;
                 RenderAntialiased(frame, list, target, ms, width, height);
             }
             else
@@ -138,6 +148,7 @@ internal sealed class WorldRenderer
     /// so a texture the program freed is not kept reachable by the renderer.</summary>
     void ForgetTextures()
     {
+        _prePasses = [];
         _combined.ClearTextures();
         for (var k = 0; k < Material.MaxLayers; k++)
         {
@@ -179,7 +190,9 @@ internal sealed class WorldRenderer
     bool RenderPass(Frame frame, CameraPass pass, Rect visible)
     {
         if (!PrepareCamera(pass)) return false;
+        var reflection = RenderReflections(frame, pass, visible);   // mirrors: WorldRenderer.Mirrors.cs
         Clear(frame, visible, pass.Camera, depth: pass.Camera.ClearDepthEnabled);
+        if (reflection is { } picture) DrawReflection(frame, pass.Camera, picture, visible);
         DrawItems(frame, pass);
         return true;
     }
@@ -358,9 +371,10 @@ internal sealed class WorldRenderer
         return null;
     }
 
-    /// <summary>Frees the antialiasing target (a new device may multisample again).</summary>
+    /// <summary>Frees the antialiasing target (a new device may multisample again) and the mirror target.</summary>
     public void Release()
     {
+        ReleaseMirrorTarget();
         _antialiasTarget?.Dispose();
         _antialiasTarget = null;
         _noMultisampling = false;
