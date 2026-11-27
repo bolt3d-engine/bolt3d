@@ -416,13 +416,31 @@ public sealed class PlaneTests
     /// printed <c>0.9665 1.001 0.2 1</c> and <c>0.0 1.0 0.0 0.966667 0.0 0.2 0.00333349</c>: the sphere rests at the
     /// radius plus world.cpp's COLLISION_EPSILON (0.001) above the plane, the stop response holding x too.
     /// </summary>
-    [Fact(Skip = "needs the collide loop (C2)")]
+    [Fact]
     public void A_sphere_dropped_onto_the_plane_stops_on_it()
     {
-        // At merge with C2: the plane with collision type 2, a pivot with type 1 and radius 1 at (0.3,5,0.2), the rule
-        // (1, 2, polygon, stop), 30 times translate by (0.05,-0.3,0) then World.Update(); expect position
-        // (0.9665, 1.001, 0.2) and one collision: normal (0,1,0), point (0.966667, 0, 0.2), time 0.00333349.
-        Assert.Fail("needs the collide loop (C2)");
+        var w = new World();
+        var p = w.CreatePlane();
+        p.CollisionType = 2;
+        var s = w.CreatePivot();
+        s.CollisionType = 1;
+        s.SetRadius(1);
+        s.SetPosition(0.3f, 5, 0.2f);
+        w.Collisions(1, 2, 2, 1);
+        for (var i = 1; i <= 30; i++)
+        {
+            s.Translate(0.05f, -0.3f, 0);
+            w.Update();
+        }
+        var at = s.GetPosition(true);
+        Assert.Equal(0.9665f, at.X, 1e-5f);
+        Assert.Equal(1.001f, at.Y, 1e-5f);
+        Assert.Equal(0.2f, at.Z, 1e-6f);
+        var c = Assert.Single(s.Collisions);
+        Assert.Equal(new Vector3(0, 1, 0), c.Normal);
+        Assert.Same(p, c.Entity);
+        Assert.Equal(new Vector3(0.966667f, 0, 0.2f), c.Position, new Vec3Tolerance(2e-6f));
+        Assert.Equal(0.00333349f, c.Time, 1e-6f);   // printed six digits; x87 last-digit differences not chased
     }
 
     sealed class Vec3Tolerance(float tolerance) : IEqualityComparer<Vector3>

@@ -223,38 +223,13 @@ public sealed class Plane : Model
     private protected override bool HitTest(in HitQuery query, ref HitResult result)
     {
         var tf = query.Transform;
-        var line = Times(tf.Inverse(), query.Line);
-        var p = new BPlane(new BVector(0, 1, 0), 0 - query.Radius);
+        var line = tf.Inverse() * query.Line;
+        var p = new BPlane(new BVector(0, 1, 0), 0);
+        p.D -= query.Radius;
         var t = p.TIntersect(line);
-        if (t >= result.Time) return false;
+        if (t >= result.Time) return false;   // x87? (not probed with a NaN)
         var n = (tf.M.Cofactor() * p.N).Normalized();
-        return Update(ref result, query.Line, t, n);
-    }
-
-    /// <summary>geom.h <c>Transform * Line</c>.</summary>
-    static BLine Times(BTransform t, BLine q)
-    {
-        var o = t * q.O;
-        return new BLine(o, t * (q.O + q.D) - o);
-    }
-
-    /// <summary>collision.cpp <c>COLLISION_EPSILON</c>.</summary>
-    const float CollisionEpsilon = .001f;
-
-    /// <summary>collision.cpp <c>Collision::update(line, t, n)</c>: rejects a hit further than the one so far, one
-    /// moving away from (or along) the surface, and one whose start is behind the surface by more than
-    /// <see cref="CollisionEpsilon"/>; otherwise records time and normal (surface and triangle are left as they
-    /// were, as in Blitz3D). A stand-in until the collision port's own <c>Update</c> arrives.</summary>
-    static bool Update(ref HitResult result, BLine line, float t, BVector n)
-    {
-        if (t > result.Time) return false;
-        var at = line * t;
-        var p = new BPlane(n, -n.Dot(at));   // geom.h Plane( point, normal )
-        if (p.N.Dot(line.D) >= 0) return false;
-        if (p.Distance(line.O) < -CollisionEpsilon) return false;
-        result.Time = t;
-        result.Normal = n;
-        return true;
+        return result.Update(query.Line, t, n);
     }
 }
 
