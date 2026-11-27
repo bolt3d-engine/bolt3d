@@ -475,6 +475,44 @@ public sealed class TerrainTests : IDisposable
         Assert.Empty(world.Entities);
     }
 
+    [Theory]
+    [InlineData(12, 1)]    // OS/2 BITMAPCOREHEADER: 16-bit sizes, bit count at 24
+    [InlineData(16, 1)]    // OS/2 2.x short header: bit count at 28
+    [InlineData(64, 1)]    // OS/2 2.x full header
+    [InlineData(40, 0)]    // a bit count of 0 holds nothing
+    public void LoadTerrain_of_a_small_bmp_claiming_a_huge_size_fails_without_decoding(int headerSize, int bits)
+    {
+        // 16384x16384 claimed by a file of a few dozen bytes: unreadable, allocating next to nothing, whatever the
+        // header kind.
+        var bytes = new byte[14 + headerSize + 8];
+        bytes[0] = (byte)'B'; bytes[1] = (byte)'M';
+        BitConverter.GetBytes(bytes.Length).CopyTo(bytes, 2);
+        BitConverter.GetBytes(14 + headerSize + 8).CopyTo(bytes, 10);
+        BitConverter.GetBytes(headerSize).CopyTo(bytes, 14);
+        if (headerSize == 12)
+        {
+            BitConverter.GetBytes((ushort)16384).CopyTo(bytes, 18);
+            BitConverter.GetBytes((ushort)16384).CopyTo(bytes, 20);
+            BitConverter.GetBytes((ushort)1).CopyTo(bytes, 22);
+            BitConverter.GetBytes((ushort)bits).CopyTo(bytes, 24);
+            bytes[29] = 255;   // palette entry 1 blue: bytes 28.. are no bit count here
+        }
+        else
+        {
+            BitConverter.GetBytes(16384).CopyTo(bytes, 18);
+            BitConverter.GetBytes(16384).CopyTo(bytes, 22);
+            BitConverter.GetBytes((ushort)1).CopyTo(bytes, 26);
+            BitConverter.GetBytes((ushort)bits).CopyTo(bytes, 28);
+        }
+        var path = Path.Combine(_dir, "claim.bmp");
+        File.WriteAllBytes(path, bytes);
+        using var world = new World();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Null(world.LoadTerrain(path, null, out var error));
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 10_000_000);
+        Assert.Equal(TerrainLoadError.Unreadable, error);
+    }
+
     [Fact]
     public void LoadTerrain_of_a_large_bmp_with_an_os2_header_is_decoded()
     {
