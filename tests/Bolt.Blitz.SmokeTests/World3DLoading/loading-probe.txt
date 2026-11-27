@@ -1,0 +1,15 @@
+# Printed by real Blitz3D 1.98 (confirmed on Blitz3D 1.98, tools/BlitzOracle, 2026-11-27) running loading-probe.bb in a folder holding files/ and cwd/sub/t.bmp (a copy of tex_a.bmp).
+start 1.0 2.0 3.0 tri 0 1 2
+upper 1.0 2.0 3.0 tri 0 1 2
+dot 1.0 2.0 3.0 tri 0 1 2
+lower 0.0 1.0 0.0 tri 0 1 2
+upperfile 0.0 1.0 0.0 tri 0 1 2
+rotate 3.0 1.0 2.0 tri 0 1 2
+missing 0 0 0 0
+noext 0 0 0 0
+top sub\t.bmp 0 0
+cwd sub\t.bmp 1 2
+parent 1 1
+anim 0 0 Mesh []
+seqmissing 0 -1
+seq 1 0

@@ -96,9 +96,10 @@ public static class ModelLoader
     static readonly AsyncLocal<Action<Exception>?> unexpectedFailure = new();
 
     /// <summary>Called with any exception a format let escape (a bug: formats refuse broken files by their own
-    /// checks and return null). For tests, which record it to tell a clean refusal from a crash; per async flow, so
-    /// tests running side by side do not see each other's.</summary>
-    internal static Action<Exception>? UnexpectedFailure
+    /// checks and return null), before the load returns null. Tests record it to tell a clean refusal from a crash; the
+    /// Blitz layer turns it into a debug warning. Per async flow, so callers running side by side do not see each
+    /// other's: set it around a load and restore the previous value after.</summary>
+    public static Action<Exception>? UnexpectedFailure
     {
         get => unexpectedFailure.Value;
         set => unexpectedFailure.Value = value;
