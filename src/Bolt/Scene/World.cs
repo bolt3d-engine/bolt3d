@@ -253,8 +253,9 @@ public sealed partial class World : IDisposable
     /// its pixels from: there, a render whose cameras all clear colour copies back each camera's visible rectangle,
     /// and a render with a camera that keeps colour is drawn without antialiasing. A multisampled render target is
     /// always drawn into without it. The depth left in the frame's target before the render is not seen by an
-    /// antialiased render (its depth starts cleared). GPU objects are made on the first render;
-    /// <see cref="ReleaseGraphics"/>, <see cref="Clear"/> and <see cref="Dispose"/> free them.
+    /// antialiased render (its depth starts cleared). GPU objects (surface meshes, the antialiasing target, the mirror
+    /// target of <see cref="Mirror"/>s) are made on the first render that needs them; <see cref="ReleaseGraphics"/>,
+    /// <see cref="Clear"/> and <see cref="Dispose"/> free them.
     /// </remarks>
     public void Render(Frame frame, float tween = 1)
     {
@@ -263,7 +264,7 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>Frees the GPU objects rendering made: the engine mesh of every surface (made again by the next
-    /// <see cref="Render"/>) and the antialiasing target. Call it before the window (graphics device) goes, for
+    /// <see cref="Render"/>), the antialiasing target and the mirror target. Call it before the window (graphics device) goes, for
     /// example before changing graphics mode; freeing models frees their meshes anyway.</summary>
     public void ReleaseGraphics()
     {
@@ -274,7 +275,7 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>Frees every entity (Blitz3D's <c>ClearWorld</c> for entities) and the GPU objects rendering made (the
-    /// meshes go with their models; the antialiasing target too). The world stays usable.</summary>
+    /// meshes go with their models; the antialiasing and mirror targets too). The world stays usable.</summary>
     public void Clear()
     {
         try
