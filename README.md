@@ -472,9 +472,11 @@ var head = robot?.FindByName("bone_Head");                       // a node of th
 advances it by `elapsed * speed` frames. `LoadAnimSeq(path)` adds the sequences of another file, matched to the
 entities by name; `AnimTime`, `AnimLength`, `AnimSeq` and `Animating` read the state, and `SetAnimTime` poses a frame.
 Any entity can be given keys by hand with `SetAnimKey(frame)` and `AddAnimSeq(length)`. Bones of `.b3d` models bend
-the mesh on the graphics card (up to 128 bones a mesh), and MD2 models (`World.LoadMd2`, an `Md2Model` with its own
-`Animate(mode, speed, firstFrame, lastFrame, transition)`) are blended between two frames there too. What a program
-reads back from an animated mesh, and what collisions and picks test, is the mesh as loaded.
+the mesh on the graphics card (a surface whose vertices use more bones than one draw allows, 128 or fewer on a small
+graphics card, is drawn unbent instead), and MD2 models (`World.LoadMd2`, an `Md2Model` with its own clock:
+`AnimateMd2(mode, speed, firstFrame, lastFrame, transition)`, `Md2AnimTime`, `Md2AnimLength`, `Md2Animating`, apart
+from the entity animation every entity has) are blended between two frames there too. What a program reads back from
+an animated mesh, and what collisions and picks test, is the mesh as loaded.
 
 ```csharp
 robot!.Animate(mode: 1, speed: 0.5f);                    // loop the first sequence at half a frame per update

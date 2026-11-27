@@ -1,0 +1,6 @@
+# Printed by real Blitz3D 1.98 (confirmed on Blitz3D 1.98, tools/BlitzOracle, 2026-11-27) running b3d-skin.bb with bend.b3d (tests/Bolt.Tests/Scene/Loading/Oracle/b3d).
+class Mesh strip len 20
+tip 1.0 4.0 0.0
+pick 1 0.5 3.5 0.0
+pick2 0 0.5 3.5 0.0
+copy Mesh 0 1

@@ -229,8 +229,15 @@ with elapsed 0 and negative, copies made in the middle of a transition, loaded `
   and `Entity has not animation`, which real Blitz3D gives in release builds too.
 - **Freed parts of an animated model.** Blitz3D's animator keeps pointers to children freed with `FreeEntity`; Bolt
   skips them.
-- **Bones:** at most 128 bones drive one mesh; a model with more cannot be drawn and stops with an error naming the
-  limit. A graphics card with little room for shader constants takes fewer (OpenGL ES 3.0's minimum allows 32).
+- **Bones:** one draw takes at most 128 bone matrices, fewer on a graphics card with little room for shader constants
+  (OpenGL ES 3.0's minimum allows 32). A surface whose vertices use a bone beyond that is drawn unbent: its vertices as
+  loaded, placed by the model like a model without bones. It is not an error, and the model's other surfaces still
+  bend. A bone listed for a vertex with weight 0 does not count.
+- **MD2 models** have their own clock (`AnimateMD2`, `MD2AnimTime`, `MD2AnimLength`, `MD2Animating`, checked number
+  for number against real Blitz3D), apart from the entity animation (`AnimTime` of an MD2 model is -1, as in Blitz3D).
+  In the engine these are `Md2Model.AnimateMd2`, `Md2AnimTime`, `Md2AnimLength` and `Md2Animating`. A mode with bit
+  0x8000 set (any negative mode) starts a transition from a pose Blitz3D never kept, and Blitz3D crashes; Bolt blends
+  from the pose being drawn, and that transition never ends.
 
 ### Collisions
 
