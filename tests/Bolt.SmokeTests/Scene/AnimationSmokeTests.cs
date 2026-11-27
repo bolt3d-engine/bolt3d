@@ -91,14 +91,17 @@ public sealed class AnimationSmokeTests(GpuFixture fixture)
 
     // ------------------------------------------------------------------ MD2
 
-    private static string? Corpus(params string[] parts)
+    private static string? Corpus(params string[] parts) => MakFile(["dragon", "model", .. parts]);
+
+    /// <summary>A file of the corpus's <c>_release/samples/mak</c> folder, or null when it is not there.</summary>
+    private static string? MakFile(params string[] parts)
     {
         var env = Environment.GetEnvironmentVariable("BOLT_CORPUS_DIR");
         var root = !string.IsNullOrWhiteSpace(env)
             ? env
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Bolt", "corpus",
                 "6beb288cb5962393684a59a4a44ac11524894939");
-        var path = Path.Combine([root, "_release", "samples", "mak", "dragon", "model", .. parts]);
+        var path = Path.Combine([root, "_release", "samples", "mak", .. parts]);
         return File.Exists(path) ? path : null;
     }
 
@@ -335,5 +338,45 @@ public sealed class AnimationSmokeTests(GpuFixture fixture)
         var pixels = Render(w);
         Assert.True(IsRed(pixels[60 * Width + 80]), "the cube is drawn");
         Assert.NotNull(cube.Surfaces[0].GpuSkin?.Mesh);   // skinned, not drawn unskinned
+    });
+
+    // ------------------------------------------------------------------ an animated .x
+
+    public sealed class RobotFactAttribute : FactAttribute
+    {
+        public RobotFactAttribute()
+        {
+            if (MakFile("anim", "makbot", "mak_robotic.x") is null)
+                Skip = "mak_robotic.x is not in the Blitz3D corpus (BOLT_CORPUS_DIR or %LOCALAPPDATA%/Bolt/corpus)";
+        }
+    }
+
+    /// <summary>The robot of samples/mak/anim (<c>mak_robotic.x</c>, a hierarchy of 58 frames animated by keys, with its
+    /// three textures), loaded with its animation, placed as that sample places it, lit as that sample lights it, at
+    /// frames 0, 100 and 250 by SetAnimTime. The model is read from the corpus folder (loading only reads files). The
+    /// three pictures differ from one another.</summary>
+    [RobotFact]
+    public void The_x_robot_at_fixed_frames_looks_as_recorded() => GpuThread.Run(() =>
+    {
+        using var w = new World();
+        w.SetDefaultViewport(0, 0, Width, Height);
+        var cam = w.CreateCamera();
+        cam.SetPosition(0, 0, -50);
+        var light = w.CreateLight();
+        light.Turn(45, 45, 0);
+        var robot = ModelLoader.LoadAnimated(w, MakFile("anim", "makbot", "mak_robotic.x")!, powerOfTwo: true)!;
+        robot.SetPosition(0, -15, 0);
+        Assert.Equal(415, robot.AnimLength);
+        var pictures = new List<Color[]>();
+        foreach (var frame in new[] { 0, 100, 250 })
+        {
+            robot.SetAnimTime(frame);
+            var pixels = Render(w);
+            Assert.True(pixels.Count(c => !IsBlack(c)) > 800, $"the robot covers part of the picture at frame {frame}");
+            PictureBaseline.Check($"x-robot-{frame}", pixels, Width, Height);
+            pictures.Add(pixels);
+        }
+        Assert.True(Differing(pictures[0], pictures[1]) > 50, "frame 100 differs from frame 0");
+        Assert.True(Differing(pictures[1], pictures[2]) > 50, "frame 250 differs from frame 100");
     });
 }
