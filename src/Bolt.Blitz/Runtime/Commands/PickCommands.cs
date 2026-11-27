@@ -43,7 +43,7 @@ public static class PickCommands
         return Hit(state, state.Camera(camera).Pick(viewport_x, viewport_y));
     }
 
-    static int Hit(Blitz3DState state, PickResult? result) => result is { } r ? Handle(state, r.Entity) : 0;
+    static int Hit(Blitz3DState state, PickResult? result) => result is { } r ? state.HandleOfLive(r.Entity) : 0;
 
     /// <summary>EntityVisible: 1 when no obscuring entity with a pick mode, other than the two, lies on the line from the
     /// source's position to the destination's; the Picked… values are not changed.</summary>
@@ -67,17 +67,14 @@ public static class PickCommands
     [BlitzCommand] public static int PickedEntity(BlitzRuntime runtime)
     {
         var state = S(runtime);
-        return Handle(state, state.LastPick.Entity);
+        return state.HandleOfLive(state.LastPick.Entity);
     }
 
     [BlitzCommand] public static int PickedSurface(BlitzRuntime runtime)
     {
         var state = S(runtime);
-        var surface = state.LastPick.Surface;
-        return surface is null || surface.IsFreed ? 0 : state.HandleOf(surface);
+        return state.HandleOfLive(state.LastPick.Surface);
     }
 
     [BlitzCommand] public static int PickedTriangle(BlitzRuntime runtime) => S(runtime).LastPick.Triangle;
-
-    static int Handle(Blitz3DState state, Entity? entity) => entity is null || entity.IsFreed ? 0 : state.HandleOf(entity);
 }
