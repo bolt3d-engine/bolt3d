@@ -96,8 +96,10 @@ public sealed class Plane : Model
         var count = Polygon(f, polygon);
         if (count < 3) return;
         // planemodel.cpp's corners run top left, top right, bottom right, bottom left of the view: clockwise on
-        // screen, front-facing. In the plane's space that is a negative area over (x, z) unless the camera-to-plane
-        // transform changes handedness (a mirrored plane, a reflected camera).
+        // screen in every pass. In the plane's space that is a negative area over (x, z) unless the camera-to-plane
+        // transform changes handedness (a mirrored plane, a reflected camera). Clockwise is front-facing in a
+        // camera's own pass; a mirror's reflected pass flips culling (Camera.Mirrored, world.cpp setFlippedTris), so
+        // there the plane is back-facing and only a two-sided one shows, as on Blitz3D 1.98 (MirrorSmokeTests).
         var area = SignedArea(polygon[..count]);
         var mirrored = t.M.Determinant() < 0 != collector.CameraTform.M.Determinant() < 0;
         if (mirrored ? area < 0 : area > 0) polygon[..count].Reverse();
