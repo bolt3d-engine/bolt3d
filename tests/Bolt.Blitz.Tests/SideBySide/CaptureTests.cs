@@ -41,6 +41,28 @@ public class CaptureTests
         }
     }
 
+    /// <summary>The same guard where every program is sent, a scene's included (same kind of program as above: nothing
+    /// would run without the guard either).</summary>
+    [Fact]
+    public void Any_row_that_is_not_silent_is_refused_before_the_oracle()
+    {
+        var work = TempFolder();
+        try
+        {
+            var source = "Include \"missing.bb\"\nPlayMusic \"a.mid\"\nFlip";
+            Capture.Row(work, "scene", source, null, []);
+            var row = Path.Combine(work, "scene");
+            Assert.Equal(source, File.ReadAllText(Path.Combine(row, SceneFolders.Source)));
+            Assert.False(File.Exists(Path.Combine(row, SceneFolders.Blitz3D)));
+            Assert.False(File.Exists(Path.Combine(row, SceneFolders.BoltVertex)));
+            Assert.Contains("Not run on either side: the copy still calls PlayMusic", File.ReadAllText(Path.Combine(row, SceneFolders.Note)));
+        }
+        finally
+        {
+            Directory.Delete(work, recursive: true);
+        }
+    }
+
     [Fact]
     public void Milestone_3s_capture_names_its_page_and_Milestone_2s_keeps_the_default()
     {

@@ -134,12 +134,21 @@ static class Capture
     }
 
     /// <summary>Draws one row into <c>work/name</c>. <paramref name="files"/> is the program's folder (its media), copied
-    /// next to the program for each run; null for none.</summary>
-    static void Row(string work, string name, string source, string? files, List<string> notes)
+    /// next to the program for each run; null for none. A program that still starts a sound or includes a file
+    /// (<see cref="MakPatch.Refusal"/>) is not run on either side: its row has the source and a note, no picture.</summary>
+    internal static void Row(string work, string name, string source, string? files, List<string> notes)
     {
         var dir = Path.Combine(work, name);
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, SceneFolders.Source), source, Encoding.Latin1);
+        if (MakPatch.Refusal(source) is { } reason)   // every program is sent from here: the scenes' too
+        {
+            Console.Error.WriteLine($"{name}: not run: {reason}");
+            foreach (var picture in new[] { SceneFolders.Blitz3D, SceneFolders.BoltVertex, SceneFolders.BoltPixel })
+                File.Delete(Path.Combine(dir, picture));
+            File.WriteAllText(Path.Combine(dir, SceneFolders.Note), $"Not run on either side: {reason}.\n");
+            return;
+        }
         Console.WriteLine($"{name}: Blitz3D");
         Save(dir, SceneFolders.Blitz3D, Blitz3DPicture(source, files, notes));
         Console.WriteLine($"{name}: Bolt per vertex");
