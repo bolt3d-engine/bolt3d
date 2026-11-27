@@ -185,3 +185,9 @@ by token.
 Two things to know when writing programs for the oracle: the program's output file follows `ChangeDir`, so a program
 that changes directory must change back before it prints; and on the reference machine `CopyRect` from the back buffer
 into a texture made without flag 256 leaves the texture black, so use 1+256 for such textures.
+
+Two live comparisons depend on the machine: `World3DTextureTests.Animation_frames_CopyRect_and_Text_reach_texture_buffers`
+and `Copies_keep_alpha_only_between_canvases_that_keep_it` read the alpha of pixels that `CopyRect` copied from the back
+buffer into a texture with an alpha channel. Real Blitz3D printed `FF` there when the tests were recorded (2026-11-26) and
+prints `00` on the same computer a day later (the desktop is now on another display and graphics adapter, the probable
+cause, not proven: DirectDraw leaves that byte to the driver). Bolt gives `FF`. With `BOLT_ORACLE=1` these two tests can fail for that reason alone.

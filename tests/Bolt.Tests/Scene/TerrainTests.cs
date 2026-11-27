@@ -626,12 +626,44 @@ public sealed class TerrainTests : IDisposable
         // each 8x8 block, so a file this short cannot hold the image: unreadable without decoding.
         var path = Path.Combine(_dir, "claim.jpg");
         File.WriteAllBytes(path, GreyJpeg(4096, 1));
+        // The length check itself, so that each row fails when its branch lets the file through (the decoder refuses
+        // most of these files anyway, which the lines below cannot tell apart).
+        Assert.False(World.FileCanHold(path, 4096, 4096));
         using var world = new World();
         var before = GC.GetAllocatedBytesForCurrentThread();
         Assert.Null(world.LoadTerrain(path, null, out var error));
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 10_000_000);
         Assert.Equal(TerrainLoadError.Unreadable, error);
         Assert.Empty(world.Entities);
+    }
+
+    [Theory]
+    [InlineData(1, 8, new byte[] { 2, 1, 0, 0, 2, 0, 0, 1 })]       // RLE8: two of entry 1, end of line, two of entry 0, end
+    [InlineData(2, 4, new byte[] { 2, 0x11, 0, 0, 2, 0, 0, 1 })]    // RLE4: the same
+    public void Run_length_bmps_are_not_read(int compression, int bits, byte[] data)
+    {
+        // A complete, valid 2x2 run-length BMP (palette: black, white). Real Blitz3D reads these; Bolt's image decoder
+        // does not, so they are "not loaded" as a picture, a texture and a heightmap (docs/blitz-differences.md).
+        var bytes = new byte[62 + data.Length];
+        bytes[0] = (byte)'B'; bytes[1] = (byte)'M';
+        BitConverter.GetBytes(bytes.Length).CopyTo(bytes, 2);
+        BitConverter.GetBytes(62).CopyTo(bytes, 10);
+        BitConverter.GetBytes(40).CopyTo(bytes, 14);
+        BitConverter.GetBytes(2).CopyTo(bytes, 18);
+        BitConverter.GetBytes(2).CopyTo(bytes, 22);
+        BitConverter.GetBytes((ushort)1).CopyTo(bytes, 26);
+        BitConverter.GetBytes((ushort)bits).CopyTo(bytes, 28);
+        BitConverter.GetBytes(compression).CopyTo(bytes, 30);
+        BitConverter.GetBytes(data.Length).CopyTo(bytes, 34);
+        BitConverter.GetBytes(2).CopyTo(bytes, 46);   // colours used
+        bytes[58] = bytes[59] = bytes[60] = 255;      // palette entry 1: white
+        data.CopyTo(bytes, 62);
+        var path = Path.Combine(_dir, $"rle{bits}.bmp");
+        File.WriteAllBytes(path, bytes);
+        Assert.Throws<InvalidDataException>(() => Bolt.Texture.LoadPixels(path, out _, out _));
+        using var world = new World();
+        Assert.Null(world.LoadTerrain(path, null, out var error));
+        Assert.Equal(TerrainLoadError.Unreadable, error);
     }
 
     [Fact]
