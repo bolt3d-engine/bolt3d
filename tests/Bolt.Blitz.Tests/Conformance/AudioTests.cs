@@ -376,6 +376,24 @@ public sealed class AudioTests : IDisposable
         Assert.Equal("0\n", RunOn($"s=LoadSound(\"{Quiet}\") : Print ProbeMuted()").Output.ToString());
     }
 
+    /// <summary>A run that ends by a runtime error ends its sound as any other: the sound still playing is stopped, the
+    /// sounds are freed and the device's mute is put back.</summary>
+    [Fact]
+    public void A_run_that_ends_by_a_runtime_error_stops_its_sound_and_restores_Mute()
+    {
+        AudioDevice.Default.Mute = false;
+        var error = Assert.Throws<BlitzRuntimeException>(() => RunOn($"""
+            s=LoadSound("{Quiet}") : LoopSound s : c=PlaySound(s)
+            ProbeKeep c
+            Print ProbeMuted()+" "+ChannelPlaying(c)
+            StopChannel 12345
+            """, configure: o => o.Mute = true));
+        Assert.Equal("Channel does not exist", error.BlitzMessage);
+        Assert.False(Assert.Single(AudioProbe.Kept).IsPlaying);
+        Assert.Equal(0, backend.LiveBuffers);
+        Assert.False(AudioDevice.Default.Mute);
+    }
+
     /// <summary>A program that uses no sound command leaves the device alone (it is not even opened for it).</summary>
     [Fact]
     public void A_program_without_sound_does_not_touch_the_device()
