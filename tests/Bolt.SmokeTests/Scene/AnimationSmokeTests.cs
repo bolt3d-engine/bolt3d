@@ -258,6 +258,62 @@ public sealed class AnimationSmokeTests(GpuFixture fixture)
         skin.Free();
     });
 
+    /// <summary>A bent strip standing on a mirror (MirrorScale 1): the reflection shows the same pose, its bent tip
+    /// mirrored through y = 0, and nothing where the bind-pose tip would be reflected.</summary>
+    [Fact]
+    public void A_mirror_reflects_a_skinned_model_in_its_pose() => GpuThread.Run(() =>
+    {
+        using var w = new World { MirrorScale = 1 };
+        w.SetDefaultViewport(0, 0, Width, Height);
+        var cam = w.CreateCamera();
+        cam.SetPosition(0.5f, 0.5f, -12);
+        w.CreateMirror();
+        var strip = (Model)ModelLoader.LoadAnimated(w, Bend)!;
+        strip.Color = Red;
+        strip.Effects = MaterialEffects.FullBright | MaterialEffects.TwoSided;
+        strip.SetPosition(0, 1, 0);
+        strip.SetAnimTime(10);
+        var pixels = Render(w);
+        var tip = Entity.TFormPoint(new Vector3(0.5f, 1.8f, 0), strip.FindByName("bone1")!, null);
+        Assert.True(IsRed(At(pixels, cam, tip)), $"the bent tip at {tip}");
+        var mirrored = tip with { Y = -tip.Y };
+        Assert.True(IsRed(At(pixels, cam, mirrored)), $"the reflected bent tip at {mirrored}");
+        Assert.False(IsRed(At(pixels, cam, new Vector3(0.5f, -4.8f, 0))), "no reflection of the bind-pose tip");
+    });
+
+    /// <summary>RenderCubeMap draws skinned and MD2 models in their current pose: the face looking at each changes
+    /// when its pose changes.</summary>
+    [DragonFact]
+    public void A_cube_map_shows_animated_models_in_their_pose() => GpuThread.Run(() =>
+    {
+        var (w, dragon, skin) = DragonScene();
+        using var _w = w;
+        var strip = (Model)ModelLoader.LoadAnimated(w, Bend)!;
+        strip.Color = Red;
+        strip.Effects = MaterialEffects.FullBright | MaterialEffects.TwoSided;
+        strip.SetPosition(-0.5f, 23, -45);   // just behind the cube map's centre
+        var cube = WorldTexture.Create(64, 64, TextureFlags.Color | TextureFlags.CubeMap);
+        var at = new Vector3(0, 25, -40);   // between the camera and the dragon: the dragon is in the Forward face
+        Color[] Faces(CubeFace face)
+        {
+            using var rt = RenderTarget.Create(Width, Height, depth: true);
+            using var f = fixture.Window.BeginFrame(Color.Black);
+            f.SetTarget(rt);
+            w.RenderCubeMap(f, cube, at);
+            return cube.GetFacePixels(0, face);
+        }
+        var dragon0 = Faces(CubeFace.Forward);
+        var strip0 = Faces(CubeFace.Backward);
+        Assert.True(dragon0.Count(c => !IsBlack(c)) > 50, "the dragon is in the Forward face");
+        Assert.True(strip0.Count(IsRed) > 20, "the strip is in the Backward face");
+        dragon.AnimateMd2(1, 0, 40, 199);
+        strip.SetAnimTime(10);
+        Assert.True(Differing(dragon0, Faces(CubeFace.Forward)) > 20, "the dragon's new pose shows");
+        Assert.True(Differing(strip0, Faces(CubeFace.Backward)) > 20, "the strip's new pose shows");
+        cube.Free();
+        skin.Free();
+    });
+
     /// <summary>A vertex named in the chunk of bone 200 with weight 0 (a skin of 210 bones) and in bone 5's with weight
     /// 1 is drawn skinned by bone 5, with no exception from the mesh layer's 128-bone check.</summary>
     [Fact]
