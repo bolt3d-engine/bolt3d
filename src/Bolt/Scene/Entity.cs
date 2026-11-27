@@ -64,6 +64,7 @@ public abstract partial class Entity
         _localScale = source._localScale;
         _localRot = source._localRot;
         CopyCollisionSettings(source);
+        CopyPickSettings(source);
     }
 
     /// <summary>Increases with every entity created (copies included); orders entities Blitz3D leaves unordered.</summary>

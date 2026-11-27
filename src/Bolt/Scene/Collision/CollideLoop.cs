@@ -255,7 +255,7 @@ internal sealed class CollideLoop(World world) : ICollider
     /// <summary>world.cpp <c>World::hitTest</c>: the swept sphere against <paramref name="obj"/> placed by
     /// <paramref name="tf"/>, by <paramref name="method"/>; replaces <paramref name="currColl"/> only with a nearer
     /// hit.</summary>
-    static bool HitTest(in BLine line, float radius, Entity obj, in BTransform tf, int method, ref HitResult currColl)
+    internal static bool HitTest(in BLine line, float radius, Entity obj, in BTransform tf, int method, ref HitResult currColl)
     {
         switch (method)
         {
