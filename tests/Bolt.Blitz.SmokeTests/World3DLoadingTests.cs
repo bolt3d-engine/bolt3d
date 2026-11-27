@@ -167,6 +167,26 @@ public sealed class World3DLoadingTests : IDisposable
 
     // ---------------------------------------------------------------- Bolt-only
 
+    /// <summary>A texture a model names and the same file through LoadTexture (default flags, the same compatibility
+    /// mode) are one cache entry: one set of pixels (ActiveTextures stays 1) behind one texture buffer. Other flags make
+    /// a second entry.</summary>
+    [Fact]
+    public void A_texture_a_model_names_and_LoadTexture_of_the_same_file_share_one_cache_entry()
+    {
+        WriteNpotFiles();
+        var output = GraphicsRun.RunWith("""
+            Graphics3D 320,240,0,2
+            m=LoadMesh("w.x")
+            n=ActiveTextures()
+            t=LoadTexture("wide.bmp")
+            mt=GetBrushTexture(GetSurfaceBrush(GetSurface(m,1)),0)
+            Print n+" "+ActiveTextures()+" "+(TextureBuffer(mt)=TextureBuffer(t))
+            u=LoadTexture("wide.bmp",4)
+            Print ActiveTextures()+" "+(TextureBuffer(u)=TextureBuffer(t))
+            """, o => o.WorkingDirectory = _temp.Path, null).Output;
+        Assert.Equal("1 1 1\n2 0\n", output);
+    }
+
     string Run(string program)
     {
         Recordings.CopyFolder(Recordings.Loading("b3d"), _temp.Path);
