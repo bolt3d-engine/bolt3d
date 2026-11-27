@@ -27,11 +27,12 @@ pre { overflow-x: auto; padding: 8px; background: var(--panel); border: 1px soli
 (the default) and per pixel. Pictures are shown at 1:1; Bolt is a modern renderer, so small differences are expected.</p>
 <section>
 <h2>Differences found</h2>
-<p class="note">25 rows, each with all three pictures: 11 scenes (the Blitz forms of Milestone 3&#39;s scene baselines and the manual&#39;s SetCubeFace example) and the 14 Milestone 3 samples/mak programs, every one silent on both sides. Every row shows the same scene at the same moment: same models in the same poses, same collisions, same random numbers. Apart from lighting smoothness, the half-pixel offset and edge pixels, these differ, the most visible first; all four are already in docs/blitz-differences.md, and nothing new was found:
+<p class="note">25 rows, each with all three pictures: 11 scenes (the Blitz forms of Milestone 3&#39;s scene baselines and the manual&#39;s SetCubeFace example) and the 14 Milestone 3 samples/mak programs, every one silent on both sides. Every row shows the same scene at the same moment: same models in the same poses, same collisions, same random numbers. Apart from lighting smoothness, the half-pixel offset and edge pixels, these differ, the most visible first; all five are already in docs/blitz-differences.md, and nothing new was found (text corrected after the review; the pictures are the same):
 1. mak tex_render: the render-to-texture cube is black on Blitz3D and shows the top view on Bolt (CopyRect from the back buffer into a texture without flag 256: a driver quirk of this machine&#39;s Blitz3D; Bolt copies).
-2. mak insaner (and, less visibly, mak driver and the two terrain scenes): the terrain&#39;s outer edge and far silhouette are straight and coarse on Blitz3D, jagged and full on Bolt (Blitz3D&#39;s terrain level of detail; Bolt always draws full detail).
-3. Far textures (plane with fog, mirror, mak tron, the side cubes of mak insectoids): Blitz3D aliases them into sharp noise or moire, Bolt fades them to their average colour (Bolt always uses mipmaps and anisotropic filtering).
+2. mak insaner (and, less visibly, mak driver, mak xfighter and the two terrain scenes): the terrain&#39;s outer edge and far silhouette are straight and coarse on Blitz3D, jagged and full on Bolt (Blitz3D&#39;s terrain level of detail; Bolt always draws full detail).
+3. Far textures (plane with fog, mirror, mak tron, the side cubes of mak insectoids, the floor and walls of mak castle from the middle distance on, the far water of mak xfighter): Blitz3D aliases them into sharp noise or moire, Bolt fades them to their average colour (Bolt always uses mipmaps and anisotropic filtering).
 4. mak dragon: the floor reflection is softer on Bolt (mirrors drawn at half resolution).
+5. mak insectoids: the score &quot;0&quot; at the top centre (Arial 12 bold, LoadFont) is a round, symmetric &quot;0&quot; on Blitz3D; on Bolt it is narrower, straight on the left and curved on the right, and reads like a &quot;D&quot; (TrueType fonts are drawn by Bolt&#39;s own rasteriser, without hinting; it shows most at so small a size).
 Notes per row below; the list is also in notes.md.</p>
 </section>
 <section>
@@ -768,7 +769,7 @@ End Function
 <figure><img src="scene-13-mak-castle-bolt-vertex.png" alt="mak castle: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
 <figure><img src="scene-13-mak-castle-bolt-pixel.png" alt="mak castle: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
 </div>
-<p class="note">Seen: Same frame: player, camera and castle alike.
+<p class="note">Seen: Same frame: player, camera and castle alike. The floor and walls from the middle distance on are crisper and noisier on Blitz3D, smoother on Bolt (mipmaps, documented).
 samples/mak/castle, changed the same way for both sides:
 Include &quot;../start.bb&quot; (the launcher) replaced by Graphics3D 640,480,0,2 : SetBuffer BackBuffer(), what it opens when Return is pressed in windowed mode.
 The main loop ends the program (b7_frame=b7_frame+1 : If b7_frame=120 Then End) just before its 120th Flip: the picture is frame 120.
@@ -1513,7 +1514,7 @@ End Function
 <figure><img src="scene-16-mak-dragon-bolt-vertex.png" alt="mak dragon: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
 <figure><img src="scene-16-mak-dragon-bolt-pixel.png" alt="mak dragon: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
 </div>
-<p class="note">Seen: Same pose and floor; the reflection is softer on Bolt (mirrors at half resolution, documented).
+<p class="note">Seen: Same pose and floor; the reflection is softer on Bolt (mirrors at half resolution, documented). The foot nearest the camera has the same average colour in all three pictures (within 2 of 255); Bolt shows slightly more of the skin texture there.
 samples/mak/dragon, changed the same way for both sides:
 Include &quot;../start.bb&quot; (the launcher) replaced by Graphics3D 640,480,0,2 : SetBuffer BackBuffer(), what it opens when Return is pressed in windowed mode.
 The main loop ends the program (b7_frame=b7_frame+1 : If b7_frame=60 Then End) just before its 60th Flip: the picture is frame 60.
@@ -1995,7 +1996,7 @@ End Function
 <figure><img src="scene-20-mak-insectoids-bolt-vertex.png" alt="mak insectoids: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
 <figure><img src="scene-20-mak-insectoids-bolt-pixel.png" alt="mak insectoids: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
 </div>
-<p class="note">Seen: Same game frame (formation, ship, score); the side cubes&#39; faces seen at a grazing angle are sharper on Blitz3D (mipmaps).
+<p class="note">Seen: Same game frame (formation, ship); the score &quot;0&quot; at the top centre is a round &quot;0&quot; on Blitz3D and reads like a &quot;D&quot; on Bolt (TrueType text without hinting, documented); the side cubes&#39; faces seen at a grazing angle are sharper on Blitz3D (mipmaps).
 samples/mak/insectoids, changed the same way for both sides:
 Include &quot;../start.bb&quot; (the launcher) replaced by Graphics3D 640,480,0,2 : SetBuffer BackBuffer(), what it opens when Return is pressed in windowed mode.
 The main loop ends the program (b7_frame=b7_frame+1 : If b7_frame=200 Then End) just before its 200th Flip: the picture is frame 200.
@@ -3130,7 +3131,7 @@ End Function
 <figure><img src="scene-25-mak-xfighter-bolt-vertex.png" alt="mak xfighter: Bolt, per vertex"><figcaption>Bolt, per vertex</figcaption></figure>
 <figure><img src="scene-25-mak-xfighter-bolt-pixel.png" alt="mak xfighter: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
 </div>
-<p class="note">Seen: Same plane, terrain, water, sky and fog.
+<p class="note">Seen: Same plane, terrain, water, sky and fog. The far water is grainy on Blitz3D and smooth on Bolt (mipmaps); the hills&#39; outlines are slightly coarser on Blitz3D (its terrain level of detail). Both documented.
 samples/mak/xfighter, changed the same way for both sides:
 Include &quot;../start.bb&quot; (the launcher) replaced by Graphics3D 640,480,0,2 : SetBuffer BackBuffer(), what it opens when Return is pressed in windowed mode.
 The main loop ends the program (b7_frame=b7_frame+1 : If b7_frame=60 Then End) just before its 60th Flip: the picture is frame 60.
