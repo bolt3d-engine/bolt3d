@@ -2,7 +2,8 @@ using Bolt.Scene;
 
 namespace Bolt.Blitz;
 
-/// <summary>The sprite and plane commands of bbblitz3d.cpp (bbCreateSprite … bbSpriteViewMode, bbCreatePlane). Thin: the
+/// <summary>The sprite, plane and mirror commands of bbblitz3d.cpp (bbCreateSprite … bbSpriteViewMode, bbCreatePlane,
+/// bbCreateMirror). Thin: the
 /// world layer's <see cref="Sprite"/> and <see cref="Bolt.Scene.Plane"/> draw themselves; <see cref="Blitz3DState"/>
 /// resolves handles with Blitz3D's debug-mode messages ("Entity is not a sprite"), always on. Sprites and planes are
 /// models: the entity brush commands (EntityColor, EntityAlpha, EntityTexture …) apply to them, the mesh commands do not
@@ -77,5 +78,17 @@ public static class SpriteCommands
         if (segments is < 1 or > 20)
             throw new BlitzRuntimeException("Illegal number of segments");
         return state.HandleOf(state.World.CreatePlane(segments, p));
+    }
+
+    // ----- mirrors -----
+
+    /// <summary>CreateMirror: a mirror in its own x-z plane (bbCreateMirror: debugParent, then a new mirror under the
+    /// parent). Every camera sees the scene reflected in it, drawn behind its own picture at
+    /// <see cref="World.MirrorScale"/> resolution. A mirror is neither a model nor a mesh.</summary>
+    [BlitzCommand] public static int CreateMirror(BlitzRuntime runtime, int parent = 0)
+    {
+        var state = S(runtime);
+        var p = state.Parent(parent);
+        return state.HandleOf(state.World.CreateMirror(p));
     }
 }
