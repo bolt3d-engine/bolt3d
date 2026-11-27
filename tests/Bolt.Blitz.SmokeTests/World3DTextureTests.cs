@@ -328,6 +328,7 @@ public sealed class World3DTextureTests
     [InlineData("Graphics3D 160,120,0,2 : t=CreateTexture(0,4)", "Illegal texture size")]
     [InlineData("Graphics3D 160,120,0,2 : t=CreateTexture(4,-1)", "Illegal texture size")]
     [InlineData("Graphics3D 160,120,0,2 : t=CreateTexture(100000,100000)", "Illegal texture size")]
+    [InlineData("Graphics3D 160,120,0,2 : t=CreateTexture(4,4,0,2147483647)", "Out of memory")]   // no array is that long
     [InlineData("Graphics3D 160,120,0,2 : t=CreateTexture(4,4) : FreeTexture t : Print TextureWidth(t)", "Texture does not exist")]
     [InlineData("Graphics3D 160,120,0,2 : FreeTexture 12345", "Texture does not exist")]
     [InlineData("Graphics3D 160,120,0,2 : c=CreateCube() : EntityTexture c,c", "Texture does not exist")]

@@ -539,7 +539,7 @@ A text marked "(Blitz3D's text)" is one Blitz3D uses elsewhere, applied here whe
 | Command | Text | What Blitz3D does |
 |---|---|---|
 | `ScaleImage`, `ResizeImage`, `RotateImage`, `TFormImage` with an empty (zero scale) or too big result; `Dim` with a negative size; a freed or invalid timer handle | `Memory access violation` | crashes or misbehaves |
-| a string longer than 256 MB, a file read of a length that cannot be allocated, a huge bank | `Out of memory` | crashes |
+| a string longer than 256 MB, a file read of a length that cannot be allocated, a huge bank; `CreateTexture`, `CreateTerrain` when memory runs out | `Out of memory` | crashes |
 | `CreateBank`, `ResizeBank` with a negative size | `Illegal bank size` | crashes |
 | `CopyStream` with a buffer size below 1 or above 1 MB | `Illegal buffer size` | crashes |
 | `CreateTimer` with 0 or less | `Timer frequency must be positive` | crashes |
@@ -561,7 +561,6 @@ A text marked "(Blitz3D's text)" is one Blitz3D uses elsewhere, applied here whe
 | `SetCubeFace` with a face outside 0 to 5 | `Illegal cube face` | accepts it and crashes at the next use of the buffer |
 | `Collisions` with a source or destination type outside 0 to 999 | `Collisions type must be in the range 0...999` | writes outside its table of rules |
 | `CreateTerrain`, `LoadTerrain` with a size above 16384 | `Illegal terrain size` (Blitz3D's text) | accepts it and fails later |
-| `CreateTerrain` when memory runs out | `Not enough memory for the terrain` | crashes |
 | `CreatePlane` with segments outside 1 to 20, in release mode | `Illegal number of segments` (Blitz3D's debug text) | creates the plane |
 | `StopChannel`, `PauseChannel`, `ResumeChannel`, `ChannelPitch`, `ChannelVolume`, `ChannelPan`, `ChannelPlaying` with a number that never was a channel | `Channel does not exist` | crashes |
 | `EmitSound` with a bad sound handle | `Sound does not exist` (Blitz3D's text) | does not check; crashes |
