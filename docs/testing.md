@@ -101,6 +101,16 @@ the picture at the same moment: Bolt runs the oracle's own picture rewrite, whic
 `End`. The programs run from patched copies (the launcher replaced by a windowed `Graphics3D`, the loop ended before
 its 60th `Flip`, `MilliSecs()` replaced by a fixed step), described in each row's note.
 
+Milestone 3's page, [`reports/m3-side-by-side/index.html`](reports/m3-side-by-side/index.html) (notes in
+[`reports/m3-side-by-side/notes.md`](reports/m3-side-by-side/notes.md)), is made the same way with
+`dotnet run --project tools/SideBySide -- capture <work-folder> --milestone 3` (25 short Blitz3D windows, 50 Bolt
+windows; a `title.txt` in the work folder names the page). Its rows are the Blitz forms of Milestone 3's scene
+baselines (those are C# tests; the programs are in `tools/SideBySide/Scenes`) and the manual's `SetCubeFace` example,
+then the fourteen Milestone 3 `samples/mak` programs. Their copies are also silent and get the same input on both sides:
+every command that plays a sound becomes a function of the program that plays nothing, the keyboard, mouse and `Input`
+become functions with fixed answers, random numbers start from `SeedRnd 1`, and each program is pictured at its own
+frame; Bolt also runs muted. Sound is checked by ear instead: [`reports/m3-listening.md`](reports/m3-listening.md).
+
 When a picture fails, three files are written to `BaselineFailures/` in the test output folder
 (`tests/Bolt.SmokeTests/bin/Debug/net10.0/BaselineFailures/`, or the same folder of `Bolt.Blitz.SmokeTests`) and named in the message: `<name>.actual.png` (what was
 drawn), `<name>.expected.png` (the baseline) and `<name>.difference.png` (the baseline darkened, with every pixel
