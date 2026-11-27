@@ -23,6 +23,7 @@ public static class ModelLoader
     static readonly Dictionary<string, IModelFormat> Formats = new(StringComparer.Ordinal)
     {
         ["x"] = new XLoader(),
+        ["b3d"] = new LoaderB3d(),
     };
 
     /// <summary>Blitz3D's <c>LoadMesh</c>: the file's meshes, each moved by its frame's world transform, merged into

@@ -56,8 +56,10 @@ internal sealed class MeshBuilder
         return true;
     }
 
-    /// <summary><c>endMesh</c> into <paramref name="model"/>'s mesh (see remarks).</summary>
-    public void End(Model model)
+    /// <summary><c>endMesh</c> into <paramref name="model"/>'s mesh (see remarks). With <paramref name="placed"/>,
+    /// every vertex copied into a surface is also listed there, in the order they are added: the surface and the
+    /// builder's vertex index (so per-vertex data kept beside the builder can follow).</summary>
+    public void End(Model model, List<(Surface Surface, int Source)>? placed = null)
     {
         var order = Enumerable.Range(0, _groups.Count).ToList();
         order.Sort((a, b) =>
@@ -83,6 +85,7 @@ internal sealed class MeshBuilder
                         id = surface.VertexCount;
                         surface.AddRaw(_vertices[n]);
                         map.Add(n, id);
+                        placed?.Add((surface, n));
                     }
                     ids[j] = id;
                 }
