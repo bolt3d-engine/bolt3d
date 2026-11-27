@@ -82,6 +82,18 @@ public sealed partial class World : IDisposable
         return light;
     }
 
+    /// <summary>Creates a listener entity (Blitz3D's <c>CreateListener</c>, without the sound: see
+    /// <see cref="ListenerEntity"/>) under <paramref name="parent"/>, or at the root.</summary>
+    /// <exception cref="ObjectDisposedException"><paramref name="parent"/> has been freed.</exception>
+    /// <exception cref="ArgumentException"><paramref name="parent"/> belongs to another world.</exception>
+    public ListenerEntity CreateListener(Entity? parent = null)
+    {
+        CheckNewParent(parent);
+        var listener = new ListenerEntity(this);
+        listener.AttachTo(parent);
+        return listener;
+    }
+
     // ------------------------------------------------------------------ world settings
 
     /// <summary>The viewport, in pixels of the target, that <see cref="CreateCamera"/> gives a new camera; 0,0,0,0
