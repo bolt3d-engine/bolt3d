@@ -9,13 +9,21 @@ namespace Bolt.Scene.Loading;
 internal static class MeshCollapse
 {
     /// <summary>A new model under <paramref name="parent"/> holding <paramref name="tree"/>'s meshes; the tree is
-    /// freed.</summary>
+    /// freed. When it fails nothing is left: the new model is freed too.</summary>
     public static Model Collapse(World world, Entity tree, Entity? parent)
     {
         try
         {
             var model = world.CreateModel(parent);
-            Add(model, tree);
+            try
+            {
+                Add(model, tree);
+            }
+            catch
+            {
+                model.Free();
+                throw;
+            }
             return model;
         }
         finally
@@ -28,7 +36,7 @@ internal static class MeshCollapse
     {
         // Recursive, once per level, like entity operations (posing, invalidating, freeing). What keeps them safe is
         // the formats' depth caps, which refuse deeper files: .x 256 (XParser.MaxObjectDepth), .3ds 256
-        // (Loader3ds.MaxDepth), .b3d 1024 (LoaderB3d.MaxDepth).
+        // (Loader3ds.MaxDepth), .b3d 256 (LoaderB3d.MaxDepth).
         foreach (var child in e.Children)
             Add(into, child);
         if (e is Model m)

@@ -14,7 +14,9 @@ namespace Bolt.Scene.Loading;
 /// or lower) holding <c>TEXS</c>, <c>BRUS</c> and <c>NODE</c> chunks, in any order and number; unknown chunks are
 /// skipped. The loader matrix is not used (loader_b3d.cpp ignores it), nor are the hints: the tree is the same for
 /// <see cref="ModelLoader.Load"/> (which collapses it) as for <see cref="ModelLoader.LoadAnimated"/>, but only the
-/// latter gets the animation and skin data.</para>
+/// latter gets the animation and skin data. One thing is left out for <see cref="LoadHints.AnimationOnly"/>
+/// (<see cref="Entity.LoadAnimSeq"/>, which takes the keys and frees the tree): the texture files are not looked for
+/// or decoded; the <c>TEXS</c> chunk is still read and checked, each texture standing in without frames.</para>
 /// <para><b>TEXS</b>: per texture the file name, flags, blend, position, scale and rotation: loaded through
 /// <see cref="ModelReadContext.LoadTexture"/> with <c>flags &amp; 0xffff</c>; flag 0x10000 selects coordinate set 1;
 /// the blend as given. Position, scale and rotation are Blitz3D's inner values (as <c>PositionTexture u,v</c> stores
@@ -44,13 +46,15 @@ namespace Bolt.Scene.Loading;
 /// brush or vertex id beyond its list (or a master brush below -1); a texture coordinate size above 4 or below 0;
 /// bone weights with no mesh being built; a root that is a bone. One leniency is measured: a <c>BB3D</c> chunk claiming
 /// more than the file holds loads (real Blitz3D reads chunks until fewer than 8 bytes are left). Nodes nested deeper
-/// than <see cref="MaxDepth"/> are refused: Blitz3D recurses and has some stack limit beyond it (it loads
-/// <see cref="MaxDepth"/> levels), and Bolt's entity tree operations recurse too.</para>
+/// than <see cref="MaxDepth"/> are refused: Blitz3D recurses and has some stack limit (it still loads 1024 levels:
+/// confirmed on Blitz3D 1.98), and Bolt's entity tree operations recurse several calls per level
+/// (<see cref="Entity.Free"/> the most), so the limit is the other formats' 256.</para>
 /// </remarks>
 internal sealed class LoaderB3d : IModelFormat
 {
-    /// <summary>The deepest nesting of nodes read (real Blitz3D loads a file this deep: confirmed on Blitz3D 1.98).</summary>
-    public const int MaxDepth = 1024;
+    /// <summary>The deepest nesting of nodes read, as <see cref="Loader3ds.MaxDepth"/> and the <c>.x</c> parser's
+    /// limit (real Blitz3D loads deeper files: see the class remarks).</summary>
+    public const int MaxDepth = 256;
 
     static int Tag(string s) => s[0] << 24 | s[1] << 16 | s[2] << 8 | s[3];
 
@@ -92,6 +96,7 @@ internal sealed class LoaderB3d : IModelFormat
         readonly byte[] _data = context.Data;
         readonly World _world = context.World;
         readonly bool _collapse = (context.Hints & LoadHints.Collapse) != 0;
+        readonly bool _animOnly = (context.Hints & LoadHints.AnimationOnly) != 0;
         int _pos;
         readonly List<long> _ends = [];
         readonly List<WorldTexture> _textures = [];
@@ -244,7 +249,9 @@ internal sealed class LoaderB3d : IModelFormat
                 var flags = ReadInt();
                 var blend = ReadInt();
                 float px = ReadFloat(), py = ReadFloat(), sx = ReadFloat(), sy = ReadFloat(), rot = ReadFloat();
-                var tex = context.LoadTexture(name, (TextureFlags)(flags & 0xffff));
+                var tex = _animOnly
+                    ? context.UnloadedTexture(name, (TextureFlags)(flags & 0xffff))
+                    : context.LoadTexture(name, (TextureFlags)(flags & 0xffff));
                 _textures.Add(tex);
                 tex.Blend = (LayerBlend)blend;
                 if ((flags & 0x10000) != 0) tex.CoordSet = 1;   // setFlags( TEX_COORDS2 )
