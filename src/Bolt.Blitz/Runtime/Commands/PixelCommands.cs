@@ -66,10 +66,10 @@ public static class PixelCommands
     // ----- locks and fast pixels -----
 
     [BlitzCommand] public static void LockBuffer(BlitzRuntime runtime, int buffer = 0) =>
-        Buffer(runtime.Graphics, buffer).Surface.Lock();
+        Buffer(runtime.Graphics, buffer).Lock();
 
     [BlitzCommand] public static void UnlockBuffer(BlitzRuntime runtime, int buffer = 0) =>
-        Buffer(runtime.Graphics, buffer).Surface.Unlock();
+        Buffer(runtime.Graphics, buffer).Unlock();
 
     /// <summary>The index of (x, y) in the canvas's pixels: no origin, no viewport, "Pixel out of range" outside.</summary>
     static int FastIndex(BlitzCanvas canvas, int x, int y)
