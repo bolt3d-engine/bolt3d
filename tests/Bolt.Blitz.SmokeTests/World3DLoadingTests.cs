@@ -267,6 +267,15 @@ public sealed class World3DLoadingTests : IDisposable
                 () => throw new OutOfMemoryException(), () => -7);
     }
 
+    /// <summary>Stands in for a bug in a loader that has no report of its own (LoadMD2's): a load through the commands'
+    /// guard that throws.</summary>
+    public static class ThrowingLoadProbe
+    {
+        [BlitzCommand] public static int ProbeThrowingLoad(BlitzRuntime runtime, string file) =>
+            LoadingCommands.Guarded<int>(Blitz3DState.Of(runtime), "LoadMD2", file,
+                () => throw new InvalidOperationException("probe"), () => -7);
+    }
+
     /// <summary>Whether the loader's unexpected-failure report is the one the test set before the run.</summary>
     public static class FailureReportProbe
     {
@@ -322,6 +331,50 @@ public sealed class World3DLoadingTests : IDisposable
         Assert.Equal("0 0\n", output);
         Assert.Equal("LoadMesh could not load \"a.x\": the loader failed unexpectedly (InvalidOperationException: probe)\n",
             log.ToString());
+    }
+
+    [Fact]
+    public void A_load_that_throws_gives_not_loaded_with_a_debug_warning_once_and_the_program_goes_on()
+    {
+        var log = new StringWriter { NewLine = "\n" };
+        var previous = Console.Error;
+        GraphicsRun.OnGpu(() => Console.SetError(log));
+        string output;
+        try
+        {
+            output = GraphicsRun.RunWith("""
+                Graphics3D 320,240,0,2
+                Print ProbeThrowingLoad("a.md2")+" "+ProbeThrowingLoad("b.md2")+" "+ProbeReportRestored()
+                ProbeClearReport
+                """,
+                o => { o.Commands.Add(typeof(ThrowingLoadProbe)); o.Commands.Add(typeof(FailureReportProbe)); },
+                _ => Bolt.Scene.Loading.ModelLoader.UnexpectedFailure = FailureReportProbe.Marker).Output;
+        }
+        finally
+        {
+            GraphicsRun.OnGpu(() => Console.SetError(previous));
+        }
+        Assert.Equal("-7 -7 1\n", output);
+        Assert.Equal("LoadMD2 could not load \"a.md2\": the loader failed unexpectedly (InvalidOperationException: probe)\n",
+            log.ToString());
+    }
+
+    /// <summary>LoadMD2 runs behind the same guard as the model loaders: the report set before is back after a file
+    /// that is not an MD2 model and after a missing one, and both give 0.</summary>
+    [Fact]
+    public void LoadMD2_restores_the_failure_report_after_broken_and_missing_files()
+    {
+        File.WriteAllBytes(_temp["broken.md2"], [.. "IDP2"u8, .. new byte[40]]);
+        var output = GraphicsRun.RunWith("""
+            Graphics3D 320,240,0,2
+            m=LoadMD2("broken.md2") : r$=m+""+ProbeReportRestored()
+            m=LoadMD2("none.md2") : r$=r$+" "+m+ProbeReportRestored()
+            Print r$
+            ProbeClearReport
+            """,
+            o => { o.WorkingDirectory = _temp.Path; o.Commands.Add(typeof(FailureReportProbe)); },
+            _ => Bolt.Scene.Loading.ModelLoader.UnexpectedFailure = FailureReportProbe.Marker).Output;
+        Assert.Equal("01 01\n", output);
     }
 
     [Fact]

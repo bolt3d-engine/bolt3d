@@ -70,7 +70,8 @@ public static class LoadingCommands
     /// command then returns what the load gave (0, or the unchanged sequence number) without stopping the program. A
     /// report already set (a test's) still gets the failure. A load that runs out of memory (a file too big for the
     /// memory there is) gives <paramref name="notLoaded"/> (0, or the unchanged sequence number) with a debug warning of
-    /// its own, as a file that cannot be read does: it never ends the host.</summary>
+    /// its own, as a file that cannot be read does: it never ends the host. So does any other exception the load lets
+    /// out (LoadMD2's loader has no report of its own), with the unexpected-failure warning.</summary>
     internal static T Guarded<T>(Blitz3DState state, string command, string file, Func<T> load, Func<T> notLoaded)
     {
         var previous = ModelLoader.UnexpectedFailure;
@@ -83,6 +84,11 @@ public static class LoadingCommands
         try
         {
             return load();
+        }
+        catch (Exception e) when (e is not (OutOfMemoryException or BlitzRuntimeException or BlitzEndException or BlitzEndSignal))
+        {
+            ModelLoader.UnexpectedFailure?.Invoke(e);
+            return notLoaded();
         }
         catch (OutOfMemoryException)
         {

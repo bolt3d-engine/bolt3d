@@ -22,12 +22,14 @@ public static class Md2Commands
         S(runtime).Model(md2) as Md2Model ?? throw new BlitzRuntimeException("Entity is not an MD2 Model");
 
     /// <summary>LoadMD2: the file's model under the parent (checked first: debugParent), stopped at frame 0; 0 when the
-    /// file cannot be loaded.</summary>
+    /// file cannot be loaded, also when the loader fails unexpectedly or runs out of memory
+    /// (<see cref="LoadingCommands.Guarded"/>, with a debug warning).</summary>
     [BlitzCommand] public static int LoadMD2(BlitzRuntime runtime, string file, int parent = 0)
     {
         var state = S(runtime);
         var p = state.Parent(parent);
-        return state.HandleOf(state.World.LoadMd2(BlitzPath.Resolve(runtime, file), p));
+        return state.HandleOf(LoadingCommands.Guarded(state, nameof(LoadMD2), file,
+            () => state.World.LoadMd2(BlitzPath.Resolve(runtime, file), p), () => null));
     }
 
     /// <summary>AnimateMD2: plays frames first_frame..last_frame in mode 1 loop, 2 ping-pong, 3 one-shot (0 stops),
