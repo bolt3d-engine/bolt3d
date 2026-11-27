@@ -176,6 +176,54 @@ public sealed class World3DCubeMapTests
             Print (TextureBuffer(t2,0)<>TextureBuffer(t2,1))
             """));
 
+    /// <summary>The buffer of a cube texture's frame above 0 is its own buffer and addresses that frame's forward face,
+    /// whatever SetCubeFace selects for frame 0. Real Blitz3D 1.98: a pixel written into frame 1's buffer reads back
+    /// there after SetCubeFace changes, and never shows in frame 0's buffer (confirmed through the oracle). The faces of
+    /// frame 1 are given different colours through the engine first (no Blitz command can), so the buffer must read
+    /// Forward's and write back into Forward only.</summary>
+    [Fact]
+    public void The_buffer_of_a_later_frame_addresses_its_forward_face() =>
+        Assert.Equal("""
+            FF000011 FF000011
+            FFFF0000 FF00FF00
+            FF000000
+            FFFF0000 FF000010
+
+            """.ReplaceLineEndings("\n"), GraphicsRun.Run("""
+            Graphics3D 320,240,0,2
+            t=CreateTexture(32,32,1+128,2)
+            For f=0 To 5 : ProbeFillCubeFace t,1,f,$FF000010+f : Next
+            b=TextureBuffer(t,1)
+            Print Hex(ReadPixel(5,5,b))+" "+Hex(ProbeCubeFacePixel(t,1,1,5,5))
+            WritePixel 0,0,$FFFF0000,b
+            SetCubeFace t,3
+            WritePixel 1,0,$FF00FF00,b
+            Print Hex(ReadPixel(0,0,b))+" "+Hex(ReadPixel(1,0,b))
+            Print Hex(ReadPixel(0,0,TextureBuffer(t,0)))
+            RenderWorld
+            Print Hex(ProbeCubeFacePixel(t,1,1,0,0))+" "+Hex(ProbeCubeFacePixel(t,1,0,0,0))
+            """, null, typeof(CubeProbe)).Output);
+
+    /// <summary>LockBuffer and UnlockBuffer count on the buffer, not on the face (gxCanvas locked_cnt): a lock taken on
+    /// one face and released after SetCubeFace leaves the buffer unlocked, and pixels stay right.</summary>
+    [Fact]
+    public void A_lock_belongs_to_the_buffer_across_face_changes() =>
+        Assert.Equal("0 FF123456 FF654321\n", GraphicsRun.Run("""
+            Graphics3D 320,240,0,2
+            t=CreateTexture(16,16,1+128)
+            b=TextureBuffer(t)
+            LockBuffer b
+            WritePixelFast 0,0,$FF123456,b
+            SetCubeFace t,4
+            WritePixelFast 0,0,$FF654321,b
+            UnlockBuffer b
+            l=ProbeBufferLocks(b)
+            SetCubeFace t,1
+            p$=Hex(ReadPixel(0,0,b))
+            SetCubeFace t,4
+            Print l+" "+p+" "+Hex(ReadPixel(0,0,b))
+            """, null, typeof(CubeProbe)).Output);
+
     // ----- errors and the debug log (Bolt only) -----
 
     /// <summary>Real Blitz3D 1.98 accepts SetCubeFace on a plain texture or with a face outside 0..5 and crashes at the
@@ -397,4 +445,27 @@ public sealed class World3DCubeMapTests
             Path.Combine(Folder(), "Baselines"), Path.Combine(AppContext.BaseDirectory, "BaselineFailures"),
             Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null);
     }
+}
+
+/// <summary>Engine views of cube textures for the tests (no Blitz command reaches them).</summary>
+public static class CubeProbe
+{
+    /// <summary>Fills face <paramref name="face"/> of frame <paramref name="frame"/> with the colour $AARRGGBB.</summary>
+    [BlitzCommand] public static void ProbeFillCubeFace(BlitzRuntime runtime, int texture, int frame, int face, int argb)
+    {
+        var t = Blitz3DState.Of(runtime).Texture(texture);
+        var c = new Color((byte)(argb >> 16), (byte)(argb >> 8), (byte)argb, (byte)(argb >>> 24));
+        t.SetFacePixels(frame, (CubeFace)face, Enumerable.Repeat(c, t.Width * t.Width).ToArray());
+    }
+
+    /// <summary>The pixel (x, y) of a face, as $AARRGGBB.</summary>
+    [BlitzCommand] public static int ProbeCubeFacePixel(BlitzRuntime runtime, int texture, int frame, int face, int x, int y)
+    {
+        var t = Blitz3DState.Of(runtime).Texture(texture);
+        var c = t.GetFacePixels(frame, (CubeFace)face)[y * t.Width + x];
+        return c.A << 24 | c.R << 16 | c.G << 8 | c.B;
+    }
+
+    /// <summary>The lock count of a buffer.</summary>
+    [BlitzCommand] public static int ProbeBufferLocks(BlitzRuntime runtime, int buffer) => runtime.Graphics.Canvas(buffer).LockCount;
 }

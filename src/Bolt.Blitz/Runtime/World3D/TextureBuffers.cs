@@ -82,8 +82,9 @@ internal sealed class TextureBuffers
             listening = true;
         }
         var faces = texture.IsCube && frame == 0 ? 6 : 1;
-        var first = faces == 6 ? (int)texture.CubeFace : 0;
-        var surface = NewSurface(graphics, texture, frame, texture.IsCube ? (CubeFace)first : CubeFace.Forward);
+        var face = faces == 6 ? texture.CubeFace : CubeFace.Forward;   // frames above 0 address Forward (bbSetCubeFace: canvas 0)
+        var first = faces == 6 ? (int)face : 0;
+        var surface = NewSurface(graphics, texture, frame, face);
         var canvas = new BlitzCanvas(surface, ownsSurface: false) { KeepsAlpha = texture.HasAlphaChannel, Alive = () => !pixels.IsDisposed };
         var handle = graphics.AddBuffer(canvas);
         var entry = new Entry(texture, frame, pixels, canvas, handle, faces);
