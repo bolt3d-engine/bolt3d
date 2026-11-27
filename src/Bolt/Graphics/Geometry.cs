@@ -4,22 +4,33 @@ using Bolt.Graphics.Gpu;
 
 namespace Bolt;
 
-/// <summary>A mesh: a vertex buffer, a 32-bit index buffer and the layout that describes the vertices.</summary>
+/// <summary>
+/// A mesh: a vertex buffer, a 32-bit index buffer and the layout that describes the vertices. It may have a second
+/// vertex stream (<see cref="ExtraLayout"/>): more attributes per vertex in a buffer of their own, one element per
+/// vertex, which can be replaced without the first (see <see cref="UpdateExtraVertices"/>). Both are drawn together.
+/// </summary>
 public sealed class Geometry : GraphicsResource
 {
     private readonly GpuHandle _vertexBuffer;
     private readonly GpuHandle _indexBuffer;
+    private readonly GpuHandle _extraBuffer;   // default without a second stream
 
-    private Geometry(VertexLayout layout, GpuHandle vertexBuffer, GpuHandle indexBuffer, int vertexCount, int indexCount)
+    private Geometry(VertexLayout layout, GpuHandle vertexBuffer, GpuHandle indexBuffer, int vertexCount, int indexCount,
+        VertexLayout? extraLayout = null, GpuHandle extraBuffer = default)
     {
         Layout = layout;
         _vertexBuffer = vertexBuffer;
         _indexBuffer = indexBuffer;
         VertexCount = vertexCount;
         IndexCount = indexCount;
+        ExtraLayout = extraLayout;
+        _extraBuffer = extraBuffer;
     }
 
     public VertexLayout Layout { get; }
+
+    /// <summary>The layout of the second vertex stream, or null when there is none.</summary>
+    public VertexLayout? ExtraLayout { get; }
 
     public int IndexCount { get; private set; }
 
@@ -34,6 +45,12 @@ public sealed class Geometry : GraphicsResource
     internal GpuHandle IndexBuffer
     {
         get { ThrowIfDisposed(); return _indexBuffer; }
+    }
+
+    /// <summary>The second stream's buffer; default when there is none.</summary>
+    internal GpuHandle ExtraVertexBuffer
+    {
+        get { ThrowIfDisposed(); return _extraBuffer; }
     }
 
     /// <summary>Creates a mesh. <typeparamref name="T"/> must be exactly as large as <c>layout.Stride</c>.</summary>
@@ -62,18 +79,131 @@ public sealed class Geometry : GraphicsResource
         return new Geometry(layout, vb, ib, vertices.Length, indices.Length);
     }
 
-    /// <summary>Replaces all vertices and indices; the buffers grow when needed.</summary>
+    /// <summary>
+    /// Creates a mesh with a second vertex stream: <paramref name="extraVertices"/> holds one element per vertex, laid
+    /// out as <paramref name="extraLayout"/>, whose attribute locations must not overlap <paramref name="layout"/>'s (give
+    /// it a <see cref="VertexLayout.FirstLocation"/> past them). Each type must be exactly as large as its layout's stride.
+    /// </summary>
+    /// <exception cref="ArgumentException">A stride does not match, the counts differ, the locations overlap or go beyond the
+    /// device's vertex attributes (16 at least, OpenGL's guaranteed minimum), or an index is out of range.</exception>
+    public static Geometry Create<T, TExtra>(VertexLayout layout, ReadOnlySpan<T> vertices, VertexLayout extraLayout,
+        ReadOnlySpan<TExtra> extraVertices, ReadOnlySpan<uint> indices, bool dynamic = false)
+        where T : unmanaged where TExtra : unmanaged
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(extraLayout);
+        CheckStride<T>(layout);
+        CheckStride<TExtra>(extraLayout);
+        CheckExtraCount(extraVertices.Length, vertices.Length);
+        int firstEnd = layout.FirstLocation + layout.Elements.Count, extraEnd = extraLayout.FirstLocation + extraLayout.Elements.Count;
+        if (extraLayout.FirstLocation < firstEnd && layout.FirstLocation < extraEnd)
+            throw new ArgumentException(
+                $"The extra layout feeds attribute locations {extraLayout.FirstLocation}..{extraEnd - 1}, which overlap the first layout's " +
+                $"{layout.FirstLocation}..{firstEnd - 1}. Give the extra layout a first location of {firstEnd} or more.", nameof(extraLayout));
+        CheckIndices(indices, vertices.Length);
+        GraphicsDevice.CheckThread();
+        var device = GraphicsDevice.Require();
+        int attributes = device.MaxVertexAttributes;
+        CheckAttributeRoom(layout, firstEnd, attributes, "first", nameof(layout));
+        CheckAttributeRoom(extraLayout, extraEnd, attributes, "extra", nameof(extraLayout));
+        var vb = device.CreateBuffer(BufferKind.Vertex, Math.Max(1, vertices.Length * layout.Stride), dynamic);
+        GpuHandle ib = default, xb = default;
+        try
+        {
+            ib = device.CreateBuffer(BufferKind.Index, Math.Max(4, indices.Length * sizeof(uint)), dynamic);
+            xb = device.CreateBuffer(BufferKind.Vertex, Math.Max(1, extraVertices.Length * extraLayout.Stride), dynamic);
+            device.UpdateBuffer(vb, MemoryMarshal.AsBytes(vertices));
+            device.UpdateBuffer(ib, MemoryMarshal.AsBytes(indices));
+            device.UpdateBuffer(xb, MemoryMarshal.AsBytes(extraVertices));
+        }
+        catch
+        {
+            device.DestroyBuffer(vb);
+            if (ib.IsValid) device.DestroyBuffer(ib);
+            if (xb.IsValid) device.DestroyBuffer(xb);
+            throw;
+        }
+        return new Geometry(layout, vb, ib, vertices.Length, indices.Length, extraLayout, xb);
+    }
+
+    /// <summary>
+    /// Replaces all vertices and indices; the buffers grow when needed. With a second stream the vertex count must stay
+    /// the same (the stream keeps one element per vertex); <see cref="Update{T, TExtra}"/> replaces both and may change it.
+    /// </summary>
     public void Update<T>(ReadOnlySpan<T> vertices, ReadOnlySpan<uint> indices) where T : unmanaged
     {
         ThrowIfDisposed();
         GraphicsDevice.CheckThread();
         CheckStride<T>(Layout);
+        if (ExtraLayout != null && vertices.Length != VertexCount)
+            throw new ArgumentException(
+                $"The geometry has an extra vertex stream of {VertexCount} elements, so an update of the vertices alone must keep " +
+                $"{VertexCount} vertices but {vertices.Length} were given. Update both streams together to change the count.", nameof(vertices));
         CheckIndices(indices, vertices.Length);
         var device = GraphicsDevice.Require();
         device.UpdateBuffer(_vertexBuffer, MemoryMarshal.AsBytes(vertices));
         device.UpdateBuffer(_indexBuffer, MemoryMarshal.AsBytes(indices));
         VertexCount = vertices.Length;
         IndexCount = indices.Length;
+    }
+
+    /// <summary>Replaces both vertex streams and the indices; the vertex count may change. Needs a second stream.</summary>
+    /// <exception cref="InvalidOperationException">The geometry has no second stream.</exception>
+    public void Update<T, TExtra>(ReadOnlySpan<T> vertices, ReadOnlySpan<TExtra> extraVertices, ReadOnlySpan<uint> indices)
+        where T : unmanaged where TExtra : unmanaged
+    {
+        ThrowIfDisposed();
+        GraphicsDevice.CheckThread();
+        var extraLayout = RequireExtra();
+        CheckStride<T>(Layout);
+        CheckStride<TExtra>(extraLayout);
+        CheckExtraCount(extraVertices.Length, vertices.Length);
+        CheckIndices(indices, vertices.Length);
+        var device = GraphicsDevice.Require();
+        device.UpdateBuffer(_vertexBuffer, MemoryMarshal.AsBytes(vertices));
+        device.UpdateBuffer(_extraBuffer, MemoryMarshal.AsBytes(extraVertices));
+        device.UpdateBuffer(_indexBuffer, MemoryMarshal.AsBytes(indices));
+        VertexCount = vertices.Length;
+        IndexCount = indices.Length;
+    }
+
+    /// <summary>Replaces the second stream alone, one element per vertex (<see cref="VertexCount"/> of them).</summary>
+    /// <exception cref="InvalidOperationException">The geometry has no second stream.</exception>
+    public void UpdateExtraVertices<TExtra>(ReadOnlySpan<TExtra> extraVertices) where TExtra : unmanaged
+    {
+        ThrowIfDisposed();
+        GraphicsDevice.CheckThread();
+        CheckStride<TExtra>(RequireExtra());
+        CheckExtraCount(extraVertices.Length, VertexCount);
+        GraphicsDevice.Require().UpdateBuffer(_extraBuffer, MemoryMarshal.AsBytes(extraVertices));
+    }
+
+    /// <summary>
+    /// Reads the second stream back from the GPU into the first <see cref="VertexCount"/> elements of
+    /// <paramref name="destination"/>, as <see cref="ReadVertices"/> does for the first. This waits for the GPU.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The geometry has no second stream.</exception>
+    public void ReadExtraVertices<TExtra>(Span<TExtra> destination) where TExtra : unmanaged
+    {
+        ThrowIfDisposed();
+        GraphicsDevice.CheckThread();
+        CheckStride<TExtra>(RequireExtra());
+        if (destination.Length < VertexCount)
+            throw new ArgumentException(
+                $"The geometry has {VertexCount} vertices but the destination holds only {destination.Length}.", nameof(destination));
+        if (VertexCount == 0) return;
+        GraphicsDevice.Require().ReadBuffer(_extraBuffer, MemoryMarshal.AsBytes(destination[..VertexCount]));
+    }
+
+    private VertexLayout RequireExtra() => ExtraLayout ?? throw new InvalidOperationException(
+        "The geometry has no extra vertex stream. Create it with one (Geometry.Create with an extra layout) to update or read one.");
+
+    private static void CheckExtraCount(int extraCount, int vertexCount)
+    {
+        if (extraCount != vertexCount)
+            throw new ArgumentException(
+                $"The extra vertex stream needs one element per vertex: {vertexCount} vertices but {extraCount} extra elements were given.",
+                "extraVertices");
     }
 
     /// <summary>
@@ -126,6 +256,15 @@ public sealed class Geometry : GraphicsResource
         }
     }
 
+    private static void CheckAttributeRoom(VertexLayout layout, int end, int attributes, string which, string parameter)
+    {
+        if (end > attributes)
+            throw new ArgumentException(
+                $"The {which} layout feeds attribute locations {layout.FirstLocation}..{end - 1}, " +
+                $"but this graphics device has {attributes} vertex attributes (locations 0..{attributes - 1}). Use fewer elements " +
+                "or a lower first location.", parameter);
+    }
+
     private static void CheckStride<T>(VertexLayout layout) where T : unmanaged
     {
         int size = Unsafe.SizeOf<T>();
@@ -138,6 +277,7 @@ public sealed class Geometry : GraphicsResource
     {
         device.DestroyBuffer(_vertexBuffer);
         device.DestroyBuffer(_indexBuffer);
+        if (_extraBuffer.IsValid) device.DestroyBuffer(_extraBuffer);
     }
 
     private protected override string Describe() => $"Geometry ({IndexCount} indices)";

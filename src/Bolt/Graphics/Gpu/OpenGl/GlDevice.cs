@@ -31,6 +31,18 @@ internal sealed partial class GlDevice : IGpuDevice
     /// <summary>GL_MAX_TEXTURE_SIZE of the context, asked once.</summary>
     public int MaxTextureSize => _maxTextureSize != 0 ? _maxTextureSize : _maxTextureSize = Math.Max(1, _gl.GetInteger(GetPName.MaxTextureSize));
 
+    private int _maxVertexUniformVectors;
+
+    /// <summary>GL_MAX_VERTEX_UNIFORM_COMPONENTS / 4 of the context (OpenGL 3.3 core has no vector count of its own), asked once.</summary>
+    public int MaxVertexUniformVectors => _maxVertexUniformVectors != 0 ? _maxVertexUniformVectors
+        : _maxVertexUniformVectors = Math.Max(1, _gl.GetInteger(GetPName.MaxVertexUniformComponents) / 4);
+
+    private int _maxVertexAttributes;
+
+    /// <summary>GL_MAX_VERTEX_ATTRIBS of the context, asked once.</summary>
+    public int MaxVertexAttributes => _maxVertexAttributes != 0 ? _maxVertexAttributes
+        : _maxVertexAttributes = Math.Max(1, _gl.GetInteger(GetPName.MaxVertexAttribs));
+
     private ContextState Cur =>
         _current ?? throw new InvalidOperationException("No OpenGL context is current. Create a Window first.");
 
@@ -66,6 +78,7 @@ internal sealed partial class GlDevice : IGpuDevice
             _gl.PixelStore(PixelStoreParameter.PackAlignment, 1);
             _gl.Disable(EnableCap.FramebufferSrgb);
             _gl.FrontFace(FrontFaceDirection.CW);
+            EnableSeamlessCubeMaps();
         }
         _current = state;
         DeletePending(state);
@@ -106,7 +119,7 @@ internal sealed partial class GlDevice : IGpuDevice
     {
     }
 
-    private readonly record struct VaoKey(int VertexBuffer, int IndexBuffer, VertexLayout Layout);
+    private readonly record struct VaoKey(int VertexBuffer, int IndexBuffer, VertexLayout Layout, int ExtraVertexBuffer, VertexLayout? ExtraLayout);
 
     /// <summary>Per-context cache of objects that are not shared and of the fixed-function state.</summary>
     private sealed class ContextState
@@ -118,7 +131,7 @@ internal sealed partial class GlDevice : IGpuDevice
 
         public int ProgramId = -1;
         public int ActiveUnit = -1;
-        public readonly int[] TextureIds = [-1, -1, -1, -1, -1, -1, -1, -1];
+        public readonly int[] TextureIds = Enumerable.Repeat(-1, CubeUnitBase + MaxCubeSlots).ToArray();   // per unit: 2D on 0..7, cube on 8..15
         public uint BoundVao = uint.MaxValue;
 
         public int TargetId = -1;               // 0 = window, -1 = unknown

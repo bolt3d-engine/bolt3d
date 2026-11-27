@@ -22,6 +22,21 @@ public sealed class Shader : GraphicsResource
         get { ThrowIfDisposed(); return _handle; }
     }
 
+    /// <summary>
+    /// The vec4 uniform slots a vertex shader can have on this GPU (OpenGL's GL_MAX_VERTEX_UNIFORM_COMPONENTS / 4; at
+    /// least 256 on OpenGL 3.3 and ES 3.0). A vertex shader declaring more fails to link with a <see cref="ShaderException"/>.
+    /// Needs a graphics device, so a <see cref="Window"/> must have been created first (else
+    /// <see cref="InvalidOperationException"/>), and the graphics thread.
+    /// </summary>
+    public static int MaxVertexUniformVectors
+    {
+        get
+        {
+            GraphicsDevice.CheckThread();
+            return GraphicsDevice.Require().MaxVertexUniformVectors;
+        }
+    }
+
     public static Shader Create(string vertexSource, string fragmentSource)
     {
         ArgumentNullException.ThrowIfNull(vertexSource);

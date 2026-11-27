@@ -5,10 +5,66 @@ namespace Bolt;
 /// <summary>How a texture layer combines with the colour so far (the values are Blitz3D's texture blend modes).</summary>
 public enum LayerBlend { None = 0, Alpha = 1, Multiply = 2, Add = 3, Dot3 = 4, Multiply2x = 5 }
 
-/// <summary>One texture of a <see cref="Material"/> with the way it is combined and mapped.</summary>
+/// <summary>
+/// Which direction a cube-map layer (<see cref="TextureLayer.Cube"/>) looks its cube up by, per pixel, in world space.
+/// The values are Blitz3D's <c>SetCubeMode</c> modes. Blitz3D (gxscene.cpp, <c>setTexState</c>) has Direct3D 7 generate
+/// a camera-space vector per vertex and turns it back into world space with the texture matrix <c>inv_viewmatrix</c>
+/// (the view's transposed rotation); Bolt computes the same world-space directions per pixel from the interpolated
+/// world position P and normal N (normalised) and the camera position C:
+/// <list type="bullet">
+/// <item><see cref="Reflection"/>: <c>reflect(I, N) = I - 2 (N.I) N</c> with <c>I = normalize(P - C)</c>
+/// (D3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR with Direct3D's default local viewer).</item>
+/// <item><see cref="Normal"/>: <c>N</c> (D3DTSS_TCI_CAMERASPACENORMAL).</item>
+/// <item><see cref="Refraction"/>: <c>P - C</c>, the view direction through the point, not bent
+/// (D3DTSS_TCI_CAMERASPACEPOSITION: Direct3D 7 has no refraction texture generation, and Blitz3D's mode 3, named
+/// CUBEMODE_POSITION in gxcanvas.h, is the camera-space position; there is no index of refraction).</item>
+/// </list>
+/// A value outside 1..3 draws as <see cref="Reflection"/>. Blitz3D's other bit, 4 (CUBESPACE_CAMERA: the camera-space
+/// vector used without turning it into world space), has no counterpart here.
+/// A camera with a scaled view matrix is the one place the two can differ: there the transpose Blitz3D uses is not the
+/// view's inverse, and Bolt's directions are the true world-space ones.
+/// </summary>
+public enum CubeMode { Reflection = 1, Normal = 2, Refraction = 3 }
+
+/// <summary>
+/// One texture of a <see cref="Material"/> with the way it is combined and mapped: a 2D <see cref="Texture"/> or a
+/// <see cref="Cube"/> map (setting one clears the other). A layer in use needs one of them.
+/// </summary>
 public sealed class TextureLayer
 {
-    public required Texture Texture { get; set; }
+    private Texture? _texture;
+    private CubeTexture? _cube;
+
+    /// <summary>The 2D texture, or null for a cube layer. Setting a texture clears <see cref="Cube"/>.</summary>
+    public Texture? Texture
+    {
+        get => _texture;
+        set
+        {
+            _texture = value;
+            if (value != null) _cube = null;
+        }
+    }
+
+    /// <summary>
+    /// The cube map, or null for a 2D layer. Setting a cube clears <see cref="Texture"/>. A cube layer is looked up per
+    /// pixel by the direction <see cref="CubeMode"/> names and ignores <see cref="CoordSet"/>, <see cref="Scale"/>,
+    /// <see cref="Offset"/>, <see cref="RotationDegrees"/> and <see cref="SphereMap"/> (gxscene.cpp gives a cube layer
+    /// the inverse view rotation as its texture matrix in place of the layer's own); <see cref="Blend"/>,
+    /// <see cref="HasAlpha"/> and <see cref="Masked"/> work as for a 2D layer.
+    /// </summary>
+    public CubeTexture? Cube
+    {
+        get => _cube;
+        set
+        {
+            _cube = value;
+            if (value != null) _texture = null;
+        }
+    }
+
+    /// <summary>How a <see cref="Cube"/> layer finds its direction; <see cref="CubeMode.Reflection"/> by default, as Blitz3D (gxcanvas.cpp).</summary>
+    public CubeMode CubeMode { get; set; } = CubeMode.Reflection;
 
     /// <summary>
     /// How this layer combines with the layers before it. Defaults to <see cref="LayerBlend.Multiply"/>;

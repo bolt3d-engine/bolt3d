@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Diagnostics;
 using System.Numerics;
 
 namespace Bolt.Scene;
@@ -198,12 +197,14 @@ internal sealed class WorldRenderer
         {
             var source = item.Source;
             source.Combine(item, _combined);
+            if (SamplesTheCubeDrawnInto()) continue;
             PrepareMaterial();
             var mesh = source.GetMesh(item, out var triangles);
-            Debug.Assert(source.GetExtras(item).IsNone, "The mesh layer cannot draw bones or a morph factor yet.");
+            var extras = source.GetExtras(item);
             // The world layer's blend (brush.cpp getBlend), which also queued the item: the mesh layer's own rule sees
             // only the layers with a picture, so it could disagree.
-            frame.DrawMesh(mesh, _material, item.Transform, _camera, _scene, item.Depth, _combined.Blend);
+            frame.DrawMesh(mesh, _material, item.Transform, _camera, _scene, item.Depth, _combined.Blend,
+                extras.Bones.Span, extras.Morph);
             TrianglesRendered += triangles;
         }
     }
@@ -248,15 +249,12 @@ internal sealed class WorldRenderer
         m.Effects = c.Effects & KnownEffects;
         for (var k = 0; k < Material.MaxLayers; k++)
         {
-            var frameTexture = k < c.LayerCount && Brush.HasPicture(c, k) ? c.Textures[k]!.GetFrame(c.Frames[k]) : null;
-            if (frameTexture is null)
+            var t = k < c.LayerCount && Brush.HasPicture(c, k) ? c.Textures[k]! : null;
+            if (t is null || PictureLayer(k, t, c.Frames[k]) is not { } layer)
             {
                 m.Layers[k] = null;
                 continue;
             }
-            var t = c.Textures[k]!;
-            var layer = _layers[k] ??= new TextureLayer { Texture = frameTexture };
-            layer.Texture = frameTexture;
             layer.Blend = t.Blend;
             layer.CoordSet = (t.CoordSet & 1) != 0 ? 1 : 0;   // gxscene.cpp:136 tests the TEX_COORDS2 bit
             layer.Scale = t.Scale;
@@ -264,9 +262,86 @@ internal sealed class WorldRenderer
             layer.RotationDegrees = t.RotationDegrees;
             layer.HasAlpha = (t.Flags & TextureFlags.Alpha) != 0;
             layer.Masked = (t.Flags & TextureFlags.Masked) != 0;
-            layer.SphereMap = (t.Flags & TextureFlags.SphereMap) != 0;
+            layer.SphereMap = (t.Flags & TextureFlags.SphereMap) != 0;   // a cube layer ignores it
             m.Layers[k] = layer;
         }
+    }
+
+    /// <summary>Layer <paramref name="k"/>'s reused <see cref="TextureLayer"/> holding frame <paramref name="frame"/> of
+    /// <paramref name="t"/>: its engine texture, or for a cube map its engine cube and the mode it is drawn with
+    /// (<see cref="WorldTexture.DrawnCubeMode"/>); null when there is no engine picture (made headless).</summary>
+    TextureLayer? PictureLayer(int k, WorldTexture t, int frame)
+    {
+        if (t.IsCube)
+        {
+            if (t.GetCubeFrame(frame) is not { } cube) return null;
+            var cubeLayer = _layers[k] ??= new TextureLayer();
+            cubeLayer.Cube = cube;
+            cubeLayer.CubeMode = t.DrawnCubeMode(frame);
+            return cubeLayer;
+        }
+        if (t.GetFrame(frame) is not { } texture) return null;
+        var layer = _layers[k] ??= new TextureLayer();
+        layer.Texture = texture;
+        return layer;
+    }
+
+    // ------------------------------------------------------------------ cube maps (World.RenderCubeMap)
+
+    /// <summary>The frames whose frame 0 is being drawn into by <see cref="RenderCubeMap"/>; null otherwise.</summary>
+    TextureFrames? _cubeDrawnInto;
+
+    /// <summary>
+    /// <see cref="World.RenderCubeMap(Frame, WorldTexture, Vector3, Entity?)"/>: pass f of <paramref name="list"/> (one
+    /// per face, <see cref="World.BuildCubeMapList"/>) drawn into face f of frame 0 of <paramref name="cube"/>, through
+    /// its kept face targets, with no scissor. Items whose brush samples that frame are left out. Afterwards the frame's
+    /// target, viewport, scissor and blend are as they were, <see cref="TrianglesRendered"/> is unchanged, and the
+    /// texture's pixel copy is read back from the faces at its next use.
+    /// </summary>
+    public void RenderCubeMap(Frame frame, RenderList list, WorldTexture cube)
+    {
+        var frames = cube.CubeFrames;
+        frames.Engine(0);   // pending pixel changes first: a camera that keeps colour keeps them
+        var target = frame.Target;
+        var viewport = frame.Viewport;
+        var scissor = frame.Scissor;
+        var blend = frame.Blend;
+        var triangles = TrianglesRendered;
+        PrepareScene(list);
+        _cubeDrawnInto = cube.Data.Frames;
+        try
+        {
+            frame.Scissor = null;
+            var face = new Rect(0, 0, frames.Size, frames.Size);
+            for (var f = 0; f < list.Cameras.Count; f++)
+            {
+                frame.SetTarget(frames.FaceTarget(f));
+                frames.MarkDrawn(0);
+                RenderPass(frame, list.Cameras[f], face);
+            }
+        }
+        finally
+        {
+            _cubeDrawnInto = null;
+            if (frame.Target != target) frame.SetTarget(target);
+            frame.Viewport = viewport;
+            frame.Scissor = scissor;
+            frame.Blend = blend;
+            TrianglesRendered = triangles;
+            ForgetTextures();
+        }
+    }
+
+    /// <summary>Whether the item just combined samples frame 0 of the cube map being drawn into (a draw cannot
+    /// sample the cube it draws into): such items are left out of its faces.</summary>
+    bool SamplesTheCubeDrawnInto()
+    {
+        if (_cubeDrawnInto is not { } drawnInto) return false;
+        var c = _combined;
+        for (var k = 0; k < c.LayerCount && k < Material.MaxLayers; k++)
+            if (Brush.HasPicture(c, k) && c.Frames[k] == 0 && ReferenceEquals(c.Textures[k]!.Data.Frames, drawnInto))
+                return true;
+        return false;
     }
 
     /// <summary>The multisampled target, made or remade at this size; null when the device cannot multisample (the
