@@ -317,6 +317,53 @@ public sealed class AnimationSmokeTests(GpuFixture fixture)
         skin.Free();
     });
 
+    /// <summary>A skinned surface cleared and refilled while its skinned engine mesh exists: the mesh is made again
+    /// from the new vertices, which have no bones and so follow the model (surface.cpp's new vertices), not the bones
+    /// loaded for the vertices that had those indices. The bent strip's surface becomes one quad where the tip stood
+    /// in the bind pose: it is drawn there, and nothing where bone1 carried the old tip.</summary>
+    [Fact]
+    public void A_skinned_surface_cleared_and_refilled_is_drawn_from_its_new_vertices() => GpuThread.Run(() =>
+    {
+        using var w = new World();
+        w.SetDefaultViewport(0, 0, Width, Height);
+        var cam = w.CreateCamera();
+        cam.SetPosition(1.5f, 2, -9);
+        var strip = (Model)ModelLoader.LoadAnimated(w, Bend)!;
+        strip.Color = Red;
+        strip.Effects = MaterialEffects.FullBright | MaterialEffects.TwoSided;
+        strip.SetAnimTime(10);
+        var bentTip = Entity.TFormPoint(new Vector3(0.5f, 1.8f, 0), strip.FindByName("bone1")!, null);
+        var bindTip = Entity.TFormPoint(new Vector3(0.5f, 3.5f, 0), strip, null);
+        var bent = Render(w);
+        Assert.True(IsRed(At(bent, cam, bentTip)), $"the bent tip is drawn at {bentTip}");
+        Assert.True(IsBlack(At(bent, cam, bindTip)), $"nothing at {bindTip} while bent");
+        var surface = Assert.Single(strip.Surfaces);
+        var before = surface.GpuSkin;
+        Assert.NotNull(before?.Mesh);
+
+        surface.Clear();
+        surface.AddVertex(0, 3, 0);
+        surface.AddVertex(1, 3, 0);
+        surface.AddVertex(1, 4, 0);
+        surface.AddVertex(0, 4, 0);
+        surface.AddTriangle(0, 2, 1);
+        surface.AddTriangle(0, 3, 2);
+        var refilled = Render(w);
+        Assert.True(IsRed(At(refilled, cam, bindTip)), $"the new quad is drawn with the model at {bindTip}");
+        Assert.True(IsBlack(At(refilled, cam, bentTip)), $"the old tip at {bentTip} is gone");
+        Assert.Equal(Width * Height - refilled.Count(IsBlack), refilled.Count(IsRed));
+        var after = surface.GpuSkin;
+        Assert.NotSame(before, after);
+        Assert.NotNull(after?.Mesh);   // still drawn through a skinned mesh
+        Assert.Equal(2, after!.Triangles);
+        Assert.Equal(1, after.Bones);   // every vertex on bone 0, the model
+        Assert.True(before!.Mesh!.IsDisposed, "the mesh of the old vertices is disposed");
+
+        // and it goes on following the model, not the bones
+        strip.SetAnimTime(0);
+        Assert.True(IsRed(At(Render(w), cam, Entity.TFormPoint(new Vector3(0.5f, 3.5f, 0), strip, null))), "drawn in the bind pose too");
+    });
+
     /// <summary>A vertex named in the chunk of bone 200 with weight 0 (a skin of 210 bones) and in bone 5's with weight
     /// 1 is drawn skinned by bone 5, with no exception from the mesh layer's 128-bone check.</summary>
     [Fact]
