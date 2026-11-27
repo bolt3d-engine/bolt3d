@@ -52,8 +52,8 @@ public static partial class MakPatch
     /// start from a stated seed); <c>MilliSecs()</c> a clock of 17 ms a frame that also moves 1 ms each time it is read
     /// (so a loop waiting for the clock to change ends); every command that plays a sound (PlaySound, PlayMusic, PlayCDTrack, EmitSound)
     /// replaced by a function of the program that plays nothing and returns 0, so real Blitz3D makes no sound; and every
-    /// command that reads the keyboard or mouse, or asks with Input, replaced by a function of the program giving a fixed
-    /// answer (no key down; the mouse resting at the middle of the display, unmoved; MoveMouse does nothing, so the
+    /// command that reads the keyboard, mouse or joystick, or asks with Input, replaced by a function of the program giving a fixed
+    /// answer (no key or button down; no joystick; the mouse resting at the middle of the display, unmoved; MoveMouse does nothing, so the
     /// owner's cursor is left alone).</summary>
     /// <exception cref="ArgumentException">The program does not have exactly one Flip statement on a line of its own, or
     /// it asks with Input and <paramref name="program"/> has no <see cref="MakProgram.Answer"/>.</exception>
@@ -121,6 +121,19 @@ public static partial class MakPatch
         return (patched, string.Join('\n', notes));
     }
 
+    /// <summary>The guard at the point of sending: why a patched copy must not go to real Blitz3D, or null when it may.
+    /// Refused: a copy that still calls a command that starts a sound (it would be heard), or that still includes a
+    /// file (the included source is not patched). The check is on the text alone, so a command's name in a comment or a
+    /// string is refused too: no copy has one, since the patch replaces those as well.</summary>
+    public static string? Refusal(string source)
+    {
+        if (StartsSound().Match(source) is { Success: true } sound)
+            return $"the copy still calls {sound.Value}, which would make a sound on real Blitz3D";
+        if (IncludeWord().Match(source) is { Success: true } include)
+            return $"the copy still has an {include.Value}: an included file is not patched (it could play a sound)";
+        return null;
+    }
+
     static (string Source, string Note) Patch(string source, int frames)
     {
         var lines = source.Replace("\r\n", "\n").Split('\n').ToList();
@@ -181,14 +194,44 @@ public static partial class MakPatch
         ["GetMouse"] = $"Function {Prefix}GetMouse()\n\tReturn 0\nEnd Function",
         ["WaitMouse"] = $"Function {Prefix}WaitMouse()\n\tReturn 0\nEnd Function",
         ["MoveMouse"] = $"Function {Prefix}MoveMouse(x,y)\nEnd Function",
+        ["JoyType"] = Joystick("JoyType"),
+        ["JoyDown"] = $"Function {Prefix}JoyDown(button,port=0)\n\tReturn 0\nEnd Function",
+        ["JoyHit"] = $"Function {Prefix}JoyHit(button,port=0)\n\tReturn 0\nEnd Function",
+        ["GetJoy"] = Joystick("GetJoy"),
+        ["WaitJoy"] = Joystick("WaitJoy"),
+        ["JoyWait"] = Joystick("JoyWait"),
+        ["JoyX"] = Joystick("JoyX#"),
+        ["JoyY"] = Joystick("JoyY#"),
+        ["JoyZ"] = Joystick("JoyZ#"),
+        ["JoyU"] = Joystick("JoyU#"),
+        ["JoyV"] = Joystick("JoyV#"),
+        ["JoyPitch"] = Joystick("JoyPitch#"),
+        ["JoyYaw"] = Joystick("JoyYaw#"),
+        ["JoyRoll"] = Joystick("JoyRoll#"),
+        ["JoyHat"] = Joystick("JoyHat"),
+        ["JoyXDir"] = Joystick("JoyXDir"),
+        ["JoyYDir"] = Joystick("JoyYDir"),
+        ["JoyZDir"] = Joystick("JoyZDir"),
+        ["JoyUDir"] = Joystick("JoyUDir"),
+        ["JoyVDir"] = Joystick("JoyVDir"),
+        ["FlushJoy"] = $"Function {Prefix}FlushJoy()\nEnd Function",
     };
+
+    /// <summary>A joystick command that takes the port alone: no joystick (type 0), nothing pressed, the stick at rest.</summary>
+    static string Joystick(string name) => $"Function {Prefix}{name}(port=0)\n\tReturn 0\nEnd Function";
 
     [GeneratedRegex(@"\bMilliSecs\(\)", RegexOptions.IgnoreCase)]
     private static partial Regex Clock();
 
-    [GeneratedRegex(@"\b(PlaySound|PlayMusic|PlayCDTrack|EmitSound|KeyHit|KeyDown|GetKey|WaitKey|MouseXSpeed|MouseYSpeed|MouseZSpeed|MouseX|MouseY|MouseZ|MouseHit|MouseDown|GetMouse|WaitMouse|MoveMouse)\b",
+    [GeneratedRegex(@"\b(PlaySound|PlayMusic|PlayCDTrack|EmitSound|KeyHit|KeyDown|GetKey|WaitKey|MouseXSpeed|MouseYSpeed|MouseZSpeed|MouseX|MouseY|MouseZ|MouseHit|MouseDown|GetMouse|WaitMouse|MoveMouse|JoyType|JoyDown|JoyHit|GetJoy|WaitJoy|JoyWait|JoyXDir|JoyYDir|JoyZDir|JoyUDir|JoyVDir|JoyX|JoyY|JoyZ|JoyU|JoyV|JoyPitch|JoyYaw|JoyRoll|JoyHat|FlushJoy)\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex Replaceable();
+
+    [GeneratedRegex(@"(?<![A-Za-z0-9_])(PlaySound|PlayMusic|PlayCDTrack|EmitSound)(?![A-Za-z0-9_])", RegexOptions.IgnoreCase)]
+    private static partial Regex StartsSound();
+
+    [GeneratedRegex(@"(?<![A-Za-z0-9_])Include(?![A-Za-z0-9_])", RegexOptions.IgnoreCase)]
+    private static partial Regex IncludeWord();
 
     [GeneratedRegex(@"\bInput\$?(?=\s*\()", RegexOptions.IgnoreCase)]
     private static partial Regex InputCall();
