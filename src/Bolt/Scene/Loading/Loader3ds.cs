@@ -35,7 +35,8 @@ namespace Bolt.Scene.Loading;
 /// angle negated when the loader matrix mirrors. The animation is attached at the end of the keyframer chunk.</para>
 /// <para>Loader matrix (<see cref="World.GetLoaderMatrix"/>, by default Y and Z swapped): when it mirrors, every
 /// triangle is reversed.</para>
-/// <para>Broken files give null (where loader_3ds.cpp would read past the file, loop for ever or index out of range):
+/// <para>A hierarchy deeper than <see cref="MaxDepth"/> levels gives null (Blitz3D has no limit; entity operations
+/// recurse per level). Broken files give null (where loader_3ds.cpp would read past the file, loop for ever or index out of range):
 /// a chunk length below 6 or past its parent, a read past the end of the file (an unterminated name included), a
 /// face naming a vertex that does not exist, a face-material entry naming a face that does not exist, a mapping list
 /// longer than the vertex list.</para>
@@ -52,6 +53,10 @@ internal sealed class Loader3ds : IModelFormat
         ChunkBoundBox = 0xB014, ChunkPosTrack = 0xB020, ChunkRotTrack = 0xB021, ChunkSclTrack = 0xB022, ChunkNodeId = 0xB030;
 
     const ushort NoId = 65535;
+
+    /// <summary>The deepest hierarchy read (levels below the root), as the <c>.x</c> parser's nesting limit: entity
+    /// operations and <see cref="MeshCollapse"/> recurse once per level, so a deeper file is refused (null).</summary>
+    public const int MaxDepth = 256;
 
     public Model? Read(ModelReadContext context)
     {
@@ -92,6 +97,7 @@ internal sealed class Loader3ds : IModelFormat
         readonly Dictionary<string, Model> _names = new(StringComparer.Ordinal);
         readonly Dictionary<int, Model> _ids = [];
         readonly Dictionary<Entity, LoadedNodeKeys.Builder> _keys = [];
+        readonly Dictionary<Entity, int> _depth = [];   // levels below the root of nodes the keyframer placed
         readonly List<Brush> _brushes = [];
         readonly Brush _defaultBrush = new();
         long _pos, _chunkEnd;
@@ -537,6 +543,9 @@ internal sealed class Loader3ds : IModelFormat
                 if (!_ids.TryGetValue(parent, out var found)) return;
                 p = found;
             }
+            // A placed mesh or a new dummy has no children from the keyframer, so its depth is its parent's plus one.
+            var depth = (p == root ? 0 : _depth[p]) + 1;
+            if (depth > MaxDepth) throw new BrokenFile();
             Model mesh;
             if (name == "$$$DUMMY")
             {
@@ -555,6 +564,7 @@ internal sealed class Loader3ds : IModelFormat
                 SetWorldTform(mesh, t);
             }
 
+            _depth[mesh] = depth;
             _keys[mesh] = anim;   // setAnimation
             if (id != NoId) _ids[id] = mesh;
         }

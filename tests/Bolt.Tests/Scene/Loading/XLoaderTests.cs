@@ -186,14 +186,12 @@ public sealed class XLoaderTests : IDisposable
         var path = CopySample("AGore/BirdDemo", "Canyon.x");
         var folder = Path.GetDirectoryName(path)!;   // Blitz3D resolves the written name from its current folder
         var m = ModelLoader.Load(_world, path, currentDirectory: folder)!;
-        Assert.Equal([(4785, 1595, "rock.bmp", 256), (7305, 2435, "moss.bmp", 256)],
-            m.Surfaces.Select(s => (s.VertexCount, s.TriangleCount, Path.GetFileName(s.BrushState.GetTexture(0)!.Name).ToLowerInvariant(),
+        // The scene keeps each path in the case the file writes it (as World.Textures.Load does); Blitz3D's TextureName
+        // is that path lower-cased (cachedtexture.cpp), which the TextureName command does.
+        Assert.Equal([(4785, 1595, "Rock.bmp", 256), (7305, 2435, "Moss.bmp", 256)],
+            m.Surfaces.Select(s => (s.VertexCount, s.TriangleCount, Path.GetFileName(s.BrushState.GetTexture(0)!.Name),
                 s.BrushState.GetTexture(0)!.Width)));
-        // The scene keeps the path in the case written (as World.Textures.Load does); Blitz3D's TextureName is that
-        // path lower-cased (cachedtexture.cpp), which the TextureName command does.
-        var name = m.Surfaces[0].BrushState.GetTexture(0)!.Name;
-        Assert.Equal(Path.Combine(folder, "Textures", "Rock.bmp"), name);
-        Assert.Equal(Path.Combine(folder, "textures", "rock.bmp").ToLowerInvariant(), name.ToLowerInvariant());
+        Assert.Equal(Path.Combine(folder, "Textures", "Rock.bmp"), m.Surfaces[0].BrushState.GetTexture(0)!.Name);
     }
 
     // ---------------------------------------------------------------- animation keys (no oracle read-back for keys)

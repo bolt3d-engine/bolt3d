@@ -317,6 +317,73 @@ public sealed class Loader3dsTests : IDisposable
         failures.AssertNone();
     }
 
+    static byte[] DummyChain(int depth) =>
+        File3ds(KeyFramer(10, Enumerable.Range(0, depth).Select(i => Node(i, "$$$DUMMY", i == 0 ? 65535 : i - 1, Instance("d"))).ToArray()));
+
+    [Fact]
+    public void A_hierarchy_deeper_than_256_is_refused_quickly()
+    {
+        // Each node's parent may be any earlier node: a chain of dummies 20,000 deep would make entity operations that
+        // recurse per level (posing, freeing, LoadMesh's collapse) overflow the stack.
+        using var failures = new LoaderFailures();
+        var path = Write("deep.3ds", DummyChain(20_000));
+        var watch = Stopwatch.StartNew();
+        Assert.Null(ModelLoader.Load(_world, path));
+        Assert.Null(ModelLoader.LoadAnimated(_world, path));
+        Assert.Empty(_world.Entities);
+        Assert.True(watch.ElapsedMilliseconds < 10_000, $"{watch.ElapsedMilliseconds} ms");
+        Assert.Null(ModelLoader.LoadAnimated(_world, Write("257.3ds", DummyChain(257))));
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_hierarchy_of_200_levels_loads()
+    {
+        using var failures = new LoaderFailures();
+        var path = Write("chain.3ds", DummyChain(200));
+        var root = ModelLoader.LoadAnimated(_world, path)!;
+        var depth = 0;
+        for (var e = root; e.Children.Count > 0; e = e.Children[0]) depth++;
+        Assert.Equal(200, depth);
+        root.Free();
+        ModelLoader.Load(_world, path)!.Free();
+        Assert.NotNull(ModelLoader.LoadAnimated(_world, Write("256.3ds", DummyChain(256))));
+        failures.AssertNone();
+    }
+
+    [Theory]
+    [InlineData(0f)]            // singular: all zero
+    [InlineData(float.NaN)]
+    public void A_singular_or_NaN_local_matrix_loads_without_throwing(float value)
+    {
+        using var failures = new LoaderFailures();
+        var m = Enumerable.Repeat(value, 12).ToArray();
+        var data = File3ds(Chunk3ds.Scene(Chunk3ds.Object("T", Vertices(0, 0, 0, 1, 0, 0, 0, 1, 0), Matrix(m), Faces([0, 1, 2]))),
+            KeyFramer(10, Node(0, "T", 65535, Pivot(1, 0, 0))));
+        var path = Write("singular.3ds", data);
+        Assert.NotNull(ModelLoader.Load(_world, path));
+        Assert.NotNull(ModelLoader.LoadAnimated(_world, path));
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_negative_key_frame_is_kept_and_a_late_header_does_not_keep_earlier_keys()
+    {
+        // time <= anim_len keeps frame -5; with the header after the nodes anim_len is still 0 while their keys are
+        // read (frames above 0 dropped), and the animation's length is the header's.
+        using var failures = new LoaderFailures();
+        var node = Node(0, "T", 65535, Track(Chunk3ds.Position, Key(-5, 0, 1, 0, 0), Key(0, 0, 2, 0, 0), Key(4, 0, 3, 0, 0)));
+        var early = ModelLoader.LoadAnimated(_world, Write("early.3ds", File3ds(Chunk3ds.Scene(Triangle()), KeyFramer(10, node))))!;
+        Assert.Equal([-5, 0, 4], LoadedAnimation.Of(early)!.Nodes.Single(n => n.Node.Name == "T").Positions.Keys);
+        var late = File3ds(Chunk3ds.Scene(Triangle()),
+            C(0xB000, node, C(0xB00A, U16(5), S(""), U16(10))));
+        var root = ModelLoader.LoadAnimated(_world, Write("late.3ds", late))!;
+        var animation = LoadedAnimation.Of(root)!;
+        Assert.Equal(10, animation.Length);
+        Assert.Equal([-5, 0], animation.Nodes.Single(n => n.Node.Name == "T").Positions.Keys);
+        failures.AssertNone();
+    }
+
     [Fact]
     public void Every_truncation_of_a_model_gives_a_model_or_null_quickly()
     {
