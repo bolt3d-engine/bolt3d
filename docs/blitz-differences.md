@@ -300,8 +300,10 @@ the size wraps to 0, as in Blitz3D.
   is not full bright.
 - **`LoadTerrain` takes the brightest of red, green and blue** of each pixel, as real Blitz3D does (its manual says the
   red channel), with no scaling: the terrain has the image's size and the image's bottom row is z = 0. A 1x1 image is a
-  valid one-cell terrain. A short BMP file whose header claims more than about 4 million pixels returns the
-  "Unable to load heightmap image" error without being decoded (Blitz3D would load it as a flat terrain).
+  valid one-cell terrain. A file whose header claims more than about 4 million pixels and which is too short to hold
+  them (a BMP without all its rows; a PNG, JPG or other image shorter than its format can pack that many pixels into)
+  returns the "Unable to load heightmap image" error without being decoded (Blitz3D would load a short BMP as a flat
+  terrain).
 - **Sizes.** `CreateTerrain` and `LoadTerrain` accept powers of two from 1 to 16384; above that they stop with
   `Illegal terrain size`, where Blitz3D accepts the size and fails later. A terrain needs about 5 bytes per cell, plus
   the graphics card's memory for the chunks in view.

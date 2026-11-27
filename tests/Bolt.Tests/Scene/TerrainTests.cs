@@ -513,6 +513,142 @@ public sealed class TerrainTests : IDisposable
         Assert.Equal(TerrainLoadError.Unreadable, error);
     }
 
+    [Theory]
+    [InlineData(3, 32)]    // BI_BITFIELDS: uncompressed rows behind three colour masks
+    [InlineData(3, 16)]
+    [InlineData(6, 32)]    // BI_ALPHABITFIELDS: the same with an alpha mask
+    [InlineData(1, 8)]     // RLE8: at best 255 pixels in two bytes
+    [InlineData(2, 4)]     // RLE4
+    [InlineData(4, 24)]    // an embedded JPEG
+    [InlineData(5, 24)]    // an embedded PNG
+    public void LoadTerrain_of_a_small_compressed_bmp_claiming_a_huge_size_fails_without_decoding(int compression, int bits)
+    {
+        // A BITMAPINFOHEADER claiming 4096x4096 with a compression other than "none" and next to no pixel data. The
+        // bit-field kinds hold plain rows, so the file must hold them all, as an uncompressed one; no other kind can
+        // pack 16 million pixels into a few bytes either. (Before, any compression skipped the length check and the
+        // bit-field file loaded as a flat terrain after decoding 64 MB.)
+        var bytes = new byte[54 + 16];
+        bytes[0] = (byte)'B'; bytes[1] = (byte)'M';
+        BitConverter.GetBytes(bytes.Length).CopyTo(bytes, 2);
+        BitConverter.GetBytes(54 + 12).CopyTo(bytes, 10);
+        BitConverter.GetBytes(40).CopyTo(bytes, 14);
+        BitConverter.GetBytes(4096).CopyTo(bytes, 18);
+        BitConverter.GetBytes(4096).CopyTo(bytes, 22);
+        BitConverter.GetBytes((ushort)1).CopyTo(bytes, 26);
+        BitConverter.GetBytes((ushort)bits).CopyTo(bytes, 28);
+        BitConverter.GetBytes(compression).CopyTo(bytes, 30);
+        BitConverter.GetBytes(bits == 16 ? 0xF800 : 0xFF0000).CopyTo(bytes, 54);   // the red, green and blue masks
+        BitConverter.GetBytes(bits == 16 ? 0x07E0 : 0x00FF00).CopyTo(bytes, 58);
+        BitConverter.GetBytes(bits == 16 ? 0x001F : 0x0000FF).CopyTo(bytes, 62);
+        var path = Path.Combine(_dir, "claim.bmp");
+        File.WriteAllBytes(path, bytes);
+        using var world = new World();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Null(world.LoadTerrain(path, null, out var error));
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 10_000_000);
+        Assert.Equal(TerrainLoadError.Unreadable, error);
+        Assert.Empty(world.Entities);
+    }
+
+    [Fact]
+    public void LoadTerrain_of_a_large_bit_field_bmp_that_holds_its_rows_is_decoded()
+    {
+        // A complete 4096x4096 16-bit 5-6-5 BI_BITFIELDS BMP, all black but the first pixel of the second row from the
+        // bottom (full green): long enough for its rows, so it is decoded.
+        const int side = 4096, row = side * 2;
+        var bytes = new byte[66 + row * side];
+        bytes[0] = (byte)'B'; bytes[1] = (byte)'M';
+        BitConverter.GetBytes(bytes.Length).CopyTo(bytes, 2);
+        BitConverter.GetBytes(66).CopyTo(bytes, 10);
+        BitConverter.GetBytes(40).CopyTo(bytes, 14);
+        BitConverter.GetBytes(side).CopyTo(bytes, 18);
+        BitConverter.GetBytes(side).CopyTo(bytes, 22);
+        BitConverter.GetBytes((ushort)1).CopyTo(bytes, 26);
+        BitConverter.GetBytes((ushort)16).CopyTo(bytes, 28);
+        BitConverter.GetBytes(3).CopyTo(bytes, 30);
+        BitConverter.GetBytes(0xF800).CopyTo(bytes, 54);
+        BitConverter.GetBytes(0x07E0).CopyTo(bytes, 58);
+        BitConverter.GetBytes(0x001F).CopyTo(bytes, 62);
+        BitConverter.GetBytes((ushort)0x07E0).CopyTo(bytes, 66 + row);
+        var path = Path.Combine(_dir, "fields.bmp");
+        File.WriteAllBytes(path, bytes);
+        using var world = new World();
+        var t = world.LoadTerrain(path, null, out var error);
+        Assert.Equal(TerrainLoadError.None, error);
+        Assert.NotNull(t);
+        Assert.Equal(side, t.Size);
+        Assert.Equal(1f, t.GetHeight(0, 1));
+        Assert.Equal(0f, t.GetHeight(0, 0));
+        Assert.Equal(0f, t.GetHeight(1, 1));
+    }
+
+    /// <summary>A grey baseline JPEG of <paramref name="side"/> x <paramref name="side"/> pixels whose every 8x8 block
+    /// is the shortest there is (two bits: no change of brightness, end of block), followed by
+    /// <paramref name="dataBytes"/> bytes of such blocks: mid grey (128) all over when complete.</summary>
+    static byte[] GreyJpeg(int side, int dataBytes)
+    {
+        var f = new List<byte> { 0xFF, 0xD8 };
+        f.AddRange([0xFF, 0xDB, 0, 67, 0]);                        // quantisation table 0: all ones
+        f.AddRange(Enumerable.Repeat((byte)1, 64));
+        f.AddRange([0xFF, 0xC0, 0, 11, 8, (byte)(side >> 8), (byte)side, (byte)(side >> 8), (byte)side, 1, 1, 0x11, 0]);
+        foreach (var table in new byte[] { 0x00, 0x10 })           // DC and AC table 0: one code of one bit, symbol 0
+        {
+            f.AddRange([0xFF, 0xC4, 0, 20, table, 1]);
+            f.AddRange(new byte[15]);
+            f.Add(0);
+        }
+        f.AddRange([0xFF, 0xDA, 0, 8, 1, 1, 0x00, 0, 63, 0]);
+        f.AddRange(new byte[dataBytes]);
+        f.AddRange([0xFF, 0xD9]);
+        return [.. f];
+    }
+
+    [Fact]
+    public void LoadTerrain_reads_a_jpeg()
+    {
+        // The JPEG the next two tests are made of, small: 8x8 mid grey, so every height is 128/255.
+        var path = Path.Combine(_dir, "grey.jpg");
+        File.WriteAllBytes(path, GreyJpeg(8, 1));
+        using var world = new World();
+        var t = world.LoadTerrain(path, null, out var error);
+        Assert.Equal(TerrainLoadError.None, error);
+        Assert.NotNull(t);
+        Assert.Equal(8, t.Size);
+        Assert.Equal(128 / 255f, t.GetHeight(0, 0));
+        Assert.Equal(128 / 255f, t.GetHeight(7, 7));
+    }
+
+    [Fact]
+    public void LoadTerrain_of_a_small_jpeg_claiming_a_huge_size_fails_without_decoding()
+    {
+        // 4096x4096 claimed by a JPEG of about 130 bytes. The decoder reads zeros past the end of the data, so it
+        // would decode this into a flat terrain (after allocating some 150 MB); a JPEG needs at least one bit for
+        // each 8x8 block, so a file this short cannot hold the image: unreadable without decoding.
+        var path = Path.Combine(_dir, "claim.jpg");
+        File.WriteAllBytes(path, GreyJpeg(4096, 1));
+        using var world = new World();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Null(world.LoadTerrain(path, null, out var error));
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 10_000_000);
+        Assert.Equal(TerrainLoadError.Unreadable, error);
+        Assert.Empty(world.Entities);
+    }
+
+    [Fact]
+    public void LoadTerrain_of_a_large_jpeg_that_holds_its_blocks_is_decoded()
+    {
+        // The same JPEG complete: 4096x4096 is 262144 blocks of two bits, 65536 bytes of data.
+        var path = Path.Combine(_dir, "whole.jpg");
+        File.WriteAllBytes(path, GreyJpeg(4096, 65536));
+        using var world = new World();
+        var t = world.LoadTerrain(path, null, out var error);
+        Assert.Equal(TerrainLoadError.None, error);
+        Assert.NotNull(t);
+        Assert.Equal(4096, t.Size);
+        Assert.Equal(128 / 255f, t.GetHeight(0, 0));
+        Assert.Equal(128 / 255f, t.GetHeight(4095, 4095));
+    }
+
     [Fact]
     public void LoadTerrain_of_a_large_bmp_with_an_os2_header_is_decoded()
     {
