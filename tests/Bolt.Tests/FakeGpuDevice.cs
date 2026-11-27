@@ -153,9 +153,13 @@ internal sealed class FakeGpuDevice : IGpuDevice
 
     public void DestroyTexture(GpuHandle texture) => Calls.Add($"DestroyTexture {texture.Id}");
 
+    /// <summary>Says which vertex sources fail to compile or link, as a driver would (null: none).</summary>
+    public Func<string, bool>? ShaderFails { get; set; }
+
     public GpuHandle CreateShader(string vertexSource, string fragmentSource)
     {
         Calls.Add("CreateShader");
+        if (ShaderFails?.Invoke(vertexSource) == true) throw new ShaderException("The shader program failed to link. Driver log: too many uniforms");
         VertexSources.Add(vertexSource);
         FragmentSources.Add(fragmentSource);
         return Next();
