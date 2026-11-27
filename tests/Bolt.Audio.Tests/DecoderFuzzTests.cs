@@ -32,12 +32,23 @@ public sealed class DecoderFuzzTests : IDisposable
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "bolt-audio-fuzz-" + Guid.NewGuid().ToString("N"));
 
+    /// <summary>An input's thread did not come back within <see cref="TimeLimit"/> and cannot be stopped.</summary>
+    private bool _hung;
+
     public DecoderFuzzTests() => Directory.CreateDirectory(_folder);
 
     public void Dispose()
     {
         TestAudio.UseNull(); // closes the device the test used, so files are let go
-        Directory.Delete(_folder, recursive: true);
+        try
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+        catch (Exception e) when (_hung && e is IOException or UnauthorizedAccessException)
+        {
+            // The thread that hung is still inside the decoder with its file open: the hang is the failure to report,
+            // not this. The folder stays behind in the temp directory.
+        }
     }
 
     private static int Iterations =>
@@ -85,8 +96,10 @@ public sealed class DecoderFuzzTests : IDisposable
                 }
             }) { IsBackground = true, Name = "Bolt.Audio fuzz input" };
             work.Start();
-            var finished = work.Join(TimeLimit);
-            Assert.True(finished, $"{input}: still decoding after {TimeLimit.TotalSeconds} s");
+            _hung = !work.Join(TimeLimit);
+            Assert.False(_hung, $"{input}: still decoding after {TimeLimit.TotalSeconds} s. HANG: its thread cannot be stopped and "
+                + "runs on to the end of this test process, holding its file open and using the shared audio device; failures of "
+                + "tests that run after this one may be caused by it. Fix this one first.");
             Assert.True(thrown is null, $"{input}: {thrown}");
             var budget = loop ? LoopAllocationBudget : AllocationBudget;
             Assert.True(result.Allocated <= budget, $"{input}: allocated {result.Allocated:N0} bytes");
