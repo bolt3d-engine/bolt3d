@@ -161,7 +161,9 @@ Blitz3D's, while every number a program reads back is Blitz3D's, within the last
   Animation keeps Blitz3D's NaN results too: a sequence of no frames gives `AnimTime` NaN in loop and ping-pong modes,
   and a NaN speed, transition or `UpdateWorld` time behaves as measured on real Blitz3D (see [Animation](#animation)).
   Collisions and picks never return NaN: a NaN move, radius or position collides with nothing and picks nothing, as in
-  Blitz3D. `UpdateWorld 0` gives entities an infinite or NaN velocity, as in Blitz3D; Bolt cleans it before it reaches
+  Blitz3D, with two measured exceptions where Blitz3D does collide and Bolt does not: a NaN second radius of
+  `EntityRadius` (Blitz3D collides with meshes and terrain as if only the first radius were given), and a NaN first
+  radius against a terrain (Blitz3D collides as with radius 0). `UpdateWorld 0` gives entities an infinite or NaN velocity, as in Blitz3D; Bolt cleans it before it reaches
   the sound system.
 
   Two cases keep Blitz3D's behaviour without a warning, because they are not NaN results: `LightMesh` with a range
@@ -204,7 +206,11 @@ quickly, without reading more than the file holds.
   texture, its blend (`TextureBlend`), its coordinate set (`TextureCoords`) and whether it was ever scaled, moved or
   rotated (even back to the start). Milestone 2 merged more eagerly; `CountSurfaces` after `AddMesh` is now Blitz3D's.
 - **Surface order of a mesh with several textures.** Blitz3D sorts the textured surfaces of one mesh by where their
-  textures happen to lie in memory; Bolt sorts them by first use. Counts and contents are the same, but `GetSurface m,i`
+  textures happen to lie in memory; Bolt uses the same sort with each texture ranked by where the mesh first uses it
+  (the texture used first counts as lowest in memory), compared layer by layer: all surfaces with the first-used
+  texture in layer 0 come first, ordered among themselves by layer 1, and so on. So surfaces are not simply in order
+  of first use: a mesh whose triangles use (wall, lightmap 1), then (floor, lightmap 2), then (wall, lightmap 2) gets
+  its surfaces in the order first, third, second. Counts and contents are the same as in Blitz3D, but `GetSurface m,i`
   can give a different surface for such a mesh (in the samples, the head of `mariorun.x`). Look surfaces up by their
   brush or texture, not by number.
 - **Missing textures** keep their name and draw as untextured white, so they merge with untextured white surfaces, as in
@@ -316,6 +322,8 @@ the size wraps to 0, as in Blitz3D.
   them (a BMP without all its rows; a PNG, JPG or other image shorter than its format can pack that many pixels into)
   returns the "Unable to load heightmap image" error without being decoded (Blitz3D would load a short BMP as a flat
   terrain).
+- **Run-length BMP files are not read.** A BMP saved with RLE8 or RLE4 compression loads in Blitz3D; in Bolt it is
+  "not loaded" as an image, a texture and a heightmap. Save such files uncompressed.
 - **Sizes.** `CreateTerrain` and `LoadTerrain` accept powers of two from 1 to 16384; above that they stop with
   `Illegal terrain size`, where Blitz3D accepts the size and fails later. A terrain needs about 5 bytes per cell, plus
   the graphics card's memory for the chunks in view.
@@ -564,6 +572,7 @@ A text marked "(Blitz3D's text)" is one Blitz3D uses elsewhere, applied here whe
 | an extreme number of `Insert` operations | `Too many objects of one Type (no room left in the list's order)` | no such limit |
 | runaway recursion, more than a million pending `Gosub`s | `Stack overflow!` (Blitz3D's text) | crashes |
 | `ExecFile` | `ExecFile is not supported` | starts the program |
+| any drawing command, on a graphics device that cannot compile one of Bolt's shaders | `The graphics device could not build a shader: ` and the driver's message | does not arise (no shaders) |
 | a graphics command on a host without a window (tests and tools only) | `This command needs a window` | (always has a window) |
 | `CreateSphere` with segments outside 2 to 100; `CreateCylinder`, `CreateCone` outside 3 to 100 | `Illegal number of segments: <n> (allowed 2-100)` (or `3-100`) | debug build: `Illegal number of segments`; release build: a broken mesh or a crash |
 | `GetMatElement` with a negative row or a column outside 0 to 2 | `GetMatElement index out of range` | reads outside the matrix |

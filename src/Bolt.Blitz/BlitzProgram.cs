@@ -115,6 +115,12 @@ public sealed class BlitzProgram
             // Release mode leaves the bounds check of a Dim array to the CLR; compiled code raises nothing else of the CLR's.
             throw new BlitzRuntimeException("Array index out of bounds", e) { Position = CurrentPosition(), BlitzStack = CurrentStack() };
         }
+        catch (ShaderException e)
+        {
+            // The device could not compile or link one of the engine's shaders: nothing the program did, but no CLR
+            // exception leaves a run for something that happens while a command works.
+            throw new BlitzRuntimeException($"The graphics device could not build a shader: {e.Message}", e) { Position = CurrentPosition(), BlitzStack = CurrentStack() };
+        }
         finally
         {
             Volatile.Write(ref running, null);

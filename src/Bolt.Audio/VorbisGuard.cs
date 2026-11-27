@@ -141,14 +141,15 @@ internal static class VorbisHeaders
 
             if (bits.Read(1) != 0)
             {
-                // Ordered: runs of entries of one length. A run longer than what is left makes NVorbis fail at once; runs
-                // of 0 are what it loops on for ever once the packet has ended (it reads zeros from there on).
+                // Ordered: runs of entries of one length. A run longer than what is left is invalid, and only an array's
+                // bounds check stops NVorbis there (not relied on: see MaxCodewordLength); runs of 0 are what it loops on
+                // for ever once the packet has ended (it reads zeros from there on).
                 var length = (int)bits.Read(5) + 1;
                 for (var entry = 0; entry < entries; length++)
                 {
                     var run = (int)bits.Read(ILog(entries - entry));
                     if (bits.Short) return false;
-                    if (run > entries - entry) return true;
+                    if (run > entries - entry) return false;
                     if (run > 0 && length > MaxCodewordLength) return false;
                     entry += run;
                 }

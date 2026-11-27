@@ -516,7 +516,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         input.MoveMouse(x, y);
         var w = Window;
         var (sw, sh) = SurfaceSize();
-        if (w.Width <= 0 || w.Height <= 0)
+        if (w.Width <= 0 || w.Height <= 0 || feed.RealMouseIgnored)
             return;
         // The centre of the surface pixel, so the position read back maps to (x, y) whatever the desktop scale.
         w.SetMousePosition(new Vector2((x + 0.5f) * w.Width / sw, (y + 0.5f) * w.Height / sh));

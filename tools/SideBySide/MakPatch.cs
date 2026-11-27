@@ -173,7 +173,7 @@ public static partial class MakPatch
     static readonly HashSet<string> Sound = new(["PlaySound", "PlayMusic", "PlayCDTrack", "EmitSound"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The functions that stand in for the commands replaced (Input and the configurable ones aside).</summary>
-    static readonly Dictionary<string, string> Stubs = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly Dictionary<string, string> Stubs = new(StringComparer.OrdinalIgnoreCase)
     {
         ["PlaySound"] = $"Function {Prefix}PlaySound(sound)\n\tReturn 0\nEnd Function",
         ["PlayMusic"] = $"Function {Prefix}PlayMusic(file$,mode=0)\n\tReturn 0\nEnd Function",

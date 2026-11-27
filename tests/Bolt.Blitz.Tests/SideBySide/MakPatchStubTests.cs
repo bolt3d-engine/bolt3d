@@ -56,6 +56,13 @@ public class MakPatchStubTests
         { "MilliSecs", "", "t=MILLISECS() : u=millisecs()" },
     };
 
+    /// <summary>The rows above are written by hand; a stub added to the tool without a row would never be compiled.
+    /// (Input and MilliSecs are replaced without an entry in the table.)</summary>
+    [Fact]
+    public void Every_stub_of_the_tool_has_a_row() =>
+        Assert.Equal(MakPatch.Stubs.Keys.Append("Input").Append("MilliSecs").Order(StringComparer.Ordinal),
+            Commands.Select(row => (string)row[0]).Order(StringComparer.Ordinal));
+
     static string Program(params string[] lines) =>
         "Graphics3D 640,480,0,2\ncam=CreateCamera() : snd=LoadSound(\"a.wav\")\nWhile 1\n"
         + string.Concat(lines.Where(l => l.Length > 0).Select(l => "\t" + l + "\n")) + "\tFlip\nWend\nEnd\n";

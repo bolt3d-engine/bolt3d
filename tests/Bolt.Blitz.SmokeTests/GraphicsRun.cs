@@ -33,18 +33,34 @@ static class GraphicsRun
     }
 
     /// <summary>What the program prints, with "\n" line ends; compared with real Blitz3D when BOLT_ORACLE=1.</summary>
-    public static string Output(string source)
+    public static string Output(string source) => Output(source, text => text);
+
+    /// <summary><see cref="Output(string)"/>, with both texts passed through <paramref name="machineDependent"/> before
+    /// the live comparison only: for values real Blitz3D leaves to the graphics driver (docs/testing.md). What is
+    /// returned, and so compared with the recorded text, is Bolt's output unchanged.</summary>
+    public static string Output(string source, Func<string, string> machineDependent)
     {
         var output = Run(source).Output;
         if (UseOracle)
         {
             var blitz = Blitz3DOracle.Run(source, drawText: true);
-            Assert.True(blitz == output, $"Blitz3D printed:\n[{blitz}]\nBolt printed:\n[{output}]");
+            Assert.True(machineDependent(blitz) == machineDependent(output), $"Blitz3D printed:\n[{blitz}]\nBolt printed:\n[{output}]");
         }
         return output;
     }
 
-    /// <summary>Runs the program on a new WindowHost (WaitAtEnd off) and returns the host and what it printed. Extra command
+    /// <summary>The text with the alpha byte (the first two digits) of every 8-digit hexadecimal number in line
+    /// <paramref name="line"/> (from 0) replaced by "--".</summary>
+    public static string WithoutAlphaInLine(string text, int line)
+    {
+        var lines = text.Split('\n');
+        if (line < lines.Length)
+            lines[line] = System.Text.RegularExpressions.Regex.Replace(lines[line], @"\b[0-9A-F]{2}([0-9A-F]{6})\b", "--$1");
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>Runs the program on a new WindowHost (WaitAtEnd off; the real mouse ignored, see
+    /// <see cref="WindowHost.IgnoreRealMouse"/>, unless <paramref name="setup"/> turns that off) and returns the host and what it printed. Extra command
     /// classes (probes) may be given; <paramref name="setup"/> runs on the GPU thread before the run.</summary>
     public static (WindowHost Host, string Output) Run(string source, Action<WindowHost>? setup = null, params Type[] commands) =>
         Run(source, null, setup, commands);
@@ -73,7 +89,7 @@ static class GraphicsRun
             var options = new BlitzRunOptions();
             configure?.Invoke(options);
             foreach (var type in commands) options.Commands.Add(type);
-            host = new WindowHost(options) { Transcript = transcript, WaitAtEnd = false };
+            host = new WindowHost(options) { Transcript = transcript, WaitAtEnd = false, IgnoreRealMouse = true };
             options.Host = host;
             setup?.Invoke(host);
             try

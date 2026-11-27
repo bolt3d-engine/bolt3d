@@ -25,6 +25,10 @@ internal sealed class HostInputFeed
         set => promptInput = value;
     }
 
+    /// <summary>When set, the real mouse does not reach the program: not its position, its buttons or its wheel. Only
+    /// injected mouse input does (for tests, whose results must not depend on a hand on the mouse).</summary>
+    public bool RealMouseIgnored { get; set; }
+
     /// <summary>The scancode of the program's most recent key press (Input repeats it while it is held), 0 for none.</summary>
     public int LastPressed { get; private set; }
 
@@ -46,9 +50,9 @@ internal sealed class HostInputFeed
         window.Keyboard.KeyPressed += key => OnKey(BlitzInput.ScancodeOf(key), true);
         window.Keyboard.KeyReleased += key => OnKey(BlitzInput.ScancodeOf(key), false);
         window.Keyboard.CharTyped += OnChar;
-        window.Mouse.ButtonPressed += button => OnButton(BlitzButton(button), true);
-        window.Mouse.ButtonReleased += button => OnButton(BlitzButton(button), false);
-        window.Mouse.Scrolled += OnWheel;
+        window.Mouse.ButtonPressed += button => { if (!RealMouseIgnored) OnButton(BlitzButton(button), true); };
+        window.Mouse.ButtonReleased += button => { if (!RealMouseIgnored) OnButton(BlitzButton(button), false); };
+        window.Mouse.Scrolled += notches => { if (!RealMouseIgnored) OnWheel(notches); };
         lastMouse = null;
     }
 
@@ -58,7 +62,7 @@ internal sealed class HostInputFeed
     {
         input.EndOfEvents();
         promptInput?.EndOfEvents();
-        if (window is not { } w)
+        if (window is not { } w || RealMouseIgnored)
             return;
         var position = w.Mouse.Position;
         if (lastMouse is null && (position.X < 0 || position.Y < 0 || position.X >= w.Width || position.Y >= w.Height))

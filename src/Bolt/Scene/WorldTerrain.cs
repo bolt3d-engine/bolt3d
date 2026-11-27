@@ -127,14 +127,14 @@ public sealed partial class World
     /// large to decode before judging it (more than <see cref="DecodeFirstPixels"/>), so that a small file claiming a
     /// huge size is not decoded. A BMP with plain rows (uncompressed, or with bit fields: compression 3 or 6) must
     /// hold all its rows (unlike Blitz3D, which would fill the missing pixels black, as it still does here for
-    /// smaller images); a run-length BMP (compression 1 or 2) at least two bytes for every 255 pixels; a PNG at
+    /// smaller images); a run-length BMP (compression 1 or 2) is refused, as the decoder does not read one; a PNG at
     /// least its rows at deflate's best ratio (about 1032 to 1, rows of one bit a pixel and a filter byte); a JPG at
     /// least one bit for every 8x8 block (the shortest code of one grey block of a progressive file). Anything else
     /// (another format the decoder knows, a BMP of another compression or with a header of an unknown kind) at least
     /// one byte for every <see cref="MostPixelsPerByte"/> pixels, more than any of them can pack. These are lower
     /// limits: a file that passes is decoded, and running out of memory then counts as unreadable.
     /// </summary>
-    static bool FileCanHold(string path, int w, int h)
+    internal static bool FileCanHold(string path, int w, int h)
     {
         Span<byte> head = stackalloc byte[34];
         long length;
@@ -165,8 +165,8 @@ public sealed partial class World
                     {
                         case 0 or 3 or 6:   // BI_RGB, BI_BITFIELDS, BI_ALPHABITFIELDS: plain rows
                             break;
-                        case 1 or 2:        // BI_RLE8, BI_RLE4: a pair of bytes gives at most 255 pixels
-                            return length / 2 * 255 >= (long)w * h;
+                        case 1 or 2:        // BI_RLE8, BI_RLE4: the decoder does not read run-length BMPs
+                            return false;
                         default:
                             return length * MostPixelsPerByte >= (long)w * h;
                     }

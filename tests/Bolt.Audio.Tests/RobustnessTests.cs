@@ -141,10 +141,13 @@ public sealed class RobustnessTests : IDisposable
     public void Music_whose_queue_can_no_longer_be_asked_about_ends_and_lets_its_file_go()
     {
         var backend = UseThrowing();
-        var path = Path.Combine(_folder, "three.wav");
-        File.WriteAllBytes(path, Wav.Silence(3.0));
-        var channel = Music.Play(path)!;
+        // An Ogg file, looping: it is streamed from disk and its decoder holds it open for as long as it plays (a WAV is
+        // read into memory and closed when it is opened, and would show nothing here).
+        var path = Path.Combine(_folder, "tone.ogg");
+        File.Copy(Tones.Ogg, path);
+        var channel = Music.Play(path, loop: true)!;
         Assert.True(channel.IsPlaying);
+        Assert.Throws<IOException>(() => File.Delete(path)); // held open while it plays
 
         backend.StreamSpaceBroken = true;
         AudioDevice.Default.PumpStreams();
