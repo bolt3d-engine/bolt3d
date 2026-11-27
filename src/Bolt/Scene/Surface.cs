@@ -297,13 +297,20 @@ public sealed class Surface
     /// <summary>The number of triangles in <see cref="GpuMesh"/>: those naming existing vertices.</summary>
     internal int GpuMeshTriangles;
 
-    /// <summary>Disposes <see cref="GpuMesh"/> (on the graphics thread, or queued to it, as engine resources
-    /// do).</summary>
+    /// <summary>The skinned engine mesh drawing this surface of a model with bones
+    /// (<see cref="Animation.Bones.GpuSkinOf"/>); null otherwise, until the first render and after
+    /// <see cref="ReleaseGpuMesh"/>.</summary>
+    internal Animation.SkinnedGpuMesh? GpuSkin;
+
+    /// <summary>Disposes <see cref="GpuMesh"/> and <see cref="GpuSkin"/>, both even if one throws (on the graphics
+    /// thread, or queued to it, as engine resources do).</summary>
     internal void ReleaseGpuMesh()
     {
         var mesh = GpuMesh;
+        var skin = GpuSkin;
         GpuMesh = null;
-        mesh?.Dispose();
+        GpuSkin = null;
+        Cleanup.All(() => mesh?.Dispose(), () => skin?.Dispose());
     }
 
     /// <summary>Called when the last model sharing the mesh is freed: frees the brush and the GPU copy, both even

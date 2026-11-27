@@ -1,0 +1,195 @@
+using System.Numerics;
+using Bolt.Scene;
+using Bolt.Scene.Loading;
+
+namespace Bolt.SmokeTests.Scene;
+
+/// <summary>
+/// Animated meshes on the real GPU: a skinned <c>.b3d</c> strip bent by its bones (the generated <c>bend.b3d</c> of the
+/// loader tests, linked into this project) and the <c>dragon.md2</c> of Blitz3D's samples morphing between frames
+/// (skipped without the Blitz3D corpus). Pictures are checked against this project's baselines, never against Blitz3D.
+/// Opens a window on screen (the shared one of the "Gpu" collection).
+/// </summary>
+[Collection("Gpu")]
+[Trait("Category", "Gpu")]
+public sealed class AnimationSmokeTests(GpuFixture fixture)
+{
+    private const int Width = 160, Height = 120;
+
+    private static readonly Color Red = new(255, 0, 0), Green = new(0, 255, 0);
+
+    private static string Bend => Path.Combine(AppContext.BaseDirectory, "Scene", "Models", "bend.b3d");
+
+    private Color[] Render(World w)
+    {
+        using var rt = RenderTarget.Create(Width, Height, depth: true);
+        using var f = fixture.Window.BeginFrame(Color.Black);
+        f.SetTarget(rt);
+        f.Clear(Color.Black);
+        w.Render(f);
+        var pixels = new Color[Width * Height];
+        f.ReadPixels(0, 0, Width, Height, pixels);
+        return pixels;
+    }
+
+    private static Color At(Color[] pixels, CameraEntity cam, Vector3 point)
+    {
+        var p = cam.Project(point) ?? throw new InvalidOperationException($"{point} is not in view");
+        return pixels[(int)p.Y * Width + (int)p.X];
+    }
+
+    private static bool IsRed(Color c) => c.R > 200 && c.G < 60 && c.B < 60;
+
+    private static bool IsGreen(Color c) => c.G > 200 && c.R < 60 && c.B < 60;
+
+    private static bool IsBlack(Color c) => c.R < 20 && c.G < 20 && c.B < 20;
+
+    // ------------------------------------------------------------------ bones
+
+    /// <summary>The 1x4 strip stands from (0,0) to (1,4); at frame 10 bone0 has turned it and bone1 (bound at y 2)
+    /// has folded its upper half, so its tip (rows 3-4, on bone1 alone) is drawn where bone1 carries it, and the place
+    /// it stood in the bind pose is empty. A copy beside it, never animated, keeps standing straight; its own
+    /// animation moves only its own strip.</summary>
+    [Theory]
+    [InlineData(LightingMode.PerVertex)]
+    [InlineData(LightingMode.PerPixel)]
+    public void A_skinned_strip_bends_on_screen_and_a_copy_bends_on_its_own(LightingMode mode) => GpuThread.Run(() =>
+    {
+        using var w = new World { Lighting = mode };
+        w.SetDefaultViewport(0, 0, Width, Height);
+        var cam = w.CreateCamera();
+        cam.SetPosition(1.5f, 2, -9);
+        var strip = (Model)ModelLoader.LoadAnimated(w, Bend)!;
+        strip.Color = Red;
+        strip.Effects = MaterialEffects.FullBright | MaterialEffects.TwoSided;
+        var copy = strip.Copy();
+        copy.SetPosition(2.5f, 0, 0);
+        copy.Color = Green;
+        var bone1 = strip.FindByName("bone1")!;
+        var copyBone1 = copy.FindByName("bone1")!;
+
+        strip.SetAnimTime(0);
+        var bind = Render(w);
+        Assert.True(IsRed(At(bind, cam, new Vector3(0.5f, 3.8f, 0))), "the strip's tip stands up in the bind pose");
+        Assert.True(IsGreen(At(bind, cam, new Vector3(3, 3.8f, 0))), "the copy's tip stands up too");
+
+        strip.SetAnimTime(10);
+        var bent = Render(w);
+        var tip = Entity.TFormPoint(new Vector3(0.5f, 1.8f, 0), bone1, null);   // bind (0.5, 3.8) on bone1, bound at y 2
+        Assert.True(IsRed(At(bent, cam, tip)), $"the bent tip is drawn at {tip}");
+        Assert.True(IsBlack(At(bent, cam, new Vector3(0.5f, 3.8f, 0))), "the bind-pose tip place is empty");
+        Assert.True(IsGreen(At(bent, cam, new Vector3(3, 3.8f, 0))), "the copy has not moved");
+        PictureBaseline.Check($"skin-bend-{(mode == LightingMode.PerVertex ? "per-vertex" : "per-pixel")}", bent, Width, Height);
+
+        strip.SetAnimTime(0);
+        copy.SetAnimTime(10);
+        var copyBent = Render(w);
+        var copyTip = Entity.TFormPoint(new Vector3(0.5f, 1.8f, 0), copyBone1, null);
+        Assert.True(IsGreen(At(copyBent, cam, copyTip)), $"the copy's bent tip is drawn at {copyTip}");
+        Assert.True(IsRed(At(copyBent, cam, new Vector3(0.5f, 3.8f, 0))), "the original stands up again");
+    });
+
+    // ------------------------------------------------------------------ MD2
+
+    private static string? Corpus(params string[] parts)
+    {
+        var env = Environment.GetEnvironmentVariable("BOLT_CORPUS_DIR");
+        var root = !string.IsNullOrWhiteSpace(env)
+            ? env
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Bolt", "corpus",
+                "6beb288cb5962393684a59a4a44ac11524894939");
+        var path = Path.Combine([root, "_release", "samples", "mak", "dragon", "model", .. parts]);
+        return File.Exists(path) ? path : null;
+    }
+
+    public sealed class DragonFactAttribute : FactAttribute
+    {
+        public DragonFactAttribute()
+        {
+            if (Corpus("dragon.md2") is null || Corpus("dragon.bmp") is null)
+                Skip = "dragon.md2 is not in the Blitz3D corpus (BOLT_CORPUS_DIR or %LOCALAPPDATA%/Bolt/corpus)";
+        }
+    }
+
+    /// <summary>The dragon of samples/mak/dragon with its skin, turned as that sample turns it, lit by one light from
+    /// above the camera, seen from <paramref name="distance"/> in front.</summary>
+    private static (World World, Md2Model Dragon, WorldTexture Skin) DragonScene(float distance = 80)
+    {
+        var w = new World();
+        w.SetDefaultViewport(0, 0, Width, Height);
+        var cam = w.CreateCamera();
+        cam.SetPosition(0, 25, -distance);
+        var light = w.CreateLight();
+        light.Turn(30, 20, 0);
+        var skin = WorldTexture.Load(Corpus("dragon.bmp")!, TextureFlags.Color);
+        var dragon = w.LoadMd2(Corpus("dragon.md2")!)!;
+        dragon.SetTexture(skin);
+        dragon.SetPosition(0, 25, 0);
+        dragon.Turn(0, 150, 0);
+        return (w, dragon, skin);
+    }
+
+    private static int Differing(Color[] a, Color[] b) =>
+        a.Zip(b).Count(p => Math.Abs(p.First.R - p.Second.R) > 8 || Math.Abs(p.First.G - p.Second.G) > 8 || Math.Abs(p.First.B - p.Second.B) > 8);
+
+    /// <summary>Frame 0 as loaded; 10.5 halfway between frames 10 and 11 (loop at speed 10.5, one update); 40 with
+    /// speed 0 (startMD2Anim draws the first frame alone). The three pictures differ from one another.</summary>
+    [DragonFact]
+    public void The_dragon_morphs_between_frames() => GpuThread.Run(() =>
+    {
+        var (w, dragon, skin) = DragonScene();
+        using var _w = w;
+        Assert.Equal(200, dragon.Md2AnimLength);
+        var frame0 = Render(w);
+        Assert.True(frame0.Count(c => !IsBlack(c)) > 1500, "the dragon covers part of the picture");
+        PictureBaseline.Check("md2-dragon-0", frame0, Width, Height);
+
+        dragon.AnimateMd2(1, 10.5f, 0, 199);
+        w.Update(1);
+        Assert.Equal(10.5f, dragon.Md2AnimTime);
+        var frame105 = Render(w);
+        PictureBaseline.Check("md2-dragon-10.5", frame105, Width, Height);
+
+        dragon.AnimateMd2(1, 0, 40, 199);
+        var frame40 = Render(w);
+        PictureBaseline.Check("md2-dragon-40", frame40, Width, Height);
+
+        Assert.True(Differing(frame0, frame105) > 50, "frame 10.5 differs from frame 0");
+        Assert.True(Differing(frame105, frame40) > 50, "frame 10.5 differs from frame 40");
+        skin.Free();
+    });
+
+    /// <summary>A copy shares the frames (and the engine mesh) but has its own clock: drawn in one render with the
+    /// original at frame 40, it is still at frame 0, each where it would be drawn alone.</summary>
+    [DragonFact]
+    public void A_copy_of_the_dragon_animates_on_its_own() => GpuThread.Run(() =>
+    {
+        var (w, dragon, skin) = DragonScene(distance: 220);
+        using var _w = w;
+        dragon.SetPosition(-100, 25, 0);
+        var copy = dragon.Copy();
+        copy.SetPosition(100, 25, 0);
+        dragon.AnimateMd2(1, 0, 40, 199);
+
+        copy.Hidden = true;
+        var left = Render(w);
+        copy.Hidden = false;
+        dragon.Hidden = true;
+        var right = Render(w);
+        dragon.Hidden = false;
+        var both = Render(w);
+
+        // the background is exactly black; anything else is a dragon
+        var expected = left.Zip(right).Select(p => p.First is { R: 0, G: 0, B: 0 } ? p.Second : p.First).ToArray();
+        Assert.Equal(0, Differing(expected, both));
+
+        // the copy really was at frame 0: at frame 40 it looks otherwise
+        Assert.False(copy.Md2Animating);
+        Assert.Equal(0, copy.Md2AnimTime);
+        copy.AnimateMd2(1, 0, 40, 199);
+        dragon.Hidden = true;
+        var right40 = Render(w);
+        Assert.True(Differing(right, right40) > 50, "the copy drawn at frame 40 differs from its frame 0");
+        skin.Free();
+    });
+}

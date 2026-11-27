@@ -225,10 +225,12 @@ public class Model : Entity
 
     /// <summary>meshmodel.cpp <c>render</c>: nothing when the model fades out for this camera, or its cull box (or
     /// mesh box) is empty or outside the view; otherwise one item per surface with vertices and triangles, in
-    /// surface order, each queued by the blend of its brush combined with the model's.</summary>
+    /// surface order, each queued by the blend of its brush combined with the model's. A mesh with bones
+    /// (<see cref="MeshData.Skin"/>) draws through <see cref="Animation.Bones"/>.</summary>
     private protected override void CollectDrawItems(RenderCollector collector)
     {
-        AddSurfaceItems(collector, SurfaceDrawSource.Instance);
+        var skin = Mesh.Skin;
+        AddSurfaceItems(collector, skin is null ? SurfaceDrawSource.Instance : Animation.Bones.SourceFor(this, skin, collector));
     }
 
     /// <summary>The fade, cull and per-surface loop of <see cref="CollectDrawItems"/>, queueing each surface with
@@ -314,6 +316,11 @@ internal sealed class MeshData
 
     /// <summary>Blitz3D's <c>MeshCullBox</c>; empty when not set.</summary>
     public BBox CullBox = new();
+
+    /// <summary>The bones of a skinned mesh (meshmodel.cpp's <c>bone_tforms</c> in the shared rep, with the per-vertex
+    /// bones of its surfaces), set by the <c>.b3d</c> loader; null for a mesh without bones. Shared by the copies, so
+    /// they are skinned too, each by its own bones.</summary>
+    public Loading.LoadedSkin? Skin;
 
     public Surface CreateSurface(Brush? brush)
     {
