@@ -26,7 +26,7 @@ public sealed class TerrainTests : IDisposable
 
     /// <summary>Whether <paramref name="actual"/> prints as <paramref name="expected"/> (Blitz3D prints 6 significant
     /// digits). A value marked <c>~</c> is an x87 last-digit difference: within 2e-6 relative. <c>~~</c> (used once,
-    /// with the observed difference beside it) is within 1e-5 relative. <c>~a</c> is within 1e-6 absolute: the
+    /// with the observed difference beside it) is within 1e-5 relative. <c>~a</c> is within 4e-7 absolute (3e-7 observed: 0.00101885 printed, 0.0010191505 here): the
     /// collision time of a sphere resting on a slope (about 0.001, the epsilon over a move of length 1), where a
     /// last-bit difference in the resting position shows directly.</summary>
     static string? Mismatch(string expected, float actual, string what)
@@ -36,7 +36,7 @@ public sealed class TerrainTests : IDisposable
         var loose = tolerance > 0;
         var e = float.Parse(expected.TrimStart('~', 'a'), NumberStyles.Float, CultureInfo.InvariantCulture);
         bool ok;
-        if (absolute) ok = MathF.Abs(actual - e) <= 1e-6f;
+        if (absolute) ok = MathF.Abs(actual - e) <= 4e-7f;
         else if (loose) ok = MathF.Abs(actual - e) <= tolerance * MathF.Abs(e);
         else if (e == 0) ok = actual == 0;
         else ok = e.ToString("E5", CultureInfo.InvariantCulture) == actual.ToString("E5", CultureInfo.InvariantCulture);
