@@ -199,7 +199,8 @@ public sealed class PlaneTests
     }
 
     /// <summary>In a reflected (mirror) pass the eye is the reflected camera's (RenderCollector.Eye): a camera above a
-    /// mirror at y = 0 sees the plane's underside there, so nothing; a camera below sees it from above.</summary>
+    /// mirror at y = 0 sees the plane's underside there, so nothing; a camera below sees it from above, with its
+    /// polygon in the same on-screen order as in a camera's own pass.</summary>
     [Fact]
     public void The_eye_side_rule_is_evaluated_in_a_reflected_pass()
     {
@@ -221,7 +222,11 @@ public sealed class PlaneTests
         Assert.Null(Reflected(2, 20));
         var v = Reflected(-2, -20);
         Assert.NotNull(v);
-        Assert.True(SignedArea(v) > 0);   // the reflected camera is left-handed; the mirror pass flips culling
+        // Clockwise on screen as in a camera's own pass (a positive area here, the reflected camera turning the
+        // handedness around), as planemodel.cpp builds it from the view's corners. The mirror pass flips culling, so
+        // this is back-facing there: confirmed on Blitz3D 1.98, a plane is only seen in a mirror when two-sided
+        // (MirrorSmokeTests.A_plane_below_the_mirror_is_back_facing_in_the_reflection).
+        Assert.True(SignedArea(v) > 0);
     }
 
     [Fact]

@@ -10,7 +10,7 @@ namespace Bolt.Scene;
 /// keeps one renderer, made on its first <see cref="World.Render"/>, and reuses its material, camera, lights and
 /// antialiasing target from render to render.
 /// </summary>
-internal sealed class WorldRenderer
+internal sealed partial class WorldRenderer
 {
     /// <summary>The effects the mesh layer knows (Blitz3D's <c>EntityFX</c> 1..32); other bits are dropped.</summary>
     const MaterialEffects KnownEffects = MaterialEffects.FullBright | MaterialEffects.VertexColor |
@@ -49,6 +49,7 @@ internal sealed class WorldRenderer
         var list = _world.BuildRenderList(tween, width, height);
         if (list.IsEmpty || width <= 0 || height <= 0) return;
         PrepareScene(list);
+        PrepareMirrors(list, width, height);
 
         var target = frame.Target;
         var viewport = frame.Viewport;
@@ -138,6 +139,7 @@ internal sealed class WorldRenderer
     /// so a texture the program freed is not kept reachable by the renderer.</summary>
     void ForgetTextures()
     {
+        _prePasses = [];
         _combined.ClearTextures();
         for (var k = 0; k < Material.MaxLayers; k++)
         {
@@ -179,7 +181,9 @@ internal sealed class WorldRenderer
     bool RenderPass(Frame frame, CameraPass pass, Rect visible)
     {
         if (!PrepareCamera(pass)) return false;
+        var reflection = RenderReflections(frame, pass, visible);   // mirrors: WorldRenderer.Mirrors.cs
         Clear(frame, visible, pass.Camera, depth: pass.Camera.ClearDepthEnabled);
+        if (reflection is { } picture) DrawReflection(frame, pass.Camera, picture, visible);
         DrawItems(frame, pass);
         return true;
     }
@@ -358,9 +362,10 @@ internal sealed class WorldRenderer
         return null;
     }
 
-    /// <summary>Frees the antialiasing target (a new device may multisample again).</summary>
+    /// <summary>Frees the antialiasing target (a new device may multisample again) and the mirror target.</summary>
     public void Release()
     {
+        ReleaseMirrorTarget();
         _antialiasTarget?.Dispose();
         _antialiasTarget = null;
         _noMultisampling = false;
