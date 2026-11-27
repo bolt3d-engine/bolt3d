@@ -8,10 +8,11 @@ namespace Bolt.Blitz.SmokeTests;
 /// is replaced by the model's file name, as it was for the recordings. <c>World3DLoading/loading-probe.bb</c> (confirmed on
 /// Blitz3D 1.98, 2026-11-27) adds LoaderMatrix's extension matching, missing files, the texture lookup from the current
 /// directory after ChangeDir, the parent, and LoadAnimSeq of a file without keys. The other tests are Bolt-only (handles of
-/// loaded trees, freeing them).
+/// loaded trees, freeing them). <c>World3DLoading/npot-probe.bb</c> (confirmed the same day) checks that a texture a model
+/// names is stretched to power-of-two sides in compatibility mode, as LoadTexture's is.
 /// </summary>
-/// <remarks>Left out: <c>x-mario.txt</c>, whose head mesh has four textured surfaces Blitz3D orders by texture heap
-/// address (the X2 report's concern 1; the scene test compares that file's surfaces unordered).</remarks>
+/// <remarks><c>x-mario.txt</c> is compared with each surface list sorted: its head mesh has four textured surfaces Blitz3D
+/// orders by texture heap address (the X2 report's concern 1).</remarks>
 [Collection(WindowCollection.Name)]
 [Trait("Category", "Gpu")]
 public sealed class World3DLoadingTests : IDisposable
@@ -34,6 +35,18 @@ public sealed class World3DLoadingTests : IDisposable
     {
         Recordings.CopyFolder(Path.Combine(Recordings.Samples!, folder), _temp.Path);
         Probe($"x-{name}.txt", file, KnownLoose($"x-{name}.txt"));
+    }
+
+    [SamplesFact]
+    public void Mariorun_loads_through_the_commands_as_on_Blitz3D_its_surfaces_compared_sorted()
+    {
+        // Real Blitz3D orders the head mesh's four textured surfaces by texture heap address (X2 report, concern 1), so
+        // each surface list is compared sorted by its header (counts, texture), with every surface's own lines; all the
+        // other lines, and every surface's contents, compare as printed.
+        Recordings.CopyFolder(Path.Combine(Recordings.Samples!, "mak/castle/markio"), _temp.Path);
+        var source = Recordings.Program(Recordings.Loading("xloader-probe.bb")).Replace("\"FILE\"", "\"mariorun.x\"");
+        Recordings.Check(source, _temp.Path, Recordings.Expected(Recordings.Loading("x-mario.txt")), "x-mario.txt",
+            KnownLoose("x-mario.txt"), Recordings.SurfacesSorted);
     }
 
     [SamplesTheory]
@@ -110,6 +123,48 @@ public sealed class World3DLoadingTests : IDisposable
             Recordings.Expected(Own("loading-probe.txt")), "loading-probe.txt");
     }
 
+    /// <summary>A 24-bit BMP of <paramref name="width"/> x <paramref name="height"/> grey pixels.</summary>
+    static byte[] Bmp(int width, int height)
+    {
+        var stride = (width * 3 + 3) & ~3;
+        var data = new byte[54 + stride * height];
+        data[0] = (byte)'B'; data[1] = (byte)'M';
+        BitConverter.TryWriteBytes(data.AsSpan(2), data.Length);
+        BitConverter.TryWriteBytes(data.AsSpan(10), 54);
+        BitConverter.TryWriteBytes(data.AsSpan(14), 40);
+        BitConverter.TryWriteBytes(data.AsSpan(18), width);
+        BitConverter.TryWriteBytes(data.AsSpan(22), height);
+        BitConverter.TryWriteBytes(data.AsSpan(26), (short)1);
+        BitConverter.TryWriteBytes(data.AsSpan(28), (short)24);
+        BitConverter.TryWriteBytes(data.AsSpan(34), stride * height);
+        data.AsSpan(54).Fill(128);
+        return data;
+    }
+
+    void WriteNpotFiles()
+    {
+        File.Copy(Own("npot/w.x"), _temp["w.x"]);
+        File.WriteAllBytes(_temp["wide.bmp"], Bmp(100, 50));
+    }
+
+    [Fact]
+    public void A_texture_a_model_names_takes_power_of_two_sides_as_on_Blitz3D()
+    {
+        // npot-probe.bb: w.x names wide.bmp, 100x50; LoadMesh, LoadAnimMesh and LoadTexture all give 128x64.
+        WriteNpotFiles();
+        Recordings.Check(Recordings.Program(Own("npot-probe.bb")), _temp.Path, Recordings.Expected(Own("npot-probe.txt")),
+            "npot-probe.txt");
+    }
+
+    [Fact]
+    public void Without_compatibility_a_texture_a_model_names_keeps_its_size()
+    {
+        WriteNpotFiles();
+        var output = GraphicsRun.RunWithOptions(o => { o.WorkingDirectory = _temp.Path; o.Compatibility3D = false; },
+            Recordings.Program(Own("npot-probe.bb"))).Output;
+        Assert.Equal("mesh 100 50\nanim 100 50\ntex 100 50\n", output);
+    }
+
     // ---------------------------------------------------------------- Bolt-only
 
     string Run(string program)
@@ -181,6 +236,42 @@ public sealed class World3DLoadingTests : IDisposable
                 Bolt.Scene.Loading.ModelLoader.UnexpectedFailure?.Invoke(new InvalidOperationException("probe"));
                 return 0;
             });
+    }
+
+    /// <summary>Whether the loader's unexpected-failure report is the one the test set before the run.</summary>
+    public static class FailureReportProbe
+    {
+        public static readonly Action<Exception> Marker = _ => { };
+
+        [BlitzCommand] public static int ProbeReportRestored(BlitzRuntime runtime) =>
+            ReferenceEquals(Bolt.Scene.Loading.ModelLoader.UnexpectedFailure, Marker) ? 1 : 0;
+
+        [BlitzCommand] public static void ProbeClearReport(BlitzRuntime runtime) =>
+            Bolt.Scene.Loading.ModelLoader.UnexpectedFailure = null;
+    }
+
+    [Fact]
+    public void The_three_loading_commands_restore_the_failure_report_after_good_broken_and_missing_files()
+    {
+        // No loader bug is known, so the guard's warning itself is tested through the probe below; here the real
+        // commands run over a good, a broken and a missing file, and the report set before (a test's) is back after each.
+        Recordings.CopyFolder(Own("files"), _temp.Path);
+        File.WriteAllText(_temp["broken.x"], "xof 0302txt 0032\nMesh {\n 3;\n 0.0;0.0;");
+        var output = GraphicsRun.RunWith("""
+            Graphics3D 320,240,0,2
+            m=LoadMesh("tri.x") : r$=(m<>0)+""+ProbeReportRestored()
+            m=LoadMesh("broken.x") : r$=r$+" "+m+ProbeReportRestored()
+            a=LoadAnimMesh("tri.x") : r$=r$+" "+(a<>0)+ProbeReportRestored()
+            m=LoadAnimMesh("broken.x") : r$=r$+" "+m+ProbeReportRestored()
+            r$=r$+" "+LoadAnimSeq(a,"broken.x")+ProbeReportRestored()
+            r$=r$+" "+LoadAnimSeq(a,"tri.x")+ProbeReportRestored()
+            r$=r$+" "+LoadMesh("none.x")+ProbeReportRestored()
+            Print r$
+            ProbeClearReport
+            """,
+            o => { o.WorkingDirectory = _temp.Path; o.Commands.Add(typeof(FailureReportProbe)); },
+            _ => Bolt.Scene.Loading.ModelLoader.UnexpectedFailure = FailureReportProbe.Marker).Output;
+        Assert.Equal("11 01 11 01 01 11 01\n", output);
     }
 
     [Fact]

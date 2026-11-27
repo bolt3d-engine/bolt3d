@@ -320,6 +320,45 @@ public sealed class XLoaderTests : IDisposable
         Assert.Equal(Vector3.One, m.Surfaces[0].BrushState.Rgb);   // a texture turns the colour white
     }
 
+    /// <summary>A 24-bit BMP of <paramref name="width"/> x <paramref name="height"/> grey pixels.</summary>
+    static byte[] Bmp(int width, int height)
+    {
+        var stride = (width * 3 + 3) & ~3;
+        var data = new byte[54 + stride * height];
+        data[0] = (byte)'B'; data[1] = (byte)'M';
+        BitConverter.TryWriteBytes(data.AsSpan(2), data.Length);
+        BitConverter.TryWriteBytes(data.AsSpan(10), 54);
+        BitConverter.TryWriteBytes(data.AsSpan(14), 40);
+        BitConverter.TryWriteBytes(data.AsSpan(18), width);
+        BitConverter.TryWriteBytes(data.AsSpan(22), height);
+        BitConverter.TryWriteBytes(data.AsSpan(26), (short)1);
+        BitConverter.TryWriteBytes(data.AsSpan(28), (short)24);
+        BitConverter.TryWriteBytes(data.AsSpan(34), stride * height);
+        data.AsSpan(54).Fill(128);
+        return data;
+    }
+
+    [Theory]
+    [InlineData(false, 100, 50)]
+    [InlineData(true, 128, 64)]
+    public void Model_textures_take_power_of_two_sides_when_asked_as_LoadTexture_does(bool powerOfTwo, int width, int height)
+    {
+        // Blitz3D (and Bolt's compatibility mode) stretch every texture to power-of-two sides, those a model names too:
+        // a 100x50 picture is 128x64 there (confirmed on Blitz3D 1.98 through the commands, World3DLoadingTests). The
+        // texture shares the cache entry of a LoadTexture of the same file with the same setting.
+        File.WriteAllBytes(Path.Combine(_temp, "wide.bmp"), Bmp(100, 50));
+        var text = "xof 0302txt 0032\nMaterial A { 1.0;1.0;1.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; TextureFilename { \"wide.bmp\"; } }\n" +
+                   "Mesh M { 3; 0.0;0.0;0.0;, 1.0;0.0;0.0;, 0.0;1.0;0.0;; 1; 3; 0,1,2;; MeshMaterialList { 1; 1; 0;; {A} } }\n";
+        var path = Write("w.x", text);
+        var collapsed = ModelLoader.Load(_world, path, powerOfTwo: powerOfTwo)!;
+        var animated = (Model)ModelLoader.LoadAnimated(_world, path, powerOfTwo: powerOfTwo)!;
+        // a top-level mesh belongs to the unnamed root
+        foreach (var tex in new[] { collapsed.Surfaces[0].BrushState.GetTexture(0)!, animated.Surfaces[0].BrushState.GetTexture(0)! })
+            Assert.Equal((width, height), (tex.Width, tex.Height));
+        var loaded = _world.Textures.Load(Path.Combine(_temp, "wide.bmp"), _world.Textures.Filter("wide.bmp", 0), powerOfTwo);
+        Assert.Equal((width, height), (loaded.Width, loaded.Height));
+    }
+
     // ---------------------------------------------------------------- Review Focus 1: broken and hostile files
 
     [Theory]

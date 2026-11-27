@@ -32,6 +32,9 @@ public sealed class World3DAnimationTests : IDisposable
     public void Trees_copies_and_pending_keys_play_as_on_Blitz3D() => Recorded("anim-tree", _temp.Path);
 
     [Fact]
+    public void NaN_speeds_transitions_times_and_elapsed_values_play_as_on_Blitz3D() => Recorded("anim-nan", _temp.Path);
+
+    [Fact]
     public void Zero_length_sequences_and_huge_times_play_as_on_Blitz3D() => Recorded("anim-time", _temp.Path);
 
     void CopyMakbot() => Recordings.CopyFolder(Path.Combine(Recordings.Samples!, "mak", "anim", "makbot"), _temp.Path);

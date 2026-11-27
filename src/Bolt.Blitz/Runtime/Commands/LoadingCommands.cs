@@ -8,7 +8,8 @@ namespace Bolt.Blitz;
 /// scene layer's <see cref="ModelLoader"/> reads <c>.x</c>, <c>.3ds</c> and <c>.b3d</c> files and
 /// <see cref="Entity.LoadAnimSeq"/> adds sequences. File names follow <see cref="BlitzPath"/> (relative to the run's current
 /// directory, which ChangeDir moves); a texture a model names is looked for next to the model, then as written from the
-/// run's current directory, as Blitz3D does. A missing, unreadable or broken file, an unknown extension or none gives 0.
+/// run's current directory, as Blitz3D does, and in compatibility mode (the default) stretched to power-of-two sides as
+/// LoadTexture does. A missing, unreadable or broken file, an unknown extension or none gives 0.
 /// Every entity of a loaded tree gets its handle on first use (GetChild, FindChild, GetParent), and FreeEntity of the root
 /// forgets them all. Values confirmed on Blitz3D 1.98 (Bolt.Blitz.SmokeTests World3DLoadingTests).</summary>
 [BlitzCommands]
@@ -25,7 +26,8 @@ public static class LoadingCommands
         var state = S(runtime);
         var p = state.Parent(parent);
         return state.HandleOf(Guarded(state, nameof(LoadMesh), file,
-            () => ModelLoader.Load(state.World, BlitzPath.Resolve(runtime, file), p, CurrentDirectory(runtime))));
+            () => ModelLoader.Load(state.World, BlitzPath.Resolve(runtime, file), p, CurrentDirectory(runtime),
+                runtime.Options.Compatibility3D)));
     }
 
     /// <summary>LoadAnimMesh: the file's tree of entities with its animation on the root, posed at frame 0, under the
@@ -35,7 +37,8 @@ public static class LoadingCommands
         var state = S(runtime);
         var p = state.Parent(parent);
         return state.HandleOf(Guarded(state, nameof(LoadAnimMesh), file,
-            () => ModelLoader.LoadAnimated(state.World, BlitzPath.Resolve(runtime, file), p, CurrentDirectory(runtime))));
+            () => ModelLoader.LoadAnimated(state.World, BlitzPath.Resolve(runtime, file), p, CurrentDirectory(runtime),
+                runtime.Options.Compatibility3D)));
     }
 
     /// <summary>LoadAnimSeq: adds the file's sequences to the entity's animation (each entity takes the keys of the file's
@@ -53,13 +56,13 @@ public static class LoadingCommands
     /// by. The extension is matched as bbLoaderMatrix keeps it: exactly, against the file's lower-case extension without
     /// the dot, so "X" or ".x" never applies. The matrices belong to the world: Graphics3D starts again from the defaults
     /// ("x" none, "3ds" Y and Z swapped), so a call without Graphics3D has no lasting effect (Blitz3D has no check).</summary>
-    [BlitzCommand] public static void LoaderMatrix(BlitzRuntime runtime, string extension, float xx, float xy, float xz,
+    [BlitzCommand] public static void LoaderMatrix(BlitzRuntime runtime, string file_ext, float xx, float xy, float xz,
         float yx, float yy, float yz, float zx, float zy, float zz)
     {
         var state = S(runtime);
         if (!state.IsOpen)
             return;
-        state.World.SetLoaderMatrix(extension, new Matrix4x4(xx, xy, xz, 0, yx, yy, yz, 0, zx, zy, zz, 0, 0, 0, 0, 1));
+        state.World.SetLoaderMatrix(file_ext, new Matrix4x4(xx, xy, xz, 0, yx, yy, yz, 0, zx, zy, zz, 0, 0, 0, 0, 1));
     }
 
     /// <summary>Runs a load with the loader's unexpected-failure report (<see cref="ModelLoader.UnexpectedFailure"/>, a

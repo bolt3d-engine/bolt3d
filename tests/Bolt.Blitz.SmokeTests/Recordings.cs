@@ -84,19 +84,66 @@ static class Recordings
     /// compares what it prints with <paramref name="expected"/>; the loose values found must be exactly
     /// <paramref name="knownLoose"/> (each written "line N: blitz -> bolt"). With BOLT_ORACLE=1 the program also runs on
     /// real Blitz3D with a copy of <paramref name="folder"/> and must print the recording (the <c>~</c> marks aside).</summary>
-    public static void Check(string source, string folder, string[] expected, string name, params string[] knownLoose)
+    public static void Check(string source, string folder, string[] expected, string name, params string[] knownLoose) =>
+        Check(source, folder, expected, name, knownLoose, lines => lines);
+
+    /// <summary><see cref="Check(string, string, string[], string, string[])"/> with both texts passed through
+    /// <paramref name="normalize"/> first (line numbers of loose values count in the normalized text).</summary>
+    public static void Check(string source, string folder, string[] expected, string name, string[] knownLoose,
+        Func<string[], string[]> normalize)
     {
         var bolt = GraphicsRun.RunWith(source, o => o.WorkingDirectory = folder, null).Output;
-        var loose = Compare(expected, bolt, name, "Bolt");
+        var loose = Compare(normalize(expected), Join(normalize(Lines(bolt))), name, "Bolt");
         Assert.True(loose.SequenceEqual(knownLoose),
             $"{name}: the values matching Blitz3D only loosely are not the ones listed:\n" + string.Join("\n", loose));
         if (Environment.GetEnvironmentVariable("BOLT_ORACLE") == "1")
         {
             Assert.True(Blitz3DOracle.IsAvailable, "BOLT_ORACLE=1 but real Blitz3D was not found.");
             var blitz = Blitz3DOracle.Run(source, files: folder);
-            var again = Compare(expected.Select(l => l.Replace("~", "")).ToArray(), blitz, name, "Blitz3D");
+            var again = Compare(normalize(expected.Select(l => l.Replace("~", "")).ToArray()), Join(normalize(Lines(blitz))), name,
+                "Blitz3D");
             Assert.True(again.Count == 0, $"{name}: real Blitz3D printed other values than recorded:\n" + string.Join("\n", again));
         }
+    }
+
+    static string[] Lines(string output) =>
+        output.ReplaceLineEndings("\n").Split('\n').Where(l => l.Trim().Length > 0).ToArray();
+
+    static string Join(string[] lines) => string.Join("\n", lines);
+
+    /// <summary>The surface lines of an <c>xloader-probe.bb</c> output with the surfaces of each surface list sorted
+    /// by their header (counts and texture name), renumbered, each followed by its own vertex and triangle lines: for
+    /// models whose surface order real Blitz3D takes from texture heap addresses (X2 report, concern 1). Everything
+    /// else stays in place and is compared as printed.</summary>
+    public static string[] SurfacesSorted(string[] lines)
+    {
+        var result = new List<string>();
+        var block = new List<List<string>>();
+        void Flush()
+        {
+            var n = 1;
+            foreach (var b in block.OrderBy(b => b[0][(b[0].IndexOf(' ', 2) + 1)..], StringComparer.Ordinal))
+            {
+                var head = b[0];
+                result.Add($" s{n++}{head[head.IndexOf(' ', 2)..]}");
+                result.AddRange(b.Skip(1));
+            }
+            block.Clear();
+        }
+        foreach (var line in lines)
+        {
+            if (line.StartsWith(" s", StringComparison.Ordinal) && line.Length > 2 && char.IsDigit(line[2]))
+                block.Add([line]);
+            else if (block.Count > 0 && (line.StartsWith("  v", StringComparison.Ordinal) || line.StartsWith("  t", StringComparison.Ordinal)))
+                block[^1].Add(line);
+            else
+            {
+                Flush();
+                result.Add(line);
+            }
+        }
+        Flush();
+        return result.ToArray();
     }
 
     /// <summary>Compares line by line (see the remarks); fails on any difference beyond the tolerances and returns the
@@ -150,7 +197,7 @@ static class Recordings
 /// <summary>A temporary folder, deleted on dispose.</summary>
 sealed class TempFolder : IDisposable
 {
-    public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "bolt-b1-" + Guid.NewGuid().ToString("N"));
+    public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "bolt-recordings-" + Guid.NewGuid().ToString("N"));
 
     public TempFolder() => Directory.CreateDirectory(Path);
 
