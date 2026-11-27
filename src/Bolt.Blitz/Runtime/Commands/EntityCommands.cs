@@ -292,6 +292,7 @@ public static class EntityCommands
     {
         LightEntity => "Light",
         CameraEntity => "Camera",
+        ListenerEntity => "Listener",
         Model => "Mesh",
         _ => "Pivot",
     };

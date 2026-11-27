@@ -63,12 +63,15 @@ public partial class CommandScopeTests
         Assert.Equal(declared.Order(StringComparer.Ordinal), all.Order(StringComparer.Ordinal));
     }
 
+    /// <summary>Commands out of Milestone 2's scope that Milestone 3 implements (the M2 list stays as it was decided).</summary>
+    static readonly string[] Milestone3 = ["CreateListener", "EmitSound"];
+
     [Fact]
     public void No_command_out_of_scope_is_implemented()
     {
         var implemented = new CommandRegistry(CommandRegistry.BuiltInClasses).All
             .Select(c => c.Signature.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var wrongly = ReadScope().Out.Where(implemented.Contains).ToList();
+        var wrongly = ReadScope().Out.Where(implemented.Contains).Except(Milestone3).ToList();
         Assert.True(wrongly.Count == 0, "implemented although out of scope: " + string.Join(", ", wrongly));
     }
 }
