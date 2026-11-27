@@ -10,9 +10,9 @@ namespace Bolt.Scene.Loading;
 /// </summary>
 /// <remarks>
 /// <para>Chunks: a 2-byte id and a 4-byte length counting the header. Like the C++, a chunk's children are read until
-/// the next chunk would start exactly at the parent's end; data inside a chunk is read from where the reading stands,
-/// so a list longer than its chunk reads on into what follows (as the C++ does), and the next chunk is looked for at
-/// the end the header gave. Only the chunks loader_3ds.cpp knows are read: the scene's objects (triangle meshes; lights
+/// the next chunk would start exactly at the parent's end, and the next chunk is looked for at the end the header gave.
+/// A list (vertices, mapping coordinates, face-material entries, keys) that does not fit its chunk breaks the file:
+/// the C++ reads on into what follows, so every small chunk of a hostile file could add 65,535 vertices or keys. Only the chunks loader_3ds.cpp knows are read: the scene's objects (triangle meshes; lights
 /// and cameras make nothing) and materials, and the keyframer's header and object nodes.</para>
 /// <para>Meshes (<c>parseTriMesh</c>): one model per triangle mesh, named as its object, under the unnamed root. Its
 /// vertices are white, the vertex list's coordinates through the loader matrix; texture coordinates from the mapping
@@ -39,7 +39,7 @@ namespace Bolt.Scene.Loading;
 /// recurse per level). Broken files give null (where loader_3ds.cpp would read past the file, loop for ever or index out of range):
 /// a chunk length below 6 or past its parent, a read past the end of the file (an unterminated name included), a
 /// face naming a vertex that does not exist, a face-material entry naming a face that does not exist, a mapping list
-/// longer than the vertex list.</para>
+/// longer than the vertex list; and a list running past its chunk (above), which loader_3ds.cpp reads.</para>
 /// <para>Not ported: loader_3ds.cpp keeps the header's length in a static between loads, so a file with a keyframer
 /// but no keyframer header gets the previous file's length; here such a file has length 0.</para>
 /// </remarks>
@@ -159,6 +159,13 @@ internal sealed class Loader3ds : IModelFormat
 
         BVector Vector() => new(F32(), F32(), F32());
 
+        /// <summary>Breaks the file when <paramref name="bytes"/> more do not fit the current chunk (a leaf list
+        /// longer than its chunk: see the class remarks).</summary>
+        void NeedInChunk(long bytes)
+        {
+            if (_pos + bytes > _chunkEnd) throw new BrokenFile();
+        }
+
         /// <summary><c>pubseekoff(n, cur)</c>: may go past the end; the next read then fails.</summary>
         void Skip(int n) => _pos += n;
 
@@ -256,6 +263,7 @@ internal sealed class Loader3ds : IModelFormat
         void VertList(MeshBuilder builder)
         {
             int cnt = U16();
+            NeedInChunk(12L * cnt);
             Need(12 * cnt);   // all of them in the file, before any is added
             while (cnt-- > 0)
             {
@@ -277,6 +285,7 @@ internal sealed class Loader3ds : IModelFormat
                 _materials[name] = mat;
             }
             int cnt = U16();
+            NeedInChunk(2L * cnt);
             while (cnt-- > 0)
             {
                 int face = U16();
@@ -313,6 +322,7 @@ internal sealed class Loader3ds : IModelFormat
         void MapList(MeshBuilder builder)
         {
             int cnt = U16();
+            NeedInChunk(8L * cnt);
             for (var k = 0; k < cnt; ++k)
             {
                 float u = F32(), v = F32();
@@ -493,6 +503,7 @@ internal sealed class Loader3ds : IModelFormat
                         if (time <= _animLen) anim.SetScale(time, scale);
                         break;
                 }
+                NeedInChunk(0);   // the key just read lies inside the track's chunk
             }
         }
 

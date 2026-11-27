@@ -62,12 +62,36 @@ public sealed class LoaderB3dTests(ITestOutputHelper output) : IDisposable
     [Fact]
     public void Static_tree_and_bend_files_load_as_on_Blitz3D()
     {
-        var loose = B3dProbe.Compare(B3dProbe.Expected("b3d-probe.txt"), B3dProbe.All(_world, CopyFiles()));
+        // One documented difference (docs/blitz-differences.md, depth limits): real Blitz3D loads deep1024.b3d
+        // ("deep1024 1", then a line for its last node); here 256 levels are the most, so it is refused.
+        var expected = B3dProbe.Expected("b3d-probe.txt").ToList();
+        var deep = expected.IndexOf("deep1024 1");
+        Assert.StartsWith(" last 1 1024.0", expected[deep + 1]);
+        expected.RemoveAt(deep + 1);
+        expected[deep] = "deep1024 0";
+        var loose = B3dProbe.Compare([.. expected], B3dProbe.All(_world, CopyFiles()));
         foreach (var l in loose) output.WriteLine(l);
         Assert.Equal(KnownLoose, loose);
     }
 
     // ---------------------------------------------------------------- brushes and textures
+
+    [Fact]
+    public void An_animation_only_read_looks_for_no_texture_file()
+    {
+        // LoadAnimSeq reads with the animation-only hint, takes the keys and frees the tree: the textures the file
+        // names are not looked for or decoded (static.b3d names tex_a.bmp and tex_b.bmp, both beside it); the TEXS
+        // chunk is still read, so brushes naming its textures are valid.
+        var path = Path.Combine(CopyFiles(), "static.b3d");
+        var tree = ModelLoader.Read(_world, path, LoadHints.AnimationOnly)!;
+        Assert.Equal(0, _world.Textures.ActiveCount);
+        Assert.Equal("static", tree.Name);
+        tree.Free();
+        var loaded = ModelLoader.Read(_world, path, LoadHints.None)!;
+        Assert.True(_world.Textures.ActiveCount > 0);   // an ordinary read does load them
+        loaded.Free();
+        Assert.Equal(0, _world.Textures.ActiveCount);
+    }
 
     [Fact]
     public void Textures_take_the_file_settings_as_Blitz3D_stores_them()
@@ -255,6 +279,7 @@ public sealed class LoaderB3dTests(ITestOutputHelper output) : IDisposable
         var path = Path.Combine(_temp, "direct.b3d");
         var context = new ModelReadContext(_world, path, data, new BTransform(), hints, null);
         var model = new LoaderB3d().Read(context);
+        context.ReleaseTextures();
         if (model is null) Assert.Empty(_world.Entities);
         return model;
     }
@@ -331,7 +356,7 @@ public sealed class LoaderB3dTests(ITestOutputHelper output) : IDisposable
         yield return Case("string running to the end of the file",
             () => new B3dWriter().File().Begin("NODE").Raw((byte)'a', (byte)'b').End().End().ToArray());
         yield return Case("100,000 nested nodes", () => B3dFiles.Deep(100_000));
-        yield return Case("1025 nested nodes", () => B3dFiles.Deep(LoaderB3d.MaxDepth + 1));
+        yield return Case("257 nested nodes", () => B3dFiles.Deep(LoaderB3d.MaxDepth + 1));
     }
 
     [Theory]
@@ -362,7 +387,7 @@ public sealed class LoaderB3dTests(ITestOutputHelper output) : IDisposable
         var m = ReadDirect(short_)!;
         Assert.Equal(7, LoadedAnimation.Of(m)!.Length);
         m.Free();
-        // the deepest nesting allowed (real Blitz3D loads it too: b3d-probe.txt)
+        // the deepest nesting allowed (real Blitz3D loads deeper: 1024 levels in b3d-probe.txt)
         var deep = ReadDirect(B3dFiles.Deep(LoaderB3d.MaxDepth))!;
         Assert.Equal(LoaderB3d.MaxDepth, deep.SelfAndDescendants().Count());
         deep.Free();

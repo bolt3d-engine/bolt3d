@@ -21,8 +21,9 @@ namespace Bolt.Scene.Animation;
 /// the model itself (Blitz3D would use a dangling pointer).</para>
 /// <para><b>Weights.</b> <see cref="WeightsOf"/>: a vertex with no bone follows bone 0, a vertex with one bone follows
 /// it unweighted, more are weighted as loaded. Vertices beyond the loaded ones (added later, or in a surface added later)
-/// follow bone 0, as a new surface.cpp vertex has no bones. The weights stay with the vertex index: edits that move
-/// vertices between indices (clearing and refilling a surface) keep the loaded weights at those indices.</para>
+/// follow bone 0, as a new surface.cpp vertex has no bones. The loaded weights go by vertex index and last until the
+/// surface's vertices are cleared (<see cref="Surface.Clear"/> with vertices; <see cref="Surface.BonedVertices"/>):
+/// the vertices it is refilled with have no bones and follow bone 0. Clearing only the triangles keeps them.</para>
 /// <para><b>Too many bones.</b> A draw takes at most <see cref="Mesh.MaxBones"/> (128) matrices, fewer on a device
 /// with few vertex uniforms (<see cref="Mesh.MaxBonesOnThisDevice"/>). A surface whose vertices use a bone beyond that
 /// is drawn unskinned: its vertices as stored, placed by the model's matrix, like a model without bones. Other surfaces

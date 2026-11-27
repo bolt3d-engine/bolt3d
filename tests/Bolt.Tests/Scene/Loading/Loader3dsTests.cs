@@ -72,6 +72,30 @@ public sealed class Loader3dsTests : IDisposable
         failures.AssertNone();
     }
 
+    [XSamplesFact]
+    public void Every_3ds_file_of_the_samples_and_the_3d_examples_loads()
+    {
+        // No real file depends on a list being read past its chunk (refused here: see Loader3ds): every .3ds of the
+        // Blitz3D samples and of the 3d_examples media loads both ways, with no exception inside the loader.
+        using var failures = new LoaderFailures();
+        var roots = new[] { XCorpus.SamplesRoot, XCorpus.MediaRoot }.Where(r => r is not null).Select(r => r!);
+        var files = roots.SelectMany(r => Directory.EnumerateFiles(r, "*.3ds", SearchOption.AllDirectories)).ToList();
+        Assert.True(files.Count >= 5, $"{files.Count} files");
+        var n = 0;
+        foreach (var file in files)
+        {
+            var copy = Write($"all{n++}.3ds", File.ReadAllBytes(file));
+            var mesh = ModelLoader.Load(_world, copy);
+            Assert.True(mesh is not null, $"LoadMesh refused {file}");
+            mesh.Free();
+            var tree = ModelLoader.LoadAnimated(_world, copy);
+            Assert.True(tree is not null, $"LoadAnimMesh refused {file}");
+            tree.Free();
+        }
+        _output.WriteLine($"{files.Count} .3ds files loaded");
+        failures.AssertNone();
+    }
+
     [Media3dsFact]
     public void The_oil_drum_of_the_3d_examples_loads_as_on_Blitz3D()
     {
@@ -261,6 +285,8 @@ public sealed class Loader3dsTests : IDisposable
         { "a face before any vertex", File3ds(Chunk3ds.Scene(Chunk3ds.Object("T", Faces([0, 1, 2])))) },
         { "a face-material entry beyond the faces", File3ds(Chunk3ds.Scene(Chunk3ds.Object("T", Vertices(0, 0, 0, 1, 0, 0, 0, 1, 0), Faces([0, 1, 2], FaceMaterial("M", 1)))))},
         { "a mapping list longer than the vertices", File3ds(Chunk3ds.Scene(Chunk3ds.Object("T", Vertices(0, 0, 0), Mapping(0, 0, 1, 1)))) },
+        { "a mapping list past its chunk", File3ds(Chunk3ds.Scene(Chunk3ds.Object("T", Vertices(0, 0, 0, 1, 0, 0, 0, 1, 0), C(0x4140, U16(2), F(0, 0)), Faces([0, 1, 2])))) },
+        { "a face-material list past its chunk", File3ds(Chunk3ds.Scene(Chunk3ds.Object("T", Vertices(0, 0, 0, 1, 0, 0, 0, 1, 0), Faces([0, 1, 2], C(0x4130, S("M"), U16(1)), FaceMaterial("N", 0))))) },
         { "an unterminated object name", Cat(U16(0x4D4D), I32(6 + 6 + 3), U16(0x3D3D), I32(6 + 3), [(byte)'a', (byte)'b', (byte)'c']) },
     };
 
@@ -284,15 +310,46 @@ public sealed class Loader3dsTests : IDisposable
     }
 
     [Fact]
-    public void A_list_running_past_its_chunk_but_inside_the_file_reads_on_as_loader_3ds_does()
+    public void A_key_running_past_its_track_chunk_is_refused_when_keys_are_read()
+    {
+        // One key claimed in a track chunk holding none; the two pivot chunks after it (36 bytes) would be read as it.
+        using var failures = new LoaderFailures();
+        var path = Write("key.3ds", File3ds(Chunk3ds.Scene(Triangle()),
+            KeyFramer(10, Node(0, "T", 65535, C(Chunk3ds.Position, U16(0), new byte[8], I32(1)), Pivot(0, 0, 0), Pivot(0, 0, 0)))));
+        Assert.NotNull(ModelLoader.Load(_world, path));
+        Assert.Null(ModelLoader.LoadAnimated(_world, path));
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_list_running_past_its_chunk_is_refused_though_inside_the_file()
     {
         // The C++ reads the vertex list from the stream whatever the chunk's length, then seeks to the chunk's end:
-        // a count of 4 in a chunk holding 3 takes the next 12 bytes (here the face list's header and first corners)
-        // as the fourth vertex. Not out of bounds: the load works.
+        // a count of 4 in a chunk holding 3 would take the next 12 bytes (the face list's header and first corners)
+        // as the fourth vertex. Here a list that does not fit its chunk breaks the file: read on, every small chunk
+        // could add 65,535 vertices or keys out of whatever follows it.
+        AssertRefused(File3ds(Chunk3ds.Scene(Chunk3ds.Object("T", C(0x4110, U16(4), F(0, 0, 0, 1, 0, 0, 0, 1, 0)), Faces([0, 1, 2])))));
+    }
+
+    [Fact]
+    public void Many_small_chunks_each_claiming_a_full_list_are_refused_without_reading_the_lists()
+    {
+        // 20 vertex-list chunks of 8 bytes each claiming 65,535 vertices, with 800 KB of file after them to read
+        // from (an unknown chunk): read on past their chunks they would add 1.3 million vertices. The same with
+        // 20-byte track chunks each claiming 65,535 keys.
         using var failures = new LoaderFailures();
-        var vertices = C(0x4110, U16(4), F(0, 0, 0, 1, 0, 0, 0, 1, 0));
-        var m = ModelLoader.Load(_world, Write("long.3ds", File3ds(Chunk3ds.Scene(Chunk3ds.Object("T", vertices, Faces([0, 1, 2]))))))!;
-        Assert.Equal(3, m.Surfaces[0].VertexCount);
+        var filler = C(0x7777, new byte[800_000]);
+        var lists = Enumerable.Range(0, 20).Select(_ => C(0x4110, U16(65535))).ToArray();
+        var tracks = Enumerable.Range(0, 20).Select(_ => C(Chunk3ds.Position, U16(0), new byte[8], I32(65535))).ToArray();
+        var vertices = Write("lists.3ds", File3ds(Chunk3ds.Scene(Chunk3ds.Object("T", Cat(lists), filler))));
+        var keys = Write("tracks.3ds", File3ds(Chunk3ds.Scene(Triangle()), KeyFramer(10, Node(0, "T", 65535, Cat(tracks), filler))));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Null(ModelLoader.Load(_world, vertices));
+        Assert.Null(ModelLoader.LoadAnimated(_world, vertices));
+        Assert.Null(ModelLoader.LoadAnimated(_world, keys));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(allocated < 8 << 20, $"{allocated} bytes");   // the three reads of the file itself are 2.4 MB
+        Assert.Empty(_world.Entities);
         failures.AssertNone();
     }
 

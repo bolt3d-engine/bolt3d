@@ -97,8 +97,15 @@ public sealed class World3DLoadingTests : IDisposable
     public void The_b3d_files_load_and_pose_as_on_Blitz3D()
     {
         Recordings.CopyFolder(Recordings.Loading("b3d"), _temp.Path);
+        // One documented difference (docs/blitz-differences.md, depth limits): real Blitz3D loads deep1024.b3d
+        // ("deep1024 1", then a line for its last node); Bolt reads 256 levels at most and returns 0.
+        var expected = Recordings.Expected(Recordings.Loading("b3d-probe.txt")).ToList();
+        var deep = expected.IndexOf("deep1024 1");
+        Assert.StartsWith(" last 1 1024.0", expected[deep + 1]);
+        expected.RemoveAt(deep + 1);
+        expected[deep] = "deep1024 0";
         Recordings.Check(Recordings.Program(Recordings.Loading("b3d-probe.bb")), _temp.Path,
-            Recordings.Expected(Recordings.Loading("b3d-probe.txt")), "b3d-probe.txt", KnownLoose("b3d-probe.txt"));
+            [.. expected], "b3d-probe.txt", KnownLoose("b3d-probe.txt"));
     }
 
     /// <summary>The values each recording matches only loosely (x87 last digits), as "line N: blitz -> bolt", listed in

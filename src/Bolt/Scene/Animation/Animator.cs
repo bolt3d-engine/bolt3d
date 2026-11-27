@@ -144,22 +144,20 @@ internal sealed class Animator
     /// of the first entity there with the same name (exact comparison), or none.</summary>
     public void AddSeqs(Animator source)
     {
+        // animator.cpp searches the source's entities by name for every entity and sequence; the first of each name
+        // is found once here.
+        var firstOfName = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var j = 0; j < source._objs.Count; ++j)
+            if (Live(source._objs[j])) firstOfName.TryAdd(source._objs[j]!.Name, j);
+        var from = new int[_objs.Count];
+        for (var k = 0; k < _objs.Count; ++k)
+            from[k] = Live(_objs[k]) && firstOfName.TryGetValue(_objs[k]!.Name, out var j) ? j : -1;
+
         for (var n = 0; n < source._seqs.Count; ++n)
         {
             _seqs.Add(source._seqs[n]);
             for (var k = 0; k < _objs.Count; ++k)
-            {
-                int j;
-                var name = Live(_objs[k]) ? _objs[k]!.Name : null;
-                for (j = 0; j < source._objs.Count; ++j)
-                    if (name is not null && Live(source._objs[j]) && source._objs[j]!.Name == name) break;
-                if (j == source._objs.Count)
-                {
-                    _anims[k].Keys.Add(new AnimationKeys());
-                    continue;
-                }
-                _anims[k].Keys.Add(source._anims[j].Keys[n]);
-            }
+                _anims[k].Keys.Add(from[k] < 0 ? new AnimationKeys() : source._anims[from[k]].Keys[n]);
         }
     }
 
@@ -260,7 +258,7 @@ internal sealed class Animator
     /// frames.</summary>
     public void Animate(int mode, float speed, int seq, float trans)
     {
-        if (mode == 0 && IsZeroX87(speed)) { _mode = 0; return; }
+        if (mode == 0 && BGeom.IsZeroX87(speed)) { _mode = 0; return; }   // measured: Animate e,1,NaN stops at once
 
         if (seq < 0 || seq >= _seqs.Count) return;
 
@@ -273,7 +271,7 @@ internal sealed class Animator
         if (LessOrEqualX87(trans, 0))
         {
             UpdateAnim();
-            if (IsZeroX87(_speed)) _mode = 0;
+            if (BGeom.IsZeroX87(_speed)) _mode = 0;
             return;
         }
 
@@ -298,7 +296,7 @@ internal sealed class Animator
                 return;
             }
             _mode &= 0x7fff;
-            if (_mode == 0 || IsZeroX87(_speed))
+            if (_mode == 0 || BGeom.IsZeroX87(_speed))   // measured: a transition with a NaN speed stops when it ends
             {
                 UpdateAnim();
                 _mode = 0;
@@ -328,10 +326,6 @@ internal sealed class Animator
 
         UpdateAnim();
     }
-
-    /// <summary>C++ <c>!x</c> on a float as the Blitz3D 1.98 binary evaluates it on the x87: true for 0 and for NaN
-    /// (measured: <c>Animate e,1,NaN</c> stops at once; a transition with a NaN speed stops when it ends).</summary>
-    static bool IsZeroX87(float x) => !(x < 0 || x > 0);
 
     /// <summary>C++ <c>a &lt;= b</c> as the Blitz3D 1.98 binary evaluates it: true when either side is NaN (measured:
     /// <c>Animate e,1,1,0,NaN</c> poses at once, as with no transition).</summary>

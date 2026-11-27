@@ -19,7 +19,9 @@ namespace Bolt.Scene.Loading;
 /// coordinates, vertex colours and normals are used only when their count equals the vertex count; normals
 /// normalized after the loader matrix's cofactor; colours as <c>0xff000000 | int(r*255) &lt;&lt; 16 | ...</c>
 /// (alpha ignored). Without normals the frame's whole mesh gets smooth normals (Blitz3D's <c>updateNormals</c> on the
-/// model, so a second mesh without normals recomputes the first's).</para>
+/// model, so a second mesh without normals recomputes the first's, and the normals given by any mesh before it).
+/// loader_x.cpp does that after every mesh without normals; here it is done once per model, after its last such
+/// mesh, which gives the same normals without the work growing with the square of the number of meshes.</para>
 /// <para>Materials (<c>parseMaterial</c>): the face colour as the brush colour, its alpha when not 0; a
 /// TextureFilename loads that texture with flags 0 (see <see cref="ModelReadContext.LoadTexture"/>) into layer 0 and
 /// makes the colour white. Power, specular and emissive colours are ignored.</para>
@@ -88,11 +90,12 @@ internal sealed class XLoader : IModelFormat
         public Model? File(XFile file)
         {
             var root = _context.CreateModel();
+            var lastWithoutNormals = _animOnly ? null : LastWithoutNormals(file.Objects);
             foreach (var o in file.Objects)
             {
                 if (o.TemplateGuid == MeshGuid)
                 {
-                    if (!_animOnly && !Mesh(o, root)) return null;
+                    if (!_animOnly && !Mesh(o, root, ReferenceEquals(o, lastWithoutNormals))) return null;
                 }
                 else if (o.TemplateGuid == FrameGuid)
                 {
@@ -113,6 +116,27 @@ internal sealed class XLoader : IModelFormat
 
         static IEnumerable<XObject> DataChildren(XObject o) => o.Children.Where(c => !c.IsReference);
 
+        /// <summary>Whether a Mesh has normals <see cref="Mesh"/> uses: a MeshNormals with one normal per vertex.</summary>
+        static bool HasNormals(XObject mesh)
+        {
+            var numVerts = mesh["vertices"].Items.Count;
+            foreach (var c in DataChildren(mesh))
+                if (c.TemplateGuid == MeshNormalsGuid && c["normals"].Items.Count == numVerts)
+                    return true;
+            return false;
+        }
+
+        /// <summary>The last Mesh among <paramref name="objects"/> (the meshes of one model) without normals: the one
+        /// after which the model's normals are computed (see the class remarks). Null when every mesh has normals.</summary>
+        static XObject? LastWithoutNormals(IEnumerable<XObject> objects)
+        {
+            XObject? last = null;
+            foreach (var o in objects)
+                if (o.TemplateGuid == MeshGuid && !HasNormals(o))
+                    last = o;
+            return last;
+        }
+
         /// <summary><c>parseFrame</c>: false when a mesh in it is broken.</summary>
         bool Frame(XObject o, Model parent)
         {
@@ -121,6 +145,7 @@ internal sealed class XLoader : IModelFormat
                 return true;   // GetName failed: unnamed, nothing read
             e.Name = o.Name;
             _frames[o.Name] = e;
+            var lastWithoutNormals = _animOnly ? null : LastWithoutNormals(DataChildren(o));
             foreach (var c in DataChildren(o))
             {
                 if (c.TemplateGuid == FrameTransformMatrixGuid)
@@ -136,7 +161,7 @@ internal sealed class XLoader : IModelFormat
                 }
                 else if (c.TemplateGuid == MeshGuid)
                 {
-                    if (!_animOnly && !Mesh(c, e)) return false;
+                    if (!_animOnly && !Mesh(c, e, ReferenceEquals(c, lastWithoutNormals))) return false;
                 }
                 else if (c.TemplateGuid == FrameGuid)
                 {
@@ -146,8 +171,9 @@ internal sealed class XLoader : IModelFormat
             return true;
         }
 
-        /// <summary><c>parseMesh</c>: false when the mesh names a vertex or material that does not exist.</summary>
-        bool Mesh(XObject o, Model mesh)
+        /// <summary><c>parseMesh</c>: false when the mesh names a vertex or material that does not exist.
+        /// <paramref name="updateNormals"/>: this is the model's last mesh without normals (<see cref="LastWithoutNormals"/>).</summary>
+        bool Mesh(XObject o, Model mesh, bool updateNormals)
         {
             var vertices = o["vertices"].Items;
             var numVerts = vertices.Count;
@@ -161,7 +187,6 @@ internal sealed class XLoader : IModelFormat
             var faces = o["faces"].Items;
             var materialOf = new int[faces.Count];
             var materials = new List<Brush>();
-            var normals = false;
             try
             {
                 foreach (var c in DataChildren(o))
@@ -208,7 +233,6 @@ internal sealed class XLoader : IModelFormat
                             var n = new BVector(list[k]["x"].AsFloat(), list[k]["y"].AsFloat(), list[k]["z"].AsFloat());
                             _builder.Vertex(k).Normal = (co * n).Normalized();
                         }
-                        normals = true;
                     }
                 }
                 if (materials.Count == 0) materials.Add(new Brush());
@@ -232,7 +256,7 @@ internal sealed class XLoader : IModelFormat
             {
                 foreach (var b in materials) b.Free();
             }
-            if (!normals) MeshOps.UpdateNormals(mesh);
+            if (updateNormals) MeshOps.UpdateNormals(mesh);
             return true;
         }
 

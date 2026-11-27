@@ -27,6 +27,52 @@ public sealed class AnimatorTests : IDisposable
         try { Directory.Delete(_temp, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
+    /// <summary>A tree for <see cref="Animator.AddSeqs"/>: a root with children named <paramref name="names"/>, each
+    /// with one position key at frame 0 holding x = its index + 1, in one sequence of 10 frames.</summary>
+    Entity Keyed(params string[] names)
+    {
+        var root = _world.CreatePivot();
+        for (var i = 0; i < names.Length; i++)
+        {
+            var child = _world.CreatePivot(root);
+            child.Name = names[i];
+            child.SetPosition(i + 1, 0, 0);
+            child.SetAnimKey(0);
+        }
+        root.AddAnimSeq(10);
+        return root;
+    }
+
+    [Fact]
+    public void AddSeqs_takes_the_keys_of_the_first_live_entity_of_each_name()
+    {
+        // animator.cpp addSeqs: per entity, the first entity of the source with exactly the same name; none: no keys.
+        // A freed source entity is skipped (see Animator).
+        var source = Keyed("a", "b", "a", "B", "c", "c");
+        source.Children[4].Free();   // the first "c": the second (x = 6) is now the first live one
+        var target = Keyed("a", "B", "b", "c", "none");
+        target.Animator!.AddSeqs(source.Animator!);
+        Assert.Equal(2, target.AnimSeqCount);
+        target.SetAnimTime(0, 1);
+        Assert.Equal([1f, 4f, 2f, 6f, 5f], target.Children.Select(c => c.GetPosition().X));   // "none" keeps its place
+    }
+
+    [Fact]
+    public void AddSeqs_over_many_entities_is_quick()
+    {
+        // 30,000 entities each way, all names different: found through one table of names, not by comparing every
+        // name with every name (900 million comparisons per sequence).
+        var names = Enumerable.Range(0, 30_000).Select(i => "n" + i).ToArray();
+        var source = Keyed(names);
+        Array.Reverse(names);
+        var target = Keyed(names);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        target.Animator!.AddSeqs(source.Animator!);
+        Assert.True(watch.ElapsedMilliseconds < 1000, $"{watch.ElapsedMilliseconds} ms");
+        target.SetAnimTime(0, 1);
+        Assert.Equal(30_000f, target.Children[0].GetPosition().X);
+    }
+
     // ---------------------------------------------------------------- Oracle/anim-modes.bb
 
     [Fact]
