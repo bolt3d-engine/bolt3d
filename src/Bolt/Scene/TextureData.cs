@@ -63,8 +63,23 @@ internal sealed class TextureFrames(int width, int height, Texture?[] frames)
 {
     int _references = 1;
 
+    /// <summary>The frames of a cube-map texture (faces <paramref name="cube"/>.Size square); they have no 2D
+    /// frames (<see cref="Get"/> gives null).</summary>
+    public TextureFrames(CubeFrames cube) : this(cube.Size, cube.Size, new Texture?[cube.Count]) => Cube = cube;
+
     public int Width { get; } = width;
     public int Height { get; } = height;
+
+    /// <summary>The cube frames of a cube-map texture; null for a 2D one.</summary>
+    public CubeFrames? Cube { get; }
+
+    /// <summary>gxcanvas.cpp <c>setCubeFace</c>: the face frame 0's buffer addresses (Blitz3D keeps it on the canvas,
+    /// so textures sharing these frames share it), as given; <see cref="CubeFace.Forward"/> at first.</summary>
+    public CubeFace SelectedFace { get; set; } = CubeFace.Forward;
+
+    /// <summary>gxcanvas.cpp <c>setCubeMode</c>: frame 0's cube mode as given; <see cref="Bolt.CubeMode.Reflection"/>
+    /// at first.</summary>
+    public CubeMode CubeMode { get; set; } = CubeMode.Reflection;
 
     /// <summary>Called once when the last user goes, before the frames are disposed (the loader forgets them).</summary>
     public Action<TextureFrames>? OnReleased { get; set; }
@@ -87,7 +102,7 @@ internal sealed class TextureFrames(int width, int height, Texture?[] frames)
     public void Release()
     {
         if (_references == 0 || --_references > 0) return;
-        Cleanup.All(() => OnReleased?.Invoke(this), () => Cleanup.ForEach(frames, t => t?.Dispose()));
+        Cleanup.All(() => OnReleased?.Invoke(this), () => Cleanup.ForEach(frames, t => t?.Dispose()), () => Cube?.Dispose());
     }
 }
 

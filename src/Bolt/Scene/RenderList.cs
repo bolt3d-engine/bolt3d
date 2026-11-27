@@ -238,8 +238,39 @@ internal sealed class RenderListBuilder
 
     RenderList Build(World world)
     {
+        var (lights, cameras, ordered, unordered) = Classify(world, hide: null);
+        var passes = new List<CameraPass>(cameras.Count);
+        foreach (var camera in cameras)
+            passes.Add(RenderCamera(camera, _collector.RenderTform(camera), reflected: false, ordered, unordered));
+        return new RenderList(passes, lights);
+    }
+
+    /// <summary>The passes of <paramref name="camera"/> seen from each of <paramref name="views"/> in turn (the faces
+    /// of <see cref="World.RenderCubeMap(Frame, WorldTexture, Vector3, Entity?)"/>), at the current state (tween 1),
+    /// leaving out <paramref name="hide"/> and its descendants; the world's own cameras are not drawn.</summary>
+    public static RenderList BuildViews(World world, CameraEntity camera, ReadOnlySpan<BTransform> views, Entity? hide)
+    {
+        var b = new RenderListBuilder(1);
+        var (lights, _, ordered, unordered) = b.Classify(world, hide);
+        var passes = new List<CameraPass>(views.Length);
+        foreach (var view in views)
+            passes.Add(b.RenderCamera(camera, view, reflected: false, ordered, unordered));
+        return new RenderList(passes, lights);
+    }
+
+    /// <summary>The visible entities by kind: lights, drawing cameras (in order), and the entities that may draw this
+    /// render (<see cref="Entity.PrepareRender"/>), ordered (sorted) and unordered; <paramref name="hide"/> and its
+    /// descendants are left out.</summary>
+    (List<LightItem> Lights, List<CameraEntity> Cameras, List<Entity> Ordered, List<Entity> Unordered) Classify(
+        World world, Entity? hide)
+    {
         var visible = new List<Entity>();
         foreach (var root in world.Roots) root.CollectVisible(visible);
+        if (hide is not null)
+        {
+            var left = hide.SelfAndDescendants().ToHashSet();
+            visible.RemoveAll(left.Contains);
+        }
 
         var lights = new List<LightItem>();
         var cameras = new List<CameraEntity>();
@@ -265,11 +296,7 @@ internal sealed class RenderListBuilder
         // priority queues on getOrder(), highest first; equal orders in creation order (spec)
         cameras.Sort(ByOrderThenCreation);
         ordered.Sort(ByOrderThenCreation);
-
-        var passes = new List<CameraPass>(cameras.Count);
-        foreach (var camera in cameras)
-            passes.Add(RenderCamera(camera, _collector.RenderTform(camera), reflected: false, ordered, unordered));
-        return new RenderList(passes, lights);
+        return (lights, cameras, ordered, unordered);
     }
 
     static int ByOrderThenCreation(Entity a, Entity b)
