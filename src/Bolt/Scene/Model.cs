@@ -64,6 +64,10 @@ public class Model : Entity
     /// MD2 models also answer null). <see cref="CameraEntity.IsInView"/> uses the mesh box only for mesh models.</summary>
     internal virtual bool IsMeshModel => true;
 
+    /// <summary>Whether this is a mesh model (<see cref="IsMeshModel"/>): its <see cref="Surfaces"/> are what it draws
+    /// and mesh operations apply to it. False for sprites, planes and the copy of a terrain.</summary>
+    public bool IsMesh => IsMeshModel;
+
     /// <summary>The shared mesh (for mesh operations and drawing).</summary>
     internal MeshData Mesh
     {

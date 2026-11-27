@@ -414,6 +414,9 @@ internal sealed class TerrainCopy : Model
     }
 
     private protected override Entity Clone() => new TerrainCopy(this);
+
+    /// <summary>Not a mesh: Blitz3D's copy is a plain object.</summary>
+    internal override bool IsMeshModel => false;
 }
 
 /// <summary>The sweep of a sphere along a line against one triangle (collision.cpp
