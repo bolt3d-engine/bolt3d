@@ -324,6 +324,49 @@ public sealed class Md2ModelTests : IDisposable
         }
     }
 
+    /// <summary>NaN as the Blitz3D 1.98 binary compares it on the x87 (<c>!anim_speed</c> and <c>anim_time&lt;anim_first</c>
+    /// are true for NaN). Values confirmed on Blitz3D 1.98 with dragon.md2 (frames 10..20 there; probe
+    /// <c>World3DLoading/md2-probe.bb</c> of Bolt.Blitz.SmokeTests): a NaN speed stops at once at the start (the first
+    /// frame, the last for ping-pong and one-shot); a NaN elapsed time ends a one-shot or other mode at the first frame and
+    /// leaves loop and ping-pong at NaN, animating; a NaN transition is no transition.</summary>
+    [Fact]
+    public void Nan_speeds_and_times_compare_as_on_Blitz3D()
+    {
+        using var w = new World();
+        var m = w.LoadMd2(Write(new Md2Builder { Frames = [.. Enumerable.Repeat(new Md2Builder().Frames[0], 30)] }))!;
+        string State() => $"{F(m.Md2AnimTime)} {(m.Md2Animating ? 1 : 0)}";
+
+        m.AnimateMd2(1, float.NaN, 0, 20);
+        Assert.Equal("0 0", State());
+        w.Update(1);
+        Assert.Equal("0 0", State());
+        Assert.Equal((0, 0, 0f), m.DrawnFrames);
+        m.AnimateMd2(3, float.NaN, 0, 20);
+        Assert.Equal("20 0", State());
+        m.AnimateMd2(2, float.NaN, 10, 20);
+        w.Update(1);
+        Assert.Equal("20 0", State());
+
+        foreach (var (mode, speed) in new[] { (3, 1f), (3, -1f), (5, 1f) })
+        {
+            m.AnimateMd2(mode, speed, 10, 20);
+            w.Update(float.NaN);
+            Assert.Equal("10 0", State());
+        }
+        foreach (var mode in new[] { 1, 2 })
+        {
+            m.AnimateMd2(mode, 1, 10, 20);
+            w.Update(float.NaN);
+            Assert.Equal("NaN 1", State());
+            w.Update(1);
+            Assert.Equal("NaN 1", State());
+        }
+
+        m.AnimateMd2(1, 0, 5, 10, float.NaN);
+        Assert.Equal("5 0", State());
+        Assert.False(m.InTransition);
+    }
+
     /// <summary>md2model.cpp render: one item drawing the model's frames with its render matrix and its brush, culled
     /// by the box around all frames.</summary>
     [Fact]

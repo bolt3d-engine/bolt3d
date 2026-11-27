@@ -93,7 +93,9 @@ public sealed class Md2Model : Model, IDrawSource
     /// <paramref name="speed"/> frames per unit of <see cref="World.Update"/>'s elapsed time (negative plays backwards,
     /// starting at the last frame unless looping). With speed 0 or one frame the model shows the first frame and does
     /// not animate. A <paramref name="transition"/> above 0 first blends from the pose being drawn to the new start
-    /// over that many updates (whatever their elapsed time), counting as animating.
+    /// over that many updates (whatever their elapsed time), counting as animating. NaN compares as on Blitz3D's x87: a
+    /// NaN speed counts as 0 (the model stops at its start), and a NaN time (from a NaN elapsed time) ends a one-shot at
+    /// the first frame while loop and ping-pong stay at NaN, animating.
     /// </summary>
     public void AnimateMd2(int mode = 1, float speed = 1, int firstFrame = 0, int lastFrame = 9999, float transition = 0)
     {
@@ -138,7 +140,7 @@ public sealed class Md2Model : Model, IDrawSource
         _animTime = ((mode & 0x7fff) == ModeLoop || _animSpeed >= 0) ? _animFirst : _animLast;
         _animMode = mode;
 
-        if (_animSpeed == 0 || _animLen == 0)
+        if (IsZeroX87(_animSpeed) || _animLen == 0)
         {
             _renderA = _renderB = (int)_animTime;
             _renderT = 0;
@@ -183,7 +185,7 @@ public sealed class Md2Model : Model, IDrawSource
             if (_animMode == 0) return;
         }
         _animTime = _animTime + _animSpeed * elapsed;
-        if (_animTime < _animFirst)
+        if (BGeom.LessX87(_animTime, _animFirst))   // measured: a NaN time ends a one-shot at the first frame
         {
             switch (_animMode)
             {
@@ -222,6 +224,10 @@ public sealed class Md2Model : Model, IDrawSource
         if (_animMode == ModeLoop && _renderB == _animLast) _renderB = _animFirst;
         _renderT = _animTime - _renderA;
     }
+
+    /// <summary>C++ <c>!x</c> on a float as the Blitz3D 1.98 binary evaluates it on the x87: true for 0 and for NaN
+    /// (measured: <c>AnimateMD2 m,1,NaN</c> stops at once at the first frame).</summary>
+    static bool IsZeroX87(float x) => !(x < 0 || x > 0);
 
     // ------------------------------------------------------------------ drawing (md2model.cpp render, md2rep.cpp)
 
