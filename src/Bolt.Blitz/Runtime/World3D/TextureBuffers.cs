@@ -7,11 +7,16 @@ namespace Bolt.Blitz;
 /// and the pixel commands read it. Textures loaded from one file share frames, so they share the buffer too (the same
 /// handle, as Blitz3D's gxCanvas).
 ///
-/// What a program draws reaches the 3D picture at the next RenderWorld (<see cref="Sync"/>): each buffer whose surface
-/// <see cref="BlitzSurface.Version"/> moved since writes its pixels into the frame (<see cref="WorldTexture.SetPixels"/>,
-/// which keeps alpha only for a texture with an alpha channel; the engine remakes the mipmaps). Nothing is converted:
-/// 2D drawing writes opaque pixels, also black ones into a masked texture, and WritePixel keeps the alpha it is given,
-/// as real Blitz3D 1.98 shows.
+/// A cube map's frame has six faces (one 2D surface each, made when the face is first addressed) behind one buffer
+/// handle: frame 0's buffer addresses the face SetCubeFace selects (<see cref="SelectFace"/> points the buffer's canvas at
+/// that face's surface, keeping its origin and viewport, as gxCanvas::setCubeFace changes only the canvas's surface; the
+/// handle stays the same, which real Blitz3D 1.98 shows), the other frames' buffers the forward face.
+///
+/// What a program draws reaches the 3D picture at the next RenderWorld (<see cref="Sync"/>): each surface whose
+/// <see cref="BlitzSurface.Version"/> moved since writes its pixels into its frame (<see cref="WorldTexture.SetPixels"/>)
+/// or face (<see cref="WorldTexture.SetFacePixels"/>), which keep alpha only for a texture with an alpha channel; the
+/// engine remakes the mipmaps. Nothing is converted: 2D drawing writes opaque pixels, also black ones into a masked
+/// texture, and WritePixel keeps the alpha it is given, as real Blitz3D 1.98 shows.
 ///
 /// A buffer lives as long as its frame: when the last texture using the frame is freed (FreeTexture, and the brushes
 /// and entities holding it), the buffer handle raises "Buffer does not exist", and the next RenderWorld or TextureBuffer
@@ -19,19 +24,31 @@ namespace Bolt.Blitz;
 /// EndGraphics and the end of the run free every buffer.</summary>
 internal sealed class TextureBuffers
 {
-    sealed class Entry(WorldTexture texture, int frame, Texture gpu, BlitzCanvas canvas, int handle)
+    sealed class Entry(WorldTexture texture, int frame, GraphicsResource pixels, BlitzCanvas canvas, int handle, int surfaces)
     {
         public WorldTexture Texture { get; } = texture;
         public int Frame { get; } = frame;
-        public Texture Gpu { get; } = gpu;
+
+        /// <summary>The engine frame (a <see cref="Bolt.Texture"/>, or a <see cref="CubeTexture"/> for a cube map) whose
+        /// pixels the buffer shows: the key of the buffer, and gone when the frames are.</summary>
+        public GraphicsResource Pixels { get; } = pixels;
+
         public BlitzCanvas Canvas { get; } = canvas;
         public int Handle { get; } = handle;
-        public int SyncedVersion { get; set; } = canvas.Surface.Version;
+
+        /// <summary>The surfaces: one for a 2D frame or a cube map's frame other than 0, one per face (index = face, made
+        /// on first use) for frame 0 of a cube map.</summary>
+        public BlitzSurface?[] Surfaces { get; } = new BlitzSurface?[surfaces];
+
+        public int[] SyncedVersions { get; } = new int[surfaces];
+
+        /// <summary>The face surface <paramref name="k"/> holds.</summary>
+        public CubeFace FaceOf(int k) => Surfaces.Length == 6 ? (CubeFace)k : CubeFace.Forward;
     }
 
     BlitzRuntime? runtime;
     bool listening;
-    readonly Dictionary<Texture, Entry> entries = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<GraphicsResource, Entry> entries = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The run's texture buffers.</summary>
     internal static TextureBuffers Of(BlitzRuntime runtime)
@@ -55,8 +72,8 @@ internal sealed class TextureBuffers
         if ((texture.Flags & colour) == 0 && (texture.Flags & TextureFlags.Alpha) != 0)
             return 0;
         DropGone();
-        var gpu = texture.GetFrame(frame) ?? throw new InvalidOperationException("A texture made with a window has engine frames.");
-        if (entries.TryGetValue(gpu, out var known))
+        var pixels = EngineFrame(texture, frame);
+        if (entries.TryGetValue(pixels, out var known))
             return known.Handle;
         var graphics = Graphics;
         if (!listening)
@@ -64,33 +81,70 @@ internal sealed class TextureBuffers
             graphics.DisplayClosing += Close;
             listening = true;
         }
-        var surface = new BlitzSurface(texture.Width, texture.Height, texture.GetPixels(frame), graphics.FlushDrawing);
-        var canvas = new BlitzCanvas(surface, ownsSurface: true) { KeepsAlpha = texture.HasAlphaChannel, Alive = () => !gpu.IsDisposed };
+        var faces = texture.IsCube && frame == 0 ? 6 : 1;
+        var first = faces == 6 ? (int)texture.CubeFace : 0;
+        var surface = NewSurface(graphics, texture, frame, texture.IsCube ? (CubeFace)first : CubeFace.Forward);
+        var canvas = new BlitzCanvas(surface, ownsSurface: false) { KeepsAlpha = texture.HasAlphaChannel, Alive = () => !pixels.IsDisposed };
         var handle = graphics.AddBuffer(canvas);
-        entries.Add(gpu, new Entry(texture, frame, gpu, canvas, handle));
+        var entry = new Entry(texture, frame, pixels, canvas, handle, faces);
+        entry.Surfaces[first] = surface;
+        entry.SyncedVersions[first] = surface.Version;
+        entries.Add(pixels, entry);
         return handle;
     }
 
-    /// <summary>Before RenderWorld: every buffer drawn into since the last sync writes its pixels into its frame; buffers
-    /// of frames that are gone are freed.</summary>
+    /// <summary>SetCubeFace: <paramref name="face"/> becomes the cube map's selected face, and frame 0's buffer, if it was
+    /// made, addresses it from now on (its surface made from the face's pixels on first use).</summary>
+    internal void SelectFace(WorldTexture texture, CubeFace face)
+    {
+        texture.CubeFace = face;
+        if (texture.GetCubeFrame(0) is not { } cube || !entries.TryGetValue(cube, out var e) || cube.IsDisposed)
+            return;
+        var graphics = Graphics;
+        var k = (int)face;
+        if (e.Surfaces[k] is not { } surface)
+        {
+            surface = e.Surfaces[k] = NewSurface(graphics, e.Texture, 0, face);
+            e.SyncedVersions[k] = surface.Version;
+        }
+        if (ReferenceEquals(e.Canvas.Surface, surface))
+            return;
+        graphics.FlushDrawing();   // pending drawing lands in the face it was drawn for
+        e.Canvas.UseSurface(surface);
+    }
+
+    /// <summary>Before RenderWorld: every surface drawn into since the last sync writes its pixels into its frame or
+    /// face; buffers of frames that are gone are freed.</summary>
     internal void Sync()
     {
         DropGone();
         foreach (var e in entries.Values)
-        {
-            var version = e.Canvas.Surface.Version;
-            if (version == e.SyncedVersion)
-                continue;
-            e.Texture.SetPixels(e.Frame, e.Canvas.Pixels);   // reads the canvas back first if it was drawn on the GPU
-            e.SyncedVersion = e.Canvas.Surface.Version;
-        }
+            for (var k = 0; k < e.Surfaces.Length; k++)
+            {
+                if (e.Surfaces[k] is not { } surface || surface.Version == e.SyncedVersions[k])
+                    continue;
+                if (e.Texture.IsCube)
+                    e.Texture.SetFacePixels(e.Frame, e.FaceOf(k), surface.Pixels);   // reads the surface back first if drawn on the GPU
+                else
+                    e.Texture.SetPixels(e.Frame, surface.Pixels);
+                e.SyncedVersions[k] = surface.Version;
+            }
     }
+
+    /// <summary>The engine frame a buffer shows, which identifies it.</summary>
+    static GraphicsResource EngineFrame(WorldTexture texture, int frame) =>
+        (texture.IsCube ? texture.GetCubeFrame(frame) : (GraphicsResource?)texture.GetFrame(frame))
+        ?? throw new InvalidOperationException("A texture made with a window has engine frames.");
+
+    static BlitzSurface NewSurface(BlitzGraphics graphics, WorldTexture texture, int frame, CubeFace face) =>
+        new(texture.Width, texture.Height, texture.IsCube ? texture.GetFacePixels(frame, face) : texture.GetPixels(frame),
+            graphics.FlushDrawing);
 
     void DropGone()
     {
         List<Entry>? gone = null;
         foreach (var e in entries.Values)
-            if (e.Gpu.IsDisposed)
+            if (e.Pixels.IsDisposed)
                 (gone ??= []).Add(e);
         if (gone is null)
             return;
@@ -114,9 +168,11 @@ internal sealed class TextureBuffers
 
     void Free(BlitzGraphics graphics, Entry e)
     {
-        entries.Remove(e.Gpu);
+        entries.Remove(e.Pixels);
         graphics.ForgetBuffer(e.Handle);
-        graphics.PrepareToFree();   // the open frame may still draw into the canvas's render target
+        graphics.PrepareToFree();   // the open frame may still draw into the surfaces' render targets
         e.Canvas.Dispose();
+        foreach (var surface in e.Surfaces)
+            surface?.Dispose();
     }
 }

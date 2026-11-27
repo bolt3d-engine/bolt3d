@@ -27,7 +27,20 @@ internal sealed class BlitzCanvas : IDisposable
         ResetDrawState();
     }
 
-    internal BlitzSurface Surface { get; }
+    internal BlitzSurface Surface { get; private set; }
+
+    /// <summary>Points a canvas that does not own its surface at another surface of the same size, keeping its drawing
+    /// state (origin, viewport, mask, handle): the buffer of a cube texture following SetCubeFace, as
+    /// gxCanvas::setCubeFace changes only the canvas's surface.</summary>
+    internal void UseSurface(BlitzSurface surface)
+    {
+        if (ownsSurface)
+            throw new InvalidOperationException("A canvas that owns its surface keeps it.");
+        if (surface.Width != Width || surface.Height != Height)
+            throw new ArgumentException("The surface must have the canvas's size.", nameof(surface));
+        Surface = surface;
+    }
+
     internal RenderTarget Target => Surface.Target;
     internal int Width => Surface.Width;
     internal int Height => Surface.Height;
