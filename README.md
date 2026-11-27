@@ -3,7 +3,8 @@
 Bolt is a .NET game engine meant to be as easy as Raylib for 2D, with an equally easy 3D world on top, usable directly from C#.
 The same engine is the base for a Blitz3D compiler whose Blitz BASIC programs run on it.
 
-Status: Milestone 2 (Blitz 3D programs built from primitives and hand-made meshes run), Windows only.
+Status: Milestone 3 (loaded models, animation, collisions, picking, terrain, sprites, planes, mirrors, cube maps and
+sound), Windows only.
 
 ## Hello window
 
@@ -29,15 +30,17 @@ Disposing the frame presents it. More in `samples/`: `HelloWindow`, `Shapes`, `S
 dotnet build
 dotnet test tests/Bolt.Tests
 dotnet test tests/Bolt.SmokeTests
+dotnet test tests/Bolt.Audio.Tests
 dotnet test tests/Bolt.Blitz.Tests
 dotnet test tests/Bolt.Blitz.SmokeTests
 ```
 
 `Bolt.Tests` are unit tests and need no GPU. `Bolt.SmokeTests` open small windows on screen, draw with OpenGL 3.3
-and read the pixels back, so they need a desktop session and a graphics driver. `Bolt.Blitz.Tests` test the Blitz BASIC
-compiler (see the environment variables below). `Bolt.Blitz.SmokeTests` run Blitz programs in real windows (the
-`WindowHost`); with `BOLT_ORACLE=1` the programs that print what they read back are also run on real Blitz3D and their
-outputs compared.
+and read the pixels back, so they need a desktop session and a graphics driver. `Bolt.Audio.Tests` test the sound
+library on a silent stand-in for the sound card. `Bolt.Blitz.Tests` test the Blitz BASIC compiler (see the environment
+variables below). `Bolt.Blitz.SmokeTests` run Blitz programs in real windows (the `WindowHost`); with `BOLT_ORACLE=1`
+the programs that print what they read back are also run on real Blitz3D and their outputs compared. No test makes a
+sound unless `BOLT_AUDIO_TESTS=1` is set.
 
 ## Blitz BASIC on Bolt
 
@@ -50,15 +53,19 @@ maths), the whole 2D command set (display and buffers, pixel-exact shapes, text 
 `Input`, images, masks and animation frames, pixel access, collisions, keyboard and mouse), debug mode (runtime
 error lines, array bounds checks, a console debugger), and 3D scenes built in the program: `Graphics3D`, entities and
 their hierarchy, cameras, lights, the primitives, meshes made and edited vertex by vertex, textures (including drawing
-into them), brushes, fog, several viewports and wireframe, with every number a program reads back equal to Blitz3D's.
-All 25 basic tutorials bundled with Blitz3D run unchanged, and so do seven of its 3D samples (`primitives`, `lights`,
-`multicam`, `multi_tex`, `detailtex`, `fakelight`, `flag`).
-**What does not yet:** loading models from files, animation, collisions and picking, terrain, sprites, planes and
-mirrors, audio and networking. Programs that use them still compile, and stop with a clear message
-(`Command 'LoadMesh' is not implemented yet`) at the first such call. The few other commands still missing are
-listed in [`docs/reports/command-coverage.md`](docs/reports/command-coverage.md). What still behaves differently from
-Blitz3D (always a window, fonts, error messages, invalid code Blitz3D tolerates, 3D pictures drawn by a modern
-renderer) is in [`docs/blitz-differences.md`](docs/blitz-differences.md).
+into them), brushes, fog, several viewports and wireframe; and, since Milestone 3, models loaded from `.x`, `.3ds`, `.b3d` and
+`.md2` files, animation (keyframes, bones, MD2 frames), Blitz3D's collisions and picking, terrain, sprites, planes,
+mirrors, cube maps, and sound (WAV, MP3 and OGG, streamed music, 3D sound). Every number a program reads back is
+Blitz3D's, within the last-digit variance described in the differences page.
+All 25 basic tutorials bundled with Blitz3D run unchanged, and so do all 21 3D samples in `samples/mak` (the first
+finish line of the project): from `primitives` and `flag` to `castle`, `xfighter`, `insectoids` and `dragon`.
+**What does not:** Quake 3 BSP levels, networking, movies, `CallDLL`, tracker music, MIDI and CD audio. Programs that
+use the missing commands still compile, and stop with a clear message (`Command 'LoadBSP' is not implemented yet`) at
+the first such call; the music that is not played is silent, with a warning in debug mode. The commands still missing
+are listed in [`docs/reports/command-coverage.md`](docs/reports/command-coverage.md). What still behaves differently
+from Blitz3D (always a window, fonts, error messages, invalid code Blitz3D tolerates, 3D pictures drawn by a modern
+renderer, mirrors at half resolution, terrain always at full detail, sound through OpenAL) is in
+[`docs/blitz-differences.md`](docs/blitz-differences.md).
 
 ### Running a program
 
@@ -67,7 +74,8 @@ dotnet run --project tools/Bolt.Cli -- run samples/blitz/bounce.bb
 ```
 
 A program runs in its own folder, so it finds the files beside it. The `bolt` tool and its options (release mode, the
-debugger, per-pixel lighting, the 3D compatibility switch) are described in [`docs/bolt-cli.md`](docs/bolt-cli.md).
+debugger, per-pixel lighting, the 3D compatibility switch, `--mute` for silence) are described in
+[`docs/bolt-cli.md`](docs/bolt-cli.md).
 Two demo programs written for this project are in `samples/blitz/`: `bounce.bb` (shapes, colours, text and timing)
 and `sprites.bb` (a tiled background, an animated sprite following the mouse, masks, pixel-exact collisions, a loaded
 font). Esc quits both.
@@ -85,15 +93,16 @@ dotnet run --project tools/Bolt.Cli -- run "%LOCALAPPDATA%/Bolt/corpus/6beb288cb
 `dotnet test tests/Bolt.Blitz.SmokeTests --filter "FullyQualifiedName~TutorialTests"` runs all 25 in windows, with
 the keys, clicks and answers they wait for typed in by the test, in about ten seconds.
 
-The 3D samples are in `_release/samples/mak` of the same folder. Six of them start with a mode picker (`start.bb`):
-press Return to begin, Esc to quit.
+The 3D samples are in `_release/samples/mak` of the same folder. All but `multicam` start with a mode picker
+(`start.bb`): press Return to begin, Esc to quit. `collide` and `xfighter` first ask a question in the window.
 
 ```
 dotnet run --project tools/Bolt.Cli -- run "%LOCALAPPDATA%/Bolt/corpus/6beb288cb5962393684a59a4a44ac11524894939/_release/samples/mak/flag/flag.bb"
 ```
 
-`dotnet test tests/Bolt.Blitz.SmokeTests --filter "FullyQualifiedName~MakProgramsTests"` runs the seven and saves a
-picture of each; the pictures are also in [`docs/reports/m2-pictures/`](docs/reports/m2-pictures/).
+`dotnet test tests/Bolt.Blitz.SmokeTests --filter "FullyQualifiedName~MakProgramsTests"` runs all 21, muted, and
+saves a picture of each; the pictures are also in [`docs/reports/m3-pictures/`](docs/reports/m3-pictures/), described
+in [`docs/reports/m3.md`](docs/reports/m3.md) with frame times and draw calls.
 
 ### How correctness is checked
 
@@ -116,6 +125,7 @@ against outputs recorded from Blitz3D.
 | `BOLT_WRITE_COMMAND_TABLE=1` | Regenerate `src/Bolt.Blitz/Commands/blitz3d-commands.txt` from the corpus |
 | `BOLT_PERF_TESTS=1` | Run the speed measurements and wall-clock limits, which are skipped otherwise |
 | `BOLT_INPUT_TESTS=1` | Run the tests that move the real mouse pointer or post key messages to a test window |
+| `BOLT_AUDIO_TESTS=1` | Let the tests use the real sound device: runs the few audible tests of `Bolt.Audio.Tests`, which are skipped otherwise |
 | `BOLT_TRACE=1` | The `bolt` tool prints the full stack trace of an internal error |
 
 The oracle only ever ends processes it started itself, restores Windows font smoothing after a graphics program, and
@@ -210,6 +220,25 @@ allocate more.
 `frame.Target` is the render target being drawn into (null for the window). `Diagnostics.LiveGraphicsResources` counts
 GPU resources created and not yet freed (textures, targets, shaders, geometry and so meshes): a number that keeps
 growing frame after frame is a leak.
+
+## Engine API added in Milestone 3
+
+These are the lower layers' parts of the scene features described further down; they can be used on their own.
+
+**Cube textures.** `CubeTexture.Create(size, mipmaps)` is a texture of six square faces (`CubeFace.Left`, `Forward`,
+`Right`, `Backward`, `Up`, `Down`, numbered as Blitz3D's `SetCubeFace`), filled with `SetPixels(face, pixels)` and
+read with `ReadPixels(face)`. `RenderTarget.CreateCubeFace(cube, face, depth: true)` draws into one face, and
+`CubeTexture.GetFaceView(face)` is the rotation of a camera whose picture is that face. Edges between faces are filtered
+seamlessly. A raw shader samples a cube with the functions in `CubeTexture.GlslLookup`, passing cubes to `Frame.Draw` in
+its `cubeTextures` list.
+
+**Cube layers, skinning and morphing in the mesh layer.** A `TextureLayer` can hold a `Cube` instead of a `Texture`,
+looked up per pixel by its `CubeMode` (`Reflection`, `Normal`, `Refraction`). `Mesh.CreateSkinned(vertices, weights,
+indices)` makes a mesh whose vertices follow up to four bones each (`BoneWeights`), and
+`frame.DrawMesh(..., bones: matrices)` draws it with the bones' current matrices (at most `Mesh.MaxBones`, 128;
+`Mesh.MaxBonesOnThisDevice` says how many the graphics card has room for). `Mesh.CreateMorphed(vertices, second,
+indices)` gives each vertex a second position and normal (`MorphTarget`), and `DrawMesh(..., morph: t)` draws the blend
+between the two. `camera.Mirrored` flips which faces are culled, for drawing a reflected view.
 
 ## 3D: the mesh layer
 
@@ -411,5 +440,186 @@ without antialiasing otherwise. An antialiased render starts with a cleared dept
 Blitz3D did). The Blitz layer turns both on in its compatibility mode. World textures are always mipmapped and linear,
 with anisotropic filtering 8 where the GPU has it, and repeat unless a clamp flag says otherwise.
 
-**Not there yet.** Loading models (`.3ds`, `.x`, `.b3d`, `.md2`, BSP), animation, collisions and picking, terrain,
-sprites, planes and mirrors. `world.Update()` exists and does nothing until collisions and animation come.
+**Updating.** `world.Update(elapsed)` (1 by default) is Blitz3D's `UpdateWorld`: it goes through the entities that
+are not hidden, in tree order, and for each one advances its animation, then runs its collisions, then works out its
+`Velocity` from how far it moved. Call it once per step, before `Capture` and `Render`.
+
+## 3D: models, animation, collisions and the rest
+
+Milestone 3 added the rest of what Blitz3D games are made of to `Bolt.Scene`. Everything below works as Blitz3D does,
+number for number (the details are in [`docs/blitz-differences.md`](docs/blitz-differences.md)), and everything but
+drawing works without a window.
+
+**Loading models.** `ModelLoader` (namespace `Bolt.Scene.Loading`) reads `.x` (text and binary), `.3ds` and `.b3d`
+files with Bolt's own loaders, so a model has the same entities, names, surfaces and counts as in Blitz3D. `Load`
+merges the whole file into one model, as `LoadMesh`; `LoadAnimated` keeps the file's tree of entities, with its
+animation on the root, as `LoadAnimMesh`. Both return null for a file that is missing or cannot be read. Textures are
+looked for next to the model. `world.SetLoaderMatrix("x", matrix)` turns or mirrors every model loaded afterwards
+from files with that extension (lower case, no dot); `.3ds` files swap Y and Z by default, and `.b3d` files ignore it,
+as in Blitz3D.
+
+```csharp
+using Bolt.Scene.Loading;
+
+var castle = ModelLoader.Load(world, "castle.x");               // one model, every frame's mesh merged in
+var robot = ModelLoader.LoadAnimated(world, "robot.x");          // a tree of entities, posed at frame 0
+var head = robot?.FindByName("bone_Head");                       // a node of the tree, by its name in the file
+```
+
+**Animation.** An entity with an animation (`HasAnimation`: the root of a loaded tree, or any entity after
+`AddAnimSeq`) plays sequences of frames. `Animate(mode, speed, sequence, transition)` plays one in mode 1 (loop),
+2 (ping-pong) or 3 (once), blending from the current pose over `transition` frames; each `world.Update(elapsed)`
+advances it by `elapsed * speed` frames. `LoadAnimSeq(path)` adds the sequences of another file, matched to the
+entities by name; `AnimTime`, `AnimLength`, `AnimSeq` and `Animating` read the state, and `SetAnimTime` poses a frame.
+Any entity can be given keys by hand with `SetAnimKey(frame)` and `AddAnimSeq(length)`. Bones of `.b3d` models bend
+the mesh on the graphics card (a surface whose vertices use more bones than one draw allows, 128 or fewer on a small
+graphics card, is drawn unbent instead), and MD2 models (`World.LoadMd2`, an `Md2Model` with its own clock:
+`AnimateMd2(mode, speed, firstFrame, lastFrame, transition)`, `Md2AnimTime`, `Md2AnimLength`, `Md2Animating`, apart
+from the entity animation every entity has) are blended between two frames there too. What a program reads back from
+an animated mesh, and what collisions and picks test, is the mesh as loaded.
+
+```csharp
+robot!.Animate(mode: 1, speed: 0.5f);                    // loop the first sequence at half a frame per update
+var run = robot.LoadAnimSeq("robot_running.x");          // the number of the sequence it added
+
+var door = world.CreateCube();
+door.SetAnimKey(0);                                      // closed at frame 0
+door.SetRotation(0, 90, 0);
+door.SetAnimKey(30);                                     // open at frame 30
+var swing = door.AddAnimSeq(30);
+door.Animate(mode: 3, sequence: swing);                  // swing open once
+
+// each step:
+world.Update();
+// later, run, blending into it over 10 frames:
+robot.Animate(1, 1, run, transition: 10);
+```
+
+**Collisions.** Give entities a collision type (0 to 999; 0 means none), a sphere (`SetRadius`, with an optional
+second radius for an ellipsoid) or a box (`SetBox`), and tell the world which types collide and how:
+`world.Collisions(sourceType, destinationType, method, response)`, with method 1 (sphere against sphere), 2 (sphere
+against the destination's triangles) or 3 (sphere against its box), and response 1 (stop), 2 (slide) or 3 (slide
+without sliding down slopes). `world.Update` then moves each entity back from whatever it ran into, using Blitz3D's
+own rules, and lists what it hit.
+
+```csharp
+const int Player = 1, Scenery = 2;
+var player = world.CreateSphere();
+player.CollisionType = Player;
+player.SetRadius(1);
+var level = ModelLoader.Load(world, "level.x")!;
+level.CollisionType = Scenery;
+world.Collisions(Player, Scenery, method: 2, response: 2);   // the player slides along the level's triangles
+
+// each step:
+player.Move(0, -0.1f, 0.5f);                                 // walk forward and fall
+world.Update();
+foreach (var hit in player.Collisions)                       // what it ran into during this update
+    Console.WriteLine($"{hit.Entity.Name} at {hit.Position}, normal {hit.Normal}");
+```
+
+**Picking.** An entity is pickable once it has a pick mode (`PickMode`: 1 sphere, 2 triangles, 3 box).
+`camera.Pick(x, y)` picks along the ray through a point of the camera's viewport, `world.LinePick(origin, direction,
+radius)` along a line, and `entity.Pick(range)` straight ahead of an entity; each returns a `PickResult` (entity,
+position, normal, surface, triangle) or null, and `world.LastPick` keeps the last one as Blitz3D's `Picked...`
+commands read it. `target.IsVisibleFrom(source)` tells whether pickable obscurers stand between two entities.
+
+```csharp
+level.PickMode = 2;
+if (camera.Pick(mouseX, mouseY) is { Entity: { } what } hit)
+    Console.WriteLine($"{what.Name} under the mouse, at {hit.Position}");
+```
+
+**Terrain.** `world.CreateTerrain(size)` makes a flat square terrain of `size` x `size` cells (a power of two),
+`world.LoadTerrain(path)` one from a heightmap image (each pixel's brightest channel is its height). A terrain is one
+unit a cell and one unit high before it is scaled; heights are 0 to 1, stored in a byte each, as in Blitz3D. It is
+drawn at full detail in chunks, collides and picks like a model (method 2), and is textured and coloured like one.
+
+```csharp
+var ground = world.LoadTerrain("heightmap.png")!;        // null when the image cannot be read
+ground.SetScale(4, 60, 4);                               // 4 units a cell, 60 units from lowest to highest
+ground.Shading = true;                                   // lit by its slopes
+ground.SetTexture(WorldTexture.Load("grass.png"));
+ground.SetHeight(10, 20, 0.5f, realtime: true);          // grid point (10, 20) to half height
+float y = ground.TerrainY(x, 0, z);                      // the ground's height in the world at (x, z)
+```
+
+**Sprites.** A sprite is a square picture in the world that turns to face the camera. `world.LoadSprite(path, flags)`
+makes one from a picture (blended by the picture's alpha with `TextureFlags.Alpha`, cut out with `Masked`, added
+otherwise) and `world.CreateSprite()` a plain one to texture yourself. `ViewMode` chooses how it faces the camera
+(Blitz3D's modes 1 to 4: `Free` always faces it, `Fixed` keeps its own rotation, `Upright` and `UprightYaw` stay
+upright, the second turning only with the camera's yaw); `Rotation`, `ScaleX`,
+`ScaleY`, `HandleX` and `HandleY` turn, size and place it.
+
+```csharp
+var glow = world.LoadSprite("glow.png", TextureFlags.Color | TextureFlags.Alpha)!;
+glow.SetPosition(0, 3, 0);
+glow.ScaleX = glow.ScaleY = 0.5f;
+glow.ViewMode = SpriteViewMode.Free;                     // always square on to the camera (the default)
+```
+
+**Planes and mirrors.** `world.CreatePlane()` is an endless flat ground at y = 0 of its own space, seen from above (its
+texture repeats across it; move, turn or scale the plane to move the texture). `world.CreateMirror()` reflects the
+world through its own y = 0 plane: the reflection is drawn first, at `world.MirrorScale` of the viewport's size (0.5 by
+default, up to 1), and a half-transparent floor over the mirror shows it. In a file that also uses `System.Numerics`,
+write `using Plane = Bolt.Scene.Plane;`.
+
+```csharp
+var floor = world.CreatePlane();
+floor.SetTexture(WorldTexture.Load("tiles.png"));
+floor.Alpha = 0.6f;                                      // the reflection shows through the floor
+world.CreateMirror();                                    // reflects through y = 0, the floor's own plane
+world.MirrorScale = 1;                                   // a sharp, full-resolution reflection
+```
+
+**Cube maps.** A texture made or loaded with `TextureFlags.CubeMap` is a cube map: six square faces (a loaded one holds
+them side by side in one row), drawn as a reflection of the surroundings (`CubeMode.Reflection`), as the surface's
+direction (`Normal`) or as the view straight through it (`Refraction`). `CubeFace` chooses which face `GetPixels` and
+`SetPixels` address, and `SetFacePixels` fills any face. `world.RenderCubeMap(frame, cube, position, hide)` draws the six
+views around a point into it in one call, for a live reflection:
+
+```csharp
+var surroundings = WorldTexture.Create(256, 256, TextureFlags.Color | TextureFlags.CubeMap);
+var ball = world.CreateSphere(32);
+ball.SetTexture(surroundings);                           // reflection is the default mode
+
+// each frame, inside window.BeginFrame:
+world.RenderCubeMap(frame, surroundings, ball.GetPosition(global: true), hide: ball);
+world.Render(frame);
+```
+
+## Sound: Bolt.Audio
+
+`Bolt.Audio` is a small library of its own (the graphics engine does not depend on it) that plays sound through
+OpenAL. It reads WAV (8 or 16 bits, mono or stereo), MP3 and Ogg Vorbis files with managed decoders. The sound device
+opens on first use; without one, or with `AudioDevice.Default.Mute = true`, everything plays silently and still ends on
+time, and nothing throws.
+
+```csharp
+using Bolt.Audio;
+
+using var shot = Sound.Load("shot.wav");                 // decoded into memory; null when missing or not a sound
+var channel = shot?.Play();                              // as many at once as you like
+channel?.Pause();
+channel?.Resume();
+if (channel is { IsPlaying: true }) channel.Volume = 0.5f;   // 0 to 1; Pan -1 to 1, Pitch in hertz
+
+var music = Music.Play("theme.ogg", loop: true);         // streamed while it plays
+if (music is null) Console.WriteLine(Music.LastError);   // why not, for example "MIDI is not supported"
+```
+
+**3D sound.** `sound.Play3D(position, velocity)` plays a sound at a place in the world (a stereo sound is mixed down to
+one channel), and `channel.SetPosition` moves it. The device's one `Listener` is where it is heard from; its `Rolloff`
+(how fast sound fades with distance), `Doppler` and `DistanceScale` (units to the metre, for doppler) follow FMOD 3, the
+library Blitz3D used. Coordinates are the scene's: +X right, +Y up, +Z forward.
+
+```csharp
+var ears = AudioDevice.Default.Listener;
+using var engine = Sound.Load("engine.ogg", forceMono: true)!;
+engine.Loop = true;
+var hum = engine.Play3D(new Vector3(10, 0, 5), Vector3.Zero);
+
+// each frame, from the camera and the car:
+ears.Set(camera.GetPosition(global: true), camera.Velocity, forward, up);
+hum.SetPosition(car.GetPosition(global: true), car.Velocity);
+```

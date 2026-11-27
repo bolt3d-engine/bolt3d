@@ -1,0 +1,18 @@
+# Printed by real Blitz3D 1.98 (confirmed on Blitz3D 1.98, oildrum) running xloader-probe.bb on a copy of the model's folder.
+LoadMesh
+ surfaces 1
+ s1 59 28 tex[oildrum.jpg]
+  v0 8.88751 -23.2819 9.17752 n 247.006 -275.207 311.313 uv 0.428869 0.0701642 uv1 0.428869 0.0701642 c 255 255 255 1.0
+  v29 1.55254e-007 23.2257 -12.979 n -45.7973 345.058 -321.212 uv 0.997549 0.470842 uv1 0.997549 0.470842 c 255 255 255 1.0
+  v58 -8.88751 23.2257 9.17752 n -247.006 275.207 311.313 uv 0.570413 0.0658445 uv1 0.570413 0.0658445 c 255 255 255 1.0
+  t0 0 1 2
+  tl 56 57 58
+ size 25.1377 46.5076 25.958
+ children 0 name []
+LoadAnimMesh animlength 30
+[] Mesh children 1 pos 0.0 0.0 0.0 rot 0.0 0.0 0.0
+ m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ [Mdl] Mesh children 0 pos 6.81296e-024 -0.0281143 3.77318e-007 rot 0.0 0.0 0.0
+  m 20.8378 0.0 0.0 / 0.0 22.7132 0.0 / 0.0 0.0 22.7132
+ surfaces 1
+ s1 59 28 tex[oildrum.jpg]

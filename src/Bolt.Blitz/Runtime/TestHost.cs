@@ -70,7 +70,15 @@ public sealed class TestHost : IBlitzHost
     public void DebugLog(string text) => DebugLines.Add(text);
 
     public int MilliSecs => Clock;
-    public void Delay(int milliseconds) => Clock += milliseconds;
+    public void Delay(int milliseconds)
+    {
+        Clock += milliseconds;
+        Delayed?.Invoke(milliseconds);
+    }
+
+    /// <summary>Raised by each Delay with its milliseconds, after <see cref="Clock"/> moved: lets a test move other clocks
+    /// (a manual sound clock, say) with the program's time.</summary>
+    public event Action<int>? Delayed;
 
     public bool KeyDown(int scancode)
     {

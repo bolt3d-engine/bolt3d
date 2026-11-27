@@ -1,0 +1,112 @@
+# Printed by real Blitz3D 1.98 (confirmed on Blitz3D 1.98, castle) running xloader-probe.bb on a copy of the model's folder.
+LoadMesh
+ surfaces 4
+ s1 3051 1334 tex[castlest.jpg]
+  v0 235.87 310.032 40.616 n -0.409454 0.818877 0.402228 uv 0.456787 0.702073 uv1 0.456787 0.702073 c 255 255 255 1.0
+  v1525 -298.204 309.932 29.2795 n -1.40982e-007 0.70398 -0.71022 uv 0.860677 -0.240453 uv1 0.860677 -0.240453 c 255 255 255 1.0
+  v3050 -74.7395 19.5457 -65.4453 n 0.894427 0.0276663 -0.446357 uv -0.124696 0.253846 uv1 -0.124696 0.253846 c 255 255 255 1.0
+  t0 0 1 2
+  tl 3048 3049 3050
+ s2 54 40 tex[oldbric.jpg]
+  v0 -100.342 19.5185 490.053 n -0.707107 7.40274e-008 -0.707107 uv 0.30891 1.19644 uv1 0.30891 1.19644 c 255 255 255 1.0
+  v27 -142.809 368.71 461.179 n -0.990602 0.0 0.136774 uv 0.75 -1.9985 uv1 0.75 -1.9985 c 255 255 255 1.0
+  v53 72.0732 18.7104 431.879 n -0.797175 0.0 -0.603748 uv 1.125 0.998501 uv1 1.125 0.998501 c 255 255 255 1.0
+  t0 0 1 2
+  tl 37 36 53
+ s3 90 68 tex[shingle.jpg]
+  v0 -100.386 370.401 460.85 n 0.0 -1.0 0.0 uv 2.0 0.0 uv1 2.0 0.0 c 255 255 255 1.0
+  v45 100.386 370.401 518.597 n 0.0 -0.633972 0.773356 uv 0.353749 0.0 uv1 0.353749 0.0 c 255 255 255 1.0
+  v89 -100.342 235.378 766.354 n -0.594418 0.804157 8.33224e-008 uv 0.001998 0.998999 uv1 0.001998 0.998999 c 255 255 255 1.0
+  t0 0 1 2
+  tl 88 86 85
+ s4 100 64 tex[gothic3.jpg]
+  v0 297.036 19.5349 234.685 n -0.448228 0.747654 -0.490005 uv 0.870562 1.77665 uv1 0.870562 1.77665 c 255 255 255 1.0
+  v50 -307.741 277.197 55.7354 n 0.0 1.0 2.81081e-007 uv 0.784599 0.27331 uv1 0.784599 0.27331 c 255 255 255 1.0
+  v99 156.544 275.766 29.2795 n 0.0 1.0 0.0 uv 4.12695 0.449653 uv1 4.12695 0.449653 c 255 255 255 1.0
+  t0 0 1 2
+  tl 97 96 99
+ size 958.684 557.425 1032.31
+ children 0 name []
+LoadAnimMesh animlength 0
+[] Mesh children 20 pos 0.0 0.0 0.0 rot 0.0 0.0 0.0
+ m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ [x3ds_Box08] Mesh children 0 pos 227.385 164.541 0.938346 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 100 44 tex[castlest.jpg]
+ [x3ds_Box09] Mesh children 0 pos -362.027 189.312 1.44926 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 328 136 tex[castlest.jpg]
+ [x3ds_Box02] Mesh children 0 pos 1.99145 165.27 628.204 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 16 8 tex[oldbric.jpg]
+ [x3ds_Cone02] Mesh children 0 pos -100.386 370.401 460.85 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 42 32 tex[shingle.jpg]
+ [x3ds_Cylinder02] Mesh children 0 pos -101.373 193.71 461.179 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 19 16 tex[oldbric.jpg]
+ [x3ds_Box21] Mesh children 0 pos -362.027 174.481 398.516 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 378 176 tex[castlest.jpg]
+ [x3ds_Box22] Mesh children 0 pos -362.027 189.312 792.131 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 328 136 tex[castlest.jpg]
+ [x3ds_Box23] Mesh children 0 pos 1.99145 174.481 792.131 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 378 176 tex[castlest.jpg]
+ [x3ds_Box24] Mesh children 0 pos -227.385 164.541 0.938347 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 100 44 tex[castlest.jpg]
+ [x3ds_Box25] Mesh children 0 pos 362.027 189.312 1.44926 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 328 136 tex[castlest.jpg]
+ [x3ds_Box26] Mesh children 0 pos 362.027 174.481 398.516 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 378 176 tex[castlest.jpg]
+ [x3ds_Box27] Mesh children 0 pos 362.027 189.312 792.131 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 328 136 tex[castlest.jpg]
+ [x3ds_Cylinder03] Mesh children 0 pos 101.373 193.71 461.179 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 19 16 tex[oldbric.jpg]
+ [x3ds_Cone03] Mesh children 0 pos 100.386 370.401 460.85 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 42 32 tex[shingle.jpg]
+ [x3ds_Cylinder01] Mesh children 0 pos 1.99144 189.312 1.4493 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 405 174 tex[castlest.jpg]
+ [x3ds_Box01] Mesh children 0 pos 312.639 150.879 448.854 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 17 8 tex[gothic3.jpg]
+ [x3ds_Box28] Mesh children 0 pos -311.786 150.879 346.814 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 17 8 tex[gothic3.jpg]
+ [x3ds_Box03] Mesh children 0 pos -0.176926 2.50331 397.86 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 8 10 tex[gothic3.jpg]
+ [x3ds_roof] Mesh children 0 pos 1.99145 165.27 628.204 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 6 4 tex[shingle.jpg]
+ [x3ds_walkway] Mesh children 0 pos 1.99144 189.312 1.4493 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 58 38 tex[gothic3.jpg]

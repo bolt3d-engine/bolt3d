@@ -63,6 +63,14 @@ public sealed class BoltCliTests : IDisposable
     }
 
     [Fact]
+    public void Mute_reaches_the_run_options()
+    {
+        var file = Write("ok.bb", "Print 1");
+        Assert.False(Run("", "run", file).Options!.Mute);
+        Assert.True(Run("", "run", file, "--mute").Options!.Mute);
+    }
+
+    [Fact]
     public void The_options_carry_the_refresh_rate_command_line_and_the_files_folder()
     {
         var file = Write("ok.bb", "Print CommandLine()");
@@ -168,19 +176,19 @@ public sealed class BoltCliTests : IDisposable
     [Fact]
     public void Check_lists_missing_commands_sorted_and_is_still_ok()
     {
-        var file = Write("m.bb", "Print 1\nCreateTerrain(16)\nCreateSprite()\nPrint 2");   // out of scope in milestone 2
+        var file = Write("m.bb", "Print 1\nLoadBSP(\"a.bsp\")\nBSPLighting 1,0\nPrint 2");   // out of scope in milestone 3
         var r = Run("", "check", file);
         Assert.Equal(0, r.Exit);
-        Assert.Equal("ok\nmissing: CreateSprite\nmissing: CreateTerrain\n", r.Out);
+        Assert.Equal("ok\nmissing: BSPLighting\nmissing: LoadBSP\n", r.Out);
     }
 
     [Fact]
     public void Check_names_missing_commands_as_the_command_table_writes_them_sorted_ignoring_case()
     {
-        var file = Write("m.bb", "loadmesh(\"a.x\")\nCREATESPRITE()\nentitypick 1,2\nCreateTerrain(16)\nb=createbank(1)");
+        var file = Write("m.bb", "x=loadBsp(\"a.bsp\")\nBSPLIGHTING 1,0\nbspambientlight 1,2,3,4\nb=createbank(1)");
         var r = Run("", "check", file);
         Assert.Equal(0, r.Exit);
-        Assert.Equal("ok\nmissing: CreateSprite\nmissing: CreateTerrain\nmissing: EntityPick\nmissing: LoadMesh\n", r.Out);
+        Assert.Equal("ok\nmissing: BSPAmbientLight\nmissing: BSPLighting\nmissing: LoadBSP\n", r.Out);
     }
 
     [Fact]
@@ -250,6 +258,7 @@ public sealed class BoltCliTests : IDisposable
         Assert.Contains("--no-wait", r.Out);
         Assert.Contains("--no-compat-3d", r.Out);
         Assert.Contains("--pixel-lighting", r.Out);
+        Assert.Contains("--mute", r.Out);
         Assert.Equal("", r.Err);
     }
 }

@@ -82,6 +82,37 @@ public class BlitzRuntimeTests
         Assert.Equal(["Second", "First"], Tracked.Log);
     }
 
+    public sealed class Older : IDisposable
+    {
+        public static List<string> Log = new();
+        public void Dispose() => Log.Add("Older");
+    }
+    public sealed class Throwing : IDisposable
+    {
+        public void Dispose() { Older.Log.Add("Throwing"); throw new InvalidOperationException("first"); }
+    }
+    public sealed class ThrowingToo : IDisposable
+    {
+        public void Dispose() { Older.Log.Add("ThrowingToo"); throw new InvalidOperationException("second"); }
+    }
+
+    [Fact] public void Dispose_goes_on_to_the_older_states_when_one_throws_and_raises_the_first_exception_afterwards()
+    {
+        Older.Log = new();
+        var r = Make();
+        var item = new Tracked();
+        r.Handles.Add(item);                // the handle table is the oldest state
+        r.State<Older>();
+        r.State<ThrowingToo>();
+        r.State<Throwing>();                // newest: disposed first
+        var thrown = Assert.Throws<InvalidOperationException>(r.Dispose);
+        Assert.Equal("first", thrown.Message);
+        Assert.Equal(["Throwing", "ThrowingToo", "Older"], Older.Log);
+        Assert.Equal(1, item.Disposed);
+        r.Dispose();                        // still idempotent
+        Assert.Equal(["Throwing", "ThrowingToo", "Older"], Older.Log);
+    }
+
     [Fact] public void Dispose_disposes_the_handles_the_run_still_holds()
     {
         var r = Make();

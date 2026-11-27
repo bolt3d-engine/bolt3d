@@ -1,0 +1,4 @@
+# Printed by real Blitz3D 1.98 (confirmed on Blitz3D 1.98, tools/BlitzOracle, 2026-11-27) running npot-probe.bb in a folder holding npot/w.x and wide.bmp (100x50, as the test writes it).
+mesh 128 64
+anim 128 64
+tex 128 64

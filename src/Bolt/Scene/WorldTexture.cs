@@ -23,7 +23,7 @@ namespace Bolt.Scene;
 /// <para>Textures loaded from the same file through a <see cref="TextureLoader"/> are separate textures (own settings,
 /// own references) over shared frames, as Blitz3D's texture cache: the frames go when the last of them does.</para>
 /// </remarks>
-public sealed class WorldTexture
+public sealed partial class WorldTexture
 {
     internal WorldTexture(TextureData data) => Data = data;
 
@@ -97,10 +97,6 @@ public sealed class WorldTexture
         set => Data.RotationDegrees = value;
     }
 
-    /// <summary>Whether a texture matrix applies: <see cref="Scale"/>, <see cref="Position"/> or
-    /// <see cref="RotationDegrees"/> differ from their defaults (texture.cpp <c>mat_used</c>).</summary>
-    public bool HasMatrix => Scale != Vector2.One || Position != Vector2.Zero || RotationDegrees != 0;
-
     /// <summary>Whether this handle has been freed.</summary>
     public bool IsFreed { get; private set; }
 
@@ -143,7 +139,11 @@ public sealed class WorldTexture
     /// <exception cref="ArgumentOutOfRangeException">There is no such frame.</exception>
     /// <exception cref="ObjectDisposedException">The frames are gone.</exception>
     /// <exception cref="InvalidOperationException">There was no graphics device when the texture was made.</exception>
-    public Color[] GetPixels(int frame = 0) => EngineFrame(frame).ReadPixels();
+    /// <remarks>For a cube map (<see cref="IsCube"/>) the pixels of the selected face, <see cref="CubeFace"/> (frame 0;
+    /// other frames always address <see cref="Bolt.CubeFace.Forward"/>), from the texture's own copy: this works
+    /// headless too. A selected face outside 0..5 throws <see cref="InvalidOperationException"/>.</remarks>
+    public Color[] GetPixels(int frame = 0) =>
+        IsCube ? GetFacePixels(frame, SelectedFace(frame)) : EngineFrame(frame).ReadPixels();
 
     /// <summary>Replaces the pixels of frame <paramref name="frame"/> (Width x Height, top row first); every
     /// texture sharing the frames shows them. Without an alpha channel (<see cref="HasAlphaChannel"/>) each pixel is
@@ -152,8 +152,14 @@ public sealed class WorldTexture
     /// <exception cref="ArgumentException"><paramref name="pixels"/> is not Width x Height long.</exception>
     /// <exception cref="ObjectDisposedException">The frames are gone.</exception>
     /// <exception cref="InvalidOperationException">There was no graphics device when the texture was made.</exception>
+    /// <remarks>For a cube map the selected face, as <see cref="GetPixels"/>.</remarks>
     public void SetPixels(int frame, ReadOnlySpan<Color> pixels)
     {
+        if (IsCube)
+        {
+            SetFacePixels(frame, SelectedFace(frame), pixels);
+            return;
+        }
         var texture = EngineFrame(frame);
         if (pixels.Length != Width * Height)
             throw new ArgumentException($"A {Width}x{Height} frame needs {Width * Height} pixels, not {pixels.Length}.", nameof(pixels));
@@ -189,6 +195,7 @@ public sealed class WorldTexture
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
         var (w, h) = TextureSize(width, height, powerOfTwo);
+        if ((flags & TextureFlags.CubeMap) != 0) return CreateCube(w, h, flags, frames);
         // GraphicsDevice is internal to the engine: the world layer works headless (no window), and the public API has
         // no "is there a device" query (Texture.MaxSize throws without one), so the device is read directly here and in
         // LoadFile and Upload.
@@ -213,8 +220,10 @@ public sealed class WorldTexture
     /// the frames of textures loaded from the same file.</summary>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     /// <exception cref="InvalidDataException">The file cannot be decoded.</exception>
+    /// <exception cref="InvalidDataException">Also: with <see cref="TextureFlags.CubeMap"/>, the image is not six
+    /// square faces side by side (<see cref="LoadAnimated"/> gives null).</exception>
     public static WorldTexture Load(string path, TextureFlags flags = TextureFlags.Color, bool powerOfTwo = false) =>
-        LoadAnimated(path, flags, 0, 0, 0, 0, powerOfTwo)!;
+        LoadAnimated(path, flags, 0, 0, 0, 0, powerOfTwo) ?? throw NotSixFaces(path);
 
     /// <summary>A texture with no frames, 0 x 0, named "" (what Blitz3D's <c>GetBrushTexture</c> gives for a layer
     /// holding no texture). Put in a brush layer, it leaves the layer without a picture.</summary>
@@ -241,6 +250,7 @@ public sealed class WorldTexture
     internal static TextureFrames? LoadFrames(string path, TextureFlags flags, int frameWidth,
         int frameHeight, int first, int count, bool powerOfTwo)
     {
+        if ((flags & TextureFlags.CubeMap) != 0) return LoadCubeFrames(path, flags, powerOfTwo);
         var pixels = LoadFile(path, flags, out var width, out var height);
         (int X, int Y)[] origins;
         if (frameWidth <= 0 || frameHeight <= 0 || first < 0 || count <= 0)

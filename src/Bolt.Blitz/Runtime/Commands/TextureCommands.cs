@@ -6,14 +6,12 @@ namespace Bolt.Blitz;
 /// freeing textures, their sizes, names and settings, texture buffers, and EntityTexture. Thin: the world layer
 /// (<see cref="WorldTexture"/>, <see cref="TextureLoader"/>) does the work; <see cref="Blitz3DState"/> resolves handles
 /// with Blitz3D's debug-mode messages; <see cref="TextureBuffers"/> keeps the buffers. Sizes follow the run's
-/// Compatibility3D option (power-of-two sides when on). Values confirmed on Blitz3D 1.98 (Bolt.Blitz.SmokeTests
-/// World3DTextureTests).</summary>
+/// Compatibility3D option (power-of-two sides when on; for a cube map, per face). Flag 128 makes a cube map
+/// (<see cref="WorldTexture.IsCube"/>), whose texture buffer addresses the face SetCubeFace selects. Values confirmed on
+/// Blitz3D 1.98 (Bolt.Blitz.SmokeTests World3DTextureTests, World3DCubeMapTests).</summary>
 [BlitzCommands]
 public static class TextureCommands
 {
-    /// <summary>The cube-map flag: kept, but the texture is a plain one.</summary>
-    const string CubeMapFlag = "Texture flag 128";
-
     static Blitz3DState S(BlitzRuntime runtime) => Blitz3DState.Of(runtime);
 
     static bool PowerOfTwo(BlitzRuntime runtime) => runtime.Options.Compatibility3D;
@@ -26,24 +24,19 @@ public static class TextureCommands
     internal static int Layer(int index) =>
         index is >= 0 and < Brush.MaxTextures ? index : throw new BlitzRuntimeException("Texture index out of range");
 
-    static void WarnCubeMap(Blitz3DState state, TextureFlags flags)
-    {
-        if ((flags & TextureFlags.CubeMap) != 0)
-            state.WarnNoEffect(CubeMapFlag);
-    }
-
     // ----- making and freeing -----
 
     /// <summary>CreateTexture: frames of opaque black. "Illegal number of texture frames" for frames below 1 (debug-mode
     /// text, always on); "Illegal texture size" for a side below 1 or larger than the GPU allows (real Blitz3D stops with
-    /// an error).</summary>
+    /// an error), for a cube map (flag 128) whose faces are not square after sizing (real Blitz3D makes a texture with no
+    /// frames, and TextureWidth or TextureBuffer then crashes); "Out of memory" when there is not memory for the pixels
+    /// or the frames (real Blitz3D crashes).</summary>
     [BlitzCommand] public static int CreateTexture(BlitzRuntime runtime, int width, int height, int flags = 0, int frames = 1)
     {
         var state = S(runtime);
         var loader = state.World.Textures;
         if (frames <= 0)
             throw new BlitzRuntimeException("Illegal number of texture frames");
-        WarnCubeMap(state, (TextureFlags)flags);
         WorldTexture texture;
         try
         {
@@ -52,6 +45,10 @@ public static class TextureCommands
         catch (ArgumentOutOfRangeException)
         {
             throw new BlitzRuntimeException("Illegal texture size");
+        }
+        catch (OutOfMemoryException)
+        {
+            throw new BlitzRuntimeException("Out of memory");
         }
         return state.Add(texture);
     }
@@ -73,7 +70,7 @@ public static class TextureCommands
             (loader, path, filtered, powerOfTwo) => loader.LoadAnimated(path, filtered, width, height, first, count, powerOfTwo));
 
     /// <summary>The steps every texture-loading command shares around <paramref name="load"/>: the flags through the
-    /// texture filters (the name as written), the cube-map warning, the path resolved as BlitzPath does, compatibility's
+    /// texture filters (the name as written), the path resolved as BlitzPath does, compatibility's
     /// power-of-two sizes; null when the file is missing or cannot be read (Blitz3D returns 0).</summary>
     internal static T? Load<T>(BlitzRuntime runtime, string file, int flags, Func<TextureLoader, string, TextureFlags, bool, T?> load)
         where T : class
@@ -81,7 +78,6 @@ public static class TextureCommands
         var state = S(runtime);
         var loader = state.World.Textures;
         var filtered = loader.Filter(file, (TextureFlags)flags);   // any int survives the cast, for read-back
-        WarnCubeMap(state, filtered);
         if (file.Length == 0)
             return null;
         try
@@ -144,22 +140,33 @@ public static class TextureCommands
     [BlitzCommand] public static void RotateTexture(BlitzRuntime runtime, int texture, float angle) =>
         Texture(runtime, texture).RotationDegrees = angle;
 
-    // ----- cube maps (kept, no effect) -----
+    // ----- cube maps -----
 
-    [BlitzCommand] public static void SetCubeFace(BlitzRuntime runtime, int texture, int face) => NoEffect(runtime, texture, nameof(SetCubeFace));
-
-    [BlitzCommand] public static void SetCubeMode(BlitzRuntime runtime, int texture, int mode) => NoEffect(runtime, texture, nameof(SetCubeMode));
-
-    static void NoEffect(BlitzRuntime runtime, int texture, string command)
+    /// <summary>SetCubeFace: the face (0 left, 1 forward, 2 right, 3 backward, 4 up, 5 down) that frame 0's texture buffer
+    /// addresses from now on, for every texture sharing the pixels (bbSetCubeFace, gxCanvas::setCubeFace). The buffer
+    /// handle stays the same; its drawing state (origin, viewport) is kept. Real Blitz3D 1.98 accepts a texture that is
+    /// not a cube map, or a face outside 0..5, and crashes at the next use of the buffer: Bolt raises "Texture is not a
+    /// cube map" and "Illegal cube face" here.</summary>
+    [BlitzCommand] public static void SetCubeFace(BlitzRuntime runtime, int texture, int face)
     {
-        _ = Texture(runtime, texture);
-        S(runtime).WarnNoEffect(command);
+        var t = Texture(runtime, texture);
+        if (!t.IsCube)
+            throw new BlitzRuntimeException("Texture is not a cube map");
+        if (face is < 0 or > 5)
+            throw new BlitzRuntimeException("Illegal cube face");
+        TextureBuffers.Of(runtime).SelectFace(t, (CubeFace)face);
     }
+
+    /// <summary>SetCubeMode: how frame 0 of a cube map is looked up when drawn (1 reflection, 2 normal, 3 the view
+    /// direction, which Blitz3D calls refraction), kept as given on any texture, as Blitz3D does; drawing uses
+    /// <c>mode And 3</c> (0 draws as reflection), and the camera-space bit (4) is not modelled.</summary>
+    [BlitzCommand] public static void SetCubeMode(BlitzRuntime runtime, int texture, int mode) =>
+        Texture(runtime, texture).CubeMode = (CubeMode)mode;
 
     // ----- buffers, filters -----
 
-    /// <summary>TextureBuffer: the frame as a 2D buffer (see <see cref="TextureBuffers"/>); 0 for a texture with alpha but
-    /// no colour.</summary>
+    /// <summary>TextureBuffer: the frame as a 2D buffer (see <see cref="TextureBuffers"/>; for a cube map, the selected
+    /// face of frame 0, the forward face of other frames); 0 for a texture with alpha but no colour.</summary>
     [BlitzCommand] public static int TextureBuffer(BlitzRuntime runtime, int texture, int frame = 0) =>
         TextureBuffers.Of(runtime).Handle(Texture(runtime, texture), frame);
 

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Numerics;
+using Bolt.Scene.Collision;
 using Bolt.Scene.Geom;
 
 namespace Bolt.Scene;
@@ -14,8 +15,11 @@ namespace Bolt.Scene;
 /// independent mesh). The mesh lives until the last model sharing it is freed.</para>
 /// <para>The entity properties live in the model's own brush, which is combined with each surface's brush when
 /// drawing; <see cref="Paint"/> replaces it.</para>
+/// <para>Kinds of model inside the engine (Blitz3D's sprites, planes, MD2 models) derive from it and draw their own
+/// items instead of the surfaces by overriding <c>CollectDrawItems</c>; it cannot be derived from outside the
+/// engine.</para>
 /// </remarks>
-public sealed class Model : Entity
+public class Model : Entity
 {
     MeshData? _mesh;   // both null once freed (after being released)
     Brush? _brush;
@@ -28,7 +32,7 @@ public sealed class Model : Entity
 
     /// <summary>model.cpp/meshmodel.cpp copy constructors: same mesh (one more reference), a copy of the brush and
     /// the auto fade.</summary>
-    Model(Model source) : base(source)
+    private protected Model(Model source) : base(source)
     {
         _brush = source.BrushState.Clone();
         _mesh = source.Mesh;
@@ -55,11 +59,27 @@ public sealed class Model : Entity
         Cleanup.All(() => brush?.Free(), () => mesh?.Release());
     }
 
+    /// <summary>Whether this is a mesh model as Blitz3D's <c>getMeshModel()</c> answers it: true for a plain model
+    /// (meshmodel.cpp), false for kinds whose surfaces are not what they draw (sprites, planes; Blitz3D's terrain and
+    /// MD2 models also answer null). <see cref="CameraEntity.IsInView"/> uses the mesh box only for mesh models.</summary>
+    internal virtual bool IsMeshModel => true;
+
+    /// <summary>Whether this is a mesh model (<see cref="IsMeshModel"/>): its <see cref="Surfaces"/> are what it draws
+    /// and mesh operations apply to it. False for sprites, planes and the copy of a terrain.</summary>
+    public bool IsMesh => IsMeshModel;
+
     /// <summary>The shared mesh (for mesh operations and drawing).</summary>
     internal MeshData Mesh
     {
         get { ThrowIfFreed(); return _mesh!; }
     }
+
+    /// <summary>meshmodel.cpp <c>MeshModel::collide</c>: the swept sphere against the mesh's triangle tree, the mesh
+    /// placed by the query's transform. A kind that is not a mesh model (<see cref="IsMeshModel"/> false: in Blitz3D a
+    /// plain <c>Model</c> or object, whose <c>collide</c> is false) is never hit here, whatever surfaces it has; such a
+    /// kind with a shape of its own (terrain, planes) overrides this.</summary>
+    private protected override bool HitTest(in HitQuery query, ref HitResult result) =>
+        IsMeshModel && Mesh.Collider.Collide(query.Line, query.Radius, ref result, query.Transform);
 
     // ------------------------------------------------------------------ surfaces
 
@@ -176,6 +196,75 @@ public sealed class Model : Entity
         CapturedAlpha = Alpha;
     }
 
+    /// <summary>model.cpp <c>tweened_alpha</c>: the alpha of the render being built (<see cref="BeginRender"/>).</summary>
+    internal float TweenedAlpha { get; private set; }
+
+    /// <summary>model.cpp <c>beginRender</c>: the alpha tweened from the captured one; false when it is not above
+    /// 0 (the model is skipped for every camera).</summary>
+    private protected override bool BeginRender(float tween)
+    {
+        var alpha = Alpha;
+        if (tween != 1 && alpha != CapturedAlpha)
+            alpha = (alpha - CapturedAlpha) * tween + CapturedAlpha;
+        TweenedAlpha = alpha;
+        return alpha > 0;
+    }
+
+    /// <summary>model.cpp <c>doAutoFade</c>: the model's alpha for a camera at <paramref name="eye"/>, or false
+    /// when it fades out. <paramref name="position"/> is the model's render position.</summary>
+    internal bool AutoFadeAlpha(BVector eye, BVector position, out float alpha)
+    {
+        alpha = TweenedAlpha;
+        if (!HasAutoFade) return true;
+        var d = eye.Distance(position);
+        if (d >= AutoFadeFar) return false;
+        if (d >= AutoFadeNear)
+        {
+            var t = 1 - (d - AutoFadeNear) / (AutoFadeFar - AutoFadeNear);
+            alpha *= t;
+            if (alpha <= 0) return false;
+        }
+        return true;
+    }
+
+    /// <summary>meshmodel.cpp <c>render</c>: nothing when the model fades out for this camera, or its cull box (or
+    /// mesh box) is empty or outside the view; otherwise one item per surface with vertices and triangles, in
+    /// surface order, each queued by the blend of its brush combined with the model's. A mesh with bones
+    /// (<see cref="MeshData.Skin"/>) draws through <see cref="Animation.Bones"/>.</summary>
+    private protected override void CollectDrawItems(RenderCollector collector)
+    {
+        var skin = Mesh.Skin;
+        AddSurfaceItems(collector, skin is null ? SurfaceDrawSource.Instance : Animation.Bones.SourceFor(this, skin, collector));
+    }
+
+    /// <summary>The fade, cull and per-surface loop of <see cref="CollectDrawItems"/>, queueing each surface with
+    /// <paramref name="source"/> (a skinned model passes its own).</summary>
+    private protected void AddSurfaceItems(RenderCollector collector, IDrawSource source)
+    {
+        var tform = collector.RenderTform(this);
+        if (!AutoFadeAlpha(collector.Eye, tform.V, out var alpha)) return;
+        var mesh = Mesh;
+        var box = mesh.CullBox.Empty ? mesh.Box : mesh.CullBox;
+        if (box.Empty) return;
+        if (!new BFrustum(collector.WorldFrustum, tform.Inverse()).Cull(box)) return;
+
+        var matrix = tform.ToNumerics();
+        var entityBrush = BrushState;
+        var combined = collector.Combined;
+        foreach (var surface in mesh.Surfaces)
+        {
+            if (surface.VertexCount == 0 || surface.TriangleCount == 0) continue;
+            surface.BrushState.Combine(entityBrush, alpha, combined);
+            collector.Add(source, surface, combined.Blend, alpha, matrix);
+        }
+    }
+
+    /// <summary>Frees the engine mesh of every surface (shared with the copies; made again when next drawn).</summary>
+    private protected override void ReleaseGraphics()
+    {
+        foreach (var s in Mesh.Surfaces) s.ReleaseGpuMesh();
+    }
+
     /// <summary>Whether <see cref="AutoFade"/> has been called.</summary>
     public bool HasAutoFade { get; private set; }
 
@@ -184,6 +273,28 @@ public sealed class Model : Entity
 
     /// <summary>The far distance of <see cref="AutoFade"/>.</summary>
     public float AutoFadeFar { get; private set; }
+}
+
+/// <summary>Draws a model's surface (<see cref="DrawItem.Part"/>): the surface's engine mesh, and its brush
+/// combined with the model's render brush (brush.cpp:58-80).</summary>
+internal sealed class SurfaceDrawSource : IDrawSource
+{
+    public static readonly SurfaceDrawSource Instance = new();
+
+    SurfaceDrawSource()
+    {
+    }
+
+    public Mesh GetMesh(in DrawItem item, out int triangles)
+    {
+        var surface = item.Surface;
+        var mesh = WorldRenderer.GpuMeshOf(surface);
+        triangles = surface.GpuMeshTriangles;
+        return mesh;
+    }
+
+    public void Combine(in DrawItem item, CombinedBrush into) =>
+        item.Surface.BrushState.Combine(item.Model.BrushState, item.Alpha, into);
 }
 
 /// <summary>meshmodel.cpp <c>MeshModel::Rep</c>: the surfaces shared by a model and its copies, with Blitz3D's
@@ -209,6 +320,11 @@ internal sealed class MeshData
 
     /// <summary>Blitz3D's <c>MeshCullBox</c>; empty when not set.</summary>
     public BBox CullBox = new();
+
+    /// <summary>The bones of a skinned mesh (meshmodel.cpp's <c>bone_tforms</c> in the shared rep, with the per-vertex
+    /// bones of its surfaces), set by the <c>.b3d</c> loader; null for a mesh without bones. Shared by the copies, so
+    /// they are skinned too, each by its own bones.</summary>
+    public Loading.LoadedSkin? Skin;
 
     public Surface CreateSurface(Brush? brush)
     {

@@ -96,6 +96,41 @@ internal static class ClassicReference
         return (lit, Clamp01(spec));
     }
 
+    // ---- Animation: bones and frames, applied before the world transform and the lighting ----
+
+    /// <summary>
+    /// A skinned vertex in object space: position <c>sum of w_k * (p times bone_k)</c> (row vector, the whole matrix),
+    /// normal <c>sum of w_k * (n times the bone's 3x3)</c>, not normalised (<see cref="Light"/> normalises after the world
+    /// transform). Weights as given; when they add up to 0 the vertex is not skinned and comes back as it was.
+    /// </summary>
+    public static (Vector3 Position, Vector3 Normal) Skin(Vector3 position, Vector3 normal, BoneWeights weights,
+        ReadOnlySpan<Matrix4x4> bones)
+    {
+        (int Bone, double Weight)[] terms = [(weights.B0, weights.W0), (weights.B1, weights.W1), (weights.B2, weights.W2), (weights.B3, weights.W3)];
+        if (terms.Sum(t => t.Weight) == 0) return (position, normal);
+        double px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0;
+        foreach (var (bone, w) in terms)
+        {
+            if (w == 0) continue;
+            var m = bones[bone];
+            px += w * (position.X * m.M11 + position.Y * m.M21 + position.Z * m.M31 + m.M41);
+            py += w * (position.X * m.M12 + position.Y * m.M22 + position.Z * m.M32 + m.M42);
+            pz += w * (position.X * m.M13 + position.Y * m.M23 + position.Z * m.M33 + m.M43);
+            nx += w * (normal.X * m.M11 + normal.Y * m.M21 + normal.Z * m.M31);
+            ny += w * (normal.X * m.M12 + normal.Y * m.M22 + normal.Z * m.M32);
+            nz += w * (normal.X * m.M13 + normal.Y * m.M23 + normal.Z * m.M33);
+        }
+        return (new Vector3((float)px, (float)py, (float)pz), new Vector3((float)nx, (float)ny, (float)nz));
+    }
+
+    /// <summary>A vertex between two frames: position and normal each <c>a + (b - a) * t</c>; the normal is normalised later.</summary>
+    public static (Vector3 Position, Vector3 Normal) Morph(Vector3 position, Vector3 normal, MorphTarget second, double t)
+    {
+        static float Mix(float a, float b, double t) => (float)(a + (b - a) * t);
+        return (new Vector3(Mix(position.X, second.Position.X, t), Mix(position.Y, second.Position.Y, t), Mix(position.Z, second.Position.Z, t)),
+            new Vector3(Mix(normal.X, second.Normal.X, t), Mix(normal.Y, second.Normal.Y, t), Mix(normal.Z, second.Normal.Z, t)));
+    }
+
     // ---- Texturing and fog (gxscene.cpp's Direct3D 7 texture stages, texture.cpp, bbblitz3d.cpp) ----
 
     /// <summary>
@@ -178,6 +213,74 @@ internal static class ClassicReference
         var (lit, spec) = Light(position, normal, vertexColor, world, material, scene, cameraPosition);
         double alpha = Alpha(material, vertexColor);
         return ([lit[0], lit[1], lit[2], alpha], spec);
+    }
+
+    // ---- Cube layers (gxscene.cpp setTexState, CANVAS_TEX_CUBE) ----
+
+    /// <summary>
+    /// The world-space direction a cube layer looks up at a point. gxscene.cpp sets Direct3D 7's texture coordinate
+    /// generation and then the texture matrix <c>inv_viewmatrix</c> (the transposed 3x3 of the view, no translation), so
+    /// each camera-space vector is turned back into world space: mode 1 <c>D3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR</c>
+    /// (local viewer, the Direct3D default: <c>2 (E.N) N - E</c> with E the unit vector from the point to the eye), mode 2
+    /// <c>CAMERASPACENORMAL</c> (the normal), mode 3 <c>CAMERASPACEPOSITION</c> (the point relative to the camera: the
+    /// direction from the eye through the point, not bent). <paramref name="normal"/> need not be unit length.
+    /// </summary>
+    public static Vector3 CubeDirection(CubeMode mode, Vector3 point, Vector3 normal, Vector3 cameraPosition)
+    {
+        double[] p = [point.X - cameraPosition.X, point.Y - cameraPosition.Y, point.Z - cameraPosition.Z];
+        double[] n = Normalize([normal.X, normal.Y, normal.Z]);
+        double[] d = mode switch
+        {
+            CubeMode.Normal => n,
+            CubeMode.Refraction => p,
+            _ => Reflection(Normalize([-p[0], -p[1], -p[2]]), n),
+        };
+        return new Vector3((float)d[0], (float)d[1], (float)d[2]);
+
+        static double[] Reflection(double[] e, double[] n)
+        {
+            double en = Dot(e, n);
+            return [2 * en * n[0] - e[0], 2 * en * n[1] - e[1], 2 * en * n[2] - e[2]];
+        }
+    }
+
+    /// <summary>
+    /// The face a direction falls on and where on its picture, from the orientation table of Blitz3D's SetCubeFace faces
+    /// (each the picture a 90-degree camera at the centre sees): face, picture right and picture up, each -1..1, and how
+    /// far the direction is from the nearest face edge (0 on an edge, 1 at a face centre). Left -X (right +Z), Forward +Z
+    /// (right +X), Right +X (right -Z), Backward -Z (right -X), all with up +Y; Up +Y (up -Z, right +X), Down -Y (up +Z,
+    /// right +X).
+    /// </summary>
+    public static (CubeFace Face, double Right, double Up, double Margin) CubeFaceAt(Vector3 direction)
+    {
+        double x = direction.X, y = direction.Y, z = direction.Z, ax = Math.Abs(x), ay = Math.Abs(y), az = Math.Abs(z);
+        CubeFace face;
+        double right, up, major;
+        if (ax >= ay && ax >= az)
+        {
+            major = ax;
+            (face, right, up) = x > 0 ? (CubeFace.Right, -z, y) : (CubeFace.Left, z, y);
+        }
+        else if (ay >= az)
+        {
+            major = ay;
+            (face, right, up) = y > 0 ? (CubeFace.Up, x, -z) : (CubeFace.Down, x, z);
+        }
+        else
+        {
+            major = az;
+            (face, right, up) = z > 0 ? (CubeFace.Forward, x, y) : (CubeFace.Backward, -x, y);
+        }
+        right /= major;
+        up /= major;
+        return (face, right, up, 1 - Math.Max(Math.Abs(right), Math.Abs(up)));
+    }
+
+    /// <summary>The texel of an n x n face picture (top row first) at picture coordinates right, up (each -1..1).</summary>
+    public static Color CubeTexel(Color[] face, int n, double right, double up)
+    {
+        int x = Math.Clamp((int)Math.Floor((right + 1) / 2 * n), 0, n - 1), y = Math.Clamp((int)Math.Floor((1 - up) / 2 * n), 0, n - 1);
+        return face[y * n + x];
     }
 
     /// <summary>Converts a 0..1 value to a byte the way the GPU writes an 8-bit target: clamped, then rounded.</summary>

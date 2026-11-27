@@ -24,6 +24,13 @@ internal struct BBox
         A = a; B = b;
     }
 
+    /// <summary>C++ <c>Box(const Line&amp;)</c>: the box around both ends of the line.</summary>
+    public BBox(BLine l)
+    {
+        A = l.O; B = l.O;
+        Update(l.O + l.D);
+    }
+
     public readonly bool Empty => B.X < A.X || B.Y < A.Y || B.Z < A.Z;
 
     public readonly BVector Centre => new((A.X + B.X) * .5f, (A.Y + B.Y) * .5f, (A.Z + B.Z) * .5f);
@@ -49,6 +56,11 @@ internal struct BBox
         (B.Y < q.B.Y ? B.Y : q.B.Y) >= (A.Y > q.A.Y ? A.Y : q.A.Y) &&
         (B.Z < q.B.Z ? B.Z : q.B.Z) >= (A.Z > q.A.Z ? A.Z : q.A.Z);
 
+    public void Expand(float n)
+    {
+        A.X -= n; A.Y -= n; A.Z -= n; B.X += n; B.Y += n; B.Z += n;
+    }
+
     public readonly float Width => B.X - A.X;
 
     public readonly float Height => B.Y - A.Y;
@@ -62,40 +74,4 @@ internal struct BBox
         for (var k = 1; k < 8; ++k) r.Update(t * q.Corner(k));
         return r;
     }
-}
-
-/// <summary>Blitz3D's <c>Line</c> (blitz3d/geom.h): origin <see cref="O"/> and direction <see cref="D"/>.</summary>
-internal readonly struct BLine(BVector o, BVector d)
-{
-    public readonly BVector O = o, D = d;
-
-    /// <summary>C++ <c>Line * float</c>: the point at parameter <paramref name="q"/>.</summary>
-    public static BVector operator *(BLine l, float q) => l.O + l.D * q;
-}
-
-/// <summary>Blitz3D's <c>Plane</c> (blitz3d/geom.h): normal <see cref="N"/> and offset <see cref="D"/>.</summary>
-internal readonly struct BPlane
-{
-    public readonly BVector N;
-    public readonly float D;
-
-    /// <summary>Normal/offset form (C++ <c>Plane(n,d)</c>).</summary>
-    public BPlane(BVector n, float d)
-    {
-        N = n; D = d;
-    }
-
-    /// <summary>The plane of a triangle (C++ <c>Plane(v0,v1,v2)</c>).</summary>
-    public BPlane(BVector v0, BVector v1, BVector v2)
-    {
-        N = (v1 - v0).Cross(v2 - v0).Normalized();
-        D = -N.Dot(v0);
-    }
-
-    /// <summary>C++ unary <c>operator-</c>: the same plane facing the other way.</summary>
-    public static BPlane operator -(BPlane p) => new(-p.N, -p.D);
-
-    public float TIntersect(BLine q) => -Distance(q.O) / N.Dot(q.D);
-
-    public float Distance(BVector q) => N.Dot(q) + D;
 }

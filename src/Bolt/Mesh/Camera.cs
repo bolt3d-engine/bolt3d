@@ -43,6 +43,15 @@ public sealed class Camera
     public float FogFar { get; set; } = 1000;
 
     /// <summary>
+    /// Whether the view is a mirror image (a camera reflected in a mirror, whose view matrix turns the handedness
+    /// around): triangles that face the camera then appear counter-clockwise on screen, so the clockwise ones are
+    /// culled instead (Direct3D's flipped culling, gxScene <c>setFlippedTris</c>). Unblended draws for such a camera
+    /// also write alpha 1, so a reflection composited by its alpha shows opaque geometry as covering. False by
+    /// default.
+    /// </summary>
+    public bool Mirrored { get; set; }
+
+    /// <summary>
     /// The projection for a viewport of the given size in OpenGL clip space (depth -1 at the near plane, +1 at the far
     /// plane) from left-handed view space. The frustum is <c>Near * 2 / Zoom</c> wide at the near plane and as high as
     /// the aspect ratio makes it; the orthographic projection has the same width and height. Returns the identity for

@@ -162,15 +162,14 @@ public sealed class World3DBasicsTests
             End
             """));
 
-    /// <summary>HWTexUnits answers 8 on Blitz3D 1.98 here too; GfxDriverCaps3D answers 110 there (cube maps supported),
-    /// 100 in Bolt (no cube maps yet: docs/blitz-differences.md).</summary>
+    /// <summary>HWTexUnits answers 8 and GfxDriverCaps3D 110 (cube maps supported), as Blitz3D 1.98 on this machine.</summary>
     [Fact]
     public void The_driver_queries_answer_fixed_values() =>
-        Assert.Equal("8\n100\n", GraphicsRun.Run("""
+        Assert.Equal("8\n110\n", GraphicsRun.Output("""
             Graphics3D 160,120,0,2
             Print HWTexUnits()
             Print GfxDriverCaps3D()
-            """).Output);
+            """));
 
     /// <summary>The display opened by Graphics3D has a depth buffer, also after Print scrolled it (the scroll swaps the
     /// display's render target): the nearer cube, drawn first, stays in front of the farther one drawn after it.</summary>

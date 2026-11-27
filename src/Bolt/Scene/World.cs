@@ -1,4 +1,5 @@
 using System.Numerics;
+using Bolt.Scene.Collision;
 using Bolt.Scene.Geom;
 
 namespace Bolt.Scene;
@@ -16,6 +17,9 @@ public sealed partial class World : IDisposable
     internal long NextCreationIndex;
 
     (int X, int Y, int Width, int Height)? _defaultViewport;
+
+    /// <summary>An empty world.</summary>
+    public World() => Collider = new CollideLoop(this);
 
     /// <summary>A snapshot of every live entity in tree order: each root in turn (oldest first), followed by its
     /// descendants depth first, children in order. Creating, freeing or re-parenting entities while enumerating it
@@ -78,6 +82,55 @@ public sealed partial class World : IDisposable
         return light;
     }
 
+    readonly List<ListenerEntity> _listeners = [];
+
+    /// <summary>The live <see cref="ListenerEntity"/> objects (created or copied, not yet freed) in tree order: each root
+    /// in turn, then its descendants depth first, as <see cref="Entities"/> lists them. Kept as they come and go, so
+    /// finding them does not walk the world.</summary>
+    public IReadOnlyList<ListenerEntity> Listeners
+    {
+        get
+        {
+            if (_listeners.Count < 2) return _listeners.ToArray();
+            var keyed = _listeners.Select(l =>
+            {
+                var path = new List<int>();
+                l.AppendTreePath(path);
+                return (Listener: l, Path: path);
+            }).ToList();
+            keyed.Sort((a, b) =>
+            {
+                for (var i = 0; i < Math.Min(a.Path.Count, b.Path.Count); i++)
+                    if (a.Path[i] != b.Path[i]) return a.Path[i].CompareTo(b.Path[i]);
+                return a.Path.Count.CompareTo(b.Path.Count);
+            });
+            return keyed.Select(k => k.Listener).ToArray();
+        }
+    }
+
+    internal void AddListener(ListenerEntity listener) => _listeners.Add(listener);
+
+    internal void RemoveListener(ListenerEntity listener) => _listeners.Remove(listener);
+
+    /// <summary>Raised as each entity is freed, before anything of it is let go, so it can still be read (its world
+    /// transform, <see cref="Entity.Velocity"/>): a parent before its children, as Blitz3D destroys them (its object
+    /// part before its entity part deletes the children). Handlers must not throw and must not change the tree.</summary>
+    public event Action<Entity>? EntityFreeing;
+
+    internal void RaiseEntityFreeing(Entity entity) => EntityFreeing?.Invoke(entity);
+
+    /// <summary>Creates a listener entity (Blitz3D's <c>CreateListener</c>, without the sound: see
+    /// <see cref="ListenerEntity"/>) under <paramref name="parent"/>, or at the root.</summary>
+    /// <exception cref="ObjectDisposedException"><paramref name="parent"/> has been freed.</exception>
+    /// <exception cref="ArgumentException"><paramref name="parent"/> belongs to another world.</exception>
+    public ListenerEntity CreateListener(Entity? parent = null)
+    {
+        CheckNewParent(parent);
+        var listener = new ListenerEntity(this);
+        listener.AttachTo(parent);
+        return listener;
+    }
+
     // ------------------------------------------------------------------ world settings
 
     /// <summary>The viewport, in pixels of the target, that <see cref="CreateCamera"/> gives a new camera; 0,0,0,0
@@ -95,6 +148,35 @@ public sealed partial class World : IDisposable
     /// <summary>Loads textures from files with this world's texture filters and cache (Blitz3D's <c>LoadTexture</c>,
     /// <c>TextureFilter</c>; a new world starts with the default filter, as <c>Graphics3D</c> does).</summary>
     public TextureLoader Textures { get; } = new();
+
+    // bbblitz3d.cpp loader_mat_map, as blitz3d_open sets it up: "x" none, "3ds" swaps Y and Z.
+    readonly Dictionary<string, BTransform> _loaderMatrices = new(StringComparer.Ordinal)
+    {
+        ["x"] = new BTransform(),
+        ["3ds"] = new BTransform(new BMatrix(new BVector(1, 0, 0), new BVector(0, 0, 1), new BVector(0, 1, 0))),
+    };
+
+    /// <summary>The matrix models loaded from files with this extension (lower case, without the dot) are converted
+    /// by (Blitz3D's <c>LoaderMatrix</c>): identity for "x" and for extensions never set, Y and Z swapped for "3ds".
+    /// Rows 1 to 3 are the images of the X, Y and Z axes; there is no translation.</summary>
+    public Matrix4x4 GetLoaderMatrix(string extension)
+    {
+        ArgumentNullException.ThrowIfNull(extension);
+        return LoaderTransform(extension).ToNumerics();
+    }
+
+    /// <summary>Blitz3D's <c>LoaderMatrix</c>: sets <see cref="GetLoaderMatrix"/> for <paramref name="extension"/>, taken
+    /// exactly as given (Blitz3D matches it against the lower-case extension of the file, so "X" never applies). Only
+    /// the 3x3 part of <paramref name="matrix"/> is used.</summary>
+    public void SetLoaderMatrix(string extension, Matrix4x4 matrix)
+    {
+        ArgumentNullException.ThrowIfNull(extension);
+        _loaderMatrices[extension] = new BTransform(BMatrix.FromNumerics(matrix));
+    }
+
+    /// <summary>The loader matrix of an extension as Blitz3D's transform (identity when never set).</summary>
+    internal BTransform LoaderTransform(string extension) =>
+        _loaderMatrices.TryGetValue(extension, out var t) ? t : new BTransform();
 
     /// <summary>The ambient light, 1 = full in each channel (Blitz3D's <c>AmbientLight</c> divided by 255); any value
     /// is kept, above 1 or negative. 0.5 grey by default.</summary>
@@ -120,11 +202,48 @@ public sealed partial class World : IDisposable
 
     // ------------------------------------------------------------------ update, capture, render
 
-    /// <summary>Blitz3D's <c>UpdateWorld</c>. It moves entities by collisions and animations, which this milestone
-    /// does not have yet, so it does nothing.</summary>
-    /// <param name="elapsed">The animation time step (1 = one frame).</param>
+    readonly List<Entity> _enabled = [];
+    bool _updating;
+
+    /// <summary>The collide step of <see cref="Update"/>; the world's own <see cref="CollideLoop"/> by default.
+    /// Internal: an extension point inside the engine assembly (tests put a recording one here).</summary>
+    internal ICollider Collider { get; set; }
+
+    /// <summary>
+    /// Blitz3D's <c>UpdateWorld</c> (blitz3d/world.cpp <c>World::update</c>): goes through the enabled entities
+    /// (neither they nor an ancestor <see cref="Entity.Hidden"/>) in tree order, and for each in turn advances it
+    /// (animation), runs its collisions, then sets its <see cref="Entity.Velocity"/> from the world distance it moved
+    /// since its last update or reset. The collisions follow the rules of <see cref="Collisions"/>; see
+    /// <see cref="Entity.Collisions"/>.
+    /// </summary>
+    /// <param name="elapsed">The time step (1 = one frame). Velocities are divided by it, with no guard: 0 gives
+    /// infinities and NaN as in Blitz3D.</param>
+    /// <exception cref="InvalidOperationException">Called again during an update.</exception>
     public void Update(float elapsed = 1)
     {
+        if (_updating) throw new InvalidOperationException("World.Update cannot be called during an update.");
+        _updating = true;
+        var collider = Collider;
+        try
+        {
+            _enabled.Clear();
+            foreach (var root in Roots) root.CollectVisible(_enabled);
+            collider.Begin(_enabled);
+            try
+            {
+                foreach (var e in _enabled)
+                    if (!e.IsFreed) e.Update(elapsed, collider);
+            }
+            finally
+            {
+                collider.End();
+            }
+        }
+        finally
+        {
+            _enabled.Clear();
+            _updating = false;
+        }
     }
 
     /// <summary>Blitz3D's <c>CaptureWorld</c>: every visible entity remembers its local transform (and a model its
@@ -183,8 +302,9 @@ public sealed partial class World : IDisposable
     /// its pixels from: there, a render whose cameras all clear colour copies back each camera's visible rectangle,
     /// and a render with a camera that keeps colour is drawn without antialiasing. A multisampled render target is
     /// always drawn into without it. The depth left in the frame's target before the render is not seen by an
-    /// antialiased render (its depth starts cleared). GPU objects are made on the first render;
-    /// <see cref="ReleaseGraphics"/>, <see cref="Clear"/> and <see cref="Dispose"/> free them.
+    /// antialiased render (its depth starts cleared). GPU objects (surface meshes, the antialiasing target, the mirror
+    /// target of <see cref="Mirror"/>s) are made on the first render that needs them; <see cref="ReleaseGraphics"/>,
+    /// <see cref="Clear"/> and <see cref="Dispose"/> free them.
     /// </remarks>
     public void Render(Frame frame, float tween = 1)
     {
@@ -193,19 +313,21 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>Frees the GPU objects rendering made: the engine mesh of every surface (made again by the next
-    /// <see cref="Render"/>) and the antialiasing target. Call it before the window (graphics device) goes, for
-    /// example before changing graphics mode; freeing models frees their meshes anyway.</summary>
+    /// <see cref="Render"/>), the antialiasing target and the mirror target. Call it before the window (graphics device) goes, for
+    /// example before changing graphics mode; freeing models frees their meshes anyway. Everything is released even
+    /// if one release throws; the first exception is rethrown after.</summary>
     public void ReleaseGraphics()
     {
-        _renderer?.Release();
-        foreach (var root in Roots)
-            foreach (var e in root.SelfAndDescendants())
-                if (e is Model { IsFreed: false } model)
-                    foreach (var s in model.Mesh.Surfaces) s.ReleaseGpuMesh();
+        Cleanup.All(
+            () => _renderer?.Release(),
+            () => Cleanup.ForEach(Entities, e =>
+            {
+                if (!e.IsFreed) e.ReleaseGpuObjects();
+            }));
     }
 
     /// <summary>Frees every entity (Blitz3D's <c>ClearWorld</c> for entities) and the GPU objects rendering made (the
-    /// meshes go with their models; the antialiasing target too). The world stays usable.</summary>
+    /// meshes go with their models; the antialiasing and mirror targets too). The world stays usable.</summary>
     public void Clear()
     {
         try

@@ -87,8 +87,11 @@ public sealed class TextureLoader
     /// share frames.</summary>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     /// <exception cref="InvalidDataException">The file cannot be decoded.</exception>
+    /// <exception cref="InvalidDataException">Also: with <see cref="TextureFlags.CubeMap"/>, the image is not six
+    /// square faces side by side (<see cref="LoadAnimated"/> gives null, as Blitz3D's <c>LoadTexture</c> gives 0).</exception>
     public WorldTexture Load(string path, TextureFlags flags, bool powerOfTwo = false) =>
-        LoadAnimated(path, flags, 0, 0, 0, 1, powerOfTwo)!;
+        LoadAnimated(path, flags, 0, 0, 0, 1, powerOfTwo)
+        ?? throw new InvalidDataException($"'{path}' does not hold six square faces side by side, as a cube map needs.");
 
     /// <summary><see cref="WorldTexture.LoadAnimated"/> with exactly <paramref name="flags"/> (see
     /// <see cref="Load"/>), sharing frames as <see cref="Load"/> does; null when the frames do not fit.</summary>

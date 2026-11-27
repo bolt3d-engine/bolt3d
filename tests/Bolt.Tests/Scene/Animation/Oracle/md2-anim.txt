@@ -1,0 +1,151 @@
+# Printed by real Blitz3D 1.98 (confirmed on Blitz3D 1.98, tools/BlitzOracle, 2026-11-27) running md2-anim.bb with dragon.md2 from samples/mak/dragon/model.
+missing 0
+load t 0.0 a 0 l 200
+load upd t 0.0 a 0 l 200
+loop t 0.0 a 1 l 200
+loop 1 t 3.7 a 1 l 200
+loop 2 t 7.4 a 1 l 200
+loop 3 t 11.1 a 1 l 200
+loop 4 t 14.8 a 1 l 200
+loop 5 t 18.5 a 1 l 200
+loop 6 t 22.2 a 1 l 200
+loop 7 t 25.9 a 1 l 200
+loop 8 t 29.6 a 1 l 200
+loop 9 t 33.3 a 1 l 200
+loop 10 t 37.0 a 1 l 200
+loop 11 t 0.700005 a 1 l 200
+loop 12 t 4.4 a 1 l 200
+loop 13 t 8.1 a 1 l 200
+loop 14 t 11.8 a 1 l 200
+loopneg t 0.0 a 1 l 200
+loopneg 1 t 36.3 a 1 l 200
+loopneg 2 t 32.6 a 1 l 200
+loopneg 3 t 28.9 a 1 l 200
+loopneg 4 t 25.2 a 1 l 200
+loopneg 5 t 21.5 a 1 l 200
+loopneg 6 t 17.8 a 1 l 200
+slow t 0.0 a 1 l 200
+slow 1 t 0.05 a 1 l 200
+slow 2 t 0.1 a 1 l 200
+slow 3 t 0.15 a 1 l 200
+slow 4 t 0.2 a 1 l 200
+slow 5 t 0.25 a 1 l 200
+pp t 40.0 a 1 l 200
+pp 1 t 41.5 a 1 l 200
+pp 2 t 43.0 a 1 l 200
+pp 3 t 44.5 a 1 l 200
+pp 4 t 46.0 a 1 l 200
+pp 5 t 44.5 a 1 l 200
+pp 6 t 43.0 a 1 l 200
+pp 7 t 41.5 a 1 l 200
+pp 8 t 40.0 a 1 l 200
+pp 9 t 41.5 a 1 l 200
+pp 10 t 43.0 a 1 l 200
+pp 11 t 44.5 a 1 l 200
+pp 12 t 46.0 a 1 l 200
+ppneg t 46.0 a 1 l 200
+ppneg 1 t 45.5 a 1 l 200
+ppneg 2 t 45.0 a 1 l 200
+ppneg 3 t 44.5 a 1 l 200
+ppneg 4 t 44.0 a 1 l 200
+ppneg 5 t 43.5 a 1 l 200
+ppneg 6 t 43.0 a 1 l 200
+ppneg 7 t 42.5 a 1 l 200
+ppneg 8 t 42.0 a 1 l 200
+once t 46.0 a 1 l 200
+once 1 t 47.0 a 1 l 200
+once 2 t 48.0 a 1 l 200
+once 3 t 49.0 a 1 l 200
+once 4 t 50.0 a 1 l 200
+once 5 t 51.0 a 1 l 200
+once 6 t 52.0 a 1 l 200
+once 7 t 53.0 a 1 l 200
+once 8 t 54.0 a 0 l 200
+once 9 t 54.0 a 0 l 200
+once 10 t 54.0 a 0 l 200
+onceneg t 54.0 a 1 l 200
+onceneg 1 t 52.75 a 1 l 200
+onceneg 2 t 51.5 a 1 l 200
+onceneg 3 t 50.25 a 1 l 200
+onceneg 4 t 49.0 a 1 l 200
+onceneg 5 t 47.75 a 1 l 200
+onceneg 6 t 46.5 a 1 l 200
+onceneg 7 t 46.0 a 0 l 200
+onceneg 8 t 46.0 a 0 l 200
+swap t 5.0 a 1 l 200
+swap 1 t 7.0 a 1 l 200
+swap 2 t 9.0 a 1 l 200
+swap 3 t 6.0 a 1 l 200
+swap 4 t 8.0 a 1 l 200
+clamp t 0.0 a 1 l 200
+clamp 1 t 100.0 a 1 l 200
+clamp 2 t 1.0 a 1 l 200
+clamp 3 t 101.0 a 1 l 200
+beyond t 199.0 a 0 l 200
+beyond 1 t 199.0 a 0 l 200
+beyond 2 t 199.0 a 0 l 200
+speed0 t 10.0 a 0 l 200
+speed0 1 t 10.0 a 0 l 200
+speed0 2 t 10.0 a 0 l 200
+len0 t 7.0 a 0 l 200
+len0 1 t 7.0 a 0 l 200
+len0 2 t 7.0 a 0 l 200
+mode0 t 0.0 a 0 l 200
+mode0 1 t 0.0 a 0 l 200
+mode0 2 t 0.0 a 0 l 200
+mode5 t 0.0 a 1 l 200
+mode5 1 t 15.0 a 1 l 200
+mode5 2 t 30.0 a 1 l 200
+mode5 3 t 40.0 a 0 l 200
+mode4neg t 40.0 a 1 l 200
+mode4neg 1 t 39.0 a 1 l 200
+mode4neg 2 t 38.0 a 1 l 200
+mode4neg 3 t 37.0 a 1 l 200
+default t 0.0 a 1 l 200
+default 1 t 100.0 a 1 l 200
+default 2 t 1.0 a 1 l 200
+default 3 t 101.0 a 1 l 200
+trans t 40.0 a 1 l 200
+trans 1 t 40.0 a 1 l 200
+trans 2 t 40.0 a 1 l 200
+trans 3 t 40.0 a 1 l 200
+trans 4 t 42.5 a 1 l 200
+trans 5 t 45.0 a 1 l 200
+trans 6 t 41.5 a 1 l 200
+trans 7 t 44.0 a 1 l 200
+trans2 t 46.0 a 1 l 200
+trans2 1 t 46.0 a 1 l 200
+trans2 2 t 46.0 a 1 l 200
+trans2 3 t 48.0 a 1 l 200
+trans2 4 t 50.0 a 1 l 200
+trans2 5 t 52.0 a 1 l 200
+transhalf t 0.0 a 1 l 200
+transhalf 1 t 1.0 a 1 l 200
+transhalf 2 t 2.0 a 1 l 200
+transhalf 3 t 3.0 a 1 l 200
+transneg t 0.0 a 1 l 200
+transneg 1 t 1.0 a 1 l 200
+transneg 2 t 2.0 a 1 l 200
+trans speed0 t 5.0 a 1 l 200
+trans speed0 1 t 5.0 a 1 l 200
+trans speed0 2 t 5.0 a 1 l 200
+trans speed0 3 t 5.0 a 0 l 200
+trans speed0 4 t 5.0 a 0 l 200
+e t 0.0 a 1 l 200
+e0 t 0.0 a 1 l 200
+eneg t 38.0 a 1 l 200
+eneg big t 33.0 a 1 l 200
+e big t 993.0 a 1 l 200
+pp big t -20.0 a 1 l 200
+pp big2 t 20.25 a 1 l 200
+copy t 0.0 a 0 l 200
+orig t 8.5 a 1 l 200
+copy upd t 0.0 a 0 l 200
+orig2 t 9.5 a 1 l 200
+copy2 t 42.0 a 1 l 200
+hidden t 9.5 a 1 l 200
+copy3 t 42.0 a 1 l 200
+shown t 12.5 a 1 l 200
+hidden parent t 0.0 a 1 l 200
+anim -1 -1.0 0
+class MD2

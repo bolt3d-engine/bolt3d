@@ -6,22 +6,22 @@ Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`; 347 `.bb` files.
 
 - Programs compiled: 325 of 328 loaded directly (19 more files compiled as Includes of those programs)
 - Failures: 3
-- Total compile time (all direct loads, after an untimed warm-up): 3.91 s
+- Total compile time (all direct loads, after an untimed warm-up): 2.97 s
 
 ## Ten slowest programs
 
 | File | Time (ms) | Size (bytes) |
 |---|---:|---:|
-| _release/Games/wing_ring/wing_ring.bb | 667 | 48968 |
-| _release/Games/TunnelRun/tr.bb | 330 | 20257 |
-| _release/Games/bb3d_asteroids/EdzUpAsteroids.bb | 161 | 22706 |
-| _release/samples/mak/insectoids/insectoids.bb | 75 | 12390 |
-| _release/samples/RobHutchinson/SkyPlateau/SkyPlateau.bb | 71 | 18681 |
-| _release/samples/RobHutchinson/BloxAndSpheres/blox&spheres.bb | 58 | 12989 |
-| _release/help/commands/3d_examples/MeshesIntersect.bb | 56 | 599 |
-| _release/samples/RobHutchinson/WingPilot/WingPilotV0_01.bb | 53 | 18994 |
-| _release/samples/mak/castle/castle.bb | 50 | 10044 |
-| _release/samples/si/matrix/example.bb | 50 | 1424 |
+| _release/Games/wing_ring/wing_ring.bb | 282 | 48968 |
+| _release/Games/TunnelRun/tr.bb | 162 | 20257 |
+| _release/samples/RobHutchinson/SkyPlateau/SkyPlateau.bb | 125 | 18681 |
+| _release/Games/bb3d_asteroids/EdzUpAsteroids.bb | 69 | 22706 |
+| _release/samples/RobHutchinson/WingPilot/WingPilotV0_01.bb | 62 | 18994 |
+| _release/samples/mak/insectoids/insectoids.bb | 59 | 12390 |
+| _release/samples/RobHutchinson/BloxAndSpheres/blox&spheres.bb | 57 | 12989 |
+| _release/samples/mak/castle/castle.bb | 53 | 10044 |
+| _release/samples/AGore/BirdDemo/BirdDemo.bb | 47 | 3039 |
+| _release/samples/Richard_Betson/orbit_nebula_source/orbit.bb | 45 | 11666 |
 
 ## Bodies over 2,000 statements
 
