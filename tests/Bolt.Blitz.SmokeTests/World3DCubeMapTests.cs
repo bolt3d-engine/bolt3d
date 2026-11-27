@@ -224,6 +224,54 @@ public sealed class World3DCubeMapTests
             Print l+" "+p+" "+Hex(ReadPixel(0,0,b))
             """, null, typeof(CubeProbe)).Output);
 
+    // ----- lifetime (Bolt only) -----
+
+    /// <summary>A cube map's buffer that is the current buffer when its frames go (FreeTexture, ClearWorld, EndGraphics,
+    /// a second Graphics3D), with a face other than the first selected and two face surfaces made: the program goes on,
+    /// drawing lands on a display buffer, and the old handle is no buffer any more.</summary>
+    [Theory]
+    [InlineData("FreeTexture t : Rect 0,0,4,4 : RenderWorld", "1 0")]
+    [InlineData("ClearWorld : Rect 0,0,4,4 : RenderWorld", "1 0")]
+    [InlineData("EndGraphics : Rect 0,0,4,4", "1 0")]
+    [InlineData("Graphics3D 160,120,0,2 : Rect 0,0,4,4 : cam=CreateCamera() : RenderWorld", "0 1")]
+    public void A_cube_buffer_that_is_current_when_its_frames_go_gives_way_to_a_display_buffer(string ending, string current)
+    {
+        var program = $"""
+            Graphics3D 320,240,0,2
+            cam=CreateCamera()
+            t=CreateTexture(16,16,1+128)
+            Global tb=TextureBuffer(t)
+            SetBuffer tb : Rect 0,0,4,4
+            SetCubeFace t,3 : Rect 0,0,4,4
+            {ending}
+            Print (GraphicsBuffer()=FrontBuffer())+" "+(GraphicsBuffer()=BackBuffer())
+            """;
+        Assert.Equal(current + "\n", GraphicsRun.Run(program).Output);
+        Assert.Equal("Buffer does not exist", GraphicsRun.Fails(program + "\nSetBuffer tb").BlitzMessage);
+    }
+
+    /// <summary>Two loads of one file share frames, and so the buffer: after FreeTexture of the texture the buffer was
+    /// made through, SetCubeFace through the other still turns the same buffer to the face, drawing into it reaches that
+    /// face at RenderWorld, and the first face is untouched.</summary>
+    [Fact]
+    public void SetCubeFace_through_a_second_texture_still_works_after_the_first_handle_was_freed() =>
+        Assert.Equal("1\nFF400000 FFFFFFFF\nFF00FF00 FFFFFFFF\nFF100000\n", GraphicsRun.Run($"""
+            Graphics3D 320,240,0,2
+            cam=CreateCamera()
+            a=LoadTexture("{Strip("strip96shared.bmp", 96, 16)}",1+128)
+            b=LoadTexture("{Strip("strip96shared.bmp", 96, 16)}",1+128)
+            tb=TextureBuffer(a)
+            FreeTexture a
+            SetCubeFace b,3
+            Print TextureBuffer(b)=tb
+            Print Hex(ReadPixel(0,0,tb))+" "+Hex(ReadPixel(1,2,tb))
+            SetBuffer tb : Color 0,255,0 : Rect 0,0,1,1 : SetBuffer BackBuffer()
+            RenderWorld
+            Print Hex(ReadPixel(0,0,TextureBuffer(b)))+" "+Hex(ReadPixel(1,2,TextureBuffer(b)))
+            SetCubeFace b,0
+            Print Hex(ReadPixel(0,0,tb))
+            """).Output);
+
     // ----- errors and the debug log (Bolt only) -----
 
     /// <summary>Real Blitz3D 1.98 accepts SetCubeFace on a plain texture or with a face outside 0..5 and crashes at the
