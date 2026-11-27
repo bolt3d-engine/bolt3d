@@ -296,13 +296,64 @@ public sealed class AnimatorTests : IDisposable
         c.Animate(1, 1, n, 5); w.Update(3); ShowA(o, m, "orig11"); ShowN(o, m, "orig11"); ShowA(o, c, "copy11"); ShowN(o, c, "copy11");
         w.Update(3); ShowA(o, m, "orig14"); ShowN(o, m, "orig14"); ShowA(o, c, "copy14"); ShowN(o, c, "copy14");
         var n2 = m.LoadAnimSeq(Path.Combine(dir, "missing.x")); o.AppendLine("missing " + n2);
-        // "3ds 2" in the expected text: .3DS is read by the X3 loader, which this branch does not have yet.
+        var n3 = m.LoadAnimSeq(Path.Combine(dir, "mak_running.3DS")); o.AppendLine("3ds " + n3);
         var p = w.CreatePivot();
         o.AppendLine("pivot " + p.LoadAnimSeq(Path.Combine(dir, "mak_running.x")));
         p.AddAnimSeq(5);
         o.AppendLine("pivot2 " + p.LoadAnimSeq(Path.Combine(dir, "mak_running.x")) + " " + p.AnimLength);
         p.SetAnimTime(10, 1); ShowA(o, p, "pivot sat");
-        AssertSameAsBlitz(Expected("anim-robot.txt").Where(l => !l.StartsWith("3ds ", StringComparison.Ordinal)).ToArray(), o.ToString());
+        AssertSameAsBlitz(Expected("anim-robot.txt"), o.ToString());
+    }
+
+    // ---------------------------------------------------------------- Oracle/anim-robot3ds.bb
+
+    static void ShowN(StringBuilder o, Entity m, string tag, string[] names)
+    {
+        static string F(float v) => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var name in names)
+        {
+            if (m.FindByName(name) is not { } e)
+            {
+                o.AppendLine($"{tag} {name} missing");
+                continue;
+            }
+            var p = e.GetPosition();
+            var g = e.GetPosition(global: true);
+            o.AppendLine($"{tag} {name} p {F(p.X)} {F(p.Y)} {F(p.Z)} r {F(e.Pitch())} {F(e.Yaw())} {F(e.Roll())} g {F(g.X)} {F(g.Y)} {F(g.Z)}");
+        }
+    }
+
+    [XSamplesFact]
+    public void A_3ds_model_and_3ds_sequences_play_as_on_Blitz3D()
+    {
+        // .x and .3DS name the robot's nodes differently ("bone_L_Thi" / "bone L Thi"): a sequence from the other
+        // format moves only the nodes whose names agree (bone, eye, Box05, bod...).
+        string[] xn = ["bone", "bone_Pelvi", "bone_L_Thi", "bone_R_Cal", "bone_Head", "eye", "Box05", "bod"];
+        string[] tn = ["bone", "bone Pelvi", "bone L Thi", "bone R Cal", "bone Head", "eye", "Box05", "bod"];
+        var dir = CopyMakbot();
+        var o = new StringBuilder();
+        var w = _world;
+        var m = ModelLoader.LoadAnimated(w, Path.Combine(dir, "mak_robotic.x"))!;
+        var n = m.LoadAnimSeq(Path.Combine(dir, "mak_running.3DS")); o.AppendLine("x+3ds seq " + n);
+        ShowA(o, m, "x+3ds");
+        m.SetAnimTime(0, n); ShowA(o, m, "x3 sat0"); ShowN(o, m, "x3 sat0", xn);
+        m.SetAnimTime(10, n); ShowA(o, m, "x3 sat10"); ShowN(o, m, "x3 sat10", xn);
+        m.Free();
+        m = ModelLoader.LoadAnimated(w, Path.Combine(dir, "mak_robotic.3DS"))!;
+        ShowA(o, m, "3ds loaded"); ShowN(o, m, "3ds loaded", tn);
+        foreach (var f in new[] { 0, 10, 25 })
+        {
+            m.SetAnimTime(f); ShowA(o, m, "3ds sat" + f); ShowN(o, m, "3ds sat" + f, tn);
+        }
+        m.Animate(2, 1, 0); w.Update(7.5f); ShowA(o, m, "3ds play"); ShowN(o, m, "3ds play", tn);
+        n = m.LoadAnimSeq(Path.Combine(dir, "mak_running.3DS")); o.AppendLine("3ds seq " + n);
+        m.SetAnimTime(0, n); ShowA(o, m, "run sat0"); ShowN(o, m, "run sat0", tn);
+        m.SetAnimTime(10, n); ShowA(o, m, "run sat10"); ShowN(o, m, "run sat10", tn);
+        m.Animate(1, 0.5f, n, 10); w.Update(5); ShowA(o, m, "run tr5"); ShowN(o, m, "run tr5", tn);
+        w.Update(10); ShowA(o, m, "run tr15"); ShowN(o, m, "run tr15", tn);
+        n = m.LoadAnimSeq(Path.Combine(dir, "mak_running.x")); o.AppendLine("3ds+x seq " + n);
+        m.SetAnimTime(10, n); ShowA(o, m, "3x sat10"); ShowN(o, m, "3x sat10", tn);
+        AssertSameAsBlitz(Expected("anim-robot3ds.txt"), o.ToString());
     }
 
     [XSamplesFact]

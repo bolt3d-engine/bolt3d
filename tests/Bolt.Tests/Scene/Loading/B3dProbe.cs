@@ -52,14 +52,9 @@ internal static class B3dProbe
         $"pos {F(e.GetX())} {F(e.GetY())} {F(e.GetZ())} rot {F(e.Pitch())} {F(e.Yaw())} {F(e.Roll())}"
         + $" global {F(e.GetX(true))} {F(e.GetY(true))} {F(e.GetZ(true))}";
 
-    /// <summary>Blitz3D's <c>AnimLength</c> after <c>LoadAnimMesh</c>: -1 without an animator; the root's animator was
-    /// played (<c>animate(1,0,0,0)</c>), so it gives the length; another has never played and gives 0.</summary>
-    static int AnimLength(Entity e, Entity root) =>
-        LoadedAnimation.Of(e) is { } a ? (e == root ? a.Length : 0) : -1;
-
     static void Tree(StringBuilder o, Entity e, Entity root, string ind)
     {
-        o.AppendLine($"{ind}[{e.Name}] {(e is Model ? "Mesh" : "Pivot")} children {e.Children.Count} anim {AnimLength(e, root)}");
+        o.AppendLine($"{ind}[{e.Name}] {(e is Model ? "Mesh" : "Pivot")} children {e.Children.Count} anim {e.AnimLength}");
         o.AppendLine($"{ind} {Pose(e)}");
         var m = e.WorldMatrix;
         o.AppendLine($"{ind} m {F(m.M11)} {F(m.M12)} {F(m.M13)} / {F(m.M21)} {F(m.M22)} {F(m.M23)} / {F(m.M31)} {F(m.M32)} {F(m.M33)}");
@@ -75,7 +70,7 @@ internal static class B3dProbe
         o.AppendLine($"{file} LoadMesh");
         Surfs(o, m, "");
         o.AppendLine($" size {F(MeshOps.Width(m))} {F(MeshOps.Height(m))} {F(MeshOps.Depth(m))}");
-        o.AppendLine($" children {m.Children.Count} name [{m.Name}] anim {(LoadedAnimation.Of(m) is { } la ? la.Length : -1)}");
+        o.AppendLine($" children {m.Children.Count} name [{m.Name}] anim {m.AnimLength}");
         m.Free();
         var a = ModelLoader.LoadAnimated(world, path)!;
         Assert.NotNull(a);
@@ -84,9 +79,10 @@ internal static class B3dProbe
         a.Free();
     }
 
-    /// <summary><c>b3d-probe.bb</c> over the files in <paramref name="folder"/>. The bend animation section uses
-    /// <see cref="LoadedAnimation.PoseAt"/> with the time taken modulo the length, as animator.cpp
-    /// <c>setAnimTime</c>.</summary>
+    /// <summary><c>b3d-probe.bb</c> over the files in <paramref name="folder"/>. The bend animation section poses with
+    /// <see cref="Entity.SetAnimTime"/> (the root's animator), as the Blitz program does. <c>AnimLength</c> reads the
+    /// entity's own animator: -1 without one, the length for the root (played by <c>LoadAnimMesh</c>), 0 for a node whose
+    /// animator never played.</summary>
     public static string All(World world, string folder)
     {
         var o = new StringBuilder();
@@ -97,13 +93,10 @@ internal static class B3dProbe
         o.AppendLine("bend animation");
         var b0 = a.FindByName("bone0")!;
         var b1 = a.FindByName("bone1")!;
-        var anim = LoadedAnimation.Of(a)!;
         for (var t = 0; t <= 20; t += 5)
         {
-            var time = t % (float)anim.Length;
-            if (time < 0) time += anim.Length;
-            anim.PoseAt(time);
-            o.AppendLine($"t {t} len {anim.Length}");
+            a.SetAnimTime(t);
+            o.AppendLine($"t {t} len {a.AnimLength}");
             o.AppendLine($" bone0 {Pose(b0)}");
             o.AppendLine($" bone1 {Pose(b1)}");
         }

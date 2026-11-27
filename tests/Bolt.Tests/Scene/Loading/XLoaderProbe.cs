@@ -95,12 +95,11 @@ internal static class XLoaderProbe
         o.AppendLine($" children {m.Children.Count} name [{m.Name}]");
         m.Free();
         var a = Bolt.Scene.Loading.ModelLoader.LoadAnimated(world, path)!;
-        var animation = Bolt.Scene.Loading.LoadedAnimation.Of(a)!;
-        o.AppendLine($"LoadAnimMesh animlength {animation.Length}");
+        o.AppendLine($"LoadAnimMesh animlength {a.AnimLength}");
         Tree(o, a, 0, true);
         for (var f = 0; f <= 10; f++)
         {
-            animation.PoseAt(f % animation.Length);   // fmod( time,_seq_len ), here never negative
+            a.SetAnimTime(f);
             o.AppendLine($"frame {f}");
             Poses(o, a, 0);
         }
@@ -120,7 +119,7 @@ internal static class XLoaderProbe
         m.Free();
         var a = Bolt.Scene.Loading.ModelLoader.LoadAnimated(world, path);
         Assert.NotNull(a);
-        o.AppendLine($"LoadAnimMesh animlength {Bolt.Scene.Loading.LoadedAnimation.Of(a!)?.Length ?? -1}");
+        o.AppendLine($"LoadAnimMesh animlength {a!.AnimLength}");
         Tree(o, a!, 0);
         a!.Free();
         return o.ToString();
@@ -147,7 +146,7 @@ internal static class XLoaderProbe
         Dump(o, m);
         m.Free();
         var a = Bolt.Scene.Loading.ModelLoader.LoadAnimated(world, path)!;
-        o.AppendLine($"{name} LoadAnimMesh len {Bolt.Scene.Loading.LoadedAnimation.Of(a)!.Length} children {a.Children.Count}");
+        o.AppendLine($"{name} LoadAnimMesh len {a.AnimLength} children {a.Children.Count}");
         var c = a.Children[0];
         o.AppendLine($" [{c.Name}] {Pose(c)}");
         o.AppendLine($"  {Matrix(c)}");
