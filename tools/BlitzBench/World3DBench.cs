@@ -113,6 +113,7 @@ static class World3DBench
         End
         """;
 
+    /// <summary>One program's figures; <c>FrameMs</c> is NaN when it had no frames to time.</summary>
     record Result(string Name, double FrameMs, double MeanMs, double P90Ms, double MaxMs, int Slow, int Calls, int Tris);
 
     static string CorpusMak()
@@ -194,7 +195,8 @@ static class World3DBench
         var stamps = new List<long>();
         var calls = new List<int>();
         var tris = 0;
-        var gcs = new List<(int, int, int, long)>();
+        var diagnose = Environment.GetEnvironmentVariable("BENCH_DIAG") == "1";
+        var gcs = new List<(int, int, int, long)>();   // filled only with BENCH_DIAG=1
         var start = 0;
         var first = 0;
         if (Answer(name) is { } keys)
@@ -217,7 +219,8 @@ static class World3DBench
             {
                 stamps.Add(Stopwatch.GetTimestamp());
                 calls.Add(x.DrawCallsInLastPresent);
-                gcs.Add((GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalAllocatedBytes()));
+                if (diagnose)
+                    gcs.Add((GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalAllocatedBytes()));
             });
         }
         host.Script.When(() => true, x =>
@@ -233,8 +236,11 @@ static class World3DBench
         {
             host.Dispose();
         }
+        // A program that ended early (before two measured presents) has no frame to time.
+        if (stamps.Count < 2)
+            return new Result(name, double.NaN, double.NaN, double.NaN, double.NaN, 0, 0, tris);
         var tick = 1000.0 / Stopwatch.Frequency;
-        if (Environment.GetEnvironmentVariable("BENCH_DIAG") == "1")
+        if (diagnose)
         {
             Console.WriteLine($"  alloc/frame {(gcs[^1].Item4 - gcs[0].Item4) / (gcs.Count - 1)} B, gen0 {gcs[^1].Item1 - gcs[0].Item1}, gen1 {gcs[^1].Item2 - gcs[0].Item2}, gen2 {gcs[^1].Item3 - gcs[0].Item3}");
             var slow = Enumerable.Range(1, stamps.Count - 1).Where(i => (stamps[i] - stamps[i - 1]) * tick > 5).ToList();
@@ -254,7 +260,9 @@ static class World3DBench
             Console.WriteLine($"{Environment.ProcessorCount} logical CPUs, {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}, " +
                               $"{(IsOptimised() ? "Release" : "DEBUG (numbers invalid)")} build of the tool");
             Console.WriteLine($"{"program",-22} {"median ms",10} {"mean ms",9} {"p90 ms",8} {"max ms",8} {">5 ms",6} {"calls",6} {"tris",9}");
-            void Show(Result r) => Console.WriteLine($"{r.Name,-22} {r.FrameMs,10:F3} {r.MeanMs,9:F3} {r.P90Ms,8:F3} {r.MaxMs,8:F3} {r.Slow,6} {r.Calls,6} {r.Tris,9}");
+            void Show(Result r) => Console.WriteLine(double.IsNaN(r.FrameMs)
+                ? $"{r.Name,-22} no frames: the program ended before two measured frames"
+                : $"{r.Name,-22} {r.FrameMs,10:F3} {r.MeanMs,9:F3} {r.P90Ms,8:F3} {r.MaxMs,8:F3} {r.Slow,6} {r.Calls,6} {r.Tris,9}");
             void Try(Func<Result> run, string name)
             {
                 try { Show(run()); }
