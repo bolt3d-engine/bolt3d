@@ -17,8 +17,9 @@ namespace Bolt.Scene.Loading;
 /// gives them (the <c>.x</c> loader scales nothing: <c>AnimTicksPerSecond</c> is ignored, as in loader_x.cpp) and may be
 /// negative.</para>
 /// <para>Values are stored after the loader's conversion (<see cref="World.GetLoaderMatrix"/>): positions as
-/// <see cref="BVector"/>, scales as <see cref="BVector"/> with every component made positive (loader_x.cpp), rotations as
-/// <see cref="BQuat"/> (w, then x, y, z), as the file stores them, not normalized.</para>
+/// <see cref="BVector"/>, scales as <see cref="BVector"/> (loader_x.cpp makes every component positive, loader_3ds.cpp
+/// keeps the signs), rotations as <see cref="BQuat"/> (w, then x, y, z): as the <c>.x</c> file stores them, not
+/// normalized; for <c>.3ds</c> the accumulated axis-angle keys, normalized.</para>
 /// </remarks>
 internal sealed class LoadedAnimation
 {
@@ -28,7 +29,8 @@ internal sealed class LoadedAnimation
         Nodes = nodes;
     }
 
-    /// <summary>Blitz3D's <c>anim_len</c>: the largest key frame read (0 without keys, and never below 0).</summary>
+    /// <summary>Blitz3D's <c>anim_len</c>: for <c>.x</c> the largest key frame read (0 without keys, and never below 0);
+    /// for <c>.3ds</c> the keyframer header's length.</summary>
     public int Length { get; }
 
     /// <summary>Every entity of the tree with its keys (possibly none), root first (see remarks).</summary>

@@ -26,7 +26,9 @@ internal static class MeshCollapse
 
     static void Add(Model into, Entity e)
     {
-        // Recursion depth is bounded by the formats' nesting limits (the .x parser's 256 levels).
+        // Recursive, once per level, like entity operations (posing, invalidating, freeing). What keeps them safe is
+        // the formats' depth caps, which refuse deeper files: .x 256 (XParser.MaxObjectDepth), .3ds 256
+        // (Loader3ds.MaxDepth), .b3d 1024 (LoaderB3d.MaxDepth).
         foreach (var child in e.Children)
             Add(into, child);
         if (e is Model m)

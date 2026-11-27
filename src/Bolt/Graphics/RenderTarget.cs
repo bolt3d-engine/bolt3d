@@ -4,7 +4,8 @@ namespace Bolt;
 
 /// <summary>
 /// An off-screen surface to draw into. A plain target owns the <see cref="Texture"/> that receives the colour output; a
-/// multisampled one (<see cref="Samples"/> above 1) has no texture and is copied out with <see cref="Frame.Blit"/>.
+/// multisampled one (<see cref="Samples"/> above 1) has no texture and is copied out with <see cref="Frame.Blit"/>; a
+/// face target (<see cref="CreateCubeFace"/>) draws into one face of a <see cref="CubeTexture"/> it does not own.
 /// </summary>
 /// <remarks>
 /// Drawing the texture with <see cref="Frame.DrawTexture(Texture, System.Numerics.Vector2)"/> shows it upright. A custom
@@ -15,12 +16,16 @@ public sealed class RenderTarget : GraphicsResource
 {
     private readonly GpuHandle _handle;
     private readonly Texture? _texture;
-    private Frame? _drawingFrame;   // multisampled targets only; a plain one keeps it on its texture
+    private readonly CubeTexture? _cube;
+    private Frame? _drawingFrame;   // multisampled targets only; a plain one keeps it on its texture, a face target on its cube
 
-    private RenderTarget(GpuHandle handle, Texture? texture, int width, int height, int samples, bool depth)
+    private RenderTarget(GpuHandle handle, Texture? texture, int width, int height, int samples, bool depth,
+        CubeTexture? cube = null, CubeFace face = default)
     {
         _handle = handle;
         _texture = texture;
+        _cube = cube;
+        if (cube != null) Face = face;
         Width = width;
         Height = height;
         Samples = samples;
@@ -31,9 +36,17 @@ public sealed class RenderTarget : GraphicsResource
     /// The colour output; disposed together with the render target. A multisampled target has none and throws
     /// <see cref="InvalidOperationException"/>: copy it into a plain target with <see cref="Frame.Blit"/> and use that one's texture.
     /// </summary>
-    public Texture Texture => _texture ?? throw new InvalidOperationException(
-        $"This {Width}x{Height} render target is multisampled ({Samples} samples), so it has no texture to draw, sample or " +
-        "read. Copy it into a plain render target with Frame.Blit and use that one instead.");
+    public Texture Texture => _texture ?? throw new InvalidOperationException(_cube != null
+        ? $"This render target draws into the {Face} face of a cube texture, so it has no 2D texture. Sample the CubeTexture " +
+          "(RenderTarget.Cube) or read the face with CubeTexture.ReadPixels."
+        : $"This {Width}x{Height} render target is multisampled ({Samples} samples), so it has no texture to draw, sample or " +
+          "read. Copy it into a plain render target with Frame.Blit and use that one instead.");
+
+    /// <summary>The cube texture a face target draws into (it is not disposed with the target); null for other targets.</summary>
+    public CubeTexture? Cube => _cube;
+
+    /// <summary>The face of <see cref="Cube"/> a face target draws into; null for other targets.</summary>
+    public CubeFace? Face { get; }
 
     public int Width { get; }
 
@@ -45,24 +58,37 @@ public sealed class RenderTarget : GraphicsResource
     /// <summary>Whether the target has a depth buffer (the <c>depth</c> it was created with).</summary>
     public bool HasDepth { get; }
 
+    /// <summary>The target's handle; throws <see cref="ObjectDisposedException"/> when it, or the cube a face target draws into, was disposed.</summary>
     internal GpuHandle Handle
     {
-        get { ThrowIfDisposed(); return _handle; }
+        get
+        {
+            ThrowIfDisposed();
+            if (_cube is { IsDisposed: true })
+                throw new ObjectDisposedException(nameof(CubeTexture),
+                    $"The cube texture this render target draws into (its {Face} face) was disposed. Dispose the face target too, or keep the cube.");
+            return _handle;
+        }
     }
 
     /// <summary>The frame drawing into this target, whose pending drawing a read or a copy must flush first.</summary>
     internal Frame? DrawingFrame
     {
-        get => _texture != null ? _texture.DrawingFrame : _drawingFrame;
+        get => _texture != null ? _texture.DrawingFrame : _cube != null ? _cube.DrawingFrame : _drawingFrame;
         set
         {
             if (_texture != null) _texture.DrawingFrame = value;
+            else if (_cube != null) _cube.DrawingFrame = value;
             else _drawingFrame = value;
         }
     }
 
-    /// <summary>Its pixels changed (drawn into or copied into), so mipmaps of its texture are remade before the next sampling.</summary>
-    internal void MarkPixelsChanged() => _texture?.MarkPixelsChanged();
+    /// <summary>Its pixels changed (drawn into or copied into), so mipmaps of its texture or cube are remade before the next sampling.</summary>
+    internal void MarkPixelsChanged()
+    {
+        _texture?.MarkPixelsChanged();
+        _cube?.MarkPixelsChanged();
+    }
 
     public static RenderTarget Create(int width, int height, bool depth = false)
     {
@@ -77,6 +103,27 @@ public sealed class RenderTarget : GraphicsResource
             texture.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Creates a target that draws into <paramref name="face"/> of <paramref name="cube"/> (level 0), <see cref="CubeTexture.Size"/>
+    /// pixels square. Drawing into it works as into any target (<see cref="Frame.SetTarget"/>; 2D drawing has its top-left
+    /// at the face picture's top-left, see <see cref="CubeFace"/>); a mesh drawn through a camera with
+    /// <see cref="CubeTexture.GetFaceView"/> of the face and a 90-degree view lands where a lookup in the direction it was
+    /// seen in finds it. Drawing into it remakes the cube's mipmaps, if it has them, before the cube is next sampled.
+    /// The cube is not owned: disposing the target leaves it, and a target whose cube was disposed throws
+    /// <see cref="ObjectDisposedException"/> when used. With <paramref name="depth"/> the target has a depth buffer of
+    /// its own (not shared with the cube's other face targets, so six depth targets hold six). <see cref="Texture"/>
+    /// throws <see cref="InvalidOperationException"/>; <see cref="ReadPixels()"/> reads the face. Do not sample the cube
+    /// in a draw into one of its own faces.
+    /// </summary>
+    public static RenderTarget CreateCubeFace(CubeTexture cube, CubeFace face, bool depth = false)
+    {
+        ArgumentNullException.ThrowIfNull(cube);
+        CubeTexture.CheckFace(face);
+        GraphicsDevice.CheckThread();
+        var handle = GraphicsDevice.Require().CreateCubeFaceRenderTarget(cube.Handle, face, depth);
+        return new RenderTarget(handle, null, cube.Size, cube.Size, 1, depth, cube, face);
     }
 
     /// <summary>
@@ -120,7 +167,7 @@ public sealed class RenderTarget : GraphicsResource
     /// result includes everything drawn so far. A multisampled target throws <see cref="InvalidOperationException"/>
     /// (copy it with <see cref="Frame.Blit"/> first).
     /// </summary>
-    public Color[] ReadPixels() => Texture.ReadPixels();
+    public Color[] ReadPixels() => _cube != null && Face is { } face ? _cube.ReadPixels(face) : Texture.ReadPixels();
 
     /// <summary>
     /// Reads a rectangle (pixels, top-left origin) into <paramref name="destination"/>, row by row, top row first.
@@ -128,15 +175,22 @@ public sealed class RenderTarget : GraphicsResource
     /// width or height reads nothing. Flushes a <see cref="Frame"/> that is drawing into this target first. A multisampled
     /// target throws <see cref="InvalidOperationException"/> (copy it with <see cref="Frame.Blit"/> first).
     /// </summary>
-    public void ReadPixels(int x, int y, int width, int height, Span<Color> destination) =>
-        Texture.ReadPixels(x, y, width, height, destination);
+    public void ReadPixels(int x, int y, int width, int height, Span<Color> destination)
+    {
+        if (_cube != null && Face is { } face) _cube.ReadPixels(face, x, y, width, height, destination);
+        else Texture.ReadPixels(x, y, width, height, destination);
+    }
 
     private protected override void Free(IGpuDevice device)
     {
+        // Drawing still batched for this target must reach it before it goes (as SetTarget flushes first). The frame
+        // drawing into a face target is recorded on its cube, so this may flush for another face of it: harmless.
+        DrawingFrame?.FlushPending();
         device.DestroyRenderTarget(_handle);
         _texture?.Dispose();
     }
 
     private protected override string Describe() =>
-        Samples > 1 ? $"RenderTarget {Width}x{Height} {Samples} samples" : $"RenderTarget {Width}x{Height}";
+        _cube != null ? $"RenderTarget cube face {Face} {Width}x{Height}"
+        : Samples > 1 ? $"RenderTarget {Width}x{Height} {Samples} samples" : $"RenderTarget {Width}x{Height}";
 }

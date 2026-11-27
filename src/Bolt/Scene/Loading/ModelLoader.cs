@@ -9,7 +9,7 @@ namespace Bolt.Scene.Loading;
 /// model through the world's texture loader and filters.
 /// </summary>
 /// <remarks>
-/// <para>Formats: <c>.x</c> (<see cref="XLoader"/>). A format is a class implementing <see cref="IModelFormat"/> and
+/// <para>Formats: <c>.x</c> (<see cref="XLoader"/>), <c>.3ds</c> (<see cref="Loader3ds"/>). A format is a class implementing <see cref="IModelFormat"/> and
 /// one line in <see cref="Formats"/>.</para>
 /// <para>A missing or unreadable file, an unknown extension or a broken file gives null, quickly, with no exception
 /// and nothing left in the world. Paths are full paths (or relative to the process's current folder); the Blitz layer
@@ -23,6 +23,8 @@ public static class ModelLoader
     static readonly Dictionary<string, IModelFormat> Formats = new(StringComparer.Ordinal)
     {
         ["x"] = new XLoader(),
+        ["3ds"] = new Loader3ds(),
+        ["b3d"] = new LoaderB3d(),
     };
 
     /// <summary>Blitz3D's <c>LoadMesh</c>: the file's meshes, each moved by its frame's world transform, merged into
@@ -85,9 +87,21 @@ public static class ModelLoader
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             // A bug, not a file error (formats return null for those): still no exception for the caller.
+            UnexpectedFailure?.Invoke(e);
             context.FreeAll();
             return null;
         }
+    }
+
+    static readonly AsyncLocal<Action<Exception>?> unexpectedFailure = new();
+
+    /// <summary>Called with any exception a format let escape (a bug: formats refuse broken files by their own
+    /// checks and return null). For tests, which record it to tell a clean refusal from a crash; per async flow, so
+    /// tests running side by side do not see each other's.</summary>
+    internal static Action<Exception>? UnexpectedFailure
+    {
+        get => unexpectedFailure.Value;
+        set => unexpectedFailure.Value = value;
     }
 }
 
