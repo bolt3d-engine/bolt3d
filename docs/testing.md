@@ -6,6 +6,7 @@
 |---|---|---|
 | `tests/Bolt.Tests` | The engine's logic, without a GPU | nothing |
 | `tests/Bolt.SmokeTests` | The engine on screen: windows, OpenGL drawing read back | a desktop session and a graphics driver |
+| `tests/Bolt.Audio.Tests` | The sound library: file readers and decoders, channels, streaming, 3D sound, hostile files, on a silent stand-in for the sound card | nothing (a sound device only for the opt-in device tests) |
 | `tests/Bolt.Blitz.Tests` | The Blitz BASIC compiler, runtime and the `bolt` tool, without a window; the conformance programs | nothing (the corpus, fetched once, for the corpus tests) |
 | `tests/Bolt.Blitz.SmokeTests` | Blitz programs in real windows: drawing, text, images, pixels, input, 3D, the tutorials, the demos, the examples and 3D samples bundled with Blitz3D, the `bolt` executable | a desktop session and a graphics driver |
 
@@ -28,7 +29,24 @@ messages to a test window press keys on it; both run only with
 `BOLT_INPUT_TESTS=1`.
 
 Some tests skip themselves, with the reason in the test output, when what they need is not there: the corpus (the
-tutorials), real Blitz3D (the bundled examples, the oracle), a font such as Arial (the text tests that load it).
+tutorials, and the model, heightmap and sound files of the samples that the loader, terrain and decoder tests read),
+real Blitz3D (the bundled examples, the oracle), a font such as Arial (the text tests that load it). A few tests depend
+on what the graphics card can do (all 128 bones in one draw, multisampling); xUnit 2 cannot skip from inside a test, so
+on a card without it they write "Skipped: ..." to the test output and pass without checking.
+
+## Sound in tests
+
+No test makes a sound. `Bolt.Audio.Tests` run on the null backend, a silent stand-in for the sound card that keeps
+time (by a clock the test moves, or in real time), so a sound still ends when it would have. `Bolt.Blitz.Tests` and
+`Bolt.Blitz.SmokeTests` each start with a silence guard (`SilentAudio.cs`, a module initializer) that replaces the
+process's sound device by the null backend before any test runs; tests that need a clock in step with the program's
+`Delay` install their own null backend with a manual clock, move it from `TestHost.Delayed` (raised by each `Delay`),
+and put the guard's backend back afterwards. A `bolt` process started by a test is separate and must be given
+`--mute`.
+
+`BOLT_AUDIO_TESTS=1` lifts the guard and runs the opt-in device tests of `Bolt.Audio.Tests` (`RealDeviceTests`), which
+play short, quiet tones through OpenAL on the real device and check that OpenAL reported no error. Run them by hand
+after a change to the OpenAL code, and listen.
 
 ## Switches
 
@@ -42,6 +60,8 @@ tutorials), real Blitz3D (the bundled examples, the oracle), a font such as Aria
 | `BOLT_CORPUS_DIR` | The unpacked Blitz3D repository, instead of the copy fetched into `%LOCALAPPDATA%/Bolt/corpus` |
 | `BOLT_PERF_TESTS=1` | Run the speed measurements and wall-clock limits, which are skipped otherwise (other load on the machine can fail them) |
 | `BOLT_INPUT_TESTS=1` | Run the tests that move the real mouse pointer or post key messages to a test window |
+| `BOLT_AUDIO_TESTS=1` | Use the real sound device: lifts the silence guard of the Blitz test projects and runs the audible device tests of `Bolt.Audio.Tests` |
+| `BOLT_WRITE_SYNTH3DS=<path>` | Write the synthetic `.3ds` test file that `Loader3dsTests` builds to that path (to send it to real Blitz3D again) |
 | `BOLT_WRITE_CORPUS_REPORT=1` | Rewrite the reports in `docs/reports/` (`dotnet test tests/Bolt.Blitz.Tests`) |
 | `BOLT_WRITE_COMMAND_TABLE=1` | Regenerate `src/Bolt.Blitz/Commands/blitz3d-commands.txt` from the corpus |
 | `BOLT_TRACE=1` | The `bolt` tool prints the full .NET stack trace of an internal error |
@@ -53,14 +73,20 @@ layers, fog, wireframe, draw order, viewports), each per vertex and per pixel, i
 compares the pixels with a picture checked in under `tests/Bolt.SmokeTests/Scene/Baselines/` (PNG, named
 `<scene>-per-vertex.png` and `<scene>-per-pixel.png`). The comparison is `PictureBaseline.Check`: a picture passes
 when at least 99.5% of its pixels are within 4 of the baseline in each of red, green and blue.
-`TerrainSmokeTests` (same project) adds three terrain pictures the same way: `terrain-shaded.png`,
-`terrain-unshaded.png` and `terrain-textured.png`.
+Milestone 3's scene tests in the same project add pictures checked the same way, in the same folder:
+`TerrainSmokeTests` (`terrain-shaded.png`, `terrain-unshaded.png`, `terrain-textured.png`), `SpriteSmokeTests`
+(`sprites-view-modes.png`, `sprites-additive.png`), `PlaneSmokeTests` (`plane-checker-fog.png`,
+`plane-ground-and-clouds.png`), `MirrorSmokeTests` (`mirror-sphere-floor.png`) and `CubeMapSmokeTests`
+(`cubemap-per-vertex.png`, `cubemap-per-pixel.png`). The sprite, plane and mirror tests also compare covered pixels
+with spans that real Blitz3D drew for the same scenes, recorded in the tests, allowing one pixel along every edge
+(Bolt's pictures sit half a pixel up-left of Blitz3D's; see `docs/blitz-differences.md`).
 
 `World3DSceneTests` in `tests/Bolt.Blitz.SmokeTests` does the same for Blitz programs: one small scene per item of
 Milestone 2's scene list in `tests/Bolt.Blitz.SmokeTests/Scenes/*.bb` (lights, many lights, falloff, shininess,
 effects, blends, alpha and entity order, texture blends, flags, transforms and coordinate sets, fog, zoom and range,
 viewports, clear modes, wireframe, primitives, hierarchy), each run per vertex and per pixel, with its baselines in
-`Scenes/Baselines/` (read from the source folder). Each scene is also a valid Blitz3D 1.98 program that opens
+`Scenes/Baselines/` (read from the source folder); `World3DCubeMapTests` adds the cube-map example of Blitz3D's manual
+(`World3DCubeMap/Baselines/setcubeface-example.png`). Each scene is also a valid Blitz3D 1.98 program that opens
 `Graphics3D 320,240,0,2` and ends by itself, so the same files can be sent to real Blitz3D for the side-by-side review;
 they are never compared with it.
 
@@ -122,3 +148,29 @@ Blitz3D's default 400x300 window.
 (the back buffer, saved when the program reaches `End` or the end of its main program) to that file. Picture mode also
 requires depth 0 (`Graphics3D w,h,0,2`). Pictures of 3D programs from real Blitz3D are used only for the side-by-side
 review page (`tools/SideBySide`); no test compares a 3D picture with real Blitz3D.
+
+### 3D numbers recorded from real Blitz3D
+
+The engine's own tests (`Bolt.Tests`) check the model loaders, collisions, picking, terrain and animation against
+what real Blitz3D printed for the same scenes, without running it. Each such test holds the Blitz program it was
+recorded with and Blitz3D's output, headed "confirmed on Blitz3D 1.98": in `tests/Bolt.Tests/Scene/Loading/Oracle/`
+(models), `Scene/Animation/Oracle/` (animation), and as constants in `Scene/Collision/CollideLoopOracle.cs`,
+`Scene/Collision/PickingOracle.cs`, `Scene/Collision/KindHitTests.cs`, `Scene/TerrainTests.cs` and
+`Scene/PlaneTests.cs`. The test builds the same scene with the engine's API, prints the same text and compares it token
+by token.
+
+- Numbers are first compared as printed: Bolt's value, written with Blitz3D's six significant digits, must read the
+  same.
+- A value that differs only in the last digits (x87 precision, see `docs/blitz-differences.md`) is marked `~` in the
+  recording and compared within a small relative tolerance stated in the test (the `.x` and `.3ds` loader tests instead
+  allow it for any value and write each one that needed it to the test output); some files also use `~a` (a small
+  absolute tolerance, for values near 0) or `~~` (a wider one). Never add a mark to make a new failure pass without
+  checking that the difference is of that kind.
+- `Bolt.Blitz.SmokeTests` run the collision and pick programs again through the Blitz commands
+  (`World3DCollisionTests`, `World3DPickTests`; the recordings are linked from `Bolt.Tests`), and with
+  `BOLT_ORACLE=1` on real Blitz3D as well. One recorded scene (a freed entity read back) is expected to differ on
+  purpose, and the test says how.
+
+Two things to know when writing programs for the oracle: the program's output file follows `ChangeDir`, so a program
+that changes directory must change back before it prints; and on the reference machine `CopyRect` from the back buffer
+into a texture made without flag 256 leaves the texture black, so use 1+256 for such textures.
