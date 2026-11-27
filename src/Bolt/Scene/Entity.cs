@@ -17,7 +17,7 @@ namespace Bolt.Scene;
 /// <para>A freed entity (see <see cref="Free"/>) throws <see cref="ObjectDisposedException"/> from every member
 /// except <see cref="IsFreed"/> and <see cref="World"/>, and when it is passed as an argument.</para>
 /// </remarks>
-public abstract class Entity
+public abstract partial class Entity
 {
     const int InvalidLocal = 1, InvalidWorld = 2;
 
@@ -63,6 +63,8 @@ public abstract class Entity
         _localPos = source._localPos;
         _localScale = source._localScale;
         _localRot = source._localRot;
+        CopyCollisionSettings(source);
+        CopyPickSettings(source);
     }
 
     /// <summary>Increases with every entity created (copies included); orders entities Blitz3D leaves unordered.</summary>
@@ -573,11 +575,12 @@ public abstract class Entity
     /// collide step sweeps from.</summary>
     internal BTransform PreviousWorldTform => _prevTform;
 
-    /// <summary>object.cpp <c>reset</c> for motion: no velocity, and the next update measures from here. Nothing for
-    /// an entity still being built (its transform is not final; <see cref="AttachTo"/> resets it).</summary>
+    /// <summary>object.cpp <c>reset</c>: no collisions, no velocity, and the next update measures from here. Nothing
+    /// for an entity still being built (its transform is not final; <see cref="AttachTo"/> resets it).</summary>
     internal void ResetMotion()
     {
         if (!_attached) return;
+        _collisions.Clear();
         _velocity = default;
         _prevTform = WorldTform;
     }
@@ -599,11 +602,9 @@ public abstract class Entity
     /// <summary>The very first step of this entity's turn in <see cref="World.Update"/> (the <c>colls.clear()</c> of
     /// object.cpp <c>beginUpdate</c>): empties its collision list. It happens at this entity's own turn, never all at
     /// once: a collision adds a record to both its source and its destination, so a destination later in tree order
-    /// loses the records an earlier source left it, and a hidden entity (no turn) keeps its records. Does nothing
-    /// yet; the collision kinds override it. An extension point inside the engine assembly, not public API.</summary>
-    internal virtual void ClearCollisions()
-    {
-    }
+    /// loses the records an earlier source left it, and a hidden entity (no turn) keeps its records. An extension
+    /// point inside the engine assembly, not public API.</summary>
+    internal virtual void ClearCollisions() => _collisions.Clear();
 
     /// <summary>The first step of this entity's turn in <see cref="World.Update"/> after <see cref="ClearCollisions"/>, before its collide step
     /// (object.cpp <c>beginUpdate</c>, which animates). Does nothing by default; a kind need not call the base.
@@ -624,7 +625,14 @@ public abstract class Entity
     // ------------------------------------------------------------------ hit test (object.cpp collide)
 
     /// <summary>Runs <see cref="HitTest"/> (for collisions and picking).</summary>
-    internal bool TestHit(in HitQuery query, ref HitResult result) => HitTest(in query, ref result);
+    internal bool TestHit(in HitQuery query, ref HitResult result)
+    {
+        // default(HitResult) has time 0 and rejects every hit: start from new HitResult() / HitResult.None. Only that
+        // is caught: a real hit never has a zero normal, but triangle 0 with no surface is a valid hit (terrain, planes).
+        Debug.Assert(result.Time != 0 || result.Normal.X != 0 || result.Normal.Y != 0 || result.Normal.Z != 0,
+            "HitResult not initialized; use new HitResult().");
+        return HitTest(in query, ref result);
+    }
 
     /// <summary>object.cpp <c>Object::collide</c>: whether the query's swept sphere hits this entity nearer than
     /// <paramref name="result"/> already holds; if so <paramref name="result"/> is replaced with the hit. False by

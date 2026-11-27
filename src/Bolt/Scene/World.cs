@@ -135,8 +135,8 @@ public sealed partial class World : IDisposable
     /// Blitz3D's <c>UpdateWorld</c> (blitz3d/world.cpp <c>World::update</c>): goes through the enabled entities
     /// (neither they nor an ancestor <see cref="Entity.Hidden"/>) in tree order, and for each in turn advances it
     /// (animation), runs its collisions, then sets its <see cref="Entity.Velocity"/> from the world distance it moved
-    /// since its last update or reset. Collisions and animations are not there yet, so for now it only sets
-    /// velocities.
+    /// since its last update or reset. The collisions follow the rules of <see cref="Collisions"/>; see
+    /// <see cref="Entity.Collisions"/>.
     /// </summary>
     /// <param name="elapsed">The time step (1 = one frame). Velocities are divided by it, with no guard: 0 gives
     /// infinities and NaN as in Blitz3D.</param>

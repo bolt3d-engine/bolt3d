@@ -10,7 +10,7 @@ namespace Bolt.Scene;
 /// </summary>
 /// <remarks>Copying a camera gives a <see cref="Pivot"/>, as in Blitz3D. A camera with a zero-size viewport, or
 /// with <see cref="CameraProjection.None"/>, draws nothing.</remarks>
-public sealed class CameraEntity : Entity
+public sealed partial class CameraEntity : Entity
 {
     int _vpX, _vpY, _vpWidth, _vpHeight;
     BFrustum? _frustum;      // camera.cpp local_frustum, rebuilt when zoom, range or viewport change
