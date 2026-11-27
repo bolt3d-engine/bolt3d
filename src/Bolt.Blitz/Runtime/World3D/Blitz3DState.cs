@@ -50,6 +50,13 @@ internal sealed class Blitz3DState : IDisposable
     /// keep it (confirmed on Blitz3D 1.98).</summary>
     internal int TrisRendered { get; set; }
 
+    /// <summary>The Picked… values (bbblitz3d.cpp's static <c>picked</c>): the world's pick state while Graphics3D is in
+    /// effect; otherwise what the last world left (Blitz3D keeps the static when the 3D mode closes; its entity and
+    /// surface, freed with the world, are dropped), or before any world time 1 and triangle 65535.</summary>
+    internal PickResult LastPick => world?.LastPick ?? closedPick;
+
+    PickResult closedPick = new(Vector3.Zero, Vector3.Zero, 1, null, null, 65535);
+
     /// <summary>blitz3d_open, after Graphics3D opened the display: a new world with the run's 3D options (at most 8
     /// lights in compatibility mode, else 32; per-pixel lighting when asked for).</summary>
     internal void Open()
@@ -74,6 +81,7 @@ internal sealed class Blitz3DState : IDisposable
     {
         if (world is not { } closing)
             return;
+        closedPick = closing.LastPick with { Entity = null, Surface = null };
         try
         {
             ClearWorld(entities: true, brushes: true, textures: true);
