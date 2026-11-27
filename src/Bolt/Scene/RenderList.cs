@@ -98,8 +98,8 @@ internal sealed class RenderList
     /// takes the first ones).</summary>
     public IReadOnlyList<LightItem> Lights { get; }
 
-    /// <summary>The passes drawn before a camera's own, in order, each naming its camera; none yet (no entity kind
-    /// makes one).</summary>
+    /// <summary>The passes drawn before a camera's own, in order, each naming its camera: per camera, one reflected
+    /// pass per visible <see cref="Mirror"/> in entity order.</summary>
     public IReadOnlyList<PrePass> PrePasses { get; }
 
     /// <summary>True when no camera renders: nothing is drawn or cleared.</summary>
@@ -245,6 +245,7 @@ internal sealed class RenderListBuilder
         var cameras = new List<CameraEntity>();
         var ordered = new List<Entity>();
         var unordered = new List<Entity>();
+        var mirrors = new List<Mirror>();
         foreach (var e in visible)
         {
             switch (e)
@@ -254,6 +255,9 @@ internal sealed class RenderListBuilder
                     break;
                 case CameraEntity camera:
                     if (camera.Draws) cameras.Add(camera);
+                    break;
+                case Mirror mirror:
+                    mirrors.Add(mirror);
                     break;
                 default:
                     if (!e.PrepareRender(_tween)) continue;
@@ -267,9 +271,25 @@ internal sealed class RenderListBuilder
         ordered.Sort(ByOrderThenCreation);
 
         var passes = new List<CameraPass>(cameras.Count);
+        var prePasses = new List<PrePass>();
         foreach (var camera in cameras)
+        {
+            AddMirrorPasses(camera, mirrors, ordered, unordered, prePasses);
             passes.Add(RenderCamera(camera, _collector.RenderTform(camera), reflected: false, ordered, unordered));
-        return new RenderList(passes, lights);
+        }
+        return new RenderList(passes, lights, prePasses);
+    }
+
+    /// <summary>world.cpp <c>render(float)</c>: before a camera's own pass, one reflected pass per mirror, in entity
+    /// order (<see cref="Mirror.Reflect"/>).</summary>
+    void AddMirrorPasses(CameraEntity camera, List<Mirror> mirrors, List<Entity> ordered, List<Entity> unordered,
+        List<PrePass> prePasses)
+    {
+        foreach (var mirror in mirrors)
+        {
+            var reflected = Mirror.Reflect(_collector.RenderTform(mirror), _collector.RenderTform(camera));
+            prePasses.Add(new PrePass(camera, mirror, RenderCamera(camera, reflected, reflected: true, ordered, unordered)));
+        }
     }
 
     static int ByOrderThenCreation(Entity a, Entity b)
