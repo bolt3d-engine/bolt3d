@@ -13,7 +13,8 @@ namespace Bolt.Scene.Loading;
 /// (<see cref="LoaderB3d"/>). A format is a class implementing <see cref="IModelFormat"/> and one line in
 /// <see cref="Formats"/>.</para>
 /// <para>A missing or unreadable file, a file larger than <see cref="MaxFileBytes"/>, an unknown extension or a broken
-/// file gives null, quickly, with no exception and nothing left in the world. Paths are full paths (or relative to the process's current folder); the Blitz layer
+/// file gives null, quickly, with no exception and nothing left in the world. Paths are full paths (or relative to
+/// the process's current folder); the Blitz layer
 /// resolves a program's relative paths first.</para>
 /// <para>Headless (no graphics device) everything works: textures are decoded and have frames without GPU
 /// textures.</para>
