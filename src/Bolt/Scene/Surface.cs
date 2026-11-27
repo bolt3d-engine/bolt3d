@@ -219,7 +219,11 @@ public sealed class Surface
     public void Clear(bool vertices = true, bool triangles = true)
     {
         ThrowIfFreed();
-        if (vertices) _vertices.Clear();
+        if (vertices)
+        {
+            _vertices.Clear();
+            BonedVertices = 0;
+        }
         if (triangles) _triangles.Clear();
         GeometryChanged();
     }
@@ -297,13 +301,25 @@ public sealed class Surface
     /// <summary>The number of triangles in <see cref="GpuMesh"/>: those naming existing vertices.</summary>
     internal int GpuMeshTriangles;
 
-    /// <summary>Disposes <see cref="GpuMesh"/> (on the graphics thread, or queued to it, as engine resources
-    /// do).</summary>
+    /// <summary>The skinned engine mesh drawing this surface of a model with bones
+    /// (<see cref="Animation.Bones.GpuSkinOf"/>); null otherwise, until the first render and after
+    /// <see cref="ReleaseGpuMesh"/>.</summary>
+    internal Animation.SkinnedGpuMesh? GpuSkin;
+
+    /// <summary>How many vertices, from the first, still have the bones a loader gave them (a skinned model's
+    /// <see cref="Loading.LoadedSkin.Surfaces"/>): all until <see cref="Clear"/> removes the vertices, then none, so
+    /// vertices added afterwards have no bones, as surface.cpp's new vertices.</summary>
+    internal int BonedVertices = int.MaxValue;
+
+    /// <summary>Disposes <see cref="GpuMesh"/> and <see cref="GpuSkin"/>, both even if one throws (on the graphics
+    /// thread, or queued to it, as engine resources do).</summary>
     internal void ReleaseGpuMesh()
     {
         var mesh = GpuMesh;
+        var skin = GpuSkin;
         GpuMesh = null;
-        mesh?.Dispose();
+        GpuSkin = null;
+        Cleanup.All(() => mesh?.Dispose(), () => skin?.Dispose());
     }
 
     /// <summary>Called when the last model sharing the mesh is freed: frees the brush and the GPU copy, both even

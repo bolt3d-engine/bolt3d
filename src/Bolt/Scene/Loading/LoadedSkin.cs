@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Bolt.Scene.Geom;
 
 namespace Bolt.Scene.Loading;
@@ -25,8 +24,6 @@ namespace Bolt.Scene.Loading;
 /// </remarks>
 internal sealed class LoadedSkin
 {
-    static readonly ConditionalWeakTable<Model, LoadedSkin> attached = [];
-
     public LoadedSkin(IReadOnlyList<Entity> bones, IReadOnlyList<BTransform> inverseBind, IReadOnlyList<LoadedVertexBones[]> surfaces)
     {
         Bones = bones;
@@ -43,11 +40,12 @@ internal sealed class LoadedSkin
     /// <summary>Per surface, per vertex, the bone numbers and weights (see remarks).</summary>
     public IReadOnlyList<LoadedVertexBones[]> Surfaces { get; }
 
-    /// <summary>The skin attached to <paramref name="model"/> by a loader, or null.</summary>
-    public static LoadedSkin? Of(Model model) => attached.TryGetValue(model, out var s) ? s : null;
+    /// <summary>The skin attached to <paramref name="model"/>'s mesh by a loader, or null. It lives on the mesh
+    /// (<see cref="MeshData.Skin"/>), shared by the model's copies.</summary>
+    public static LoadedSkin? Of(Model model) => model.Mesh.Skin;
 
-    /// <summary>Attaches <paramref name="skin"/> to <paramref name="model"/> (replacing any).</summary>
-    public static void Attach(Model model, LoadedSkin skin) => attached.AddOrUpdate(model, skin);
+    /// <summary>Attaches <paramref name="skin"/> to <paramref name="model"/>'s mesh (replacing any).</summary>
+    public static void Attach(Model model, LoadedSkin skin) => model.Mesh.Skin = skin;
 }
 
 /// <summary>

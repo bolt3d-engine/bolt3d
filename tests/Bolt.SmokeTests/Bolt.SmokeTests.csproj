@@ -26,6 +26,8 @@
   <ItemGroup>
     <!-- Picture baselines (PictureBaseline): next to the tests in the source tree, read from the output folder. -->
     <None Update="Scene\Baselines\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The skinned strip of the .b3d loader tests (B3dFiles.Bend), drawn by AnimationSmokeTests. -->
+    <None Include="..\Bolt.Tests\Scene\Loading\Oracle\b3d\bend.b3d" Link="Scene\Models\bend.b3d" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
