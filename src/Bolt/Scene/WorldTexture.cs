@@ -97,10 +97,6 @@ public sealed partial class WorldTexture
         set => Data.RotationDegrees = value;
     }
 
-    /// <summary>Whether a texture matrix applies: <see cref="Scale"/>, <see cref="Position"/> or
-    /// <see cref="RotationDegrees"/> differ from their defaults (texture.cpp <c>mat_used</c>).</summary>
-    public bool HasMatrix => Scale != Vector2.One || Position != Vector2.Zero || RotationDegrees != 0;
-
     /// <summary>Whether this handle has been freed.</summary>
     public bool IsFreed { get; private set; }
 

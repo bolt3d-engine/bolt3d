@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Numerics;
 using Bolt.Scene;
 using Bolt.Scene.Geom;
@@ -97,7 +97,7 @@ public sealed class LoaderB3dTests(ITestOutputHelper output) : IDisposable
         Assert.Same(a.Data, red.GetTexture(0)!.Data);   // one texture of the file, shared by both brushes
         Assert.Equal(LayerBlend.Multiply, a.Blend);
         Assert.Equal(0, a.CoordSet);
-        Assert.False(a.HasMatrix);
+        Assert.False(a.Data.MatrixUsed);
         Assert.Equal(TextureFlags.Color | TextureFlags.Mipmap, a.Flags);
         Assert.Equal(LayerBlend.Add, b.Blend);
         Assert.Equal(1, b.CoordSet);   // flag 0x10000: TEX_COORDS2

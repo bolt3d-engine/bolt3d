@@ -68,6 +68,18 @@ public sealed class MeshBuilderTests : IDisposable
         var second = _world.Textures.Load(_picture, TextureFlags.Color);
         scaled.Scale = new System.Numerics.Vector2(2, 2);
         var surfaces = Surfaces(Textured(scaled), Textured(plain, second));
-        Assert.Equal([false, true], surfaces.Select(s => s.GetTexture(0)!.HasMatrix));
+        Assert.Equal([false, true], surfaces.Select(s => s.GetTexture(0)!.Data.MatrixUsed));
+    }
+
+    [Fact]
+    public void A_texture_scaled_back_to_one_still_has_its_matrix()
+    {
+        // texture.cpp mat_used: once scaled (even to 1,1) getMatrix returns the texture's own matrix, not null.
+        var scaled = _world.Textures.Load(_picture, TextureFlags.Color);
+        var plain = _world.Textures.Load(_picture, TextureFlags.Color);
+        var second = _world.Textures.Load(_picture, TextureFlags.Color);
+        scaled.Scale = System.Numerics.Vector2.One;
+        var surfaces = Surfaces(Textured(scaled), Textured(plain, second));
+        Assert.Equal([false, true], surfaces.Select(s => s.GetTexture(0)!.Data.MatrixUsed));
     }
 }
