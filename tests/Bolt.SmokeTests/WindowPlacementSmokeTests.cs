@@ -10,9 +10,9 @@ public sealed class WindowPlacementSmokeTests(GpuFixture fixture)
     [Fact] public void Content_scale_is_positive_and_the_framebuffer_follows_the_client_size() => Gpu(() => {
         using var window = new Window(200, 150, "Content scale", vsync: false);
         Assert.True(window.ContentScale >= 1f, $"ContentScale {window.ContentScale}");
-        window.SetClientSize(240, 180);
-        Assert.Equal(240, window.Width);
-        Assert.Equal(180, window.Height);
+        window.SetClientSize(640, 360);
+        Assert.Equal(640, window.Width);
+        Assert.Equal(360, window.Height);
         fixture.Window.BeginFrame().Dispose();   // the shared window is current again
     });
 
@@ -57,12 +57,12 @@ public sealed class WindowPlacementSmokeTests(GpuFixture fixture)
     [Fact] public void A_window_created_hidden_shows_when_asked() => Gpu(() => {
         using var window = new Window(200, 150, "Hidden", vsync: false, visible: false);
         Assert.False(window.IsVisible);
-        window.SetClientSize(330, 220);   // wide enough for Windows' smallest titled window
+        window.SetClientSize(640, 220);   // wide enough for Windows' smallest titled window at any display scale
         window.Center();
         var before = (window.Width, window.Height, window.Placement());
         window.IsVisible = true;
         Assert.True(window.IsVisible);
-        Assert.Equal((330, 220, before.Item3), (window.Width, window.Height, window.Placement()));
+        Assert.Equal((640, 220, before.Item3), (window.Width, window.Height, window.Placement()));
         fixture.Window.BeginFrame().Dispose();
     });
 

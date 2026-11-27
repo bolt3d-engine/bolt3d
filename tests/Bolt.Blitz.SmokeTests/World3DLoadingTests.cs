@@ -98,14 +98,25 @@ public sealed class World3DLoadingTests : IDisposable
     {
         Recordings.CopyFolder(Recordings.Loading("b3d"), _temp.Path);
         // One documented difference (docs/blitz-differences.md, depth limits): real Blitz3D loads deep1024.b3d
-        // ("deep1024 1", then a line for its last node); Bolt reads 256 levels at most and returns 0.
-        var expected = Recordings.Expected(Recordings.Loading("b3d-probe.txt")).ToList();
-        var deep = expected.IndexOf("deep1024 1");
-        Assert.StartsWith(" last 1 1024.0", expected[deep + 1]);
-        expected.RemoveAt(deep + 1);
-        expected[deep] = "deep1024 0";
+        // ("deep1024 1", then a line for its last node); Bolt reads 256 levels at most and returns 0. Both forms are
+        // read as "deep1024 0" here, so the recording and a live Blitz3D run compare alike; that Bolt itself refuses
+        // the file is checked first.
+        var expected = Recordings.Expected(Recordings.Loading("b3d-probe.txt"));
+        Assert.Contains("deep1024 1", expected);
+        var bolt = GraphicsRun.RunWith(Recordings.Program(Recordings.Loading("b3d-probe.bb")), o => o.WorkingDirectory = _temp.Path, null).Output;
+        Assert.Contains("deep1024 0", bolt.ReplaceLineEndings("\n").Split('\n'));
         Recordings.Check(Recordings.Program(Recordings.Loading("b3d-probe.bb")), _temp.Path,
-            [.. expected], "b3d-probe.txt", KnownLoose("b3d-probe.txt"));
+            expected, "b3d-probe.txt", KnownLoose("b3d-probe.txt"), DeepRefused);
+    }
+
+    static string[] DeepRefused(string[] lines)
+    {
+        var list = lines.ToList();
+        var deep = list.IndexOf("deep1024 1");
+        if (deep < 0) return lines;
+        if (deep + 1 < list.Count && list[deep + 1].StartsWith(" last 1 1024.0", StringComparison.Ordinal)) list.RemoveAt(deep + 1);
+        list[deep] = "deep1024 0";
+        return [.. list];
     }
 
     /// <summary>The values each recording matches only loosely (x87 last digits), as "line N: blitz -> bolt", listed in
