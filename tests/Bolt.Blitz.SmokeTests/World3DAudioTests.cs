@@ -83,6 +83,32 @@ public sealed class World3DAudioTests : IDisposable
             """));
     }
 
+    /// <summary>Freeing any listener, a copy included, clears "the listener" (bbblitz3d.cpp erase: <c>if(
+    /// e->getListener() ) listener=0;</c>), so CreateListener works again; and ~Listener resets the sound system's
+    /// listener at once, at FreeEntity.</summary>
+    [Fact]
+    public void Freeing_a_copy_of_the_listener_clears_the_listener_too()
+    {
+        Assert.Equal("ok\n", Run("""
+            Graphics3D 160,120,0,2
+            cam=CreateCamera() : PositionEntity cam,1,2,3
+            l=CreateListener(cam) : RenderWorld
+            ProbeListener
+            l2=CopyEntity(l) : FreeEntity l2
+            ProbeListener
+            l3=CreateListener(cam)
+            Print "ok"
+            """));
+        Near(new Vector3(1, 2, 3), ListenerProbe.Seen[0].Position);
+        Near(Vector3.Zero, ListenerProbe.Seen[1].Position);
+        Near(Vector3.Normalize(new Vector3(0, 1, 1)), ListenerProbe.Seen[1].Up);
+        Assert.Equal("No Listener created", GraphicsRun.Fails("""
+            Graphics3D 160,120,0,2
+            c=CreateCube() : l=CreateListener(0) : l2=CopyEntity(l) : FreeEntity l2
+            x=EmitSound(0,c)
+            """).BlitzMessage);
+    }
+
     [Fact]
     public void CreateListener_checks_the_3D_mode_and_the_parent()
     {
@@ -187,6 +213,34 @@ public sealed class World3DAudioTests : IDisposable
         Near(Al(9, 9, 9), seen[5].Position);   // freed: stays, still
         Near(Vector3.Zero, seen[5].Velocity);
         Assert.True(seen[5].Playing);
+    }
+
+    /// <summary>~Object (object.cpp 22-26): when an emitting entity is freed its channels get its position at that moment,
+    /// with velocity 0, even when it is hidden or no RenderWorld came since it moved; a parent's free carries its
+    /// children's emitters along.</summary>
+    [Fact]
+    public void A_freed_emitter_leaves_its_channel_where_it_was_at_the_free()
+    {
+        static Vector3 Al(float x, float y, float z) => new(x, y, -z);
+        Run($"""
+            Graphics3D 160,120,0,2
+            lis=CreateListener(0)
+            s=Load3DSound("{Wav}") : LoopSound s
+            cube=CreateCube() : ch=EmitSound(s,cube)
+            HideEntity cube : PositionEntity cube,7,7,7
+            FreeEntity cube
+            ProbeChannel ch
+            p=CreatePivot() : PositionEntity p,10,0,0
+            kid=CreateCube(p) : PositionEntity kid,1,2,3
+            ch2=EmitSound(s,kid)
+            MoveEntity kid,1,0,0
+            FreeEntity p
+            ProbeChannel ch2
+            """);
+        Near(Al(7, 7, 7), ListenerProbe.Channels[0].Position);
+        Near(Vector3.Zero, ListenerProbe.Channels[0].Velocity);
+        Assert.True(ListenerProbe.Channels[0].Playing);
+        Near(Al(12, 2, 3), ListenerProbe.Channels[1].Position);
     }
 
     /// <summary>A sound loaded with LoadSound is 2D in Blitz3D (FSOUND_2D): EmitSound plays it without positioning.</summary>

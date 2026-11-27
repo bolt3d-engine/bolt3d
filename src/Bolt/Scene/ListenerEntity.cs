@@ -17,4 +17,9 @@ public sealed class ListenerEntity : Entity
     public override ListenerEntity Copy(Entity? parent = null) => (ListenerEntity)base.Copy(parent);
 
     private protected override Entity Clone() => new ListenerEntity(this);
+
+    /// <summary>Joins <see cref="World.Listeners"/> when it joins the world (a copy included).</summary>
+    private protected override void OnInserted() => World.AddListener(this);
+
+    private protected override void OnFreed() => World.RemoveListener(this);
 }

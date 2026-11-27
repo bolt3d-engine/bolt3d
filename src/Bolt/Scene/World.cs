@@ -82,6 +82,43 @@ public sealed partial class World : IDisposable
         return light;
     }
 
+    readonly List<ListenerEntity> _listeners = [];
+
+    /// <summary>The live <see cref="ListenerEntity"/> objects (created or copied, not yet freed) in tree order: each root
+    /// in turn, then its descendants depth first, as <see cref="Entities"/> lists them. Kept as they come and go, so
+    /// finding them does not walk the world.</summary>
+    public IReadOnlyList<ListenerEntity> Listeners
+    {
+        get
+        {
+            if (_listeners.Count < 2) return _listeners.ToArray();
+            var keyed = _listeners.Select(l =>
+            {
+                var path = new List<int>();
+                l.AppendTreePath(path);
+                return (Listener: l, Path: path);
+            }).ToList();
+            keyed.Sort((a, b) =>
+            {
+                for (var i = 0; i < Math.Min(a.Path.Count, b.Path.Count); i++)
+                    if (a.Path[i] != b.Path[i]) return a.Path[i].CompareTo(b.Path[i]);
+                return a.Path.Count.CompareTo(b.Path.Count);
+            });
+            return keyed.Select(k => k.Listener).ToArray();
+        }
+    }
+
+    internal void AddListener(ListenerEntity listener) => _listeners.Add(listener);
+
+    internal void RemoveListener(ListenerEntity listener) => _listeners.Remove(listener);
+
+    /// <summary>Raised as each entity is freed, before anything of it is let go, so it can still be read (its world
+    /// transform, <see cref="Entity.Velocity"/>): a parent before its children, as Blitz3D destroys them (its object
+    /// part before its entity part deletes the children). Handlers must not throw and must not change the tree.</summary>
+    public event Action<Entity>? EntityFreeing;
+
+    internal void RaiseEntityFreeing(Entity entity) => EntityFreeing?.Invoke(entity);
+
     /// <summary>Creates a listener entity (Blitz3D's <c>CreateListener</c>, without the sound: see
     /// <see cref="ListenerEntity"/>) under <paramref name="parent"/>, or at the root.</summary>
     /// <exception cref="ObjectDisposedException"><paramref name="parent"/> has been freed.</exception>

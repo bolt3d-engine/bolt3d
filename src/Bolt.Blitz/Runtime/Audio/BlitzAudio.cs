@@ -59,15 +59,14 @@ internal sealed class BlitzAudio : IDisposable
     int sweepAt = MinSweep;
 
     readonly List<Emitter> emitters = new();
-    ListenerEntity? listener;                    // the one CreateListener made (bbblitz3d.cpp's listener)
-    readonly List<ListenerEntity> listeners = new();   // every listener entity seen, to notice it being freed
+    ListenerEntity? listener;   // the one CreateListener made (bbblitz3d.cpp's listener)
     bool listenerUsed;
+    World? watched;             // the world whose frees are followed (EntityFreeing)
 
-    sealed class Emitter(Channel channel, Entity entity, Vector3 last)
+    sealed class Emitter(Channel channel, Entity entity)
     {
         public Channel Channel { get; } = channel;
         public Entity Entity { get; } = entity;
-        public Vector3 Last { get; set; } = last;
     }
 
     /// <summary>The run's sound state.</summary>
@@ -230,7 +229,8 @@ internal sealed class BlitzAudio : IDisposable
 
     // ----- 3D -----
 
-    /// <summary>Whether the listener CreateListener made is alive (bbEmitSound's "No Listener created" check).</summary>
+    /// <summary>Whether the listener CreateListener made is alive (bbEmitSound's "No Listener created" check). Freeing
+    /// any listener entity, a copy included, clears it (bbblitz3d.cpp erase: <c>if( e->getListener() ) listener=0;</c>).</summary>
     internal bool HasListener => listener is { IsFreed: false };
 
     /// <summary>CreateListener (bbCreateListener, Listener's constructor): only one at a time ("Listener already created");
@@ -241,7 +241,7 @@ internal sealed class BlitzAudio : IDisposable
         if (HasListener)
             throw new BlitzRuntimeException("Listener already created");
         Begin();
-        NoticeFreedListeners();
+        Watch(world);
         var device = AudioDevice.Default.Listener;
         device.Rolloff = rolloff;
         device.Doppler = doppler;
@@ -249,7 +249,6 @@ internal sealed class BlitzAudio : IDisposable
         device.Set(Vector3.Zero, Vector3.Zero, Vector3.UnitZ, Vector3.UnitY);
         var created = world.CreateListener(parent);
         listener = created;
-        listeners.Add(created);
         listenerUsed = true;
         return created;
     }
@@ -261,60 +260,71 @@ internal sealed class BlitzAudio : IDisposable
     {
         if (!sound.Is3D)
             return Play(sound);
-        var position = entity.WorldMatrix.Translation;
-        var channel = sound.Sound.Play3D(position, entity.Velocity);
-        emitters.Add(new Emitter(channel, entity, position));
+        Watch(entity.World);
+        var channel = sound.Sound.Play3D(entity.WorldMatrix.Translation, entity.Velocity);
+        emitters.Add(new Emitter(channel, entity));
         return AddChannel(channel);
     }
 
+    /// <summary>Follows the frees of <paramref name="world"/> (the run's current one; an earlier world is let go).</summary>
+    void Watch(World world)
+    {
+        if (watched == world)
+            return;
+        if (watched is not null)
+            watched.EntityFreeing -= OnEntityFreeing;
+        watched = world;
+        world.EntityFreeing += OnEntityFreeing;
+    }
+
+    /// <summary>An entity of the watched world is being freed, still readable. A listener (any, a copy included) clears
+    /// "the listener" and puts the device's listener back at the origin, still, facing +Z with up (0,1,1) (~Listener;
+    /// Blitz3D's vector, normalised by Bolt.Audio; rolloff and the rest stay). An emitting entity leaves its playing
+    /// channels where it is now, with no velocity (~Object sets velocity 0 and calls updateSounds, visible or not).</summary>
+    void OnEntityFreeing(Entity entity)
+    {
+        if (entity is ListenerEntity)
+        {
+            listener = null;
+            AudioDevice.Default.Listener.Set(Vector3.Zero, Vector3.Zero, Vector3.UnitZ, new Vector3(0, 1, 1));
+        }
+        if (emitters.Count == 0)
+            return;
+        Vector3? at = null;
+        emitters.RemoveAll(e =>
+        {
+            if (e.Entity != entity)
+                return false;
+            at ??= entity.WorldMatrix.Translation;
+            e.Channel.SetPosition(at.Value, Vector3.Zero);
+            return true;
+        });
+    }
+
     /// <summary>What RenderWorld does for sound (Object::updateSounds in beginRender, Listener::renderListener after the
-    /// render): each playing emitted channel follows its entity while the entity is visible, and stays where the entity
-    /// was last seen, still, once it is freed (~Object); the last visible listener entity in tree order places the
-    /// device's listener. Nothing happens in a run that has used no sound.</summary>
+    /// render): each playing emitted channel follows its entity while the entity is visible; the last visible listener
+    /// entity in tree order places the device's listener. Nothing happens in a run that has used no sound.</summary>
     internal void Render(World world)
     {
         if (!begun)
             return;
         emitters.RemoveAll(e =>
         {
-            if (!e.Channel.IsPlaying)
+            if (!e.Channel.IsPlaying || e.Entity.IsFreed)   // freed: already placed when it was freed
                 return true;
-            if (e.Entity.IsFreed)
-            {
-                e.Channel.SetPosition(e.Last, Vector3.Zero);
-                return true;
-            }
             if (e.Entity.IsVisible)
-            {
-                e.Last = e.Entity.WorldMatrix.Translation;
-                e.Channel.SetPosition(e.Last, e.Entity.Velocity);
-            }
+                e.Channel.SetPosition(e.Entity.WorldMatrix.Translation, e.Entity.Velocity);
             return false;
         });
 
         if (!listenerUsed)
             return;
         ListenerEntity? heard = null;
-        foreach (var entity in world.Entities)
-        {
-            if (entity is not ListenerEntity l || l.IsFreed)
-                continue;
-            if (!listeners.Contains(l))
-                listeners.Add(l);   // a copy (CopyEntity of a listener is a listener)
+        foreach (var l in world.Listeners)
             if (l.IsVisible)
                 heard = l;
-        }
-        NoticeFreedListeners();
         if (heard is not null)
             Place(heard);
-    }
-
-    /// <summary>~Listener for each listener entity freed since last looked: the device's listener goes back to the origin,
-    /// still, facing +Z with up (0,1,1) (Blitz3D's vector, normalised by Bolt.Audio); rolloff and the rest stay.</summary>
-    void NoticeFreedListeners()
-    {
-        if (listeners.RemoveAll(l => l.IsFreed) > 0)
-            AudioDevice.Default.Listener.Set(Vector3.Zero, Vector3.Zero, Vector3.UnitZ, new Vector3(0, 1, 1));
     }
 
     static void Place(ListenerEntity entity)
@@ -342,6 +352,11 @@ internal sealed class BlitzAudio : IDisposable
         channels.Clear();
         songs.Clear();
         emitters.Clear();
+        if (watched is not null)
+        {
+            watched.EntityFreeing -= OnEntityFreeing;
+            watched = null;
+        }
         foreach (var handle in sounds)
         {
             if (Handles.TryGet<BlitzSound>(handle, out var sound))
@@ -354,7 +369,6 @@ internal sealed class BlitzAudio : IDisposable
             var device = AudioDevice.Default.Listener;
             device.Set(Vector3.Zero, Vector3.Zero, Vector3.UnitZ, Vector3.UnitY);
             device.Rolloff = device.Doppler = device.DistanceScale = 1;
-            listeners.Clear();
             listener = null;
             listenerUsed = false;
         }
