@@ -70,7 +70,7 @@ internal static class VorbisHeaders
     /// <summary>The longest codeword NVorbis can build: it has room for lengths 1 to 31. A codebook with a codeword of
     /// 32 bits (the format allows it, no encoder writes it) or more (an "ordered" codebook can count past 32) is an
     /// IndexOutOfRangeException inside NVorbis at best. At worst, measured on .NET 10.0.202 once that code has been
-    /// compiled a second time (after some thirty Ogg files have been opened), the check that should throw is missing
+    /// compiled again with profile data (a few hundred opened Ogg files do it), the check that should throw is missing
     /// from the compiled code, NVorbis writes past its table and the process dies with an access violation.</summary>
     internal const int MaxCodewordLength = 31;
 
