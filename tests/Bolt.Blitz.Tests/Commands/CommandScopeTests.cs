@@ -63,39 +63,17 @@ public partial class CommandScopeTests
         Assert.Equal(declared.Order(StringComparer.Ordinal), all.Order(StringComparer.Ordinal));
     }
 
-    /// <summary>The groups of the out-of-scope list (its "### " headings) that Milestone 3 implements.</summary>
-    static readonly HashSet<string> ImplementedInMilestone3 =
-    [
-        "Collisions",
-        "Picking",
-    ];
-
-    /// <summary>The out-of-scope commands outside the groups of <see cref="ImplementedInMilestone3"/>.</summary>
-    static List<string> StillOutOfScope()
-    {
-        var path = Path.Combine(CorpusParseReport.RepositoryRoot(), "docs", "reports", "m2-command-scope.md");
-        List<string> names = [];
-        bool outOfScope = false, skipped = false;
-        foreach (var line in File.ReadAllLines(path))
-        {
-            if (Heading().Match(line) is { Success: true } h)
-                outOfScope = h.Groups[1].Value == "Out of scope";
-            else if (line.StartsWith("## "))
-                outOfScope = false;
-            else if (line.StartsWith("### "))
-                skipped = ImplementedInMilestone3.Contains(line[4..].Trim());
-            else if (outOfScope && !skipped && Item().Match(line) is { Success: true } m)
-                names.Add(m.Groups[1].Value);
-        }
-        return names;
-    }
+    /// <summary>Milestone 3 implements Milestone 2's out-of-scope list except the BSP commands, which keep the "not
+    /// implemented" stop (Milestone 3 plan, Global Constraints).</summary>
+    static readonly string[] StillOutOfScope = ["LoadBSP", "BSPAmbientLight", "BSPLighting"];
 
     [Fact]
     public void No_command_out_of_scope_is_implemented()
     {
         var implemented = new CommandRegistry(CommandRegistry.BuiltInClasses).All
             .Select(c => c.Signature.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var wrongly = StillOutOfScope().Where(implemented.Contains).ToList();
+        Assert.Subset(ReadScope().Out.ToHashSet(StringComparer.Ordinal), StillOutOfScope.ToHashSet(StringComparer.Ordinal));
+        var wrongly = StillOutOfScope.Where(implemented.Contains).ToList();
         Assert.True(wrongly.Count == 0, "implemented although out of scope: " + string.Join(", ", wrongly));
     }
 }
