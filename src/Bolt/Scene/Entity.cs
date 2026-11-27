@@ -25,6 +25,7 @@ public abstract partial class Entity
     Entity? _parent;
     bool _attached;   // in its parent's children or the world's roots; false until AttachTo, so a half-built entity is never registered
     bool _freed;
+    bool _freeing;    // Free has begun: a second call from inside it (an EntityFreeing handler) does nothing
 
     BVector _localPos;
     BVector _localScale = new(1, 1, 1);
@@ -258,9 +259,20 @@ public abstract partial class Entity
     Entity CopyTree()
     {
         var copy = Clone();
-        RememberCopy(copy);
-        foreach (var child in _children) child.CopyTree().AttachTo(copy);
-        CopyAnimatorTo(copy);
+        try
+        {
+            RememberCopy(copy);
+            foreach (var child in _children) child.CopyTree().AttachTo(copy);
+            CopyAnimatorTo(copy);
+        }
+        catch
+        {
+            // A later part failed (a child's Clone, say): the part built so far never joins the world, so it is freed
+            // here, giving back what its entities took when made (mesh and texture shares, the world's counts of
+            // mirrors and sprites, its list of listeners).
+            copy.Free();
+            throw;
+        }
         return copy;
     }
 
@@ -269,9 +281,13 @@ public abstract partial class Entity
 
     /// <summary>Frees this entity and all its descendants and removes them from the world. Afterwards every
     /// member except <see cref="IsFreed"/> and <see cref="World"/> throws <see cref="ObjectDisposedException"/>.</summary>
+    /// <remarks>A call made while this entity is already being freed (from a <see cref="World.EntityFreeing"/> handler,
+    /// which should not free anything) does nothing: the entity is released once, by the call that began.</remarks>
     public void Free()
     {
         ThrowIfFreed();
+        if (_freeing) return;
+        _freeing = true;
         // every child and this entity are freed even if one release throws; the first exception is rethrown after
         Cleanup.All(
             () => World.RaiseEntityFreeing(this),
@@ -282,6 +298,7 @@ public abstract partial class Entity
                 _attached = false;
                 _parent = null;
                 _freed = true;
+                _collisions.Clear();   // the entities it met are not kept alive by a freed entity
                 ForgetCopy();
                 OnFreed();
             });
