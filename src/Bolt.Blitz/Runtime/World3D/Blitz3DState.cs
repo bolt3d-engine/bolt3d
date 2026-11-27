@@ -164,6 +164,13 @@ internal sealed class Blitz3DState : IDisposable
     /// <summary>The handle of a surface (CreateSurface, GetSurface); 0 for null.</summary>
     internal int HandleOf(Bolt.Scene.Surface? surface) => HandleOfObject(surface);
 
+    /// <summary>The handle of an entity a record still names (a collision, the last pick): 0 for null and for an entity
+    /// freed since (real Blitz3D gives the freed entity's old handle).</summary>
+    internal int HandleOfLive(Entity? entity) => entity is null || entity.IsFreed ? 0 : HandleOf(entity);
+
+    /// <summary>The handle of a surface a record still names: 0 for null and for a surface whose mesh was freed since.</summary>
+    internal int HandleOfLive(Bolt.Scene.Surface? surface) => surface is null || surface.IsFreed ? 0 : HandleOf(surface);
+
     /// <summary>A new handle for a texture object (each WorldTexture is one handle: <see cref="WorldTexture.Share"/> makes
     /// another object for another handle).</summary>
     internal int Add(WorldTexture texture) => HandleOfObject(texture);

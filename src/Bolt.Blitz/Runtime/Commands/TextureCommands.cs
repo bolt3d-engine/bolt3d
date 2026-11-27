@@ -29,7 +29,8 @@ public static class TextureCommands
     /// <summary>CreateTexture: frames of opaque black. "Illegal number of texture frames" for frames below 1 (debug-mode
     /// text, always on); "Illegal texture size" for a side below 1 or larger than the GPU allows (real Blitz3D stops with
     /// an error), for a cube map (flag 128) whose faces are not square after sizing (real Blitz3D makes a texture with no
-    /// frames, and TextureWidth or TextureBuffer then crashes), and when there is not memory for the pixels.</summary>
+    /// frames, and TextureWidth or TextureBuffer then crashes); "Out of memory" when there is not memory for the pixels
+    /// or the frames (real Blitz3D crashes).</summary>
     [BlitzCommand] public static int CreateTexture(BlitzRuntime runtime, int width, int height, int flags = 0, int frames = 1)
     {
         var state = S(runtime);
@@ -41,9 +42,13 @@ public static class TextureCommands
         {
             texture = loader.Create(width, height, (TextureFlags)flags, frames, PowerOfTwo(runtime));
         }
-        catch (Exception e) when (e is ArgumentOutOfRangeException or OutOfMemoryException)
+        catch (ArgumentOutOfRangeException)
         {
             throw new BlitzRuntimeException("Illegal texture size");
+        }
+        catch (OutOfMemoryException)
+        {
+            throw new BlitzRuntimeException("Out of memory");
         }
         return state.Add(texture);
     }

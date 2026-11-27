@@ -92,18 +92,12 @@ public static class CollisionCommands
 
     /// <summary>CollisionEntity: the other entity's handle; 0 when it was freed since (real Blitz3D returns the freed
     /// entity's old handle).</summary>
-    [BlitzCommand] public static int CollisionEntity(BlitzRuntime runtime, int entity, int collision_index)
-    {
-        var other = Record(runtime, entity, collision_index).Entity;
-        return other.IsFreed ? 0 : S(runtime).HandleOf(other);
-    }
+    [BlitzCommand] public static int CollisionEntity(BlitzRuntime runtime, int entity, int collision_index) =>
+        S(runtime).HandleOfLive(Record(runtime, entity, collision_index).Entity);
 
     /// <summary>CollisionSurface: the surface hit by the polygon method, else 0; 0 when its mesh was freed since.</summary>
-    [BlitzCommand] public static int CollisionSurface(BlitzRuntime runtime, int entity, int collision_index)
-    {
-        var surface = Record(runtime, entity, collision_index).Surface;
-        return surface is null || surface.IsFreed ? 0 : S(runtime).HandleOf(surface);
-    }
+    [BlitzCommand] public static int CollisionSurface(BlitzRuntime runtime, int entity, int collision_index) =>
+        S(runtime).HandleOfLive(Record(runtime, entity, collision_index).Surface);
 
     /// <summary>CollisionTriangle: the triangle hit by the polygon method; 65535 for the sphere and box methods.</summary>
     [BlitzCommand] public static int CollisionTriangle(BlitzRuntime runtime, int entity, int collision_index) =>

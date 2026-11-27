@@ -29,7 +29,7 @@ public static class TerrainCommands
         }
         catch (OutOfMemoryException)
         {
-            throw new BlitzRuntimeException("Not enough memory for the terrain");
+            throw new BlitzRuntimeException("Out of memory");
         }
     }
 

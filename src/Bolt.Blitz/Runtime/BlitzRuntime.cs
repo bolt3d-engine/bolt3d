@@ -83,8 +83,8 @@ public sealed class BlitzRuntime : IDisposable
 
     /// <summary>Releases what the run still holds: the graphics (display, images, fonts), then every state that is
     /// <see cref="IDisposable"/>, last created first (so open files and directories, which live in <see cref="Handles"/>,
-    /// are closed), even when disposing the graphics throws (a display-closing hook); that exception is raised afterwards.
-    /// Does nothing the second time.</summary>
+    /// are closed). One that throws (the graphics' display-closing hook, a state) does not stop the others: the first
+    /// exception is raised after all of them were disposed. Does nothing the second time.</summary>
     public void Dispose()
     {
         lock (gate)
@@ -92,16 +92,29 @@ public sealed class BlitzRuntime : IDisposable
             if (disposed)
                 return;
             disposed = true;
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo? first = null;
             try
             {
                 graphics?.Dispose();
             }
-            finally
+            catch (Exception e)
             {
-                for (var i = created.Count - 1; i >= 0; i--)
-                    if (created[i] is IDisposable disposable)
-                        disposable.Dispose();
+                first = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e);
             }
+            for (var i = created.Count - 1; i >= 0; i--)
+            {
+                if (created[i] is not IDisposable disposable)
+                    continue;
+                try
+                {
+                    disposable.Dispose();
+                }
+                catch (Exception e)
+                {
+                    first ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e);
+                }
+            }
+            first?.Throw();
         }
     }
 
