@@ -181,6 +181,24 @@ public sealed class MirrorSmokeTests(GpuFixture fixture)
         Near(green, At(p, 160, 220), "kept below");
     });
 
+    /// <summary>A camera that keeps colour composites its reflection by the target's alpha: an opaque reflected cube
+    /// whose vertex colours carry alpha 0.5 (FX 2 without FX 32: the alpha is not used, the cube is drawn opaque, as on
+    /// Blitz3D) must show as solid red there, not half over the old picture.</summary>
+    [Fact] public void An_opaque_reflection_with_vertex_alpha_covers_the_old_picture() => GpuThread.Run(() =>
+    {
+        var (w, cam, cube, _) = Scene();
+        using var _w = w;
+        cam.ClearColorEnabled = false;
+        cube.Effects = MaterialEffects.FullBright | MaterialEffects.VertexColor;
+        foreach (var s in cube.Surfaces)
+            for (var v = 0; v < s.VertexCount; v++)
+                s.SetColor(v, 255, 0, 0, 0.5f);
+        var green = new Color(0, 128, 0);
+        var p = Render(w, background: green);
+        Near(Red, At(p, 160, 100), "the cube itself");
+        Near(Red, At(p, 160, 170), "its reflection");
+    });
+
     /// <summary>The mirror rolled 30 degrees (Blitz3D: row 170 red at columns 181-202, row 190 none; column 160 only
     /// the cube itself).</summary>
     [Fact] public void A_tilted_mirror_reflects_where_Blitz3D_does() => GpuThread.Run(() =>

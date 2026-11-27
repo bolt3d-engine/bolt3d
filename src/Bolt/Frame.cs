@@ -480,17 +480,20 @@ public sealed class Frame : IDisposable
         if (width <= 0 || height <= 0) return;
 
         var projection = camera.GetProjection(width, height);
+        var blendMode = (blend ?? material.EffectiveBlend) switch
+        {
+            MaterialBlend.Alpha => BlendMode.Alpha,
+            MaterialBlend.Multiply => BlendMode.Multiply,
+            MaterialBlend.Add => BlendMode.Additive,
+            _ => BlendMode.None,
+        };
+        // An unblended draw for a mirrored camera writes alpha 1: the reflection is composited by its alpha, and an
+        // opaque item covers whatever its vertex or material alpha. (Otherwise an unblended draw writes its alpha.)
         var shader = ClassicShader.ForCurrentDevice().Prepare(material, world, camera, projection, scene, mesh.Animation,
-            bones, morph, out var textures, out var cubes);
+            bones, morph, out var textures, out var cubes, opaque: blendMode == BlendMode.None && camera.Mirrored);
         var effects = material.Effects;
         var state = new RenderState(
-            (blend ?? material.EffectiveBlend) switch
-            {
-                MaterialBlend.Alpha => BlendMode.Alpha,
-                MaterialBlend.Multiply => BlendMode.Multiply,
-                MaterialBlend.Add => BlendMode.Additive,
-                _ => BlendMode.None,
-            },
+            blendMode,
             depth,
             (effects & MaterialEffects.TwoSided) != 0 ? CullMode.None : camera.Mirrored ? CullMode.Front : CullMode.Back);
         // Wireframe draws the mesh's wireframe copy, whose triangles are already rotated for flat shading.
