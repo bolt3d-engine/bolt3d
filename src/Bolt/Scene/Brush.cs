@@ -260,8 +260,11 @@ public sealed class Brush
 
     /// <summary>Whether a surface with this brush is a surface "with" <paramref name="other"/> for
     /// <see cref="Model.FindSurface"/> and mesh merging: Blitz3D compares the whole render state byte by byte
-    /// (brush.cpp <c>operator&lt;</c>), i.e. the exact bits of colour, alpha and shininess, the effective blend and
-    /// effects, and which texture frame is in each layer.</summary>
+    /// (brush.cpp <c>operator&lt;</c> over gxscene.h <c>RenderState</c>, refreshed by <c>getRenderState</c>), i.e.
+    /// the exact bits of colour, shininess and alpha, the effective blend and effects, and in each layer the frame
+    /// (its canvas), the texture's matrix (none until the texture is ever scaled, moved or rotated, then that
+    /// texture's own: two loads of one file never match once either has one), the texture's blend and its coordinate
+    /// set (<c>TextureCoords</c>). Confirmed on Blitz3D 1.98 (SurfaceMergeTests).</summary>
     internal bool DrawsLike(Brush other)
     {
         ThrowIfFreed();
@@ -270,6 +273,7 @@ public sealed class Brush
             || !SameBits(Shininess, other.Shininess) || !SameBits(Alpha, other.Alpha)
             || EffectiveBlend != other.EffectiveBlend || EffectiveEffects != other.EffectiveEffects)
             return false;
+        int ownLayers = LayerCount, otherLayers = other.LayerCount;
         for (var k = 0; k < MaxTextures; k++)
         {
             bool a = HasPicture(k), b = other.HasPicture(k);
@@ -277,9 +281,18 @@ public sealed class Brush
             // The frames, not the textures: two loads of one file share them (texture.cpp compares the cached texture).
             if (a && (!ReferenceEquals(_textures[k]!.Data.Frames, other._textures[k]!.Data.Frames) || _frames[k] != other._frames[k]))
                 return false;
+            if (LayerState(k, ownLayers) != other.LayerState(k, otherLayers)) return false;
         }
         return true;
     }
+
+    /// <summary>brush.cpp <c>getRenderState</c>'s per-layer <c>matrix</c>, <c>blend</c> and <c>flags</c>: set from
+    /// the layer's texture below <c>max_tex</c> (an empty layer gives none, 0, 0), left at none, 0, 0 above it. The
+    /// matrix is identified by the texture (<see cref="TextureData"/>, texture.cpp's <c>Rep</c>) that owns it.</summary>
+    (TextureData? Matrix, LayerBlend Blend, int Flags) LayerState(int k, int layers) =>
+        k < layers && _textures[k] is { } t
+            ? (t.Data.MatrixUsed ? t.Data : null, t.Data.Blend, t.Data.CoordSet)
+            : (null, 0, 0);
 
     static bool SameBits(float a, float b) => BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b);
 

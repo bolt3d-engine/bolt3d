@@ -25,9 +25,28 @@ internal sealed class TextureData(int width, int height, TextureFlags flags, str
     public TextureFrames Frames { get; } = frames;
     public LayerBlend Blend { get; set; } = LayerBlend.Multiply;
     public int CoordSet { get; set; }
-    public Vector2 Scale { get; set; } = Vector2.One;
-    public Vector2 Position { get; set; }
-    public float RotationDegrees { get; set; }
+    public Vector2 Scale
+    {
+        get;
+        set { field = value; MatrixUsed = true; }
+    } = Vector2.One;
+
+    public Vector2 Position
+    {
+        get;
+        set { field = value; MatrixUsed = true; }
+    }
+
+    public float RotationDegrees
+    {
+        get;
+        set { field = value; MatrixUsed = true; }
+    }
+
+    /// <summary>texture.cpp <c>mat_used</c>: whether the texture was ever scaled, moved or rotated (even back to the
+    /// plain values). From then on its render state holds this texture's own matrix, so surfaces with it no longer
+    /// merge with surfaces of another texture (see <see cref="Brush.DrawsLike"/>).</summary>
+    public bool MatrixUsed { get; private set; }
 
     public bool IsTransparent => (Flags & TextureFlags.Alpha) != 0 && (Flags & TextureFlags.Masked) == 0;
 
