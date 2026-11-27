@@ -403,7 +403,8 @@ all of them are in the table under [Messages of Bolt's own](#messages-of-bolts-o
   `Collision index out of range`, `EntityType ID must be in the range 0...999`, `Entity is not a camera`,
   `Entity is not a mesh` (mesh commands on a sprite, plane, terrain or mirror), `Entity is not a terrain`,
   `Entity is not a sprite`, `Entity is not an MD2 Model`, `Illegal number of segments` (`CreatePlane`),
-  `Sound does not exist`, `Listener already created` and `No Listener created`. Blitz3D's release build skips them and crashes, hangs or (for
+  `Sound does not exist`, `Listener already created` and `No Listener created`. Blitz3D's release build skips
+  them and crashes, hangs or (for
   the listener checks) plays against a default listener.
 - **Blitz3D's runtime errors** (`Unable to load heightmap image`, `Terrain must be square`, `Illegal terrain size`,
   `Entity has no animation`, `Entity has not animation`) are the same in both programs.
