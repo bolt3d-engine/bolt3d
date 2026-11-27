@@ -264,6 +264,7 @@ public abstract partial class Entity
                 _attached = false;
                 _parent = null;
                 _freed = true;
+                ForgetCopy();
                 OnFreed();
             });
     }

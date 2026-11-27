@@ -14,6 +14,9 @@ namespace Bolt.Scene.Animation;
 /// progress and speed. <see cref="Update"/> runs at the root's turn in <see cref="World.Update"/>.</para>
 /// <para>Entities in the list that were freed are skipped (Blitz3D keeps a dangling pointer and its behaviour is
 /// undefined); so is a slot a copy could not remap (see <see cref="Animator(Animator)"/>).</para>
+/// <para>Comparisons that real Blitz3D's x87 code evaluates as true for NaN are reproduced where they were measured
+/// (<c>!speed</c>, <c>trans&lt;=0</c>, the transition's <c>&lt;1</c>, the one-shot <c>&lt;0</c>; probe
+/// <c>anim-nan</c>); the loop and ping-pong wraps give NaN either way.</para>
 /// </remarks>
 internal sealed class Animator
 {
@@ -37,14 +40,15 @@ internal sealed class Animator
 
     /// <summary>animator.cpp <c>Animator(Animator *t)</c>, made by <c>Object::copy</c>: the same sequences and keys over
     /// the copies of <paramref name="source"/>'s entities (each entity's <see cref="Entity.LastCopy"/>), stopped. An
-    /// entity that was not copied with the tree keeps whatever its last copy was, as in Blitz3D; one never copied (or
-    /// whose last copy was freed) leaves an empty slot.</summary>
+    /// entity that was not copied with the tree keeps whatever its last copy was, as in Blitz3D. A freed entity (whose
+    /// last copy may belong to an earlier copy: Blitz3D reads deleted memory there), one never copied, or one whose last
+    /// copy was freed leaves an empty slot.</summary>
     public Animator(Animator source)
     {
         _seqs = [.. source._seqs];
         for (var k = 0; k < source._objs.Count; ++k)
         {
-            _objs.Add(source._objs[k]?.LastCopy);
+            _objs.Add(Live(source._objs[k]) && Live(source._objs[k]!.LastCopy) ? source._objs[k]!.LastCopy : null);
             _anims.Add(new Anim { Keys = [.. source._anims[k].Keys] });
         }
         Reset();
@@ -256,7 +260,7 @@ internal sealed class Animator
     /// frames.</summary>
     public void Animate(int mode, float speed, int seq, float trans)
     {
-        if (mode == 0 && speed == 0) { _mode = 0; return; }
+        if (mode == 0 && IsZeroX87(speed)) { _mode = 0; return; }
 
         if (seq < 0 || seq >= _seqs.Count) return;
 
@@ -266,10 +270,10 @@ internal sealed class Animator
         _speed = speed;
         _time = _speed >= 0 ? 0 : _seqLen;
 
-        if (trans <= 0)
+        if (LessOrEqualX87(trans, 0))
         {
             UpdateAnim();
-            if (_speed == 0) _mode = 0;
+            if (IsZeroX87(_speed)) _mode = 0;
             return;
         }
 
@@ -288,13 +292,13 @@ internal sealed class Animator
         if ((_mode & Transition) != 0)
         {
             _transTime += _transSpeed * elapsed;
-            if (_transTime < 1)
+            if (BGeom.LessX87(_transTime, 1))   // measured: a NaN elapsed mid-transition poses NaN and stays in it
             {
                 UpdateTrans();
                 return;
             }
             _mode &= 0x7fff;
-            if (_mode == 0 || _speed == 0)
+            if (_mode == 0 || IsZeroX87(_speed))
             {
                 UpdateAnim();
                 _mode = 0;
@@ -317,13 +321,21 @@ internal sealed class Animator
                 if (_time >= _seqLen) { _time = _seqLen - (_time - _seqLen); _speed = -_speed; }
                 break;
             case ModeOneShot:
-                if (_time < 0) { _time = 0; _mode = 0; }
+                if (BGeom.LessX87(_time, 0)) { _time = 0; _mode = 0; }   // measured: a NaN time ends at 0
                 else if (_time >= _seqLen) { _time = _seqLen; _mode = 0; }
                 break;
         }
 
         UpdateAnim();
     }
+
+    /// <summary>C++ <c>!x</c> on a float as the Blitz3D 1.98 binary evaluates it on the x87: true for 0 and for NaN
+    /// (measured: <c>Animate e,1,NaN</c> stops at once; a transition with a NaN speed stops when it ends).</summary>
+    static bool IsZeroX87(float x) => !(x < 0 || x > 0);
+
+    /// <summary>C++ <c>a &lt;= b</c> as the Blitz3D 1.98 binary evaluates it: true when either side is NaN (measured:
+    /// <c>Animate e,1,1,0,NaN</c> poses at once, as with no transition).</summary>
+    static bool LessOrEqualX87(float a, float b) => !(a > b);
 
     /// <summary>C's <c>fmod</c> in double, as animator.cpp calls it with a float and an int.</summary>
     static float FMod(float x, int y) => (float)((double)x % y);
