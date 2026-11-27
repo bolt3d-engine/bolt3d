@@ -20,6 +20,10 @@ static class Capture
 {
     const string Corpus = "6beb288cb5962393684a59a4a44ac11524894939";
 
+    /// <summary>How long one Bolt run may take (a Blitz3D run gets 30 s from the oracle). The longest row, 200 frames at 60
+    /// a second, takes about 4 s.</summary>
+    static readonly TimeSpan BoltLimit = TimeSpan.FromSeconds(60);
+
     public static int Run(string work, int milestone)
     {
         if (!Blitz3DOracle.IsAvailable)
@@ -65,13 +69,25 @@ static class Capture
             foreach (var program in MakPatch.Milestone3)
                 MakRow(work, mak, program.Name, order, source => MakPatch.Patch(source, program));
         }
-        File.WriteAllLines(Path.Combine(work, SceneFolders.Order), order);
+        Finish(work, order, milestone);
         Console.WriteLine($"{order.Count} rows captured in {work}");
         return 0;
     }
 
-    /// <summary>One samples/mak program's row, from a copy of its folder (subfolders included).</summary>
-    static void MakRow(string work, string mak, string program, List<string> order, Func<string, (string Source, string Note)> patch)
+    /// <summary>What ends a capture: the order of the rows, and for Milestone 3 the page's title (Milestone 2's page has
+    /// the default title, so a title left in the work folder is removed).</summary>
+    internal static void Finish(string work, List<string> order, int milestone)
+    {
+        File.WriteAllLines(Path.Combine(work, SceneFolders.Order), order);
+        var title = Path.Combine(work, SceneFolders.TitleFile);
+        if (milestone == 3) File.WriteAllText(title, SideBySidePage.DefaultTitle + ": Milestone 3\n");
+        else File.Delete(title);
+    }
+
+    /// <summary>One samples/mak program's row, from a copy of its folder (subfolders included). The patched copy is
+    /// checked once more here, where it is sent (<see cref="MakPatch.Refusal"/>): one that still starts a sound or
+    /// includes a file is not run on either side; its row has the source and a note saying why, and no picture.</summary>
+    internal static void MakRow(string work, string mak, string program, List<string> order, Func<string, (string Source, string Note)> patch)
     {
         var copy = Directory.CreateTempSubdirectory("bolt-sbs-mak-").FullName;
         try
@@ -80,6 +96,17 @@ static class Capture
             var (source, note) = patch(File.ReadAllText(Path.Combine(copy, program + ".bb"), Encoding.Latin1));
             var name = "mak " + program;
             order.Add(name);
+            if (MakPatch.Refusal(source) is { } reason)
+            {
+                Console.Error.WriteLine($"{name}: not run: {reason}");
+                var dir = Path.Combine(work, name);
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(Path.Combine(dir, SceneFolders.Source), source, Encoding.Latin1);
+                foreach (var picture in new[] { SceneFolders.Blitz3D, SceneFolders.BoltVertex, SceneFolders.BoltPixel })
+                    File.Delete(Path.Combine(dir, picture));
+                File.WriteAllText(Path.Combine(dir, SceneFolders.Note), $"samples/mak/{program}. Not run on either side: {reason}.\n");
+                return;
+            }
             Row(work, name, source, copy, [$"samples/mak/{program}, changed the same way for both sides:", note]);
         }
         finally
@@ -153,7 +180,10 @@ static class Capture
     }
 
     /// <summary>The picture Bolt draws, muted, saved by the same rewrite at the same End, in a temporary folder holding a
-    /// copy of <paramref name="files"/>; null (and a note) when the run fails.</summary>
+    /// copy of <paramref name="files"/>; null (and a note) when the run fails. A run still going after
+    /// <see cref="BoltLimit"/> (a hung program) cannot be stopped from outside the program's thread, so this process, the
+    /// capture itself, then exits with code 3, taking the run's window with it; the rows already captured stay in the work
+    /// folder. Nothing but this process is ever ended.</summary>
     static byte[]? BoltPicture(string source, string? files, bool perPixel, List<string> notes)
     {
         var mode = perPixel ? "per pixel" : "per vertex";
@@ -170,6 +200,11 @@ static class Capture
             options.Host = host;
             try
             {
+                using var limit = new RunLimit(BoltLimit, () =>
+                {
+                    Console.Error.WriteLine($"Bolt {mode}: the run did not end within {BoltLimit.TotalSeconds:0} s. The capture stops here (exit code 3).");
+                    Environment.Exit(3);
+                });
                 BlitzProgram.Load(program, options).Run();
             }
             finally
