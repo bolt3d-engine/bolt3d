@@ -53,6 +53,8 @@ layers, fog, wireframe, draw order, viewports), each per vertex and per pixel, i
 compares the pixels with a picture checked in under `tests/Bolt.SmokeTests/Scene/Baselines/` (PNG, named
 `<scene>-per-vertex.png` and `<scene>-per-pixel.png`). The comparison is `PictureBaseline.Check`: a picture passes
 when at least 99.5% of its pixels are within 4 of the baseline in each of red, green and blue.
+`TerrainSmokeTests` (same project) adds three terrain pictures the same way: `terrain-shaded.png`,
+`terrain-unshaded.png` and `terrain-textured.png`.
 
 `World3DSceneTests` in `tests/Bolt.Blitz.SmokeTests` does the same for Blitz programs: one small scene per item of
 Milestone 2's scene list in `tests/Bolt.Blitz.SmokeTests/Scenes/*.bb` (lights, many lights, falloff, shininess,

@@ -223,8 +223,9 @@ public abstract class Entity
         World.CheckNewParent(parent);
         var copy = CopyTree();
         // A kind that forgets to override Clone would silently copy as its base kind. Cameras and lights copy as
-        // Pivots by design (CopyEntity of either gives a plain object with the transform), so they are exempt.
-        Debug.Assert(copy.GetType() == GetType() || this is CameraEntity or LightEntity,
+        // Pivots by design (CopyEntity of either gives a plain object with the transform), so they are exempt; so is
+        // terrain, whose copy is a plain object too (a TerrainCopy).
+        Debug.Assert(copy.GetType() == GetType() || this is CameraEntity or LightEntity or Terrain,
             $"{GetType().Name}.Clone made a {copy.GetType().Name}; override Clone in the new kind.");
         copy.AttachTo(parent);
         foreach (var e in copy.SelfAndDescendants()) e.Hidden = false;   // ShowEntity's reset included
