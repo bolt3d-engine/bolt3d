@@ -41,7 +41,7 @@ public static class ModelLoader
     }
 
     /// <summary>Blitz3D's <c>LoadAnimMesh</c>: the file's tree of entities (for <c>.x</c>, a model per frame under an
-    /// unnamed root model) with its animation attached (<see cref="LoadedAnimation.Of"/>) and applied at frame 0, under
+    /// unnamed root model) with its animation on the root (<see cref="Entity.HasAnimation"/>) posed at frame 0, under
     /// <paramref name="parent"/>. Null when the file cannot be loaded.</summary>
     /// <param name="currentDirectory">As for <see cref="Load"/>.</param>
     public static Entity? LoadAnimated(World world, string path, Entity? parent = null, string? currentDirectory = null)
@@ -52,7 +52,7 @@ public static class ModelLoader
         if (Read(world, path, LoadHints.None, currentDirectory) is not { } root)
             return null;
         // bbLoadAnimMesh: anim->animate( 1,0,0,0 ), then insertEntity (setParent keeps the local transform)
-        LoadedAnimation.Of(root)?.PoseAt(0);
+        root.Animator?.Animate(1, 0, 0, 0);
         root.Parent = parent;
         return root;
     }
@@ -106,7 +106,9 @@ internal interface IModelFormat
 {
     /// <summary>The file's tree: an unnamed root <see cref="Model"/> at the world's root (made with
     /// <see cref="ModelReadContext.CreateModel"/>), its nodes below, and for a read without
-    /// <see cref="LoadHints.Collapse"/> its <see cref="LoadedAnimation"/> attached to the root. Null for a broken file;
+    /// <see cref="LoadHints.Collapse"/> its <see cref="LoadedAnimation"/> attached to the root. With
+    /// <see cref="LoadHints.AnimationOnly"/> (<see cref="Entity.LoadAnimSeq"/>) the nodes, their names and keys are read
+    /// but no geometry and no texture: the caller takes the keys by node name and frees the tree. Null for a broken file;
     /// whatever was made is then freed by the caller.</summary>
     Model? Read(ModelReadContext context);
 }
