@@ -334,6 +334,25 @@ public sealed class KindHitTests
         AssertSame(PickPrinted, o.Output);
     }
 
+    /// <summary>A terrain's copy is a plain object in Blitz3D (<c>Object::collide</c>: never hit). Here it is a
+    /// model, so the engine could give it surfaces; they must not make it answer the polygon method, while the sphere
+    /// method still hits it by its radius (world.cpp <c>hitTest</c>).</summary>
+    [Fact]
+    public void Surfaces_given_to_a_kind_that_is_not_a_mesh_model_are_not_hit()
+    {
+        using var w = new World();
+        var copy = w.CreateTerrain(4).Copy();
+        var s = copy.CreateSurface();
+        var (a, b, c) = (s.AddVertex(-5, 0, -5), s.AddVertex(-5, 0, 5), s.AddVertex(5, 0, 5));
+        s.AddTriangle(a, b, c);
+        s.AddTriangle(a, c, s.AddVertex(5, 0, -5));
+        copy.SetPickMode(2);
+        Assert.Null(w.LinePick(new(0.5f, 5, 0.2f), new(0, -10, 0)));
+        copy.SetPickMode(1);
+        copy.SetRadius(1);
+        Assert.Same(copy, w.LinePick(new(0.5f, 5, 0.2f), new(0, -10, 0))?.Entity);
+    }
+
     // ---------------------------------------------------------------- comparison
 
     static void AssertSame(string printed, string output)

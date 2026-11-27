@@ -71,10 +71,11 @@ public class Model : Entity
     }
 
     /// <summary>meshmodel.cpp <c>MeshModel::collide</c>: the swept sphere against the mesh's triangle tree, the mesh
-    /// placed by the query's transform. A kind of model that is not a mesh in Blitz3D (a sprite, an MD2 model: plain
-    /// <c>Model</c>s there, never hit by the polygon method) overrides this.</summary>
+    /// placed by the query's transform. A kind that is not a mesh model (<see cref="IsMeshModel"/> false: in Blitz3D a
+    /// plain <c>Model</c> or object, whose <c>collide</c> is false) is never hit here, whatever surfaces it has; such a
+    /// kind with a shape of its own (terrain, planes) overrides this.</summary>
     private protected override bool HitTest(in HitQuery query, ref HitResult result) =>
-        Mesh.Collider.Collide(query.Line, query.Radius, ref result, query.Transform);
+        IsMeshModel && Mesh.Collider.Collide(query.Line, query.Radius, ref result, query.Transform);
 
     // ------------------------------------------------------------------ surfaces
 
