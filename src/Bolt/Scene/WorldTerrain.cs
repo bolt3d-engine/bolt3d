@@ -125,11 +125,14 @@ public sealed partial class World
     /// <summary>
     /// Whether the file is long enough to hold a <paramref name="w"/> x <paramref name="h"/> image, for an image too
     /// large to decode before judging it (more than <see cref="DecodeFirstPixels"/>), so that a small file claiming a
-    /// huge size is not decoded. An uncompressed BMP must hold all its rows (unlike Blitz3D, which would fill the
-    /// missing pixels black, as it still does here for smaller images); a PNG must hold at least its rows at
-    /// deflate's best ratio (about 1032 to 1, rows of one bit a pixel and a filter byte). Other formats (a JPG, a
-    /// compressed BMP, a BMP with a header of an unknown kind) are decoded, and running out of memory then counts as
-    /// unreadable.
+    /// huge size is not decoded. A BMP with plain rows (uncompressed, or with bit fields: compression 3 or 6) must
+    /// hold all its rows (unlike Blitz3D, which would fill the missing pixels black, as it still does here for
+    /// smaller images); a run-length BMP (compression 1 or 2) at least two bytes for every 255 pixels; a PNG at
+    /// least its rows at deflate's best ratio (about 1032 to 1, rows of one bit a pixel and a filter byte); a JPG at
+    /// least one bit for every 8x8 block (the shortest code of one grey block of a progressive file). Anything else
+    /// (another format the decoder knows, a BMP of another compression or with a header of an unknown kind) at least
+    /// one byte for every <see cref="MostPixelsPerByte"/> pixels, more than any of them can pack. These are lower
+    /// limits: a file that passes is decoded, and running out of memory then counts as unreadable.
     /// </summary>
     static bool FileCanHold(string path, int w, int h)
     {
@@ -158,10 +161,18 @@ public sealed partial class World
                     break;
                 case 40 or 52 or 56 or 64 or 108 or 124:
                     bits = BitConverter.ToUInt16(head[28..]);
-                    if (BitConverter.ToUInt32(head[30..]) != 0) return true;
+                    switch (BitConverter.ToUInt32(head[30..]))
+                    {
+                        case 0 or 3 or 6:   // BI_RGB, BI_BITFIELDS, BI_ALPHABITFIELDS: plain rows
+                            break;
+                        case 1 or 2:        // BI_RLE8, BI_RLE4: a pair of bytes gives at most 255 pixels
+                            return length / 2 * 255 >= (long)w * h;
+                        default:
+                            return length * MostPixelsPerByte >= (long)w * h;
+                    }
                     break;
                 default:
-                    return true;
+                    return length * MostPixelsPerByte >= (long)w * h;
             }
             if (bits == 0) return false;   // no pixels in any row: cannot hold the image
             var offset = BitConverter.ToUInt32(head[10..]);
@@ -170,8 +181,15 @@ public sealed partial class World
         }
         if (head[0] == 0x89 && head[1] == 'P' && head[2] == 'N' && head[3] == 'G')
             return length * 1032 >= (1 + ((long)w + 7) / 8) * h;
-        return true;
+        if (head[0] == 0xFF && head[1] == 0xD8)
+            return length * 8 >= (((long)w + 7) / 8) * (((long)h + 7) / 8);   // JPG: a bit for each 8x8 block
+        return length * MostPixelsPerByte >= (long)w * h;
     }
+
+    /// <summary>More pixels than one byte of any image format the decoder reads can give (the densest are PNG, judged
+    /// on its own in <see cref="FileCanHold"/>, and GIF, whose 12-bit codes each give fewer than 4096 pixels): the
+    /// least length asked of a file whose format has no closer limit.</summary>
+    const int MostPixelsPerByte = 4096;
 
     static int Shift(int size)
     {

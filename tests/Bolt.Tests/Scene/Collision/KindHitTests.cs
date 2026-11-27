@@ -353,6 +353,79 @@ public sealed class KindHitTests
         Assert.Same(copy, w.LinePick(new(0.5f, 5, 0.2f), new(0, -10, 0))?.Entity);
     }
 
+    /// <summary>MD2 models, mirrors and listeners have no shape of their own in Blitz3D (md2model.h, mirror.h and
+    /// listener.h declare no <c>collide</c>, so they keep <c>Object::collide</c>: never hit). As a collision
+    /// destination and as a pick target the polygon method therefore never hits them, while the sphere and box
+    /// methods use their radius and box as any entity's (world.cpp <c>hitTest</c>). Expectations from the C++; not
+    /// run on the oracle.</summary>
+    [Theory]
+    [InlineData("md2")]
+    [InlineData("mirror")]
+    [InlineData("listener")]
+    public void Kinds_without_a_shape_are_hit_by_sphere_and_box_and_never_by_polygon(string kind)
+    {
+        var dir = Directory.CreateTempSubdirectory("bolt-kind-").FullName;
+        try
+        {
+            using var w = new World();
+            Entity e;
+            if (kind == "md2")
+            {
+                var path = Path.Combine(dir, "t.md2");
+                File.WriteAllBytes(path, new Loading.Md2Builder().Build());
+                e = w.LoadMd2(path)!;
+            }
+            else
+            {
+                e = kind == "mirror" ? w.CreateMirror() : w.CreateListener();
+            }
+            e.SetRadius(1);
+            e.SetBox(-2, -1, -2, 4, 2, 4);
+
+            // pick target: a ray straight down through the entity's position
+            foreach (var mode in new[] { 1, 3 })
+            {
+                e.SetPickMode(mode);
+                var hit = w.LinePick(new(0.25f, 5, 0), new(0, -10, 0));
+                Assert.Same(e, hit?.Entity);
+                Assert.Equal(mode == 1 ? MathF.Sqrt(1 - 0.25f * 0.25f) : 1, hit!.Value.Position.Y, 1e-5f);
+            }
+            e.SetPickMode(2);
+            Assert.Null(w.LinePick(new(0.25f, 5, 0), new(0, -10, 0)));
+            e.SetPickMode(0);
+
+            // collision destination: a ball of radius 0.5 dropped from above, stopping where it touches
+            e.CollisionType = 2;
+            foreach (var method in new[] { 1, 3, 2 })
+            {
+                w.ClearCollisions();
+                w.Collisions(1, 2, method, 1);
+                var ball = w.CreatePivot();
+                ball.SetRadius(0.5f);
+                ball.SetPosition(0, 5, 0);
+                ball.CollisionType = 1;
+                ball.SetPosition(0, -5, 0);
+                w.Update();
+                if (method == 2)
+                {
+                    Assert.Empty(ball.Collisions);
+                    Assert.Equal(-5, ball.GetY(true));
+                }
+                else
+                {
+                    Assert.Same(e, Assert.Single(ball.Collisions).Entity);
+                    Assert.Same(e, ball.Collided(2));
+                    Assert.Equal(1.5f, ball.GetY(true), 0.01f);
+                }
+                ball.Free();
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     // ---------------------------------------------------------------- comparison
 
     static void AssertSame(string printed, string output)

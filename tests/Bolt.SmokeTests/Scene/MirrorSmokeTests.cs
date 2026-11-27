@@ -401,6 +401,50 @@ public sealed class MirrorSmokeTests(GpuFixture fixture)
         Near(Color.White, Draw(counter, true), "counter-clockwise, mirrored");
     });
 
+    /// <summary>A terrain (chunks chosen and built per camera view) shows in the mirror: a flat two-sided red terrain
+    /// at y = 2, x -2..2, z 4..8, is seen from below by the camera (rows 100-107 of column 160, by projection) and
+    /// again in the reflection, below the horizon (rows 160-180), with its triangles counted in both passes.</summary>
+    [Fact] public void A_terrain_shows_in_the_mirror() => GpuThread.Run(() =>
+    {
+        var (w, _, cube, mirror) = Scene();
+        using var _w = w;
+        cube.Hidden = true;
+        var t = w.CreateTerrain(4);
+        t.Color = Red;
+        t.Effects = MaterialEffects.FullBright | MaterialEffects.TwoSided;
+        t.SetPosition(-2, 2, 4);
+        var p = Render(w);
+        Near(Red, At(p, 160, 104), "the terrain");
+        Near(Red, At(p, 160, 170), "its reflection");
+        Near(Clear, At(p, 160, 130), "between the two");
+        var both = w.TrianglesRendered;
+        mirror.Hidden = true;
+        p = Render(w);
+        Near(Red, At(p, 160, 104), "the terrain without the mirror");
+        Near(Clear, At(p, 160, 170), "no reflection without the mirror");
+        Assert.True(w.TrianglesRendered > 0);
+        Assert.Equal(2 * w.TrianglesRendered, both);
+    });
+
+    /// <summary>A scissor the caller left on the frame (it clips 2D drawing only) cuts neither the reflected pass nor
+    /// the picture of it drawn into the viewport, and is back afterwards.</summary>
+    [Fact] public void The_callers_scissor_does_not_cut_the_reflection() => GpuThread.Run(() =>
+    {
+        var (w, _, _, _) = Scene();
+        using var _w = w;
+        using var rt = RenderTarget.Create(Width, Height, depth: true);
+        using var f = fixture.Window.BeginFrame(Color.Black);
+        f.SetTarget(rt);
+        f.Clear(Color.Black);
+        f.Scissor = new Rect(0, 0, 8, 8);
+        w.Render(f);
+        Assert.Equal(new Rect(0, 0, 8, 8), f.Scissor);
+        f.Scissor = null;
+        var p = new Color[Width * Height];
+        f.ReadPixels(0, 0, Width, Height, p);
+        AssertRuns([(85, 119), (150, 191)], RedRuns(p, 160, column: true), "column 160");
+    });
+
     // ---------------------------------------------------------------- baseline
 
     /// <summary>A shiny red sphere above a mirror floor under a half-transparent checker plane, lit from above at an

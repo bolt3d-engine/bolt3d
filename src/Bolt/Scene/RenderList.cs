@@ -251,15 +251,29 @@ internal sealed class RenderListBuilder
 
     /// <summary>The passes of <paramref name="camera"/> seen from each of <paramref name="views"/> in turn (the faces
     /// of <see cref="World.RenderCubeMap(Frame, WorldTexture, Vector3, Entity?)"/>), at the current state (tween 1),
-    /// leaving out <paramref name="hide"/> and its descendants; the world's own cameras are not drawn.</summary>
+    /// leaving out <paramref name="hide"/> and its descendants; the world's own cameras are not drawn. The state a
+    /// sprite keeps from render to render for tweening (<see cref="Sprite.TweenState"/>) is as it was afterwards, so
+    /// the views do not change what the next tweened <see cref="World.Render"/> draws.</summary>
     public static RenderList BuildViews(World world, CameraEntity camera, ReadOnlySpan<BTransform> views, Entity? hide)
     {
         var b = new RenderListBuilder(1);
-        var (lights, _, ordered, unordered, _) = b.Classify(world, hide);
-        var passes = new List<CameraPass>(views.Length);
-        foreach (var view in views)
-            passes.Add(b.RenderCamera(camera, view, reflected: false, ordered, unordered));
-        return new RenderList(passes, lights);
+        List<(Sprite Sprite, (float, float, float) State)>? sprites = null;
+        foreach (var root in world.Roots)
+            foreach (var e in root.SelfAndDescendants())
+                if (e is Sprite s) (sprites ??= []).Add((s, s.TweenState));
+        try
+        {
+            var (lights, _, ordered, unordered, _) = b.Classify(world, hide);
+            var passes = new List<CameraPass>(views.Length);
+            foreach (var view in views)
+                passes.Add(b.RenderCamera(camera, view, reflected: false, ordered, unordered));
+            return new RenderList(passes, lights);
+        }
+        finally
+        {
+            if (sprites is not null)
+                foreach (var (s, state) in sprites) s.TweenState = state;
+        }
     }
 
     /// <summary>The visible entities by kind: lights, drawing cameras (in order), and the entities that may draw this

@@ -314,13 +314,16 @@ public sealed partial class World : IDisposable
 
     /// <summary>Frees the GPU objects rendering made: the engine mesh of every surface (made again by the next
     /// <see cref="Render"/>), the antialiasing target and the mirror target. Call it before the window (graphics device) goes, for
-    /// example before changing graphics mode; freeing models frees their meshes anyway.</summary>
+    /// example before changing graphics mode; freeing models frees their meshes anyway. Everything is released even
+    /// if one release throws; the first exception is rethrown after.</summary>
     public void ReleaseGraphics()
     {
-        _renderer?.Release();
-        foreach (var root in Roots)
-            foreach (var e in root.SelfAndDescendants())
+        Cleanup.All(
+            () => _renderer?.Release(),
+            () => Cleanup.ForEach(Entities, e =>
+            {
                 if (!e.IsFreed) e.ReleaseGpuObjects();
+            }));
     }
 
     /// <summary>Frees every entity (Blitz3D's <c>ClearWorld</c> for entities) and the GPU objects rendering made (the
