@@ -39,12 +39,20 @@ internal sealed partial class WorldRenderer
     /// each drawn surface's engine mesh, so a triangle naming a missing vertex is not counted.</summary>
     public int TrianglesRendered { get; private set; }
 
+    /// <summary>Whether the last <see cref="Render"/> was drawn into a multisampled target (for tests).</summary>
+    internal bool LastRenderAntialiased { get; private set; }
+
+    /// <summary>Whether the device gave no multisampled target, so <see cref="World.Antialias"/> has no effect until
+    /// <see cref="Release"/> (for tests).</summary>
+    internal bool MultisamplingUnavailable => _noMultisampling;
+
     /// <summary>world.cpp <c>render</c>: every camera of the list in order, each cleared as its switches say, then
     /// its items. The frame's target, viewport, scissor and blend are as they were afterwards, and the renderer
     /// holds no texture of the world afterwards.</summary>
     public void Render(Frame frame, float tween)
     {
         TrianglesRendered = 0;
+        LastRenderAntialiased = false;
         int width = frame.Width, height = frame.Height;
         var list = _world.BuildRenderList(tween, width, height);
         if (list.IsEmpty || width <= 0 || height <= 0) return;
@@ -59,6 +67,7 @@ internal sealed partial class WorldRenderer
         {
             if (UsesAntialiasing(list, target) && AntialiasTarget(width, height) is { } ms)
             {
+                LastRenderAntialiased = true;
                 RenderAntialiased(frame, list, target, ms, width, height);
             }
             else

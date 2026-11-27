@@ -332,6 +332,9 @@ public sealed class MirrorSmokeTests(GpuFixture fixture)
         CheckerPlane(w);
         w.Antialias = true;
         var p = Render(w);
+        // A device without multisampling draws plainly: then there is nothing to check here (xUnit 2 cannot skip).
+        if (w.Renderer!.MultisamplingUnavailable) return;
+        Assert.True(w.Renderer.LastRenderAntialiased, "the render was not multisampled");
         foreach (var y in new[] { 155, 170, 185 })
             Assert.InRange(At(p, 160, y).R, 126, 129);
         Assert.Equal((0, 32), (At(p, 160, 140).R, At(p, 160, 140).B));
