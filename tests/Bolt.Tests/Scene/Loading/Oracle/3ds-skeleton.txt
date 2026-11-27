@@ -1,0 +1,118 @@
+# Printed by real Blitz3D 1.98 (confirmed on Blitz3D 1.98, skeleton) running xloader-probe.bb on a copy of the model's folder.
+LoadMesh
+ surfaces 1
+ s1 33248 11101 tex[]
+  v0 11.3838 -4.29188 -2.09512 n 0.269949 0.888206 0.371776 uv 0.0 0.0 uv1 0.0 0.0 c 255 255 255 1.0
+  v16624 -1.19 36.2102 -3.44517 n -0.391675 -0.621078 0.678861 uv 0.0 0.0 uv1 0.0 0.0 c 255 255 255 1.0
+  v33247 1.05111 23.1522 0.727437 n -0.651499 0.580921 -0.487934 uv 0.0 0.0 uv1 0.0 0.0 c 255 255 255 1.0
+  t0 0 1 2
+  tl 33245 33246 33247
+ size 26.3804 93.3002 14.4558
+ children 0 name []
+LoadAnimMesh animlength 30
+[] Mesh children 1 pos 0.0 0.0 0.0 rot 0.0 0.0 0.0
+ m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ [THORAX01] Mesh children 4 pos -0.0561085 12.2478 1.23756 rot 0.0 0.0 0.0
+  m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 4686 1562 tex[]
+  [LSCAPULA01] Mesh children 2 pos 5.43111 11.7522 -0.0875628 rot 0.0 0.0 0.0
+   m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 261 87 tex[]
+   [LHUMERUS01] Mesh children 1 pos 2.71491 0.947216 -1.705 rot 0.0 0.0 0.0
+    m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 1506 502 tex[]
+    [LLOW_ARM01] Mesh children 1 pos 0.83133 -13.0967 0.00494832 rot 0.0 0.0 0.0
+     m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 1437 481 tex[]
+     [LHAND01] Mesh children 0 pos 1.51493 -11.9836 -0.264832 rot 0.0 0.0 0.0
+      m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 3570 1190 tex[]
+   [LCLAVICL01] Mesh children 0 pos -1.21 2.62 -2.445 rot 0.0 0.0 0.0
+    m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 342 114 tex[]
+  [RSCAPULA01] Mesh children 2 pos -5.11389 11.7522 -0.0625629 rot 0.0 0.0 0.0
+   m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 240 80 tex[]
+   [RHUMERUS01] Mesh children 1 pos -2.75079 0.84325 -1.73 rot 0.0 0.0 0.0
+    m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 1464 488 tex[]
+    [RLOW_ARM01] Mesh children 1 pos -0.719906 -13.1251 -0.193676 rot 0.0 0.0 0.0
+     m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 1437 481 tex[]
+     [RHAND01] Mesh children 0 pos -1.90769 -11.8512 -0.0662076 rot 0.0 0.0 0.0
+      m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 3570 1190 tex[]
+   [RCLAVICL01] Mesh children 0 pos 1.195 2.63 -2.265 rot 0.0 0.0 0.0
+    m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 345 115 tex[]
+  [CERVNECK01] Mesh children 1 pos 0.136108 17.8172 0.672437 rot 0.0 0.0 0.0
+   m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 1050 350 tex[]
+   [SKULL_HE01] Mesh children 1 pos -0.08 3.18976 -1.36957 rot 0.0 0.0 0.0
+    m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 2986 999 tex[]
+    [MANDIBLE01] Mesh children 0 pos 0.0 1.22541 -1.15333 rot 0.0 0.0 0.0
+     m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 710 238 tex[]
+  [SACLUMBR01] Mesh children 1 pos 0.0561085 -6.687 0.860703 rot 0.0 0.0 0.0
+   m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 2892 964 tex[]
+   [PELVIS01] Mesh children 2 pos 0.075 -0.940764 -2.19327 rot 0.0 0.0 0.0
+    m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 2082 694 tex[]
+    [LFEMUR01] Mesh children 1 pos 4.30146 -1.2441 -1.11713 rot 0.0 0.0 0.0
+     m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 516 172 tex[]
+     [LLOW_LEG01] Mesh children 2 pos -1.45882 -20.9879 3.97248 rot 0.0 0.0 0.0
+      m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 673 229 tex[]
+      [L_FOOT01] Mesh children 1 pos -0.504976 -18.8031 2.25107 rot 0.0 0.0 0.0
+       m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 420 140 tex[]
+       [L_TOES01] Mesh children 0 pos 0.72941 -2.64832 -4.36972 rot 0.0 0.0 0.0
+        m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 696 232 tex[]
+      [LKNEE01] Mesh children 0 pos -0.0376387 -0.147984 -2.80535 rot 0.0 0.0 0.0
+       m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 30 10 tex[]
+    [RFEMUR01] Mesh children 1 pos -4.22702 -1.2441 -1.11713 rot 0.0 0.0 0.0
+     m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 516 172 tex[]
+     [RLOW_LEG01] Mesh children 2 pos 1.62714 -20.9879 3.90627 rot 0.0 0.0 0.0
+      m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 673 229 tex[]
+      [R_FOOT01] Mesh children 1 pos 0.280542 -18.8962 2.31728 rot 0.0 0.0 0.0
+       m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 420 140 tex[]
+       [R_TOES01] Mesh children 0 pos -0.617193 -2.52488 -4.36972 rot 0.0 0.0 0.0
+        m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 696 232 tex[]
+      [RKNEE01] Mesh children 0 pos 0.00987959 -0.147984 -2.73914 rot 0.0 0.0 0.0
+       m 1.0 0.0 0.0 / 0.0 1.0 0.0 / 0.0 0.0 1.0
+ surfaces 1
+ s1 30 10 tex[]

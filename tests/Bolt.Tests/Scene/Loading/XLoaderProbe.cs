@@ -67,13 +67,44 @@ internal static class XLoaderProbe
     static string Pose(Entity e) =>
         $"pos {F(e.GetX())} {F(e.GetY())} {F(e.GetZ())} rot {F(e.Pitch())} {F(e.Yaw())} {F(e.Roll())}";
 
-    static void Tree(StringBuilder o, Entity e, int depth)
+    static void Tree(StringBuilder o, Entity e, int depth, bool detail = false)
     {
         var indent = new string(' ', depth);
         o.AppendLine($"{indent}[{e.Name}] Mesh children {e.Children.Count} {Pose(e)}");
         o.AppendLine($"{indent} {Matrix(e)}");
-        if (e is Model { Surfaces.Count: > 0 } m) Surfaces(o, m, false);
-        foreach (var c in e.Children) Tree(o, c, depth + 1);
+        if (e is Model { Surfaces.Count: > 0 } m) Surfaces(o, m, detail);
+        foreach (var c in e.Children) Tree(o, c, depth + 1, detail);
+    }
+
+    static void Poses(StringBuilder o, Entity e, int depth)
+    {
+        var indent = new string(' ', depth);
+        o.AppendLine($"{indent}[{e.Name}] {Pose(e)}");
+        o.AppendLine($"{indent} {Matrix(e)}");
+        foreach (var c in e.Children) Poses(o, c, depth + 1);
+    }
+
+    /// <summary><c>3ds-synth.bb</c>'s <c>Run</c>: LoadMesh in detail, LoadAnimMesh in detail, then the tree's poses
+    /// after <c>SetAnimTime</c> at frames 0 to 10 (animator.cpp: the time modulo the length, then <c>updateAnim</c>).</summary>
+    public static void Synth3ds(StringBuilder o, World world, string path)
+    {
+        var m = Bolt.Scene.Loading.ModelLoader.Load(world, path)!;
+        o.AppendLine("LoadMesh");
+        Surfaces(o, m, true);
+        o.AppendLine($" size {F(MeshOps.Width(m))} {F(MeshOps.Height(m))} {F(MeshOps.Depth(m))}");
+        o.AppendLine($" children {m.Children.Count} name [{m.Name}]");
+        m.Free();
+        var a = Bolt.Scene.Loading.ModelLoader.LoadAnimated(world, path)!;
+        var animation = Bolt.Scene.Loading.LoadedAnimation.Of(a)!;
+        o.AppendLine($"LoadAnimMesh animlength {animation.Length}");
+        Tree(o, a, 0, true);
+        for (var f = 0; f <= 10; f++)
+        {
+            animation.PoseAt(f % animation.Length);   // fmod( time,_seq_len ), here never negative
+            o.AppendLine($"frame {f}");
+            Poses(o, a, 0);
+        }
+        a.Free();
     }
 
     /// <summary><c>xloader-probe.bb</c>: LoadMesh, then LoadAnimMesh of <paramref name="path"/>.</summary>

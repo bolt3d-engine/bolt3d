@@ -27,6 +27,9 @@ internal static class XCorpus
     /// <summary>The corpus's <c>_release/samples</c> folder (read only: copy what a test needs), or null.</summary>
     public static string? SamplesRoot => SamplesFolder();
 
+    /// <summary>Blitz3D's 3d_examples media folder (read-only: copy what a test needs), or null.</summary>
+    public static string? MediaRoot => MediaFolder();
+
     public static bool HasSamples => Files.Keys.Any(k => k.StartsWith("samples/", StringComparison.Ordinal));
 
     public static bool HasMedia => Files.Keys.Any(k => k.StartsWith("media/", StringComparison.Ordinal));

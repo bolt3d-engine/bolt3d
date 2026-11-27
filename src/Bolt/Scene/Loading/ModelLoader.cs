@@ -9,7 +9,7 @@ namespace Bolt.Scene.Loading;
 /// model through the world's texture loader and filters.
 /// </summary>
 /// <remarks>
-/// <para>Formats: <c>.x</c> (<see cref="XLoader"/>). A format is a class implementing <see cref="IModelFormat"/> and
+/// <para>Formats: <c>.x</c> (<see cref="XLoader"/>), <c>.3ds</c> (<see cref="Loader3ds"/>). A format is a class implementing <see cref="IModelFormat"/> and
 /// one line in <see cref="Formats"/>.</para>
 /// <para>A missing or unreadable file, an unknown extension or a broken file gives null, quickly, with no exception
 /// and nothing left in the world. Paths are full paths (or relative to the process's current folder); the Blitz layer
@@ -23,6 +23,7 @@ public static class ModelLoader
     static readonly Dictionary<string, IModelFormat> Formats = new(StringComparer.Ordinal)
     {
         ["x"] = new XLoader(),
+        ["3ds"] = new Loader3ds(),
     };
 
     /// <summary>Blitz3D's <c>LoadMesh</c>: the file's meshes, each moved by its frame's world transform, merged into
