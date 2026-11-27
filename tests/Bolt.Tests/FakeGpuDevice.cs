@@ -21,6 +21,18 @@ internal sealed class FakeGpuDevice : IGpuDevice
     /// <summary>Element counts the device reports per uniform name (any shader); a name not listed is a uniform the shader lacks.</summary>
     public Dictionary<string, int> UniformArrayLengths { get; } = new();
 
+    /// <summary>What the device reports as its vertex uniform vectors (vec4 slots); settable for tests.</summary>
+    public int MaxVertexUniformVectors { get; set; } = 1024;
+
+    /// <summary>What the device reports as its vertex attribute locations; settable for tests.</summary>
+    public int MaxVertexAttributes { get; set; } = 16;
+
+    /// <summary>The vertex source of every shader created, in order.</summary>
+    public List<string> VertexSources { get; } = new();
+
+    /// <summary>The fragment source of every shader created, in order.</summary>
+    public List<string> FragmentSources { get; } = new();
+
     /// <summary>What the device reports as its largest anisotropy (1 = none); settable for tests.</summary>
     public float MaxAnisotropy { get; set; } = 1;
 
@@ -144,6 +156,8 @@ internal sealed class FakeGpuDevice : IGpuDevice
     public GpuHandle CreateShader(string vertexSource, string fragmentSource)
     {
         Calls.Add("CreateShader");
+        VertexSources.Add(vertexSource);
+        FragmentSources.Add(fragmentSource);
         return Next();
     }
 
@@ -224,8 +238,15 @@ internal sealed class FakeGpuDevice : IGpuDevice
     public void ClearViewport(Color? color, bool clearDepth) =>
         Calls.Add($"ClearViewport color={(color is { } c ? $"{c.R},{c.G},{c.B},{c.A}" : "none")} depth={clearDepth}");
 
+    /// <summary>When set, every <see cref="Draw"/> throws it (after recording nothing): a device failing mid-frame.</summary>
+    public Exception? ThrowOnDraw { get; set; }
+
+    /// <summary>How many of the next <see cref="ReadCubeFacePixels"/> calls throw <see cref="InvalidOperationException"/>.</summary>
+    public int FailingCubeReads { get; set; }
+
     public void Draw(in DrawCall call)
     {
+        if (ThrowOnDraw is { } e) throw e;
         DrawCalls.Add(call);
         var tex = new List<int>();
         for (int i = 0; i < call.TextureCount; i++) tex.Add(call.Textures[i].Id);
@@ -244,6 +265,46 @@ internal sealed class FakeGpuDevice : IGpuDevice
         for (int row = 0; row < height; row++)
             t.Rgba.AsSpan(((bottomUp ? t.Height - 1 - (y + row) : y + row) * t.Width + x) * 4, width * 4)
                 .CopyTo(rgba.Slice(row * width * 4, width * 4));
+    }
+
+    /// <summary>What the device reports as its largest cube-map side; settable for tests.</summary>
+    public int MaxCubeTextureSize { get; set; } = 16384;
+
+    private readonly Dictionary<int, (int Size, byte[][] Faces)> _cubes = new();   // faces top row first
+
+    public GpuHandle CreateCubeTexture(int size)
+    {
+        Calls.Add($"CreateCubeTexture {size}");
+        var handle = Next();
+        _cubes[handle.Id] = (size, Enumerable.Range(0, 6).Select(_ => new byte[size * size * 4]).ToArray());
+        return handle;
+    }
+
+    public void UpdateCubeFace(GpuHandle cube, CubeFace face, int x, int y, int width, int height, ReadOnlySpan<byte> rgba)
+    {
+        Calls.Add($"UpdateCubeFace {cube.Id} {face} {x},{y} {width}x{height}");
+        var (size, faces) = _cubes[cube.Id];
+        for (int row = 0; row < height; row++)
+            rgba.Slice(row * width * 4, width * 4).CopyTo(faces[(int)face].AsSpan(((y + row) * size + x) * 4, width * 4));
+    }
+
+    public void ReadCubeFacePixels(GpuHandle cube, CubeFace face, int x, int y, int width, int height, Span<byte> rgba)
+    {
+        if (FailingCubeReads > 0)
+        {
+            FailingCubeReads--;
+            throw new InvalidOperationException("The cube face could not be read.");
+        }
+        Calls.Add($"ReadCubeFacePixels {cube.Id} {face} {x},{y} {width}x{height}");
+        var (size, faces) = _cubes[cube.Id];
+        for (int row = 0; row < height; row++)
+            faces[(int)face].AsSpan(((y + row) * size + x) * 4, width * 4).CopyTo(rgba.Slice(row * width * 4, width * 4));
+    }
+
+    public GpuHandle CreateCubeFaceRenderTarget(GpuHandle cube, CubeFace face, bool withDepth)
+    {
+        Calls.Add($"CreateCubeFaceRenderTarget cube={cube.Id} {face} depth={withDepth}");
+        return Next();
     }
 
     public void Dispose() => Calls.Add("Dispose");

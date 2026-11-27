@@ -14,6 +14,9 @@ internal sealed partial class GlDevice
         public float Anisotropy = 1;
         public bool HasMipmaps;
         public bool BottomUp;   // a render target's colour texture: OpenGL row 0 is the image's bottom row
+        public bool IsCube;     // a cube map (GlDevice.Cubes.cs); its faces are always stored bottom row first
+
+        public TextureTarget Target => IsCube ? TextureTarget.TextureCubeMap : TextureTarget.Texture2D;
     }
 
     private readonly Dictionary<int, TextureRecord> _textures = new();
@@ -36,7 +39,7 @@ internal sealed partial class GlDevice
             Name = _gl.GenTexture(), Width = desc.Width, Height = desc.Height, Filter = desc.Filter, WrapU = desc.Wrap, WrapV = desc.Wrap,
         };
         _textures.Add(handle.Id, record);
-        BindForEdit(handle.Id, record.Name);
+        BindForEdit(handle.Id, record);
         // Row 0 of the data is the top row; OpenGL puts it at t = 0, which is where texture coordinate v = 0 samples.
         fixed (byte* p = rgba)
             _gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba8, (uint)desc.Width, (uint)desc.Height, 0,
@@ -61,7 +64,7 @@ internal sealed partial class GlDevice
         if (width < 1 || height < 1) return;
         if (rgba.Length != width * height * 4)
             throw new ArgumentException($"A {width}x{height} region needs {width * height * 4} bytes.", nameof(rgba));
-        BindForEdit(texture.Id, record.Name);
+        BindForEdit(texture.Id, record);
         if (!record.BottomUp)
         {
             fixed (byte* p = rgba)
@@ -71,6 +74,16 @@ internal sealed partial class GlDevice
         }
 
         // Render-target textures are stored bottom-up: write the rows in reverse at the mirrored position.
+        UploadBottomUp(TextureTarget.Texture2D, record.Height, x, y, width, height, rgba);
+        CheckGl("updating render-target texture pixels");
+    }
+
+    /// <summary>
+    /// Uploads a top-row-first rectangle (top-left origin) into an image of the bound texture that is stored bottom row
+    /// first, <paramref name="imageHeight"/> rows high: the rows reversed, at the mirrored position.
+    /// </summary>
+    private unsafe void UploadBottomUp(TextureTarget image, int imageHeight, int x, int y, int width, int height, ReadOnlySpan<byte> rgba)
+    {
         int rowBytes = width * 4;
         var flipped = ArrayPool<byte>.Shared.Rent(rgba.Length);
         try
@@ -78,14 +91,13 @@ internal sealed partial class GlDevice
             for (int row = 0; row < height; row++)
                 rgba.Slice(row * rowBytes, rowBytes).CopyTo(flipped.AsSpan((height - 1 - row) * rowBytes, rowBytes));
             fixed (byte* p = flipped)
-                _gl.TexSubImage2D(TextureTarget.Texture2D, 0, x, record.Height - y - height, (uint)width, (uint)height,
+                _gl.TexSubImage2D(image, 0, x, imageHeight - y - height, (uint)width, (uint)height,
                     PixelFormat.Rgba, PixelType.UnsignedByte, p);
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(flipped);
         }
-        CheckGl("updating render-target texture pixels");
     }
 
     public bool IsTextureBottomUp(GpuHandle texture) => GetTexture(texture).BottomUp;
@@ -97,7 +109,7 @@ internal sealed partial class GlDevice
         record.WrapU = wrapU;
         record.WrapV = wrapV;
         record.Anisotropy = Math.Clamp(anisotropy, 1, MaxAnisotropy);
-        BindForEdit(texture.Id, record.Name);
+        BindForEdit(texture.Id, record);
         ApplySampling(record);
         CheckGl("setting texture sampling");
     }
@@ -105,9 +117,9 @@ internal sealed partial class GlDevice
     public void GenerateMipmaps(GpuHandle texture)
     {
         var record = GetTexture(texture);
-        BindForEdit(texture.Id, record.Name);
-        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMaxLevel, 1000);
-        _gl.GenerateMipmap(TextureTarget.Texture2D);
+        BindForEdit(texture.Id, record);
+        _gl.TexParameter(record.Target, TextureParameterName.TextureMaxLevel, 1000);
+        _gl.GenerateMipmap(record.Target);
         record.HasMipmaps = true;
         ApplySampling(record);
         CheckGl("generating mipmaps");
@@ -129,12 +141,13 @@ internal sealed partial class GlDevice
         int min = record.Filter == TextureFilter.Linear
             ? (int)(record.HasMipmaps ? GLEnum.LinearMipmapLinear : GLEnum.Linear)
             : (int)GLEnum.Nearest;
-        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, mag);
-        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, min);
-        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, GlWrap(record.WrapU));
-        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, GlWrap(record.WrapV));
+        _gl.TexParameter(record.Target, TextureParameterName.TextureMagFilter, mag);
+        _gl.TexParameter(record.Target, TextureParameterName.TextureMinFilter, min);
+        _gl.TexParameter(record.Target, TextureParameterName.TextureWrapS, GlWrap(record.WrapU));
+        _gl.TexParameter(record.Target, TextureParameterName.TextureWrapT, GlWrap(record.WrapV));
+        if (record.IsCube) _gl.TexParameter(record.Target, TextureParameterName.TextureWrapR, (int)GLEnum.ClampToEdge);
         if (MaxAnisotropy > 1)
-            _gl.TexParameter(TextureTarget.Texture2D, (TextureParameterName)TextureMaxAnisotropy,
+            _gl.TexParameter(record.Target, (TextureParameterName)TextureMaxAnisotropy,
                 record.Filter == TextureFilter.Linear ? record.Anisotropy : 1f);
     }
 
@@ -167,12 +180,16 @@ internal sealed partial class GlDevice
         return false;
     }
 
-    /// <summary>Binds the texture on the active unit (unit 0 if none is known yet) so it can be edited.</summary>
-    private void BindForEdit(int id, uint name)
+    /// <summary>
+    /// Binds the texture so it can be edited: a 2D texture on the active unit when that is one of the 2D units (else
+    /// unit 0), a cube map on the first cube unit. Each unit is used for one kind only, so the binding cache stays exact.
+    /// </summary>
+    private void BindForEdit(int id, TextureRecord record)
     {
         var s = Cur;
-        if (s.ActiveUnit < 0) SetActiveUnit(s, 0);
-        BindTexture(s, s.ActiveUnit, id, name);
+        int unit = record.IsCube ? CubeUnitBase : s.ActiveUnit is >= 0 and < CubeUnitBase ? s.ActiveUnit : 0;
+        SetActiveUnit(s, unit);   // edits act on the active unit, even when the texture is bound there already
+        BindTexture(s, unit, id, record);
     }
 
     private void SetActiveUnit(ContextState s, int unit)
@@ -182,11 +199,12 @@ internal sealed partial class GlDevice
         s.ActiveUnit = unit;
     }
 
-    private void BindTexture(ContextState s, int unit, int id, uint name)
+    /// <summary>Units 0..7 hold 2D textures (uTexture0..7), units 8..15 cube maps (uCube0..7); see the class remarks.</summary>
+    private void BindTexture(ContextState s, int unit, int id, TextureRecord record)
     {
         if (s.TextureIds[unit] == id) return;
         SetActiveUnit(s, unit);
-        _gl.BindTexture(TextureTarget.Texture2D, name);
+        _gl.BindTexture(record.Target, record.Name);
         s.TextureIds[unit] = id;
     }
 }

@@ -27,7 +27,43 @@ internal sealed class BlitzCanvas : IDisposable
         ResetDrawState();
     }
 
-    internal BlitzSurface Surface { get; }
+    internal BlitzSurface Surface { get; private set; }
+
+    /// <summary>Points a canvas that does not own its surface at another surface of the same size, keeping its drawing
+    /// state (origin, viewport, mask, handle): the buffer of a cube texture following SetCubeFace, as
+    /// gxCanvas::setCubeFace changes only the canvas's surface.</summary>
+    internal void UseSurface(BlitzSurface surface)
+    {
+        if (ownsSurface)
+            throw new InvalidOperationException("A canvas that owns its surface keeps it.");
+        if (surface.Width != Width || surface.Height != Height)
+            throw new ArgumentException("The surface must have the canvas's size.", nameof(surface));
+        Surface = surface;
+        if (LockCount > 0)
+            surface.MakeCpuValid();
+    }
+
+    /// <summary>LockBuffer nesting, kept on the canvas as gxCanvas locked_cnt (so a lock taken before a cube texture's
+    /// buffer changed face is released by the UnlockBuffer after it). A hint only: every pixel command works without a
+    /// lock.</summary>
+    internal int LockCount { get; private set; }
+
+    /// <summary>LockBuffer: the first lock makes the CPU copy valid, so the fast pixel commands that follow index the array
+    /// directly.</summary>
+    internal void Lock()
+    {
+        if (LockCount++ == 0)
+            Surface.MakeCpuValid();
+    }
+
+    /// <summary>UnlockBuffer: nothing is uploaded here (the CPU pixels reach the GPU before the next GPU drawing, present or
+    /// sampling). Unlocking more often than locked leaves the count at 0.</summary>
+    internal void Unlock()
+    {
+        if (LockCount > 0)
+            LockCount--;
+    }
+
     internal RenderTarget Target => Surface.Target;
     internal int Width => Surface.Width;
     internal int Height => Surface.Height;

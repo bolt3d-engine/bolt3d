@@ -180,12 +180,19 @@ public sealed partial class Terrain : Model
     /// <summary>Object::clone (terrain.h does not override it): no heights, no terrain.</summary>
     private protected override Entity Clone() => new TerrainCopy(this);
 
+    /// <summary>Not a mesh model (Blitz3D's <c>Terrain</c> derives from <c>Model</c>, whose <c>getMeshModel</c> is
+    /// null): <see cref="CameraEntity.IsInView"/> tests a terrain by its position.</summary>
+    internal override bool IsMeshModel => false;
+
+    /// <summary>Frees the chunk meshes, drops the heights and the triangle tree, and releases the brush, each even
+    /// if an earlier step throws.</summary>
     private protected override void OnFreed()
     {
-        FreeChunks();
-        _cells = null;
-        _errors = null;
-        base.OnFreed();
+        Cleanup.All(FreeChunks, () =>
+        {
+            _cells = null;
+            _errors = null;
+        }, () => base.OnFreed());
     }
 
     // ------------------------------------------------------------------ the triangle tree (terrainrep.cpp)
@@ -312,7 +319,7 @@ public sealed partial class Terrain : Model
 
         if (radius == 0)
         {
-            var l = Transform(tform.Inverse(), line);
+            var l = tform.Inverse() * line;
             return
                 CollideRay(line, ref result, tform, 2, v1, v2, v0, l, sweep) |
                 CollideRay(line, ref result, tform, 3, v3, v0, v2, l, sweep);
@@ -370,13 +377,6 @@ public sealed partial class Terrain : Model
             CollideSphere(line, radius, ref result, tform, id * 2 + 1, tv, v0, v1, box, sweep);
     }
 
-    /// <summary>geom.h <c>Transform * Line</c>.</summary>
-    static BLine Transform(in BTransform t, in BLine q)
-    {
-        var o = t * q.O;
-        return new BLine(o, t * (q.O + q.D) - o);
-    }
-
     static readonly BVector[] ClipNormals =
     [
         new(1, 0, 0), new(0, 0, 1), new(0, -1, 0), new(-1, 0, 0), new(0, 0, -1), new(0, 1, 0),
@@ -414,6 +414,9 @@ internal sealed class TerrainCopy : Model
     }
 
     private protected override Entity Clone() => new TerrainCopy(this);
+
+    /// <summary>A plain object in Blitz3D, not a model: in view by its position.</summary>
+    internal override bool IsMeshModel => false;
 }
 
 /// <summary>The sweep of a sphere along a line against one triangle (collision.cpp

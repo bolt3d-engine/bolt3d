@@ -1,0 +1,43 @@
+# Expected parse of every .x file of the corpus (samples/) and of Blitz3D's 3d_examples (media/), by XFileCorpusTests:
+# name | form version float-size | data objects by template (opaque ones marked ?) | references
+media/CACTUS2.X | txt 0302 64 | Material=1 Mesh=1 MeshMaterialList=1 MeshNormals=1 MeshTextureCoords=1 | references=0
+media/camel.x | txt 0302 64 | Frame=2 Header=1 Material=1 Mesh=1 MeshMaterialList=1 | references=0
+media/green_ufo.x | txt 0302 64 | Frame=5 Header=1 Material=4 Mesh=4 MeshMaterialList=4 | references=0
+media/makbot/mak_robotic.x | txt 0302 64 | Animation=58 AnimationKey=171 AnimationSet=1 Frame=58 FrameTransformMatrix=38 Header=1 Material=4 Mesh=38 MeshMaterialList=38 MeshNormals=38 MeshTextureCoords=38 TextureFilename=3 | references=96
+media/makbot/mak_running.x | txt 0302 64 | Animation=58 AnimationKey=166 AnimationSet=1 Frame=58 FrameTransformMatrix=38 Header=1 Material=4 Mesh=38 MeshMaterialList=38 MeshNormals=38 MeshTextureCoords=38 TextureFilename=3 | references=96
+media/room.X | txt 0302 32 | Header=1 Material=1 Mesh=1 MeshFaceWraps=1 MeshMaterialList=1 MeshNormals=1 MeshTextureCoords=1 | references=1
+media/teapot.x | bin 0303 32 | Material=1 Mesh=1 MeshMaterialList=1 MeshNormals=1 | references=0
+samples/AGore/BirdDemo/Canyon.x | bin 0302 32 | Header=1 Material=4 Mesh=1 MeshMaterialList=1 MeshNormals=1 MeshTextureCoords=1 TextureFilename=4 | references=0
+samples/AGore/HeadDemo/Eye.x | bin 0302 32 | Header=1 Material=1 Mesh=1 MeshMaterialList=1 MeshNormals=1 MeshTextureCoords=1 TextureFilename=1 | references=0
+samples/AGore/HeadDemo/Head.x | bin 0302 32 | Header=1 Material=1 Mesh=1 MeshMaterialList=1 MeshNormals=1 MeshTextureCoords=1 TextureFilename=1 | references=0
+samples/Hi-Toro/Death Island/msh/747.X | txt 0302 32 | Animation=13 AnimationKey=26 AnimationOptions=13 AnimationSet=1 Frame=14 FrameTransformMatrix=14 Header=1 Material=6 Mesh=7 MeshFaceWraps=7 MeshMaterialList=7 MeshNormals=7 MeshTextureCoords=7 | references=21
+samples/Hi-Toro/Shooter/Shooter/msh/ship.x | txt 0302 32 | Animation=6 AnimationKey=12 AnimationOptions=6 AnimationSet=1 Frame=7 FrameTransformMatrix=7 Header=1 Material=4 Mesh=1 MeshFaceWraps=1 MeshMaterialList=1 MeshNormals=1 MeshTextureCoords=1 | references=10
+samples/RobHutchinson/CraftFlare/Craft1.x | txt 0302 32 | Frame=13 FrameTransformMatrix=13 Header=1 Material=13 Mesh=13 MeshMaterialList=13 MeshNormals=13 MeshTextureCoords=13 TextureFilename=12 | references=0
+samples/RobHutchinson/ModelChildren/Models/facia.x | txt 0302 32 | Frame=14 FrameTransformMatrix=14 Header=1 Material=14 Mesh=14 MeshMaterialList=14 MeshNormals=14 MeshTextureCoords=14 TextureFilename=14 | references=0
+samples/RobHutchinson/SkyPlateau/Models/ground.x | txt 0302 32 | Frame=9 FrameTransformMatrix=9 Header=1 Material=9 Mesh=9 MeshMaterialList=9 MeshNormals=9 MeshTextureCoords=9 TextureFilename=9 | references=0
+samples/RobHutchinson/SkyPlateau/Models/icon.x | txt 0302 32 | Frame=2 FrameTransformMatrix=2 Header=1 Material=2 Mesh=2 MeshMaterialList=2 MeshNormals=2 MeshTextureCoords=2 | references=0
+samples/RobHutchinson/SkyPlateau/Models/totem.x | txt 0302 32 | Frame=13 FrameTransformMatrix=13 Header=1 Material=13 Mesh=13 MeshMaterialList=13 MeshNormals=13 MeshTextureCoords=13 TextureFilename=13 | references=0
+samples/RobHutchinson/WingPilot/Craft1.x | txt 0302 32 | Frame=13 FrameTransformMatrix=13 Header=1 Material=13 Mesh=13 MeshMaterialList=13 MeshNormals=13 MeshTextureCoords=13 TextureFilename=12 | references=0
+samples/RobHutchinson/WingPilot/objects/eyepiece.x | txt 0302 32 | Frame=2 FrameTransformMatrix=2 Header=1 Material=2 Mesh=2 MeshMaterialList=2 MeshNormals=2 MeshTextureCoords=2 TextureFilename=2 | references=0
+samples/RobHutchinson/WingPilot/objects/maincent.x | txt 0302 32 | Frame=1 FrameTransformMatrix=1 Header=1 Material=1 Mesh=1 MeshMaterialList=1 MeshNormals=1 MeshTextureCoords=1 | references=0
+samples/RobHutchinson/WingPilot/objects/mainring.x | txt 0302 32 | Frame=1 FrameTransformMatrix=1 Header=1 Material=1 Mesh=1 MeshMaterialList=1 MeshNormals=1 MeshTextureCoords=1 | references=0
+samples/birdie/Jet Tails/jet.x | txt 0302 64 | Frame=8 FrameTransformMatrix=8 Header=1 Material=7 Mesh=8 MeshMaterialList=7 MeshNormals=8 MeshTextureCoords=7 TextureFilename=5 | references=0
+samples/birdie/LodMesh/dolphin.x | txt 0302 64 | Frame=1 FrameTransformMatrix=1 Header=1 Material=1 Mesh=1 MeshMaterialList=1 MeshTextureCoords=1 TextureFilename=1 | references=0
+samples/birdie/dolphin/ddown.x | bin 0303 32 | Header=1 Material=1 Mesh=1 MeshFaceWraps=1 MeshMaterialList=1 MeshNormals=1 MeshTextureCoords=1 | references=0
+samples/birdie/dolphin/dolphin.x | txt 0302 64 | Frame=1 FrameTransformMatrix=1 Header=1 Material=1 Mesh=1 MeshMaterialList=1 MeshTextureCoords=1 TextureFilename=1 | references=0
+samples/birdie/dolphin/dup.x | bin 0303 32 | Header=1 Material=1 Mesh=1 MeshFaceWraps=1 MeshMaterialList=1 MeshNormals=1 MeshTextureCoords=1 | references=0
+samples/birdie/dolphin/seafloor.x | txt 0302 64 | Frame=1 FrameTransformMatrix=1 Header=1 Material=1 Mesh=1 MeshMaterialList=1 MeshTextureCoords=1 TextureFilename=1 | references=0
+samples/halo/Lightmap/level.x | txt 0302 64 | Animation=7 AnimationKey=15 AnimationSet=1 Frame=7 FrameTransformMatrix=7 Header=1 Material=2 Mesh=7 MeshMaterialList=7 MeshNormals=7 MeshTextureCoords=7 TextureFilename=2 | references=14
+samples/halo/Lightmap/lightmap.x | txt 0302 64 | Animation=7 AnimationKey=15 AnimationSet=1 Frame=7 FrameTransformMatrix=7 Header=1 Material=1 Mesh=7 MeshMaterialList=7 MeshNormals=7 MeshTextureCoords=7 TextureFilename=1 | references=14
+samples/mak/anim/makbot/mak_robotic.x | txt 0302 64 | Animation=58 AnimationKey=171 AnimationSet=1 Frame=58 FrameTransformMatrix=38 Header=1 Material=4 Mesh=38 MeshMaterialList=38 MeshNormals=38 MeshTextureCoords=38 TextureFilename=3 | references=96
+samples/mak/anim/makbot/mak_running.x | txt 0302 64 | Animation=58 AnimationKey=166 AnimationSet=1 Frame=58 FrameTransformMatrix=38 Header=1 Material=4 Mesh=38 MeshMaterialList=38 MeshNormals=38 MeshTextureCoords=38 TextureFilename=3 | references=96
+samples/mak/castle/castle/CASTLE1.X | txt 0302 64 | Animation=20 AnimationKey=40 AnimationSet=1 Frame=20 FrameTransformMatrix=20 Header=1 Material=4 Mesh=20 MeshMaterialList=20 MeshNormals=20 MeshTextureCoords=20 TextureFilename=4 | references=40
+samples/mak/castle/markio/mariorun.x | bin 0302 32 | Animation=25 AnimationKey=40 AnimationOptions=15 AnimationSet=1 Frame=25 FrameTransformMatrix=25 Header=1 Material=20 Mesh=14 MeshMaterialList=14 MeshNormals=14 MeshTextureCoords=14 TextureFilename=20 | references=45
+samples/mak/driver/car.x | txt 0302 64 | Frame=6 FrameTransformMatrix=6 Header=1 Material=5 Mesh=5 MeshMaterialList=5 MeshNormals=5 | references=0
+samples/mak/teapot/teapot.x | bin 0303 32 | Material=1 Mesh=1 MeshMaterialList=1 MeshNormals=1 | references=0
+samples/mak/xfighter/biplane.x | txt 0303 32 | Frame=9 FrameTransformMatrix=9 Material=8 Mesh=8 MeshMaterialList=8 MeshNormals=8 MeshTextureCoords=6 TextureFilename=6 VertexDuplicationIndices=8 | references=0
+samples/si/fps/interior.X | txt 0302 32 | Animation=8 AnimationKey=16 AnimationOptions=8 AnimationSet=1 Frame=9 FrameTransformMatrix=9 Header=1 Material=5 Mesh=3 MeshFaceWraps=3 MeshMaterialList=3 MeshNormals=3 MeshTextureCoords=3 TextureFilename=5 | references=16
+samples/si/fps/ladders.X | txt 0302 32 | Animation=8 AnimationKey=16 AnimationOptions=8 AnimationSet=1 Frame=9 FrameTransformMatrix=9 Header=1 Material=2 Mesh=2 MeshFaceWraps=2 MeshMaterialList=2 MeshNormals=2 MeshTextureCoords=2 TextureFilename=1 | references=10
+samples/zenith/scare/models/level/crate.x | txt 0303 32 | Frame=3 FrameTransformMatrix=3 Material=2 Mesh=2 MeshMaterialList=2 MeshNormals=2 MeshTextureCoords=2 TextureFilename=2 VertexDuplicationIndices=2 | references=0
+samples/zenith/scare/models/level/level.x | txt 0303 32 | Frame=13 FrameTransformMatrix=13 Material=12 Mesh=12 MeshMaterialList=12 MeshNormals=12 MeshTextureCoords=12 TextureFilename=11 VertexDuplicationIndices=12 | references=0
+samples/zenith/scare/models/pistol/pistol.x | txt 0303 32 | Animation=2 AnimationKey=2 AnimationOptions=1 AnimationSet=1 Frame=5 FrameTransformMatrix=5 Material=3 Mesh=3 MeshMaterialList=3 MeshNormals=3 MeshTextureCoords=3 SkinWeights=3 TextureFilename=3 VertexDuplicationIndices=3 XSkinMeshHeader=3 | references=2

@@ -126,13 +126,13 @@ public class ExpressionTests
     [Fact]
     public void A_command_Blitz3D_has_but_Bolt_lacks_fails_when_called_and_is_listed_as_missing()
     {
-        var program = BlitzRun.Load("Print 1\nCreateTerrain(16)", new TestHost());   // out of scope in milestone 2
-        Assert.Contains("createterrain", program.CommandsMissing);
-        Assert.Contains("createterrain", program.CommandsUsed);
+        var program = BlitzRun.Load("Print 1\nLoadBSP(\"a.bsp\")", new TestHost());   // out of scope in milestone 3
+        Assert.Contains("loadbsp", program.CommandsMissing);
+        Assert.Contains("loadbsp", program.CommandsUsed);
         Assert.Contains("print", program.CommandsUsed);
         Assert.DoesNotContain("print", program.CommandsMissing);
-        var e = BlitzRun.Fails("CreateTerrain(16)");
-        Assert.Equal("m.bb(1): Command 'CreateTerrain' is not implemented yet", e.Message);
+        var e = BlitzRun.Fails("LoadBSP(\"a.bsp\")");
+        Assert.Equal("m.bb(1): Command 'LoadBSP' is not implemented yet", e.Message);
     }
 
     [Fact]

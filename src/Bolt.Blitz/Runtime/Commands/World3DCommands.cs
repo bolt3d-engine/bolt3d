@@ -12,9 +12,9 @@ public static class World3DCommands
     /// <summary>HWTexUnits: 8, the texture layers the world layer has (Blitz3D 1.98 answers 8 on this machine too).</summary>
     const int TextureUnits = 8;
 
-    /// <summary>GfxDriverCaps3D: 100, "all standard operations". Bolt has no cube maps yet, so not 110 (what real Blitz3D
-    /// answers on a card with cubic environment mapping).</summary>
-    const int DriverCaps = 100;
+    /// <summary>GfxDriverCaps3D: 110, "all standard operations" and cubic environment mapping (Blitz3D 1.98 answers 110 on
+    /// this machine too).</summary>
+    const int DriverCaps = 110;
 
     static Blitz3DState S(BlitzRuntime runtime) => Blitz3DState.Of(runtime);
 

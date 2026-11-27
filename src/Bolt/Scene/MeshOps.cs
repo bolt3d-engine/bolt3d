@@ -36,7 +36,7 @@ public static class MeshOps
 
     /// <summary>meshmodel.cpp <c>Rep::add</c>: triangles first, offset by the destination's vertex count, then
     /// vertices.</summary>
-    static void Add(MeshData source, MeshData dest)
+    internal static void Add(MeshData source, MeshData dest)
     {
         if (dest.CullBox.Empty && !source.CullBox.Empty) dest.CullBox = source.CullBox;
         var count = source.Surfaces.Count;   // fixed up front: a shared mesh grows while it is read
@@ -96,7 +96,7 @@ public static class MeshOps
 
     /// <summary>meshmodel.cpp <c>Rep::transform</c>: coordinates through the transform, normals through its
     /// cofactor matrix (not normalized).</summary>
-    static void Transform(MeshData mesh, BTransform t)
+    internal static void Transform(MeshData mesh, BTransform t)
     {
         var co = t.M.Cofactor();
         foreach (var s in mesh.Surfaces)

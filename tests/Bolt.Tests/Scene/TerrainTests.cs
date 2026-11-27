@@ -26,14 +26,18 @@ public sealed class TerrainTests : IDisposable
 
     /// <summary>Whether <paramref name="actual"/> prints as <paramref name="expected"/> (Blitz3D prints 6 significant
     /// digits). A value marked <c>~</c> is an x87 last-digit difference: within 2e-6 relative. <c>~~</c> (used once,
-    /// with the observed difference beside it) is within 1e-5 relative.</summary>
+    /// with the observed difference beside it) is within 1e-5 relative. <c>~a</c> is within 1e-6 absolute: the
+    /// collision time of a sphere resting on a slope (about 0.001, the epsilon over a move of length 1), where a
+    /// last-bit difference in the resting position shows directly.</summary>
     static string? Mismatch(string expected, float actual, string what)
     {
+        var absolute = expected.StartsWith("~a");
         var tolerance = expected.StartsWith("~~") ? 1e-5f : expected.StartsWith('~') ? 2e-6f : 0;
         var loose = tolerance > 0;
-        var e = float.Parse(expected.TrimStart('~'), NumberStyles.Float, CultureInfo.InvariantCulture);
+        var e = float.Parse(expected.TrimStart('~', 'a'), NumberStyles.Float, CultureInfo.InvariantCulture);
         bool ok;
-        if (loose) ok = MathF.Abs(actual - e) <= tolerance * MathF.Abs(e);
+        if (absolute) ok = MathF.Abs(actual - e) <= 1e-6f;
+        else if (loose) ok = MathF.Abs(actual - e) <= tolerance * MathF.Abs(e);
         else if (e == 0) ok = actual == 0;
         else ok = e.ToString("E5", CultureInfo.InvariantCulture) == actual.ToString("E5", CultureInfo.InvariantCulture);
         return ok ? null : $"{what}: expected {expected}, got {actual:R}";
@@ -469,6 +473,36 @@ public sealed class TerrainTests : IDisposable
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 10_000_000);
         Assert.Equal(TerrainLoadError.Unreadable, error);
         Assert.Empty(world.Entities);
+    }
+
+    [Fact]
+    public void LoadTerrain_of_a_large_bmp_with_an_os2_header_is_decoded()
+    {
+        // A complete 4096x4096 one-bit BMP with the 12-byte BITMAPCOREHEADER: no bit count or compression at bytes
+        // 28 and 30 (they are the palette there: black, then blue 255), so the length check of FileCanHold does not
+        // apply and the image is decoded. Its only blue pixel is the first of the second row from the bottom.
+        const int side = 4096, row = side / 8;
+        var bytes = new byte[44 + row * side];
+        bytes[0] = (byte)'B'; bytes[1] = (byte)'M';
+        BitConverter.GetBytes(bytes.Length).CopyTo(bytes, 2);
+        BitConverter.GetBytes(44).CopyTo(bytes, 10);   // palette, 12 bytes of padding (the decoder counts the palette from the offset)
+        BitConverter.GetBytes(12).CopyTo(bytes, 14);
+        BitConverter.GetBytes((ushort)side).CopyTo(bytes, 18);
+        BitConverter.GetBytes((ushort)side).CopyTo(bytes, 20);
+        BitConverter.GetBytes((ushort)1).CopyTo(bytes, 22);
+        BitConverter.GetBytes((ushort)1).CopyTo(bytes, 24);
+        bytes[29] = 255;              // palette entry 1: blue 255 (entry 0 black)
+        bytes[44 + row] = 0x80;       // second row from the bottom, first pixel: entry 1
+        var path = Path.Combine(_dir, "core.bmp");
+        File.WriteAllBytes(path, bytes);
+        using var world = new World();
+        var t = world.LoadTerrain(path, null, out var error);
+        Assert.Equal(TerrainLoadError.None, error);
+        Assert.NotNull(t);
+        Assert.Equal(side, t.Size);
+        Assert.Equal(1f, t.GetHeight(0, 1));
+        Assert.Equal(0f, t.GetHeight(0, 0));
+        Assert.Equal(0f, t.GetHeight(1, 1));
     }
 
     [Fact]
@@ -1028,21 +1062,21 @@ public sealed class TerrainTests : IDisposable
         1 3 5.0 3.0 6.0 0
         1 4 5.0 2.0 6.0 0
         1 5 5.0 1.50662 6.0 1
-          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.494401
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 ~0.494401
         1 6 5.0 1.50662 6.0 1
-          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.00101909
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 ~a0.00101909
         1 7 5.0 1.50662 6.0 1
-          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.00101885
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 ~a0.00101885
         1 8 5.0 1.50662 6.0 1
-          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.00101885
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 ~a0.00101885
         2 1 5.0 5.0 6.0 0
         2 2 5.0 4.0 6.0 0
         2 3 5.0 3.0 6.0 0
         2 4 5.0 2.0 6.0 0
         2 5 4.90434 1.48786 6.0 1
-          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.494401
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 ~0.494401
         2 6 4.71552 1.45084 6.0 1
-          5.00055 0.996186 6.0 -0.192414 0.981314 0.0 0.00101903
+          5.00055 0.996186 6.0 -0.192414 0.981314 0.0 ~a0.00101903
         2 7 4.5267 1.41382 6.0 1
           4.81173 0.959163 6.0 -0.192414 0.981314 0.0 0.00101885
         2 8 4.33788 1.37679 6.0 1
@@ -1052,24 +1086,23 @@ public sealed class TerrainTests : IDisposable
         3 3 5.0 3.0 6.0 0
         3 4 5.0 2.0 6.0 0
         3 5 5.0 1.50662 6.0 1
-          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.494401
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 ~0.494401
         3 6 5.0 1.50662 6.0 1
-          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.00101909
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 ~a0.00101909
         3 7 5.0 1.50662 6.0 1
-          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.00101885
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 ~a0.00101885
         3 8 5.0 1.50662 6.0 1
-          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 0.00101885
+          5.09621 1.01494 6.0 -0.192414 0.981314 0.0 ~a0.00101885
         """;
 
     /// <summary>
     /// <see cref="SlopeDropProgram"/> through the scene layer: a terrain sloping along x (heights gx/10, column 8
     /// wrapping to column 0), scaled (2,4,2); a radius-0.5 sphere dropped from (5,6,6) by 1 a frame for 8 frames,
-    /// under each response. To enable when the collide loop is merged: put the C2 calls where the comments name them
-    /// (the plan's names: <c>World.Collisions(1, 2, 2, r)</c>, <c>CollisionType</c>, <c>SetRadius</c>,
-    /// <c>Collisions</c>, <c>World.ClearCollisions()</c>), fill <c>printed</c> as the program prints, and remove the
-    /// skip. Times such as 0.00101909 are x87 last-digit values: mark them <c>~</c> if they differ.
+    /// under each response, through the collide loop. Positions and normals match exactly; the first hit's time
+    /// (0.4944004 against 0.494401) is <c>~</c>, and the resting times near 0.001 differ by up to 3e-7 (the resting
+    /// height's last bit over a move of 1): <c>~a</c>.
     /// </summary>
-    [Fact(Skip = "needs the collide loop (C2)")]
+    [Fact]
     public void A_sphere_dropped_on_a_slope_collides_as_on_Blitz3D()
     {
         using var world = new World();
@@ -1078,31 +1111,41 @@ public sealed class TerrainTests : IDisposable
             for (var gx = 0; gx <= 8; gx++)
                 t.SetHeight(gx, gz, gx / 10.0f);
         t.SetScale(2, 4, 2);
-        // t.CollisionType = 2;
+        t.CollisionType = 2;
         var printed = new List<(string Line, float[] Values)>();
         for (var r = 1; r <= 3; r++)
         {
-            // world.Collisions(1, 2, 2, r);
+            world.Collisions(1, 2, 2, r);
             var s = world.CreatePivot();
-            // s.CollisionType = 1; s.SetRadius(0.5f, 0.5f);
+            s.CollisionType = 1;
+            s.SetRadius(0.5f);
             s.SetPosition(5, 6, 6);
             for (var f = 1; f <= 8; f++)
             {
                 s.Translate(0, -1, 0);
                 world.Update();
-                // printed.Add(($"{r} {f}", [s.X, s.Y, s.Z, s.Collisions.Count]));
-                // if (s.Collisions.Count > 0) printed.Add(("", [c.X, c.Y, c.Z, c.NX, c.NY, c.NZ, c.Time])) for c = s.Collisions[0]
+                var p = s.GetPosition(true);
+                printed.Add(($"{r} {f}", [p.X, p.Y, p.Z, s.Collisions.Count]));
+                if (s.Collisions.Count > 0)
+                {
+                    var c = s.Collisions[0];
+                    printed.Add(("", [c.Position.X, c.Position.Y, c.Position.Z, c.Normal.X, c.Normal.Y, c.Normal.Z, c.Time]));
+                }
             }
             s.Free();
-            // world.ClearCollisions();
+            world.ClearCollisions();
         }
         var expected = SlopeDropPrinted.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         Assert.Equal(expected.Length, printed.Count);
+        var wrong = new List<string>();
         for (var i = 0; i < expected.Length; i++)
         {
             var parts = expected[i].Split(' ');
             var values = parts.Length == 6 ? parts[2..] : parts;
-            for (var n = 0; n < values.Length; n++) AssertPrinted(values[n], printed[i].Values[n], $"line {i + 1}[{n}]");
+            Assert.Equal(values.Length, printed[i].Values.Length);
+            for (var n = 0; n < values.Length; n++)
+                if (Mismatch(values[n], printed[i].Values[n], $"line {i + 1}[{n}]") is { } m) wrong.Add(m);
         }
+        Assert.True(wrong.Count == 0, string.Join("; ", wrong));
     }
 }

@@ -118,24 +118,9 @@ internal sealed class BlitzSurface : IDisposable
         return shadow;
     }
 
-    /// <summary>LockBuffer nesting (gxCanvas locked_cnt). A hint only: every pixel command works without a lock.</summary>
-    internal int LockCount { get; private set; }
-
-    /// <summary>LockBuffer: the first lock makes the CPU copy valid (one readback if GPU drawing happened), so the fast pixel
-    /// commands that follow index the array directly.</summary>
-    internal void Lock()
-    {
-        if (LockCount++ == 0)
-            EnsureCpu();
-    }
-
-    /// <summary>UnlockBuffer: nothing is uploaded here (the CPU pixels reach the GPU before the next GPU drawing, present or
-    /// sampling). Unlocking more often than locked leaves the count at 0.</summary>
-    internal void Unlock()
-    {
-        if (LockCount > 0)
-            LockCount--;
-    }
+    /// <summary>What LockBuffer does to the pixels (<see cref="BlitzCanvas.Lock"/>): makes the CPU copy valid (one readback
+    /// if GPU drawing happened), so the fast pixel commands that follow index the array directly.</summary>
+    internal void MakeCpuValid() => EnsureCpu();
 
     /// <summary>Before drawing into the target: uploads newer CPU pixels, then the CPU copy is stale.</summary>
     internal void PrepareGpuDraw()

@@ -350,9 +350,17 @@ public sealed class Frame : IDisposable
         DrawText(Font.Default, text, position, color);
     }
 
-    /// <summary>Flushes pending 2D drawing, then draws the geometry with the shader. The scissor in <paramref name="state"/> is used as is.</summary>
+    /// <summary>
+    /// Flushes pending 2D drawing, then draws the geometry with the shader. The scissor in <paramref name="state"/> is used
+    /// as is. <paramref name="textures"/> (at most 8) are read by <c>uniform sampler2D uTexture0..7</c>, in order;
+    /// <paramref name="cubeTextures"/> (at most <see cref="CubeTexture.MaxPerDraw"/>) by <c>uniform samplerCube uCube0..7</c>
+    /// (look them up with <see cref="CubeTexture.GlslLookup"/>). The two kinds use separate texture units, so a shader may
+    /// declare both. Samplers of other names all read unit 0 (uTexture0's): do not give a shader other cube samplers.
+    /// Textures and cubes with mipmaps whose pixels changed have them remade first. A cube whose face is the current
+    /// target cannot be sampled (a feedback loop): <see cref="InvalidOperationException"/>, before anything is sent.
+    /// </summary>
     public void Draw(Geometry geometry, Shader shader, in RenderState state, ReadOnlySpan<Texture> textures = default,
-        int indexStart = 0, int indexCount = -1)
+        int indexStart = 0, int indexCount = -1, ReadOnlySpan<CubeTexture> cubeTextures = default)
     {
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentNullException.ThrowIfNull(shader);
@@ -363,6 +371,19 @@ public sealed class Frame : IDisposable
         {
             if (textures[i] == null)
                 throw new ArgumentNullException(nameof(textures), $"Texture {i} is null. Pass only textures that exist.");
+        }
+        if (cubeTextures.Length > CubeTexture.MaxPerDraw)
+            throw new ArgumentException(
+                $"A draw call can use at most {CubeTexture.MaxPerDraw} cube textures but {cubeTextures.Length} were given.", nameof(cubeTextures));
+        for (int i = 0; i < cubeTextures.Length; i++)
+        {
+            if (cubeTextures[i] == null)
+                throw new ArgumentNullException(nameof(cubeTextures), $"Cube texture {i} is null. Pass only cube textures that exist.");
+            ObjectDisposedException.ThrowIf(cubeTextures[i].IsDisposed, cubeTextures[i]);
+            if (_target?.Cube is { } drawnInto && ReferenceEquals(drawnInto, cubeTextures[i]))
+                throw new InvalidOperationException(
+                    $"Cube texture {i} of this draw is the cube whose {_target.Face} face is the current render target: a " +
+                    "draw cannot sample the cube it draws into. Draw into another target, or sample another cube.");
         }
         if (IsEmpty) return;
         int total = geometry.IndexCount;
@@ -375,12 +396,15 @@ public sealed class Frame : IDisposable
         var call = new DrawCall
         {
             VertexBuffer = geometry.VertexBuffer, IndexBuffer = geometry.IndexBuffer, Shader = shader.Handle,
-            Layout = geometry.Layout, State = state, IndexStart = indexStart, IndexCount = indexCount,
-            TextureCount = textures.Length,
+            Layout = geometry.Layout, ExtraVertexBuffer = geometry.ExtraVertexBuffer, ExtraLayout = geometry.ExtraLayout,
+            State = state, IndexStart = indexStart, IndexCount = indexCount,
+            TextureCount = textures.Length, CubeTextureCount = cubeTextures.Length,
         };
         for (int i = 0; i < textures.Length; i++) call.Textures[i] = textures[i].Handle;
+        for (int i = 0; i < cubeTextures.Length; i++) call.CubeTextures[i] = cubeTextures[i].Handle;
         _batcher.Flush();
         foreach (var texture in textures) texture.PrepareForSampling();
+        foreach (var cube in cubeTextures) cube.PrepareForSampling();
         _device.Draw(call);
         _rawDraws++;
     }
@@ -390,32 +414,61 @@ public sealed class Frame : IDisposable
     /// <see cref="Camera.Viewport"/> (the whole target when it is null). Pending 2D drawing is flushed first; the frame's
     /// own <see cref="Viewport"/> is put back afterwards. One draw call. Nothing is drawn for a mesh without triangles, a
     /// camera with <see cref="CameraProjection.None"/>, <see cref="Camera.Near"/> at or below 0 or
-    /// <see cref="Camera.Far"/> equal to it, or a viewport with no area. Front faces are clockwise; back faces
-    /// are culled unless the material is <see cref="MaterialEffects.TwoSided"/>. Lights beyond
+    /// <see cref="Camera.Far"/> equal to it, or a viewport with no area. Front faces are clockwise (counter-clockwise
+    /// for a <see cref="Camera.Mirrored"/> camera); back faces are culled unless the material is
+    /// <see cref="MaterialEffects.TwoSided"/>. Lights beyond
     /// <c>min(scene.MaxLights, 32)</c> are ignored. The target needs depth for <paramref name="depth"/> to have effect.
-    /// The material's texture layers in use are bound to texture units in order; fog comes from the camera. With
+    /// The material's texture layers in use are bound to texture units in order (a cube layer, <see cref="TextureLayer.Cube"/>,
+    /// to the cube unit of its place in that order); fog comes from the camera. With
     /// <see cref="SceneSettings.Wireframe"/> only the edges of the drawn (front-facing, or all with TwoSided) triangles
     /// are drawn, about one pixel wide inside each triangle, in the colours the filled triangle would have.
     /// <paramref name="blend"/>, when given, is drawn with instead of <see cref="Material.EffectiveBlend"/>: for a caller
     /// that decided the blend itself (and sorted by it), so what it queued and what is drawn cannot differ.
+    /// A skinned mesh (<see cref="Mesh.CreateSkinned"/>) takes <paramref name="bones"/>: at least
+    /// <see cref="Mesh.BoneCount"/> and at most <see cref="Mesh.MaxBones"/> matrices, bone i's bind-pose-to-current
+    /// transform in the model's own space, row-vector convention as everywhere (a vertex is <c>p * bones[i]</c> before
+    /// <paramref name="world"/>); each must be affine (fourth column 0, 0, 0, 1). A morphed mesh
+    /// (<see cref="Mesh.CreateMorphed"/>) takes <paramref name="morph"/>: 0 draws the first frame, 1 the second, values
+    /// between blend position and normal linearly (used as given, not clamped).
     /// </summary>
     /// <exception cref="ObjectDisposedException">
-    /// The mesh was disposed, or the texture of a layer in use (present, blend other than None) was; the message names
-    /// the layer index. Checked before anything is sent to the GPU.
+    /// The mesh was disposed, or the texture or cube of a layer in use (present, blend other than None) was; the message
+    /// names the layer index. Checked before anything is sent to the GPU.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">A cube layer in use samples the cube whose face is the current target
+    /// (the message names the layer). Checked before anything is sent to the GPU.</exception>
+    /// <exception cref="ArgumentException">
+    /// More than <see cref="Mesh.MaxBones"/> bones, or more than this device has room for (the message names its limit);
+    /// fewer bones than the mesh uses; bones for a mesh that is not skinned, or a morph factor other than 0 for one that
+    /// is not morphed; a layer in use with neither a texture nor a cube (names the layer). Checked before anything is
+    /// sent to the GPU.
     /// </exception>
     public void DrawMesh(Mesh mesh, Material material, in Matrix4x4 world, Camera camera, SceneSettings scene,
-        DepthMode depth = DepthMode.TestAndWrite, MaterialBlend? blend = null)
+        DepthMode depth = DepthMode.TestAndWrite, MaterialBlend? blend = null, ReadOnlySpan<Matrix4x4> bones = default,
+        float morph = 0)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(material);
         ArgumentNullException.ThrowIfNull(camera);
         ArgumentNullException.ThrowIfNull(scene);
         ObjectDisposedException.ThrowIf(mesh.IsDisposed, mesh);
+        CheckAnimation(mesh, bones, morph);
         for (int i = 0; i < material.Layers.Length; i++)
         {
-            if (material.Layers[i] is { Blend: not LayerBlend.None, Texture: { IsDisposed: true } gone })
+            if (material.Layers[i] is not { Blend: not LayerBlend.None } layer) continue;
+            if (layer is { Texture: null, Cube: null })
+                throw new ArgumentException(
+                    $"Material layer {i} has neither a texture nor a cube. Give it a Texture or a Cube, or remove the layer.", nameof(material));
+            if (layer is { Texture: { IsDisposed: true } gone })
                 throw new ObjectDisposedException(gone.GetType().Name,
                     $"The texture of material layer {i} was disposed. Remove the layer or give it a texture that exists.");
+            if (layer is { Cube: { IsDisposed: true } goneCube })
+                throw new ObjectDisposedException(goneCube.GetType().Name,
+                    $"The cube texture of material layer {i} was disposed. Remove the layer or give it a cube that exists.");
+            if (layer.Cube is { } cube && _target?.Cube is { } drawnInto && ReferenceEquals(drawnInto, cube))
+                throw new InvalidOperationException(
+                    $"The cube texture of material layer {i} is the cube whose {_target.Face} face is the current render " +
+                    "target: a draw cannot sample the cube it draws into. Draw into another target, or sample another cube.");
         }
         ThrowIfEnded();
         if (IsEmpty || mesh.TriangleCount == 0 || camera.Projection == CameraProjection.None) return;
@@ -427,7 +480,8 @@ public sealed class Frame : IDisposable
         if (width <= 0 || height <= 0) return;
 
         var projection = camera.GetProjection(width, height);
-        var shader = ClassicShader.ForCurrentDevice().Prepare(material, world, camera, projection, scene, out var textures);
+        var shader = ClassicShader.ForCurrentDevice().Prepare(material, world, camera, projection, scene, mesh.Animation,
+            bones, morph, out var textures, out var cubes);
         var effects = material.Effects;
         var state = new RenderState(
             (blend ?? material.EffectiveBlend) switch
@@ -438,7 +492,7 @@ public sealed class Frame : IDisposable
                 _ => BlendMode.None,
             },
             depth,
-            (effects & MaterialEffects.TwoSided) != 0 ? CullMode.None : CullMode.Back);
+            (effects & MaterialEffects.TwoSided) != 0 ? CullMode.None : camera.Mirrored ? CullMode.Front : CullMode.Back);
         // Wireframe draws the mesh's wireframe copy, whose triangles are already rotated for flat shading.
         var geometry = scene.Wireframe ? mesh.WireframeGeometry : mesh.Geometry;
         int start = !scene.Wireframe && (effects & MaterialEffects.FlatShaded) != 0 ? mesh.FlatIndexStart : 0;
@@ -447,12 +501,38 @@ public sealed class Frame : IDisposable
         if (previous != camera.Viewport) Viewport = camera.Viewport;
         try
         {
-            Draw(geometry, shader, state, textures, start, mesh.TriangleCount * 3);
+            Draw(geometry, shader, state, textures, start, mesh.TriangleCount * 3, cubes);
         }
         finally
         {
             if (previous != camera.Viewport) Viewport = previous;
         }
+    }
+
+    private void CheckAnimation(Mesh mesh, ReadOnlySpan<Matrix4x4> bones, float morph)
+    {
+        if (!bones.IsEmpty && !mesh.IsSkinned)
+            throw new ArgumentException(
+                $"{bones.Length} bone matrices were given for a mesh that is not skinned. Pass none, or create the mesh with Mesh.CreateSkinned.",
+                nameof(bones));
+        if (morph != 0 && !mesh.IsMorphed)
+            throw new ArgumentException(
+                $"A morph factor of {morph} was given for a mesh that is not morphed. Pass 0, or create the mesh with Mesh.CreateMorphed.",
+                nameof(morph));
+        if (!mesh.IsSkinned) return;
+        if (bones.Length > Mesh.MaxBones)
+            throw new ArgumentException(
+                $"{bones.Length} bone matrices were given, but a draw can have at most {Mesh.MaxBones} bones.", nameof(bones));
+        int capacity = Mesh.MaxBonesOnThisDevice;
+        if (bones.Length > capacity)
+            throw new ArgumentException(
+                $"{bones.Length} bone matrices were given, but this graphics device has room for only {capacity} bones a draw " +
+                $"({Shader.MaxVertexUniformVectors} vertex uniform vectors; {Mesh.MaxBones} bones need " +
+                $"{ClassicShader.ReservedVertexVectors + 3 * Mesh.MaxBones}). Split the mesh into parts with fewer bones.", nameof(bones));
+        if (bones.Length < mesh.BoneCount)
+            throw new ArgumentException(
+                $"The mesh uses {mesh.BoneCount} bones but {bones.Length} bone matrices were given. Pass one matrix per bone, at least {mesh.BoneCount}.",
+                nameof(bones));
     }
 
     /// <summary>Reads one pixel of the current target (top-left origin). Flushes first.</summary>

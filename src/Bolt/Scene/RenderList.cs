@@ -98,8 +98,8 @@ internal sealed class RenderList
     /// takes the first ones).</summary>
     public IReadOnlyList<LightItem> Lights { get; }
 
-    /// <summary>The passes drawn before a camera's own, in order, each naming its camera; none yet (no entity kind
-    /// makes one).</summary>
+    /// <summary>The passes drawn before a camera's own, in order, each naming its camera: per camera, one reflected
+    /// pass per visible <see cref="Mirror"/> in entity order.</summary>
     public IReadOnlyList<PrePass> PrePasses { get; }
 
     /// <summary>True when no camera renders: nothing is drawn or cleared.</summary>
@@ -238,13 +238,49 @@ internal sealed class RenderListBuilder
 
     RenderList Build(World world)
     {
+        var (lights, cameras, ordered, unordered, mirrors) = Classify(world, hide: null);
+        var passes = new List<CameraPass>(cameras.Count);
+        var prePasses = new List<PrePass>();
+        foreach (var camera in cameras)
+        {
+            AddMirrorPasses(camera, mirrors, ordered, unordered, prePasses);
+            passes.Add(RenderCamera(camera, _collector.RenderTform(camera), reflected: false, ordered, unordered));
+        }
+        return new RenderList(passes, lights, prePasses);
+    }
+
+    /// <summary>The passes of <paramref name="camera"/> seen from each of <paramref name="views"/> in turn (the faces
+    /// of <see cref="World.RenderCubeMap(Frame, WorldTexture, Vector3, Entity?)"/>), at the current state (tween 1),
+    /// leaving out <paramref name="hide"/> and its descendants; the world's own cameras are not drawn.</summary>
+    public static RenderList BuildViews(World world, CameraEntity camera, ReadOnlySpan<BTransform> views, Entity? hide)
+    {
+        var b = new RenderListBuilder(1);
+        var (lights, _, ordered, unordered, _) = b.Classify(world, hide);
+        var passes = new List<CameraPass>(views.Length);
+        foreach (var view in views)
+            passes.Add(b.RenderCamera(camera, view, reflected: false, ordered, unordered));
+        return new RenderList(passes, lights);
+    }
+
+    /// <summary>The visible entities by kind: lights, drawing cameras (in order), and the entities that may draw this
+    /// render (<see cref="Entity.PrepareRender"/>), ordered (sorted) and unordered; <paramref name="hide"/> and its
+    /// descendants are left out.</summary>
+    (List<LightItem> Lights, List<CameraEntity> Cameras, List<Entity> Ordered, List<Entity> Unordered,
+        List<Mirror> Mirrors) Classify(World world, Entity? hide)
+    {
         var visible = new List<Entity>();
         foreach (var root in world.Roots) root.CollectVisible(visible);
+        if (hide is not null)
+        {
+            var left = hide.SelfAndDescendants().ToHashSet();
+            visible.RemoveAll(left.Contains);
+        }
 
         var lights = new List<LightItem>();
         var cameras = new List<CameraEntity>();
         var ordered = new List<Entity>();
         var unordered = new List<Entity>();
+        var mirrors = new List<Mirror>();
         foreach (var e in visible)
         {
             switch (e)
@@ -254,6 +290,9 @@ internal sealed class RenderListBuilder
                     break;
                 case CameraEntity camera:
                     if (camera.Draws) cameras.Add(camera);
+                    break;
+                case Mirror mirror:
+                    mirrors.Add(mirror);
                     break;
                 default:
                     if (!e.PrepareRender(_tween)) continue;
@@ -265,11 +304,19 @@ internal sealed class RenderListBuilder
         // priority queues on getOrder(), highest first; equal orders in creation order (spec)
         cameras.Sort(ByOrderThenCreation);
         ordered.Sort(ByOrderThenCreation);
+        return (lights, cameras, ordered, unordered, mirrors);
+    }
 
-        var passes = new List<CameraPass>(cameras.Count);
-        foreach (var camera in cameras)
-            passes.Add(RenderCamera(camera, _collector.RenderTform(camera), reflected: false, ordered, unordered));
-        return new RenderList(passes, lights);
+    /// <summary>world.cpp <c>render(float)</c>: before a camera's own pass, one reflected pass per mirror, in entity
+    /// order (<see cref="Mirror.Reflect"/>).</summary>
+    void AddMirrorPasses(CameraEntity camera, List<Mirror> mirrors, List<Entity> ordered, List<Entity> unordered,
+        List<PrePass> prePasses)
+    {
+        foreach (var mirror in mirrors)
+        {
+            var reflected = Mirror.Reflect(_collector.RenderTform(mirror), _collector.RenderTform(camera));
+            prePasses.Add(new PrePass(camera, mirror, RenderCamera(camera, reflected, reflected: true, ordered, unordered)));
+        }
     }
 
     static int ByOrderThenCreation(Entity a, Entity b)

@@ -30,7 +30,8 @@ public enum TextureFlags
     /// <summary>Spherical environment mapping.</summary>
     SphereMap = 0x40,
 
-    /// <summary>A cube map in Blitz3D; a plain texture in Bolt.</summary>
+    /// <summary>A cube map: six square faces per frame (<see cref="WorldTexture.IsCube"/>); a loaded image holds
+    /// them side by side in one row.</summary>
     CubeMap = 0x80,
 
     /// <summary>Kept in video memory in Blitz3D; no effect in Bolt.</summary>

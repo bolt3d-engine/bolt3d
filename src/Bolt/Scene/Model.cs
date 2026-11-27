@@ -59,6 +59,15 @@ public class Model : Entity
         Cleanup.All(() => brush?.Free(), () => mesh?.Release());
     }
 
+    /// <summary>Whether this is a mesh model as Blitz3D's <c>getMeshModel()</c> answers it: true for a plain model
+    /// (meshmodel.cpp), false for kinds whose surfaces are not what they draw (sprites, planes; Blitz3D's terrain and
+    /// MD2 models also answer null). <see cref="CameraEntity.IsInView"/> uses the mesh box only for mesh models.</summary>
+    internal virtual bool IsMeshModel => true;
+
+    /// <summary>Whether this is a mesh model (<see cref="IsMeshModel"/>): its <see cref="Surfaces"/> are what it draws
+    /// and mesh operations apply to it. False for sprites, planes and the copy of a terrain.</summary>
+    public bool IsMesh => IsMeshModel;
+
     /// <summary>The shared mesh (for mesh operations and drawing).</summary>
     internal MeshData Mesh
     {
@@ -66,10 +75,11 @@ public class Model : Entity
     }
 
     /// <summary>meshmodel.cpp <c>MeshModel::collide</c>: the swept sphere against the mesh's triangle tree, the mesh
-    /// placed by the query's transform. A kind of model that is not a mesh in Blitz3D (a sprite, an MD2 model: plain
-    /// <c>Model</c>s there, never hit by the polygon method) overrides this.</summary>
+    /// placed by the query's transform. A kind that is not a mesh model (<see cref="IsMeshModel"/> false: in Blitz3D a
+    /// plain <c>Model</c> or object, whose <c>collide</c> is false) is never hit here, whatever surfaces it has; such a
+    /// kind with a shape of its own (terrain, planes) overrides this.</summary>
     private protected override bool HitTest(in HitQuery query, ref HitResult result) =>
-        Mesh.Collider.Collide(query.Line, query.Radius, ref result, query.Transform);
+        IsMeshModel && Mesh.Collider.Collide(query.Line, query.Radius, ref result, query.Transform);
 
     // ------------------------------------------------------------------ surfaces
 

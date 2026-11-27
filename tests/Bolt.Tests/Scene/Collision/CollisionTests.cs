@@ -318,12 +318,11 @@ public class CollisionTests
         Assert.Equal(0.4f, c.Time);
         AssertVector(V(0, 0, -1), c.Normal);
 
-        // both radii 0, through the point: disc = 16-16 = 0, t = 0.5, l*t = (0,0,0) -> normal 0/0 = NaN; update:
-        // NaN comparisons are false in C#, so the hit is kept with a NaN normal (x87? on real Blitz3D)
+        // both radii 0, through the point: disc = 16-16 = 0, t = 0.5, l*t = (0,0,0) -> normal 0/0 = NaN; update's
+        // distance test is NaN < -epsilon, true on the x87: no hit (confirmed on Blitz3D 1.98, C2 probe x2 r0S0)
         c = HitResult.None;
-        Assert.True(c.SphereCollide(L(0, 0, -1, 0, 0, 2), 0, V(0, 0, 0), 0));
-        Assert.Equal(0.5f, c.Time);
-        AssertAllNaN(c.Normal);
+        Assert.False(c.SphereCollide(L(0, 0, -1, 0, 0, 2), 0, V(0, 0, 0), 0));
+        AssertNoHit(c);
 
         // both radii 0, passing beside the point: disc < 0
         c = HitResult.None;
@@ -334,17 +333,21 @@ public class CollisionTests
     [Fact]
     public void Sphere_NaN_in_the_line()
     {
-        // origin NaN: b, c, disc NaN; disc<0, t1<t2, t>time all false in C# -> t = t2 = NaN; update: every test
-        // false -> hit with time NaN, normal NaN (x87? real Blitz3D may reject it at disc<0 or t>time)
+        // origin NaN: b, c, disc NaN; disc < 0 is true on the x87: no hit (confirmed on Blitz3D 1.98, C2 probes
+        // x2 nanS and x3 toNan)
         var c = HitResult.None;
-        Assert.True(c.SphereCollide(L(float.NaN, 0, -10, 0, 0, 20), 1, V(0, 0, 0), 1));
-        Assert.True(float.IsNaN(c.Time));
-        AssertAllNaN(c.Normal);
+        Assert.False(c.SphereCollide(L(float.NaN, 0, -10, 0, 0, 20), 1, V(0, 0, 0), 1));
+        AssertNoHit(c);
 
-        // direction NaN: a NaN, !a false -> the same
+        // direction NaN: a NaN, !a false, then the same
         c = HitResult.None;
-        Assert.True(c.SphereCollide(L(0, 0, -10, 0, float.NaN, 20), 1, V(0, 0, 0), 1));
-        Assert.True(float.IsNaN(c.Time));
+        Assert.False(c.SphereCollide(L(0, 0, -10, 0, float.NaN, 20), 1, V(0, 0, 0), 1));
+        AssertNoHit(c);
+
+        // a NaN radius (x3 rS)
+        c = HitResult.None;
+        Assert.False(c.SphereCollide(L(0, 0, -10, 0, 0, 20), float.NaN, V(0, 0, 0), 1));
+        AssertNoHit(c);
     }
 
     // ================================================================== sphere against triangle
@@ -447,6 +450,20 @@ public class CollisionTests
         Assert.Equal(0.25f, c.Time);
     }
 
+    [Theory]
+    [InlineData(3f, 3f)]        // beyond the hypotenuse x+y=4: distance (6-4)/sqrt 2 = 1.41 > 1
+    [InlineData(-0.8f, 4.8f)]   // beyond the vertex (0,4): distance sqrt(0.64+0.64) = 1.13 > 1
+    [InlineData(4.8f, -0.8f)]   // beyond the vertex (4,0)
+    [InlineData(-0.8f, -0.8f)]  // beyond the vertex (0,0)
+    public void Triangle_misses_beyond_an_edge_or_a_vertex(float x, float y)
+    {
+        var c = HitResult.None;
+        Assert.False(c.TriangleCollide(L(x, y, -5, 0, 0, 10), 1, T0, T1, T2));
+        AssertNoHit(c);
+        // the same spots at radius 1.5 hit (the reference agrees they are within 1.5)
+        Assert.True(c.TriangleCollide(L(x, y, -5, 0, 0, 10), 1.5f, T0, T1, T2));
+    }
+
     [Fact]
     public void Triangle_ray_radius_zero()
     {
@@ -488,17 +505,20 @@ public class CollisionTests
     [Fact]
     public void Triangle_NaN_in_the_line()
     {
-        // origin NaN: t NaN passes t>time, the face test fails, every edge test reaches update with t NaN, which
-        // accepts it in C#: hit, time NaN (x87? see the port's comparisons)
+        // origin NaN: t NaN, and t > time is true on the x87: no hit (confirmed on Blitz3D 1.98, C2 probe x2 nanW)
         var c = HitResult.None;
-        Assert.True(c.TriangleCollide(L(float.NaN, 1, -5, 0, 0, 10), 1, T0, T1, T2));
-        Assert.True(float.IsNaN(c.Time));
-        AssertAllNaN(c.Normal);
+        Assert.False(c.TriangleCollide(L(float.NaN, 1, -5, 0, 0, 10), 1, T0, T1, T2));
+        AssertNoHit(c);
 
-        // a NaN direction: n.d NaN >= 0 is false, the same path
+        // a NaN direction: n.d NaN >= 0 is false, then the same
         c = HitResult.None;
-        Assert.True(c.TriangleCollide(L(1, 1, -5, 0, 0, float.NaN), 1, T0, T1, T2));
-        Assert.True(float.IsNaN(c.Time));
+        Assert.False(c.TriangleCollide(L(1, 1, -5, 0, 0, float.NaN), 1, T0, T1, T2));
+        AssertNoHit(c);
+
+        // a NaN radius (x3 rW)
+        c = HitResult.None;
+        Assert.False(c.TriangleCollide(L(1, 1, -5, 0, 0, 10), float.NaN, T0, T1, T2));
+        AssertNoHit(c);
 
         // radius 0 with a NaN origin: the edge-plane distances are NaN, NaN >= 0 is false, and radius <= 0 ends it
         c = HitResult.None;
@@ -507,13 +527,19 @@ public class CollisionTests
     }
 
     [Fact]
-    public void Degenerate_triangle_gives_a_NaN_hit()
+    public void Degenerate_triangles_are_never_hit()
     {
-        // three points on a line: the plane normal is 0/0 = NaN, every comparison after it is false in C#, and the
-        // edge tests end in update with t NaN (x87? real Blitz3D may skip such a triangle; recorded for C2)
+        // three points on a line, or two equal points: the plane normal is 0/0 = NaN, so t is NaN, and t > time is
+        // true on the x87: the triangle is skipped, and a nearer real one is still found (confirmed on Blitz3D 1.98,
+        // C2 probe x1)
         var c = HitResult.None;
-        Assert.True(c.TriangleCollide(L(1, 1, -5, 0, 0, 10), 1, V(0, 0, 0), V(1, 0, 0), V(2, 0, 0)));
-        Assert.True(float.IsNaN(c.Time));
+        Assert.False(c.TriangleCollide(L(1, 1, -5, 0, 0, 10), 1, V(0, 0, 0), V(1, 0, 0), V(2, 0, 0)));
+        Assert.False(c.TriangleCollide(L(1, 1, -5, 0, 0, 10), 1, V(0, 0, 0), V(0, 0, 0), V(2, 2, 0)));
+        AssertNoHit(c);
+        Assert.True(c.TriangleCollide(L(1, 1, -5, 0, 0, 10), 1, T0, T1, T2));
+        Assert.Equal(0.4f, c.Time);
+        Assert.False(c.TriangleCollide(L(1, 1, -5, 0, 0, 10), 1, V(0, 0, -1), V(1, 0, -1), V(2, 0, -1)));
+        Assert.Equal(0.4f, c.Time);
     }
 
     // ================================================================== sphere against box
@@ -581,6 +607,19 @@ public class CollisionTests
         AssertNoHit(c);
     }
 
+    [Theory]
+    [InlineData(-2.5f, 0f, -5f, 0f, 0f, 10f)]   // beside -x
+    [InlineData(0f, 2.5f, -5f, 0f, 0f, 10f)]    // above +y
+    [InlineData(0f, -2.5f, -5f, 0f, 0f, 10f)]   // below -y
+    [InlineData(5f, 0f, 2.5f, -10f, 0f, 0f)]    // moving -x, beyond +z
+    [InlineData(1.8f, 1.8f, -5f, 0f, 0f, 10f)]  // beyond the edge x=y=1: distance 0.8*sqrt 2 = 1.13 > 1
+    public void Box_misses_on_the_other_sides(float ox, float oy, float oz, float dx, float dy, float dz)
+    {
+        var c = HitResult.None;
+        Assert.False(c.BoxCollide(L(ox, oy, oz, dx, dy, dz), 1, UnitBox));
+        AssertNoHit(c);
+    }
+
     [Fact]
     public void Box_a_facing_face_beyond_the_current_time_ends_the_test()
     {
@@ -626,11 +665,13 @@ public class CollisionTests
     [Fact]
     public void Box_NaN_in_the_line()
     {
-        // origin NaN: face 0 faces the motion, t NaN passes t>time, the quad test fails, the edge tests end in
-        // update with t NaN, accepted in C#: hit, time NaN (x87?)
+        // origin NaN: face 0 faces the motion, t NaN, and t > time is true on the x87: the C++'s early return false
+        // (confirmed on Blitz3D 1.98, C2 probe x2 nanB; a NaN radius likewise, x3 rB)
         var c = HitResult.None;
-        Assert.True(c.BoxCollide(L(float.NaN, 0, -5, 0, 0, 10), 1, UnitBox));
-        Assert.True(float.IsNaN(c.Time));
+        Assert.False(c.BoxCollide(L(float.NaN, 0, -5, 0, 0, 10), 1, UnitBox));
+        AssertNoHit(c);
+        Assert.False(c.BoxCollide(L(0, 0, -5, 0, 0, 10), float.NaN, UnitBox));
+        AssertNoHit(c);
     }
 
     // ================================================================== mesh collider (meshcollider.cpp)
@@ -692,6 +733,34 @@ public class CollisionTests
         // the same line misses the cube left at the origin
         c = HitResult.None;
         Assert.False(cube.TestHit(Query(L(10.6f, -0.2f, -5, 0, 0, 10), 1, BTransform.Identity), ref c));
+        AssertNoHit(c);
+    }
+
+    [Fact]
+    public void Mesh_collider_follows_vertex_edits()
+    {
+        var m = new World().CreateModel();
+        var s = m.CreateSurface();
+        int a = s.AddVertex(0, 0, 0), b = s.AddVertex(0, 4, 0), d = s.AddVertex(4, 0, 0);
+        s.AddTriangle(a, b, d);
+        var c = HitResult.None;
+        Assert.True(m.TestHit(Query(L(1, 1, -5, 0, 0, 10), 1, BTransform.Identity), ref c));
+        Assert.Equal(0.4f, c.Time);
+
+        // the triangle moved to z=2 (all three vertices): the plane moved out is z=1, t = 6/10
+        for (var k = 0; k < 3; k++)
+        {
+            var p = s.GetCoords(k);
+            s.SetCoords(k, p.X, p.Y, 2);
+        }
+        c = HitResult.None;
+        Assert.True(m.TestHit(Query(L(1, 1, -5, 0, 0, 10), 1, BTransform.Identity), ref c));
+        AssertNear(0.6, c.Time, 1e-6);
+
+        // one vertex moved away: (1,1) is now outside the triangle (0,0)-(0,4)-(0.5,0) by more than the radius
+        s.SetCoords(2, 0.5f, 0, 2);
+        c = HitResult.None;
+        Assert.False(m.TestHit(Query(L(2.5f, 1, -5, 0, 0, 10), 1, BTransform.Identity), ref c));
         AssertNoHit(c);
     }
 

@@ -351,39 +351,6 @@ public sealed class World3DTextureTests
     public void Bad_texture_and_brush_arguments_are_errors(string source, string message) =>
         Assert.Equal(message, GraphicsRun.Fails(source).BlitzMessage);
 
-    // ----- no effect -----
-
-    static string DebugLogOf(string source)
-    {
-        var log = new StringWriter { NewLine = "\n" };
-        var previous = Console.Error;
-        GraphicsRun.OnGpu(() => Console.SetError(log));
-        try
-        {
-            Assert.Equal("done\n", GraphicsRun.RunWithOptions(o => o.Debug = true, source).Output);
-        }
-        finally
-        {
-            GraphicsRun.OnGpu(() => Console.SetError(previous));
-        }
-        return log.ToString();
-    }
-
-    /// <summary>Cube maps: SetCubeFace, SetCubeMode and the cube-map flag (128) warn once each and make a plain texture
-    /// (real Blitz3D would cut a loaded file into six faces).</summary>
-    [Fact]
-    public void Cube_maps_have_no_effect() =>
-        Assert.Equal("Texture flag 128 has no effect in Bolt\nSetCubeFace has no effect in Bolt\nSetCubeMode has no effect in Bolt\n",
-            DebugLogOf(Header + """
-                t=CreateTexture(64,32,128)
-                l=LoadTexture(Asset$+"pattern.bmp",1+128)
-                If TextureWidth(t)<>64 Or TextureHeight(t)<>32 Or TextureWidth(l)<>8 Then RuntimeError "not plain"
-                SetCubeFace t,2 : SetCubeFace l,1
-                SetCubeMode t,1 : SetCubeMode l,2
-                c=CreateTexture(8,8,128)
-                Print "done"
-                """));
-
     // ----- the 3D picture (Bolt only) -----
 
     /// <summary>The scene of the picture tests: a camera at the origin clearing to red, and a full-bright cube at
