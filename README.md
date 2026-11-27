@@ -57,9 +57,8 @@ into them), brushes, fog, several viewports and wireframe; and, since Milestone 
 `.md2` files, animation (keyframes, bones, MD2 frames), Blitz3D's collisions and picking, terrain, sprites, planes,
 mirrors, cube maps, and sound (WAV, MP3 and OGG, streamed music, 3D sound). Every number a program reads back is
 Blitz3D's, within the last-digit variance described in the differences page.
-All 25 basic tutorials bundled with Blitz3D run unchanged, and so do the seven 3D samples of Milestone 2
-(`primitives`, `lights`, `multicam`, `multi_tex`, `detailtex`, `fakelight`, `flag`); running all 21 `samples/mak`
-programs unchanged, the first finish line, is in progress.
+All 25 basic tutorials bundled with Blitz3D run unchanged, and so do all 21 3D samples in `samples/mak` (the first
+finish line of the project): from `primitives` and `flag` to `castle`, `xfighter`, `insectoids` and `dragon`.
 **What does not:** Quake 3 BSP levels, networking, movies, `CallDLL`, tracker music, MIDI and CD audio. Programs that
 use the missing commands still compile, and stop with a clear message (`Command 'LoadBSP' is not implemented yet`) at
 the first such call; the music that is not played is silent, with a warning in debug mode. The commands still missing
@@ -94,15 +93,16 @@ dotnet run --project tools/Bolt.Cli -- run "%LOCALAPPDATA%/Bolt/corpus/6beb288cb
 `dotnet test tests/Bolt.Blitz.SmokeTests --filter "FullyQualifiedName~TutorialTests"` runs all 25 in windows, with
 the keys, clicks and answers they wait for typed in by the test, in about ten seconds.
 
-The 3D samples are in `_release/samples/mak` of the same folder. Six of them start with a mode picker (`start.bb`):
-press Return to begin, Esc to quit.
+The 3D samples are in `_release/samples/mak` of the same folder. All but `multicam` start with a mode picker
+(`start.bb`): press Return to begin, Esc to quit. `collide` and `xfighter` first ask a question in the window.
 
 ```
 dotnet run --project tools/Bolt.Cli -- run "%LOCALAPPDATA%/Bolt/corpus/6beb288cb5962393684a59a4a44ac11524894939/_release/samples/mak/flag/flag.bb"
 ```
 
-`dotnet test tests/Bolt.Blitz.SmokeTests --filter "FullyQualifiedName~MakProgramsTests"` runs the seven and saves a
-picture of each; the pictures are also in [`docs/reports/m2-pictures/`](docs/reports/m2-pictures/).
+`dotnet test tests/Bolt.Blitz.SmokeTests --filter "FullyQualifiedName~MakProgramsTests"` runs all 21, muted, and
+saves a picture of each; the pictures are also in [`docs/reports/m3-pictures/`](docs/reports/m3-pictures/), described
+in [`docs/reports/m3.md`](docs/reports/m3.md) with frame times and draw calls.
 
 ### How correctness is checked
 
