@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Bolt\Bolt.csproj" />
+    <ProjectReference Include="..\Bolt.Audio\Bolt.Audio.csproj" />
   </ItemGroup>
 
 </Project>

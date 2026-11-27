@@ -92,7 +92,7 @@ public sealed class BundledExamplesTheoryAttribute : TheoryAttribute
 /// <summary>The examples bundled with Blitz3D as a regression suite. (a) Every one compiles, or fails to compile on the
 /// same line as real Blitz3D's <c>blitzcc -c</c> (the 17 it rejects, with both messages, are in
 /// BundledExamples/compile-errors.txt; the expected Blitz3D values were taken from Blitz3D 1.98 itself); a program that
-/// compiles calls only implemented commands, or commands of the parts not implemented in this milestone (audio, networking,
+/// compiles calls only implemented commands, or commands of the parts not implemented (networking,
 /// movies). (b) A selection that needs no missing command and no missing file runs in a real window, ended by the host
 /// script (a key or a mouse click when it waits, Esc held in its loop, a close), and draws where it draws. Four examples
 /// load files from paths that exist on no machine (their backslashes were lost) and stop with "Image does not exist";
@@ -114,7 +114,7 @@ public sealed class BundledExamplesTests(BundledExamples examples, ITestOutputHe
             .Select(p => new CompileError(p[0], int.Parse(p[1].Split(':')[0]), p[1], p[2]))
             .ToList();
 
-    /// <summary>Movie commands live in Blitz3D's 2D module but belong with audio and networking here: not implemented.</summary>
+    /// <summary>Movie commands live in Blitz3D's 2D module but belong with networking here: not implemented.</summary>
     static bool IsMovie(string name) => name.Contains("movie", StringComparison.OrdinalIgnoreCase);
 
     [BundledExamplesFact]
@@ -150,18 +150,18 @@ public sealed class BundledExamplesTests(BundledExamples examples, ITestOutputHe
         var category = CommandCategories();
         foreach (var (name, missing) in needsMissing)
         {
-            var outside = missing.Where(c => !IsMovie(c) && category?.GetValueOrDefault(c) is not ("Audio" or "Networking")).ToList();
+            var outside = missing.Where(c => !IsMovie(c) && category?.GetValueOrDefault(c) is not "Networking").ToList();
             if (category is not null && outside.Count > 0)
-                failures.Add($"{name}: calls missing commands outside audio, networking and movies: {string.Join(", ", outside)}");
+                failures.Add($"{name}: calls missing commands outside networking and movies: {string.Join(", ", outside)}");
         }
-        log.WriteLine($"{names.Count} examples: {compiled} compile ({needsMissing.Count} of them call audio, networking or " +
+        log.WriteLine($"{names.Count} examples: {compiled} compile ({needsMissing.Count} of them call networking or " +
                       $"movie commands), {names.Count - compiled} are rejected as Blitz3D rejects them");
         if (category is null)
             log.WriteLine("The corpus is not available: the categories of missing commands were not checked.");
         Assert.True(failures.Count == 0, string.Join("\n", failures));
         Assert.Equal(335, names.Count);
         Assert.Equal(allowed.Count, names.Count - compiled);
-        Assert.Equal(43, needsMissing.Count);
+        Assert.Equal(28, needsMissing.Count);   // 43 before the sound commands (Milestone 3, B4)
     }
 
     /// <summary>The command each bbruntime file of the corpus declares: Audio (bbaudio.cpp), Networking (bbsockets.cpp,

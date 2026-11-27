@@ -34,6 +34,7 @@ public static class World3DCommands
         TextureBuffers.Of(runtime).Sync();   // drawing into texture buffers reaches the textures
         world.Render(graphics.DrawInto(graphics.Back), tween);
         state.TrisRendered = world.TrianglesRendered;
+        BlitzAudio.Of(runtime).Render(world);   // listener and emitted sounds follow their entities
     }
 
     [BlitzCommand] public static void UpdateWorld(BlitzRuntime runtime, float elapsed_time = 1) => S(runtime).World.Update(elapsed_time);

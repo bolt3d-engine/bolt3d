@@ -63,6 +63,14 @@ public sealed class BoltCliTests : IDisposable
     }
 
     [Fact]
+    public void Mute_reaches_the_run_options()
+    {
+        var file = Write("ok.bb", "Print 1");
+        Assert.False(Run("", "run", file).Options!.Mute);
+        Assert.True(Run("", "run", file, "--mute").Options!.Mute);
+    }
+
+    [Fact]
     public void The_options_carry_the_refresh_rate_command_line_and_the_files_folder()
     {
         var file = Write("ok.bb", "Print CommandLine()");
@@ -250,6 +258,7 @@ public sealed class BoltCliTests : IDisposable
         Assert.Contains("--no-wait", r.Out);
         Assert.Contains("--no-compat-3d", r.Out);
         Assert.Contains("--pixel-lighting", r.Out);
+        Assert.Contains("--mute", r.Out);
         Assert.Equal("", r.Err);
     }
 }
