@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+using Bolt.Scene.Animation;
 using Bolt.Scene.Geom;
 
 namespace Bolt.Scene.Loading;
@@ -6,8 +6,9 @@ namespace Bolt.Scene.Loading;
 /// <summary>
 /// The animation a model file holds, as Blitz3D's loaders hand it to its animator (animator.cpp
 /// <c>Animator(Object*, frames)</c>): the length in frames and, for every entity of the loaded tree, its keys. Plain
-/// data for the animator, which plays it; attached to the root entity of a <see cref="ModelLoader.LoadAnimated"/> tree
-/// (<see cref="Of"/>), also when the file has no keys (length 0, as Blitz3D's <c>AnimLength</c> of such a mesh).
+/// data for the animator, which plays it: <see cref="Attach"/> gives the root entity of the tree an
+/// <see cref="Animator"/> built from it, also when the file has no keys (length 0, as Blitz3D's <c>AnimLength</c> of such
+/// a mesh).
 /// </summary>
 /// <remarks>
 /// <para><see cref="Nodes"/> are in animator.cpp <c>addObjs</c> order: the root, then each child's subtree in turn,
@@ -22,8 +23,6 @@ namespace Bolt.Scene.Loading;
 /// </remarks>
 internal sealed class LoadedAnimation
 {
-    static readonly ConditionalWeakTable<Entity, LoadedAnimation> attached = [];
-
     public LoadedAnimation(int length, IReadOnlyList<LoadedNodeKeys> nodes)
     {
         Length = length;
@@ -37,11 +36,14 @@ internal sealed class LoadedAnimation
     /// <summary>Every entity of the tree with its keys (possibly none), root first (see remarks).</summary>
     public IReadOnlyList<LoadedNodeKeys> Nodes { get; }
 
-    /// <summary>The animation attached to <paramref name="root"/> by a loader, or null.</summary>
-    public static LoadedAnimation? Of(Entity root) => attached.TryGetValue(root, out var a) ? a : null;
+    /// <summary>The animation a loader attached to <paramref name="root"/> (the data of its animator), or null; a copy's
+    /// animator has none.</summary>
+    public static LoadedAnimation? Of(Entity root) => root.Animator?.Loaded;
 
-    /// <summary>Attaches <paramref name="animation"/> to <paramref name="root"/> (replacing any).</summary>
-    public static void Attach(Entity root, LoadedAnimation animation) => attached.AddOrUpdate(root, animation);
+    /// <summary>Gives <paramref name="root"/> an animator playing <paramref name="animation"/> (replacing any): loader_x.cpp
+    /// <c>e-&gt;setAnimator( d_new Animator( e,anim_len ) )</c>. Stopped and not posed; <see cref="ModelLoader.LoadAnimated"/>
+    /// poses frame 0.</summary>
+    public static void Attach(Entity root, LoadedAnimation animation) => root.Animator = new Animator(animation);
 
     /// <summary>A tree's animation with <paramref name="keys"/> for the entities that have some: every entity of
     /// <paramref name="root"/>'s tree in <c>addObjs</c> order.</summary>
@@ -59,68 +61,6 @@ internal sealed class LoadedAnimation
                 stack.Push(children[i]);
         }
         return new LoadedAnimation(length, nodes);
-    }
-
-    /// <summary>animator.cpp <c>animate(1, 0, 0, 0)</c>, which bbLoadAnimMesh calls: <c>updateAnim</c> at time 0, so
-    /// each entity with position, scale or rotation keys takes that kind's value at frame 0 (animation.cpp
-    /// <c>getPosition</c>... at time 0).</summary>
-    public void PoseAt(float time)
-    {
-        foreach (var n in Nodes)
-        {
-            if (n.Node.IsFreed)
-                continue;
-            if (n.Positions.Count > 0)
-            {
-                var p = LinearAt(n.Positions, time);
-                n.Node.SetPosition(p.X, p.Y, p.Z);
-            }
-            if (n.Scales.Count > 0)
-            {
-                var s = LinearAt(n.Scales, time);
-                n.Node.SetScale(s.X, s.Y, s.Z);
-            }
-            if (n.Rotations.Count > 0)
-                n.Node.SetLocalRotation(SlerpAt(n.Rotations, time));
-        }
-    }
-
-    /// <summary>The first key after frame <c>(int)time</c> (std::map <c>upper_bound</c>): its index, or the count.</summary>
-    static int UpperBound<T>(SortedList<int, T> keys, float time)
-    {
-        var frame = (int)time;
-        IList<int> frames = keys.Keys;
-        int lo = 0, hi = frames.Count;
-        while (lo < hi)
-        {
-            var mid = (lo + hi) >>> 1;
-            if (frames[mid] <= frame) lo = mid + 1;
-            else hi = mid;
-        }
-        return lo;
-    }
-
-    /// <summary>animation.cpp <c>getLinearValue</c>: before the first key its value, after the last the last's,
-    /// between two keys the straight line.</summary>
-    public static BVector LinearAt(SortedList<int, BVector> keys, float time)
-    {
-        var next = UpperBound(keys, time);
-        if (next == 0) return keys.Values[0];
-        var curr = next - 1;
-        if (next == keys.Count) return keys.Values[curr];
-        var delta = (time - keys.Keys[curr]) / (keys.Keys[next] - keys.Keys[curr]);
-        return (keys.Values[next] - keys.Values[curr]) * delta + keys.Values[curr];
-    }
-
-    /// <summary>animation.cpp <c>getSlerpValue</c>: as <see cref="LinearAt"/>, by slerp between two keys.</summary>
-    public static BQuat SlerpAt(SortedList<int, BQuat> keys, float time)
-    {
-        var next = UpperBound(keys, time);
-        if (next == 0) return keys.Values[0];
-        var curr = next - 1;
-        if (next == keys.Count) return keys.Values[curr];
-        var delta = (time - keys.Keys[curr]) / (keys.Keys[next] - keys.Keys[curr]);
-        return keys.Values[curr].SlerpTo(keys.Values[next], delta);
     }
 }
 

@@ -234,7 +234,9 @@ public abstract partial class Entity
 
     /// <summary>Copies this entity and all its descendants (Blitz3D's <c>CopyEntity</c>) under
     /// <paramref name="parent"/>, keeping the local transforms. Every entity of the copy is shown
-    /// (<see cref="Hidden"/> false) and starts without motion where it is, as in Blitz3D.</summary>
+    /// (<see cref="Hidden"/> false) and starts without motion where it is, as in Blitz3D. An entity with an animation
+    /// gives its copy one with the same sequences over the copied entities, stopped (object.cpp <c>copy</c>); keys
+    /// collected with <see cref="SetAnimKey"/> and not yet in a sequence are not copied.</summary>
     /// <exception cref="ArgumentException"><paramref name="parent"/> belongs to another world.</exception>
     public virtual Entity Copy(Entity? parent = null)
     {
@@ -251,11 +253,14 @@ public abstract partial class Entity
         return copy;
     }
 
-    /// <summary>object.cpp <c>Object::copy</c>: a clone, then a copy of each child attached to it.</summary>
+    /// <summary>object.cpp <c>Object::copy</c>: a clone (remembered as this entity's last copy), then a copy of each child
+    /// attached to it, then the copy's animator.</summary>
     Entity CopyTree()
     {
         var copy = Clone();
+        RememberCopy(copy);
         foreach (var child in _children) child.CopyTree().AttachTo(copy);
+        CopyAnimatorTo(copy);
         return copy;
     }
 
@@ -277,6 +282,7 @@ public abstract partial class Entity
                 _attached = false;
                 _parent = null;
                 _freed = true;
+                ForgetCopy();
                 OnFreed();
             });
     }
@@ -604,11 +610,12 @@ public abstract partial class Entity
     }
 
     /// <summary>One entity's turn in <see cref="World.Update"/> (world.cpp <c>World::update</c>):
-    /// <see cref="ClearCollisions"/>, <see cref="BeginUpdate"/>, the world's collide step, <see cref="EndUpdate"/>,
-    /// then the velocity (object.cpp <c>endUpdate</c>).</summary>
+    /// <see cref="ClearCollisions"/>, the animation (object.cpp <c>animate</c>), <see cref="BeginUpdate"/>, the world's
+    /// collide step, <see cref="EndUpdate"/>, then the velocity (object.cpp <c>endUpdate</c>).</summary>
     internal void Update(float elapsed, ICollider collider)
     {
         ClearCollisions();
+        AdvanceAnimation(elapsed);
         BeginUpdate(elapsed);
         collider.Collide(this, elapsed);
         EndUpdate(elapsed);
@@ -625,7 +632,8 @@ public abstract partial class Entity
     internal virtual void ClearCollisions() => _collisions.Clear();
 
     /// <summary>The first step of this entity's turn in <see cref="World.Update"/> after <see cref="ClearCollisions"/>, before its collide step
-    /// (object.cpp <c>beginUpdate</c>, which animates). Does nothing by default; a kind need not call the base.
+    /// (object.cpp <c>beginUpdate</c>), after the entity's animator has played (so a kind's own animation, as MD2's
+    /// <c>animate</c> after <c>Model::animate</c>, goes here). Does nothing by default; a kind need not call the base.
     /// An extension point for entity kinds inside the engine assembly, not public API.</summary>
     /// <param name="elapsed">The update's time step.</param>
     private protected virtual void BeginUpdate(float elapsed)
@@ -744,13 +752,13 @@ public abstract partial class Entity
         InvalidateWorld();
     }
 
-    void SetLocalPosition(BVector v)
+    internal void SetLocalPosition(BVector v)
     {
         _localPos = v;
         InvalidateLocal();
     }
 
-    void SetLocalScale(BVector v)
+    internal void SetLocalScale(BVector v)
     {
         _localScale = v;
         InvalidateLocal();
