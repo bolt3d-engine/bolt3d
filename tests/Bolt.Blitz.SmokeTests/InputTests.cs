@@ -82,6 +82,22 @@ public class InputTests
             s => s.When(HostActivity.Delay, h => h.InjectMouseMove(10, 20))
                   .When(HostActivity.Delay, h => h.InjectMouseMove(25, 20))).Output);
 
+    /// <summary>A move of the real pointer over the test window (here a WM_MOUSEMOVE posted to the window, which leaves
+    /// the real pointer where it is) must not reach a program whose input is scripted: before or after the injected
+    /// move it changed MouseX and the speeds, which made these tests fail whenever a hand was on the mouse.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_real_pointer_move_does_not_disturb_injected_moves(bool realMoveFirst)
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+        Action<WindowHost> real = _ => RealPointer.PostMoveToOwnWindow(100, 100), injected = h => h.InjectMouseMove(10, 20);
+        Assert.Equal("10\n10\n20\n", Run("Delay 60\nDelay 60\nPrint MouseXSpeed()\nPrint MouseX()\nPrint MouseY()",
+            s => s.When(HostActivity.Delay, realMoveFirst ? real : injected)
+                  .When(HostActivity.Delay, realMoveFirst ? injected : real)).Output);
+    }
+
     /// <summary>The move is injected in a second Delay: when Graphics resizes the window under a resting real pointer,
     /// Windows reports a pointer move a little later, which could otherwise land after the injected one.</summary>
     [Fact]
@@ -217,7 +233,8 @@ public class InputTests
     /// <summary>Moves the real mouse pointer into the test window.</summary>
     [InputFact]
     public void MoveMouse_reads_back_what_was_set_at_the_desktop_scale() =>
-        Assert.Equal("123\n77\n0\n", Run("MoveMouse 123,77\nDelay 50\nPrint MouseX()\nPrint MouseY()\nPrint MouseXSpeed()", _ => { }).Output);
+        Assert.Equal("123\n77\n0\n", GraphicsRun.Run("MoveMouse 123,77\nDelay 50\nPrint MouseX()\nPrint MouseY()\nPrint MouseXSpeed()",
+            h => h.IgnoreRealMouse = false).Output);
 
     [Theory]
     [InlineData(Y)]
@@ -256,6 +273,33 @@ public class InputTests
         Console.WriteLine($"KeyHit loop: {n} iterations in 1 s, {host.WindowPumps} window pumps");
         Assert.True(n > 100_000, $"{n} iterations a second");
         Assert.True(host.WindowPumps < 1300, $"{host.WindowPumps} window pumps");
+    }
+}
+
+/// <summary>Stands in for the real pointer without moving it.</summary>
+static class RealPointer
+{
+    delegate bool EnumProc(nint hwnd, nint lParam);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, nint lParam);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint hwnd, out uint processId);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsWindowVisible(nint hwnd);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "PostMessageW")] static extern bool PostMessage(nint hwnd, uint message, nint wParam, nint lParam);
+
+    /// <summary>Posts "the mouse moved to (x, y) of the client area" (physical pixels) to this process's visible
+    /// windows, as Windows does when the pointer moves over them. The pointer itself stays where it is.</summary>
+    public static void PostMoveToOwnWindow(int x, int y)
+    {
+        const uint WmMouseMove = 0x0200;
+        var posted = 0;
+        EnumWindows((hwnd, _) =>
+        {
+            GetWindowThreadProcessId(hwnd, out var process);
+            if (process == (uint)Environment.ProcessId && IsWindowVisible(hwnd) && PostMessage(hwnd, WmMouseMove, 0, (y << 16) | x))
+                posted++;
+            return true;
+        }, 0);
+        Assert.True(posted > 0, "No window of this process took the message.");
     }
 }
 
