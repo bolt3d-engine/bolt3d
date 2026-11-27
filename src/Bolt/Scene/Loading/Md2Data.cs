@@ -5,8 +5,8 @@ namespace Bolt.Scene.Loading;
 
 /// <summary>
 /// A Quake 2 <c>.md2</c> model read into plain data: Blitz3D's <c>MD2Rep</c> (md2rep.cpp) without its graphics mesh.
-/// No entity kind and no drawing here; a later task builds a morphing mesh from it and interpolates frames
-/// <c>(b - a) * t + a</c> as <c>MD2Rep::render</c> does.
+/// No entity kind and no drawing here: <see cref="Bolt.Scene.Animation.Md2Model"/> is the entity, which draws a
+/// morphing mesh made from this and interpolates frames <c>(b - a) * t + a</c> as <c>MD2Rep::render</c> does.
 /// </summary>
 /// <remarks>
 /// <para><b>Render vertices.</b> The file's triangles name a vertex and a texture coordinate separately. As md2rep.cpp,
@@ -113,18 +113,10 @@ internal sealed class Md2Data
         f.Verts[at + 2] * f.Scale.Y + f.Trans.Y,
         f.Verts[at] * f.Scale.Z + f.Trans.Z);
 
-    /// <summary>Reads <paramref name="path"/>; null when it cannot be read or is not a usable MD2 file.</summary>
-    public static Md2Data? Load(string path)
-    {
-        byte[] bytes;
-        try { bytes = File.ReadAllBytes(path); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException
-                                      or OutOfMemoryException)
-        {
-            return null;
-        }
-        return Parse(bytes);
-    }
+    /// <summary>Reads <paramref name="path"/>; null when it cannot be read or is not a usable MD2 file. The file is
+    /// read as every model file is (<see cref="ModelLoader.ReadFile"/>): one larger than
+    /// <see cref="ModelLoader.MaxFileBytes"/>, or one there is no memory to read, is not loaded.</summary>
+    public static Md2Data? Load(string path) => ModelLoader.ReadFile(path) is { } bytes ? Parse(bytes) : null;
 
     /// <summary>Reads a file's bytes; null when they are not a usable MD2 file (see remarks).</summary>
     public static Md2Data? Parse(ReadOnlySpan<byte> data)

@@ -155,6 +155,8 @@ Blitz3D's, while every number a program reads back is Blitz3D's, within the last
     is not a number`.
   - `AnimTime` of a sequence of no frames, or after a NaN time or speed: `AnimTime produced NaN: the sequence has 0
     frames, or a time or speed was NaN`.
+  - `MD2AnimTime` after a NaN `UpdateWorld` time or speed: `MD2AnimTime produced NaN: an UpdateWorld elapsed time, or
+    the speed times it, was NaN`.
 
   Animation keeps Blitz3D's NaN results too: a sequence of no frames gives `AnimTime` NaN in loop and ping-pong modes,
   and a NaN speed, transition or `UpdateWorld` time behaves as measured on real Blitz3D (see [Animation](#animation)).
@@ -185,8 +187,18 @@ quickly, without reading more than the file holds.
   bits into the float instead, so in real Blitz3D `1` becomes 1.4e-45 and `-2` becomes NaN. Files written that way
   (in the samples, the animation keys of `si/fps/interior.X` and `ladders.X`) animate properly in Bolt and come out
   broken in Blitz3D.
-- **Depth limits.** Objects in a `.x` file may nest 256 deep, a `.3ds` hierarchy may be 256 levels deep and a `.b3d`
-  one 1024. A deeper file returns 0; Blitz3D has no limit and eventually crashes. No real model comes near these.
+- **Depth limits.** Objects in a `.x` file may nest 256 deep, and a `.3ds` or `.b3d` hierarchy may be 256 levels
+  deep. A deeper file returns 0; Blitz3D has no limit and eventually crashes (it still loads a `.b3d` 1024 levels
+  deep). No real model comes near these.
+- **Size limit.** A model file larger than 512 MB returns 0 without being read.
+- **A list in a `.3ds` file that is longer than its chunk** (vertices, mapping coordinates, face materials, keys)
+  makes the load return 0. Blitz3D reads on into the data that follows the chunk. No file of the samples does this.
+- **Texture names in model files.** As in Blitz3D, a texture is looked for first by its file name alone in the
+  model's folder, then by the name as the model wrote it. A name that starts with two slashes or backslashes (a
+  network path such as `\\server\share\skin.png`) is looked for only in the model's folder: a model file cannot
+  make Bolt contact another machine. On a file system where case counts (Linux), a texture whose name differs from
+  the file's in case is not found yet (Blitz3D runs only on Windows, where case does not count); known work for
+  those systems.
 - **Surfaces merge as in Blitz3D.** `LoadMesh`, the loaders and `AddMesh` put two brushes into one surface only when
   everything about how they draw is equal: colour, alpha, shininess, blend, effects, and for each texture layer the
   texture, its blend (`TextureBlend`), its coordinate set (`TextureCoords`) and whether it was ever scaled, moved or

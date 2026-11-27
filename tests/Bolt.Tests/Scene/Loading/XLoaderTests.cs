@@ -283,6 +283,39 @@ public sealed class XLoaderTests : IDisposable
     }
 
     [Fact]
+    public void A_file_larger_than_the_cap_is_not_loaded_and_not_read()
+    {
+        // ModelLoader.MaxFileBytes (512 MB) for every format and for .md2; a file one byte longer is refused by its
+        // length alone (the file here is only given that length, nothing is written to it).
+        using var failures = new LoaderFailures();
+        Assert.Equal(512L << 20, ModelLoader.MaxFileBytes);
+        var small = Write("small.x", "xof 0302txt 0032\n" + Triangle + "\n");
+        Assert.NotNull(ModelLoader.ReadFile(small, new FileInfo(small).Length));
+        Assert.Null(ModelLoader.ReadFile(small, new FileInfo(small).Length - 1));
+        Assert.Null(ModelLoader.ReadFile(Path.Combine(_temp, "missing.x")));
+        foreach (var name in new[] { "big.x", "big.3ds", "big.b3d", "big.md2" })
+        {
+            var path = Path.Combine(_temp, name);
+            using (var file = new FileStream(path, FileMode.Create))
+                file.SetLength(ModelLoader.MaxFileBytes + 1);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            if (name.EndsWith(".md2", StringComparison.Ordinal))
+            {
+                Assert.Null(Md2Data.Load(path));
+            }
+            else
+            {
+                Assert.Null(ModelLoader.Load(_world, path));
+                Assert.Null(ModelLoader.LoadAnimated(_world, path));
+                Assert.Null(ModelLoader.Read(_world, path, LoadHints.AnimationOnly));
+            }
+            Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 1 << 20, name);
+            File.Delete(path);
+        }
+        failures.AssertNone();
+    }
+
+    [Fact]
     public void The_extension_is_matched_ignoring_case_and_the_result_goes_under_the_parent()
     {
         var parent = _world.CreatePivot();
@@ -432,6 +465,117 @@ public sealed class XLoaderTests : IDisposable
         }
         Assert.Empty(_world.Entities);
         failures.AssertNone();
+    }
+
+    static string OneTriangle(int k, string normals = "") => string.Create(System.Globalization.CultureInfo.InvariantCulture,
+        $"Mesh {{ 3; {k}.0;0.0;0.0;, {k}.5;0.0;0.0;, {k}.0;1.0;0.0;; 1; 3; 0,1,2;; {normals} }}\n");
+
+    const string GivenNormals = "MeshNormals { 3; 1.0;0.0;0.0;, 1.0;0.0;0.0;, 1.0;0.0;0.0;; 1; 3; 0,1,2;; }";
+
+    [Fact]
+    public void Many_meshes_without_normals_in_one_frame_load_quickly()
+    {
+        // Normals are computed over the whole model once, after its last mesh without normals: computed after every
+        // such mesh (as loader_x.cpp does, with the same result) 20,000 one-triangle meshes took minutes.
+        using var failures = new LoaderFailures();
+        var text = new StringBuilder("xof 0302txt 0032\n");
+        for (var k = 0; k < 20_000; k++) text.Append(OneTriangle(k));
+        text.Append("Frame F {\n");
+        for (var k = 0; k < 20_000; k++) text.Append(OneTriangle(k));
+        text.Append("}\n");
+        var path = Write("many.x", text.ToString());
+        var watch = Stopwatch.StartNew();
+        var m = ModelLoader.Load(_world, path)!;
+        Assert.True(watch.ElapsedMilliseconds < 20_000, $"{watch.ElapsedMilliseconds} ms");
+        Assert.Equal(40_000, m.Surfaces.Sum(s => s.TriangleCount));
+        Assert.Equal(new Vector3(0, 0, 1), m.Surfaces[0].GetNormal(0));
+        Assert.Equal(new Vector3(0, 0, 1), m.Surfaces[0].GetNormal(m.Surfaces[0].VertexCount - 1));
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void Normals_are_computed_over_what_the_frame_holds_at_its_last_mesh_without_normals()
+    {
+        // loader_x.cpp calls updateNormals on the model after each mesh without normals: given normals of meshes read
+        // before the last such mesh are replaced, those of meshes read after it are kept.
+        var computed = new Vector3(0, 0, 1);
+        var given = new Vector3(1, 0, 0);
+        var m = ModelLoader.Load(_world, Write("n.x", "xof 0302txt 0032\nFrame F {\n" + OneTriangle(0, GivenNormals) + OneTriangle(1)
+            + OneTriangle(2) + OneTriangle(3, GivenNormals) + "}\n" + OneTriangle(4, GivenNormals) + OneTriangle(5, GivenNormals)))!;
+        var s = Assert.Single(m.Surfaces);
+        // LoadMesh collapses children first: the frame's four triangles, then the root's two
+        Assert.Equal([computed, computed, computed, given, given, given],
+            Enumerable.Range(0, 6).Select(t => s.GetNormal(3 * t)));
+    }
+
+    [Fact]
+    public void A_texture_named_by_many_meshes_is_decoded_once_for_the_read()
+    {
+        // A material list naming a textured material no face uses: the brush made for it is freed with the mesh, and
+        // with it the last reference to the texture's frames, so the next mesh would decode the file again. The read
+        // keeps one reference per texture until it ends; a file that cannot be decoded is tried once.
+        File.WriteAllBytes(Path.Combine(_temp, "big.bmp"), Bmp(64, 64));
+        File.WriteAllBytes(Path.Combine(_temp, "bad.bmp"), [1, 2, 3]);
+        var context = new ModelReadContext(_world, Path.Combine(_temp, "m.x"), [], new BTransform(), LoadHints.None, null);
+        var first = context.LoadTexture("big.bmp");
+        Assert.Equal(1, first.FrameCount);
+        first.Free();
+        Assert.Equal(0, context.LoadTexture("bad.bmp").FrameCount);
+        File.Delete(Path.Combine(_temp, "big.bmp"));
+        File.WriteAllBytes(Path.Combine(_temp, "bad.bmp"), Bmp(4, 4));
+        var second = context.LoadTexture("big.bmp");
+        Assert.Equal(1, second.FrameCount);   // not read again
+        second.Free();
+        Assert.Equal(0, context.LoadTexture("bad.bmp").FrameCount);   // not tried again
+        Assert.Equal(1, _world.Textures.ActiveCount);
+        context.ReleaseTextures();
+        Assert.Equal(0, _world.Textures.ActiveCount);
+    }
+
+    [Fact]
+    public void A_load_leaves_no_texture_alive_beyond_what_the_model_uses()
+    {
+        File.WriteAllBytes(Path.Combine(_temp, "used.bmp"), Bmp(4, 4));
+        File.WriteAllBytes(Path.Combine(_temp, "unused.bmp"), Bmp(4, 4));
+        var text = "xof 0302txt 0032\nMaterial A { 1.0;0.0;0.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; TextureFilename { \"used.bmp\"; } }\n" +
+                   "Material B { 1.0;0.0;0.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; TextureFilename { \"unused.bmp\"; } }\n" +
+                   "Mesh M { 3; 0.0;0.0;0.0;, 1.0;0.0;0.0;, 0.0;1.0;0.0;; 1; 3; 0,1,2;; MeshMaterialList { 2; 1; 0;; {A} {B} } }\n";
+        var m = ModelLoader.Load(_world, Write("t.x", text))!;
+        Assert.Equal(1, _world.Textures.ActiveCount);
+        m.Free();
+        Assert.Equal(0, _world.Textures.ActiveCount);
+        Assert.Null(ModelLoader.Load(_world, Write("broken.x", text.Replace("0,1,2", "0,1,9"))));
+        Assert.Equal(0, _world.Textures.ActiveCount);
+    }
+
+    [Fact]
+    public void A_texture_named_by_a_network_or_device_path_is_looked_for_only_beside_the_model()
+    {
+        // A name starting with two backslashes or slashes is not opened as written (a model could make the host
+        // contact \\server\share); here the device form of a local path stands in for a network path.
+        if (!OperatingSystem.IsWindows()) return;
+        var other = Directory.CreateDirectory(Path.Combine(_temp, "other")).FullName;
+        File.WriteAllBytes(Path.Combine(other, "far.bmp"), Bmp(4, 4));
+        File.WriteAllBytes(Path.Combine(_temp, "near.bmp"), Bmp(4, 4));
+        var context = new ModelReadContext(_world, Path.Combine(_temp, "m.x"), [], new BTransform(), LoadHints.None, null);
+        try
+        {
+            var plain = context.LoadTexture(Path.Combine(other, "far.bmp"));
+            Assert.Equal(1, plain.FrameCount);   // a full local path is used as written, as in Blitz3D
+            Assert.True(File.Exists(@"\\?\" + Path.Combine(other, "far.bmp")));
+            var device = context.LoadTexture(@"\\?\" + Path.Combine(other, "far.bmp"));
+            Assert.Equal(0, device.FrameCount);
+            var slashes = context.LoadTexture("//server/share/missing.bmp");
+            Assert.Equal(0, slashes.FrameCount);
+            Assert.Equal("//server/share/missing.bmp", slashes.Data.Name);   // kept as written, not resolved
+            var beside = context.LoadTexture(@"\\server\share\near.bmp");
+            Assert.Equal(1, beside.FrameCount);   // the file name alone, in the model's folder
+            foreach (var t in new[] { plain, device, slashes, beside }) t.Free();
+        }
+        finally
+        {
+            context.ReleaseTextures();
+        }
     }
 
     [Fact]
