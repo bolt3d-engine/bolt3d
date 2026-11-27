@@ -18,8 +18,10 @@ namespace Bolt.Scene.Loading;
 /// pointer, the texture's matrix pointer, its blend and its flags (<c>TextureCoords</c>). The bytes are compared here as
 /// Blitz3D does, a layer without a picture as zeros, before any layer with one; a layer on the same canvas as the
 /// other's with no matrix on either (or the same texture) goes on to blend, flags and the next layer. Where two
-/// canvases or two matrices differ, Blitz3D compares heap addresses, which no file data gives: such brushes stay in
-/// the order the triangles first use them.</para>
+/// canvases or two matrices differ, Blitz3D compares heap addresses, which no file data gives: here the canvas (or the
+/// matrix) the mesh's triangles use first, brush by brush and layer by layer, counts as the lower address, so the
+/// comparison is one consistent order (brushes that differ only in their pictures stay in the order the triangles
+/// first use them).</para>
 /// <para>A triangle naming a vertex that does not exist fails the build (Blitz3D would read out of bounds).</para>
 /// </remarks>
 internal sealed class MeshBuilder
@@ -64,9 +66,10 @@ internal sealed class MeshBuilder
     public void End(Model model, List<(Surface Surface, int Source)>? placed = null)
     {
         var order = Enumerable.Range(0, _groups.Count).ToList();
+        var firstUse = new FirstUse(_groups.Select(g => g.Brush));
         order.Sort((a, b) =>
         {
-            var c = CompareRenderStates(_groups[a].Brush, _groups[b].Brush);
+            var c = CompareRenderStates(_groups[a].Brush, _groups[b].Brush, firstUse);
             return c != 0 ? c : a.CompareTo(b);
         });
         var map = new Dictionary<int, int>();
@@ -99,9 +102,35 @@ internal sealed class MeshBuilder
         _groupOf.Clear();
     }
 
-    /// <summary>brush.cpp <c>operator&lt;</c> as far as file data decides it (see remarks): negative when
-    /// <paramref name="a"/> comes first, 0 when only the pictures' addresses would decide.</summary>
-    internal static int CompareRenderStates(Brush a, Brush b)
+    /// <summary>The stand-in for heap addresses (see remarks): each canvas (a texture's frames and the frame shown)
+    /// and each texture with a matrix numbered in the order the brushes first use them, layer by layer.</summary>
+    sealed class FirstUse
+    {
+        readonly Dictionary<(TextureFrames Frames, int Frame), int> _canvases = [];
+        readonly Dictionary<TextureData, int> _matrices = new(ReferenceEqualityComparer.Instance);
+
+        public FirstUse(IEnumerable<Brush> brushes)
+        {
+            foreach (var b in brushes)
+            {
+                for (var k = 0; k < Brush.MaxTextures; k++)
+                {
+                    if (!HasPicture(b, k)) continue;
+                    var t = b.GetTexture(k)!;
+                    _canvases.TryAdd((t.Data.Frames, b.GetTextureFrame(k)), _canvases.Count);
+                    if (t.Data.MatrixUsed) _matrices.TryAdd(t.Data, _matrices.Count);
+                }
+            }
+        }
+
+        public int Canvas(Brush b, int layer) => _canvases[(b.GetTexture(layer)!.Data.Frames, b.GetTextureFrame(layer))];
+
+        public int Matrix(Brush b, int layer) => _matrices[b.GetTexture(layer)!.Data];
+    }
+
+    /// <summary>brush.cpp <c>operator&lt;</c> (see remarks): negative when <paramref name="a"/> comes first, 0 when
+    /// the render states are the same. <paramref name="firstUse"/> was made over both brushes.</summary>
+    static int CompareRenderStates(Brush a, Brush b, FirstUse firstUse)
     {
         Span<byte> x = stackalloc byte[28], y = stackalloc byte[28];
         Bytes(a, x);
@@ -119,15 +148,16 @@ internal sealed class MeshBuilder
             if (!pa)
                 continue;
             WorldTexture ta = a.GetTexture(k)!, tb = b.GetTexture(k)!;
-            if (!ReferenceEquals(ta.Data.Frames, tb.Data.Frames) || a.GetTextureFrame(k) != b.GetTextureFrame(k))
-                return 0;             // different canvases: their addresses decide, unknown
+            c = firstUse.Canvas(a, k).CompareTo(firstUse.Canvas(b, k));
+            if (c != 0)
+                return c;             // different canvases: their addresses decide (first use here)
             // texture.cpp getMatrix: null unless the texture is scaled, moved or rotated; else the texture's own
             // (texture.cpp mat_used: once ever scaled, moved or rotated, even back to the plain values)
             bool ma = ta.Data.MatrixUsed, mb = tb.Data.MatrixUsed;
             if (ma != mb)
                 return ma ? 1 : -1;
-            if (ma && !ReferenceEquals(ta.Data, tb.Data))
-                return 0;             // two matrices: their addresses decide, unknown
+            if (ma && (c = firstUse.Matrix(a, k).CompareTo(firstUse.Matrix(b, k))) != 0)
+                return c;             // two matrices: their addresses decide (first use here)
             BinaryPrimitives.WriteInt32LittleEndian(u, (int)ta.Blend);
             BinaryPrimitives.WriteInt32LittleEndian(u[4..], ta.CoordSet);
             BinaryPrimitives.WriteInt32LittleEndian(w, (int)tb.Blend);

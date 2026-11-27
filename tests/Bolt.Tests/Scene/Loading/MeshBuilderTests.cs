@@ -82,4 +82,66 @@ public sealed class MeshBuilderTests : IDisposable
         var surfaces = Surfaces(Textured(scaled), Textured(plain, second));
         Assert.Equal([false, true], surfaces.Select(s => s.GetTexture(0)!.Data.MatrixUsed));
     }
+
+    [Fact]
+    public void Brushes_on_different_pictures_are_ordered_consistently_with_those_sharing_one()
+    {
+        // One colour; A: picture 1 added, B: picture 2, C: picture 1 multiplied. C comes before A whatever the
+        // addresses (same canvas, blend 2 before 3), and B is either before both or after both (its canvas pointer
+        // differs from theirs in the first bytes compared). With "unknown" falling back to the order of first use the
+        // comparison said A < B, B < C and C < A, which is no order: the sort kept A, B, C (and may throw on longer
+        // lists). The picture used first counts as the lower address.
+        var other = Path.Combine(Path.GetTempPath(), "bolt-meshbuilder-" + Guid.NewGuid().ToString("N") + ".png");
+        File.Copy(_picture, other);
+        try
+        {
+            var a = _world.Textures.Load(_picture, TextureFlags.Color);
+            var b = _world.Textures.Load(other, TextureFlags.Color);
+            var c = _world.Textures.Load(_picture, TextureFlags.Color);
+            a.Blend = LayerBlend.Add;
+            Assert.NotSame(a.Data.Frames, b.Data.Frames);
+            var surfaces = Surfaces(Textured(a), Textured(b), Textured(c));
+            Assert.Equal([c.Data, a.Data, b.Data], surfaces.Select(s => s.GetTexture(0)!.Data));
+            // and with picture 2 used first it is the lower address
+            var model = Surfaces(Textured(b), Textured(a), Textured(c));
+            Assert.Equal([b.Data, c.Data, a.Data], model.Select(s => s.GetTexture(0)!.Data));
+        }
+        finally
+        {
+            File.Delete(other);
+        }
+    }
+
+    [Fact]
+    public void Many_brushes_whose_pictures_and_blends_interleave_sort_without_throwing()
+    {
+        // 64 brushes over 8 pictures and 8 blends, used in an order that mixes both: a comparison that is not an
+        // order can make the sort throw (InvalidOperationException), which made a valid file "not loaded".
+        var files = new List<string>();
+        try
+        {
+            var brushes = new List<Brush>();
+            for (var p = 0; p < 8; p++)
+            {
+                files.Add(Path.Combine(Path.GetTempPath(), $"bolt-meshbuilder-{Guid.NewGuid():N}.png"));
+                File.Copy(_picture, files[^1]);
+            }
+            for (var k = 0; k < 64; k++)
+            {
+                var t = _world.Textures.Load(files[k * 29 % 64 % 8], TextureFlags.Color);
+                t.Blend = (LayerBlend)(k * 29 % 64 / 8);
+                brushes.Add(Textured(t));
+            }
+            var surfaces = Surfaces([.. brushes]);
+            Assert.Equal(64, surfaces.Count);
+            // pictures in the order of first use (k * 29 % 64 % 8: 0, 5, 2, 7, 4, 1, 6, 3), each by ascending blend
+            var expected = from p in new[] { 0, 5, 2, 7, 4, 1, 6, 3 } from blend in Enumerable.Range(0, 8) select (files[p], blend);
+            Assert.Equal(expected.Select(e => (Path.GetFullPath(e.Item1).ToLowerInvariant(), e.blend)),
+                surfaces.Select(s => (s.GetTexture(0)!.Data.Name.ToLowerInvariant(), (int)s.GetTexture(0)!.Blend)));
+        }
+        finally
+        {
+            foreach (var f in files) File.Delete(f);
+        }
+    }
 }
