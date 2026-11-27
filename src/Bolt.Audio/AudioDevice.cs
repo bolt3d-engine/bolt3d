@@ -161,9 +161,10 @@ public sealed partial class AudioDevice : IDisposable
     /// time and kept with the sound.</summary>
     internal Channel Play3D(Sound sound, ChannelStart start, Vector3 position, Vector3 velocity)
     {
+        var mix = MonoMix(sound);
         lock (_gate)
         {
-            var buffer = _closed ? -1 : MonoBuffer(sound);
+            var buffer = _closed ? -1 : MonoBuffer(sound, mix);
             var source = buffer < 0 ? -1 : AcquireSource();
             var channel = new Channel(this, sound, source, start, _plays++, is3D: true);
             if (source < 0) return channel;
@@ -175,24 +176,35 @@ public sealed partial class AudioDevice : IDisposable
         }
     }
 
-    /// <summary>The buffer a 3D channel of the sound plays: its own when it is mono, else its mono mix (made now if it
-    /// was not yet); -1 when the backend could not make one. Call holding <see cref="_gate"/>.</summary>
-    private int MonoBuffer(Sound sound)
+    /// <summary>The mono mix of a stereo sound that has none yet, decoded here: outside the lock, so that reading a
+    /// long file again does not hold up the music refill thread. Null when the sound needs none (mono, mixed already,
+    /// the device closed) or it cannot be made.</summary>
+    private PcmAudio? MonoMix(Sound sound)
+    {
+        if (sound.ChannelCount == 1 || sound.Reload is not { } reload) return null;
+        lock (_gate)
+        {
+            if (_closed || sound.MonoBuffer >= 0) return null;
+        }
+        try
+        {
+            // The samples were let go after the upload; decode them again. A file changed since (other shape) or
+            // gone, or a mix too big to allocate, leaves the sound without a 3D play.
+            return reload() is { Channels: 2 } stereo && stereo.FrameCount == sound.FrameCount ? stereo.ToMono() : null;
+        }
+        catch (OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The buffer a 3D channel of the sound plays: its own when it is mono, else its mono mix, uploaded now
+    /// from <paramref name="mix"/> if it was not yet (another thread may have done so meanwhile: the mix is then
+    /// dropped); -1 when there is none. Call holding <see cref="_gate"/>.</summary>
+    private int MonoBuffer(Sound sound, PcmAudio? mix)
     {
         if (sound.ChannelCount == 1) return sound.Buffer;
-        if (sound.MonoBuffer < 0 && sound.Reload is { } reload)
-        {
-            try
-            {
-                // The samples were let go after the upload; decode them again. A file changed since (other shape) or
-                // gone, or a mix too big to allocate, leaves the sound without a 3D play.
-                if (reload() is { Channels: 2 } stereo && stereo.FrameCount == sound.FrameCount)
-                    sound.MonoBuffer = Guarded.CreateBuffer(stereo.ToMono());
-            }
-            catch (OutOfMemoryException)
-            {
-            }
-        }
+        if (sound.MonoBuffer < 0 && mix is not null) sound.MonoBuffer = Guarded.CreateBuffer(mix);
         return sound.MonoBuffer;
     }
 

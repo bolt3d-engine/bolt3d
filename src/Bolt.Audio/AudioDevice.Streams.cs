@@ -28,10 +28,18 @@ public sealed partial class AudioDevice
     {
         failure = null;
         var chunks = new List<short[]>();
-        while (chunks.Count < StreamQueueLength && !stream.Ended)
+        try
         {
-            var chunk = stream.Next();
-            if (chunk.Length > 0) chunks.Add(chunk.ToArray());
+            while (chunks.Count < StreamQueueLength && !stream.Ended)
+            {
+                var chunk = stream.Next();
+                if (chunk.Length > 0) chunks.Add(chunk.ToArray());
+            }
+        }
+        catch (OutOfMemoryException)
+        {
+            stream.Dispose(); // nothing owns the stream yet: its decoder and file are let go here
+            throw;
         }
         if (chunks.Count == 0)
         {
@@ -98,7 +106,17 @@ public sealed partial class AudioDevice
                     stream.Dispose();
                     return;
                 }
-                if (Guarded.StreamSpace(stream.Channel.Source) <= 0) return;
+                var space = Guarded.StreamSpace(stream.Channel.Source);
+                if (space < 0)
+                {
+                    // The backend can no longer say what has played: as after a failed queue, the stream ends with
+                    // what it has, instead of counting as playing for ever with its file open.
+                    Guarded.EndStream(stream.Channel.Source);
+                    _streams.Remove(stream);
+                    stream.Dispose();
+                    return;
+                }
+                if (space == 0) return;
             }
 
             var chunk = stream.Next();

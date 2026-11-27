@@ -429,7 +429,10 @@ public sealed class Frame : IDisposable
     /// transform in the model's own space, row-vector convention as everywhere (a vertex is <c>p * bones[i]</c> before
     /// <paramref name="world"/>); each must be affine (fourth column 0, 0, 0, 1). A morphed mesh
     /// (<see cref="Mesh.CreateMorphed"/>) takes <paramref name="morph"/>: 0 draws the first frame, 1 the second, values
-    /// between blend position and normal linearly (used as given, not clamped).
+    /// between blend position and normal linearly (used as given, not clamped). Should the skinned, morphed or cube
+    /// variant of the mesh shader fail to compile or link on this GPU, no <see cref="ShaderException"/> comes out of
+    /// the draw: a skinned or morphed mesh is drawn unanimated, a material with a cube layer is not drawn, and
+    /// <see cref="Diagnostics"/> is told once.
     /// </summary>
     /// <exception cref="ObjectDisposedException">
     /// The mesh was disposed, or the texture or cube of a layer in use (present, blend other than None) was; the message
@@ -489,8 +492,10 @@ public sealed class Frame : IDisposable
         };
         // An unblended draw for a mirrored camera writes alpha 1: the reflection is composited by its alpha, and an
         // opaque item covers whatever its vertex or material alpha. (Otherwise an unblended draw writes its alpha.)
-        var shader = ClassicShader.ForCurrentDevice().Prepare(material, world, camera, projection, scene, mesh.Animation,
+        var classic = ClassicShader.ForCurrentDevice();
+        var shader = classic.Prepare(material, world, camera, projection, scene, mesh.Animation,
             bones, morph, out var textures, out var cubes, opaque: blendMode == BlendMode.None && camera.Mirrored);
+        if (shader == null) return;   // the program this draw needs does not compile on this device (reported once)
         var effects = material.Effects;
         var state = new RenderState(
             blendMode,
@@ -508,6 +513,7 @@ public sealed class Frame : IDisposable
         }
         finally
         {
+            classic.ForgetTextures();   // the shader's hold on them was only for this draw
             if (previous != camera.Viewport) Viewport = previous;
         }
     }
@@ -526,7 +532,9 @@ public sealed class Frame : IDisposable
         if (bones.Length > Mesh.MaxBones)
             throw new ArgumentException(
                 $"{bones.Length} bone matrices were given, but a draw can have at most {Mesh.MaxBones} bones.", nameof(bones));
-        int capacity = Mesh.MaxBonesOnThisDevice;
+        // What the device's uniforms have room for, also once the skinned shader has failed to link (when
+        // Mesh.MaxBonesOnThisDevice answers 0): draws already set up with bones are then drawn unskinned, not refused.
+        int capacity = ClassicShader.BoneCapacity(Shader.MaxVertexUniformVectors);
         if (bones.Length > capacity)
             throw new ArgumentException(
                 $"{bones.Length} bone matrices were given, but this graphics device has room for only {capacity} bones a draw " +

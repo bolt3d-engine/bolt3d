@@ -10,6 +10,9 @@ internal sealed class ThrowingBackend : IAudioBackend
 
     public bool Disposed { get; private set; }
 
+    /// <summary>Makes only <see cref="StreamSpace"/> throw, as OpenAL failing to unqueue played buffers does.</summary>
+    public bool StreamSpaceBroken { get; set; }
+
     private T Call<T>(Func<T> call) => Broken ? throw new InvalidOperationException("native failure") : call();
 
     private void Call(Action call)
@@ -31,7 +34,11 @@ internal sealed class ThrowingBackend : IAudioBackend
     public bool IsFinished(int source) => Call(() => _inner.IsFinished(source));
     public void StartStream(int source, int channels, int sampleRate, ChannelStart start) =>
         Call(() => _inner.StartStream(source, channels, sampleRate, start));
-    public int StreamSpace(int source) => Call(() => _inner.StreamSpace(source));
+    public int StreamSpace(int source) =>
+        StreamSpaceBroken ? throw new InvalidOperationException("unqueueing stream buffers failed") : Call(() => _inner.StreamSpace(source));
+
+    /// <summary>Moves the silent clock on.</summary>
+    public void Advance(double seconds) => _inner.Advance(seconds);
     public void QueueStream(int source, ReadOnlySpan<short> samples)
     {
         if (Broken) throw new InvalidOperationException("native failure");
@@ -128,6 +135,42 @@ public sealed class RobustnessTests : IDisposable
         backend.Broken = false;
         Assert.False(channel.IsPlaying);
         Assert.True(sound.Play().IsPlaying); // the device carries on once the backend answers again
+    }
+
+    [Fact]
+    public void Music_whose_queue_can_no_longer_be_asked_about_ends_and_lets_its_file_go()
+    {
+        var backend = UseThrowing();
+        var path = Path.Combine(_folder, "three.wav");
+        File.WriteAllBytes(path, Wav.Silence(3.0));
+        var channel = Music.Play(path)!;
+        Assert.True(channel.IsPlaying);
+
+        backend.StreamSpaceBroken = true;
+        AudioDevice.Default.PumpStreams();
+        lock (AudioDevice.Default.Gate) backend.Advance(2); // what was queued (1 s) has played
+        AudioDevice.Default.PumpStreams();
+        Assert.False(channel.IsPlaying);
+        File.Delete(path); // throws while the decoder still holds the file open
+    }
+
+    [Fact]
+    public void A_stereo_sounds_mono_mix_is_decoded_outside_the_device_lock()
+    {
+        TestAudio.UseNull();
+        var device = AudioDevice.Default;
+        var audio = new PcmAudio(2, 8000, new short[2 * 800]);
+        bool? locked = null;
+        using var sound = Sound.FromPcm(audio, () =>
+        {
+            locked = Monitor.IsEntered(device.Gate);
+            return audio;
+        });
+
+        var channel = sound.Play3D(default, default);
+        Assert.True(channel.IsPlaying);
+        Assert.False(locked); // decoding a long file under the lock would starve the music refill thread
+        Assert.True(sound.Play3D(default, default).IsPlaying);
     }
 
     [Fact]

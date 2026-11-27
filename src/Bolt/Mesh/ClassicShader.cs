@@ -9,6 +9,9 @@ namespace Bolt;
 /// <c>#define</c>s: lighting per vertex (the default) or per pixel, each plain, skinned or morphed; all run the same
 /// formula text, <see cref="LightingFormula"/>. The two plain programs are made with the instance, the animated ones on
 /// their first draw, so ordinary meshes pay nothing for animation. One instance per graphics device, made on first use.
+/// A program made on first draw that fails to compile or link is not tried again on that device: a skinned or morphed
+/// mesh is then drawn with the plain program (as it was made: the bind pose, the first frame), anything else that
+/// needed it is not drawn, and <see cref="Diagnostics"/> is told once.
 /// Each program has its own uniform cache: a uniform is sent only when its value changed since that program last had it.
 /// </summary>
 /// <remarks>
@@ -33,13 +36,16 @@ internal sealed class ClassicShader
     // uLightDir, uLightColor, uLightCone (4 x 32 = 128; a vec2 array takes a whole slot per element), and uMaterialColor,
     // uUseVertexColor, uAmbient, uShininess, uCameraPos, uLightCount, uMorph (7, one slot each): 151, so 160 leaves 9 for
     // a driver that packs less tightly. A driver that counts more than that for the same source fails to link the
-    // skinned program, which surfaces as a ShaderException at the first skinned draw, not as a wrong picture.
+    // skinned program: from then on SkinningFailed is true and Mesh.MaxBonesOnThisDevice answers 0.
     public const int ReservedVertexVectors = 160;
 
     private static ClassicShader? s_instance;
     private static IGpuDevice? s_device;
 
     private readonly Program?[] _programs = new Program?[12];   // [(cube * 3 + animation) * 2 + perPixel]
+    private readonly bool[] _failed = new bool[12];             // the same slots: failed to compile or link, not tried again
+    private bool _skinningFailed;
+    private Program? _prepared;                                 // by the latest Prepare, until its draw is made
     private readonly Texture _white;   // bound to the texture units no layer uses
     private CubeTexture? _whiteCube;   // bound to the cube units no layer uses; made with the first cube program
     private readonly int _boneCapacity;
@@ -50,14 +56,29 @@ internal sealed class ClassicShader
         _white = Texture.Create(1, 1, [Color.White]);
         try
         {
-            ProgramFor(MeshAnimation.None, perPixel: false, cube: false);
-            ProgramFor(MeshAnimation.None, perPixel: true, cube: false);
+            // Without these two nothing can be drawn: their failure is the caller's ShaderException.
+            _programs[0] = Make(MeshAnimation.None, perPixel: false, cube: false);
+            _programs[1] = Make(MeshAnimation.None, perPixel: true, cube: false);
         }
         catch
         {
             Release(abandon: false);
             throw;
         }
+    }
+
+    /// <summary>True once a skinned program failed to compile or link on the current graphics device: skinned meshes
+    /// cannot be drawn skinned there.</summary>
+    public static bool SkinningFailed =>
+        s_instance is { _skinningFailed: true } && ReferenceEquals(s_device, GraphicsDevice.Current);
+
+    /// <summary>Drops the hold of the program last prepared on the textures and cube textures of its draw (kept only
+    /// as the storage the draw's texture list is handed over in). Called once the draw is made, so that a texture freed
+    /// later is not kept reachable until that program happens to draw again.</summary>
+    public void ForgetTextures()
+    {
+        _prepared?.ForgetTextures();
+        _prepared = null;
     }
 
     /// <summary>
@@ -96,12 +117,39 @@ internal sealed class ClassicShader
         else _whiteCube?.Dispose();
     }
 
-    private Program ProgramFor(MeshAnimation animation, bool perPixel, bool cube)
+    private Program Make(MeshAnimation animation, bool perPixel, bool cube) => new(
+        Shader.Create(VertexSource(perPixel, animation, _boneCapacity, cube), FragmentSource(perPixel, cube)),
+        animation == MeshAnimation.Skinned ? _boneCapacity : 0);
+
+    /// <summary>The program for a draw, made on first use; null when it failed to compile or link on this device
+    /// (tried once, reported once).</summary>
+    private Program? ProgramFor(MeshAnimation animation, bool perPixel, bool cube)
     {
         int slot = ((cube ? 3 : 0) + (int)animation) * 2 + (perPixel ? 1 : 0);
-        return _programs[slot] ??= new Program(
-            Shader.Create(VertexSource(perPixel, animation, _boneCapacity, cube), FragmentSource(perPixel, cube)),
-            animation == MeshAnimation.Skinned ? _boneCapacity : 0);
+        if (_programs[slot] is { } made) return made;
+        if (_failed[slot]) return null;
+        try
+        {
+            return _programs[slot] = Make(animation, perPixel, cube);
+        }
+        catch (ShaderException e)
+        {
+            _failed[slot] = true;
+            if (animation == MeshAnimation.Skinned) _skinningFailed = true;
+            if (Diagnostics.Enabled)
+            {
+                string kind = animation switch { MeshAnimation.Skinned => "skinned", MeshAnimation.Morphed => "morphed", _ => "plain" };
+                string effect = animation switch
+                {
+                    MeshAnimation.Skinned => "Skinned meshes are not skinned on the GPU on this device (Mesh.MaxBonesOnThisDevice is now 0).",
+                    MeshAnimation.Morphed => "Morphed meshes are drawn at their first frame on this device.",
+                    _ => "Meshes that need it are not drawn on this device.",
+                };
+                Diagnostics.Log($"Bolt: the mesh layer's {kind}{(cube ? " cube" : "")} shader ({(perPixel ? "per-pixel" : "per-vertex")} lighting) " +
+                    $"failed to compile or link. {effect} {e.Message}");
+            }
+            return null;
+        }
     }
 
     /// <summary>A 1x1 white cube for the cube units no layer uses (the cube programs declare all eight).</summary>
@@ -128,14 +176,30 @@ internal sealed class ClassicShader
     /// to units 0, 1, ... for the draw; <paramref name="cubes"/> the cube textures for <c>uCube0..7</c>, empty unless a
     /// layer in use is a cube (then the material is drawn with a cube program, and every slot is filled).
     /// <paramref name="bones"/> (skinned) and <paramref name="morph"/> (morphed) were checked by the caller: at most
-    /// <see cref="BoneCapacity"/> bones.
+    /// <see cref="BoneCapacity"/> bones. Null, with nothing sent, when the program the draw needs failed to compile or
+    /// link on this device: there is nothing to draw with. A skinned or morphed mesh whose program failed is drawn with
+    /// the plain program instead, unanimated. After the draw, <see cref="ForgetTextures"/> lets the textures go.
     /// </summary>
-    public Shader Prepare(Material material, in Matrix4x4 world, Camera camera, in Matrix4x4 projection, SceneSettings scene,
+    public Shader? Prepare(Material material, in Matrix4x4 world, Camera camera, in Matrix4x4 projection, SceneSettings scene,
         MeshAnimation animation, ReadOnlySpan<Matrix4x4> bones, float morph, out ReadOnlySpan<Texture> textures,
         out ReadOnlySpan<CubeTexture> cubes, bool opaque = false)
     {
         bool cube = HasCubeLayer(material);
-        var program = ProgramFor(animation, scene.Lighting == LightingMode.PerPixel, cube);
+        bool perPixel = scene.Lighting == LightingMode.PerPixel;
+        var program = ProgramFor(animation, perPixel, cube);
+        if (program == null && animation != MeshAnimation.None)
+        {
+            // The plain program reads the same first vertex stream and leaves the second alone.
+            animation = MeshAnimation.None;
+            program = ProgramFor(animation, perPixel, cube);
+        }
+        if (program == null)
+        {
+            textures = default;
+            cubes = default;
+            return null;
+        }
+        _prepared = program;
         if (animation == MeshAnimation.Skinned) program.SetBones(bones);
         else if (animation == MeshAnimation.Morphed) program.Set("uMorph", ref program.Morph, morph);
         var effects = material.Effects;
@@ -543,6 +607,13 @@ internal sealed class ClassicShader
         private readonly CubeTexture[] _cubes = new CubeTexture[CubeTexture.MaxPerDraw];
         private readonly Vector4[] _pos = new Vector4[MaxLights], _dir = new Vector4[MaxLights], _color = new Vector4[MaxLights];
         private readonly Vector2[] _cone = new Vector2[MaxLights];
+
+        /// <summary>Lets go of the textures of the last draw; the next <see cref="SetLayers"/> fills every slot again.</summary>
+        public void ForgetTextures()
+        {
+            Array.Clear(_textures);
+            Array.Clear(_cubes);
+        }
 
         public void Set(string name, ref Matrix4x4? cache, Matrix4x4 value)
         {

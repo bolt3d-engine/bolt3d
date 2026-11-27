@@ -281,27 +281,36 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
     {
         var s = _sources[source];
         if (s.Stream is not { } stream) return 0;
-        _al.GetSourceProperty(s.Id, GetSourceInteger.BuffersProcessed, out var processed);
-        if (processed > 0)
-        {
-            var played = new uint[processed];
-            _al.GetError();
-            _al.SourceUnqueueBuffers(s.Id, played);
-            // Our record of the queue only changes once OpenAL has really let the buffers go.
-            if (_al.GetError() != AudioError.NoError) throw new InvalidOperationException("unqueueing stream buffers failed");
-            foreach (var buffer in played)
-            {
-                _al.DeleteBuffer(buffer);
-                stream.Buffers.Dequeue();
-            }
-        }
+        UnqueuePlayed(s, stream);
         return AudioDevice.StreamQueueLength - stream.Buffers.Count;
+    }
+
+    /// <summary>Takes the buffers the source has finished playing off its queue and deletes them.</summary>
+    private void UnqueuePlayed(SourceInfo s, StreamQueue stream)
+    {
+        _al.GetSourceProperty(s.Id, GetSourceInteger.BuffersProcessed, out var processed);
+        if (processed <= 0) return;
+        var played = new uint[processed];
+        _al.GetError();
+        _al.SourceUnqueueBuffers(s.Id, played);
+        // Our record of the queue only changes once OpenAL has really let the buffers go.
+        if (_al.GetError() != AudioError.NoError) throw new InvalidOperationException("unqueueing stream buffers failed");
+        foreach (var buffer in played)
+        {
+            _al.DeleteBuffer(buffer);
+            stream.Buffers.Dequeue();
+        }
     }
 
     public void QueueStream(int source, ReadOnlySpan<short> samples)
     {
         var s = _sources[source];
         if (s.Stream is not { } stream || s.Buffer is not { } format) return;
+        // A source that ran dry has stopped with the buffers it played still on its queue (those that finished after
+        // the last StreamSpace), and OpenAL starts a stopped source again from the head of its queue: they are let go
+        // first, so that only what is new plays.
+        _al.GetSourceProperty(s.Id, GetSourceInteger.SourceState, out var before);
+        if ((SourceState)before == SourceState.Stopped) UnqueuePlayed(s, stream);
         _al.GetError();
         var id = _al.GenBuffer();
         if (_al.GetError() != AudioError.NoError) throw new InvalidOperationException("alGenBuffers failed");

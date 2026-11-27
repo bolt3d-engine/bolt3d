@@ -30,10 +30,18 @@ public sealed class Mesh : IDisposable
     /// The most bone matrices a draw can pass on this GPU: <see cref="MaxBones"/>, or fewer where its vertex shaders have
     /// fewer uniform slots (<see cref="Shader.MaxVertexUniformVectors"/>; each bone takes three, and the rest of the
     /// mesh layer's shader keeps 160): <c>min(128, (vectors - 160) / 3)</c>, 32 at the 256 OpenGL guarantees. A draw with
-    /// more bones throws <see cref="ArgumentException"/>. Needs a graphics device and the graphics thread, as
-    /// <see cref="Shader.MaxVertexUniformVectors"/> does.
+    /// more bones throws <see cref="ArgumentException"/>. 0 once the skinned shader has failed to compile or link on
+    /// this GPU (found out at the first skinned draw): skinned meshes are drawn unskinned there, as they were made,
+    /// whatever bones a draw passes. Needs a graphics device and the graphics thread, as <see cref="Shader.MaxVertexUniformVectors"/> does.
     /// </summary>
-    public static int MaxBonesOnThisDevice => ClassicShader.BoneCapacity(Shader.MaxVertexUniformVectors);
+    public static int MaxBonesOnThisDevice
+    {
+        get
+        {
+            int capacity = ClassicShader.BoneCapacity(Shader.MaxVertexUniformVectors);
+            return ClassicShader.SkinningFailed ? 0 : capacity;
+        }
+    }
 
     private readonly Geometry _geometry;
     private readonly MeshAnimation _animation;
