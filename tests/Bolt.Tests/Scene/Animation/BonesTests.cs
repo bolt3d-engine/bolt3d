@@ -199,6 +199,43 @@ public sealed class BonesTests : IDisposable
         Assert.Equal(Bw(3, 5, 0, 0, 0.6f, 0.4f, 0, 0), Bones.WeightsOf(new(3, 5, 255, 255, 0.6f, 0.4f, 0, 0)));
         Assert.Equal(Bw(3, 5, 7, 9, 0.4f, 0.3f, 0.2f, 0.1f), Bones.WeightsOf(new(3, 5, 7, 9, 0.4f, 0.3f, 0.2f, 0.1f)));
         Assert.Equal(Bw(3, 5, 0, 0, 0.5f, 0.3f, 0, 0), Bones.WeightsOf(new(3, 5, 255, 9, 0.5f, 0.3f, 0.2f, 0.1f)));
+        // a slot of weight 0 adds nothing (surface.cpp multiplies by 0): it names bone 0, so neither the mesh layer's
+        // 128-bone index check nor an unset matrix sees the bone it named
+        Assert.Equal(Bw(5, 0, 0, 0, 1, 0, 0, 0), Bones.WeightsOf(new(5, 200, 255, 255, 1, 0, 0, 0)));
+        Assert.Equal(Bw(5, 0, 7, 0, 0.5f, 0, 0.5f, 0), Bones.WeightsOf(new(5, 90, 7, 130, 0.5f, 0, 0.5f, 0)));
+    }
+
+    /// <summary>A vertex named in a high bone's chunk with weight 0 (a file with 129 bones or more) is still skinned by
+    /// its real bone; the weights handed to the mesh layer name no bone of 128 or more.</summary>
+    [Fact]
+    public void A_zero_weight_high_bone_does_not_stop_skinning()
+    {
+        var skin = new LoadedVertexBones[] { new(5, 200, 255, 255, 1, 0, 0, 0) };
+        var into = new BoneWeights[1];
+        Assert.True(Bones.TryWeights(1, skin, boneMatrices: 210, capacity: 128, into, out var needed));
+        Assert.Equal(6, needed);
+        Assert.Equal(Bw(5, 0, 0, 0, 1, 0, 0, 0), into[0]);
+    }
+
+    /// <summary>ClearSurface drops the loaded vertices: vertices added afterwards have no bones (surface.cpp's new
+    /// vertices), so they follow the model, not the weights loaded for those indices.</summary>
+    [Fact]
+    public void Vertices_added_after_ClearSurface_follow_the_model()
+    {
+        using var w = new World();
+        var m = LoadBend(w);
+        var s = m.Surfaces[0];
+        Assert.Equal(int.MaxValue, s.BonedVertices);
+        s.Clear(vertices: false, triangles: true);
+        Assert.Equal(int.MaxValue, s.BonedVertices);   // only triangles cleared: the vertices keep their bones
+        s.Clear();
+        Assert.Equal(0, s.BonedVertices);
+        for (var i = 0; i < 10; i++) s.AddVertex(i, 0, 0);
+        var skin = LoadedSkin.Of(m)!;
+        var into = new BoneWeights[10];
+        Assert.True(Bones.TryWeights(10, skin.Surfaces[0], skin.InverseBind.Count, 128, into, out var needed, s.BonedVertices));
+        Assert.Equal(1, needed);
+        Assert.All(into, b => Assert.Equal(Bw(0, 0, 0, 0, 1, 0, 0, 0), b));
     }
 
     static BoneWeights Bw(byte b0, byte b1, byte b2, byte b3, float w0, float w1, float w2, float w3) =>

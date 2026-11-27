@@ -219,7 +219,11 @@ public sealed class Surface
     public void Clear(bool vertices = true, bool triangles = true)
     {
         ThrowIfFreed();
-        if (vertices) _vertices.Clear();
+        if (vertices)
+        {
+            _vertices.Clear();
+            BonedVertices = 0;
+        }
         if (triangles) _triangles.Clear();
         GeometryChanged();
     }
@@ -301,6 +305,11 @@ public sealed class Surface
     /// (<see cref="Animation.Bones.GpuSkinOf"/>); null otherwise, until the first render and after
     /// <see cref="ReleaseGpuMesh"/>.</summary>
     internal Animation.SkinnedGpuMesh? GpuSkin;
+
+    /// <summary>How many vertices, from the first, still have the bones a loader gave them (a skinned model's
+    /// <see cref="Loading.LoadedSkin.Surfaces"/>): all until <see cref="Clear"/> removes the vertices, then none, so
+    /// vertices added afterwards have no bones, as surface.cpp's new vertices.</summary>
+    internal int BonedVertices = int.MaxValue;
 
     /// <summary>Disposes <see cref="GpuMesh"/> and <see cref="GpuSkin"/>, both even if one throws (on the graphics
     /// thread, or queued to it, as engine resources do).</summary>

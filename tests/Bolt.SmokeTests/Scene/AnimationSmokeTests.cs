@@ -192,4 +192,92 @@ public sealed class AnimationSmokeTests(GpuFixture fixture)
         Assert.True(Differing(right, right40) > 50, "the copy drawn at frame 40 differs from its frame 0");
         skin.Free();
     });
+
+    /// <summary>The union of two pictures drawn alone, the background being exactly black.</summary>
+    private static Color[] Union(Color[] a, Color[] b) =>
+        a.Zip(b).Select(p => p.First is { R: 0, G: 0, B: 0 } ? p.Second : p.First).ToArray();
+
+    /// <summary>Two dragons between the same two frames (10 and 11, so the shared mesh is filled once) at different
+    /// blends, 0.25 and 0.75, in one render: each blend is the draw's own.</summary>
+    [DragonFact]
+    public void Two_copies_on_the_same_frames_draw_with_their_own_blend() => GpuThread.Run(() =>
+    {
+        var (w, dragon, skin) = DragonScene(distance: 220);
+        using var _w = w;
+        dragon.SetPosition(-100, 25, 0);
+        var copy = dragon.Copy();
+        copy.SetPosition(100, 25, 0);
+        dragon.AnimateMd2(1, 10.25f, 0, 199);
+        copy.AnimateMd2(1, 10.75f, 0, 199);
+        w.Update(1);
+        Assert.Equal((10, 11, 0.25f), dragon.DrawnFrames);
+        Assert.Equal((10, 11, 0.75f), copy.DrawnFrames);
+
+        copy.Hidden = true;
+        var left = Render(w);
+        copy.Hidden = false;
+        dragon.Hidden = true;
+        var right = Render(w);
+        dragon.Hidden = false;
+        var both = Render(w);
+        Assert.Equal(0, Differing(Union(left, right), both));
+
+        // the copy's blend shows: at frames 10 and 11 with blend 0.25 it looks otherwise
+        copy.AnimateMd2(1, 10.25f, 0, 199);
+        w.Update(1);
+        Assert.Equal((10, 11, 0.25f), copy.DrawnFrames);
+        dragon.Hidden = true;
+        var rightLater = Render(w);
+        Assert.True(Differing(right, rightLater) > 20, "a different blend draws a different pose");
+        skin.Free();
+    });
+
+    /// <summary>A transition from frame 0 to frame 40 over 4 updates: drawn at its start it is the frame-0 pose exactly
+    /// (the kept pose at blend 0); half way it is neither frame 0 nor frame 40; once it ends the model plays from 40.</summary>
+    [DragonFact]
+    public void A_transition_is_drawn_from_the_kept_pose_to_the_new_frame() => GpuThread.Run(() =>
+    {
+        var (w, dragon, skin) = DragonScene();
+        using var _w = w;
+        var frame0 = Render(w);
+        dragon.AnimateMd2(1, 0, 40, 199);
+        var frame40 = Render(w);
+        dragon.AnimateMd2(1, 0, 0, 199);   // back to frame 0
+        dragon.AnimateMd2(1, 1, 40, 46, 4);
+        Assert.True(dragon.InTransition);
+        Assert.Equal(0, Differing(frame0, Render(w)));
+        w.Update(1);
+        w.Update(1);   // blend 0.5
+        var half = Render(w);
+        Assert.True(Differing(half, frame0) > 50, "half way is not frame 0");
+        Assert.True(Differing(half, frame40) > 50, "half way is not frame 40");
+        w.Update(1);
+        w.Update(1);   // the blend ends and the time moves on to 41
+        Assert.False(dragon.InTransition);
+        Assert.Equal(41, dragon.Md2AnimTime);
+        skin.Free();
+    });
+
+    /// <summary>A vertex named in the chunk of bone 200 with weight 0 (a skin of 210 bones) and in bone 5's with weight
+    /// 1 is drawn skinned by bone 5, with no exception from the mesh layer's 128-bone check.</summary>
+    [Fact]
+    public void A_zero_weight_bone_above_127_draws_without_an_exception() => GpuThread.Run(() =>
+    {
+        using var w = new World();
+        w.SetDefaultViewport(0, 0, Width, Height);
+        var cam = w.CreateCamera();
+        cam.SetPosition(0, 0, -5);
+        var cube = w.CreateCube();
+        cube.Color = Red;
+        cube.Effects = MaterialEffects.FullBright;
+        var surfaces = cube.Surfaces
+            .Select(s => Enumerable.Repeat(new LoadedVertexBones(5, 200, 255, 255, 1, 0, 0, 0), s.VertexCount).ToArray())
+            .ToList();
+        var bones = new List<Entity> { cube };
+        for (var i = 1; i < 210; i++) bones.Add(cube);
+        LoadedSkin.Attach(cube, new LoadedSkin(bones, Enumerable.Repeat(Bolt.Scene.Geom.BTransform.Identity, 210).ToList(), surfaces));
+        var pixels = Render(w);
+        Assert.True(IsRed(pixels[60 * Width + 80]), "the cube is drawn");
+        Assert.NotNull(cube.Surfaces[0].GpuSkin?.Mesh);   // skinned, not drawn unskinned
+    });
 }

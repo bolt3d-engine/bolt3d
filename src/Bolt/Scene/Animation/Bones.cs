@@ -69,7 +69,7 @@ internal static class Bones
                 }
                 bone = model;
             }
-            into[k] =(toModel * Render(bone, collector) * skin.InverseBind[k]).ToNumerics();
+            into[k] = (toModel * Render(bone, collector) * skin.InverseBind[k]).ToNumerics();
         }
     }
 
@@ -77,33 +77,40 @@ internal static class Bones
 
     /// <summary>surface.cpp <c>getMesh(bones)</c>'s three cases as mesh-layer weights: no bone (B0 = 255) is bone 0 at
     /// full weight; one bone (B1 = 255) is that bone at full weight (its own weight is not used); otherwise the bones up to
-    /// the first 255 with their weights. Unused slots are bone 0 with weight 0.</summary>
+    /// the first 255 with their weights, a slot of weight 0 naming bone 0. Unused slots are bone 0 with weight 0.</summary>
     public static BoneWeights WeightsOf(LoadedVertexBones b)
     {
         if (b.B0 == LoadedVertexBones.None) return new BoneWeights { W0 = 1 };
         if (b.B1 == LoadedVertexBones.None) return new BoneWeights { B0 = b.B0, W0 = 1 };
-        var w = new BoneWeights { B0 = b.B0, B1 = b.B1, W0 = b.W0, W1 = b.W1 };
+        var w = new BoneWeights { B0 = Named(b.B0, b.W0), B1 = Named(b.B1, b.W1), W0 = b.W0, W1 = b.W1 };
         if (b.B2 == LoadedVertexBones.None) return w;
-        (w.B2, w.W2) = (b.B2, b.W2);
+        (w.B2, w.W2) = (Named(b.B2, b.W2), b.W2);
         if (b.B3 == LoadedVertexBones.None) return w;
-        (w.B3, w.W3) = (b.B3, b.W3);
+        (w.B3, w.W3) = (Named(b.B3, b.W3), b.W3);
         return w;
     }
+
+    /// <summary>The bone a slot names for the mesh layer: bone 0 when its weight is 0. Such a slot adds nothing
+    /// (surface.cpp multiplies by the weight), and naming bone 0 keeps it clear of the mesh layer's 128-bone index
+    /// check and of matrices the draw does not pass.</summary>
+    static byte Named(byte bone, float weight) => weight == 0 ? (byte)0 : bone;
 
     /// <summary>
     /// The weights of a surface's <paramref name="vertexCount"/> vertices into <paramref name="into"/> (from
     /// <paramref name="skin"/>, the loaded bones by vertex index, or null; vertices beyond it follow bone 0), and the
     /// number of bone matrices a draw must pass (<paramref name="needed"/>: the highest bone with a weight, plus one).
     /// False when that is more than <paramref name="capacity"/> or names a bone beyond the
-    /// <paramref name="boneMatrices"/> the model has: the surface is then drawn unskinned.
+    /// <paramref name="boneMatrices"/> the model has: the surface is then drawn unskinned. Only the first
+    /// <paramref name="bonedVertices"/> vertices take their loaded bones (<see cref="Surface.BonedVertices"/>).
     /// </summary>
     public static bool TryWeights(int vertexCount, LoadedVertexBones[]? skin, int boneMatrices, int capacity,
-        Span<BoneWeights> into, out int needed)
+        Span<BoneWeights> into, out int needed, int bonedVertices = int.MaxValue)
     {
         needed = 1;   // bone 0 at least: vertices without bones follow it
+        var boned = skin is null ? 0 : Math.Min(skin.Length, bonedVertices);
         for (var i = 0; i < vertexCount; i++)
         {
-            var w = skin is not null && i < skin.Length ? WeightsOf(skin[i]) : new BoneWeights { W0 = 1 };
+            var w = i < boned ? WeightsOf(skin![i]) : new BoneWeights { W0 = 1 };
             if (w.W0 != 0) needed = Math.Max(needed, w.B0 + 1);
             if (w.W1 != 0) needed = Math.Max(needed, w.B1 + 1);
             if (w.W2 != 0) needed = Math.Max(needed, w.B2 + 1);
@@ -137,7 +144,7 @@ internal static class Bones
             var loaded = index < skin.Surfaces.Count ? skin.Surfaces[index] : null;
             Mesh? mesh = null;
             var n = 0;
-            if (TryWeights(source.Length, loaded, skin.InverseBind.Count, capacity, weights, out var needed))
+            if (TryWeights(source.Length, loaded, skin.InverseBind.Count, capacity, weights, out var needed, surface.BonedVertices))
             {
                 for (var i = 0; i < source.Length; i++)
                 {
