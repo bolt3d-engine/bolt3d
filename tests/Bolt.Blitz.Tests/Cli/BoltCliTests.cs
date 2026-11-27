@@ -177,10 +177,10 @@ public sealed class BoltCliTests : IDisposable
     [Fact]
     public void Check_names_missing_commands_as_the_command_table_writes_them_sorted_ignoring_case()
     {
-        var file = Write("m.bb", "loadmesh(\"a.x\")\nCREATESPRITE()\nentitypick 1,2\nCreateTerrain(16)\nb=createbank(1)");
+        var file = Write("m.bb", "loadmesh(\"a.x\")\nCREATESPRITE()\nbsplighting 1,2\nCreateTerrain(16)\nb=createbank(1)");
         var r = Run("", "check", file);
         Assert.Equal(0, r.Exit);
-        Assert.Equal("ok\nmissing: CreateSprite\nmissing: CreateTerrain\nmissing: EntityPick\nmissing: LoadMesh\n", r.Out);
+        Assert.Equal("ok\nmissing: BSPLighting\nmissing: CreateSprite\nmissing: CreateTerrain\nmissing: LoadMesh\n", r.Out);
     }
 
     [Fact]
