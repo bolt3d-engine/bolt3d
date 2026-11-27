@@ -27,7 +27,7 @@ public static class LoadingCommands
         var p = state.Parent(parent);
         return state.HandleOf(Guarded(state, nameof(LoadMesh), file,
             () => ModelLoader.Load(state.World, BlitzPath.Resolve(runtime, file), p, CurrentDirectory(runtime),
-                runtime.Options.Compatibility3D)));
+                runtime.Options.Compatibility3D), () => null));
     }
 
     /// <summary>LoadAnimMesh: the file's tree of entities with its animation on the root, posed at frame 0, under the
@@ -38,7 +38,7 @@ public static class LoadingCommands
         var p = state.Parent(parent);
         return state.HandleOf(Guarded(state, nameof(LoadAnimMesh), file,
             () => ModelLoader.LoadAnimated(state.World, BlitzPath.Resolve(runtime, file), p, CurrentDirectory(runtime),
-                runtime.Options.Compatibility3D)));
+                runtime.Options.Compatibility3D), () => null));
     }
 
     /// <summary>LoadAnimSeq: adds the file's sequences to the entity's animation (each entity takes the keys of the file's
@@ -49,7 +49,7 @@ public static class LoadingCommands
         var state = S(runtime);
         var e = state.Entity(entity);
         return Guarded(state, nameof(LoadAnimSeq), file,
-            () => e.LoadAnimSeq(BlitzPath.Resolve(runtime, file), CurrentDirectory(runtime)));
+            () => e.LoadAnimSeq(BlitzPath.Resolve(runtime, file), CurrentDirectory(runtime)), () => e.AnimSeqCount - 1);
     }
 
     /// <summary>LoaderMatrix: the 3x3 matrix (rows: the images of the X, Y and Z axes) files of the extension are converted
@@ -68,8 +68,10 @@ public static class LoadingCommands
     /// <summary>Runs a load with the loader's unexpected-failure report (<see cref="ModelLoader.UnexpectedFailure"/>, a
     /// bug in a loader, after which the load gives nothing) written as a debug warning, once per command per run: the
     /// command then returns what the load gave (0, or the unchanged sequence number) without stopping the program. A
-    /// report already set (a test's) still gets the failure.</summary>
-    internal static T Guarded<T>(Blitz3DState state, string command, string file, Func<T> load)
+    /// report already set (a test's) still gets the failure. A load that runs out of memory (a file too big for the
+    /// memory there is) gives <paramref name="notLoaded"/> (0, or the unchanged sequence number) with a debug warning of
+    /// its own, as a file that cannot be read does: it never ends the host.</summary>
+    internal static T Guarded<T>(Blitz3DState state, string command, string file, Func<T> load, Func<T> notLoaded)
     {
         var previous = ModelLoader.UnexpectedFailure;
         ModelLoader.UnexpectedFailure = e =>
@@ -81,6 +83,11 @@ public static class LoadingCommands
         try
         {
             return load();
+        }
+        catch (OutOfMemoryException)
+        {
+            state.WarnOnce(command + " memory", $"{command} could not load \"{file}\": out of memory");
+            return notLoaded();
         }
         finally
         {

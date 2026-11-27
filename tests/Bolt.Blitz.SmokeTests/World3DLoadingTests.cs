@@ -235,7 +235,16 @@ public sealed class World3DLoadingTests : IDisposable
             {
                 Bolt.Scene.Loading.ModelLoader.UnexpectedFailure?.Invoke(new InvalidOperationException("probe"));
                 return 0;
-            });
+            }, () => -1);
+    }
+
+    /// <summary>Stands in for a model file too big for the memory there is: a load through the commands' guard that
+    /// runs out of memory.</summary>
+    public static class OutOfMemoryLoadProbe
+    {
+        [BlitzCommand] public static int ProbeOutOfMemoryLoad(BlitzRuntime runtime, string file) =>
+            LoadingCommands.Guarded<int>(Blitz3DState.Of(runtime), "LoadMesh", file,
+                () => throw new OutOfMemoryException(), () => -7);
     }
 
     /// <summary>Whether the loader's unexpected-failure report is the one the test set before the run.</summary>
@@ -293,5 +302,30 @@ public sealed class World3DLoadingTests : IDisposable
         Assert.Equal("0 0\n", output);
         Assert.Equal("LoadMesh could not load \"a.x\": the loader failed unexpectedly (InvalidOperationException: probe)\n",
             log.ToString());
+    }
+
+    [Fact]
+    public void A_load_that_runs_out_of_memory_gives_not_loaded_with_a_debug_warning_once_and_the_program_goes_on()
+    {
+        var log = new StringWriter { NewLine = "\n" };
+        var previous = Console.Error;
+        GraphicsRun.OnGpu(() => Console.SetError(log));
+        string output;
+        try
+        {
+            output = GraphicsRun.RunWith("""
+                Graphics3D 320,240,0,2
+                Print ProbeOutOfMemoryLoad("big.x")+" "+ProbeOutOfMemoryLoad("big2.x")+" "+ProbeReportRestored()
+                ProbeClearReport
+                """,
+                o => { o.Commands.Add(typeof(OutOfMemoryLoadProbe)); o.Commands.Add(typeof(FailureReportProbe)); },
+                _ => Bolt.Scene.Loading.ModelLoader.UnexpectedFailure = FailureReportProbe.Marker).Output;
+        }
+        finally
+        {
+            GraphicsRun.OnGpu(() => Console.SetError(previous));
+        }
+        Assert.Equal("-7 -7 1\n", output);
+        Assert.Equal("LoadMesh could not load \"big.x\": out of memory\n", log.ToString());
     }
 }
