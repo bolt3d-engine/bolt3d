@@ -428,7 +428,8 @@ the behaviour follows FMOD 3's documented rules and is judged by ear.
   does not say. A missing, unreadable or broken file gives 0; a file cut short plays up to where it ends.
   `LoadSound` and `Load3DSound` also give 0 for a file larger than 512 MB, or one that decodes to more than 2^28
   samples (about 50 minutes of 44.1 kHz stereo). `PlayMusic` streams MP3 and Ogg Vorbis of any length, and gives 0
-  for a WAV file larger than 512 MB.
+  for a WAV file larger than 512 MB. An Ogg Vorbis file whose headers declare tables far beyond what encoders write
+  (more than 2^18 codebook entries or 2^22 codebook lookup values in all, or a codeword of 32 bits) gives 0 as well.
 - **What is silent.** Tracker music (`.mod`, `.s3m`, `.xm`, `.it`), MIDI (`.mid`, `.midi`, `.rmi`), `.wma`, `.asf` and
   `.raw` files are not played: `PlayMusic` returns 0 and, in debug mode, writes
   `PlayMusic cannot play .xm files in Bolt` (with the file's extension, or `extension-less`) once per extension. CD audio
