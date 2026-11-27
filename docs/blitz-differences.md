@@ -153,6 +153,8 @@ Blitz3D's, while every number a program reads back is Blitz3D's, within the last
     `CameraProject produced NaN: the camera's viewport has no size, or the camera or the point is not a number`;
   - `TerrainX`, `TerrainY`, `TerrainZ`: `<Command> produced NaN: the terrain is scaled to 0 on an axis, or a coordinate
     is not a number`.
+  - `AnimTime` of a sequence of no frames, or after a NaN time or speed: `AnimTime produced NaN: the sequence has 0
+    frames, or a time or speed was NaN`.
 
   Animation keeps Blitz3D's NaN results too: a sequence of no frames gives `AnimTime` NaN in loop and ping-pong modes,
   and a NaN speed, transition or `UpdateWorld` time behaves as measured on real Blitz3D (see [Animation](#animation)).
@@ -520,6 +522,11 @@ Accepted as real Blitz3D accepts them, with the same result (a future `--strict`
   `Parent entity does not exist`, `Entity is not a model` and the like, `Texture does not exist`,
   `Brush does not exist`, `3D Graphics mode not set`, `Array index out of bounds`, `Pixel out of range`), in release
   mode too. Blitz3D's release builds skip these checks and crash or misbehave instead.
+- **A loader that fails unexpectedly.** If reading a model file ever raises an error inside Bolt's own loader (a bug,
+  not a bad file: a broken or truncated file simply fails to load), `LoadMesh`, `LoadAnimMesh` and `LoadAnimSeq` do
+  not stop the program: they return 0 (or the unchanged sequence count), as for a file that cannot be loaded, and in
+  debug mode write once `<Command> could not load "<file>": the loader failed unexpectedly (<error type>: <message>)`
+  to the debug log.
 - **Compile errors** are found at the same line as Blitz3D's, but a few are worded differently (for example a `Next`
   without `For` inside an unclosed `If` reports the missing `EndIf`; unbalanced brackets report `Expecting ')'` at the
   end of the expression instead of `Mismatched brackets`).
@@ -558,6 +565,7 @@ A text marked "(Blitz3D's text)" is one Blitz3D uses elsewhere, applied here whe
 | `CreatePlane` with segments outside 1 to 20, in release mode | `Illegal number of segments` (Blitz3D's debug text) | creates the plane |
 | `StopChannel`, `PauseChannel`, `ResumeChannel`, `ChannelPitch`, `ChannelVolume`, `ChannelPan`, `ChannelPlaying` with a number that never was a channel | `Channel does not exist` | crashes |
 | `EmitSound` with a bad sound handle | `Sound does not exist` (Blitz3D's text) | does not check; crashes |
+| `SetAnimTime` with a sequence number equal to the number of sequences; `ExtractAnimSeq` from a sequence that does not exist (on an entity that has an animation) | `Animation sequence does not exist` | reads outside its list of sequences |
 
 ## Not implemented
 

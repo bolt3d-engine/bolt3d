@@ -4,15 +4,21 @@ using Xunit.Abstractions;
 
 namespace Bolt.Blitz.SmokeTests;
 
-/// <summary>Seven of the 3D sample programs bundled with Blitz3D (<c>_release/samples/mak</c> of the corpus), with the shared
-/// launcher <c>start.bb</c> and the pictures they load, copied to a temporary directory (nothing runs inside the corpus);
-/// the copy is deleted afterwards.</summary>
+/// <summary>The 21 3D sample programs bundled with Blitz3D (<c>_release/samples/mak</c> of the corpus), with the shared
+/// launcher <c>start.bb</c> and the logo it loads, copied to a temporary directory (nothing runs inside the corpus); the
+/// copy is deleted afterwards.</summary>
 public sealed class MakSamples : IDisposable
 {
-    /// <summary>The seven programs Milestone 2 runs unchanged (their commands are all in its scope).</summary>
-    public static readonly string[] Names = ["primitives", "lights", "multicam", "multi_tex", "detailtex", "fakelight", "flag"];
+    /// <summary>The seven programs Milestone 2 runs unchanged, then the fourteen Milestone 3 adds: all of
+    /// <c>samples/mak</c>.</summary>
+    public static readonly string[] Names =
+    [
+        "primitives", "lights", "multicam", "multi_tex", "detailtex", "fakelight", "flag",
+        "anim", "castle", "collide", "createanim", "dragon", "driver", "firepaint3d", "insaner", "insectoids", "pick",
+        "teapot", "tex_render", "tron", "xfighter",
+    ];
 
-    /// <summary>The temporary copy of the samples folder: start.bb, b3dlogo.jpg and the seven programs' folders.</summary>
+    /// <summary>The temporary copy of the samples folder: start.bb, b3dlogo.jpg and the programs' folders, whole.</summary>
     public string Copy { get; } = Path.Combine(Path.GetTempPath(), "bolt-mak-" + Guid.NewGuid().ToString("N"));
 
     public MakSamples()
@@ -27,11 +33,16 @@ public sealed class MakSamples : IDisposable
         File.Copy(Path.Combine(source, "start.bb"), Path.Combine(Copy, "start.bb"));
         File.Copy(Path.Combine(source, "b3dlogo.jpg"), Path.Combine(Copy, "b3dlogo.jpg"));
         foreach (var name in Names)
-        {
-            Directory.CreateDirectory(Path.Combine(Copy, name));
-            foreach (var file in Directory.EnumerateFiles(Path.Combine(source, name)))
-                File.Copy(file, Path.Combine(Copy, name, Path.GetFileName(file)));
-        }
+            CopyFolder(Path.Combine(source, name), Path.Combine(Copy, name));
+    }
+
+    static void CopyFolder(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var file in Directory.EnumerateFiles(from))
+            File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+        foreach (var folder in Directory.EnumerateDirectories(from))
+            CopyFolder(folder, Path.Combine(to, Path.GetFileName(folder)));
     }
 
     /// <summary>The program file of <paramref name="name"/> in the copy.</summary>
@@ -45,18 +56,23 @@ public sealed class MakSamples : IDisposable
     }
 }
 
-/// <summary>Goal 1 of Milestone 2: the seven <c>samples/mak</c> programs run unchanged (byte for byte the corpus files) in a
-/// real window. Six include <c>../start.bb</c>, a 2D mode picker (Graphics 640,480, a logo, a font, CountGfxModes3D,
-/// Windowed3D) that waits for Return and then opens <c>Graphics3D 640,480,0,2</c>; the script presses Return once the
-/// picker has drawn. <c>multicam</c> opens Graphics3D itself. Each program then runs 60 frames of its own loop; the display
-/// is read, saved as <c>MakPictures/&lt;name&gt;.png</c> in the test output folder (look at it: the copies in
-/// docs/reports/m2-pictures/ were judged by eye), and Esc is held, which ends every loop. The run must end without a
-/// runtime error and the picture must be a scene, not one colour.</summary>
+/// <summary>The first finish line: the 21 <c>samples/mak</c> programs run unchanged (byte for byte the corpus files) in a
+/// real window, muted. Two ask a question with Input before they open the display (<c>collide</c>: the number of dudes,
+/// <c>xfighter</c>: fog); the script types the answer. All but <c>multicam</c> include <c>../start.bb</c>, a 2D mode
+/// picker (Graphics 640,480, a logo, a font, CountGfxModes3D, Windowed3D) that waits for Return and then opens
+/// <c>Graphics3D 640,480,0,2</c>; the script presses Return once the picker has drawn. Each program then runs 60 frames of
+/// its own loop, with the keys or mouse its picture needs held (see <see cref="Play"/>); the display is read, saved as
+/// <c>MakPictures/&lt;name&gt;.png</c> in the test output folder (look at it: the copies in docs/reports/m2-pictures/ and
+/// m3-pictures/ were judged by eye), and Esc is held, which ends every loop. The run must end without a runtime error and
+/// the picture must be a scene, not one colour.</summary>
 [Collection(WindowCollection.Name)]
 [Trait("Category", "Gpu")]
 public sealed class MakProgramsTests(MakSamples mak, ITestOutputHelper log) : IClassFixture<MakSamples>
 {
-    const int Esc = 1, Enter = 28, Frames = 60;
+    const int Esc = 1, Enter = 28, Space = 57, A = 30, LeftAlt = 56, Up = 200, Left = 203, Frames = 60;
+
+    /// <summary>The programs whose main loop is not followed by End: they end by running off the end of the program.</summary>
+    static readonly HashSet<string> NoEnd = ["detailtex", "collide", "pick", "tex_render"];
 
     public static TheoryData<string> Names => new(MakSamples.Names);
 
@@ -68,17 +84,63 @@ public sealed class MakProgramsTests(MakSamples mak, ITestOutputHelper log) : IC
         var colours = shot.Pixels.Select(p => p with { A = 255 }).Distinct().Count();
         Assert.True(colours > 64, $"{name}: the picture has only {colours} colours");
         Assert.Equal((640, 480), (shot.Width, shot.Height));
-        // The scene, below the lines of text the programs print at the top: the smallest (detailtex's far sphere) covers
-        // about 3,000 pixels.
+        // The scene, below the lines of text the programs print at the top: the smallest (createanim's cube, 20 units from
+        // the camera) covers about 1,500 pixels.
         var lit = shot.Pixels.Skip(80 * 640).Count(p => p.R + p.G + p.B > 60);
-        Assert.True(lit > 2_000, $"{name}: only {lit} pixels of the scene are lit");
+        Assert.True(lit > 1_000, $"{name}: only {lit} pixels of the scene are lit");
         Assert.Null(host.OpenWindowForTests);
-        Assert.Equal(name != "detailtex", host.EndedByEnd);   // detailtex has no End after its loop
+        Assert.Equal(!NoEnd.Contains(name), host.EndedByEnd);
     }
 
-    /// <summary>Runs the program from its folder in the copy: Return in the launcher (when it has one), then after
-    /// <see cref="Frames"/> frames of the program's own loop the display is read and saved and Esc is held. A watchdog
-    /// closes the window after 30 s and fails the test.</summary>
+    static void Tap(WindowHost h, int scancode)
+    {
+        h.InjectKey(scancode, true);
+        h.InjectKey(scancode, false);
+    }
+
+    /// <summary>What the program is given while its own loop runs, so that its picture shows what it is about. Called
+    /// once, at the first frame of the loop.</summary>
+    static void Play(string name, WindowHost h)
+    {
+        switch (name)
+        {
+            case "anim":   // run: both robots blend into their running sequence
+                h.InjectKey(Enter, true);
+                break;
+            case "castle":   // run forward (Mario's run cycle plays) and fire a bullet
+                h.InjectKey(A, true);
+                Tap(h, LeftAlt);
+                break;
+            case "driver":   // accelerate once the car stands on the terrain
+                h.InjectKey(Up, true);
+                break;
+            case "firepaint3d":   // paint sparks
+                h.InjectMouseButton(1, true);
+                break;
+            case "insectoids":   // start the game in the title screen
+                Tap(h, Space);
+                break;
+            case "pick":   // point at the green sphere left of the middle (Rnd's fixed seed places it there), away from
+                           // the edges that turn the camera: it is picked and fades in and out
+                h.InjectMouseMove(205, 280);
+                break;
+            case "tron":   // steer left: the trail bends
+                h.InjectKey(Left, true);
+                break;
+        }
+    }
+
+    /// <summary>The answer typed to the program's Input question, if it asks one before opening the display.</summary>
+    static int[]? Answer(string name) => name switch
+    {
+        "collide" => [3, 11, Enter],   // "20" dudes
+        "xfighter" => [21, Enter],     // "y": fog on
+        _ => null,
+    };
+
+    /// <summary>Runs the program from its folder in the copy, muted: the Input answer and Return in the launcher (when it
+    /// has them), then after <see cref="Frames"/> frames of the program's own loop the display is read and saved and Esc is
+    /// held. A watchdog closes the window after 60 s and fails the test.</summary>
     (int Width, int Height, Color[] Pixels) Run(string name, out WindowHost host)
     {
         var path = mak.PathOf(name);
@@ -88,17 +150,28 @@ public sealed class MakProgramsTests(MakSamples mak, ITestOutputHelper log) : IC
         var watch = Stopwatch.StartNew();
         try
         {
-            (host, _) = GraphicsRun.RunFile(path, o => o.WorkingDirectory = Path.GetDirectoryName(path), h =>
+            (host, _) = GraphicsRun.RunFile(path, o =>
             {
-                watchdog = new Timer(_ => { timedOut = true; h.InjectClose(); }, null, 30_000, Timeout.Infinite);
+                o.WorkingDirectory = Path.GetDirectoryName(path);
+                o.Mute = true;
+            }, h =>
+            {
+                watchdog = new Timer(_ => { timedOut = true; h.InjectClose(); }, null, 60_000, Timeout.Infinite);
+                var start = 0;   // the present after which the launcher has drawn
                 var first = 0;   // the present after which the program's own loop draws
-                if (name != "multicam")
-                    h.Script.When(() => h.Presents >= 3, x =>
+                if (Answer(name) is { } keys)
+                    h.Script.When(HostActivity.Input, x =>
                     {
-                        x.InjectKey(Enter, true);
-                        x.InjectKey(Enter, false);
+                        foreach (var key in keys) Tap(x, key);
+                        start = x.Presents;
+                    });
+                if (name != "multicam")
+                    h.Script.When(() => h.Presents >= start + 3, x =>
+                    {
+                        Tap(x, Enter);
                         first = x.Presents + 2;   // start.bb's two Cls:Flip before EndGraphics and Graphics3D
                     });
+                h.Script.When(() => h.Presents >= first + 1, x => Play(name, x));
                 h.Script.When(() => h.Presents >= first + Frames, x =>
                 {
                     shot = x.ReadDisplayForTests();
@@ -109,7 +182,7 @@ public sealed class MakProgramsTests(MakSamples mak, ITestOutputHelper log) : IC
         finally
         {
             watchdog?.Dispose();
-            Assert.False(timedOut, $"{name} did not end by its script: closed after 30 s");
+            Assert.False(timedOut, $"{name} did not end by its script: closed after 60 s");
         }
         log.WriteLine($"{name}: {host.Presents} presents in {watch.ElapsedMilliseconds} ms");
         Assert.True(host.Script.Done, $"{name} ended before the script was played");

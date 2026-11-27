@@ -24,7 +24,7 @@ try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.High; } c
 
 if (compileWhat is not null) return CompileTimes.Run(compileWhat);
 if (args.Contains("--sprites")) return SpriteBench.Run();   // D5b: sprite batching baseline (opens windows)
-if (args.Contains("--3d")) return World3DBench.Run();        // B6: the seven samples/mak programs and a stress scene (opens windows)
+if (args.Contains("--3d")) return World3DBench.Run();        // B6: the 21 samples/mak programs and the stress scenes (opens windows)
 
 var rt = new BlitzRuntime(new TestHost(), new BlitzRunOptions());
 

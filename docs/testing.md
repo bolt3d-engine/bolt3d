@@ -124,9 +124,10 @@ dotnet test tests/Bolt.SmokeTests --filter "FullyQualifiedName~WorldBaselineTest
 
 (and the same with `tests/Bolt.Blitz.SmokeTests` and `World3DSceneTests` for the Blitz scenes).
 
-`MakProgramsTests` runs seven of the 3D samples bundled with Blitz3D and saves a picture of each to `MakPictures/` in
-the test output folder; it checks only that each draws a scene, so look at the pictures after a change to the
-renderer (copies are in `docs/reports/m2-pictures/`).
+`MakProgramsTests` runs the 21 3D samples bundled with Blitz3D (`samples/mak`), muted, typing the answers and holding
+the keys their pictures need, and saves a picture of each to `MakPictures/` in the test output folder; it checks only
+that each ends without an error and draws a scene, so look at the pictures after a change to the renderer (copies are
+in `docs/reports/m3-pictures/`, described in `docs/reports/m3.md`).
 
 Recording writes each picture into the source folder and the output folder and passes. Never record to make a failure
 go away without looking at the pictures first.
