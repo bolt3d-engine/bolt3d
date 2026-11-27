@@ -59,6 +59,11 @@ public class Model : Entity
         Cleanup.All(() => brush?.Free(), () => mesh?.Release());
     }
 
+    /// <summary>Whether this is a mesh model as Blitz3D's <c>getMeshModel()</c> answers it: true for a plain model
+    /// (meshmodel.cpp), false for kinds whose surfaces are not what they draw (sprites, planes; Blitz3D's terrain and
+    /// MD2 models also answer null). <see cref="CameraEntity.IsInView"/> uses the mesh box only for mesh models.</summary>
+    internal virtual bool IsMeshModel => true;
+
     /// <summary>The shared mesh (for mesh operations and drawing).</summary>
     internal MeshData Mesh
     {

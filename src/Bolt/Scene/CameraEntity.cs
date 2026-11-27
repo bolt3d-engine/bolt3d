@@ -212,15 +212,15 @@ public sealed partial class CameraEntity : Entity
     }
 
     /// <summary>Blitz3D's <c>EntityInView</c>: whether <paramref name="entity"/> may be in this camera's view
-    /// volume. For a model, any corner of its mesh's box (an empty mesh's box spans +-10000000, so it is always in
-    /// view); for any other entity, its position. Ignores hiding and the projection mode, as Blitz3D does; a
+    /// volume. For a mesh model (<see cref="Model.IsMeshModel"/>), any corner of its mesh's box (an empty mesh's box
+    /// spans +-10000000, so it is always in view); for any other entity, a sprite or plane included, its position. Ignores hiding and the projection mode, as Blitz3D does; a
     /// zero-size viewport sees nothing.</summary>
     public bool IsInView(Entity entity)
     {
         ThrowIfFreed();
         entity.ThrowIfFreed();
         var inverse = WorldTform.Inverse();
-        if (entity is Model model)
+        if (entity is Model { IsMeshModel: true } model)
         {
             var b = model.Mesh.Box;
             var t = inverse * model.WorldTform;
