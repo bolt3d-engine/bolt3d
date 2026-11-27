@@ -24,4 +24,8 @@ internal static class BGeom
     /// (unlike IEEE and C#). Seen on the oracle through FitMesh, LightMesh, MeshesIntersect and the mesh box; used
     /// only where a NaN can reach the comparison and the oracle shows it matters.</summary>
     public static bool LessX87(float a, float b) => !(a >= b);
+
+    /// <summary>C++ <c>!x</c> on a float as the Blitz3D 1.98 binary evaluates it on the x87: true for 0 and for NaN.
+    /// Measured on the oracle through <c>Animate</c> and <c>AnimateMD2</c> with a NaN speed (both stop at once).</summary>
+    public static bool IsZeroX87(float x) => !(x < 0 || x > 0);
 }

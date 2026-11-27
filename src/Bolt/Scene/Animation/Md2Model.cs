@@ -140,7 +140,7 @@ public sealed class Md2Model : Model, IDrawSource
         _animTime = ((mode & 0x7fff) == ModeLoop || _animSpeed >= 0) ? _animFirst : _animLast;
         _animMode = mode;
 
-        if (IsZeroX87(_animSpeed) || _animLen == 0)
+        if (BGeom.IsZeroX87(_animSpeed) || _animLen == 0)   // measured: AnimateMD2 m,1,NaN stops at once at the first frame
         {
             _renderA = _renderB = (int)_animTime;
             _renderT = 0;
@@ -224,10 +224,6 @@ public sealed class Md2Model : Model, IDrawSource
         if (_animMode == ModeLoop && _renderB == _animLast) _renderB = _animFirst;
         _renderT = _animTime - _renderA;
     }
-
-    /// <summary>C++ <c>!x</c> on a float as the Blitz3D 1.98 binary evaluates it on the x87: true for 0 and for NaN
-    /// (measured: <c>AnimateMD2 m,1,NaN</c> stops at once at the first frame).</summary>
-    static bool IsZeroX87(float x) => !(x < 0 || x > 0);
 
     // ------------------------------------------------------------------ drawing (md2model.cpp render, md2rep.cpp)
 
