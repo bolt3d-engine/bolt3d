@@ -287,8 +287,8 @@ public static class EntityCommands
     [BlitzCommand] public static string EntityName(BlitzRuntime runtime, int entity) => S(runtime).Entity(entity).Name;
 
     /// <summary>EntityClass: Blitz3D's class names for the kinds Bolt has ("Pivot", "Light", "Camera", "Listener",
-    /// "Sprite", "Terrain", "Plane", "Mirror", "Mesh"); a copy of a camera, light or terrain is a pivot, as is any other
-    /// model that is not a mesh.</summary>
+    /// "Sprite", "Terrain", "Plane", "Mirror", "Mesh", "MD2"); a copy of a camera, light or terrain is a pivot, as is any
+    /// other model that is not a mesh.</summary>
     [BlitzCommand] public static string EntityClass(BlitzRuntime runtime, int entity) => S(runtime).Entity(entity) switch
     {
         Mirror => "Mirror",
@@ -299,6 +299,7 @@ public static class EntityCommands
         Terrain => "Terrain",
         Bolt.Scene.Plane => "Plane",
         Model { IsMesh: true } => "Mesh",
+        Md2Model => "MD2",
         _ => "Pivot",
     };
 

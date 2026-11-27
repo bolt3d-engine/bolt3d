@@ -1,0 +1,50 @@
+Graphics3D 320,240,0,2
+Function S$(m)
+	Return MD2AnimTime(m)+" "+MD2Animating(m)+" "+MD2AnimLength(m)
+End Function
+Print "missing "+LoadMD2("nothere.md2")+" "+LoadMD2("junk.md2")+" "+LoadMD2("empty.md2")+" "+LoadMD2("")+" "+LoadMD2("sub")
+m=LoadMD2("dragon.md2")
+Print "class "+EntityClass(m)+" "+S(m)
+Print "entity anim "+AnimTime(m)+" "+AnimLength(m)+" "+Animating(m)+" "+AnimSeq(m)
+Print "tree "+CountChildren(m)+" ["+EntityName(m)+"] "+GetParent(m)
+tex=CreateTexture(16,16)
+EntityTexture m,tex : EntityColor m,255,0,0 : EntityAlpha m,0.5 : EntityFX m,1 : EntityBlend m,3 : EntityShininess m,0.2
+b=CreateBrush(0,255,0) : PaintEntity m,b
+EntityType m,1 : EntityRadius m,2 : EntityOrder m,0 : EntityAutoFade m,1,100
+Print "model ok"
+p=CreatePivot()
+e=LoadMD2("dragon.md2",p)
+Print "parent "+(GetParent(e)=p)+" "+CountChildren(p)+" "+EntityClass(GetChild(p,1))+" "+S(e)
+AnimateMD2 m,1,2,0,40 : UpdateWorld 3
+c=CopyEntity(m)
+Print "copy "+EntityClass(c)+" "+S(c)+" orig "+S(m)
+UpdateWorld 1 : Print "copy upd "+S(c)+" orig "+S(m)
+AnimateMD2 c,2,1,10,20 : HideEntity c : UpdateWorld 2 : Print "copy hidden "+S(c)+" orig "+S(m)
+ShowEntity c : UpdateWorld 2 : Print "copy shown "+S(c)
+FreeEntity m : UpdateWorld 1 : Print "after free "+S(c)
+cc=CopyEntity(c) : Print "copy of copy "+EntityClass(cc)+" "+S(cc)
+ChangeDir "sub" : d=LoadMD2("d.md2") : r=LoadMD2("dragon.md2") : ChangeDir ".." : Print "changedir "+(d<>0)+" "+r
+nan#=Sqr(-1)
+AnimateMD2 d,1,nan,0,40 : Print "speed nan "+S(d)
+UpdateWorld 1 : Print "speed nan upd "+S(d)
+UpdateWorld 1 : Print "speed nan upd2 "+S(d)
+AnimateMD2 d,3,nan,0,40 : Print "once speed nan "+S(d)
+UpdateWorld 1 : Print "once speed nan upd "+S(d)
+AnimateMD2 d,1,1,0,40 : UpdateWorld nan : Print "e nan "+S(d)
+UpdateWorld 1 : Print "e nan then 1 "+S(d)
+AnimateMD2 d,1,1,0,40,nan : Print "trans nan "+S(d)
+UpdateWorld 1 : Print "trans nan upd "+S(d)
+AnimateMD2 d,1,0,5,10,nan : Print "trans nan v0 "+S(d)
+UpdateWorld 1 : Print "trans nan v0 upd "+S(d)
+AnimateMD2 d,2,nan,10,20 : Print "pp speed nan "+S(d)
+UpdateWorld 1 : Print "pp speed nan upd "+S(d)
+AnimateMD2 d,3,1,10,20 : UpdateWorld nan : Print "once e nan "+S(d)
+AnimateMD2 d,3,-1,10,20 : UpdateWorld nan : Print "onceneg e nan "+S(d)
+AnimateMD2 d,5,1,10,20 : UpdateWorld nan : Print "mode5 e nan "+S(d)
+AnimateMD2 d,2,1,10,20 : UpdateWorld nan : Print "pp e nan "+S(d)
+UpdateWorld 1 : Print "pp e nan then 1 "+S(d)
+AnimateMD2 d,1,1,0,40,2 : UpdateWorld nan : Print "trans e nan "+S(d)
+UpdateWorld nan : Print "trans e nan 2 "+S(d)
+UpdateWorld 1 : Print "trans e nan 3 "+S(d)
+AnimateMD2 d,0 : Print "stop "+S(d)
+End
