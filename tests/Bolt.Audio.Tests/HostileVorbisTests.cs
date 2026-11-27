@@ -75,6 +75,27 @@ public sealed class HostileVorbisTests : IDisposable
         Assert.True(entries * 20 < VorbisHeaders.MaxCodebookEntries && values * 20 < VorbisHeaders.MaxCodebookValues);
     }
 
+    /// <summary>The guard's own verdict on the file's setup header. A file the guard lets through may still fail to load
+    /// for a later reason of NVorbis's, so "does not load" alone does not show that the guard refused it.</summary>
+    private static bool SetupHeaderFits(byte[] file)
+    {
+        using var container = new NVorbis.Ogg.ContainerReader(new MemoryStream(file), closeOnDispose: true);
+        bool? fits = null;
+        container.NewStreamCallback = packets =>
+        {
+            for (var packet = packets.GetNextPacket(); packet is not null && fits is null; packet = packets.GetNextPacket())
+            {
+                var kind = packet.TryPeekBits(8, out _);
+                packet.Reset();
+                if (kind == 5) fits = VorbisHeaders.Fit(packet);
+            }
+            return false;
+        };
+        container.TryInit();
+        Assert.NotNull(fits);
+        return fits.Value;
+    }
+
     /// <summary>What the fixture's setup header declares, counted with a separate reader of the format.</summary>
     private const long FixtureEntries = 4130, FixtureValues = 7854;
 
@@ -128,6 +149,18 @@ public sealed class HostileVorbisTests : IDisposable
         var file = OggPages.WithCodebooks(_tone, 1, bits => bits.Write(CodebookSync, 24).Write((ulong)dimensions, 16).Write((ulong)entries, 24)
             .Write(1, 1).Write((ulong)(runBits - 2), 5).Write((ulong)entries, runBits)
             .Write((ulong)kind, 4).Write(0, 32).Write(0, 32).Write(0, 4).Write(0, 1));
+        Assert.False(SetupHeaderFits(file));
+        Assert.Null(Decode(file));
+    }
+
+    [Fact]
+    public void An_ordered_codebook_whose_run_is_longer_than_its_entries_is_refused_by_the_guard()
+    {
+        // 4 entries, ordered, first length 1, and a run of 7: NVorbis alone writes past its table of lengths and is
+        // stopped only by the array's bounds check.
+        var file = OggPages.WithCodebooks(_tone, 1, bits => bits.Write(CodebookSync, 24).Write(1, 16).Write(4, 24).Write(1, 1)
+            .Write(0, 5).Write(7, 3).Write(0, 4));
+        Assert.False(SetupHeaderFits(file));
         Assert.Null(Decode(file));
     }
 
@@ -150,6 +183,8 @@ public sealed class HostileVorbisTests : IDisposable
         // Ordered: one entry each of 31, 32 and 33 bits.
         var ordered = OggPages.WithCodebooks(_tone, 1, bits => bits.Write(CodebookSync, 24).Write(1, 16).Write(3, 24).Write(1, 1)
             .Write(30, 5).Write(1, 2).Write(1, 2).Write(1, 1).Write(0, 4));
+        Assert.False(SetupHeaderFits(plain));
+        Assert.False(SetupHeaderFits(ordered));
         for (var i = 0; i < 50; i++)
         {
             Assert.Null(Decode(plain));

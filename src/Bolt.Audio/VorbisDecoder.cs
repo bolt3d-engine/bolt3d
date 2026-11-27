@@ -15,7 +15,11 @@ internal sealed class VorbisDecoder : IAudioDecoder
     private StreamDecoder _decoder;
     private GuardedVorbisPackets _packets;
     private bool _ended; // cut at the stream's end position: nothing more is given
-    private float[] _floats = [];
+    private readonly float[] _floats = new float[ChunkSamples];
+
+    /// <summary>How many samples are decoded at a time (a whole number of frames, mono or stereo): the float buffer
+    /// stays this size whatever the size of the destination.</summary>
+    private const int ChunkSamples = 8192;
 
     private VorbisDecoder(Stream stream)
     {
@@ -78,20 +82,26 @@ internal sealed class VorbisDecoder : IAudioDecoder
 
     public int Read(Span<short> samples)
     {
-        if (_ended) return 0;
-        if (_floats.Length < samples.Length) _floats = new float[samples.Length];
         var count = samples.Length - samples.Length % Channels;
-        var n = count > 0 ? _decoder.Read(_floats, 0, count) : 0;
-        n -= n % Channels;
-        // The decoder was not told where the stream's last page says the sound ends, and gives its last block whole:
-        // what lies past that position (the encoder's padding) is dropped here, as the decoder itself would have.
-        if (_packets.EndPosition is { } end && _decoder.SamplePosition > end)
+        var total = 0;
+        // In pieces of the float buffer's fixed size, however many samples are asked for at once.
+        while (total < count && !_ended)
         {
-            n -= (int)Math.Min(_decoder.SamplePosition - end, n / Channels) * Channels;
-            _ended = true;
+            var n = _decoder.Read(_floats, 0, Math.Min(count - total, _floats.Length));
+            n -= n % Channels;
+            var read = n;
+            // The decoder was not told where the stream's last page says the sound ends, and gives its last block whole:
+            // what lies past that position (the encoder's padding) is dropped here, as the decoder itself would have.
+            if (_packets.EndPosition is { } end && _decoder.SamplePosition > end)
+            {
+                n -= (int)Math.Min(_decoder.SamplePosition - end, n / Channels) * Channels;
+                _ended = true;
+            }
+            FloatSamples.ToInt16(_floats.AsSpan(0, n), samples[total..]);
+            total += n;
+            if (read == 0) break; // the data has ended, or broken off
         }
-        FloatSamples.ToInt16(_floats.AsSpan(0, n), samples);
-        return n;
+        return total;
     }
 
     public void Rewind()
