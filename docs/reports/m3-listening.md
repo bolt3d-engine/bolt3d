@@ -13,8 +13,12 @@ Run from the repository root, in PowerShell. The samples are in the Blitz3D inst
 ```powershell
 dotnet build tools/Bolt.Cli
 $copy = Join-Path $env:TEMP "bolt-listening"
+Remove-Item -Recurse -Force $copy -ErrorAction SilentlyContinue
 Copy-Item -Recurse "Original/Blitz3D/samples" $copy
 ```
+
+The second line removes the copy of an earlier run (and only that folder), so the setup can be run again: without it,
+`Copy-Item` onto an existing folder would put the samples one level deeper, in `$copy/samples`.
 
 Each program starts with the samples' launcher: leave it on "Windowed" and press Return. Escape ends the program. Leave
 out `--mute` (see [`docs/bolt-cli.md`](../bolt-cli.md)); the sound device's own volume applies.

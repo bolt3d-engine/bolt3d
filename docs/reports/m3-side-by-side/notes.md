@@ -19,7 +19,9 @@ pixel. Every row has all three pictures, and every row was looked at. Nothing wa
   clock of 17 ms a frame plus 1 ms each time it is read (a plain frame clock left firepaint3d waiting forever in its
   first frame); the keyboard and mouse read nothing pressed and the mouse at rest at (320,240), `MoveMouse` does nothing;
   `Input` answers `20` in collide and `y` (fog) in xfighter; insectoids gets one hit of space after its first frame (to
-  start a game) and firepaint3d the left button held (so it paints). Each row's note lists its changes.
+  start a game) and firepaint3d the left button held (so it paints). Each row's note lists its changes. (Since the
+  pictures were taken the tool also replaces the joystick commands, which xfighter reads, by functions that report no
+  joystick; the pictures were not taken again.)
 - **Silence.** In each copy every command that plays a sound (`PlaySound`, `PlayMusic`, `PlayCDTrack`, `EmitSound`) is
   replaced by a function of the program that plays nothing and returns 0; sounds are still loaded. A test checks that no
   such command is left in any of the fourteen copies. Only insectoids and castle play sound at all; the scene programs
@@ -27,20 +29,29 @@ pixel. Every row has all three pictures, and every row was looked at. Nothing wa
 
 ## Differences
 
-Apart from lighting smoothness, the half-pixel offset and edge pixels, these differ, the most visible first. All four
-are already described in `docs/blitz-differences.md`; nothing new was found.
+Apart from lighting smoothness, the half-pixel offset and edge pixels, these differ, the most visible first. All five
+are already described in `docs/blitz-differences.md`; nothing new was found. (After the review the pictures of castle,
+xfighter, dragon and insectoids were looked at again, enlarged; their rows below and items 3 and 5 were corrected.)
 
 1. **mak tex_render**: the render-to-texture cube is black on Blitz3D and shows the top view on Bolt. Cause:
    `CopyRect` from the back buffer into a texture made without flag 256 leaves it black on this machine's Blitz3D (a
    driver quirk); Bolt copies.
-2. **mak insaner** (less visibly mak driver, terrain shaded, terrain textured): the terrain's outer edge and far
+2. **mak insaner** (less visibly mak driver, mak xfighter, terrain shaded, terrain textured): the terrain's outer edge and far
    silhouette are straight and coarse on Blitz3D, jagged and full on Bolt. Cause: Blitz3D's terrain level of detail;
    Bolt always draws every cell.
-3. **Far textures** (plane with fog, mirror, mak tron, the side cubes of mak insectoids, slightly plane ground and
-   clouds): Blitz3D shows sharp noise or moire towards the horizon and at grazing angles, Bolt fades them to their
-   average colour. Cause: Bolt always filters with mipmaps (and anisotropic filtering).
+3. **Far textures** (plane with fog, mirror, mak tron, the side cubes of mak insectoids, the floor and walls of mak
+   castle from the middle distance on, the far water of mak xfighter, slightly plane ground and clouds): Blitz3D shows
+   sharp noise, grain or moire towards the horizon and at grazing angles, Bolt fades them to their average colour.
+   Cause: Bolt always filters with mipmaps (and anisotropic filtering).
 4. **mak dragon**: the floor reflection is softer on Bolt, with the same brightness on average. Cause: mirrors are
    drawn at half resolution.
+5. **mak insectoids, the score**: the "0" at the top centre of the game's face is a different shape. The program draws
+   it with `SetFont LoadFont("arial",12,True)`. On Blitz3D it is a closed, symmetric oval with two straight sides, in a
+   dim grey outline one pixel wide. On Bolt (the same in both pictures) it is narrower and brighter, its left side
+   straight and its right side curved, with one grey pixel sticking out to the left at mid-height: at this size it
+   reads like a "D". Cause: TrueType fonts are drawn by Bolt's own rasteriser, without hinting (in
+   `docs/blitz-differences.md` under Text), which shows most at so small a size. Not changed: 2D differences are the
+   owner's to decide.
 
 ## Each row
 
@@ -58,16 +69,16 @@ are already described in `docs/blitz-differences.md`; nothing new was found.
 | skinned .b3d | Same bent strip and straight copy. |
 | cube map | Same reflections on the sphere. |
 | mak anim | Same poses and text. |
-| mak castle | Same frame: player, camera and castle. |
+| mak castle | Same frame: player, camera and castle. The floor and walls from the middle distance on are crisper and noisier on Blitz3D, smoother on Bolt (3). |
 | mak collide | Same: the twenty dudes stand in the same places. |
 | mak createanim | Same. |
-| mak dragon | Same pose and floor; softer reflection on Bolt (4). |
+| mak dragon | Same pose and floor; softer reflection on Bolt (4). The foot nearest the camera was checked for a difference in shading: its average colour is the same within 2 of 255 in all three pictures; Bolt shows slightly more of the skin texture's detail there, Blitz3D is a little smoother. |
 | mak driver | Same car and terrain; far silhouette (2). |
 | mak firepaint3d | Same sparks (same random numbers). |
 | mak insaner | Same track and lighting; terrain edge straight on Blitz3D, jagged on Bolt (2). |
-| mak insectoids | Same game frame; side cubes sharper on Blitz3D at grazing angles (3). |
+| mak insectoids | Same game frame; side cubes sharper on Blitz3D at grazing angles (3). The score "0" at the top centre is a round "0" on Blitz3D and reads like a "D" on Bolt (5). |
 | mak pick | Same spheres and cursor. |
 | mak teapot | Same. |
 | mak tex_render | Differs: black cube on Blitz3D (1). |
 | mak tron | Same; far grid lines kept on Bolt, broken up on Blitz3D (3). |
-| mak xfighter | Same plane, terrain, water, sky and fog. |
+| mak xfighter | Same plane, terrain, water, sky and fog. The far water is grainy on Blitz3D, smooth on Bolt (3); the hills' outlines are slightly coarser on Blitz3D (2). |
