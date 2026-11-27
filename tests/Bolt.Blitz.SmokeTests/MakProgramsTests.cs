@@ -76,6 +76,32 @@ public sealed class MakProgramsTests(MakSamples mak, ITestOutputHelper log) : IC
 
     public static TheoryData<string> Names => new(MakSamples.Names);
 
+    /// <summary>The lit pixels of each program's scene (below the top 80 rows; a pixel is lit when red + green + blue is
+    /// above 60), measured on 2026-11-27 over three runs (the smallest of the three; the programs that move by the clock
+    /// vary by less than 1 %). The test asks for three quarters of it. A program whose scene changes on purpose needs its
+    /// number measured again (the test's output shows it).</summary>
+    static readonly Dictionary<string, int> LitPixels = new()
+    {
+        ["primitives"] = 50_538, ["lights"] = 40_128, ["multicam"] = 39_817, ["multi_tex"] = 30_353,
+        ["detailtex"] = 3_236, ["fakelight"] = 13_238, ["flag"] = 26_369, ["anim"] = 8_798, ["castle"] = 255_942,
+        ["collide"] = 256_000, ["createanim"] = 1_441, ["dragon"] = 244_958, ["driver"] = 238_943,
+        ["firepaint3d"] = 44_505, ["insaner"] = 161_242, ["insectoids"] = 122_228, ["pick"] = 10_668,
+        ["teapot"] = 22_673, ["tex_render"] = 159_599, ["tron"] = 82_757, ["xfighter"] = 255_691,
+    };
+
+    /// <summary>MilliSecs for <c>pick</c>, in place of the host's clock: 16 ms for every frame presented since the
+    /// program's own loop began (the script sets <see cref="Origin"/>). The program fades the picked sphere by
+    /// Sin(MilliSecs()), so with the real clock its picture differs from run to run; with this one it is the same every
+    /// time. The sample file itself is not changed.</summary>
+    public static class FrameClock
+    {
+        /// <summary>The run's state: the present after which the program's own loop draws.</summary>
+        public sealed class Origin { public int Present; }
+
+        [BlitzCommand] public static int MilliSecs(BlitzRuntime runtime) =>
+            (((WindowHost)runtime.Host).Presents - runtime.State<Origin>().Present) * 16;
+    }
+
     [CorpusTheory]
     [MemberData(nameof(Names))]
     public void Sample_runs_unchanged_and_draws_its_scene(string name)
@@ -84,10 +110,12 @@ public sealed class MakProgramsTests(MakSamples mak, ITestOutputHelper log) : IC
         var colours = shot.Pixels.Select(p => p with { A = 255 }).Distinct().Count();
         Assert.True(colours > 64, $"{name}: the picture has only {colours} colours");
         Assert.Equal((640, 480), (shot.Width, shot.Height));
-        // The scene, below the lines of text the programs print at the top: the smallest (createanim's cube, 20 units from
-        // the camera) covers about 1,500 pixels.
+        // The scene, below the lines of text the programs print at the top: at least three quarters of the lit pixels
+        // measured for the program (LitPixels), so a nearly black picture fails for every program.
         var lit = shot.Pixels.Skip(80 * 640).Count(p => p.R + p.G + p.B > 60);
-        Assert.True(lit > 1_000, $"{name}: only {lit} pixels of the scene are lit");
+        log.WriteLine($"{name}: {lit} lit pixels, {colours} colours");
+        var least = LitPixels[name] * 3 / 4;
+        Assert.True(lit >= least, $"{name}: only {lit} pixels of the scene are lit (at least {least} expected)");
         Assert.Null(host.OpenWindowForTests);
         Assert.Equal(!NoEnd.Contains(name), host.EndedByEnd);
     }
@@ -122,13 +150,15 @@ public sealed class MakProgramsTests(MakSamples mak, ITestOutputHelper log) : IC
                 break;
             case "pick":   // point at the green sphere left of the middle (Rnd's fixed seed places it there), away from
                            // the edges that turn the camera: it is picked and fades in and out
-                h.InjectMouseMove(205, 280);
+                PointAtSphere(h);
                 break;
             case "tron":   // steer left: the trail bends
                 h.InjectKey(Left, true);
                 break;
         }
     }
+
+    static void PointAtSphere(WindowHost h) => h.InjectMouseMove(205, 280);
 
     /// <summary>The answer typed to the program's Input question, if it asks one before opening the display.</summary>
     static int[]? Answer(string name) => name switch
@@ -154,6 +184,8 @@ public sealed class MakProgramsTests(MakSamples mak, ITestOutputHelper log) : IC
             {
                 o.WorkingDirectory = Path.GetDirectoryName(path);
                 o.Mute = true;
+                if (name == "pick")
+                    o.Commands.Add(typeof(FrameClock));
             }, h =>
             {
                 watchdog = new Timer(_ => { timedOut = true; h.InjectClose(); }, null, 60_000, Timeout.Infinite);
@@ -170,8 +202,19 @@ public sealed class MakProgramsTests(MakSamples mak, ITestOutputHelper log) : IC
                     {
                         Tap(x, Enter);
                         first = x.Presents + 2;   // start.bb's two Cls:Flip before EndGraphics and Graphics3D
+                        if (name == "pick")
+                            x.RuntimeForTests!.State<FrameClock.Origin>().Present = first;
                     });
                 h.Script.When(() => h.Presents >= first + 1, x => Play(name, x));
+                if (name == "pick")
+                    // Where the real pointer rests over the window Graphics3D opened can reach the program some frames
+                    // later, after the script's move (seen about once in six runs: the mouse back at 320,240, nothing
+                    // picked): the script points again at every frame, so the sphere is picked when the picture is taken.
+                    for (var k = 2; k < Frames; k++)
+                    {
+                        var frame = k;
+                        h.Script.When(() => h.Presents >= first + frame, PointAtSphere);
+                    }
                 h.Script.When(() => h.Presents >= first + Frames, x =>
                 {
                     shot = x.ReadDisplayForTests();
