@@ -39,7 +39,8 @@ internal sealed class GuardedBackend(IAudioBackend inner)
     public bool StartStream(int source, int channels, int sampleRate, ChannelStart start) =>
         Try(() => inner.StartStream(source, channels, sampleRate, start));
 
-    public int StreamSpace(int source) => Try(() => inner.StreamSpace(source), 0);
+    /// <summary>-1 when the backend failed: unlike 0 ("no room now"), nothing more can be queued on the source.</summary>
+    public int StreamSpace(int source) => Try(() => inner.StreamSpace(source), -1);
 
     /// <summary>False when the backend failed to queue the samples.</summary>
     public bool QueueStream(int source, ReadOnlySpan<short> samples)
