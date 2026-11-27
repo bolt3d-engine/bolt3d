@@ -107,12 +107,21 @@ internal sealed partial class WorldRenderer
     /// <paramref name="visible"/> rectangle, after its clear: replacing what is there when the camera clears colour
     /// (the picture was cleared to its clear colour), otherwise blended by alpha, so pixels the reflection left
     /// transparent keep what the viewport held.</summary>
+    /// <remarks>When the picture is only a corner of the target (a smaller camera than the largest), its right and
+    /// bottom edges are taken half a texel in, so linear filtering does not mix in what another camera's reflection
+    /// left beyond them; the left and top edges are the target's own, clamped.</remarks>
     void DrawReflection(Frame frame, CameraEntity cam, Rect picture, Rect visible)
     {
         frame.Viewport = null;
         frame.Scissor = null;
         frame.Blend = cam.ClearColorEnabled ? BlendMode.None : BlendMode.Alpha;
-        frame.DrawTexture(_mirrorTarget!.Texture, picture, visible);
+        var target = _mirrorTarget!;
+        var source = picture with
+        {
+            Width = picture.Width < target.Width ? picture.Width - 0.5f : picture.Width,
+            Height = picture.Height < target.Height ? picture.Height - 0.5f : picture.Height,
+        };
+        frame.DrawTexture(target.Texture, source, visible);
         frame.Flush();   // nothing of the mirror target stays queued after the render
     }
 }

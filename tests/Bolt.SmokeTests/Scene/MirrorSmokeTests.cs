@@ -284,6 +284,27 @@ public sealed class MirrorSmokeTests(GpuFixture fixture)
         }
     });
 
+    /// <summary>A smaller camera after a larger one uses the corner of the shared mirror target: the larger camera's
+    /// reflection (its red clear colour) beyond that corner must not bleed into the smaller one's right and bottom
+    /// edges through linear filtering.</summary>
+    [Fact] public void A_smaller_camera_s_reflection_does_not_bleed_from_the_rest_of_the_target() => GpuThread.Run(() =>
+    {
+        var (w, big, cube, _) = Scene(mirrorScale: 0.5f);
+        using var _w = w;
+        cube.Hidden = true;
+        big.ClearColor = Red;
+        var blue = new Color(0, 0, 255);
+        var small = w.CreateCamera();
+        small.SetViewport(160, 0, 160, 120);
+        small.ClearColor = blue;
+        small.SetPosition(0, 1, -4);
+        var p = Render(w);
+        Assert.Equal((160, 120), (w.Renderer!.MirrorTarget!.Width, w.Renderer.MirrorTarget.Height));
+        for (var y = 0; y < 120; y++) Near(blue, At(p, 319, y), $"right edge at row {y}");
+        for (var x = 160; x < 320; x++) Near(blue, At(p, x, 119), $"bottom edge at column {x}");
+        Near(Red, At(p, 100, 200), "the larger camera");
+    });
+
     /// <summary>The order clear, reflection, scene holds when antialiased: the half-transparent floor is over the
     /// reflection as without antialiasing.</summary>
     [Fact] public void Antialiased_the_reflection_is_still_the_background() => GpuThread.Run(() =>
