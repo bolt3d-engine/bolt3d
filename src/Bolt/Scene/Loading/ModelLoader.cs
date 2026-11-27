@@ -24,6 +24,7 @@ public static class ModelLoader
     {
         ["x"] = new XLoader(),
         ["3ds"] = new Loader3ds(),
+        ["b3d"] = new LoaderB3d(),
     };
 
     /// <summary>Blitz3D's <c>LoadMesh</c>: the file's meshes, each moved by its frame's world transform, merged into
