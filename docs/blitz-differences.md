@@ -155,6 +155,8 @@ Blitz3D's, while every number a program reads back is Blitz3D's, within the last
     is not a number`.
   - `AnimTime` of a sequence of no frames, or after a NaN time or speed: `AnimTime produced NaN: the sequence has 0
     frames, or a time or speed was NaN`.
+  - `MD2AnimTime` after a NaN `UpdateWorld` time or speed: `MD2AnimTime produced NaN: an UpdateWorld elapsed time, or
+    the speed times it, was NaN`.
 
   Animation keeps Blitz3D's NaN results too: a sequence of no frames gives `AnimTime` NaN in loop and ping-pong modes,
   and a NaN speed, transition or `UpdateWorld` time behaves as measured on real Blitz3D (see [Animation](#animation)).
@@ -400,8 +402,8 @@ all of them are in the table under [Messages of Bolt's own](#messages-of-bolts-o
   (`AddMesh m,m`), `Illegal number of texture frames`, `Texture does not exist`, `Brush does not exist`,
   `Collision index out of range`, `EntityType ID must be in the range 0...999`, `Entity is not a camera`,
   `Entity is not a mesh` (mesh commands on a sprite, plane, terrain or mirror), `Entity is not a terrain`,
-  `Entity is not a sprite`, `Illegal number of segments` (`CreatePlane`), `Sound does not exist`,
-  `Listener already created` and `No Listener created`. Blitz3D's release build skips them and crashes, hangs or (for
+  `Entity is not a sprite`, `Entity is not an MD2 Model`, `Illegal number of segments` (`CreatePlane`),
+  `Sound does not exist`, `Listener already created` and `No Listener created`. Blitz3D's release build skips them and crashes, hangs or (for
   the listener checks) plays against a default listener.
 - **Blitz3D's runtime errors** (`Unable to load heightmap image`, `Terrain must be square`, `Illegal terrain size`,
   `Entity has no animation`, `Entity has not animation`) are the same in both programs.
