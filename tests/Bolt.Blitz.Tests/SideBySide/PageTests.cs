@@ -209,6 +209,24 @@ public class PageTests : IDisposable
         Assert.Equal("s", SceneFolders.Summary(scenes.FullName));
     }
 
+    /// <summary>title.txt names the page (its first line, escaped) in the title and the heading; without it the page
+    /// keeps the default title.</summary>
+    [Fact]
+    public void ATitleFileNamesThePage()
+    {
+        var scenes = folder.CreateSubdirectory("titled");
+        Assert.Null(SceneFolders.Title(scenes.FullName));
+        File.WriteAllText(Path.Combine(scenes.FullName, "title.txt"), "Milestone 3 & more\nignored\n");
+        var title = SceneFolders.Title(scenes.FullName);
+        Assert.Equal("Milestone 3 & more", title);
+        SideBySidePage.Write(folder.FullName, [Row("Cube")], title: title);
+        var html = Html();
+        Assert.Contains("<title>Milestone 3 &amp; more</title>", html);
+        Assert.Contains("<h1>Milestone 3 &amp; more</h1>", html);
+        SideBySidePage.Write(folder.FullName, [Row("Cube")]);
+        Assert.Contains($"<h1>{SideBySidePage.DefaultTitle}</h1>", Html());
+    }
+
     [Fact]
     public void ManyScenesWithTheSameNameGetDifferentFiles()
     {

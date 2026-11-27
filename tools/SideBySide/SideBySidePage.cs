@@ -10,11 +10,12 @@ public static class SideBySidePage
     /// <summary>Writes <c>index.html</c> and one PNG file per picture into <paramref name="outputFolder"/> (created when
     /// missing). The page is plain HTML with inline CSS, no scripts, and relative links, so it opens straight from disk.
     /// Throws <see cref="ArgumentException"/> when a picture is not a 24-bit BMP file. A <paramref name="summary"/> (the
-    /// differences the reviewer found, over all rows) is shown above the rows.</summary>
-    public static void Write(string outputFolder, IEnumerable<SceneRow> rows, string? summary = null)
+    /// differences the reviewer found, over all rows) is shown above the rows; <paramref name="title"/> names the page
+    /// (null: <see cref="DefaultTitle"/>).</summary>
+    public static void Write(string outputFolder, IEnumerable<SceneRow> rows, string? summary = null, string? title = null)
     {
         Directory.CreateDirectory(outputFolder);
-        var html = new StringBuilder(Head);
+        var html = new StringBuilder(Head.Replace(DefaultTitle, WebUtility.HtmlEncode(title ?? DefaultTitle)));
         if (!string.IsNullOrWhiteSpace(summary))
             html.Append("<section>\n<h2>Differences found</h2>\n<p class=\"note\">").Append(WebUtility.HtmlEncode(summary.TrimEnd()))
                 .Append("</p>\n</section>\n");
@@ -91,6 +92,8 @@ public static class SideBySidePage
         var text = slug.ToString().Trim('-');
         return text.Length == 0 ? "scene" : text.Length > 40 ? text[..40].TrimEnd('-') : text;
     }
+
+    public const string DefaultTitle = "Blitz3D and Bolt, side by side";
 
     const string Head = """
         <!doctype html>
