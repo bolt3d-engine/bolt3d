@@ -107,13 +107,17 @@ General public additions, each usable from plain C#:
   matrix gives; documented. **(my call)** "Mirrored" is a mark that `MirrorEntity` sets on the entity and that
   `ScaleEntity` on it clears; it is not deduced from the sign of the scale, so a program that already scales a
   camera negatively renders as today.
-- **`PlaceEntity entity, target, x#, y#, z#` (decided)**: places `entity` at the point (x, y, z) given in
-  `target`'s own space. Rotation is left alone; `PointEntity` does the looking.
+- **`MoveEntity entity, x#, y#, z# [, origin]` (decided)**: the existing command gains an optional origin entity.
+  Blitz3D's `MoveEntity` goes to the point (x, y, z) measured from the entity's own position along its own axes;
+  with an origin, the point is measured from the origin entity's position along the origin's axes, in the world.
+  As in Blitz3D's `MoveEntity`, scale is ignored (position and rotation only; unlike `TFormPoint`). Origin 0, or
+  none, is the entity itself: four-argument calls behave exactly as before. The entity's rotation is left alone;
+  `PointEntity` does the looking. No separate placing command exists.
 - **`CameraClipPlane camera, surface`** (0 switches it off): the camera draws nothing on the far side of the surface
   entity's plane (below its local XZ plane). **(my call)** Done per pixel in the shader or by an oblique projection,
   whichever the builder finds exact at the water line; it must not need `gl_ClipDistance`.
 
-Engine API: `Camera.RenderTo(texture, frame)`, `Entity.MirrorOf(source, plane)`, `Entity.PlaceAt(target, point)`,
+Engine API: `Camera.RenderTo(texture, frame)`, `Entity.MirrorOf(source, plane)`, `Entity.Move(offset, origin)`,
 `Camera.ClipPlane`.
 
 ### 3. Texture roles and coordinates
@@ -292,7 +296,7 @@ There is no real Blitz3D to compare with. Instead:
 - **Unchanged programs**: every existing test, baseline picture and live comparison passes untouched, and a test
   asserts that a scene without the new features compiles no new shader program.
 - **Own pictures**: each part gets small scene baselines (as Milestones 2 and 3 have), compared with a tolerance.
-- **Numbers**: `MirrorEntity`, `PlaceEntity`, clip planes, cascade splits and atlas placement are tested as maths.
+- **Numbers**: `MirrorEntity`, `MoveEntity` with an origin, clip planes, cascade splits and atlas placement are tested as maths.
 - **Hostile input**: broken, huge or looping GLSL in `LoadEffect`, absurd map sizes and radii, textures freed while
   attached to an effect or used as a render target, a camera rendering into a texture it is looking at.
 - **The owner's eye**: the island and the short samples are the acceptance test; a report `docs/reports/m5.md`
@@ -302,7 +306,7 @@ There is no real Blitz3D to compare with. Instead:
 
 1. **Foundation**, alone first: section 1, `RenderCamera`, the scene picture, clip planes.
 2. **Four tracks at once**: surfaces (section 3); shadows (section 4); effects (section 5); placement and speed
-   (`MirrorEntity`, `PlaceEntity`, `RenderCubeMap`, section 6).
+   (`MirrorEntity`, the origin of `MoveEntity`, `RenderCubeMap`, section 6).
 3. **Content**: short samples; assets and conversion; the island with its tour, free flight and sound; report and
    documentation.
 
