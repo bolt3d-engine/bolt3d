@@ -171,7 +171,7 @@ public class CollideLoopTests
             return $"expected {expected}, got {actual}";
         bool ok;
         if (float.IsNaN(e)) ok = float.IsNaN(a);
-        else if (loose) ok = MathF.Abs(a - e) <= 1e-4f * MathF.Max(1, MathF.Abs(e));
+        else if (loose || (!ReferenceMaths.Exact && float.IsFinite(e) && float.IsFinite(a))) ok = MathF.Abs(a - e) <= 1e-4f * MathF.Max(1, MathF.Abs(e));   // see ReferenceMaths
         else if (e == 0) ok = a == 0;
         else ok = Sig6(e) == Sig6(a);
         return ok ? null : $"expected {expected}, got {actual}";

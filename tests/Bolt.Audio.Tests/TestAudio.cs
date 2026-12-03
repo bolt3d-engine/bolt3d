@@ -2,6 +2,22 @@ namespace Bolt.Audio.Tests;
 
 internal static class TestAudio
 {
+    /// <summary>Whether someone holds <paramref name="path"/> open: opening it for the test alone fails. On Windows the
+    /// tests also see this by deleting the file, which fails while it is open; Linux and macOS delete an open file
+    /// without complaint, so there only this shows a decoder that kept its file (.NET locks each file it opens).</summary>
+    public static bool HeldOpen(string path)
+    {
+        try
+        {
+            using var alone = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return false;
+        }
+        catch (IOException)
+        {
+            return true;
+        }
+    }
+
     /// <summary>Puts <see cref="AudioDevice.Default"/> on a fresh null backend whose clock moves only when the test
     /// advances it, and returns that backend.</summary>
     public static NullAudioBackend UseNull(int maxSources = NullAudioBackend.DefaultMaxSources)

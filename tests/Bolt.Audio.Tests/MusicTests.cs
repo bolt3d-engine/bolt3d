@@ -171,7 +171,8 @@ public sealed class MusicTests : IDisposable
         var channel = Music.Play(path, loop: true)!;
         channel.Stop();
         AudioDevice.Default.PumpStreams();
-        File.Delete(path); // throws while the decoder still holds the file open
+        Assert.False(TestAudio.HeldOpen(path));
+        File.Delete(path); // throws on Windows while the decoder still holds the file open
     }
 
     [Fact]
@@ -182,6 +183,7 @@ public sealed class MusicTests : IDisposable
         var channel = Music.Play(path, loop: true)!;
         AudioDevice.Default.Dispose();
         Assert.False(channel.IsPlaying);
+        Assert.False(TestAudio.HeldOpen(path));
         File.Delete(path);
         Assert.Null(Music.Play(Tones.Ogg));
         Assert.Equal("the audio device is closed", Music.LastError);

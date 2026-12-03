@@ -216,7 +216,7 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
         var loader = World.Textures;
         flags = loader.Filter(written, flags);
         var name = written.StartsWith(".\\", StringComparison.Ordinal) ? written[2..] : written;
-        var local = name.Replace('\\', System.IO.Path.DirectorySeparatorChar).Replace('/', System.IO.Path.DirectorySeparatorChar);
+        var local = FileNames.FromWindows(name).Replace('\\', System.IO.Path.DirectorySeparatorChar).Replace('/', System.IO.Path.DirectorySeparatorChar);
         var cut = Math.Max(name.LastIndexOf('\\'), name.LastIndexOf('/'));
         var modelFolder = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path)) ?? "";
         if (TryLoad(System.IO.Path.Combine(modelFolder, name[(cut + 1)..]), flags) is { } beside)
@@ -247,6 +247,7 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
 
     WorldTexture? TryLoad(string file, TextureFlags flags)
     {
+        file = FileNames.MatchExistingCase(file);            // model files name textures in any case (they come from Windows)
         if (!_textures.TryGetValue((file, flags), out var kept))
         {
             kept = File.Exists(file) ? Load(file, flags) : null;

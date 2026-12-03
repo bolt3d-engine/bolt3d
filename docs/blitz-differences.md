@@ -135,6 +135,11 @@ Blitz3D's, while every number a program reads back is Blitz3D's, within the last
   that is noise around 0, 1.16147e-005 against 2.03256e-005), `EntityParent` with global coordinates (yaw 61.4036
   against 61.4035), `TurnEntity` global under a parent, and normals after `RotateMesh` (-0.00966874, equal to four
   digits). Bolt does not chase these digits.
+- **Linux and macOS.** Sines, cosines and arctangents come from the system's C library, and ARM64 processors (Apple
+  silicon) have other vector instructions, so 3D values there can differ from Bolt on Windows in the last printed
+  digit too (measured: `EntityYaw` -18.435 on Windows and in Blitz3D, -18.43495 on macOS, printed -18.4349; an angle
+  of -180 printed as 180; after ten collisions in one `UpdateWorld`, a position off by 0.00002). 2D results are the
+  same on every system.
 - **Not a number.** Where Blitz3D's arithmetic gives NaN, Bolt gives NaN too (printed `NaN`), and in debug mode writes
   a warning to the debug log, once per command per run:
   - `EntityX/Y/Z`, `EntityPitch/Yaw/Roll`, `GetMatElement`, `EntityDistance`, `DeltaYaw`, `DeltaPitch`, and the
@@ -198,9 +203,8 @@ quickly, without reading more than the file holds.
 - **Texture names in model files.** As in Blitz3D, a texture is looked for first by its file name alone in the
   model's folder, then by the name as the model wrote it. A name that starts with two slashes or backslashes (a
   network path such as `\\server\share\skin.png`) is looked for only in the model's folder: a model file cannot
-  make Bolt contact another machine. On a file system where case counts (Linux), a texture whose name differs from
-  the file's in case is not found yet (Blitz3D runs only on Windows, where case does not count); known work for
-  those systems.
+  make Bolt contact another machine. On Linux and macOS the name is found in any case and without its drive letter
+  (see [File names on Linux and macOS](#file-names-on-linux-and-macos)).
 - **Surfaces merge as in Blitz3D.** `LoadMesh`, the loaders and `AddMesh` put two brushes into one surface only when
   everything about how they draw is equal: colour, alpha, shininess, blend, effects, and for each texture layer the
   texture, its blend (`TextureBlend`), its coordinate set (`TextureCoords`) and whether it was ever scaled, moved or
@@ -519,6 +523,31 @@ the behaviour follows FMOD 3's documented rules and is judged by ear.
   texture of the graphics card cannot be made: `CreateImage`, `LoadImage` and `LoadAnimImage` give 0.
 - **Locks are hints.** Every pixel command works with or without `LockBuffer`; in Blitz3D the fast commands outside a
   lock read garbage or crash.
+
+## File names on Linux and macOS
+
+Blitz programs are written for Windows: `media\Ship.PNG` for a file called `Media/ship.png`, sometimes a drive
+letter. They run unedited on Linux and macOS. Wherever a program, an `Include` or a model file names a file or a
+directory:
+
+- **Either separator.** `\` and `/` both separate directories, on every system.
+- **Any case.** A name that exists as written is used as written. Otherwise each part of the path is looked for
+  without regard to case, from the left; if two entries differ only in case (possible only off Windows), the one that
+  sorts first by character code wins (capitals before small letters). A part that exists in no case is kept as
+  written, so a new file gets the name the program wrote, inside the directories found.
+- **Drive letters are dropped.** There are no drives: `C:\games\a.png` is `/games/a.png`, and `C:a.png` is `a.png`
+  in the current directory. A network name (`\\server\share\a.png`) is `/server/share/a.png`. `ReadDir ""` lists `/`.
+- **What a program gets back is the system's own form.** `CurrentDir()` ends with `/` there (with `\` on Windows),
+  and `NextFile` gives names in the case they have. A program that adds a name to `CurrentDir()` works; one that
+  searches the result for `\` does not.
+- **Characters Windows refuses.** `WriteFile`, `OpenFile`, `ReadFile`, `CreateDir` and the target of `CopyFile` do
+  nothing (and answer 0) for a name with `* ? " < > |` or a control character, as on Windows, although these systems
+  would take it.
+- **`DeleteFile` keeps Windows' two refusals:** a file the program itself has open, and a read-only file (one the
+  user may not write), are not deleted. A file that another program has open is deleted on these systems and not on
+  Windows.
+- **The program's own main file** is named to `bolt` on the command line in the system's own way; nothing is mapped
+  there.
 
 ## Undocumented but tolerated
 

@@ -17,6 +17,9 @@ public sealed class BlitzFile : BlitzStream, IDisposable
 
     public long Position => file.Position;
 
+    /// <summary>The full path the file was opened by.</summary>
+    internal string FullPath => file.Name;
+
     /// <summary>Always true for a file opened only for writing, as in Blitz3D (its end-of-file test is a failed read).</summary>
     public override bool Eof => !canRead || file.Position >= file.Length;
 
@@ -173,7 +176,7 @@ public static class FileCommands
     static int Open(BlitzRuntime runtime, string name, FileMode mode, FileAccess access)
     {
         FileState.Of(runtime);                               // sets the run's directory up from its options
-        if (name.Length == 0)
+        if (name.Length == 0 || Unwritable(name))
             return 0;
         try
         {
@@ -187,6 +190,22 @@ public static class FileCommands
         {
             return 0;
         }
+    }
+
+    /// <summary>Off Windows: a name Windows would refuse for its characters (<c>a?b</c>), which the file system here would
+    /// take. No file or directory of such a name is opened or made, so a program does the same on every system.</summary>
+    static bool Unwritable(string name) => !OperatingSystem.IsWindows() && BlitzPath.HasCharacterWindowsRefuses(name);
+
+    /// <summary>Off Windows, what Windows refuses and the file system here allows: deleting a file this run has open, or a
+    /// read-only file.</summary>
+    static bool DeleteRefused(BlitzRuntime runtime, string path)
+    {
+        if (OperatingSystem.IsWindows())
+            return false;
+        foreach (var open in runtime.Handles.All<BlitzFile>())
+            if (string.Equals(open.FullPath, path, StringComparison.Ordinal))
+                return true;
+        return System.IO.File.Exists(path) && System.IO.File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly);
     }
 
     [BlitzCommand] public static int OpenFile(BlitzRuntime runtime, string filename) => Open(runtime, filename, FileMode.Open, FileAccess.ReadWrite);
@@ -285,7 +304,7 @@ public static class FileCommands
 
     [BlitzCommand] public static void CreateDir(BlitzRuntime runtime, string dir) => Try(() =>
     {
-        if (dir.Length == 0)
+        if (dir.Length == 0 || Unwritable(dir))
             return;
         var path = Path.TrimEndingDirectorySeparator(BlitzPath.Resolve(runtime, dir));
         var parent = Path.GetDirectoryName(path);
@@ -301,13 +320,16 @@ public static class FileCommands
 
     [BlitzCommand] public static void DeleteFile(BlitzRuntime runtime, string file) => Try(() =>
     {
-        if (file.Length > 0)
-            System.IO.File.Delete(BlitzPath.Resolve(runtime, file));
+        if (file.Length == 0)
+            return;
+        var path = BlitzPath.Resolve(runtime, file);
+        if (!DeleteRefused(runtime, path))
+            System.IO.File.Delete(path);
     });
 
     [BlitzCommand] public static void CopyFile(BlitzRuntime runtime, string file, string to) => Try(() =>
     {
-        if (file.Length > 0 && to.Length > 0)
+        if (file.Length > 0 && to.Length > 0 && !Unwritable(to))
             System.IO.File.Copy(BlitzPath.Resolve(runtime, file), BlitzPath.Resolve(runtime, to), true);
     });
 

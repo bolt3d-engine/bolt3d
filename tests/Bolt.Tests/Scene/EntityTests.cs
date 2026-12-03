@@ -30,7 +30,7 @@ public class EntityTests
         var loose = expected.StartsWith('~');
         var e = float.Parse(loose ? expected[1..] : expected, NumberStyles.Float, CultureInfo.InvariantCulture);
         bool ok;
-        if (loose) ok = MathF.Abs(actual - e) <= 1e-4f * MathF.Max(1, MathF.Abs(e)) || (MathF.Abs(e) == 180 && MathF.Abs(actual) == 180);
+        if (loose || (!ReferenceMaths.Exact && float.IsFinite(e) && float.IsFinite(actual))) ok = MathF.Abs(actual - e) <= 1e-4f * MathF.Max(1, MathF.Abs(e)) || (MathF.Abs(e) == 180 && MathF.Abs(actual) == 180);
         else if (e == 0) ok = actual == 0;
         else ok = Sig6(e) == Sig6(actual);
         return ok ? null : $"{what}: expected {expected}, got {actual:R}";

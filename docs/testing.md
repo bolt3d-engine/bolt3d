@@ -177,6 +177,10 @@ by token.
   allow it for any value and write each one that needed it to the test output); some files also use `~a` (a small
   absolute tolerance, for values near 0) or `~~` (a wider one). Never add a mark to make a new failure pass without
   checking that the difference is of that kind.
+- The exact comparison holds on Windows x64, where the recordings were checked. On Linux and macOS the C library's
+  `sin`, `cos` and `atan2` and ARM64's vector instructions round differently in the last bit, so there the animation,
+  entity and collision-loop comparisons (`AnimationProbe`, `EntityTests`, `CollideLoopTests`) give every recorded
+  number the tolerance of a `~` value (`ReferenceMaths` in `tests/Bolt.Tests`). Windows keeps the exact comparison.
 - `Bolt.Blitz.SmokeTests` run the collision and pick programs again through the Blitz commands
   (`World3DCollisionTests`, `World3DPickTests`; the recordings are linked from `Bolt.Tests`), and with
   `BOLT_ORACLE=1` on real Blitz3D as well. One recorded scene (a freed entity read back) is expected to differ on
