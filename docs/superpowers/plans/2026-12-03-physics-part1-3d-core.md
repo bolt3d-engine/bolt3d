@@ -402,7 +402,7 @@ public void Head_on_bounce_matches_the_textbook(float m1, float u1, float m2, fl
 
 **Files:**
 - Create: `src/Bolt.Blitz/Runtime/Commands/PhysicsCommands.cs`, `tests/Bolt.Blitz.SmokeTests/PhysicsCommandsTests.cs`, `tests/Bolt.Blitz.Tests/Conformance/PhysicsNamesTests.cs`
-- Modify: `src/Bolt.Blitz/Bolt.Blitz.csproj` (reference `Bolt.Physics`), `src/Bolt.Blitz/Runtime/Commands/CollisionCommands.cs` (add `CollisionForce` beside `CollisionTime`), `docs/blitz-differences.md`, and whatever generated reports or count tests list every command (run the whole suite once and update each that fails only because 18 commands were added; `docs/reports/command-coverage.md` is produced by `CommandCoverageReport`)
+- Modify: `src/Bolt.Blitz/Bolt.Blitz.csproj` (reference `Bolt.Physics`), `src/Bolt.Blitz/Runtime/Commands/CollisionCommands.cs` (add `CollisionForce` beside `CollisionTime`), `docs/blitz-differences.md`, and whatever generated reports or count tests list every command (run the whole suite once and update each that fails only because 17 commands were added; `docs/reports/command-coverage.md` is produced by `CommandCoverageReport`)
 
 **Interfaces:**
 - Consumes: everything above. Resolve entities with `Blitz3DState.Of(runtime).Entity(handle)` as `CollisionCommands` does; every command first needs the 3D mode (`World`).
@@ -487,10 +487,13 @@ In `PhysicsNamesTests` (plain `BlitzRun`, no window), beside the existing `A_use
 
 ```csharp
 [Fact] public void A_user_function_shadows_a_physics_command() =>
-    Same?  // not comparable with real Blitz3D (it has no PushEntity): assert Bolt's own output instead
+    // not comparable with real Blitz3D (it has no PushEntity), so Bolt's own output is asserted
     Assert.Equal("10\n", BlitzRun.Output("Print PushEntity(5)\nFunction PushEntity(x)\nReturn x * 2\nEnd Function"));
-[Fact] public void A_variable_may_be_called_as_a_physics_command_is() =>
-    Assert.Equal("3\n", BlitzRun.Output("worldgravity = 3 : Print worldgravity"));
+[Fact] public void A_variable_named_like_a_physics_command_behaves_as_one_named_like_a_Blitz_command()
+{   // First find out what Bolt does today with "cls = 3 : Print cls" (it either prints 3 or fails to compile with
+    // some message) and pin that in its own test. Then assert that "worldgravity = 3 : Print worldgravity" has the
+    // same outcome: the same output, or the same compile error message.
+}
 [Fact] public void A_program_without_physics_commands_does_not_load_the_physics_assemblies()
 {   // run "Print 1" and a Graphics3D + CreateCube + UpdateWorld program in a fresh AssemblyLoadContext or child
     // process (use whichever the suite already uses for isolation; a child `bolt run` via the CLI test helper is fine)
@@ -500,7 +503,7 @@ In `PhysicsNamesTests` (plain `BlitzRun`, no window), beside the existing `A_use
 
 - [ ] **Step 2: Run; expect failures.**
 - [ ] **Step 3: Implement `PhysicsCommands` and `CollisionForce`.** Validate in the command (messages above), then call `PhysicsWorld.For(world)`; convert nothing but the handle and the optional point.
-- [ ] **Step 4: Add to `docs/blitz-differences.md`** a section "Added commands: physics (3D)" listing the 18 names with their one-line meanings from the design, and the sentence "Real Blitz3D has none of these; a program's own function of the same name replaces the command, as for any Blitz3D command."
+- [ ] **Step 4: Add to `docs/blitz-differences.md`** a section "Added commands: physics (3D)" listing the 17 names with their one-line meanings from the design, and the sentence "Real Blitz3D has none of these; a program's own function of the same name replaces the command, as for any Blitz3D command."
 - [ ] **Step 5: Run the whole solution's tests** (`dotnet test Bolt.sln -c Release`); update only reports and counts that changed because commands were added; everything else must pass unchanged.
 - [ ] **Step 6: Commit** `feat(blitz): physics commands for 3D bodies`
 

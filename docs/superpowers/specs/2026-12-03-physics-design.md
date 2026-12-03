@@ -21,7 +21,7 @@ document says, and what a Blitz programmer would expect".
 |---|---|
 | Libraries: BepuPhysics 2.5.0-beta.33 for 3D, Aether.Physics2D 2.2.0 for 2D, both pure C# | decided |
 | 3D commands carry `Entity` (`EntityBody`, `PushEntity`); 2D commands carry `Body` (`CreateBody`, `PushBody`) | decided |
-| A program's own function with the name of a physics command is a compile error, as for any Blitz command | decided |
+| A program's own function with the name of a physics command replaces the command in that program, exactly as for any Blitz3D command (`Rnd`, say) today. Corrected 2026-12-03: the earlier "compile error" choice rested on my wrong statement of what Blitz3D does | decided |
 | No gravity until the program sets it (`WorldGravity`) | decided |
 | Plain typed commands, no string constants; angles in degrees; out-of-range arguments are runtime errors with a clear message | decided |
 | A program that uses no physics command behaves exactly as today | decided |
@@ -134,10 +134,11 @@ in a joint means "the world".
 ### Names
 
 The physics commands are commands like any other. A program's `Function`
-with one of their names stops compilation with Blitz3D's own message for
-that case **(decided)**. A variable or label with such a name is treated
-exactly as Bolt treats one with the name of a Blitz3D command today; the
-plan must find out what that is and write a test for it.
+with one of their names replaces the command in that program, as real
+Blitz3D allows for its own commands and Bolt already does (a conformance
+test pins it for `Rnd`) **(decided)**. So no existing program can break.
+A variable with such a name is treated exactly as Bolt treats one with
+the name of a Blitz3D command today; the plan pins that with a test.
 
 ### 3D: stepping
 
@@ -147,7 +148,8 @@ plan must find out what that is and write a test for it.
 2. if any body exists: sends to physics what the program changed since
    the last update (teleports, moved statics, rescaled shapes, forces);
 3. steps physics by `elapsed / PhysicsRate` seconds, in equal steps of at
-   most 1/60 s;
+   most 1/60 s and at most 10 steps per call (a huge `elapsed` cannot hang
+   the program; nothing happens for 0 or less);
 4. moves each entity with a dynamic body to its body's place;
 5. adds the physics contacts to the entities' collision lists.
 
@@ -167,9 +169,10 @@ k = max(g, 9.81) / 9.81:
 - maximum recovery velocity = 2 k;
 - sleep threshold = 0.01 k²;
 - no bounce for closing speeds under k units per second;
-- substeps: 1 normally; 4 with a 120 Hz contact spring when g is more than
-  100 times the smallest dynamic body's size; 8 with 240 Hz when more than
-  1000 times.
+- substeps: 1 normally; 4 with a 120 Hz contact spring when g is 50 times
+  the smallest dynamic body's size or more; 8 with 240 Hz when 500 times
+  or more (the trial needed 4 at a ratio of 98 and 8 at 981);
+- bodies lose 3% of their speed and spin per second, as in the trials.
 
 `WorldGravity` may be called at any time; the settings are recalculated.
 
@@ -311,14 +314,15 @@ Bolt.Blitz ──> Bolt.Physics ──> Bolt (Scene)
     world body.
   - `World2D/PhysicsWorld2D`: owns the Aether world, the pixel
     conversion, bodies, joints, contacts and the pick.
-- **`src/Bolt` (Scene)**: three small seams, nothing else.
-  - `World.Update` calls an internal stepper, if one is attached, after
-    its entity loop.
-  - `Entity` gets an internal slot for its body and tells it when the
-    entity's transform is set by the program, when it is hidden, shown or
-    freed (`OnFreed` exists already).
-  - `Entity` can receive a collision record from the stepper
-    (`AddCollision` exists; the record gains a force, 0 by default).
+- **`src/Bolt` (Scene)**: small seams, nothing else (the plan found they
+  can be smaller than first thought).
+  - `World` raises an `Updated` event at the end of `Update`; physics
+    steps there. `World.EntityFreeing` exists already.
+  - Physics sees what the program did by comparing each entity's world
+    matrix with the one it last wrote, so `Entity` needs no hooks.
+  - An entity can be marked as driven by physics, which keeps it from
+    being a source in Blitz collisions; the collision record gains a
+    force, 0 by default; a model made by `CreateSphere` is marked so.
 - **`src/Bolt.Blitz`**: two command classes,
   `Runtime/Commands/PhysicsCommands.cs` (3D) and `BodyCommands.cs` (2D),
   marked `[BlitzCommands]` like the others. They only check arguments,
@@ -327,9 +331,8 @@ Bolt.Blitz ──> Bolt.Physics ──> Bolt (Scene)
   The physics worlds are created on the first physics command of a run,
   never before.
 - **Compiler**: unchanged. Commands stay `[BlitzCommand]` methods called
-  through expression trees. How the compiler learns the names of commands
-  that are not in `blitz3d-commands.txt` is for the plan to settle (a
-  second list beside it is the obvious way).
+  through expression trees; every registered command is already merged
+  into the compiler's table, so no list file changes.
 
 One thread, fixed steps and no use of real time make every run of a
 program repeat exactly on one machine, which is what the tests rely on.
@@ -344,8 +347,8 @@ program repeat exactly on one machine, which is what the tests rely on.
   stack; 2D stacks sleep at 32 pixels per unit; the 2D speed cap is what
   the documentation says; teleports, moved statics, hide, show and free.
 - **`tests/Bolt.Blitz.Tests`**: every command through a Blitz program:
-  it exists, its defaults, each runtime error and its message, the
-  compile error for a program function named like a physics command, and
+  it exists, its defaults, each runtime error and its message, that a
+  program function named like a physics command replaces it, and
   that a program without physics commands does not load `Bolt.Physics`.
 - **No oracle**: real Blitz3D has no physics, so nothing is compared with
   it. `docs/blitz-differences.md` gets a section listing the added
@@ -393,9 +396,8 @@ depend on each other.
   step time. Accepted; documented.
 - **Float precision far from the origin**: bodies of 1 unit jitter at
   100000 units. The same limit rendering has. Documented.
-- **Names.** A real program somewhere may define its own `PushEntity` and
-  now fail to compile. Accepted by the owner's decision; the message names
-  the function.
+- **Names.** A program that defines its own `PushEntity` keeps working
+  and simply cannot reach the physics command of that name.
 
 ## Still open (none blocks the build; my call applies unless corrected)
 
