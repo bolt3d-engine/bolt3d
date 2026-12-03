@@ -75,7 +75,7 @@ documentation; a name followed by `( )` returns a value.
 | `EntityVelocityX( entity )`, `...Y`, `...Z` | Reads the velocity. | C |
 | `EntitySpin entity, pitch#, yaw#, roll#` | Sets the turning speed, degrees per second. | N |
 | `EntityFriction entity, friction#` | 0 = ice, 1 = rubber. Default 0.5. | C |
-| `EntityBounce entity, bounce#` | 0 = none, 1 = keeps bouncing. Default 0. Approximate: see "Bounce" below. | C |
+| `EntityBounce entity, bounce#` | 0 = none, 1 = keeps bouncing. Default 0. See "Bounce" below. | C |
 | `EntityAsleep( entity )` | True when the body has come to rest and is not being simulated. | N |
 | `WakeEntity entity` | Wakes a sleeping body. | N |
 | `CollisionForce#( entity, index )` | How hard collision `index` hit (for sounds and damage). | C |
@@ -120,17 +120,32 @@ from the side the triangles face, as they are drawn); a 512 x 512 terrain
 is 524288 triangles and takes about 0.5 s to prepare (0.05 s on many
 threads); `ModifyTerrain` afterwards means preparing it again.
 
-### Bounce (from the follow-up trial)
+### Bounce (from the follow-up trials)
 
 Bepu has no bounce number, and with the settings that keep stacks stable
 nothing bounces whatever its contact spring is told. Making the spring
 bounce needs 8 or more substeps, lets bodies sink 7 to 30% into the
 ground, and still gives less than asked. So `EntityBounce` cannot be a
-setting passed to Bepu. It can be done by the wrapper: after the step, a
-body that hit something gets back the asked fraction of its speed along
-the contact's normal. A crude version of that gave 0.39 to 0.53 for an
-asked 0.5 with contacts as stiff as before. So the command can keep its
-simple form, with the promise "about that much" rather than "exactly".
+setting passed to Bepu. It can be done by the wrapper, and the third
+trial built it (about 100 lines): Bepu reports each contact before it
+solves; after the step, a pair the solver has just stopped gets one
+impulse along the contact's normal, shared by mass and inertia, so that
+it separates at bounce times the speed it closed at. Results:
+
+- Between two moving bodies with no gravity it is exact: speeds,
+  momentum and energy match the textbook in 21 cases, masses 1 : 1 to
+  1 : 1000, spheres and boxes, sizes 1 and 100.
+- Off-centre hits spin the struck body and add no energy. A ball thrown
+  at the ground at an angle keeps its speed along the ground.
+- Dropped under gravity it reads slightly low (0.47 for an asked 0.5 from
+  2 units, 0.50 from 50 units).
+- Stacks and heaps of bouncy bodies still come to rest and sleep; no
+  measurable cost; contacts stay as stiff as without bounce.
+
+So `EntityBounce` keeps its simple form and can promise the asked value
+between bodies, "very nearly" under gravity. A pair takes the larger of
+its two bodies' values (my call, as Box2D does). Arrivals slower than
+gravity / 9.81 units per second do not bounce, so that things settle.
 
 ### Hulls and joints (from the follow-up trial)
 
@@ -385,11 +400,11 @@ vehicles.
    `Collisions`-driven character is stopped by bodies but cannot push them.
    Is that enough for a first version, or is a character body needed from
    the start?
-8. **Bounce in 3D.** Tested: Bepu's own contact spring cannot give a usable
-   bounce, so the wrapper must add it itself after each step.
-   `EntityBounce 0.5` would then be "about half" (the crude test gave 0.39
-   to 0.53). Is an approximate bounce acceptable for a first version, or
-   should `EntityBounce` wait?
+8. **Bounce in 3D.** Tested three ways. Bepu's own contact spring cannot
+   give a usable bounce; a bounce written in the wrapper from Bepu's
+   contact data is exact between moving bodies and 0.47 for an asked 0.5
+   when dropped under gravity. Is it acceptable that bounce is wrapper
+   code (about 100 lines to own and test) rather than the library's?
 9. **Terrain.** Bepu has no height-map shape, so a terrain body is a
    triangle mesh at the terrain's full grid. Fine for 512 x 512; is a
    larger terrain a real case for you?
@@ -412,4 +427,6 @@ vehicles.
 The follow-up trial (bounce, hulls, a hinge with limits) is done and
 does not change this. Hulls and the hinge keep their simple commands as
 proposed. Bounce is Bepu's one real gap: it has to be written in the
-wrapper, and bounce between two moving bodies is still untested.
+wrapper. The third trial did that and it works, between moving bodies
+too; what remains untested is several bodies touching at once and
+stepping on more than one thread.

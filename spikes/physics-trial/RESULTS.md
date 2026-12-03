@@ -118,9 +118,47 @@ Run with `dotnet run -c Release -- followup`; raw tables at the end of this file
 7. The swinging bar never slept in 20 s: with 3% damping per second a pendulum swings for minutes. That is physics,
    not a fault, but it means jointed things keep costing step time.
 
+### Third trial (Bepu): bounce from real contact data, between moving bodies
+
+Run with `dotnet run -c Release -- bounce`; the code is `BepuBounce.cs`, raw tables at the end of this file.
+
+How it works (about 100 lines of wrapper code, class `BounceWorld`): Bepu calls the wrapper for every pair of
+bodies with contacts, before it solves. For a pair with a bounce that is closing, the wrapper notes the contact's
+normal, the contact point (as an offset from each body) and the closing speed there, keeping the highest speed seen
+while the pair closes. After the step, a pair that was about to touch and that the solver has stopped gets one
+impulse along the normal at the contact point, shared between the two bodies by mass and inertia, sized so that they
+separate at bounce x that closing speed. The bounce of a pair is the larger of the two bodies' values. Contacts
+stay as stiff as without bounce; no substeps, no change to the contact spring.
+
+1. **Between two moving bodies it is exact.** 21 head-on cases with no gravity (equal and unequal masses up to
+   1 : 1000, one body at rest, both moving the same way, closing speeds from 2 to 1000, spheres, boxes, sphere against
+   box, size 1 and 100, bounce 0.25 to 1): the speeds afterwards equal the textbook values to two decimals, the
+   measured bounce equals the asked one, momentum kept is 100.0%, energy kept equals the expected fraction.
+   Boxes meeting face to face pick up at most 2 degrees per second of spin.
+2. **Off-centre hits turn the struck body and add no energy.** A sphere striking a free box above its middle:
+   separating speed at the struck point is 0.51, 0.91 and 1.01 of the closing speed for asked 0.5, 0.9 and 1; the
+   box spins; total energy afterwards is at most 100.6% of the start (at bounce 1; less than 100% otherwise).
+3. **A throw at an angle keeps its speed along the ground.** A sphere at 45 degrees onto static ground: speed up
+   afterwards is exactly bounce x speed down; with no friction the speed along the ground is unchanged and there is
+   no spin; with friction it picks up spin and slows to 5/7, as a real ball does.
+4. **Under gravity it reads a little low.** Dropped on static ground from 2 units: 0.22, 0.47, 0.71, 0.85 for asked
+   0.25, 0.5, 0.75, 0.9, and 0.95 for asked 1. The loss is the last step's gravity and shrinks with the drop:
+   0.50 from 50 units, 0.43 from half a unit. Better than the crude version (0.39 for asked 0.5) and the same at
+   size 100. On a loose heavy slab instead of static ground: 0.44 and 0.81 for asked 0.5 and 0.9.
+5. **Slow arrivals do not bounce, on purpose.** Below a closing speed of gravity / 9.81 units per second nothing is
+   added, so things come to rest. Two spheres meeting at 0.4 each simply stop.
+6. **Bouncy things still rest.** A stack of 10 boxes with bounce 0.9 stands and sleeps after 1.3 s, exactly as with
+   bounce 0. A heap of 60 balls with bounce 0.5, 0.9 or 1 stays between its walls, never rises above where it
+   started, never has more energy than at the start, and all balls are asleep after 7 to 18 s.
+7. **Cost is not measurable** in these scenes: the stack steps in 21 to 22 µs with and without it.
+
+Limits of what was built: one thread only (the notes go into one shared list; a real one needs a list per worker
+thread); the bounce is given one step after the touch; several bodies touching at once (a row of balls struck at one
+end) was not tried.
+
 ### Not tried
 
-- Bounce between two moving bodies (only body against static ground), and a wrapper bounce built on real contact data.
+- Bounce with several bodies touching at once, and on more than one thread.
 - Ball, fixed and spring joints; chains of joints; compounds; more than 60 bodies; more than one thread for stepping.
 - BepuPhysics 2.4.0 (not needed).
 
@@ -514,4 +552,100 @@ One-sided check: the same shot fired from underneath, continuous mode: passed th
 | 100 | 981 | -30..45 | 90 | 1 | 1 | -11.9..12.2 | 0.0 | 2.2 | 0.3059 (0.08%) | 0.03 | never | 8.9 |
 | 100 | 981 | -30..45 | 1440 | 1 | 1 | -30.2..45.9 | 0.9 | 14.5 | 5.0843 (1.27%) | 0.03 | never | 9.1 |
 | 100 | 9.81 | -30..45 | 90 | 1 | 1 | -30.0..45.1 | 0.1 | -13.8 | 0.3052 (0.08%) | 0.03 | never | 9.0 |
+
+### Third trial: bounce from real contact data, between moving bodies (Bepu, wrapper code)
+
+### Drop on static ground, as in the follow-up trial (gravity 9.81 unless the size is 100)
+
+| body | size | gravity | drop height | asked bounce | speed kept, 1st bounce | speed kept, 2nd bounce | bounces | deepest in the ground (% of size) | asleep after |
+|---|---|---|---|---|---|---|---|---|---|
+| sphere | 1 | 9.81 | 2 | 0.25 | 0.22 | 0.00 | 1 | 0.56% | 1.5 s |
+| sphere | 1 | 9.81 | 2 | 0.5 | 0.47 | 0.42 | 3 | 0.56% | 2.2 s |
+| sphere | 1 | 9.81 | 2 | 0.75 | 0.71 | 0.70 | 5 | 0.56% | 3.8 s |
+| sphere | 1 | 9.81 | 2 | 0.9 | 0.85 | 0.85 | 9 | 0.56% | 6.8 s |
+| sphere | 1 | 9.81 | 2 | 1 | 0.95 | 0.95 | 20 | 0.57% | 15.9 s |
+| sphere | 1 | 9.81 | 0.5 | 0.5 | 0.43 | 0.34 | 2 | 0.26% | 1.3 s |
+| sphere | 1 | 9.81 | 10 | 0.5 | 0.49 | 0.47 | 4 | 1.13% | 4.6 s |
+| sphere | 1 | 9.81 | 50 | 0.5 | 0.50 | 0.49 | 5 | 2.85% | 9.8 s |
+| sphere | 100 | 981 | 200 | 0.5 | 0.47 | 0.42 | 3 | 0.56% | 2.2 s |
+| sphere | 100 | 9.81 | 200 | 0.5 | 0.50 | 0.49 | 4 | 0.05% | 19.3 s |
+| sphere | 1 | 98.1 | 2 | 0.5 | 0.39 | 0.00 | 1 | 1.69% | 0.9 s |
+| box | 1 | 9.81 | 2 | 0.5 | 0.47 | 0.43 | 3 | 0.51% | 2.2 s |
+| box | 100 | 981 | 200 | 0.5 | 0.47 | 0.43 | 3 | 0.51% | 2.2 s |
+
+### Two moving bodies meeting head-on, no gravity (expected: separating speed = bounce x closing speed, momentum and no more than the starting energy kept)
+
+| bodies | size | mass 1, speed 1 | mass 2, speed 2 | bounce 1, 2 | speeds after | speeds expected | bounce measured | momentum kept | energy kept (expected) | spin picked up, deg/s |
+|---|---|---|---|---|---|---|---|---|---|---|
+| spheres | 1 | 1, 5 | 1, -5 | 0, 0 | -0.15, 0.15 | 0.00, 0.00 | 0.03 | 100.0% | 0.1% (0.0%) | 0.0 |
+| spheres | 1 | 1, 5 | 1, -5 | 0.25, 0.25 | -1.25, 1.25 | -1.25, 1.25 | 0.25 | 100.0% | 6.3% (6.3%) | 0.0 |
+| spheres | 1 | 1, 5 | 1, -5 | 0.5, 0.5 | -2.50, 2.50 | -2.50, 2.50 | 0.50 | 100.0% | 25.0% (25.0%) | 0.0 |
+| spheres | 1 | 1, 5 | 1, -5 | 0.75, 0.75 | -3.75, 3.75 | -3.75, 3.75 | 0.75 | 100.0% | 56.3% (56.3%) | 0.0 |
+| spheres | 1 | 1, 5 | 1, -5 | 0.9, 0.9 | -4.50, 4.50 | -4.50, 4.50 | 0.90 | 100.0% | 81.0% (81.0%) | 0.0 |
+| spheres | 1 | 1, 5 | 1, -5 | 1, 1 | -5.00, 5.00 | -5.00, 5.00 | 1.00 | 100.0% | 100.0% (100.0%) | 0.0 |
+| spheres | 1 | 1, 5 | 1, 0 | 0.5, 0.5 | 1.25, 3.75 | 1.25, 3.75 | 0.50 | 100.0% | 62.5% (62.5%) | 0.0 |
+| spheres | 1 | 1, 5 | 10, 0 | 0.5, 0.5 | -1.82, 0.68 | -1.82, 0.68 | 0.50 | 100.0% | 31.8% (31.8%) | 0.0 |
+| spheres | 1 | 10, 5 | 1, 0 | 0.5, 0.5 | 4.32, 6.82 | 4.32, 6.82 | 0.50 | 100.0% | 93.2% (93.2%) | 0.0 |
+| spheres | 1 | 1, 5 | 1000, -1 | 0.9, 0.9 | -6.39, -0.99 | -6.39, -0.99 | 0.90 | 100.0% | 99.3% (99.3%) | 0.0 |
+| spheres | 1 | 1, 8 | 1, 3 | 0.5, 0.5 | 4.25, 6.75 | 4.25, 6.75 | 0.50 | 100.0% | 87.2% (87.2%) | 0.0 |
+| spheres | 1 | 1, 5 | 1, -5 | 0.8, 0 | -4.00, 4.00 | -4.00, 4.00 | 0.80 | 100.0% | 64.0% (64.0%) | 0.0 |
+| spheres | 1 | 1, 1 | 1, -1 | 0.5, 0.5 | -0.50, 0.50 | -0.50, 0.50 | 0.50 | 100.0% | 25.0% (25.0%) | 0.0 |
+| spheres | 1 | 1, 0.4 | 1, -0.4 | 0.5, 0.5 | -0.01, 0.01 | -0.20, 0.20 | 0.03 | 100.0% | 0.1% (25.0%) | 0.0 |
+| spheres | 1 | 1, 50 | 1, -50 | 0.5, 0.5 | -25.00, 25.00 | -25.00, 25.00 | 0.50 | 100.0% | 25.0% (25.0%) | 0.0 |
+| spheres | 1 | 1, 300 | 1, -300 | 0.5, 0.5 | -150.00, 150.00 | -150.00, 150.00 | 0.50 | 100.0% | 25.0% (25.0%) | 0.0 |
+| spheres | 100 | 1, 500 | 1, -500 | 0.5, 0.5 | -250.00, 250.00 | -250.00, 250.00 | 0.50 | 100.0% | 25.0% (25.0%) | 0.0 |
+| boxes | 1 | 1, 5 | 1, -5 | 0.5, 0.5 | -2.50, 2.50 | -2.50, 2.50 | 0.50 | 100.0% | 25.0% (25.0%) | 2.0 |
+| boxes | 1 | 1, 5 | 10, 0 | 0.9, 0.9 | -3.64, 0.86 | -3.64, 0.86 | 0.90 | 100.0% | 82.7% (82.7%) | 1.5 |
+| boxes | 100 | 1, 500 | 1, -500 | 0.5, 0.5 | -250.00, 250.00 | -250.00, 250.00 | 0.50 | 100.0% | 25.0% (25.0%) | 1.5 |
+| sphere and box | 1 | 1, 5 | 4, -2 | 0.5, 0.5 | -3.40, 0.10 | -3.40, 0.10 | 0.50 | 100.0% | 28.3% (28.3%) | 0.0 |
+
+### A sphere strikes a free box off its centre (box 1 x 3 x 1, struck 1.2 above its middle), no gravity
+
+| size | speed | bounce | friction | energy kept | box spin after, deg/s | ball spin after, deg/s | separating / closing speed at the struck point, right after the hit |
+|---|---|---|---|---|---|---|---|
+| 1 | 5 | 0 | 0 | 57.7% | 93.7 | 0.0 | 0.04 |
+| 1 | 5 | 0.5 | 0 | 60.7% | 71.6 | 0.0 | 0.51 |
+| 1 | 5 | 0.9 | 0 | 83.8% | 142.0 | 0.0 | 0.91 |
+| 1 | 5 | 1 | 0 | 100.6% | 174.6 | 0.0 | 1.01 |
+| 1 | 5 | 0.5 | 1 | 59.4% | 56.2 | 70.6 | 0.51 |
+| 1 | 5 | 1 | 1 | 99.9% | 172.5 | 51.8 | 1.02 |
+| 1 | 50 | 0.9 | 1 | 74.1% | 1242.5 | 1861.8 | 0.97 |
+| 100 | 500 | 0.9 | 1 | 91.8% | 163.8 | 50.1 | 0.91 |
+
+### A sphere thrown at static ground at 45 degrees (5 along, 5 down), no gravity
+
+| bounce | friction | speed along the ground after | speed up after | expected up | spin after, deg/s |
+|---|---|---|---|---|---|
+| 0 | 0 | 5.00 | 0.15 | 0.00 | 0.0 |
+| 0.5 | 0 | 5.00 | 2.50 | 2.50 | 0.0 |
+| 0.9 | 0 | 5.00 | 4.50 | 4.50 | 0.0 |
+| 0.5 | 0.3 | 3.57 | 2.50 | 2.50 | 410.7 |
+| 0.5 | 1 | 3.57 | 2.50 | 2.50 | 410.7 |
+| 0.9 | 1 | 3.57 | 4.50 | 4.50 | 410.7 |
+
+### A ball dropped 2 on a loose heavy slab (mass 20, bounce 0) lying on the ground, gravity 9.81
+
+| asked bounce (ball) | speed kept, 1st bounce | speed kept, 2nd bounce | bounces | deepest in the slab | asleep after |
+|---|---|---|---|---|---|
+| 0.5 | 0.44 | 0.39 | 2 | 0.68% | 2.0 s |
+| 0.9 | 0.81 | 0.80 | 7 | 0.68% | 5.4 s |
+
+### Do bouncy things still rest, and what does it cost? (stack of 10 boxes; heap of 60 balls, 30 s)
+
+| scene | size | gravity | bounce | wrapper bounce | stays up / all inside | asleep after | highest point reached / start | peak energy / start | bounces applied | µs/step |
+|---|---|---|---|---|---|---|---|---|---|---|
+| stack of 10 boxes | 1 | 9.81 | 0 | off | yes | 1.3 s | - | - | 0 | 33.0 |
+| stack of 10 boxes | 1 | 9.81 | 0.5 | on | yes | 1.3 s | - | - | 0 | 21.8 |
+| stack of 10 boxes | 1 | 9.81 | 0.9 | on | yes | 1.3 s | - | - | 0 | 21.7 |
+| stack of 10 boxes | 100 | 981 | 0 | off | yes | 1.3 s | - | - | 0 | 20.9 |
+| stack of 10 boxes | 100 | 981 | 0.5 | on | yes | 1.3 s | - | - | 0 | 21.3 |
+| stack of 10 boxes | 100 | 981 | 0.9 | on | yes | 1.3 s | - | - | 0 | 21.2 |
+| heap of 60 balls | 1 | 9.81 | 0 | off | yes | 13.7 s | 1.00 | 1.000 | 0 | 104.4 |
+| heap of 60 balls | 1 | 9.81 | 0.5 | on | yes | 12.5 s | 1.00 | 1.000 | 411 | 110.1 |
+| heap of 60 balls | 1 | 9.81 | 0.9 | on | yes | 15.9 s | 1.00 | 1.000 | 798 | 81.6 |
+| heap of 60 balls | 1 | 9.81 | 1 | on | yes | 17.5 s | 1.00 | 1.000 | 1170 | 51.1 |
+| heap of 60 balls | 100 | 981 | 0 | off | yes | 6.2 s | 1.00 | 1.000 | 0 | 25.9 |
+| heap of 60 balls | 100 | 981 | 0.5 | on | yes | 7.3 s | 1.00 | 1.000 | 418 | 33.8 |
+| heap of 60 balls | 100 | 981 | 0.9 | on | yes | 8.0 s | 1.00 | 1.000 | 754 | 28.8 |
+| heap of 60 balls | 100 | 981 | 1 | on | yes | 9.0 s | 1.00 | 1.000 | 1133 | 23.2 |
 
