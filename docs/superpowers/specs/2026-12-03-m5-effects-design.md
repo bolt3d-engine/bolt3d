@@ -94,13 +94,19 @@ General public additions, each usable from plain C#:
   of `RenderWorld` and of the display; the texture keeps its size and gets a depth buffer of its own for the duration.
   Any texture made by `CreateTexture` or loaded can be the target. The camera's viewport is taken relative to the
   texture's size. A surface that shows the target texture is skipped in that render (as cube-map rendering does now).
+  **(my calls)** It works on a hidden camera, which is the way to keep a helper camera out of `RenderWorld`
+  (`HideEntity`); the camera's own effects run; surfaces using `SceneTexture` are drawn; `CreateMirror` mirrors are
+  not (as in cube-map renders). Drawing a program has done into the texture's buffer is uploaded first, and the
+  buffer's own copy of the pixels is refreshed from the result when the program next reads or draws into it.
 - **`RenderCubeMap texture, entity`**: the command for the existing `World.RenderCubeMap`, six faces seen from the
   entity's position. (Promised for this milestone in the Milestone 3 design.)
 - **`MirrorEntity entity, source, surface` (decided)**: places `entity` where the reflection of `source` in the
   plane of `surface` is. The plane is the surface entity's local XZ plane through its origin, as for `CreateMirror`
   and `CreatePlane`. The resulting transform is a true mirror image; a camera with a mirrored transform renders with
   reversed culling, as the existing mirrors do. Angles read back from a mirrored entity are whatever the mirrored
-  matrix gives; documented.
+  matrix gives; documented. **(my call)** "Mirrored" is a mark that `MirrorEntity` sets on the entity and that
+  `ScaleEntity` on it clears; it is not deduced from the sign of the scale, so a program that already scales a
+  camera negatively renders as today.
 - **`AlignEntity entity, target, x#, y#, z#` (decided in shape)**: places `entity` at the point (x, y, z) given in
   `target`'s own space. Rotation is left alone; `PointEntity` does the looking.
 - **`CameraClipPlane camera, surface`** (0 switches it off): the camera draws nothing on the far side of the surface
@@ -129,7 +135,9 @@ A texture layer can do more than add colour. **`TextureRole texture, role`**:
   the strength when seen face-on and how fast it rises; `facing` 1 gives a plain mirror.
 - **`TextureCoords`** gains two sources beside the two UV sets: **2 = screen position** (the layer lines up with
   what is on screen; used for reflections and the scene behind) and **3 = world position seen from above** (X and Z,
-  scaled and moved by the texture's scale and position; used for caustics and cloud shadows).
+  scaled and moved by the texture's scale and position; used for caustics and cloud shadows). The texture's scale,
+  position and rotation apply to both new sources as they do to UV sets. Today only the values 0 and 1 are
+  documented; the name-clash task also searches the bundled programs for calls with other values.
 - **`SceneTexture()`** returns a texture that always holds the picture behind the surface being drawn. Surfaces that
   use it are drawn after everything else in their camera pass, far to near, from one copy of the picture taken at
   that point; they do not see each other. Where the display cannot be copied cheaply the builder may use the scene
@@ -160,8 +168,12 @@ Engine API: `TextureData.Role`, `.Distortion`, `.Fresnel`, a coordinate-source v
   per pixel while any shadow-casting light reaches it. Turning shadows on therefore also smooths the lighting of the
   receivers; documented.
 - **Budget (my call)**: one atlas of fixed size. Lights are served nearest to the camera first; a light that does
-  not fit draws without shadows and warns once in debug mode. Shadow maps are rendered inside `RenderWorld`, once per
-  frame, and reused by every camera, `RenderCamera` call and cube-map render of that frame.
+  not fit draws without shadows and warns once in debug mode. Shadow maps are made on demand by whatever is
+  rendering (`RenderWorld`, `RenderCamera`, `RenderCubeMap`) and fitted to the camera being drawn, so a reflection
+  rendered before `RenderWorld` has correct shadows on the first frame and split-screen cameras each get their own
+  cascades. Maps that do not depend on the camera (spot and point lights) are reused until the next `RenderWorld`
+  begins.
+- **What receives (my call)**: meshes, models, terrain and planes. Sprites do not.
 
 Engine API: `Light.CastsShadows`, `.ShadowMapSize`, `.ShadowSoftness`, `.ShadowRange`, `Entity.CastsShadows`,
 `.ReceivesShadows`.
@@ -170,7 +182,8 @@ Engine API: `Light.CastsShadows`, `.ShadowMapSize`, `.ShadowSoftness`, `.ShadowR
 
 - An effect is an object. **`AddCameraEffect camera, effect`** attaches it; effects run in the order attached, after
   that camera's part of `RenderWorld`, inside the camera's viewport. **`RemoveCameraEffect`**, **`FreeEffect`**,
-  **`EffectEnable effect, on`**.
+  **`EffectEnable effect, on`**. One effect may be attached to several cameras; freeing an effect detaches it
+  everywhere. **(my call)**
 - A camera with at least one enabled effect renders into a scene picture (8-bit colour plus a depth texture) seeded
   from the display, so cameras that do not clear keep what was there; the result is written back to the display. A
   camera without effects draws straight to the display as today. With `AntiAlias` on, the picture is resolved first.
@@ -214,7 +227,8 @@ One Blitz program, `samples/blitz/island`, with a camera tour that can be stoppe
 
 1. **Cave**: dark water, flickering torches casting shadows, a glowing pile of gold with the Bolt logo.
 2. **Bottle**: the cave seen through a half-empty rum bottle on a barrel; wet, dripping stones.
-3. **Exit**: the bright opening, with glow and a brightness change as the eye adapts.
+3. **Exit**: the bright opening, with glow and a brightness change as the eye adapts. The program animates the
+   glow and the colour filter along the tour; nothing in the engine measures brightness.
 4. **Palm forest**: flight downhill along the brook from the cave; weeds, trees, sun shadows, god rays.
 5. **Shallows**: a broken wooden boat seen through the water.
 6. **Dive**: caustics on the sand, weeds, stones, bubbles; fog, tint and wobble.
@@ -238,6 +252,8 @@ the documentation example and as the pictures the tests guard.
 
 ### 8. Blitz layer and documentation
 
+- **`WorldLighting mode`** (0 per vertex, 1 per pixel): the switch from inside a program that the Milestone 2
+  design promised for this milestone; the command-line option stays.
 - Thin commands for everything above, with the usual checks (`Entity does not exist`, `Texture does not exist`, a
   new `Effect does not exist`) and clear runtime errors for out-of-range values.
 - `docs/blitz-differences.md` gains a section "Commands Blitz3D does not have", the differences named above, and
