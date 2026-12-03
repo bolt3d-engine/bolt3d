@@ -209,9 +209,8 @@ public sealed class RenderTarget : GraphicsResource
     /// sees V = 0 at its bottom row. A texture that is not RGBA8 throws <see cref="ArgumentException"/>.
     /// </summary>
     /// <remarks>
-    /// A texture that is not bottom-up yet has its rows turned over on the GPU here. Drawing of that texture already
-    /// batched by a frame still running is sent as it was batched and would show upside down: create the target before
-    /// drawing the texture in a frame, or call <see cref="Frame.Flush"/> first.
+    /// A texture that is not bottom-up yet has its rows turned over on the GPU here; drawing batched by any open frame is
+    /// sent first, so drawing of the texture queued before this call still shows it upright.
     /// </remarks>
     public static RenderTarget CreateOver(Texture texture, RenderTargetDepth depth)
     {
@@ -224,9 +223,10 @@ public sealed class RenderTarget : GraphicsResource
         if (!Enum.IsDefined(depth))
             throw new ArgumentOutOfRangeException(nameof(depth), depth, "Not a render target depth.");
         var device = GraphicsDevice.Require();
-        texture.DrawingFrame?.FlushPending();   // drawing into its present target goes in before the rows turn over
         if (!device.IsTextureBottomUp(colorHandle))
         {
+            // Batched quads of this texture had their V set for top-down; send them (and drawing into it) first.
+            Frame.FlushAllOpen();
             device.MakeTextureBottomUp(colorHandle);
             texture.MarkPixelsChanged();
         }

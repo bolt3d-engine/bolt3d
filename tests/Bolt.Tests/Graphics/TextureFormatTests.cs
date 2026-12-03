@@ -210,6 +210,43 @@ public class TextureFormatTests : IDisposable
     }
 
     [Fact]
+    public void CreateOver_sends_drawing_of_the_texture_batched_before_it_flips_the_texture()
+    {
+        using var t = Texture.Create(2, 2, [Color.Red, Color.Green, Color.Blue, Color.White]);
+        f.DrawTexture(t, System.Numerics.Vector2.Zero);   // V set for a top-down texture, still batched
+        _fake.Calls.Clear();
+        using var rt = RenderTarget.CreateOver(t, RenderTargetDepth.None);
+        int draw = _fake.Calls.FindIndex(c => c.StartsWith("Draw "));
+        int flip = _fake.Calls.FindIndex(c => c.StartsWith("MakeTextureBottomUp"));
+        Assert.InRange(draw, 0, flip - 1);
+    }
+
+    [Fact]
+    public void CreateOver_flushes_every_open_frame()
+    {
+        using var other = new TestFrame(_fake, begin: false);
+        using var t = Texture.Create(2, 2);
+        other.Frame.Begin(50, 50, null);
+        other.Frame.DrawTexture(t, System.Numerics.Vector2.Zero);
+        f.DrawTexture(t, System.Numerics.Vector2.Zero);
+        _fake.Calls.Clear();
+        using var rt = RenderTarget.CreateOver(t, RenderTargetDepth.None);
+        int flip = _fake.Calls.FindIndex(c => c.StartsWith("MakeTextureBottomUp"));
+        Assert.Equal(2, _fake.Calls.Take(flip).Count(c => c.StartsWith("Draw ")));
+    }
+
+    [Fact]
+    public void An_ended_frame_is_not_flushed_again()
+    {
+        var other = new TestFrame(_fake);
+        other.Dispose();
+        using var t = Texture.Create(2, 2);
+        _fake.Calls.Clear();
+        using var rt = RenderTarget.CreateOver(t, RenderTargetDepth.None);   // must not touch the ended frame
+        Assert.DoesNotContain(_fake.Calls, c => c.StartsWith("Draw "));
+    }
+
+    [Fact]
     public void CreateOver_a_render_targets_texture_does_not_flip_it_again()
     {
         using var first = RenderTarget.Create(4, 4);

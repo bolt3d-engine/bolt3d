@@ -97,6 +97,8 @@ internal sealed partial class GlDevice
             _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, read);
             _gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, draw);
             SetScissor(s, null);   // the scissor test applies to blits
+            // By the spec only the pixel ownership and scissor tests affect a blit, so the depth write mask should not
+            // matter; it is opened anyway (a cached, cheap state) in case a driver applies it, as Clear needs it opened.
             SetDepthMask(s, true);
             // Depth blits must be whole-pixel (nearest) and, from a multisampled source, the same size: the caller checked.
             _gl.BlitFramebuffer(0, 0, width, height, 0, 0, width, height, ClearBufferMask.DepthBufferBit, BlitFramebufferFilter.Nearest);

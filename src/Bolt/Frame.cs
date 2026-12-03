@@ -32,6 +32,26 @@ public sealed class Frame : IDisposable
         _device = device;
         _batcher = batcher;
         _onEnd = onEnd;
+        Open.Add(this);   // usable until disposed, even before Begin
+    }
+
+    /// <summary>
+    /// The frames not yet ended on this thread: every frame that can hold batched drawing. A frame is used only on the
+    /// graphics thread, so one list per thread is exact. Joined on creation and on <see cref="Begin"/>, left on
+    /// <see cref="Dispose"/>.
+    /// </summary>
+    [ThreadStatic] private static List<Frame>? s_open;
+
+    private static List<Frame> Open => s_open ??= new List<Frame>();
+
+    /// <summary>
+    /// Sends the batched drawing of every frame still open on this thread: needed before a texture's way up changes
+    /// (<see cref="RenderTarget.CreateOver"/>), since a batched quad's texture coordinates were set for the old way up.
+    /// </summary>
+    internal static void FlushAllOpen()
+    {
+        if (s_open == null) return;
+        foreach (var frame in s_open.ToArray()) frame.FlushPending();
     }
 
     public int Width { get; private set; }
@@ -114,6 +134,7 @@ public sealed class Frame : IDisposable
     {
         GraphicsDevice.CheckThread();
         _disposed = false;
+        if (!Open.Contains(this)) Open.Add(this);
         _blend = BlendMode.Alpha;
         _scissor = null;
         _viewport = null;
@@ -674,8 +695,6 @@ public sealed class Frame : IDisposable
             throw new ArgumentException(
                 $"Two multisampled render targets must have the same samples to be copied, but the source has {fromSamples} " +
                 $"and the destination {toSamples}.", nameof(destination));
-        if (width == 0 || height == 0) return;   // a minimised window
-
         _batcher.Flush();
         if (source?.DrawingFrame is { } sf && sf != this) sf.FlushPending();
         if (destination?.DrawingFrame is { } df && df != this) df.FlushPending();
@@ -749,6 +768,7 @@ public sealed class Frame : IDisposable
         if (_disposed) return;
         GraphicsDevice.CheckThread();   // before the flag, so a wrong-thread Dispose leaves the frame open, not stuck
         _disposed = true;
+        Open.Remove(this);
         try
         {
             _batcher.Flush();

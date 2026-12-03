@@ -217,8 +217,15 @@ public sealed class DepthTextureSmokeTests(GpuFixture fixture, ITestOutputHelper
         using var rg8 = Texture.Create(4, 4, TextureFormat.Rg8);
         Assert.Equal(TextureFormat.R8, r8.Format);
         using var f = w.BeginFrame(Color.Black);
-        // Contents are undefined; sampling must still work without a GL error.
-        _ = SamplePass(f, r8, ReadDepth);
-        _ = SamplePass(f, rg8, ReadDepth);
+        // The texels are undefined, but the channels a format lacks read as known values: 0 for G and B, 1 for A.
+        const string raw = """
+            uniform sampler2D uTexture0;
+            out vec4 fragColor;
+            void main() { fragColor = texture(uTexture0, vec2(0.5)); }
+            """;
+        var r = SamplePass(f, r8, raw)[32 * Size + 32];
+        Assert.Equal((0, 0, 255), (r.G, r.B, r.A));
+        var rg = SamplePass(f, rg8, raw)[32 * Size + 32];
+        Assert.Equal((0, 255), (rg.B, rg.A));
     });
 }
