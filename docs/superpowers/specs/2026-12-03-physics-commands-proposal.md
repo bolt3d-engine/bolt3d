@@ -133,7 +133,7 @@ impulse along the contact's normal, shared by mass and inertia, so that
 it separates at bounce times the speed it closed at. Results:
 
 - Between two moving bodies with no gravity it is exact: speeds,
-  momentum and energy match the textbook in 21 cases, masses 1 : 1 to
+  momentum and energy match the textbook in 19 cases, masses 1 : 1 to
   1 : 1000, spheres and boxes, sizes 1 and 100.
 - Off-centre hits spin the struck body and add no energy. A ball thrown
   at the ground at an angle keeps its speed along the ground.

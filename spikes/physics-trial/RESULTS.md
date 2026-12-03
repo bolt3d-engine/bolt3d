@@ -130,11 +130,13 @@ impulse along the normal at the contact point, shared between the two bodies by 
 separate at bounce x that closing speed. The bounce of a pair is the larger of the two bodies' values. Contacts
 stay as stiff as without bounce; no substeps, no change to the contact spring.
 
-1. **Between two moving bodies it is exact.** 21 head-on cases with no gravity (equal and unequal masses up to
+1. **Between two moving bodies it is exact.** 19 head-on cases with no gravity (equal and unequal masses up to
    1 : 1000, one body at rest, both moving the same way, closing speeds from 2 to 1000, spheres, boxes, sphere against
    box, size 1 and 100, bounce 0.25 to 1): the speeds afterwards equal the textbook values to two decimals, the
    measured bounce equals the asked one, momentum kept is 100.0%, energy kept equals the expected fraction.
    Boxes meeting face to face pick up at most 2 degrees per second of spin.
+   (The table has two more rows: bounce 0, where Bepu itself leaves the pair parting at 3% of the closing speed, and
+   the slow pair of point 5.)
 2. **Off-centre hits turn the struck body and add no energy.** A sphere striking a free box above its middle:
    separating speed at the struck point is 0.51, 0.91 and 1.01 of the closing speed for asked 0.5, 0.9 and 1; the
    box spins; total energy afterwards is at most 100.6% of the start (at bounce 1; less than 100% otherwise).
