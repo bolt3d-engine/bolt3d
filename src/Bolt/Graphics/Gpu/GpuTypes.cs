@@ -7,7 +7,8 @@ internal readonly record struct GpuHandle(int Id)
     public bool IsValid => Id != 0;
 }
 
-internal readonly record struct TextureDesc(int Width, int Height, TextureFilter Filter, TextureWrap Wrap);
+internal readonly record struct TextureDesc(int Width, int Height, TextureFilter Filter, TextureWrap Wrap,
+    TextureFormat Format = TextureFormat.Rgba8);
 
 internal enum BufferKind { Vertex, Index }
 

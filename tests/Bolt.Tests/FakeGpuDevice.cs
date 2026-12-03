@@ -114,7 +114,8 @@ internal sealed class FakeGpuDevice : IGpuDevice
 
     public GpuHandle CreateTexture(in TextureDesc desc, ReadOnlySpan<byte> rgba)
     {
-        Calls.Add($"CreateTexture {desc.Width}x{desc.Height} {desc.Filter} {desc.Wrap}");
+        Calls.Add($"CreateTexture {desc.Width}x{desc.Height} {desc.Filter} {desc.Wrap}" +
+                  (desc.Format == TextureFormat.Rgba8 ? "" : $" {desc.Format}"));
         LastTexturePixels = rgba.ToArray();
         var handle = Next();
         var stored = new byte[desc.Width * desc.Height * 4];
@@ -148,6 +149,17 @@ internal sealed class FakeGpuDevice : IGpuDevice
 
     public void SetTextureSampling(GpuHandle texture, TextureFilter filter, TextureWrap wrapU, TextureWrap wrapV, float anisotropy) =>
         Calls.Add($"SetTextureSampling {texture.Id} {filter} {wrapU} {wrapV} {F(anisotropy)}");
+
+    public void SetTextureCompare(GpuHandle texture, bool compare) => Calls.Add($"SetTextureCompare {texture.Id} {compare}");
+
+    /// <summary>Flips the stored rows of a top-down texture and marks it bottom-up, as the OpenGL device does.</summary>
+    public void MakeTextureBottomUp(GpuHandle texture)
+    {
+        Calls.Add($"MakeTextureBottomUp {texture.Id}");
+        if (IsTextureBottomUp(texture)) return;
+        if (_texels.TryGetValue(texture.Id, out var t)) FlipRows(t.Rgba, t.Width * 4);
+        _renderTargetTextures.Add(texture.Id);
+    }
 
     public void GenerateMipmaps(GpuHandle texture) => Calls.Add($"GenerateMipmaps {texture.Id}");
 
@@ -212,9 +224,25 @@ internal sealed class FakeGpuDevice : IGpuDevice
     public GpuHandle CreateRenderTarget(GpuHandle colorTexture, bool withDepth)
     {
         Calls.Add($"CreateRenderTarget color={colorTexture.Id} depth={withDepth}");
+        if (FailRenderTargets) throw new InvalidOperationException("The graphics driver rejected the render target.");
         _renderTargetTextures.Add(colorTexture.Id);
         return Next();
     }
+
+    /// <summary>When set, creating a render target with a colour or depth texture throws, as a driver rejecting it would.</summary>
+    public bool FailRenderTargets { get; set; }
+
+    public GpuHandle CreateDepthTextureRenderTarget(GpuHandle colorTexture, GpuHandle depthTexture)
+    {
+        Calls.Add($"CreateDepthTextureRenderTarget color={colorTexture.Id} depth={depthTexture.Id}");
+        if (FailRenderTargets) throw new InvalidOperationException("The graphics driver rejected the render target.");
+        if (colorTexture.IsValid) _renderTargetTextures.Add(colorTexture.Id);
+        _renderTargetTextures.Add(depthTexture.Id);
+        return Next();
+    }
+
+    public void BlitDepth(GpuHandle source, GpuHandle destination, int width, int height) =>
+        Calls.Add($"BlitDepth {source.Id} -> {destination.Id} {width}x{height}");
 
     /// <summary>What the device reports as its most samples per pixel; settable for tests.</summary>
     public int MaxSamples { get; set; } = 8;

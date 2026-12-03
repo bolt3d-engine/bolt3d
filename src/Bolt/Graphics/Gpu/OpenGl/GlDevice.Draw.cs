@@ -6,10 +6,11 @@ internal sealed partial class GlDevice
 {
     private sealed class TargetRecord
     {
-        public int ColorTextureId;       // 0 for a multisampled target; the cube for a face target
+        public int ColorTextureId;       // 0 for a multisampled or depth-only target; the cube for a face target
         public CubeFace? Face;           // face targets only: the cube face drawn into
         public uint ColorRenderbuffer;   // multisampled targets only
         public uint DepthRenderbuffer;   // 0 = none; renderbuffers are shared between contexts
+        public int DepthTextureId;       // 0 = none; a Depth24 texture used instead of a depth renderbuffer
     }
 
     private readonly Dictionary<int, TargetRecord> _targets = new();
@@ -81,12 +82,38 @@ internal sealed partial class GlDevice
         }
         finally
         {
-            // Give drawing (and reading) back the frame's target.
-            uint current = 0;
-            if (previous > 0 && !s.Fbos.TryGetValue(previous, out current)) previous = -1;
-            _gl.BindFramebuffer(FramebufferTarget.Framebuffer, current);
-            s.TargetId = previous;
+            RestoreTarget(s, previous);
         }
+    }
+
+    public void BlitDepth(GpuHandle source, GpuHandle destination, int width, int height)
+    {
+        var s = Cur;
+        int previous = s.TargetId;
+        try
+        {
+            uint read = FramebufferOf(s, source), draw = FramebufferOf(s, destination);
+            _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, read);
+            _gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, draw);
+            SetScissor(s, null);   // the scissor test applies to blits
+            SetDepthMask(s, true);
+            // Depth blits must be whole-pixel (nearest) and, from a multisampled source, the same size: the caller checked.
+            _gl.BlitFramebuffer(0, 0, width, height, 0, 0, width, height, ClearBufferMask.DepthBufferBit, BlitFramebufferFilter.Nearest);
+            CheckGl("copying depth between targets");
+        }
+        finally
+        {
+            RestoreTarget(s, previous);
+        }
+    }
+
+    /// <summary>Gives drawing (and reading) back the frame's target after a blit bound other framebuffers.</summary>
+    private void RestoreTarget(ContextState s, int previous)
+    {
+        uint current = 0;
+        if (previous > 0 && !s.Fbos.TryGetValue(previous, out current)) previous = -1;
+        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, current);
+        s.TargetId = previous;
     }
 
     /// <summary>The framebuffer of a target (0 = window) in this context; building it may change the bound one.</summary>
@@ -114,6 +141,28 @@ internal sealed partial class GlDevice
         var handle = NextHandle();
         _targets.Add(handle.Id, record);
         BuildFramebufferNow(handle, record);
+        return handle;
+    }
+
+    public GpuHandle CreateDepthTextureRenderTarget(GpuHandle colorTexture, GpuHandle depthTexture)
+    {
+        var depth = GetTexture(depthTexture);
+        if (depth.Format != TextureFormat.Depth24 || depth.IsCube)
+            throw new InvalidOperationException($"A render target's depth texture must be Depth24, not {depth.Format}.");
+        TextureRecord? color = null;
+        if (colorTexture.IsValid)
+        {
+            color = GetTexture(colorTexture);
+            if (color.Format != TextureFormat.Rgba8 || color.IsCube || color.Width != depth.Width || color.Height != depth.Height)
+                throw new InvalidOperationException(
+                    $"A render target's colour texture must be RGBA8 and the depth texture's size ({depth.Width}x{depth.Height}).");
+        }
+        var record = new TargetRecord { ColorTextureId = colorTexture.Id, DepthTextureId = depthTexture.Id };
+        var handle = NextHandle();
+        _targets.Add(handle.Id, record);
+        BuildFramebufferNow(handle, record);
+        if (color != null) color.BottomUp = true;
+        depth.BottomUp = true;
         return handle;
     }
 
@@ -145,13 +194,23 @@ internal sealed partial class GlDevice
         if (record.ColorRenderbuffer != 0)
             _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
                 RenderbufferTarget.Renderbuffer, record.ColorRenderbuffer);
-        else
+        else if (record.ColorTextureId != 0)
             _gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
                 record.Face is { } face ? GlCubeFace(face) : TextureTarget.Texture2D,
                 GetTexture(new GpuHandle(record.ColorTextureId)).Name, 0);
+        else
+        {
+            // Depth only: no colour is drawn or read (desktop OpenGL counts a missing colour buffer as incomplete otherwise).
+            Span<GLEnum> none = [GLEnum.None];
+            _gl.DrawBuffers(1, none);
+            _gl.ReadBuffer(ReadBufferMode.None);
+        }
         if (record.DepthRenderbuffer != 0)
             _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment,
                 RenderbufferTarget.Renderbuffer, record.DepthRenderbuffer);
+        else if (record.DepthTextureId != 0)
+            _gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment,
+                TextureTarget.Texture2D, GetTexture(new GpuHandle(record.DepthTextureId)).Name, 0);
         var status = _gl.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
         if (status != GLEnum.FramebufferComplete)
         {
@@ -310,6 +369,7 @@ internal sealed partial class GlDevice
     public unsafe void ReadTexturePixels(GpuHandle texture, int x, int y, int width, int height, Span<byte> rgba)
     {
         var record = GetTexture(texture);
+        ThrowUnlessRgba8(record);
         if (width < 1 || height < 1) return;
         int rowBytes = width * 4;
         if (rgba.Length < rowBytes * height)

@@ -582,13 +582,14 @@ public sealed class Frame : IDisposable
     /// own target, top-left origin, edges rounded to whole pixels as for <see cref="Viewport"/>; the picture keeps its way up.
     /// A multisampled source is resolved (its samples averaged per pixel); a plain source copied into a multisampled
     /// destination fills every sample of each pixel. Between two plain targets the rectangles may differ in size and the
-    /// picture is stretched, nearest pixel. Depth is not copied. <see cref="Scissor"/> and <see cref="Viewport"/> do not
+    /// picture is stretched, nearest pixel. Depth is not copied (<see cref="BlitDepth"/> does that). <see cref="Scissor"/> and <see cref="Viewport"/> do not
     /// apply. Pending drawing is flushed first; the current target, viewport, scissor and other state stay as they were.
     /// </summary>
     /// <exception cref="ArgumentException">
     /// Source and destination are the same target (the window counts as one: copy through a second target instead); a
-    /// rectangle has a negative size; either side is multisampled and the rectangles differ in size; or both are
-    /// multisampled with different <see cref="RenderTarget.Samples"/>.
+    /// rectangle has a negative size; either side is multisampled and the rectangles differ in size; both are
+    /// multisampled with different <see cref="RenderTarget.Samples"/>; or either side draws depth only
+    /// (<see cref="RenderTarget.CreateDepthOnly"/>).
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">A rectangle does not lie inside its target.</exception>
     /// <exception cref="ObjectDisposedException">Either target was disposed.</exception>
@@ -609,6 +610,10 @@ public sealed class Frame : IDisposable
                 $"Blit cannot copy {(source == null ? "the window" : "a render target")} onto itself. Copy through a second render target.",
                 nameof(destination));
         GpuHandle from = source?.Handle ?? default, to = destination?.Handle ?? default;   // throw for disposed targets
+        if (source is { IsDepthOnly: true } || destination is { IsDepthOnly: true })
+            throw new ArgumentException(
+                $"Blit copies colour, but the {(source is { IsDepthOnly: true } ? "source" : "destination")} render target draws depth " +
+                "only. Copy its depth with Frame.BlitDepth.", source is { IsDepthOnly: true } ? nameof(source) : nameof(destination));
         var s = BlitBox(sourceRect, source?.Width ?? _windowWidth, source?.Height ?? _windowHeight, "source", nameof(sourceRect));
         var d = BlitBox(destinationRect, destination?.Width ?? _windowWidth, destination?.Height ?? _windowHeight,
             "destination", nameof(destinationRect));
@@ -628,6 +633,53 @@ public sealed class Frame : IDisposable
         if (destination?.DrawingFrame is { } df && df != this) df.FlushPending();
         _device.BlitColor(from, source?.Height ?? _windowHeight, s, to, destination?.Height ?? _windowHeight, d);
         destination?.MarkPixelsChanged();
+    }
+
+    /// <summary>
+    /// Copies the whole depth of <paramref name="source"/> into <paramref name="destination"/>; null is the window, whatever
+    /// the current target is. Both must have depth (a buffer or a <see cref="RenderTarget.DepthTexture"/>; the window has a
+    /// depth buffer) and be the same size; depth values are copied as they are, nearest pixel. A multisampled source is
+    /// resolved (each pixel gets a depth the driver picks from its samples). Colour is not copied (that is <see cref="Blit"/>). Pending drawing is
+    /// flushed first; the current target, viewport, scissor and other state stay as they were. Use it to draw into a
+    /// target with the depth of a scene drawn elsewhere, or to make a multisampled target's depth samplable.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// Source and destination are the same target (or both the window); either has no depth; their sizes differ; or both
+    /// are multisampled with different <see cref="RenderTarget.Samples"/>.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">Either target was disposed.</exception>
+    /// <remarks>
+    /// Portability: on OpenGL ES 3.0 a multisampled target cannot be the destination of a copy; copy from it, not into it.
+    /// </remarks>
+    public void BlitDepth(RenderTarget? source, RenderTarget? destination)
+    {
+        ThrowIfEnded();
+        if (ReferenceEquals(source, destination))
+            throw new ArgumentException(
+                $"BlitDepth cannot copy {(source == null ? "the window" : "a render target")} onto itself. Copy through a second render target.",
+                nameof(destination));
+        GpuHandle from = source?.Handle ?? default, to = destination?.Handle ?? default;   // throw for disposed targets
+        if (source is { HasDepth: false } || destination is { HasDepth: false })
+            throw new ArgumentException(
+                $"BlitDepth copies depth, but the {(source is { HasDepth: false } ? "source" : "destination")} render target has none. " +
+                "Create it with depth: a buffer or a depth texture.", source is { HasDepth: false } ? nameof(source) : nameof(destination));
+        int width = source?.Width ?? _windowWidth, height = source?.Height ?? _windowHeight;
+        int toWidth = destination?.Width ?? _windowWidth, toHeight = destination?.Height ?? _windowHeight;
+        if (width != toWidth || height != toHeight)
+            throw new ArgumentException(
+                $"BlitDepth copies between targets of the same size, but the source is {width}x{height} and the destination {toWidth}x{toHeight}.",
+                nameof(destination));
+        int fromSamples = source?.Samples ?? 1, toSamples = destination?.Samples ?? 1;
+        if (fromSamples > 1 && toSamples > 1 && fromSamples != toSamples)
+            throw new ArgumentException(
+                $"Two multisampled render targets must have the same samples to be copied, but the source has {fromSamples} " +
+                $"and the destination {toSamples}.", nameof(destination));
+        if (width == 0 || height == 0) return;   // a minimised window
+
+        _batcher.Flush();
+        if (source?.DrawingFrame is { } sf && sf != this) sf.FlushPending();
+        if (destination?.DrawingFrame is { } df && df != this) df.FlushPending();
+        _device.BlitDepth(from, to, width, height);
     }
 
     /// <summary>A blit rectangle in whole pixels, rounded as the viewport is; checked to lie inside a target of that size.</summary>
@@ -679,9 +731,12 @@ public sealed class Frame : IDisposable
         }
     }
 
-    /// <summary>A multisampled current target cannot be read directly.</summary>
+    /// <summary>A multisampled or depth-only current target cannot be read directly.</summary>
     private void ThrowIfReadingMultisampled()
     {
+        if (_target is { IsDepthOnly: true })
+            throw new InvalidOperationException(
+                "The current render target draws depth only, so it has no colour to read. Sample its DepthTexture in a draw instead.");
         if (_target is { Samples: > 1 } t)
             throw new InvalidOperationException(
                 $"The current render target is multisampled ({t.Samples} samples) and cannot be read directly. Copy it into " +
