@@ -1,6 +1,11 @@
 # Physics commands: a proposal
 
-Date: 2026-12-03. Status: **proposal for the owner to review**, not a design
+Date: 2026-12-03. Status: **superseded** by `2026-12-03-physics-design.md`
+on the same day, after the owner approved both libraries and decided: the
+Entity / Body naming split stands; a program's own function named like a
+physics command is a compile error; there is no gravity until the program
+sets it. Where this text says otherwise (default gravity, open questions 1,
+2 and 4) the design is right. It was written as a proposal, not a design
 to build from. Nothing here is decided except what is marked **(decided)**;
 everything else is **(my call)** and open to correction.
 
