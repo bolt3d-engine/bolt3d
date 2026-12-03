@@ -24,6 +24,9 @@ public class Model : Entity
     MeshData? _mesh;   // both null once freed (after being released)
     Brush? _brush;
 
+    /// <summary>True only for a model made by <see cref="World.CreateSphere"/>; a copy keeps it.</summary>
+    internal bool MadeAsSphere { get; set; }
+
     internal Model(World world) : base(world)
     {
         _mesh = new MeshData();
@@ -41,6 +44,7 @@ public class Model : Entity
         AutoFadeFar = source.AutoFadeFar;
         HasAutoFade = source.HasAutoFade;
         CapturedAlpha = source.CapturedAlpha;
+        MadeAsSphere = source.MadeAsSphere;
     }
 
     private protected override Entity Clone() => new Model(this);

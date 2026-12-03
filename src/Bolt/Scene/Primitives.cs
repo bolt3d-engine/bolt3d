@@ -64,6 +64,7 @@ public sealed partial class World
     {
         var segs = Math.Clamp(segments, MinSphereSegments, MaxSegments);
         var model = CreateModel(parent);
+        model.MadeAsSphere = true;
         int hSegs = segs * 2, vSegs = segs;
         var s = model.CreateSurface();
 

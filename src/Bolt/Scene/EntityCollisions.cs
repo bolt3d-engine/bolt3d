@@ -19,7 +19,9 @@ namespace Bolt.Scene;
 /// <param name="Surface">The surface hit, for the polygon method; null otherwise.</param>
 /// <param name="Triangle">The triangle hit within <paramref name="Surface"/>, for the polygon method; 65535 otherwise
 /// (Blitz3D stores it as an unsigned short, so a larger index wraps).</param>
-public readonly record struct CollisionInfo(Vector3 Position, Vector3 Normal, float Time, Entity Entity, Surface? Surface, int Triangle);
+/// <param name="Force">The impulse of the contact, set by the physics add-on; 0 for a collision found by
+/// <see cref="World.Update"/>'s own collide step (Blitz3D has no such value).</param>
+public readonly record struct CollisionInfo(Vector3 Position, Vector3 Normal, float Time, Entity Entity, Surface? Surface, int Triangle, float Force = 0);
 
 public abstract partial class Entity
 {
@@ -148,6 +150,10 @@ public abstract partial class Entity
     }
 
     // ------------------------------------------------------------------ for the collide loop
+
+    /// <summary>While true the entity is never the source of a Blitz collision (its motion belongs to the physics
+    /// add-on); it can still be a destination. Not copied by <see cref="Copy"/>.</summary>
+    internal bool PhysicsDriven { get; set; }
 
     /// <summary>The collision type without the freed check (the collide loop and the copy constructor).</summary>
     internal int CollisionTypeValue => _collisionType;
