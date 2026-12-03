@@ -334,8 +334,7 @@ internal sealed class ClassicShader
         #endif
         """;
 
-    private static string VertexSource(bool perPixel, MeshAnimation animation, int boneCapacity, bool cube) => $$"""
-        #version 330 core
+    private static string VertexSource(bool perPixel, MeshAnimation animation, int boneCapacity, bool cube) => ShaderPrelude.Vertex + $$"""
         #define PER_PIXEL {{(perPixel ? 1 : 0)}}
         #define CUBE {{(cube ? 1 : 0)}}
         #define SKINNED {{(animation == MeshAnimation.Skinned ? 1 : 0)}}
@@ -524,8 +523,7 @@ internal sealed class ClassicShader
             if (cube) texel = $"uLayerInfo[{k}].w > 1.5 ? sampleCube(uCube{k}, cubeDirection(uLayerInfo[{k}].w)) : {texel}";
             layers.Append($"    if (uLayerCount > {k}) current = applyLayer(current, {texel}, uLayerInfo[{k}]);\n");
         }
-        return $$"""
-        #version 330 core
+        return ShaderPrelude.Fragment + $$"""
         #define PER_PIXEL {{(perPixel ? 1 : 0)}}
         #define CUBE {{(cube ? 1 : 0)}}
         uniform float uFlat;

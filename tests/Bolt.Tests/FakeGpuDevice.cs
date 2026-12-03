@@ -162,8 +162,13 @@ internal sealed class FakeGpuDevice : IGpuDevice
         if (ShaderFails?.Invoke(vertexSource) == true) throw new ShaderException("The shader program failed to link. Driver log: too many uniforms");
         VertexSources.Add(vertexSource);
         FragmentSources.Add(fragmentSource);
-        return Next();
+        var handle = Next();
+        ShaderSources[handle.Id] = (vertexSource, fragmentSource);
+        return handle;
     }
+
+    /// <summary>The sources of every shader created, by its handle's id.</summary>
+    public Dictionary<int, (string Vertex, string Fragment)> ShaderSources { get; } = new();
 
     public void SetUniform(GpuHandle shader, string name, UniformKind kind, ReadOnlySpan<float> values)
     {
