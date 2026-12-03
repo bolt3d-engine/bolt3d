@@ -102,15 +102,21 @@ public sealed class Frame : IDisposable
             if (!IsEmpty) _batcher.Flush();
             _viewport = value;
             if (IsEmpty) return;
-            if (value is not { } r)
-            {
-                _device.SetViewport(0, 0, Width, Height);
-                return;
-            }
-            int left = (int)MathF.Round(r.X), top = (int)MathF.Round(r.Y);
-            int right = (int)MathF.Round(r.X + r.Width), bottom = (int)MathF.Round(r.Y + r.Height);
-            _device.SetViewport(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
+            ApplyViewport();
         }
+    }
+
+    /// <summary>Gives the device the frame's <see cref="Viewport"/> (the whole target when it is null).</summary>
+    private void ApplyViewport()
+    {
+        if (_viewport is not { } r)
+        {
+            _device.SetViewport(0, 0, Width, Height);
+            return;
+        }
+        int left = (int)MathF.Round(r.X), top = (int)MathF.Round(r.Y);
+        int right = (int)MathF.Round(r.X + r.Width), bottom = (int)MathF.Round(r.Y + r.Height);
+        _device.SetViewport(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
     }
 
     private bool IsEmpty => Width <= 0 || Height <= 0;
@@ -412,13 +418,7 @@ public sealed class Frame : IDisposable
         ArgumentNullException.ThrowIfNull(shader);
         ThrowIfEnded();
         if (instances != null) CheckInstances(geometry, instances);
-        if (textures.Length > 8)
-            throw new ArgumentException($"A draw call can use at most 8 textures but {textures.Length} were given.", nameof(textures));
-        for (int i = 0; i < textures.Length; i++)
-        {
-            if (textures[i] == null)
-                throw new ArgumentNullException(nameof(textures), $"Texture {i} is null. Pass only textures that exist.");
-        }
+        CheckTextures(textures);
         if (cubeTextures.Length > CubeTexture.MaxPerDraw)
             throw new ArgumentException(
                 $"A draw call can use at most {CubeTexture.MaxPerDraw} cube textures but {cubeTextures.Length} were given.", nameof(cubeTextures));
@@ -461,6 +461,83 @@ public sealed class Frame : IDisposable
         foreach (var cube in cubeTextures) cube.PrepareForSampling();
         _device.Draw(call);
         _rawDraws++;
+    }
+
+    /// <summary>At most 8 textures, none of them null.</summary>
+    private static void CheckTextures(ReadOnlySpan<Texture> textures)
+    {
+        if (textures.Length > 8)
+            throw new ArgumentException($"A draw call can use at most 8 textures but {textures.Length} were given.", nameof(textures));
+        for (int i = 0; i < textures.Length; i++)
+        {
+            if (textures[i] == null)
+                throw new ArgumentNullException(nameof(textures), $"Texture {i} is null. Pass only textures that exist.");
+        }
+    }
+
+    /// <summary>
+    /// Runs a fragment shader over the picture: one draw call covering <paramref name="area"/>, in which each pixel is
+    /// written once by <paramref name="shader"/>. This is how a camera effect reads the picture so far as
+    /// <c>uTexture0</c> and writes the next one. Give the shader <see cref="ShaderPrelude.FullScreenVertex"/> as its vertex
+    /// shader: <c>texture(uTexture0, vUv)</c> is the pixel of <c>uTexture0</c> at the place of the picture being
+    /// written, whether <c>uTexture0</c> is a top-down texture (uploaded or loaded) or a bottom-up one (a render
+    /// target's), and whether this frame draws into the window or a render target. The row order of
+    /// <c>textures[0]</c> is sent as the shader's <c>uTexture0BottomUp</c> before the draw. The textures should not
+    /// include the current target's own texture: what a pass reads from the target it writes is undefined.
+    /// <para>
+    /// Textures 1..7 are bound as they are, without any adjustment. One with the same row order as texture 0
+    /// (<see cref="Texture.IsBottomUp"/> equal) is sampled at <c>vUv</c> too, for example a render target's
+    /// <see cref="RenderTarget.DepthTexture"/> beside its colour texture; one whose row order differs is sampled at
+    /// <c>vec2(vUv.x, 1.0 - vUv.y)</c>. <c>vPicture</c> is the place in the picture whatever the row order: a top-down
+    /// texture is sampled at <c>vPicture</c>, a bottom-up one at <c>vec2(vPicture.x, 1.0 - vPicture.y)</c>.
+    /// </para>
+    /// <para>
+    /// The picture is the whole current target: <c>vUv</c> and <c>vPicture</c> run from 0 to 1 across the whole target,
+    /// not across <paramref name="area"/> or <see cref="Viewport"/>. <paramref name="area"/> (target pixels, top-left
+    /// origin, edges rounded to whole pixels as for <see cref="Viewport"/>; null means the current <see cref="Viewport"/>,
+    /// or the whole target when that is null) only limits which pixels are written; an empty one writes nothing.
+    /// Samplers <c>uTexture0..7</c> read <paramref name="textures"/> as in
+    /// <see cref="Draw(Geometry, Shader, in RenderState, ReadOnlySpan{Texture}, int, int, ReadOnlySpan{CubeTexture})"/>;
+    /// <paramref name="blend"/> combines the result with the target; depth is neither tested nor written; no face is
+    /// culled; <see cref="Scissor"/> and <see cref="Blend"/> do not apply. Pending drawing is flushed first, and
+    /// <see cref="Viewport"/>, <see cref="Scissor"/> and <see cref="Blend"/> are as they were afterwards. Counts as one
+    /// of <see cref="DrawCalls"/>.
+    /// </para>
+    /// </summary>
+    /// <exception cref="ArgumentNullException">The shader or one of the textures is null.</exception>
+    /// <exception cref="ArgumentException">More than 8 textures.</exception>
+    /// <exception cref="ObjectDisposedException">The shader or one of the textures was disposed.</exception>
+    public void DrawFullScreen(Shader shader, ReadOnlySpan<Texture> textures, BlendMode blend = BlendMode.None, Rect? area = null)
+    {
+        ArgumentNullException.ThrowIfNull(shader);
+        ThrowIfEnded();
+        CheckTextures(textures);
+        var shaderHandle = shader.Handle;   // throws for a disposed shader
+        var call = new DrawCall { Shader = shaderHandle, Layout = Batcher.FullScreenLayout, TextureCount = textures.Length, IndexCount = 3 };
+        for (int i = 0; i < textures.Length; i++) call.Textures[i] = textures[i].Handle;   // throws for a disposed texture
+        if (IsEmpty) return;
+        var r = area ?? _viewport ?? new Rect(0, 0, Width, Height);
+        int left = (int)MathF.Round(r.X), top = (int)MathF.Round(r.Y);
+        int right = (int)MathF.Round(r.X + r.Width), bottom = (int)MathF.Round(r.Y + r.Height);
+        if (right <= left || bottom <= top) return;
+
+        (call.VertexBuffer, call.IndexBuffer) = _batcher.FullScreenTriangle();
+        call.State = new RenderState(blend, DepthMode.None, CullMode.None, r);
+        bool bottomUp = textures.Length > 0 && _device.IsTextureBottomUp(call.Textures[0]);
+        _device.SetUniform(shaderHandle, "uTexture0BottomUp", UniformKind.Float1, [bottomUp ? 1f : 0f]);
+        _batcher.Flush();
+        foreach (var texture in textures) texture.PrepareForSampling();
+        // The triangle covers the viewport, so the viewport is the whole target for the pass and the scissor is the area.
+        _device.SetViewport(0, 0, Width, Height);
+        try
+        {
+            _device.Draw(call);
+            _rawDraws++;
+        }
+        finally
+        {
+            ApplyViewport();
+        }
     }
 
     /// <summary>The instance layout must feed locations of its own, within the device's vertex attributes.</summary>
