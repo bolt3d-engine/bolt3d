@@ -17,6 +17,8 @@ are not listed.
 | Silk.NET.OpenAL.Soft.Native | 1.23.1 | LGPL-2.0-or-later | `Bolt.Audio` | the native OpenAL Soft library (`soft_oal.dll`, `libopenal.so`, `libopenal.dylib`) |
 | NLayer | 3.0.1 | MIT | `Bolt.Audio` | decoding MP3 (and MP2) files, fully managed |
 | NVorbis | 0.10.5 | MIT (licence file in the package; the nuspec points to it) | `Bolt.Audio` | decoding Ogg Vorbis files, fully managed |
+| BepuPhysics | 2.5.0-beta.33 | Apache-2.0 | `Bolt.Physics` | rigid-body physics in 3D, fully managed; prerelease, pinned exactly |
+| BepuUtilities (via BepuPhysics) | 2.5.0-beta.33 | Apache-2.0 | `Bolt.Physics` | rigid-body physics in 3D, fully managed; prerelease, pinned exactly |
 
 ## OpenAL Soft and the LGPL
 
