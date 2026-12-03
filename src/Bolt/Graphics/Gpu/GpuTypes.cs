@@ -32,4 +32,7 @@ internal struct DrawCall
     public int TextureCount;
     public TextureSlots CubeTextures;       // bound to units CubeUnitBase + i, read by samplerCube uCube0..7
     public int CubeTextureCount;
+    public GpuHandle InstanceBuffer;        // per-instance attributes (divisor 1), or default for none
+    public VertexLayout? InstanceLayout;
+    public int InstanceCount;               // copies drawn; 0 = not instanced (one plain draw)
 }

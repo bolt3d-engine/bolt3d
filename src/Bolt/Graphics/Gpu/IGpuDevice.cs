@@ -54,7 +54,7 @@ internal interface IGpuDevice : IDisposable
     bool IsTextureBottomUp(GpuHandle texture);                                    // true when row 0 in GPU memory is the image's bottom row
     void Clear(Color color, bool clearDepth);                                     // the whole current target
     void ClearViewport(Color? color, bool clearDepth);                            // the current viewport's rectangle only; null colour = keep colour
-    void Draw(in DrawCall call);
+    void Draw(in DrawCall call);                                                  // InstanceCount > 0: that many copies, InstanceLayout's attributes advancing per copy
     void ReadPixels(int x, int y, int width, int height, Span<byte> rgba);        // current target, top-left origin
     void ReadTexturePixels(GpuHandle texture, int x, int y, int width, int height, Span<byte> rgba);   // top-left origin, top row first, whatever IsTextureBottomUp says; leaves the current target alone
 }

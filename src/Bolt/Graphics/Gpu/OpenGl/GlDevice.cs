@@ -119,7 +119,9 @@ internal sealed partial class GlDevice : IGpuDevice
     {
     }
 
-    private readonly record struct VaoKey(int VertexBuffer, int IndexBuffer, VertexLayout Layout, int ExtraVertexBuffer, VertexLayout? ExtraLayout);
+    // InstanceBuffer 0 and InstanceLayout null for a plain (not instanced) draw's vertex array.
+    private readonly record struct VaoKey(int VertexBuffer, int IndexBuffer, VertexLayout Layout, int ExtraVertexBuffer, VertexLayout? ExtraLayout,
+        int InstanceBuffer, VertexLayout? InstanceLayout);
 
     /// <summary>Per-context cache of objects that are not shared and of the fixed-function state.</summary>
     private sealed class ContextState

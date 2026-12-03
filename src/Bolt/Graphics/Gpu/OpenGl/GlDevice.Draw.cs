@@ -315,6 +315,7 @@ internal sealed partial class GlDevice
         {
             CheckAttributes(program, call.Layout);
             if (call.ExtraLayout != null) CheckAttributes(program, call.ExtraLayout);
+            if (call.InstanceCount > 0 && call.InstanceLayout != null) CheckAttributes(program, call.InstanceLayout);
         }
         UseProgram(call.Shader.Id, program.Name);
         for (int i = 0; i < call.TextureCount; i++)
@@ -329,9 +330,18 @@ internal sealed partial class GlDevice
         }
         ApplyState(s, call.State);
         BindVertexArray(s, call);
-        _gl.DrawElements(PrimitiveType.Triangles, (uint)call.IndexCount, DrawElementsType.UnsignedInt,
-            (void*)((nint)call.IndexStart * sizeof(uint)));
-        CheckGl("drawing");
+        var indices = (void*)((nint)call.IndexStart * sizeof(uint));
+        if (call.InstanceCount > 0)
+        {
+            _gl.DrawElementsInstanced(PrimitiveType.Triangles, (uint)call.IndexCount, DrawElementsType.UnsignedInt, indices,
+                (uint)call.InstanceCount);
+            CheckGl($"drawing {call.InstanceCount} instances");
+        }
+        else
+        {
+            _gl.DrawElements(PrimitiveType.Triangles, (uint)call.IndexCount, DrawElementsType.UnsignedInt, indices);
+            CheckGl("drawing");
+        }
     }
 
     /// <summary>
@@ -444,7 +454,11 @@ internal sealed partial class GlDevice
 
     private void BindVertexArray(ContextState s, in DrawCall call)
     {
-        var key = new VaoKey(call.VertexBuffer.Id, call.IndexBuffer.Id, call.Layout, call.ExtraVertexBuffer.Id, call.ExtraLayout);
+        // The divisor is vertex array state, so an instanced draw has a vertex array of its own (the instance buffer is in
+        // the key) and a plain draw of the same geometry never sees per-instance attributes.
+        bool instanced = call.InstanceCount > 0 && call.InstanceBuffer.IsValid && call.InstanceLayout != null;
+        var key = new VaoKey(call.VertexBuffer.Id, call.IndexBuffer.Id, call.Layout, call.ExtraVertexBuffer.Id, call.ExtraLayout,
+            instanced ? call.InstanceBuffer.Id : 0, instanced ? call.InstanceLayout : null);
         if (!s.Vaos.TryGetValue(key, out uint vao))
         {
             var ib = GetBuffer(call.IndexBuffer);
@@ -453,6 +467,7 @@ internal sealed partial class GlDevice
             s.BoundVao = vao;
             Attributes(call.VertexBuffer, call.Layout);
             if (call.ExtraVertexBuffer.IsValid && call.ExtraLayout != null) Attributes(call.ExtraVertexBuffer, call.ExtraLayout);
+            if (instanced) Attributes(call.InstanceBuffer, call.InstanceLayout!, divisor: 1);
             _gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, ib.Name);
             s.Vaos.Add(key, vao);
             return;
@@ -462,8 +477,11 @@ internal sealed partial class GlDevice
         s.BoundVao = vao;
     }
 
-    /// <summary>Points the bound vertex array's attributes FirstLocation.. at one vertex buffer, as the layout describes.</summary>
-    private unsafe void Attributes(GpuHandle vertexBuffer, VertexLayout layout)
+    /// <summary>
+    /// Points the bound vertex array's attributes FirstLocation.. at one vertex buffer, as the layout describes. A divisor
+    /// of 1 advances them once per instance instead of once per vertex; 0 (the vertex array's own default) is not set.
+    /// </summary>
+    private unsafe void Attributes(GpuHandle vertexBuffer, VertexLayout layout, uint divisor = 0)
     {
         var vb = GetBuffer(vertexBuffer);
         _gl.BindBuffer(BufferTargetARB.ArrayBuffer, vb.Name);
@@ -482,6 +500,7 @@ internal sealed partial class GlDevice
             uint location = (uint)(layout.FirstLocation + i);
             _gl.EnableVertexAttribArray(location);
             _gl.VertexAttribPointer(location, size, type, normalized, (uint)layout.Stride, (void*)layout.OffsetOf(i));
+            if (divisor != 0) _gl.VertexAttribDivisor(location, divisor);
         }
     }
 

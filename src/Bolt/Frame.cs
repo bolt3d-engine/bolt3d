@@ -385,11 +385,33 @@ public sealed class Frame : IDisposable
     /// target cannot be sampled (a feedback loop): <see cref="InvalidOperationException"/>, before anything is sent.
     /// </summary>
     public void Draw(Geometry geometry, Shader shader, in RenderState state, ReadOnlySpan<Texture> textures = default,
-        int indexStart = 0, int indexCount = -1, ReadOnlySpan<CubeTexture> cubeTextures = default)
+        int indexStart = 0, int indexCount = -1, ReadOnlySpan<CubeTexture> cubeTextures = default) =>
+        DrawGeometry(geometry, shader, state, null, textures, indexStart, indexCount, cubeTextures);
+
+    /// <summary>
+    /// Draws <c>instances.Count</c> copies of the geometry in one draw call: as
+    /// <see cref="Draw(Geometry, Shader, in RenderState, ReadOnlySpan{Texture}, int, int, ReadOnlySpan{CubeTexture})"/>,
+    /// and copy i also reads element i of <paramref name="instances"/> at the locations of its
+    /// <see cref="InstanceBuffer.Layout"/> (the vertex shader declares them with <c>layout(location = ...)</c>; telling the
+    /// copies apart is up to it, for example by an offset or a matrix among those attributes). Zero instances draw nothing.
+    /// </summary>
+    /// <exception cref="ArgumentException">The instance layout's locations overlap the geometry's (either stream) or go
+    /// beyond the device's vertex attributes.</exception>
+    /// <exception cref="ObjectDisposedException">The instance buffer was disposed.</exception>
+    public void Draw(Geometry geometry, Shader shader, in RenderState state, InstanceBuffer instances,
+        ReadOnlySpan<Texture> textures = default, int indexStart = 0, int indexCount = -1, ReadOnlySpan<CubeTexture> cubeTextures = default)
+    {
+        ArgumentNullException.ThrowIfNull(instances);
+        DrawGeometry(geometry, shader, state, instances, textures, indexStart, indexCount, cubeTextures);
+    }
+
+    private void DrawGeometry(Geometry geometry, Shader shader, in RenderState state, InstanceBuffer? instances,
+        ReadOnlySpan<Texture> textures, int indexStart, int indexCount, ReadOnlySpan<CubeTexture> cubeTextures)
     {
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentNullException.ThrowIfNull(shader);
         ThrowIfEnded();
+        if (instances != null) CheckInstances(geometry, instances);
         if (textures.Length > 8)
             throw new ArgumentException($"A draw call can use at most 8 textures but {textures.Length} were given.", nameof(textures));
         for (int i = 0; i < textures.Length; i++)
@@ -417,6 +439,7 @@ public sealed class Frame : IDisposable
         if (indexCount < 0) indexCount = total - indexStart;
         else if (indexCount > total - indexStart)
             throw new ArgumentOutOfRangeException(nameof(indexCount), $"indexStart {indexStart} plus indexCount {indexCount} is more than the geometry's {total} indices.");
+        if (instances is { Count: 0 }) return;
 
         var call = new DrawCall
         {
@@ -425,6 +448,12 @@ public sealed class Frame : IDisposable
             State = state, IndexStart = indexStart, IndexCount = indexCount,
             TextureCount = textures.Length, CubeTextureCount = cubeTextures.Length,
         };
+        if (instances != null)
+        {
+            call.InstanceBuffer = instances.Buffer;
+            call.InstanceLayout = instances.Layout;
+            call.InstanceCount = instances.Count;
+        }
         for (int i = 0; i < textures.Length; i++) call.Textures[i] = textures[i].Handle;
         for (int i = 0; i < cubeTextures.Length; i++) call.CubeTextures[i] = cubeTextures[i].Handle;
         _batcher.Flush();
@@ -432,6 +461,30 @@ public sealed class Frame : IDisposable
         foreach (var cube in cubeTextures) cube.PrepareForSampling();
         _device.Draw(call);
         _rawDraws++;
+    }
+
+    /// <summary>The instance layout must feed locations of its own, within the device's vertex attributes.</summary>
+    private void CheckInstances(Geometry geometry, InstanceBuffer instances)
+    {
+        ObjectDisposedException.ThrowIf(instances.IsDisposed, instances);
+        var layout = instances.Layout;
+        string range = $"{layout.FirstLocation}..{layout.EndLocation - 1}";
+        int end = Math.Max(geometry.Layout.EndLocation, geometry.ExtraLayout?.EndLocation ?? 0);
+        if (layout.Overlaps(geometry.Layout))
+            throw new ArgumentException(
+                $"The instance layout feeds attribute locations {range}, which overlap the geometry's " +
+                $"{geometry.Layout.FirstLocation}..{geometry.Layout.EndLocation - 1}. Give the instance layout a first location of {end} or more.",
+                nameof(instances));
+        if (geometry.ExtraLayout is { } extra && layout.Overlaps(extra))
+            throw new ArgumentException(
+                $"The instance layout feeds attribute locations {range}, which overlap the geometry's extra vertex stream's " +
+                $"{extra.FirstLocation}..{extra.EndLocation - 1}. Give the instance layout a first location of {end} or more.",
+                nameof(instances));
+        int attributes = _device.MaxVertexAttributes;
+        if (layout.EndLocation > attributes)
+            throw new ArgumentException(
+                $"The instance layout feeds attribute locations {range}, but this graphics device has {attributes} vertex " +
+                $"attributes (locations 0..{attributes - 1}). Use fewer elements or a lower first location.", nameof(instances));
     }
 
     /// <summary>
