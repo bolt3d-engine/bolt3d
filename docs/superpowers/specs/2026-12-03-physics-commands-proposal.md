@@ -75,7 +75,7 @@ documentation; a name followed by `( )` returns a value.
 | `EntityVelocityX( entity )`, `...Y`, `...Z` | Reads the velocity. | C |
 | `EntitySpin entity, pitch#, yaw#, roll#` | Sets the turning speed, degrees per second. | N |
 | `EntityFriction entity, friction#` | 0 = ice, 1 = rubber. Default 0.5. | C |
-| `EntityBounce entity, bounce#` | 0 = none, 1 = keeps bouncing. Default 0. | C |
+| `EntityBounce entity, bounce#` | 0 = none, 1 = keeps bouncing. Default 0. Approximate: see "Bounce" below. | C |
 | `EntityAsleep( entity )` | True when the body has come to rest and is not being simulated. | N |
 | `WakeEntity entity` | Wakes a sleeping body. | N |
 | `CollisionForce#( entity, index )` | How hard collision `index` hit (for sounds and damage). | C |
@@ -119,6 +119,32 @@ Costs to state in the documentation: polygon bodies are one-sided (solid
 from the side the triangles face, as they are drawn); a 512 x 512 terrain
 is 524288 triangles and takes about 0.5 s to prepare (0.05 s on many
 threads); `ModifyTerrain` afterwards means preparing it again.
+
+### Bounce (from the follow-up trial)
+
+Bepu has no bounce number, and with the settings that keep stacks stable
+nothing bounces whatever its contact spring is told. Making the spring
+bounce needs 8 or more substeps, lets bodies sink 7 to 30% into the
+ground, and still gives less than asked. So `EntityBounce` cannot be a
+setting passed to Bepu. It can be done by the wrapper: after the step, a
+body that hit something gets back the asked fraction of its speed along
+the contact's normal. A crude version of that gave 0.39 to 0.53 for an
+asked 0.5 with contacts as stiff as before. So the command can keep its
+simple form, with the promise "about that much" rather than "exactly".
+
+### Hulls and joints (from the follow-up trial)
+
+- Shape 5 (hull) behaves like a box or sphere of the same form and heaps
+  of hulls settle and sleep. Cost follows the number of points on the
+  hull: a 20-point rock steps about 6 times slower than a box, a
+  200-point one about 15 times. Building is under 2 ms up to 200 points
+  but 2.5 s for a round 20000-point mesh. The wrapper should therefore
+  reduce a mesh to a modest number of points (my call: 64) before making
+  the hull, so `EntityBody rock, 5, 5` stays safe on any mesh.
+- `CreateHingeJoint` with `JointLimits` works as proposed: degrees from
+  where the joint was made, held within about 1 degree up to four turns a
+  second. A joint with `entity2` = 0 is built on a hidden unmoving body,
+  because Bepu joins bodies to bodies only; that worked.
 
 ### One force command with a mode, or two commands?
 
@@ -359,9 +385,11 @@ vehicles.
    `Collisions`-driven character is stopped by bodies but cannot push them.
    Is that enough for a first version, or is a character body needed from
    the start?
-8. **Bounce in 3D.** Bepu has no bounce number; bounce is imitated through
-   its contact spring. `EntityBounce 0.5` would be "about half", not exact.
-   Acceptable, or should bounce be tested first (see the recommendation)?
+8. **Bounce in 3D.** Tested: Bepu's own contact spring cannot give a usable
+   bounce, so the wrapper must add it itself after each step.
+   `EntityBounce 0.5` would then be "about half" (the crude test gave 0.39
+   to 0.53). Is an approximate bounce acceptable for a first version, or
+   should `EntityBounce` wait?
 9. **Terrain.** Bepu has no height-map shape, so a terrain body is a
    triangle mesh at the terrain's full grid. Fine for 512 x 512; is a
    larger terrain a real case for you?
@@ -375,13 +403,13 @@ vehicles.
   no tunnelling with default settings; 25 to 35 µs per step for the test
   stack on one thread. Use the prerelease: the stable 2.4.0 is from 2022
   and the beta is where the work is. Weak points to accept: no bounce
-  number (question 8), no height-map shape (question 9), one-sided meshes.
+  of its own (question 8), no height-map shape (question 9), one-sided meshes.
 - **Aether.Physics2D 2.2.0**: correct and fast (about 9 µs per step) once
   pixels are converted; its unit-dependent limits are constants, so the
   conversion factor is not optional. No reason found to try another 2D
   library.
 
-One more short trial is worth doing before a design is written: bounce,
-hulls and a hinge with limits in Bepu, since those three were not
-measured and each decides whether a proposed command can keep its simple
-form.
+The follow-up trial (bounce, hulls, a hinge with limits) is done and
+does not change this. Hulls and the hinge keep their simple commands as
+proposed. Bounce is Bepu's one real gap: it has to be written in the
+wrapper, and bounce between two moving bodies is still untested.

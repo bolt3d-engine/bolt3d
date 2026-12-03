@@ -65,11 +65,63 @@ as in Bepu's own demos.
 6. **Chain-shape hill:** the ball never fell through; penetration about 1% of its diameter in every case.
 7. **Speed:** about 9 µs per step for the stack of 10, about 1.3 µs for the ball on the hill.
 
+### Follow-up trial (Bepu): bounce, hulls, hinge with limits
+
+Run with `dotnet run -c Release -- followup`; raw tables at the end of this file.
+
+**Bounce**
+
+1. **With the settings that make stacks stable, nothing bounces at all.** Bepu has no bounce number; the only handle
+   is the contact spring's damping ratio. At 30 Hz and 1 substep a sphere dropped 2 units keeps 0% of its speed at
+   every damping ratio from 1 down to 0, with recovery velocity limited or not. The solver stops an arriving body
+   before it sinks in, so the spring has nothing to push back.
+2. **The spring can be made to bounce, but only softly and never by the amount asked.** It needs substeps and a
+   slower spring. Asked 0.9: 10 Hz with 8 substeps gives 0.71, 30 Hz with 16 substeps gives 0.64, 30 Hz with
+   4 substeps gives 0.27. Asked 0.5 at 10 Hz and 8 substeps gives 0.34 to 0.46 depending on the drop, and the ball
+   sinks 7% of its diameter into the ground from a 2 unit drop, 31% from a 50 unit drop.
+3. **A bounce done by the wrapper works better and costs nothing.** A crude version (after the step, a body that was
+   falling fast and has just been stopped gets back the asked fraction of its speed) gave 0.18, 0.39, 0.60, 0.72 on
+   the first bounce for asked 0.25, 0.5, 0.75, 0.9, and 0.43 to 0.53 on the second bounce for asked 0.5, with the
+   contact as stiff as without bounce (0.5% penetration) and bodies still coming to rest. It reads low because the
+   crude version takes the speed one step before the hit; a real one would use the contact's normal and the speed at
+   the hit. Small drops lose more (asked 0.5 gave 0.30 from a drop of half a diameter).
+4. Bouncy spring settings do not disturb a resting stack: it stays up and sleeps after 1.5 s at every ratio.
+
+**Hulls**
+
+1. **A hull behaves like the primitive it replaces.** The stack of 10 with each box made as a hull of its 8 corners
+   gives the same penetration and sleep time as real boxes at sizes 1 and 100, at up to twice the step time.
+2. **Heaps of irregular hulls settle and sleep.** 60 rocks (hulls of 20 points) and 60 balls made as hulls of 200
+   points, dropped between four walls: none escaped or sank, all asleep after 4 to 7 s, at both sizes.
+3. **Cost grows with the number of points on the hull.** Step time for the heap, against boxes: about 6 times for
+   20-point rocks, about 15 times for 200-point balls. (The µs/step column averages over the whole 20 s, most of it
+   asleep; compare rows.)
+4. **Build time is small for sensible meshes and large for round, dense ones.** 8 to 200 points: under 1.5 ms.
+   2000 points all on a sphere: 83 ms. 20000 points on a sphere: 2.5 s, and the hull keeps 18000 of them, which
+   would then be slow in every step. Points inside the hull are dropped cheaply (20000 in a ball: 58 ms, 632 kept).
+   A wrapper should reduce a dense mesh before making a hull of it, or refuse.
+
+**Hinge with limits**
+
+1. **It works, and the limit angle is what a Blitz programmer expects**: `Hinge` plus `TwistLimit`, angles measured
+   about the hinge axis from where the joint was made, positive the same way round as asked. Bepu takes radians.
+2. **The limits hold within about 1 degree up to 1440 degrees per second** (four turns a second), with the hinge
+   point coming apart by at most 1.3% of the bar's length. At 7200 degrees per second it overshoots by 4 to 6 degrees
+   and the hinge point comes apart by 6 to 11% for a moment. Substeps did not reduce the overshoot.
+3. A bar made outside its limits (limits 20..60, made at 0) is pushed inside (swinging once as far as 61),
+   and rests on the limit, asleep after 1.6 s.
+4. Mass (1 or 1000) and scale (1, or 100 with gravity 981) make no difference in proportion. With 100-unit bars and
+   gravity left at 9.81 it is as correct, only slow.
+5. **Bepu joins bodies to bodies only.** A joint "to the world" needs an unmoving kinematic body with no shape as
+   the other end; that worked here.
+6. Cost: about 5 µs per step for the hinged bar, about 9 µs with the limit added.
+7. The swinging bar never slept in 20 s: with 3% damping per second a pendulum swings for minutes. That is physics,
+   not a fault, but it means jointed things keep costing step time.
+
 ### Not tried
 
-- Bounce. Bepu has no restitution number; bounce comes from the contact spring. How well a 0..1 "bounce" maps onto
-  it was not measured.
-- Joints, hulls, compounds, more than 10 bodies, more than one thread for stepping.
+- Bounce between two moving bodies (only body against static ground), and a wrapper bounce built on real contact data.
+- Ball, fixed and spring joints; chains of joints; compounds; more than 60 bodies; more than one thread for stepping.
 - BepuPhysics 2.4.0 (not needed).
 
 ### How the measures are taken
@@ -315,4 +367,151 @@ One-sided check: the same shot fired from underneath, continuous mode: passed th
 | 32 px per unit: box 128 px, gravity 313.9 px (world 4, 9.81) | static | on | no | 1200 | 120 | 10% |
 | 32 px per unit: box 128 px, gravity 313.9 px (world 4, 9.81) | dynamic | off | YES | 1200 | 120 | 10% |
 | 32 px per unit: box 128 px, gravity 313.9 px (world 4, 9.81) | dynamic | on | no | 1200 | 120 | 10% |
+
+### Follow-up trial: bounce, hulls, hinge with limits (Bepu)
+
+### Bounce: what the contact spring's damping ratio does (sphere of 1 dropped 2, gravity 9.81, no air damping)
+
+| damping ratio | max recovery velocity | spring Hz | substeps | speed kept, 1st bounce | speed kept, 2nd bounce | bounces | deepest in the ground | asleep after |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 2 | 30 | 1 | 0.00 | 0.00 | 0 | 0.006 | 1.2 s |
+| 0.5 | 2 | 30 | 1 | 0.00 | 0.00 | 0 | 0.007 | 1.2 s |
+| 0.2 | 2 | 30 | 1 | 0.00 | 0.00 | 0 | 0.008 | 1.2 s |
+| 0.1 | 2 | 30 | 1 | 0.00 | 0.00 | 0 | 0.008 | 1.3 s |
+| 0 | 2 | 30 | 1 | 0.03 | 0.00 | 1 | 0.008 | 1.3 s |
+| 1 | unlimited | 30 | 1 | 0.00 | 0.00 | 0 | 0.006 | 1.2 s |
+| 0.5 | unlimited | 30 | 1 | 0.00 | 0.00 | 0 | 0.007 | 1.2 s |
+| 0.2 | unlimited | 30 | 1 | 0.00 | 0.00 | 0 | 0.008 | 1.2 s |
+| 0.1 | unlimited | 30 | 1 | 0.00 | 0.00 | 0 | 0.008 | 1.3 s |
+| 0 | unlimited | 30 | 1 | 0.03 | 0.00 | 1 | 0.008 | 1.3 s |
+
+### Bounce: asking for a bounce of b (damping ratio from the spring formula, recovery unlimited)
+
+| asked bounce | damping ratio | spring Hz | substeps | speed kept, 1st bounce | speed kept, 2nd bounce | bounces | deepest in the ground | asleep after |
+|---|---|---|---|---|---|---|---|---|
+| 0.5 | 0.215 | 5 | 1 | 0.21 | 0.00 | 1 | 0.110 | 1.7 s |
+| 0.9 | 0.034 | 5 | 1 | 0.38 | 0.27 | 2 | 0.135 | 2.2 s |
+| 0.5 | 0.215 | 10 | 1 | 0.11 | 0.00 | 1 | 0.041 | 1.4 s |
+| 0.9 | 0.034 | 10 | 1 | 0.18 | 0.00 | 1 | 0.049 | 1.6 s |
+| 0.5 | 0.215 | 20 | 1 | 0.00 | 0.00 | 0 | 0.015 | 1.3 s |
+| 0.9 | 0.034 | 20 | 1 | 0.07 | 0.00 | 1 | 0.017 | 1.3 s |
+| 0.5 | 0.215 | 30 | 1 | 0.00 | 0.00 | 0 | 0.008 | 1.2 s |
+| 0.9 | 0.034 | 30 | 1 | 0.00 | 0.00 | 0 | 0.008 | 1.3 s |
+| 0.5 | 0.215 | 5 | 4 | 0.40 | 0.30 | 2 | 0.137 | 2.3 s |
+| 0.9 | 0.034 | 5 | 4 | 0.70 | 0.69 | 5 | 0.177 | 4.6 s |
+| 0.5 | 0.215 | 10 | 4 | 0.35 | 0.26 | 2 | 0.062 | 1.9 s |
+| 0.9 | 0.034 | 10 | 4 | 0.58 | 0.56 | 4 | 0.076 | 3.0 s |
+| 0.5 | 0.215 | 20 | 4 | 0.25 | 0.16 | 2 | 0.018 | 1.6 s |
+| 0.9 | 0.034 | 20 | 4 | 0.39 | 0.36 | 2 | 0.021 | 2.0 s |
+| 0.5 | 0.215 | 30 | 4 | 0.18 | 0.00 | 1 | 0.009 | 1.5 s |
+| 0.9 | 0.034 | 30 | 4 | 0.27 | 0.21 | 2 | 0.011 | 1.7 s |
+| 0.5 | 0.215 | 60 | 4 | 0.08 | 0.00 | 1 | 0.004 | 1.3 s |
+| 0.9 | 0.034 | 60 | 4 | 0.12 | 0.00 | 1 | 0.005 | 1.4 s |
+| 0.5 | 0.215 | 10 | 8 | 0.42 | 0.36 | 2 | 0.068 | 2.2 s |
+| 0.9 | 0.034 | 10 | 8 | 0.71 | 0.70 | 6 | 0.083 | 4.2 s |
+| 0.5 | 0.215 | 20 | 8 | 0.36 | 0.30 | 2 | 0.019 | 1.9 s |
+| 0.9 | 0.034 | 20 | 8 | 0.58 | 0.56 | 4 | 0.024 | 2.9 s |
+| 0.5 | 0.215 | 30 | 8 | 0.30 | 0.24 | 2 | 0.012 | 1.7 s |
+| 0.9 | 0.034 | 30 | 8 | 0.47 | 0.46 | 3 | 0.014 | 2.3 s |
+| 0.5 | 0.215 | 60 | 8 | 0.19 | 0.00 | 1 | 0.007 | 1.5 s |
+| 0.9 | 0.034 | 60 | 8 | 0.28 | 0.23 | 2 | 0.008 | 1.7 s |
+| 0.5 | 0.215 | 120 | 8 | 0.08 | 0.00 | 1 | 0.003 | 1.3 s |
+| 0.9 | 0.034 | 120 | 8 | 0.11 | 0.00 | 1 | 0.003 | 1.3 s |
+| 0.5 | 0.215 | 30 | 16 | 0.40 | 0.36 | 2 | 0.014 | 1.9 s |
+| 0.9 | 0.034 | 30 | 16 | 0.64 | 0.63 | 5 | 0.016 | 3.3 s |
+
+### Bounce: done by the wrapper instead (after the step, a body the solver has just stopped gets back the asked fraction of its speed; contact spring left at 30 Hz, ratio 1, 1 substep)
+
+| body | size | gravity | drop height | asked bounce | speed kept, 1st bounce | speed kept, 2nd bounce | bounces | deepest in the ground (% of size) | asleep after |
+|---|---|---|---|---|---|---|---|---|---|
+| sphere | 1 | 9.81 | 2 | 0.25 | 0.18 | 0.00 | 1 | 0.0056 (0.56%) | 1.5 s |
+| sphere | 1 | 9.81 | 2 | 0.5 | 0.39 | 0.43 | 2 | 0.0056 (0.56%) | 2.0 s |
+| sphere | 1 | 9.81 | 2 | 0.75 | 0.60 | 0.67 | 4 | 0.0056 (0.56%) | 3.0 s |
+| sphere | 1 | 9.81 | 2 | 0.9 | 0.72 | 0.85 | 7 | 0.0056 (0.56%) | 5.2 s |
+| sphere | 1 | 9.81 | 0.5 | 0.5 | 0.30 | 0.00 | 1 | 0.0026 (0.26%) | 1.1 s |
+| sphere | 1 | 9.81 | 10 | 0.5 | 0.49 | 0.43 | 3 | 0.0113 (1.13%) | 4.2 s |
+| sphere | 1 | 9.81 | 50 | 0.5 | 0.50 | 0.44 | 4 | 0.0285 (2.85%) | 8.9 s |
+| sphere | 100 | 981 | 200 | 0.5 | 0.39 | 0.43 | 2 | 0.5616 (0.56%) | 2.0 s |
+| sphere | 100 | 9.81 | 200 | 0.5 | 0.32 | 0.49 | 4 | 0.0494 (0.05%) | 14.8 s |
+| sphere | 1 | 98.1 | 2 | 0.5 | 0.25 | 0.00 | 1 | 0.0169 (1.69%) | 0.9 s |
+| box | 1 | 9.81 | 2 | 0.5 | 0.39 | 0.53 | 3 | 0.0051 (0.51%) | 2.3 s |
+| box | 100 | 981 | 200 | 0.5 | 0.39 | 0.53 | 3 | 0.5083 (0.51%) | 2.3 s |
+
+### Bounce: does the same spring setting hold for other drops, sizes and shapes? (asked 0.5, 10 Hz, 8 substeps, recovery unlimited)
+
+| body | size | gravity | drop height | speed kept, 1st bounce | speed kept, 2nd bounce | deepest in the ground (% of size) | asleep after |
+|---|---|---|---|---|---|---|---|
+| sphere | 1 | 9.81 | 0.5 | 0.38 | 0.24 | 0.0346 (3.46%) | 1.3 s |
+| sphere | 1 | 9.81 | 2 | 0.42 | 0.36 | 0.0675 (6.75%) | 2.2 s |
+| sphere | 1 | 9.81 | 10 | 0.44 | 0.42 | 0.1337 (13.37%) | 4.3 s |
+| sphere | 1 | 9.81 | 50 | 0.45 | 0.44 | 0.3119 (31.19%) | 9.0 s |
+| sphere | 100 | 981 | 200 | 0.42 | 0.36 | 6.7547 (6.75%) | 2.2 s |
+| sphere | 100 | 9.81 | 200 | 0.46 | 0.45 | 0.6767 (0.68%) | 17.6 s |
+| sphere | 1 | 98.1 | 2 | 0.34 | 0.00 | 0.2228 (22.28%) | 1.0 s |
+| box | 1 | 9.81 | 2 | 0.42 | 0.36 | 0.0675 (6.75%) | 2.2 s |
+| box | 100 | 981 | 200 | 0.42 | 0.36 | 6.7547 (6.75%) | 2.2 s |
+
+### Bounce: do bouncy things still rest? (stack of 10 boxes, every contact with the bouncy spring, recovery unlimited)
+
+| asked bounce | damping ratio | stays up | asleep after | max penetration (% of side) | jitter, units/s |
+|---|---|---|---|---|---|
+| 0 | 1.000 | yes | 1.3 s | 0.005 (0.50%) | 0.0042 |
+| 0.25 | 0.404 | yes | 1.5 s | 0.005 (0.50%) | 0.0016 |
+| 0.5 | 0.215 | yes | 1.5 s | 0.005 (0.50%) | 0.004 |
+| 0.75 | 0.091 | yes | 1.5 s | 0.005 (0.50%) | 0.0032 |
+| 0.9 | 0.034 | yes | 1.5 s | 0.005 (0.50%) | 0.0061 |
+
+### Hulls: time to build one
+
+| points given | kind | build, ms | points kept | faces |
+|---|---|---|---|---|
+| 8 | box corners | 0.04 | up to 8 | 6 |
+| 20 | cloud in a ball | 0.07 | up to 16 | 22 |
+| 200 | cloud in a ball | 0.32 | up to 64 | 112 |
+| 200 | on a sphere | 1.38 | up to 200 | 393 |
+| 2000 | cloud in a ball | 4.74 | up to 176 | 332 |
+| 2000 | on a sphere | 82.56 | up to 2000 | 3820 |
+| 20000 | cloud in a ball | 57.79 | up to 632 | 1234 |
+| 20000 | on a sphere | 2510.70 | up to 18024 | 27682 |
+
+### Hulls: the stack of 10, boxes made as hulls of their 8 corners
+
+| box side | gravity | made as | stays up | asleep after | max penetration (% of side) | jitter, units/s (% of side per s) | µs/step |
+|---|---|---|---|---|---|---|---|
+| 1 | 9.81 | box | yes | 1.3 s | 0.005 (0.50%) | 0.0042 (0.42%) | 26.2 |
+| 1 | 9.81 | hull | yes | 1.3 s | 0.005 (0.50%) | 0.0042 (0.42%) | 30.3 |
+| 100 | 981 | box | yes | 1.3 s | 0.4966 (0.50%) | 0.3206 (0.32%) | 15.2 |
+| 100 | 981 | hull | yes | 1.3 s | 0.4966 (0.50%) | 0.4445 (0.44%) | 29.4 |
+| 100 | 9.81 | box | yes | 2.9 s | 0.005 (0.00%) | 0.0545 (0.05%) | 16.0 |
+| 100 | 9.81 | hull | yes | 2.9 s | 0.005 (0.00%) | 0.0134 (0.01%) | 27.8 |
+
+### Hulls: 60 bodies dropped in a heap between four walls (20 s)
+
+| size | gravity | bodies | all still inside and above ground | asleep after | lowest centre (sizes) | top speed at the end | µs/step | building 6 shapes, ms |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 9.81 | boxes | yes | 4.6 s | 0.40 | 0 | 18.1 | 0.03 |
+| 1 | 9.81 | rocks (hull, 20 points) | yes | 5.5 s | 0.17 | 0 | 106.8 | 0.43 |
+| 1 | 9.81 | balls (hull, 200 points) | yes | 7.1 s | 0.47 | 0 | 313.8 | 16.10 |
+| 100 | 981 | boxes | yes | 4.6 s | 0.40 | 0 | 8.5 | 0.00 |
+| 100 | 981 | rocks (hull, 20 points) | yes | 4.0 s | 0.17 | 0 | 53.6 | 0.18 |
+| 100 | 981 | balls (hull, 200 points) | yes | 5.7 s | 0.47 | 0 | 122.2 | 5.65 |
+
+### Hinge with limits: a hanging bar (1 x 4 x 1 times the scale), hinge about z, spun at the start (20 s)
+
+| scale | gravity | limits asked, degrees | start spin, deg/s | bar mass | substeps | angle range reached | beyond the limit by | rest angle | hinge point came apart by (% of bar length) | tilt off the hinge axis, degrees | asleep after | µs/step |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 9.81 | none | 90 | 1 | 1 | -11.9..12.2 | - | 2.2 | 0.0031 (0.08%) | 0.03 | never | 5.2 |
+| 1 | 9.81 | -30..45 | 90 | 1 | 1 | -11.9..12.2 | 0.0 | 2.2 | 0.0031 (0.08%) | 0.03 | never | 9.1 |
+| 1 | 9.81 | -30..45 | -90 | 1 | 1 | -12.2..11.9 | 0.0 | -2.2 | 0.0031 (0.08%) | 0.03 | never | 9.0 |
+| 1 | 9.81 | -30..45 | 360 | 1 | 1 | -30.1..45.1 | 0.1 | 20.3 | 0.0122 (0.31%) | 0.03 | never | 9.0 |
+| 1 | 9.81 | -30..45 | 1440 | 1 | 1 | -30.2..45.9 | 0.9 | 14.5 | 0.0508 (1.27%) | 0.03 | never | 9.0 |
+| 1 | 9.81 | -30..45 | 1440 | 1 | 4 | -30.4..46.3 | 1.3 | -13.0 | 0.0462 (1.16%) | 0.03 | never | 30.5 |
+| 1 | 9.81 | -30..45 | 7200 | 1 | 1 | -30.4..48.8 | 3.8 | -14.4 | 0.4242 (10.61%) | 0.03 | never | 9.0 |
+| 1 | 9.81 | -30..45 | 7200 | 1 | 4 | -31.5..50.7 | 5.7 | 13.1 | 0.2334 (5.83%) | 0.03 | never | 32.1 |
+| 1 | 9.81 | 20..60 | 0 | 1 | 1 | 0.0..61.2 | 20.0 | 20.0 | 0.0891 (2.23%) | 0.03 | 1.6 s | 3.8 |
+| 1 | 9.81 | -170..170 | 1440 | 1 | 1 | -155.9..170.8 | 0.8 | 89.4 | 0.0508 (1.27%) | 0.04 | never | 15.1 |
+| 1 | 9.81 | -30..45 | 360 | 1000 | 1 | -30.1..45.1 | 0.1 | 20.3 | 0.0122 (0.31%) | 0.03 | never | 8.7 |
+| 100 | 981 | -30..45 | 90 | 1 | 1 | -11.9..12.2 | 0.0 | 2.2 | 0.3059 (0.08%) | 0.03 | never | 8.9 |
+| 100 | 981 | -30..45 | 1440 | 1 | 1 | -30.2..45.9 | 0.9 | 14.5 | 5.0843 (1.27%) | 0.03 | never | 9.1 |
+| 100 | 9.81 | -30..45 | 90 | 1 | 1 | -30.0..45.1 | 0.1 | -13.8 | 0.3052 (0.08%) | 0.03 | never | 9.0 |
 

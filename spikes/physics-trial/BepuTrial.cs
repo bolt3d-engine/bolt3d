@@ -15,6 +15,7 @@ struct TrialNarrowPhase : INarrowPhaseCallbacks
     public float Friction;
     public float MaxRecovery;
     public float Frequency;
+    public float DampingRatio;
 
     public void Initialize(Simulation simulation) { }
 
@@ -28,7 +29,7 @@ struct TrialNarrowPhase : INarrowPhaseCallbacks
     {
         pairMaterial.FrictionCoefficient = Friction;
         pairMaterial.MaximumRecoveryVelocity = MaxRecovery;
-        pairMaterial.SpringSettings = new SpringSettings(Frequency, 1);
+        pairMaterial.SpringSettings = new SpringSettings(Frequency, DampingRatio);
         return true;
     }
 
@@ -41,6 +42,7 @@ struct TrialNarrowPhase : INarrowPhaseCallbacks
 struct TrialIntegrator : IPoseIntegratorCallbacks
 {
     public Vector3 Gravity;
+    public float Damping;
     Vector3Wide gravityDt;
     Vector<float> damping;
 
@@ -53,7 +55,7 @@ struct TrialIntegrator : IPoseIntegratorCallbacks
     public void PrepareForIntegration(float dt)
     {
         gravityDt = Vector3Wide.Broadcast(Gravity * dt);
-        damping = new Vector<float>(MathF.Pow(1f - 0.03f, dt));
+        damping = new Vector<float>(MathF.Pow(1f - Damping, dt));
     }
 
     public void IntegrateVelocity(Vector<int> bodyIndices, Vector3Wide position, QuaternionWide orientation, BodyInertiaWide localInertia,
@@ -65,7 +67,7 @@ struct TrialIntegrator : IPoseIntegratorCallbacks
 }
 
 /// <summary>Settings a wrapper might have to change with the unit scale.</summary>
-record BepuTuning(string Name, float SleepThreshold, float MaxRecovery, int Substeps = 1, float Frequency = 30f)
+record BepuTuning(string Name, float SleepThreshold, float MaxRecovery, int Substeps = 1, float Frequency = 30f, float DampingRatio = 1f, float Damping = 0.03f)
 {
     public static BepuTuning Default => new("default", 0.01f, 2f);
     public static BepuTuning Scaled(float s) => new("scaled", 0.01f * s * s, 2f * s);
@@ -75,10 +77,10 @@ static class BepuTrial
 {
     const float Dt = 1f / 60f;
 
-    static Simulation NewSim(BufferPool pool, float gravity, BepuTuning t) =>
+    internal static Simulation NewSim(BufferPool pool, float gravity, BepuTuning t) =>
         Simulation.Create(pool,
-            new TrialNarrowPhase { Friction = 1f, MaxRecovery = t.MaxRecovery, Frequency = t.Frequency },
-            new TrialIntegrator { Gravity = new Vector3(0, -gravity, 0) },
+            new TrialNarrowPhase { Friction = 1f, MaxRecovery = t.MaxRecovery, Frequency = t.Frequency, DampingRatio = t.DampingRatio },
+            new TrialIntegrator { Gravity = new Vector3(0, -gravity, 0), Damping = t.Damping },
             new SolveDescription(8, t.Substeps));
 
     // ---------------------------------------------------------------- stack
