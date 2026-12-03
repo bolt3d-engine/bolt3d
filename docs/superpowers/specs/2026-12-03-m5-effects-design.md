@@ -216,10 +216,23 @@ Engine API: `Camera.Effects` (an ordered list), `Effect` with one class per buil
 
 ### 6. Many copies of one mesh
 
-The island needs hundreds of palms and weeds. Opaque, unordered draw items that share a mesh and a brush (as copies
-made by `CopyEntity` do) are drawn in one instanced call per camera pass. It is automatic, with no command; blended,
-ordered and animated items are drawn one by one as now. The depth buffer makes the picture the same as before; the
-existing scene baselines guard that. This is the one piece of speed work in the milestone. **(my call)**
+The island needs hundreds of palms and weeds. **`CopyEntityInstance(entity [, parent])` (decided)** makes an
+instance of an entity: a copy that shares the original's mesh and material and is drawn together with the other
+instances of it in one call per camera pass.
+
+- **Its own, per instance**: position, rotation, scale, parent, name, shown or hidden, and everything that is not
+  drawing (collision type and radius, pick mode).
+- **Shared by the original and all its instances**: the mesh and its surfaces, textures, colour, alpha,
+  shininess, blend, effects flags, texture roles, sway, and whether they cast and receive shadows. Changing one of
+  these on the original or on any instance changes all of them.
+- Children are copied as instances too, as `CopyEntity` copies a hierarchy.
+- **(my calls)** Instances drawn with blending still share the material but are drawn one by one, since they must
+  be sorted. An animated source (bones or MD2) gives an ordinary `CopyEntity` copy, with one debug warning: each
+  copy needs its own pose. Freeing the original keeps the instances alive (the shared parts live as long as any
+  of them). `EntityClass` answers as for the original.
+- Nothing is instanced unless the program calls this command, so existing programs draw exactly as before.
+
+This is the one piece of speed work in the milestone.
 
 ### 7. The island demo (decided)
 
