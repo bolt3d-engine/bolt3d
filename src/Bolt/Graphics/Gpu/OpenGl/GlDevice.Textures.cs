@@ -146,6 +146,7 @@ internal sealed partial class GlDevice
             read = _gl.GenFramebuffer();
             draw = _gl.GenFramebuffer();
             SetScissor(s, null);   // the scissor test applies to blits
+            SetColorMask(s, true);
             AttachColor(FramebufferTarget.ReadFramebuffer, read, record.Name);
             AttachColor(FramebufferTarget.DrawFramebuffer, draw, copyRecord.Name);
             _gl.BlitFramebuffer(0, 0, w, h, 0, 0, w, h, ClearBufferMask.ColorBufferBit, BlitFramebufferFilter.Nearest);

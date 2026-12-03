@@ -74,6 +74,7 @@ internal sealed partial class GlDevice
             _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, read);
             _gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, draw);
             SetScissor(s, null);   // the scissor test applies to blits
+            SetColorMask(s, true);   // the colour mask does not, by the specification; not every driver agrees
             // Window and render targets are stored the same way up (see the class remarks): convert each with its own height.
             int fromY = sourceHeight - from.Y - from.H, toY = destinationHeight - to.Y - to.H;
             _gl.BlitFramebuffer(from.X, fromY, from.X + from.W, fromY + from.H, to.X, toY, to.X + to.W, toY + to.H,
@@ -270,6 +271,7 @@ internal sealed partial class GlDevice
     {
         var s = Cur;
         SetScissor(s, null);   // clear always fills the whole target
+        SetColorMask(s, true);
         _gl.ClearColor(color.R / 255f, color.G / 255f, color.B / 255f, color.A / 255f);
         var mask = ClearBufferMask.ColorBufferBit;
         if (clearDepth)
@@ -289,6 +291,7 @@ internal sealed partial class GlDevice
         var mask = default(ClearBufferMask);
         if (color is { } c)
         {
+            SetColorMask(s, true);
             _gl.ClearColor(c.R / 255f, c.G / 255f, c.B / 255f, c.A / 255f);
             mask |= ClearBufferMask.ColorBufferBit;
         }
@@ -531,6 +534,19 @@ internal sealed partial class GlDevice
             s.Cull = state.Cull;
         }
 
+        SetColorMask(s, state.ColorWrite);
+
+        if (s.Offset != state.Offset)
+        {
+            if (state.Offset == default) _gl.Disable(EnableCap.PolygonOffsetFill);
+            else
+            {
+                _gl.Enable(EnableCap.PolygonOffsetFill);
+                _gl.PolygonOffset(state.Offset.Factor, state.Offset.Units);
+            }
+            s.Offset = state.Offset;
+        }
+
         SetScissor(s, state.Scissor);
     }
 
@@ -539,6 +555,14 @@ internal sealed partial class GlDevice
         if (s.DepthMask == write) return;
         _gl.DepthMask(write);
         s.DepthMask = write;
+    }
+
+    /// <summary>Turns writing of all four colour channels on or off (clears and blits need it on).</summary>
+    private void SetColorMask(ContextState s, bool write)
+    {
+        if (s.ColorMask == write) return;
+        _gl.ColorMask(write, write, write, write);
+        s.ColorMask = write;
     }
 
     /// <summary>Applies a top-left scissor rectangle, converted for the current target's height; null disables it.</summary>
