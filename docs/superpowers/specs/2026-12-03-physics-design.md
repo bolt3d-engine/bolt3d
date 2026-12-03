@@ -93,7 +93,7 @@ from the mesh's bounds times the entity's scale; an entity with no mesh
 uses `EntityRadius` (shapes 1, 4) or `EntityBox` (shape 3). `entity2` = 0
 in a joint means "the world".
 
-### 2D (33 commands and readers)
+### 2D (38 commands and readers)
 
 | Command | Meaning | Use |
 |---|---|---|
