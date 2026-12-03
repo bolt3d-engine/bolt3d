@@ -32,13 +32,12 @@ public sealed class Frame : IDisposable
         _device = device;
         _batcher = batcher;
         _onEnd = onEnd;
-        Open.Add(this);   // usable until disposed, even before Begin
     }
 
     /// <summary>
-    /// The frames not yet ended on this thread: every frame that can hold batched drawing. A frame is used only on the
-    /// graphics thread, so one list per thread is exact. Joined on creation and on <see cref="Begin"/>, left on
-    /// <see cref="Dispose"/>.
+    /// The frames begun and not yet ended on this thread: every frame that can hold batched drawing (one not yet begun has
+    /// no size, so it draws nothing). A frame is used only on the graphics thread, so one list per thread is exact.
+    /// Joined when <see cref="Begin"/> succeeds, left on <see cref="Dispose"/>; a window disposes its open frame.
     /// </summary>
     [ThreadStatic] private static List<Frame>? s_open;
 
@@ -132,9 +131,14 @@ public sealed class Frame : IDisposable
 
     internal void Begin(int width, int height, Color? clear)
     {
+        BeginCore(width, height, clear);
+        if (!Open.Contains(this)) Open.Add(this);
+    }
+
+    private void BeginCore(int width, int height, Color? clear)
+    {
         GraphicsDevice.CheckThread();
         _disposed = false;
-        if (!Open.Contains(this)) Open.Add(this);
         _blend = BlendMode.Alpha;
         _scissor = null;
         _viewport = null;

@@ -247,6 +247,17 @@ public class TextureFormatTests : IDisposable
     }
 
     [Fact]
+    public void A_frame_never_begun_is_not_flushed()
+    {
+        // As a window made and disposed without a frame: its frame was never begun and its batcher is gone.
+        var batcher = new Batcher(_fake);
+        _ = new Frame(_fake, batcher, () => { });
+        batcher.Dispose();
+        using var t = Texture.Create(2, 2);
+        using var rt = RenderTarget.CreateOver(t, RenderTargetDepth.None);
+    }
+
+    [Fact]
     public void CreateOver_a_render_targets_texture_does_not_flip_it_again()
     {
         using var first = RenderTarget.Create(4, 4);
