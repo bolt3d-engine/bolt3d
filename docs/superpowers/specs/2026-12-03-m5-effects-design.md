@@ -98,7 +98,7 @@ General public additions, each usable from plain C#:
   (`HideEntity`); the camera's own effects run; surfaces using `SceneTexture` are drawn; `CreateMirror` mirrors are
   not (as in cube-map renders). Drawing a program has done into the texture's buffer is uploaded first, and the
   buffer's own copy of the pixels is refreshed from the result when the program next reads or draws into it.
-- **`RenderCubeMap texture, entity`**: the command for the existing `World.RenderCubeMap`, six faces seen from the
+- **`RenderCubeMap entity, texture`** (what looks first, then where it goes, as `RenderCamera`): the command for the existing `World.RenderCubeMap`, six faces seen from the
   entity's position. (Promised for this milestone in the Milestone 3 design.)
 - **`MirrorEntity entity, source, surface` (decided)**: places `entity` where the reflection of `source` in the
   plane of `surface` is. The plane is the surface entity's local XZ plane through its origin, as for `CreateMirror`
@@ -107,13 +107,13 @@ General public additions, each usable from plain C#:
   matrix gives; documented. **(my call)** "Mirrored" is a mark that `MirrorEntity` sets on the entity and that
   `ScaleEntity` on it clears; it is not deduced from the sign of the scale, so a program that already scales a
   camera negatively renders as today.
-- **`AlignEntity entity, target, x#, y#, z#` (decided in shape)**: places `entity` at the point (x, y, z) given in
+- **`PlaceEntity entity, target, x#, y#, z#` (decided)**: places `entity` at the point (x, y, z) given in
   `target`'s own space. Rotation is left alone; `PointEntity` does the looking.
 - **`CameraClipPlane camera, surface`** (0 switches it off): the camera draws nothing on the far side of the surface
   entity's plane (below its local XZ plane). **(my call)** Done per pixel in the shader or by an oblique projection,
   whichever the builder finds exact at the water line; it must not need `gl_ClipDistance`.
 
-Engine API: `Camera.RenderTo(texture, frame)`, `Entity.MirrorOf(source, plane)`, `Entity.AlignTo(target, point)`,
+Engine API: `Camera.RenderTo(texture, frame)`, `Entity.MirrorOf(source, plane)`, `Entity.PlaceAt(target, point)`,
 `Camera.ClipPlane`.
 
 ### 3. Texture roles and coordinates
@@ -126,13 +126,18 @@ A texture layer can do more than add colour. **`TextureRole texture, role`**:
 | 1 | Normal map: bends the surface normal used for lighting and for reflection lookups |
 | 2 | Specular map: scales the brush's shininess per pixel |
 | 3 | Distortion: a normal or noise texture that shifts where the screen-placed layers of the same surface are looked up |
-| 4 | Reflection: a colour layer whose strength follows the viewing angle (weak face-on, strong at grazing angles) |
 
 - **Distortion** layers stack (their shifts add) and are moved with the existing `PositionTexture`, `ScaleTexture`
   and `RotateTexture`. `TextureDistortion texture, amount#` sets the strength.
-- **Reflection** works with a flat texture placed by screen position (a planar reflection made with `MirrorEntity`
-  and `RenderCamera`) or with a cube map (the existing cube modes). `TextureFresnel texture, facing#, power#` sets
-  the strength when seen face-on and how fast it rises; `facing` 1 gives a plain mirror.
+- **Reflections need no role of their own.** A reflection is a colour layer: a flat texture placed by screen
+  position (made with `MirrorEntity` and `RenderCamera`) or a cube map (the existing cube modes).
+  **`TextureFresnel texture, facing#, power#`** makes any colour layer's strength follow the viewing angle: `facing`
+  is its strength seen face-on, `power` how fast it rises towards grazing angles. Off by default (the layer is
+  applied at full strength, as today).
+- **Specular map trap**: a specular map has no effect while the surface's shininess is 0, which is the default; one
+  debug warning says so.
+- **Two kinds of bump mapping**: `TextureBlend` mode 4 (DOT3) stays as it is; the normal-map role is the one that
+  responds to the scene's lights. Documented.
 - **`TextureCoords`** gains two sources beside the two UV sets: **2 = screen position** (the layer lines up with
   what is on screen; used for reflections and the scene behind) and **3 = world position seen from above** (X and Z,
   scaled and moved by the texture's scale and position; used for caustics and cloud shadows). The texture's scale,
@@ -141,7 +146,8 @@ A texture layer can do more than add colour. **`TextureRole texture, role`**:
 - **`SceneTexture()`** returns a texture that always holds the picture behind the surface being drawn. Surfaces that
   use it are drawn after everything else in their camera pass, far to near, from one copy of the picture taken at
   that point; they do not see each other. Where the display cannot be copied cheaply the builder may use the scene
-  picture of section 5.
+  picture of section 5. The program does not own this texture: freeing it is ignored, and drawing into it or
+  rendering a camera into it is a runtime error.
 - **Lighting**: a surface with a normal or specular map is lit per pixel with the same light formula as now; other
   surfaces keep the program's lighting mode. Tangents are computed in the pixel shader from the UV derivatives, so
   vertex data and loaders are unchanged. **(my call)**
@@ -159,8 +165,9 @@ Engine API: `TextureData.Role`, `.Distortion`, `.Fresnel`, a coordinate-source v
 - **`LightShadows light, on` (decided: led by the light)**: with this on, every mesh casts and receives.
 - **`EntityCastShadows entity, on`** and **`EntityReceiveShadows entity, on` (decided: separate opt-outs)**, both on
   by default. Each entity carries its own setting; children do not inherit it (as with `EntityFX`).
-- **`LightShadowQuality light, mapSize, softness#`** and **`LightShadowRange light, distance#`** (how far from the
-  camera a directional light's shadows reach). Sensible defaults. **(my call)**
+- **`LightShadowSize light, pixels`**, **`LightShadowSoftness light, amount#`** and
+  **`LightShadowDistance light, distance#`** (how far from the camera a directional light's shadows are drawn; not
+  the light's reach, which is `LightRange`). Sensible defaults, each settable alone.
 - **What casts (my call)**: meshes, skinned and MD2 models in their current pose, terrain. A masked texture casts
   with its holes. Sprites and surfaces drawn with blending do not cast unless switched on per entity. Mirrors,
   planes and the sky (entities with `EntityOrder`) do not cast.
@@ -175,7 +182,7 @@ Engine API: `TextureData.Role`, `.Distortion`, `.Fresnel`, a coordinate-source v
   begins.
 - **What receives (my call)**: meshes, models, terrain and planes. Sprites do not.
 
-Engine API: `Light.CastsShadows`, `.ShadowMapSize`, `.ShadowSoftness`, `.ShadowRange`, `Entity.CastsShadows`,
+Engine API: `Light.CastsShadows`, `.ShadowSize`, `.ShadowSoftness`, `.ShadowDistance`, `Entity.CastsShadows`,
 `.ReceivesShadows`.
 
 ### 5. Post effects
@@ -198,7 +205,7 @@ Engine API: `Light.CastsShadows`, `.ShadowMapSize`, `.ShadowSoftness`, `.ShadowR
 | Colour filter | `CreateColorFilter()` | tint colour, brightness, contrast, saturation |
 | Wobble | `CreateWobble()` | distortion texture, strength, speed |
 | God rays | `CreateGodRays()` | light entity, strength, length |
-| Edge smoothing (FXAA) | `CreateFxaa()` | none |
+| Edge smoothing (FXAA) | `CreateEdgeSmoothing()` | none |
 
   Setting commands are named after the effect, for example `GlowThreshold glow, 0.8`.
 - **The user's own effects (decided: parameters by name)**: `LoadEffect(file$)` reads a GLSL file holding one function,
@@ -207,7 +214,10 @@ Engine API: `Light.CastsShadows`, `.ShadowMapSize`, `.ShadowSoftness`, `.ShadowR
   `EffectFloat effect, name$, value#`, `EffectVector effect, name$, x#, y# [, z#, w#]`,
   `EffectColor effect, name$, r, g, b` and `EffectTexture effect, name$, texture`. A file that does not compile gives
   0 and, in debug mode, the compiler's message; a parameter name the shader does not have is ignored with one debug
-  warning.
+  warning. These four commands are for loaded effects only: on a built-in effect they are a runtime error.
+- **Wording**: these are always "camera effects" in commands, errors and documentation, to keep them apart from the
+  surface flags of `EntityFX` and `BrushFX`. Edge smoothing is documented beside `AntiAlias` with when to use which
+  (`AntiAlias` for geometry edges; edge smoothing for cut-out textures and edges made by effects).
 - **Underwater (decided: assembled by the program)** is fog (exists), a colour filter and a wobble that the program
   switches on when its camera is below its water.
 
@@ -265,10 +275,10 @@ the documentation example and as the pictures the tests guard.
 
 ### 8. Blitz layer and documentation
 
-- **`WorldLighting mode`** (0 per vertex, 1 per pixel): the switch from inside a program that the Milestone 2
+- **`LightingMode mode`** (0 per vertex, 1 per pixel): the switch from inside a program that the Milestone 2
   design promised for this milestone; the command-line option stays.
 - Thin commands for everything above, with the usual checks (`Entity does not exist`, `Texture does not exist`, a
-  new `Effect does not exist`) and clear runtime errors for out-of-range values.
+  new `Camera effect does not exist`) and clear runtime errors for out-of-range values.
 - `docs/blitz-differences.md` gains a section "Commands Blitz3D does not have", the differences named above, and
   the rule that programs without these commands are unchanged. The README and `docs/bolt-cli.md` describe the parts
   with the short samples.
@@ -282,7 +292,7 @@ There is no real Blitz3D to compare with. Instead:
 - **Unchanged programs**: every existing test, baseline picture and live comparison passes untouched, and a test
   asserts that a scene without the new features compiles no new shader program.
 - **Own pictures**: each part gets small scene baselines (as Milestones 2 and 3 have), compared with a tolerance.
-- **Numbers**: `MirrorEntity`, `AlignEntity`, clip planes, cascade splits and atlas placement are tested as maths.
+- **Numbers**: `MirrorEntity`, `PlaceEntity`, clip planes, cascade splits and atlas placement are tested as maths.
 - **Hostile input**: broken, huge or looping GLSL in `LoadEffect`, absurd map sizes and radii, textures freed while
   attached to an effect or used as a render target, a camera rendering into a texture it is looking at.
 - **The owner's eye**: the island and the short samples are the acceptance test; a report `docs/reports/m5.md`
@@ -292,7 +302,7 @@ There is no real Blitz3D to compare with. Instead:
 
 1. **Foundation**, alone first: section 1, `RenderCamera`, the scene picture, clip planes.
 2. **Four tracks at once**: surfaces (section 3); shadows (section 4); effects (section 5); placement and speed
-   (`MirrorEntity`, `AlignEntity`, `RenderCubeMap`, section 6).
+   (`MirrorEntity`, `PlaceEntity`, `RenderCubeMap`, section 6).
 3. **Content**: short samples; assets and conversion; the island with its tour, free flight and sound; report and
    documentation.
 
