@@ -6,10 +6,11 @@ internal sealed partial class GlDevice
 {
     private sealed class TargetRecord
     {
-        public int ColorTextureId;       // 0 for a multisampled target; the cube for a face target
+        public int ColorTextureId;       // 0 for a multisampled or depth-only target; the cube for a face target
         public CubeFace? Face;           // face targets only: the cube face drawn into
         public uint ColorRenderbuffer;   // multisampled targets only
         public uint DepthRenderbuffer;   // 0 = none; renderbuffers are shared between contexts
+        public int DepthTextureId;       // 0 = none; a Depth24 texture used instead of a depth renderbuffer
     }
 
     private readonly Dictionary<int, TargetRecord> _targets = new();
@@ -73,6 +74,7 @@ internal sealed partial class GlDevice
             _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, read);
             _gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, draw);
             SetScissor(s, null);   // the scissor test applies to blits
+            SetColorMask(s, true);   // the colour mask does not, by the specification; not every driver agrees
             // Window and render targets are stored the same way up (see the class remarks): convert each with its own height.
             int fromY = sourceHeight - from.Y - from.H, toY = destinationHeight - to.Y - to.H;
             _gl.BlitFramebuffer(from.X, fromY, from.X + from.W, fromY + from.H, to.X, toY, to.X + to.W, toY + to.H,
@@ -81,12 +83,40 @@ internal sealed partial class GlDevice
         }
         finally
         {
-            // Give drawing (and reading) back the frame's target.
-            uint current = 0;
-            if (previous > 0 && !s.Fbos.TryGetValue(previous, out current)) previous = -1;
-            _gl.BindFramebuffer(FramebufferTarget.Framebuffer, current);
-            s.TargetId = previous;
+            RestoreTarget(s, previous);
         }
+    }
+
+    public void BlitDepth(GpuHandle source, GpuHandle destination, int width, int height)
+    {
+        var s = Cur;
+        int previous = s.TargetId;
+        try
+        {
+            uint read = FramebufferOf(s, source), draw = FramebufferOf(s, destination);
+            _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, read);
+            _gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, draw);
+            SetScissor(s, null);   // the scissor test applies to blits
+            // By the spec only the pixel ownership and scissor tests affect a blit, so the depth write mask should not
+            // matter; it is opened anyway (a cached, cheap state) in case a driver applies it, as Clear needs it opened.
+            SetDepthMask(s, true);
+            // Depth blits must be whole-pixel (nearest) and, from a multisampled source, the same size: the caller checked.
+            _gl.BlitFramebuffer(0, 0, width, height, 0, 0, width, height, ClearBufferMask.DepthBufferBit, BlitFramebufferFilter.Nearest);
+            CheckGl("copying depth between targets");
+        }
+        finally
+        {
+            RestoreTarget(s, previous);
+        }
+    }
+
+    /// <summary>Gives drawing (and reading) back the frame's target after a blit bound other framebuffers.</summary>
+    private void RestoreTarget(ContextState s, int previous)
+    {
+        uint current = 0;
+        if (previous > 0 && !s.Fbos.TryGetValue(previous, out current)) previous = -1;
+        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, current);
+        s.TargetId = previous;
     }
 
     /// <summary>The framebuffer of a target (0 = window) in this context; building it may change the bound one.</summary>
@@ -114,6 +144,28 @@ internal sealed partial class GlDevice
         var handle = NextHandle();
         _targets.Add(handle.Id, record);
         BuildFramebufferNow(handle, record);
+        return handle;
+    }
+
+    public GpuHandle CreateDepthTextureRenderTarget(GpuHandle colorTexture, GpuHandle depthTexture)
+    {
+        var depth = GetTexture(depthTexture);
+        if (depth.Format != TextureFormat.Depth24 || depth.IsCube)
+            throw new InvalidOperationException($"A render target's depth texture must be Depth24, not {depth.Format}.");
+        TextureRecord? color = null;
+        if (colorTexture.IsValid)
+        {
+            color = GetTexture(colorTexture);
+            if (color.Format != TextureFormat.Rgba8 || color.IsCube || color.Width != depth.Width || color.Height != depth.Height)
+                throw new InvalidOperationException(
+                    $"A render target's colour texture must be RGBA8 and the depth texture's size ({depth.Width}x{depth.Height}).");
+        }
+        var record = new TargetRecord { ColorTextureId = colorTexture.Id, DepthTextureId = depthTexture.Id };
+        var handle = NextHandle();
+        _targets.Add(handle.Id, record);
+        BuildFramebufferNow(handle, record);
+        if (color != null) color.BottomUp = true;
+        depth.BottomUp = true;
         return handle;
     }
 
@@ -145,13 +197,23 @@ internal sealed partial class GlDevice
         if (record.ColorRenderbuffer != 0)
             _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
                 RenderbufferTarget.Renderbuffer, record.ColorRenderbuffer);
-        else
+        else if (record.ColorTextureId != 0)
             _gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
                 record.Face is { } face ? GlCubeFace(face) : TextureTarget.Texture2D,
                 GetTexture(new GpuHandle(record.ColorTextureId)).Name, 0);
+        else
+        {
+            // Depth only: no colour is drawn or read (desktop OpenGL counts a missing colour buffer as incomplete otherwise).
+            Span<GLEnum> none = [GLEnum.None];
+            _gl.DrawBuffers(1, none);
+            _gl.ReadBuffer(ReadBufferMode.None);
+        }
         if (record.DepthRenderbuffer != 0)
             _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment,
                 RenderbufferTarget.Renderbuffer, record.DepthRenderbuffer);
+        else if (record.DepthTextureId != 0)
+            _gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment,
+                TextureTarget.Texture2D, GetTexture(new GpuHandle(record.DepthTextureId)).Name, 0);
         var status = _gl.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
         if (status != GLEnum.FramebufferComplete)
         {
@@ -211,6 +273,7 @@ internal sealed partial class GlDevice
     {
         var s = Cur;
         SetScissor(s, null);   // clear always fills the whole target
+        SetColorMask(s, true);
         _gl.ClearColor(color.R / 255f, color.G / 255f, color.B / 255f, color.A / 255f);
         var mask = ClearBufferMask.ColorBufferBit;
         if (clearDepth)
@@ -230,6 +293,7 @@ internal sealed partial class GlDevice
         var mask = default(ClearBufferMask);
         if (color is { } c)
         {
+            SetColorMask(s, true);
             _gl.ClearColor(c.R / 255f, c.G / 255f, c.B / 255f, c.A / 255f);
             mask |= ClearBufferMask.ColorBufferBit;
         }
@@ -251,6 +315,7 @@ internal sealed partial class GlDevice
         {
             CheckAttributes(program, call.Layout);
             if (call.ExtraLayout != null) CheckAttributes(program, call.ExtraLayout);
+            if (call.InstanceCount > 0 && call.InstanceLayout != null) CheckAttributes(program, call.InstanceLayout);
         }
         UseProgram(call.Shader.Id, program.Name);
         for (int i = 0; i < call.TextureCount; i++)
@@ -265,9 +330,18 @@ internal sealed partial class GlDevice
         }
         ApplyState(s, call.State);
         BindVertexArray(s, call);
-        _gl.DrawElements(PrimitiveType.Triangles, (uint)call.IndexCount, DrawElementsType.UnsignedInt,
-            (void*)((nint)call.IndexStart * sizeof(uint)));
-        CheckGl("drawing");
+        var indices = (void*)((nint)call.IndexStart * sizeof(uint));
+        if (call.InstanceCount > 0)
+        {
+            _gl.DrawElementsInstanced(PrimitiveType.Triangles, (uint)call.IndexCount, DrawElementsType.UnsignedInt, indices,
+                (uint)call.InstanceCount);
+            CheckGl($"drawing {call.InstanceCount} instances");
+        }
+        else
+        {
+            _gl.DrawElements(PrimitiveType.Triangles, (uint)call.IndexCount, DrawElementsType.UnsignedInt, indices);
+            CheckGl("drawing");
+        }
     }
 
     /// <summary>
@@ -310,6 +384,7 @@ internal sealed partial class GlDevice
     public unsafe void ReadTexturePixels(GpuHandle texture, int x, int y, int width, int height, Span<byte> rgba)
     {
         var record = GetTexture(texture);
+        ThrowUnlessRgba8(record);
         if (width < 1 || height < 1) return;
         int rowBytes = width * 4;
         if (rgba.Length < rowBytes * height)
@@ -379,7 +454,11 @@ internal sealed partial class GlDevice
 
     private void BindVertexArray(ContextState s, in DrawCall call)
     {
-        var key = new VaoKey(call.VertexBuffer.Id, call.IndexBuffer.Id, call.Layout, call.ExtraVertexBuffer.Id, call.ExtraLayout);
+        // The divisor is vertex array state, so an instanced draw has a vertex array of its own (the instance buffer is in
+        // the key) and a plain draw of the same geometry never sees per-instance attributes.
+        bool instanced = call.InstanceCount > 0 && call.InstanceBuffer.IsValid && call.InstanceLayout != null;
+        var key = new VaoKey(call.VertexBuffer.Id, call.IndexBuffer.Id, call.Layout, call.ExtraVertexBuffer.Id, call.ExtraLayout,
+            instanced ? call.InstanceBuffer.Id : 0, instanced ? call.InstanceLayout : null);
         if (!s.Vaos.TryGetValue(key, out uint vao))
         {
             var ib = GetBuffer(call.IndexBuffer);
@@ -388,6 +467,7 @@ internal sealed partial class GlDevice
             s.BoundVao = vao;
             Attributes(call.VertexBuffer, call.Layout);
             if (call.ExtraVertexBuffer.IsValid && call.ExtraLayout != null) Attributes(call.ExtraVertexBuffer, call.ExtraLayout);
+            if (instanced) Attributes(call.InstanceBuffer, call.InstanceLayout!, divisor: 1);
             _gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, ib.Name);
             s.Vaos.Add(key, vao);
             return;
@@ -397,8 +477,11 @@ internal sealed partial class GlDevice
         s.BoundVao = vao;
     }
 
-    /// <summary>Points the bound vertex array's attributes FirstLocation.. at one vertex buffer, as the layout describes.</summary>
-    private unsafe void Attributes(GpuHandle vertexBuffer, VertexLayout layout)
+    /// <summary>
+    /// Points the bound vertex array's attributes FirstLocation.. at one vertex buffer, as the layout describes. A divisor
+    /// of 1 advances them once per instance instead of once per vertex; 0 (the vertex array's own default) is not set.
+    /// </summary>
+    private unsafe void Attributes(GpuHandle vertexBuffer, VertexLayout layout, uint divisor = 0)
     {
         var vb = GetBuffer(vertexBuffer);
         _gl.BindBuffer(BufferTargetARB.ArrayBuffer, vb.Name);
@@ -417,6 +500,7 @@ internal sealed partial class GlDevice
             uint location = (uint)(layout.FirstLocation + i);
             _gl.EnableVertexAttribArray(location);
             _gl.VertexAttribPointer(location, size, type, normalized, (uint)layout.Stride, (void*)layout.OffsetOf(i));
+            if (divisor != 0) _gl.VertexAttribDivisor(location, divisor);
         }
     }
 
@@ -471,6 +555,19 @@ internal sealed partial class GlDevice
             s.Cull = state.Cull;
         }
 
+        SetColorMask(s, state.ColorWrite);
+
+        if (s.Offset != state.Offset)
+        {
+            if (state.Offset == default) _gl.Disable(EnableCap.PolygonOffsetFill);
+            else
+            {
+                _gl.Enable(EnableCap.PolygonOffsetFill);
+                _gl.PolygonOffset(state.Offset.Factor, state.Offset.Units);
+            }
+            s.Offset = state.Offset;
+        }
+
         SetScissor(s, state.Scissor);
     }
 
@@ -479,6 +576,14 @@ internal sealed partial class GlDevice
         if (s.DepthMask == write) return;
         _gl.DepthMask(write);
         s.DepthMask = write;
+    }
+
+    /// <summary>Turns writing of all four colour channels on or off (clears and blits need it on).</summary>
+    private void SetColorMask(ContextState s, bool write)
+    {
+        if (s.ColorMask == write) return;
+        _gl.ColorMask(write, write, write, write);
+        s.ColorMask = write;
     }
 
     /// <summary>Applies a top-left scissor rectangle, converted for the current target's height; null disables it.</summary>

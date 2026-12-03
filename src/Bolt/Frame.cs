@@ -34,6 +34,25 @@ public sealed class Frame : IDisposable
         _onEnd = onEnd;
     }
 
+    /// <summary>
+    /// The frames begun and not yet ended on this thread: every frame that can hold batched drawing (one not yet begun has
+    /// no size, so it draws nothing). A frame is used only on the graphics thread, so one list per thread is exact.
+    /// Joined when <see cref="Begin"/> succeeds, left on <see cref="Dispose"/>; a window disposes its open frame.
+    /// </summary>
+    [ThreadStatic] private static List<Frame>? s_open;
+
+    private static List<Frame> Open => s_open ??= new List<Frame>();
+
+    /// <summary>
+    /// Sends the batched drawing of every frame still open on this thread: needed before a texture's way up changes
+    /// (<see cref="RenderTarget.CreateOver"/>), since a batched quad's texture coordinates were set for the old way up.
+    /// </summary>
+    internal static void FlushAllOpen()
+    {
+        if (s_open == null) return;
+        foreach (var frame in s_open.ToArray()) frame.FlushPending();
+    }
+
     public int Width { get; private set; }
 
     public int Height { get; private set; }
@@ -83,15 +102,21 @@ public sealed class Frame : IDisposable
             if (!IsEmpty) _batcher.Flush();
             _viewport = value;
             if (IsEmpty) return;
-            if (value is not { } r)
-            {
-                _device.SetViewport(0, 0, Width, Height);
-                return;
-            }
-            int left = (int)MathF.Round(r.X), top = (int)MathF.Round(r.Y);
-            int right = (int)MathF.Round(r.X + r.Width), bottom = (int)MathF.Round(r.Y + r.Height);
-            _device.SetViewport(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
+            ApplyViewport();
         }
+    }
+
+    /// <summary>Gives the device the frame's <see cref="Viewport"/> (the whole target when it is null).</summary>
+    private void ApplyViewport()
+    {
+        if (_viewport is not { } r)
+        {
+            _device.SetViewport(0, 0, Width, Height);
+            return;
+        }
+        int left = (int)MathF.Round(r.X), top = (int)MathF.Round(r.Y);
+        int right = (int)MathF.Round(r.X + r.Width), bottom = (int)MathF.Round(r.Y + r.Height);
+        _device.SetViewport(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
     }
 
     private bool IsEmpty => Width <= 0 || Height <= 0;
@@ -111,6 +136,12 @@ public sealed class Frame : IDisposable
     public int QuadsDrawn => (int)(_batcher.QuadsAdded - _quadsAtBegin);
 
     internal void Begin(int width, int height, Color? clear)
+    {
+        BeginCore(width, height, clear);
+        if (!Open.Contains(this)) Open.Add(this);
+    }
+
+    private void BeginCore(int width, int height, Color? clear)
     {
         GraphicsDevice.CheckThread();
         _disposed = false;
@@ -360,18 +391,34 @@ public sealed class Frame : IDisposable
     /// target cannot be sampled (a feedback loop): <see cref="InvalidOperationException"/>, before anything is sent.
     /// </summary>
     public void Draw(Geometry geometry, Shader shader, in RenderState state, ReadOnlySpan<Texture> textures = default,
-        int indexStart = 0, int indexCount = -1, ReadOnlySpan<CubeTexture> cubeTextures = default)
+        int indexStart = 0, int indexCount = -1, ReadOnlySpan<CubeTexture> cubeTextures = default) =>
+        DrawGeometry(geometry, shader, state, null, textures, indexStart, indexCount, cubeTextures);
+
+    /// <summary>
+    /// Draws <c>instances.Count</c> copies of the geometry in one draw call: as
+    /// <see cref="Draw(Geometry, Shader, in RenderState, ReadOnlySpan{Texture}, int, int, ReadOnlySpan{CubeTexture})"/>,
+    /// and copy i also reads element i of <paramref name="instances"/> at the locations of its
+    /// <see cref="InstanceBuffer.Layout"/> (the vertex shader declares them with <c>layout(location = ...)</c>; telling the
+    /// copies apart is up to it, for example by an offset or a matrix among those attributes). Zero instances draw nothing.
+    /// </summary>
+    /// <exception cref="ArgumentException">The instance layout's locations overlap the geometry's (either stream) or go
+    /// beyond the device's vertex attributes.</exception>
+    /// <exception cref="ObjectDisposedException">The instance buffer was disposed.</exception>
+    public void Draw(Geometry geometry, Shader shader, in RenderState state, InstanceBuffer instances,
+        ReadOnlySpan<Texture> textures = default, int indexStart = 0, int indexCount = -1, ReadOnlySpan<CubeTexture> cubeTextures = default)
+    {
+        ArgumentNullException.ThrowIfNull(instances);
+        DrawGeometry(geometry, shader, state, instances, textures, indexStart, indexCount, cubeTextures);
+    }
+
+    private void DrawGeometry(Geometry geometry, Shader shader, in RenderState state, InstanceBuffer? instances,
+        ReadOnlySpan<Texture> textures, int indexStart, int indexCount, ReadOnlySpan<CubeTexture> cubeTextures)
     {
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentNullException.ThrowIfNull(shader);
         ThrowIfEnded();
-        if (textures.Length > 8)
-            throw new ArgumentException($"A draw call can use at most 8 textures but {textures.Length} were given.", nameof(textures));
-        for (int i = 0; i < textures.Length; i++)
-        {
-            if (textures[i] == null)
-                throw new ArgumentNullException(nameof(textures), $"Texture {i} is null. Pass only textures that exist.");
-        }
+        if (instances != null) CheckInstances(geometry, instances);
+        CheckTextures(textures);
         if (cubeTextures.Length > CubeTexture.MaxPerDraw)
             throw new ArgumentException(
                 $"A draw call can use at most {CubeTexture.MaxPerDraw} cube textures but {cubeTextures.Length} were given.", nameof(cubeTextures));
@@ -392,6 +439,7 @@ public sealed class Frame : IDisposable
         if (indexCount < 0) indexCount = total - indexStart;
         else if (indexCount > total - indexStart)
             throw new ArgumentOutOfRangeException(nameof(indexCount), $"indexStart {indexStart} plus indexCount {indexCount} is more than the geometry's {total} indices.");
+        if (instances is { Count: 0 }) return;
 
         var call = new DrawCall
         {
@@ -400,6 +448,12 @@ public sealed class Frame : IDisposable
             State = state, IndexStart = indexStart, IndexCount = indexCount,
             TextureCount = textures.Length, CubeTextureCount = cubeTextures.Length,
         };
+        if (instances != null)
+        {
+            call.InstanceBuffer = instances.Buffer;
+            call.InstanceLayout = instances.Layout;
+            call.InstanceCount = instances.Count;
+        }
         for (int i = 0; i < textures.Length; i++) call.Textures[i] = textures[i].Handle;
         for (int i = 0; i < cubeTextures.Length; i++) call.CubeTextures[i] = cubeTextures[i].Handle;
         _batcher.Flush();
@@ -407,6 +461,107 @@ public sealed class Frame : IDisposable
         foreach (var cube in cubeTextures) cube.PrepareForSampling();
         _device.Draw(call);
         _rawDraws++;
+    }
+
+    /// <summary>At most 8 textures, none of them null.</summary>
+    private static void CheckTextures(ReadOnlySpan<Texture> textures)
+    {
+        if (textures.Length > 8)
+            throw new ArgumentException($"A draw call can use at most 8 textures but {textures.Length} were given.", nameof(textures));
+        for (int i = 0; i < textures.Length; i++)
+        {
+            if (textures[i] == null)
+                throw new ArgumentNullException(nameof(textures), $"Texture {i} is null. Pass only textures that exist.");
+        }
+    }
+
+    /// <summary>
+    /// Runs a fragment shader over the picture: one draw call covering <paramref name="area"/>, in which each pixel is
+    /// written once by <paramref name="shader"/>. This is how a camera effect reads the picture so far as
+    /// <c>uTexture0</c> and writes the next one. Give the shader <see cref="ShaderPrelude.FullScreenVertex"/> as its vertex
+    /// shader: <c>texture(uTexture0, vUv)</c> is the pixel of <c>uTexture0</c> at the place of the picture being
+    /// written, whether <c>uTexture0</c> is a top-down texture (uploaded or loaded) or a bottom-up one (a render
+    /// target's), and whether this frame draws into the window or a render target. The row order of
+    /// <c>textures[0]</c> is sent as the shader's <c>uTexture0BottomUp</c> before the draw. The textures should not
+    /// include the current target's own texture: what a pass reads from the target it writes is undefined.
+    /// <para>
+    /// Textures 1..7 are bound as they are, without any adjustment. One with the same row order as texture 0
+    /// (<see cref="Texture.IsBottomUp"/> equal) is sampled at <c>vUv</c> too, for example a render target's
+    /// <see cref="RenderTarget.DepthTexture"/> beside its colour texture; one whose row order differs is sampled at
+    /// <c>vec2(vUv.x, 1.0 - vUv.y)</c>. <c>vPicture</c> is the place in the picture whatever the row order: a top-down
+    /// texture is sampled at <c>vPicture</c>, a bottom-up one at <c>vec2(vPicture.x, 1.0 - vPicture.y)</c>.
+    /// </para>
+    /// <para>
+    /// The picture is the whole current target: <c>vUv</c> and <c>vPicture</c> run from 0 to 1 across the whole target,
+    /// not across <paramref name="area"/> or <see cref="Viewport"/>. <paramref name="area"/> (target pixels, top-left
+    /// origin, edges rounded to whole pixels as for <see cref="Viewport"/>; null means the current <see cref="Viewport"/>,
+    /// or the whole target when that is null) only limits which pixels are written; an empty one writes nothing.
+    /// Samplers <c>uTexture0..7</c> read <paramref name="textures"/> as in
+    /// <see cref="Draw(Geometry, Shader, in RenderState, ReadOnlySpan{Texture}, int, int, ReadOnlySpan{CubeTexture})"/>;
+    /// <paramref name="blend"/> combines the result with the target; depth is neither tested nor written; no face is
+    /// culled; <see cref="Scissor"/> and <see cref="Blend"/> do not apply. Pending drawing is flushed first, and
+    /// <see cref="Viewport"/>, <see cref="Scissor"/> and <see cref="Blend"/> are as they were afterwards. Counts as one
+    /// of <see cref="DrawCalls"/>.
+    /// </para>
+    /// </summary>
+    /// <exception cref="ArgumentNullException">The shader or one of the textures is null.</exception>
+    /// <exception cref="ArgumentException">More than 8 textures.</exception>
+    /// <exception cref="ObjectDisposedException">The shader or one of the textures was disposed.</exception>
+    public void DrawFullScreen(Shader shader, ReadOnlySpan<Texture> textures, BlendMode blend = BlendMode.None, Rect? area = null)
+    {
+        ArgumentNullException.ThrowIfNull(shader);
+        ThrowIfEnded();
+        CheckTextures(textures);
+        var shaderHandle = shader.Handle;   // throws for a disposed shader
+        var call = new DrawCall { Shader = shaderHandle, Layout = Batcher.FullScreenLayout, TextureCount = textures.Length, IndexCount = 3 };
+        for (int i = 0; i < textures.Length; i++) call.Textures[i] = textures[i].Handle;   // throws for a disposed texture
+        if (IsEmpty) return;
+        var r = area ?? _viewport ?? new Rect(0, 0, Width, Height);
+        int left = (int)MathF.Round(r.X), top = (int)MathF.Round(r.Y);
+        int right = (int)MathF.Round(r.X + r.Width), bottom = (int)MathF.Round(r.Y + r.Height);
+        if (right <= left || bottom <= top) return;
+
+        (call.VertexBuffer, call.IndexBuffer) = _batcher.FullScreenTriangle();
+        call.State = new RenderState(blend, DepthMode.None, CullMode.None, r);
+        bool bottomUp = textures.Length > 0 && _device.IsTextureBottomUp(call.Textures[0]);
+        _device.SetUniform(shaderHandle, "uTexture0BottomUp", UniformKind.Float1, [bottomUp ? 1f : 0f]);
+        _batcher.Flush();
+        foreach (var texture in textures) texture.PrepareForSampling();
+        // The triangle covers the viewport, so the viewport is the whole target for the pass and the scissor is the area.
+        _device.SetViewport(0, 0, Width, Height);
+        try
+        {
+            _device.Draw(call);
+            _rawDraws++;
+        }
+        finally
+        {
+            ApplyViewport();
+        }
+    }
+
+    /// <summary>The instance layout must feed locations of its own, within the device's vertex attributes.</summary>
+    private void CheckInstances(Geometry geometry, InstanceBuffer instances)
+    {
+        ObjectDisposedException.ThrowIf(instances.IsDisposed, instances);
+        var layout = instances.Layout;
+        string range = $"{layout.FirstLocation}..{layout.EndLocation - 1}";
+        int end = Math.Max(geometry.Layout.EndLocation, geometry.ExtraLayout?.EndLocation ?? 0);
+        if (layout.Overlaps(geometry.Layout))
+            throw new ArgumentException(
+                $"The instance layout feeds attribute locations {range}, which overlap the geometry's " +
+                $"{geometry.Layout.FirstLocation}..{geometry.Layout.EndLocation - 1}. Give the instance layout a first location of {end} or more.",
+                nameof(instances));
+        if (geometry.ExtraLayout is { } extra && layout.Overlaps(extra))
+            throw new ArgumentException(
+                $"The instance layout feeds attribute locations {range}, which overlap the geometry's extra vertex stream's " +
+                $"{extra.FirstLocation}..{extra.EndLocation - 1}. Give the instance layout a first location of {end} or more.",
+                nameof(instances));
+        int attributes = _device.MaxVertexAttributes;
+        if (layout.EndLocation > attributes)
+            throw new ArgumentException(
+                $"The instance layout feeds attribute locations {range}, but this graphics device has {attributes} vertex " +
+                $"attributes (locations 0..{attributes - 1}). Use fewer elements or a lower first location.", nameof(instances));
     }
 
     /// <summary>
@@ -582,13 +737,14 @@ public sealed class Frame : IDisposable
     /// own target, top-left origin, edges rounded to whole pixels as for <see cref="Viewport"/>; the picture keeps its way up.
     /// A multisampled source is resolved (its samples averaged per pixel); a plain source copied into a multisampled
     /// destination fills every sample of each pixel. Between two plain targets the rectangles may differ in size and the
-    /// picture is stretched, nearest pixel. Depth is not copied. <see cref="Scissor"/> and <see cref="Viewport"/> do not
+    /// picture is stretched, nearest pixel. Depth is not copied (<see cref="BlitDepth"/> does that). <see cref="Scissor"/> and <see cref="Viewport"/> do not
     /// apply. Pending drawing is flushed first; the current target, viewport, scissor and other state stay as they were.
     /// </summary>
     /// <exception cref="ArgumentException">
     /// Source and destination are the same target (the window counts as one: copy through a second target instead); a
-    /// rectangle has a negative size; either side is multisampled and the rectangles differ in size; or both are
-    /// multisampled with different <see cref="RenderTarget.Samples"/>.
+    /// rectangle has a negative size; either side is multisampled and the rectangles differ in size; both are
+    /// multisampled with different <see cref="RenderTarget.Samples"/>; or either side draws depth only
+    /// (<see cref="RenderTarget.CreateDepthOnly"/>).
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">A rectangle does not lie inside its target.</exception>
     /// <exception cref="ObjectDisposedException">Either target was disposed.</exception>
@@ -609,6 +765,10 @@ public sealed class Frame : IDisposable
                 $"Blit cannot copy {(source == null ? "the window" : "a render target")} onto itself. Copy through a second render target.",
                 nameof(destination));
         GpuHandle from = source?.Handle ?? default, to = destination?.Handle ?? default;   // throw for disposed targets
+        if (source is { IsDepthOnly: true } || destination is { IsDepthOnly: true })
+            throw new ArgumentException(
+                $"Blit copies colour, but the {(source is { IsDepthOnly: true } ? "source" : "destination")} render target draws depth " +
+                "only. Copy its depth with Frame.BlitDepth.", source is { IsDepthOnly: true } ? nameof(source) : nameof(destination));
         var s = BlitBox(sourceRect, source?.Width ?? _windowWidth, source?.Height ?? _windowHeight, "source", nameof(sourceRect));
         var d = BlitBox(destinationRect, destination?.Width ?? _windowWidth, destination?.Height ?? _windowHeight,
             "destination", nameof(destinationRect));
@@ -628,6 +788,51 @@ public sealed class Frame : IDisposable
         if (destination?.DrawingFrame is { } df && df != this) df.FlushPending();
         _device.BlitColor(from, source?.Height ?? _windowHeight, s, to, destination?.Height ?? _windowHeight, d);
         destination?.MarkPixelsChanged();
+    }
+
+    /// <summary>
+    /// Copies the whole depth of <paramref name="source"/> into <paramref name="destination"/>; null is the window, whatever
+    /// the current target is. Both must have depth (a buffer or a <see cref="RenderTarget.DepthTexture"/>; the window has a
+    /// depth buffer) and be the same size; depth values are copied as they are, nearest pixel. A multisampled source is
+    /// resolved (each pixel gets a depth the driver picks from its samples). Colour is not copied (that is <see cref="Blit"/>). Pending drawing is
+    /// flushed first; the current target, viewport, scissor and other state stay as they were. Use it to draw into a
+    /// target with the depth of a scene drawn elsewhere, or to make a multisampled target's depth samplable.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// Source and destination are the same target (or both the window); either has no depth; their sizes differ; or both
+    /// are multisampled with different <see cref="RenderTarget.Samples"/>.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">Either target was disposed.</exception>
+    /// <remarks>
+    /// Portability: on OpenGL ES 3.0 a multisampled target cannot be the destination of a copy; copy from it, not into it.
+    /// </remarks>
+    public void BlitDepth(RenderTarget? source, RenderTarget? destination)
+    {
+        ThrowIfEnded();
+        if (ReferenceEquals(source, destination))
+            throw new ArgumentException(
+                $"BlitDepth cannot copy {(source == null ? "the window" : "a render target")} onto itself. Copy through a second render target.",
+                nameof(destination));
+        GpuHandle from = source?.Handle ?? default, to = destination?.Handle ?? default;   // throw for disposed targets
+        if (source is { HasDepth: false } || destination is { HasDepth: false })
+            throw new ArgumentException(
+                $"BlitDepth copies depth, but the {(source is { HasDepth: false } ? "source" : "destination")} render target has none. " +
+                "Create it with depth: a buffer or a depth texture.", source is { HasDepth: false } ? nameof(source) : nameof(destination));
+        int width = source?.Width ?? _windowWidth, height = source?.Height ?? _windowHeight;
+        int toWidth = destination?.Width ?? _windowWidth, toHeight = destination?.Height ?? _windowHeight;
+        if (width != toWidth || height != toHeight)
+            throw new ArgumentException(
+                $"BlitDepth copies between targets of the same size, but the source is {width}x{height} and the destination {toWidth}x{toHeight}.",
+                nameof(destination));
+        int fromSamples = source?.Samples ?? 1, toSamples = destination?.Samples ?? 1;
+        if (fromSamples > 1 && toSamples > 1 && fromSamples != toSamples)
+            throw new ArgumentException(
+                $"Two multisampled render targets must have the same samples to be copied, but the source has {fromSamples} " +
+                $"and the destination {toSamples}.", nameof(destination));
+        _batcher.Flush();
+        if (source?.DrawingFrame is { } sf && sf != this) sf.FlushPending();
+        if (destination?.DrawingFrame is { } df && df != this) df.FlushPending();
+        _device.BlitDepth(from, to, width, height);
     }
 
     /// <summary>A blit rectangle in whole pixels, rounded as the viewport is; checked to lie inside a target of that size.</summary>
@@ -679,9 +884,12 @@ public sealed class Frame : IDisposable
         }
     }
 
-    /// <summary>A multisampled current target cannot be read directly.</summary>
+    /// <summary>A multisampled or depth-only current target cannot be read directly.</summary>
     private void ThrowIfReadingMultisampled()
     {
+        if (_target is { IsDepthOnly: true })
+            throw new InvalidOperationException(
+                "The current render target draws depth only, so it has no colour to read. Sample its DepthTexture in a draw instead.");
         if (_target is { Samples: > 1 } t)
             throw new InvalidOperationException(
                 $"The current render target is multisampled ({t.Samples} samples) and cannot be read directly. Copy it into " +
@@ -694,6 +902,7 @@ public sealed class Frame : IDisposable
         if (_disposed) return;
         GraphicsDevice.CheckThread();   // before the flag, so a wrong-thread Dispose leaves the frame open, not stuck
         _disposed = true;
+        Open.Remove(this);
         try
         {
             _batcher.Flush();

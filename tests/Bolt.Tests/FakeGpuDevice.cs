@@ -114,7 +114,8 @@ internal sealed class FakeGpuDevice : IGpuDevice
 
     public GpuHandle CreateTexture(in TextureDesc desc, ReadOnlySpan<byte> rgba)
     {
-        Calls.Add($"CreateTexture {desc.Width}x{desc.Height} {desc.Filter} {desc.Wrap}");
+        Calls.Add($"CreateTexture {desc.Width}x{desc.Height} {desc.Filter} {desc.Wrap}" +
+                  (desc.Format == TextureFormat.Rgba8 ? "" : $" {desc.Format}"));
         LastTexturePixels = rgba.ToArray();
         var handle = Next();
         var stored = new byte[desc.Width * desc.Height * 4];
@@ -149,6 +150,17 @@ internal sealed class FakeGpuDevice : IGpuDevice
     public void SetTextureSampling(GpuHandle texture, TextureFilter filter, TextureWrap wrapU, TextureWrap wrapV, float anisotropy) =>
         Calls.Add($"SetTextureSampling {texture.Id} {filter} {wrapU} {wrapV} {F(anisotropy)}");
 
+    public void SetTextureCompare(GpuHandle texture, bool compare) => Calls.Add($"SetTextureCompare {texture.Id} {compare}");
+
+    /// <summary>Flips the stored rows of a top-down texture and marks it bottom-up, as the OpenGL device does.</summary>
+    public void MakeTextureBottomUp(GpuHandle texture)
+    {
+        Calls.Add($"MakeTextureBottomUp {texture.Id}");
+        if (IsTextureBottomUp(texture)) return;
+        if (_texels.TryGetValue(texture.Id, out var t)) FlipRows(t.Rgba, t.Width * 4);
+        _renderTargetTextures.Add(texture.Id);
+    }
+
     public void GenerateMipmaps(GpuHandle texture) => Calls.Add($"GenerateMipmaps {texture.Id}");
 
     public void DestroyTexture(GpuHandle texture) => Calls.Add($"DestroyTexture {texture.Id}");
@@ -162,8 +174,13 @@ internal sealed class FakeGpuDevice : IGpuDevice
         if (ShaderFails?.Invoke(vertexSource) == true) throw new ShaderException("The shader program failed to link. Driver log: too many uniforms");
         VertexSources.Add(vertexSource);
         FragmentSources.Add(fragmentSource);
-        return Next();
+        var handle = Next();
+        ShaderSources[handle.Id] = (vertexSource, fragmentSource);
+        return handle;
     }
+
+    /// <summary>The sources of every shader created, by its handle's id.</summary>
+    public Dictionary<int, (string Vertex, string Fragment)> ShaderSources { get; } = new();
 
     public void SetUniform(GpuHandle shader, string name, UniformKind kind, ReadOnlySpan<float> values)
     {
@@ -207,9 +224,25 @@ internal sealed class FakeGpuDevice : IGpuDevice
     public GpuHandle CreateRenderTarget(GpuHandle colorTexture, bool withDepth)
     {
         Calls.Add($"CreateRenderTarget color={colorTexture.Id} depth={withDepth}");
+        if (FailRenderTargets) throw new InvalidOperationException("The graphics driver rejected the render target.");
         _renderTargetTextures.Add(colorTexture.Id);
         return Next();
     }
+
+    /// <summary>When set, creating a render target with a colour or depth texture throws, as a driver rejecting it would.</summary>
+    public bool FailRenderTargets { get; set; }
+
+    public GpuHandle CreateDepthTextureRenderTarget(GpuHandle colorTexture, GpuHandle depthTexture)
+    {
+        Calls.Add($"CreateDepthTextureRenderTarget color={colorTexture.Id} depth={depthTexture.Id}");
+        if (FailRenderTargets) throw new InvalidOperationException("The graphics driver rejected the render target.");
+        if (colorTexture.IsValid) _renderTargetTextures.Add(colorTexture.Id);
+        _renderTargetTextures.Add(depthTexture.Id);
+        return Next();
+    }
+
+    public void BlitDepth(GpuHandle source, GpuHandle destination, int width, int height) =>
+        Calls.Add($"BlitDepth {source.Id} -> {destination.Id} {width}x{height}");
 
     /// <summary>What the device reports as its most samples per pixel; settable for tests.</summary>
     public int MaxSamples { get; set; } = 8;
@@ -255,7 +288,8 @@ internal sealed class FakeGpuDevice : IGpuDevice
         var tex = new List<int>();
         for (int i = 0; i < call.TextureCount; i++) tex.Add(call.Textures[i].Id);
         Calls.Add($"Draw vb={call.VertexBuffer.Id} ib={call.IndexBuffer.Id} shader={call.Shader.Id} " +
-                  $"tex=[{string.Join(",", tex)}] blend={call.State.Blend} indices={call.IndexStart}+{call.IndexCount}");
+                  $"tex=[{string.Join(",", tex)}] blend={call.State.Blend} indices={call.IndexStart}+{call.IndexCount}" +
+                  (call.InstanceCount > 0 ? $" instances={call.InstanceCount}" : ""));
     }
 
     public void ReadPixels(int x, int y, int width, int height, Span<byte> rgba) =>

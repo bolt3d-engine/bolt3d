@@ -19,7 +19,8 @@ public readonly record struct VertexElement(string Name, VertexFormat Format);
 /// <see cref="FirstLocation"/> + i (0 + i unless given), so every vertex shader input needs <c>layout(location = ...)</c>;
 /// without it the driver chooses the locations and the result differs between GPUs. Element names are only checked
 /// against the shader (see <see cref="VertexElement"/>). A first location other than 0 is for the second stream of a
-/// <see cref="Geometry"/>, whose attributes follow the first stream's.
+/// <see cref="Geometry"/>, whose attributes follow the first stream's, or for an <see cref="InstanceBuffer"/>, whose
+/// attributes (one element per drawn copy) follow the geometry's.
 /// </summary>
 public sealed class VertexLayout
 {
@@ -55,6 +56,12 @@ public sealed class VertexLayout
 
     /// <summary>Size in bytes of one vertex.</summary>
     public int Stride { get; }
+
+    /// <summary>One past the last attribute location the layout feeds.</summary>
+    internal int EndLocation => FirstLocation + Elements.Count;
+
+    /// <summary>True when the two layouts feed at least one location in common.</summary>
+    internal bool Overlaps(VertexLayout other) => other.FirstLocation < EndLocation && FirstLocation < other.EndLocation;
 
     /// <summary>Byte offset of the element at <paramref name="index"/>.</summary>
     public int OffsetOf(int index) => _offsets[index];

@@ -119,7 +119,9 @@ internal sealed partial class GlDevice : IGpuDevice
     {
     }
 
-    private readonly record struct VaoKey(int VertexBuffer, int IndexBuffer, VertexLayout Layout, int ExtraVertexBuffer, VertexLayout? ExtraLayout);
+    // InstanceBuffer 0 and InstanceLayout null for a plain (not instanced) draw's vertex array.
+    private readonly record struct VaoKey(int VertexBuffer, int IndexBuffer, VertexLayout Layout, int ExtraVertexBuffer, VertexLayout? ExtraLayout,
+        int InstanceBuffer, VertexLayout? InstanceLayout);
 
     /// <summary>Per-context cache of objects that are not shared and of the fixed-function state.</summary>
     private sealed class ContextState
@@ -141,6 +143,8 @@ internal sealed partial class GlDevice : IGpuDevice
         public DepthMode? Depth;
         public CullMode? Cull;
         public bool? DepthMask;
+        public bool? ColorMask;
+        public PolygonOffset? Offset;
         public bool? ScissorOn;
         public (int X, int Y, int W, int H) ScissorBox = (-1, -1, -1, -1);
         public (int X, int Y, int W, int H) ViewportBox = (-1, -1, -1, -1);   // OpenGL (bottom-left) coordinates
