@@ -64,10 +64,45 @@ public sealed class Material
     /// full-bright surface never receives.</summary>
     public bool ReceivesShadows { get; set; } = true;
 
-    /// <summary>Swaying in the wind, for plants: X is the amount (how far a vertex one unit above the mesh's origin
-    /// moves sideways), Y the speed; zero (the default) for none. A placeholder until Milestone 5's surface track
-    /// (task S4) moves the vertices: it has no effect yet.</summary>
-    public Vector2 Sway { get; set; }
+    /// <summary>
+    /// Swaying in the wind, for plants, without animation data: X is the amount, Y the speed (radians per second of
+    /// <see cref="SceneSettings.Time"/>); an amount of 0 (the default) for none. Each vertex moves along world X and Z
+    /// by <c>amount * h * (sin a, sin a * cos a)</c>, where h is its height above the origin of the world matrix it is
+    /// drawn with (world units along world Y, after any animation; heights below the origin count as 0, so they do
+    /// not move) and <c>a = time * speed + 0.7 * x + 1.3 * z</c>, (x, z) being that origin's world position: neighbours
+    /// differ in phase, and at time 0 a mesh at the world's origin is as modelled. A negative amount sways the other
+    /// way.
+    /// </summary>
+    /// <remarks>
+    /// The move is added in world space after the world matrix, so it is exact for any world matrix, a rotated or
+    /// non-uniformly scaled one included: a scaled mesh sways in proportion to its world height. Normals are not
+    /// changed (a sway is small), and nothing reads the moved positions back: collisions, picks and vertex read-back
+    /// see the mesh as it is. A swaying material is drawn with the surfaces program, lit per pixel whatever the scene's
+    /// lighting mode; an amount of 0 compiles and sends nothing new. The motion depends only on the world matrix and
+    /// the scene's time, never on the camera, so every pass that draws the mesh sees it in the same place.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">An amount or speed that is NaN, infinite, or larger than
+    /// <see cref="MaxSway"/> (a million) either way.</exception>
+    public Vector2 Sway
+    {
+        get;
+        set
+        {
+            CheckSway(value.X, value.Y);
+            field = value;
+        }
+    }
+
+    /// <summary>The largest magnitude of a <see cref="Sway"/> amount or speed, either way: a million. Beyond it a tall
+    /// mesh's move could overflow to infinity on the GPU, and infinity times 0 is NaN.</summary>
+    public const float MaxSway = 1_000_000f;
+
+    /// <summary>The checks of <see cref="Sway"/>, shared with the scene layer's brushes: the value as kept.</summary>
+    internal static (float Amount, float Speed) CheckSway(float amount, float speed) =>
+        float.IsFinite(amount) && float.IsFinite(speed) && MathF.Abs(amount) <= MaxSway && MathF.Abs(speed) <= MaxSway
+            ? (amount, speed)
+            : throw new ArgumentOutOfRangeException(nameof(Sway), (amount, speed),
+                "The sway amount and speed must be numbers between -1000000 and 1000000.");
 
     /// <summary>The 8 texture layers; an entry is null when the layer is unused. Layer 0 is applied first.</summary>
     public TextureLayer?[] Layers { get; } = new TextureLayer?[MaxLayers];
@@ -80,15 +115,19 @@ public sealed class Material
     /// blend other than Replace and Alpha is used as is. A requested Alpha stays Alpha when any layer is transparent
     /// (has alpha and is not masked); a requested Replace becomes Alpha when exactly one layer slot is in use (the
     /// highest used index is 0) and that layer is transparent. Otherwise vertex alpha or an alpha below 1 gives Alpha,
-    /// and everything else gives Replace (so a requested Alpha with nothing to blend is Replace).
+    /// and everything else gives Replace (so a requested Alpha with nothing to blend is Replace). Only colour layers
+    /// count: a layer with another <see cref="TextureLayer.Role"/> is never transparent and is not a slot in use for the
+    /// one-layer rule (a transparent colour layer 0 with a normal map in layer 1 is Alpha).
     /// </summary>
     public MaterialBlend EffectiveBlend
     {
         get
         {
-            int used = 0; // brush.cpp max_tex: highest used layer index plus one
+            // brush.cpp max_tex: highest used layer index plus one. Role layers are not counted, so a role layer after
+            // a single colour layer leaves the one-layer rule to it (with no role layers: every layer, as Blitz3D).
+            int used = 0;
             for (int k = 0; k < Layers.Length; k++)
-                if (Layers[k] != null) used = k + 1;
+                if (Layers[k] is { CountsForAlpha: true }) used = k + 1;
 
             if (Blend != MaterialBlend.Replace)
             {

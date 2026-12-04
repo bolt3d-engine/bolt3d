@@ -15,16 +15,97 @@ internal sealed class TextureData(int width, int height, TextureFlags flags, str
         if (frames.Length != frameCount) throw new ArgumentException("One engine texture (or null) per frame.", nameof(frames));
     }
 
-    public int Width { get; } = width;
-    public int Height { get; } = height;
+    public int Width { get; private set; } = width;
+    public int Height { get; private set; } = height;
     public TextureFlags Flags { get; } = flags;
     public int FrameCount => Frames.Count;
+
+    /// <summary>Whether this is a world's scene texture (<see cref="World.SceneTexture"/>): its one frame is borrowed
+    /// from the renderer while the surfaces showing it are drawn (<see cref="ShowScene"/>) and null otherwise.</summary>
+    public bool IsScene { get; init; }
+
+    /// <summary>How many handles and brush layers hold the texture.</summary>
+    public int ReferenceCount => _references;
+
+    /// <summary>For the scene texture: frame 0 becomes <paramref name="picture"/> (not owned; null takes it away
+    /// again), and with a picture the texture's size becomes the picture's.</summary>
+    public void ShowScene(Texture? picture)
+    {
+        if (!IsScene) throw new InvalidOperationException("Only the scene texture borrows its frame.");
+        Frames.Borrow(picture);
+        if (picture is not null) (Width, Height) = (picture.Width, picture.Height);
+    }
     public string Name { get; } = name;
 
     /// <summary>The frames' pixels, possibly shared with other textures (cachedtexture.cpp <c>CachedTexture</c>).</summary>
     public TextureFrames Frames { get; } = frames;
     public LayerBlend Blend { get; set; } = LayerBlend.Multiply;
-    public int CoordSet { get; set; }
+    int _coordSet;
+    TextureCoordSource _coordSource;
+
+    /// <summary>The coordinate set as given to Blitz3D's <c>TextureCoords</c>, kept as given (render state holds the
+    /// number, see <see cref="Brush.DrawsLike"/>). Setting it sets <see cref="CoordSource"/> as Blitz3D draws the number:
+    /// the second vertex set when its lowest bit is set (gxscene.cpp tests TEX_COORDS2), else the first.</summary>
+    public int CoordSet
+    {
+        get => _coordSet;
+        set
+        {
+            _coordSet = value;
+            _coordSource = (value & 1) != 0 ? TextureCoordSource.Uv1 : TextureCoordSource.Uv0;
+        }
+    }
+
+    /// <summary>Where the layers showing the texture take their coordinate (see <see cref="TextureCoordSource"/>): the
+    /// one the texture is drawn with. Setting it sets <see cref="CoordSet"/> to its number; only this property reaches
+    /// <see cref="TextureCoordSource.Screen"/> and <see cref="TextureCoordSource.WorldTop"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A value that is not one of <see cref="TextureCoordSource"/>'s.</exception>
+    public TextureCoordSource CoordSource
+    {
+        get => _coordSource;
+        set
+        {
+            if ((uint)value > (uint)TextureCoordSource.WorldTop) throw new ArgumentOutOfRangeException(nameof(value), value, "Not a texture coordinate source.");
+            _coordSource = value;
+            _coordSet = (int)value;
+        }
+    }
+
+    /// <summary>What the texture does in the layers that show it (see <see cref="TextureRole"/>); colour by default.
+    /// Not Blitz3D's: Milestone 5's texture roles.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A value that is not one of <see cref="TextureRole"/>'s.</exception>
+    public TextureRole Role
+    {
+        get;
+        set
+        {
+            if ((uint)value > (uint)TextureRole.Distortion) throw new ArgumentOutOfRangeException(nameof(value), value, "Not a texture role.");
+            field = value;
+        }
+    }
+
+    /// <summary>The strength of a distortion texture (see <see cref="TextureLayer.Distortion"/>); 0.02 by default. Not
+    /// Blitz3D's: Milestone 5's distortion.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">NaN or an infinity.</exception>
+    public float Distortion
+    {
+        get;
+        set => field = TextureLayer.CheckDistortion(value);
+    } = TextureLayer.DefaultDistortion;
+
+    /// <summary>The fresnel setting of the layers showing the texture (see <see cref="TextureLayer.Fresnel"/>); null,
+    /// off, by default. Not Blitz3D's: Milestone 5's fresnel.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">As <see cref="TextureLayer.Fresnel"/>.</exception>
+    public (float Facing, float Power)? Fresnel
+    {
+        get;
+        set => field = TextureLayer.CheckFresnel(value);
+    }
+
+    /// <summary>Whether the texture's alpha and mask count for a brush's blend and alpha test: it is a colour texture
+    /// (a cube map always is).</summary>
+    public bool CountsForAlpha => Role == TextureRole.Color || Frames.Cube != null;
+
     public Vector2 Scale
     {
         get;
@@ -87,8 +168,20 @@ internal sealed class TextureFrames(int width, int height, Texture?[] frames)
     /// frames (<see cref="Get"/> gives null).</summary>
     public TextureFrames(CubeFrames cube) : this(cube.Size, cube.Size, new Texture?[cube.Count]) => Cube = cube;
 
-    public int Width { get; } = width;
-    public int Height { get; } = height;
+    public int Width { get; private set; } = width;
+    public int Height { get; private set; } = height;
+
+    /// <summary>Whether the one frame is borrowed (the scene texture's, <see cref="Borrow"/>): it is not disposed with
+    /// the frames.</summary>
+    public bool Borrows { get; init; }
+
+    /// <summary>Frame 0 of borrowing frames becomes <paramref name="texture"/> (null: none), and the size its size.</summary>
+    public void Borrow(Texture? texture)
+    {
+        if (!Borrows) throw new InvalidOperationException("These frames own their textures.");
+        frames[0] = texture;
+        if (texture is not null) (Width, Height) = (texture.Width, texture.Height);
+    }
 
     /// <summary>The cube frames of a cube-map texture; null for a 2D one.</summary>
     public CubeFrames? Cube { get; }
@@ -123,8 +216,8 @@ internal sealed class TextureFrames(int width, int height, Texture?[] frames)
     public void Release()
     {
         if (_references == 0 || --_references > 0) return;
-        Cleanup.All(() => OnReleased?.Invoke(this), DropTargets, () => Cleanup.ForEach(frames, t => t?.Dispose()),
-            () => Cube?.Dispose());
+        Cleanup.All(() => OnReleased?.Invoke(this), DropTargets,
+            () => Cleanup.ForEach(Borrows ? [] : frames, t => t?.Dispose()), () => Cube?.Dispose());
     }
 
     /// <summary>The render target drawing into 2D frame <paramref name="frame"/>, made on first use over its engine texture

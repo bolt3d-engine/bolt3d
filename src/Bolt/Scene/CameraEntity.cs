@@ -161,6 +161,77 @@ public sealed partial class CameraEntity : Entity
         set { ThrowIfFreed(); field = value; }
     } = 1000;
 
+    /// <summary>
+    /// The entity whose plane the camera clips at (Bolt's <c>CameraClipPlane</c>), or null (the default) for none:
+    /// the camera draws nothing below the entity's local XZ plane in the world: the plane through the entity's world
+    /// origin that holds its local X and Z axes, the side its local +Y axis points to being drawn. The plane is taken
+    /// each render from the entity's render transform (tweened, as the camera's own); scale changes it only through
+    /// the directions of the X and Z axes (under a sheared transform, a rotated child of a parent with unequal scales,
+    /// the normal is not the +Y axis itself). An entity scaled to nothing along any axis, or at a place that is not a
+    /// finite number, clips nothing for that render. The entity may be of any kind, hidden or not (a pivot will do);
+    /// it is not drawn differently. Geometry lying exactly in the plane (typically the water mesh itself, when the
+    /// plane is its surface) is kept or dropped unpredictably from pixel to pixel, so a program hides it while
+    /// rendering its reflection. The plane is a world plane: it applies unchanged in the camera's mirror passes
+    /// (<see cref="World.CreateMirror"/>), where it clips the world before it is reflected, and in
+    /// <see cref="RenderTo"/>. Cube maps rendered with this camera's settings do not clip. When the entity is freed,
+    /// the camera stops clipping (this reads null).
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">This camera, or the entity given, has been freed.</exception>
+    /// <exception cref="ArgumentException">The entity given belongs to another world.</exception>
+    public Entity? ClipSurface
+    {
+        get { ThrowIfFreed(); return _clipSurface; }
+        set
+        {
+            ThrowIfFreed();
+            if (value is not null)
+            {
+                value.ThrowIfFreed();
+                if (value.World != World) throw new ArgumentException("The clip surface belongs to another world.", nameof(value));
+            }
+            if (_clipSurface is null && value is not null) World.EntityFreeing += ForgetClipSurface;
+            else if (_clipSurface is not null && value is null) World.EntityFreeing -= ForgetClipSurface;
+            _clipSurface = value;
+        }
+    }
+
+    Entity? _clipSurface;
+
+    /// <summary>Stops clipping when the clip surface is freed, and stops listening when this camera is.</summary>
+    void ForgetClipSurface(Entity freed)
+    {
+        if (freed != _clipSurface && freed != this) return;
+        World.EntityFreeing -= ForgetClipSurface;
+        _clipSurface = null;
+    }
+
+    /// <summary>The world plane (x, y, z the unit normal, w the offset, <see cref="Camera.ClipPlane"/>) of a clip
+    /// surface whose render transform is <paramref name="surface"/> (row vectors): the plane through its translation
+    /// that holds its first and third rows (the images of the local X and Z axes, so the local XZ plane even under a
+    /// shear), its normal turned to the side of the second row (local +Y). Null when the second row has no length, when
+    /// the first and third rows span no plane, or when anything is not finite.</summary>
+    internal static Vector4? ClipPlaneOf(in Matrix4x4 surface)
+    {
+        if (Scaled(new Vector3(surface.M21, surface.M22, surface.M23)) is not { } y ||
+            Scaled(new Vector3(surface.M11, surface.M12, surface.M13)) is not { } x ||
+            Scaled(new Vector3(surface.M31, surface.M32, surface.M33)) is not { } z ||
+            Scaled(Vector3.Cross(z, x)) is not { } n)   // +Y for the identity
+            return null;
+        if (Vector3.Dot(n, y) < 0) n = -n;
+        var normal = n / n.Length();
+        var offset = -Vector3.Dot(normal, surface.Translation);
+        if (!float.IsFinite(offset) || !float.IsFinite(normal.X + normal.Y + normal.Z)) return null;
+        return new Vector4(normal, offset);
+
+        // The vector divided by its largest component, so a huge or tiny scale neither overflows nor vanishes in a
+        // product or a length; null when it has no length or is not finite.
+        static Vector3? Scaled(Vector3 v)
+        {
+            var largest = MathF.Max(MathF.Abs(v.X), MathF.Max(MathF.Abs(v.Y), MathF.Abs(v.Z)));
+            return largest > 0 && float.IsFinite(largest) ? v / largest : null;
+        }
+    }
+
     /// <summary>camera.cpp <c>getFrustum</c>: the view volume in camera space; at the near distance it is
     /// <c>Near * 2 / Zoom</c> wide and as high times the viewport's height/width.</summary>
     internal BFrustum Frustum
@@ -178,6 +249,59 @@ public sealed partial class CameraEntity : Entity
             return _frustum;
         }
     }
+
+    /// <summary>
+    /// The camera effects of this camera, in the order they run: each <see cref="Effect"/> that is
+    /// <see cref="Effect.Enabled"/> changes the picture the camera has drawn, after all its items, the first on what
+    /// the camera drew and each next one on what the one before left. Empty by default.
+    /// </summary>
+    /// <remarks>
+    /// <para>Effects run when the camera is drawn by <see cref="World.Render"/> and by <see cref="RenderTo"/> (into a
+    /// texture), inside the part of the camera's viewport that is on the target: nothing outside it is changed or read.
+    /// They do not run in a cube-map render that takes this camera's settings (<see cref="World.RenderCubeMap"/>) nor
+    /// in the reflections of mirrors (<see cref="World.CreateMirror"/>): a mirror shows the world without them, and the
+    /// camera's effects then work on the picture with the reflection in it. The alpha of the target is kept unless an
+    /// effect's shader says otherwise (<see cref="EffectShader.KeepAlpha"/>). In an antialiased render
+    /// (<see cref="World.Antialias"/>) the effects read the resolved picture.</para>
+    /// <para>A camera with no enabled effect is drawn straight into its target, exactly as before effects existed;
+    /// with one, its picture goes through a copy the size of the target (made by the first such render and kept by the
+    /// world until <see cref="World.ReleaseGraphics"/>).</para>
+    /// <para>The list holds an effect once: adding one that is in it already, by any of the list's ways, does nothing
+    /// (it keeps its place). The same effect may be on several cameras, of several worlds. Adding null throws
+    /// <see cref="ArgumentNullException"/>; adding a disposed effect throws <see cref="ObjectDisposedException"/>.
+    /// Disposing an effect removes it from the list. When the camera is freed the list is emptied; the effects are not
+    /// disposed (they are the program's).</para>
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">The camera has been freed.</exception>
+    public IList<Effect> Effects
+    {
+        get { ThrowIfFreed(); return _effects ??= new CameraEffectList(this); }
+    }
+
+    CameraEffectList? _effects;
+
+    /// <summary>The list behind <see cref="Effects"/>; null while nothing asked for it.</summary>
+    internal CameraEffectList? EffectList => _effects;
+
+    /// <summary>Whether an effect of <see cref="Effects"/> is switched on. Read once or twice per camera pass.</summary>
+    internal bool HasEnabledEffect => _effects is { } effects && effects.AnyEnabled;
+
+    /// <summary>The camera is freed: its effects no longer know it.</summary>
+    private protected override void OnFreed() => _effects?.CameraFreed();
+
+    /// <summary><see cref="World.ReleaseGraphics"/>: the shader programs of the camera's effects are freed, to be made
+    /// again when next used.</summary>
+    private protected override void ReleaseGraphics()
+    {
+        if (_effects is { } effects) Cleanup.ForEach(effects.ToArray(), e => e.ReleaseGraphics());
+    }
+
+    /// <summary>Whether <paramref name="pass"/>, a pass of this camera, goes through the renderer's
+    /// <see cref="ScenePicture"/>: the camera has an enabled camera effect (<see cref="HasEnabledEffect"/>) or the pass
+    /// has an item that shows the scene texture (<see cref="CameraPass.SceneItems"/>). Otherwise the pass is drawn
+    /// straight into its target and no scene picture is made. (Camera effects do not run in cube-map renders: there a
+    /// pass with effects only makes none either.)</summary>
+    internal bool NeedsScenePicture(CameraPass pass) => HasEnabledEffect || pass.SceneItems.Count > 0;
 
     /// <summary>Whether this camera draws: not <see cref="CameraProjection.None"/> (camera.cpp
     /// <c>beginRenderFrame</c>) and a viewport with a positive width and height (a smaller one has nothing to

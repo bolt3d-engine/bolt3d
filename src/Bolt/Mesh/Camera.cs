@@ -45,16 +45,23 @@ public sealed class Camera
     /// <summary>
     /// Whether the view is a mirror image (a camera reflected in a mirror, whose view matrix turns the handedness
     /// around): triangles that face the camera then appear counter-clockwise on screen, so the clockwise ones are
-    /// culled instead (Direct3D's flipped culling, gxScene <c>setFlippedTris</c>). Unblended draws for such a camera
-    /// also write alpha 1, so a reflection composited by its alpha shows opaque geometry as covering. False by
-    /// default.
+    /// culled instead (Direct3D's flipped culling, gxScene <c>setFlippedTris</c>). False by default.
     /// </summary>
     public bool Mirrored { get; set; }
 
     /// <summary>
+    /// Whether unblended draws write alpha 1 instead of their own alpha, so a picture composited by its alpha (a
+    /// mirror's reflection) shows opaque geometry as covering whatever its vertex or material alpha. False by default.
+    /// </summary>
+    public bool OpaqueAlpha { get; set; }
+
+    /// <summary>
     /// A world-space plane (x, y, z the normal, w the offset) beyond which nothing is drawn: only pixels whose world
-    /// position p has <c>dot(p, normal) + w &gt;= 0</c> are kept. Null (the default) for no clipping. A placeholder
-    /// until Milestone 5's task F9 clips with it: it has no effect yet.
+    /// position p has <c>dot(p, normal) + w &gt;= 0</c> are kept. Null (the default) for no clipping. Done per pixel in
+    /// the mesh layer's shader, by the world position interpolated across the triangle, so the cut is exact at any
+    /// angle; every draw of the camera is clipped (mirrored, instanced and depth-only ones too). The normal need not be
+    /// unit length; a plane with a NaN in it clips nothing. A camera without a plane draws with the very programs it
+    /// had before.
     /// </summary>
     public Vector4? ClipPlane { get; set; }
 

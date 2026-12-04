@@ -244,7 +244,7 @@ internal sealed class SpriteDrawSource : IDrawSource
     /// <summary>The render state of <paramref name="sprite"/> at <paramref name="alpha"/> into
     /// <paramref name="into"/>.</summary>
     public static void Combine(Sprite sprite, float alpha, CombinedBrush into) =>
-        Plain.Combine(sprite.BrushState, alpha, into);
+        Plain.Combine(sprite.BrushState, alpha, into, sways: false);
 
     public void Combine(in DrawItem item, CombinedBrush into) => Combine((Sprite)item.Entity, item.Alpha, into);
 

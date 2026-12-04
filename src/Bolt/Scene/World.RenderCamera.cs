@@ -13,6 +13,8 @@ public sealed partial class World
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(texture);
         camera.ThrowIfFreed();
+        if (texture.IsSceneTexture)
+            throw new ArgumentException("The scene texture cannot be drawn into: it shows the picture behind the surface being drawn.", nameof(texture));
         if (texture.IsCube)
             throw new ArgumentException("The texture is a cube map: draw into it with World.RenderCubeMap.", nameof(texture));
         if (textureFrame < 0 || textureFrame >= texture.FrameCount)
@@ -59,7 +61,8 @@ public sealed partial class CameraEntity
     /// range, zoom, projection and fog apply; it draws whether hidden or not (hiding is the way to keep a helper camera
     /// out of <see cref="World.Render"/>), seeing the current state (no tweening), the world's lighting, ambient light,
     /// wireframe and draw order. Whatever shows that frame of the texture (an entity or surface whose combined brush has
-    /// it in a layer) is left out: a draw cannot sample what it draws into. <see cref="Mirror"/>s are not drawn. Shadows
+    /// it in a layer) is left out: a draw cannot sample what it draws into. <see cref="Mirror"/>s are not drawn; surfaces
+    /// that show the world's <see cref="World.SceneTexture"/> are, seeing what was drawn into the texture so far. Shadows
     /// are drawn as by <see cref="World.Render"/> (see <see cref="LightEntity.Shadows"/>): directional cascades fitted to
     /// this camera, spot and point maps made or reused for the frame. A camera
     /// that does not draw (<see cref="CameraProjection.None"/>, an empty viewport, or one wholly outside the texture)
@@ -78,7 +81,8 @@ public sealed partial class CameraEntity
     /// <param name="texture">A 2D texture made with a graphics device.</param>
     /// <param name="textureFrame">The frame of <paramref name="texture"/> to draw into.</param>
     /// <exception cref="ArgumentNullException"><paramref name="frame"/> or <paramref name="texture"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="texture"/> is a cube map (<see cref="WorldTexture.IsCube"/>).</exception>
+    /// <exception cref="ArgumentException"><paramref name="texture"/> is a cube map (<see cref="WorldTexture.IsCube"/>) or a
+    /// scene texture (<see cref="WorldTexture.IsSceneTexture"/>).</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="texture"/> has no frame <paramref name="textureFrame"/>.</exception>
     /// <exception cref="ObjectDisposedException">The camera was freed, or the texture is gone (<see cref="WorldTexture.IsReleased"/>).</exception>
     /// <exception cref="InvalidOperationException"><paramref name="texture"/> was made without a graphics device.</exception>

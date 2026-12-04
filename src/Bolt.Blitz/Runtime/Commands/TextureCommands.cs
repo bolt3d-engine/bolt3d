@@ -92,13 +92,15 @@ public static class TextureCommands
     }
 
     /// <summary>FreeTexture: 0 is ignored. A texture still applied to brushes or entities stays drawn (and its buffer
-    /// usable) until they go too.</summary>
+    /// usable) until they go too. The scene texture (SceneTexture()) is the world's: freeing it does nothing.</summary>
     [BlitzCommand] public static void FreeTexture(BlitzRuntime runtime, int texture)
     {
         if (texture == 0)
             return;
         var state = S(runtime);
         var t = state.Texture(texture);
+        if (state.IsTheSceneTexture(t))
+            return;
         state.Forget(texture);
         runtime.Graphics.PrepareToFree();   // pending drawing may use the frames
         t.Free();
@@ -107,10 +109,14 @@ public static class TextureCommands
     // ----- size, name -----
 
     /// <summary>TextureWidth: the frames' width (rounded up to a power of two in compatibility mode). The empty texture
-    /// of GetBrushTexture has no frames: "Texture has no frames" (real Blitz3D stops with an error).</summary>
-    [BlitzCommand] public static int TextureWidth(BlitzRuntime runtime, int texture) => WithFrames(runtime, texture).Width;
+    /// of GetBrushTexture has no frames: "Texture has no frames" (real Blitz3D stops with an error).
+    /// The scene texture (SceneTexture()) has the display's size, GraphicsWidth, at any time.</summary>
+    [BlitzCommand] public static int TextureWidth(BlitzRuntime runtime, int texture) =>
+        WithFrames(runtime, texture) is { IsSceneTexture: false } t ? t.Width : runtime.Graphics.Display.Width;
 
-    [BlitzCommand] public static int TextureHeight(BlitzRuntime runtime, int texture) => WithFrames(runtime, texture).Height;
+    /// <summary>TextureHeight: as TextureWidth; GraphicsHeight for the scene texture.</summary>
+    [BlitzCommand] public static int TextureHeight(BlitzRuntime runtime, int texture) =>
+        WithFrames(runtime, texture) is { IsSceneTexture: false } t ? t.Height : runtime.Graphics.Display.Height;
 
     static WorldTexture WithFrames(BlitzRuntime runtime, int texture)
     {
@@ -128,8 +134,31 @@ public static class TextureCommands
     [BlitzCommand] public static void TextureBlend(BlitzRuntime runtime, int texture, int blend) =>
         Texture(runtime, texture).Blend = (LayerBlend)blend;
 
-    [BlitzCommand] public static void TextureCoords(BlitzRuntime runtime, int texture, int coords) =>
-        Texture(runtime, texture).CoordSet = coords;
+    /// <summary>
+    /// TextureCoords texture, coords: where the surfaces showing the texture take its coordinates from. 0 the first
+    /// vertex coordinate set (the default), 1 the second, as in Blitz3D. Bolt adds two sources (Milestone 5):
+    /// <list type="bullet">
+    /// <item>2, screen position: the texture is laid over the whole picture being drawn into (the window, or the
+    /// texture a RenderCamera draws into), (0,0) at its top left and (1,1) at its bottom right, whatever the camera's
+    /// viewport. A texture rendered by RenderCamera from a camera with the same view, the same size as the picture,
+    /// therefore lines up with it pixel for pixel: a reflection or the scene behind a window or water. Distortion
+    /// textures (TextureRole 3) of the same surface move these layers.</item>
+    /// <item>3, world position seen from above: U is world X and V minus world Z, so a picture seen from above with
+    /// +Z away from the viewer reads upright; one texture repeat per world unit. For caustics and cloud shadows that
+    /// stay put while models move through them.</item>
+    /// </list>
+    /// ScaleTexture, PositionTexture and RotateTexture apply to every source. Sphere-mapped and cube-map textures
+    /// ignore the setting. Surfaces with a screen- or world-placed texture are lit per pixel. Any other number behaves
+    /// as in Blitz3D: its lowest bit picks the coordinate set.
+    /// </summary>
+    [BlitzCommand] public static void TextureCoords(BlitzRuntime runtime, int texture, int coords)
+    {
+        var t = Texture(runtime, texture);
+        if (coords is 2 or 3)
+            t.CoordSource = (TextureCoordSource)coords;   // Bolt's sources (Milestone 5)
+        else
+            t.CoordSet = coords;                          // Blitz3D's numbers, masked by the world layer as before
+    }
 
     [BlitzCommand] public static void ScaleTexture(BlitzRuntime runtime, int texture, float u_scale, float v_scale) =>
         Texture(runtime, texture).Scale = new(u_scale, v_scale);
@@ -146,10 +175,12 @@ public static class TextureCommands
     /// addresses from now on, for every texture sharing the pixels (bbSetCubeFace, gxCanvas::setCubeFace). The buffer
     /// handle stays the same; its drawing state (origin, viewport) is kept. Real Blitz3D 1.98 accepts a texture that is
     /// not a cube map, or a face outside 0..5, and crashes at the next use of the buffer: Bolt raises "Texture is not a
-    /// cube map" and "Illegal cube face" here.</summary>
+    /// cube map" and "Illegal cube face" here; the scene texture is "The scene texture cannot be drawn into".</summary>
     [BlitzCommand] public static void SetCubeFace(BlitzRuntime runtime, int texture, int face)
     {
         var t = Texture(runtime, texture);
+        if (t.IsSceneTexture)
+            throw new BlitzRuntimeException(RenderCommands.SceneTextureIsNotDrawnInto);
         if (!t.IsCube)
             throw new BlitzRuntimeException("Texture is not a cube map");
         if (face is < 0 or > 5)
@@ -166,9 +197,15 @@ public static class TextureCommands
     // ----- buffers, filters -----
 
     /// <summary>TextureBuffer: the frame as a 2D buffer (see <see cref="TextureBuffers"/>; for a cube map, the selected
-    /// face of frame 0, the forward face of other frames); 0 for a texture with alpha but no colour.</summary>
-    [BlitzCommand] public static int TextureBuffer(BlitzRuntime runtime, int texture, int frame = 0) =>
-        TextureBuffers.Of(runtime).Handle(Texture(runtime, texture), frame);
+    /// face of frame 0, the forward face of other frames); 0 for a texture with alpha but no colour. The scene texture
+    /// (SceneTexture()) has no buffer: "The scene texture cannot be drawn into".</summary>
+    [BlitzCommand] public static int TextureBuffer(BlitzRuntime runtime, int texture, int frame = 0)
+    {
+        var t = Texture(runtime, texture);
+        if (t.IsSceneTexture)
+            throw new BlitzRuntimeException(RenderCommands.SceneTextureIsNotDrawnInto);
+        return TextureBuffers.Of(runtime).Handle(t, frame);
+    }
 
     [BlitzCommand] public static void TextureFilter(BlitzRuntime runtime, string match_text, int texture_flags = 0) =>
         S(runtime).World.Textures.AddFilter(match_text, (TextureFlags)texture_flags);

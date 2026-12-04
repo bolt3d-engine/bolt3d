@@ -299,6 +299,9 @@ public sealed partial class World : IDisposable
     /// <summary>The renderer, made by the first <see cref="Render"/>; null before.</summary>
     internal WorldRenderer? Renderer => _renderer;
 
+    /// <summary>The renderer, made now if no render made it yet.</summary>
+    internal WorldRenderer EnsureRenderer() => _renderer ??= new WorldRenderer(this);
+
     /// <summary>Whether each camera is drawn with 4x multisampling (Blitz3D's <c>AntiAlias</c>, here real
     /// multisampling); false by default. See <see cref="Render"/> for where it cannot apply.</summary>
     public bool Antialias { get; set; }
@@ -342,9 +345,9 @@ public sealed partial class World : IDisposable
     /// (directional cascades fitted to it; spot and point maps only when no render of the current frame has drawn them
     /// yet, see <see cref="ShadowMapsRendered"/>), and the entities that receive (<see cref="Entity.ReceivesShadows"/>)
     /// are drawn lit per pixel and darkened by them.
-    /// GPU objects (surface meshes, the antialiasing target, the mirror target of <see cref="Mirror"/>s, the shadow
-    /// atlas) are made on the first render that needs them; <see cref="ReleaseGraphics"/>,
-    /// <see cref="Clear"/> and <see cref="Dispose"/> free them.
+    /// GPU objects (surface meshes, the antialiasing target, the mirror target of <see cref="Mirror"/>s, the copy of the
+    /// target that surfaces showing <see cref="SceneTexture"/> sample, the shadow atlas) are made on the first render
+    /// that needs them; <see cref="ReleaseGraphics"/>, <see cref="Clear"/> and <see cref="Dispose"/> free them.
     /// </remarks>
     public void Render(Frame frame, float tween = 1)
     {
@@ -353,7 +356,7 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>Frees the GPU objects rendering made: the engine mesh of every surface (made again by the next
-    /// <see cref="Render"/>), the antialiasing target, the mirror target and the shadow atlas. Call it before the window (graphics device) goes, for
+    /// <see cref="Render"/>), the antialiasing target, the mirror target, the shadow atlas, the copies made for <see cref="SceneTexture"/> and for camera effects, and the shader programs of the effects on this world's cameras (<see cref="CameraEntity.Effects"/>; compiled again when next used). Call it before the window (graphics device) goes, for
     /// example before changing graphics mode; freeing models frees their meshes anyway. Everything is released even
     /// if one release throws; the first exception is rethrown after.</summary>
     public void ReleaseGraphics()

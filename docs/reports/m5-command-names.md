@@ -83,3 +83,9 @@ files:
 
 (`help/commands/3d_examples/TextureCoords.bb` names the command only in its title comment.) **No bundled program calls
 `TextureCoords` with a value other than 0 or 1**, so the two new values change no bundled program.
+
+## Added later: platform commands
+
+`IsWindows()`, `IsLinux()` and `IsMacOS()` (owner's request, 2026-12-04) each give 1 or 0 for the system the program
+runs on. None is a Blitz3D command, none is used as a name in the bundled programs (checked by the same tests and a
+search of the corpus sources), and none is a FastExtension or AShadow name.
