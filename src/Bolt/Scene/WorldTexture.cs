@@ -105,6 +105,33 @@ public sealed partial class WorldTexture
         set => Data.Role = value;
     }
 
+    /// <summary>
+    /// How far the texture moves the screen-placed textures of the surfaces it is on when its <see cref="Role"/> is
+    /// <see cref="TextureRole.Distortion"/>: a decoded texel of 1 moves them by this much of the target's width or
+    /// height (see <see cref="TextureLayer.Distortion"/>); 0.02 by default. Shared by every handle, like
+    /// <see cref="Blend"/>. Not Blitz3D's: Milestone 5's distortion.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">NaN or an infinity.</exception>
+    public float Distortion
+    {
+        get => Data.Distortion;
+        set => Data.Distortion = value;
+    }
+
+    /// <summary>
+    /// Makes the texture's strength on a surface follow the viewing angle: <c>Facing</c> seen face-on, rising to full
+    /// strength towards grazing angles by <c>Power</c> (see <see cref="TextureLayer.Fresnel"/>); null, off, by default
+    /// (full strength, as every Blitz3D texture). For reflections, cube maps included. Shared by every handle, like
+    /// <see cref="Blend"/>. Not Blitz3D's: Milestone 5's fresnel.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><c>Power</c> NaN, negative or infinite, or <c>Facing</c> NaN
+    /// (<c>Facing</c> outside 0..1 is clamped).</exception>
+    public (float Facing, float Power)? Fresnel
+    {
+        get => Data.Fresnel;
+        set => Data.Fresnel = value;
+    }
+
     /// <summary>The scale as given to Blitz3D's <c>ScaleTexture</c> (the texture matrix uses its reciprocal);
     /// (1, 1) by default.</summary>
     public Vector2 Scale

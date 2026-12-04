@@ -68,6 +68,24 @@ internal sealed class TextureData(int width, int height, TextureFlags flags, str
         }
     }
 
+    /// <summary>The strength of a distortion texture (see <see cref="TextureLayer.Distortion"/>); 0.02 by default. Not
+    /// Blitz3D's: Milestone 5's distortion.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">NaN or an infinity.</exception>
+    public float Distortion
+    {
+        get;
+        set => field = TextureLayer.CheckDistortion(value);
+    } = TextureLayer.DefaultDistortion;
+
+    /// <summary>The fresnel setting of the layers showing the texture (see <see cref="TextureLayer.Fresnel"/>); null,
+    /// off, by default. Not Blitz3D's: Milestone 5's fresnel.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">As <see cref="TextureLayer.Fresnel"/>.</exception>
+    public (float Facing, float Power)? Fresnel
+    {
+        get;
+        set => field = TextureLayer.CheckFresnel(value);
+    }
+
     /// <summary>Whether the texture's alpha and mask count for a brush's blend and alpha test: it is a colour texture
     /// (a cube map always is).</summary>
     public bool CountsForAlpha => Role == TextureRole.Color || Frames.Cube != null;

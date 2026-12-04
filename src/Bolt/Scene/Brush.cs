@@ -305,12 +305,15 @@ public sealed class Brush
     /// <summary>brush.cpp <c>getRenderState</c>'s per-layer <c>matrix</c>, <c>blend</c> and <c>flags</c>: set from
     /// the layer's texture below <c>max_tex</c> (an empty layer gives none, 0, 0), left at none, 0, 0 above it. The
     /// matrix is identified by the texture (<see cref="TextureData"/>, texture.cpp's <c>Rep</c>) that owns it.
-    /// Bolt adds the texture's <see cref="WorldTexture.Role"/> and <see cref="WorldTexture.CoordSource"/> (colour and
-    /// the set the number draws for every Blitz3D texture, so they change nothing there).</summary>
-    (TextureData? Matrix, LayerBlend Blend, int Flags, TextureCoordSource Source, TextureRole Role) LayerState(int k, int layers) =>
+    /// Bolt adds the texture's <see cref="WorldTexture.Role"/>, <see cref="WorldTexture.CoordSource"/>,
+    /// <see cref="WorldTexture.Distortion"/> and <see cref="WorldTexture.Fresnel"/> (colour, the set the number draws,
+    /// 0.02 and off for every Blitz3D texture, so they change nothing there).</summary>
+    (TextureData? Matrix, LayerBlend Blend, int Flags, TextureCoordSource Source, TextureRole Role, float Distortion,
+        (float, float)? Fresnel) LayerState(int k, int layers) =>
         k < layers && _textures[k] is { } t
-            ? (t.Data.MatrixUsed ? t.Data : null, t.Data.Blend, t.Data.CoordSet, t.Data.CoordSource, t.Data.Role)
-            : (null, 0, 0, TextureCoordSource.Uv0, TextureRole.Color);
+            ? (t.Data.MatrixUsed ? t.Data : null, t.Data.Blend, t.Data.CoordSet, t.Data.CoordSource, t.Data.Role,
+                t.Data.Distortion, t.Data.Fresnel)
+            : (null, 0, 0, TextureCoordSource.Uv0, TextureRole.Color, TextureLayer.DefaultDistortion, null);
 
     static bool SameBits(float a, float b) => BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b);
 

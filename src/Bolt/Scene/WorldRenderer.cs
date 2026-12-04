@@ -282,6 +282,8 @@ internal sealed partial class WorldRenderer
             layer.Masked = (t.Flags & TextureFlags.Masked) != 0;
             layer.SphereMap = (t.Flags & TextureFlags.SphereMap) != 0;   // a cube layer ignores it
             layer.Role = t.Role;   // likewise
+            layer.Distortion = t.Distortion;
+            layer.Fresnel = t.Fresnel;   // a cube layer too
             m.Layers[k] = layer;
         }
     }

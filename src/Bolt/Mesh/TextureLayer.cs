@@ -57,7 +57,17 @@ public enum TextureRole
     /// says so once.</summary>
     SpecularMap = 2,
 
-    /// <summary>A distortion layer, for Milestone 5's task S3: for now it only adds no colour.</summary>
+    /// <summary>
+    /// A distortion layer: moves where the material's layers placed by <see cref="TextureCoordSource.Screen"/> are
+    /// looked up, for water and glass that show the scene behind them or a reflection. The texel's red and green,
+    /// decoded as a normal map's (<c>(c - 128) / 127</c>: 128 is exactly 0, so a flat texture moves nothing), times
+    /// <see cref="TextureLayer.Distortion"/>, are added to the screen position of every screen-placed layer, in
+    /// target widths and heights (red to the right, green down the target) and before that layer's own scale, offset
+    /// and rotation. Several distortion layers add up. The distortion layer is looked up at its own coordinate (a UV
+    /// set, the world from above, or the screen position, undistorted), so its <see cref="TextureLayer.Offset"/>,
+    /// <see cref="TextureLayer.Scale"/> and <see cref="TextureLayer.RotationDegrees"/> scroll and stretch the wobble.
+    /// Layers placed any other way are not moved.
+    /// </summary>
     Distortion = 3,
 }
 
@@ -206,6 +216,61 @@ public sealed class TextureLayer
             if ((uint)value > (uint)TextureRole.Distortion) throw new ArgumentOutOfRangeException(nameof(value), value, "Not a texture role.");
             field = value;
         }
+    }
+
+    /// <summary>
+    /// How far a <see cref="TextureRole.Distortion"/> layer moves the screen-placed layers: a decoded texel of 1 moves
+    /// them by this much of the target's width (red) or height (green); 0.02 by default, so a texel of 1 moves the
+    /// picture 2% of the target. Negative values move the other way. Unused by layers of other roles.
+    /// </summary>
+    /// <remarks>Where a moved lookup leaves the picture (0..1), the picture's own wrap mode decides: a clamped texture
+    /// (as every <see cref="RenderTarget"/>'s and <see cref="Texture.Create(int, int, ReadOnlySpan{Color})"/>'s is)
+    /// repeats its edge texels, a repeating one shows the opposite side.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">NaN or an infinity.</exception>
+    public float Distortion
+    {
+        get;
+        set => field = CheckDistortion(value);
+    } = DefaultDistortion;
+
+    /// <summary>
+    /// Makes the layer's strength follow the viewing angle (null, the default: off, the layer at full strength). The
+    /// layer's contribution is scaled by <c>Facing + (1 - Facing) * pow(1 - max(dot(N, V), 0), Power)</c>, N being the
+    /// normal the pixel is lit with (after any normal map) and V the unit direction from the pixel to the camera:
+    /// <c>Facing</c> seen face-on, rising to 1 towards grazing angles, faster the larger <c>Power</c> (5 is the usual
+    /// approximation of real water and glass). Where N faces away from the camera (the back of a two-sided surface) or
+    /// is zero the factor is 1. For reflections: a screen-placed reflection picture or a <see cref="Cube"/> layer.
+    /// </summary>
+    /// <remarks>
+    /// Scaling the contribution means mixing between the colour and alpha without the layer and with it: with a factor
+    /// f the result is <c>before + (after - before) * f</c>, whatever <see cref="Blend"/> combines the layer by, so 0
+    /// leaves the colour as the layers before made it and 1 is the layer as it is drawn without fresnel. Any colour
+    /// layer may have it, cube layers included; a layer of another <see cref="Role"/> adds nothing to scale. A factor
+    /// of exactly 1 (<c>Facing</c> 1, or <c>Power</c> 0) draws exactly what no fresnel draws.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><c>Power</c> NaN, negative or infinite, or <c>Facing</c> NaN.
+    /// <c>Facing</c> outside 0..1 is clamped (it reads back clamped).</exception>
+    public (float Facing, float Power)? Fresnel
+    {
+        get;
+        set => field = CheckFresnel(value);
+    }
+
+    /// <summary><see cref="Distortion"/>'s default strength.</summary>
+    internal const float DefaultDistortion = 0.02f;
+
+    /// <summary>The checks of <see cref="Distortion"/>, shared with the scene layer's textures.</summary>
+    internal static float CheckDistortion(float value) =>
+        float.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "The distortion strength must be a finite number.");
+
+    /// <summary>The checks of <see cref="Fresnel"/>, shared with the scene layer's textures: the value as kept.</summary>
+    internal static (float Facing, float Power)? CheckFresnel((float Facing, float Power)? value)
+    {
+        if (value is not var (facing, power)) return null;
+        if (float.IsNaN(facing)) throw new ArgumentOutOfRangeException(nameof(value), value, "The fresnel facing strength must be a number.");
+        if (!(power >= 0) || float.IsPositiveInfinity(power))
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The fresnel power must be a finite number, 0 or more.");
+        return (Math.Clamp(facing, 0, 1), power);
     }
 
     /// <summary>True when blending is needed for this layer: a colour layer that has alpha and is not masked (Blitz3D's
