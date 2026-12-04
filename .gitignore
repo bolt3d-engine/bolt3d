@@ -491,3 +491,4 @@ $RECYCLE.BIN/
 
 # Third-party Blitz programs fetched for compatibility testing (never committed)
 /External/
+samples/blitz/island/source/
