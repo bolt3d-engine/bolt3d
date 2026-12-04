@@ -168,6 +168,30 @@ public class Model : Entity
         set { BrushState.Effects = value; }
     }
 
+    /// <summary>
+    /// Swaying in the wind, for plants, without animation data: the amount (how far a vertex one world unit above the
+    /// entity's origin moves sideways) and the speed (radians per second of <see cref="World.Time"/>); (0, 0), no sway,
+    /// by default. Lives in the entity's brush (<see cref="Bolt.Scene.Brush.Sway"/>), so <see cref="GetBrush"/> and
+    /// <see cref="Paint"/> carry it and copies keep it. Each vertex moves along world X and Z by
+    /// <c>amount * h * (sin a, sin a * cos a)</c>, h its height above the entity's origin in world units (after any
+    /// animation; below the origin nothing moves) and <c>a = time * speed + 0.7 * x + 1.3 * z</c> with (x, z) the
+    /// entity's world position, so neighbours differ (see <see cref="Material.Sway"/>).
+    /// </summary>
+    /// <remarks>
+    /// Meshes, skinned meshes and MD2 models sway; a sprite, plane or terrain keeps the value but draws without it.
+    /// The move exists only on the GPU: collisions, picks, bounding boxes and vertex read-back use the unmoved mesh.
+    /// It depends on the entity's world matrix and the world's time only, so every camera, mirror and render pass sees
+    /// the same motion.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">An amount or speed that is NaN or infinite (a negative amount is
+    /// kept: it sways the other way).</exception>
+    /// <exception cref="ObjectDisposedException">The entity was freed.</exception>
+    public (float Amount, float Speed) Sway
+    {
+        get { return BrushState.Sway; }
+        set { BrushState.Sway = value; }
+    }
+
     /// <summary>Blitz3D's <c>EntityTexture</c>: frame <paramref name="frame"/> of <paramref name="texture"/> in
     /// layer <paramref name="layer"/> (0..7) of the entity's brush.</summary>
     public void SetTexture(WorldTexture texture, int frame = 0, int layer = 0)

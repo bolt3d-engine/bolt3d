@@ -3,14 +3,15 @@ using System.Numerics;
 namespace Bolt;
 
 // The surfaces piece (Milestone 5, track S): texture roles (task S1); coordinate sources (S2), distortion and fresnel
-// (S3) and sway (S4) add to it. One piece, ShaderFeatures.Surfaces, which brings lighting per pixel with it.
+// (S3) and sway (S4) add to it. One piece, ShaderFeatures.Surfaces, which brings lighting per pixel with it (a material
+// that only sways is lit per pixel too).
 //
 // How it is organised, for the tasks that extend it:
 // - Turning on: SurfacesOn, one condition per task (S1: a role layer in use; S2: a layer placed by screen or world;
-//   S3: a layer in use with fresnel, cube layers included; distortion layers are role layers).
+//   S3: a layer in use with fresnel, cube layers included; distortion layers are role layers; S4: a sway amount).
 // - Per-layer data: the fragment uniforms surfacesLayer[8] and surfacesFresnel[8], one vec4 each per layer place k
 //   (the packed place of DrawContext.LayerPlace, the k of the layer hooks). surfacesLayer: x the role, y the
-//   coordinate source (S2), z the distortion strength (S3); w is free for S4. surfacesFresnel: x facing, y power
+//   coordinate source (S2), z the distortion strength (S3); w is free. surfacesFresnel: x facing, y power
 //   (-1: off); z and w free. SendSurfaces fills them from SurfacesLayerData and SurfacesFresnelData, the one place
 //   each that reads a layer's settings for them.
 // - Per-draw data: the other surfaces* uniforms, sent by SendSurfaces.
@@ -21,6 +22,9 @@ namespace Bolt;
 // - Distortion (S3): FragmentStart adds up the distortion layers' shifts once per pixel into surfacesShift, reading
 //   each at its own coordinate (surfacesSourceCoord with no shift); LayerCoord then moves the screen position of every
 //   screen-placed layer that is not itself a distortion layer by it.
+// - Sway (S4): the piece's only vertex text. VertexPosition adds the move to the translation of worldMatrix (the
+//   instance's with instancing, as the Instanced piece runs first): world = M * p + d exactly, whatever M's rotation
+//   or scale, and normalMatrix is unchanged (it has no translation). A piece after this one sees the moved translation.
 // - SurfacesPiece is the last field of the file: the GLSL texts are static fields, set in the order they are written.
 internal sealed partial class ClassicShader
 {
@@ -32,10 +36,11 @@ internal sealed partial class ClassicShader
         "A specular map has no effect on a surface with shininess 0: give the surface some shininess";
 
     /// <summary>Whether a draw needs the surfaces piece: a 2D layer in use has a role other than colour (S1; a
-    /// distortion layer, S3) or takes its coordinate from the screen or the world (S2), or a layer in use, a cube layer
-    /// too, has fresnel (S3).</summary>
+    /// distortion layer, S3) or takes its coordinate from the screen or the world (S2), a layer in use, a cube layer
+    /// too, has fresnel (S3), or the material sways (S4: an amount other than 0).</summary>
     private static bool SurfacesOn(DrawContext context)
     {
+        if (context.Material.Sway.X != 0) return true;
         foreach (var layer in context.Material.Layers)
             if (layer is { Blend: not LayerBlend.None }
                 && (layer.Fresnel != null
@@ -70,8 +75,9 @@ internal sealed partial class ClassicShader
     private static readonly Vector4 NoFresnel = new(0, -1, 0, 0);
 
     /// <summary>Sends the per-place layer data and fresnel settings, the place of the normal map that counts (the
-    /// first in use; -1 for none) and the size of the whole target drawn into (for screen coordinates), and raises the
-    /// scene's warning when a specular map is drawn without shininess. Allocates nothing.</summary>
+    /// first in use; -1 for none), the size of the whole target drawn into (for screen coordinates) and the sway (its
+    /// amount and <see cref="SwayAngle"/>), and raises the scene's warning when a specular map is drawn without
+    /// shininess. Allocates nothing.</summary>
     private static void SendSurfaces(ShaderUniforms uniforms, DrawContext context)
     {
         var material = context.Material;
@@ -94,8 +100,36 @@ internal sealed partial class ClassicShader
         uniforms.Set("surfacesFresnel", (ReadOnlySpan<Vector4>)fresnel);
         uniforms.Set("surfacesNormalMap", normalMap);
         uniforms.Set("surfacesTargetSize", new Vector2(context.TargetWidth, context.TargetHeight));
+        uniforms.Set("surfacesSway", new Vector2(material.Sway.X, SwayAngle(context.Scene.Time, material.Sway.Y)));
         if (specularMap && !(material.Shininess > 0)) context.Warn(SpecularMapWithoutShininessKey, SpecularMapWithoutShininessText);
     }
+
+    /// <summary>The time part of the sway's angle, <c>time * speed</c>, worked out in double precision and wrapped to
+    /// -pi..pi, so a clock that has run for days still sways smoothly in the shader's single precision; 0 for a time
+    /// that is not a finite number (the surface is then drawn unmoved rather than lost).</summary>
+    internal static float SwayAngle(float time, float speed)
+    {
+        double angle = Math.IEEERemainder((double)time * speed, 2 * Math.PI);
+        return double.IsFinite(angle) ? (float)angle : 0;
+    }
+
+    private const string SurfacesVertexDeclarations = """
+        uniform vec2 surfacesSway;  // x the amount (0: none), y time * speed wrapped to -pi..pi
+        """;
+
+    // Sway: the vertex's height above the origin of the world matrix, in world units along world Y (0 below it), and
+    // the phase from that origin's world X and Z, so neighbouring plants differ. The move, amount * h * (sin a, 0,
+    // sin a * cos a), is in world space: added to the matrix's translation, so world = M * position + move exactly for
+    // any M. Both parts are 0 at a = 0: at time 0 a mesh at the world's origin is as modelled.
+    private const string SurfacesVertexPosition = """
+        if (surfacesSway.x != 0.0) {
+            vec3 origin = worldMatrix[3].xyz;
+            float h = max((worldMatrix * vec4(position, 1.0)).y - origin.y, 0.0);
+            float a = surfacesSway.y + origin.x * 0.7 + origin.z * 1.3;
+            float s = sin(a);
+            worldMatrix[3].xyz += surfacesSway.x * h * vec3(s, 0.0, s * cos(a));
+        }
+        """;
 
     private static readonly string SurfacesDeclarations = $$"""
         uniform vec4 surfacesLayer[8];  // per layer place k: x the role ({{(int)TextureRole.NormalMap}} normal map, {{(int)TextureRole.SpecularMap}} specular map, {{(int)TextureRole.Distortion}} distortion, 0 colour),
@@ -216,6 +250,8 @@ internal sealed partial class ClassicShader
 
     // Last in the file: the texts above are static fields, set in the order they are written.
     private static readonly ShaderPiece SurfacesPiece = new(ShaderFeatures.Surfaces, SurfacesOn,
+        VertexDeclarations: SurfacesVertexDeclarations,
+        VertexPosition: SurfacesVertexPosition,
         FragmentDeclarations: SurfacesDeclarations,
         FragmentStart: SurfacesFragmentStart,
         LayerCoord: SurfacesLayerCoord,

@@ -62,10 +62,39 @@ public sealed class Material
     /// true by default. A placeholder until Milestone 5's shadow track (task H3) draws shadows: it has no effect yet.</summary>
     public bool ReceivesShadows { get; set; } = true;
 
-    /// <summary>Swaying in the wind, for plants: X is the amount (how far a vertex one unit above the mesh's origin
-    /// moves sideways), Y the speed; zero (the default) for none. A placeholder until Milestone 5's surface track
-    /// (task S4) moves the vertices: it has no effect yet.</summary>
-    public Vector2 Sway { get; set; }
+    /// <summary>
+    /// Swaying in the wind, for plants, without animation data: X is the amount, Y the speed (radians per second of
+    /// <see cref="SceneSettings.Time"/>); an amount of 0 (the default) for none. Each vertex moves along world X and Z
+    /// by <c>amount * h * (sin a, sin a * cos a)</c>, where h is its height above the origin of the world matrix it is
+    /// drawn with (world units along world Y, after any animation; heights below the origin count as 0, so they do
+    /// not move) and <c>a = time * speed + 0.7 * x + 1.3 * z</c>, (x, z) being that origin's world position: neighbours
+    /// differ in phase, and at time 0 a mesh at the world's origin is as modelled. A negative amount sways the other
+    /// way.
+    /// </summary>
+    /// <remarks>
+    /// The move is added in world space after the world matrix, so it is exact for any world matrix, a rotated or
+    /// non-uniformly scaled one included: a scaled mesh sways in proportion to its world height. Normals are not
+    /// changed (a sway is small), and nothing reads the moved positions back: collisions, picks and vertex read-back
+    /// see the mesh as it is. A swaying material is drawn with the surfaces program, lit per pixel whatever the scene's
+    /// lighting mode; an amount of 0 compiles and sends nothing new. The motion depends only on the world matrix and
+    /// the scene's time, never on the camera, so every pass that draws the mesh sees it in the same place.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">An amount or speed that is NaN or infinite.</exception>
+    public Vector2 Sway
+    {
+        get;
+        set
+        {
+            CheckSway(value.X, value.Y);
+            field = value;
+        }
+    }
+
+    /// <summary>The checks of <see cref="Sway"/>, shared with the scene layer's brushes: the value as kept.</summary>
+    internal static (float Amount, float Speed) CheckSway(float amount, float speed) =>
+        float.IsFinite(amount) && float.IsFinite(speed)
+            ? (amount, speed)
+            : throw new ArgumentOutOfRangeException(nameof(Sway), (amount, speed), "The sway amount and speed must be finite numbers.");
 
     /// <summary>The 8 texture layers; an entry is null when the layer is unused. Layer 0 is applied first.</summary>
     public TextureLayer?[] Layers { get; } = new TextureLayer?[MaxLayers];

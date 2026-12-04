@@ -265,6 +265,7 @@ internal sealed partial class WorldRenderer
         m.Shininess = c.Shininess;
         m.Blend = c.Blend;   // drawn with c.Blend itself (see DrawItems)
         m.Effects = c.Effects & KnownEffects;
+        m.Sway = c.Sway;   // checked by the brushes; zero for the kinds that do not sway
         for (var k = 0; k < Material.MaxLayers; k++)
         {
             var t = k < c.LayerCount && Brush.HasPicture(c, k) ? c.Textures[k]! : null;

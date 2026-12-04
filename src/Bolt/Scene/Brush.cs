@@ -89,6 +89,19 @@ public sealed class Brush
         set { ThrowIfFreed(); field = value; }
     }
 
+    /// <summary>Swaying in the wind, for plants (see <see cref="Material.Sway"/> for the motion): the amount (how far
+    /// a vertex one world unit above the entity's origin moves) and the speed (radians per second of
+    /// <see cref="World.Time"/>); (0, 0), no sway, by default. Not a Blitz3D property: it changes nothing until set.
+    /// An entity brush's sway with an amount other than 0 applies to all its surfaces; otherwise each surface's own.
+    /// Only meshes, skinned meshes and MD2 models sway; sprites, planes and terrains keep it but draw without it.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">An amount or speed that is NaN or infinite (a negative amount is
+    /// kept: it sways the other way).</exception>
+    public (float Amount, float Speed) Sway
+    {
+        get { ThrowIfFreed(); return field; }
+        set { ThrowIfFreed(); field = Material.CheckSway(value.Amount, value.Speed); }
+    }
+
     /// <summary>Whether <see cref="Free"/> has been called.</summary>
     public bool IsFreed => _freed;
 
@@ -164,8 +177,10 @@ public sealed class Brush
     /// (lines 150-188): colours multiply, alphas multiply, shininess adds, the entity's blend replaces the surface's
     /// when it is not 0, effects are or-ed, and in every layer where the entity's texture has a picture it replaces
     /// the surface's; the layer count is the larger of the two. The result goes into <paramref name="into"/>, which
-    /// is reused (the render list and the renderer each keep one).</summary>
-    internal void Combine(Brush entity, float entityAlpha, CombinedBrush into)
+    /// is reused (the render list and the renderer each keep one). Bolt adds <see cref="Sway"/>: the entity's when its
+    /// amount is not 0, else the surface's; none at all when <paramref name="sways"/> is false (the kinds of model that
+    /// do not sway: sprites, planes, terrains).</summary>
+    internal void Combine(Brush entity, float entityAlpha, CombinedBrush into, bool sways = true)
     {
         ThrowIfFreed();
         entity.ThrowIfFreed();
@@ -188,6 +203,8 @@ public sealed class Brush
         var masked = into.Textures[0] is { } t0 && IsMask(t0);
         into.Effects = masked ? effects | AlphaTestEffect : effects & ~AlphaTestEffect;
         into.Blend = BlendOf(into.RequestedBlend, into.Alpha, effects, into.Textures.AsSpan(0, layers));
+        var (amount, speed) = !sways ? default : entity.Sway.Amount != 0 ? entity.Sway : Sway;
+        into.Sway = new Vector2(amount, speed);
     }
 
     /// <summary>The blend of <see cref="Combine"/> alone (a new result each call).</summary>
@@ -252,7 +269,7 @@ public sealed class Brush
     public Brush Clone()
     {
         ThrowIfFreed();
-        var b = new Brush { Rgb = Rgb, Alpha = Alpha, Shininess = Shininess, Blend = Blend, Effects = Effects };
+        var b = new Brush { Rgb = Rgb, Alpha = Alpha, Shininess = Shininess, Blend = Blend, Effects = Effects, Sway = Sway };
         for (var k = 0; k < MaxTextures; k++)
         {
             if (_textures[k] is not { } t) continue;
@@ -280,14 +297,16 @@ public sealed class Brush
     /// the exact bits of colour, shininess and alpha, the effective blend and effects, and in each layer the frame
     /// (its canvas), the texture's matrix (none until the texture is ever scaled, moved or rotated, then that
     /// texture's own: two loads of one file never match once either has one), the texture's blend and its coordinate
-    /// set (<c>TextureCoords</c>). Confirmed on Blitz3D 1.98 (SurfaceMergeTests).</summary>
+    /// set (<c>TextureCoords</c>). Confirmed on Blitz3D 1.98 (SurfaceMergeTests). Bolt adds the exact bits of
+    /// <see cref="Sway"/> ((0, 0) for every Blitz3D brush).</summary>
     internal bool DrawsLike(Brush other)
     {
         ThrowIfFreed();
         other.ThrowIfFreed();
         if (!SameBits(Rgb.X, other.Rgb.X) || !SameBits(Rgb.Y, other.Rgb.Y) || !SameBits(Rgb.Z, other.Rgb.Z)
             || !SameBits(Shininess, other.Shininess) || !SameBits(Alpha, other.Alpha)
-            || EffectiveBlend != other.EffectiveBlend || EffectiveEffects != other.EffectiveEffects)
+            || EffectiveBlend != other.EffectiveBlend || EffectiveEffects != other.EffectiveEffects
+            || !SameBits(Sway.Amount, other.Sway.Amount) || !SameBits(Sway.Speed, other.Sway.Speed))
             return false;
         int ownLayers = LayerCount, otherLayers = other.LayerCount;
         for (var k = 0; k < MaxTextures; k++)
@@ -341,6 +360,9 @@ internal sealed class CombinedBrush
 
     /// <summary>brush.cpp <c>max_tex</c>: layers 0..LayerCount-1 may hold textures.</summary>
     public int LayerCount;
+
+    /// <summary>The sway drawn with (<see cref="Material.Sway"/>: amount, speed); zero for none.</summary>
+    public Vector2 Sway;
 
     public readonly WorldTexture?[] Textures = new WorldTexture?[Brush.MaxTextures];
     public readonly int[] Frames = new int[Brush.MaxTextures];

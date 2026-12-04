@@ -703,7 +703,7 @@ public class ShaderFeaturesTests
         Draw(tf, mesh, new Material());
         var plain = fake.Calls.ToArray();
         fake.Calls.Clear();
-        Draw(tf, mesh, new Material { ReceivesShadows = false, Sway = new Vector2(1, 2) },
+        Draw(tf, mesh, new Material { ReceivesShadows = false },   // Sway moves vertices since task S4 (SwayTests)
             new SceneSettings { Time = 9 }, new Camera { ClipPlane = new Vector4(0, 1, 0, 0) });
         Assert.Equal(plain.Where(c => c.StartsWith("Draw ")), fake.Calls.Where(c => c.StartsWith("Draw ")));
         Assert.DoesNotContain(fake.Calls, c => c == "CreateShader");
