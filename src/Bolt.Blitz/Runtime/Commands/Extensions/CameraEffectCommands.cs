@@ -23,8 +23,10 @@ namespace Bolt.Blitz;
 /// effects are freed when the 3D mode closes (Graphics3D again, EndGraphics, the end of the program). A handle that is
 /// not a live effect is the runtime error "Camera effect does not exist"; a setting of another kind of effect is
 /// "Camera effect is not a glow" (a blur, a depth of field, a colour filter, a wobble, god rays, a loaded effect).</para>
-/// <para><b>Sizes.</b> Radii are in pixels of a 480-pixel-high display (so an effect looks the same at any resolution)
-/// and are clamped to 0..64 without an error. A value an effect cannot take is the runtime error
+/// <para><b>Sizes.</b> Radii are in pixels of a 480-pixel-high picture, scaled to the height of the picture drawn into
+/// (the display, or for RenderCamera the texture), so an effect looks the same at any resolution. A radius must be 0
+/// or more (NaN and negative values are the runtime error below); one above 64 acts as 64, without an error. A value
+/// an effect cannot take is the runtime error
 /// "&lt;Command&gt;: value must be 0 or more" (NaN and negative numbers), "... must be more than 0", "... must be 0 to 1"
 /// or "... must be a number" (infinity).</para>
 /// <para><b>Edge smoothing or AntiAlias.</b> AntiAlias smooths the edges of geometry while it is drawn and is the better
@@ -98,7 +100,7 @@ public static class CameraEffectCommands
     [BlitzCommand] public static void GlowStrength(BlitzRuntime runtime, int glow, float value) =>
         Set(Rule.NotNegative, value, v => GlowOf(runtime, glow).Strength = v);
 
-    /// <summary>GlowRadius glow, pixels#: how far the glow reaches; 8 by default, clamped to 0..64 (0 for none).</summary>
+    /// <summary>GlowRadius glow, pixels#: how far the glow reaches; 8 by default, 0 for none; 0 or more, above 64 acts as 64.</summary>
     [BlitzCommand] public static void GlowRadius(BlitzRuntime runtime, int glow, float pixels) =>
         Set(Rule.Radius, pixels, v => GlowOf(runtime, glow).Radius = v);
 
@@ -109,7 +111,7 @@ public static class CameraEffectCommands
     /// <summary>CreateBlur(): blurs the whole picture.</summary>
     [BlitzCommand] public static int CreateBlur(BlitzRuntime runtime) => Create(runtime, () => new Blur());
 
-    /// <summary>BlurRadius blur, pixels#: how far the blur reaches; 4 by default, clamped to 0..64 (0 for none).</summary>
+    /// <summary>BlurRadius blur, pixels#: how far the blur reaches; 4 by default, 0 for none; 0 or more, above 64 acts as 64.</summary>
     [BlitzCommand] public static void BlurRadius(BlitzRuntime runtime, int blur, float pixels) =>
         Set(Rule.Radius, pixels, v => S(runtime).Effect<Blur>(blur, "Camera effect is not a blur").Radius = v);
 
@@ -130,8 +132,8 @@ public static class CameraEffectCommands
     [BlitzCommand] public static void DepthOfFieldRange(BlitzRuntime runtime, int dof, float range) =>
         Set(Rule.NotNegative, range, v => DepthOfFieldOf(runtime, dof).Range = v);
 
-    /// <summary>DepthOfFieldRadius dof, pixels#: how far the full blur reaches; 6 by default, clamped to 0..64 (0 for
-    /// none).</summary>
+    /// <summary>DepthOfFieldRadius dof, pixels#: how far the full blur reaches; 6 by default, 0 for none; 0 or
+    /// more, above 64 acts as 64.</summary>
     [BlitzCommand] public static void DepthOfFieldRadius(BlitzRuntime runtime, int dof, float pixels) =>
         Set(Rule.Radius, pixels, v => DepthOfFieldOf(runtime, dof).Radius = v);
 
@@ -233,7 +235,7 @@ public static class CameraEffectCommands
         Set(Rule.NotNegative, value, v => GodRaysOf(runtime, rays).Strength = v);
 
     /// <summary>GodRaysLength rays, value#: how far the rays reach, as a fraction of the camera viewport's diagonal; 0.5 by
-    /// default, clamped to 0..1 (0 for none).</summary>
+    /// default, 0 for none; 0 or more (NaN and negative values are errors), above 1 acts as 1.</summary>
     [BlitzCommand] public static void GodRaysLength(BlitzRuntime runtime, int rays, float value) =>
         Set(Rule.Fraction, value, v => GodRaysOf(runtime, rays).Length = v);
 
@@ -254,7 +256,7 @@ public static class CameraEffectCommands
     /// ("LoadEffect: &lt;file&gt;: &lt;reason&gt;", naming the line). Each load is a new effect with its own settings.
     /// </summary>
     /// <remarks>
-    /// <para><b>The file</b> is text of at most 256 KB holding, in any order, uniform declarations (the effect's
+    /// <para><b>The file</b> is UTF-8 text of at most 64 KB holding, in any order, uniform declarations (the effect's
     /// parameters), helper functions, <c>#define</c> constants and one function <c>vec4 effect(vec2 uv)</c> that returns
     /// the new colour of the picture at <c>uv</c>. No <c>#version</c> line and no <c>main</c>: Bolt supplies both (GLSL
     /// 3.30). For example, a greyscale effect:</para>
@@ -274,23 +276,28 @@ public static class CameraEffectCommands
     /// top-left corner (0,0) to the bottom-right (1,1); <c>uPictureSize</c> (vec2), the picture's size in pixels; and
     /// <c>uTime</c> (float), RenderWorld's clock in seconds.</para>
     /// <para><b>Parameters</b> are uniforms of type float, vec2, vec3, vec4 or sampler2D (at most 6 of those), one value
-    /// each, with or without a starting value (<c>uniform float uAmount = 1.0;</c>); one never set has its starting value,
+    /// each (no arrays, structs or blocks), at most 64 in all, with or without a starting value (<c>uniform float uAmount = 1.0;</c>); one never set has its starting value,
     /// or 0. Set them with EffectFloat, EffectVector, EffectColor and EffectTexture. A texture never set, or freed, reads
     /// as white; sample one with <c>texture(name, topDown(uv))</c> (textures are stored top-down), or at <c>uv</c> for a
     /// texture a camera renders into (RenderCamera). Inside a loop or a branch that differs between pixels use
     /// <c>textureLod(name, place, 0.0)</c>. The picture keeps its alpha: the alpha <c>effect</c> returns is ignored.</para>
-    /// <para><b>Loops</b> must be provably short, so that no file can hang the graphics card: <c>for (int i = A; i &lt; B;
-    /// i++)</c> (or <c>i &lt;= B</c>, <c>++i</c>, <c>i += C</c>) with A, B and C whole numbers or <c>#define</c> constants
-    /// defined once, B at most 256, C at least 1, and <c>i</c> not changed in the loop; a single-statement body holding
-    /// an <c>if</c> needs braces; loops nested at most 16 deep and at most 65536 runs per pixel in all (two loops of 256,
-    /// one inside the other).</para>
-    /// <para><b>Not loaded</b> (0): a file that is missing, unreadable, larger than 256 KB, not UTF-8 text or empty;
-    /// characters beyond ASCII outside comments; a backslash; <c>#version</c> and <c>#extension</c>; a <c>#define</c> with
-    /// parameters, one that is not a constant, or of a name Bolt's own code uses; no <c>effect</c> function; any
-    /// mention of <c>main</c>, <c>uTexture0</c> or <c>uTexture1</c>; <c>out</c> and <c>inout</c> parameters; functions
-    /// named texture, textureLod, textureSize, clamp or mix; other uniform types, arrays and blocks; more than 6
-    /// textures; <c>while</c> and <c>do</c> loops and every <c>for</c> loop that cannot be proven to end; and a text the
-    /// graphics driver does not compile (the reason is then the driver's message, with the file's line numbers).</para>
+    /// <para><b>Loops</b> must be provably short: <c>for (int i = A; i &lt; B; i++)</c> (or <c>i &lt;= B</c>, <c>++i</c>,
+    /// <c>i += C</c>) with A, B and C whole numbers, <c>#define</c> constants or a global <c>const int</c> declared once
+    /// before the loop; A from -256 to 256, B at most 256, C at least 1, and <c>i</c> not changed in the loop; a body
+    /// without braces is one simple statement (no <c>if</c>); loops nested at most 16 deep; at most 16384 loop runs and
+    /// calls for one pixel in all (two loops of 128, one inside the other) and at most 4096 texture reads (picture,
+    /// sceneDepth and texture calls, times the runs of their loops). The file has at most 2000 statements, 500 texture
+    /// reads written, 256 functions, and arrays of at most 256 elements. These rules are a guard against mistakes, not a
+    /// promise that no file can stall a graphics driver; the engine's <see cref="CustomEffect"/> lists them in full.</para>
+    /// <para><b>Not loaded</b> (0): a file that is missing, unreadable, larger than 64 KB, not UTF-8 text or empty;
+    /// characters beyond ASCII outside comments; a backslash; any directive but <c>#define</c> (so <c>#version</c>,
+    /// <c>#extension</c>, <c>#if</c> and the rest); a <c>#define</c> with parameters, one whose value is not a constant,
+    /// or of a name Bolt's own code uses; no <c>effect</c> function; any mention of <c>main</c>, <c>uTexture0</c> to
+    /// <c>uTexture7</c> or the engine's other internal names; <c>out</c> and <c>inout</c> parameters; <c>discard</c>;
+    /// declaring texture, textureLod, textureSize, clamp or mix; other uniform types, uniform arrays, structs and
+    /// blocks; more than 64 parameters or 6 textures; <c>while</c> and <c>do</c> loops, recursion and every <c>for</c>
+    /// loop outside the rules above; a file beyond the limits above; and a text the graphics driver does not compile
+    /// (the reason is then the driver's message, with the file's line numbers).</para>
     /// </remarks>
     [BlitzCommand] public static int LoadEffect(BlitzRuntime runtime, string file)
     {
