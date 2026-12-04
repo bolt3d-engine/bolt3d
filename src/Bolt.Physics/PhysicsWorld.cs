@@ -88,7 +88,8 @@ public sealed class PhysicsWorld : IDisposable
     public int StepsTaken { get; private set; }
 
     /// <summary>
-    /// Gives <paramref name="entity"/> a body, replacing the one it had. Its size comes from the entity's own geometry
+    /// Gives <paramref name="entity"/> a body, replacing the one it had (whose friction and bounce it keeps, and whose
+    /// velocity and spin it keeps when both are dynamic). Its size comes from the entity's own geometry
     /// (see <see cref="BodyShape"/>) times its world scale, its pose from the entity's world transform; a body of mass
     /// 0 is static and moves only where the program puts it. After every <see cref="World.Update"/> the entity of a
     /// dynamic body is moved to its body's pose. What the program does to the entity between updates is taken at the
@@ -112,6 +113,9 @@ public sealed class PhysicsWorld : IDisposable
                 throw new InvalidOperationException("a parent of this entity already has a body");
         var measured = ShapeBuilder.Measure(entity, shape);
 
+        // a replacement keeps the surface, and the motion when the old and the new body are both dynamic
+        var old = _bodies.GetValueOrDefault(entity);
+        var motion = old is not null && mass > 0 && Reference(old) is { } moving ? moving.Velocity : (BodyVelocity?)null;
         RemoveBody(entity);
         _pool ??= new BufferPool();
         if (_simulation is null)
@@ -136,6 +140,11 @@ public sealed class PhysicsWorld : IDisposable
         if (BodySync.Placeable(body.Seen, body.Centre)) BodySync.Add(_simulation, body, Settings().SleepThreshold);
         else body.Out = true;
         if (!body.IsStatic) entity.PhysicsDriven = true;
+        if (old is not null)
+        {
+            (body.Friction, body.Bounce) = (old.Friction, old.Bounce);
+            if (motion is { } kept && Reference(body) is { } reference) reference.Velocity = kept;
+        }
         return body;
     }
 

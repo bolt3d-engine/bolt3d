@@ -186,6 +186,31 @@ public class BodyTests
     }
 
     [Fact]
+    public void A_replacement_keeps_friction_and_bounce_and_a_dynamic_body_keeps_its_motion()
+    {
+        var world = new World();
+        var physics = PhysicsWorld.For(world);
+        var cube = world.CreateCube();
+        var first = physics.SetBody(cube, 1);
+        (first.Friction, first.Bounce) = (0.9f, 0.6f);
+        first.Velocity = new Vector3(1, 2, 3);
+        first.Spin = new Vector3(10, 20, 30);
+
+        var heavier = physics.SetBody(cube, 5);
+        Assert.Equal((0.9f, 0.6f), (heavier.Friction, heavier.Bounce));
+        AssertNear(new Vector3(1, 2, 3), heavier.Velocity, 1e-4f);
+        AssertNear(new Vector3(10, 20, 30), heavier.Spin, 1e-3f);
+
+        var still = physics.SetBody(cube, 0);
+        Assert.Equal((0.9f, 0.6f), (still.Friction, still.Bounce));
+
+        var moving = physics.SetBody(cube, 2);   // from a static body: the surface, but no motion to keep
+        Assert.Equal((0.9f, 0.6f), (moving.Friction, moving.Bounce));
+        Assert.Equal(Vector3.Zero, moving.Velocity);
+        Assert.Equal(Vector3.Zero, moving.Spin);
+    }
+
+    [Fact]
     public void RemoveBody_leaves_the_entity_and_clears_PhysicsDriven()
     {
         var world = new World();

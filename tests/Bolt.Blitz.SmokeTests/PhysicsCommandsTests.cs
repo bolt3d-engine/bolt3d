@@ -82,6 +82,22 @@ public sealed class PhysicsCommandsTests
             Print EntityVelocityX(e)+" "+EntityVelocityY(e)+" "+EntityVelocityZ(e)
             """));
 
+    /// <summary>A replaced body keeps its bounce, and its velocity when both bodies are dynamic.</summary>
+    [Fact]
+    public void EntityBody_again_keeps_the_bounce_and_the_velocity() =>
+        Assert.Equal("3.0\n1\n", Output(Ground + """
+            a = CreateSphere() : PositionEntity a,0,5,0
+            EntityBody a,1 : EntityBounce a,0.8 : EntityVelocity a,3,0,0
+            EntityBody a,2
+            Print EntityVelocityX(a)
+            up# = 0
+            For k = 1 To 90
+              UpdateWorld
+              If EntityVelocityY(a) > up Then up = EntityVelocityY(a)
+            Next
+            Print up > 6
+            """));
+
     [Fact]
     public void A_resting_crate_reports_the_ground_through_the_Blitz_commands()
     {
