@@ -69,4 +69,7 @@ public sealed class EntityBody
 
     /// <summary>The Bepu static of a static body.</summary>
     internal StaticHandle Static { get; set; }
+
+    /// <summary>The entity's number of ancestors at the last write-back, which goes parents first.</summary>
+    internal int Depth { get; set; }
 }

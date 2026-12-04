@@ -28,6 +28,8 @@ public sealed class PhysicsWorld : IDisposable
     float _smallestDynamicSize;
     float _appliedSleepThreshold = -1;
     Vector3 _appliedGravity;
+    readonly List<EntityBody> _writeOrder = [];   // the dynamic bodies, parents before children
+    bool _writeOrderStale = true;
 
     PhysicsWorld(World world)
     {
@@ -162,6 +164,9 @@ public sealed class PhysicsWorld : IDisposable
     internal bool IsAsleep(EntityBody body) =>
         !body.IsStatic && _bodies.GetValueOrDefault(body.Entity) == body && !_simulation!.Bodies[body.Body].Awake;
 
+    /// <summary>The centre of a dynamic body in the world, as the simulation has it.</summary>
+    internal Vector3 BodyPosition(EntityBody body) => _simulation!.Bodies[body.Body].Pose.Position;
+
     /// <summary>Detaches from the world and frees the simulation; <see cref="Find"/> then returns null. The entities
     /// of dynamic bodies are no longer moved by physics.</summary>
     public void Dispose()
@@ -175,6 +180,7 @@ public sealed class PhysicsWorld : IDisposable
         foreach (var body in _bodies.Values)
             if (!body.IsStatic) body.Entity.PhysicsDriven = false;
         _bodies.Clear();
+        _writeOrder.Clear();
         _simulation?.Dispose();
         ((IDisposable?)_pool)?.Dispose();
         _simulation = null;
@@ -194,9 +200,36 @@ public sealed class PhysicsWorld : IDisposable
             var dt = Math.Min(t / n, 1f / 60);
             for (var i = 0; i < n; i++) Step(dt);
         }
-        foreach (var body in _bodies.Values)
+        WriteBack();
+    }
+
+    static readonly Comparison<EntityBody> ByDepth = (a, b) => a.Depth.CompareTo(b.Depth);
+
+    /// <summary>Moves the entity of every dynamic body to its body's pose, parents before children: a child placed
+    /// first would be carried off its body when its parent moves after it.</summary>
+    void WriteBack()
+    {
+        if (_writeOrderStale)
         {
-            if (body.IsStatic) continue;
+            _writeOrder.Clear();
+            foreach (var body in _bodies.Values)
+                if (!body.IsStatic) _writeOrder.Add(body);
+            _writeOrderStale = false;
+        }
+        // depths are measured every update, as entities may be re-parented at any time; sorted only when out of order
+        var ordered = true;
+        var previous = 0;
+        foreach (var body in _writeOrder)
+        {
+            var depth = 0;
+            for (var p = body.Entity.Parent; p is not null; p = p.Parent) depth++;
+            body.Depth = depth;
+            ordered &= depth >= previous;
+            previous = depth;
+        }
+        if (!ordered) _writeOrder.Sort(ByDepth);
+        foreach (var body in _writeOrder)
+        {
             BodySync.MoveEntity(body.Entity, _simulation!.Bodies[body.Body].Pose, body.Centre);
             body.Entity.PhysicsDriven = true;
         }
@@ -244,5 +277,6 @@ public sealed class PhysicsWorld : IDisposable
         }
         _smallestDynamicSize = smallest;
         _appliedSleepThreshold = -1;
+        _writeOrderStale = true;
     }
 }

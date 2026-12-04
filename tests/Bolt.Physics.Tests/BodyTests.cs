@@ -240,6 +240,52 @@ public class BodyTests
         Assert.Equal(1, physics.BodyCount);
     }
 
+    /// <summary>Falls for 1 s, checking after every update that each entity is where its own body is.</summary>
+    static void AssertEachFollowsItsBody(World world, PhysicsWorld physics, Model parent, Model child)
+    {
+        var (parentStart, childStart) = (parent.GetY(true), child.GetY(true));
+        for (var i = 0; i < 60; i++)
+        {
+            world.Update();
+            AssertNear(physics.BodyPosition(physics.BodyOf(parent)!), parent.GetPosition(true), 1e-3f);
+            AssertNear(physics.BodyPosition(physics.BodyOf(child)!), child.GetPosition(true), 1e-3f);
+        }
+        var parentDrop = parentStart - parent.GetY(true);
+        Assert.Equal(4.9f, parentDrop, 0.15f);
+        Assert.Equal(parentDrop, childStart - child.GetY(true), 0.01f);
+    }
+
+    [Fact]
+    public void A_child_given_a_body_before_its_parent_stays_on_its_body()
+    {
+        var world = new World();
+        var physics = PhysicsWorld.For(world);
+        physics.Gravity = new Vector3(0, -9.81f, 0);
+        var parent = Cube(world, new Vector3(1, 1, 1), new Vector3(0, 10, 0));
+        var child = world.CreateCube(parent);
+        child.SetScale(0.5f, 0.5f, 0.5f);
+        child.SetPosition(3, 0, 0);
+        physics.SetBody(child, 1);
+        physics.SetBody(parent, 1);
+
+        AssertEachFollowsItsBody(world, physics, parent, child);
+    }
+
+    [Fact]
+    public void A_body_parented_under_another_body_stays_on_its_body()
+    {
+        var world = new World();
+        var physics = PhysicsWorld.For(world);
+        physics.Gravity = new Vector3(0, -9.81f, 0);
+        var child = Cube(world, new Vector3(1, 1, 1), new Vector3(3, 10, 0));
+        var parent = Cube(world, new Vector3(1, 1, 1), new Vector3(0, 10, 0));
+        physics.SetBody(child, 1);
+        physics.SetBody(parent, 1);
+        child.SetParent(parent, keepGlobal: true);
+
+        AssertEachFollowsItsBody(world, physics, parent, child);
+    }
+
     [Fact]
     public void An_off_centre_mesh_rests_where_it_is_drawn()
     {
