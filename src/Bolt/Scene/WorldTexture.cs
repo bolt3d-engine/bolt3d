@@ -79,7 +79,8 @@ public sealed partial class WorldTexture
     /// Where the surfaces showing the texture take its coordinate (<see cref="TextureCoordSource"/>): a vertex
     /// coordinate set, the pixel's place on the target drawn into (<see cref="TextureCoordSource.Screen"/>: a texture
     /// rendered by a camera with the same view lines up with the picture), or the world position seen from above
-    /// (<see cref="TextureCoordSource.WorldTop"/>). The texture's <see cref="Scale"/>, <see cref="Position"/> and
+    /// (<see cref="TextureCoordSource.WorldTop"/>: U world X, V minus world Z, so a picture seen from above with +Z away
+    /// from the viewer reads upright, as on terrain). The texture's <see cref="Scale"/>, <see cref="Position"/> and
     /// <see cref="RotationDegrees"/> apply to every source. Shared by every handle, like <see cref="Blend"/>. Setting it
     /// sets <see cref="CoordSet"/> to its number. Ignored by sphere-mapped and cube-map textures. Not Blitz3D's:
     /// Milestone 5's coordinate sources.

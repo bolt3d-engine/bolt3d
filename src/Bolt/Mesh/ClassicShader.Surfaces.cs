@@ -122,13 +122,15 @@ internal sealed partial class ClassicShader
     // seen, in the window and in a render target alike (the engine draws both the same way up), so the picture's top
     // is 1 - y / height. layerTransform then turns V over for a texture stored bottom-up, as for any layer, so a
     // texture of the target's size shows each texel at the pixel a full-target 2D draw of it would.
+    // World from above: (X, -Z), so seen from above with +Z up the picture (away from the viewer) the texture reads
+    // upright, its top row towards +Z, as Blitz terrain's own (x, size - z) coordinates do.
     private static readonly string SurfacesLayerCoord = $$"""
         int source = int(surfacesLayer[k].y + 0.5);
         if (source == {{(int)TextureCoordSource.Screen}}) {
             vec2 size = max(surfacesTargetSize, vec2(1.0));
             uv = layerTransform(vec2(gl_FragCoord.x / size.x, 1.0 - gl_FragCoord.y / size.y), uLayerMatrix[k], uLayerOffset[k]);
         } else if (source == {{(int)TextureCoordSource.WorldTop}}) {
-            uv = layerTransform(vWorldPosition.xz, uLayerMatrix[k], uLayerOffset[k]);
+            uv = layerTransform(vec2(vWorldPosition.x, -vWorldPosition.z), uLayerMatrix[k], uLayerOffset[k]);
         }
         """;
 

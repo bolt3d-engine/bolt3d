@@ -7,8 +7,9 @@ namespace Bolt.SmokeTests;
 /// a texture the size of the target, on a turned mesh, shows at each pixel the texel a full-target
 /// <see cref="Frame.DrawTexture(Texture, Rect, Rect, float, Vector2, Color?)"/> of it shows there, for a texture loaded
 /// top-down or rendered bottom-up, drawn into a render target or into the window, and inside a camera with a small
-/// viewport. <see cref="TextureCoordSource.WorldTop"/>: a tilted patch shows the texel at (world X, world Z) under each
-/// pixel whatever its own texture coordinates; scale 2 doubles the period. Materials are full-bright and white, so a
+/// viewport. <see cref="TextureCoordSource.WorldTop"/>: a tilted patch shows the texel at (world X, -world Z) under each
+/// pixel whatever its own texture coordinates; scale 2 doubles the period; seen from above with +Z up the picture, a
+/// picture reads upright. Materials are full-bright and white, so a
 /// pixel is its texel. Opens a window on screen (the shared one of the "Gpu" collection).
 /// </summary>
 [Collection("Gpu")]
@@ -182,6 +183,63 @@ public sealed class CoordSourceSmokeTests(GpuFixture fixture)
     private static readonly Matrix4x4 Slope = Matrix4x4.CreateRotationX(25 * MathF.PI / 180) * Matrix4x4.CreateRotationZ(-15 * MathF.PI / 180)
         * Matrix4x4.CreateTranslation(0.3f, -0.2f, 0.2f);
 
+    /// <summary>
+    /// Pins <see cref="TextureCoordSource.WorldTop"/>'s orientation: U is world X and V is minus world Z. One tile of a
+    /// 2 x 2 picture (four different quarters, nearest filter, clamped) lies on a level square from X 0 to 1 and Z -1
+    /// to 0, seen from straight above with world X to the right and world +Z up the picture. Texel row 0 (the
+    /// picture's top) lies at the +Z side of the tile (Z from -0.5 to 0) and texel column 0 at its -X side (X from 0 to
+    /// 0.5), so on screen the picture reads upright and unmirrored: each quarter of the square shows the same quarter
+    /// of the picture. The same for a texture loaded top-down and one rendered into (stored bottom-up).
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_world_placed_picture_seen_from_above_with_plus_Z_up_reads_upright(bool rendered) => Gpu(() =>
+    {
+        using var file = Texture.Create(2, 2, Quarters);
+        using var rendering = RenderTarget.Create(2, 2);
+        using var target = RenderTarget.Create(Size, Size, depth: true);
+        using var f = w.BeginFrame(Color.Black);
+        var picture = file;
+        if (rendered)
+        {
+            f.SetTarget(rendering);
+            f.Clear(Color.Black);
+            f.DrawTexture(file, new Rect(0, 0, 2, 2), new Rect(0, 0, 2, 2));
+            picture = rendering.Texture;
+            Assert.True(picture.IsBottomUp);
+        }
+        picture.Filter = TextureFilter.Nearest;
+        picture.Wrap = TextureWrap.Clamp;
+
+        Vertex3D V(float x, float z) => new()
+            { Position = new Vector3(x, 0, z), Normal = Vector3.UnitY, Color = Color.White, TexCoord0 = new Vector2(5, -7) };
+        using var square = Mesh.Create([V(0, 0), V(1, 0), V(1, -1), V(0, -1)], QuadIndices);
+        // From 4 units above (0.5, 0, -0.5), the square's middle: X to the right, +Z up the picture; the square fills the
+        // middle half of the target (pixels 24 to 72 each way).
+        var camera = new Camera
+        {
+            Zoom = 4, Near = 0.05f, Far = 100,
+            View = new Matrix4x4(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, -0.5f, 0.5f, 4, 1),
+        };
+        f.SetTarget(target);
+        f.Clear(Color.Black);
+        f.ClearDepth();
+        f.DrawMesh(square, FullBright(picture, TextureCoordSource.WorldTop), Matrix4x4.Identity, camera, new SceneSettings());
+        var pixels = Read(f);
+        string what = rendered ? "rendered texture" : "file texture";
+        // Quarter i of the picture (top-left, top-right, bottom-left, bottom-right) in the same quarter of the square.
+        (int X, int Y)[] middles = [(36, 36), (60, 36), (36, 60), (60, 60)];
+        for (int i = 0; i < 4; i++)
+            for (int dy = -8; dy <= 8; dy++)
+                for (int dx = -8; dx <= 8; dx++)
+                {
+                    int x = middles[i].X + dx, y = middles[i].Y + dy;
+                    Assert.True(Quarters[i] == pixels[y * Size + x], $"Expected {Quarters[i]} but read {pixels[y * Size + x]} at ({x},{y}), {what}.");
+                }
+        Assert.Equal(Color.Black, pixels[10 * Size + 10]);   // outside the square
+    });
+
     [Theory]
     [InlineData(1f, 0)]
     [InlineData(1f, 1)]
@@ -224,7 +282,7 @@ public sealed class CoordSourceSmokeTests(GpuFixture fixture)
                 var local = a + (b - a) * (a.Y / (a.Y - b.Y));   // where the ray meets the patch's plane
                 if (MathF.Abs(local.X) > 1.45f || MathF.Abs(local.Z) > 1.45f) continue;   // off or at the edge
                 var p = Vector3.Transform(local, Slope);
-                float u = p.X / scale, v = p.Z / scale;
+                float u = p.X / scale, v = -p.Z / scale;   // V is minus world Z
                 float fu = u - MathF.Floor(u), fv = v - MathF.Floor(v);
                 static bool NearSeam(float t) => MathF.Abs(t - 0.5f) < 0.03f || t < 0.03f || t > 0.97f;
                 if (NearSeam(fu) || NearSeam(fv)) continue;

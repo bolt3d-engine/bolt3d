@@ -85,8 +85,11 @@ public enum TextureCoordSource
     /// </summary>
     Screen = 2,
 
-    /// <summary>The world position seen from above: (world X, world Z), so the texture repeats every world unit along
-    /// X and Z (with scale 1) whatever the mesh's own coordinates. For caustics on a sea bed or cloud shadows.</summary>
+    /// <summary>The world position seen from above: U is world X and V is minus world Z, so the texture repeats every
+    /// world unit along X and Z (with scale 1) whatever the mesh's own coordinates, and seen from above with +Z pointing
+    /// away from the viewer (up the picture) it reads upright and unmirrored: the picture's top row (V = 0) lies towards
+    /// +Z and its left column (U = 0) towards -X, as on Blitz terrain, whose own coordinates are (x, size - z). Whichever
+    /// way the texture's rows are stored. For caustics on a sea bed or cloud shadows.</summary>
     WorldTop = 3,
 }
 
