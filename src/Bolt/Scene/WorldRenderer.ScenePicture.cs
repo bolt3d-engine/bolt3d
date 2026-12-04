@@ -12,16 +12,20 @@ internal sealed partial class WorldRenderer
     ScenePicture? _picture;                               // of World.Render's target
     readonly List<ScenePicture> _texturePictures = [];    // of RenderTo's textures and cube faces: one per size, last used first
     bool _drawingCubeFaces;                               // RenderCubeMap: camera effects do not run
+    readonly EffectChain _effects;                        // runs the cameras' effects; holds their scratch targets
+
+    /// <summary>What runs the cameras' effects (for tests).</summary>
+    internal EffectChain Effects => _effects;
 
     /// <summary>
-    /// What runs on the scene picture of a camera that has camera effects (<see cref="CameraEntity.EffectsForRender"/>
-    /// not empty), in <see cref="Render"/> and <see cref="RenderCamera"/>, after everything of its pass is drawn and
+    /// What runs on the scene picture of a camera that has an enabled camera effect
+    /// (<see cref="CameraEntity.HasEnabledEffect"/>), in <see cref="Render"/> and <see cref="RenderCamera"/>, after everything of its pass is drawn and
     /// <see cref="ScenePicture.Begin"/> copied it, and before <see cref="ScenePicture.End"/> writes the camera's visible
     /// rectangle back: each callback in the order added, with the frame (its target is the camera's target, its
     /// viewport the whole of it), the picture and the camera. A callback may leave the frame's target and viewport
     /// changed (<see cref="ScenePicture.End"/> puts the target back); scissor and blend are restored after the last one.
     /// Cameras without effects do not get here, and neither do the faces of <see cref="RenderCubeMap"/> or the
-    /// reflections of mirrors.
+    /// reflections of mirrors. The first callback is the renderer's own: the camera's effects (<see cref="EffectChain.Run"/>).
     /// </summary>
     internal IReadOnlyList<Action<Frame, ScenePicture, CameraEntity>> AfterPass => _afterPass;
 
@@ -52,7 +56,7 @@ internal sealed partial class WorldRenderer
     void FinishThroughScenePicture(Frame frame, CameraPass pass, Rect visible)
     {
         var cam = pass.Camera;
-        var effects = !_drawingCubeFaces && _afterPass.Count > 0 && cam.EffectsForRender.Count > 0;
+        var effects = !_drawingCubeFaces && _afterPass.Count > 0 && cam.HasEnabledEffect;
         if (pass.SceneItems.Count == 0 && !effects) return;
         var destination = frame.Target;
         var picture = _drawnInto is null ? DisplayPicture(frame.Width, frame.Height) : TexturePicture(frame.Width, frame.Height);
@@ -122,13 +126,13 @@ internal sealed partial class WorldRenderer
         return made;
     }
 
-    /// <summary>Frees the scene pictures; made again when needed.</summary>
+    /// <summary>Frees the scene pictures and the effects' scratch targets; made again when needed.</summary>
     void ReleaseScenePictures()
     {
         var all = new List<ScenePicture>(_texturePictures);
         if (_picture is not null) all.Add(_picture);
         _picture = null;
         _texturePictures.Clear();
-        Cleanup.ForEach(all, p => p.Dispose());
+        Cleanup.All(() => Cleanup.ForEach(all, p => p.Dispose()), _effects.Release);
     }
 }

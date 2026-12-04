@@ -250,16 +250,58 @@ public sealed partial class CameraEntity : Entity
         }
     }
 
-    /// <summary>The camera's enabled camera effects, in the order they run; read once per camera pass. Empty while
-    /// the engine has no camera effects; settable so that the renderer's after-pass hook can be tested without them.</summary>
-    internal IReadOnlyList<object> EffectsForRender { get; set; } = [];
+    /// <summary>
+    /// The camera effects of this camera, in the order they run: each <see cref="Effect"/> that is
+    /// <see cref="Effect.Enabled"/> changes the picture the camera has drawn, after all its items, the first on what
+    /// the camera drew and each next one on what the one before left. Empty by default.
+    /// </summary>
+    /// <remarks>
+    /// <para>Effects run when the camera is drawn by <see cref="World.Render"/> and by <see cref="RenderTo"/> (into a
+    /// texture), inside the part of the camera's viewport that is on the target: nothing outside it is changed or read.
+    /// They do not run in a cube-map render that takes this camera's settings (<see cref="World.RenderCubeMap"/>) nor
+    /// in the reflections of mirrors (<see cref="World.CreateMirror"/>): a mirror shows the world without them, and the
+    /// camera's effects then work on the picture with the reflection in it. The alpha of the target is kept unless an
+    /// effect's shader says otherwise (<see cref="EffectShader.KeepAlpha"/>). In an antialiased render
+    /// (<see cref="World.Antialias"/>) the effects read the resolved picture.</para>
+    /// <para>A camera with no enabled effect is drawn straight into its target, exactly as before effects existed;
+    /// with one, its picture goes through a copy the size of the target (made by the first such render and kept by the
+    /// world until <see cref="World.ReleaseGraphics"/>).</para>
+    /// <para>The list holds an effect once: adding one that is in it already, by any of the list's ways, does nothing
+    /// (it keeps its place). The same effect may be on several cameras, of several worlds. Adding null throws
+    /// <see cref="ArgumentNullException"/>; adding a disposed effect throws <see cref="ObjectDisposedException"/>.
+    /// Disposing an effect removes it from the list. When the camera is freed the list is emptied; the effects are not
+    /// disposed (they are the program's).</para>
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">The camera has been freed.</exception>
+    public IList<Effect> Effects
+    {
+        get { ThrowIfFreed(); return _effects ??= new CameraEffectList(this); }
+    }
+
+    CameraEffectList? _effects;
+
+    /// <summary>The list behind <see cref="Effects"/>; null while nothing asked for it.</summary>
+    internal CameraEffectList? EffectList => _effects;
+
+    /// <summary>Whether an effect of <see cref="Effects"/> is switched on. Read once or twice per camera pass.</summary>
+    internal bool HasEnabledEffect => _effects is { } effects && effects.AnyEnabled;
+
+    /// <summary>The camera is freed: its effects no longer know it.</summary>
+    private protected override void OnFreed() => _effects?.CameraFreed();
+
+    /// <summary><see cref="World.ReleaseGraphics"/>: the shader programs of the camera's effects are freed, to be made
+    /// again when next used.</summary>
+    private protected override void ReleaseGraphics()
+    {
+        if (_effects is { } effects) Cleanup.ForEach(effects.ToArray(), e => e.ReleaseGraphics());
+    }
 
     /// <summary>Whether <paramref name="pass"/>, a pass of this camera, goes through the renderer's
-    /// <see cref="ScenePicture"/>: the camera has an enabled camera effect (<see cref="EffectsForRender"/>) or the pass
+    /// <see cref="ScenePicture"/>: the camera has an enabled camera effect (<see cref="HasEnabledEffect"/>) or the pass
     /// has an item that shows the scene texture (<see cref="CameraPass.SceneItems"/>). Otherwise the pass is drawn
     /// straight into its target and no scene picture is made. (Camera effects do not run in cube-map renders: there a
     /// pass with effects only makes none either.)</summary>
-    internal bool NeedsScenePicture(CameraPass pass) => EffectsForRender.Count > 0 || pass.SceneItems.Count > 0;
+    internal bool NeedsScenePicture(CameraPass pass) => HasEnabledEffect || pass.SceneItems.Count > 0;
 
     /// <summary>Whether this camera draws: not <see cref="CameraProjection.None"/> (camera.cpp
     /// <c>beginRenderFrame</c>) and a viewport with a positive width and height (a smaller one has nothing to

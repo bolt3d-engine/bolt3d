@@ -8,7 +8,9 @@ namespace Bolt.Blitz.SmokeTests;
 /// by <see cref="PictureBaseline"/> (at least 99.5% of the pixels within 4 per channel). There is no real Blitz3D to compare
 /// them with. <c>BOLT_RECORD_BASELINES=1</c> records them again (look at every picture first; see docs/testing.md). A scene
 /// opens <c>Graphics3D 320,240,0,2</c>, depends on no clock or random number, and ends by itself after its last
-/// RenderWorld (the picture is the display as the program ends).</summary>
+/// RenderWorld (the picture is the display as the program ends). Scenes run with <c>EffectScenes</c> as their current
+/// directory, so they can load files kept beside them. The camera effect scenes draw the left half through the effect
+/// and the right half without it (<see cref="Every_camera_effect_scene_shows_the_effect_on_its_left_half_only"/>).</summary>
 [Collection(WindowCollection.Name)]
 [Trait("Category", "Gpu")]
 public sealed class World3DEffectSceneTests
@@ -22,7 +24,8 @@ public sealed class World3DEffectSceneTests
 
     static (int Width, int Height, Color[] Pixels) Picture(string source)
     {
-        var (host, output) = GraphicsRun.RunWith(source, null, h => h.CaptureDisplayAtEnd = true);
+        // run from the scenes' folder: a scene loads files beside it (customeffect.bb loads customeffect.glsl)
+        var (host, output) = GraphicsRun.RunWith(source, o => o.WorkingDirectory = Folder(), h => h.CaptureDisplayAtEnd = true);
         Assert.Equal("", output);
         Assert.True(host.EndedByEnd, "the scene did not end by End");
         return host.DisplayAtEnd!.Value;
@@ -99,6 +102,29 @@ public sealed class World3DEffectSceneTests
         Assert.True(HalvesDiffer(width, height, pixels) > width * height / 20, "per pixel looks as per vertex");
 
         (width, height, pixels) = Picture(source.Replace("LightingMode 1", "LightingMode 0"));
+        Assert.Equal(0, HalvesDiffer(width, height, pixels));
+    }
+
+    /// <summary>The camera effect scenes and how much of their left half (the effect's) differs at least from the right.</summary>
+    public static TheoryData<string, int> CameraEffectScenes() => new()
+    {
+        { "glow", 500 }, { "blur", 500 }, { "colorfilter", 5000 }, { "depthoffield", 500 }, { "wobble", 500 },
+        { "godrays", 500 }, { "edgesmoothing", 50 }, { "customeffect", 5000 },
+    };
+
+    /// <summary>Each camera effect scene attaches its effect to the left camera only: the halves differ, and without the
+    /// AddCameraEffect line they are the same.</summary>
+    [Theory]
+    [MemberData(nameof(CameraEffectScenes))]
+    public void Every_camera_effect_scene_shows_the_effect_on_its_left_half_only(string name, int atLeast)
+    {
+        var source = File.ReadAllText(Path.Combine(Folder(), name + ".bb"));
+        Assert.Contains("AddCameraEffect left,", source);
+        var (width, height, pixels) = Picture(source);
+        var differ = HalvesDiffer(width, height, pixels);
+        Assert.True(differ >= atLeast, $"{name}: only {differ} pixels of the left half differ from the right");
+
+        (width, height, pixels) = Picture(source.Replace("AddCameraEffect left,", "; AddCameraEffect left,"));
         Assert.Equal(0, HalvesDiffer(width, height, pixels));
     }
 

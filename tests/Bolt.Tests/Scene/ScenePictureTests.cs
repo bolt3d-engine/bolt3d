@@ -12,6 +12,15 @@ namespace Bolt.Tests.Scene;
 [Collection("GraphicsDevice")]
 public sealed class ScenePictureTests
 {
+    /// <summary>A camera effect that draws nothing: its camera's passes go through the scene picture and the
+    /// after-pass hook.</summary>
+    private sealed class NoEffect : Effect
+    {
+        protected override void Apply(EffectPass pass)
+        {
+        }
+    }
+
     /// <summary>A world with a 64x64 default viewport and a camera at the origin looking along +Z.</summary>
     static (World World, CameraEntity Camera) Scene()
     {
@@ -322,13 +331,13 @@ public sealed class ScenePictureTests
             frame.Blend = BlendMode.Additive;
         });
         renderer.AddAfterPass((_, _, _) => seen.Add("second"));
-        Assert.Equal(2, renderer.AfterPass.Count);
+        Assert.Equal(3, renderer.AfterPass.Count);   // the renderer's own (the cameras' effects) and these two
 
         w.Render(tf.Frame);   // no camera has effects yet
         Assert.Empty(seen);
         Assert.Null(renderer.ScenePicture);
 
-        cam.EffectsForRender = [new object()];
+        cam.Effects.Add(new NoEffect());
         fake.Calls.Clear();
         w.Render(tf.Frame);
 
@@ -359,7 +368,7 @@ public sealed class ScenePictureTests
         using var tf = new TestFrame(fake, 64, 64);
         var (w, cam) = Scene();
         Cube(w, "water", 5).SetTexture(w.SceneTexture);
-        cam.EffectsForRender = [new object()];
+        cam.Effects.Add(new NoEffect());
         var back = RenderTarget.Create(64, 64, depth: true);
         tf.Frame.SetTarget(back);
         w.EnsureRenderer().AddAfterPass((frame, picture, _) =>
@@ -443,7 +452,7 @@ public sealed class ScenePictureTests
         using var tf = new TestFrame(fake, 64, 64);
         var (w, cam) = Scene();
         Cube(w, "c", 5);
-        cam.EffectsForRender = [new object()];
+        cam.Effects.Add(new NoEffect());
         var runs = 0;
         w.EnsureRenderer().AddAfterPass((_, _, _) => runs++);
         var t = WorldTexture.Create(32, 16);
@@ -475,7 +484,7 @@ public sealed class ScenePictureTests
         cam.SetViewport(8, 4, 40, 20);
         Cube(w, "c", 5);
         w.Antialias = true;
-        cam.EffectsForRender = [new object()];
+        cam.Effects.Add(new NoEffect());
         var back = RenderTarget.Create(64, 64, depth: true);
         tf.Frame.SetTarget(back);
         RenderTarget? seen = null;
