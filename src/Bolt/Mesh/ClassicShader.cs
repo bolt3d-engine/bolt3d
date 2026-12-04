@@ -12,9 +12,10 @@ namespace Bolt;
 /// is pasted at the hook points (see <see cref="BuiltInPieces"/>). The two plain programs are made with the instance,
 /// every other on its first draw, so ordinary meshes pay nothing for animation or for a feature they do not use. One
 /// instance per graphics device, made on first use.
-/// A program made on first draw that fails to compile or link is not tried again on that device: a skinned or morphed
-/// mesh is then drawn with the unanimated program of the same features (as it was made: the bind pose, the first
-/// frame), anything else that needed it is not drawn, and <see cref="Diagnostics"/> is told once.
+/// A program made on first draw that fails to compile or link is not tried again on that device: a surface that
+/// receives shadows is then drawn with the program of the same features without <see cref="ShaderFeatures.Shadows"/>
+/// (lit, no shadows); a skinned or morphed mesh with the unanimated program of the same features (as it was made: the
+/// bind pose, the first frame); anything else that needed it is not drawn, and <see cref="Diagnostics"/> is told once.
 /// Each program has its own uniform cache: a uniform is sent only when its value changed since that program last had it.
 /// </summary>
 /// <remarks>
@@ -238,10 +239,12 @@ internal sealed partial class ClassicShader
         {
             _programs[features] = null;
             bool skinned = (features & ShaderFeatures.Skinned) != 0, morphed = (features & ShaderFeatures.Morphed) != 0;
+            bool shadows = (features & ShaderFeatures.Shadows) != 0;
             var ofPieces = features & ~EngineFeatures;
             _failures[features] = (ShaderFailedKey + features,
                 $"The graphics device could not build the mesh shader for {features}: " +
-                (skinned ? "skinned surfaces that need it are drawn in their bind pose"
+                (shadows ? "surfaces that need it are drawn lit, without shadows"
+                    : skinned ? "skinned surfaces that need it are drawn in their bind pose"
                     : morphed ? "morphed surfaces that need it are drawn at their first frame" : "surfaces that need it are not drawn"));
             // Without pieces this is the skinned program itself: the device cannot skin. With pieces only this
             // combination is lost, and its draws fall back to the unanimated program of the same pieces.
@@ -249,7 +252,7 @@ internal sealed partial class ClassicShader
             if (Diagnostics.Enabled)
             {
                 string kind = skinned ? "skinned" : morphed ? "morphed" : "plain";
-                string effect = (skinned, morphed, ofPieces == 0) switch
+                string effect = shadows ? "Surfaces that need it are drawn lit, without shadows, on this device." : (skinned, morphed, ofPieces == 0) switch
                 {
                     (true, _, true) => "Skinned meshes are not skinned on the GPU on this device (Mesh.MaxBonesOnThisDevice is now 0).",
                     (true, _, false) => "Skinned meshes drawn with it are drawn in their bind pose on this device.",
@@ -316,6 +319,13 @@ internal sealed partial class ClassicShader
         // The scene hears of a set that could not be built (once per set), so a program's own log can say why a
         // surface vanished or stopped moving; Diagnostics was told when it failed.
         if (program == null && _failures.TryGetValue(features, out var failure)) scene.Warn(failure.Key, failure.Text);
+        if (program == null && (features & ShaderFeatures.Shadows) != 0)
+        {
+            // Lit as before, without shadows (still per pixel); a set that fails here too is warned of in its turn.
+            features &= ~ShaderFeatures.Shadows;
+            program = ProgramFor(features);
+            if (program == null && _failures.TryGetValue(features, out var fallback)) scene.Warn(fallback.Key, fallback.Text);
+        }
         if (program == null && animation != MeshAnimation.None)
         {
             // The unanimated program reads the same first vertex stream and leaves the second alone.

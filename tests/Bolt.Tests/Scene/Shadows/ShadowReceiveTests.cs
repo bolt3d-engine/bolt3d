@@ -466,7 +466,8 @@ public class ShadowReceiveTests
     {
         using var scope = new DeviceScope(out var fake);
         var set = HandMadeSet(out var sun, out _, out _);
-        using var atlas = RenderTarget.CreateDepthOnly(64, 64);
+        using var atlas = RenderTarget.CreateDepthOnly(4096, 4096);
+        atlas.DepthTexture.Compare = true;
         // the same set with an atlas
         var filled = new ShadowSet();
         filled.Begin(atlas.DepthTexture, 4096);

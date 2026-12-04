@@ -4,6 +4,7 @@ namespace Bolt.Tests.Mesh;
 
 /// <summary><see cref="ShadowSet"/> (task H1): what it keeps per light and tile, how a tile maps to atlas
 /// coordinates, clamping and refusals, and rebuilding without garbage.</summary>
+[Collection("GraphicsDevice")]
 public class ShadowSetTests
 {
     static Vector3 Project(Vector4 clip, Matrix4x4 worldToAtlas)
@@ -97,6 +98,46 @@ public class ShadowSetTests
         for (var i = 0; i < ShadowSet.MaxTilesPerLight; i++) light.AddTile(Matrix4x4.Identity, new Rect(64 * i, 0, 64, 64));
         Assert.Throws<InvalidOperationException>(() => light.AddTile(Matrix4x4.Identity, new Rect(0, 64, 64, 64)));
         Assert.Equal(ShadowSet.MaxTilesPerLight, light.Tiles.Length);
+    }
+
+    [Fact]
+    public void Begin_refuses_an_atlas_that_is_not_a_square_compared_depth_texture_of_the_atlas_size()
+    {
+        using var scope = new DeviceScope(out _);
+        using var good = Texture.Create(64, 64, TextureFormat.Depth24);
+        good.Compare = true;
+        using var uncompared = Texture.Create(64, 64, TextureFormat.Depth24);
+        using var colour = Texture.Create(64, 64);
+        using var oblong = Texture.Create(64, 32, TextureFormat.Depth24);
+        oblong.Compare = true;
+        var set = new ShadowSet();
+
+        set.Begin(good, 64);
+        Assert.Same(good, set.Atlas);
+        set.Begin(null, 64);   // no atlas yet: allowed
+        Assert.Throws<ArgumentException>(() => set.Begin(uncompared, 64));
+        Assert.Throws<ArgumentException>(() => set.Begin(colour, 64));
+        Assert.Throws<ArgumentException>(() => set.Begin(oblong, 64));
+        Assert.Throws<ArgumentException>(() => set.Begin(good, 128));
+    }
+
+    [Fact]
+    public void A_directional_tile_needs_an_orthographic_matrix_and_every_tile_a_whole_pixel_rectangle()
+    {
+        var set = new ShadowSet();
+        set.Begin(null, 4096);
+        var sun = set.AddLight(0, LightKind.Directional, 0);
+        var perspective = Matrix4x4.CreatePerspectiveFieldOfView(1, 1, 1, 100);
+        Assert.Throws<ArgumentOutOfRangeException>(() => sun.AddTile(perspective, new Rect(0, 0, 64, 64)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => sun.AddTile(Matrix4x4.Identity, new Rect(0.5f, 0, 64, 64)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => sun.AddTile(Matrix4x4.Identity, new Rect(0, 0, 64, 63.25f)));
+        sun.AddTile(Matrix4x4.CreateOrthographic(10, 10, 1, 100), new Rect(0, 0, 64, 64));
+
+        var spot = set.AddLight(1, LightKind.Spot, 0);
+        spot.AddTile(perspective, new Rect(64, 0, 64, 64));   // a spot light's tile is a perspective one
+        Assert.Throws<ArgumentOutOfRangeException>(() => spot.AddTile(perspective, new Rect(128, 0.5f, 64, 64)));
+        Assert.Equal(1, sun.Tiles.Length);
+        Assert.Equal(1, spot.Tiles.Length);
     }
 
     [Fact]

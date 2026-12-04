@@ -20,12 +20,6 @@ public enum TextureFormat
     /// and has no mipmaps.
     /// </summary>
     Depth24,
-
-    /// <summary>One 8-bit channel, read in <c>.r</c>.</summary>
-    R8,
-
-    /// <summary>Two 8-bit channels, read in <c>.rg</c>.</summary>
-    Rg8,
 }
 
 /// <summary>What depth a <see cref="RenderTarget"/> has.</summary>

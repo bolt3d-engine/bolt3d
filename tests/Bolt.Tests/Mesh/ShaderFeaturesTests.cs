@@ -489,6 +489,49 @@ public class ShaderFeaturesTests
     }
 
     [Fact]
+    public void A_shadows_program_that_fails_draws_the_surface_lit_without_shadows_and_warns_once()
+    {
+        // The table's Shadows piece fails to build (its marker is in the vertex text); the set without it builds.
+        using var pieces = new PieceTable(Marked(ShaderFeatures.Shadows));
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake);
+        using var mesh = Bolt.Mesh.Create(Three, Triangle);
+        var scene = new SceneSettings();
+        var warnings = new List<(string Key, string Text)>();
+        scene.Warning += (key, text) => warnings.Add((key, text));
+        fake.ShaderFails = vertex => vertex.Contains("marker vertex position");
+
+        Draw(tf, mesh, On(), scene);
+        Draw(tf, mesh, On(), scene);
+        Assert.Equal(2, fake.DrawCalls.Count);   // drawn, not lost
+        var warning = Assert.Single(warnings);
+        Assert.Equal("ShaderFailed:PerPixel, Shadows", warning.Key);
+        Assert.Contains("lit, without shadows", warning.Text);
+        // Lit per pixel, as a shadowed surface is, by the program without the piece.
+        Assert.Equal(fake.DrawCalls[0].Shader.Id, fake.DrawCalls[1].Shader.Id);
+        Assert.Contains((fake.DrawCalls[0].Shader.Id, "uLightCount"), fake.Uniforms.Keys);
+        Assert.DoesNotContain(fake.Uniforms.Keys, k => k.Item1 == fake.DrawCalls[0].Shader.Id && k.Item2 == "uTestFragment");
+    }
+
+    [Fact]
+    public void When_the_program_without_shadows_fails_too_its_failure_is_warned_of_and_nothing_is_drawn()
+    {
+        using var pieces = new PieceTable(Marked(ShaderFeatures.Shadows), Marked(ShaderFeatures.ClipPlane, lighting: false));
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake);
+        using var mesh = Bolt.Mesh.Create(Three, Triangle);
+        var scene = new SceneSettings();
+        var warnings = new List<string>();
+        scene.Warning += (key, _) => warnings.Add(key);
+        fake.ShaderFails = vertex => vertex.Contains("marker vertex position");
+
+        Draw(tf, mesh, On(), scene);
+        Draw(tf, mesh, On(), scene);
+        Assert.Empty(fake.DrawCalls);
+        Assert.Equal(["ShaderFailed:PerPixel, ClipPlane, Shadows", "ShaderFailed:PerPixel, ClipPlane"], warnings);
+    }
+
+    [Fact]
     public void The_fragment_stage_gives_pieces_the_normal_the_pixel_is_lit_with()
     {
         var table = new[] { Marked() };
