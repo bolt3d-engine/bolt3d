@@ -62,14 +62,25 @@ internal readonly record struct DrawExtras(ReadOnlyMemory<Matrix4x4> Bones, floa
     public bool IsNone => Bones.IsEmpty && Morph == 0;
 }
 
+/// <summary>A draw item that may cast shadows (<see cref="RenderCollector.CollectCasters"/>), with the world-space box
+/// around its entity (or chunk), which the shadow pass culls against each shadow map's volume.</summary>
+/// <param name="Item">The item, drawn into the maps as the camera pass would draw it, depth only.</param>
+/// <param name="Min">The box's minimum corner, world space.</param>
+/// <param name="Max">The box's maximum corner, world space.</param>
+internal readonly record struct CasterItem(DrawItem Item, Vector3 Min, Vector3 Max);
+
 /// <summary>One camera to render, in order.</summary>
 /// <param name="Camera">The camera (its viewport, clear switches, projection and fog apply).</param>
 /// <param name="Transform">Its render transform (tweened); the view matrix is its inverse.</param>
 /// <param name="Items">What it draws, in drawing order, without <see cref="SceneItems"/>.</param>
+/// <param name="Casters">What may cast shadows for this camera, from the same entities as <paramref name="Items"/> but
+/// not culled against the camera's view; null when no visible light casts shadows (nothing is collected). The list is the
+/// world's and reused by its next render list (<see cref="CasterListPool"/>).</param>
 /// <param name="ClipPlane">The world plane beyond which it draws nothing (<see cref="CameraEntity.ClipSurface"/> at its
-/// render transform, <see cref="CameraEntity.ClipPlaneOf"/>); null for none.</param>
+/// render transform, <see cref="CameraEntity.ClipPlaneOf"/>); null for none. Shadow maps ignore it: a caster beyond
+/// the plane still casts.</param>
 internal sealed record CameraPass(CameraEntity Camera, Matrix4x4 Transform, IReadOnlyList<DrawItem> Items,
-    Vector4? ClipPlane = null)
+    IReadOnlyList<CasterItem>? Casters = null, Vector4? ClipPlane = null)
 {
     /// <summary>The items whose combined brush shows the world's <see cref="World.SceneTexture"/>: drawn after
     /// <see cref="Items"/>, in this order (far to near by the entity's distance to the eye, entities at one distance in
@@ -193,9 +204,33 @@ internal sealed class RenderCollector
         return t;
     }
 
+    /// <summary>Whether a part of the entity being asked whose box is <paramref name="localBox"/> in the space of
+    /// <paramref name="tform"/> may be in view: for the camera, frustum.cpp's cull of the box against the camera's
+    /// frustum moved into that space. While casters are collected (<see cref="CollectCasters"/>) everything is "in
+    /// view" (each shadow map culls for itself), and the box, in world space, goes with the items added next.</summary>
+    public bool InView(BBox localBox, in BTransform tform)
+    {
+        if (_casters is null) return new BFrustum(_worldFrustum, tform.Inverse()).Cull(localBox);
+        var world = tform * localBox;
+        (_casterMin, _casterMax) = (world.A.ToNumerics(), world.B.ToNumerics());
+        return true;
+    }
+
+    /// <summary><see cref="InView(BBox, in BTransform)"/> for world-space points around a part (a sprite's
+    /// corners).</summary>
+    public bool InView(ReadOnlySpan<BVector> worldPoints)
+    {
+        if (_casters is null) return _worldFrustum.Cull(worldPoints);
+        var box = new BBox(worldPoints[0]);
+        for (var k = 1; k < worldPoints.Length; k++) box.Update(worldPoints[k]);
+        (_casterMin, _casterMax) = (box.A.ToNumerics(), box.B.ToNumerics());
+        return true;
+    }
+
     /// <summary>Adds a draw item of the entity being asked: into the opaque queue when <paramref name="blend"/> is
     /// <see cref="MaterialBlend.Replace"/>, otherwise the transparent one. Each queue of an entity is drawn last item
-    /// first, as model.cpp <c>renderQueue</c> pops it.</summary>
+    /// first, as model.cpp <c>renderQueue</c> pops it. While casters are collected, a caster item instead (see
+    /// <see cref="CollectCasters"/> for which).</summary>
     /// <param name="source">What the renderer asks at draw time.</param>
     /// <param name="part">What of the entity the item is, for <paramref name="source"/>.</param>
     /// <param name="blend">The blend it is drawn with; decides the queue.</param>
@@ -204,6 +239,15 @@ internal sealed class RenderCollector
     public void Add(IDrawSource source, object? part, MaterialBlend blend, float alpha, in Matrix4x4 transform)
     {
         var entity = _entity ?? throw new InvalidOperationException("Draw items are added while an entity is asked.");
+        if (_casters is { } casters)
+        {
+            // blended surfaces cast only when the program said this entity casts; a surface showing the scene texture
+            // casts as any other (the caster pass draws depth only)
+            if (blend == MaterialBlend.Replace || entity.CastsShadowsSet)
+                casters.Add(new CasterItem(new DrawItem(entity, source, part, DepthMode.TestAndWrite, false, alpha, blend,
+                    transform), _casterMin, _casterMax));
+            return;
+        }
         var item = blend == MaterialBlend.Replace
             ? new DrawItem(entity, source, part, _opaqueDepth, false, alpha, blend, transform)
             : new DrawItem(entity, source, part, _transparentDepth, true, alpha, blend, transform);
@@ -284,6 +328,33 @@ internal sealed class RenderCollector
 
     /// <summary>The queued transparent items of this camera.</summary>
     internal List<DrawItem> Transparent => _transparent;
+
+    /// <summary>
+    /// The items of <paramref name="entity"/> that may cast shadows for the camera being built, into
+    /// <paramref name="into"/>, each with its world box: what the entity would draw for this camera (its fade by distance
+    /// from the eye applies) but without culling against the camera's view. Of them, the items drawn without blending,
+    /// or all when the program set <see cref="Entity.CastsShadows"/> on the entity (<see cref="Entity.CastsShadowsSet"/>).
+    /// The caller picks the entities that may cast.
+    /// </summary>
+    internal void CollectCasters(Entity entity, List<CasterItem> into)
+    {
+        (_entity, _casters) = (entity, into);
+        try
+        {
+            entity.AddDrawItems(this);
+        }
+        finally
+        {
+            (_entity, _casters) = (null, null);
+        }
+    }
+
+    /// <summary>Whether casters are being collected (<see cref="CollectCasters"/>): nothing is culled against the
+    /// camera.</summary>
+    public bool CollectingCasters => _casters is not null;
+
+    List<CasterItem>? _casters;   // set while casters are collected
+    Vector3 _casterMin, _casterMax;
 }
 
 /// <summary>blitz3d/world.cpp <c>World::render</c> without the drawing: which entities, items, cameras and lights,
@@ -304,22 +375,40 @@ internal sealed class RenderListBuilder
 
     RenderList Build(World world)
     {
-        var (lights, cameras, ordered, unordered, mirrors) = Classify(world, hide: null);
+        var (lights, cameras, ordered, unordered, mirrors, _) = Classify(world, hide: null);
         var passes = new List<CameraPass>(cameras.Count);
         var prePasses = new List<PrePass>();
+        var casters = AnyCastsShadows(lights, world.MaxLights);
+        world.CasterLists.Reset();
         foreach (var camera in cameras)
         {
             AddMirrorPasses(camera, mirrors, ordered, unordered, prePasses);
-            passes.Add(RenderCamera(camera, _collector.RenderTform(camera), reflected: false, ordered, unordered));
+            passes.Add(RenderCamera(camera, _collector.RenderTform(camera), reflected: false, ordered, unordered,
+                casters ? world.CasterLists.Rent() : null));
         }
         return new RenderList(passes, lights, prePasses);
     }
 
+    /// <summary>Whether one of the lights in use (the first <paramref name="maxLights"/>, as the renderer takes them)
+    /// casts shadows: only then are casters collected.</summary>
+    static bool AnyCastsShadows(List<LightItem> lights, int maxLights)
+    {
+        for (var i = 0; i < lights.Count && i < maxLights; i++)
+            if (lights[i].Light.Shadows) return true;
+        return false;
+    }
+
+    /// <summary>Whether <paramref name="e"/> (an unordered entity that may draw) may cast shadows: a model, MD2 model or
+    /// terrain whose <see cref="Entity.CastsShadows"/> is on; a sprite only when the program set it; never a plane
+    /// (mirrors and ordered entities never get here).</summary>
+    static bool MayCast(Entity e) =>
+        e is Model and not Plane && e.CastsShadows && (e is not Sprite || e.CastsShadowsSet);
+
     /// <summary>The passes of <paramref name="camera"/> seen from each of <paramref name="views"/> in turn (the faces
     /// of <see cref="World.RenderCubeMap(Frame, WorldTexture, Vector3, Entity?)"/>, or the camera's own place for
     /// <see cref="CameraEntity.RenderTo"/>), at the current state (tween 1), leaving out <paramref name="hide"/> and its
-    /// descendants; the camera need not be visible, the world's own cameras are not drawn and there are no mirror
-    /// pre-passes. The state a
+    /// descendants (which still cast shadows: they are only left out of the picture); the camera need not be visible,
+    /// the world's own cameras are not drawn and there are no mirror pre-passes. The state a
     /// sprite keeps from render to render for tweening (<see cref="Sprite.TweenState"/>) is as it was afterwards, so
     /// the views do not change what the next tweened <see cref="World.Render"/> draws.</summary>
     public static RenderList BuildViews(World world, CameraEntity camera, ReadOnlySpan<BTransform> views, Entity? hide)
@@ -331,10 +420,15 @@ internal sealed class RenderListBuilder
                 if (e is Sprite s) (sprites ??= []).Add((s, s.TweenState));
         try
         {
-            var (lights, _, ordered, unordered, _) = b.Classify(world, hide);
+            var (lights, _, ordered, unordered, _, hidden) = b.Classify(world, hide);
             var passes = new List<CameraPass>(views.Length);
-            foreach (var view in views)
-                passes.Add(b.RenderCamera(camera, view, reflected: false, ordered, unordered));
+            // casters for the first view only: every view is seen from the same place, and the shadow maps are made once
+            // for all of them (a cube map's faces share them)
+            var casters = AnyCastsShadows(lights, world.MaxLights);
+            world.CasterLists.Reset();
+            for (var v = 0; v < views.Length; v++)
+                passes.Add(b.RenderCamera(camera, views[v], reflected: false, ordered, unordered,
+                    casters && v == 0 ? world.CasterLists.Rent() : null, casters && v == 0 ? b.Prepared(hidden) : null));
             return new RenderList(passes, lights);
         }
         finally
@@ -346,15 +440,18 @@ internal sealed class RenderListBuilder
 
     /// <summary>The visible entities by kind: lights, drawing cameras (in order), and the entities that may draw this
     /// render (<see cref="Entity.PrepareRender"/>), ordered (sorted) and unordered; <paramref name="hide"/> and its
-    /// descendants are left out.</summary>
+    /// descendants are left out; those of them that are visible are given as Hidden, not prepared (they may still cast
+    /// shadows: see <see cref="Prepared"/>; null without <paramref name="hide"/>).</summary>
     (List<LightItem> Lights, List<CameraEntity> Cameras, List<Entity> Ordered, List<Entity> Unordered,
-        List<Mirror> Mirrors) Classify(World world, Entity? hide)
+        List<Mirror> Mirrors, List<Entity>? Hidden) Classify(World world, Entity? hide)
     {
         var visible = new List<Entity>();
         foreach (var root in world.Roots) root.CollectVisible(visible);
+        List<Entity>? hidden = null;
         if (hide is not null)
         {
             var left = hide.SelfAndDescendants().ToHashSet();
+            hidden = visible.FindAll(left.Contains);
             visible.RemoveAll(left.Contains);
         }
 
@@ -386,7 +483,20 @@ internal sealed class RenderListBuilder
         // priority queues on getOrder(), highest first; equal orders in creation order (spec)
         cameras.Sort(ByOrderThenCreation);
         ordered.Sort(ByOrderThenCreation);
-        return (lights, cameras, ordered, unordered, mirrors);
+        return (lights, cameras, ordered, unordered, mirrors, hidden);
+    }
+
+    /// <summary>Of <paramref name="hidden"/> (see <see cref="Classify"/>), the entities that would be unordered and may
+    /// draw this render, prepared (<see cref="Entity.PrepareRender"/>): left out of the picture, they still cast
+    /// shadows. Only called when a light casts, so a render without shadows prepares nothing it does not draw.</summary>
+    List<Entity>? Prepared(List<Entity>? hidden)
+    {
+        if (hidden is null) return null;
+        var prepared = new List<Entity>();
+        foreach (var e in hidden)
+            if (e is not (LightEntity or CameraEntity or Mirror) && e.Order == 0 && e.PrepareRender(_tween))
+                prepared.Add(e);
+        return prepared;
     }
 
     /// <summary>world.cpp <c>render(float)</c>: before a camera's own pass, one reflected pass per mirror, in entity
@@ -408,9 +518,10 @@ internal sealed class RenderListBuilder
     }
 
     /// <summary>world.cpp <c>render(Camera*, Mirror*)</c>: the pass of <paramref name="camera"/> seen from
-    /// <paramref name="camTform"/> (its own render transform, or reflected in a mirror).</summary>
+    /// <paramref name="camTform"/> (its own render transform, or reflected in a mirror); with a (cleared)
+    /// <paramref name="casters"/> list, also the items of the unordered entities that may cast shadows, into it.</summary>
     CameraPass RenderCamera(CameraEntity camera, BTransform camTform, bool reflected, List<Entity> ordered,
-        List<Entity> unordered)
+        List<Entity> unordered, List<CasterItem>? casters = null, List<Entity>? castOnly = null)
     {
         var c = _collector;
         var eye = camTform.V;
@@ -446,8 +557,16 @@ internal sealed class RenderListBuilder
         while (ord < ordered.Count)
             RenderOrdered(ordered[ord++]);
 
+        if (casters is not null)
+        {
+            foreach (var e in unordered)
+                if (MayCast(e)) c.CollectCasters(e, casters);
+            if (castOnly is not null)   // left out of the picture (a cube map's hidden entity), not out of the shadows
+                foreach (var e in castOnly)
+                    if (MayCast(e)) c.CollectCasters(e, casters);
+        }
         // what shows the scene texture was kept out of all of the above: a last group (World.SceneTexture)
-        return new CameraPass(camera, camTform.ToNumerics(), items,
+        return new CameraPass(camera, camTform.ToNumerics(), items, casters,
             camera.ClipSurface is { } surface ? CameraEntity.ClipPlaneOf(c.RenderTform(surface).ToNumerics()) : null)
             { SceneItems = c.TakeSceneItems() };
 
@@ -457,5 +576,28 @@ internal sealed class RenderListBuilder
             for (var i = start; i < c.Transparent.Count; i++) items.Add(c.Transparent[i]);
             c.Transparent.Clear();
         }
+    }
+}
+
+/// <summary>The caster lists of a world's render lists (<see cref="CameraPass.Casters"/>), reused from build to build so
+/// that collecting casters allocates no list per camera per frame once warm. A list handed out is valid until the next
+/// <see cref="Reset"/>, which every render-list build begins with (a world builds one list at a time).</summary>
+internal sealed class CasterListPool
+{
+    readonly List<List<CasterItem>> _lists = [];
+    int _used;
+
+    /// <summary>Takes back every list handed out, emptied (so they hold no entity).</summary>
+    public void Reset()
+    {
+        for (var i = 0; i < _used; i++) _lists[i].Clear();
+        _used = 0;
+    }
+
+    /// <summary>An empty list, the next one free.</summary>
+    public List<CasterItem> Rent()
+    {
+        if (_used == _lists.Count) _lists.Add([]);
+        return _lists[_used++];
     }
 }

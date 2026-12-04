@@ -86,13 +86,14 @@ public static class PlacementCommands
     /// <para>Each instance has its own position, rotation, scale, parent, name, shown or hidden state, EntityOrder,
     /// EntityAutoFade, and everything that is not drawing (EntityType, EntityRadius, EntityBox, EntityPickMode and the
     /// rest), which start as the original's. Shared by the original and all its instances are the mesh and its
-    /// surfaces, and the entity's colour, alpha, shininess, blend, EntityFX and textures (and so what the textures do):
-    /// EntityColor, EntityAlpha, EntityTexture, PaintEntity and the like on the original or on any instance change all
-    /// of them, as do the surface and mesh commands on the shared mesh. Children are made instances too; their handles
+    /// surfaces, the entity's colour, alpha, shininess, blend, EntityFX and textures (and so what the textures do), and
+    /// whether it casts and receives shadows: EntityColor, EntityAlpha, EntityTexture, PaintEntity,
+    /// EntityCastShadows, EntityReceiveShadows and the like on the original or on any instance change all of them, as
+    /// do the surface and mesh commands on the shared mesh. Children are made instances too; their handles
     /// come from GetChild and FindChild as for a copy. EntityClass answers as for the original. Freeing the original
     /// leaves the instances as they are; what they share is released with the last of them. CopyEntity of an instance
-    /// gives an ordinary copy (the same mesh, its colour and textures its own); CopyEntityInstance of an instance gives
-    /// another instance of the same original.</para>
+    /// gives an ordinary copy (the same mesh; its colour, textures and shadow settings its own); CopyEntityInstance of
+    /// an instance gives another instance of the same original.</para>
     /// <para>An instance that fades (EntityAutoFade) or has an EntityOrder is simply drawn by itself, in its place;
     /// instances drawn with blending (an alpha below 1, a blend mode, a transparent texture) are drawn one by one, as
     /// they must be sorted. Anything that is not a mesh (a pivot, camera, light, sprite, plane, terrain) gives what

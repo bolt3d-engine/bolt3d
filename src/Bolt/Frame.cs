@@ -141,9 +141,16 @@ public sealed class Frame : IDisposable
         if (!Open.Contains(this)) Open.Add(this);
     }
 
+    private static long s_begun;
+
+    /// <summary>Which frame this is: a number no other frame has had, given when it begins (0 before), so the layers
+    /// above can tell one displayed frame from the next although the window hands out the same instance.</summary>
+    internal long Number { get; private set; }
+
     private void BeginCore(int width, int height, Color? clear)
     {
         GraphicsDevice.CheckThread();
+        Number = Interlocked.Increment(ref s_begun);
         _disposed = false;
         _blend = BlendMode.Alpha;
         _scissor = null;

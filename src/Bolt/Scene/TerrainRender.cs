@@ -144,7 +144,8 @@ public sealed partial class Terrain
         var tform = collector.RenderTform(this);
         if (!AutoFadeAlpha(collector.Eye, tform.V, out var alpha)) return;
         var chunks = _chunks ??= MakeChunks();
-        var frustum = new BFrustum(collector.WorldFrustum, tform.Inverse());
+        // the camera's frustum moved into the terrain's space once for all chunks; casters go through InView
+        var frustum = collector.CollectingCasters ? null : new BFrustum(collector.WorldFrustum, tform.Inverse());
         var combined = collector.Combined;
         PlainSurface.Combine(BrushState, alpha, combined, sways: false);
         var blend = combined.Blend;
@@ -153,7 +154,7 @@ public sealed partial class Terrain
         foreach (var chunk in chunks)
         {
             var box = new BBox(new BVector(chunk.X * n, 0, chunk.Z * n), new BVector((chunk.X + 1) * n, 1, (chunk.Z + 1) * n));
-            if (!frustum.Cull(box)) continue;
+            if (!(frustum?.Cull(box) ?? collector.InView(box, tform))) continue;
             collector.Add(chunk, chunk, blend, alpha, matrix);
         }
     }

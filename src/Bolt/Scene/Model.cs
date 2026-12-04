@@ -57,6 +57,7 @@ public class Model : Entity
         AutoFadeFar = source.AutoFadeFar;
         HasAutoFade = source.HasAutoFade;
         CapturedAlpha = source.CapturedAlpha;
+        _shadows = group.Shadows;   // shared, not the copy the base constructor made
         _group = group;
         group.Join();
     }
@@ -85,7 +86,7 @@ public class Model : Entity
         }
         if (_group is null)
         {
-            _group = new InstanceGroup(World, _brush!);
+            _group = new InstanceGroup(World, _brush!, _shadows);
             _brush = null;
         }
         return new Model(this, _group);
@@ -338,7 +339,7 @@ public class Model : Entity
         var mesh = Mesh;
         var box = mesh.CullBox.Empty ? mesh.Box : mesh.CullBox;
         if (box.Empty) return;
-        if (!new BFrustum(collector.WorldFrustum, tform.Inverse()).Cull(box)) return;
+        if (!collector.InView(box, tform)) return;
 
         var matrix = tform.ToNumerics();
         var entityBrush = BrushState;

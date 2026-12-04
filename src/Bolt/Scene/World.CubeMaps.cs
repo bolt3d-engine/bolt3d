@@ -28,8 +28,11 @@ public sealed partial class World
     /// <remarks>Whatever samples frame 0 of <paramref name="cube"/> is not drawn into it either (a draw cannot sample
     /// the cube it draws into): an entity or surface whose brush has the cube in a layer is left out of the faces, hidden
     /// or not. Mirrors are not drawn into the faces. Surfaces that show <see cref="SceneTexture"/> are, each face from a
-    /// copy of that face; camera effects do not run in the faces, whatever camera gives the settings. The faces' render
-    /// targets (with depth) are made by the first call and kept with the texture.</remarks>
+    /// copy of that face; camera effects do not run in the faces, whatever camera gives the settings. Shadows are drawn
+    /// as by <see cref="Render"/> (see <see cref="LightEntity.Shadows"/>), the six faces sharing one set of maps: a
+    /// directional light's cascades are fitted around <paramref name="position"/> (each holds everything its end depth
+    /// reaches from any face), and spot and point maps are made or reused for the frame. The faces' render targets (with
+    /// depth) are made by the first call and kept with the texture.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="frame"/> or <paramref name="cube"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="cube"/> is not a cube map, or <paramref name="hide"/>
     /// belongs to another world.</exception>

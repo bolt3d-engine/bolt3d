@@ -2,9 +2,10 @@ namespace Bolt.Scene;
 
 /// <summary>
 /// What a model and its instances (<see cref="Entity.CopyInstance"/>) share besides the mesh: one entity brush
-/// (colour, alpha, shininess, blend, effects and textures), so that setting any of these through one member sets it
-/// for all. The group lives as long as any member does: the brush, and with it its hold on its textures, is released
-/// when the last member is freed, whichever that is.
+/// (colour, alpha, shininess, blend, effects and textures) and the shadow settings (<see cref="Entity.CastsShadows"/>,
+/// <see cref="Entity.ReceivesShadows"/>), so that setting any of these through one member sets it for all. The group
+/// lives as long as any member does: the brush, and with it its hold on its textures, is released when the last member
+/// is freed, whichever that is.
 /// </summary>
 /// <remarks>The renderer draws the opaque members a camera sees together, one draw call per surface
 /// (<see cref="InstanceBatcher"/>); it knows the members of a group by this object.</remarks>
@@ -19,13 +20,17 @@ internal sealed class InstanceGroup
     readonly World _world;
 
     /// <summary>A group of one: <paramref name="brush"/> is the first member's own entity brush, which the group
-    /// takes over.</summary>
-    public InstanceGroup(World world, Brush brush)
+    /// takes over, and <paramref name="shadows"/> its shadow settings, which the members share from now on.</summary>
+    public InstanceGroup(World world, Brush brush, Entity.ShadowSettings shadows)
     {
         _world = world;
         Brush = brush;
+        Shadows = shadows;
         world.InstanceGroupCount++;
     }
+
+    /// <summary>The members' shadow settings (<see cref="Entity.CastsShadows"/>, <see cref="Entity.ReceivesShadows"/>).</summary>
+    public Entity.ShadowSettings Shadows { get; }
 
     /// <summary>The members' entity brush. <see cref="Model.Paint"/> through any member replaces it.</summary>
     public Brush Brush { get; set; }
@@ -53,9 +58,10 @@ public abstract partial class Entity
     /// <list type="bullet">
     /// <item>An instance of a <see cref="Model"/> with a mesh of its own kind (not a sprite, plane or terrain) and
     /// without bones shares with the original, and with every other instance of it, the mesh and its surfaces and
-    /// the entity's colour, alpha, shininess, blend, effects and textures: changing one of these through the
-    /// original or through any instance changes it for all (<see cref="Model.IsInstanced"/> is then true for each
-    /// of them, the original included). Its own are its position, rotation, scale, parent, name, shown or hidden
+    /// the entity's colour, alpha, shininess, blend, effects and textures, and its shadow settings
+    /// (<see cref="CastsShadows"/>, <see cref="ReceivesShadows"/>): changing one of these through the original or
+    /// through any instance changes it for all (<see cref="Model.IsInstanced"/> is then true for each of them, the
+    /// original included; <see cref="Copy"/> of any of them gives an entity with its own). Its own are its position, rotation, scale, parent, name, shown or hidden
     /// state, drawing order, auto fade, and collision and pick settings, which start as the original's (shown, as a
     /// copy).</item>
     /// <item>For every other kind of entity the instance is what <see cref="Copy"/> gives. For a model with bones and
@@ -88,8 +94,9 @@ public sealed partial class World
     /// members to draw together only when there are some.</summary>
     internal int InstanceGroupCount { get; set; }
 
-    /// <summary>The number of draw calls the last <see cref="Render"/> made for meshes, over all its cameras and
+    /// <summary>The number of colour draw calls the last <see cref="Render"/> made for meshes, over all its cameras and
     /// mirrors: one for each surface of each entity drawn, except that the instances of one original
-    /// (<see cref="Entity.CopyInstance"/>) drawn together count once per surface.</summary>
+    /// (<see cref="Entity.CopyInstance"/>) drawn together count once per surface. The draws into shadow maps are not
+    /// counted (<see cref="ShadowMapsRendered"/> counts the maps).</summary>
     public int DrawCallsLastRender => _renderer?.DrawCalls ?? 0;
 }

@@ -62,6 +62,7 @@ public abstract partial class Entity
         Name = source.Name;
         Hidden = source.Hidden;
         Order = source.Order;
+        _shadows = source._shadows.Clone();
         _localPos = source._localPos;
         _localScale = source._localScale;
         _localRot = source._localRot;
@@ -132,6 +133,59 @@ public abstract partial class Entity
     {
         get { ThrowIfFreed(); return field; }
         set { ThrowIfFreed(); field = value; }
+    }
+
+    /// <summary>An entity's shadow settings (<see cref="CastsShadows"/>, <see cref="CastsShadowsSet"/>,
+    /// <see cref="ReceivesShadows"/>): its own, cloned by a copy; the members of an instance group share one
+    /// (<see cref="Entity.CopyInstance"/>), so setting them through any member sets them for all.</summary>
+    internal sealed class ShadowSettings
+    {
+        public bool Casts = true, CastsSet, Receives = true;
+
+        public ShadowSettings Clone() => (ShadowSettings)MemberwiseClone();
+    }
+
+    /// <summary>This entity's shadow settings; an instance's are its group's (see <see cref="ShadowSettings"/>).</summary>
+    private protected ShadowSettings _shadows = new();
+
+    /// <summary>
+    /// Whether this entity casts shadows from lights that cast them (<see cref="LightEntity.Shadows"/>); true by
+    /// default. Each entity has its own setting: children do not inherit it, and <see cref="Copy"/> copies it. Only
+    /// models, MD2 models and terrains cast by default, and of them only the surfaces drawn without blending; setting
+    /// this (to true, explicitly) also lets this entity's blended surfaces cast, and a sprite (see
+    /// <see cref="CastsShadowsSet"/>; a sprite that casts is drawn into the shadow maps two-sided, so it casts
+    /// whichever way its quad faces the light). Planes, mirrors and entities with an <see cref="Order"/> other than 0
+    /// never cast. On an entity that draws nothing (a pivot, a camera, a light: whether a light casts shadows is its
+    /// <see cref="LightEntity.Shadows"/>) the setting is kept and copied but means nothing. The instances of one
+    /// original (<see cref="CopyInstance"/>) share it: setting it through any of them sets it for all.
+    /// </summary>
+    public bool CastsShadows
+    {
+        get { ThrowIfFreed(); return _shadows.Casts; }
+        set
+        {
+            ThrowIfFreed();
+            _shadows.Casts = value;
+            _shadows.CastsSet = true;
+        }
+    }
+
+    /// <summary>Whether the program has set <see cref="CastsShadows"/> on this entity (or on the entity it was copied
+    /// from): then the entity casts as that says, its blended surfaces and a sprite included; otherwise only its
+    /// unblended surfaces cast, and a sprite does not.</summary>
+    public bool CastsShadowsSet
+    {
+        get { ThrowIfFreed(); return _shadows.CastsSet; }
+    }
+
+    /// <summary>Whether this entity is darkened by the shadows of lights that cast them; true by default. Each entity
+    /// has its own setting: children do not inherit it, and <see cref="Copy"/> copies it. Models, MD2 models, terrains
+    /// and planes receive (and are lit per pixel while a light casts shadows); full-bright surfaces and sprites never do, and on an entity that draws nothing (a light, a pivot) the setting means
+    /// nothing. The instances of one original (<see cref="CopyInstance"/>) share it, as <see cref="CastsShadows"/>.</summary>
+    public bool ReceivesShadows
+    {
+        get { ThrowIfFreed(); return _shadows.Receives; }
+        set { ThrowIfFreed(); _shadows.Receives = value; }
     }
 
     /// <summary>The world transform as a row-vector matrix: rows 1-3 are the transformed X, Y and Z axes
@@ -713,7 +767,8 @@ public abstract partial class Entity
 
     /// <summary>The draw items of this entity for the camera <paramref name="collector"/> describes (model.cpp
     /// <c>render</c> and <c>enqueue</c>), called once per camera for an entity whose <see cref="BeginRender"/> was
-    /// true. Each <see cref="RenderCollector.Add"/> joins Blitz3D's opaque or transparent queue by its blend; adding
+    /// true, and once more per camera while shadow casters are collected (<see cref="RenderCollector.CollectingCasters"/>:
+    /// nothing is culled against the camera then, and what is added becomes caster items). Each <see cref="RenderCollector.Add"/> joins Blitz3D's opaque or transparent queue by its blend; adding
     /// nothing draws nothing for that camera. An extension point for entity kinds inside the engine assembly, not
     /// public API.</summary>
     private protected virtual void CollectDrawItems(RenderCollector collector)

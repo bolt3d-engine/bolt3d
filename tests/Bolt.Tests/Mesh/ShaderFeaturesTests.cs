@@ -687,8 +687,9 @@ public class ShaderFeaturesTests
         Assert.Equal(0f, new SceneSettings().Time);
         Assert.True(new Material().ReceivesShadows);
         Assert.Equal(Vector2.Zero, new Material().Sway);
-        // instancing (P4), the clip plane (F9) and surfaces (S1-S4) are real; only shadows (H3) is still to come
-        Assert.Equal([ClassicShader.InstancedPiece, ClassicShader.ClipPlanePiece, ClassicShader.SurfacesPiece], ClassicShader.BuiltInPieces);
+        // instancing (P4), the clip plane (F9), surfaces (S1-S4) and shadows (H3) are all real
+        Assert.Equal([ClassicShader.InstancedPiece, ClassicShader.ClipPlanePiece, ClassicShader.SurfacesPiece,
+            ClassicShader.ShadowsPiece], ClassicShader.BuiltInPieces);
         Assert.Same(ClassicShader.BuiltInPieces, ClassicShader.Pieces);
 
         using var scope = new DeviceScope(out var fake);

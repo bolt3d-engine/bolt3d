@@ -27,24 +27,13 @@ public sealed class ShaderFeaturesSmokeTests(GpuFixture fixture)
         public void Dispose() => ClassicShader.Pieces = ClassicShader.BuiltInPieces;
     }
 
-    /// <summary>The four tracks' pieces: the real ones where they exist (Instanced, ClipPlane, Surfaces), otherwise
-    /// stand-ins that use their hooks the way the real one is planned to (Shadows).</summary>
-    private static readonly ShaderPiece[] Dummies =
+    /// <summary>The four tracks' pieces, all real (Instanced, ClipPlane, Surfaces, Shadows).</summary>
+    private static readonly ShaderPiece[] TrackPieces =
     [
         ClassicShader.InstancedPiece,   // the real one (task P4)
         ClassicShader.ClipPlanePiece,   // the real one (task F9)
         ClassicShader.SurfacesPiece,    // the real one (tasks S1-S4)
-        new(ShaderFeatures.Shadows, _ => true,
-            FragmentDeclarations: """
-                uniform sampler2DShadow uShadowAtlas;
-                uniform mat4 uDummyShadowMatrix[4];
-                float dummyVisibility(int i, float bias) {
-                    vec4 s = uDummyShadowMatrix[i < 4 ? i : 0] * vec4(vWorldPosition, 1.0);   // per pixel, also when flat shaded
-                    vec3 c = s.xyz / s.w * 0.5 + 0.5;
-                    return vViewDepth > 500.0 || uLightPos[i].w > 2.5 ? 1.0 : texture(uShadowAtlas, vec3(c.xy, c.z - bias));
-                }
-                """,
-            LightFactor: "factor *= dummyVisibility(i, 0.001 * (1.0 - dot(N, L)));"),
+        ClassicShader.ShadowsPiece,     // the real one (task H3)
     ];
 
     [Fact]
@@ -60,9 +49,9 @@ public sealed class ShaderFeaturesSmokeTests(GpuFixture fixture)
             if ((legacy & ShaderFeatures.Skinned) != 0 && (legacy & ShaderFeatures.Morphed) != 0) continue;
             for (int subset = 0; subset < 16; subset++)
             {
-                var features = ClassicShader.WithImplied(legacy | (ShaderFeatures)(subset << 4), Dummies);
+                var features = ClassicShader.WithImplied(legacy | (ShaderFeatures)(subset << 4), TrackPieces);
                 if (!compiled.Add(features)) continue;
-                var on = ClassicShader.PiecesOf(features, Dummies);
+                var on = ClassicShader.PiecesOf(features, TrackPieces);
                 try
                 {
                     using var shader = Shader.Create(ClassicShader.VertexSource(features, bones, on), ClassicShader.FragmentSource(features, on));

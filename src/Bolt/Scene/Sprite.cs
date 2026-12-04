@@ -176,7 +176,7 @@ public sealed class Sprite : Model
         t.M = ViewMatrix(t.M, collector.CameraTform.M);
         Span<BVector> verts = stackalloc BVector[4];
         Corners(t, verts);
-        if (!collector.WorldFrustum.Cull(verts)) return;
+        if (!collector.InView(verts)) return;
 
         var combined = collector.Combined;
         SpriteDrawSource.Combine(this, alpha, combined);
