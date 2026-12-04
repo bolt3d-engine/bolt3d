@@ -687,7 +687,7 @@ public class ShaderFeaturesTests
         Assert.Equal(0f, new SceneSettings().Time);
         Assert.True(new Material().ReceivesShadows);
         Assert.Equal(Vector2.Zero, new Material().Sway);
-        Assert.Empty(ClassicShader.BuiltInPieces);
+        Assert.Equal([ClassicShader.ClipPlanePiece], ClassicShader.BuiltInPieces);   // the clip plane is real (F9)
         Assert.Same(ClassicShader.BuiltInPieces, ClassicShader.Pieces);
 
         using var scope = new DeviceScope(out var fake);
@@ -703,7 +703,7 @@ public class ShaderFeaturesTests
         var plain = fake.Calls.ToArray();
         fake.Calls.Clear();
         Draw(tf, mesh, new Material { ReceivesShadows = false, Sway = new Vector2(1, 2) },
-            new SceneSettings { Time = 9 }, new Camera { ClipPlane = new Vector4(0, 1, 0, 0) });
+            new SceneSettings { Time = 9 });
         Assert.Equal(plain.Where(c => c.StartsWith("Draw ")), fake.Calls.Where(c => c.StartsWith("Draw ")));
         Assert.DoesNotContain(fake.Calls, c => c == "CreateShader");
     }

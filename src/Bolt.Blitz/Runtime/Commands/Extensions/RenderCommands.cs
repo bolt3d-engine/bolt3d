@@ -42,4 +42,16 @@ public static class RenderCommands
         cam.RenderTo(graphics.OpenFrame(), tex, frame);
         buffers.MarkRendered(tex, frame);
     }
+
+    /// <summary>CameraClipPlane camera, surface: from the next render on, the camera draws nothing below the surface
+    /// entity's local XZ plane (the plane through its position, its local +Y axis pointing to the side that is drawn;
+    /// <see cref="CameraEntity.ClipSurface"/>), in its mirror passes and RenderCamera too. Any entity will do, hidden or
+    /// not; moving or turning it moves the plane. Surface 0 switches clipping off, as does freeing the surface. Errors:
+    /// "Entity is not a camera", "Entity does not exist".</summary>
+    [BlitzCommand] public static void CameraClipPlane(BlitzRuntime runtime, int camera, int surface)
+    {
+        var state = Blitz3DState.Of(runtime);
+        var cam = state.Camera(camera);
+        cam.ClipSurface = surface == 0 ? null : state.Entity(surface);
+    }
 }

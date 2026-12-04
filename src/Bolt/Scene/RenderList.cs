@@ -66,7 +66,10 @@ internal readonly record struct DrawExtras(ReadOnlyMemory<Matrix4x4> Bones, floa
 /// <param name="Camera">The camera (its viewport, clear switches, projection and fog apply).</param>
 /// <param name="Transform">Its render transform (tweened); the view matrix is its inverse.</param>
 /// <param name="Items">What it draws, in drawing order.</param>
-internal sealed record CameraPass(CameraEntity Camera, Matrix4x4 Transform, IReadOnlyList<DrawItem> Items);
+/// <param name="ClipPlane">The world plane beyond which it draws nothing (<see cref="CameraEntity.ClipSurface"/> at its
+/// render transform, <see cref="CameraEntity.ClipPlaneOf"/>); null for none.</param>
+internal sealed record CameraPass(CameraEntity Camera, Matrix4x4 Transform, IReadOnlyList<DrawItem> Items,
+    Vector4? ClipPlane = null);
 
 /// <summary>A pass drawn for a camera before its own pass (world.cpp draws each mirror's reflected view before the
 /// camera's): <paramref name="Pass"/> is what it draws, for <paramref name="Camera"/>, on behalf of
@@ -379,7 +382,8 @@ internal sealed class RenderListBuilder
         while (ord < ordered.Count)
             RenderOrdered(ordered[ord++]);
 
-        return new CameraPass(camera, camTform.ToNumerics(), items);
+        return new CameraPass(camera, camTform.ToNumerics(), items,
+            camera.ClipSurface is { } surface ? CameraEntity.ClipPlaneOf(c.RenderTform(surface).ToNumerics()) : null);
 
         void RenderOrdered(Entity e)
         {
