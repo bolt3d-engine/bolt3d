@@ -64,4 +64,16 @@ static class Units2D
         if (!float.IsFinite(degrees)) throw new ArgumentOutOfRangeException(name, $"{name} must be finite.");
         return ToRadians(degrees);
     }
+
+    /// <summary>A spin in radians per second, in degrees per second, the same sign and not wrapped.</summary>
+    internal static float ToDegreesPerSecond(float radiansPerSecond) => radiansPerSecond * (180 / MathF.PI);
+
+    /// <summary>A spin in degrees per second, in radians per second, refused when not finite.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Not finite.</exception>
+    internal static float CheckedSpin(float degreesPerSecond, string name) => CheckedRadians(degreesPerSecond, name);
+
+    /// <summary>An impulse (pixels per second times mass) or a force (pixels per second squared times mass), in
+    /// units; refused as <see cref="CheckedUnits"/> refuses.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A component is not finite, before or after the conversion.</exception>
+    internal static AVector2 CheckedImpulse(Vector2 pixels, float ppu, string name) => CheckedUnits(pixels, ppu, name);
 }

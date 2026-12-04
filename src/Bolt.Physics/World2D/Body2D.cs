@@ -1,3 +1,4 @@
+using nkast.Aether.Physics2D;
 using nkast.Aether.Physics2D.Dynamics;
 using AVector2 = nkast.Aether.Physics2D.Common.Vector2;
 using Vector2 = System.Numerics.Vector2;
@@ -106,9 +107,184 @@ public sealed class Body2D
         }
     }
 
+    /// <summary>How fast the body turns, in degrees per second; positive makes <see cref="Angle"/> grow (clockwise on
+    /// screen). 0 for a static body. Aether turns a body at most 90 degrees a step, so it reads at most 5400. Setting
+    /// it wakes the body.</summary>
+    /// <exception cref="InvalidOperationException">The body is static, or was removed.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Not finite.</exception>
+    public float Spin
+    {
+        get => IsStatic ? 0 : Units2D.ToDegreesPerSecond(Native.AngularVelocity);
+        set
+        {
+            ThrowIfStatic();
+            var radians = Units2D.CheckedSpin(value, nameof(Spin));
+            ThrowIfRemoved();
+            Native.AngularVelocity = radians;
+            Native.Awake = true;
+        }
+    }
+
+    /// <summary>The body's friction, 0 or more; default 0.5. A pair of bodies in contact uses the square root of the
+    /// product of their frictions. A change applies at once, also to contacts already made, and wakes the body and
+    /// what touches it.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Negative or not finite.</exception>
+    /// <exception cref="InvalidOperationException">The body was removed.</exception>
+    public float Friction
+    {
+        get => Native.FixtureList[0].Friction;
+        set
+        {
+            if (!float.IsFinite(value) || value < 0)
+                throw new ArgumentOutOfRangeException(nameof(Friction), "Friction must be finite and 0 or more.");
+            ThrowIfRemoved();
+            foreach (var fixture in Native.FixtureList) fixture.Friction = value;
+            for (var edge = Native.ContactList; edge is not null; edge = edge.Next)
+            {
+                var contact = edge.Contact;
+                contact.Friction = Settings.MixFriction(contact.FixtureA.Friction, contact.FixtureB.Friction);
+            }
+            WakeTouching();
+        }
+    }
+
+    /// <summary>How much of its speed the body keeps when it hits something, 0 to 1; default 0. A pair of bodies in
+    /// contact uses the larger of their bounces. Aether does not bounce an arrival slower than 1 unit
+    /// (<see cref="PhysicsWorld2D.PixelsPerUnit"/> pixels) per second. A change applies at once, also to contacts
+    /// already made, and wakes the body and what touches it.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Outside 0 to 1, or not finite.</exception>
+    /// <exception cref="InvalidOperationException">The body was removed.</exception>
+    public float Bounce
+    {
+        get => Native.FixtureList[0].Restitution;
+        set
+        {
+            if (!float.IsFinite(value) || value < 0 || value > 1)
+                throw new ArgumentOutOfRangeException(nameof(Bounce), "Bounce must be finite and from 0 to 1.");
+            ThrowIfRemoved();
+            foreach (var fixture in Native.FixtureList) fixture.Restitution = value;
+            for (var edge = Native.ContactList; edge is not null; edge = edge.Next)
+            {
+                var contact = edge.Contact;
+                contact.Restitution = Settings.MixRestitution(contact.FixtureA.Restitution, contact.FixtureB.Restitution);
+            }
+            WakeTouching();
+        }
+    }
+
+    /// <summary>Whether the body is a bullet: Aether keeps it from passing through thin moving bodies too, not only
+    /// through static ones, at some cost. Allowed on a static body, where it has no effect.</summary>
+    /// <exception cref="InvalidOperationException">Set on a removed body.</exception>
+    public bool Bullet
+    {
+        get => Native.IsBullet;
+        set
+        {
+            ThrowIfRemoved();
+            Native.IsBullet = value;
+        }
+    }
+
     /// <summary>Whether a dynamic body has fallen asleep (it rests and costs no step time until something touches
     /// it); always false for a static body.</summary>
     public bool Asleep => !IsStatic && !Native.Awake;
+
+    /// <summary>The forces given by <see cref="Force"/> since the last update, in units, each at a world point in units
+    /// or at the centre of mass.</summary>
+    internal List<(AVector2 Force, AVector2? Point)> Forces { get; } = [];
+
+    /// <summary>The sum of <see cref="Forces"/> and of their moments about the centre of mass when given, in units:
+    /// what they would add to the velocity and spin in one step is kept finite.</summary>
+    (AVector2 Force, float Torque) _forceSum;
+
+    /// <summary>Wakes a sleeping dynamic body; does nothing for a static body.</summary>
+    /// <exception cref="InvalidOperationException">The body was removed.</exception>
+    public void Wake()
+    {
+        ThrowIfRemoved();
+        if (!IsStatic) Native.Awake = true;
+    }
+
+    /// <summary>Gives the body <paramref name="impulse"/> (mass times pixels per second) at once, at the world point
+    /// <paramref name="point"/> in pixels, or at the centre of mass; an impulse off the centre also spins the body.
+    /// Wakes the body.</summary>
+    /// <exception cref="InvalidOperationException">The body is static, or was removed.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A component is not finite, or the velocity or spin it gives
+    /// would not be.</exception>
+    public void Push(Vector2 impulse, Vector2? point = null)
+    {
+        ThrowIfStatic();
+        var units = Units2D.CheckedImpulse(impulse, Ppu, nameof(impulse));
+        var at = point is { } p ? Units2D.CheckedUnits(p, Ppu, nameof(point)) : (AVector2?)null;
+        ThrowIfRemoved();
+        CheckChange(units, Moment(units, at), nameof(impulse));
+        Native.Awake = true;
+        if (at is { } a) Native.ApplyLinearImpulse(units, a);
+        else Native.ApplyLinearImpulse(units);
+    }
+
+    /// <summary>Gives the body <paramref name="force"/> (mass times pixels per second squared) at the world point
+    /// <paramref name="point"/> in pixels, or at the centre of mass, during the next
+    /// <see cref="PhysicsWorld2D.Update"/> only: it acts in each of that update's steps, so for the time the update
+    /// simulates. Forces given before one update add up.</summary>
+    /// <exception cref="InvalidOperationException">The body is static, or was removed.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A component is not finite, or the forces given would change the
+    /// velocity or spin in one step by more than is finite.</exception>
+    public void Force(Vector2 force, Vector2? point = null)
+    {
+        ThrowIfStatic();
+        var units = Units2D.CheckedImpulse(force, Ppu, nameof(force));
+        var at = point is { } p ? Units2D.CheckedUnits(p, Ppu, nameof(point)) : (AVector2?)null;
+        ThrowIfRemoved();
+        var sum = (Force: _forceSum.Force + units, Torque: _forceSum.Torque + Moment(units, at));
+        if (!Units2D.IsFinite(sum.Force) || !float.IsFinite(sum.Torque))
+            throw new ArgumentOutOfRangeException(nameof(force), "force is too large for the body's mass.");
+        CheckChange(sum.Force / 60, sum.Torque / 60, nameof(force));
+        _forceSum = sum;
+        if (Forces.Count == 0) World.Forced.Add(this);
+        Forces.Add((units, at));
+    }
+
+    /// <summary>Drops the forces given since the last update.</summary>
+    internal void ClearForces()
+    {
+        Forces.Clear();
+        _forceSum = default;
+    }
+
+    /// <summary>The moment of <paramref name="amount"/> (units) given at the world point <paramref name="point"/>
+    /// about the body's centre of mass; 0 at the centre.</summary>
+    float Moment(AVector2 amount, AVector2? point)
+    {
+        if (point is not { } p) return 0;
+        var r = p - Native.WorldCenter;
+        return r.X * amount.Y - r.Y * amount.X;
+    }
+
+    /// <summary>Refuses an impulse (or one step of force) of <paramref name="linear"/> and moment
+    /// <paramref name="angular"/>, in units, that would make the body's velocity in pixels per second or its spin in
+    /// degrees per second not finite, so no NaN or infinity reaches Aether.</summary>
+    void CheckChange(AVector2 linear, float angular, string name)
+    {
+        var native = Native;
+        var mass = native.Mass;
+        var centre = native.LocalCenter;
+        var inertia = native.Inertia - mass * (centre.X * centre.X + centre.Y * centre.Y);   // about the centre
+        var velocity = Units2D.ToPixels(native.LinearVelocity + linear * (1 / mass), Ppu);
+        var spin = Units2D.ToDegreesPerSecond(native.AngularVelocity + angular / inertia);
+        if (!Units2D.IsFinite(velocity) || !float.IsFinite(spin))
+            throw new ArgumentOutOfRangeException(name, $"{name} is too large for the body's mass.");
+    }
+
+    /// <summary>Wakes the body, if dynamic, and every dynamic body it has a contact with, so a changed surface acts on
+    /// a pair that had fallen asleep (Aether does not wake them: a box asleep on a slope stayed put when its friction
+    /// and the contact's were set to 0).</summary>
+    void WakeTouching()
+    {
+        if (!IsStatic) Native.Awake = true;
+        for (var edge = Native.ContactList; edge is not null; edge = edge.Next)
+            if (edge.Other.BodyType == BodyType.Dynamic) edge.Other.Awake = true;
+    }
 
     void ThrowIfStatic()
     {

@@ -23,10 +23,6 @@ static class Scene2D
         return box;
     }
 
-    /// <summary>Sets the friction of every fixture of <paramref name="body"/> (Task 2 adds <c>Body2D.Friction</c>);
-    /// call before the body touches anything, as Aether keeps the mixed value a contact was made with.</summary>
-    public static void SetFriction(Body2D body, float friction)
-    {
-        foreach (var fixture in body.Native.FixtureList) fixture.Friction = friction;
-    }
+    /// <summary>Sets the friction of <paramref name="body"/>.</summary>
+    public static void SetFriction(Body2D body, float friction) => body.Friction = friction;
 }

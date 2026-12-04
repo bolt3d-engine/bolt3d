@@ -27,6 +27,9 @@ public sealed class PhysicsWorld2D : IDisposable
         _wake = WakeDynamic;
     }
 
+    /// <summary>The bodies given a force (<see cref="Body2D.Force"/>) since the last update.</summary>
+    internal List<Body2D> Forced { get; } = [];
+
     /// <summary>A static body with no fixture, at the origin: what a joint to "the world" is made to.</summary>
     internal Body Hidden { get; }
 
@@ -151,6 +154,7 @@ public sealed class PhysicsWorld2D : IDisposable
             throw new ArgumentException("The body belongs to another world or was removed.", nameof(body));
         world.Remove(body.Native);
         _bodies.Remove(body);
+        Forced.Remove(body);
         Forget(body);
         return [];
     }
@@ -161,7 +165,8 @@ public sealed class PhysicsWorld2D : IDisposable
     /// finite or is zero or less. Before the steps, every static body put somewhere since the last update is swept
     /// there (as an Aether kinematic body, pushing and carrying what touches it), or simply put there when the update
     /// takes no step or the move is too far for Aether's steps; after them it is exactly there, at rest. A static swept
-    /// in an earlier update and not in this one is an Aether static body again before the steps.
+    /// in an earlier update and not in this one is an Aether static body again before the steps. The forces given
+    /// since the last update act in every step taken, and are dropped at the end, also when no step was taken.
     /// </summary>
     public void Update(float elapsed)
     {
@@ -187,11 +192,28 @@ public sealed class PhysicsWorld2D : IDisposable
         }
         for (var i = 0; i < n; i++)
         {
+            ApplyForces();
             world.Step(dt);
             StepsTaken++;
         }
         foreach (var body in _bodies)
             if (body.Swept) FinishMove(body);
+        foreach (var body in Forced) body.ClearForces();
+        Forced.Clear();
+    }
+
+    /// <summary>Gives Aether, for the next step, the forces collected on each body (Aether drops them after the
+    /// step); a sleeping body is woken first so the force moves it.</summary>
+    void ApplyForces()
+    {
+        foreach (var body in Forced)
+        {
+            var native = body.Native;
+            native.Awake = true;
+            foreach (var (force, point) in body.Forces)
+                if (point is { } p) native.ApplyForce(force, p);
+                else native.ApplyForce(force);
+        }
     }
 
     /// <summary>Clears and drops the Aether world; every body is removed. Later calls of the methods throw
@@ -201,6 +223,7 @@ public sealed class PhysicsWorld2D : IDisposable
         if (_world is not { } world) return;
         foreach (var body in _bodies) Forget(body);
         _bodies.Clear();
+        Forced.Clear();
         world.Clear();
         _world = null;
     }
@@ -306,10 +329,11 @@ public sealed class PhysicsWorld2D : IDisposable
         return body;
     }
 
-    /// <summary>Marks a body removed and drops its move.</summary>
+    /// <summary>Marks a body removed and drops its move and its forces.</summary>
     static void Forget(Body2D body)
     {
         body.IsRemoved = true;
+        body.ClearForces();
         body.Target = null;
         body.Swept = false;
         body.Kinematic = false;
