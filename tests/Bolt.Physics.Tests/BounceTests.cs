@@ -151,43 +151,99 @@ public class BounceTests(ITestOutputHelper output)
         StackTests.AssertStands(1, physics, boxes);
     }
 
-    [Fact]
-    public void A_row_of_touching_balls_struck_at_one_end_gains_no_energy_and_keeps_momentum()
+    /// <summary>The share of a speed that damping leaves after <paramref name="seconds"/>.</summary>
+    static float Kept(float seconds) => MathF.Pow(1 - StepState.Damping, seconds);
+
+    /// <summary>Five spheres of mass 1 in a row along x, touching, friction 0, no gravity, every ball given
+    /// <paramref name="bounce"/>; a sixth arrives at 5. Runs 3 s and returns, per update, the momentum along x and
+    /// the kinetic energy.</summary>
+    (float Momentum, float Energy)[] Row(float bounce)
     {
-        // five spheres of mass 1 in a row along x, touching, bounce 1, friction 0, no gravity; a sixth arrives at 5.
         var (world, physics) = Scene();
         var balls = new EntityBody[6];
         for (var i = 0; i < 6; i++)
         {
             var x = i < 5 ? i : -2f;
             balls[i] = physics.SetBody(Sphere(world, 1, new Vector3(x, 0, 0)), 1);
-            balls[i].Bounce = 1;
+            balls[i].Bounce = bounce;
             balls[i].Friction = 0;
         }
         balls[5].Velocity = new Vector3(5, 0, 0);
 
-        // every velocity loses the damping each second: momentum and energy are compared with the damped ideal
-        float Kept(float seconds) => MathF.Pow(1 - StepState.Damping, seconds);
-        var worst = 0f;
+        var run = new (float, float)[180];
         for (var update = 1; update <= 180; update++)
         {
             world.Update();
             var t = update / 60f;
-            var energy = balls.Sum(Energy) / (12.5f * Kept(t) * Kept(t));
-            worst = MathF.Max(worst, energy);
+            var (momentum, energy) = (balls.Sum(b => b.Velocity.X), balls.Sum(Energy));
+            run[update - 1] = (momentum, energy);
             foreach (var given in physics.BounceImpulses)
                 output.WriteLine($"   bounce between balls {given.A.BodyHandle.Value} and {given.B.BodyHandle.Value}, impulse {given.Size:0.000}");
             if (update % 6 == 0 || update <= 30)
-                output.WriteLine($"t {t:0.000}  energy / damped start {energy:0.0000}  momentum x {balls.Sum(b => b.Velocity.X):0.0000}  " +
-                    $"speeds {string.Join(" ", balls.Select(b => b.Velocity.X.ToString("0.000")))}");
+                output.WriteLine($"t {t:0.000}  energy / damped start {energy / (12.5f * Kept(t) * Kept(t)):0.0000}  " +
+                    $"momentum x {momentum:0.0000}  speeds {string.Join(" ", balls.Select(b => b.Velocity.X.ToString("0.000")))}");
         }
-        output.WriteLine($"highest energy / damped start over the run: {worst:0.0000}");
+        return run;
+    }
 
-        var momentum = balls.Sum(b => b.Velocity.X);
-        var kinetic = balls.Sum(Energy);
-        Assert.Equal(5 * Kept(3), momentum, 0.05f);
-        Assert.True(kinetic <= 12.5f * Kept(3) * Kept(3) * 1.01f,
-            $"kinetic energy {kinetic}, damped start {12.5f * Kept(3) * Kept(3)}");
+    [Fact]
+    public void A_row_of_touching_balls_struck_at_one_end_gains_no_energy_and_keeps_momentum()
+    {
+        var run = Row(1);
+
+        // every velocity loses the damping each second: momentum and energy are compared with the damped ideal
+        for (var i = 0; i < run.Length; i++)
+        {
+            var t = (i + 1) / 60f;
+            var ideal = 12.5f * Kept(t) * Kept(t);
+            Assert.True(run[i].Energy <= 1.01f * ideal, $"at {t:0.000} s the energy is {run[i].Energy / ideal:0.0000} x the damped ideal");
+        }
+        Assert.Equal(5 * Kept(3), run[^1].Momentum, 0.01f * 5 * Kept(3));
+    }
+
+    [Fact]
+    public void A_row_of_half_bouncy_balls_keeps_momentum_and_never_gains_energy()
+    {
+        var run = Row(0.5f);
+
+        foreach (var (_, energy) in run) Assert.True(energy <= 12.5f, $"the energy rose to {energy}");
+        Assert.Equal(5 * Kept(3), run[^1].Momentum, 0.01f * 5 * Kept(3));
+    }
+
+    [Fact]
+    public void A_heap_of_bouncy_balls_never_gains_energy()
+    {
+        // 30 spheres of bounce 1 dropped between four static walls onto static ground, gravity 9.81, 10 s
+        var (world, physics) = Scene(G);
+        Ground(world, physics);
+        foreach (var (size, at) in new[]
+                 {
+                     (new Vector3(8, 60, 1), new Vector3(0, 30, 3.5f)), (new Vector3(8, 60, 1), new Vector3(0, 30, -3.5f)),
+                     (new Vector3(1, 60, 8), new Vector3(3.5f, 30, 0)), (new Vector3(1, 60, 8), new Vector3(-3.5f, 30, 0)),
+                 })
+            physics.SetBody(Cube(world, size, at), 0);
+        var random = new Random(7);
+        var balls = new List<(Entity Entity, EntityBody Body)>();
+        for (var i = 0; i < 30; i++)
+        {
+            var p = new Vector3((i % 3 - 1) * 1.5f + (random.NextSingle() - 0.5f) * 0.2f, 1 + i / 9 * 1.5f, (i / 3 % 3 - 1) * 1.5f);
+            var ball = Sphere(world, 0.8f, p);
+            var body = physics.SetBody(ball, 1);
+            body.Bounce = 1;
+            balls.Add((ball, body));
+        }
+        float Total() => balls.Sum(b => Energy(b.Body) + b.Body.Mass * G * b.Entity.GetY(true));
+
+        var start = Total();
+        var worst = start;
+        for (var update = 1; update <= 600; update++)
+        {
+            world.Update();
+            var total = Total();
+            worst = MathF.Max(worst, total);
+            Assert.True(total <= 1.01f * start, $"at {update / 60f:0.00} s the energy is {total / start:0.0000} x the start");
+        }
+        output.WriteLine($"highest energy / start: {worst / start:0.0000}, at the end {Total() / start:0.0000}");
     }
 
     [Fact]

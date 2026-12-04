@@ -288,10 +288,13 @@ public sealed class PhysicsWorld : IDisposable
         _state.MaxRecoveryVelocity = settings.MaxRecoveryVelocity;
         _state.ContactHz = settings.ContactHz;
         simulation.Solver.SubstepCount = settings.Substeps;
+        var bounce = _state.Bounce!;
+        bounce.Begin();
         var bounceOn = false;
         foreach (var body in _bodies.Values)
         {
             if (body.Out) continue;
+            if (!body.IsStatic) bounce.Track(body.Body);
             if (body.IsStatic && !body.Kinematic)
             {
                 StepState.SetEntry(ref _state.StaticFriction, body.Static.Value, body.Friction);
@@ -318,10 +321,9 @@ public sealed class PhysicsWorld : IDisposable
             }
             (_appliedSleepThreshold, _appliedGravity) = (settings.SleepThreshold, _gravity);
         }
-        var bounce = _state.Bounce!;
-        bounce.Begin();
+        if (bounceOn) bounce.MeasureBefore();
         simulation.Timestep(seconds);
-        if (bounceOn) bounce.Finish(seconds, settings.BounceThreshold);
+        if (bounceOn) bounce.Finish(seconds, settings.BounceThreshold, _gravity);
         else bounce.Skip();
         StepsTaken++;
     }
