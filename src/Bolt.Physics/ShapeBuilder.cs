@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using BepuPhysics;
 using BepuPhysics.Collidables;
 using BepuUtilities.Memory;
@@ -22,15 +23,18 @@ internal static class ShapeBuilder
 
     /// <summary>What <see cref="Build"/> made: the shape in the simulation's shape set, its inertia at the mass (default
     /// for a static body), its centre in the entity's own space, the version of the source it was built from (a
-    /// terrain's height changes; 0 otherwise) and the number of triangles kept in a mesh (0 for other shapes).</summary>
+    /// terrain's height changes; 0 otherwise) and the number of triangles kept in a mesh or of points in a hull (0 for
+    /// other shapes).</summary>
     internal readonly record struct Built(TypedIndex Shape, BodyInertia Inertia, Vector3 Centre, int Version, int Count);
 
     /// <summary>Why a body of <paramref name="shape"/> and <paramref name="mass"/> cannot be made for
     /// <paramref name="entity"/>, in the order <see cref="BodyRefusal.MustBeStatic"/>, <see cref="BodyRefusal.NoMesh"/>;
-    /// null when it can. Never throws.</summary>
+    /// null when it can. A hull, at any mass, needs a mesh model with at least one vertex. Never throws.</summary>
     internal static BodyRefusal? Refusal(Entity entity, BodyShape shape, float mass)
     {
-        if (shape != BodyShape.Polygons || entity is Terrain) return null;
+        if (entity is Terrain) return null;
+        if (shape == BodyShape.Hull) return HasVertices(entity) ? null : BodyRefusal.NoMesh;   // at any mass
+        if (shape != BodyShape.Polygons) return null;
         if (mass > 0) return BodyRefusal.MustBeStatic;
         return HasTriangles(entity) ? null : BodyRefusal.NoMesh;
     }
@@ -106,6 +110,15 @@ internal static class ShapeBuilder
         return false;
     }
 
+    /// <summary>Whether <paramref name="entity"/> is a mesh model with at least one vertex.</summary>
+    static bool HasVertices(Entity entity)
+    {
+        if (entity is not Model model || model.IsFreed || !model.IsMesh) return false;
+        foreach (var surface in model.Mesh.Surfaces)
+            if (surface.Vertices.Length > 0) return true;
+        return false;
+    }
+
     static Measured SphereOf(float diameter, Vector3 centre) =>
         new(BodyShape.Sphere, new Vector3(diameter), centre, false);
 
@@ -117,9 +130,11 @@ internal static class ShapeBuilder
     /// <summary>Adds the Bepu shape for <paramref name="measured"/> to the simulation's shape set, on this thread; for a
     /// <paramref name="mass"/> above 0 also gives the shape's own inertia. Polygons are the mesh's triangles placed in
     /// the shape's space (see <see cref="ToShape"/>), each turned to the side Bepu collides with, leaving out any
-    /// whose corners are not finite or that has no area.</summary>
-    /// <exception cref="BodyRefusedException"><see cref="BodyRefusal.NoMesh"/>: no triangle is left.</exception>
-    /// <exception cref="NotSupportedException"><see cref="BodyShape.Hull"/>.</exception>
+    /// whose corners are not finite or that has no area. A hull is that of at most <see cref="MaxHullPoints"/> of the
+    /// mesh's vertices (see <see cref="Hull"/>); <see cref="Built.Count"/> is then the number of its points.</summary>
+    /// <exception cref="BodyRefusedException"><see cref="BodyRefusal.NoMesh"/>: no triangle is left, or a hull of an
+    /// entity that is not a mesh model. <see cref="BodyRefusal.FlatHull"/>: a hull's points have no volume.</exception>
+    /// <exception cref="NotSupportedException">A shape of a terrain (Task 3).</exception>
     internal static Built Build(Simulation simulation, BufferPool pool, Entity entity, in Measured measured, float mass)
     {
         var size = measured.Size;
@@ -129,8 +144,103 @@ internal static class ShapeBuilder
             BodyShape.Sphere => Convex(simulation.Shapes, new Sphere(size.X / 2), mass, measured.Centre),
             BodyShape.Capsule => Convex(simulation.Shapes, new Capsule(size.X / 2, size.Y - size.X), mass, measured.Centre),
             BodyShape.Polygons => Polygons(simulation.Shapes, pool, (Model)entity, measured.Centre),
+            BodyShape.Hull when entity is Model model && !model.IsFreed && model.IsMesh => Hull(simulation.Shapes, pool, model, measured.Centre, mass),
+            BodyShape.Hull => throw new BodyRefusedException(BodyRefusal.NoMesh),
             _ => throw new NotSupportedException($"Bodies of shape {measured.Shape} are not supported yet."),
         };
+    }
+
+    /// <summary>The most points a hull is built from (see <see cref="ReduceHullPoints"/>).</summary>
+    internal const int MaxHullPoints = 64;
+
+    /// <summary>At most <see cref="MaxHullPoints"/> of <paramref name="points"/> to build a hull from, the same every
+    /// run. Exact duplicates are dropped (the first kept); if no more than <see cref="MaxHullPoints"/> remain they are
+    /// returned in order. Otherwise the points are normalised to their box (centre <c>c</c>, half extents <c>h</c>, a
+    /// zero component of <c>h</c> taken as 1) and, for each of <see cref="MaxHullPoints"/> directions spread evenly
+    /// over the sphere (a Fibonacci lattice, golden angle apart), the point furthest along it is kept (the lowest index
+    /// on a tie); the kept points are returned in direction order, each once. Each is a corner of the points' own hull,
+    /// so the reduced hull lies inside it and touches it at every kept point.</summary>
+    internal static Vector3[] ReduceHullPoints(ReadOnlySpan<Vector3> points)
+    {
+        var distinct = new List<Vector3>(points.Length);
+        var seen = new HashSet<Vector3>(points.Length);
+        foreach (var p in points)
+            if (seen.Add(p)) distinct.Add(p);
+        if (distinct.Count <= MaxHullPoints) return [.. distinct];
+        var (min, max) = (distinct[0], distinct[0]);
+        foreach (var p in distinct) (min, max) = (Vector3.Min(min, p), Vector3.Max(max, p));
+        var c = (min + max) * 0.5f;
+        var h = (max - min) * 0.5f;
+        h = new Vector3(h.X == 0 ? 1 : h.X, h.Y == 0 ? 1 : h.Y, h.Z == 0 ? 1 : h.Z);
+        var q = new Vector3[distinct.Count];
+        for (var i = 0; i < q.Length; i++) q[i] = (distinct[i] - c) / h;
+
+        var picked = new List<Vector3>(MaxHullPoints);
+        var taken = new bool[q.Length];
+        for (var k = 0; k < MaxHullPoints; k++)
+        {
+            var y = 1 - (2.0 * k + 1) / MaxHullPoints;
+            var r = Math.Sqrt(1 - y * y);
+            var phi = k * 2.399963229728653;   // the golden angle
+            var d = new Vector3((float)(r * Math.Cos(phi)), (float)y, (float)(r * Math.Sin(phi)));
+            var best = 0;
+            var bestDot = Vector3.Dot(q[0], d);
+            for (var i = 1; i < q.Length; i++)
+            {
+                var dot = Vector3.Dot(q[i], d);
+                if (dot > bestDot) (best, bestDot) = (i, dot);
+            }
+            if (taken[best]) continue;
+            taken[best] = true;
+            picked.Add(distinct[best]);
+        }
+        return [.. picked];
+    }
+
+    /// <summary>A Bepu <see cref="ConvexHull"/> of the vertices of every surface of <paramref name="model"/> (used by
+    /// a triangle or not, those that are not finite left out), reduced by <see cref="ReduceHullPoints"/> in entity
+    /// space and placed in the shape's space (see <see cref="ToShape"/>) around the mesh box centre
+    /// <paramref name="boxCentre"/>. Bepu centres the hull on its centre of mass, which becomes the body's centre
+    /// (in entity space, where it stays when the entity is rescaled).</summary>
+    /// <exception cref="BodyRefusedException"><see cref="BodyRefusal.FlatHull"/>: fewer than 4 points, or no
+    /// volume.</exception>
+    static Built Hull(Shapes shapes, BufferPool pool, Model model, Vector3 boxCentre, float mass)
+    {
+        var points = new List<Vector3>();
+        foreach (var surface in model.Mesh.Surfaces)
+            foreach (var vertex in surface.Vertices)
+                if (vertex.Coords.ToNumerics() is var v && Finite(v)) points.Add(v);
+        var reduced = ReduceHullPoints(CollectionsMarshal.AsSpan(points));
+
+        var m = model.WorldMatrix;
+        var origin = Vector3.Transform(boxCentre, m);
+        var rotation = BodySync.RotationOf(m, model.GetScale(true));
+        var toShape = Quaternion.Conjugate(rotation);
+        var placed = new List<Vector3>(reduced.Length);
+        foreach (var v in reduced)
+            if (ToShape(v, m, origin, toShape) is var s && Finite(s)) placed.Add(s);
+        if (placed.Count < 4) throw new BodyRefusedException(BodyRefusal.FlatHull);
+
+        ConvexHull hull;
+        Vector3 centreOfMass;
+        try
+        {
+            hull = new ConvexHull(CollectionsMarshal.AsSpan(placed), pool, out centreOfMass);
+        }
+        catch (ArgumentException)   // "is it degenerate?": flat, in a line, or a single point
+        {
+            throw new BodyRefusedException(BodyRefusal.FlatHull);
+        }
+        // the hull's centre of mass in the world, back in the entity's own space
+        var world = origin + Vector3.Transform(centreOfMass, rotation);
+        var centre = Matrix4x4.Invert(m, out var toEntity) ? Vector3.Transform(world, toEntity) : new Vector3(float.NaN);
+        if (!Finite(centre))
+        {
+            hull.Dispose(pool);
+            throw new BodyRefusedException(BodyRefusal.FlatHull);
+        }
+        var inertia = mass > 0 ? hull.ComputeInertia(mass) : default;
+        return new Built(shapes.Add(hull), inertia, centre, 0, placed.Count);
     }
 
     static Built Convex<T>(Shapes shapes, T shape, float mass, Vector3 centre) where T : unmanaged, IConvexShape

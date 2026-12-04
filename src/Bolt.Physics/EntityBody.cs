@@ -27,7 +27,10 @@ public enum BodyShape
     /// <summary>A capsule standing along the entity's Y axis.</summary>
     Capsule = 4,
 
-    /// <summary>The convex hull of the model's vertices (not supported yet).</summary>
+    /// <summary>The convex hull of the model's vertices, used by a triangle or not, at any mass: of at most
+    /// <see cref="ShapeBuilder.MaxHullPoints"/> of them, each a corner of the full hull, chosen the same way every run.
+    /// Its centre is the hull's centre of mass. The vertex positions are those stored when the shape is built, as for
+    /// <see cref="Polygons"/>.</summary>
     Hull = 5,
 }
 
@@ -61,7 +64,8 @@ public sealed class EntityBody
     public BodyShape Shape { get; internal set; }
 
     /// <summary>The size in the world used: a box's extents; a sphere's diameter on every axis; a capsule's diameter,
-    /// total height and diameter; for polygons, the extents of the mesh's box (0 on an axis where it is flat).</summary>
+    /// total height and diameter; for polygons and hulls, the extents of the mesh's box (0 on an axis where it is
+    /// flat).</summary>
     public Vector3 Size { get; internal set; }
 
     /// <summary>The shape asked for, measured again when the scale changes.</summary>
@@ -77,6 +81,10 @@ public sealed class EntityBody
     /// <summary>The number of triangles in the Bepu mesh of a <see cref="BodyShape.Polygons"/> body (0 for other
     /// shapes).</summary>
     internal int TriangleCount { get; set; }
+
+    /// <summary>The number of points given to Bepu for the hull of a <see cref="BodyShape.Hull"/> body, at most
+    /// <see cref="ShapeBuilder.MaxHullPoints"/> (0 for other shapes).</summary>
+    internal int HullPointCount { get; set; }
 
     /// <summary>The version of the source the shape was built from: a terrain's height changes at the build (0 for
     /// other shapes).</summary>

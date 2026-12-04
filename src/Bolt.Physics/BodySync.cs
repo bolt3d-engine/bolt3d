@@ -164,7 +164,9 @@ internal static class BodySync
         }
         var (old, index, inertia) = (body.ShapeIndex, built.Shape, built.Inertia);
         (body.ShapeIndex, body.Inertia, body.Shape, body.Size, body.Scale) = (index, inertia, measured.Shape, measured.Size, scale);
-        (body.Centre, body.TriangleCount, body.SourceVersion) = (built.Centre, built.Count, built.Version);
+        (body.Centre, body.SourceVersion) = (built.Centre, built.Version);
+        body.TriangleCount = measured.Shape == BodyShape.Polygons ? built.Count : 0;
+        body.HullPointCount = measured.Shape == BodyShape.Hull ? built.Count : 0;
         if (!body.Out)
         {
             if (body.IsStatic && !body.Kinematic)

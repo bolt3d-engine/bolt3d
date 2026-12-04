@@ -103,10 +103,12 @@ public sealed class PhysicsWorld : IDisposable
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="mass"/> is negative or not finite.</exception>
     /// <exception cref="ArgumentException"><paramref name="entity"/> belongs to another world.</exception>
-    /// <exception cref="NotSupportedException"><see cref="BodyShape.Hull"/>, or <see cref="BodyShape.Polygons"/> of a
+    /// <exception cref="NotSupportedException"><see cref="BodyShape.Polygons"/> or <see cref="BodyShape.Hull"/> of a
     /// terrain.</exception>
     /// <exception cref="BodyRefusedException">Polygons with a mass above 0 (<see cref="BodyRefusal.MustBeStatic"/>), or
-    /// of an entity without a mesh with triangles of some area (<see cref="BodyRefusal.NoMesh"/>).</exception>
+    /// of an entity without a mesh with triangles of some area (<see cref="BodyRefusal.NoMesh"/>); a hull of an entity
+    /// without a mesh with vertices (<see cref="BodyRefusal.NoMesh"/>) or of one whose points have no volume
+    /// (<see cref="BodyRefusal.FlatHull"/>).</exception>
     /// <exception cref="InvalidOperationException">The entity has no size, or a parent of it has a dynamic body.</exception>
     public EntityBody SetBody(Entity entity, float mass, BodyShape shape = BodyShape.Auto)
     {
@@ -118,7 +120,7 @@ public sealed class PhysicsWorld : IDisposable
         for (var p = entity.Parent; p is not null; p = p.Parent)
             if (_bodies.TryGetValue(p, out var held) && !held.IsStatic)
                 throw new InvalidOperationException("a parent of this entity already has a body");
-        if (shape == BodyShape.Hull || shape == BodyShape.Polygons && entity is Terrain)
+        if (entity is Terrain && shape is BodyShape.Polygons or BodyShape.Hull)
             throw new NotSupportedException($"Bodies of shape {shape} are not supported yet.");
         if (ShapeBuilder.Refusal(entity, shape, mass) is { } refusal) throw new BodyRefusedException(refusal);
         var measured = ShapeBuilder.TryMeasure(entity, shape, mass) ?? throw new InvalidOperationException("the entity has no size");
@@ -143,7 +145,8 @@ public sealed class PhysicsWorld : IDisposable
         {
             ShapeIndex = built.Shape,
             Inertia = built.Inertia,
-            TriangleCount = built.Count,
+            TriangleCount = measured.Shape == BodyShape.Polygons ? built.Count : 0,
+            HullPointCount = measured.Shape == BodyShape.Hull ? built.Count : 0,
             SourceVersion = built.Version,
             Shape = measured.Shape,
             Size = measured.Size,
