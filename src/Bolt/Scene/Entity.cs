@@ -245,26 +245,33 @@ public abstract partial class Entity
     {
         ThrowIfFreed();
         World.CheckNewParent(parent);
-        var copy = CopyTree();
+        var copy = CopyTree(instances: false);
         // A kind that forgets to override Clone would silently copy as its base kind. Cameras and lights copy as
         // Pivots by design (CopyEntity of either gives a plain object with the transform), so they are exempt; so is
         // terrain, whose copy is a plain object too (a TerrainCopy).
         Debug.Assert(copy.GetType() == GetType() || this is CameraEntity or LightEntity or Terrain,
             $"{GetType().Name}.Clone made a {copy.GetType().Name}; override Clone in the new kind.");
+        return Inserted(copy, parent);
+    }
+
+    /// <summary>The finished copy joins the world under <paramref name="parent"/>, every entity of it shown.</summary>
+    private protected static Entity Inserted(Entity copy, Entity? parent)
+    {
         copy.AttachTo(parent);
         foreach (var e in copy.SelfAndDescendants()) e.Hidden = false;   // ShowEntity's reset included
         return copy;
     }
 
     /// <summary>object.cpp <c>Object::copy</c>: a clone (remembered as this entity's last copy), then a copy of each child
-    /// attached to it, then the copy's animator.</summary>
-    Entity CopyTree()
+    /// attached to it, then the copy's animator. With <paramref name="instances"/> each entity is asked for an
+    /// instance of itself instead (<see cref="CloneInstance"/>).</summary>
+    private protected Entity CopyTree(bool instances)
     {
-        var copy = Clone();
+        var copy = instances ? CloneInstance() : Clone();
         try
         {
             RememberCopy(copy);
-            foreach (var child in _children) child.CopyTree().AttachTo(copy);
+            foreach (var child in _children) child.CopyTree(instances).AttachTo(copy);
             CopyAnimatorTo(copy);
         }
         catch
@@ -280,6 +287,10 @@ public abstract partial class Entity
 
     /// <summary>A new root entity of the same kind with this entity's own state (no children).</summary>
     private protected abstract Entity Clone();
+
+    /// <summary>A new root entity that is an instance of this one (<see cref="CopyInstance"/>), with this entity's
+    /// own state and no children: for the kinds that cannot be instanced, what <see cref="Clone"/> gives.</summary>
+    private protected virtual Entity CloneInstance() => Clone();
 
     /// <summary>Frees this entity and all its descendants and removes them from the world. Afterwards every
     /// member except <see cref="IsFreed"/> and <see cref="World"/> throws <see cref="ObjectDisposedException"/>.</summary>

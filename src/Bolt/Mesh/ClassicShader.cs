@@ -80,6 +80,7 @@ internal sealed partial class ClassicShader
     internal static ShaderPiece[] BuiltInPieces => s_builtInPieces ??=
     [
         // Instanced, from ClassicShader.Instancing.cs (task P4). First: it sets the world matrix the others read.
+        InstancedPiece,
 
         // ClipPlane, from ClassicShader.Clip.cs (task F9).
 

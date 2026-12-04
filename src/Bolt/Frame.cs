@@ -610,13 +610,21 @@ public sealed class Frame : IDisposable
     /// </exception>
     public void DrawMesh(Mesh mesh, Material material, in Matrix4x4 world, Camera camera, SceneSettings scene,
         DepthMode depth = DepthMode.TestAndWrite, MaterialBlend? blend = null, ReadOnlySpan<Matrix4x4> bones = default,
-        float morph = 0, bool colorWrite = true, PolygonOffset offset = default)
+        float morph = 0, bool colorWrite = true, PolygonOffset offset = default) =>
+        DrawMeshCopies(mesh, material, world, null, camera, scene, depth, blend, bones, morph, colorWrite, offset);
+
+    /// <summary><see cref="DrawMesh"/>, or with <paramref name="worlds"/> <see cref="DrawMeshInstanced"/> (then
+    /// <paramref name="world"/> is the identity and there are no bones and no morph).</summary>
+    private void DrawMeshCopies(Mesh mesh, Material material, in Matrix4x4 world, InstanceBuffer? worlds, Camera camera,
+        SceneSettings scene, DepthMode depth, MaterialBlend? blend, ReadOnlySpan<Matrix4x4> bones, float morph,
+        bool colorWrite, PolygonOffset offset)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(material);
         ArgumentNullException.ThrowIfNull(camera);
         ArgumentNullException.ThrowIfNull(scene);
         ObjectDisposedException.ThrowIf(mesh.IsDisposed, mesh);
+        if (worlds != null) CheckInstancedMesh(mesh, worlds);
         CheckAnimation(mesh, bones, morph);
         for (int i = 0; i < material.Layers.Length; i++)
         {
@@ -643,6 +651,7 @@ public sealed class Frame : IDisposable
         int width = (int)MathF.Round(area.X + area.Width) - (int)MathF.Round(area.X);
         int height = (int)MathF.Round(area.Y + area.Height) - (int)MathF.Round(area.Y);
         if (width <= 0 || height <= 0) return;
+        if (worlds is { Count: 0 }) return;   // no copies: nothing to draw, and no program to make for it
 
         var projection = camera.GetProjection(width, height);
         var blendMode = (blend ?? material.EffectiveBlend) switch
@@ -658,7 +667,8 @@ public sealed class Frame : IDisposable
         var classic = ClassicShader.ForCurrentDevice();
         var shader = classic.Prepare(material, world, camera, projection, scene, mesh.Animation,
             bones, morph, out var textures, out var cubes, out var shadowAtlas,
-            opaque: blendMode == BlendMode.None && camera.OpaqueAlpha, targetWidth: Width, targetHeight: Height);
+            opaque: blendMode == BlendMode.None && camera.OpaqueAlpha, instanced: worlds != null,
+            targetWidth: Width, targetHeight: Height);
         if (shader == null) return;   // the program this draw needs does not compile on this device (reported once)
         var effects = material.Effects;
         var state = new RenderState(
@@ -674,7 +684,7 @@ public sealed class Frame : IDisposable
         if (previous != camera.Viewport) Viewport = camera.Viewport;
         try
         {
-            DrawGeometry(geometry, shader, state, null, textures, start, mesh.TriangleCount * 3, cubes, shadowAtlas);
+            DrawGeometry(geometry, shader, state, worlds, textures, start, mesh.TriangleCount * 3, cubes, shadowAtlas);
         }
         finally
         {
@@ -684,21 +694,48 @@ public sealed class Frame : IDisposable
     }
 
     /// <summary>
-    /// Draws <c>worlds.Count</c> copies of a mesh in one draw call, as <see cref="DrawMesh"/> draws one: each copy with
-    /// the world matrix of its element of <paramref name="worlds"/> (a per-instance <c>mat4</c> at attribute locations
-    /// 8 to 11), all with the same material; <paramref name="colorWrite"/> and <paramref name="offset"/> as there. A placeholder until Milestone 5's instancing track (task P4) draws with
-    /// it: until then it throws.
+    /// Draws <c>worlds.Count</c> copies of a mesh in one draw call, exactly as <see cref="DrawMesh"/> draws one (the
+    /// same material, camera, lights, fog, blend, depth, culling and viewport handling, and the same checks before
+    /// anything is sent): copy i with element i of <paramref name="worlds"/> as its world matrix. The buffer has the
+    /// layout <see cref="Mesh.InstanceLayout"/> (a <see cref="Matrix4x4"/> for each copy, at attribute locations 8 to
+    /// 11). Normals follow each copy's own matrix, so copies scaled unevenly or mirrored are lit as they would be
+    /// drawn one by one; a mirrored copy shows its faces the other way round, as it does with <see cref="DrawMesh"/>.
+    /// All copies are drawn or none: nothing is left out for being outside the view. The copies are drawn in the
+    /// buffer's order, which matters only with blending or without depth. Zero copies draw nothing. The first
+    /// instanced draw of a kind compiles its variant of the mesh shader; should that fail on this GPU, nothing is
+    /// drawn and <see cref="SceneSettings.Warning"/> says so once.
+    /// <paramref name="colorWrite"/> and <paramref name="offset"/> are as for <see cref="DrawMesh"/>: with them a
+    /// shadow map can be drawn from the same buffer of matrices.
     /// </summary>
-    /// <exception cref="NotSupportedException">Always, until instanced meshes are implemented.</exception>
+    /// <exception cref="ArgumentException">The mesh is skinned or morphed (each copy would need its own pose: draw
+    /// those with <see cref="DrawMesh"/>); the buffer's layout is not <see cref="Mesh.InstanceLayout"/>; or what
+    /// <see cref="DrawMesh"/> refuses in a material.</exception>
+    /// <exception cref="ObjectDisposedException">The mesh, the buffer, or the texture or cube of a layer in use was
+    /// disposed.</exception>
+    /// <exception cref="InvalidOperationException">As <see cref="DrawMesh"/>.</exception>
     public void DrawMeshInstanced(Mesh mesh, Material material, InstanceBuffer worlds, Camera camera, SceneSettings scene,
         DepthMode depth = DepthMode.TestAndWrite, MaterialBlend? blend = null, bool colorWrite = true, PolygonOffset offset = default)
     {
-        ArgumentNullException.ThrowIfNull(mesh);
-        ArgumentNullException.ThrowIfNull(material);
         ArgumentNullException.ThrowIfNull(worlds);
-        ArgumentNullException.ThrowIfNull(camera);
-        ArgumentNullException.ThrowIfNull(scene);
-        throw new NotSupportedException("Frame.DrawMeshInstanced is not implemented yet. Draw each copy with Frame.DrawMesh.");
+        DrawMeshCopies(mesh, material, Matrix4x4.Identity, worlds, camera, scene, depth, blend, default, 0, colorWrite, offset);
+    }
+
+    /// <summary>An instanced mesh draw takes an unanimated mesh and a live buffer of world matrices
+    /// (<see cref="Mesh.InstanceLayout"/>, or a layout equal to it).</summary>
+    private static void CheckInstancedMesh(Mesh mesh, InstanceBuffer worlds)
+    {
+        ObjectDisposedException.ThrowIf(worlds.IsDisposed, worlds);
+        if (mesh.IsSkinned || mesh.IsMorphed)
+            throw new ArgumentException(
+                $"A {(mesh.IsSkinned ? "skinned" : "morphed")} mesh cannot be drawn instanced: each copy would need its own " +
+                $"{(mesh.IsSkinned ? "bones" : "morph factor")}. Draw each copy with Frame.DrawMesh.", nameof(mesh));
+        var layout = worlds.Layout;
+        bool matrices = layout.FirstLocation == Mesh.InstanceLocation && layout.Elements.Count == 4;
+        for (int i = 0; matrices && i < 4; i++) matrices = layout.Elements[i].Format == VertexFormat.Float4;
+        if (!matrices)
+            throw new ArgumentException(
+                "The instance buffer of an instanced mesh draw holds one world matrix for each copy: create it with " +
+                "InstanceBuffer.Create(Mesh.InstanceLayout) and fill it with Update<Matrix4x4>.", nameof(worlds));
     }
 
     private void CheckAnimation(Mesh mesh, ReadOnlySpan<Matrix4x4> bones, float morph)
