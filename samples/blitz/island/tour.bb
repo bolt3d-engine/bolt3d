@@ -1,0 +1,276 @@
+; The tour: a timed flight through the island's seven stops, and the camera effects that follow the camera
+; wherever it is. Included by island.bb after world.bb.
+;
+;   MakeTour               lays the tour out (after MakeIsland: the keys stand on the island's own places)
+;   MakeEffects cam,still  makes the camera effects and attaches them (still: the wobble does not move)
+;   TourAt cam,t#          puts the camera where the tour has it at t seconds (0 to tourEnd#), with its zoom
+;   TourEffects focus#     once a frame after UpdateIsland: sets every camera effect from where UpdateIsland found
+;                          the camera (islandInto#, islandWet#); focus is the depth of field's part, 0 to 1
+;                          (tourFocus# on the tour, 0 in free flight)
+;
+; The tour is a list of keys: a time, where the camera is, what it looks at, its zoom, and how much the depth of
+; field is on. Between keys the camera moves on a curve that keeps its speed through every key (a cubic through the
+; keys in time), except at keys marked as a rest, where it comes to a stop and starts again gently. What a key
+; looks at is turned into the camera's yaw and pitch at that key (AimKeys), and it is those two angles that are
+; carried from key to key by the same cubic: the camera turns evenly from one key's view to the next, whatever lies
+; between. (Carrying the looked-at point instead whips the camera round whenever that point passes close by it.) The seven stops
+; are rests, each held for a few seconds: stopTime#(n) is a moment in the middle of stop n's rest.
+;
+; The timeline (seconds):
+;    0 -  3   1 Cave      the hall: pool, gold with the emblem, torches, drops
+;    3 -  9               to the barrel
+;    9 - 12   2 Bottle    the hall through the rum bottle, the depth of field on
+;   12 - 25               turning round to the passage (4.5 s), through the bend where the light changes hands,
+;                         and along the passage
+;   25 - 27   3 Exit      the mouth ahead, glow and a too-bright day outside
+;   27 - 38               out into the day (the eye adapts: glow and brightness ease off), down the brook
+;   38 - 41   4 Forest    palms, shadows, god rays
+;   41 - 56               along the brook to the beach and out over the shallows
+;   56 - 59   5 Shallows  the wreck through the water
+;   59 - 68               down through the surface, looking ahead (the water line rises up the picture; fog, tint
+;                         and wobble come in just under it) to the sea bed
+;   68 - 71   6 Dive      caustics, seaweed, bubbles
+;   71 - 86               up towards the window of sky and through the surface, then backing out to sea with the
+;                         island in view
+;   86 - 90   7 Surface   the whole island and its mirror image; the program ends at 90
+;
+; Effects are not keyed to the clock but follow the camera, so they are right in free flight too: in the cave a
+; warm, glowing picture; in the passage a strong glow and a brighter picture (the eye still used to the dark), which
+; ease off over the first metres outside; outside god rays from the sun and edge smoothing; under the sea a
+; blue-green tint and a wobble, which fade in with the fog over the 0.3 m in which the camera goes through the
+; surface (islandWet#).
+
+Const KEYS=40
+
+Dim keyTime#(KEYS) : Dim keyRest(KEYS) : Dim keyZoom#(KEYS) : Dim keyFocus#(KEYS)
+Dim keyAt#(KEYS,2)          ; where the camera is: x, y, z
+Dim keyLook#(KEYS,2)        ; what it looks at
+Dim keyYaw#(KEYS) : Dim keyPitch#(KEYS)   ; the camera's angles at the key, the yaw not wrapped (AimKeys)
+Dim keyEven(KEYS)           ; the key's yaw is not its own: it lies evenly, by time, between its neighbours' yaws
+Dim stopTime#(7)
+Global keyCount
+Global tourEnd#
+Global tourFocus#           ; set by TourAt: how much the depth of field is on
+Global tourLook             ; a pivot the camera is pointed at
+Global fxRays, fxGlow, fxFocus, fxFilter, fxWobble, fxSmooth
+
+; one more key
+Function TourKey(t#,x#,y#,z#,lx#,ly#,lz#,zoom#,focus#,rest)
+	keyTime(keyCount)=t : keyRest(keyCount)=rest : keyZoom(keyCount)=zoom : keyFocus(keyCount)=focus
+	keyAt(keyCount,0)=x : keyAt(keyCount,1)=y : keyAt(keyCount,2)=z
+	keyLook(keyCount,0)=lx : keyLook(keyCount,1)=ly : keyLook(keyCount,2)=lz
+	keyCount=keyCount+1
+End Function
+
+; the last key takes only its pitch from what it looks at: its yaw is shared out evenly between the keys before and
+; after (for a long turn spread over several keys)
+Function TourTurnEvenly()
+	keyEven(keyCount-1)=True
+End Function
+
+; a rest: the last key again, later
+Function TourRest(t#)
+	Local k=keyCount-1
+	keyRest(k)=True
+	TourKey t,keyAt(k,0),keyAt(k,1),keyAt(k,2),keyLook(k,0),keyLook(k,1),keyLook(k,2),keyZoom(k),keyFocus(k),True
+End Function
+
+; a key in the cave: on its axis at ring r, eye height, looking at the axis `ahead` rings further out
+Function TourCaveKey(t#,r#,ahead#,rest)
+	Local x#,z#
+	CaveAxis r
+	x=wallX : z=wallZ
+	CaveAxis r-ahead
+	TourKey t,x,CAVE_FLOOR+1.6,z,wallX,CAVE_FLOOR+1.2,wallZ,1,0,rest
+End Function
+
+; a key over the brook's point i, `up` above the water, looking at the brook `ahead` points on (and `side` beside it)
+Function TourBrookKey(t#,i,up#,ahead,side#,rest)
+	Local j=i+ahead
+	If j>brookCount-1 Then j=brookCount-1
+	TourKey t,brookX(i)+0.8,brookY(i)+up,brookZ(i),brookX(j)+side,brookY(j)+0.3,brookZ(j),1,0,rest
+End Function
+
+Function MakeTour()
+	Local x#,y#,z#,dx#,dy#,dz#,l#,i
+	tourLook=CreatePivot()
+	keyCount=0
+
+	; 1 the cave: from the pool's east shore, the gold across the water
+	TourKey 0,-4.2,CAVE_FLOOR+1.55,22.4,goldX+0.5,CAVE_FLOOR+0.9,goldZ,1.2,0,True
+	TourRest 3 : stopTime(1)=2
+
+	; 2 the bottle: a little way behind it, on the line from the gold through the bottle
+	x=barrelX+0.05 : y=bottleY+0.24 : z=barrelZ-0.05
+	dx=goldX+1.0-x : dy=CAVE_FLOOR+0.7-y : dz=goldZ-z
+	l=Sqr(dx*dx+dy*dy+dz*dz)
+	TourKey 9,x-dx/l*0.8,y-dy/l*0.8+0.02,z-dz/l*0.8,goldX+1.0,CAVE_FLOOR+0.7,goldZ,1.5,1,True
+	TourRest 12 : stopTime(2)=10.5
+
+	; round the end of the pool into the passage and along it
+	TourCaveKey 16.5,33,7,False
+	TourCaveKey 18,30,7,False
+	TourCaveKey 20,24,7,False
+	TourCaveKey 22.5,18,7,False
+	; 3 the exit
+	CaveAxis 12 : x=wallX : z=wallZ
+	CaveAxis 1
+	TourKey 25,x,CAVE_FLOOR+1.6,z,wallX,CAVE_FLOOR+1.1,wallZ,1,0,True
+	TourRest 27 : stopTime(3)=26
+
+	; out through the mouth and down the brook
+	TourCaveKey 30.5,5,6,False
+	TourBrookKey 34,brookOutside+5,2.0,12,0,False
+	; 4 the forest: over the brook, looking downstream with the sun at the edge of the picture
+	i=brookOutside+14
+	TourKey 38,brookX(i)+0.8,brookY(i)+2.2,brookZ(i),brookX(i)+3.5,brookY(i)-2.5,brookZ(i)-24,1,0,True
+	TourRest 41 : stopTime(4)=39.5
+
+	; along the brook to the beach, and out over the shallows
+	TourBrookKey 46,brookCount-10,2.3,9,0,False
+	TourKey 51,brookX(brookCount-1)+1,2.6,brookZ(brookCount-1)-1,boatX,-0.5,boatZ,1,0,False
+	; 5 the shallows: the wreck from its open side
+	TourKey 56,boatX-3.6,3.1,boatZ+4.4,boatX+0.2,-1.0,boatZ-0.2,1.15,0,True
+	TourRest 59 : stopTime(5)=57.5
+
+	; down through the surface to the sea bed, looking 16 m ahead and a little down
+	x=diveX+1.5 : z=diveZ-5
+	dx=x-(boatX+x)/2 : dz=z-((boatZ+z)/2+3)
+	l=Sqr(dx*dx+dz*dz)
+	; (the wreck is looked at from the north-west, the sea bed towards the north: the turn between them, some 150
+	; degrees, is spread over these nine seconds)
+	TourKey 62,(boatX+x)/2,0.9,(boatZ+z)/2+3,(boatX+x)/2+dx/l*16,-3.5,(boatZ+z)/2+3+dz/l*16,1,0,False
+	TourTurnEvenly
+	TourKey 64.5,x+0.5,-1.2,z+2.5,diveX-1,-4,diveZ+4,1,0,False
+	TourTurnEvenly
+	; 6 the dive
+	TourKey 68,x,GroundY(x,z)+1.5,z,diveX-1,GroundY(diveX-1,diveZ+5)+3.2,diveZ+5,1,0,True
+	TourRest 71 : stopTime(6)=69.5
+
+	; up towards the window of sky and through the surface, then backwards out to sea, the island in view
+	TourKey 74,x+3,-0.8,z-9,x+1,5,z+8,1,0,False
+	TourKey 76.5,x+5,2.2,z-22,x-10,6,z+40,1,0,False
+	TourKey 81,62,6.5,-165,25,8,-40,1.25,0,False
+	; 7 the surface
+	TourKey 86,60,6,-215,-5,12,10,1.5,0,True
+	TourRest 90 : stopTime(7)=88
+	tourEnd=90
+	AimKeys
+End Function
+
+; every key's yaw and pitch, from where it is and what it looks at; each yaw is the one nearest to the yaw of the
+; key before (350 after 340 is 350, not -10), so the camera never turns the long way round
+Function AimKeys()
+	Local k,eye=CreatePivot()
+	For k=0 To keyCount-1
+		PositionEntity eye,keyAt(k,0),keyAt(k,1),keyAt(k,2)
+		PositionEntity tourLook,keyLook(k,0),keyLook(k,1),keyLook(k,2)
+		PointEntity eye,tourLook
+		keyPitch(k)=EntityPitch(eye)
+		keyYaw(k)=EntityYaw(eye)
+		If k>0
+			While keyYaw(k)-keyYaw(k-1)>180 : keyYaw(k)=keyYaw(k)-360 : Wend
+			While keyYaw(k)-keyYaw(k-1)<-180 : keyYaw(k)=keyYaw(k)+360 : Wend
+		EndIf
+	Next
+	FreeEntity eye
+	; the keys that share out a turn: evenly by time between the keys of their own before and after
+	Local a,b
+	For k=1 To keyCount-2
+		If keyEven(k)
+			a=k-1
+			b=k+1
+			While keyEven(b) : b=b+1 : Wend
+			While keyYaw(b)-keyYaw(a)>180 : keyYaw(b)=keyYaw(b)-360 : Wend
+			While keyYaw(b)-keyYaw(a)<-180 : keyYaw(b)=keyYaw(b)+360 : Wend
+			keyYaw(k)=keyYaw(a)+(keyYaw(b)-keyYaw(a))*(keyTime(k)-keyTime(a))/(keyTime(b)-keyTime(a))
+		EndIf
+	Next
+End Function
+
+; the camera effects, attached in the order they work in; TourEffects sets them
+Function MakeEffects(cam,still)
+	fxRays=CreateGodRays() : GodRaysLight fxRays,sun : GodRaysLength fxRays,0.45
+	fxGlow=CreateGlow()
+	fxFocus=CreateDepthOfField() : DepthOfFieldFocus fxFocus,0.8 : DepthOfFieldRange fxFocus,0.5
+	fxFilter=CreateColorFilter()
+	fxWobble=CreateWobble()
+	If still Then WobbleSpeed fxWobble,0
+	fxSmooth=CreateEdgeSmoothing()
+	AddCameraEffect cam,fxRays
+	AddCameraEffect cam,fxGlow
+	AddCameraEffect cam,fxFocus
+	AddCameraEffect cam,fxFilter
+	AddCameraEffect cam,fxWobble
+	AddCameraEffect cam,fxSmooth
+End Function
+
+; a value of key k's: which = 0..2 where the camera is, 3 yaw, 4 pitch, 6 zoom, 7 depth of field
+Function KeyValue#(k,which)
+	If which<3 Then Return keyAt(k,which)
+	If which=3 Then Return keyYaw(k)
+	If which=4 Then Return keyPitch(k)
+	If which=6 Then Return keyZoom(k)
+	Return keyFocus(k)
+End Function
+
+; how fast a value changes at key k: 0 at a rest, else the slope from the key before to the key after
+Function KeySlope#(k,which)
+	If keyRest(k) Or k=0 Or k=keyCount-1 Then Return 0
+	Return (KeyValue(k+1,which)-KeyValue(k-1,which))/(keyTime(k+1)-keyTime(k-1))
+End Function
+
+; a value at time t between keys k and k+1 (a cubic with the two keys' values and slopes)
+Function Between#(k,which,t#)
+	Local span#=keyTime(k+1)-keyTime(k)
+	Local u#=(t-keyTime(k))/span
+	Local a#=KeyValue(k,which), b#=KeyValue(k+1,which)
+	Return (2*u*u*u-3*u*u+1)*a+(u*u*u-2*u*u+u)*span*KeySlope(k,which)+(-2*u*u*u+3*u*u)*b+(u*u*u-u*u)*span*KeySlope(k+1,which)
+End Function
+
+Function TourAt(cam,t#)
+	Local k=0
+	t=Limit(t,0,tourEnd)
+	While k<keyCount-2 And t>keyTime(k+1) : k=k+1 : Wend
+	PositionEntity cam,Between(k,0,t),Between(k,1,t),Between(k,2,t)
+	RotateEntity cam,Between(k,4,t),Between(k,3,t),0
+	SetIslandZoom cam,Between(k,6,t)
+	tourFocus=Limit(Between(k,7,t),0,1)
+End Function
+
+; every camera effect, from where the camera is (see the top of this file)
+Function TourEffects(focus#)
+	Local cave#=Smooth(0,6,islandInto)        ; 0 outside .. 1 from 6 rings into the passage
+	Local hall#=Smooth(18,27,islandInto)      ; 0 in the passage .. 1 in the hall
+	Local wet#=islandWet
+	Local dry#=1-wet
+	Local level#
+
+	; god rays: outside, above the water
+	level=0.4*(1-cave)*dry
+	EffectEnable fxRays,level>0
+	GodRaysStrength fxRays,level
+
+	; glow: soft outside, strong in the passage (the day ahead blooms), warm in the hall; none under water
+	EffectEnable fxGlow,dry>0
+	GlowThreshold fxGlow,Mix(Mix(0.85,0.6,cave),0.7,hall)
+	GlowStrength fxGlow,Mix(Mix(0.4,1.0,cave),0.9,hall)*dry
+	GlowRadius fxGlow,Mix(Mix(10,20,cave),14,hall)
+
+	; depth of field: only where the tour asks for it
+	EffectEnable fxFocus,focus>0
+	DepthOfFieldRadius fxFocus,5*focus
+
+	; colour: brighter in the passage, warm in the hall, blue-green under water
+	EffectEnable fxFilter,(cave>0 Or wet>0)
+	ColorFilterBrightness fxFilter,1+0.2*cave*(1-hall)+0.05*hall+0.05*wet
+	ColorFilterContrast fxFilter,1+0.08*hall+0.05*wet
+	ColorFilterTint fxFilter,Mix(Mix(255,255,hall),170,wet),Mix(Mix(255,242,hall),230,wet),Mix(Mix(255,225,hall),245,wet)
+
+	; wobble: under water
+	EffectEnable fxWobble,wet>0
+	WobbleStrength fxWobble,0.006*wet
+
+	; edge smoothing: always (switching it where anything is in view would show)
+	EffectEnable fxSmooth,True
+End Function
