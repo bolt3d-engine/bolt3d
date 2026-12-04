@@ -190,8 +190,9 @@ internal sealed partial class WorldRenderer
 
     /// <summary>One camera (camera.cpp <c>beginRenderFrame</c>, world.cpp <c>render(Camera*)</c>): the
     /// <paramref name="visible"/> part of its viewport (the part on the target) cleared as its switches say, then
-    /// its items. A camera whose transform cannot be inverted (a scale of 0) or holds NaN sees nothing: its pass is
-    /// skipped, clear included, and false returned.</summary>
+    /// its items; then, only for a pass that <see cref="CameraEntity.NeedsScenePicture"/>, what shows the scene texture
+    /// and the camera's effects (<see cref="FinishThroughScenePicture"/>). A camera whose transform cannot be inverted
+    /// (a scale of 0) or holds NaN sees nothing: its pass is skipped, clear included, and false returned.</summary>
     bool RenderPass(Frame frame, CameraPass pass, Rect visible)
     {
         if (!PrepareCamera(pass)) return false;
@@ -199,6 +200,7 @@ internal sealed partial class WorldRenderer
         Clear(frame, visible, pass.Camera, depth: pass.Camera.ClearDepthEnabled);
         if (reflection is { } picture) DrawReflection(frame, pass.Camera, picture, visible);
         DrawItems(frame, pass);
+        if (pass.Camera.NeedsScenePicture(pass)) FinishThroughScenePicture(frame, pass, visible);   // WorldRenderer.ScenePicture.cs
         return true;
     }
 
@@ -209,9 +211,11 @@ internal sealed partial class WorldRenderer
         if (depth) frame.ClearDepth();
     }
 
-    void DrawItems(Frame frame, CameraPass pass)
+    void DrawItems(Frame frame, CameraPass pass) => DrawItems(frame, pass.Items);
+
+    void DrawItems(Frame frame, IReadOnlyList<DrawItem> items)
     {
-        foreach (var item in pass.Items)
+        foreach (var item in items)
         {
             var source = item.Source;
             source.Combine(item, _combined);
@@ -330,6 +334,7 @@ internal sealed partial class WorldRenderer
         var triangles = TrianglesRendered;
         PrepareScene(list);
         (_drawnInto, _drawnIntoFrame) = (cube.Data.Frames, 0);
+        _drawingCubeFaces = true;
         try
         {
             frame.Scissor = null;
@@ -344,6 +349,7 @@ internal sealed partial class WorldRenderer
         finally
         {
             _drawnInto = null;
+            _drawingCubeFaces = false;
             if (frame.Target != target) frame.SetTarget(target);
             frame.Viewport = viewport;
             frame.Scissor = scissor;
@@ -437,11 +443,13 @@ internal sealed partial class WorldRenderer
         return null;
     }
 
-    /// <summary>Frees the antialiasing target (a new device may multisample again), the mirror target and the shared depth
-    /// textures of <see cref="RenderCamera"/> (the targets over texture frames are remade at their next use).</summary>
+    /// <summary>Frees the antialiasing target (a new device may multisample again), the mirror target, the scene pictures
+    /// and the shared depth textures of <see cref="RenderCamera"/> (the targets over texture frames are remade at their
+    /// next use).</summary>
     public void Release()
     {
         ReleaseMirrorTarget();
+        ReleaseScenePictures();
         _depths.Release();
         _antialiasTarget?.Dispose();
         _antialiasTarget = null;

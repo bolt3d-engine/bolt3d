@@ -250,6 +250,17 @@ public sealed partial class CameraEntity : Entity
         }
     }
 
+    /// <summary>The camera's enabled camera effects, in the order they run; read once per camera pass. Empty while
+    /// the engine has no camera effects; settable so that the renderer's after-pass hook can be tested without them.</summary>
+    internal IReadOnlyList<object> EffectsForRender { get; set; } = [];
+
+    /// <summary>Whether <paramref name="pass"/>, a pass of this camera, goes through the renderer's
+    /// <see cref="ScenePicture"/>: the camera has an enabled camera effect (<see cref="EffectsForRender"/>) or the pass
+    /// has an item that shows the scene texture (<see cref="CameraPass.SceneItems"/>). Otherwise the pass is drawn
+    /// straight into its target and no scene picture is made. (Camera effects do not run in cube-map renders: there a
+    /// pass with effects only makes none either.)</summary>
+    internal bool NeedsScenePicture(CameraPass pass) => EffectsForRender.Count > 0 || pass.SceneItems.Count > 0;
+
     /// <summary>Whether this camera draws: not <see cref="CameraProjection.None"/> (camera.cpp
     /// <c>beginRenderFrame</c>) and a viewport with a positive width and height (a smaller one has nothing to
     /// draw into).</summary>
