@@ -13,7 +13,7 @@ namespace Bolt.Tests.Scene.Effects;
 /// on the GPU (<c>CustomEffectSmokeTests</c>).
 /// </summary>
 [Collection("GraphicsDevice")]
-public sealed class CustomEffectTests : IDisposable
+public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper output) : IDisposable
 {
     const string Grey = """
         vec4 effect(vec2 uv)
@@ -24,9 +24,8 @@ public sealed class CustomEffectTests : IDisposable
         }
         """;
 
-    readonly string _folder = Path.Combine(Path.GetTempPath(), "bolt-custom-effect-" + Guid.NewGuid().ToString("N"));
+    readonly string _folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "bolt-custom-effect-" + Guid.NewGuid().ToString("N"))).FullName;
 
-    public CustomEffectTests() => Directory.CreateDirectory(_folder);
 
     public void Dispose()
     {
@@ -172,9 +171,9 @@ public sealed class CustomEffectTests : IDisposable
     [Fact]
     public void Valid_UTF8_holding_control_characters_is_not_loaded()
     {
-        var error = Refused("vec4 effect(vec2 uv)\n{ return picture(uv); }\0\0\0", "Line 2", "control character 0x00", "not text");
+        var error = Refused("vec4 effect(vec2 uv)\n{ return picture(uv); }\0\0\0", "Line 2", "control character U+0000", "not text");
         Assert.Null(CustomEffect.Load(File("nul.glsl", "vec4 effect(vec2 uv) {\u0001 return picture(uv); }"), out error));
-        Assert.Contains("0x01", error, StringComparison.Ordinal);
+        Assert.Contains("U+0001", error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -199,7 +198,7 @@ public sealed class CustomEffectTests : IDisposable
 
     [Fact]
     public void Text_beyond_ASCII_outside_comments_is_refused() =>
-        Refused("vec4 effect(vec2 uv)\n{\n  float é = 1.0; return picture(uv); }", "Line 3", "'é'", "only in comments");
+        Refused("vec4 effect(vec2 uv)\n{\n  float é = 1.0; return picture(uv); }", "Line 3", "U+00E9", "only in comments");
 
     [Fact]
     public void An_unclosed_comment_is_refused() =>
@@ -278,19 +277,16 @@ public sealed class CustomEffectTests : IDisposable
         Refused($"#define {name} 1.0\n" + Grey, "Line 1", name, "engine");
 
     [Fact]
-    public void Defines_of_constants_and_other_directives_are_accepted()
+    public void Defines_of_constants_are_accepted()
     {
         using var scope = new DeviceScope(out _);
         using var effect = Loaded("""
             #define PI 3.14159
             #define TAU (2.0 * PI)
             #define TINT vec3(1.0, 0.5, 1e-2)
-            #define STEPS 8
-            #ifdef STEPS
-            #pragma optimize(on)
-            #endif
-            #undef STEPS
-            vec4 effect(vec2 uv) { return picture(uv) * vec4(TINT * TAU, 1.0); }
+            #define NEG -1.0
+            #define f 2.0
+            vec4 effect(vec2 uv) { float d = 1.0; float x = f; return picture(uv) * vec4(TINT * TAU * NEG * d * x, 1.0); }
             """);
     }
 
@@ -312,7 +308,10 @@ public sealed class CustomEffectTests : IDisposable
         "for (highp int i = 0; i < 10; i++) s += picture(uv + vec2(float(i))).r;",
         "for (int i = 0; i < STEPS; i++) { s += 1.0; }",
         "for (int i = START; i < 200; i += STEP) { s += 1.0; }",
-        "for (int i = 0; i < 256; i++) { for (int j = 0; j < 256; j++) { s += float(i + j); } }",
+        "for (int i = 0; i < 128; i++) { for (int j = 0; j < 128; j++) { s += float(i + j); } }",
+        "for (int i = 0; i < 128; i++) { s += heavy(s); }",
+        "for (int i = 0; i < CN; i++) { s += float(CN); }",
+        "for (int i = 0; i < 4; i++) { w[i] = 1.0; s += w[i] + float(i == 2) + float(-i); }",
         "for (int i = 0; i < 16; i++) for (int j = 0; j < 16; j++) s += 1.0;",
         "for (int i = 0; i < 16; i++) { if (s > 3.0) break; if (i == 2) continue; s += float(i == 3); }",
         "for (int i = 0; i < 256; i++) { s += helper(s); }",
@@ -325,8 +324,6 @@ public sealed class CustomEffectTests : IDisposable
         { "for (int i = 0; i < 1000; i++) { }", "1000" },
         { "for (int i = 0; i < n; i++) { }", "n" },
         { "for (int i = 0; i < BIG; i++) { }", "BIG" },
-        { "for (int i = 0; i < TWICE; i++) { }", "TWICE" },
-        { "for (int i = 0; i < GONE; i++) { }", "GONE" },
         { "for (int i = 0; i < 0x10; i++) { }", "0x10" },
         { "for (int i = 0; i < 16u; i++) { }", "16u" },
         { "for (float x = 0.0; x < 1.0; x += 0.1) { }", "int" },
@@ -348,10 +345,25 @@ public sealed class CustomEffectTests : IDisposable
         { "for (int i = 0; i < 16; i++) { i -= 1; }", "changes i" },
         { "for (int i = 0; i < 16; i++) { for (int i = 0; i < 2; i++) { } }", "changes i" },
         { "for (int i = 0; i < 16; i++) if (s > 1.0) s = 0.0; else s += 1.0;", "braces" },
-        { "for (int i = 0; i < 16; i++ { }", "not closed" },
-        { "for (int i = 0; i < 256; i++) { for (int j = 0; j < 256; j++) { for (int k = 0; k < 2; k++) { } } }", "65536" },
-        { "for (int i = 0; i < 256; i++) { for (int j = 0; j < 256; j++) { s += helper(s); } }", "65536" },
-        { "for (int i = 0; i < 256; i++) { s += heavy(s) + heavy(s); }", "65536" },
+        { "for (int i = 0; i < 16; i++ { }", "braces { } inside ( )" },
+        { "for (int i = 0; i < 16; i++ ;", "not closed" },
+        { "for (int i = 0; i < 128; i++) { for (int j = 0; j < 128; j++) { for (int k = 0; k < 2; k++) { } } }", "16384" },
+        { "for (int i = 0; i < 128; i++) { for (int j = 0; j < 128; j++) { s += helper(s); } }", "16384" },
+        { "for (int i = 0; i < 256; i++) { s += heavy(s); }", "16384" },
+        { "for (int i = 0; i < 16; i++) { (i) = 0; }", "changes i" },
+        { "for (int i = 0; i < 16; i++) { (i)--; }", "changes i" },
+        { "for (int i = 0; i < 16; i++) { --(i); }", "changes i" },
+        { "for (int i = 0; i < 16; i++) { ((i)) += 1; }", "changes i" },
+        { "for (int i = 0; i < 16; i++) { ++ ( ( i ) ); }", "changes i" },
+        { "for (int i = 0; i < 16; i++) { s += frexp(1.0, i); }", "changes i" },
+        { "for (int i = 0; i < 16; i++) { imulExtended(1, 2, n, (i)); }", "changes i" },
+        { "for (int i = 0; i < 16; i++) { uint c; uaddCarry(1u, 2u, c); usubBorrow(1u, 2u, i); }", "changes i" },
+        { "for (int i = 0; i < 16; i++) { umulExtended(1u, 2u, i, i); }", "changes i" },
+        { "for (int i = 0; i < 16; i++) { s += modf(1.0, i); }", "changes i" },
+        { "for (int i = 0; i < 16; i++) if (s > 1.0) { s = 0.0; }", "braces" },
+        { "for (int i = 0; i < 16; i++) switch (n) { default: break; }", "braces" },
+        { "for (int i = 0; i < CN2; i++) { }", "CN2" },
+        { "for (int i = 0; i < CLOCAL; i++) { int CLOCAL = 1000; }", "CLOCAL" },
     };
 
     const string LoopPrelude = """
@@ -359,16 +371,16 @@ public sealed class CustomEffectTests : IDisposable
         #define START 3
         #define STEP 5
         #define BIG 300
-        #define TWICE 8
-        #define TWICE 9
-        #define GONE 4
-        #undef GONE
+        const int CN = 9;
+        const int CN2 = 9;
+        const int CN2 = 10;
+        const int CLOCAL = 3;
         float helper(float s) { for (int k = 0; k < 2; k++) { s += 1.0; } return s; }
-        float heavy(float s) { for (int k = 0; k < 256; k++) { s += 1.0; } return s; }
+        float heavy(float s) { for (int k = 0; k < 128; k++) { s += 1.0; } return s; }
         """;
 
     static string InEffect(string loop) =>
-        LoopPrelude + "\nvec4 effect(vec2 uv)\n{\n    float s = 0.0;\n    int n = 4;\n    " + loop + "\n    return picture(uv) * s;\n}\n";
+        LoopPrelude + "\nvec4 effect(vec2 uv)\n{\n    float s = 0.0;\n    int n = 4; float w[4];\n    " + loop + "\n    return picture(uv) * s;\n}\n";
 
     [Theory]
     [MemberData(nameof(AcceptedLoops))]
@@ -394,7 +406,7 @@ public sealed class CustomEffectTests : IDisposable
         var text = new StringBuilder("float f0(float s) { return s + 1.0; }\n");
         for (var i = 1; i <= 20; i++) text.Append($"float f{i}(float s) {{ return f{i - 1}(s) + f{i - 1}(s); }}\n");
         text.Append("vec4 effect(vec2 uv) { return picture(uv) * f20(1.0); }\n");
-        Refused(text.ToString(), "65536");
+        Refused(text.ToString(), "16384");
     }
 
     [Fact]
@@ -410,25 +422,261 @@ public sealed class CustomEffectTests : IDisposable
     public void A_loop_in_a_function_effect_does_not_call_is_checked_too() =>
         Refused("void unused() { for (int i = 0; i < 1000; i++) { } }\n" + Grey, "Line 1", "1000");
 
+    // ---------------------------------------------------------------- texts that once passed the checker (fix round 1)
+
+    const string HiddenLoop = """
+        vec4 effect(vec2 uv)
+        {
+            for (int i = 0; i < 4; i++)
+        #if 0
+            ;
+        #endif
+            { i = 0; }
+            return picture(uv);
+        }
+        """;
+
+    const string LateDefine = """
+        int N = 2000000000;
+        vec4 effect(vec2 uv)
+        {
+            vec4 c = vec4(0.0);
+            for (int i = 0; i < N; i++)
+                for (int j = 0; j < N; j++)
+                    c += picture(uv + vec2(float(i), float(j)) * 0.0001);
+            return c;
+        }
+        #define N 4
+        """;
+
+    static string Loops256(string name) =>
+        $"float {name}(float x) {{ for (int i = 0; i < 256; i++) {{ for (int j = 0; j < 256; j++) {{ x += 1.0; }} }} return x; }}\n";
+
+    /// <summary>Each text is refused at the line given, the error naming <c>word</c>.</summary>
+    public static TheoryData<string, string, int, string> Hostile => new()
+    {
+        // C1: only #define; no conditional compilation that the checker would read differently from the driver
+        { "C1 #if around a loop's empty body", HiddenLoop, 4, "#if" },
+        { "C1 #if hiding a sampler", "#if 0\nuniform sampler2D s;\n#endif\n" + Grey, 1, "#if" },
+        { "C1 #ifdef", "#ifdef X\n#endif\n" + Grey, 1, "#ifdef" },
+        { "C1 #ifndef", "#ifndef X\n#endif\n" + Grey, 1, "#ifndef" },
+        { "C1 #else", "#else\n" + Grey, 1, "#else" },
+        { "C1 #elif", "#elif 1\n" + Grey, 1, "#elif" },
+        { "C1 #endif", "#endif\n" + Grey, 1, "#endif" },
+        { "C1 #undef", "#define A 1\n#undef A\n" + Grey, 2, "#undef" },
+        { "C1 #include", "#include \"x.glsl\"\n" + Grey, 1, "#include" },
+        { "C1 #pragma", "#pragma optimize(on)\n" + Grey, 1, "#pragma" },
+        { "C1 #line", "#line 1\n" + Grey, 1, "#line" },
+        { "C1 #error", "#error stop\n" + Grey, 1, "#error" },
+        { "C1 unknown directive", "#frobnicate\n" + Grey, 1, "#frobnicate" },
+        { "C1 a lone #", "#\n" + Grey, 1, "#" },
+        { "C1 # in code", "vec4 effect(vec2 uv) { return picture(uv) # ; }", 1, "#" },
+        // C2: a #define counts from its own line on, and its name is used nowhere before it
+        { "C2 bound defined after use", LateDefine, 10, "N" },
+        { "C2 start defined after use", "int S = -2000000000;\nvec4 effect(vec2 uv) { for (int i = S; i < 4; i++) { } return picture(uv); }\n#define S 0", 3, "S" },
+        { "C2 step defined after use", "vec4 effect(vec2 uv) { for (int i = 0; i < 4; i += T) { } return picture(uv); }\n#define T 1", 2, "T" },
+        { "C2 define declared later", "#define N 4\nvec4 effect(vec2 uv) { int N = 3; return picture(uv); }", 2, "N" },
+        { "C2 define twice", "#define N 4\n#define N 5\n" + Grey, 2, "N" },
+        // C4: a #define body is a balanced constant
+        { "C4 open bracket", "#define L (\n" + Grey, 1, "(" },
+        { "C4 close bracket", "#define R )\n" + Grey, 1, ")" },
+        { "C4 unbalanced", "#define O (1.0\n" + Grey, 1, "(" },
+        { "C4 hidden calls", "#define L (\n#define R )\n" + Loops256("f1") + Loops256("f2") + Loops256("f3") +
+            "vec4 effect(vec2 uv) { float x = 1.0; x += f3 L x R; return picture(uv) * x; }", 1, "(" },
+        { "C4 hidden sampler", "#define C )\n#define O (\nfloat a = float(1.0 C; uniform sampler2D s; float b = O 1.0);\n" + Grey, 1, ")" },
+        { "C4 brace", "#define B {\n" + Grey, 1, "{" },
+        { "C4 square bracket", "#define Q [\n" + Grey, 1, "[" },
+        { "C4 comma outside brackets", "#define K 1.0, 2.0\n" + Grey, 1, "," },
+        { "C4 empty", "#define E\n" + Grey, 1, "E" },
+        // C5: line ends and white space that GLSL reads differently
+        { "C5 lone carriage return", "float q;\r#define K i\nvec4 effect(vec2 uv) { for (int i = 0; i < 4; i++) { K = 0; } return picture(uv); }", 1, "carriage return" },
+        { "C5 lone carriage return after a directive", "#define zzz 1\r#define K i\n" + Grey, 1, "carriage return" },
+        { "C5 vertical tab in a directive", "#define\vK i\n" + Grey, 1, "U+000B" },
+        { "C5 vertical tab after #", "#\vdefine K i\n" + Grey, 1, "U+000B" },
+        { "C5 form feed", "\f" + Grey, 1, "U+000C" },
+        { "C5 comment over several lines on a #define", "#define K 1 /*\n*/ + 2\n" + Grey, 1, "comment" },
+        // I1: recursion
+        { "I1 a function calling itself", "float f(float x) { return f(x); }\n" + Grey, 1, "f" },
+        { "I1 functions calling each other", "float g(float x);\nfloat f(float x) { return g(x); }\nfloat g(float x) { return f(x); }\n" + Grey, 2, "f" },
+        // I2: depth and counts
+        { "I2 brackets 65 deep", "vec4 effect(vec2 uv) { return picture(uv) * " + new string('(', 64) + "1.0" + new string(')', 64) + "; }", 1, "64" },
+        { "I2 loops in a function nobody calls", "void f() {\n" + string.Concat(Enumerable.Range(0, 17).Select(i => $"for (int i{i} = 0; i{i} < 1; i{i}++) ")) + "{ }\n}\n" + Grey, 2, "16" },
+        { "I2 a loop outside a function", "for (int i = 0; i < 2; i++) { }\n" + Grey, 1, "outside a function" },
+        { "I2 65 uniforms", string.Concat(Enumerable.Range(0, 65).Select(i => $"uniform float u{i};\n")) + Grey, 65, "64" },
+        { "I2 257 functions", string.Concat(Enumerable.Range(0, 257).Select(i => $"float f{i}() {{ return 1.0; }}\n")) + Grey, 257, "256" },
+        // found by the random texts: C reads this as one number, a driver may read 1e+1, e+ and discard
+        { "a malformed number hiding a word", "vec4 effect(vec2 uv) { return picture(uv); 1e+1e+discard; }", 1, "number" },
+        { "a function inside another", "vec4 effect(vec2 uv) {\nfloat f(float x) { return f(x); }\nreturn picture(uv); }", 2, "outermost" },
+        { "braces inside brackets", "vec4 effect(vec2 uv) { return picture(uv); }\nfloat a = (\n{ 1.0 });", 3, "inside (" },
+        // minor
+        { "discard", "vec4 effect(vec2 uv)\n{\n    discard;\n}", 3, "discard" },
+        { "a declared engine uniform", "uniform float uTime;\n" + Grey, 1, "uTime" },
+        { "a local named like an engine uniform", "vec4 effect(vec2 uv) { float uArea = 1.0; return picture(uv) * uArea; }", 1, "uArea" },
+        { "an overload of an engine helper", "vec4 picture(vec2 uv, float k) { return vec4(k); }\n" + Grey, 1, "picture" },
+        { "a reserved sampler", "vec4 effect(vec2 uv) { return texture(uTexture3, uv); }", 1, "uTexture3" },
+        { "the chain's pass map", "vec4 effect(vec2 uv) { return picture(uPassMap.xy); }", 1, "uPassMap" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Hostile))]
+    public void Texts_the_checker_cannot_prove_bounded_and_clamped_are_refused_with_their_line(string name, string text, int line, string word)
+    {
+        var error = Refused(text, $"Line {line}:");
+        Assert.True(error.Contains(word, StringComparison.Ordinal), $"{name}: '{word}' is not in: {error}");
+    }
+
     [Fact]
-    public void Random_text_never_throws()
+    public void A_carriage_return_and_line_feed_ends_a_line_and_the_driver_gets_a_line_feed()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var effect = Loaded("#define K 2.0\r\n" + Grey.ReplaceLineEndings("\r\n"));
+        Assert.DoesNotContain('\r', fake.FragmentSources.Last());
+    }
+
+    [Fact]
+    public void Names_the_engine_does_not_need_are_free_and_its_inputs_may_be_read()
     {
         using var scope = new DeviceScope(out _);
-        const string alphabet = "forwhiledo(){};=<+-*/#\n uniform sampler2D vec4 effect uv int i 0 256 [] , . \\ main define out";
-        var parts = alphabet.Split(' ');
+        using var effect = Loaded("""
+            #define n 2.0
+            uniform sampler2D uNoise;
+            float d(float x) { return x * n; }
+            vec4 effect(vec2 uv)
+            {
+                float x = uTime + uPictureSize.x + uDepthRange.y + uDepthScale + uOrthographic + uViewport.z + uArea.w;
+                vec2 color = topDown(uv);
+                return picture(uv) * d(x) * scratchTexel(uNoise).x;
+            }
+            """);
+    }
+
+    [Fact]
+    public void Global_const_int_bounds_are_accepted_only_when_declared_once_before_use() =>
+        Refused("vec4 effect(vec2 uv) { for (int i = 0; i < M; i++) { } return picture(uv); }\nconst int M = 4;", "Line 1", "M");
+
+    [Fact]
+    public void Echoed_names_are_cut_to_40_characters()
+    {
+        var name = new string('a', 5000);
+        var error = Refused($"#define {name} x\n" + Grey, "Line 1");
+        Assert.True(error.Length < 400, error);
+        Assert.Contains(new string('a', 40) + "...", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(new string('a', 41), error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Setters_of_a_disposed_effect_throw_and_do_not_keep_the_texture()
+    {
+        using var scope = new DeviceScope(out _);
+        var effect = Loaded("uniform float uF;\nuniform sampler2D uT;\nvec4 effect(vec2 uv) { return picture(uv) * uF * texture(uT, uv); }");
+        var texture = WorldTexture.Create(4, 4);
+        effect.SetTexture("uT", texture);
+        effect.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => effect.SetFloat("uF", 1));
+        Assert.Throws<ObjectDisposedException>(() => effect.SetVector("uF", Vector4.One, 2));
+        Assert.Throws<ObjectDisposedException>(() => effect.SetColor("uF", Color.Red));
+        Assert.Throws<ObjectDisposedException>(() => effect.SetTexture("uT", texture));
+        texture.Free();
+    }
+
+    /// <summary>Pieces that can make every construct of the refuse list, and some that make good effects.</summary>
+    static readonly string[] Pieces =
+    [
+        "#define K i\n", "#define N 4\n", "#define L (\n", "#define R )\n", "#if 0\n", "#endif\n", "#pragma x\n", "#\n", "#",
+        "\r", "\r\n", "\v", "\f", "\n", " ", "(", ")", "{", "}", ";", "i = 0;", "K = 0;",
+        "for (int i = 0; i < 4; i++) { (i) = 0; }", "for (int i = 0; i < 4; i++) { --(i); }",
+        "for (int i = 0; i < 4; i++) { s += frexp(1.0, i); }", "for (int i = 0; i < 4; i++) { K = 0; }",
+        "for (int i = 0; i < 4; i++) ", "for (int i = 0; i < N; i++) ", "for (int i = 0; i < 300; i++) ",
+        "uniform sampler2D s;\n", "float f(float x) { return f(x); }\n", "vec4 effect(vec2 uv) { return picture(uv); }\n",
+        "vec4 effect(vec2 uv) {", "return picture(uv);", "while (true) ", "uTexture0", "uTexture3", "discard;",
+        "N", "K", "s", "1e+1e+", "int N = 9;\n", "float x = 1.0;",
+    ];
+
+    static readonly string[] Forbidden =
+    [
+        "#if", "#endif", "#pragma", "\v", "\f", "while", "uTexture0", "uTexture3", "discard", "for (int i = 0; i < 4; i++) { (i) = 0; }", "for (int i = 0; i < 4; i++) { --(i); }",
+        "for (int i = 0; i < 4; i++) { s += frexp(1.0, i); }", "for (int i = 0; i < 300",
+        "return f(x)", "#define L (", "#define R )", "#define K i",
+    ];
+
+    [Fact]
+    public void Random_texts_never_throw_and_none_holding_a_refused_construct_is_accepted()
+    {
         var random = new Random(11);
-        for (var n = 0; n < 3000; n++)
+        var accepted = 0;
+        for (var n = 0; n < 20000; n++)
         {
             var text = new StringBuilder();
-            var count = random.Next(1, 60);
-            for (var k = 0; k < count; k++)
+            if (random.Next(2) == 0) text.Append("vec4 effect(vec2 uv) { return picture(uv); }\n");
+            var count = random.Next(1, 24);
+            for (var k = 0; k < count; k++) text.Append(Pieces[random.Next(Pieces.Length)]);
+            var source = text.ToString();
+            var result = CustomEffectSource.Check(source, out var error);
+            Assert.True(result is null == error is not null);
+            if (result is null) continue;
+            accepted++;
+            foreach (var f in Forbidden)
             {
-                text.Append(random.Next(3) == 0 ? alphabet[random.Next(alphabet.Length)].ToString() : parts[random.Next(parts.Length)]);
-                if (random.Next(4) == 0) text.Append(' ');
+                // whole words for words: "uTexture3int" is another name
+                var pattern = (char.IsLetterOrDigit(f[0]) ? @"\b" : "") + System.Text.RegularExpressions.Regex.Escape(f) +
+                              (char.IsLetterOrDigit(f[^1]) ? @"\b" : "");
+                Assert.False(System.Text.RegularExpressions.Regex.IsMatch(source, pattern), $"accepted with '{f}': {source}");
             }
-            var effect = CustomEffect.FromSource(text.ToString(), out var error);
-            Assert.True(effect is null == error is not null);
-            effect?.Dispose();
+            Assert.False(System.Text.RegularExpressions.Regex.IsMatch(source, @"\r(?!\n)"), $"accepted a lone carriage return: {source}");
+            Assert.False(System.Text.RegularExpressions.Regex.IsMatch(source, @"#(?!define )"), $"accepted a # that is not #define: {source}");
+        }
+        Assert.True(accepted > 100, $"only {accepted} texts were accepted: the property is not exercised");
+    }
+
+    /// <summary>256 KB texts built to make a careless checker slow.</summary>
+    public static TheoryData<string> Slow => new()
+    {
+        "uniform list", "exponent chain", "open brackets", "loop chain", "functions", "long name", "defines", "statements",
+        "call chain", "loops in a row", "nested loops in calls",
+    };
+
+    static string Fill(Func<int, string> piece, string start = "", string end = "")
+    {
+        var text = new StringBuilder(start);
+        for (var i = 0; text.Length + end.Length + piece(i).Length < CustomEffect.MaxFileSize - 64; i++) text.Append(piece(i));
+        return text.Append(end).ToString();
+    }
+
+    [Theory]
+    [MemberData(nameof(Slow))]
+    public void Any_256_KB_text_is_checked_within_2_seconds(string name)
+    {
+        var text = name switch
+        {
+            "uniform list" => Fill(i => $"a{i},", "uniform float ", "b;\n" + Grey),
+            "exponent chain" => Fill(_ => "1e+", "vec4 effect(vec2 uv) { return vec4(", "1); }"),
+            "open brackets" => Fill(_ => "("),
+            "loop chain" => Fill(i => $"for (int i{i} = 0; i{i} < 2; i{i}++) ", "void f() {\n", "{ }\n}\n" + Grey),
+            "functions" => Fill(i => $"float f{i}(float x) {{ return x; }}\n", "", Grey),
+            "long name" => Fill(_ => "a", "float ", ";\n" + Grey),
+            "defines" => Fill(i => $"#define D{i} {i}\n", "", Grey),
+            "statements" => Fill(_ => "s += 1.0;\n", "vec4 effect(vec2 uv) { float s = 0.0;\n", "return picture(uv) * s; }"),
+            "call chain" => Fill(i => $"float f{i + 1}(float x) {{ return f{i}(x); }}\n", "float f0(float x) { return x; }\n", Grey),
+            "loops in a row" => Fill(i => $"for (int i{i} = 0; i{i} < 2; i{i}++) {{ s += 1.0; }}\n", "vec4 effect(vec2 uv) { float s = 0.0;\n", "return picture(uv) * s; }"),
+            _ => Fill(i => $"float f{i}(float x) {{ for (int a = 0; a < 2; a++) {{ for (int b = 0; b < 2; b++) {{ x += f{Math.Max(0, i - 1)}(x); }} }} return x; }}\n", "", Grey),
+        };
+        Assert.True(Encoding.UTF8.GetByteCount(text) <= CustomEffect.MaxFileSize);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        CustomEffectSource.Check(text, out _);
+        clock.Stop();
+        output.WriteLine($"{name}: {clock.Elapsed.TotalMilliseconds:F0} ms");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"{name}: {clock.Elapsed.TotalMilliseconds:F0} ms");
+    }
+
+    [Fact]
+    public void Every_uniform_of_the_engines_header_may_not_be_declared()
+    {
+        var names = System.Text.RegularExpressions.Regex.Matches(EffectShader.Header, @"uniform\s+\w+\s+(\w+);").Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(18, names.Count);
+        foreach (var name in names)
+        {
+            Assert.True(CustomEffectSource.Internal.Contains(name) || CustomEffectSource.ReadableInputs.Contains(name), name);
+            Refused($"uniform float {name};\n" + Grey, "Line 1", name);
         }
     }
 
