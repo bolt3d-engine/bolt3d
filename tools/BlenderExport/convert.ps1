@@ -6,7 +6,7 @@ Converts the island demo's downloaded assets into samples/blitz/island/media (mo
 1. Unpacks each downloaded archive in the source folder into its own folder, source/unpacked/<name>.
 2. Runs Blender headless (factory settings, no scripts from .blend files) with island_assets.py, which writes
    media/models/*.b3d and the generated gold textures, and takes the boat's texture out of its .blend.
-3. Scales and converts the textures with ffmpeg (longest side 1024 or less; normal maps end in _N); cut-out
+3. Scales and converts the textures with ffmpeg (longest side 1024 or less; normal maps end in _n); cut-out
    (foliage) textures get black colour where their alpha is under one half, so Blitz3D's masked flag works on them.
 4. Converts the sky faces and the sounds (OGG; the brook is made into a seamless loop with a crossfade).
 Blender and ffmpeg are not part of the repository: Blender's path is a parameter; ffmpeg and 7-Zip must be
@@ -87,48 +87,48 @@ $textures = Join-Path $Media "textures"
 # kind: colour (JPG), normal (JPG without chroma subsampling), cutout (PNG, black where alpha < 128), png, copy
 $pictures = @(
     @("unpacked\palm_v3\diffuse.tga", "palm_v3.png", "cutout", "1024:1024"),
-    @("unpacked\palm_v3\normal.tga", "palm_v3_N.jpg", "normal", "1024:1024"),
+    @("unpacked\palm_v3\normal.tga", "palm_v3_n.jpg", "normal", "1024:1024"),
     @("unpacked\palm_v2_low\diffus512.tga", "palm_v2.png", "cutout", ""),
-    @("unpacked\palm_v2_low\normal512.tga", "palm_v2_N.jpg", "normal", ""),
+    @("unpacked\palm_v2_low\normal512.tga", "palm_v2_n.jpg", "normal", ""),
     @("unpacked\tropical_plant\diffuse.tga", "tropical_plant.png", "cutout", ""),
-    @("unpacked\tropical_plant\normal.tga", "tropical_plant_N.jpg", "normal", ""),
+    @("unpacked\tropical_plant\normal.tga", "tropical_plant_n.jpg", "normal", ""),
     @("unpacked\tiny_weeds\01\diffuse.tga", "thistle.png", "cutout", ""),
-    @("unpacked\tiny_weeds\01\normal.tga", "thistle_N.jpg", "normal", ""),
+    @("unpacked\tiny_weeds\01\normal.tga", "thistle_n.jpg", "normal", ""),
     @("unpacked\pirate_kit\Models\OBJ format\Textures\colormap.png", "pirate_colormap.png", "copy", ""),
     @("unpacked\dry_log\log_and_moss_diffuse.png", "log.jpg", "colour", ""),
-    @("unpacked\dry_log\log_normal.png", "log_N.jpg", "normal", ""),
+    @("unpacked\dry_log\log_normal.png", "log_n.jpg", "normal", ""),
     @("barrel_diffuse_0.png", "barrel.jpg", "colour", ""),
-    @("barrel_normal_0.png", "barrel_N.jpg", "normal", ""),
+    @("barrel_normal_0.png", "barrel_n.jpg", "normal", ""),
     @("unpacked\boat\woodplanksold.jpg", "boat_planks.jpg", "colour", "1024:1024"),
     @("unpacked\rock\rock\0.png", "rock_cliff.jpg", "colour", ""),
-    @("unpacked\rock\rock\1.png", "rock_cliff_N.jpg", "normal", ""),
+    @("unpacked\rock\rock\1.png", "rock_cliff_n.jpg", "normal", ""),
     @("unpacked\rock\rock\2.png", "rock_boulder.jpg", "colour", ""),
-    @("unpacked\rock\rock\3.png", "rock_boulder_N.jpg", "normal", ""),
+    @("unpacked\rock\rock\3.png", "rock_boulder_n.jpg", "normal", ""),
     @("unpacked\rock\rock\8.png", "rock_dark.jpg", "colour", ""),
-    @("unpacked\rock\rock\9.png", "rock_dark_N.jpg", "normal", ""),
+    @("unpacked\rock\rock\9.png", "rock_dark_n.jpg", "normal", ""),
     @("PlainRocks_S.jpg", "plain_rocks.jpg", "colour", "1024:1024"),
-    @("PlainRocks_N.jpg", "plain_rocks_N.jpg", "normal", "1024:1024"),
+    @("PlainRocks_N.jpg", "plain_rocks_n.jpg", "normal", "1024:1024"),
     @("Sand4_S.jpg", "sand.jpg", "colour", "1024:1024"),
-    @("Sand4_N.jpg", "sand_N.jpg", "normal", "1024:1024"),
+    @("Sand4_N.jpg", "sand_n.jpg", "normal", "1024:1024"),
     @("GreenCalm_S.jpg", "green_calm.jpg", "colour", "1024:1024"),
-    @("GreenCalm_N.jpg", "green_calm_N.jpg", "normal", "1024:1024"),
+    @("GreenCalm_N.jpg", "green_calm_n.jpg", "normal", "1024:1024"),
     @("SeaWaves_S.jpg", "sea_waves.jpg", "colour", "1024:1024"),
-    @("SeaWaves_N.jpg", "sea_waves_N.jpg", "normal", "1024:1024"),
+    @("SeaWaves_N.jpg", "sea_waves_n.jpg", "normal", "1024:1024"),
     @("HairyBark_S_0.jpg", "hairy_bark.jpg", "colour", "512:1024"),
-    @("HairyBark_N_0.jpg", "hairy_bark_N.jpg", "normal", "512:1024"),
+    @("HairyBark_N_0.jpg", "hairy_bark_n.jpg", "normal", "512:1024"),
     @("unpacked\wooden_floor\wooden-floor\woodfloor_c.jpg", "wood_floor.jpg", "colour", "1024:1024"),
-    @("unpacked\wooden_floor\wooden-floor\woodfloor_n.png", "wood_floor_N.jpg", "normal", "1024:1024"),
+    @("unpacked\wooden_floor\wooden-floor\woodfloor_n.png", "wood_floor_n.jpg", "normal", "1024:1024"),
     @("caustics_0.png", "caustics.png", "copy", ""),
     @("noise512.png", "noise.png", "copy", ""),
     @("Bubble.png", "bubble.png", "copy", "")
 )
 foreach ($n in 1..5) {
     $pictures += , @("unpacked\tropical_shrubs\0$n\diffuse.tga", "shrub_$n.png", "cutout", "")
-    $pictures += , @("unpacked\tropical_shrubs\0$n\normal.tga", "shrub_${n}_N.jpg", "normal", "")
+    $pictures += , @("unpacked\tropical_shrubs\0$n\normal.tga", "shrub_${n}_n.jpg", "normal", "")
 }
 foreach ($n in 2..5) {
     $pictures += , @("unpacked\tiny_weeds\0$n\diffuse.tga", "weed_$($n - 1).png", "cutout", "")
-    $pictures += , @("unpacked\tiny_weeds\0$n\normal.tga", "weed_$($n - 1)_N.jpg", "normal", "")
+    $pictures += , @("unpacked\tiny_weeds\0$n\normal.tga", "weed_$($n - 1)_n.jpg", "normal", "")
 }
 
 $keyed = "geq=r='if(lt(alpha(X,Y),128),0,max(r(X,Y),1))':g='if(lt(alpha(X,Y),128),0,g(X,Y))':" +

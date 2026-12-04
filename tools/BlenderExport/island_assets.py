@@ -411,7 +411,7 @@ class Build:
             co = mesh.vertices[loop.vertex_index].co
             uv.uv[loop.index].vector = ((co.x - lo.x) / (hi.x - lo.x) * 2, (co.y - lo.y) / (hi.y - lo.y) * 2)
         self.paint([plane], self.material("gold_coins.png"))
-        self.coin_texture(os.path.join(self.textures, "gold_coins.png"), os.path.join(self.textures, "gold_coins_N.png"))
+        self.coin_texture(os.path.join(self.textures, "gold_coins.png"), os.path.join(self.textures, "gold_coins_n.png"))
         self.export("gold_pile", [plane], scale=0.8 / max(hi.x - lo.x, hi.y - lo.y))
 
     @staticmethod

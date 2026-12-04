@@ -24,6 +24,8 @@ opposite order: a face whose corners run counter-clockwise seen from outside in 
 outside in Blitz3D, which is Blitz3D's front side ((v1-v0) x (v2-v0) points out, as CreateCube's faces).
 Texture coordinates: Blender's v runs up from the bottom of the picture, Blitz3D's down from the top: v -> 1 - v.
 
+Triangles without area (|(b-a) x (c-a)| under 1e-10 after the object's transform) are left out.
+
 Materials: the texture is the Image Texture node feeding the Principled BSDF's Base Color (else the first Image
 Texture node). The colour is the Base Color when nothing feeds it, else white; the alpha is the Principled
 Alpha value. When the image's Alpha output feeds the Principled Alpha, the texture is a cut-out: texture flags
@@ -41,6 +43,7 @@ import bpy
 
 TEX_COLOR, TEX_ALPHA, TEX_MASKED, TEX_MIPMAP = 1, 2, 4, 8
 FX_TWO_SIDED = 16
+DEGENERATE = 1e-10   # |(b-a) x (c-a)| (twice the area, in squared units) below which a triangle is left out
 
 
 def to_blitz(v):
@@ -178,6 +181,9 @@ def collect(objects, prefix=""):
                     brushes.append((brush[0], brush[1], t, brush[3]))
                 slot_brush.append(brush_index[key])
             for tri in mesh.loop_triangles:
+                p0, p1, p2 = (matrix @ mesh.vertices[mesh.loops[loop].vertex_index].co for loop in tri.loops)
+                if (p1 - p0).cross(p2 - p0).length < DEGENERATE:
+                    continue   # no area: nothing to draw, and no facing
                 corners = []
                 for loop in tri.loops:
                     co = matrix @ mesh.vertices[mesh.loops[loop].vertex_index].co

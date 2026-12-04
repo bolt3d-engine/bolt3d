@@ -56,7 +56,7 @@ What was taken from where, and what was changed, is in `samples/blitz/island/CRE
 
 Conventions of the result: one Blitz3D unit is one metre; each model stands on y = 0 (palms and plants keep the
 foot of their stem at the origin, other models are centred); texture names in the models are
-`media/textures/<file>`, found from the demo's own folder; normal maps end in `_N`; cut-out (foliage) textures are
+`media/textures/<file>`, found from the demo's own folder; normal maps end in `_n`; cut-out (foliage) textures are
 PNG with black colour wherever alpha is below one half, so either the masked flag (4) or the alpha flag (2) works.
 
 If the portable Blender refuses to start with "side-by-side configuration is incorrect" (Windows could not find

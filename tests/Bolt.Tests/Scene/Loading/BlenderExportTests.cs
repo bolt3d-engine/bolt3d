@@ -133,7 +133,53 @@ public sealed class BlenderExportTests : IDisposable
         }
     }
 
+    [Fact]
+    public void A_mirrored_object_keeps_its_faces_outward()
+    {
+        // test_fixtures.py: the same 4 x 2 x 1 box with object scale (-4, 2, 1) at Blender (-3, 1, 0.5): x -5..-1
+        var box = Load(Fixture("mirrored.b3d"));
+        Assert.Equal(24, box.Surfaces.Sum(s => s.VertexCount));
+        Assert.Equal(12, box.Surfaces.Sum(s => s.TriangleCount));
+        var (min, max) = Bounds(box);
+        Near(new Vector3(-5, 0, 0), min);
+        Near(new Vector3(-1, 1, 2), max);
+        FacesOutward(box, new Vector3(-3, 0.5f, 1));
+    }
+
+    [Fact]
+    public void Triangles_without_area_are_left_out()
+    {
+        // test_fixtures.py: a unit square (two triangles) and a triangle whose corners lie on one line
+        var square = Load(Fixture("degenerate.b3d"));
+        Assert.Equal(2, square.Surfaces.Sum(s => s.TriangleCount));
+        Assert.Equal(4, square.Surfaces.Sum(s => s.VertexCount));
+    }
+
+    /// <summary>Six times the signed volume enclosed by the triangles, each counted as Blitz3D's front side
+    /// ((v1-v0) x (v2-v0)) facing out: positive for a closed mesh that faces outward.</summary>
+    static double SignedVolume(Model m)
+    {
+        double sum = 0;
+        foreach (var s in m.Surfaces)
+            for (var t = 0; t < s.TriangleCount; t++)
+            {
+                var a = s.GetCoords(s.TriangleVertex(t, 0));
+                var b = s.GetCoords(s.TriangleVertex(t, 1));
+                var c = s.GetCoords(s.TriangleVertex(t, 2));
+                sum += Vector3.Dot(a, Vector3.Cross(b, c));
+            }
+        return sum;
+    }
+
     // ---------------------------------------------------------------- the island's models
+
+    /// <summary>The island models that are solids (closed, or open only where they stand on y = 0, which adds
+    /// nothing to the volume about the origin): the plants, palms and weeds are open cards, left out.</summary>
+    static readonly string[] Solids =
+    [
+        "barrel.b3d", "barrel_2.b3d", "log.b3d", "rock_1.b3d", "rock_2.b3d", "rock_3.b3d", "rock_4.b3d", "rock_5.b3d",
+        "torch.b3d", "gold_pile.b3d", "boat_broken.b3d", "oar.b3d",
+    ];
 
     static string IslandFolder([CallerFilePath] string thisFile = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "..", "..", "samples", "blitz", "island"));
@@ -170,7 +216,15 @@ public sealed class BlenderExportTests : IDisposable
             var name = Path.GetFileName(texture!.Name);
             Assert.True(File.Exists(Path.Combine(textures, name)), $"{file} names {name}, which media/textures does not have");
             Assert.True(texture.Width > 0, $"{file}: {texture.Name} did not load");
-            Assert.Equal(Path.Combine(textures, name), texture.Name, ignoreCase: true);
+            // exact, not ignoring case: names must match on case-sensitive file systems too
+            Assert.Equal(Path.GetFullPath(Path.Combine(textures, name)), texture.Name, StringComparer.Ordinal);
+            Assert.Contains(name, Directory.EnumerateFiles(textures).Select(Path.GetFileName), StringComparer.Ordinal);
         }
+        if (Solids.Contains(file))
+            Assert.True(SignedVolume(model) > 0, $"{file} encloses a negative volume: it is drawn inside out");
     }
+
+    [Fact]
+    public void Every_solid_island_model_exists() =>
+        Assert.All(Solids, f => Assert.True(File.Exists(Path.Combine(IslandFolder(), "media", "models", f)), f));
 }
