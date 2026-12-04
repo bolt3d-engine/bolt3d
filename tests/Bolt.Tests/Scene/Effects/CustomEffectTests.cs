@@ -554,7 +554,7 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
         // N4: lookups and size
         { "N4 a 128x128 loop reading a texture", "uniform sampler2D t;\nvec4 effect(vec2 uv)\n{\n    vec4 x = vec4(0.0);\n    for (int i = 0; i < 128; i++) for (int j = 0; j < 128; j++) { x += texture(t, uv); }\n    return x;\n}", 5, "4096" },
         { "N4 reads through a call", "uniform sampler2D t;\nvec4 r(vec2 uv) { return texture(t, uv) + picture(uv); }\nvec4 effect(vec2 uv)\n{\n    vec4 x = vec4(0.0);\n    for (int i = 0; i < 64; i++) for (int j = 0; j < 64; j++) { x += r(uv); }\n    return x;\n}", 6, "4096" },
-        { "N4 reads without loops", "vec4 effect(vec2 uv)\n{\n    vec4 x = vec4(0.0);\n" + Repeat("    x += " + Repeat("picture(uv) + ", 379) + "picture(uv);\n", 11) + "    return x;\n}", 1, "4096" },
+        { "N4 reads without loops", "vec4 effect(vec2 uv)\n{\n    vec4 x = vec4(0.0);\n" + Repeat("    x += " + Repeat("picture(uv) + ", 379) + "picture(uv);\n", 11) + "    return x;\n}", 5, "500" },   // fix round 3: the written-out cap comes first
         { "N4 2001 statements", "vec4 effect(vec2 uv)\n{\n    float s = 0.0;\n" + Repeat("s += 1.0;\n", 1999) + "    return picture(uv) * s;\n}", 2003, "2000" },
         // N5: nesting without brackets
         { "N5 a statement of 2001 words", "vec4 effect(vec2 uv) { float a = 1.0; float b = " + Repeat("a + ", 1000) + "a; return picture(uv) * b; }", 1, "2000" },
@@ -578,7 +578,7 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
         { "a counter with an index", "vec4 effect(vec2 uv) { float n = 0.0; for (int i = 0; i < 4; i++) { i[0] = 5; n += 0.125; } return vec4(n, 0.0, 0.0, 1.0); }", 1, "changes i" },
         { "a digraph for #", "%:define N 4\nvec4 effect(vec2 uv) { return vec4(1.0); }", 1, "%:" },
         { "a trigraph for #", "??=define N 4\nvec4 effect(vec2 uv) { return vec4(1.0); }", 1, "??" },
-        { "a huge array","vec4 effect(vec2 uv) { float big[100000000]; big[0] = uv.x; return vec4(big[0]); }", 1, "1024" },
+        { "a huge array","vec4 effect(vec2 uv) { float big[100000000]; big[0] = uv.x; return vec4(big[0]); }", 1, "256" },
     };
 
     [Theory]
@@ -601,7 +601,51 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
         { "a struct and a function returning it", "struct R { float a; };\nR f(float x) { R r; r.a = x; return r; }\nvec4 effect(vec2 uv) { return picture(uv) * f(1.0).a; }" },
         { "macro shapes", "#define A 1.0\n#define B (A * 2.0)\n#define C vec3(A, B, (-1.0))\n#define D (-1.0)\n#define E A\nvec4 effect(vec2 uv) { return picture(uv) * vec4(C * D * E, 1.0); }" },
         { "a block after an if", "vec4 effect(vec2 uv) { float a = 0.0; if (a < 1.0) { a = 1.0; } a = 2.0; return picture(uv) * a; }" },
+        // fix round 3
+        { "a statement of exactly 2000 words and signs", "vec4 effect(vec2 uv) { float a = 1.0; float b = " + Repeat("a + ", 998) + "a; return picture(uv) * b; }" },
+        { "a 3x3 kernel from -1", "vec4 effect(vec2 uv) { vec4 s = vec4(0.0); for (int y = -1; y <= 1; y++) { for (int x = -1; x <= 1; x++) { s += picture(uv + vec2(float(x), float(y)) / uPictureSize); } } return s / 9.0; }" },
+        { "a start of -4", "vec4 effect(vec2 uv) { float s = 0.0; for (int i = -4; i <= 4; i++) { s += float(i); } return picture(uv) * s; }" },
+        { "a start of minus a #define", "#define N 3\nvec4 effect(vec2 uv) { float s = 0.0; for (int i = -N; i <= N; i++) { s += float(i); } return picture(uv) * s; }" },
+        { "a start of minus a const int", "const int R = 2;\nvec4 effect(vec2 uv) { float s = 0.0; for (int i = -R; i <= R; i++) { s += float(i); } return picture(uv) * s; }" },
+        { "a start of -256", "vec4 effect(vec2 uv) { float s = 0.0; for (int i = -256; i < 0; i++) { s += 1.0; } return picture(uv) * s; }" },
+        { "matNxM in a global", "const mat2x3 M = mat2x3(1.0);\nconst mat4x2 N2 = mat4x2(0.5);\n" + Grey },
+        { "a constant array", "const float A[3] = float[3](1.0, 2.0, 3.0);\n" + Grey },
+        { "a table of 256 numbers", "const float T[256] = float[256](" + string.Join(", ", Enumerable.Range(0, 256).Select(i => $"{i}.0")) + ");\n" + Grey },
+        { "arrays sized by constants", "#define N 256\nconst int K = 16;\nvec4 effect(vec2 uv) { float a[N]; float b[K]; a[0] = 1.0; b[0] = a[0]; return picture(uv) * b[0]; }" },
+        { "500 reads written out", "vec4 effect(vec2 uv)\n{\n    vec4 x = vec4(0.0);\n" + Repeat("    x += " + Repeat("picture(uv) + ", 49) + "picture(uv);\n", 10) + "    return x;\n}" },
+        { "99001 unrolled statements", "float u(float x)\n{\n    for (int i = 0; i < 10; i++) { for (int j = 0; j < 10; j++) { for (int k = 0; k < 10; k++) {\n" + Repeat("        x += 1.0;\n", 99) + "    } } }\n    return x;\n}\n" + Grey },
     };
+
+    /// <summary>Each text is refused at the line given, the error naming <c>word</c>.</summary>
+    public static TheoryData<string, string, int, string> Hostile3 => new()
+    {
+        // F1: what the driver unrolls and how many reads are written
+        { "F1 100101 unrolled statements", "float u(float x)\n{\n    for (int i = 0; i < 10; i++) { for (int j = 0; j < 10; j++) { for (int k = 0; k < 10; k++) {\n" + Repeat("        x += 1.0;\n", 100) + "    } } }\n    return x;\n}\n" + Grey, 1, "100000" },
+        { "F1 unrolled through a call", "float h(float x)\n{\n" + Repeat("    x += 1.0;\n", 50) + "    return x;\n}\nvec4 effect(vec2 uv)\n{\n    float s = 0.0;\n    for (int i = 0; i < 64; i++) { for (int j = 0; j < 32; j++) { s += h(1.0); } }\n    return picture(uv) * s;\n}", 55, "100000" },
+        { "F1 14 nested loops of 2 around 7 statements", "float u(float x)\n{\n" + string.Concat(Enumerable.Range(0, 14).Select(n => $"for (int i{n} = 0; i{n} < 2; i{n}++) ")) + "{\n" + Repeat("    x += 1.0;\n", 7) + "}\n    return x;\n}\n" + Grey, 1, "100000" },
+        { "F1 501 reads written out", "vec4 effect(vec2 uv)\n{\n    vec4 x = vec4(0.0);\n" + Repeat("    x += " + Repeat("picture(uv) + ", 49) + "picture(uv);\n", 10) + "    x += picture(uv);\n    return x;\n}", 14, "500" },
+        // arrays
+        { "an array sized by a #define over the cap", "#define BIG 100000000\nvec4 effect(vec2 uv) { float big[BIG]; big[0] = uv.x; return vec4(big[0]); }", 2, "256" },
+        { "an array sized by an expression", "vec4 effect(vec2 uv) { float big[10000 * 10000]; big[0] = uv.x; return vec4(big[0]); }", 1, "size" },
+        { "an array sized by a const over the cap", "const int BIG = 100000000;\nvec4 effect(vec2 uv) { float big[BIG]; big[0] = uv.x; return vec4(big[0]); }", 2, "256" },
+        { "an array of 257", "vec4 effect(vec2 uv) { float a[257]; a[0] = 1.0; return picture(uv) * a[0]; }", 1, "256" },
+        { "an array-typed declaration sized by an expression", "struct S { float a; };\nvec4 effect(vec2 uv) { S[1 + 1] s; return picture(uv); }", 2, "size" },
+        // loop starts
+        { "a start of -257", "vec4 effect(vec2 uv) { for (int i = -257; i < 0; i++) { } return picture(uv); }", 1, "-256" },
+        { "a start of 300", "vec4 effect(vec2 uv) { for (int i = 300; i < 256; i++) { } return picture(uv); }", 1, "256" },
+        { "a start of two minus signs", "vec4 effect(vec2 uv) { for (int i = - - 1; i < 4; i++) { } return picture(uv); }", 1, "counter" },
+        // a type is not a constant
+        { "a #define of a type", "#define V vec4\nV texture(sampler2D s, vec2 p) { return V(0.25); }\nvec4 effect(vec2 uv) { return vec4(1.0); }", 1, "V" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Hostile3))]
+    public void Texts_that_passed_fix_round_2_are_refused_with_their_line(string name, string text, int line, string word)
+    {
+        Assert.True(Encoding.UTF8.GetByteCount(text) <= CustomEffect.MaxFileSize, $"{name}: the text is too long for the test");
+        var error = Refused(text, $"Line {line}:");
+        Assert.True(error.Contains(word, StringComparison.Ordinal), $"{name}: '{word}' is not in: {error}");
+    }
 
     [Theory]
     [MemberData(nameof(AtTheLimits))]

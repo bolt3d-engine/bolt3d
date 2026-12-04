@@ -58,23 +58,32 @@ namespace Bolt.Scene;
 /// Inside a loop or a branch that differs between pixels, use <c>textureLod(name, place, 0.0)</c>.</para>
 /// <para><b>Alpha.</b> The picture keeps its own alpha: the alpha <c>effect</c> returns is ignored. Every pixel gets a
 /// colour: <c>discard</c> is not allowed.</para>
-/// <para><b>Loops.</b> So that no file can hang the graphics card, every loop is a <c>for</c> loop of the form
-/// <c>for (int i = A; i &lt; B; i++)</c> (or <c>i &lt;= B</c>; <c>++i</c> or <c>i += C</c>) inside a function, where A, B
-/// and C are whole numbers written in decimal, <c>#define</c> constants of such a number, or a global
-/// <c>const int N = 16;</c> declared once before the loop whose name is declared nowhere else; B is at most 256 and C at
-/// least 1. The loop may not change <c>i</c> (no assignment, <c>++</c> or <c>--</c> on it, in brackets or not, and it
-/// is not passed to <c>frexp</c>, <c>modf</c> or the other built-ins that write an argument). A loop body that is not
-/// in braces is one simple statement (no <c>if</c>, <c>else</c> or <c>switch</c>). Loops are nested at most 16 deep,
-/// and all loops together, counting loops inside loops and in the functions called (and the calls themselves), run at
-/// most 16384 times for one pixel: two loops of 128, one inside the other. <c>while</c> and <c>do</c> loops and
-/// recursion are not allowed; functions call each other at most 64 deep, and a file has at most 256 functions.</para>
+/// <para><b>Loops.</b> So that no file can hang the graphics card, every loop is a <c>for</c> loop inside a function,
+/// of the form <c>for (int i = A; i &lt; B; i++)</c>, where the condition may also be <c>i &lt;= B</c> and the step
+/// <c>++i</c> or <c>i += C</c>. Each of A, B and C is a whole number written in decimal (<c>16</c>), a <c>#define</c>
+/// constant defined as one (<c>#define N 16</c>), or a global <c>const int N = 16;</c> declared once before the loop and
+/// whose name is declared nowhere else. A may also be one of these after a minus sign (<c>-1</c>, <c>-N</c>) and lies from
+/// -256 to 256; B is at most 256; C is at least 1. So <c>for (int x = -1; x &lt;= 1; x++)</c> and
+/// <c>for (int i = -N; i &lt;= N; i++)</c> are fine. The loop may not change <c>i</c> (no assignment, <c>++</c> or
+/// <c>--</c> on it, in brackets or not, no swizzle or index on it, and it is not passed to <c>frexp</c>, <c>modf</c> or
+/// the other built-ins that write an argument). A loop body that is not in braces is one simple statement (no
+/// <c>if</c>, <c>else</c> or <c>switch</c>). Loops are nested at most 16 deep, and all loops together, counting loops
+/// inside loops and in the functions called (and the calls themselves), run at most 16384 times for one pixel: two loops
+/// of 128, one inside the other. <c>while</c> and <c>do</c> loops and recursion are not allowed; functions call each
+/// other at most 64 deep, and a file has at most 256 functions.</para>
 /// <para><b>Texture reads.</b> All reads together may happen at most 4096 times for one pixel (a kernel of 64x64):
 /// every call of <c>picture</c>, <c>sceneDepth</c>, <c>scratch</c> and of a <c>texture...</c> or <c>texelFetch...</c>
-/// built-in counts 1, times the runs of the loops around it, and through the functions that make it. Both limits, 16384
-/// loop runs and 4096 reads, hold for every function, called or not.</para>
+/// built-in counts 1, times the runs of the loops around it, and through the functions that make it. At most 500 reads
+/// may be written in the file (each call written counted once): write a loop instead of a long list. The limits on
+/// runs and reads hold for every function, called or not.</para>
 /// <para><b>Size.</b> At most 2000 statements (each <c>;</c> outside a <c>for</c> loop's brackets), each of at most 2000
 /// words and signs; <c>if</c> and <c>else</c> nested at most 64 deep without braces, and at most 64 <c>else if</c> in
-/// one chain; arrays of at most 1024 elements. These keep the driver's compile time short.</para>
+/// one chain. Every function, once the graphics driver unrolls its loops, is at most 100,000 statements: each statement
+/// counts once per run of the loops around it (a loop that runs 0 times counts once), and through the functions it
+/// calls; 16384 runs around 6 statements is near the limit. Arrays hold at most 256 elements (a table of 256 numbers
+/// written out fits in one statement), and their size is a whole number or a constant, as a loop's bound. With these
+/// limits, the worst texts we could build compiled in 0.8 to 1.8 seconds on the test machine (NVIDIA, Windows); other
+/// drivers may take longer.</para>
 /// <para><b>Outside functions.</b> A global's value holds only numbers, operators, constructors of built-in types
 /// (<c>vec3(...)</c>) and constants: no calls (a global's value is worked out for every pixel, before <c>effect</c>).
 /// Define a struct on its own, not as a function's return type (<c>struct R { float a; };</c> then <c>R f()</c>).

@@ -46,8 +46,17 @@ internal static partial class CustomEffectSource
     /// <summary>How deep <c>if</c>/<c>else</c> may nest without braces, and how many <c>else if</c> one chain may have.</summary>
     public const int MaxIfNesting = 64;
 
-    /// <summary>The largest array.</summary>
-    public const int MaxArray = 1024;
+    /// <summary>The largest array, and the largest constant inside [ ]. 256, so that a table written out in full (256
+    /// numbers and their commas) fits in one statement's 2000 tokens.</summary>
+    public const int MaxArray = 256;
+
+    /// <summary>How many statements a function may have once the driver unrolls its loops: the sum over its statements
+    /// of the runs of the loops around each, through calls. Measured on NVIDIA: about 1.2 s of compiling per 100,000.</summary>
+    public const long MaxUnrolled = 100_000;
+
+    /// <summary>How many texture reads may be written in the whole text (each counted once, not times its runs): the
+    /// driver's compile time grows faster than linearly with them (measured on NVIDIA: 1000 took 0.24 s, 2000 5.9 s).</summary>
+    public const int MaxWrittenReads = 500;
 
     /// <summary>How deep loops may be nested.</summary>
     public const int MaxNesting = 16;
@@ -87,14 +96,15 @@ internal static partial class CustomEffectSource
 
     sealed record Function(string Name, int Line, int Start, int End);
 
-    readonly record struct Cost(long Runs, long Reads);
+    readonly record struct Cost(long Runs, long Reads, long Unrolled);
 
     static readonly HashSet<string> Precisions = ["highp", "mediump", "lowp"];
 
     static readonly HashSet<string> Constructors =
     [
         "float", "int", "uint", "bool", "vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4", "uvec2", "uvec3", "uvec4",
-        "bvec2", "bvec3", "bvec4", "mat2", "mat3", "mat4", "true", "false",
+        "bvec2", "bvec3", "bvec4", "mat2", "mat3", "mat4", "mat2x2", "mat2x3", "mat2x4", "mat3x2", "mat3x3", "mat3x4",
+        "mat4x2", "mat4x3", "mat4x4", "true", "false",
     ];
 
     static readonly HashSet<string> Keywords =
@@ -220,8 +230,9 @@ internal static partial class CustomEffectSource
     }
 
     static Refusal LoopRefusal(int line, string why) => new(
-        $"Line {line}: this for loop cannot be proven to end: {why}. Write for (int i = A; i < B; i++) (or ++i, or i += C) " +
-        $"with whole numbers or #define constants A, B and C, B at most {MaxLoopBound} and C at least 1, and leave i unchanged in the loop.");
+        $"Line {line}: this for loop cannot be proven to end: {why}. Write for (int i = A; i < B; i++) (or i <= B; ++i or i += C), " +
+        $"where each of A, B and C is a whole number, a #define constant or a global const int; A may have a minus sign and lies " +
+        $"from -{MaxLoopBound} to {MaxLoopBound}, B is at most {MaxLoopBound}, C at least 1; and leave i unchanged in the loop.");
 
     /// <summary>One check of one text.</summary>
     sealed class Scan(string text)
@@ -278,6 +289,8 @@ internal static partial class CustomEffectSource
             Statements();
             Words();
             var uniforms = Outermost();
+            Arrays();
+            WrittenReads();
             foreach (var f in _order) Work(f.Name);   // every function, called or not, completely
             return new Checked(code, uniforms);
         }
@@ -405,7 +418,7 @@ internal static partial class CustomEffectSource
             // one operand, so that replacing the name by the value can join no tokens and change no operator: a number,
             // an earlier constant, or a bracket or a constructor call that spans the whole value
             var first = tokens[0].Kind == Kind.Word && Constructors.Contains(tokens[0].Text) && tokens.Count > 1 ? 1 : 0;
-            var whole = tokens.Count == 1 ? tokens[0].Kind != Kind.Symbol : tokens[first].Text == "(" && Closes(tokens, first) == tokens.Count - 1;
+            var whole = tokens.Count == 1 ? tokens[0].Kind == Kind.Number || _macros.ContainsKey(tokens[0].Text) : tokens[first].Text == "(" && Closes(tokens, first) == tokens.Count - 1;
             if (!whole)
                 throw new Refusal($"Line {line}: #define {shown} must be one number, one earlier #define constant, or a value in brackets such as (2.0 * PI), (-1.0) or vec3(1.0, 0.5, 0.0).");
             _macros[name] = new Macro(line, tokens.Count == 1 && Integer(tokens[0].Text, out var v) ? v : null);
@@ -546,8 +559,6 @@ internal static partial class CustomEffectSource
                 else if (t.Text == ")") round--;
                 else if (t.Text == "{") braces++;
                 else if (t.Text == "}") braces--;
-                else if (t.Kind == Kind.Number && At(k - 1) == "[" && At(k + 1) == "]" && (!Integer(t.Text, out var size) || size > MaxArray))
-                    throw new Refusal($"Line {t.Line}: an array of more than {MaxArray} elements is not allowed.");
                 if (t.Kind != Kind.Word) continue;
                 var name = t.Text;
                 switch (name)
@@ -644,6 +655,47 @@ internal static partial class CustomEffectSource
             return uniforms;
         }
 
+        /// <summary>Array sizes and constant indexes: a whole number, a <c>#define</c> or a global <c>const int</c> inside
+        /// <c>[ ]</c> is at most 256; a size in a declaration (after a declared name, a built-in type, or before a name)
+        /// that is anything else but empty is refused.</summary>
+        void Arrays()
+        {
+            for (var k = 0; k < _tokens.Count; k++)
+            {
+                if (_tokens[k].Text != "[") continue;
+                var close = _match[k];
+                var line = _tokens[k].Line;
+                if (close == k + 2)
+                {
+                    var t = _tokens[k + 1];
+                    long? size = t.Kind == Kind.Number ? Integer(t.Text, out var v) ? v : long.MaxValue
+                        : _macros.TryGetValue(t.Text, out var m) ? m.Value ?? long.MaxValue
+                        // a global const counts only when no local can hide it (declared once, as for loop bounds)
+                        : _constants.TryGetValue(t.Text, out var c) && c.Count == 1 && _declared.GetValueOrDefault(t.Text) == 1 ? c.Value ?? long.MaxValue
+                        : null;
+                    if (size > MaxArray)
+                        throw new Refusal($"Line {line}: an array of more than {MaxArray} elements, or an index over {MaxArray}, is not allowed ({Show(t.Text)}).");
+                    if (size is not null) continue;
+                }
+                if (close == k + 1) continue;   // [ ]: the size comes from the value
+                var before = k > 0 ? _tokens[k - 1] : default;
+                var declaration = before.Kind == Kind.Word &&
+                                  (Constructors.Contains(before.Text) || IsDeclared(k - 1, 0) || _tokens.ElementAtOrDefault(close + 1).Kind == Kind.Word);
+                if (declaration)
+                    throw new Refusal($"Line {line}: an array size must be a whole number, a #define constant or a global const int, of at most {MaxArray}.");
+            }
+        }
+
+        /// <summary>Texture reads written in the text, each counted once: at most 500.</summary>
+        void WrittenReads()
+        {
+            var written = 0;
+            for (var k = 0; k + 1 < _tokens.Count; k++)
+                if (_tokens[k].Kind == Kind.Word && _tokens[k + 1].Text == "(" && !_functions.ContainsKey(_tokens[k].Text) && IsLookup(_tokens[k].Text)
+                    && ++written > MaxWrittenReads)
+                    throw new Refusal($"Line {_tokens[k].Line}: more than {MaxWrittenReads} texture reads are written in the camera effect (picture, sceneDepth, scratch and texture... calls, each counted once): the driver's compile time grows fast with them; use a loop.");
+        }
+
         /// <summary>A uniform declaration at <paramref name="i"/>; returns the index of its <c>;</c>.</summary>
         int Declaration(int i, List<Uniform> uniforms, HashSet<string> names)
         {
@@ -686,16 +738,16 @@ internal static partial class CustomEffectSource
         Cost Work(string name)
         {
             if (_work.TryGetValue(name, out var w)) return w;
-            if (!_functions.TryGetValue(name, out var bodies)) return new Cost(1, 0);
+            if (!_functions.TryGetValue(name, out var bodies)) return new Cost(1, 0, 0);
             if (_busy.Contains(name))
                 throw new Refusal($"Line {bodies[0].Line}: the function {Show(name)} calls itself (directly or through other functions; overloads of one name count as one function): recursion is not allowed.");
             _busy.Add(name);
-            var most = new Cost(1, 0);
+            var most = new Cost(1, 0, 0);
             var height = 0;
             foreach (var f in bodies)
             {
                 var c = Range(f.Start, f.End, 0, ref height);
-                most = new Cost(Math.Max(most.Runs, c.Runs), Math.Max(most.Reads, c.Reads));
+                most = new Cost(Math.Max(most.Runs, c.Runs), Math.Max(most.Reads, c.Reads), Math.Max(most.Unrolled, c.Unrolled));
             }
             _busy.Remove(name);
             if (height > MaxCallDepth)
@@ -704,6 +756,8 @@ internal static partial class CustomEffectSource
                 throw new Refusal($"Line {bodies[0].Line}: the function {Show(name)} runs its loops more than {MaxWork} times for one pixel (counting loops inside loops and in the functions it calls); at most {MaxWork} are allowed, as two loops of 128 one inside the other.");
             if (most.Reads > MaxReads)
                 throw new Refusal($"Line {bodies[0].Line}: the function {Show(name)} reads textures more than {MaxReads} times for one pixel (picture, sceneDepth, scratch and texture... calls, times the runs of their loops, and in the functions it calls); at most {MaxReads} are allowed, as a kernel of 64x64.");
+            if (most.Unrolled > MaxUnrolled)
+                throw new Refusal($"Line {bodies[0].Line}: the function {Show(name)} would be more than {MaxUnrolled} statements once the driver unrolls its loops (each statement counted once per run of the loops around it, and through calls); the driver's compile time grows with it.");
             _heights[name] = height;
             return _work[name] = most;
         }
@@ -713,7 +767,7 @@ internal static partial class CustomEffectSource
         /// every token is checked even when a count is already over its cap (the counts saturate).</summary>
         Cost Range(int start, int end, int nesting, ref int height)
         {
-            long runs = 0, reads = 0;
+            long runs = 0, reads = 0, unrolled = 0;
             for (var k = start; k < end;)
             {
                 var t = _tokens[k];
@@ -723,6 +777,7 @@ internal static partial class CustomEffectSource
                     if (!_loops.TryGetValue(k, out var loop)) _loops[k] = loop = ParseLoop(k);
                     var body = Range(loop.BodyStart, loop.BodyEnd, nesting + 1, ref height);   // checked even when it runs 0 times
                     long innerRuns = loop.Count * body.Runs, innerReads = loop.Count * body.Reads;
+                    unrolled += Math.Max(1, loop.Count) * body.Unrolled;   // a body that runs 0 times is still compiled once
                     if (innerRuns > MaxWork)
                         throw new Refusal($"Line {loop.Line}: the loops here run more than {MaxWork} times in all for one pixel (counting loops inside loops and in the functions called); at most {MaxWork} are allowed, as two loops of 128 one inside the other.");
                     if (innerReads > MaxReads)
@@ -740,16 +795,19 @@ internal static partial class CustomEffectSource
                             var c = Work(t.Text);
                             runs += c.Runs;
                             reads += c.Reads;
+                            unrolled += c.Unrolled;
                             height = Math.Max(height, _heights[t.Text] + 1);
                         }
                         else if (IsLookup(t.Text)) reads++;
                     }
+                    else if (t.Text == ";") unrolled++;   // a statement (a for loop's header is skipped with the loop)
                     k++;
                 }
                 runs = Math.Min(runs, MaxWork + 1);
                 reads = Math.Min(reads, MaxReads + 1);
+                unrolled = Math.Min(unrolled, MaxUnrolled + 1);
             }
-            return new Cost(Math.Max(1, runs), reads);
+            return new Cost(Math.Max(1, runs), reads, unrolled);
         }
 
         /// <summary>Whether a call of <paramref name="name"/> (not a user function) reads a texture: the header's
@@ -779,10 +837,13 @@ internal static partial class CustomEffectSource
 
             var init = parts[0];
             var s = init.Count > 0 && Precisions.Contains(init[0].Text) ? 1 : 0;
-            if (init.Count - s != 4 || init[s].Text != "int" || init[s + 1].Kind != Kind.Word || init[s + 2].Text != "=")
-                throw LoopRefusal(line, "the counter must be declared as int i = A");
+            var minus = init.Count - s == 5 && init[s + 3].Text == "-" ? 1 : 0;   // int i = -A
+            if (init.Count - s != 4 + minus || init[s].Text != "int" || init[s + 1].Kind != Kind.Word || init[s + 2].Text != "=")
+                throw LoopRefusal(line, "the counter must be declared as int i = A or int i = -A");
             var counter = init[s + 1].Text;
-            var from = Value(init[s + 3], "start", i, line);
+            var from = Value(init[s + 3 + minus], "start", i, line) * (minus == 1 ? -1 : 1);
+            if (from is < -MaxLoopBound or > MaxLoopBound)
+                throw LoopRefusal(line, $"its start {from} is outside -{MaxLoopBound} to {MaxLoopBound}");
 
             var cond = parts[1];
             if (cond.Count != 3 || cond[0].Text != counter || cond[1].Text is not ("<" or "<="))
