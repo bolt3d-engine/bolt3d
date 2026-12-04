@@ -2,11 +2,11 @@
 ;
 ; Shows: rigid-body physics in 3D. A wall of 5 x 4 crates stands on the ground; a bouncing ball is fired at it and
 ; knocks it down; a platform that you cannot knock over slides to and fro and pushes whatever touches it. The text shows
-; how many contacts the ball has, how hard the last one hit, how fast the ball moves and how many crates are asleep.
+; how many things the ball touches now, the hardest hit it has made since it was fired, how fast the ball moves and how many crates are asleep.
 ;
 ; The ball fires by itself after 120 frames, so the demo does something even if you touch no key.
-; Space fires the ball again; F (held) blows it along with a fan; X removes the body of the first crate (it then
-; hangs in the air); W wakes every crate; Esc quits. No files needed.
+; Space fires the ball again; F (held) blows it along with a fan; X removes the body of the bottom left crate (it stays
+; where it is, but the crates above it then fall through it); W wakes every crate; Esc quits. No files needed.
 ;
 ; Run it from the repository root:
 ;   dotnet run --project tools/Bolt.Cli -- run samples/blitz/physics3d.bb
@@ -51,7 +51,7 @@ For row = 0 To ROWS - 1
 	Next
 Next
 
-; The ball. It bounces 60 percent of the way back up, and it turns slowly about its up axis.
+; The ball. It leaves a hit at about 60 percent of the speed it arrived with, and it turns slowly about its up axis.
 Global ball = CreateSphere(16)
 EntityColor ball, 220, 60, 60
 EntityBody ball, 5
@@ -66,7 +66,7 @@ PositionEntity platform, -10, 1, -8
 EntityBody platform, 0
 platformSpeed# = 0.08
 
-Global lastForce# = 0
+Global hardestHit# = 0
 frame = 0
 
 PositionBall()
@@ -79,7 +79,12 @@ While Not KeyHit(KEY_ESC)
 
 	; In the 10 frames after the automatic shot a wind pushes the ball; the F key blows the same wind while it is held.
 	; ForceEntity pushes for one update only, so it is called again each frame.
-	If (frame > 120 And frame <= 130) Or KeyDown(KEY_F) Then ForceEntity ball, 0, 0, 150
+	If frame > 120 And frame <= 130
+		ForceEntity ball, 0, 0, 150
+	EndIf
+	If KeyDown(KEY_F)
+		ForceEntity ball, 0, 0, 150
+	EndIf
 
 	; X takes the first crate's body away: the crate stays where it is, but it no longer falls or collides.
 	If KeyHit(KEY_X) And crates(1) <> 0
@@ -102,18 +107,25 @@ While Not KeyHit(KEY_ESC)
 	UpdateWorld                             ; one physics step, and the usual collisions
 	RenderWorld
 
-	; Ask what the ball touches now. CollisionForce says how hard the first contact pressed.
+	; Ask what the ball touches now, and keep the hardest force of any of those contacts since the ball was fired.
 	contacts = CountCollisions(ball)
-	If contacts > 0 Then lastForce# = CollisionForce(ball, 1)
+	For i = 1 To contacts
+		force# = CollisionForce(ball, i)
+		If force# > hardestHit# Then hardestHit# = force#
+	Next
 
 	; Count the crates that are asleep.
 	asleep = 0
 	For i = 1 To COLUMNS * ROWS
-		If crates(i) <> 0 Then If EntityAsleep(crates(i)) Then asleep = asleep + 1
+		If crates(i) <> 0
+			If EntityAsleep(crates(i))
+				asleep = asleep + 1
+			EndIf
+		EndIf
 	Next
 
 	Color 255, 255, 255
-	Text 10, 10, "Contacts of the ball: " + contacts + "   Last hit force: " + Int(lastForce#)
+	Text 10, 10, "Touching the ball: " + contacts + "   Hardest hit: " + Int(hardestHit#)
 	Text 10, 26, "Ball speed: " + Int(EntityVelocityX(ball)) + ", " + Int(EntityVelocityY(ball)) + ", " + Int(EntityVelocityZ(ball))
 	Text 10, 42, "Crates asleep: " + asleep + " of " + (COLUMNS * ROWS)
 	Text 10, 58, "Space: fire   F: fan   X: free a crate   W: wake crates   Esc: quit"
@@ -131,6 +143,7 @@ End Function
 ; Fires the ball at the wall.
 Function FireBall()
 	PositionBall()
+	hardestHit# = 0                         ; start counting the hardest hit again
 	PushEntity ball, 0, 60, 300             ; a single kick, up and forwards
 	TwistEntity ball, 20, 0, 0              ; and a turning kick about the x axis, so it rolls as it goes
 End Function
