@@ -43,7 +43,7 @@ public sealed class Wobble : Effect
             {
                 vec2 t = place - uScroll;
                 if (uBottomUp > 0.5) t.y = 1.0 - t.y;
-                return (texture(uTexture2, t).rg * 255.0 - 128.0) / 127.0;
+                return (floor(texture(uTexture2, t).rg * 255.0 + 0.5) - 128.0) / 127.0;   // 128 is exactly 0
             }
             vec2 p = topDown(uv) * uPictureSize * (480.0 / uPictureSize.y);   // pixels of a 480-high picture
             return vec2(
@@ -64,7 +64,8 @@ public sealed class Wobble : Effect
     /// default. Reads null once the handle given was freed.</summary>
     /// <exception cref="ArgumentException">A cube map (<see cref="WorldTexture.IsCube"/>) or a scene texture
     /// (<see cref="WorldTexture.IsSceneTexture"/>).</exception>
-    /// <exception cref="ObjectDisposedException">The handle was freed, or the texture is gone.</exception>
+    /// <exception cref="ObjectDisposedException">The handle was freed, or the texture is gone, or this effect was
+    /// disposed.</exception>
     public WorldTexture? Texture
     {
         get
@@ -74,6 +75,7 @@ public sealed class Wobble : Effect
         }
         set
         {
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
             if (value is not null)
             {
                 if (value.IsSceneTexture)

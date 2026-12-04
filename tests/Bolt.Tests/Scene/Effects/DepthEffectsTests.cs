@@ -370,6 +370,18 @@ public sealed class DepthEffectsTests
     }
 
     [Fact]
+    public void A_disposed_wobble_refuses_a_texture()
+    {
+        using var scope = new DeviceScope(out _);
+        var texture = WorldTexture.Create(8, 8);
+        var wobble = new Wobble();
+        wobble.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => wobble.Texture = texture);
+        Assert.Null(wobble.Texture);
+        texture.Free();
+    }
+
+    [Fact]
     public void A_wobble_refuses_a_cube_map_and_the_scene_texture()
     {
         using var scope = new DeviceScope(out var fake);

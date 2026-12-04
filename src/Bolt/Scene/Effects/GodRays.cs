@@ -11,16 +11,22 @@ namespace Bolt.Scene;
 /// <para><b>The light's place.</b> For a point or spot light, where its position is drawn by the camera; for a
 /// directional light, the point at infinity against the direction it shines (where its sun would be). The light's
 /// current position and direction are used (not tweened by <see cref="World.Render"/>'s tween).</para>
-/// <para><b>Sources.</b> Only the sky is a source: pixels where the camera drew nothing (at its far distance), each as
-/// bright as its colour. From each pixel, 32 samples of those sources are taken on the way towards the light's place,
-/// over <see cref="Length"/> of the camera's rectangle's diagonal (or up to the place, if that is nearer), the nearer
-/// ones weighing more (linearly, down to nothing at the far end); their weighted mean times <see cref="Strength"/> is
-/// added to the picture. So a pixel is brightened only by sky lying between it and the light's place: the streaks go
-/// away from the light, never towards it. The work is done at half the camera's rectangle's size; the sum is clamped at
-/// 1 by the 8-bit picture.</para>
+/// <para><b>Sources.</b> Only the sky is a source: pixels where the camera drew nothing (depth at its far distance,
+/// which includes a sky box drawn first with <see cref="Entity.Order"/> above 0, as those are drawn without depth),
+/// each as bright as its colour, <c>s(p)</c>.</para>
+/// <para><b>The formula.</b> For a pixel <c>u</c> at <c>d</c> pixels from the light's place <c>L</c>, with reach
+/// <c>R</c> = <see cref="Length"/> times the camera's rectangle's diagonal in pixels: 32 samples
+/// <c>p_k = u + k (min(d, R) / 32)</c> towards <c>L</c> (<c>k</c> = 0 at the pixel, 31 nearest the light), weighing
+/// <c>w_k = 0.95^(31 - k)</c> (the light's side weighs most) when <c>p_k</c> is inside the camera's rectangle and 0
+/// outside it (nothing beyond the rectangle's edge is read or repeated). The rays are
+/// <c>rays(u) = sum(w_k s(p_k)) / sum(w_k)</c> (0 when no sample is inside), and the picture becomes
+/// <c>picture(u) + Strength * fade * max(0, 1 - d / R) * rays(u)</c>. So a pixel is brightened only by sky lying
+/// between it and the light's place (the streaks go away from the light, never towards it), less the farther it is
+/// from the light's place, and pixels <c>R</c> or more from it are exactly unchanged. The samples are taken at half
+/// the camera's rectangle's size; the sum is clamped at 1 by the 8-bit picture.</para>
 /// <para><b>Off the picture.</b> A light whose place is in front of the camera but off its rectangle still sends rays
-/// in from that side (samples beyond the rectangle repeat its edge pixels); their strength fades linearly from full,
-/// with the place on the rectangle's edge, to nothing with the place one rectangle diagonal outside it.</para>
+/// from the sky inside the rectangle; <c>fade</c> goes linearly from 1, with the place on the rectangle's edge, to 0
+/// with the place one rectangle diagonal outside it (1 when the place is on the rectangle).</para>
 /// <para><b>Nothing is drawn</b> (the picture stays exactly as it was, at no cost) when <see cref="Light"/> is null, when
 /// the light or an ancestor is hidden (<see cref="Entity.IsVisible"/>), when it belongs to another world than the
 /// camera, when its place is behind the camera (or, for a directional light, the camera is orthographic: it has no
@@ -31,6 +37,9 @@ public sealed class GodRays : Effect
 {
     /// <summary>The samples each pixel takes on its way towards the light.</summary>
     const int Samples = 32;
+
+    /// <summary>How much each sample weighs less than the next one towards the light.</summary>
+    const string Decay = "0.95";
 
     readonly EffectShader _sources, _march, _add;
     LightEntity? _light;
@@ -68,19 +77,25 @@ public sealed class GodRays : Effect
                 float total = 0.0;
                 for (int i = 0; i < {{Samples}}; i++)
                 {
-                    float w = 1.0 - float(i) / {{Samples}}.0;
-                    sum += w * scratch(uTexture2, uv + stride * float(i)).rgb;
+                    vec2 at = uv + stride * float(i);
+                    vec2 r = (at - uViewport.xy) / uViewport.zw;   // 0..1 across the camera's rectangle
+                    float inside = step(0.0, r.x) * step(r.x, 1.0) * step(0.0, r.y) * step(r.y, 1.0);
+                    float w = inside * pow({{Decay}}, float({{Samples - 1}} - i));
+                    sum += w * scratch(uTexture2, at).rgb;
                     total += w;
                 }
-                return vec4(sum / total, 1.0);
+                return vec4(total > 0.0 ? sum / total : vec3(0.0), 1.0);
             }
             """);
         _add = CreateShader("""
             uniform float uStrength;
+            uniform vec2 uLight;    // the light's place, uv
+            uniform float uReach;   // pixels: no rays from here on
             vec4 effect(vec2 uv)
             {
                 vec4 c = picture(uv);
-                return vec4(c.rgb + uStrength * scratch(uTexture2, uv).rgb, c.a);
+                float near = max(0.0, 1.0 - length((uLight - uv) * uPictureSize) / uReach);
+                return vec4(c.rgb + uStrength * near * scratch(uTexture2, uv).rgb, c.a);
             }
             """);
     }
@@ -155,6 +170,8 @@ public sealed class GodRays : Effect
         _march.Set("uReach", _length * diagonal);
         if (!pass.DrawInto(rays, _march, sources.Texture)) return;
         _add.Set("uStrength", _strength * Math.Min(fade, 1));
+        _add.Set("uLight", place);
+        _add.Set("uReach", _length * diagonal);
         pass.Draw(_add, rays.Texture);
     }
 

@@ -207,6 +207,41 @@ public sealed class DepthEffectsSmokeTests(GpuFixture fixture)
         Assert.Null(wobble.Texture);
     });
 
+    [Fact]
+    public void A_wobble_texture_of_128_moves_nothing_across_a_horizontal_edge() => GpuThread.Run(() =>
+    {
+        var pixels = new Color[16 * 16];
+        Array.Fill(pixels, new Color(128, 128, 0));
+        var texture = WorldTexture.Create(16, 16);
+        texture.SetPixels(0, pixels);
+        using var wobble = new Wobble { Texture = texture, Strength = 0.05f, Speed = 0.37f };
+        const string horizontal = "at.y >= uPictureSize.y * 0.5 ? vec3(1.0) : vec3(0.0)";
+        Assert.Equal(Seeded(horizontal, null, 2.5f), Seeded(horizontal, wobble, 2.5f));
+        texture.Free();
+    });
+
+    [Fact]
+    public void A_clamped_wobble_texture_repeats_while_it_scrolls() => GpuThread.Run(() =>
+    {
+        // left half: red 255 (look right), right half: red 0 (look left); green 128 (no shift up or down)
+        var pixels = new Color[64 * 64];
+        for (var y = 0; y < 64; y++)
+            for (var x = 0; x < 64; x++)
+                pixels[y * 64 + x] = new Color((byte)(x < 32 ? 255 : 0), 128, 0);
+        var texture = WorldTexture.Create(64, 64, TextureFlags.ClampU | TextureFlags.ClampV);
+        texture.SetPixels(0, pixels);
+        using var wobble = new Wobble { Texture = texture, Strength = 0.02f, Speed = 1 };   // 12.8 pixels of 640
+
+        // at time 5 the texture has drifted by half its size: around column 160 it reads its right half (repeated),
+        // where a clamped lookup would read its left edge
+        var p = Seeded("at.x >= 160.0 ? vec3(1.0) : vec3(0.0)", wobble, 5);
+        Assert.Equal(Color.Black, p[240 * Width + 154]);
+        Assert.Equal(Color.Black, p[240 * Width + 166]);
+        Assert.Equal(Color.White, p[240 * Width + 180]);
+        Assert.Equal(TextureWrap.Clamp, texture.GetFrame()!.WrapU);
+        texture.Free();
+    });
+
     // ---------------------------------------------------------------- god rays
 
     /// <summary>On white sky, black walls 10 units away left of column 280 and right of column 360: sky shows only in
@@ -230,6 +265,9 @@ public sealed class DepthEffectsSmokeTests(GpuFixture fixture)
         cam.Effects.Add(rays);
         return (plain, Render(w));
     }
+
+    /// <summary>Rays that reach the whole diagonal, twice as strong as by default.</summary>
+    private static void Far(GodRays rays) => (rays.Length, rays.Strength) = (1, 2);
 
     private static LightEntity PointAt(World w, float x, float y, float z)
     {
@@ -255,7 +293,8 @@ public sealed class DepthEffectsSmokeTests(GpuFixture fixture)
     [Fact]
     public void God_rays_of_a_point_light_streak_away_from_its_place_and_not_towards_it() => GpuThread.Run(() =>
     {
-        var (plain, p) = Rays(w => PointAt(w, -10, 0, 20));   // drawn at column 160, row 240
+        // drawn at column 160, row 240; column 420 is 260 pixels away: reach the whole diagonal so it gets rays
+        var (plain, p) = Rays(w => PointAt(w, -10, 0, 20), Far);
         Assert.Equal(Color.Black, plain[240 * Width + 420]);
         StreaksAwayFromTheLight(plain, p, "point light");
     });
@@ -268,16 +307,92 @@ public sealed class DepthEffectsSmokeTests(GpuFixture fixture)
             var sun = w.CreateLight();
             sun.PointAt(new Vector3(0.5f, 0, -1));   // shines back towards the camera: the sun is at column 160
             return sun;
-        });
+        }, Far);
         StreaksAwayFromTheLight(plain, p, "directional light");
     });
 
     [Fact]
     public void God_rays_still_enter_from_a_light_just_off_the_picture() => GpuThread.Run(() =>
     {
-        var (plain, p) = Rays(w => PointAt(w, -26.25f, 0, 20));   // column -100
-        Assert.True(p[240 * Width + 420].R > 20, $"read {p[240 * Width + 420]}");
+        var (plain, p) = Rays(w => PointAt(w, -26.25f, 0, 20), Far);   // column -100
+        // 520 pixels from the light's place, and only from the sky inside the picture: weak but there (black without)
+        Assert.Equal(Color.Black, plain[240 * Width + 420]);
+        Assert.True(p[240 * Width + 420].R > 10, $"read {p[240 * Width + 420]}");
         Assert.Equal(plain[240 * Width + 220], p[240 * Width + 220]);
+    });
+
+    [Fact]
+    public void Open_sky_farther_than_Length_from_the_lights_place_is_unchanged() => GpuThread.Run(() =>
+    {
+        using var w = NewWorld(out var cam, new Color(100, 100, 100));   // nothing but sky
+        var plain = Render(w);
+        using var rays = new GodRays { Light = PointAt(w, -10, 0, 20), Length = 0.25f };   // column 160; reach 200 pixels
+        cam.Effects.Add(rays);
+        var p = Render(w);
+        var changed = 0;
+        for (var y = 0; y < Height; y++)
+            for (var x = 0; x < Width; x++)
+            {
+                var d = MathF.Sqrt((x - 160) * (x - 160) + (y - 240) * (y - 240));
+                if (d > 203) Assert.Equal(plain[y * Width + x], p[y * Width + x]);
+                else if (d < 100 && p[y * Width + x] != plain[y * Width + x]) changed++;
+            }
+        Assert.True(changed > 10000, $"only {changed} pixels near the light's place were brightened");
+        Assert.True(p[240 * Width + 200].R > 110, $"read {p[240 * Width + 200]}");
+    });
+
+    [Fact]
+    public void Rays_beside_the_gap_weaken_with_distance_from_the_lights_place() => GpuThread.Run(() =>
+    {
+        var (plain, p) = Rays(w => PointAt(w, -10, 0, 20), Far);
+        var previous = 256;
+        foreach (var x in new[] { 380, 450, 520, 590 })
+        {
+            var r = p[240 * Width + x].R;
+            Assert.True(r < previous, $"column {x} reads {r}, not less than {previous} nearer the light");
+            Assert.Equal(Color.Black, plain[240 * Width + x]);
+            previous = r;
+        }
+        Assert.True(p[240 * Width + 380].R > 20, $"read {p[240 * Width + 380]}");
+    });
+
+    [Fact]
+    public void Samples_beyond_the_pictures_edge_add_nothing() => GpuThread.Run(() =>
+    {
+        // black walls above row 220 and below row 260: a strip of white sky across the picture; the light is off the
+        // picture to the left (column -100, row 240)
+        using var w = NewWorld(out var cam, Color.White);
+        Panel(w, Color.Black, 0, 10.625f, 10, 20, 10);
+        Panel(w, Color.Black, 0, -10.625f, 10, 20, 10);
+        var plain = Render(w);
+        using var rays = new GodRays { Light = PointAt(w, -26.25f, 0, 20), Length = 1, Strength = 2 };
+        cam.Effects.Add(rays);
+        var p = Render(w);
+        // the way from (300,100) towards the light leaves the picture at row 205, above the strip: within the picture it
+        // crosses only wall, and beyond the edge the strip's edge pixels are not repeated into it
+        Assert.Equal(plain[100 * Width + 300], p[100 * Width + 300]);
+        Assert.Equal(plain[380 * Width + 300], p[380 * Width + 300]);
+        Assert.True(p[240 * Width + 300].R == 255, "the strip itself stays white");
+    });
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0)]
+    public void A_sky_box_drawn_first_without_depth_is_sky_for_the_rays(int order) => GpuThread.Run(() =>
+    {
+        // a black sky; the white seen through the slit is a big panel drawn first (EntityOrder 1, depth off), as a sky
+        // box is; drawn with depth (order 0) it is a wall and sends no rays
+        using var w = Slit(out var cam);
+        cam.ClearColor = Color.Black;
+        var sky = Panel(w, Color.White, 0, 0, 50, 100, 100);
+        sky.Order = order;
+        var plain = Render(w);
+        Assert.Equal(Color.White, plain[240 * Width + 320]);
+        using var rays = new GodRays { Light = PointAt(w, -10, 0, 20), Length = 1, Strength = 2 };
+        cam.Effects.Add(rays);
+        var p = Render(w);
+        if (order > 0) Assert.True(p[240 * Width + 420].R > 20, $"read {p[240 * Width + 420]}");
+        else Assert.Equal(plain, p);
     });
 
     public static TheoryData<string> NoRays => new()
