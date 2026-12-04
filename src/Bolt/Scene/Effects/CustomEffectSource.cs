@@ -16,8 +16,14 @@ namespace Bolt.Scene;
 /// balanced constant defined before any use of its name (so replacing the name by its value changes neither the
 /// brackets nor the words the checks look at); line ends and white space are those both agree on; and every limit
 /// (sizes, depths, counts) is checked on everything, called or not.</para>
-/// <para>Every scan is linear in the text, or linear times a small bound (16 nested loops), so any text of 256 KB is
-/// checked quickly.</para>
+/// <para>Every function is checked completely, called or not, and no check stops because a count already passed its
+/// cap (the counts saturate). Outside function bodies nothing is called: a global's value is worked out for every pixel
+/// before <c>effect</c>, unchecked, so it may hold only numbers, operators, built-in constructors and constants.</para>
+/// <para>Every scan is linear in the text, or linear times a small bound (16 nested loops), so any text of the largest
+/// size (64 KB) is checked quickly.</para>
+/// <para><b>Scope.</b> This is a guard against mistakes and against the known ways of hiding an unbounded loop or an
+/// unclamped read (it has been attacked by two adversarial reviews), not a proof for every graphics driver: an effect
+/// file is part of the program, and its author answers for it as for the program's own code.</para>
 /// </remarks>
 internal static partial class CustomEffectSource
 {
@@ -26,6 +32,22 @@ internal static partial class CustomEffectSource
 
     /// <summary>How many loop runs (and calls) one pixel may make in all.</summary>
     public const long MaxWork = 16384;
+
+    /// <summary>How many texture reads one pixel may make in all (picture, sceneDepth, scratch and texture... calls,
+    /// times the runs of their loops and through calls).</summary>
+    public const long MaxReads = 4096;
+
+    /// <summary>How many statements a text may have (each <c>;</c> outside round brackets).</summary>
+    public const int MaxStatements = 2000;
+
+    /// <summary>How many tokens one statement may have.</summary>
+    public const int MaxStatementTokens = 2000;
+
+    /// <summary>How deep <c>if</c>/<c>else</c> may nest without braces, and how many <c>else if</c> one chain may have.</summary>
+    public const int MaxIfNesting = 64;
+
+    /// <summary>The largest array.</summary>
+    public const int MaxArray = 1024;
 
     /// <summary>How deep loops may be nested.</summary>
     public const int MaxNesting = 16;
@@ -65,6 +87,8 @@ internal static partial class CustomEffectSource
 
     sealed record Function(string Name, int Line, int Start, int End);
 
+    readonly record struct Cost(long Runs, long Reads);
+
     static readonly HashSet<string> Precisions = ["highp", "mediump", "lowp"];
 
     static readonly HashSet<string> Constructors =
@@ -101,6 +125,9 @@ internal static partial class CustomEffectSource
 
     /// <summary>Built-in functions with an <c>out</c> parameter: a loop counter passed to one could be changed.</summary>
     static readonly HashSet<string> OutBuiltIns = ["frexp", "modf", "imulExtended", "umulExtended", "uaddCarry", "usubBorrow"];
+
+    /// <summary>C's digraphs and the start of every trigraph.</summary>
+    static readonly string[] Digraphs = ["%:", "<:", ":>", "<%", "%>", "??"];
 
     static readonly HashSet<string> AssignOps = ["=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=", "|=", "^=", "++", "--"];
 
@@ -208,7 +235,7 @@ internal static partial class CustomEffectSource
         readonly List<Function> _order = [];
         readonly Dictionary<int, int> _ends = [];
         readonly Dictionary<int, Loop> _loops = [];
-        readonly Dictionary<string, long> _work = new(StringComparer.Ordinal);
+        readonly Dictionary<string, Cost> _work = new(StringComparer.Ordinal);
         readonly Dictionary<string, int> _heights = new(StringComparer.Ordinal);   // the longest chain of calls from a function
         readonly HashSet<string> _busy = new(StringComparer.Ordinal);
         int[] _match = [];
@@ -217,12 +244,16 @@ internal static partial class CustomEffectSource
 
         public Checked Run()
         {
-            if (text.Length > 0 && text[0] == '﻿') text = text[1..];
+            if (text.Length > 0 && text[0] == (char)0xFEFF) text = text[1..];
             if (text.Trim(' ', '\t', '\r', '\n').Length == 0)
                 throw new Refusal("The camera effect is empty: it must define vec4 effect(vec2 uv).");
             var code = Blank(out var touched);
 
             var lines = code.Split('\n');
+            for (var n = 0; n < lines.Length; n++)
+                foreach (var pair in Digraphs)
+                    if (lines[n].Contains(pair, StringComparison.Ordinal))   // C would read some as #, [ or {: GLSL has no use for them
+                        throw new Refusal($"Line {n + 1}: '{pair}' is not allowed: a C preprocessor would read it as another sign.");
             for (var n = 0; n < lines.Length; n++)
             {
                 var trimmed = lines[n].TrimStart(' ', '\t');
@@ -244,11 +275,10 @@ internal static partial class CustomEffectSource
             }
 
             _match = Match();
+            Statements();
             Words();
             var uniforms = Outermost();
-            foreach (var f in _order) Work(f.Name);
-            if (Work("effect") > MaxWork)
-                throw new Refusal($"The camera effect's loops and calls run more than {MaxWork} times for one pixel; at most {MaxWork} are allowed (as two loops of 128, one inside the other).");
+            foreach (var f in _order) Work(f.Name);   // every function, called or not, completely
             return new Checked(code, uniforms);
         }
 
@@ -372,7 +402,25 @@ internal static partial class CustomEffectSource
             }
             if (depth != 0)
                 throw new Refusal($"Line {line}: #define {shown} must be a constant, but its ( is not closed: the brackets of a #define must balance.");
+            // one operand, so that replacing the name by the value can join no tokens and change no operator: a number,
+            // an earlier constant, or a bracket or a constructor call that spans the whole value
+            var first = tokens[0].Kind == Kind.Word && Constructors.Contains(tokens[0].Text) && tokens.Count > 1 ? 1 : 0;
+            var whole = tokens.Count == 1 ? tokens[0].Kind != Kind.Symbol : tokens[first].Text == "(" && Closes(tokens, first) == tokens.Count - 1;
+            if (!whole)
+                throw new Refusal($"Line {line}: #define {shown} must be one number, one earlier #define constant, or a value in brackets such as (2.0 * PI), (-1.0) or vec3(1.0, 0.5, 0.0).");
             _macros[name] = new Macro(line, tokens.Count == 1 && Integer(tokens[0].Text, out var v) ? v : null);
+        }
+
+        /// <summary>The index of the <c>)</c> that closes the <c>(</c> at <paramref name="open"/> in a balanced list.</summary>
+        static int Closes(List<Token> tokens, int open)
+        {
+            var depth = 0;
+            for (var k = open; k < tokens.Count; k++)
+            {
+                if (tokens[k].Text == "(") depth++;
+                else if (tokens[k].Text == ")" && --depth == 0) return k;
+            }
+            return -1;
         }
 
         /// <summary>For every bracket, the index of its partner (-1 for other tokens); refuses unbalanced brackets and
@@ -420,27 +468,98 @@ internal static partial class CustomEffectSource
         }
 
         /// <summary>Whether the word at <paramref name="k"/> is being declared (a variable, parameter, function, struct
-        /// or field): it follows another word (a type), or a comma outside round brackets (a declaration list).</summary>
+        /// or field): it follows another word (a type), a <c>]</c> (an array type) or a <c>}</c> (a struct type, or a
+        /// statement after a block: counted too, to be safe), or a comma outside round brackets (a declaration list).</summary>
         bool IsDeclared(int k, int roundDepth)
         {
             if (k == 0) return false;
             var before = _tokens[k - 1];
-            return before.Kind == Kind.Word ? before.Text is not ("return" or "case" or "else") : before.Text == "," && roundDepth == 0;
+            return before.Kind == Kind.Word
+                ? before.Text is not ("return" or "case" or "else")
+                : before.Text is "]" or "}" || (before.Text == "," && roundDepth == 0);
+        }
+
+        /// <summary>Statements: at most 2000 (each <c>;</c> outside round brackets), each of at most 2000 tokens; and
+        /// <c>if</c>/<c>else</c> nested at most 64 deep without braces, with at most 64 <c>else if</c> in one chain. These
+        /// bound the driver's work on nestings the brackets do not show.</summary>
+        void Statements()
+        {
+            var statements = 0;
+            var since = 0;          // tokens since the last ; { } outside round brackets
+            var bare = 0;           // if / else without braces around the current statement
+            var depth = 0;          // braces
+            var chains = new int[MaxBracketDepth + 2];   // else if in the current chain, by brace depth
+            var round = 0;
+            for (var k = 0; k < _tokens.Count; k++)
+            {
+                var t = _tokens[k];
+                switch (t.Text)
+                {
+                    case "(" or "[": round++; break;
+                    case ")" or "]": round--; break;
+                    case "{":
+                        (since, bare) = (0, 0);
+                        chains[++depth] = 0;
+                        continue;
+                    case "}":
+                        (since, bare) = (0, 0);
+                        depth--;
+                        continue;
+                    case ";" when round == 0:
+                        if (++statements > MaxStatements)
+                            throw new Refusal($"Line {t.Line}: more than {MaxStatements} statements: a camera effect may have at most {MaxStatements} (each ; outside a for loop's brackets counts).");
+                        since = 0;
+                        if (At(k + 1) != "else") bare = 0;
+                        continue;
+                }
+                if (++since > MaxStatementTokens)
+                    throw new Refusal($"Line {t.Line}: a statement of more than {MaxStatementTokens} words and signs: split it.");
+                if (t.Kind != Kind.Word) continue;
+                if (t.Text == "if" && At(k + 1) == "(")
+                {
+                    if (At(k - 1) != "else") chains[depth] = 0;
+                    if (At(_match[k + 1] + 1) != "{") bare++;
+                }
+                else if (t.Text == "else")
+                {
+                    if (At(k + 1) == "if")
+                    {
+                        if (++chains[depth] > MaxIfNesting)
+                            throw new Refusal($"Line {t.Line}: more than {MaxIfNesting} else if in one chain: split the chain.");
+                    }
+                    else if (At(k + 1) != "{") bare++;
+                }
+                if (bare > MaxIfNesting)
+                    throw new Refusal($"Line {t.Line}: if and else are nested more than {MaxIfNesting} deep without braces.");
+            }
         }
 
         /// <summary>Words that are refused wherever they are, and names that may not be declared.</summary>
         void Words()
         {
             var round = 0;
+            var braces = 0;
             for (var k = 0; k < _tokens.Count; k++)
             {
                 var t = _tokens[k];
                 if (t.Text == "(") round++;
                 else if (t.Text == ")") round--;
+                else if (t.Text == "{") braces++;
+                else if (t.Text == "}") braces--;
+                else if (t.Kind == Kind.Number && At(k - 1) == "[" && At(k + 1) == "]" && (!Integer(t.Text, out var size) || size > MaxArray))
+                    throw new Refusal($"Line {t.Line}: an array of more than {MaxArray} elements is not allowed.");
                 if (t.Kind != Kind.Word) continue;
                 var name = t.Text;
                 switch (name)
                 {
+                    case "gl_FragDepth" or "gl_FragData" or "gl_SampleMask":
+                        throw new Refusal($"Line {t.Line}: {name} is not allowed: a camera effect changes only the colour of the picture.");
+                    case "layout":
+                        throw new Refusal($"Line {t.Line}: layout is not allowed: the engine binds the textures and the inputs.");
+                    case "in" when round == 0 && braces == 0:
+                        throw new Refusal($"Line {t.Line}: a global in is not allowed: the engine's inputs are the helpers and uniforms it supplies.");
+                    case "uniform" when braces > 0:
+                        throw new Refusal($"Line {t.Line}: a uniform is declared only at the outermost level, outside functions and structs.");
                     case "while" or "do":
                         throw new Refusal($"Line {t.Line}: {name} loops are not allowed: use a for loop with an int counter and a bound of at most {MaxLoopBound}.");
                     case "discard":
@@ -457,6 +576,9 @@ internal static partial class CustomEffectSource
                         ? $"Line {t.Line}: {name} is not allowed: declare a uniform sampler2D of your own and set it with SetTexture."
                         : $"Line {t.Line}: {name} is not allowed: it belongs to the engine's own code.");
                 if (!IsDeclared(k, round)) continue;
+                if (_macros.ContainsKey(name) && At(k - 1) is not ("]" or "}" or ",") && _tokens[k - 1].Kind == Kind.Word && !Constructors.Contains(At(k - 1))
+                    && !Keywords.Contains(At(k - 1)))
+                    throw new Refusal($"Line {t.Line}: {Show(name)} is a #define constant and cannot follow a name (as the arguments of a call or a declaration).");
                 _declared[name] = _declared.GetValueOrDefault(name) + 1;
                 if (EngineBuiltIns.Contains(name))
                     throw new Refusal($"Line {t.Line}: {name} may not be declared: it would replace the built-in {name} that the engine's own code relies on.");
@@ -484,22 +606,25 @@ internal static partial class CustomEffectSource
                     long? value = Integer(At(i + 4), out var v) ? v : null;
                     _constants[name] = _constants.TryGetValue(name, out var known) ? known with { Count = known.Count + 1 } : new Constant(1, i + 2, value);
                 }
-                else if (t.Text == "{")
+                else if (t.Text == "{" && At(i - 1) == ")" && _match[i - 1] >= 1 && _tokens[_match[i - 1] - 1] is { Kind: Kind.Word } name)
                 {
-                    if (i >= 2 && At(i - 1) == ")" && _match[i - 1] >= 1 && _tokens[_match[i - 1] - 1] is { Kind: Kind.Word } name)
-                    {
-                        if (_order.Count == MaxFunctions)
-                            throw new Refusal($"Line {name.Line}: more than {MaxFunctions} functions: a camera effect may define at most {MaxFunctions}.");
-                        var f = new Function(name.Text, name.Line, i + 1, _match[i]);
-                        _order.Add(f);
-                        if (!_functions.TryGetValue(name.Text, out var bodies)) _functions[name.Text] = bodies = [];
-                        bodies.Add(f);
-                    }
-                    i = _match[i];
+                    if (_order.Count == MaxFunctions)
+                        throw new Refusal($"Line {name.Line}: more than {MaxFunctions} functions: a camera effect may define at most {MaxFunctions}.");
+                    var f = new Function(name.Text, name.Line, i + 1, _match[i]);
+                    _order.Add(f);
+                    if (!_functions.TryGetValue(name.Text, out var bodies)) _functions[name.Text] = bodies = [];
+                    bodies.Add(f);
+                    i = _match[i];   // the body: checked by Work
                 }
-                else if (t.Text is "(" or "[") i = _match[i];
+                else if (t.Text == "}" && _tokens.ElementAtOrDefault(i + 1).Kind == Kind.Word && At(i + 2) == "(")
+                    throw new Refusal($"Line {t.Line}: a struct definition may not be a function's return type: define the struct first, then the function.");
                 else if (t.Kind == Kind.Word && t.Text == "for")
                     throw new Refusal($"Line {t.Line}: a for loop outside a function is not allowed.");
+                else if (t.Kind == Kind.Word && At(i + 1) == "(" && !Constructors.Contains(t.Text)
+                         && !(At(i - 1) is "]" or "}" || (i > 0 && _tokens[i - 1].Kind == Kind.Word)))
+                    // not a function's name in its definition or declaration: a call, which a global's value would make
+                    // for every pixel before effect, unchecked
+                    throw new Refusal($"Line {t.Line}: {Show(t.Text)}( outside a function is not allowed: a global's value may hold only numbers, operators, constructors of built-in types and constants.");
             }
             // every loop is inside a function body (those at the outermost level were refused above; those inside other
             // braces, such as a struct's, are refused here)
@@ -555,30 +680,40 @@ internal static partial class CustomEffectSource
             }
         }
 
-        /// <summary>How many loop runs and calls function <paramref name="name"/> makes, at most (saturating above
-        /// <see cref="MaxWork"/>); checks its loops on the way. Refuses recursion and calls nested too deep.</summary>
-        long Work(string name)
+        /// <summary>What function <paramref name="name"/> costs one pixel at most: loop runs (and calls) and texture
+        /// reads, each saturating just above its cap. Checks the whole function, called or not, whatever the counts so
+        /// far; refuses a function over either cap where it is defined, recursion, and calls nested too deep.</summary>
+        Cost Work(string name)
         {
             if (_work.TryGetValue(name, out var w)) return w;
-            if (!_functions.TryGetValue(name, out var bodies)) return 1;
+            if (!_functions.TryGetValue(name, out var bodies)) return new Cost(1, 0);
             if (_busy.Contains(name))
                 throw new Refusal($"Line {bodies[0].Line}: the function {Show(name)} calls itself (directly or through other functions; overloads of one name count as one function): recursion is not allowed.");
             _busy.Add(name);
-            long most = 1;
+            var most = new Cost(1, 0);
             var height = 0;
-            foreach (var f in bodies) most = Math.Max(most, Range(f.Start, f.End, 0, ref height));
+            foreach (var f in bodies)
+            {
+                var c = Range(f.Start, f.End, 0, ref height);
+                most = new Cost(Math.Max(most.Runs, c.Runs), Math.Max(most.Reads, c.Reads));
+            }
             _busy.Remove(name);
             if (height > MaxCallDepth)
                 throw new Refusal($"Line {bodies[0].Line}: functions call each other more than {MaxCallDepth} deep (from {Show(name)}).");
+            if (most.Runs > MaxWork)
+                throw new Refusal($"Line {bodies[0].Line}: the function {Show(name)} runs its loops more than {MaxWork} times for one pixel (counting loops inside loops and in the functions it calls); at most {MaxWork} are allowed, as two loops of 128 one inside the other.");
+            if (most.Reads > MaxReads)
+                throw new Refusal($"Line {bodies[0].Line}: the function {Show(name)} reads textures more than {MaxReads} times for one pixel (picture, sceneDepth, scratch and texture... calls, times the runs of their loops, and in the functions it calls); at most {MaxReads} are allowed, as a kernel of 64x64.");
             _heights[name] = height;
             return _work[name] = most;
         }
 
-        /// <summary>The work of the tokens from <paramref name="start"/> to <paramref name="end"/>;
-        /// <paramref name="height"/> grows to the longest chain of calls they start.</summary>
-        long Range(int start, int end, int nesting, ref int height)
+        /// <summary>The cost of the tokens from <paramref name="start"/> to <paramref name="end"/>: runs at least 1,
+        /// reads as counted; <paramref name="height"/> grows to the longest chain of calls they start. Never stops early:
+        /// every token is checked even when a count is already over its cap (the counts saturate).</summary>
+        Cost Range(int start, int end, int nesting, ref int height)
         {
-            long sum = 0;
+            long runs = 0, reads = 0;
             for (var k = start; k < end;)
             {
                 var t = _tokens[k];
@@ -586,25 +721,42 @@ internal static partial class CustomEffectSource
                 {
                     if (nesting + 1 > MaxNesting) throw new Refusal($"Line {t.Line}: loops are nested more than {MaxNesting} deep.");
                     if (!_loops.TryGetValue(k, out var loop)) _loops[k] = loop = ParseLoop(k);
-                    var inner = loop.Count * Range(loop.BodyStart, loop.BodyEnd, nesting + 1, ref height);
-                    if (inner > MaxWork)
+                    var body = Range(loop.BodyStart, loop.BodyEnd, nesting + 1, ref height);   // checked even when it runs 0 times
+                    long innerRuns = loop.Count * body.Runs, innerReads = loop.Count * body.Reads;
+                    if (innerRuns > MaxWork)
                         throw new Refusal($"Line {loop.Line}: the loops here run more than {MaxWork} times in all for one pixel (counting loops inside loops and in the functions called); at most {MaxWork} are allowed, as two loops of 128 one inside the other.");
-                    sum += inner;
+                    if (innerReads > MaxReads)
+                        throw new Refusal($"Line {loop.Line}: the loops here read textures more than {MaxReads} times for one pixel (picture, sceneDepth, scratch and texture... calls, times the runs of their loops, and in the functions called); at most {MaxReads} are allowed, as a kernel of 64x64.");
+                    runs += innerRuns;
+                    reads += innerReads;
                     k = Math.Max(loop.BodyEnd, k + 1);
                 }
                 else
                 {
-                    if (t.Kind == Kind.Word && At(k + 1) == "(" && _functions.ContainsKey(t.Text))
+                    if (t.Kind == Kind.Word && At(k + 1) == "(")
                     {
-                        sum += Work(t.Text);
-                        height = Math.Max(height, _heights[t.Text] + 1);
+                        if (_functions.ContainsKey(t.Text))
+                        {
+                            var c = Work(t.Text);
+                            runs += c.Runs;
+                            reads += c.Reads;
+                            height = Math.Max(height, _heights[t.Text] + 1);
+                        }
+                        else if (IsLookup(t.Text)) reads++;
                     }
                     k++;
                 }
-                if (sum > MaxWork) return MaxWork + 1;
+                runs = Math.Min(runs, MaxWork + 1);
+                reads = Math.Min(reads, MaxReads + 1);
             }
-            return Math.Max(1, sum);
+            return new Cost(Math.Max(1, runs), reads);
         }
+
+        /// <summary>Whether a call of <paramref name="name"/> (not a user function) reads a texture: the header's
+        /// picture, sceneDepth and scratch, and every texture... and texelFetch... built-in.</summary>
+        static bool IsLookup(string name) =>
+            name is "picture" or "sceneDepth" or "scratch"
+            || name.StartsWith("texture", StringComparison.Ordinal) || name.StartsWith("texelFetch", StringComparison.Ordinal);
 
         /// <summary>Checks the <c>for</c> loop at <paramref name="i"/>: its count of runs and its body.</summary>
         Loop ParseLoop(int i)
@@ -695,7 +847,8 @@ internal static partial class CustomEffectSource
                 while (At(after) == ")") after++;
                 var before = k - 1;
                 while (At(before) == "(") before--;
-                if (AssignOps.Contains(At(after)) || At(before) is "++" or "--")
+                // a swizzle or an index on an int is not GLSL 3.30, but a driver that allows it could write the counter
+                if (AssignOps.Contains(At(after)) || At(before) is "++" or "--" || At(k + 1) is "." or "[")
                     throw LoopRefusal(line, $"the loop changes {Show(counter)}");
             }
         }

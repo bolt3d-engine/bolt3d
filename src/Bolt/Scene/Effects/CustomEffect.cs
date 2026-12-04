@@ -10,7 +10,7 @@ namespace Bolt.Scene;
 /// effect. A file that cannot be used is not loaded: the loader returns null and says why; it never throws.
 /// </summary>
 /// <remarks>
-/// <para><b>The file.</b> UTF-8 text of at most 256 KB holding, in any order, uniform declarations (the parameters),
+/// <para><b>The file.</b> UTF-8 text of at most 64 KB holding, in any order, uniform declarations (the parameters),
 /// <c>#define</c> constants, helper functions and one function</para>
 /// <code>vec4 effect(vec2 uv)</code>
 /// <para>that returns the new colour of the picture at <c>uv</c>. There is no <c>#version</c> line and no <c>main</c>:
@@ -68,18 +68,32 @@ namespace Bolt.Scene;
 /// and all loops together, counting loops inside loops and in the functions called (and the calls themselves), run at
 /// most 16384 times for one pixel: two loops of 128, one inside the other. <c>while</c> and <c>do</c> loops and
 /// recursion are not allowed; functions call each other at most 64 deep, and a file has at most 256 functions.</para>
+/// <para><b>Texture reads.</b> All reads together may happen at most 4096 times for one pixel (a kernel of 64x64):
+/// every call of <c>picture</c>, <c>sceneDepth</c>, <c>scratch</c> and of a <c>texture...</c> or <c>texelFetch...</c>
+/// built-in counts 1, times the runs of the loops around it, and through the functions that make it. Both limits, 16384
+/// loop runs and 4096 reads, hold for every function, called or not.</para>
+/// <para><b>Size.</b> At most 2000 statements (each <c>;</c> outside a <c>for</c> loop's brackets), each of at most 2000
+/// words and signs; <c>if</c> and <c>else</c> nested at most 64 deep without braces, and at most 64 <c>else if</c> in
+/// one chain; arrays of at most 1024 elements. These keep the driver's compile time short.</para>
+/// <para><b>Outside functions.</b> A global's value holds only numbers, operators, constructors of built-in types
+/// (<c>vec3(...)</c>) and constants: no calls (a global's value is worked out for every pixel, before <c>effect</c>).
+/// Define a struct on its own, not as a function's return type (<c>struct R { float a; };</c> then <c>R f()</c>).
+/// <c>layout</c>, global <c>in</c> declarations, uniforms inside functions or structs, and <c>gl_FragDepth</c>,
+/// <c>gl_FragData</c> and <c>gl_SampleMask</c> are refused: an effect changes only the colour of the picture.</para>
 /// <para><b>Directives.</b> The only directive is <c>#define NAME value</c> at the start of a line, where the value is
-/// a constant: numbers, <c>+ - * / %</c>, balanced round brackets, commas inside them, vector and scalar constructors
-/// (<c>vec3(1.0, 0.5, 0.0)</c>) and earlier <c>#define</c> constants. A <c>#define</c> has no parameters, comes before
+/// one constant operand: a number (<c>8</c>, <c>3.14159</c>), an earlier <c>#define</c> constant, a bracket
+/// (<c>(2.0 * PI)</c>, <c>(-1.0)</c>) or a constructor call (<c>vec3(1.0, 0.5, 0.0)</c>), holding only numbers,
+/// <c>+ - * / %</c>, brackets, commas, constructors and earlier constants. A <c>#define</c> has no parameters, comes before
 /// every use of its name, is defined once, and its name is not declared as anything else. <c>#if</c>,
 /// <c>#ifdef</c>, <c>#undef</c>, <c>#pragma</c>, <c>#line</c>, <c>#extension</c>, <c>#version</c> and every other
-/// directive are refused, and so is a <c>#</c> anywhere else.</para>
+/// directive are refused, and so is a <c>#</c> anywhere else, and C's digraphs and trigraphs (<c>%:</c>, <c>&lt;%</c>,
+/// <c>??=</c> and the like). A constant does not follow a name directly (<c>h M</c> is refused: write <c>h(M)</c>).</para>
 /// <para><b>Text.</b> Characters beyond ASCII only in comments; no backslash; white space is spaces and tabs; a line
 /// ends with a line feed (or a carriage return and line feed); a <c>/* */</c> comment over several lines may not touch
 /// a <c>#define</c> line. Brackets nest at most 64 deep. <c>main</c>, <c>uTexture0</c> to <c>uTexture7</c> and the
 /// engine's other internal names (<c>uPassMap</c>, <c>uKeepAlpha</c>, <c>uTexture0BottomUp</c>, <c>vUv</c>,
 /// <c>fragColor</c>) may not appear, and <c>out</c> and <c>inout</c> parameters are not allowed.</para>
-/// <para><b>Not loaded.</b> A file that breaks a rule above, or is missing, unreadable, larger than 256 KB, not UTF-8 or
+/// <para><b>Not loaded.</b> A file that breaks a rule above, or is missing, unreadable, larger than 64 KB, not UTF-8 or
 /// empty, or has no <c>effect</c> function, is not loaded: the error names the file and the line. A text the graphics
 /// driver does not compile or link (a syntax error, a type error) is not loaded either: the error holds the driver's
 /// log (its first 20 lines), whose line numbers are those of the file.</para>
@@ -87,11 +101,15 @@ namespace Bolt.Scene;
 /// graphics thread. Each load makes a new, independent effect, with its own parameter values. Parameter values are kept
 /// by the effect and sent before every pass, so they survive a program compiled again (after
 /// <see cref="Effect.ReleaseGraphics"/> or on another graphics device).</para>
+/// <para><b>What the rules promise.</b> The checker refuses what it cannot prove bounded and reading the picture only
+/// through the engine's helpers, and it has been attacked twice by reviewers looking for ways around it. It is a guard
+/// against mistakes and against the known ways of hiding an endless loop, not a proof for every graphics driver: an
+/// effect file is part of the program, and its author answers for it as for the program's own code.</para>
 /// </remarks>
 public sealed class CustomEffect : Effect
 {
-    /// <summary>The largest camera effect file or text, in bytes: 256 KB.</summary>
-    public const int MaxFileSize = 256 * 1024;
+    /// <summary>The largest camera effect file or text, in bytes: 64 KB.</summary>
+    public const int MaxFileSize = 64 * 1024;
 
     /// <summary>How many textures (<c>uniform sampler2D</c>) a camera effect may declare: 6.</summary>
     public const int MaxTextures = 6;
@@ -184,7 +202,7 @@ public sealed class CustomEffect : Effect
     }
 
     static string TooLarge(string path, long length) =>
-        $"Camera effect file '{path}' is {length} bytes; a camera effect file may be at most {MaxFileSize} bytes (256 KB).";
+        $"Camera effect file '{path}' is {length} bytes; a camera effect file may be at most {MaxFileSize} bytes (64 KB).";
 
     /// <summary>
     /// Makes a camera effect from GLSL text, as <see cref="Load"/> does from a file's text, and compiles it on the
@@ -202,7 +220,7 @@ public sealed class CustomEffect : Effect
         }
         if (glsl.Length > MaxFileSize || Encoding.UTF8.GetByteCount(glsl) > MaxFileSize)
         {
-            error = $"The camera effect text is {Encoding.UTF8.GetByteCount(glsl)} bytes; a camera effect may be at most {MaxFileSize} bytes (256 KB).";
+            error = $"The camera effect text is {Encoding.UTF8.GetByteCount(glsl)} bytes; a camera effect may be at most {MaxFileSize} bytes (64 KB).";
             return null;
         }
         if (CustomEffectSource.Check(glsl, out error) is not { } text) return null;

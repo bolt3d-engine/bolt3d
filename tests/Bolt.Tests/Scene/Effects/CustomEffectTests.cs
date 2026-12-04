@@ -132,7 +132,7 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
     }
 
     [Fact]
-    public void A_file_larger_than_256_KB_is_not_loaded_and_one_of_exactly_256_KB_is()
+    public void A_file_larger_than_64_KB_is_not_loaded_and_one_of_exactly_64_KB_is()
     {
         using var scope = new DeviceScope(out var fake);
         var exact = Grey + new string(' ', CustomEffect.MaxFileSize - Encoding.UTF8.GetByteCount(Grey));
@@ -140,10 +140,10 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
             Assert.True(effect is not null, error);
 
         Assert.Null(CustomEffect.Load(File("over.glsl", exact + " "), out var over));
-        Assert.Contains("262145 bytes", over, StringComparison.Ordinal);
-        Assert.Contains("at most 262144 bytes (256 KB)", over, StringComparison.Ordinal);
+        Assert.Contains("65537 bytes", over, StringComparison.Ordinal);
+        Assert.Contains("at most 65536 bytes (64 KB)", over, StringComparison.Ordinal);
         Assert.Null(CustomEffect.FromSource(exact + " ", out over));
-        Assert.Contains("256 KB", over, StringComparison.Ordinal);
+        Assert.Contains("64 KB", over, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -284,7 +284,7 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
             #define PI 3.14159
             #define TAU (2.0 * PI)
             #define TINT vec3(1.0, 0.5, 1e-2)
-            #define NEG -1.0
+            #define NEG (-1.0)
             #define f 2.0
             vec4 effect(vec2 uv) { float d = 1.0; float x = f; return picture(uv) * vec4(TINT * TAU * NEG * d * x, 1.0); }
             """);
@@ -525,6 +525,99 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
         Assert.True(error.Contains(word, StringComparison.Ordinal), $"{name}: '{word}' is not in: {error}");
     }
 
+    // ---------------------------------------------------------------- texts that passed fix round 1 (fix round 2)
+
+    const string Loops128 = "for (int i = 0; i < 128; i++) { for (int j = 0; j < 128; j++) { x += 1.0; } }";
+
+    static string Repeat(string piece, int count) => string.Concat(Enumerable.Repeat(piece, count));
+
+    /// <summary>Each text is refused at the line given, the error naming <c>word</c>.</summary>
+    public static TheoryData<string, string, int, string> Hostile2 => new()
+    {
+        // N1: no call outside a function: a global's initialiser runs for every pixel, unchecked
+        { "N1 a global initialised by a call", "float h(float x) { for (int i = 0; i < 100; i++) { x += 0.005; } return x; }\nfloat gx = h(0.0);\nvec4 effect(vec2 uv) { return vec4(gx, 0.0, 0.0, 1.0); }", 2, "h(" },
+        { "N1 a const global initialised by a call", "float h(float x) { return x * 2.0; }\nconst float gx = h(0.25);\nvec4 effect(vec2 uv) { return vec4(gx, 0.0, 0.0, 1.0); }", 2, "h(" },
+        { "N1 a call inside a constructor", "float h(float x) { return x; }\nfloat gx = float(h(0.0));\n" + Grey, 2, "h(" },
+        { "N1 a global reading a texture", "uniform sampler2D t;\nvec4 g = texture(t, vec2(0.5));\n" + Grey, 2, "texture(" },
+        // N2: every function is checked completely, called or not, whatever its count so far
+        { "N2 an endless loop after the cap", "float u(float x)\n{\n    " + Loops128 + "\n    " + Loops128 + "\n    for (;;) { x += 1.0; }\n    return x;\n}\n" + Grey, 5, "cannot be proven" },
+        { "N2 a counter change after the cap", "float u(float x)\n{\n    " + Loops128 + "\n    " + Loops128 + "\n    for (int k = 0; k < 4; k++) { k = 0; }\n    return x;\n}\n" + Grey, 5, "changes k" },
+        { "N2 a zero-run loop hiding an endless one", "float h(float x) { " + Loops128 + " return x; }\nvec4 effect(vec2 uv)\n{\n    float x = 0.0;\n    for (int z = 0; z < 0; z++) { x += h(1.0); x += h(1.0);\n        for (;;) { }\n    }\n    return picture(uv) * x;\n}", 6, "cannot be proven" },
+        { "N2 a function over the cap nobody calls", "float u(float x)\n{\n    " + Loops128 + "\n    " + Loops128 + "\n    return x;\n}\n" + Grey, 1, "16384" },
+        { "N2 endless loops nested in a zero-run loop", "vec4 effect(vec2 uv) { for (int z = 0; z < 0; z++) { " + Repeat("for(;;)", 100) + " { } } return picture(uv); }", 1, "cannot be proven" },
+        // N3: a name after } or ] is declared too
+        { "N3 a struct-typed texture", "struct R { float a; } texture(sampler2D s, vec2 p) { R r; r.a = 0.25; return r; }\nvec4 effect(vec2 uv) { return vec4(1.0); }", 1, "texture" },
+        { "N3 a struct-typed mix", "struct R { float a; } mix(float a, float b, float c) { R r; r.a = 0.25; return r; }\nvec4 effect(vec2 uv) { return vec4(1.0); }", 1, "mix" },
+        { "N3 an array-typed texture", "vec4[1] texture(sampler2D s, vec2 p) { return vec4[1](vec4(0.25)); }\nvec4 effect(vec2 uv) { return vec4(1.0); }", 1, "texture" },
+        { "N3 a struct-typed function", "struct R { float a; } f(float x) { R r; r.a = x; return r; }\n" + Grey, 1, "struct" },
+        { "N3 a struct declarator named like an input", "struct S { float a; } uTime;\n" + Grey, 1, "uTime" },
+        // N4: lookups and size
+        { "N4 a 128x128 loop reading a texture", "uniform sampler2D t;\nvec4 effect(vec2 uv)\n{\n    vec4 x = vec4(0.0);\n    for (int i = 0; i < 128; i++) for (int j = 0; j < 128; j++) { x += texture(t, uv); }\n    return x;\n}", 5, "4096" },
+        { "N4 reads through a call", "uniform sampler2D t;\nvec4 r(vec2 uv) { return texture(t, uv) + picture(uv); }\nvec4 effect(vec2 uv)\n{\n    vec4 x = vec4(0.0);\n    for (int i = 0; i < 64; i++) for (int j = 0; j < 64; j++) { x += r(uv); }\n    return x;\n}", 6, "4096" },
+        { "N4 reads without loops", "vec4 effect(vec2 uv)\n{\n    vec4 x = vec4(0.0);\n" + Repeat("    x += " + Repeat("picture(uv) + ", 379) + "picture(uv);\n", 11) + "    return x;\n}", 1, "4096" },
+        { "N4 2001 statements", "vec4 effect(vec2 uv)\n{\n    float s = 0.0;\n" + Repeat("s += 1.0;\n", 1999) + "    return picture(uv) * s;\n}", 2003, "2000" },
+        // N5: nesting without brackets
+        { "N5 a statement of 2001 words", "vec4 effect(vec2 uv) { float a = 1.0; float b = " + Repeat("a + ", 1000) + "a; return picture(uv) * b; }", 1, "2000" },
+        { "N5 65 ifs without braces", "vec4 effect(vec2 uv) { float a = 0.0; " + Repeat("if (a < 1.0) ", 65) + "a = 1.0; return picture(uv); }", 1, "64" },
+        { "N5 65 else ifs", "vec4 effect(vec2 uv) { float a = 0.0; if (a < 0.0) a = 1.0; " + Repeat("else if (a < 1.0) a = 1.0; ", 65) + "return picture(uv); }", 1, "64" },
+        { "N5 65 else ifs with braces", "vec4 effect(vec2 uv) { float a = 0.0; if (a < 0.0) { } " + Repeat("else if (a < 1.0) { a = 1.0; } ", 65) + "return picture(uv); }", 1, "64" },
+        // also
+        { "gl_FragDepth", "vec4 effect(vec2 uv) { gl_FragDepth = 0.0; return vec4(1.0); }", 1, "gl_FragDepth" },
+        { "gl_FragData", "vec4 effect(vec2 uv) { gl_FragData[0] = vec4(0.0); return vec4(1.0); }", 1, "gl_FragData" },
+        { "gl_SampleMask", "vec4 effect(vec2 uv) { gl_SampleMask[0] = 0; return vec4(1.0); }", 1, "gl_SampleMask" },
+        { "a #define as a call's arguments", "float h(float x) { return x; }\n#define M (1.0)\nvec4 effect(vec2 uv) { return picture(uv) * h M; }", 3, "M" },
+        { "a #define of an operator", "#define P +\nvec4 effect(vec2 uv) { float n = 0.0; for (int i = 0; i < 4; i++) { int k = +P i; } return picture(uv); }", 1, "P" },
+        { "a #define of a slash", "#define S /\nvec4 effect(vec2 uv) { float q = 1.0 S/ 2.0;\n return vec4(q); }", 1, "S" },
+        { "a #define of a negative number", "#define NEG -1.0\n" + Grey, 1, "NEG" },
+        { "a #define of an expression outside brackets", "#define T 1.0 * 2.0\n" + Grey, 1, "T" },
+        { "a layout qualifier", "layout(binding = 0) uniform sampler2D mine;\nvec4 effect(vec2 uv) { return texture(mine, uv); }", 1, "layout" },
+        { "a global input", "in vec2 vPicture;\nvec4 effect(vec2 uv) { return vec4(vPicture, 0.0, 1.0); }", 1, "in" },
+        { "a global input block", "in B { vec2 q; } blk;\nvec4 effect(vec2 uv) { return vec4(1.0); }", 1, "in" },
+        { "a uniform inside a function", "vec4 effect(vec2 uv) { uniform float u; return picture(uv); }", 1, "uniform" },
+        { "a counter with a swizzle", "vec4 effect(vec2 uv) { float n = 0.0; for (int i = 0; i < 4; i++) { i.x = 5; n += 0.125; } return vec4(n, 0.0, 0.0, 1.0); }", 1, "changes i" },
+        { "a counter with an index", "vec4 effect(vec2 uv) { float n = 0.0; for (int i = 0; i < 4; i++) { i[0] = 5; n += 0.125; } return vec4(n, 0.0, 0.0, 1.0); }", 1, "changes i" },
+        { "a digraph for #", "%:define N 4\nvec4 effect(vec2 uv) { return vec4(1.0); }", 1, "%:" },
+        { "a trigraph for #", "??=define N 4\nvec4 effect(vec2 uv) { return vec4(1.0); }", 1, "??" },
+        { "a huge array","vec4 effect(vec2 uv) { float big[100000000]; big[0] = uv.x; return vec4(big[0]); }", 1, "1024" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Hostile2))]
+    public void Texts_that_passed_fix_round_1_are_refused_with_their_line(string name, string text, int line, string word)
+    {
+        Assert.True(Encoding.UTF8.GetByteCount(text) <= CustomEffect.MaxFileSize, $"{name}: the text is too long for the test");
+        var error = Refused(text, $"Line {line}:");
+        Assert.True(error.Contains(word, StringComparison.Ordinal), $"{name}: '{word}' is not in: {error}");
+    }
+
+    /// <summary>What the limits still allow, at each limit.</summary>
+    public static TheoryData<string, string> AtTheLimits => new()
+    {
+        { "4096 reads", "uniform sampler2D t;\nvec4 effect(vec2 uv) { vec4 x = vec4(0.0); for (int i = 0; i < 64; i++) { for (int j = 0; j < 64; j++) { x += texture(t, uv); } } return x; }" },
+        { "2000 statements", "vec4 effect(vec2 uv)\n{\n    float s = 0.0;\n" + Repeat("s += 1.0;\n", 1998) + "    return picture(uv) * s;\n}" },
+        { "64 ifs without braces", "vec4 effect(vec2 uv) { float a = 0.0; " + Repeat("if (a < 1.0) ", 64) + "a = 1.0; return picture(uv); }" },
+        { "64 else ifs", "vec4 effect(vec2 uv) { float a = 0.0; if (a < 0.0) { } " + Repeat("else if (a < 1.0) { a = 1.0; } ", 64) + "return picture(uv); }" },
+        { "constant globals", "#define TAU (2.0 * 3.14159)\nconst float HALF = 0.5;\nconst vec3 TINT = vec3(1.0, HALF, TAU) * 2.0;\nfloat gs[4];\n" + Grey },
+        { "a struct and a function returning it", "struct R { float a; };\nR f(float x) { R r; r.a = x; return r; }\nvec4 effect(vec2 uv) { return picture(uv) * f(1.0).a; }" },
+        { "macro shapes", "#define A 1.0\n#define B (A * 2.0)\n#define C vec3(A, B, (-1.0))\n#define D (-1.0)\n#define E A\nvec4 effect(vec2 uv) { return picture(uv) * vec4(C * D * E, 1.0); }" },
+        { "a block after an if", "vec4 effect(vec2 uv) { float a = 0.0; if (a < 1.0) { a = 1.0; } a = 2.0; return picture(uv) * a; }" },
+    };
+
+    [Theory]
+    [MemberData(nameof(AtTheLimits))]
+    public void Texts_at_the_limits_are_accepted(string name, string text)
+    {
+        var result = CustomEffectSource.Check(text, out var error);
+        Assert.True(result is not null, $"{name}: {error}");
+    }
+
+    [Fact]
+    public void The_checker_writes_the_byte_order_mark_as_an_escape() =>
+        Assert.DoesNotContain(((char)0xFEFF).ToString(), System.IO.File.ReadAllText(Path.Combine(SourceFolder(), "CustomEffectSource.cs")), StringComparison.Ordinal);
+
+    static string SourceFolder([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "..", "..", "src", "Bolt", "Scene", "Effects"));
+
     [Fact]
     public void A_carriage_return_and_line_feed_ends_a_line_and_the_driver_gets_a_line_feed()
     {
@@ -590,13 +683,24 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
         "uniform sampler2D s;\n", "float f(float x) { return f(x); }\n", "vec4 effect(vec2 uv) { return picture(uv); }\n",
         "vec4 effect(vec2 uv) {", "return picture(uv);", "while (true) ", "uTexture0", "uTexture3", "discard;",
         "N", "K", "s", "1e+1e+", "int N = 9;\n", "float x = 1.0;",
+        // fix round 2: a global initialised by a call, a struct-typed function, a function over the cap nobody calls
+        "float g(float x) { return x; }\n", GlobalCall, StructTexture, OverCap, "for (;;) { }", "#define P +\n", "+P i",
+        "gl_FragDepth = 0.0;",
     ];
 
+    const string GlobalCall = "float gx = g(0.0);\n";
+    const string StructTexture = "struct R { float a; } texture(sampler2D q, vec2 p) { R r; return r; }\n";
+    const string OverCap = "float u(float x) { for (int i = 0; i < 128; i++) { for (int j = 0; j < 128; j++) { x += 1.0; } } for (int k = 0; k < 2; k++) { x += 1.0; } return x; }\n";
+
+    /// <summary>The oracle: no accepted text holds any of these anywhere (words matched whole), nor
+    /// <see cref="GlobalCall"/> at the outermost level, nor a lone carriage return, nor a # that does not start
+    /// #define.</summary>
     static readonly string[] Forbidden =
     [
         "#if", "#endif", "#pragma", "\v", "\f", "while", "uTexture0", "uTexture3", "discard", "for (int i = 0; i < 4; i++) { (i) = 0; }", "for (int i = 0; i < 4; i++) { --(i); }",
         "for (int i = 0; i < 4; i++) { s += frexp(1.0, i); }", "for (int i = 0; i < 300",
         "return f(x)", "#define L (", "#define R )", "#define K i",
+        StructTexture, OverCap, "for (;;)", "#define P +", "gl_FragDepth",
     ];
 
     [Fact]
@@ -609,12 +713,21 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
             var text = new StringBuilder();
             if (random.Next(2) == 0) text.Append("vec4 effect(vec2 uv) { return picture(uv); }\n");
             var count = random.Next(1, 24);
-            for (var k = 0; k < count; k++) text.Append(Pieces[random.Next(Pieces.Length)]);
+            var globalCall = false;
+            for (var k = 0; k < count; k++)
+            {
+                var piece = Pieces[random.Next(Pieces.Length)];
+                // the pieces hold no comments, so counting braces gives the level a piece lands on
+                var level = text.ToString().Count(c => c == '{') - text.ToString().Count(c => c == '}');
+                if (piece == GlobalCall && level == 0) globalCall = true;
+                text.Append(piece);
+            }
             var source = text.ToString();
             var result = CustomEffectSource.Check(source, out var error);
             Assert.True(result is null == error is not null);
             if (result is null) continue;
             accepted++;
+            Assert.False(globalCall, $"accepted a global initialised by a call: {source}");
             foreach (var f in Forbidden)
             {
                 // whole words for words: "uTexture3int" is another name
@@ -628,7 +741,7 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
         Assert.True(accepted > 100, $"only {accepted} texts were accepted: the property is not exercised");
     }
 
-    /// <summary>256 KB texts built to make a careless checker slow.</summary>
+    /// <summary>Texts of the largest size allowed, built to make a careless checker slow.</summary>
     public static TheoryData<string> Slow => new()
     {
         "uniform list", "exponent chain", "open brackets", "loop chain", "functions", "long name", "defines", "statements",
@@ -644,7 +757,7 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
 
     [Theory]
     [MemberData(nameof(Slow))]
-    public void Any_256_KB_text_is_checked_within_2_seconds(string name)
+    public void Any_text_of_the_largest_size_is_checked_within_2_seconds(string name)
     {
         var text = name switch
         {
