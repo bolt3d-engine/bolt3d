@@ -10,15 +10,17 @@ namespace Bolt.Physics;
 /// <summary>
 /// Reports the contacts of the last fixed step of an update through the entities' collision lists
 /// (<see cref="Entity.Collisions"/>), after Blitz's own records, so that <c>CountCollisions</c>, <c>CollisionX</c>,
-/// <c>CollisionEntity</c> and the rest work for bodies. Every pair of bodies touching in that step (its deepest
-/// contact at depth 0 or more, as the narrow phase found it at the start of the step) gives one record to each of its
-/// two entities: at the deepest contact's world point (its offset from the first body, placed on that body's pose
-/// after the step), with the unit normal pointing from the other body towards the entity, and with a
-/// <see cref="CollisionInfo.Force"/> of the normal impulse the solver gave the pair in the step plus its bounce
-/// impulse, divided by the step's time. The impulse is read from the solver's contact constraint after the solve (its
-/// accumulated penetration impulses); with substeps that is the last substep's, times the number of substeps. A
-/// speculative contact (bodies about to touch, at a negative depth) is not reported, even in the step whose solve
-/// stops them: a landing shows from the step after. A pair with a sleeping body is not reported.
+/// <c>CollisionEntity</c> and the rest work for bodies. Every pair of bodies touching in that step gives one record to
+/// each of its two entities. Touching means its deepest contact at depth 0 or more (as the narrow phase found it at the
+/// start of the step), or a normal impulse above 0 from the solver in the step: so a landing is reported in the very
+/// step whose solve stops it, while a speculative contact the solver leaves alone (bodies only approaching) is not.
+/// The record is at the deepest contact's world point, with the unit normal pointing from the other body towards the
+/// entity, and with a <see cref="CollisionInfo.Force"/> of the normal impulse the solver gave the pair in the step plus
+/// its bounce impulse, divided by the step's time. The impulse is read from the solver's contact constraint after the
+/// solve (its accumulated penetration impulses). A pair with a sleeping body is not reported.
+/// Accepted approximations: a pair touching at the start of the step but separating reports a force of 0; the
+/// position is the contact's start-of-step offset from the first body placed on that body's end-of-step pose; with
+/// substeps the impulse is the last substep's times the substep count, exact at rest but approximate in an impact.
 /// </summary>
 internal sealed class Contacts
 {
@@ -60,7 +62,7 @@ internal sealed class Contacts
             if (Asleep(pair.A) || Asleep(pair.B)) continue;
             var extractor = new Extractor();
             if (!_simulation.NarrowPhase.TryExtractSolverContactPrestepAndImpulses(handle, ref extractor)) continue;
-            if (extractor.Count == 0 || extractor.Depth < 0) continue;
+            if (extractor.Count == 0 || extractor.Depth < 0 && !(extractor.Impulse > 0)) continue;
             var impulse = extractor.Impulse * substeps + _bounces.GetValueOrDefault(Key(pair.A, pair.B));
 
             var normal = extractor.Normal;   // from B to A

@@ -83,19 +83,32 @@ public class ContactTests(ITestOutputHelper output)
     [Fact]
     public void Nothing_is_reported_before_they_touch()
     {
-        var (world, physics) = Scene();
+        // No gravity: a box spinning fast about the vertical, 0.02 above the ground and closing at 0.2. Its spin widens
+        // its bounding box and speculative margin, so Bepu holds a contact with the ground for six steps before it gets
+        // there (checked against the pair cache while writing this test), at a negative depth and with no impulse
+        // from the solver: none of them is reported.
+        var world = new World();
+        var physics = PhysicsWorld.For(world);
         var ground = Ground(world, physics);
-        var box = Cube(world, new Vector3(1, 1, 1), new Vector3(0, 2.5f, 0));
-        physics.SetBody(box, 3);
+        var box = Cube(world, new Vector3(1, 1, 1), new Vector3(0, 0.52f, 0));
+        var body = physics.SetBody(box, 3);
+        body.Velocity = new Vector3(0, -0.2f, 0);
+        body.Spin = new Vector3(0, 600, 0);
 
-        // 2 units of fall take about 0.64 s; until just before it the box is near enough for a speculative contact
-        for (var i = 0; i < 36; i++)
+        var approaching = 0;
+        for (var i = 0; i < 30 && box.Collisions.Count == 0; i++)
         {
+            var gap = box.GetY(true) - 0.5f;
             world.Update();
-            Assert.True(box.GetY(true) > 0.55f, $"the box reached the ground early, at update {i}");
-            Assert.Empty(box.Collisions);
+            if (box.Collisions.Count > 0) break;
+            Assert.True(gap > 0.003f, $"the box was not reported touching at a gap of {gap}");
             Assert.Empty(ground.Collisions);
+            approaching++;
         }
+        Assert.True(approaching >= 4, $"only {approaching} updates of approach");
+        var c = Assert.Single(box.Collisions);   // and it is reported once the solver stops it
+        Assert.Same(ground, c.Entity);
+        Assert.True(c.Force > 0);
     }
 
     [Fact]
@@ -104,13 +117,26 @@ public class ContactTests(ITestOutputHelper output)
         var (world, physics) = Scene();
         Ground(world, physics);
         var box = Cube(world, new Vector3(1, 1, 1), new Vector3(0, 5.5f, 0));
-        physics.SetBody(box, 3);
+        var body = physics.SetBody(box, 3);
 
+        // The first update with a record is the one whose solve stops the fall: until then the downward speed grows
+        // every update; in it, it falls to under half (Bepu's soft contact takes about two steps to stop a box landing
+        // at almost 10 units per second: 9.66, then 4.22, then 0.07).
         float landing = 0;
         for (var i = 0; i < 120 && landing == 0; i++)
         {
+            var before = body.Velocity.Y;
             world.Update();
-            if (box.Collisions.Count > 0) landing = box.Collisions[0].Force;
+            var after = body.Velocity.Y;
+            if (box.Collisions.Count == 0)
+            {
+                Assert.True(after < before, $"update {i}: the fall slowed from {-before} to {-after} with no record");
+                continue;
+            }
+            landing = box.Collisions[0].Force;
+            output.WriteLine($"update {i}: downward speed {-before} -> {-after}");
+            Assert.True(before < -5, $"reported while falling at only {-before}");
+            Assert.True(-after < -0.5f * before, $"reported while the fall only slowed from {-before} to {-after}");
         }
         Assert.True(landing > 0, "the box never touched the ground");
         Run(world, 0.3f);   // settled, not yet asleep
@@ -118,6 +144,43 @@ public class ContactTests(ITestOutputHelper output)
 
         output.WriteLine($"landing {landing}, resting {resting}");
         Assert.True(landing > 5 * resting, $"landing {landing}, resting {resting}");
+    }
+
+    [Fact]
+    public void A_bouncing_ball_reports_the_ground_at_its_bounce_and_nothing_in_the_air()
+    {
+        var (world, physics) = Scene();
+        var ground = Ground(world, physics);
+        var ball = Sphere(world, 1, new Vector3(0, 2.5f, 0));
+        var body = physics.SetBody(ball, 1);
+        body.Bounce = 0.8f;
+
+        var bounced = false;
+        var inAir = 0;
+        for (var i = 0; i < 120; i++)
+        {
+            var (y, v) = (ball.GetY(true), body.Velocity.Y);
+            world.Update();
+            if (!bounced)
+            {
+                if (physics.BounceImpulses.Count == 0) continue;
+                bounced = true;   // the update of the bounce
+                Assert.True(body.Velocity.Y > 1, $"the bounce left the ball at {body.Velocity.Y}");
+                var c = Assert.Single(ball.Collisions);
+                output.WriteLine($"update {i}: {v} -> {body.Velocity.Y}, force {c.Force}");
+                Assert.Same(ground, c.Entity);
+                Assert.True(c.Normal.Y > 0.99f, $"normal {c.Normal}");
+                Assert.True(c.Force > G, $"force {c.Force}");
+                continue;
+            }
+            if (body.Velocity.Y <= 0) break;   // up to the top of the bounce
+            if (y - 0.5f <= 0.001f) continue;  // still touching at the start of the update (separating)
+            Assert.Empty(ball.Collisions);
+            Assert.Empty(ground.Collisions);
+            inAir++;
+        }
+        Assert.True(bounced, "the ball never bounced");
+        Assert.True(inAir >= 20, $"only {inAir} updates in the air");
     }
 
     [Fact]
