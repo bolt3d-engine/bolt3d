@@ -99,16 +99,24 @@ bolt run samples/blitz/shadows.bb     # LightShadows, EntityCastShadows, EntityR
 bolt run samples/blitz/effects.bb     # the seven built-in camera effects, keys 1 to 7 (0 none)
 ```
 
-The island, `samples/blitz/island/island.bb`, puts them together. Words after `--` choose how it runs (the program
-reads them with `CommandLine()`):
+The island, `samples/blitz/island/island.bb`, puts them together: a 90-second tour through seven stops, with free
+flight and sound. The island plays sound (cave drips, the brook, wind, bubbles, surf); add `--mute` for silence.
+Words after `--` choose how it runs (the program reads them with `CommandLine()`; they may be combined, for example
+`-- still small`):
 
 | Command | What it does |
 | --- | --- |
-| `bolt run samples/blitz/island/island.bb` | The seven stops in turn, 8 seconds each; keys 1 to 7 jump to a stop, Esc ends. 1280 x 720. |
-| `bolt run samples/blitz/island/island.bb -- small` | The same in a 640 x 360 window (`small` may be added to any of the words below). |
-| `bolt run samples/blitz/island/island.bb -- stops` | Each stop drawn once with the island's clock standing still, then the program ends (what the test does). |
-| `bolt run samples/blitz/island/island.bb -- sweep` | 40 still frames walking from the cave's hall out through its mouth, then the program ends (the test checks that the light changes smoothly). |
-| `bolt run samples/blitz/island/island.bb --release --no-wait -- bench` | Prints the average frame time at each stop, then ends. Use `--release`; leave `--refresh` alone (the program draws with `Flip False`, so the 60 Hz clock does not hold it back). |
+| `bolt run samples/blitz/island/island.bb` | The tour: 90 seconds through the seven stops, then the program ends. 1280 x 720. **Space**: free flight from where the tour is (move the mouse to look; W A S D to move, Q and E down and up, Shift faster); Space again: back to the tour where it left off. **Esc** ends. |
+| `bolt run samples/blitz/island/island.bb --mute` | The same without sound. |
+| `bolt run samples/blitz/island/island.bb -- small` | The same in a 640 x 360 window. |
+| `bolt run samples/blitz/island/island.bb -- still` | The tour with the island's clock standing still: no water, flame or plant moves, only the camera (how the tests draw it). |
+| `bolt run samples/blitz/island/island.bb -- sweep` | 2 x 201 still frames walking from the cave's hall into the passage, once looking out and once looking back, then the program ends (a test checks that the light changes hands without a jump). |
+| `bolt run samples/blitz/island/island.bb -- path` | Draws nothing: prints the tour's camera every 0.1 s (time, yaw, pitch), then ends (a test bounds how fast the camera turns). |
+| `bolt run samples/blitz/island/island.bb --mute --release --no-wait -- bench` | Prints the frame time along the tour (the mean and the worst second of each 10 seconds) and at each of the seven stops, then ends. Use `--release`; leave `--refresh` alone (the program draws with `Flip False`, so the 60 Hz clock does not hold it back). |
+
+In debug mode (without `--release`) a program that ends by itself waits for a key at "Program has ended"; add
+`--no-wait` to close the window at once. Free flight recentres the mouse pointer on the window every frame and does
+not check whether the window has the focus, so leave free flight (Space) before you switch to another window.
 
 Warnings about Bolt's own commands (a setting that has no effect, a light that cannot cast because too many already
 do, an effect file that does not load and why) go to standard error in debug mode, as `DebugLog` does. Run a program
