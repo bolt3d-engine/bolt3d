@@ -9,10 +9,11 @@
 ;   bolt run island.bb -- still         the island's clock stands still: no water, flame or plant moves, only the
 ;                                       camera (the tests' pictures)
 ;   bolt run island.bb -- small         in a 640 x 360 window instead of 1280 x 720
-;   bolt run island.bb -- sweep         2 x 201 still frames walking from the hall into the passage, looking out and
+;   bolt run island.bb -- sweep         2 x 191 still frames walking from the hall into the passage, looking out and
 ;                                       looking back (a test checks that the light changes hands without a jump)
-;   bolt run island.bb -- path          prints the tour's camera every 0.1 s (time, yaw, pitch) without drawing,
-;                                       then ends (a test bounds how fast it turns)
+;   bolt run island.bb -- path          prints the tour's camera every 0.1 s (time, yaw, pitch, islandWet#) without
+;                                       drawing the picture, then ends (a test bounds how fast it turns and finds
+;                                       where it goes through the sea's surface)
 ;   bolt run island.bb -- bench         prints the time of a frame along the tour and at each stop, then ends
 ;
 ; The three files:
@@ -66,7 +67,8 @@ Flip      ; building drew into textures (the water's cube maps): the first frame
 If Instr(words,"path")
 	For n=0 To tourEnd*10
 		TourAt camera,n/10.0
-		Print (n/10.0)+" "+EntityYaw(camera)+" "+EntityPitch(camera)
+		UpdateIsland camera,5
+		Print (n/10.0)+" "+EntityYaw(camera)+" "+EntityPitch(camera)+" "+islandWet
 	Next
 	End
 EndIf
@@ -75,10 +77,10 @@ If sweep
 	; the test: the stretch of the cave where the light changes hands, 0.1 rings a frame, the clock standing still,
 	; once looking out along the passage and once looking back into the hall; in the Delay the test takes its picture
 	For pass=0 To 1
-		For n=0 To 200
+		For n=0 To 190
 			; on the cave's axis, but in the hall up to 1.8 m to its north side: clear of the barrel and the bottle,
 			; which would sweep through the picture
-			ring#=40-n*0.1
+			ring#=39-n*0.1
 			CaveAxis ring+0.5
 			aheadX#=wallX : aheadZ#=wallZ
 			CaveAxis ring

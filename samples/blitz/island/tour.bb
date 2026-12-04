@@ -37,7 +37,7 @@
 ; Effects are not keyed to the clock but follow the camera, so they are right in free flight too: in the cave a
 ; warm, glowing picture; in the passage a strong glow and a brighter picture (the eye still used to the dark), which
 ; ease off over the first metres outside; outside god rays from the sun and edge smoothing; under the sea a
-; blue-green tint and a wobble, which fade in with the fog over the 0.3 m in which the camera goes through the
+; blue-green tint and a wobble, which fade in with the fog over the first centimetres under the
 ; surface (islandWet#).
 
 Const KEYS=40
