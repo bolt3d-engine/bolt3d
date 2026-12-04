@@ -53,8 +53,11 @@ public sealed class Camera
 
     /// <summary>
     /// A world-space plane (x, y, z the normal, w the offset) beyond which nothing is drawn: only pixels whose world
-    /// position p has <c>dot(p, normal) + w &gt;= 0</c> are kept. Null (the default) for no clipping. A placeholder
-    /// until Milestone 5's task F9 clips with it: it has no effect yet.
+    /// position p has <c>dot(p, normal) + w &gt;= 0</c> are kept. Null (the default) for no clipping. Done per pixel in
+    /// the mesh layer's shader, by the world position interpolated across the triangle, so the cut is exact at any
+    /// angle; every draw of the camera is clipped (mirrored, instanced and depth-only ones too). The normal need not be
+    /// unit length; a plane with a NaN in it clips nothing. A camera without a plane draws with the very programs it
+    /// had before.
     /// </summary>
     public Vector4? ClipPlane { get; set; }
 

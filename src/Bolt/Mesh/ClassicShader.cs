@@ -59,6 +59,7 @@ internal sealed partial class ClassicShader
         // Instanced, from ClassicShader.Instancing.cs (task P4). First: it sets the world matrix the others read.
 
         // ClipPlane, from ClassicShader.Clip.cs (task F9).
+        ClipPlanePiece,
 
         // Surfaces, from ClassicShader.Surfaces.cs (task S1).
 

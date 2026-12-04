@@ -161,6 +161,62 @@ public sealed partial class CameraEntity : Entity
         set { ThrowIfFreed(); field = value; }
     } = 1000;
 
+    /// <summary>
+    /// The entity whose plane the camera clips at (Bolt's <c>CameraClipPlane</c>), or null (the default) for none:
+    /// the camera draws nothing on the far side of the plane through the entity's world origin whose normal is the
+    /// entity's local +Y axis in the world, so only what is above its local XZ plane. The plane is taken each render
+    /// from the entity's render transform (tweened, as the camera's own); its scale changes the plane only through the
+    /// direction of the axis. An entity scaled to nothing along Y, or at a place that is not a finite number, clips
+    /// nothing for that render. The entity may be of any kind, hidden or not (a pivot will do); it is not drawn
+    /// differently. The plane is a world plane: it applies unchanged in the camera's mirror passes
+    /// (<see cref="World.CreateMirror"/>), where it clips the world before it is reflected, and in
+    /// <see cref="RenderTo"/>. Cube maps rendered with this camera's settings do not clip. When the entity is freed,
+    /// the camera stops clipping (this reads null).
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">This camera, or the entity given, has been freed.</exception>
+    /// <exception cref="ArgumentException">The entity given belongs to another world.</exception>
+    public Entity? ClipSurface
+    {
+        get { ThrowIfFreed(); return _clipSurface; }
+        set
+        {
+            ThrowIfFreed();
+            if (value is not null)
+            {
+                value.ThrowIfFreed();
+                if (value.World != World) throw new ArgumentException("The clip surface belongs to another world.", nameof(value));
+            }
+            if (_clipSurface is null && value is not null) World.EntityFreeing += ForgetClipSurface;
+            else if (_clipSurface is not null && value is null) World.EntityFreeing -= ForgetClipSurface;
+            _clipSurface = value;
+        }
+    }
+
+    Entity? _clipSurface;
+
+    /// <summary>Stops clipping when the clip surface is freed, and stops listening when this camera is.</summary>
+    void ForgetClipSurface(Entity freed)
+    {
+        if (freed != _clipSurface && freed != this) return;
+        World.EntityFreeing -= ForgetClipSurface;
+        _clipSurface = null;
+    }
+
+    /// <summary>The world plane (x, y, z the unit normal, w the offset, <see cref="Camera.ClipPlane"/>) of a clip
+    /// surface whose render transform is <paramref name="surface"/> (row vectors): through its translation, the normal
+    /// along its second row (the local +Y axis). Null when that axis has no length or anything is not finite.</summary>
+    internal static Vector4? ClipPlaneOf(in Matrix4x4 surface)
+    {
+        var axis = new Vector3(surface.M21, surface.M22, surface.M23);
+        var largest = MathF.Max(MathF.Abs(axis.X), MathF.Max(MathF.Abs(axis.Y), MathF.Abs(axis.Z)));
+        if (!(largest > 0) || !float.IsFinite(largest)) return null;
+        axis /= largest;   // so that a huge or tiny scale neither overflows nor vanishes in the length
+        var normal = axis / axis.Length();
+        var offset = -Vector3.Dot(normal, surface.Translation);
+        if (!float.IsFinite(offset) || !float.IsFinite(normal.X + normal.Y + normal.Z)) return null;
+        return new Vector4(normal, offset);
+    }
+
     /// <summary>camera.cpp <c>getFrustum</c>: the view volume in camera space; at the near distance it is
     /// <c>Near * 2 / Zoom</c> wide and as high times the viewport's height/width.</summary>
     internal BFrustum Frustum

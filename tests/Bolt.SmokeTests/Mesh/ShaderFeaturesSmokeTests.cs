@@ -27,15 +27,14 @@ public sealed class ShaderFeaturesSmokeTests(GpuFixture fixture)
         public void Dispose() => ClassicShader.Pieces = ClassicShader.BuiltInPieces;
     }
 
-    /// <summary>Stand-ins for the four tracks' pieces: each uses its hooks the way the real one is planned to.</summary>
+    /// <summary>The four tracks' pieces: the real ones where they exist (ClipPlane), otherwise stand-ins that use their
+    /// hooks the way the real one is planned to.</summary>
     private static readonly ShaderPiece[] Dummies =
     [
         new(ShaderFeatures.Instanced, _ => true,
             VertexDeclarations: "layout(location = 8) in mat4 aInstanceWorld;",
             VertexPosition: "worldMatrix = aInstanceWorld; normalMatrix = transpose(inverse(aInstanceWorld));"),
-        new(ShaderFeatures.ClipPlane, _ => true,
-            FragmentDeclarations: "uniform vec4 uDummyClip;",
-            FragmentStart: "if (dot(vWorldPosition, uDummyClip.xyz) + uDummyClip.w < 0.0) dropped = true;"),
+        ClassicShader.ClipPlanePiece,   // the real one (task F9)
         new(ShaderFeatures.Surfaces, _ => true,
             VertexDeclarations: "uniform vec3 uDummySway;   // amount, speed, time",
             VertexPosition: """

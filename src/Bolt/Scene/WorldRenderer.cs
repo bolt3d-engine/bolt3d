@@ -243,6 +243,7 @@ internal sealed partial class WorldRenderer
         _camera.FogColor = Truncated(cam.FogRgb);
         _camera.FogNear = cam.FogNear;
         _camera.FogFar = cam.FogFar;
+        _camera.ClipPlane = pass.ClipPlane;   // a world plane: the same in the camera's mirror passes
         return true;
     }
 
