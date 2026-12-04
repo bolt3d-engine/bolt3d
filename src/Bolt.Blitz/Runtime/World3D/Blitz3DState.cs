@@ -124,14 +124,19 @@ internal sealed class Blitz3DState : IDisposable
         if (brushes)
             FreeAll<Bolt.Scene.Brush>(b => { if (!b.IsFreed) b.Free(); });
         if (textures)
-            FreeAll<WorldTexture>(t => t.Free());
+            FreeAll<WorldTexture>(t => t.Free(), keep: IsTheSceneTexture);   // the world's own: its handle stays
     }
 
-    void FreeAll<T>(Action<T> free) where T : class
+    /// <summary>Whether <paramref name="texture"/> is the world's own scene texture (what SceneTexture() returns), which
+    /// the program cannot free; a handle GetBrushTexture made of it is not.</summary>
+    internal bool IsTheSceneTexture(WorldTexture texture) =>
+        texture.IsSceneTexture && world is not null && ReferenceEquals(texture, world.SceneTexture);
+
+    void FreeAll<T>(Action<T> free, Func<T, bool>? keep = null) where T : class
     {
         foreach (var handle in handles.Order().ToList())
         {
-            if (!Handles.TryGet<T>(handle, out var item))
+            if (!Handles.TryGet<T>(handle, out var item) || keep?.Invoke(item) == true)
                 continue;
             Forget(handle);
             free(item);

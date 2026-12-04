@@ -118,10 +118,11 @@ public sealed partial class WorldTexture
     }
 
     /// <summary>Frees this handle (Blitz3D's <c>FreeTexture</c>): drops its reference; the frames go when nothing
-    /// else holds the texture. A second call does nothing.</summary>
+    /// else holds the texture. A second call does nothing, and so does freeing a world's own
+    /// <see cref="World.SceneTexture"/>, which belongs to the world.</summary>
     public void Free()
     {
-        if (IsFreed) return;
+        if (IsFreed || _ownedByWorld) return;
         IsFreed = true;
         Data.Release();
     }
@@ -138,12 +139,16 @@ public sealed partial class WorldTexture
     /// share (see <see cref="TextureLoader"/>), so this works on a freed handle while the frames live.</summary>
     /// <exception cref="ArgumentOutOfRangeException">There is no such frame.</exception>
     /// <exception cref="ObjectDisposedException">The frames are gone.</exception>
-    /// <exception cref="InvalidOperationException">There was no graphics device when the texture was made.</exception>
+    /// <exception cref="InvalidOperationException">There was no graphics device when the texture was made, or this is
+    /// a scene texture (<see cref="IsSceneTexture"/>).</exception>
     /// <remarks>For a cube map (<see cref="IsCube"/>) the pixels of the selected face, <see cref="CubeFace"/> (frame 0;
     /// other frames always address <see cref="Bolt.CubeFace.Forward"/>), from the texture's own copy: this works
     /// headless too. A selected face outside 0..5 throws <see cref="InvalidOperationException"/>.</remarks>
-    public Color[] GetPixels(int frame = 0) =>
-        IsCube ? GetFacePixels(frame, SelectedFace(frame)) : EngineFrame(frame).ReadPixels();
+    public Color[] GetPixels(int frame = 0)
+    {
+        ThrowIfSceneTexture();
+        return IsCube ? GetFacePixels(frame, SelectedFace(frame)) : EngineFrame(frame).ReadPixels();
+    }
 
     /// <summary>Replaces the pixels of frame <paramref name="frame"/> (Width x Height, top row first); every
     /// texture sharing the frames shows them. Without an alpha channel (<see cref="HasAlphaChannel"/>) each pixel is
@@ -151,10 +156,12 @@ public sealed partial class WorldTexture
     /// <exception cref="ArgumentOutOfRangeException">There is no such frame.</exception>
     /// <exception cref="ArgumentException"><paramref name="pixels"/> is not Width x Height long.</exception>
     /// <exception cref="ObjectDisposedException">The frames are gone.</exception>
-    /// <exception cref="InvalidOperationException">There was no graphics device when the texture was made.</exception>
+    /// <exception cref="InvalidOperationException">There was no graphics device when the texture was made, or this is
+    /// a scene texture (<see cref="IsSceneTexture"/>).</exception>
     /// <remarks>For a cube map the selected face, as <see cref="GetPixels"/>.</remarks>
     public void SetPixels(int frame, ReadOnlySpan<Color> pixels)
     {
+        ThrowIfSceneTexture();
         if (IsCube)
         {
             SetFacePixels(frame, SelectedFace(frame), pixels);
