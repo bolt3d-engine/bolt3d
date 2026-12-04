@@ -90,6 +90,57 @@ viewports, clear modes, wireframe, primitives, hierarchy), each run per vertex a
 `Graphics3D 320,240,0,2` and ends by itself, so the same files can be sent to real Blitz3D for the side-by-side review;
 they are never compared with it.
 
+Milestone 5's own commands (Blitz3D does not have them, so there is no real Blitz3D picture to compare with) are
+guarded by three sets of pictures in `tests/Bolt.Blitz.SmokeTests`, all compared by `PictureBaseline` as above:
+
+- **`EffectScenes/`** (`World3DEffectSceneTests`): one small scene per feature, 27 in all: each camera effect
+  (`glow.bb`, `blur.bb`, `depthoffield.bb`, `colorfilter.bb`, `wobble.bb`, `godrays.bb`, `edgesmoothing.bb`,
+  `customeffect.bb` with `customeffect.glsl`), the surface parts (`normalmap.bb`, `specularmap.bb`, `distortion.bb`,
+  `fresnel.bb`, `screencoords.bb`, `scenetexture.bb`, `sway.bb`, `lightingmode.bb`), rendering and placing
+  (`rendercamera.bb`, `rendercubemap.bb`, `mirrorentity.bb`, `clipplane.bb`, `instances.bb`), shadows
+  (`shadow-directional.bb`, `shadow-spot.bb`, `shadow-point.bb`, `shadow-optout.bb`) and two combinations
+  (`combo-water.bb`, `combo-forest.bb`). Baselines in `EffectScenes/Baselines/<scene>.png`. Every scene opens
+  `Graphics3D 320,240,0,2`, uses no clock, random number or key, ends by itself, and runs with `EffectScenes` as its
+  current folder; the picture is the display as the program ends. The camera effect scenes draw the left half
+  through the effect and the right half without it, and a second test checks that.
+  `World3DCombinationTests`, `World3DShadowTests` and `World3DSurfaceTests` read the same folder.
+- **`DemoBaselines/`** (`DemoTests`): the six samples in `samples/blitz` (`monitor`, `mirror`, `lake`, `bumps`,
+  `shadows`, `effects`; `effects` is given the key 2, so it shows the blur). Each sample runs from its own folder on a
+  test clock (`MilliSecs` is 16 ms per present), and the picture at the tenth present is compared. The test also checks
+  that nothing reaches the debug log.
+- **`Island/Baselines/`** (`IslandTests`): the island, run muted in debug mode from its own folder as
+  `island.bb -- still small` (the island's clock standing still: fixed island time, sway and wobble speed 0; the
+  plants are always scattered from the same `SeedRnd`), with a
+  test clock in place of `MilliSecs` that moves the tour on by a set time a frame (half a second for the stops'
+  pictures). The tour runs to its end by
+  itself, and at the middle of each stop's rest the picture (640 x 360, `stop-1-cave.png` to `stop-7-surface.png`) is
+  compared; all seven are compared before the test fails, so one run shows every stop that differs. Every island test
+  asserts an empty debug log and that the program ended by `End`. The others: Space, W and Esc through simulated keys
+  (free flight moves the camera; the mouse is not tested); `-- sweep small`, a walk through the cave in which no tile
+  of the picture may jump in brightness beyond the steps beside it; `-- path small`, the tour's camera may not turn
+  faster than 90 degrees a second; and the whole tour drawn every 0.1 s (every 0.02 s across the sea's surface),
+  never near black for more than a second and without a jump.
+
+To record these again after a change that is meant to change them, run the test class with the switch, look at every
+picture written, and run it again without the switch:
+
+```
+$env:BOLT_RECORD_BASELINES = "1"    # PowerShell; BOLT_RECORD_BASELINES=1 in bash
+dotnet test tests/Bolt.Blitz.SmokeTests --filter "FullyQualifiedName~World3DEffectSceneTests"
+dotnet test tests/Bolt.Blitz.SmokeTests --filter "FullyQualifiedName~DemoTests"
+dotnet test tests/Bolt.Blitz.SmokeTests --filter "FullyQualifiedName~IslandTests"
+Remove-Item Env:BOLT_RECORD_BASELINES
+dotnet test tests/Bolt.Blitz.SmokeTests --filter "FullyQualifiedName~World3DEffectSceneTests|FullyQualifiedName~DemoTests|FullyQualifiedName~IslandTests"
+```
+
+A new scene is a new `.bb` file in `EffectScenes/` that follows the scene rules; its first run with the switch records
+its baseline.
+
+**What the windowed tests cannot hold still.** In a window, `RenderWorld` takes the world's clock from the host's real
+`MilliSecs`, not from the test's clock command, so the wobble, sway and `uTime` of effect files move between runs.
+The tests show such things only with their speed at 0 (the island) or not at all (`effects.bb` is pictured on the
+blur, not the wobble). A test clock for the window host would close this gap; see `docs/reports/m5.md`.
+
 The side-by-side review page, [`reports/m2-side-by-side/index.html`](reports/m2-side-by-side/index.html), shows each of
 these scenes and the seven `samples/mak` programs as real Blitz3D 1.98 drew it next to Bolt per vertex and per pixel,
 with the differences found. It is made in two steps by `tools/SideBySide`:

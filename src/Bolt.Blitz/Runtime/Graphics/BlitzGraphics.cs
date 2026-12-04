@@ -157,6 +157,10 @@ public sealed partial class BlitzGraphics : IDisposable
         return host.FrameFor(canvas.Target);
     }
 
+    /// <summary>The host's open frame, for drawing that sets its own target and puts the frame's back (RenderCamera): aimed
+    /// at the display, whose pixels and version are not touched. Draw on it at once, as on <see cref="DrawInto"/>'s.</summary>
+    internal Frame OpenFrame() => host.FrameFor(Display.Target);
+
     internal bool IsDisplay(BlitzCanvas canvas) => ReferenceEquals(canvas.Surface, Display.Surface);
 
     /// <summary>The present rule: with <paramref name="force"/> (Flip) the display is shown now; otherwise only when it

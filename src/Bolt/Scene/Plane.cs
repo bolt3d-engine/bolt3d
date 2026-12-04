@@ -99,9 +99,11 @@ public sealed class Plane : Model
         // screen in every pass. In the plane's space that is a negative area over (x, z) unless the camera-to-plane
         // transform changes handedness (a mirrored plane, a reflected camera). Clockwise is front-facing in a
         // camera's own pass; a mirror's reflected pass flips culling (Camera.Mirrored, world.cpp setFlippedTris), so
-        // there the plane is back-facing and only a two-sided one shows, as on Blitz3D 1.98 (MirrorSmokeTests).
+        // there the plane is back-facing and only a two-sided one shows, as on Blitz3D 1.98 (MirrorSmokeTests). A camera
+        // marked by Entity.MirrorOf draws the mirror image of what its unmarked self would: counter-clockwise, and
+        // culled the other way round, so front-facing in its own pass and back-facing in a mirror's pass of it.
         var area = SignedArea(polygon[..count]);
-        var mirrored = t.M.Determinant() < 0 != collector.CameraTform.M.Determinant() < 0;
+        var mirrored = t.M.Determinant() < 0 != collector.CameraTform.M.Determinant() < 0 != collector.Camera.IsMirrored;
         if (mirrored ? area < 0 : area > 0) polygon[..count].Reverse();
 
         var combined = collector.Combined;
@@ -286,7 +288,7 @@ internal sealed class PlaneDrawSource : IDrawSource
     {
     }
 
-    public static void Combine(Plane plane, float alpha, CombinedBrush into) => Plain.Combine(plane.BrushState, alpha, into);
+    public static void Combine(Plane plane, float alpha, CombinedBrush into) => Plain.Combine(plane.BrushState, alpha, into, sways: false);
 
     public void Combine(in DrawItem item, CombinedBrush into) => Combine((Plane)item.Entity, item.Alpha, into);
 

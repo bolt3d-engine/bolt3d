@@ -45,7 +45,7 @@ public enum CubeFace
 /// same picture given to <see cref="SetPixels(CubeFace, ReadOnlySpan{Color})"/> top row first, is found again in a shader
 /// by looking up the world-space direction the camera saw it in.</para>
 /// <para>Shaders: bind cubes with the <c>cubeTextures</c> list of <see cref="Frame.Draw"/>; element i is read by
-/// <c>uniform samplerCube uCube{i}</c> (i from 0 to 7). Look a direction up with the functions of
+/// <c>uniform samplerCube uCube{i}</c> (i from 0 to 6). Look a direction up with the functions of
 /// <see cref="GlslLookup"/>, not with <c>texture()</c> directly: the faces are stored as render targets store their
 /// pictures (bottom row first), and the lookup flips the direction's Y to match, so the direction passed is the plain
 /// world-space one.</para>
@@ -62,8 +62,15 @@ public sealed class CubeTexture : GraphicsResource
         vec4 sampleCubeLod(samplerCube cube, vec3 direction, float lod) { return textureLod(cube, vec3(direction.x, -direction.y, direction.z), lod); }
         """;
 
-    /// <summary>Cube textures a draw can bind: uCube0..uCube7.</summary>
-    public const int MaxPerDraw = 8;
+    /// <summary>Cube textures a draw can bind: uCube0..uCube6. Seven, so that with the eight 2D textures and the
+    /// shadow atlas a draw stays within the 16 texture units every OpenGL 3.3 and ES 3.0 device has.</summary>
+    public const int MaxPerDraw = 7;
+
+    /// <summary>The texture unit of the first cube texture of a draw; cube i is on unit <c>FirstUnit + i</c>. A
+    /// sampler named <c>uCube7</c> starts on the last of them (with <c>uCube6</c>) and may be set to any of them. (The
+    /// mesh shader's programs with pieces have no <c>uCube7</c>: they choose among <c>uCube0..6</c> by an int, so that
+    /// with the shadow atlas they still declare at most 16 samplers.)</summary>
+    internal const int FirstUnit = 8;
 
     private readonly GpuHandle _handle;
     private bool _hasMipmaps, _mipmapsStale;

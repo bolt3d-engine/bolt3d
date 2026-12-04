@@ -119,7 +119,9 @@ internal sealed partial class GlDevice : IGpuDevice
     {
     }
 
-    private readonly record struct VaoKey(int VertexBuffer, int IndexBuffer, VertexLayout Layout, int ExtraVertexBuffer, VertexLayout? ExtraLayout);
+    // InstanceBuffer 0 and InstanceLayout null for a plain (not instanced) draw's vertex array.
+    private readonly record struct VaoKey(int VertexBuffer, int IndexBuffer, VertexLayout Layout, int ExtraVertexBuffer, VertexLayout? ExtraLayout,
+        int InstanceBuffer, VertexLayout? InstanceLayout);
 
     /// <summary>Per-context cache of objects that are not shared and of the fixed-function state.</summary>
     private sealed class ContextState
@@ -131,7 +133,7 @@ internal sealed partial class GlDevice : IGpuDevice
 
         public int ProgramId = -1;
         public int ActiveUnit = -1;
-        public readonly int[] TextureIds = Enumerable.Repeat(-1, CubeUnitBase + MaxCubeSlots).ToArray();   // per unit: 2D on 0..7, cube on 8..15
+        public readonly int[] TextureIds = Enumerable.Repeat(-1, TextureUnits).ToArray();   // per unit: 2D on 0..7, cube on 8..14, the shadow atlas on 15
         public uint BoundVao = uint.MaxValue;
 
         public int TargetId = -1;               // 0 = window, -1 = unknown
@@ -141,6 +143,8 @@ internal sealed partial class GlDevice : IGpuDevice
         public DepthMode? Depth;
         public CullMode? Cull;
         public bool? DepthMask;
+        public bool? ColorMask;
+        public PolygonOffset? Offset;
         public bool? ScissorOn;
         public (int X, int Y, int W, int H) ScissorBox = (-1, -1, -1, -1);
         public (int X, int Y, int W, int H) ViewportBox = (-1, -1, -1, -1);   // OpenGL (bottom-left) coordinates

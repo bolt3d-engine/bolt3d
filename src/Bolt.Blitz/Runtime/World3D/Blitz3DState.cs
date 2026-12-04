@@ -4,7 +4,7 @@ using Bolt.Scene;
 namespace Bolt.Blitz;
 
 /// <summary>The 3D state of one run (the globals of bbblitz3d.cpp): the world that Graphics3D opens, the 3D handle kinds
-/// (entities, surfaces, textures, brushes) in the run's <see cref="HandleTable"/>, the count TrisRendered reports and the
+/// (entities, surfaces, textures, brushes, camera effects) in the run's <see cref="HandleTable"/>, the count TrisRendered reports and the
 /// debug warnings already written. Get it with <see cref="Of"/>.
 ///
 /// Every 3D command resolves its arguments here, with the always-on checks and Blitz3D's debug-mode messages
@@ -60,7 +60,8 @@ internal sealed class Blitz3DState : IDisposable
     PickResult closedPick = new(Vector3.Zero, Vector3.Zero, 1, null, null, 65535);
 
     /// <summary>blitz3d_open, after Graphics3D opened the display: a new world with the run's 3D options (at most 8
-    /// lights in compatibility mode, else 32; per-pixel lighting when asked for).</summary>
+    /// lights in compatibility mode, else 32; per-pixel lighting when asked for). The world's warnings go to the debug
+    /// log as the commands' own do (<see cref="WarnOnce"/>: debug mode, once per key per run).</summary>
     internal void Open()
     {
         Close();
@@ -75,10 +76,11 @@ internal sealed class Blitz3DState : IDisposable
             MaxLights = options.Compatibility3D ? 8 : 32,
             Lighting = options.PixelLighting ? LightingMode.PerPixel : LightingMode.PerVertex,
         };
+        world.Warning += WarnOnce;
     }
 
-    /// <summary>blitz3d_close: clears the world (every entity, brush and texture), frees its GPU objects and forgets every
-    /// 3D handle. Nothing happens when no world is open.</summary>
+    /// <summary>blitz3d_close: frees every camera effect, clears the world (every entity, brush and texture), frees its GPU
+    /// objects and forgets every 3D handle. Nothing happens when no world is open.</summary>
     internal void Close()
     {
         if (world is not { } closing)
@@ -86,6 +88,7 @@ internal sealed class Blitz3DState : IDisposable
         closedPick = closing.LastPick with { Entity = null, Surface = null };
         try
         {
+            FreeAll<Effect>(e => e.Dispose());   // camera effects belong to the 3D mode, not to the world
             ClearWorld(entities: true, brushes: true, textures: true);
             closing.Dispose();
         }
@@ -102,7 +105,9 @@ internal sealed class Blitz3DState : IDisposable
     public void Dispose() => Close();
 
     /// <summary>ClearWorld: frees every entity, brush and texture as asked (bbClearWorld, which has no 3D-mode check: with
-    /// no world there is nothing to free). Their handles are forgotten; surfaces go with the entities.</summary>
+    /// no world there is nothing to free). Their handles are forgotten; surfaces go with the entities. Camera effects are
+    /// not entities: they stay, with their handles, but the cameras they were on are freed (a god-rays light freed here
+    /// leaves the rays without a light).</summary>
     internal void ClearWorld(bool entities, bool brushes, bool textures)
     {
         if (world is null)
@@ -122,14 +127,19 @@ internal sealed class Blitz3DState : IDisposable
         if (brushes)
             FreeAll<Bolt.Scene.Brush>(b => { if (!b.IsFreed) b.Free(); });
         if (textures)
-            FreeAll<WorldTexture>(t => t.Free());
+            FreeAll<WorldTexture>(t => t.Free(), keep: IsTheSceneTexture);   // the world's own: its handle stays
     }
 
-    void FreeAll<T>(Action<T> free) where T : class
+    /// <summary>Whether <paramref name="texture"/> is the world's own scene texture (what SceneTexture() returns), which
+    /// the program cannot free; a handle GetBrushTexture made of it is not.</summary>
+    internal bool IsTheSceneTexture(WorldTexture texture) =>
+        texture.IsSceneTexture && world is not null && ReferenceEquals(texture, world.SceneTexture);
+
+    void FreeAll<T>(Action<T> free, Func<T, bool>? keep = null) where T : class
     {
         foreach (var handle in handles.Order().ToList())
         {
-            if (!Handles.TryGet<T>(handle, out var item))
+            if (!Handles.TryGet<T>(handle, out var item) || keep?.Invoke(item) == true)
                 continue;
             Forget(handle);
             free(item);
@@ -177,6 +187,9 @@ internal sealed class Blitz3DState : IDisposable
 
     /// <summary>A new handle for a brush object.</summary>
     internal int Add(Bolt.Scene.Brush brush) => HandleOfObject(brush);
+
+    /// <summary>A new handle for a camera effect; the effect is disposed when the 3D mode closes.</summary>
+    internal int Add(Effect effect) => HandleOfObject(effect);
 
     /// <summary>Forgets a 3D handle (after FreeTexture, FreeBrush, or an entity freed): using it again raises the kind's
     /// "does not exist". The object itself is not freed here.</summary>
@@ -307,6 +320,26 @@ internal sealed class Blitz3DState : IDisposable
         Handles.TryGet<Bolt.Scene.Brush>(handle, out var brush) && !brush.IsFreed
             ? brush
             : throw new BlitzRuntimeException("Brush does not exist");
+
+    /// <summary>The camera effect of a handle, or "Camera effect does not exist" (also for a freed one; no 3D-mode check
+    /// first, as for entities).</summary>
+    internal Effect Effect(int handle) =>
+        Handles.TryGet<Effect>(handle, out var effect) && !effect.IsDisposed
+            ? effect
+            : throw new BlitzRuntimeException("Camera effect does not exist");
+
+    /// <summary>The camera effect of a handle as <typeparamref name="T"/>: "Camera effect does not exist" first, then
+    /// <paramref name="notKind"/> (for example "Camera effect is not a glow").</summary>
+    internal T Effect<T>(int handle, string notKind) where T : Effect =>
+        Effect(handle) as T ?? throw new BlitzRuntimeException(notKind);
+
+    /// <summary>Frees a camera effect (FreeEffect): it leaves every camera it is on, and its handle is forgotten.</summary>
+    internal void FreeEffect(int handle)
+    {
+        var effect = Effect(handle);
+        Forget(handle);
+        effect.Dispose();
+    }
 
     /// <summary>Three 0..255 colour channels as the 0..1 vector the world layer keeps (r*ctof, g*ctof, b*ctof).</summary>
     internal static Vector3 Rgb(float red, float green, float blue) =>

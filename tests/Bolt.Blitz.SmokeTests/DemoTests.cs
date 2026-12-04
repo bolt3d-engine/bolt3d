@@ -1,42 +1,100 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using Bolt.SmokeTests;
 using Xunit.Abstractions;
 
 namespace Bolt.Blitz.SmokeTests;
 
-/// <summary>The demo programs in samples/blitz, run as `bolt run` runs them (in their own folder), with a script that
-/// moves the mouse, holds a key, and presses Esc a few frames later.</summary>
+/// <summary>The demo programs in samples/blitz, run as `bolt run` runs them (in their own folder, in debug mode), with a
+/// script that moves the mouse, holds a key, and presses Esc a few frames later. None may write to the debug log (the
+/// engine warns there once when a command has no effect).</summary>
 [Collection(WindowCollection.Name)]
 public sealed class DemoTests(ITestOutputHelper log)
 {
-    const int Esc = 1, Space = 57, Right = 205;
+    const int Esc = 1, Space = 57, Right = 205, Key2 = 3;
 
     static string SamplesDir([CallerFilePath] string thisFile = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "samples", "blitz"));
 
-    (WindowHost Host, (int Width, int Height, Color[] Pixels) Shot) RunDemo(string file, int key)
+    static string BaselinesDir([CallerFilePath] string thisFile = "") =>
+        Path.Combine(Path.GetDirectoryName(thisFile)!, "DemoBaselines");
+
+    /// <summary>MilliSecs for the effect samples, in place of the host's clock: 16 ms for every frame presented so far.
+    /// A sample moves by MilliSecs, so the frame it draws just before the tenth present is the same picture whether or
+    /// not Graphics3D presented once more at the start (it does when the window takes long to open: the present rule of
+    /// a pump point). RenderWorld's own clock (the wobble's) still follows the host; the test does not show the wobble.</summary>
+    public static class TestClock
+    {
+        [BlitzCommand] public static int MilliSecs(BlitzRuntime runtime) => ((WindowHost)runtime.Host).Presents * 16;
+    }
+
+    (WindowHost Host, (int Width, int Height, Color[] Pixels) Shot) RunDemo(string file, int key, bool testClock = false)
     {
         var dir = SamplesDir();
         (int Width, int Height, Color[] Pixels)? shot = null;
         var watch = Stopwatch.StartNew();
-        var (host, output) = GraphicsRun.RunWith(File.ReadAllText(Path.Combine(dir, file)), o => o.WorkingDirectory = dir, h =>
+        var debugLog = new StringWriter { NewLine = "\n" };
+        var previous = Console.Error;
+        GraphicsRun.OnGpu(() => Console.SetError(debugLog));
+        WindowHost host;
+        string output;
+        try
         {
-            h.CountDrawCalls = true;
-            h.Script
-                .When(() => h.Presents >= 3, x => { x.InjectMouseMove(200, 150); x.InjectKey(key, true); })
-                .When(() => h.Presents >= 10, x =>
-                {
-                    shot = x.ReadDisplayForTests();
-                    x.InjectKey(key, false);
-                    x.InjectKey(Esc, true);
-                    x.InjectKey(Esc, false);
-                });
-        });
+            (host, output) = GraphicsRun.RunWith(File.ReadAllText(Path.Combine(dir, file)), o =>
+            {
+                o.WorkingDirectory = dir;
+                if (testClock)
+                    o.Commands.Add(typeof(TestClock));
+            }, h =>
+            {
+                h.CountDrawCalls = true;
+                h.Script
+                    .When(() => h.Presents >= 3, x => { x.InjectMouseMove(200, 150); x.InjectKey(key, true); })
+                    .When(() => h.Presents >= 10, x =>
+                    {
+                        shot = x.ReadDisplayForTests();
+                        x.InjectKey(key, false);
+                        x.InjectKey(Esc, true);
+                        x.InjectKey(Esc, false);
+                    });
+            });
+        }
+        finally
+        {
+            GraphicsRun.OnGpu(() => Console.SetError(previous));
+        }
         log.WriteLine($"{file}: {watch.ElapsedMilliseconds} ms, {host.Presents} presents, at most {host.MostDrawCallsInAPresent} draw calls a frame");
         Assert.Equal("", output);
+        Assert.Equal("", debugLog.ToString());
         Assert.True(host.EndedByEnd);
         Assert.Null(host.OpenWindowForTests);
         return (host, shot!.Value);
+    }
+
+    /// <summary>The Milestone 5 samples, one idea each. Every one moves by MilliSecs, here the <see cref="TestClock"/>, so
+    /// the picture at the tenth present is the same every run: compared with our own recorded picture
+    /// <c>DemoBaselines/&lt;sample&gt;.png</c> by
+    /// <see cref="PictureBaseline"/> (<c>BOLT_RECORD_BASELINES=1</c> records them again; look at every picture first).
+    /// The key held: none for most; effects.bb is given "2", which switches it from the glow to the blur.</summary>
+    public static TheoryData<string, int> EffectSamples() => new()
+    {
+        { "monitor", 0 }, { "mirror", 0 }, { "lake", 0 }, { "bumps", 0 }, { "shadows", 0 }, { "effects", Key2 },
+    };
+
+    [Theory]
+    [Trait("Category", "Gpu")]
+    [MemberData(nameof(EffectSamples))]
+    public void Effect_sample_draws_its_scene_as_recorded_and_Esc_ends_it(string name, int key)
+    {
+        var source = File.ReadAllLines(Path.Combine(SamplesDir(), name + ".bb"));
+        Assert.True(source.Length < 80, $"{name}.bb has {source.Length} lines");
+        Assert.Contains("Graphics3D 800,600,0,2", source.Select(l => l.Trim()));
+        Assert.Contains(source, l => l.Contains("MilliSecs()"));
+        var (_, shot) = RunDemo(name + ".bb", key, testClock: true);
+        Assert.Equal((800, 600), (shot.Width, shot.Height));
+        PictureBaseline.Check(name, shot.Pixels, shot.Width, shot.Height,
+            BaselinesDir(), Path.Combine(AppContext.BaseDirectory, "BaselineFailures"),
+            Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null);
     }
 
     [Fact]
