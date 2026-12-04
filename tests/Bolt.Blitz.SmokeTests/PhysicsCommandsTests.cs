@@ -143,6 +143,24 @@ public sealed class PhysicsCommandsTests
             Print EntityY(c)
             """));
 
+    /// <summary>A program that makes a body, keeps the world (<see cref="WorldProbe.ProbeKeepWorld"/>), then leaves the 3D
+    /// mode by <paramref name="path"/> (an empty path: the end of the run): the kept world's physics is disposed, which
+    /// <see cref="Bolt.Physics.PhysicsWorld.Find"/> shows as null.</summary>
+    [Theory]
+    [InlineData("Graphics3D 320,240,0,2")]
+    [InlineData("Graphics 320,240,0,2")]
+    [InlineData("EndGraphics")]
+    [InlineData("")]
+    public void The_physics_world_is_disposed_with_its_3D_world(string path)
+    {
+        WorldProbe.Kept = null;
+        var output = GraphicsRun.Run(Header + "c = CreateCube() : EntityBody c,1\nProbeKeepWorld\nPrint ProbePhysicsAlive()\n" + path,
+            null, typeof(WorldProbe)).Output;
+        Assert.Equal("1\n", output);   // alive before the path
+        Assert.NotNull(WorldProbe.Kept);
+        Assert.Null(Bolt.Physics.PhysicsWorld.Find(WorldProbe.Kept));
+    }
+
     /// <summary>Review Focus 3: one update takes at most 10 steps of 1/60 s, however long it is; a body falling from rest
     /// under gravity 20 goes at most 20 x (1 + 2 + ... + 10) / 60² in them.</summary>
     [Fact]
@@ -256,4 +274,18 @@ public sealed class PhysicsCommandsTests
         Assert.Equal("ENDED", with.Result);
         Assert.Subset(with.Loaded.ToHashSet(), LoadedAssembliesRunner.PhysicsAssemblies.ToHashSet());
     }
+}
+
+/// <summary>Commands that let a test hold the run's 3D world and look at its physics.</summary>
+public static class WorldProbe
+{
+    /// <summary>The world kept by the last <see cref="ProbeKeepWorld"/>.</summary>
+    internal static Bolt.Scene.World? Kept;
+
+    /// <summary>Keeps the run's current 3D world.</summary>
+    [BlitzCommand] public static void ProbeKeepWorld(BlitzRuntime runtime) => Kept = Blitz3DState.Of(runtime).World;
+
+    /// <summary>1 while the kept world still has its physics.</summary>
+    [BlitzCommand] public static int ProbePhysicsAlive(BlitzRuntime runtime) =>
+        Kept is not null && Bolt.Physics.PhysicsWorld.Find(Kept) is not null ? 1 : 0;
 }

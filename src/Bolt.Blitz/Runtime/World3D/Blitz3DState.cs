@@ -86,9 +86,17 @@ internal sealed class Blitz3DState : IDisposable
         closedPick = closing.LastPick with { Entity = null, Surface = null };
         try
         {
-            PhysicsCommands.Closing(Runtime, closing);   // touches the physics only if a physics command ran
-            ClearWorld(entities: true, brushes: true, textures: true);
-            closing.Dispose();
+            // First, so freeing the entities reaches no disposed physics; touches the physics only if a physics
+            // command ran. The world's own cleanup runs even if it throws.
+            try
+            {
+                PhysicsCommands.Closing(Runtime, closing);
+            }
+            finally
+            {
+                ClearWorld(entities: true, brushes: true, textures: true);
+                closing.Dispose();
+            }
         }
         finally
         {
