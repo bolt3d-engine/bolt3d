@@ -10,7 +10,7 @@ using Xunit.Runners;
 // Windows and Linux as well, where `dotnet test` stays the usual way.
 //
 //   dotnet build
-//   dotnet run --project tools/SmokeRunner -- Bolt.SmokeTests [text a test's name must contain]
+//   dotnet run --project tools/SmokeRunner -- Bolt.SmokeTests [text a test's name must contain; several: a|b]
 
 if (args.Length is < 1 or > 2)
 {
@@ -52,7 +52,10 @@ var gate = new object();
 
 using var runner = AssemblyRunner.WithoutAppDomain(assembly);
 if (wanted != null)
-    runner.TestCaseFilter = test => test.DisplayName.Contains(wanted, StringComparison.OrdinalIgnoreCase);
+{
+    string[] any = wanted.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    runner.TestCaseFilter = test => any.Any(text => test.DisplayName.Contains(text, StringComparison.OrdinalIgnoreCase));
+}
 runner.OnTestPassed = _ => Interlocked.Increment(ref passed);
 runner.OnTestSkipped = info =>
 {

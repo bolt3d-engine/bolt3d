@@ -185,6 +185,30 @@ public sealed class RenderingSmokeTests(GpuFixture fixture, ITestOutputHelper ou
         Near(Color.Magenta, f.ReadPixel(32, 32));
     });
 
+    /// <summary>With no window's context current (a window was just closed) resources are made in the device's own
+    /// context. A window must see them whole at once: Apple's driver shows another context a buffer's contents only
+    /// after the context that filled it was flushed.</summary>
+    [Fact] public void Geometry_made_while_no_window_is_current_draws_in_a_window_straight_away() => Gpu(() => {
+        new Window(64, 64, "Closed again", vsync: false).Dispose();   // leaves the device's own context current
+        using var shader = Shader.Create("""
+            #version 330 core
+            layout(location = 0) in vec2 aPosition;
+            layout(location = 1) in vec2 aUv;
+            void main() { gl_Position = vec4(aPosition + aUv * 0.0, 0.0, 1.0); }
+            """, """
+            #version 330 core
+            out vec4 fragColor;
+            void main() { fragColor = vec4(0.0, 1.0, 0.0, 1.0); }
+            """);
+        using var quad = Geometry.Create<PositionUv>(
+            new VertexLayout(new VertexElement("aPosition", VertexFormat.Float2), new VertexElement("aUv", VertexFormat.Float2)),
+            [new(new(-1, -1), new(0, 1)), new(new(1, -1), new(1, 1)), new(new(1, 1), new(1, 0)), new(new(-1, 1), new(0, 0))],
+            [0u, 1u, 2u, 0u, 2u, 3u]);
+        using var f = w.BeginFrame(Color.Black);
+        f.Draw(quad, shader, new RenderState(BlendMode.None));
+        Near(Color.Green, f.ReadPixel(32, 32));
+    });
+
     [Fact] public void Mipmapped_linear_texture_averages_when_minified() => Gpu(() => {
         using var checker = Texture.Create(2, 2, [Color.Black, Color.White, Color.White, Color.Black]);
         checker.GenerateMipmaps();

@@ -74,6 +74,7 @@ public sealed class Window : IDisposable
         ArgumentNullException.ThrowIfNull(title);
         CheckMacMainThread();
         var device = EnsureDevice();
+        device.ContextLeaving();   // the new window's context becomes current below
         _wayland = IsWayland();
 
         var options = WindowOptions.Default with
@@ -473,6 +474,7 @@ public sealed class Window : IDisposable
     private void MakeCurrent()
     {
         if (ReferenceEquals(s_current, this)) return;
+        s_device!.ContextLeaving();
         _window.MakeCurrent();
         s_current = this;
         s_device!.ContextChanged(_window);
@@ -519,6 +521,7 @@ public sealed class Window : IDisposable
             _disposed = true;
             _batcher.Dispose();
             s_device!.ContextClosed(_window);
+            s_device.ContextLeaving();
             _input.Dispose();
             _window.Dispose();
             MakeHiddenCurrent();

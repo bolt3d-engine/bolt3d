@@ -128,8 +128,8 @@ and serves the tests' graphics work (`GpuThread`, `GraphicsRun.OnGpu`) on its ma
 Linux as well (same results as `dotnet test`), where `dotnet test` stays the usual way. `dotnet test` on macOS still
 ends with every graphics test refused, with the sentence above.
 
-Results on `mac` (Apple graphics, scaled desktop): `Bolt.SmokeTests` 374 tests, 361 passed, 6 failed, 7 skipped;
-`Bolt.Blitz.SmokeTests` 761 tests, 734 passed, 3 failed, 24 skipped.
+Results on `mac` (Apple graphics, scaled desktop): `Bolt.SmokeTests` 375 tests, 363 passed, 5 failed, 7 skipped;
+`Bolt.Blitz.SmokeTests` 761 tests, 735 passed, 2 failed, 24 skipped. All seven failures are pictures.
 
 ### Fixed
 
@@ -138,6 +138,7 @@ Results on `mac` (Apple graphics, scaled desktop): `Bolt.SmokeTests` 374 tests, 
 | 12 tutorials, `DemoTests.Bounce_…`, `doublebuffering.bb` ("no text on the first line") | macOS has Courier New, so the default font was Courier New at a 13-pixel cell. That is 9 pixels per em, and its thin strokes nearly vanish in a rasteriser without Windows' hinting (6 lit pixels for "Program"). The same would show on a Windows without `coure.fon`. | `BlitzFont`: off Windows a stand-in comes before Courier New (on the Mac: Courier, 8 pixels wide, 131 lit pixels for the same word). `LoadFont "Courier New"` still gives Courier New. |
 | `TextTests.Underlines_are_drawn_where_blitz3d_draws_them`, `Loaded_fonts_are_within_a_pixel_a_character_of_blitz3d` | They load "courier", Windows' bitmap font, and compare with Blitz3D's numbers for it. On fedora they skipped because Arial is not there; the Mac has Arial but not the bitmap font. | The tests also require `coure.fon`, and skip without it. |
 | `World3DCollisionTests` s13, `World3DEntityTests.PointEntity_and_AlignToVector` | Last digits on ARM64 (0.0261125 recorded, 0.0261124 here; -18.435 against -18.4349). | Off Windows x64 every printed number gets the tolerance of the `~` values, as in the windowless projects. |
+| `RenderingSmokeTests.Multiple_textures_reach_a_custom_shader` (black instead of magenta), `MakProgramsTests` `createanim` (62 colours) | Engine fault, seen only with Apple's driver. After a window is closed the device's own hidden context is current, and buffers made then were drawn from in a window's context at once. OpenGL promises one context's changes to shared objects to another context only after the first was flushed; Apple's driver holds to that, so the window saw the new vertex buffers empty and drew nothing (found by pairing the test with each other test of its class: it failed after exactly the three that open and close a second window). | Engine: `GlDevice.ContextLeaving` flushes the current context before another is made current or it is destroyed (`Window`). New test `Geometry_made_while_no_window_is_current_draws_in_a_window_straight_away`. |
 | `RenderingSmokeTests.Minimised_window_discards_draws_and_keeps_running` | A minimised window keeps its size on macOS too. | `Window.MinimisedIsEmpty` is true on Windows only. |
 
 ### Left failing, with the reason
@@ -146,8 +147,6 @@ Results on `mac` (Apple graphics, scaled desktop): `Bolt.SmokeTests` 374 tests, 
 |---|---|---|
 | `layers-per-pixel`, `-per-vertex` (0.92 %), `sprites-view-modes` (0.68 %), `plane-checker-fog` (7.01 %), `mirror-sphere-floor` (3.97 %) | Looked at the pictures: the same scenes; the differences lie along texel and sprite edges and in the far band of the checker floors, where the texture is minified many times. | Apple's driver against the NVIDIA baselines, as on fedora (where the mirror floor happens to stay inside the tolerance). No fault. |
 | Blitz `texture_transforms` x2 (1.49 %) | The same test and nearly the same amount as on fedora (1.44 %). | Taken as the same; its pictures from the Mac were not fetched. |
-| `RenderingSmokeTests.Multiple_textures_reach_a_custom_shader` | Reads black, expects magenta | Not explained. The same shader, geometry and textures draw magenta when run alone or first; after the other tests of the class the draw gives black, drawn twice and with the textures swapped too, while `DrawTexture` of the same texture works in between. So something an earlier test leaves behind (in the engine's cached state or in Apple's driver) stops this draw. The diagnosis was cut short when the node went offline. Open. |
-| `MakProgramsTests` `createanim` | The picture has 62 colours; the test wants more than 64 | Not looked at. The limit is the test's own guess at "a real scene was drawn"; the other 19 samples pass. |
 | `RenderingSmokeTests.Target_fps_holds_the_mean_frame_time_within_ten_percent` (60, 120) | Failed in one of two runs | The Mac was running another project's jobs in that run. Alone, 120 frames a second holds 8.3 ms exactly and 60 has a few 25 ms frames. A loaded machine, not a fault. |
 
 Notes: macOS gives OpenGL 4.1 at most (Bolt asks for 3.3 core, which the
@@ -156,8 +155,14 @@ scanned.
 
 ## Windows after all of the above
 
-All five projects pass with `dotnet test` (1393 / 217 / 2378 / 371 / 780 passed; build with 0 warnings), and
-`Bolt.Blitz.SmokeTests` gives the same 780 through `tools/SmokeRunner`. In one full run, made while the machine was
-also running another project's jobs, `MakProgramsTests` `firepaint3d` failed once ("only 19511 pixels of the scene are
-lit", 65 presents in 7.7 s); the 21 sample tests then passed three times in a row. Taken as the loaded machine; worth
-a look if it shows again.
+All five projects pass with `dotnet test` (1393 / 217 / 2378 / 372 / 780 passed; build with 0 warnings), and
+`Bolt.Blitz.SmokeTests` gives the same 780 through `tools/SmokeRunner`.
+
+The machine was running other projects' jobs during these runs, and three tests that race a timer against the
+program failed in some of them and passed in others: `MakProgramsTests` `firepaint3d` (once), and
+`DisplayTests.WaitAtEnd_shows_the_end_and_waits_for_the_window_to_close` and
+`DisplayTests.RequestPause_pauses_a_program_running_in_a_window` (a helper thread sleeps 200 to 400 ms and then acts,
+which is too early when the program starts slowly). They fail the same way with this pass's last engine change
+switched off (1 of 6 runs of the class, against 3 of 8 with it on, all under the same load), and the final full run
+passed. A loaded machine, not a change in behaviour; the two display tests would be steadier waiting for the program
+instead of sleeping.

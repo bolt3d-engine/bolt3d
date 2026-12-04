@@ -42,7 +42,7 @@ make windows and `dotnet test` keeps that thread:
 
     dotnet build
     dotnet run --project tools/SmokeRunner -- Bolt.SmokeTests
-    dotnet run --project tools/SmokeRunner -- Bolt.Blitz.SmokeTests [text a test's name must contain]
+    dotnet run --project tools/SmokeRunner -- Bolt.Blitz.SmokeTests [text a test's name must contain; several: a|b]
 
 The runner works on Windows and Linux too. What still fails where is in `docs/reports/linux-macos-pass.md`.
 
