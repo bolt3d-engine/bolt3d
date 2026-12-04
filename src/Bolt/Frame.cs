@@ -652,12 +652,13 @@ public sealed class Frame : IDisposable
             MaterialBlend.Add => BlendMode.Additive,
             _ => BlendMode.None,
         };
-        // An unblended draw for a mirrored camera writes alpha 1: the reflection is composited by its alpha, and an
-        // opaque item covers whatever its vertex or material alpha. (Otherwise an unblended draw writes its alpha.)
+        // An unblended draw for a camera with OpaqueAlpha (a mirror's reflection pass) writes alpha 1: the reflection is
+        // composited by its alpha, and an opaque item covers whatever its vertex or material alpha. (Otherwise an
+        // unblended draw writes its alpha.)
         var classic = ClassicShader.ForCurrentDevice();
         var shader = classic.Prepare(material, world, camera, projection, scene, mesh.Animation,
             bones, morph, out var textures, out var cubes, out var shadowAtlas,
-            opaque: blendMode == BlendMode.None && camera.Mirrored, targetWidth: Width, targetHeight: Height);
+            opaque: blendMode == BlendMode.None && camera.OpaqueAlpha, targetWidth: Width, targetHeight: Height);
         if (shader == null) return;   // the program this draw needs does not compile on this device (reported once)
         var effects = material.Effects;
         var state = new RenderState(

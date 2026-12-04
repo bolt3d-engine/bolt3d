@@ -45,11 +45,15 @@ public sealed class Camera
     /// <summary>
     /// Whether the view is a mirror image (a camera reflected in a mirror, whose view matrix turns the handedness
     /// around): triangles that face the camera then appear counter-clockwise on screen, so the clockwise ones are
-    /// culled instead (Direct3D's flipped culling, gxScene <c>setFlippedTris</c>). Unblended draws for such a camera
-    /// also write alpha 1, so a reflection composited by its alpha shows opaque geometry as covering. False by
-    /// default.
+    /// culled instead (Direct3D's flipped culling, gxScene <c>setFlippedTris</c>). False by default.
     /// </summary>
     public bool Mirrored { get; set; }
+
+    /// <summary>
+    /// Whether unblended draws write alpha 1 instead of their own alpha, so a picture composited by its alpha (a
+    /// mirror's reflection) shows opaque geometry as covering whatever its vertex or material alpha. False by default.
+    /// </summary>
+    public bool OpaqueAlpha { get; set; }
 
     /// <summary>
     /// A world-space plane (x, y, z the normal, w the offset) beyond which nothing is drawn: only pixels whose world

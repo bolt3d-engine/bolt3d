@@ -30,6 +30,7 @@ public abstract partial class Entity
     BVector _localPos;
     BVector _localScale = new(1, 1, 1);
     BQuat _localRot = BQuat.Identity;
+    bool _mirrored;   // MirrorOf's mark (Entity.Placement.cs); replacing the scale clears it
 
     // entity.cpp caches both transforms and invalidates them on change; the values are the same as recomputing.
     int _invalid = InvalidLocal | InvalidWorld;
@@ -144,8 +145,9 @@ public abstract partial class Entity
 
     /// <summary>Moves this entity under <paramref name="parent"/> (null: to the root), as Blitz3D's
     /// <c>EntityParent</c>. With <paramref name="keepGlobal"/> the world transform is kept (entity.cpp
-    /// <c>setWorldTform</c>: scale becomes axis lengths, so a reflection is lost); otherwise the local one, and the
-    /// motion is reset as <c>bbEntityParent</c> does (<see cref="Velocity"/> is measured from the new place).</summary>
+    /// <c>setWorldTform</c>: scale becomes axis lengths, so a reflection is lost, and <see cref="IsMirrored"/> with
+    /// it); otherwise the local one, and the motion is reset as <c>bbEntityParent</c> does (<see cref="Velocity"/> is
+    /// measured from the new place).</summary>
     /// <exception cref="ArgumentException"><paramref name="parent"/> is this entity, one of its descendants, or an
     /// entity of another world.</exception>
     public void SetParent(Entity? parent, bool keepGlobal = true)
@@ -382,7 +384,7 @@ public abstract partial class Entity
     }
 
     /// <summary>Blitz3D's <c>ScaleEntity</c>. Globally, the local scale becomes the given scale divided axis by
-    /// axis by the parent's world scale (entity.cpp <c>setWorldScale</c>).</summary>
+    /// axis by the parent's world scale (entity.cpp <c>setWorldScale</c>). Clears <see cref="IsMirrored"/>.</summary>
     public void SetScale(float x, float y, float z, bool global = false)
     {
         ThrowIfFreed();
@@ -778,6 +780,7 @@ public abstract partial class Entity
     internal void SetLocalScale(BVector v)
     {
         _localScale = v;
+        _mirrored = false;
         InvalidateLocal();
     }
 
@@ -792,6 +795,7 @@ public abstract partial class Entity
         _localPos = t.V;
         _localScale = new BVector(t.M.I.Length(), t.M.J.Length(), t.M.K.Length());
         _localRot = BQuat.FromMatrix(t.M);
+        _mirrored = false;   // the scale is the axis lengths: a reflection is lost
         InvalidateLocal();
     }
 

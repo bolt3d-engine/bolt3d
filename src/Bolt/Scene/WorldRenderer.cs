@@ -230,6 +230,8 @@ internal sealed partial class WorldRenderer
     bool PrepareCamera(CameraPass pass)
     {
         var cam = pass.Camera;
+        // a camera placed at a mirror image (Entity.MirrorOf) culls the other way round
+        _camera.Mirrored = cam.IsMirrored;
         if (!Matrix4x4.Invert(pass.Transform, out var view) || !IsFinite(view)) return false;
         _camera.View = view;
         // CameraProjMode: values other than 2 project as perspective (None never reaches the list)
