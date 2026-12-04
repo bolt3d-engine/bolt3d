@@ -451,7 +451,7 @@ Real Blitz3D has none of these; a program's own function of the same name replac
 | `PhysicsRate updates_per_second#` | How long one `UpdateWorld` is. Default 60. |
 | `PushEntity entity, x#, y#, z# [, px#, py#, pz#]` | An impulse, once. Optional world point where it hits. |
 | `ForceEntity entity, x#, y#, z# [, px#, py#, pz#]` | A force for the next update only; call every frame while it acts. |
-| `TwistEntity entity, x#, y#, z#` | A turning impulse about the world axis x, y, z. |
+| `TwistEntity entity, x#, y#, z#` | A turning impulse; x, y, z turn the body as pitch, yaw and roll in `EntitySpin` do. |
 | `EntityVelocity entity, x#, y#, z#` | Sets the velocity, units per second. |
 | `EntityVelocityX( entity )` | Reads it (x). |
 | `EntityVelocityY( entity )` | Reads it (y). |
@@ -462,6 +462,46 @@ Real Blitz3D has none of these; a program's own function of the same name replac
 | `EntityAsleep( entity )` | True when the body is at rest and not being simulated. |
 | `WakeEntity entity` | Wakes it. |
 | `CollisionForce#( entity, index )` | How hard collision `index` hit. |
+
+- **Gravity.** There is none until `WorldGravity`: bodies made before it float. A rule of thumb for a game that feels
+  right is about 5 times the height of your player, downwards (a player 2 units tall: `WorldGravity 0,-10,0`).
+- **Time.** `UpdateWorld` steps physics by 1/60 s for each unit of its time argument (`UpdateWorld 2` is 1/30 s);
+  `PhysicsRate` changes how many units make a second. One `UpdateWorld` takes at most 10 steps of 1/60 s, so a huge
+  time argument cannot hang the program: it simply simulates less time. A force from `ForceEntity` acts for the time
+  actually simulated, as gravity does.
+- **What the existing commands do to an entity with a body.** `EntityX`, `EntityPitch` and the rest read where the body
+  is after `UpdateWorld`.
+  - `PositionEntity`, `RotateEntity`, `MoveEntity`, `TurnEntity`, `TranslateEntity` and `PointEntity` on an entity with
+    a dynamic body (mass above 0) teleport the body there at the next `UpdateWorld`; it keeps its velocity.
+  - The same commands on a static body (mass 0) move it, and physics takes its velocity from the move: a platform moved
+    a little every frame carries and pushes what stands on it. A static moved faster than 100000 units per second, or
+    to a place that is not a number, is repositioned without pushing anything.
+  - `ScaleEntity` resizes the body at the next `UpdateWorld`.
+  - `HideEntity` (on the entity or a parent) takes the body out of the simulation, and so does scaling it to 0 on an
+    axis or giving it a position or rotation that is not a number; `ShowEntity` (or a size, or a real position, again)
+    brings it back, at rest where the entity is.
+  - `FreeEntity` removes the body. `CopyEntity` does not copy it: the copy has no body.
+  - `EntityBody` is refused ("EntityBody: a parent of this entity already has a body") on an entity under a parent that
+    has a dynamic body. A child with a static body under a dynamic one (its body made first, or parented afterwards)
+    moves with its parent and never collides with it, nor with any other body of its parents or children.
+- **Blitz collisions and physics.** An entity with a dynamic body is never a source in `Collisions`, but it can be a
+  destination: a classic Blitz character (moved by the program, with `EntityType` and `Collisions`) is stopped by a
+  physics crate and does not push it. To push things, the character needs a body of its own.
+- **Collision reports.** After `UpdateWorld` the contacts of bodies are in the entities' collision lists:
+  `CountCollisions`, `CollisionEntity`, `EntityCollided`, `CollisionX/Y/Z` and `CollisionNX/NY/NZ` work as for Blitz
+  collisions. `CollisionTime`, `CollisionSurface` and `CollisionTriangle` give 0 for a physics contact.
+  `CollisionForce` is how hard the contact pushed, as a force (a crate of mass 10 resting under gravity 20 gives about
+  200); it is 0 for a Blitz collision. The contacts are those of the last physics step of the update: one record per
+  touching pair, on both entities, every update while they touch. A sleeping body reports nothing.
+- **`EntityBody` again** replaces the body (that is how a program changes mass or shape). The new body keeps the
+  friction and bounce of the old one, and its velocity and spin when both are dynamic.
+- **`EntityBounce`.** A bounce of b sends a body off at about b times the speed it arrived with (slightly less under
+  gravity). An arrival slower than 1 unit per second (gravity / 9.81 when gravity is stronger than 9.81) does not
+  bounce, so that things come to rest. Where two bodies touch, the larger bounce of the two is used.
+- **`TwistEntity`** turns the same way round as `EntitySpin`: `TwistEntity e,0,1,0` raises the yaw.
+- **The point of `PushEntity` and `ForceEntity`** must be given whole: all of px, py, pz, or none ("give all of px,
+  py, pz or none"). A point that is not a number in all three counts as no point given.
+- **Shapes** 2 (polygons) and 5 (hull) of `EntityBody` are not implemented yet: they are a runtime error.
 
 ## Sound
 

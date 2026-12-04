@@ -94,8 +94,10 @@ public sealed class PhysicsWorld : IDisposable
     /// 0 is static and moves only where the program puts it. After every <see cref="World.Update"/> the entity of a
     /// dynamic body is moved to its body's pose. What the program does to the entity between updates is taken at the
     /// start of the next one: moving or turning it teleports a dynamic body (velocity kept) and moves a static one with
-    /// the velocity of the move, scaling it rebuilds the shape (mass and velocity kept), and hiding it (or an ancestor)
-    /// takes the body out until it is shown again, at rest where the entity is.
+    /// the velocity of the move (or, faster than 100000 units per second, puts it there without pushing), scaling it
+    /// rebuilds the shape (mass and velocity kept), and hiding it (or an ancestor), scaling it to no size or giving it a
+    /// transform that is not finite takes the body out until that is undone, when it returns at rest where the entity
+    /// is. Bodies whose entities are ancestor and descendant never collide with each other.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="mass"/> is negative or not finite.</exception>
     /// <exception cref="ArgumentException"><paramref name="entity"/> belongs to another world.</exception>
@@ -197,7 +199,8 @@ public sealed class PhysicsWorld : IDisposable
     }
 
     /// <summary>Whether a dynamic body has fallen asleep (Bepu's sleeping: it rests and costs no step time until
-    /// something touches it). False for a static body and one out of the simulation (hidden).</summary>
+    /// something touches it). False for a static body and one out of the simulation (hidden, without size, or
+    /// with a transform that is not finite).</summary>
     internal bool IsAsleep(EntityBody body) => Reference(body) is { Awake: false };
 
     /// <summary>The Bepu body of a dynamic body that is in the simulation; null for a static body (even a moved one,

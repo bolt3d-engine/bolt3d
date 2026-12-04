@@ -80,7 +80,8 @@ public sealed class EntityBody
     /// the next update means the program moved, turned or scaled the entity.</summary>
     internal Matrix4x4 Seen { get; set; }
 
-    /// <summary>Out of the simulation while the entity or an ancestor is hidden: no Bepu body or static exists.</summary>
+    /// <summary>Out of the simulation while the entity or an ancestor is hidden, while the entity has no size (scaled
+    /// to 0 on an axis), or while its world transform is not finite: no Bepu body or static exists.</summary>
     internal bool Out { get; set; }
 
     /// <summary>A static body that has moved at least once: it is a Bepu kinematic body (<see cref="Body"/>), not a
@@ -138,8 +139,8 @@ public sealed class EntityBody
     }
 
     /// <summary>The linear velocity of the centre of mass, in units per second. Setting it wakes the body. Zero for a
-    /// static body and for one out of the simulation (hidden or without size), where setting it does nothing lasting:
-    /// a body shown again starts at rest.</summary>
+    /// static body and for one out of the simulation (hidden, without size, or with a transform that is not finite),
+    /// where setting it does nothing lasting: a body that returns starts at rest.</summary>
     /// <exception cref="InvalidOperationException">Set on a static body.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Set to a value that is not finite.</exception>
     public Vector3 Velocity
