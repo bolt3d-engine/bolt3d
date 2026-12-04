@@ -177,6 +177,49 @@ public sealed partial class ExtensionCommandTests
         Assert.Equal("command called", e.Message);
     }
 
+    /// <summary>The ways a program declares a name of its own, each a program that uses the name (<c>{0}</c> as declared,
+    /// <c>{1}</c> in lower case, <c>{2}</c> in upper case) and what it prints.</summary>
+    public static TheoryData<string, string, string> OwnDeclarations() => new()
+    {
+        { "Function", "Print {1}(2)\nEnd\nFunction {0}(a)\n\tReturn a * 3\nEnd Function", "6\n" },
+        { "Dim array", "Dim {0}(3)\n{2}(2) = 7\nPrint {1}(2)", "7\n" },
+        { "Type", "Type {0}\n\tField x\nEnd Type\nt.{1} = New {2}\nt\\x = 5\nFor u.{2} = Each {1}\n\tPrint u\\x\nNext", "5\n" },
+        { "Field", "Type T\n\tField {0}\nEnd Type\nt.T = New T\nt\\{1} = 4\nPrint t\\{2}", "4\n" },
+        { "Const", "Const {0} = 9\nPrint {1} + {2}", "18\n" },
+        { "Global", "Global {0} = 8\nPrint {1}\nf()\nEnd\nFunction f()\n\tPrint {2} + 1\nEnd Function", "8\n9\n" },
+        { "Local", "Print f()\nEnd\nFunction f()\n\tLocal {0} = 3\n\tReturn {1} * 2\nEnd Function", "6\n" },
+        { "type-tagged variable", "{0}% = 1\n{1}% = {2}% + 1\nPrint {1}%", "2\n" },
+        { "parameter", "Print f(4)\nEnd\nFunction f({0})\n\tReturn {1} + 1\nEnd Function", "5\n" },
+        { "label", "Gosub {1}\nPrint \"back\"\nEnd\n.{0}\nPrint \"label\"\nReturn", "label\nback\n" },
+    };
+
+    /// <summary>A name in mixed letter case: upper and lower in turn.</summary>
+    static string Mixed(string name) =>
+        string.Concat(name.Select((c, i) => i % 2 == 0 ? char.ToUpperInvariant(c) : char.ToLowerInvariant(c)));
+
+    [Theory]
+    [MemberData(nameof(OwnDeclarations))]
+    public void Every_extension_name_declared_by_the_program_is_the_program_s_own(string kind, string template, string output)
+    {
+        var names = ExtensionNames();
+        Assert.Equal(53, names.Count);
+        var wrong = new List<string>();
+        foreach (var name in names)
+        {
+            var source = string.Format(template, Mixed(name), name.ToLowerInvariant(), name.ToUpperInvariant());
+            try
+            {
+                var printed = BlitzRun.Output(source);
+                if (printed != output) wrong.Add($"{name}: printed {printed.Replace("\n", "|")}");
+            }
+            catch (Exception e)
+            {
+                wrong.Add($"{name}: {e.GetType().Name}: {e.Message}");
+            }
+        }
+        Assert.True(wrong.Count == 0, $"{kind}: " + string.Join(Environment.NewLine, wrong));
+    }
+
     /// <summary>The same with Blitz3D command names: how Bolt resolved them before extension commands existed.</summary>
     const string OwnBlitz3DNames = """
         Type Print
