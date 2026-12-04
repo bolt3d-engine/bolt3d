@@ -46,7 +46,7 @@ internal sealed partial class ClassicShader
     public const string CubeLayerLimitKey = "CubeLayerLimit";
 
     private static readonly string CubeLayerLimitText =
-        $"A surface can show at most {CubeTexture.MaxPerDraw} cube-map layers: the cube map in the eighth texture layer in use is not drawn";
+        $"A surface can show at most {CubeTexture.MaxPerDraw} cube-map layers: the eighth is not drawn";
 
     /// <summary>
     /// The pieces the engine draws with: one line per feature, each naming the piece its own file declares. For each
@@ -232,7 +232,7 @@ internal sealed partial class ClassicShader
         }
     }
 
-    /// <summary>A 1x1 white cube for the cube units no layer uses (the cube programs declare all seven).</summary>
+    /// <summary>A 1x1 white cube for the cube units no layer uses (the cube programs read all seven).</summary>
     private CubeTexture WhiteCube()
     {
         if (_whiteCube != null) return _whiteCube;
@@ -254,9 +254,10 @@ internal sealed partial class ClassicShader
     /// <paramref name="world"/>; a singular world matrix (a zero scale on some axis) has no inverse, and the world matrix
     /// itself is used instead. <paramref name="textures"/> gets the textures of the layers in use, in order, to be bound
     /// to units 0, 1, ... for the draw; <paramref name="cubes"/> the cube textures for <c>uCube0..6</c>, empty unless a
-    /// layer in use is a cube (then the material is drawn with a cube program, and every slot is filled). A cube layer
-    /// in the eighth place in use has no sampler: it is left out, and the scene's <see cref="SceneSettings.Warning"/>
-    /// is raised with <see cref="CubeLayerLimitKey"/>. <paramref name="shadowAtlas"/> is the texture a piece gave for
+    /// layer in use is a cube (then the material is drawn with a cube program, and every slot is filled). There are
+    /// seven cube units for the eight layers: a cube in the eighth place in use borrows the unit of a place whose
+    /// layer is not a cube (<c>uCube7</c> is pointed at it), and when all eight layers are cubes the eighth is left
+    /// out and the scene's <see cref="SceneSettings.Warning"/> is raised with <see cref="CubeLayerLimitKey"/>. <paramref name="shadowAtlas"/> is the texture a piece gave for
     /// <c>uShadowAtlas</c>, or null. The pieces that are on for the draw (<see cref="ShaderPiece.IsOn"/>, asked with
     /// the draw's <see cref="DrawContext"/>: <paramref name="instanced"/> and the size of the target drawn into are
     /// for them) choose the program with the engine's own features and send after the engine has.
@@ -736,15 +737,14 @@ internal sealed partial class ClassicShader
         var layers = new System.Text.StringBuilder();
         for (int k = 0; k < Material.MaxLayers; k++)
         {
-            // There are CubeTexture.MaxPerDraw cube samplers: the eighth layer in use is never a cube (Program.SetLayers).
-            bool cubeSampler = cube && k < CubeTexture.MaxPerDraw;
             samplers.Append($"uniform sampler2D uTexture{k};\n");
-            if (cubeSampler) samplers.Append($"uniform samplerCube uCube{k};\n");
+            if (cube) samplers.Append($"uniform samplerCube uCube{k};\n");
             // Layer k reads uTexture{k} or, when it is a cube (cube programs only), uCube{k}: samplers by constant index.
+            // uCube0..6 read the seven cube units in order; uCube7 reads whichever of them Program.SetLayers points it at.
             string coord = $"layerCoord(uLayerInfo[{k}], uLayerMatrix[{k}], uLayerOffset[{k}])";
             if (hooked) coord = $"hookLayerCoord({k}, {coord})";
             string texel = $"texture(uTexture{k}, {coord})";
-            if (cubeSampler) texel = $"uLayerInfo[{k}].w > 1.5 ? sampleCube(uCube{k}, cubeDirection(uLayerInfo[{k}].w)) : {texel}";
+            if (cube) texel = $"uLayerInfo[{k}].w > 1.5 ? sampleCube(uCube{k}, cubeDirection(uLayerInfo[{k}].w)) : {texel}";
             string applied = $"applyLayer(current, {texel}, uLayerInfo[{k}])";
             if (hooked) applied = $"mix(current, {applied}, hookLayerStrength({k}))";
             layers.Append($"    if (uLayerCount > {k}) current = {applied};\n");
@@ -842,10 +842,12 @@ internal sealed partial class ClassicShader
             SendIfChanged("uBones", packed, _bones);
         }
         private int? _lightCount, _layerCount;
+        private int _cube7Unit = LastCubeUnit;   // what uCube7 reads; the device sets this at link
         private readonly Vector4[] _layerInfo = new Vector4[Material.MaxLayers], _layerMatrix = new Vector4[Material.MaxLayers],
             _layerOffset = new Vector4[Material.MaxLayers];
         private readonly Texture[] _textures = new Texture[Material.MaxLayers];
         private readonly CubeTexture[] _cubes = new CubeTexture[CubeTexture.MaxPerDraw];
+        private const int LastCubeUnit = CubeTexture.FirstUnit + CubeTexture.MaxPerDraw - 1;
         private readonly Vector4[] _pos = new Vector4[MaxLights], _dir = new Vector4[MaxLights], _color = new Vector4[MaxLights];
         private readonly Vector2[] _cone = new Vector2[MaxLights];
 
@@ -892,13 +894,16 @@ internal sealed partial class ClassicShader
         /// A cube layer at place k of the packed order gets <paramref name="filler"/> as its texture and its cube as
         /// <paramref name="cubes"/>[k]; the other cube slots get <paramref name="cubeFiller"/>. Without a cube filler
         /// (a program without cube samplers) <paramref name="cubes"/> is empty. There are
-        /// <see cref="CubeTexture.MaxPerDraw"/> cube samplers, one fewer than layers: a cube layer that would take the
-        /// eighth place is left out (as if its blend were None) and <paramref name="cubeLeftOut"/> is true.
+        /// <see cref="CubeTexture.MaxPerDraw"/> cube units, one fewer than layers: a cube layer in the eighth place
+        /// takes the slot of a place whose layer is not a cube, and the sampler <c>uCube7</c> is set to that slot's
+        /// unit (otherwise to the last cube unit, which it shares with <c>uCube6</c>). When the seven places before it
+        /// are cubes too, the eighth is left out (as if its blend were None) and <paramref name="cubeLeftOut"/> is true.
         /// </summary>
         public ReadOnlySpan<Texture> SetLayers(Material material, Texture filler, CubeTexture? cubeFiller,
             out ReadOnlySpan<CubeTexture> cubes, out bool cubeLeftOut)
         {
             cubeLeftOut = false;
+            int cube7Unit = LastCubeUnit;
             if (cubeFiller != null) Array.Fill(_cubes, cubeFiller);
             Span<Vector4> info = stackalloc Vector4[Material.MaxLayers], matrix = stackalloc Vector4[Material.MaxLayers],
                 offset = stackalloc Vector4[Material.MaxLayers];
@@ -906,10 +911,16 @@ internal sealed partial class ClassicShader
             foreach (var layer in material.Layers)
             {
                 if (layer == null || layer.Blend == LayerBlend.None) continue;
+                int cubeSlot = count;
                 if (layer.Cube != null && count >= CubeTexture.MaxPerDraw)
                 {
-                    cubeLeftOut = true;
-                    continue;
+                    cubeSlot = Array.FindIndex(_cubes, c => ReferenceEquals(c, cubeFiller));   // a place without a cube
+                    if (cubeSlot < 0)
+                    {
+                        cubeLeftOut = true;
+                        continue;
+                    }
+                    cube7Unit = CubeTexture.FirstUnit + cubeSlot;
                 }
                 float r = -layer.RotationDegrees * (MathF.PI / 180), c = MathF.Cos(r), s = MathF.Sin(r);
                 float sx = 1 / layer.Scale.X, sy = 1 / layer.Scale.Y;
@@ -922,7 +933,7 @@ internal sealed partial class ClassicShader
                 {
                     offset[count] = default;
                     _textures[count] = filler;
-                    _cubes[count] = cube;
+                    _cubes[cubeSlot] = cube;
                 }
                 else
                 {
@@ -945,6 +956,11 @@ internal sealed partial class ClassicShader
             // The program declares a sampler on every unit, so units above the layers in use get the 1x1 white filler
             // rather than whatever was bound last (which could be the very texture being drawn into).
             for (int i = count; i < _textures.Length; i++) _textures[i] = filler;
+            if (cubeFiller != null && _cube7Unit != cube7Unit)
+            {
+                Shader.Set("uCube7", cube7Unit);
+                _cube7Unit = cube7Unit;
+            }
             cubes = cubeFiller != null ? _cubes : default;
             return _textures;
         }

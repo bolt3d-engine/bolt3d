@@ -347,32 +347,84 @@ public class ShaderFeaturesTests
         Assert.Contains("7 cube", warning.Text);
 
         var fragment = fake.ShaderSources[call.Shader.Id].Fragment;
-        Assert.Contains("uniform samplerCube uCube6;", fragment);
-        Assert.DoesNotContain("uCube7", fragment);
+        Assert.Contains("uniform samplerCube uCube7;", fragment);   // declared as ever; with eight cubes no unit is left for it
+        Assert.False(fake.Uniforms.ContainsKey((call.Shader.Id, "uCube7")));
     }
 
     [Fact]
-    public void Seven_cube_layers_draw_without_a_warning_and_a_cube_in_the_eighth_place_in_use_is_left_out()
+    public void A_cube_in_the_eighth_place_borrows_the_cube_unit_of_a_place_without_a_cube()
     {
         using var scope = new DeviceScope(out var fake);
         fake.UniformArrayLengths["uLayerInfo"] = 8;
         using var tf = new TestFrame(fake);
         using var mesh = Bolt.Mesh.Create(Three, Triangle);
         using var cube = CubeTexture.Create(2);
+        using var other = CubeTexture.Create(2);
         using var texture = Texture.Create(1, 1);
         var scene = new SceneSettings();
         int warnings = 0;
         scene.Warning += (_, _) => warnings++;
 
-        var seven = WithCubes(cube, 7, texture);   // a 2D layer, then seven cubes: the cubes take places 1..7
-        seven.Layers[0] = null;                    // without the 2D layer they take places 0..6
+        // Seven cubes in places 0..6: uCube7 stays on the last cube unit, where the device put it. Nothing is sent.
+        var seven = WithCubes(cube, 7, texture);
+        seven.Layers[0] = null;
         Draw(tf, mesh, seven, scene);
-        Assert.Equal(0, warnings);
-        Assert.Equal([7f], fake.Uniforms[(fake.DrawCalls[^1].Shader.Id, "uLayerCount")]);
+        int shader = fake.DrawCalls[^1].Shader.Id;
+        Assert.Equal([7f], fake.Uniforms[(shader, "uLayerCount")]);
+        Assert.False(fake.Uniforms.ContainsKey((shader, "uCube7")));
 
-        Draw(tf, mesh, WithCubes(cube, 1, texture), scene);   // seven 2D layers and a cube in the eighth place: no sampler for it
-        Assert.Equal(1, warnings);
-        Assert.Equal([7f], fake.Uniforms[(fake.DrawCalls[^1].Shader.Id, "uLayerCount")]);
+        // Seven 2D layers and a cube in the eighth place: it takes slot 0 (place 0 has no cube), and uCube7 reads unit 8.
+        var last = WithCubes(other, 1, texture);
+        Draw(tf, mesh, last, scene);
+        var call = fake.DrawCalls[^1];
+        Assert.Equal(shader, call.Shader.Id);
+        Assert.Equal([8f], fake.Uniforms[(shader, "uLayerCount")]);
+        Assert.Equal(7, call.CubeTextureCount);
+        Assert.Equal(other.Handle, call.CubeTextures[0]);
+        for (int i = 1; i < 7; i++) Assert.NotEqual(other.Handle, call.CubeTextures[i]);   // the white filler
+        Assert.Equal([8f], fake.Uniforms[(shader, "uCube7")]);
+        Assert.Contains($"SetUniform {shader} uCube7 Int1 [8]", fake.Calls);
+        Assert.Equal(2f, fake.Uniforms[(shader, "uLayerInfo")][7 * 4 + 3]);   // layer 7 is a cube (reflection)
+        Assert.NotEqual(texture.Handle, call.Textures[7]);                          // its 2D unit holds the filler
+
+        // Cubes in places 0, 1, 2 and 7: the eighth takes the first place without a cube, slot 3 (unit 11).
+        var mixed = WithCubes(other, 1, texture);
+        for (int k = 0; k < 3; k++) mixed.Layers[k] = new TextureLayer { Cube = cube };
+        fake.Calls.Clear();
+        Draw(tf, mesh, mixed, scene);
+        call = fake.DrawCalls[^1];
+        for (int i = 0; i < 3; i++) Assert.Equal(cube.Handle, call.CubeTextures[i]);
+        Assert.Equal(other.Handle, call.CubeTextures[3]);
+        Assert.Equal([11f], fake.Uniforms[(shader, "uCube7")]);
+        fake.Calls.Clear();
+        Draw(tf, mesh, mixed, scene);
+        Assert.DoesNotContain(fake.Calls, c => c.Contains("uCube7"));   // unchanged: not sent again
+
+        // Back to a material that does not need it: uCube7 goes back to the last cube unit.
+        Draw(tf, mesh, seven, scene);
+        Assert.Equal([14f], fake.Uniforms[(shader, "uCube7")]);
+        Assert.Equal(0, warnings);
+    }
+
+    [Fact]
+    public void Depth_only_and_polygon_offset_reach_the_draws_state_and_the_defaults_change_nothing()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake);
+        using var mesh = Bolt.Mesh.Create(Three, Triangle);
+        Draw(tf, mesh, new Material());
+        var plain = fake.DrawCalls[^1];
+        Assert.Equal(new RenderState(BlendMode.None, DepthMode.TestAndWrite, CullMode.Back), plain.State);
+        Assert.True(plain.State.ColorWrite);
+        Assert.Equal(default, plain.State.Offset);
+
+        int shaders = ShadersCreated(fake);
+        tf.Frame.DrawMesh(mesh, new Material(), Matrix4x4.Identity, new Camera(), new SceneSettings(),
+            colorWrite: false, offset: new PolygonOffset(2, 4));
+        var depthOnly = fake.DrawCalls[^1];
+        Assert.Equal(plain.State with { ColorWrite = false, Offset = new PolygonOffset(2, 4) }, depthOnly.State);
+        Assert.Equal(plain.Shader, depthOnly.Shader);            // the same program: masked pixels are still discarded
+        Assert.Equal(shaders, ShadersCreated(fake));
     }
 
     [Fact]

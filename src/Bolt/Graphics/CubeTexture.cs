@@ -66,6 +66,10 @@ public sealed class CubeTexture : GraphicsResource
     /// shadow atlas a draw stays within the 16 texture units every OpenGL 3.3 and ES 3.0 device has.</summary>
     public const int MaxPerDraw = 7;
 
+    /// <summary>The texture unit of the first cube texture of a draw; cube i is on unit <c>FirstUnit + i</c>. A
+    /// sampler named <c>uCube7</c> starts on the last of them (with <c>uCube6</c>) and may be set to any of them.</summary>
+    internal const int FirstUnit = 8;
+
     private readonly GpuHandle _handle;
     private bool _hasMipmaps, _mipmapsStale;
 

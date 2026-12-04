@@ -167,6 +167,72 @@ public sealed class ShaderFeaturesSmokeTests(GpuFixture fixture)
     });
 
     [Fact]
+    public void A_cube_in_the_eighth_layer_is_drawn_through_a_borrowed_cube_unit() => Gpu(() =>
+    {
+        using var quad = Quad();
+        using var white = Texture.Create(1, 1, [Color.White]);
+        using var green = CubeTexture.Create(1);
+        using var red = CubeTexture.Create(1);
+        for (int face = 0; face < 6; face++)
+        {
+            green.SetPixels((CubeFace)face, [new Color(0, 255, 0)]);
+            red.SetPixels((CubeFace)face, [new Color(255, 0, 0)]);
+        }
+        var scene = new SceneSettings();
+        int warnings = 0;
+        scene.Warning += (_, _) => warnings++;
+
+        // Seven white 2D layers, then a cube: the eighth layer multiplies by the cube's colour.
+        var material = new Material { Effects = MaterialEffects.FullBright };
+        for (int k = 0; k < 7; k++) material.Layers[k] = new TextureLayer { Texture = white };
+        material.Layers[7] = new TextureLayer { Cube = green, CubeMode = CubeMode.Normal };
+        Near(new Color(0, 255, 0), Render(quad, material, scene)[32 * Size + 32], "with a cube in the eighth layer");
+
+        // Cubes in the first and the eighth layer: each is read through its own unit (red times white, added to green).
+        material.Layers[0] = new TextureLayer { Cube = red, CubeMode = CubeMode.Normal };
+        material.Layers[7] = new TextureLayer { Cube = green, CubeMode = CubeMode.Normal, Blend = LayerBlend.Add };
+        Near(new Color(255, 255, 0), Render(quad, material, scene)[32 * Size + 32], "with cubes in the first and eighth layers");
+
+        // Seven cubes then a 2D layer again: uCube7 is back beside uCube6, and the draw is valid.
+        for (int k = 0; k < 7; k++) material.Layers[k] = new TextureLayer { Cube = red, CubeMode = CubeMode.Normal };
+        material.Layers[7] = new TextureLayer { Texture = white };
+        Near(new Color(255, 0, 0), Render(quad, material, scene)[32 * Size + 32], "with seven cubes");
+        Assert.Equal(0, warnings);
+
+        // Eight cubes: the first seven are drawn (red), the eighth (green, added) is not, and the scene says so once.
+        material.Layers[7] = new TextureLayer { Cube = green, CubeMode = CubeMode.Normal, Blend = LayerBlend.Add };
+        Near(new Color(255, 0, 0), Render(quad, material, scene)[32 * Size + 32], "with eight cubes");
+        Render(quad, material, scene);
+        Assert.Equal(1, warnings);
+    });
+
+    [Fact]
+    public void A_depth_only_draw_writes_depth_with_the_holes_of_a_masked_texture_and_no_colour() => Gpu(() =>
+    {
+        using var quad = Quad();
+        // Left half opaque, right half transparent: a masked layer 0 rejects the right half.
+        using var mask = Texture.Create(2, 1, [new Color(255, 255, 255, 255), new Color(0, 0, 0, 0)]);
+        var masked = new Material { Effects = MaterialEffects.FullBright };
+        masked.Layers[0] = new TextureLayer { Texture = mask, Masked = true };
+        var red = new Material { Color = new Color(255, 0, 0), Effects = MaterialEffects.FullBright };
+        var scene = new SceneSettings();
+        using var rt = RenderTarget.Create(Size, Size, depth: true);
+        using var f = w.BeginFrame(Color.Black);
+        f.SetTarget(rt);
+        f.Clear(Background);
+        f.DrawMesh(quad, masked, Matrix4x4.Identity, Facing(), scene, colorWrite: false);
+        var pixels = new Color[Size * Size];
+        f.ReadPixels(0, 0, Size, Size, pixels);
+        Near(Background, pixels[32 * Size + 10], "after the depth-only draw, left");
+        Near(Background, pixels[32 * Size + 54], "after the depth-only draw, right");
+        // A red quad behind it shows only where the depth-only draw left a hole.
+        f.DrawMesh(quad, red, Matrix4x4.CreateTranslation(0, 0, 1), new Camera { Zoom = 1.5f, Near = 0.05f, Far = 100 }, scene);
+        f.ReadPixels(0, 0, Size, Size, pixels);
+        Near(Background, pixels[32 * Size + 10], "behind the written depth");
+        Near(new Color(255, 0, 0), pixels[32 * Size + 54], "through the mask's hole");
+    });
+
+    [Fact]
     public void A_fragment_start_piece_drops_pixels_by_world_position_under_per_vertex_lighting() => Gpu(() =>
     {
         using var pieces = new PieceTable(new ShaderPiece((ShaderFeatures)(1 << 23), c => c.Camera.ClipPlane != null,

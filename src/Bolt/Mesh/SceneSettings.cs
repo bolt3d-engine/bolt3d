@@ -40,8 +40,8 @@ public sealed class SceneSettings
 
     /// <summary>
     /// Raised when a draw with these settings could not do all that was asked of it and drew what it could: the
-    /// first argument is a short key naming the kind of warning (for example <c>CubeLayerLimit</c>: a material's
-    /// eighth layer in use was a cube map, and a draw has <see cref="CubeTexture.MaxPerDraw"/> cube samplers), the
+    /// first argument is a short key naming the kind of warning (for example <c>CubeLayerLimit</c>: all eight
+    /// layers of a material were cube maps, and a draw can read <see cref="CubeTexture.MaxPerDraw"/>), the
     /// second a sentence for the user. Each key is raised at most once per <see cref="SceneSettings"/> that has a
     /// listener. Handlers must not throw.
     /// </summary>

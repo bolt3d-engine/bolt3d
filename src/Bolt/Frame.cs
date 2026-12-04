@@ -576,8 +576,8 @@ public sealed class Frame : IDisposable
     /// <see cref="MaterialEffects.TwoSided"/>. Lights beyond
     /// <c>min(scene.MaxLights, 32)</c> are ignored. The target needs depth for <paramref name="depth"/> to have effect.
     /// The material's texture layers in use are bound to texture units in order (a cube layer, <see cref="TextureLayer.Cube"/>,
-    /// to the cube unit of its place in that order; there are <see cref="CubeTexture.MaxPerDraw"/> cube units, so a cube
-    /// in the eighth place in use is left out and <see cref="SceneSettings.Warning"/> says so); fog comes from the camera. With
+    /// to a cube unit; there are <see cref="CubeTexture.MaxPerDraw"/> cube units, so of eight cube layers the eighth
+    /// is left out and <see cref="SceneSettings.Warning"/> says so); fog comes from the camera. With
     /// <see cref="SceneSettings.Wireframe"/> only the edges of the drawn (front-facing, or all with TwoSided) triangles
     /// are drawn, about one pixel wide inside each triangle, in the colours the filled triangle would have.
     /// <paramref name="blend"/>, when given, is drawn with instead of <see cref="Material.EffectiveBlend"/>: for a caller
@@ -591,6 +591,10 @@ public sealed class Frame : IDisposable
     /// variant of the mesh shader fail to compile or link on this GPU, no <see cref="ShaderException"/> comes out of
     /// the draw: a skinned or morphed mesh is drawn unanimated, a material with a cube layer is not drawn, and
     /// <see cref="Diagnostics"/> is told once.
+    /// With <paramref name="colorWrite"/> false the draw writes depth only (as <paramref name="depth"/> says) and leaves
+    /// colour alone; pixels a masked layer 0 or the wireframe rejects are still left out, so the depth has their holes.
+    /// <paramref name="offset"/> pushes the depth written away from (or towards) the viewer, as
+    /// <see cref="RenderState.Offset"/>: together they draw a shadow map.
     /// </summary>
     /// <exception cref="ObjectDisposedException">
     /// The mesh was disposed, or the texture or cube of a layer in use (present, blend other than None) was; the message
@@ -606,7 +610,7 @@ public sealed class Frame : IDisposable
     /// </exception>
     public void DrawMesh(Mesh mesh, Material material, in Matrix4x4 world, Camera camera, SceneSettings scene,
         DepthMode depth = DepthMode.TestAndWrite, MaterialBlend? blend = null, ReadOnlySpan<Matrix4x4> bones = default,
-        float morph = 0)
+        float morph = 0, bool colorWrite = true, PolygonOffset offset = default)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(material);
@@ -659,7 +663,8 @@ public sealed class Frame : IDisposable
         var state = new RenderState(
             blendMode,
             depth,
-            (effects & MaterialEffects.TwoSided) != 0 ? CullMode.None : camera.Mirrored ? CullMode.Front : CullMode.Back);
+            (effects & MaterialEffects.TwoSided) != 0 ? CullMode.None : camera.Mirrored ? CullMode.Front : CullMode.Back,
+            ColorWrite: colorWrite, Offset: offset);
         // Wireframe draws the mesh's wireframe copy, whose triangles are already rotated for flat shading.
         var geometry = scene.Wireframe ? mesh.WireframeGeometry : mesh.Geometry;
         int start = !scene.Wireframe && (effects & MaterialEffects.FlatShaded) != 0 ? mesh.FlatIndexStart : 0;
@@ -680,12 +685,12 @@ public sealed class Frame : IDisposable
     /// <summary>
     /// Draws <c>worlds.Count</c> copies of a mesh in one draw call, as <see cref="DrawMesh"/> draws one: each copy with
     /// the world matrix of its element of <paramref name="worlds"/> (a per-instance <c>mat4</c> at attribute locations
-    /// 8 to 11), all with the same material. A placeholder until Milestone 5's instancing track (task P4) draws with
+    /// 8 to 11), all with the same material; <paramref name="colorWrite"/> and <paramref name="offset"/> as there. A placeholder until Milestone 5's instancing track (task P4) draws with
     /// it: until then it throws.
     /// </summary>
     /// <exception cref="NotSupportedException">Always, until instanced meshes are implemented.</exception>
     public void DrawMeshInstanced(Mesh mesh, Material material, InstanceBuffer worlds, Camera camera, SceneSettings scene,
-        DepthMode depth = DepthMode.TestAndWrite, MaterialBlend? blend = null)
+        DepthMode depth = DepthMode.TestAndWrite, MaterialBlend? blend = null, bool colorWrite = true, PolygonOffset offset = default)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(material);

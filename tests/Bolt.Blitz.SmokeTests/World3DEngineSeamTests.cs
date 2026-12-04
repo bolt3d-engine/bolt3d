@@ -57,7 +57,7 @@ public sealed class World3DEngineSeamTests
 
     [Fact]
     public void A_surface_with_eight_cube_layers_draws_and_warns_once_in_debug_mode() =>
-        Assert.Equal("A surface can show at most 7 cube-map layers: the cube map in the eighth texture layer in use is not drawn\n",
+        Assert.Equal("A surface can show at most 7 cube-map layers: the eighth is not drawn\n",
             DebugLogOf(debug: true));
 
     [Fact]

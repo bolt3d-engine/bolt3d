@@ -2,7 +2,7 @@ namespace Bolt.Graphics.Gpu;
 
 /// <summary>
 /// The thin seam between the engine and the graphics API. 2D samplers are named uTexture0..uTexture7 (units 0..7), cube
-/// samplers uCube0..uCube6 (units 8..14), and uShadowAtlas reads unit 15 (a draw's <see cref="DrawCall.ShadowTexture"/>). Cube faces are given as <see cref="CubeFace"/> with pixels top row first; how
+/// samplers uCube0..uCube6 (units 8..14; uCube7 starts on 14 and may be set to any of them), and uShadowAtlas reads unit 15 (a draw's <see cref="DrawCall.ShadowTexture"/>). Cube faces are given as <see cref="CubeFace"/> with pixels top row first; how
 /// they are stored and which API face each one is lives in the device (see <see cref="CubeTexture"/> for the contract).
 /// </summary>
 internal interface IGpuDevice : IDisposable

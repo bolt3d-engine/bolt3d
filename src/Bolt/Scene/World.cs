@@ -208,8 +208,8 @@ public sealed partial class World : IDisposable
 
     /// <summary>
     /// Raised when the engine could not do all that the program asked and went on with what it could: the first
-    /// argument is a short key naming the kind of warning (for example <c>CubeLayerLimit</c>: a surface whose eighth
-    /// texture layer in use is a cube map, which is not drawn), the second a sentence for the user. Each key is raised
+    /// argument is a short key naming the kind of warning (for example <c>CubeLayerLimit</c>: a surface with eight
+    /// cube-map layers, of which the eighth is not drawn), the second a sentence for the user. Each key is raised
     /// at most once per world, however often its cause recurs. Handlers must not throw and must not change the world.
     /// </summary>
     public event Action<string, string>? Warning;

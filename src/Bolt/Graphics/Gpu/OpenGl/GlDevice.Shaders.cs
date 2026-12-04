@@ -8,7 +8,9 @@ internal sealed partial class GlDevice
 
     // Cube samplers uCube0..6 read units 8..14 and uShadowAtlas unit 15: a unit is never sampled as two kinds (which
     // OpenGL rejects at draw time), and 16 units is what a fragment shader is guaranteed on OpenGL 3.3 and ES 3.0.
-    private const int CubeUnitBase = MaxTextureSlots;
+    // A sampler named uCube7 (the mesh shader's eighth layer) starts on unit 14 beside uCube6, never on the default
+    // unit 0 or on the shadow atlas's; the mesh shader points it at the cube unit it borrows for a draw.
+    private const int CubeUnitBase = CubeTexture.FirstUnit;
     private const int MaxCubeSlots = CubeTexture.MaxPerDraw;
     private const int ShadowUnit = CubeUnitBase + MaxCubeSlots;
     private const int TextureUnits = ShadowUnit + 1;
@@ -89,6 +91,8 @@ internal sealed partial class GlDevice
             int location = Location(record, "uCube" + i);
             if (location >= 0) _gl.Uniform1(location, CubeUnitBase + i);
         }
+        int eighthCube = Location(record, "uCube" + MaxCubeSlots);
+        if (eighthCube >= 0) _gl.Uniform1(eighthCube, ShadowUnit - 1);
         int shadowLocation = Location(record, "uShadowAtlas");
         if (shadowLocation >= 0) _gl.Uniform1(shadowLocation, ShadowUnit);
         try
