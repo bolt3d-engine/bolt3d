@@ -1,5 +1,8 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using BepuPhysics;
+using BepuPhysics.Collidables;
+using BepuUtilities.Memory;
 using Bolt.Scene;
 
 namespace Bolt.Physics;
@@ -13,14 +16,24 @@ public sealed class PhysicsWorld : IDisposable
     static readonly ConditionalWeakTable<World, PhysicsWorld> Worlds = new();
 
     readonly World _world;
+    readonly Dictionary<Entity, EntityBody> _bodies = [];
+    readonly StepState _state = new();
     Vector3 _gravity;
     float _rate = 60;
     bool _disposed;
+
+    // made with the first body; one thread, no dispatcher, so every run gives the same numbers
+    BufferPool? _pool;
+    Simulation? _simulation;
+    float _smallestDynamicSize;
+    float _appliedSleepThreshold = -1;
+    Vector3 _appliedGravity;
 
     PhysicsWorld(World world)
     {
         _world = world;
         world.Updated += OnUpdated;
+        world.EntityFreeing += OnEntityFreeing;
     }
 
     /// <summary>The physics of <paramref name="world"/>, made and attached on the first call.</summary>
@@ -67,34 +80,169 @@ public sealed class PhysicsWorld : IDisposable
     }
 
     /// <summary>The number of bodies in the simulation.</summary>
-    public int BodyCount { get; private set; }
+    public int BodyCount => _bodies.Count;
 
     /// <summary>The total number of fixed steps taken so far.</summary>
     public int StepsTaken { get; private set; }
 
-    /// <summary>Detaches from the world and frees the simulation; <see cref="Find"/> then returns null.</summary>
+    /// <summary>
+    /// Gives <paramref name="entity"/> a body, replacing the one it had. Its size comes from the entity's own geometry
+    /// (see <see cref="BodyShape"/>) times its world scale, its pose from the entity's world transform; a body of mass
+    /// 0 is static and never moves. After every <see cref="World.Update"/> the entity of a dynamic body is moved to
+    /// its body's pose.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mass"/> is negative or not finite.</exception>
+    /// <exception cref="ArgumentException"><paramref name="entity"/> belongs to another world.</exception>
+    /// <exception cref="NotSupportedException"><see cref="BodyShape.Polygons"/> or <see cref="BodyShape.Hull"/>.</exception>
+    /// <exception cref="InvalidOperationException">The entity has no size, or a parent of it has a dynamic body.</exception>
+    public EntityBody SetBody(Entity entity, float mass, BodyShape shape = BodyShape.Auto)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (entity.World != _world) throw new ArgumentException("The entity belongs to another world.", nameof(entity));
+        if (!float.IsFinite(mass) || mass < 0)
+            throw new ArgumentOutOfRangeException(nameof(mass), "Mass must be finite and 0 or more.");
+        for (var p = entity.Parent; p is not null; p = p.Parent)
+            if (_bodies.TryGetValue(p, out var held) && !held.IsStatic)
+                throw new InvalidOperationException("a parent of this entity already has a body");
+        var measured = ShapeBuilder.Measure(entity, shape);
+
+        RemoveBody(entity);
+        _pool ??= new BufferPool();
+        _simulation ??= Simulation.Create(_pool, new NarrowPhaseCallbacks(_state), new PoseIntegratorCallbacks(_state),
+            new SolveDescription(8, 1));
+        var index = ShapeBuilder.Add(_simulation.Shapes, measured, mass, out var inertia);
+        var pose = BodySync.PoseOf(entity, measured.Centre);
+        var body = new EntityBody(entity, mass, measured.Shape, measured.Size, measured.Centre, index);
+        _bodies.Add(entity, body);
+        BodiesChanged();
+        if (body.IsStatic)
+        {
+            body.Static = _simulation.Statics.Add(new StaticDescription(pose, index));
+        }
+        else
+        {
+            body.Body = _simulation.Bodies.Add(BodyDescription.CreateDynamic(pose, inertia, new CollidableDescription(index),
+                new BodyActivityDescription(Settings().SleepThreshold)));
+            entity.PhysicsDriven = true;
+        }
+        return body;
+    }
+
+    /// <summary>Removes <paramref name="entity"/>'s body; the entity stays where it is and is no longer moved by
+    /// physics. False when it had none.</summary>
+    public bool RemoveBody(Entity entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (!_bodies.Remove(entity, out var body)) return false;
+        var simulation = _simulation!;
+        if (body.IsStatic)
+        {
+            simulation.Statics.Remove(body.Static);
+        }
+        else
+        {
+            simulation.Bodies.Remove(body.Body);
+            entity.PhysicsDriven = false;
+        }
+        simulation.Shapes.Remove(body.ShapeIndex);
+        BodiesChanged();
+        return true;
+    }
+
+    /// <summary>The body of <paramref name="entity"/>, or null when it has none.</summary>
+    public EntityBody? BodyOf(Entity entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        return _bodies.GetValueOrDefault(entity);
+    }
+
+    /// <summary>Whether a dynamic body has fallen asleep (Bepu's sleeping: it rests and costs no step time until
+    /// something touches it). False for a static body.</summary>
+    internal bool IsAsleep(EntityBody body) =>
+        !body.IsStatic && _bodies.GetValueOrDefault(body.Entity) == body && !_simulation!.Bodies[body.Body].Awake;
+
+    /// <summary>Detaches from the world and frees the simulation; <see cref="Find"/> then returns null. The entities
+    /// of dynamic bodies are no longer moved by physics.</summary>
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
         _world.Updated -= OnUpdated;
+        _world.EntityFreeing -= OnEntityFreeing;
         if (Worlds.TryGetValue(_world, out var current) && ReferenceEquals(current, this))
             Worlds.Remove(_world);
+        foreach (var body in _bodies.Values)
+            if (!body.IsStatic) body.Entity.PhysicsDriven = false;
+        _bodies.Clear();
+        _simulation?.Dispose();
+        ((IDisposable?)_pool)?.Dispose();
+        _simulation = null;
+        _pool = null;
     }
+
+    void OnEntityFreeing(Entity entity) => RemoveBody(entity);
 
     void OnUpdated(float elapsed)
     {
-        if (BodyCount == 0 || !float.IsFinite(elapsed) || elapsed <= 0) return;
-        var t = elapsed / _rate;
-        var n = Math.Min(10, (int)MathF.Ceiling(t * 60 - 0.0001f));
-        if (n < 1) n = 1;
-        var dt = Math.Min(t / n, 1f / 60);
-        for (var i = 0; i < n; i++) Step(dt);
+        if (BodyCount == 0) return;
+        if (float.IsFinite(elapsed) && elapsed > 0)
+        {
+            var t = elapsed / _rate;
+            var n = Math.Min(10, (int)MathF.Ceiling(t * 60 - 0.0001f));
+            if (n < 1) n = 1;
+            var dt = Math.Min(t / n, 1f / 60);
+            for (var i = 0; i < n; i++) Step(dt);
+        }
+        foreach (var body in _bodies.Values)
+        {
+            if (body.IsStatic) continue;
+            BodySync.MoveEntity(body.Entity, _simulation!.Bodies[body.Body].Pose, body.Centre);
+            body.Entity.PhysicsDriven = true;
+        }
     }
 
-    /// <summary>Takes one fixed step of <paramref name="seconds"/>. The simulation itself plugs in here.</summary>
+    /// <summary>Takes one fixed step of <paramref name="seconds"/>, first applying the settings that follow the
+    /// current gravity and smallest dynamic body.</summary>
     internal void Step(float seconds)
     {
+        var simulation = _simulation!;
+        var settings = Settings();
+        _state.Gravity = _gravity;
+        _state.MaxRecoveryVelocity = settings.MaxRecoveryVelocity;
+        _state.ContactHz = settings.ContactHz;
+        simulation.Solver.SubstepCount = settings.Substeps;
+        if (settings.SleepThreshold != _appliedSleepThreshold || _gravity != _appliedGravity)
+        {
+            // A body asleep under the old gravity would otherwise hang in the air under the new one.
+            var wake = _gravity != _appliedGravity;
+            foreach (var body in _bodies.Values)
+            {
+                if (body.IsStatic) continue;
+                var reference = simulation.Bodies[body.Body];
+                reference.Activity.SleepThreshold = settings.SleepThreshold;
+                if (wake) reference.Awake = true;
+            }
+            (_appliedSleepThreshold, _appliedGravity) = (settings.SleepThreshold, _gravity);
+        }
+        simulation.Timestep(seconds);
         StepsTaken++;
+    }
+
+    PhysicsSettings Settings() => PhysicsSettings.For(_gravity.Length(), _smallestDynamicSize);
+
+    /// <summary>After a body is added or removed: the smallest dynamic size again, and the sleep threshold to be
+    /// given to every body at the next step.</summary>
+    void BodiesChanged()
+    {
+        var smallest = 0f;
+        foreach (var body in _bodies.Values)
+        {
+            if (body.IsStatic) continue;
+            var size = MathF.Min(body.Size.X, MathF.Min(body.Size.Y, body.Size.Z));
+            if (smallest == 0 || size < smallest) smallest = size;
+        }
+        _smallestDynamicSize = smallest;
+        _appliedSleepThreshold = -1;
     }
 }
