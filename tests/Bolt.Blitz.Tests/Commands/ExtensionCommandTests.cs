@@ -201,8 +201,14 @@ public sealed partial class ExtensionCommandTests
         End Function
         """;
 
-    [Fact] public void A_program_s_own_Blitz3D_command_names_print_as_before() =>
-        Assert.Equal("own Rand 4\nown Rand 1\n52\nlabel\n", BlitzRun.Output(OwnBlitz3DNames));
+    /// <summary>Run on Bolt only, even with BOLT_ORACLE=1: the oracle refuses any program with a word <c>Graphics</c>
+    /// that is not a literal windowed mode, and this one has a label of that name (its guard stays as it is).</summary>
+    [Fact] public void A_program_s_own_Blitz3D_command_names_print_as_before()
+    {
+        var host = new TestHost();
+        BlitzRun.Load(OwnBlitz3DNames, host).Run();
+        Assert.Equal("own Rand 4\nown Rand 1\n52\nlabel\n", host.Output.ToString());
+    }
 
     // ----- LightingMode (its pictures are in Bolt.Blitz.SmokeTests, World3DEffectSceneTests) -----
 

@@ -65,18 +65,48 @@ public sealed class World3DCombinationTests
         Assert.True(noRays > 20000, $"the god rays changed {noRays} pixels");
     }
 
-    /// <summary>combo-water.bb: each of the water's four parts (what is behind it, the reflection, its fresnel and the
-    /// ripples) changes the picture.</summary>
+    /// <summary>combo-water.bb: each of three of the water's parts (what is behind it, the reflection and the ripples)
+    /// changes the picture; the fourth, the fresnel, is <see cref="The_waters_reflection_is_faint_near_and_strong_far"/>.</summary>
     [Theory]
     [InlineData("EntityTexture water,st,0,0", 20000)]
     [InlineData("EntityTexture water,refl,0,1", 20000)]
-    [InlineData("TextureFresnel refl,0.15,2", 20000)]
     [InlineData("EntityTexture water,ripples,0,2", 3000)]
     public void The_water_shows_each_of_its_parts(string line, int atLeast)
     {
         var source = Scene("combo-water");
         var differ = Differing(Picture(source), Picture(Without(source, line)));
         Assert.True(differ >= atLeast, $"without \"{line}\" {differ} pixels changed");
+    }
+
+    /// <summary>combo-water.bb's fresnel (<c>TextureFresnel refl,0.15,2</c>): of what the full-strength reflection adds
+    /// over the water without it, the fresnel takes away most in a band near the bottom of the picture (looking steeply
+    /// down at the water, strength about 0.2) and little in a band just below the horizon (grazing, about 0.8). A
+    /// strength that did not follow the angle would take away the same share in both.</summary>
+    [Fact]
+    public void The_waters_reflection_is_faint_near_and_strong_far()
+    {
+        var source = Scene("combo-water");
+        var withFresnel = Picture(source);
+        var full = Picture(Without(source, "TextureFresnel refl,0.15,2"));
+        var none = Picture(Without(source, "EntityTexture water,refl,0,1"));
+        // the share of the reflection's change that the fresnel removes, over rows y0..y1 (exclusive)
+        double Removed(int y0, int y1)
+        {
+            double removed = 0, added = 0;
+            for (var y = y0; y < y1; y++)
+                for (var x = 0; x < Width; x++)
+                {
+                    int i = y * Width + x;
+                    int Diff(Color a, Color b) => Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
+                    removed += Diff(full[i], withFresnel[i]);
+                    added += Diff(full[i], none[i]);
+                }
+            Assert.True(added > 20 * Width * (y1 - y0), $"rows {y0}..{y1}: the reflection changes too little ({added})");
+            return removed / added;
+        }
+        var near = Removed(220, 240);
+        var far = Removed(91, 101);
+        Assert.True(near > 0.6 && far < 0.4, $"the fresnel removed {near:0.00} of the reflection near and {far:0.00} far");
     }
 
     /// <summary>Two cameras side by side, the left blurred and the right glowing, see the same scene: each half is what

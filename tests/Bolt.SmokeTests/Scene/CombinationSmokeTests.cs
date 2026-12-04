@@ -106,14 +106,6 @@ public sealed class CombinationSmokeTests(GpuFixture fixture)
     private static Color Times(Color c, Color tint) =>
         new((byte)(c.R * tint.R / 255), (byte)(c.G * tint.G / 255), (byte)(c.B * tint.B / 255), c.A);
 
-    private static Color[] FlippedVertically(Color[] picture, int width = Width, int height = Height)
-    {
-        var flipped = new Color[picture.Length];
-        for (var y = 0; y < height; y++)
-            Array.Copy(picture, (height - 1 - y) * width, flipped, y * width, width);
-        return flipped;
-    }
-
     private static string Bend => Path.Combine(AppContext.BaseDirectory, "Scene", "Models", "bend.b3d");
 
     private static readonly Vector3 Up = Vector3.UnitY, Toward = -Vector3.UnitZ;
@@ -158,7 +150,8 @@ public sealed class CombinationSmokeTests(GpuFixture fixture)
         var instanced = Picture(instances: true, shadows: true, out var draws, out var tiles, out var calls);
         var unshadowed = Picture(instances: true, shadows: false, out _, out _, out _);
         AssertSamePicture(copies, instanced, "instances against plain copies");
-        Assert.True(Differing(unshadowed, instanced, 20) > 5000, $"the shadows: {Differing(unshadowed, instanced, 20)} pixels");
+        var shadowed = Differing(unshadowed, instanced, 20);
+        Assert.True(shadowed > 5000, $"the shadows: {shadowed} pixels");
         Assert.Equal(3, calls);                                 // the floor, the trunks, the crowns
         Assert.True(copyCalls > 300, $"plain copies: {copyCalls} draws");
         Assert.True(tiles > 0 && draws <= 3 * tiles, $"{draws} caster draws in {tiles} tiles");
@@ -168,23 +161,25 @@ public sealed class CombinationSmokeTests(GpuFixture fixture)
     // ---------------------------------------------------------------- a skinned, normal-mapped receiver
 
     /// <summary>
-    /// The skinned strip of <c>bend.b3d</c> (x 0..1, facing the camera), carried half a unit up by its root bone and
-    /// normal-mapped with stripes tilted alternately left and right, stands in a sun shining from the camera's right;
-    /// a box off to the right shades the strip's right half (x 0.5..1). The left half is lit exactly as without the
-    /// box, the stripes showing; the right half has the ambient light alone (<see cref="ClassicReference"/>), whichever
-    /// way its stripes tilt.
+    /// The skinned strip of <c>bend.b3d</c> (in its bind pose x 0..1, y 0..4, facing the camera), carried half a unit
+    /// left and half a unit up by its root bone, so it stands at x -0.5..0.5, y 0.5..4.5, and normal-mapped with stripes
+    /// tilted alternately left and right, stands in a sun shining from the camera's right; a box off to the right shades
+    /// x 0 and beyond, the strip's right half as it stands. The left half is lit exactly as without the box, the stripes
+    /// showing; the right half has the ambient light alone (<see cref="ClassicReference"/>), whichever way its stripes
+    /// tilt. A receiver that looked its shadow up at the bind-pose position (x 0..1, all of it at x 0 or beyond) would
+    /// find the whole strip in shadow, the lit half included.
     /// </summary>
     [Fact]
     public void A_normal_mapped_skinned_model_half_in_shadow_is_dark_on_its_right_half() => GpuThread.Run(() =>
     {
         Color[] Picture(bool caster, out World world, out CameraEntity camera)
         {
-            var (w, cam) = Scene(new Vector3(0.5f, 2.5f, -4), new Vector3(0.5f, 2.5f, 0));
+            var (w, cam) = Scene(new Vector3(0, 2.5f, -4), new Vector3(0, 2.5f, 0));
             Sun(w, new Vector3(-1, 0, 1));
             var strip = (Model)ModelLoader.LoadAnimated(w, Bend)!;
             MeshOps.UpdateNormals(strip);
             strip.SetAnimTime(0);
-            strip.FindByName("bone0")!.SetPosition(0, 0.5f, 0);   // the skin carries the strip to y 0.5..4.5
+            strip.FindByName("bone0")!.SetPosition(-0.5f, 0.5f, 0);   // the skin carries the strip to x -0.5..0.5, y 0.5..4.5
             var map = WorldTexture.Create(64, 64);
             var pixels = new Color[64 * 64];
             for (var i = 0; i < pixels.Length; i++)
@@ -193,23 +188,25 @@ public sealed class CombinationSmokeTests(GpuFixture fixture)
             map.Role = TextureRole.NormalMap;
             strip.SetTexture(map);
             map.Free();
-            // x 2.5..4 at z -2: under the sun along (-1, 0, 1) its shadow on the strip's plane z = 0 is x 0.5..2
-            if (caster) Box(w, new Vector3(3.25f, 2.5f, -2), new Vector3(0.75f, 4, 0.02f));
+            // x 2..3.5 at z -2: under the sun along (-1, 0, 1) its shadow on the strip's plane z = 0 is x 0..1.5
+            if (caster) Box(w, new Vector3(2.75f, 2.5f, -2), new Vector3(0.75f, 4, 0.02f));
             (world, camera) = (w, cam);
             return Render(w);
         }
 
         var plain = Picture(caster: false, out var w0, out var cam0);
-        var shaded = Picture(caster: true, out var w, out var cam);
         using var _w0 = w0;
+        var shaded = Picture(caster: true, out var w, out var cam);
         using var _w = w;
-        // the skin moved the strip: nothing below y 0.5, the strip up to 4.5
+        // the skin moved the strip: nothing where its bind pose had its lower right corner, the strip up to 4.5
         Assert.Equal(Color.Black, At(shaded, cam, new Vector3(0.2f, 0.3f, 0)));
-        Assert.NotEqual(Color.Black, At(shaded, cam, new Vector3(0.2f, 4.3f, 0)));
+        Assert.Equal(Color.Black, At(shaded, cam, new Vector3(0.7f, 2.5f, 0)));
+        Assert.NotEqual(Color.Black, At(shaded, cam, new Vector3(-0.3f, 4.3f, 0)));
 
+        // the lit half: in the bind pose these points of the mesh were at x 0.03..0.3, where the box's shadow falls
         var reds = new List<int>();
         for (var y = 0.8f; y < 4.3f; y += 0.25f)
-            for (var x = 0.03f; x < 0.3f; x += 0.04f)
+            for (var x = -0.47f; x < -0.2f; x += 0.04f)
             {
                 var p = new Vector3(x, y, 0);
                 Near(At(plain, cam0, p), At(shaded, cam, p), $"the lit left half at {p}", 3);
@@ -219,7 +216,7 @@ public sealed class CombinationSmokeTests(GpuFixture fixture)
 
         var litRight = new List<int>();
         for (var y = 0.8f; y < 4.3f; y += 0.25f)
-            for (var x = 0.7f; x < 0.97f; x += 0.04f)
+            for (var x = 0.2f; x < 0.47f; x += 0.04f)
             {
                 var p = new Vector3(x, y, 0);
                 Near(Reference(w, cam, p, Toward), At(shaded, cam, p), $"the shadowed right half at {p}");
@@ -274,59 +271,73 @@ public sealed class CombinationSmokeTests(GpuFixture fixture)
         s.AddTriangle(0, 2, 3);
         screen.Effects = MaterialEffects.FullBright;
         var drawn = WorldTexture.Create(Size, Size);
-        screen.SetTexture(drawn);
-
-        Color[] IntoTexture(out Color[] main)
-        {
-            using var rt = RenderTarget.Create(Width, Height, depth: true);
-            using var f = fixture.Window.BeginFrame(Color.Black);
-            helper.RenderTo(f, drawn);
-            f.SetTarget(rt);
-            f.Clear(Color.Black);
-            w.Render(f);
-            main = rt.ReadPixels();
-            f.SetTarget(null);
-            return drawn.GetPixels();
-        }
-
-        var unfiltered = IntoTexture(out _);
-        var filter = new ColorFilter { Brightness = 0.5f, Tint = new Vector3(1, 1, 0) };
-        helper.Effects.Add(filter);
-        var glow = new Glow { Threshold = 0.6f, Strength = 1.5f, Radius = 16 };
-        cam.Effects.Add(glow);
-        var filtered = IntoTexture(out var glowing);
-
-        // the texture: the helper's picture filtered (the main camera's glow is not in it)
-        var changed = 0;
-        for (var i = 0; i < unfiltered.Length; i++)
-        {
-            var u = unfiltered[i];
-            var expected = new Color((byte)(u.R / 2), (byte)(u.G / 2), 0);
-            Near(expected, filtered[i], $"texel {i % Size},{i / Size}", 2);
-            if (!IsNear(u, filtered[i], 4)) changed++;
-        }
-        Assert.True(changed > Size * Size / 2, $"the filter changed {changed} texels");
-
-        // the main picture: as with a texture holding the filtered pixels (the filter is not in it twice, the glow is)
         var copy = WorldTexture.Create(Size, Size);
-        copy.SetPixels(0, filtered);
-        screen.SetTexture(copy);
-        Color[] main;
-        using (var rt = RenderTarget.Create(Width, Height, depth: true))
-        using (var f = fixture.Window.BeginFrame(Color.Black))
+        using var filter = new ColorFilter { Brightness = 0.5f, Tint = new Vector3(1, 1, 0) };
+        using var glow = new Glow { Threshold = 0.6f, Strength = 1.5f, Radius = 16 };
+        try
         {
-            f.SetTarget(rt);
-            f.Clear(Color.Black);
-            w.Render(f);
-            main = rt.ReadPixels();
-            f.SetTarget(null);
+            Check();
         }
-        AssertSamePicture(main, glowing, "the main camera's picture with the drawn texture against one with a copy");
-        cam.Effects.Clear();
-        var plain = Render(w);
-        Assert.True(Differing(plain, glowing) > 500, $"the glow changed {Differing(plain, glowing)} pixels");
-        drawn.Free();
-        copy.Free();
+        finally
+        {
+            helper.Effects.Clear();
+            cam.Effects.Clear();
+            drawn.Free();
+            copy.Free();
+        }
+
+        void Check()
+        {
+            screen.SetTexture(drawn);
+
+            Color[] IntoTexture(out Color[] main)
+            {
+                using var rt = RenderTarget.Create(Width, Height, depth: true);
+                using var f = fixture.Window.BeginFrame(Color.Black);
+                helper.RenderTo(f, drawn);
+                f.SetTarget(rt);
+                f.Clear(Color.Black);
+                w.Render(f);
+                main = rt.ReadPixels();
+                f.SetTarget(null);
+                return drawn.GetPixels();
+            }
+
+            var unfiltered = IntoTexture(out _);
+            helper.Effects.Add(filter);
+            cam.Effects.Add(glow);
+            var filtered = IntoTexture(out var glowing);
+
+            // the texture: the helper's picture filtered (the main camera's glow is not in it)
+            var changed = 0;
+            for (var i = 0; i < unfiltered.Length; i++)
+            {
+                var u = unfiltered[i];
+                var expected = new Color((byte)(u.R / 2), (byte)(u.G / 2), 0);
+                Near(expected, filtered[i], $"texel {i % Size},{i / Size}", 2);
+                if (!IsNear(u, filtered[i], 4)) changed++;
+            }
+            Assert.True(changed > Size * Size / 2, $"the filter changed {changed} texels");
+
+            // the main picture: as with a texture holding the filtered pixels (the filter is not in it twice, the glow is)
+            copy.SetPixels(0, filtered);
+            screen.SetTexture(copy);
+            Color[] main;
+            using (var rt = RenderTarget.Create(Width, Height, depth: true))
+            using (var f = fixture.Window.BeginFrame(Color.Black))
+            {
+                f.SetTarget(rt);
+                f.Clear(Color.Black);
+                w.Render(f);
+                main = rt.ReadPixels();
+                f.SetTarget(null);
+            }
+            AssertSamePicture(main, glowing, "the main camera's picture with the drawn texture against one with a copy");
+            cam.Effects.Clear();
+            var plain = Render(w);
+            var glowed = Differing(plain, glowing);
+            Assert.True(glowed > 500, $"the glow changed {glowed} pixels");
+        }
     });
 
     // ---------------------------------------------------------------- the scene texture in a shadowed scene
@@ -403,12 +414,13 @@ public sealed class CombinationSmokeTests(GpuFixture fixture)
     // ---------------------------------------------------------------- a mirrored camera with a clip plane
 
     /// <summary>
-    /// A level camera and its mirror image in the plane y = 0 (<see cref="Entity.MirrorOf"/>), both clipping below that
-    /// plane (<see cref="CameraEntity.ClipSurface"/>) as a program drawing a water reflection does, drawn into textures
+    /// A camera 2 units above the plane y = 0, looking slightly down, and its mirror image in that plane
+    /// (<see cref="Entity.MirrorOf"/>: 2 units below it, looking slightly up), both clipping below the plane
+    /// (<see cref="CameraEntity.ClipSurface"/>) as a program drawing a water reflection does, drawn into textures
     /// (<see cref="CameraEntity.RenderTo"/>) in a scene with a shadow-casting sun. The wall behind shows two shadows:
-    /// one of a box above the plane and one of a box below it, which neither camera draws. The plain picture has both
-    /// shadows (<see cref="ClassicReference"/>), and the mirrored camera's picture is the plain one flipped: the
-    /// shadows are in the reflection.
+    /// one of a box above the plane and one of a box below it, which neither camera draws. In both pictures the wall
+    /// is lit and shadowed as <see cref="ClassicReference"/> says at the places those points project to, and the lower
+    /// box is not drawn (it is, in the mirrored camera's picture, when that camera does not clip).
     /// </summary>
     [Fact]
     public void A_mirrored_camera_with_a_clip_plane_shows_the_shadows_in_its_reflection() => GpuThread.Run(() =>
@@ -418,43 +430,60 @@ public sealed class CombinationSmokeTests(GpuFixture fixture)
         w.SetDefaultViewport(0, 0, Width, Height);
         var level = w.CreatePivot();
         var cam = w.CreateCamera();
+        cam.SetPosition(0, 2, 0);
+        cam.SetRotation(5, 0, 0);
         cam.Far = 50;
         cam.Hidden = true;
         cam.ClipSurface = level;
         Sun(w, new Vector3(0, 0.3f, 1));                       // upward and away: shadows land higher on the wall
         Box(w, new Vector3(-2, 1.5f, 6), new Vector3(0.7f, 0.7f, 0.7f));
-        Box(w, new Vector3(1.5f, -1.5f, 6), new Vector3(0.7f, 0.7f, 0.7f));   // below the plane: clipped, still casts
+        var lower = Box(w, new Vector3(1.5f, -1.5f, 6), new Vector3(0.7f, 0.7f, 0.7f));   // below the plane: clipped, still casts
+        lower.Color = new Color(255, 0, 0);
         Box(w, new Vector3(0, 0, 14), new Vector3(20, 20, 0.5f));   // the wall, front z = 13.5
         var image = w.CreateCamera();
         image.Far = 50;
         image.Hidden = true;
         image.ClipSurface = level;
         Assert.True(image.MirrorOf(cam, level));
+        Assert.Equal(-2, image.GetPosition(global: true).Y, 3);
         var plainTexture = WorldTexture.Create(Width, Height, TextureFlags.Color);
         var imageTexture = WorldTexture.Create(Width, Height, TextureFlags.Color);
-        using (var f = fixture.Window.BeginFrame(Color.Black))
+        try
         {
-            cam.RenderTo(f, plainTexture);
-            image.RenderTo(f, imageTexture);
+            Color[] Draw(CameraEntity camera, WorldTexture texture)
+            {
+                using var f = fixture.Window.BeginFrame(Color.Black);
+                camera.RenderTo(f, texture);
+                f.Flush();
+                return texture.GetPixels();
+            }
+            var plain = Draw(cam, plainTexture);
+            var reflected = Draw(image, imageTexture);
+            var face = -Vector3.UnitZ;
+            // the upper box's shadow: its centre moves 7.5 along z and 2.25 up; the lower one's reaches above the plane
+            foreach (var p in new[] { new Vector3(-2, 3.75f, 13.5f), new Vector3(1.5f, 1.0f, 13.5f) })
+            {
+                Near(Reference(w, cam, p, face), At(plain, cam, p), $"the wall in shadow at {p}");
+                Near(Reference(w, cam, p, face), At(reflected, image, p), $"the reflected wall in shadow at {p}");
+            }
+            foreach (var p in new[] { new Vector3(-8, 3.75f, 13.5f), new Vector3(4, 1.0f, 13.5f) })   // not behind the upper box from either camera
+            {
+                Near(Reference(w, cam, p, face, 0), At(plain, cam, p), $"the lit wall at {p}");
+                Near(Reference(w, cam, p, face, 0), At(reflected, image, p), $"the reflected lit wall at {p}");
+            }
+            // the lower box is clipped away in both (behind it, the wall below the plane is too)
+            var lowerFront = new Vector3(1.5f, -1.5f, 5.3f);
+            Assert.Equal(Color.Black, At(plain, cam, lowerFront));
+            Assert.Equal(Color.Black, At(reflected, image, lowerFront));
+            image.ClipSurface = null;
+            var unclipped = At(Draw(image, imageTexture), image, lowerFront);
+            Assert.True(unclipped.R > 40 && unclipped.G < 10, $"the lower box without the clip plane: {unclipped}");
         }
-        var plain = plainTexture.GetPixels();
-        var reflected = imageTexture.GetPixels();
-        var face = -Vector3.UnitZ;
-        // the upper box's shadow: its centre moves 7.5 along z and 2.25 up; the lower one's reaches above the plane
-        foreach (var p in new[] { new Vector3(-2, 3.75f, 13.5f), new Vector3(1.5f, 1.0f, 13.5f) })
+        finally
         {
-            Near(Reference(w, cam, p, face), At(plain, cam, p), $"the wall in shadow at {p}");
-            Near(Reference(w, cam, p, face), At(reflected, image, p), $"the reflected wall in shadow at {p}");
+            plainTexture.Free();
+            imageTexture.Free();
         }
-        foreach (var p in new[] { new Vector3(-5, 3.75f, 13.5f), new Vector3(4, 1.0f, 13.5f) })
-        {
-            Near(Reference(w, cam, p, face, 0), At(plain, cam, p), $"the lit wall at {p}");
-            Near(Reference(w, cam, p, face, 0), At(reflected, image, p), $"the reflected lit wall at {p}");
-        }
-        Assert.Equal(Color.Black, At(plain, cam, new Vector3(1.5f, -1.5f, 5.3f)));   // the lower box is clipped away
-        AssertSamePicture(FlippedVertically(plain), reflected, "the mirrored camera's picture");
-        plainTexture.Free();
-        imageTexture.Free();
     });
 
     // ---------------------------------------------------------------- a mirror, instances and shadows
@@ -484,8 +513,8 @@ public sealed class CombinationSmokeTests(GpuFixture fixture)
         }
 
         var copies = Picture(instances: false, out var w0, out _);
-        Assert.Equal(2 * 13, w0.DrawCallsLastRender);           // the wall and twelve boxes, in each pass
-        w0.Dispose();
+        using (w0)
+            Assert.Equal(2 * 13, w0.DrawCallsLastRender);       // the wall and twelve boxes, in each pass
         var picture = Picture(instances: true, out var w, out var cam);
         using var _w = w;
         Assert.Equal(2 * 2, w.DrawCallsLastRender);             // the wall and the boxes in one draw, in each pass
@@ -529,12 +558,17 @@ public sealed class CombinationSmokeTests(GpuFixture fixture)
                 (instances ? first.CopyInstance() : first.Copy()).SetPosition(4 * MathF.Cos(a), 1, 4 * MathF.Sin(a));
             }
             var cube = WorldTexture.Create(Size, Size, TextureFlags.Color | TextureFlags.CubeMap);
-            using (var f = fixture.Window.BeginFrame(Color.Black))
-                w.RenderCubeMap(f, cube, new Vector3(0, 3, 0));
-            (casterDraws, tiles) = shadows ? (w.Renderer!.ShadowPass!.CasterDraws, w.Renderer.ShadowPass.TilesDrawn) : (0, 0);
-            var faces = Enumerable.Range(0, 6).Select(k => cube.GetFacePixels(0, (CubeFace)k)).ToArray();
-            cube.Free();
-            return faces;
+            try
+            {
+                using (var f = fixture.Window.BeginFrame(Color.Black))
+                    w.RenderCubeMap(f, cube, new Vector3(0, 3, 0));
+                (casterDraws, tiles) = shadows ? (w.Renderer!.ShadowPass!.CasterDraws, w.Renderer.ShadowPass.TilesDrawn) : (0, 0);
+                return Enumerable.Range(0, 6).Select(k => cube.GetFacePixels(0, (CubeFace)k)).ToArray();
+            }
+            finally
+            {
+                cube.Free();
+            }
         }
 
         var copies = Faces(instances: false, shadows: true, out var copyDraws, out var copyTiles);
@@ -543,8 +577,8 @@ public sealed class CombinationSmokeTests(GpuFixture fixture)
         for (var k = 0; k < 6; k++)
             AssertSamePicture(copies[k], instanced[k], $"face {(CubeFace)k}: instances against plain copies", Size, Size);
         var down = (int)CubeFace.Down;
-        Assert.True(Differing(unshadowed[down], instanced[down], 20) > 300,
-            $"the shadows in the down face: {Differing(unshadowed[down], instanced[down], 20)} pixels");
+        var shadowedFace = Differing(unshadowed[down], instanced[down], 20);
+        Assert.True(shadowedFace > 300, $"the shadows in the down face: {shadowedFace} pixels");
         Assert.True(tiles > 0 && draws <= 2 * tiles, $"{draws} caster draws in {tiles} tiles");
         Assert.True(copyDraws >= copyTiles + 16, $"plain copies: {copyDraws} caster draws in {copyTiles} tiles");
     });
