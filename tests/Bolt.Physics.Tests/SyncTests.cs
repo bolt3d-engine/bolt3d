@@ -342,6 +342,85 @@ public class SyncTests
         Assert.Equal(20f, platform.Yaw(true), 0.01f);
     }
 
+    /// <summary>A ground with thirty boxes resting on it side by side, almost touching, for the program bugs that put an
+    /// entity nowhere.</summary>
+    static (World World, PhysicsWorld Physics, Model Ground, Model[] Boxes) GroundWithBoxes()
+    {
+        var (world, physics) = Scene();
+        var ground = Ground(world, physics);
+        var boxes = new Model[30];
+        for (var i = 0; i < boxes.Length; i++)
+        {
+            boxes[i] = Cube(world, new Vector3(1, 1, 1), new Vector3(i % 6 * 1.05f - 1.05f, 0.51f, i / 6 * 1.05f - 1.05f));
+            physics.SetBody(boxes[i], 1);
+        }
+        Run(world, 1);
+        return (world, physics, ground, boxes);
+    }
+
+    [Fact]
+    public void A_dynamic_body_turned_to_not_a_number_does_not_break_the_simulation()
+    {
+        var (world, _, _, boxes) = GroundWithBoxes();
+
+        boxes[4].SetRotation(float.NaN, 0, 0, true);
+        Run(world, 5);
+
+        Assert.Equal(0.5f, boxes[0].GetY(true), 0.05f);
+        Assert.Equal(0.5f, boxes[8].GetY(true), 0.05f);
+    }
+
+    [Fact]
+    public void A_dynamic_body_placed_at_not_a_number_does_not_break_the_simulation()
+    {
+        var (world, _, _, boxes) = GroundWithBoxes();
+
+        boxes[4].SetPosition(float.NaN, float.NaN, float.NaN, true);
+        Run(world, 5);
+
+        Assert.Equal(0.5f, boxes[0].GetY(true), 0.05f);
+        Assert.Equal(0.5f, boxes[8].GetY(true), 0.05f);
+    }
+
+    [Theory]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NaN)]
+    [InlineData(1e30f)]
+    [InlineData(1e37f)]
+    public void A_static_ground_put_nowhere_and_back_still_holds_what_falls_on_it(float far)
+    {
+        var (world, physics, ground, _) = GroundWithBoxes();
+
+        ground.SetPosition(far, far, far, true);
+        Run(world, 5);
+        ground.SetPosition(0, -0.5f, 0, true);
+        world.Update();
+        var dropped = Cube(world, new Vector3(1, 1, 1), new Vector3(10, 3, 10));
+        physics.SetBody(dropped, 1);
+        Run(world, 3);
+
+        Assert.Equal(0.5f, dropped.GetY(true), 0.05f);
+        Assert.Equal(10f, dropped.GetX(true), 0.05f);
+    }
+
+    [Fact]
+    public void A_dynamic_body_turned_to_not_a_number_and_back_falls_again()
+    {
+        var (world, physics) = Scene();
+        var cube = Cube(world, new Vector3(1, 1, 1), new Vector3(0, 10, 0));
+        physics.SetBody(cube, 1);
+        Run(world, 0.5f);
+
+        cube.SetRotation(float.NaN, 0, 0, true);
+        Run(world, 5);
+        cube.SetRotation(0, 30, 0, true);
+        var y = cube.GetY(true);
+        Run(world, 0.5f);
+
+        Assert.Equal(0.5f * G * 0.25f, y - cube.GetY(true), 0.15f);   // from rest, as a body shown again
+        Assert.Equal(30f, cube.Yaw(true), 0.01f);
+    }
+
     static void AssertNear(Vector3 expected, Vector3 actual, float tolerance) =>
         Assert.True(Vector3.Distance(expected, actual) <= tolerance, $"expected {expected}, got {actual}");
 

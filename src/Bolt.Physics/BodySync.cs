@@ -57,23 +57,43 @@ internal static class BodySync
         entity.SetPosition(origin.X, origin.Y, origin.Z, global: true);
     }
 
+    /// <summary>A static moved faster than this, in units per second, is put at its new place without pushing: a
+    /// reposition, not a move (Bepu cannot sweep a body that far in one step).</summary>
+    internal const float MaxSweepSpeed = 100000;
+
+    /// <summary>Whether a body centred on <paramref name="centre"/> (entity space) can be placed from the world
+    /// matrix <paramref name="m"/>: every element of it is finite, and so is the body's centre in the world. A body
+    /// whose entity cannot be placed is kept out of the simulation, as a hidden one is, so that no number that is not
+    /// finite reaches Bepu from an entity's transform.</summary>
+    internal static bool Placeable(in Matrix4x4 m, Vector3 centre)
+    {
+        if (!(float.IsFinite(m.M11) && float.IsFinite(m.M12) && float.IsFinite(m.M13) && float.IsFinite(m.M14)
+              && float.IsFinite(m.M21) && float.IsFinite(m.M22) && float.IsFinite(m.M23) && float.IsFinite(m.M24)
+              && float.IsFinite(m.M31) && float.IsFinite(m.M32) && float.IsFinite(m.M33) && float.IsFinite(m.M34)
+              && float.IsFinite(m.M41) && float.IsFinite(m.M42) && float.IsFinite(m.M43) && float.IsFinite(m.M44)))
+            return false;
+        var position = Vector3.Transform(centre, m);
+        return float.IsFinite(position.X) && float.IsFinite(position.Y) && float.IsFinite(position.Z);
+    }
+
     /// <summary>Before the steps of an update that simulates <paramref name="seconds"/> (0 when it takes no step):
-    /// takes the body out while the entity or an ancestor is hidden, or while it has no size (scaled to 0 on an
-    /// axis), and puts it back when it is shown and has a size; otherwise, if the entity's world matrix is not the one
-    /// physics last wrote or saw, rebuilds the shape for a new scale, then teleports a dynamic body (velocity kept,
-    /// woken with what touches it) or moves a static one. A body out of the simulation is neither read from nor
-    /// written to its entity. True when the size changed.</summary>
+    /// takes the body out while the entity or an ancestor is hidden, while it has no size (scaled to 0 on an axis), or
+    /// while its world transform is not finite (<see cref="Placeable"/>), and puts it back when it is shown, has a size
+    /// and can be placed; otherwise, if the entity's world matrix is not the one physics last wrote or saw, rebuilds
+    /// the shape for a new scale, then teleports a dynamic body (velocity kept, woken with what touches it) or moves a
+    /// static one. A body out of the simulation is neither read from nor written to its entity. True when the size
+    /// changed.</summary>
     internal static bool Prepare(Simulation simulation, EntityBody body, float seconds, float sleepThreshold)
     {
         var entity = body.Entity;
         var scale = entity.GetScale(true);
         var measured = scale == body.Scale ? null : ShapeBuilder.TryMeasure(entity, body.Requested);
-        if (!entity.IsVisible || scale != body.Scale && measured is null)
+        var matrix = entity.WorldMatrix;
+        if (!entity.IsVisible || scale != body.Scale && measured is null || !Placeable(matrix, body.Centre))
         {
             if (!body.Out) TakeOut(simulation, body);
             return false;
         }
-        var matrix = entity.WorldMatrix;
         if (!body.Out && matrix == body.Seen) return false;
         var resized = measured is not null;
         if (measured is { } size) Resize(simulation, body, size, scale);
@@ -170,7 +190,9 @@ internal static class BodySync
 
     /// <summary>A static the program moved: from the first move on it is a Bepu kinematic body, which for this update
     /// moves from where it was to its entity's pose at the velocity that takes it there in
-    /// <paramref name="seconds"/>, carrying and pushing what touches it. With no step it is simply put there.</summary>
+    /// <paramref name="seconds"/>, carrying and pushing what touches it. With no step it is simply put there, and so it
+    /// is when that velocity is not finite or faster than <see cref="MaxSweepSpeed"/>: a reposition, which pushes
+    /// nothing.</summary>
     static void Move(Simulation simulation, EntityBody body, float seconds, float sleepThreshold)
     {
         if (!body.Kinematic)
@@ -184,9 +206,10 @@ internal static class BodySync
         var reference = simulation.Bodies[body.Body];
         var to = PoseOf(body.Entity, body.Centre);
         reference.Awake = true;
-        if (seconds > 0)
+        var velocity = seconds > 0 ? VelocityBetween(reference.Pose, to, seconds) : default;
+        if (seconds > 0 && Sweepable(velocity))
         {
-            reference.Velocity = VelocityBetween(reference.Pose, to, seconds);
+            reference.Velocity = velocity;
             body.Target = to;
         }
         else
@@ -194,6 +217,16 @@ internal static class BodySync
             reference.Pose = to;
             reference.Velocity = default;
         }
+    }
+
+    /// <summary>Whether a moved static may be swept at <paramref name="velocity"/>: finite, and no faster than
+    /// <see cref="MaxSweepSpeed"/>.</summary>
+    static bool Sweepable(in BodyVelocity velocity)
+    {
+        var (linear, angular) = (velocity.Linear, velocity.Angular);
+        return float.IsFinite(linear.X) && float.IsFinite(linear.Y) && float.IsFinite(linear.Z)
+               && float.IsFinite(angular.X) && float.IsFinite(angular.Y) && float.IsFinite(angular.Z)
+               && linear.Length() <= MaxSweepSpeed;
     }
 
     /// <summary>The constant velocity that takes <paramref name="from"/> to <paramref name="to"/> in

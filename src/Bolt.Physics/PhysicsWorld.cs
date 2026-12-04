@@ -132,7 +132,9 @@ public sealed class PhysicsWorld : IDisposable
         };
         _bodies.Add(entity, body);
         BodiesChanged();
-        BodySync.Add(_simulation, body, Settings().SleepThreshold);
+        // an entity whose transform is not finite gets its body out of the simulation, until it can be placed
+        if (BodySync.Placeable(body.Seen, body.Centre)) BodySync.Add(_simulation, body, Settings().SleepThreshold);
+        else body.Out = true;
         if (!body.IsStatic) entity.PhysicsDriven = true;
         return body;
     }
