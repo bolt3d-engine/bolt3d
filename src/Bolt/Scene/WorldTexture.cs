@@ -173,6 +173,12 @@ public sealed partial class WorldTexture
         texture.SetPixels(0, 0, Width, Height, opaque);
     }
 
+    /// <summary>The render target that draws into 2D frame <paramref name="frame"/> (<see cref="CameraEntity.RenderTo"/>):
+    /// one per frame drawn into, over the frame's engine texture with the depth texture <paramref name="depths"/> shares
+    /// among frames of this size, kept with the frames (which textures loaded from one file share) and freed with
+    /// them.</summary>
+    internal RenderTarget FrameTarget(int frame, SharedDepthTextures depths) => Data.Frames.Target(frame, depths);
+
     Texture EngineFrame(int frame)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(frame);

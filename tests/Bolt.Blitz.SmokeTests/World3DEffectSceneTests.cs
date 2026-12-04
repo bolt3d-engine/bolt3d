@@ -45,14 +45,33 @@ public sealed class World3DEffectSceneTests
         foreach (var name in Names())
         {
             var lines = File.ReadAllLines(Path.Combine(Folder(), name + ".bb"));
-            Assert.Equal("Graphics3D 320,240,0,2", lines.First(l => !l.StartsWith(';')));
-            Assert.Contains("End", lines);
-            Assert.DoesNotContain(lines, l => l.Contains("WaitKey", StringComparison.OrdinalIgnoreCase)
-                || l.Contains("Forever", StringComparison.OrdinalIgnoreCase)
-                || l.Contains("MilliSecs", StringComparison.OrdinalIgnoreCase)
-                || l.Contains("Rnd", StringComparison.OrdinalIgnoreCase)
-                || l.StartsWith("Include", StringComparison.OrdinalIgnoreCase));
+            Assert.True(FollowsTheSceneRules(lines), $"{name}.bb does not follow the scene rules");
         }
+    }
+
+    /// <summary>The first line that is not blank or a comment opens <c>Graphics3D 320,240,0,2</c>; a line <c>End</c>
+    /// ends it; no clock, random number, wait for a key, endless loop or Include (whole words, any case).</summary>
+    static bool FollowsTheSceneRules(string[] lines) =>
+        lines.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l) && !l.TrimStart().StartsWith(';'))?.Trim() == "Graphics3D 320,240,0,2"
+        && lines.Any(l => l.Trim() == "End")
+        && !lines.Any(l => Forbidden.IsMatch(l));
+
+    static readonly System.Text.RegularExpressions.Regex Forbidden = new(
+        @"\b(WaitKey|Forever|MilliSecs|Rnd|Rand|SeedRnd|Include)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>The rule check itself: blank lines and comments may come before Graphics3D, and the forbidden words are
+    /// matched as whole words only.</summary>
+    [Fact]
+    public void The_scene_rule_check_skips_blank_lines_and_matches_whole_words()
+    {
+        Assert.True(FollowsTheSceneRules(["", "; a scene", "  ", "Graphics3D 320,240,0,2", "grnd=CreatePlane()", "x=Randomly", "End"]));
+        Assert.False(FollowsTheSceneRules(["Graphics3D 320,240,0,2", "x=Rnd(1)", "End"]));
+        Assert.False(FollowsTheSceneRules(["Graphics3D 320,240,0,2", "x=rand(1,2)", "End"]));
+        Assert.False(FollowsTheSceneRules(["Graphics3D 320,240,0,2", "Include \"x.bb\"", "End"]));
+        Assert.False(FollowsTheSceneRules(["Graphics3D 320,240,0,2", "WaitKey", "End"]));
+        Assert.False(FollowsTheSceneRules(["Graphics 320,240,0,2", "End"]));
+        Assert.False(FollowsTheSceneRules(["Graphics3D 320,240,0,2", "RenderWorld"]));
     }
 
     /// <summary>How many pixels of the left half differ by more than 4 in a channel from the same pixel of the right half.</summary>

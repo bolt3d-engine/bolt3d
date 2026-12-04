@@ -20,17 +20,20 @@ public sealed class RenderTarget : GraphicsResource
     private readonly GpuHandle _handle;
     private readonly Texture? _texture;
     private readonly bool _ownsTexture;
-    private readonly Texture? _depthTexture;   // owned
+    private readonly Texture? _depthTexture;   // owned unless made over a shared one (CreateOver with a depth texture)
+    private readonly bool _ownsDepthTexture;
     private readonly CubeTexture? _cube;
     private Frame? _drawingFrame;   // multisampled targets only; a plain one keeps it on its texture, a face target on its cube
 
     private RenderTarget(GpuHandle handle, Texture? texture, int width, int height, int samples, bool depth,
-        CubeTexture? cube = null, CubeFace face = default, Texture? depthTexture = null, bool ownsTexture = true)
+        CubeTexture? cube = null, CubeFace face = default, Texture? depthTexture = null, bool ownsTexture = true,
+        bool ownsDepthTexture = true)
     {
         _handle = handle;
         _texture = texture;
         _ownsTexture = ownsTexture;
         _depthTexture = depthTexture;
+        _ownsDepthTexture = ownsDepthTexture;
         _cube = cube;
         if (cube != null) Face = face;
         Width = width;
@@ -55,9 +58,10 @@ public sealed class RenderTarget : GraphicsResource
 
     /// <summary>
     /// The <see cref="TextureFormat.Depth24"/> texture drawing into this target tests and writes depth in; disposed together
-    /// with the render target. Like the colour texture it is bottom-up (<see cref="Texture.IsBottomUp"/>). Only a target
-    /// created with <see cref="RenderTargetDepth.Texture"/> or by <see cref="CreateDepthOnly"/> has one; any other throws
-    /// <see cref="InvalidOperationException"/>.
+    /// with the render target, unless it was given to <see cref="CreateOver(Bolt.Texture, Bolt.Texture)"/>. Like the colour
+    /// texture it is bottom-up (<see cref="Texture.IsBottomUp"/>). Only a target created with
+    /// <see cref="RenderTargetDepth.Texture"/>, by <see cref="CreateDepthOnly"/> or over a depth texture has one; any other
+    /// throws <see cref="InvalidOperationException"/>.
     /// </summary>
     public Texture DepthTexture => _depthTexture ?? throw new InvalidOperationException(
         $"This {Width}x{Height} render target has {(HasDepth ? "a depth buffer that cannot be sampled" : "no depth")}, so it has no " +
@@ -95,8 +99,9 @@ public sealed class RenderTarget : GraphicsResource
                 throw new ObjectDisposedException(nameof(Bolt.Texture),
                     "The texture this render target draws into was disposed. Dispose the render target too, or keep the texture.");
             if (_depthTexture is { IsDisposed: true })
-                throw new ObjectDisposedException(nameof(DepthTexture),
-                    "The depth texture of this render target was disposed. It is disposed with the target: do not dispose it on its own.");
+                throw new ObjectDisposedException(nameof(DepthTexture), _ownsDepthTexture
+                    ? "The depth texture of this render target was disposed. It is disposed with the target: do not dispose it on its own."
+                    : "The depth texture this render target was made over was disposed. Dispose the render target too, or keep the depth texture.");
             if (_cube is { IsDisposed: true })
                 throw new ObjectDisposedException(nameof(CubeTexture),
                     $"The cube texture this render target draws into (its {Face} face) was disposed. Dispose the face target too, or keep the cube.");
@@ -223,13 +228,7 @@ public sealed class RenderTarget : GraphicsResource
         if (!Enum.IsDefined(depth))
             throw new ArgumentOutOfRangeException(nameof(depth), depth, "Not a render target depth.");
         var device = GraphicsDevice.Require();
-        if (!device.IsTextureBottomUp(colorHandle))
-        {
-            // Batched quads of this texture had their V set for top-down; send them (and drawing into it) first.
-            Frame.FlushAllOpen();
-            device.MakeTextureBottomUp(colorHandle);
-            texture.MarkPixelsChanged();
-        }
+        MakeBottomUp(device, texture, colorHandle);
         if (depth != RenderTargetDepth.Texture)
         {
             var handle = device.CreateRenderTarget(colorHandle, depth == RenderTargetDepth.Buffer);
@@ -246,6 +245,51 @@ public sealed class RenderTarget : GraphicsResource
             depthTexture.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Creates a target that draws into <paramref name="texture"/>, as <see cref="CreateOver(Bolt.Texture, RenderTargetDepth)"/>
+    /// does, with <paramref name="depthTexture"/>, an existing <see cref="TextureFormat.Depth24"/> texture of the same size,
+    /// as its depth. Neither is owned: several targets may share one depth texture (drawing into one of them changes the
+    /// depth the others see), disposing the target leaves both, and a target whose texture or depth texture was disposed
+    /// throws <see cref="ObjectDisposedException"/> when used. <see cref="DepthTexture"/> is <paramref name="depthTexture"/>,
+    /// which becomes bottom-up (<see cref="Bolt.Texture.IsBottomUp"/>) if it was not. A <paramref name="texture"/> that is
+    /// not RGBA8, a <paramref name="depthTexture"/> that is not Depth24, or sizes that differ throw
+    /// <see cref="ArgumentException"/>.
+    /// </summary>
+    public static RenderTarget CreateOver(Texture texture, Texture depthTexture)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        ArgumentNullException.ThrowIfNull(depthTexture);
+        GraphicsDevice.CheckThread();
+        var colorHandle = texture.Handle;       // throws for a disposed texture
+        var depthHandle = depthTexture.Handle;  // and for a disposed depth texture
+        if (texture.Format != TextureFormat.Rgba8)
+            throw new ArgumentException(
+                $"A render target can draw into an RGBA8 texture only, but this one is {texture.Format}.", nameof(texture));
+        if (depthTexture.Format != TextureFormat.Depth24)
+            throw new ArgumentException(
+                $"A render target's depth texture must be Depth24, but this one is {depthTexture.Format}.", nameof(depthTexture));
+        if (depthTexture.Width != texture.Width || depthTexture.Height != texture.Height)
+            throw new ArgumentException(
+                $"The depth texture ({depthTexture.Width}x{depthTexture.Height}) must be the texture's size ({texture.Width}x{texture.Height}).",
+                nameof(depthTexture));
+        var device = GraphicsDevice.Require();
+        MakeBottomUp(device, texture, colorHandle);
+        var handle = device.CreateDepthTextureRenderTarget(colorHandle, depthHandle);
+        return new RenderTarget(handle, texture, texture.Width, texture.Height, 1, true, depthTexture: depthTexture,
+            ownsTexture: false, ownsDepthTexture: false);
+    }
+
+    /// <summary>Turns a texture that is not bottom-up yet over on the GPU, sending drawing batched by any open frame first
+    /// (quads of it batched before keep showing it upright).</summary>
+    private static void MakeBottomUp(IGpuDevice device, Texture texture, GpuHandle colorHandle)
+    {
+        if (device.IsTextureBottomUp(colorHandle)) return;
+        // Batched quads of this texture had their V set for top-down; send them (and drawing into it) first.
+        Frame.FlushAllOpen();
+        device.MakeTextureBottomUp(colorHandle);
+        texture.MarkPixelsChanged();
     }
 
     /// <summary>
@@ -331,7 +375,7 @@ public sealed class RenderTarget : GraphicsResource
         DrawingFrame?.FlushPending();
         device.DestroyRenderTarget(_handle);
         if (_ownsTexture) _texture?.Dispose();
-        _depthTexture?.Dispose();
+        if (_ownsDepthTexture) _depthTexture?.Dispose();
     }
 
     private protected override string Describe() =>

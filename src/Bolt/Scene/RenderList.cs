@@ -250,8 +250,10 @@ internal sealed class RenderListBuilder
     }
 
     /// <summary>The passes of <paramref name="camera"/> seen from each of <paramref name="views"/> in turn (the faces
-    /// of <see cref="World.RenderCubeMap(Frame, WorldTexture, Vector3, Entity?)"/>), at the current state (tween 1),
-    /// leaving out <paramref name="hide"/> and its descendants; the world's own cameras are not drawn. The state a
+    /// of <see cref="World.RenderCubeMap(Frame, WorldTexture, Vector3, Entity?)"/>, or the camera's own place for
+    /// <see cref="CameraEntity.RenderTo"/>), at the current state (tween 1), leaving out <paramref name="hide"/> and its
+    /// descendants; the camera need not be visible, the world's own cameras are not drawn and there are no mirror
+    /// pre-passes. The state a
     /// sprite keeps from render to render for tweening (<see cref="Sprite.TweenState"/>) is as it was afterwards, so
     /// the views do not change what the next tweened <see cref="World.Render"/> draws.</summary>
     public static RenderList BuildViews(World world, CameraEntity camera, ReadOnlySpan<BTransform> views, Entity? hide)

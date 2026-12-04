@@ -18,6 +18,10 @@ namespace Bolt.Blitz;
 /// engine remakes the mipmaps. Nothing is converted: 2D drawing writes opaque pixels, also black ones into a masked
 /// texture, and WritePixel keeps the alpha it is given, as real Blitz3D 1.98 shows.
 ///
+/// RenderCamera draws into a frame on the GPU (<see cref="MarkRendered"/>): the frame's buffer, if it was made, re-reads its
+/// pixels from the frame before the program next reads or draws into it, so drawing after the render lands over it; the
+/// pixels re-read are not written back at the next sync unless the program changes them.
+///
 /// A buffer lives as long as its frame: when the last texture using the frame is freed (FreeTexture, and the brushes
 /// and entities holding it), the buffer handle raises "Buffer does not exist", and the next RenderWorld or TextureBuffer
 /// frees it, making the front buffer current first if it was current (as FreeImage does). Graphics, Graphics3D,
@@ -124,12 +128,31 @@ internal sealed class TextureBuffers
             {
                 if (e.Surfaces[k] is not { } surface || surface.Version == e.SyncedVersions[k])
                     continue;
+                if (surface.Version == surface.ReloadedVersion)   // what it holds was just read from the frame
+                {
+                    e.SyncedVersions[k] = surface.Version;
+                    continue;
+                }
                 if (e.Texture.IsCube)
                     e.Texture.SetFacePixels(e.Frame, e.FaceOf(k), surface.Pixels);   // reads the surface back first if drawn on the GPU
                 else
                     e.Texture.SetPixels(e.Frame, surface.Pixels);
                 e.SyncedVersions[k] = surface.Version;
             }
+    }
+
+    /// <summary>After RenderCamera drew into frame <paramref name="frame"/> of <paramref name="texture"/> (a 2D frame): its
+    /// buffer, if made, re-reads the frame's pixels before the program next reads or draws into it (or the frame is
+    /// gone by then: the buffer is too).</summary>
+    internal void MarkRendered(WorldTexture texture, int frame)
+    {
+        if (texture.IsCube || texture.GetFrame(frame) is not { } pixels || !entries.TryGetValue(pixels, out var e))
+            return;
+        e.Surfaces[0]?.ReloadBeforeNextUse(into =>
+        {
+            if (!pixels.IsDisposed)
+                e.Texture.GetPixels(e.Frame).CopyTo(into);
+        });
     }
 
     /// <summary>The engine frame a buffer shows, which identifies it.</summary>

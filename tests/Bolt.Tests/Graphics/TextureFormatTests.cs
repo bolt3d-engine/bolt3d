@@ -210,6 +210,37 @@ public class TextureFormatTests : IDisposable
     }
 
     [Fact]
+    public void CreateOver_a_shared_depth_texture_owns_neither()
+    {
+        using var a = Texture.Create(4, 4);
+        using var b = Texture.Create(4, 4);
+        var depth = Texture.Create(4, 4, TextureFormat.Depth24);
+        _fake.Calls.Clear();
+        var ra = RenderTarget.CreateOver(a, depth);
+        var rb = RenderTarget.CreateOver(b, depth);
+        Assert.Contains($"CreateDepthTextureRenderTarget color={a.Handle.Id} depth={depth.Handle.Id}", _fake.Calls);
+        Assert.Contains($"CreateDepthTextureRenderTarget color={b.Handle.Id} depth={depth.Handle.Id}", _fake.Calls);
+        Assert.Same(depth, ra.DepthTexture);
+        Assert.True(ra.HasDepth);
+        Assert.True(a.IsBottomUp);
+        ra.Dispose();
+        Assert.False(depth.IsDisposed);
+        Assert.False(a.IsDisposed);
+        depth.Dispose();
+        var e = Assert.Throws<ObjectDisposedException>(() => _ = rb.Handle);
+        Assert.Contains("made over", e.Message);
+        rb.Dispose();
+        Assert.False(b.IsDisposed);
+
+        using var other = Texture.Create(4, 2, TextureFormat.Depth24);
+        Assert.Throws<ArgumentException>(() => RenderTarget.CreateOver(a, other));   // another size
+        Assert.Throws<ArgumentException>(() => RenderTarget.CreateOver(a, b));       // not a depth texture
+        Assert.Throws<ArgumentException>(() => RenderTarget.CreateOver(other, other));   // not a colour texture
+        Assert.Throws<ArgumentNullException>(() => RenderTarget.CreateOver(a, (Texture)null!));
+        Assert.Throws<ObjectDisposedException>(() => RenderTarget.CreateOver(a, depth));
+    }
+
+    [Fact]
     public void CreateOver_sends_drawing_of_the_texture_batched_before_it_flips_the_texture()
     {
         using var t = Texture.Create(2, 2, [Color.Red, Color.Green, Color.Blue, Color.White]);

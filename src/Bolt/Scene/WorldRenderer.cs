@@ -215,7 +215,7 @@ internal sealed partial class WorldRenderer
         {
             var source = item.Source;
             source.Combine(item, _combined);
-            if (SamplesTheCubeDrawnInto()) continue;
+            if (SamplesTheTextureDrawnInto()) continue;
             PrepareMaterial();
             var mesh = source.GetMesh(item, out var triangles);
             var extras = source.GetExtras(item);
@@ -306,8 +306,10 @@ internal sealed partial class WorldRenderer
 
     // ------------------------------------------------------------------ cube maps (World.RenderCubeMap)
 
-    /// <summary>The frames whose frame 0 is being drawn into by <see cref="RenderCubeMap"/>; null otherwise.</summary>
-    TextureFrames? _cubeDrawnInto;
+    /// <summary>The frames being drawn into by <see cref="RenderCubeMap"/> or <see cref="RenderCamera"/>, and which of
+    /// them; null otherwise.</summary>
+    TextureFrames? _drawnInto;
+    int _drawnIntoFrame;
 
     /// <summary>
     /// <see cref="World.RenderCubeMap(Frame, WorldTexture, Vector3, Entity?)"/>: pass f of <paramref name="list"/> (one
@@ -326,7 +328,7 @@ internal sealed partial class WorldRenderer
         var blend = frame.Blend;
         var triangles = TrianglesRendered;
         PrepareScene(list);
-        _cubeDrawnInto = cube.Data.Frames;
+        (_drawnInto, _drawnIntoFrame) = (cube.Data.Frames, 0);
         try
         {
             frame.Scissor = null;
@@ -340,7 +342,7 @@ internal sealed partial class WorldRenderer
         }
         finally
         {
-            _cubeDrawnInto = null;
+            _drawnInto = null;
             if (frame.Target != target) frame.SetTarget(target);
             frame.Viewport = viewport;
             frame.Scissor = scissor;
@@ -350,16 +352,74 @@ internal sealed partial class WorldRenderer
         }
     }
 
-    /// <summary>Whether the item just combined samples frame 0 of the cube map being drawn into (a draw cannot
-    /// sample the cube it draws into): such items are left out of its faces.</summary>
-    bool SamplesTheCubeDrawnInto()
+    /// <summary>Whether the item just combined samples the frame being drawn into (frame 0 of a cube map in
+    /// <see cref="RenderCubeMap"/>, a 2D frame in <see cref="RenderCamera"/>; a draw cannot sample what it draws into):
+    /// such items are left out.</summary>
+    bool SamplesTheTextureDrawnInto()
     {
-        if (_cubeDrawnInto is not { } drawnInto) return false;
+        if (_drawnInto is not { } drawnInto) return false;
         var c = _combined;
         for (var k = 0; k < c.LayerCount && k < Material.MaxLayers; k++)
-            if (Brush.HasPicture(c, k) && c.Frames[k] == 0 && ReferenceEquals(c.Textures[k]!.Data.Frames, drawnInto))
+            if (Brush.HasPicture(c, k) && c.Frames[k] == _drawnIntoFrame && ReferenceEquals(c.Textures[k]!.Data.Frames, drawnInto))
                 return true;
         return false;
+    }
+
+    // ------------------------------------------------------------------ a camera into a texture (CameraEntity.RenderTo)
+
+    /// <summary>The depth textures of the targets over texture frames, one per size.</summary>
+    readonly SharedDepthTextures _depths = new();
+
+    /// <summary>How many shared depth textures are kept (for tests).</summary>
+    internal int SharedDepthTextureCount => _depths.Count;
+
+    /// <summary>
+    /// <see cref="CameraEntity.RenderTo"/>: the one pass of <paramref name="list"/> (<see cref="World.BuildRenderCameraList"/>)
+    /// drawn into frame <paramref name="textureFrame"/> of <paramref name="texture"/> through its kept target, with no
+    /// scissor and the shared depth cleared first. Items whose brush samples that frame are left out, and mirrors are not
+    /// drawn (no pre-passes outside <see cref="Render"/>). A texture without an alpha channel is made opaque where the
+    /// camera drew. Afterwards the frame's target, viewport, scissor and blend are as they were and
+    /// <see cref="TrianglesRendered"/> is unchanged.
+    /// </summary>
+    public void RenderCamera(Frame frame, RenderList list, WorldTexture texture, int textureFrame)
+    {
+        if (list.IsEmpty) return;
+        var pass = list.Cameras[0];
+        if (VisiblePart(pass.Camera, texture.Width, texture.Height) is not { } visible) return;
+        var target = frame.Target;
+        var viewport = frame.Viewport;
+        var scissor = frame.Scissor;
+        var blend = frame.Blend;
+        var triangles = TrianglesRendered;
+        PrepareScene(list);
+        (_drawnInto, _drawnIntoFrame) = (texture.Data.Frames, textureFrame);
+        try
+        {
+            frame.Scissor = null;
+            frame.SetTarget(texture.FrameTarget(textureFrame, _depths));
+            frame.ClearDepth();   // the whole of it: the depth texture is shared by every frame of this size
+            if (RenderPass(frame, pass, visible) && !texture.HasAlphaChannel) MakeOpaque(frame, visible);
+        }
+        finally
+        {
+            _drawnInto = null;
+            if (frame.Target != target) frame.SetTarget(target);
+            frame.Viewport = viewport;
+            frame.Scissor = scissor;
+            frame.Blend = blend;
+            TrianglesRendered = triangles;
+            ForgetTextures();
+        }
+    }
+
+    /// <summary>Sets the alpha of <paramref name="area"/> of the current target to 1, leaving its colour: an opaque black
+    /// rectangle added (colour + 0; alpha + 1, clamped). What a texture without an alpha channel holds, as
+    /// <see cref="WorldTexture.SetPixels"/> makes it.</summary>
+    static void MakeOpaque(Frame frame, Rect area)
+    {
+        frame.Viewport = null;
+        frame.Blend = BlendMode.Additive;
+        frame.DrawRectangle(area, Color.Black);
     }
 
     /// <summary>The multisampled target, made or remade at this size; null when the device cannot multisample (the
@@ -376,10 +436,12 @@ internal sealed partial class WorldRenderer
         return null;
     }
 
-    /// <summary>Frees the antialiasing target (a new device may multisample again) and the mirror target.</summary>
+    /// <summary>Frees the antialiasing target (a new device may multisample again), the mirror target and the shared depth
+    /// textures of <see cref="RenderCamera"/> (the targets over texture frames are remade at their next use).</summary>
     public void Release()
     {
         ReleaseMirrorTarget();
+        _depths.Release();
         _antialiasTarget?.Dispose();
         _antialiasTarget = null;
         _noMultisampling = false;

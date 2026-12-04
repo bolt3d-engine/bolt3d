@@ -81,6 +81,7 @@ internal sealed class TextureData(int width, int height, TextureFlags flags, str
 internal sealed class TextureFrames(int width, int height, Texture?[] frames)
 {
     int _references = 1;
+    (RenderTarget Target, Texture Depth, SharedDepthTextures Depths)?[]? _targets;   // per frame, made by Target
 
     /// <summary>The frames of a cube-map texture (faces <paramref name="cube"/>.Size square); they have no 2D
     /// frames (<see cref="Get"/> gives null).</summary>
@@ -117,11 +118,55 @@ internal sealed class TextureFrames(int width, int height, Texture?[] frames)
         _references++;
     }
 
-    /// <summary>One user fewer; the last disposes the frames. Never throws for a call on frames already gone.</summary>
+    /// <summary>One user fewer; the last disposes the render targets over the frames, then the frames. Never throws for
+    /// a call on frames already gone.</summary>
     public void Release()
     {
         if (_references == 0 || --_references > 0) return;
-        Cleanup.All(() => OnReleased?.Invoke(this), () => Cleanup.ForEach(frames, t => t?.Dispose()), () => Cube?.Dispose());
+        Cleanup.All(() => OnReleased?.Invoke(this), DropTargets, () => Cleanup.ForEach(frames, t => t?.Dispose()),
+            () => Cube?.Dispose());
+    }
+
+    /// <summary>The render target drawing into 2D frame <paramref name="frame"/>, made on first use over its engine texture
+    /// (<see cref="RenderTarget.CreateOver(Texture, Texture)"/>) with the depth texture <paramref name="depths"/> has for
+    /// the frames' size, and kept until the frames go; remade when its depth texture was disposed or belongs to other
+    /// <paramref name="depths"/>.</summary>
+    /// <exception cref="ObjectDisposedException">The frames are gone.</exception>
+    /// <exception cref="InvalidOperationException">The frame has no engine texture (made without a graphics device).</exception>
+    public RenderTarget Target(int frame, SharedDepthTextures depths)
+    {
+        ObjectDisposedException.ThrowIf(IsReleased, this);
+        var texture = Get(frame)
+                      ?? throw new InvalidOperationException("The texture has no pixels on the GPU: it was made without a graphics device.");
+        _targets ??= new (RenderTarget, Texture, SharedDepthTextures)?[Count];
+        if (_targets[frame] is { } kept && ReferenceEquals(kept.Depths, depths) && !kept.Target.IsDisposed && !kept.Depth.IsDisposed)
+            return kept.Target;
+        DropTarget(frame);
+        var depth = depths.Take(Width, Height);
+        try
+        {
+            var target = RenderTarget.CreateOver(texture, depth);
+            _targets[frame] = (target, depth, depths);
+            return target;
+        }
+        catch
+        {
+            depths.Give(depth);
+            throw;
+        }
+    }
+
+    void DropTargets()
+    {
+        if (_targets is null) return;
+        Cleanup.ForEach(Enumerable.Range(0, _targets.Length), DropTarget);
+    }
+
+    void DropTarget(int frame)
+    {
+        if (_targets?[frame] is not { } kept) return;
+        _targets[frame] = null;
+        Cleanup.All(kept.Target.Dispose, () => kept.Depths.Give(kept.Depth));
     }
 }
 
