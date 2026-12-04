@@ -20,6 +20,7 @@ public sealed class PhysicsWorld2D : IDisposable
     Body2D? _picked;
     AVector2 _pickPoint;
     float _pickFraction;
+    readonly List<(Body Native, AVector2 Position, float Rotation)> _placed = [];
     float _ppu = 32;
     Vector2 _gravity;
 
@@ -232,7 +233,9 @@ public sealed class PhysicsWorld2D : IDisposable
     }
 
     /// <summary>The body a line from <paramref name="from"/> to <paramref name="to"/> (pixels) hits first, and in
-    /// <paramref name="point"/> where, in pixels; null and (0, 0) on a miss. Static bodies and lines are seen; a body
+    /// <paramref name="point"/> where, in pixels; null and (0, 0) on a miss. Static bodies and lines are seen, each where
+    /// its <see cref="Body2D.Position"/> and <see cref="Body2D.Angle"/> read, also when put there since the last update
+    /// (the pick changes nothing the next update does); a body
     /// whose shape contains <paramref name="from"/> is passed through, so a pick starting inside a body finds what
     /// lies beyond it. A line of length zero hits nothing.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A component is not finite (in pixels or in units).</exception>
@@ -245,7 +248,30 @@ public sealed class PhysicsWorld2D : IDisposable
         if (a == b) return null;
         _picked = null;
         _pickFraction = float.PositiveInfinity;
-        world.RayCast(_pick, a, b);
+        // statics put somewhere since the last update are cast at the pose they read, then put back exactly as they
+        // were, so the next update sweeps them as before; SetTransformIgnoreContacts makes and breaks no contact
+        _placed.Clear();
+        foreach (var body in _bodies)
+            if (body.Target is { } target)
+            {
+                var native = body.Native;
+                _placed.Add((native, native.Position, native.Rotation));
+                var position = target.Position;
+                native.SetTransformIgnoreContacts(ref position, target.Rotation);
+            }
+        try
+        {
+            world.RayCast(_pick, a, b);
+        }
+        finally
+        {
+            foreach (var (native, position, rotation) in _placed)
+            {
+                var p = position;
+                native.SetTransformIgnoreContacts(ref p, rotation);
+            }
+            _placed.Clear();
+        }
         var hit = _picked;
         _picked = null;
         if (hit is null) return null;

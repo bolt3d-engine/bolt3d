@@ -85,6 +85,43 @@ public class Pick2DTests
         Assert.Equal(below ? null : bar, over);
     }
 
+    [Fact]
+    public void Pick_sees_a_placed_static_before_any_update()
+    {
+        var world = new PhysicsWorld2D();
+        var wall = world.CreateBox(40, 40, 0, new Vector2(20, 20));
+        wall.Position = new Vector2(200, 100);
+
+        Assert.Same(wall, world.Pick(new Vector2(0, 100), new Vector2(400, 100), out var point));
+        Near(new Vector2(180, 100), point);
+        Assert.Null(world.Pick(new Vector2(-400, 0), new Vector2(400, 0), out _));
+    }
+
+    [Fact]
+    public void A_pick_does_not_disturb_a_platform_being_moved()
+    {
+        // Task 1's carry scene (World2DTests.Platform and Carry) with a pick across the platform before each update
+        var world = new PhysicsWorld2D { Gravity = new Vector2(0, 600) };
+        var platform = Box(world, 200, 8, 0, new Vector2(320, 300));
+        var box = Box(world, 32, 32, 1, new Vector2(320, 280));
+        platform.Friction = 1;
+        box.Friction = 1;
+        Run(world, 60);
+        var x = box.Position.X;
+
+        for (var i = 0; i < 120; i++)
+        {
+            platform.Position += new Vector2(2, 0);
+            Assert.Same(platform, world.Pick(new Vector2(-1000, 300), new Vector2(2000, 300), out var point));
+            Near(new Vector2(platform.Position.X - 100, 300), point);
+            world.Update(1);
+        }
+
+        Assert.True(box.Position.X - x >= 216, $"carried {box.Position.X - x} px of 240");
+        var gap = box.Position.Y + 16 - (platform.Position.Y - 4);
+        Assert.True(MathF.Abs(gap) <= 1, $"the box's bottom is {gap} px from the platform's top");
+    }
+
     [Theory]
     [InlineData(float.NaN, 0f)]
     [InlineData(0f, float.PositiveInfinity)]
