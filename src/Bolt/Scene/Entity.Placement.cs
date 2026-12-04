@@ -2,7 +2,7 @@ using Bolt.Scene.Geom;
 
 namespace Bolt.Scene;
 
-// Placing an entity by other entities: MirrorOf.
+// Placing an entity by other entities: MirrorOf, Move with an origin.
 public abstract partial class Entity
 {
     /// <summary>
@@ -64,6 +64,41 @@ public abstract partial class Entity
         _localRot = BQuat.FromMatrix(m).Normalized();
         _mirrored = mark;
         InvalidateLocal();
+    }
+
+    /// <summary>
+    /// Blitz3D's <c>MoveEntity</c> measured from another entity: this entity's world position becomes the point
+    /// (<paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>) measured from <paramref name="origin"/>'s world
+    /// position along its world axes, its scale ignored (as <see cref="Move(float, float, float)"/> ignores this
+    /// entity's own scale). The origin's world rotation is the product of the rotations up its hierarchy (entity.cpp
+    /// <c>getWorldRotation</c>, as <see cref="Pitch"/> with <c>global</c> reads it), so scaled parents above it do not
+    /// skew the axes. This entity's rotation and scale are left alone, and it stays under its parent (its local position
+    /// is the world point seen from the parent, as <see cref="SetPosition"/> with <c>global</c> stores it: NaN under a
+    /// parent scaled to 0 on an axis). The point is measured from where the origin is before the move, so an origin
+    /// that is a child of this entity moves along afterwards.
+    /// </summary>
+    /// <remarks>The origin may be this entity itself: that is exactly <see cref="Move(float, float, float)"/>, which
+    /// measures in the parent's space (so a scaled parent scales the step). A mirrored origin (<see cref="MirrorOf"/>)
+    /// keeps its reflection in a negative Y scale, which is ignored: the offset goes along the mirror image's X and Z
+    /// axes and against its Y axis.</remarks>
+    /// <param name="x">The distance along the origin's X axis.</param>
+    /// <param name="y">The distance along the origin's Y axis.</param>
+    /// <param name="z">The distance along the origin's Z axis.</param>
+    /// <param name="origin">The entity the point is measured from.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="origin"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="origin"/> was freed or belongs to another world.</exception>
+    /// <exception cref="ObjectDisposedException">This entity was freed.</exception>
+    public void Move(float x, float y, float z, Entity origin)
+    {
+        ThrowIfFreed();
+        ArgumentNullException.ThrowIfNull(origin);
+        if (origin == this)
+        {
+            Move(x, y, z);
+            return;
+        }
+        CheckPlacementArgument(origin, nameof(origin));
+        SetWorldPosition(origin.WorldTform.V + origin.WorldRotation * new BVector(x, y, z));
     }
 
     void CheckPlacementArgument(Entity e, string name)
