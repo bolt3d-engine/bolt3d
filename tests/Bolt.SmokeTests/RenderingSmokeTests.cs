@@ -373,9 +373,12 @@ public sealed class RenderingSmokeTests(GpuFixture fixture, ITestOutputHelper ou
 internal static class GpuThread
 {
     private static readonly BlockingCollection<Action> Work = new();
+    private static readonly Action<Action> Post = Work.Add;
 
     static GpuThread()
     {
+        // tools/SmokeRunner hands over the process's main thread (macOS allows windows only there): post to it instead.
+        if (AppContext.GetData("Bolt.Tests.MainThread") is Action<Action> post) { Post = post; return; }
         var thread = new Thread(() =>
         {
             foreach (var action in Work.GetConsumingEnumerable()) action();
@@ -389,7 +392,7 @@ internal static class GpuThread
     {
         ExceptionDispatchInfo? error = null;
         using var done = new ManualResetEventSlim();
-        Work.Add(() =>
+        Post(() =>
         {
             try { action(); }
             catch (Exception e) { error = ExceptionDispatchInfo.Capture(e); }

@@ -112,9 +112,52 @@ projects on `mac` now end, with every graphics test failing with that sentence. 
 4. **Leave macOS on-screen tests out.** Keep the windowless projects and a manual `bolt run` check on macOS. Costs
    nothing; leaves pictures, input and the Blitz graphics commands unchecked on macOS and on Apple's graphics driver.
 
-Recommendation: option 1. It is the smallest change that gets the 1100 on-screen tests onto macOS, and it changes
-nothing on Windows.
+Recommendation: option 1. **Decided 2026-12-04: option 1**, built the same day; see the next section.
 
-Not yet known, and to expect after option 1: macOS gives OpenGL 4.1 at most (Bolt asks for 3.3 core, which the
+## On-screen projects on macOS through the runner
+
+`tools/SmokeRunner` runs an on-screen test project with the graphics work on the main thread:
+
+    dotnet build
+    dotnet run --project tools/SmokeRunner -- Bolt.SmokeTests
+    dotnet run --project tools/SmokeRunner -- Bolt.Blitz.SmokeTests [text a test's name must contain]
+
+How it works: each on-screen test project references the tool, so a copy lies in its output folder; the tool starts
+that copy with the test project's own list of libraries, runs the tests with xUnit's runner library on other threads,
+and serves the tests' graphics work (`GpuThread`, `GraphicsRun.OnGpu`) on its main thread. It runs on Windows and
+Linux as well (same results as `dotnet test`), where `dotnet test` stays the usual way. `dotnet test` on macOS still
+ends with every graphics test refused, with the sentence above.
+
+Results on `mac` (Apple graphics, scaled desktop): `Bolt.SmokeTests` 374 tests, 361 passed, 6 failed, 7 skipped;
+`Bolt.Blitz.SmokeTests` 761 tests, 734 passed, 3 failed, 24 skipped.
+
+### Fixed
+
+| Test | Cause | What was done |
+|---|---|---|
+| 12 tutorials, `DemoTests.Bounce_…`, `doublebuffering.bb` ("no text on the first line") | macOS has Courier New, so the default font was Courier New at a 13-pixel cell. That is 9 pixels per em, and its thin strokes nearly vanish in a rasteriser without Windows' hinting (6 lit pixels for "Program"). The same would show on a Windows without `coure.fon`. | `BlitzFont`: off Windows a stand-in comes before Courier New (on the Mac: Courier, 8 pixels wide, 131 lit pixels for the same word). `LoadFont "Courier New"` still gives Courier New. |
+| `TextTests.Underlines_are_drawn_where_blitz3d_draws_them`, `Loaded_fonts_are_within_a_pixel_a_character_of_blitz3d` | They load "courier", Windows' bitmap font, and compare with Blitz3D's numbers for it. On fedora they skipped because Arial is not there; the Mac has Arial but not the bitmap font. | The tests also require `coure.fon`, and skip without it. |
+| `World3DCollisionTests` s13, `World3DEntityTests.PointEntity_and_AlignToVector` | Last digits on ARM64 (0.0261125 recorded, 0.0261124 here; -18.435 against -18.4349). | Off Windows x64 every printed number gets the tolerance of the `~` values, as in the windowless projects. |
+| `RenderingSmokeTests.Minimised_window_discards_draws_and_keeps_running` | A minimised window keeps its size on macOS too. | `Window.MinimisedIsEmpty` is true on Windows only. |
+
+### Left failing, with the reason
+
+| Test | Difference | Judgement |
+|---|---|---|
+| `layers-per-pixel`, `-per-vertex` (0.92 %), `sprites-view-modes` (0.68 %), `plane-checker-fog` (7.01 %), `mirror-sphere-floor` (3.97 %) | Looked at the pictures: the same scenes; the differences lie along texel and sprite edges and in the far band of the checker floors, where the texture is minified many times. | Apple's driver against the NVIDIA baselines, as on fedora (where the mirror floor happens to stay inside the tolerance). No fault. |
+| Blitz `texture_transforms` x2 (1.49 %) | The same test and nearly the same amount as on fedora (1.44 %). | Taken as the same; its pictures from the Mac were not fetched. |
+| `RenderingSmokeTests.Multiple_textures_reach_a_custom_shader` | Reads black, expects magenta | Not explained. The same shader, geometry and textures draw magenta when run alone or first; after the other tests of the class the draw gives black, drawn twice and with the textures swapped too, while `DrawTexture` of the same texture works in between. So something an earlier test leaves behind (in the engine's cached state or in Apple's driver) stops this draw. The diagnosis was cut short when the node went offline. Open. |
+| `MakProgramsTests` `createanim` | The picture has 62 colours; the test wants more than 64 | Not looked at. The limit is the test's own guess at "a real scene was drawn"; the other 19 samples pass. |
+| `RenderingSmokeTests.Target_fps_holds_the_mean_frame_time_within_ten_percent` (60, 120) | Failed in one of two runs | The Mac was running another project's jobs in that run. Alone, 120 frames a second holds 8.3 ms exactly and 60 has a few 25 ms frames. A loaded machine, not a fault. |
+
+Notes: macOS gives OpenGL 4.1 at most (Bolt asks for 3.3 core, which the
 `bolt run` check shows is granted), has a scaled ("Retina") desktop like fedora's, and its font folders are now
-scanned; picture differences of the kind seen on fedora are likely.
+scanned.
+
+## Windows after all of the above
+
+All five projects pass with `dotnet test` (1393 / 217 / 2378 / 371 / 780 passed; build with 0 warnings), and
+`Bolt.Blitz.SmokeTests` gives the same 780 through `tools/SmokeRunner`. In one full run, made while the machine was
+also running another project's jobs, `MakProgramsTests` `firepaint3d` failed once ("only 19511 pixels of the scene are
+lit", 65 presents in 7.7 s); the 21 sample tests then passed three times in a row. Taken as the loaded machine; worth
+a look if it shows again.

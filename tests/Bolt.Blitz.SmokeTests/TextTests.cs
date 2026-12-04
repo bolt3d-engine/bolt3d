@@ -93,7 +93,7 @@ public sealed class TextTests(ITestOutputHelper log)
 
     /// <summary>LoadFont's metrics against Blitz3D's (Text/metrics.txt): heights equal, every character's advance within
     /// one pixel. The differences are logged (a different rasteriser: an accepted limit).</summary>
-    [FontsFact("Arial", "Courier New", "Verdana")]
+    [FontsFact("Arial", "Courier New", "Verdana", "coure.fon")]
     public void Loaded_fonts_are_within_a_pixel_a_character_of_blitz3d()
     {
         const string source = """
@@ -418,7 +418,7 @@ public sealed class TextTests(ITestOutputHelper log)
     // ----- underline -----
 
     /// <summary>The rows an underline lights under a string of spaces, for TrueType and the bitmap Courier, as Blitz3D.</summary>
-    [FontsFact("Arial", "Courier New")]
+    [FontsFact("Arial", "Courier New", "coure.fon")]
     public void Underlines_are_drawn_where_blitz3d_draws_them() => Expect("underline", Program("""
         Graphics 320,200,0,2
         SetBuffer BackBuffer()

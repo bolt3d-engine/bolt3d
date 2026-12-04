@@ -352,12 +352,14 @@ static class Printed
         if (e.Length != a.Length) return false;
         for (var n = 0; n < e.Length; n++)
         {
-            if (!e[n].StartsWith('~'))
+            // Off Windows x64 every number gets the tolerance of the ~ values: the C library's sines and ARM64's vector
+            // instructions round the last digit differently (docs/testing.md).
+            if (!e[n].StartsWith('~') && (Recordings.ReferenceMaths || e[n] == a[n]))
             {
                 if (e[n] != a[n]) return false;
                 continue;
             }
-            if (!float.TryParse(e[n][1..], NumberStyles.Float, CultureInfo.InvariantCulture, out var ev) ||
+            if (!float.TryParse(e[n].TrimStart('~'), NumberStyles.Float, CultureInfo.InvariantCulture, out var ev) ||
                 !float.TryParse(a[n], NumberStyles.Float, CultureInfo.InvariantCulture, out var av))
                 return false;
             if (MathF.Abs(av - ev) > 1e-4f * MathF.Max(1, MathF.Abs(ev))) return false;

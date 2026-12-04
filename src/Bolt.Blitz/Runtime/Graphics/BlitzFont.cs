@@ -107,10 +107,12 @@ internal sealed class BlitzFont : IDisposable
             fixedWidths[code] = Windows1252.IsUndefined((byte)code) ? 0 : DefaultAdvance;
         if (WindowsBitmapCourier(12) is { } courier)
             return new BlitzFont(courier, true, DefaultHeight, false, fixedWidths);
+        // Off Windows a stand-in comes before Courier New itself (macOS has it): at this size Courier New's thin strokes
+        // nearly vanish without GDI's hinting, and the stand-ins are nearer to the bitmap font's weight.
+        if (Substitute("courier", DefaultHeight, false, false) is { } likeCourier)
+            return new BlitzFont(likeCourier, true, DefaultHeight, false, fixedWidths);
         if (TryLoad(() => Font.LoadSystemForCellHeight("Courier New", DefaultHeight, monochrome: true)) is { } courierNew)
             return new BlitzFont(courierNew, true, DefaultHeight, false, fixedWidths);
-        if (Substitute("Courier New", DefaultHeight, false, false) is { } likeCourier)
-            return new BlitzFont(likeCourier, true, DefaultHeight, false, fixedWidths);
         return new BlitzFont(Font.Default, false, DefaultHeight, false, fixedWidths);
     }
 
@@ -154,7 +156,7 @@ internal sealed class BlitzFont : IDisposable
         (["arial", "helvetica", "ms sans serif", "microsoft sans serif"],
             ["Arial", "Liberation Sans", "Arimo", "Helvetica", "Helvetica Neue", "DejaVu Sans", "Noto Sans"]),
         (["courier new", "courier", "fixedsys", "terminal", "lucida console", "consolas"],
-            ["Courier New", "Liberation Mono", "Cousine", "Courier", "DejaVu Sans Mono", "Noto Sans Mono", "Menlo"]),
+            ["Liberation Mono", "Cousine", "Courier", "DejaVu Sans Mono", "Noto Sans Mono", "Menlo", "Courier New"]),
         (["times new roman", "times", "ms serif", "georgia"],
             ["Times New Roman", "Liberation Serif", "Tinos", "Times", "DejaVu Serif", "Noto Serif"]),
         (["verdana", "tahoma", "trebuchet ms", "segoe ui", "comic sans ms", "impact", "system"],

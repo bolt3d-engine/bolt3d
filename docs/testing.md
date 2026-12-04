@@ -36,16 +36,23 @@ on a card without it they write "Skipped: ..." to the test output and pass witho
 
 ### Linux and macOS
 
-The windowless projects pass on Linux (x64) and macOS (ARM64). The on-screen projects run on Linux under Wayland; on
-macOS they do not run yet (see `docs/reports/linux-macos-pass.md`).
+The windowless projects pass on Linux (x64) and macOS (ARM64). The on-screen projects run on Linux under Wayland with
+`dotnet test`. On macOS they run through a runner of their own, because macOS lets only the main thread of a process
+make windows and `dotnet test` keeps that thread:
+
+    dotnet build
+    dotnet run --project tools/SmokeRunner -- Bolt.SmokeTests
+    dotnet run --project tools/SmokeRunner -- Bolt.Blitz.SmokeTests [text a test's name must contain]
+
+The runner works on Windows and Linux too. What still fails where is in `docs/reports/linux-macos-pass.md`.
 
 - **The pictures and exact numbers are Windows'.** Off Windows x64 the recorded numbers are compared with the
   tolerance of their `~` values (`ReferenceMaths.Exact`, and the same rule in `Recordings.Check`).
 - **The default font's pixels are Windows'.** The tests that count the lit pixels of Blitz3D's default font carry
   `[DefaultFontPixelsFact]` and skip where Windows' `coure.fon` is not there; off Windows a stand-in font is used
   (see "Fonts on Linux and macOS" in `blitz-differences.md`).
-- **Wayland.** A test asks `Window.CanBePlaced` before it checks a position, and `Window.MinimisedIsEmpty` before it
-  expects a minimised window of size 0. The tests run with the screen locked too.
+- **Wayland and macOS.** A test asks `Window.CanBePlaced` before it checks a position (false under Wayland), and
+  `Window.MinimisedIsEmpty` before it expects a minimised window of size 0 (true on Windows only). The tests run with the screen locked too.
 - **Another graphics card draws a few pixels differently.** On Intel graphics under Mesa a handful of picture tests
   differ from the Windows baselines by 0.7 % to 7 % of their pixels, along texel edges and in distant, minified
   texture. They fail there; the tolerance is not widened for them. The report lists them.

@@ -16,9 +16,14 @@ public sealed class InputFactAttribute : FactAttribute
 static class InstalledFonts
 {
     public static string? Missing(string[] families) =>
-        families.FirstOrDefault(f => SystemFonts.Find(f) is null) is { } missing
+        families.FirstOrDefault(f => !Installed(f)) is { } missing
             ? $"needs the {missing} font, which is not installed"
             : null;
+
+    /// <summary>A name ending in ".fon" is a bitmap font file of Windows' Fonts folder (coure.fon: the family "courier").</summary>
+    static bool Installed(string family) => family.EndsWith(".fon", StringComparison.Ordinal)
+        ? OperatingSystem.IsWindows() && File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts", family))
+        : SystemFonts.Find(family) is not null;
 }
 
 /// <summary>A fact that compares the pixels of the default font with what real Blitz3D drew: Windows' bitmap Courier

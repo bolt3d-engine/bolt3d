@@ -45,7 +45,7 @@ lists what is still different, so that a program that behaves differently here i
 - **Linux under Wayland.** The desktop places every window itself: the window is not centred by Bolt and cannot ask
   where it is. With `--refresh 0` the wait for the monitor is timed by a clock at the monitor's rate instead of by the
   driver, because under Wayland the driver's wait never ends while the window is not seen (another workspace, a locked
-  screen); a program keeps running there instead of stopping. A minimised window keeps its size.
+  screen); a program keeps running there instead of stopping. A minimised window keeps its size (on macOS too).
 - **Gamma.** `SetGamma` stores its values (`GammaRed` and the others read them back) but has no visible effect.
 - **Video memory.** `TotalVidMem()` and `AvailVidMem()` always answer 256 MB.
 - **3D queries.** `GfxMode3D`, `GfxMode3DExists` and `Windowed3D` answer as for 2D modes.
@@ -516,8 +516,8 @@ the behaviour follows FMOD 3's documented rules and is judged by ear.
   Windows does not always pick Arial: `LoadFont("blitz")` gives an 8x13 bitmap face there, so a program that
   relies on such a name looks different here (pxGUI's Font Image Creator does).
 - **Fonts on Linux and macOS.** The default font there is not Windows' bitmap Courier (the file belongs to Windows)
-  but Courier New or the nearest installed fixed-width font (Liberation Mono, Cousine, Courier, DejaVu Sans Mono), in
-  the same cell: 13 pixels high and 8 wide, so everything a program measures or positions is the same and only the
+  but the nearest installed fixed-width font (Liberation Mono, Cousine, Courier, DejaVu Sans Mono, Menlo, last Courier
+  New, whose thin strokes almost vanish at this size), in the same cell: 13 pixels high and 8 wide, so everything a program measures or positions is the same and only the
   letter shapes differ. `LoadFont` looks in the system's font folders; a family that is not installed is replaced by
   one drawn to the same widths where there is one (Arial by Liberation Sans or Arimo, Courier New by Liberation Mono
   or Cousine, Times New Roman by Liberation Serif or Tinos), then by the nearest common family (Helvetica, DejaVu,

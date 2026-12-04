@@ -54,9 +54,9 @@ public sealed class Window : IDisposable
     /// <summary>True where the desktop lets a program place its windows and tells it where they are (not on Wayland).</summary>
     internal bool CanBePlaced => !_wayland;
 
-    /// <summary>True where a minimised window reports the size 0x0 and discards drawing (not on Wayland, where it keeps its
-    /// size and draws on unseen).</summary>
-    internal bool MinimisedIsEmpty => !_wayland;
+    /// <summary>True where a minimised window reports the size 0x0 and discards drawing: Windows. On Wayland and macOS it
+    /// keeps its size and draws on unseen.</summary>
+    internal bool MinimisedIsEmpty => OperatingSystem.IsWindows();
 
     private (int Width, int Height)? _clientPixels;   // the last size set in pixels (SetClientSize)
     private int _targetFps;
