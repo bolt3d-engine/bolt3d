@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Numerics;
+using Bolt.Scene.Shadows;
 
 namespace Bolt.Scene;
 
@@ -67,6 +68,7 @@ internal sealed partial class WorldRenderer
         var viewport = frame.Viewport;
         var scissor = frame.Scissor;
         var blend = frame.Blend;
+        _shadowsThisRender = true;
         try
         {
             if (UsesAntialiasing(list, target) && AntialiasTarget(width, height) is { } ms)
@@ -82,6 +84,7 @@ internal sealed partial class WorldRenderer
         }
         finally
         {
+            _shadowsThisRender = false;
             if (frame.Target != target) frame.SetTarget(target);
             frame.Viewport = viewport;
             frame.Scissor = scissor;
@@ -89,6 +92,18 @@ internal sealed partial class WorldRenderer
             ForgetTextures();
         }
     }
+
+    // ------------------------------------------------------------------ shadows (Shadows/ShadowPass.cs)
+
+    ShadowPass? _shadowPass;
+    bool _shadowsThisRender;                         // within Render: camera passes make their shadow maps first
+    IReadOnlyList<LightItem> _lightItems = [];       // the list's lights, index i giving scene light i
+
+    /// <summary>The shadow pass, made by the first render with a shadow-casting light; null before (for tests).</summary>
+    internal ShadowPass? ShadowPass => _shadowPass;
+
+    /// <summary>The scene settings of the camera passes (for tests: <see cref="SceneSettings.Shadows"/>).</summary>
+    internal SceneSettings Scene => _scene;
 
     /// <summary>
     /// Whether this render is antialiased: <see cref="World.Antialias"/> is on and the destination can take it. A
@@ -170,6 +185,7 @@ internal sealed partial class WorldRenderer
         _scene.Wireframe = _world.Wireframe;
         _scene.Time = _world.Time;
         var count = Math.Clamp(_world.MaxLights, 0, list.Lights.Count);
+        _lightItems = list.Lights;
         _scene.MaxLights = count;
         _scene.Lights.Clear();
         for (var i = 0; i < count; i++)
@@ -195,6 +211,10 @@ internal sealed partial class WorldRenderer
     bool RenderPass(Frame frame, CameraPass pass, Rect visible)
     {
         if (!PrepareCamera(pass)) return false;
+        // the caster pass (World.Render only, for now): the maps for this camera, then the set the camera pass sees
+        _scene.Shadows = _shadowsThisRender && pass.Casters is not null
+            ? (_shadowPass ??= new ShadowPass(_world, this)).Render(frame, pass, _scene.Lights, _lightItems, _camera, pass.Transform)
+            : null;
         var reflection = RenderReflections(frame, pass, visible);   // mirrors: WorldRenderer.Mirrors.cs
         Clear(frame, visible, pass.Camera, depth: pass.Camera.ClearDepthEnabled);
         if (reflection is { } picture) DrawReflection(frame, pass.Camera, picture, visible);
@@ -212,19 +232,30 @@ internal sealed partial class WorldRenderer
     void DrawItems(Frame frame, CameraPass pass)
     {
         foreach (var item in pass.Items)
-        {
-            var source = item.Source;
-            source.Combine(item, _combined);
-            if (SamplesTheTextureDrawnInto()) continue;
-            PrepareMaterial();
-            var mesh = source.GetMesh(item, out var triangles);
-            var extras = source.GetExtras(item);
-            // The world layer's blend (brush.cpp getBlend), which also queued the item: the mesh layer's own rule sees
-            // only the layers with a picture, so it could disagree.
-            frame.DrawMesh(mesh, _material, item.Transform, _camera, _scene, item.Depth, _combined.Blend,
-                extras.Bones.Span, extras.Morph);
-            TrianglesRendered += triangles;
-        }
+            TrianglesRendered += DrawItem(frame, item, _camera, _scene);
+    }
+
+    /// <summary>
+    /// One draw item as the mesh layer's <see cref="Frame.DrawMesh"/>: its render state combined and made the material,
+    /// its engine mesh and extras (bones, morph) asked of its source, drawn through <paramref name="camera"/> with
+    /// <paramref name="scene"/>. The camera pass draws colour; the shadow pass (<see cref="Shadows.ShadowPass"/>) draws
+    /// depth only (<paramref name="colorWrite"/> false) with an <paramref name="offset"/>. The triangles drawn, or 0 for
+    /// an item left out because it samples the texture drawn into.
+    /// </summary>
+    internal int DrawItem(Frame frame, in DrawItem item, Camera camera, SceneSettings scene, bool colorWrite = true,
+        PolygonOffset offset = default)
+    {
+        var source = item.Source;
+        source.Combine(item, _combined);
+        if (SamplesTheTextureDrawnInto()) return 0;
+        PrepareMaterial();
+        var mesh = source.GetMesh(item, out var triangles);
+        var extras = source.GetExtras(item);
+        // The world layer's blend (brush.cpp getBlend), which also queued the item: the mesh layer's own rule sees
+        // only the layers with a picture, so it could disagree.
+        frame.DrawMesh(mesh, _material, item.Transform, camera, scene, item.Depth, _combined.Blend,
+            extras.Bones.Span, extras.Morph, colorWrite, offset);
+        return triangles;
     }
 
     bool PrepareCamera(CameraPass pass)
@@ -436,10 +467,13 @@ internal sealed partial class WorldRenderer
         return null;
     }
 
-    /// <summary>Frees the antialiasing target (a new device may multisample again), the mirror target and the shared depth
-    /// textures of <see cref="RenderCamera"/> (the targets over texture frames are remade at their next use).</summary>
+    /// <summary>Frees the antialiasing target (a new device may multisample again), the mirror target, the shadow atlas
+    /// and the shared depth textures of <see cref="RenderCamera"/> (the targets over texture frames are remade at their
+    /// next use).</summary>
     public void Release()
     {
+        _scene.Shadows = null;
+        _shadowPass?.Release();
         ReleaseMirrorTarget();
         _depths.Release();
         _antialiasTarget?.Dispose();

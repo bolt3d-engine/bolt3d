@@ -263,7 +263,7 @@ public sealed class Md2Model : Model, IDrawSource
         if (!AutoFadeAlpha(collector.Eye, t.V, out var alpha)) return;
         var frames = Frames;
         if (frames.Data.TriangleCount == 0 || frames.Box.Empty) return;
-        if (!new BFrustum(collector.WorldFrustum, t.Inverse()).Cull(frames.Box)) return;
+        if (!collector.InView(frames.Box, t)) return;
         var combined = collector.Combined;
         Plain.Combine(BrushState, alpha, combined);
         collector.Add(this, null, combined.Blend, alpha, t.ToNumerics());

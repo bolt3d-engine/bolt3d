@@ -50,6 +50,64 @@ public sealed class LightEntity : Entity
         set { ThrowIfFreed(); field = value; }
     } = 1000;
 
+    /// <summary>
+    /// Whether this light casts shadows; false by default. While it does, every entity that casts
+    /// (<see cref="Entity.CastsShadows"/>) shadows those that receive (<see cref="Entity.ReceivesShadows"/>) from this
+    /// light. Its shadow maps share one atlas with the other shadow-casting lights; lights nearest the camera are served
+    /// first (directional lights before all), and a light that does not fit is drawn without shadows and raises
+    /// <see cref="World.Warning"/> once. Only the first <see cref="World.MaxLights"/> visible lights light the world, and
+    /// only they cast.
+    /// </summary>
+    /// <remarks>This hides <see cref="Entity.CastsShadows"/>, which says whether an entity's own surfaces cast and means
+    /// nothing for a light (a light draws nothing): through a reference typed <see cref="Entity"/> that one is
+    /// reached.</remarks>
+    public new bool CastsShadows
+    {
+        get { ThrowIfFreed(); return field; }
+        set { ThrowIfFreed(); field = value; }
+    }
+
+    /// <summary>The side of this light's shadow maps in pixels; 1024 by default. Set to any whole number, it is kept as
+    /// the nearest power of two from 64 to 2048 (a value halfway between two goes up; 0, negative or tiny values give
+    /// 64, huge ones 2048). A directional light has three maps of this side (cascades), a spot light one, and a point
+    /// light six of half this side (at least 64).</summary>
+    public int ShadowSize
+    {
+        get { ThrowIfFreed(); return field; }
+        set { ThrowIfFreed(); field = Shadows.ShadowAtlas.TileSize(value); }
+    } = 1024;
+
+    /// <summary>How soft the edges of this light's shadows are: 0 gives hard edges, larger values spread the edge over
+    /// more of the map's texels; 1 by default. Values above <see cref="ShadowSet.MaxSoftness"/> act as it.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to a negative number or NaN.</exception>
+    public float ShadowSoftness
+    {
+        get { ThrowIfFreed(); return field; }
+        set
+        {
+            ThrowIfFreed();
+            if (!(value >= 0))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "A light's shadow softness must be 0 or more.");
+            field = value;
+        }
+    } = 1;
+
+    /// <summary>How far from the camera a directional light's shadows are drawn, in world units along the camera's
+    /// view; 100 by default. It does not apply to spot and point lights, whose shadows reach as far as their light
+    /// (ten times <see cref="Range"/>).</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to 0, a negative number or NaN.</exception>
+    public float ShadowDistance
+    {
+        get { ThrowIfFreed(); return field; }
+        set
+        {
+            ThrowIfFreed();
+            if (!(value > 0))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "A light's shadow distance must be above 0.");
+            field = value;
+        }
+    } = 100;
+
     /// <summary>The inner cone angle of a spot light in radians, 0..pi; 0 by default.</summary>
     internal float InnerConeRadians { get; private set; }
 

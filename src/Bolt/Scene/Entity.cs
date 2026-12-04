@@ -61,6 +61,9 @@ public abstract partial class Entity
         Name = source.Name;
         Hidden = source.Hidden;
         Order = source.Order;
+        _castsShadows = source._castsShadows;
+        CastsShadowsSet = source.CastsShadowsSet;
+        _receivesShadows = source._receivesShadows;
         _localPos = source._localPos;
         _localScale = source._localScale;
         _localRot = source._localRot;
@@ -131,6 +134,43 @@ public abstract partial class Entity
     {
         get { ThrowIfFreed(); return field; }
         set { ThrowIfFreed(); field = value; }
+    }
+
+    bool _castsShadows = true, _receivesShadows = true;
+
+    /// <summary>
+    /// Whether this entity casts shadows from lights that cast them (<see cref="LightEntity.CastsShadows"/>); true by
+    /// default. Each entity has its own setting: children do not inherit it, and <see cref="Copy"/> copies it. Only
+    /// models, MD2 models and terrains cast by default, and of them only the surfaces drawn without blending; setting
+    /// this (to true, explicitly) also lets this entity's blended surfaces cast, and a sprite (see
+    /// <see cref="CastsShadowsSet"/>). Planes, mirrors and entities with an <see cref="Order"/> other than 0 never cast.
+    /// </summary>
+    public bool CastsShadows
+    {
+        get { ThrowIfFreed(); return _castsShadows; }
+        set
+        {
+            ThrowIfFreed();
+            _castsShadows = value;
+            CastsShadowsSet = true;
+        }
+    }
+
+    /// <summary>Whether the program has set <see cref="CastsShadows"/> on this entity (or on the entity it was copied
+    /// from): then the entity casts as that says, its blended surfaces and a sprite included; otherwise only its
+    /// unblended surfaces cast, and a sprite does not.</summary>
+    public bool CastsShadowsSet
+    {
+        get { ThrowIfFreed(); return field; }
+        private set;
+    }
+
+    /// <summary>Whether this entity is darkened by the shadows of lights that cast them; true by default. Each entity
+    /// has its own setting: children do not inherit it, and <see cref="Copy"/> copies it.</summary>
+    public bool ReceivesShadows
+    {
+        get { ThrowIfFreed(); return _receivesShadows; }
+        set { ThrowIfFreed(); _receivesShadows = value; }
     }
 
     /// <summary>The world transform as a row-vector matrix: rows 1-3 are the transformed X, Y and Z axes

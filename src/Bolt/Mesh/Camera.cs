@@ -59,15 +59,25 @@ public sealed class Camera
     public Vector4? ClipPlane { get; set; }
 
     /// <summary>
+    /// A projection used as it is instead of the one <see cref="Projection"/>, <see cref="Zoom"/>, <see cref="Near"/>
+    /// and <see cref="Far"/> describe, whatever the viewport's size: for a view those cannot express, such as a shadow
+    /// map's (set <see cref="View"/> to the identity and this to the whole world-to-clip matrix). Null (the default)
+    /// for none. <see cref="CameraProjection.None"/> still draws nothing, and <see cref="Near"/> and <see cref="Far"/>
+    /// must still be a usable pair for a draw to happen (the defaults are).
+    /// </summary>
+    public Matrix4x4? CustomProjection { get; set; }
+
+    /// <summary>
     /// The projection for a viewport of the given size in OpenGL clip space (depth -1 at the near plane, +1 at the far
     /// plane) from left-handed view space. The frustum is <c>Near * 2 / Zoom</c> wide at the near plane and as high as
     /// the aspect ratio makes it; the orthographic projection has the same width and height. Returns the identity for
-    /// <see cref="CameraProjection.None"/> or a viewport with no area.
+    /// <see cref="CameraProjection.None"/> or a viewport with no area, and <see cref="CustomProjection"/> when it is set.
     /// </summary>
     public Matrix4x4 GetProjection(float viewportWidth, float viewportHeight)
     {
         if (Projection == CameraProjection.None || !(viewportWidth > 0) || !(viewportHeight > 0))
             return Matrix4x4.Identity;
+        if (CustomProjection is { } custom) return custom;
 
         float aspect = viewportWidth / viewportHeight;
         float n = Near, f = Far;

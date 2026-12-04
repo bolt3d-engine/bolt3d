@@ -62,11 +62,21 @@ internal readonly record struct DrawExtras(ReadOnlyMemory<Matrix4x4> Bones, floa
     public bool IsNone => Bones.IsEmpty && Morph == 0;
 }
 
+/// <summary>A draw item that may cast shadows (<see cref="RenderCollector.CollectCasters"/>), with the world-space box
+/// around its entity (or chunk), which the shadow pass culls against each shadow map's volume.</summary>
+/// <param name="Item">The item, drawn into the maps as the camera pass would draw it, depth only.</param>
+/// <param name="Min">The box's minimum corner, world space.</param>
+/// <param name="Max">The box's maximum corner, world space.</param>
+internal readonly record struct CasterItem(DrawItem Item, Vector3 Min, Vector3 Max);
+
 /// <summary>One camera to render, in order.</summary>
 /// <param name="Camera">The camera (its viewport, clear switches, projection and fog apply).</param>
 /// <param name="Transform">Its render transform (tweened); the view matrix is its inverse.</param>
 /// <param name="Items">What it draws, in drawing order.</param>
-internal sealed record CameraPass(CameraEntity Camera, Matrix4x4 Transform, IReadOnlyList<DrawItem> Items);
+/// <param name="Casters">What may cast shadows for this camera, from the same entities as <paramref name="Items"/> but
+/// not culled against the camera's view; null when no visible light casts shadows (nothing is collected).</param>
+internal sealed record CameraPass(CameraEntity Camera, Matrix4x4 Transform, IReadOnlyList<DrawItem> Items,
+    IReadOnlyList<CasterItem>? Casters = null);
 
 /// <summary>A pass drawn for a camera before its own pass (world.cpp draws each mirror's reflected view before the
 /// camera's): <paramref name="Pass"/> is what it draws, for <paramref name="Camera"/>, on behalf of
@@ -168,9 +178,33 @@ internal sealed class RenderCollector
         return t;
     }
 
+    /// <summary>Whether a part of the entity being asked whose box is <paramref name="localBox"/> in the space of
+    /// <paramref name="tform"/> may be in view: for the camera, frustum.cpp's cull of the box against the camera's
+    /// frustum moved into that space. While casters are collected (<see cref="CollectCasters"/>) everything is "in
+    /// view" (each shadow map culls for itself), and the box, in world space, goes with the items added next.</summary>
+    public bool InView(BBox localBox, in BTransform tform)
+    {
+        if (_casters is null) return new BFrustum(_worldFrustum, tform.Inverse()).Cull(localBox);
+        var world = tform * localBox;
+        (_casterMin, _casterMax) = (world.A.ToNumerics(), world.B.ToNumerics());
+        return true;
+    }
+
+    /// <summary><see cref="InView(BBox, in BTransform)"/> for world-space points around a part (a sprite's
+    /// corners).</summary>
+    public bool InView(ReadOnlySpan<BVector> worldPoints)
+    {
+        if (_casters is null) return _worldFrustum.Cull(worldPoints);
+        var box = new BBox(worldPoints[0]);
+        for (var k = 1; k < worldPoints.Length; k++) box.Update(worldPoints[k]);
+        (_casterMin, _casterMax) = (box.A.ToNumerics(), box.B.ToNumerics());
+        return true;
+    }
+
     /// <summary>Adds a draw item of the entity being asked: into the opaque queue when <paramref name="blend"/> is
     /// <see cref="MaterialBlend.Replace"/>, otherwise the transparent one. Each queue of an entity is drawn last item
-    /// first, as model.cpp <c>renderQueue</c> pops it.</summary>
+    /// first, as model.cpp <c>renderQueue</c> pops it. While casters are collected, a caster item instead (see
+    /// <see cref="CollectCasters"/> for which).</summary>
     /// <param name="source">What the renderer asks at draw time.</param>
     /// <param name="part">What of the entity the item is, for <paramref name="source"/>.</param>
     /// <param name="blend">The blend it is drawn with; decides the queue.</param>
@@ -179,6 +213,14 @@ internal sealed class RenderCollector
     public void Add(IDrawSource source, object? part, MaterialBlend blend, float alpha, in Matrix4x4 transform)
     {
         var entity = _entity ?? throw new InvalidOperationException("Draw items are added while an entity is asked.");
+        if (_casters is { } casters)
+        {
+            // blended surfaces cast only when the program said this entity casts
+            if (blend == MaterialBlend.Replace || entity.CastsShadowsSet)
+                casters.Add(new CasterItem(new DrawItem(entity, source, part, DepthMode.TestAndWrite, false, alpha, blend,
+                    transform), _casterMin, _casterMax));
+            return;
+        }
         if (blend == MaterialBlend.Replace)
             _items.Add(new DrawItem(entity, source, part, _opaqueDepth, false, alpha, blend, transform));
         else
@@ -218,6 +260,33 @@ internal sealed class RenderCollector
 
     /// <summary>The queued transparent items of this camera.</summary>
     internal List<DrawItem> Transparent => _transparent;
+
+    /// <summary>
+    /// The items of <paramref name="entity"/> that may cast shadows for the camera being built, into
+    /// <paramref name="into"/>, each with its world box: what the entity would draw for this camera (its fade by distance
+    /// from the eye applies) but without culling against the camera's view. Of them, the items drawn without blending,
+    /// or all when the program set <see cref="Entity.CastsShadows"/> on the entity (<see cref="Entity.CastsShadowsSet"/>).
+    /// The caller picks the entities that may cast.
+    /// </summary>
+    internal void CollectCasters(Entity entity, List<CasterItem> into)
+    {
+        (_entity, _casters) = (entity, into);
+        try
+        {
+            entity.AddDrawItems(this);
+        }
+        finally
+        {
+            (_entity, _casters) = (null, null);
+        }
+    }
+
+    /// <summary>Whether casters are being collected (<see cref="CollectCasters"/>): nothing is culled against the
+    /// camera.</summary>
+    public bool CollectingCasters => _casters is not null;
+
+    List<CasterItem>? _casters;   // set while casters are collected
+    Vector3 _casterMin, _casterMax;
 }
 
 /// <summary>blitz3d/world.cpp <c>World::render</c> without the drawing: which entities, items, cameras and lights,
@@ -241,13 +310,29 @@ internal sealed class RenderListBuilder
         var (lights, cameras, ordered, unordered, mirrors) = Classify(world, hide: null);
         var passes = new List<CameraPass>(cameras.Count);
         var prePasses = new List<PrePass>();
+        var casters = AnyCastsShadows(lights, world.MaxLights);
         foreach (var camera in cameras)
         {
             AddMirrorPasses(camera, mirrors, ordered, unordered, prePasses);
-            passes.Add(RenderCamera(camera, _collector.RenderTform(camera), reflected: false, ordered, unordered));
+            passes.Add(RenderCamera(camera, _collector.RenderTform(camera), reflected: false, ordered, unordered, casters));
         }
         return new RenderList(passes, lights, prePasses);
     }
+
+    /// <summary>Whether one of the lights in use (the first <paramref name="maxLights"/>, as the renderer takes them)
+    /// casts shadows: only then are casters collected.</summary>
+    static bool AnyCastsShadows(List<LightItem> lights, int maxLights)
+    {
+        for (var i = 0; i < lights.Count && i < maxLights; i++)
+            if (lights[i].Light.CastsShadows) return true;
+        return false;
+    }
+
+    /// <summary>Whether <paramref name="e"/> (an unordered entity that may draw) may cast shadows: a model, MD2 model or
+    /// terrain whose <see cref="Entity.CastsShadows"/> is on; a sprite only when the program set it; never a plane
+    /// (mirrors and ordered entities never get here).</summary>
+    static bool MayCast(Entity e) =>
+        e is Model and not Plane && e.CastsShadows && (e is not Sprite || e.CastsShadowsSet);
 
     /// <summary>The passes of <paramref name="camera"/> seen from each of <paramref name="views"/> in turn (the faces
     /// of <see cref="World.RenderCubeMap(Frame, WorldTexture, Vector3, Entity?)"/>, or the camera's own place for
@@ -342,9 +427,10 @@ internal sealed class RenderListBuilder
     }
 
     /// <summary>world.cpp <c>render(Camera*, Mirror*)</c>: the pass of <paramref name="camera"/> seen from
-    /// <paramref name="camTform"/> (its own render transform, or reflected in a mirror).</summary>
+    /// <paramref name="camTform"/> (its own render transform, or reflected in a mirror); with
+    /// <paramref name="collectCasters"/>, also the items of the unordered entities that may cast shadows.</summary>
     CameraPass RenderCamera(CameraEntity camera, BTransform camTform, bool reflected, List<Entity> ordered,
-        List<Entity> unordered)
+        List<Entity> unordered, bool collectCasters = false)
     {
         var c = _collector;
         var eye = camTform.V;
@@ -379,7 +465,14 @@ internal sealed class RenderListBuilder
         while (ord < ordered.Count)
             RenderOrdered(ordered[ord++]);
 
-        return new CameraPass(camera, camTform.ToNumerics(), items);
+        List<CasterItem>? casters = null;
+        if (collectCasters)
+        {
+            casters = [];
+            foreach (var e in unordered)
+                if (MayCast(e)) c.CollectCasters(e, casters);
+        }
+        return new CameraPass(camera, camTform.ToNumerics(), items, casters);
 
         void RenderOrdered(Entity e)
         {

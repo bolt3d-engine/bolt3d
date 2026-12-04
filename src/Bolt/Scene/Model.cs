@@ -246,7 +246,7 @@ public class Model : Entity
         var mesh = Mesh;
         var box = mesh.CullBox.Empty ? mesh.Box : mesh.CullBox;
         if (box.Empty) return;
-        if (!new BFrustum(collector.WorldFrustum, tform.Inverse()).Cull(box)) return;
+        if (!collector.InView(box, tform)) return;
 
         var matrix = tform.ToNumerics();
         var entityBrush = BrushState;
