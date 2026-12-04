@@ -169,15 +169,25 @@ public sealed class PhysicsWorld : IDisposable
         return true;
     }
 
-    /// <summary>Takes <paramref name="body"/> out of the owner tables of <see cref="StepState"/>, so they do not keep
-    /// a removed body and its entity alive.</summary>
+    /// <summary>Takes <paramref name="body"/> out of both owner tables of <see cref="StepState"/> (a moved static has
+    /// been in each), so they do not keep a removed body and its entity alive.</summary>
     void Disown(EntityBody body)
     {
-        var (table, handle) = body.IsStatic && !body.Kinematic
-            ? (_state.StaticOwner, body.Static.Value)
-            : (_state.BodyOwner, body.Body.Value);
+        if (body.IsStatic) DisownStatic(body);
+        Clear(_state.BodyOwner, body.Body.Value, body);
+    }
+
+    /// <summary>Takes a static body out of the Bepu statics' owner table: when it is removed, and when it is moved for
+    /// the first time and so becomes a Bepu kinematic body, whose own entry is in the bodies' table.</summary>
+    void DisownStatic(EntityBody body) => Clear(_state.StaticOwner, body.Static.Value, body);
+
+    static void Clear(EntityBody?[] table, int handle, EntityBody body)
+    {
         if ((uint)handle < (uint)table.Length && table[handle] == body) table[handle] = null;
     }
+
+    /// <summary>What the callbacks read during a step, owner tables included.</summary>
+    internal StepState State => _state;
 
     /// <summary>The body of <paramref name="entity"/>, or null when it has none.</summary>
     public EntityBody? BodyOf(Entity entity)
@@ -249,8 +259,9 @@ public sealed class PhysicsWorld : IDisposable
         var resized = false;
         foreach (var body in _bodies.Values)
         {
-            var wasIn = !body.Out;
+            var (wasIn, wasKinematic) = (!body.Out, body.Kinematic);
             resized |= BodySync.Prepare(simulation, body, n * dt, threshold);
+            if (body.Kinematic && !wasKinematic) DisownStatic(body);   // moved for the first time: no longer a Bepu static
             // hidden: no turn in Update clears the records its contacts gave it, so they go with the body
             if (wasIn && body.Out && !body.Entity.IsVisible) _contacts!.Forget(body.Entity);
         }

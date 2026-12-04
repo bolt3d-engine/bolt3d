@@ -425,6 +425,31 @@ public class SyncTests
         Assert.True(Vector3.Distance(expected, actual) <= tolerance, $"expected {expected}, got {actual}");
 
     [Fact]
+    public void A_static_that_is_moved_or_removed_leaves_no_owner_entry_behind()
+    {
+        var (world, physics) = Scene();
+        var moved = Ground(world, physics);
+        var body = physics.BodyOf(moved)!;
+        var removed = Cube(world, new Vector3(1, 1, 1), new Vector3(10, 5, 0));
+        var other = physics.SetBody(removed, 0);
+        world.Update();
+        var (handle, otherHandle) = (body.Static.Value, other.Static.Value);
+        Assert.Same(body, physics.State.StaticOwner[handle]);
+        Assert.Same(other, physics.State.StaticOwner[otherHandle]);
+
+        moved.SetPosition(1, -0.5f, 0, true);   // now a kinematic body inside
+        world.Update();
+        Assert.True(body.Kinematic);
+        Assert.Null(physics.State.StaticOwner[handle]);
+        Assert.Same(body, physics.State.BodyOwner[body.Body.Value]);
+
+        physics.RemoveBody(removed);
+        physics.RemoveBody(moved);
+        Assert.Null(physics.State.StaticOwner[otherHandle]);
+        Assert.Null(physics.State.BodyOwner[body.Body.Value]);
+    }
+
+    [Fact]
     public void CopyEntity_does_not_copy_the_body()
     {
         var (world, physics) = Scene();
