@@ -34,8 +34,8 @@ public sealed class SceneSettings
     /// by. The mesh layer never reads a clock of its own; whoever draws sets this. 0 by default.</summary>
     public float Time { get; set; }
 
-    /// <summary>The shadow maps surfaces are darkened by, or null (the default) for none. A placeholder until
-    /// Milestone 5's shadow track (tasks H1 and H3) fills <see cref="ShadowSet"/> and draws with it: it has no effect yet.</summary>
+    /// <summary>The shadow maps surfaces are darkened by, or null (the default) for none. Draws do not read it until
+    /// Milestone 5's task H3 (receiving): it has no effect yet.</summary>
     public ShadowSet? Shadows { get; set; }
 
     /// <summary>

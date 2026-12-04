@@ -1,0 +1,532 @@
+using System.Numerics;
+using Bolt.Scene.Shadows;
+
+namespace Bolt.Tests.Scene.Shadows;
+
+/// <summary>
+/// <see cref="ShadowMaths"/> and <see cref="ShadowAtlas"/> as numbers (task H1): cascade splits, the fitted and
+/// snapped directional matrix, spot and point matrices, and packing tiles into the atlas. No GPU.
+/// </summary>
+public class ShadowMathsTests
+{
+    const float Eps = 1e-4f;
+
+    static Vector4 Clip(Vector3 p, Matrix4x4 m) => Vector4.Transform(new Vector4(p, 1), m);
+
+    static bool InsideClipBox(Vector3 p, Matrix4x4 m, float tolerance = Eps)
+    {
+        var c = Clip(p, m);
+        if (!(c.W > 0)) return false;
+        var w = c.W * (1 + tolerance);
+        return MathF.Abs(c.X) <= w && MathF.Abs(c.Y) <= w && MathF.Abs(c.Z) <= w;
+    }
+
+    static bool StrictlyInsideClipBox(Vector3 p, Matrix4x4 m)
+    {
+        var c = Clip(p, m);
+        return c.W > 0 && MathF.Abs(c.X) < c.W && MathF.Abs(c.Y) < c.W && MathF.Abs(c.Z) < c.W;
+    }
+
+    /// <summary>A camera's world matrix at <paramref name="eye"/>, turned by yaw then pitch (degrees).</summary>
+    static Matrix4x4 CameraWorld(Vector3 eye, float yawDegrees = 0, float pitchDegrees = 0) =>
+        Matrix4x4.CreateRotationX(pitchDegrees * MathF.PI / 180) * Matrix4x4.CreateRotationY(yawDegrees * MathF.PI / 180)
+        * Matrix4x4.CreateTranslation(eye);
+
+    static Vector3[] Slice(Matrix4x4 cameraWorld, float near, float far)
+    {
+        var corners = new Vector3[8];
+        Assert.True(ShadowMaths.FrustumSlice(cameraWorld, CameraProjection.Perspective, 1, 320, 240, near, far, corners));
+        return corners;
+    }
+
+    // ---- cascade splits ----
+
+    [Fact]
+    public void CascadeSplits_near1_distance100_are_the_practical_split_with_lambda_075()
+    {
+        var ends = ShadowMaths.CascadeSplits(1, 100, 3);
+        Assert.Equal(3, ends.Length);
+        // lambda * n (f/n)^(i/N) + (1 - lambda) (n + (f - n) i / N)
+        Assert.Equal(0.75f * MathF.Pow(100, 1 / 3f) + 0.25f * 34, ends[0], 3);
+        Assert.Equal(11.981f, ends[0], 2);
+        Assert.Equal(32.908f, ends[1], 2);
+        Assert.Equal(100f, ends[2]);
+    }
+
+    [Fact]
+    public void CascadeSplits_refuse_a_bad_near_or_distance_or_count()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => ShadowMaths.CascadeSplits(0, 100, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ShadowMaths.CascadeSplits(-1, 100, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ShadowMaths.CascadeSplits(float.NaN, 100, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ShadowMaths.CascadeSplits(float.PositiveInfinity, 100, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ShadowMaths.CascadeSplits(1, float.NaN, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ShadowMaths.CascadeSplits(1, float.PositiveInfinity, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ShadowMaths.CascadeSplits(1, 100, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ShadowMaths.CascadeSplits(1, 100, ShadowSet.MaxTilesPerLight + 1));
+    }
+
+    [Theory]
+    [InlineData(0.5f)]
+    [InlineData(1f)]
+    [InlineData(-3f)]
+    public void CascadeSplits_with_a_distance_not_beyond_near_give_empty_cascades_at_near(float distance)
+    {
+        var ends = ShadowMaths.CascadeSplits(1, distance, 3);
+        Assert.Equal([1f, 1f, 1f], ends);
+    }
+
+    // ---- frustum slices ----
+
+    [Fact]
+    public void FrustumSlice_gives_the_corners_of_the_view_volume_between_two_depths()
+    {
+        var corners = new Vector3[8];
+        Assert.True(ShadowMaths.FrustumSlice(Matrix4x4.Identity, CameraProjection.Perspective, 1, 320, 160, 2, 10, corners));
+        // zoom 1: half width = depth, half height = depth * 160/320
+        foreach (var c in corners)
+        {
+            Assert.True(MathF.Abs(c.Z - 2) < Eps || MathF.Abs(c.Z - 10) < Eps);
+            Assert.Equal(c.Z, MathF.Abs(c.X), 4);
+            Assert.Equal(c.Z * 0.5f, MathF.Abs(c.Y), 4);
+        }
+        Assert.True(ShadowMaths.FrustumSlice(Matrix4x4.Identity, CameraProjection.Orthographic, 2, 100, 100, 4, 10, corners));
+        foreach (var c in corners) Assert.Equal(2f, MathF.Abs(c.X), 4);   // n / zoom, whatever the depth
+    }
+
+    [Theory]
+    [InlineData(5f, 5f)]       // near = far
+    [InlineData(5f, 4f)]       // far before near
+    [InlineData(0f, 10f)]      // near at the eye
+    [InlineData(float.NaN, 10f)]
+    [InlineData(1f, float.NaN)]
+    [InlineData(1f, float.PositiveInfinity)]
+    public void FrustumSlice_of_a_degenerate_range_gives_nothing(float near, float far)
+    {
+        var corners = new Vector3[8];
+        Assert.False(ShadowMaths.FrustumSlice(Matrix4x4.Identity, CameraProjection.Perspective, 1, 320, 240, near, far, corners));
+    }
+
+    [Fact]
+    public void FrustumSlice_of_a_degenerate_camera_gives_nothing()
+    {
+        var corners = new Vector3[8];
+        Assert.False(ShadowMaths.FrustumSlice(Matrix4x4.Identity, CameraProjection.Perspective, 0, 320, 240, 1, 10, corners));
+        Assert.False(ShadowMaths.FrustumSlice(Matrix4x4.Identity, CameraProjection.Perspective, float.NaN, 320, 240, 1, 10, corners));
+        Assert.False(ShadowMaths.FrustumSlice(Matrix4x4.Identity, CameraProjection.Perspective, 1, 0, 240, 1, 10, corners));
+        Assert.False(ShadowMaths.FrustumSlice(Matrix4x4.Identity, CameraProjection.None, 1, 320, 240, 1, 10, corners));
+        var nan = Matrix4x4.Identity;
+        nan.M41 = float.NaN;
+        Assert.False(ShadowMaths.FrustumSlice(nan, CameraProjection.Perspective, 1, 320, 240, 1, 10, corners));
+        Assert.Throws<ArgumentException>(() =>
+            ShadowMaths.FrustumSlice(Matrix4x4.Identity, CameraProjection.Perspective, 1, 320, 240, 1, 10, new Vector3[7]));
+    }
+
+    // ---- directional ----
+
+    public static TheoryData<float, float, float, float, float> DirectionalCases => new()
+    {
+        // light direction xyz, camera yaw, camera pitch
+        { 0.3f, -1f, 0.2f, 0f, 0f },
+        { 0f, -1f, 0f, 45f, 10f },        // straight down: the basis must not use a parallel up vector
+        { 1f, 0f, 0f, -120f, -30f },
+        { -0.5f, -0.5f, 0.7f, 200f, 60f },
+    };
+
+    [Theory]
+    [MemberData(nameof(DirectionalCases))]
+    public void DirectionalMatrix_holds_every_corner_of_the_slice_inside_its_clip_box(float dx, float dy, float dz, float yaw, float pitch)
+    {
+        var world = CameraWorld(new Vector3(12.3f, 4.5f, -7.8f), yaw, pitch);
+        var ends = ShadowMaths.CascadeSplits(1, 100, 3);
+        var near = 1f;
+        foreach (var end in ends)
+        {
+            var slice = Slice(world, near, end);
+            var m = ShadowMaths.DirectionalMatrix(new Vector3(dx, dy, dz), slice, 1024);
+            Assert.NotNull(m);
+            foreach (var corner in slice) Assert.True(InsideClipBox(corner, m.Value), $"corner {corner} outside");
+            near = end;
+        }
+    }
+
+    [Fact]
+    public void DirectionalMatrix_depth_runs_from_minus1_nearest_the_light_to_plus1()
+    {
+        var slice = Slice(Matrix4x4.Identity, 1, 20);
+        var m = ShadowMaths.DirectionalMatrix(-Vector3.UnitY, slice, 1024)!.Value;
+        // the light shines down: a higher point is nearer the light, so it has the smaller depth
+        var high = Clip(new Vector3(0, 5, 10), m);
+        var low = Clip(new Vector3(0, -5, 10), m);
+        Assert.True(high.Z < low.Z);
+        Assert.Equal(1f, high.W);   // orthographic
+    }
+
+    [Fact]
+    public void DirectionalMatrix_reaches_back_to_the_casters_between_the_light_and_the_slice()
+    {
+        var slice = Slice(Matrix4x4.Identity, 1, 20);
+        var dir = -Vector3.UnitY;
+        var tower = new Vector3(0, 500, 10);   // far above the camera's view, in the light's way
+        var fitted = ShadowMaths.DirectionalMatrix(dir, slice, 1024)!.Value;
+        Assert.False(InsideClipBox(tower, fitted));
+        var reaching = ShadowMaths.DirectionalMatrix(dir, slice, 1024, new Vector3(-1, 0, 9), new Vector3(1, 500, 11))!.Value;
+        Assert.True(InsideClipBox(tower, reaching));
+        foreach (var corner in slice) Assert.True(InsideClipBox(corner, reaching));
+        // the caster box never moves the fitted square, only the depth range
+        Assert.Equal(fitted.M11, reaching.M11);
+        Assert.Equal(fitted.M41, reaching.M41);
+        // a box that is empty or not finite is ignored
+        Assert.Equal(fitted, ShadowMaths.DirectionalMatrix(dir, slice, 1024, Vector3.One, -Vector3.One)!.Value);
+        Assert.Equal(fitted, ShadowMaths.DirectionalMatrix(dir, slice, 1024, new Vector3(float.NaN), Vector3.One)!.Value);
+    }
+
+    [Theory]
+    [InlineData(1f, 0f, 0f)]
+    [InlineData(0f, 0f, 1f)]
+    [InlineData(0.6f, 0.3f, -0.2f)]
+    public void Moving_the_camera_a_third_of_a_texel_moves_the_map_by_whole_texels(float mx, float my, float mz)
+    {
+        const int size = 1024;
+        var dir = new Vector3(0.3f, -1f, 0.2f);
+        var eye = new Vector3(3.7f, 2.1f, -5.2f);
+        var m1 = ShadowMaths.DirectionalMatrix(dir, Slice(CameraWorld(eye, 30, 5), 1, 30), size)!.Value;
+        // texel size in world units: the clip box is 2 wide across `size` texels
+        var texel = 2f / (size * new Vector3(m1.M11, m1.M21, m1.M31).Length());
+        var probes = new[] { Vector3.Zero, new Vector3(10, 0, 3), new Vector3(-4, 2, 17) };
+        for (var step = 1; step <= 6; step++)
+        {
+            var moved = eye + Vector3.Normalize(new Vector3(mx, my, mz)) * (texel / 3 * step);
+            var m2 = ShadowMaths.DirectionalMatrix(dir, Slice(CameraWorld(moved, 30, 5), 1, 30), size)!.Value;
+            Assert.Equal(m1.M11, m2.M11);   // same size of region
+            foreach (var p in probes)
+            {
+                var a = Clip(p, m1);
+                var b = Clip(p, m2);
+                var dxTexels = (b.X - a.X) * size / 2;
+                var dyTexels = (b.Y - a.Y) * size / 2;
+                Assert.True(MathF.Abs(dxTexels - MathF.Round(dxTexels)) < 1e-2f, $"x moved {dxTexels} texels at step {step}");
+                Assert.True(MathF.Abs(dyTexels - MathF.Round(dyTexels)) < 1e-2f, $"y moved {dyTexels} texels at step {step}");
+            }
+        }
+    }
+
+    [Fact]
+    public void Turning_the_camera_keeps_the_size_of_the_fitted_region()
+    {
+        var dir = new Vector3(0.3f, -1f, 0.2f);
+        var eye = new Vector3(3.7f, 2.1f, -5.2f);
+        var m0 = ShadowMaths.DirectionalMatrix(dir, Slice(CameraWorld(eye), 1, 30), 1024)!.Value;
+        for (var yaw = 7f; yaw < 360; yaw += 23)
+        {
+            var m = ShadowMaths.DirectionalMatrix(dir, Slice(CameraWorld(eye, yaw, yaw / 9), 1, 30), 1024)!.Value;
+            Assert.Equal(m0.M11, m.M11);
+            Assert.Equal(m0.M22, m.M22);
+        }
+    }
+
+    [Fact]
+    public void DirectionalMatrix_gives_no_tile_for_a_degenerate_direction_or_slice()
+    {
+        var slice = Slice(Matrix4x4.Identity, 1, 20);
+        Assert.Null(ShadowMaths.DirectionalMatrix(Vector3.Zero, slice, 1024));
+        Assert.Null(ShadowMaths.DirectionalMatrix(new Vector3(float.NaN, 1, 0), slice, 1024));
+        Assert.Null(ShadowMaths.DirectionalMatrix(new Vector3(float.PositiveInfinity, 1, 0), slice, 1024));
+        Assert.Null(ShadowMaths.DirectionalMatrix(-Vector3.UnitY, new Vector3[8], 1024));   // every corner the same point
+        var nan = (Vector3[])slice.Clone();
+        nan[3] = new Vector3(float.NaN);
+        Assert.Null(ShadowMaths.DirectionalMatrix(-Vector3.UnitY, nan, 1024));
+        var huge = (Vector3[])slice.Clone();
+        huge[3] = new Vector3(3e38f, 0, 0);
+        Assert.Null(ShadowMaths.DirectionalMatrix(-Vector3.UnitY, huge, 1024));
+        // a tiny but real direction is normalised
+        Assert.NotNull(ShadowMaths.DirectionalMatrix(new Vector3(0, -1e-20f, 0), slice, 1024));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    [InlineData(100)]
+    [InlineData(4096)]
+    [InlineData(100000)]
+    [InlineData(-64)]
+    public void DirectionalMatrix_refuses_a_map_size_that_is_not_a_tile_size(int size)
+    {
+        var slice = Slice(Matrix4x4.Identity, 1, 20);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ShadowMaths.DirectionalMatrix(-Vector3.UnitY, slice, size));
+    }
+
+    [Fact]
+    public void DirectionalMatrix_refuses_a_slice_that_is_not_eight_corners() =>
+        Assert.Throws<ArgumentException>(() => ShadowMaths.DirectionalMatrix(-Vector3.UnitY, new Vector3[7], 1024));
+
+    // ---- spot ----
+
+    static Light Spot(Vector3 position, Vector3 direction, float range = 100, float outer = 60) =>
+        new() { Kind = LightKind.Spot, Position = position, Direction = direction, Range = range, OuterConeDegrees = outer };
+
+    [Fact]
+    public void SpotMatrix_sees_the_cone_up_to_the_range_and_nothing_behind_the_light()
+    {
+        var pos = new Vector3(1, 10, 2);
+        var dir = Vector3.Normalize(new Vector3(0.2f, -1, 0.1f));
+        var m = ShadowMaths.SpotMatrix(Spot(pos, dir, range: 50, outer: 60))!.Value;
+        Assert.True(InsideClipBox(pos + dir * 25, m));
+        Assert.True(InsideClipBox(pos + dir * 49, m));
+        Assert.False(StrictlyInsideClipBox(pos + dir * 51, m));   // perspective depth: just past far is barely above 1
+        Assert.False(InsideClipBox(pos + dir * 75, m));
+        Assert.False(InsideClipBox(pos - dir * 5, m));
+        // a point just inside the edge of the cone (half angle 30) is inside, one well outside is not
+        var side = Vector3.Normalize(Vector3.Cross(dir, Vector3.UnitX));
+        var inCone = Vector3.Transform(dir, Quaternion.CreateFromAxisAngle(side, 29 * MathF.PI / 180));
+        var outCone = Vector3.Transform(dir, Quaternion.CreateFromAxisAngle(side, 50 * MathF.PI / 180));
+        Assert.True(InsideClipBox(pos + inCone * 20, m));
+        Assert.False(InsideClipBox(pos + outCone * 20, m));
+        // depth grows away from the light
+        Assert.True(Clip(pos + dir * 5, m).Z / Clip(pos + dir * 5, m).W < Clip(pos + dir * 40, m).Z / Clip(pos + dir * 40, m).W);
+    }
+
+    [Fact]
+    public void SpotMatrix_of_a_full_cone_still_gives_a_finite_matrix()
+    {
+        var m = ShadowMaths.SpotMatrix(Spot(Vector3.Zero, Vector3.UnitZ, outer: 180))!.Value;
+        Assert.True(IsFinite(m));
+        var narrow = ShadowMaths.SpotMatrix(Spot(Vector3.Zero, Vector3.UnitZ, outer: 0))!.Value;
+        Assert.True(IsFinite(narrow));
+        Assert.True(InsideClipBox(new Vector3(0, 0, 10), narrow));
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(-10f)]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public void SpotMatrix_of_a_light_without_range_gives_no_tile(float range) =>
+        Assert.Null(ShadowMaths.SpotMatrix(Spot(Vector3.Zero, Vector3.UnitZ, range)));
+
+    [Fact]
+    public void SpotMatrix_of_a_degenerate_light_gives_no_tile()
+    {
+        Assert.Null(ShadowMaths.SpotMatrix(Spot(Vector3.Zero, Vector3.Zero)));
+        Assert.Null(ShadowMaths.SpotMatrix(Spot(Vector3.Zero, new Vector3(float.NaN))));
+        Assert.Null(ShadowMaths.SpotMatrix(Spot(new Vector3(float.NaN), Vector3.UnitZ)));
+        Assert.Null(ShadowMaths.SpotMatrix(Spot(Vector3.Zero, Vector3.UnitZ, outer: float.NaN)));
+    }
+
+    // ---- point ----
+
+    [Fact]
+    public void PointMatrices_cover_every_direction_exactly_once()
+    {
+        var pos = new Vector3(-3, 7, 11);
+        var light = new Light { Kind = LightKind.Point, Position = pos, Range = 40 };
+        var faces = new Matrix4x4[6];
+        Assert.True(ShadowMaths.PointMatrices(light, faces));
+        var random = new Random(1234);
+        for (var k = 0; k < 2000; k++)
+        {
+            var d = Vector3.Normalize(new Vector3(random.NextSingle() * 2 - 1, random.NextSingle() * 2 - 1, random.NextSingle() * 2 - 1));
+            var p = pos + d * (1 + random.NextSingle() * 35);
+            var count = 0;
+            foreach (var face in faces) if (StrictlyInsideClipBox(p, face)) count++;
+            Assert.True(count == 1, $"direction {d} seen by {count} faces");
+        }
+    }
+
+    [Fact]
+    public void PointMatrices_face_the_world_axes_in_the_order_plus_x_minus_x_plus_y_minus_y_plus_z_minus_z()
+    {
+        var pos = new Vector3(1, 2, 3);
+        var faces = new Matrix4x4[6];
+        Assert.True(ShadowMaths.PointMatrices(new Light { Kind = LightKind.Point, Position = pos, Range = 10 }, faces));
+        Vector3[] axes = [Vector3.UnitX, -Vector3.UnitX, Vector3.UnitY, -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ];
+        for (var i = 0; i < 6; i++)
+        {
+            var c = Clip(pos + axes[i] * 5, faces[i]);
+            Assert.Equal(0, c.X / c.W, 4);
+            Assert.Equal(0, c.Y / c.W, 4);
+        }
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(-1f)]
+    [InlineData(float.NaN)]
+    public void PointMatrices_of_a_light_without_range_give_no_tiles(float range)
+    {
+        var faces = new Matrix4x4[6];
+        Assert.False(ShadowMaths.PointMatrices(new Light { Kind = LightKind.Point, Range = range }, faces));
+        Assert.False(ShadowMaths.PointMatrices(new Light { Kind = LightKind.Point, Position = new Vector3(float.NaN), Range = 10 }, faces));
+        Assert.Throws<ArgumentException>(() => ShadowMaths.PointMatrices(new Light { Range = 10 }, new Matrix4x4[5]));
+    }
+
+    static bool IsFinite(Matrix4x4 m)
+    {
+        for (var r = 0; r < 4; r++)
+            for (var c = 0; c < 4; c++)
+                if (!float.IsFinite(m[r, c])) return false;
+        return true;
+    }
+
+    // ---- atlas ----
+
+    [Fact]
+    public void Atlas_size_is_4096_or_2048_when_textures_are_smaller()
+    {
+        Assert.Equal(4096, ShadowAtlas.SizeFor(16384));
+        Assert.Equal(4096, ShadowAtlas.SizeFor(4096));
+        Assert.Equal(2048, ShadowAtlas.SizeFor(4095));
+        Assert.Equal(2048, ShadowAtlas.SizeFor(2048));
+        Assert.Equal(2048, ShadowAtlas.SizeFor(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ShadowAtlas(1000));
+        Assert.Equal(2048, new ShadowAtlas(2048).Size);
+    }
+
+    [Theory]
+    [InlineData(0, 64)]
+    [InlineData(3, 64)]
+    [InlineData(-5, 64)]
+    [InlineData(64, 64)]
+    [InlineData(100, 128)]
+    [InlineData(1500, 1024)]
+    [InlineData(1536, 2048)]
+    [InlineData(2048, 2048)]
+    [InlineData(100000, 2048)]
+    [InlineData(int.MaxValue, 2048)]
+    [InlineData(int.MinValue, 64)]
+    public void TileSize_rounds_to_the_nearest_power_of_two_from_64_to_2048(int requested, int expected) =>
+        Assert.Equal(expected, ShadowAtlas.TileSize(requested));
+
+    [Fact]
+    public void Requests_per_light_kind()
+    {
+        Assert.Equal(new ShadowTileRequest(3, 1024), ShadowAtlas.RequestFor(LightKind.Directional, 1024));
+        Assert.Equal(new ShadowTileRequest(1, 512), ShadowAtlas.RequestFor(LightKind.Spot, 500));
+        Assert.Equal(new ShadowTileRequest(6, 512), ShadowAtlas.RequestFor(LightKind.Point, 1024));
+        Assert.Equal(new ShadowTileRequest(6, 64), ShadowAtlas.RequestFor(LightKind.Point, 64));
+        Assert.Equal(new ShadowTileRequest(3, 2048), ShadowAtlas.RequestFor(LightKind.Directional, 100000));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ShadowAtlas.RequestFor((LightKind)7, 1024));
+    }
+
+    [Fact]
+    public void The_ninth_2048_tile_is_refused()
+    {
+        var atlas = new ShadowAtlas(4096);
+        var requests = Enumerable.Repeat(new ShadowTileRequest(1, 2048), 9).ToArray();
+        var first = new int[9];
+        atlas.Pack(requests, first);
+        Assert.Equal(-1, first[8]);
+        // a 4096 atlas holds four 2048 tiles: the fifth and later are refused too
+        Assert.Equal([0, 1, 2, 3, -1, -1, -1, -1, -1], first);
+        AssertNoOverlap(atlas);
+    }
+
+    [Fact]
+    public void Requests_are_served_in_the_order_given()
+    {
+        var atlas = new ShadowAtlas(4096);
+        ShadowTileRequest[] requests = [new(1, 64), new(1, 2048), new(1, 2048), new(1, 2048), new(1, 2048)];
+        var first = new int[5];
+        atlas.Pack(requests, first);
+        Assert.Equal([0, 1, 2, 3, -1], first);
+    }
+
+    [Fact]
+    public void A_request_that_does_not_fit_whole_gets_no_tile_and_leaves_its_room_free()
+    {
+        var atlas = new ShadowAtlas(4096);
+        ShadowTileRequest[] requests = [new(3, 2048), new(6, 1024), new(4, 1024)];
+        var first = new int[3];
+        atlas.Pack(requests, first);
+        Assert.Equal([0, -1, 3], first);
+        Assert.Equal(7, atlas.Tiles.Count);
+        AssertNoOverlap(atlas);
+    }
+
+    [Fact]
+    public void Packing_of_mixed_sizes_never_overlaps()
+    {
+        var random = new Random(42);
+        var atlas = new ShadowAtlas(4096);
+        for (var round = 0; round < 50; round++)
+        {
+            var requests = new ShadowTileRequest[random.Next(1, 60)];
+            for (var i = 0; i < requests.Length; i++)
+                requests[i] = new ShadowTileRequest(random.Next(1, 7), 64 << random.Next(0, 6));
+            var first = new int[requests.Length];
+            atlas.Pack(requests, first);
+            var next = 0;
+            for (var i = 0; i < requests.Length; i++)
+            {
+                if (first[i] < 0) continue;
+                Assert.Equal(next, first[i]);
+                for (var t = 0; t < requests[i].TileCount; t++)
+                    Assert.Equal(requests[i].TileSize, atlas.Tiles[first[i] + t].Width);
+                next += requests[i].TileCount;
+            }
+            Assert.Equal(next, atlas.Tiles.Count);
+            AssertNoOverlap(atlas);
+        }
+    }
+
+    [Fact]
+    public void Fifty_lights_get_tiles_while_room_lasts_and_absurd_sizes_are_clamped()
+    {
+        var atlas = new ShadowAtlas(4096);
+        var requests = new ShadowTileRequest[50];
+        int[] sizes = [0, 3, 100000, -1, 1024];
+        for (var i = 0; i < 50; i++) requests[i] = new ShadowTileRequest(1 + i % 6, sizes[i % sizes.Length]);
+        var first = new int[50];
+        atlas.Pack(requests, first);
+        Assert.Contains(first, f => f >= 0);
+        Assert.Contains(first, f => f < 0);
+        foreach (var tile in atlas.Tiles) Assert.True(tile.Width is >= 64 and <= 2048);
+        AssertNoOverlap(atlas);
+    }
+
+    [Fact]
+    public void Pack_refuses_a_bad_tile_count_or_a_short_result()
+    {
+        var atlas = new ShadowAtlas(4096);
+        Assert.Throws<ArgumentOutOfRangeException>(() => atlas.Pack([new ShadowTileRequest(0, 64)], new int[1]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => atlas.Pack([new ShadowTileRequest(7, 64)], new int[1]));
+        Assert.Throws<ArgumentException>(() => atlas.Pack([new ShadowTileRequest(1, 64), new ShadowTileRequest(1, 64)], new int[1]));
+    }
+
+    [Fact]
+    public void A_2048_atlas_holds_one_2048_tile()
+    {
+        var atlas = new ShadowAtlas(2048);
+        var first = new int[2];
+        atlas.Pack([new ShadowTileRequest(1, 2048), new ShadowTileRequest(1, 64)], first);
+        Assert.Equal([0, -1], first);
+        Assert.Equal(new Rect(0, 0, 2048, 2048), atlas.Tiles[0]);
+    }
+
+    [Fact]
+    public void Packing_again_allocates_nothing()
+    {
+        var atlas = new ShadowAtlas(4096);
+        ShadowTileRequest[] requests = [new(3, 1024), new(6, 512), new(1, 256), new(1, 2048), new(6, 64)];
+        var first = new int[requests.Length];
+        atlas.Pack(requests, first);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var k = 0; k < 10; k++) atlas.Pack(requests, first);
+        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+    }
+
+    static void AssertNoOverlap(ShadowAtlas atlas)
+    {
+        var tiles = atlas.Tiles;
+        for (var i = 0; i < tiles.Count; i++)
+        {
+            var a = tiles[i];
+            Assert.True(a.X >= 0 && a.Y >= 0 && a.Right <= atlas.Size && a.Bottom <= atlas.Size, $"tile {a} outside");
+            Assert.Equal(a.Width, a.Height);
+            Assert.Equal(0, a.X % a.Width);   // aligned to its own size
+            Assert.Equal(0, a.Y % a.Height);
+            for (var j = i + 1; j < tiles.Count; j++)
+                Assert.True(a.Intersect(tiles[j]) is null, $"tiles {a} and {tiles[j]} overlap");
+        }
+    }
+}
