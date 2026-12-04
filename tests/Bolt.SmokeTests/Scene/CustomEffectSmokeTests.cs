@@ -273,6 +273,58 @@ public sealed class CustomEffectSmokeTests(GpuFixture fixture, ITestOutputHelper
         Assert.Equal(new Color(255, 255, 255), At(p, 320, 240) with { A = 255 });
     });
 
+    /// <summary>The worst texts the compile-time caps still accept, one per cause: statements the driver unrolls
+    /// (16384 runs around 6 statements: 98306 unrolled), lookups written out (500 in straight code), and lookups
+    /// written inside a loop (500 written, 8 runs: 4000 reads).</summary>
+    public static TheoryData<string> WorstForTheCompiler => new() { "unrolled", "reads written", "reads written in a loop" };
+
+    [Theory]
+    [MemberData(nameof(WorstForTheCompiler))]
+    public void The_worst_texts_for_the_compiler_compile_and_draw(string name) => GpuThread.Run(() =>
+    {
+        // a name new on every run: the driver's shader cache must not answer for the compiler
+        var text = new StringBuilder($"uniform float uRun{Guid.NewGuid():N};\nvec4 effect(vec2 uv)\n{{\n    float x = 0.0;\n    vec4 c = vec4(0.0);\n");
+        // work the compiler cannot fold away: each read at its own place, each unrolled statement depending on the
+        // counters and on the one before; the result is kept alive and still white (step(-1, x) is 1 for x >= 0)
+        string Reads(int statement, string shift) =>
+            "    c += " + string.Join(" + ", Enumerable.Range(statement * 50, 50).Select(k => $"picture(uv + vec2(0.0005 * {k}.0{shift}, 0.0))")) + ";\n";
+        switch (name)
+        {
+            case "unrolled":
+                for (var i = 0; i < 14; i++) text.Append($"    for (int i{i} = 0; i{i} < 2; i{i}++) ");
+                text.Append("{\n");
+                for (var s = 0; s < 6; s++) text.Append($"        x = fract(sin(x * 12.9898 + float(i{s} + i{13 - s}) + {s}.5) * 43758.5453);\n");
+                text.Append("    }\n    return vec4(vec3(step(-1.0, x)), 1.0);\n}\n");
+                break;
+            case "reads written":
+                for (var s = 0; s < 10; s++) text.Append(Reads(s, ""));
+                text.Append("    return vec4(vec3(step(-1.0, c.r)), 1.0);\n}\n");
+                break;
+            default:
+                text.Append("    for (int i = 0; i < 8; i++)\n    {\n");
+                for (var s = 0; s < 10; s++) text.Append(Reads(s, " + 0.01 * float(i)"));
+                text.Append("    }\n    return vec4(vec3(step(-1.0, c.r)), 1.0);\n}\n");
+                break;
+        }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        using var effect = CustomEffect.FromSource(text.ToString(), out var error);
+        Assert.True(effect is not null, error);
+        using var w = new World();
+        w.SetDefaultViewport(0, 0, 4, 4);
+        w.CreateCamera().Effects.Add(effect!);
+        using var rt = RenderTarget.Create(4, 4, depth: true);
+        var pixels = new Color[16];
+        using (var f = fixture.Window.BeginFrame(Color.Black))
+        {
+            f.SetTarget(rt);
+            w.Render(f);
+            f.ReadPixels(0, 0, 4, 4, pixels);
+        }
+        output.WriteLine($"{name}: compiled and drawn in {clock.ElapsedMilliseconds} ms");
+        Assert.All(pixels, p => Assert.Equal(new Color(255, 255, 255), p with { A = 255 }));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"{name}: {clock.ElapsedMilliseconds} ms");
+    });
+
     [Fact]
     public void The_deepest_text_the_checker_accepts_compiles_and_draws() => GpuThread.Run(() =>
     {
