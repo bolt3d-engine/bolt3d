@@ -642,6 +642,52 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
             """).Dispose();
     }
 
+    /// <summary>An effect whose body is <paramref name="body"/> (from line 3), returning the picture.</summary>
+    static string EffectOf(string body) => "vec4 effect(vec2 uv)\n{\n" + body + "    return picture(uv);\n}\n";
+
+    /// <summary>Arrays holding 16256 numbers on lines 3 to 5: three mat4[256], three vec4[256] and a vec4[224].</summary>
+    const string Hold16256 = "    mat4 f0[256], f1[256], f2[256];\n    vec4 g0[256], g1[256], g2[256];\n    vec4 g3[224];\n";
+
+    /// <summary>The same with 16364 numbers: the last array a vec4[251].</summary>
+    const string Hold16364 = "    mat4 f0[256], f1[256], f2[256];\n    vec4 g0[256], g1[256], g2[256];\n    vec4 g3[251];\n";
+
+    static void Accepted(string text)
+    {
+        var result = CustomEffectSource.Check(text, out var error);
+        Assert.True(result is not null, error);
+    }
+
+    [Fact]
+    public void Every_name_after_a_sized_type_counts_towards_the_total_with_its_element_size()
+    {
+        // (a) names without brackets after a sized type: each holds the whole type (mat4[256]: 4096 numbers)
+        Accepted(EffectOf("    mat4[256] a0, a1, a2, a3;\n"));                                   // 16384
+        Refused(EffectOf("    mat4[256] a0, a1, a2, a3, a4;\n"), "Line 3:", "16384");             // 20480
+
+        // (b) names with brackets after a sized type: the type's elements, the name's sizes and the element's numbers
+        Accepted(EffectOf("    mat4[16] a[16], b[16], c[16], d[16];\n"));                         // 4 x 16 x 16 x 16
+        Refused(EffectOf("    mat4[16] a[16], b[16], c[16], d[16], e[16];\n"), "Line 3:", "16384");
+
+        // counted exactly: mat4[4] a, b holds 128 numbers, vec2[5] o, w 20
+        Accepted(EffectOf(Hold16256 + "    mat4[4] a, b;\n"));
+        Refused(EffectOf(Hold16256 + "    mat4[4] a, b;\n    float z[1];\n"), "Line 7:", "16384");
+        Accepted(EffectOf(Hold16364 + "    vec2[5] o, w;\n"));
+        Refused(EffectOf(Hold16364 + "    vec2[5] o, w;\n    float z[1];\n"), "Line 7:", "16384");
+
+        // parameters of a sized type count as well
+        Accepted("float f(mat4[256] a, mat4[256] b, mat4[256] c, mat4[256] d) { return 0.0; }\n" + Grey);
+        Refused("float f(mat4[256] a, mat4[256] b, mat4[256] c, mat4[256] d, mat4[256] e) { return 0.0; }\n" + Grey, "Line 1:", "16384");
+
+        // the cap of 256 elements holds for each name
+        Refused(EffectOf("    vec4[16] a[17];\n"), "Line 3:", "256");
+        Refused(EffectOf("    mat4[16] a, b[17];\n"), "Line 3:", "256");
+
+        // Gaussian tables as effects write them still load
+        Accepted("const float[5] W = float[5](0.06, 0.24, 0.4, 0.24, 0.06);\nvec4 effect(vec2 uv)\n{\n" +
+            "    float[5] w = float[5](0.06, 0.24, 0.4, 0.24, 0.06);\n    vec2[5] o, t;\n" +
+            "    return picture(uv) * (w[2] + W[2]);\n}\n");
+    }
+
     /// <summary>What the limits still allow, at each limit.</summary>
     public static TheoryData<string, string> AtTheLimits => new()
     {

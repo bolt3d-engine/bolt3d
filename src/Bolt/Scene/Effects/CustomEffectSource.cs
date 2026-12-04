@@ -671,7 +671,9 @@ internal static partial class CustomEffectSource
         /// the numbers its struct holds when it is an array of structs. Every size is a whole number, a <c>#define</c>
         /// of one or a global <c>const int</c>; or empty, when it is the only one: then the values written for it are
         /// counted. An index is anything; one that is such a constant is at most 256. All the declarations of the text
-        /// together hold at most <see cref="MaxArrayNumbers"/> numbers.</summary>
+        /// together hold at most <see cref="MaxArrayNumbers"/> numbers: each name declared with a type that has sizes is
+        /// counted, with or without sizes of its own, at the type's elements times its own sizes times the numbers of one
+        /// element; an array constructor of a sized type counts once.</summary>
         /// <remarks>
         /// <c>[</c> opens a size (not an index) where a declaration can be: after a type (built-in, or a struct's name),
         /// before a name (<c>S[2] s</c>), or after a name that is being declared: one that follows a type, a <c>]</c>,
@@ -685,13 +687,24 @@ internal static partial class CustomEffectSource
             var structs = new Dictionary<string, long>(StringComparer.Ordinal);   // a struct's name -> the numbers it holds
             var bodies = new Dictionary<int, long>();     // the { of a struct -> the numbers it holds
             var typeSizes = new Dictionary<int, long>();  // the last ] of the sizes after a type -> the numbers of that type (0: empty)
+            var typeNumbersOf = new Dictionary<int, long>();   // the same ] -> the numbers one element of the type holds (mat4: 16)
             var open = new Stack<int>();   // the ( and [ around the token
             var declaring = false;    // inside a declaration statement, after its type
             long typeElements = 1;    // the product of the sizes after that type (0: empty), times typeWeight when it has sizes
             long typeWeight = 1;      // the numbers one value of that type holds, when it is a struct without sizes
-            long typeNumbers = 1;     // the numbers one value of that type holds, when it is a built-in type (vec4: 4)
+            long typeNumbers = 1;     // the numbers one element of that type holds, when it is a built-in type (vec4: 4)
+            var typeSized = false;    // that type has sizes: every name declared with it is an array, brackets or not
             long allNumbers = 0;      // what the arrays declared so far hold, at most MaxArrayNumbers + 1
-            var outside = new Stack<(bool Declaring, long TypeElements, long TypeWeight, long TypeNumbers)>();   // the same, around each {
+            var outside = new Stack<(bool Declaring, long TypeElements, long TypeWeight, long TypeNumbers, bool TypeSized)>();   // the same, around each {
+
+            // adds what one declared array holds to the total of the text, refused past MaxArrayNumbers
+            void Count(int line, long numbers)
+            {
+                allNumbers = Math.Min(allNumbers + numbers, MaxArrayNumbers + 1);
+                if (allNumbers > MaxArrayNumbers)
+                    throw new Refusal($"Line {line}: the arrays of the text hold more than {MaxArrayNumbers} numbers together: at most {MaxArrayNumbers} are allowed (each array counts its elements times the numbers of one, a vec4 4, a mat4 16; every name declared with a type that has sizes is such an array).");
+            }
+
             var none = new Token(Kind.Symbol, "", 0);   // before the first token
             for (var k = 0; k < _tokens.Count; k++)
             {
@@ -709,17 +722,26 @@ internal static partial class CustomEffectSource
                             if (body == k + 2) structs[At(k + 1)] = Math.Max(size, structs.GetValueOrDefault(At(k + 1)));
                         }
                     }
+                    // a name right after a sized type (float[5] w, a parameter mat4[4] m, a return type vec2[3] f()) is an
+                    // array of that type; one with brackets of its own is counted at them
+                    if (before.Text == "]" && typeSizes.TryGetValue(k - 1, out var sizedType) && At(k + 1) != "[")
+                        Count(t.Line, sizedType * typeNumbersOf[k - 1]);
                     if (open.Count != 0) continue;
                     // the start of a declaration statement: a name after its type
                     if (before.Kind == Kind.Word)
                     {
                         if (before.Text is not ("return" or "case" or "else"))
-                            (declaring, typeElements, typeWeight, typeNumbers) = (true, 1, structs.GetValueOrDefault(before.Text, 1), BuiltIn(before.Text));
+                            (declaring, typeElements, typeWeight, typeNumbers, typeSized) = (true, 1, structs.GetValueOrDefault(before.Text, 1), BuiltIn(before.Text), false);
                     }
                     else if (before.Text == "]")
-                        (declaring, typeElements, typeWeight, typeNumbers) = (true, typeSizes.GetValueOrDefault(k - 1, 1), 1, 1);
+                        (declaring, typeElements, typeWeight, typeNumbers, typeSized) = typeSizes.TryGetValue(k - 1, out var elements)
+                            ? (true, elements, 1, typeNumbersOf[k - 1], true)
+                            : (true, 1, 1, 1, false);
                     else if (before.Text == "}" && bodies.TryGetValue(_match[k - 1], out var held))
-                        (declaring, typeElements, typeWeight, typeNumbers) = (true, 1, held, 1);
+                        (declaring, typeElements, typeWeight, typeNumbers, typeSized) = (true, 1, held, 1, false);
+                    // a further name of a statement whose type has sizes (mat4[4] a, b): as big as the first
+                    else if (before.Text == "," && declaring && typeSized && At(k + 1) != "[")
+                        Count(t.Line, typeElements * typeNumbers);
                     continue;
                 }
                 switch (t.Text)
@@ -730,13 +752,13 @@ internal static partial class CustomEffectSource
                         if (open.Count == 0) declaring = false;
                         continue;
                     case "{":
-                        outside.Push((declaring, typeElements, typeWeight, typeNumbers));
+                        outside.Push((declaring, typeElements, typeWeight, typeNumbers, typeSized));
                         declaring = false;
                         continue;
                     case "}":
                         // after a list of values in braces (a newer GLSL's, which a driver may allow) the declaration goes on
                         var was = outside.Pop();
-                        if (At(_match[k] - 1) == "=") (declaring, typeElements, typeWeight, typeNumbers) = was;
+                        if (At(_match[k] - 1) == "=") (declaring, typeElements, typeWeight, typeNumbers, typeSized) = was;
                         else declaring = false;
                         continue;
                     case "[": break;
@@ -770,10 +792,11 @@ internal static partial class CustomEffectSource
                 long outer = 1;       // the numbers of the type of this declaration, when that type has sizes
                 long weight = 1;      // the numbers one element holds, when it is a struct
                 long numbers = 1;     // the numbers one element holds, when it is of a built-in type
+                var named = false;    // sizes after a type that a name follows: the name is counted, not the type
                 if (before.Kind == Kind.Word)
                 {
                     var prev = k > 1 ? _tokens[k - 2] : none;
-                    var named = _tokens.ElementAtOrDefault(end).Kind == Kind.Word;
+                    named = _tokens.ElementAtOrDefault(end).Kind == Kind.Word;
                     var isStruct = structs.ContainsKey(before.Text)
                                    && (_declared.GetValueOrDefault(before.Text) <= 1 || named || At(end) == "(" || parameters);
                     if (Constructors.Contains(before.Text) || isStruct || named)
@@ -784,7 +807,7 @@ internal static partial class CustomEffectSource
                         if (prev.Text is not ("return" or "case" or "else"))
                             (declaration, weight, numbers) = (true, structs.GetValueOrDefault(prev.Text, 1), BuiltIn(prev.Text));
                     }
-                    else if (prev.Text == "]") (declaration, outer) = (true, typeSizes.GetValueOrDefault(k - 2, 1));
+                    else if (prev.Text == "]") (declaration, outer, numbers) = (true, typeSizes.GetValueOrDefault(k - 2, 1), typeNumbersOf.GetValueOrDefault(k - 2, 1));
                     else if (prev.Text == ",") (declaration, outer, weight, numbers) = (depth == 0 && declaring, typeElements, typeWeight, typeNumbers);
                     else if (prev.Text == "}" && bodies.TryGetValue(_match[k - 2], out var held)) (declaration, weight) = (true, held);
                 }
@@ -804,15 +827,17 @@ internal static partial class CustomEffectSource
                     var values = type && At(end) == "(" ? end : At(type ? end + 1 : end) == "=" && At(type ? end + 2 : end + 1) == "{" ? (type ? end + 2 : end + 1) : -1;
                     if (values > 0) product = Math.Min(Values(values), MaxArray + 1);
                 }
-                if (type) typeSizes[end - 1] = empty ? 0 : Math.Min(product * weight, MaxArray + 1);
+                if (type)
+                {
+                    typeSizes[end - 1] = empty ? 0 : Math.Min(product * weight, MaxArray + 1);
+                    typeNumbersOf[end - 1] = numbers;
+                }
                 if (product * outer * weight > MaxArray)
                     throw new Refusal(
                         weight > 1 ? $"Line {line}: an array of structs that holds more than {MaxArray} numbers in all is not allowed (each of its structs holds {weight})."
                         : count == 1 && outer == 1 && !empty ? $"Line {line}: an array of more than {MaxArray} elements is not allowed ({Show(_tokens[k + 1].Text)})."
                         : $"Line {line}: an array of more than {MaxArray} elements in all is not allowed (the sizes of one declaration are multiplied; without a size, its values are counted).");
-                allNumbers = Math.Min(allNumbers + product * outer * weight * numbers, MaxArrayNumbers + 1);
-                if (allNumbers > MaxArrayNumbers)
-                    throw new Refusal($"Line {line}: the arrays of the text hold more than {MaxArrayNumbers} numbers together: at most {MaxArrayNumbers} are allowed (each array counts its elements times the numbers of one, a vec4 4, a mat4 16).");
+                if (!(type && named)) Count(line, product * outer * weight * numbers);   // a sized type's names count themselves
             }
         }
 

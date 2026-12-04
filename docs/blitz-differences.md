@@ -990,7 +990,7 @@ class, `src/Bolt/Scene/Effects/CustomEffect.cs`):
   | Words and signs in one statement | 2,000 |
   | Statements of one function after its loops are unrolled | 100,000 |
   | Elements of one array; numbers in one struct | 256 |
-  | Numbers in all the arrays of the file together (elements times the numbers of one: a `vec4` 4, a `mat4` 16) | 16,384 |
+  | Numbers in all the arrays of the file together (elements times the numbers of one: a `vec4` 4, a `mat4` 16; every name declared with a sized type counts, brackets of its own or not, parameters and struct fields included, so `mat4[4] a, b` is 128) | 16,384 |
   | Functions | 256 |
   | Depth of function calls | 64 |
   | Depth of brackets; of `if`/`else` without braces; `else if` in one chain | 64 |
