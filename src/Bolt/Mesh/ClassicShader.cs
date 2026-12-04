@@ -964,7 +964,7 @@ internal sealed partial class ClassicShader
                 // A masked texture has alpha too (texture.cpp), so its layer multiplies by the texel's alpha.
                 float kind = layer.Cube == null ? (layer.SphereMap ? 1 : 0)
                     : layer.CubeMode switch { CubeMode.Normal => 3, CubeMode.Refraction => 4, _ => 2 };   // other values: reflection
-                info[count] = new Vector4((float)layer.Blend, layer.CoordSet == 1 ? 1 : 0, layer.HasAlpha || layer.Masked ? 1 : 0, kind);
+                info[count] = new Vector4((float)layer.Blend, layer.CoordSource == TextureCoordSource.Uv1 ? 1 : 0, layer.HasAlpha || layer.Masked ? 1 : 0, kind);
                 matrix[count] = new Vector4(c * sx, -s * sy, s * sx, c * sy);
                 if (layer.Cube is { } cube)
                 {

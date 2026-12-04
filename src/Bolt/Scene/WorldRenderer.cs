@@ -274,7 +274,7 @@ internal sealed partial class WorldRenderer
                 continue;
             }
             layer.Blend = t.Blend;
-            layer.CoordSet = (t.CoordSet & 1) != 0 ? 1 : 0;   // gxscene.cpp:136 tests the TEX_COORDS2 bit
+            layer.CoordSource = t.CoordSource;   // a TextureCoords number drawn by its lowest bit (gxscene.cpp:136, TEX_COORDS2)
             layer.Scale = t.Scale;
             layer.Offset = t.Position;
             layer.RotationDegrees = t.RotationDegrees;

@@ -62,6 +62,35 @@ public enum TextureRole
 }
 
 /// <summary>
+/// Where a 2D texture layer's coordinate comes from (<see cref="TextureLayer.CoordSource"/>), before the layer's
+/// <see cref="TextureLayer.Scale"/>, <see cref="TextureLayer.Offset"/> and <see cref="TextureLayer.RotationDegrees"/>
+/// put it through the same transform for every source. The values are those of Blitz3D's <c>TextureCoords</c>, which
+/// has the first two. Sphere-mapped and cube layers ignore the source. <see cref="Screen"/> and
+/// <see cref="WorldTop"/> have the surface lit per pixel (they are worked out per pixel).
+/// </summary>
+public enum TextureCoordSource
+{
+    /// <summary>The vertices' first texture coordinate set. The default.</summary>
+    Uv0 = 0,
+
+    /// <summary>The vertices' second texture coordinate set.</summary>
+    Uv1 = 1,
+
+    /// <summary>
+    /// The pixel's place on the render target being drawn into (or the window): (0, 0) at its top-left corner,
+    /// (1, 1) at its bottom-right, whatever the camera's viewport. A texture of the target's size is then shown pixel
+    /// for pixel as a full-target <see cref="Frame.DrawTexture(Texture, Rect, Rect, float, Vector2, Color?)"/> would
+    /// show it, whichever way its rows are stored, so a picture rendered by a camera with the same view (a
+    /// reflection, the scene behind the surface) lines up with what is drawn over it.
+    /// </summary>
+    Screen = 2,
+
+    /// <summary>The world position seen from above: (world X, world Z), so the texture repeats every world unit along
+    /// X and Z (with scale 1) whatever the mesh's own coordinates. For caustics on a sea bed or cloud shadows.</summary>
+    WorldTop = 3,
+}
+
+/// <summary>
 /// One texture of a <see cref="Material"/> with the way it is combined and mapped: a 2D <see cref="Texture"/> or a
 /// <see cref="Cube"/> map (setting one clears the other). A layer in use needs one of them.
 /// </summary>
@@ -83,7 +112,7 @@ public sealed class TextureLayer
 
     /// <summary>
     /// The cube map, or null for a 2D layer. Setting a cube clears <see cref="Texture"/>. A cube layer is looked up per
-    /// pixel by the direction <see cref="CubeMode"/> names and ignores <see cref="CoordSet"/>, <see cref="Scale"/>,
+    /// pixel by the direction <see cref="CubeMode"/> names and ignores <see cref="CoordSource"/>, <see cref="Scale"/>,
     /// <see cref="Offset"/>, <see cref="RotationDegrees"/> and <see cref="SphereMap"/> (gxscene.cpp gives a cube layer
     /// the inverse view rotation as its texture matrix in place of the layer's own); <see cref="Blend"/>,
     /// <see cref="HasAlpha"/> and <see cref="Masked"/> work as for a 2D layer.
@@ -108,8 +137,27 @@ public sealed class TextureLayer
     /// </summary>
     public LayerBlend Blend { get; set; } = LayerBlend.Multiply;
 
-    /// <summary>Which vertex texture coordinate set to use: 0 or 1.</summary>
-    public int CoordSet { get; set; }
+    /// <summary>Where the layer's coordinate comes from: a vertex coordinate set (the first by default), the pixel's
+    /// place on the target, or the world position seen from above (see <see cref="TextureCoordSource"/>).</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A value that is not one of <see cref="TextureCoordSource"/>'s.</exception>
+    public TextureCoordSource CoordSource
+    {
+        get;
+        set
+        {
+            if ((uint)value > (uint)TextureCoordSource.WorldTop) throw new ArgumentOutOfRangeException(nameof(value), value, "Not a texture coordinate source.");
+            field = value;
+        }
+    }
+
+    /// <summary><see cref="CoordSource"/> as a number: 0 and 1 the vertex coordinate sets, 2 <see cref="TextureCoordSource.Screen"/>,
+    /// 3 <see cref="TextureCoordSource.WorldTop"/>. Any other value set is the first coordinate set (as it always drew)
+    /// and reads back as 0.</summary>
+    public int CoordSet
+    {
+        get => (int)CoordSource;
+        set => CoordSource = value is >= 0 and <= (int)TextureCoordSource.WorldTop ? (TextureCoordSource)value : TextureCoordSource.Uv0;
+    }
 
     /// <summary>How many times larger the texture appears on the surface, per axis (2: twice as large, so it repeats half as often).</summary>
     public Vector2 Scale { get; set; } = Vector2.One;
@@ -140,7 +188,8 @@ public sealed class TextureLayer
     /// </summary>
     public bool Masked { get; set; }
 
-    /// <summary>Texture coordinates come from the camera-space normal instead of the vertex.</summary>
+    /// <summary>Texture coordinates come from the camera-space normal instead of the vertex (or the screen or world:
+    /// <see cref="CoordSource"/> is then ignored).</summary>
     public bool SphereMap { get; set; }
 
     /// <summary>What the layer does: add colour (<see cref="TextureRole.Color"/>, the default) or bend the normal,

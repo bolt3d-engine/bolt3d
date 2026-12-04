@@ -6,9 +6,10 @@ namespace Bolt;
 // (S3) and sway (S4) add to it. One piece, ShaderFeatures.Surfaces, which brings lighting per pixel with it.
 //
 // How it is organised, for the tasks that extend it:
-// - Turning on: SurfacesOn, one condition per task (S1: a role layer in use).
+// - Turning on: SurfacesOn, one condition per task (S1: a role layer in use; S2: a layer placed by screen or world).
 // - Per-layer data: the fragment uniform surfacesLayer[8], one vec4 per layer place k (the packed place of
-//   DrawContext.LayerPlace, the k of the layer hooks): x is the role; y, z and w are free for S2-S4. SendSurfaces
+//   DrawContext.LayerPlace, the k of the layer hooks): x is the role, y the coordinate source (S2); z and w are free
+//   for S3-S4. SendSurfaces
 //   fills it from SurfacesLayerData, the one place that reads a layer's settings for it.
 // - Per-draw data: the other surfaces* uniforms, sent by SendSurfaces.
 // - GLSL: SurfacesDeclarations holds the uniforms and functions; each hook's text below uses them. A role layer's
@@ -25,25 +26,34 @@ internal sealed partial class ClassicShader
     internal const string SpecularMapWithoutShininessText =
         "A specular map has no effect on a surface with shininess 0: give the surface some shininess";
 
-    /// <summary>Whether a draw needs the surfaces piece: a 2D layer in use has a role other than colour.</summary>
-    private static bool SurfacesOn(DrawContext context) => HasRoleLayer(context.Material);
-
-    /// <summary>A 2D layer in use (a blend other than None) whose role is not <see cref="TextureRole.Color"/>.</summary>
-    private static bool HasRoleLayer(Material material)
+    /// <summary>Whether a draw needs the surfaces piece: a 2D layer in use has a role other than colour (S1) or takes
+    /// its coordinate from the screen or the world (S2).</summary>
+    private static bool SurfacesOn(DrawContext context)
     {
-        foreach (var layer in material.Layers)
-            if (layer is { Blend: not LayerBlend.None, Cube: null, Role: not TextureRole.Color }) return true;
+        foreach (var layer in context.Material.Layers)
+            if (layer is { Blend: not LayerBlend.None, Cube: null }
+                && (layer.Role != TextureRole.Color || DrawnSource(layer) != TextureCoordSource.Uv0))
+                return true;
         return false;
     }
 
     /// <summary>A layer's role as drawn: a cube layer is always a colour layer.</summary>
     private static TextureRole DrawnRole(TextureLayer layer) => layer.Cube == null ? layer.Role : TextureRole.Color;
 
-    /// <summary>What <c>surfacesLayer[k]</c> holds for a layer in use: x its role (y, z, w unused yet).</summary>
-    private static Vector4 SurfacesLayerData(TextureLayer layer) => new((float)DrawnRole(layer), 0, 0, 0);
+    /// <summary>The coordinate source the piece replaces a layer's coordinate with: <see cref="TextureCoordSource.Screen"/>
+    /// or <see cref="TextureCoordSource.WorldTop"/> for a 2D layer that is not sphere-mapped, otherwise
+    /// <see cref="TextureCoordSource.Uv0"/> (the layer keeps its own coordinate, a vertex set or the sphere map's).</summary>
+    private static TextureCoordSource DrawnSource(TextureLayer layer) =>
+        layer is { Cube: null, SphereMap: false, CoordSource: TextureCoordSource.Screen or TextureCoordSource.WorldTop }
+            ? layer.CoordSource : TextureCoordSource.Uv0;
 
-    /// <summary>Sends the per-place layer data and the place of the normal map that counts (the first in use; -1 for
-    /// none), and raises the scene's warning when a specular map is drawn without shininess. Allocates nothing.</summary>
+    /// <summary>What <c>surfacesLayer[k]</c> holds for a layer in use: x its role, y the source that replaces its
+    /// coordinate (0 none, 2 screen, 3 world from above); z and w unused yet.</summary>
+    private static Vector4 SurfacesLayerData(TextureLayer layer) => new((float)DrawnRole(layer), (float)DrawnSource(layer), 0, 0);
+
+    /// <summary>Sends the per-place layer data, the place of the normal map that counts (the first in use; -1 for
+    /// none) and the size of the whole target drawn into (for screen coordinates), and raises the scene's warning when
+    /// a specular map is drawn without shininess. Allocates nothing.</summary>
     private static void SendSurfaces(ShaderUniforms uniforms, DrawContext context)
     {
         var material = context.Material;
@@ -61,12 +71,15 @@ internal sealed partial class ClassicShader
         }
         uniforms.Set("surfacesLayer", (ReadOnlySpan<Vector4>)places);
         uniforms.Set("surfacesNormalMap", normalMap);
+        uniforms.Set("surfacesTargetSize", new Vector2(context.TargetWidth, context.TargetHeight));
         if (specularMap && !(material.Shininess > 0)) context.Warn(SpecularMapWithoutShininessKey, SpecularMapWithoutShininessText);
     }
 
     private static readonly string SurfacesDeclarations = $$"""
-        uniform vec4 surfacesLayer[8];  // per layer place k: x the role ({{(int)TextureRole.NormalMap}} normal map, {{(int)TextureRole.SpecularMap}} specular map, {{(int)TextureRole.Distortion}} distortion, 0 colour)
+        uniform vec4 surfacesLayer[8];  // per layer place k: x the role ({{(int)TextureRole.NormalMap}} normal map, {{(int)TextureRole.SpecularMap}} specular map, {{(int)TextureRole.Distortion}} distortion, 0 colour),
+                                        // y the source replacing its coordinate ({{(int)TextureCoordSource.Screen}} screen, {{(int)TextureCoordSource.WorldTop}} world from above, 0 none)
         uniform int surfacesNormalMap;  // the place of the normal map that counts, -1 for none
+        uniform vec2 surfacesTargetSize;  // the whole target drawn into, in pixels (not the viewport)
 
         vec2 hookLayerCoord(int k, vec2 uv);
 
@@ -104,6 +117,21 @@ internal sealed partial class ClassicShader
         }
         """;
 
+    // A screen or world layer's coordinate, before the layer's scale, rotation, offset and row order (layerTransform).
+    // Screen: the pixel's place on the target, (0, 0) top-left. gl_FragCoord.y counts from the bottom row of what is
+    // seen, in the window and in a render target alike (the engine draws both the same way up), so the picture's top
+    // is 1 - y / height. layerTransform then turns V over for a texture stored bottom-up, as for any layer, so a
+    // texture of the target's size shows each texel at the pixel a full-target 2D draw of it would.
+    private static readonly string SurfacesLayerCoord = $$"""
+        int source = int(surfacesLayer[k].y + 0.5);
+        if (source == {{(int)TextureCoordSource.Screen}}) {
+            vec2 size = max(surfacesTargetSize, vec2(1.0));
+            uv = layerTransform(vec2(gl_FragCoord.x / size.x, 1.0 - gl_FragCoord.y / size.y), uLayerMatrix[k], uLayerOffset[k]);
+        } else if (source == {{(int)TextureCoordSource.WorldTop}}) {
+            uv = layerTransform(vWorldPosition.xz, uLayerMatrix[k], uLayerOffset[k]);
+        }
+        """;
+
     // A role layer adds no colour (strength multiplied, never assigned: another piece may have scaled it).
     private const string SurfacesLayerStrength = "if (surfacesRole(k) != 0) strength *= 0.0;";
 
@@ -125,6 +153,7 @@ internal sealed partial class ClassicShader
     // Last in the file: the texts above are static fields, set in the order they are written.
     private static readonly ShaderPiece SurfacesPiece = new(ShaderFeatures.Surfaces, SurfacesOn,
         FragmentDeclarations: SurfacesDeclarations,
+        LayerCoord: SurfacesLayerCoord,
         LayerStrength: SurfacesLayerStrength,
         SurfaceNormal: SurfacesNormal,
         SpecularScale: SurfacesSpecularScale,

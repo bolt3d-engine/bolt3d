@@ -24,7 +24,36 @@ internal sealed class TextureData(int width, int height, TextureFlags flags, str
     /// <summary>The frames' pixels, possibly shared with other textures (cachedtexture.cpp <c>CachedTexture</c>).</summary>
     public TextureFrames Frames { get; } = frames;
     public LayerBlend Blend { get; set; } = LayerBlend.Multiply;
-    public int CoordSet { get; set; }
+    int _coordSet;
+    TextureCoordSource _coordSource;
+
+    /// <summary>The coordinate set as given to Blitz3D's <c>TextureCoords</c>, kept as given (render state holds the
+    /// number, see <see cref="Brush.DrawsLike"/>). Setting it sets <see cref="CoordSource"/> as Blitz3D draws the number:
+    /// the second vertex set when its lowest bit is set (gxscene.cpp tests TEX_COORDS2), else the first.</summary>
+    public int CoordSet
+    {
+        get => _coordSet;
+        set
+        {
+            _coordSet = value;
+            _coordSource = (value & 1) != 0 ? TextureCoordSource.Uv1 : TextureCoordSource.Uv0;
+        }
+    }
+
+    /// <summary>Where the layers showing the texture take their coordinate (see <see cref="TextureCoordSource"/>): the
+    /// one the texture is drawn with. Setting it sets <see cref="CoordSet"/> to its number; only this property reaches
+    /// <see cref="TextureCoordSource.Screen"/> and <see cref="TextureCoordSource.WorldTop"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A value that is not one of <see cref="TextureCoordSource"/>'s.</exception>
+    public TextureCoordSource CoordSource
+    {
+        get => _coordSource;
+        set
+        {
+            if ((uint)value > (uint)TextureCoordSource.WorldTop) throw new ArgumentOutOfRangeException(nameof(value), value, "Not a texture coordinate source.");
+            _coordSource = value;
+            _coordSet = (int)value;
+        }
+    }
 
     /// <summary>What the texture does in the layers that show it (see <see cref="TextureRole"/>); colour by default.
     /// Not Blitz3D's: Milestone 5's texture roles.</summary>

@@ -65,12 +65,30 @@ public sealed partial class WorldTexture
         set => Data.Blend = value;
     }
 
-    /// <summary>The vertex texture coordinate set as given to Blitz3D's <c>TextureCoords</c>: drawing uses set 1 when the
-    /// lowest bit is set (gxscene.cpp tests TEX_COORDS2), else set 0.</summary>
+    /// <summary>The vertex texture coordinate set as given to Blitz3D's <c>TextureCoords</c>, kept as given: drawing uses
+    /// set 1 when the lowest bit is set (gxscene.cpp tests TEX_COORDS2), else set 0, whatever the number (so 2 and 3 are
+    /// not <see cref="TextureCoordSource.Screen"/> and <see cref="TextureCoordSource.WorldTop"/> here: set those with
+    /// <see cref="CoordSource"/>). Setting it sets <see cref="CoordSource"/> to the set drawn.</summary>
     public int CoordSet
     {
         get => Data.CoordSet;
         set => Data.CoordSet = value;
+    }
+
+    /// <summary>
+    /// Where the surfaces showing the texture take its coordinate (<see cref="TextureCoordSource"/>): a vertex
+    /// coordinate set, the pixel's place on the target drawn into (<see cref="TextureCoordSource.Screen"/>: a texture
+    /// rendered by a camera with the same view lines up with the picture), or the world position seen from above
+    /// (<see cref="TextureCoordSource.WorldTop"/>). The texture's <see cref="Scale"/>, <see cref="Position"/> and
+    /// <see cref="RotationDegrees"/> apply to every source. Shared by every handle, like <see cref="Blend"/>. Setting it
+    /// sets <see cref="CoordSet"/> to its number. Ignored by sphere-mapped and cube-map textures. Not Blitz3D's:
+    /// Milestone 5's coordinate sources.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A value that is not one of <see cref="TextureCoordSource"/>'s.</exception>
+    public TextureCoordSource CoordSource
+    {
+        get => Data.CoordSource;
+        set => Data.CoordSource = value;
     }
 
     /// <summary>
