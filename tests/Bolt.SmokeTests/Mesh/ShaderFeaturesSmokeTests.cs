@@ -27,39 +27,13 @@ public sealed class ShaderFeaturesSmokeTests(GpuFixture fixture)
         public void Dispose() => ClassicShader.Pieces = ClassicShader.BuiltInPieces;
     }
 
-    /// <summary>The four tracks' pieces: the real ones where they exist (ClipPlane), otherwise stand-ins that use their
-    /// hooks the way the real one is planned to.</summary>
+    /// <summary>The four tracks' pieces: the real ones where they exist (Instanced, ClipPlane, Surfaces), otherwise
+    /// stand-ins that use their hooks the way the real one is planned to (Shadows).</summary>
     private static readonly ShaderPiece[] Dummies =
     [
-        new(ShaderFeatures.Instanced, _ => true,
-            VertexDeclarations: "layout(location = 8) in mat4 aInstanceWorld;",
-            VertexPosition: "worldMatrix = aInstanceWorld; normalMatrix = transpose(inverse(aInstanceWorld));"),
+        ClassicShader.InstancedPiece,   // the real one (task P4)
         ClassicShader.ClipPlanePiece,   // the real one (task F9)
-        new(ShaderFeatures.Surfaces, _ => true,
-            VertexDeclarations: "uniform vec3 uDummySway;   // amount, speed, time",
-            VertexPosition: """
-                float height = (worldMatrix * vec4(position, 1.0)).y - worldMatrix[3].y;
-                worldMatrix[3].x += uDummySway.x * height * sin(uDummySway.z * uDummySway.y + worldMatrix[3].z);
-                """,
-            FragmentDeclarations: """
-                uniform vec4 uDummyRoles;   // places of the normal-map, specular-map and distortion layers; fresnel power
-                """,
-            LayerCoord: """
-                if (uLayerInfo[k].y > 1.5) {
-                    vec2 screen = vWorldPosition.xz + layerTexel(int(uDummyRoles.z), vTexCoord0).rg * 0.02;
-                    uv = layerTransform(screen, uLayerMatrix[k], uLayerOffset[k]);
-                }
-                """,
-            LayerStrength: """
-                if (float(k) == uDummyRoles.x) strength *= 0.0;
-                else strength *= pow(1.0 - max(dot(surfaceNormal, normalize(uCameraPos - vWorldPosition)), 0.0), uDummyRoles.w);
-                """,
-            SurfaceNormal: """
-                vec3 bump = layerTexel(int(uDummyRoles.x), layerCoord(uLayerInfo[0], uLayerMatrix[0], uLayerOffset[0])).rgb * 2.0 - 1.0;
-                vec3 dpdx = dFdx(vWorldPosition), dpdy = dFdy(vWorldPosition);
-                N = normalize(N + bump.x * normalize(dpdx + vec3(1e-6)) + bump.y * normalize(dpdy + vec3(1e-6)));
-                """,
-            SpecularScale: "scale *= layerTexel(int(uDummyRoles.y), vTexCoord0).r;"),
+        ClassicShader.SurfacesPiece,    // the real one (tasks S1-S4)
         new(ShaderFeatures.Shadows, _ => true,
             FragmentDeclarations: """
                 uniform sampler2DShadow uShadowAtlas;

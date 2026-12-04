@@ -80,11 +80,13 @@ internal sealed partial class ClassicShader
     internal static ShaderPiece[] BuiltInPieces => s_builtInPieces ??=
     [
         // Instanced, from ClassicShader.Instancing.cs (task P4). First: it sets the world matrix the others read.
+        InstancedPiece,
 
         // ClipPlane, from ClassicShader.Clip.cs (task F9).
         ClipPlanePiece,
 
         // Surfaces, from ClassicShader.Surfaces.cs (task S1).
+        SurfacesPiece,
 
         // Shadows, from ClassicShader.Shadows.cs (task H3).
     ];
@@ -353,8 +355,9 @@ internal sealed partial class ClassicShader
         if (cubeLeftOut) scene.Warn(CubeLayerLimitKey, CubeLayerLimitText);
 
         // Alpha test (brush.cpp: only when layer 0's texture is masked; gxscene.cpp: reference 128 * alpha, or 0 with
-        // vertex alpha, compared "greater" with the pixel's final alpha). -1 lets every pixel through.
-        float alphaRef = material.Layers[0]?.Masked == true
+        // vertex alpha, compared "greater" with the pixel's final alpha). -1 lets every pixel through. A layer 0 with a
+        // role other than colour (TextureRole) is no mask.
+        float alphaRef = material.Layers[0] is { Masked: true, CountsForAlpha: true }
             ? ((effects & MaterialEffects.VertexAlpha) != 0 ? 0f : 128f / 255f * material.Alpha)
             : -1f;
         program.Set("uAlphaRef", ref program.AlphaRef, alphaRef);
@@ -963,7 +966,7 @@ internal sealed partial class ClassicShader
                 // A masked texture has alpha too (texture.cpp), so its layer multiplies by the texel's alpha.
                 float kind = layer.Cube == null ? (layer.SphereMap ? 1 : 0)
                     : layer.CubeMode switch { CubeMode.Normal => 3, CubeMode.Refraction => 4, _ => 2 };   // other values: reflection
-                info[count] = new Vector4((float)layer.Blend, layer.CoordSet == 1 ? 1 : 0, layer.HasAlpha || layer.Masked ? 1 : 0, kind);
+                info[count] = new Vector4((float)layer.Blend, layer.CoordSource == TextureCoordSource.Uv1 ? 1 : 0, layer.HasAlpha || layer.Masked ? 1 : 0, kind);
                 matrix[count] = new Vector4(c * sx, -s * sy, s * sx, c * sy);
                 if (layer.Cube is { } cube)
                 {

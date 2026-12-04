@@ -26,6 +26,7 @@ public class BuiltInSignatureTests
     /// Blitz3D passes none of them, so it runs as before.</summary>
     static readonly Dictionary<string, string> ExtendedSignatures = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["MoveEntity"] = "Milestone 5: an optional origin entity; the point is measured from the origin's position along its axes (0, the default, is the entity itself).",
     };
 
     /// <summary>Ours keeps every parameter of theirs as it is and adds only optional ones after them.</summary>

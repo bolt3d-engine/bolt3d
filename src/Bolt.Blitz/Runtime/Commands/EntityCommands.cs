@@ -125,10 +125,18 @@ public static class EntityCommands
 
     // ----- transforms -----
 
-    [BlitzCommand] public static void MoveEntity(BlitzRuntime runtime, int entity, float x, float y, float z)
+    /// <summary>MoveEntity: moves along the entity's own axes. Bolt's optional <paramref name="origin"/> (Milestone 5):
+    /// the entity lands at the point measured from that entity's world position along its world axes, its scale ignored,
+    /// the entity's rotation left alone (<see cref="Entity.Move(float, float, float, Entity)"/>). 0, the default, or
+    /// the entity itself is Blitz3D's command.</summary>
+    [BlitzCommand] public static void MoveEntity(BlitzRuntime runtime, int entity, float x, float y, float z, int origin = 0)
     {
-        var e = S(runtime).Entity(entity);
-        e.Move(x, y, z);
+        var state = S(runtime);
+        var e = state.Entity(entity);
+        if (origin == 0)
+            e.Move(x, y, z);
+        else
+            e.Move(x, y, z, state.Entity(origin));
         WarnIfNaN(runtime, nameof(MoveEntity), e);
     }
 

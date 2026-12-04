@@ -30,6 +30,7 @@ public abstract partial class Entity
     BVector _localPos;
     BVector _localScale = new(1, 1, 1);
     BQuat _localRot = BQuat.Identity;
+    bool _mirrored;   // MirrorOf's mark (Entity.Placement.cs); replacing the scale clears it
 
     // entity.cpp caches both transforms and invalidates them on change; the values are the same as recomputing.
     int _invalid = InvalidLocal | InvalidWorld;
@@ -144,8 +145,9 @@ public abstract partial class Entity
 
     /// <summary>Moves this entity under <paramref name="parent"/> (null: to the root), as Blitz3D's
     /// <c>EntityParent</c>. With <paramref name="keepGlobal"/> the world transform is kept (entity.cpp
-    /// <c>setWorldTform</c>: scale becomes axis lengths, so a reflection is lost); otherwise the local one, and the
-    /// motion is reset as <c>bbEntityParent</c> does (<see cref="Velocity"/> is measured from the new place).</summary>
+    /// <c>setWorldTform</c>: scale becomes axis lengths, so a reflection is lost, and <see cref="IsMirrored"/> with
+    /// it); otherwise the local one, and the motion is reset as <c>bbEntityParent</c> does (<see cref="Velocity"/> is
+    /// measured from the new place).</summary>
     /// <exception cref="ArgumentException"><paramref name="parent"/> is this entity, one of its descendants, or an
     /// entity of another world.</exception>
     public void SetParent(Entity? parent, bool keepGlobal = true)
@@ -243,26 +245,33 @@ public abstract partial class Entity
     {
         ThrowIfFreed();
         World.CheckNewParent(parent);
-        var copy = CopyTree();
+        var copy = CopyTree(instances: false);
         // A kind that forgets to override Clone would silently copy as its base kind. Cameras and lights copy as
         // Pivots by design (CopyEntity of either gives a plain object with the transform), so they are exempt; so is
         // terrain, whose copy is a plain object too (a TerrainCopy).
         Debug.Assert(copy.GetType() == GetType() || this is CameraEntity or LightEntity or Terrain,
             $"{GetType().Name}.Clone made a {copy.GetType().Name}; override Clone in the new kind.");
+        return Inserted(copy, parent);
+    }
+
+    /// <summary>The finished copy joins the world under <paramref name="parent"/>, every entity of it shown.</summary>
+    private protected static Entity Inserted(Entity copy, Entity? parent)
+    {
         copy.AttachTo(parent);
         foreach (var e in copy.SelfAndDescendants()) e.Hidden = false;   // ShowEntity's reset included
         return copy;
     }
 
     /// <summary>object.cpp <c>Object::copy</c>: a clone (remembered as this entity's last copy), then a copy of each child
-    /// attached to it, then the copy's animator.</summary>
-    Entity CopyTree()
+    /// attached to it, then the copy's animator. With <paramref name="instances"/> each entity is asked for an
+    /// instance of itself instead (<see cref="CloneInstance"/>).</summary>
+    private protected Entity CopyTree(bool instances)
     {
-        var copy = Clone();
+        var copy = instances ? CloneInstance() : Clone();
         try
         {
             RememberCopy(copy);
-            foreach (var child in _children) child.CopyTree().AttachTo(copy);
+            foreach (var child in _children) child.CopyTree(instances).AttachTo(copy);
             CopyAnimatorTo(copy);
         }
         catch
@@ -278,6 +287,10 @@ public abstract partial class Entity
 
     /// <summary>A new root entity of the same kind with this entity's own state (no children).</summary>
     private protected abstract Entity Clone();
+
+    /// <summary>A new root entity that is an instance of this one (<see cref="CopyInstance"/>), with this entity's
+    /// own state and no children: for the kinds that cannot be instanced, what <see cref="Clone"/> gives.</summary>
+    private protected virtual Entity CloneInstance() => Clone();
 
     /// <summary>Frees this entity and all its descendants and removes them from the world. Afterwards every
     /// member except <see cref="IsFreed"/> and <see cref="World"/> throws <see cref="ObjectDisposedException"/>.</summary>
@@ -382,7 +395,7 @@ public abstract partial class Entity
     }
 
     /// <summary>Blitz3D's <c>ScaleEntity</c>. Globally, the local scale becomes the given scale divided axis by
-    /// axis by the parent's world scale (entity.cpp <c>setWorldScale</c>).</summary>
+    /// axis by the parent's world scale (entity.cpp <c>setWorldScale</c>). Clears <see cref="IsMirrored"/>.</summary>
     public void SetScale(float x, float y, float z, bool global = false)
     {
         ThrowIfFreed();
@@ -778,6 +791,7 @@ public abstract partial class Entity
     internal void SetLocalScale(BVector v)
     {
         _localScale = v;
+        _mirrored = false;
         InvalidateLocal();
     }
 
@@ -792,6 +806,7 @@ public abstract partial class Entity
         _localPos = t.V;
         _localScale = new BVector(t.M.I.Length(), t.M.J.Length(), t.M.K.Length());
         _localRot = BQuat.FromMatrix(t.M);
+        _mirrored = false;   // the scale is the axis lengths: a reflection is lost
         InvalidateLocal();
     }
 

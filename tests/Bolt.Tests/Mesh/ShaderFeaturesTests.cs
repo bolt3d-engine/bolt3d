@@ -687,22 +687,20 @@ public class ShaderFeaturesTests
         Assert.Equal(0f, new SceneSettings().Time);
         Assert.True(new Material().ReceivesShadows);
         Assert.Equal(Vector2.Zero, new Material().Sway);
-        Assert.Equal([ClassicShader.ClipPlanePiece], ClassicShader.BuiltInPieces);   // the clip plane is real (F9)
+        // instancing (P4), the clip plane (F9) and surfaces (S1-S4) are real; only shadows (H3) is still to come
+        Assert.Equal([ClassicShader.InstancedPiece, ClassicShader.ClipPlanePiece, ClassicShader.SurfacesPiece], ClassicShader.BuiltInPieces);
         Assert.Same(ClassicShader.BuiltInPieces, ClassicShader.Pieces);
 
         using var scope = new DeviceScope(out var fake);
         using var tf = new TestFrame(fake);
         using var mesh = Bolt.Mesh.Create(Three, Triangle);
-        using var worlds = InstanceBuffer.Create(new VertexLayout(new VertexElement("aInstanceWorld", VertexFormat.Float4)) { FirstLocation = 8 });
-        Assert.Throws<NotSupportedException>(() =>
-            tf.Frame.DrawMeshInstanced(mesh, new Material(), worlds, new Camera(), new SceneSettings()));
 
         // Set, they change nothing a draw sends.
         fake.Calls.Clear();
         Draw(tf, mesh, new Material());
         var plain = fake.Calls.ToArray();
         fake.Calls.Clear();
-        Draw(tf, mesh, new Material { ReceivesShadows = false, Sway = new Vector2(1, 2) },
+        Draw(tf, mesh, new Material { ReceivesShadows = false },   // Sway moves vertices since task S4 (SwayTests)
             new SceneSettings { Time = 9 });
         Assert.Equal(plain.Where(c => c.StartsWith("Draw ")), fake.Calls.Where(c => c.StartsWith("Draw ")));
         Assert.DoesNotContain(fake.Calls, c => c == "CreateShader");

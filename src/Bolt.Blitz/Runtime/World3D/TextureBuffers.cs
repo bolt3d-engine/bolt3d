@@ -141,18 +141,28 @@ internal sealed class TextureBuffers
             }
     }
 
-    /// <summary>After RenderCamera drew into frame <paramref name="frame"/> of <paramref name="texture"/> (a 2D frame): its
-    /// buffer, if made, re-reads the frame's pixels before the program next reads or draws into it (or the frame is
-    /// gone by then: the buffer is too).</summary>
+    /// <summary>After RenderCamera drew into frame <paramref name="frame"/> of <paramref name="texture"/> (a 2D frame), or
+    /// RenderCubeMap into the six faces of a cube map's frame: its buffer, if made, re-reads the frame's pixels (each
+    /// face surface made so far its face's) before the program next reads or draws into it (or the frame is gone by
+    /// then: the buffer is too). A face surface made later reads the rendered face when it is made.</summary>
     internal void MarkRendered(WorldTexture texture, int frame)
     {
-        if (texture.IsCube || texture.GetFrame(frame) is not { } pixels || !entries.TryGetValue(pixels, out var e))
+        var pixels = texture.IsCube ? texture.GetCubeFrame(frame) : (GraphicsResource?)texture.GetFrame(frame);
+        if (pixels is null || !entries.TryGetValue(pixels, out var e))
             return;
-        e.Surfaces[0]?.ReloadBeforeNextUse(into =>
+        for (var k = 0; k < e.Surfaces.Length; k++)
         {
-            if (!pixels.IsDisposed)
-                e.Texture.GetPixels(e.Frame).CopyTo(into);
-        });
+            var face = e.FaceOf(k);
+            e.Surfaces[k]?.ReloadBeforeNextUse(into =>
+            {
+                if (pixels.IsDisposed)
+                    return;
+                if (e.Texture.IsCube)
+                    e.Texture.GetFacePixels(e.Frame, face).CopyTo(into);
+                else
+                    e.Texture.GetPixels(e.Frame).CopyTo(into);
+            });
+        }
     }
 
     /// <summary>The engine frame a buffer shows, which identifies it.</summary>
