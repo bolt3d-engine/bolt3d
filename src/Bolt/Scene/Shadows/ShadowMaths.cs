@@ -24,8 +24,13 @@ public static class ShadowMaths
     /// <summary>The weight of the logarithmic split against the even one in <see cref="CascadeSplits(float, float, int)"/>.</summary>
     public const float CascadeLambda = 0.75f;
 
-    /// <summary>A spot or point light's map starts at <see cref="Light.Range"/> times this.</summary>
+    /// <summary>A spot or point light's map starts at <see cref="Light.Range"/> times this, or at
+    /// <see cref="MaxNear"/> when that is nearer.</summary>
     public const float NearPerRange = 1f / 100;
+
+    /// <summary>The farthest from a spot or point light its map may start, in world units: with a large range (Blitz3D's
+    /// default is 1000) casters close to the light are still in the map.</summary>
+    public const float MaxNear = 1;
 
     /// <summary>A spot or point light's map reaches to <see cref="Light.Range"/> times this: a light is not cut off at
     /// its range (it falls off as range / distance), so its shadows reach well beyond it.</summary>
@@ -228,7 +233,8 @@ public static class ShadowMaths
     /// A spot light's map: a square perspective view from <see cref="Light.Position"/> along
     /// <see cref="Light.Direction"/>, as wide as <see cref="Light.OuterConeDegrees"/> (kept within
     /// <see cref="MinSpotDegrees"/>..<see cref="MaxSpotDegrees"/>), reaching from <see cref="Light.Range"/> times
-    /// <see cref="NearPerRange"/> to the range times <see cref="FarPerRange"/> (beyond that a light casts no shadow).
+    /// <see cref="NearPerRange"/> (at most <see cref="MaxNear"/>) to the range times <see cref="FarPerRange"/> (beyond
+    /// that a light casts no shadow).
     /// The light's kind is not looked at. Null (no tile) when the range is not a finite number above 0, the position,
     /// direction or cone is not usable (see <see cref="ShadowMaths"/>), or the range or position is so large that the
     /// matrix would not be finite.
@@ -248,7 +254,8 @@ public static class ShadowMaths
     /// <summary>
     /// A point light's six maps, 90 degrees square each, from <see cref="Light.Position"/> facing the world axes +X,
     /// -X, +Y, -Y, +Z, -Z in that order (<see cref="Light.Direction"/> is not used), reaching from
-    /// <see cref="Light.Range"/> times <see cref="NearPerRange"/> to the range times <see cref="FarPerRange"/>. Every
+    /// <see cref="Light.Range"/> times <see cref="NearPerRange"/> (at most <see cref="MaxNear"/>) to the range times
+    /// <see cref="FarPerRange"/>. Every
     /// direction from the light falls inside exactly one face (its dominant axis), apart from the edges the faces share.
     /// No face is mirrored (each light space is a proper rotation), so back faces are culled as for any camera. False
     /// (and <paramref name="faces"/> unspecified) when the range is not a finite number above 0, the position is not
@@ -312,11 +319,12 @@ public static class ShadowMaths
         0, 0, (far + near) / (far - near), 1,
         0, 0, -2 * far * near / (far - near), 0);
 
-    /// <summary>The depth range of a spot or point light's map; false when its range or position is not usable.</summary>
+    /// <summary>The depth range of a spot or point light's map: from min(range * <see cref="NearPerRange"/>,
+    /// <see cref="MaxNear"/>) to range * <see cref="FarPerRange"/>; false when its range or position is not usable.</summary>
     static bool Reach(Light light, out float near, out float far)
     {
         far = light.Range * FarPerRange;
-        near = light.Range * NearPerRange;
+        near = MathF.Min(light.Range * NearPerRange, MaxNear);
         var p = light.Position;
         return Positive(far) && near > 0 && far > near
             && float.IsFinite(p.X) && float.IsFinite(p.Y) && float.IsFinite(p.Z);

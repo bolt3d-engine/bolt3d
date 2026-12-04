@@ -139,11 +139,14 @@ public abstract partial class Entity
     bool _castsShadows = true, _receivesShadows = true;
 
     /// <summary>
-    /// Whether this entity casts shadows from lights that cast them (<see cref="LightEntity.CastsShadows"/>); true by
+    /// Whether this entity casts shadows from lights that cast them (<see cref="LightEntity.Shadows"/>); true by
     /// default. Each entity has its own setting: children do not inherit it, and <see cref="Copy"/> copies it. Only
     /// models, MD2 models and terrains cast by default, and of them only the surfaces drawn without blending; setting
     /// this (to true, explicitly) also lets this entity's blended surfaces cast, and a sprite (see
-    /// <see cref="CastsShadowsSet"/>). Planes, mirrors and entities with an <see cref="Order"/> other than 0 never cast.
+    /// <see cref="CastsShadowsSet"/>; a sprite that casts is drawn into the shadow maps two-sided, so it casts
+    /// whichever way its quad faces the light). Planes, mirrors and entities with an <see cref="Order"/> other than 0
+    /// never cast. On an entity that draws nothing (a pivot, a camera, a light: whether a light casts shadows is its
+    /// <see cref="LightEntity.Shadows"/>) the setting is kept and copied but means nothing.
     /// </summary>
     public bool CastsShadows
     {
@@ -166,7 +169,9 @@ public abstract partial class Entity
     }
 
     /// <summary>Whether this entity is darkened by the shadows of lights that cast them; true by default. Each entity
-    /// has its own setting: children do not inherit it, and <see cref="Copy"/> copies it.</summary>
+    /// has its own setting: children do not inherit it, and <see cref="Copy"/> copies it. Models, MD2 models, terrains
+    /// and planes receive; a sprite never does, and on an entity that draws nothing (a light, a pivot) the setting means
+    /// nothing.</summary>
     public bool ReceivesShadows
     {
         get { ThrowIfFreed(); return _receivesShadows; }

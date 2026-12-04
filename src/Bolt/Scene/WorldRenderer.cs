@@ -239,16 +239,18 @@ internal sealed partial class WorldRenderer
     /// One draw item as the mesh layer's <see cref="Frame.DrawMesh"/>: its render state combined and made the material,
     /// its engine mesh and extras (bones, morph) asked of its source, drawn through <paramref name="camera"/> with
     /// <paramref name="scene"/>. The camera pass draws colour; the shadow pass (<see cref="Shadows.ShadowPass"/>) draws
-    /// depth only (<paramref name="colorWrite"/> false) with an <paramref name="offset"/>. The triangles drawn, or 0 for
-    /// an item left out because it samples the texture drawn into.
+    /// depth only (<paramref name="colorWrite"/> false) with an <paramref name="offset"/>, and
+    /// <paramref name="twoSided"/> for an item that casts whichever way it faces (a sprite). The triangles drawn, or 0
+    /// for an item left out because it samples the texture drawn into.
     /// </summary>
     internal int DrawItem(Frame frame, in DrawItem item, Camera camera, SceneSettings scene, bool colorWrite = true,
-        PolygonOffset offset = default)
+        PolygonOffset offset = default, bool twoSided = false)
     {
         var source = item.Source;
         source.Combine(item, _combined);
         if (SamplesTheTextureDrawnInto()) return 0;
         PrepareMaterial();
+        if (twoSided) _material.Effects |= MaterialEffects.TwoSided;
         var mesh = source.GetMesh(item, out var triangles);
         var extras = source.GetExtras(item);
         // The world layer's blend (brush.cpp getBlend), which also queued the item: the mesh layer's own rule sees

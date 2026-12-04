@@ -186,7 +186,7 @@ Engine API: `TextureData.Role`, `.Distortion`, `.Fresnel`, a coordinate-source v
   begins.
 - **What receives (my call)**: meshes, models, terrain and planes. Sprites do not.
 
-Engine API: `Light.CastsShadows`, `.ShadowSize`, `.ShadowSoftness`, `.ShadowDistance`, `Entity.CastsShadows`,
+Engine API: `Light.Shadows`, `.ShadowSize`, `.ShadowSoftness`, `.ShadowDistance`, `Entity.CastsShadows`,
 `.ReceivesShadows`.
 
 ### 5. Post effects

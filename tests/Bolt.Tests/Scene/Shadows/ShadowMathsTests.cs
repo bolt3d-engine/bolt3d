@@ -327,6 +327,13 @@ public class ShadowMathsTests
         Assert.False(InsideClipBox(pos + dir * 750, m));
         Assert.True(InsideClipBox(pos + dir * 0.55f, m));
         Assert.False(InsideClipBox(pos + dir * 0.45f, m));   // nearer than range / 100
+        // ... but never farther than 1 unit: Blitz's default range of 1000 must not lose casters close to the light
+        var wide = ShadowMaths.SpotMatrix(Spot(pos, dir, range: 1000, outer: 60))!.Value;
+        Assert.True(InsideClipBox(pos + dir * 1.05f, wide));
+        Assert.True(InsideClipBox(pos + dir * 2, wide));
+        Assert.False(InsideClipBox(pos + dir * 0.95f, wide));
+        Assert.True(InsideClipBox(pos + dir * 9990, wide));
+        Assert.False(StrictlyInsideClipBox(pos + dir * 15000, wide));
         Assert.False(InsideClipBox(pos - dir * 5, m));
         // a point just inside the edge of the cone (half angle 30) is inside, one well outside is not
         var side = Vector3.Normalize(Vector3.Cross(dir, Vector3.UnitX));
@@ -368,17 +375,34 @@ public class ShadowMathsTests
     [Fact]
     public void A_finite_but_huge_range_or_position_gives_no_tile_rather_than_an_infinite_matrix()
     {
-        // -2 far near overflows float from a range of about 4e19; a position of 3e38 overflows the translation row
-        Assert.Null(ShadowMaths.SpotMatrix(Spot(Vector3.Zero, Vector3.UnitZ, range: 1e30f)));
+        // ten times the range overflows float from a range of about 3.4e37; a position of 3e38 overflows the
+        // translation row
+        Assert.Null(ShadowMaths.SpotMatrix(Spot(Vector3.Zero, Vector3.UnitZ, range: 1e38f)));
         Assert.Null(ShadowMaths.SpotMatrix(Spot(new Vector3(3e38f, 3e38f, 3e38f), Vector3.UnitZ)));
         var faces = new Matrix4x4[6];
-        Assert.False(ShadowMaths.PointMatrices(new Light { Kind = LightKind.Point, Range = 1e30f }, faces));
+        Assert.False(ShadowMaths.PointMatrices(new Light { Kind = LightKind.Point, Range = 1e38f }, faces));
         Assert.False(ShadowMaths.PointMatrices(new Light { Kind = LightKind.Point, Position = new Vector3(3.4e38f, 3.4e38f, 3.4e38f), Range = 10 }, faces));
-        // still a tile for a large range that fits
+        // a large range that fits still gives a tile: the map starts 1 unit from the light whatever the range, so
+        // near times far no longer overflows
         Assert.NotNull(ShadowMaths.SpotMatrix(Spot(Vector3.Zero, Vector3.UnitZ, range: 1e15f)));
+        var huge = ShadowMaths.SpotMatrix(Spot(Vector3.Zero, Vector3.UnitZ, range: 1e30f))!.Value;
+        Assert.True(InsideClipBox(new Vector3(0, 0, 2), huge));
+        Assert.False(InsideClipBox(new Vector3(0, 0, 0.5f), huge));
     }
 
     // ---- point ----
+
+    [Fact]
+    public void PointMatrices_of_the_default_range_hold_a_point_two_units_from_the_light()
+    {
+        var pos = new Vector3(3, 4, 5);
+        var faces = new Matrix4x4[6];
+        Assert.True(ShadowMaths.PointMatrices(new Light { Kind = LightKind.Point, Position = pos, Range = 1000 }, faces));
+        Assert.True(InsideClipBox(pos + new Vector3(2, 0.5f, -0.5f), faces[0]));
+        Assert.True(InsideClipBox(pos - Vector3.UnitY * 1.05f, faces[3]));
+        Assert.False(InsideClipBox(pos - Vector3.UnitY * 0.95f, faces[3]));   // nearer than min(range / 100, 1)
+        Assert.Equal(1f, ShadowMaths.MaxNear);
+    }
 
     [Fact]
     public void PointMatrices_cover_every_direction_exactly_once()

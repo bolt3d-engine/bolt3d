@@ -49,7 +49,7 @@ public sealed class ShadowCasterSmokeTests(GpuFixture fixture)
         var light = w.CreateLight();
         light.SetPosition(0, 30, 0);
         light.PointAt(new Vector3(0, 0, 0.001f));
-        light.CastsShadows = true;
+        light.Shadows = true;
         return (w, cam, light);
     }
 
@@ -155,7 +155,7 @@ public sealed class ShadowCasterSmokeTests(GpuFixture fixture)
         var cam = w.CreateCamera();
         cam.SetPosition(1.5f, 2, -9);
         var light = w.CreateLight();                 // shines along +Z, onto the strip's face
-        light.CastsShadows = true;
+        light.Shadows = true;
         var strip = (Model)ModelLoader.LoadAnimated(w, Bend)!;
         strip.Effects = MaterialEffects.TwoSided;
         strip.SetAnimTime(10);
@@ -177,11 +177,11 @@ public sealed class ShadowCasterSmokeTests(GpuFixture fixture)
         var point = w.CreateLight(LightKind.Point);
         point.SetPosition(-3, 4, 0);
         point.Range = 5;
-        point.CastsShadows = true;
+        point.Shadows = true;
         var with = RenderAndProbe(w, [], out _);
         Assert.Equal(2, w.Renderer!.ShadowPass!.Set.Lights.Count);
-        light.CastsShadows = false;
-        point.CastsShadows = false;
+        light.Shadows = false;
+        point.Shadows = false;
         using var rt = RenderTarget.Create(Width, Height, depth: true);
         Color[] without;
         using (var f = fixture.Window.BeginFrame(Color.Black))

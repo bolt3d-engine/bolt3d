@@ -26,7 +26,7 @@ public class ShadowPassTests
         var light = w.CreateLight(kind);
         light.SetPosition(0, 30, 0);
         light.PointAt(new Vector3(0, 0, 0.001f));
-        light.CastsShadows = true;
+        light.Shadows = true;
         for (var i = 0; i < cubes; i++) w.CreateCube().SetPosition(-6 + 6 * i, 1, i * 8);
         return (w, cam, light);
     }
@@ -182,11 +182,11 @@ public class ShadowPassTests
         Assert.All(DepthDraws(fake), d => Assert.Equal(ViewportOf(tile.AtlasRect), d.Viewport));
         Assert.Single(DepthDraws(fake));
 
-        spot.CastsShadows = false;
+        spot.Shadows = false;
         var point = w.CreateLight(LightKind.Point);
         point.SetPosition(0, 1, 0);
         point.Range = 50;
-        point.CastsShadows = true;
+        point.Shadows = true;
         for (var a = 0; a < 6; a++)   // a cube on each side of the point light
         {
             var c = w.CreateCube();
@@ -201,6 +201,45 @@ public class ShadowPassTests
         Assert.All(shadow.Tiles.ToArray(), t => Assert.Equal(512, t.AtlasRect.Width));
         foreach (var t in shadow.Tiles)
             Assert.Contains(DepthDraws(fake), d => d.Viewport == ViewportOf(t.AtlasRect));   // every face sees its cube
+        w.Dispose();
+    }
+
+    [Fact]
+    public void A_caster_two_units_from_a_point_light_of_the_default_range_is_in_its_map()
+    {
+        using var scope = new DeviceScope(out var fake);
+        var (w, _, point) = Scene(cubes: 0, kind: LightKind.Point);
+        Assert.Equal(1000, point.Range);      // Blitz's default: the map starts 1 unit from the light, not 10
+        point.SetPosition(0, 4, 0);
+        var cube = w.CreateCube();
+        cube.SetScale(0.5f, 0.5f, 0.5f);
+        cube.SetPosition(0, 2, 0);            // its top is 1.5 below the light, its centre 2
+        Render(fake, w);
+        var shadow = Assert.Single(Pass(w).Set.Lights);
+        var down = shadow.Tiles[3];           // the face looking along -Y
+        Assert.Single(DepthDraws(fake), d => d.Viewport == ViewportOf(down.AtlasRect));
+        var centre = Vector4.Transform(new Vector4(0, 2, 0, 1), down.WorldToClip);
+        Assert.InRange(centre.Z / centre.W, -1f, 1f);
+        var top = Vector4.Transform(new Vector4(0, 2.5f, 0, 1), down.WorldToClip);
+        Assert.InRange(top.Z / top.W, -1f, 1f);
+        w.Dispose();
+    }
+
+    [Fact]
+    public void A_sprite_set_to_cast_is_drawn_into_the_maps_two_sided()
+    {
+        using var scope = new DeviceScope(out var fake);
+        var (w, _, _) = Scene(cubes: 1);
+        var sprite = w.CreateSprite();
+        sprite.SetPosition(0, 2, 0);
+        sprite.CastsShadows = true;
+        Render(fake, w);
+        var depth = DepthDraws(fake);
+        // the cube's caster draws keep the surface's culling; the sprite's quad casts whichever way it faces the light
+        Assert.Contains(depth, d => d.Call.State.Cull == CullMode.Back);
+        Assert.Contains(depth, d => d.Call.State.Cull == CullMode.None);
+        // in the colour pass the sprite is culled as before
+        Assert.All(Draws(fake).Where(d => d.Call.State.ColorWrite), d => Assert.Equal(CullMode.Back, d.Call.State.Cull));
         w.Dispose();
     }
 
@@ -280,7 +319,7 @@ public class ShadowPassTests
         foreach (var (l, z) in new[] { (far, 80f), (near, -15f), (middle, 30f) })
         {
             l.SetPosition(0, 5, z);
-            l.CastsShadows = true;
+            l.Shadows = true;
             l.ShadowSize = 2048;
         }
         sun.Parent = middle;                  // the sun last in tree order: still served first
@@ -304,12 +343,12 @@ public class ShadowPassTests
     {
         using var scope = new DeviceScope(out var fake);
         var (w, _, sun) = Scene();
-        sun.CastsShadows = false;
+        sun.Shadows = false;
         for (var i = 0; i < 50; i++)
         {
             var l = w.CreateLight(i % 2 == 0 ? LightKind.Spot : LightKind.Point);
             l.SetPosition(i, 5, 0);
-            l.CastsShadows = true;
+            l.Shadows = true;
             l.ShadowSize = 100000;            // clamped to 2048
         }
         var warnings = 0;
@@ -326,15 +365,15 @@ public class ShadowPassTests
     {
         using var scope = new DeviceScope(out var fake);
         var (w, _, sun) = Scene();
-        sun.CastsShadows = false;
+        sun.Shadows = false;
         var spot = w.CreateLight(LightKind.Spot);
         spot.SetPosition(0, 10, 0);
-        spot.CastsShadows = true;
-        spot.Range = 1e30f;
+        spot.Shadows = true;
+        spot.Range = 1e38f;                   // ten times it is not a float
         var point = w.CreateLight(LightKind.Point);
-        point.SetPosition(3e38f, 3e38f, 3e38f);
-        point.Range = 1e30f;
-        point.CastsShadows = true;
+        point.SetPosition(3.4e38f, 3.4e38f, 3.4e38f);
+        point.Range = 1e38f;
+        point.Shadows = true;
         Render(fake, w);
         Assert.Empty(Pass(w).Set.Lights);
         Assert.Empty(DepthDraws(fake));
@@ -352,7 +391,7 @@ public class ShadowPassTests
         {
             using var scope = new DeviceScope(out var fake);
             var (w, _, light) = Scene();
-            light.CastsShadows = false;
+            light.Shadows = false;
             setUp(w, light);
             Render(fake, w);
             var calls = fake.Calls.ToList();
@@ -374,14 +413,14 @@ public class ShadowPassTests
         }
 
         var plain = RenderOnce((_, _) => { }, out _);
-        Assert.Equal(plain, RenderOnce((_, l) => { l.CastsShadows = true; l.CastsShadows = false; }, out _));
+        Assert.Equal(plain, RenderOnce((_, l) => { l.Shadows = true; l.Shadows = false; }, out _));
         Assert.Equal(plain, RenderOnce((_, l) => { l.ShadowSize = 64; l.ShadowSoftness = 0; l.ShadowDistance = 5; }, out _));
         // entity settings alone change nothing either
         Assert.Equal(plain, RenderOnce((w, _) => { foreach (var e in w.Entities) { e.CastsShadows = false; e.ReceivesShadows = false; } }, out _));
 
         // a hidden shadow light casts nothing, nor one beyond the lights in use
-        RenderOnce((w, l) => { l.CastsShadows = true; l.Hidden = true; w.CreateLight(); }, out _);
-        RenderOnce((w, l) => { l.CastsShadows = true; w.MaxLights = 0; }, out _);
+        RenderOnce((w, l) => { l.Shadows = true; l.Hidden = true; w.CreateLight(); }, out _);
+        RenderOnce((w, l) => { l.Shadows = true; w.MaxLights = 0; }, out _);
     }
 
     [Fact]
@@ -426,7 +465,7 @@ public class ShadowPassTests
     {
         var w = new World();
         var l = w.CreateLight();
-        Assert.False(l.CastsShadows);
+        Assert.False(l.Shadows);
         Assert.Equal(1024, l.ShadowSize);
         Assert.Equal(1f, l.ShadowSoftness);
         Assert.Equal(100f, l.ShadowDistance);
@@ -444,10 +483,15 @@ public class ShadowPassTests
         Assert.Throws<ArgumentOutOfRangeException>(() => l.ShadowDistance = float.NaN);
         Assert.Equal(0f, l.ShadowSoftness);
         Assert.Equal(100f, l.ShadowDistance);
-        ((Entity)l).CastsShadows = false;     // the entity's own flag is a different one
+        l.CastsShadows = false;               // the entity's own flags are different ones and mean nothing for a light
+        l.ReceivesShadows = false;
+        Assert.False(l.Shadows);
+        l.Shadows = true;
         Assert.False(l.CastsShadows);
+        Assert.False(((Entity)l).CastsShadows);   // one flag, whatever the reference's type
         l.CastsShadows = true;
-        Assert.False(((Entity)l).CastsShadows);
+        l.Shadows = false;
+        Assert.True(l.CastsShadows);
     }
 
     [Fact]

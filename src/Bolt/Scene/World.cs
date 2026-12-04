@@ -325,7 +325,7 @@ public sealed partial class World : IDisposable
     /// and a render with a camera that keeps colour is drawn without antialiasing. A multisampled render target is
     /// always drawn into without it. The depth left in the frame's target before the render is not seen by an
     /// antialiased render (its depth starts cleared). While a light in use casts shadows
-    /// (<see cref="LightEntity.CastsShadows"/>), each camera first draws its lights' shadow maps into the shadow atlas.
+    /// (<see cref="LightEntity.Shadows"/>), each camera first draws its lights' shadow maps into the shadow atlas.
     /// GPU objects (surface meshes, the antialiasing target, the mirror target of <see cref="Mirror"/>s, the shadow
     /// atlas) are made on the first render that needs them; <see cref="ReleaseGraphics"/>,
     /// <see cref="Clear"/> and <see cref="Dispose"/> free them.

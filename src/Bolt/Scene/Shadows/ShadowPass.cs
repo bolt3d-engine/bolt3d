@@ -10,19 +10,21 @@ namespace Bolt.Scene.Shadows;
 /// </summary>
 /// <remarks>
 /// <para><b>Which lights.</b> The lights of the scene (<see cref="SceneSettings.Lights"/>, the first
-/// <see cref="World.MaxLights"/> visible ones) whose <see cref="LightEntity.CastsShadows"/> is on. They are served in
+/// <see cref="World.MaxLights"/> visible ones) whose <see cref="LightEntity.Shadows"/> is on. They are served in
 /// this order: directional lights first (they have no position), then spot and point lights by their distance from the
 /// camera, nearest first. A light whose maps do not all fit in the atlas gets none, lights without shadow and raises
 /// <see cref="World.Warning"/> once (one key per light). A light whose maps cannot be made (a range or direction that is
 /// not usable, a camera without a usable view) lights without shadow, silently.</para>
 /// <para><b>What is drawn.</b> The camera pass's caster items (<see cref="CameraPass.Casters"/>), each into every map
 /// whose volume its world box may reach, through the same draw as the camera pass
-/// (<see cref="WorldRenderer.DrawItem"/>): depth only, with <see cref="CasterOffset"/>, culled as the surface is, masked
+/// (<see cref="WorldRenderer.DrawItem"/>): depth only, with <see cref="CasterOffset"/>, culled as the surface is (a
+/// sprite, which casts only when the program said so, two-sided: its quad faces the camera, not the light), masked
 /// textures with their holes, skinned and MD2 models in the pose drawn. No lights, no shadows
 /// (<see cref="SceneSettings.Shadows"/> is null while the atlas is the target), no fog, no clip plane.</para>
 /// <para><b>Depth.</b> A directional cascade reaches back towards the light to the casters that may shadow it (the box
 /// of those whose square overlaps the cascade's), so a caster outside the camera's view still casts into it. Spot and
-/// point maps reach from <see cref="Light.Range"/> / 100 to ten times it (<see cref="ShadowMaths"/>).</para>
+/// point maps reach from <see cref="Light.Range"/> / 100 (at most 1 unit) to ten times the range
+/// (<see cref="ShadowMaths"/>).</para>
 /// <para>The atlas is <see cref="ShadowAtlas.LargeSize"/> square, <see cref="ShadowAtlas.SmallSize"/> where textures
 /// cannot be that large; it is made by the first pass with a shadow-casting light and freed by
 /// <see cref="Release"/>.</para>
@@ -154,7 +156,7 @@ internal sealed class ShadowPass
         for (var i = 0; i < sceneLights.Count && i < lights.Count; i++)
         {
             var entity = lights[i].Light;
-            if (!entity.CastsShadows) continue;
+            if (!entity.Shadows) continue;
             var light = sceneLights[i];
             var order = entity.Kind == LightKind.Directional ? -1 : Vector3.Distance(eye, light.Position);
             _lights.Add((i, entity, light, float.IsNaN(order) ? float.MaxValue : order));
@@ -225,7 +227,8 @@ internal sealed class ShadowPass
         {
             var c = casters[i];
             if (!MayReach(c, worldToClip, ignoreNear: false)) continue;
-            _renderer.DrawItem(frame, c.Item, _tileCamera, _depthScene, colorWrite: false, CasterOffset);
+            _renderer.DrawItem(frame, c.Item, _tileCamera, _depthScene, colorWrite: false, CasterOffset,
+                twoSided: c.Item.Entity is Sprite);
             CasterDraws++;
         }
     }
@@ -235,7 +238,8 @@ internal sealed class ShadowPass
     /// light, a caster between the light and the cascade still casts); true otherwise ("may reach"). A box that is not
     /// finite may reach.</summary>
     static bool MayReach(in CasterItem c, in Matrix4x4 worldToClip, bool ignoreNear)
-    {        Span<Vector4> p = stackalloc Vector4[8];
+    {
+        Span<Vector4> p = stackalloc Vector4[8];
         for (var k = 0; k < 8; k++)
         {
             var corner = new Vector3((k & 1) == 0 ? c.Min.X : c.Max.X, (k & 2) == 0 ? c.Min.Y : c.Max.Y,

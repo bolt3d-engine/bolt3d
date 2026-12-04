@@ -324,7 +324,7 @@ internal sealed class RenderListBuilder
     static bool AnyCastsShadows(List<LightItem> lights, int maxLights)
     {
         for (var i = 0; i < lights.Count && i < maxLights; i++)
-            if (lights[i].Light.CastsShadows) return true;
+            if (lights[i].Light.Shadows) return true;
         return false;
     }
 

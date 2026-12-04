@@ -1,5 +1,6 @@
 using System.Numerics;
 using Bolt.Scene.Geom;
+using Bolt.Scene.Shadows;
 
 namespace Bolt.Scene;
 
@@ -58,10 +59,10 @@ public sealed class LightEntity : Entity
     /// <see cref="World.Warning"/> once. Only the first <see cref="World.MaxLights"/> visible lights light the world, and
     /// only they cast.
     /// </summary>
-    /// <remarks>This hides <see cref="Entity.CastsShadows"/>, which says whether an entity's own surfaces cast and means
-    /// nothing for a light (a light draws nothing): through a reference typed <see cref="Entity"/> that one is
-    /// reached.</remarks>
-    public new bool CastsShadows
+    /// <remarks>Not to be confused with <see cref="Entity.CastsShadows"/> and <see cref="Entity.ReceivesShadows"/>,
+    /// which every entity has and which say whether an entity's own surfaces cast and receive: a light draws nothing,
+    /// so on a light they are kept and copied but mean nothing.</remarks>
+    public bool Shadows
     {
         get { ThrowIfFreed(); return field; }
         set { ThrowIfFreed(); field = value; }
@@ -74,7 +75,7 @@ public sealed class LightEntity : Entity
     public int ShadowSize
     {
         get { ThrowIfFreed(); return field; }
-        set { ThrowIfFreed(); field = Shadows.ShadowAtlas.TileSize(value); }
+        set { ThrowIfFreed(); field = ShadowAtlas.TileSize(value); }
     } = 1024;
 
     /// <summary>How soft the edges of this light's shadows are: 0 gives hard edges, larger values spread the edge over
