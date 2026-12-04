@@ -6,7 +6,8 @@ namespace Bolt.Scene;
 /// <summary>
 /// Draws a <see cref="World"/>'s render list (<see cref="World.BuildRenderList"/>) with the mesh layer: one
 /// <see cref="Frame.DrawMesh"/> per draw item, in the list's order, with the engine <see cref="Mesh"/> and render
-/// state its <see cref="IDrawSource"/> gives (for a model's surface, one engine mesh per surface). The world
+/// state its <see cref="IDrawSource"/> gives (for a model's surface, one engine mesh per surface); the opaque
+/// surfaces of instances are drawn together (<see cref="InstanceBatcher"/>). The world
 /// keeps one renderer, made on its first <see cref="World.Render"/>, and reuses its material, camera, lights and
 /// antialiasing target from render to render.
 /// </summary>
@@ -26,6 +27,7 @@ internal sealed partial class WorldRenderer
     readonly Camera _camera = new();
     readonly SceneSettings _scene = new();
     readonly List<Light> _lights = [];
+    readonly InstanceBatcher _instances = new();
     RenderTarget? _antialiasTarget;
     bool _noMultisampling;   // the device gave a 1-sample target: render plainly until Release
 
@@ -43,6 +45,9 @@ internal sealed partial class WorldRenderer
     /// each drawn surface's engine mesh, so a triangle naming a missing vertex is not counted.</summary>
     public int TrianglesRendered { get; private set; }
 
+    /// <summary>Mesh draw calls made by the last <see cref="Render"/> (<see cref="World.DrawCallsLastRender"/>).</summary>
+    public int DrawCalls { get; private set; }
+
     /// <summary>Whether the last <see cref="Render"/> was drawn into a multisampled target (for tests).</summary>
     internal bool LastRenderAntialiased { get; private set; }
 
@@ -56,6 +61,7 @@ internal sealed partial class WorldRenderer
     public void Render(Frame frame, float tween)
     {
         TrianglesRendered = 0;
+        DrawCalls = 0;
         LastRenderAntialiased = false;
         int width = frame.Width, height = frame.Height;
         var list = _world.BuildRenderList(tween, width, height);
@@ -190,8 +196,9 @@ internal sealed partial class WorldRenderer
 
     /// <summary>One camera (camera.cpp <c>beginRenderFrame</c>, world.cpp <c>render(Camera*)</c>): the
     /// <paramref name="visible"/> part of its viewport (the part on the target) cleared as its switches say, then
-    /// its items. A camera whose transform cannot be inverted (a scale of 0) or holds NaN sees nothing: its pass is
-    /// skipped, clear included, and false returned.</summary>
+    /// its items; then, only for a pass that <see cref="CameraEntity.NeedsScenePicture"/>, what shows the scene texture
+    /// and the camera's effects (<see cref="FinishThroughScenePicture"/>). A camera whose transform cannot be inverted
+    /// (a scale of 0) or holds NaN sees nothing: its pass is skipped, clear included, and false returned.</summary>
     bool RenderPass(Frame frame, CameraPass pass, Rect visible)
     {
         if (!PrepareCamera(pass)) return false;
@@ -199,6 +206,7 @@ internal sealed partial class WorldRenderer
         Clear(frame, visible, pass.Camera, depth: pass.Camera.ClearDepthEnabled);
         if (reflection is { } picture) DrawReflection(frame, pass.Camera, picture, visible);
         DrawItems(frame, pass);
+        if (pass.Camera.NeedsScenePicture(pass)) FinishThroughScenePicture(frame, pass, visible);   // WorldRenderer.ScenePicture.cs
         return true;
     }
 
@@ -209,27 +217,57 @@ internal sealed partial class WorldRenderer
         if (depth) frame.ClearDepth();
     }
 
-    void DrawItems(Frame frame, CameraPass pass)
+    /// <summary>The ordinary items of a pass: one <see cref="Frame.DrawMesh"/> per item, in the pass's order; in a
+    /// world with instances (<see cref="Entity.CopyInstance"/>), the opaque surfaces of the members of one group are
+    /// drawn together instead, with one <see cref="Frame.DrawMeshInstanced"/> in the place of the first of them (which
+    /// items, and why that place is right: <see cref="InstanceBatcher"/>).</summary>
+    void DrawItems(Frame frame, CameraPass pass) => DrawItems(frame, pass.Items, batch: true);
+
+    /// <summary>Draws <paramref name="items"/> in order. Without <paramref name="batch"/> each item is drawn by itself:
+    /// so are the items that show the scene texture (<see cref="CameraPass.SceneItems"/>), which are a group of their
+    /// own after the pass's items and read the copy of the scene.</summary>
+    void DrawItems(Frame frame, IReadOnlyList<DrawItem> items, bool batch = false)
     {
-        foreach (var item in pass.Items)
+        var together = batch && _world.InstanceGroupCount > 0 && _instances.Begin(items);
+        try
         {
-            var source = item.Source;
-            source.Combine(item, _combined);
-            if (SamplesTheTextureDrawnInto()) continue;
-            PrepareMaterial();
-            var mesh = source.GetMesh(item, out var triangles);
-            var extras = source.GetExtras(item);
-            // The world layer's blend (brush.cpp getBlend), which also queued the item: the mesh layer's own rule sees
-            // only the layers with a picture, so it could disagree.
-            frame.DrawMesh(mesh, _material, item.Transform, _camera, _scene, item.Depth, _combined.Blend,
-                extras.Bones.Span, extras.Morph);
-            TrianglesRendered += triangles;
+            for (var i = 0; i < items.Count; i++)
+            {
+                var copies = together ? _instances.CopiesAt(i) : 1;
+                if (copies == 0) continue;   // drawn with the first item of its batch
+                var item = items[i];
+                var source = item.Source;
+                source.Combine(item, _combined);
+                if (SamplesTheTextureDrawnInto()) continue;
+                PrepareMaterial();
+                var mesh = source.GetMesh(item, out var triangles);
+                // The world layer's blend (brush.cpp getBlend), which also queued the item: the mesh layer's own rule sees
+                // only the layers with a picture, so it could disagree.
+                if (copies > 1)
+                {
+                    frame.DrawMeshInstanced(mesh, _material, _instances.Upload(i), _camera, _scene, item.Depth, _combined.Blend);
+                }
+                else
+                {
+                    var extras = source.GetExtras(item);
+                    frame.DrawMesh(mesh, _material, item.Transform, _camera, _scene, item.Depth, _combined.Blend,
+                        extras.Bones.Span, extras.Morph);
+                }
+                TrianglesRendered += triangles * copies;
+                DrawCalls++;
+            }
+        }
+        finally
+        {
+            _instances.End();
         }
     }
 
     bool PrepareCamera(CameraPass pass)
     {
         var cam = pass.Camera;
+        // a camera placed at a mirror image (Entity.MirrorOf) culls the other way round
+        _camera.Mirrored = cam.IsMirrored;
         if (!Matrix4x4.Invert(pass.Transform, out var view) || !IsFinite(view)) return false;
         _camera.View = view;
         // CameraProjMode: values other than 2 project as perspective (None never reaches the list)
@@ -243,6 +281,7 @@ internal sealed partial class WorldRenderer
         _camera.FogColor = Truncated(cam.FogRgb);
         _camera.FogNear = cam.FogNear;
         _camera.FogFar = cam.FogFar;
+        _camera.ClipPlane = pass.ClipPlane;   // a world plane: the same in the camera's mirror passes
         return true;
     }
 
@@ -330,9 +369,10 @@ internal sealed partial class WorldRenderer
         var viewport = frame.Viewport;
         var scissor = frame.Scissor;
         var blend = frame.Blend;
-        var triangles = TrianglesRendered;
+        var (triangles, drawCalls) = (TrianglesRendered, DrawCalls);
         PrepareScene(list);
         (_drawnInto, _drawnIntoFrame) = (cube.Data.Frames, 0);
+        _drawingCubeFaces = true;
         try
         {
             frame.Scissor = null;
@@ -347,11 +387,12 @@ internal sealed partial class WorldRenderer
         finally
         {
             _drawnInto = null;
+            _drawingCubeFaces = false;
             if (frame.Target != target) frame.SetTarget(target);
             frame.Viewport = viewport;
             frame.Scissor = scissor;
             frame.Blend = blend;
-            TrianglesRendered = triangles;
+            (TrianglesRendered, DrawCalls) = (triangles, drawCalls);
             ForgetTextures();
         }
     }
@@ -394,7 +435,7 @@ internal sealed partial class WorldRenderer
         var viewport = frame.Viewport;
         var scissor = frame.Scissor;
         var blend = frame.Blend;
-        var triangles = TrianglesRendered;
+        var (triangles, drawCalls) = (TrianglesRendered, DrawCalls);
         PrepareScene(list);
         (_drawnInto, _drawnIntoFrame) = (texture.Data.Frames, textureFrame);
         try
@@ -411,7 +452,7 @@ internal sealed partial class WorldRenderer
             frame.Viewport = viewport;
             frame.Scissor = scissor;
             frame.Blend = blend;
-            TrianglesRendered = triangles;
+            (TrianglesRendered, DrawCalls) = (triangles, drawCalls);
             ForgetTextures();
         }
     }
@@ -440,12 +481,15 @@ internal sealed partial class WorldRenderer
         return null;
     }
 
-    /// <summary>Frees the antialiasing target (a new device may multisample again), the mirror target and the shared depth
-    /// textures of <see cref="RenderCamera"/> (the targets over texture frames are remade at their next use).</summary>
+    /// <summary>Frees the antialiasing target (a new device may multisample again), the mirror target, the scene pictures,
+    /// the instance buffer and the shared depth textures of <see cref="RenderCamera"/> (the targets over texture frames
+    /// are remade at their next use).</summary>
     public void Release()
     {
         ReleaseMirrorTarget();
+        ReleaseScenePictures();
         _depths.Release();
+        _instances.Release();
         _antialiasTarget?.Dispose();
         _antialiasTarget = null;
         _noMultisampling = false;

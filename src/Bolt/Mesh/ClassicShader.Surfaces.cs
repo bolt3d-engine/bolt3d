@@ -249,7 +249,7 @@ internal sealed partial class ClassicShader
         """;
 
     // Last in the file: the texts above are static fields, set in the order they are written.
-    private static readonly ShaderPiece SurfacesPiece = new(ShaderFeatures.Surfaces, SurfacesOn,
+    internal static readonly ShaderPiece SurfacesPiece = new(ShaderFeatures.Surfaces, SurfacesOn,
         VertexDeclarations: SurfacesVertexDeclarations,
         VertexPosition: SurfacesVertexPosition,
         FragmentDeclarations: SurfacesDeclarations,

@@ -27,8 +27,9 @@ public sealed partial class World
     /// not changed.</param>
     /// <remarks>Whatever samples frame 0 of <paramref name="cube"/> is not drawn into it either (a draw cannot sample
     /// the cube it draws into): an entity or surface whose brush has the cube in a layer is left out of the faces, hidden
-    /// or not. Mirrors are not drawn into the faces. The faces' render targets (with depth) are made by the first call
-    /// and kept with the texture.</remarks>
+    /// or not. Mirrors are not drawn into the faces. Surfaces that show <see cref="SceneTexture"/> are, each face from a
+    /// copy of that face; camera effects do not run in the faces, whatever camera gives the settings. The faces' render
+    /// targets (with depth) are made by the first call and kept with the texture.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="frame"/> or <paramref name="cube"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="cube"/> is not a cube map, or <paramref name="hide"/>
     /// belongs to another world.</exception>

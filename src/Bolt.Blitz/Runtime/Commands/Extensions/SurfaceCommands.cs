@@ -94,8 +94,9 @@ public static class SurfaceCommands
     /// (MilliSecs at RenderWorld). Neighbours sway out of step, by their position. 0 for amount (the default) stops
     /// it; a negative amount sways the other way. Meshes, skinned meshes and MD2 models sway; sprites, planes and
     /// terrains keep the setting but do not sway (debug mode warns once: "EntitySway has no effect on a sprite, plane
-    /// or terrain"). The setting is in the entity's brush, so CopyEntity's copy has its
-    /// own (changing one leaves the other), and GetEntityBrush and PaintEntity carry it. The move is drawn only:
+    /// or terrain"). The setting is in the entity's brush, so CopyEntity's copy has its own (changing one leaves
+    /// the other), the members of a CopyEntityInstance group share one (setting it on any member sways all of them,
+    /// each by its own position), and GetEntityBrush and PaintEntity carry it. The move is drawn only:
     /// collisions, picks and the mesh's vertices are the unmoved mesh, and culling uses the unmoved bounds, so a
     /// strongly swaying plant at the very edge of the view can vanish a moment early. A swaying model is lit per
     /// pixel. Errors: "Entity does not exist", "Entity is not a model", "EntitySway: amount and speed must be

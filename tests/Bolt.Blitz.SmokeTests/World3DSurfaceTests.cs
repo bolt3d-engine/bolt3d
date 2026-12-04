@@ -525,6 +525,60 @@ public sealed class World3DSurfaceTests
         Assert.Equal("0 1\n", output);
     }
 
+    /// <summary>The scene texture (SceneTexture()) placed by the screen (TextureCoords 2) on a tilted box is invisible
+    /// against what is behind it, exactly, at every pixel of a 256x256 display; a distortion layer beside it shifts the
+    /// picture behind; ScaleTexture and TextureRole work on it as on any texture (role 0 back to colour).</summary>
+    [Fact]
+    public void The_scene_texture_placed_by_the_screen_is_invisible_and_a_distortion_layer_shifts_it()
+    {
+        var output = Run("""
+            Graphics3D 256,256,0,2
+            light=CreateLight() : RotateEntity light,45,30,0
+            cam=CreateCamera() : CameraClsColor cam,20,20,60
+            box=CreateCube() : PositionEntity box,-1,0,5 : TurnEntity box,20,30,0 : EntityColor box,220,40,40
+            ball=CreateSphere(16) : PositionEntity ball,1.5,0.5,6 : EntityColor ball,40,200,60
+            RenderWorld
+            Dim direct(255,255)
+            For y=0 To 255 : For x=0 To 255 : direct(x,y)=ReadPixel(x,y) : Next : Next
+            st=SceneTexture() : TextureCoords st,2
+            Print ProbeTexture(st)
+            glass=CreateCube() : ScaleEntity glass,2,1.5,0.01 : PositionEntity glass,0,0,3 : TurnEntity glass,25,-20,0
+            EntityTexture glass,st : EntityFX glass,1
+            RenderWorld : Print Differ()
+            d=Flat(230,40,128) : TextureRole d,3 : TextureDistortion d,0.05 : EntityTexture glass,d,0,1
+            RenderWorld : Print Differ()>500
+            TextureDistortion d,0 : RenderWorld : Print Differ()
+            ScaleTexture st,2,2 : RenderWorld : Print Differ()>500
+            ScaleTexture st,1,1 : TextureRole st,1 : TextureRole st,0 : RenderWorld : Print Differ()
+
+            Function Differ()
+                n=0
+                For y=0 To 255 : For x=0 To 255
+                    If ReadPixel(x,y)<>direct(x,y) Then n=n+1
+                Next : Next
+                Return n
+            End Function
+            """);
+        Assert.Equal("0 2 2 0.02 off\n0\n1\n0\n1\n0\n", output);
+    }
+
+    /// <summary>The scene texture clamps at the picture's edge: a distortion layer that shifts the lookup past the right
+    /// edge reads the picture's right edge (red), not the other side (green).</summary>
+    [Fact]
+    public void The_scene_texture_clamps_where_a_distortion_layer_shifts_past_the_edge() =>
+        Assert.Equal("FFFF0000 FFFF0000 FF00FF00\n", Run("""
+            Graphics3D 256,256,0,2
+            cam=CreateCamera()
+            leftwall=CreateCube() : ScaleEntity leftwall,5,10,1 : PositionEntity leftwall,-5,0,10 : EntityFX leftwall,1 : EntityColor leftwall,0,255,0
+            rightwall=CreateCube() : ScaleEntity rightwall,5,10,1 : PositionEntity rightwall,5,0,10 : EntityFX rightwall,1 : EntityColor rightwall,255,0,0
+            st=SceneTexture() : TextureCoords st,2
+            glass=CreateCube() : ScaleEntity glass,3,3,0.01 : PositionEntity glass,0,0,1.5 : EntityFX glass,1
+            EntityTexture glass,st,0,0
+            d=Flat(255,128,128) : TextureRole d,3 : TextureDistortion d,0.3 : EntityTexture glass,d,0,1
+            RenderWorld
+            Print Hex(ReadPixel(250,128))+" "+Hex(ReadPixel(100,128))+" "+Hex(ReadPixel(10,128))
+            """));
+
     /// <summary>A surface that samples a RenderCamera target through a role layer (a normal map alone, or a distortion
     /// layer after a colour layer) is left out of the render into that texture, as one showing it as colour is: a draw
     /// cannot sample what it draws into.</summary>

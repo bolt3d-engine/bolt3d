@@ -296,6 +296,9 @@ public sealed partial class World : IDisposable
     /// <summary>The renderer, made by the first <see cref="Render"/>; null before.</summary>
     internal WorldRenderer? Renderer => _renderer;
 
+    /// <summary>The renderer, made now if no render made it yet.</summary>
+    internal WorldRenderer EnsureRenderer() => _renderer ??= new WorldRenderer(this);
+
     /// <summary>Whether each camera is drawn with 4x multisampling (Blitz3D's <c>AntiAlias</c>, here real
     /// multisampling); false by default. See <see cref="Render"/> for where it cannot apply.</summary>
     public bool Antialias { get; set; }
@@ -325,8 +328,9 @@ public sealed partial class World : IDisposable
     /// and a render with a camera that keeps colour is drawn without antialiasing. A multisampled render target is
     /// always drawn into without it. The depth left in the frame's target before the render is not seen by an
     /// antialiased render (its depth starts cleared). GPU objects (surface meshes, the antialiasing target, the mirror
-    /// target of <see cref="Mirror"/>s) are made on the first render that needs them; <see cref="ReleaseGraphics"/>,
-    /// <see cref="Clear"/> and <see cref="Dispose"/> free them.
+    /// target of <see cref="Mirror"/>s, the copy of the target that surfaces showing <see cref="SceneTexture"/> sample)
+    /// are made on the first render that needs them; <see cref="ReleaseGraphics"/>, <see cref="Clear"/> and
+    /// <see cref="Dispose"/> free them.
     /// </remarks>
     public void Render(Frame frame, float tween = 1)
     {
@@ -335,7 +339,7 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>Frees the GPU objects rendering made: the engine mesh of every surface (made again by the next
-    /// <see cref="Render"/>), the antialiasing target and the mirror target. Call it before the window (graphics device) goes, for
+    /// <see cref="Render"/>), the antialiasing target, the mirror target and the copies made for <see cref="SceneTexture"/>. Call it before the window (graphics device) goes, for
     /// example before changing graphics mode; freeing models frees their meshes anyway. Everything is released even
     /// if one release throws; the first exception is rethrown after.</summary>
     public void ReleaseGraphics()

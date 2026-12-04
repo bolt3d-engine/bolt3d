@@ -15,10 +15,26 @@ internal sealed class TextureData(int width, int height, TextureFlags flags, str
         if (frames.Length != frameCount) throw new ArgumentException("One engine texture (or null) per frame.", nameof(frames));
     }
 
-    public int Width { get; } = width;
-    public int Height { get; } = height;
+    public int Width { get; private set; } = width;
+    public int Height { get; private set; } = height;
     public TextureFlags Flags { get; } = flags;
     public int FrameCount => Frames.Count;
+
+    /// <summary>Whether this is a world's scene texture (<see cref="World.SceneTexture"/>): its one frame is borrowed
+    /// from the renderer while the surfaces showing it are drawn (<see cref="ShowScene"/>) and null otherwise.</summary>
+    public bool IsScene { get; init; }
+
+    /// <summary>How many handles and brush layers hold the texture.</summary>
+    public int ReferenceCount => _references;
+
+    /// <summary>For the scene texture: frame 0 becomes <paramref name="picture"/> (not owned; null takes it away
+    /// again), and with a picture the texture's size becomes the picture's.</summary>
+    public void ShowScene(Texture? picture)
+    {
+        if (!IsScene) throw new InvalidOperationException("Only the scene texture borrows its frame.");
+        Frames.Borrow(picture);
+        if (picture is not null) (Width, Height) = (picture.Width, picture.Height);
+    }
     public string Name { get; } = name;
 
     /// <summary>The frames' pixels, possibly shared with other textures (cachedtexture.cpp <c>CachedTexture</c>).</summary>
@@ -152,8 +168,20 @@ internal sealed class TextureFrames(int width, int height, Texture?[] frames)
     /// frames (<see cref="Get"/> gives null).</summary>
     public TextureFrames(CubeFrames cube) : this(cube.Size, cube.Size, new Texture?[cube.Count]) => Cube = cube;
 
-    public int Width { get; } = width;
-    public int Height { get; } = height;
+    public int Width { get; private set; } = width;
+    public int Height { get; private set; } = height;
+
+    /// <summary>Whether the one frame is borrowed (the scene texture's, <see cref="Borrow"/>): it is not disposed with
+    /// the frames.</summary>
+    public bool Borrows { get; init; }
+
+    /// <summary>Frame 0 of borrowing frames becomes <paramref name="texture"/> (null: none), and the size its size.</summary>
+    public void Borrow(Texture? texture)
+    {
+        if (!Borrows) throw new InvalidOperationException("These frames own their textures.");
+        frames[0] = texture;
+        if (texture is not null) (Width, Height) = (texture.Width, texture.Height);
+    }
 
     /// <summary>The cube frames of a cube-map texture; null for a 2D one.</summary>
     public CubeFrames? Cube { get; }
@@ -188,8 +216,8 @@ internal sealed class TextureFrames(int width, int height, Texture?[] frames)
     public void Release()
     {
         if (_references == 0 || --_references > 0) return;
-        Cleanup.All(() => OnReleased?.Invoke(this), DropTargets, () => Cleanup.ForEach(frames, t => t?.Dispose()),
-            () => Cube?.Dispose());
+        Cleanup.All(() => OnReleased?.Invoke(this), DropTargets,
+            () => Cleanup.ForEach(Borrows ? [] : frames, t => t?.Dispose()), () => Cube?.Dispose());
     }
 
     /// <summary>The render target drawing into 2D frame <paramref name="frame"/>, made on first use over its engine texture

@@ -65,8 +65,18 @@ internal readonly record struct DrawExtras(ReadOnlyMemory<Matrix4x4> Bones, floa
 /// <summary>One camera to render, in order.</summary>
 /// <param name="Camera">The camera (its viewport, clear switches, projection and fog apply).</param>
 /// <param name="Transform">Its render transform (tweened); the view matrix is its inverse.</param>
-/// <param name="Items">What it draws, in drawing order.</param>
-internal sealed record CameraPass(CameraEntity Camera, Matrix4x4 Transform, IReadOnlyList<DrawItem> Items);
+/// <param name="Items">What it draws, in drawing order, without <see cref="SceneItems"/>.</param>
+/// <param name="ClipPlane">The world plane beyond which it draws nothing (<see cref="CameraEntity.ClipSurface"/> at its
+/// render transform, <see cref="CameraEntity.ClipPlaneOf"/>); null for none.</param>
+internal sealed record CameraPass(CameraEntity Camera, Matrix4x4 Transform, IReadOnlyList<DrawItem> Items,
+    Vector4? ClipPlane = null)
+{
+    /// <summary>The items whose combined brush shows the world's <see cref="World.SceneTexture"/>: drawn after
+    /// <see cref="Items"/>, in this order (far to near by the entity's distance to the eye, entities at one distance in
+    /// creation order, an entity's own items as it queued them), each with the depth mode its queue gave it. Empty for
+    /// most passes.</summary>
+    public IReadOnlyList<DrawItem> SceneItems { get; init; } = [];
+}
 
 /// <summary>A pass drawn for a camera before its own pass (world.cpp draws each mirror's reflected view before the
 /// camera's): <paramref name="Pass"/> is what it draws, for <paramref name="Camera"/>, on behalf of
@@ -127,7 +137,21 @@ internal sealed class RenderCollector
     /// <summary>The transparent items of the entity being asked, then of every queued entity of this camera.</summary>
     readonly List<DrawItem> _transparent = [];
 
-    internal RenderCollector(float tween) => Tween = tween;
+    // items showing the scene texture: taken out of both queues, per entity (TakeSceneItems)
+    readonly TextureData? _sceneTexture;
+    readonly CombinedBrush _sceneCheck = new();
+    readonly List<DrawItem> _scene = [];
+    readonly List<(int Start, int End, float Distance, long CreationIndex)> _sceneGroups = [];
+
+    /// <param name="tween">The render's tween.</param>
+    /// <param name="sceneTexture">The world's scene texture when something may show it
+    /// (<see cref="World.ShownSceneTexture"/>): items whose combined brush shows it are kept apart
+    /// (<see cref="TakeSceneItems"/>). Null: no item is looked at.</param>
+    internal RenderCollector(float tween, TextureData? sceneTexture = null)
+    {
+        Tween = tween;
+        _sceneTexture = sceneTexture;
+    }
 
     /// <summary>The render's tween: 1 draws the current state, 0 the state at the last <see cref="World.Capture"/>.</summary>
     public float Tween { get; }
@@ -144,7 +168,8 @@ internal sealed class RenderCollector
     /// <summary>The camera's view frustum in world space.</summary>
     public BFrustum WorldFrustum => _worldFrustum;
 
-    /// <summary>Whether this pass is seen in a mirror (triangle winding flipped); false for a camera's own pass.</summary>
+    /// <summary>Whether this pass is seen in a mirror (triangle winding flipped): a mirror's pass of a camera, or the own
+    /// pass of a camera marked by <see cref="Entity.MirrorOf"/> (not a mirror's pass of that camera).</summary>
     public bool IsReflected { get; private set; }
 
     /// <summary>A scratch combined brush for working out a blend before <see cref="Add"/>.</summary>
@@ -179,10 +204,24 @@ internal sealed class RenderCollector
     public void Add(IDrawSource source, object? part, MaterialBlend blend, float alpha, in Matrix4x4 transform)
     {
         var entity = _entity ?? throw new InvalidOperationException("Draw items are added while an entity is asked.");
-        if (blend == MaterialBlend.Replace)
-            _items.Add(new DrawItem(entity, source, part, _opaqueDepth, false, alpha, blend, transform));
-        else
-            _transparent.Add(new DrawItem(entity, source, part, _transparentDepth, true, alpha, blend, transform));
+        var item = blend == MaterialBlend.Replace
+            ? new DrawItem(entity, source, part, _opaqueDepth, false, alpha, blend, transform)
+            : new DrawItem(entity, source, part, _transparentDepth, true, alpha, blend, transform);
+        if (_sceneTexture is not null && ShowsTheSceneTexture(item)) _scene.Add(item);
+        else if (item.Transparent) _transparent.Add(item);
+        else _items.Add(item);
+    }
+
+    /// <summary>Whether the combined brush of <paramref name="item"/> has the scene texture's picture in a layer.</summary>
+    bool ShowsTheSceneTexture(in DrawItem item)
+    {
+        var c = _sceneCheck;
+        item.Source.Combine(item, c);
+        var shows = false;
+        for (var k = 0; k < c.LayerCount && k < Brush.MaxTextures && !shows; k++)
+            shows = Brush.HasPicture(c, k) && ReferenceEquals(c.Textures[k]!.Data, _sceneTexture);
+        c.ClearTextures();
+        return shows;
     }
 
     /// <summary>Starts a camera's pass into <paramref name="items"/>.</summary>
@@ -194,6 +233,8 @@ internal sealed class RenderCollector
         _worldFrustum = new BFrustum(camera.Frustum, cameraTform);
         _items = items;
         _transparent.Clear();
+        _scene.Clear();
+        _sceneGroups.Clear();
     }
 
     /// <summary>world.cpp <c>render(Model*)</c> for <paramref name="entity"/>: its opaque items go to the camera's
@@ -202,7 +243,7 @@ internal sealed class RenderCollector
     internal int Collect(Entity entity, DepthMode opaqueDepth, DepthMode transparentDepth)
     {
         (_entity, _opaqueDepth, _transparentDepth) = (entity, opaqueDepth, transparentDepth);
-        int opaqueStart = _items.Count, transparentStart = _transparent.Count;
+        int opaqueStart = _items.Count, transparentStart = _transparent.Count, sceneStart = _scene.Count;
         try
         {
             entity.AddDrawItems(this);
@@ -213,7 +254,32 @@ internal sealed class RenderCollector
         }
         _items.Reverse(opaqueStart, _items.Count - opaqueStart);
         _transparent.Reverse(transparentStart, _transparent.Count - transparentStart);
+        if (_scene.Count > sceneStart)
+        {
+            _scene.Reverse(sceneStart, _scene.Count - sceneStart);
+            _sceneGroups.Add((sceneStart, _scene.Count, Eye.Distance(RenderTform(entity).V), entity.CreationIndex));
+        }
         return transparentStart;
+    }
+
+    /// <summary>The items of this camera that show the scene texture (<see cref="CameraPass.SceneItems"/>): far to near
+    /// by their entity's distance to the eye, as world.cpp sorts the transparent queue; entities at one distance in
+    /// creation order; an entity's own items last added first, as its queues. Empty (no allocation) when there are
+    /// none.</summary>
+    internal IReadOnlyList<DrawItem> TakeSceneItems()
+    {
+        if (_scene.Count == 0) return [];
+        _sceneGroups.Sort((a, b) =>
+        {
+            var d = b.Distance.CompareTo(a.Distance);
+            return d != 0 ? d : a.CreationIndex.CompareTo(b.CreationIndex);
+        });
+        var sorted = new List<DrawItem>(_scene.Count);
+        foreach (var g in _sceneGroups)
+            for (var i = g.Start; i < g.End; i++) sorted.Add(_scene[i]);
+        _scene.Clear();
+        _sceneGroups.Clear();
+        return sorted;
     }
 
     /// <summary>The queued transparent items of this camera.</summary>
@@ -228,13 +294,13 @@ internal sealed class RenderListBuilder
     readonly float _tween;
     readonly RenderCollector _collector;
 
-    RenderListBuilder(float tween)
+    RenderListBuilder(World world, float tween)
     {
         _tween = tween;
-        _collector = new RenderCollector(tween);
+        _collector = new RenderCollector(tween, world.ShownSceneTexture);
     }
 
-    public static RenderList Build(World world, float tween) => new RenderListBuilder(tween).Build(world);
+    public static RenderList Build(World world, float tween) => new RenderListBuilder(world, tween).Build(world);
 
     RenderList Build(World world)
     {
@@ -258,7 +324,7 @@ internal sealed class RenderListBuilder
     /// the views do not change what the next tweened <see cref="World.Render"/> draws.</summary>
     public static RenderList BuildViews(World world, CameraEntity camera, ReadOnlySpan<BTransform> views, Entity? hide)
     {
-        var b = new RenderListBuilder(1);
+        var b = new RenderListBuilder(world, 1);
         List<(Sprite Sprite, (float, float, float) State)>? sprites = null;
         foreach (var root in world.Roots)
             foreach (var e in root.SelfAndDescendants())
@@ -349,7 +415,8 @@ internal sealed class RenderListBuilder
         var c = _collector;
         var eye = camTform.V;
         var items = new List<DrawItem>();
-        c.BeginCamera(camera, camTform, reflected, items);
+        // a camera marked by Entity.MirrorOf is a mirror image too, and its mirror's pass a mirror image of one
+        c.BeginCamera(camera, camTform, reflected != camera.IsMirrored, items);
         var queued = new List<(int Start, int End, float Distance, long CreationIndex)>();
 
         // ordered entities above 0, highest first: depth off, each one's transparent items straight after it
@@ -379,7 +446,10 @@ internal sealed class RenderListBuilder
         while (ord < ordered.Count)
             RenderOrdered(ordered[ord++]);
 
-        return new CameraPass(camera, camTform.ToNumerics(), items);
+        // what shows the scene texture was kept out of all of the above: a last group (World.SceneTexture)
+        return new CameraPass(camera, camTform.ToNumerics(), items,
+            camera.ClipSurface is { } surface ? CameraEntity.ClipPlaneOf(c.RenderTform(surface).ToNumerics()) : null)
+            { SceneItems = c.TakeSceneItems() };
 
         void RenderOrdered(Entity e)
         {
