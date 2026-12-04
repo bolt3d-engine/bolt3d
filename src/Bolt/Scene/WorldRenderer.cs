@@ -58,6 +58,7 @@ internal sealed partial class WorldRenderer
     {
         TrianglesRendered = 0;
         LastRenderAntialiased = false;
+        BeginShadowPeriod(frame, worldRender: true);
         int width = frame.Width, height = frame.Height;
         var list = _world.BuildRenderList(tween, width, height);
         if (list.IsEmpty || width <= 0 || height <= 0) return;
@@ -68,7 +69,6 @@ internal sealed partial class WorldRenderer
         var viewport = frame.Viewport;
         var scissor = frame.Scissor;
         var blend = frame.Blend;
-        _shadowsThisRender = true;
         try
         {
             if (UsesAntialiasing(list, target) && AntialiasTarget(width, height) is { } ms)
@@ -84,7 +84,6 @@ internal sealed partial class WorldRenderer
         }
         finally
         {
-            _shadowsThisRender = false;
             if (frame.Target != target) frame.SetTarget(target);
             frame.Viewport = viewport;
             frame.Scissor = scissor;
@@ -96,11 +95,46 @@ internal sealed partial class WorldRenderer
     // ------------------------------------------------------------------ shadows (Shadows/ShadowPass.cs)
 
     ShadowPass? _shadowPass;
-    bool _shadowsThisRender;                         // within Render: camera passes make their shadow maps first
     IReadOnlyList<LightItem> _lightItems = [];       // the list's lights, index i giving scene light i
+    long _periodFrame = -1;                          // the frame (Frame.Number) the current reuse period began in
+    bool _worldRenderInPeriod;                       // a World.Render has begun in the current period
+    bool _cubeShadows;                               // within RenderCubeMap: cascades fitted around the cube's centre
+    bool _keepShadows;                               // within RenderCubeMap: the faces after the first keep its set
 
     /// <summary>The shadow pass, made by the first render with a shadow-casting light; null before (for tests).</summary>
     internal ShadowPass? ShadowPass => _shadowPass;
+
+    /// <summary>The current reuse period of the shadow maps (see <see cref="Shadows.ShadowPass"/>), counted from 0.</summary>
+    internal int ShadowPeriod { get; private set; }
+
+    /// <summary><see cref="World.ShadowMapsRendered"/>: tiles drawn in the current reuse period.</summary>
+    public int ShadowMapsRendered { get; private set; }
+
+    /// <summary>Begins a new reuse period of the shadow maps when <paramref name="frame"/> is a new displayed frame, or
+    /// when this is a <see cref="World.Render"/> and one has already begun in the current period.</summary>
+    void BeginShadowPeriod(Frame frame, bool worldRender)
+    {
+        if (frame.Number != _periodFrame || (worldRender && _worldRenderInPeriod))
+        {
+            ShadowPeriod++;
+            _periodFrame = frame.Number;
+            _worldRenderInPeriod = false;
+            ShadowMapsRendered = 0;
+        }
+        if (worldRender) _worldRenderInPeriod = true;
+    }
+
+    /// <summary>The shadow maps for <paramref name="pass"/> (prepared in the renderer's camera), or null when it has no
+    /// casters list (no light in use casts shadows).</summary>
+    ShadowSet? MakeShadows(Frame frame, CameraPass pass)
+    {
+        if (pass.Casters is null) return null;
+        var shadows = _shadowPass ??= new ShadowPass(_world, this);
+        var set = shadows.Render(frame, pass, _scene.Lights, _lightItems, _camera, pass.Transform, ShadowPeriod,
+            _cubeShadows ? pass.Transform.Translation : null);
+        ShadowMapsRendered += shadows.TilesDrawn;
+        return set;
+    }
 
     /// <summary>The scene settings of the camera passes (for tests: <see cref="SceneSettings.Shadows"/>).</summary>
     internal SceneSettings Scene => _scene;
@@ -211,10 +245,9 @@ internal sealed partial class WorldRenderer
     bool RenderPass(Frame frame, CameraPass pass, Rect visible)
     {
         if (!PrepareCamera(pass)) return false;
-        // the caster pass (World.Render only, for now): the maps for this camera, then the set the camera pass sees
-        _scene.Shadows = _shadowsThisRender && pass.Casters is not null
-            ? (_shadowPass ??= new ShadowPass(_world, this)).Render(frame, pass, _scene.Lights, _lightItems, _camera, pass.Transform)
-            : null;
+        // the caster pass: the maps for this camera (made or reused), then the set the camera pass and its mirror
+        // pre-passes see; a cube map's later faces keep the first face's set
+        if (!_keepShadows) _scene.Shadows = MakeShadows(frame, pass);
         var reflection = RenderReflections(frame, pass, visible);   // mirrors: WorldRenderer.Mirrors.cs
         Clear(frame, visible, pass.Camera, depth: pass.Camera.ClearDepthEnabled);
         if (reflection is { } picture) DrawReflection(frame, pass.Camera, picture, visible);
@@ -362,7 +395,9 @@ internal sealed partial class WorldRenderer
         var blend = frame.Blend;
         var triangles = TrianglesRendered;
         PrepareScene(list);
+        BeginShadowPeriod(frame, worldRender: false);
         (_drawnInto, _drawnIntoFrame) = (cube.Data.Frames, 0);
+        _cubeShadows = true;
         try
         {
             frame.Scissor = null;
@@ -371,11 +406,13 @@ internal sealed partial class WorldRenderer
             {
                 frame.SetTarget(frames.FaceTarget(f));
                 frames.MarkDrawn(0);
-                RenderPass(frame, list.Cameras[f], face);
+                // the first face drawn makes the maps (cascades around the centre); the others keep its set
+                if (RenderPass(frame, list.Cameras[f], face)) _keepShadows = true;
             }
         }
         finally
         {
+            (_cubeShadows, _keepShadows) = (false, false);
             _drawnInto = null;
             if (frame.Target != target) frame.SetTarget(target);
             frame.Viewport = viewport;
@@ -426,6 +463,7 @@ internal sealed partial class WorldRenderer
         var blend = frame.Blend;
         var triangles = TrianglesRendered;
         PrepareScene(list);
+        BeginShadowPeriod(frame, worldRender: false);
         (_drawnInto, _drawnIntoFrame) = (texture.Data.Frames, textureFrame);
         try
         {

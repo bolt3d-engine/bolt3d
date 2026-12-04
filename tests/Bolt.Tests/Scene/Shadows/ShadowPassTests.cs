@@ -340,47 +340,6 @@ public class ShadowPassTests
         }
     }
 
-    [Fact]
-    public void Every_pass_clears_the_whole_atlas_and_leaves_the_frames_target_viewport_and_scissor_as_they_were()
-    {
-        using var scope = new DeviceScope(out var fake);
-        var (w, cam, _) = Scene();
-        Render(fake, w);                      // makes the renderer, its scene lights and the pass
-        var list = w.BuildRenderList(1, Size, Size);
-        var pass = list.Cameras[0];
-        Assert.True(Matrix4x4.Invert(pass.Transform, out var view));
-        var camera = new Camera { View = view, Zoom = cam.Zoom, Near = cam.Near, Far = cam.Far, Viewport = cam.Viewport };
-        fake.Calls.Clear();
-        fake.DrawCalls.Clear();
-        using var tf = new TestFrame(fake, Size, Size);
-        var (viewport, scissor) = (new Rect(3, 4, 20, 30), new Rect(1, 2, 10, 12));
-        tf.Frame.Viewport = viewport;
-        tf.Frame.Scissor = scissor;
-        for (var round = 0; round < 2; round++)
-        {
-            Assert.NotNull(Pass(w).Render(tf.Frame, pass, w.Renderer!.Scene.Lights, list.Lights, camera, pass.Transform));
-            Assert.Null(tf.Frame.Target);
-            Assert.Equal(viewport, tf.Frame.Viewport);
-            Assert.Equal(scissor, tf.Frame.Scissor);
-        }
-        // per pass: the atlas made the target, its whole depth cleared before the first draw into it
-        var calls = fake.Calls;
-        var passes = 0;
-        for (var i = 0; i < calls.Count; i++)
-        {
-            if (!calls[i].EndsWith(" 4096x4096", StringComparison.Ordinal) || !calls[i].StartsWith("SetTarget ", StringComparison.Ordinal)) continue;
-            passes++;
-            var clear = calls.IndexOf("ClearViewport color=none depth=True", i);
-            var draw = calls.FindIndex(i, c => c.StartsWith("Draw ", StringComparison.Ordinal));
-            var viewportSet = calls.FindIndex(i + 1, c => c.StartsWith("SetViewport ", StringComparison.Ordinal));
-            Assert.True(clear > i && clear < draw, "the depth clear comes before the pass's first draw");
-            Assert.True(viewportSet < 0 || viewportSet > clear || calls[viewportSet] == "SetViewport 0,0 4096x4096",
-                "the clear covers the whole atlas, not a tile");
-        }
-        Assert.Equal(2, passes);
-        w.Dispose();
-    }
-
     // ---- the set handed to the camera pass ----
 
     [Fact]
@@ -558,21 +517,6 @@ public class ShadowPassTests
         Assert.NotNull(Pass(w).AtlasTarget);
         w.Dispose();
         Assert.Null(Pass(w).AtlasTarget);
-    }
-
-    [Fact]
-    public void RenderCamera_and_cube_maps_make_no_maps_yet()
-    {
-        using var scope = new DeviceScope(out var fake);
-        var (w, cam, _) = Scene();
-        using var tf = new TestFrame(fake, Size, Size);
-        var texture = WorldTexture.Create(32, 32);
-        fake.Calls.Clear();
-        fake.DrawCalls.Clear();
-        cam.RenderTo(tf.Frame, texture);
-        Assert.Empty(DepthDraws(fake));
-        Assert.True(w.Renderer?.ShadowPass is null);
-        w.Dispose();
     }
 
     // ---- settings ----

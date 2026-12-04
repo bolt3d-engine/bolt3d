@@ -64,9 +64,24 @@ public sealed class LightEntity : Entity
     /// without shadows and <see cref="World.Warning"/> is raised once. Only the first <see cref="World.MaxLights"/>
     /// visible lights light the world, and only they cast.
     /// </summary>
-    /// <remarks>Not to be confused with <see cref="Entity.CastsShadows"/> and <see cref="Entity.ReceivesShadows"/>,
+    /// <remarks>
+    /// <para>The maps are made by whatever renders: each camera of <see cref="World.Render"/>,
+    /// <see cref="CameraEntity.RenderTo"/> and <see cref="World.RenderCubeMap(Frame, WorldTexture, System.Numerics.Vector3, Entity?)"/>,
+    /// so a picture rendered into a texture before the frame's <see cref="World.Render"/> has its shadows, and
+    /// split-screen cameras each get cascades fitted to their own view. A directional light's maps are drawn for every
+    /// camera (once for the six faces of a cube map, fitted around its centre). A spot or point light's maps do not
+    /// depend on the camera: they are drawn by the first render of a frame that needs them and reused by the frame's
+    /// other renders until the frame ends or a second <see cref="World.Render"/> begins in it, so they show the casters
+    /// where they were at that first render (moving the light itself has them drawn again).
+    /// <see cref="World.ShadowMapsRendered"/> counts the maps drawn.</para>
+    /// <para>A <see cref="Mirror"/>'s reflection is drawn with its camera's maps. Its view depths are those of the
+    /// reflected view, so a directional light's cascades, fitted to the camera's own view, mostly do not cover what the
+    /// reflection shows: reflections mostly show no directional shadows (where a cascade does cover a point, the shadow
+    /// is right). Spot and point shadows show in reflections.</para>
+    /// <para>Not to be confused with <see cref="Entity.CastsShadows"/> and <see cref="Entity.ReceivesShadows"/>,
     /// which every entity has and which say whether an entity's own surfaces cast and receive: a light draws nothing,
-    /// so on a light they are kept and copied but mean nothing.</remarks>
+    /// so on a light they are kept and copied but mean nothing.</para>
+    /// </remarks>
     public bool Shadows
     {
         get { ThrowIfFreed(); return field; }

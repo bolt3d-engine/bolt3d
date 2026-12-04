@@ -116,7 +116,12 @@ internal sealed partial class ClassicShader
                     float end = param[k];
                     vec3 L = -uLightDir[i].xyz;
                     float lit = shadowCascade(first + k, L, slot, param);
-                    if (lit < 0.0) return 1.0;
+                    if (lit < 0.0) {
+                        // the moved receiver left cascade k's square (near its end, at a high softness): the next
+                        // cascade, larger, may still hold it
+                        if (k < 2 && param[k + 1] > end) lit = shadowCascade(first + k + 1, L, slot, param);
+                        return lit < 0.0 ? 1.0 : lit;
+                    }
                     float t = clamp((depth - end * {{Glsl(1 - ShadowBlendFraction)}}) / (end * {{Glsl(ShadowBlendFraction)}}), 0.0, 1.0);
                     if (t > 0.0) {
                         float next = 1.0;                           // after the last cascade: no shadow
@@ -165,8 +170,9 @@ internal sealed partial class ClassicShader
     /// (<see cref="ShadowTile.UvBounds"/>).</para>
     /// <para><b>Which tile.</b> Directional: the first cascade whose end is beyond the pixel's view depth
     /// (<c>vViewDepth</c>); over the last tenth of its end depth it is blended into the next cascade, and the last
-    /// cascade into "no shadow" (so shadows fade out over the last tenth of the shadow distance). A cascade that does
-    /// not hold the pixel counts as lit (or, for the next cascade of a blend, is left out of the blend). Spot: its one
+    /// cascade into "no shadow" (so shadows fade out over the last tenth of the shadow distance). When the cascade
+    /// does not hold the (moved) pixel, the next cascade is used alone; when that does not either (or there is none),
+    /// the pixel counts as lit. A next cascade of a blend that does not hold the pixel is left out of the blend. Spot: its one
     /// tile; outside it, or behind the light, lit. Point: the face of the dominant axis of the direction from the light
     /// (<c>uLightPos</c>) to the (moved) pixel, in the order +X, -X, +Y, -Y, +Z, -Z; the face's matrix is not sent but
     /// rebuilt in the shader with the face orientations of the scene layer's <c>ShadowMaths.PointMatrices</c> (the

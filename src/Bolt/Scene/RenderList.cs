@@ -74,7 +74,8 @@ internal readonly record struct CasterItem(DrawItem Item, Vector3 Min, Vector3 M
 /// <param name="Transform">Its render transform (tweened); the view matrix is its inverse.</param>
 /// <param name="Items">What it draws, in drawing order.</param>
 /// <param name="Casters">What may cast shadows for this camera, from the same entities as <paramref name="Items"/> but
-/// not culled against the camera's view; null when no visible light casts shadows (nothing is collected).</param>
+/// not culled against the camera's view; null when no visible light casts shadows (nothing is collected). The list is the
+/// world's and reused by its next render list (<see cref="CasterListPool"/>).</param>
 internal sealed record CameraPass(CameraEntity Camera, Matrix4x4 Transform, IReadOnlyList<DrawItem> Items,
     IReadOnlyList<CasterItem>? Casters = null);
 
@@ -311,10 +312,12 @@ internal sealed class RenderListBuilder
         var passes = new List<CameraPass>(cameras.Count);
         var prePasses = new List<PrePass>();
         var casters = AnyCastsShadows(lights, world.MaxLights);
+        world.CasterLists.Reset();
         foreach (var camera in cameras)
         {
             AddMirrorPasses(camera, mirrors, ordered, unordered, prePasses);
-            passes.Add(RenderCamera(camera, _collector.RenderTform(camera), reflected: false, ordered, unordered, casters));
+            passes.Add(RenderCamera(camera, _collector.RenderTform(camera), reflected: false, ordered, unordered,
+                casters ? world.CasterLists.Rent() : null));
         }
         return new RenderList(passes, lights, prePasses);
     }
@@ -352,8 +355,13 @@ internal sealed class RenderListBuilder
         {
             var (lights, _, ordered, unordered, _) = b.Classify(world, hide);
             var passes = new List<CameraPass>(views.Length);
-            foreach (var view in views)
-                passes.Add(b.RenderCamera(camera, view, reflected: false, ordered, unordered));
+            // casters for the first view only: every view is seen from the same place, and the shadow maps are made once
+            // for all of them (a cube map's faces share them)
+            var casters = AnyCastsShadows(lights, world.MaxLights);
+            world.CasterLists.Reset();
+            for (var v = 0; v < views.Length; v++)
+                passes.Add(b.RenderCamera(camera, views[v], reflected: false, ordered, unordered,
+                    casters && v == 0 ? world.CasterLists.Rent() : null));
             return new RenderList(passes, lights);
         }
         finally
@@ -427,10 +435,10 @@ internal sealed class RenderListBuilder
     }
 
     /// <summary>world.cpp <c>render(Camera*, Mirror*)</c>: the pass of <paramref name="camera"/> seen from
-    /// <paramref name="camTform"/> (its own render transform, or reflected in a mirror); with
-    /// <paramref name="collectCasters"/>, also the items of the unordered entities that may cast shadows.</summary>
+    /// <paramref name="camTform"/> (its own render transform, or reflected in a mirror); with a (cleared)
+    /// <paramref name="casters"/> list, also the items of the unordered entities that may cast shadows, into it.</summary>
     CameraPass RenderCamera(CameraEntity camera, BTransform camTform, bool reflected, List<Entity> ordered,
-        List<Entity> unordered, bool collectCasters = false)
+        List<Entity> unordered, List<CasterItem>? casters = null)
     {
         var c = _collector;
         var eye = camTform.V;
@@ -465,13 +473,9 @@ internal sealed class RenderListBuilder
         while (ord < ordered.Count)
             RenderOrdered(ordered[ord++]);
 
-        List<CasterItem>? casters = null;
-        if (collectCasters)
-        {
-            casters = [];
+        if (casters is not null)
             foreach (var e in unordered)
                 if (MayCast(e)) c.CollectCasters(e, casters);
-        }
         return new CameraPass(camera, camTform.ToNumerics(), items, casters);
 
         void RenderOrdered(Entity e)
@@ -481,4 +485,33 @@ internal sealed class RenderListBuilder
             c.Transparent.Clear();
         }
     }
+}
+
+/// <summary>The caster lists of a world's render lists (<see cref="CameraPass.Casters"/>), reused from build to build so
+/// that collecting casters allocates no list per camera per frame once warm. A list handed out is valid until the next
+/// <see cref="Reset"/>, which every render-list build begins with (a world builds one list at a time).</summary>
+internal sealed class CasterListPool
+{
+    readonly List<List<CasterItem>> _lists = [];
+    int _used;
+
+    /// <summary>Takes back every list handed out, emptied (so they hold no entity).</summary>
+    public void Reset()
+    {
+        for (var i = 0; i < _used; i++) _lists[i].Clear();
+        _used = 0;
+    }
+
+    /// <summary>An empty list, the next one free.</summary>
+    public List<CasterItem> Rent()
+    {
+        if (_used == _lists.Count) _lists.Add([]);
+        return _lists[_used++];
+    }
+}
+
+public sealed partial class World
+{
+    /// <summary>The lists render-list builds collect casters into (see <see cref="CasterListPool"/>).</summary>
+    internal CasterListPool CasterLists { get; } = new();
 }

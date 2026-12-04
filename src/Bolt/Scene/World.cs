@@ -305,6 +305,16 @@ public sealed partial class World : IDisposable
     public int TrianglesRendered => _renderer?.TrianglesRendered ?? 0;
 
     /// <summary>
+    /// How many shadow maps (tiles of the shadow atlas, see <see cref="LightEntity.Shadows"/>) have been drawn in the
+    /// current reuse period: by every <see cref="Render"/>, <see cref="CameraEntity.RenderTo"/> and
+    /// <see cref="RenderCubeMap(Frame, WorldTexture, Vector3, Entity?)"/> since the first render of the current frame, or
+    /// since the second <see cref="Render"/> began when a frame has several. A directional light counts its three
+    /// cascades for every camera drawn (once for all six faces of a cube map), a spot light 1 and a point light 6 once
+    /// per period while the light stays as it was. 0 before any render with a shadow-casting light.
+    /// </summary>
+    public int ShadowMapsRendered => _renderer?.ShadowMapsRendered ?? 0;
+
+    /// <summary>
     /// Blitz3D's <c>RenderWorld</c>: draws the world into the frame's current target (the window or a render target,
     /// which needs depth). Cameras go in <see cref="Entity.Order"/>, highest first; each clears the part of its
     /// viewport on the target as its <see cref="CameraEntity.ClearColorEnabled"/> and
@@ -325,8 +335,10 @@ public sealed partial class World : IDisposable
     /// and a render with a camera that keeps colour is drawn without antialiasing. A multisampled render target is
     /// always drawn into without it. The depth left in the frame's target before the render is not seen by an
     /// antialiased render (its depth starts cleared). While a light in use casts shadows
-    /// (<see cref="LightEntity.Shadows"/>), each camera first draws its lights' shadow maps into the shadow atlas, and
-    /// the entities that receive (<see cref="Entity.ReceivesShadows"/>) are drawn lit per pixel and darkened by them.
+    /// (<see cref="LightEntity.Shadows"/>), each camera first draws the shadow maps it needs into the shadow atlas
+    /// (directional cascades fitted to it; spot and point maps only when no render of the current frame has drawn them
+    /// yet, see <see cref="ShadowMapsRendered"/>), and the entities that receive (<see cref="Entity.ReceivesShadows"/>)
+    /// are drawn lit per pixel and darkened by them.
     /// GPU objects (surface meshes, the antialiasing target, the mirror target of <see cref="Mirror"/>s, the shadow
     /// atlas) are made on the first render that needs them; <see cref="ReleaseGraphics"/>,
     /// <see cref="Clear"/> and <see cref="Dispose"/> free them.

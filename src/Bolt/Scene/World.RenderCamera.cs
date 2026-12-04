@@ -59,7 +59,9 @@ public sealed partial class CameraEntity
     /// range, zoom, projection and fog apply; it draws whether hidden or not (hiding is the way to keep a helper camera
     /// out of <see cref="World.Render"/>), seeing the current state (no tweening), the world's lighting, ambient light,
     /// wireframe and draw order. Whatever shows that frame of the texture (an entity or surface whose combined brush has
-    /// it in a layer) is left out: a draw cannot sample what it draws into. <see cref="Mirror"/>s are not drawn. A camera
+    /// it in a layer) is left out: a draw cannot sample what it draws into. <see cref="Mirror"/>s are not drawn. Shadows
+    /// are drawn as by <see cref="World.Render"/> (see <see cref="LightEntity.Shadows"/>): directional cascades fitted to
+    /// this camera, spot and point maps made or reused for the frame. A camera
     /// that does not draw (<see cref="CameraProjection.None"/>, an empty viewport, or one wholly outside the texture)
     /// leaves the texture as it was.
     /// </summary>

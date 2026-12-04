@@ -64,8 +64,8 @@ public sealed class ShadowAtlas
     /// <summary>The side of the atlas in pixels.</summary>
     public int Size { get; }
 
-    /// <summary>The tiles placed by the last <see cref="Pack"/>, in atlas pixels with a top-left origin, in the order of
-    /// the requests that got them.</summary>
+    /// <summary>The tiles placed since the last <see cref="Pack"/> or <see cref="Reset"/>, in atlas pixels with a
+    /// top-left origin, in the order of the requests that got them.</summary>
     public IReadOnlyList<Rect> Tiles => _tiles;
 
     /// <summary>The atlas side for a device whose largest texture is <paramref name="maxTextureSize"/> (see
@@ -118,35 +118,58 @@ public sealed class ShadowAtlas
                 throw new ArgumentOutOfRangeException(nameof(requests), r.TileCount,
                     $"A light asks for 1 to {ShadowSet.MaxTilesPerLight} shadow tiles.");
 
+        Reset();
+        for (var i = 0; i < requests.Length; i++) firstTile[i] = PlaceChecked(requests[i]);
+    }
+
+    /// <summary>Empties the atlas: every place free, <see cref="Tiles"/> empty.</summary>
+    public void Reset()
+    {
         Array.Clear(_state);
         _tiles.Clear();
-        for (var i = 0; i < requests.Length; i++)
+    }
+
+    /// <summary>
+    /// Places one more request in the room left, keeping every tile placed since the last <see cref="Reset"/> (or
+    /// <see cref="Pack"/>) where it is: the index in <see cref="Tiles"/> of its first tile (its others follow it), or -1
+    /// when its tiles do not all fit (the atlas is then as it was). Rounds as <see cref="Pack"/> does; allocates nothing
+    /// once <see cref="Tiles"/> has held as many tiles.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The tile count is not 1 to <see cref="ShadowSet.MaxTilesPerLight"/>.</exception>
+    public int Place(ShadowTileRequest request)
+    {
+        if (request.TileCount is < 1 or > ShadowSet.MaxTilesPerLight)
+            throw new ArgumentOutOfRangeException(nameof(request), request.TileCount,
+                $"A light asks for 1 to {ShadowSet.MaxTilesPerLight} shadow tiles.");
+        return PlaceChecked(request);
+    }
+
+    int PlaceChecked(ShadowTileRequest request)
+    {
+        var size = Math.Min(TileSize(request.TileSize), Size);
+        var level = Log2(Size / size);
+        var count = request.TileCount;
+        var placed = 0;
+        while (placed < count)
         {
-            var size = Math.Min(TileSize(requests[i].TileSize), Size);
-            var level = Log2(Size / size);
-            var count = requests[i].TileCount;
-            var placed = 0;
-            while (placed < count)
-            {
-                var node = Take(0, 0, level);
-                if (node < 0) break;
-                _taken[2 * placed] = level;
-                _taken[2 * placed + 1] = node;
-                placed++;
-            }
-            if (placed < count)
-            {
-                for (var k = placed - 1; k >= 0; k--) Release(_taken[2 * k], _taken[2 * k + 1]);
-                firstTile[i] = -1;
-                continue;
-            }
-            firstTile[i] = _tiles.Count;
-            for (var k = 0; k < count; k++)
-            {
-                var (x, y) = Position(_taken[2 * k + 1]);
-                _tiles.Add(new Rect(x * size, y * size, size, size));
-            }
+            var node = Take(0, 0, level);
+            if (node < 0) break;
+            _taken[2 * placed] = level;
+            _taken[2 * placed + 1] = node;
+            placed++;
         }
+        if (placed < count)
+        {
+            for (var k = placed - 1; k >= 0; k--) Release(_taken[2 * k], _taken[2 * k + 1]);
+            return -1;
+        }
+        var first = _tiles.Count;
+        for (var k = 0; k < count; k++)
+        {
+            var (x, y) = Position(_taken[2 * k + 1]);
+            _tiles.Add(new Rect(x * size, y * size, size, size));
+        }
+        return first;
     }
 
     /// <summary>Marks the first free node of <paramref name="target"/> level under node <paramref name="node"/> of

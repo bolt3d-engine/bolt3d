@@ -1,4 +1,4 @@
-﻿using System.Numerics;
+using System.Numerics;
 using Bolt.Graphics.Gpu;
 using Bolt.Scene;
 using Bolt.Scene.Shadows;
