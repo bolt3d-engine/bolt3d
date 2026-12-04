@@ -661,26 +661,29 @@ internal static partial class CustomEffectSource
             return uniforms;
         }
 
-        /// <summary>Arrays: one declaration holds at most 256 elements in all (its sizes multiplied, those after the
-        /// type and those after the name), every size is a whole number, a <c>#define</c> of one or a global
-        /// <c>const int</c> (or empty, when it is the only one: the value gives it), and no array is made of a struct
-        /// that itself holds an array. An index is anything; one that is such a constant is at most 256.</summary>
+        /// <summary>Arrays and structs. A struct holds at most 256 numbers (<see cref="StructSize"/>). One declaration
+        /// holds at most 256 elements in all: its sizes multiplied (those after the type and those after the name), times
+        /// the numbers its struct holds when it is an array of structs. Every size is a whole number, a <c>#define</c>
+        /// of one or a global <c>const int</c>; or empty, when it is the only one: then the values written for it are
+        /// counted. An index is anything; one that is such a constant is at most 256.</summary>
         /// <remarks>
         /// <c>[</c> opens a size (not an index) where a declaration can be: after a type (built-in, or a struct's name),
         /// before a name (<c>S[2] s</c>), or after a name that is being declared: one that follows a type, a <c>]</c>,
         /// the <c>}</c> of a struct, or a comma of a declaration statement outside all brackets. A comma inside the
         /// brackets of a call or in a statement that declares nothing, and the <c>}</c> of a block, start no declaration.
+        /// A struct's name that is also declared as something else (a variable hides it) is a type only before a name,
+        /// before <c>(</c> or among a function's parameters.
         /// </remarks>
         void Arrays()
         {
-            var structs = new Dictionary<string, bool>(StringComparer.Ordinal);   // a struct's name -> whether it holds an array
-            var bodies = new Dictionary<int, bool>();     // the { of a struct -> whether it holds an array
-            var typeSizes = new Dictionary<int, long>();  // the last ] of the sizes after a type -> their product (0: empty)
-            var round = 0;            // ( and [ around the token
+            var structs = new Dictionary<string, long>(StringComparer.Ordinal);   // a struct's name -> the numbers it holds
+            var bodies = new Dictionary<int, long>();     // the { of a struct -> the numbers it holds
+            var typeSizes = new Dictionary<int, long>();  // the last ] of the sizes after a type -> the numbers of that type (0: empty)
+            var open = new Stack<int>();   // the ( and [ around the token
             var declaring = false;    // inside a declaration statement, after its type
-            long typeElements = 1;    // the product of the sizes after that type (0: empty)
-            var typeHolds = false;    // that type is a struct that holds an array
-            var outside = new Stack<(bool Declaring, long TypeElements, bool TypeHolds)>();   // the same, around each {
+            long typeElements = 1;    // the product of the sizes after that type (0: empty), times typeWeight when it has sizes
+            long typeWeight = 1;      // the numbers one value of that type holds, when it is a struct without sizes
+            var outside = new Stack<(bool Declaring, long TypeElements, long TypeWeight)>();   // the same, around each {
             var none = new Token(Kind.Symbol, "", 0);   // before the first token
             for (var k = 0; k < _tokens.Count; k++)
             {
@@ -690,50 +693,52 @@ internal static partial class CustomEffectSource
                 {
                     if (t.Text == "struct")
                     {
-                        var open = At(k + 1) == "{" ? k + 1 : At(k + 2) == "{" ? k + 2 : -1;
-                        if (open > 0)
+                        var body = At(k + 1) == "{" ? k + 1 : At(k + 2) == "{" ? k + 2 : -1;
+                        if (body > 0)
                         {
-                            var holds = false;
-                            for (var m = open + 1; m < _match[open] && !holds; m++)
-                                holds = _tokens[m].Text == "[" || (_tokens[m].Kind == Kind.Word && structs.GetValueOrDefault(_tokens[m].Text));
-                            bodies[open] = holds;
-                            if (open == k + 2) structs[At(k + 1)] = holds || structs.GetValueOrDefault(At(k + 1));
+                            var size = StructSize(body, body == k + 2 ? At(k + 1) : "", t.Line, structs);
+                            bodies[body] = size;
+                            if (body == k + 2) structs[At(k + 1)] = Math.Max(size, structs.GetValueOrDefault(At(k + 1)));
                         }
                     }
-                    if (round != 0) continue;
+                    if (open.Count != 0) continue;
                     // the start of a declaration statement: a name after its type
                     if (before.Kind == Kind.Word)
                     {
                         if (before.Text is not ("return" or "case" or "else"))
-                            (declaring, typeElements, typeHolds) = (true, 1, structs.GetValueOrDefault(before.Text));
+                            (declaring, typeElements, typeWeight) = (true, 1, structs.GetValueOrDefault(before.Text, 1));
                     }
                     else if (before.Text == "]")
-                        (declaring, typeElements, typeHolds) = (true, typeSizes.GetValueOrDefault(k - 1, 1), false);
+                        (declaring, typeElements, typeWeight) = (true, typeSizes.GetValueOrDefault(k - 1, 1), 1);
                     else if (before.Text == "}" && bodies.TryGetValue(_match[k - 1], out var held))
-                        (declaring, typeElements, typeHolds) = (true, 1, held);
+                        (declaring, typeElements, typeWeight) = (true, 1, held);
                     continue;
                 }
                 switch (t.Text)
                 {
-                    case "(": round++; continue;
-                    case ")" or "]": round--; continue;
+                    case "(": open.Push(k); continue;
+                    case ")" or "]": open.Pop(); continue;
                     case ";":
-                        if (round == 0) declaring = false;
+                        if (open.Count == 0) declaring = false;
                         continue;
                     case "{":
-                        outside.Push((declaring, typeElements, typeHolds));
+                        outside.Push((declaring, typeElements, typeWeight));
                         declaring = false;
                         continue;
                     case "}":
                         // after a list of values in braces (a newer GLSL's, which a driver may allow) the declaration goes on
                         var was = outside.Pop();
-                        if (At(_match[k] - 1) == "=") (declaring, typeElements, typeHolds) = was;
+                        if (At(_match[k] - 1) == "=") (declaring, typeElements, typeWeight) = was;
                         else declaring = false;
                         continue;
                     case "[": break;
                     default: continue;
                 }
-                var depth = round++;
+                // among a function's parameters: in f( of "float f(" or "S[2] f("
+                var parameters = open.TryPeek(out var around) && At(around) == "(" && around >= 2 && _tokens[around - 1].Kind == Kind.Word
+                                 && (_tokens[around - 2].Kind == Kind.Word ? _tokens[around - 2].Text is not ("return" or "case" or "else") : At(around - 2) == "]");
+                var depth = open.Count;
+                open.Push(k);
                 if (before.Text == "]") continue;   // a further size or index: read with the first
 
                 // the sizes (or indexes) that start here, one after another
@@ -753,24 +758,25 @@ internal static partial class CustomEffectSource
                 }
 
                 var declaration = false;
-                long outer = 1;       // the product of the sizes after the type of this declaration
-                var ofHolder = false; // the elements are structs that hold an array
+                var type = false;     // the sizes follow a type, not a name
+                long outer = 1;       // the numbers of the type of this declaration, when that type has sizes
+                long weight = 1;      // the numbers one element holds, when it is a struct
                 if (before.Kind == Kind.Word)
                 {
                     var prev = k > 1 ? _tokens[k - 2] : none;
-                    if (Constructors.Contains(before.Text) || structs.ContainsKey(before.Text) || _tokens.ElementAtOrDefault(end).Kind == Kind.Word)
-                    {
+                    var named = _tokens.ElementAtOrDefault(end).Kind == Kind.Word;
+                    var isStruct = structs.ContainsKey(before.Text)
+                                   && (_declared.GetValueOrDefault(before.Text) <= 1 || named || At(end) == "(" || parameters);
+                    if (Constructors.Contains(before.Text) || isStruct || named)
                         // sizes after a type: float[3], S[2], or anything before a name
-                        (declaration, ofHolder) = (true, structs.GetValueOrDefault(before.Text));
-                        typeSizes[end - 1] = empty ? 0 : product;
-                    }
+                        (declaration, type, weight) = (true, true, structs.GetValueOrDefault(before.Text, 1));
                     else if (prev.Kind == Kind.Word)
                     {
-                        if (prev.Text is not ("return" or "case" or "else")) (declaration, ofHolder) = (true, structs.GetValueOrDefault(prev.Text));
+                        if (prev.Text is not ("return" or "case" or "else")) (declaration, weight) = (true, structs.GetValueOrDefault(prev.Text, 1));
                     }
                     else if (prev.Text == "]") (declaration, outer) = (true, typeSizes.GetValueOrDefault(k - 2, 1));
-                    else if (prev.Text == ",") (declaration, outer, ofHolder) = (depth == 0 && declaring, typeElements, typeHolds);
-                    else if (prev.Text == "}" && bodies.TryGetValue(_match[k - 2], out var held)) (declaration, ofHolder) = (true, held);
+                    else if (prev.Text == ",") (declaration, outer, weight) = (depth == 0 && declaring, typeElements, typeWeight);
+                    else if (prev.Text == "}" && bodies.TryGetValue(_match[k - 2], out var held)) (declaration, weight) = (true, held);
                 }
 
                 if (!declaration)
@@ -780,15 +786,91 @@ internal static partial class CustomEffectSource
                             throw new Refusal($"Line {line}: an index over {MaxArray} is not allowed ({Show(_tokens[o + 1].Text)}): an array holds at most {MaxArray} elements.");
                     continue;
                 }
-                if (ofHolder)
-                    throw new Refusal($"Line {line}: an array of a struct that itself holds an array is not allowed.");
                 if (unknown || (empty && (count > 1 || outer != 1)) || outer == 0)
                     throw new Refusal($"Line {line}: an array size must be a whole number, a #define constant or a global const int, of at most {MaxArray} (only an array of one dimension may leave its size to its value).");
-                if (product * outer > MaxArray)
-                    throw new Refusal(count == 1 && outer == 1
-                        ? $"Line {line}: an array of more than {MaxArray} elements is not allowed ({Show(_tokens[k + 1].Text)})."
-                        : $"Line {line}: an array of more than {MaxArray} elements in all is not allowed (the sizes of one declaration are multiplied).");
+                if (empty)
+                {
+                    // the size comes from the values: the arguments of T[]( ), or a list in braces after =
+                    var values = type && At(end) == "(" ? end : At(type ? end + 1 : end) == "=" && At(type ? end + 2 : end + 1) == "{" ? (type ? end + 2 : end + 1) : -1;
+                    if (values > 0) product = Math.Min(Values(values), MaxArray + 1);
+                }
+                if (type) typeSizes[end - 1] = empty ? 0 : Math.Min(product * weight, MaxArray + 1);
+                if (product * outer * weight > MaxArray)
+                    throw new Refusal(
+                        weight > 1 ? $"Line {line}: an array of structs that holds more than {MaxArray} numbers in all is not allowed (each of its structs holds {weight})."
+                        : count == 1 && outer == 1 && !empty ? $"Line {line}: an array of more than {MaxArray} elements is not allowed ({Show(_tokens[k + 1].Text)})."
+                        : $"Line {line}: an array of more than {MaxArray} elements in all is not allowed (the sizes of one declaration are multiplied; without a size, its values are counted).");
             }
+        }
+
+        /// <summary>How many values the brackets at <paramref name="open"/> list: those separated by commas outside
+        /// further brackets.</summary>
+        long Values(int open)
+        {
+            var close = _match[open];
+            if (close == open + 1) return 0;
+            long values = 1;
+            for (var m = open + 1; m < close; m++)
+            {
+                if (_match[m] > m) m = _match[m];
+                else if (_tokens[m].Text == ",") values++;
+            }
+            return values;
+        }
+
+        /// <summary>The numbers one value of a built-in type holds (float 1, vec3 3, mat4 16, mat2x3 6); 0 for any
+        /// other word.</summary>
+        static int Numbers(string type)
+        {
+            if (type is "float" or "int" or "uint" or "bool") return 1;
+            var vec = type.StartsWith("vec", StringComparison.Ordinal) ? 3 : type.Length > 1 && type[0] is 'b' or 'i' or 'u' && type.AsSpan(1).StartsWith("vec") ? 4 : -1;
+            if (vec > 0 && type.Length == vec + 1 && type[vec] is >= '2' and <= '4') return type[vec] - '0';
+            if (!type.StartsWith("mat", StringComparison.Ordinal) || type.Length is not (4 or 6) || type[3] is < '2' or > '4') return 0;
+            if (type.Length == 4) return (type[3] - '0') * (type[3] - '0');
+            return type[4] == 'x' && type[5] is >= '2' and <= '4' ? (type[3] - '0') * (type[5] - '0') : 0;
+        }
+
+        /// <summary>The numbers the struct whose body opens at <paramref name="open"/> holds, at most 256: the sum over
+        /// its fields of the numbers of the field's type (a struct's, or <see cref="Numbers"/>) times its sizes.</summary>
+        /// <remarks>Read so that no way of writing a field counts less than it holds: in each statement the type is the
+        /// largest type named, and every further word that is not a keyword is a field (a type's own name too, when it
+        /// is not the first word).</remarks>
+        long StructSize(int open, string name, int line, Dictionary<string, long> structs)
+        {
+            long total = 0;
+            long type = 1, typeSizes = 1, fields = 0;   // of the statement: its type's numbers, the sizes after the type, its fields' elements
+            var first = true;
+            for (var m = open + 1; m <= _match[open]; m++)
+            {
+                var t = _tokens[m];
+                if (t.Text is ";" or "}")
+                {
+                    total = Math.Min(total + type * typeSizes * fields, MaxArray + 1);
+                    (type, typeSizes, fields, first) = (1, 1, 0, true);
+                }
+                else if (t.Text == "{")
+                    throw new Refusal($"Line {t.Line}: braces {{ }} inside a struct are not allowed: define each struct on its own, outside the others.");
+                else if (t.Text == "(") m = _match[m];
+                else if (t.Kind == Kind.Word && !Keywords.Contains(t.Text))
+                {
+                    long sizes = 1;
+                    var o = m + 1;
+                    for (; At(o) == "["; o = _match[o] + 1)
+                    {
+                        if (_match[o] != o + 2 || Whole(_tokens[o + 1]) is not { } n)
+                            throw new Refusal($"Line {_tokens[o].Line}: an array size must be a whole number, a #define constant or a global const int, of at most {MaxArray} (in a struct, every size is given).");
+                        sizes = Math.Min(sizes * Math.Max(n, 1), MaxArray + 1);
+                    }
+                    m = o - 1;
+                    type = Math.Max(type, Math.Max(Numbers(t.Text), structs.GetValueOrDefault(t.Text)));
+                    if (first) typeSizes = sizes;
+                    else fields = Math.Min(fields + sizes, MaxArray + 1);
+                    first = false;
+                }
+            }
+            if (total > MaxArray)
+                throw new Refusal($"Line {line}: {(name.Length == 0 ? "this struct" : "the struct " + Show(name))} holds more than {MaxArray} numbers: a struct may hold at most {MaxArray} (a float, int or bool counts 1, a vec3 3, a mat4 16, an array its elements, a struct what that struct holds).");
+            return Math.Max(total, 1);
         }
 
         /// <summary>The value of a whole number, a <c>#define</c> of one or a global <c>const int</c> of one that no

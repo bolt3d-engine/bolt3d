@@ -626,6 +626,14 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
         { "256 elements in two dimensions", "vec4 effect(vec2 uv) { float a[16][16]; a[0][0] = 1.0; return picture(uv) * a[0][0]; }" },
         { "two arrays of 200 in one declaration", "vec4 effect(vec2 uv) { vec2 a[200], b[200]; a[0] = uv; b[0] = a[0]; return picture(b[0]); }" },
         { "a struct that holds an array, and an array of a plain struct", "struct S { float a[256]; };\nstruct P { float a; };\nvec4 effect(vec2 uv) { S s; P p[4]; s.a[0] = 1.0; p[0].a = s.a[0]; return picture(uv) * p[0].a; }" },
+        // fix round 5: a struct's size counts
+        { "an array of a small struct", "struct Light { vec3 pos; vec3 color; float power; };\nvec4 effect(vec2 uv) { Light l[4]; l[0].power = 1.0; return picture(uv) * l[0].power; }" },
+        { "a struct of exactly 256 numbers", "struct S { mat4 m[16]; };\nvec4 effect(vec2 uv) { S s; s.m[0] = mat4(1.0); return picture(uv) * s.m[0][0][0]; }" },
+        { "four structs of 64 numbers", "struct S { mat4 m[4]; };\nvec4 effect(vec2 uv) { S s[4]; s[0].m[0] = mat4(1.0); return picture(uv) * s[0].m[0][0][0]; }" },
+        { "an array of a struct that holds a small array", "struct S { float a[2]; };\nvec4 effect(vec2 uv) { S s[8]; s[0].a[1] = 1.0; return picture(uv) * s[0].a[1]; }" },
+        { "a struct of structs within the cap", "struct A { vec4 a, b; };\nstruct B { A x, y; highp float w[16]; };\nvec4 effect(vec2 uv) { B b[8]; b[0].w[0] = 1.0; return picture(uv) * b[0].w[0]; }" },
+        { "a variable named like a struct", "struct S { float a; };\nvec4 effect(vec2 uv) { float S[4]; int k = 1; S[k] = 1.0; return picture(uv) * S[k]; }" },
+        { "256 numbers in an array without a size", "const float T[] = float[](" + string.Join(", ", Enumerable.Range(0, 256).Select(i => $"{i}.0")) + ");\n" + Grey },
     };
 
     /// <summary>Each text is refused at the line given, the error naming <c>word</c>.</summary>
@@ -687,6 +695,38 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
     [Theory]
     [MemberData(nameof(Hostile4))]
     public void Texts_that_passed_fix_round_3_are_refused_with_their_line(string name, string text, int line, string word)
+    {
+        var error = Refused(text, $"Line {line}:");
+        Assert.True(error.Contains(word, StringComparison.Ordinal), $"{name}: '{word}' is not in: {error}");
+    }
+
+    static string Levels(string first) =>
+        first + "\n" + string.Concat(Enumerable.Range(1, 11).Select(n => $"struct L{n} {{ L{n - 1} a, b, c, d, e, f, g, h, i, j; }};\n"))
+        + "vec4 effect(vec2 uv) { L11 x; return picture(uv); }";
+
+    /// <summary>Each text is refused at the line given, the error naming <c>word</c>.</summary>
+    public static TheoryData<string, string, int, string> Hostile5 => new()
+    {
+        // a struct holds at most 256 numbers, and counts by its size in an array
+        { "twelve levels of structs of ten fields", Levels("struct L0 { mat4 a, b, c, d, e, f, g, h, i, j; };"), 2, "struct L1 " },
+        { "twelve levels over an array of 256", Levels("struct L0 { float a[256]; };"), 2, "struct L1 " },
+        { "a struct of 257 numbers", "struct S { mat4 m[16]; float x; };\n" + Grey, 1, "struct S " },
+        { "a struct of 257 numbers after its type", "struct S { float[257] a; };\n" + Grey, 1, "256" },
+        { "a struct inside a struct", "struct A { struct B { float x; } b; };\n" + Grey, 1, "inside" },
+        { "a struct's array sized by an expression", "struct S { float a[4 * 4]; };\n" + Grey, 1, "an array size must be" },
+        { "five structs of 64 numbers", "struct S { mat4 m[4]; };\nvec4 effect(vec2 uv) { S s[5]; return picture(uv); }", 2, "256" },
+        { "structs of 64 numbers, sizes after the type and the name", "struct S { mat4 m[4]; };\nvec4 effect(vec2 uv) { S[2] s[3]; return picture(uv); }", 2, "256" },
+        { "five structs of 64 numbers in an array without a size", "struct S { mat4 m[4]; };\nvec4 effect(vec2 uv) { S s; S[] t = S[](s, s, s, s, s); return picture(uv); }", 2, "256" },
+        { "a struct array type sized by an expression, its name also a variable's", "struct S { float a; };\nfloat g(float S) { return S; }\nvoid f(S[4 * 4]);\n" + Grey, 3, "an array size must be" },
+        // an array without a size holds what its value holds
+        { "600 numbers in an array without a size", "const float T[] = float[](" + string.Join(", ", Enumerable.Range(0, 600).Select(i => $"{i}.0")) + ");\n" + Grey, 1, "256" },
+        { "257 numbers in an array type without a size", "const float[] T = float[](" + string.Join(", ", Enumerable.Range(0, 257).Select(i => $"{i}.0")) + ");\n" + Grey, 1, "256" },
+        { "300 numbers in braces", "vec4 effect(vec2 uv) { float a[] = { " + string.Join(", ", Enumerable.Range(0, 300).Select(i => $"{i}.0")) + " }; return picture(uv) * a[0]; }", 1, "256" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Hostile5))]
+    public void Texts_that_passed_fix_round_4_are_refused_with_their_line(string name, string text, int line, string word)
     {
         var error = Refused(text, $"Line {line}:");
         Assert.True(error.Contains(word, StringComparison.Ordinal), $"{name}: '{word}' is not in: {error}");

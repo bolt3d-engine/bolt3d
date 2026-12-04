@@ -82,8 +82,11 @@ namespace Bolt.Scene;
 /// counts once per run of the loops around it (a loop that runs 0 times counts once), and through the functions it
 /// calls; 16384 runs around 6 statements is near the limit. Arrays hold at most 256 elements (a table of 256 numbers
 /// written out fits in one statement): all the sizes of one declaration multiplied, each a whole number or a constant,
-/// as a loop's bound (a <c>#define</c> may put the number in brackets); and no array is made of a struct that itself
-/// holds an array. An index is any expression. With these
+/// as a loop's bound (a <c>#define</c> may put the number in brackets); an array without a size holds the values
+/// written for it, counted the same way. A struct holds at most 256 numbers: a float, int or bool counts 1, a
+/// <c>vec3</c> 3, a <c>mat4</c> 16, an array field its elements, a struct field what that struct holds; an array of
+/// structs counts every number (four structs of 64 numbers are at the limit), and a struct is defined on its own, not
+/// inside another. An index is any expression. With these
 /// limits, the worst texts we could build compiled in 0.8 to 1.8 seconds on the test machine (NVIDIA, Windows); other
 /// drivers may take longer.</para>
 /// <para><b>Outside functions.</b> A global's value holds only numbers, operators, constructors of built-in types
