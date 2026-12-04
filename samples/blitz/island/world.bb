@@ -12,7 +12,8 @@
 ;
 ; Shadows: at most 12 shadow maps can be drawn at once, the sun takes 3 and a point light 6. So UpdateIsland lets
 ; the sun and the nearest torch cast while the sun can be seen (outside and near the cave's mouth), and the two
-; nearest torches deep in the cave, where the sun is switched off.
+; nearest torches deep in the cave, where the sun is switched off. A torch that is not casting gives no light
+; either, only its flame is drawn (see ChooseShadows): every torch casts whenever it lights.
 
 Const GRID=193              ; heightmap pixels a side
 Const CELL#=1.5             ; metres between them: the ground spans -144..144
@@ -61,7 +62,7 @@ Global sky, sea, seaUnder, seaClip, reflectionCamera, reflectionTexture
 Global seaRipplesA, seaRipplesB, seaBumps, causticsA, causticsB, causticsOn
 Global brookRipplesA, brookRipplesB, brookBumps, poolRipples, poolBumps
 Global glowTexture, bubbleFrames
-Global brookWater, poolWater
+Global brookWater, brookInCave, poolWater
 
 .CavePath
 Data 15.95,-12.8,2.4,2.6
@@ -556,24 +557,20 @@ Function MakeCave()
 	EntityCastShadows cave,0      ; the hill above keeps the sun out; the walls need not shadow each other
 End Function
 
-; a torch on the wall at ring i (side 1 right, -1 left of the way in), with its light and flame
-Function MakeTorch(n,i,side,model)
-	Local up#=2.0-0.3*caveH(i)
-	Local a#=ASin(Limit(up/caveH(i),-0.9,0.9))
-	If side<0 Then a=180-a
-	CaveWall i,a,0.93
+; a torch planted in the cave's floor at (x,z), leaning a little, with its light and flame
+Function MakeTorch(n,x#,z#,model)
 	Local torch=model
 	If n>0 Then torch=CopyEntityInstance(model)
-	PositionEntity torch,wallX,wallY-0.5,wallZ
-	Local tx#=caveX(i)-wallX, tz#=caveZ(i)-wallZ
-	Local l#=Sqr(tx*tx+tz*tz)
-	tx=tx/l : tz=tz/l
-	AlignToVector torch,tx*0.45,1,tz*0.45,2
-	torchX(n)=wallX+tx*0.55 : torchY(n)=wallY+0.38 : torchZ(n)=wallZ+tz*0.55
+	ScaleEntity torch,2.3,2.3,2.3
+	PositionEntity torch,x,CaveFloorY(x,z)-0.05,z
+	Local lx#=0.12*Cos(n*130), lz#=0.12*Sin(n*130)
+	AlignToVector torch,lx,1,lz,2
+	torchX(n)=x+lx*1.5 : torchY(n)=CaveFloorY(x,z)+1.62 : torchZ(n)=z+lz*1.5
 	torchLight(n)=CreateLight(2)
-	LightRange torchLight(n),5.5
+	LightRange torchLight(n),9
 	LightShadowSize torchLight(n),1024
 	LightShadowSoftness torchLight(n),1.5
+	HideEntity torchLight(n)      ; lit by ChooseShadows
 	Local k
 	For k=0 To 1
 		torchFlame(n,k)=CreateSprite()
@@ -736,7 +733,7 @@ Function MakeCaveThings()
 	FreeEntity viewer
 	goldLight=CreateLight(2)
 	PositionEntity goldLight,goldX+2.2,CAVE_FLOOR+2.1,goldZ-0.6
-	LightRange goldLight,3
+	LightRange goldLight,2.2
 	LightColor goldLight,255,205,110
 
 	; a barrel by the pool, the bottle on it
@@ -751,12 +748,14 @@ Function MakeCaveThings()
 	PositionEntity second,barrelX+1.3,CAVE_FLOOR+0.42,barrelZ-1.5
 	RotateEntity second,0,35,90
 
-	; three torches: two in the hall, one in the passage
+	; three torches planted in the floor: by the gold, on the pool's near shore, and in the passage. They stand
+	; among the stones and the gold, whose shadows they throw across the floor and the walls
 	Local torch=Model("torch")
 	EntityCastShadows torch,0
-	MakeTorch 0,51,1,torch
-	MakeTorch 1,50,-1,torch
-	MakeTorch 2,17,1,torch
+	MakeTorch 0,goldX-0.3,goldZ+2.9,torch
+	MakeTorch 1,poolX+2.6,poolZ-4.7,torch
+	CaveWall 8,180,0.55
+	MakeTorch 2,wallX,wallZ,torch
 
 	; drops falling from the roof into the pool and onto the stones
 	For i=0 To DROPS-1
@@ -774,19 +773,20 @@ End Function
 
 ; ---------------------------------------------------------------- the brook
 
-Function MakeBrook()
+; a stretch of the brook, from point start to point finish: a ribbon of water that shows its bed, bent by ripples
+; running downstream
+Function BrookStretch(start,finish)
 	Local brook=CreateMesh()
-	brookWater=brook
 	Local s=CreateSurface(brook)
 	Local i,k,v,i0,i1,dx#,dz#,l#,run#,half#,side#
-	For i=0 To brookCount-1
+	For i=start To finish
 		i0=i-1 : If i0<0 Then i0=0
 		i1=i+1 : If i1>brookCount-1 Then i1=brookCount-1
 		dx=brookX(i1)-brookX(i0) : dz=brookZ(i1)-brookZ(i0)
 		l=Sqr(dx*dx+dz*dz)
 		half=0.6
 		If i>=brookOutside Then half=1.0
-		If i>0 Then run=run+Sqr((brookX(i)-brookX(i-1))^2+(brookZ(i)-brookZ(i-1))^2)
+		If i>start Then run=run+Sqr((brookX(i)-brookX(i-1))^2+(brookZ(i)-brookZ(i-1))^2)
 		; four across, from the left bank to the right (looking downstream); the outer two fade out into the bank
 		For k=0 To 3
 			side=half*(k-1.5)/0.5
@@ -795,7 +795,7 @@ Function MakeBrook()
 			VertexColor s,v,185,225,215,(k=1 Or k=2)
 		Next
 	Next
-	For i=0 To brookCount-2
+	For i=0 To finish-start-1
 		For k=0 To 2
 			v=i*4+k
 			AddTriangle s,v,v+4,v+5
@@ -803,9 +803,6 @@ Function MakeBrook()
 		Next
 	Next
 	UpdateNormals brook
-	brookRipplesA=RoleTex("green_calm_n.jpg",3) : ScaleTexture brookRipplesA,1,1 : TextureDistortion brookRipplesA,0.012
-	brookRipplesB=RoleTex("sea_waves_n.jpg",3) : ScaleTexture brookRipplesB,0.6,1.7 : TextureDistortion brookRipplesB,0.006
-	brookBumps=RoleTex("green_calm_n.jpg",1) : ScaleTexture brookBumps,0.8,0.8
 	EntityTexture brook,SceneTexture(),0,0
 	EntityTexture brook,brookRipplesA,0,1
 	EntityTexture brook,brookRipplesB,0,2
@@ -813,6 +810,16 @@ Function MakeBrook()
 	EntityFX brook,1+2+32
 	EntityCastShadows brook,0
 	Glints brook,brookBumps
+	Return brook
+End Function
+
+; the brook in two stretches, in the cave and outside it: they mirror different surroundings (MakeMirrors)
+Function MakeBrook()
+	brookRipplesA=RoleTex("green_calm_n.jpg",3) : ScaleTexture brookRipplesA,1,1 : TextureDistortion brookRipplesA,0.012
+	brookRipplesB=RoleTex("sea_waves_n.jpg",3) : ScaleTexture brookRipplesB,0.6,1.7 : TextureDistortion brookRipplesB,0.006
+	brookBumps=RoleTex("green_calm_n.jpg",1) : ScaleTexture brookBumps,0.8,0.8
+	brookInCave=BrookStretch(0,brookOutside)
+	brookWater=BrookStretch(brookOutside,brookCount-1)
 End Function
 
 ; ---------------------------------------------------------------- the forest
@@ -1013,8 +1020,8 @@ Function UpdateCave(t#)
 		LightColor torchLight(n),255*f,165*f,80*f
 		PositionEntity torchLight(n),torchX(n)+0.03*Sin(t*900+n*50),torchY(n)+0.03*Sin(t*1400+n*130),torchZ(n)+0.03*Sin(t*1100+n*200)
 		For k=0 To 1
-			PositionEntity torchFlame(n,k),torchX(n)+0.02*Sin(t*1700+n*60+k*90),torchY(n)-0.12+k*0.03+0.03*Sin(t*2100+n*33),torchZ(n)
-			ScaleSprite torchFlame(n,k),(0.5-k*0.24)*f,(0.75-k*0.3)*(0.9+0.2*Sin(t*1900+n*71+k*40))
+			PositionEntity torchFlame(n,k),torchX(n)+0.02*Sin(t*1700+n*60+k*90),torchY(n)+0.05+k*0.03+0.03*Sin(t*2100+n*33),torchZ(n)
+			ScaleSprite torchFlame(n,k),(0.4-k*0.2)*f,(0.6-k*0.25)*(0.9+0.2*Sin(t*1900+n*71+k*40))
 		Next
 	Next
 	f=0.9+0.1*Sin(t*400)
@@ -1048,22 +1055,26 @@ Function MakeMirrors()
 	EntityTexture brookWater,above,0,4
 
 	; the hall: no daylight, the torches as they burn
+	Local n
 	HideEntity sun
 	AmbientLight 14,13,18
 	UpdateCave 0
+	For n=0 To TORCHES-1 : ShowEntity torchLight(n) : Next
 	PositionEntity helper,poolX,CAVE_FLOOR+0.4,poolZ
 	Local hall=CreateTexture(128,128,1+128)
 	TextureBlend hall,1
 	TextureFresnel hall,0.12,2.5
 	RenderCubeMap helper,hall
 	EntityTexture poolWater,hall,0,3
+	EntityTexture brookInCave,hall,0,4
+	For n=0 To TORCHES-1 : HideEntity torchLight(n) : Next
 	ShowEntity sun
 
 	ShowEntity sea
 	FreeEntity helper
 End Function
 
-; the nearest torches cast shadows: as many as the shadow maps allow beside the sun
+; the nearest torches light the cave and cast shadows: as many as the shadow maps allow beside the sun
 Function ChooseShadows(x#,y#,z#)
 	Local n,k,allowed=0,best,d#,least#
 	Local wantSun=sunShown
@@ -1081,12 +1092,14 @@ Function ChooseShadows(x#,y#,z#)
 		Next
 		chosen[best]=1
 	Next
-	; first those that stop casting, then those that start, so that never more cast than can
+	; A torch that may not cast gives no light either (its flame still burns): a Blitz light has no end to its
+	; reach, only fades with distance, so without shadows it would shine through the rock into the rest of the
+	; cave and out over the island. First those that stop, then those that start: never more cast than can.
 	For n=0 To TORCHES-1
-		If chosen[n]=0 And torchCasts(n)=1 Then LightShadows torchLight(n),0 : torchCasts(n)=0
+		If chosen[n]=0 And torchCasts(n)=1 Then LightShadows torchLight(n),0 : HideEntity torchLight(n) : torchCasts(n)=0
 	Next
 	For n=0 To TORCHES-1
-		If chosen[n]=1 And torchCasts(n)=0 Then LightShadows torchLight(n),1 : torchCasts(n)=1
+		If chosen[n]=1 And torchCasts(n)=0 Then LightShadows torchLight(n),1 : ShowEntity torchLight(n) : torchCasts(n)=1
 	Next
 End Function
 
@@ -1103,6 +1116,7 @@ Function UpdateIsland(cam,t#)
 	If islandCave>=1 And sunShown Then HideEntity sun : sunShown=False
 	If islandCave<1 And (Not sunShown) Then ShowEntity sun : sunShown=True
 	ChooseShadows x,y,z
+	If islandCave>0 Then ShowEntity goldLight Else HideEntity goldLight
 
 	; ---- fog and sky: haze towards the horizon above the water, thick blue-green below it
 	CameraFogMode cam,1
