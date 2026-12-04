@@ -40,7 +40,8 @@ public enum TextureRole
 
     /// <summary>
     /// A tangent-space normal map that replaces the normal the pixel is lit with (and the one cube layers reflect in). A
-    /// texel's <c>rgb * 2 - 1</c> is the normal in the frame of the surface at the pixel: +X the way the layer's U
+    /// texel's channels decoded as <c>(c - 128) / 127</c> (c from 0 to 255, clamped to -1..1: 128 is exactly 0, 255 is
+    /// 1, 1 is -1) are the normal in the frame of the surface at the pixel: +X the way the layer's U
     /// grows, +Y up as the picture is seen (towards V = 0, whichever way its rows are stored, so a texture rendered into
     /// reads as one loaded from a file), +Z out of the surface: the common "OpenGL-style", green-up normal map, in which
     /// (128, 128, 255) leaves the normal as it is. The frame is worked out per pixel from how the world position and the

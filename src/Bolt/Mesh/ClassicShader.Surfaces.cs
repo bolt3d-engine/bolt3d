@@ -75,7 +75,11 @@ internal sealed partial class ClassicShader
 
         int surfacesRole(int k) { return int(surfacesLayer[k].x + 0.5); }
 
-        // N bent by a normal-map texel (rgb * 2 - 1): the texel in the frame of the surface at the pixel, +X the way U
+        // A texel's channels (0..1, as read) as a signed vector, the one decoding of normal and distortion maps: 128 of
+        // 255 is exactly 0, 255 is 1, 1 is -1 (and 0 too, clamped): (c * 255 - 128) / 127 per channel.
+        vec3 surfacesDecode(vec3 c) { return clamp((c * 255.0 - 128.0) / 127.0, -1.0, 1.0); }
+
+        // N bent by a normal-map texel (decoded by surfacesDecode): the texel in the frame of the surface at the pixel, +X the way U
         // grows, +Y up as the picture is seen, +Z along N. uv is the layer's final coordinate; bottomUp is true when the
         // texture's rows are stored bottom-up (layerCoord turned V over, so up in the picture is +V of uv, not -V).
         // The frame is the cotangent frame: the gradients of U and V along the surface, from the screen derivatives of
@@ -107,7 +111,7 @@ internal sealed partial class ClassicShader
         if (surfacesNormalMap >= 0) {
             int k = surfacesNormalMap;
             vec2 uv = surfacesCoord(k);
-            N = surfacesBend(N, layerTexel(k, uv).rgb * 2.0 - 1.0, uv, uLayerOffset[k].z > 0.5);
+            N = surfacesBend(N, surfacesDecode(layerTexel(k, uv).rgb), uv, uLayerOffset[k].z > 0.5);
         }
         """;
 

@@ -6,7 +6,7 @@ namespace Bolt.SmokeTests;
 /// Texture roles on the GPU: normal maps and specular maps (<see cref="TextureRole"/>), drawn into a 64x64 render target
 /// and compared with <see cref="ClassicReference"/> within 2 per channel, evaluated at the point under each pixel with
 /// the normal the map should give. That normal is worked out here from the mesh: the texel decoded as
-/// <c>rgb * 2 - 1</c> in the frame (direction of growing U, up as the picture is seen, the surface normal) the quad's
+/// <c>(c - 128) / 127</c> per channel in the frame (direction of growing U, up as the picture is seen, the surface normal) the quad's
 /// texture coordinates make in world space. The camera sits at the origin looking along +Z. Opens a window on screen
 /// (the shared one of the "Gpu" collection).
 /// </summary>
@@ -82,8 +82,12 @@ public sealed class NormalMapSmokeTests(GpuFixture fixture)
         return pixels;
     }
 
-    /// <summary>The texel as the shader decodes it.</summary>
-    private static Vector3 Decode(Color texel) => new(texel.R / 255f * 2 - 1, texel.G / 255f * 2 - 1, texel.B / 255f * 2 - 1);
+    /// <summary>The texel as the shader decodes it: 128 is 0, 255 is 1, 1 is -1.</summary>
+    private static Vector3 Decode(Color texel)
+    {
+        static float D(byte c) => Math.Clamp((c - 128f) / 127f, -1, 1);
+        return new(D(texel.R), D(texel.G), D(texel.B));
+    }
 
     /// <summary>The normal a uniform normal map gives the square under <paramref name="world"/>: the texel in the world
     /// frame of growing U, up in the picture (-V) and the surface normal.</summary>
@@ -202,16 +206,24 @@ public sealed class NormalMapSmokeTests(GpuFixture fixture)
         using var mesh = Mesh.Create(Square(), QuadIndices);
         using var map = Uniform(Flat);
         var scene = Scene(PointLight, LightingMode.PerPixel);
-        // 128 decodes to +0.004, not 0: the "flat" texel leans 0.3 degrees, which a sharp highlight (shininess 0.3)
-        // already shows as 3 steps of 255. A broad one keeps that within the tolerance.
-        var plain = new Material { Color = new Color(220, 200, 180), Shininess = 0.1f };
-        var mapped = WithNormalMap(map, new Material { Color = new Color(220, 200, 180), Shininess = 0.1f });
-        foreach (var world in new[] { Plain, Turned })
+        // 128 decodes to exactly 0, so the flat texel is the normal itself: even sharp highlights match to within one
+        // step of 255 (the bent normal is normalised once more).
+        foreach (float shininess in new[] { 0.3f, 0.8f })
         {
-            var expected = RenderAll(mesh, plain, scene, world);
-            var actual = RenderAll(mesh, mapped, scene, world);
-            for (int i = 0; i < expected.Length; i++)
-                Near(expected[i], actual[i], $" at ({i % Size},{i / Size})");
+            var plain = new Material { Color = new Color(220, 200, 180), Shininess = shininess };
+            var mapped = WithNormalMap(map, new Material { Color = new Color(220, 200, 180), Shininess = shininess });
+            foreach (var world in new[] { Plain, Turned })
+            {
+                var expected = RenderAll(mesh, plain, scene, world);
+                var actual = RenderAll(mesh, mapped, scene, world);
+                Assert.True(expected.Count(c => c != Color.Black) > 1000, "The square should cover much of the target.");
+                for (int i = 0; i < expected.Length; i++)
+                {
+                    var (e, a) = (expected[i], actual[i]);
+                    Assert.True(Math.Abs(e.R - a.R) <= 1 && Math.Abs(e.G - a.G) <= 1 && Math.Abs(e.B - a.B) <= 1,
+                        $"Expected {e} but read {a} at ({i % Size},{i / Size}), shininess {shininess}.");
+                }
+            }
         }
     });
 
