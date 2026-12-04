@@ -333,6 +333,7 @@ public sealed partial class World : IDisposable
     /// <param name="frame">The frame to draw into.</param>
     /// <param name="tween">1 draws the current state, 0 the state at the last <see cref="Capture"/>, values between
     /// interpolate (Blitz3D's render tweening).</param>
+    /// <exception cref="InvalidOperationException">Called from inside a camera effect of this world (<see cref="Effect"/>).</exception>
     /// <remarks>
     /// With <see cref="Antialias"/> the whole render goes into one 4-sample target the size of the frame's target,
     /// so cameras share depth exactly as without antialiasing. A render target's current pixels are first drawn into
@@ -352,6 +353,7 @@ public sealed partial class World : IDisposable
     public void Render(Frame frame, float tween = 1)
     {
         ArgumentNullException.ThrowIfNull(frame);
+        _renderer?.ThrowIfRunningAfterPass();
         (_renderer ??= new WorldRenderer(this)).Render(frame, tween);
     }
 

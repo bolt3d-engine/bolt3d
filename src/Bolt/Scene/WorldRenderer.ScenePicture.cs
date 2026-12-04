@@ -29,6 +29,16 @@ internal sealed partial class WorldRenderer
     /// </summary>
     internal IReadOnlyList<Action<Frame, ScenePicture, CameraEntity>> AfterPass => _afterPass;
 
+    /// <summary>True while <see cref="AfterPass"/> runs (a camera's effects): the world cannot be rendered then, since
+    /// the render in progress holds the renderer's camera, lights, shadow and mirror passes, casters and scene picture.</summary>
+    internal bool RunningAfterPass { get; private set; }
+
+    /// <summary>Throws when a render of the world is started from inside a camera effect (<see cref="RunningAfterPass"/>).</summary>
+    internal void ThrowIfRunningAfterPass()
+    {
+        if (RunningAfterPass) throw new InvalidOperationException("The world cannot be rendered from inside a camera effect.");
+    }
+
     /// <summary>Adds a callback to <see cref="AfterPass"/>.</summary>
     internal void AddAfterPass(Action<Frame, ScenePicture, CameraEntity> callback)
     {
@@ -81,10 +91,12 @@ internal sealed partial class WorldRenderer
         picture.Begin(frame, destination, visible);
         try
         {
+            RunningAfterPass = true;
             foreach (var callback in _afterPass) callback(frame, picture, cam);
         }
         finally
         {
+            RunningAfterPass = false;
             picture.End(frame);
             frame.Scissor = scissor;
             frame.Blend = blend;

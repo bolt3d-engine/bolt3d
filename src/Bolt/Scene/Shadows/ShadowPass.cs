@@ -465,5 +465,6 @@ internal sealed class ShadowPass
         _period = -1;
         foreach (var placed in _placed.Values) _spare.Add(placed);
         _placed.Clear();
+        _lights.Clear();   // holds the lights' entities
     }
 }

@@ -50,6 +50,11 @@ internal static partial class CustomEffectSource
     /// numbers and their commas) fits in one statement's 2000 tokens.</summary>
     public const int MaxArray = 256;
 
+    /// <summary>The most numbers the arrays of a text may hold together: every array declaration's elements times the
+    /// numbers of one element (a float 1, a vec4 4, a mat4 16, a struct what it holds), summed over the text. 16384 (64
+    /// KB of floats), so that many arrays of the largest size cannot make the driver allocate and compile without end.</summary>
+    public const int MaxArrayNumbers = 16384;
+
     /// <summary>How many statements a function may have once the driver unrolls its loops: the sum over its statements
     /// of the runs of the loops around each, through calls. Measured on NVIDIA: about 1.2 s of compiling per 100,000.</summary>
     public const long MaxUnrolled = 100_000;
@@ -665,7 +670,8 @@ internal static partial class CustomEffectSource
         /// holds at most 256 elements in all: its sizes multiplied (those after the type and those after the name), times
         /// the numbers its struct holds when it is an array of structs. Every size is a whole number, a <c>#define</c>
         /// of one or a global <c>const int</c>; or empty, when it is the only one: then the values written for it are
-        /// counted. An index is anything; one that is such a constant is at most 256.</summary>
+        /// counted. An index is anything; one that is such a constant is at most 256. All the declarations of the text
+        /// together hold at most <see cref="MaxArrayNumbers"/> numbers.</summary>
         /// <remarks>
         /// <c>[</c> opens a size (not an index) where a declaration can be: after a type (built-in, or a struct's name),
         /// before a name (<c>S[2] s</c>), or after a name that is being declared: one that follows a type, a <c>]</c>,
@@ -683,7 +689,9 @@ internal static partial class CustomEffectSource
             var declaring = false;    // inside a declaration statement, after its type
             long typeElements = 1;    // the product of the sizes after that type (0: empty), times typeWeight when it has sizes
             long typeWeight = 1;      // the numbers one value of that type holds, when it is a struct without sizes
-            var outside = new Stack<(bool Declaring, long TypeElements, long TypeWeight)>();   // the same, around each {
+            long typeNumbers = 1;     // the numbers one value of that type holds, when it is a built-in type (vec4: 4)
+            long allNumbers = 0;      // what the arrays declared so far hold, at most MaxArrayNumbers + 1
+            var outside = new Stack<(bool Declaring, long TypeElements, long TypeWeight, long TypeNumbers)>();   // the same, around each {
             var none = new Token(Kind.Symbol, "", 0);   // before the first token
             for (var k = 0; k < _tokens.Count; k++)
             {
@@ -706,12 +714,12 @@ internal static partial class CustomEffectSource
                     if (before.Kind == Kind.Word)
                     {
                         if (before.Text is not ("return" or "case" or "else"))
-                            (declaring, typeElements, typeWeight) = (true, 1, structs.GetValueOrDefault(before.Text, 1));
+                            (declaring, typeElements, typeWeight, typeNumbers) = (true, 1, structs.GetValueOrDefault(before.Text, 1), BuiltIn(before.Text));
                     }
                     else if (before.Text == "]")
-                        (declaring, typeElements, typeWeight) = (true, typeSizes.GetValueOrDefault(k - 1, 1), 1);
+                        (declaring, typeElements, typeWeight, typeNumbers) = (true, typeSizes.GetValueOrDefault(k - 1, 1), 1, 1);
                     else if (before.Text == "}" && bodies.TryGetValue(_match[k - 1], out var held))
-                        (declaring, typeElements, typeWeight) = (true, 1, held);
+                        (declaring, typeElements, typeWeight, typeNumbers) = (true, 1, held, 1);
                     continue;
                 }
                 switch (t.Text)
@@ -722,13 +730,13 @@ internal static partial class CustomEffectSource
                         if (open.Count == 0) declaring = false;
                         continue;
                     case "{":
-                        outside.Push((declaring, typeElements, typeWeight));
+                        outside.Push((declaring, typeElements, typeWeight, typeNumbers));
                         declaring = false;
                         continue;
                     case "}":
                         // after a list of values in braces (a newer GLSL's, which a driver may allow) the declaration goes on
                         var was = outside.Pop();
-                        if (At(_match[k] - 1) == "=") (declaring, typeElements, typeWeight) = was;
+                        if (At(_match[k] - 1) == "=") (declaring, typeElements, typeWeight, typeNumbers) = was;
                         else declaring = false;
                         continue;
                     case "[": break;
@@ -761,6 +769,7 @@ internal static partial class CustomEffectSource
                 var type = false;     // the sizes follow a type, not a name
                 long outer = 1;       // the numbers of the type of this declaration, when that type has sizes
                 long weight = 1;      // the numbers one element holds, when it is a struct
+                long numbers = 1;     // the numbers one element holds, when it is of a built-in type
                 if (before.Kind == Kind.Word)
                 {
                     var prev = k > 1 ? _tokens[k - 2] : none;
@@ -769,13 +778,14 @@ internal static partial class CustomEffectSource
                                    && (_declared.GetValueOrDefault(before.Text) <= 1 || named || At(end) == "(" || parameters);
                     if (Constructors.Contains(before.Text) || isStruct || named)
                         // sizes after a type: float[3], S[2], or anything before a name
-                        (declaration, type, weight) = (true, true, structs.GetValueOrDefault(before.Text, 1));
+                        (declaration, type, weight, numbers) = (true, true, structs.GetValueOrDefault(before.Text, 1), BuiltIn(before.Text));
                     else if (prev.Kind == Kind.Word)
                     {
-                        if (prev.Text is not ("return" or "case" or "else")) (declaration, weight) = (true, structs.GetValueOrDefault(prev.Text, 1));
+                        if (prev.Text is not ("return" or "case" or "else"))
+                            (declaration, weight, numbers) = (true, structs.GetValueOrDefault(prev.Text, 1), BuiltIn(prev.Text));
                     }
                     else if (prev.Text == "]") (declaration, outer) = (true, typeSizes.GetValueOrDefault(k - 2, 1));
-                    else if (prev.Text == ",") (declaration, outer, weight) = (depth == 0 && declaring, typeElements, typeWeight);
+                    else if (prev.Text == ",") (declaration, outer, weight, numbers) = (depth == 0 && declaring, typeElements, typeWeight, typeNumbers);
                     else if (prev.Text == "}" && bodies.TryGetValue(_match[k - 2], out var held)) (declaration, weight) = (true, held);
                 }
 
@@ -800,8 +810,14 @@ internal static partial class CustomEffectSource
                         weight > 1 ? $"Line {line}: an array of structs that holds more than {MaxArray} numbers in all is not allowed (each of its structs holds {weight})."
                         : count == 1 && outer == 1 && !empty ? $"Line {line}: an array of more than {MaxArray} elements is not allowed ({Show(_tokens[k + 1].Text)})."
                         : $"Line {line}: an array of more than {MaxArray} elements in all is not allowed (the sizes of one declaration are multiplied; without a size, its values are counted).");
+                allNumbers = Math.Min(allNumbers + product * outer * weight * numbers, MaxArrayNumbers + 1);
+                if (allNumbers > MaxArrayNumbers)
+                    throw new Refusal($"Line {line}: the arrays of the text hold more than {MaxArrayNumbers} numbers together: at most {MaxArrayNumbers} are allowed (each array counts its elements times the numbers of one, a vec4 4, a mat4 16).");
             }
         }
+
+        /// <summary>The numbers one value of a built-in type holds (<see cref="Numbers"/>), 1 for any other word.</summary>
+        static long BuiltIn(string type) => Math.Max(1, Numbers(type));
 
         /// <summary>How many values the brackets at <paramref name="open"/> list: those separated by commas outside
         /// further brackets.</summary>

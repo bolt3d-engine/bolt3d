@@ -39,6 +39,9 @@ public abstract class Effect : IDisposable
     /// drawn. Set the uniforms of the effect's shaders and call <see cref="EffectPass.Draw"/> (once per pass over the
     /// picture); an effect that draws nothing leaves the picture as it was. <paramref name="pass"/> is valid during
     /// this call only. An exception thrown here ends the render and reaches the caller of <see cref="World.Render"/>.
+    /// The camera's world cannot be rendered from here (<see cref="World.Render"/>, <see cref="CameraEntity.RenderTo"/>
+    /// and <see cref="World.RenderCubeMap(Frame, WorldTexture, System.Numerics.Vector3, Entity?)"/> throw
+    /// <see cref="InvalidOperationException"/>): the render in progress holds what they would change.
     /// </summary>
     protected abstract void Apply(EffectPass pass);
 

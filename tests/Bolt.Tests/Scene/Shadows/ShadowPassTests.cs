@@ -519,6 +519,44 @@ public class ShadowPassTests
         Assert.Null(Pass(w).AtlasTarget);
     }
 
+    [Fact]
+    public void After_Clear_the_renderer_and_the_shadow_pass_hold_no_freed_entity()
+    {
+        using var scope = new DeviceScope(out var fake);
+        var w = new World();
+        var refs = RenderedAndCleared(fake, w);
+        for (var i = 0; i < 3; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        var alive = refs.Where(r => r.TryGetTarget(out _)).Select(r => r.TryGetTarget(out var e) ? e.GetType().Name : "").ToList();
+        Assert.True(alive.Count == 0, "still reachable after Clear: " + string.Join(", ", alive));
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static List<WeakReference<Entity>> RenderedAndCleared(FakeGpuDevice fake, World w)
+    {
+        w.SetDefaultViewport(0, 0, Size, Size);
+        var cam = w.CreateCamera();
+        cam.SetPosition(0, 10, -20);
+        cam.PointAt(Vector3.Zero);
+        var sun = w.CreateLight(LightKind.Directional);
+        sun.PointAt(new Vector3(0, -1, 0.001f));
+        sun.Shadows = true;
+        var spot = w.CreateLight(LightKind.Spot);
+        spot.SetPosition(0, 20, 0);
+        spot.PointAt(new Vector3(0, 0, 0.001f));
+        spot.Shadows = true;
+        var cube = w.CreateCube();
+        cube.SetPosition(0, 1, 0);
+        Render(fake, w);
+        Assert.NotEmpty(Pass(w).Set.Lights);
+        var refs = new List<WeakReference<Entity>> { new(cam), new(sun), new(spot), new(cube) };
+        w.Clear();
+        return refs;
+    }
+
     // ---- settings ----
 
     [Fact]

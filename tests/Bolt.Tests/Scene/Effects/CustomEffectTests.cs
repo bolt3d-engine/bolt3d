@@ -590,6 +590,58 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
         Assert.True(error.Contains(word, StringComparison.Ordinal), $"{name}: '{word}' is not in: {error}");
     }
 
+    [Fact]
+    public void A_file_full_of_the_largest_arrays_is_refused_by_the_total_of_their_numbers()
+    {
+        // 64 KB of mat4 m[256] declarations: each is within the cap of one array, together they would ask the driver
+        // for millions of numbers. Refused once the arrays hold more than 16384 numbers (four mat4[256] are 16384).
+        var text = new StringBuilder("vec4 effect(vec2 uv)\n{\n");
+        for (var line = 0; text.Length < CustomEffect.MaxFileSize - 2000; line++)
+            text.Append("    mat4 ").AppendJoin(", ", Enumerable.Range(0, 60).Select(i => $"m{line}_{i}[256]")).Append(";\n");
+        text.Append("    return picture(uv);\n}\n");
+        Assert.True(Encoding.UTF8.GetByteCount(text.ToString()) <= CustomEffect.MaxFileSize);
+        Refused(text.ToString(), "Line 3:", "16384");
+        Assert.Equal(16384, CustomEffectSource.MaxArrayNumbers);
+
+        // the fifth mat4[256] of separate statements is refused too
+        Refused("vec4 effect(vec2 uv)\n{\n" + string.Concat(Enumerable.Range(0, 5).Select(i => $"    mat4 m{i}[256];\n")) +
+            "    return picture(uv);\n}\n", "Line 7:", "16384");
+
+        // three mat4[256] and four vec4[256] are exactly 16384: one float more is refused
+        const string AtLimit = """
+            vec4 effect(vec2 uv)
+            {
+                mat4 m[256], n[256], o[256];
+                vec4 v[256], w[256], x[256], y[256];
+                return picture(uv);
+            }
+            """;
+        var atLimit = CustomEffectSource.Check(AtLimit, out var atLimitError);
+        Assert.True(atLimit is not null, atLimitError);
+        Refused(AtLimit.Replace("    return", "    float f[1];\n    return"), "Line 5:", "16384");
+    }
+
+    [Fact]
+    public void An_ordinary_effect_with_a_few_arrays_loads()
+    {
+        using var scope = new DeviceScope(out _);
+        Loaded("""
+            const float W[5] = float[5](0.1, 0.2, 0.4, 0.2, 0.1);
+            struct Tap { vec2 at; float w; };
+            vec4 effect(vec2 uv)
+            {
+                vec2 offsets[16];
+                Tap taps[8];
+                mat4 m[4], n[256];
+                float sum[256];
+                for (int i = 0; i < 16; i++) offsets[i] = vec2(float(i), 0.0) * 0.001;
+                taps[0].w = W[2];
+                vec4 c = picture(uv + offsets[3]) * taps[0].w;
+                return c + vec4(sum[0] * 0.0) + m[0][0] * 0.0 + n[0][0] * 0.0;
+            }
+            """).Dispose();
+    }
+
     /// <summary>What the limits still allow, at each limit.</summary>
     public static TheoryData<string, string> AtTheLimits => new()
     {

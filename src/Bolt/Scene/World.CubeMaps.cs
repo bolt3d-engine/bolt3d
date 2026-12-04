@@ -38,7 +38,8 @@ public sealed partial class World
     /// belongs to another world.</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="cube"/> is gone or <paramref name="hide"/> was
     /// freed.</exception>
-    /// <exception cref="InvalidOperationException"><paramref name="cube"/> was made without a graphics device.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="cube"/> was made without a graphics device, or this is
+    /// called from inside a camera effect of this world (<see cref="Effect"/>).</exception>
     public void RenderCubeMap(Frame frame, WorldTexture cube, Vector3 position, Entity? hide = null) =>
         RenderCubeMapCore(frame, cube, position, settings: null, hide);
 
@@ -63,6 +64,7 @@ public sealed partial class World
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(cube);
+        _renderer?.ThrowIfRunningAfterPass();
         var list = BuildCubeMapList(cube, position, settings, hide);
         (_renderer ??= new WorldRenderer(this)).RenderCubeMap(frame, list, cube);
     }
