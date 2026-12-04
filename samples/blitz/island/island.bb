@@ -5,6 +5,8 @@
 ;   bolt run island.bb                  shows the seven stops in turn, 8 seconds each; keys 1 to 7 jump to
 ;                                       a stop, Esc ends
 ;   bolt run island.bb -- stops         draws each stop once with the clock standing still, then ends (the test)
+;   bolt run island.bb -- sweep         40 still frames walking from the hall out through the cave's mouth (the test
+;                                       checks that the light changes without a jump), then ends
 ;   bolt run island.bb -- bench         prints the average time of a frame at each stop, then ends
 ;   ... small                           in a 640 x 360 window instead of 1280 x 720
 ;
@@ -12,6 +14,9 @@
 ; RenderWorld). UpdateIsland does by itself everything that follows from where the camera is: the cave's
 ; darkness, which lights cast shadows, fog and sky above and under water (islandUnder and islandCave# say
 ; where it found the camera), and the sea's mirror picture.
+;
+; Zoom: set it with SetIslandZoom camera,zoom# (world.bb), never with CameraZoom: the camera that draws the sea's
+; mirror picture has to zoom with it.
 ;
 ; The stops. All that belongs to one stop is in GoToStop(n), nowhere else: where the camera stands, what it
 ; looks at, its zoom and range, and which camera effects are on with what settings. The effects are made once
@@ -38,18 +43,36 @@ If Instr(words,"small") Then Graphics3D 640,360,0,2 Else Graphics3D 1280,720,0,2
 SetBuffer BackBuffer()
 AppTitle "Bolt: the island"
 
-still=(Instr(words,"stops")>0)
+still=(Instr(words,"stops")>0 Or Instr(words,"sweep")>0)
+sweep=(Instr(words,"sweep")>0)
 MakeIsland still
 camera=CreateCamera()
 lookAt=CreatePivot()
 MakeEffects still
 Flip      ; building drew into textures (the water's cube maps): the first frame shown starts clean
 
-If still
+If still And (Not sweep)
 	; the test: one frame at each stop, at a fixed time of the island's clock; in the Delay the test takes its picture
 	For n=1 To 7
 		GoToStop n
 		UpdateIsland camera,3.0+n
+		RenderWorld
+		Flip
+		Delay 1
+	Next
+	End
+EndIf
+
+If Instr(words,"sweep")
+	; the test: 40 frames along the cave's axis from the hall out through the mouth, the clock standing still
+	GoToStop 0
+	CameraRange camera,0.1,1300
+	For n=0 To 39
+		CaveAxis 46-n
+		PositionEntity camera,wallX,CAVE_FLOOR+1.6,wallZ
+		CaveAxis 46-n-5
+		Look wallX,CAVE_FLOOR+1.3,wallZ
+		UpdateIsland camera,5
 		RenderWorld
 		Flip
 		Delay 1
@@ -120,19 +143,19 @@ Function Filter(red,green,blue,brightness#,contrast#,saturation#)
 	ColorFilterSaturation fxFilter,saturation
 End Function
 
-; puts the camera at stop n (1 to 7) with that stop's camera effects
+; puts the camera at stop n (1 to 7) with that stop's camera effects (any other n: only the effects off, zoom 1)
 Function GoToStop(n)
 	Local i,x#,y#,z#,dx#,dy#,dz#,l#
 	EffectEnable fxRays,0 : EffectEnable fxGlow,0 : EffectEnable fxFocus,0
 	EffectEnable fxFilter,0 : EffectEnable fxWobble,0 : EffectEnable fxSmooth,0
-	CameraZoom camera,1
+	SetIslandZoom camera,1
 	CameraRange camera,0.3,1300
 	Select n
 	Case 1	; the cave
 		CameraRange camera,0.1,500
 		PositionEntity camera,-4.2,CAVE_FLOOR+1.55,22.4
 		Look goldX+0.5,CAVE_FLOOR+0.9,goldZ
-		CameraZoom camera,1.2
+		SetIslandZoom camera,1.2
 		Glow 0.7,0.9,14
 		Filter 255,242,225,1.05,1.08,1.05
 	Case 2	; the bottle: the camera a little way behind it, on the line from the gold through the bottle
@@ -142,7 +165,7 @@ Function GoToStop(n)
 		l=Sqr(dx*dx+dy*dy+dz*dz)
 		PositionEntity camera,x-dx/l*0.8,y-dy/l*0.8+0.02,z-dz/l*0.8
 		Look goldX+1.0,CAVE_FLOOR+0.7,goldZ
-		CameraZoom camera,1.5
+		SetIslandZoom camera,1.5
 		EffectEnable fxFocus,1
 		DepthOfFieldFocus fxFocus,0.8 : DepthOfFieldRange fxFocus,0.5 : DepthOfFieldRadius fxFocus,5
 		Glow 0.7,0.9,14
@@ -174,7 +197,7 @@ Function GoToStop(n)
 	Case 7	; the surface
 		PositionEntity camera,60,6,-215
 		Look -5,12,10
-		CameraZoom camera,1.5
+		SetIslandZoom camera,1.5
 		Glow 0.85,0.4,10
 		EffectEnable fxSmooth,1
 	End Select
