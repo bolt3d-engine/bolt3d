@@ -745,20 +745,21 @@ Shadows are led by the light: `LightShadows light, 1` and from then on every mes
 shadows, unless switched off per entity. See [Shadow limits](#shadow-limits) below.
 
 - **`LightShadows light, on`**: whether the light casts shadows; off for a new light, any value but 0 is on. Where the
-  light is blocked a receiver gets none of it and keeps its ambient light and its other lights. Error: `Entity is not
-  a light`. Sample: `shadows.bb`.
+  light is blocked a receiver gets none of it and keeps its ambient light and its other lights. Errors: `Entity does
+  not exist`, `Entity is not a light`. Sample: `shadows.bb`.
 - **`LightShadowSize light, pixels`**: the side of the light's shadow maps, 1024 by default, kept as the nearest
   power of two (halfway goes up): 64 to 2048. A directional light has three maps of this side, a spot light one, a
-  point light six of half this side. Bigger is sharper and takes more of the shared atlas. Errors: `Entity is not a
-  light`, `LightShadowSize must be 64 to 2048`. Sample: the island (the torches and the sun).
+  point light six of half this side. Bigger is sharper and takes more of the shared atlas. Errors: `Entity does not
+  exist`, `Entity is not a light`, `LightShadowSize must be 64 to 2048`. Sample: the island (the torches and the sun).
 - **`LightShadowSoftness light, amount#`**: how soft the shadow edges are, in texels of the light's maps; 1 by
   default, 0 for hard edges. Above about 2 the edge shows steps; above 16 acts as 16. A softer shadow starts a little
-  further from its caster on surfaces the light grazes. Errors: `Entity is not a light`, `LightShadowSoftness: amount
-  must be 0 or more`. Sample: the island (the torches); scene `shadow-point.bb`.
+  further from its caster on surfaces the light grazes. Errors: `Entity does not exist`, `Entity is not a light`,
+  `LightShadowSoftness: amount must be 0 or more`. Sample: the island (the torches and the sun).
 - **`LightShadowDistance light, distance#`**: how far from the camera, along its view, a directional light's shadows
   are drawn; 100 by default, fading out over the last tenth. Shorter gives sharper shadows near the camera. It is not
   the light's reach (`LightRange`) and does not apply to spot and point lights, whose shadows reach 10 times
-  `LightRange`. Errors: `Entity is not a light`, `LightShadowDistance: distance must be more than 0`. Sample: the
+  `LightRange`. Errors: `Entity does not exist`, `Entity is not a light`, `LightShadowDistance: distance must be more
+  than 0`. Sample: the
   island (the sun).
 - **`EntityCastShadows entity, on`**: whether the entity casts. Meshes, skinned and MD2 models in their current pose
   and terrain cast by default; a masked texture casts with its holes. Switching it on also makes a sprite cast and
@@ -780,8 +781,10 @@ left, after that camera's part of `RenderWorld` (and in `RenderCamera`), inside 
 run in `RenderCubeMap` or in the reflections of `CreateMirror`. One effect may be on several cameras (split screen).
 A camera whose effects are all switched off draws exactly as one without effects. Effects are not entities:
 `ClearWorld` leaves them (their handles stay valid) but frees the cameras they were on; all are freed when the 3D mode
-closes. Radii are in pixels of a 480-pixel-high display, so an effect looks the same at any resolution, and are
-clamped to 0 to 64. Other values an effect cannot take stop with `<Command>: value must be 0 or more`, `... must be
+closes. Radii are in pixels of a 480-pixel-high picture, scaled to the height of the picture drawn into (the display,
+or for `RenderCamera` the texture), so an effect looks the same at any resolution. A radius must be 0 or more (NaN or
+a negative radius stops with `<Command>: value must be 0 or more`); one above 64 acts as 64, without an error. Other
+values an effect cannot take stop with `<Command>: value must be 0 or more`, `... must be
 more than 0`, `... must be 0 to 1` or `... must be a number`. A setting command given another kind of effect stops
 with `Camera effect is not a glow` (a blur, a depth of field, a colour filter, a wobble, god rays, a loaded effect).
 Sample for all the built-in ones: `effects.bb` (keys 1 to 7).
@@ -827,7 +830,8 @@ Built-in effects (each `Create...` stops with `3D Graphics mode not set` before 
   is drawn without a light, or when it is hidden or behind the camera. **`GodRaysLight rays, light`**: 0, the
   default, for none; freeing the light leaves the rays without one. Errors: `Entity does not exist`, `Entity is not a
   light`. **`GodRaysStrength rays, value#`**: 0.5 by default (above about 0.5 a bright sky washes out).
-  **`GodRaysLength rays, value#`**: as a fraction of the viewport's diagonal, 0.5 by default, clamped to 1.
+  **`GodRaysLength rays, value#`**: as a fraction of the viewport's diagonal, 0.5 by default; 0 or more (NaN or a
+  negative value stops with `GodRaysLength: value must be 0 to 1`), above 1 acts as 1.
 - **`CreateEdgeSmoothing()`**: smooths jagged edges in the finished picture (FXAA). No settings. Attach it last; see
   `AntiAlias` under [Display and pictures](#display-and-pictures) for when to use which.
 
@@ -885,8 +889,7 @@ These are the places where Bolt's own commands are not what a reader might expec
 
 #### Pictures and lighting
 
-- **At most 7 cube-map layers per surface.** One of the 16 texture units the graphics card guarantees is kept for the
-  shadow maps, so a surface draws at most 7 cube-map layers (8 ordinary layers, 7 cube, 1 shadow). A surface with 8
+- **At most 7 cube-map layers per surface** (Bolt keeps room for the shadow maps). A surface with 8
   cube layers draws the first 7, and debug mode warns once: `A surface can show at most 7 cube-map layers: the eighth
   is not drawn`. A cube map in the eighth layer place with fewer than 8 cube layers in all is drawn. Blitz3D draws
   all 8.
@@ -904,7 +907,8 @@ These are the places where Bolt's own commands are not what a reader might expec
   top left, so lookups stay inside), or draw the picture a little larger than the view and leave a margin, as the
   island's sea does (`MIRROR_MARGIN` in `world.bb`: the mirror camera zoomed out by 6% and the texture scaled to
   match). `bolt run --no-compat-3d` makes textures their asked size and the band goes away.
-- **`MirrorEntity` copies only position and angles.** The mirrored camera is a separate camera: set its
+- **`MirrorEntity` sets only the transform** (position, angles and scale, mirrored); the camera's own settings are
+  not copied. The mirrored camera is a separate camera: set its
   `CameraZoom`, `CameraViewport`, `CameraClsColor` (and range and fog, if used) to the main camera's yourself. Blitz3D
   has no command that reads a camera's zoom, so a program that changes the zoom must keep the number (the island keeps
   it in `SetIslandZoom`).
@@ -948,9 +952,7 @@ These are the places where Bolt's own commands are not what a reader might expec
   maps are fitted to the camera's own view, not the reflected one). A camera placed by `MirrorEntity` and drawn with
   `RenderCamera` gets maps fitted to itself, so its picture has all of them.
 - **What is counted.** `TrisRendered` counts the triangles of `RenderWorld`'s own camera passes. It does not count
-  what is drawn into shadow maps, nor `RenderCamera` and `RenderCubeMap`; the engine's draw-call count
-  (`World.DrawCallsLastRender` in C#) leaves out the shadow-map draws as well (`World.ShadowMapsRendered` counts the
-  maps).
+  what is drawn into shadow maps, nor `RenderCamera` and `RenderCubeMap`.
 
 #### Effect files
 

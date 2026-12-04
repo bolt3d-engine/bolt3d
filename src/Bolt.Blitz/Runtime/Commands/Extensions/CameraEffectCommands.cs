@@ -23,8 +23,10 @@ namespace Bolt.Blitz;
 /// effects are freed when the 3D mode closes (Graphics3D again, EndGraphics, the end of the program). A handle that is
 /// not a live effect is the runtime error "Camera effect does not exist"; a setting of another kind of effect is
 /// "Camera effect is not a glow" (a blur, a depth of field, a colour filter, a wobble, god rays, a loaded effect).</para>
-/// <para><b>Sizes.</b> Radii are in pixels of a 480-pixel-high display (so an effect looks the same at any resolution)
-/// and are clamped to 0..64 without an error. A value an effect cannot take is the runtime error
+/// <para><b>Sizes.</b> Radii are in pixels of a 480-pixel-high picture, scaled to the height of the picture drawn into
+/// (the display, or for RenderCamera the texture), so an effect looks the same at any resolution. A radius must be 0
+/// or more (NaN and negative values are the runtime error below); one above 64 acts as 64, without an error. A value
+/// an effect cannot take is the runtime error
 /// "&lt;Command&gt;: value must be 0 or more" (NaN and negative numbers), "... must be more than 0", "... must be 0 to 1"
 /// or "... must be a number" (infinity).</para>
 /// <para><b>Edge smoothing or AntiAlias.</b> AntiAlias smooths the edges of geometry while it is drawn and is the better
@@ -98,7 +100,7 @@ public static class CameraEffectCommands
     [BlitzCommand] public static void GlowStrength(BlitzRuntime runtime, int glow, float value) =>
         Set(Rule.NotNegative, value, v => GlowOf(runtime, glow).Strength = v);
 
-    /// <summary>GlowRadius glow, pixels#: how far the glow reaches; 8 by default, clamped to 0..64 (0 for none).</summary>
+    /// <summary>GlowRadius glow, pixels#: how far the glow reaches; 8 by default, 0 for none; 0 or more, above 64 acts as 64.</summary>
     [BlitzCommand] public static void GlowRadius(BlitzRuntime runtime, int glow, float pixels) =>
         Set(Rule.Radius, pixels, v => GlowOf(runtime, glow).Radius = v);
 
@@ -109,7 +111,7 @@ public static class CameraEffectCommands
     /// <summary>CreateBlur(): blurs the whole picture.</summary>
     [BlitzCommand] public static int CreateBlur(BlitzRuntime runtime) => Create(runtime, () => new Blur());
 
-    /// <summary>BlurRadius blur, pixels#: how far the blur reaches; 4 by default, clamped to 0..64 (0 for none).</summary>
+    /// <summary>BlurRadius blur, pixels#: how far the blur reaches; 4 by default, 0 for none; 0 or more, above 64 acts as 64.</summary>
     [BlitzCommand] public static void BlurRadius(BlitzRuntime runtime, int blur, float pixels) =>
         Set(Rule.Radius, pixels, v => S(runtime).Effect<Blur>(blur, "Camera effect is not a blur").Radius = v);
 
@@ -130,8 +132,8 @@ public static class CameraEffectCommands
     [BlitzCommand] public static void DepthOfFieldRange(BlitzRuntime runtime, int dof, float range) =>
         Set(Rule.NotNegative, range, v => DepthOfFieldOf(runtime, dof).Range = v);
 
-    /// <summary>DepthOfFieldRadius dof, pixels#: how far the full blur reaches; 6 by default, clamped to 0..64 (0 for
-    /// none).</summary>
+    /// <summary>DepthOfFieldRadius dof, pixels#: how far the full blur reaches; 6 by default, 0 for none; 0 or
+    /// more, above 64 acts as 64.</summary>
     [BlitzCommand] public static void DepthOfFieldRadius(BlitzRuntime runtime, int dof, float pixels) =>
         Set(Rule.Radius, pixels, v => DepthOfFieldOf(runtime, dof).Radius = v);
 
@@ -233,7 +235,7 @@ public static class CameraEffectCommands
         Set(Rule.NotNegative, value, v => GodRaysOf(runtime, rays).Strength = v);
 
     /// <summary>GodRaysLength rays, value#: how far the rays reach, as a fraction of the camera viewport's diagonal; 0.5 by
-    /// default, clamped to 0..1 (0 for none).</summary>
+    /// default, 0 for none; 0 or more (NaN and negative values are errors), above 1 acts as 1.</summary>
     [BlitzCommand] public static void GodRaysLength(BlitzRuntime runtime, int rays, float value) =>
         Set(Rule.Fraction, value, v => GodRaysOf(runtime, rays).Length = v);
 
