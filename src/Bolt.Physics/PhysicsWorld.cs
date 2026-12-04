@@ -115,7 +115,7 @@ public sealed class PhysicsWorld : IDisposable
         _pool ??= new BufferPool();
         _simulation ??= Simulation.Create(_pool, new NarrowPhaseCallbacks(_state), new PoseIntegratorCallbacks(_state),
             new SolveDescription(8, 1));
-        var body = new EntityBody(entity, mass, shape, measured.Centre)
+        var body = new EntityBody(this, entity, mass, shape, measured.Centre)
         {
             ShapeIndex = ShapeBuilder.Add(_simulation.Shapes, measured, mass, out var inertia),
             Inertia = inertia,
@@ -154,8 +154,14 @@ public sealed class PhysicsWorld : IDisposable
 
     /// <summary>Whether a dynamic body has fallen asleep (Bepu's sleeping: it rests and costs no step time until
     /// something touches it). False for a static body and one out of the simulation (hidden).</summary>
-    internal bool IsAsleep(EntityBody body) =>
-        !body.IsStatic && !body.Out && _bodies.GetValueOrDefault(body.Entity) == body && !_simulation!.Bodies[body.Body].Awake;
+    internal bool IsAsleep(EntityBody body) => Reference(body) is { Awake: false };
+
+    /// <summary>The Bepu body of a dynamic body that is in the simulation; null for a static body (even a moved one,
+    /// which is a kinematic body inside), one out of the simulation, one removed, or after disposal.</summary>
+    internal BodyReference? Reference(EntityBody body) =>
+        _simulation is { } simulation && !body.IsStatic && !body.Out && _bodies.GetValueOrDefault(body.Entity) == body
+            ? simulation.Bodies[body.Body]
+            : null;
 
     /// <summary>The centre of a dynamic body in the world, as the simulation has it.</summary>
     internal Vector3 BodyPosition(EntityBody body) => _simulation!.Bodies[body.Body].Pose.Position;
@@ -200,9 +206,28 @@ public sealed class PhysicsWorld : IDisposable
         var resized = false;
         foreach (var body in _bodies.Values) resized |= BodySync.Prepare(simulation, body, n * dt, threshold);
         if (resized) BodiesChanged();
-        for (var i = 0; i < n; i++) Step(dt);
-        foreach (var body in _bodies.Values) BodySync.FinishMove(simulation, body);
+        var seconds = float.IsFinite(elapsed) && elapsed > 0 ? elapsed / _rate : 0;
+        for (var i = 0; i < n; i++)
+        {
+            foreach (var body in _bodies.Values) ApplyForce(body, seconds / n);
+            Step(dt);
+        }
+        foreach (var body in _bodies.Values)
+        {
+            BodySync.FinishMove(simulation, body);
+            body.PendingForce = body.PendingTorque = default;
+        }
         WriteBack();
+    }
+
+    /// <summary>Gives a body the impulse of its collected force over <paramref name="seconds"/>.</summary>
+    void ApplyForce(EntityBody body, float seconds)
+    {
+        if (body.PendingForce == default && body.PendingTorque == default) return;
+        if (Reference(body) is not { } reference) return;
+        reference.Awake = true;
+        reference.ApplyLinearImpulse(body.PendingForce * seconds);
+        reference.ApplyAngularImpulse(body.PendingTorque * seconds);
     }
 
     static readonly Comparison<EntityBody> ByDepth = (a, b) => a.Depth.CompareTo(b.Depth);
@@ -251,6 +276,12 @@ public sealed class PhysicsWorld : IDisposable
         _state.MaxRecoveryVelocity = settings.MaxRecoveryVelocity;
         _state.ContactHz = settings.ContactHz;
         simulation.Solver.SubstepCount = settings.Substeps;
+        foreach (var body in _bodies.Values)
+        {
+            if (body.Out) continue;
+            if (body.IsStatic && !body.Kinematic) StepState.SetFriction(ref _state.StaticFriction, body.Static.Value, body.Friction);
+            else StepState.SetFriction(ref _state.BodyFriction, body.Body.Value, body.Friction);
+        }
         if (settings.SleepThreshold != _appliedSleepThreshold || _gravity != _appliedGravity)
         {
             // A body asleep under the old gravity would otherwise hang in the air under the new one.

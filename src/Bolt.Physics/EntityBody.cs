@@ -31,13 +31,17 @@ public enum BodyShape
 /// Its size follows the entity's world scale: the shape is rebuilt at the next update after the scale changes.</summary>
 public sealed class EntityBody
 {
-    internal EntityBody(Entity entity, float mass, BodyShape requested, Vector3 centre)
+    internal EntityBody(PhysicsWorld owner, Entity entity, float mass, BodyShape requested, Vector3 centre)
     {
+        _owner = owner;
         Entity = entity;
         Mass = mass;
         Requested = requested;
         Centre = centre;
     }
+
+    readonly PhysicsWorld _owner;
+    float _friction = 0.5f;
 
     /// <summary>The entity the body moves.</summary>
     public Entity Entity { get; }
@@ -94,4 +98,141 @@ public sealed class EntityBody
 
     /// <summary>The entity's number of ancestors at the last write-back, which goes parents first.</summary>
     internal int Depth { get; set; }
+
+    /// <summary>The force and the torque about the centre of mass that <see cref="Force"/> has collected for the next
+    /// update.</summary>
+    internal Vector3 PendingForce { get; set; }
+
+    /// <inheritdoc cref="PendingForce"/>
+    internal Vector3 PendingTorque { get; set; }
+
+    /// <summary>How much the surface grips: 0 slides freely, 1 grips firmly (more is allowed). Where two bodies
+    /// touch, the friction used is the geometric mean of the two. Default 0.5; also set on a static body.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Negative or not finite.</exception>
+    public float Friction
+    {
+        get => _friction;
+        set
+        {
+            if (!float.IsFinite(value) || value < 0)
+                throw new ArgumentOutOfRangeException(nameof(value), "Friction must be finite and 0 or more.");
+            _friction = value;
+        }
+    }
+
+    /// <summary>The linear velocity of the centre of mass, in units per second. Setting it wakes the body. Zero for a
+    /// static body and for one out of the simulation (hidden or without size), where setting it does nothing lasting:
+    /// a body shown again starts at rest.</summary>
+    /// <exception cref="InvalidOperationException">Set on a static body.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Set to a value that is not finite.</exception>
+    public Vector3 Velocity
+    {
+        get => _owner.Reference(this) is { } body ? body.Velocity.Linear : Vector3.Zero;
+        set
+        {
+            RequireDynamic("a static body cannot be given velocity");
+            RequireFinite(value);
+            if (_owner.Reference(this) is not { } body) return;
+            body.Awake = true;
+            body.Velocity.Linear = value;
+        }
+    }
+
+    /// <summary>The angular velocity as (pitch, yaw, roll) in degrees per second: the entity turns as
+    /// <c>TurnEntity</c> with these values (times the time) would turn it, about the world's axes. Setting it wakes
+    /// the body. Zero for a static body and one out of the simulation. Rules as for <see cref="Velocity"/>.</summary>
+    /// <exception cref="InvalidOperationException">Set on a static body.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Set to a value that is not finite.</exception>
+    public Vector3 Spin
+    {
+        get => _owner.Reference(this) is { } body ? FromAngular(body.Velocity.Angular) : Vector3.Zero;
+        set
+        {
+            RequireDynamic("a static body cannot be given velocity");
+            RequireFinite(value);
+            if (_owner.Reference(this) is not { } body) return;
+            body.Awake = true;
+            body.Velocity.Angular = ToAngular(value);
+        }
+    }
+
+    /// <summary>Whether the body has fallen asleep: it rests and costs no step time until something touches it or the
+    /// program moves, pushes or wakes it. False for a static body and for one out of the simulation.</summary>
+    public bool Asleep => _owner.IsAsleep(this);
+
+    /// <summary>Wakes the body (and what it rests on or against). Does nothing for a static body or one out of the
+    /// simulation.</summary>
+    public void Wake()
+    {
+        if (!IsStatic && _owner.Reference(this) is { } body) body.Awake = true;
+    }
+
+    /// <summary>Changes the velocity at once by <paramref name="impulse"/> divided by the mass, and wakes the body.
+    /// With <paramref name="worldPoint"/> (a world position) the impulse acts there, off the centre of mass, and so
+    /// also turns the body; without it, it acts at the centre of mass.</summary>
+    /// <exception cref="InvalidOperationException">The body is static.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A component is not finite.</exception>
+    public void Push(Vector3 impulse, Vector3? worldPoint = null)
+    {
+        RequireDynamic("a static body cannot be pushed");
+        RequireFinite(impulse);
+        if (worldPoint is { } given) RequireFinite(given);
+        if (_owner.Reference(this) is not { } body) return;
+        body.Awake = true;
+        body.ApplyImpulse(impulse, LeverArm(worldPoint, body));
+    }
+
+    /// <summary>A force that acts during the next update only: it gives the impulse force x (elapsed / Rate) over the
+    /// update's steps, whatever the update's elapsed time. Calls before the same update add up; the sum is dropped
+    /// after the update, whether or not it stepped. With <paramref name="worldPoint"/> it acts there, off the centre
+    /// of mass, and so also turns the body. Wakes the body.</summary>
+    /// <exception cref="InvalidOperationException">The body is static.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A component is not finite.</exception>
+    public void Force(Vector3 force, Vector3? worldPoint = null)
+    {
+        RequireDynamic("a static body cannot be pushed");
+        RequireFinite(force);
+        if (worldPoint is { } given) RequireFinite(given);
+        if (_owner.Reference(this) is not { } body) return;
+        body.Awake = true;
+        PendingForce += force;
+        PendingTorque += Vector3.Cross(LeverArm(worldPoint, body), force);
+    }
+
+    /// <summary>Changes the spin at once by an angular impulse: its components turn the body the way the matching
+    /// components of <see cref="Spin"/> do (pitch, yaw, roll), the spin changing by the impulse divided by the
+    /// body's inertia. Wakes the body.</summary>
+    /// <exception cref="InvalidOperationException">The body is static.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A component is not finite.</exception>
+    public void Twist(Vector3 impulse)
+    {
+        RequireDynamic("a static body cannot be pushed");
+        RequireFinite(impulse);
+        if (_owner.Reference(this) is not { } body) return;
+        body.Awake = true;
+        body.ApplyAngularImpulse(new Vector3(impulse.X, -impulse.Y, impulse.Z));
+    }
+
+    /// <summary>The lever arm of a world point from the centre of mass (zero when there is none).</summary>
+    static Vector3 LeverArm(Vector3? worldPoint, BepuPhysics.BodyReference body) =>
+        worldPoint is { } p ? p - body.Pose.Position : Vector3.Zero;
+
+    /// <summary>The world angular velocity (radians per second) for a (pitch, yaw, roll) spin in degrees per second.
+    /// Bolt's rotations are the conjugates of <see cref="System.Numerics.Quaternion"/>'s, so yaw turns about -Y;
+    /// pitch and roll about +X and +Z.</summary>
+    internal static Vector3 ToAngular(Vector3 spin) => new Vector3(spin.X, -spin.Y, spin.Z) * (MathF.PI / 180);
+
+    /// <summary>The (pitch, yaw, roll) spin in degrees per second of a world angular velocity.</summary>
+    internal static Vector3 FromAngular(Vector3 angular) => new Vector3(angular.X, -angular.Y, angular.Z) * (180 / MathF.PI);
+
+    void RequireDynamic(string message)
+    {
+        if (IsStatic) throw new InvalidOperationException(message);
+    }
+
+    static void RequireFinite(Vector3 v, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(v))] string? name = null)
+    {
+        if (!float.IsFinite(v.X) || !float.IsFinite(v.Y) || !float.IsFinite(v.Z))
+            throw new ArgumentOutOfRangeException(name, "Every component must be finite.");
+    }
 }

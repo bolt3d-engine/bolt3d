@@ -24,8 +24,24 @@ internal sealed class StepState
     /// <summary>Contact spring frequency (<see cref="PhysicsSettings.ContactHz"/>).</summary>
     internal float ContactHz = 30;
 
-    /// <summary>The friction of one side of a contact: 0.5 for every collidable.</summary>
-    internal static float FrictionOf(CollidableReference collidable) => 0.5f;
+    /// <summary>The friction of every Bepu body, by handle value, and of every Bepu static; <see cref="PhysicsWorld"/>
+    /// fills them from <see cref="EntityBody.Friction"/> before each step.</summary>
+    internal float[] BodyFriction = [], StaticFriction = [];
+
+    /// <summary>The friction of one side of a contact.</summary>
+    internal float FrictionOf(CollidableReference collidable)
+    {
+        var table = collidable.Mobility == CollidableMobility.Static ? StaticFriction : BodyFriction;
+        var index = collidable.RawHandleValue;
+        return (uint)index < (uint)table.Length ? table[index] : 0.5f;
+    }
+
+    /// <summary>Sets the friction of the body or static with handle value <paramref name="handle"/>.</summary>
+    internal static void SetFriction(ref float[] table, int handle, float friction)
+    {
+        if (handle >= table.Length) Array.Resize(ref table, Math.Max(handle + 1, table.Length * 2));
+        table[handle] = friction;
+    }
 }
 
 /// <summary>Contact material for every pair: friction sqrt(a x b) of the two sides' friction, the contact spring and
@@ -46,7 +62,7 @@ internal struct NarrowPhaseCallbacks(StepState state) : INarrowPhaseCallbacks
     public readonly bool ConfigureContactManifold<TManifold>(int workerIndex, CollidablePair pair, ref TManifold manifold,
         out PairMaterialProperties pairMaterial) where TManifold : unmanaged, IContactManifold<TManifold>
     {
-        pairMaterial.FrictionCoefficient = MathF.Sqrt(StepState.FrictionOf(pair.A) * StepState.FrictionOf(pair.B));
+        pairMaterial.FrictionCoefficient = MathF.Sqrt(_state.FrictionOf(pair.A) * _state.FrictionOf(pair.B));
         pairMaterial.MaximumRecoveryVelocity = _state.MaxRecoveryVelocity;
         pairMaterial.SpringSettings = new SpringSettings(_state.ContactHz, 1);
         return true;
