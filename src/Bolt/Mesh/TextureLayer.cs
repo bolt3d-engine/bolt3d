@@ -235,11 +235,12 @@ public sealed class TextureLayer
 
     /// <summary>
     /// Makes the layer's strength follow the viewing angle (null, the default: off, the layer at full strength). The
-    /// layer's contribution is scaled by <c>Facing + (1 - Facing) * pow(1 - max(dot(N, V), 0), Power)</c>, N being the
+    /// layer's contribution is scaled by <c>Facing + (1 - Facing) * pow(1 - abs(dot(N, V)), Power)</c>, N being the
     /// normal the pixel is lit with (after any normal map) and V the unit direction from the pixel to the camera:
     /// <c>Facing</c> seen face-on, rising to 1 towards grazing angles, faster the larger <c>Power</c> (5 is the usual
-    /// approximation of real water and glass). Where N faces away from the camera (the back of a two-sided surface) or
-    /// is zero the factor is 1. For reflections: a screen-placed reflection picture or a <see cref="Cube"/> layer.
+    /// approximation of real water and glass). The back of a two-sided surface (N facing away from the camera, as water
+    /// seen from below) follows the viewing angle as its front does; where N is zero the factor is 1. For reflections:
+    /// a screen-placed reflection picture or a <see cref="Cube"/> layer.
     /// </summary>
     /// <remarks>
     /// Scaling the contribution means mixing between the colour and alpha without the layer and with it: with a factor

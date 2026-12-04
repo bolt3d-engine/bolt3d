@@ -206,4 +206,78 @@ public sealed class DistortionSmokeTests(GpuFixture fixture)
         Assert.Contains(Quarters[3], plain);
         Assert.Equal(plain, Render(FullBright(byUv, Distortion(right, 0.25f))));
     });
+
+    /// <summary>A 2 x 1 distortion texture, repeating, nearest: <paramref name="left"/> in its left half and
+    /// <paramref name="right"/> in its right half (blue 128).</summary>
+    private static Texture Halves(Color left, Color right)
+    {
+        var t = Texture.Create(2, 1, [left, right]);
+        t.Wrap = TextureWrap.Repeat;
+        t.Filter = TextureFilter.Nearest;
+        return t;
+    }
+
+    /// <summary>Where the quarters' horizontal edge shows in column <paramref name="x"/>: the first row showing a lower
+    /// quarter's colour, the left or right one by where column <paramref name="lookedUpX"/> of the picture lies.</summary>
+    private static int EdgeRow(Color[] pixels, int x, float lookedUpX) => FirstRow(pixels, x, Quarters[lookedUpX < Width / 2f ? 2 : 3]);
+
+    [Fact]
+    public void A_distortion_layer_placed_by_the_world_from_above_shifts_only_where_its_distorting_half_lies_and_its_offset_moves_that() => Gpu(() =>
+    {
+        // The water of the demo: a distortion layer placed by WorldTop and scrolled by its offset. Its texture is half
+        // "down" (0, +0.496) and half neutral; with scale 4 its U is world X / 4 - offset, so the distorting half covers
+        // world X 0..2 (+ offset * 4), the neutral one -2..0: one boundary in the view, at world X = offset * 4.
+        using var picture = Texture.Create(Width, Height, Picture());
+        using var distortion = Halves(new Color(128, 191, 128), new Color(128, 128, 128));
+        const float Strength = 0.2f, ScaleX = 4;
+        int shifted = ExpectedEdge(Decode(191) * Strength, Height), still = Height / 2;
+        Assert.Equal(24, shifted);
+        // The square is at z 2 seen with zoom 1.6: world X maps to pixel column 40 + X * 1.6 / 2 * 40 = 40 + 32 X.
+        static float Column(float worldX) => Width / 2f + worldX * 1.6f / 2 * (Width / 2f);
+
+        int previousBoundary = -1;
+        foreach (float offset in new[] { 0f, 0.125f, -0.0625f })
+        {
+            var layer = new TextureLayer
+            {
+                Texture = distortion, Role = TextureRole.Distortion, Distortion = Strength,
+                CoordSource = TextureCoordSource.WorldTop, Scale = new Vector2(ScaleX, 1), Offset = new Vector2(offset, 0),
+            };
+            var moved = Render(FullBright(OnScreen(picture), layer));
+            float boundaryX = offset * ScaleX;   // U = 0 where world X / 4 - offset = 0
+            int boundary = (int)MathF.Ceiling(Column(boundaryX) - 0.5f);   // the first column whose centre is past it
+            Assert.True(MathF.Abs(Column(boundaryX) - 0.5f - MathF.Round(Column(boundaryX) - 0.5f)) > 0.1f);
+            for (int x = 0; x < Width - 1; x++)   // the picture's last column is all LastColumn
+                Assert.True(EdgeRow(moved, x, x + 0.5f) == (x >= boundary ? shifted : still),
+                    $"Offset {offset}: column {x} has its edge at row {EdgeRow(moved, x, x + 0.5f)}; the distorting half starts at column {boundary}.");
+            if (previousBoundary < 0) Assert.Equal(40, boundary);
+            previousBoundary = boundary;
+        }
+        // The boundary moved by the offset times the scale in world units: 0.5 (16 columns) for 0.125, -0.25 for -0.0625.
+        Assert.Equal(56, (int)MathF.Ceiling(Column(0.125f * ScaleX) - 0.5f));
+        Assert.Equal(32, previousBoundary);
+    });
+
+    [Fact]
+    public void A_distortion_layer_placed_by_the_screen_is_read_at_the_undistorted_screen_position() => Gpu(() =>
+    {
+        // A uniform layer moves the picture right by 0.124 of the width (9.92 columns). A second distortion layer,
+        // placed by the screen, is neutral on the left half of the target and "down" on the right: it is read where the
+        // pixel is, not where the first layer moves the lookup to, so its boundary stays at column 40 (read at the moved
+        // position it would start at column 31).
+        using var picture = Texture.Create(Width, Height, Picture());
+        using var right = Uniform(191, 128);
+        using var downOnTheRight = Halves(new Color(128, 128, 128), new Color(128, 191, 128));
+        const float Across = 0.25f, Down = 0.2f;
+        var screenPlaced = new TextureLayer { Texture = downOnTheRight, Role = TextureRole.Distortion, Distortion = Down, CoordSource = TextureCoordSource.Screen };
+        var moved = Render(FullBright(OnScreen(picture), Distortion(right, Across), screenPlaced));
+        float across = Decode(191) * Across * Width;
+        int shifted = ExpectedEdge(Decode(191) * Down, Height), still = Height / 2;
+        for (int x = 0; x < 69; x++)   // from column 69 on the lookup reaches the picture's last column (LastColumn)
+            Assert.True(EdgeRow(moved, x, x + 0.5f + across) == (x >= Width / 2 ? shifted : still),
+                $"Column {x} has its edge at row {EdgeRow(moved, x, x + 0.5f + across)}.");
+        // And alone it splits at the same column.
+        var alone = Render(FullBright(OnScreen(picture), screenPlaced));
+        for (int x = 0; x < Width - 1; x++) Assert.Equal(x >= Width / 2 ? shifted : still, EdgeRow(alone, x, x + 0.5f));
+    });
 }

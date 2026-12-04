@@ -4,10 +4,11 @@ namespace Bolt.SmokeTests;
 
 /// <summary>
 /// Fresnel on the GPU (<see cref="TextureLayer.Fresnel"/>): a white layer over a full-bright black sphere, mixed in by
-/// <c>facing + (1 - facing) * pow(1 - max(dot(N, V), 0), power)</c>, so each pixel's grey is that factor. The test
+/// <c>facing + (1 - facing) * pow(1 - abs(dot(N, V)), power)</c>, so each pixel's grey is that factor. The test
 /// works the factor out itself for the ideal sphere under each pixel (N from the sphere's centre, V towards the camera)
 /// and compares, with the face-on point, 60 degrees and a grazing 80 degrees checked by name; for a 2D layer and a
-/// cube layer. A normal map bends the N fresnel uses. Fresnel off, or with a factor of exactly 1, gives exactly the
+/// cube layer. A normal map bends the N fresnel uses; the back of a two-sided surface follows the viewing angle as its
+/// front does. Fresnel off, or with a factor of exactly 1, gives exactly the
 /// pixels of a draw without it. Opens a window on screen (the shared one of the "Gpu" collection).
 /// </summary>
 [Collection("Gpu")]
@@ -48,7 +49,7 @@ public sealed class FresnelSmokeTests(GpuFixture fixture)
     }
 
     private static float Factor(float facing, float power, float cosine) =>
-        facing + (1 - facing) * MathF.Pow(1 - MathF.Max(cosine, 0), power);
+        facing + (1 - facing) * MathF.Pow(1 - MathF.Abs(cosine), power);
 
     private static Material BlackWith(TextureLayer layer)
     {
@@ -142,6 +143,40 @@ public sealed class FresnelSmokeTests(GpuFixture fixture)
             Assert.True(pixels[y * Size + x].R - plain[y * Size + x].R > 25,
                 $"The normal map should raise the factor at ({x},{y}): {plain[y * Size + x]} without, {pixels[y * Size + x]} with it.");
         }
+    });
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(0.6f)]
+    public void The_back_of_a_two_sided_surface_follows_the_viewing_angle_as_its_front_does(float turn) => Gpu(() =>
+    {
+        // A two-sided square facing the camera (normal -Z), turned by `turn` about Y; then the same square turned half a
+        // circle more, so the camera sees its back (its normal points away) at the same angles.
+        Vertex3D V(float x, float y) => new()
+            { Position = new Vector3(x, y, 0), Normal = new Vector3(0, 0, -1), Color = Color.White, TexCoord0 = new Vector2(x / 2 + 0.5f, 0.5f - y / 2) };
+        using var square = Mesh.Create([V(-1, 1), V(1, 1), V(1, -1), V(-1, -1)], QuadIndices);
+        using var white = Texture.Create(2, 2, Enumerable.Repeat(Color.White, 4).ToArray());
+        const float Facing = 0.1f, Power = 2;
+        var material = BlackWith(new TextureLayer { Texture = white, Blend = LayerBlend.Alpha, Fresnel = (Facing, Power) });
+        material.Effects |= MaterialEffects.TwoSided;
+        var move = Matrix4x4.CreateTranslation(0, 0, 3);
+        var front = Render(square, material, Matrix4x4.CreateRotationY(turn) * move);
+        var back = Render(square, material, Matrix4x4.CreateRotationY(turn + MathF.PI) * move);
+
+        var normal = Vector3.TransformNormal(new Vector3(0, 0, -1), Matrix4x4.CreateRotationY(turn));
+        int compared = 0;
+        for (int y = 4; y < Size; y += 8)
+            for (int x = 4; x < Size; x += 8)
+            {
+                if (front[y * Size + x] == Background) continue;
+                compared++;
+                var d = Ray(x, y);
+                float cosine = Vector3.Dot(normal, -d);   // the front's normal; the back's is its opposite
+                byte grey = (byte)MathF.Round(Factor(Facing, Power, cosine) * 255);
+                Assert.True(Math.Abs(front[y * Size + x].R - grey) <= 3, $"Front: expected {grey} but read {front[y * Size + x]} at ({x},{y}).");
+                Assert.True(Math.Abs(back[y * Size + x].R - grey) <= 3, $"Back: expected {grey} but read {back[y * Size + x]} at ({x},{y}).");
+            }
+        Assert.True(compared > 50, $"Only {compared} pixels compared.");
     });
 
     [Fact]

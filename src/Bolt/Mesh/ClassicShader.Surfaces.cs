@@ -131,13 +131,14 @@ internal sealed partial class ClassicShader
             return uv;
         }
 
-        // The fresnel factor of a layer: facing + (1 - facing) * pow(1 - max(dot(N, V), 0), power), N the normal the
-        // pixel is lit with (surfaceNormal, after any normal map), V the unit direction to the camera. N away from the
-        // camera, or zero, gives a cosine of 0 (factor 1); power 0 gives 1 (pow(0, 0) is undefined in GLSL).
+        // The fresnel factor of a layer: facing + (1 - facing) * pow(1 - abs(dot(N, V)), power), N the normal the
+        // pixel is lit with (surfaceNormal, after any normal map), V the unit direction to the camera. abs: the back
+        // of a two-sided surface (N away from the camera) follows the viewing angle as its front does. N zero gives a
+        // cosine of 0 (factor 1); power 0 gives 1 (pow(0, 0) is undefined in GLSL).
         float surfacesFresnelFactor(float facing, float power) {
             if (power <= 0.0) return 1.0;
             vec3 v = uCameraPos - vWorldPosition;
-            float c = dot(v, v) > 0.0 ? max(dot(surfaceNormal, normalize(v)), 0.0) : 0.0;
+            float c = dot(v, v) > 0.0 ? min(abs(dot(surfaceNormal, normalize(v))), 1.0) : 0.0;
             float g = clamp(1.0 - c, 0.0, 1.0);
             return facing + (1.0 - facing) * (g > 0.0 ? pow(g, power) : 0.0);
         }
