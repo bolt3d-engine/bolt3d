@@ -170,6 +170,31 @@ public class ShadowMathsTests
         }
     }
 
+    [Theory]
+    [InlineData(2f, 2f, 2f)]
+    [InlineData(1f, 3f, 0.5f)]
+    [InlineData(0.25f, 0.25f, 4f)]
+    public void DirectionalMatrix_holds_every_corner_of_the_slice_of_a_scaled_camera(float sx, float sy, float sz)
+    {
+        // a camera under a scaled parent (or scaled itself): its slices are that much larger in the world
+        var world = Matrix4x4.CreateScale(sx, sy, sz) * CameraWorld(new Vector3(12.3f, 4.5f, -7.8f), 200, 60);
+        var ends = ShadowMaths.CascadeSplits(1, 100, 3);
+        var near = 1f;
+        foreach (var end in ends)
+        {
+            var slice = Slice(world, near, end);
+            var centre = slice.Corners.Aggregate(Vector3.Zero, (a, c) => a + c) / 8;
+            Assert.True(slice.Radius >= slice.Corners.Max(c => Vector3.Distance(c, centre)) - 1e-3f, "the radius reaches every world corner");
+            foreach (var dir in new[] { new Vector3(0.3f, -1, 0.2f), -Vector3.UnitY, Vector3.UnitX })
+            {
+                var m = Directional(dir, slice, 1024);
+                Assert.NotNull(m);
+                foreach (var corner in slice.Corners) Assert.True(InsideClipBox(corner, m.Value), $"corner {corner} outside");
+            }
+            near = end;
+        }
+    }
+
     [Fact]
     public void DirectionalMatrix_depth_runs_from_minus1_nearest_the_light_to_plus1()
     {

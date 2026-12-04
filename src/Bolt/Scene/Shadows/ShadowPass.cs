@@ -13,7 +13,7 @@ namespace Bolt.Scene.Shadows;
 /// <see cref="World.MaxLights"/> visible ones) whose <see cref="LightEntity.Shadows"/> is on. They are served in
 /// this order: directional lights first (they have no position), then spot and point lights by their distance from the
 /// camera, nearest first. A light whose maps do not all fit in the atlas gets none, lights without shadow and raises
-/// <see cref="World.Warning"/> once (one key per light). A light whose maps cannot be made (a range or direction that is
+/// <see cref="World.Warning"/> (once per world, whichever light it was). A light whose maps cannot be made (a range or direction that is
 /// not usable, a camera without a usable view) lights without shadow, silently.</para>
 /// <para><b>What is drawn.</b> The camera pass's caster items (<see cref="CameraPass.Casters"/>), each into every map
 /// whose volume its world box may reach, through the same draw as the camera pass
@@ -35,6 +35,10 @@ internal sealed class ShadowPass
     /// and a few depth steps, against shadow acne on lit surfaces.</summary>
     internal static readonly PolygonOffset CasterOffset = new(Factor: 1.5f, Units: 4f);
 
+    /// <summary>The key of the <see cref="World.Warning"/> raised (once per world) when a light's maps did not fit in
+    /// the atlas.</summary>
+    internal const string AtlasFullKey = "ShadowAtlasFull";
+
     readonly World _world;
     readonly WorldRenderer _renderer;
     readonly ShadowSet _set = new();
@@ -46,7 +50,6 @@ internal sealed class ShadowPass
     readonly Vector3[] _slice = new Vector3[8];
     readonly float[] _splits = new float[ShadowMaths.CascadeCount];
     readonly Matrix4x4[] _faces = new Matrix4x4[6];
-    readonly HashSet<long> _warned = [];   // lights (by creation index) that were told they got no tile
     RenderTarget? _atlasTarget;
     ShadowAtlas? _atlas;
 
@@ -109,10 +112,9 @@ internal sealed class ShadowPass
                 var (index, entity, light, _) = _lights[i];
                 if (_firstTile[i] < 0)
                 {
-                    if (!_warned.Add(entity.CreationIndex)) continue;   // the world says it once; no key built per frame
-                    _world.Warn($"ShadowAtlasFull:{entity.CreationIndex}",
-                        $"A {entity.Kind.ToString().ToLowerInvariant()} light's shadow maps did not fit in the shadow " +
-                        "atlas, so it lights without shadows. Use fewer shadow-casting lights or smaller shadow sizes.");
+                    // one key for the world, not one per light: keys must not grow with the lights a program makes
+                    _world.Warn(AtlasFullKey, "A light's shadow maps did not fit in the shadow atlas, so it lights " +
+                        "without shadows. Use fewer shadow-casting lights or smaller shadow sizes.");
                     continue;
                 }
                 var first = _firstTile[i];
@@ -202,6 +204,7 @@ internal sealed class ShadowPass
             for (var i = 0; i < casters.Count; i++)   // indexed: no enumerator allocated per cascade
             {
                 var c = casters[i];
+                if (!IsFinite(c.Min) || !IsFinite(c.Max)) continue;   // it would make the whole bound unusable
                 if (!MayReach(c, fitted, ignoreNear: true)) continue;
                 min = Vector3.Min(min, c.Min);
                 max = Vector3.Max(max, c.Max);
@@ -250,6 +253,8 @@ internal sealed class ShadowPass
             && !AllOutside(p, static v => v.Y < -v.W) && !AllOutside(p, static v => v.Y > v.W)
             && !AllOutside(p, static v => v.Z > v.W) && (ignoreNear || !AllOutside(p, static v => v.Z < -v.W));
     }
+
+    static bool IsFinite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
 
     static bool AllOutside(ReadOnlySpan<Vector4> points, Func<Vector4, bool> outside)
     {

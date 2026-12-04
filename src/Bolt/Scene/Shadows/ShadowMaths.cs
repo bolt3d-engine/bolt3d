@@ -98,8 +98,11 @@ public static class ShadowMaths
     /// at depth d a perspective view is <c>2 d / zoom</c> wide, an orthographic one <c>2 cameraNear / zoom</c> wide
     /// whatever the depth, and as high as the viewport's aspect makes it. Corners 0-3 are at <paramref name="near"/>,
     /// 4-7 at <paramref name="far"/>. <paramref name="radius"/> is the distance from the corners' average to the
-    /// farthest corner, measured in the camera's own space, so it depends only on the slice's shape and not on where the
-    /// camera is or how it is turned (far from the origin, world-space corners carry float noise).
+    /// farthest corner, measured through the camera matrix's rotation and scale but not its translation: it holds the
+    /// world corners of a scaled camera (one under a scaled parent, say) and does not depend on where the camera is
+    /// (far from the origin, world-space corners carry float noise); how the camera is turned changes it only by
+    /// rounding noise, which <see cref="DirectionalMatrix(Vector3, ReadOnlySpan{Vector3}, float, int, Vector3, Vector3)"/>
+    /// rounds away.
     /// False (and the corners and radius unspecified) when there is no such slice: <see cref="CameraProjection.None"/>,
     /// a zoom or viewport side that is not a finite number above 0, an orthographic camera whose
     /// <paramref name="cameraNear"/> is not, depths that are not finite with 0 &lt; near &lt; far, or a camera matrix
@@ -144,7 +147,9 @@ public static class ShadowMaths
             corners[k] = c;
         }
         var centre = sum / 8;
-        foreach (var v in view) radius = MathF.Max(radius, Vector3.Distance(v, centre));
+        // in the camera's linear space, without its translation: exact for a scaled camera (uniformly or not), and
+        // free of the float noise world-space corners carry far from the origin
+        foreach (var v in view) radius = MathF.Max(radius, Vector3.TransformNormal(v - centre, cameraWorld).Length());
         return Positive(radius);
     }
 
@@ -159,8 +164,8 @@ public static class ShadowMaths
     /// the camera's view (<see cref="FrustumSlice"/>, which gives the corners and <paramref name="radius"/>), the usual
     /// stable cascade:
     /// <list type="bullet">
-    /// <item>The square covers the slice's bounding sphere (centred on the corners' average, the radius measured in view
-    /// space and rounded up to 1/16), so its size depends only on the slice's shape: turning or moving the camera does
+    /// <item>The square covers the slice's bounding sphere (centred on the corners' average, the radius as
+    /// <see cref="FrustumSlice"/> measures it, rounded up to 1/16), so its size depends only on the slice's shape: turning or moving the camera does
     /// not change it.</item>
     /// <item>The square's centre is snapped to whole texels of a <paramref name="mapSize"/> map in the light's space, so
     /// moving the camera moves the map by whole texels and shadow edges do not swim.</item>

@@ -267,6 +267,120 @@ public class ShadowPassTests
         w.Dispose();
     }
 
+    [Fact]
+    public void A_caster_with_a_box_that_is_not_finite_does_not_cost_the_others_their_reach()
+    {
+        using var scope = new DeviceScope(out var fake);
+        var (w, _, light) = Scene(cubes: 0);
+        light.ShadowDistance = 30;              // small cascades: only the caster box makes them reach up to the tower
+        var floor = w.CreateCube();
+        floor.SetScale(20, 0.1f, 20);
+        w.CreateCube().SetPosition(0, 80, 0);   // above the view, between the light and it
+        bool TowerIsInAMap()
+        {
+            Render(fake, w);
+            return Assert.Single(Pass(w).Set.Lights).Tiles.ToArray().Any(t =>
+            {
+                var c = Vector4.Transform(new Vector4(0, 80, 0, 1), t.WorldToClip);
+                return MathF.Abs(c.X) <= c.W && MathF.Abs(c.Y) <= c.W && MathF.Abs(c.Z) <= c.W;
+            });
+        }
+        Assert.True(TowerIsInAMap());
+        var lost = w.CreateCube();
+        lost.SetScale(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+        var box = Assert.Single(w.BuildRenderList(1, Size, Size).Cameras[0].Casters!, c => c.Item.Entity == lost);
+        Assert.False(float.IsFinite(box.Min.X) && float.IsFinite(box.Max.X), $"{box.Min}..{box.Max}");
+        Assert.True(TowerIsInAMap(), "a caster without a finite box is left out of the bound, the others keep it");
+        w.Dispose();
+    }
+
+    [Fact]
+    public void A_terrain_and_an_md2_model_cast()
+    {
+        using var scope = new DeviceScope(out var fake);
+        var (w, _, _) = Scene(cubes: 0);
+        Render(fake, w);
+        Assert.Empty(DepthDraws(fake));
+
+        var terrain = w.CreateTerrain(16);
+        for (var z = 0; z <= 16; z++)
+            for (var x = 0; x <= 16; x++)
+                terrain.SetHeight(x, z, (x + z) % 3 / 3f);
+        terrain.SetPosition(-8, 0, -8);
+        var onlyTerrain = w.BuildRenderList(1, Size, Size).Cameras[0].Casters!;
+        Assert.NotEmpty(onlyTerrain);
+        Assert.All(onlyTerrain, c =>
+        {
+            Assert.Same(terrain, c.Item.Entity);
+            Assert.True(c.Min.X >= -8.01f && c.Max.X <= 8.01f && c.Min.Y >= -0.01f && c.Max.Y <= 1.01f, $"box {c.Min}..{c.Max}");
+        });
+        Render(fake, w);
+        var terrainDraws = DepthDraws(fake).Count;
+        Assert.True(terrainDraws > 0);
+        terrain.CastsShadows = false;
+        Render(fake, w);
+        Assert.Empty(DepthDraws(fake));
+        terrain.CastsShadows = true;
+
+        var dir = Directory.CreateTempSubdirectory("bolt-shadow-md2-").FullName;
+        try
+        {
+            var path = Path.Combine(dir, "t.md2");
+            File.WriteAllBytes(path, new Bolt.Tests.Scene.Loading.Md2Builder().Build());
+            var md2 = w.LoadMd2(path)!;
+            md2.SetPosition(0, 3, 0);
+            Assert.Contains(w.BuildRenderList(1, Size, Size).Cameras[0].Casters!, c => c.Item.Entity == md2);
+            Render(fake, w);
+            Assert.True(DepthDraws(fake).Count > terrainDraws, "the MD2 model is drawn into the maps too");
+        }
+        finally
+        {
+            w.Dispose();
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Every_pass_clears_the_whole_atlas_and_leaves_the_frames_target_viewport_and_scissor_as_they_were()
+    {
+        using var scope = new DeviceScope(out var fake);
+        var (w, cam, _) = Scene();
+        Render(fake, w);                      // makes the renderer, its scene lights and the pass
+        var list = w.BuildRenderList(1, Size, Size);
+        var pass = list.Cameras[0];
+        Assert.True(Matrix4x4.Invert(pass.Transform, out var view));
+        var camera = new Camera { View = view, Zoom = cam.Zoom, Near = cam.Near, Far = cam.Far, Viewport = cam.Viewport };
+        fake.Calls.Clear();
+        fake.DrawCalls.Clear();
+        using var tf = new TestFrame(fake, Size, Size);
+        var (viewport, scissor) = (new Rect(3, 4, 20, 30), new Rect(1, 2, 10, 12));
+        tf.Frame.Viewport = viewport;
+        tf.Frame.Scissor = scissor;
+        for (var round = 0; round < 2; round++)
+        {
+            Assert.NotNull(Pass(w).Render(tf.Frame, pass, w.Renderer!.Scene.Lights, list.Lights, camera, pass.Transform));
+            Assert.Null(tf.Frame.Target);
+            Assert.Equal(viewport, tf.Frame.Viewport);
+            Assert.Equal(scissor, tf.Frame.Scissor);
+        }
+        // per pass: the atlas made the target, its whole depth cleared before the first draw into it
+        var calls = fake.Calls;
+        var passes = 0;
+        for (var i = 0; i < calls.Count; i++)
+        {
+            if (!calls[i].EndsWith(" 4096x4096", StringComparison.Ordinal) || !calls[i].StartsWith("SetTarget ", StringComparison.Ordinal)) continue;
+            passes++;
+            var clear = calls.IndexOf("ClearViewport color=none depth=True", i);
+            var draw = calls.FindIndex(i, c => c.StartsWith("Draw ", StringComparison.Ordinal));
+            var viewportSet = calls.FindIndex(i + 1, c => c.StartsWith("SetViewport ", StringComparison.Ordinal));
+            Assert.True(clear > i && clear < draw, "the depth clear comes before the pass's first draw");
+            Assert.True(viewportSet < 0 || viewportSet > clear || calls[viewportSet] == "SetViewport 0,0 4096x4096",
+                "the clear covers the whole atlas, not a tile");
+        }
+        Assert.Equal(2, passes);
+        w.Dispose();
+    }
+
     // ---- the set handed to the camera pass ----
 
     [Fact]
@@ -333,8 +447,9 @@ public class ShadowPassTests
         Assert.Equal(LightKind.Directional, lights[0].Kind);
         var list = w.BuildRenderList(1, Size, Size).Lights;
         Assert.Same(near, list[lights[1].LightIndex].Light);   // nearest the camera at (0, 10, -20)
-        Assert.Equal(2, warnings.Count(k => k.StartsWith("ShadowAtlasFull:", StringComparison.Ordinal)));
-        Assert.Equal(2, warnings.Distinct().Count());
+        // two lights got no room, over two renders: one warning for the world, under one key (keys must not grow with
+        // the lights a program creates and frees)
+        Assert.Equal(["ShadowAtlasFull"], warnings);
         w.Dispose();
     }
 
@@ -352,11 +467,13 @@ public class ShadowPassTests
             l.ShadowSize = 100000;            // clamped to 2048
         }
         var warnings = 0;
-        w.Warning += (key, _) => warnings += key.StartsWith("ShadowAtlasFull:", StringComparison.Ordinal) ? 1 : 0;
+        w.Warning += (key, _) => warnings += key == "ShadowAtlasFull" ? 1 : 0;
         Render(fake, w);
         Assert.Equal(32, w.Renderer!.Scene.Lights.Count);            // the first 32 visible lights light the world
         Assert.True(Pass(w).Set.Lights.Count is > 0 and < 32);
-        Assert.Equal(31 - Pass(w).Set.Lights.Count, warnings);       // 31 shadow lights among the 32, the rest warned
+        Assert.Equal(1, warnings);                                   // the lights without room: one warning for the world
+        Render(fake, w);
+        Assert.Equal(1, warnings);
         w.Dispose();
     }
 

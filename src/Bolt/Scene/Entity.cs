@@ -745,7 +745,8 @@ public abstract partial class Entity
 
     /// <summary>The draw items of this entity for the camera <paramref name="collector"/> describes (model.cpp
     /// <c>render</c> and <c>enqueue</c>), called once per camera for an entity whose <see cref="BeginRender"/> was
-    /// true. Each <see cref="RenderCollector.Add"/> joins Blitz3D's opaque or transparent queue by its blend; adding
+    /// true, and once more per camera while shadow casters are collected (<see cref="RenderCollector.CollectingCasters"/>:
+    /// nothing is culled against the camera then, and what is added becomes caster items). Each <see cref="RenderCollector.Add"/> joins Blitz3D's opaque or transparent queue by its blend; adding
     /// nothing draws nothing for that camera. An extension point for entity kinds inside the engine assembly, not
     /// public API.</summary>
     private protected virtual void CollectDrawItems(RenderCollector collector)
