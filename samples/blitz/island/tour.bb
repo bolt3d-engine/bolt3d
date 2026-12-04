@@ -10,22 +10,28 @@
 ;
 ; The tour is a list of keys: a time, where the camera is, what it looks at, its zoom, and how much the depth of
 ; field is on. Between keys the camera moves on a curve that keeps its speed through every key (a cubic through the
-; keys in time), except at keys marked as a rest, where it comes to a stop and starts again gently. The seven stops
+; keys in time), except at keys marked as a rest, where it comes to a stop and starts again gently. What a key
+; looks at is turned into the camera's yaw and pitch at that key (AimKeys), and it is those two angles that are
+; carried from key to key by the same cubic: the camera turns evenly from one key's view to the next, whatever lies
+; between. (Carrying the looked-at point instead whips the camera round whenever that point passes close by it.) The seven stops
 ; are rests, each held for a few seconds: stopTime#(n) is a moment in the middle of stop n's rest.
 ;
 ; The timeline (seconds):
 ;    0 -  3   1 Cave      the hall: pool, gold with the emblem, torches, drops
 ;    3 -  9               to the barrel
 ;    9 - 12   2 Bottle    the hall through the rum bottle, the depth of field on
-;   12 - 25               round the pool's end into the passage (the light changes hands at the bend) and along it
+;   12 - 25               turning round to the passage (4.5 s), through the bend where the light changes hands,
+;                         and along the passage
 ;   25 - 27   3 Exit      the mouth ahead, glow and a too-bright day outside
 ;   27 - 38               out into the day (the eye adapts: glow and brightness ease off), down the brook
 ;   38 - 41   4 Forest    palms, shadows, god rays
 ;   41 - 56               along the brook to the beach and out over the shallows
 ;   56 - 59   5 Shallows  the wreck through the water
-;   59 - 68               down through the surface (fog, tint and wobble fade in) to the sea bed
+;   59 - 68               down through the surface, looking ahead (the water line rises up the picture; fog, tint
+;                         and wobble come in just under it) to the sea bed
 ;   68 - 71   6 Dive      caustics, seaweed, bubbles
-;   71 - 86               up through the surface, out to sea, turning back towards the island
+;   71 - 86               up towards the window of sky and through the surface, then backing out to sea with the
+;                         island in view
 ;   86 - 90   7 Surface   the whole island and its mirror image; the program ends at 90
 ;
 ; Effects are not keyed to the clock but follow the camera, so they are right in free flight too: in the cave a
@@ -39,6 +45,8 @@ Const KEYS=40
 Dim keyTime#(KEYS) : Dim keyRest(KEYS) : Dim keyZoom#(KEYS) : Dim keyFocus#(KEYS)
 Dim keyAt#(KEYS,2)          ; where the camera is: x, y, z
 Dim keyLook#(KEYS,2)        ; what it looks at
+Dim keyYaw#(KEYS) : Dim keyPitch#(KEYS)   ; the camera's angles at the key, the yaw not wrapped (AimKeys)
+Dim keyEven(KEYS)           ; the key's yaw is not its own: it lies evenly, by time, between its neighbours' yaws
 Dim stopTime#(7)
 Global keyCount
 Global tourEnd#
@@ -52,6 +60,12 @@ Function TourKey(t#,x#,y#,z#,lx#,ly#,lz#,zoom#,focus#,rest)
 	keyAt(keyCount,0)=x : keyAt(keyCount,1)=y : keyAt(keyCount,2)=z
 	keyLook(keyCount,0)=lx : keyLook(keyCount,1)=ly : keyLook(keyCount,2)=lz
 	keyCount=keyCount+1
+End Function
+
+; the last key takes only its pitch from what it looks at: its yaw is shared out evenly between the keys before and
+; after (for a long turn spread over several keys)
+Function TourTurnEvenly()
+	keyEven(keyCount-1)=True
 End Function
 
 ; a rest: the last key again, later
@@ -94,10 +108,10 @@ Function MakeTour()
 	TourRest 12 : stopTime(2)=10.5
 
 	; round the end of the pool into the passage and along it
-	TourCaveKey 15,36,7,False
-	TourCaveKey 17,30,7,False
-	TourCaveKey 19.5,24,7,False
-	TourCaveKey 22,18,7,False
+	TourCaveKey 16.5,33,7,False
+	TourCaveKey 18,30,7,False
+	TourCaveKey 20,24,7,False
+	TourCaveKey 22.5,18,7,False
 	; 3 the exit
 	CaveAxis 12 : x=wallX : z=wallZ
 	CaveAxis 1
@@ -119,22 +133,59 @@ Function MakeTour()
 	TourKey 56,boatX-3.6,3.1,boatZ+4.4,boatX+0.2,-1.0,boatZ-0.2,1.15,0,True
 	TourRest 59 : stopTime(5)=57.5
 
-	; down through the surface to the sea bed
+	; down through the surface to the sea bed, looking 16 m ahead and a little down
 	x=diveX+1.5 : z=diveZ-5
-	TourKey 62,(boatX+x)/2,0.9,(boatZ+z)/2+3,diveX-1,-4,diveZ+2,1,0,False
+	dx=x-(boatX+x)/2 : dz=z-((boatZ+z)/2+3)
+	l=Sqr(dx*dx+dz*dz)
+	; (the wreck is looked at from the north-west, the sea bed towards the north: the turn between them, some 150
+	; degrees, is spread over these nine seconds)
+	TourKey 62,(boatX+x)/2,0.9,(boatZ+z)/2+3,(boatX+x)/2+dx/l*16,-3.5,(boatZ+z)/2+3+dz/l*16,1,0,False
+	TourTurnEvenly
 	TourKey 64.5,x+0.5,-1.2,z+2.5,diveX-1,-4,diveZ+4,1,0,False
+	TourTurnEvenly
 	; 6 the dive
 	TourKey 68,x,GroundY(x,z)+1.5,z,diveX-1,GroundY(diveX-1,diveZ+5)+3.2,diveZ+5,1,0,True
 	TourRest 71 : stopTime(6)=69.5
 
-	; up through the surface and out to sea, turning round to the island
-	TourKey 74,x+3,-0.8,z-9,x+30,-2,z-12,1,0,False
-	TourKey 76.5,x+5,2.2,z-22,x+45,2,z+10,1,0,False
+	; up towards the window of sky and through the surface, then backwards out to sea, the island in view
+	TourKey 74,x+3,-0.8,z-9,x+1,5,z+8,1,0,False
+	TourKey 76.5,x+5,2.2,z-22,x-10,6,z+40,1,0,False
 	TourKey 81,62,6.5,-165,25,8,-40,1.25,0,False
 	; 7 the surface
 	TourKey 86,60,6,-215,-5,12,10,1.5,0,True
 	TourRest 90 : stopTime(7)=88
 	tourEnd=90
+	AimKeys
+End Function
+
+; every key's yaw and pitch, from where it is and what it looks at; each yaw is the one nearest to the yaw of the
+; key before (350 after 340 is 350, not -10), so the camera never turns the long way round
+Function AimKeys()
+	Local k,eye=CreatePivot()
+	For k=0 To keyCount-1
+		PositionEntity eye,keyAt(k,0),keyAt(k,1),keyAt(k,2)
+		PositionEntity tourLook,keyLook(k,0),keyLook(k,1),keyLook(k,2)
+		PointEntity eye,tourLook
+		keyPitch(k)=EntityPitch(eye)
+		keyYaw(k)=EntityYaw(eye)
+		If k>0
+			While keyYaw(k)-keyYaw(k-1)>180 : keyYaw(k)=keyYaw(k)-360 : Wend
+			While keyYaw(k)-keyYaw(k-1)<-180 : keyYaw(k)=keyYaw(k)+360 : Wend
+		EndIf
+	Next
+	FreeEntity eye
+	; the keys that share out a turn: evenly by time between the keys of their own before and after
+	Local a,b
+	For k=1 To keyCount-2
+		If keyEven(k)
+			a=k-1
+			b=k+1
+			While keyEven(b) : b=b+1 : Wend
+			While keyYaw(b)-keyYaw(a)>180 : keyYaw(b)=keyYaw(b)-360 : Wend
+			While keyYaw(b)-keyYaw(a)<-180 : keyYaw(b)=keyYaw(b)+360 : Wend
+			keyYaw(k)=keyYaw(a)+(keyYaw(b)-keyYaw(a))*(keyTime(k)-keyTime(a))/(keyTime(b)-keyTime(a))
+		EndIf
+	Next
 End Function
 
 ; the camera effects, attached in the order they work in; TourEffects sets them
@@ -154,10 +205,11 @@ Function MakeEffects(cam,still)
 	AddCameraEffect cam,fxSmooth
 End Function
 
-; a value of key k's: which = 0..2 where the camera is, 3..5 what it looks at, 6 zoom, 7 depth of field
+; a value of key k's: which = 0..2 where the camera is, 3 yaw, 4 pitch, 6 zoom, 7 depth of field
 Function KeyValue#(k,which)
 	If which<3 Then Return keyAt(k,which)
-	If which<6 Then Return keyLook(k,which-3)
+	If which=3 Then Return keyYaw(k)
+	If which=4 Then Return keyPitch(k)
 	If which=6 Then Return keyZoom(k)
 	Return keyFocus(k)
 End Function
@@ -181,8 +233,7 @@ Function TourAt(cam,t#)
 	t=Limit(t,0,tourEnd)
 	While k<keyCount-2 And t>keyTime(k+1) : k=k+1 : Wend
 	PositionEntity cam,Between(k,0,t),Between(k,1,t),Between(k,2,t)
-	PositionEntity tourLook,Between(k,3,t),Between(k,4,t),Between(k,5,t)
-	PointEntity cam,tourLook
+	RotateEntity cam,Between(k,4,t),Between(k,3,t),0
 	SetIslandZoom cam,Between(k,6,t)
 	tourFocus=Limit(Between(k,7,t),0,1)
 End Function
@@ -190,7 +241,7 @@ End Function
 ; every camera effect, from where the camera is (see the top of this file)
 Function TourEffects(focus#)
 	Local cave#=Smooth(0,6,islandInto)        ; 0 outside .. 1 from 6 rings into the passage
-	Local hall#=Smooth(18,INTO_HALL,islandInto) ; 0 in the passage .. 1 in the hall
+	Local hall#=Smooth(18,27,islandInto)      ; 0 in the passage .. 1 in the hall
 	Local wet#=islandWet
 	Local dry#=1-wet
 	Local level#
@@ -220,6 +271,6 @@ Function TourEffects(focus#)
 	EffectEnable fxWobble,wet>0
 	WobbleStrength fxWobble,0.006*wet
 
-	; edge smoothing: for the leaves' cut-out edges, outside
-	EffectEnable fxSmooth,cave<0.5
+	; edge smoothing: always (switching it where anything is in view would show)
+	EffectEnable fxSmooth,True
 End Function

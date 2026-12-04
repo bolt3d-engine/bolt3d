@@ -9,8 +9,10 @@
 ;   bolt run island.bb -- still         the island's clock stands still: no water, flame or plant moves, only the
 ;                                       camera (the tests' pictures)
 ;   bolt run island.bb -- small         in a 640 x 360 window instead of 1280 x 720
-;   bolt run island.bb -- sweep         2 x 76 still frames walking from the hall into the passage, looking out and
+;   bolt run island.bb -- sweep         2 x 201 still frames walking from the hall into the passage, looking out and
 ;                                       looking back (a test checks that the light changes hands without a jump)
+;   bolt run island.bb -- path          prints the tour's camera every 0.1 s (time, yaw, pitch) without drawing,
+;                                       then ends (a test bounds how fast it turns)
 ;   bolt run island.bb -- bench         prints the time of a frame along the tour and at each stop, then ends
 ;
 ; The three files:
@@ -29,8 +31,9 @@
 ; Time: the tour's loop asks MilliSecs() once before it starts and then once a frame, nowhere else (a test puts its
 ; own clock in its place and counts on that). The island's time (water, flames) runs on in free flight; the tour's time stands still there.
 ;
-; Sound: five loops whose loudness follows the camera (drips in the cave, the brook near it, wind outside, surf as
-; single waves at random moments near the shore, bubbles under water: there everything else is turned down).
+; Sound: four loops whose loudness follows the camera (drips in the cave, the brook near it, wind outside, bubbles
+; under water, where everything else is turned down) and the surf: single waves at random moments, as loud as the
+; shore is near.
 
 Include "world.bb"
 Include "tour.bb"
@@ -41,6 +44,8 @@ Global camera
 Global dripsChannel, brookChannel, windChannel, bubblesChannel
 Dim waveSound(3)
 Global nextWave#             ; the island time at which the next wave breaks
+Global waveChannel           ; the wave that last broke: turned up and down with the loops while it sounds
+Global flyFocus#             ; the depth of field easing out in free flight
 Global flying                ; free flight
 Global flyPitch#, flyYaw#
 
@@ -58,14 +63,29 @@ MakeTour
 MakeEffects camera,still
 Flip      ; building drew into textures (the water's cube maps): the first frame shown starts clean
 
+If Instr(words,"path")
+	For n=0 To tourEnd*10
+		TourAt camera,n/10.0
+		Print (n/10.0)+" "+EntityYaw(camera)+" "+EntityPitch(camera)
+	Next
+	End
+EndIf
+
 If sweep
-	; the test: the stretch of the cave where the light changes hands, 0.2 rings a frame, the clock standing still,
+	; the test: the stretch of the cave where the light changes hands, 0.1 rings a frame, the clock standing still,
 	; once looking out along the passage and once looking back into the hall; in the Delay the test takes its picture
 	For pass=0 To 1
-		For n=0 To 75
-			CaveAxis 35-n*0.2
-			PositionEntity camera,wallX,CAVE_FLOOR+1.6,wallZ
-			CaveAxis 35-n*0.2-5+pass*10
+		For n=0 To 200
+			; on the cave's axis, but in the hall up to 1.8 m to its north side: clear of the barrel and the bottle,
+			; which would sweep through the picture
+			ring#=40-n*0.1
+			CaveAxis ring+0.5
+			aheadX#=wallX : aheadZ#=wallZ
+			CaveAxis ring
+			span#=Sqr((aheadX-wallX)^2+(aheadZ-wallZ)^2)
+			aside#=1.8*Smooth(30,36,ring)
+			PositionEntity camera,wallX+(aheadZ-wallZ)/span*aside,CAVE_FLOOR+1.6,wallZ-(aheadX-wallX)/span*aside
+			CaveAxis ring-5+pass*10
 			PositionEntity tourLook,wallX,CAVE_FLOOR+1.3,wallZ
 			PointEntity camera,tourLook
 			UpdateIsland camera,5
@@ -126,7 +146,7 @@ Repeat
 	islandTime#=(now-start)/1000.0
 	If still Then islandTime=5
 	UpdateIsland camera,islandTime
-	If flying Then TourEffects 0 Else TourEffects tourFocus
+	If flying Then TourEffects flyFocus Else TourEffects tourFocus
 	UpdateSounds (now-start)/1000.0
 	RenderWorld
 	Flip
@@ -140,7 +160,7 @@ Function ToggleFlight()
 	flying=Not flying
 	If flying
 		flyPitch=EntityPitch(camera) : flyYaw=EntityYaw(camera)
-		SetIslandZoom camera,1
+		flyFocus=tourFocus
 		HidePointer
 		MoveMouse GraphicsWidth()/2,GraphicsHeight()/2
 		MouseXSpeed() : MouseYSpeed()      ; forget how far the mouse had moved
@@ -152,6 +172,10 @@ End Function
 ; one frame of free flight: the mouse turns the camera, the keys move it along its own axes
 Function Fly(seconds#)
 	If seconds>0.1 Then seconds=0.1
+	; the tour's zoom and depth of field ease away over about half a second
+	SetIslandZoom camera,islandZoom+(1-islandZoom)*seconds*5
+	flyFocus=flyFocus*(1-seconds*5)
+	If flyFocus<0.01 Then flyFocus=0
 	flyYaw=flyYaw-MouseXSpeed()*0.15
 	flyPitch=Limit(flyPitch+MouseYSpeed()*0.15,-89,89)
 	MoveMouse GraphicsWidth()/2,GraphicsHeight()/2
@@ -215,9 +239,8 @@ Function UpdateSounds(t#)
 	If t>=nextWave
 		nextWave=t+Rnd(2.5,6)
 		i=Rand(0,3)
-		If waveSound(i)
-			SoundVolume waveSound(i),Limit(0.8/(1+(GroundY(x,z)/5)^2)*outside*dry,0,1)
-			PlaySound waveSound(i)
-		EndIf
+		If waveSound(i) Then waveChannel=PlaySound(waveSound(i))
 	EndIf
+	; the wave that is sounding follows the camera like the loops (a channel that has ended takes no harm)
+	Loudness waveChannel,0.8/(1+(GroundY(x,z)/5)^2)*outside*dry
 End Function

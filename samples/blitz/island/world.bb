@@ -32,17 +32,18 @@ Const BROOK_MAX=140
 Const TORCH_RANGE#=10
 Const RING_MOUTH=5          ; the ring of the cave's axis where the hillside opens (the tube starts 5 rings outside)
 Const RING_TORCH=10          ; the ring the passage torch stands at
+Const RING_BEND=29           ; the ring where the passage opens into the hall
 Const RING_POOL_END=41      ; the ring where the brook leaves the pool
-Const INTO_HALL#=26.5         ; CaveInto# in the hall: rings from the mouth to where the hall has opened
+Const INTO_HALL#=33           ; CaveInto# in the hall: rings from the mouth to where the hall has opened
 Const DAY_R=118, DAY_G=124, DAY_B=134      ; ambient light outside
 Const DARK_R=14, DARK_G=13, DARK_B=18      ; ambient light deep in the cave
 Const SEA_R=28, SEA_G=104, SEA_B=122       ; the colour of deep water seen from within: fog and what the surface mirrors
 Const SEA_NEAR#=0.5, SEA_FAR#=34           ; the fog range under water
 Const HAZE_NEAR#=250, HAZE_FAR#=1150       ; the fog range above it
 Const MIRROR_MARGIN#=0.94   ; the mirror camera's zoom as a part of the camera's: its picture shows 1/0.94 as much (MakeSea)
-Const MIRROR_UNTIL#=9       ; the sea's mirror picture is drawn while the camera is less than this far into the cave
+Const MIRROR_UNTIL#=26      ; the sea's mirror picture is drawn while the camera is less than this far into the cave
 Const DEEP_R=38, DEEP_G=92, DEEP_B=104   ; the sea bed's colour where the water is deep
-Const HAZE_R=198, HAZE_G=210, HAZE_B=224   ; the haze towards the horizon
+Const HAZE_R=160, HAZE_G=176, HAZE_B=186   ; the haze towards the horizon: the sky's colour just above it
 Const SUN_PITCH#=26         ; how high the sun stands
 Const SUN_YAW#=-35          ; it shines from the south-west
 Const SKY_TURN#=77          ; turns the sky so that its bright side is where the sun stands
@@ -75,16 +76,15 @@ Global barrelX#=-3.2, barrelZ#=20.6
 Global bottleY#                          ; the height the bottle stands at
 Global boatX#, boatZ#, diveX#, diveZ#    ; the wreck in the shallows and the dive spot
 Global islandStill                       ; plants and wobbles stand still
-Global islandUnder                       ; set by UpdateIsland: the camera is under the sea
-Global islandWet#                        ; set by UpdateIsland: 0 above the sea .. 1 under it, over 0.3 m at the surface
+Global islandWet#                        ; set by UpdateIsland: 0 above the sea .. 1 under it, over 0.1 m just under the surface
 Global islandInto#                       ; set by UpdateIsland: CaveInto# of the camera
-Global islandCave#                       ; set by UpdateIsland: 0 outside .. 1 deep in the cave
 
 Global sun, sunLit=True                  ; sunLit: shown and casting
 Dim torchLevel#(TORCHES-1)               ; how brightly each torch lights, 0 (out: hidden, not casting) to 1
 Global goldLevel#
 Global islandZoom#=1                     ; the camera's zoom, set by SetIslandZoom
 Global goldLight
+Global bendLight                         ; a small warm light without shadows where the passage opens into the hall
 Global sky, sea, seaUnder, seaClip, reflectionCamera, reflectionTexture
 Global seaRipplesA, seaRipplesB, seaBumps, causticsA, causticsB, causticsOn
 Global brookRipplesA, brookRipplesB, brookBumps, poolRipples, poolBumps
@@ -295,6 +295,20 @@ Function ReadPaths()
 			brookX(brookCount)=x : brookZ(brookCount)=z : brookY(brookCount)=y
 			brookCount=brookCount+1
 			If y<=0.03 Then Return      ; it has reached the sea
+		Next
+	Next
+End Function
+
+; The brook's water outside the cave was laid step by step on its bed, which leaves it in flat terraces: smooth its
+; heights along its course (it still never rises, and stays above its bed).
+Function SmoothBrook()
+	Local pass,i,low#
+	For pass=1 To 6
+		For i=brookOutside+1 To brookCount-2
+			brookY(i)=(brookY(i-1)+2*brookY(i)+brookY(i+1))/4
+			low=GroundY(brookX(i),brookZ(i))+0.15
+			If brookY(i)<low Then brookY(i)=low
+			If brookY(i)>brookY(i-1) Then brookY(i)=brookY(i-1)
 		Next
 	Next
 End Function
@@ -849,6 +863,14 @@ Function MakeCaveThings()
 	PositionEntity goldLight,goldX+2.2,CAVE_FLOOR+2.1,goldZ-0.6
 	LightRange goldLight,1.3
 	LightColor goldLight,255,205,110
+	; At the bend between passage and hall neither the passage torch nor the hall's reach the walls a camera coming
+	; out of the hall looks at: a small fill, as if the hall's glow came round the corner. It casts no shadows (the
+	; maps are all taken), so it is kept short and is on only while the camera is in this part of the cave.
+	bendLight=CreateLight(2)
+	CaveAxis RING_BEND
+	PositionEntity bendLight,wallX,CAVE_FLOOR+2.6,wallZ
+	LightColor bendLight,150,105,60
+	HideEntity bendLight
 
 	; a barrel by the pool, the bottle on it
 	Local barrel=Model("barrel")
@@ -862,11 +884,12 @@ Function MakeCaveThings()
 	PositionEntity second,barrelX+1.3,CAVE_FLOOR+0.42,barrelZ-1.5
 	RotateEntity second,0,35,90
 
-	; three torches planted in the floor: before the gold (it throws the heap's and the great coin's shadows up the
-	; wall behind them), on the pool's near shore, and in the passage
+	; three torches planted in the floor: at the water's edge straight before the great coin (seen from across the
+	; pool the coin's round shadow stands on the wall right behind it, larger than the coin), on the pool's near
+	; shore, and in the passage
 	Local torch=Model("torch")
 	EntityCastShadows torch,0
-	MakeTorch 0,goldX+2.6,goldZ-2.6,torch
+	MakeTorch 0,goldX+3.0,goldZ-0.9,torch
 	MakeTorch 1,poolX+2.6,poolZ-4.7,torch
 	CaveWall RING_TORCH,180,0.55
 	MakeTorch 2,wallX,wallZ,torch
@@ -1149,6 +1172,7 @@ Function MakeIsland(still)
 	TextureCoords behind,2
 	ReadGround
 	ReadPaths
+	SmoothBrook
 	MakeLights
 	MakeSky
 	MakeGround
@@ -1231,6 +1255,20 @@ Function MakeMirrors()
 	ShowEntity sun
 
 	ShowEntity sea
+
+	; The sea's mirror picture once now, so that its first drawing (shadow maps, programs) is not a hitch in the tour,
+	; and as it is seen from the passage looking out: that is the picture the sliver of sea in the far mouth keeps
+	; while the camera is deeper in the cave than MIRROR_UNTIL.
+	CaveAxis RING_MOUTH+3
+	PositionEntity helper,wallX,CAVE_FLOOR+1.6,wallZ
+	RotateEntity helper,0,0,0
+	CaveAxis 0
+	Local out=CreatePivot()
+	PositionEntity out,wallX,CAVE_FLOOR+1.2,wallZ
+	PointEntity helper,out
+	FreeEntity out
+	MirrorEntity reflectionCamera,helper,sea
+	RenderCamera reflectionCamera,reflectionTexture
 	FreeEntity helper
 End Function
 
@@ -1242,27 +1280,30 @@ End Function
 ;   in the hall                   the two hall torches and the gold's glow; the sun is off
 ; Between these each light fades in or out over two or three rings, about 3 m (a torch's range, by torchLevel, see
 ; UpdateCave; the sun's colour) and is switched on or off only while it is black, so nothing pops as the camera
-; moves. Going in, all of it round the bend where the passage opens into the hall and the mouth is out of sight: the
-; sun fades out (the passage torch lights the passage all along), then the torch by the pool fades in (two torches:
-; 12 maps), then the passage torch fades out, then the torch by the gold fades in. No two of these steps overlap, so
-; never more cast than can, and it is never all dark.
+; moves. Going in: at the bend where the passage opens into the hall and the mouth goes out of sight, the sun fades
+; out and then the torch by the pool fades in (with the passage torch: 12 maps); the passage torch stays on through
+; the near end of the hall, because a camera there looking back sees the passage it lights, and only near the pool
+; does it fade out and then the torch by the gold fade in. No two of these steps overlap, so never more cast than
+; can, and it is never all dark.
 Function LightIsland(into#)
 	Local n,level#
 	Local day#=1-Smooth(21,22,into)
-	Local dark#=Smooth(0,16,into)
+	Local dark#=Smooth(6,24,into)             ; daylight seeps a long way down the passage
 	AmbientLight Mix(DAY_R,DARK_R,dark),Mix(DAY_G,DARK_G,dark),Mix(DAY_B,DARK_B,dark)
 	LightColor sun,255*day,240*day,212*day
-	goldLevel=Smooth(24,INTO_HALL,into)
+	goldLevel=Smooth(31,INTO_HALL,into)
 	If goldLevel>0 Then ShowEntity goldLight Else HideEntity goldLight
+	level=Smooth(15,19,into)
+	If level>0 Then ShowEntity bendLight : LightRange bendLight,9*level Else HideEntity bendLight
 
 	; first what goes out (the sun, then in the loop any torch that reached 0), last what comes on (the sun). A torch
 	; coming on in the loop can meet another still on only for an instant between two renders, when the camera jumps
-	; (GoToStop): the fades themselves never overlap.
+	; (the tour beginning again, a test): the fades themselves never overlap.
 	If day=0 And sunLit Then LightShadows sun,0 : HideEntity sun : sunLit=False
 	For n=0 To TORCHES-1
-		level=Smooth(25,INTO_HALL,into)                                    ; by the gold: once the passage torch is out
+		level=Smooth(31.5,INTO_HALL,into)                                  ; by the gold: once the passage torch is out
 		If n=1 Then level=Smooth(22,23.5,into)                             ; by the pool: once the sun is out
-		If n=2 Then level=Smooth(0,3,into)*(1-Smooth(23.5,25,into))        ; in the passage
+		If n=2 Then level=Smooth(0,3,into)*(1-Smooth(29.5,31.5,into))      ; in the passage
 		If level=0 And torchLevel(n)>0 Then LightShadows torchLight(n),0 : HideEntity torchLight(n)
 		If level>0 And torchLevel(n)=0 Then ShowEntity torchLight(n) : LightShadows torchLight(n),1
 		torchLevel(n)=level
@@ -1282,16 +1323,16 @@ Function UpdateIsland(cam,t#)
 
 	; ---- where the camera is, and the light that goes with it
 	Local into#=CaveInto(x,y,z)
-	islandCave=Limit(into/22.0,0,1)       ; 1 where the sun is off
 	islandInto=into
-	islandWet=(1-Smooth(-0.15,0.15,y))*(1-Limit(into,0,1))
-	islandUnder=(islandWet>0.5)
+	islandWet=(1-Smooth(-0.12,-0.02,y))*(1-Limit(into,0,1))
 	LightIsland into
 
 	; ---- fog and sky: haze towards the horizon above the water, thick blue-green below it, one turning into the
-	; other as the camera goes through the surface (the far end by its reciprocal, so the change looks even)
+	; other just under the surface. The far end changes by its reciprocal, so the change looks even; the near end is
+	; a part of the far end, so it is never beyond it (a fog that begins beyond its end turns the picture white).
+	Local far#=1/Mix(1/HAZE_FAR,1/SEA_FAR,islandWet)
 	CameraFogMode cam,1
-	CameraFogRange cam,Mix(HAZE_NEAR,SEA_NEAR,islandWet),1/Mix(1/HAZE_FAR,1/SEA_FAR,islandWet)
+	CameraFogRange cam,far*Mix(HAZE_NEAR/HAZE_FAR,SEA_NEAR/SEA_FAR,islandWet),far
 	CameraFogColor cam,Mix(HAZE_R,SEA_R,islandWet),Mix(HAZE_G,SEA_G,islandWet),Mix(HAZE_B,SEA_B,islandWet)
 	CameraClsColor cam,Mix(HAZE_R,SEA_R,islandWet),Mix(HAZE_G,SEA_G,islandWet),Mix(HAZE_B,SEA_B,islandWet)
 	PositionEntity sky,x,y,z
@@ -1324,7 +1365,7 @@ Function UpdateIsland(cam,t#)
 
 	; ---- the sea's mirror: the island seen from the camera's mirror image below the surface, drawn into the
 	; texture the surface shows (not under water, nor further into the cave than MIRROR_UNTIL: from there the sea is a
-	; sliver in the mouth at most, and keeps the picture it had)
+	; sliver in the far mouth at most, and keeps the picture it had)
 	If islandWet<1 And into<MIRROR_UNTIL
 		MirrorEntity reflectionCamera,cam,sea
 		CameraZoom reflectionCamera,islandZoom*MIRROR_MARGIN
