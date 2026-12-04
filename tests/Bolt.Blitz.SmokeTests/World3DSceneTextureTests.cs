@@ -61,12 +61,17 @@ public sealed class World3DSceneTextureTests
             """ + "\n" + PrintBoth));
 
     [Fact]
-    public void SceneTexture_gives_the_same_handle_every_time_and_has_the_displays_size_once_drawn() =>
-        Assert.Equal("1 1\n1 1\n320 240\n", Run("""
+    public void SceneTexture_gives_the_same_handle_every_time_and_always_has_the_displays_size() =>
+        Assert.Equal("1 1\n320 240\n320 240\n320 240\n", Run("""
             Print (st<>0)+" "+(SceneTexture()=st)
             Print TextureWidth(st)+" "+TextureHeight(st)
             RenderWorld
             Print TextureWidth(st)+" "+TextureHeight(st)
+            ; rendered into a smaller texture with the glass in view: still the display's size
+            small=CreateTexture(64,32)
+            RenderCamera cam,small
+            b=GetEntityBrush(glass)
+            Print TextureWidth(GetBrushTexture(b))+" "+TextureHeight(st)
             """));
 
     [Fact]
@@ -95,7 +100,7 @@ public sealed class World3DSceneTextureTests
 
     [Fact]
     public void ClearWorld_leaves_it_to_the_world() =>
-        Assert.Equal("1\n1 1\nok\n", Run("""
+        Assert.Equal("1\n320 240\nok\n", Run("""
             ClearWorld
             Print SceneTexture()=st
             Print TextureWidth(st)+" "+TextureHeight(st)

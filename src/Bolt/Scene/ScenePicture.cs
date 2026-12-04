@@ -3,8 +3,7 @@ namespace Bolt.Scene;
 /// <summary>
 /// A copy of what a camera has drawn so far, as textures: the colour of its target (8-bit RGBA) and, for camera effects,
 /// its depth, both the target's size. The world's renderer owns it, makes it when a camera pass first needs one
-/// (<see cref="CameraEntity.NeedsScenePicture"/>), remakes it when the size changes and releases it with its other GPU
-/// objects.
+/// (<see cref="CameraEntity.NeedsScenePicture"/>) and releases it with its other GPU objects.
 /// </summary>
 /// <remarks>
 /// <para>Surfaces that show <see cref="World.SceneTexture"/> sample <see cref="Color"/> after <see cref="TakeColor"/>
@@ -12,13 +11,15 @@ namespace Bolt.Scene;
 /// <para>Camera effects work between <see cref="Begin"/> and <see cref="End"/>: <see cref="Begin"/> copies the target's
 /// colour and depth in, each effect reads <see cref="Color"/> (and <see cref="Depth"/>) and writes the next picture into
 /// <see cref="Next"/>, then calls <see cref="Swap"/> (<see cref="Draw"/> does the three), and <see cref="End"/> writes
-/// the colour of <see cref="Visible"/>, alpha included, back to the target. All three textures are stored bottom-up
+/// the colour of <see cref="Visible"/>, alpha included, back to the target. The depth lives in a target of its own that
+/// no effect draws into, so it can be sampled in every pass. All three textures are stored bottom-up
 /// (<see cref="Texture.IsBottomUp"/>), as every render target's.</para>
 /// </remarks>
 internal sealed class ScenePicture : IDisposable
 {
-    readonly RenderTarget _first;    // colour and the depth texture
-    readonly RenderTarget _second;   // colour only: the other side of the swap
+    readonly RenderTarget _first;    // colour
+    readonly RenderTarget _second;   // colour: the other side of the swap
+    readonly RenderTarget _depth;    // depth only: copied into, never drawn into
     readonly Texture[] _passTextures = new Texture[8];   // reused by Draw
     bool _swapped;
     bool _begun;
@@ -27,11 +28,12 @@ internal sealed class ScenePicture : IDisposable
     /// <summary>A picture for a target of <paramref name="width"/> x <paramref name="height"/> pixels.</summary>
     public ScenePicture(int width, int height)
     {
-        var first = RenderTarget.Create(width, height, RenderTargetDepth.Texture);
-        RenderTarget? second = null;
+        RenderTarget? first = null, second = null, depth = null;
         try
         {
+            first = RenderTarget.Create(width, height, depth: false);
             second = RenderTarget.Create(width, height, depth: false);
+            depth = RenderTarget.CreateDepthOnly(width, height);
             foreach (var texture in (ReadOnlySpan<Texture>)[first.Texture, second.Texture])
             {
                 texture.Filter = TextureFilter.Linear;   // looked up between pixels by a distorted surface or a blur
@@ -40,11 +42,10 @@ internal sealed class ScenePicture : IDisposable
         }
         catch
         {
-            second?.Dispose();
-            first.Dispose();
+            Cleanup.All(() => depth?.Dispose(), () => second?.Dispose(), () => first?.Dispose());
             throw;
         }
-        (_first, _second) = (first, second);
+        (_first, _second, _depth) = (first, second, depth);
     }
 
     public int Width => _first.Width;
@@ -59,15 +60,16 @@ internal sealed class ScenePicture : IDisposable
 
     /// <summary>The depth <see cref="Begin"/> copied (cleared to the farthest value when the camera's target has no
     /// depth): 0 at the camera's near distance, 1 at its far distance, not linear in between for a perspective
-    /// camera.</summary>
-    public Texture Depth => _first.DepthTexture;
+    /// camera. It belongs to neither side of the swap, so every pass may sample it.</summary>
+    public Texture Depth => _depth.DepthTexture;
 
-    /// <summary>Where an effect writes the next picture: the colour texture that is not <see cref="Color"/>. What it
-    /// holds beforehand is undefined, so a pass that writes only a part of it leaves the rest undefined.</summary>
+    /// <summary>Where an effect writes the next picture: the colour texture that is not <see cref="Color"/>. After
+    /// <see cref="Begin"/> both sides hold the camera's target, so outside <see cref="Visible"/> it always holds what
+    /// the target held; inside <see cref="Visible"/> it holds an older pass until written.</summary>
     public RenderTarget Next => _swapped ? _first : _second;
 
-    /// <summary>The part of the camera's viewport on its target, in pixels of the target: what <see cref="End"/> writes
-    /// back. Set by <see cref="Begin"/>.</summary>
+    /// <summary>The part of the camera's viewport on its target, in pixels of the target: what <see cref="Draw"/>
+    /// shades and <see cref="End"/> writes back. Set by <see cref="Begin"/>.</summary>
     public Rect Visible { get; private set; }
 
     /// <summary>What was written into <see cref="Next"/> becomes <see cref="Color"/>.</summary>
@@ -84,9 +86,9 @@ internal sealed class ScenePicture : IDisposable
 
     /// <summary>
     /// Starts the camera effects of one camera pass drawn into <paramref name="destination"/> (null: the window): its
-    /// whole colour and depth are copied in (a multisampled target is resolved), so the picture holds what the camera
-    /// drew and, where it did not clear, what was there before. The frame's target is still
-    /// <paramref name="destination"/> afterwards.
+    /// whole colour (into both sides of the swap) and depth are copied in (a multisampled target is resolved), so the
+    /// picture holds what the camera drew and, where it did not clear or outside its viewport, what was there before.
+    /// Afterwards the frame's target is still <paramref name="destination"/> and its viewport is the whole target.
     /// </summary>
     /// <param name="frame">The frame the pass is drawn with; its target is <paramref name="destination"/>.</param>
     /// <param name="destination">The camera's target, of this picture's size.</param>
@@ -94,29 +96,34 @@ internal sealed class ScenePicture : IDisposable
     public void Begin(Frame frame, RenderTarget? destination, Rect visible)
     {
         TakeColor(frame, destination);
+        var all = new Rect(0, 0, Width, Height);
+        frame.Blit(_first, all, _second, all);
         if (destination is null or { HasDepth: true })
         {
-            frame.BlitDepth(destination, _first);
+            frame.BlitDepth(destination, _depth);
         }
         else
         {
-            frame.SetTarget(_first);
+            frame.SetTarget(_depth);
             frame.ClearDepth();
             frame.SetTarget(destination);
         }
+        frame.Viewport = null;
         (_destination, Visible, _begun) = (destination, visible, true);
     }
 
     /// <summary>
-    /// One effect pass over the whole picture: <paramref name="shader"/> (whose vertex shader is
-    /// <see cref="ShaderPrelude.FullScreenVertex"/>) reads <see cref="Color"/> as <c>uTexture0</c>, <see cref="Depth"/>
-    /// as <c>uTexture1</c> and <paramref name="extra"/> as <c>uTexture2</c> onwards (at most six), sampling the first two
-    /// at <c>vUv</c>, and writes every pixel of <see cref="Next"/>, which then becomes <see cref="Color"/>. The whole
-    /// picture is written, not only <see cref="Visible"/>, so that the next effect finds neighbours of the same kind
-    /// beyond the viewport's edge; <see cref="End"/> writes back <see cref="Visible"/> only. The frame's target is
-    /// <see cref="Next"/> (the new one) afterwards: <see cref="End"/> puts the camera's target back.
+    /// One effect pass: <paramref name="shader"/> (whose vertex shader is <see cref="ShaderPrelude.FullScreenVertex"/>)
+    /// reads <see cref="Color"/> as <c>uTexture0</c>, <see cref="Depth"/> as <c>uTexture1</c> and
+    /// <paramref name="extra"/> as <c>uTexture2</c> onwards (at most six), sampling the first two at <c>vUv</c>, and
+    /// writes <see cref="Next"/>, which then becomes <see cref="Color"/>. <c>vUv</c> and <c>vPicture</c> address the
+    /// whole picture; only the pixels of <see cref="Visible"/> are written (all of it with <paramref name="whole"/>).
+    /// Outside <see cref="Visible"/> the picture stays what the target held (other cameras' pixels, 2D drawing): a
+    /// shader that looks up neighbours reads those across the viewport's edge unless it clamps its lookups to
+    /// <see cref="Visible"/>. The frame's target is the one written afterwards: <see cref="End"/> puts the camera's
+    /// target back.
     /// </summary>
-    public void Draw(Frame frame, Shader shader, ReadOnlySpan<Texture> extra = default)
+    public void Draw(Frame frame, Shader shader, ReadOnlySpan<Texture> extra = default, bool whole = false)
     {
         if (extra.Length > 6) throw new ArgumentException("An effect pass takes at most six textures of its own.", nameof(extra));
         var textures = _passTextures.AsSpan(0, 2 + extra.Length);
@@ -126,7 +133,7 @@ internal sealed class ScenePicture : IDisposable
         try
         {
             frame.SetTarget(Next);
-            frame.DrawFullScreen(shader, textures, BlendMode.None, new Rect(0, 0, Width, Height));
+            frame.DrawFullScreen(shader, textures, BlendMode.None, whole ? new Rect(0, 0, Width, Height) : Visible);
         }
         finally
         {
@@ -166,97 +173,6 @@ internal sealed class ScenePicture : IDisposable
 
     public void Dispose()
     {
-        Cleanup.All(_first.Dispose, _second.Dispose);
-    }
-}
-
-// The renderer's side: which camera passes go through a scene picture, and what happens there.
-internal sealed partial class WorldRenderer
-{
-    readonly List<Action<Frame, ScenePicture, CameraEntity>> _afterPass = [];
-    ScenePicture? _picture;          // of World.Render's target
-    ScenePicture? _texturePicture;   // of the texture or cube face CameraEntity.RenderTo or World.RenderCubeMap draws into
-
-    /// <summary>
-    /// What runs on the scene picture of a camera that has camera effects (<see cref="CameraEntity.EffectsForRender"/>
-    /// not empty), after everything of its pass is drawn and <see cref="ScenePicture.Begin"/> copied it, and before
-    /// <see cref="ScenePicture.End"/> writes the camera's visible rectangle back: each callback in the order added,
-    /// with the frame (its target is the camera's target at first), the picture and the camera. A callback may leave
-    /// the frame's target and viewport changed (<see cref="ScenePicture.End"/> puts the target back); scissor and blend
-    /// are restored after the last one. Cameras without effects do not get here.
-    /// </summary>
-    internal IReadOnlyList<Action<Frame, ScenePicture, CameraEntity>> AfterPass => _afterPass;
-
-    /// <summary>Adds a callback to <see cref="AfterPass"/>.</summary>
-    internal void AddAfterPass(Action<Frame, ScenePicture, CameraEntity> callback)
-    {
-        ArgumentNullException.ThrowIfNull(callback);
-        _afterPass.Add(callback);
-    }
-
-    /// <summary>The scene picture of <see cref="Render"/>'s target; null until a camera pass needs one, and after
-    /// <see cref="Release"/> (for tests).</summary>
-    internal ScenePicture? ScenePicture => _picture;
-
-    /// <summary>The scene picture of the texture or cube face last drawn into by <see cref="RenderCamera"/> or
-    /// <see cref="RenderCubeMap"/> with a pass that needed one; null otherwise (for tests).</summary>
-    internal ScenePicture? TextureScenePicture => _texturePicture;
-
-    /// <summary>
-    /// The end of a camera pass that <see cref="CameraEntity.NeedsScenePicture"/>, after its other items were drawn
-    /// into the frame's target. First the items that show the scene texture: the target's colour is copied into the
-    /// picture once, the scene texture shows that copy while they are drawn into the target itself (so they get its
-    /// depth and, in an antialiased render, its samples), and nothing of it afterwards. Then, for a camera with camera
-    /// effects, <see cref="AfterPass"/> between <see cref="ScenePicture.Begin"/> and <see cref="ScenePicture.End"/>.
-    /// </summary>
-    void FinishThroughScenePicture(Frame frame, CameraPass pass, Rect visible)
-    {
-        var destination = frame.Target;
-        ref var kept = ref _picture;
-        if (_drawnInto is not null) kept = ref _texturePicture;
-        if (kept is not { IsDisposed: false } picture || picture.Width != frame.Width || picture.Height != frame.Height)
-        {
-            kept?.Dispose();
-            kept = null;
-            kept = picture = new ScenePicture(frame.Width, frame.Height);
-        }
-
-        if (pass.SceneItems.Count > 0)
-        {
-            picture.TakeColor(frame, destination);
-            var scene = _world.SceneTexture.Data;
-            scene.ShowScene(picture.Color);
-            try
-            {
-                DrawItems(frame, pass.SceneItems);
-            }
-            finally
-            {
-                scene.ShowScene(null);
-            }
-        }
-
-        var cam = pass.Camera;
-        if (_afterPass.Count == 0 || cam.EffectsForRender.Count == 0) return;
-        var (scissor, blend) = (frame.Scissor, frame.Blend);
-        picture.Begin(frame, destination, visible);
-        try
-        {
-            foreach (var callback in _afterPass) callback(frame, picture, cam);
-        }
-        finally
-        {
-            picture.End(frame);
-            frame.Scissor = scissor;
-            frame.Blend = blend;
-        }
-    }
-
-    /// <summary>Frees the scene pictures; made again when needed.</summary>
-    void ReleaseScenePictures()
-    {
-        var (a, b) = (_picture, _texturePicture);
-        (_picture, _texturePicture) = (null, null);
-        Cleanup.All(() => a?.Dispose(), () => b?.Dispose());
+        Cleanup.All(_first.Dispose, _second.Dispose, _depth.Dispose);
     }
 }

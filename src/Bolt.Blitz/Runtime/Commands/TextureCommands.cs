@@ -109,10 +109,14 @@ public static class TextureCommands
     // ----- size, name -----
 
     /// <summary>TextureWidth: the frames' width (rounded up to a power of two in compatibility mode). The empty texture
-    /// of GetBrushTexture has no frames: "Texture has no frames" (real Blitz3D stops with an error).</summary>
-    [BlitzCommand] public static int TextureWidth(BlitzRuntime runtime, int texture) => WithFrames(runtime, texture).Width;
+    /// of GetBrushTexture has no frames: "Texture has no frames" (real Blitz3D stops with an error).
+    /// The scene texture (SceneTexture()) has the display's size, GraphicsWidth, at any time.</summary>
+    [BlitzCommand] public static int TextureWidth(BlitzRuntime runtime, int texture) =>
+        WithFrames(runtime, texture) is { IsSceneTexture: false } t ? t.Width : runtime.Graphics.Display.Width;
 
-    [BlitzCommand] public static int TextureHeight(BlitzRuntime runtime, int texture) => WithFrames(runtime, texture).Height;
+    /// <summary>TextureHeight: as TextureWidth; GraphicsHeight for the scene texture.</summary>
+    [BlitzCommand] public static int TextureHeight(BlitzRuntime runtime, int texture) =>
+        WithFrames(runtime, texture) is { IsSceneTexture: false } t ? t.Height : runtime.Graphics.Display.Height;
 
     static WorldTexture WithFrames(BlitzRuntime runtime, int texture)
     {

@@ -55,7 +55,7 @@ public static class RenderCommands
     /// after everything else of its camera, far to near, from one copy of the picture so far, so two such surfaces do not
     /// show each other. The program does not own it: FreeTexture and ClearWorld leave it alone, and TextureBuffer,
     /// RenderCamera and SetCubeFace on it are the runtime error "The scene texture cannot be drawn into". TextureWidth
-    /// and TextureHeight give the size of what was last drawn with it (1 before).</summary>
+    /// and TextureHeight give the display's size (GraphicsWidth, GraphicsHeight).</summary>
     [BlitzCommand] public static int SceneTexture(BlitzRuntime runtime)
     {
         var state = Blitz3DState.Of(runtime);

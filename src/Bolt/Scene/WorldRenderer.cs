@@ -200,7 +200,7 @@ internal sealed partial class WorldRenderer
         Clear(frame, visible, pass.Camera, depth: pass.Camera.ClearDepthEnabled);
         if (reflection is { } picture) DrawReflection(frame, pass.Camera, picture, visible);
         DrawItems(frame, pass);
-        if (pass.Camera.NeedsScenePicture(pass)) FinishThroughScenePicture(frame, pass, visible);   // ScenePicture.cs
+        if (pass.Camera.NeedsScenePicture(pass)) FinishThroughScenePicture(frame, pass, visible);   // WorldRenderer.ScenePicture.cs
         return true;
     }
 
@@ -333,6 +333,7 @@ internal sealed partial class WorldRenderer
         var triangles = TrianglesRendered;
         PrepareScene(list);
         (_drawnInto, _drawnIntoFrame) = (cube.Data.Frames, 0);
+        _drawingCubeFaces = true;
         try
         {
             frame.Scissor = null;
@@ -347,6 +348,7 @@ internal sealed partial class WorldRenderer
         finally
         {
             _drawnInto = null;
+            _drawingCubeFaces = false;
             if (frame.Target != target) frame.SetTarget(target);
             frame.Viewport = viewport;
             frame.Scissor = scissor;

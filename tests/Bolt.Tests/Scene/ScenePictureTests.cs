@@ -231,7 +231,10 @@ public sealed class ScenePictureTests
         var color = picture.Color.Handle.Id;
         // two colour textures and a depth texture, linear and clamped
         Assert.Equal(3, fake.Calls.Count(c => c.StartsWith("CreateTexture 64x64")));
-        Assert.Single(fake.Calls, c => c.StartsWith("CreateDepthTextureRenderTarget color=" + color));
+        // depth in a target of its own, with no colour: neither side of the swap has depth attached
+        var depthTarget = Assert.Single(fake.Calls, c => c.StartsWith("CreateDepthTextureRenderTarget"));
+        Assert.DoesNotContain("color=" + color, depthTarget);
+        Assert.Equal(2, fake.Calls.Count(c => c.StartsWith("CreateRenderTarget") && c.EndsWith("depth=False")));
         // one colour copy of the whole target, no depth copy, nothing written back
         var blit = Assert.Single(fake.Calls, c => c.StartsWith("Blit"));
         Assert.StartsWith($"BlitColor {back.Handle.Id} h=64 0,0 64x64 -> ", blit);
@@ -262,7 +265,7 @@ public sealed class ScenePictureTests
         w.ReleaseGraphics();
         Assert.True(picture.IsDisposed);
         Assert.Null(w.Renderer.ScenePicture);
-        Assert.Equal(2, fake.Calls.Count(c => c.StartsWith("DestroyRenderTarget")));
+        Assert.Equal(3, fake.Calls.Count(c => c.StartsWith("DestroyRenderTarget")));
         w.Render(tf.Frame);
         Assert.NotNull(w.Renderer.ScenePicture);
 
@@ -338,7 +341,8 @@ public sealed class ScenePictureTests
         var writeBack = calls.FindIndex(c => c.StartsWith("BlitColor") && c.Contains($"8,4 40x20 -> {back.Handle.Id} h=64 8,4 40x20"));
         Assert.True(copyIn >= 0 && depthIn > copyIn && callback > depthIn && writeBack > callback, string.Join("\n", calls));
         Assert.True(calls.FindIndex(c => c.StartsWith("Draw ")) < copyIn, "the camera's items are drawn before the copy");
-        Assert.Equal(2, calls.Count(c => c.StartsWith("BlitColor")));
+        // the copy in, the same into the other side of the swap, the write back
+        Assert.Equal(3, calls.Count(c => c.StartsWith("BlitColor")));
         Assert.Same(back, tf.Frame.Target);
         Assert.Equal(new Rect(1, 2, 3, 4), tf.Frame.Scissor);
         _ = picture;
@@ -374,7 +378,7 @@ public sealed class ScenePictureTests
     }
 
     [Fact]
-    public void RenderTo_and_a_cube_map_draw_scene_surfaces_through_a_picture_of_their_own()
+    public void RenderTo_and_a_cube_map_draw_scene_surfaces_through_pictures_kept_by_size()
     {
         using var scope = new DeviceScope(out var fake);
         fake.UniformArrayLengths["uLayerInfo"] = 8;
@@ -382,13 +386,14 @@ public sealed class ScenePictureTests
         var (w, cam) = Scene();
         Cube(w, "water", 5).SetTexture(w.SceneTexture);
         w.Render(tf.Frame);
-        var display = w.Renderer!.ScenePicture!;
+        var renderer = w.Renderer!;
+        var display = renderer.ScenePicture!;
         var t = WorldTexture.Create(32, 16);
         var before = fake.DrawCalls.Count;
 
         cam.RenderTo(tf.Frame, t);
 
-        var own = w.Renderer.TextureScenePicture!;
+        var own = Assert.Single(renderer.TextureScenePictures);
         Assert.Equal((32, 16), (own.Width, own.Height));
         Assert.False(display.IsDisposed);   // the display's picture is kept beside it
         Assert.Contains(fake.DrawCalls.Skip(before), d => TexturesOf(d).Contains(own.Color.Handle.Id));
@@ -397,15 +402,138 @@ public sealed class ScenePictureTests
         var cube = WorldTexture.Create(16, 16, TextureFlags.Color | TextureFlags.CubeMap);
         before = fake.DrawCalls.Count;
         w.RenderCubeMap(tf.Frame, cube, new System.Numerics.Vector3(0, 0, 0));
-        Assert.True(own.IsDisposed);        // another size
-        Assert.Equal((16, 16), (w.Renderer.TextureScenePicture!.Width, w.Renderer.TextureScenePicture.Height));
+        Assert.False(own.IsDisposed);       // another size: a picture of its own
+        Assert.Equal(2, renderer.TextureScenePictures.Count);
+        Assert.Equal((16, 16), (renderer.TextureScenePictures[0].Width, renderer.TextureScenePictures[0].Height));
         Assert.NotEmpty(fake.DrawCalls.Skip(before));
-        Assert.Same(display, w.Renderer.ScenePicture);
+        Assert.Same(display, renderer.ScenePicture);
 
+        // both sizes every frame: nothing is made or freed
+        fake.Calls.Clear();
+        for (var k = 0; k < 3; k++)
+        {
+            cam.RenderTo(tf.Frame, t);
+            w.RenderCubeMap(tf.Frame, cube, new System.Numerics.Vector3(0, 0, 0));
+            w.Render(tf.Frame);
+        }
+        Assert.DoesNotContain(fake.Calls, c => c.StartsWith("Create") || c.StartsWith("Destroy"));
+        Assert.Same(own, renderer.TextureScenePictures[1]);
+
+        // many sizes: the number kept is bounded, the one used longest ago goes first
+        var many = Enumerable.Range(1, WorldRenderer.MaxTextureScenePictures + 2).Select(k => WorldTexture.Create(8, k)).ToList();
+        foreach (var m in many) cam.RenderTo(tf.Frame, m);
+        Assert.Equal(WorldRenderer.MaxTextureScenePictures, renderer.TextureScenePictures.Count);
+        Assert.True(own.IsDisposed);
+        Assert.DoesNotContain(renderer.TextureScenePictures, p => p.IsDisposed);
+
+        var kept = renderer.TextureScenePictures.ToList();
         w.Dispose();
         Assert.True(display.IsDisposed);
-        Assert.Null(w.Renderer.TextureScenePicture);
+        Assert.All(kept, p => Assert.True(p.IsDisposed));
+        Assert.Empty(renderer.TextureScenePictures);
         t.Free();
         cube.Free();
+        foreach (var m in many) m.Free();
+    }
+
+    [Fact]
+    public void Camera_effects_run_in_RenderTo_but_not_in_the_faces_of_a_cube_map()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake, 64, 64);
+        var (w, cam) = Scene();
+        Cube(w, "c", 5);
+        cam.EffectsForRender = [new object()];
+        var runs = 0;
+        w.EnsureRenderer().AddAfterPass((_, _, _) => runs++);
+        var t = WorldTexture.Create(32, 16);
+        var cube = WorldTexture.Create(16, 16, TextureFlags.Color | TextureFlags.CubeMap);
+
+        cam.RenderTo(tf.Frame, t);
+        Assert.Equal(1, runs);
+        Assert.Single(w.Renderer!.TextureScenePictures);
+
+        fake.Calls.Clear();
+        w.RenderCubeMap(tf.Frame, cube, new System.Numerics.Vector3(0, 0, 0), cam);   // the camera gives the settings
+        Assert.Equal(1, runs);
+        Assert.Single(w.Renderer.TextureScenePictures);   // no picture was made for the faces
+        Assert.DoesNotContain(fake.Calls, c => c.StartsWith("Blit"));
+
+        cam.RenderTo(tf.Frame, t);   // and they run again afterwards
+        Assert.Equal(2, runs);
+        w.Dispose();
+        t.Free();
+        cube.Free();
+    }
+
+    [Fact]
+    public void In_an_antialiased_render_the_hook_gets_the_resolved_picture_and_the_result_is_drawn_into_the_samples()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake, 64, 64);
+        var (w, cam) = Scene();
+        cam.SetViewport(8, 4, 40, 20);
+        Cube(w, "c", 5);
+        w.Antialias = true;
+        cam.EffectsForRender = [new object()];
+        var back = RenderTarget.Create(64, 64, depth: true);
+        tf.Frame.SetTarget(back);
+        RenderTarget? seen = null;
+        w.EnsureRenderer().AddAfterPass((frame, picture, _) =>
+        {
+            seen = frame.Target;
+            Assert.Null(frame.Viewport);
+            Assert.Equal(new Rect(8, 4, 40, 20), picture.Visible);
+            fake.Calls.Add("callback");
+        });
+        fake.Calls.Clear();
+        var quads = fake.Quads().Count;
+
+        w.Render(tf.Frame);
+
+        Assert.True(w.Renderer!.LastRenderAntialiased);
+        Assert.NotNull(seen);
+        Assert.Equal(4, seen!.Samples);
+        var ms = seen.Handle.Id;
+        var calls = fake.Calls.ToList();
+        var copyIn = calls.FindIndex(c => c.StartsWith($"BlitColor {ms} h=64 0,0 64x64 -> "));
+        var depthIn = calls.FindIndex(c => c.StartsWith($"BlitDepth {ms} -> "));
+        var callback = calls.IndexOf("callback");
+        Assert.True(copyIn >= 0 && depthIn > copyIn && callback > depthIn, string.Join("\n", calls));
+        // written back as a quad over the visible rectangle (nothing is copied into the multisampled target)
+        Assert.DoesNotContain(calls.Skip(callback), c => c.StartsWith("BlitColor") && c.Contains($"-> {ms} "));
+        Assert.Contains(fake.Quads().Skip(quads), q => q.min == new System.Numerics.Vector2(8, 4) && q.max == new System.Numerics.Vector2(48, 24));
+        Assert.Same(back, tf.Frame.Target);
+        tf.Frame.SetTarget(null);
+        back.Dispose();
+        w.Dispose();
+    }
+
+    [Fact]
+    public void A_scene_surface_that_also_shows_the_texture_rendered_into_is_left_out_of_it()
+    {
+        using var scope = new DeviceScope(out var fake);
+        fake.UniformArrayLengths["uLayerInfo"] = 8;
+        using var tf = new TestFrame(fake, 64, 64);
+        var (w, cam) = Scene();
+        var t = WorldTexture.Create(32, 16);
+        var both = Cube(w, "both", 5);
+        both.SetTexture(w.SceneTexture);
+        both.SetTexture(t, 0, 1);
+        Cube(w, "plain", 10);
+        w.Render(tf.Frame);
+        Assert.Equal(24, w.TrianglesRendered);   // on the display it is drawn
+        var before = fake.DrawCalls.Count;
+
+        cam.RenderTo(tf.Frame, t);
+
+        // the plain cube and the rectangle that makes the texture opaque: nothing samples the copy or the texture itself
+        var draws = fake.DrawCalls.Skip(before).ToList();
+        Assert.Equal(2, draws.Count);
+        var copy = Assert.Single(w.Renderer!.TextureScenePictures).Color.Handle.Id;
+        Assert.DoesNotContain(draws, d => TexturesOf(d).Contains(copy) || TexturesOf(d).Contains(t.GetFrame()!.Handle.Id));
+        Assert.Null(w.SceneTexture.GetFrame());
+        w.Dispose();
+        t.Free();
     }
 }

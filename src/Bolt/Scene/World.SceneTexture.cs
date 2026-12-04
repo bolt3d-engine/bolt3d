@@ -29,7 +29,8 @@ public sealed partial class World
     /// <see cref="InvalidOperationException"/>) and a camera cannot be drawn into it (<see cref="CameraEntity.RenderTo"/>
     /// throws <see cref="ArgumentException"/>). It has a picture only while the surfaces showing it are drawn:
     /// <see cref="WorldTexture.GetFrame"/> gives null at any other time. Its <see cref="WorldTexture.Width"/> and
-    /// <see cref="WorldTexture.Height"/> are those of the target last drawn with it (1 x 1 before).</para>
+    /// <see cref="WorldTexture.Height"/> are those of the target last drawn with it (1 x 1 before), which may be a
+    /// texture or a cube face rather than the display.</para>
     /// </remarks>
     public WorldTexture SceneTexture => _sceneTexture ??= WorldTexture.CreateScene();
 

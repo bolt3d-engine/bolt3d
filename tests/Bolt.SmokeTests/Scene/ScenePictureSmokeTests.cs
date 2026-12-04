@@ -268,7 +268,7 @@ public sealed class ScenePictureSmokeTests(GpuFixture fixture)
                 var p = t.GetPixels();
                 Near(Times(Sky, tint), p[20 * 64 + 32], "the glass in the texture");
                 Near(Sky, p[4 * 64 + 4], "beside the glass");
-                Assert.NotNull(w.Renderer!.TextureScenePicture);
+                Assert.NotEmpty(w.Renderer!.TextureScenePictures);
 
                 w.RenderCubeMap(f, cube, new System.Numerics.Vector3(0, 0, 0), cam);   // cleared as the camera clears
                 // the forward face sees the glass in its middle (a cube face has a 90 degree view, as zoom 1)
@@ -284,6 +284,12 @@ public sealed class ScenePictureSmokeTests(GpuFixture fixture)
                 Near(new Color((byte)(255 - Sky.R), (byte)(255 - Sky.G), (byte)(255 - Sky.B)), p[4 * 64 + 4], "beside the glass, inverted");
                 var glass = Times(Sky, tint);
                 Near(new Color((byte)(255 - glass.R), (byte)(255 - glass.G), (byte)(255 - glass.B)), p[20 * 64 + 32], "the glass, inverted");
+
+                // but not in the faces of a cube map, though the camera gives its settings
+                w.RenderCubeMap(f, cube, new System.Numerics.Vector3(0, 0, 0), cam);
+                face = cube.GetFacePixels(0, CubeFace.Forward);
+                Near(glass, face[16 * 32 + 16], "the glass in the forward face, not inverted", 6);
+                Near(Sky, face[2 * 32 + 2], "the forward face's corner, not inverted", 6);
                 f.Flush();
             }
             w.Dispose();
@@ -390,5 +396,84 @@ public sealed class ScenePictureSmokeTests(GpuFixture fixture)
         Assert.InRange(near.R, 100, 250);               // depth is not linear: 2.5 units of 1..1000 is about 0.6
         Assert.InRange(far.R, near.R + 1, 254);         // the red box at 6.5 units
         Assert.Equal((near.R, near.R), (near.G, near.B));
+    });
+
+    /// <summary>Depth is read on a second and a third pass too: it lives in a target of its own, so no pass samples the
+    /// depth of the target it draws into, whichever side of the swap that is.</summary>
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(2, true)]
+    public void Depth_reads_the_same_on_every_pass(int pass, bool antialias) => GpuThread.Run(() =>
+    {
+        var (w, cam) = Scene();
+        using var _w = w;
+        w.Antialias = antialias;
+        Box(w, White, 0, 0, 3, 0.5f);
+        using var depth = Effect(ShowDepth);
+        using var identity = Effect(Identity);
+        var passes = 1;
+        w.EnsureRenderer().AddAfterPass((frame, picture, _) =>
+        {
+            for (var k = 1; k < passes; k++) picture.Draw(frame, identity);
+            picture.Draw(frame, depth);
+        });
+        cam.EffectsForRender = [new object()];
+        var first = Render(w);
+        passes = pass;
+        var later = Render(w);
+        Assert.Equal(0, Differing(first, later, 0));
+        Assert.Equal(255, later[2 * Width + 2].R);
+        Assert.InRange(later[Height / 2 * Width + Width / 2].R, 100, 250);
+    });
+
+    private const string LookLeft = """
+        uniform sampler2D uTexture0;
+        in vec2 vUv;
+        out vec4 fragColor;
+        void main() { fragColor = texture(uTexture0, vUv - vec2(0.125, 0.0)); }
+        """;
+
+    /// <summary>A pass shades the camera's visible rectangle only, while its coordinates address the whole picture: a
+    /// shader that looks 20 pixels to the left reads, near the viewport's left edge, what the target holds outside the
+    /// viewport (here the grey the test cleared to), on the first pass and on the second, whichever side of the swap
+    /// it reads; nothing outside the viewport changes. With <c>whole</c> the first pass shifts the outside too, so the
+    /// second reads the shifted picture there.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void A_pass_shades_the_viewport_and_reads_the_target_beyond_its_edge(bool antialias, bool whole) => GpuThread.Run(() =>
+    {
+        var w = new World();
+        using var _w = w;
+        w.Antialias = antialias;
+        var cam = w.CreateCamera();
+        cam.SetViewport(40, 30, 80, 60);
+        cam.ClearColor = Sky;
+        var grey = new Color(70, 70, 70);
+        using var look = Effect(LookLeft);
+        var passes = 1;
+        w.EnsureRenderer().AddAfterPass((frame, picture, _) =>
+        {
+            for (var k = 0; k < passes; k++) picture.Draw(frame, look, whole: whole);
+        });
+        cam.EffectsForRender = [new object()];
+
+        var once = Render(w);
+        Near(grey, once[60 * Width + 45], "one pass: from 20 pixels left, outside the viewport");
+        Near(Sky, once[60 * Width + 70], "one pass: from inside the viewport");
+        Near(grey, once[60 * Width + 30], "left of the viewport, untouched");
+        Near(grey, once[10 * Width + 80], "above the viewport, untouched");
+
+        passes = 2;
+        var twice = Render(w);
+        // by area the outside is still the target's on the second pass: grey reaches 40 pixels in;
+        // with whole passes the outside moved too (the edge pixels repeat), so it reaches as far
+        Near(grey, twice[60 * Width + 45], "two passes: 5 pixels in");
+        Near(grey, twice[60 * Width + 75], "two passes: 35 pixels in");
+        Near(Sky, twice[60 * Width + 85], "two passes: 45 pixels in");
+        Near(grey, twice[60 * Width + 30], "left of the viewport, untouched");
+        Near(grey, twice[60 * Width + 125], "right of the viewport, untouched");
     });
 }
