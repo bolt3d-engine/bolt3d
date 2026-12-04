@@ -274,6 +274,78 @@ public class SyncTests
     }
 
     [Fact]
+    public void Scaled_to_no_size_and_back_a_body_keeps_its_rotation()
+    {
+        var world = new World();
+        var physics = PhysicsWorld.For(world);
+        var cube = Cube(world, new Vector3(1, 1, 1), new Vector3(1, 2, 3));
+        cube.SetRotation(0, 30, 0);
+        physics.SetBody(cube, 1);
+        world.Update();
+
+        cube.SetScale(0, 0, 0);
+        world.Update();
+        Assert.Equal(30f, cube.Yaw(true), 0.01f);
+        AssertNear(new Vector3(1, 2, 3), cube.GetPosition(true), 1e-4f);
+
+        cube.SetScale(1, 1, 1);
+        world.Update();
+        Assert.Equal(30f, cube.Yaw(true), 0.01f);
+        AssertNear(new Vector3(1, 2, 3), cube.GetPosition(true), 1e-4f);
+        Assert.Equal(new Vector3(2, 2, 2), physics.BodyOf(cube)!.Size);
+    }
+
+    [Fact]
+    public void A_body_scaled_to_no_size_leaves_the_simulation_until_it_has_one()
+    {
+        var (world, physics) = Scene();
+        Ground(world, physics);
+        var box = Cube(world, new Vector3(1, 1, 1), new Vector3(0, 0.51f, 0));
+        physics.SetBody(box, 1);
+        Run(world, 2);
+
+        box.SetScale(0, 0, 0);
+        var dropped = Cube(world, new Vector3(1, 1, 1), new Vector3(0, 3, 0));
+        physics.SetBody(dropped, 1);
+        Run(world, 1.5f);
+        Assert.Equal(0.5f, dropped.GetY(true), 0.05f);   // through the space the box had, onto the ground
+        Assert.Equal(0.5f, box.GetY(true), 0.05f);       // the box itself did not move or fall
+        dropped.Free();
+
+        box.SetScale(0.5f, 0.5f, 0.5f);
+        var third = Cube(world, new Vector3(1, 1, 1), new Vector3(0, 3, 0));
+        physics.SetBody(third, 1);
+        Run(world, 2);
+        Assert.Equal(1.5f, third.GetY(true), 0.05f);
+        Assert.Equal(0.5f, box.GetY(true), 0.05f);
+    }
+
+    [Fact]
+    public void A_static_scaled_to_no_size_lets_what_rests_on_it_fall()
+    {
+        var (world, physics) = Scene();
+        var platform = Cube(world, new Vector3(6, 1, 6), new Vector3(0, -0.5f, 0));
+        platform.SetRotation(0, 20, 0);
+        physics.SetBody(platform, 0);
+        var box = Cube(world, new Vector3(1, 1, 1), new Vector3(0, 0.51f, 0));
+        box.SetRotation(0, 20, 0);
+        physics.SetBody(box, 1);
+        Run(world, 2);
+
+        platform.SetScale(0, 0, 0);
+        Run(world, 1);
+
+        Assert.True(box.GetY(true) < -3, $"the box stayed at {box.GetY(true)}");
+        Assert.Equal(20f, box.Yaw(true), 0.01f);
+        Assert.Equal(0f, box.Pitch(true), 0.01f);
+        Assert.Equal(0f, box.Roll(true), 0.01f);
+        Assert.Equal(20f, platform.Yaw(true), 0.01f);
+    }
+
+    static void AssertNear(Vector3 expected, Vector3 actual, float tolerance) =>
+        Assert.True(Vector3.Distance(expected, actual) <= tolerance, $"expected {expected}, got {actual}");
+
+    [Fact]
     public void CopyEntity_does_not_copy_the_body()
     {
         var (world, physics) = Scene();

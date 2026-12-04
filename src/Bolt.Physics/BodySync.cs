@@ -58,21 +58,25 @@ internal static class BodySync
     }
 
     /// <summary>Before the steps of an update that simulates <paramref name="seconds"/> (0 when it takes no step):
-    /// takes the body out while the entity or an ancestor is hidden and puts it back when shown; otherwise, if the
-    /// entity's world matrix is not the one physics last wrote or saw, rebuilds the shape for a new scale, then
-    /// teleports a dynamic body (velocity kept, woken with what touches it) or moves a static one. True when the size
-    /// changed.</summary>
+    /// takes the body out while the entity or an ancestor is hidden, or while it has no size (scaled to 0 on an
+    /// axis), and puts it back when it is shown and has a size; otherwise, if the entity's world matrix is not the one
+    /// physics last wrote or saw, rebuilds the shape for a new scale, then teleports a dynamic body (velocity kept,
+    /// woken with what touches it) or moves a static one. A body out of the simulation is neither read from nor
+    /// written to its entity. True when the size changed.</summary>
     internal static bool Prepare(Simulation simulation, EntityBody body, float seconds, float sleepThreshold)
     {
         var entity = body.Entity;
-        if (!entity.IsVisible)
+        var scale = entity.GetScale(true);
+        var measured = scale == body.Scale ? null : ShapeBuilder.TryMeasure(entity, body.Requested);
+        if (!entity.IsVisible || scale != body.Scale && measured is null)
         {
             if (!body.Out) TakeOut(simulation, body);
             return false;
         }
         var matrix = entity.WorldMatrix;
         if (!body.Out && matrix == body.Seen) return false;
-        var resized = Resize(simulation, body);
+        var resized = measured is not null;
+        if (measured is { } size) Resize(simulation, body, size, scale);
         if (body.Out) Add(simulation, body, sleepThreshold);
         else if (!body.IsStatic) Teleport(simulation, body);
         else if (resized) Place(simulation, body);
@@ -117,13 +121,10 @@ internal static class BodySync
         body.Target = null;
     }
 
-    /// <summary>A new shape when the entity's world scale differs from the one the shape was built for, with the same
-    /// mass; velocity and pose are left alone. Nothing while the entity has no size (scale 0 on an axis): the old
-    /// shape is kept until it has one.</summary>
-    static bool Resize(Simulation simulation, EntityBody body)
+    /// <summary>A new shape of the size <paramref name="measured"/> for the entity's new world
+    /// <paramref name="scale"/>, with the same mass; velocity and pose are left alone.</summary>
+    static void Resize(Simulation simulation, EntityBody body, in ShapeBuilder.Measured measured, Vector3 scale)
     {
-        var scale = body.Entity.GetScale(true);
-        if (scale == body.Scale || ShapeBuilder.TryMeasure(body.Entity, body.Requested) is not { } measured) return false;
         var old = body.ShapeIndex;
         var index = ShapeBuilder.Add(simulation.Shapes, measured, body.Mass, out var inertia);
         (body.ShapeIndex, body.Inertia, body.Shape, body.Size, body.Scale) = (index, inertia, measured.Shape, measured.Size, scale);
@@ -140,7 +141,6 @@ internal static class BodySync
             }
         }
         simulation.Shapes.Remove(old);
-        return true;
     }
 
     /// <summary>A dynamic body is put at its entity's pose, keeping its velocity, and woken with its island.</summary>
