@@ -181,22 +181,22 @@ public sealed class IslandTests(ITestOutputHelper log)
         a.Pixels.Zip(b.Pixels).Count(p => Math.Abs(p.First.R - p.Second.R) > 8 || Math.Abs(p.First.G - p.Second.G) > 8 || Math.Abs(p.First.B - p.Second.B) > 8);
 
     /// <summary>The most the mean brightness (0..255) of any of the 16 x 9 tiles of the picture may change between two
-    /// neighbouring frames of the walk beyond what it changes in the steps before and after: the camera's own motion
+    /// neighbouring frames of the walk beyond what it changes two steps before and two after: the camera's own motion
     /// changes the tiles by about as much from one step to the next, a light that jumps does it in one step only.
-    /// Measured: 8.3 at most with the fades; 25 and 69 when one or the other hall torch is switched instead of faded
-    /// (the K4 report has the runs).</summary>
-    const double MostTileJump = 12;
+    /// Measured against the steps two away: 19.4 at most with the fades; 28.1 and 70.4 when one or the other hall torch
+    /// is switched instead of faded (the K4 report has the runs). The margin to the gold's torch is thin.</summary>
+    const double MostTileJump = 24;
 
-    /// <summary>Walking from the hall into the passage (ring 40 to ring 20 of the cave's axis, 0.1 rings or about 0.12 m
+    /// <summary>Walking from the hall into the passage (ring 39 to ring 20 of the cave's axis, 0.1 rings or about 0.12 m
     /// a frame, the clock standing still), once looking out along the passage and once looking back into the hall, the
     /// lights change hands (torch by the gold, passage torch, torch by the pool, sun) and the ambient light rises. None
     /// of that may show as a jump anywhere in the picture: the picture is cut into 16 x 9 tiles, a step is the largest
-    /// change of a tile's mean brightness between two frames, and no step may stand out from the larger of its two
-    /// neighbouring steps by more than <see cref="MostTileJump"/>.</summary>
+    /// change of a tile's mean brightness between two frames, and no step may stand out from the larger of the
+    /// steps two before and two after it by more than <see cref="MostTileJump"/>.</summary>
     [Fact]
     public void Walking_through_the_cave_the_light_changes_hands_without_a_jump_anywhere_in_the_picture()
     {
-        const int frames = 201, passes = 2;
+        const int frames = 191, passes = 2;
         var shots = new (int Width, int Height, Color[] Pixels)?[frames * passes];
         var next = 0;
         Run("sweep small", h =>
@@ -209,6 +209,7 @@ public sealed class IslandTests(ITestOutputHelper log)
 
         var tiles = shots.Select(s => Tiles(s!.Value)).ToArray();
 
+        var failures = new List<string>();
         for (var pass = 0; pass < passes; pass++)
         {
             var steps = new double[frames - 1];
@@ -219,9 +220,10 @@ public sealed class IslandTests(ITestOutputHelper log)
             log.WriteLine($"looking {looking}, steps: " + string.Join(" ", steps.Select(s => s.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))));
             log.WriteLine($"looking {looking}, largest jump {jumps.Max():0.0}, largest step {steps.Max():0.0}");
             var worst = Array.IndexOf(jumps, jumps.Max());
-            Assert.True(jumps[worst] <= MostTileJump,
-                $"looking {looking}, between frames {worst + 1} and {worst + 2} of the walk a tile's mean brightness jumps by {steps[worst]:0.0}, {jumps[worst]:0.0} more than in the steps beside it");
+            if (jumps[worst] > MostTileJump)
+                failures.Add($"looking {looking}, between frames {worst + 1} and {worst + 2} of the walk a tile's mean brightness jumps by {steps[worst]:0.0}, {jumps[worst]:0.0} more than in the steps two before and after");
         }
+        Assert.True(failures.Count == 0, string.Join("; ", failures));
     }
 
     const int TilesAcross = 16, TilesDown = 9;
@@ -243,22 +245,34 @@ public sealed class IslandTests(ITestOutputHelper log)
     /// <summary>The largest change of a tile between two pictures' tiles.</summary>
     static double Step(double[] a, double[] b) => a.Zip(b).Max(p => Math.Abs(p.First - p.Second));
 
-    /// <summary>For each step that has a step before and after it: how far it stands out from the larger of those two
-    /// (0 for the first and the last step, which have only one neighbour).</summary>
+    /// <summary>For each step that has steps two before and two after it: how far it stands out from the larger of
+    /// those two (0 for the first and last two steps). Two away, not beside it: a fault in a single frame makes two
+    /// large steps side by side (into the frame and out of it), which would excuse each other.</summary>
     static double[] Jumps(double[] steps)
     {
         var jumps = new double[steps.Length];
-        for (var i = 1; i < steps.Length - 1; i++)
-            jumps[i] = steps[i] - Math.Max(steps[i - 1], steps[i + 1]);
+        for (var i = 2; i < steps.Length - 2; i++)
+            jumps[i] = steps[i] - Math.Max(steps[i - 2], steps[i + 2]);
         return jumps;
     }
+
+    /// <summary>The stretches of the tour (milliseconds) and how often each is drawn by
+    /// <see cref="Along_the_whole_tour_the_picture_never_jumps_and_never_stays_dark"/>: every 0.02 s where the camera
+    /// goes through the sea's surface and where it passes the passage torch at arm's length (27 to 29 s: drawn coarsely,
+    /// the flame sweeping through the picture looks like a jump; likewise 30.5 to 32 s, where the rim of the cave's mouth
+    /// sweeps out of the picture), every 0.1 s elsewhere. <see cref="The_tours_camera_never_turns_faster_than_a_bound"/>
+    /// checks that the crossings are where this says.</summary>
+    static readonly (int From, int To, int Every)[] Stretches =
+        [(0, 27000, 100), (27000, 29000, 20), (29000, 30500, 100), (30500, 32000, 20), (32000, 62500, 100), (62500, 64000, 20), (64000, 74000, 100), (74000, 75500, 20), (75500, 90000, 100)];
 
     /// <summary>The fastest the tour's camera may turn, in degrees a second (measured: 47, turning from the bottle to
     /// the passage; 188 when that turn is given 1.2 s instead of 4.5).</summary>
     const double MostTurnRate = 90;
 
-    /// <summary>The tour's camera never whips round: <c>path</c> prints its yaw and pitch every 0.1 s of the tour
-    /// without drawing, and between no two of those moments does it turn faster than <see cref="MostTurnRate"/>.</summary>
+    /// <summary>The tour's camera never whips round: <c>path</c> prints its yaw, its pitch and islandWet every 0.1 s of
+    /// the tour without drawing the picture, and between no two of those moments does it turn faster than
+    /// <see cref="MostTurnRate"/>. The same list says when it goes through the sea's surface: there the other test must
+    /// be looking closely.</summary>
     [Fact]
     public void The_tours_camera_never_turns_faster_than_a_bound()
     {
@@ -277,6 +291,17 @@ public sealed class IslandTests(ITestOutputHelper log)
         }
         log.WriteLine($"fastest turn: {fastest:0.0} degrees a second at {when:0.0} s");
         Assert.True(fastest <= MostTurnRate, $"at {when:0.0} s the tour's camera turns at {fastest:0.0} degrees a second");
+
+        // where the camera goes through the sea's surface (islandWet changes between two moments): each such stretch
+        // of a tenth of a second, with 0.3 s to either side, lies in a finely drawn stretch of the other test
+        var crossings = new List<double>();
+        for (var i = 1; i < rows.Length; i++)
+            if (rows[i][3] != rows[i - 1][3]) crossings.Add(rows[i - 1][0]);
+        log.WriteLine("through the surface at: " + string.Join(", ", crossings.Select(c => c.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))));
+        Assert.True(crossings.Count >= 2, "the tour does not go under the sea and come up again");
+        foreach (var c in crossings)
+            Assert.True(Stretches.Any(s => s.Every < 100 && s.From >= 60000 && s.From <= (c - 0.3) * 1000 && (c + 0.4) * 1000 <= s.To),
+                $"the tour goes through the sea's surface at {c:0.0} s, outside the stretches drawn finely");
     }
 
     /// <summary>The darkest the picture's mean brightness (0..255) may stay for longer than a second anywhere on the
@@ -284,11 +309,14 @@ public sealed class IslandTests(ITestOutputHelper log)
     /// fill light and the later handover of the torches.</summary>
     const double LeastBrightness = 14;
 
-    /// <summary>The most a tile may jump between two frames beyond the steps beside it (as in the walk through the
-    /// cave), at the two crossings of the sea's surface, drawn every 0.02 s, and along the rest of the tour, drawn
-    /// every 0.1 s. Measured: 18.6 and 16.2 at the crossings (72 and 128 with the fog's near end beyond its far end);
-    /// elsewhere 48.1 at most, where the camera passes the passage torch at arm's length.</summary>
-    const double MostCrossingJump = 35, MostTourJump = 60;
+    /// <summary>The most the picture may jump between two frames beyond the steps two before and two after. In the
+    /// stretches drawn every 0.02 s (the two crossings of the sea's surface and two places where something near sweeps
+    /// through the picture) it is the largest change of a tile, as in the walk through the cave. Measured: 50.5 and
+    /// 44.1 at the crossings, where the picture under the water line turns blue-green within a tenth of a second (75
+    /// and 115 with the fog's near end beyond its far end). In the stretches drawn every
+    /// 0.1 s tiles cannot be used (a palm passing the camera changes one by 170 in a step): there it is the change of
+    /// the whole picture's mean brightness, which a fault that fills the picture would move and a palm does not.</summary>
+    const double MostCrossingJump = 62, MostTourJump = 8;
 
     /// <summary>The whole tour drawn every 0.1 s of its time, and every 0.02 s where it goes down through the sea's
     /// surface and comes up again: nowhere is the picture near black for more than a second, and nowhere does a part
@@ -298,7 +326,7 @@ public sealed class IslandTests(ITestOutputHelper log)
     public void Along_the_whole_tour_the_picture_never_jumps_and_never_stays_dark()
     {
         // the times of the frames, in milliseconds, and the stretches of even spacing they fall into
-        (int From, int To, int Every)[] stretches = [(0, 62500, 100), (62500, 64000, 20), (64000, 74000, 100), (74000, 75500, 20), (75500, 90000, 100)];
+        var stretches = Stretches;
         var times = new List<int>();
         var stretchOf = new List<int>();
         for (var k = 0; k < stretches.Length; k++)
@@ -341,11 +369,13 @@ public sealed class IslandTests(ITestOutputHelper log)
         {
             var frames = Enumerable.Range(0, count).Where(i => stretchOf[i] == k).ToArray();
             var steps = new double[frames.Length - 1];
-            for (var i = 1; i < frames.Length; i++) steps[i - 1] = Step(tiles[frames[i]], tiles[frames[i - 1]]);
+            var fine = stretches[k].Every < 100;
+            for (var i = 1; i < frames.Length; i++)
+                steps[i - 1] = fine ? Step(tiles[frames[i]], tiles[frames[i - 1]]) : Math.Abs(brightness[frames[i]] - brightness[frames[i - 1]]);
             var jumps = Jumps(steps);
             var at = Array.IndexOf(jumps, jumps.Max());
             log.WriteLine($"{stretches[k].From / 1000.0:0.0} to {stretches[k].To / 1000.0:0.0} s: largest jump {jumps[at]:0.0} at {times[frames[at + 1]] / 1000.0:0.00} s, largest step {steps.Max():0.0}");
-            var most = stretches[k].Every < 100 ? MostCrossingJump : MostTourJump;
+            var most = fine ? MostCrossingJump : MostTourJump;
             if (jumps[at] - most > worst) (worst, worstAt) = (jumps[at] - most, times[frames[at + 1]]);
         }
         Assert.True(worst <= 0, $"at {worstAt / 1000.0:0.00} s of the tour a tile's mean brightness jumps {worst:0.0} more than it may beyond the steps beside it");

@@ -76,7 +76,7 @@ Global barrelX#=-3.2, barrelZ#=20.6
 Global bottleY#                          ; the height the bottle stands at
 Global boatX#, boatZ#, diveX#, diveZ#    ; the wreck in the shallows and the dive spot
 Global islandStill                       ; plants and wobbles stand still
-Global islandWet#                        ; set by UpdateIsland: 0 above the sea .. 1 under it, over 0.1 m just under the surface
+Global islandWet#                        ; set by UpdateIsland: 0 above the sea .. 1 under it, changing from 6 cm above the surface to 2 cm under it
 Global islandInto#                       ; set by UpdateIsland: CaveInto# of the camera
 
 Global sun, sunLit=True                  ; sunLit: shown and casting
@@ -507,6 +507,9 @@ Function MakeSea()
 	EntityTexture bed,Tex("sand.jpg")
 	EntityColor bed,DEEP_R,DEEP_G,DEEP_B
 	EntityCastShadows bed,0
+	; no shadows on it either: within the sun's shadow distance of the camera it lay in shadow (seen from out at sea
+	; as a dark arc in the water before the island); nothing stands on it that should shade it
+	EntityReceiveShadows bed,0
 End Function
 
 ; ---------------------------------------------------------------- the ground
@@ -648,6 +651,9 @@ Function MakeCave()
 				; in the order of their angles, so the floor never folds over itself
 				CaveWall i,a,1.0/CaveBulge(i,a)
 				wallY=CaveFloorY(wallX,wallZ)
+				; outside the hillside the tube's floor sinks under the ground, which is the floor there (else it
+				; lies on the ground as a straight strip of rock)
+				If i<RING_MOUTH Then wallY=wallY-0.3*(RING_MOUTH-i)
 			EndIf
 			AddVertex s,wallX,wallY,wallZ,k*8.0/CAVE_SEG,caveRun(i)/4.5
 		Next
@@ -865,7 +871,8 @@ Function MakeCaveThings()
 	LightColor goldLight,255,205,110
 	; At the bend between passage and hall neither the passage torch nor the hall's reach the walls a camera coming
 	; out of the hall looks at: a small fill, as if the hall's glow came round the corner. It casts no shadows (the
-	; maps are all taken), so it is kept short and is on only while the camera is in this part of the cave.
+	; maps are all taken), so it is kept short. It is on from a little before the bend inwards, the hall included,
+	; where it is one more faint glow at the hall's far end; never while the camera is in the passage or outside.
 	bendLight=CreateLight(2)
 	CaveAxis RING_BEND
 	PositionEntity bendLight,wallX,CAVE_FLOOR+2.6,wallZ
@@ -889,7 +896,7 @@ Function MakeCaveThings()
 	; shore, and in the passage
 	Local torch=Model("torch")
 	EntityCastShadows torch,0
-	MakeTorch 0,goldX+3.0,goldZ-0.9,torch
+	MakeTorch 0,goldX+3.0,goldZ-1.5,torch
 	MakeTorch 1,poolX+2.6,poolZ-4.7,torch
 	CaveWall RING_TORCH,180,0.55
 	MakeTorch 2,wallX,wallZ,torch
@@ -1324,7 +1331,7 @@ Function UpdateIsland(cam,t#)
 	; ---- where the camera is, and the light that goes with it
 	Local into#=CaveInto(x,y,z)
 	islandInto=into
-	islandWet=(1-Smooth(-0.12,-0.02,y))*(1-Limit(into,0,1))
+	islandWet=(1-Smooth(-0.02,0.06,y))*(1-Limit(into,0,1))
 	LightIsland into
 
 	; ---- fog and sky: haze towards the horizon above the water, thick blue-green below it, one turning into the
