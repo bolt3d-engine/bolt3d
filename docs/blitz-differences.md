@@ -474,16 +474,19 @@ Real Blitz3D has none of these; a program's own function of the same name replac
   - `PositionEntity`, `RotateEntity`, `MoveEntity`, `TurnEntity`, `TranslateEntity` and `PointEntity` on an entity with
     a dynamic body (mass above 0) teleport the body there at the next `UpdateWorld`; it keeps its velocity.
   - The same commands on a static body (mass 0) move it, and physics takes its velocity from the move: a platform moved
-    a little every frame carries and pushes what stands on it. A static moved faster than 100000 units per second, or
-    to a place that is not a number, is repositioned without pushing anything.
+    a little every frame carries and pushes what stands on it. A static moved faster than 100000 units per second is
+    repositioned without pushing anything. A static moved to a place that is not a number leaves the simulation (what
+    stands on it falls), as below.
   - `ScaleEntity` resizes the body at the next `UpdateWorld`.
   - `HideEntity` (on the entity or a parent) takes the body out of the simulation, and so does scaling it to 0 on an
-    axis or giving it a position or rotation that is not a number; `ShowEntity` (or a size, or a real position, again)
-    brings it back, at rest where the entity is.
+    axis or giving it a position or rotation that is not a number (static bodies too); `ShowEntity` (or a size, or a
+    position and rotation that are numbers, again) brings it back, at rest where the entity is.
   - `FreeEntity` removes the body. `CopyEntity` does not copy it: the copy has no body.
-  - `EntityBody` is refused ("EntityBody: a parent of this entity already has a body") on an entity under a parent that
-    has a dynamic body. A child with a static body under a dynamic one (its body made first, or parented afterwards)
-    moves with its parent and never collides with it, nor with any other body of its parents or children.
+  - No body of any kind, static or dynamic, can be given to an entity under a parent (at any depth) that has a dynamic
+    body: `EntityBody` is refused with "EntityBody: a parent of this entity already has a body". A child with a static
+    body that already had it before its parent got a dynamic body, or that was parented afterwards, moves with its
+    parent and does not collide with it (nor with any dynamic body of its parents). A dynamic body does collide with
+    the static body of its parent: a crate parented to a level or a platform rests on it.
 - **Blitz collisions and physics.** An entity with a dynamic body is never a source in `Collisions`, but it can be a
   destination: a classic Blitz character (moved by the program, with `EntityType` and `Collisions`) is stopped by a
   physics crate and does not push it. To push things, the character needs a body of its own.

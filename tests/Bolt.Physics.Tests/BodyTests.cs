@@ -367,6 +367,64 @@ public class BodyTests
     }
 
     [Fact]
+    public void A_dynamic_child_rests_on_its_static_parent()
+    {
+        var world = new World();
+        var physics = PhysicsWorld.For(world);
+        physics.Gravity = new Vector3(0, -9.81f, 0);
+        var ground = Cube(world, new Vector3(40, 1, 40), new Vector3(0, -0.5f, 0));
+        physics.SetBody(ground, 0);
+        var crate = Cube(world, new Vector3(1, 1, 1), new Vector3(0, 0.51f, 0));
+        crate.SetParent(ground, keepGlobal: true);
+        physics.SetBody(crate, 1);
+
+        Run(world, 2);
+
+        Assert.Equal(0.5f, crate.GetY(true), 0.05f);
+    }
+
+    [Fact]
+    public void A_dynamic_child_is_carried_by_its_moving_static_parent()
+    {
+        var world = new World();
+        var physics = PhysicsWorld.For(world);
+        physics.Gravity = new Vector3(0, -9.81f, 0);
+        var platform = Cube(world, new Vector3(6, 1, 6), new Vector3(0, -0.5f, 0));
+        physics.SetBody(platform, 0);
+        var crate = Cube(world, new Vector3(1, 1, 1), new Vector3(0, 0.51f, 0));
+        crate.SetParent(platform, keepGlobal: true);
+        physics.SetBody(crate, 1);
+        Run(world, 0.5f);
+
+        for (var i = 0; i < 90; i++)
+        {
+            platform.SetPosition(platform.GetX(true) + 0.02f, -0.5f, 0, true);
+            world.Update();
+        }
+
+        // carried: it stays on top and goes at least as far as the platform (being its child it is also moved with it
+        // as a teleport, so it goes further; that is not what this test is about)
+        Assert.Equal(0.5f, crate.GetY(true), 0.05f);
+        Assert.True(crate.GetX(true) >= platform.GetX(true) - 0.1f, $"crate at {crate.GetX(true)}, platform at {platform.GetX(true)}");
+    }
+
+    [Fact]
+    public void A_static_child_cannot_get_a_body_after_its_dynamic_parent()
+    {
+        var world = new World();
+        var physics = PhysicsWorld.For(world);
+        var parent = world.CreateCube();
+        var child = world.CreateCube(parent);
+        child.SetPosition(5, 0, 0);
+        physics.SetBody(parent, 1);
+
+        var e = Assert.Throws<InvalidOperationException>(() => physics.SetBody(child, 0));
+
+        Assert.Equal("a parent of this entity already has a body", e.Message);
+        Assert.Equal(1, physics.BodyCount);
+    }
+
+    [Fact]
     public void An_off_centre_mesh_rests_where_it_is_drawn()
     {
         var world = new World();

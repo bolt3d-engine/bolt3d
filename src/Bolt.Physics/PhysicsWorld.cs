@@ -97,7 +97,7 @@ public sealed class PhysicsWorld : IDisposable
     /// the velocity of the move (or, faster than 100000 units per second, puts it there without pushing), scaling it
     /// rebuilds the shape (mass and velocity kept), and hiding it (or an ancestor), scaling it to no size or giving it a
     /// transform that is not finite takes the body out until that is undone, when it returns at rest where the entity
-    /// is. Bodies whose entities are ancestor and descendant never collide with each other.
+    /// is. A dynamic body never collides with the bodies of its entity's descendants.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="mass"/> is negative or not finite.</exception>
     /// <exception cref="ArgumentException"><paramref name="entity"/> belongs to another world.</exception>

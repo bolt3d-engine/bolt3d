@@ -72,17 +72,23 @@ internal sealed class StepState
         return (isStatic ? owner.Static.Value : owner.Body.Value) == index ? owner : null;
     }
 
-    /// <summary>Whether the bodies of <paramref name="a"/> and <paramref name="b"/> belong to entities of which one is
-    /// an ancestor of the other: such a pair never touches (a static-body child moves with its dynamic parent, and
-    /// would otherwise push it). Walks the parents without allocating.</summary>
+    /// <summary>Whether one of the bodies of <paramref name="a"/> and <paramref name="b"/> is dynamic and belongs to an
+    /// ancestor of the other's entity: such a pair never touches (a static-body child moves with its dynamic parent,
+    /// and would otherwise push it). A body under a static or moved static ancestor is not exempt: a crate parented to
+    /// a level or a platform still rests on it. Walks the parents without allocating.</summary>
     internal bool Related(CollidableReference a, CollidableReference b)
     {
         if (OwnerOf(a) is not { } first || OwnerOf(b) is not { } second) return false;
-        var (x, y) = (first.Entity, second.Entity);
-        for (var p = x.Parent; p is not null; p = p.Parent)
-            if (p == y) return true;
-        for (var p = y.Parent; p is not null; p = p.Parent)
-            if (p == x) return true;
+        return Carries(first, second) || Carries(second, first);
+    }
+
+    /// <summary>Whether <paramref name="ancestor"/> is dynamic and its entity an ancestor of
+    /// <paramref name="descendant"/>'s.</summary>
+    static bool Carries(EntityBody ancestor, EntityBody descendant)
+    {
+        if (ancestor.IsStatic) return false;
+        for (var p = descendant.Entity.Parent; p is not null; p = p.Parent)
+            if (p == ancestor.Entity) return true;
         return false;
     }
 
@@ -97,7 +103,7 @@ internal sealed class StepState
 
 /// <summary>Contact material for every pair: friction sqrt(a x b) of the two sides' friction, the contact spring and
 /// recovery speed from the current <see cref="StepState"/>. Ported from the physics trial's <c>TrialNarrowPhase</c>.
-/// Bodies whose entities are ancestor and descendant never get contacts.
+/// A dynamic body never gets contacts with the bodies of its entity's descendants.
 /// While a body has a bounce, every pair is also shown to <see cref="StepState.Bounce"/>.</summary>
 internal struct NarrowPhaseCallbacks(StepState state) : INarrowPhaseCallbacks
 {
@@ -107,7 +113,7 @@ internal struct NarrowPhaseCallbacks(StepState state) : INarrowPhaseCallbacks
     {
     }
 
-    /// <summary>A pair with a dynamic side, unless one entity is an ancestor of the other
+    /// <summary>A pair with a dynamic side, unless one is a dynamic body of an ancestor of the other's entity
     /// (<see cref="StepState.Related"/>).</summary>
     public readonly bool AllowContactGeneration(int workerIndex, CollidableReference a, CollidableReference b, ref float speculativeMargin)
         => (a.Mobility == CollidableMobility.Dynamic || b.Mobility == CollidableMobility.Dynamic) && !_state.Related(a, b);

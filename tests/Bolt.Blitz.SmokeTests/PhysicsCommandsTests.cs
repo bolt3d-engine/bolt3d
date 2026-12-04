@@ -315,6 +315,7 @@ public sealed class PhysicsCommandsTests
     [InlineData("PhysicsRate 0", "PhysicsRate: the rate must be more than 0")]
     [InlineData("PhysicsRate -1", "PhysicsRate: the rate must be more than 0")]
     [InlineData("p=CreateCube() : c=CreateCube(p) : EntityBody p,1 : EntityBody c,1", "EntityBody: a parent of this entity already has a body")]
+    [InlineData("p=CreateCube() : c=CreateCube(p) : EntityBody p,1 : EntityBody c,0", "EntityBody: a parent of this entity already has a body")]
     [InlineData("EntityBody 7,1", "Entity does not exist")]
     // the finite check, per command and argument
     [InlineData("x#=0 : WorldGravity 0,1/x,0", "WorldGravity: every number must be finite")]
