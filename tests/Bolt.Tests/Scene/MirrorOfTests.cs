@@ -10,8 +10,10 @@ namespace Bolt.Tests.Scene;
 /// moved, scaled, and for an entity under a turned, scaled parent; mirroring twice gives the source back; the mark
 /// (<see cref="Entity.IsMirrored"/>), what clears it, the angles read back, the arguments, and what the mark changes in
 /// the render list (sprites and planes of a marked camera's pass are drawn the other way round). Pictures are in
-/// Bolt.SmokeTests' MirrorOfSmokeTests.
+/// Bolt.SmokeTests' MirrorOfSmokeTests. Degenerate inputs (a plane, source or parent scaled to 0, a position that is
+/// not finite) leave the entity as it was.
 /// </summary>
+[Collection("GraphicsDevice")]
 public sealed class MirrorOfTests
 {
     static readonly Vector3[] Points = [Vector3.Zero, new(1, 2, 3), new(-2, 0.5f, 1), new(0, -1, 4)];
@@ -171,6 +173,121 @@ public sealed class MirrorOfTests
         Assert.Equal(0, e.Roll(), 3);
         Assert.Equal(-30, e.Pitch(global: true), 3);
         Assert.Equal(new Vector3(1, -1, 1), e.GetScale());
+
+        // a source that is a reflection itself: two reflections make a turn, the scale stays positive
+        var flipped = w.CreatePivot();
+        flipped.SetScale(-1, 1, 1);
+        e.MirrorOf(flipped, w.CreatePivot());
+        Assert.Equal(new Vector3(1, 1, 1), e.GetScale());
+        Assert.Equal(180, MathF.Abs(e.Roll()), 3);
+        Assert.Equal(0, e.Pitch(), 3);
+    }
+
+    [Fact]
+    public void Under_a_turned_unevenly_scaled_parent_the_position_is_exact_and_the_axes_approximate()
+    {
+        var (w, cam) = Scene();
+        var plane = w.CreatePivot();
+        plane.SetRotation(0, 0, 20);
+        var parent = w.CreatePivot();
+        parent.SetPosition(3, 4, 5);
+        parent.SetRotation(10, 40, -20);
+        parent.SetScale(1, 1.25f, 0.8f);
+        var e = w.CreatePivot(parent);
+        e.MirrorOf(cam, plane);
+
+        var expected = Mirror.Reflect(plane.WorldTform, cam.WorldTform);
+        var actual = e.WorldTform;
+        // the position is kept exactly: the local position is the reflected point seen from the parent
+        Near(expected.V.ToNumerics(), actual.V.ToNumerics(), "position");
+        // the axes are not: the parent's uneven scale seen through the result's turn is a shear, which a position,
+        // rotation and scale cannot hold, so each world axis is only near the reflected one: with this parent (scaled
+        // 1.25 and 0.8, the source's axes of length 1) the worst axis is 0.27 away; the test allows 0.35
+        var lost = 0f;
+        for (var a = 0; a < 3; a++)
+        {
+            var d = Vector3.Distance(expected.M[a].ToNumerics(), actual.M[a].ToNumerics());
+            Assert.True(d <= 0.35f * expected.M[a].Length(), $"axis {a}: expected {expected.M[a]}, got {actual.M[a]}");
+            lost = MathF.Max(lost, d);
+        }
+        Assert.True(lost > 1e-3f, "this parent does shear the result: if the axes came out exact, the case is no longer lossy");
+        Assert.True(e.IsMirrored);
+        Assert.True(actual.M.Determinant() < 0, "still a mirror image");
+    }
+
+    // ---------------------------------------------------------------- degenerate inputs leave the entity alone
+
+    static void AssertUnchanged(Entity e, Vector3 pos, Vector3 rot, Vector3 scale, bool mirrored)
+    {
+        Assert.False(e.TransformHasNaN);
+        Assert.Equal(pos, e.GetPosition());
+        Assert.Equal(rot, new Vector3(e.Pitch(), e.Yaw(), e.Roll()));
+        Assert.Equal(scale, e.GetScale());
+        Assert.Equal(mirrored, e.IsMirrored);
+    }
+
+    public static TheoryData<string> DegenerateCases => ["plane scaled 0", "source scaled 0", "source at NaN", "source at infinity"];
+
+    [Theory]
+    [MemberData(nameof(DegenerateCases))]
+    public void A_degenerate_plane_or_source_leaves_the_entity_as_it_was(string what)
+    {
+        var (w, cam) = Scene();
+        var plane = w.CreatePivot();
+        var source = w.CreatePivot();
+        source.SetPosition(1, 2, 3);
+        switch (what)
+        {
+            case "plane scaled 0": plane.SetScale(1, 0, 1); break;
+            case "source scaled 0": source.SetScale(0, 1, 1); break;
+            case "source at NaN": source.SetPosition(float.NaN, 0, 0); break;
+            case "source at infinity": source.SetPosition(0, float.PositiveInfinity, 0); break;
+        }
+
+        foreach (var marked in new[] { false, true })
+        {
+            var e = w.CreateCamera();
+            if (marked) e.MirrorOf(cam, w.CreatePivot());
+            e.SetPosition(-1, 5, 2);
+            e.SetRotation(10, 20, 30);
+            var pos = e.GetPosition();
+            var rot = new Vector3(e.Pitch(), e.Yaw(), e.Roll());
+            var scale = e.GetScale();
+            e.MirrorOf(source, plane);
+            AssertUnchanged(e, pos, rot, scale, marked);
+            e.Free();
+        }
+    }
+
+    [Fact]
+    public void A_parent_scaled_0_leaves_the_entity_as_it_was()
+    {
+        var (w, cam) = Scene();
+        var parent = w.CreatePivot();
+        var e = w.CreatePivot(parent);
+        e.SetPosition(1, 1, 1);
+        parent.SetScale(1, 1, 0);
+        e.MirrorOf(cam, w.CreatePivot());
+        AssertUnchanged(e, new Vector3(1, 1, 1), Vector3.Zero, Vector3.One, false);
+    }
+
+    [Fact]
+    public void Rendering_after_a_degenerate_MirrorOf_does_not_throw()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake, 64, 64);
+        var (w, cam) = Scene();
+        var plane = w.CreatePivot();
+        plane.SetScale(0, 0, 0);
+        w.CreateCube().SetPosition(0, 0, 5);
+        var image = w.CreateCamera();
+        image.MirrorOf(cam, plane);
+        var source = w.CreatePivot();
+        source.SetPosition(float.NaN, 0, 0);
+        cam.MirrorOf(source, w.CreatePivot());
+        Assert.False(image.TransformHasNaN);
+        Assert.False(cam.TransformHasNaN);
+        w.Render(tf.Frame);
     }
 
     // ---------------------------------------------------------------- the mark

@@ -24,15 +24,20 @@ public abstract partial class Entity
     /// through its origin (the plane of <see cref="Mirror"/> and <see cref="Plane"/>), and <see cref="IsMirrored"/>
     /// becomes true, unless the source itself was marked (the mirror image of a mirror image is not mirrored, so
     /// mirroring twice gives the source's transform and no mark). The transform is kept through this entity's own
-    /// parent: it is stored as a local position, rotation and a scale whose Y is negative, and the entity moves with
-    /// its parent afterwards, not with the source or the plane. That is exact when the parent's world transform has no
-    /// shear (a parent scaled unevenly and turned relative to the result may have some; the shear is lost as in
-    /// <see cref="SetParent"/>). The source may be this entity itself (it is mirrored in place).
+    /// parent: it is stored as a local position, rotation and scale, and the entity moves with its parent afterwards,
+    /// not with the source or the plane. The world position is always the reflected one; the axes are exact when the
+    /// parent's world transform has no shear (a parent scaled unevenly and turned relative to the result may have
+    /// some; the shear is lost as in <see cref="SetParent"/>, so the axes are then only near the reflected ones). The
+    /// source may be this entity itself (it is mirrored in place). When the result is degenerate (a plane, source or
+    /// parent scaled to 0 on an axis, or a position that is not finite) the entity is left exactly as it was, mark
+    /// included.
     /// </summary>
-    /// <remarks>Angles read back (<see cref="Pitch"/>, <see cref="Yaw"/>, <see cref="Roll"/>) are those of the
-    /// stored rotation, the mirrored matrix with its Y axis turned back: for a source turned (pitch, yaw, 0) mirrored
-    /// in a level plane they are (-pitch, yaw, 0), and <see cref="GetScale"/> gives the source's scale with Y
-    /// negated.</remarks>
+    /// <remarks>The stored scale's Y is negative when the result is a reflection (a source without a reflection of its
+    /// own) and the rotation is the mirrored matrix with its Y axis turned back: for an unreflected source turned
+    /// (pitch, yaw, 0) mirrored in a level plane, the angles read back (<see cref="Pitch"/>, <see cref="Yaw"/>,
+    /// <see cref="Roll"/>) are (-pitch, yaw, 0) and <see cref="GetScale"/> gives the source's scale with Y negated. A
+    /// source that is itself a reflection (scaled (-1, 1, 1), say) gives a result that is not: its scale is positive and
+    /// the reflections show in its rotation instead (for an unturned source in a level plane, a roll of 180°).</remarks>
     /// <param name="source">The entity whose mirror image this entity becomes.</param>
     /// <param name="plane">The entity whose local XZ plane is the mirror.</param>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="plane"/> is null.</exception>
@@ -51,20 +56,28 @@ public abstract partial class Entity
 
         var world = Mirror.Reflect(plane.WorldTform, source.WorldTform);
         var local = _parent is null ? world : _parent.WorldTform.Inverse() * world;
-        var mark = !source._mirrored;
         var m = local.M;
+        var det = m.Determinant();
+        if (det == 0 || !float.IsFinite(det) || !IsFinite(local.V))
+            return;   // a plane, source or parent scaled to 0, or a position that is not finite: nothing to place
         float sign = 1;
-        if (m.Determinant() < 0)
+        if (det < 0)
         {
             m.J = -m.J;   // a rotation again; the reflection goes into the scale
             sign = -1;
         }
+        var scale = new BVector(m.I.Length(), sign * m.J.Length(), m.K.Length());
+        var rot = BQuat.FromMatrix(m).Normalized();
+        if (!IsFinite(scale) || !IsFinite(rot.V) || !float.IsFinite(rot.W))
+            return;
         _localPos = local.V;
-        _localScale = new BVector(m.I.Length(), sign * m.J.Length(), m.K.Length());
-        _localRot = BQuat.FromMatrix(m).Normalized();
-        _mirrored = mark;
+        _localScale = scale;
+        _localRot = rot;
+        _mirrored = !source._mirrored;
         InvalidateLocal();
     }
+
+    static bool IsFinite(BVector v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
 
     /// <summary>
     /// Blitz3D's <c>MoveEntity</c> measured from another entity: this entity's world position becomes the point
