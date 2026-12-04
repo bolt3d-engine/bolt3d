@@ -8,13 +8,17 @@ namespace Bolt.Physics;
 /// <summary>The shape of a body, as <see cref="PhysicsWorld.SetBody"/> takes it.</summary>
 public enum BodyShape
 {
-    /// <summary>A sphere for a model made by <see cref="World.CreateSphere"/>, otherwise a box.</summary>
+    /// <summary>A sphere for a model made by <see cref="World.CreateSphere"/>; a box for one made by
+    /// <see cref="World.CreateCube"/> whose vertices and triangles were not edited since; for any other static mesh
+    /// model with triangles, its own triangles (<see cref="Polygons"/>); otherwise a box.</summary>
     Auto = 0,
 
     /// <summary>A sphere around the largest extent.</summary>
     Sphere = 1,
 
-    /// <summary>The model's own triangles (not supported yet).</summary>
+    /// <summary>The model's own triangles, solid on the side Blitz draws each one; static only (mass 0). The vertex
+    /// positions are those stored in the surfaces when the shape is built (a skinned or animated model gives its bind
+    /// pose); later mesh edits are taken when the shape is next rebuilt.</summary>
     Polygons = 2,
 
     /// <summary>A box of the entity's extents.</summary>
@@ -57,18 +61,26 @@ public sealed class EntityBody
     public BodyShape Shape { get; internal set; }
 
     /// <summary>The size in the world used: a box's extents; a sphere's diameter on every axis; a capsule's diameter,
-    /// total height and diameter.</summary>
+    /// total height and diameter; for polygons, the extents of the mesh's box (0 on an axis where it is flat).</summary>
     public Vector3 Size { get; internal set; }
 
     /// <summary>The shape asked for, measured again when the scale changes.</summary>
     internal BodyShape Requested { get; }
 
     /// <summary>The centre of the shape in the entity's own space (before its scale), which need not be its
-    /// origin.</summary>
-    internal Vector3 Centre { get; }
+    /// origin; set again when the shape is rebuilt.</summary>
+    internal Vector3 Centre { get; set; }
 
     /// <summary>The shape in the simulation's shape set.</summary>
     internal TypedIndex ShapeIndex { get; set; }
+
+    /// <summary>The number of triangles in the Bepu mesh of a <see cref="BodyShape.Polygons"/> body (0 for other
+    /// shapes).</summary>
+    internal int TriangleCount { get; set; }
+
+    /// <summary>The version of the source the shape was built from: a terrain's height changes at the build (0 for
+    /// other shapes).</summary>
+    internal int SourceVersion { get; set; }
 
     /// <summary>The shape's inertia at <see cref="Mass"/> (default for a static body), for putting the body back.</summary>
     internal BodyInertia Inertia { get; set; }

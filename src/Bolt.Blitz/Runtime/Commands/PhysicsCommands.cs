@@ -239,7 +239,7 @@ internal static class PhysicsBridge
         for (var p = entity.Parent; p is not null; p = p.Parent)
             if (physics.BodyOf(p) is { IsStatic: false })
                 throw new BlitzRuntimeException("EntityBody: a parent of this entity already has a body");
-        if (Bolt.Physics.ShapeBuilder.TryMeasure(entity, kind) is null)
+        if (Bolt.Physics.ShapeBuilder.TryMeasure(entity, kind, mass) is null)
             throw new BlitzRuntimeException("EntityBody: the entity has no size");
         physics.SetBody(entity, mass, kind);
     }

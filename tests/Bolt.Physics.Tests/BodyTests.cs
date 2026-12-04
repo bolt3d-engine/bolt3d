@@ -101,13 +101,12 @@ public class BodyTests
     }
 
     [Fact]
-    public void Polygons_and_hull_are_not_supported_yet()
+    public void Hull_is_not_supported_yet()
     {
         var world = new World();
         var physics = PhysicsWorld.For(world);
         var cube = world.CreateCube();
 
-        Assert.Throws<NotSupportedException>(() => physics.SetBody(cube, 1, BodyShape.Polygons));
         Assert.Throws<NotSupportedException>(() => physics.SetBody(cube, 1, BodyShape.Hull));
         Assert.Equal(0, physics.BodyCount);
     }

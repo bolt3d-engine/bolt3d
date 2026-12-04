@@ -1,6 +1,7 @@
 using System.Numerics;
 using BepuPhysics;
 using BepuPhysics.Collidables;
+using BepuUtilities.Memory;
 using Bolt.Scene;
 using Bolt.Scene.Geom;
 
@@ -80,14 +81,16 @@ internal static class BodySync
     /// takes the body out while the entity or an ancestor is hidden, while it has no size (scaled to 0 on an axis), or
     /// while its world transform is not finite (<see cref="Placeable"/>), and puts it back when it is shown, has a size
     /// and can be placed; otherwise, if the entity's world matrix is not the one physics last wrote or saw, rebuilds
-    /// the shape for a new scale, then teleports a dynamic body (velocity kept, woken with what touches it) or moves a
-    /// static one. A body out of the simulation is neither read from nor written to its entity. True when the size
-    /// changed.</summary>
-    internal static bool Prepare(Simulation simulation, EntityBody body, float seconds, float sleepThreshold)
+    /// the shape for a new scale (through <see cref="ShapeBuilder.Build"/>, taking the mesh as it is now), then
+    /// teleports a dynamic body (velocity kept, woken with what touches it) or moves a static one. A body out of the
+    /// simulation is neither read from nor written to its entity. A shape that cannot be rebuilt (a mesh whose
+    /// triangles have no area left at the new scale) takes the body out, as no size does. True when the shape was
+    /// rebuilt.</summary>
+    internal static bool Prepare(Simulation simulation, BufferPool pool, EntityBody body, float seconds, float sleepThreshold)
     {
         var entity = body.Entity;
         var scale = entity.GetScale(true);
-        var measured = scale == body.Scale ? null : ShapeBuilder.TryMeasure(entity, body.Requested);
+        var measured = scale == body.Scale ? null : ShapeBuilder.TryMeasure(entity, body.Requested, body.Mass);
         var matrix = entity.WorldMatrix;
         if (!entity.IsVisible || scale != body.Scale && measured is null || !Placeable(matrix, body.Centre))
         {
@@ -96,7 +99,11 @@ internal static class BodySync
         }
         if (!body.Out && matrix == body.Seen) return false;
         var resized = measured is not null;
-        if (measured is { } size) Resize(simulation, body, size, scale);
+        if (measured is { } size && !Resize(simulation, pool, body, size, scale))
+        {
+            if (!body.Out) TakeOut(simulation, body);
+            return false;
+        }
         if (body.Out) Add(simulation, body, sleepThreshold);
         else if (!body.IsStatic) Teleport(simulation, body);
         else if (resized) Place(simulation, body);
@@ -142,12 +149,22 @@ internal static class BodySync
     }
 
     /// <summary>A new shape of the size <paramref name="measured"/> for the entity's new world
-    /// <paramref name="scale"/>, with the same mass; velocity and pose are left alone.</summary>
-    static void Resize(Simulation simulation, EntityBody body, in ShapeBuilder.Measured measured, Vector3 scale)
+    /// <paramref name="scale"/>, with the same mass; velocity and pose are left alone, and the old shape is disposed.
+    /// False, with nothing changed, when the shape cannot be built (<see cref="BodyRefusedException"/>).</summary>
+    static bool Resize(Simulation simulation, BufferPool pool, EntityBody body, in ShapeBuilder.Measured measured, Vector3 scale)
     {
-        var old = body.ShapeIndex;
-        var index = ShapeBuilder.Add(simulation.Shapes, measured, body.Mass, out var inertia);
+        ShapeBuilder.Built built;
+        try
+        {
+            built = ShapeBuilder.Build(simulation, pool, body.Entity, measured, body.Mass);
+        }
+        catch (BodyRefusedException)
+        {
+            return false;
+        }
+        var (old, index, inertia) = (body.ShapeIndex, built.Shape, built.Inertia);
         (body.ShapeIndex, body.Inertia, body.Shape, body.Size, body.Scale) = (index, inertia, measured.Shape, measured.Size, scale);
+        (body.Centre, body.TriangleCount, body.SourceVersion) = (built.Centre, built.Count, built.Version);
         if (!body.Out)
         {
             if (body.IsStatic && !body.Kinematic)
@@ -160,7 +177,8 @@ internal static class BodySync
                 if (!body.IsStatic) simulation.Bodies[body.Body].SetLocalInertia(inertia);
             }
         }
-        simulation.Shapes.Remove(old);
+        simulation.Shapes.RemoveAndDispose(old, pool);
+        return true;
     }
 
     /// <summary>A dynamic body is put at its entity's pose, keeping its velocity, and woken with its island.</summary>

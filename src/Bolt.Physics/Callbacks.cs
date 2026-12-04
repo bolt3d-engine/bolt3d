@@ -24,6 +24,14 @@ internal sealed class StepState
     /// <summary>Contact spring frequency (<see cref="PhysicsSettings.ContactHz"/>).</summary>
     internal float ContactHz = 30;
 
+    /// <summary>Contact spring frequency of a pair with a polygon (Bepu mesh) side, never below
+    /// <see cref="ContactHz"/>: a mesh is one-sided, so a body whose centre sinks behind its triangles falls through,
+    /// and the softer spring lets a fast small body sink that far.</summary>
+    internal float MeshContactHz = 30;
+
+    /// <summary>Whether <paramref name="collidable"/> is a body of <see cref="BodyShape.Polygons"/>.</summary>
+    internal bool IsMesh(CollidableReference collidable) => OwnerOf(collidable) is { Shape: BodyShape.Polygons };
+
     /// <summary>The friction of every Bepu body, by handle value, and of every Bepu static; <see cref="PhysicsWorld"/>
     /// fills them from <see cref="EntityBody.Friction"/> before each step.</summary>
     internal float[] BodyFriction = [], StaticFriction = [];
@@ -101,8 +109,9 @@ internal sealed class StepState
     }
 }
 
-/// <summary>Contact material for every pair: friction sqrt(a x b) of the two sides' friction, the contact spring and
-/// recovery speed from the current <see cref="StepState"/>. Ported from the physics trial's <c>TrialNarrowPhase</c>.
+/// <summary>Contact material for every pair: friction sqrt(a x b) of the two sides' friction, the contact spring
+/// (<see cref="StepState.MeshContactHz"/> when a side is a polygon body) and recovery speed from the current
+/// <see cref="StepState"/>. Ported from the physics trial's <c>TrialNarrowPhase</c>.
 /// A dynamic body never gets contacts with the bodies of its entity's descendants.
 /// While a body has a bounce, every pair is also shown to <see cref="StepState.Bounce"/>.</summary>
 internal struct NarrowPhaseCallbacks(StepState state) : INarrowPhaseCallbacks
@@ -125,7 +134,10 @@ internal struct NarrowPhaseCallbacks(StepState state) : INarrowPhaseCallbacks
     {
         pairMaterial.FrictionCoefficient = MathF.Sqrt(_state.FrictionOf(pair.A) * _state.FrictionOf(pair.B));
         pairMaterial.MaximumRecoveryVelocity = _state.MaxRecoveryVelocity;
-        pairMaterial.SpringSettings = new SpringSettings(_state.ContactHz, 1);
+        var hz = _state.MeshContactHz != _state.ContactHz && (_state.IsMesh(pair.A) || _state.IsMesh(pair.B))
+            ? _state.MeshContactHz
+            : _state.ContactHz;
+        pairMaterial.SpringSettings = new SpringSettings(hz, 1);
         if (_state.BounceOn) _state.Bounce!.Add(workerIndex, pair, ref manifold);
         return true;
     }

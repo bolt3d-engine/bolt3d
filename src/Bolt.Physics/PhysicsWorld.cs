@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using BepuPhysics;
 using BepuUtilities.Memory;
 using Bolt.Scene;
+using BepuMesh = BepuPhysics.Collidables.Mesh;
 
 namespace Bolt.Physics;
 
@@ -97,11 +98,15 @@ public sealed class PhysicsWorld : IDisposable
     /// the velocity of the move (or, faster than 100000 units per second, puts it there without pushing), scaling it
     /// rebuilds the shape (mass and velocity kept), and hiding it (or an ancestor), scaling it to no size or giving it a
     /// transform that is not finite takes the body out until that is undone, when it returns at rest where the entity
-    /// is. A dynamic body never collides with the bodies of its entity's descendants.
+    /// is. A dynamic body never collides with the bodies of its entity's descendants. A refused body changes nothing:
+    /// the entity keeps the body it had.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="mass"/> is negative or not finite.</exception>
     /// <exception cref="ArgumentException"><paramref name="entity"/> belongs to another world.</exception>
-    /// <exception cref="NotSupportedException"><see cref="BodyShape.Polygons"/> or <see cref="BodyShape.Hull"/>.</exception>
+    /// <exception cref="NotSupportedException"><see cref="BodyShape.Hull"/>, or <see cref="BodyShape.Polygons"/> of a
+    /// terrain.</exception>
+    /// <exception cref="BodyRefusedException">Polygons with a mass above 0 (<see cref="BodyRefusal.MustBeStatic"/>), or
+    /// of an entity without a mesh with triangles of some area (<see cref="BodyRefusal.NoMesh"/>).</exception>
     /// <exception cref="InvalidOperationException">The entity has no size, or a parent of it has a dynamic body.</exception>
     public EntityBody SetBody(Entity entity, float mass, BodyShape shape = BodyShape.Auto)
     {
@@ -113,12 +118,11 @@ public sealed class PhysicsWorld : IDisposable
         for (var p = entity.Parent; p is not null; p = p.Parent)
             if (_bodies.TryGetValue(p, out var held) && !held.IsStatic)
                 throw new InvalidOperationException("a parent of this entity already has a body");
-        var measured = ShapeBuilder.Measure(entity, shape);
+        if (shape == BodyShape.Hull || shape == BodyShape.Polygons && entity is Terrain)
+            throw new NotSupportedException($"Bodies of shape {shape} are not supported yet.");
+        if (ShapeBuilder.Refusal(entity, shape, mass) is { } refusal) throw new BodyRefusedException(refusal);
+        var measured = ShapeBuilder.TryMeasure(entity, shape, mass) ?? throw new InvalidOperationException("the entity has no size");
 
-        // a replacement keeps the surface, and the motion when the old and the new body are both dynamic
-        var old = _bodies.GetValueOrDefault(entity);
-        var motion = old is not null && mass > 0 && Reference(old) is { } moving ? moving.Velocity : (BodyVelocity?)null;
-        RemoveBody(entity);
         _pool ??= new BufferPool();
         if (_simulation is null)
         {
@@ -127,10 +131,20 @@ public sealed class PhysicsWorld : IDisposable
             _state.Bounce = new BounceWorld(_simulation, _state, workers: 1);   // stepped without a thread dispatcher
             _contacts = new Contacts(_simulation, _state);
         }
-        var body = new EntityBody(this, entity, mass, shape, measured.Centre)
+        // the new shape first: a refusal while building it leaves the old body as it was
+        var built = ShapeBuilder.Build(_simulation, _pool, entity, measured, mass);
+        if (measured.Shape is BodyShape.Polygons or BodyShape.Hull) ShapesBuilt++;
+
+        // a replacement keeps the surface, and the motion when the old and the new body are both dynamic
+        var old = _bodies.GetValueOrDefault(entity);
+        var motion = old is not null && mass > 0 && Reference(old) is { } moving ? moving.Velocity : (BodyVelocity?)null;
+        RemoveBody(entity);
+        var body = new EntityBody(this, entity, mass, shape, built.Centre)
         {
-            ShapeIndex = ShapeBuilder.Add(_simulation.Shapes, measured, mass, out var inertia),
-            Inertia = inertia,
+            ShapeIndex = built.Shape,
+            Inertia = built.Inertia,
+            TriangleCount = built.Count,
+            SourceVersion = built.Version,
             Shape = measured.Shape,
             Size = measured.Size,
             Scale = entity.GetScale(true),
@@ -165,7 +179,7 @@ public sealed class PhysicsWorld : IDisposable
             if (!entity.IsFreed && !entity.IsVisible) _contacts!.Forget(entity);
         }
         if (!body.IsStatic) entity.PhysicsDriven = false;
-        simulation.Shapes.Remove(body.ShapeIndex);
+        simulation.Shapes.RemoveAndDispose(body.ShapeIndex, _pool!);   // a mesh's buffers go back to the pool
         BodiesChanged();
         if (_bodies.Count == 0) _contacts!.Clear();   // no update reports again until a body is made
         return true;
@@ -186,6 +200,35 @@ public sealed class PhysicsWorld : IDisposable
     static void Clear(EntityBody?[] table, int handle, EntityBody body)
     {
         if ((uint)handle < (uint)table.Length && table[handle] == body) table[handle] = null;
+    }
+
+    /// <summary>The bytes the simulation's buffer pool has taken from the system (0 before the first body), for
+    /// tests: removed shapes give their buffers back to the pool, so replacing a body does not grow it.</summary>
+    internal ulong PoolBytes => _pool is null ? 0 : (ulong)_pool.GetTotalAllocatedByteCount();
+
+    /// <summary>How many hull or mesh shapes have been built, for tests (each is costly to build).</summary>
+    internal int ShapesBuilt { get; private set; }
+
+    /// <summary>The triangles of a <see cref="BodyShape.Polygons"/> body's Bepu mesh, corners in Bepu's order, placed
+    /// in the world by the body's pose (where its entity is, for a body out of the simulation); empty for other
+    /// shapes. For tests.</summary>
+    internal IReadOnlyList<(Vector3 A, Vector3 B, Vector3 C)> WorldTriangles(EntityBody body)
+    {
+        if (body.Shape != BodyShape.Polygons || _simulation is not { } simulation) return [];
+        var pose = body.Out ? BodySync.PoseOf(body.Entity, body.Centre)
+            : body.IsStatic && !body.Kinematic ? simulation.Statics[body.Static].Pose
+            : simulation.Bodies[body.Body].Pose;
+        ref var mesh = ref simulation.Shapes.GetShape<BepuMesh>(body.ShapeIndex.Index);
+        var triangles = new List<(Vector3, Vector3, Vector3)>(mesh.Triangles.Length);
+        for (var i = 0; i < mesh.Triangles.Length; i++)
+        {
+            var t = mesh.Triangles[i];
+            triangles.Add((Place(t.A, pose, mesh.Scale), Place(t.B, pose, mesh.Scale), Place(t.C, pose, mesh.Scale)));
+        }
+        return triangles;
+
+        static Vector3 Place(Vector3 corner, in RigidPose pose, Vector3 scale) =>
+            pose.Position + Vector3.Transform(corner * scale, pose.Orientation);
     }
 
     /// <summary>What the callbacks read during a step, owner tables included.</summary>
@@ -263,7 +306,9 @@ public sealed class PhysicsWorld : IDisposable
         foreach (var body in _bodies.Values)
         {
             var (wasIn, wasKinematic) = (!body.Out, body.Kinematic);
-            resized |= BodySync.Prepare(simulation, body, n * dt, threshold);
+            var rebuilt = BodySync.Prepare(simulation, _pool!, body, n * dt, threshold);
+            if (rebuilt && body.Shape is BodyShape.Polygons or BodyShape.Hull) ShapesBuilt++;
+            resized |= rebuilt;
             if (body.Kinematic && !wasKinematic) DisownStatic(body);   // moved for the first time: no longer a Bepu static
             // hidden: no turn in Update clears the records its contacts gave it, so they go with the body
             if (wasIn && body.Out && !body.Entity.IsVisible) _contacts!.Forget(body.Entity);
@@ -341,6 +386,7 @@ public sealed class PhysicsWorld : IDisposable
         _state.Gravity = _gravity;
         _state.MaxRecoveryVelocity = settings.MaxRecoveryVelocity;
         _state.ContactHz = settings.ContactHz;
+        _state.MeshContactHz = MathF.Max(MeshContactHz, settings.ContactHz);
         simulation.Solver.SubstepCount = settings.Substeps;
         var bounce = _state.Bounce!;
         bounce.Begin();
@@ -383,6 +429,10 @@ public sealed class PhysicsWorld : IDisposable
         else bounce.Skip();
         StepsTaken++;
     }
+
+    /// <summary>The least contact spring frequency of a pair with a polygon side (see
+    /// <see cref="StepState.MeshContactHz"/>); a pair whose own settings are stiffer keeps them.</summary>
+    internal const float MeshContactHz = 60;
 
     PhysicsSettings Settings() => PhysicsSettings.For(_gravity.Length(), _smallestDynamicSize);
 

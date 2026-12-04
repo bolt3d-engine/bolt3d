@@ -52,6 +52,7 @@ public sealed partial class World
             s.AddTriangle(k, k + 1, k + 2);
             s.AddTriangle(k, k + 2, k + 3);
         }
+        model.Mesh.MadeAsCube = true;   // after its own vertices and triangles, which clear it
         return model;
     }
 
