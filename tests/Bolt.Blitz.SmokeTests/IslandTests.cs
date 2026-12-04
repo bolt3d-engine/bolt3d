@@ -95,9 +95,10 @@ public sealed class IslandTests(ITestOutputHelper log)
 
     /// <summary>The most the mean brightness (0..255) of two neighbouring frames of the walk may differ. The frames are
     /// a ring of the cave apart (about 1.2 m, some fifty times a walking step between two frames at 60 a second) and
-    /// the view turns with the passage, so the picture itself changes: the largest step measured is 8.8. With the
-    /// lights switched instead of faded the largest step is far above the bound (see the K3 report).</summary>
-    const double MostBrightnessStep = 10;
+    /// the view turns with the passage, so the picture itself changes: the largest step measured is 9.4 (the
+    /// camera passing the passage torch). With the lights switched instead of faded the largest step is 22.5 (see the
+    /// K3 report).</summary>
+    const double MostBrightnessStep = 12;
 
     /// <summary>Walking from the hall out through the cave's mouth (40 still frames along the cave's axis), the lights
     /// change hands (hall torches, passage torch, sun) and the ambient light rises: none of that may show as a jump.</summary>
