@@ -81,7 +81,9 @@ namespace Bolt.Scene;
 /// one chain. Every function, once the graphics driver unrolls its loops, is at most 100,000 statements: each statement
 /// counts once per run of the loops around it (a loop that runs 0 times counts once), and through the functions it
 /// calls; 16384 runs around 6 statements is near the limit. Arrays hold at most 256 elements (a table of 256 numbers
-/// written out fits in one statement), and their size is a whole number or a constant, as a loop's bound. With these
+/// written out fits in one statement): all the sizes of one declaration multiplied, each a whole number or a constant,
+/// as a loop's bound (a <c>#define</c> may put the number in brackets); and no array is made of a struct that itself
+/// holds an array. An index is any expression. With these
 /// limits, the worst texts we could build compiled in 0.8 to 1.8 seconds on the test machine (NVIDIA, Windows); other
 /// drivers may take longer.</para>
 /// <para><b>Outside functions.</b> A global's value holds only numbers, operators, constructors of built-in types

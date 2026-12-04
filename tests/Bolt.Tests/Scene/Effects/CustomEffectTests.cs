@@ -614,6 +614,18 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
         { "arrays sized by constants", "#define N 256\nconst int K = 16;\nvec4 effect(vec2 uv) { float a[N]; float b[K]; a[0] = 1.0; b[0] = a[0]; return picture(uv) * b[0]; }" },
         { "500 reads written out", "vec4 effect(vec2 uv)\n{\n    vec4 x = vec4(0.0);\n" + Repeat("    x += " + Repeat("picture(uv) + ", 49) + "picture(uv);\n", 10) + "    return x;\n}" },
         { "99001 unrolled statements", "float u(float x)\n{\n    for (int i = 0; i < 10; i++) { for (int j = 0; j < 10; j++) { for (int k = 0; k < 10; k++) {\n" + Repeat("        x += 1.0;\n", 99) + "    } } }\n    return x;\n}\n" + Grey },
+        // fix round 4: an index by a variable after a comma or a block is not an array size
+        { "an offset table indexed in a constructor", "const float O[3] = float[3](0.0, 1.0, 2.0);\nvec4 effect(vec2 uv) { vec4 s = vec4(0.0); for (int i = 0; i < 3; i++) { s += picture(uv + vec2(O[i], O[i]) / uPictureSize); } return s / 3.0; }" },
+        { "an index in a call's second argument", "const float W[3] = float[3](0.25, 0.5, 0.25);\nfloat f(float a, float b) { return a + b; }\nvec4 effect(vec2 uv) { float s = 0.0; for (int i = 0; i < 3; i++) { s = f(s, W[i]); } return picture(uv) * s; }" },
+        { "an index in dot's second argument", "vec4 effect(vec2 uv) { vec2 m[2]; m[0] = vec2(1.0, 0.0); m[1] = vec2(0.0, 1.0); float s = 0.0; for (int i = 0; i < 2; i++) { s += dot(uv, m[i]); } return picture(uv) * s; }" },
+        { "a constant and a variable index in a constructor", "vec4 effect(vec2 uv) { float a[2]; a[0] = 0.5; a[1] = 1.0; int k = 1; return picture(uv) * vec4(vec2(a[0], a[k]), 1.0, 1.0); }" },
+        { "an index after a block", "vec4 effect(vec2 uv) { float a[2]; a[0] = 0.5; a[1] = 0.5; int k = 0; if (uv.x > 0.5) { k = 1; } a[k] = 1.0; return picture(uv) * a[0]; }" },
+        { "an index after a comma operator", "vec4 effect(vec2 uv) { float a[2]; float x; int k = 1; a[0] = 0.5; x = 1.0, a[k] = 2.0; return picture(uv) * a[k] * x; }" },
+        { "an index by a constant that is not a whole number", "#define N 4\n#define H (N / 2)\nvec4 effect(vec2 uv) { float w[N]; w[H] = 1.0; return picture(uv) * w[H]; }" },
+        { "a size that is a number in brackets", "#define N (4)\n#define M ((N))\n#define L M\nvec4 effect(vec2 uv) { float a[N]; float b[M]; float c[L]; a[0] = 1.0; b[0] = a[0]; c[0] = b[0]; for (int i = 0; i < L; i++) { c[0] += 1.0; } return picture(uv) * c[0]; }" },
+        { "256 elements in two dimensions", "vec4 effect(vec2 uv) { float a[16][16]; a[0][0] = 1.0; return picture(uv) * a[0][0]; }" },
+        { "two arrays of 200 in one declaration", "vec4 effect(vec2 uv) { vec2 a[200], b[200]; a[0] = uv; b[0] = a[0]; return picture(b[0]); }" },
+        { "a struct that holds an array, and an array of a plain struct", "struct S { float a[256]; };\nstruct P { float a; };\nvec4 effect(vec2 uv) { S s; P p[4]; s.a[0] = 1.0; p[0].a = s.a[0]; return picture(uv) * p[0].a; }" },
     };
 
     /// <summary>Each text is refused at the line given, the error naming <c>word</c>.</summary>
@@ -643,6 +655,39 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
     public void Texts_that_passed_fix_round_2_are_refused_with_their_line(string name, string text, int line, string word)
     {
         Assert.True(Encoding.UTF8.GetByteCount(text) <= CustomEffect.MaxFileSize, $"{name}: the text is too long for the test");
+        var error = Refused(text, $"Line {line}:");
+        Assert.True(error.Contains(word, StringComparison.Ordinal), $"{name}: '{word}' is not in: {error}");
+    }
+
+    /// <summary>Each text is refused at the line given, the error naming <c>word</c>.</summary>
+    public static TheoryData<string, string, int, string> Hostile4 => new()
+    {
+        // the cap is on all the elements of one declaration
+        { "65536 elements in two dimensions", "vec4 effect(vec2 uv) { float a[256][256]; a[0][0] = 1.0; return picture(uv) * a[0][0]; }", 1, "256" },
+        { "a second dimension sized by an expression", "vec4 effect(vec2 uv) { float a[2][10000 * 10000]; return picture(uv); }", 1, "size" },
+        { "a second dimension without a size", "vec4 effect(vec2 uv) { float a[][300]; return picture(uv); }", 1, "size" },
+        { "sizes after the type and after the name", "vec4 effect(vec2 uv) { float[16] a[17]; return picture(uv); }", 1, "256" },
+        { "sizes after the type and after a later name", "vec4 effect(vec2 uv) { float[16] a, b[17]; return picture(uv); }", 1, "256" },
+        { "a later name sized by an expression", "vec4 effect(vec2 uv) { float x = 1.0, b[4 * 4]; return picture(uv) * x; }", 1, "size" },
+        { "an array of a struct that holds an array", "struct S { float a[256]; };\nvec4 effect(vec2 uv) { S s[256]; return picture(uv); }", 2, "struct" },
+        { "an array type of a struct that holds an array", "struct S { float a[256]; };\nvec4 effect(vec2 uv) { S[2] s; return picture(uv); }", 2, "struct" },
+        { "an array of a struct that holds one through another", "struct S { float a[256]; };\nstruct T { S s; };\nvec4 effect(vec2 uv) { T x, t[2]; return picture(uv); }", 3, "struct" },
+        { "an array of a struct without a name that holds an array", "struct { float a[256]; } s[256];\n" + Grey, 1, "struct" },
+        { "a later name after values in braces", "vec4 effect(vec2 uv) { float a[2] = { 1.0, 2.0 }, b[4 * 4]; return picture(uv) * a[0]; }", 1, "size" },
+        { "a later name after a first array", "vec4 effect(vec2 uv) { float a[4], b[10000 * 10000]; return picture(uv); }", 1, "size" },
+        { "a struct array type sized by an expression, without a name", "struct S { float a; };\nvoid f(S[4 * 4]);\n" + Grey, 2, "size" },
+        // constants
+        { "a size that is a calculation in brackets", "#define N (2 * 8)\nvec4 effect(vec2 uv) { float a[N]; return picture(uv); }", 2, "an array size must be" },
+        { "a size that is 257 in brackets", "#define N (257)\nvec4 effect(vec2 uv) { float a[N]; return picture(uv); }", 2, "256" },
+        { "a size that is a #define of 257", "#define N 257\nvec4 effect(vec2 uv) { float a[N]; return picture(uv); }", 2, "256" },
+        { "a size that is a const of 257", "const int N = 257;\nvec4 effect(vec2 uv) { float a[N]; return picture(uv); }", 2, "256" },
+        { "a size that is a product", "vec4 effect(vec2 uv) { float a[4 * 4]; return picture(uv); }", 1, "an array size must be" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Hostile4))]
+    public void Texts_that_passed_fix_round_3_are_refused_with_their_line(string name, string text, int line, string word)
+    {
         var error = Refused(text, $"Line {line}:");
         Assert.True(error.Contains(word, StringComparison.Ordinal), $"{name}: '{word}' is not in: {error}");
     }
