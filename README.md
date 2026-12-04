@@ -3,10 +3,10 @@
 Bolt is a .NET game engine meant to be as easy as Raylib for 2D, with an equally easy 3D world on top, usable directly from C#.
 The same engine is the base for a Blitz3D compiler whose Blitz BASIC programs run on it.
 
-Status: Milestone 5 is built on the branch `milestone-5` (render to texture, mirrors and water, normal maps, shadows,
-camera effects, instances: commands Blitz3D does not have). It is not merged into `main` and nothing has been pushed;
-`main` holds Milestone 3 (loaded models, animation, collisions, picking, terrain, sprites, planes, mirrors, cube maps
-and sound). Windows only: the Linux and macOS work is on a branch of its own, not merged.
+Status: `main` holds Milestone 5 (render to texture, mirrors and water, normal maps, shadows, camera effects,
+instances: commands Blitz3D does not have) on top of Milestone 3 (loaded models, animation, collisions, picking,
+terrain, sprites, planes, mirrors, cube maps and sound). Nothing has been pushed. Windows only: the Linux and macOS
+work is on a branch of its own, not merged.
 
 ## Hello window
 
@@ -276,8 +276,7 @@ between the two. `camera.Mirrored` flips which faces are culled, for drawing a r
 
 ## Engine API added in Milestone 5
 
-Each Blitz command of Milestone 5 is a thin layer over a C# property or method, usable from C# alone (on the branch
-`milestone-5`, not yet in `main`).
+Each Blitz command of Milestone 5 is a thin layer over a C# property or method, usable from C# alone.
 
 **Draw layer.** Render targets with a depth texture you can sample (`RenderTarget.DepthTexture`), texture formats
 beside RGBA8 (`TextureFormat`), polygon offset and colour mask in `RenderState` (for depth-only passes), instanced
