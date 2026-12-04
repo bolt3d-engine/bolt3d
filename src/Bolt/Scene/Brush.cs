@@ -185,7 +185,7 @@ public sealed class Brush
                 (into.Textures[k], into.Frames[k]) = (null, 0);
         }
         var effects = Effects | entity.Effects;
-        var masked = into.Textures[0] is { } t0 && (t0.Flags & TextureFlags.Masked) != 0;
+        var masked = into.Textures[0] is { } t0 && IsMask(t0);
         into.Effects = masked ? effects | AlphaTestEffect : effects & ~AlphaTestEffect;
         into.Blend = BlendOf(into.RequestedBlend, into.Alpha, effects, into.Textures.AsSpan(0, layers));
     }
@@ -204,21 +204,28 @@ public sealed class Brush
         combined.Textures[k] is { } t && combined.Frames[k] >= 0 && combined.Frames[k] < t.FrameCount;
 
     /// <summary>brush.cpp <c>getBlend</c> on the given state; <paramref name="textures"/> holds the layers up to
-    /// the last with a picture.</summary>
+    /// the last with a picture. A texture with a role other than colour (<see cref="WorldTexture.Role"/>) is never
+    /// transparent.</summary>
     static MaterialBlend BlendOf(MaterialBlend blend, float alpha, MaterialEffects effects, ReadOnlySpan<WorldTexture?> textures)
     {
         if (blend != MaterialBlend.Replace)
         {
             if (blend != MaterialBlend.Alpha) return blend;
             foreach (var t in textures)
-                if (t is { IsTransparent: true }) return MaterialBlend.Alpha;
+                if (t != null && IsTransparent(t)) return MaterialBlend.Alpha;
         }
-        else if (textures.Length == 1 && textures[0] is { IsTransparent: true })
+        else if (textures.Length == 1 && textures[0] is { } only && IsTransparent(only))
         {
             return MaterialBlend.Alpha;
         }
         return (effects & MaterialEffects.VertexAlpha) != 0 || alpha < 1 ? MaterialBlend.Alpha : MaterialBlend.Replace;
     }
+
+    /// <summary>A colour texture whose alpha is blended (texture.cpp <c>transparent</c>).</summary>
+    static bool IsTransparent(WorldTexture t) => t.IsTransparent && t.Data.CountsForAlpha;
+
+    /// <summary>A colour texture that is a cut-out mask.</summary>
+    static bool IsMask(WorldTexture t) => (t.Flags & TextureFlags.Masked) != 0 && t.Data.CountsForAlpha;
 
     /// <summary>The effect flags used for drawing: <see cref="Effects"/> with Blitz3D's internal alpha-test bit
     /// (0x2000) set exactly when layer 0 holds a masked texture (brush.cpp <c>getBlend</c>).</summary>
@@ -227,7 +234,7 @@ public sealed class Brush
         get
         {
             ThrowIfFreed();
-            var masked = _textures[0] is { } t && (t.Flags & TextureFlags.Masked) != 0;
+            var masked = _textures[0] is { } t && IsMask(t);
             return masked ? Effects | AlphaTestEffect : Effects & ~AlphaTestEffect;
         }
     }
@@ -288,11 +295,12 @@ public sealed class Brush
 
     /// <summary>brush.cpp <c>getRenderState</c>'s per-layer <c>matrix</c>, <c>blend</c> and <c>flags</c>: set from
     /// the layer's texture below <c>max_tex</c> (an empty layer gives none, 0, 0), left at none, 0, 0 above it. The
-    /// matrix is identified by the texture (<see cref="TextureData"/>, texture.cpp's <c>Rep</c>) that owns it.</summary>
-    (TextureData? Matrix, LayerBlend Blend, int Flags) LayerState(int k, int layers) =>
+    /// matrix is identified by the texture (<see cref="TextureData"/>, texture.cpp's <c>Rep</c>) that owns it.
+    /// Bolt adds the texture's <see cref="WorldTexture.Role"/> (colour for every Blitz3D texture).</summary>
+    (TextureData? Matrix, LayerBlend Blend, int Flags, TextureRole Role) LayerState(int k, int layers) =>
         k < layers && _textures[k] is { } t
-            ? (t.Data.MatrixUsed ? t.Data : null, t.Data.Blend, t.Data.CoordSet)
-            : (null, 0, 0);
+            ? (t.Data.MatrixUsed ? t.Data : null, t.Data.Blend, t.Data.CoordSet, t.Data.Role)
+            : (null, 0, 0, TextureRole.Color);
 
     static bool SameBits(float a, float b) => BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b);
 

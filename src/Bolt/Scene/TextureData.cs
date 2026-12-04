@@ -25,6 +25,24 @@ internal sealed class TextureData(int width, int height, TextureFlags flags, str
     public TextureFrames Frames { get; } = frames;
     public LayerBlend Blend { get; set; } = LayerBlend.Multiply;
     public int CoordSet { get; set; }
+
+    /// <summary>What the texture does in the layers that show it (see <see cref="TextureRole"/>); colour by default.
+    /// Not Blitz3D's: Milestone 5's texture roles.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A value that is not one of <see cref="TextureRole"/>'s.</exception>
+    public TextureRole Role
+    {
+        get;
+        set
+        {
+            if ((uint)value > (uint)TextureRole.Distortion) throw new ArgumentOutOfRangeException(nameof(value), value, "Not a texture role.");
+            field = value;
+        }
+    }
+
+    /// <summary>Whether the texture's alpha and mask count for a brush's blend and alpha test: it is a colour texture
+    /// (a cube map always is).</summary>
+    public bool CountsForAlpha => Role == TextureRole.Color || Frames.Cube != null;
+
     public Vector2 Scale
     {
         get;

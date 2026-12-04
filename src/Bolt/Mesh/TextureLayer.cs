@@ -27,6 +27,40 @@ public enum LayerBlend { None = 0, Alpha = 1, Multiply = 2, Add = 3, Dot3 = 4, M
 public enum CubeMode { Reflection = 1, Normal = 2, Refraction = 3 }
 
 /// <summary>
+/// What a 2D texture layer (<see cref="TextureLayer.Role"/>) does. Only <see cref="Color"/> adds colour; a layer with any
+/// other role adds no colour and no alpha, takes no part in the material's blend or alpha test
+/// (<see cref="Material.EffectiveBlend"/>, <see cref="TextureLayer.Masked"/>), and has the surface lit per pixel. It is
+/// drawn only while in use (a texture and a <see cref="TextureLayer.Blend"/> other than <see cref="LayerBlend.None"/>),
+/// at its layer's coordinates (coordinate set, scale, offset and rotation apply). A cube layer is always a colour layer.
+/// </summary>
+public enum TextureRole
+{
+    /// <summary>An ordinary layer: combined with the colour so far by its <see cref="TextureLayer.Blend"/>. The default.</summary>
+    Color = 0,
+
+    /// <summary>
+    /// A tangent-space normal map that replaces the normal the pixel is lit with (and the one cube layers reflect in). A
+    /// texel's <c>rgb * 2 - 1</c> is the normal in the frame of the surface at the pixel: +X the way the layer's U
+    /// grows, +Y up as the picture is seen (towards V = 0, whichever way its rows are stored, so a texture rendered into
+    /// reads as one loaded from a file), +Z out of the surface: the common "OpenGL-style", green-up normal map, in which
+    /// (128, 128, 255) leaves the normal as it is. The frame is worked out per pixel from how the world position and the
+    /// layer's coordinate change across the screen, so meshes need no tangents and a mirrored mapping is bent the right
+    /// way; where the coordinate does not change across the surface (all vertices with the same U and V) the normal is
+    /// left as it is. With several normal-map layers the first one in use counts. Not the same as
+    /// <see cref="LayerBlend.Dot3"/>, a colour blend that does not follow the scene's lights.
+    /// </summary>
+    NormalMap = 1,
+
+    /// <summary>A specular map: the red channel of the texel scales the material's shininess at the pixel (0 none, 1 as
+    /// set). Several specular maps multiply. A material with shininess 0 has no specular to scale: the scene's warning
+    /// says so once.</summary>
+    SpecularMap = 2,
+
+    /// <summary>A distortion layer, for Milestone 5's task S3: for now it only adds no colour.</summary>
+    Distortion = 3,
+}
+
+/// <summary>
 /// One texture of a <see cref="Material"/> with the way it is combined and mapped: a 2D <see cref="Texture"/> or a
 /// <see cref="Cube"/> map (setting one clears the other). A layer in use needs one of them.
 /// </summary>
@@ -100,13 +134,31 @@ public sealed class TextureLayer
 
     /// <summary>
     /// The texture's alpha is a cut-out mask (alpha tested, not blended). Implies alpha, as in Blitz3D (texture.cpp): the
-    /// layer multiplies the running alpha by the texel's alpha even when <see cref="HasAlpha"/> is false.
+    /// layer multiplies the running alpha by the texel's alpha even when <see cref="HasAlpha"/> is false. Only a colour
+    /// layer (<see cref="Role"/>) is a mask.
     /// </summary>
     public bool Masked { get; set; }
 
     /// <summary>Texture coordinates come from the camera-space normal instead of the vertex.</summary>
     public bool SphereMap { get; set; }
 
-    /// <summary>True when blending is needed for this layer: it has alpha and is not masked (Blitz3D's <c>Texture::isTransparent</c>, texture.cpp).</summary>
-    internal bool IsTransparent => HasAlpha && !Masked;
+    /// <summary>What the layer does: add colour (<see cref="TextureRole.Color"/>, the default) or bend the normal,
+    /// scale the shininess... (see <see cref="TextureRole"/>). Ignored for a <see cref="Cube"/> layer.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A value that is not one of <see cref="TextureRole"/>'s.</exception>
+    public TextureRole Role
+    {
+        get;
+        set
+        {
+            if ((uint)value > (uint)TextureRole.Distortion) throw new ArgumentOutOfRangeException(nameof(value), value, "Not a texture role.");
+            field = value;
+        }
+    }
+
+    /// <summary>True when blending is needed for this layer: a colour layer that has alpha and is not masked (Blitz3D's
+    /// <c>Texture::isTransparent</c>, texture.cpp). A layer with another <see cref="Role"/> never is.</summary>
+    internal bool IsTransparent => HasAlpha && !Masked && CountsForAlpha;
+
+    /// <summary>Whether the layer's alpha and mask count for the material: it is a colour layer (a cube layer always is).</summary>
+    internal bool CountsForAlpha => Role == TextureRole.Color || Cube != null;
 }

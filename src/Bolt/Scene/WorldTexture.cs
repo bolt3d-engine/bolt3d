@@ -73,6 +73,19 @@ public sealed partial class WorldTexture
         set => Data.CoordSet = value;
     }
 
+    /// <summary>
+    /// What the texture does on the surfaces that show it (<see cref="TextureRole"/>): adds colour (the default, as
+    /// every Blitz3D texture), or is a normal map, a specular map or a distortion layer, which add no colour. Shared by
+    /// every handle, like <see cref="Blend"/>. A texture with a role other than colour does not count for a brush's
+    /// blend or alpha test: its alpha is never blended and its mask cuts nothing. Cube maps are always colour layers.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A value that is not one of <see cref="TextureRole"/>'s.</exception>
+    public TextureRole Role
+    {
+        get => Data.Role;
+        set => Data.Role = value;
+    }
+
     /// <summary>The scale as given to Blitz3D's <c>ScaleTexture</c> (the texture matrix uses its reciprocal);
     /// (1, 1) by default.</summary>
     public Vector2 Scale

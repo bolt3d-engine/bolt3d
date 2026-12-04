@@ -687,7 +687,8 @@ public class ShaderFeaturesTests
         Assert.Equal(0f, new SceneSettings().Time);
         Assert.True(new Material().ReceivesShadows);
         Assert.Equal(Vector2.Zero, new Material().Sway);
-        Assert.Empty(ClassicShader.BuiltInPieces);
+        // The surfaces piece (task S1) is on only for materials with a role layer; the other tracks' slots are still empty.
+        Assert.Equal([ShaderFeatures.Surfaces], ClassicShader.BuiltInPieces.Select(piece => piece.Feature));
         Assert.Same(ClassicShader.BuiltInPieces, ClassicShader.Pieces);
 
         using var scope = new DeviceScope(out var fake);

@@ -84,6 +84,7 @@ internal sealed partial class ClassicShader
         // ClipPlane, from ClassicShader.Clip.cs (task F9).
 
         // Surfaces, from ClassicShader.Surfaces.cs (task S1).
+        SurfacesPiece,
 
         // Shadows, from ClassicShader.Shadows.cs (task H3).
     ];
@@ -352,8 +353,9 @@ internal sealed partial class ClassicShader
         if (cubeLeftOut) scene.Warn(CubeLayerLimitKey, CubeLayerLimitText);
 
         // Alpha test (brush.cpp: only when layer 0's texture is masked; gxscene.cpp: reference 128 * alpha, or 0 with
-        // vertex alpha, compared "greater" with the pixel's final alpha). -1 lets every pixel through.
-        float alphaRef = material.Layers[0]?.Masked == true
+        // vertex alpha, compared "greater" with the pixel's final alpha). -1 lets every pixel through. A layer 0 with a
+        // role other than colour (TextureRole) is no mask.
+        float alphaRef = material.Layers[0] is { Masked: true, CountsForAlpha: true }
             ? ((effects & MaterialEffects.VertexAlpha) != 0 ? 0f : 128f / 255f * material.Alpha)
             : -1f;
         program.Set("uAlphaRef", ref program.AlphaRef, alphaRef);

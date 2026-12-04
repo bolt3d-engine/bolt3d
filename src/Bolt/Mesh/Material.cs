@@ -78,7 +78,8 @@ public sealed class Material
     /// blend other than Replace and Alpha is used as is. A requested Alpha stays Alpha when any layer is transparent
     /// (has alpha and is not masked); a requested Replace becomes Alpha when exactly one layer slot is in use (the
     /// highest used index is 0) and that layer is transparent. Otherwise vertex alpha or an alpha below 1 gives Alpha,
-    /// and everything else gives Replace (so a requested Alpha with nothing to blend is Replace).
+    /// and everything else gives Replace (so a requested Alpha with nothing to blend is Replace). Only colour layers
+    /// count as transparent: a layer with another <see cref="TextureLayer.Role"/> never is.
     /// </summary>
     public MaterialBlend EffectiveBlend
     {
