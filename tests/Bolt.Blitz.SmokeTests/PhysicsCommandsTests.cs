@@ -82,6 +82,96 @@ public sealed class PhysicsCommandsTests
             Print EntityVelocityX(e)+" "+EntityVelocityY(e)+" "+EntityVelocityZ(e)
             """));
 
+    // ----- each command does what it says to the right axis (a swapped argument or a command doing nothing fails) -----
+
+    /// <summary>The velocity components, then the pitch, yaw and roll, of the entity <c>e</c>, one per line.</summary>
+    const string PrintMotion = """
+        Print EntityVelocityX(e) : Print EntityVelocityY(e) : Print EntityVelocityZ(e)
+        Print EntityPitch(e) : Print EntityYaw(e) : Print EntityRoll(e)
+        """;
+
+    static float[] Numbers(string program) => Lines(program).Select(Number).ToArray();
+
+    [Fact]
+    public void ForceEntity_for_one_update_gives_force_over_mass_times_the_update()
+    {
+        // 120 / mass 2 for 1/60 s: velocity 1 along z (less 3% damping a second)
+        var n = Numbers("e = CreateCube() : EntityBody e,2\nForceEntity e,0,0,120\nUpdateWorld\n" + PrintMotion);
+        Assert.Equal(0f, n[0], 1e-4f);
+        Assert.Equal(0f, n[1], 1e-4f);
+        Assert.Equal(1f, n[2], 0.01f);
+    }
+
+    [Fact]
+    public void EntitySpin_yaw_turns_the_yaw_only()
+    {
+        // 90 degrees a second for 15 updates of 1/60 s: 22.5 degrees of yaw
+        var n = Numbers("e = CreateSphere() : EntityBody e,1\nEntitySpin e,0,90,0\nFor k = 1 To 15 : UpdateWorld : Next\n" + PrintMotion);
+        Assert.Equal(0f, n[3], 0.5f);
+        Assert.Equal(22.5f, n[4], 1f);
+        Assert.Equal(0f, n[5], 0.5f);
+    }
+
+    [Fact]
+    public void TwistEntity_yaw_turns_the_way_a_positive_EntitySpin_yaw_does()
+    {
+        var n = Numbers("e = CreateSphere() : EntityBody e,1\nTwistEntity e,0,1,0\nFor k = 1 To 15 : UpdateWorld : Next\n" + PrintMotion);
+        Assert.Equal(0f, n[3], 0.5f);
+        Assert.True(n[4] > 5, $"the yaw is {n[4]}");
+        Assert.Equal(0f, n[5], 0.5f);
+        Assert.Equal(0f, n[0], 1e-4f);
+        Assert.Equal(0f, n[1], 1e-4f);
+        Assert.Equal(0f, n[2], 1e-4f);
+    }
+
+    /// <summary>Two boxes on a 20 degree slope of the default friction 0.5: the pair uses sqrt(0.5 x the box's), so the
+    /// box with friction 0 slides and the box with 1 stays (tan 20 = 0.36).</summary>
+    [Fact]
+    public void EntityFriction_0_slides_down_a_slope_and_1_stays() =>
+        Assert.Equal("1\n1\n", Output("""
+            WorldGravity 0,-20,0
+            slope = CreateCube() : ScaleEntity slope,20,0.5,20 : RotateEntity slope,0,0,20
+            EntityBody slope,0
+            TFormNormal 0,1,0,slope,0
+            nx# = TFormedX() : ny# = TFormedY()
+            a = CreateCube() : RotateEntity a,0,0,20 : PositionEntity a,nx*1.51,ny*1.51,-5
+            EntityBody a,1 : EntityFriction a,0
+            b = CreateCube() : RotateEntity b,0,0,20 : PositionEntity b,nx*1.51,ny*1.51,5
+            EntityBody b,1 : EntityFriction b,1
+            ax# = EntityX(a) : bx# = EntityX(b)
+            For k = 1 To 60 : UpdateWorld : Next
+            Print Abs(EntityX(a)-ax) > 1
+            Print Abs(EntityX(b)-bx) < 0.1
+            """));
+
+    /// <summary>Two balls dropped 3.5 units onto the ground under gravity 20 (about 11.8 units per second at impact):
+    /// the one with EntityBounce 0.8 goes back up at more than 6, the other does not.</summary>
+    [Fact]
+    public void EntityBounce_gives_a_rebound_a_ball_without_it_does_not_have() =>
+        Assert.Equal("1\n0\n", Output(Ground + """
+            a = CreateSphere() : PositionEntity a,-5,5,0 : EntityBody a,1 : EntityBounce a,0.8
+            b = CreateSphere() : PositionEntity b,5,5,0 : EntityBody b,1
+            upa# = 0 : upb# = 0
+            For k = 1 To 90
+              UpdateWorld
+              If EntityVelocityY(a) > upa Then upa = EntityVelocityY(a)
+              If EntityVelocityY(b) > upb Then upb = EntityVelocityY(b)
+            Next
+            Print upa > 6
+            Print upb > 6
+            """));
+
+    [Fact]
+    public void WakeEntity_wakes_a_body_that_fell_asleep() =>
+        Assert.Equal("1\n0\n", Output(Ground + """
+            crate = CreateCube() : PositionEntity crate,0,1.51,0
+            EntityBody crate,1
+            For k = 1 To 180 : UpdateWorld : Next
+            Print EntityAsleep(crate)
+            WakeEntity crate
+            Print EntityAsleep(crate)
+            """));
+
     /// <summary>A replaced body keeps its bounce, and its velocity when both bodies are dynamic.</summary>
     [Fact]
     public void EntityBody_again_keeps_the_bounce_and_the_velocity() =>
@@ -96,6 +186,20 @@ public sealed class PhysicsCommandsTests
               If EntityVelocityY(a) > up Then up = EntityVelocityY(a)
             Next
             Print up > 6
+            """));
+
+    /// <summary>A point given as not-a-number on all of px, py, pz counts as no point given.</summary>
+    [Fact]
+    public void A_point_that_is_not_a_number_throughout_counts_as_no_point() =>
+        Assert.Equal("2.0\n1.0\n", Output("""
+            x# = 0
+            e = CreateCube() : EntityBody e,4
+            PushEntity e,8,0,0,x/x,x/x,x/x
+            Print EntityVelocityX(e)
+            f = CreateCube() : PositionEntity f,10,0,0 : EntityBody f,2
+            ForceEntity f,120,0,0,x/x,x/x,x/x
+            UpdateWorld
+            Print Int(EntityVelocityX(f)*10+0.5)/10.0
             """));
 
     [Fact]
