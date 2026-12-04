@@ -21,6 +21,19 @@ static class InstalledFonts
             : null;
 }
 
+/// <summary>A fact that compares the pixels of the default font with what real Blitz3D drew: Windows' bitmap Courier
+/// (Fonts/coure.fon). Skipped, with the reason, where that file is not there (off Windows, where another fixed-width font
+/// in the same 8x13 cell stands in: docs/blitz-differences.md, "Text"); tests of the default font's measures run everywhere.</summary>
+public sealed class DefaultFontPixelsFactAttribute : FactAttribute
+{
+    public DefaultFontPixelsFactAttribute()
+    {
+        var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts", "coure.fon");
+        if (!OperatingSystem.IsWindows() || !File.Exists(file))
+            Skip = "compares the pixels of Blitz3D's default font, Windows' bitmap Courier (Fonts/coure.fon), which is not on this machine";
+    }
+}
+
 /// <summary>A fact whose program loads TrueType fonts: skipped, with the reason, when one of the families is not installed
 /// (LoadFont would fall back to another font and the expected metrics and pixels would not apply).</summary>
 public sealed class FontsFactAttribute : FactAttribute

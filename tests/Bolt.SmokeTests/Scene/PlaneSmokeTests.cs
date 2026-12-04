@@ -111,8 +111,11 @@ public sealed class PlaneSmokeTests(GpuFixture fixture)
         return mask;
     }
 
+    /// <summary>Covered: every pixel that is not the clear colour (0,0,255). The plane's own pixels are greys; far away
+    /// the checker averages to mid grey, and a driver that rounds that to exactly 128,128,128 (Mesa on Intel) still
+    /// covers the pixel.</summary>
     private static bool[] Mask(Color[] pixels, bool covered) =>
-        pixels.Select(c => covered ? c.R > 128 || c.B < 128 : c.R > 128).ToArray();
+        pixels.Select(c => covered ? !(c.R == 0 && c.G == 0 && c.B == 255) : c.R > 128).ToArray();
 
     /// <summary>The pixels of rows <paramref name="rows"/> one mask has and the other has not, with no neighbour (8
     /// around) in the other: edges may differ by one pixel (Direct3D samples pixels at their corners, OpenGL at their
@@ -153,11 +156,14 @@ public sealed class PlaneSmokeTests(GpuFixture fixture)
         w.SetDefaultViewport(0, 0, Width, Height);
         var (_, covered) = Configure(w, n);
         var blitz = Mask(PlaneOracleData.Spans[n]);
-        var ours = Mask(Render(w), covered);
+        var pixels = Render(w);
+        var ours = Mask(pixels, covered);
         var rows = Rows(n, covered);
         var off = FurtherThanOnePixel(ours, blitz, rows, "here, not near Blitz3D's");
         off.AddRange(FurtherThanOnePixel(blitz, ours, rows, "in Blitz3D's, not near ours"));
-        Assert.True(off.Count == 0, $"{off.Count} pixels: " + string.Join("; ", off.Take(20)));
+        Assert.True(off.Count == 0, $"{off.Count} pixels: " + string.Join("; ", off.Take(20)) + "; drawn here in the first rows that differ: "
+            + string.Join(" ", off.Select(o => int.Parse(o[(o.IndexOf(',') + 1)..o.IndexOf(')')])).Distinct().Take(8)
+                .Select(y => $"row {y}: {pixels[y * Width].R},{pixels[y * Width].G},{pixels[y * Width].B}")));
         var (start, length) = rows.GetOffsetAndLength(Height);
         int Count(bool[] m) => m.Skip(start * Width).Take(length * Width).Count(c => c);
         Assert.InRange(Count(ours), Count(blitz) * 0.97 - 2, Count(blitz) * 1.03 + 2);

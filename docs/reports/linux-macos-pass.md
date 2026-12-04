@@ -31,3 +31,90 @@ the run's own open files and read-only files. Tests: `FileCommandsTests.A_drive_
 
 Note: the corpus tests run on both machines (the tests fetch the corpus once into each machine's own data folder).
 `mac`'s file system ignores case, so the name-case failures showed only on `fedora`.
+
+## On-screen projects on fedora
+
+Before: `Bolt.SmokeTests` had failures in window, font and picture tests, and `Bolt.Blitz.SmokeTests` stopped for ever in
+`RegistryTests.RefreshRate_0_follows_the_monitor`. Now both run to the end. The machine's screen was locked during all
+runs, which is how the first fault was found.
+
+### Fixed
+
+| Test | Cause | What was done |
+|---|---|---|
+| `RegistryTests.RefreshRate_0_follows_the_monitor` (never ended) | With vsync on, the driver's swap under Wayland waits until the desktop has shown the last frame. A window nobody sees (locked screen, another workspace, covered) is never shown, so the wait never ends. Any program run with `--refresh 0` stopped the same way. | Engine (`Window`): under Wayland the driver's vsync is never switched on; a window with vsync waits by the clock at the monitor's rate instead. Documented under Display. |
+| Tests that read the first frame of a new window as black or the wrong size (`FrameFlushSmokeTests`, `ReadPixelsSmokeTests`, `MultisampleSmokeTests`, second-window tests, about 10) | Wayland tells a window how the desktop is scaled only once it is shown, and the first buffer still has the old size. On this desktop (scale 2) a new 64x64 window had a 32x32 or 128x128 framebuffer for one frame. | Engine: `Window.SettleShown` (Wayland only) puts the asked pixel size back and presents one empty frame when a window is first shown; `WindowHost.OpenWindow` sizes again when the scale turns out different after showing. |
+| `WindowPlacementSmokeTests.Center_puts_the_window_in_the_middle_of_its_monitor`, `A_window_created_hidden_shows_when_asked` | Wayland does not let a program place a window or ask where it is. | `Window.CanBePlaced` (false under Wayland). `Center` does nothing there; the tests check the size only. Documented. |
+| `RenderingSmokeTests` minimised-window test | A minimised window keeps its size under Wayland (Windows reports 0x0). | `Window.MinimisedIsEmpty`; the test expects 0x0 only where it is true. |
+| `TextTests`, `ImageTests`, `World3DTextureTests`, tutorial and Mak programs that print (about 40 in all): "No usable font" or wrong pixel counts | `SystemFonts` looked only in Windows' font folder, and Blitz3D's default font is Windows' bitmap `coure.fon`, which cannot be shipped. | Engine: `SystemFonts` scans the Linux and macOS font folders. `BlitzFont`: a Windows family that is missing gets a font of the same widths (Liberation, Arimo, Cousine, Tinos, then others), and the default font is such a stand-in for Courier New at 8-pixel cells. The eight tests that count the default font's exact pixels carry `[DefaultFontPixelsFact]` and skip off Windows. Documented under Text. |
+| `SystemFontsSmokeTests.A_face_inside_a_collection_loads` (new once fonts were found) | The first `.ttc` on Fedora is Noto Sans CJK with variable CFF2 outlines, which `Font.Load` refuses by design. | The test takes the first collection face that loads. |
+| `World3DLoadingTests.LoaderMatrix_…`, animation and loader recordings | Texture names recorded from Blitz3D hold `\`; here they hold `/`. Loose values differed from the list that is exact only on Windows. | The test compares names with the system's separator; `Recordings.Check` insists on the exact loose list only on Windows x64. |
+| Model tests with textures in another case | See the windowless table (`FileNames.MatchExistingCase`). | Fixed there. |
+| `PlaneSmokeTests.A_plane_covers_the_pixels_Blitz3D_covers` (n = 4, 5, 6, 8) | Test fault: it told "plane" from "background" by `R > 128 or B < 128`. Far away the checker averages to exactly 128,128,128 on this driver (129 on the Windows machine), which the test read as background. The plane covers the right pixels. | The test asks "is it the clear colour" instead. Stricter on Windows too, and passes there. |
+
+### Left failing, with the reason
+
+| Test | Difference | Judgement |
+|---|---|---|
+| `layers-per-pixel`, `layers-per-vertex` | 1.05 % of pixels beyond the tolerance | Looked at the pictures: the same scene; differences only along texel edges of magnified textures (a texel boundary lands one pixel over). Rasterisation of Intel graphics under Mesa against the NVIDIA baselines. No fault. |
+| `sprites-view-modes` | 0.75 % | The same, along sprite edges. |
+| `cubemap-per-vertex`, `cubemap-per-pixel` | 0.66 % | The same, along the cube faces' seams and wireframe lines. |
+| Blitz `texture_transforms-per-pixel`, `-per-vertex` | 1.44 % | The same, along the edges of rotated and scaled texels. |
+| `plane-checker-fog` | 7.19 % | All in the far band of the plane, where the checker is minified many times: the two drivers choose mip levels and anisotropy differently. Near and middle distance agree. No fault. |
+| `DrawAdditionsSmokeTests.A_mipmapped_render_target_drawn_into_shows_the_new_colour_at_one_eighth_size` | Reads red, expects green | Not explained. `Clear(Red)`, `GenerateMipmaps`, `Clear(Green)`, then sampling at one eighth size gives red at every level on this driver; with any draw or read-back between the second clear and the sampling it gives green. The engine's calls are plain `glClear` and `glGenerateMipmap` and the same sequence is right on Windows. `INTEL_DEBUG=nofc` (no fast clears) changed nothing, so the first guess is not confirmed. Suspect: the Mesa `iris` driver. Real programs draw into a target after clearing it, so the practical risk is small. Left as it is, to look at with a second Linux graphics card. |
+
+The tolerance of the picture comparison (99.5 % of pixels within 4) was not changed. To make these pictures pass on
+Linux the choice is between a second set of baselines for Mesa and leaving them; that is a question for later, not a
+fault to fix.
+
+Totals on fedora after this pass: `Bolt.SmokeTests` 374 tests, 348 passed, 7 failed (the pictures and the mipmap
+test above), 19 skipped; `Bolt.Blitz.SmokeTests` 751 tests, 717 passed, 2 failed (`texture_transforms`), 32 skipped.
+
+## On-screen projects on macOS: a decision is needed
+
+### What was found
+
+- **The engine works on macOS when it runs on the main thread.** `bolt run` of a small program (`Graphics3D`, `Rect`,
+  `Text`, `GetColor`, a cube, `RenderWorld`, `Flip`) on `mac` printed the right colours and ended with exit code 0.
+  `bolt` and the samples call the engine from `Main`, so they need nothing.
+- **The on-screen tests cannot run as they are.** macOS lets only the first thread of a process make windows and read
+  their events. `dotnet test` keeps that thread for itself and runs tests on other threads; the test projects add one
+  more thread of their own for all graphics work (`GpuThread` in `Bolt.SmokeTests`, `GraphicsRun.OnGpu` in
+  `Bolt.Blitz.SmokeTests`). Making a window there stops the test process (first run) or never returns (a run of
+  `WindowPlacementSmokeTests` alone made no output for 200 s and was ended by the job runner).
+
+### Small step taken
+
+`Window` now refuses to be made off the main thread on macOS with `PlatformNotSupportedException` ("On macOS a window
+can be made only on the main thread of the process") instead of stopping or hanging the process. The on-screen test
+projects on `mac` now end, with every graphics test failing with that sentence. Nothing changes on Windows or Linux.
+
+### Options
+
+1. **A small runner program for the on-screen tests on macOS (recommended).** A console program
+   (`tools/SmokeRunner`, about 150 lines, using xUnit's own `xunit.runner.utility`) whose `Main` starts the tests of
+   a test assembly on worker threads and itself stays on the main thread serving a queue of graphics work. `GpuThread`
+   and `GraphicsRun.OnGpu` get one hook: "if a main-thread queue was handed over, post there; else use the thread of
+   your own as now". On Windows and Linux nothing changes and `dotnet test` stays the way to run. On macOS the
+   on-screen projects run as `dotnet run --project tools/SmokeRunner -- <project>`. Cost: one new tool, a few lines in
+   two test files, no engine change. Risk: low; what it leaves untested on macOS is only "a window made off the main
+   thread", which macOS does not allow anyway.
+2. **Move the test projects to xUnit 3 with their own `Main`.** xUnit 3 test projects are programs, and the same
+   main-thread queue could live inside them, so that `dotnet test` works on macOS too. Cost: migrating five projects'
+   worth of xUnit 2 habits (attributes, the conditional-skip attributes, collection fixtures) or at least the two
+   on-screen ones; touches every test run on Windows. More work and more risk to the Windows results than option 1,
+   for the convenience of one command.
+3. **Split the engine: window and events on the main thread, drawing on another.** GLFW allows an OpenGL context on
+   a second thread while the window's events stay on the first. That would let any thread draw on macOS, but it
+   changes the engine's central rule (one thread owns the window, its events and its context), costs a cross-thread
+   hand-over for every event pump, and touches `Window`, `Frame` and the Blitz host, which the Milestone 5 work is
+   changing now. Not needed by any program: `bolt` and the samples already run on the main thread. Not recommended.
+4. **Leave macOS on-screen tests out.** Keep the windowless projects and a manual `bolt run` check on macOS. Costs
+   nothing; leaves pictures, input and the Blitz graphics commands unchecked on macOS and on Apple's graphics driver.
+
+Recommendation: option 1. It is the smallest change that gets the 1100 on-screen tests onto macOS, and it changes
+nothing on Windows.
+
+Not yet known, and to expect after option 1: macOS gives OpenGL 4.1 at most (Bolt asks for 3.3 core, which the
+`bolt run` check shows is granted), has a scaled ("Retina") desktop like fedora's, and its font folders are now
+scanned; picture differences of the kind seen on fedora are likely.

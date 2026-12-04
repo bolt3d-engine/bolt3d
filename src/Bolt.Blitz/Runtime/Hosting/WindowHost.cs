@@ -153,6 +153,9 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         window.Center();
         if (!window.IsVisible)
             window.IsVisible = true;   // created hidden: shown only at its final size and place
+        // Wayland tells a window how the desktop is scaled only once it is shown: size it for the scale it has now.
+        if (window.ContentScale is var shown && shown != scale)
+            window.SetClientSize(Math.Max(1, (int)MathF.Round(width * shown)), Math.Max(1, (int)MathF.Round(height * shown)));
     }
 
     /// <summary>The open frame (begun if none is), drawing into <paramref name="target"/> (null: the window), with no

@@ -357,10 +357,11 @@ public sealed class RenderingSmokeTests(GpuFixture fixture, ITestOutputHelper ou
         {
             using var f = win.BeginFrame(Color.Black);
             f.DrawRectangle(new Rect(0, 0, 8, 8), Color.Red);
-            Assert.Equal(0, f.Width * f.Height);
+            if (win.MinimisedIsEmpty) Assert.Equal(0, f.Width * f.Height);
         }
         Assert.True(win.IsOpen);
-        Assert.Equal(0, win.Width * win.Height);
+        // Wayland: a minimised window keeps its size and goes on drawing, unseen (and its frames must not wait for ever).
+        if (win.MinimisedIsEmpty) Assert.Equal(0, win.Width * win.Height);
     });
 }
 
