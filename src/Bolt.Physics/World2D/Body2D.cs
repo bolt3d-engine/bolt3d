@@ -25,7 +25,7 @@ public sealed class Body2D
     public PhysicsWorld2D World { get; }
 
     /// <summary>Whether the body has mass 0 and moves only where the program puts it. A static body the program has
-    /// moved stays static to every caller, although Aether sweeps it as a kinematic body.</summary>
+    /// moved stays static to every caller, although Aether sweeps it as a kinematic body while it moves.</summary>
     public bool IsStatic { get; }
 
     /// <summary>Whether the body has been removed from its world (or its world disposed).</summary>
@@ -50,7 +50,8 @@ public sealed class Body2D
     /// <summary>Whether the static body is being swept to its <see cref="Target"/> during the current update.</summary>
     internal bool Swept { get; set; }
 
-    /// <summary>Whether the static body has been moved and is therefore an Aether kinematic body.</summary>
+    /// <summary>Whether the static body is an Aether kinematic body: from the update that sweeps it to the next update
+    /// that takes a step without sweeping it, when it becomes an Aether static body again.</summary>
     internal bool Kinematic { get; set; }
 
     float Ppu => World.PixelsPerUnit;

@@ -452,6 +452,45 @@ public class World2DTests
         Assert.True(box.Position.X - x >= 216, $"carried {box.Position.X - x} px of 240");
     }
 
+    /// <summary>Drops a box of 32 at <paramref name="x"/>, 100 px above <paramref name="top"/>, and asserts that
+    /// <paramref name="sleeper"/> is asleep after every one of the next 120 updates.</summary>
+    static void AssertSleepsThroughAFarLanding(PhysicsWorld2D world, Body2D sleeper, float x, float top)
+    {
+        Assert.True(sleeper.Asleep, "the box did not fall asleep");
+        Box(world, 32, 32, 1, new Vector2(x, top - 116));
+        for (var i = 0; i < 120; i++)
+        {
+            world.Update(1);
+            Assert.True(sleeper.Asleep, $"update {i}: the box far from the landing woke");
+        }
+    }
+
+    [Fact]
+    public void A_body_asleep_on_a_placed_ground_stays_asleep_when_another_lands_far_away()
+    {
+        var world = new PhysicsWorld2D { Gravity = new Vector2(0, 600) };
+        Box(world, 2000, 20, 0, new Vector2(500, 400));   // top at 390, from x -500 to 1500
+        var sleeper = Box(world, 32, 32, 1, new Vector2(0, 374));
+        Run(world, 180);
+
+        AssertSleepsThroughAFarLanding(world, sleeper, 1100, 390);
+    }
+
+    [Fact]
+    public void A_platform_that_stopped_is_static_again()
+    {
+        var world = new PhysicsWorld2D { Gravity = new Vector2(0, 600) };
+        var platform = Box(world, 2000, 20, 0, new Vector2(500, 400));
+        var rider = Box(world, 32, 32, 1, new Vector2(0, 374));
+        SetFriction(platform, 1);
+        SetFriction(rider, 1);
+        Run(world, 60);
+        Carry(world, platform);
+        Run(world, 180);
+
+        AssertSleepsThroughAFarLanding(world, rider, rider.Position.X + 1100, 390);
+    }
+
     // ------------------------------------------------------------------ stepping
 
     [Theory]

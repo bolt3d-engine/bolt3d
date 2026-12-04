@@ -44,7 +44,11 @@ public sealed class PhysicsWorld2D : IDisposable
                 throw new ArgumentOutOfRangeException(nameof(value), "PixelsPerUnit must be finite and greater than zero.");
             var world = Live;
             if (BodyCount > 0) throw new InvalidOperationException("bodies exist");
-            world.Gravity = Units2D.CheckedUnits(_gravity, value, nameof(PixelsPerUnit));
+            var gravity = Units2D.ToUnits(_gravity, value);
+            if (!Units2D.IsFinite(gravity))
+                throw new ArgumentOutOfRangeException(nameof(value),
+                    "PixelsPerUnit is so small that the gravity, in units per second squared, is not finite.");
+            world.Gravity = gravity;
             _ppu = value;
         }
     }
@@ -156,7 +160,8 @@ public sealed class PhysicsWorld2D : IDisposable
     /// 1/60 s (so one call advances at most 1/6 s). No step is taken without bodies, or for an elapsed that is not
     /// finite or is zero or less. Before the steps, every static body put somewhere since the last update is swept
     /// there (as an Aether kinematic body, pushing and carrying what touches it), or simply put there when the update
-    /// takes no step or the move is too far for Aether's steps; after them it is exactly there, at rest.
+    /// takes no step or the move is too far for Aether's steps; after them it is exactly there, at rest. A static swept
+    /// in an earlier update and not in this one is an Aether static body again before the steps.
     /// </summary>
     public void Update(float elapsed)
     {
@@ -170,7 +175,16 @@ public sealed class PhysicsWorld2D : IDisposable
             dt = Math.Min(t / n, 1f / 60);
         }
         foreach (var body in _bodies)
+        {
             if (body.Target is { } target) BeginMove(body, target, n, dt);
+            // a static swept before and not now is an Aether static again (its velocities are already 0): a
+            // kinematic body would join the islands of what rests on it and wake them with every landing on it
+            if (n > 0 && body.Kinematic && !body.Swept)
+            {
+                body.Native.BodyType = BodyType.Static;
+                body.Kinematic = false;
+            }
+        }
         for (var i = 0; i < n; i++)
         {
             world.Step(dt);
@@ -202,17 +216,13 @@ public sealed class PhysicsWorld2D : IDisposable
         native.Awake = true;
     }
 
-    /// <summary>A moved static, before the steps: made an Aether kinematic body the first time, then given the
-    /// velocity that takes it to its target over the <paramref name="n"/> steps, or put there at once when there is
-    /// no step, that velocity is not finite, or a step would move it further than Aether can.</summary>
+    /// <summary>A moved static, before the steps: made an Aether kinematic body (if it is not one already) and given
+    /// the velocity that takes it to its target over the <paramref name="n"/> steps; or, when there is no step, that
+    /// velocity is not finite, or a step would move it further than Aether can, put there at once with its body type
+    /// unchanged. It is a kinematic body only while it is swept (see <see cref="Update"/>).</summary>
     void BeginMove(Body2D body, (AVector2 Position, float Rotation) target, int n, float dt)
     {
         var native = body.Native;
-        if (!body.Kinematic)
-        {
-            native.BodyType = BodyType.Kinematic;
-            body.Kinematic = true;
-        }
         var shift = target.Position - native.Position;
         var turn = target.Rotation - native.Rotation;
         turn -= MathF.Tau * MathF.Floor((turn + MathF.PI) / MathF.Tau);   // the short way round
@@ -223,8 +233,13 @@ public sealed class PhysicsWorld2D : IDisposable
             var spin = turn / seconds;
             if (Units2D.IsFinite(velocity) && float.IsFinite(spin)
                 && shift.Length() / n <= Units2D.MaxTranslation
-                && MathF.Abs(turn) * (180 / MathF.PI) / n <= Units2D.MaxRotationDegrees)
+                && MathF.Abs(turn) / n <= Units2D.MaxRotation)
             {
+                if (!body.Kinematic)
+                {
+                    native.BodyType = BodyType.Kinematic;
+                    body.Kinematic = true;
+                }
                 native.LinearVelocity = velocity;
                 native.AngularVelocity = spin;
                 native.Awake = true;

@@ -14,8 +14,9 @@ static class Units2D
     /// <summary>Aether's largest move of a body in one step, in units (<c>Settings.MaxTranslation</c>).</summary>
     internal const float MaxTranslation = 2;
 
-    /// <summary>Aether's largest turn of a body in one step, in degrees (<c>Settings.MaxRotation</c>, π/2).</summary>
-    internal const float MaxRotationDegrees = 90;
+    /// <summary>Aether's largest turn of a body in one step, in radians (<c>Settings.MaxRotation</c>, π/2: 90
+    /// degrees).</summary>
+    internal const float MaxRotation = MathF.PI / 2;
 
     /// <summary>A length (or position, velocity, acceleration, impulse, force) in pixels, in units.</summary>
     internal static float ToUnits(float pixels, float ppu) => pixels / ppu;
