@@ -163,12 +163,15 @@ public sealed partial class CameraEntity : Entity
 
     /// <summary>
     /// The entity whose plane the camera clips at (Bolt's <c>CameraClipPlane</c>), or null (the default) for none:
-    /// the camera draws nothing on the far side of the plane through the entity's world origin whose normal is the
-    /// entity's local +Y axis in the world, so only what is above its local XZ plane. The plane is taken each render
-    /// from the entity's render transform (tweened, as the camera's own); its scale changes the plane only through the
-    /// direction of the axis. An entity scaled to nothing along Y, or at a place that is not a finite number, clips
-    /// nothing for that render. The entity may be of any kind, hidden or not (a pivot will do); it is not drawn
-    /// differently. The plane is a world plane: it applies unchanged in the camera's mirror passes
+    /// the camera draws nothing below the entity's local XZ plane in the world: the plane through the entity's world
+    /// origin that holds its local X and Z axes, the side its local +Y axis points to being drawn. The plane is taken
+    /// each render from the entity's render transform (tweened, as the camera's own); scale changes it only through
+    /// the directions of the X and Z axes (under a sheared transform, a rotated child of a parent with unequal scales,
+    /// the normal is not the +Y axis itself). An entity scaled to nothing along any axis, or at a place that is not a
+    /// finite number, clips nothing for that render. The entity may be of any kind, hidden or not (a pivot will do);
+    /// it is not drawn differently. Geometry lying exactly in the plane (typically the water mesh itself, when the
+    /// plane is its surface) is kept or dropped unpredictably from pixel to pixel, so a program hides it while
+    /// rendering its reflection. The plane is a world plane: it applies unchanged in the camera's mirror passes
     /// (<see cref="World.CreateMirror"/>), where it clips the world before it is reflected, and in
     /// <see cref="RenderTo"/>. Cube maps rendered with this camera's settings do not clip. When the entity is freed,
     /// the camera stops clipping (this reads null).
@@ -203,18 +206,30 @@ public sealed partial class CameraEntity : Entity
     }
 
     /// <summary>The world plane (x, y, z the unit normal, w the offset, <see cref="Camera.ClipPlane"/>) of a clip
-    /// surface whose render transform is <paramref name="surface"/> (row vectors): through its translation, the normal
-    /// along its second row (the local +Y axis). Null when that axis has no length or anything is not finite.</summary>
+    /// surface whose render transform is <paramref name="surface"/> (row vectors): the plane through its translation
+    /// that holds its first and third rows (the images of the local X and Z axes, so the local XZ plane even under a
+    /// shear), its normal turned to the side of the second row (local +Y). Null when the second row has no length, when
+    /// the first and third rows span no plane, or when anything is not finite.</summary>
     internal static Vector4? ClipPlaneOf(in Matrix4x4 surface)
     {
-        var axis = new Vector3(surface.M21, surface.M22, surface.M23);
-        var largest = MathF.Max(MathF.Abs(axis.X), MathF.Max(MathF.Abs(axis.Y), MathF.Abs(axis.Z)));
-        if (!(largest > 0) || !float.IsFinite(largest)) return null;
-        axis /= largest;   // so that a huge or tiny scale neither overflows nor vanishes in the length
-        var normal = axis / axis.Length();
+        if (Scaled(new Vector3(surface.M21, surface.M22, surface.M23)) is not { } y ||
+            Scaled(new Vector3(surface.M11, surface.M12, surface.M13)) is not { } x ||
+            Scaled(new Vector3(surface.M31, surface.M32, surface.M33)) is not { } z ||
+            Scaled(Vector3.Cross(z, x)) is not { } n)   // +Y for the identity
+            return null;
+        if (Vector3.Dot(n, y) < 0) n = -n;
+        var normal = n / n.Length();
         var offset = -Vector3.Dot(normal, surface.Translation);
         if (!float.IsFinite(offset) || !float.IsFinite(normal.X + normal.Y + normal.Z)) return null;
         return new Vector4(normal, offset);
+
+        // The vector divided by its largest component, so a huge or tiny scale neither overflows nor vanishes in a
+        // product or a length; null when it has no length or is not finite.
+        static Vector3? Scaled(Vector3 v)
+        {
+            var largest = MathF.Max(MathF.Abs(v.X), MathF.Max(MathF.Abs(v.Y), MathF.Abs(v.Z)));
+            return largest > 0 && float.IsFinite(largest) ? v / largest : null;
+        }
     }
 
     /// <summary>camera.cpp <c>getFrustum</c>: the view volume in camera space; at the near distance it is

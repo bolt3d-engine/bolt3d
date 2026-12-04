@@ -88,6 +88,30 @@ public sealed class ClipPlaneTests
     }
 
     [Fact]
+    public void A_sheared_surface_clips_at_its_local_XZ_plane_not_across_its_Y_axis()
+    {
+        var (w, cam, _) = Scene();
+        var parent = w.CreatePivot();
+        parent.SetPosition(0, 1, 0);
+        parent.SetScale(1, 3, 1);         // unequal scales above a turned child: a shear
+        var water = w.CreatePivot(parent);
+        water.SetRotation(45, 0, 0);
+        cam.ClipSurface = water;
+        var x = Entity.TFormVector(Vector3.UnitX, water, null);
+        var y = Entity.TFormVector(Vector3.UnitY, water, null);
+        var z = Entity.TFormVector(Vector3.UnitZ, water, null);
+        Assert.True(MathF.Abs(Vector3.Dot(Vector3.Normalize(y), Vector3.Normalize(z))) > 0.1f, "the transform is sheared");
+
+        var plane = PlaneOf(w)!.Value;
+        var normal = new Vector3(plane.X, plane.Y, plane.Z);
+        Assert.Equal(1, normal.Length(), 4);
+        Assert.Equal(0, Vector3.Dot(normal, x), 4);   // the plane holds the images of local X and Z
+        Assert.Equal(0, Vector3.Dot(normal, z), 4);
+        Assert.True(Vector3.Dot(normal, y) > 0, "the kept side is the one +Y points to");
+        Assert.Equal(0, Vector3.Dot(normal, water.GetPosition(global: true)) + plane.W, 4);   // through its origin
+    }
+
+    [Fact]
     public void The_plane_follows_the_surface_s_tweened_render_transform()
     {
         var (w, cam, _) = Scene();
