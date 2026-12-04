@@ -10,8 +10,10 @@ namespace Bolt.Blitz;
 /// <remarks>
 /// <para><b>Shadows are led by the light.</b> <c>LightShadows light,1</c> switches them on for that light; from then on
 /// every mesh casts and receives its shadows unless switched off per entity with <c>EntityCastShadows</c> and
-/// <c>EntityReceiveShadows</c>. These settings belong to each entity alone: children do not inherit them (as with
-/// <c>EntityFX</c>), and <c>CopyEntity</c> copies them.</para>
+/// <c>EntityReceiveShadows</c>. These settings are per entity: children do not inherit them (as with <c>EntityFX</c>);
+/// <c>CopyEntity</c> copies them to a new, independent entity; but instances made with <c>CopyEntityInstance</c> share
+/// them with their original and with each other, so <c>EntityCastShadows</c> or <c>EntityReceiveShadows</c> on any one
+/// of them changes all.</para>
 /// <para><b>What casts by default:</b> meshes, skinned and MD2 models in their current pose, and terrain; a masked
 /// texture casts with its holes. Sprites and surfaces drawn with blending (alpha, <c>EntityBlend</c>) cast only when
 /// switched on with <c>EntityCastShadows entity,1</c>. Planes, mirrors and entities with an <c>EntityOrder</c> other than 0

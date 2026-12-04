@@ -74,6 +74,49 @@ public class ShadowInstanceTests
         w.Dispose();
     }
 
+    /// <summary>A hidden member draws nothing, its shadow included: the others still cast in one draw.</summary>
+    [Fact]
+    public void Three_hundred_instances_with_one_hidden_cast_two_hundred_and_ninety_nine()
+    {
+        using var scope = new DeviceScope(out var fake);
+        var (w, _, _) = Scene();
+        var cubes = Grid(w, first => first.CopyInstance());
+        cubes[150].Hidden = true;
+        fake.Calls.Clear();
+        using (var tf = new TestFrame(fake, Size, Size)) w.Render(tf.Frame);
+        Assert.Contains("instances=299", Assert.Single(AtlasDraws(fake)));
+        w.Dispose();
+    }
+
+    /// <summary>A group that sways, or whose texture is masked, still casts with one instanced depth draw: the sway and
+    /// the alpha test are the shader's, per copy.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_swaying_or_masked_group_casts_with_one_instanced_draw(bool masked)
+    {
+        using var scope = new DeviceScope(out var fake);
+        var (w, _, _) = Scene();
+        var cubes = Grid(w, first => first.CopyInstance());
+        if (masked)
+        {
+            var leaf = WorldTexture.Create(2, 2, TextureFlags.Masked);
+            leaf.SetPixels(0, [Color.White, Color.Transparent, Color.Transparent, Color.White]);
+            cubes[0].SetTexture(leaf);
+        }
+        else
+        {
+            cubes[7].Sway = (0.2f, 1);                         // through any member: the group's brush
+        }
+        Assert.Equal(cubes[0].Sway, cubes[299].Sway);
+        fake.DrawCalls.Clear();
+        using (var tf = new TestFrame(fake, Size, Size)) w.Render(tf.Frame);
+        var depth = Assert.Single(fake.DrawCalls, d => !d.State.ColorWrite);
+        Assert.Equal(300, depth.InstanceCount);
+        if (masked) Assert.True(depth.TextureCount > 0);       // textures bound for the alpha test (holes: GPU test)
+        w.Dispose();
+    }
+
     [Fact]
     public void Plain_copies_cast_with_one_draw_each()
     {

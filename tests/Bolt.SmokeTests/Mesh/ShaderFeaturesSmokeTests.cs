@@ -27,9 +27,8 @@ public sealed class ShaderFeaturesSmokeTests(GpuFixture fixture)
         public void Dispose() => ClassicShader.Pieces = ClassicShader.BuiltInPieces;
     }
 
-    /// <summary>The four tracks' pieces, all real now (Instanced, ClipPlane, Surfaces, Shadows); the name is kept from
-    /// when some were stand-ins.</summary>
-    private static readonly ShaderPiece[] Dummies =
+    /// <summary>The four tracks' pieces, all real (Instanced, ClipPlane, Surfaces, Shadows).</summary>
+    private static readonly ShaderPiece[] TrackPieces =
     [
         ClassicShader.InstancedPiece,   // the real one (task P4)
         ClassicShader.ClipPlanePiece,   // the real one (task F9)
@@ -50,9 +49,9 @@ public sealed class ShaderFeaturesSmokeTests(GpuFixture fixture)
             if ((legacy & ShaderFeatures.Skinned) != 0 && (legacy & ShaderFeatures.Morphed) != 0) continue;
             for (int subset = 0; subset < 16; subset++)
             {
-                var features = ClassicShader.WithImplied(legacy | (ShaderFeatures)(subset << 4), Dummies);
+                var features = ClassicShader.WithImplied(legacy | (ShaderFeatures)(subset << 4), TrackPieces);
                 if (!compiled.Add(features)) continue;
-                var on = ClassicShader.PiecesOf(features, Dummies);
+                var on = ClassicShader.PiecesOf(features, TrackPieces);
                 try
                 {
                     using var shader = Shader.Create(ClassicShader.VertexSource(features, bones, on), ClassicShader.FragmentSource(features, on));

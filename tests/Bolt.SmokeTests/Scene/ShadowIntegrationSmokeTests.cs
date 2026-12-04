@@ -105,11 +105,11 @@ public sealed class ShadowIntegrationSmokeTests(GpuFixture fixture)
     [Fact]
     public void Instances_cast_and_receive_as_plain_copies_do() => GpuThread.Run(() =>
     {
-        Color[] Picture(bool instances)
+        Color[] Picture(bool instances, bool shadows = true)
         {
             var (w, _) = Scene(new Vector3(0, 14, -18), Vector3.Zero);
             using var _w = w;
-            Sun(w, new Vector3(1, -1.5f, 0.5f));
+            Sun(w, new Vector3(1, -1.5f, 0.5f)).Shadows = shadows;
             Floor(w);
             var first = Box(w, new Vector3(-8, 1, -6), new Vector3(0.6f, 1, 0.6f));
             for (var i = 1; i < 40; i++)
@@ -122,7 +122,12 @@ public sealed class ShadowIntegrationSmokeTests(GpuFixture fixture)
             return picture;
         }
         var copies = Picture(instances: false);
-        Assert.True(copies.Count(c => c.R < 60) > 1000, "the copies' shadows");
+        // the shadows themselves: against the same scene without them (where only the boxes' far sides are dark),
+        // the floor in shadow adds many ambient-only pixels
+        var unshadowed = Picture(instances: false, shadows: false);
+        int Dark(Color[] p) => p.Count(c => c.R < 60);
+        Assert.True(Dark(copies) - Dark(unshadowed) > 1000,
+            $"the copies' shadows: {Dark(copies)} dark pixels, {Dark(unshadowed)} without shadows");
         AssertSamePicture(copies, Picture(instances: true), "instances against plain copies");
     });
 
@@ -174,8 +179,10 @@ public sealed class ShadowIntegrationSmokeTests(GpuFixture fixture)
     /// <summary>A tall pole sways (<see cref="Model.Sway"/>); its shadow, drawn through the same shader path, sways
     /// with it: the camera sees only the floor where the top's shadow falls, and that picture changes with
     /// <see cref="World.Time"/>.</summary>
-    [Fact]
-    public void A_swaying_caster_casts_a_swaying_shadow() => GpuThread.Run(() =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]   // the pole and two instances of it, drawn into the map together
+    public void A_swaying_caster_casts_a_swaying_shadow(bool instanced) => GpuThread.Run(() =>
     {
         var (w, cam) = Scene(new Vector3(2, 3, -0.01f), new Vector3(2, 0, 0));   // looking down at x -1..5
         using var _w = w;
@@ -183,6 +190,9 @@ public sealed class ShadowIntegrationSmokeTests(GpuFixture fixture)
         Floor(w);
         var pole = Box(w, new Vector3(-6, 2, 0), new Vector3(0.3f, 2, 0.3f));   // y 0..4: its shadow reaches x = 2
         pole.Sway = (0.15f, 1);
+        if (instanced)
+            foreach (var z in new[] { -1.5f, 1.5f })
+                pole.CopyInstance().SetPosition(-6, 2, z);   // shares the sway; each with its own phase
         Color[] At(float time)
         {
             w.Time = time;
@@ -203,9 +213,10 @@ public sealed class ShadowIntegrationSmokeTests(GpuFixture fixture)
     /// hole under a slanted sun: the middle of its shadow on the floor is lit as if nothing were there, the frame's
     /// shadow has only the ambient light (<see cref="ClassicReference"/>).</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_masked_and_normal_mapped_caster_keeps_its_holes(bool normalMap) => GpuThread.Run(() =>
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]   // the board and two instances of it out of view, drawn into the map together
+    public void A_masked_and_normal_mapped_caster_keeps_its_holes(bool normalMap, bool instanced) => GpuThread.Run(() =>
     {
         var (w, cam) = Scene(new Vector3(3, 8, -6), new Vector3(3, 0, 0));
         using var _w = w;
@@ -222,6 +233,9 @@ public sealed class ShadowIntegrationSmokeTests(GpuFixture fixture)
         var board = Box(w, new Vector3(0, 3, 0), new Vector3(2, 0.02f, 2));   // x, z -2..2, the hole -1..1
         board.SetTexture(holes, 0, 0);
         if (normalMap) board.SetTexture(normals, 0, 1);
+        if (instanced)
+            foreach (var z in new[] { -12f, 12f })
+                board.CopyInstance().SetPosition(0, 3, z);
         var picture = Render(w);
         int lit = 0, shadowed = 0;
         var reads = new List<string>();
