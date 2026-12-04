@@ -61,7 +61,7 @@ public sealed class MirrorOfTests
         var (w, cam) = Scene();
         var water = w.CreatePivot();
         var e = w.CreatePivot();
-        e.MirrorOf(cam, water);
+        Assert.True(e.MirrorOf(cam, water));
         AssertMirrorImage(e, cam, water);
         Near(new Vector3(1, -2, -4), e.GetPosition(global: true), "position");
         Assert.True(e.IsMirrored);
@@ -253,7 +253,7 @@ public sealed class MirrorOfTests
             var pos = e.GetPosition();
             var rot = new Vector3(e.Pitch(), e.Yaw(), e.Roll());
             var scale = e.GetScale();
-            e.MirrorOf(source, plane);
+            Assert.False(e.MirrorOf(source, plane));
             AssertUnchanged(e, pos, rot, scale, marked);
             e.Free();
         }
@@ -267,7 +267,7 @@ public sealed class MirrorOfTests
         var e = w.CreatePivot(parent);
         e.SetPosition(1, 1, 1);
         parent.SetScale(1, 1, 0);
-        e.MirrorOf(cam, w.CreatePivot());
+        Assert.False(e.MirrorOf(cam, w.CreatePivot()));
         AssertUnchanged(e, new Vector3(1, 1, 1), Vector3.Zero, Vector3.One, false);
     }
 

@@ -40,11 +40,13 @@ public abstract partial class Entity
     /// the reflections show in its rotation instead (for an unturned source in a level plane, a roll of 180°).</remarks>
     /// <param name="source">The entity whose mirror image this entity becomes.</param>
     /// <param name="plane">The entity whose local XZ plane is the mirror.</param>
+    /// <returns>True when the entity was placed; false when the result was degenerate and the entity was left as it
+    /// was.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="plane"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="plane"/> is this entity, or <paramref name="source"/> or
     /// <paramref name="plane"/> was freed or belongs to another world.</exception>
     /// <exception cref="ObjectDisposedException">This entity was freed.</exception>
-    public void MirrorOf(Entity source, Entity plane)
+    public bool MirrorOf(Entity source, Entity plane)
     {
         ThrowIfFreed();
         ArgumentNullException.ThrowIfNull(source);
@@ -59,7 +61,7 @@ public abstract partial class Entity
         var m = local.M;
         var det = m.Determinant();
         if (det == 0 || !float.IsFinite(det) || !IsFinite(local.V))
-            return;   // a plane, source or parent scaled to 0, or a position that is not finite: nothing to place
+            return false;   // a plane, source or parent scaled to 0, or a position that is not finite: nothing to place
         float sign = 1;
         if (det < 0)
         {
@@ -69,12 +71,13 @@ public abstract partial class Entity
         var scale = new BVector(m.I.Length(), sign * m.J.Length(), m.K.Length());
         var rot = BQuat.FromMatrix(m).Normalized();
         if (!IsFinite(scale) || !IsFinite(rot.V) || !float.IsFinite(rot.W))
-            return;
+            return false;
         _localPos = local.V;
         _localScale = scale;
         _localRot = rot;
         _mirrored = !source._mirrored;
         InvalidateLocal();
+        return true;
     }
 
     static bool IsFinite(BVector v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
