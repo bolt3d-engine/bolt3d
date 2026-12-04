@@ -46,7 +46,8 @@ eye = CreateCamera() : HideEntity eye
 CameraViewport eye, 0, 0, 800, 600
 CameraClsColor eye, 150, 190, 230
 CameraClipPlane eye, water         ; the reflection shows only what is above the water
-mirrored = CreateTexture(800, 600, 1 + 16 + 32)
+mirrored = CreateTexture(800, 600, 1 + 16 + 32)   ; 1 colour, 16 clamp U, 32 clamp V
+; made 1024 x 1024 in the default compatibility mode: ScaleTexture takes the 800 x 600 part the camera draws
 ScaleTexture mirrored, TextureWidth(mirrored) / 800.0, TextureHeight(mirrored) / 600.0
 TextureCoords mirrored, 2
 TextureBlend mirrored, 1           ; the reflection covers the layer under it...

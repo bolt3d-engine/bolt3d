@@ -13,9 +13,7 @@ SetBuffer BackBuffer()
 AppTitle "Bolt sample: camera effects"
 
 AmbientLight 120, 120, 130
-cam = CreateCamera()
-PositionEntity cam, 0, 1.5, -6
-CameraClsColor cam, 190, 205, 230
+cam = CreateCamera() : PositionEntity cam, 0, 1.5, -6 : CameraClsColor cam, 190, 205, 230
 sun = CreateLight()                ; low in the sky ahead, shining towards the camera
 RotateEntity sun, 12, 180, 0
 ground = CreatePlane()
@@ -30,7 +28,12 @@ For z = 0 To 7
 		ScaleEntity column, 0.25, 1.5, 0.25
 		PositionEntity column, side * 1.8, 1.5, z * 3
 		EntityColor column, 70, 60, 55
-		If z Mod 2 = 0 Then lamp = CreateSphere(12) : PositionEntity lamp, side * 1.8, 3.3, z * 3 : ScaleEntity lamp, 0.3, 0.3, 0.3 : EntityFX lamp, 1
+		If z Mod 2 = 0 Then
+			lamp = CreateSphere(12)
+			PositionEntity lamp, side * 1.8, 3.3, z * 3
+			ScaleEntity lamp, 0.3, 0.3, 0.3
+			EntityFX lamp, 1
+		EndIf
 	Next
 Next
 

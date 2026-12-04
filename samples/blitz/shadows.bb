@@ -18,7 +18,7 @@ PositionEntity cam, 0, 7, -11
 RotateEntity cam, 30, 0, 0
 CameraClsColor cam, 110, 150, 200
 
-sun = CreateLight()                ; a sun shining down towards the camera, so shadows fall our way
+sun = CreateLight()                ; the sun starts shining down towards the camera: shadows fall our way
 LightShadows sun, 1                ; this light casts shadows
 
 ground = CreatePlane()
@@ -39,7 +39,7 @@ PositionEntity ghost, 2.5, 0.6, 1
 EntityColor ghost, 60, 180, 80
 EntityCastShadows ghost, 0
 
-slab = CreateCube()                ; a raised slab in the tower's shadow, which shadows never darken
+slab = CreateCube()                ; a raised slab, starting in the tower's shadow, that shadows never darken
 ScaleEntity slab, 1.2, 0.05, 1.2
 PositionEntity slab, -3, 0.05, -1.6
 EntityColor slab, 240, 230, 180

@@ -39,9 +39,9 @@ CameraViewport eye, 0, 0, 800, 600
 CameraClsColor eye, 90, 120, 160
 CameraClipPlane eye, mirror        ; nothing on the back side of the mirror's plane is drawn
 
-; Its picture, shown on the mirror where it falls on the screen (TextureCoords 2). The texture is made 1024 x 1024
-; (a power of two), so ScaleTexture picks out the 800 x 600 corner the camera draws.
-tex = CreateTexture(800, 600, 1 + 16 + 32)
+; Its picture, shown on the mirror where it falls on the screen (TextureCoords 2). In the default compatibility mode the
+; texture is made 1024 x 1024 (a power of two), so ScaleTexture picks out the 800 x 600 corner the camera draws.
+tex = CreateTexture(800, 600, 1 + 16 + 32)  ; 1 colour, 16 clamp U, 32 clamp V: the edges repeat, never wrap round
 ScaleTexture tex, TextureWidth(tex) / 800.0, TextureHeight(tex) / 600.0
 TextureCoords tex, 2
 EntityTexture mirror, tex

@@ -90,6 +90,11 @@ viewports, clear modes, wireframe, primitives, hierarchy), each run per vertex a
 `Graphics3D 320,240,0,2` and ends by itself, so the same files can be sent to real Blitz3D for the side-by-side review;
 they are never compared with it.
 
+`DemoTests` compares the Milestone 5 samples in `samples/blitz` (`monitor`, `mirror`, `lake`, `bumps`, `shadows`,
+`effects`) with baselines in `tests/Bolt.Blitz.SmokeTests/DemoBaselines/` (read from the source folder): each sample
+runs from its own folder on a test clock (`MilliSecs` is 16 ms per present), and the picture at the tenth present is
+compared. These are Bolt's own commands, so there is no real Blitz3D picture to compare with.
+
 The side-by-side review page, [`reports/m2-side-by-side/index.html`](reports/m2-side-by-side/index.html), shows each of
 these scenes and the seven `samples/mak` programs as real Blitz3D 1.98 drew it next to Bolt per vertex and per pixel,
 with the differences found. It is made in two steps by `tools/SideBySide`:
