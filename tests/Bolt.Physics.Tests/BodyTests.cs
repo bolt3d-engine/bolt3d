@@ -286,6 +286,61 @@ public class BodyTests
         AssertEachFollowsItsBody(world, physics, parent, child);
     }
 
+    /// <summary>No gravity: a dynamic cube of side 2 and mass 5 moving at (1, 0, 0), with a child cube of side 1 at 0.9
+    /// from its centre (inside it) that has a static body. A body is refused under a parent that already has a dynamic
+    /// one, so the scene is made in one of the two ways that reach it: the child's body made before the parent's, or
+    /// both bodies made first and the child parented afterwards.</summary>
+    static (World World, PhysicsWorld Physics, Model Parent, Model Child) MovingParentWithStaticChild(bool reparented)
+    {
+        var world = new World();
+        var physics = PhysicsWorld.For(world);
+        var parent = world.CreateCube();
+        var child = world.CreateCube(reparented ? null : parent);
+        child.SetScale(0.5f, 0.5f, 0.5f);
+        child.SetPosition(0.9f, 0, 0);
+        physics.SetBody(child, 0);
+        var body = physics.SetBody(parent, 5);
+        if (reparented) child.SetParent(parent, keepGlobal: true);
+        body.Velocity = new Vector3(1, 0, 0);
+        return (world, physics, parent, child);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_static_body_child_moves_with_its_dynamic_parent_and_does_not_push_it(bool reparented)
+    {
+        var (world, physics, parent, child) = MovingParentWithStaticChild(reparented);
+
+        Run(world, 2);
+
+        var velocity = physics.BodyOf(parent)!.Velocity;
+        Assert.InRange(velocity.X, 0.94f, 1.0001f);   // 3% damping a second (0.97² = 0.9409), nothing more
+        Assert.Equal(0f, velocity.Y, 1e-3f);
+        Assert.Equal(0f, velocity.Z, 1e-3f);
+        Assert.InRange(parent.GetX(true), 1.9f, 2.0001f);
+        Assert.Equal(0.9f, Vector3.Distance(parent.GetPosition(true), child.GetPosition(true)), 0.01f);
+    }
+
+    [Fact]
+    public void A_static_body_child_of_a_dynamic_body_still_stops_an_unrelated_body()
+    {
+        var world = new World();
+        var physics = PhysicsWorld.For(world);
+        var parent = world.CreateCube();
+        var child = world.CreateCube(parent);
+        child.SetScale(0.5f, 0.5f, 0.5f);
+        child.SetPosition(0, 3, 0);
+        physics.SetBody(child, 0);
+        physics.SetBody(parent, 5).Velocity = new Vector3(0.1f, 0, 0);
+        var ball = Sphere(world, 1, new Vector3(0, 3, 5));
+        physics.SetBody(ball, 1).Velocity = new Vector3(0, 0, -5);
+
+        Run(world, 2);
+
+        Assert.True(ball.GetZ(true) > child.GetZ(true) + 0.95f, $"the ball went through the child to z = {ball.GetZ(true)}");
+    }
+
     [Fact]
     public void An_off_centre_mesh_rests_where_it_is_drawn()
     {

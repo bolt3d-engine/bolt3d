@@ -72,6 +72,20 @@ internal sealed class StepState
         return (isStatic ? owner.Static.Value : owner.Body.Value) == index ? owner : null;
     }
 
+    /// <summary>Whether the bodies of <paramref name="a"/> and <paramref name="b"/> belong to entities of which one is
+    /// an ancestor of the other: such a pair never touches (a static-body child moves with its dynamic parent, and
+    /// would otherwise push it). Walks the parents without allocating.</summary>
+    internal bool Related(CollidableReference a, CollidableReference b)
+    {
+        if (OwnerOf(a) is not { } first || OwnerOf(b) is not { } second) return false;
+        var (x, y) = (first.Entity, second.Entity);
+        for (var p = x.Parent; p is not null; p = p.Parent)
+            if (p == y) return true;
+        for (var p = y.Parent; p is not null; p = p.Parent)
+            if (p == x) return true;
+        return false;
+    }
+
     /// <summary>Sets the friction, bounce or owner of the body or static with handle value <paramref name="handle"/>
     /// in <paramref name="table"/>.</summary>
     internal static void SetEntry<T>(ref T[] table, int handle, T value)
@@ -83,6 +97,7 @@ internal sealed class StepState
 
 /// <summary>Contact material for every pair: friction sqrt(a x b) of the two sides' friction, the contact spring and
 /// recovery speed from the current <see cref="StepState"/>. Ported from the physics trial's <c>TrialNarrowPhase</c>.
+/// Bodies whose entities are ancestor and descendant never get contacts.
 /// While a body has a bounce, every pair is also shown to <see cref="StepState.Bounce"/>.</summary>
 internal struct NarrowPhaseCallbacks(StepState state) : INarrowPhaseCallbacks
 {
@@ -92,8 +107,10 @@ internal struct NarrowPhaseCallbacks(StepState state) : INarrowPhaseCallbacks
     {
     }
 
+    /// <summary>A pair with a dynamic side, unless one entity is an ancestor of the other
+    /// (<see cref="StepState.Related"/>).</summary>
     public readonly bool AllowContactGeneration(int workerIndex, CollidableReference a, CollidableReference b, ref float speculativeMargin)
-        => a.Mobility == CollidableMobility.Dynamic || b.Mobility == CollidableMobility.Dynamic;
+        => (a.Mobility == CollidableMobility.Dynamic || b.Mobility == CollidableMobility.Dynamic) && !_state.Related(a, b);
 
     public readonly bool AllowContactGeneration(int workerIndex, CollidablePair pair, int childIndexA, int childIndexB) => true;
 
