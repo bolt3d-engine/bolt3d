@@ -1,18 +1,25 @@
 ; A forest of 300 tree instances (CopyEntityInstance: a trunk with its crown) leaning in a still wind (EntitySway
 ; with speed 0, so the picture does not depend on the clock) under a slanted sun that casts shadows on a grassy
-; ground: the instances cast and receive, their shadows leaning with them.
+; ground: the instances cast and receive, their shadows leaning with them. The sun stands low beyond the forest's far
+; left, just above the picture, and its god rays (CreateGodRays) brighten the sky and the far crowns towards it.
 Graphics3D 320,240,0,2
 AmbientLight 60,60,70
 
 cam=CreateCamera()
 PositionEntity cam,0,14,-26
-RotateEntity cam,30,0,0
+RotateEntity cam,25,0,0
 CameraClsColor cam,120,160,210
 
 sun=CreateLight()
-RotateEntity sun,35,210,0
+RotateEntity sun,15,210,0
 LightColor sun,255,240,210
 LightShadows sun,1
+
+rays=CreateGodRays()
+GodRaysLight rays,sun
+GodRaysStrength rays,0.8
+GodRaysLength rays,0.8
+AddCameraEffect cam,rays
 
 ground=CreateCube()
 ScaleEntity ground,30,0.1,30
