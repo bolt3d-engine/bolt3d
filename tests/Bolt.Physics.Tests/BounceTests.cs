@@ -211,6 +211,105 @@ public class BounceTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_row_ending_against_a_wall_moved_once_and_left_still_gains_no_energy()
+    {
+        // the wall is a static the program moved once, so a kinematic body inside, now at rest: guarded as a static
+        var (world, physics) = Scene();
+        var wall = Cube(world, new Vector3(1, 3, 3), new Vector3(5.5f, 0, 0));
+        physics.SetBody(wall, 0);
+        world.Update();
+        wall.SetPosition(5, 0, 0, true);   // its face now at x = 4.5, where the last ball's side will be
+        Run(world, 1);
+
+        var balls = new EntityBody[6];
+        for (var i = 0; i < 6; i++)
+        {
+            balls[i] = physics.SetBody(Sphere(world, 1, new Vector3(i < 5 ? i : -2f, 0, 0)), 1);
+            balls[i].Bounce = 1;
+            balls[i].Friction = 0;
+        }
+        balls[5].Velocity = new Vector3(5, 0, 0);
+
+        var worst = 0f;
+        for (var update = 1; update <= 180; update++)
+        {
+            world.Update();
+            var t = update / 60f;
+            var share = balls.Sum(Energy) / (12.5f * Kept(t) * Kept(t));
+            worst = MathF.Max(worst, share);
+            if (update % 6 == 0 || update <= 30) output.WriteLine($"t {t:0.000}  energy / damped start {share:0.0000}");
+            Assert.True(share <= 1.01f, $"at {t:0.000} s the energy is {share:0.0000} x the damped ideal");
+        }
+        output.WriteLine($"highest energy / damped start: {worst:0.0000}");
+    }
+
+    [Fact]
+    public void Losses_far_away_do_not_pay_for_a_later_bounce()
+    {
+        // No gravity. While a bouncy ball is kept closing on a static block (a tiny push against it every update),
+        // two heavy boxes far away collide head-on without bounce and stop, losing 2500 units of kinetic energy. Then
+        // a row of balls (bounce 1) is struck: the boxes' lost energy must not let the row gain energy. (Under
+        // gravity a row lying on the ground loses energy to the ground and cannot show this.)
+        var (world, physics) = Scene();
+        physics.SetBody(Cube(world, Vector3.One, new Vector3(11, 0, -10)), 0);
+        // a light ball, so that the push keeping it closing adds almost nothing (0.00125 a step) to the energy sums
+        var pressed = physics.SetBody(Sphere(world, 1, new Vector3(10, 0, -10)), 0.01f);
+        pressed.Bounce = 0.5f;
+        var left = physics.SetBody(Cube(world, Vector3.One, new Vector3(-13, 0, -10)), 100);
+        var right = physics.SetBody(Cube(world, Vector3.One, new Vector3(-9, 0, -10)), 100);
+        left.Velocity = new Vector3(5, 0, 0);
+        right.Velocity = new Vector3(-5, 0, 0);
+        for (var update = 0; update < 120; update++)
+        {
+            pressed.Push(new Vector3(0.005f, 0, 0));
+            world.Update();
+        }
+        Assert.True(MathF.Abs(left.Velocity.X + right.Velocity.X) < 0.01f && MathF.Abs(left.Velocity.X) < 0.5f,
+            $"the boxes move at {left.Velocity.X} and {right.Velocity.X}");
+
+        // the row is made now, as in the row test: a row left lying long enough falls asleep and is struck differently
+        var balls = new EntityBody[6];
+        for (var i = 0; i < 6; i++)
+        {
+            balls[i] = physics.SetBody(Sphere(world, 1, new Vector3(i < 5 ? i : -2f, 0, 10)), 1);
+            balls[i].Bounce = 1;
+            balls[i].Friction = 0;
+        }
+        balls[5].Velocity = new Vector3(5, 0, 0);
+        var worst = 0f;
+        for (var update = 1; update <= 120; update++)
+        {
+            pressed.Push(new Vector3(0.005f, 0, 0));
+            world.Update();
+            var t = update / 60f;
+            var share = balls.Sum(Energy) / (12.5f * Kept(t) * Kept(t));
+            worst = MathF.Max(worst, share);
+            if (update % 6 == 0 || update <= 30) output.WriteLine($"t {t:0.000}  row energy / damped start {share:0.0000}");
+            Assert.True(share <= 1.01f, $"at {t:0.000} s the row's energy is {share:0.0000} x its damped ideal");
+        }
+        output.WriteLine($"highest row energy / damped start: {worst:0.0000}");
+    }
+
+    [Fact]
+    public void Bounces_of_bodies_at_rest_with_no_budget_are_not_given()
+    {
+        // every changed body at rest before the bounces: a = 0; with no budget the bounces must not be given
+        var (s, budget) = BounceWorld.Fit(0, 1, 0);
+
+        Assert.Equal(0, s);
+        Assert.Equal(0, budget);
+    }
+
+    [Fact]
+    public void Bounces_that_fit_the_budget_are_given_in_full()
+    {
+        var (s, budget) = BounceWorld.Fit(1, 1, 5);
+
+        Assert.Equal(1, s);
+        Assert.Equal(3, budget, 1e-12);
+    }
+
+    [Fact]
     public void A_heap_of_bouncy_balls_never_gains_energy()
     {
         // 30 spheres of bounce 1 dropped between four static walls onto static ground, gravity 9.81, 10 s

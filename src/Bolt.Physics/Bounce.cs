@@ -17,10 +17,11 @@ namespace Bolt.Physics;
 /// <see cref="PhysicsSettings.BounceThreshold"/> never bounce, so that things can come to rest. A static or kinematic
 /// side has infinite mass: it takes no impulse, but its own velocity counts for the closing speed.
 /// Bounces never give back more kinetic energy than the solver took out while bouncy pairs were closing: a budget
-/// grows by what each step with a noted pair removed (kinetic energy before + gravity's work - after the solve), is
-/// spent by the bounces, and is forgotten after a step with no noted pair. When a step's bounces would add more than
-/// the budget, all of them are scaled down by one factor until they fit. (A pair with a moving static is given its
-/// bounce in full: a kinematic body does work, so the budget does not apply to it.) Without it, a row of touching
+/// grows by what each step with a noted pair removed (kinetic energy before + gravity's work - after the solve), never
+/// beyond what the last three steps removed, is spent by the bounces, and is forgotten after a step with no noted
+/// pair. When a step's bounces would add more than the budget, all of them are scaled down by one factor until they
+/// fit. (A pair with a moving static that moves along the contact normal is given its bounce in full: a kinematic body
+/// does work, so the budget does not apply to it. At rest it is guarded like any static.) Without it, a row of touching
 /// balls struck at one end gained 13% energy: each pair bounces at its own remembered peak speed, after part of that
 /// approach has already passed down the row and bounced there too.
 /// </summary>
@@ -37,6 +38,7 @@ internal sealed class BounceWorld
     readonly List<Vector3> _positionsBefore = [];
     double _energyBefore;
     double _budget;
+    double _removed1, _removed2;   // what the last step and the one before it removed (0 for a step with no note)
     readonly Dictionary<int, int> _changedIndex = [];
     readonly List<Change> _changed = [];
     readonly List<int> _guarded = [];   // indexes in _impulses of the bounces the budget may scale
@@ -133,7 +135,13 @@ internal sealed class BounceWorld
     {
         _peaks.Clear();
         _budget = 0;
+        (_removed1, _removed2) = (0, 0);
     }
+
+    /// <summary>Whether <paramref name="c"/> is a kinematic body whose material at offset <paramref name="r"/> moves
+    /// along the contact normal faster than 1e-4 x the bounce threshold.</summary>
+    bool PushesAlongNormal(CollidableReference c, Vector3 r, Vector3 normal, float threshold) =>
+        c.Mobility == CollidableMobility.Kinematic && MathF.Abs(Vector3.Dot(VelocityAt(c, r), normal)) > 1e-4f * threshold;
 
     /// <summary>After a step of <paramref name="dt"/> seconds under <paramref name="gravity"/>: gives one impulse to
     /// each noted pair the solver has just stopped, within the energy budget.</summary>
@@ -157,10 +165,16 @@ internal sealed class BounceWorld
         {
             // no bouncy pair is closing: nothing can bounce, and what the solver took out before is spent
             _budget = 0;
+            (_removed1, _removed2) = (0, _removed1);
             (_peaks, _nextPeaks) = (_nextPeaks, _peaks);
             return;
         }
-        _budget += Math.Max(0, RemovedBySolve(gravity));
+        // What this step removed, added to the budget, which may not exceed what this step and the two before it
+        // removed (a touch can span two steps and its bounce comes one step later): losses from long before, or
+        // from bodies far away while some bouncy pair stays noted, do not pile up.
+        var removed = Math.Max(0, RemovedBySolve(gravity));
+        _budget = Math.Min(_budget + removed, removed + _removed1 + _removed2);
+        (_removed1, _removed2) = (removed, _removed1);
         _changed.Clear();
         _changedIndex.Clear();
         _guarded.Clear();
@@ -181,9 +195,10 @@ internal sealed class BounceWorld
             ApplyAt(c.A, c.Normal * impulse, c.OffsetA);
             ApplyAt(c.B, -c.Normal * impulse, c.OffsetB);
             _nextPeaks.Remove(c.Key);
-            // A moving static (a kinematic body) does work on what it hits, so the energy the solver removed says
-            // nothing about how hard it may bounce: such a pair is given its bounce in full, outside the budget.
-            if (c.A.Mobility != CollidableMobility.Kinematic && c.B.Mobility != CollidableMobility.Kinematic)
+            // A moving static (a kinematic body) moving into or out of the contact does work on what it hits, so the
+            // energy the solver removed says nothing about how hard it may bounce: such a pair is given its bounce in
+            // full, outside the budget. At rest, or sliding along the surface, it is guarded as a static is.
+            if (!PushesAlongNormal(c.A, c.OffsetA, c.Normal, threshold) && !PushesAlongNormal(c.B, c.OffsetB, c.Normal, threshold))
             {
                 Accumulate(c.A, c.Normal * impulse, c.OffsetA);
                 Accumulate(c.B, -c.Normal * impulse, c.OffsetB);
@@ -234,17 +249,7 @@ internal sealed class BounceWorld
         double e0 = EnergyOfChanged(0), e1 = EnergyOfChanged(1), eBack = EnergyOfChanged(-1);
         double full = e1 - e0, back = eBack - e0;
         double a = (full - back) / 2, b = (full + back) / 2;
-        double s = 1;
-        if (full > _budget)
-        {
-            if (b <= 1e-12) s = a > 0 ? _budget / a : 1;
-            else
-            {
-                var root = Math.Sqrt(a * a + 4 * b * _budget);
-                s = a >= 0 ? 2 * _budget / (a + root) : (-a + root) / (2 * b);
-            }
-            s = Math.Clamp(s, 0, 1);
-        }
+        (var s, _budget) = Fit(a, b, _budget);
         if (s < 1)
         {
             var scale = (float)s;
@@ -257,7 +262,28 @@ internal sealed class BounceWorld
             }
             foreach (var i in _guarded) _impulses[i] = _impulses[i] with { Size = _impulses[i].Size * scale };
         }
-        _budget = Math.Max(0, _budget - (a * s + b * s * s));
+    }
+
+    /// <summary>The largest scale s in [0, 1] for which bounces adding a s + b s^2 of kinetic energy at full size
+    /// fit <paramref name="budget"/>, and the budget left after them. Both are always finite: where the quadratic has
+    /// no usable root (a denominator that is not positive), s is 0.</summary>
+    internal static (double S, double Budget) Fit(double a, double b, double budget)
+    {
+        double s = 1;
+        if (a + b > budget)
+        {
+            double numerator, denominator;
+            if (b <= 1e-12) (numerator, denominator) = (budget, a);
+            else
+            {
+                var root = Math.Sqrt(a * a + 4 * b * budget);
+                (numerator, denominator) = a >= 0 ? (2 * budget, a + root) : (-a + root, 2 * b);
+            }
+            s = denominator > 0 ? Math.Clamp(numerator / denominator, 0, 1) : 0;
+            if (!double.IsFinite(s)) s = 0;
+        }
+        var left = budget - (a * s + b * s * s);
+        return (s, double.IsFinite(left) ? Math.Max(0, left) : 0);
     }
 
     /// <summary>The kinetic energy of the bodies the guarded bounces changed, with those bounces scaled by
