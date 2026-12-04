@@ -1,11 +1,11 @@
-; Normal maps (TextureRole 1): two brick boxes lit by the same point light, both per pixel. The right one also has a
-; normal map whose brick edges are bevelled ("green up", 128 flat), so the light picks out the bricks; the left one
-; has the colour texture only.
+; Normal maps (TextureRole 1): two brick boxes lit per pixel by a light from high above, which grazes their fronts.
+; The right one also has a normal map whose brick edges are bevelled ("green up", 128 flat): the top edges of its
+; bricks catch the light and their lower edges are in shade. The left one has the colour texture only.
 Graphics3D 320,240,0,2
-AmbientLight 25,25,25
+AmbientLight 45,45,45
 LightingMode 1
-cam=CreateCamera() : CameraClsColor cam,10,10,20 : PositionEntity cam,0,0,-4
-light=CreateLight(2) : PositionEntity light,0,0.2,-1.2 : LightRange light,3 : LightColor light,255,230,200
+cam=CreateCamera() : CameraClsColor cam,10,10,20 : PositionEntity cam,0,0,-3.4
+light=CreateLight() : RotateEntity light,72,0,0 : LightColor light,255,235,210
 
 bricks=CreateTexture(64,64)
 SetBuffer TextureBuffer(bricks)
@@ -32,10 +32,10 @@ Next
 SetBuffer BackBuffer()
 TextureRole bumps,1
 
-plain=CreateCube() : ScaleEntity plain,0.6,0.6,0.6 : PositionEntity plain,-1.3,0,0 : TurnEntity plain,0,30,0
+plain=CreateCube() : ScaleEntity plain,0.75,0.75,0.75 : PositionEntity plain,-1.25,0,0 : TurnEntity plain,0,30,0
 EntityTexture plain,bricks
 
-bumpy=CreateCube() : ScaleEntity bumpy,0.6,0.6,0.6 : PositionEntity bumpy,1.3,0,0 : TurnEntity bumpy,0,-30,0
+bumpy=CreateCube() : ScaleEntity bumpy,0.75,0.75,0.75 : PositionEntity bumpy,1.25,0,0 : TurnEntity bumpy,0,-30,0
 EntityTexture bumpy,bricks,0,0
 EntityTexture bumpy,bumps,0,1
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bolt.Scene;
 
 namespace Bolt.Blitz;
@@ -34,14 +35,19 @@ public static class SurfaceCommands
     /// A surface with a normal map, a specular map, a distortion layer, a fresnel layer or a screen- or world-placed
     /// texture is lit per pixel (with the same light formula), whatever LightingMode says; other surfaces keep the
     /// program's lighting mode. A layer with a role works only while its blend is not 0. A cube-map texture always
-    /// adds colour, whatever its role. A texture with a role can still be drawn into, and RenderCamera can render into
+    /// adds colour, whatever its role (another role warns once in debug mode: "TextureRole has no effect on a cube
+    /// map"). The role belongs to the texture, not to its file: two LoadTexture calls of the same file share the
+    /// pixels but not the role, as with TextureBlend. A texture with a role can still be drawn into, and RenderCamera can render into
     /// it. Errors: "Texture does not exist", "TextureRole must be 0 to 3".
     /// </summary>
     [BlitzCommand] public static void TextureRole(BlitzRuntime runtime, int texture, int role)
     {
-        var t = Blitz3DState.Of(runtime).Texture(texture);
+        var state = Blitz3DState.Of(runtime);
+        var t = state.Texture(texture);
         if (role is < 0 or > 3)
             throw new BlitzRuntimeException("TextureRole must be 0 to 3");
+        if (role != 0 && t.IsCube)
+            state.WarnOnce(nameof(TextureRole), "TextureRole has no effect on a cube map");
         t.Role = (Bolt.TextureRole)role;
     }
 
@@ -87,20 +93,27 @@ public static class SurfaceCommands
     /// the origin moves at most, <c>speed</c> how fast it sways, in radians per second of the program's time
     /// (MilliSecs at RenderWorld). Neighbours sway out of step, by their position. 0 for amount (the default) stops
     /// it; a negative amount sways the other way. Meshes, skinned meshes and MD2 models sway; sprites, planes and
-    /// terrains keep the setting but do not sway. The setting is in the entity's brush, so CopyEntity's copy has its
+    /// terrains keep the setting but do not sway (debug mode warns once: "EntitySway has no effect on a sprite, plane
+    /// or terrain"). The setting is in the entity's brush, so CopyEntity's copy has its
     /// own (changing one leaves the other), and GetEntityBrush and PaintEntity carry it. The move is drawn only:
     /// collisions, picks and the mesh's vertices are the unmoved mesh, and culling uses the unmoved bounds, so a
     /// strongly swaying plant at the very edge of the view can vanish a moment early. A swaying model is lit per
     /// pixel. Errors: "Entity does not exist", "Entity is not a model", "EntitySway: amount and speed must be
     /// numbers" (NaN or infinite), "EntitySway: amount and speed must be between -1000000 and 1000000".
     /// </summary>
+    static readonly string SwayLimitText = string.Create(CultureInfo.InvariantCulture,
+        $"EntitySway: amount and speed must be between {-Material.MaxSway:0} and {Material.MaxSway:0}");
+
     [BlitzCommand] public static void EntitySway(BlitzRuntime runtime, int entity, float amount, float speed)
     {
-        var model = Blitz3DState.Of(runtime).Model(entity);
+        var state = Blitz3DState.Of(runtime);
+        var model = state.Model(entity);
         if (!float.IsFinite(amount) || !float.IsFinite(speed))
             throw new BlitzRuntimeException("EntitySway: amount and speed must be numbers");
         if (MathF.Abs(amount) > Material.MaxSway || MathF.Abs(speed) > Material.MaxSway)
-            throw new BlitzRuntimeException("EntitySway: amount and speed must be between -1000000 and 1000000");
+            throw new BlitzRuntimeException(SwayLimitText);
+        if (!model.IsMesh && model is not Md2Model)   // sprites, planes, terrains (and a terrain's copy)
+            state.WarnOnce(nameof(EntitySway), "EntitySway has no effect on a sprite, plane or terrain");
         model.Sway = (amount, speed);
     }
 }

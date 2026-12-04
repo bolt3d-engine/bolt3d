@@ -35,7 +35,9 @@ public sealed class World3DSurfaceTests
             return $"{F(sway.Amount)} {F(sway.Speed)}";
         }
 
-        /// <summary>RenderWorld with the world's clock at <paramref name="seconds"/> instead of MilliSecs.</summary>
+        /// <summary>RenderWorld with the world's clock at <paramref name="seconds"/> instead of MilliSecs: the steps of
+        /// <see cref="World3DCommands.RenderWorld"/> (flush 2D drawing, sync texture buffers, set the clock, render),
+        /// without its triangle count and audio. Keep the two in step if RenderWorld changes.</summary>
         [BlitzCommand] public static void ProbeRenderWorldAt(BlitzRuntime runtime, float seconds)
         {
             var world = Blitz3DState.Of(runtime).World;
@@ -192,6 +194,31 @@ public sealed class World3DSurfaceTests
             TextureRole c,2 : Print Left(ProbeTexture(c),1)
             """));
 
+    /// <summary>Two LoadTexture calls of the same file share the pixels but not the role (a texture's own setting, as
+    /// TextureBlend is).</summary>
+    [Fact]
+    public void Two_loads_of_one_file_share_pixels_but_not_the_role()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "bolt-s5-surfaces");
+        Directory.CreateDirectory(dir);
+        var file = Path.Combine(dir, "one.bmp");
+        var data = new byte[58];
+        data[0] = (byte)'B'; data[1] = (byte)'M';
+        BitConverter.TryWriteBytes(data.AsSpan(2, 4), data.Length); BitConverter.TryWriteBytes(data.AsSpan(10, 4), 54);
+        BitConverter.TryWriteBytes(data.AsSpan(14, 4), 40); BitConverter.TryWriteBytes(data.AsSpan(18, 4), 1);
+        BitConverter.TryWriteBytes(data.AsSpan(22, 4), 1); data[26] = 1; data[28] = 24;
+        data[54] = 0x30; data[55] = 0x20; data[56] = 0x10;
+        File.WriteAllBytes(file, data);
+        Assert.Equal("1 0\nFFAABBCC FFAABBCC\n", Run($"""
+            Graphics3D 160,120,0,2
+            a=LoadTexture("{file}") : b=LoadTexture("{file}")
+            TextureRole a,1
+            Print Left(ProbeTexture(a),1)+" "+Left(ProbeTexture(b),1)
+            WritePixel 0,0,$FFAABBCC,TextureBuffer(a)
+            Print Hex(ReadPixel(0,0,TextureBuffer(a)))+" "+Hex(ReadPixel(0,0,TextureBuffer(b)))
+            """));
+    }
+
     /// <summary>TextureCoords 2 and 3 select the screen and the world from above; every other number is kept as
     /// given and draws with the set its lowest bit picks, as before (source 0 or 1).</summary>
     [Fact]
@@ -324,6 +351,37 @@ public sealed class World3DSurfaceTests
         Assert.Equal(debug ? 1 : 0, log.Split('\n').Count(l => l.Contains(warning, StringComparison.Ordinal)));
     }
 
+    /// <summary>The owner's rule for commands kept but doing nothing: EntitySway on a sprite, plane or terrain and a
+    /// role other than colour on a cube map warn once per command in debug mode, never in release; on a mesh, and role 0
+    /// on a cube map, nothing is written.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EntitySway_on_a_sprite_plane_or_terrain_and_TextureRole_on_a_cube_map_warn_once_in_debug_mode(bool debug)
+    {
+        var log = DebugLogOf("""
+            Graphics3D 160,120,0,2
+            m=CreateCube() : EntitySway m,0.2,1
+            c=CreateTexture(16,16,128) : TextureRole c,0
+            t=CreateTexture(16,16) : TextureRole t,1
+            EntitySway CreateSprite(),0.2,1
+            EntitySway CreatePlane(),0.2,1
+            EntitySway CreateTerrain(16),0.2,1
+            TextureRole c,1 : TextureRole c,3
+            Print "done"
+            """, debug);
+        var lines = log.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(debug ? 1 : 0, lines.Count(l => l.Contains("EntitySway has no effect on a sprite, plane or terrain", StringComparison.Ordinal)));
+        Assert.Equal(debug ? 1 : 0, lines.Count(l => l.Contains("TextureRole has no effect on a cube map", StringComparison.Ordinal)));
+        Assert.Equal(debug ? 2 : 0, lines.Length);
+    }
+
+    /// <summary>The text of the sway limit follows the engine's limit.</summary>
+    [Fact]
+    public void The_sway_limit_in_the_error_text_is_the_engines() =>
+        Assert.Equal($"EntitySway: amount and speed must be between {-Material.MaxSway:0} and {Material.MaxSway:0}",
+            GraphicsRun.Fails($"Graphics3D 160,120,0,2 : EntitySway CreateCube(),{Material.MaxSway * 2:0},1").BlitzMessage);
+
     /// <summary>Review Focus 2: a normal map, specular map or distortion texture freed while on a surface, or on a brush
     /// that is then freed, draws on as before, as a freed colour texture does.</summary>
     [Theory]
@@ -406,8 +464,8 @@ public sealed class World3DSurfaceTests
 
     /// <summary>TextureCoords 2: a camera rendered into a texture with the same view, shown on a tilted box placed by
     /// the screen, lines up with the direct view (the texture is larger than the picture after power-of-two rounding,
-    /// so ScaleTexture takes the part the camera drew); with its vertex coordinates the box shows the picture
-    /// squeezed.</summary>
+    /// so ScaleTexture takes the part the camera drew: every lookup still lands on a texel's centre); with its vertex
+    /// coordinates the box shows the picture squeezed.</summary>
     [Fact]
     public void A_screen_placed_picture_from_the_same_view_lines_up_with_the_direct_view()
     {
@@ -429,8 +487,67 @@ public sealed class World3DSurfaceTests
             RenderWorld : Print Grid()
             """);
         var g = Grids(output);
-        Same(g[0], g[1], "screen-placed picture", tolerance: 6);
+        Same(g[0], g[1], "screen-placed picture", tolerance: 1);
         NotSame(g[0], g[2], "the picture by vertex coordinates");
+    }
+
+    /// <summary>TextureCoords 2, pixel for pixel: on a 256x256 display, a 256x256 texture rendered by RenderCamera from
+    /// the main camera's view and shown full-bright and white on a tilted box placed by the screen equals the direct
+    /// view at every pixel, exactly.</summary>
+    [Fact]
+    public void A_screen_placed_picture_of_the_whole_display_equals_the_direct_view_at_every_pixel()
+    {
+        var output = GraphicsRun.Run("""
+            Graphics3D 256,256,0,2
+            light=CreateLight() : RotateEntity light,45,30,0
+            cam=CreateCamera() : CameraClsColor cam,20,20,60
+            box=CreateCube() : PositionEntity box,-1,0,5 : TurnEntity box,20,30,0 : EntityColor box,220,40,40
+            ball=CreateSphere(16) : PositionEntity ball,1.5,0.5,6 : EntityColor ball,40,200,60
+            RenderWorld
+            Dim direct(255,255)
+            For y=0 To 255 : For x=0 To 255 : direct(x,y)=ReadPixel(x,y) : Next : Next
+            helper=CreateCamera() : HideEntity helper : CameraViewport helper,0,0,256,256 : CameraClsColor helper,20,20,60
+            tex=CreateTexture(256,256) : TextureCoords tex,2
+            glass=CreateCube() : ScaleEntity glass,2,1.5,0.01 : PositionEntity glass,0,0,3 : TurnEntity glass,25,-20,0
+            EntityTexture glass,tex : EntityFX glass,1
+            RenderCamera helper,tex
+            RenderWorld
+            differ=0 : covered=0
+            For y=0 To 255 : For x=0 To 255
+                If ReadPixel(x,y)<>direct(x,y) Then differ=differ+1
+            Next : Next
+            TextureCoords tex,0 : RenderWorld
+            For y=0 To 255 : For x=0 To 255
+                If ReadPixel(x,y)<>direct(x,y) Then covered=covered+1
+            Next : Next
+            Print differ+" "+(covered>2000)
+            """).Output;
+        Assert.Equal("0 1\n", output);
+    }
+
+    /// <summary>A surface that samples a RenderCamera target through a role layer (a normal map alone, or a distortion
+    /// layer after a colour layer) is left out of the render into that texture, as one showing it as colour is: a draw
+    /// cannot sample what it draws into.</summary>
+    [Theory]
+    [InlineData("TextureRole d,1 : EntityTexture cube,d,0,0")]
+    [InlineData("TextureRole d,3 : q=Quarters() : TextureCoords q,2 : EntityTexture cube,q,0,0 : EntityTexture cube,d,0,1")]
+    [InlineData("TextureRole d,2 : EntityShininess cube,1 : EntityTexture cube,d,0,3")]
+    [InlineData("EntityTexture cube,d,0,0")]
+    public void A_surface_sampling_the_target_through_a_role_layer_is_left_out_of_the_render_into_it(string texturing)
+    {
+        var output = Run(CubeScene + $"""
+            EntityFX cube,1
+            helper=CreateCamera() : HideEntity helper : CameraViewport helper,0,0,64,64 : CameraClsColor helper,0,0,160
+            d=CreateTexture(64,64)
+            {texturing}
+            RenderCamera helper,d
+            Print Hex(ReadPixel(32,32,TextureBuffer(d)))
+            HideEntity cube
+            other=CreateCube() : PositionEntity other,0,0,3 : EntityFX other,1 : EntityColor other,255,255,0
+            RenderCamera helper,d
+            Print Hex(ReadPixel(32,32,TextureBuffer(d)))
+            """);
+        Assert.Equal("FF0000A0\nFFFFFF00\n", output);
     }
 
     /// <summary>A distortion layer shifts the screen-placed layer of its surface: a flat (128,128) texture or strength 0
