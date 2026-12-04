@@ -12,7 +12,7 @@ internal sealed partial class WorldRenderer
     ScenePicture? _picture;                               // of World.Render's target
     readonly List<ScenePicture> _texturePictures = [];    // of RenderTo's textures and cube faces: one per size, last used first
     bool _drawingCubeFaces;                               // RenderCubeMap: camera effects do not run
-    readonly EffectChain _effects = new();                // runs the cameras' effects; holds their scratch targets
+    readonly EffectChain _effects;                        // runs the cameras' effects; holds their scratch targets
 
     /// <summary>What runs the cameras' effects (for tests).</summary>
     internal EffectChain Effects => _effects;

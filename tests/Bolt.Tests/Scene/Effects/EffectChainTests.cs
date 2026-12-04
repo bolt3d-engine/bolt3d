@@ -539,4 +539,194 @@ public sealed class EffectChainTests
         e.Dispose();
         w.Dispose();
     }
+
+    // ---------------------------------------------------------------- E1 review fixes
+
+    [Fact]
+    public void An_effect_that_disposes_itself_or_an_earlier_one_does_not_make_the_next_skip_a_render()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake, 64, 64);
+        var (w, cam) = Scene();
+        var order = new List<string>();
+        OnePass? once = null;
+        once = new OnePass("once", _ => { order.Add("once"); once!.Dispose(); });
+        var next = new OnePass("next", _ => order.Add("next"));
+        cam.Effects.Add(once);
+        cam.Effects.Add(next);
+
+        w.Render(tf.Frame);
+        Assert.Equal(["once", "next"], order);
+        Assert.Equal([next], cam.Effects);
+
+        order.Clear();
+        var earlier = new OnePass("earlier", _ => order.Add("earlier"));
+        var killer = new OnePass("killer", _ => { order.Add("killer"); earlier.Dispose(); });
+        cam.Effects.Clear();
+        cam.Effects.Add(earlier);
+        cam.Effects.Add(killer);
+        cam.Effects.Add(next);
+        w.Render(tf.Frame);
+        Assert.Equal(["earlier", "killer", "next"], order);
+
+        // one removed further on by an effect before it still does not run in that render
+        order.Clear();
+        var later = new OnePass("later", _ => order.Add("later"));
+        var remover = new OnePass("remover", _ => { order.Add("remover"); cam.Effects.Remove(later); });
+        cam.Effects.Clear();
+        cam.Effects.Add(remover);
+        cam.Effects.Add(later);
+        cam.Effects.Add(next);
+        w.Render(tf.Frame);
+        Assert.Equal(["remover", "next"], order);
+
+        foreach (var e in new[] { next, killer, later, remover }) e.Dispose();
+        w.Dispose();
+    }
+
+    [Fact]
+    public void Draw_refuses_a_null_shader_and_the_texture_it_writes_and_Time_is_only_for_Apply()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake, 64, 64);
+        var (w, cam) = Scene();
+        EffectPass? seen = null;
+        var e = new Scripted
+        {
+            Script = (p, s) =>
+            {
+                seen = p;
+                Assert.Throws<ArgumentNullException>(() => p.Draw(null!));
+                var first = p.Picture;
+                Assert.True(p.Draw(s[0]));
+                // the picture read before that pass is the texture the next pass writes
+                Assert.Throws<ArgumentException>(() => p.Draw(s[0], first));
+                Assert.True(p.Draw(s[0], p.Picture));   // the picture so far may be read as an extra texture
+            },
+        };
+        cam.Effects.Add(e);
+
+        w.Render(tf.Frame);
+
+        Assert.NotNull(seen);
+        Assert.Throws<InvalidOperationException>(() => seen!.Time);
+        Assert.Throws<InvalidOperationException>(() => seen!.View);
+        Assert.Throws<InvalidOperationException>(() => seen!.Project(System.Numerics.Vector3.Zero, out _));
+        e.Dispose();
+        w.Dispose();
+    }
+
+    [Fact]
+    public void An_effect_shader_sets_float_and_vector_arrays()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake, 64, 64);
+        var (w, cam) = Scene();
+        foreach (var (name, length) in new[] { ("uK", 4), ("uP", 2), ("uQ", 2), ("uV", 2) })
+            fake.UniformArrayLengths[name] = length;   // what the driver reports for the arrays below
+        var e = new Scripted();
+        var shader = e.Make("""
+            uniform float uK[4];
+            uniform vec2 uP[2];
+            uniform vec3 uQ[2];
+            uniform vec4 uV[2];
+            vec4 effect(vec2 uv) { return picture(uv) * uK[0] + uV[1] + vec4(uP[1], uQ[1].x, 0.0); }
+            """);
+        e.Script = (p, _) =>
+        {
+            shader.Set("uK", [1f, 2f, 3f, 4f]);
+            shader.Set("uP", [new System.Numerics.Vector2(1, 2), new System.Numerics.Vector2(3, 4)]);
+            shader.Set("uQ", [System.Numerics.Vector3.One, new System.Numerics.Vector3(5, 6, 7)]);
+            shader.Set("uV", [System.Numerics.Vector4.Zero, new System.Numerics.Vector4(5, 6, 7, 8)]);
+            p.Draw(shader);
+        };
+        cam.Effects.Add(e);
+
+        w.Render(tf.Frame);
+
+        var id = Assert.Single(Passes(fake)).Shader.Id;
+        Assert.Equal([1f, 2f, 3f, 4f], fake.Uniforms[(id, "uK")]);
+        Assert.Equal([1f, 2f, 3f, 4f], fake.Uniforms[(id, "uP")]);
+        Assert.Equal([1f, 1f, 1f, 5f, 6f, 7f], fake.Uniforms[(id, "uQ")]);
+        Assert.Equal([0f, 0f, 0f, 0f, 5f, 6f, 7f, 8f], fake.Uniforms[(id, "uV")]);
+        e.Dispose();
+        w.Dispose();
+    }
+
+    [Fact]
+    public void Attaching_an_effect_forgets_cameras_that_were_collected()
+    {
+        var e = new OnePass();
+        AttachToWorldsThatAreDropped(e, 5);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        var (w, cam) = Scene();
+        cam.Effects.Add(e);
+        Assert.Equal(1, e.CameraReferenceCount);
+        e.Dispose();
+        w.Dispose();
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void AttachToWorldsThatAreDropped(Effect effect, int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var (_, camera) = Scene();
+                camera.Effects.Add(effect);
+            }
+        }
+    }
+
+    [Fact]
+    public void The_pass_has_the_view_and_projection_the_picture_was_drawn_with_tween_included()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake, 64, 64);
+        var (w, cam) = Scene();
+        cam.SetViewport(8, 4, 40, 20);
+        cam.SetPosition(0, 0, 0);
+        w.Capture();
+        cam.SetPosition(4, 0, 0);
+        System.Numerics.Matrix4x4 view = default, projection = default;
+        System.Numerics.Vector2 ahead = default;
+        bool aheadInFront = false, behindInFront = true, bottomUp = false;
+        var e = new OnePass("e", p =>
+        {
+            (view, projection, bottomUp) = (p.View, p.Projection, p.Picture.IsBottomUp);
+            ahead = p.Project(new System.Numerics.Vector3(2, 0, 10), out aheadInFront);
+            p.Project(new System.Numerics.Vector3(2, 0, -10), out behindInFront);
+        });
+        cam.Effects.Add(e);
+
+        w.Render(tf.Frame, tween: 0.5f);
+
+        Assert.Equal(-2f, view.M41, 4);   // the camera half way: at x = 2
+        Assert.True(aheadInFront);
+        Assert.False(behindInFront);
+        // straight ahead of the tweened camera: the middle of its viewport, (28, 14) from the target's top-left corner
+        Assert.Equal(28f / 64, ahead.X, 4);
+        Assert.Equal(bottomUp ? 1 - 14f / 64 : 14f / 64, ahead.Y, 4);
+        Assert.Equal(1f, projection.M11, 4);   // zoom 1
+        e.Dispose();
+        w.Dispose();
+    }
+
+    [Fact]
+    public void SceneDepth_is_scaled_by_the_camera_entitys_scale()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake, 64, 64);
+        var (w, cam) = Scene();
+        cam.SetScale(2, 2, 2);
+        var e = new OnePass();
+        cam.Effects.Add(e);
+
+        w.Render(tf.Frame);
+
+        var id = Assert.Single(Passes(fake)).Shader.Id;
+        Assert.Equal(2f, fake.Uniforms[(id, "uDepthScale")][0], 4);
+        e.Dispose();
+        w.Dispose();
+    }
 }

@@ -75,7 +75,14 @@ public abstract class Effect : IDisposable
         }
     }
 
-    internal void Attached(CameraEntity camera) => _cameras.Add(new WeakReference<CameraEntity>(camera));
+    /// <summary>How many camera references the effect holds, dead ones included (for tests).</summary>
+    internal int CameraReferenceCount => _cameras.Count;
+
+    internal void Attached(CameraEntity camera)
+    {
+        _cameras.RemoveAll(r => !r.TryGetTarget(out _));   // cameras collected without being freed
+        _cameras.Add(new WeakReference<CameraEntity>(camera));
+    }
 
     internal void Detached(CameraEntity camera) =>
         _cameras.RemoveAll(r => !r.TryGetTarget(out var c) || ReferenceEquals(c, camera));

@@ -24,6 +24,8 @@ namespace Bolt.Scene;
 /// is never read; this is the chain's rule, which is why effects read the picture through this helper only.</item>
 /// <item><c>float sceneDepth(vec2 uv)</c>: how far away what the camera drew at <c>uv</c> is, in world units along the
 /// camera's view direction, for perspective and orthographic cameras; the camera's far distance where it drew nothing.
+/// For a camera entity with a scale, the near and far distances are in its scaled units and <c>sceneDepth</c> is
+/// multiplied back by <c>uDepthScale</c> (the length of the camera's world Z axis) into world units.
 /// Clamped to the camera's rectangle like <c>picture</c>.</item>
 /// <item><c>vec4 scratch(sampler2D target, vec2 uv)</c>: a scratch target (<see cref="EffectPass.Scratch"/>) passed to
 /// the pass as one of its own textures, read at the place <c>uv</c> of the picture. A scratch target holds the camera's
@@ -36,7 +38,8 @@ namespace Bolt.Scene;
 /// </list>
 /// <para><b>Inputs</b>, set before every pass: <c>uPictureSize</c> (vec2: the picture's size in pixels),
 /// <c>uTime</c> (float: <see cref="World.Time"/> in seconds), <c>uDepthRange</c> (vec2: the camera's near and far
-/// distance), <c>uOrthographic</c> (float: 1 for an orthographic camera), <c>uViewport</c> (vec4: the camera's
+/// distance, in the camera's own units), <c>uDepthScale</c> (float: world units per unit of the camera's view space
+/// along its view direction; 1 for an unscaled camera), <c>uOrthographic</c> (float: 1 for an orthographic camera), <c>uViewport</c> (vec4: the camera's
 /// rectangle in <c>uv</c>, xy its lowest corner, zw its size; <c>(uv - uViewport.xy) / uViewport.zw</c> runs 0..1
 /// across the rectangle), <c>uArea</c> (vec4: the rectangle <c>picture</c> clamps to, xy its lowest and zw its highest
 /// <c>uv</c>, half a pixel inside the camera's rectangle), <c>uTexture0</c> (the picture so far), <c>uTexture1</c> (its
@@ -71,6 +74,7 @@ public sealed class EffectShader
         uniform vec2 uPictureSize;
         uniform float uTime;
         uniform vec2 uDepthRange;
+        uniform float uDepthScale;
         uniform float uOrthographic;
         uniform vec4 uViewport;
         uniform vec4 uArea;
@@ -89,8 +93,8 @@ public sealed class EffectShader
             float d = texture(uTexture1, clamp(uv, uArea.xy, uArea.zw)).r;
             float n = uDepthRange.x;
             float f = uDepthRange.y;
-            if (uOrthographic > 0.5) return n + d * (f - n);
-            return 2.0 * f * n / (f + n - (2.0 * d - 1.0) * (f - n));
+            if (uOrthographic > 0.5) return (n + d * (f - n)) * uDepthScale;
+            return 2.0 * f * n / (f + n - (2.0 * d - 1.0) * (f - n)) * uDepthScale;
         }
 
         vec4 scratch(sampler2D target, vec2 uv)
@@ -216,6 +220,25 @@ public sealed class EffectShader
 
     /// <summary>Sets a <c>mat4</c> uniform (16 floats in field order M11..M44); see <see cref="Set(string, float)"/>.</summary>
     public void Set(string name, Matrix4x4 value) => Program()?.Set(name, value);
+
+    // Arrays: elements 0..values.Length-1 of the uniform array name (or from element k on for "name[k]"). An empty span,
+    // or more values than the array declares, throws ArgumentException (Shader's rule); an unknown name is ignored.
+
+    /// <summary>Sets a <c>float</c> array uniform (for example blur weights); see <see cref="Set(string, float)"/>.</summary>
+    /// <exception cref="ArgumentException">No values, or more than the array declares.</exception>
+    public void Set(string name, ReadOnlySpan<float> values) => Program()?.Set(name, values);
+
+    /// <summary>Sets a <c>vec2</c> array uniform; see <see cref="Set(string, ReadOnlySpan{float})"/>.</summary>
+    /// <exception cref="ArgumentException">No values, or more than the array declares.</exception>
+    public void Set(string name, ReadOnlySpan<Vector2> values) => Program()?.Set(name, values);
+
+    /// <summary>Sets a <c>vec3</c> array uniform; see <see cref="Set(string, ReadOnlySpan{float})"/>.</summary>
+    /// <exception cref="ArgumentException">No values, or more than the array declares.</exception>
+    public void Set(string name, ReadOnlySpan<Vector3> values) => Program()?.Set(name, values);
+
+    /// <summary>Sets a <c>vec4</c> array uniform; see <see cref="Set(string, ReadOnlySpan{float})"/>.</summary>
+    /// <exception cref="ArgumentException">No values, or more than the array declares.</exception>
+    public void Set(string name, ReadOnlySpan<Vector4> values) => Program()?.Set(name, values);
 
     /// <summary>Frees the program (forgets it when its device is gone); it is compiled again when next used.</summary>
     internal void Release()

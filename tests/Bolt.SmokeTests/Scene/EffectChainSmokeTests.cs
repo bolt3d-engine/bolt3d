@@ -240,7 +240,9 @@ public sealed class EffectChainSmokeTests(GpuFixture fixture)
     [InlineData(CameraProjection.Perspective, false)]
     [InlineData(CameraProjection.Orthographic, false)]
     [InlineData(CameraProjection.Perspective, true)]
-    public void SceneDepth_is_the_distance_in_world_units(CameraProjection projection, bool antialias) => GpuThread.Run(() =>
+    [InlineData(CameraProjection.Perspective, false, 2f)]
+    [InlineData(CameraProjection.Orthographic, false, 2f)]
+    public void SceneDepth_is_the_distance_in_world_units(CameraProjection projection, bool antialias, float scale = 1) => GpuThread.Run(() =>
     {
         var w = new World();
         using var _w = w;
@@ -251,6 +253,7 @@ public sealed class EffectChainSmokeTests(GpuFixture fixture)
         cam.Near = 0.5f;
         cam.Far = 300;
         cam.SetPosition(3, 2, 1);
+        cam.SetScale(scale, scale, scale);   // a scaled camera's distances are in its scaled units: still 10 world units
         // a wall whose near face is 10 units in front of the camera, over the left half of the picture; nothing beyond
         Box(w, Red, 3 - 40, 2, 1 + 10 + 40, 40);
         // whole units in red, the rest in green; the far distance clamps
@@ -269,7 +272,7 @@ public sealed class EffectChainSmokeTests(GpuFixture fixture)
         using var far = new OnePass("vec4 effect(vec2 uv) { return vec4(vec3(sceneDepth(uv) / 600.0), 1.0); }");
         cam.Effects.Add(far);
         p = Render(w);
-        Assert.InRange(p[60 * Width + 120].R, 126, 129);   // the far distance where nothing was drawn
+        Assert.InRange(p[60 * Width + 120].R, 126 * scale, 129 * scale);   // the far distance (scaled) where nothing was drawn
     });
 
     // ---------------------------------------------------------------- nothing outside the camera's rectangle is read
@@ -404,6 +407,58 @@ public sealed class EffectChainSmokeTests(GpuFixture fixture)
             Near(new Color(0, 0, 128), p[85 * Width + 50], $"{what}, below and right");
             Assert.Equal(new Color(70, 70, 70), p[29 * Width + 30]);
         }
+    });
+
+    [Fact]
+    public void Project_gives_where_a_point_is_drawn_by_a_tweened_camera() => GpuThread.Run(() =>
+    {
+        var w = new World();
+        using var _w = w;
+        w.SetDefaultViewport(0, 0, Width, Height);
+        var cam = w.CreateCamera();
+        cam.ClearColor = new Color(0, 0, 0);
+        cam.SetViewport(20, 10, 120, 100);
+        var spot = new System.Numerics.Vector3(1, 0.5f, 10);
+        Box(w, new Color(255, 255, 255), spot.X, spot.Y, spot.Z, 0.15f);
+        w.Capture();
+        cam.SetPosition(2, 1, 0);
+        cam.SetRotation(0, -20, 0);   // the tweened camera is half way, at (1, 0.5, 0) turned 10 degrees
+        System.Numerics.Vector2 uv = default;
+        bool inFront = false, behindInFront = true, bottomUp = false;
+        using var where = new OnePass(Copy)
+        {
+            Before = (pass, _) =>
+            {
+                uv = pass.Project(spot, out inFront);
+                pass.Project(new System.Numerics.Vector3(1, 0.5f, -10), out behindInFront);
+                bottomUp = pass.Picture.IsBottomUp;
+            },
+        };
+        cam.Effects.Add(where);
+
+        using var rt = RenderTarget.Create(Width, Height, depth: true);
+        var p = new Color[Width * Height];
+        using (var f = fixture.Window.BeginFrame(Color.Black))
+        {
+            f.SetTarget(rt);
+            w.Render(f, tween: 0.5f);
+            f.ReadPixels(0, 0, Width, Height, p);
+        }
+
+        Assert.True(inFront);
+        Assert.False(behindInFront);
+        // the middle of the bright pixels, from the target's top-left corner
+        double sx = 0, sy = 0;
+        var n = 0;
+        for (var y = 0; y < Height; y++)
+            for (var x = 0; x < Width; x++)
+                if (p[y * Width + x].R > 128) (sx, sy, n) = (sx + x + 0.5, sy + y + 0.5, n + 1);
+        Assert.True(n > 0, "the cube is in the picture");
+        var expectedX = uv.X * Width;
+        var expectedY = (bottomUp ? 1 - uv.Y : uv.Y) * Height;
+        Assert.InRange(sx / n, expectedX - 1, expectedX + 1);
+        Assert.InRange(sy / n, expectedY - 1, expectedY + 1);
+        Assert.True(Math.Abs(sx / n - Width / 2.0) > 3, "the point is not in the middle by chance");
     });
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 
 namespace Bolt.Scene;
@@ -33,22 +34,37 @@ public sealed class EffectPass
     ScenePicture? _picture;
     CameraEntity? _camera;
     Vector4 _viewport, _area;   // the camera's rectangle in vUv: corner and size; lowest and highest place to sample
+    Matrix4x4 _view, _projection;
+    Rect _projected;            // the whole viewport the projection maps to, in pixels from the target's top-left corner
+    float _time, _depthScale;
+    bool _bottomUp;
 
     internal EffectPass(EffectChain chain) => _chain = chain;
 
     internal bool IsOpen => _picture is not null;
 
-    /// <summary>Opens the pass for one camera's effects.</summary>
-    internal void Open(Frame frame, ScenePicture picture, CameraEntity camera)
+    /// <summary>Opens the pass for one camera's effects; <paramref name="drawn"/> is the camera as the picture was drawn
+    /// with (its view tweened).</summary>
+    internal void Open(Frame frame, ScenePicture picture, CameraEntity camera, Camera drawn)
     {
         (_frame, _picture, _camera) = (frame, picture, camera);
-        Time = camera.World.Time;
+        _time = camera.World.Time;
         var r = picture.Visible;
         float w = picture.Width, h = picture.Height;
+        _bottomUp = picture.Color.IsBottomUp;
         // rows counted from below when the picture is stored bottom-up, as vUv counts them
-        var y = picture.Color.IsBottomUp ? h - r.Y - r.Height : r.Y;
+        var y = _bottomUp ? h - r.Y - r.Height : r.Y;
         _viewport = new Vector4(r.X / w, y / h, r.Width / w, r.Height / h);
         _area = new Vector4((r.X + 0.5f) / w, (y + 0.5f) / h, (r.X + r.Width - 0.5f) / w, (y + r.Height - 0.5f) / h);
+        // the viewport and projection as Frame.DrawMesh makes them
+        var vp = drawn.Viewport ?? new Rect(0, 0, picture.Width, picture.Height);
+        float left = MathF.Round(vp.X), top = MathF.Round(vp.Y);
+        _projected = new Rect(left, top, MathF.Round(vp.X + vp.Width) - left, MathF.Round(vp.Y + vp.Height) - top);
+        _view = drawn.View;
+        _projection = drawn.GetProjection(_projected.Width, _projected.Height);
+        // world units per view unit along the view direction: the length of the camera's world Z axis
+        _depthScale = Matrix4x4.Invert(_view, out var world) ? new Vector3(world.M31, world.M32, world.M33).Length() : 1;
+        if (!float.IsFinite(_depthScale) || _depthScale <= 0) _depthScale = 1;
     }
 
     internal void Close() => (_frame, _picture, _camera) = (null, null, null);
@@ -76,7 +92,38 @@ public sealed class EffectPass
     public Rect Area => Live().Visible;
 
     /// <summary>The world's clock in seconds (<see cref="World.Time"/>): what the shaders get as <c>uTime</c>.</summary>
-    public float Time { get; private set; }
+    public float Time { get { Live(); return _time; } }
+
+    /// <summary>The view matrix the picture was drawn with: world space to the camera's view space (left-handed, +z
+    /// ahead), from the camera's transform as rendered, tweened by <see cref="World.Render"/>'s tween (not the current
+    /// transform that <see cref="CameraEntity.Project"/> uses).</summary>
+    public Matrix4x4 View { get { Live(); return _view; } }
+
+    /// <summary>The projection the picture was drawn with: view space to OpenGL clip space for the camera's whole
+    /// viewport (<see cref="Camera.GetProjection"/>).</summary>
+    public Matrix4x4 Projection { get { Live(); return _projection; } }
+
+    /// <summary>
+    /// Where a world point is in the picture, as the camera drew it (render tween included): a place in the same
+    /// <c>uv</c> space effect shaders use, so a shader can take it as it is (<c>picture(uv)</c>, distances in
+    /// <c>uv</c>). Points off the camera's rectangle give places outside it, or outside 0..1.
+    /// </summary>
+    /// <param name="point">The point in world space.</param>
+    /// <param name="inFront">Whether the point is in front of the camera (positive view-space z); when false the place
+    /// returned means nothing.</param>
+    public Vector2 Project(Vector3 point, out bool inFront)
+    {
+        Live();
+        var v = Vector4.Transform(new Vector4(point, 1), _view);
+        inFront = v.Z > 0;
+        var clip = Vector4.Transform(v, _projection);
+        var w = MathF.Abs(clip.W) < 1e-12f ? 1e-12f : clip.W;
+        float nx = clip.X / w, ny = clip.Y / w;
+        var x = _projected.X + (nx + 1) * 0.5f * _projected.Width;
+        var top = _projected.Y + (1 - ny) * 0.5f * _projected.Height;   // pixels from the target's top
+        var picture = _picture!;
+        return new Vector2(x / picture.Width, _bottomUp ? 1 - top / picture.Height : top / picture.Height);
+    }
 
     /// <summary>
     /// One pass over the picture: <paramref name="shader"/> is run for every pixel of <see cref="Area"/>, reading the
@@ -89,12 +136,18 @@ public sealed class EffectPass
     /// <returns>False when nothing was drawn because the shader does not compile on this graphics device (the world
     /// warns once, <see cref="World.Warning"/>); the picture is then as it was.</returns>
     /// <exception cref="ArgumentNullException">The shader or a texture is null.</exception>
-    /// <exception cref="ArgumentException">More than six textures.</exception>
+    /// <exception cref="ArgumentException">More than six textures; among them the texture this pass writes (the picture
+    /// before the last pass).</exception>
     /// <exception cref="ObjectDisposedException">A texture was disposed.</exception>
     /// <exception cref="InvalidOperationException">Called outside <see cref="Effect.Apply"/>.</exception>
     public bool Draw(EffectShader shader, params ReadOnlySpan<Texture> extra)
     {
         var picture = Live();
+        ArgumentNullException.ThrowIfNull(shader);
+        var written = picture.Next.Texture;
+        foreach (var texture in extra)
+            if (ReferenceEquals(texture, written))
+                throw new ArgumentException("A pass cannot read the picture it writes: that texture was the picture before the last pass.", nameof(extra));
         if (Prepare(shader, new Vector4(0, 0, 1, 1), shader.KeepAlpha) is not { } program) return false;
         picture.Draw(_frame!, program, extra);
         return true;
@@ -185,8 +238,9 @@ public sealed class EffectPass
             return null;
         }
         program.Set("uPictureSize", new Vector2(picture.Width, picture.Height));
-        program.Set("uTime", Time);
+        program.Set("uTime", _time);
         program.Set("uDepthRange", new Vector2(camera.Near, camera.Far));
+        program.Set("uDepthScale", _depthScale);
         program.Set("uOrthographic", camera.Projection == CameraProjection.Orthographic ? 1f : 0f);
         program.Set("uViewport", _viewport);
         program.Set("uArea", _area);
@@ -209,8 +263,15 @@ internal sealed class EffectChain
 
     readonly List<(RenderTarget Target, int Divisor, int Index)> _scratch = [];   // last used first
     readonly EffectPass _pass;
+    readonly Camera _drawn;
 
-    public EffectChain() => _pass = new EffectPass(this);
+    /// <param name="drawn">The renderer's camera: during the after-pass hook, the view and projection the camera pass
+    /// was drawn with.</param>
+    public EffectChain(Camera drawn)
+    {
+        _drawn = drawn;
+        _pass = new EffectPass(this);
+    }
 
     /// <summary>How many scratch targets are kept now (for tests).</summary>
     internal int ScratchCount => _scratch.Count;
@@ -222,18 +283,24 @@ internal sealed class EffectChain
         if (camera.EffectList is not { } effects) return;
         // one pass object serves every render; a render started from inside an effect gets one of its own
         var pass = _pass.IsOpen ? new EffectPass(this) : _pass;
-        pass.Open(frame, picture, camera);
+        pass.Open(frame, picture, camera, _drawn);
+        // a snapshot: an effect that disposes or removes itself or one before it does not make the next one skip
+        var count = effects.Count;
+        var run = ArrayPool<Effect>.Shared.Rent(count);
         try
         {
-            for (var i = 0; i < effects.Count; i++)
+            effects.CopyTo(run, 0);
+            for (var i = 0; i < count; i++)
             {
-                var effect = effects[i];
-                if (effect.Enabled && !effect.IsDisposed) effect.Run(pass);
+                var effect = run[i];
+                // one removed, disposed or switched off by an effect before it does not run
+                if (effect.Enabled && !effect.IsDisposed && effects.Contains(effect)) effect.Run(pass);
             }
         }
         finally
         {
             pass.Close();
+            ArrayPool<Effect>.Shared.Return(run, clearArray: true);
         }
     }
 
