@@ -53,6 +53,29 @@ public class World2DTests
         Assert.Equal(new Vector2(1, 600), world.Gravity);
     }
 
+    [Fact]
+    public void Changing_gravity_wakes_sleeping_bodies()
+    {
+        var world = new PhysicsWorld2D();
+        var floater = Box(world, 32, 32, 1, new Vector2(-500, 0));
+        Run(world, 120);
+        Assert.True(floater.Asleep, "the box left alone did not fall asleep");
+
+        world.Gravity = new Vector2(0, 600);
+
+        Assert.False(floater.Asleep);
+        var y = floater.Position.Y;
+        Run(world, 30);
+        Assert.True(floater.Position.Y - y > 10, $"the box fell {floater.Position.Y - y} px");
+
+        Ground(world, 400);
+        var sleeper = Box(world, 32, 32, 1, new Vector2(300, 384));
+        Run(world, 180);
+        Assert.True(sleeper.Asleep, "the box on the ground did not fall asleep");
+        world.Gravity = new Vector2(0, 600);
+        Assert.True(sleeper.Asleep, "setting the same gravity woke the box");
+    }
+
     // -------------------------------------------------------------------- bodies
 
     [Fact]

@@ -49,7 +49,9 @@ public sealed class PhysicsWorld2D : IDisposable
         }
     }
 
-    /// <summary>Gravity, in pixels per second squared (y down). Zero until set.</summary>
+    /// <summary>Gravity, in pixels per second squared (y down). Zero until set. A different value wakes every dynamic
+    /// body, so a body that fell asleep under the old gravity does not hang in the air under the new one; the same
+    /// value wakes nothing.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A component is not finite (in pixels or in units).</exception>
     public Vector2 Gravity
     {
@@ -58,7 +60,10 @@ public sealed class PhysicsWorld2D : IDisposable
         {
             var units = Units2D.CheckedUnits(value, _ppu, nameof(Gravity));
             Live.Gravity = units;
+            if (value == _gravity) return;
             _gravity = value;
+            foreach (var body in _bodies)
+                if (!body.IsStatic) body.Native.Awake = true;
         }
     }
 
