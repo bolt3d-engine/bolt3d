@@ -44,6 +44,34 @@ public class SwayTests
         Assert.Equal(new Vector2(-0.3f, 2), m.Sway);
     }
 
+    /// <summary>A huge finite amount times a tall mesh's height could reach infinity in the vertex shader (and infinity
+    /// times 0 is NaN): amounts and speeds beyond <see cref="Material.MaxSway"/> either way are refused.</summary>
+    [Fact]
+    public void A_material_and_a_brush_refuse_an_amount_or_speed_beyond_a_million()
+    {
+        Assert.Equal(1_000_000f, Material.MaxSway);
+        var m = new Material();
+        var brush = new Brush();
+        foreach (var edge in new[] { 1_000_000f, -1_000_000f })
+        {
+            m.Sway = new Vector2(edge, edge);
+            Assert.Equal(new Vector2(edge, edge), m.Sway);
+            brush.Sway = (edge, edge);
+            Assert.Equal((edge, edge), brush.Sway);
+        }
+        m.Sway = new Vector2(0.5f, 1);
+        brush.Sway = (0.5f, 1);
+        foreach (var bad in new[] { 1_000_001f, -1_000_001f, 1e30f, -1e30f, float.MaxValue })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => m.Sway = new Vector2(bad, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => m.Sway = new Vector2(0.1f, bad));
+            Assert.Throws<ArgumentOutOfRangeException>(() => brush.Sway = (bad, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => brush.Sway = (0.1f, bad));
+        }
+        Assert.Equal(new Vector2(0.5f, 1), m.Sway);
+        Assert.Equal((0.5f, 1f), brush.Sway);
+    }
+
     [Fact]
     public void Amount_0_compiles_no_new_program_and_sends_nothing_new()
     {

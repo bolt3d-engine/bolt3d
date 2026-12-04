@@ -180,11 +180,13 @@ public class Model : Entity
     /// <remarks>
     /// Meshes, skinned meshes and MD2 models sway; a sprite, plane or terrain keeps the value but draws without it.
     /// The move exists only on the GPU: collisions, picks, bounding boxes and vertex read-back use the unmoved mesh.
+    /// Culling uses the unmoved bounds too, so a strongly swaying plant at the very edge of the view can vanish a
+    /// moment before its moved top leaves the picture.
     /// It depends on the entity's world matrix and the world's time only, so every camera, mirror and render pass sees
     /// the same motion.
     /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException">An amount or speed that is NaN or infinite (a negative amount is
-    /// kept: it sways the other way).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An amount or speed that is NaN, infinite or larger than
+    /// <see cref="Material.MaxSway"/> (a million) either way (a negative amount is kept: it sways the other way).</exception>
     /// <exception cref="ObjectDisposedException">The entity was freed.</exception>
     public (float Amount, float Speed) Sway
     {

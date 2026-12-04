@@ -79,7 +79,8 @@ public sealed class Material
     /// lighting mode; an amount of 0 compiles and sends nothing new. The motion depends only on the world matrix and
     /// the scene's time, never on the camera, so every pass that draws the mesh sees it in the same place.
     /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException">An amount or speed that is NaN or infinite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An amount or speed that is NaN, infinite, or larger than
+    /// <see cref="MaxSway"/> (a million) either way.</exception>
     public Vector2 Sway
     {
         get;
@@ -90,11 +91,16 @@ public sealed class Material
         }
     }
 
+    /// <summary>The largest magnitude of a <see cref="Sway"/> amount or speed, either way: a million. Beyond it a tall
+    /// mesh's move could overflow to infinity on the GPU, and infinity times 0 is NaN.</summary>
+    public const float MaxSway = 1_000_000f;
+
     /// <summary>The checks of <see cref="Sway"/>, shared with the scene layer's brushes: the value as kept.</summary>
     internal static (float Amount, float Speed) CheckSway(float amount, float speed) =>
-        float.IsFinite(amount) && float.IsFinite(speed)
+        float.IsFinite(amount) && float.IsFinite(speed) && MathF.Abs(amount) <= MaxSway && MathF.Abs(speed) <= MaxSway
             ? (amount, speed)
-            : throw new ArgumentOutOfRangeException(nameof(Sway), (amount, speed), "The sway amount and speed must be finite numbers.");
+            : throw new ArgumentOutOfRangeException(nameof(Sway), (amount, speed),
+                "The sway amount and speed must be numbers between -1000000 and 1000000.");
 
     /// <summary>The 8 texture layers; an entry is null when the layer is unused. Layer 0 is applied first.</summary>
     public TextureLayer?[] Layers { get; } = new TextureLayer?[MaxLayers];

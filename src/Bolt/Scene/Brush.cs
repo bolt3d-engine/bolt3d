@@ -94,8 +94,8 @@ public sealed class Brush
     /// <see cref="World.Time"/>); (0, 0), no sway, by default. Not a Blitz3D property: it changes nothing until set.
     /// An entity brush's sway with an amount other than 0 applies to all its surfaces; otherwise each surface's own.
     /// Only meshes, skinned meshes and MD2 models sway; sprites, planes and terrains keep it but draw without it.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">An amount or speed that is NaN or infinite (a negative amount is
-    /// kept: it sways the other way).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An amount or speed that is NaN, infinite or larger than
+    /// <see cref="Material.MaxSway"/> (a million) either way (a negative amount is kept: it sways the other way).</exception>
     public (float Amount, float Speed) Sway
     {
         get { ThrowIfFreed(); return field; }
