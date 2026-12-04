@@ -83,6 +83,7 @@ internal sealed partial class ClassicShader
         InstancedPiece,
 
         // ClipPlane, from ClassicShader.Clip.cs (task F9).
+        ClipPlanePiece,
 
         // Surfaces, from ClassicShader.Surfaces.cs (task S1).
 

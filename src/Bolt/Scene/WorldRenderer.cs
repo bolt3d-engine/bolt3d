@@ -196,8 +196,9 @@ internal sealed partial class WorldRenderer
 
     /// <summary>One camera (camera.cpp <c>beginRenderFrame</c>, world.cpp <c>render(Camera*)</c>): the
     /// <paramref name="visible"/> part of its viewport (the part on the target) cleared as its switches say, then
-    /// its items. A camera whose transform cannot be inverted (a scale of 0) or holds NaN sees nothing: its pass is
-    /// skipped, clear included, and false returned.</summary>
+    /// its items; then, only for a pass that <see cref="CameraEntity.NeedsScenePicture"/>, what shows the scene texture
+    /// and the camera's effects (<see cref="FinishThroughScenePicture"/>). A camera whose transform cannot be inverted
+    /// (a scale of 0) or holds NaN sees nothing: its pass is skipped, clear included, and false returned.</summary>
     bool RenderPass(Frame frame, CameraPass pass, Rect visible)
     {
         if (!PrepareCamera(pass)) return false;
@@ -205,6 +206,7 @@ internal sealed partial class WorldRenderer
         Clear(frame, visible, pass.Camera, depth: pass.Camera.ClearDepthEnabled);
         if (reflection is { } picture) DrawReflection(frame, pass.Camera, picture, visible);
         DrawItems(frame, pass);
+        if (pass.Camera.NeedsScenePicture(pass)) FinishThroughScenePicture(frame, pass, visible);   // WorldRenderer.ScenePicture.cs
         return true;
     }
 
@@ -215,14 +217,18 @@ internal sealed partial class WorldRenderer
         if (depth) frame.ClearDepth();
     }
 
-    /// <summary>One <see cref="Frame.DrawMesh"/> per item, in the pass's order; in a world with instances
-    /// (<see cref="Entity.CopyInstance"/>), the opaque surfaces of the members of one group are drawn together
-    /// instead, with one <see cref="Frame.DrawMeshInstanced"/> in the place of the first of them (which items, and
-    /// why that place is right: <see cref="InstanceBatcher"/>).</summary>
-    void DrawItems(Frame frame, CameraPass pass)
+    /// <summary>The ordinary items of a pass: one <see cref="Frame.DrawMesh"/> per item, in the pass's order; in a
+    /// world with instances (<see cref="Entity.CopyInstance"/>), the opaque surfaces of the members of one group are
+    /// drawn together instead, with one <see cref="Frame.DrawMeshInstanced"/> in the place of the first of them (which
+    /// items, and why that place is right: <see cref="InstanceBatcher"/>).</summary>
+    void DrawItems(Frame frame, CameraPass pass) => DrawItems(frame, pass.Items, batch: true);
+
+    /// <summary>Draws <paramref name="items"/> in order. Without <paramref name="batch"/> each item is drawn by itself:
+    /// so are the items that show the scene texture (<see cref="CameraPass.SceneItems"/>), which are a group of their
+    /// own after the pass's items and read the copy of the scene.</summary>
+    void DrawItems(Frame frame, IReadOnlyList<DrawItem> items, bool batch = false)
     {
-        var items = pass.Items;
-        var together = _world.InstanceGroupCount > 0 && _instances.Begin(items);
+        var together = batch && _world.InstanceGroupCount > 0 && _instances.Begin(items);
         try
         {
             for (var i = 0; i < items.Count; i++)
@@ -275,6 +281,7 @@ internal sealed partial class WorldRenderer
         _camera.FogColor = Truncated(cam.FogRgb);
         _camera.FogNear = cam.FogNear;
         _camera.FogFar = cam.FogFar;
+        _camera.ClipPlane = pass.ClipPlane;   // a world plane: the same in the camera's mirror passes
         return true;
     }
 
@@ -361,6 +368,7 @@ internal sealed partial class WorldRenderer
         var (triangles, drawCalls) = (TrianglesRendered, DrawCalls);
         PrepareScene(list);
         (_drawnInto, _drawnIntoFrame) = (cube.Data.Frames, 0);
+        _drawingCubeFaces = true;
         try
         {
             frame.Scissor = null;
@@ -375,6 +383,7 @@ internal sealed partial class WorldRenderer
         finally
         {
             _drawnInto = null;
+            _drawingCubeFaces = false;
             if (frame.Target != target) frame.SetTarget(target);
             frame.Viewport = viewport;
             frame.Scissor = scissor;
@@ -468,11 +477,13 @@ internal sealed partial class WorldRenderer
         return null;
     }
 
-    /// <summary>Frees the antialiasing target (a new device may multisample again), the mirror target, the instance
-    /// buffer and the shared depth textures of <see cref="RenderCamera"/> (the targets over texture frames are remade at their next use).</summary>
+    /// <summary>Frees the antialiasing target (a new device may multisample again), the mirror target, the scene pictures,
+    /// the instance buffer and the shared depth textures of <see cref="RenderCamera"/> (the targets over texture frames
+    /// are remade at their next use).</summary>
     public void Release()
     {
         ReleaseMirrorTarget();
+        ReleaseScenePictures();
         _depths.Release();
         _instances.Release();
         _antialiasTarget?.Dispose();

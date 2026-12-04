@@ -153,6 +153,34 @@ public sealed class InstanceSmokeTests(GpuFixture fixture)
             AssertSamePicture(Render(copies), Render(instanced), "in wireframe");
         });
 
+    /// <summary>Instances under a camera clip plane (<see cref="CameraEntity.ClipSurface"/>): a tilted plane through the
+    /// field cuts the instanced group, members cut in half included, exactly as it cuts the same scene built of copies,
+    /// still in two draw calls.</summary>
+    [Theory]
+    [InlineData(LightingMode.PerVertex)]
+    [InlineData(LightingMode.PerPixel)]
+    public void A_camera_clip_plane_cuts_instances_as_it_cuts_copies(LightingMode lighting) => GpuThread.Run(() =>
+    {
+        var (copies, _) = Scene(instances: false, lighting, mirror: false);
+        var (instanced, _) = Scene(instances: true, lighting, mirror: false);
+        using var _c = copies;
+        using var _i = instanced;
+        var whole = Render(copies);
+        foreach (var w in new[] { copies, instanced })
+        {
+            var plane = w.CreatePivot();
+            plane.SetPosition(3, 2, 28);        // through the middle of the field and of the members' height
+            plane.SetRotation(25, 0, -35);      // tilted: keeps the side its +Y points to
+            w.Entities.OfType<CameraEntity>().Single().ClipSurface = plane;
+        }
+        var expected = Render(copies);
+        var actual = Render(instanced);
+        int kept = NotSky(expected), all = NotSky(whole);
+        Assert.True(kept > all / 5 && kept < all * 4 / 5, $"the plane cuts the scene: {kept} of {all} pixels kept");
+        Assert.Equal(2, instanced.DrawCallsLastRender);
+        AssertSamePicture(expected, actual, "instances against copies under a clip plane");
+    });
+
     /// <summary>The mesh layer by itself: three copies of a lit sphere through <see cref="Frame.DrawMeshInstanced"/>
     /// (one turned, one squeezed, one mirrored) against the same three through <see cref="Frame.DrawMesh"/>.</summary>
     [Theory]
