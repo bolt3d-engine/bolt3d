@@ -222,6 +222,9 @@ public sealed partial class World : IDisposable
         if (_warned.Add(key)) Warning?.Invoke(key, text);
     }
 
+    /// <summary>The lists render-list builds collect casters into (see <see cref="CasterListPool"/>).</summary>
+    internal CasterListPool CasterLists { get; } = new();
+
     // ------------------------------------------------------------------ update, capture, render
 
     readonly List<Entity> _enabled = [];

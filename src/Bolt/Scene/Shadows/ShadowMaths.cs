@@ -325,8 +325,10 @@ public static class ShadowMaths
         0, 0, -2 * far * near / (far - near), 0);
 
     /// <summary>The depth range of a spot or point light's map: from min(range * <see cref="NearPerRange"/>,
-    /// <see cref="MaxNear"/>) to range * <see cref="FarPerRange"/>; false when its range or position is not usable.</summary>
-    static bool Reach(Light light, out float near, out float far)
+    /// <see cref="MaxNear"/>) to range * <see cref="FarPerRange"/>; false when its range or position is not usable.
+    /// The depth numbers of the receiving shader are worked out from these, not from the matrix (see
+    /// <see cref="ShadowLight.AddTile"/>).</summary>
+    internal static bool Reach(Light light, out float near, out float far)
     {
         far = light.Range * FarPerRange;
         near = MathF.Min(light.Range * NearPerRange, MaxNear);

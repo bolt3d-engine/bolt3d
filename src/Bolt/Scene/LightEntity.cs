@@ -72,8 +72,13 @@ public sealed class LightEntity : Entity
     /// camera (once for the six faces of a cube map, fitted around its centre). A spot or point light's maps do not
     /// depend on the camera: they are drawn by the first render of a frame that needs them and reused by the frame's
     /// other renders until the frame ends or a second <see cref="World.Render"/> begins in it, so they show the casters
-    /// where they were at that first render (moving the light itself has them drawn again).
-    /// <see cref="World.ShadowMapsRendered"/> counts the maps drawn.</para>
+    /// where they were at that first render (moving the light itself, or turning a spot light, has them drawn again),
+    /// and as that render's camera saw them: an entity faded out by its distance from that camera
+    /// (<see cref="Model.AutoFade"/>) casts as it was faded there, and a sprite casts facing that camera. A program
+    /// that renders only into textures or cube maps (<see cref="CameraEntity.RenderTo"/>,
+    /// <see cref="World.RenderCubeMap(Frame, WorldTexture, System.Numerics.Vector3, Entity?)"/>) in a loop, never
+    /// calling <see cref="World.Render"/> or beginning a new frame, keeps the first maps. An entity a cube map hides is
+    /// left out of its picture only: it still casts. <see cref="World.ShadowMapsRendered"/> counts the maps drawn.</para>
     /// <para>A <see cref="Mirror"/>'s reflection is drawn with its camera's maps. Its view depths are those of the
     /// reflected view, so a directional light's cascades, fitted to the camera's own view, mostly do not cover what the
     /// reflection shows: reflections mostly show no directional shadows (where a cascade does cover a point, the shadow

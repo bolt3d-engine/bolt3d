@@ -469,4 +469,179 @@ public class ShadowBudgetTests
         _ = light;
         w.Dispose();
     }
+
+    // ---- H4 review fixes ----
+
+    /// <summary>The draws into the atlas's point tiles made by <paramref name="render"/> in the point-light scene, after
+    /// <paramref name="setup"/> (given the world and its first cube); then <see cref="World.Render"/> in the same frame,
+    /// which must reuse the tiles. A fresh world each time.</summary>
+    static int PointCasterDraws(Action<World, Model> setup, Action<World, CameraEntity, Frame> render)
+    {
+        using var scope = new DeviceScope(out var fake);
+        var (w, cam, _) = Scene(LightKind.Point);
+        setup(w, w.Entities.OfType<Model>().First());
+        using var tf = new TestFrame(fake, Size, Size);
+        Clear(fake);
+        render(w, cam, tf.Frame);
+        Assert.Equal(6, w.ShadowMapsRendered);
+        var draws = AtlasWork(fake).Values.Sum(v => v.Draws);
+        w.Render(tf.Frame);
+        Assert.Equal(6, w.ShadowMapsRendered);                // reused: what the first render drew is what shows
+        w.Dispose();
+        return draws;
+    }
+
+    [Fact]
+    public void A_cube_map_that_hides_a_caster_still_draws_it_into_the_point_tiles_the_render_reuses()
+    {
+        var cube = (WorldTexture?)null;
+        void Plain(World w, Model first) => cube = WorldTexture.Create(32, 32, TextureFlags.CubeMap);
+        var all = PointCasterDraws(Plain, (w, _, frame) => w.RenderCubeMap(frame, cube!, new Vector3(0, 2, -5)));
+        Assert.True(all >= 3, $"{all} caster draws");
+        Model? hidden = null;
+        // hidden from the cube map, and showing the cube map: a reflective sphere
+        var withHidden = PointCasterDraws((w, first) =>
+            {
+                Plain(w, first);
+                first.SetTexture(cube!);
+                hidden = first;
+            },
+            (w, _, frame) => w.RenderCubeMap(frame, cube!, new Vector3(0, 2, -5), hidden));
+        Assert.Equal(all, withHidden);
+    }
+
+    [Fact]
+    public void A_render_to_a_texture_draws_a_caster_that_shows_that_texture_into_the_point_tiles_the_render_reuses()
+    {
+        var texture = (WorldTexture?)null;
+        void Plain(World w, Model first) => texture = WorldTexture.Create(32, 32);
+        var all = PointCasterDraws(Plain, (_, cam, frame) => cam.RenderTo(frame, texture!));
+        var withScreen = PointCasterDraws((w, first) =>
+            {
+                Plain(w, first);
+                first.SetTexture(texture!);                   // a TV screen showing the picture
+            },
+            (_, cam, frame) => cam.RenderTo(frame, texture!));
+        Assert.Equal(all, withScreen);
+    }
+
+    [Fact]
+    public void A_point_light_on_a_turning_parent_is_reused_within_the_period_and_a_spot_light_is_drawn_again()
+    {
+        using var scope = new DeviceScope(out var fake);
+        var (w, cam, point) = Scene(LightKind.Point);
+        var pivot = w.CreatePivot();
+        pivot.SetPosition(0, 30, 0);                          // where the light is
+        point.SetParent(pivot);
+        var texture = WorldTexture.Create(16, 16);
+        using var tf = new TestFrame(fake, Size, Size);
+        cam.RenderTo(tf.Frame, texture);
+        Assert.Equal(6, w.ShadowMapsRendered);
+        pivot.Turn(0, 30, 10);                                // turns the light about its own place
+        cam.RenderTo(tf.Frame, texture);
+        Assert.Equal(6, w.ShadowMapsRendered);
+        w.Render(tf.Frame);
+        Assert.Equal(6, w.ShadowMapsRendered);
+
+        point.Shadows = false;
+        var spot = w.CreateLight(LightKind.Spot);
+        spot.SetPosition(0, 30, 0);
+        spot.PointAt(new Vector3(0, 0, 0.001f));
+        spot.SetParent(pivot);
+        spot.Shadows = true;
+        using var next = new TestFrame(fake, Size, Size);
+        cam.RenderTo(next.Frame, texture);
+        Assert.Equal(1, w.ShadowMapsRendered);
+        pivot.Turn(5, 0, 0);
+        cam.RenderTo(next.Frame, texture);
+        Assert.Equal(2, w.ShadowMapsRendered);
+        w.Dispose();
+    }
+
+    [Fact]
+    public void Tiles_whose_drawing_failed_are_drawn_again_by_the_next_render_of_the_period()
+    {
+        using var scope = new DeviceScope(out var fake);
+        var (w, cam, _) = Scene(LightKind.Point);
+        var texture = WorldTexture.Create(16, 16);
+        using var tf = new TestFrame(fake, Size, Size);
+        fake.ThrowOnDraw = new InvalidOperationException("lost device");
+        Assert.Throws<InvalidOperationException>(() => cam.RenderTo(tf.Frame, texture));
+        fake.ThrowOnDraw = null;
+        Clear(fake);
+        cam.RenderTo(tf.Frame, texture);
+        Assert.Equal(6, AtlasWork(fake).Values.Sum(v => v.Clears));
+        w.Dispose();
+    }
+
+    /// <summary>A short-range point or spot light far from the origin: the depth numbers the receiving shader gets
+    /// (<c>depth = c + d / w</c>) are those of its near and far, not worked out from translated matrix elements, whose
+    /// rounding at 10000 units is larger than the depth bias.</summary>
+    [Theory]
+    [InlineData(LightKind.Point)]
+    [InlineData(LightKind.Spot)]
+    public void The_depth_numbers_of_a_light_far_from_the_origin_are_exact(LightKind kind)
+    {
+        using var scope = new DeviceScope(out var fake);
+        var (w, cam, light) = Scene(kind);
+        foreach (var e in w.Roots.ToList()) e.Translate(10000, 0, 0, global: true);
+        light.Range = 2;                                      // near 0.02, far 20
+        using var tf = new TestFrame(fake, Size, Size);
+        w.Render(tf.Frame);
+        Assert.Single(Pass(w).Set.Lights);
+        var param = ClassicShader.ShadowUniforms.Of(Pass(w).Set).Params[0];
+        double near = 0.02f, far = 20;
+        var c = 0.5 * (far + near) / (far - near) + 0.5;
+        var d = 0.5 * (-2 * far * near / (far - near));
+        Assert.Equal(c, param.X, 1e-6);
+        Assert.Equal(d, param.Y, Math.Abs(d) * 1e-5);
+        _ = cam;
+        w.Dispose();
+    }
+
+    /// <summary>A <see cref="World.Warning"/> handler that renders the same world, raised while the shadow pass draws
+    /// its tiles (a caster with eight cube-map layers, one more than a surface takes, drawn into a point light's maps)
+    /// or while it places lights (a second sun that does not fit in the atlas): the render that warned ends normally,
+    /// then the handler's runs.</summary>
+    [Theory]
+    [InlineData(ClassicShader.CubeLayerLimitKey)]
+    [InlineData(ShadowPass.AtlasFullKey)]
+    public void A_warning_handler_that_renders_the_world_again_does_not_break_the_render_that_warned(string trigger)
+    {
+        using var scope = new DeviceScope(out var fake);
+        var (w, cam, light) = Scene(LightKind.Point);
+        if (trigger == ClassicShader.CubeLayerLimitKey)
+        {
+            var cube = WorldTexture.Create(8, 8, TextureFlags.CubeMap);
+            var caster = w.Entities.OfType<Model>().First();
+            for (var k = 0; k < 8; k++) caster.SetTexture(cube, 0, k);
+        }
+        else
+        {
+            light.Shadows = false;
+            foreach (var turn in new[] { 30f, 60f })
+            {
+                var sun = w.CreateLight(LightKind.Directional);
+                sun.Turn(turn, 30, 0);
+                sun.ShadowSize = 2048;                        // 3 + 3 tiles of 2048: the atlas holds 4
+                sun.Shadows = true;
+            }
+            var point = w.CreateLight(LightKind.Point);
+            point.SetPosition(0, 5, 0);
+            point.Shadows = true;
+        }
+        using var tf = new TestFrame(fake, Size, Size);
+        var keys = new List<string>();
+        var nested = 0;
+        w.Warning += (key, _) =>
+        {
+            keys.Add(key);
+            if (key == trigger && nested++ == 0) w.Render(tf.Frame);
+        };
+        w.Render(tf.Frame);
+        Assert.Contains(trigger, keys);
+        Assert.Equal(1, nested);
+        cam.RenderTo(tf.Frame, WorldTexture.Create(8, 8));    // and the world still renders
+        w.Dispose();
+    }
 }

@@ -151,14 +151,20 @@ public sealed class ShadowLight
     /// <summary>
     /// Adds a tile: the matrix the caster pass draws it with and its rectangle in the atlas (see the conventions on
     /// <see cref="ShadowSet"/>). <paramref name="cascadeEnd"/> is, for a directional light, the view depth at which this
-    /// cascade ends; it is kept but not used for other kinds.
+    /// cascade ends; it is kept but not used for other kinds. For a spot or point light's perspective tile,
+    /// <paramref name="near"/> and <paramref name="far"/> may give the distances along its view at which the matrix maps
+    /// depth -1 and +1 (as a perspective projection's near and far): the receiver's depth numbers are then worked out
+    /// from them exactly, rather than from the matrix, whose translated elements lose precision for a light far from the
+    /// origin. Left out (NaN, the default), they are worked out from the matrix.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The matrix holds a value that is not finite; the rectangle is not a
-    /// positive, finite area inside the atlas (0..<see cref="ShadowSet.AtlasSize"/>); or
-    /// <paramref name="cascadeEnd"/> is NaN.</exception>
+    /// positive, finite area inside the atlas (0..<see cref="ShadowSet.AtlasSize"/>); <paramref name="cascadeEnd"/> is
+    /// NaN; or only one of <paramref name="near"/> and <paramref name="far"/> is given, or they are not finite with
+    /// 0 &lt; near &lt; far.</exception>
     /// <exception cref="InvalidOperationException">The light already has <see cref="ShadowSet.MaxTilesPerLight"/>
     /// tiles.</exception>
-    public void AddTile(Matrix4x4 worldToClip, Rect atlasRect, float cascadeEnd = float.PositiveInfinity)
+    public void AddTile(Matrix4x4 worldToClip, Rect atlasRect, float cascadeEnd = float.PositiveInfinity,
+        float near = float.NaN, float far = float.NaN)
     {
         if (!IsFinite(worldToClip))
             throw new ArgumentOutOfRangeException(nameof(worldToClip), "A shadow tile's matrix must be finite.");
@@ -168,6 +174,8 @@ public sealed class ShadowLight
             throw new ArgumentOutOfRangeException(nameof(atlasRect), atlasRect, $"A shadow tile must lie inside the {size}-pixel atlas.");
         if (float.IsNaN(cascadeEnd))
             throw new ArgumentOutOfRangeException(nameof(cascadeEnd), cascadeEnd, "A cascade end must be a number.");
+        if ((!float.IsNaN(near) || !float.IsNaN(far)) && !(near > 0 && far > near && float.IsFinite(far)))
+            throw new ArgumentOutOfRangeException(nameof(near), near, "A tile's near and far must be finite with 0 < near < far.");
         if (_count == _tiles.Length)
             throw new InvalidOperationException($"A light has at most {ShadowSet.MaxTilesPerLight} shadow tiles.");
 
@@ -188,7 +196,7 @@ public sealed class ShadowLight
             (size - atlasRect.Bottom) / size + half,
             atlasRect.Right / size - half,
             (size - atlasRect.Y) / size - half);
-        _tiles[_count++] = new ShadowTile(worldToClip, atlasRect, worldToClip * toAtlas, bounds, cascadeEnd);
+        _tiles[_count++] = new ShadowTile(worldToClip, atlasRect, worldToClip * toAtlas, bounds, cascadeEnd, near, far);
         _set.Changed();
     }
 
@@ -203,8 +211,11 @@ public sealed class ShadowLight
 /// conventions on <see cref="ShadowSet"/>.</summary>
 public readonly struct ShadowTile
 {
-    internal ShadowTile(Matrix4x4 worldToClip, Rect atlasRect, Matrix4x4 worldToAtlas, Vector4 uvBounds, float cascadeEnd)
+    internal ShadowTile(Matrix4x4 worldToClip, Rect atlasRect, Matrix4x4 worldToAtlas, Vector4 uvBounds, float cascadeEnd,
+        float near = float.NaN, float far = float.NaN)
     {
+        Near = near;
+        Far = far;
         WorldToClip = worldToClip;
         AtlasRect = atlasRect;
         WorldToAtlas = worldToAtlas;
@@ -230,4 +241,12 @@ public readonly struct ShadowTile
     /// <summary>For a directional light's cascade, the view depth at which it ends (a receiver nearer than this and
     /// beyond the previous cascade's end uses this tile); positive infinity when not given.</summary>
     public float CascadeEnd { get; }
+
+    /// <summary>For a perspective tile, the distance along its view that the matrix maps to depth -1 (its near), as
+    /// given to <see cref="ShadowLight.AddTile"/>; NaN when not given.</summary>
+    public float Near { get; }
+
+    /// <summary>For a perspective tile, the distance along its view that the matrix maps to depth +1 (its far); NaN when
+    /// not given.</summary>
+    public float Far { get; }
 }

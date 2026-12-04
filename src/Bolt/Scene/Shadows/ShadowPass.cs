@@ -31,15 +31,17 @@ namespace Bolt.Scene.Shadows;
 /// Which lights get room first is decided by the order in which the passes of the period first serve them.</item>
 /// <item>A spot or point light's maps are drawn by the first pass that serves it and reused by every later pass, of any
 /// camera, render into a texture or cube-map face: they show the casters as that first pass saw them (an entity moved
-/// between two renders of the period casts where it was). They are drawn again, in the same place, when the light
-/// itself has moved, turned or changed its range or cone; a light whose shadow size changed takes a new place (its old
+/// between two renders of the period casts where it was, and as that pass's camera saw it: faded by distance, a
+/// sprite facing that camera). They are drawn again, in the same place, when the light itself has moved or changed
+/// its range, or a spot light has turned or changed its cone (a point light's faces follow the world's axes); a light whose shadow size changed takes a new place (its old
 /// one stays taken until the period ends).</item>
 /// <item>A directional light's cascades are drawn again for every pass, fitted to that pass's camera, in the same place.
 /// The six faces of a cube map share one set of cascades, fitted around the cube's centre (each cascade holds the
 /// sphere its end depth reaches from any face), drawn once per cube map.</item>
 /// <item>Only the tiles being drawn are cleared, each alone; a tile no light of the current set owns is never sampled.</item>
 /// </list>
-/// <para><b>What is drawn.</b> The camera pass's caster items (<see cref="CameraPass.Casters"/>), each into every map
+/// <para><b>What is drawn.</b> The camera pass's caster items (<see cref="CameraPass.Casters"/>; an entity a cube map
+/// hides is among them, as are surfaces showing the texture being drawn into: the atlas is the target), each into every map
 /// whose volume its world box may reach, through the same draw as the camera pass
 /// (<see cref="WorldRenderer.DrawItem"/>): depth only, with <see cref="CasterOffset"/>, culled as the surface is (a
 /// sprite, which casts only when the program said so, two-sided: its quad faces the camera, not the light), masked
@@ -87,9 +89,14 @@ internal sealed class ShadowPass
         public readonly Matrix4x4[] Matrices = new Matrix4x4[6];
         public Vector3 Position, Direction;   // the light as drawn
         public float Range, Cone;
+        public float Near, Far;               // spot, point: the depth range of the maps (ShadowMaths.Reach)
 
-        public bool Shows(Light light) =>
-            Position == light.Position && Direction == light.Direction && Range.Equals(light.Range) && Cone.Equals(light.OuterConeDegrees);
+        /// <summary>Whether the maps show <paramref name="light"/> as it is: same place and range, and for a spot light
+        /// the same direction and cone (a point light's faces follow the world's axes, so turning it changes
+        /// nothing).</summary>
+        public bool Shows(Light light, bool spot) =>
+            Position == light.Position && Range.Equals(light.Range)
+            && (!spot || (Direction == light.Direction && Cone.Equals(light.OuterConeDegrees)));
     }
 
     readonly World _world;
@@ -112,8 +119,11 @@ internal sealed class ShadowPass
     {
         _world = world;
         _renderer = renderer;
-        _depthScene.Warning += world.Warn;
+        // kept by the renderer and raised when the render is done: a World.Warning handler may render the world
+        _depthScene.Warning += renderer.Warn;
     }
+
+    void Warn(string key, string text) => _renderer.Warn(key, text);
 
     /// <summary>The atlas target, or null before the first pass with a shadow-casting light and after
     /// <see cref="Release"/> (for tests).</summary>
@@ -173,7 +183,7 @@ internal sealed class ShadowPass
                 if (placed.FirstTile < 0)
                 {
                     // one key for the world, not one per light: keys must not grow with the lights a program makes
-                    _world.Warn(AtlasFullKey, AtlasFullText);
+                    Warn(AtlasFullKey, AtlasFullText);
                     continue;
                 }
                 var first = placed.FirstTile;
@@ -182,31 +192,36 @@ internal sealed class ShadowPass
                     Directional(casters, index, entity, light, camera, cameraWorld, pass, first, around);
                     continue;
                 }
-                if (!placed.Drawn || !placed.Shows(light))
+                var isSpot = entity.Kind == LightKind.Spot;
+                if (!placed.Drawn || !placed.Shows(light, isSpot))
                 {
-                    placed.Drawn = true;
+                    placed.Drawn = false;   // until every tile is drawn: a draw that throws leaves them to be drawn again
                     (placed.Position, placed.Direction, placed.Range, placed.Cone) =
                         (light.Position, light.Direction, light.Range, light.OuterConeDegrees);
                     placed.Count = 0;
-                    if (entity.Kind == LightKind.Spot)
+                    if (ShadowMaths.Reach(light, out placed.Near, out placed.Far))
                     {
-                        if (ShadowMaths.SpotMatrix(light) is { } spot)
+                        if (isSpot)
                         {
-                            placed.Matrices[0] = spot;
-                            placed.Count = 1;
+                            if (ShadowMaths.SpotMatrix(light) is { } spot)
+                            {
+                                placed.Matrices[0] = spot;
+                                placed.Count = 1;
+                            }
                         }
-                    }
-                    else if (ShadowMaths.PointMatrices(light, placed.Matrices.AsSpan(0, 6)))
-                    {
-                        placed.Count = 6;
+                        else if (ShadowMaths.PointMatrices(light, placed.Matrices.AsSpan(0, 6)))
+                        {
+                            placed.Count = 6;
+                        }
                     }
                     for (var k = 0; k < placed.Count; k++)
                         DrawTile(casters, placed.Matrices[k], atlas.Tiles[first + k]);
+                    placed.Drawn = true;
                 }
                 if (placed.Count == 0) continue;
                 var shadow = _set.AddLight(index, entity.Kind, entity.ShadowSoftness);
-                for (var k = 0; k < placed.Count; k++)
-                    shadow.AddTile(placed.Matrices[k], atlas.Tiles[first + k]);
+                for (var k = 0; k < placed.Count; k++)   // near and far exact: the matrix's translated elements are not
+                    shadow.AddTile(placed.Matrices[k], atlas.Tiles[first + k], near: placed.Near, far: placed.Far);
             }
         }
         finally
@@ -297,7 +312,7 @@ internal sealed class ShadowPass
                 matrixTiles += matrix;
                 continue;
             }
-            _world.Warn(LightLimitKey, LightLimitText);
+            Warn(LightLimitKey, LightLimitText);
         }
         _lights.RemoveRange(kept, _lights.Count - kept);
     }

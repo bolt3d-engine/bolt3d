@@ -33,7 +33,32 @@ internal sealed partial class WorldRenderer
     public WorldRenderer(World world)
     {
         _world = world;
-        _scene.Warning += world.Warn;   // what the mesh layer could not draw as asked becomes the world's warning
+        _scene.Warning += Warn;   // what the mesh layer could not draw as asked becomes the world's warning
+    }
+
+    readonly List<(string Key, string Text)> _warnings = [];
+
+    /// <summary>Keeps a warning of the render (the mesh layer's, or the shadow pass's) until the render is done
+    /// (<see cref="RaiseWarnings"/>): a <see cref="World.Warning"/> handler may render the world, which must not happen
+    /// in the middle of a draw. Each key is kept once, so the list does not grow from render to render.</summary>
+    internal void Warn(string key, string text)
+    {
+        foreach (var (k, _) in _warnings)
+            if (k == key) return;
+        _warnings.Add((key, text));
+    }
+
+    /// <summary>Raises the kept warnings on the world (<see cref="World.Warning"/>, once per key per world), at the end
+    /// of <see cref="Render"/>, <see cref="RenderCubeMap"/> and <see cref="RenderCamera"/>.</summary>
+    void RaiseWarnings()
+    {
+        // each taken out before it is raised: a handler may render again, and that render raises its own
+        while (_warnings.Count > 0)
+        {
+            var (key, text) = _warnings[0];
+            _warnings.RemoveAt(0);
+            _world.Warn(key, text);
+        }
     }
 
     /// <summary>The combined brush and the material reused for each draw (for tests).</summary>
@@ -53,7 +78,9 @@ internal sealed partial class WorldRenderer
 
     /// <summary>world.cpp <c>render</c>: every camera of the list in order, each cleared as its switches say, then
     /// its items. The frame's target, viewport, scissor and blend are as they were afterwards, and the renderer
-    /// holds no texture of the world afterwards.</summary>
+    /// holds no texture of the world afterwards. Its warnings (the mesh layer's and the shadow pass's) are raised at
+    /// the end, when the render is done, so a <see cref="World.Warning"/> handler that renders again does not run in the
+    /// middle of this one; the same holds for <see cref="RenderCubeMap"/> and <see cref="RenderCamera"/>.</summary>
     public void Render(Frame frame, float tween)
     {
         TrianglesRendered = 0;
@@ -90,6 +117,7 @@ internal sealed partial class WorldRenderer
             frame.Blend = blend;
             ForgetTextures();
         }
+        RaiseWarnings();
     }
 
     // ------------------------------------------------------------------ shadows (Shadows/ShadowPass.cs)
@@ -274,14 +302,15 @@ internal sealed partial class WorldRenderer
     /// <paramref name="scene"/>. The camera pass draws colour; the shadow pass (<see cref="Shadows.ShadowPass"/>) draws
     /// depth only (<paramref name="colorWrite"/> false) with an <paramref name="offset"/>, and
     /// <paramref name="twoSided"/> for an item that casts whichever way it faces (a sprite). The triangles drawn, or 0
-    /// for an item left out because it samples the texture drawn into.
+    /// for a colour item left out because it samples the texture drawn into (a depth-only draw goes into the shadow
+    /// atlas, so sampling that texture is no feedback loop: it is drawn).
     /// </summary>
     internal int DrawItem(Frame frame, in DrawItem item, Camera camera, SceneSettings scene, bool colorWrite = true,
         PolygonOffset offset = default, bool twoSided = false)
     {
         var source = item.Source;
         source.Combine(item, _combined);
-        if (SamplesTheTextureDrawnInto()) return 0;
+        if (colorWrite && SamplesTheTextureDrawnInto()) return 0;
         PrepareMaterial();
         if (twoSided) _material.Effects |= MaterialEffects.TwoSided;
         _material.ReceivesShadows = item.Entity is not Sprite && item.Entity.ReceivesShadows;   // sprites never receive
@@ -421,6 +450,7 @@ internal sealed partial class WorldRenderer
             TrianglesRendered = triangles;
             ForgetTextures();
         }
+        RaiseWarnings();
     }
 
     /// <summary>Whether the item just combined samples the frame being drawn into (frame 0 of a cube map in
@@ -482,6 +512,7 @@ internal sealed partial class WorldRenderer
             TrianglesRendered = triangles;
             ForgetTextures();
         }
+        RaiseWarnings();
     }
 
     /// <summary>Sets the alpha of <paramref name="area"/> of the current target to 1, leaving its colour: an opaque black

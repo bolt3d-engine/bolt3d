@@ -339,8 +339,10 @@ internal sealed partial class ClassicShader
         /// For a perspective tile: the map's depth as a function of clip w, <c>depth = c + d / w</c>, and the world size
         /// of one map texel at w = 1. A perspective projection makes clip z a linear function of clip w
         /// (<c>z = A w + B</c>), so the z column of the matrix is A times its w column plus (0, 0, 0, B); the map holds
-        /// <c>z / w / 2 + 1 / 2</c>. False when the matrix has no perspective (its w does not depend on the position)
-        /// or the numbers are not finite.
+        /// <c>z / w / 2 + 1 / 2</c>. When the tile carries its near and far (<see cref="ShadowTile.Near"/>), A and B
+        /// are those of a projection from near to far, exact for a light far from the origin; otherwise they are worked
+        /// out from the matrix. False when the matrix has no perspective (its w does not depend on the position) or the
+        /// numbers are not finite.
         /// </summary>
         private static bool Perspective(in ShadowTile tile, out float c, out float d, out float texelAtOne)
         {
@@ -350,8 +352,18 @@ internal sealed partial class ClassicShader
             double wx = m.M14, wy = m.M24, wz = m.M34;
             double ax = Math.Abs(wx), ay = Math.Abs(wy), az = Math.Abs(wz);
             if (!(Math.Max(ax, Math.Max(ay, az)) > 1e-12)) return false;
-            double a = ax >= ay && ax >= az ? m.M13 / wx : ay >= az ? m.M23 / wy : m.M33 / wz;
-            double b = m.M43 - a * m.M44;
+            double a, b;
+            if (float.IsNaN(tile.Near))
+            {
+                a = ax >= ay && ax >= az ? m.M13 / wx : ay >= az ? m.M23 / wy : m.M33 / wz;
+                b = m.M43 - a * m.M44;
+            }
+            else
+            {
+                double n = tile.Near, f = tile.Far;
+                a = (f + n) / (f - n);
+                b = -2 * f * n / (f - n);
+            }
             double scale = Math.Sqrt((double)m.M11 * m.M11 + (double)m.M21 * m.M21 + (double)m.M31 * m.M31);   // clip x per unit across, at w = 1
             double texel = 2 / (scale * tile.AtlasRect.Width);
             if (!double.IsFinite(a) || !double.IsFinite(b) || !(texel > 0) || !double.IsFinite(texel)) return false;

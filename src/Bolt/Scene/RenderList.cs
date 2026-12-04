@@ -308,7 +308,7 @@ internal sealed class RenderListBuilder
 
     RenderList Build(World world)
     {
-        var (lights, cameras, ordered, unordered, mirrors) = Classify(world, hide: null);
+        var (lights, cameras, ordered, unordered, mirrors, _) = Classify(world, hide: null);
         var passes = new List<CameraPass>(cameras.Count);
         var prePasses = new List<PrePass>();
         var casters = AnyCastsShadows(lights, world.MaxLights);
@@ -340,8 +340,8 @@ internal sealed class RenderListBuilder
     /// <summary>The passes of <paramref name="camera"/> seen from each of <paramref name="views"/> in turn (the faces
     /// of <see cref="World.RenderCubeMap(Frame, WorldTexture, Vector3, Entity?)"/>, or the camera's own place for
     /// <see cref="CameraEntity.RenderTo"/>), at the current state (tween 1), leaving out <paramref name="hide"/> and its
-    /// descendants; the camera need not be visible, the world's own cameras are not drawn and there are no mirror
-    /// pre-passes. The state a
+    /// descendants (which still cast shadows: they are only left out of the picture); the camera need not be visible,
+    /// the world's own cameras are not drawn and there are no mirror pre-passes. The state a
     /// sprite keeps from render to render for tweening (<see cref="Sprite.TweenState"/>) is as it was afterwards, so
     /// the views do not change what the next tweened <see cref="World.Render"/> draws.</summary>
     public static RenderList BuildViews(World world, CameraEntity camera, ReadOnlySpan<BTransform> views, Entity? hide)
@@ -353,7 +353,7 @@ internal sealed class RenderListBuilder
                 if (e is Sprite s) (sprites ??= []).Add((s, s.TweenState));
         try
         {
-            var (lights, _, ordered, unordered, _) = b.Classify(world, hide);
+            var (lights, _, ordered, unordered, _, hidden) = b.Classify(world, hide);
             var passes = new List<CameraPass>(views.Length);
             // casters for the first view only: every view is seen from the same place, and the shadow maps are made once
             // for all of them (a cube map's faces share them)
@@ -361,7 +361,7 @@ internal sealed class RenderListBuilder
             world.CasterLists.Reset();
             for (var v = 0; v < views.Length; v++)
                 passes.Add(b.RenderCamera(camera, views[v], reflected: false, ordered, unordered,
-                    casters && v == 0 ? world.CasterLists.Rent() : null));
+                    casters && v == 0 ? world.CasterLists.Rent() : null, casters && v == 0 ? b.Prepared(hidden) : null));
             return new RenderList(passes, lights);
         }
         finally
@@ -373,15 +373,18 @@ internal sealed class RenderListBuilder
 
     /// <summary>The visible entities by kind: lights, drawing cameras (in order), and the entities that may draw this
     /// render (<see cref="Entity.PrepareRender"/>), ordered (sorted) and unordered; <paramref name="hide"/> and its
-    /// descendants are left out.</summary>
+    /// descendants are left out; those of them that are visible are given as Hidden, not prepared (they may still cast
+    /// shadows: see <see cref="Prepared"/>; null without <paramref name="hide"/>).</summary>
     (List<LightItem> Lights, List<CameraEntity> Cameras, List<Entity> Ordered, List<Entity> Unordered,
-        List<Mirror> Mirrors) Classify(World world, Entity? hide)
+        List<Mirror> Mirrors, List<Entity>? Hidden) Classify(World world, Entity? hide)
     {
         var visible = new List<Entity>();
         foreach (var root in world.Roots) root.CollectVisible(visible);
+        List<Entity>? hidden = null;
         if (hide is not null)
         {
             var left = hide.SelfAndDescendants().ToHashSet();
+            hidden = visible.FindAll(left.Contains);
             visible.RemoveAll(left.Contains);
         }
 
@@ -413,7 +416,20 @@ internal sealed class RenderListBuilder
         // priority queues on getOrder(), highest first; equal orders in creation order (spec)
         cameras.Sort(ByOrderThenCreation);
         ordered.Sort(ByOrderThenCreation);
-        return (lights, cameras, ordered, unordered, mirrors);
+        return (lights, cameras, ordered, unordered, mirrors, hidden);
+    }
+
+    /// <summary>Of <paramref name="hidden"/> (see <see cref="Classify"/>), the entities that would be unordered and may
+    /// draw this render, prepared (<see cref="Entity.PrepareRender"/>): left out of the picture, they still cast
+    /// shadows. Only called when a light casts, so a render without shadows prepares nothing it does not draw.</summary>
+    List<Entity>? Prepared(List<Entity>? hidden)
+    {
+        if (hidden is null) return null;
+        var prepared = new List<Entity>();
+        foreach (var e in hidden)
+            if (e is not (LightEntity or CameraEntity or Mirror) && e.Order == 0 && e.PrepareRender(_tween))
+                prepared.Add(e);
+        return prepared;
     }
 
     /// <summary>world.cpp <c>render(float)</c>: before a camera's own pass, one reflected pass per mirror, in entity
@@ -438,7 +454,7 @@ internal sealed class RenderListBuilder
     /// <paramref name="camTform"/> (its own render transform, or reflected in a mirror); with a (cleared)
     /// <paramref name="casters"/> list, also the items of the unordered entities that may cast shadows, into it.</summary>
     CameraPass RenderCamera(CameraEntity camera, BTransform camTform, bool reflected, List<Entity> ordered,
-        List<Entity> unordered, List<CasterItem>? casters = null)
+        List<Entity> unordered, List<CasterItem>? casters = null, List<Entity>? castOnly = null)
     {
         var c = _collector;
         var eye = camTform.V;
@@ -474,8 +490,13 @@ internal sealed class RenderListBuilder
             RenderOrdered(ordered[ord++]);
 
         if (casters is not null)
+        {
             foreach (var e in unordered)
                 if (MayCast(e)) c.CollectCasters(e, casters);
+            if (castOnly is not null)   // left out of the picture (a cube map's hidden entity), not out of the shadows
+                foreach (var e in castOnly)
+                    if (MayCast(e)) c.CollectCasters(e, casters);
+        }
         return new CameraPass(camera, camTform.ToNumerics(), items, casters);
 
         void RenderOrdered(Entity e)
@@ -508,10 +529,4 @@ internal sealed class CasterListPool
         if (_used == _lists.Count) _lists.Add([]);
         return _lists[_used++];
     }
-}
-
-public sealed partial class World
-{
-    /// <summary>The lists render-list builds collect casters into (see <see cref="CasterListPool"/>).</summary>
-    internal CasterListPool CasterLists { get; } = new();
 }
