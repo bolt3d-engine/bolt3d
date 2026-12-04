@@ -713,6 +713,49 @@ public sealed class EffectChainTests
     }
 
     [Fact]
+    public void ProjectDirection_gives_the_point_at_infinity_wherever_the_camera_is()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake, 64, 64);
+        var (w, cam) = Scene();
+        cam.SetViewport(8, 4, 40, 20);
+        cam.SetPosition(100, -50, 30);   // a direction's place does not depend on where the camera is
+        System.Numerics.Vector2 ahead = default, aside = default, point = default;
+        bool aheadInFront = false, behindInFront = true, orthoInFront = true, bottomUp = false;
+        var e = new OnePass("e", p =>
+        {
+            bottomUp = p.Picture.IsBottomUp;
+            if (p.Camera.Projection == CameraProjection.Orthographic)
+            {
+                p.ProjectDirection(System.Numerics.Vector3.UnitZ, out orthoInFront);
+                return;
+            }
+            ahead = p.ProjectDirection(new System.Numerics.Vector3(0, 0, 5), out aheadInFront);
+            p.ProjectDirection(new System.Numerics.Vector3(0, 0, -1), out behindInFront);
+            aside = p.ProjectDirection(new System.Numerics.Vector3(1, 0, 2), out _);
+            // the same as a point far along that direction
+            point = p.Project(new System.Numerics.Vector3(100 + 1000, -50, 30 + 2000), out _);
+        });
+        cam.Effects.Add(e);
+
+        w.Render(tf.Frame);
+
+        Assert.True(aheadInFront);
+        Assert.False(behindInFront);
+        Assert.Equal(28f / 64, ahead.X, 4);
+        Assert.Equal(bottomUp ? 1 - 14f / 64 : 14f / 64, ahead.Y, 4);
+        Assert.Equal(point.X, aside.X, 4);
+        Assert.Equal(point.Y, aside.Y, 4);
+        Assert.True(aside.X > ahead.X);
+
+        cam.Projection = CameraProjection.Orthographic;
+        w.Render(tf.Frame);
+        Assert.False(orthoInFront);   // no point at infinity in an orthographic picture
+        e.Dispose();
+        w.Dispose();
+    }
+
+    [Fact]
     public void SceneDepth_is_scaled_by_the_camera_entitys_scale()
     {
         using var scope = new DeviceScope(out var fake);

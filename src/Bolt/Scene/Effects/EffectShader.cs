@@ -85,12 +85,12 @@ public sealed class EffectShader
 
         vec4 picture(vec2 uv)
         {
-            return texture(uTexture0, clamp(uv, uArea.xy, uArea.zw));
+            return textureLod(uTexture0, clamp(uv, uArea.xy, uArea.zw), 0.0);
         }
 
         float sceneDepth(vec2 uv)
         {
-            float d = texture(uTexture1, clamp(uv, uArea.xy, uArea.zw)).r;
+            float d = textureLod(uTexture1, clamp(uv, uArea.xy, uArea.zw), 0.0).r;
             float n = uDepthRange.x;
             float f = uDepthRange.y;
             if (uOrthographic > 0.5) return (n + d * (f - n)) * uDepthScale;
@@ -99,7 +99,7 @@ public sealed class EffectShader
 
         vec4 scratch(sampler2D target, vec2 uv)
         {
-            return texture(target, (uv - uViewport.xy) / uViewport.zw);
+            return textureLod(target, (uv - uViewport.xy) / uViewport.zw, 0.0);
         }
 
         vec2 scratchTexel(sampler2D target)

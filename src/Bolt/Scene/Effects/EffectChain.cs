@@ -116,7 +116,31 @@ public sealed class EffectPass
         Live();
         var v = Vector4.Transform(new Vector4(point, 1), _view);
         inFront = v.Z > 0;
+        return Place(Vector4.Transform(v, _projection));
+    }
+
+    /// <summary>
+    /// Where the point at infinity along a world direction is in the picture (the place a distant sun along
+    /// <paramref name="direction"/> would be drawn), as <see cref="Project"/> gives it for a point: <c>(direction, 0)</c>
+    /// through the same view, projection and mapping into shader <c>uv</c>. Only the view's rotation (and scale) acts on
+    /// a direction, so the place does not depend on where the camera is.
+    /// </summary>
+    /// <param name="direction">The direction in world space (any length but zero).</param>
+    /// <param name="inFront">Whether the direction points ahead of the camera (positive view-space z) and the camera has
+    /// a perspective projection; when false the place returned means nothing (an orthographic camera draws no point at
+    /// infinity).</param>
+    public Vector2 ProjectDirection(Vector3 direction, out bool inFront)
+    {
+        Live();
+        var v = Vector4.Transform(new Vector4(direction, 0), _view);
         var clip = Vector4.Transform(v, _projection);
+        inFront = v.Z > 0 && clip.W > 1e-12f;
+        return Place(clip);
+    }
+
+    /// <summary>A clip-space position as a place in shader <c>uv</c>.</summary>
+    Vector2 Place(Vector4 clip)
+    {
         var w = MathF.Abs(clip.W) < 1e-12f ? 1e-12f : clip.W;
         float nx = clip.X / w, ny = clip.Y / w;
         var x = _projected.X + (nx + 1) * 0.5f * _projected.Width;
