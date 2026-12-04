@@ -231,47 +231,77 @@ public sealed class CustomEffectSmokeTests(GpuFixture fixture, ITestOutputHelper
     });
 
     [Fact]
-    public void Uniforms_beyond_what_the_driver_takes_are_not_loaded_and_200_never_throw() => GpuThread.Run(() =>
+    public void Sixty_four_uniforms_load_and_a_long_driver_log_is_cut() => GpuThread.Run(() =>
     {
-        static string Many(int count)
+        var text = new StringBuilder();
+        for (var i = 0; i < 64; i++) text.Append($"uniform vec4 u{i};\n");
+        text.Append("vec4 effect(vec2 uv)\n{\n    vec4 s = picture(uv);\n");
+        for (var i = 0; i < 64; i++) text.Append($"    s += u{i};\n");
+        text.Append("    return s;\n}\n");
+        using (var many = CustomEffect.FromSource(text.ToString(), out var error))
         {
-            var text = new StringBuilder();
-            for (var i = 0; i < count; i++) text.Append($"uniform vec4 u{i};\n");
-            text.Append("vec4 effect(vec2 uv)\n{\n    vec4 s = picture(uv);\n");
-            for (var i = 0; i < count; i++) text.Append($"    s += u{i};\n");
-            text.Append("    return s;\n}\n");
-            return text.ToString();
+            Assert.True(many is not null, error);
+            Assert.True(many!.SetVector("u63", new Vector4(0.5f, 0, 0, 0), 4));
+            Render(many);
         }
 
-        var two = CustomEffect.FromSource(Many(200), out var error);
-        output.WriteLine($"200 vec4 uniforms: {(two is null ? error : "loaded")}");
-        if (two is not null)
-        {
-            Assert.True(two.SetVector("u199", new Vector4(0.5f, 0, 0, 0), 4));
-            Render(two);
-            two.Dispose();
-        }
-        Assert.Null(CustomEffect.FromSource(Many(5000), out error));
-        output.WriteLine($"5000 vec4 uniforms: {error}");
-        Assert.Contains("does not compile", error, StringComparison.Ordinal);
-        Assert.True(error!.Split('\n').Length <= 25, "the driver's log is cut to its first lines");
+        // 60 type errors: the driver reports many lines; the error keeps the first 20
+        var wrong = new StringBuilder();
+        for (var i = 0; i < 60; i++) wrong.Append($"float a{i} = vec3(1.0);\n");
+        wrong.Append("vec4 effect(vec2 uv) { return picture(uv); }\n");
+        Assert.Null(CustomEffect.FromSource(wrong.ToString(), out var log));
+        output.WriteLine(log);
+        Assert.Contains("does not compile", log, StringComparison.Ordinal);
+        Assert.True(log!.Split('\n').Length <= 25, "the driver's log is cut to its first lines");
     });
 
     [Fact]
-    public void Two_nested_loops_of_256_run() => GpuThread.Run(() =>
+    public void Two_nested_loops_of_128_run() => GpuThread.Run(() =>
     {
         using var effect = Load("""
             vec4 effect(vec2 uv)
             {
                 float s = 0.0;
-                for (int i = 0; i < 256; i++)
+                for (int i = 0; i < 128; i++)
                 {
-                    for (int j = 0; j < 256; j++) { s += 1.0; }
+                    for (int j = 0; j < 128; j++) { s += 1.0; }
                 }
-                return vec4(vec3(s / 65536.0), 1.0);
+                return vec4(vec3(s / 16384.0), 1.0);
             }
             """);
         var p = Render(effect);
         Assert.Equal(new Color(255, 255, 255), At(p, 320, 240) with { A = 255 });
+    });
+
+    [Fact]
+    public void The_deepest_text_the_checker_accepts_compiles_and_draws() => GpuThread.Run(() =>
+    {
+        // 16 loops nested (14 of 2 runs, 2 of 1: 16384 runs in all, the limit) and brackets 64 deep at the innermost
+        // statement (the function's brace, 16 loop braces and 47 round brackets)
+        var text = new StringBuilder("vec4 effect(vec2 uv)\n{\n    float s = 0.0;\n");
+        for (var i = 0; i < 16; i++) text.Append($"    for (int i{i} = 0; i{i} < {(i < 14 ? 2 : 1)}; i{i}++) {{\n");
+        text.Append("    s += ").Append('(', 47).Append("1.0").Append(')', 47).Append(";\n");
+        text.Append('}', 16).Append("\n    return vec4(vec3(s / 16384.0), 1.0);\n}\n");
+        Assert.NotNull(CustomEffectSource.Check(text.ToString(), out _));
+        Assert.Null(CustomEffectSource.Check(text.ToString().Replace("(1.0)", "((1.0))", StringComparison.Ordinal), out var deeper));
+        Assert.Contains("64", deeper, StringComparison.Ordinal);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        using var effect = CustomEffect.FromSource(text.ToString(), out var error);
+        Assert.True(effect is not null, error);
+        using var w = new World();
+        w.SetDefaultViewport(0, 0, 4, 4);
+        var cam = w.CreateCamera();
+        cam.Effects.Add(effect!);
+        using var rt = RenderTarget.Create(4, 4, depth: true);
+        var pixels = new Color[16];
+        using (var f = fixture.Window.BeginFrame(Color.Black))
+        {
+            f.SetTarget(rt);
+            w.Render(f);
+            f.ReadPixels(0, 0, 4, 4, pixels);
+        }
+        output.WriteLine($"compiled and drawn in {clock.ElapsedMilliseconds} ms");
+        Assert.All(pixels, p => Assert.Equal(new Color(255, 255, 255), p with { A = 255 }));
     });
 }
