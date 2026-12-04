@@ -16,6 +16,10 @@ public sealed class PhysicsWorld2D : IDisposable
     World? _world;
     readonly List<Body2D> _bodies = [];
     readonly QueryReportFixtureDelegate _wake;
+    readonly RayCastReportFixtureDelegate _pick;
+    Body2D? _picked;
+    AVector2 _pickPoint;
+    float _pickFraction;
     float _ppu = 32;
     Vector2 _gravity;
 
@@ -25,6 +29,7 @@ public sealed class PhysicsWorld2D : IDisposable
         _world = new World(AVector2.Zero);
         Hidden = _world.CreateBody(AVector2.Zero, 0, BodyType.Static);
         _wake = WakeDynamic;
+        _pick = PickHit;
     }
 
     /// <summary>The bodies given a force (<see cref="Body2D.Force"/>) since the last update.</summary>
@@ -155,6 +160,7 @@ public sealed class PhysicsWorld2D : IDisposable
         world.Remove(body.Native);
         _bodies.Remove(body);
         Forced.Remove(body);
+        foreach (var record in body.Contacts) record.Other.Untouched(body);   // records are symmetric
         Forget(body);
         return [];
     }
@@ -190,16 +196,74 @@ public sealed class PhysicsWorld2D : IDisposable
                 body.Kinematic = false;
             }
         }
+        if (n > 0)
+            foreach (var body in _bodies) body.ClearContacts();
         for (var i = 0; i < n; i++)
         {
             ApplyForces();
             world.Step(dt);
             StepsTaken++;
+            RecordContacts(world);
         }
         foreach (var body in _bodies)
             if (body.Swept) FinishMove(body);
         foreach (var body in Forced) body.ClearForces();
         Forced.Clear();
+    }
+
+    /// <summary>After a step: every contact touching and enabled between two bodies of the caller's, at least one of
+    /// them dynamic and awake, gives each of the two a record of the other at the mean of the contact's points.</summary>
+    void RecordContacts(World world)
+    {
+        foreach (var contact in world.ContactList)
+        {
+            if (!contact.IsTouching || !contact.Enabled) continue;
+            if (contact.FixtureA.Body.Tag is not Body2D a || contact.FixtureB.Body.Tag is not Body2D b) continue;
+            if (!(!a.IsStatic && a.Native.Awake) && !(!b.IsStatic && b.Native.Awake)) continue;
+            var count = contact.Manifold.PointCount;
+            if (count == 0) continue;
+            contact.GetWorldManifold(out _, out var points);
+            var sum = AVector2.Zero;
+            for (var i = 0; i < count; i++) sum += points[i];
+            var point = Units2D.ToPixels(sum / count, _ppu);
+            a.Touched(b, point);
+            b.Touched(a, point);
+        }
+    }
+
+    /// <summary>The body a line from <paramref name="from"/> to <paramref name="to"/> (pixels) hits first, and in
+    /// <paramref name="point"/> where, in pixels; null and (0, 0) on a miss. Static bodies and lines are seen; a body
+    /// whose shape contains <paramref name="from"/> is passed through, so a pick starting inside a body finds what
+    /// lies beyond it. A line of length zero hits nothing.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A component is not finite (in pixels or in units).</exception>
+    public Body2D? Pick(Vector2 from, Vector2 to, out Vector2 point)
+    {
+        var world = Live;
+        var a = Units2D.CheckedUnits(from, _ppu, nameof(from));
+        var b = Units2D.CheckedUnits(to, _ppu, nameof(to));
+        point = Vector2.Zero;
+        if (a == b) return null;
+        _picked = null;
+        _pickFraction = float.PositiveInfinity;
+        world.RayCast(_pick, a, b);
+        var hit = _picked;
+        _picked = null;
+        if (hit is null) return null;
+        point = Units2D.ToPixels(_pickPoint, _ppu);
+        return hit;
+    }
+
+    /// <summary>The pick's callback: keeps the hit of the smallest fraction and clips the ray there.</summary>
+    float PickHit(Fixture fixture, AVector2 point, AVector2 normal, float fraction)
+    {
+        if (fixture.Body.Tag is not Body2D body) return -1;
+        if (fraction < _pickFraction)
+        {
+            _picked = body;
+            _pickPoint = point;
+            _pickFraction = fraction;
+        }
+        return fraction;
     }
 
     /// <summary>Gives Aether, for the next step, the forces collected on each body (Aether drops them after the
@@ -329,11 +393,14 @@ public sealed class PhysicsWorld2D : IDisposable
         return body;
     }
 
-    /// <summary>Marks a body removed and drops its move and its forces.</summary>
+    /// <summary>Marks a body removed and drops its move, its forces, its contact records and its Aether body's link to
+    /// it.</summary>
     static void Forget(Body2D body)
     {
         body.IsRemoved = true;
         body.ClearForces();
+        body.ClearContacts();
+        body.Native.Tag = null;
         body.Target = null;
         body.Swept = false;
         body.Kinematic = false;

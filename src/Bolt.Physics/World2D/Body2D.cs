@@ -5,6 +5,13 @@ using Vector2 = System.Numerics.Vector2;
 
 namespace Bolt.Physics;
 
+/// <summary>What a <see cref="Body2D"/> touched in the last update that took a step: the other body, and
+/// <paramref name="Point"/>, in pixels, on the surface midway between the two shapes (the mean of the contact's
+/// points; from the last step of that update in which they touched).</summary>
+/// <param name="Other">The body touched.</param>
+/// <param name="Point">Where, in pixels.</param>
+public readonly record struct Contact2D(Body2D Other, Vector2 Point);
+
 /// <summary>
 /// A rigid body of a <see cref="PhysicsWorld2D"/>: a box, a circle or a line. Everything is in pixels, pixels per
 /// second and degrees clockwise on screen (y down). A body of mass 0 is static: it moves only where the program puts
@@ -20,6 +27,7 @@ public sealed class Body2D
         Mass = mass;
         IsStatic = mass == 0;
         native.Tag = this;
+        Contacts = _contacts.AsReadOnly();
     }
 
     /// <summary>The world the body was made in.</summary>
@@ -184,6 +192,41 @@ public sealed class Body2D
             Native.IsBullet = value;
         }
     }
+
+    readonly List<Contact2D> _contacts = [];
+
+    /// <summary>What the body touched in the last update that took a step, one record per other body in the order
+    /// first seen: every step of that update in which the two touched while at least one of them was a dynamic body
+    /// awake counts, so a pair asleep at rest reports nothing, and an update that takes no step leaves the records as
+    /// they were. Empty for a removed body; no record names a removed body.</summary>
+    public IReadOnlyList<Contact2D> Contacts { get; }
+
+    /// <summary>Records that the body touched <paramref name="other"/> at <paramref name="point"/> (pixels) in a step:
+    /// a new record, or the point of the one already naming <paramref name="other"/> replaced.</summary>
+    internal void Touched(Body2D other, Vector2 point)
+    {
+        for (var i = 0; i < _contacts.Count; i++)
+            if (_contacts[i].Other == other)
+            {
+                _contacts[i] = new Contact2D(other, point);
+                return;
+            }
+        _contacts.Add(new Contact2D(other, point));
+    }
+
+    /// <summary>Drops the record naming <paramref name="other"/>, if any.</summary>
+    internal void Untouched(Body2D other)
+    {
+        for (var i = 0; i < _contacts.Count; i++)
+            if (_contacts[i].Other == other)
+            {
+                _contacts.RemoveAt(i);
+                return;
+            }
+    }
+
+    /// <summary>Drops every record.</summary>
+    internal void ClearContacts() => _contacts.Clear();
 
     /// <summary>Whether a dynamic body has fallen asleep (it rests and costs no step time until something touches
     /// it); always false for a static body.</summary>
