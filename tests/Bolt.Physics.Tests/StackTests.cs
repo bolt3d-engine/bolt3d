@@ -11,7 +11,8 @@ public class StackTests
     const int Count = 10;
     const float Gap = 0.01f;
 
-    static (PhysicsWorld Physics, Model[] Boxes) Stack(float s, float g)
+    /// <summary>The stack after ten seconds, every box given <paramref name="bounce"/>.</summary>
+    internal static (PhysicsWorld Physics, Model[] Boxes) Stack(float s, float g, float bounce = 0)
     {
         var world = new World();
         var physics = PhysicsWorld.For(world);
@@ -21,13 +22,13 @@ public class StackTests
         for (var i = 0; i < Count; i++)
         {
             boxes[i] = Cube(world, new Vector3(s, s, s), new Vector3(0, s * (0.5f + i * (1 + Gap) + Gap), 0));
-            physics.SetBody(boxes[i], 1);
+            physics.SetBody(boxes[i], 1).Bounce = bounce;
         }
         Run(world, 10);
         return (physics, boxes);
     }
 
-    static void AssertStands(float s, PhysicsWorld physics, Model[] boxes)
+    internal static void AssertStands(float s, PhysicsWorld physics, Model[] boxes)
     {
         var top = boxes[^1].GetY(true);
         Assert.True(MathF.Abs(top - s * (Count - 0.5f)) < 0.5f * s, $"top box at {top}, ideal {s * (Count - 0.5f)}");

@@ -36,16 +36,37 @@ internal sealed class StepState
         return (uint)index < (uint)table.Length ? table[index] : 0.5f;
     }
 
-    /// <summary>Sets the friction of the body or static with handle value <paramref name="handle"/>.</summary>
-    internal static void SetFriction(ref float[] table, int handle, float friction)
+    /// <summary>The bounce of every Bepu body, by handle value, and of every Bepu static; <see cref="PhysicsWorld"/>
+    /// fills them from <see cref="EntityBody.Bounce"/> before each step.</summary>
+    internal float[] BodyBounce = [], StaticBounce = [];
+
+    /// <summary>Whether any body in the simulation has a bounce above 0 in this step; when not, the narrow phase
+    /// notes nothing for <see cref="Bounce"/>.</summary>
+    internal bool BounceOn;
+
+    /// <summary>The bounce done after each step, made with the simulation.</summary>
+    internal BounceWorld? Bounce;
+
+    /// <summary>The bounce of one side of a contact.</summary>
+    internal float BounceOf(CollidableReference collidable)
+    {
+        var table = collidable.Mobility == CollidableMobility.Static ? StaticBounce : BodyBounce;
+        var index = collidable.RawHandleValue;
+        return (uint)index < (uint)table.Length ? table[index] : 0;
+    }
+
+    /// <summary>Sets the friction or bounce of the body or static with handle value <paramref name="handle"/> in
+    /// <paramref name="table"/>.</summary>
+    internal static void SetEntry(ref float[] table, int handle, float value)
     {
         if (handle >= table.Length) Array.Resize(ref table, Math.Max(handle + 1, table.Length * 2));
-        table[handle] = friction;
+        table[handle] = value;
     }
 }
 
 /// <summary>Contact material for every pair: friction sqrt(a x b) of the two sides' friction, the contact spring and
-/// recovery speed from the current <see cref="StepState"/>. Ported from the physics trial's <c>TrialNarrowPhase</c>.</summary>
+/// recovery speed from the current <see cref="StepState"/>. Ported from the physics trial's <c>TrialNarrowPhase</c>.
+/// While a body has a bounce, every pair is also shown to <see cref="StepState.Bounce"/>.</summary>
 internal struct NarrowPhaseCallbacks(StepState state) : INarrowPhaseCallbacks
 {
     readonly StepState _state = state;
@@ -65,6 +86,7 @@ internal struct NarrowPhaseCallbacks(StepState state) : INarrowPhaseCallbacks
         pairMaterial.FrictionCoefficient = MathF.Sqrt(_state.FrictionOf(pair.A) * _state.FrictionOf(pair.B));
         pairMaterial.MaximumRecoveryVelocity = _state.MaxRecoveryVelocity;
         pairMaterial.SpringSettings = new SpringSettings(_state.ContactHz, 1);
+        if (_state.BounceOn) _state.Bounce!.Add(workerIndex, pair, ref manifold);
         return true;
     }
 

@@ -42,6 +42,7 @@ public sealed class EntityBody
 
     readonly PhysicsWorld _owner;
     float _friction = 0.5f;
+    float _bounce;
 
     /// <summary>The entity the body moves.</summary>
     public Entity Entity { get; }
@@ -117,6 +118,22 @@ public sealed class EntityBody
             if (!float.IsFinite(value) || value < 0)
                 throw new ArgumentOutOfRangeException(nameof(value), "Friction must be finite and 0 or more.");
             _friction = value;
+        }
+    }
+
+    /// <summary>How much of its closing speed a contact gives back: 0 does not bounce, 1 bounces fully. Where two
+    /// bodies touch, the larger of the two is used; a contact closing slower than 1 unit per second (gravity / 9.81
+    /// under gravity stronger than 9.81) never bounces, so that things come to rest. Default 0; also set on a static body. Kept
+    /// while the body is out of the simulation.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Below 0, above 1, or not finite.</exception>
+    public float Bounce
+    {
+        get => _bounce;
+        set
+        {
+            if (!(value >= 0 && value <= 1))
+                throw new ArgumentOutOfRangeException(nameof(value), "Bounce must be between 0 and 1.");
+            _bounce = value;
         }
     }
 

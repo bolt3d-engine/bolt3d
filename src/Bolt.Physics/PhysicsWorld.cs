@@ -113,8 +113,12 @@ public sealed class PhysicsWorld : IDisposable
 
         RemoveBody(entity);
         _pool ??= new BufferPool();
-        _simulation ??= Simulation.Create(_pool, new NarrowPhaseCallbacks(_state), new PoseIntegratorCallbacks(_state),
-            new SolveDescription(8, 1));
+        if (_simulation is null)
+        {
+            _simulation = Simulation.Create(_pool, new NarrowPhaseCallbacks(_state), new PoseIntegratorCallbacks(_state),
+                new SolveDescription(8, 1));
+            _state.Bounce = new BounceWorld(_simulation, _state, workers: 1);   // stepped without a thread dispatcher
+        }
         var body = new EntityBody(this, entity, mass, shape, measured.Centre)
         {
             ShapeIndex = ShapeBuilder.Add(_simulation.Shapes, measured, mass, out var inertia),
@@ -169,6 +173,12 @@ public sealed class PhysicsWorld : IDisposable
     /// <summary>The linear velocity of a dynamic body, as the simulation has it.</summary>
     internal Vector3 BodyVelocity(EntityBody body) => _simulation!.Bodies[body.Body].Velocity.Linear;
 
+    /// <summary>The bounces given in the last fixed step, pair by pair; cleared when the next step starts.</summary>
+    internal IReadOnlyList<BounceWorld.Impulse> BounceImpulses => _state.Bounce?.Impulses ?? [];
+
+    /// <summary>How many closing pairs with a bounce the narrow phase has noted, over every step so far.</summary>
+    internal int BouncePairsNoted => _state.Bounce?.PairsNoted ?? 0;
+
     /// <summary>Detaches from the world and frees the simulation; <see cref="Find"/> then returns null. The entities
     /// of dynamic bodies are no longer moved by physics.</summary>
     public void Dispose()
@@ -186,6 +196,7 @@ public sealed class PhysicsWorld : IDisposable
         _simulation?.Dispose();
         ((IDisposable?)_pool)?.Dispose();
         _simulation = null;
+        _state.Bounce = null;
         _pool = null;
     }
 
@@ -267,7 +278,8 @@ public sealed class PhysicsWorld : IDisposable
     }
 
     /// <summary>Takes one fixed step of <paramref name="seconds"/>, first applying the settings that follow the
-    /// current gravity and smallest dynamic body.</summary>
+    /// current gravity and smallest dynamic body and every body's friction and bounce; after the solve, gives the
+    /// bounces (skipped entirely while no body in the simulation has a bounce above 0).</summary>
     internal void Step(float seconds)
     {
         var simulation = _simulation!;
@@ -276,12 +288,23 @@ public sealed class PhysicsWorld : IDisposable
         _state.MaxRecoveryVelocity = settings.MaxRecoveryVelocity;
         _state.ContactHz = settings.ContactHz;
         simulation.Solver.SubstepCount = settings.Substeps;
+        var bounceOn = false;
         foreach (var body in _bodies.Values)
         {
             if (body.Out) continue;
-            if (body.IsStatic && !body.Kinematic) StepState.SetFriction(ref _state.StaticFriction, body.Static.Value, body.Friction);
-            else StepState.SetFriction(ref _state.BodyFriction, body.Body.Value, body.Friction);
+            if (body.IsStatic && !body.Kinematic)
+            {
+                StepState.SetEntry(ref _state.StaticFriction, body.Static.Value, body.Friction);
+                StepState.SetEntry(ref _state.StaticBounce, body.Static.Value, body.Bounce);
+            }
+            else
+            {
+                StepState.SetEntry(ref _state.BodyFriction, body.Body.Value, body.Friction);
+                StepState.SetEntry(ref _state.BodyBounce, body.Body.Value, body.Bounce);
+            }
+            bounceOn |= body.Bounce > 0;
         }
+        _state.BounceOn = bounceOn;
         if (settings.SleepThreshold != _appliedSleepThreshold || _gravity != _appliedGravity)
         {
             // A body asleep under the old gravity would otherwise hang in the air under the new one.
@@ -295,7 +318,11 @@ public sealed class PhysicsWorld : IDisposable
             }
             (_appliedSleepThreshold, _appliedGravity) = (settings.SleepThreshold, _gravity);
         }
+        var bounce = _state.Bounce!;
+        bounce.Begin();
         simulation.Timestep(seconds);
+        if (bounceOn) bounce.Finish(seconds, settings.BounceThreshold);
+        else bounce.Skip();
         StepsTaken++;
     }
 
