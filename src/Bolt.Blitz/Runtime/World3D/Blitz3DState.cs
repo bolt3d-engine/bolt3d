@@ -77,8 +77,8 @@ internal sealed class Blitz3DState : IDisposable
         };
     }
 
-    /// <summary>blitz3d_close: clears the world (every entity, brush and texture), frees its GPU objects and forgets every
-    /// 3D handle. Nothing happens when no world is open.</summary>
+    /// <summary>blitz3d_close: disposes the world's physics (when a physics command ran), clears the world (every entity,
+    /// brush and texture), frees its GPU objects and forgets every 3D handle. Nothing happens when no world is open.</summary>
     internal void Close()
     {
         if (world is not { } closing)
@@ -86,6 +86,7 @@ internal sealed class Blitz3DState : IDisposable
         closedPick = closing.LastPick with { Entity = null, Surface = null };
         try
         {
+            PhysicsCommands.Closing(Runtime, closing);   // touches the physics only if a physics command ran
             ClearWorld(entities: true, brushes: true, textures: true);
             closing.Dispose();
         }

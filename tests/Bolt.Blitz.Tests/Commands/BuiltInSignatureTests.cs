@@ -22,6 +22,29 @@ public class BuiltInSignatureTests
         && a.Parameters.Count == b.Parameters.Count
         && a.Parameters.Zip(b.Parameters).All(p => p.First.Tag == p.Second.Tag && SameDefault(p.First.DefaultText, p.Second.DefaultText));
 
+    /// <summary>Bolt's own commands, which real Blitz3D does not have (the physics commands, docs/blitz-differences.md
+    /// "Added commands: physics (3D)"), with the signatures they are meant to have.</summary>
+    static readonly Dictionary<string, string> BoltOwn = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["EntityBody"] = "EntityBody -> %(% entity, # mass, % shape = 0)",
+        ["FreeEntityBody"] = "FreeEntityBody -> %(% entity)",
+        ["WorldGravity"] = "WorldGravity -> %(# x, # y, # z)",
+        ["PhysicsRate"] = "PhysicsRate -> %(# updates_per_second)",
+        ["PushEntity"] = "PushEntity -> %(% entity, # x, # y, # z, # px = NaN, # py = NaN, # pz = NaN)",
+        ["ForceEntity"] = "ForceEntity -> %(% entity, # x, # y, # z, # px = NaN, # py = NaN, # pz = NaN)",
+        ["TwistEntity"] = "TwistEntity -> %(% entity, # x, # y, # z)",
+        ["EntityVelocity"] = "EntityVelocity -> %(% entity, # x, # y, # z)",
+        ["EntityVelocityX"] = "EntityVelocityX -> #(% entity)",
+        ["EntityVelocityY"] = "EntityVelocityY -> #(% entity)",
+        ["EntityVelocityZ"] = "EntityVelocityZ -> #(% entity)",
+        ["EntitySpin"] = "EntitySpin -> %(% entity, # pitch, # yaw, # roll)",
+        ["EntityFriction"] = "EntityFriction -> %(% entity, # friction)",
+        ["EntityBounce"] = "EntityBounce -> %(% entity, # bounce)",
+        ["EntityAsleep"] = "EntityAsleep -> %(% entity)",
+        ["WakeEntity"] = "WakeEntity -> %(% entity)",
+        ["CollisionForce"] = "CollisionForce -> #(% entity, % collision_index)",
+    };
+
     [Fact] public void Every_built_in_command_matches_its_Blitz3D_signature()
     {
         var problems = new List<string>();
@@ -29,11 +52,21 @@ public class BuiltInSignatureTests
         foreach (var command in registry.All)
         {
             var ours = command.Signature;
-            if (!CommandTable.Blitz3D.TryGet(ours.Name, out var theirs))
+            if (BoltOwn.TryGetValue(ours.Name, out var meant))
+            {
+                if (CommandTable.Blitz3D.TryGet(ours.Name, out _))
+                    problems.Add($"{ours.Name}: listed as Bolt's own but Blitz3D has it");
+                else if (Describe(ours) != meant)
+                    problems.Add($"{ours.Name}: implemented as {Describe(ours)} but meant as {meant}");
+            }
+            else if (!CommandTable.Blitz3D.TryGet(ours.Name, out var theirs))
                 problems.Add($"{ours.Name}: not a Blitz3D command; implemented as {Describe(ours)}");
             else if (!SameSignature(ours, theirs))
                 problems.Add($"{ours.Name}: implemented as {Describe(ours)} but Blitz3D declares {Describe(theirs)}");
         }
+        foreach (var name in BoltOwn.Keys)
+            if (!registry.TryGet(name, out _))
+                problems.Add($"{name}: listed as Bolt's own but not implemented");
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 

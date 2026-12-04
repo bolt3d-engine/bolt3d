@@ -439,6 +439,30 @@ Real Blitz3D 1.98 on the reference machine does these; Bolt does the plain thing
   file's alpha, and `TextureBuffer` of it gives 0 as in Blitz3D.
 - `CopyRect` from the back buffer into a texture without flag 256 leaves the texture black; Bolt copies.
 
+### Added commands: physics (3D)
+
+Real Blitz3D has none of these; a program's own function of the same name replaces the command, as for any Blitz3D command.
+
+| Command | Meaning |
+|---|---|
+| `EntityBody entity, mass# [, shape]` | Gives the entity a body sized from the entity itself. Mass 0 = static. |
+| `FreeEntityBody entity` | Removes the body; the entity stays. |
+| `WorldGravity x#, y#, z#` | Gravity for all bodies. None until called. |
+| `PhysicsRate updates_per_second#` | How long one `UpdateWorld` is. Default 60. |
+| `PushEntity entity, x#, y#, z# [, px#, py#, pz#]` | An impulse, once. Optional world point where it hits. |
+| `ForceEntity entity, x#, y#, z# [, px#, py#, pz#]` | A force for the next update only; call every frame while it acts. |
+| `TwistEntity entity, x#, y#, z#` | A turning impulse about the world axis x, y, z. |
+| `EntityVelocity entity, x#, y#, z#` | Sets the velocity, units per second. |
+| `EntityVelocityX( entity )` | Reads it (x). |
+| `EntityVelocityY( entity )` | Reads it (y). |
+| `EntityVelocityZ( entity )` | Reads it (z). |
+| `EntitySpin entity, pitch#, yaw#, roll#` | Sets the turning speed, degrees per second. |
+| `EntityFriction entity, friction#` | 0 = ice, 1 = rubber. Default 0.5. |
+| `EntityBounce entity, bounce#` | 0 = none, 1 = keeps bouncing. Default 0. |
+| `EntityAsleep( entity )` | True when the body is at rest and not being simulated. |
+| `WakeEntity entity` | Wakes it. |
+| `CollisionForce#( entity, index )` | How hard collision `index` hit. |
+
 ## Sound
 
 Blitz3D played sound through FMOD 3; Bolt plays it through OpenAL (the `Bolt.Audio` library), with its own decoders.

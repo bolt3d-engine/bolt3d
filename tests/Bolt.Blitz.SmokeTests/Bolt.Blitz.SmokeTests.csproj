@@ -26,6 +26,8 @@
     <!-- The tutorials and their expected transcripts, shared with the test host's tests (one copy of the data). -->
     <Compile Include="..\Bolt.Blitz.Tests\Corpus.cs" Link="Shared\Corpus.cs" />
     <Compile Include="..\Bolt.Blitz.Tests\Conformance\BasicTutorials.cs" Link="Shared\BasicTutorials.cs" />
+    <!-- The child process that lists the assemblies a program loaded (the physics assemblies must not be among them). -->
+    <Compile Include="..\Bolt.Blitz.Tests\Conformance\LoadedAssembliesRunner.cs" Link="Shared\LoadedAssembliesRunner.cs" />
     <!-- The picture comparison and PNG writer of the engine's smoke tests (one copy of the code). -->
     <Compile Include="..\Bolt.SmokeTests\PictureBaseline.cs" Link="Shared\PictureBaseline.cs" />
     <!-- The collide-loop and picking programs with what real Blitz3D printed (one copy of the recordings). -->

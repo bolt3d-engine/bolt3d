@@ -90,6 +90,11 @@ public static class CollisionCommands
     [BlitzCommand] public static float CollisionTime(BlitzRuntime runtime, int entity, int collision_index) =>
         Record(runtime, entity, collision_index).Time;
 
+    /// <summary>CollisionForce (Bolt's own): how hard a physics contact pushed in the last update; 0 for a collision of
+    /// Blitz's own collide step. Reads the record only, so it never loads the physics.</summary>
+    [BlitzCommand] public static float CollisionForce(BlitzRuntime runtime, int entity, int collision_index) =>
+        Record(runtime, entity, collision_index).Force;
+
     /// <summary>CollisionEntity: the other entity's handle; 0 when it was freed since (real Blitz3D returns the freed
     /// entity's old handle).</summary>
     [BlitzCommand] public static int CollisionEntity(BlitzRuntime runtime, int entity, int collision_index) =>
