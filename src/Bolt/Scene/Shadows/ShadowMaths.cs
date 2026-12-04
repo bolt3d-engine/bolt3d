@@ -24,8 +24,12 @@ public static class ShadowMaths
     /// <summary>The weight of the logarithmic split against the even one in <see cref="CascadeSplits(float, float, int)"/>.</summary>
     public const float CascadeLambda = 0.75f;
 
-    /// <summary>A spot or point light's map reaches from <see cref="Light.Range"/> times this to the range itself.</summary>
-    public const float NearPerRange = 1f / 1000;
+    /// <summary>A spot or point light's map starts at <see cref="Light.Range"/> times this.</summary>
+    public const float NearPerRange = 1f / 100;
+
+    /// <summary>A spot or point light's map reaches to <see cref="Light.Range"/> times this: a light is not cut off at
+    /// its range (it falls off as range / distance), so its shadows reach well beyond it.</summary>
+    public const float FarPerRange = 10;
 
     /// <summary>The widest cone a spot light's map covers, in degrees (full angle); a wider cone is covered to this
     /// angle and lit without shadow outside it.</summary>
@@ -87,78 +91,96 @@ public static class ShadowMaths
     /// The eight world-space corners of the part of a camera's view between view depths <paramref name="near"/> and
     /// <paramref name="far"/> (distances along the camera's +Z), as <see cref="Camera.GetProjection"/> shapes the view:
     /// at depth d a perspective view is <c>2 d / zoom</c> wide, an orthographic one <c>2 cameraNear / zoom</c> wide
-    /// whatever the depth (pass the camera's own near distance as <paramref name="orthoNear"/>), and as high as the
-    /// viewport's aspect makes it. Corners 0-3 are at <paramref name="near"/>, 4-7 at <paramref name="far"/>.
-    /// False (and the corners unspecified) when there is no such slice: <see cref="CameraProjection.None"/>, a zoom or
-    /// viewport side that is not a finite number above 0, depths that are not finite with 0 &lt; near &lt; far, or a
-    /// camera matrix that gives a corner that is not finite.
+    /// whatever the depth, and as high as the viewport's aspect makes it. Corners 0-3 are at <paramref name="near"/>,
+    /// 4-7 at <paramref name="far"/>. <paramref name="radius"/> is the distance from the corners' average to the
+    /// farthest corner, measured in the camera's own space, so it depends only on the slice's shape and not on where the
+    /// camera is or how it is turned (far from the origin, world-space corners carry float noise).
+    /// False (and the corners and radius unspecified) when there is no such slice: <see cref="CameraProjection.None"/>,
+    /// a zoom or viewport side that is not a finite number above 0, an orthographic camera whose
+    /// <paramref name="cameraNear"/> is not, depths that are not finite with 0 &lt; near &lt; far, or a camera matrix
+    /// that gives a corner that is not finite.
     /// </summary>
     /// <param name="cameraWorld">The camera's world matrix (the inverse of its view matrix).</param>
     /// <param name="projection">The camera's projection.</param>
     /// <param name="zoom">The camera's zoom.</param>
+    /// <param name="cameraNear">The camera's own near distance (<see cref="Camera.Near"/>): an orthographic view is as
+    /// wide as it makes it; not used for a perspective one.</param>
     /// <param name="viewportWidth">The viewport's width, for the aspect.</param>
     /// <param name="viewportHeight">The viewport's height, for the aspect.</param>
     /// <param name="near">Where the slice starts, in view depth.</param>
     /// <param name="far">Where the slice ends, in view depth.</param>
     /// <param name="corners">Eight corners.</param>
-    /// <param name="orthoNear">For an orthographic camera, its near distance (the view's width is set by it); ignored
-    /// for a perspective one. 0 takes <paramref name="near"/>.</param>
+    /// <param name="radius">The slice's bounding radius for <see cref="DirectionalMatrix(Vector3, ReadOnlySpan{Vector3}, float, int, Vector3, Vector3)"/>.</param>
     /// <exception cref="ArgumentException"><paramref name="corners"/> is not 8 long.</exception>
-    public static bool FrustumSlice(Matrix4x4 cameraWorld, CameraProjection projection, float zoom, float viewportWidth,
-        float viewportHeight, float near, float far, Span<Vector3> corners, float orthoNear = 0)
+    public static bool FrustumSlice(Matrix4x4 cameraWorld, CameraProjection projection, float zoom, float cameraNear,
+        float viewportWidth, float viewportHeight, float near, float far, Span<Vector3> corners, out float radius)
     {
+        radius = 0;
         if (corners.Length != 8) throw new ArgumentException("A frustum slice has eight corners.", nameof(corners));
         if (projection == CameraProjection.None) return false;
         if (!Positive(zoom) || !Positive(viewportWidth) || !Positive(viewportHeight)) return false;
         if (!Positive(near) || !Positive(far) || !(far > near)) return false;
+        var ortho = projection == CameraProjection.Orthographic;
+        if (ortho && !Positive(cameraNear)) return false;
         var aspect = viewportHeight / viewportWidth;
+        Span<Vector3> view = stackalloc Vector3[8];
+        var sum = Vector3.Zero;
         for (var k = 0; k < 8; k++)
         {
             var depth = k < 4 ? near : far;
-            var halfWidth = projection == CameraProjection.Orthographic ? (orthoNear > 0 ? orthoNear : near) / zoom : depth / zoom;
+            var halfWidth = (ortho ? cameraNear : depth) / zoom;
             var halfHeight = halfWidth * aspect;
             var x = (k & 3) is 0 or 3 ? -halfWidth : halfWidth;   // 0 top left, 1 top right, 2 bottom right, 3 bottom left
             var y = (k & 3) < 2 ? halfHeight : -halfHeight;
-            var c = Vector3.Transform(new Vector3(x, y, depth), cameraWorld);
+            view[k] = new Vector3(x, y, depth);
+            sum += view[k];
+            var c = Vector3.Transform(view[k], cameraWorld);
             if (!float.IsFinite(c.X) || !float.IsFinite(c.Y) || !float.IsFinite(c.Z)) return false;
             corners[k] = c;
         }
-        return true;
+        var centre = sum / 8;
+        foreach (var v in view) radius = MathF.Max(radius, Vector3.Distance(v, centre));
+        return Positive(radius);
     }
 
-    /// <summary><see cref="DirectionalMatrix(Vector3, ReadOnlySpan{Vector3}, int, Vector3, Vector3)"/> with no caster
-    /// box: the map holds only what lies within the slice's bounding sphere.</summary>
-    public static Matrix4x4? DirectionalMatrix(Vector3 lightDirection, ReadOnlySpan<Vector3> slice, int mapSize) =>
-        DirectionalMatrix(lightDirection, slice, mapSize, Vector3.One, -Vector3.One);
+    /// <summary><see cref="DirectionalMatrix(Vector3, ReadOnlySpan{Vector3}, float, int, Vector3, Vector3)"/> with no
+    /// caster box: the map holds only what lies within the slice's bounding sphere, so a caster outside it, between the
+    /// light and the slice, is left out. The caster pass uses the overload with a box.</summary>
+    public static Matrix4x4? DirectionalMatrix(Vector3 lightDirection, ReadOnlySpan<Vector3> slice, float radius, int mapSize) =>
+        DirectionalMatrix(lightDirection, slice, radius, mapSize, Vector3.One, -Vector3.One);
 
     /// <summary>
     /// An orthographic map for a directional light shining along <paramref name="lightDirection"/> that holds a slice of
-    /// the camera's view (<see cref="FrustumSlice"/>), the usual stable cascade:
+    /// the camera's view (<see cref="FrustumSlice"/>, which gives the corners and <paramref name="radius"/>), the usual
+    /// stable cascade:
     /// <list type="bullet">
-    /// <item>The square covers the slice's bounding sphere (centred on the corners' average, radius rounded up to 1/16),
-    /// so its size depends only on the slice's shape: turning the camera does not change it.</item>
+    /// <item>The square covers the slice's bounding sphere (centred on the corners' average, the radius measured in view
+    /// space and rounded up to 1/16), so its size depends only on the slice's shape: turning or moving the camera does
+    /// not change it.</item>
     /// <item>The square's centre is snapped to whole texels of a <paramref name="mapSize"/> map in the light's space, so
     /// moving the camera moves the map by whole texels and shadow edges do not swim.</item>
     /// <item>Depth runs from the sphere's far side back towards the light to the sphere's near side, or further, to the
     /// nearest point of the caster box (<paramref name="casterMin"/>..<paramref name="casterMax"/>, world space) when
     /// that is nearer the light: casters outside the camera's view, between the light and the slice, still cast into it.
     /// The box only reaches back; it never moves or widens the square. Pass a box with min above max (or one that is
-    /// not finite) for none.</item>
+    /// not finite) for none; a box whose corners, turned into the light's space, are not finite is ignored too.</item>
     /// </list>
     /// The light's space has +Z along the direction and +Y as near the world's +Y as it can be (the world's +Z when the
-    /// light shines straight up or down). Null (no tile) when the direction has no length or is not finite, or the
-    /// slice's corners are not finite or have no extent.
+    /// light shines straight up or down). Null (no tile) when the direction has no length or is not finite, the slice's
+    /// corners are not finite, the radius is not a finite number above 0, or the matrix would hold a value that is not
+    /// finite (a slice too far out for float).
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="slice"/> is not 8 corners.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="mapSize"/> is not a tile size (a power of two
     /// from <see cref="ShadowAtlas.MinTileSize"/> to <see cref="ShadowAtlas.MaxTileSize"/>; round it with
     /// <see cref="ShadowAtlas.TileSize"/>).</exception>
-    public static Matrix4x4? DirectionalMatrix(Vector3 lightDirection, ReadOnlySpan<Vector3> slice, int mapSize,
-        Vector3 casterMin, Vector3 casterMax)
+    public static Matrix4x4? DirectionalMatrix(Vector3 lightDirection, ReadOnlySpan<Vector3> slice, float radius,
+        int mapSize, Vector3 casterMin, Vector3 casterMax)
     {
         if (slice.Length != 8) throw new ArgumentException("A frustum slice has eight corners.", nameof(slice));
         CheckMapSize(mapSize);
         if (LightRotation(lightDirection) is not { } rotation) return null;
+        if (!Positive(radius)) return null;
 
         var sum = Vector3.Zero;
         foreach (var c in slice)
@@ -167,8 +189,6 @@ public static class ShadowMaths
             sum += c;
         }
         var centre = sum / 8;
-        var radius = 0f;
-        foreach (var c in slice) radius = MathF.Max(radius, Vector3.Distance(c, centre));
         radius = MathF.Ceiling(radius / RadiusStep) * RadiusStep;
         if (!(radius > 0) || !float.IsFinite(radius) || !float.IsFinite(centre.X + centre.Y + centre.Z)) return null;
 
@@ -184,12 +204,14 @@ public static class ShadowMaths
         if (casterMin.X <= casterMax.X && casterMin.Y <= casterMax.Y && casterMin.Z <= casterMax.Z
             && float.IsFinite(casterMin.X + casterMin.Y + casterMin.Z + casterMax.X + casterMax.Y + casterMax.Z))
         {
-            for (var k = 0; k < 8; k++)
+            var boxNear = zNear;
+            for (var k = 0; k < 8 && float.IsFinite(boxNear); k++)
             {
                 var corner = new Vector3((k & 1) == 0 ? casterMin.X : casterMax.X, (k & 2) == 0 ? casterMin.Y : casterMax.Y,
                     (k & 4) == 0 ? casterMin.Z : casterMax.Z);
-                zNear = MathF.Min(zNear, Vector3.Transform(corner, rotation).Z);
+                boxNear = MathF.Min(boxNear, Vector3.Transform(corner, rotation).Z);
             }
+            if (float.IsFinite(boxNear) && float.IsFinite(zFar - boxNear)) zNear = boxNear;   // else the box is ignored
         }
         var depth = zFar - zNear;
         if (!(depth > 0) || !float.IsFinite(depth)) return null;
@@ -199,16 +221,17 @@ public static class ShadowMaths
             0, 1 / radius, 0, 0,
             0, 0, 2 / depth, 0,
             -cx / radius, -cy / radius, -(zFar + zNear) / depth, 1);
-        return rotation * projection;
+        return Finite(rotation * projection);
     }
 
     /// <summary>
     /// A spot light's map: a square perspective view from <see cref="Light.Position"/> along
     /// <see cref="Light.Direction"/>, as wide as <see cref="Light.OuterConeDegrees"/> (kept within
     /// <see cref="MinSpotDegrees"/>..<see cref="MaxSpotDegrees"/>), reaching from <see cref="Light.Range"/> times
-    /// <see cref="NearPerRange"/> to the range (beyond its range a light casts no shadow). The light's kind is not
-    /// looked at. Null (no tile) when the range is not a finite number above 0, or the position, direction or cone is
-    /// not usable (see <see cref="ShadowMaths"/>).
+    /// <see cref="NearPerRange"/> to the range times <see cref="FarPerRange"/> (beyond that a light casts no shadow).
+    /// The light's kind is not looked at. Null (no tile) when the range is not a finite number above 0, the position,
+    /// direction or cone is not usable (see <see cref="ShadowMaths"/>), or the range or position is so large that the
+    /// matrix would not be finite.
     /// </summary>
     public static Matrix4x4? SpotMatrix(Light light)
     {
@@ -219,16 +242,17 @@ public static class ShadowMaths
         if (LightRotation(light.Direction) is not { } rotation) return null;
         var fov = Math.Clamp(cone, MinSpotDegrees, MaxSpotDegrees) * MathF.PI / 180;
         var scale = 1 / MathF.Tan(fov / 2);
-        return Matrix4x4.CreateTranslation(-light.Position) * rotation * Perspective(scale, near, far);
+        return Finite(Matrix4x4.CreateTranslation(-light.Position) * rotation * Perspective(scale, near, far));
     }
 
     /// <summary>
     /// A point light's six maps, 90 degrees square each, from <see cref="Light.Position"/> facing the world axes +X,
     /// -X, +Y, -Y, +Z, -Z in that order (<see cref="Light.Direction"/> is not used), reaching from
-    /// <see cref="Light.Range"/> times <see cref="NearPerRange"/> to the range. Every direction from the light falls
-    /// inside exactly one face (its dominant axis), apart from the edges the faces share. False (and
-    /// <paramref name="faces"/> unspecified) when the range is not a finite number above 0 or the position is not
-    /// finite.
+    /// <see cref="Light.Range"/> times <see cref="NearPerRange"/> to the range times <see cref="FarPerRange"/>. Every
+    /// direction from the light falls inside exactly one face (its dominant axis), apart from the edges the faces share.
+    /// No face is mirrored (each light space is a proper rotation), so back faces are culled as for any camera. False
+    /// (and <paramref name="faces"/> unspecified) when the range is not a finite number above 0, the position is not
+    /// finite, or either is so large that a matrix would not be finite.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="faces"/> is not 6 long.</exception>
     public static bool PointMatrices(Light light, Span<Matrix4x4> faces)
@@ -245,10 +269,20 @@ public static class ShadowMaths
                 0 => Vector3.UnitX, 1 => -Vector3.UnitX, 2 => Vector3.UnitY,
                 3 => -Vector3.UnitY, 4 => Vector3.UnitZ, _ => -Vector3.UnitZ,
             };
-            faces[i] = translation * LightRotation(axis)!.Value * projection;
+            if (Finite(translation * LightRotation(axis)!.Value * projection) is not { } face) return false;
+            faces[i] = face;
         }
         return true;
     }
+
+    /// <summary><paramref name="m"/>, or null when it holds a value that is not finite (a range or position so large
+    /// that the products overflow float): such a light gets no tile rather than an infinite matrix.</summary>
+    static Matrix4x4? Finite(in Matrix4x4 m) =>
+        float.IsFinite(m.M11) && float.IsFinite(m.M12) && float.IsFinite(m.M13) && float.IsFinite(m.M14)
+        && float.IsFinite(m.M21) && float.IsFinite(m.M22) && float.IsFinite(m.M23) && float.IsFinite(m.M24)
+        && float.IsFinite(m.M31) && float.IsFinite(m.M32) && float.IsFinite(m.M33) && float.IsFinite(m.M34)
+        && float.IsFinite(m.M41) && float.IsFinite(m.M42) && float.IsFinite(m.M43) && float.IsFinite(m.M44)
+            ? m : null;
 
     /// <summary>World to a light's space (rotation only): rows of the result map the light's +X, +Y, +Z to world
     /// directions, so <c>p * R</c> gives p's coordinates along them. +Z is <paramref name="direction"/> normalised,
@@ -281,8 +315,8 @@ public static class ShadowMaths
     /// <summary>The depth range of a spot or point light's map; false when its range or position is not usable.</summary>
     static bool Reach(Light light, out float near, out float far)
     {
-        far = light.Range;
-        near = far * NearPerRange;
+        far = light.Range * FarPerRange;
+        near = light.Range * NearPerRange;
         var p = light.Position;
         return Positive(far) && near > 0 && far > near
             && float.IsFinite(p.X) && float.IsFinite(p.Y) && float.IsFinite(p.Z);
