@@ -91,7 +91,7 @@ public class CubeLayerTests : IDisposable
         Assert.Equal(t.Handle, call.Textures[0]);
         Assert.NotEqual(t.Handle, call.Textures[1]);   // the cube layer's 2D unit gets the 2D filler
 
-        // The cube program declares eight cube samplers; the program differs from the one without cube layers.
+        // The cube program declares seven cube samplers; the program differs from the one without cube layers.
         var fragment = _fake.FragmentSources[^1];
         for (int i = 0; i < CubeTexture.MaxPerDraw; i++) Assert.Contains($"uniform samplerCube uCube{i};", fragment);
         Assert.Contains("sampleCube(", fragment);

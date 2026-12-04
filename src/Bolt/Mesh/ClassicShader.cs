@@ -7,11 +7,14 @@ namespace Bolt;
 /// The one shader the mesh layer draws with: Blitz3D's lighting (gxruntime/gxscene.cpp, gxlight.cpp, which hand the
 /// work to Direct3D 7's fixed-function lighting) on the GPU. Programs are compiled from one source with
 /// <c>#define</c>s: lighting per vertex (the default) or per pixel, each plain, skinned or morphed; all run the same
-/// formula text, <see cref="LightingFormula"/>. The two plain programs are made with the instance, the animated ones on
-/// their first draw, so ordinary meshes pay nothing for animation. One instance per graphics device, made on first use.
+/// formula text, <see cref="LightingFormula"/>. A program is kept per feature set (<see cref="ShaderFeatures"/>): the
+/// engine's own combinations, plus the features of the <see cref="ShaderPiece"/>s that are on for a draw, whose text
+/// is pasted at the hook points (see <see cref="BuiltInPieces"/>). The two plain programs are made with the instance,
+/// every other on its first draw, so ordinary meshes pay nothing for animation or for a feature they do not use. One
+/// instance per graphics device, made on first use.
 /// A program made on first draw that fails to compile or link is not tried again on that device: a skinned or morphed
-/// mesh is then drawn with the plain program (as it was made: the bind pose, the first frame), anything else that
-/// needed it is not drawn, and <see cref="Diagnostics"/> is told once.
+/// mesh is then drawn with the unanimated program of the same features (as it was made: the bind pose, the first
+/// frame), anything else that needed it is not drawn, and <see cref="Diagnostics"/> is told once.
 /// Each program has its own uniform cache: a uniform is sent only when its value changed since that program last had it.
 /// </summary>
 /// <remarks>
@@ -23,7 +26,7 @@ namespace Bolt;
 /// needed in the Draw layer, no texture unit is taken from the material's eight layers, and the device decides the
 /// limit at run time rather than the shader failing to link.
 /// </remarks>
-internal sealed class ClassicShader
+internal sealed partial class ClassicShader
 {
     /// <summary>The most lights a draw can use.</summary>
     public const int MaxLights = 32;
@@ -39,11 +42,43 @@ internal sealed class ClassicShader
     // skinned program: from then on SkinningFailed is true and Mesh.MaxBonesOnThisDevice answers 0.
     public const int ReservedVertexVectors = 160;
 
+    /// <summary>The key <see cref="SceneSettings.Warning"/> is raised with when a cube layer is left out of a draw.</summary>
+    public const string CubeLayerLimitKey = "CubeLayerLimit";
+
+    private static readonly string CubeLayerLimitText =
+        $"A surface can show at most {CubeTexture.MaxPerDraw} cube-map layers: the cube map in the eighth texture layer in use is not drawn";
+
+    /// <summary>
+    /// The pieces the engine draws with: one line per feature, each naming the piece its own file declares. For each
+    /// hook the texts are pasted in this order, and <see cref="ShaderPiece.Send"/> runs in it. One piece per feature bit.
+    /// Built on first use, not with the class: by then every static field of every file of the class is set, so a
+    /// piece may be an ordinary <c>static readonly</c> field of its own file.
+    /// </summary>
+    internal static ShaderPiece[] BuiltInPieces => s_builtInPieces ??=
+    [
+        // Instanced, from ClassicShader.Instancing.cs (task P4). First: it sets the world matrix the others read.
+
+        // ClipPlane, from ClassicShader.Clip.cs (task F9).
+
+        // Surfaces, from ClassicShader.Surfaces.cs (task S1).
+
+        // Shadows, from ClassicShader.Shadows.cs (task H3).
+    ];
+
+    /// <summary>The pieces in effect, read at each draw: <see cref="BuiltInPieces"/>, except while a test has put
+    /// its own table here (for feature bits no engine piece uses, since a device's programs are kept by feature set).</summary>
+    internal static ShaderPiece[] Pieces
+    {
+        get => s_pieces ?? BuiltInPieces;
+        set => s_pieces = value;
+    }
+
+    private static ShaderPiece[]? s_builtInPieces, s_pieces;
+
     private static ClassicShader? s_instance;
     private static IGpuDevice? s_device;
 
-    private readonly Program?[] _programs = new Program?[12];   // [(cube * 3 + animation) * 2 + perPixel]
-    private readonly bool[] _failed = new bool[12];             // the same slots: failed to compile or link, not tried again
+    private readonly Dictionary<ShaderFeatures, Program?> _programs = new();   // null: failed to compile or link, not tried again
     private bool _skinningFailed;
     private Program? _prepared;                                 // by the latest Prepare, until its draw is made
     private readonly Texture _white;   // bound to the texture units no layer uses
@@ -57,8 +92,8 @@ internal sealed class ClassicShader
         try
         {
             // Without these two nothing can be drawn: their failure is the caller's ShaderException.
-            _programs[0] = Make(MeshAnimation.None, perPixel: false, cube: false);
-            _programs[1] = Make(MeshAnimation.None, perPixel: true, cube: false);
+            _programs[ShaderFeatures.None] = Make(ShaderFeatures.None);
+            _programs[ShaderFeatures.PerPixel] = Make(ShaderFeatures.PerPixel);
         }
         catch
         {
@@ -105,7 +140,7 @@ internal sealed class ClassicShader
 
     private void Release(bool abandon)
     {
-        foreach (var program in _programs)
+        foreach (var program in _programs.Values)
         {
             if (program == null) continue;
             if (abandon) program.Shader.Abandon();
@@ -117,42 +152,87 @@ internal sealed class ClassicShader
         else _whiteCube?.Dispose();
     }
 
-    private Program Make(MeshAnimation animation, bool perPixel, bool cube) => new(
-        Shader.Create(VertexSource(perPixel, animation, _boneCapacity, cube), FragmentSource(perPixel, cube)),
-        animation == MeshAnimation.Skinned ? _boneCapacity : 0);
+    private const ShaderFeatures EngineFeatures =
+        ShaderFeatures.PerPixel | ShaderFeatures.Cube | ShaderFeatures.Skinned | ShaderFeatures.Morphed;
 
-    /// <summary>The program for a draw, made on first use; null when it failed to compile or link on this device
-    /// (tried once, reported once).</summary>
-    private Program? ProgramFor(MeshAnimation animation, bool perPixel, bool cube)
+    /// <summary>The pieces of <paramref name="table"/> a program with these features is built with, in table order.</summary>
+    internal static ShaderPiece[] PiecesOf(ShaderFeatures features, ShaderPiece[] table)
     {
-        int slot = ((cube ? 3 : 0) + (int)animation) * 2 + (perPixel ? 1 : 0);
-        if (_programs[slot] is { } made) return made;
-        if (_failed[slot]) return null;
+        if ((features & ~EngineFeatures) == 0) return [];
+        return Array.FindAll(table, piece => (features & piece.Feature) != 0);
+    }
+
+    /// <summary>The feature set with what it brings along: lighting per pixel for <see cref="ShaderFeatures.Surfaces"/>,
+    /// <see cref="ShaderFeatures.Shadows"/> and any piece of <paramref name="table"/> in the set that has a lighting hook.</summary>
+    internal static ShaderFeatures WithImplied(ShaderFeatures features, ShaderPiece[] table)
+    {
+        if ((features & (ShaderFeatures.Surfaces | ShaderFeatures.Shadows)) != 0) features |= ShaderFeatures.PerPixel;
+        foreach (var piece in table)
+            if (piece.LitPerPixel && (features & piece.Feature) != 0) features |= ShaderFeatures.PerPixel;
+        return features;
+    }
+
+    /// <summary>The features of a draw: the engine's own, and those of the pieces that are on for it.</summary>
+    private static ShaderFeatures FeaturesFor(in DrawContext context, MeshAnimation animation, bool cube)
+    {
+        var features = context.Scene.Lighting == LightingMode.PerPixel ? ShaderFeatures.PerPixel : ShaderFeatures.None;
+        if (cube) features |= ShaderFeatures.Cube;
+        if (animation == MeshAnimation.Skinned) features |= ShaderFeatures.Skinned;
+        else if (animation == MeshAnimation.Morphed) features |= ShaderFeatures.Morphed;
+        var table = Pieces;
+        if (table.Length == 0) return features;
+        var own = features;
+        foreach (var piece in table)
+            if (piece.IsOn(context)) features |= piece.Feature;
+        return features == own ? features : WithImplied(features, table);
+    }
+
+    private Program Make(ShaderFeatures features)
+    {
+        var pieces = PiecesOf(features, Pieces);
+        return new Program(Shader.Create(VertexSource(features, _boneCapacity, pieces), FragmentSource(features, pieces)),
+            (features & ShaderFeatures.Skinned) != 0 ? _boneCapacity : 0, pieces);
+    }
+
+    /// <summary>The program for a feature set, made on first use; null when it failed to compile or link on this device
+    /// (tried once, reported once).</summary>
+    private Program? ProgramFor(ShaderFeatures features)
+    {
+        if (_programs.TryGetValue(features, out var known)) return known;
         try
         {
-            return _programs[slot] = Make(animation, perPixel, cube);
+            var made = Make(features);
+            _programs[features] = made;
+            return made;
         }
         catch (ShaderException e)
         {
-            _failed[slot] = true;
-            if (animation == MeshAnimation.Skinned) _skinningFailed = true;
+            _programs[features] = null;
+            bool skinned = (features & ShaderFeatures.Skinned) != 0, morphed = (features & ShaderFeatures.Morphed) != 0;
+            var ofPieces = features & ~EngineFeatures;
+            // Without pieces this is the skinned program itself: the device cannot skin. With pieces only this
+            // combination is lost, and its draws fall back to the unanimated program of the same pieces.
+            if (skinned && ofPieces == 0) _skinningFailed = true;
             if (Diagnostics.Enabled)
             {
-                string kind = animation switch { MeshAnimation.Skinned => "skinned", MeshAnimation.Morphed => "morphed", _ => "plain" };
-                string effect = animation switch
+                string kind = skinned ? "skinned" : morphed ? "morphed" : "plain";
+                string effect = (skinned, morphed, ofPieces == 0) switch
                 {
-                    MeshAnimation.Skinned => "Skinned meshes are not skinned on the GPU on this device (Mesh.MaxBonesOnThisDevice is now 0).",
-                    MeshAnimation.Morphed => "Morphed meshes are drawn at their first frame on this device.",
+                    (true, _, true) => "Skinned meshes are not skinned on the GPU on this device (Mesh.MaxBonesOnThisDevice is now 0).",
+                    (true, _, false) => "Skinned meshes drawn with it are drawn in their bind pose on this device.",
+                    (_, true, true) => "Morphed meshes are drawn at their first frame on this device.",
+                    (_, true, false) => "Morphed meshes drawn with it are drawn at their first frame on this device.",
                     _ => "Meshes that need it are not drawn on this device.",
                 };
-                Diagnostics.Log($"Bolt: the mesh layer's {kind}{(cube ? " cube" : "")} shader ({(perPixel ? "per-pixel" : "per-vertex")} lighting) " +
-                    $"failed to compile or link. {effect} {e.Message}");
+                bool cube = (features & ShaderFeatures.Cube) != 0, perPixel = (features & ShaderFeatures.PerPixel) != 0;
+                Diagnostics.Log($"Bolt: the mesh layer's {kind}{(cube ? " cube" : "")} shader ({(perPixel ? "per-pixel" : "per-vertex")} lighting" +
+                    $"{(ofPieces == 0 ? "" : $", with {ofPieces}")}) failed to compile or link. {effect} {e.Message}");
             }
             return null;
         }
     }
 
-    /// <summary>A 1x1 white cube for the cube units no layer uses (the cube programs declare all eight).</summary>
+    /// <summary>A 1x1 white cube for the cube units no layer uses (the cube programs declare all seven).</summary>
     private CubeTexture WhiteCube()
     {
         if (_whiteCube != null) return _whiteCube;
@@ -173,26 +253,39 @@ internal sealed class ClassicShader
     /// Sends everything a draw needs and returns the program to draw with. Normals go through the inverse transpose of
     /// <paramref name="world"/>; a singular world matrix (a zero scale on some axis) has no inverse, and the world matrix
     /// itself is used instead. <paramref name="textures"/> gets the textures of the layers in use, in order, to be bound
-    /// to units 0, 1, ... for the draw; <paramref name="cubes"/> the cube textures for <c>uCube0..7</c>, empty unless a
-    /// layer in use is a cube (then the material is drawn with a cube program, and every slot is filled).
+    /// to units 0, 1, ... for the draw; <paramref name="cubes"/> the cube textures for <c>uCube0..6</c>, empty unless a
+    /// layer in use is a cube (then the material is drawn with a cube program, and every slot is filled). A cube layer
+    /// in the eighth place in use has no sampler: it is left out, and the scene's <see cref="SceneSettings.Warning"/>
+    /// is raised with <see cref="CubeLayerLimitKey"/>. <paramref name="shadowAtlas"/> is the texture a piece gave for
+    /// <c>uShadowAtlas</c>, or null. The pieces that are on for the draw (<see cref="ShaderPiece.IsOn"/>, asked with
+    /// the draw's <see cref="DrawContext"/>: <paramref name="instanced"/> and the size of the target drawn into are
+    /// for them) choose the program with the engine's own features and send after the engine has.
     /// <paramref name="bones"/> (skinned) and <paramref name="morph"/> (morphed) were checked by the caller: at most
     /// <see cref="BoneCapacity"/> bones. Null, with nothing sent, when the program the draw needs failed to compile or
     /// link on this device: there is nothing to draw with. A skinned or morphed mesh whose program failed is drawn with
-    /// the plain program instead, unanimated. After the draw, <see cref="ForgetTextures"/> lets the textures go.
+    /// the unanimated program of the same features instead. After the draw, <see cref="ForgetTextures"/> lets the
+    /// textures go.
     /// </summary>
     public Shader? Prepare(Material material, in Matrix4x4 world, Camera camera, in Matrix4x4 projection, SceneSettings scene,
         MeshAnimation animation, ReadOnlySpan<Matrix4x4> bones, float morph, out ReadOnlySpan<Texture> textures,
-        out ReadOnlySpan<CubeTexture> cubes, bool opaque = false)
+        out ReadOnlySpan<CubeTexture> cubes, out Texture? shadowAtlas, bool opaque = false, bool instanced = false,
+        int targetWidth = 0, int targetHeight = 0)
     {
         bool cube = HasCubeLayer(material);
-        bool perPixel = scene.Lighting == LightingMode.PerPixel;
-        var program = ProgramFor(animation, perPixel, cube);
+        var context = new DrawContext
+        {
+            Material = material, Camera = camera, Scene = scene, World = world, Projection = projection,
+            Instanced = instanced, TargetWidth = targetWidth, TargetHeight = targetHeight,
+        };
+        var features = FeaturesFor(context, animation, cube);
+        var program = ProgramFor(features);
         if (program == null && animation != MeshAnimation.None)
         {
-            // The plain program reads the same first vertex stream and leaves the second alone.
+            // The unanimated program reads the same first vertex stream and leaves the second alone.
             animation = MeshAnimation.None;
-            program = ProgramFor(animation, perPixel, cube);
+            program = ProgramFor(features & ~(ShaderFeatures.Skinned | ShaderFeatures.Morphed));
         }
+        shadowAtlas = null;
         if (program == null)
         {
             textures = default;
@@ -223,7 +316,8 @@ internal sealed class ClassicShader
         count = Math.Max(0, count);
         program.SetLights(scene.Lights, count);
 
-        textures = program.SetLayers(material, _white, cube ? WhiteCube() : null, out cubes);
+        textures = program.SetLayers(material, _white, cube ? WhiteCube() : null, out cubes, out bool cubeLeftOut);
+        if (cubeLeftOut) scene.Warn(CubeLayerLimitKey, CubeLayerLimitText);
 
         // Alpha test (brush.cpp: only when layer 0's texture is masked; gxscene.cpp: reference 128 * alpha, or 0 with
         // vertex alpha, compared "greater" with the pixel's final alpha). -1 lets every pixel through.
@@ -238,6 +332,9 @@ internal sealed class ClassicShader
         program.Set("uFogColor", ref program.FogColor, new Vector3(fc.R / 255f, fc.G / 255f, fc.B / 255f));
         program.Set("uWireframe", ref program.Wireframe, scene.Wireframe ? 1f : 0f);
         program.Set("uOpaque", ref program.Opaque, opaque ? 1f : 0f);
+
+        foreach (var piece in program.Pieces) piece.Send?.Invoke(program.Uniforms, context);
+        shadowAtlas = program.Uniforms.ShadowAtlas;
         return program.Shader;
     }
 
@@ -334,11 +431,32 @@ internal sealed class ClassicShader
         #endif
         """;
 
-    private static string VertexSource(bool perPixel, MeshAnimation animation, int boneCapacity, bool cube) => ShaderPrelude.Vertex + $$"""
+    /// <summary>
+    /// The vertex shader of a feature set, with the text of <paramref name="pieces"/> (those of the set,
+    /// <see cref="PiecesOf"/>) at the hook points. Without pieces the text is byte for byte what it was before pieces
+    /// existed: every addition for them is a string that is then empty.
+    /// </summary>
+    internal static string VertexSource(ShaderFeatures features, int boneCapacity, ShaderPiece[] pieces)
+    {
+        bool perPixel = (features & ShaderFeatures.PerPixel) != 0, cube = (features & ShaderFeatures.Cube) != 0;
+        bool skinned = (features & ShaderFeatures.Skinned) != 0, morphed = (features & ShaderFeatures.Morphed) != 0;
+        string declarations = "", beforeTransform = "", atEnd = "", worldMatrix = "uWorld", normalMatrix = "uNormalMatrix";
+        if (pieces.Length > 0)
+        {
+            declarations = "\n// For the pieces (see ShaderPiece), then their own declarations and the hook point.\n" +
+                "out vec3 vWorldPosition;\nout vec3 vWorldNormal;\n" + Declarations(pieces, piece => piece.VertexDeclarations) +
+                "void hookVertexPosition(inout vec3 position, inout vec3 normal, inout mat4 worldMatrix, inout mat4 normalMatrix) {\n" +
+                Paste(pieces, piece => piece.VertexPosition) + "}";
+            beforeTransform = "\n    mat4 worldMatrix = uWorld, normalMatrix = uNormalMatrix;\n" +
+                "    hookVertexPosition(position, normal, worldMatrix, normalMatrix);";
+            (worldMatrix, normalMatrix) = ("worldMatrix", "normalMatrix");
+            atEnd = "\n    vWorldPosition = world.xyz;\n    vWorldNormal = n;";
+        }
+        return ShaderPrelude.Vertex + $$"""
         #define PER_PIXEL {{(perPixel ? 1 : 0)}}
         #define CUBE {{(cube ? 1 : 0)}}
-        #define SKINNED {{(animation == MeshAnimation.Skinned ? 1 : 0)}}
-        #define MORPHED {{(animation == MeshAnimation.Morphed ? 1 : 0)}}
+        #define SKINNED {{(skinned ? 1 : 0)}}
+        #define MORPHED {{(morphed ? 1 : 0)}}
         layout(location = 0) in vec3 aPosition;
         layout(location = 1) in vec3 aNormal;
         layout(location = 2) in vec4 aColor;
@@ -381,13 +499,13 @@ internal sealed class ClassicShader
         out vec3 vViewNormal;           // unit camera-space normal (or zero), for sphere maps
         out float vViewDepth;           // camera-space z, for fog
         out vec3 vBarycentric;
-        {{AnimationFormula}}
+        {{AnimationFormula}}{{declarations}}
 
         void main() {
             vec3 position = aPosition, normal = aNormal;
-            animate(position, normal);
-            vec4 world = uWorld * vec4(position, 1.0);
-            vec3 n = mat3(uNormalMatrix) * normal;
+            animate(position, normal);{{beforeTransform}}
+            vec4 world = {{worldMatrix}} * vec4(position, 1.0);
+            vec3 n = mat3({{normalMatrix}}) * normal;
             n = dot(n, n) > 0.0 ? normalize(n) : vec3(0.0);
             vec3 base = mix(uMaterialColor.rgb, aColor.rgb, uUseVertexColor);
             // Blitz3D (gxscene.cpp COLORVERTEX for FX 2 only, confirmed on Blitz3D 1.98): with vertex colour the alpha is
@@ -412,9 +530,104 @@ internal sealed class ClassicShader
             vViewNormal = dot(vn, vn) > 0.0 ? normalize(vn) : vec3(0.0);
             vViewDepth = (uView * world).z;
             vBarycentric = aBarycentric;
-            gl_Position = uViewProj * world;
+            gl_Position = uViewProj * world;{{atEnd}}
         }
         """;
+    }
+
+    /// <summary>The pieces' texts for a declarations hook, each under a comment naming its feature.</summary>
+    private static string Declarations(ShaderPiece[] pieces, Func<ShaderPiece, string> hook)
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (var piece in pieces)
+        {
+            string part = hook(piece);
+            if (part.Length > 0) text.Append("// ").Append(piece.Feature).Append('\n').Append(part).Append('\n');
+        }
+        return text.ToString();
+    }
+
+    /// <summary>The pieces' texts for a hook inside a function, in table order, each in braces of its own.</summary>
+    private static string Paste(ShaderPiece[] pieces, Func<ShaderPiece, string> hook)
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (var piece in pieces)
+        {
+            string part = hook(piece);
+            if (part.Length > 0) text.Append("    {   // ").Append(piece.Feature).Append('\n').Append(part).Append("\n    }\n");
+        }
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// <see cref="LightingFormula"/> for a fragment shader with pieces: the shininess read is
+    /// <c>classicShininess</c> (set in <c>main</c>: <c>uShininess</c> times the pieces' SpecularScale), and each light
+    /// that faces the point is scaled by <c>hookLightFactor</c> (the pieces' LightFactor, defined after their
+    /// declarations).
+    /// </summary>
+    private static readonly string HookedLightingFormula = HookLighting();
+
+    private static string HookLighting()
+    {
+        int declared = EndOfLine(LightingFormula, "uniform float uShininess;");
+        string uniforms = LightingFormula[..declared], function = LightingFormula[declared..].Replace("uShininess", "classicShininess");
+        int facing = EndOfLine(function, "if (nl <= 0.0) continue;");
+        return uniforms +
+            "float classicShininess;         // uShininess times the pieces' SpecularScale\n" +
+            "float hookLightFactor(int i, vec3 P, vec3 N, vec3 L);\n" +
+            function[..facing] + "        factor *= hookLightFactor(i, P, N, L);\n" + function[facing..];
+    }
+
+    /// <summary>The index just after the line of <paramref name="text"/> that holds <paramref name="anchor"/>.</summary>
+    private static int EndOfLine(string text, string anchor)
+    {
+        int at = text.IndexOf(anchor, StringComparison.Ordinal);
+        int end = at < 0 ? -1 : text.IndexOf('\n', at);
+        if (end < 0) throw new InvalidOperationException($"The lighting formula no longer has the line '{anchor}' the hook points are placed by.");
+        return end + 1;
+    }
+
+    /// <summary>What the fragment stage gives every piece, pasted before the pieces' own declarations.</summary>
+    private const string PieceHelpers = """
+        // For the pieces (see ShaderPiece), then their own declarations and the hook points.
+        #if !PER_PIXEL && !CUBE
+        uniform vec3 uCameraPos;
+        #endif
+        in vec3 vWorldPosition;
+        in vec3 vWorldNormal;
+        bool dropped = false;           // a piece sets it instead of discard: the pixel goes once the layers are done
+
+        // A coordinate put through a layer's scale, rotation, offset and row order, as layerCoord does with the mesh's.
+        vec2 layerTransform(vec2 source, vec4 m, vec4 o) {
+            vec2 uv = vec2(source.x * m.x + source.y * m.z, source.x * m.y + source.y * m.w) + o.xy;
+            if (o.z > 0.5) uv.y = 1.0 - uv.y;
+            return uv;
+        }
+
+        // Layer k's 2D texture at uv. The derivatives are taken before the choice, so every choice filters alike.
+        vec4 layerTexel(int k, vec2 uv) {
+            vec2 dx = dFdx(uv), dy = dFdy(uv);
+            if (k <= 0) return textureGrad(uTexture0, uv, dx, dy);
+            if (k == 1) return textureGrad(uTexture1, uv, dx, dy);
+            if (k == 2) return textureGrad(uTexture2, uv, dx, dy);
+            if (k == 3) return textureGrad(uTexture3, uv, dx, dy);
+            if (k == 4) return textureGrad(uTexture4, uv, dx, dy);
+            if (k == 5) return textureGrad(uTexture5, uv, dx, dy);
+            if (k == 6) return textureGrad(uTexture6, uv, dx, dy);
+            return textureGrad(uTexture7, uv, dx, dy);
+        }
+
+        """;
+
+    /// <summary>The fragment stage's hook points as functions, each holding the pieces' texts for it.</summary>
+    private static string FragmentHooks(ShaderPiece[] pieces) =>
+        "void hookFragmentStart() {\n" + Paste(pieces, piece => piece.FragmentStart) + "}\n" +
+        "vec2 hookLayerCoord(int k, vec2 uv) {\n" + Paste(pieces, piece => piece.LayerCoord) + "    return uv;\n}\n" +
+        "float hookLayerStrength(int k) {\n    float strength = 1.0;\n" + Paste(pieces, piece => piece.LayerStrength) + "    return strength;\n}\n" +
+        "void hookSurfaceNormal(inout vec3 N) {\n" + Paste(pieces, piece => piece.SurfaceNormal) + "}\n" +
+        "float hookSpecularScale() {\n    float scale = 1.0;\n" + Paste(pieces, piece => piece.SpecularScale) + "    return scale;\n}\n" +
+        "float hookLightFactor(int i, vec3 P, vec3 N, vec3 L) {\n    float factor = 1.0;\n" + Paste(pieces, piece => piece.LightFactor) +
+        "    return factor;\n}";
 
     /// <summary>
     /// Texture layers, alpha test, fog and wireframe, the fragment stage of both programs. From gxscene.cpp's texture
@@ -510,25 +723,51 @@ internal sealed class ClassicShader
         vec3 cubeDirection(float kind) { return kind < 2.5 ? cubeReflection : (kind < 3.5 ? cubeNormal : cubeView); }
         """;
 
-    private static string FragmentSource(bool perPixel, bool cube)   // the same for plain, skinned and morphed
+    /// <summary>
+    /// The fragment shader of a feature set (the same for plain, skinned and morphed), with the text of
+    /// <paramref name="pieces"/> (those of the set, <see cref="PiecesOf"/>) at the hook points. Without pieces the
+    /// text is byte for byte what it was before pieces existed: every addition for them is a string that is then empty.
+    /// </summary>
+    internal static string FragmentSource(ShaderFeatures features, ShaderPiece[] pieces)
     {
+        bool perPixel = (features & ShaderFeatures.PerPixel) != 0, cube = (features & ShaderFeatures.Cube) != 0;
+        bool hooked = pieces.Length > 0;
         var samplers = new System.Text.StringBuilder();
         var layers = new System.Text.StringBuilder();
         for (int k = 0; k < Material.MaxLayers; k++)
         {
+            // There are CubeTexture.MaxPerDraw cube samplers: the eighth layer in use is never a cube (Program.SetLayers).
+            bool cubeSampler = cube && k < CubeTexture.MaxPerDraw;
             samplers.Append($"uniform sampler2D uTexture{k};\n");
-            if (cube) samplers.Append($"uniform samplerCube uCube{k};\n");
+            if (cubeSampler) samplers.Append($"uniform samplerCube uCube{k};\n");
             // Layer k reads uTexture{k} or, when it is a cube (cube programs only), uCube{k}: samplers by constant index.
-            string texel = $"texture(uTexture{k}, layerCoord(uLayerInfo[{k}], uLayerMatrix[{k}], uLayerOffset[{k}]))";
-            if (cube) texel = $"uLayerInfo[{k}].w > 1.5 ? sampleCube(uCube{k}, cubeDirection(uLayerInfo[{k}].w)) : {texel}";
-            layers.Append($"    if (uLayerCount > {k}) current = applyLayer(current, {texel}, uLayerInfo[{k}]);\n");
+            string coord = $"layerCoord(uLayerInfo[{k}], uLayerMatrix[{k}], uLayerOffset[{k}])";
+            if (hooked) coord = $"hookLayerCoord({k}, {coord})";
+            string texel = $"texture(uTexture{k}, {coord})";
+            if (cubeSampler) texel = $"uLayerInfo[{k}].w > 1.5 ? sampleCube(uCube{k}, cubeDirection(uLayerInfo[{k}].w)) : {texel}";
+            string applied = $"applyLayer(current, {texel}, uLayerInfo[{k}])";
+            if (hooked) applied = $"mix(current, {applied}, hookLayerStrength({k}))";
+            layers.Append($"    if (uLayerCount > {k}) current = {applied};\n");
+        }
+        string lighting = LightingFormula, declarations = "", atStart = "", beforeLighting = "", afterCubeDirections = "";
+        if (hooked)
+        {
+            lighting = HookedLightingFormula;
+            declarations = "\n" + PieceHelpers + Declarations(pieces, piece => piece.FragmentDeclarations) + FragmentHooks(pieces);
+            atStart = "\n    hookFragmentStart();";
+            beforeLighting = "\n    vec3 givenNormal = n;\n    hookSurfaceNormal(n);\n" +
+                "    classicShininess = uShininess * hookSpecularScale();";
+            // A normal a piece changed is the one cube layers reflect in, too.
+            afterCubeDirections = "\n#if PER_PIXEL\n    if (n != givenNormal) {\n        cubeNormal = n;\n" +
+                "        cubeReflection = reflect(dot(cubeView, cubeView) > 0.0 ? normalize(cubeView) : vec3(0.0), n);\n    }\n#endif";
+            layers.Append("    if (dropped) discard;\n");
         }
         return ShaderPrelude.Fragment + $$"""
         #define PER_PIXEL {{(perPixel ? 1 : 0)}}
         #define CUBE {{(cube ? 1 : 0)}}
         uniform float uFlat;
         #if PER_PIXEL
-        {{LightingFormula}}
+        {{lighting}}
         in vec3 vPosition; flat in vec3 vPositionFlat;
         in vec3 vNormal; flat in vec3 vNormalFlat;
         in vec3 vBase; flat in vec3 vBaseFlat;
@@ -544,15 +783,15 @@ internal sealed class ClassicShader
         in vec3 vBarycentric;
         {{samplers}}
         {{TexturingFormula}}
-        {{(cube ? CubeFormula : "")}}
+        {{(cube ? CubeFormula : "")}}{{declarations}}
         out vec4 fragColor;
 
         void main() {
             bool flatShaded = uFlat > 0.5;
-            bool offEdge = awayFromTheEdges();   // derivatives before any discard
+            bool offEdge = awayFromTheEdges();   // derivatives before any discard{{atStart}}
         #if PER_PIXEL
             vec3 n = flatShaded ? vNormalFlat : vNormal;
-            n = dot(n, n) > 0.0 ? normalize(n) : vec3(0.0);
+            n = dot(n, n) > 0.0 ? normalize(n) : vec3(0.0);{{beforeLighting}}
             vec3 spec;
             vec3 lit = classicLight(flatShaded ? vPositionFlat : vPosition, n, flatShaded ? vBaseFlat : vBase, spec);
         #else
@@ -561,7 +800,7 @@ internal sealed class ClassicShader
         #endif
             vec4 current = vec4(lit, flatShaded ? vAlphaFlat : vAlpha);
         #if CUBE
-            cubeDirections();
+            cubeDirections();{{afterCubeDirections}}
         #endif
         {{layers}}
             if (offEdge || !(current.a > uAlphaRef)) discard;
@@ -572,9 +811,13 @@ internal sealed class ClassicShader
     }
 
     /// <summary>One compiled program and the uniform values it was last given (null: not sent yet).</summary>
-    private sealed class Program(Shader shader, int boneCapacity)
+    private sealed class Program(Shader shader, int boneCapacity, ShaderPiece[] pieces)
     {
         public readonly Shader Shader = shader;
+
+        /// <summary>The pieces the program was built with, and the setter their <see cref="ShaderPiece.Send"/> uses.</summary>
+        public readonly ShaderPiece[] Pieces = pieces;
+        public readonly ShaderUniforms Uniforms = new(shader);
         public Matrix4x4? World, NormalMatrix, View, ViewProj;
         public Vector3? CameraPos, Ambient, FogRange, FogColor;
         public Vector4? MaterialColor;
@@ -611,6 +854,7 @@ internal sealed class ClassicShader
         {
             Array.Clear(_textures);
             Array.Clear(_cubes);
+            Uniforms.ShadowAtlas = null;
         }
 
         public void Set(string name, ref Matrix4x4? cache, Matrix4x4 value)
@@ -647,11 +891,14 @@ internal sealed class ClassicShader
         /// commands store (bbblitz3d.cpp: scale 1 / Scale, angle -Rotation, position -Offset).
         /// A cube layer at place k of the packed order gets <paramref name="filler"/> as its texture and its cube as
         /// <paramref name="cubes"/>[k]; the other cube slots get <paramref name="cubeFiller"/>. Without a cube filler
-        /// (a program without cube samplers) <paramref name="cubes"/> is empty.
+        /// (a program without cube samplers) <paramref name="cubes"/> is empty. There are
+        /// <see cref="CubeTexture.MaxPerDraw"/> cube samplers, one fewer than layers: a cube layer that would take the
+        /// eighth place is left out (as if its blend were None) and <paramref name="cubeLeftOut"/> is true.
         /// </summary>
         public ReadOnlySpan<Texture> SetLayers(Material material, Texture filler, CubeTexture? cubeFiller,
-            out ReadOnlySpan<CubeTexture> cubes)
+            out ReadOnlySpan<CubeTexture> cubes, out bool cubeLeftOut)
         {
+            cubeLeftOut = false;
             if (cubeFiller != null) Array.Fill(_cubes, cubeFiller);
             Span<Vector4> info = stackalloc Vector4[Material.MaxLayers], matrix = stackalloc Vector4[Material.MaxLayers],
                 offset = stackalloc Vector4[Material.MaxLayers];
@@ -659,6 +906,11 @@ internal sealed class ClassicShader
             foreach (var layer in material.Layers)
             {
                 if (layer == null || layer.Blend == LayerBlend.None) continue;
+                if (layer.Cube != null && count >= CubeTexture.MaxPerDraw)
+                {
+                    cubeLeftOut = true;
+                    continue;
+                }
                 float r = -layer.RotationDegrees * (MathF.PI / 180), c = MathF.Cos(r), s = MathF.Sin(r);
                 float sx = 1 / layer.Scale.X, sy = 1 / layer.Scale.Y;
                 // A masked texture has alpha too (texture.cpp), so its layer multiplies by the texel's alpha.

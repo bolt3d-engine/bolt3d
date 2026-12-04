@@ -289,7 +289,8 @@ internal sealed class FakeGpuDevice : IGpuDevice
         for (int i = 0; i < call.TextureCount; i++) tex.Add(call.Textures[i].Id);
         Calls.Add($"Draw vb={call.VertexBuffer.Id} ib={call.IndexBuffer.Id} shader={call.Shader.Id} " +
                   $"tex=[{string.Join(",", tex)}] blend={call.State.Blend} indices={call.IndexStart}+{call.IndexCount}" +
-                  (call.InstanceCount > 0 ? $" instances={call.InstanceCount}" : ""));
+                  (call.InstanceCount > 0 ? $" instances={call.InstanceCount}" : "") +
+                  (call.ShadowTexture.IsValid ? $" shadow={call.ShadowTexture.Id}" : ""));
     }
 
     public void ReadPixels(int x, int y, int width, int height, Span<byte> rgba) =>

@@ -200,6 +200,28 @@ public sealed partial class World : IDisposable
     /// default.</summary>
     public int MaxLights { get; set; } = 32;
 
+    /// <summary>The world's clock, in seconds: what everything that moves by itself while being drawn goes by (a
+    /// swaying surface, a camera effect that changes with time). The world never reads the system's clock: the
+    /// program sets this before it renders, from whatever clock it runs by, and a paused program leaves it alone.
+    /// 0 until set.</summary>
+    public float Time { get; set; }
+
+    /// <summary>
+    /// Raised when the engine could not do all that the program asked and went on with what it could: the first
+    /// argument is a short key naming the kind of warning (for example <c>CubeLayerLimit</c>: a surface whose eighth
+    /// texture layer in use is a cube map, which is not drawn), the second a sentence for the user. Each key is raised
+    /// at most once per world, however often its cause recurs. Handlers must not throw and must not change the world.
+    /// </summary>
+    public event Action<string, string>? Warning;
+
+    readonly HashSet<string> _warned = new(StringComparer.Ordinal);
+
+    /// <summary>Raises <see cref="Warning"/> unless this key was raised before in this world.</summary>
+    internal void Warn(string key, string text)
+    {
+        if (_warned.Add(key)) Warning?.Invoke(key, text);
+    }
+
     // ------------------------------------------------------------------ update, capture, render
 
     readonly List<Entity> _enabled = [];

@@ -1,0 +1,551 @@
+using System.Numerics;
+using Bolt.Scene;
+using Bolt.Tests.Graphics;
+
+namespace Bolt.Tests.Mesh;
+
+/// <summary>Swaps the classic shader's piece table for a test and puts the built-in table back afterwards.</summary>
+internal sealed class PieceTable : IDisposable
+{
+    public PieceTable(params ShaderPiece[] pieces) => ClassicShader.Pieces = pieces;
+
+    public void Dispose() => ClassicShader.Pieces = ClassicShader.BuiltInPieces;
+}
+
+/// <summary>
+/// The classic shader's feature sets and hook points on the recording fake device: which programs a draw compiles,
+/// where a piece's text lands, what a piece is told and can send, and that a draw using no piece is what it was.
+/// </summary>
+[Collection("GraphicsDevice")]
+public class ShaderFeaturesTests
+{
+    /// <summary>A feature bit no engine piece uses.</summary>
+    private const ShaderFeatures Spare = (ShaderFeatures)(1 << 20);
+    private const ShaderFeatures Spare2 = (ShaderFeatures)(1 << 21);
+
+    private static Vertex3D V(float x) => new() { Position = new Vector3(x, 0, 2), Normal = new Vector3(0, 0, -1) };
+
+    private static readonly Vertex3D[] Three = [V(0), V(1), V(2)];
+    private static readonly uint[] Triangle = [0u, 1u, 2u];
+
+    /// <summary>A piece with a marker at every hook; on for materials with shininess 0.5.</summary>
+    private static ShaderPiece Marked(ShaderFeatures feature = Spare, Action<ShaderUniforms, DrawContext>? send = null, bool lighting = true) => new(
+        feature, c => c.Material.Shininess == 0.5f,
+        VertexDeclarations: "uniform float uTestVertex;   // marker vertex declarations",
+        VertexPosition: "position.x += uTestVertex;   // marker vertex position",
+        FragmentDeclarations: "uniform float uTestFragment;   // marker fragment declarations",
+        FragmentStart: "if (uTestFragment > 1.0) dropped = true;   // marker fragment start",
+        LayerCoord: "uv += vec2(uTestFragment);   // marker layer coord",
+        LayerStrength: "strength *= 0.5;   // marker layer strength",
+        SurfaceNormal: lighting ? "N = -N;   // marker surface normal" : "",
+        SpecularScale: lighting ? "scale *= 0.5;   // marker specular scale" : "",
+        LightFactor: lighting ? "factor *= 0.5;   // marker light factor" : "",
+        Send: send);
+
+    private static Material On() => new() { Shininess = 0.5f };
+
+    private static int ShadersCreated(FakeGpuDevice fake) => fake.Calls.Count(c => c == "CreateShader");
+
+    private static void Draw(TestFrame tf, Bolt.Mesh mesh, Material material, SceneSettings? scene = null, Camera? camera = null,
+        Matrix4x4? world = null, ReadOnlySpan<Matrix4x4> bones = default) =>
+        tf.Frame.DrawMesh(mesh, material, world ?? Matrix4x4.Identity, camera ?? new Camera(), scene ?? new SceneSettings(), bones: bones);
+
+    [Fact]
+    public void The_feature_bits_are_the_planned_ones()
+    {
+        Assert.Equal(0, (int)ShaderFeatures.None);
+        Assert.Equal(1, (int)ShaderFeatures.PerPixel);
+        Assert.Equal(2, (int)ShaderFeatures.Cube);
+        Assert.Equal(4, (int)ShaderFeatures.Skinned);
+        Assert.Equal(8, (int)ShaderFeatures.Morphed);
+        Assert.Equal(16, (int)ShaderFeatures.ClipPlane);
+        Assert.Equal(32, (int)ShaderFeatures.Surfaces);
+        Assert.Equal(64, (int)ShaderFeatures.Shadows);
+        Assert.Equal(128, (int)ShaderFeatures.Instanced);
+    }
+
+    [Fact]
+    public void A_scene_of_plain_skinned_morphed_and_cube_surfaces_compiles_exactly_the_programs_it_did_before()
+    {
+        var recorded = EngineShaderSources.Collect();   // pinned by hash in ShaderPreludeTests
+        using var pieces = new PieceTable(Marked());    // registered, and off for every draw here
+        using var scope = new DeviceScope(out var fake);
+        fake.UniformArrayLengths["uBones"] = 3 * Bolt.Mesh.MaxBones;
+        using var tf = new TestFrame(fake);
+        fake.Calls.Clear();
+        using var plain = Bolt.Mesh.Create(Three, Triangle);
+        using var skinned = Bolt.Mesh.CreateSkinned(Three, new BoneWeights[3], Triangle);
+        using var morphed = Bolt.Mesh.CreateMorphed(Three, new MorphTarget[3], Triangle);
+        using var cube = CubeTexture.Create(2);
+        var cubed = new Material();
+        cubed.Layers[0] = new TextureLayer { Cube = cube };
+
+        Draw(tf, plain, new Material());
+        Assert.Equal(2, ShadersCreated(fake));   // the two plain programs, made with the shader
+        Draw(tf, skinned, new Material(), bones: new Matrix4x4[1]);
+        Draw(tf, morphed, new Material());
+        Draw(tf, plain, cubed);
+        Draw(tf, plain, new Material());
+        Draw(tf, skinned, new Material(), bones: new Matrix4x4[1]);
+        Assert.Equal(5, ShadersCreated(fake));
+
+        string[] names = ["classic plain per-vertex", "classic skinned per-vertex", "classic morphed per-vertex", "classic plain per-vertex cube"];
+        for (int i = 0; i < names.Length; i++)
+        {
+            var (vertex, fragment) = fake.ShaderSources[fake.DrawCalls[i].Shader.Id];
+            Assert.Equal(recorded[names[i] + " vertex"], vertex);
+            Assert.Equal(recorded[names[i] + " fragment"], fragment);
+        }
+        Assert.Equal(fake.DrawCalls[0].Shader, fake.DrawCalls[4].Shader);
+        Assert.Equal(fake.DrawCalls[1].Shader, fake.DrawCalls[5].Shader);
+        Assert.All(fake.ShaderSources.Values, s => Assert.DoesNotContain("marker", s.Vertex + s.Fragment));
+    }
+
+    [Fact]
+    public void A_piece_that_is_on_is_pasted_at_every_hook_and_its_Send_runs_once_per_draw()
+    {
+        int sends = 0;
+        using var pieces = new PieceTable(Marked(send: (u, c) => { sends++; u.Set("uTestFragment", c.Material.Alpha); }));
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake);
+        using var mesh = Bolt.Mesh.Create(Three, Triangle);
+        var material = On();
+        Draw(tf, mesh, material);
+        Assert.Equal(1, sends);
+
+        var shader = fake.DrawCalls[^1].Shader;
+        var (vertex, fragment) = fake.ShaderSources[shader.Id];
+        foreach (string marker in new[] { "vertex declarations", "vertex position" }) Assert.Contains("// marker " + marker, vertex);
+        foreach (string marker in new[] { "fragment declarations", "fragment start", "layer coord", "layer strength", "surface normal",
+                     "specular scale", "light factor" })
+            Assert.Contains("// marker " + marker, fragment);
+        Assert.DoesNotContain("marker fragment", vertex);
+        Assert.DoesNotContain("marker vertex", fragment);
+
+        // Where the hooks run.
+        Assert.Contains("hookVertexPosition(position, normal, worldMatrix, normalMatrix);", vertex);
+        Assert.Contains("vec4 world = worldMatrix * vec4(position, 1.0);", vertex);
+        Assert.Contains("vec3 n = mat3(normalMatrix) * normal;", vertex);
+        Assert.Contains("out vec3 vWorldPosition;", vertex);
+        Assert.Contains("out vec3 vWorldNormal;", vertex);
+        Assert.Contains("in vec3 vWorldPosition;", fragment);
+        Assert.Contains("in vec3 vWorldNormal;", fragment);
+        Assert.Contains("hookFragmentStart();", fragment);
+        for (int k = 0; k < Material.MaxLayers; k++)
+        {
+            Assert.Contains($"hookLayerCoord({k}, layerCoord(uLayerInfo[{k}], uLayerMatrix[{k}], uLayerOffset[{k}]))", fragment);
+            Assert.Contains($"hookLayerStrength({k})", fragment);
+        }
+        Assert.Contains("hookSurfaceNormal(n);", fragment);
+        Assert.Contains("classicShininess = uShininess * hookSpecularScale();", fragment);
+        Assert.Contains("factor *= hookLightFactor(i, P, N, L);", fragment);
+        Assert.Contains("if (dropped) discard;", fragment);
+        int main = fragment.IndexOf("void main()", StringComparison.Ordinal);
+        Assert.True(fragment.IndexOf("hookFragmentStart();", main, StringComparison.Ordinal) <
+                    fragment.IndexOf("classicLight(", main, StringComparison.Ordinal), "FragmentStart runs before the lighting");
+
+        // What Send set reached the draw's program, and is sent again only when it changed.
+        Assert.Equal([1f], fake.Uniforms[(shader.Id, "uTestFragment")]);
+        fake.Calls.Clear();
+        Draw(tf, mesh, material);
+        Assert.Equal(2, sends);
+        Assert.DoesNotContain(fake.Calls, c => c.Contains("uTestFragment"));
+        Assert.DoesNotContain(fake.Calls, c => c == "CreateShader");   // the same feature set: the same program
+        Assert.Equal(shader, fake.DrawCalls[^1].Shader);
+        material.Alpha = 0.25f;
+        Draw(tf, mesh, material);
+        Assert.Equal([0.25f], fake.Uniforms[(shader.Id, "uTestFragment")]);
+    }
+
+    [Fact]
+    public void A_piece_that_is_off_for_a_draw_costs_it_nothing()
+    {
+        int sends = 0;
+        using var pieces = new PieceTable(Marked(send: (_, _) => sends++));
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake);
+        using var mesh = Bolt.Mesh.Create(Three, Triangle);
+        Draw(tf, mesh, On());
+        var with = fake.DrawCalls[^1].Shader;
+        Draw(tf, mesh, new Material());
+        Assert.Equal(1, sends);
+        Assert.NotEqual(with, fake.DrawCalls[^1].Shader);
+        var (vertex, fragment) = fake.ShaderSources[fake.DrawCalls[^1].Shader.Id];
+        Assert.DoesNotContain("marker", vertex + fragment);
+        Assert.DoesNotContain("hook", vertex + fragment);
+        Assert.DoesNotContain("vWorldPosition", vertex + fragment);
+    }
+
+    [Fact]
+    public void A_piece_is_told_the_material_camera_scene_world_matrix_and_target_of_the_draw()
+    {
+        DrawContext seen = default;
+        using var pieces = new PieceTable(new ShaderPiece(Spare, c => { seen = c; return false; }));
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake, 120, 80);
+        using var mesh = Bolt.Mesh.Create(Three, Triangle);
+        var material = new Material();
+        var camera = new Camera();
+        var scene = new SceneSettings { Time = 3 };
+        var world = Matrix4x4.CreateTranslation(1, 2, 3);
+        Draw(tf, mesh, material, scene, camera, world);
+        Assert.Same(material, seen.Material);
+        Assert.Same(camera, seen.Camera);
+        Assert.Same(scene, seen.Scene);
+        Assert.Equal(world, seen.World);
+        Assert.Equal(camera.GetProjection(120, 80), seen.Projection);
+        Assert.False(seen.Instanced);
+        Assert.Equal((120, 80), (seen.TargetWidth, seen.TargetHeight));
+    }
+
+    [Theory]
+    [InlineData(32, false, true)]         // Surfaces, the feature itself: such surfaces are lit per pixel
+    [InlineData(64, false, true)]         // Shadows
+    [InlineData(16, false, false)]        // ClipPlane, nothing about lighting: the scene's mode stays
+    [InlineData(128, false, false)]       // Instanced
+    [InlineData(1 << 20, true, true)]     // any piece with a lighting hook
+    [InlineData(1 << 20, false, false)]
+    public void Surfaces_shadows_and_pieces_with_a_lighting_hook_are_lit_per_pixel_whatever_the_scene_says(
+        int feature, bool lightingHooks, bool perPixel)
+    {
+        using var pieces = new PieceTable(Marked((ShaderFeatures)feature, lighting: lightingHooks));
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake);
+        using var mesh = Bolt.Mesh.Create(Three, Triangle);
+        Draw(tf, mesh, On(), new SceneSettings { Lighting = LightingMode.PerVertex });
+        var (vertex, fragment) = fake.ShaderSources[fake.DrawCalls[^1].Shader.Id];
+        Assert.Contains($"#define PER_PIXEL {(perPixel ? 1 : 0)}", vertex);
+        Assert.Contains($"#define PER_PIXEL {(perPixel ? 1 : 0)}", fragment);
+        Assert.Contains("in vec3 vWorldPosition;", fragment);   // also in the per-vertex-lit variant
+        Assert.Contains("uniform vec3 uCameraPos;", fragment);
+
+        Draw(tf, mesh, new Material(), new SceneSettings { Lighting = LightingMode.PerVertex });   // off: the scene's mode
+        Assert.Contains("#define PER_PIXEL 0", fake.ShaderSources[fake.DrawCalls[^1].Shader.Id].Vertex);
+    }
+
+    [Fact]
+    public void Two_pieces_are_pasted_in_table_order_each_in_a_block_of_its_own()
+    {
+        var first = new ShaderPiece(Spare, _ => true, FragmentStart: "float same = 1.0;   // first", VertexPosition: "float same = 1.0;   // first");
+        var second = new ShaderPiece(Spare2, _ => true, FragmentStart: "float same = 2.0;   // second", VertexPosition: "float same = 2.0;   // second");
+        using var pieces = new PieceTable(first, second);
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake);
+        using var mesh = Bolt.Mesh.Create(Three, Triangle);
+        Draw(tf, mesh, new Material());
+        var (vertex, fragment) = fake.ShaderSources[fake.DrawCalls[^1].Shader.Id];
+        foreach (string source in new[] { vertex, fragment })
+        {
+            int a = source.IndexOf("// first", StringComparison.Ordinal), b = source.IndexOf("// second", StringComparison.Ordinal);
+            Assert.True(a > 0 && b > a, "table order");
+            Assert.Contains("}", source[a..b]);   // the first block is closed before the second opens
+        }
+    }
+
+    [Fact]
+    public void Every_subset_of_the_four_engine_features_builds_with_every_old_combination()
+    {
+        ShaderPiece[] table =
+        [
+            new(ShaderFeatures.Instanced, _ => true, VertexPosition: "// instanced"),
+            new(ShaderFeatures.ClipPlane, _ => true, FragmentStart: "// clip"),
+            new(ShaderFeatures.Surfaces, _ => true, SurfaceNormal: "// surfaces"),
+            new(ShaderFeatures.Shadows, _ => true, LightFactor: "// shadows"),
+        ];
+        for (int old = 0; old < 16; old++)
+        {
+            var legacy = (ShaderFeatures)old;
+            if ((legacy & ShaderFeatures.Skinned) != 0 && (legacy & ShaderFeatures.Morphed) != 0) continue;
+            for (int subset = 0; subset < 16; subset++)
+            {
+                var features = ClassicShader.WithImplied(legacy | (ShaderFeatures)(subset << 4), table);
+                var on = ClassicShader.PiecesOf(features, table);
+                Assert.Equal(System.Numerics.BitOperations.PopCount((uint)subset), on.Length);
+                string vertex = ClassicShader.VertexSource(features, 128, on), fragment = ClassicShader.FragmentSource(features, on);
+                Assert.Equal((features & ShaderFeatures.Instanced) != 0, vertex.Contains("// instanced"));
+                Assert.Equal((features & ShaderFeatures.ClipPlane) != 0, fragment.Contains("// clip"));
+                Assert.Equal((features & ShaderFeatures.Surfaces) != 0, fragment.Contains("// surfaces"));
+                Assert.Equal((features & ShaderFeatures.Shadows) != 0, fragment.Contains("// shadows"));
+                if ((features & (ShaderFeatures.Surfaces | ShaderFeatures.Shadows)) != 0)
+                    Assert.Contains("#define PER_PIXEL 1", fragment);
+                Assert.Contains($"#define CUBE {((features & ShaderFeatures.Cube) != 0 ? 1 : 0)}", fragment);
+                Assert.Contains($"#define SKINNED {((features & ShaderFeatures.Skinned) != 0 ? 1 : 0)}", vertex);
+            }
+        }
+    }
+
+    [Fact]
+    public void A_feature_program_that_fails_is_tried_once_draws_nothing_and_leaves_the_plain_draw_working()
+    {
+        using var pieces = new PieceTable(Marked());
+        using var scope = new DeviceScope(out var fake);
+        var log = new List<string>();
+        Diagnostics.Enabled = true;
+        Diagnostics.Log = log.Add;
+        using var tf = new TestFrame(fake);
+        using var mesh = Bolt.Mesh.Create(Three, Triangle);
+        fake.ShaderFails = vertex => vertex.Contains("marker vertex position");
+
+        Draw(tf, mesh, On());   // no ShaderException out of the draw
+        int tried = ShadersCreated(fake);
+        Draw(tf, mesh, On());
+        Assert.Equal(tried, ShadersCreated(fake));
+        Assert.Empty(fake.DrawCalls);
+        Assert.Single(log);
+        Assert.Contains("failed to compile or link", log[0]);
+
+        Draw(tf, mesh, new Material());   // the programs that did link still draw
+        Assert.Single(fake.DrawCalls);
+    }
+
+    [Fact]
+    public void A_skinned_feature_program_that_fails_falls_back_to_the_unanimated_program_of_the_same_features()
+    {
+        using var pieces = new PieceTable(Marked());
+        using var scope = new DeviceScope(out var fake);
+        fake.UniformArrayLengths["uBones"] = 3 * Bolt.Mesh.MaxBones;
+        using var tf = new TestFrame(fake);
+        using var mesh = Bolt.Mesh.CreateSkinned(Three, new BoneWeights[3], Triangle);
+        fake.ShaderFails = vertex => vertex.Contains("#define SKINNED 1");
+        Draw(tf, mesh, On(), bones: new Matrix4x4[1]);
+        var call = Assert.Single(fake.DrawCalls);
+        var (vertex, _) = fake.ShaderSources[call.Shader.Id];
+        Assert.Contains("#define SKINNED 0", vertex);
+        Assert.Contains("marker vertex position", vertex);
+    }
+
+    private static Material WithCubes(CubeTexture cube, int count, Texture? first = null)
+    {
+        var m = new Material();
+        for (int k = 0; k < Material.MaxLayers; k++)
+            m.Layers[k] = k >= Material.MaxLayers - count ? new TextureLayer { Cube = cube } : new TextureLayer { Texture = first };
+        return m;
+    }
+
+    [Fact]
+    public void A_material_with_eight_cube_layers_draws_the_first_seven_and_warns_once()
+    {
+        Assert.Equal(7, CubeTexture.MaxPerDraw);
+        using var scope = new DeviceScope(out var fake);
+        fake.UniformArrayLengths["uLayerInfo"] = 8;
+        using var tf = new TestFrame(fake);
+        using var mesh = Bolt.Mesh.Create(Three, Triangle);
+        using var cube = CubeTexture.Create(2);
+        var scene = new SceneSettings();
+        var warnings = new List<(string Key, string Text)>();
+        scene.Warning += (key, text) => warnings.Add((key, text));
+
+        Draw(tf, mesh, WithCubes(cube, 8), scene);
+        Draw(tf, mesh, WithCubes(cube, 8), scene);
+        Assert.Equal(2, fake.DrawCalls.Count);
+        var call = fake.DrawCalls[^1];
+        Assert.Equal(7, call.CubeTextureCount);
+        for (int i = 0; i < 7; i++) Assert.Equal(cube.Handle, call.CubeTextures[i]);
+        Assert.Equal([7f], fake.Uniforms[(call.Shader.Id, "uLayerCount")]);
+        var warning = Assert.Single(warnings);
+        Assert.Equal("CubeLayerLimit", warning.Key);
+        Assert.Contains("7 cube", warning.Text);
+
+        var fragment = fake.ShaderSources[call.Shader.Id].Fragment;
+        Assert.Contains("uniform samplerCube uCube6;", fragment);
+        Assert.DoesNotContain("uCube7", fragment);
+    }
+
+    [Fact]
+    public void Seven_cube_layers_draw_without_a_warning_and_a_cube_in_the_eighth_place_in_use_is_left_out()
+    {
+        using var scope = new DeviceScope(out var fake);
+        fake.UniformArrayLengths["uLayerInfo"] = 8;
+        using var tf = new TestFrame(fake);
+        using var mesh = Bolt.Mesh.Create(Three, Triangle);
+        using var cube = CubeTexture.Create(2);
+        using var texture = Texture.Create(1, 1);
+        var scene = new SceneSettings();
+        int warnings = 0;
+        scene.Warning += (_, _) => warnings++;
+
+        var seven = WithCubes(cube, 7, texture);   // a 2D layer, then seven cubes: the cubes take places 1..7
+        seven.Layers[0] = null;                    // without the 2D layer they take places 0..6
+        Draw(tf, mesh, seven, scene);
+        Assert.Equal(0, warnings);
+        Assert.Equal([7f], fake.Uniforms[(fake.DrawCalls[^1].Shader.Id, "uLayerCount")]);
+
+        Draw(tf, mesh, WithCubes(cube, 1, texture), scene);   // seven 2D layers and a cube in the eighth place: no sampler for it
+        Assert.Equal(1, warnings);
+        Assert.Equal([7f], fake.Uniforms[(fake.DrawCalls[^1].Shader.Id, "uLayerCount")]);
+    }
+
+    [Fact]
+    public void A_scene_warning_is_raised_once_per_key()
+    {
+        var scene = new SceneSettings();
+        var seen = new List<string>();
+        scene.Warn("early", "nobody listens yet");   // not lost for good: raised again once someone listens
+        scene.Warning += (key, text) => seen.Add(key + ": " + text);
+        scene.Warn("a", "first");
+        scene.Warn("a", "again");
+        scene.Warn("b", "other");
+        scene.Warn("early", "now heard");
+        Assert.Equal(["a: first", "b: other", "early: now heard"], seen);
+    }
+
+    [Fact]
+    public void A_raw_draw_takes_at_most_seven_cube_textures()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake);
+        using var mesh = Bolt.Mesh.Create(Three, Triangle);
+        using var cube = CubeTexture.Create(2);
+        using var shader = Shader.Create("v", "f");
+        tf.Frame.Draw(mesh.Geometry, shader, new RenderState(), cubeTextures: Enumerable.Repeat(cube, 7).ToArray());
+        var e = Assert.Throws<ArgumentException>(() =>
+            tf.Frame.Draw(mesh.Geometry, shader, new RenderState(), cubeTextures: Enumerable.Repeat(cube, 8).ToArray()));
+        Assert.Contains("at most 7", e.Message);
+    }
+
+    [Fact]
+    public void A_piece_hands_the_shadow_atlas_to_the_draw_and_the_shader_lets_go_of_it_afterwards()
+    {
+        Texture? atlas = null;
+        using var pieces = new PieceTable(new ShaderPiece(Spare, c => c.Material.Shininess == 0.5f,
+            FragmentDeclarations: "uniform sampler2D uShadowAtlas;", Send: (u, _) => u.ShadowAtlas = atlas));
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake);
+        using var mesh = Bolt.Mesh.Create(Three, Triangle);
+        using var texture = Texture.Create(4, 4);
+        atlas = texture;
+        Draw(tf, mesh, On());
+        Assert.Equal(texture.Handle, fake.DrawCalls[^1].ShadowTexture);
+        Assert.EndsWith($" shadow={texture.Handle.Id}", fake.Calls.Last(c => c.StartsWith("Draw ")));
+
+        atlas = null;   // the piece sets none this time: none is bound, not the last one
+        Draw(tf, mesh, On());
+        Assert.False(fake.DrawCalls[^1].ShadowTexture.IsValid);
+        Draw(tf, mesh, new Material());
+        Assert.False(fake.DrawCalls[^1].ShadowTexture.IsValid);
+        Assert.DoesNotContain("shadow=", fake.Calls.Last(c => c.StartsWith("Draw ")));
+    }
+
+    [Fact]
+    public void The_cached_setter_sends_every_kind_and_only_what_changed()
+    {
+        using var scope = new DeviceScope(out var fake);
+        fake.UniformArrayLengths["uArray"] = 4;
+        fake.UniformArrayLengths["uMatrices"] = 2;
+        using var shader = Shader.Create("uniform vec4 uArray[4]; uniform mat4 uMatrices[2];", "f");
+        var uniforms = new ShaderUniforms(shader);
+        int id = shader.Handle.Id;
+        fake.Calls.Clear();
+        void SetAll(float x)
+        {
+            uniforms.Set("uFloat", x);
+            uniforms.Set("uInt", 3);
+            uniforms.Set("uVec2", new Vector2(x, 2));
+            uniforms.Set("uVec3", new Vector3(x, 2, 3));
+            uniforms.Set("uVec4", new Vector4(x, 2, 3, 4));
+            uniforms.Set("uMatrix", Matrix4x4.CreateTranslation(x, 2, 3));
+            uniforms.Set("uArray", [new Vector4(x), new Vector4(2)]);
+            uniforms.Set("uMatrices", [Matrix4x4.Identity, Matrix4x4.CreateScale(x)]);
+        }
+        SetAll(1);
+        Assert.Equal(8, fake.Calls.Count);
+        Assert.Equal([1f], fake.Uniforms[(id, "uFloat")]);
+        Assert.Equal([3f], fake.Uniforms[(id, "uInt")]);
+        Assert.Contains($"SetUniform {id} uInt Int1 [3]", fake.Calls);
+        Assert.Equal([1f, 2f], fake.Uniforms[(id, "uVec2")]);
+        Assert.Equal([1f, 2f, 3f], fake.Uniforms[(id, "uVec3")]);
+        Assert.Equal([1f, 2f, 3f, 4f], fake.Uniforms[(id, "uVec4")]);
+        Assert.Equal(Matrix4x4.CreateTranslation(1, 2, 3), fake.LastMatrix("uMatrix"));
+        Assert.Equal([1f, 1f, 1f, 1f, 2f, 2f, 2f, 2f], fake.Uniforms[(id, "uArray")]);
+        Assert.Equal(32, fake.Uniforms[(id, "uMatrices")].Length);
+        SetAll(1);
+        Assert.Equal(8, fake.Calls.Count);   // nothing changed: nothing sent
+        SetAll(5);
+        Assert.Equal(8 + 7, fake.Calls.Count);   // all but the int
+        uniforms.Set("uArray", [new Vector4(5)]);   // a shorter array that agrees with what was sent: nothing to send
+        Assert.Equal(15, fake.Calls.Count);
+        uniforms.Set("uArray", [new Vector4(5), new Vector4(2), new Vector4(9)]);   // a longer one: sent
+        Assert.Equal(16, fake.Calls.Count);
+    }
+
+    [Fact]
+    public void World_time_reaches_a_pieces_uniform_and_the_engines_warning_reaches_the_world_once()
+    {
+        using var pieces = new PieceTable(new ShaderPiece(Spare, _ => true, VertexDeclarations: "uniform float uTestTime;",
+            Send: (u, c) =>
+            {
+                u.Set("uTestTime", c.Scene.Time);
+                c.Warn("test", "a piece's warning");
+            }));
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake, 64, 64);
+        var w = new World();
+        var warnings = new List<string>();
+        w.Warning += (key, text) => warnings.Add(key + ": " + text);
+        w.SetDefaultViewport(0, 0, 64, 64);
+        w.CreateCamera();
+        var box = w.CreateCube();
+        box.SetPosition(0, 0, 5);
+        Assert.Equal(0f, w.Time);
+
+        w.Time = 2.5f;
+        w.Render(tf.Frame);
+        var shader = fake.DrawCalls[^1].Shader.Id;
+        Assert.Equal([2.5f], fake.Uniforms[(shader, "uTestTime")]);
+        w.Time = 4;
+        w.Render(tf.Frame);
+        Assert.Equal([4f], fake.Uniforms[(shader, "uTestTime")]);
+        Assert.Equal(["test: a piece's warning"], warnings);   // two renders, one warning
+        w.Dispose();
+    }
+
+    [Fact]
+    public void A_world_surface_with_eight_cube_layers_raises_the_worlds_warning_once()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake, 64, 64);
+        var w = new World();
+        var warnings = new List<string>();
+        w.Warning += (key, _) => warnings.Add(key);
+        w.SetDefaultViewport(0, 0, 64, 64);
+        w.CreateCamera();
+        var ball = w.CreateSphere();
+        ball.SetPosition(0, 0, 5);
+        var cube = w.Textures.Create(8, 8, TextureFlags.Color | TextureFlags.CubeMap);
+        for (int layer = 0; layer < 8; layer++) ball.SetTexture(cube, 0, layer);
+        w.Render(tf.Frame);
+        w.Render(tf.Frame);
+        Assert.Equal(7, fake.DrawCalls[^1].CubeTextureCount);
+        Assert.Equal(["CubeLayerLimit"], warnings);
+        w.Dispose();
+    }
+
+    [Fact]
+    public void The_placeholders_of_the_tracks_exist_with_their_defaults_and_do_nothing_yet()
+    {
+        Assert.Null(new Camera().ClipPlane);
+        Assert.Null(new SceneSettings().Shadows);
+        Assert.Equal(0f, new SceneSettings().Time);
+        Assert.True(new Material().ReceivesShadows);
+        Assert.Equal(Vector2.Zero, new Material().Sway);
+        Assert.Empty(ClassicShader.BuiltInPieces);
+        Assert.Same(ClassicShader.BuiltInPieces, ClassicShader.Pieces);
+
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake);
+        using var mesh = Bolt.Mesh.Create(Three, Triangle);
+        using var worlds = InstanceBuffer.Create(new VertexLayout(new VertexElement("aInstanceWorld", VertexFormat.Float4)) { FirstLocation = 8 });
+        Assert.Throws<NotSupportedException>(() =>
+            tf.Frame.DrawMeshInstanced(mesh, new Material(), worlds, new Camera(), new SceneSettings()));
+
+        // Set, they change nothing a draw sends.
+        fake.Calls.Clear();
+        Draw(tf, mesh, new Material());
+        var plain = fake.Calls.ToArray();
+        fake.Calls.Clear();
+        Draw(tf, mesh, new Material { ReceivesShadows = false, Sway = new Vector2(1, 2) },
+            new SceneSettings { Time = 9 }, new Camera { ClipPlane = new Vector4(0, 1, 0, 0) });
+        Assert.Equal(plain.Where(c => c.StartsWith("Draw ")), fake.Calls.Where(c => c.StartsWith("Draw ")));
+        Assert.DoesNotContain(fake.Calls, c => c == "CreateShader");
+    }
+}

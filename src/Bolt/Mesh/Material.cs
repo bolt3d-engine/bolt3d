@@ -58,6 +58,15 @@ public sealed class Material
 
     public MaterialEffects Effects { get; set; }
 
+    /// <summary>Whether the surface is darkened where a shadow-casting light is blocked (<see cref="SceneSettings.Shadows"/>);
+    /// true by default. A placeholder until Milestone 5's shadow track (task H3) draws shadows: it has no effect yet.</summary>
+    public bool ReceivesShadows { get; set; } = true;
+
+    /// <summary>Swaying in the wind, for plants: X is the amount (how far a vertex one unit above the mesh's origin
+    /// moves sideways), Y the speed; zero (the default) for none. A placeholder until Milestone 5's surface track
+    /// (task S4) moves the vertices: it has no effect yet.</summary>
+    public Vector2 Sway { get; set; }
+
     /// <summary>The 8 texture layers; an entry is null when the layer is unused. Layer 0 is applied first.</summary>
     public TextureLayer?[] Layers { get; } = new TextureLayer?[MaxLayers];
 

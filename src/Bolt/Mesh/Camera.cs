@@ -52,6 +52,13 @@ public sealed class Camera
     public bool Mirrored { get; set; }
 
     /// <summary>
+    /// A world-space plane (x, y, z the normal, w the offset) beyond which nothing is drawn: only pixels whose world
+    /// position p has <c>dot(p, normal) + w &gt;= 0</c> are kept. Null (the default) for no clipping. A placeholder
+    /// until Milestone 5's task F9 clips with it: it has no effect yet.
+    /// </summary>
+    public Vector4? ClipPlane { get; set; }
+
+    /// <summary>
     /// The projection for a viewport of the given size in OpenGL clip space (depth -1 at the near plane, +1 at the far
     /// plane) from left-handed view space. The frustum is <c>Near * 2 / Zoom</c> wide at the near plane and as high as
     /// the aspect ratio makes it; the orthographic projection has the same width and height. Returns the identity for

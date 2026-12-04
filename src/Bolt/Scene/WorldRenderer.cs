@@ -29,7 +29,11 @@ internal sealed partial class WorldRenderer
     RenderTarget? _antialiasTarget;
     bool _noMultisampling;   // the device gave a 1-sample target: render plainly until Release
 
-    public WorldRenderer(World world) => _world = world;
+    public WorldRenderer(World world)
+    {
+        _world = world;
+        _scene.Warning += world.Warn;   // what the mesh layer could not draw as asked becomes the world's warning
+    }
 
     /// <summary>The combined brush and the material reused for each draw (for tests).</summary>
     internal CombinedBrush Combined => _combined;
@@ -157,13 +161,14 @@ internal sealed partial class WorldRenderer
         }
     }
 
-    /// <summary>Ambient, lighting mode, wireframe and the first <see cref="World.MaxLights"/> lights of the list
-    /// (gxScene takes the first 8; the Blitz layer sets 8 in compatibility mode).</summary>
+    /// <summary>Ambient, lighting mode, wireframe, the world's time and the first <see cref="World.MaxLights"/>
+    /// lights of the list (gxScene takes the first 8; the Blitz layer sets 8 in compatibility mode).</summary>
     void PrepareScene(RenderList list)
     {
         _scene.AmbientRgb = TruncatedSteps(_world.AmbientRgb);
         _scene.Lighting = _world.Lighting;
         _scene.Wireframe = _world.Wireframe;
+        _scene.Time = _world.Time;
         var count = Math.Clamp(_world.MaxLights, 0, list.Lights.Count);
         _scene.MaxLights = count;
         _scene.Lights.Clear();

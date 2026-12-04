@@ -24,7 +24,8 @@ public static class World3DCommands
     /// targets the back buffer; the manual: rendering to other buffers is not supported). Pending 2D drawing is sent
     /// first and 2D drawn afterwards lands on top (2D never tests depth). Origin, viewport, colours, font and the current
     /// buffer are untouched; the display's CPU copy becomes stale, so a following ReadPixel reads the 3D picture, and the
-    /// display counts as changed for presenting.</summary>
+    /// display counts as changed for presenting. The world's clock (<see cref="World.Time"/>) is set from MilliSecs first:
+    /// what moves by itself in the picture moves by the program's time.</summary>
     [BlitzCommand] public static void RenderWorld(BlitzRuntime runtime, float tween = 1)
     {
         var state = S(runtime);
@@ -32,6 +33,7 @@ public static class World3DCommands
         var graphics = runtime.Graphics;
         graphics.FlushDrawing();             // pending 2D drawing into texture buffers must land before they are synced
         TextureBuffers.Of(runtime).Sync();   // drawing into texture buffers reaches the textures
+        world.Time = runtime.Host.MilliSecs / 1000f;
         world.Render(graphics.DrawInto(graphics.Back), tween);
         state.TrisRendered = world.TrianglesRendered;
         BlitzAudio.Of(runtime).Render(world);   // listener and emitted sounds follow their entities

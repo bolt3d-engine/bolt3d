@@ -290,7 +290,8 @@ internal sealed partial class GlDevice
         s.ActiveUnit = unit;
     }
 
-    /// <summary>Units 0..7 hold 2D textures (uTexture0..7), units 8..15 cube maps (uCube0..7); see the class remarks.</summary>
+    /// <summary>Units 0..7 hold 2D textures (uTexture0..7), units 8..14 cube maps (uCube0..6), unit 15 the shadow atlas
+    /// (uShadowAtlas, a 2D texture); see the class remarks.</summary>
     private void BindTexture(ContextState s, int unit, int id, TextureRecord record)
     {
         if (s.TextureIds[unit] == id) return;

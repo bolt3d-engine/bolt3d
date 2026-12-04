@@ -60,7 +60,8 @@ internal sealed class Blitz3DState : IDisposable
     PickResult closedPick = new(Vector3.Zero, Vector3.Zero, 1, null, null, 65535);
 
     /// <summary>blitz3d_open, after Graphics3D opened the display: a new world with the run's 3D options (at most 8
-    /// lights in compatibility mode, else 32; per-pixel lighting when asked for).</summary>
+    /// lights in compatibility mode, else 32; per-pixel lighting when asked for). The world's warnings go to the debug
+    /// log as the commands' own do (<see cref="WarnOnce"/>: debug mode, once per key per run).</summary>
     internal void Open()
     {
         Close();
@@ -75,6 +76,7 @@ internal sealed class Blitz3DState : IDisposable
             MaxLights = options.Compatibility3D ? 8 : 32,
             Lighting = options.PixelLighting ? LightingMode.PerPixel : LightingMode.PerVertex,
         };
+        world.Warning += WarnOnce;
     }
 
     /// <summary>blitz3d_close: clears the world (every entity, brush and texture), frees its GPU objects and forgets every

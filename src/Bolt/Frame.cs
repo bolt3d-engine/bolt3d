@@ -384,7 +384,7 @@ public sealed class Frame : IDisposable
     /// <summary>
     /// Flushes pending 2D drawing, then draws the geometry with the shader. The scissor in <paramref name="state"/> is used
     /// as is. <paramref name="textures"/> (at most 8) are read by <c>uniform sampler2D uTexture0..7</c>, in order;
-    /// <paramref name="cubeTextures"/> (at most <see cref="CubeTexture.MaxPerDraw"/>) by <c>uniform samplerCube uCube0..7</c>
+    /// <paramref name="cubeTextures"/> (at most <see cref="CubeTexture.MaxPerDraw"/>) by <c>uniform samplerCube uCube0..6</c>
     /// (look them up with <see cref="CubeTexture.GlslLookup"/>). The two kinds use separate texture units, so a shader may
     /// declare both. Samplers of other names all read unit 0 (uTexture0's): do not give a shader other cube samplers.
     /// Textures and cubes with mipmaps whose pixels changed have them remade first. A cube whose face is the current
@@ -392,7 +392,7 @@ public sealed class Frame : IDisposable
     /// </summary>
     public void Draw(Geometry geometry, Shader shader, in RenderState state, ReadOnlySpan<Texture> textures = default,
         int indexStart = 0, int indexCount = -1, ReadOnlySpan<CubeTexture> cubeTextures = default) =>
-        DrawGeometry(geometry, shader, state, null, textures, indexStart, indexCount, cubeTextures);
+        DrawGeometry(geometry, shader, state, null, textures, indexStart, indexCount, cubeTextures, null);
 
     /// <summary>
     /// Draws <c>instances.Count</c> copies of the geometry in one draw call: as
@@ -408,11 +408,12 @@ public sealed class Frame : IDisposable
         ReadOnlySpan<Texture> textures = default, int indexStart = 0, int indexCount = -1, ReadOnlySpan<CubeTexture> cubeTextures = default)
     {
         ArgumentNullException.ThrowIfNull(instances);
-        DrawGeometry(geometry, shader, state, instances, textures, indexStart, indexCount, cubeTextures);
+        DrawGeometry(geometry, shader, state, instances, textures, indexStart, indexCount, cubeTextures, null);
     }
 
+    /// <summary><paramref name="shadowAtlas"/>, when given, is bound for <c>uShadowAtlas</c> (a texture unit of its own).</summary>
     private void DrawGeometry(Geometry geometry, Shader shader, in RenderState state, InstanceBuffer? instances,
-        ReadOnlySpan<Texture> textures, int indexStart, int indexCount, ReadOnlySpan<CubeTexture> cubeTextures)
+        ReadOnlySpan<Texture> textures, int indexStart, int indexCount, ReadOnlySpan<CubeTexture> cubeTextures, Texture? shadowAtlas)
     {
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentNullException.ThrowIfNull(shader);
@@ -456,6 +457,7 @@ public sealed class Frame : IDisposable
         }
         for (int i = 0; i < textures.Length; i++) call.Textures[i] = textures[i].Handle;
         for (int i = 0; i < cubeTextures.Length; i++) call.CubeTextures[i] = cubeTextures[i].Handle;
+        if (shadowAtlas != null) call.ShadowTexture = shadowAtlas.Handle;   // throws for a disposed texture
         _batcher.Flush();
         foreach (var texture in textures) texture.PrepareForSampling();
         foreach (var cube in cubeTextures) cube.PrepareForSampling();
@@ -574,7 +576,8 @@ public sealed class Frame : IDisposable
     /// <see cref="MaterialEffects.TwoSided"/>. Lights beyond
     /// <c>min(scene.MaxLights, 32)</c> are ignored. The target needs depth for <paramref name="depth"/> to have effect.
     /// The material's texture layers in use are bound to texture units in order (a cube layer, <see cref="TextureLayer.Cube"/>,
-    /// to the cube unit of its place in that order); fog comes from the camera. With
+    /// to the cube unit of its place in that order; there are <see cref="CubeTexture.MaxPerDraw"/> cube units, so a cube
+    /// in the eighth place in use is left out and <see cref="SceneSettings.Warning"/> says so); fog comes from the camera. With
     /// <see cref="SceneSettings.Wireframe"/> only the edges of the drawn (front-facing, or all with TwoSided) triangles
     /// are drawn, about one pixel wide inside each triangle, in the colours the filled triangle would have.
     /// <paramref name="blend"/>, when given, is drawn with instead of <see cref="Material.EffectiveBlend"/>: for a caller
@@ -649,7 +652,8 @@ public sealed class Frame : IDisposable
         // opaque item covers whatever its vertex or material alpha. (Otherwise an unblended draw writes its alpha.)
         var classic = ClassicShader.ForCurrentDevice();
         var shader = classic.Prepare(material, world, camera, projection, scene, mesh.Animation,
-            bones, morph, out var textures, out var cubes, opaque: blendMode == BlendMode.None && camera.Mirrored);
+            bones, morph, out var textures, out var cubes, out var shadowAtlas,
+            opaque: blendMode == BlendMode.None && camera.Mirrored, targetWidth: Width, targetHeight: Height);
         if (shader == null) return;   // the program this draw needs does not compile on this device (reported once)
         var effects = material.Effects;
         var state = new RenderState(
@@ -664,13 +668,31 @@ public sealed class Frame : IDisposable
         if (previous != camera.Viewport) Viewport = camera.Viewport;
         try
         {
-            Draw(geometry, shader, state, textures, start, mesh.TriangleCount * 3, cubes);
+            DrawGeometry(geometry, shader, state, null, textures, start, mesh.TriangleCount * 3, cubes, shadowAtlas);
         }
         finally
         {
             classic.ForgetTextures();   // the shader's hold on them was only for this draw
             if (previous != camera.Viewport) Viewport = previous;
         }
+    }
+
+    /// <summary>
+    /// Draws <c>worlds.Count</c> copies of a mesh in one draw call, as <see cref="DrawMesh"/> draws one: each copy with
+    /// the world matrix of its element of <paramref name="worlds"/> (a per-instance <c>mat4</c> at attribute locations
+    /// 8 to 11), all with the same material. A placeholder until Milestone 5's instancing track (task P4) draws with
+    /// it: until then it throws.
+    /// </summary>
+    /// <exception cref="NotSupportedException">Always, until instanced meshes are implemented.</exception>
+    public void DrawMeshInstanced(Mesh mesh, Material material, InstanceBuffer worlds, Camera camera, SceneSettings scene,
+        DepthMode depth = DepthMode.TestAndWrite, MaterialBlend? blend = null)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(material);
+        ArgumentNullException.ThrowIfNull(worlds);
+        ArgumentNullException.ThrowIfNull(camera);
+        ArgumentNullException.ThrowIfNull(scene);
+        throw new NotSupportedException("Frame.DrawMeshInstanced is not implemented yet. Draw each copy with Frame.DrawMesh.");
     }
 
     private void CheckAnimation(Mesh mesh, ReadOnlySpan<Matrix4x4> bones, float morph)

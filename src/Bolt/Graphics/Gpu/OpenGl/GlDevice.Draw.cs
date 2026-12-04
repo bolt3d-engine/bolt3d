@@ -328,6 +328,7 @@ internal sealed partial class GlDevice
             var handle = call.CubeTextures[i];
             BindTexture(s, CubeUnitBase + i, handle.Id, GetTexture(handle));
         }
+        if (call.ShadowTexture.IsValid) BindTexture(s, ShadowUnit, call.ShadowTexture.Id, GetTexture(call.ShadowTexture));
         ApplyState(s, call.State);
         BindVertexArray(s, call);
         var indices = (void*)((nint)call.IndexStart * sizeof(uint));

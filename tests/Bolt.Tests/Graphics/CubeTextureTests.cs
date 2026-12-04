@@ -106,12 +106,12 @@ public class CubeTextureTests : IDisposable
     }
 
     [Fact]
-    public void A_draw_takes_at_most_8_cube_textures_none_null_none_disposed()
+    public void A_draw_takes_at_most_7_cube_textures_none_null_none_disposed()
     {
         using var g = Geometry.Create<Vector2>(new VertexLayout(new VertexElement("aPosition", VertexFormat.Float2)), new Vector2[3], [0u, 1u, 2u]);
         using var shader = Shader.Create("v", "f");
         using var c = CubeTexture.Create(2);
-        Assert.Contains("8", Assert.Throws<ArgumentException>(() => f.Draw(g, shader, new RenderState(), cubeTextures: Enumerable.Repeat(c, 9).ToArray())).Message);
+        Assert.Contains("7", Assert.Throws<ArgumentException>(() => f.Draw(g, shader, new RenderState(), cubeTextures: Enumerable.Repeat(c, 8).ToArray())).Message);
         Assert.Throws<ArgumentNullException>(() => f.Draw(g, shader, new RenderState(), cubeTextures: [c, null!]));
         var gone = CubeTexture.Create(2);
         gone.Dispose();
