@@ -2,8 +2,8 @@ namespace Bolt.Scene;
 
 /// <summary>
 /// What a model and its instances (<see cref="Entity.CopyInstance"/>) share besides the mesh: one entity brush
-/// (colour, alpha, shininess, blend, effects and textures), so that setting any of these through one member sets it
-/// for all. The group lives as long as any member does: the brush, and with it its hold on its textures, is released
+/// (colour, alpha, shininess, blend, effects and textures) and the shadow settings (<see cref="Entity.CastsShadows"/>,
+/// <see cref="Entity.ReceivesShadows"/>), so that setting any of these through one member sets it for all. The group lives as long as any member does: the brush, and with it its hold on its textures, is released
 /// when the last member is freed, whichever that is.
 /// </summary>
 /// <remarks>The renderer draws the opaque members a camera sees together, one draw call per surface
@@ -19,13 +19,17 @@ internal sealed class InstanceGroup
     readonly World _world;
 
     /// <summary>A group of one: <paramref name="brush"/> is the first member's own entity brush, which the group
-    /// takes over.</summary>
-    public InstanceGroup(World world, Brush brush)
+    /// takes over, and <paramref name="shadows"/> its shadow settings, which the members share from now on.</summary>
+    public InstanceGroup(World world, Brush brush, Entity.ShadowSettings shadows)
     {
         _world = world;
         Brush = brush;
+        Shadows = shadows;
         world.InstanceGroupCount++;
     }
+
+    /// <summary>The members' shadow settings (<see cref="Entity.CastsShadows"/>, <see cref="Entity.ReceivesShadows"/>).</summary>
+    public Entity.ShadowSettings Shadows { get; }
 
     /// <summary>The members' entity brush. <see cref="Model.Paint"/> through any member replaces it.</summary>
     public Brush Brush { get; set; }

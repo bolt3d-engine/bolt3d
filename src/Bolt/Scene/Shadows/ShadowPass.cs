@@ -382,7 +382,9 @@ internal sealed class ShadowPass
         }
     }
 
-    /// <summary>Clears the tile and draws into it every caster whose box may reach its volume.</summary>
+    /// <summary>Clears the tile and draws into it every caster whose box may reach its volume. The members of one
+    /// instance group (<see cref="Entity.CopyInstance"/>) that reach it are drawn together, one instanced draw per
+    /// surface (<see cref="InstanceBatcher"/>, as the camera pass does).</summary>
     void DrawTile(IReadOnlyList<CasterItem> casters, in Matrix4x4 worldToClip, Rect rect)
     {
         var frame = _frame!;
@@ -397,15 +399,34 @@ internal sealed class ShadowPass
         TilesDrawn++;
         _tileCamera.CustomProjection = worldToClip;
         _tileCamera.Viewport = rect;
+        _tileItems.Clear();
         for (var i = 0; i < casters.Count; i++)
+            if (MayReach(casters[i], worldToClip, ignoreNear: false)) _tileItems.Add(casters[i].Item);
+        var together = _world.InstanceGroupCount > 0 && _instances.Begin(_tileItems);
+        try
         {
-            var c = casters[i];
-            if (!MayReach(c, worldToClip, ignoreNear: false)) continue;
-            _renderer.DrawItem(frame, c.Item, _tileCamera, _depthScene, colorWrite: false, CasterOffset,
-                twoSided: c.Item.Entity is Sprite);
-            CasterDraws++;
+            for (var i = 0; i < _tileItems.Count; i++)
+            {
+                var copies = together ? _instances.CopiesAt(i) : 1;
+                if (copies == 0) continue;   // drawn with the first item of its batch
+                var item = _tileItems[i];
+                if (copies > 1)
+                    _renderer.DrawCasterCopies(frame, item, _instances.Upload(i), _tileCamera, _depthScene, CasterOffset);
+                else
+                    _renderer.DrawItem(frame, item, _tileCamera, _depthScene, colorWrite: false, CasterOffset,
+                        twoSided: item.Entity is Sprite);
+                CasterDraws++;
+            }
+        }
+        finally
+        {
+            _instances.End();
+            _tileItems.Clear();   // holds no entity between passes
         }
     }
+
+    readonly List<DrawItem> _tileItems = [];                 // the casters that reach the tile being drawn
+    readonly InstanceBatcher _instances = new();             // the caster pass's own: the camera pass's is in use later
 
     /// <summary>False when the caster's box lies wholly outside one side of the clip volume of
     /// <paramref name="worldToClip"/> (the near side left out with <paramref name="ignoreNear"/>: for a directional
@@ -437,6 +458,7 @@ internal sealed class ShadowPass
     /// <summary>Frees the atlas (made again by the next pass that needs it) and forgets every place in it.</summary>
     public void Release()
     {
+        _instances.Release();
         _atlasTarget?.Dispose();
         _atlasTarget = null;
         _atlas = null;

@@ -370,6 +370,17 @@ internal sealed partial class WorldRenderer
         return triangles;
     }
 
+    /// <summary>The members of one instance group that reach a shadow map, drawn depth only with one
+    /// <see cref="Frame.DrawMeshInstanced"/> of <paramref name="item"/>'s surface at each of
+    /// <paramref name="worlds"/> (<see cref="Shadows.ShadowPass"/>); as <see cref="DrawItem"/> otherwise.</summary>
+    internal void DrawCasterCopies(Frame frame, in DrawItem item, InstanceBuffer worlds, Camera camera, SceneSettings scene,
+        PolygonOffset offset)
+    {
+        item.Source.Combine(item, _combined);
+        PrepareMaterial();
+        var mesh = item.Source.GetMesh(item, out _);
+        frame.DrawMeshInstanced(mesh, _material, worlds, camera, scene, item.Depth, _combined.Blend, colorWrite: false, offset);
+    }
 
     bool PrepareCamera(CameraPass pass)
     {
