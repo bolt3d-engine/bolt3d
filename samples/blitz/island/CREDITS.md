@@ -1,9 +1,9 @@
 # Credits: the island demo's media
 
 Everything in `media/` comes from [OpenGameArt.org](https://opengameart.org/) under CC0 or CC-BY, or was made for
-Bolt (the rocks, the torch, the gold coin texture). It was converted by `tools/BlenderExport/convert.ps1`: models
-to `.b3d` in metres standing on y = 0, textures scaled to 1024 pixels or less (JPG, or PNG where there is alpha),
-sounds to OGG.
+Bolt (the rocks, the torch, the gold coin texture; the terrain and a few textures, see "Made for Bolt" below).
+The downloads were converted by `tools/BlenderExport/convert.ps1`: models to `.b3d` in metres standing on y = 0,
+textures scaled to 1024 pixels or less (JPG, or PNG where there is alpha), sounds to OGG.
 
 ## Attribution (CC-BY)
 
@@ -35,6 +35,14 @@ What was changed is in the tables below.
 
 Made for Bolt (no outside source): `models/rock_1.b3d` to `rock_5.b3d` (noise-displaced, decimated ico-spheres,
 560 triangles each) and `models/torch.b3d` (a wooden torch from two turned shapes, with the dry log texture).
+
+Made for Bolt as well: drawn by `tools/IslandMedia/make_island_media.py` (numbers and noise only, no outside
+source): `terrain/height.png` (the island's heights, 193 x 193, red the high byte and green the low byte of a
+16-bit height) and `terrain/layers.png` (red where grass grows, green where rock shows, blue where plants may
+stand); `textures/grass.png` and `grass_n.png`; `textures/wet_spec.png` (the specular map of the wet stones and
+cave walls); `textures/emblem.png` and `emblem_n.png` (the Bolt emblem on the great coin, and its normal map);
+`textures/seaweed.png`; `textures/glow.png` (flames and falling drops). The rum bottle, the seaweed's panes, the
+emblem's coin, the cave, the ground, the brook and the sea are built by the program itself (`world.bb`).
 
 ## Textures
 

@@ -1,0 +1,1161 @@
+; The island: everything that stands, grows and flows on it. Included by island.bb, which opens Graphics3D first.
+;
+;   MakeIsland still     builds the world (still: plants and wobbling things stand still, for pictures that
+;                        must not depend on the clock)
+;   UpdateIsland cam,t#  once a frame before RenderWorld: t is the island's time in seconds. Moves water, flames,
+;                        drops and bubbles, sets light, fog and sky for where the camera is (in the cave, under
+;                        water, outside), chooses which lights cast shadows, and renders the sea's reflection.
+;
+; Units are metres, y up, the sea at y = 0. The ground comes from media/terrain/height.png and layers.png, drawn
+; with the other generated textures by tools/IslandMedia/make_island_media.py. The cave's axis (CavePath) and the
+; brook's course (BrookPath) are the same numbers as in that script: change both together.
+;
+; Shadows: at most 12 shadow maps can be drawn at once, the sun takes 3 and a point light 6. So UpdateIsland lets
+; the sun and the nearest torch cast while the sun can be seen (outside and near the cave's mouth), and the two
+; nearest torches deep in the cave, where the sun is switched off.
+
+Const GRID=193              ; heightmap pixels a side
+Const CELL#=1.5             ; metres between them: the ground spans -144..144
+Const CAVE_FLOOR#=14.0      ; the cave's flat floor
+Const CAVE_SEG=28           ; faces around the cave's wall
+Const POOL_R#=4.5           ; the cave pool
+Const TORCHES=3
+Const DROPS=8
+Const BUBBLES=27
+Const BROOK_MAX=140
+Const DEEP_R=38, DEEP_G=92, DEEP_B=104   ; the sea bed's colour where the water is deep
+Const HAZE_R=198, HAZE_G=210, HAZE_B=224   ; the haze towards the horizon
+Const SUN_PITCH#=26         ; how high the sun stands
+Const SUN_YAW#=-35          ; it shines from the south-west
+Const SKY_TURN#=77          ; turns the sky so that its bright side is where the sun stands
+
+Dim ground#(192,192)        ; heights, (column from the west, row from the north)
+Dim layer#(2,192,192)       ; 0 grass, 1 rock, 2 how likely a plant stands here
+Dim vertexOf(192,192)       ; while a ground layer is built: the vertex made for a grid point, or -1
+
+Dim caveControl#(8,3)       ; x, z, half width, half height
+Dim caveX#(64) : Dim caveZ#(64) : Dim caveW#(64) : Dim caveH#(64) : Dim caveRun#(64)
+Dim brookControl#(9,1)
+Dim brookX#(BROOK_MAX) : Dim brookY#(BROOK_MAX) : Dim brookZ#(BROOK_MAX)
+Global brookCount           ; points of the brook, from the cave pool to the sea
+Global brookOutside         ; the first of them outside the cave
+
+Dim torchLight(TORCHES-1) : Dim torchFlame(TORCHES-1,1) : Dim torchCasts(TORCHES-1)
+Dim torchX#(TORCHES-1) : Dim torchY#(TORCHES-1) : Dim torchZ#(TORCHES-1)
+Dim drop(DROPS-1) : Dim dropX#(DROPS-1) : Dim dropZ#(DROPS-1)
+Dim bubble(BUBBLES-1)
+
+Global wallX#, wallY#, wallZ#           ; what CaveWall found
+Global poolX#=-10.0, poolZ#=23.0
+Global goldX#=-16.3, goldZ#=23.3
+Global barrelX#=-3.2, barrelZ#=20.6
+Global bottleY#                          ; the height the bottle stands at
+Global boatX#, boatZ#, diveX#, diveZ#    ; the wreck in the shallows and the dive spot
+Global islandStill                       ; plants and wobbles stand still
+Global islandUnder                       ; set by UpdateIsland: the camera is under the sea
+Global islandCave#                       ; set by UpdateIsland: 0 outside .. 1 deep in the cave
+
+Global sun, sunShown=True, sunCasts=False
+Global goldLight
+Global sky, sea, seaUnder, seaClip, reflectionCamera, reflectionTexture
+Global seaRipplesA, seaRipplesB, seaBumps, causticsA, causticsB, causticsOn
+Global brookRipplesA, brookRipplesB, brookBumps, poolRipples, poolBumps
+Global glowTexture, bubbleFrames
+Global brookWater, poolWater
+
+.CavePath
+Data 15.95,-12.8,2.4,2.6
+Data 14.0,-4.0,2.4,2.6
+Data 12.0,5.0,2.2,2.4
+Data 10.0,14.0,2.6,2.8
+Data 4.0,19.5,5.5,4.2
+Data -4.0,22.5,8.5,6.0
+Data -12.0,23.5,9.0,6.5
+Data -19.0,23.0,6.0,4.5
+Data -24.0,22.5,0.6,0.6
+
+.BrookPath
+Data 15.95,-12.8, 18.5,-22.0, 21.0,-32.0, 25.0,-43.0, 25.0,-55.0, 30.0,-66.0
+Data 34.0,-77.0, 36.5,-87.0, 38.0,-97.0, 39.0,-106.0
+
+; file, normal map, how many, smallest and largest scale, sway, 1 = grows near the brook, 1 = casts shadows
+.Plants
+Data "palm_v3_straight","palm_v3_n.jpg",46,0.85,1.25,0.012,0,1
+Data "palm_v3_bend","palm_v3_n.jpg",40,0.85,1.3,0.012,0,1
+Data "palm_v3_dual","palm_v3_n.jpg",30,0.8,1.15,0.012,0,1
+Data "palm_v3_dual_bend","palm_v3_n.jpg",26,0.9,1.3,0.012,0,1
+Data "palm_v3_trio","palm_v3_n.jpg",22,0.8,1.1,0.012,0,1
+Data "palm_v2","palm_v2_n.jpg",56,0.7,1.2,0.012,0,1
+Data "tropical_plant","tropical_plant_n.jpg",70,0.8,1.5,0.03,1,1
+Data "shrub_1","shrub_1_n.jpg",60,0.8,1.5,0.03,0,1
+Data "shrub_2","shrub_2_n.jpg",60,0.9,1.8,0.03,1,0
+Data "shrub_3","shrub_3_n.jpg",50,0.7,1.2,0.03,0,1
+Data "shrub_4","shrub_4_n.jpg",60,0.8,1.5,0.03,1,0
+Data "shrub_5","shrub_5_n.jpg",60,0.9,1.6,0.03,1,0
+Data "thistle","thistle_n.jpg",70,0.7,1.3,0.05,1,0
+Data "weed_2","weed_2_n.jpg",150,0.9,1.8,0.08,1,0
+Data "weed_3","weed_3_n.jpg",150,0.8,1.5,0.08,1,0
+Data "weed_4","weed_4_n.jpg",150,1.0,2.0,0.08,1,0
+Data ""
+
+; ---------------------------------------------------------------- small helpers
+
+Function Tex(file$,flags=9)
+	Local t=LoadTexture("media/textures/"+file,flags)
+	If t=0 Then RuntimeError "Missing texture media/textures/"+file
+	Return t
+End Function
+
+; a texture with a role: 1 normal map, 2 specular map, 3 distortion
+Function RoleTex(file$,role)
+	Local t=Tex(file)
+	TextureRole t,role
+	Return t
+End Function
+
+Function Model(file$)
+	Local m=LoadMesh("media/models/"+file+".b3d")
+	If m=0 Then RuntimeError "Missing model media/models/"+file+".b3d"
+	Return m
+End Function
+
+; The glints of the sun and the torches on water. Water that shows the picture behind it is drawn unlit (lighting
+; it would darken that picture a second time), so its glints are a twin of the surface: black, shiny, rippled by a
+; normal map, and added to the picture.
+Function Glints(water,bumps)
+	Local twin=CopyEntity(water)
+	Local b=CreateBrush(0,0,0)
+	BrushTexture b,bumps,0,0
+	BrushShininess b,1
+	BrushBlend b,3
+	BrushFX b,8
+	PaintEntity twin,b
+	FreeBrush b
+	EntityCastShadows twin,0
+	Return twin
+End Function
+
+; Catmull-Rom between p1 and p2 (the formula of the media script)
+Function Spline#(p0#,p1#,p2#,p3#,t#)
+	Return 0.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t*t+(-p0+3*p1-3*p2+p3)*t*t*t)
+End Function
+
+Function Limit#(v#,low#,high#)
+	If v<low Then Return low
+	If v>high Then Return high
+	Return v
+End Function
+
+Function Mix#(a#,b#,t#)
+	Return a+(b-a)*t
+End Function
+
+; ---------------------------------------------------------------- the ground's numbers
+
+Function ReadGround()
+	Local image=LoadImage("media/terrain/height.png")
+	If image=0 Then RuntimeError "Missing media/terrain/height.png"
+	Local buffer=ImageBuffer(image)
+	Local row,col,p
+	LockBuffer buffer
+	For row=0 To GRID-1
+		For col=0 To GRID-1
+			p=ReadPixelFast(col,row,buffer)
+			ground(col,row)=(((p Shr 16) And 255)*256+((p Shr 8) And 255))/65535.0*64.0-16.0
+		Next
+	Next
+	UnlockBuffer buffer
+	FreeImage image
+
+	image=LoadImage("media/terrain/layers.png")
+	If image=0 Then RuntimeError "Missing media/terrain/layers.png"
+	buffer=ImageBuffer(image)
+	LockBuffer buffer
+	For row=0 To GRID-1
+		For col=0 To GRID-1
+			p=ReadPixelFast(col,row,buffer)
+			layer(0,col,row)=((p Shr 16) And 255)/255.0
+			layer(1,col,row)=((p Shr 8) And 255)/255.0
+			layer(2,col,row)=(p And 255)/255.0
+		Next
+	Next
+	UnlockBuffer buffer
+	FreeImage image
+End Function
+
+; the ground's height at a place
+Function GroundY#(x#,z#)
+	Local c#=Limit(x/CELL+96,0,191.999), r#=Limit(96-z/CELL,0,191.999)
+	Local ci=Floor(c), ri=Floor(r)
+	Local fc#=c-ci, fr#=r-ri
+	Return Mix(Mix(ground(ci,ri),ground(ci+1,ri),fc),Mix(ground(ci,ri+1),ground(ci+1,ri+1),fc),fr)
+End Function
+
+Function LayerAt#(which,x#,z#)
+	Local ci=Limit(x/CELL+96.5,0,192), ri=Limit(96.5-z/CELL,0,192)
+	Return layer(which,ci,ri)
+End Function
+
+; walks from (x,z) in steps of (dx,dz) until the ground is no higher than y; the place is left in wallX, wallZ
+Function FindGround(x#,z#,dx#,dz#,y#)
+	Local i
+	For i=1 To 400
+		If GroundY(x,z)<=y Then Exit
+		x=x+dx : z=z+dz
+	Next
+	wallX=x : wallZ=z
+End Function
+
+Function ReadPaths()
+	Local i,k,s,a,d
+	Restore CavePath
+	For i=0 To 8
+		For k=0 To 3 : Read caveControl(i,k) : Next
+	Next
+	For i=0 To 7
+		a=i-1 : If a<0 Then a=0
+		d=i+2 : If d>8 Then d=8
+		For s=0 To 7
+			k=i*8+s
+			caveX(k)=Spline(caveControl(a,0),caveControl(i,0),caveControl(i+1,0),caveControl(d,0),s/8.0)
+			caveZ(k)=Spline(caveControl(a,1),caveControl(i,1),caveControl(i+1,1),caveControl(d,1),s/8.0)
+			caveW(k)=Spline(caveControl(a,2),caveControl(i,2),caveControl(i+1,2),caveControl(d,2),s/8.0)
+			caveH(k)=Spline(caveControl(a,3),caveControl(i,3),caveControl(i+1,3),caveControl(d,3),s/8.0)
+		Next
+	Next
+	caveX(64)=caveControl(8,0) : caveZ(64)=caveControl(8,1) : caveW(64)=caveControl(8,2) : caveH(64)=caveControl(8,3)
+	caveRun(0)=0
+	For k=1 To 64
+		caveRun(k)=caveRun(k-1)+Sqr((caveX(k)-caveX(k-1))^2+(caveZ(k)-caveZ(k-1))^2)
+	Next
+
+	Restore BrookPath
+	For i=0 To 9
+		Read brookControl(i,0) : Read brookControl(i,1)
+	Next
+	; the brook: from the pool along the cave's axis to the mouth, on the cave's floor ...
+	brookCount=0
+	For k=41 To 1 Step -1
+		brookX(brookCount)=caveX(k) : brookZ(brookCount)=caveZ(k) : brookY(brookCount)=CAVE_FLOOR+0.05
+		brookCount=brookCount+1
+	Next
+	brookOutside=brookCount
+	; ... then down its bed, never rising, until it meets the sea
+	Local y#=CAVE_FLOOR+0.05, x#, z#, here#
+	For i=0 To 8
+		a=i-1 : If a<0 Then a=0
+		d=i+2 : If d>9 Then d=9
+		For s=0 To 7
+			x=Spline(brookControl(a,0),brookControl(i,0),brookControl(i+1,0),brookControl(d,0),s/8.0)
+			z=Spline(brookControl(a,1),brookControl(i,1),brookControl(i+1,1),brookControl(d,1),s/8.0)
+			here=GroundY(x,z)+0.35
+			If here<y Then y=here
+			If y<0.03 Then y=0.03
+			brookX(brookCount)=x : brookZ(brookCount)=z : brookY(brookCount)=y
+			brookCount=brookCount+1
+			If y<=0.03 Then Return      ; it has reached the sea
+		Next
+	Next
+End Function
+
+; ---------------------------------------------------------------- the cave's shape
+
+; how far the wall is from the cave's axis at ring i, angle a (0 right, 90 up), as a factor of its half sizes
+Function CaveBulge#(i,a#)
+	Return 1+0.10*Sin(a*3+i*33)+0.07*Sin(a*5-i*51+40)+0.05*Sin(a*2+i*90)
+End Function
+
+; the cave floor's height: flat, with the pool's bowl
+Function CaveFloorY#(x#,z#)
+	Local d#=Sqr((x-poolX)^2+(z-poolZ)^2)
+	If d<POOL_R Then Return CAVE_FLOOR-0.9*(0.5+0.5*Cos(d/POOL_R*180))
+	Return CAVE_FLOOR
+End Function
+
+; the point of the cave's wall at ring i, angle a, moved towards the axis by inset (1 = on the wall); in wallX,Y,Z
+Function CaveWall(i,a#,inset#)
+	Local i0=i-1, i1=i+1
+	If i0<0 Then i0=0
+	If i1>64 Then i1=64
+	Local dx#=caveX(i1)-caveX(i0), dz#=caveZ(i1)-caveZ(i0)
+	Local l#=Sqr(dx*dx+dz*dz)
+	Local n#=CaveBulge(i,a)*inset
+	Local side#=Cos(a)*caveW(i)*n
+	wallX=caveX(i)+dz/l*side
+	wallZ=caveZ(i)-dx/l*side
+	wallY=CAVE_FLOOR+0.3*caveH(i)+Sin(a)*caveH(i)*n
+End Function
+
+; whether a point of the ground lies in the cave's mouth (the ground there is left out)
+Function InCaveMouth(x#,y#,z#)
+	Local s
+	If y<CAVE_FLOOR+0.25 Then Return False
+	For s=0 To 13
+		If y<CAVE_FLOOR+1.3*caveH(s)+0.3
+			If (x-caveX(s))^2+(z-caveZ(s))^2<(caveW(s)*0.85)^2 Then Return True
+		EndIf
+	Next
+	Return False
+End Function
+
+; 0 outside the cave, rising to 1 deep inside it
+Function CaveDepth#(x#,y#,z#)
+	Local s, best=-1, d#, nearest#=1000000
+	If y<CAVE_FLOOR-1.5 Or y>CAVE_FLOOR+10 Then Return 0
+	For s=0 To 64
+		d=(x-caveX(s))^2+(z-caveZ(s))^2
+		If d<nearest And d<(caveW(s)+1.5)^2 Then nearest=d : best=s
+	Next
+	If best<0 Then Return 0
+	Return Limit((best-9)/15.0,0,1)
+End Function
+
+; ---------------------------------------------------------------- sky and sea
+
+; one face of the sky box: its corners top left, top right, bottom right, bottom left as seen from inside
+Function SkyFace(file$,x0#,y0#,z0#,x1#,y1#,z1#,x2#,y2#,z2#,x3#,y3#,z3#)
+	Local t=LoadTexture("media/sky/"+file,1+16+32)
+	If t=0 Then RuntimeError "Missing sky media/sky/"+file
+	Local s=CreateSurface(sky)
+	AddVertex s,x0,y0,z0,0,0 : AddVertex s,x1,y1,z1,1,0 : AddVertex s,x2,y2,z2,1,1 : AddVertex s,x3,y3,z3,0,1
+	AddTriangle s,0,1,2 : AddTriangle s,0,2,3
+	Local b=CreateBrush()
+	BrushTexture b,t
+	BrushFX b,1+8
+	PaintSurface s,b
+	FreeBrush b
+End Function
+
+Function MakeSky()
+	sky=CreateMesh()
+	SkyFace "clouds_north.jpg",-1,1,1, 1,1,1, 1,-1,1, -1,-1,1
+	SkyFace "clouds_east.jpg",1,1,1, 1,1,-1, 1,-1,-1, 1,-1,1
+	SkyFace "clouds_south.jpg",1,1,-1, -1,1,-1, -1,-1,-1, 1,-1,-1
+	SkyFace "clouds_west.jpg",-1,1,-1, -1,1,1, -1,-1,1, -1,-1,-1
+	SkyFace "clouds_up.jpg",-1,1,-1, 1,1,-1, 1,1,1, -1,1,1
+	ScaleEntity sky,500,500,500
+	RotateEntity sky,0,SKY_TURN,0
+	EntityOrder sky,10
+End Function
+
+Function MakeSea()
+	; the surface: the picture behind it (what is under water), bent by two layers of ripples that drift across
+	; each other, and over it the mirrored island, strongest where the eye grazes the water
+	sea=CreateMesh()
+	Local s=CreateSurface(sea)
+	AddVertex s,-1600,0,1600,-1600,-1600 : AddVertex s,1600,0,1600,1600,-1600
+	AddVertex s,1600,0,-1600,1600,1600 : AddVertex s,-1600,0,-1600,-1600,1600
+	AddTriangle s,0,1,2 : AddTriangle s,0,2,3
+	UpdateNormals sea
+
+	Local behind=SceneTexture()
+	TextureCoords behind,2
+
+	reflectionTexture=CreateTexture(1024,512,1+16+32+256)
+	TextureCoords reflectionTexture,2
+	ScaleTexture reflectionTexture,1024.0/910.0,1
+	TextureFresnel reflectionTexture,0.06,4
+	TextureBlend reflectionTexture,1
+
+	seaRipplesA=RoleTex("sea_waves_n.jpg",3) : ScaleTexture seaRipplesA,30,30 : TextureDistortion seaRipplesA,0.007
+	seaRipplesB=RoleTex("sea_waves_n.jpg",3) : ScaleTexture seaRipplesB,17,17 : RotateTexture seaRipplesB,70
+	TextureDistortion seaRipplesB,0.005
+	seaBumps=RoleTex("sea_waves_n.jpg",1) : ScaleTexture seaBumps,9,9 : RotateTexture seaBumps,25
+
+	EntityTexture sea,behind,0,0
+	EntityTexture sea,reflectionTexture,0,1
+	EntityTexture sea,seaRipplesA,0,2
+	EntityTexture sea,seaRipplesB,0,3
+	EntityTexture sea,seaBumps,0,4
+	EntityColor sea,170,225,225
+	EntityFX sea,1
+	EntityCastShadows sea,0
+	Glints sea,seaBumps
+
+	; seen from below: the world above, bent by the same ripples
+	seaUnder=CreateMesh()
+	s=CreateSurface(seaUnder)
+	AddVertex s,-1600,0,1600,-1600,-1600 : AddVertex s,1600,0,1600,1600,-1600
+	AddVertex s,1600,0,-1600,1600,1600 : AddVertex s,-1600,0,-1600,-1600,1600
+	AddTriangle s,2,1,0 : AddTriangle s,3,2,0
+	EntityTexture seaUnder,behind,0,0
+	EntityTexture seaUnder,seaRipplesA,0,1
+	EntityTexture seaUnder,seaRipplesB,0,2
+	EntityFX seaUnder,1
+	EntityColor seaUnder,200,245,240
+	EntityCastShadows seaUnder,0
+
+	; the mirrored camera draws nothing below a plane just under the surface
+	seaClip=CreatePivot()
+	PositionEntity seaClip,0,-0.08,0
+	reflectionCamera=CreateCamera()
+	HideEntity reflectionCamera
+	CameraViewport reflectionCamera,0,0,910,512
+	CameraClipPlane reflectionCamera,seaClip
+
+	; the sea bed beyond the ground's edge
+	Local bed=CreateMesh()
+	s=CreateSurface(bed)
+	AddVertex s,-1600,-11.05,1600,-400,-400 : AddVertex s,1600,-11.05,1600,400,-400
+	AddVertex s,1600,-11.05,-1600,400,400 : AddVertex s,-1600,-11.05,-1600,-400,400
+	AddTriangle s,0,1,2 : AddTriangle s,0,2,3
+	UpdateNormals bed
+	EntityTexture bed,Tex("sand.jpg")
+	EntityColor bed,DEEP_R,DEEP_G,DEEP_B
+	EntityCastShadows bed,0
+End Function
+
+; ---------------------------------------------------------------- the ground
+
+; the vertex of a ground layer at a grid point, made when first asked for
+Function GroundVertex(s,col,row,opacity#,r,g,b)
+	If vertexOf(col,row)>=0 Then Return vertexOf(col,row)
+	Local x#=(col-96)*CELL, z#=(96-row)*CELL
+	Local c0=col-1, c1=col+1, r0=row-1, r1=row+1
+	If c0<0 Then c0=0
+	If c1>192 Then c1=192
+	If r0<0 Then r0=0
+	If r1>192 Then r1=192
+	Local nx#=(ground(c0,row)-ground(c1,row))/((c1-c0)*CELL)
+	Local nz#=(ground(col,r1)-ground(col,r0))/((r1-r0)*CELL)
+	Local l#=Sqr(nx*nx+1+nz*nz)
+	; the ground entity stands 4000 m down (see MakeGround), so its vertices are that much up
+	Local v=AddVertex(s,x,ground(col,row)+4000,z,x,-z)
+	VertexNormal s,v,nx/l,1/l,nz/l
+	VertexColor s,v,r,g,b,opacity
+	vertexOf(col,row)=v
+	Return v
+End Function
+
+; one layer of the ground as a surface: which = -1 sand (everywhere), 0 grass, 1 rock (where their mask is not
+; empty, see-through by the mask), 2 the light playing on the sea bed (under water)
+Function GroundLayer(mesh,which,brush)
+	Local s=CreateSurface(mesh,brush)
+	Local col,row,k,c,r,use,hole,v0,v1,v2,v3
+	Local a#,shade
+	For row=0 To 192
+		For col=0 To 192 : vertexOf(col,row)=-1 : Next
+	Next
+	For row=0 To 191
+		For col=0 To 191
+			use=(which=-1) : hole=True
+			For k=0 To 3
+				c=col+(k And 1) : r=row+(k Shr 1)
+				If which>=0 And which<2 Then If layer(which,c,r)>0.02 Then use=True
+				If which=2 And ground(c,r)<-0.05 Then use=True
+				If Not InCaveMouth((c-96)*CELL,ground(c,r),(96-r)*CELL) Then hole=False
+			Next
+			If use And (Not hole)
+				For k=0 To 3
+					c=col+(k And 1) : r=row+(k Shr 1)
+					Select which
+					Case -1
+						; wet sand is darker, and the deeper the sea bed lies the more it takes the colour of deep water
+						shade=255
+						If ground(c,r)<0.5 Then shade=255-60*Limit((0.5-ground(c,r))/0.6,0,1)
+						a=Limit((-ground(c,r)-0.8)/7.0,0,1)
+						v0=GroundVertex(s,c,r,1,Mix(shade,DEEP_R,a),Mix(shade,DEEP_G,a),Mix(shade,DEEP_B,a))
+					Case 2
+						shade=255*Limit(-ground(c,r)/1.2,0,1)*Limit((ground(c,r)+10.5)/3.0,0,1)
+						v0=GroundVertex(s,c,r,1,shade,shade,shade)
+					Default
+						v0=GroundVertex(s,c,r,layer(which,c,r),255,255,255)
+					End Select
+				Next
+				v0=vertexOf(col,row) : v1=vertexOf(col+1,row) : v2=vertexOf(col+1,row+1) : v3=vertexOf(col,row+1)
+				AddTriangle s,v0,v1,v2
+				AddTriangle s,v0,v2,v3
+			EndIf
+		Next
+	Next
+End Function
+
+Function MakeGround()
+	; One entity, its surfaces drawn in this order: sand everywhere, then grass and rock blended over it by their
+	; masks (vertex alpha), then the light on the sea bed, added. The entity's origin is far below the island so that
+	; these blended surfaces count as the farthest see-through things from wherever the camera is, and are drawn
+	; before every flame, drop and bubble.
+	Local mesh=CreateMesh()
+	PositionEntity mesh,0,-4000,0
+
+	Local sand=Tex("sand.jpg") : ScaleTexture sand,5,5
+	Local sandBumps=RoleTex("sand_n.jpg",1) : ScaleTexture sandBumps,5,5
+	Local b=CreateBrush()
+	BrushTexture b,sand,0,0 : BrushTexture b,sandBumps,0,1
+	BrushFX b,2
+	GroundLayer mesh,-1,b
+	FreeBrush b
+
+	Local grass=Tex("grass.png") : ScaleTexture grass,3.5,3.5
+	Local grassBumps=RoleTex("grass_n.png",1) : ScaleTexture grassBumps,3.5,3.5
+	b=CreateBrush()
+	BrushTexture b,grass,0,0 : BrushTexture b,grassBumps,0,1
+	BrushFX b,2+32
+	GroundLayer mesh,0,b
+	FreeBrush b
+
+	Local rock=Tex("rock_cliff.jpg") : ScaleTexture rock,7,7
+	Local rockBumps=RoleTex("rock_cliff_n.jpg",1) : ScaleTexture rockBumps,7,7
+	b=CreateBrush()
+	BrushTexture b,rock,0,0 : BrushTexture b,rockBumps,0,1
+	BrushFX b,2+32
+	GroundLayer mesh,1,b
+	FreeBrush b
+
+	; caustics: two copies of one picture, placed by the world seen from above, drifting across each other; each
+	; brightens only where the other is bright too, which makes the light dance
+	causticsA=Tex("caustics.png") : TextureCoords causticsA,3 : ScaleTexture causticsA,6,6 : TextureBlend causticsA,5
+	causticsB=Tex("caustics.png") : TextureCoords causticsB,3 : ScaleTexture causticsB,4.3,4.3
+	RotateTexture causticsB,40 : TextureBlend causticsB,5
+	b=CreateBrush()
+	BrushTexture b,causticsA,0,0 : BrushTexture b,causticsB,0,1
+	BrushFX b,1+2
+	BrushBlend b,3
+	GroundLayer mesh,2,b
+	FreeBrush b
+
+	; the same light on the things lying under water: one more layer, added
+	causticsOn=Tex("caustics.png") : TextureCoords causticsOn,3 : ScaleTexture causticsOn,5,5
+	TextureBlend causticsOn,3
+End Function
+
+; ---------------------------------------------------------------- the cave
+
+Function MakeCave()
+	Local cave=CreateMesh()
+	Local s=CreateSurface(cave)
+	Local i,k,a#,f#,v
+	For i=0 To 64
+		For k=0 To CAVE_SEG
+			a=k*360.0/CAVE_SEG
+			CaveWall i,a,1
+			f=CaveFloorY(wallX,wallZ)
+			If wallY<f Then wallY=f
+			AddVertex s,wallX,wallY,wallZ,k*8.0/CAVE_SEG,caveRun(i)/4.5
+		Next
+	Next
+	For i=0 To 63
+		For k=0 To CAVE_SEG-1
+			v=i*(CAVE_SEG+1)+k
+			AddTriangle s,v,v+CAVE_SEG+1,v+CAVE_SEG+2
+			AddTriangle s,v,v+CAVE_SEG+2,v+1
+		Next
+	Next
+	; the far end, closed
+	v=AddVertex(s,caveX(64),CAVE_FLOOR+0.5,caveZ(64),0,0)
+	For k=0 To CAVE_SEG-1
+		AddTriangle s,64*(CAVE_SEG+1)+k,v,64*(CAVE_SEG+1)+k+1
+		AddTriangle s,64*(CAVE_SEG+1)+k+1,v,64*(CAVE_SEG+1)+k
+	Next
+	UpdateNormals cave
+	Local wet=RoleTex("wet_spec.png",2) : ScaleTexture wet,0.7,0.7
+	EntityTexture cave,Tex("rock_dark.jpg"),0,0
+	EntityTexture cave,RoleTex("rock_dark_n.jpg",1),0,1
+	EntityTexture cave,wet,0,2
+	EntityShininess cave,0.35
+	EntityCastShadows cave,0      ; the hill above keeps the sun out; the walls need not shadow each other
+End Function
+
+; a torch on the wall at ring i (side 1 right, -1 left of the way in), with its light and flame
+Function MakeTorch(n,i,side,model)
+	Local up#=2.0-0.3*caveH(i)
+	Local a#=ASin(Limit(up/caveH(i),-0.9,0.9))
+	If side<0 Then a=180-a
+	CaveWall i,a,0.93
+	Local torch=model
+	If n>0 Then torch=CopyEntityInstance(model)
+	PositionEntity torch,wallX,wallY-0.5,wallZ
+	Local tx#=caveX(i)-wallX, tz#=caveZ(i)-wallZ
+	Local l#=Sqr(tx*tx+tz*tz)
+	tx=tx/l : tz=tz/l
+	AlignToVector torch,tx*0.45,1,tz*0.45,2
+	torchX(n)=wallX+tx*0.55 : torchY(n)=wallY+0.38 : torchZ(n)=wallZ+tz*0.55
+	torchLight(n)=CreateLight(2)
+	LightRange torchLight(n),5.5
+	LightShadowSize torchLight(n),1024
+	LightShadowSoftness torchLight(n),1.5
+	Local k
+	For k=0 To 1
+		torchFlame(n,k)=CreateSprite()
+		EntityTexture torchFlame(n,k),glowTexture
+		EntityBlend torchFlame(n,k),3
+		EntityFX torchFlame(n,k),1+8
+	Next
+	EntityColor torchFlame(n,0),255,120,30
+	EntityColor torchFlame(n,1),255,230,150
+End Function
+
+; the Bolt emblem: a great coin, its face (towards +z) showing media/textures/emblem.png with its normal map
+Function MakeEmblem()
+	Local coin=CreateMesh()
+	Local face=CreateSurface(coin), rest=CreateSurface(coin)
+	Local k,a#,r#=0.9,t#=0.07
+	AddVertex face,0,0,0,0.5,0.5
+	AddVertex rest,0,0,-t,0.5,0.5
+	For k=0 To 40
+		a=k*9
+		AddVertex face,Cos(a)*r,Sin(a)*r,0,0.5-0.5*Cos(a),0.5-0.5*Sin(a)
+		AddVertex rest,Cos(a)*r,Sin(a)*r,-t,0.1,0.1
+		AddVertex rest,Cos(a)*r,Sin(a)*r,0,0.1,0.12
+	Next
+	For k=0 To 39
+		AddTriangle face,0,k+1,k+2
+		AddTriangle rest,0,k*2+3,k*2+1
+		AddTriangle rest,k*2+1,k*2+3,k*2+4
+		AddTriangle rest,k*2+1,k*2+4,k*2+2
+	Next
+	UpdateNormals coin
+	Local b=CreateBrush()
+	BrushTexture b,Tex("emblem.png"),0,0
+	BrushTexture b,RoleTex("emblem_n.png",1),0,1
+	BrushShininess b,1
+	PaintSurface face,b
+	FreeBrush b
+	b=CreateBrush(215,160,50)
+	BrushShininess b,1
+	PaintSurface rest,b
+	FreeBrush b
+	Return coin
+End Function
+
+; the rum bottle, of cylinders and a cone: glass that shows the cave behind it, bent, and the rum inside
+Function MakeBottle(x#,y#,z#)
+	Local bottle=CreatePivot()
+	Local glass=CreateBrush(185,235,195)
+	Local behind=SceneTexture()
+	Local bend=RoleTex("noise.png",3)
+	ScaleTexture bend,3,3
+	TextureDistortion bend,0.02
+	BrushTexture glass,behind,0,0
+	BrushTexture glass,bend,0,1
+	BrushFX glass,1
+
+	Local body=CreateCylinder(24,True,bottle)
+	ScaleEntity body,0.065,0.125,0.065 : PositionEntity body,0,0.125,0
+	Local shoulder=CreateCone(24,False,bottle)
+	ScaleEntity shoulder,0.065,0.07,0.065 : PositionEntity shoulder,0,0.32,0
+	Local neck=CreateCylinder(16,False,bottle)
+	ScaleEntity neck,0.02,0.075,0.02 : PositionEntity neck,0,0.395,0
+	Local lip=CreateCylinder(16,True,bottle)
+	ScaleEntity lip,0.026,0.01,0.026 : PositionEntity lip,0,0.47,0
+	PaintEntity body,glass : PaintEntity shoulder,glass : PaintEntity neck,glass : PaintEntity lip,glass
+	FreeBrush glass
+	; the glass itself is drawn unlit (it only shows what is behind it), so the torches' glints on it are a second
+	; skin: black, shiny, added to the picture
+	Local shine=CreateCylinder(24,False,bottle)
+	ScaleEntity shine,0.066,0.125,0.066 : PositionEntity shine,0,0.125,0
+	EntityColor shine,0,0,0 : EntityShininess shine,1 : EntityBlend shine,3
+	EntityCastShadows shine,0
+
+	Local rum=CreateCylinder(24,True,bottle)
+	ScaleEntity rum,0.058,0.06,0.058 : PositionEntity rum,0,0.065,0
+	EntityColor rum,150,62,14 : EntityAlpha rum,0.8 : EntityShininess rum,0.6
+	Local cork=CreateCylinder(12,True,bottle)
+	ScaleEntity cork,0.017,0.02,0.017 : PositionEntity cork,0,0.485,0
+	EntityColor cork,150,110,70
+	PositionEntity bottle,x,y,z
+	Return bottle
+End Function
+
+Function MakeCaveThings()
+	Local i,k,a#,x#,z#,sc#
+
+	; dark water in the bowl of the floor: the floor under it, bent by slow ripples, and the torches glinting on it
+	Local pool=CreateMesh()
+	poolWater=pool
+	Local s=CreateSurface(pool)
+	AddVertex s,poolX,CAVE_FLOOR-0.14,poolZ,poolX,-poolZ
+	VertexColor s,0,70,105,100,1
+	For k=0 To 32
+		a=k*11.25
+		For i=0 To 1
+			sc=POOL_R*(0.8+i*0.2)
+			AddVertex s,poolX+Cos(a)*sc,CAVE_FLOOR-0.14,poolZ+Sin(a)*sc,poolX+Cos(a)*sc,-poolZ-Sin(a)*sc
+			VertexColor s,k*2+i+1,70,105,100,1-i
+		Next
+	Next
+	For k=0 To 31
+		AddTriangle s,0,k*2+3,k*2+1
+		AddTriangle s,k*2+1,k*2+3,k*2+4
+		AddTriangle s,k*2+1,k*2+4,k*2+2
+	Next
+	UpdateNormals pool
+	poolRipples=RoleTex("green_calm_n.jpg",3) : ScaleTexture poolRipples,3,3 : TextureDistortion poolRipples,0.01
+	poolBumps=RoleTex("green_calm_n.jpg",1) : ScaleTexture poolBumps,2.2,2.2
+	EntityTexture pool,SceneTexture(),0,0
+	EntityTexture pool,poolRipples,0,1
+	EntityTexture pool,poolBumps,0,2
+	EntityFX pool,1+2+32
+	EntityCastShadows pool,0
+	Glints pool,poolBumps
+
+	; wet stones round the pool: a normal map, and a specular map that makes them shine where water runs
+	Local stoneBumps=RoleTex("rock_boulder_n.jpg",1)
+	Local stoneWet=RoleTex("wet_spec.png",2)
+	For i=1 To 5
+		Local stone=Model("rock_"+i)
+		EntityTexture stone,stoneBumps,0,1
+		EntityTexture stone,stoneWet,0,2
+		EntityShininess stone,0.9
+		EntityColor stone,150,150,160
+		For k=0 To 3
+			Local e=stone
+			If k>0 Then e=CopyEntityInstance(stone)
+			; along the water's edge, 3.3 m from the middle of the bowl
+			a=(i*4+k)*18+k*5+((i*7+k) Mod 3)*4
+			sc=3.25+((i*7+k*5) Mod 4)*0.3
+			x=poolX+Cos(a)*sc : z=poolZ+Sin(a)*sc
+			sc=0.2+((i+k*2) Mod 3)*0.09
+			ScaleEntity e,sc,sc,sc
+			PositionEntity e,x,CaveFloorY(x,z)-0.12,z
+			RotateEntity e,0,a*3,0
+		Next
+	Next
+
+	; the gold: a heap of coins with smaller heaps round it, the emblem leaning on it, a warm light above
+	Local goldBumps=RoleTex("gold_coins_n.png",1)
+	Local gold=Model("gold_pile")
+	EntityTexture gold,goldBumps,0,1
+	EntityShininess gold,1
+	ScaleEntity gold,3.6,6.5,3.6
+	PositionEntity gold,goldX,CAVE_FLOOR-0.03,goldZ
+	For k=0 To 5
+		e=CopyEntityInstance(gold)
+		a=k*61+20
+		sc=1.0+(k Mod 3)*0.5
+		ScaleEntity e,sc,sc*1.3,sc
+		x=goldX+Cos(a)*(1.5+(k Mod 2)*0.7) : z=goldZ+Sin(a)*(1.3+(k Mod 3)*0.4)
+		PositionEntity e,x,CaveFloorY(x,z)-0.02,z
+		RotateEntity e,0,k*77,0
+	Next
+	Local emblem=MakeEmblem()
+	PositionEntity emblem,goldX+0.75,CAVE_FLOOR+0.8,goldZ-0.1
+	Local viewer=CreatePivot()
+	PositionEntity viewer,goldX+12,CAVE_FLOOR+6.5,goldZ-1
+	PointEntity emblem,viewer
+	FreeEntity viewer
+	goldLight=CreateLight(2)
+	PositionEntity goldLight,goldX+2.2,CAVE_FLOOR+2.1,goldZ-0.6
+	LightRange goldLight,3
+	LightColor goldLight,255,205,110
+
+	; a barrel by the pool, the bottle on it
+	Local barrel=Model("barrel")
+	EntityTexture barrel,RoleTex("barrel_n.jpg",1),0,1
+	ScaleEntity barrel,1.15,1.15,1.15
+	PositionEntity barrel,barrelX,CAVE_FLOOR,barrelZ
+	bottleY=CAVE_FLOOR+0.9*1.15
+	MakeBottle barrelX+0.05,bottleY,barrelZ-0.05
+	Local second=Model("barrel_2")
+	EntityTexture second,RoleTex("barrel_n.jpg",1),0,1
+	PositionEntity second,barrelX+1.3,CAVE_FLOOR+0.42,barrelZ-1.5
+	RotateEntity second,0,35,90
+
+	; three torches: two in the hall, one in the passage
+	Local torch=Model("torch")
+	EntityCastShadows torch,0
+	MakeTorch 0,51,1,torch
+	MakeTorch 1,50,-1,torch
+	MakeTorch 2,17,1,torch
+
+	; drops falling from the roof into the pool and onto the stones
+	For i=0 To DROPS-1
+		drop(i)=CreateSprite()
+		EntityTexture drop(i),glowTexture
+		EntityBlend drop(i),3
+		EntityFX drop(i),1+8
+		EntityColor drop(i),150,190,210
+		ScaleSprite drop(i),0.012,0.07
+		a=i*137
+		dropX(i)=poolX+Cos(a)*(1.0+(i Mod 4)*1.2)
+		dropZ(i)=poolZ+Sin(a)*(1.0+(i Mod 4)*1.0)
+	Next
+End Function
+
+; ---------------------------------------------------------------- the brook
+
+Function MakeBrook()
+	Local brook=CreateMesh()
+	brookWater=brook
+	Local s=CreateSurface(brook)
+	Local i,k,v,i0,i1,dx#,dz#,l#,run#,half#,side#
+	For i=0 To brookCount-1
+		i0=i-1 : If i0<0 Then i0=0
+		i1=i+1 : If i1>brookCount-1 Then i1=brookCount-1
+		dx=brookX(i1)-brookX(i0) : dz=brookZ(i1)-brookZ(i0)
+		l=Sqr(dx*dx+dz*dz)
+		half=0.6
+		If i>=brookOutside Then half=1.0
+		If i>0 Then run=run+Sqr((brookX(i)-brookX(i-1))^2+(brookZ(i)-brookZ(i-1))^2)
+		; four across, from the left bank to the right (looking downstream); the outer two fade out into the bank
+		For k=0 To 3
+			side=half*(k-1.5)/0.5
+			If k=0 Or k=3 Then side=side*0.55
+			v=AddVertex(s,brookX(i)+dz/l*side,brookY(i),brookZ(i)-dx/l*side,side/2.0,run/3.0)
+			VertexColor s,v,185,225,215,(k=1 Or k=2)
+		Next
+	Next
+	For i=0 To brookCount-2
+		For k=0 To 2
+			v=i*4+k
+			AddTriangle s,v,v+4,v+5
+			AddTriangle s,v,v+5,v+1
+		Next
+	Next
+	UpdateNormals brook
+	brookRipplesA=RoleTex("green_calm_n.jpg",3) : ScaleTexture brookRipplesA,1,1 : TextureDistortion brookRipplesA,0.012
+	brookRipplesB=RoleTex("sea_waves_n.jpg",3) : ScaleTexture brookRipplesB,0.6,1.7 : TextureDistortion brookRipplesB,0.006
+	brookBumps=RoleTex("green_calm_n.jpg",1) : ScaleTexture brookBumps,0.8,0.8
+	EntityTexture brook,SceneTexture(),0,0
+	EntityTexture brook,brookRipplesA,0,1
+	EntityTexture brook,brookRipplesB,0,2
+	EntityTexture brook,brookBumps,0,3
+	EntityFX brook,1+2+32
+	EntityCastShadows brook,0
+	Glints brook,brookBumps
+End Function
+
+; ---------------------------------------------------------------- the forest
+
+; count instances of a plant where plants may stand (layers.png, blue), the first being the model itself
+Function Scatter(original,count,small#,large#,nearBrook)
+	Local placed=0,tries=0,e,i
+	Local x#,z#,sc#
+	While placed<count And tries<count*600
+		tries=tries+1
+		If nearBrook
+			i=Rand(brookOutside,brookCount-1)
+			x=brookX(i)+Rnd(-15,15) : z=brookZ(i)+Rnd(-15,15)
+		Else
+			x=Rnd(-115,115) : z=Rnd(-115,115)
+		EndIf
+		If Rnd(0,1)<LayerAt(2,x,z)
+			e=original
+			If placed>0 Then e=CopyEntityInstance(original)
+			sc=Rnd(small,large)
+			ScaleEntity e,sc,sc,sc
+			PositionEntity e,x,GroundY(x,z)-0.06,z
+			RotateEntity e,0,Rnd(0,360),0
+			placed=placed+1
+		EndIf
+	Wend
+	If placed=0 Then HideEntity original
+End Function
+
+Function MakeForest()
+	Local file$,bumps$,count,small#,large#,sway#,nearBrook,casts,plant,speed#
+	SeedRnd 20261204
+	Restore Plants
+	Repeat
+		Read file
+		If file="" Then Exit
+		Read bumps,count,small,large,sway,nearBrook,casts
+		plant=Model(file)
+		EntityTexture plant,RoleTex(bumps,1),0,1
+		speed=1.3
+		If islandStill Then speed=0
+		EntitySway plant,sway,speed
+		EntityCastShadows plant,casts
+		Scatter plant,count,small,large,nearBrook
+	Forever
+	; a few logs by the brook
+	Local wood=Model("log")
+	EntityTexture wood,RoleTex("log_n.jpg",1),0,1
+	Local k,e,x#,z#
+	For k=0 To 5
+		e=wood
+		If k>0 Then e=CopyEntityInstance(wood)
+		x=brookX(brookOutside+6+k*9)+3.5-(k Mod 2)*7 : z=brookZ(brookOutside+6+k*9)+(k Mod 3)-1
+		PositionEntity e,x,GroundY(x,z)+0.05,z
+		RotateEntity e,0,k*53,0
+	Next
+	; boulders round the cave's mouth and here and there on the hill
+	Local boulder=Model("rock_3")
+	EntityTexture boulder,RoleTex("rock_boulder_n.jpg",1),0,1
+	Local other=Model("rock_1")
+	EntityTexture other,RoleTex("rock_boulder_n.jpg",1),0,1
+	For k=0 To 13
+		e=boulder
+		If k Mod 2 Then e=other
+		If k>1 Then e=CopyEntityInstance(e)
+		If k<8
+			; either side of the mouth
+			CaveWall 5-(k/2),0,1.5+(k Mod 3)*0.35
+			If k Mod 2 Then CaveWall 5-(k/2),180,1.5+(k Mod 3)*0.35
+			x=wallX : z=wallZ
+		Else
+			x=brookX(brookOutside+k*4)+6-(k Mod 2)*12 : z=brookZ(brookOutside+k*4)+2
+		EndIf
+		Local sc#=0.5+(k Mod 3)*0.25
+		ScaleEntity e,sc,sc,sc
+		PositionEntity e,x,GroundY(x,z)-0.3*sc,z
+		RotateEntity e,0,k*67,0
+	Next
+End Function
+
+; ---------------------------------------------------------------- the shallows and the dive
+
+Function MakeShallows()
+	; the wreck lies where the water is waist deep, the dive spot further out, south of where the brook ends
+	FindGround 44,-70,0.2,-0.5,-1.1
+	boatX=wallX : boatZ=wallZ
+	FindGround boatX+6,boatZ,0.2,-0.5,-4.6
+	diveX=wallX : diveZ=wallZ
+
+	Local boat=Model("boat_broken")
+	EntityTexture boat,causticsOn,0,1
+	ScaleEntity boat,1.4,1.4,1.4
+	PositionEntity boat,boatX,GroundY(boatX,boatZ)+0.05,boatZ
+	RotateEntity boat,4,35,16
+	Local oar=Model("oar")
+	EntityTexture oar,causticsOn,0,1
+	PositionEntity oar,boatX+2.2,GroundY(boatX+2.2,boatZ-1.2)+0.03,boatZ-1.2
+	RotateEntity oar,0,-50,0
+
+	Local k,e,a#,d#,x#,z#,sc#
+	; stones on the sea bed
+	Local stone=Model("rock_2")
+	EntityTexture stone,RoleTex("rock_boulder_n.jpg",1),0,1
+	EntityTexture stone,causticsOn,0,2
+	Local flat=Model("rock_4")
+	EntityTexture flat,RoleTex("rock_boulder_n.jpg",1),0,1
+	EntityTexture flat,causticsOn,0,2
+	For k=0 To 21
+		e=stone
+		If k Mod 2 Then e=flat
+		If k>1 Then e=CopyEntityInstance(e)
+		a=k*47+13 : d=2.5+(k Mod 6)*2.1
+		x=diveX+Cos(a)*d : z=diveZ+Sin(a)*d
+		If k>15 Then x=boatX+Cos(a)*(d*0.6+1.5) : z=boatZ+Sin(a)*(d*0.6+1.5)
+		sc=0.25+(k Mod 4)*0.16
+		If sc>(-GroundY(x,z)-0.15)/1.4 Then sc=Limit((-GroundY(x,z)-0.15)/1.4,0.05,1)   ; it stays under water
+		ScaleEntity e,sc,sc,sc
+		PositionEntity e,x,GroundY(x,z)-0.2*sc,z
+		RotateEntity e,0,k*71,0
+	Next
+
+	; seaweed: two crossed panes that sway from the root
+	Local weed=CreateMesh()
+	Local s=CreateSurface(weed)
+	For k=0 To 1
+		AddVertex s,-0.45*(1-k),1.5,-0.45*k,0,0 : AddVertex s,0.45*(1-k),1.5,0.45*k,1,0
+		AddVertex s,0.45*(1-k),0,0.45*k,1,1 : AddVertex s,-0.45*(1-k),0,-0.45*k,0,1
+		AddTriangle s,k*4,k*4+1,k*4+2 : AddTriangle s,k*4,k*4+2,k*4+3
+	Next
+	UpdateNormals weed
+	EntityTexture weed,Tex("seaweed.png",1+4+8)
+	EntityFX weed,16
+	Local speed#=1.1
+	If islandStill Then speed=0
+	EntitySway weed,0.16,speed
+	EntityCastShadows weed,0
+	For k=0 To 89
+		e=weed
+		If k>0 Then e=CopyEntityInstance(weed)
+		a=Rnd(0,360) : d=Rnd(1.5,15)
+		x=diveX+Cos(a)*d : z=diveZ+Sin(a)*d
+		If k Mod 5=0 Then x=boatX+Cos(a)*d*0.35 : z=boatZ+Sin(a)*d*0.35
+		sc=Rnd(0.6,1.5)
+		If GroundY(x,z)>-sc*1.5-0.2 Then sc=Limit((-GroundY(x,z)-0.15)/1.5,0.05,1.5)   ; it stays under water
+		ScaleEntity e,sc,sc,sc
+		PositionEntity e,x,GroundY(x,z)-0.03,z
+		RotateEntity e,0,Rnd(0,360),0
+	Next
+
+	; bubbles rising in three strings
+	bubbleFrames=LoadAnimTexture("media/textures/bubble.png",1+2,128,128,0,16)
+	If bubbleFrames=0 Then RuntimeError "Missing texture media/textures/bubble.png"
+	For k=0 To BUBBLES-1
+		bubble(k)=CreateSprite()
+		EntityFX bubble(k),1
+		EntityColor bubble(k),215,240,255
+	Next
+End Function
+
+; ---------------------------------------------------------------- light
+
+Function MakeLights()
+	sun=CreateLight(1)
+	RotateEntity sun,SUN_PITCH,SUN_YAW,0
+	LightColor sun,255,240,212
+	LightShadowSize sun,2048
+	LightShadowDistance sun,140
+	LightShadowSoftness sun,1.5
+End Function
+
+; ---------------------------------------------------------------- all of it
+
+Function MakeIsland(still)
+	islandStill=still
+	glowTexture=Tex("glow.png",1)
+	ReadGround
+	ReadPaths
+	MakeLights
+	MakeSky
+	MakeGround
+	MakeSea
+	MakeCave
+	MakeCaveThings
+	MakeBrook
+	MakeForest
+	MakeShallows
+	MakeMirrors
+End Function
+
+; ---------------------------------------------------------------- every frame
+
+; the cave's own life at time t: torches flicker, the gold gleams, drops fall
+Function UpdateCave(t#)
+	Local n,k,f#,a#,h#
+	; torches flicker: brightness, and a flame that never keeps its place
+	For n=0 To TORCHES-1
+		f=0.8+0.12*Sin(t*1310+n*97)+0.08*Sin(t*2870+n*41)
+		LightColor torchLight(n),255*f,165*f,80*f
+		PositionEntity torchLight(n),torchX(n)+0.03*Sin(t*900+n*50),torchY(n)+0.03*Sin(t*1400+n*130),torchZ(n)+0.03*Sin(t*1100+n*200)
+		For k=0 To 1
+			PositionEntity torchFlame(n,k),torchX(n)+0.02*Sin(t*1700+n*60+k*90),torchY(n)-0.12+k*0.03+0.03*Sin(t*2100+n*33),torchZ(n)
+			ScaleSprite torchFlame(n,k),(0.5-k*0.24)*f,(0.75-k*0.3)*(0.9+0.2*Sin(t*1900+n*71+k*40))
+		Next
+	Next
+	f=0.9+0.1*Sin(t*400)
+	LightColor goldLight,255*f,205*f,110*f
+
+	; drops fall from the roof, one after another
+	For n=0 To DROPS-1
+		a=(t*0.55+n*0.37) Mod 1.0
+		h=CaveFloorY(dropX(n),dropZ(n))
+		If h<CAVE_FLOOR-0.14 Then h=CAVE_FLOOR-0.14
+		PositionEntity drop(n),dropX(n),h+5.2*(1-a*a),dropZ(n)
+	Next
+End Function
+
+; Still and running water mirrors what is around it: two cube maps drawn once, the forest and the sky for the brook,
+; the hall with its torches and its gold for the pool. Each is laid over the water where the eye grazes it.
+Function MakeMirrors()
+	Local helper=CreateCamera()
+	HideEntity helper
+	CameraRange helper,0.3,1300
+	CameraClsColor helper,HAZE_R,HAZE_G,HAZE_B
+	HideEntity sea
+
+	Local i=brookOutside+(brookCount-brookOutside)/2
+	PositionEntity helper,brookX(i),brookY(i)+2.5,brookZ(i)
+	PositionEntity sky,brookX(i),brookY(i)+2.5,brookZ(i)
+	Local above=CreateTexture(128,128,1+128)
+	TextureBlend above,1
+	TextureFresnel above,0.03,4
+	RenderCubeMap helper,above
+	EntityTexture brookWater,above,0,4
+
+	; the hall: no daylight, the torches as they burn
+	HideEntity sun
+	AmbientLight 14,13,18
+	UpdateCave 0
+	PositionEntity helper,poolX,CAVE_FLOOR+0.4,poolZ
+	Local hall=CreateTexture(128,128,1+128)
+	TextureBlend hall,1
+	TextureFresnel hall,0.12,2.5
+	RenderCubeMap helper,hall
+	EntityTexture poolWater,hall,0,3
+	ShowEntity sun
+
+	ShowEntity sea
+	FreeEntity helper
+End Function
+
+; the nearest torches cast shadows: as many as the shadow maps allow beside the sun
+Function ChooseShadows(x#,y#,z#)
+	Local n,k,allowed=0,best,d#,least#
+	Local wantSun=sunShown
+	If (x-poolX)^2+(z-poolZ)^2<70*70
+		allowed=2
+		If sunShown Then allowed=1
+	EndIf
+	If wantSun<>sunCasts Then LightShadows sun,wantSun : sunCasts=wantSun
+	Local chosen[2]
+	For k=1 To allowed
+		best=-1 : least=1000000
+		For n=0 To TORCHES-1
+			d=(x-torchX(n))^2+(y-torchY(n))^2+(z-torchZ(n))^2
+			If chosen[n]=0 And d<least Then least=d : best=n
+		Next
+		chosen[best]=1
+	Next
+	; first those that stop casting, then those that start, so that never more cast than can
+	For n=0 To TORCHES-1
+		If chosen[n]=0 And torchCasts(n)=1 Then LightShadows torchLight(n),0 : torchCasts(n)=0
+	Next
+	For n=0 To TORCHES-1
+		If chosen[n]=1 And torchCasts(n)=0 Then LightShadows torchLight(n),1 : torchCasts(n)=1
+	Next
+End Function
+
+Function UpdateIsland(cam,t#)
+	Local x#=EntityX(cam,True), y#=EntityY(cam,True), z#=EntityZ(cam,True)
+	Local n,k,f#,a#,h#
+
+	; ---- where the camera is
+	islandCave=CaveDepth(x,y,z)
+	islandUnder=(y<0 And islandCave=0)
+
+	; ---- light: daylight fades as the cave swallows the camera; deep inside the sun is off
+	AmbientLight Mix(118,14,islandCave),Mix(124,13,islandCave),Mix(134,18,islandCave)
+	If islandCave>=1 And sunShown Then HideEntity sun : sunShown=False
+	If islandCave<1 And (Not sunShown) Then ShowEntity sun : sunShown=True
+	ChooseShadows x,y,z
+
+	; ---- fog and sky: haze towards the horizon above the water, thick blue-green below it
+	CameraFogMode cam,1
+	If islandUnder
+		CameraFogRange cam,0.5,34
+		CameraFogColor cam,28,104,122
+		CameraClsColor cam,28,104,122
+	Else
+		CameraFogRange cam,250,1150
+		CameraFogColor cam,HAZE_R,HAZE_G,HAZE_B
+		CameraClsColor cam,HAZE_R,HAZE_G,HAZE_B
+	EndIf
+	PositionEntity sky,x,y,z
+
+	; ---- water on the move
+	PositionTexture seaRipplesA,t*0.035,t*0.022
+	PositionTexture seaRipplesB,-t*0.04,t*0.047
+	PositionTexture seaBumps,t*0.2,-t*0.25
+	PositionTexture causticsA,t*0.25,t*0.12
+	PositionTexture causticsB,-t*0.16,t*0.21
+	PositionTexture causticsOn,t*0.2,-t*0.14
+	PositionTexture brookRipplesA,0,-t*0.55
+	PositionTexture brookRipplesB,0,-t*0.9
+	PositionTexture brookBumps,0,-t*0.7
+	PositionTexture poolRipples,t*0.02,t*0.015
+	PositionTexture poolBumps,-t*0.015,t*0.02
+
+	UpdateCave t
+
+	; ---- bubbles rise from the sea bed and sway
+	For n=0 To BUBBLES-1
+		k=n Mod 3
+		a=(t*0.16+n*0.113) Mod 1.0
+		h=GroundY(diveX+2.0-k*1.4,diveZ-3.2+k)
+		PositionEntity bubble(n),diveX+2.0-k*1.4+0.12*Sin(t*200+n*77)+a*0.3,h+a*(-h-0.1),diveZ-3.2+k+0.12*Sin(t*170+n*31)
+		f=0.09+0.12*a+0.02*(n Mod 4)
+		EntityTexture bubble(n),bubbleFrames,Int(t*9+n*5) Mod 16
+		ScaleSprite bubble(n),f,f
+	Next
+
+	; ---- the sea's mirror: the island seen from the camera's mirror image below the surface, drawn into the
+	; texture the surface shows (not needed under water or deep in the cave, where the sea's top cannot be seen)
+	If (Not islandUnder) And islandCave<0.7
+		MirrorEntity reflectionCamera,cam,sea
+		HideEntity seaUnder
+		CameraFogMode reflectionCamera,1
+		CameraFogRange reflectionCamera,250,1150
+		CameraFogColor reflectionCamera,HAZE_R,HAZE_G,HAZE_B
+		CameraClsColor reflectionCamera,HAZE_R,HAZE_G,HAZE_B
+		CameraRange reflectionCamera,1,1300
+		PositionEntity sky,EntityX(reflectionCamera,True),EntityY(reflectionCamera,True),EntityZ(reflectionCamera,True)
+		RenderCamera reflectionCamera,reflectionTexture
+		ShowEntity seaUnder
+		PositionEntity sky,x,y,z
+	EndIf
+End Function
