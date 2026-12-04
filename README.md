@@ -3,8 +3,10 @@
 Bolt is a .NET game engine meant to be as easy as Raylib for 2D, with an equally easy 3D world on top, usable directly from C#.
 The same engine is the base for a Blitz3D compiler whose Blitz BASIC programs run on it.
 
-Status: Milestone 3 (loaded models, animation, collisions, picking, terrain, sprites, planes, mirrors, cube maps and
-sound), Windows only.
+Status: Milestone 5 is built on the branch `milestone-5` (render to texture, mirrors and water, normal maps, shadows,
+camera effects, instances: commands Blitz3D does not have). It is not merged into `main` and nothing has been pushed;
+`main` holds Milestone 3 (loaded models, animation, collisions, picking, terrain, sprites, planes, mirrors, cube maps
+and sound). Windows only: the Linux and macOS work is on a branch of its own, not merged.
 
 ## Hello window
 
@@ -57,6 +59,15 @@ into them), brushes, fog, several viewports and wireframe; and, since Milestone 
 `.md2` files, animation (keyframes, bones, MD2 frames), Blitz3D's collisions and picking, terrain, sprites, planes,
 mirrors, cube maps, and sound (WAV, MP3 and OGG, streamed music, 3D sound). Every number a program reads back is
 Blitz3D's, within the last-digit variance described in the differences page.
+**Since Milestone 5, Bolt also has commands of its own** that Blitz3D does not have, as building blocks a program
+assembles: drawing a camera into a texture (`RenderCamera`, `RenderCubeMap`), mirror cameras and clip planes for
+mirrors and water (`MirrorEntity`, `CameraClipPlane`, `SceneTexture`), normal, specular and distortion textures and
+fresnel (`TextureRole`, `TextureDistortion`, `TextureFresnel`), plants that sway (`EntitySway`), shadows from
+directional, spot and point lights (`LightShadows` and five more), camera effects (glow, blur, depth of field, colour
+filter, wobble, god rays, edge smoothing, and your own from a GLSL file), many cheap copies of one mesh
+(`CopyEntityInstance`), per-pixel lighting from inside a program (`LightingMode`) and `IsWindows`, `IsLinux`,
+`IsMacOS`. A program that uses none of them is unchanged. All 53 are described, with their samples, in
+[Commands Blitz3D does not have](docs/blitz-differences.md#commands-blitz3d-does-not-have).
 All 25 basic tutorials bundled with Blitz3D run unchanged, and so do all 21 3D samples in `samples/mak` (the first
 finish line of the project): from `primitives` and `flag` to `castle`, `xfighter`, `insectoids` and `dragon`.
 **What does not:** Quake 3 BSP levels, networking, movies, `CallDLL`, tracker music, MIDI and CD audio. Programs that
@@ -79,6 +90,23 @@ debugger, per-pixel lighting, the 3D compatibility switch, `--mute` for silence)
 Two demo programs written for this project are in `samples/blitz/`: `bounce.bb` (shapes, colours, text and timing)
 and `sprites.bb` (a tiled background, an animated sprite following the mouse, masks, pixel-exact collisions, a loaded
 font). Esc quits both.
+
+Six short samples beside them show Bolt's own commands, one idea each (Esc quits):
+
+| Sample | Shows | Commands |
+|---|---|---|
+| `monitor.bb` | A hidden camera follows a bouncing ball; its picture is shown on a monitor in the yard | `RenderCamera` |
+| `mirror.bb` | A standing wall mirror in a wooden frame | `MirrorEntity`, `CameraClipPlane`, `RenderCamera`, `TextureCoords 2` |
+| `lake.bb` | A lake: what is under the water, a reflection with fresnel, moving ripples | `SceneTexture`, `MirrorEntity`, `CameraClipPlane`, `RenderCamera`, `TextureFresnel`, `TextureRole` 1 and 3, `TextureDistortion` |
+| `bumps.bb` | Two cobblestone boxes under a circling light, the right one with a normal map | `LightingMode`, `TextureRole 1` |
+| `shadows.bb` | A turning sun, casting and receiving switched off per entity, a fence of instances | `LightShadows`, `EntityCastShadows`, `EntityReceiveShadows`, `CopyEntityInstance` |
+| `effects.bb` | A colonnade; keys 1 to 7 switch on one of the seven built-in camera effects, 0 none | `CreateGlow` and the other effects, `AddCameraEffect`, `EffectEnable` |
+
+**The island** (`samples/blitz/island`) puts them all together: a tour of a tropical island in seven stops (a cave
+with torches and gold, a rum bottle, the cave's mouth, a palm forest, the shallows, a dive, the sea's mirror image).
+`dotnet run --project tools/Bolt.Cli -- run samples/blitz/island/island.bb` shows the stops in turn; keys 1 to 7 jump,
+Esc ends. Its media come from OpenGameArt.org under CC0 and CC-BY, credited in
+[`samples/blitz/island/CREDITS.md`](samples/blitz/island/CREDITS.md).
 
 ### Running the Blitz3D tutorials
 
@@ -138,7 +166,9 @@ test window or press Esc while they run) and these switches.
 
 - `docs/reports/`: command coverage (by category, and the commands still missing), how much of the bundled corpus
   parses and compiles, speed and sprite-batching measurements, the 3D commands in and out of scope
-  (`m2-command-scope.md`), and draw calls and frame times of the 3D samples (`m2-3d.md`).
+  (`m2-command-scope.md`), and draw calls and frame times of the 3D samples (`m2-3d.md`). For Milestone 5: what was
+  built and how it differs from its design (`m5.md`), the names of Bolt's own commands checked against Blitz3D's
+  (`m5-command-names.md`) and the island's assets (`m5-island-assets.md`).
 - `docs/superpowers/specs/`: the designs; `docs/superpowers/plans/`: the plans each milestone was built from.
 
 ## System fonts
@@ -240,6 +270,36 @@ indices)` makes a mesh whose vertices follow up to four bones each (`BoneWeights
 indices)` gives each vertex a second position and normal (`MorphTarget`), and `DrawMesh(..., morph: t)` draws the blend
 between the two. `camera.Mirrored` flips which faces are culled, for drawing a reflected view.
 
+## Engine API added in Milestone 5
+
+Each Blitz command of Milestone 5 is a thin layer over a C# property or method, usable from C# alone (on the branch
+`milestone-5`, not yet in `main`).
+
+**Draw layer.** Render targets with a depth texture you can sample (`RenderTarget.DepthTexture`), texture formats
+beside RGBA8 (`TextureFormat`), polygon offset and colour mask in `RenderState` (for depth-only passes), instanced
+drawing (`InstanceBuffer`, `frame.DrawMeshInstanced`), a full-screen pass (`frame.DrawFullScreen`), `frame.BlitDepth`,
+and `ShaderPrelude`, the one place the `#version` line and precision statements come from.
+
+**World layer.**
+
+- Rendering: `camera.RenderTo(frame, texture, textureFrame)` draws a camera into a texture; `world.SceneTexture` is
+  the picture behind the surface being drawn; `camera.ClipSurface` draws nothing below an entity's XZ plane;
+  `world.Lighting` switches per-pixel lighting.
+- Placing: `entity.MirrorOf(source, plane)` (false when there is no mirror image) and `entity.Move(x, y, z, origin)`.
+- Textures: `texture.Role` (`TextureRole.Color`, `NormalMap`, `SpecularMap`, `Distortion`), `Distortion`, `Fresnel`
+  (`(facing, power)` or null) and `CoordSource` (`TextureCoordSource.Uv0`, `Uv1`, `Screen`, `WorldTop`);
+  `model.Sway` as `(amount, speed)`.
+- Shadows: `light.Shadows`, `ShadowSize`, `ShadowSoftness`, `ShadowDistance`; `entity.CastsShadows`,
+  `ReceivesShadows`; `world.ShadowMapsRendered` and `world.DrawCallsLastRender` for measuring.
+- Camera effects: `camera.Effects`, an ordered list of `Effect`s, each with `Enabled`: the classes `Glow`, `Blur`,
+  `DepthOfField`, `ColorFilter`, `Wobble`, `GodRays` and `EdgeSmoothing` with typed properties, and `CustomEffect`
+  (`CustomEffect.Load(path, out error)` or `FromSource`, then `SetFloat`, `SetVector`, `SetColor`, `SetTexture`).
+- Instances: `entity.CopyInstance(parent)`.
+
+The rules, limits and defaults are those of the Blitz commands, described in
+[`docs/blitz-differences.md`](docs/blitz-differences.md#commands-blitz3d-does-not-have), and in each member's XML
+documentation.
+
 ## 3D: the mesh layer
 
 The mesh layer draws lit, textured triangles with Blitz3D's lighting and texturing formulas, computed on the GPU. It is
@@ -323,8 +383,8 @@ frame.Blit(plain, all, null, all);                    // to the window
 create the targets once, not every frame.
 
 **What the layer does not do.** There is no scene graph: you keep the transforms and call `DrawMesh` for each mesh
-yourself; entities, parents and children come with the world layer, which is next. It does not load models, and has no
-shadows. It does not sort or cull for you either, and it makes no promise to look pixel for pixel like Blitz3D, only to
+yourself; entities, parents and children come with the world layer, which is next. It does not load models, and does
+not make shadow maps (it darkens by maps the world layer makes, `SceneSettings.Shadows`). It does not sort or cull for you either, and it makes no promise to look pixel for pixel like Blitz3D, only to
 use its formulas.
 
 ## 3D: the world layer

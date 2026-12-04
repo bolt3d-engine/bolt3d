@@ -47,8 +47,8 @@ Options:
 | `--release` | Compiles without debug-mode checks and without the debugger. See "Debug and release" below. | `bolt run game.bb --release` |
 | `--no-wait` | When the program runs to its end, close the window at once instead of showing "Program has ended" and waiting for a key. | `bolt run game.bb --no-wait` |
 | `--refresh <hz>` | The rate `Flip` and `VWait` run at. The default is 60; `0` follows the monitor. | `bolt run game.bb --refresh 30` |
-| `--no-compat-3d` | 3D without Blitz3D's two limits: textures keep their own size instead of being stretched up to powers of two, and up to 32 lights count instead of the first 8. | `bolt run game.bb --no-compat-3d` |
-| `--pixel-lighting` | 3D lighting computed per pixel instead of per vertex (smoother highlights and spot lights; Blitz3D lights per vertex). | `bolt run game.bb --pixel-lighting` |
+| `--no-compat-3d` | 3D without Blitz3D's two limits: textures keep their own size instead of being stretched up to powers of two (so a texture made for `RenderCamera` is the size asked for), and up to 32 lights count (and may cast shadows) instead of the first 8. | `bolt run game.bb --no-compat-3d` |
+| `--pixel-lighting` | 3D lighting computed per pixel instead of per vertex (smoother highlights and spot lights; Blitz3D lights per vertex). It sets how each `Graphics3D` starts; the program's own `LightingMode` command changes it from the next render on. | `bolt run game.bb --pixel-lighting` |
 | `--mute` | No sound: sounds and music play silently, and still end when they would have, so the program behaves the same (`ChannelPlaying` answers as with sound). Without a sound device Bolt is silent anyway. Tracker music, MIDI and CD tracks are always silent (see `docs/blitz-differences.md`). | `bolt run game.bb --mute` |
 | `-- <words>` | Everything after `--` becomes the program's `CommandLine()`, joined by single spaces. | `bolt run game.bb -- level 2` makes `CommandLine()` return `level 2` |
 
@@ -80,6 +80,39 @@ missing: LoadBSP
 
 `--release` on `check` compiles the program the way `run --release` would. The result (`ok`, compile errors, missing
 commands) is the same as without it; the option exists so that you can check the exact build you will run.
+
+Bolt's own commands (`RenderCamera`, `LightShadows`, `CreateGlow` and the rest, see
+[Commands Blitz3D does not have](blitz-differences.md#commands-blitz3d-does-not-have)) are never listed as missing:
+they are implemented. `check` does not warn that a program uses them, so remember that such a program does not run
+on real Blitz3D.
+
+### Bolt's own commands: the samples
+
+Milestone 5's samples are in `samples/blitz`; each shows a few of Bolt's own commands and runs until Esc:
+
+```
+bolt run samples/blitz/monitor.bb     # RenderCamera: a camera drawn into a texture
+bolt run samples/blitz/mirror.bb      # MirrorEntity, CameraClipPlane: a wall mirror
+bolt run samples/blitz/lake.bb        # SceneTexture, fresnel, normal map and distortion: water
+bolt run samples/blitz/bumps.bb       # LightingMode, TextureRole 1: a normal map
+bolt run samples/blitz/shadows.bb     # LightShadows, EntityCastShadows, EntityReceiveShadows, CopyEntityInstance
+bolt run samples/blitz/effects.bb     # the seven built-in camera effects, keys 1 to 7 (0 none)
+```
+
+The island, `samples/blitz/island/island.bb`, puts them together. Words after `--` choose how it runs (the program
+reads them with `CommandLine()`):
+
+| Command | What it does |
+| --- | --- |
+| `bolt run samples/blitz/island/island.bb` | The seven stops in turn, 8 seconds each; keys 1 to 7 jump to a stop, Esc ends. 1280 x 720. |
+| `bolt run samples/blitz/island/island.bb -- small` | The same in a 640 x 360 window (`small` may be added to any of the words below). |
+| `bolt run samples/blitz/island/island.bb -- stops` | Each stop drawn once with the island's clock standing still, then the program ends (what the test does). |
+| `bolt run samples/blitz/island/island.bb -- sweep` | 40 still frames walking from the cave's hall out through its mouth, then the program ends (the test checks that the light changes smoothly). |
+| `bolt run samples/blitz/island/island.bb --release --no-wait -- bench` | Prints the average frame time at each stop, then ends. Use `--release`; leave `--refresh` alone (the program draws with `Flip False`, so the 60 Hz clock does not hold it back). |
+
+Warnings about Bolt's own commands (a setting that has no effect, a light that cannot cast because too many already
+do, an effect file that does not load and why) go to standard error in debug mode, as `DebugLog` does. Run a program
+in debug mode while you write it, and read them.
 
 ### `bolt --help`
 
