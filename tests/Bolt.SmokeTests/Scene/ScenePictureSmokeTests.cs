@@ -15,6 +15,15 @@ namespace Bolt.SmokeTests.Scene;
 [Trait("Category", "Gpu")]
 public sealed class ScenePictureSmokeTests(GpuFixture fixture)
 {
+    /// <summary>A camera effect that draws nothing: its camera's passes go through the scene picture and the
+    /// after-pass hook.</summary>
+    private sealed class NoEffect : Effect
+    {
+        protected override void Apply(EffectPass pass)
+        {
+        }
+    }
+
     private const int Width = 160, Height = 120;
     private static readonly Color Sky = new(30, 60, 90), Red = new(255, 0, 0), Green = new(0, 255, 0), White = new(255, 255, 255);
 
@@ -278,7 +287,7 @@ public sealed class ScenePictureSmokeTests(GpuFixture fixture)
                 // and the after-pass hook runs there, on a picture of the texture, with its depth
                 using var invert = Effect(Invert);
                 w.Renderer.AddAfterPass((frame, picture, _) => picture.Draw(frame, invert));
-                cam.EffectsForRender = [new object()];
+                cam.Effects.Add(new NoEffect());
                 cam.RenderTo(f, t);
                 p = t.GetPixels();
                 Near(new Color((byte)(255 - Sky.R), (byte)(255 - Sky.G), (byte)(255 - Sky.B)), p[4 * 64 + 4], "beside the glass, inverted");
@@ -331,7 +340,7 @@ public sealed class ScenePictureSmokeTests(GpuFixture fixture)
         Assert.Equal(0, Differing(plain, Render(w, intoWindow, width, height)));   // the camera has no effects
         Assert.Equal(0, runs);
 
-        cam.EffectsForRender = [new object()];
+        cam.Effects.Add(new NoEffect());
         var pixels = Render(w, intoWindow, width, height);
 
         Assert.Equal(1, runs);
@@ -367,7 +376,7 @@ public sealed class ScenePictureSmokeTests(GpuFixture fixture)
             picture.Draw(frame, identity);   // twice: back in the first colour texture
             picture.Draw(frame, identity);   // and once more: written back from the second
         });
-        cam.EffectsForRender = [new object()];
+        cam.Effects.Add(new NoEffect());
 
         Assert.Equal(0, Differing(plain, Render(w), antialias ? 3 : 0));
     });
@@ -385,7 +394,7 @@ public sealed class ScenePictureSmokeTests(GpuFixture fixture)
         Box(w, White, 0, 0, 3, 0.5f);   // a small box in the middle, nearer than the others
         using var depth = Effect(ShowDepth);
         w.EnsureRenderer().AddAfterPass((frame, picture, _) => picture.Draw(frame, depth));
-        cam.EffectsForRender = [new object()];
+        cam.Effects.Add(new NoEffect());
 
         var pixels = Render(w, intoWindow, width, height);
 
@@ -418,7 +427,7 @@ public sealed class ScenePictureSmokeTests(GpuFixture fixture)
             for (var k = 1; k < passes; k++) picture.Draw(frame, identity);
             picture.Draw(frame, depth);
         });
-        cam.EffectsForRender = [new object()];
+        cam.Effects.Add(new NoEffect());
         var first = Render(w);
         passes = pass;
         var later = Render(w);
@@ -458,7 +467,7 @@ public sealed class ScenePictureSmokeTests(GpuFixture fixture)
         {
             for (var k = 0; k < passes; k++) picture.Draw(frame, look, whole: whole);
         });
-        cam.EffectsForRender = [new object()];
+        cam.Effects.Add(new NoEffect());
 
         var once = Render(w);
         Near(grey, once[60 * Width + 45], "one pass: from 20 pixels left, outside the viewport");

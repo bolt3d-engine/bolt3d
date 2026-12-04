@@ -33,6 +33,7 @@ internal sealed partial class WorldRenderer
     {
         _world = world;
         _scene.Warning += world.Warn;   // what the mesh layer could not draw as asked becomes the world's warning
+        AddAfterPass(_effects.Run);     // camera effects: WorldRenderer.ScenePicture.cs
     }
 
     /// <summary>The combined brush and the material reused for each draw (for tests).</summary>

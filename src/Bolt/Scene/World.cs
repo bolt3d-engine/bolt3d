@@ -339,7 +339,7 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>Frees the GPU objects rendering made: the engine mesh of every surface (made again by the next
-    /// <see cref="Render"/>), the antialiasing target, the mirror target and the copies made for <see cref="SceneTexture"/>. Call it before the window (graphics device) goes, for
+    /// <see cref="Render"/>), the antialiasing target, the mirror target, the copies made for <see cref="SceneTexture"/> and for camera effects, and the shader programs of the effects on this world's cameras (<see cref="CameraEntity.Effects"/>; compiled again when next used). Call it before the window (graphics device) goes, for
     /// example before changing graphics mode; freeing models frees their meshes anyway. Everything is released even
     /// if one release throws; the first exception is rethrown after.</summary>
     public void ReleaseGraphics()
