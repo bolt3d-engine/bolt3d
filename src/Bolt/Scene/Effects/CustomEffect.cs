@@ -86,7 +86,12 @@ namespace Bolt.Scene;
 /// written for it, counted the same way. A struct holds at most 256 numbers: a float, int or bool counts 1, a
 /// <c>vec3</c> 3, a <c>mat4</c> 16, an array field its elements, a struct field what that struct holds; an array of
 /// structs counts every number (four structs of 64 numbers are at the limit), and a struct is defined on its own, not
-/// inside another. An index is any expression. With these
+/// inside another. The arrays of the whole file hold at most 16384 numbers together
+/// (<c>CustomEffectSource.MaxArrayNumbers</c>): each counts its elements times the numbers of one (a <c>vec4</c> 4, a
+/// <c>mat4</c> 16), so four <c>mat4 m[256]</c> are the limit. Every name declared counts, local, global, parameter,
+/// struct field or function result: with a type that has sizes, each name is such an array, with or without brackets
+/// of its own (<c>mat4[4] a, b</c> holds 128 numbers, <c>mat4[16] a[16]</c> 4096); an array constructor
+/// (<c>float[5](...)</c>) counts too. An index is any expression. With these
 /// limits, the worst texts we could build compiled in 0.8 to 1.8 seconds on the test machine (NVIDIA, Windows); other
 /// drivers may take longer.</para>
 /// <para><b>Outside functions.</b> A global's value holds only numbers, operators, constructors of built-in types

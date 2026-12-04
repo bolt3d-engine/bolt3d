@@ -540,6 +540,54 @@ public sealed class EffectChainTests
         w.Dispose();
     }
 
+    [Fact]
+    public void Rendering_the_world_from_inside_an_effect_throws_and_leaves_the_outer_render_usable()
+    {
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake, 64, 64);
+        var (w, cam) = Scene();
+        var t = WorldTexture.Create(32, 16);
+        var cube = WorldTexture.Create(16, 16, TextureFlags.Color | TextureFlags.CubeMap);
+        var refused = new List<string>();
+        void Refused(Action render)
+        {
+            var e = Assert.Throws<InvalidOperationException>(render);
+            refused.Add(e.Message);
+        }
+        var drawn = 0;
+        var effect = new Scripted
+        {
+            Script = (p, s) =>
+            {
+                Refused(() => w.Render(tf.Frame));
+                Refused(() => cam.RenderTo(tf.Frame, t));
+                Refused(() => w.RenderCubeMap(tf.Frame, cube, System.Numerics.Vector3.Zero));
+                p.Draw(s[0]);   // the pass is still open and whole
+                drawn++;
+            },
+        };
+        cam.Effects.Add(effect);
+
+        int before = fake.DrawCalls.Count;
+        w.Render(tf.Frame);
+        Assert.Equal(1, drawn);
+        Assert.Equal(3, refused.Count);
+        Assert.All(refused, m => Assert.Equal("The world cannot be rendered from inside a camera effect.", m));
+        Assert.Null(tf.Frame.Target);
+        Assert.Single(Passes(fake, before));
+
+        // the next render, outside any effect, works and runs the effect again
+        effect.Script = (p, s) => p.Draw(s[0]);
+        w.Render(tf.Frame);
+        cam.RenderTo(tf.Frame, t);
+        Assert.Equal(3, Passes(fake, before).Count);
+
+        effect.Dispose();
+        w.Dispose();
+        t.Free();
+        cube.Free();
+    }
+
     // ---------------------------------------------------------------- E1 review fixes
 
     [Fact]

@@ -3,8 +3,8 @@
 ; Shows: water put together from Bolt's own commands (Blitz3D does not have them). The water surface has four texture
 ; layers: what is under the water (SceneTexture), the reflection (a mirrored camera drawn with RenderCamera) that is
 ; faint face-on and strong at a glancing angle (TextureFresnel), and the same ripple picture loaded twice, once as a
-; normal map (TextureRole 1) and once to bend both pictures (TextureRole 3). Scrolling the ripples moves the waves.
-; Esc quits.
+; normal map (TextureRole 1, which bends the fresnel) and once to bend both pictures (TextureRole 3). Scrolling the
+; ripples moves the waves. The water is full bright (EntityFX 1): the picture behind it is already lit. Esc quits.
 ;
 ; Run it from the repository root:
 ;   dotnet run --project tools/Bolt.Cli -- run samples/blitz/lake.bb
@@ -19,9 +19,7 @@ cam = CreateCamera() : CameraClsColor cam, 150, 190, 230
 
 ; The lake bed, and posts standing in the water.
 bed = CreatePlane() : PositionEntity bed, 0, -2, 0
-sand = LoadTexture("media/sand.png")
-ScaleTexture sand, 3, 3
-EntityTexture bed, sand
+sand = LoadTexture("media/sand.png") : ScaleTexture sand, 3, 3 : EntityTexture bed, sand
 For i = 0 To 5
 	post = CreateCylinder(12)
 	ScaleEntity post, 0.25, 2, 0.25
@@ -37,7 +35,7 @@ AddVertex s, 1000, 0, -1000, 500, 500 : AddVertex s, -1000, 0, -1000, 0, 500
 AddTriangle s, 0, 1, 2 : AddTriangle s, 0, 2, 3
 UpdateNormals water
 EntityColor water, 170, 210, 220   ; a blue-green tint
-EntityShininess water, 0.3         ; sun glints, shaped by the normal map
+EntityFX water, 1                  ; full bright: lighting it would darken the lit picture behind it a second time
 
 ; Layer 0: the picture behind the surface. Layer 1: the reflection, by a hidden camera mirrored in the water.
 under = SceneTexture()
@@ -45,10 +43,13 @@ TextureCoords under, 2             ; placed by screen position: each point shows
 eye = CreateCamera() : HideEntity eye
 CameraViewport eye, 0, 0, 800, 600
 CameraClsColor eye, 150, 190, 230
+Const MARGIN# = 0.94               ; eye sees a little more than cam (zoom 1 * MARGIN): the ripples bend the look-up
+CameraZoom eye, MARGIN             ; outwards, and at the screen's edges it must still find reflection there
 CameraClipPlane eye, water         ; the reflection shows only what is above the water
 mirrored = CreateTexture(800, 600, 1 + 16 + 32)   ; 1 colour, 16 clamp U, 32 clamp V
-; made 1024 x 1024 in the default compatibility mode: ScaleTexture takes the 800 x 600 part the camera draws
-ScaleTexture mirrored, TextureWidth(mirrored) / 800.0, TextureHeight(mirrored) / 600.0
+; 1024 x 1024 in the default compatibility mode: take the middle MARGIN of the 800 x 600 part drawn (what cam sees)
+ScaleTexture mirrored, TextureWidth(mirrored) / (800.0 * MARGIN), TextureHeight(mirrored) / (600.0 * MARGIN)
+PositionTexture mirrored, (MARGIN - 1) * 400.0 / TextureWidth(mirrored), (MARGIN - 1) * 300.0 / TextureHeight(mirrored)
 TextureCoords mirrored, 2
 TextureBlend mirrored, 1           ; the reflection covers the layer under it...
 TextureFresnel mirrored, 0.15, 4   ; ...at 15% seen from straight above, fully at a glancing angle

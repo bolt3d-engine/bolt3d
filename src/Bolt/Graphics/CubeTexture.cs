@@ -67,7 +67,9 @@ public sealed class CubeTexture : GraphicsResource
     public const int MaxPerDraw = 7;
 
     /// <summary>The texture unit of the first cube texture of a draw; cube i is on unit <c>FirstUnit + i</c>. A
-    /// sampler named <c>uCube7</c> starts on the last of them (with <c>uCube6</c>) and may be set to any of them.</summary>
+    /// sampler named <c>uCube7</c> starts on the last of them (with <c>uCube6</c>) and may be set to any of them. (The
+    /// mesh shader's programs with pieces have no <c>uCube7</c>: they choose among <c>uCube0..6</c> by an int, so that
+    /// with the shadow atlas they still declare at most 16 samplers.)</summary>
     internal const int FirstUnit = 8;
 
     private readonly GpuHandle _handle;

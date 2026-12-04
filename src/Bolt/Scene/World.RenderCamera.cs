@@ -13,6 +13,7 @@ public sealed partial class World
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(texture);
         camera.ThrowIfFreed();
+        _renderer?.ThrowIfRunningAfterPass();
         if (texture.IsSceneTexture)
             throw new ArgumentException("The scene texture cannot be drawn into: it shows the picture behind the surface being drawn.", nameof(texture));
         if (texture.IsCube)
@@ -85,7 +86,8 @@ public sealed partial class CameraEntity
     /// scene texture (<see cref="WorldTexture.IsSceneTexture"/>).</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="texture"/> has no frame <paramref name="textureFrame"/>.</exception>
     /// <exception cref="ObjectDisposedException">The camera was freed, or the texture is gone (<see cref="WorldTexture.IsReleased"/>).</exception>
-    /// <exception cref="InvalidOperationException"><paramref name="texture"/> was made without a graphics device.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="texture"/> was made without a graphics device, or this
+    /// is called from inside a camera effect of the camera's world (<see cref="Effect"/>).</exception>
     public void RenderTo(Frame frame, WorldTexture texture, int textureFrame = 0) =>
         World.RenderCamera(frame, this, texture, textureFrame);
 }

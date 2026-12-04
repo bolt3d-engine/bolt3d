@@ -4,6 +4,12 @@ namespace Bolt;
 /// The first lines of every GLSL shader the engine compiles: the <c>#version</c> line, kept in one place so that a
 /// port to another GLSL dialect (OpenGL ES) changes it here only.
 /// </summary>
+/// <remarks>
+/// Port note for GLSL ES 3.00: the fragment prelude needs default precisions besides <c>#version 300 es</c>:
+/// <c>precision highp float; precision highp int; precision highp sampler2DShadow;</c> (ES gives a fragment shader no
+/// default precision for <c>float</c> or <c>sampler2DShadow</c>, and only mediump for <c>int</c>; the shadow piece's
+/// depth comparisons and the shaders' index arithmetic want highp).
+/// </remarks>
 public static class ShaderPrelude
 {
     /// <summary>The text every vertex shader starts with, ending in a newline.</summary>

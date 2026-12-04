@@ -42,8 +42,6 @@ internal sealed partial class GlDevice
         {
             TextureFormat.Rgba8 => (InternalFormat.Rgba8, PixelFormat.Rgba, PixelType.UnsignedByte),
             TextureFormat.Depth24 => (InternalFormat.Depth24Stencil8, PixelFormat.DepthStencil, PixelType.UnsignedInt248),
-            TextureFormat.R8 => (InternalFormat.R8, PixelFormat.Red, PixelType.UnsignedByte),
-            TextureFormat.Rg8 => (InternalFormat.RG8, PixelFormat.RG, PixelType.UnsignedByte),
             _ => throw new ArgumentOutOfRangeException(nameof(desc), desc.Format, "Not a texture format."),
         };
 

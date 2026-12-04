@@ -24,8 +24,6 @@ public class TextureFormatTests : IDisposable
 
     [Theory]
     [InlineData(TextureFormat.Depth24, "CreateTexture 4x2 Nearest Clamp Depth24")]
-    [InlineData(TextureFormat.R8, "CreateTexture 4x2 Nearest Clamp R8")]
-    [InlineData(TextureFormat.Rg8, "CreateTexture 4x2 Nearest Clamp Rg8")]
     [InlineData(TextureFormat.Rgba8, "CreateTexture 4x2 Nearest Clamp")]
     public void A_texture_of_a_format_is_created_with_that_format(TextureFormat format, string call)
     {
@@ -45,8 +43,6 @@ public class TextureFormatTests : IDisposable
 
     [Theory]
     [InlineData(TextureFormat.Depth24)]
-    [InlineData(TextureFormat.R8)]
-    [InlineData(TextureFormat.Rg8)]
     public void SetPixels_and_ReadPixels_on_a_texture_that_is_not_rgba8_throw(TextureFormat format)
     {
         using var t = Texture.Create(2, 2, format);
@@ -299,8 +295,6 @@ public class TextureFormatTests : IDisposable
 
     [Theory]
     [InlineData(TextureFormat.Depth24)]
-    [InlineData(TextureFormat.R8)]
-    [InlineData(TextureFormat.Rg8)]
     public void CreateOver_a_texture_that_is_not_rgba8_throws(TextureFormat format)
     {
         using var t = Texture.Create(4, 4, format);
@@ -390,7 +384,6 @@ public class TextureFormatTests : IDisposable
 
     [Theory]
     [InlineData(TextureFormat.Depth24)]
-    [InlineData(TextureFormat.R8)]
     [InlineData(TextureFormat.Rgba8)]
     public void Sizes_one_by_one_work_and_above_MaxSize_throw(TextureFormat format)
     {

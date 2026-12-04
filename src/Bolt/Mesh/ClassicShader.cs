@@ -12,9 +12,10 @@ namespace Bolt;
 /// is pasted at the hook points (see <see cref="BuiltInPieces"/>). The two plain programs are made with the instance,
 /// every other on its first draw, so ordinary meshes pay nothing for animation or for a feature they do not use. One
 /// instance per graphics device, made on first use.
-/// A program made on first draw that fails to compile or link is not tried again on that device: a skinned or morphed
-/// mesh is then drawn with the unanimated program of the same features (as it was made: the bind pose, the first
-/// frame), anything else that needed it is not drawn, and <see cref="Diagnostics"/> is told once.
+/// A program made on first draw that fails to compile or link is not tried again on that device: a surface that
+/// receives shadows is then drawn with the program of the same features without <see cref="ShaderFeatures.Shadows"/>
+/// (lit, no shadows); a skinned or morphed mesh with the unanimated program of the same features (as it was made: the
+/// bind pose, the first frame); anything else that needed it is not drawn, and <see cref="Diagnostics"/> is told once.
 /// Each program has its own uniform cache: a uniform is sent only when its value changed since that program last had it.
 /// </summary>
 /// <remarks>
@@ -219,7 +220,8 @@ internal sealed partial class ClassicShader
     {
         var pieces = PiecesOf(features, Pieces);
         return new Program(Shader.Create(VertexSource(features, _boneCapacity, pieces), FragmentSource(features, pieces)),
-            (features & ShaderFeatures.Skinned) != 0 ? _boneCapacity : 0, pieces);
+            (features & ShaderFeatures.Skinned) != 0 ? _boneCapacity : 0, pieces,
+            eighthCubeByIndex: (features & ShaderFeatures.Cube) != 0 && pieces.Length > 0);
     }
 
     /// <summary>The program for a feature set, made on first use; null when it failed to compile or link on this device
@@ -237,10 +239,12 @@ internal sealed partial class ClassicShader
         {
             _programs[features] = null;
             bool skinned = (features & ShaderFeatures.Skinned) != 0, morphed = (features & ShaderFeatures.Morphed) != 0;
+            bool shadows = (features & ShaderFeatures.Shadows) != 0;
             var ofPieces = features & ~EngineFeatures;
             _failures[features] = (ShaderFailedKey + features,
                 $"The graphics device could not build the mesh shader for {features}: " +
-                (skinned ? "skinned surfaces that need it are drawn in their bind pose"
+                (shadows ? "surfaces that need it are drawn lit, without shadows"
+                    : skinned ? "skinned surfaces that need it are drawn in their bind pose"
                     : morphed ? "morphed surfaces that need it are drawn at their first frame" : "surfaces that need it are not drawn"));
             // Without pieces this is the skinned program itself: the device cannot skin. With pieces only this
             // combination is lost, and its draws fall back to the unanimated program of the same pieces.
@@ -248,7 +252,7 @@ internal sealed partial class ClassicShader
             if (Diagnostics.Enabled)
             {
                 string kind = skinned ? "skinned" : morphed ? "morphed" : "plain";
-                string effect = (skinned, morphed, ofPieces == 0) switch
+                string effect = shadows ? "Surfaces that need it are drawn lit, without shadows, on this device." : (skinned, morphed, ofPieces == 0) switch
                 {
                     (true, _, true) => "Skinned meshes are not skinned on the GPU on this device (Mesh.MaxBonesOnThisDevice is now 0).",
                     (true, _, false) => "Skinned meshes drawn with it are drawn in their bind pose on this device.",
@@ -315,6 +319,13 @@ internal sealed partial class ClassicShader
         // The scene hears of a set that could not be built (once per set), so a program's own log can say why a
         // surface vanished or stopped moving; Diagnostics was told when it failed.
         if (program == null && _failures.TryGetValue(features, out var failure)) scene.Warn(failure.Key, failure.Text);
+        if (program == null && (features & ShaderFeatures.Shadows) != 0)
+        {
+            // Lit as before, without shadows (still per pixel); a set that fails here too is warned of in its turn.
+            features &= ~ShaderFeatures.Shadows;
+            program = ProgramFor(features);
+            if (program == null && _failures.TryGetValue(features, out var fallback)) scene.Warn(fallback.Key, fallback.Text);
+        }
         if (program == null && animation != MeshAnimation.None)
         {
             // The unanimated program reads the same first vertex stream and leaves the second alone.
@@ -386,15 +397,16 @@ internal sealed partial class ClassicShader
     /// and light colours arrive as given, above 1 or negative (Direct3D keeps them as floats): a negative light takes
     /// light away, and only the final lit colour is clamped.
     /// </summary>
-    internal const string LightingFormula = """
+    // The arrays are MaxLights long (the text was written with the literal 32; the pinned shader hashes hold it).
+    internal static readonly string LightingFormula = $$"""
         uniform vec3 uAmbient;          // scene ambient, white when full bright
         uniform float uShininess;
         uniform vec3 uCameraPos;        // world space, for the local viewer
         uniform int uLightCount;
-        uniform vec4 uLightPos[32];     // xyz world position, w kind: 1 directional, 2 point, 3 spot
-        uniform vec4 uLightDir[32];     // xyz unit direction the light shines in, w range
-        uniform vec4 uLightColor[32];   // rgb
-        uniform vec2 uLightCone[32];    // cosine of half the inner and half the outer cone angle
+        uniform vec4 uLightPos[{{MaxLights}}];     // xyz world position, w kind: 1 directional, 2 point, 3 spot
+        uniform vec4 uLightDir[{{MaxLights}}];     // xyz unit direction the light shines in, w range
+        uniform vec4 uLightColor[{{MaxLights}}];   // rgb
+        uniform vec2 uLightCone[{{MaxLights}}];    // cosine of half the inner and half the outer cone angle
 
         // Lit colour of a point P (world space) with unit normal N (or zero) and material colour base: clamped
         // base * (ambient + sum of lightColour * max(0, N.L) * attenuation * spot). The white specular term
@@ -761,6 +773,25 @@ internal sealed partial class ClassicShader
         vec3 cubeDirection(float kind) { return kind < 2.5 ? cubeReflection : (kind < 3.5 ? cubeNormal : cubeView); }
         """;
 
+    /// <summary>The uniform int a cube program with pieces reads its eighth layer's cube by: the slot (0..6) of the
+    /// cube sampler it shares, as <c>uCube7</c>'s unit is in a program without pieces.</summary>
+    private const string EighthCubeSlot = "uCube7Slot";
+
+    /// <summary>The eighth layer's cube lookup of a cube program with pieces: one of <c>uCube0..6</c>, chosen by
+    /// <see cref="EighthCubeSlot"/> (uniform across the draw, so every pixel takes the same branch).</summary>
+    private const string EighthCubeFormula = $$"""
+        vec4 eighthCube(vec3 direction) {
+            if ({{EighthCubeSlot}} <= 0) return sampleCube(uCube0, direction);
+            if ({{EighthCubeSlot}} == 1) return sampleCube(uCube1, direction);
+            if ({{EighthCubeSlot}} == 2) return sampleCube(uCube2, direction);
+            if ({{EighthCubeSlot}} == 3) return sampleCube(uCube3, direction);
+            if ({{EighthCubeSlot}} == 4) return sampleCube(uCube4, direction);
+            if ({{EighthCubeSlot}} == 5) return sampleCube(uCube5, direction);
+            return sampleCube(uCube6, direction);
+        }
+
+        """;
+
     /// <summary>
     /// The fragment shader of a feature set (the same for plain, skinned and morphed), with the text of
     /// <paramref name="pieces"/> (those of the set, <see cref="PiecesOf"/>) at the hook points. Without pieces the
@@ -770,18 +801,24 @@ internal sealed partial class ClassicShader
     {
         bool perPixel = (features & ShaderFeatures.PerPixel) != 0, cube = (features & ShaderFeatures.Cube) != 0;
         bool hooked = pieces.Length > 0;
+        // A cube program with pieces has no eighth cube sampler: a piece may declare a sampler of its own (the
+        // shadow atlas), and 8 + 8 + 1 would pass the 16 sampler variables a driver must accept. Its eighth layer
+        // reads one of uCube0..6 by the uniform int uCube7Slot (EighthCubeFormula). Without pieces the text is unchanged.
+        bool eighthByIndex = cube && hooked;
         var samplers = new System.Text.StringBuilder();
         var layers = new System.Text.StringBuilder();
         for (int k = 0; k < Material.MaxLayers; k++)
         {
             samplers.Append($"uniform sampler2D uTexture{k};\n");
-            if (cube) samplers.Append($"uniform samplerCube uCube{k};\n");
+            bool eighthCube = eighthByIndex && k == CubeTexture.MaxPerDraw;
+            if (cube) samplers.Append(eighthCube ? $"uniform int {EighthCubeSlot};\n" : $"uniform samplerCube uCube{k};\n");
             // Layer k reads uTexture{k} or, when it is a cube (cube programs only), uCube{k}: samplers by constant index.
             // uCube0..6 read the seven cube units in order; uCube7 reads whichever of them Program.SetLayers points it at.
             string coord = $"layerCoord(uLayerInfo[{k}], uLayerMatrix[{k}], uLayerOffset[{k}])";
             if (hooked) coord = $"hookLayerCoord({k}, {coord})";
             string texel = $"texture(uTexture{k}, {coord})";
-            if (cube) texel = $"uLayerInfo[{k}].w > 1.5 ? sampleCube(uCube{k}, cubeDirection(uLayerInfo[{k}].w)) : {texel}";
+            string cubeTexel = eighthCube ? $"eighthCube(cubeDirection(uLayerInfo[{k}].w))" : $"sampleCube(uCube{k}, cubeDirection(uLayerInfo[{k}].w))";
+            if (cube) texel = $"uLayerInfo[{k}].w > 1.5 ? {cubeTexel} : {texel}";
             string applied = $"applyLayer(current, {texel}, uLayerInfo[{k}])";
             if (hooked) applied = $"mix(current, {applied}, hookLayerStrength({k}))";
             layers.Append($"    if (uLayerCount > {k}) current = {applied};\n");
@@ -790,7 +827,8 @@ internal sealed partial class ClassicShader
         if (hooked)
         {
             lighting = HookedLightingFormula;
-            declarations = "\n" + PieceHelpers + Declarations(pieces, piece => piece.FragmentDeclarations) + FragmentHooks(pieces);
+            declarations = "\n" + (eighthByIndex ? EighthCubeFormula : "") + PieceHelpers +
+                Declarations(pieces, piece => piece.FragmentDeclarations) + FragmentHooks(pieces);
             atStart = "\n    surfaceNormal = dot(vWorldNormal, vWorldNormal) > 0.0 ? normalize(vWorldNormal) : vec3(0.0);\n" +
                 "    hookFragmentStart();";
             beforeLighting = "\n    vec3 givenNormal = n;\n    hookSurfaceNormal(n);\n    surfaceNormal = n;\n" +
@@ -849,7 +887,7 @@ internal sealed partial class ClassicShader
     }
 
     /// <summary>One compiled program and the uniform values it was last given (null: not sent yet).</summary>
-    private sealed class Program(Shader shader, int boneCapacity, ShaderPiece[] pieces)
+    private sealed class Program(Shader shader, int boneCapacity, ShaderPiece[] pieces, bool eighthCubeByIndex)
     {
         public readonly Shader Shader = shader;
 
@@ -880,7 +918,9 @@ internal sealed partial class ClassicShader
             SendIfChanged("uBones", packed, _bones);
         }
         private int? _lightCount, _layerCount;
-        private int _cube7Unit = LastCubeUnit;   // what uCube7 reads; the device sets this at link
+        // What the eighth layer's cube reads: uCube7's unit, which the device sets to the last cube unit at link; or,
+        // in a program with pieces, the unit of the slot uCube7Slot names, which starts as 0 and is not yet sent.
+        private int _cube7Unit = eighthCubeByIndex ? -1 : LastCubeUnit;
         private readonly Vector4[] _layerInfo = new Vector4[Material.MaxLayers], _layerMatrix = new Vector4[Material.MaxLayers],
             _layerOffset = new Vector4[Material.MaxLayers];
         private readonly Texture[] _textures = new Texture[Material.MaxLayers];
@@ -998,7 +1038,8 @@ internal sealed partial class ClassicShader
             for (int i = count; i < _textures.Length; i++) _textures[i] = filler;
             if (cubeFiller != null && _cube7Unit != cube7Unit)
             {
-                Shader.Set("uCube7", cube7Unit);
+                if (eighthCubeByIndex) Shader.Set(EighthCubeSlot, cube7Unit - CubeTexture.FirstUnit);
+                else Shader.Set("uCube7", cube7Unit);
                 _cube7Unit = cube7Unit;
             }
             cubes = cubeFiller != null ? _cubes : default;

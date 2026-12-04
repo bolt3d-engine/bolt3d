@@ -167,6 +167,40 @@ public sealed class ShaderFeaturesSmokeTests(GpuFixture fixture)
     });
 
     [Fact]
+    public void With_a_piece_that_samples_the_atlas_a_cube_in_the_eighth_layer_is_read_by_slot() => Gpu(() =>
+    {
+        // A cube program with pieces has no uCube7 sampler (8 + 8 + the atlas would be 17): the eighth layer picks one
+        // of uCube0..6 by uCube7Slot. The piece reads the atlas so that its sampler stays in the program.
+        using var white = Texture.Create(1, 1, [Color.White]);
+        using var pieces = new PieceTable(new ShaderPiece((ShaderFeatures)(1 << 26), c => c.Scene.MaxLights == 30,
+            FragmentDeclarations: "uniform sampler2D uShadowAtlas;",
+            FragmentStart: "if (texture(uShadowAtlas, vec2(0.5)).r < 0.5) dropped = true;",
+            Send: (u, _) => u.ShadowAtlas = white));
+        using var quad = Quad();
+        using var green = CubeTexture.Create(1);
+        using var red = CubeTexture.Create(1);
+        for (int face = 0; face < 6; face++)
+        {
+            green.SetPixels((CubeFace)face, [new Color(0, 255, 0)]);
+            red.SetPixels((CubeFace)face, [new Color(255, 0, 0)]);
+        }
+        var scene = new SceneSettings { MaxLights = 30 };
+
+        var material = new Material { Effects = MaterialEffects.FullBright };
+        for (int k = 0; k < 7; k++) material.Layers[k] = new TextureLayer { Texture = white };
+        material.Layers[7] = new TextureLayer { Cube = green, CubeMode = CubeMode.Normal };
+        Near(new Color(0, 255, 0), Render(quad, material, scene)[32 * Size + 32], "with a cube in the eighth layer (slot 0)");
+
+        material.Layers[0] = new TextureLayer { Cube = red, CubeMode = CubeMode.Normal };
+        material.Layers[7] = new TextureLayer { Cube = green, CubeMode = CubeMode.Normal, Blend = LayerBlend.Add };
+        Near(new Color(255, 255, 0), Render(quad, material, scene)[32 * Size + 32], "with cubes in the first and eighth layers (slot 1)");
+
+        for (int k = 0; k < 7; k++) material.Layers[k] = new TextureLayer { Cube = red, CubeMode = CubeMode.Normal };
+        material.Layers[7] = new TextureLayer { Texture = white };
+        Near(new Color(255, 0, 0), Render(quad, material, scene)[32 * Size + 32], "with seven cubes");
+    });
+
+    [Fact]
     public void A_depth_only_draw_writes_depth_with_the_holes_of_a_masked_texture_and_no_colour() => Gpu(() =>
     {
         using var quad = Quad();

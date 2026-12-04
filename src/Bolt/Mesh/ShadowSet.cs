@@ -76,11 +76,20 @@ public sealed class ShadowSet
     /// <c>foreach</c> over the interface allocates an enumerator).</summary>
     public IReadOnlyList<ShadowLight> Lights => _lights;
 
-    /// <summary>Empties the set and sets the atlas for what is added next.</summary>
+    /// <summary>Empties the set and sets the atlas for what is added next: a <see cref="TextureFormat.Depth24"/>
+    /// texture with <see cref="Texture.Compare"/> on, <paramref name="atlasSize"/> pixels square (the shader reads it
+    /// through <c>sampler2DShadow</c>), or null while none has been made.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="atlasSize"/> is not positive.</exception>
+    /// <exception cref="ArgumentException"><paramref name="atlas"/> is not a Depth24 texture with comparison on, or is
+    /// not <paramref name="atlasSize"/> pixels square.</exception>
     public void Begin(Texture? atlas, int atlasSize)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(atlasSize);
+        if (atlas != null && (atlas.Format != TextureFormat.Depth24 || !atlas.Compare))
+            throw new ArgumentException("A shadow atlas is a Depth24 texture with Compare on.", nameof(atlas));
+        if (atlas != null && (atlas.Width != atlasSize || atlas.Height != atlasSize))
+            throw new ArgumentException(
+                $"The shadow atlas is {atlas.Width}x{atlas.Height} pixels; it must be {atlasSize}x{atlasSize}.", nameof(atlas));
         Atlas = atlas;
         AtlasSize = atlasSize;
         _lights.Clear();
@@ -157,8 +166,10 @@ public sealed class ShadowLight
     /// from them exactly, rather than from the matrix, whose translated elements lose precision for a light far from the
     /// origin. Left out (NaN, the default), they are worked out from the matrix.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The matrix holds a value that is not finite; the rectangle is not a
-    /// positive, finite area inside the atlas (0..<see cref="ShadowSet.AtlasSize"/>); <paramref name="cascadeEnd"/> is
+    /// <exception cref="ArgumentOutOfRangeException">The matrix holds a value that is not finite, or for a directional
+    /// light is not orthographic (its fourth column must be 0, 0, 0, 1: the shader reads a cascade's depth without a
+    /// divide); the rectangle is not a positive area of whole pixels inside the atlas
+    /// (0..<see cref="ShadowSet.AtlasSize"/>); <paramref name="cascadeEnd"/> is
     /// NaN; or only one of <paramref name="near"/> and <paramref name="far"/> is given, or they are not finite with
     /// 0 &lt; near &lt; far.</exception>
     /// <exception cref="InvalidOperationException">The light already has <see cref="ShadowSet.MaxTilesPerLight"/>
@@ -168,10 +179,17 @@ public sealed class ShadowLight
     {
         if (!IsFinite(worldToClip))
             throw new ArgumentOutOfRangeException(nameof(worldToClip), "A shadow tile's matrix must be finite.");
+        if (Kind == LightKind.Directional
+            && !(worldToClip.M14 == 0 && worldToClip.M24 == 0 && worldToClip.M34 == 0 && worldToClip.M44 == 1))
+            throw new ArgumentOutOfRangeException(nameof(worldToClip),
+                "A directional light's shadow tile needs an orthographic matrix (fourth column 0, 0, 0, 1).");
         float size = _set.AtlasSize;
         if (!(atlasRect.Width > 0 && atlasRect.Height > 0 && atlasRect.X >= 0 && atlasRect.Y >= 0
               && atlasRect.Right <= size && atlasRect.Bottom <= size))
             throw new ArgumentOutOfRangeException(nameof(atlasRect), atlasRect, $"A shadow tile must lie inside the {size}-pixel atlas.");
+        if (!(float.IsInteger(atlasRect.X) && float.IsInteger(atlasRect.Y) && float.IsInteger(atlasRect.Width)
+              && float.IsInteger(atlasRect.Height)))
+            throw new ArgumentOutOfRangeException(nameof(atlasRect), atlasRect, "A shadow tile's rectangle must be whole pixels.");
         if (float.IsNaN(cascadeEnd))
             throw new ArgumentOutOfRangeException(nameof(cascadeEnd), cascadeEnd, "A cascade end must be a number.");
         if ((!float.IsNaN(near) || !float.IsNaN(far)) && !(near > 0 && far > near && float.IsFinite(far)))

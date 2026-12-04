@@ -41,8 +41,6 @@ public sealed class EffectPass
 
     internal EffectPass(EffectChain chain) => _chain = chain;
 
-    internal bool IsOpen => _picture is not null;
-
     /// <summary>Opens the pass for one camera's effects; <paramref name="drawn"/> is the camera as the picture was drawn
     /// with (its view tweened).</summary>
     internal void Open(Frame frame, ScenePicture picture, CameraEntity camera, Camera drawn)
@@ -305,8 +303,8 @@ internal sealed class EffectChain
     public void Run(Frame frame, ScenePicture picture, CameraEntity camera)
     {
         if (camera.EffectList is not { } effects) return;
-        // one pass object serves every render; a render started from inside an effect gets one of its own
-        var pass = _pass.IsOpen ? new EffectPass(this) : _pass;
+        // one pass object serves every render (the world cannot be rendered from inside an effect)
+        var pass = _pass;
         pass.Open(frame, picture, camera, _drawn);
         // a snapshot: an effect that disposes or removes itself or one before it does not make the next one skip
         var count = effects.Count;

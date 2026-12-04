@@ -59,7 +59,7 @@ public partial class FragmentUniformBudgetTests
 
         var three = ShaderFeatures.PerPixel | ShaderFeatures.Cube | ShaderFeatures.Instanced | ShaderFeatures.ClipPlane | ShaderFeatures.Surfaces;
         var withThree = Vectors(ClassicShader.FragmentSource(three, ClassicShader.PiecesOf(three, ClassicShader.BuiltInPieces)));
-        Assert.True(withThree == 184, $"with Instanced, ClipPlane and Surfaces the fragment program declares {withThree} " +
+        Assert.True(withThree == 185, $"with Instanced, ClipPlane and Surfaces the fragment program declares {withThree} " +
             "uniform vectors");
 
         var all = three | ShaderFeatures.Shadows;
@@ -67,7 +67,7 @@ public partial class FragmentUniformBudgetTests
         Assert.Equal([ClassicShader.InstancedPiece, ClassicShader.ClipPlanePiece, ClassicShader.SurfacesPiece,
             ClassicShader.ShadowsPiece], pieces);
         var withPieces = Vectors(ClassicShader.FragmentSource(all, pieces));
-        Assert.True(withPieces == 222, $"with all four pieces (Instanced, ClipPlane, Surfaces, Shadows) the fragment program " +
+        Assert.True(withPieces == 223, $"with all four pieces (Instanced, ClipPlane, Surfaces, Shadows) the fragment program " +
             $"declares {withPieces} uniform vectors (base per-pixel {basePerPixel}; GL ES 3.0 guarantees {GlEs3Guaranteed})");
         Assert.True(withPieces <= GlEs3Guaranteed, $"{withPieces} fragment uniform vectors exceed {GlEs3Guaranteed}");
     }

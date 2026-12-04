@@ -590,6 +590,104 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
         Assert.True(error.Contains(word, StringComparison.Ordinal), $"{name}: '{word}' is not in: {error}");
     }
 
+    [Fact]
+    public void A_file_full_of_the_largest_arrays_is_refused_by_the_total_of_their_numbers()
+    {
+        // 64 KB of mat4 m[256] declarations: each is within the cap of one array, together they would ask the driver
+        // for millions of numbers. Refused once the arrays hold more than 16384 numbers (four mat4[256] are 16384).
+        var text = new StringBuilder("vec4 effect(vec2 uv)\n{\n");
+        for (var line = 0; text.Length < CustomEffect.MaxFileSize - 2000; line++)
+            text.Append("    mat4 ").AppendJoin(", ", Enumerable.Range(0, 60).Select(i => $"m{line}_{i}[256]")).Append(";\n");
+        text.Append("    return picture(uv);\n}\n");
+        Assert.True(Encoding.UTF8.GetByteCount(text.ToString()) <= CustomEffect.MaxFileSize);
+        Refused(text.ToString(), "Line 3:", "16384");
+        Assert.Equal(16384, CustomEffectSource.MaxArrayNumbers);
+
+        // the fifth mat4[256] of separate statements is refused too
+        Refused("vec4 effect(vec2 uv)\n{\n" + string.Concat(Enumerable.Range(0, 5).Select(i => $"    mat4 m{i}[256];\n")) +
+            "    return picture(uv);\n}\n", "Line 7:", "16384");
+
+        // three mat4[256] and four vec4[256] are exactly 16384: one float more is refused
+        const string AtLimit = """
+            vec4 effect(vec2 uv)
+            {
+                mat4 m[256], n[256], o[256];
+                vec4 v[256], w[256], x[256], y[256];
+                return picture(uv);
+            }
+            """;
+        var atLimit = CustomEffectSource.Check(AtLimit, out var atLimitError);
+        Assert.True(atLimit is not null, atLimitError);
+        Refused(AtLimit.Replace("    return", "    float f[1];\n    return"), "Line 5:", "16384");
+    }
+
+    [Fact]
+    public void An_ordinary_effect_with_a_few_arrays_loads()
+    {
+        using var scope = new DeviceScope(out _);
+        Loaded("""
+            const float W[5] = float[5](0.1, 0.2, 0.4, 0.2, 0.1);
+            struct Tap { vec2 at; float w; };
+            vec4 effect(vec2 uv)
+            {
+                vec2 offsets[16];
+                Tap taps[8];
+                mat4 m[4], n[256];
+                float sum[256];
+                for (int i = 0; i < 16; i++) offsets[i] = vec2(float(i), 0.0) * 0.001;
+                taps[0].w = W[2];
+                vec4 c = picture(uv + offsets[3]) * taps[0].w;
+                return c + vec4(sum[0] * 0.0) + m[0][0] * 0.0 + n[0][0] * 0.0;
+            }
+            """).Dispose();
+    }
+
+    /// <summary>An effect whose body is <paramref name="body"/> (from line 3), returning the picture.</summary>
+    static string EffectOf(string body) => "vec4 effect(vec2 uv)\n{\n" + body + "    return picture(uv);\n}\n";
+
+    /// <summary>Arrays holding 16256 numbers on lines 3 to 5: three mat4[256], three vec4[256] and a vec4[224].</summary>
+    const string Hold16256 = "    mat4 f0[256], f1[256], f2[256];\n    vec4 g0[256], g1[256], g2[256];\n    vec4 g3[224];\n";
+
+    /// <summary>The same with 16364 numbers: the last array a vec4[251].</summary>
+    const string Hold16364 = "    mat4 f0[256], f1[256], f2[256];\n    vec4 g0[256], g1[256], g2[256];\n    vec4 g3[251];\n";
+
+    static void Accepted(string text)
+    {
+        var result = CustomEffectSource.Check(text, out var error);
+        Assert.True(result is not null, error);
+    }
+
+    [Fact]
+    public void Every_name_after_a_sized_type_counts_towards_the_total_with_its_element_size()
+    {
+        // (a) names without brackets after a sized type: each holds the whole type (mat4[256]: 4096 numbers)
+        Accepted(EffectOf("    mat4[256] a0, a1, a2, a3;\n"));                                   // 16384
+        Refused(EffectOf("    mat4[256] a0, a1, a2, a3, a4;\n"), "Line 3:", "16384");             // 20480
+
+        // (b) names with brackets after a sized type: the type's elements, the name's sizes and the element's numbers
+        Accepted(EffectOf("    mat4[16] a[16], b[16], c[16], d[16];\n"));                         // 4 x 16 x 16 x 16
+        Refused(EffectOf("    mat4[16] a[16], b[16], c[16], d[16], e[16];\n"), "Line 3:", "16384");
+
+        // counted exactly: mat4[4] a, b holds 128 numbers, vec2[5] o, w 20
+        Accepted(EffectOf(Hold16256 + "    mat4[4] a, b;\n"));
+        Refused(EffectOf(Hold16256 + "    mat4[4] a, b;\n    float z[1];\n"), "Line 7:", "16384");
+        Accepted(EffectOf(Hold16364 + "    vec2[5] o, w;\n"));
+        Refused(EffectOf(Hold16364 + "    vec2[5] o, w;\n    float z[1];\n"), "Line 7:", "16384");
+
+        // parameters of a sized type count as well
+        Accepted("float f(mat4[256] a, mat4[256] b, mat4[256] c, mat4[256] d) { return 0.0; }\n" + Grey);
+        Refused("float f(mat4[256] a, mat4[256] b, mat4[256] c, mat4[256] d, mat4[256] e) { return 0.0; }\n" + Grey, "Line 1:", "16384");
+
+        // the cap of 256 elements holds for each name
+        Refused(EffectOf("    vec4[16] a[17];\n"), "Line 3:", "256");
+        Refused(EffectOf("    mat4[16] a, b[17];\n"), "Line 3:", "256");
+
+        // Gaussian tables as effects write them still load
+        Accepted("const float[5] W = float[5](0.06, 0.24, 0.4, 0.24, 0.06);\nvec4 effect(vec2 uv)\n{\n" +
+            "    float[5] w = float[5](0.06, 0.24, 0.4, 0.24, 0.06);\n    vec2[5] o, t;\n" +
+            "    return picture(uv) * (w[2] + W[2]);\n}\n");
+    }
+
     /// <summary>What the limits still allow, at each limit.</summary>
     public static TheoryData<string, string> AtTheLimits => new()
     {

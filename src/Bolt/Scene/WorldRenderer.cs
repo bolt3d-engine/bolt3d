@@ -612,6 +612,9 @@ internal sealed partial class WorldRenderer
     /// over texture frames are remade at their next use).</summary>
     public void Release()
     {
+        // after World.Clear nothing here may keep a freed entity reachable until the next render
+        _lightItems = [];
+        _world.CasterLists.Reset();
         _scene.Shadows = null;
         _shadowPass?.Release();
         ReleaseMirrorTarget();
