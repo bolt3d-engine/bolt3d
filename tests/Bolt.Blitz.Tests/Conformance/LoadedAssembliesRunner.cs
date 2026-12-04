@@ -6,8 +6,9 @@ namespace Bolt.Blitz.Tests.Conformance;
 /// the checks that a program without physics commands never loads the physics assemblies (an in-process check would see
 /// whatever earlier tests loaded). The child is a small file-based C# app (`#:project` on src/Bolt.Blitz, so the physics
 /// assemblies are in its folder and could be loaded) built on first use, with build servers off so no MSBuild or compiler
-/// server outlives the tests; every child is waited for, and killed (by its own handle) when it hangs. Disposing deletes
-/// its folder. Shared with Bolt.Blitz.SmokeTests, which runs the programs that need a window.</summary>
+/// server outlives the tests, and under a machine-wide named mutex so that two test projects never build it at once;
+/// every child is waited for, and killed (by its own handle) when it hangs. Disposing deletes its folder. Shared with
+/// Bolt.Blitz.SmokeTests, which runs the programs that need a window.</summary>
 public sealed class LoadedAssembliesRunner : IDisposable
 {
     /// <summary>The assemblies of the physics add-on and its library.</summary>
@@ -31,6 +32,10 @@ public sealed class LoadedAssembliesRunner : IDisposable
             Console.WriteLine("LOADED " + assembly.GetName().Name);
         """;
 
+    /// <summary>The machine-wide lock taken around the runner's build (Bolt.Blitz.Tests and Bolt.Blitz.SmokeTests both
+    /// build it, and <c>dotnet test</c> may run them at once).</summary>
+    const string BuildMutexName = "Bolt.LoadedAssembliesRunner.Build";
+
     readonly string folder = Path.Combine(Path.GetTempPath(), "bolt-loaded-runner-" + Environment.ProcessId + "-" + Guid.NewGuid().ToString("N")[..8]);
     readonly Lazy<string> runner;
 
@@ -45,7 +50,25 @@ public sealed class LoadedAssembliesRunner : IDisposable
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "runner.cs"), $"#:project {project}\n" + Source);
         var output = Path.Combine(folder, "bin");
-        var (code, text) = Start("dotnet", ["build", "runner.cs", "--disable-build-servers", "-p:UseSharedCompilation=false", "-o", output]);
+        // the build writes the repository's own obj folders; two test projects run at once must not build together
+        int code;
+        string text;
+        using (var mutex = new Mutex(false, BuildMutexName))
+        {
+            try
+            {
+                Assert.True(mutex.WaitOne(TimeSpan.FromMinutes(5)), "another runner build held the lock for 5 minutes");
+            }
+            catch (AbandonedMutexException)
+            {
+                // the other holder ended without releasing it: the lock is ours now
+            }
+            try
+            {
+                (code, text) = Start("dotnet", ["build", "runner.cs", "--disable-build-servers", "-p:UseSharedCompilation=false", "-o", output]);
+            }
+            finally { mutex.ReleaseMutex(); }
+        }
         Assert.True(code == 0, "the runner did not build:\n" + text);
         foreach (var name in PhysicsAssemblies)
             Assert.True(File.Exists(Path.Combine(output, name + ".dll")), $"{name}.dll is not beside the runner, so the check would prove nothing");
