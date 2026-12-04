@@ -50,8 +50,10 @@ Then:
 powershell -File tools/BlenderExport/convert.ps1 -Blender <path to blender.exe> [-Preview <folder>]
 ```
 
-It unpacks each archive into `source/unpacked/<name>`, rebuilds `media/models`, `media/textures`, `media/sounds`
-and `media/sky`, and prints their sizes. `-Preview` renders a picture of each model in Blender for checking by eye.
+It unpacks each archive into `source/unpacked/<name>`, rebuilds `media/models`, `media/sounds` and `media/sky`,
+writes its textures into `media/textures` (replacing only the files it writes: the textures drawn by
+`tools/IslandMedia/make_island_media.py` stay), and prints the sizes. The two may run in either order; run
+`make_island_media.py` again only to remake its own files. `-Preview` renders a picture of each model in Blender for checking by eye.
 What was taken from where, and what was changed, is in `samples/blitz/island/CREDITS.md`.
 
 Conventions of the result: one Blitz3D unit is one metre; each model stands on y = 0 (palms and plants keep the

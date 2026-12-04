@@ -67,11 +67,15 @@ foreach ($name in $archives.Keys) {
 
 # ---------------------------------------------------------------- 2. models
 
-foreach ($sub in "models", "textures", "sounds", "sky") {
+foreach ($sub in "models", "sounds", "sky") {
     $folder = Join-Path $Media $sub
     if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
     New-Item -ItemType Directory -Force $folder | Out-Null
 }
+# media/textures also holds the textures tools/IslandMedia/make_island_media.py draws (grass, wet_spec, emblem,
+# seaweed, glow): it is not emptied, and only the files this script writes are replaced (Blender's gold coins and
+# every picture of step 3 are written over).
+New-Item -ItemType Directory -Force (Join-Path $Media "textures") | Out-Null
 $blenderArguments = @("--python", (Join-Path $PSScriptRoot "island_assets.py"), "--", $Source, $Media)
 if ($Preview) { $blenderArguments += @("--preview", $Preview) }
 Invoke-Blender $blenderArguments

@@ -110,8 +110,8 @@ Words after `--` choose how it runs (the program reads them with `CommandLine()`
 | `bolt run samples/blitz/island/island.bb --mute` | The same without sound. |
 | `bolt run samples/blitz/island/island.bb -- small` | The same in a 640 x 360 window. |
 | `bolt run samples/blitz/island/island.bb -- still` | The tour with the island's clock standing still: no water, flame or plant moves, only the camera (how the tests draw it). |
-| `bolt run samples/blitz/island/island.bb -- sweep` | 2 x 201 still frames walking from the cave's hall into the passage, once looking out and once looking back, then the program ends (a test checks that the light changes hands without a jump). |
-| `bolt run samples/blitz/island/island.bb -- path` | Draws nothing: prints the tour's camera every 0.1 s (time, yaw, pitch), then ends (a test bounds how fast the camera turns). |
+| `bolt run samples/blitz/island/island.bb -- sweep` | 2 x 191 still frames walking from the cave's hall into the passage, once looking out and once looking back, then the program ends (a test checks that the light changes hands without a jump). |
+| `bolt run samples/blitz/island/island.bb -- path` | Draws nothing: prints the tour's camera every 0.1 s (time, yaw, pitch and `islandWet`, how far under the sea's surface the camera is), then ends (a test bounds how fast the camera turns and finds where it goes through the surface). |
 | `bolt run samples/blitz/island/island.bb --mute --release --no-wait -- bench` | Prints the frame time along the tour (the mean and the worst second of each 10 seconds) and at each of the seven stops, then ends. Use `--release`; leave `--refresh` alone (the program draws with `Flip False`, so the 60 Hz clock does not hold it back). |
 
 In debug mode (without `--release`) a program that ends by itself waits for a key at "Program has ended"; add

@@ -633,7 +633,8 @@ glass, heat haze and an underwater view are each a few lines.
 - **Errors** stop the program in debug and release mode, as Bolt's other checks do: a bad handle (`Entity does not
   exist`, `Texture does not exist`, `Camera effect does not exist`), a handle of the wrong kind (`Entity is not a
   camera`, `Entity is not a light`, `Entity is not a model`), a value out of range (the text names the command and
-  the range). Every command that needs the 3D display stops with `3D Graphics mode not set` without it.
+  the range). Every command that needs the 3D display stops with `3D Graphics mode not set` without it; a command
+  that takes a handle checks the handle first, so a bad handle gives the handle's error even then.
 - **Warnings** are for settings that can have no effect. They go to the debug log in debug mode only, once per run
   for each kind, and the program goes on.
 - **Samples.** Six short programs in `samples/blitz` show the parts one at a time: `monitor.bb`, `mirror.bb`,
@@ -926,7 +927,10 @@ These are the places where Bolt's own commands are not what a reader might expec
   vanish a moment early.
 - **A lit surface that shows `SceneTexture()` darkens the picture again**: the picture behind is already lit, and the
   surface's own lighting multiplies it a second time (in shade, water turns almost black). Draw such a surface full
-  bright (`EntityFX 1`) and add highlights with a second, additive copy of the mesh, as the island's water does.
+  bright (`EntityFX 1`), as `lake.bb` does, and add highlights with a second, additive copy of the mesh, as the
+  island's water does. A reflection that ripples bend (`TextureRole 3`) needs a margin: draw it a little wider than
+  the view (`CameraZoom` below the main camera's) and fit it back with `ScaleTexture` and `PositionTexture`, so
+  that the look-ups near the screen's edges still find picture (both samples do).
 
 #### Instances
 

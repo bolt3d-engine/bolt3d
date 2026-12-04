@@ -4,8 +4,10 @@ seaweed, a soft glow for flames and drips).
 
     python tools/IslandMedia/make_island_media.py [media folder]
 
-Needs Python 3 with numpy and nothing else; no network. Deterministic: the same files, byte for byte, on every run
-(fixed seeds, PNG written here with zlib level 9). The outputs are committed; this script documents and remakes them.
+Needs Python 3 with numpy and nothing else; no network. Deterministic: the same pixels on every run (fixed seeds;
+the PNG bytes, written here with zlib level 9, can differ with the zlib build). The outputs are committed; this
+script documents and remakes them. tools/BlenderExport/convert.ps1 writes the downloaded textures into the same
+media/textures folder and leaves these alone, so the two may run in either order.
 
 The cave's axis and the brook's course below are the same numbers as the Data lines in samples/blitz/island/world.bb
 (CavePath, BrookPath) and are splined the same way: change both together.
