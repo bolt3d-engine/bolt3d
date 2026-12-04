@@ -48,6 +48,12 @@ public sealed class ShadowSet
     /// passed over (a later light with fewer tiles may still fit).</summary>
     public const int MaxReceivedTiles = 12;
 
+    /// <summary>Of <see cref="MaxReceivedTiles"/>, the most that may belong to directional and spot lights (two
+    /// directional lights' cascades, or one and three spot lights, say): the shader is sent a matrix for each of them,
+    /// whereas a point light's faces are worked out from the light's position. A light whose tiles would take that count
+    /// above this is passed over like one beyond <see cref="MaxReceivedTiles"/>.</summary>
+    public const int MaxReceivedMatrixTiles = 6;
+
     /// <summary>Counts every change to the set, so what was worked out from it can be kept until it changes.</summary>
     internal int Version { get; private set; }
 

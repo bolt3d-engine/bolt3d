@@ -13,7 +13,8 @@ namespace Bolt.Scene.Shadows;
 /// <see cref="World.MaxLights"/> visible ones) whose <see cref="LightEntity.Shadows"/> is on. They are served in
 /// this order: directional lights first (they have no position), then spot and point lights by their distance from the
 /// camera, nearest first. At most <see cref="ShadowSet.MaxReceivedLights"/> lights get maps, with at most
-/// <see cref="ShadowSet.MaxReceivedTiles"/> maps between them (what the receiving shader takes): a light beyond that
+/// <see cref="ShadowSet.MaxReceivedTiles"/> maps between them, at most <see cref="ShadowSet.MaxReceivedMatrixTiles"/> of
+/// those of directional and spot lights (what the receiving shader takes): a light beyond that
 /// lights without shadow and <see cref="World.Warning"/> is raised (once per world). A light whose maps do not all
 /// fit in the atlas gets none, lights without shadow and raises <see cref="World.Warning"/> (once per world,
 /// whichever light it was). A light whose maps cannot be made (a range or direction that is not usable, a camera
@@ -182,23 +183,30 @@ internal sealed class ShadowPass
 
     /// <summary>Drops from the gathered lights, in serving order, those the receiving shader has no room for: beyond
     /// <see cref="ShadowSet.MaxReceivedLights"/> lights, or whose maps would take the total above
-    /// <see cref="ShadowSet.MaxReceivedTiles"/> (a later light with fewer maps may still fit). They get no place in the
+    /// <see cref="ShadowSet.MaxReceivedTiles"/>, or a directional or spot light whose maps would take those of directional
+    /// and spot lights above <see cref="ShadowSet.MaxReceivedMatrixTiles"/> (a later light with fewer maps, or a point
+    /// light, may still fit). They get no place in the
     /// atlas, light without shadow, and the world is warned once.</summary>
     void KeepWhatTheShaderTakes()
     {
-        int kept = 0, tiles = 0;
+        int kept = 0, tiles = 0, matrixTiles = 0;
         for (var i = 0; i < _lights.Count; i++)
         {
-            var count = ShadowAtlas.RequestFor(_lights[i].Entity.Kind, _lights[i].Entity.ShadowSize).TileCount;
-            if (kept < ShadowSet.MaxReceivedLights && tiles + count <= ShadowSet.MaxReceivedTiles)
+            var kind = _lights[i].Entity.Kind;
+            var count = ShadowAtlas.RequestFor(kind, _lights[i].Entity.ShadowSize).TileCount;
+            var matrix = kind == LightKind.Point ? 0 : count;
+            if (kept < ShadowSet.MaxReceivedLights && tiles + count <= ShadowSet.MaxReceivedTiles
+                && matrixTiles + matrix <= ShadowSet.MaxReceivedMatrixTiles)
             {
                 _lights[kept++] = _lights[i];
                 tiles += count;
+                matrixTiles += matrix;
                 continue;
             }
             _world.Warn(LightLimitKey, $"More lights cast shadows than can be drawn at once (at most {ShadowSet.MaxReceivedLights} " +
-                $"lights and {ShadowSet.MaxReceivedTiles} shadow maps between them: a directional light has 3, a point light 6, a " +
-                "spot light 1), so some light without shadows. The directional lights and the lights nearest the camera come first.");
+                $"lights and {ShadowSet.MaxReceivedTiles} shadow maps between them, at most {ShadowSet.MaxReceivedMatrixTiles} of " +
+                "them of directional and spot lights: a directional light has 3, a point light 6, a spot light 1), so some light " +
+                "without shadows. The directional lights and the lights nearest the camera come first.");
         }
         _lights.RemoveRange(kept, _lights.Count - kept);
     }

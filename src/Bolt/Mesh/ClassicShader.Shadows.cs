@@ -32,7 +32,8 @@ internal sealed partial class ClassicShader
         uniform vec4 uShadowParam[{{ShadowSet.MaxReceivedLights}}];    // w kind (1 directional, 2 point, 3 spot); directional: xyz cascade ends in view
                                         // depth; point, spot: depth = x + y / w, z world size of a texel at w = 1
         uniform vec4 uShadowRect[{{ShadowSet.MaxReceivedTiles}}];    // per tile: the uv a tap may read (min u, min v, max u, max v)
-        uniform vec4 uShadowRow[{{3 * ShadowSet.MaxReceivedTiles}}];     // per tile three rows: atlas u, atlas v (times w for point, spot), depth or w
+        uniform vec4 uShadowRow[{{3 * ShadowSet.MaxReceivedMatrixTiles}}];     // per directional or spot tile (the first tiles) three rows:
+                                        // atlas u, atlas v (times w for spot), depth or w
 
         // The pixel's world position moved off its surface towards the light (L, unit): by texel (the world size of a
         // map texel here) along L, and along the mesh's normal by more the more the light grazes and the softer the edge.
@@ -49,19 +50,10 @@ internal sealed partial class ClassicShader
             return p;
         }
 
-        // How much of the light reaches p by one tile's map: 1 lit, 0 shadowed; one tap, or 3 x 3 taps softness texels
-        // apart, each held inside the tile. -1 when the tile does not hold p: behind a spot or point light, or (asked
-        // only with mustHold) outside the tile's square.
-        float shadowTile(int tile, vec3 p, vec4 slot, vec4 param, bool mustHold) {
-            vec4 q = vec4(p, 1.0);
-            vec3 a = vec3(dot(q, uShadowRow[3 * tile]), dot(q, uShadowRow[3 * tile + 1]), dot(q, uShadowRow[3 * tile + 2]));
-            vec2 uv = a.xy;
-            float depth = a.z;
-            if (param.w > 1.5) {
-                if (a.z <= 0.0) return -1.0;
-                uv = a.xy / a.z;
-                depth = param.x + param.y / a.z;
-            }
+        // How much of the light reaches atlas point uv at depth by one tile's map: 1 lit, 0 shadowed; one tap, or 3 x 3
+        // taps softness texels apart, each held inside the tile. -1 when (asked only with mustHold) uv is outside the
+        // tile's square.
+        float shadowLookup(int tile, vec2 uv, float depth, vec4 slot, bool mustHold) {
             vec4 rect = uShadowRect[tile];
             float edge = 0.5 * slot.w;
             if (mustHold && (uv.x < rect.x - edge || uv.y < rect.y - edge || uv.x > rect.z + edge || uv.y > rect.w + edge)) return -1.0;
@@ -72,6 +64,36 @@ internal sealed partial class ClassicShader
                 for (int x = -1; x <= 1; x++)
                     sum += textureLod(uShadowAtlas, vec3(clamp(uv + vec2(float(x), float(y)) * spread, rect.xy, rect.zw), depth), 0.0);
             return sum / 9.0;
+        }
+
+        // A directional or spot tile at p, through its three rows; -1 behind a spot light or (with mustHold) outside it.
+        float shadowTile(int tile, vec3 p, vec4 slot, vec4 param, bool mustHold) {
+            vec4 q = vec4(p, 1.0);
+            vec3 a = vec3(dot(q, uShadowRow[3 * tile]), dot(q, uShadowRow[3 * tile + 1]), dot(q, uShadowRow[3 * tile + 2]));
+            if (param.w < 1.5) return shadowLookup(tile, a.xy, a.z, slot, mustHold);
+            if (a.z <= 0.0) return -1.0;
+            return shadowLookup(tile, a.xy / a.z, param.x + param.y / a.z, slot, mustHold);
+        }
+
+        // A point light's face at v = p - light, the face of v's dominant axis, in the order +X, -X, +Y, -Y, +Z, -Z, each
+        // a 90-degree view along its axis whose right and up are those of ShadowMaths.PointMatrices: a = (right, up,
+        // axis) coordinates of v, clip xy = a.xy, w = a.z. The tile's rectangle gives its place in the atlas.
+        float shadowFace(int first, vec3 v, vec4 slot, vec4 param) {
+            vec3 m = abs(v);
+            int face;
+            vec3 a;
+            if (m.x >= m.y && m.x >= m.z) {
+                if (v.x > 0.0) { face = 0; a = vec3(-v.z, v.y, v.x); } else { face = 1; a = vec3(v.z, v.y, -v.x); }
+            } else if (m.y >= m.z) {
+                if (v.y > 0.0) { face = 2; a = vec3(-v.x, v.z, v.y); } else { face = 3; a = vec3(v.x, v.z, -v.y); }
+            } else {
+                if (v.z > 0.0) { face = 4; a = v; } else { face = 5; a = vec3(-v.x, v.y, -v.z); }
+            }
+            if (a.z <= 0.0) return -1.0;
+            vec4 rect = uShadowRect[first + face];
+            vec2 centre = 0.5 * (rect.xy + rect.zw);
+            vec2 extent = 0.5 * (rect.zw - rect.xy) + 0.5 * slot.w;   // the rectangle is half a texel inside the tile
+            return shadowLookup(first + face, centre + extent * (a.xy / a.z), param.x + param.y / a.z, slot, false);
         }
 
         // A directional light's cascade k at the pixel.
@@ -110,15 +132,7 @@ internal sealed partial class ClassicShader
                 float dist = length(toLight);
                 if (dist <= 0.0) return 1.0;
                 vec3 p = shadowReceiver(toLight / dist, param.z * dist, slot.z);
-                bool spot = param.w > 2.5;
-                int tile = first;
-                if (!spot) {
-                    // the face of the dominant axis, in the order +X, -X, +Y, -Y, +Z, -Z
-                    vec3 v = p - uLightPos[i].xyz;
-                    vec3 m = abs(v);
-                    tile += m.x >= m.y && m.x >= m.z ? (v.x > 0.0 ? 0 : 1) : (m.y >= m.z ? (v.y > 0.0 ? 2 : 3) : (v.z > 0.0 ? 4 : 5));
-                }
-                float lit = shadowTile(tile, p, slot, param, spot);
+                float lit = param.w > 2.5 ? shadowTile(first, p, slot, param, true) : shadowFace(first, p - uLightPos[i].xyz, slot, param);
                 return lit < 0.0 ? 1.0 : lit;
             }
             return 1.0;
@@ -136,10 +150,11 @@ internal sealed partial class ClassicShader
     /// </summary>
     /// <remarks>
     /// <para><b>Limits.</b> The shader takes <see cref="ShadowSet.MaxReceivedLights"/> lights with
-    /// <see cref="ShadowSet.MaxReceivedTiles"/> tiles between them; lights of the set beyond that light without
-    /// shadow. Fragment uniform vectors: <c>uShadowSlot[4]</c>, <c>uShadowParam[4]</c>, <c>uShadowRect[12]</c> and
-    /// <c>uShadowRow[36]</c>, 56 in all, beside the 163 of the per-pixel program without pieces (the lights take 128):
-    /// 219 of the 224 OpenGL ES 3.0 guarantees.</para>
+    /// <see cref="ShadowSet.MaxReceivedTiles"/> tiles between them, at most <see cref="ShadowSet.MaxReceivedMatrixTiles"/>
+    /// of them directional or spot tiles; lights of the set beyond that light without shadow. Fragment uniform vectors:
+    /// <c>uShadowSlot[4]</c>, <c>uShadowParam[4]</c>, <c>uShadowRect[12]</c> and <c>uShadowRow[18]</c> (rows only for
+    /// directional and spot tiles: a point light's faces are worked out from its position), 38 in all, beside the 163 of
+    /// the per-pixel program without pieces (the lights take 128): 201 of the 224 OpenGL ES 3.0 guarantees.</para>
     /// <para><b>Lookup.</b> The pixel's interpolated world position (never the flat one of a flat-shaded triangle) is
     /// moved towards the light: along the mesh's interpolated normal by (<see cref="ShadowNormalBias"/> +
     /// <see cref="ShadowNormalBiasPerSoftness"/> x softness) texels times sin(angle between normal and light), and
@@ -153,7 +168,10 @@ internal sealed partial class ClassicShader
     /// cascade into "no shadow" (so shadows fade out over the last tenth of the shadow distance). A cascade that does
     /// not hold the pixel counts as lit (or, for the next cascade of a blend, is left out of the blend). Spot: its one
     /// tile; outside it, or behind the light, lit. Point: the face of the dominant axis of the direction from the light
-    /// to the (moved) pixel, in the order +X, -X, +Y, -Y, +Z, -Z.</para>
+    /// (<c>uLightPos</c>) to the (moved) pixel, in the order +X, -X, +Y, -Y, +Z, -Z; the face's matrix is not sent but
+    /// rebuilt in the shader with the face orientations of the scene layer's <c>ShadowMaths.PointMatrices</c> (the
+    /// depth from w as for a spot light, the place in the atlas from the tile's rectangle), so a point light's tiles must
+    /// be made with those matrices from the scene light's own position.</para>
     /// </remarks>
     internal static readonly ShaderPiece ShadowsPiece = new(ShaderFeatures.Shadows,
         IsOn: static context => ShadowsOn(context),
@@ -175,11 +193,8 @@ internal sealed partial class ClassicShader
         var numbers = ShadowUniforms.Of(set);
         uniforms.Set("uShadowSlot", numbers.Slots);
         uniforms.Set("uShadowParam", numbers.Params);
-        if (numbers.Tiles > 0)
-        {
-            uniforms.Set("uShadowRect", numbers.Rects.AsSpan(0, numbers.Tiles));
-            uniforms.Set("uShadowRow", numbers.Rows.AsSpan(0, 3 * numbers.Tiles));
-        }
+        if (numbers.Tiles > 0) uniforms.Set("uShadowRect", numbers.Rects.AsSpan(0, numbers.Tiles));
+        if (numbers.MatrixTiles > 0) uniforms.Set("uShadowRow", numbers.Rows.AsSpan(0, 3 * numbers.MatrixTiles));
         uniforms.ShadowAtlas = set.Atlas;
     }
 
@@ -190,7 +205,8 @@ internal sealed partial class ClassicShader
     /// <remarks>
     /// The lights taken are the first of the set, in its order, that fit: at most
     /// <see cref="ShadowSet.MaxReceivedLights"/>, and a light is passed over when its tiles would take the total above
-    /// <see cref="ShadowSet.MaxReceivedTiles"/> (a later, smaller one may still fit). A directional light uses up to
+    /// <see cref="ShadowSet.MaxReceivedTiles"/>, or a directional or spot light's would take the directional and spot
+    /// tiles above <see cref="ShadowSet.MaxReceivedMatrixTiles"/> (a later, smaller one may still fit). A directional light uses up to
     /// its first three tiles, a spot light its first, a point light needs six. A spot or point light whose matrix is
     /// not a perspective one (clip z a linear function of clip w, w growing with the distance) is passed over.
     /// </remarks>
@@ -209,16 +225,23 @@ internal sealed partial class ClassicShader
         /// <summary>Per tile: the texture coordinates a tap may read (<see cref="ShadowTile.UvBounds"/>).</summary>
         public readonly Vector4[] Rects = new Vector4[ShadowSet.MaxReceivedTiles];
 
-        /// <summary>Per tile, three rows to dot with (world position, 1): atlas u and v (times w for a spot or point
-        /// light), then the map's depth 0..1 (directional) or w (spot and point).</summary>
-        public readonly Vector4[] Rows = new Vector4[3 * ShadowSet.MaxReceivedTiles];
+        /// <summary>Per directional or spot tile (tiles 0 to <see cref="MatrixTiles"/> - 1), three rows to dot with
+        /// (world position, 1): atlas u and v (times w for a spot light), then the map's depth 0..1 (directional) or w
+        /// (spot). A point light's faces have none: the shader works them out from the light's position.</summary>
+        public readonly Vector4[] Rows = new Vector4[3 * ShadowSet.MaxReceivedMatrixTiles];
 
         /// <summary>How many lights were taken.</summary>
         public int Lights { get; private set; }
 
-        /// <summary>How many tiles they have between them.</summary>
+        /// <summary>How many tiles they have between them: first the directional and spot lights' tiles, then the
+        /// point lights' faces.</summary>
         public int Tiles { get; private set; }
 
+        /// <summary>How many of <see cref="Tiles"/> are directional or spot tiles, which have <see cref="Rows"/>.</summary>
+        public int MatrixTiles { get; private set; }
+
+        private readonly int[] _taken = new int[ShadowSet.MaxReceivedLights];    // per slot: the light's index in the set
+        private readonly int[] _counts = new int[ShadowSet.MaxReceivedLights];   // per slot: its tiles
         private int _version = -1;
 
         /// <summary>The numbers for the set as it is now.</summary>
@@ -236,23 +259,26 @@ internal sealed partial class ClassicShader
 
         private void Fill(ShadowSet set)
         {
-            Lights = Tiles = 0;
+            Lights = Tiles = MatrixTiles = 0;
             float texel = 1f / set.AtlasSize;
             var lights = set.Lights;
+            // which lights: the first that fit, in the set's order
+            int pointTiles = 0;
             for (int i = 0; i < lights.Count && Lights < ShadowSet.MaxReceivedLights; i++)
             {
                 var light = lights[i];
                 var tiles = light.Tiles;
+                bool point = light.Kind == LightKind.Point;
                 int count = light.Kind switch
                 {
                     LightKind.Directional => Math.Min(tiles.Length, 3),
                     LightKind.Point => tiles.Length >= 6 ? 6 : 0,
                     _ => Math.Min(tiles.Length, 1),
                 };
-                if (count == 0 || Tiles + count > ShadowSet.MaxReceivedTiles) continue;
-                bool directional = light.Kind == LightKind.Directional;
+                if (count == 0 || MatrixTiles + pointTiles + count > ShadowSet.MaxReceivedTiles) continue;
+                if (!point && MatrixTiles + count > ShadowSet.MaxReceivedMatrixTiles) continue;
                 Vector4 param;
-                if (directional)
+                if (light.Kind == LightKind.Directional)
                 {
                     // an end that was not given (infinity) is kept finite for the shader's arithmetic
                     float e0 = MathF.Min(tiles[0].CascadeEnd, 1e30f);
@@ -263,22 +289,39 @@ internal sealed partial class ClassicShader
                 else
                 {
                     if (!Perspective(tiles[0], out float c, out float d, out float texelAtOne)) continue;
-                    param = new Vector4(c, d, texelAtOne, light.Kind == LightKind.Point ? 2 : 3);
+                    param = new Vector4(c, d, texelAtOne, point ? 2 : 3);
                 }
-                Slots[Lights] = new Vector4(light.LightIndex, Tiles, light.Softness, texel);
+                _taken[Lights] = i;
+                _counts[Lights] = count;
                 Params[Lights] = param;
-                for (int k = 0; k < count; k++)
+                Lights++;
+                if (point) pointTiles += count;
+                else MatrixTiles += count;
+            }
+            // where their tiles go: directional and spot tiles first (rows at 3 x tile), then the point lights' faces
+            int matrixNext = 0, pointNext = MatrixTiles;
+            for (int s = 0; s < Lights; s++)
+            {
+                var light = lights[_taken[s]];
+                var tiles = light.Tiles;
+                bool point = light.Kind == LightKind.Point;
+                int first = point ? pointNext : matrixNext;
+                Slots[s] = new Vector4(light.LightIndex, first, light.Softness, texel);
+                for (int k = 0; k < _counts[s]; k++)
                 {
-                    var m = tiles[k].WorldToAtlas;
-                    int t = Tiles + k;
+                    int t = first + k;
                     Rects[t] = tiles[k].UvBounds;
+                    if (point) continue;
+                    var m = tiles[k].WorldToAtlas;
                     Rows[3 * t] = new Vector4(m.M11, m.M21, m.M31, m.M41);
                     Rows[3 * t + 1] = new Vector4(m.M12, m.M22, m.M32, m.M42);
-                    Rows[3 * t + 2] = directional ? new Vector4(m.M13, m.M23, m.M33, m.M43) : new Vector4(m.M14, m.M24, m.M34, m.M44);
+                    Rows[3 * t + 2] = light.Kind == LightKind.Directional
+                        ? new Vector4(m.M13, m.M23, m.M33, m.M43) : new Vector4(m.M14, m.M24, m.M34, m.M44);
                 }
-                Lights++;
-                Tiles += count;
+                if (point) pointNext += _counts[s];
+                else matrixNext += _counts[s];
             }
+            Tiles = pointNext;
             for (int s = Lights; s < Slots.Length; s++)
             {
                 Slots[s] = new Vector4(-1, 0, 0, texel);

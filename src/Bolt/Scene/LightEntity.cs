@@ -59,7 +59,8 @@ public sealed class LightEntity : Entity
     /// their lighting. Its shadow maps share one atlas with the other shadow-casting lights; directional lights are
     /// served first, then the lights nearest the camera. At most <see cref="ShadowSet.MaxReceivedLights"/> lights cast
     /// at once, with at most <see cref="ShadowSet.MaxReceivedTiles"/> maps between them (a directional light has 3, a
-    /// point light 6, a spot light 1); a light beyond that, or one whose maps do not fit in the atlas, is drawn
+    /// point light 6, a spot light 1), at most <see cref="ShadowSet.MaxReceivedMatrixTiles"/> of them directional or spot
+    /// maps (so two directional lights at most); a light beyond that, or one whose maps do not fit in the atlas, is drawn
     /// without shadows and <see cref="World.Warning"/> is raised once. Only the first <see cref="World.MaxLights"/>
     /// visible lights light the world, and only they cast.
     /// </summary>

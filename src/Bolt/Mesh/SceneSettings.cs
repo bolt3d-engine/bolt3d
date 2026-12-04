@@ -37,7 +37,8 @@ public sealed class SceneSettings
     /// <summary>The shadow maps surfaces are darkened by, or null (the default) for none. While it holds lights with
     /// maps, every surface that receives (<see cref="Material.ReceivesShadows"/>) is lit per pixel and each of those
     /// lights is dimmed where the maps say it is blocked: at most <see cref="ShadowSet.MaxReceivedLights"/> lights with
-    /// <see cref="ShadowSet.MaxReceivedTiles"/> tiles between them, the first of the set that fit. Leave it null while
+    /// <see cref="ShadowSet.MaxReceivedTiles"/> tiles between them (at most <see cref="ShadowSet.MaxReceivedMatrixTiles"/>
+    /// of directional and spot lights), the first of the set that fit. Leave it null while
     /// drawing into the set's atlas.</summary>
     public ShadowSet? Shadows { get; set; }
 
