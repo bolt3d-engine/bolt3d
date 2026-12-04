@@ -687,15 +687,13 @@ public class ShaderFeaturesTests
         Assert.Equal(0f, new SceneSettings().Time);
         Assert.True(new Material().ReceivesShadows);
         Assert.Equal(Vector2.Zero, new Material().Sway);
-        Assert.Equal([ClassicShader.ClipPlanePiece], ClassicShader.BuiltInPieces);   // the clip plane is real (F9)
+        // instancing (P4) and the clip plane (F9) are real
+        Assert.Equal([ClassicShader.InstancedPiece, ClassicShader.ClipPlanePiece], ClassicShader.BuiltInPieces);
         Assert.Same(ClassicShader.BuiltInPieces, ClassicShader.Pieces);
 
         using var scope = new DeviceScope(out var fake);
         using var tf = new TestFrame(fake);
         using var mesh = Bolt.Mesh.Create(Three, Triangle);
-        using var worlds = InstanceBuffer.Create(new VertexLayout(new VertexElement("aInstanceWorld", VertexFormat.Float4)) { FirstLocation = 8 });
-        Assert.Throws<NotSupportedException>(() =>
-            tf.Frame.DrawMeshInstanced(mesh, new Material(), worlds, new Camera(), new SceneSettings()));
 
         // Set, they change nothing a draw sends.
         fake.Calls.Clear();

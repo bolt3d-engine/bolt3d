@@ -14,15 +14,19 @@ namespace Bolt.Scene;
 /// surfaces, so editing the mesh through one changes all of them (use <see cref="MeshOps.CopyMesh"/> for an
 /// independent mesh). The mesh lives until the last model sharing it is freed.</para>
 /// <para>The entity properties live in the model's own brush, which is combined with each surface's brush when
-/// drawing; <see cref="Paint"/> replaces it.</para>
+/// drawing; <see cref="Paint"/> replaces it. A model and its instances (<see cref="Entity.CopyInstance"/>) have one
+/// brush between them: what is set through one of them (<see cref="Rgb"/>, <see cref="Alpha"/>,
+/// <see cref="Shininess"/>, <see cref="Blend"/>, <see cref="Effects"/>, <see cref="SetTexture"/>, <see cref="Paint"/>)
+/// is set for all, and read back the same from all.</para>
 /// <para>Kinds of model inside the engine (Blitz3D's sprites, planes, MD2 models) derive from it and draw their own
 /// items instead of the surfaces by overriding <c>CollectDrawItems</c>; it cannot be derived from outside the
 /// engine.</para>
 /// </remarks>
 public class Model : Entity
 {
-    MeshData? _mesh;   // both null once freed (after being released)
-    Brush? _brush;
+    MeshData? _mesh;   // null once freed (after being released)
+    Brush? _brush;     // the model's own entity brush; null once freed, and while the model is in a group
+    InstanceGroup? _group;   // the instance group the model is in, whose brush is then the entity brush; null for most
 
     internal Model(World world) : base(world)
     {
@@ -43,20 +47,78 @@ public class Model : Entity
         CapturedAlpha = source.CapturedAlpha;
     }
 
+    /// <summary>An instance of <paramref name="source"/> (<see cref="Entity.CopyInstance"/>): as a copy, but in
+    /// <paramref name="group"/> (the source's), whose brush is its entity brush too.</summary>
+    Model(Model source, InstanceGroup group) : base(source)
+    {
+        _mesh = source.Mesh;
+        _mesh.References++;
+        AutoFadeNear = source.AutoFadeNear;
+        AutoFadeFar = source.AutoFadeFar;
+        HasAutoFade = source.HasAutoFade;
+        CapturedAlpha = source.CapturedAlpha;
+        _group = group;
+        group.Join();
+    }
+
     private protected override Entity Clone() => new Model(this);
+
+    /// <summary>A plain model without bones gives a member of its instance group, which it starts if it is in none
+    /// (the group takes over its entity brush). The kinds that draw something other than a shared mesh (sprites,
+    /// planes, terrain) give a copy; so do a model with bones and an MD2 model, each of which needs its own pose,
+    /// and the world is warned.</summary>
+    private protected override Entity CloneInstance()
+    {
+        ThrowIfFreed();
+        if (GetType() != typeof(Model))
+        {
+            if (this is Md2Model)
+                World.Warn(InstanceGroup.Md2Key, "An instance of an MD2 model is an ordinary copy: each one needs its own " +
+                    "animation frame, so they are not drawn together.");
+            return Clone();
+        }
+        if (Mesh.Skin is not null)
+        {
+            World.Warn(InstanceGroup.SkinnedKey, "An instance of a model with bones is an ordinary copy: each one needs its own " +
+                "pose, so they are not drawn together.");
+            return Clone();
+        }
+        if (_group is null)
+        {
+            _group = new InstanceGroup(World, _brush!);
+            _brush = null;
+        }
+        return new Model(this, _group);
+    }
+
+    /// <inheritdoc/>
+    public override Model CopyInstance(Entity? parent = null) => (Model)base.CopyInstance(parent);
+
+    /// <summary>Whether this model shares its drawing properties with instances (<see cref="Entity.CopyInstance"/>):
+    /// true for an instance and, from its first instance on, for the model it was made of. It stays true when the
+    /// others are freed.</summary>
+    public bool IsInstanced
+    {
+        get { ThrowIfFreed(); return _group is not null; }
+    }
+
+    /// <summary>The instance group the model is in, or null (also once freed).</summary>
+    internal InstanceGroup? Group => _group;
 
     /// <inheritdoc/>
     public override Model Copy(Entity? parent = null) => (Model)base.Copy(parent);
 
-    /// <summary>Releases the entity brush and this model's share of the mesh, both even if one throws, and drops
-    /// the references.</summary>
+    /// <summary>Releases the entity brush (or leaves the instance group, whose last member releases the shared one)
+    /// and this model's share of the mesh, both even if one throws, and drops the references.</summary>
     private protected override void OnFreed()
     {
         var brush = _brush;
+        var group = _group;
         var mesh = _mesh;
         _brush = null;
+        _group = null;
         _mesh = null;
-        Cleanup.All(() => brush?.Free(), () => mesh?.Release());
+        Cleanup.All(() => brush?.Free(), () => group?.Leave(), () => mesh?.Release());
     }
 
     /// <summary>Whether this is a mesh model as Blitz3D's <c>getMeshModel()</c> answers it: true for a plain model
@@ -105,20 +167,22 @@ public class Model : Entity
     /// references, so free it when done.</summary>
     public Brush GetBrush() => BrushState.Clone();
 
-    /// <summary>The entity's brush itself, not a copy, for drawing.</summary>
+    /// <summary>The entity's brush itself, not a copy, for drawing: the model's own, or its instance group's.</summary>
     internal Brush BrushState
     {
-        get { ThrowIfFreed(); return _brush!; }
+        get { ThrowIfFreed(); return _group?.Brush ?? _brush!; }
     }
 
     /// <summary>Replaces the entity's brush with a copy of <paramref name="brush"/> (Blitz3D's
-    /// <c>PaintEntity</c>).</summary>
+    /// <c>PaintEntity</c>); for an instanced model (<see cref="IsInstanced"/>) that is the brush of all of them.</summary>
     public void Paint(Brush brush)
     {
         ThrowIfFreed();
         ArgumentNullException.ThrowIfNull(brush);
         var old = BrushState;
-        _brush = brush.Clone();
+        var copy = brush.Clone();
+        if (_group is { } group) group.Brush = copy;
+        else _brush = copy;
         old.Free();
     }
 

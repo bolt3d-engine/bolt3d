@@ -168,7 +168,8 @@ internal sealed class RenderCollector
     /// <summary>The camera's view frustum in world space.</summary>
     public BFrustum WorldFrustum => _worldFrustum;
 
-    /// <summary>Whether this pass is seen in a mirror (triangle winding flipped); false for a camera's own pass.</summary>
+    /// <summary>Whether this pass is seen in a mirror (triangle winding flipped): a mirror's pass of a camera, or the own
+    /// pass of a camera marked by <see cref="Entity.MirrorOf"/> (not a mirror's pass of that camera).</summary>
     public bool IsReflected { get; private set; }
 
     /// <summary>A scratch combined brush for working out a blend before <see cref="Add"/>.</summary>
@@ -414,7 +415,8 @@ internal sealed class RenderListBuilder
         var c = _collector;
         var eye = camTform.V;
         var items = new List<DrawItem>();
-        c.BeginCamera(camera, camTform, reflected, items);
+        // a camera marked by Entity.MirrorOf is a mirror image too, and its mirror's pass a mirror image of one
+        c.BeginCamera(camera, camTform, reflected != camera.IsMirrored, items);
         var queued = new List<(int Start, int End, float Distance, long CreationIndex)>();
 
         // ordered entities above 0, highest first: depth off, each one's transparent items straight after it

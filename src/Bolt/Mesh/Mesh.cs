@@ -79,6 +79,21 @@ public sealed class Mesh : IDisposable
 
     internal MeshAnimation Animation => _animation;
 
+    /// <summary>
+    /// The layout of the world matrices <see cref="Frame.DrawMeshInstanced"/> takes: one <see cref="System.Numerics.Matrix4x4"/>
+    /// for each copy (64 bytes, row vectors as everywhere: a vertex is <c>p * world</c>), as four
+    /// <see cref="VertexFormat.Float4"/> elements at attribute locations 8 to 11, after the mesh's own. Make the buffer
+    /// with <c>InstanceBuffer.Create(Mesh.InstanceLayout)</c> and fill it with <c>Update&lt;Matrix4x4&gt;</c>.
+    /// </summary>
+    public static VertexLayout InstanceLayout { get; } = new(
+        new VertexElement("aInstanceWorld", VertexFormat.Float4), new VertexElement("aInstanceWorld1", VertexFormat.Float4),
+        new VertexElement("aInstanceWorld2", VertexFormat.Float4), new VertexElement("aInstanceWorld3", VertexFormat.Float4))
+        { FirstLocation = InstanceLocation };
+
+    /// <summary>The first attribute location of <see cref="InstanceLayout"/>: after the mesh's vertex (0 to 5) and its
+    /// second stream (6 and 7).</summary>
+    internal const int InstanceLocation = 8;
+
     /// <summary>The GPU data: indices 0 .. 3*TriangleCount-1 are the triangles as given, the rest the rotated copy.</summary>
     internal Geometry Geometry => _geometry;
 
