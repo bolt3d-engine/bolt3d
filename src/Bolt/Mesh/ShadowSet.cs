@@ -22,6 +22,9 @@ namespace Bolt;
 /// stored, bottom-up (as every depth texture drawn into: v = 0 at the bottom row of the picture), and <c>a.z / a.w</c>
 /// is the depth the map holds there, 0 nearest the light to 1 farthest. A receiver is in shadow where its own depth is
 /// greater than the stored one (plus a bias).</item>
+/// <item>A spot or point light's matrix is a perspective one: its clip z is a linear function of its clip w, which
+/// grows with the distance from the light (the shader reads the map's depth from w). A point light's six tiles are 90
+/// degree faces along the world axes (see <see cref="ShadowLight"/>).</item>
 /// <item>There is no guard border inside a tile: a receiver must clamp every filter tap to
 /// <see cref="ShadowTile.UvBounds"/>, half a texel inside the tile, so no tap reads a neighbouring tile. A receiver
 /// whose coordinates fall outside the tile, or whose depth is outside 0..1, is not covered by that tile and is lit by
@@ -35,6 +38,23 @@ public sealed class ShadowSet
 
     /// <summary>The largest <see cref="ShadowLight.Softness"/> kept; larger values are clamped to it.</summary>
     public const float MaxSoftness = 16;
+
+    /// <summary>The most lights of a set the mesh layer's shader darkens surfaces by: the first that fit, in the set's
+    /// order. A light beyond them lights without shadow, so whoever fills the set gives maps to no more.</summary>
+    public const int MaxReceivedLights = 4;
+
+    /// <summary>The most tiles the lights the shader takes can have between them (a directional light's three
+    /// cascades, a point light's six faces, a spot light's one): a light whose tiles would take the total above this is
+    /// passed over (a later light with fewer tiles may still fit).</summary>
+    public const int MaxReceivedTiles = 12;
+
+    /// <summary>Counts every change to the set, so what was worked out from it can be kept until it changes.</summary>
+    internal int Version { get; private set; }
+
+    /// <summary>What the shader's shadow piece worked out from the set (<see cref="Version"/> says for which state).</summary>
+    internal object? ReceiverData { get; set; }
+
+    internal void Changed() => Version++;
 
     readonly List<ShadowLight> _lights = [];
     readonly List<ShadowLight> _pool = [];
@@ -58,6 +78,7 @@ public sealed class ShadowSet
         Atlas = atlas;
         AtlasSize = atlasSize;
         _lights.Clear();
+        Changed();
     }
 
     /// <summary>
@@ -79,6 +100,7 @@ public sealed class ShadowSet
         var light = _pool[_lights.Count];
         light.Reset(lightIndex, kind, softness > 0 ? MathF.Min(softness, MaxSoftness) : 0);
         _lights.Add(light);
+        Changed();
         return light;
     }
 }
@@ -161,6 +183,7 @@ public sealed class ShadowLight
             atlasRect.Right / size - half,
             (size - atlasRect.Y) / size - half);
         _tiles[_count++] = new ShadowTile(worldToClip, atlasRect, worldToClip * toAtlas, bounds, cascadeEnd);
+        _set.Changed();
     }
 
     static bool IsFinite(in Matrix4x4 m) =>

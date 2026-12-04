@@ -86,6 +86,7 @@ internal sealed partial class ClassicShader
         // Surfaces, from ClassicShader.Surfaces.cs (task S1).
 
         // Shadows, from ClassicShader.Shadows.cs (task H3).
+        ShadowsPiece,
     ];
 
     /// <summary>The pieces in effect, read at each draw: <see cref="BuiltInPieces"/>, except while a test has put

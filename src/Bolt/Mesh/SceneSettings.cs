@@ -34,8 +34,11 @@ public sealed class SceneSettings
     /// by. The mesh layer never reads a clock of its own; whoever draws sets this. 0 by default.</summary>
     public float Time { get; set; }
 
-    /// <summary>The shadow maps surfaces are darkened by, or null (the default) for none. Draws do not read it until
-    /// Milestone 5's task H3 (receiving): it has no effect yet.</summary>
+    /// <summary>The shadow maps surfaces are darkened by, or null (the default) for none. While it holds lights with
+    /// maps, every surface that receives (<see cref="Material.ReceivesShadows"/>) is lit per pixel and each of those
+    /// lights is dimmed where the maps say it is blocked: at most <see cref="ShadowSet.MaxReceivedLights"/> lights with
+    /// <see cref="ShadowSet.MaxReceivedTiles"/> tiles between them, the first of the set that fit. Leave it null while
+    /// drawing into the set's atlas.</summary>
     public ShadowSet? Shadows { get; set; }
 
     /// <summary>

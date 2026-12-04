@@ -687,7 +687,7 @@ public class ShaderFeaturesTests
         Assert.Equal(0f, new SceneSettings().Time);
         Assert.True(new Material().ReceivesShadows);
         Assert.Equal(Vector2.Zero, new Material().Sway);
-        Assert.Empty(ClassicShader.BuiltInPieces);
+        Assert.Equal([ClassicShader.ShadowsPiece], ClassicShader.BuiltInPieces);   // receiving shadows is real (H3)
         Assert.Same(ClassicShader.BuiltInPieces, ClassicShader.Pieces);
 
         using var scope = new DeviceScope(out var fake);

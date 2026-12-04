@@ -59,7 +59,9 @@ public sealed class Material
     public MaterialEffects Effects { get; set; }
 
     /// <summary>Whether the surface is darkened where a shadow-casting light is blocked (<see cref="SceneSettings.Shadows"/>);
-    /// true by default. A placeholder until Milestone 5's shadow track (task H3) draws shadows: it has no effect yet.</summary>
+    /// true by default. It matters only while the scene has shadow maps: a receiving surface is then lit per pixel,
+    /// whatever <see cref="SceneSettings.Lighting"/> says, so that each light can be dimmed by its own shadow. A
+    /// full-bright surface never receives.</summary>
     public bool ReceivesShadows { get; set; } = true;
 
     /// <summary>Swaying in the wind, for plants: X is the amount (how far a vertex one unit above the mesh's origin

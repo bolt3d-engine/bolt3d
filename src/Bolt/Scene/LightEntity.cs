@@ -54,10 +54,14 @@ public sealed class LightEntity : Entity
     /// <summary>
     /// Whether this light casts shadows; false by default. While it does, every entity that casts
     /// (<see cref="Entity.CastsShadows"/>) shadows those that receive (<see cref="Entity.ReceivesShadows"/>) from this
-    /// light. Its shadow maps share one atlas with the other shadow-casting lights; lights nearest the camera are served
-    /// first (directional lights before all), and a light that does not fit is drawn without shadows and raises
-    /// <see cref="World.Warning"/> once. Only the first <see cref="World.MaxLights"/> visible lights light the world, and
-    /// only they cast.
+    /// light: where the light is blocked, a receiver gets none of it (its ambient light and its other lights stay).
+    /// Receivers are then lit per pixel whatever <see cref="World.Lighting"/> says, so turning shadows on also smooths
+    /// their lighting. Its shadow maps share one atlas with the other shadow-casting lights; directional lights are
+    /// served first, then the lights nearest the camera. At most <see cref="ShadowSet.MaxReceivedLights"/> lights cast
+    /// at once, with at most <see cref="ShadowSet.MaxReceivedTiles"/> maps between them (a directional light has 3, a
+    /// point light 6, a spot light 1); a light beyond that, or one whose maps do not fit in the atlas, is drawn
+    /// without shadows and <see cref="World.Warning"/> is raised once. Only the first <see cref="World.MaxLights"/>
+    /// visible lights light the world, and only they cast.
     /// </summary>
     /// <remarks>Not to be confused with <see cref="Entity.CastsShadows"/> and <see cref="Entity.ReceivesShadows"/>,
     /// which every entity has and which say whether an entity's own surfaces cast and receive: a light draws nothing,
@@ -78,8 +82,9 @@ public sealed class LightEntity : Entity
         set { ThrowIfFreed(); field = ShadowAtlas.TileSize(value); }
     } = 1024;
 
-    /// <summary>How soft the edges of this light's shadows are: 0 gives hard edges, larger values spread the edge over
-    /// more of the map's texels; 1 by default. Values above <see cref="ShadowSet.MaxSoftness"/> act as it.</summary>
+    /// <summary>How soft the edges of this light's shadows are: 0 gives hard edges (one look-up), larger values spread
+    /// the edge over more of the map's texels (nine look-ups, this many texels apart); 1 by default. A softer shadow
+    /// also starts a little further from its caster on surfaces the light grazes. Values above <see cref="ShadowSet.MaxSoftness"/> act as it.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Set to a negative number or NaN.</exception>
     public float ShadowSoftness
     {
@@ -94,7 +99,7 @@ public sealed class LightEntity : Entity
     } = 1;
 
     /// <summary>How far from the camera a directional light's shadows are drawn, in world units along the camera's
-    /// view; 100 by default. It does not apply to spot and point lights, whose shadows reach as far as their light
+    /// view; 100 by default. They fade out over the last tenth of it. It does not apply to spot and point lights, whose shadows reach as far as their light
     /// (ten times <see cref="Range"/>).</summary>
     /// <exception cref="ArgumentOutOfRangeException">Set to 0, a negative number or NaN.</exception>
     public float ShadowDistance

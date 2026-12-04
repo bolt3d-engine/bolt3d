@@ -170,7 +170,7 @@ public abstract partial class Entity
 
     /// <summary>Whether this entity is darkened by the shadows of lights that cast them; true by default. Each entity
     /// has its own setting: children do not inherit it, and <see cref="Copy"/> copies it. Models, MD2 models, terrains
-    /// and planes receive; a sprite never does, and on an entity that draws nothing (a light, a pivot) the setting means
+    /// and planes receive (and are lit per pixel while a light casts shadows); full-bright surfaces and sprites never do, and on an entity that draws nothing (a light, a pivot) the setting means
     /// nothing.</summary>
     public bool ReceivesShadows
     {

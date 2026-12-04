@@ -251,6 +251,7 @@ internal sealed partial class WorldRenderer
         if (SamplesTheTextureDrawnInto()) return 0;
         PrepareMaterial();
         if (twoSided) _material.Effects |= MaterialEffects.TwoSided;
+        _material.ReceivesShadows = item.Entity is not Sprite && item.Entity.ReceivesShadows;   // sprites never receive
         var mesh = source.GetMesh(item, out var triangles);
         var extras = source.GetExtras(item);
         // The world layer's blend (brush.cpp getBlend), which also queued the item: the mesh layer's own rule sees

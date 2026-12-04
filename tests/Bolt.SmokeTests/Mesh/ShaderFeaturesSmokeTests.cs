@@ -61,17 +61,7 @@ public sealed class ShaderFeaturesSmokeTests(GpuFixture fixture)
                 N = normalize(N + bump.x * normalize(dpdx + vec3(1e-6)) + bump.y * normalize(dpdy + vec3(1e-6)));
                 """,
             SpecularScale: "scale *= layerTexel(int(uDummyRoles.y), vTexCoord0).r;"),
-        new(ShaderFeatures.Shadows, _ => true,
-            FragmentDeclarations: """
-                uniform sampler2DShadow uShadowAtlas;
-                uniform mat4 uDummyShadowMatrix[4];
-                float dummyVisibility(int i, float bias) {
-                    vec4 s = uDummyShadowMatrix[i < 4 ? i : 0] * vec4(vWorldPosition, 1.0);   // per pixel, also when flat shaded
-                    vec3 c = s.xyz / s.w * 0.5 + 0.5;
-                    return vViewDepth > 500.0 || uLightPos[i].w > 2.5 ? 1.0 : texture(uShadowAtlas, vec3(c.xy, c.z - bias));
-                }
-                """,
-            LightFactor: "factor *= dummyVisibility(i, 0.001 * (1.0 - dot(N, L)));"),
+        ClassicShader.ShadowsPiece,   // the real one (task H3)
     ];
 
     [Fact]

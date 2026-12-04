@@ -12,9 +12,12 @@ namespace Bolt.Scene.Shadows;
 /// <para><b>Which lights.</b> The lights of the scene (<see cref="SceneSettings.Lights"/>, the first
 /// <see cref="World.MaxLights"/> visible ones) whose <see cref="LightEntity.Shadows"/> is on. They are served in
 /// this order: directional lights first (they have no position), then spot and point lights by their distance from the
-/// camera, nearest first. A light whose maps do not all fit in the atlas gets none, lights without shadow and raises
-/// <see cref="World.Warning"/> (once per world, whichever light it was). A light whose maps cannot be made (a range or direction that is
-/// not usable, a camera without a usable view) lights without shadow, silently.</para>
+/// camera, nearest first. At most <see cref="ShadowSet.MaxReceivedLights"/> lights get maps, with at most
+/// <see cref="ShadowSet.MaxReceivedTiles"/> maps between them (what the receiving shader takes): a light beyond that
+/// lights without shadow and <see cref="World.Warning"/> is raised (once per world). A light whose maps do not all
+/// fit in the atlas gets none, lights without shadow and raises <see cref="World.Warning"/> (once per world,
+/// whichever light it was). A light whose maps cannot be made (a range or direction that is not usable, a camera
+/// without a usable view) lights without shadow, silently.</para>
 /// <para><b>What is drawn.</b> The camera pass's caster items (<see cref="CameraPass.Casters"/>), each into every map
 /// whose volume its world box may reach, through the same draw as the camera pass
 /// (<see cref="WorldRenderer.DrawItem"/>): depth only, with <see cref="CasterOffset"/>, culled as the surface is (a
@@ -38,6 +41,10 @@ internal sealed class ShadowPass
     /// <summary>The key of the <see cref="World.Warning"/> raised (once per world) when a light's maps did not fit in
     /// the atlas.</summary>
     internal const string AtlasFullKey = "ShadowAtlasFull";
+
+    /// <summary>The key of the <see cref="World.Warning"/> raised (once per world) when more lights cast shadows than
+    /// the receiving shader takes (<see cref="ShadowSet.MaxReceivedLights"/>, <see cref="ShadowSet.MaxReceivedTiles"/>).</summary>
+    internal const string LightLimitKey = "ShadowLightLimit";
 
     readonly World _world;
     readonly WorldRenderer _renderer;
@@ -85,6 +92,7 @@ internal sealed class ShadowPass
         if (pass.Casters is not { } casters) return null;
         GatherLights(sceneLights, lights, cameraWorld.Translation);
         if (_lights.Count == 0) return null;
+        KeepWhatTheShaderTakes();
 
         var atlas = Atlas();
         var target = _atlasTarget!;
@@ -96,7 +104,9 @@ internal sealed class ShadowPass
         for (var i = 0; i < _lights.Count; i++)
             _requests[i] = ShadowAtlas.RequestFor(_lights[i].Entity.Kind, _lights[i].Entity.ShadowSize);
         atlas.Pack(_requests.AsSpan(0, _lights.Count), _firstTile);
-        _set.Begin(target.DepthTexture, atlas.Size);
+        var depth = target.DepthTexture;
+        if (!depth.Compare) depth.Compare = true;   // receivers read it through sampler2DShadow
+        _set.Begin(depth, atlas.Size);
 
         _depthScene.Time = _world.Time;
         var back = frame.Target;
@@ -168,6 +178,29 @@ internal sealed class ShadowPass
             var c = a.Order.CompareTo(b.Order);
             return c != 0 ? c : a.Index.CompareTo(b.Index);
         });
+    }
+
+    /// <summary>Drops from the gathered lights, in serving order, those the receiving shader has no room for: beyond
+    /// <see cref="ShadowSet.MaxReceivedLights"/> lights, or whose maps would take the total above
+    /// <see cref="ShadowSet.MaxReceivedTiles"/> (a later light with fewer maps may still fit). They get no place in the
+    /// atlas, light without shadow, and the world is warned once.</summary>
+    void KeepWhatTheShaderTakes()
+    {
+        int kept = 0, tiles = 0;
+        for (var i = 0; i < _lights.Count; i++)
+        {
+            var count = ShadowAtlas.RequestFor(_lights[i].Entity.Kind, _lights[i].Entity.ShadowSize).TileCount;
+            if (kept < ShadowSet.MaxReceivedLights && tiles + count <= ShadowSet.MaxReceivedTiles)
+            {
+                _lights[kept++] = _lights[i];
+                tiles += count;
+                continue;
+            }
+            _world.Warn(LightLimitKey, $"More lights cast shadows than can be drawn at once (at most {ShadowSet.MaxReceivedLights} " +
+                $"lights and {ShadowSet.MaxReceivedTiles} shadow maps between them: a directional light has 3, a point light 6, a " +
+                "spot light 1), so some light without shadows. The directional lights and the lights nearest the camera come first.");
+        }
+        _lights.RemoveRange(kept, _lights.Count - kept);
     }
 
     /// <summary>The atlas, made at its first use.</summary>

@@ -7,7 +7,7 @@ namespace Bolt.SmokeTests.Scene;
 /// <summary>
 /// The caster pass (task H2) on the real GPU: the shadow atlas a <see cref="World.Render"/> fills, read back by drawing
 /// its depth through a small shader, probed where world points land in their tile (<see cref="ShadowTile.WorldToAtlas"/>).
-/// Nothing samples the atlas yet, so the colour picture must not change. Opens a window on screen (the shared one of
+/// With no surface receiving, the colour picture must not change. Opens a window on screen (the shared one of
 /// the "Gpu" collection).
 /// </summary>
 [Collection("Gpu")]
@@ -71,6 +71,7 @@ public sealed class ShadowCasterSmokeTests(GpuFixture fixture)
         using var shader = Probe();
         using var tri = Geometry.Create<Vector3>(Layout, [new(-1, -1, 0), new(3, -1, 0), new(-1, 3, 0)], [0u, 1u, 2u]);
         using var one = RenderTarget.Create(1, 1);
+        set.Atlas!.Compare = false;   // read the depths themselves; the pass turns comparison back on
         for (var i = 0; i < probes.Length; i++)
         {
             foreach (var tile in light.Tiles)
@@ -166,7 +167,7 @@ public sealed class ShadowCasterSmokeTests(GpuFixture fixture)
     });
 
     [Fact]
-    public void The_colour_picture_is_the_same_with_and_without_shadow_casting() => GpuThread.Run(() =>
+    public void The_colour_picture_of_a_world_without_receivers_is_the_same_with_and_without_shadow_casting() => GpuThread.Run(() =>
     {
         var (w, _, light) = Scene();
         using var _w = w;
@@ -178,6 +179,7 @@ public sealed class ShadowCasterSmokeTests(GpuFixture fixture)
         point.SetPosition(-3, 4, 0);
         point.Range = 5;
         point.Shadows = true;
+        foreach (var e in w.Entities) e.ReceivesShadows = false;
         var with = RenderAndProbe(w, [], out _);
         Assert.Equal(2, w.Renderer!.ShadowPass!.Set.Lights.Count);
         light.Shadows = false;
