@@ -104,8 +104,12 @@ Six short samples beside them show Bolt's own commands, one idea each (Esc quits
 
 **The island** (`samples/blitz/island`) puts them all together: a tour of a tropical island in seven stops (a cave
 with torches and gold, a rum bottle, the cave's mouth, a palm forest, the shallows, a dive, the sea's mirror image).
-`dotnet run --project tools/Bolt.Cli -- run samples/blitz/island/island.bb` shows the stops in turn; keys 1 to 7 jump,
-Esc ends. Its media come from OpenGameArt.org under CC0 and CC-BY, credited in
+`dotnet run --project tools/Bolt.Cli -- run samples/blitz/island/island.bb` plays the tour: 90 seconds through the
+seven stops, with sound, then the program ends. Space switches to free flight (the mouse looks, W A S D move, Q and E
+go down and up, Shift is faster) and back to the tour; Esc ends. Add `--mute` for silence. Other ways to run it
+(`-- small`, `-- still`, `-- sweep`, `-- path`, `-- bench`) are in
+[`docs/bolt-cli.md`](docs/bolt-cli.md#bolts-own-commands-the-samples). Its media come from OpenGameArt.org under CC0
+and CC-BY, credited in
 [`samples/blitz/island/CREDITS.md`](samples/blitz/island/CREDITS.md).
 
 ### Running the Blitz3D tutorials

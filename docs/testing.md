@@ -108,13 +108,18 @@ guarded by three sets of pictures in `tests/Bolt.Blitz.SmokeTests`, all compared
   `shadows`, `effects`; `effects` is given the key 2, so it shows the blur). Each sample runs from its own folder on a
   test clock (`MilliSecs` is 16 ms per present), and the picture at the tenth present is compared. The test also checks
   that nothing reaches the debug log.
-- **`Island/Baselines/`** (`IslandTests`): the island, run as `island.bb -- stops small` in debug mode from its own
-  folder, gives seven pictures of 640 x 360 (`stop-1-cave.png` to `stop-7-surface.png`), taken at the `Delay` after
-  each stop's `Flip`; all seven are compared before the test fails, so one run shows every stop that differs. The
-  test asserts an empty debug log and output and that the program ended by `End`. A second test,
-  `Walking_out_of_the_cave_the_light_changes_without_a_jump`, runs `-- sweep small` and checks that the mean
-  brightness of neighbouring frames differs by at most 12. The island stands its clock still in these modes (fixed
-  island time, sway and wobble speed 0, `SeedRnd` before scattering plants).
+- **`Island/Baselines/`** (`IslandTests`): the island, run muted in debug mode from its own folder as
+  `island.bb -- still small` (the island's clock standing still: fixed island time, sway and wobble speed 0; the
+  plants are always scattered from the same `SeedRnd`), with a
+  test clock in place of `MilliSecs` that moves the tour on by a set time a frame (half a second for the stops'
+  pictures). The tour runs to its end by
+  itself, and at the middle of each stop's rest the picture (640 x 360, `stop-1-cave.png` to `stop-7-surface.png`) is
+  compared; all seven are compared before the test fails, so one run shows every stop that differs. Every island test
+  asserts an empty debug log and that the program ended by `End`. The others: Space, W and Esc through simulated keys
+  (free flight moves the camera; the mouse is not tested); `-- sweep small`, a walk through the cave in which no tile
+  of the picture may jump in brightness beyond the steps beside it; `-- path small`, the tour's camera may not turn
+  faster than 90 degrees a second; and the whole tour drawn every 0.1 s (every 0.02 s across the sea's surface),
+  never near black for more than a second and without a jump.
 
 To record these again after a change that is meant to change them, run the test class with the switch, look at every
 picture written, and run it again without the switch:
