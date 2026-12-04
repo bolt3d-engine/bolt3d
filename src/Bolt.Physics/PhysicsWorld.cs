@@ -244,10 +244,10 @@ public sealed class PhysicsWorld : IDisposable
             if (wasIn && body.Out && !body.Entity.IsVisible) _contacts!.Forget(body.Entity);
         }
         if (resized) BodiesChanged();
-        var seconds = float.IsFinite(elapsed) && elapsed > 0 ? elapsed / _rate : 0;
+        // a force acts for the time simulated, which the 10-step cap may make shorter than elapsed / Rate
         for (var i = 0; i < n; i++)
         {
-            foreach (var body in _bodies.Values) ApplyForce(body, seconds / n);
+            foreach (var body in _bodies.Values) ApplyForce(body, dt);
             Step(dt);
         }
         // the contacts of the last step, before anything clears its impulses and bounces

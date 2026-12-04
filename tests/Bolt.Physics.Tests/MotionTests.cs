@@ -148,6 +148,24 @@ public class MotionTests
         Assert.Equal(60f, body.Velocity.X, 60 * 0.03f);
     }
 
+    /// <summary>A force acts for the time actually simulated: past the 10-step cap an update simulates less than its
+    /// elapsed time, and the force must shrink with it as gravity does.</summary>
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(10f)]
+    [InlineData(20f)]
+    [InlineData(100f)]
+    public void A_force_that_cancels_gravity_cancels_it_in_any_update(float elapsed)
+    {
+        var (world, physics) = Scene(10);
+        var body = physics.SetBody(Sphere(world, 1, Vector3.Zero), 2);
+
+        body.Force(new Vector3(0, 20, 0));
+        world.Update(elapsed);
+
+        Assert.Equal(0f, body.Velocity.Y, 0.01f);
+    }
+
     [Theory]
     [InlineData(0, 90, 0)]
     [InlineData(90, 0, 0)]

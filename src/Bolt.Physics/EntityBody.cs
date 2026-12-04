@@ -199,8 +199,9 @@ public sealed class EntityBody
         body.ApplyImpulse(impulse, LeverArm(worldPoint, body));
     }
 
-    /// <summary>A force that acts during the next update only: it gives the impulse force x (elapsed / Rate) over the
-    /// update's steps, whatever the update's elapsed time. Calls before the same update add up; the sum is dropped
+    /// <summary>A force that acts during the next update only, for the time the update simulates: each of its steps gets
+    /// the impulse force x the step's time, so it gives force x (elapsed / Rate) in all unless the update reaches its
+    /// limit of 10 steps, which simulates less (as gravity does). Calls before the same update add up; the sum is dropped
     /// after the update, whether or not it stepped. With <paramref name="worldPoint"/> it acts there, off the centre
     /// of mass, and so also turns the body. Wakes the body.</summary>
     /// <exception cref="InvalidOperationException">The body is static.</exception>
