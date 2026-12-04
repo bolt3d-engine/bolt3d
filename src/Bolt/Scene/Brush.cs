@@ -205,7 +205,8 @@ public sealed class Brush
 
     /// <summary>brush.cpp <c>getBlend</c> on the given state; <paramref name="textures"/> holds the layers up to
     /// the last with a picture. A texture with a role other than colour (<see cref="WorldTexture.Role"/>) is never
-    /// transparent.</summary>
+    /// transparent, and is not a layer in use for the one-layer rule: <c>max_tex</c> counts the layers up to the last
+    /// colour texture (all of them when there is no role texture, as the span ends with a picture).</summary>
     static MaterialBlend BlendOf(MaterialBlend blend, float alpha, MaterialEffects effects, ReadOnlySpan<WorldTexture?> textures)
     {
         if (blend != MaterialBlend.Replace)
@@ -214,11 +215,19 @@ public sealed class Brush
             foreach (var t in textures)
                 if (t != null && IsTransparent(t)) return MaterialBlend.Alpha;
         }
-        else if (textures.Length == 1 && textures[0] is { } only && IsTransparent(only))
+        else if (ColourLayers(textures) == 1 && textures[0] is { } only && IsTransparent(only))
         {
             return MaterialBlend.Alpha;
         }
         return (effects & MaterialEffects.VertexAlpha) != 0 || alpha < 1 ? MaterialBlend.Alpha : MaterialBlend.Replace;
+    }
+
+    /// <summary>The number of layers up to the last that holds a colour texture (role textures after it left out).</summary>
+    static int ColourLayers(ReadOnlySpan<WorldTexture?> textures)
+    {
+        for (int k = textures.Length - 1; k >= 0; k--)
+            if (textures[k] is { } t && t.Data.CountsForAlpha) return k + 1;
+        return 0;
     }
 
     /// <summary>A colour texture whose alpha is blended (texture.cpp <c>transparent</c>).</summary>

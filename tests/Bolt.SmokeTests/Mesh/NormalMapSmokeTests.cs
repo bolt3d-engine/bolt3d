@@ -149,20 +149,32 @@ public sealed class NormalMapSmokeTests(GpuFixture fixture)
         * Matrix4x4.CreateRotationY(25 * MathF.PI / 180) * Matrix4x4.CreateRotationX(-15 * MathF.PI / 180)
         * Matrix4x4.CreateTranslation(0.2f, -0.1f, 3);
 
+    /// <summary>Scaled by -1.3 along X (and moved): the entity is mirrored, so U grows towards -X in the world.</summary>
+    private static readonly Matrix4x4 NegativelyScaled = Matrix4x4.CreateScale(-1.3f, 0.9f, 1) * Matrix4x4.CreateRotationZ(20 * MathF.PI / 180)
+        * Matrix4x4.CreateTranslation(-0.1f, 0.1f, 3);
+
     [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(false, false, true)]
-    [InlineData(true, false, false)]
-    [InlineData(true, false, true)]
-    [InlineData(false, true, false)]
-    [InlineData(true, true, true)]
+    [InlineData("plain", false, false)]
+    [InlineData("plain", false, true)]
+    [InlineData("turned", false, false)]
+    [InlineData("turned", false, true)]
+    [InlineData("plain", true, false)]
+    [InlineData("turned", true, true)]
+    [InlineData("negative", false, false)]
+    [InlineData("negative", true, true)]
     public void A_normal_map_that_tilts_every_normal_45_degrees_lights_the_square_as_the_tilted_normal_would(
-        bool turned, bool mirrorU, bool pointLight) => Gpu(() =>
+        string placing, bool mirrorU, bool pointLight) => Gpu(() =>
     {
-        var world = turned ? Turned : Plain;
+        var world = placing switch { "turned" => Turned, "negative" => NegativelyScaled, _ => Plain };
+        bool turned = placing != "plain";
         using var mesh = Mesh.Create(Square(mirrorU), QuadIndices);
         using var map = Uniform(TiltRight);
-        var m = WithNormalMap(map, new Material { Color = new Color(220, 200, 180), Shininess = pointLight ? 0.2f : 0 });
+        // A negatively scaled entity turns its triangles' winding over: drawn two-sided so it is not culled.
+        var m = WithNormalMap(map, new Material
+        {
+            Color = new Color(220, 200, 180), Shininess = pointLight ? 0.2f : 0,
+            Effects = placing == "negative" ? MaterialEffects.TwoSided : 0,
+        });
         var scene = Scene(pointLight ? PointLight : FromTheRight);   // per vertex: a normal map is lit per pixel anyway
         var bent = BentNormal(TiltRight, world, mirrorU);
         var pixels = RenderAll(mesh, m, scene, world);
@@ -197,6 +209,84 @@ public sealed class NormalMapSmokeTests(GpuFixture fixture)
             foreach (var (x, y, p) in Samples(Plain))
                 Near(ClassicReference.Shade(p, bent, Color.White, Matrix4x4.Identity, m, scene, Vector3.Zero), pixels[y * Size + x],
                     $" at ({x},{y}), bottom-up {map.IsBottomUp}");
+        }
+    });
+
+    [Fact]
+    public void A_normal_map_stored_bottom_up_bends_the_top_of_the_picture_at_the_top_of_the_surface() => Gpu(() =>
+    {
+        // Top row tilts up, bottom row tilts down: the halves of the square must not swap whatever the row order.
+        var tiltDown = new Color(128, 38, 218);
+        using var mesh = Mesh.Create(Square(), QuadIndices);
+        var light = new Light { Kind = LightKind.Directional, Color = new Color(200, 200, 200), Direction = Vector3.Normalize(new Vector3(0, -1, 0.5f)) };
+        var scene = Scene(light);
+        using var topDown = Texture.Create(1, 2, [TiltUp, tiltDown]);
+        using var bottomUp = Texture.Create(1, 2, [TiltUp, tiltDown]);
+        using var target = RenderTarget.CreateOver(bottomUp, RenderTargetDepth.None);
+        Assert.True(bottomUp.IsBottomUp);
+        foreach (var map in new[] { topDown, bottomUp })
+        {
+            map.Filter = TextureFilter.Nearest;
+            var m = WithNormalMap(map);
+            var pixels = RenderAll(mesh, m, scene, Plain);
+            foreach (var (x, y, p) in Samples(Plain))
+            {
+                bool top = p.Y > 0;   // V < 0.5 on the square: the picture's top row
+                var expected = ClassicReference.Shade(p, BentNormal(top ? TiltUp : tiltDown, Plain, false), Color.White,
+                    Matrix4x4.Identity, m, scene, Vector3.Zero);
+                Near(expected, pixels[y * Size + x], $" at ({x},{y}) on the {(top ? "top" : "bottom")} half, bottom-up {map.IsBottomUp}");
+            }
+            var upper = pixels[16 * Size + 32];
+            var lower = pixels[48 * Size + 32];
+            Assert.True(upper.R > lower.R + 30, $"The top half faces the light: {upper} against {lower}, bottom-up {map.IsBottomUp}.");
+        }
+    });
+
+    [Fact]
+    public void A_transparent_colour_layer_beside_a_normal_map_still_blends() => Gpu(() =>
+    {
+        using var mesh = Mesh.Create(Square(), QuadIndices);
+        using var half = Uniform(new Color(200, 0, 0, 128));
+        using var flat = Uniform(Flat);
+        var m = new Material { Color = Color.White, Effects = MaterialEffects.FullBright };
+        m.Layers[0] = new TextureLayer { Texture = half, HasAlpha = true };
+        m.Layers[1] = new TextureLayer { Texture = flat, Role = TextureRole.NormalMap };
+        Assert.Equal(MaterialBlend.Alpha, m.EffectiveBlend);
+        using var rt = RenderTarget.Create(Size, Size, depth: true);
+        using var f = w.BeginFrame(Color.Black);
+        f.SetTarget(rt);
+        f.Clear(new Color(0, 0, 200));
+        f.DrawMesh(mesh, m, Plain, Cam(), new SceneSettings());
+        var pixels = new Color[Size * Size];
+        f.ReadPixels(0, 0, Size, Size, pixels);
+        var middle = pixels[32 * Size + 32];
+        Assert.True(Math.Abs(middle.R - 100) <= 2 && middle.G <= 2 && Math.Abs(middle.B - 100) <= 2,
+            $"Half the red over the blue background: read {middle}.");
+    });
+
+    [Theory]
+    [InlineData(LayerBlend.Alpha)]
+    [InlineData(LayerBlend.Dot3)]
+    [InlineData(LayerBlend.Multiply2x)]
+    public void A_role_layer_adds_no_colour_whatever_its_blend(LayerBlend blend) => Gpu(() =>
+    {
+        using var mesh = Mesh.Create(Square(), QuadIndices);
+        using var picture = Texture.Create(2, 2, [new Color(200, 100, 50), new Color(30, 220, 140), new Color(250, 250, 10), new Color(90, 40, 180)]);
+        picture.Filter = TextureFilter.Nearest;
+        using var flat = Uniform(Flat);
+        using var white = Uniform(Color.White);
+        var scene = Scene(FromTheRight, LightingMode.PerPixel);
+        var colour = new Material { Color = new Color(200, 200, 200), Shininess = 0.4f };
+        colour.Layers[0] = new TextureLayer { Texture = picture };
+        var expected = RenderAll(mesh, colour, scene, Plain);
+        foreach (var (role, map) in new[] { (TextureRole.NormalMap, flat), (TextureRole.SpecularMap, white) })
+        {
+            var both = new Material { Color = colour.Color, Shininess = colour.Shininess };
+            both.Layers[0] = new TextureLayer { Texture = picture };
+            both.Layers[1] = new TextureLayer { Texture = map, Role = role, Blend = blend };
+            var actual = RenderAll(mesh, both, scene, Plain);
+            for (int i = 0; i < expected.Length; i++)
+                Near(expected[i], actual[i], $" at ({i % Size},{i / Size}), {role} with blend {blend}");
         }
     });
 

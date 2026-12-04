@@ -79,15 +79,18 @@ public sealed class Material
     /// (has alpha and is not masked); a requested Replace becomes Alpha when exactly one layer slot is in use (the
     /// highest used index is 0) and that layer is transparent. Otherwise vertex alpha or an alpha below 1 gives Alpha,
     /// and everything else gives Replace (so a requested Alpha with nothing to blend is Replace). Only colour layers
-    /// count as transparent: a layer with another <see cref="TextureLayer.Role"/> never is.
+    /// count: a layer with another <see cref="TextureLayer.Role"/> is never transparent and is not a slot in use for the
+    /// one-layer rule (a transparent colour layer 0 with a normal map in layer 1 is Alpha).
     /// </summary>
     public MaterialBlend EffectiveBlend
     {
         get
         {
-            int used = 0; // brush.cpp max_tex: highest used layer index plus one
+            // brush.cpp max_tex: highest used layer index plus one. Role layers are not counted, so a role layer after
+            // a single colour layer leaves the one-layer rule to it (with no role layers: every layer, as Blitz3D).
+            int used = 0;
             for (int k = 0; k < Layers.Length; k++)
-                if (Layers[k] != null) used = k + 1;
+                if (Layers[k] is { CountsForAlpha: true }) used = k + 1;
 
             if (Blend != MaterialBlend.Replace)
             {

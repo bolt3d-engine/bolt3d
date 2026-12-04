@@ -199,6 +199,55 @@ public class TextureRoleTests
     }
 
     [Fact]
+    public void A_role_layer_after_a_transparent_colour_layer_leaves_the_one_layer_alpha_rule_to_the_colour_layer()
+    {
+        using var scope = new DeviceScope(out _);
+        using var texture = Texture.Create(1, 1);
+        using var map = Texture.Create(1, 1);
+        foreach (var role in new[] { TextureRole.NormalMap, TextureRole.SpecularMap, TextureRole.Distortion })
+        {
+            var m = new Material();
+            m.Layers[0] = new TextureLayer { Texture = texture, HasAlpha = true };
+            m.Layers[1] = new TextureLayer { Texture = map, Role = role };
+            Assert.Equal(MaterialBlend.Alpha, m.EffectiveBlend);
+            m.Layers[3] = new TextureLayer { Texture = map, Role = role };   // a gap and a second role layer
+            Assert.Equal(MaterialBlend.Alpha, m.EffectiveBlend);
+            m.Layers[2] = new TextureLayer { Texture = texture };   // a second colour slot: Blitz3D's rule says Replace
+            Assert.Equal(MaterialBlend.Replace, m.EffectiveBlend);
+        }
+
+        // Materials without role layers: the old rule, a second slot in use (even an empty-looking one) gives Replace.
+        var plain = new Material();
+        plain.Layers[0] = new TextureLayer { Texture = texture, HasAlpha = true };
+        plain.Layers[1] = new TextureLayer { Texture = map };
+        Assert.Equal(MaterialBlend.Replace, plain.EffectiveBlend);
+        plain.Layers[1] = new TextureLayer { Texture = map, Blend = LayerBlend.None };
+        Assert.Equal(MaterialBlend.Replace, plain.EffectiveBlend);
+    }
+
+    [Fact]
+    public void A_role_texture_after_a_transparent_colour_texture_leaves_the_brushs_one_layer_alpha_rule_to_the_colour_texture()
+    {
+        var w = new World();
+        var alpha = w.Textures.Create(4, 4, TextureFlags.Color | TextureFlags.Alpha);
+        var map = w.Textures.Create(4, 4, TextureFlags.Color);
+        var colour = w.Textures.Create(4, 4, TextureFlags.Color);
+        var brush = new Brush();
+        brush.SetTexture(alpha);
+        brush.SetTexture(map, index: 1);
+        Assert.Equal(MaterialBlend.Replace, brush.EffectiveBlend);   // two colour textures: Blitz3D's Replace
+        map.Role = TextureRole.NormalMap;
+        Assert.Equal(MaterialBlend.Alpha, brush.EffectiveBlend);
+        Assert.Equal(MaterialBlend.Alpha, brush.CombinedBlend(new Brush(), 1));
+        var entity = new Brush();
+        entity.SetTexture(map, index: 2);   // the entity adds a role texture in layer 2
+        Assert.Equal(MaterialBlend.Alpha, brush.CombinedBlend(entity, 1));
+        entity.SetTexture(colour, index: 3);   // and a colour one in layer 3: Replace again
+        Assert.Equal(MaterialBlend.Replace, brush.CombinedBlend(entity, 1));
+        w.Dispose();
+    }
+
+    [Fact]
     public void Surfaces_whose_textures_differ_only_in_role_do_not_merge()
     {
         var frames = new TextureFrames(4, 4, new Texture?[1]);
