@@ -96,6 +96,13 @@ public sealed class EntityBody
     /// <summary>The entity's world scale the shape was built for.</summary>
     internal Vector3 Scale { get; set; }
 
+    /// <summary>The last world scale the shape could not be rebuilt for: while the entity keeps it the body stays out
+    /// and the rebuild is not tried again. Null when none failed since the last rebuild.</summary>
+    internal Vector3? FailedScale { get; set; }
+
+    /// <summary>How many times rebuilding the shape for a new scale has failed, for tests.</summary>
+    internal int FailedRebuilds { get; set; }
+
     /// <summary>The entity's world matrix as physics last wrote it (dynamic) or saw it (static); a different one at
     /// the next update means the program moved, turned or scaled the entity.</summary>
     internal Matrix4x4 Seen { get; set; }

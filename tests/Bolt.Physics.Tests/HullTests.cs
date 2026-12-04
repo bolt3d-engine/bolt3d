@@ -203,6 +203,97 @@ public class HullTests
     }
 
     [Fact]
+    public void Replacing_a_hull_returns_its_memory()
+    {
+        var (world, physics) = Scene();
+        var ball = world.CreateSphere(32);   // 64 points
+
+        var afterThird = 0UL;
+        for (var i = 1; i <= 50; i++)
+        {
+            Assert.Equal(ShapeBuilder.MaxHullPoints, physics.SetBody(ball, 1, BodyShape.Hull).HullPointCount);
+            if (i == 3) afterThird = physics.PoolBytes;
+        }
+        Assert.Equal(afterThird, physics.PoolBytes);
+
+        physics.RemoveBody(ball);
+        Assert.Equal(afterThird, physics.PoolBytes);
+    }
+
+    [Fact]
+    public void Rescaling_a_hull_returns_its_memory()
+    {
+        var (world, physics) = Scene();
+        var ball = world.CreateSphere(32);
+        physics.SetBody(ball, 1, BodyShape.Hull);
+        var built = physics.ShapesBuilt;
+
+        var afterThird = 0UL;
+        for (var i = 1; i <= 50; i++)
+        {
+            ball.SetScale(1 + i * 0.01f, 1, 1);
+            world.Update();
+            if (i == 3) afterThird = physics.PoolBytes;
+        }
+
+        Assert.Equal(built + 50, physics.ShapesBuilt);
+        Assert.Equal(afterThird, physics.PoolBytes);
+    }
+
+    [Fact]
+    public void Refusing_a_flat_hull_returns_its_memory()
+    {
+        var (world, physics) = Scene();
+        physics.SetBody(world.CreateCube(), 0);
+        // 64 points in a plane: Bepu gets far into building the hull before it finds no volume
+        var floor = world.CreateModel();
+        var surface = floor.CreateSurface();
+        for (var x = 0; x < 8; x++)
+            for (var z = 0; z < 8; z++)
+                surface.AddVertex(x, 0, z * z * 0.1f);
+
+        // 400: when Bepu's leftovers stayed in the simulation's pool, each refusal kept about 1.3 KB of it, and 50 of
+        // them still fitted in blocks the pool already had (PoolBytes only grows, so flat at 400 is flat at 50)
+        var afterThird = 0UL;
+        for (var i = 1; i <= 400; i++)
+        {
+            Assert.Throws<BodyRefusedException>(() => physics.SetBody(floor, 1, BodyShape.Hull));
+            if (i == 3) afterThird = physics.PoolBytes;
+        }
+
+        Assert.Equal(afterThird, physics.PoolBytes);
+    }
+
+    [Theory]
+    [InlineData(BodyShape.Hull, 1f)]
+    [InlineData(BodyShape.Polygons, 0f)]
+    public void A_rebuild_that_fails_is_not_tried_again_until_the_scale_changes(BodyShape shape, float mass)
+    {
+        var (world, physics) = Scene();
+        var cube = world.CreateCube();
+        MeshOps.Position(cube, 0, 0, 0);   // an edited cube: Polygons at mass 0 is its own triangles
+        var body = physics.SetBody(cube, mass, shape);
+        Assert.Equal(shape, body.Shape);
+        var built = physics.ShapesBuilt;
+
+        cube.SetScale(1e-30f, 1e-30f, 1);   // no volume or area left, though the scale is not 0
+        world.Update();
+        Assert.Equal(1, body.FailedRebuilds);
+        Assert.True(body.Out, "the body stayed in with a shape that cannot be built");
+
+        for (var i = 0; i < 10; i++) world.Update();
+        Assert.Equal(1, body.FailedRebuilds);
+        Assert.Equal(built, physics.ShapesBuilt);
+        Assert.True(body.Out);
+
+        cube.SetScale(2, 2, 2);
+        world.Update();
+        Assert.False(body.Out, "the body did not return at a scale it can be built for");
+        Assert.Equal(built + 1, physics.ShapesBuilt);
+        Assert.Equal(new Vector3(4, 4, 4), body.Size);
+    }
+
+    [Fact]
     public void A_static_hull_holds_a_box()
     {
         var (world, physics) = Scene(G);

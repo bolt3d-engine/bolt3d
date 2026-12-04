@@ -221,15 +221,32 @@ internal static class ShapeBuilder
             if (ToShape(v, m, origin, toShape) is var s && Finite(s)) placed.Add(s);
         if (placed.Count < 4) throw new BodyRefusedException(BodyRefusal.FlatHull);
 
+        // Bepu's hull building keeps temporary buffers taken from the pool it is given, even when it throws, so the
+        // hull is built in a pool of its own, its four buffers are copied into the simulation's pool (from which
+        // Shapes.RemoveAndDispose returns them), and the scratch pool is cleared whatever happens
         ConvexHull hull;
         Vector3 centreOfMass;
+        var scratch = new BufferPool();
         try
         {
-            hull = new ConvexHull(CollectionsMarshal.AsSpan(placed), pool, out centreOfMass);
+            ConvexHull built;
+            try
+            {
+                built = new ConvexHull(CollectionsMarshal.AsSpan(placed), scratch, out centreOfMass);
+            }
+            catch (ArgumentException)   // "is it degenerate?": flat, in a line, or a single point
+            {
+                throw new BodyRefusedException(BodyRefusal.FlatHull);
+            }
+            hull = built;
+            hull.Points = CopyOf(built.Points, pool);
+            hull.BoundingPlanes = CopyOf(built.BoundingPlanes, pool);
+            hull.FaceVertexIndices = CopyOf(built.FaceVertexIndices, pool);
+            hull.FaceToVertexIndicesStart = CopyOf(built.FaceToVertexIndicesStart, pool);
         }
-        catch (ArgumentException)   // "is it degenerate?": flat, in a line, or a single point
+        finally
         {
-            throw new BodyRefusedException(BodyRefusal.FlatHull);
+            scratch.Clear();
         }
         // the hull's centre of mass in the world, back in the entity's own space
         var world = origin + Vector3.Transform(centreOfMass, rotation);
@@ -241,6 +258,15 @@ internal static class ShapeBuilder
         }
         var inertia = mass > 0 ? hull.ComputeInertia(mass) : default;
         return new Built(shapes.Add(hull), inertia, centre, 0, placed.Count);
+    }
+
+    /// <summary>A copy of <paramref name="source"/> in a buffer of the same length taken from
+    /// <paramref name="pool"/>.</summary>
+    static Buffer<T> CopyOf<T>(in Buffer<T> source, BufferPool pool) where T : unmanaged
+    {
+        pool.Take<T>(source.Length, out var copy);
+        source.CopyTo(0, copy, 0, source.Length);
+        return copy;
     }
 
     static Built Convex<T>(Shapes shapes, T shape, float mass, Vector3 centre) where T : unmanaged, IConvexShape
