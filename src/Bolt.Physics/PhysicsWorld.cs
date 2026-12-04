@@ -24,6 +24,7 @@ public sealed class PhysicsWorld : IDisposable
     // made with the first body; one thread, no dispatcher, so every run gives the same numbers
     BufferPool? _pool;
     Simulation? _simulation;
+    Contacts? _contacts;
     float _smallestDynamicSize;
     float _appliedSleepThreshold = -1;
     Vector3 _appliedGravity;
@@ -118,6 +119,7 @@ public sealed class PhysicsWorld : IDisposable
             _simulation = Simulation.Create(_pool, new NarrowPhaseCallbacks(_state), new PoseIntegratorCallbacks(_state),
                 new SolveDescription(8, 1));
             _state.Bounce = new BounceWorld(_simulation, _state, workers: 1);   // stepped without a thread dispatcher
+            _contacts = new Contacts(_simulation, _state);
         }
         var body = new EntityBody(this, entity, mass, shape, measured.Centre)
         {
@@ -136,17 +138,34 @@ public sealed class PhysicsWorld : IDisposable
     }
 
     /// <summary>Removes <paramref name="entity"/>'s body; the entity stays where it is and is no longer moved by
-    /// physics. False when it had none.</summary>
+    /// physics. A hidden entity (which has no turn in <see cref="World.Update"/> to clear its list) also loses the
+    /// collision records its body's contacts gave it. False when it had none.</summary>
     public bool RemoveBody(Entity entity)
     {
         ArgumentNullException.ThrowIfNull(entity);
         if (!_bodies.Remove(entity, out var body)) return false;
         var simulation = _simulation!;
-        if (!body.Out) BodySync.TakeOut(simulation, body);
+        Disown(body);
+        if (!body.Out)
+        {
+            BodySync.TakeOut(simulation, body);
+            if (!entity.IsFreed && !entity.IsVisible) _contacts!.Forget(entity);
+        }
         if (!body.IsStatic) entity.PhysicsDriven = false;
         simulation.Shapes.Remove(body.ShapeIndex);
         BodiesChanged();
+        if (_bodies.Count == 0) _contacts!.Clear();   // no update reports again until a body is made
         return true;
+    }
+
+    /// <summary>Takes <paramref name="body"/> out of the owner tables of <see cref="StepState"/>, so they do not keep
+    /// a removed body and its entity alive.</summary>
+    void Disown(EntityBody body)
+    {
+        var (table, handle) = body.IsStatic && !body.Kinematic
+            ? (_state.StaticOwner, body.Static.Value)
+            : (_state.BodyOwner, body.Body.Value);
+        if ((uint)handle < (uint)table.Length && table[handle] == body) table[handle] = null;
     }
 
     /// <summary>The body of <paramref name="entity"/>, or null when it has none.</summary>
@@ -196,6 +215,8 @@ public sealed class PhysicsWorld : IDisposable
         _simulation?.Dispose();
         ((IDisposable?)_pool)?.Dispose();
         _simulation = null;
+        _contacts = null;
+        _state.BodyOwner = _state.StaticOwner = [];
         _state.Bounce = null;
         _pool = null;
     }
@@ -215,7 +236,13 @@ public sealed class PhysicsWorld : IDisposable
         var simulation = _simulation!;
         var threshold = Settings().SleepThreshold;
         var resized = false;
-        foreach (var body in _bodies.Values) resized |= BodySync.Prepare(simulation, body, n * dt, threshold);
+        foreach (var body in _bodies.Values)
+        {
+            var wasIn = !body.Out;
+            resized |= BodySync.Prepare(simulation, body, n * dt, threshold);
+            // hidden: no turn in Update clears the records its contacts gave it, so they go with the body
+            if (wasIn && body.Out && !body.Entity.IsVisible) _contacts!.Forget(body.Entity);
+        }
         if (resized) BodiesChanged();
         var seconds = float.IsFinite(elapsed) && elapsed > 0 ? elapsed / _rate : 0;
         for (var i = 0; i < n; i++)
@@ -223,6 +250,8 @@ public sealed class PhysicsWorld : IDisposable
             foreach (var body in _bodies.Values) ApplyForce(body, seconds / n);
             Step(dt);
         }
+        // the contacts of the last step, before anything clears its impulses and bounces
+        if (n > 0) _contacts!.Report(dt, simulation.Solver.SubstepCount, BounceImpulses);
         foreach (var body in _bodies.Values)
         {
             BodySync.FinishMove(simulation, body);
@@ -299,11 +328,13 @@ public sealed class PhysicsWorld : IDisposable
             {
                 StepState.SetEntry(ref _state.StaticFriction, body.Static.Value, body.Friction);
                 StepState.SetEntry(ref _state.StaticBounce, body.Static.Value, body.Bounce);
+                StepState.SetEntry(ref _state.StaticOwner, body.Static.Value, body);
             }
             else
             {
                 StepState.SetEntry(ref _state.BodyFriction, body.Body.Value, body.Friction);
                 StepState.SetEntry(ref _state.BodyBounce, body.Body.Value, body.Bounce);
+                StepState.SetEntry(ref _state.BodyOwner, body.Body.Value, body);
             }
             bounceOn |= body.Bounce > 0;
         }

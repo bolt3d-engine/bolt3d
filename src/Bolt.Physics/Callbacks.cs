@@ -55,9 +55,26 @@ internal sealed class StepState
         return (uint)index < (uint)table.Length ? table[index] : 0;
     }
 
-    /// <summary>Sets the friction or bounce of the body or static with handle value <paramref name="handle"/> in
-    /// <paramref name="table"/>.</summary>
-    internal static void SetEntry(ref float[] table, int handle, float value)
+    /// <summary>The body of every Bepu body, by handle value, and of every Bepu static; <see cref="PhysicsWorld"/>
+    /// fills them before each step. An entry may be stale: <see cref="OwnerOf"/> checks it.</summary>
+    internal EntityBody?[] BodyOwner = [], StaticOwner = [];
+
+    /// <summary>The body in the simulation that <paramref name="collidable"/> belongs to, or null when there is none
+    /// (taken out or removed).</summary>
+    internal EntityBody? OwnerOf(CollidableReference collidable)
+    {
+        var isStatic = collidable.Mobility == CollidableMobility.Static;
+        var table = isStatic ? StaticOwner : BodyOwner;
+        var index = collidable.RawHandleValue;
+        if ((uint)index >= (uint)table.Length || table[index] is not { Out: false } owner || owner.Entity.IsFreed) return null;
+        var bepuStatic = owner.IsStatic && !owner.Kinematic;
+        if (isStatic != bepuStatic) return null;
+        return (isStatic ? owner.Static.Value : owner.Body.Value) == index ? owner : null;
+    }
+
+    /// <summary>Sets the friction, bounce or owner of the body or static with handle value <paramref name="handle"/>
+    /// in <paramref name="table"/>.</summary>
+    internal static void SetEntry<T>(ref T[] table, int handle, T value)
     {
         if (handle >= table.Length) Array.Resize(ref table, Math.Max(handle + 1, table.Length * 2));
         table[handle] = value;
