@@ -43,8 +43,7 @@ public sealed class ShaderFeaturesSmokeTests(GpuFixture fixture)
                 worldMatrix[3].x += uDummySway.x * height * sin(uDummySway.z * uDummySway.y + worldMatrix[3].z);
                 """,
             FragmentDeclarations: """
-                uniform vec4 uDummyRoles;   // normal-map layer, specular-map layer, distortion layer, fresnel power
-                vec3 dummyNormal;
+                uniform vec4 uDummyRoles;   // places of the normal-map, specular-map and distortion layers; fresnel power
                 """,
             LayerCoord: """
                 if (uLayerInfo[k].y > 1.5) {
@@ -53,27 +52,26 @@ public sealed class ShaderFeaturesSmokeTests(GpuFixture fixture)
                 }
                 """,
             LayerStrength: """
-                if (float(k) == uDummyRoles.x) strength = 0.0;
-                else strength *= pow(1.0 - max(dot(dummyNormal, normalize(uCameraPos - vWorldPosition)), 0.0), uDummyRoles.w);
+                if (float(k) == uDummyRoles.x) strength *= 0.0;
+                else strength *= pow(1.0 - max(dot(surfaceNormal, normalize(uCameraPos - vWorldPosition)), 0.0), uDummyRoles.w);
                 """,
             SurfaceNormal: """
                 vec3 bump = layerTexel(int(uDummyRoles.x), layerCoord(uLayerInfo[0], uLayerMatrix[0], uLayerOffset[0])).rgb * 2.0 - 1.0;
                 vec3 dpdx = dFdx(vWorldPosition), dpdy = dFdy(vWorldPosition);
                 N = normalize(N + bump.x * normalize(dpdx + vec3(1e-6)) + bump.y * normalize(dpdy + vec3(1e-6)));
-                dummyNormal = N;
                 """,
             SpecularScale: "scale *= layerTexel(int(uDummyRoles.y), vTexCoord0).r;"),
         new(ShaderFeatures.Shadows, _ => true,
             FragmentDeclarations: """
                 uniform sampler2DShadow uShadowAtlas;
                 uniform mat4 uDummyShadowMatrix[4];
-                float dummyVisibility(int i, vec3 P, float bias) {
-                    vec4 s = uDummyShadowMatrix[i < 4 ? i : 0] * vec4(P, 1.0);
+                float dummyVisibility(int i, float bias) {
+                    vec4 s = uDummyShadowMatrix[i < 4 ? i : 0] * vec4(vWorldPosition, 1.0);   // per pixel, also when flat shaded
                     vec3 c = s.xyz / s.w * 0.5 + 0.5;
                     return vViewDepth > 500.0 || uLightPos[i].w > 2.5 ? 1.0 : texture(uShadowAtlas, vec3(c.xy, c.z - bias));
                 }
                 """,
-            LightFactor: "factor *= dummyVisibility(i, P, 0.001 * (1.0 - dot(N, L)));"),
+            LightFactor: "factor *= dummyVisibility(i, 0.001 * (1.0 - dot(N, L)));"),
     ];
 
     [Fact]
@@ -280,7 +278,7 @@ public sealed class ShaderFeaturesSmokeTests(GpuFixture fixture)
     {
         using var pieces = new PieceTable(new ShaderPiece((ShaderFeatures)(1 << 25), c => c.Material.Shininess == 0.75f,
             LayerCoord: "if (k == 1) uv = layerTransform(vec2(0.25, 0.25), uLayerMatrix[k], uLayerOffset[k]);",
-            LayerStrength: "if (k == 0) strength = 0.0;"));
+            LayerStrength: "if (k == 0) strength *= 0.0; else strength *= surfaceNormal.z < -0.5 ? 1.0 : 0.0;"));
         using var quad = Quad();
         using var blue = Texture.Create(1, 1, [new Color(0, 0, 255)]);
         using var corners = Texture.Create(2, 2, [new Color(255, 0, 0), new Color(0, 255, 0), new Color(0, 255, 0), new Color(0, 255, 0)]);

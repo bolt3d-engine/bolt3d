@@ -59,8 +59,11 @@ internal enum ShaderFeatures
 /// <para><b>Vertex stage.</b> Visible everywhere: the attributes <c>aPosition</c>, <c>aNormal</c>, <c>aColor</c>,
 /// <c>aTexCoord0</c>, <c>aTexCoord1</c> (locations 0..5 are the mesh's, 6 and 7 the skin's or morph's; 8 and up are
 /// free for a piece's own, for example per-instance attributes), the uniforms <c>uWorld</c>, <c>uNormalMatrix</c>,
-/// <c>uView</c>, <c>uViewProj</c>, <c>uMaterialColor</c>. A piece's vertex uniforms come out of the few vectors
-/// <see cref="ClassicShader.ReservedVertexVectors"/> leaves spare beside the bones: keep them to a handful.
+/// <c>uView</c>, <c>uViewProj</c>, <c>uMaterialColor</c>. Vertex uniforms are a budget only in skinned programs
+/// on a device with fewer than 544 vertex uniform vectors (OpenGL guarantees 256), where the bones take all but
+/// <see cref="ClassicShader.ReservedVertexVectors"/>: a per-vertex-lit skinned program then has about 9 vectors spare
+/// for pieces, a per-pixel-lit one (no lights in its vertex stage) over 100. On a device with 1024 vectors, 128 bones
+/// and the rest use 535 and nearly 500 are spare. A piece that is lit per vertex keeps its vertex uniforms to a few.
 /// <list type="bullet">
 /// <item><paramref name="VertexDeclarations"/>: global scope of the vertex shader (uniforms, attributes, <c>out</c>
 /// varyings, functions).</item>
@@ -77,10 +80,16 @@ internal enum ShaderFeatures
 /// unit or zero at the vertices: normalise before use), <c>vTexCoord0</c>, <c>vTexCoord1</c>, <c>vViewNormal</c>
 /// (unit camera-space normal or zero), <c>vViewDepth</c> (camera-space z), <c>vAlpha</c>; the uniforms
 /// <c>uCameraPos</c> (world), <c>uLayerCount</c>, <c>uLayerInfo[8]</c>, <c>uLayerMatrix[8]</c>, <c>uLayerOffset[8]</c>
-/// (see <see cref="ClassicShader.TexturingFormula"/>; the index is the layer's place among the layers in use) and the
+/// (see <see cref="ClassicShader.TexturingFormula"/>) and the
 /// samplers <c>uTexture0..7</c>; with lighting per pixel also the lights (<c>uLightCount</c>, <c>uLightPos[32]</c>,
 /// <c>uLightDir[32]</c>, <c>uLightColor[32]</c>, <c>uLightCone[32]</c>, see <see cref="ClassicShader.LightingFormula"/>),
-/// <c>uAmbient</c> and <c>uShininess</c>. Helpers: <c>vec2 layerCoord(uLayerInfo[k], uLayerMatrix[k], uLayerOffset[k])</c>
+/// <c>uAmbient</c> and <c>uShininess</c>. <b>Layers are known by their place, not their index in the material:</b> the <c>k</c> of the
+/// layer hooks, of the layer uniforms and of <c>uTexture{k}</c> counts only the layers in use (null layers and
+/// layers with blend None are skipped, as is the eighth of eight cube layers). A piece's <c>Send</c> gets the place
+/// of material layer i from <see cref="DrawContext.LayerPlace"/> (-1: not drawn) and never repeats that rule.
+/// <c>vec3 surfaceNormal</c> is the pixel's unit world normal (or zero): the interpolated normal from the start of
+/// <c>main</c>, and with lighting per pixel, from after the SurfaceNormal hook on, the normal the pixel is lit with
+/// (so the layer hooks see a normal map's result). Helpers: <c>vec2 layerCoord(uLayerInfo[k], uLayerMatrix[k], uLayerOffset[k])</c>
 /// is layer k's ordinary coordinate; <c>vec2 layerTransform(vec2 source, vec4 m, vec4 o)</c> puts a coordinate of
 /// the piece's own through a layer's scale, rotation, offset and row order (pass <c>uLayerMatrix[k]</c>,
 /// <c>uLayerOffset[k]</c>; (0, 0) is the picture's top-left); <c>vec4 layerTexel(int k, vec2 uv)</c> reads layer k's
@@ -96,21 +105,32 @@ internal enum ShaderFeatures
 /// uLayerOffset[k]);</c>) or shift it. Must not call <c>hookLayerCoord</c>.</item>
 /// <item><paramref name="LayerStrength"/>: for each layer in use, cube layers too, with <c>int k</c> and
 /// <c>inout float strength</c> (starts at 1): the layer's result is mixed in by it, so 0 leaves colour and alpha as
-/// they were before the layer.</item>
+/// they were before the layer. Multiply it (<c>strength *= x;</c>, with 0.0 to switch a layer off), never assign:
+/// another piece may have scaled it already. The same goes for <c>scale</c> and <c>factor</c> below.</item>
 /// <item><paramref name="SurfaceNormal"/> (per pixel): before lighting, with <c>inout vec3 N</c>, the unit world
 /// normal the pixel is lit with (the triangle's when flat shaded, or zero). Leave it unit length. When a piece
 /// changes it, cube layers reflect in the new normal too.</item>
 /// <item><paramref name="SpecularScale"/> (per pixel): before lighting, with <c>inout float scale</c> (starts at 1):
 /// the pixel is lit with shininess <c>uShininess * scale</c>.</item>
 /// <item><paramref name="LightFactor"/> (per pixel): for each light that faces the pixel, with <c>int i</c> (the
-/// light's index into the light uniforms), <c>vec3 P</c> (the pixel's world position), <c>vec3 N</c> (its normal),
-/// <c>vec3 L</c> (unit, towards the light) and <c>inout float factor</c> (starts at 1): the light's diffuse and
-/// specular contributions are multiplied by it.</item>
+/// light's index into the light uniforms), <c>vec3 P</c> and <c>vec3 N</c> (the position and normal the pixel is
+/// lit at: for a flat-shaded material these are the triangle's, the same for all its pixels), <c>vec3 L</c> (unit,
+/// towards the light) and <c>inout float factor</c> (starts at 1): the light's diffuse and specular contributions
+/// are multiplied by it. Anything that must differ from pixel to pixel, a shadow lookup above all, uses
+/// <c>vWorldPosition</c>, not <c>P</c>.</item>
 /// </list></para>
 /// <para><b>Sending.</b> <paramref name="Send"/> runs once for each draw the piece is on for, after the engine's own
 /// uniforms, with the program's cached setter and the draw's context. The shadow atlas is the one texture a piece
 /// can bring: <see cref="ShaderUniforms.ShadowAtlas"/>, read by <c>uShadowAtlas</c> (unit 15), which the piece
 /// declares itself.</para>
+/// <para><b>Passes that draw into what a piece reads.</b> Every mesh draw asks every piece, a depth-only draw
+/// (<c>colorWrite: false</c>) included. A piece must be off while the texture it samples is the target: the shadow
+/// piece while the shadow maps are drawn, which the pass arranges by drawing with <see cref="SceneSettings.Shadows"/>
+/// null (the piece's <c>IsOn</c> tests it).</para>
+/// <para><b>Failure.</b> A feature set whose program does not compile or link on the device is tried once; its
+/// surfaces are then not drawn (skinned and morphed ones fall back to the unanimated program of the same pieces),
+/// <see cref="Diagnostics"/> gets the driver's log and the scene's <see cref="SceneSettings.Warning"/> is raised once
+/// with the key <c>ShaderFailed:</c> followed by the feature set.</para>
 /// </remarks>
 /// <param name="Feature">The bit this piece owns in the feature set.</param>
 /// <param name="IsOn">Whether the piece is on for a draw.</param>
@@ -158,6 +178,11 @@ internal readonly struct DrawContext
 
     /// <summary>The height, in pixels, of the whole target drawn into. <c>gl_FragCoord.y</c> counts from its bottom row.</summary>
     public int TargetHeight { get; init; }
+
+    /// <summary>The place of layer <paramref name="layer"/> of <see cref="Material"/> among its layers in use: the
+    /// <c>k</c> the shader knows it by (hooks, <c>uLayerInfo[k]</c>, <c>uTexture{k}</c>), or -1 when the layer is not
+    /// drawn (null, blend None, or the eighth of eight cube layers).</summary>
+    public int LayerPlace(int layer) => ClassicShader.LayerPlace(Material, layer);
 
     /// <summary>Raises the scene's <see cref="SceneSettings.Warning"/> (once per key): for something the draw could
     /// not do as asked. <paramref name="key"/> names the kind of warning, <paramref name="text"/> is for the user.</summary>

@@ -428,6 +428,113 @@ public class ShaderFeaturesTests
     }
 
     [Fact]
+    public void A_piece_learns_a_layers_place_among_the_layers_in_use_without_repeating_the_packing_rule()
+    {
+        using var scope = new DeviceScope(out var fake);
+        fake.UniformArrayLengths["uLayerInfo"] = 8;
+        using var tf = new TestFrame(fake);
+        using var mesh = Bolt.Mesh.Create(Three, Triangle);
+        using var cube = CubeTexture.Create(2);
+        using var texture = Texture.Create(1, 1);
+
+        var sparse = new Material();
+        sparse.Layers[1] = new TextureLayer { Texture = texture, Blend = LayerBlend.Add };
+        sparse.Layers[2] = new TextureLayer { Texture = texture, Blend = LayerBlend.None };
+        sparse.Layers[5] = new TextureLayer { Cube = cube, Blend = LayerBlend.Alpha };
+        sparse.Layers[7] = new TextureLayer { Texture = texture, Blend = LayerBlend.Multiply2x };
+        var context = new DrawContext { Material = sparse };
+        Assert.Equal([-1, 0, -1, -1, -1, 1, -1, 2], Enumerable.Range(0, 8).Select(context.LayerPlace));
+        Assert.Equal(-1, context.LayerPlace(-1));
+        Assert.Equal(-1, context.LayerPlace(8));
+
+        // The places are those the shader is sent: the blend of place p is the blend of the layer that says p.
+        Draw(tf, mesh, sparse);
+        var info = fake.Uniforms[(fake.DrawCalls[^1].Shader.Id, "uLayerInfo")];
+        for (int layer = 0; layer < 8; layer++)
+            if (context.LayerPlace(layer) is >= 0 and var place)
+                Assert.Equal((float)sparse.Layers[layer]!.Blend, info[place * 4]);
+
+        var eightCubes = new DrawContext { Material = WithCubes(cube, 8) };
+        Assert.Equal([0, 1, 2, 3, 4, 5, 6, -1], Enumerable.Range(0, 8).Select(eightCubes.LayerPlace));   // the eighth is not drawn
+        var cubeLast = new DrawContext { Material = WithCubes(cube, 1, texture) };
+        Assert.Equal(7, cubeLast.LayerPlace(7));                                                          // borrowed unit: drawn
+    }
+
+    [Fact]
+    public void A_feature_program_that_fails_raises_the_scenes_warning_once_per_feature_set()
+    {
+        using var pieces = new PieceTable(Marked(ShaderFeatures.ClipPlane, lighting: false));
+        using var scope = new DeviceScope(out var fake);
+        fake.UniformArrayLengths["uBones"] = 3 * Bolt.Mesh.MaxBones;
+        using var tf = new TestFrame(fake);
+        using var mesh = Bolt.Mesh.Create(Three, Triangle);
+        using var skinned = Bolt.Mesh.CreateSkinned(Three, new BoneWeights[3], Triangle);
+        var scene = new SceneSettings();
+        var warnings = new List<(string Key, string Text)>();
+        scene.Warning += (key, text) => warnings.Add((key, text));
+        fake.ShaderFails = vertex => vertex.Contains("marker vertex position") && !vertex.Contains("#define PER_PIXEL 1");
+
+        Draw(tf, mesh, On(), scene);
+        Draw(tf, mesh, On(), scene);
+        var warning = Assert.Single(warnings);
+        Assert.Equal("ShaderFailed:ClipPlane", warning.Key);
+        Assert.Contains("not drawn", warning.Text);
+        Draw(tf, skinned, On(), scene, bones: new Matrix4x4[1]);   // another set fails: its own warning; the fallback fails silently
+        Assert.Equal(["ShaderFailed:ClipPlane", "ShaderFailed:Skinned, ClipPlane"], warnings.Select(w => w.Key));
+        Assert.Contains("bind pose", warnings[1].Text);
+        Draw(tf, mesh, new Material(), scene);
+        Draw(tf, mesh, On(), new SceneSettings { Lighting = LightingMode.PerPixel });   // a set that links draws
+        Assert.Equal(2, warnings.Count);
+        Assert.Equal(2, fake.DrawCalls.Count);
+    }
+
+    [Fact]
+    public void The_fragment_stage_gives_pieces_the_normal_the_pixel_is_lit_with()
+    {
+        var table = new[] { Marked() };
+        string perPixel = ClassicShader.FragmentSource(ShaderFeatures.PerPixel | Spare, table);
+        int main = perPixel.IndexOf("void main()", StringComparison.Ordinal);
+        Assert.Contains("vec3 surfaceNormal;", perPixel[..main]);
+        int interpolated = perPixel.IndexOf("surfaceNormal = dot(vWorldNormal, vWorldNormal) > 0.0 ? normalize(vWorldNormal) : vec3(0.0);", main, StringComparison.Ordinal);
+        int start = perPixel.IndexOf("hookFragmentStart();", main, StringComparison.Ordinal);
+        int bent = perPixel.IndexOf("hookSurfaceNormal(n);\n    surfaceNormal = n;", main, StringComparison.Ordinal);
+        int layers = perPixel.IndexOf("hookLayerStrength(0)", main, StringComparison.Ordinal);
+        Assert.True(main < interpolated && interpolated < start && start < bent && bent < layers);
+    }
+
+    [Fact]
+    public void Preparing_a_draw_allocates_nothing_once_its_program_is_warm()
+    {
+        using var pieces = new PieceTable(Marked(send: (u, c) => u.Set("uTestFragment", c.Material.Alpha)));
+        using var scope = new DeviceScope(out var fake);
+        using var tf = new TestFrame(fake);
+        using var cube = CubeTexture.Create(2);
+        using var texture = Texture.Create(1, 1);
+        var scene = new SceneSettings();
+        scene.Lights.Add(new Light());
+        var camera = new Camera();
+        var projection = camera.GetProjection(100, 100);
+        var world = Matrix4x4.CreateTranslation(1, 2, 3);
+        Material[] materials = [new(), On(), WithCubes(cube, 1, texture)];   // one per program, so nothing changes between rounds
+        var classic = ClassicShader.ForCurrentDevice();
+
+        void PrepareAll()
+        {
+            foreach (var material in materials)
+            {
+                Assert.NotNull(classic.Prepare(material, world, camera, projection, scene, MeshAnimation.None, default, 0,
+                    out _, out _, out _, targetWidth: 100, targetHeight: 100));
+                classic.ForgetTextures();
+            }
+        }
+
+        for (int i = 0; i < 3; i++) PrepareAll();   // programs made, uniforms sent, the warning raised
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++) PrepareAll();
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
     public void A_scene_warning_is_raised_once_per_key()
     {
         var scene = new SceneSettings();

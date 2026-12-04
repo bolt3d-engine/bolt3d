@@ -45,6 +45,29 @@ internal sealed partial class ClassicShader
     /// <summary>The key <see cref="SceneSettings.Warning"/> is raised with when a cube layer is left out of a draw.</summary>
     public const string CubeLayerLimitKey = "CubeLayerLimit";
 
+    /// <summary>The start of the key <see cref="SceneSettings.Warning"/> is raised with when the program of a feature
+    /// set failed to compile or link on this device; the feature set follows (for example <c>ShaderFailed:Cube</c>).</summary>
+    public const string ShaderFailedKey = "ShaderFailed:";
+
+    /// <summary>
+    /// The place of a material's layer among its layers in use, which is the index the shader knows it by (the
+    /// <c>k</c> of the layer hooks, the index into <c>uLayerInfo</c>): layers that are null or have blend None are
+    /// skipped, as is a cube in the eighth place when the seven before it are cubes. -1 for a layer that is not drawn.
+    /// </summary>
+    internal static int LayerPlace(Material material, int layer)
+    {
+        var layers = material.Layers;
+        if ((uint)layer >= (uint)layers.Length || layers[layer] is not { Blend: not LayerBlend.None } asked) return -1;
+        int place = 0, cubes = 0;
+        for (int k = 0; k < layer; k++)
+        {
+            if (layers[k] is not { Blend: not LayerBlend.None } before) continue;
+            place++;
+            if (before.Cube != null) cubes++;
+        }
+        return asked.Cube != null && place >= CubeTexture.MaxPerDraw && cubes >= CubeTexture.MaxPerDraw ? -1 : place;
+    }
+
     private static readonly string CubeLayerLimitText =
         $"A surface can show at most {CubeTexture.MaxPerDraw} cube-map layers: the eighth is not drawn";
 
@@ -79,6 +102,7 @@ internal sealed partial class ClassicShader
     private static IGpuDevice? s_device;
 
     private readonly Dictionary<ShaderFeatures, Program?> _programs = new();   // null: failed to compile or link, not tried again
+    private readonly Dictionary<ShaderFeatures, (string Key, string Text)> _failures = new();   // the scene warning of each failed set
     private bool _skinningFailed;
     private Program? _prepared;                                 // by the latest Prepare, until its draw is made
     private readonly Texture _white;   // bound to the texture units no layer uses
@@ -210,6 +234,10 @@ internal sealed partial class ClassicShader
             _programs[features] = null;
             bool skinned = (features & ShaderFeatures.Skinned) != 0, morphed = (features & ShaderFeatures.Morphed) != 0;
             var ofPieces = features & ~EngineFeatures;
+            _failures[features] = (ShaderFailedKey + features,
+                $"The graphics device could not build the mesh shader for {features}: " +
+                (skinned ? "skinned surfaces that need it are drawn in their bind pose"
+                    : morphed ? "morphed surfaces that need it are drawn at their first frame" : "surfaces that need it are not drawn"));
             // Without pieces this is the skinned program itself: the device cannot skin. With pieces only this
             // combination is lost, and its draws fall back to the unanimated program of the same pieces.
             if (skinned && ofPieces == 0) _skinningFailed = true;
@@ -280,6 +308,9 @@ internal sealed partial class ClassicShader
         };
         var features = FeaturesFor(context, animation, cube);
         var program = ProgramFor(features);
+        // The scene hears of a set that could not be built (once per set), so a program's own log can say why a
+        // surface vanished or stopped moving; Diagnostics was told when it failed.
+        if (program == null && _failures.TryGetValue(features, out var failure)) scene.Warn(failure.Key, failure.Text);
         if (program == null && animation != MeshAnimation.None)
         {
             // The unanimated program reads the same first vertex stream and leaves the second alone.
@@ -597,6 +628,7 @@ internal sealed partial class ClassicShader
         in vec3 vWorldPosition;
         in vec3 vWorldNormal;
         bool dropped = false;           // a piece sets it instead of discard: the pixel goes once the layers are done
+        vec3 surfaceNormal;             // unit world normal of the pixel (or zero): interpolated, then what the pixel is lit with
 
         // A coordinate put through a layer's scale, rotation, offset and row order, as layerCoord does with the mesh's.
         vec2 layerTransform(vec2 source, vec4 m, vec4 o) {
@@ -754,8 +786,9 @@ internal sealed partial class ClassicShader
         {
             lighting = HookedLightingFormula;
             declarations = "\n" + PieceHelpers + Declarations(pieces, piece => piece.FragmentDeclarations) + FragmentHooks(pieces);
-            atStart = "\n    hookFragmentStart();";
-            beforeLighting = "\n    vec3 givenNormal = n;\n    hookSurfaceNormal(n);\n" +
+            atStart = "\n    surfaceNormal = dot(vWorldNormal, vWorldNormal) > 0.0 ? normalize(vWorldNormal) : vec3(0.0);\n" +
+                "    hookFragmentStart();";
+            beforeLighting = "\n    vec3 givenNormal = n;\n    hookSurfaceNormal(n);\n    surfaceNormal = n;\n" +
                 "    classicShininess = uShininess * hookSpecularScale();";
             // A normal a piece changed is the one cube layers reflect in, too.
             afterCubeDirections = "\n#if PER_PIXEL\n    if (n != givenNormal) {\n        cubeNormal = n;\n" +
@@ -914,7 +947,9 @@ internal sealed partial class ClassicShader
                 int cubeSlot = count;
                 if (layer.Cube != null && count >= CubeTexture.MaxPerDraw)
                 {
-                    cubeSlot = Array.FindIndex(_cubes, c => ReferenceEquals(c, cubeFiller));   // a place without a cube
+                    cubeSlot = -1;
+                    for (int slot = 0; slot < _cubes.Length && cubeSlot < 0; slot++)
+                        if (ReferenceEquals(_cubes[slot], cubeFiller)) cubeSlot = slot;   // a place without a cube
                     if (cubeSlot < 0)
                     {
                         cubeLeftOut = true;

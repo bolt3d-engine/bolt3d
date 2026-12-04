@@ -41,7 +41,8 @@ public sealed class SceneSettings
     /// <summary>
     /// Raised when a draw with these settings could not do all that was asked of it and drew what it could: the
     /// first argument is a short key naming the kind of warning (for example <c>CubeLayerLimit</c>: all eight
-    /// layers of a material were cube maps, and a draw can read <see cref="CubeTexture.MaxPerDraw"/>), the
+    /// layers of a material were cube maps, and a draw can read <see cref="CubeTexture.MaxPerDraw"/>; or a key starting
+    /// <c>ShaderFailed:</c>: the graphics device could not build the shader a surface needs), the
     /// second a sentence for the user. Each key is raised at most once per <see cref="SceneSettings"/> that has a
     /// listener. Handlers must not throw.
     /// </summary>
