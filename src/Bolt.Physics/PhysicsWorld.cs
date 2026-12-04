@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using BepuPhysics;
-using BepuPhysics.Collidables;
 using BepuUtilities.Memory;
 using Bolt.Scene;
 
@@ -90,8 +89,11 @@ public sealed class PhysicsWorld : IDisposable
     /// <summary>
     /// Gives <paramref name="entity"/> a body, replacing the one it had. Its size comes from the entity's own geometry
     /// (see <see cref="BodyShape"/>) times its world scale, its pose from the entity's world transform; a body of mass
-    /// 0 is static and never moves. After every <see cref="World.Update"/> the entity of a dynamic body is moved to
-    /// its body's pose.
+    /// 0 is static and moves only where the program puts it. After every <see cref="World.Update"/> the entity of a
+    /// dynamic body is moved to its body's pose. What the program does to the entity between updates is taken at the
+    /// start of the next one: moving or turning it teleports a dynamic body (velocity kept) and moves a static one with
+    /// the velocity of the move, scaling it rebuilds the shape (mass and velocity kept), and hiding it (or an ancestor)
+    /// takes the body out until it is shown again, at rest where the entity is.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="mass"/> is negative or not finite.</exception>
     /// <exception cref="ArgumentException"><paramref name="entity"/> belongs to another world.</exception>
@@ -113,21 +115,19 @@ public sealed class PhysicsWorld : IDisposable
         _pool ??= new BufferPool();
         _simulation ??= Simulation.Create(_pool, new NarrowPhaseCallbacks(_state), new PoseIntegratorCallbacks(_state),
             new SolveDescription(8, 1));
-        var index = ShapeBuilder.Add(_simulation.Shapes, measured, mass, out var inertia);
-        var pose = BodySync.PoseOf(entity, measured.Centre);
-        var body = new EntityBody(entity, mass, measured.Shape, measured.Size, measured.Centre, index);
+        var body = new EntityBody(entity, mass, shape, measured.Centre)
+        {
+            ShapeIndex = ShapeBuilder.Add(_simulation.Shapes, measured, mass, out var inertia),
+            Inertia = inertia,
+            Shape = measured.Shape,
+            Size = measured.Size,
+            Scale = entity.GetScale(true),
+            Seen = entity.WorldMatrix,
+        };
         _bodies.Add(entity, body);
         BodiesChanged();
-        if (body.IsStatic)
-        {
-            body.Static = _simulation.Statics.Add(new StaticDescription(pose, index));
-        }
-        else
-        {
-            body.Body = _simulation.Bodies.Add(BodyDescription.CreateDynamic(pose, inertia, new CollidableDescription(index),
-                new BodyActivityDescription(Settings().SleepThreshold)));
-            entity.PhysicsDriven = true;
-        }
+        BodySync.Add(_simulation, body, Settings().SleepThreshold);
+        if (!body.IsStatic) entity.PhysicsDriven = true;
         return body;
     }
 
@@ -138,15 +138,8 @@ public sealed class PhysicsWorld : IDisposable
         ArgumentNullException.ThrowIfNull(entity);
         if (!_bodies.Remove(entity, out var body)) return false;
         var simulation = _simulation!;
-        if (body.IsStatic)
-        {
-            simulation.Statics.Remove(body.Static);
-        }
-        else
-        {
-            simulation.Bodies.Remove(body.Body);
-            entity.PhysicsDriven = false;
-        }
+        if (!body.Out) BodySync.TakeOut(simulation, body);
+        if (!body.IsStatic) entity.PhysicsDriven = false;
         simulation.Shapes.Remove(body.ShapeIndex);
         BodiesChanged();
         return true;
@@ -160,12 +153,15 @@ public sealed class PhysicsWorld : IDisposable
     }
 
     /// <summary>Whether a dynamic body has fallen asleep (Bepu's sleeping: it rests and costs no step time until
-    /// something touches it). False for a static body.</summary>
+    /// something touches it). False for a static body and one out of the simulation (hidden).</summary>
     internal bool IsAsleep(EntityBody body) =>
-        !body.IsStatic && _bodies.GetValueOrDefault(body.Entity) == body && !_simulation!.Bodies[body.Body].Awake;
+        !body.IsStatic && !body.Out && _bodies.GetValueOrDefault(body.Entity) == body && !_simulation!.Bodies[body.Body].Awake;
 
     /// <summary>The centre of a dynamic body in the world, as the simulation has it.</summary>
     internal Vector3 BodyPosition(EntityBody body) => _simulation!.Bodies[body.Body].Pose.Position;
+
+    /// <summary>The linear velocity of a dynamic body, as the simulation has it.</summary>
+    internal Vector3 BodyVelocity(EntityBody body) => _simulation!.Bodies[body.Body].Velocity.Linear;
 
     /// <summary>Detaches from the world and frees the simulation; <see cref="Find"/> then returns null. The entities
     /// of dynamic bodies are no longer moved by physics.</summary>
@@ -192,21 +188,28 @@ public sealed class PhysicsWorld : IDisposable
     void OnUpdated(float elapsed)
     {
         if (BodyCount == 0) return;
+        var (n, dt) = (0, 0f);
         if (float.IsFinite(elapsed) && elapsed > 0)
         {
             var t = elapsed / _rate;
-            var n = Math.Min(10, (int)MathF.Ceiling(t * 60 - 0.0001f));
-            if (n < 1) n = 1;
-            var dt = Math.Min(t / n, 1f / 60);
-            for (var i = 0; i < n; i++) Step(dt);
+            n = Math.Max(1, Math.Min(10, (int)MathF.Ceiling(t * 60 - 0.0001f)));
+            dt = Math.Min(t / n, 1f / 60);
         }
+        var simulation = _simulation!;
+        var threshold = Settings().SleepThreshold;
+        var resized = false;
+        foreach (var body in _bodies.Values) resized |= BodySync.Prepare(simulation, body, n * dt, threshold);
+        if (resized) BodiesChanged();
+        for (var i = 0; i < n; i++) Step(dt);
+        foreach (var body in _bodies.Values) BodySync.FinishMove(simulation, body);
         WriteBack();
     }
 
     static readonly Comparison<EntityBody> ByDepth = (a, b) => a.Depth.CompareTo(b.Depth);
 
     /// <summary>Moves the entity of every dynamic body to its body's pose, parents before children: a child placed
-    /// first would be carried off its body when its parent moves after it.</summary>
+    /// first would be carried off its body when its parent moves after it. Then remembers each entity's world matrix,
+    /// so that a different one at the next update is known to be the program's doing.</summary>
     void WriteBack()
     {
         if (_writeOrderStale)
@@ -230,9 +233,12 @@ public sealed class PhysicsWorld : IDisposable
         if (!ordered) _writeOrder.Sort(ByDepth);
         foreach (var body in _writeOrder)
         {
+            if (body.Out) continue;
             BodySync.MoveEntity(body.Entity, _simulation!.Bodies[body.Body].Pose, body.Centre);
             body.Entity.PhysicsDriven = true;
         }
+        foreach (var body in _writeOrder)
+            if (!body.Out) body.Seen = body.Entity.WorldMatrix;
     }
 
     /// <summary>Takes one fixed step of <paramref name="seconds"/>, first applying the settings that follow the
@@ -251,7 +257,7 @@ public sealed class PhysicsWorld : IDisposable
             var wake = _gravity != _appliedGravity;
             foreach (var body in _bodies.Values)
             {
-                if (body.IsStatic) continue;
+                if (body.IsStatic || body.Out) continue;
                 var reference = simulation.Bodies[body.Body];
                 reference.Activity.SleepThreshold = settings.SleepThreshold;
                 if (wake) reference.Awake = true;

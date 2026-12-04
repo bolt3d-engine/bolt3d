@@ -21,6 +21,13 @@ internal static class ShapeBuilder
     {
         if (shape is BodyShape.Polygons or BodyShape.Hull)
             throw new NotSupportedException($"Bodies of shape {shape} are not supported yet.");
+        return TryMeasure(entity, shape) ?? throw new InvalidOperationException("the entity has no size");
+    }
+
+    /// <summary><see cref="Measure"/> for a supported <paramref name="shape"/>, null when the size has a zero or
+    /// non-finite extent.</summary>
+    internal static Measured? TryMeasure(Entity entity, BodyShape shape)
+    {
         var scale = Vector3.Abs(entity.GetScale(true));
         Vector3 extents, centre;
         if (entity is Model model && model.Mesh.Box is { Empty: false } box)
@@ -51,7 +58,7 @@ internal static class ShapeBuilder
         };
         var size = measured.Size;
         if (!(size.X > 0 && size.Y > 0 && size.Z > 0) || !float.IsFinite(size.X) || !float.IsFinite(size.Y) || !float.IsFinite(size.Z))
-            throw new InvalidOperationException("the entity has no size");
+            return null;
         return measured;
     }
 

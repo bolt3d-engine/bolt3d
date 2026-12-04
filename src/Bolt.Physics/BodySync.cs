@@ -1,12 +1,15 @@
 using System.Numerics;
 using BepuPhysics;
+using BepuPhysics.Collidables;
 using Bolt.Scene;
 using Bolt.Scene.Geom;
 
 namespace Bolt.Physics;
 
 /// <summary>Moves poses between an entity and its body. Coordinates are Bolt's world coordinates, unchanged; the
-/// rotation goes through <see cref="Entity.WorldMatrix"/> with the scale divided out.</summary>
+/// rotation goes through <see cref="Entity.WorldMatrix"/> with the scale divided out. Before the steps of an update it
+/// gives physics what the program did to the entity since the last one, found by comparing the entity's world matrix
+/// with <see cref="EntityBody.Seen"/>: teleports, moved statics, rescales, hiding and showing.</summary>
 internal static class BodySync
 {
     /// <summary>The pose of a body whose shape is centred on <paramref name="centre"/> (entity space) of
@@ -52,5 +55,156 @@ internal static class BodySync
         var rotation = BQuat.FromNumerics(pose.Orientation);
         entity.SetLocalRotation(entity.Parent is { } parent ? -parent.WorldRotation * rotation : rotation);
         entity.SetPosition(origin.X, origin.Y, origin.Z, global: true);
+    }
+
+    /// <summary>Before the steps of an update that simulates <paramref name="seconds"/> (0 when it takes no step):
+    /// takes the body out while the entity or an ancestor is hidden and puts it back when shown; otherwise, if the
+    /// entity's world matrix is not the one physics last wrote or saw, rebuilds the shape for a new scale, then
+    /// teleports a dynamic body (velocity kept, woken with what touches it) or moves a static one. True when the size
+    /// changed.</summary>
+    internal static bool Prepare(Simulation simulation, EntityBody body, float seconds, float sleepThreshold)
+    {
+        var entity = body.Entity;
+        if (!entity.IsVisible)
+        {
+            if (!body.Out) TakeOut(simulation, body);
+            return false;
+        }
+        var matrix = entity.WorldMatrix;
+        if (!body.Out && matrix == body.Seen) return false;
+        var resized = Resize(simulation, body);
+        if (body.Out) Add(simulation, body, sleepThreshold);
+        else if (!body.IsStatic) Teleport(simulation, body);
+        else if (resized) Place(simulation, body);
+        else Move(simulation, body, seconds, sleepThreshold);
+        body.Seen = matrix;
+        return resized;
+    }
+
+    /// <summary>Puts <paramref name="body"/> into the simulation at its entity's pose, at rest and awake: a Bepu
+    /// dynamic body, a kinematic one for a static that has moved, otherwise a Bepu static.</summary>
+    internal static void Add(Simulation simulation, EntityBody body, float sleepThreshold)
+    {
+        var pose = PoseOf(body.Entity, body.Centre);
+        var collidable = new CollidableDescription(body.ShapeIndex);
+        var activity = new BodyActivityDescription(sleepThreshold);
+        if (!body.IsStatic)
+            body.Body = simulation.Bodies.Add(BodyDescription.CreateDynamic(pose, body.Inertia, collidable, activity));
+        else if (body.Kinematic)
+            body.Body = simulation.Bodies.Add(BodyDescription.CreateKinematic(pose, collidable, activity));
+        else
+            body.Static = simulation.Statics.Add(new StaticDescription(pose, body.ShapeIndex));
+        body.Out = false;
+    }
+
+    /// <summary>Takes <paramref name="body"/> out of the simulation (its shape stays in the shape set).</summary>
+    internal static void TakeOut(Simulation simulation, EntityBody body)
+    {
+        if (body.IsStatic && !body.Kinematic) simulation.Statics.Remove(body.Static);
+        else simulation.Bodies.Remove(body.Body);
+        body.Out = true;
+        body.Target = null;
+    }
+
+    /// <summary>After the steps: a static that moved during them is put exactly where its entity is and stops, so a
+    /// platform the program stops moving does not keep pushing.</summary>
+    internal static void FinishMove(Simulation simulation, EntityBody body)
+    {
+        if (body.Target is not { } target) return;
+        var reference = simulation.Bodies[body.Body];
+        reference.Pose = target;
+        reference.Velocity = default;
+        body.Target = null;
+    }
+
+    /// <summary>A new shape when the entity's world scale differs from the one the shape was built for, with the same
+    /// mass; velocity and pose are left alone. Nothing while the entity has no size (scale 0 on an axis): the old
+    /// shape is kept until it has one.</summary>
+    static bool Resize(Simulation simulation, EntityBody body)
+    {
+        var scale = body.Entity.GetScale(true);
+        if (scale == body.Scale || ShapeBuilder.TryMeasure(body.Entity, body.Requested) is not { } measured) return false;
+        var old = body.ShapeIndex;
+        var index = ShapeBuilder.Add(simulation.Shapes, measured, body.Mass, out var inertia);
+        (body.ShapeIndex, body.Inertia, body.Shape, body.Size, body.Scale) = (index, inertia, measured.Shape, measured.Size, scale);
+        if (!body.Out)
+        {
+            if (body.IsStatic && !body.Kinematic)
+            {
+                simulation.Statics.SetShape(body.Static, index);
+            }
+            else
+            {
+                simulation.Bodies.SetShape(body.Body, index);
+                if (!body.IsStatic) simulation.Bodies[body.Body].SetLocalInertia(inertia);
+            }
+        }
+        simulation.Shapes.Remove(old);
+        return true;
+    }
+
+    /// <summary>A dynamic body is put at its entity's pose, keeping its velocity, and woken with its island.</summary>
+    static void Teleport(Simulation simulation, EntityBody body)
+    {
+        var reference = simulation.Bodies[body.Body];
+        reference.Awake = true;
+        reference.Pose = PoseOf(body.Entity, body.Centre);
+    }
+
+    /// <summary>A rescaled static is put at its entity's pose without motion (its centre moves with the scale when
+    /// it is off the entity's origin).</summary>
+    static void Place(Simulation simulation, EntityBody body)
+    {
+        var pose = PoseOf(body.Entity, body.Centre);
+        if (body.Kinematic)
+        {
+            var reference = simulation.Bodies[body.Body];
+            reference.Awake = true;
+            reference.Pose = pose;
+        }
+        else
+        {
+            simulation.Statics.ApplyDescription(body.Static, new StaticDescription(pose, body.ShapeIndex));
+        }
+    }
+
+    /// <summary>A static the program moved: from the first move on it is a Bepu kinematic body, which for this update
+    /// moves from where it was to its entity's pose at the velocity that takes it there in
+    /// <paramref name="seconds"/>, carrying and pushing what touches it. With no step it is simply put there.</summary>
+    static void Move(Simulation simulation, EntityBody body, float seconds, float sleepThreshold)
+    {
+        if (!body.Kinematic)
+        {
+            var from = simulation.Statics[body.Static].Pose;
+            simulation.Statics.Remove(body.Static);
+            body.Body = simulation.Bodies.Add(BodyDescription.CreateKinematic(from, new CollidableDescription(body.ShapeIndex),
+                new BodyActivityDescription(sleepThreshold)));
+            body.Kinematic = true;
+        }
+        var reference = simulation.Bodies[body.Body];
+        var to = PoseOf(body.Entity, body.Centre);
+        reference.Awake = true;
+        if (seconds > 0)
+        {
+            reference.Velocity = VelocityBetween(reference.Pose, to, seconds);
+            body.Target = to;
+        }
+        else
+        {
+            reference.Pose = to;
+            reference.Velocity = default;
+        }
+    }
+
+    /// <summary>The constant velocity that takes <paramref name="from"/> to <paramref name="to"/> in
+    /// <paramref name="seconds"/>, turning the short way round.</summary>
+    static BodyVelocity VelocityBetween(in RigidPose from, in RigidPose to, float seconds)
+    {
+        var turn = Quaternion.Normalize(to.Orientation * Quaternion.Conjugate(from.Orientation));
+        if (turn.W < 0) turn = -turn;
+        var axis = new Vector3(turn.X, turn.Y, turn.Z);
+        var sin = axis.Length();
+        var angular = sin > 0 ? axis / sin * (2 * MathF.Atan2(sin, turn.W) / seconds) : Vector3.Zero;
+        return new BodyVelocity((to.Position - from.Position) / seconds, angular);
     }
 }
