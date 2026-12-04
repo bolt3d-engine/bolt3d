@@ -1,0 +1,325 @@
+using nkast.Aether.Physics2D.Collision;
+using nkast.Aether.Physics2D.Dynamics;
+using AVector2 = nkast.Aether.Physics2D.Common.Vector2;
+using Vector2 = System.Numerics.Vector2;
+
+namespace Bolt.Physics;
+
+/// <summary>
+/// Rigid-body physics in 2D, on Aether.Physics2D. Everything the caller sees is in pixels, pixels per second and
+/// degrees clockwise on screen (y down); <see cref="PixelsPerUnit"/> pixels make one of Aether's units. It steps only
+/// in <see cref="Update"/>, in fixed steps and without reading a clock, so the same program gives the same numbers
+/// every run.
+/// </summary>
+public sealed class PhysicsWorld2D : IDisposable
+{
+    World? _world;
+    readonly List<Body2D> _bodies = [];
+    readonly QueryReportFixtureDelegate _wake;
+    float _ppu = 32;
+    Vector2 _gravity;
+
+    /// <summary>A world with no gravity and no bodies, at 32 pixels per unit.</summary>
+    public PhysicsWorld2D()
+    {
+        _world = new World(AVector2.Zero);
+        Hidden = _world.CreateBody(AVector2.Zero, 0, BodyType.Static);
+        _wake = WakeDynamic;
+    }
+
+    /// <summary>A static body with no fixture, at the origin: what a joint to "the world" is made to.</summary>
+    internal Body Hidden { get; }
+
+    /// <summary>How many pixels make one of Aether's units. Default 32. It can change only while the world has no
+    /// bodies.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Not finite, zero or less, or so small that the gravity in units
+    /// is not finite.</exception>
+    /// <exception cref="InvalidOperationException">Bodies exist.</exception>
+    public float PixelsPerUnit
+    {
+        get => _ppu;
+        set
+        {
+            if (!float.IsFinite(value) || value <= 0)
+                throw new ArgumentOutOfRangeException(nameof(value), "PixelsPerUnit must be finite and greater than zero.");
+            var world = Live;
+            if (BodyCount > 0) throw new InvalidOperationException("bodies exist");
+            world.Gravity = Units2D.CheckedUnits(_gravity, value, nameof(PixelsPerUnit));
+            _ppu = value;
+        }
+    }
+
+    /// <summary>Gravity, in pixels per second squared (y down). Zero until set.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A component is not finite (in pixels or in units).</exception>
+    public Vector2 Gravity
+    {
+        get => _gravity;
+        set
+        {
+            var units = Units2D.CheckedUnits(value, _ppu, nameof(Gravity));
+            Live.Gravity = units;
+            _gravity = value;
+        }
+    }
+
+    /// <summary>The fastest a body moves, in pixels per second: Aether moves a body at most 2 units a step, at 60
+    /// steps a second.</summary>
+    public float TopSpeed => Units2D.TopSpeed(_ppu);
+
+    /// <summary>The bodies made and not removed.</summary>
+    public int BodyCount => _bodies.Count;
+
+    /// <summary>The total number of fixed steps taken so far.</summary>
+    public int StepsTaken { get; private set; }
+
+    /// <summary>Whether <see cref="Dispose"/> has been called.</summary>
+    public bool IsDisposed => _world is null;
+
+    World Live => _world ?? throw new ObjectDisposedException(nameof(PhysicsWorld2D));
+
+    /// <summary>A box of <paramref name="width"/> by <paramref name="height"/> pixels at (0, 0), angle 0, whose origin
+    /// is the point <paramref name="origin"/> of the box measured from its top-left corner. Mass 0 makes it
+    /// static.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A size is not finite or zero or less, the mass is not finite or
+    /// negative, or <paramref name="origin"/> is not finite.</exception>
+    public Body2D CreateBox(float width, float height, float mass, Vector2 origin)
+    {
+        var world = Live;
+        var w = Size(width, nameof(width));
+        var h = Size(height, nameof(height));
+        CheckMass(mass);
+        Units2D.CheckedUnits(origin, _ppu, nameof(origin));
+        var offset = Units2D.CheckedUnits(new Vector2(width / 2 - origin.X, height / 2 - origin.Y), _ppu, nameof(origin));
+        var density = Density(mass, w * h);
+        var native = world.CreateBody(AVector2.Zero, 0, mass > 0 ? BodyType.Dynamic : BodyType.Static);
+        native.CreateRectangle(w, h, density, offset);
+        return Add(native, mass);
+    }
+
+    /// <summary>A circle of <paramref name="radius"/> pixels at (0, 0), angle 0, whose centre is
+    /// <paramref name="centre"/> from the body's origin. Mass 0 makes it static.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The radius is not finite or zero or less, the mass is not finite
+    /// or negative, or <paramref name="centre"/> is not finite.</exception>
+    public Body2D CreateCircle(float radius, float mass, Vector2 centre)
+    {
+        var world = Live;
+        var r = Size(radius, nameof(radius));
+        CheckMass(mass);
+        var offset = Units2D.CheckedUnits(centre, _ppu, nameof(centre));
+        var density = Density(mass, MathF.PI * r * r);
+        var native = world.CreateBody(AVector2.Zero, 0, mass > 0 ? BodyType.Dynamic : BodyType.Static);
+        native.CreateCircle(r, density, offset);
+        return Add(native, mass);
+    }
+
+    /// <summary>A static line from <paramref name="from"/> to <paramref name="to"/>, in pixels; its origin is the
+    /// midpoint, its angle 0.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A component is not finite.</exception>
+    /// <exception cref="ArgumentException">The two ends are the same point.</exception>
+    public Body2D CreateLine(Vector2 from, Vector2 to)
+    {
+        var world = Live;
+        Units2D.CheckedUnits(from, _ppu, nameof(from));
+        Units2D.CheckedUnits(to, _ppu, nameof(to));
+        if (from == to) throw new ArgumentException("the two ends must not be the same point", nameof(to));
+        var mid = from / 2 + to / 2;
+        var position = Units2D.CheckedUnits(mid, _ppu, nameof(from));
+        var a = Units2D.CheckedUnits(from - mid, _ppu, nameof(from));
+        var b = Units2D.CheckedUnits(to - mid, _ppu, nameof(to));
+        var native = world.CreateBody(position, 0, BodyType.Static);
+        native.CreateEdge(a, b);
+        return Add(native, 0);
+    }
+
+    /// <summary>Removes <paramref name="body"/> from the world; what touched it wakes. Returns the joints removed
+    /// with it.</summary>
+    /// <exception cref="ArgumentException">The body belongs to another world or was removed.</exception>
+    public IReadOnlyList<BodyJoint2D> RemoveBody(Body2D body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        var world = Live;
+        if (body.World != this || body.IsRemoved)
+            throw new ArgumentException("The body belongs to another world or was removed.", nameof(body));
+        world.Remove(body.Native);
+        _bodies.Remove(body);
+        Forget(body);
+        return [];
+    }
+
+    /// <summary>
+    /// Advances the world by <paramref name="elapsed"/> sixtieths of a second, in at most 10 fixed steps of at most
+    /// 1/60 s (so one call advances at most 1/6 s). No step is taken without bodies, or for an elapsed that is not
+    /// finite or is zero or less. Before the steps, every static body put somewhere since the last update is swept
+    /// there (as an Aether kinematic body, pushing and carrying what touches it), or simply put there when the update
+    /// takes no step or the move is too far for Aether's steps; after them it is exactly there, at rest.
+    /// </summary>
+    public void Update(float elapsed)
+    {
+        var world = Live;
+        if (BodyCount == 0) return;
+        var (n, dt) = (0, 0f);
+        if (float.IsFinite(elapsed) && elapsed > 0)
+        {
+            var t = elapsed / 60;
+            n = Math.Max(1, Math.Min(10, (int)MathF.Ceiling(t * 60 - 0.0001f)));
+            dt = Math.Min(t / n, 1f / 60);
+        }
+        foreach (var body in _bodies)
+            if (body.Target is { } target) BeginMove(body, target, n, dt);
+        for (var i = 0; i < n; i++)
+        {
+            world.Step(dt);
+            StepsTaken++;
+        }
+        foreach (var body in _bodies)
+            if (body.Swept) FinishMove(body);
+    }
+
+    /// <summary>Clears and drops the Aether world; every body is removed. Later calls of the methods throw
+    /// <see cref="ObjectDisposedException"/>.</summary>
+    public void Dispose()
+    {
+        if (_world is not { } world) return;
+        foreach (var body in _bodies) Forget(body);
+        _bodies.Clear();
+        world.Clear();
+        _world = null;
+    }
+
+    /// <summary>Teleports a dynamic body to the pose given in units and radians, keeping its velocity: it and every
+    /// dynamic body overlapping it before or after the move are woken.</summary>
+    internal void Teleport(Body2D body, AVector2 position, float rotation)
+    {
+        var native = body.Native;
+        WakeOverlapping(native);
+        native.SetTransform(position, rotation);
+        WakeOverlapping(native);
+        native.Awake = true;
+    }
+
+    /// <summary>A moved static, before the steps: made an Aether kinematic body the first time, then given the
+    /// velocity that takes it to its target over the <paramref name="n"/> steps, or put there at once when there is
+    /// no step, that velocity is not finite, or a step would move it further than Aether can.</summary>
+    void BeginMove(Body2D body, (AVector2 Position, float Rotation) target, int n, float dt)
+    {
+        var native = body.Native;
+        if (!body.Kinematic)
+        {
+            native.BodyType = BodyType.Kinematic;
+            body.Kinematic = true;
+        }
+        var shift = target.Position - native.Position;
+        var turn = target.Rotation - native.Rotation;
+        turn -= MathF.Tau * MathF.Floor((turn + MathF.PI) / MathF.Tau);   // the short way round
+        if (n > 0)
+        {
+            var seconds = n * dt;
+            var velocity = shift / seconds;
+            var spin = turn / seconds;
+            if (Units2D.IsFinite(velocity) && float.IsFinite(spin)
+                && shift.Length() / n <= Units2D.MaxTranslation
+                && MathF.Abs(turn) * (180 / MathF.PI) / n <= Units2D.MaxRotationDegrees)
+            {
+                native.LinearVelocity = velocity;
+                native.AngularVelocity = spin;
+                native.Awake = true;
+                body.Swept = true;
+                return;
+            }
+        }
+        // a reposition: put there without motion, waking what it left and what it lands on
+        WakeOverlapping(native);
+        native.SetTransform(target.Position, target.Rotation);
+        native.LinearVelocity = AVector2.Zero;
+        native.AngularVelocity = 0;
+        WakeOverlapping(native);
+        body.Target = null;
+    }
+
+    /// <summary>A swept static, after the steps: put exactly at its target and stopped, so a platform the program
+    /// stops moving does not keep pushing.</summary>
+    static void FinishMove(Body2D body)
+    {
+        var native = body.Native;
+        var (position, rotation) = body.Target!.Value;
+        native.SetTransform(position, rotation);
+        native.LinearVelocity = AVector2.Zero;
+        native.AngularVelocity = 0;
+        body.Target = null;
+        body.Swept = false;
+    }
+
+    /// <summary>Wakes every dynamic body with a fixture whose bounding box overlaps one of <paramref name="native"/>'s
+    /// fixtures' boxes. The boxes are computed from the body's present transform: a fixture's proxy box
+    /// (<c>Fixture.GetAABB</c>) was found still at the origin after a static made kinematic was repositioned.</summary>
+    void WakeOverlapping(Body native)
+    {
+        var world = Live;
+        native.GetTransform(out var transform);
+        foreach (var fixture in native.FixtureList)
+            for (var child = 0; child < fixture.Shape.ChildCount; child++)
+            {
+                fixture.Shape.ComputeAABB(out var box, ref transform, child);
+                world.QueryAABB(_wake, ref box);
+            }
+    }
+
+    static bool WakeDynamic(Fixture fixture)
+    {
+        if (fixture.Body.BodyType == BodyType.Dynamic) fixture.Body.Awake = true;
+        return true;
+    }
+
+    /// <summary>Gives a new Aether body the defaults (friction 0.5, bounce 0, damping 3% a second) and its
+    /// <see cref="Body2D"/>.</summary>
+    Body2D Add(Body native, float mass)
+    {
+        foreach (var fixture in native.FixtureList)
+        {
+            fixture.Friction = 0.5f;
+            fixture.Restitution = 0;
+        }
+        native.LinearDamping = 0.03f;
+        native.AngularDamping = 0.03f;
+        var body = new Body2D(this, native, mass);
+        _bodies.Add(body);
+        return body;
+    }
+
+    /// <summary>Marks a body removed and drops its move.</summary>
+    static void Forget(Body2D body)
+    {
+        body.IsRemoved = true;
+        body.Target = null;
+        body.Swept = false;
+        body.Kinematic = false;
+    }
+
+    /// <summary>A size in pixels, in units; refused when not finite or zero or less, in pixels or in units.</summary>
+    float Size(float pixels, string name)
+    {
+        var units = Units2D.ToUnits(pixels, _ppu);
+        if (!float.IsFinite(pixels) || pixels <= 0 || !float.IsFinite(units) || units <= 0)
+            throw new ArgumentOutOfRangeException(name, $"{name} must be finite and greater than zero.");
+        return units;
+    }
+
+    static void CheckMass(float mass)
+    {
+        if (!float.IsFinite(mass) || mass < 0)
+            throw new ArgumentOutOfRangeException(nameof(mass), "Mass must be finite and 0 or more.");
+    }
+
+    /// <summary>The density that gives <paramref name="mass"/> over <paramref name="area"/> square units; 0 for a
+    /// static body.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The density is not finite or not above zero (a mass too large
+    /// or a shape too small for its mass).</exception>
+    static float Density(float mass, float area)
+    {
+        if (mass == 0) return 0;
+        var density = mass / area;
+        if (!float.IsFinite(density) || density <= 0)
+            throw new ArgumentOutOfRangeException(nameof(mass), "Mass is too large or too small for the body's size.");
+        return density;
+    }
+}

@@ -1,0 +1,66 @@
+using AVector2 = nkast.Aether.Physics2D.Common.Vector2;
+using Vector2 = System.Numerics.Vector2;
+
+namespace Bolt.Physics;
+
+/// <summary>
+/// The conversions between the programmer's units (pixels, pixels per second, degrees clockwise on screen with y down)
+/// and Aether's (units of <c>PixelsPerUnit</c> pixels, radians): the only place the scale is applied. Lengths,
+/// positions, velocities, accelerations, impulses and forces are divided by the scale (mass is unchanged); angles turn
+/// from degrees to radians with the same sign, as Aether's rotation turns clockwise on a y-down screen.
+/// </summary>
+static class Units2D
+{
+    /// <summary>Aether's largest move of a body in one step, in units (<c>Settings.MaxTranslation</c>).</summary>
+    internal const float MaxTranslation = 2;
+
+    /// <summary>Aether's largest turn of a body in one step, in degrees (<c>Settings.MaxRotation</c>, π/2).</summary>
+    internal const float MaxRotationDegrees = 90;
+
+    /// <summary>A length (or position, velocity, acceleration, impulse, force) in pixels, in units.</summary>
+    internal static float ToUnits(float pixels, float ppu) => pixels / ppu;
+
+    /// <summary>A vector in pixels, in units.</summary>
+    internal static AVector2 ToUnits(Vector2 pixels, float ppu) => new(pixels.X / ppu, pixels.Y / ppu);
+
+    /// <summary>A vector in units, in pixels.</summary>
+    internal static Vector2 ToPixels(AVector2 units, float ppu) => new(units.X * ppu, units.Y * ppu);
+
+    /// <summary>The fastest a body moves, in pixels per second, at 60 steps a second.</summary>
+    internal static float TopSpeed(float ppu) => MaxTranslation * ppu * 60;
+
+    /// <summary>Degrees to radians, the same sign.</summary>
+    internal static float ToRadians(float degrees) => degrees * (MathF.PI / 180);
+
+    /// <summary>Radians to degrees in [-180, 180), as <c>EntityYaw</c> reads.</summary>
+    internal static float ToDegrees(float radians)
+    {
+        var d = radians * (180 / MathF.PI);
+        return d - 360 * MathF.Floor((d + 180) / 360);
+    }
+
+    /// <summary>Whether both components are finite.</summary>
+    internal static bool IsFinite(Vector2 v) => float.IsFinite(v.X) && float.IsFinite(v.Y);
+
+    /// <summary>Whether both components are finite.</summary>
+    internal static bool IsFinite(AVector2 v) => float.IsFinite(v.X) && float.IsFinite(v.Y);
+
+    /// <summary><paramref name="pixels"/> in units, refused when a component is not finite in pixels or becomes
+    /// infinite in units (a huge value at a small scale): nothing that is not finite reaches Aether.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A component is not finite, before or after the conversion.</exception>
+    internal static AVector2 CheckedUnits(Vector2 pixels, float ppu, string name)
+    {
+        var units = ToUnits(pixels, ppu);
+        if (!IsFinite(pixels) || !IsFinite(units))
+            throw new ArgumentOutOfRangeException(name, $"{name} must be finite.");
+        return units;
+    }
+
+    /// <summary><paramref name="degrees"/> in radians, refused when not finite.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Not finite.</exception>
+    internal static float CheckedRadians(float degrees, string name)
+    {
+        if (!float.IsFinite(degrees)) throw new ArgumentOutOfRangeException(name, $"{name} must be finite.");
+        return ToRadians(degrees);
+    }
+}
