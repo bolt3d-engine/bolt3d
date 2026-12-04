@@ -288,7 +288,7 @@ internal sealed class PlaneDrawSource : IDrawSource
     {
     }
 
-    public static void Combine(Plane plane, float alpha, CombinedBrush into) => Plain.Combine(plane.BrushState, alpha, into);
+    public static void Combine(Plane plane, float alpha, CombinedBrush into) => Plain.Combine(plane.BrushState, alpha, into, sways: false);
 
     public void Combine(in DrawItem item, CombinedBrush into) => Combine((Plane)item.Entity, item.Alpha, into);
 

@@ -134,8 +134,31 @@ public static class TextureCommands
     [BlitzCommand] public static void TextureBlend(BlitzRuntime runtime, int texture, int blend) =>
         Texture(runtime, texture).Blend = (LayerBlend)blend;
 
-    [BlitzCommand] public static void TextureCoords(BlitzRuntime runtime, int texture, int coords) =>
-        Texture(runtime, texture).CoordSet = coords;
+    /// <summary>
+    /// TextureCoords texture, coords: where the surfaces showing the texture take its coordinates from. 0 the first
+    /// vertex coordinate set (the default), 1 the second, as in Blitz3D. Bolt adds two sources (Milestone 5):
+    /// <list type="bullet">
+    /// <item>2, screen position: the texture is laid over the whole picture being drawn into (the window, or the
+    /// texture a RenderCamera draws into), (0,0) at its top left and (1,1) at its bottom right, whatever the camera's
+    /// viewport. A texture rendered by RenderCamera from a camera with the same view, the same size as the picture,
+    /// therefore lines up with it pixel for pixel: a reflection or the scene behind a window or water. Distortion
+    /// textures (TextureRole 3) of the same surface move these layers.</item>
+    /// <item>3, world position seen from above: U is world X and V minus world Z, so a picture seen from above with
+    /// +Z away from the viewer reads upright; one texture repeat per world unit. For caustics and cloud shadows that
+    /// stay put while models move through them.</item>
+    /// </list>
+    /// ScaleTexture, PositionTexture and RotateTexture apply to every source. Sphere-mapped and cube-map textures
+    /// ignore the setting. Surfaces with a screen- or world-placed texture are lit per pixel. Any other number behaves
+    /// as in Blitz3D: its lowest bit picks the coordinate set.
+    /// </summary>
+    [BlitzCommand] public static void TextureCoords(BlitzRuntime runtime, int texture, int coords)
+    {
+        var t = Texture(runtime, texture);
+        if (coords is 2 or 3)
+            t.CoordSource = (TextureCoordSource)coords;   // Bolt's sources (Milestone 5)
+        else
+            t.CoordSet = coords;                          // Blitz3D's numbers, masked by the world layer as before
+    }
 
     [BlitzCommand] public static void ScaleTexture(BlitzRuntime runtime, int texture, float u_scale, float v_scale) =>
         Texture(runtime, texture).Scale = new(u_scale, v_scale);

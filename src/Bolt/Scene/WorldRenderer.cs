@@ -304,6 +304,7 @@ internal sealed partial class WorldRenderer
         m.Shininess = c.Shininess;
         m.Blend = c.Blend;   // drawn with c.Blend itself (see DrawItems)
         m.Effects = c.Effects & KnownEffects;
+        m.Sway = c.Sway;   // checked by the brushes; zero for the kinds that do not sway
         for (var k = 0; k < Material.MaxLayers; k++)
         {
             var t = k < c.LayerCount && Brush.HasPicture(c, k) ? c.Textures[k]! : null;
@@ -313,13 +314,16 @@ internal sealed partial class WorldRenderer
                 continue;
             }
             layer.Blend = t.Blend;
-            layer.CoordSet = (t.CoordSet & 1) != 0 ? 1 : 0;   // gxscene.cpp:136 tests the TEX_COORDS2 bit
+            layer.CoordSource = t.CoordSource;   // a TextureCoords number drawn by its lowest bit (gxscene.cpp:136, TEX_COORDS2)
             layer.Scale = t.Scale;
             layer.Offset = t.Position;
             layer.RotationDegrees = t.RotationDegrees;
             layer.HasAlpha = (t.Flags & TextureFlags.Alpha) != 0;
             layer.Masked = (t.Flags & TextureFlags.Masked) != 0;
             layer.SphereMap = (t.Flags & TextureFlags.SphereMap) != 0;   // a cube layer ignores it
+            layer.Role = t.Role;   // likewise
+            layer.Distortion = t.Distortion;
+            layer.Fresnel = t.Fresnel;   // a cube layer too
             m.Layers[k] = layer;
         }
     }

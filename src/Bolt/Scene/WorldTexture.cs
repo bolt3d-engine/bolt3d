@@ -65,12 +65,71 @@ public sealed partial class WorldTexture
         set => Data.Blend = value;
     }
 
-    /// <summary>The vertex texture coordinate set as given to Blitz3D's <c>TextureCoords</c>: drawing uses set 1 when the
-    /// lowest bit is set (gxscene.cpp tests TEX_COORDS2), else set 0.</summary>
+    /// <summary>The vertex texture coordinate set as given to Blitz3D's <c>TextureCoords</c>, kept as given: drawing uses
+    /// set 1 when the lowest bit is set (gxscene.cpp tests TEX_COORDS2), else set 0, whatever the number (so 2 and 3 are
+    /// not <see cref="TextureCoordSource.Screen"/> and <see cref="TextureCoordSource.WorldTop"/> here: set those with
+    /// <see cref="CoordSource"/>). Setting it sets <see cref="CoordSource"/> to the set drawn.</summary>
     public int CoordSet
     {
         get => Data.CoordSet;
         set => Data.CoordSet = value;
+    }
+
+    /// <summary>
+    /// Where the surfaces showing the texture take its coordinate (<see cref="TextureCoordSource"/>): a vertex
+    /// coordinate set, the pixel's place on the target drawn into (<see cref="TextureCoordSource.Screen"/>: a texture
+    /// rendered by a camera with the same view lines up with the picture), or the world position seen from above
+    /// (<see cref="TextureCoordSource.WorldTop"/>: U world X, V minus world Z, so a picture seen from above with +Z away
+    /// from the viewer reads upright, as on terrain). The texture's <see cref="Scale"/>, <see cref="Position"/> and
+    /// <see cref="RotationDegrees"/> apply to every source. Shared by every handle, like <see cref="Blend"/>. Setting it
+    /// sets <see cref="CoordSet"/> to its number. Ignored by sphere-mapped and cube-map textures. Not Blitz3D's:
+    /// Milestone 5's coordinate sources.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A value that is not one of <see cref="TextureCoordSource"/>'s.</exception>
+    public TextureCoordSource CoordSource
+    {
+        get => Data.CoordSource;
+        set => Data.CoordSource = value;
+    }
+
+    /// <summary>
+    /// What the texture does on the surfaces that show it (<see cref="TextureRole"/>): adds colour (the default, as
+    /// every Blitz3D texture), or is a normal map, a specular map or a distortion layer, which add no colour. Shared by
+    /// every handle, like <see cref="Blend"/>. A texture with a role other than colour does not count for a brush's
+    /// blend or alpha test: its alpha is never blended and its mask cuts nothing. Cube maps are always colour layers.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A value that is not one of <see cref="TextureRole"/>'s.</exception>
+    public TextureRole Role
+    {
+        get => Data.Role;
+        set => Data.Role = value;
+    }
+
+    /// <summary>
+    /// How far the texture moves the screen-placed textures of the surfaces it is on when its <see cref="Role"/> is
+    /// <see cref="TextureRole.Distortion"/>: a decoded texel of 1 moves them by this much of the target's width or
+    /// height (see <see cref="TextureLayer.Distortion"/>); 0.02 by default. Shared by every handle, like
+    /// <see cref="Blend"/>. Not Blitz3D's: Milestone 5's distortion.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">NaN or an infinity.</exception>
+    public float Distortion
+    {
+        get => Data.Distortion;
+        set => Data.Distortion = value;
+    }
+
+    /// <summary>
+    /// Makes the texture's strength on a surface follow the viewing angle: <c>Facing</c> seen face-on, rising to full
+    /// strength towards grazing angles by <c>Power</c> (see <see cref="TextureLayer.Fresnel"/>); null, off, by default
+    /// (full strength, as every Blitz3D texture). For reflections, cube maps included. Shared by every handle, like
+    /// <see cref="Blend"/>. Not Blitz3D's: Milestone 5's fresnel.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><c>Power</c> NaN, negative or infinite, or <c>Facing</c> NaN
+    /// (<c>Facing</c> outside 0..1 is clamped).</exception>
+    public (float Facing, float Power)? Fresnel
+    {
+        get => Data.Fresnel;
+        set => Data.Fresnel = value;
     }
 
     /// <summary>The scale as given to Blitz3D's <c>ScaleTexture</c> (the texture matrix uses its reciprocal);

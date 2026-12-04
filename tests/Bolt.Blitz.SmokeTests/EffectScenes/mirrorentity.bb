@@ -1,11 +1,9 @@
 ; MirrorEntity: a flat mirror built by hand. Each frame a hidden second camera is placed at the mirror image of the main
 ; camera in the floor, the mesh ground (MirrorEntity), draws nothing below the floor (CameraClipPlane) and is rendered
-; into a texture while the floor is hidden (RenderCamera); the floor then shows that texture placed by screen position.
-; The red block with its tower, the green cone and the yellow ball meet their reflections at the floor; the blue ball
-; sunk half into the floor shows only its upper half reflected.
-; Placing by screen position is done here by hand: each floor vertex gets the texture coordinates of where CameraProject
-; puts it on the screen. That is exact only at the vertices, so the floor has 16x16 cells. TextureCoords tex,2 (screen
-; position) replaces this once available.
+; into a texture (RenderCamera; the floor showing that texture is left out of it by itself); the floor then shows that
+; texture placed by screen position (TextureCoords 2; the texture is rounded up to a power of two, so ScaleTexture
+; takes the part the camera drew). The red block with its tower, the green cone and the yellow ball meet their
+; reflections at the floor; the blue ball sunk half into the floor shows only its upper half reflected.
 Graphics3D 320,240,0,2
 
 light=CreateLight()
@@ -21,22 +19,14 @@ CameraViewport mirror,0,0,320,240
 
 Global tex=CreateTexture(320,240,1+16+32)
 
-; the floor: 12x12 units at y=0, its local XZ plane the mirror's plane
+; the floor: one quad of 12x12 units at y=0, its local XZ plane the mirror's plane
 Global ground=CreateMesh()
 Global surf=CreateSurface(ground)
-For j=0 To 16
-	For i=0 To 16
-		AddVertex surf,i*0.75-6,0,j*0.75-4
-	Next
-Next
-For j=0 To 15
-	For i=0 To 15
-		v=j*17+i
-		AddTriangle surf,v,v+17,v+18
-		AddTriangle surf,v,v+18,v+1
-	Next
-Next
+AddVertex surf,-6,0,8 : AddVertex surf,6,0,8 : AddVertex surf,6,0,-4 : AddVertex surf,-6,0,-4
+AddTriangle surf,0,1,2 : AddTriangle surf,0,2,3
 UpdateNormals ground
+ScaleTexture tex,TextureWidth(tex)/320.0,TextureHeight(tex)/240.0
+TextureCoords tex,2
 EntityTexture ground,tex
 EntityFX ground,1
 EntityColor ground,190,200,230
@@ -73,18 +63,7 @@ For frame=1 To 3
 	PositionEntity cam,frame*0.3-0.6,2.2,-5
 	RotateEntity cam,15,frame*2-4,0
 	MirrorEntity mirror,cam,ground
-	PlaceFloorTexture()
-	HideEntity ground
 	RenderCamera mirror,tex
-	ShowEntity ground
 	RenderWorld
 Next
 End
-
-; each floor vertex shows the texture where the main camera sees it (the floor is not moved, turned or scaled)
-Function PlaceFloorTexture()
-	For v=0 To CountVertices(surf)-1
-		CameraProject cam,VertexX(surf,v),VertexY(surf,v),VertexZ(surf,v)
-		VertexTexCoords surf,v,ProjectedX()/TextureWidth(tex),ProjectedY()/TextureHeight(tex)
-	Next
-End Function

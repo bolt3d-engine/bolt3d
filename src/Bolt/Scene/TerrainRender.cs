@@ -146,7 +146,7 @@ public sealed partial class Terrain
         var chunks = _chunks ??= MakeChunks();
         var frustum = new BFrustum(collector.WorldFrustum, tform.Inverse());
         var combined = collector.Combined;
-        PlainSurface.Combine(BrushState, alpha, combined);
+        PlainSurface.Combine(BrushState, alpha, combined, sways: false);
         var blend = combined.Blend;
         var matrix = tform.ToNumerics();
         var n = ChunkCells;
@@ -263,7 +263,7 @@ public sealed partial class Terrain
         }
 
         public void Combine(in DrawItem item, CombinedBrush into) =>
-            PlainSurface.Combine(terrain.BrushState, item.Alpha, into);
+            PlainSurface.Combine(terrain.BrushState, item.Alpha, into, sways: false);
 
         public void ReleaseMesh()
         {
