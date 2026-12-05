@@ -63,7 +63,10 @@
         <MenuItem x:Name="SoundMenuItem" Header="S_ound" ToggleType="CheckBox" Click="OnToggleSound" />
       </MenuItem>
       <MenuItem Header="_Help">
-        <MenuItem x:Name="HelpMenuItem" Header="_Help" InputGesture="F1" IsEnabled="False" />
+        <MenuItem x:Name="ContentsMenuItem" Header="_Contents" Click="OnHelpContents" />
+        <MenuItem x:Name="HelpMenuItem" Header="Help on _Word" InputGesture="F1" Click="OnHelpOnWord" />
+        <Separator />
+        <MenuItem x:Name="AboutMenuItem" Header="_About Bolt" Click="OnAbout" />
       </MenuItem>
     </Menu>
 

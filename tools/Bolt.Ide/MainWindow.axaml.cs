@@ -56,6 +56,11 @@ public partial class MainWindow : Avalonia.Controls.Window
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerWheelChangedEvent, OnWheel, RoutingStrategies.Tunnel);
 
+        ExamplesPane = new ExamplesPane(this);
+        ExamplesHost.Child = ExamplesPane;
+        HelpPane = new HelpPane(this);
+        HelpHost.Child = HelpPane;
+
         Documents.New();
     }
 
@@ -64,6 +69,11 @@ public partial class MainWindow : Avalonia.Controls.Window
 
     /// <summary>Each tab's program: main file, outline and the errors of the last check.</summary>
     public ProgramModel ProgramModel { get; }
+
+    public ExamplesPane ExamplesPane { get; }
+
+    /// <summary>The help pane: pages, search, follow-the-cursor. Task 9 subscribes to its <c>RunRequested</c>.</summary>
+    public HelpPane HelpPane { get; }
 
     /// <summary>The message in the middle of the status line.</summary>
     public void SetStatus(string text) => StatusMessage.Text = text;
@@ -121,7 +131,14 @@ public partial class MainWindow : Avalonia.Controls.Window
 
     async Task GoToAsync(string file, int line, int column)
     {
-        if (await Documents.Open(file) is { } tab)
+        // A tab never saved has no path of its own; the program's files name it by the place its outline gives it.
+        var unsaved = Documents.Tabs.FirstOrDefault(t => t.Path is null && string.Equals(ProgramModel.FileOf(t), file, StringComparison.OrdinalIgnoreCase));
+        if (unsaved is not null)
+        {
+            Documents.Active = unsaved;
+            PlaceCaret(unsaved, line, column);
+        }
+        else if (await Documents.Open(file) is { } tab)
             PlaceCaret(tab, line, column);
     }
 
@@ -133,6 +150,13 @@ public partial class MainWindow : Avalonia.Controls.Window
         tab.Editor.TextArea.Caret.Location = new TextLocation(line, column);
         tab.Editor.ScrollTo(line, column);
         FocusEditor(tab);
+    }
+
+    /// <summary>Puts the focus in the active tab's editor (if there is one).</summary>
+    internal void FocusActiveEditor()
+    {
+        if (Documents.Active is { } tab)
+            FocusEditor(tab);
     }
 
     /// <summary>Now, and again once the tab's content is laid out (a tab just selected is not in the tree yet).</summary>
@@ -295,6 +319,12 @@ public partial class MainWindow : Avalonia.Controls.Window
     {
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        if (e.Key == Key.F1 && e.KeyModifiers == KeyModifiers.None)
+        {
+            e.Handled = true;
+            ShowHelpForCaret();
+            return;
+        }
         if (!ctrl)
             return;
         Action? action = e.Key switch
@@ -328,6 +358,41 @@ public partial class MainWindow : Avalonia.Controls.Window
         Documents.FontSize += Math.Sign(e.Delta.Y);
         e.Handled = true;
     }
+
+    // ---- Help ----------------------------------------------------------------------------------------------------
+
+    /// <summary>F1: the help for the word at the caret (the index with no word), in the help pane, which is shown if it
+    /// was hidden. The focus ends up in the editor.</summary>
+    public void ShowHelpForCaret()
+    {
+        if (!settings.ShowHelp)
+            ShowPane(Pane.Help, true);
+        if (Documents.Active is { } tab)
+            HelpPane.ShowForWord(tab.WordAtCaret(), tab);
+        else
+            HelpPane.Show("index");
+        FocusActiveEditor();
+    }
+
+    /// <summary>The help index, in the help pane (shown if it was hidden).</summary>
+    public void ShowContents()
+    {
+        if (!settings.ShowHelp)
+            ShowPane(Pane.Help, true);
+        HelpPane.Show("index");
+    }
+
+    /// <summary>The generated "About" page, in the help pane (shown if it was hidden).</summary>
+    public void ShowAbout()
+    {
+        if (!settings.ShowHelp)
+            ShowPane(Pane.Help, true);
+        HelpPane.ShowPage(AboutPage.Build(AppContext.BaseDirectory));
+    }
+
+    void OnHelpContents(object? sender, RoutedEventArgs e) => ShowContents();
+    void OnHelpOnWord(object? sender, RoutedEventArgs e) => ShowHelpForCaret();
+    void OnAbout(object? sender, RoutedEventArgs e) => ShowAbout();
 
     // ---- Go to line ----------------------------------------------------------------------------------------------
 

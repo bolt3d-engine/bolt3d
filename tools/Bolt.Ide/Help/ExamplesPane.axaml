@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Bolt.Ide.ExamplesPane">
+  <DockPanel>
+    <TextBlock x:Name="DescriptionText" DockPanel.Dock="Bottom" Margin="8" TextWrapping="Wrap" MinHeight="48" />
+    <Grid>
+      <TreeView x:Name="Tree" />
+      <TextBlock x:Name="EmptyText" IsVisible="False" Margin="8" TextWrapping="Wrap"
+                 Text="No examples found beside the application." />
+    </Grid>
+  </DockPanel>
+</UserControl>
