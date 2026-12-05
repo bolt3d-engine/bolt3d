@@ -5,17 +5,23 @@ namespace Bolt.Blitz;
 
 /// <summary>The 2D physics commands (Bolt's own; real Blitz3D has none): bodies made from images, boxes, circles and
 /// lines (CreateBody, CreateBoxBody, CreateCircleBody, CreateLineBody, FreeBody), their place and turn (PositionBody,
-/// RotateBody, BodyX, BodyY, BodyAngle), the world's steps, gravity and scale (UpdateBodies, BodyGravity, PixelsPerUnit),
-/// pushes, forces, velocity and spin (PushBody, ForceBody, BodyVelocity, BodyVelocityX/Y, SpinBody, BodySpin), the surface
-/// (BodyFriction, BodyBounce, BodyBullet), sleeping (BodyAsleep, WakeBody) and drawing (DrawBody). Everything is in pixels, pixels per second
-/// and degrees clockwise on screen (y down). A program's own function of the same name replaces any of them, as for any
-/// Blitz3D command.
+/// RotateBody, BodyX, BodyY, BodyAngle), the world's steps, gravity and scale (UpdateBodies, BodyGravity,
+/// PixelsPerUnit), pushes, forces, velocity and spin (PushBody, ForceBody, BodyVelocity, BodyVelocityX/Y, SpinBody,
+/// BodySpin), the surface (BodyFriction, BodyBounce, BodyBullet), sleeping (BodyAsleep, WakeBody), contacts
+/// (CountBodyCollisions, BodyCollisionBody, BodyCollisionX/Y), the pick (BodyPick, BodyPickX/Y), joints
+/// (CreateBodyPin, CreateBodyWeld, CreateBodySpring, BodyJointLimits, FreeBodyJoint) and drawing (DrawBody).
+/// Everything is in pixels, pixels per second and degrees clockwise on screen (y down). A program's own function of
+/// the same name replaces any of them, as for any Blitz3D command.
 ///
-/// Every command needs a window (as images do) and nothing else: no Graphics call, no 3D mode. It then resolves its body
-/// handle ("Body does not exist"), checks that every number is finite, then the ranges, then what needs the physics, each
-/// with its own message ("&lt;Command&gt;: ..."), so no exception of the physics library reaches a program for any of
-/// these. The run's 2D world is made by the first command that needs it and is disposed, with every body handle, when the
-/// display closes (Graphics, Graphics3D, EndGraphics, the end of the run).
+/// Every command needs a window (as images do) and nothing else: no Graphics call, no 3D mode. Its numbers are checked
+/// by one rule. The command checks its own float arguments: one that is not finite (NaN or infinity), and only that,
+/// is "&lt;Command&gt;: every number must be finite". Its handles ("Body does not exist", "Body joint does not exist"),
+/// ranges and body kinds have their own messages ("&lt;Command&gt;: ..."). A finite number the physics still refuses
+/// (too large or too small for its scale, its mass or its speed bound) is "&lt;Command&gt;: a number is too large or
+/// too small for the physics": every call that passes a number to the physics goes through <see cref="Physics"/>,
+/// which turns the library's <see cref="ArgumentOutOfRangeException"/> into that error. So no exception of the physics
+/// library reaches a program. The run's 2D world is made by the first command that needs it and is disposed, with
+/// every body handle, when the display closes (Graphics, Graphics3D, EndGraphics, the end of the run).
 ///
 /// A program that runs none of these never loads Bolt.Physics or Aether: no type of theirs appears in this class, which
 /// the command registry reflects over, nor in its run state. They are named only inside <see cref="BodyBridge"/>, whose
@@ -96,6 +102,21 @@ public static class BodyCommands
         return handle;
     }
 
+    /// <summary>Calls <paramref name="call"/> with <paramref name="args"/>: the one way a command passes a number to the
+    /// physics. A finite number the physics refuses (its <see cref="ArgumentOutOfRangeException"/>) becomes
+    /// "&lt;Command&gt;: a number is too large or too small for the physics". Names no physics type.</summary>
+    static TResult Physics<TArgs, TResult>(string command, TArgs args, Func<TArgs, TResult> call)
+    {
+        try
+        {
+            return call(args);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new BlitzRuntimeException($"{command}: a number is too large or too small for the physics");
+        }
+    }
+
     // ----- bodies -----
 
     /// <summary>CreateBody: a body the size of the image (frame 0), its origin at the image's handle, read once. Mass 0
@@ -113,8 +134,10 @@ public static class BodyCommands
         var look = new BodyLook(img, hx, hy);
         var world = World(state);
         var body = shape == 3
-            ? BodyBridge.CreateBox(world, w, h, mass, new Vector2(hx, hy), look)
-            : BodyBridge.CreateCircle(world, MathF.Min(w, h) / 2, mass, new Vector2(w / 2 - hx, h / 2 - hy), look);
+            ? Physics(nameof(CreateBody), (world, w, h, mass, origin: new Vector2(hx, hy), look),
+                static a => BodyBridge.CreateBox(a.world, a.w, a.h, a.mass, a.origin, a.look))
+            : Physics(nameof(CreateBody), (world, radius: MathF.Min(w, h) / 2, mass, centre: new Vector2(w / 2 - hx, h / 2 - hy), look),
+                static a => BodyBridge.CreateCircle(a.world, a.radius, a.mass, a.centre, a.look));
         return Issue(state, runtime, body);
     }
 
@@ -127,7 +150,8 @@ public static class BodyCommands
         if (width <= 0 || height <= 0)
             throw new BlitzRuntimeException("CreateBoxBody: width and height must be more than 0");
         Mass(nameof(CreateBoxBody), mass);
-        var body = BodyBridge.CreateBox(World(state), width, height, mass, new Vector2(width / 2, height / 2), null);
+        var body = Physics(nameof(CreateBoxBody), (world: World(state), width, height, mass),
+            static a => BodyBridge.CreateBox(a.world, a.width, a.height, a.mass, new Vector2(a.width / 2, a.height / 2), null));
         return Issue(state, runtime, body);
     }
 
@@ -140,7 +164,8 @@ public static class BodyCommands
         if (radius <= 0)
             throw new BlitzRuntimeException("CreateCircleBody: radius must be more than 0");
         Mass(nameof(CreateCircleBody), mass);
-        var body = BodyBridge.CreateCircle(World(state), radius, mass, Vector2.Zero, null);
+        var body = Physics(nameof(CreateCircleBody), (world: World(state), radius, mass),
+            static a => BodyBridge.CreateCircle(a.world, a.radius, a.mass, Vector2.Zero, null));
         return Issue(state, runtime, body);
     }
 
@@ -151,7 +176,8 @@ public static class BodyCommands
         Finite(nameof(CreateLineBody), x1, y1, x2, y2);
         if (x1 == x2 && y1 == y2)
             throw new BlitzRuntimeException("CreateLineBody: the two ends must not be the same point");
-        var body = BodyBridge.CreateLine(World(state), new Vector2(x1, y1), new Vector2(x2, y2));
+        var body = Physics(nameof(CreateLineBody), (world: World(state), from: new Vector2(x1, y1), to: new Vector2(x2, y2)),
+            static a => BodyBridge.CreateLine(a.world, a.from, a.to));
         return Issue(state, runtime, body);
     }
 
@@ -178,7 +204,8 @@ public static class BodyCommands
         var state = Open(runtime);
         var b = Body(state, runtime, body);
         Finite(nameof(PositionBody), x, y);
-        BodyBridge.SetPosition(b, new Vector2(x, y));
+        Physics(nameof(PositionBody), (b, position: new Vector2(x, y)),
+            static a => { BodyBridge.SetPosition(a.b, a.position); return 0; });
     }
 
     /// <summary>RotateBody: turns the body to <paramref name="angle"/> degrees, clockwise on screen, about its origin; as
@@ -188,7 +215,7 @@ public static class BodyCommands
         var state = Open(runtime);
         var b = Body(state, runtime, body);
         Finite(nameof(RotateBody), angle);
-        BodyBridge.SetAngle(b, angle);
+        Physics(nameof(RotateBody), (b, angle), static a => { BodyBridge.SetAngle(a.b, a.angle); return 0; });
     }
 
     /// <summary>BodyX: the x of the body's origin, in pixels.</summary>
@@ -221,7 +248,7 @@ public static class BodyCommands
         var state = Open(runtime);
         Finite(nameof(UpdateBodies), elapsed);
         if (state.World is { } world)
-            BodyBridge.Update(world, elapsed);
+            Physics(nameof(UpdateBodies), (world, elapsed), static a => { BodyBridge.Update(a.world, a.elapsed); return 0; });
     }
 
     /// <summary>BodyGravity: gravity for every body, in pixels per second squared (y down). None until called. A change
@@ -230,7 +257,8 @@ public static class BodyCommands
     {
         var state = Open(runtime);
         Finite(nameof(BodyGravity), x, y);
-        BodyBridge.Gravity(World(state), new Vector2(x, y));
+        Physics(nameof(BodyGravity), (world: World(state), gravity: new Vector2(x, y)),
+            static a => { BodyBridge.Gravity(a.world, a.gravity); return 0; });
     }
 
     /// <summary>PixelsPerUnit: how many pixels make one of the physics' units (default 32); it sets the top speed (2
@@ -243,7 +271,8 @@ public static class BodyCommands
             throw new BlitzRuntimeException("PixelsPerUnit: pixels must be more than 0");
         if (state.World is { } world && BodyBridge.HasBodies(world))
             throw new BlitzRuntimeException("PixelsPerUnit: it can only be changed while no body exists");
-        BodyBridge.SetPixelsPerUnit(World(state), pixels);
+        Physics(nameof(PixelsPerUnit), (world: World(state), pixels),
+            static a => { BodyBridge.SetPixelsPerUnit(a.world, a.pixels); return 0; });
     }
 
     // ----- moving bodies -----
@@ -258,7 +287,8 @@ public static class BodyCommands
         Finite(nameof(PushBody), x, y);
         var point = Point(nameof(PushBody), px, py);
         Dynamic(b, nameof(PushBody));
-        BodyBridge.Push(b, new Vector2(x, y), point);
+        Physics(nameof(PushBody), (b, impulse: new Vector2(x, y), point),
+            static a => { BodyBridge.Push(a.b, a.impulse, a.point); return 0; });
     }
 
     /// <summary>ForceBody: a force (mass x pixels per second squared) during the next UpdateBodies only; with px, py it
@@ -271,7 +301,8 @@ public static class BodyCommands
         Finite(nameof(ForceBody), x, y);
         var point = Point(nameof(ForceBody), px, py);
         Dynamic(b, nameof(ForceBody));
-        BodyBridge.Force(b, new Vector2(x, y), point);
+        Physics(nameof(ForceBody), (b, force: new Vector2(x, y), point),
+            static a => { BodyBridge.Force(a.b, a.force, a.point); return 0; });
     }
 
     /// <summary>BodyVelocity: sets the velocity, in pixels per second; wakes the body.</summary>
@@ -281,7 +312,8 @@ public static class BodyCommands
         var b = Body(state, runtime, body);
         Finite(nameof(BodyVelocity), x, y);
         Dynamic(b, nameof(BodyVelocity));
-        BodyBridge.SetVelocity(b, new Vector2(x, y));
+        Physics(nameof(BodyVelocity), (b, velocity: new Vector2(x, y)),
+            static a => { BodyBridge.SetVelocity(a.b, a.velocity); return 0; });
     }
 
     /// <summary>BodyVelocityX: the velocity's x, in pixels per second (0 for a static body).</summary>
@@ -305,7 +337,8 @@ public static class BodyCommands
         var b = Body(state, runtime, body);
         Finite(nameof(SpinBody), degrees_per_second);
         Dynamic(b, nameof(SpinBody));
-        BodyBridge.SetSpin(b, degrees_per_second);
+        Physics(nameof(SpinBody), (b, degrees_per_second),
+            static a => { BodyBridge.SetSpin(a.b, a.degrees_per_second); return 0; });
     }
 
     /// <summary>BodySpin: how fast the body turns, in degrees per second (0 for a static body).</summary>
@@ -326,7 +359,7 @@ public static class BodyCommands
         Finite(nameof(BodyFriction), friction);
         if (friction < 0)
             throw new BlitzRuntimeException("BodyFriction: friction must be 0 or more");
-        BodyBridge.SetFriction(b, friction);
+        Physics(nameof(BodyFriction), (b, friction), static a => { BodyBridge.SetFriction(a.b, a.friction); return 0; });
     }
 
     /// <summary>BodyBounce: 0 = none, 1 = keeps bouncing; default 0. A pair uses the larger bounce. Applies at once and
@@ -338,7 +371,7 @@ public static class BodyCommands
         Finite(nameof(BodyBounce), bounce);
         if (bounce is < 0 or > 1)
             throw new BlitzRuntimeException("BodyBounce: bounce must be between 0 and 1");
-        BodyBridge.SetBounce(b, bounce);
+        Physics(nameof(BodyBounce), (b, bounce), static a => { BodyBridge.SetBounce(a.b, a.bounce); return 0; });
     }
 
     /// <summary>BodyBullet: with <paramref name="enable"/> other than 0 the body is kept from passing through thin moving
@@ -378,7 +411,7 @@ public static class BodyCommands
     [BlitzCommand] public static int BodyCollisionBody(BlitzRuntime runtime, int body, int index)
     {
         var state = Open(runtime);
-        return Collision(Body(state, runtime, body), index).Handle;
+        return Collision(nameof(BodyCollisionBody), Body(state, runtime, body), index).Handle;
     }
 
     /// <summary>BodyCollisionX: the x of the contact point of collision <paramref name="index"/>, in pixels (midway
@@ -386,20 +419,20 @@ public static class BodyCommands
     [BlitzCommand] public static float BodyCollisionX(BlitzRuntime runtime, int body, int index)
     {
         var state = Open(runtime);
-        return Collision(Body(state, runtime, body), index).Point.X;
+        return Collision(nameof(BodyCollisionX), Body(state, runtime, body), index).Point.X;
     }
 
     /// <summary>BodyCollisionY: the y of the contact point of collision <paramref name="index"/>, in pixels.</summary>
     [BlitzCommand] public static float BodyCollisionY(BlitzRuntime runtime, int body, int index)
     {
         var state = Open(runtime);
-        return Collision(Body(state, runtime, body), index).Point.Y;
+        return Collision(nameof(BodyCollisionY), Body(state, runtime, body), index).Point.Y;
     }
 
-    static (int Handle, Vector2 Point) Collision(object body, int index) =>
+    static (int Handle, Vector2 Point) Collision(string command, object body, int index) =>
         index < 1 || index > BodyBridge.ContactCount(body)
             ? throw new BlitzRuntimeException("Collision index out of range")
-            : BodyBridge.ContactAt(body, index - 1);
+            : Physics(command, (body, index: index - 1), static a => BodyBridge.ContactAt(a.body, a.index));
 
     // ----- pick -----
 
@@ -411,7 +444,8 @@ public static class BodyCommands
         var state = Open(runtime);
         Finite(nameof(BodyPick), x1, y1, x2, y2);
         var (handle, point) = state.World is { } world
-            ? BodyBridge.Pick(world, new Vector2(x1, y1), new Vector2(x2, y2))
+            ? Physics(nameof(BodyPick), (world, from: new Vector2(x1, y1), to: new Vector2(x2, y2)),
+                static a => BodyBridge.Pick(a.world, a.from, a.to))
             : (0, Vector2.Zero);
         (state.PickX, state.PickY) = (point.X, point.Y);
         return handle;
@@ -433,7 +467,9 @@ public static class BodyCommands
         var (b1, b2) = Pair(state, runtime, body1, body2, true);
         Finite(nameof(CreateBodyPin), x, y);
         Joinable(nameof(CreateBodyPin), body1, body2, b1, b2);
-        return IssueJoint(state, runtime, BodyBridge.CreatePin(state.World!, b1, b2, new Vector2(x, y)));
+        var joint = Physics(nameof(CreateBodyPin), (world: state.World!, b1, b2, point: new Vector2(x, y)),
+            static a => BodyBridge.CreatePin(a.world, a.b1, a.b2, a.point));
+        return IssueJoint(state, runtime, joint);
     }
 
     /// <summary>CreateBodyWeld: welds body1 to body2 (0 is the world): they keep the distance and angle they have now.
@@ -456,14 +492,16 @@ public static class BodyCommands
         var state = Open(runtime);
         var (b1, b2) = Pair(state, runtime, body1, body2, false);
         Finite(nameof(CreateBodySpring), length, frequency, damping);
-        if (length <= 0)
+        if (length <= 0 || BodyBridge.UnderflowsToZero(state.World!, length))
             throw new BlitzRuntimeException("CreateBodySpring: length must be more than 0");
         if (frequency < 0)
             throw new BlitzRuntimeException("CreateBodySpring: frequency must be 0 or more");
         if (damping < 0)
             throw new BlitzRuntimeException("CreateBodySpring: damping must be 0 or more");
         Joinable(nameof(CreateBodySpring), body1, body2, b1, b2);
-        return IssueJoint(state, runtime, BodyBridge.CreateSpring(state.World!, b1, b2!, length, frequency, damping));
+        var joint = Physics(nameof(CreateBodySpring), (world: state.World!, b1, b2: b2!, length, frequency, damping),
+            static a => BodyBridge.CreateSpring(a.world, a.b1, a.b2, a.length, a.frequency, a.damping));
+        return IssueJoint(state, runtime, joint);
     }
 
     /// <summary>BodyJointLimits: limits a pin to <paramref name="min"/> .. <paramref name="max"/> degrees: how far
@@ -478,7 +516,7 @@ public static class BodyCommands
             throw new BlitzRuntimeException("BodyJointLimits: min must not be above max");
         if (!BodyBridge.IsPin(j))
             throw new BlitzRuntimeException("BodyJointLimits: only a pin has limits");
-        BodyBridge.SetLimits(j, min, max);
+        Physics(nameof(BodyJointLimits), (j, min, max), static a => { BodyBridge.SetLimits(a.j, a.min, a.max); return 0; });
     }
 
     /// <summary>FreeBodyJoint: removes the joint; its bodies wake. Its handle is gone.</summary>
@@ -587,7 +625,9 @@ internal sealed record BodyLook(BlitzImage Image, int HandleX, int HandleY);
 /// <summary>The only code of Bolt.Blitz that names a 2D type of Bolt.Physics. Each method is compiled (and so loads the
 /// physics assemblies) the first time a 2D command calls it, and is never inlined into its caller, whose own compilation
 /// would otherwise load them. Worlds and bodies travel through <see cref="BodyCommands"/> as <see cref="IDisposable"/> and
-/// <see cref="object"/>. Arguments arrive checked with the commands' messages.</summary>
+/// <see cref="object"/>. Arguments arrive checked with the commands' messages; a finite number the physics still refuses
+/// leaves as the library's <see cref="ArgumentOutOfRangeException"/>, which <c>BodyCommands.Physics</c> turns into the
+/// command's error.</summary>
 internal static class BodyBridge
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -717,20 +757,12 @@ internal static class BodyBridge
         return (record.Other.Handle, record.Point);
     }
 
-    /// <summary>The body hit first (its handle, or 0) and where; a coordinate too large for the scale is "every number
-    /// must be finite".</summary>
+    /// <summary>The body hit first (its handle, or 0) and where.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static (int Handle, Vector2 Point) Pick(IDisposable world, Vector2 from, Vector2 to)
     {
-        try
-        {
-            var hit = W(world).Pick(from, to, out var point);
-            return hit is null ? (0, Vector2.Zero) : (hit.Handle, point);
-        }
-        catch (ArgumentOutOfRangeException)
-        {
-            throw new BlitzRuntimeException("BodyPick: every number must be finite");
-        }
+        var hit = W(world).Pick(from, to, out var point);
+        return hit is null ? (0, Vector2.Zero) : (hit.Handle, point);
     }
 
     /// <summary>The live joint of <paramref name="handle"/>, or "Body joint does not exist".</summary>
@@ -750,17 +782,8 @@ internal static class BodyBridge
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static object CreatePin(IDisposable world, object body1, object? body2, Vector2 point)
-    {
-        try
-        {
-            return W(world).CreatePin(B(body1), body2 is null ? null : B(body2), point);
-        }
-        catch (ArgumentOutOfRangeException)
-        {
-            throw new BlitzRuntimeException("CreateBodyPin: every number must be finite");
-        }
-    }
+    internal static object CreatePin(IDisposable world, object body1, object? body2, Vector2 point) =>
+        W(world).CreatePin(B(body1), body2 is null ? null : B(body2), point);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static object CreateWeld(IDisposable world, object body1, object? body2) =>
@@ -768,17 +791,13 @@ internal static class BodyBridge
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static object CreateSpring(IDisposable world, object body1, object body2, float length, float frequency,
-        float damping)
-    {
-        try
-        {
-            return W(world).CreateSpring(B(body1), B(body2), length, frequency, damping);
-        }
-        catch (ArgumentOutOfRangeException)
-        {
-            throw new BlitzRuntimeException("CreateBodySpring: every number must be finite");
-        }
-    }
+        float damping) =>
+        W(world).CreateSpring(B(body1), B(body2), length, frequency, damping);
+
+    /// <summary>Whether a positive <paramref name="pixels"/> is 0 in the world's units (it underflows at the
+    /// scale).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static bool UnderflowsToZero(IDisposable world, float pixels) => pixels / W(world).PixelsPerUnit <= 0;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static bool IsPin(object joint) => ((Bolt.Physics.BodyJoint2D)joint).Kind == Bolt.Physics.BodyJointKind.Pin;

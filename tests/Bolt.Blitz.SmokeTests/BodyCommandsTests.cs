@@ -435,6 +435,15 @@ public sealed class BodyCommandsTests
     [InlineData("b = CreateBoxBody(10,10,1) : PixelsPerUnit 64", "PixelsPerUnit: it can only be changed while no body exists")]
     // the image
     [InlineData("b = CreateBody(99,1)", "Image does not exist")]
+    // finite numbers the physics refuses
+    [InlineData("PixelsPerUnit Float(\"1e-30\") : BodyGravity 0,Float(\"1e10\")", "BodyGravity: a number is too large or too small for the physics")]
+    [InlineData("b = CreateBoxBody(Float(\"1e30\"),Float(\"1e30\"),1)", "CreateBoxBody: a number is too large or too small for the physics")]
+    [InlineData("b = CreateCircleBody(Float(\"1e30\"),0)", "CreateCircleBody: a number is too large or too small for the physics")]
+    [InlineData("b = CreateBoxBody(10,10,1) : PushBody b,Float(\"1e20\"),0", "PushBody: a number is too large or too small for the physics")]
+    [InlineData("PixelsPerUnit 0.001 : b = CreateBoxBody(10,10,1) : PositionBody b,Float(\"1e38\"),0", "PositionBody: a number is too large or too small for the physics")]
+    [InlineData("b = CreateBoxBody(10,10,0.01) : ForceBody b,Float(\"1.5e38\"),0", "ForceBody: a number is too large or too small for the physics")]
+    [InlineData("b = CreateBoxBody(10,10,1) : BodyVelocity b,Float(\"1e30\"),0", "BodyVelocity: a number is too large or too small for the physics")]
+    [InlineData("b = CreateBoxBody(10,10,1) : SpinBody b,Float(\"1e30\")", "SpinBody: a number is too large or too small for the physics")]
     public void Errors(string program, string message) =>
         Assert.Equal(message, GraphicsRun.Fails(Header + program).BlitzMessage);
 
@@ -881,6 +890,11 @@ public sealed class BodyCommandsTests
     [InlineData("x# = 0 : a = CreateBoxBody(10,10,1) : b = CreateBoxBody(10,10,1) : j = CreateBodySpring(a,b,10,1/x,1)", "CreateBodySpring: every number must be finite")]
     [InlineData("x# = 0 : b = CreateBoxBody(10,10,1) : j = CreateBodyPin(b,0,0,0) : BodyJointLimits j,0,x/x", "BodyJointLimits: every number must be finite")]
     [InlineData("x# = 0 : Print BodyPick(0,0,1/x,0)", "BodyPick: every number must be finite")]
+    // finite numbers the physics refuses
+    [InlineData("PixelsPerUnit 0.001 : b = CreateBoxBody(10,10,1) : Print BodyPick(0,0,Float(\"1e38\"),0)", "BodyPick: a number is too large or too small for the physics")]
+    [InlineData("PixelsPerUnit 0.001 : b = CreateBoxBody(10,10,1) : j = CreateBodyPin(b,0,Float(\"1e38\"),0)", "CreateBodyPin: a number is too large or too small for the physics")]
+    [InlineData("PixelsPerUnit 0.001 : a = CreateBoxBody(10,10,1) : b = CreateBoxBody(10,10,1) : j = CreateBodySpring(a,b,Float(\"1e38\"),1,1)", "CreateBodySpring: a number is too large or too small for the physics")]
+    [InlineData("PixelsPerUnit Float(\"1e10\") : a = CreateBoxBody(32,32,1) : b = CreateBoxBody(32,32,1) : j = CreateBodySpring(a,b,Float(\"1e-36\"),1,1)", "CreateBodySpring: length must be more than 0")]
     public void Joint_and_collision_errors(string program, string message) =>
         Assert.Equal(message, GraphicsRun.Fails(Header + program).BlitzMessage);
 
