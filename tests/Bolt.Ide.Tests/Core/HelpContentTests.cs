@@ -196,7 +196,9 @@ public class HelpContentTests
             var text = (string)args[2];
             Assert.DoesNotContain("Sound", text, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("Music", text, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("Graphics3D", text, StringComparison.OrdinalIgnoreCase);
+            // The tutorials' last block is the whole program, which is meant to open an 800x600 window (3D in the last two).
+            if (!((string)args[0]).StartsWith("tutorials/", StringComparison.Ordinal))
+                Assert.DoesNotContain("Graphics3D", text, StringComparison.OrdinalIgnoreCase);
         }
     }
 

@@ -2,6 +2,17 @@
 
 Open one from the examples pane to read and run it. Esc quits each of them.
 
+## Tutorials
+
+Six small programs for beginners. Each has a help page that builds it step by step. The pages are listed in the [help index](index.md).
+
+- [A first window](tutorials/01-first-window.bb): Opens a window, prints some lines and waits for a key. (help: tutorials/01-first-window)
+- [Drawing](tutorials/02-drawing.bb): Shapes in a loop, with one that moves. (help: tutorials/02-drawing)
+- [Input](tutorials/03-input.bb): Arrow keys move a square and the mouse moves a circle. (help: tutorials/03-input)
+- [Images](tutorials/04-images.bb): Loads two pictures, draws and moves them, and finds out when they touch. (help: tutorials/04-images)
+- [A first 3D scene](tutorials/05-first-3d.bb): A camera, a light and a turning textured cube. (help: tutorials/05-first-3d)
+- [Shadows](tutorials/06-shadows.bb): The same scene with a floor and a light that casts shadows. (help: tutorials/06-shadows)
+
 ## Examples
 
 - [bounce.bb](bounce.bb): Shapes, colours, text and timing.

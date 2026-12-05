@@ -6,6 +6,17 @@ Welcome to Bolt. This is the help library of the Bolt editor. Pick a command or 
 
 - [Examples and demos](examples.md): programs to open and run, each with a line about what it shows.
 
+## Tutorials
+
+Six short tutorials for beginners. Each builds a small program in a few steps, and the finished program is in the examples pane.
+
+- [A first window](tutorials/01-first-window.md): `Graphics`, `Print`, `WaitKey`.
+- [Drawing](tutorials/02-drawing.md): `Cls`, `Color`, `Rect`, `Oval`, `Line`, `Flip`.
+- [Input](tutorials/03-input.md): `KeyDown`, `MouseX`, `MouseY`, `MouseDown`.
+- [Images](tutorials/04-images.md): `LoadImage`, `DrawImage`, `ImagesCollide`.
+- [A first 3D scene](tutorials/05-first-3d.md): `CreateCamera`, `CreateLight`, `CreateCube`, `TurnEntity`.
+- [Shadows](tutorials/06-shadows.md): `LightShadows` and a floor.
+
 ## The language
 
 Short pages on how the Blitz language works in Bolt, each with small programs you can run.
