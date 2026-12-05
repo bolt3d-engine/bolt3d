@@ -10,7 +10,8 @@ public enum BodyShape
 {
     /// <summary>A sphere for a model made by <see cref="World.CreateSphere"/>; a box for one made by
     /// <see cref="World.CreateCube"/> whose vertices and triangles were not edited since; for any other static mesh
-    /// model with triangles, its own triangles (<see cref="Polygons"/>); otherwise a box.</summary>
+    /// model with triangles, its own triangles (<see cref="Polygons"/>); for a terrain, its grid (<see cref="Polygons"/>,
+    /// static only); otherwise a box.</summary>
     Auto = 0,
 
     /// <summary>A sphere around the largest extent.</summary>
@@ -18,7 +19,9 @@ public enum BodyShape
 
     /// <summary>The model's own triangles, solid on the side Blitz draws each one; static only (mass 0). The vertex
     /// positions are those stored in the surfaces when the shape is built (a skinned or animated model gives its bind
-    /// pose); later mesh edits are taken when the shape is next rebuilt.</summary>
+    /// pose); later mesh edits are taken when the shape is next rebuilt. For a terrain, every cell of its grid as two
+    /// triangles (those Bolt draws), solid from above in its own space, rebuilt at the next update after a height
+    /// changes.</summary>
     Polygons = 2,
 
     /// <summary>A box of the entity's extents.</summary>
@@ -30,7 +33,7 @@ public enum BodyShape
     /// <summary>The convex hull of the model's vertices, used by a triangle or not, at any mass: of at most
     /// <see cref="ShapeBuilder.MaxHullPoints"/> of them, each a corner of the full hull, chosen the same way every run.
     /// Its centre is the hull's centre of mass. The vertex positions are those stored when the shape is built, as for
-    /// <see cref="Polygons"/>.</summary>
+    /// <see cref="Polygons"/>. For a terrain, the hull of its grid points, the shape a moving terrain can have.</summary>
     Hull = 5,
 }
 

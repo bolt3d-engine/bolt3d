@@ -29,7 +29,8 @@ internal sealed class StepState
     /// and the softer spring lets a fast small body sink that far.</summary>
     internal float MeshContactHz = 30;
 
-    /// <summary>Whether <paramref name="collidable"/> is a body of <see cref="BodyShape.Polygons"/>.</summary>
+    /// <summary>Whether <paramref name="collidable"/> is a body of <see cref="BodyShape.Polygons"/>: a mesh's own
+    /// triangles or a terrain's grid, both Bepu meshes.</summary>
     internal bool IsMesh(CollidableReference collidable) => OwnerOf(collidable) is { Shape: BodyShape.Polygons };
 
     /// <summary>The friction of every Bepu body, by handle value, and of every Bepu static; <see cref="PhysicsWorld"/>

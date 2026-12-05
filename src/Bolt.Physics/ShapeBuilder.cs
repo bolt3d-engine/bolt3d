@@ -14,7 +14,8 @@ namespace Bolt.Physics;
 /// <remarks><see cref="BodyShape.Auto"/> resolves the same way in each: a box for a model made by
 /// <see cref="World.CreateCube"/> and not edited since, a sphere for one made by <see cref="World.CreateSphere"/>, the
 /// model's own triangles (<see cref="BodyShape.Polygons"/>) for any other static mesh model with at least one triangle,
-/// and otherwise Part 1's rule (a box of the mesh's box, or of the entity's collision box).</remarks>
+/// a terrain's height grid (also <see cref="BodyShape.Polygons"/>) for a terrain, and otherwise Part 1's rule (a box
+/// of the mesh's box, or of the entity's collision box).</remarks>
 internal static class ShapeBuilder
 {
     /// <summary>What <see cref="TryMeasure"/> found: the shape to use (never <see cref="BodyShape.Auto"/>), its size
@@ -27,12 +28,22 @@ internal static class ShapeBuilder
     /// other shapes).</summary>
     internal readonly record struct Built(TypedIndex Shape, BodyInertia Inertia, Vector3 Centre, int Version, int Count);
 
+    /// <summary>The largest <see cref="Terrain.Size"/> that can have a body, whatever its shape.</summary>
+    internal const int MaxTerrainSize = 1024;
+
     /// <summary>Why a body of <paramref name="shape"/> and <paramref name="mass"/> cannot be made for
-    /// <paramref name="entity"/>, in the order <see cref="BodyRefusal.MustBeStatic"/>, <see cref="BodyRefusal.NoMesh"/>;
-    /// null when it can. A hull, at any mass, needs a mesh model with at least one vertex. Never throws.</summary>
+    /// <paramref name="entity"/>, in the order <see cref="BodyRefusal.MustBeStatic"/>,
+    /// <see cref="BodyRefusal.TerrainTooLarge"/>, <see cref="BodyRefusal.NoMesh"/>; null when it can. A terrain's grid
+    /// (<see cref="BodyShape.Auto"/> or <see cref="BodyShape.Polygons"/>) must be static, and a terrain larger than
+    /// <see cref="MaxTerrainSize"/> is refused whatever the shape. A hull of anything else, at any mass, needs a mesh
+    /// model with at least one vertex. Never throws.</summary>
     internal static BodyRefusal? Refusal(Entity entity, BodyShape shape, float mass)
     {
-        if (entity is Terrain) return null;
+        if (entity is Terrain terrain)
+        {
+            if (shape is BodyShape.Auto or BodyShape.Polygons && mass > 0) return BodyRefusal.MustBeStatic;
+            return !terrain.IsFreed && terrain.Size > MaxTerrainSize ? BodyRefusal.TerrainTooLarge : null;
+        }
         if (shape == BodyShape.Hull) return HasVertices(entity) ? null : BodyRefusal.NoMesh;   // at any mass
         if (shape != BodyShape.Polygons) return null;
         if (mass > 0) return BodyRefusal.MustBeStatic;
@@ -44,15 +55,24 @@ internal static class ShapeBuilder
     /// entity's world scale (absolute values), which may be 0 on an axis (a flat floor): null only when a component of
     /// the scale is 0 or not finite. Every other shape, as before: a model with at least one vertex is measured by its
     /// mesh's box, anything else by its collision radii (sphere, capsule) or collision box (box), all times the world
-    /// scale, and null when the size has a zero or non-finite extent.</summary>
+    /// scale, and null when the size has a zero or non-finite extent. A terrain's grid (<see cref="BodyShape.Auto"/> or
+    /// <see cref="BodyShape.Polygons"/>, at any mass) and its hull are measured by the terrain's own box: centre
+    /// (Size / 2, 0.5, Size / 2), size (Size, 1, Size) times the world scale (absolute values); null as for
+    /// polygons.</summary>
     internal static Measured? TryMeasure(Entity entity, BodyShape shape, float mass)
     {
         var scale = Vector3.Abs(entity.GetScale(true));
-        shape = Resolve(entity, shape, mass);
+        var terrain = entity is Terrain { IsFreed: false } t && shape is BodyShape.Auto or BodyShape.Polygons or BodyShape.Hull ? t : null;
+        shape = terrain is not null ? shape == BodyShape.Hull ? BodyShape.Hull : BodyShape.Polygons : Resolve(entity, shape, mass);
         if (shape is BodyShape.Polygons or BodyShape.Hull)
         {
             if (!(scale.X > 0 && scale.Y > 0 && scale.Z > 0) || !float.IsFinite(scale.X) || !float.IsFinite(scale.Y) || !float.IsFinite(scale.Z))
                 return null;
+            if (terrain is not null)
+            {
+                var n = terrain.Size;
+                return new Measured(shape, new Vector3(n, 1, n) * scale, new Vector3(n / 2f, 0.5f, n / 2f), true);
+            }
             return entity is Model mesh && !mesh.IsFreed && mesh.IsMesh && mesh.Mesh.Box is { Empty: false } meshBox
                 ? new Measured(shape, (meshBox.B - meshBox.A).ToNumerics() * scale, meshBox.Centre.ToNumerics(), false)
                 : new Measured(shape, Vector3.Zero, Vector3.Zero, false);
@@ -131,10 +151,11 @@ internal static class ShapeBuilder
     /// <paramref name="mass"/> above 0 also gives the shape's own inertia. Polygons are the mesh's triangles placed in
     /// the shape's space (see <see cref="ToShape"/>), each turned to the side Bepu collides with, leaving out any
     /// whose corners are not finite or that has no area. A hull is that of at most <see cref="MaxHullPoints"/> of the
-    /// mesh's vertices (see <see cref="Hull"/>); <see cref="Built.Count"/> is then the number of its points.</summary>
+    /// mesh's vertices (see <see cref="Hull"/>); <see cref="Built.Count"/> is then the number of its points. A
+    /// terrain's shapes are made from its height grid (<see cref="TerrainGrid"/>, <see cref="TerrainHull"/>), with
+    /// <see cref="Built.Version"/> its <see cref="Terrain.HeightChanges"/>.</summary>
     /// <exception cref="BodyRefusedException"><see cref="BodyRefusal.NoMesh"/>: no triangle is left, or a hull of an
     /// entity that is not a mesh model. <see cref="BodyRefusal.FlatHull"/>: a hull's points have no volume.</exception>
-    /// <exception cref="NotSupportedException">A shape of a terrain (Task 3).</exception>
     internal static Built Build(Simulation simulation, BufferPool pool, Entity entity, in Measured measured, float mass)
     {
         var size = measured.Size;
@@ -143,11 +164,83 @@ internal static class ShapeBuilder
             BodyShape.Box => Convex(simulation.Shapes, new Box(size.X, size.Y, size.Z), mass, measured.Centre),
             BodyShape.Sphere => Convex(simulation.Shapes, new Sphere(size.X / 2), mass, measured.Centre),
             BodyShape.Capsule => Convex(simulation.Shapes, new Capsule(size.X / 2, size.Y - size.X), mass, measured.Centre),
+            BodyShape.Polygons when measured.Terrain => TerrainGrid(simulation.Shapes, pool, (Terrain)entity, measured.Centre),
             BodyShape.Polygons => Polygons(simulation.Shapes, pool, (Model)entity, measured.Centre),
+            BodyShape.Hull when measured.Terrain => TerrainHull(simulation.Shapes, pool, (Terrain)entity, measured.Centre, mass),
             BodyShape.Hull when entity is Model model && !model.IsFreed && model.IsMesh => Hull(simulation.Shapes, pool, model, measured.Centre, mass),
             BodyShape.Hull => throw new BodyRefusedException(BodyRefusal.NoMesh),
-            _ => throw new NotSupportedException($"Bodies of shape {measured.Shape} are not supported yet."),
+            _ => throw new ArgumentOutOfRangeException(nameof(measured), measured.Shape, null),
         };
+    }
+
+    /// <summary>Whether <paramref name="body"/> is made from a terrain's heights (its grid or its hull) and the
+    /// terrain's <see cref="Terrain.HeightChanges"/> is no longer the one its shape was built at
+    /// (<see cref="EntityBody.SourceVersion"/>): the shape is then rebuilt at the next update, as for a new
+    /// scale.</summary>
+    internal static bool IsStale(EntityBody body) =>
+        body.Entity is Terrain { IsFreed: false } terrain && body.Shape is BodyShape.Polygons or BodyShape.Hull
+                                                           && terrain.HeightChanges != body.SourceVersion;
+
+    /// <summary>The grid of <paramref name="terrain"/> as a Bepu <see cref="BepuMesh"/>: every cell, two triangles each,
+    /// exactly those Bolt draws and Blitz collides with, taken chunk by chunk from <see cref="Terrain.BuildChunk"/>
+    /// and placed in the shape's space (see <see cref="ToShape"/>) around <paramref name="centre"/>. Each index triple
+    /// (i0, i1, i2), Blitz's front order, becomes the triangle (i0, i2, i1), solid on the side the terrain is drawn
+    /// from (the top, in its own +Y); a triangle whose corners are not finite or that has no area is left out. Built
+    /// on this thread.</summary>
+    /// <exception cref="BodyRefusedException"><see cref="BodyRefusal.NoMesh"/>: no triangle is left.</exception>
+    static Built TerrainGrid(Shapes shapes, BufferPool pool, Terrain terrain, Vector3 centre)
+    {
+        var m = terrain.WorldMatrix;
+        var origin = Vector3.Transform(centre, m);
+        var toShape = Quaternion.Conjugate(BodySync.RotationOf(m, terrain.GetScale(true)));
+        var perSide = terrain.ChunksPerSide;
+        var vertices = new Vertex3D[terrain.ChunkVertexCount];
+        var indices = new uint[terrain.ChunkTriangleCount * 3];
+        var placed = new Vector3[vertices.Length];
+        var total = terrain.ChunkTriangleCount * perSide * perSide;
+        pool.Take<Triangle>(total, out var buffer);
+        var count = 0;
+        for (var cz = 0; cz < perSide; cz++)
+            for (var cx = 0; cx < perSide; cx++)
+            {
+                terrain.BuildChunk(cx, cz, vertices, indices);
+                for (var i = 0; i < vertices.Length; i++) placed[i] = ToShape(vertices[i].Position, m, origin, toShape);
+                for (var k = 0; k < indices.Length; k += 3)
+                {
+                    var (s0, s1, s2) = (placed[indices[k]], placed[indices[k + 1]], placed[indices[k + 2]]);
+                    if (!Finite(s0) || !Finite(s1) || !Finite(s2)) continue;
+                    if (!(Vector3.Cross(s1 - s0, s2 - s0).LengthSquared() > 0)) continue;
+                    buffer[count++] = new Triangle(s0, s2, s1);   // Blitz's front, as in Polygons
+                }
+            }
+        if (count == 0)
+        {
+            pool.Return(ref buffer);
+            throw new BodyRefusedException(BodyRefusal.NoMesh);
+        }
+        if (count < total)
+        {
+            // some left out (a scale too small for their area): a buffer of the triangles kept
+            pool.Take<Triangle>(count, out var kept);
+            buffer.CopyTo(0, kept, 0, count);
+            pool.Return(ref buffer);
+            buffer = kept;
+        }
+        var mesh = new BepuMesh(buffer, Vector3.One, pool);   // no dispatcher: a threaded build is not repeatable
+        return new Built(shapes.Add(mesh), default, centre, terrain.HeightChanges, count);
+    }
+
+    /// <summary>A hull (see <see cref="Hull(Shapes, BufferPool, Entity, List{Vector3}, Vector3, float, int)"/>) of the
+    /// grid points (x, height, z) of <paramref name="terrain"/>, z then x from 0 to its size.</summary>
+    /// <exception cref="BodyRefusedException"><see cref="BodyRefusal.FlatHull"/>: the heights are all equal.</exception>
+    static Built TerrainHull(Shapes shapes, BufferPool pool, Terrain terrain, Vector3 centre, float mass)
+    {
+        var n = terrain.Size;
+        var points = new List<Vector3>((n + 1) * (n + 1));
+        for (var z = 0; z <= n; z++)
+            for (var x = 0; x <= n; x++)
+                points.Add(new Vector3(x, terrain.GetHeight(x, z), z));
+        return Hull(shapes, pool, terrain, points, centre, mass, terrain.HeightChanges);
     }
 
     /// <summary>The most points a hull is built from (see <see cref="ReduceHullPoints"/>).</summary>
@@ -197,11 +290,9 @@ internal static class ShapeBuilder
         return [.. picked];
     }
 
-    /// <summary>A Bepu <see cref="ConvexHull"/> of the vertices of every surface of <paramref name="model"/> (used by
-    /// a triangle or not, those that are not finite left out), reduced by <see cref="ReduceHullPoints"/> in entity
-    /// space and placed in the shape's space (see <see cref="ToShape"/>) around the mesh box centre
-    /// <paramref name="boxCentre"/>. Bepu centres the hull on its centre of mass, which becomes the body's centre
-    /// (in entity space, where it stays when the entity is rescaled).</summary>
+    /// <summary>A hull (see <see cref="Hull(Shapes, BufferPool, Entity, List{Vector3}, Vector3, float, int)"/>) of the
+    /// vertices of every surface of <paramref name="model"/>, used by a triangle or not, those that are not finite
+    /// left out.</summary>
     /// <exception cref="BodyRefusedException"><see cref="BodyRefusal.FlatHull"/>: fewer than 4 points, or no
     /// volume.</exception>
     static Built Hull(Shapes shapes, BufferPool pool, Model model, Vector3 boxCentre, float mass)
@@ -210,11 +301,23 @@ internal static class ShapeBuilder
         foreach (var surface in model.Mesh.Surfaces)
             foreach (var vertex in surface.Vertices)
                 if (vertex.Coords.ToNumerics() is var v && Finite(v)) points.Add(v);
+        return Hull(shapes, pool, model, points, boxCentre, mass, 0);
+    }
+
+    /// <summary>A Bepu <see cref="ConvexHull"/> of <paramref name="points"/> (in the entity's own space), reduced by
+    /// <see cref="ReduceHullPoints"/> and placed in the shape's space (see <see cref="ToShape"/>) around
+    /// <paramref name="boxCentre"/>; <paramref name="version"/> is passed on as <see cref="Built.Version"/>. Bepu
+    /// centres the hull on its centre of mass, which becomes the body's centre (in entity space, where it stays when
+    /// the entity is rescaled).</summary>
+    /// <exception cref="BodyRefusedException"><see cref="BodyRefusal.FlatHull"/>: fewer than 4 points, or no
+    /// volume.</exception>
+    static Built Hull(Shapes shapes, BufferPool pool, Entity entity, List<Vector3> points, Vector3 boxCentre, float mass, int version)
+    {
         var reduced = ReduceHullPoints(CollectionsMarshal.AsSpan(points));
 
-        var m = model.WorldMatrix;
+        var m = entity.WorldMatrix;
         var origin = Vector3.Transform(boxCentre, m);
-        var rotation = BodySync.RotationOf(m, model.GetScale(true));
+        var rotation = BodySync.RotationOf(m, entity.GetScale(true));
         var toShape = Quaternion.Conjugate(rotation);
         var placed = new List<Vector3>(reduced.Length);
         foreach (var v in reduced)
@@ -257,7 +360,7 @@ internal static class ShapeBuilder
             throw new BodyRefusedException(BodyRefusal.FlatHull);
         }
         var inertia = mass > 0 ? hull.ComputeInertia(mass) : default;
-        return new Built(shapes.Add(hull), inertia, centre, 0, placed.Count);
+        return new Built(shapes.Add(hull), inertia, centre, version, placed.Count);
     }
 
     /// <summary>A copy of <paramref name="source"/> in a buffer of the same length taken from

@@ -172,7 +172,56 @@ public class PolygonTests
     {
         var lowest = LowestShot(raised);
 
+        // seen on the ground (centre within half a radius of resting at 0.6), so a shot that never arrives cannot pass
+        Assert.True(lowest <= 0.5f + 0.1f + 0.05f, $"the sphere never reached the ground: lowest centre {lowest}");
         Assert.True(lowest >= 0.5f - 0.1f, $"the sphere's centre went down to {lowest}");
+    }
+
+    /// <summary>Five cubes of side 1 stacked with gaps of 0.01 on <paramref name="shape"/> ground 20 x 1 x 20 (top at
+    /// 0) under gravity 9.81: the top box's position after 3 and after 5 seconds, its speed over the last update (as
+    /// seen moving: a body asleep keeps reporting the velocity it fell asleep with), and the boxes.</summary>
+    static (Vector3 At3, Vector3 At5, float Speed, PhysicsWorld Physics, Model[] Boxes) Stack5(BodyShape shape)
+    {
+        var (world, physics) = Scene(G);
+        physics.SetBody(Cube(world, new Vector3(20, 1, 20), new Vector3(0, -0.5f, 0)), 0, shape);
+        var boxes = new Model[5];
+        for (var i = 0; i < boxes.Length; i++)
+        {
+            boxes[i] = Cube(world, new Vector3(1, 1, 1), new Vector3(0, 0.5f + i * 1.01f + 0.01f, 0));
+            physics.SetBody(boxes[i], 1);
+        }
+        Run(world, 3);
+        var at3 = boxes[^1].GetPosition(true);
+        Run(world, 2 - 1 / 60f);
+        var before = boxes[^1].GetPosition(true);
+        world.Update();
+        var at5 = boxes[^1].GetPosition(true);
+        return (at3, at5, Vector3.Distance(before, at5) * 60, physics, boxes);
+    }
+
+    [Theory]
+    [InlineData(BodyShape.Polygons)]
+    [InlineData(BodyShape.Box)]   // the same bounds hold on Part 1's box ground
+    public void A_stack_rests_without_jitter_on_a_polygon_ground_as_on_a_box(BodyShape ground)
+    {
+        var (at3, at5, speed, physics, boxes) = Stack5(ground);
+
+        // StackTests' bounds (sideways, overlap, asleep), and no drift or motion of the top box once at rest
+        Assert.True(MathF.Abs(at5.Y - 4.5f) < 0.05f, $"top box at {at5.Y}, ideal 4.5");
+        var below = -0.5f;
+        foreach (var box in boxes)
+        {
+            var p = box.GetPosition(true);
+            var sideways = new Vector2(p.X, p.Z).Length();
+            Assert.True(sideways < 0.01f, $"a box moved {sideways} sideways");
+            var overlap = 1 - (p.Y - below);
+            Assert.True(overlap <= 0.01f, $"neighbours overlap by {overlap}");
+            below = p.Y;
+            Assert.True(physics.IsAsleep(physics.BodyOf(box)!), "a box is still awake");
+        }
+        var drift = Vector3.Distance(at3, at5);
+        Assert.True(drift <= 1e-4f, $"the top box drifted {drift} between 3 and 5 seconds");
+        Assert.True(speed <= 1e-4f, $"the top box still moves at {speed}");
     }
 
     [Fact]

@@ -98,15 +98,15 @@ public sealed class PhysicsWorld : IDisposable
     /// the velocity of the move (or, faster than 100000 units per second, puts it there without pushing), scaling it
     /// rebuilds the shape (mass and velocity kept), and hiding it (or an ancestor), scaling it to no size or giving it a
     /// transform that is not finite takes the body out until that is undone, when it returns at rest where the entity
-    /// is. A dynamic body never collides with the bodies of its entity's descendants. A refused body changes nothing:
-    /// the entity keeps the body it had.
+    /// is. A dynamic body never collides with the bodies of its entity's descendants. A terrain's grid body is rebuilt
+    /// at the next update after its heights change. A refused body changes nothing: the entity keeps the body it had.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="mass"/> is negative or not finite.</exception>
     /// <exception cref="ArgumentException"><paramref name="entity"/> belongs to another world.</exception>
-    /// <exception cref="NotSupportedException"><see cref="BodyShape.Polygons"/> or <see cref="BodyShape.Hull"/> of a
-    /// terrain.</exception>
-    /// <exception cref="BodyRefusedException">Polygons with a mass above 0 (<see cref="BodyRefusal.MustBeStatic"/>), or
-    /// of an entity without a mesh with triangles of some area (<see cref="BodyRefusal.NoMesh"/>); a hull of an entity
+    /// <exception cref="BodyRefusedException">Polygons, or a terrain's grid, with a mass above 0
+    /// (<see cref="BodyRefusal.MustBeStatic"/>); a terrain larger than 1024 x 1024, whatever the shape
+    /// (<see cref="BodyRefusal.TerrainTooLarge"/>); polygons of an entity without a mesh with triangles of some area
+    /// (<see cref="BodyRefusal.NoMesh"/>); a hull of an entity
     /// without a mesh with vertices (<see cref="BodyRefusal.NoMesh"/>) or of one whose points have no volume
     /// (<see cref="BodyRefusal.FlatHull"/>).</exception>
     /// <exception cref="InvalidOperationException">The entity has no size, or a parent of it has a dynamic body.</exception>
@@ -120,8 +120,6 @@ public sealed class PhysicsWorld : IDisposable
         for (var p = entity.Parent; p is not null; p = p.Parent)
             if (_bodies.TryGetValue(p, out var held) && !held.IsStatic)
                 throw new InvalidOperationException("a parent of this entity already has a body");
-        if (entity is Terrain && shape is BodyShape.Polygons or BodyShape.Hull)
-            throw new NotSupportedException($"Bodies of shape {shape} are not supported yet.");
         if (ShapeBuilder.Refusal(entity, shape, mass) is { } refusal) throw new BodyRefusedException(refusal);
         var measured = ShapeBuilder.TryMeasure(entity, shape, mass) ?? throw new InvalidOperationException("the entity has no size");
 
@@ -212,9 +210,9 @@ public sealed class PhysicsWorld : IDisposable
     /// <summary>How many hull or mesh shapes have been built, for tests (each is costly to build).</summary>
     internal int ShapesBuilt { get; private set; }
 
-    /// <summary>The triangles of a <see cref="BodyShape.Polygons"/> body's Bepu mesh, corners in Bepu's order, placed
-    /// in the world by the body's pose (where its entity is, for a body out of the simulation); empty for other
-    /// shapes. For tests.</summary>
+    /// <summary>The triangles of a <see cref="BodyShape.Polygons"/> body's Bepu mesh (a terrain's grid included),
+    /// corners in Bepu's order, placed in the world by the body's pose (where its entity is, for a body out of the
+    /// simulation); empty for other shapes. For tests.</summary>
     internal IReadOnlyList<(Vector3 A, Vector3 B, Vector3 C)> WorldTriangles(EntityBody body)
     {
         if (body.Shape != BodyShape.Polygons || _simulation is not { } simulation) return [];

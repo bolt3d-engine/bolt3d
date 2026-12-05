@@ -85,20 +85,24 @@ internal static class BodySync
     /// teleports a dynamic body (velocity kept, woken with what touches it) or moves a static one. A body out of the
     /// simulation is neither read from nor written to its entity. A shape that cannot be rebuilt (a mesh whose
     /// triangles have no area left at the new scale, or a hull with no volume left) takes the body out, as no size
-    /// does, and is not tried again while the entity keeps that scale. True when the shape was rebuilt.</summary>
+    /// does, and is not tried again while the entity keeps that scale. A terrain body whose heights changed since its
+    /// shape was built (<see cref="ShapeBuilder.IsStale"/>) is rebuilt as for a new scale, once however many heights
+    /// changed, even when its matrix is unchanged (a hidden one when it is shown again). True when the shape was
+    /// rebuilt.</summary>
     internal static bool Prepare(Simulation simulation, BufferPool pool, EntityBody body, float seconds, float sleepThreshold)
     {
         var entity = body.Entity;
         var scale = entity.GetScale(true);
         var failed = body.FailedScale == scale;   // already tried at this scale: not built again until it changes
-        var measured = scale == body.Scale || failed ? null : ShapeBuilder.TryMeasure(entity, body.Requested, body.Mass);
+        var rebuild = !failed && (scale != body.Scale || ShapeBuilder.IsStale(body));
+        var measured = rebuild ? ShapeBuilder.TryMeasure(entity, body.Requested, body.Mass) : null;
         var matrix = entity.WorldMatrix;
-        if (!entity.IsVisible || failed || scale != body.Scale && measured is null || !Placeable(matrix, body.Centre))
+        if (!entity.IsVisible || failed || rebuild && measured is null || !Placeable(matrix, body.Centre))
         {
             if (!body.Out) TakeOut(simulation, body);
             return false;
         }
-        if (!body.Out && matrix == body.Seen) return false;
+        if (!body.Out && matrix == body.Seen && !rebuild) return false;
         var resized = measured is not null;
         if (measured is { } size && !Resize(simulation, pool, body, size, scale))
         {
