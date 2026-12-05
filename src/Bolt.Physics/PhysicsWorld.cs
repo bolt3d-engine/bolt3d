@@ -18,6 +18,7 @@ public sealed class PhysicsWorld : IDisposable
     readonly World _world;
     readonly Dictionary<Entity, EntityBody> _bodies = [];
     readonly StepState _state = new();
+    readonly JointSet _joints;
     Vector3 _gravity;
     float _rate = 60;
     bool _disposed;
@@ -35,6 +36,7 @@ public sealed class PhysicsWorld : IDisposable
     PhysicsWorld(World world)
     {
         _world = world;
+        _joints = new JointSet(this);
         world.Updated += OnUpdated;
         world.EntityFreeing += OnEntityFreeing;
     }
@@ -99,7 +101,8 @@ public sealed class PhysicsWorld : IDisposable
     /// rebuilds the shape (mass and velocity kept), and hiding it (or an ancestor), scaling it to no size or giving it a
     /// transform that is not finite takes the body out until that is undone, when it returns at rest where the entity
     /// is. A dynamic body never collides with the bodies of its entity's descendants. A terrain's grid body is rebuilt
-    /// at the next update after its heights change. A refused body changes nothing: the entity keeps the body it had.
+    /// at the next update after its heights change. The joints of the body replaced are kept and join the new one (a
+    /// static one as a kinematic body). A refused body changes nothing: the entity keeps the body it had.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="mass"/> is negative or not finite.</exception>
     /// <exception cref="ArgumentException"><paramref name="entity"/> belongs to another world.</exception>
@@ -108,7 +111,8 @@ public sealed class PhysicsWorld : IDisposable
     /// (<see cref="BodyRefusal.TerrainTooLarge"/>); polygons of an entity without a mesh with triangles of some area
     /// (<see cref="BodyRefusal.NoMesh"/>); a hull of an entity
     /// without a mesh with vertices (<see cref="BodyRefusal.NoMesh"/>) or of one whose points have no volume
-    /// (<see cref="BodyRefusal.FlatHull"/>).</exception>
+    /// (<see cref="BodyRefusal.FlatHull"/>); mass 0 for an entity with a joint to a static body or the world
+    /// (<see cref="BodyRefusal.JointToStatic"/>).</exception>
     /// <exception cref="InvalidOperationException">The entity has no size, or a parent of it has a dynamic body.</exception>
     public EntityBody SetBody(Entity entity, float mass, BodyShape shape = BodyShape.Auto)
     {
@@ -120,6 +124,7 @@ public sealed class PhysicsWorld : IDisposable
         for (var p = entity.Parent; p is not null; p = p.Parent)
             if (_bodies.TryGetValue(p, out var held) && !held.IsStatic)
                 throw new InvalidOperationException("a parent of this entity already has a body");
+        if (mass == 0 && JoinedToStatic(entity)) throw new BodyRefusedException(BodyRefusal.JointToStatic);
         if (ShapeBuilder.Refusal(entity, shape, mass) is { } refusal) throw new BodyRefusedException(refusal);
         var measured = ShapeBuilder.TryMeasure(entity, shape, mass) ?? throw new InvalidOperationException("the entity has no size");
 
@@ -138,7 +143,7 @@ public sealed class PhysicsWorld : IDisposable
         // a replacement keeps the surface, and the motion when the old and the new body are both dynamic
         var old = _bodies.GetValueOrDefault(entity);
         var motion = old is not null && mass > 0 && Reference(old) is { } moving ? moving.Velocity : (BodyVelocity?)null;
-        RemoveBody(entity);
+        Remove(entity, keepJoints: true);
         var body = new EntityBody(this, entity, mass, shape, built.Centre)
         {
             ShapeIndex = built.Shape,
@@ -161,18 +166,31 @@ public sealed class PhysicsWorld : IDisposable
         {
             (body.Friction, body.Bounce) = (old.Friction, old.Bounce);
             if (motion is { } kept && Reference(body) is { } reference) reference.Velocity = kept;
+            _joints.Move(old, body);
         }
+        _joints.ConnectWaiting();
         return body;
     }
 
     /// <summary>Removes <paramref name="entity"/>'s body; the entity stays where it is and is no longer moved by
     /// physics. A hidden entity (which has no turn in <see cref="World.Update"/> to clear its list) also loses the
-    /// collision records its body's contacts gave it. False when it had none.</summary>
+    /// collision records its body's contacts gave it. Its joints are removed (<see cref="Joint.Removed"/>). False when
+    /// it had none.</summary>
     public bool RemoveBody(Entity entity)
     {
         ArgumentNullException.ThrowIfNull(entity);
+        return Remove(entity, keepJoints: false);
+    }
+
+    /// <summary>Removes <paramref name="entity"/>'s body, as <see cref="RemoveBody"/> does; with
+    /// <paramref name="keepJoints"/> (the body is being replaced) its joints are only disconnected, to follow the new
+    /// body.</summary>
+    bool Remove(Entity entity, bool keepJoints)
+    {
         if (!_bodies.Remove(entity, out var body)) return false;
         var simulation = _simulation!;
+        if (keepJoints) _joints.Disconnect(body);
+        else _joints.Remove(body);
         Disown(body);
         if (!body.Out)
         {
@@ -201,6 +219,95 @@ public sealed class PhysicsWorld : IDisposable
     static void Clear(EntityBody?[] table, int handle, EntityBody body)
     {
         if ((uint)handle < (uint)table.Length && table[handle] == body) table[handle] = null;
+    }
+
+    /// <summary>Makes a static <paramref name="body"/> that gets a joint a kinematic body, as a moved static is, and
+    /// takes it out of the statics' owner table; one out of the simulation is only marked and returns as one. It stays
+    /// kinematic after the joint goes. Nothing for a dynamic body or one already kinematic.</summary>
+    internal void MakeKinematic(EntityBody body)
+    {
+        if (!body.IsStatic || body.Kinematic) return;
+        if (body.Out) body.Kinematic = true;
+        else BodySync.MakeKinematic(_simulation!, body, SleepThreshold);
+        DisownStatic(body);
+    }
+
+    /// <summary>The joints of this physics.</summary>
+    internal JointSet JointSet => _joints;
+
+    /// <summary>The simulation, made with the first body; null before it and after disposal.</summary>
+    internal Simulation? Simulation => _simulation;
+
+    /// <summary>The sleep threshold for the current gravity and smallest dynamic body.</summary>
+    internal float SleepThreshold => Settings().SleepThreshold;
+
+    /// <summary>Joins the bodies of <paramref name="entity1"/> and <paramref name="entity2"/> (null: the world) at the
+    /// world point <paramref name="point"/>: each body keeps that point of itself on the other's, turning freely about
+    /// it. The point is kept in each entity's own space, so it follows a rescale. A static body joined becomes a moving
+    /// static (a kinematic body) at once; two joined bodies never collide with each other.</summary>
+    /// <exception cref="ArgumentException">An entity belongs to another world.</exception>
+    /// <exception cref="InvalidOperationException">An entity has no body, the two entities are the same, or both bodies
+    /// are static (the world is static).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A component of <paramref name="point"/> is not finite.</exception>
+    public Joint CreateBallJoint(Entity entity1, Entity? entity2, Vector3 point)
+    {
+        var (body1, body2) = JointBodies(entity1, entity2);
+        if (!float.IsFinite(point.X) || !float.IsFinite(point.Y) || !float.IsFinite(point.Z))
+            throw new ArgumentOutOfRangeException(nameof(point), "Every component must be finite.");
+        return _joints.Add(JointKind.Ball, body1, body2, point);
+    }
+
+    /// <summary>Holds the body of <paramref name="entity1"/> to that of <paramref name="entity2"/> (null: the world) as
+    /// they stand now, centre to centre, as if one body. Rules as for <see cref="CreateBallJoint"/>.</summary>
+    /// <exception cref="ArgumentException">An entity belongs to another world.</exception>
+    /// <exception cref="InvalidOperationException">An entity has no body, the two entities are the same, or both bodies
+    /// are static (the world is static).</exception>
+    public Joint CreateFixedJoint(Entity entity1, Entity? entity2)
+    {
+        var (body1, body2) = JointBodies(entity1, entity2);
+        return _joints.Add(JointKind.Fixed, body1, body2, default);
+    }
+
+    /// <summary>The bodies of the entities of a joint to be made, checked in order: each entity of this world, each with
+    /// a body, not the same, not both static.</summary>
+    (EntityBody Body1, EntityBody? Body2) JointBodies(Entity entity1, Entity? entity2)
+    {
+        ArgumentNullException.ThrowIfNull(entity1);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (entity1.World != _world) throw new ArgumentException("The entity belongs to another world.", nameof(entity1));
+        if (entity2 is not null && entity2.World != _world)
+            throw new ArgumentException("The entity belongs to another world.", nameof(entity2));
+        var body1 = _bodies.GetValueOrDefault(entity1) ?? throw new InvalidOperationException("this entity has no body");
+        var body2 = entity2 is null ? null
+            : _bodies.GetValueOrDefault(entity2) ?? throw new InvalidOperationException("this entity has no body");
+        if (entity1 == entity2) throw new InvalidOperationException("an entity cannot be joined to itself");
+        if (body1.IsStatic && (body2 is null || body2.IsStatic))
+            throw new InvalidOperationException("two static bodies cannot be joined");
+        return (body1, body2);
+    }
+
+    /// <summary>Frees <paramref name="joint"/>: its bodies are let go (and woken). Nothing for a joint already
+    /// removed.</summary>
+    /// <exception cref="ArgumentException">The joint belongs to another physics world.</exception>
+    public void FreeJoint(Joint joint)
+    {
+        ArgumentNullException.ThrowIfNull(joint);
+        if (joint.Removed) return;
+        if (!_joints.Holds(joint)) throw new ArgumentException("The joint belongs to another world.", nameof(joint));
+        _joints.Free(joint);
+    }
+
+    /// <summary>The number of joints not removed.</summary>
+    public int JointCount => _joints.Count;
+
+    /// <summary>Whether <paramref name="entity"/>'s body has a joint whose other side is static (mass 0) or the
+    /// world.</summary>
+    internal bool JoinedToStatic(Entity entity)
+    {
+        if (_bodies.GetValueOrDefault(entity) is not { } body) return false;
+        foreach (var joint in body.Joints)
+            if (joint.Other(body) is not { } other || other.IsStatic) return true;
+        return false;
     }
 
     /// <summary>The bytes the simulation's buffer pool has taken from the system (0 before the first body), for
@@ -267,7 +374,7 @@ public sealed class PhysicsWorld : IDisposable
     internal int BouncePairsNoted => _state.Bounce?.PairsNoted ?? 0;
 
     /// <summary>Detaches from the world and frees the simulation; <see cref="Find"/> then returns null. The entities
-    /// of dynamic bodies are no longer moved by physics.</summary>
+    /// of dynamic bodies are no longer moved by physics, and every joint is removed.</summary>
     public void Dispose()
     {
         if (_disposed) return;
@@ -278,6 +385,7 @@ public sealed class PhysicsWorld : IDisposable
             Worlds.Remove(_world);
         foreach (var body in _bodies.Values)
             if (!body.IsStatic) body.Entity.PhysicsDriven = false;
+        _joints.Clear();
         _bodies.Clear();
         _writeOrder.Clear();
         _simulation?.Dispose();
@@ -315,6 +423,8 @@ public sealed class PhysicsWorld : IDisposable
             if (wasIn && body.Out && !body.Entity.IsVisible) _contacts!.Forget(body.Entity);
         }
         if (resized) BodiesChanged();
+        // joints whose bodies returned, or were rescaled or rebuilt, hold again from their stored points
+        _joints.ConnectWaiting();
         // a force acts for the time simulated, which the 10-step cap may make shorter than elapsed / Rate
         for (var i = 0; i < n; i++)
         {
@@ -388,7 +498,8 @@ public sealed class PhysicsWorld : IDisposable
         _state.MaxRecoveryVelocity = settings.MaxRecoveryVelocity;
         _state.ContactHz = settings.ContactHz;
         _state.MeshContactHz = MathF.Max(MeshContactHz, settings.ContactHz);
-        simulation.Solver.SubstepCount = settings.Substeps;
+        // a joint's spring needs at least 2 substeps per period: while one exists, at least JointSet.Substeps
+        simulation.Solver.SubstepCount = _joints.Count > 0 ? Math.Max(settings.Substeps, JointSet.Substeps) : settings.Substeps;
         var bounce = _state.Bounce!;
         bounce.Begin();
         var bounceOn = false;

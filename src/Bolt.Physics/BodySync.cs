@@ -105,6 +105,8 @@ internal static class BodySync
         }
         if (!body.Out && matrix == body.Seen && !rebuild) return false;
         var resized = measured is not null;
+        // the joints' offsets are for the old shape: they connect again from their stored points after the loop
+        if (resized) body.Owner.JointSet.Disconnect(body);
         if (measured is { } size && !Resize(simulation, pool, body, size, scale))
         {
             (body.FailedScale, body.FailedVersion) = (scale, ShapeBuilder.SourceVersionOf(body));
@@ -137,9 +139,11 @@ internal static class BodySync
         body.Out = false;
     }
 
-    /// <summary>Takes <paramref name="body"/> out of the simulation (its shape stays in the shape set).</summary>
+    /// <summary>Takes <paramref name="body"/> out of the simulation (its shape stays in the shape set), its joints'
+    /// constraints first.</summary>
     internal static void TakeOut(Simulation simulation, EntityBody body)
     {
+        body.Owner.JointSet.Disconnect(body);
         if (body.IsStatic && !body.Kinematic) simulation.Statics.Remove(body.Static);
         else simulation.Bodies.Remove(body.Body);
         body.Out = true;
@@ -224,14 +228,7 @@ internal static class BodySync
     /// nothing.</summary>
     static void Move(Simulation simulation, EntityBody body, float seconds, float sleepThreshold)
     {
-        if (!body.Kinematic)
-        {
-            var from = simulation.Statics[body.Static].Pose;
-            simulation.Statics.Remove(body.Static);
-            body.Body = simulation.Bodies.Add(BodyDescription.CreateKinematic(from, new CollidableDescription(body.ShapeIndex),
-                new BodyActivityDescription(sleepThreshold)));
-            body.Kinematic = true;
-        }
+        if (!body.Kinematic) MakeKinematic(simulation, body, sleepThreshold);
         var reference = simulation.Bodies[body.Body];
         var to = PoseOf(body.Entity, body.Centre);
         reference.Awake = true;
@@ -246,6 +243,17 @@ internal static class BodySync
             reference.Pose = to;
             reference.Velocity = default;
         }
+    }
+
+    /// <summary>A static body in the simulation becomes a Bepu kinematic body where its Bepu static was: when the
+    /// program first moves it, or when it gets a joint (Bepu joins bodies only).</summary>
+    internal static void MakeKinematic(Simulation simulation, EntityBody body, float sleepThreshold)
+    {
+        var from = simulation.Statics[body.Static].Pose;
+        simulation.Statics.Remove(body.Static);
+        body.Body = simulation.Bodies.Add(BodyDescription.CreateKinematic(from, new CollidableDescription(body.ShapeIndex),
+            new BodyActivityDescription(sleepThreshold)));
+        body.Kinematic = true;
     }
 
     /// <summary>Whether a moved static may be swept at <paramref name="velocity"/>: finite, and no faster than

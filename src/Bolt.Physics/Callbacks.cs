@@ -84,11 +84,21 @@ internal sealed class StepState
     /// <summary>Whether one of the bodies of <paramref name="a"/> and <paramref name="b"/> is dynamic and belongs to an
     /// ancestor of the other's entity: such a pair never touches (a static-body child moves with its dynamic parent,
     /// and would otherwise push it). A body under a static or moved static ancestor is not exempt: a crate parented to
-    /// a level or a platform still rests on it. Walks the parents without allocating.</summary>
+    /// a level or a platform still rests on it. Also whether the two bodies are joined: a door never fights its frame
+    /// at the hinge. Walks the parents and the joints without allocating.</summary>
     internal bool Related(CollidableReference a, CollidableReference b)
     {
         if (OwnerOf(a) is not { } first || OwnerOf(b) is not { } second) return false;
-        return Carries(first, second) || Carries(second, first);
+        return Carries(first, second) || Carries(second, first) || Joined(first, second);
+    }
+
+    /// <summary>Whether a joint of <paramref name="first"/> has <paramref name="second"/> on its other side.</summary>
+    static bool Joined(EntityBody first, EntityBody second)
+    {
+        var joints = first.Joints;
+        for (var i = 0; i < joints.Count; i++)
+            if (joints[i].Other(first) == second) return true;
+        return false;
     }
 
     /// <summary>Whether <paramref name="ancestor"/> is dynamic and its entity an ancestor of
@@ -113,7 +123,7 @@ internal sealed class StepState
 /// <summary>Contact material for every pair: friction sqrt(a x b) of the two sides' friction, the contact spring
 /// (<see cref="StepState.MeshContactHz"/> when a side is a polygon body) and recovery speed from the current
 /// <see cref="StepState"/>. Ported from the physics trial's <c>TrialNarrowPhase</c>.
-/// A dynamic body never gets contacts with the bodies of its entity's descendants.
+/// A dynamic body never gets contacts with the bodies of its entity's descendants, nor two joined bodies with each other.
 /// While a body has a bounce, every pair is also shown to <see cref="StepState.Bounce"/>.</summary>
 internal struct NarrowPhaseCallbacks(StepState state) : INarrowPhaseCallbacks
 {
@@ -123,8 +133,8 @@ internal struct NarrowPhaseCallbacks(StepState state) : INarrowPhaseCallbacks
     {
     }
 
-    /// <summary>A pair with a dynamic side, unless one is a dynamic body of an ancestor of the other's entity
-    /// (<see cref="StepState.Related"/>).</summary>
+    /// <summary>A pair with a dynamic side, unless one is a dynamic body of an ancestor of the other's entity or the
+    /// two are joined (<see cref="StepState.Related"/>).</summary>
     public readonly bool AllowContactGeneration(int workerIndex, CollidableReference a, CollidableReference b, ref float speculativeMargin)
         => (a.Mobility == CollidableMobility.Dynamic || b.Mobility == CollidableMobility.Dynamic) && !_state.Related(a, b);
 

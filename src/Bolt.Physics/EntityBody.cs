@@ -52,6 +52,12 @@ public sealed class EntityBody
 
     readonly PhysicsWorld _owner;
     float _friction = 0.5f;
+
+    /// <summary>The physics the body belongs to.</summary>
+    internal PhysicsWorld Owner => _owner;
+
+    /// <summary>The joints of the body not removed, as either side.</summary>
+    internal List<Joint> Joints { get; } = [];
     float _bounce;
 
     /// <summary>The entity the body moves.</summary>
