@@ -198,10 +198,16 @@ public sealed class PhysicsWorld2D : IDisposable
             new WeldJoint(a, b, b.Position, b.Position, true) { FrequencyHz = 0 });
     }
 
+    /// <summary>The highest frequency a spring is given, in oscillations a second: half the 60 steps a second.</summary>
+    public const float MaxSpringFrequency = 30;
+
     /// <summary>A spring between the centres of mass of <paramref name="body1"/> and <paramref name="body2"/>, of rest
     /// <paramref name="length"/> pixels, oscillating <paramref name="frequency"/> times a second with
-    /// <paramref name="damping"/> (0 none, 1 just enough not to overshoot); a frequency of 0 makes it a rigid rod. The
-    /// two never collide with each other. A spring to a fixed point is made to a static body.</summary>
+    /// <paramref name="damping"/> (0 none, 1 just enough not to overshoot); a frequency of 0 makes it a rigid rod. A
+    /// frequency above <see cref="MaxSpringFrequency"/> (30, half the 60 steps a second) is used as 30: Aether's spring
+    /// is unstable above it and gives NaN for a huge one. Any finite damping is safe (measured up to
+    /// <see cref="float.MaxValue"/>). The two never collide with each other. A spring to a fixed point is made to a
+    /// static body.</summary>
     /// <exception cref="ArgumentException">The two bodies are the same, or a body belongs to another world or was
     /// removed.</exception>
     /// <exception cref="InvalidOperationException">Both bodies are static.</exception>
@@ -221,7 +227,7 @@ public sealed class PhysicsWorld2D : IDisposable
             new DistanceJoint(a, b, a.WorldCenter, b.WorldCenter, true)
             {
                 Length = rest,
-                Frequency = frequency,
+                Frequency = MathF.Min(frequency, MaxSpringFrequency),
                 DampingRatio = damping,
             });
     }

@@ -102,6 +102,37 @@ public class Joints2DTests
     }
 
     [Fact]
+    public void A_narrow_range_still_swings()
+    {
+        var world = World();
+        var bar = Bar(world, new Vector2(100, 100));
+        var pin = world.CreatePin(bar, null, new Vector2(100, 100));
+        pin.SetLimits(0, 5);
+
+        var most = float.MinValue;
+        for (var update = 1; update <= 600; update++)
+        {
+            world.Update(1);
+            most = MathF.Max(most, bar.Angle);
+        }
+
+        Assert.True(most >= 4, $"the bar turned only to {most} degrees of 5");
+    }
+
+    [Fact]
+    public void A_bar_rests_on_a_limit_of_10()
+    {
+        var world = World();
+        var bar = Bar(world, new Vector2(100, 100));
+        var pin = world.CreatePin(bar, null, new Vector2(100, 100));
+        pin.SetLimits(0, 10);
+
+        Run(world, 600);
+
+        Assert.True(bar.Angle >= 8 && bar.Angle <= 10.5f, $"bar rests at {bar.Angle} degrees");
+    }
+
+    [Fact]
     public void Joined_bodies_do_not_collide()
     {
         var world = World(gravity: false);
@@ -233,6 +264,57 @@ public class Joints2DTests
         }
         Assert.Equal(BodyJointKind.Spring, spring.Kind);
         Assert.Same(anchor, spring.Body2);
+    }
+
+    [Theory]
+    [InlineData(1e19f, 0f)]
+    [InlineData(1e30f, 0f)]
+    [InlineData(1f, 1e30f)]
+    [InlineData(1e30f, 1e30f)]
+    [InlineData(30f, float.MaxValue)]
+    public void A_huge_spring_stays_finite(float frequency, float damping)
+    {
+        var (world, _, box) = SpringScene(frequency, damping);
+
+        Run(world, 60);
+
+        Assert.True(float.IsFinite(box.Position.X) && float.IsFinite(box.Position.Y), $"box at {box.Position}");
+        Assert.True(float.IsFinite(box.Velocity.X) && float.IsFinite(box.Velocity.Y), $"box moves at {box.Velocity}");
+    }
+
+    [Fact]
+    public void A_spring_above_30_Hz_is_a_spring_of_30_Hz()
+    {
+        var (huge, _, a) = SpringScene(1e30f, 0);
+        var (thirty, _, b) = SpringScene(30, 0);
+
+        Run(huge, 60);
+        Run(thirty, 60);
+
+        Assert.Equal(b.Position, a.Position);
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(1f)]
+    public void A_spring_of_a_huge_length_stays_finite(float frequency)
+    {
+        var world = World(gravity: false);
+        var anchor = Box(world, 32, 32, 0, new Vector2(100, 100));
+        var box = Box(world, 32, 32, 1, new Vector2(196, 100));
+        try
+        {
+            world.CreateSpring(box, anchor, 1e30f, frequency, 1);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return;   // refused: nothing reached Aether
+        }
+
+        Run(world, 60);
+
+        Assert.True(float.IsFinite(box.Position.X) && float.IsFinite(box.Position.Y), $"box at {box.Position}");
+        Assert.True(float.IsFinite(box.Velocity.X) && float.IsFinite(box.Velocity.Y), $"box moves at {box.Velocity}");
     }
 
     // ------------------------------------------------------------ removal

@@ -43,16 +43,20 @@ static class Units2D
     /// <summary>Radians to degrees, the same sign and not wrapped: how far something has turned.</summary>
     internal static float ToDegreesTurned(float radians) => radians * (180 / MathF.PI);
 
-    /// <summary>A pin's limits in degrees as the radians given to Aether: each end narrowed by Aether's angular slop
-    /// (<c>Settings.AngularSlop</c>, read only), or by half the range when that is smaller, so equal limits still lock
-    /// the pin at that angle. Aether's limit takes hold only once it is crossed and pushes back only to one slop past
-    /// it, so a bar driven into a limit would rest one slop past the asked angle; narrowed, it rests on the asked angle
-    /// (a bar that reaches a limit slowly may stop up to one slop short of it).</summary>
+    /// <summary>A pin's limits in degrees as the radians given to Aether, each end narrowed by
+    /// s = clamp((range − 2·slop) / 2, 0, slop), where slop is Aether's angular slop (<c>Settings.AngularSlop</c>, 2
+    /// degrees; read only). Aether's limit takes hold only once it is crossed and pushes back only to one slop past it,
+    /// so a bar driven into a limit would rest one slop past the asked angle; narrowed, it rests on the asked angle (a
+    /// bar that reaches a limit slowly may stop up to one slop short of it). Aether treats a range under 2 slops as
+    /// equal limits and locks the pin there, so the narrowing never takes the range below 2 slops: a range of 4 to 8
+    /// degrees keeps 4 degrees about its middle, and only an asked range under 4 degrees (equal limits included) locks
+    /// the pin, at about the lower limit.</summary>
     internal static (float Lower, float Upper) PinLimits(float minDegrees, float maxDegrees)
     {
         var (min, max) = (ToRadians(minDegrees), ToRadians(maxDegrees));
-        var slop = MathF.Min(nkast.Aether.Physics2D.Settings.AngularSlop, (max - min) / 2);
-        return (min + slop, max - slop);
+        var slop = nkast.Aether.Physics2D.Settings.AngularSlop;
+        var s = Math.Clamp((max - min - 2 * slop) / 2, 0, slop);
+        return (min + s, max - s);
     }
 
     /// <summary>Whether both components are finite.</summary>
