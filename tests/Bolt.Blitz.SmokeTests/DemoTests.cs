@@ -5,9 +5,10 @@ using Xunit.Abstractions;
 
 namespace Bolt.Blitz.SmokeTests;
 
-/// <summary>The demo programs in samples/blitz, run as `bolt run` runs them (in their own folder, in debug mode), with a
-/// script that moves the mouse, holds a key, and presses Esc a few frames later. None may write to the debug log (the
-/// engine warns there once when a command has no effect).</summary>
+/// <summary>The demo programs in samples/blitz and the IDE's tutorials in samples/blitz/tutorials, run as `bolt run` runs
+/// them (in their own folder, in debug mode), with a script that moves the mouse, holds a key, and presses Esc a few
+/// frames later (or, for a program that waits for a key, presses one when it waits). None may write to the debug log
+/// (the engine warns there once when a command has no effect).</summary>
 [Collection(WindowCollection.Name)]
 public sealed class DemoTests(ITestOutputHelper log)
 {
@@ -28,9 +29,13 @@ public sealed class DemoTests(ITestOutputHelper log)
         [BlitzCommand] public static int MilliSecs(BlitzRuntime runtime) => ((WindowHost)runtime.Host).Presents * 16;
     }
 
-    (WindowHost Host, (int Width, int Height, Color[] Pixels) Shot) RunDemo(string file, int key, bool testClock = false)
+    /// <param name="file">Relative to samples/blitz; the program runs in its own folder.</param>
+    /// <param name="atWaitKey">The picture is taken when the program waits for a key, and Space is pressed then.</param>
+    /// <param name="expectedOutput">What the program prints (Print's lines, "\n" line ends).</param>
+    (WindowHost Host, (int Width, int Height, Color[] Pixels) Shot) RunDemo(string file, int key, bool testClock = false,
+        bool atWaitKey = false, string expectedOutput = "")
     {
-        var dir = SamplesDir();
+        var path = Path.Combine(SamplesDir(), file);
         (int Width, int Height, Color[] Pixels)? shot = null;
         var watch = Stopwatch.StartNew();
         var debugLog = new StringWriter { NewLine = "\n" };
@@ -40,14 +45,24 @@ public sealed class DemoTests(ITestOutputHelper log)
         string output;
         try
         {
-            (host, output) = GraphicsRun.RunWith(File.ReadAllText(Path.Combine(dir, file)), o =>
+            (host, output) = GraphicsRun.RunWith(File.ReadAllText(path), o =>
             {
-                o.WorkingDirectory = dir;
+                o.WorkingDirectory = Path.GetDirectoryName(path)!;
                 if (testClock)
                     o.Commands.Add(typeof(TestClock));
             }, h =>
             {
                 h.CountDrawCalls = true;
+                if (atWaitKey)
+                {
+                    h.Script.When(HostActivity.WaitKey, x =>
+                    {
+                        shot = x.ReadDisplayForTests();
+                        x.InjectKey(Space, true);
+                        x.InjectKey(Space, false);
+                    });
+                    return;
+                }
                 h.Script
                     .When(() => h.Presents >= 3, x => { x.InjectMouseMove(200, 150); x.InjectKey(key, true); })
                     .When(() => h.Presents >= 10, x =>
@@ -64,7 +79,7 @@ public sealed class DemoTests(ITestOutputHelper log)
             GraphicsRun.OnGpu(() => Console.SetError(previous));
         }
         log.WriteLine($"{file}: {watch.ElapsedMilliseconds} ms, {host.Presents} presents, at most {host.MostDrawCallsInAPresent} draw calls a frame");
-        Assert.Equal("", output);
+        Assert.Equal(expectedOutput, output);
         Assert.Equal("", debugLog.ToString());
         Assert.True(host.EndedByEnd);
         Assert.Null(host.OpenWindowForTests);
@@ -115,6 +130,98 @@ public sealed class DemoTests(ITestOutputHelper log)
         Assert.Contains(shot.Pixels, p => p == new Color(0xF0, 0x80, 0x20));   // a ball
         Assert.Equal(new Color(0x80, 0x90, 0xA8), Pixel(shot, 200, 150 + 3));   // the ship's hull under the mouse
         Assert.InRange(host.MostDrawCallsInAPresent, 1, 40);
+    }
+
+    // ----- The IDE's six tutorials (docs/help/tutorials): each opens its window, draws its scene, and ends by Esc (or, the
+    // first, by a key). The picture at the end of the script is saved for looking at as
+    // TutorialPictures/<name>.png in the test output folder. They move by frames, not by MilliSecs, and a 3D window
+    // may present once more at its start, so the pictures are checked by their colours, not against a baseline.
+
+    (WindowHost Host, (int Width, int Height, Color[] Pixels) Shot) RunTutorial(string name, int key, bool atWaitKey = false,
+        string expectedOutput = "")
+    {
+        var (host, shot) = RunDemo(Path.Combine("tutorials", name + ".bb"), key, atWaitKey: atWaitKey, expectedOutput: expectedOutput);
+        var file = Path.Combine(AppContext.BaseDirectory, "TutorialPictures", name + ".png");
+        PictureBaseline.WritePng(file, shot.Pixels, shot.Width, shot.Height);
+        log.WriteLine($"picture: {file}");
+        Assert.Equal((800, 600), (shot.Width, shot.Height));
+        Assert.True(shot.Pixels.Distinct().Count() > 2, $"{name}: the picture is all one colour");
+        return (host, shot);
+    }
+
+    [Fact]
+    public void Tutorial_1_prints_its_lines_and_a_key_ends_it()
+    {
+        var (_, shot) = RunTutorial("01-first-window", 0, atWaitKey: true, expectedOutput:
+            "Hello from Bolt!\nThis is my first window.\n\nCounting to five:\n1\n2\n3\n4\n5\n\n2 + 3 = 5\n\n"
+            + "Press any key to close the window.\n");
+        var background = new Color(0, 0, 40);
+        Assert.True(shot.Pixels.Count(p => p == background) > 400_000, "no dark blue background");
+        Assert.Contains(shot.Pixels, p => p == new Color(255, 200, 0));   // the first line, in yellow
+        Assert.True(Count(shot, 0, 14, 300, 200, p => p == new Color(255, 255, 255)) > 200, "no white lines");
+    }
+
+    [Fact]
+    public void Tutorial_2_draws_its_shapes_and_Esc_ends_it()
+    {
+        var (_, shot) = RunTutorial("02-drawing", 0);
+        Assert.Equal(new Color(40, 60, 120), Pixel(shot, 400, 550));   // the band at the bottom
+        Assert.Equal(new Color(255, 200, 0), Pixel(shot, 650, 90));    // the yellow circle
+        Assert.Equal(new Color(255, 80, 80), Pixel(shot, 400, 200));   // the red line
+        Assert.Equal(new Color(255, 255, 255), Pixel(shot, 150, 50));  // the outline of the rectangle
+        Assert.Equal(new Color(0, 0, 0), Pixel(shot, 150, 100));       // inside it
+        Assert.True(Count(shot, 0, 370, 800, 60, p => p == new Color(80, 220, 120)) > 1000, "no moving green circle");
+    }
+
+    [Fact]
+    public void Tutorial_3_moves_the_square_with_the_arrows_and_the_circle_with_the_mouse()
+    {
+        var (_, shot) = RunTutorial("03-input", Right);
+        var square = new Color(80, 160, 255);
+        Assert.True(shot.Pixels.Count(p => p == square) > 1000, "no square");
+        var left = Enumerable.Range(0, 800).First(x => Count(shot, x, 280, 1, 40, p => p == square) > 0);
+        Assert.True(left > 380, $"the square's left edge is at {left}: Right did not move it");
+        Assert.Equal(new Color(255, 255, 255), Pixel(shot, 200, 150));   // the circle, under the mouse, white
+        Assert.True(Ink(shot, 10, 10, 300, 32) > 50, "no text");
+    }
+
+    [Fact]
+    public void Tutorial_4_draws_the_rover_at_the_mouse_and_the_orb()
+    {
+        var (_, shot) = RunTutorial("04-images", 0);
+        Assert.True(Ink(shot, 200 - 30, 150 - 30, 60, 60) > 200, "no rover at the mouse");
+        Assert.True(Ink(shot, 0, 40, 800, 560) > Ink(shot, 200 - 30, 150 - 30, 60, 60) + 100, "no orb");
+        Assert.True(Ink(shot, 10, 10, 300, 14) > 50, "no text");
+    }
+
+    [Fact]
+    public void Tutorial_5_draws_the_textured_cube()
+    {
+        var (_, shot) = RunTutorial("05-first-3d", 0);
+        var sky = new Color(20, 30, 60);
+        Assert.Equal(sky, Pixel(shot, 20, 580));
+        Assert.NotEqual(sky, Pixel(shot, 400, 300));   // the cube, in the middle
+        Assert.True(Count(shot, 250, 150, 300, 300, p => p != sky) > 15_000, "no cube");
+    }
+
+    [Fact]
+    public void Tutorial_6_draws_the_floor_the_cube_and_the_ball()
+    {
+        var (_, shot) = RunTutorial("06-shadows", 0);
+        var sky = new Color(20, 30, 60);
+        Assert.Equal(sky, Pixel(shot, 400, 20));                  // above the horizon
+        Assert.NotEqual(sky, Pixel(shot, 400, 590));              // the floor
+        Assert.True(shot.Pixels.Count(p => p.R > 150 && p.G > 120 && p.B < 90) > 300, "no yellow ball");
+    }
+
+    static int Count((int Width, int Height, Color[] Pixels) shot, int x, int y, int width, int height, Func<Color, bool> match)
+    {
+        var count = 0;
+        for (var py = Math.Max(0, y); py < Math.Min(shot.Height, y + height); py++)
+            for (var px = Math.Max(0, x); px < Math.Min(shot.Width, x + width); px++)
+                if (match(Pixel(shot, px, py)))
+                    count++;
+        return count;
     }
 
     static Color Pixel((int Width, int Height, Color[] Pixels) shot, int x, int y) => shot.Pixels[y * shot.Width + x];
