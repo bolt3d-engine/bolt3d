@@ -26,6 +26,11 @@ public sealed class BlitzProgram
     public static BlitzProgram Load(string mainFile, BlitzRunOptions? options = null) =>
         Compile(ProgramLoader.Load(mainFile), options ?? new BlitzRunOptions());
 
+    /// <summary>Compiles what <see cref="ProgramLoader.Load(string, Func{string, string?})"/> loads, with <paramref name="read"/>
+    /// standing in for the disk; throws <see cref="BlitzCompileException"/> as <see cref="Load"/> does.</summary>
+    internal static BlitzProgram LoadWith(string mainFile, Func<string, string?> read, BlitzRunOptions? options = null) =>
+        Compile(ProgramLoader.Load(mainFile, read), options ?? new BlitzRunOptions());
+
     /// <summary>The runtime commands the program calls (lower-cased).</summary>
     public IReadOnlyCollection<string> CommandsUsed { get; }
 

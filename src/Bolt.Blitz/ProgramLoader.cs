@@ -8,18 +8,23 @@ internal sealed record ParsedProgram(string MainFile, IReadOnlyList<Deferred> St
 /// <summary>Reads a Blitz program and splices its Include files in where the Include statements stand.</summary>
 internal static class ProgramLoader
 {
-    public static ParsedProgram Load(string mainFile)
+    public static ParsedProgram Load(string mainFile) => Load(mainFile, ReadDisk);
+
+    /// <summary>Loads like <see cref="Load(string)"/>, with <paramref name="read"/> standing in for the disk: it gets a full path
+    /// (the candidates and file keys are those of the disk loader) and returns the text, or null when there is none. A main file
+    /// it returns null for throws <see cref="FileNotFoundException"/>.</summary>
+    public static ParsedProgram Load(string mainFile, Func<string, string?> read)
     {
         var full = Path.GetFullPath(mainFile);
-        if (!File.Exists(full)) throw new FileNotFoundException($"Unable to open main file '{full}'", full);
+        var mainText = read(full);
+        if (mainText is null) throw new FileNotFoundException($"Unable to open main file '{full}'", full);
         var mainDir = Path.GetDirectoryName(full)!;
-
-        // An Include names its file in any case, as on Windows.
-        static string? Read(string key) =>
-            FileNames.MatchExistingCase(key) is var file && File.Exists(file) ? Encoding.Latin1.GetString(File.ReadAllBytes(file)) : null;
-
-        return new Session(full, Read(full)!, (path, includingKey) => Candidates(mainDir, path, includingKey), Read).Run();
+        return new Session(full, mainText, (path, includingKey) => Candidates(mainDir, path, includingKey), read).Run();
     }
+
+    // An Include names its file in any case, as on Windows.
+    static string? ReadDisk(string key) =>
+        FileNames.MatchExistingCase(key) is var file && File.Exists(file) ? Encoding.Latin1.GetString(File.ReadAllBytes(file)) : null;
 
     /// <summary>The files an Include may name: the main file's folder first, then the including file's folder.</summary>
     static IEnumerable<string> Candidates(string mainDir, string path, string includingKey) =>
