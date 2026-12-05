@@ -24,9 +24,11 @@ are not listed.
 ## Aether.Physics2D and the MS-PL
 
 The Microsoft Public License allows the library's binary to be used freely, in any program, commercial or not. What
-it asks concerns the library's own source: whoever redistributes that source, whole or in part, keeps it under the
-MS-PL. Bolt does not redistribute Aether's source; it references the NuGet package, and a program built on Bolt ships
-`Aether.Physics2D.dll` as it is. This is a note on the reasoning, not legal advice.
+it asks covers the binary too: whoever distributes any part of the library keeps its copyright, patent, trademark and
+attribution notices (3(C)); source, whole or in part, may be redistributed only under the MS-PL, and a compiled form
+only under a licence that complies with the MS-PL (3(D)). Bolt does not redistribute Aether's source; it references
+the NuGet package, and a program built on Bolt ships `Aether.Physics2D.dll` as it is. This is a note on the reasoning,
+not legal advice.
 
 ## OpenAL Soft and the LGPL
 

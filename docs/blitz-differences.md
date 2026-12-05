@@ -557,12 +557,16 @@ Real Blitz3D has none of these; a program's own function of the same name replac
   exists"). Bodies of about 3 to 320 pixels across behave best at 32 pixels per unit.
 - **Limits.** A body moves at most 2 units a step: at 60 steps a second that is `2 x PixelsPerUnit x 60` = 3840 pixels
   per second at the default scale. It turns at most 90 degrees a step, 5400 degrees per second. Asking for more (with
-  `BodyVelocity`, `SpinBody` or a push) is not an error; the body simply goes no faster.
+  `BodyVelocity`, `SpinBody`, a push or a force) is not an error; the body simply goes no faster. Only a speed far
+  beyond any use is refused: above 10^15 units (or radians) a second, or a force that could give one within an
+  update (see **Numbers**).
 - **Gravity.** There is none until `BodyGravity`: bodies made before it float. Changing it to a different value wakes
   every sleeping body.
 - **Time.** `UpdateBodies` steps physics by 1/60 s for each unit of its argument (default 1; `UpdateBodies 2` is
-  1/30 s), in at most 10 steps, so a huge argument cannot hang the program: it simply simulates less time. 0 or less
-  takes no step; an argument that is not finite is the error "UpdateBodies: every number must be finite".
+  1/30 s), in at most 10 steps, so a huge argument cannot hang the program: it simply simulates less time. An
+  argument below 0.01 (0 or less included) takes no step, as 0 does; an argument that is not finite is the error
+  "UpdateBodies: every number must be finite". Keep the argument steady from frame to frame: an `UpdateBodies 1`
+  alternating with 0.1 or less can topple a stack.
 - **A window, not `Graphics`.** The commands work from the first line of a program, as images do, without a
   `Graphics` call. With no window at all (Bolt's console mode) they stop with "This command needs a window".
 - **Mass** is a plain number. `PushBody b, x, y` changes the velocity by x / mass, y / mass pixels per second;
@@ -584,7 +588,7 @@ Real Blitz3D has none of these; a program's own function of the same name replac
   slips a little before it keeps up, as a real one does (about 12 of 240 pixels on a platform moved 2 pixels a frame,
   friction 1, gravity 600). A move of more than 2 units (64 pixels at 32 per unit) or 90 degrees in one step is a jump:
   the body is put there and pushes nothing, and what it left or lands on wakes; so is a move followed by
-  `UpdateBodies` 0 or less, which takes no step. Things asleep on a ground that was only
+  an `UpdateBodies` below 0.01, which takes no step. Things asleep on a ground that was only
   put in place at the start stay asleep when something lands elsewhere on it.
 - **`BodyFriction`** may be 0 or more. Where two bodies touch, the square root of the product of their frictions is
   used. A box on a 20 degree slope under gravity 313.9 (9.81 units) slides more than 150 pixels in 2 s with frictions 0
@@ -632,7 +636,9 @@ Real Blitz3D has none of these; a program's own function of the same name replac
   handles then give "Body does not exist" and "Body joint does not exist". The next body starts a new world, with no
   gravity and 32 pixels per unit.
 - **Numbers.** A number that is not finite (as `1/x` gives for a float `x` of 0) is the error
-  `<Command>: every number must be finite`, for example "PositionBody: every number must be finite".
+  `<Command>: every number must be finite`, for example "PositionBody: every number must be finite". A finite number
+  the physics cannot take (a size, place, push, force or speed too large or too small for the scale or the mass) is
+  the error `<Command>: a number is too large or too small for the physics`.
 - **2D and 3D.** The 2D bodies and the 3D bodies of `EntityBody` live in separate worlds that never touch:
   `UpdateBodies` does not step the 3D world and `UpdateWorld` does not step the 2D one.
 

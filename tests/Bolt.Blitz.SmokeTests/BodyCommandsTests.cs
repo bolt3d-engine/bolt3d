@@ -352,6 +352,20 @@ public sealed class BodyCommandsTests
             Print BodyY(b)
             """));
 
+    /// <summary>A tiny elapsed (below 0.01) between ordinary updates takes no step: a crate that has landed and rests
+    /// stays at rest, its numbers finite.</summary>
+    [Theory]
+    [InlineData("1e-20")]
+    [InlineData("1e-37")]
+    public void A_tiny_UpdateBodies_leaves_a_resting_crate_at_rest(string tiny) =>
+        Assert.Equal(["384", "1"], Lines(Ground + $$"""
+            c = CreateBoxBody(32,32,1) : PositionBody c,320,300
+            For k = 1 To 45 : UpdateBodies : Next
+            For k = 1 To 60 : UpdateBodies Float("{{tiny}}") : UpdateBodies : Next
+            Print Int(BodyY(c))
+            Print Abs(BodyVelocityX(c)) < 1 And Abs(BodyVelocityY(c)) < 1
+            """));
+
     [Fact]
     public void Two_runs_print_the_same()
     {
@@ -408,6 +422,7 @@ public sealed class BodyCommandsTests
     [InlineData("i = CreateImage(8,8) : PositionBody i,1,1", "Body does not exist")]
     [InlineData("x# = 0 : PositionBody 3,x/x,0", "Body does not exist")]
     [InlineData("b = CreateBoxBody(10,10,1) : EndGraphics : Print BodyY(b)", "Body does not exist")]
+    [InlineData("b = CreateBoxBody(10,10,1) : Graphics3D 640,480,0,2 : Print BodyX(b)", "Body does not exist")]
     // mass below 0
     [InlineData("i = CreateImage(8,8) : b = CreateBody(i,-1)", "CreateBody: mass must be 0 or more")]
     [InlineData("b = CreateBoxBody(10,10,-1)", "CreateBoxBody: mass must be 0 or more")]
@@ -476,6 +491,7 @@ public sealed class BodyCommandsTests
         Assert.Contains("Bolt.Physics", with.Loaded);
         Assert.Contains("Aether.Physics2D", with.Loaded);
         Assert.DoesNotContain("BepuPhysics", with.Loaded);
+        Assert.DoesNotContain("BepuUtilities", with.Loaded);
 
         var threeD = runner.Run("Graphics3D 320,240,0,2\nc = CreateCube()\nEntityBody c,1\nUpdateWorld\n", window: true);
         Assert.Equal("ENDED", threeD.Result);

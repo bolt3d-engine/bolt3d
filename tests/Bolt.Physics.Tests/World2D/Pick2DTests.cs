@@ -122,6 +122,68 @@ public class Pick2DTests
         Assert.True(MathF.Abs(gap) <= 1, $"the box's bottom is {gap} px from the platform's top");
     }
 
+    /// <summary>One scene, 240 updates under gravity 600: a stack of three boxes on a static ground, a static platform
+    /// with a box on it moved 1 px right before every update (a pending sweep), a static post put 300 px away and back
+    /// before every update (a pending jump), and a bar pinned to the world. With <paramref name="pick"/>, four picks
+    /// cross the scene after the moves and before every update. Returns, for every update, every body's position, angle,
+    /// velocity, spin, sleep flag and contact records in order, exactly.</summary>
+    static List<string> PickScene(bool pick)
+    {
+        var world = new PhysicsWorld2D { Gravity = new Vector2(0, 600) };
+        var bodies = new List<Body2D>
+        {
+            Box(world, 600, 20, 0, new Vector2(320, 410)),   // ground
+            Box(world, 32, 32, 1, new Vector2(100, 384)),
+            Box(world, 32, 32, 1, new Vector2(100, 350)),
+            Box(world, 32, 32, 1, new Vector2(100, 316)),
+            Box(world, 120, 8, 0, new Vector2(300, 300)),    // platform
+            Box(world, 32, 32, 1, new Vector2(300, 280)),
+            Box(world, 16, 16, 0, new Vector2(500, 200)),    // post
+            world.CreateBox(64, 8, 1, new Vector2(0, 4)),     // bar
+        };
+        var (platform, post, bar) = (bodies[4], bodies[6], bodies[7]);
+        bar.Position = new Vector2(400, 100);
+        world.CreatePin(bar, null, new Vector2(400, 100));
+        for (var i = 0; i < bodies.Count; i++) bodies[i].Handle = i + 1;
+
+        var frames = new List<string>();
+        for (var update = 0; update < 240; update++)
+        {
+            platform.Position += new Vector2(1, 0);
+            post.Position = new Vector2(update % 2 == 0 ? 200 : 500, 200);
+            if (pick)
+            {
+                world.Pick(new Vector2(-1000, 300), new Vector2(2000, 300), out _);
+                world.Pick(new Vector2(-1000, 200), new Vector2(2000, 200), out _);
+                world.Pick(new Vector2(100, -1000), new Vector2(100, 1000), out _);
+                world.Pick(new Vector2(0, 0), new Vector2(640, 480), out _);
+            }
+            world.Update(1);
+            var frame = new System.Text.StringBuilder();
+            foreach (var body in bodies)
+            {
+                frame.Append($"{body.Handle}: {body.Position.X:R} {body.Position.Y:R} {body.Angle:R} {body.Velocity.X:R} ");
+                frame.Append($"{body.Velocity.Y:R} {body.Spin:R} {body.Asleep} [");
+                foreach (var record in body.Contacts)
+                    frame.Append($"{record.Other.Handle} {record.Point.X:R} {record.Point.Y:R}; ");
+                frame.Append("]\n");
+            }
+            frames.Add(frame.ToString());
+        }
+        return frames;
+    }
+
+    [Fact]
+    public void Picks_change_nothing_the_world_does()
+    {
+        var without = PickScene(false);
+        var with = PickScene(true);
+
+        for (var update = 0; update < without.Count; update++)
+            Assert.True(without[update] == with[update],
+                $"update {update} differs:\nwithout picks:\n{without[update]}with picks:\n{with[update]}");
+    }
+
     [Theory]
     [InlineData(float.NaN, 0f)]
     [InlineData(0f, float.PositiveInfinity)]

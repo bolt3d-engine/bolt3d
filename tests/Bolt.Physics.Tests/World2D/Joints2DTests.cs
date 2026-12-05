@@ -102,6 +102,23 @@ public class Joints2DTests
     }
 
     [Fact]
+    public void Wider_limits_wake_a_bar_asleep_on_its_limit()
+    {
+        var world = World();
+        var bar = Bar(world, new Vector2(100, 100));
+        var pin = world.CreatePin(bar, null, new Vector2(100, 100));
+        pin.SetLimits(0, 30);
+        Run(world, 300);
+        Assert.True(bar.Asleep, $"the bar on its limit is awake at {bar.Angle} degrees");
+
+        pin.SetLimits(0, 90);
+
+        Assert.False(bar.Asleep);
+        Run(world, 120);
+        Assert.True(bar.Angle > 60, $"the bar turned only to {bar.Angle} degrees with limits 0 to 90");
+    }
+
+    [Fact]
     public void A_narrow_range_still_swings()
     {
         var world = World();
