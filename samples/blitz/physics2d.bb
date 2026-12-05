@@ -69,7 +69,7 @@ BodyJointLimits seesaw, -25, 25
 Global ball = CreateBody(ballImage, 2, 1)
 PositionBody ball, 115, 300
 BodyBounce ball, 0.6                        ; it leaves a hit with about 60 percent of the speed it arrived with
-BodyBullet ball, 1                          ; keeps the fast ball from passing through a crate that moves
+BodyBullet ball, 1                          ; keeps the fast ball from passing through a crate
 
 frame = 0
 
@@ -119,6 +119,7 @@ End
 Function ThrowBall()
 	PositionBody ball, 60, 300
 	BodyVelocity ball, 0, 0
+	SpinBody ball, 0
 	PushBody ball, 1800, 0                  ; a kick: 1800 / the mass of 2 = 900 pixels a second to the right
 End Function
 

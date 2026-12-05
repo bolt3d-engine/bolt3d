@@ -517,7 +517,7 @@ Real Blitz3D has none of these; a program's own function of the same name replac
 | `CreateCircleBody( radius#, mass# )` | A circle body with no image. |
 | `CreateLineBody( x1#, y1#, x2#, y2# )` | A static line: floors, walls, slopes. |
 | `FreeBody body` | Removes the body and its joints. |
-| `PositionBody body, x#, y#` | Puts it there (a teleport). |
+| `PositionBody body, x#, y#` | Puts it there: a body with mass jumps there; a static body is moved there by the next update. |
 | `RotateBody body, angle#` | Sets its angle, degrees. |
 | `BodyX( body )` | Where it is (x). |
 | `BodyY( body )` | Where it is (y). |
@@ -562,7 +562,7 @@ Real Blitz3D has none of these; a program's own function of the same name replac
   every sleeping body.
 - **Time.** `UpdateBodies` steps physics by 1/60 s for each unit of its argument (default 1; `UpdateBodies 2` is
   1/30 s), in at most 10 steps, so a huge argument cannot hang the program: it simply simulates less time. 0 or less
-  takes no step; an argument that is not a number is the error "UpdateBodies: every number must be finite".
+  takes no step; an argument that is not finite is the error "UpdateBodies: every number must be finite".
 - **A window, not `Graphics`.** The commands work from the first line of a program, as images do, without a
   `Graphics` call. With no window at all (Bolt's console mode) they stop with "This command needs a window".
 - **Mass** is a plain number. `PushBody b, x, y` changes the velocity by x / mass, y / mass pixels per second;
@@ -583,7 +583,8 @@ Real Blitz3D has none of these; a program's own function of the same name replac
   moved a little every frame carries and pushes what touches it, and stops pushing when it stops. A box resting on it
   slips a little before it keeps up, as a real one does (about 12 of 240 pixels on a platform moved 2 pixels a frame,
   friction 1, gravity 600). A move of more than 2 units (64 pixels at 32 per unit) or 90 degrees in one step is a jump:
-  the body is put there and pushes nothing, and what it left or lands on wakes. Things asleep on a ground that was only
+  the body is put there and pushes nothing, and what it left or lands on wakes; so is a move followed by
+  `UpdateBodies` 0 or less, which takes no step. Things asleep on a ground that was only
   put in place at the start stay asleep when something lands elsewhere on it.
 - **`BodyFriction`** may be 0 or more. Where two bodies touch, the square root of the product of their frictions is
   used. A box on a 20 degree slope under gravity 313.9 (9.81 units) slides more than 150 pixels in 2 s with frictions 0
@@ -596,11 +597,13 @@ Real Blitz3D has none of these; a program's own function of the same name replac
 - Setting **`BodyFriction`** or **`BodyBounce`** applies at once, also to things already touching, and wakes the body
   and what touches it.
 - **`BodyBullet`.** Every body is kept from passing through static bodies and lines. A bullet is also kept from
-  passing through thin moving bodies, at some cost: a ball of radius 3.2 at 3200 pixels per second goes through a
-  moving wall 3.2 pixels thick without it and is stopped with it. It does nothing on a static body.
+  passing through thin bodies with mass, moving or not, at some cost: a ball of radius 3.2 at 3200 pixels per second
+  goes through a wall of mass 1, 3.2 pixels thick, without it and is stopped with it. It does nothing on a static
+  body.
 - **Collision reports.** After `UpdateBodies`, `CountBodyCollisions` is the number of other bodies the body touched in
   any step of that update: one record per other body, on both bodies. Index 1 is the first. The point
-  (`BodyCollisionX`, `BodyCollisionY`) lies midway between the two surfaces. Two bodies asleep at rest report nothing.
+  (`BodyCollisionX`, `BodyCollisionY`) lies midway between the two surfaces. A record needs a body with mass that is
+  awake, so a sleeping body reports nothing, also where it rests on a static body or a line.
   An `UpdateBodies` that takes no step leaves the records as they were; `FreeBody` removes every record naming the body
   at once. An index outside 1 to the count is "Collision index out of range".
 - **`BodyPick`** finds the first body the line from x1,y1 to x2,y2 meets, static bodies and lines included (a static
