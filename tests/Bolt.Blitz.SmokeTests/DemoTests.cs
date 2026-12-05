@@ -162,4 +162,36 @@ public sealed class DemoTests(ITestOutputHelper log)
                     count++;
         return count;
     }
+
+    /// <summary>physics2d.bb with no key pressed: the ball throws itself after 120 frames, so by frame 240 it has hit the
+    /// wall of crates. The picture just before the throw and the one at the end must differ a lot (crates fell).</summary>
+    [Fact]
+    public void Physics2d_throws_the_ball_by_itself_and_Esc_ends_it()
+    {
+        var dir = SamplesDir();
+        (int Width, int Height, Color[] Pixels)? before = null, after = null;
+        var (host, output) = GraphicsRun.RunWith(File.ReadAllText(Path.Combine(dir, "physics2d.bb")), o => o.WorkingDirectory = dir, h =>
+            h.Script
+                .When(() => h.Presents >= 110, x => before = x.ReadDisplayForTests())
+                .When(() => h.Presents >= 240, x =>
+                {
+                    after = x.ReadDisplayForTests();
+                    x.InjectKey(Esc, true);
+                    x.InjectKey(Esc, false);
+                }));
+        Assert.Equal("", output);
+        Assert.True(host.EndedByEnd);
+        Assert.InRange(host.Presents, 240, 245);
+        Assert.Equal((640, 480), (after!.Value.Width, after.Value.Height));
+        Assert.True(Ink(after.Value, 10, 10, 400, 50) > 200, "no status text");
+        // The crates are orange (red high, blue low); the ground and walls are grey, the see-saw brown, the ball red.
+        // Where the wall of crates stands (the right of the picture) a crate pixel that is not one at the end, or the
+        // other way round, is a crate that moved: with no physics none would.
+        var moved = 0;
+        for (var y = 250; y < 440; y++)
+            for (var x = 400; x < 638; x++)
+                if (IsCrate(Pixel(before!.Value, x, y)) != IsCrate(Pixel(after.Value, x, y))) moved++;
+        log.WriteLine($"crate pixels that changed between frame 110 and the end: {moved}");
+        Assert.True(moved > 1500, $"the ball did not knock the wall about: {moved} crate pixels changed");
+    }
 }
