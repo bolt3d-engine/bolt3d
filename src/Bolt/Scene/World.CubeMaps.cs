@@ -27,14 +27,19 @@ public sealed partial class World
     /// not changed.</param>
     /// <remarks>Whatever samples frame 0 of <paramref name="cube"/> is not drawn into it either (a draw cannot sample
     /// the cube it draws into): an entity or surface whose brush has the cube in a layer is left out of the faces, hidden
-    /// or not. Mirrors are not drawn into the faces. The faces' render targets (with depth) are made by the first call
-    /// and kept with the texture.</remarks>
+    /// or not. Mirrors are not drawn into the faces. Surfaces that show <see cref="SceneTexture"/> are, each face from a
+    /// copy of that face; camera effects do not run in the faces, whatever camera gives the settings. Shadows are drawn
+    /// as by <see cref="Render"/> (see <see cref="LightEntity.Shadows"/>), the six faces sharing one set of maps: a
+    /// directional light's cascades are fitted around <paramref name="position"/> (each holds everything its end depth
+    /// reaches from any face), and spot and point maps are made or reused for the frame. The faces' render targets (with
+    /// depth) are made by the first call and kept with the texture.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="frame"/> or <paramref name="cube"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="cube"/> is not a cube map, or <paramref name="hide"/>
     /// belongs to another world.</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="cube"/> is gone or <paramref name="hide"/> was
     /// freed.</exception>
-    /// <exception cref="InvalidOperationException"><paramref name="cube"/> was made without a graphics device.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="cube"/> was made without a graphics device, or this is
+    /// called from inside a camera effect of this world (<see cref="Effect"/>).</exception>
     public void RenderCubeMap(Frame frame, WorldTexture cube, Vector3 position, Entity? hide = null) =>
         RenderCubeMapCore(frame, cube, position, settings: null, hide);
 
@@ -59,6 +64,7 @@ public sealed partial class World
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(cube);
+        _renderer?.ThrowIfRunningAfterPass();
         var list = BuildCubeMapList(cube, position, settings, hide);
         (_renderer ??= new WorldRenderer(this)).RenderCubeMap(frame, list, cube);
     }

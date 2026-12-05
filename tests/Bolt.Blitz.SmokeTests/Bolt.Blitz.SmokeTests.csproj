@@ -43,6 +43,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The runner that gives the tests the main thread (macOS): a copy lands in the output folder. -->
+    <ProjectReference Include="../../tools/SmokeRunner/SmokeRunner.csproj" />
     <ProjectReference Include="..\..\src\Bolt.Blitz\Bolt.Blitz.csproj" />
     <ProjectReference Include="..\..\tools\BlitzOracle\BlitzOracle.csproj" />
     <ProjectReference Include="..\..\tools\Bolt.Cli\Bolt.Cli.csproj" ReferenceOutputAssembly="false" />

@@ -9,7 +9,7 @@ public static class Corpus
 
     static readonly Lazy<string> root = new(ResolveRoot);
     static readonly Lazy<IReadOnlyList<string>> files = new(() =>
-        Directory.EnumerateFiles(Path.Combine(Root, "_release"), "*.bb", SearchOption.AllDirectories)
+        Directory.EnumerateFiles(Path.Combine(Root, "_release"), "*.bb", new EnumerationOptions { RecurseSubdirectories = true, MatchCasing = MatchCasing.CaseInsensitive })
             .Select(Path.GetFullPath)
             .OrderBy(f => f, StringComparer.Ordinal)
             .ToList());

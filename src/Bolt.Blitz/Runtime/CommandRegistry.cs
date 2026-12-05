@@ -4,8 +4,9 @@ using System.Reflection;
 
 namespace Bolt.Blitz;
 
-/// <summary>A command class method bound to its Blitz signature.</summary>
-internal sealed record BoundCommand(CommandSignature Signature, MethodInfo Method, bool TakesRuntime);
+/// <summary>A command class method bound to its Blitz signature. <paramref name="IsExtension"/>: declared by a class marked
+/// <c>[BlitzCommands(Extension = true)]</c>, a command Blitz3D does not have.</summary>
+internal sealed record BoundCommand(CommandSignature Signature, MethodInfo Method, bool TakesRuntime, bool IsExtension);
 
 /// <summary>The [BlitzCommand] methods of some static classes, looked up by case-insensitive name.</summary>
 internal sealed class CommandRegistry
@@ -24,6 +25,8 @@ internal sealed class CommandRegistry
         const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
         var declaredBy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var type in classes)
+        {
+            var extension = type.GetCustomAttribute<BlitzCommandsAttribute>()?.Extension == true;
             foreach (var method in type.GetMethods(all))
             {
                 var attribute = method.GetCustomAttribute<BlitzCommandAttribute>();
@@ -32,12 +35,13 @@ internal sealed class CommandRegistry
                 var where = $"{type.Name}.{method.Name}";
                 if (attribute.Name is { } given && string.IsNullOrWhiteSpace(given))
                     throw new ArgumentException($"{where}: a command name cannot be blank.");
-                var command = Bind(method, attribute.Name ?? method.Name, where);
+                var command = Bind(method, attribute.Name ?? method.Name, where, extension);
                 if (declaredBy.TryGetValue(command.Signature.Name, out var first))
                     throw new ArgumentException($"{where}: the command name '{command.Signature.Name}' is already used by {first}.");
                 declaredBy[command.Signature.Name] = where;
                 commands[command.Signature.Name] = command;
             }
+        }
     }
 
     /// <summary>Every [BlitzCommands] class in this assembly.</summary>
@@ -57,7 +61,7 @@ internal sealed class CommandRegistry
         return merged;
     }
 
-    static BoundCommand Bind(MethodInfo method, string name, string where)
+    static BoundCommand Bind(MethodInfo method, string name, string where, bool extension)
     {
         if (!method.IsPublic || !method.IsStatic)
             throw new ArgumentException($"{where}: a command must be a public static method.");
@@ -77,7 +81,7 @@ internal sealed class CommandRegistry
                 $"{where}: parameter '{p.Name}' must be int, float or string (a BlitzRuntime only first), not {p.ParameterType.Name}.");
             list.Add(new CommandParameter(p.Name!, tag, p.HasDefaultValue ? DefaultText(p.DefaultValue) : null));
         }
-        return new BoundCommand(new CommandSignature(name, returnTag, list), method, takesRuntime);
+        return new BoundCommand(new CommandSignature(name, returnTag, list), method, takesRuntime, extension);
     }
 
     static TypeTag? TagOf(Type type) =>

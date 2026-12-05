@@ -138,8 +138,13 @@ public sealed class World3DLoadingTests : IDisposable
         Directory.CreateDirectory(_temp["cwd/sub"]);
         File.Copy(Recordings.Loading("b3d/tex_a.bmp"), _temp["cwd/sub/t.bmp"]);
         Recordings.Check(Recordings.Program(Own("loading-probe.bb")), _temp.Path,
-            Recordings.Expected(Own("loading-probe.txt")), "loading-probe.txt");
+            Recordings.Expected(Own("loading-probe.txt")), "loading-probe.txt", [], NativeSeparators);
     }
+
+    /// <summary>TextureName gives a path in the system's own form (docs/blitz-differences.md, "File names on Linux and
+    /// macOS"): where that is written with "/", the recording's "\" are read as "/". Nothing changes on Windows.</summary>
+    static string[] NativeSeparators(string[] lines) =>
+        Path.DirectorySeparatorChar == '\\' ? lines : lines.Select(l => l.Replace('\\', '/')).ToArray();
 
     /// <summary>A 24-bit BMP of <paramref name="width"/> x <paramref name="height"/> grey pixels.</summary>
     static byte[] Bmp(int width, int height)

@@ -61,8 +61,9 @@ internal sealed partial class WorldRenderer
     /// world.cpp <c>render(Camera*, Mirror*)</c> for each of the camera's pre-passes in order, into the mirror target:
     /// cleared once per camera (to the camera's clear colour when it clears colour, otherwise to transparent black),
     /// depth shared by the camera's mirror passes as in Blitz3D, the reflected camera's culling flipped
-    /// (<see cref="Camera.Mirrored"/>). The part of the target holding the picture of <paramref name="visible"/>, or
-    /// null when nothing was drawn. The frame's target is put back and the camera prepared for its own pass.
+    /// (<see cref="Camera.Mirrored"/>; for a camera marked by <see cref="Entity.MirrorOf"/>, whose own culling is
+    /// flipped, the plain culling) and its unblended draws opaque (<see cref="Camera.OpaqueAlpha"/>). The part of the
+    /// target holding the picture of <paramref name="visible"/>, or null when nothing was drawn. The frame's target is put back and the camera prepared for its own pass.
     /// </summary>
     Rect? RenderReflections(Frame frame, CameraPass pass, Rect visible)
     {
@@ -90,13 +91,14 @@ internal sealed partial class WorldRenderer
                 var vp = cam.Viewport;
                 _camera.Viewport = new Rect((vp.X - visible.X) * scale, (vp.Y - visible.Y) * scale,
                     vp.Width * scale, vp.Height * scale);
-                _camera.Mirrored = true;
+                _camera.Mirrored = !cam.IsMirrored;   // a marked camera's reflection is a mirror image of a mirror image
+                _camera.OpaqueAlpha = true;
                 DrawItems(frame, pre.Pass);
             }
         }
         finally
         {
-            _camera.Mirrored = false;
+            _camera.OpaqueAlpha = false;
             if (drawn) frame.SetTarget(back);
             PrepareCamera(pass);
         }

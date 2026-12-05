@@ -260,7 +260,7 @@ public sealed class World3DTextureTests
 
     /// <summary>LoadAnimTexture frames each have a buffer; CopyRect from the back buffer copies opaque pixels into a
     /// texture; SetBuffer on a texture buffer makes it GraphicsBuffer(); Text draws into a texture buffer.</summary>
-    [Fact]
+    [DefaultFontPixelsFact]
     public void Animation_frames_CopyRect_and_Text_reach_texture_buffers() =>
         Assert.Equal("""
             8x8 FF00FF00/FFFFFFFF/FFFF00FF FF000000/FFFFFFFF/FFFF00FF FFFFFF00/FFFFFFFF/FFFF00FF
@@ -380,7 +380,7 @@ public sealed class World3DTextureTests
 
     /// <summary>Drawing into a texture buffer reaches the 3D picture at the next RenderWorld: four filled quadrants, then
     /// a CopyRect from the back buffer, then text whose pixel is found in the picture.</summary>
-    [Fact]
+    [DefaultFontPixelsFact]
     public void Drawing_into_a_texture_buffer_shows_at_the_next_RenderWorld()
     {
         var lines = Lines(GraphicsRun.Run(Header + Scene + """

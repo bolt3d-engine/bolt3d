@@ -159,7 +159,7 @@ public sealed class Font : GraphicsResource
     /// is not installed, or when its file has since vanished or cannot be loaded as a font. If the family lacks the
     /// requested style, its nearest style is used; the size and <paramref name="monochrome"/> are as for
     /// <see cref="Load(string, float, int, bool)"/>. Also null when the font cannot be baked into one texture of the
-    /// graphics device. Windows only for now.
+    /// graphics device.
     /// </summary>
     public static Font? LoadSystem(string family, float size, bool bold = false, bool italic = false, bool monochrome = false)
     {

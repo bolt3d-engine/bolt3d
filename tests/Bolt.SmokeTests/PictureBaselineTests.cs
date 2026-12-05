@@ -111,4 +111,48 @@ public sealed class PictureBaselineTests : IDisposable
         Assert.Equal(pixels, Texture.LoadPixels(Path.Combine(_baselines, "recorded.png"), out _, out _));
         PictureBaseline.Check("recorded", pixels, 8, 6, _baselines, _failures, record: false, sourceBaselines: null);
     }
+
+    // ----- a baseline of its own for a platform whose graphics driver draws some pixels differently -----
+
+    private static Color[] Flat(byte level) { var p = new Color[10 * 10]; Array.Fill(p, new Color(level, level, level)); return p; }
+
+    private void Check(string name, Color[] pixels, bool record, string? variant) =>
+        PictureBaseline.Check(name, pixels, 10, 10, _baselines, _failures, record, sourceBaselines: null, variant);
+
+    [Fact] public void A_platform_with_a_baseline_of_its_own_is_compared_with_that_one()
+    {
+        Directory.CreateDirectory(_baselines);
+        PictureBaseline.WritePng(Path.Combine(_baselines, "scene.png"), Flat(100), 10, 10);
+        PictureBaseline.WritePng(Path.Combine(_baselines, "scene.other.png"), Flat(200), 10, 10);
+        Check("scene", Flat(200), record: false, variant: "other");
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => Check("scene", Flat(100), record: false, variant: "other"));
+        Check("scene", Flat(100), record: false, variant: null);          // the reference platform keeps the common one
+        Check("scene", Flat(100), record: false, variant: "third");       // and so does a platform without its own
+    }
+
+    [Fact] public void Recording_on_another_platform_writes_its_own_file_only_where_the_common_baseline_does_not_fit()
+    {
+        Directory.CreateDirectory(_baselines);
+        var common = Path.Combine(_baselines, "scene.png");
+        PictureBaseline.WritePng(common, Flat(100), 10, 10);
+        byte[] before = File.ReadAllBytes(common);
+
+        Check("scene", Flat(102), record: true, variant: "other");        // within the tolerance: nothing to record
+        Assert.False(File.Exists(Path.Combine(_baselines, "scene.other.png")));
+
+        Check("scene", Flat(200), record: true, variant: "other");
+        Assert.True(File.Exists(Path.Combine(_baselines, "scene.other.png")));
+        Assert.Equal(before, File.ReadAllBytes(common));                  // the common baseline is never touched
+        Check("scene", Flat(200), record: false, variant: "other");
+
+        Check("scene", Flat(101), record: true, variant: "other");        // fits the common one again: its own file goes
+        Assert.False(File.Exists(Path.Combine(_baselines, "scene.other.png")));
+    }
+
+    [Fact] public void Recording_a_picture_with_no_common_baseline_on_another_platform_writes_its_own_file()
+    {
+        Check("fresh", Flat(50), record: true, variant: "other");
+        Assert.True(File.Exists(Path.Combine(_baselines, "fresh.other.png")));
+        Assert.False(File.Exists(Path.Combine(_baselines, "fresh.png")));
+    }
 }

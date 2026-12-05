@@ -13,7 +13,8 @@ namespace Bolt.Tests.Scene.Animation;
 /// digits must agree (Blitz prints six), a printed 0 demands exactly zero, NaN must be NaN. A number written <c>~v</c>
 /// in the expected file is a known x87 last-digit difference (owner's ruling: documented, not chased): it is checked
 /// to 2e-5 relative or 2e-6 absolute, whichever is wider. The widest marks measured: 7e-6 relative (0.041256), and
-/// 5.2e-7 absolute on a value of 0.024. Every such mark is listed in the N1 report.
+/// 5.2e-7 absolute on a value of 0.024. Every such mark is listed in the N1 report. Off Windows x64 every number
+/// is checked that way (see <see cref="ReferenceMaths"/>).
 /// </remarks>
 internal static class AnimationProbe
 {
@@ -59,7 +60,7 @@ internal static class AnimationProbe
             return false;
         if (double.IsNaN(x) || double.IsNaN(y)) return double.IsNaN(x) && double.IsNaN(y);
         if (double.IsInfinity(x) || double.IsInfinity(y)) return x == y;
-        if (loose) return Math.Abs(x - y) <= Math.Max(2e-5 * Math.Abs(x), 2e-6);
+        if (loose || !ReferenceMaths.Exact) return Math.Abs(x - y) <= Math.Max(2e-5 * Math.Abs(x), 2e-6);
         if (x == 0) return y == 0;
         return Sig6(x) == Sig6((float)y);
     }

@@ -287,7 +287,7 @@ public sealed class ImageTests(ITestOutputHelper log)
 
     // ----- drawing into images (Review Focus 3) -----
 
-    [Fact] public void Drawing_into_an_image_shows_masked_and_leaves_the_display_state_alone() => Check("drawinto", """
+    [DefaultFontPixelsFact] public void Drawing_into_an_image_shows_masked_and_leaves_the_display_state_alone() => Check("drawinto", """
         img = CreateImage(8, 6)
         SetBuffer FrontBuffer()
         Origin 3, 2
@@ -326,7 +326,7 @@ public sealed class ImageTests(ITestOutputHelper log)
         Dump 48, 33, 10, 8
         """);
 
-    [Fact] public void Print_with_an_image_buffer_current_lands_on_the_display() => Check("printimage", """
+    [DefaultFontPixelsFact] public void Print_with_an_image_buffer_current_lands_on_the_display() => Check("printimage", """
         img = CreateImage(30, 20)
         Locate 100, 100
         SetBuffer ImageBuffer(img)

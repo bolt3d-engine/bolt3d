@@ -37,7 +37,7 @@ public class CorpusWavTests
     public void Every_corpus_wav_reads_with_the_frame_count_its_header_gives()
     {
         AudioDevice.UseNullBackend();
-        var files = Directory.EnumerateFiles(CorpusSamples.Folder, "*.wav", SearchOption.AllDirectories).Order().ToList();
+        var files = Directory.EnumerateFiles(CorpusSamples.Folder, "*.wav", new EnumerationOptions { RecurseSubdirectories = true, MatchCasing = MatchCasing.CaseInsensitive }).Order().ToList();
         Assert.Equal(30, files.Count);
 
         int pcm = 0, mp3 = 0, stereo = 0, eightBit = 0;

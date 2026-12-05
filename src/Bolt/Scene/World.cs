@@ -200,6 +200,31 @@ public sealed partial class World : IDisposable
     /// default.</summary>
     public int MaxLights { get; set; } = 32;
 
+    /// <summary>The world's clock, in seconds: what everything that moves by itself while being drawn goes by (a
+    /// swaying surface, a camera effect that changes with time). The world never reads the system's clock: the
+    /// program sets this before it renders, from whatever clock it runs by, and a paused program leaves it alone.
+    /// 0 until set.</summary>
+    public float Time { get; set; }
+
+    /// <summary>
+    /// Raised when the engine could not do all that the program asked and went on with what it could: the first
+    /// argument is a short key naming the kind of warning (for example <c>CubeLayerLimit</c>: a surface with eight
+    /// cube-map layers, of which the eighth is not drawn), the second a sentence for the user. Each key is raised
+    /// at most once per world, however often its cause recurs. Handlers must not throw and must not change the world.
+    /// </summary>
+    public event Action<string, string>? Warning;
+
+    readonly HashSet<string> _warned = new(StringComparer.Ordinal);
+
+    /// <summary>Raises <see cref="Warning"/> unless this key was raised before in this world.</summary>
+    internal void Warn(string key, string text)
+    {
+        if (_warned.Add(key)) Warning?.Invoke(key, text);
+    }
+
+    /// <summary>The lists render-list builds collect casters into (see <see cref="CasterListPool"/>).</summary>
+    internal CasterListPool CasterLists { get; } = new();
+
     // ------------------------------------------------------------------ update, capture, render
 
     readonly List<Entity> _enabled = [];
@@ -280,6 +305,9 @@ public sealed partial class World : IDisposable
     /// <summary>The renderer, made by the first <see cref="Render"/>; null before.</summary>
     internal WorldRenderer? Renderer => _renderer;
 
+    /// <summary>The renderer, made now if no render made it yet.</summary>
+    internal WorldRenderer EnsureRenderer() => _renderer ??= new WorldRenderer(this);
+
     /// <summary>Whether each camera is drawn with 4x multisampling (Blitz3D's <c>AntiAlias</c>, here real
     /// multisampling); false by default. See <see cref="Render"/> for where it cannot apply.</summary>
     public bool Antialias { get; set; }
@@ -287,6 +315,16 @@ public sealed partial class World : IDisposable
     /// <summary>The number of triangles the last <see cref="Render"/> drew (Blitz3D's <c>TrisRendered</c>): the
     /// triangle count of every surface drawn, once per camera that drew it.</summary>
     public int TrianglesRendered => _renderer?.TrianglesRendered ?? 0;
+
+    /// <summary>
+    /// How many shadow maps (tiles of the shadow atlas, see <see cref="LightEntity.Shadows"/>) have been drawn in the
+    /// current reuse period: by every <see cref="Render"/>, <see cref="CameraEntity.RenderTo"/> and
+    /// <see cref="RenderCubeMap(Frame, WorldTexture, Vector3, Entity?)"/> since the first render of the current frame, or
+    /// since the second <see cref="Render"/> began when a frame has several. A directional light counts its three
+    /// cascades for every camera drawn (once for all six faces of a cube map), a spot light 1 and a point light 6 once
+    /// per period while the light stays as it was. 0 before any render with a shadow-casting light.
+    /// </summary>
+    public int ShadowMapsRendered => _renderer?.ShadowMapsRendered ?? 0;
 
     /// <summary>
     /// Blitz3D's <c>RenderWorld</c>: draws the world into the frame's current target (the window or a render target,
@@ -301,6 +339,7 @@ public sealed partial class World : IDisposable
     /// <param name="frame">The frame to draw into.</param>
     /// <param name="tween">1 draws the current state, 0 the state at the last <see cref="Capture"/>, values between
     /// interpolate (Blitz3D's render tweening).</param>
+    /// <exception cref="InvalidOperationException">Called from inside a camera effect of this world (<see cref="Effect"/>).</exception>
     /// <remarks>
     /// With <see cref="Antialias"/> the whole render goes into one 4-sample target the size of the frame's target,
     /// so cameras share depth exactly as without antialiasing. A render target's current pixels are first drawn into
@@ -308,18 +347,24 @@ public sealed partial class World : IDisposable
     /// its pixels from: there, a render whose cameras all clear colour copies back each camera's visible rectangle,
     /// and a render with a camera that keeps colour is drawn without antialiasing. A multisampled render target is
     /// always drawn into without it. The depth left in the frame's target before the render is not seen by an
-    /// antialiased render (its depth starts cleared). GPU objects (surface meshes, the antialiasing target, the mirror
-    /// target of <see cref="Mirror"/>s) are made on the first render that needs them; <see cref="ReleaseGraphics"/>,
-    /// <see cref="Clear"/> and <see cref="Dispose"/> free them.
+    /// antialiased render (its depth starts cleared). While a light in use casts shadows
+    /// (<see cref="LightEntity.Shadows"/>), each camera first draws the shadow maps it needs into the shadow atlas
+    /// (directional cascades fitted to it; spot and point maps only when no render of the current frame has drawn them
+    /// yet, see <see cref="ShadowMapsRendered"/>), and the entities that receive (<see cref="Entity.ReceivesShadows"/>)
+    /// are drawn lit per pixel and darkened by them.
+    /// GPU objects (surface meshes, the antialiasing target, the mirror target of <see cref="Mirror"/>s, the copy of the
+    /// target that surfaces showing <see cref="SceneTexture"/> sample, the shadow atlas) are made on the first render
+    /// that needs them; <see cref="ReleaseGraphics"/>, <see cref="Clear"/> and <see cref="Dispose"/> free them.
     /// </remarks>
     public void Render(Frame frame, float tween = 1)
     {
         ArgumentNullException.ThrowIfNull(frame);
+        _renderer?.ThrowIfRunningAfterPass();
         (_renderer ??= new WorldRenderer(this)).Render(frame, tween);
     }
 
     /// <summary>Frees the GPU objects rendering made: the engine mesh of every surface (made again by the next
-    /// <see cref="Render"/>), the antialiasing target and the mirror target. Call it before the window (graphics device) goes, for
+    /// <see cref="Render"/>), the antialiasing target, the mirror target, the shadow atlas, the copies made for <see cref="SceneTexture"/> and for camera effects, and the shader programs of the effects on this world's cameras (<see cref="CameraEntity.Effects"/>; compiled again when next used). Call it before the window (graphics device) goes, for
     /// example before changing graphics mode; freeing models frees their meshes anyway. Everything is released even
     /// if one release throws; the first exception is rethrown after.</summary>
     public void ReleaseGraphics()

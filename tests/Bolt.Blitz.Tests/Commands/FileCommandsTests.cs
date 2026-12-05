@@ -26,7 +26,8 @@ public sealed class FileCommandsTests : IDisposable
         Directory.Delete(root, true);
     }
 
-    string P(string name) => Path.Combine(root, name);
+    /// <summary>The full path of a name under the test's folder; the name may use backslashes, as the programs do.</summary>
+    string P(string name) => Path.Combine(root, name.Replace('\\', Path.DirectorySeparatorChar));
     byte[] Disk(string name) => File.ReadAllBytes(P(name));
     void Put(string name, params int[] bytes) => File.WriteAllBytes(P(name), bytes.Select(b => (byte)b).ToArray());
     void PutText(string name, string text) => File.WriteAllBytes(P(name), Encoding.Latin1.GetBytes(text));
@@ -501,6 +502,44 @@ public sealed class FileCommandsTests : IDisposable
         Assert.Equal(2, FileCommands.FileType(rt, "sub/"));
         Assert.Equal(2, FileCommands.FileType(rt, "SUB"));
         Assert.Equal(0, FileCommands.FileType(rt, "sub\\File.TXT\\"));     // ... but not on a file
+    }
+
+    [Fact] public void A_drive_letter_is_dropped_where_there_are_no_drives()
+    {
+        // docs/blitz-differences.md, "File names on Linux and macOS". The mapping itself is tested on every system ...
+        Assert.Equal("/games/a.png", FileNames.FromWindowsOnAnySystem("C:\\games\\a.png", '/'));
+        Assert.Equal("/games/a.png", FileNames.FromWindowsOnAnySystem("d:/games\\a.png", '/'));
+        Assert.Equal("a.png", FileNames.FromWindowsOnAnySystem("C:a.png", '/'));
+        Assert.Equal("", FileNames.FromWindowsOnAnySystem("C:", '/'));
+        Assert.Equal("media/a.png", FileNames.FromWindowsOnAnySystem("media\\a.png", '/'));
+        Assert.Equal("ab:c", FileNames.FromWindowsOnAnySystem("ab:c", '/'));        // not a drive
+        Assert.Equal("1:c", FileNames.FromWindowsOnAnySystem("1:c", '/'));
+        // ... and its use only where there are no drives.
+        if (OperatingSystem.IsWindows())
+            return;
+        PutText("File.TXT", "hello");
+        Assert.True(Read("C:" + root.Replace('/', '\\') + "\\file.txt") > 0);
+        Assert.Equal(1, FileCommands.FileType(rt, "c:" + root + "/FILE.TXT"));
+        Assert.Equal(1, FileCommands.FileType(rt, "C:File.TXT"));                  // drive-relative: from the current directory
+    }
+
+    [Fact] public void A_name_in_another_case_finds_the_file_and_the_first_in_name_order_when_there_are_two()
+    {
+        Directory.CreateDirectory(P("Media"));
+        PutText("Media\\Skin.PNG", "1");
+        var found = FileNames.MatchExistingCaseOnAnySystem(P("MEDIA\\skin.png"));
+        Assert.True(File.Exists(found));
+        Assert.Equal(P("Media\\Skin.PNG"), found, ignoreCase: true);
+        Assert.Equal(P("media\\none\\X.png"), FileNames.MatchExistingCaseOnAnySystem(P("media\\none\\X.png")), ignoreCase: true);
+        Assert.EndsWith(Path.DirectorySeparatorChar.ToString(), FileNames.MatchExistingCaseOnAnySystem(P("MEDIA") + Path.DirectorySeparatorChar));
+        Assert.Equal("", FileNames.MatchExistingCaseOnAnySystem(""));
+
+        PutText("two.txt", "lower");
+        PutText("TWO.txt", "upper");
+        if (File.ReadAllText(P("two.txt")) != "lower")
+            return;                                                                 // this file system ignores case: one file
+        Assert.Equal(P("TWO.txt"), FileNames.MatchExistingCaseOnAnySystem(P("Two.TXT")));   // ordinal order: capitals first
+        Assert.Equal(P("two.txt"), FileNames.MatchExistingCaseOnAnySystem(P("two.txt")));   // as written wins
     }
 
     [Fact] public void BlitzPath_resolves_against_the_current_directory_of_the_run()

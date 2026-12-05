@@ -322,9 +322,10 @@ same milestone are independent of each other.
 | 2 (done) | Mesh layer, World basics (primitives, camera, lights, textures), Classic look | 3D commands as the engine gains them | `mak/primitives`, `mak/lights`, similar: seven `mak` programs |
 | 3 (done) | Parallel: our own model loaders (`.x`, `.3ds`, `.b3d`, `.md2`; no Assimp); animation (bones and MD2 frames in the shader); Blitz3D's collisions and picking, ported; terrain, sprites, planes, mirrors; real cube maps; audio (`Bolt.Audio` over OpenAL) | Commands for each: 3D all but the BSP commands, audio 17 of 17 | **First finish line: all 21 `samples/mak`** (reached) |
 | 4 | Taken into Milestone 3: the first finish line moved there (2026-11-27) | | |
-| 5 | Modern look | New shader commands for Blitz code | Owner's own demos |
+| 5 | Water parts, normal maps, shadows and post effects in the standard look (owner, 2026-12-03; design `2026-12-03-m5-effects-design.md`) | New commands for each | The island demo |
 | 6 | Remaining samples, tutorials, games | Same | **Second finish line** |
 | later | Linux pass, then macOS pass | | |
+| later | The HDR "Modern look" and custom shaders on meshes (were Milestone 5 until 2026-12-03) | Commands to load and set mesh shaders | |
 | desired later | A physics library (Jolt, Bullet or similar) for the engine, beside Blitz3D's own collisions (owner, 2026-11-27) | New commands if Blitz code should reach it | Real physics for new games |
 | desired later | Modern model formats through a managed glTF library (owner, 2026-11-27) | `LoadMesh` could accept them | |
 | future | | `--strict` compile mode rejecting undocumented-but-tolerated syntax; warnings in lenient mode | Stricter checking for new code |

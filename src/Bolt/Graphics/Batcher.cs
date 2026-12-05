@@ -57,6 +57,47 @@ internal sealed unsafe class Batcher : IDisposable
     /// <summary>A 1x1 opaque white texture for untextured shapes.</summary>
     public GpuHandle WhiteTexture { get; }
 
+    /// <summary>The layout of <see cref="FullScreenTriangle"/>: one vec2 position at location 0, in clip space.</summary>
+    public static readonly VertexLayout FullScreenLayout = new(new VertexElement("aPosition", VertexFormat.Float2));
+
+    private GpuHandle _fullScreenVertices, _fullScreenIndices;
+
+    /// <summary>
+    /// One triangle whose clip-space corners (-1,-1), (3,-1), (-1,3) cover the whole viewport, for full-screen passes:
+    /// made on first use and freed with the batcher, which lives as long as the device (so no per-pass allocation and no
+    /// <see cref="GraphicsResource"/> to count).
+    /// </summary>
+    public (GpuHandle Vertices, GpuHandle Indices) FullScreenTriangle()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_fullScreenIndices.IsValid) return (_fullScreenVertices, _fullScreenIndices);
+        ReadOnlySpan<float> corners = [-1, -1, 3, -1, -1, 3];
+        ReadOnlySpan<uint> indices = [0, 1, 2];
+        var vertices = _device.CreateBuffer(BufferKind.Vertex, corners.Length * sizeof(float), false);
+        try
+        {
+            _device.UpdateBuffer(vertices, MemoryMarshal.AsBytes(corners));
+            var ib = _device.CreateBuffer(BufferKind.Index, indices.Length * sizeof(uint), false);
+            try
+            {
+                _device.UpdateBuffer(ib, MemoryMarshal.AsBytes(indices));
+            }
+            catch
+            {
+                _device.DestroyBuffer(ib);
+                throw;
+            }
+            _fullScreenIndices = ib;
+        }
+        catch
+        {
+            _device.DestroyBuffer(vertices);
+            throw;
+        }
+        _fullScreenVertices = vertices;
+        return (_fullScreenVertices, _fullScreenIndices);
+    }
+
     public int PendingCommands => _commandCount;
 
     /// <summary>Draw calls sent by <see cref="Flush"/> since the batcher was made (one per command).</summary>
@@ -173,6 +214,8 @@ internal sealed unsafe class Batcher : IDisposable
         NativeMemory.Free(_indices);
         if (_vertexBuffer.IsValid) _device.DestroyBuffer(_vertexBuffer);
         if (_indexBuffer.IsValid) _device.DestroyBuffer(_indexBuffer);
+        if (_fullScreenVertices.IsValid) _device.DestroyBuffer(_fullScreenVertices);
+        if (_fullScreenIndices.IsValid) _device.DestroyBuffer(_fullScreenIndices);
         if (WhiteTexture.IsValid) _device.DestroyTexture(WhiteTexture);
         if (_shader.IsValid) _device.DestroyShader(_shader);
     }

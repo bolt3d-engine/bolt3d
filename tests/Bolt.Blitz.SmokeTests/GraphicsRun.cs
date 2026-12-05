@@ -109,9 +109,12 @@ static class GraphicsRun
         Assert.Throws<BlitzRuntimeException>(() => Run(source, null, commands));
 
     static readonly BlockingCollection<Action> Work = new();
+    static readonly Action<Action> Post = Work.Add;
 
     static GraphicsRun()
     {
+        // tools/SmokeRunner hands over the process's main thread (macOS allows windows only there): post to it instead.
+        if (AppContext.GetData("Bolt.Tests.MainThread") is Action<Action> post) { Post = post; return; }
         var thread = new Thread(() => { foreach (var action in Work.GetConsumingEnumerable()) action(); })
             { IsBackground = true, Name = "Blitz GPU" };
         thread.Start();
@@ -122,7 +125,7 @@ static class GraphicsRun
     {
         ExceptionDispatchInfo? error = null;
         using var done = new ManualResetEventSlim();
-        Work.Add(() =>
+        Post(() =>
         {
             try { action(); }
             catch (Exception e) { error = ExceptionDispatchInfo.Capture(e); }

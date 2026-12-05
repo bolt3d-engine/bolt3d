@@ -6,10 +6,14 @@ internal sealed partial class GlDevice
 {
     private const int MaxTextureSlots = 8;
 
-    // Cube samplers uCube0..7 read units 8..15: a unit is never sampled as two kinds (which OpenGL rejects at draw
-    // time), and 16 units is what a fragment shader is guaranteed on OpenGL 3.3 and ES 3.0.
-    private const int CubeUnitBase = MaxTextureSlots;
-    private const int MaxCubeSlots = 8;
+    // Cube samplers uCube0..6 read units 8..14 and uShadowAtlas unit 15: a unit is never sampled as two kinds (which
+    // OpenGL rejects at draw time), and 16 units is what a fragment shader is guaranteed on OpenGL 3.3 and ES 3.0.
+    // A sampler named uCube7 (the mesh shader's eighth layer) starts on unit 14 beside uCube6, never on the default
+    // unit 0 or on the shadow atlas's; the mesh shader points it at the cube unit it borrows for a draw.
+    private const int CubeUnitBase = CubeTexture.FirstUnit;
+    private const int MaxCubeSlots = CubeTexture.MaxPerDraw;
+    private const int ShadowUnit = CubeUnitBase + MaxCubeSlots;
+    private const int TextureUnits = ShadowUnit + 1;
 
     private sealed class ProgramRecord
     {
@@ -75,7 +79,7 @@ internal sealed partial class GlDevice
         var record = new ProgramRecord { Name = program };
         _programs.Add(handle.Id, record);
 
-        // Samplers uTexture0..7 read texture units 0..7. Uniform values are program state, shared by every context.
+        // Samplers uTexture0..7 read texture units 0..7, uCube0..6 units 8..14, uShadowAtlas unit 15. Uniform values are program state, shared by every context.
         UseProgram(handle.Id, program);
         for (int i = 0; i < MaxTextureSlots; i++)
         {
@@ -87,6 +91,10 @@ internal sealed partial class GlDevice
             int location = Location(record, "uCube" + i);
             if (location >= 0) _gl.Uniform1(location, CubeUnitBase + i);
         }
+        int eighthCube = Location(record, "uCube" + MaxCubeSlots);
+        if (eighthCube >= 0) _gl.Uniform1(eighthCube, ShadowUnit - 1);
+        int shadowLocation = Location(record, "uShadowAtlas");
+        if (shadowLocation >= 0) _gl.Uniform1(shadowLocation, ShadowUnit);
         try
         {
             CheckGl("creating a shader");
@@ -319,7 +327,8 @@ internal sealed partial class GlDevice
         {
             List<VaoKey>? stale = null;
             foreach (var key in state.Vaos.Keys)
-                if (key.VertexBuffer == buffer.Id || key.IndexBuffer == buffer.Id || key.ExtraVertexBuffer == buffer.Id)
+                if (key.VertexBuffer == buffer.Id || key.IndexBuffer == buffer.Id || key.ExtraVertexBuffer == buffer.Id
+                    || key.InstanceBuffer == buffer.Id)
                     (stale ??= new()).Add(key);
             if (stale == null) continue;
             foreach (var key in stale)

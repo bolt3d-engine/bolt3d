@@ -147,14 +147,17 @@ public sealed class RobustnessTests : IDisposable
         File.Copy(Tones.Ogg, path);
         var channel = Music.Play(path, loop: true)!;
         Assert.True(channel.IsPlaying);
-        Assert.Throws<IOException>(() => File.Delete(path)); // held open while it plays
+        Assert.True(TestAudio.HeldOpen(path)); // held open while it plays
+        if (OperatingSystem.IsWindows())
+            Assert.Throws<IOException>(() => File.Delete(path)); // which on Windows also keeps it from being deleted
 
         backend.StreamSpaceBroken = true;
         AudioDevice.Default.PumpStreams();
         lock (AudioDevice.Default.Gate) backend.Advance(2); // what was queued (1 s) has played
         AudioDevice.Default.PumpStreams();
         Assert.False(channel.IsPlaying);
-        File.Delete(path); // throws while the decoder still holds the file open
+        Assert.False(TestAudio.HeldOpen(path));
+        File.Delete(path); // throws on Windows while the decoder still holds the file open
     }
 
     [Fact]

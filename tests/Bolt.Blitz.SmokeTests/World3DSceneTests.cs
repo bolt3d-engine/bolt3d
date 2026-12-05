@@ -47,7 +47,7 @@ public sealed class World3DSceneTests
         var (width, height, pixels) = host.DisplayAtEnd!.Value;
         PictureBaseline.Check($"{name}-{(perPixel ? "per-pixel" : "per-vertex")}", pixels, width, height,
             Path.Combine(Folder(), "Baselines"), Path.Combine(AppContext.BaseDirectory, "BaselineFailures"),
-            Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null);
+            Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null, PictureBaseline.PlatformVariant);
     }
 
     /// <summary>Every scene file is in the list, and each can be sent to real Blitz3D: the oracle's picture mode accepts
