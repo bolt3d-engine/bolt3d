@@ -291,6 +291,139 @@ public class EditingTests
         Assert.NotEqual(function, command);
     }
 
+    [AvaloniaTheory]
+    [InlineData("Pri", " 1", "Pri 1")]
+    [InlineData("x", " = 1", "x = 1")]
+    [InlineData("Pri", "(", "Pri(")]
+    [InlineData("gra", ",", "gra,")]
+    [InlineData("Gra", ".", "Gra.")]
+    [InlineData("Gra", ":", "Gra:")]
+    public void TypingPunctuation_NeverInsertsTheSelectedItem(string word, string then, string expected)
+    {
+        using var ide = new TestIde();
+        var (window, tab) = Start(ide);
+
+        TestIde.Type(window, word);
+        Assert.True(tab.IsCompletionOpen);
+        TestIde.Type(window, then);
+
+        Assert.Equal(expected, tab.Text);
+    }
+
+    [AvaloniaFact]
+    public void Enter_OnAWordThatIsAnItem_ReCasesIt()
+    {
+        using var ide = new TestIde();
+        var (window, tab) = Start(ide);
+
+        TestIde.Type(window, "print");
+        Assert.True(tab.IsCompletionOpen);
+        TestIde.Press(window, Key.Enter);
+
+        Assert.Equal("Print", tab.Text);
+    }
+
+    [AvaloniaFact]
+    public void ColumnZero_UnderlinesTheWholeLine_NotItsFirstWord()
+    {
+        var document = new AvaloniaEdit.Document.TextDocument("Print 1\n  Graphics 640,480  \n");
+
+        Assert.Equal((0, "Print 1".Length), ErrorMarkers.SegmentOf(document, new Diagnostic(DiagnosticSeverity.Error, "a.bb", 1, 0, "x")));
+        var second = ErrorMarkers.SegmentOf(document, new Diagnostic(DiagnosticSeverity.Error, "a.bb", 2, 0, "x"));
+        Assert.Equal("Graphics 640,480", document.GetText(second.Offset, second.Length));
+        var word = ErrorMarkers.SegmentOf(document, new Diagnostic(DiagnosticSeverity.Error, "a.bb", 2, 3, "x"));
+        Assert.Equal("Graphics", document.GetText(word.Offset, word.Length));
+    }
+
+    [AvaloniaFact]
+    public async Task MarginMarks_FollowShownDiagnostics()
+    {
+        using var ide = new TestIde();
+        var (window, tab) = Start(ide, "Print 1\nLoadBSP \"x\"\nPrint 2\nLoadBSP \"y\"\n");
+
+        await window.ProgramModel.CheckNow(tab);
+        Assert.Equal(2, tab.ShownDiagnostics.Count);
+        Assert.Equal([2, 4], tab.MarkedLines);
+        Assert.Single(tab.Editor.TextArea.LeftMargins.OfType<ErrorMargin>());
+
+        tab.Editor.Document.Text = "Print 1\nWhile\n";
+        await window.ProgramModel.CheckNow(tab);
+        var error = Assert.Single(tab.ShownDiagnostics);
+        Assert.Equal([error.Line], tab.MarkedLines);
+
+        tab.Editor.Document.Text = "Print 1\n";
+        await window.ProgramModel.CheckNow(tab);
+        Assert.Empty(tab.MarkedLines);
+    }
+
+    [AvaloniaFact]
+    public async Task CheckerFailure_BecomesAnError()
+    {
+        using var ide = new TestIde();
+        var (window, tab) = Start(ide, "Print 1\n");
+        var model = window.ProgramModel;
+        model.Checker = (_, _, _) => throw new InvalidOperationException("boom");
+
+        await model.CheckNow(tab);
+
+        var error = Assert.Single(model.DiagnosticsOf(tab));
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal(model.MainFileOf(tab), error.File);
+        Assert.Equal((1, 0), (error.Line, error.Column));
+        Assert.Equal("Internal error while checking: InvalidOperationException: boom", error.Text);
+        Assert.Single(tab.ShownDiagnostics);
+    }
+
+    [AvaloniaFact]
+    public async Task SubscriberFailure_GoesToTheStatusLine()
+    {
+        using var ide = new TestIde();
+        var window = ide.Show();
+        var model = window.ProgramModel;
+        model.Debounce = TimeSpan.FromHours(1);    // only the check this test starts runs
+        var tab = window.Documents.Active!;
+        tab.Editor.Document.Text = "Print 1\n";
+        var after = 0;
+        model.DiagnosticsChanged += _ => throw new InvalidOperationException("bad subscriber");
+        model.DiagnosticsChanged += _ => after++;
+
+        await model.CheckNow(tab);
+
+        Assert.Equal("Internal error while checking: InvalidOperationException: bad subscriber", window.StatusMessage.Text);
+        Assert.Equal(1, after);
+    }
+
+    [AvaloniaFact]
+    public async Task Stop_WhileACheckRuns_ChangesNothing()
+    {
+        using var ide = new TestIde();
+        var window = ide.Show();
+        var model = window.ProgramModel;
+        model.Debounce = TimeSpan.FromHours(1);
+        using var started = new ManualResetEventSlim();
+        using var gate = new ManualResetEventSlim();
+        model.Checker = (main, read, _) =>
+        {
+            started.Set();
+            gate.Wait(TimeSpan.FromSeconds(30));
+            return CompileCheck.Check(main, read, CancellationToken.None);
+        };
+        var tab = window.Documents.Active!;
+        tab.Editor.Document.Text = "While\n";
+        var raised = 0;
+        model.DiagnosticsChanged += _ => raised++;
+
+        var check = model.CheckNow(tab);
+        Assert.True(started.Wait(TimeSpan.FromSeconds(30)));
+        model.Stop();
+        gate.Set();
+        await check;
+
+        Assert.Equal(0, raised);
+        Assert.Empty(model.DiagnosticsOf(tab));
+        Assert.Empty(tab.ShownDiagnostics);
+    }
+
     /// <summary>The foreground colour the editor draws at a column (0-based) of a line (1-based).</summary>
     static Color? ColourAt(DocumentTab tab, int line, int column)
     {

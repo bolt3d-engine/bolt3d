@@ -99,12 +99,40 @@ public sealed class ProgramModel
         {
             return;
         }
+        catch (Exception e)
+        {
+            // A failing check is shown as an error, not lost: without it there would be no underline and no reason why.
+            found = [new Diagnostic(DiagnosticSeverity.Error, main, 1, 0, InternalError(e))];
+        }
         if (stopped || version != textVersion)
             return;
         results[main] = found;
         foreach (var open in documents.Tabs.ToList())
             if (string.Equals(MainFileOf(open), main, StringComparison.OrdinalIgnoreCase))
-                DiagnosticsChanged?.Invoke(open);
+                RaiseDiagnosticsChanged(open);
+    }
+
+    /// <summary>A line for the status bar: a subscriber of <see cref="DiagnosticsChanged"/> failed.</summary>
+    public event Action<string>? Status;
+
+    static string InternalError(Exception e) => $"Internal error while checking: {e.GetType().Name}: {e.Message}";
+
+    /// <summary>Every subscriber is called, even after one fails; a failure goes to <see cref="Status"/>.</summary>
+    void RaiseDiagnosticsChanged(DocumentTab tab)
+    {
+        if (DiagnosticsChanged is null)
+            return;
+        foreach (var handler in DiagnosticsChanged.GetInvocationList().Cast<Action<DocumentTab>>())
+        {
+            try
+            {
+                handler(tab);
+            }
+            catch (Exception e)
+            {
+                Status?.Invoke(InternalError(e));
+            }
+        }
     }
 
     /// <summary>The window has closed: no more checks start, and the result of one still running is dropped.</summary>

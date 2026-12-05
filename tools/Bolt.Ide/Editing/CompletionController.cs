@@ -63,7 +63,7 @@ public sealed class CompletionController
     /// <summary>The keys the open list takes; false (key not used) when it is closed.</summary>
     public bool HandleKey(Key key, KeyModifiers modifiers)
     {
-        if (!IsOpen || modifiers != KeyModifiers.None)
+        if (!IsOpen || modifiers != KeyModifiers.None || Items.Count == 0)
             return false;
         switch (key)
         {

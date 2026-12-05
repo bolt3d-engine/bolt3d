@@ -38,6 +38,7 @@ public partial class MainWindow : Avalonia.Controls.Window
         Documents.Status += SetStatus;
         ProgramModel = new ProgramModel(Documents, services.Catalog);
         ProgramModel.DiagnosticsChanged += OnDiagnosticsChanged;
+        ProgramModel.Status += SetStatus;
 
         Width = settings.WindowWidth;
         Height = settings.WindowHeight;

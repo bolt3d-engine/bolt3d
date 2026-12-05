@@ -127,6 +127,9 @@ public sealed class DocumentTab
     /// <summary>The problems underlined in this tab: those of its program's last check that are in its own file.</summary>
     public IReadOnlyList<Diagnostic> ShownDiagnostics => markers?.Shown ?? [];
 
+    /// <summary>The lines (1-based) with a problem mark in the left margin.</summary>
+    public IReadOnlyList<int> MarkedLines => markers?.MarkedLines ?? [];
+
     /// <summary>Letters, digits and '_' on both sides of the caret; "" when there are none.</summary>
     public string WordAtCaret()
     {
@@ -149,8 +152,7 @@ public sealed class DocumentTab
         model = programModel;
         var textArea = Editor.TextArea;
         textArea.TextView.LineTransformers.Add(new Highlighter(model.Catalog, () => programNames, () => Palette.For(Editor.ActualThemeVariant)));
-        markers = new ErrorMarkers(textArea.TextView);
-        textArea.TextView.BackgroundRenderers.Add(markers);
+        markers = new ErrorMarkers(textArea);
         completion = new CompletionController(textArea, model.Catalog, help);
         hint = new ParameterHint(textArea);
 

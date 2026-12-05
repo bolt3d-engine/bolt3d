@@ -6,21 +6,27 @@ using Avalonia.Input;
 using Avalonia.Media;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
+using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
 using Bolt.Ide.Core;
 
 /// <summary>Wavy underlines under the problems of one tab's file: red for an error, amber for a command that is not
-/// implemented yet. Hovering an underline shows its text.</summary>
+/// implemented yet. Hovering an underline shows its text. The lines with a problem also get a mark in the editor's
+/// left margin (<see cref="ErrorMargin"/>).</summary>
 public sealed class ErrorMarkers : IBackgroundRenderer
 {
     const double Amplitude = 2, Step = 3;
 
     readonly TextView textView;
+    readonly ErrorMargin margin;
     IReadOnlyList<Diagnostic> shown = [];
 
-    public ErrorMarkers(TextView textView)
+    public ErrorMarkers(TextArea textArea)
     {
-        this.textView = textView;
+        textView = textArea.TextView;
+        margin = new ErrorMargin(this);
+        textArea.LeftMargins.Add(margin);
+        textView.BackgroundRenderers.Add(this);
         textView.PointerMoved += OnPointerMoved;
         textView.PointerExited += (_, _) => ToolTip.SetTip(textView, null);
     }
@@ -28,12 +34,33 @@ public sealed class ErrorMarkers : IBackgroundRenderer
     /// <summary>What is underlined now.</summary>
     public IReadOnlyList<Diagnostic> Shown => shown;
 
+    /// <summary>The lines (1-based, ascending, within the text) that have a mark in the margin.</summary>
+    public IReadOnlyList<int> MarkedLines { get; private set; } = [];
+
     public KnownLayer Layer => KnownLayer.Selection;
 
     public void Show(IReadOnlyList<Diagnostic> diagnostics)
     {
         shown = diagnostics;
+        var lineCount = textView.Document?.LineCount ?? 1;
+        MarkedLines = diagnostics.Select(d => Math.Clamp(d.Line, 1, lineCount)).Distinct().Order().ToList();
         textView.InvalidateLayer(Layer);
+        margin.InvalidateVisual();
+    }
+
+    /// <summary>The severity a line's margin mark shows: Error when the line has any error.</summary>
+    internal DiagnosticSeverity? SeverityAt(int line)
+    {
+        var lineCount = textView.Document?.LineCount ?? 1;
+        DiagnosticSeverity? found = null;
+        foreach (var d in shown)
+            if (Math.Clamp(d.Line, 1, lineCount) == line)
+            {
+                if (d.Severity == DiagnosticSeverity.Error)
+                    return DiagnosticSeverity.Error;
+                found = d.Severity;
+            }
+        return found;
     }
 
     /// <summary>Where a problem is underlined: the word at its line and column, else the rest of the line (the whole
@@ -43,7 +70,7 @@ public sealed class ErrorMarkers : IBackgroundRenderer
         var line = document.GetLineByNumber(Math.Clamp(diagnostic.Line, 1, document.LineCount));
         var text = document.GetText(line);
         var start = diagnostic.Column >= 1 ? Math.Min(diagnostic.Column - 1, text.Length) : 0;
-        if (start < text.Length && IsWordChar(text[start]))
+        if (diagnostic.Column >= 1 && start < text.Length && IsWordChar(text[start]))
         {
             var wordEnd = start;
             while (wordEnd < text.Length && IsWordChar(text[wordEnd])) wordEnd++;
@@ -112,5 +139,41 @@ public sealed class ErrorMarkers : IBackgroundRenderer
         }
         if (!Equals(ToolTip.GetTip(textView), tip))
             ToolTip.SetTip(textView, tip);
+    }
+}
+
+/// <summary>A narrow strip between the line numbers and the text: a small mark on each line with a problem, red for an
+/// error, amber for a command that is not implemented yet.</summary>
+public sealed class ErrorMargin : AbstractMargin
+{
+    const double MarkWidth = 6;
+
+    readonly ErrorMarkers markers;
+
+    public ErrorMargin(ErrorMarkers markers) => this.markers = markers;
+
+    protected override Size MeasureOverride(Size availableSize) => new(MarkWidth, 0);
+
+    protected override void OnTextViewVisualLinesChanged()
+    {
+        base.OnTextViewVisualLinesChanged();
+        InvalidateVisual();
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        if (markers.MarkedLines.Count == 0 || TextView is not { VisualLinesValid: true } view)
+            return;
+        var palette = Palette.For(view.ActualThemeVariant);
+        foreach (var line in view.VisualLines)
+        {
+            var number = line.FirstDocumentLine.LineNumber;
+            if (markers.SeverityAt(number) is not { } severity)
+                continue;
+            var top = line.VisualTop - view.VerticalOffset;
+            var size = Math.Min(MarkWidth - 2, line.Height - 2);
+            context.FillRectangle(severity == DiagnosticSeverity.Error ? palette.Error : palette.NotImplemented,
+                new Rect(1, top + (line.Height - size) / 2, MarkWidth - 2, size));
+        }
     }
 }
