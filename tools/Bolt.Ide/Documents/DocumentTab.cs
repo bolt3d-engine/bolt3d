@@ -5,9 +5,12 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
+using Bolt.Ide.Core;
 
 /// <summary>One open file and the editor that shows it.</summary>
 public sealed class DocumentTab
@@ -100,6 +103,180 @@ public sealed class DocumentTab
     /// <summary>A character above U+00FF was refused.</summary>
     internal event Action<DocumentTab>? NonLatin1Refused;
 
+    // ---- Editor intelligence (attached by the window: highlighting, completion, hints, error underlines) ----------
+
+    ProgramModel? model;
+    CompletionController? completion;
+    ParameterHint? hint;
+    ErrorMarkers? markers;
+    IReadOnlySet<string> programNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    bool updatePending, letterTyped, swallowSpace;
+
+    /// <summary>The command or function call the caret is in; updated on caret moves and text changes.</summary>
+    public CallInfo? CurrentCall { get; private set; }
+
+    public event Action? CurrentCallChanged;
+
+    public bool IsCompletionOpen => completion?.IsOpen ?? false;
+    public IReadOnlyList<CompletionItem> CompletionItems => completion?.Items ?? [];
+    public bool IsHintOpen => hint?.IsOpen ?? false;
+    public string HintText => hint?.Text ?? "";
+    public int HintBoldStart => hint?.BoldStart ?? 0;
+    public int HintBoldLength => hint?.BoldLength ?? 0;
+
+    /// <summary>The problems underlined in this tab: those of its program's last check that are in its own file.</summary>
+    public IReadOnlyList<Diagnostic> ShownDiagnostics => markers?.Shown ?? [];
+
+    /// <summary>Letters, digits and '_' on both sides of the caret; "" when there are none.</summary>
+    public string WordAtCaret()
+    {
+        var document = Editor.Document;
+        var caret = Editor.CaretOffset;
+        var start = caret;
+        while (start > 0 && IsWordChar(document.GetCharAt(start - 1))) start--;
+        var end = caret;
+        while (end < document.TextLength && IsWordChar(document.GetCharAt(end))) end++;
+        return document.GetText(start, end - start);
+    }
+
+    static bool IsWordChar(char c) => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_';
+
+    /// <summary>Once, when the window takes the tab: colours, completion, the parameter hint and the underlines.</summary>
+    internal void AttachEditing(ProgramModel programModel, HelpLibrary help)
+    {
+        if (model is not null)
+            return;
+        model = programModel;
+        var textArea = Editor.TextArea;
+        textArea.TextView.LineTransformers.Add(new Highlighter(model.Catalog, () => programNames, () => Palette.For(Editor.ActualThemeVariant)));
+        markers = new ErrorMarkers(textArea.TextView);
+        textArea.TextView.BackgroundRenderers.Add(markers);
+        completion = new CompletionController(textArea, model.Catalog, help);
+        hint = new ParameterHint(textArea);
+
+        textArea.AddHandler(InputElement.KeyDownEvent, OnEditorKeyDown, RoutingStrategies.Tunnel);
+        textArea.AddHandler(InputElement.KeyUpEvent, (_, _) => swallowSpace = false, RoutingStrategies.Tunnel);
+        textArea.TextEntered += (_, e) =>
+        {
+            if (e.Text is { Length: > 0 } text && char.IsAsciiLetter(text[^1]))
+                letterTyped = true;
+            ScheduleUpdate();
+        };
+        Editor.Document.TextChanged += (_, _) => ScheduleUpdate();
+        textArea.Caret.PositionChanged += (_, _) => ScheduleUpdate();
+        Editor.ActualThemeVariantChanged += (_, _) => textArea.TextView.Redraw();
+        ScheduleUpdate();
+    }
+
+    internal void ShowDiagnostics(IReadOnlyList<Diagnostic> diagnostics) => markers?.Show(diagnostics);
+
+    /// <summary>The tab is no longer shown: its completion list and hint go.</summary>
+    internal void ClosePopups()
+    {
+        completion?.Close();
+        hint?.Close();
+    }
+
+    /// <summary>One update for any number of changes made before the UI thread is next free.</summary>
+    void ScheduleUpdate()
+    {
+        if (updatePending)
+            return;
+        updatePending = true;
+        Dispatcher.UIThread.Post(() => { if (updatePending) UpdateNow(); });
+    }
+
+    /// <summary>The call context, the hint and the completion list for the current text and caret.</summary>
+    void UpdateNow()
+    {
+        updatePending = false;
+        if (model is null)
+            return;
+        var text = Text;
+        var caret = Editor.CaretOffset;
+        var outline = model.OutlineOf(this);
+        UpdateProgramNames(outline);
+
+        var call = CallContext.At(text, caret, outline, model.Catalog);
+        if (!SameCall(call, CurrentCall))
+        {
+            CurrentCall = call;
+            CurrentCallChanged?.Invoke();
+        }
+        var typed = letterTyped;
+        letterTyped = false;
+        if (TopLevel.GetTopLevel(Editor) is null)
+        {
+            ClosePopups();    // a tab not shown (another is selected) shows no popup
+            return;
+        }
+        if (!IsReadOnly)
+            completion!.Update(text, caret, model.FileOf(this), outline, typed);
+
+        // After the list: AvaloniaEdit closes a popup opened after another when that one closes (their key handlers
+        // are a stack), so the hint is put right last.
+        var (line, statement) = StatementAt(text, caret);
+        hint!.Update(call, line, statement);
+    }
+
+    static bool SameCall(CallInfo? a, CallInfo? b) =>
+        a is null ? b is null : b is not null && a.Name == b.Name && a.Signature == b.Signature && a.ParameterIndex == b.ParameterIndex;
+
+    /// <summary>The caret's line (1-based) and which statement of it the caret is in (the ':' before it outside strings).</summary>
+    static (int Line, int Statement) StatementAt(string text, int caret)
+    {
+        var line = 1;
+        var lineStart = 0;
+        for (var i = text.IndexOf('\n'); i >= 0 && i < caret; i = text.IndexOf('\n', i + 1))
+        {
+            line++;
+            lineStart = i + 1;
+        }
+        var statement = 0;
+        var inString = false;
+        for (var i = lineStart; i < caret; i++)
+        {
+            var c = text[i];
+            if (c == '"') inString = !inString;
+            else if (!inString && c == ';') break;
+            else if (!inString && c == ':') statement++;
+        }
+        return (line, statement);
+    }
+
+    /// <summary>The program's functions and types, coloured by the highlighter; the view is redrawn when they change.</summary>
+    void UpdateProgramNames(Outline outline)
+    {
+        var names = new HashSet<string>(
+            outline.Symbols.Where(s => s.Kind is SymbolKind.Function or SymbolKind.Type).Select(s => s.Name), StringComparer.OrdinalIgnoreCase);
+        if (names.SetEquals(programNames))
+            return;
+        programNames = names;
+        Editor.TextArea.TextView.Redraw();
+    }
+
+    void OnEditorKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (updatePending)
+            UpdateNow();    // the keys act on what the user sees after everything typed so far
+        if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.Control)
+        {
+            e.Handled = true;
+            swallowSpace = true;    // some platforms also send the space as text
+            if (!IsReadOnly && model is not null)
+                completion!.Request(Text, Editor.CaretOffset, model.FileOf(this), model.OutlineOf(this));
+            return;
+        }
+        if (completion!.HandleKey(e.Key, e.KeyModifiers))
+        {
+            e.Handled = true;
+            if (!completion.IsOpen)
+                ScheduleUpdate();    // closing the list may have taken the hint with it
+        }
+        else if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && hint!.Dismiss())
+            e.Handled = true;
+    }
+
     internal void MarkSaved(string path)
     {
         Path = path;
@@ -119,6 +296,11 @@ public sealed class DocumentTab
     /// <summary>Typed text: characters Latin-1 cannot hold are dropped before they reach the document.</summary>
     void OnTextEntering(object? sender, TextInputEventArgs e)
     {
+        if (swallowSpace && e.Text == " ")
+        {
+            e.Handled = true;    // the text a platform sends with Ctrl+Space
+            return;
+        }
         if (e.Text is not { } text || FileText.FirstNonLatin1(text) < 0)
             return;
         var kept = new string(text.Where(c => c <= 'ÿ').ToArray());

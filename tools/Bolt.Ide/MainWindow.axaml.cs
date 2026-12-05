@@ -22,6 +22,7 @@ public partial class MainWindow : Avalonia.Controls.Window
     readonly Settings settings;
     readonly HashSet<DocumentTab> hooked = [];
     List<string>? recentShown;
+    DocumentTab? statusTab;     // the tab the status line's signature and problem are about
     bool syncingTabs, closing, closeConfirmed;
 
     public MainWindow(IdeServices services)
@@ -35,6 +36,8 @@ public partial class MainWindow : Avalonia.Controls.Window
         Documents = new DocumentSet(services.Dialogs, settings);
         Documents.Changed += OnDocumentsChanged;
         Documents.Status += SetStatus;
+        ProgramModel = new ProgramModel(Documents, services.Catalog);
+        ProgramModel.DiagnosticsChanged += OnDiagnosticsChanged;
 
         Width = settings.WindowWidth;
         Height = settings.WindowHeight;
@@ -59,8 +62,58 @@ public partial class MainWindow : Avalonia.Controls.Window
     public DocumentSet Documents { get; }
     public IdeServices Services { get; }
 
+    /// <summary>Each tab's program: main file, outline and the errors of the last check.</summary>
+    public ProgramModel ProgramModel { get; }
+
     /// <summary>The message in the middle of the status line.</summary>
     public void SetStatus(string text) => StatusMessage.Text = text;
+
+    // ---- Signature and errors in the status line -----------------------------------------------------------------
+
+    /// <summary>What this window last put in the status line for a call or a problem, so it can take it back.</summary>
+    string? signatureStatus, problemStatus;
+
+    void OnCurrentCallChanged(DocumentTab tab)
+    {
+        if (tab != Documents.Active)
+            return;
+        if (tab.CurrentCall is { } call)
+        {
+            signatureStatus = call.Signature;
+            SetStatus(call.Signature);
+        }
+        else if (signatureStatus is not null)
+        {
+            if (StatusMessage.Text == signatureStatus)
+                SetStatus(problemStatus ?? "");
+            signatureStatus = null;
+        }
+    }
+
+    /// <summary>The tab underlines the problems in its own file; the first error of the active tab's program goes in
+    /// the status line (once the caret is out of a call, whose signature is shown there first).</summary>
+    void OnDiagnosticsChanged(DocumentTab tab)
+    {
+        var file = ProgramModel.FileOf(tab);
+        var all = ProgramModel.DiagnosticsOf(tab);
+        tab.ShowDiagnostics(all.Where(d => string.Equals(d.File, file, StringComparison.OrdinalIgnoreCase)).ToList());
+        if (tab == Documents.Active)
+            ShowProblemStatus(tab);
+    }
+
+    void ShowProblemStatus(DocumentTab tab)
+    {
+        var error = ProgramModel.DiagnosticsOf(tab).FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
+        var text = error is null ? null : $"{Path.GetFileName(error.File)}({error.Line},{error.Column}): {error.Text}";
+        var previous = problemStatus;
+        problemStatus = text;
+        if (tab.CurrentCall is not null)
+            return;
+        if (text is not null)
+            SetStatus(text);
+        else if (previous is not null && StatusMessage.Text == previous)
+            SetStatus("");
+    }
 
     /// <summary>Opens the file (or selects its tab), puts the caret on the line and column (1-based, clamped to the
     /// text) and the focus in the editor.</summary>
@@ -101,6 +154,12 @@ public partial class MainWindow : Avalonia.Controls.Window
                 _ = ConfirmClose();
         }
         base.OnClosing(e);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        ProgramModel.Stop();
+        base.OnClosed(e);
     }
 
     async Task ConfirmClose()
@@ -159,10 +218,28 @@ public partial class MainWindow : Avalonia.Controls.Window
 
         foreach (var tab in Documents.Tabs)
             if (hooked.Add(tab))
+            {
                 tab.Editor.TextArea.Caret.PositionChanged += (_, _) => { if (tab == Documents.Active) ShowCaret(tab); };
+                tab.AttachEditing(ProgramModel, Services.Help);
+                tab.CurrentCallChanged += () => OnCurrentCallChanged(tab);
+            }
         hooked.RemoveWhere(t => !Documents.Tabs.Contains(t));
 
         var active = Documents.Active;
+        if (active != statusTab)
+        {
+            statusTab = active;
+            foreach (var tab in Documents.Tabs.Where(t => t != active))
+                tab.ClosePopups();
+            if (StatusMessage.Text is { } shown && (shown == signatureStatus || shown == problemStatus))
+                SetStatus("");
+            signatureStatus = problemStatus = null;
+            if (active is not null)
+            {
+                ShowProblemStatus(active);
+                OnCurrentCallChanged(active);
+            }
+        }
         Title = active is null ? "Bolt IDE" : $"{active.Header} - Bolt IDE";
         if (active is not null)
             ShowCaret(active);

@@ -104,10 +104,13 @@ public sealed class TestIde : IDisposable
     public MainWindow Show(IdeServices? services = null)
     {
         var window = new MainWindow(services ?? Services);
+        shown.Add(window);
         window.Show();
         Pump();
         return window;
     }
+
+    readonly List<MainWindow> shown = [];
 
     /// <summary>Puts the keyboard focus in the active tab's editor.</summary>
     public static void FocusEditor(MainWindow window)
@@ -143,9 +146,12 @@ public sealed class TestIde : IDisposable
     /// <summary>Runs everything queued on the UI thread (posted work, async continuations, layout).</summary>
     public static void Pump() => Dispatcher.UIThread.RunJobs();
 
-    /// <summary>Windows still open are left to the headless session, which ends with the test.</summary>
+    /// <summary>Windows still open are left to the headless session, which ends with the test; their compile checks are
+    /// stopped first, so that none finishes inside the next test (each test has its own Avalonia services).</summary>
     public void Dispose()
     {
+        foreach (var window in shown)
+            window.ProgramModel.Stop();
         try { Directory.Delete(Folder, recursive: true); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

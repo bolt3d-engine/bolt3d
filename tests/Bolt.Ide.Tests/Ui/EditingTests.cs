@@ -1,0 +1,302 @@
+namespace Bolt.Ide.Tests.Ui;
+
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Media;
+using Bolt.Ide.Core;
+using Bolt.Ide.Tests.Core;
+
+public class EditingTests
+{
+    /// <summary>A shown window whose checks run as soon as they are asked for, its active (untitled) tab with
+    /// <paramref name="text"/> in it, the caret at the end and the focus in the editor.</summary>
+    static (MainWindow Window, DocumentTab Tab) Start(TestIde ide, string text = "")
+    {
+        var window = ide.Show();
+        window.ProgramModel.Debounce = TimeSpan.Zero;
+        var tab = window.Documents.Active!;
+        tab.Editor.Document.Text = text;
+        tab.Editor.TextArea.Caret.Offset = text.Length;
+        TestIde.FocusEditor(window);
+        return (window, tab);
+    }
+
+    static string Bold(DocumentTab tab) => tab.HintText.Substring(tab.HintBoldStart, tab.HintBoldLength);
+
+    [AvaloniaFact]
+    public void TypingOffersCommands()
+    {
+        using var ide = new TestIde();
+        var (window, tab) = Start(ide);
+
+        TestIde.Type(window, "Graph");
+
+        Assert.True(tab.IsCompletionOpen);
+        Assert.Equal("Graphics", tab.CompletionItems[0].Text);
+        Assert.Equal(CompletionKind.Command, tab.CompletionItems[0].Kind);
+    }
+
+    [AvaloniaFact]
+    public void AcceptInsertsDeclaredCase()
+    {
+        using var ide = new TestIde();
+        var (window, tab) = Start(ide);
+
+        TestIde.Type(window, "graph");
+        TestIde.Press(window, Key.Tab);
+
+        Assert.Equal("Graphics", tab.Text);
+        Assert.False(tab.IsCompletionOpen);
+
+        // Enter accepts too, and inserts no line break of its own.
+        TestIde.Press(window, Key.End);
+        TestIde.Type(window, " 640,480\n");
+        TestIde.Type(window, "pri");
+        Assert.True(tab.IsCompletionOpen);
+        TestIde.Press(window, Key.Enter);
+        Assert.Equal(2, tab.Editor.Document.LineCount);
+        Assert.Equal("Print", tab.Editor.Document.GetText(tab.Editor.Document.GetLineByNumber(2)));
+        Assert.False(tab.IsCompletionOpen);
+    }
+
+    [AvaloniaFact]
+    public void EscClosesCompletion()
+    {
+        using var ide = new TestIde();
+        var (window, tab) = Start(ide);
+
+        TestIde.Type(window, "Gra");
+        Assert.True(tab.IsCompletionOpen);
+        TestIde.Press(window, Key.Escape);
+
+        Assert.False(tab.IsCompletionOpen);
+        Assert.Equal("Gra", tab.Text);
+    }
+
+    [AvaloniaFact]
+    public void NoCompletionInsideString()
+    {
+        using var ide = new TestIde();
+        var (window, tab) = Start(ide);
+
+        TestIde.Type(window, "Print \"Gra");
+        Assert.False(tab.IsCompletionOpen);
+
+        TestIde.Type(window, "\"\n; Gra");
+        Assert.False(tab.IsCompletionOpen);
+    }
+
+    [AvaloniaFact]
+    public void CtrlSpace_OnEmptyLine_Opens()
+    {
+        using var ide = new TestIde();
+        var (window, tab) = Start(ide);
+
+        TestIde.Press(window, Key.Space, RawInputModifiers.Control);
+
+        Assert.True(tab.IsCompletionOpen);
+        Assert.NotEmpty(tab.CompletionItems);
+        Assert.Equal("", tab.Text);
+    }
+
+    [AvaloniaFact]
+    public void UpAndDownMoveTheSelection()
+    {
+        using var ide = new TestIde();
+        var (window, tab) = Start(ide);
+
+        TestIde.Type(window, "Graph");
+        var second = tab.CompletionItems[1].Text;
+        TestIde.Press(window, Key.Down);
+        TestIde.Press(window, Key.Tab);
+
+        Assert.Equal(second, tab.Text);
+    }
+
+    [AvaloniaFact]
+    public void HintFollowsParameters()
+    {
+        using var ide = new TestIde();
+        var (window, tab) = Start(ide);
+
+        TestIde.Type(window, "Color ");
+        Assert.True(tab.IsHintOpen);
+        Assert.Equal("Color red,green,blue", tab.HintText);
+        Assert.Equal("red", Bold(tab));
+        Assert.Equal("Color", tab.CurrentCall?.Name);
+
+        TestIde.Type(window, "255,");
+        Assert.True(tab.IsHintOpen);
+        Assert.Equal("green", Bold(tab));
+    }
+
+    [AvaloniaFact]
+    public void HintClosesAfterStatement()
+    {
+        using var ide = new TestIde();
+        var (window, tab) = Start(ide);
+
+        TestIde.Type(window, "Color 255,");
+        Assert.True(tab.IsHintOpen);
+        TestIde.Press(window, Key.Enter);
+
+        Assert.False(tab.IsHintOpen);
+        Assert.Null(tab.CurrentCall);
+    }
+
+    [AvaloniaFact]
+    public void EscHidesHint_UntilTheNextCall()
+    {
+        using var ide = new TestIde();
+        var (window, tab) = Start(ide);
+
+        TestIde.Type(window, "Color 1");
+        Assert.True(tab.IsHintOpen);
+        TestIde.Press(window, Key.Escape);
+        Assert.False(tab.IsHintOpen);
+        Assert.NotNull(tab.CurrentCall);
+
+        TestIde.Type(window, ",2");
+        Assert.False(tab.IsHintOpen);
+
+        TestIde.Type(window, ": Color ");
+        Assert.True(tab.IsHintOpen);
+        Assert.Equal("red", Bold(tab));
+    }
+
+    [AvaloniaFact]
+    public void StatusLineShowsSignature()
+    {
+        using var ide = new TestIde();
+        var (window, _) = Start(ide);
+
+        TestIde.Type(window, "Color ");
+
+        Assert.Equal("Color red,green,blue", window.StatusMessage.Text);
+    }
+
+    [AvaloniaFact]
+    public void WordAtCaret_IsTheWordAroundTheCaret()
+    {
+        using var ide = new TestIde();
+        var (_, tab) = Start(ide, "Print my_var2 + 1");
+
+        tab.Editor.TextArea.Caret.Offset = "Print my_".Length;
+        Assert.Equal("my_var2", tab.WordAtCaret());
+
+        tab.Editor.TextArea.Caret.Offset = "Print my_var2 ".Length;
+        Assert.Equal("", tab.WordAtCaret());
+    }
+
+    [AvaloniaFact]
+    public async Task ErrorUnderline_AppearsAndGoes()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "While\n");
+        var window = ide.Show();
+        window.ProgramModel.Debounce = TimeSpan.Zero;
+        var tab = (await window.Documents.Open(path))!;
+
+        await window.ProgramModel.CheckNow(tab);
+
+        var error = Assert.Single(tab.ShownDiagnostics);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal($"prog.bb({error.Line},{error.Column}): {error.Text}", window.StatusMessage.Text);
+        Assert.Single(tab.Editor.TextArea.TextView.BackgroundRenderers.OfType<ErrorMarkers>());
+
+        tab.Editor.Document.Text = "Print 1";
+        await window.ProgramModel.CheckNow(tab);
+
+        Assert.Empty(tab.ShownDiagnostics);
+        Assert.Equal("", window.StatusMessage.Text);
+    }
+
+    [AvaloniaFact]
+    public async Task NotImplementedIsMarked()
+    {
+        using var ide = new TestIde();
+        var (window, tab) = Start(ide, "LoadBSP \"x\"\n");
+
+        await window.ProgramModel.CheckNow(tab);
+
+        var mark = Assert.Single(tab.ShownDiagnostics);
+        Assert.Equal(DiagnosticSeverity.NotImplemented, mark.Severity);
+        Assert.Equal(1, mark.Line);
+    }
+
+    [AvaloniaFact]
+    public async Task StaleCheckIsDropped()
+    {
+        using var ide = new TestIde();
+        var window = ide.Show();
+        var model = window.ProgramModel;
+        model.Debounce = TimeSpan.FromHours(1);    // only the check this test starts runs
+        using var started = new ManualResetEventSlim();
+        using var gate = new ManualResetEventSlim();
+        // Not cancellable: a stale result must be dropped for being stale, not come back empty.
+        model.Checker = (main, read, _) =>
+        {
+            started.Set();
+            gate.Wait(TimeSpan.FromSeconds(30));
+            return CompileCheck.Check(main, read, CancellationToken.None);
+        };
+        var tab = window.Documents.Active!;
+        tab.Editor.Document.Text = "While\n";
+
+        var check = model.CheckNow(tab);
+        Assert.True(started.Wait(TimeSpan.FromSeconds(30)));    // the check is under way before the text changes
+        tab.Editor.Document.Text = "Print 1\n";
+        gate.Set();
+        await check;
+
+        Assert.Empty(tab.ShownDiagnostics);
+        Assert.Empty(model.DiagnosticsOf(tab));
+    }
+
+    [AvaloniaFact]
+    public async Task IncludeOnlyTab_UsesItsMainFile()
+    {
+        using var ide = new TestIde();
+        var island = Path.Combine(ScannerTests.RepoRoot(), "samples", "blitz", "island");
+        var window = ide.Show();
+        window.ProgramModel.Debounce = TimeSpan.Zero;
+        var tab = (await window.Documents.Open(Path.Combine(island, "world.bb")))!;
+
+        Assert.Equal(Path.Combine(island, "island.bb"), window.ProgramModel.MainFileOf(tab), ignoreCase: true);
+        await window.ProgramModel.CheckNow(tab);
+
+        Assert.DoesNotContain(window.ProgramModel.DiagnosticsOf(tab), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(tab.ShownDiagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [AvaloniaFact]
+    public void Highlighter_ColoursKeywordsAndCommands()
+    {
+        using var ide = new TestIde();
+        var bolt = CommandCatalog.Default.All.First(c => c.Origin == CommandOrigin.Bolt && c.Implemented).Name;
+        var (_, tab) = Start(ide, $"While x\nPrint x\n{bolt} x\nShowMe x\n\nFunction ShowMe(a)\nEnd Function\n");
+
+        var keyword = ColourAt(tab, 1, 0);
+        var command = ColourAt(tab, 2, 0);
+        var boltCommand = ColourAt(tab, 3, 0);
+        var function = ColourAt(tab, 4, 0);
+        var plain = ColourAt(tab, 1, "While ".Length);
+
+        Assert.NotEqual(keyword, command);
+        Assert.NotEqual(keyword, plain);
+        Assert.NotEqual(command, plain);
+        Assert.NotEqual(boltCommand, command);
+        Assert.NotEqual(boltCommand, plain);
+        Assert.NotEqual(function, plain);
+        Assert.NotEqual(function, command);
+    }
+
+    /// <summary>The foreground colour the editor draws at a column (0-based) of a line (1-based).</summary>
+    static Color? ColourAt(DocumentTab tab, int line, int column)
+    {
+        var textView = tab.Editor.TextArea.TextView;
+        var visualLine = textView.GetOrConstructVisualLine(tab.Editor.Document.GetLineByNumber(line));
+        var element = visualLine.Elements.First(e => e.RelativeTextOffset <= column && column < e.RelativeTextOffset + e.DocumentLength);
+        return (element.TextRunProperties.ForegroundBrush as ISolidColorBrush)?.Color;
+    }
+}
