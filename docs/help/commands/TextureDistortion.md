@@ -10,7 +10,7 @@ Sets how far a distortion texture moves the layers that are placed by screen pos
 - Where a shifted look-up leaves the shifted texture, its clamp flags (16 and 32) repeat the edge. Without them it wraps round.
 - In the default compatibility mode, a texture that `RenderCamera` drew into is rounded up to a power of two, so a distortion can pull in the black band outside the drawn picture. Shift one way only, or draw the picture a little larger than the view.
 - A bad texture handle stops the program with `Texture does not exist`.
-- A value that is not a number stops the program with `TextureDistortion: amount must be a number`.
+- An amount that is not a finite number (NaN, or infinite) stops the program with `TextureDistortion: amount must be a number`.
 
 ## See also
 

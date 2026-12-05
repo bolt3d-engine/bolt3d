@@ -62,11 +62,18 @@ system's light or dark setting.
   A file that is not Latin-1 text opens read-only with a note. Typing or pasting a character that Latin-1 cannot hold
   is refused.
 - Tabs stay tabs. Enter keeps the indentation of the line above.
-- Closing a modified tab, or the window, asks first. A save that fails leaves the tab modified.
-- Opening a file that is already open selects its tab.
+- Closing a modified tab, or the window, asks first. A save that fails leaves the tab modified. A file is saved by
+  writing a temporary file beside it and putting that in its place, so a save that fails half-way leaves the file as
+  it was.
+- Opening a file that is already open selects its tab. Save As (or Save a copy) onto a file that another tab has open
+  is refused, with a message: that tab's text would be lost.
+- A file named on the command line that does not exist is named in the status line. A recent file that no longer
+  exists is taken off the list when it fails to open.
 - A file that changes on disk while it is open is not noticed.
 - Examples and demos open read-only, with a bar above the text: "This is a built-in example." and a button, "Save a copy
-  to edit". They run as they are.
+  to edit". They run as they are. This holds however they are opened: from the examples pane, File > Open, a recent
+  file, the command line or an error link. Nothing is saved inside the examples folder.
+- Ctrl shortcuts do not fire with Alt held, so AltGr (Ctrl+Alt on Windows) still types its characters.
 
 ## Completion
 
@@ -114,7 +121,8 @@ file, as `bolt run` would.
 
 ## Running and stopping
 
-F5 saves the active tab if it is modified, then runs it. A tab that was never saved is written to a scratch folder
+F5 saves the active tab if it is modified, and every other modified tab of the same program (the compiler reads the
+program's files from disk), then runs it. A save that is cancelled or fails runs nothing. A tab that was never saved is written to a scratch folder
 (`Bolt/ide-scratch` in the system's temporary folder) and run from there, and stays untitled. An example runs from
 where it is.
 
@@ -149,8 +157,10 @@ F1 shows the page for the word at the caret, and leaves the focus in the editor 
 
 With no word at the caret, F1 shows the index.
 
-**Follow the cursor** is a switch in the help pane's header, on by default. While the caret is in the arguments of a
-command, the pane shows that command's page, without taking the focus, and changes only when the command changes.
+**Follow the cursor** is a switch in the help pane's header, on by default and kept in the settings. While the caret is
+in the arguments of a command, the pane shows that command's page, without taking the focus, and changes only when the
+command changes. A page it showed takes the place of the one it showed before, but a page you opened (a tutorial, say)
+stays in the history, so Back returns to it. It does nothing while the search box has text.
 
 The **search box** filters command names, keywords and page titles as you type: titles that begin with the text first,
 then titles that contain it. Enter opens the first hit; an empty box shows the index.
@@ -170,8 +180,10 @@ table, in the manual's form, with `[ ]` round optional parameters and `#` and `$
 Headings, paragraphs, bold, italic, inline code, fenced code blocks, bulleted and numbered lists, tables and links.
 Anything else is shown as plain text. Code blocks use the editor's colours.
 
-A fenced block marked `bb run` gets two buttons, Open in a new tab and Run. Run writes the code to the scratch folder
-and runs it from there.
+A fenced block marked `bb run` gets two buttons, Open in a new tab and Run. Run writes the code to
+`help/help-example.bb` in the scratch folder and runs it from there. The files of the examples' `media` and `sprites`
+folders are copied beside `help` first (when missing or older), so `../media/…` and `../sprites/…` load as they do from
+`examples/tutorials`. An error link into that copy opens it read-only: the next Run overwrites it.
 
 ### Links
 

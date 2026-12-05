@@ -39,9 +39,9 @@ checked" before relying on how it looks.
   path in the engine changed behaviour (a reviewer found that the first version did).
 - **Stop in the window** is covered by one run test only (`Stop_EndsLoopingProgram`); a finer test of a stop while a
   save or write is pending found no stock program that blocks without opening a window.
-- **Tutorial 4 to 6 and the page's Run button.** The button on a help page writes the code to a scratch folder and runs
-  it there, so tutorials 4, 5 and 6, which load `../media` and `../sprites`, cannot find their files from it. The pages
-  say so and link to the finished program, which runs from the examples pane.
+- **A help page's Run button** writes the code to `help/help-example.bb` in the scratch folder and copies the examples'
+  `media` and `sprites` folders beside `help`, so tutorials 4, 5 and 6, which load `../media` and `../sprites`, find
+  their files from the page too (changed in the final review).
 - **Graphics3D in tutorial pages.** `HelpContentTests` allowed no `Graphics3D` in pages; it now allows it in the two 3D
   tutorial pages.
 
@@ -52,7 +52,7 @@ Run with `BOLT_NO_WINDOW_TESTS=1` and `AVALONIA_TELEMETRY_OPTOUT=1` on Windows, 
 
 | Project | Passed | Skipped | Failed |
 |---|---|---|---|
-| `tests/Bolt.Ide.Tests` | 283 | 2 (the two run tests, by `BOLT_NO_WINDOW_TESTS=1`) | 0 |
+| `tests/Bolt.Ide.Tests` | 306 | 2 (the two run tests, by `BOLT_NO_WINDOW_TESTS=1`) | 0 |
 | `tests/Bolt.Tests` | 2240 | 2 | 0 |
 | `tests/Bolt.Audio.Tests` | 217 | 3 (the real sound device) | 0 |
 | `tests/Bolt.Blitz.Tests` | 2486 | 18 | 0 |
@@ -86,8 +86,7 @@ in this run, so they were last run by the task that wrote them, not in this fina
 
 These came out of the task reviews and were left, mostly because they are small. The last group is of more weight.
 
-- Help and examples: following the cursor clears a typed search and replaces the page at the history cursor; links are
-  not reachable by keyboard; the click wiring and Enter in the examples tree are untested; a written command page is
+- Help and examples: links are not reachable by keyboard; the click wiring and Enter in the examples tree are untested; a written command page is
   parsed again on each request; `page.md#anchor` links do not resolve; the page id keeps the caller's case.
 - Completion and scanner: the whole catalog's signature text is built on each keystroke; a label definition `.st|`
   offers commands; `IsWordChar` is written twice; `a$ff` and `n%1` are treated slightly differently from the compiler's
@@ -100,10 +99,47 @@ These came out of the task reviews and were left, mostly because they are small.
   rebuilds it and loses the scroll position; the pane always scrolls to the end.
 - Status and tasks: the status message is never cleared; fire-and-forget tasks drop exceptions; the status text is
   restored by string comparison.
-- **Text could be lost** (against the design's "an editor that loses text"), left for a final fix round that has not
-  happened: Save a copy of an example onto a path that another tab holds drops that tab even with unsaved edits; Save As
-  onto a path another tab holds gives two tabs on one file; Ctrl shortcuts also fire on AltGr (Ctrl+Alt); saving
-  truncates the file in place instead of writing a temporary file and replacing it.
+
+## Final review
+
+A review of the whole branch found the items below; one fix round made these changes, each with a headless test that
+fails without it (except where said):
+
+- Save As, and Save a copy of an example, onto a file that another tab has open now write nothing and say "<file> is
+  open in another tab. Close it or choose another name." Before, the other tab's file was overwritten (and, for the
+  copy, the tab dropped with its unsaved edits), or two tabs were left on one file.
+- Saving writes `<file>.tmp` beside the file and moves it into place, so a failed write leaves the file as it was; the
+  temporary file is deleted on failure. (A failure half-way through a write cannot be made in a test: the tests show
+  that a refused or failed write leaves the file and no temporary file.)
+- Tests added for behaviour that was right but untested: opening a missing or unreadable file, closing all with several
+  modified tabs (a Cancel closes none), Save on a read-only file with a byte order mark.
+- Ctrl shortcuts no longer fire with Alt held (AltGr is Ctrl+Alt on Windows).
+- Follow the cursor keeps a page the user opened in the history (Back returns to it), replaces only a page it showed
+  itself, and does nothing while the search box has text. Its switch is kept in the settings (`FollowCursor`, written
+  but never read before).
+- A help page's Run runs from `<scratch>/help`, with the examples' `media` and `sprites` copied beside it when missing
+  or older; the three tutorial pages no longer say their Run button cannot find the files.
+- F5 saves every modified tab of the program it runs, not only the active one (an open include was compiled from disk
+  while the check used the tab's text). A failed save runs nothing.
+- An error link into the copy of a help page's code opens it read-only.
+- Every way of opening a file (File > Open, recent files, the command line, error links) opens a file inside the
+  examples folder as a built-in example; nothing can be saved inside that folder.
+- A file named on the command line that does not exist is named in the status line; a recent file that no longer
+  exists is taken off the list when it fails to open.
+- Opening or closing a tab schedules a check, so closing an include that is not the active tab checks the program
+  against the disk again.
+- Help text: `TextureDistortion` and `TextureFresnel` say exactly which values are refused (non-finite, and NaN for
+  `facing`); `arrays.md` says the size rule for one dimension and for several (the code checks the product of each size
+  plus one, so `Dim a(-3, -3)` makes four elements); `docs/third-party.md` records that the Inter typeface in
+  `Avalonia.Fonts.Inter` is under the SIL Open Font License 1.1, as the embedded font files say.
+- The six tutorials run in `Bolt.Blitz.SmokeTests`' `DemoTests` as the samples do (a short window run, muted, the
+  real mouse ignored, input injected by the host script). The pictures are saved as `TutorialPictures/<name>.png` in
+  that project's output folder and were looked at; all six draw what their pages describe, and none needed a change.
+
+Left as they are: the minor findings listed above (keyboard access to help links, the per-keystroke work of the
+outline and the catalog's signatures, the output pane's rebuilds, the scanner's small differences from the compiler's
+lexer, the status line and fire-and-forget details, the compile check's duplicated disk reading), and the questions
+below for the owner.
 
 ## Open for the owner
 
@@ -111,8 +147,6 @@ These came out of the task reviews and were left, mostly because they are small.
   has its standard input closed, so a `Stop` statement continues and no debugger prompt appears.
 - **Written help for Blitz3D's own 536 commands.** They have generated pages (signature, category, not implemented
   where true). The written pages are separate work, in batches by category.
-- **Should a tutorial page's Run button run the tutorial's own file in place?** Today it runs a copy in a scratch folder,
-  so tutorials 4 to 6 cannot find their media from it.
 - Whether the IDE should be the documented way to start programs in the README (it is described, not recommended over
   `bolt`).
 - Whether `Avalonia.Fonts.Inter` stays (the design marked it as open to the owner's choice).

@@ -50,7 +50,7 @@ The five directly referenced packages are Avalonia, Avalonia.Desktop, Avalonia.T
 | Avalonia | 11.3.23 | MIT | the UI toolkit (direct) |
 | Avalonia.Desktop | 11.3.23 | MIT | the Windows, macOS and Linux back ends (direct) |
 | Avalonia.Themes.Fluent | 11.3.23 | MIT | the control theme (direct) |
-| Avalonia.Fonts.Inter | 11.3.23 | MIT | the UI font (direct) |
+| Avalonia.Fonts.Inter | 11.3.23 | MIT (the package); the Inter typeface it carries: SIL Open Font License 1.1 (see below) | the UI font (direct) |
 | Avalonia.AvaloniaEdit | 11.4.1 | MIT | the text editor control (direct) |
 | Avalonia.Skia | 11.3.23 | MIT | drawing through Skia |
 | Avalonia.Win32 | 11.3.23 | MIT | the Windows back end |
@@ -85,6 +85,12 @@ The five directly referenced packages are Avalonia, Avalonia.Desktop, Avalonia.T
 The `WebAssembly` native packages come with SkiaSharp and HarfBuzzSharp whatever the platform; the IDE does not use
 them. The two licence files named in the table were opened: the ANGLE one is a "redistribution and use" notice of the
 ANGLE Project Authors, and the other is the MIT licence of the .NET Foundation.
+
+`Avalonia.Fonts.Inter` declares MIT and holds no licence file or notice of its own: its nuspec, its `lib` folders
+(the assembly and its XML file) and an icon are all it has. The Inter font files are embedded in the assembly, and
+their own name records carry the font's notice: "Copyright 2020 The Inter Project Authors
+(https://github.com/rsms/inter)" and "This Font Software is licensed under the SIL Open Font License, Version 1.1."
+So the typeface is under the SIL Open Font License 1.1, not the package's MIT licence.
 
 ### Build telemetry is off
 

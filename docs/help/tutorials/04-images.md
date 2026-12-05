@@ -2,8 +2,6 @@
 
 Here you load two small pictures, move them and find out when they touch. The pictures are in the `sprites` folder, beside the folder with the tutorials.
 
-Because the program loads files, run it from its example (the link at the end). The Run button on this page runs a copy that is not next to the pictures, so it cannot find them.
-
 ## Step 1: load the pictures
 
 ```bb

@@ -2,8 +2,6 @@
 
 A 3D scene needs three things: a camera to look, a light to see by, and something to look at. Here the something is a cube with a chequered texture, and it turns slowly.
 
-Like Tutorial 4, this program loads a file. Run it from its example (the link at the end), not from the Run button on this page.
-
 ## Step 1: a 3D window
 
 ```bb

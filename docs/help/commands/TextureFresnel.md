@@ -12,7 +12,7 @@ Makes a texture's strength depend on the viewing angle, as a reflection on water
 - A power of 0 or less switches it off. That is the default: full strength, as in Blitz3D.
 - It works on cube maps too.
 - A bad texture handle stops the program with `Texture does not exist`.
-- A value that is not a number stops the program with `TextureFresnel: facing and power must be numbers`.
+- A `facing` that is NaN, or a `power` that is NaN or infinite, stops the program with `TextureFresnel: facing and power must be numbers`.
 
 ## See also
 

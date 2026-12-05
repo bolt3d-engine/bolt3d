@@ -2,8 +2,6 @@
 
 This is the scene of [Tutorial 5](05-first-3d.md) with a floor and a light that casts shadows. In Bolt that takes one extra command.
 
-Run it from its example (the link at the end): it loads a file, which the Run button on this page cannot find.
-
 ## Step 1: a camera that looks down a little
 
 ```bb
