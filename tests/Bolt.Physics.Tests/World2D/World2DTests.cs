@@ -505,6 +505,10 @@ public class World2DTests
     [InlineData(1f, 1)]
     [InlineData(2f, 2)]
     [InlineData(0.5f, 1)]
+    [InlineData(0.01f, 1)]
+    [InlineData(0.009f, 0)]
+    [InlineData(1e-20f, 0)]
+    [InlineData(1e-37f, 0)]
     public void Steps_per_update(float elapsed, int steps)
     {
         var world = new PhysicsWorld2D();
@@ -525,6 +529,28 @@ public class World2DTests
         world.Update(1);
 
         Assert.Equal(0, world.StepsTaken);
+    }
+
+    [Theory]
+    [InlineData(1e-20f)]
+    [InlineData(1e-37f)]
+    public void A_tiny_elapsed_between_ordinary_updates_leaves_a_resting_box_at_rest(float tiny)
+    {
+        var world = new PhysicsWorld2D { Gravity = new Vector2(0, 600) };
+        Ground(world, 400);
+        var box = Box(world, 32, 32, 1, new Vector2(320, 300));
+        Run(world, 45);   // landed and at rest, not yet asleep
+        Assert.False(box.Asleep);
+        Assert.True(box.Velocity.Length() < 1, $"the box still moves at {box.Velocity}");
+
+        for (var i = 0; i < 60; i++)
+        {
+            world.Update(tiny);
+            world.Update(1);
+            Assert.True(float.IsFinite(box.Position.X) && float.IsFinite(box.Position.Y), $"position {box.Position}");
+            Assert.True(box.Velocity.Length() < 1, $"update {i}: the box moves at {box.Velocity}");
+            Assert.InRange(box.Position.Y, 383, 385);
+        }
     }
 
     [Fact]

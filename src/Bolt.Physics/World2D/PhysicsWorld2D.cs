@@ -317,10 +317,16 @@ public sealed class PhysicsWorld2D : IDisposable
         joint.Body2?.JointList.Remove(joint);
     }
 
+    /// <summary>The smallest elapsed (in sixtieths of a second) that takes a step: 0.01, a step of 1/6000 s. Aether
+    /// scales the impulses it carries from step to step by the ratio of two steps' lengths, so a far shorter step next
+    /// to an ordinary one flings resting bodies, and one under about 1e-37 gives NaN.</summary>
+    public const float MinElapsed = 0.01f;
+
     /// <summary>
     /// Advances the world by <paramref name="elapsed"/> sixtieths of a second, in at most 10 fixed steps of at most
     /// 1/60 s (so one call advances at most 1/6 s). No step is taken without bodies, or for an elapsed that is not
-    /// finite or is zero or less. Before the steps, every static body put somewhere since the last update is swept
+    /// finite or is below <see cref="MinElapsed"/> (0.01; zero or less included): such an update does what an update
+    /// of 0 does. Before the steps, every static body put somewhere since the last update is swept
     /// there (as an Aether kinematic body, pushing and carrying what touches it), or simply put there when the update
     /// takes no step or the move is too far for Aether's steps; after them it is exactly there, at rest. A static swept
     /// in an earlier update and not in this one is an Aether static body again before the steps. The forces given
@@ -331,7 +337,7 @@ public sealed class PhysicsWorld2D : IDisposable
         var world = Live;
         if (BodyCount == 0) return;
         var (n, dt) = (0, 0f);
-        if (float.IsFinite(elapsed) && elapsed > 0)
+        if (float.IsFinite(elapsed) && elapsed >= MinElapsed)
         {
             var t = elapsed / 60;
             n = Math.Max(1, Math.Min(10, (int)MathF.Ceiling(t * 60 - 0.0001f)));
