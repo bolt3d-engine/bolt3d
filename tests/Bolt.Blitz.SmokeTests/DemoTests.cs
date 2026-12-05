@@ -89,9 +89,19 @@ public sealed class DemoTests(ITestOutputHelper log)
                 if (IsCrate(Pixel(before!.Value, x, y)) != IsCrate(Pixel(after.Value, x, y))) moved++;
         log.WriteLine($"crate pixels that changed between frame 110 and the end: {moved}");
         Assert.True(moved > 1500, $"the ball did not knock the wall about: {moved} crate pixels changed");
+        // The door (brown) hangs on a hinge right of the wall and is kicked open at frame 150: where it stood and where it
+        // swung to, door-coloured pixels differ between the two pictures. A door that is not kicked changes none.
+        var doorMoved = 0;
+        for (var y = 0; y < 480; y++)
+            for (var x = 0; x < 640; x++)
+                if (IsDoor(Pixel(before!.Value, x, y)) != IsDoor(Pixel(after.Value, x, y))) doorMoved++;
+        log.WriteLine($"door pixels that changed between frame 110 and the end: {doorMoved}");
+        Assert.True(doorMoved > 300, $"the door was not kicked open: {doorMoved} door pixels changed");
     }
 
     static bool IsCrate(Color p) => p.R > 150 && p.G > 100 && p.B < 110;
+
+    static bool IsDoor(Color p) => p.R is >= 100 and <= 140 && p.G is >= 60 and <= 100 && p.B is >= 20 and <= 60;
 
     static Color Pixel((int Width, int Height, Color[] Pixels) shot, int x, int y) => shot.Pixels[y * shot.Width + x];
 

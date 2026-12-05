@@ -512,8 +512,9 @@ Real Blitz3D has none of these; a program's own function of the same name replac
   py, pz or none"). A point that is not a number in all three counts as no point given.
 - **Shapes.** With the default shape, a static `CreateCube` is a solid box and a static `CreateSphere` a solid ball.
   Once you edit a cube's mesh (`VertexCoords`, `AddVertex`, `AddTriangle`, `PositionMesh`, `ScaleMesh`, `RotateMesh`,
-  `FitMesh`, `FlipMesh`, `AddMesh` into it, `ClearSurface`), the default for it becomes its triangles; a static cube
-  that already has its body becomes its own triangles at its next rescale. Any other static mesh is its own triangles
+  `FitMesh`, `FlipMesh`, `AddMesh` into it, `ClearSurface`), the default for it becomes its triangles. A static cube
+  whose mesh you edit after giving it a body becomes its own triangles at its next rescale (an unedited `CreateCube`
+  body stays a box). Any other static mesh is its own triangles
   (shape 2, which can also be asked for on a cube), and a terrain is its height grid. Triangles and grids must have
   mass 0, and are solid only on the side Bolt draws (a mirrored mesh too). A hull uses at most 64 of the mesh's points
   (for a round mesh the body is a little smaller than the picture). Hull and polygons need a mesh; a skinned or
@@ -530,8 +531,8 @@ Real Blitz3D has none of these; a program's own function of the same name replac
   back, unless something slows it or keeps pushing it. Two joined bodies, springs included, never collide with or
   report each other. A joint to the world or to a static body needs the other body to have mass; such a body cannot
   be given mass 0 until the joint is freed. Hiding a body (or scaling it to no size) suspends its joints until it is
-  back. `EntityBody` again keeps them. Freeing either entity or its body removes them, and the handle then only
-  accepts `FreeJoint`. `Graphics3D` forgets every joint handle. While any joint exists, the whole world is solved in
+  back. `EntityBody` again keeps them. Freeing either entity or its body removes them, and `JointLimits` on that
+  handle is then an error, and `FreeJoint` does nothing. `Graphics3D` forgets every joint handle. While any joint exists, the whole world is solved in
   at least 4 substeps per step, which roughly doubles the cost of a physics step.
 
 ## Sound
