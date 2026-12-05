@@ -7,7 +7,7 @@ namespace Bolt.Blitz;
 /// lines (CreateBody, CreateBoxBody, CreateCircleBody, CreateLineBody, FreeBody), their place and turn (PositionBody,
 /// RotateBody, BodyX, BodyY, BodyAngle), the world's steps, gravity and scale (UpdateBodies, BodyGravity, PixelsPerUnit),
 /// pushes, forces, velocity and spin (PushBody, ForceBody, BodyVelocity, BodyVelocityX/Y, SpinBody, BodySpin), the surface
-/// (BodyFriction, BodyBounce, BodyBullet) and sleeping (BodyAsleep, WakeBody). Everything is in pixels, pixels per second
+/// (BodyFriction, BodyBounce, BodyBullet), sleeping (BodyAsleep, WakeBody) and drawing (DrawBody). Everything is in pixels, pixels per second
 /// and degrees clockwise on screen (y down). A program's own function of the same name replaces any of them, as for any
 /// Blitz3D command.
 ///
@@ -364,6 +364,28 @@ public static class BodyCommands
         BodyBridge.Wake(Body(state, runtime, body));
     }
 
+    // ----- drawing -----
+
+    /// <summary>DrawBody: draws the frame of the image the body was made from (CreateBody) on the current buffer, its
+    /// handle (as read when the body was made) at BodyX, BodyY rounded to whole pixels, turned by BodyAngle; masked as
+    /// DrawImage, and at angle 0 exactly what DrawImage draws there. One quad in the sprite batch: no turned image is
+    /// made.</summary>
+    [BlitzCommand] public static void DrawBody(BlitzRuntime runtime, int body, int frame = 0)
+    {
+        var state = Open(runtime);
+        var b = Body(state, runtime, body);
+        if (BodyBridge.Tag(b) is not BodyLook look)
+            throw new BlitzRuntimeException("DrawBody: this body has no image; make it with CreateBody");
+        if (look.Image.IsDisposed)
+            throw new BlitzRuntimeException("DrawBody: the body's image was freed");
+        if (frame < 0 || frame >= look.Image.FrameCount)
+            throw new BlitzRuntimeException("Image frame out of range");
+        var position = BodyBridge.Position(b);
+        var graphics = runtime.Graphics;
+        graphics.DrawImageTurned(graphics.Current, look.Image, frame, BlitzConvert.ToInt(position.X),
+            BlitzConvert.ToInt(position.Y), look.HandleX, look.HandleY, BodyBridge.Angle(b));
+    }
+
     // ----- argument checks -----
 
     static void Finite(string command, float a, float b = 0, float c = 0, float d = 0)
@@ -488,6 +510,10 @@ internal static class BodyBridge
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static bool IsStatic(object body) => B(body).IsStatic;
+
+    /// <summary>The body's tag: a <see cref="BodyLook"/> for a body made by CreateBody.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static object? Tag(object body) => B(body).Tag;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void Push(object body, Vector2 impulse, Vector2? point) => B(body).Push(impulse, point);

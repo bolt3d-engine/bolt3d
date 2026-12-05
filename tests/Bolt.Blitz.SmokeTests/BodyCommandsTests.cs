@@ -473,6 +473,189 @@ public sealed class BodyCommandsTests
         Assert.Contains("BepuPhysics", threeD.Loaded);
         Assert.DoesNotContain("Aether.Physics2D", threeD.Loaded);
     }
+
+    #region DrawBody
+
+    /// <summary>On the back buffer: <c>quad</c>, a 40 x 40 image whose quarters are red, green, blue and yellow from the
+    /// top-left, clockwise, with its handle at its middle; the <c>Function</c> <c>Px$</c> prints a pixel of the current
+    /// buffer as $RRGGBB in hexadecimal.</summary>
+    const string Quad = """
+        SetBuffer BackBuffer()
+        quad = CreateImage(40,40)
+        SetBuffer ImageBuffer(quad)
+        Color 255,0,0 : Rect 0,0,20,20,1
+        Color 0,255,0 : Rect 20,0,20,20,1
+        Color 0,0,255 : Rect 20,20,20,20,1
+        Color 255,255,0 : Rect 0,20,20,20,1
+        SetBuffer BackBuffer()
+        MidHandle quad
+
+        """;
+
+    const string Px = """
+
+        Function Px$(x, y)
+          Return Hex$(ReadPixel(x, y) And $FFFFFF)
+        End Function
+        """;
+
+    const string Red = "00FF0000", Green = "0000FF00", Blue = "000000FF", Yellow = "00FFFF00", White = "00FFFFFF",
+        Black = "00000000";
+
+    /// <summary>The middles of the quarters red, green, blue, yellow (from the middle of the image) turned
+    /// <paramref name="angle"/> degrees clockwise on screen, in whole pixels.</summary>
+    static (int X, int Y)[] Probes(float angle)
+    {
+        var (sin, cos) = MathF.SinCos(angle * MathF.PI / 180);
+        return [.. new (int X, int Y)[] { (-10, -10), (10, -10), (10, 10), (-10, 10) }.Select(p =>
+            ((int)MathF.Round(p.X * cos - p.Y * sin), (int)MathF.Round(p.X * sin + p.Y * cos)))];
+    }
+
+    /// <summary>A body turned by RotateBody draws as RotateImage turns a copy of its image (no filtering): each quarter
+    /// lands where the copy's does, in its own colour. At 90 degrees the red quarter is at the top right.</summary>
+    [Theory]
+    [InlineData(30f)]
+    [InlineData(90f)]
+    [InlineData(-135f)]
+    public void DrawBody_turns_as_RotateImage_turns(float angle)
+    {
+        var a = angle.ToString(CultureInfo.InvariantCulture);
+        var probes = Probes(angle);
+        var reads = string.Concat(probes.Select(p => $"Print Px$(150+{p.X},200+{p.Y})+\" \"+Px$(450+{p.X},200+{p.Y})\n"));
+        var lines = Lines(Quad + $"""
+            TFormFilter 0
+            b = CreateBody(quad,1) : PositionBody b,150,200 : RotateBody b,{a}
+            DrawBody b
+            copy = CopyImage(quad) : RotateImage copy,{a}
+            DrawImage copy,450,200
+
+            """ + reads + "End\n" + Px);
+        Assert.Equal([$"{Red} {Red}", $"{Green} {Green}", $"{Blue} {Blue}", $"{Yellow} {Yellow}"], lines);
+        if (angle == 90f)
+            Assert.True(probes[0] is ( > 0, < 0), "the red quarter is at the top right");
+    }
+
+    /// <summary>At angle 0 the body lands on whole pixels as DrawImage at BodyX, BodyY would: every pixel of the 40 x 40
+    /// area equals DrawImage's.</summary>
+    [Fact]
+    public void At_angle_0_DrawBody_draws_what_DrawImage_draws() =>
+        Assert.Equal([Red, "0"], Lines(Quad + """
+            b = CreateBody(quad,1) : PositionBody b,100.4,99.6
+            DrawBody b
+            DrawImage quad,300,100
+            Print Px$(90,90)
+            differ = 0
+            For y = 60 To 139
+              For x = 60 To 139
+                If ReadPixel(x, y) <> ReadPixel(x + 200, y) Then differ = differ + 1
+              Next
+            Next
+            Print differ
+            End
+
+            """ + Px));
+
+    /// <summary>Review Focus 5: the mask colour (black) stays transparent in a turned quad; the white background shows
+    /// through the turned black quarter, and the others draw.</summary>
+    [Fact]
+    public void The_mask_colour_stays_transparent() =>
+        Assert.Equal([White, Green, Blue, Yellow], Lines(Quad + """
+            SetBuffer ImageBuffer(quad) : Color 0,0,0 : Rect 0,0,20,20,1 : SetBuffer BackBuffer()
+            ClsColor 255,255,255 : Cls
+            b = CreateBody(quad,1) : PositionBody b,150,200 : RotateBody b,45
+            DrawBody b
+            Print Px$(150,186) : Print Px$(164,200) : Print Px$(150,214) : Print Px$(136,200)
+            End
+
+            """ + Px));
+
+    /// <summary>Review Focus 5: the viewport clips a turned body on the GPU: the left half (yellow) draws, the right half
+    /// (green) beyond the viewport's edge leaves the white background.</summary>
+    [Fact]
+    public void The_viewport_clips_a_turned_body() =>
+        Assert.Equal([Yellow, White], Lines(Quad + """
+            ClsColor 255,255,255 : Cls
+            Viewport 0,0,150,480
+            b = CreateBody(quad,1) : PositionBody b,150,200 : RotateBody b,45
+            DrawBody b
+            Viewport 0,0,640,480
+            Print Px$(140,200) : Print Px$(160,200)
+            End
+
+            """ + Px));
+
+    /// <summary>Review Focus 5: Origin moves a turned body as it moves DrawImage.</summary>
+    [Fact]
+    public void The_origin_moves_a_turned_body() =>
+        Assert.Equal([Yellow, Green, Red, Blue, Black], Lines(Quad + """
+            Origin 50,0
+            b = CreateBody(quad,1) : PositionBody b,100,200 : RotateBody b,45
+            DrawBody b
+            Origin 0,0
+            Print Px$(136,200) : Print Px$(164,200) : Print Px$(150,186) : Print Px$(150,214) : Print Px$(86,200)
+            End
+
+            """ + Px));
+
+    /// <summary>A turned body drawn into an image buffer, the image then drawn on the back buffer.</summary>
+    [Fact]
+    public void DrawBody_into_an_image_buffer() =>
+        Assert.Equal([Yellow, Green, Red, Blue], Lines(Quad + """
+            target = CreateImage(100,100)
+            b = CreateBody(quad,1) : PositionBody b,50,50 : RotateBody b,45
+            SetBuffer ImageBuffer(target)
+            DrawBody b
+            SetBuffer BackBuffer()
+            DrawImage target,300,300
+            Print Px$(336,350) : Print Px$(364,350) : Print Px$(350,336) : Print Px$(350,364)
+            End
+
+            """ + Px));
+
+    /// <summary>The owner's rule, GPU 2D with fast sprite batches: a hundred turned bodies of one image are a hundred
+    /// quads in the open frame's batch, as a hundred DrawImages of it are, so the frame takes as many draw calls.</summary>
+    [Fact]
+    public void A_hundred_turned_bodies_cost_what_a_hundred_DrawImages_cost()
+    {
+        static int DrawCalls(string draw) => GraphicsRun.Run(Header + Quad + $"""
+            b = CreateBody(quad,1)
+            Cls
+            For k = 0 To 99
+              x = 40 + (k Mod 10) * 60 : y = 40 + (k / 10) * 44
+              {draw}
+            Next
+            Flip
+
+            """, h => h.CountDrawCalls = true).Host.MostDrawCallsInAPresent;
+        var bodies = DrawCalls("PositionBody b,x,y : RotateBody b,k*3.6 : DrawBody b");
+        var images = DrawCalls("DrawImage quad,x,y");
+        Assert.Equal(images, bodies);
+    }
+
+    /// <summary>DrawBody draws the frame asked for.</summary>
+    [Fact]
+    public void DrawBody_of_a_frame() =>
+        Assert.Equal([Green], Lines("""
+            SetBuffer BackBuffer()
+            i = CreateImage(20,20,2)
+            SetBuffer ImageBuffer(i,1) : Color 0,255,0 : Rect 0,0,20,20,1 : SetBuffer BackBuffer()
+            MidHandle i
+            b = CreateBody(i,1) : PositionBody b,100,100 : RotateBody b,30
+            DrawBody b,1
+            Print Px$(100,100)
+            End
+
+            """ + Px));
+
+    [Theory]
+    [InlineData("b = CreateBoxBody(10,10,1) : DrawBody b", "DrawBody: this body has no image; make it with CreateBody")]
+    [InlineData("i = CreateImage(8,8) : b = CreateBody(i,1) : FreeImage i : DrawBody b", "DrawBody: the body's image was freed")]
+    [InlineData("i = CreateImage(8,8) : b = CreateBody(i,1) : DrawBody b,1", "Image frame out of range")]
+    [InlineData("DrawBody 5", "Body does not exist")]
+    public void DrawBody_errors(string program, string message) =>
+        Assert.Equal(message, GraphicsRun.Fails(Header + program).BlitzMessage);
+
+    #endregion
 }
 
 /// <summary>Commands that let a test hold the run's 2D world and look at it.</summary>

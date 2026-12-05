@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Bolt.Blitz;
 
 /// <summary>Filling shapes and blitting pixels: the CPU-copy policy of small shapes, THE image draw, and copies between
@@ -78,9 +80,15 @@ public sealed partial class BlitzGraphics
     /// draw (the mask is baked into the texture's alpha), blending off for a solid one. Draw order is kept: the quad goes
     /// into the open frame's batch after whatever was drawn before it.</summary>
     internal void DrawImage(BlitzCanvas canvas, BlitzImage image, int frame, int x, int y, int srcX, int srcY, int width,
-        int height, bool solid)
+        int height, bool solid) =>
+        DrawImageCore(canvas, image, frame, x, y, srcX, srcY, width, height, solid, image.HandleX, image.HandleY);
+
+    /// <summary><see cref="DrawImage"/> with the handle given: (handleX, handleY) is the frame's point that lands at
+    /// (x, y) plus the canvas's origin (<see cref="DrawImage"/> passes the image's own handle).</summary>
+    void DrawImageCore(BlitzCanvas canvas, BlitzImage image, int frame, int x, int y, int srcX, int srcY, int width,
+        int height, bool solid, int handleX, int handleY)
     {
-        if (!Raster.Blit(x, y, srcX, srcY, width, height, canvas.Area, image.HandleX, image.HandleY, image.Width,
+        if (!Raster.Blit(x, y, srcX, srcY, width, height, canvas.Area, handleX, handleY, image.Width,
                 image.Height, out var r))
             return;
         if (CpuShortcuts && canvas.CpuValid && (long)r.Dest.Width * r.Dest.Height <= CpuFillLimit &&
@@ -94,6 +102,35 @@ public sealed partial class BlitzGraphics
         f.Blend = solid ? BlendMode.None : BlendMode.Alpha;
         f.DrawTexture(texture, new Rect(tx + r.Source.X, ty + r.Source.Y, r.Source.Width, r.Source.Height),
             new Rect(r.Dest.X, r.Dest.Y, r.Dest.Width, r.Dest.Height));
+        ImageQuads++;
+    }
+
+    /// <summary>The frame turned <paramref name="degrees"/> clockwise on screen about its point (handleX, handleY), which
+    /// lands at (x, y) plus the canvas's origin; masked as DrawImage. At exactly 0 degrees it is DrawImage with that handle
+    /// (CPU clipping and small-draw path included). Otherwise it is one textured quad, turned by the sprite batch, in the
+    /// open frame's batch after whatever was drawn before it (no rotated image is made): a turned quad cannot be clipped
+    /// on the CPU, so the canvas's viewport clips it on the GPU as a scissor, left off when the viewport is the whole
+    /// canvas so that the usual case shares DrawImage's batch.</summary>
+    internal void DrawImageTurned(BlitzCanvas canvas, BlitzImage image, int frame, int x, int y, int handleX, int handleY,
+        float degrees)
+    {
+        if (degrees == 0)
+        {
+            DrawImageCore(canvas, image, frame, x, y, 0, 0, image.Width, image.Height, false, handleX, handleY);
+            return;
+        }
+        var texture = image.Prepare(frame, out var tx, out var ty);
+        var f = DrawInto(canvas);
+        f.Blend = BlendMode.Alpha;
+        var scissor = f.Scissor;
+        var viewport = canvas.Viewport;
+        f.Scissor = viewport == new ClipRect(0, 0, canvas.Width, canvas.Height)
+            ? null
+            : new Rect(viewport.Left, viewport.Top, viewport.Width, viewport.Height);
+        float w = image.Width, h = image.Height;
+        f.DrawTexture(texture, new Rect(tx, ty, w, h), new Rect((float)x + canvas.OriginX, (float)y + canvas.OriginY, w, h),
+            degrees, new Vector2(handleX, handleY));
+        f.Scissor = scissor;
         ImageQuads++;
     }
 

@@ -69,6 +69,7 @@ public class BuiltInSignatureTests
         ["BodyAsleep"] = "BodyAsleep -> %(% body)",
         ["WakeBody"] = "WakeBody -> %(% body)",
         ["PixelsPerUnit"] = "PixelsPerUnit -> %(# pixels)",
+        ["DrawBody"] = "DrawBody -> %(% body, % frame = 0)",
     };
 
     [Fact] public void Every_built_in_command_matches_its_Blitz3D_signature()
