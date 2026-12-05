@@ -489,9 +489,62 @@ public class World2DTests
         SetFriction(rider, 1);
         Run(world, 60);
         Carry(world, platform);
-        Run(world, 180);
+        Assert.True(platform.Kinematic, "the platform is not kinematic after the update that swept it");
+        world.Update(0);   // no step: nothing changes
+        Assert.True(platform.Kinematic, "the platform turned static in an update that took no step");
+        world.Update(1);   // the first stepping update with no move
+        Assert.False(platform.Kinematic, "the platform is still kinematic after a stepping update with no move");
+        Run(world, 179);
 
         AssertSleepsThroughAFarLanding(world, rider, rider.Position.X + 1100, 390);
+    }
+
+    /// <summary>A box of 32 on a static box 200 x 20 under gravity 600, 600 updates; the static is put at the place it
+    /// already is before every update when <paramref name="reput"/>. Returns in how many updates the box was
+    /// asleep.</summary>
+    static int UpdatesAsleep(bool reput)
+    {
+        var world = new PhysicsWorld2D { Gravity = new Vector2(0, 600) };
+        var ground = Box(world, 200, 20, 0, new Vector2(320, 400));
+        var box = Box(world, 32, 32, 1, new Vector2(320, 374));
+        var asleep = 0;
+        for (var i = 0; i < 600; i++)
+        {
+            if (reput)
+            {
+                ground.Position = new Vector2(320, 400);
+                ground.Angle = 0;
+            }
+            world.Update(1);
+            if (box.Asleep) asleep++;
+        }
+        return asleep;
+    }
+
+    [Fact]
+    public void A_static_put_where_it_is_every_update_lets_what_rests_on_it_sleep()
+    {
+        var once = UpdatesAsleep(false);
+        var everyUpdate = UpdatesAsleep(true);
+
+        Assert.True(once >= 500, $"asleep {once} of 600 updates on a ground placed once");
+        Assert.True(everyUpdate >= once - 5, $"asleep {everyUpdate} of 600 updates on a ground re-put every update, {once} placed once");
+    }
+
+    [Fact]
+    public void A_static_put_where_it_is_is_not_swept()
+    {
+        var world = new PhysicsWorld2D();
+        var wall = Box(world, 32, 32, 0, new Vector2(100, 100));
+        world.Update(1);   // the placing sweep (a jump: put there)
+        world.Update(1);
+
+        wall.Position = new Vector2(100, 100);
+        world.Update(1);
+
+        Assert.False(wall.Kinematic);
+        Assert.Null(wall.Target);
+        Assert.Equal(new Vector2(100, 100), wall.Position);
     }
 
     // ------------------------------------------------------------------ stepping
@@ -519,18 +572,6 @@ public class World2DTests
         Assert.Equal(steps, world.StepsTaken);
     }
 
-    [Fact]
-    public void A_world_without_bodies_takes_no_steps()
-    {
-        var world = new PhysicsWorld2D();
-
-        world.Update(1);
-        world.RemoveBody(world.CreateBox(10, 10, 1, Vector2.Zero));
-        world.Update(1);
-
-        Assert.Equal(0, world.StepsTaken);
-    }
-
     [Theory]
     [InlineData(1e-20f)]
     [InlineData(1e-37f)]
@@ -551,6 +592,18 @@ public class World2DTests
             Assert.True(box.Velocity.Length() < 1, $"update {i}: the box moves at {box.Velocity}");
             Assert.InRange(box.Position.Y, 383, 385);
         }
+    }
+
+    [Fact]
+    public void A_world_without_bodies_takes_no_steps()
+    {
+        var world = new PhysicsWorld2D();
+
+        world.Update(1);
+        world.RemoveBody(world.CreateBox(10, 10, 1, Vector2.Zero));
+        world.Update(1);
+
+        Assert.Equal(0, world.StepsTaken);
     }
 
     [Fact]

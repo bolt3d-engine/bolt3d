@@ -489,10 +489,17 @@ public sealed class PhysicsWorld2D : IDisposable
     /// <summary>A moved static, before the steps: made an Aether kinematic body (if it is not one already) and given
     /// the velocity that takes it to its target over the <paramref name="n"/> steps; or, when there is no step, that
     /// velocity is not finite, or a step would move it further than Aether can, put there at once with its body type
-    /// unchanged. It is a kinematic body only while it is swept (see <see cref="Update"/>).</summary>
+    /// unchanged. It is a kinematic body only while it is swept (see <see cref="Update"/>). A target equal to the
+    /// present pose is no move: it is dropped and the body is not swept, so it stays (or turns) an Aether static body
+    /// and wakes nothing.</summary>
     void BeginMove(Body2D body, (AVector2 Position, float Rotation) target, int n, float dt)
     {
         var native = body.Native;
+        if (target.Position == native.Position && target.Rotation == native.Rotation)
+        {
+            body.Target = null;
+            return;
+        }
         var shift = target.Position - native.Position;
         var turn = target.Rotation - native.Rotation;
         turn -= MathF.Tau * MathF.Floor((turn + MathF.PI) / MathF.Tau);   // the short way round
