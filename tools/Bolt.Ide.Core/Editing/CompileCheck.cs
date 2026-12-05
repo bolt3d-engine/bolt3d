@@ -1,4 +1,3 @@
-using System.Text;
 using Bolt.Blitz;
 
 namespace Bolt.Ide.Core;
@@ -64,9 +63,5 @@ public static class CompileCheck
     }
 
     /// <summary>The text of a file read as Latin-1, found in any case as the compiler finds Include files; null when absent.</summary>
-    public static string? ReadDisk(string fullPath)
-    {
-        var file = FileNames.MatchExistingCase(fullPath);
-        return File.Exists(file) ? Encoding.Latin1.GetString(File.ReadAllBytes(file)) : null;
-    }
+    public static string? ReadDisk(string fullPath) => ProgramLoader.ReadDisk(fullPath);
 }

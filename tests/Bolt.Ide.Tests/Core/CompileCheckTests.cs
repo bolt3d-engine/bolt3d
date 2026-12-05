@@ -154,4 +154,42 @@ public sealed class CompileCheckTests : IDisposable
         Assert.Equal("Print \"\u00e9\"", CompileCheck.ReadDisk(path.Replace("Mixed", "mIXED")));
         Assert.Null(CompileCheck.ReadDisk(Path.Combine(root, "none.bb")));
     }
+
+    [Fact]
+    public void MissingMainFile_BothLoadersThrowTheSameException()
+    {
+        var full = Path.Combine(root, "absent.bb");
+        var expected = $"Unable to open main file '{full}'";
+        Assert.Equal(expected, Assert.Throws<FileNotFoundException>(() => BlitzProgram.Load(full)).Message);
+        Assert.Equal(expected, Assert.Throws<FileNotFoundException>(() => BlitzProgram.LoadWith(full, CompileCheck.ReadDisk)).Message);
+    }
+
+    [Fact]
+    public void WrongCaseMainFile_LoadStringStillThrowsWhereNamesAreCaseSensitive()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var main = Write("main.bb", "Print 1\n");
+        var wrong = Path.Combine(root, "MAIN.bb");
+        Assert.Throws<FileNotFoundException>(() => BlitzProgram.Load(wrong));
+    }
+
+    [Fact]
+    public void OtherCompilerException_IsAnInternalError()
+    {
+        var main = Write("main.bb", "Include \"b.bb\"\n");
+        var d = Assert.Single(CompileCheck.Check(main, p => p.EndsWith("b.bb", StringComparison.OrdinalIgnoreCase)
+            ? throw new InvalidOperationException("boom") : CompileCheck.ReadDisk(p), CancellationToken.None));
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+        Assert.Equal(1, d.Line);
+        Assert.Equal(0, d.Column);
+        Assert.Equal("Internal compiler error: InvalidOperationException: boom", d.Text);
+    }
+
+    [Fact]
+    public void CancelledDuringCompile_ReturnsEmpty()
+    {
+        var main = Write("main.bb", "While\n"); // would be an error
+        using var cts = new CancellationTokenSource();
+        Assert.Empty(CompileCheck.Check(main, p => { cts.Cancel(); return CompileCheck.ReadDisk(p); }, cts.Token));
+    }
 }
