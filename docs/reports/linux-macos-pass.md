@@ -63,9 +63,9 @@ runs, which is how the first fault was found.
 | `plane-checker-fog` | 7.19 % | All in the far band of the plane, where the checker is minified many times: the two drivers choose mip levels and anisotropy differently. Near and middle distance agree. No fault. |
 | `DrawAdditionsSmokeTests.A_mipmapped_render_target_drawn_into_shows_the_new_colour_at_one_eighth_size` | Reads red, expects green | Not explained. `Clear(Red)`, `GenerateMipmaps`, `Clear(Green)`, then sampling at one eighth size gives red at every level on this driver; with any draw or read-back between the second clear and the sampling it gives green. The engine's calls are plain `glClear` and `glGenerateMipmap` and the same sequence is right on Windows. `INTEL_DEBUG=nofc` (no fast clears) changed nothing, so the first guess is not confirmed. Suspect: the Mesa `iris` driver. Real programs draw into a target after clearing it, so the practical risk is small. Left as it is, to look at with a second Linux graphics card. |
 
-The tolerance of the picture comparison (99.5 % of pixels within 4) was not changed. To make these pictures pass on
-Linux the choice is between a second set of baselines for Mesa and leaving them; that is a question for later, not a
-fault to fix.
+The tolerance of the picture comparison (99.5 % of pixels within 4) was not changed. The eight pictures above have
+since been given baselines of their own for Linux (see "Baselines per platform" at the end); the mipmap test stays
+failing and unfixed.
 
 Totals on fedora after this pass: `Bolt.SmokeTests` 374 tests, 348 passed, 7 failed (the pictures and the mipmap
 test above), 19 skipped; `Bolt.Blitz.SmokeTests` 751 tests, 717 passed, 2 failed (`texture_transforms`), 32 skipped.
@@ -146,7 +146,7 @@ Results on `mac` (Apple graphics, scaled desktop): `Bolt.SmokeTests` 375 tests, 
 | Test | Difference | Judgement |
 |---|---|---|
 | `layers-per-pixel`, `-per-vertex` (0.92 %), `sprites-view-modes` (0.68 %), `plane-checker-fog` (7.01 %), `mirror-sphere-floor` (3.97 %) | Looked at the pictures: the same scenes; the differences lie along texel and sprite edges and in the far band of the checker floors, where the texture is minified many times. | Apple's driver against the NVIDIA baselines, as on fedora (where the mirror floor happens to stay inside the tolerance). No fault. |
-| Blitz `texture_transforms` x2 (1.49 %) | The same test and nearly the same amount as on fedora (1.44 %). | Taken as the same; its pictures from the Mac were not fetched. |
+| Blitz `texture_transforms` x2 (1.49 %) | The same test and nearly the same amount as on fedora (1.44 %). | Fetched and looked at afterwards: the same four textured squares, differing by at most 14 along texel edges. No fault. |
 | `RenderingSmokeTests.Target_fps_holds_the_mean_frame_time_within_ten_percent` (60, 120) | Failed in one of two runs | The Mac was running another project's jobs in that run. Alone, 120 frames a second holds 8.3 ms exactly and 60 has a few 25 ms frames. A loaded machine, not a fault. |
 
 Notes: macOS gives OpenGL 4.1 at most (Bolt asks for 3.3 core, which the
@@ -166,3 +166,38 @@ which is too early when the program starts slowly). They fail the same way with 
 switched off (1 of 6 runs of the class, against 3 of 8 with it on, all under the same load), and the final full run
 passed. A loaded machine, not a change in behaviour; the two display tests would be steadier waiting for the program
 instead of sleeping.
+
+## Baselines per platform
+
+The owner's decision (2026-12-04): where a picture differs only cosmetically, each platform has its own baseline;
+a real glitch is reported and its fix waits.
+
+`PictureBaseline` now looks for `<name>.linux.png` or `<name>.macos.png` beside the common `<name>.png` and compares
+with that one when it is there (`docs/testing.md`, "Baselines per platform"). Windows reads and writes only the common
+files, which are unchanged. Recording off Windows writes a platform file only where the common baseline does not fit.
+Three tests in `PictureBaselineTests` cover the lookup and the recording rule.
+
+Every recorded picture was put beside the Windows one and looked at, with the difference amplified. All fifteen are
+the same scenes; no pixel in any of them differs by more than 96, and the differences lie along texel and sprite edges
+and in the far, minified band of the checker floors. None is a glitch.
+
+| Platform | Files (15) | Pixels beyond the tolerance against the Windows picture |
+|---|---|---|
+| Linux (fedora, Intel under Mesa) | `layers-per-pixel`, `layers-per-vertex`, `sprites-view-modes`, `plane-checker-fog`, `cubemap-per-pixel`, `cubemap-per-vertex`; Blitz `texture_transforms-per-pixel`, `-per-vertex` | 0.66 % to 1.44 %; the plane 7.19 % |
+| macOS (Apple silicon) | `layers-per-pixel`, `layers-per-vertex`, `sprites-view-modes`, `plane-checker-fog`, `mirror-sphere-floor`; Blitz `texture_transforms-per-pixel`, `-per-vertex` | 0.68 % to 1.49 %; the mirror floor 3.97 %, the plane 7.01 % |
+
+Results with the platform files in place:
+
+- `mac` (runner): `Bolt.SmokeTests` 378 tests, 371 passed, 0 failed, 7 skipped; `Bolt.Blitz.SmokeTests` 761 tests,
+  737 passed, 0 failed, 24 skipped.
+- Windows: 1393 / 217 / 2378 / 375 / 780 passed, 0 failed (`Bolt.SmokeTests` has the three new tests).
+- `fedora`: the Linux files were recorded there, but the node went offline before the confirming run without the
+  record switch. **Not yet confirmed on fedora.** Expected there: `Bolt.SmokeTests` one failure, the mipmap test.
+
+Still open:
+
+- **The mipmap test on fedora** (`A_mipmapped_render_target_drawn_into_shows_the_new_colour_at_one_eighth_size`) is
+  not a picture difference and may be a real fault (or the Mesa driver). Not fixed, by the owner's word; described in
+  the fedora table above.
+- **Milestone 5's pictures** (shadows, effects, island) came into `main` after this branch was cut and have no
+  platform files. After this branch and `main` meet, record on fedora and the Mac and look at each picture as here.

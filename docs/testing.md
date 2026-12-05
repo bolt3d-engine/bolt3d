@@ -53,9 +53,10 @@ The runner works on Windows and Linux too. What still fails where is in `docs/re
   (see "Fonts on Linux and macOS" in `blitz-differences.md`).
 - **Wayland and macOS.** A test asks `Window.CanBePlaced` before it checks a position (false under Wayland), and
   `Window.MinimisedIsEmpty` before it expects a minimised window of size 0 (true on Windows only). The tests run with the screen locked too.
-- **Another graphics card draws a few pixels differently.** On Intel graphics under Mesa a handful of picture tests
-  differ from the Windows baselines by 0.7 % to 7 % of their pixels, along texel edges and in distant, minified
-  texture. They fail there; the tolerance is not widened for them. The report lists them.
+- **Another graphics card draws a few pixels differently.** On Intel graphics under Mesa and on Apple's driver a
+  handful of pictures differ from the Windows baselines by 0.7 % to 7 % of their pixels, along texel edges and in
+  distant, minified texture. The tolerance is not widened for them: each of those pictures has a baseline of its own
+  for Linux or macOS (see "Picture baselines" below).
 
 ## Sound in tests
 
@@ -145,6 +146,16 @@ picture shows the same scene (same objects, lighting, colours and order, differi
 shading steps), the difference is the GPU's. If something is missing, black, upside down, inside out or lit wrongly,
 it is a bug.
 
+**Baselines per platform.** `<name>.png` is the Windows picture and the common baseline. Where Linux or macOS draws a
+picture that is the same scene but outside the tolerance, that platform has a baseline of its own beside it,
+`<name>.linux.png` or `<name>.macos.png`, and is compared with that one; a picture without such a file is compared
+with the common baseline everywhere (`PictureBaseline.PlatformVariant`). Windows never reads or writes the platform
+files. Recording on Linux or macOS never touches the common file: it writes the platform file only for a picture the
+common baseline does not fit, and removes a platform file that is no longer needed. The platform files were recorded
+on one machine each (Linux: Intel graphics under Mesa; macOS: Apple silicon), so another graphics card on those
+systems may still differ: judge its pictures as above. Record a platform file only for a cosmetic difference; a
+picture that is wrong is a fault to report, not a baseline.
+
 To record the baselines again (after a change that is meant to change the pictures), run the tests with the switch,
 look at every picture written, and commit them:
 
@@ -155,7 +166,9 @@ Remove-Item Env:BOLT_RECORD_BASELINES
 dotnet test tests/Bolt.SmokeTests --filter "FullyQualifiedName~WorldBaselineTests"   # must pass without the switch
 ```
 
-(and the same with `tests/Bolt.Blitz.SmokeTests` and `World3DSceneTests` for the Blitz scenes).
+(and the same with `tests/Bolt.Blitz.SmokeTests` and `World3DSceneTests` for the Blitz scenes). After the Windows
+pictures change, record on Linux (`dotnet test`) and macOS (`tools/SmokeRunner`) with the same switch as well, so the
+platform files follow.
 
 `MakProgramsTests` runs the 21 3D samples bundled with Blitz3D (`samples/mak`), muted, typing the answers and holding
 the keys their pictures need, and saves a picture of each to `MakPictures/` in the test output folder; it checks only

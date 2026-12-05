@@ -491,7 +491,7 @@ public sealed class World3DCubeMapTests
         var (width, height, pixels) = host.DisplayAtEnd!.Value;
         PictureBaseline.Check("setcubeface-example", pixels, width, height,
             Path.Combine(Folder(), "Baselines"), Path.Combine(AppContext.BaseDirectory, "BaselineFailures"),
-            Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null);
+            Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null, PictureBaseline.PlatformVariant);
     }
 }
 
