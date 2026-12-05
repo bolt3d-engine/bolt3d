@@ -9,7 +9,7 @@ public enum DiagnosticSeverity { Error, NotImplemented }
 public sealed record Diagnostic(DiagnosticSeverity Severity, string File, int Line, int Column, string Text);
 
 /// <summary>The compile check behind the editor's underlines.</summary>
-public static class Diagnostics
+public static class CompileCheck
 {
     /// <summary>Compiles <paramref name="mainFile"/> in debug mode with <paramref name="read"/> standing in for the disk. Never runs
     /// the program. Returns the compile error if any (one), else one NotImplemented entry per call site of a command in

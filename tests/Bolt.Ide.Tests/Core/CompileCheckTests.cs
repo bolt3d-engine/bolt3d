@@ -4,14 +4,11 @@ using Bolt.Ide.Core;
 
 namespace Bolt.Ide.Tests.Core;
 
-// Bolt.Diagnostics (src/Bolt) is nearer than Bolt.Ide.Core from this namespace; an alias inside the namespace wins.
-using Diagnostics = Bolt.Ide.Core.Diagnostics;
-
-public sealed class DiagnosticsTests : IDisposable
+public sealed class CompileCheckTests : IDisposable
 {
     readonly string root = Path.Combine(Path.GetTempPath(), "bolt-ide-diag-" + Guid.NewGuid().ToString("N"));
 
-    public DiagnosticsTests() => Directory.CreateDirectory(root);
+    public CompileCheckTests() => Directory.CreateDirectory(root);
 
     public void Dispose() => Directory.Delete(root, true);
 
@@ -31,7 +28,7 @@ public sealed class DiagnosticsTests : IDisposable
     {
         var main = Write("main.bb", "Graphics 640,480\nWhile\n");
         var expected = LoadError(main);
-        var d = Assert.Single(Diagnostics.Check(main, Diagnostics.ReadDisk, CancellationToken.None));
+        var d = Assert.Single(CompileCheck.Check(main, CompileCheck.ReadDisk, CancellationToken.None));
         Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Equal(expected.Text, d.Text);
         Assert.Equal(expected.Position.File, d.File);
@@ -46,7 +43,7 @@ public sealed class DiagnosticsTests : IDisposable
         Write("sub/a.bb", "Include \"b.bb\"\n");
         var b = Write("b.bb", "Print 1\nWhile\n");
         var expected = LoadError(main);
-        var d = Assert.Single(Diagnostics.Check(main, Diagnostics.ReadDisk, CancellationToken.None));
+        var d = Assert.Single(CompileCheck.Check(main, CompileCheck.ReadDisk, CancellationToken.None));
         Assert.Equal(expected.Text, d.Text);
         Assert.Equal(expected.Position.Line, d.Line);
         Assert.Equal(expected.Position.Column, d.Column);
@@ -59,11 +56,11 @@ public sealed class DiagnosticsTests : IDisposable
     {
         var main = Write("main.bb", "Include \"b.bb\"\n");
         var b = Write("b.bb", "While\n");
-        string? Tab(string fixedText, string path) => path.Equals(b, StringComparison.OrdinalIgnoreCase) ? fixedText : Diagnostics.ReadDisk(path);
-        Assert.Empty(Diagnostics.Check(main, p => Tab("Print 1\n", p), CancellationToken.None));
+        string? Tab(string fixedText, string path) => path.Equals(b, StringComparison.OrdinalIgnoreCase) ? fixedText : CompileCheck.ReadDisk(path);
+        Assert.Empty(CompileCheck.Check(main, p => Tab("Print 1\n", p), CancellationToken.None));
 
         File.WriteAllText(b, "Print 1\n");
-        var d = Assert.Single(Diagnostics.Check(main, p => Tab("While\n", p), CancellationToken.None));
+        var d = Assert.Single(CompileCheck.Check(main, p => Tab("While\n", p), CancellationToken.None));
         Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Equal(b, d.File, ignoreCase: true);
     }
@@ -72,7 +69,7 @@ public sealed class DiagnosticsTests : IDisposable
     public void MissingInclude()
     {
         var main = Write("main.bb", "Print 1\nInclude \"nope.bb\"\n");
-        var d = Assert.Single(Diagnostics.Check(main, Diagnostics.ReadDisk, CancellationToken.None));
+        var d = Assert.Single(CompileCheck.Check(main, CompileCheck.ReadDisk, CancellationToken.None));
         Assert.Equal("Unable to open include file 'nope.bb'", d.Text);
         Assert.Equal(2, d.Line);
         Assert.Equal(LoadError(main).Position.Column, d.Column);
@@ -82,7 +79,7 @@ public sealed class DiagnosticsTests : IDisposable
     public void MissingMainFile()
     {
         var main = Path.Combine(root, "absent.bb");
-        var d = Assert.Single(Diagnostics.Check(main, Diagnostics.ReadDisk, CancellationToken.None));
+        var d = Assert.Single(CompileCheck.Check(main, CompileCheck.ReadDisk, CancellationToken.None));
         Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Equal(1, d.Line);
         Assert.Equal(0, d.Column);
@@ -93,7 +90,7 @@ public sealed class DiagnosticsTests : IDisposable
     public void NotImplementedCallSites()
     {
         var main = Write("main.bb", "LoadBSP \"x\"\nPrint 1\nLoadBSP \"y\"\nPrint \"LoadBSP\" ; LoadBSP\n");
-        var found = Diagnostics.Check(main, Diagnostics.ReadDisk, CancellationToken.None);
+        var found = CompileCheck.Check(main, CompileCheck.ReadDisk, CancellationToken.None);
         Assert.Equal(2, found.Count);
         Assert.All(found, d => Assert.Equal(DiagnosticSeverity.NotImplemented, d.Severity));
         Assert.Equal([1, 3], found.Select(d => d.Line));
@@ -106,7 +103,7 @@ public sealed class DiagnosticsTests : IDisposable
     {
         var main = Write("main.bb", "Include \"b.bb\"\n");
         var b = Write("b.bb", "Print 1\n  LoadBSP \"x\"\n");
-        var d = Assert.Single(Diagnostics.Check(main, Diagnostics.ReadDisk, CancellationToken.None));
+        var d = Assert.Single(CompileCheck.Check(main, CompileCheck.ReadDisk, CancellationToken.None));
         Assert.Equal(b, d.File, ignoreCase: true);
         Assert.Equal(2, d.Line);
         Assert.Equal(3, d.Column);
@@ -121,7 +118,7 @@ public sealed class DiagnosticsTests : IDisposable
         var mains = all.Where(f => !included.Contains(f)).ToList();
         Assert.NotEmpty(mains);
         foreach (var main in mains)
-            Assert.True(Diagnostics.Check(main, Diagnostics.ReadDisk, CancellationToken.None).Count == 0, main);
+            Assert.True(CompileCheck.Check(main, CompileCheck.ReadDisk, CancellationToken.None).Count == 0, main);
     }
 
     [Fact]
@@ -129,9 +126,9 @@ public sealed class DiagnosticsTests : IDisposable
     {
         var island = Path.Combine(ScannerTests.RepoRoot(), "samples", "blitz", "island");
         var world = Path.Combine(island, "world.bb");
-        var main = ProgramFiles.MainFileFor(world, [world], Diagnostics.ReadDisk, dir => Directory.GetFiles(dir, "*.bb"));
+        var main = ProgramFiles.MainFileFor(world, [world], CompileCheck.ReadDisk, dir => Directory.GetFiles(dir, "*.bb"));
         Assert.NotEqual(world, main);
-        Assert.Empty(Diagnostics.Check(main, Diagnostics.ReadDisk, CancellationToken.None));
+        Assert.Empty(CompileCheck.Check(main, CompileCheck.ReadDisk, CancellationToken.None));
     }
 
     [Fact]
@@ -140,21 +137,21 @@ public sealed class DiagnosticsTests : IDisposable
         var main = Write("main.bb", "While\n");
         using var cts = new CancellationTokenSource();
         cts.Cancel();
-        Assert.Empty(Diagnostics.Check(main, Diagnostics.ReadDisk, cts.Token));
+        Assert.Empty(CompileCheck.Check(main, CompileCheck.ReadDisk, cts.Token));
     }
 
     [Fact]
     public void NeverRuns()
     {
         var main = Write("main.bb", "RuntimeError \"ran\"\n");
-        Assert.Empty(Diagnostics.Check(main, Diagnostics.ReadDisk, CancellationToken.None));
+        Assert.Empty(CompileCheck.Check(main, CompileCheck.ReadDisk, CancellationToken.None));
     }
 
     [Fact]
     public void ReadDisk_MatchesExistingCase_AndIsNullWhenAbsent()
     {
         var path = Write("Mixed.bb", "Print \"\u00e9\"");
-        Assert.Equal("Print \"\u00e9\"", Diagnostics.ReadDisk(path.Replace("Mixed", "mIXED")));
-        Assert.Null(Diagnostics.ReadDisk(Path.Combine(root, "none.bb")));
+        Assert.Equal("Print \"\u00e9\"", CompileCheck.ReadDisk(path.Replace("Mixed", "mIXED")));
+        Assert.Null(CompileCheck.ReadDisk(Path.Combine(root, "none.bb")));
     }
 }
