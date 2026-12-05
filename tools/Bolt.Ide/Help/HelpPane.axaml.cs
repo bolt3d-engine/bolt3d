@@ -13,6 +13,7 @@ public partial class HelpPane : UserControl
     readonly MainWindow window;
     readonly HelpLibrary library;
     readonly List<HelpPage> history = [];
+    readonly List<bool> shownByFollow = [];   // for each page of the history: put there by follow-the-cursor
     readonly HashSet<DocumentTab> hooked = [];
     int position = -1;
     IReadOnlyList<HelpSearchHit> hits = [];
@@ -32,6 +33,8 @@ public partial class HelpPane : UserControl
         SearchList.Tapped += (_, _) => { if (SearchList.SelectedItem is HelpSearchHit hit) OpenHit(hit); };
         AddHandler(KeyDownEvent, OnPaneKey, RoutingStrategies.Tunnel);
         window.Documents.Changed += HookTabs;
+        FollowToggle.IsChecked = window.Services.Settings.FollowCursor;
+        FollowToggle.IsCheckedChanged += (_, _) => window.Services.Settings.FollowCursor = FollowCursor;
 
         Show("index");
         HookTabs();
@@ -44,7 +47,8 @@ public partial class HelpPane : UserControl
     public bool CanGoBack => position > 0;
     public bool CanGoForward => position < history.Count - 1;
 
-    /// <summary>While on, the page of the command the caret is in is shown (without moving the focus).</summary>
+    /// <summary>While on, the page of the command the caret is in is shown (without moving the focus). Kept in the
+    /// settings.</summary>
     public bool FollowCursor
     {
         get => FollowToggle.IsChecked == true;
@@ -60,22 +64,23 @@ public partial class HelpPane : UserControl
     /// in the history (back and forward stay as they were). The page already shown is not added again.</summary>
     public void Show(string pageId, bool addToHistory = true) => ShowPage(library.Get(pageId), addToHistory);
 
-    internal void ShowPage(HelpPage page, bool addToHistory = true)
+    internal void ShowPage(HelpPage page, bool addToHistory = true) => Place(page, addToHistory, byFollow: false);
+
+    void Place(HelpPage page, bool addToHistory, bool byFollow)
     {
         ClearSearch();
-        if (position >= 0 && addToHistory && string.Equals(CurrentPage.Id, page.Id, StringComparison.OrdinalIgnoreCase))
-        {
-            history[position] = page;
-        }
-        else if (position < 0 || addToHistory)
+        if (position < 0 || (addToHistory && !string.Equals(CurrentPage.Id, page.Id, StringComparison.OrdinalIgnoreCase)))
         {
             history.RemoveRange(position + 1, history.Count - position - 1);
+            shownByFollow.RemoveRange(position + 1, shownByFollow.Count - position - 1);
             history.Add(page);
+            shownByFollow.Add(byFollow);
             position++;
         }
         else
         {
             history[position] = page;
+            shownByFollow[position] = byFollow;
         }
         Draw();
     }
@@ -268,12 +273,14 @@ public partial class HelpPane : UserControl
         hooked.RemoveWhere(t => !window.Documents.Tabs.Contains(t));
     }
 
+    /// <summary>Shows the command's page. It takes the place of a page follow showed before; a page the user opened
+    /// stays in the history, so Back returns to it. Nothing changes while the search box has text.</summary>
     void OnCurrentCallChanged(DocumentTab tab)
     {
-        if (!FollowCursor || tab != window.Documents.Active || tab.CurrentCall is not { IsCommand: true } call)
+        if (!FollowCursor || SearchText.Length > 0 || tab != window.Documents.Active || tab.CurrentCall is not { IsCommand: true } call)
             return;
         var id = library.PageIdForCommand(call.Name);
         if (!string.Equals(id, CurrentPageId, StringComparison.OrdinalIgnoreCase))
-            Show(id, addToHistory: false);
+            Place(library.Get(id), addToHistory: !shownByFollow[position], byFollow: true);
     }
 }

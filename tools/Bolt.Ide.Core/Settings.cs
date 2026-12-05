@@ -57,6 +57,9 @@ public sealed class Settings
             RecentFiles.RemoveRange(MaxRecent, RecentFiles.Count - MaxRecent);
     }
 
+    public void RemoveRecent(string file) =>
+        RecentFiles.RemoveAll(f => string.Equals(f, file, StringComparison.OrdinalIgnoreCase));
+
     Settings Normalised()
     {
         var defaults = new Settings();

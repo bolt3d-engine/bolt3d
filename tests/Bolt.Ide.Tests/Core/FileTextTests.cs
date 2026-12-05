@@ -63,4 +63,29 @@ public class FileTextTests : IDisposable
         Assert.Contains("U+0416", e.Message);
         Assert.False(File.Exists(path));
     }
+
+    [Fact]
+    public void RefusedWrite_LeavesTheFileAsItWas_AndNoTempFile()
+    {
+        var path = Path.Combine(root, "kept.bb");
+        File.WriteAllBytes(path, "Print 1\r\n"u8.ToArray());
+
+        Assert.Throws<ArgumentException>(() => FileText.Write(path, "Print \"Ж\""));
+
+        Assert.Equal("Print 1\r\n"u8.ToArray(), File.ReadAllBytes(path));
+        Assert.False(File.Exists(path + ".tmp"));
+    }
+
+    [Fact]
+    public void WriteThatFails_DeletesItsTempFile_AndRethrows()
+    {
+        var path = Path.Combine(root, "folder.bb");
+        Directory.CreateDirectory(path);   // the temp file is written, but cannot take a folder's place
+
+        var e = Record.Exception(() => FileText.Write(path, "Print 1\r\n"));
+
+        Assert.True(e is IOException or UnauthorizedAccessException, e?.ToString());
+        Assert.False(File.Exists(path + ".tmp"));
+        Assert.True(Directory.Exists(path));
+    }
 }

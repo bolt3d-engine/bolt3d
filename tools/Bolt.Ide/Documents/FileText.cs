@@ -20,6 +20,8 @@ public static class FileText
             : new Loaded(encoding.GetString(bytes, bomLength, bytes.Length - bomLength), true, NotLatin1Notice);
     }
 
+    /// <summary>Writes <c>path.tmp</c> in the same folder, then puts it in the file's place, so that a write that fails
+    /// half-way leaves the file as it was. On failure the temporary file is deleted and the error rethrown.</summary>
     /// <exception cref="ArgumentException">The text has a character above U+00FF; nothing is written.</exception>
     public static void Write(string path, string text)
     {
@@ -28,7 +30,18 @@ public static class FileText
             throw new ArgumentException(
                 $"The character U+{(int)text[bad]:X4} cannot be saved: only Latin-1 characters can be used in a .bb file.",
                 nameof(text));
-        File.WriteAllBytes(path, Encoding.Latin1.GetBytes(text));
+        var temp = path + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temp, Encoding.Latin1.GetBytes(text));
+            File.Move(temp, path, overwrite: true);
+        }
+        catch
+        {
+            try { File.Delete(temp); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
     }
 
     /// <returns>The index of the first character above U+00FF, or -1.</returns>

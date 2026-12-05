@@ -152,13 +152,19 @@ public sealed class ProgramModel
 
     void OnDocumentsChanged()
     {
+        var tabsChanged = false;
         foreach (var tab in documents.Tabs)
             if (hooked.Add(tab))
+            {
                 tab.Editor.Document.TextChanged += (_, _) => OnTextChanged(tab);
-        hooked.RemoveWhere(t => !documents.Tabs.Contains(t));
+                tabsChanged = true;
+            }
+        if (hooked.RemoveWhere(t => !documents.Tabs.Contains(t)) > 0)
+            tabsChanged = true;
         mainFiles.Clear();
         cacheVersion++;
-        if (documents.Active != lastActive)
+        // A tab opened or closed changes what the check reads: a closed include is read from the disk again.
+        if (documents.Active != lastActive || tabsChanged)
         {
             lastActive = documents.Active;
             ScheduleCheck();

@@ -87,6 +87,9 @@ public sealed class DocumentTab
 
     public bool IsReadOnly { get; }
     public bool IsBuiltInExample { get; }
+
+    /// <summary>The status line's answer to Save on a read-only tab: why it is read-only.</summary>
+    internal string ReadOnlyNotice { get; init; } = FileText.NotLatin1Notice;
     public TextEditor Editor { get; }
     public string Text => Editor.Document.Text;
 

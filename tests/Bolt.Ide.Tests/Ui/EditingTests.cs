@@ -269,6 +269,42 @@ public class EditingTests
         Assert.DoesNotContain(tab.ShownDiagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
+    /// <summary>Closing an include that is not the active tab checks the program again: the include is read from the
+    /// disk now, not from the tab's discarded text.</summary>
+    [AvaloniaFact]
+    public async Task ClosingAnotherTab_ChecksTheActiveProgramAgain()
+    {
+        using var ide = new TestIde();
+        var main = ide.WriteFile("main.bb", "Include \"inc.bb\"\r\nPrint 1\r\n");
+        var inc = ide.WriteFile("inc.bb", "Print 2\r\n");
+        var window = ide.Show();
+        var model = window.ProgramModel;
+        model.Debounce = TimeSpan.Zero;
+        var mainTab = (await window.Documents.Open(main))!;
+        var incTab = (await window.Documents.Open(inc))!;
+        window.Documents.Active = mainTab;
+        incTab.Editor.Document.Text = "While\r\n";   // an error in the open tab only
+        bool HasError() => model.DiagnosticsOf(mainTab).Any(d => d.Severity == DiagnosticSeverity.Error);
+        await Until(HasError);
+        Assert.True(HasError());
+
+        ide.Dialogs.SaveChangesAnswers.Enqueue(SaveChoice.Discard);
+        Assert.True(await window.Documents.Close(incTab));
+        Assert.Same(mainTab, window.Documents.Active);
+        await Until(() => !HasError());
+
+        Assert.False(HasError());
+    }
+
+    static async Task Until(Func<bool> condition)
+    {
+        for (var i = 0; i < 500 && !condition(); i++)
+        {
+            await Task.Delay(10);
+            TestIde.Pump();
+        }
+    }
+
     [AvaloniaFact]
     public void Highlighter_ColoursKeywordsAndCommands()
     {

@@ -16,9 +16,7 @@ public partial class App : Application
         {
             var window = new MainWindow(IdeServices.CreateDefault());
             desktop.MainWindow = window;
-            foreach (var arg in desktop.Args ?? [])
-                if (File.Exists(arg))
-                    _ = window.Documents.Open(Path.GetFullPath(arg));
+            _ = window.OpenCommandLine(desktop.Args ?? []);
         }
         base.OnFrameworkInitializationCompleted();
     }

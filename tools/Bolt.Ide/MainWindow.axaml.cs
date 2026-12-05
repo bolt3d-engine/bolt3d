@@ -33,7 +33,7 @@ public partial class MainWindow : Avalonia.Controls.Window
         if (services.Dialogs is WindowDialogs { Owner: null } dialogs)
             dialogs.Owner = this;
 
-        Documents = new DocumentSet(services.Dialogs, settings);
+        Documents = new DocumentSet(services.Dialogs, settings, services.ExamplesFolder);
         Documents.Changed += OnDocumentsChanged;
         Documents.Status += SetStatus;
         ProgramModel = new ProgramModel(Documents, services.Catalog);
@@ -159,17 +159,43 @@ public partial class MainWindow : Avalonia.Controls.Window
             Documents.Active = unsaved;
             PlaceCaret(unsaved, line, column);
         }
-        else if (await Documents.Open(file, IsBuiltInExample(file)) is { } tab)
+        else if (await OpenDocument(file) is { } tab)
             PlaceCaret(tab, line, column);
     }
 
-    bool IsBuiltInExample(string file)
+    /// <summary>Opens a file the user named (File > Open, a recent file, the command line, an error or source link): a
+    /// file inside the built-in examples opens as a built-in example, and the copy of a help page's code that a Run left
+    /// in the scratch folder opens read-only (the next Run overwrites it).</summary>
+    /// <returns>The tab; null when the file cannot be read (the user is told why).</returns>
+    public Task<DocumentTab?> OpenDocument(string path) =>
+        Documents.Open(path, IsBuiltInExample(path), readOnly: DocumentSet.IsInside(path, Runner.HelpScratchFolder));
+
+    /// <summary>The files named on the command line, in order; one that does not exist is named in the status line.</summary>
+    public async Task OpenCommandLine(IEnumerable<string> args)
     {
-        if (Services.ExamplesFolder is not { } folder)
-            return false;
-        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
-        return Path.GetFullPath(file).StartsWith(root, StringComparison.OrdinalIgnoreCase);
+        foreach (var arg in args)
+        {
+            if (File.Exists(arg))
+                await OpenDocument(Path.GetFullPath(arg));
+            else
+                SetStatus($"File not found: {arg}");
+        }
     }
+
+    /// <summary>A recent file: opened, or, when it no longer exists, taken off the list (after the failed open has said
+    /// why).</summary>
+    internal async Task OpenRecent(string file)
+    {
+        if (await OpenDocument(file) is { } tab)
+            FocusEditor(tab);
+        else if (!File.Exists(file))
+        {
+            settings.RemoveRecent(file);
+            UpdateRecentMenu();
+        }
+    }
+
+    bool IsBuiltInExample(string file) => DocumentSet.IsInside(file, Services.ExamplesFolder);
 
     void PlaceCaret(DocumentTab tab, int line, int column)
     {
@@ -328,7 +354,7 @@ public partial class MainWindow : Avalonia.Controls.Window
         {
             // A TextBlock header: an underscore in a path is not an access key.
             var item = new MenuItem { Header = new TextBlock { Text = file } };
-            item.Click += (_, _) => _ = Documents.Open(file);
+            item.Click += (_, _) => _ = OpenRecent(file);
             RecentMenu.Items.Add(item);
         }
         RecentMenu.IsEnabled = recentShown.Count > 0;
@@ -349,7 +375,8 @@ public partial class MainWindow : Avalonia.Controls.Window
 
     void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
-        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        // Ctrl without Alt: AltGr arrives as Ctrl+Alt on Windows, and AltGr+key types a character.
+        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) && !e.KeyModifiers.HasFlag(KeyModifiers.Alt);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         if (e.Key == Key.F1 && e.KeyModifiers == KeyModifiers.None)
         {
@@ -542,7 +569,7 @@ public partial class MainWindow : Avalonia.Controls.Window
 
     async Task OpenFile()
     {
-        if (await Services.Dialogs.OpenFile() is { } path && await Documents.Open(path) is { } tab)
+        if (await Services.Dialogs.OpenFile() is { } path && await OpenDocument(path) is { } tab)
             FocusEditor(tab);
     }
 

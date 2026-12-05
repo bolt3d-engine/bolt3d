@@ -156,8 +156,126 @@ public class RunTests
 
         Assert.Equal(RunEnd.Ended, end);
         var run = Assert.Single(launcher.Runs);
-        Assert.Equal(window.Runner.ScratchFolder, Path.GetDirectoryName(run.File));
+        Assert.Equal(Path.Combine(window.Runner.ScratchFolder, "help", "help-example.bb"), run.File);
         Assert.Equal("Print \"hi\"\nPrint 2", System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(run.File)).Replace("\r\n", "\n").TrimEnd('\n'));
+    }
+
+    /// <summary>A tutorial page's code loads <c>../media/…</c> and <c>../sprites/…</c>: the examples' flat media and
+    /// sprites folders are copied beside the help folder the code runs from, when missing or older.</summary>
+    [AvaloniaFact]
+    public async Task RunText_CopiesTheExamplesMediaAndSprites_BesideTheHelpFolder()
+    {
+        using var ide = new TestIde();
+        var examples = Path.Combine(ide.Folder, "examples");
+        var checker = ide.WriteFile("examples/media/checker.png", "png 1");
+        ide.WriteFile("examples/sprites/orb.bmp", "bmp");
+        ide.WriteFile("examples/sprites/sub/deep.bmp", "deep");
+        var (window, launcher) = Open(ide, examplesFolder: examples);
+        var scratch = Path.Combine(ide.Folder, "scratch");
+        window.Runner.ScratchFolder = scratch;
+
+        await window.Runner.RunText("Print 1");
+
+        Assert.Equal(Path.Combine(scratch, "help", "help-example.bb"), launcher.Runs[0].File);
+        var copied = Path.Combine(scratch, "media", "checker.png");
+        Assert.Equal("png 1", File.ReadAllText(copied));
+        Assert.Equal("bmp", File.ReadAllText(Path.Combine(scratch, "sprites", "orb.bmp")));
+        Assert.False(Directory.Exists(Path.Combine(scratch, "sprites", "sub")));
+
+        // A newer file in the examples is copied again; a copy newer than its source is left alone.
+        File.WriteAllText(checker, "png 2");
+        File.SetLastWriteTimeUtc(checker, DateTime.UtcNow.AddMinutes(1));
+        await window.Runner.RunText("Print 2");
+        Assert.Equal("png 2", File.ReadAllText(copied));
+        File.WriteAllText(copied, "edited");
+        File.SetLastWriteTimeUtc(copied, DateTime.UtcNow.AddMinutes(2));
+        await window.Runner.RunText("Print 3");
+        Assert.Equal("edited", File.ReadAllText(copied));
+        Assert.Equal(3, launcher.Runs.Count);
+    }
+
+    [AvaloniaFact]
+    public async Task RunText_WithNoExamplesFolder_StillRuns()
+    {
+        using var ide = new TestIde();
+        var (window, launcher) = Open(ide, examplesFolder: Path.Combine(ide.Folder, "no-such-folder"));
+        window.Runner.ScratchFolder = Path.Combine(ide.Folder, "scratch");
+
+        Assert.Equal(RunEnd.Ended, await window.Runner.RunText("Print 1"));
+        Assert.Single(launcher.Runs);
+        Assert.False(Directory.Exists(Path.Combine(ide.Folder, "scratch", "media")));
+    }
+
+    /// <summary>An error link into the copy of a help page's code opens it read-only: the next Run overwrites it.</summary>
+    [AvaloniaFact]
+    public async Task ErrorInAHelpPagesCode_OpensItsCopyReadOnly()
+    {
+        using var ide = new TestIde();
+        var (window, _) = Open(ide, file => new FakeRun
+        {
+            End = RunEnd.RuntimeError,
+            Script = [($"{file}(2,1): Something went wrong", true)],
+        });
+        window.Runner.ScratchFolder = Path.Combine(ide.Folder, "scratch");
+
+        await window.Runner.RunText("Print 1\nPrint 2");
+        await Until(() => window.Documents.Active?.Path is not null);
+
+        var tab = window.Documents.Active!;
+        Assert.Equal(Path.Combine(window.Runner.HelpScratchFolder, "help-example.bb"), tab.Path);
+        Assert.True(tab.IsReadOnly);
+        Assert.False(tab.IsBuiltInExample);
+        Assert.False(tab.ExampleBar.IsVisible);
+        Assert.Equal(2, tab.Editor.TextArea.Caret.Line);
+        Assert.False(await window.Documents.Save(tab));
+        Assert.Equal("This file is open read-only.", window.StatusMessage.Text);
+    }
+
+    /// <summary>The compiler reads a program's files from disk: F5 saves every modified tab of the program it runs (and
+    /// no other).</summary>
+    [AvaloniaFact]
+    public async Task Run_SavesTheModifiedTabsOfTheSameProgram()
+    {
+        using var ide = new TestIde();
+        var main = ide.WriteFile("main.bb", "Include \"inc.bb\"\r\nPrint 1\r\n");
+        var inc = ide.WriteFile("inc.bb", "Print 2\r\n");
+        var other = ide.WriteFile("other.bb", "Print 3\r\n");
+        var (window, launcher) = Open(ide);
+        var mainTab = (await window.Documents.Open(main))!;
+        var incTab = (await window.Documents.Open(inc))!;
+        var otherTab = (await window.Documents.Open(other))!;
+        incTab.Editor.Document.Insert(0, "; inc\r\n");
+        otherTab.Editor.Document.Insert(0, "; other\r\n");
+        window.Documents.Active = mainTab;
+
+        Assert.Equal(RunEnd.Ended, await window.Runner.RunActive());
+
+        Assert.Equal(main, Assert.Single(launcher.Runs).File);
+        Assert.Equal("; inc\r\nPrint 2\r\n", ide.ReadFile("inc.bb"));
+        Assert.False(incTab.IsModified);
+        Assert.Equal("Print 3\r\n", ide.ReadFile("other.bb"));
+        Assert.True(otherTab.IsModified);
+    }
+
+    [AvaloniaFact]
+    public async Task Run_IncludeThatFailsToSave_RunsNothing()
+    {
+        using var ide = new TestIde();
+        var main = ide.WriteFile("main.bb", "Include \"inc.bb\"\r\nPrint 1\r\n");
+        var inc = ide.WriteFile("inc.bb", "Print 2\r\n");
+        var (window, launcher) = Open(ide);
+        var mainTab = (await window.Documents.Open(main))!;
+        var incTab = (await window.Documents.Open(inc))!;
+        incTab.Editor.Document.Insert(0, ";");
+        window.Documents.Active = mainTab;
+        var saved = new List<DocumentTab>();
+        window.Runner.SaveTab = tab => { saved.Add(tab); return Task.FromResult(false); };
+
+        Assert.Null(await window.Runner.RunActive());
+
+        Assert.Equal([incTab], saved);
+        Assert.Empty(launcher.Runs);
+        Assert.False(window.Runner.IsRunning);
     }
 
     [AvaloniaFact]

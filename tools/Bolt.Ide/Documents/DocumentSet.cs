@@ -11,12 +11,30 @@ public sealed class DocumentSet
     readonly List<DocumentTab> tabs = [];
     readonly IDialogs dialogs;
     readonly Settings settings;
+    readonly string? examplesFolder;
     DocumentTab? active;
 
-    internal DocumentSet(IDialogs dialogs, Settings settings)
+    /// <param name="examplesFolder">The built-in examples: nothing is saved inside it. Null: there is none.</param>
+    internal DocumentSet(IDialogs dialogs, Settings settings, string? examplesFolder = null)
     {
         this.dialogs = dialogs;
         this.settings = settings;
+        this.examplesFolder = examplesFolder;
+    }
+
+    public const string ExamplesFolderRefused = "Choose a folder outside the built-in examples.";
+
+    /// <returns>The message saying the file is open in another tab.</returns>
+    public static string OpenInAnotherTab(string path) =>
+        $"{System.IO.Path.GetFileName(path)} is open in another tab. Close it or choose another name.";
+
+    /// <summary>The file is inside the folder (or one of its subfolders); paths compared ignoring case.</summary>
+    public static bool IsInside(string file, string? folder)
+    {
+        if (string.IsNullOrEmpty(folder))
+            return false;
+        var root = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(folder)) + System.IO.Path.DirectorySeparatorChar;
+        return System.IO.Path.GetFullPath(file).StartsWith(root, StringComparison.OrdinalIgnoreCase);
     }
 
     public IReadOnlyList<DocumentTab> Tabs => tabs;
@@ -62,9 +80,10 @@ public sealed class DocumentSet
     }
 
     /// <summary>Opens the file in a new tab, or selects the tab that has it open already (paths compared ignoring case).
-    /// A built-in example opens read-only and stays out of the recent files.</summary>
+    /// A built-in example opens read-only and stays out of the recent files; <paramref name="readOnly"/> opens any other
+    /// file read-only (with no "save a copy" bar).</summary>
     /// <returns>The tab; null when the file cannot be read (the user is told why).</returns>
-    public async Task<DocumentTab?> Open(string path, bool builtInExample = false)
+    public async Task<DocumentTab?> Open(string path, bool builtInExample = false, bool readOnly = false)
     {
         var fullPath = System.IO.Path.GetFullPath(path);
         if (Find(fullPath) is { } open)
@@ -87,7 +106,10 @@ public sealed class DocumentSet
         // The empty untitled tab the window starts with makes way for the first file opened.
         var replaced = tabs is [{ Path: null, IsModified: false, Text: "" } pristine] ? pristine : null;
         var tab = new DocumentTab(fullPath, System.IO.Path.GetFileName(fullPath), loaded.Text,
-            loaded.ReadOnly || builtInExample, builtInExample, settings.FontSize);
+            loaded.ReadOnly || builtInExample || readOnly, builtInExample, settings.FontSize)
+        {
+            ReadOnlyNotice = loaded.ReadOnly ? FileText.NotLatin1Notice : ReadOnlyFileNotice,
+        };
         if (!builtInExample)
             settings.AddRecent(fullPath);
         if (replaced is not null)
@@ -108,7 +130,7 @@ public sealed class DocumentSet
             return await SaveCopyOfExample(tab) is not null;
         if (tab.IsReadOnly)
         {
-            Status?.Invoke(FileText.NotLatin1Notice);
+            Status?.Invoke(tab.ReadOnlyNotice);
             return false;
         }
         return tab.Path is null ? await SaveAs(tab) : await WriteTo(tab, tab.Path);
@@ -121,7 +143,7 @@ public sealed class DocumentSet
             return await SaveCopyOfExample(tab) is not null;
         if (tab.IsReadOnly)
         {
-            Status?.Invoke(FileText.NotLatin1Notice);
+            Status?.Invoke(tab.ReadOnlyNotice);
             return false;
         }
         var path = await dialogs.SaveFile(tab.Title);
@@ -163,6 +185,8 @@ public sealed class DocumentSet
         if (path is null)
             return null;
         path = System.IO.Path.GetFullPath(path);
+        if (!await MayWrite(tab, path))
+            return null;
         try
         {
             FileText.Write(path, tab.Text);
@@ -173,8 +197,6 @@ public sealed class DocumentSet
             return null;
         }
 
-        if (Find(path) is { } stale && stale != tab)
-            Remove(stale);
         var copy = new DocumentTab(path, System.IO.Path.GetFileName(path), tab.Text, false, false, settings.FontSize);
         settings.AddRecent(path);
         if (tabs.Contains(tab))
@@ -182,6 +204,25 @@ public sealed class DocumentSet
         else
             Add(copy);
         return copy;
+    }
+
+    const string ReadOnlyFileNotice = "This file is open read-only.";
+
+    /// <summary>Refuses (and says why) a file another tab has open, which would be overwritten under it, and a file
+    /// inside the built-in examples.</summary>
+    async Task<bool> MayWrite(DocumentTab tab, string fullPath)
+    {
+        if (Find(fullPath) is { } other && other != tab)
+        {
+            await dialogs.Message(OpenInAnotherTab(fullPath));
+            return false;
+        }
+        if (IsInside(fullPath, examplesFolder))
+        {
+            await dialogs.Message(ExamplesFolderRefused);
+            return false;
+        }
+        return true;
     }
 
     static string UntitledName(int n) => $"untitled-{n}.bb";
@@ -208,6 +249,8 @@ public sealed class DocumentSet
     async Task<bool> WriteTo(DocumentTab tab, string path)
     {
         path = System.IO.Path.GetFullPath(path);
+        if (!await MayWrite(tab, path))
+            return false;
         try
         {
             FileText.Write(path, tab.Text);

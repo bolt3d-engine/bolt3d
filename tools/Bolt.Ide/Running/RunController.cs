@@ -31,10 +31,16 @@ public sealed class RunController
     /// window closes or Stop is pressed.</summary>
     internal Func<DocumentTab, Task<bool>>? SaveTab { get; set; }
 
-    public string ScratchFolder => Path.Combine(Path.GetTempPath(), "Bolt", "ide-scratch");
+    /// <summary>Where untitled tabs are run from (tests put a folder of their own here).</summary>
+    public string ScratchFolder { get; internal set; } = Path.Combine(Path.GetTempPath(), "Bolt", "ide-scratch");
 
-    /// <summary>F5: saves the active tab if modified, then runs it. An untitled tab is written to the scratch folder and
-    /// run from there (it stays untitled); a built-in example runs from its own path.</summary>
+    /// <summary>Where a help page's code is run from: one level down, so that <c>../media/…</c> and <c>../sprites/…</c>
+    /// find the copies beside it, as they find the examples' own from <c>examples/tutorials</c>.</summary>
+    public string HelpScratchFolder => Path.Combine(ScratchFolder, "help");
+
+    /// <summary>F5: saves the active tab if modified, then runs it, with the other modified tabs of the same program
+    /// saved first (the compiler reads them from disk). An untitled tab is written to the scratch folder and run from
+    /// there (it stays untitled); a built-in example runs from its own path.</summary>
     /// <returns>How the run ended; null when nothing ran (a save was cancelled or failed, or a program is running).</returns>
     public async Task<RunEnd?> RunActive()
     {
@@ -47,8 +53,8 @@ public sealed class RunController
             if (tab.IsBuiltInExample)
                 file = tab.Path!;
             else if (tab.Path is null)
-                file = WriteScratch(tab.Title, tab.Text);
-            else if (!tab.IsModified || await (SaveTab ?? window.Documents.Save)(tab))
+                file = WriteScratch(ScratchFolder, tab.Title, tab.Text);
+            else if (await SaveProgram(tab))
                 file = tab.Path;
             else
             {
@@ -65,7 +71,26 @@ public sealed class RunController
         return await Execute(file);
     }
 
-    /// <summary>A help page's Run button: the code is written to the scratch folder and run from there.</summary>
+    /// <summary>Saves every modified tab whose file belongs to the same program as <paramref name="tab"/> (the tab
+    /// itself first).</summary>
+    /// <returns>False when a save was cancelled or failed: nothing is run then.</returns>
+    async Task<bool> SaveProgram(DocumentTab tab)
+    {
+        var model = window.ProgramModel;
+        var main = model.MainFileOf(tab);
+        var save = SaveTab ?? window.Documents.Save;
+        var others = window.Documents.Tabs
+            .Where(t => t != tab && t.Path is not null && t.IsModified && !t.IsReadOnly
+                && string.Equals(model.MainFileOf(t), main, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        foreach (var each in (IEnumerable<DocumentTab>)[tab, .. others])
+            if (each.IsModified && !await save(each))
+                return false;
+        return true;
+    }
+
+    /// <summary>A help page's Run button: the code is written to the help scratch folder and run from there, with the
+    /// examples' <c>media</c> and <c>sprites</c> folders copied beside it.</summary>
     public async Task<RunEnd?> RunText(string code)
     {
         if (busy || closed)
@@ -74,7 +99,9 @@ public sealed class RunController
         string file;
         try
         {
-            file = WriteScratch("help-example.bb", code.ReplaceLineEndings("\r\n") + "\r\n");
+            file = WriteScratch(HelpScratchFolder, "help-example.bb", code.ReplaceLineEndings("\r\n") + "\r\n");
+            CopyExampleFiles("media");
+            CopyExampleFiles("sprites");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -100,12 +127,31 @@ public sealed class RunController
         Stop();
     }
 
-    string WriteScratch(string name, string text)
+    static string WriteScratch(string folder, string name, string text)
     {
-        Directory.CreateDirectory(ScratchFolder);
-        var path = Path.Combine(ScratchFolder, name);
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, name);
         FileText.Write(path, text);
         return path;
+    }
+
+    /// <summary>Copies the files of <c>&lt;examples&gt;/&lt;name&gt;</c> (not its subfolders) to
+    /// <c>&lt;scratch&gt;/&lt;name&gt;</c> when missing there or older. Nothing when there is no such examples folder.</summary>
+    void CopyExampleFiles(string name)
+    {
+        if (window.Services.ExamplesFolder is not { } examples)
+            return;
+        var from = Path.Combine(examples, name);
+        if (!Directory.Exists(from))
+            return;
+        var to = Path.Combine(ScratchFolder, name);
+        Directory.CreateDirectory(to);
+        foreach (var source in Directory.GetFiles(from))
+        {
+            var target = Path.Combine(to, Path.GetFileName(source));
+            if (!File.Exists(target) || File.GetLastWriteTimeUtc(target) < File.GetLastWriteTimeUtc(source))
+                File.Copy(source, target, overwrite: true);
+        }
     }
 
     async Task<RunEnd?> Execute(string file)

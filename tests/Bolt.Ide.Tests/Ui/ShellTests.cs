@@ -298,6 +298,26 @@ public class ShellTests
         Assert.True(tab.Editor.TextArea.IsKeyboardFocusWithin);
     }
 
+    /// <summary>AltGr arrives as Ctrl+Alt on Windows: AltGr+O or AltGr+G types a character on some layouts, and must not
+    /// be taken for a shortcut.</summary>
+    [AvaloniaFact]
+    public async Task CtrlAlt_IsNotCtrl()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "a\r\nb\r\n");
+        var window = ide.Show();
+        await window.Documents.Open(path);
+        TestIde.FocusEditor(window);
+        ide.Dialogs.OpenAnswers.Enqueue(path);
+
+        TestIde.Press(window, Key.O, RawInputModifiers.Control | RawInputModifiers.Alt);
+        TestIde.Press(window, Key.G, RawInputModifiers.Control | RawInputModifiers.Alt);
+
+        Assert.Single(ide.Dialogs.OpenAnswers);   // no open dialog was asked
+        Assert.False(window.GoToLineBar.IsVisible);
+        Assert.Single(window.Documents.Tabs);
+    }
+
     [AvaloniaFact]
     public void Keys_NewNextTabAndClose()
     {

@@ -326,13 +326,71 @@ public class HelpTests
         using var ide = new TestIde();
         var (window, _, pane) = Start(ide);
         Assert.True(pane.FollowCursor);
-        var canGoBack = pane.CanGoBack;
 
         TestIde.Type(window, "Color 1,");
 
         Assert.Equal("command:Color", pane.CurrentPageId);
-        Assert.Equal(canGoBack, pane.CanGoBack);
         Assert.True(EditorHasFocus(window, window.Documents.Active!));
+    }
+
+    /// <summary>A page the user was reading (a tutorial, say) stays in the history: Back returns to it however many
+    /// commands follow-the-cursor showed since, each in place of the one before.</summary>
+    [AvaloniaFact]
+    public void FollowCursor_KeepsThePageTheUserOpened_InTheHistory()
+    {
+        using var ide = new TestIde();
+        var (window, _, pane) = Start(ide);
+        pane.Show("tutorials/01-first");
+
+        TestIde.Type(window, "Color 1,");
+        Assert.Equal("command:Color", pane.CurrentPageId);
+        TestIde.Type(window, "2,3\nFlip ");
+        Assert.Equal("command:Flip", pane.CurrentPageId);
+
+        pane.Back();
+        Assert.Equal("tutorials/01-first", pane.CurrentPageId);
+        pane.Back();
+        Assert.Equal("index", pane.CurrentPageId);
+        Assert.False(pane.CanGoBack);
+    }
+
+    [AvaloniaFact]
+    public void FollowCursor_DoesNothingWhileTheSearchBoxHasText()
+    {
+        using var ide = new TestIde();
+        var (window, _, pane) = Start(ide);
+        pane.Show("language/loops");
+        pane.SearchText = "fl";
+
+        TestIde.Type(window, "Color 1,");
+
+        Assert.Equal("fl", pane.SearchText);
+        Assert.True(pane.SearchList.IsVisible);
+        Assert.Equal("language/loops", pane.CurrentPageId);
+    }
+
+    [AvaloniaFact]
+    public void FollowCursor_IsKeptInTheSettings()
+    {
+        using var ide = new TestIde();
+        var settings = Settings.Load(ide.SettingsPath);
+        settings.FollowCursor = false;
+        var services = HelpFixture.Services(ide);
+        var window = ide.Show(new IdeServices
+        {
+            Settings = settings, SettingsPath = services.SettingsPath, Catalog = services.Catalog, Help = services.Help,
+            Examples = services.Examples, Dialogs = services.Dialogs, ExecutablePath = services.ExecutablePath,
+            ExecutablePrefixArgs = services.ExecutablePrefixArgs,
+        });
+        Assert.False(window.HelpPane.FollowCursor);
+        Assert.False(window.HelpPane.FollowToggle.IsChecked);
+
+        window.HelpPane.FollowToggle.IsChecked = true;
+        Assert.True(settings.FollowCursor);
+        window.Close();
+        TestIde.Pump();
+
+        Assert.True(Settings.Load(ide.SettingsPath).FollowCursor);
     }
 
     [AvaloniaFact]
