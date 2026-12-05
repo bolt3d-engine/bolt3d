@@ -1,0 +1,44 @@
+namespace Bolt.Ide;
+
+using Bolt.Ide.Core;
+
+/// <summary>What a main window works with. One per window; tests construct their own over temp folders.</summary>
+public sealed class IdeServices
+{
+    public required Settings Settings { get; init; }
+    public required string SettingsPath { get; init; }
+    public required CommandCatalog Catalog { get; init; }
+    public required HelpLibrary Help { get; init; }
+    public required IReadOnlyList<ExampleEntry> Examples { get; init; }
+    public required IDialogs Dialogs { get; init; }
+
+    /// <summary>How to start <c>Bolt.Ide run …</c>: this executable, and the arguments that go before <c>run</c>
+    /// (the application's dll when it was started as <c>dotnet Bolt.Ide.dll</c>).</summary>
+    public required string ExecutablePath { get; init; }
+    public required IReadOnlyList<string> ExecutablePrefixArgs { get; init; }
+
+    /// <summary>The user's settings; help, examples and their list from the copies beside the application
+    /// (<c>help/</c>, <c>examples/</c>, <c>help/examples.md</c>); the real dialogs.</summary>
+    public static IdeServices CreateDefault()
+    {
+        var baseFolder = AppContext.BaseDirectory;
+        var helpFolder = Path.Combine(baseFolder, "help");
+        var examplesFolder = Path.Combine(baseFolder, "examples");
+        var catalog = CommandCatalog.Default;
+        var settingsPath = Settings.DefaultPath;
+
+        var processPath = Environment.ProcessPath ?? Path.Combine(baseFolder, "Bolt.Ide");
+        var startedByDotnet = string.Equals(Path.GetFileNameWithoutExtension(processPath), "dotnet", StringComparison.OrdinalIgnoreCase);
+        return new IdeServices
+        {
+            Settings = Settings.Load(settingsPath),
+            SettingsPath = settingsPath,
+            Catalog = catalog,
+            Help = new HelpLibrary(helpFolder, examplesFolder, catalog),
+            Examples = ExamplesList.Load(Path.Combine(helpFolder, "examples.md"), examplesFolder),
+            Dialogs = new WindowDialogs(),
+            ExecutablePath = processPath,
+            ExecutablePrefixArgs = startedByDotnet ? [Path.Combine(baseFolder, "Bolt.Ide.dll")] : [],
+        };
+    }
+}

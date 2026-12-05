@@ -1,0 +1,442 @@
+namespace Bolt.Ide;
+
+// Usings inside the namespace: see Program.cs (the engine's Bolt.Window, Bolt.Key… would win otherwise).
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using AvaloniaEdit;
+using AvaloniaEdit.Document;
+using Bolt.Ide.Core;
+
+public enum Pane { Examples, Help, Output }
+
+/// <summary>The IDE's window: menu, toolbar, the examples, editor and help columns over the output pane, and the
+/// status line. The examples, help and output panes are hosts that other parts of the IDE fill.</summary>
+public partial class MainWindow : Avalonia.Controls.Window
+{
+    const double SplitterSize = 4;
+
+    readonly Settings settings;
+    readonly HashSet<DocumentTab> hooked = [];
+    List<string>? recentShown;
+    bool syncingTabs, closing, closeConfirmed;
+
+    public MainWindow(IdeServices services)
+    {
+        InitializeComponent();
+        Services = services;
+        settings = services.Settings;
+        if (services.Dialogs is WindowDialogs { Owner: null } dialogs)
+            dialogs.Owner = this;
+
+        Documents = new DocumentSet(services.Dialogs, settings);
+        Documents.Changed += OnDocumentsChanged;
+        Documents.Status += SetStatus;
+
+        Width = settings.WindowWidth;
+        Height = settings.WindowHeight;
+        MainGrid.ColumnDefinitions[0].Width = new GridLength(settings.ExamplesWidth);
+        MainGrid.ColumnDefinitions[4].Width = new GridLength(settings.HelpWidth);
+        MainGrid.RowDefinitions[2].Height = new GridLength(settings.OutputHeight);
+        ApplyPanes();
+        SetRelease(settings.Release);
+        SetSound(!settings.Mute);
+
+        ReleaseToggle.IsCheckedChanged += (_, _) => SetRelease(ReleaseToggle.IsChecked == true);
+        SoundToggle.IsCheckedChanged += (_, _) => SetSound(SoundToggle.IsChecked == true);
+        DocumentTabs.SelectionChanged += OnTabSelected;
+        GoToLineBox.AddHandler(KeyDownEvent, OnGoToLineKey, RoutingStrategies.Tunnel);
+        GoToLineBox.LostFocus += (_, _) => GoToLineBar.IsVisible = false;
+        AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(PointerWheelChangedEvent, OnWheel, RoutingStrategies.Tunnel);
+
+        Documents.New();
+    }
+
+    public DocumentSet Documents { get; }
+    public IdeServices Services { get; }
+
+    /// <summary>The message in the middle of the status line.</summary>
+    public void SetStatus(string text) => StatusMessage.Text = text;
+
+    /// <summary>Opens the file (or selects its tab), puts the caret on the line and column (1-based, clamped to the
+    /// text) and the focus in the editor.</summary>
+    public void GoTo(string file, int line, int column) => _ = GoToAsync(file, line, column);
+
+    async Task GoToAsync(string file, int line, int column)
+    {
+        if (await Documents.Open(file) is { } tab)
+            PlaceCaret(tab, line, column);
+    }
+
+    void PlaceCaret(DocumentTab tab, int line, int column)
+    {
+        var document = tab.Editor.Document;
+        line = Math.Clamp(line, 1, document.LineCount);
+        column = Math.Clamp(column, 1, document.GetLineByNumber(line).Length + 1);
+        tab.Editor.TextArea.Caret.Location = new TextLocation(line, column);
+        tab.Editor.ScrollTo(line, column);
+        FocusEditor(tab);
+    }
+
+    /// <summary>Now, and again once the tab's content is laid out (a tab just selected is not in the tree yet).</summary>
+    static void FocusEditor(DocumentTab tab)
+    {
+        tab.Editor.TextArea.Focus();
+        Dispatcher.UIThread.Post(() => tab.Editor.TextArea.Focus(), DispatcherPriority.Background);
+    }
+
+    // ---- Closing -------------------------------------------------------------------------------------------------
+
+    /// <summary>Asks about modified tabs first; a cancel keeps the window open. Then saves the settings.</summary>
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        if (!closeConfirmed)
+        {
+            e.Cancel = true;
+            if (!closing)
+                _ = ConfirmClose();
+        }
+        base.OnClosing(e);
+    }
+
+    async Task ConfirmClose()
+    {
+        closing = true;
+        try
+        {
+            if (!await Documents.CloseAll())
+                return;
+            SaveSettings();
+            closeConfirmed = true;
+            Dispatcher.UIThread.Post(Close);
+        }
+        finally
+        {
+            closing = false;
+        }
+    }
+
+    void SaveSettings()
+    {
+        if (WindowState == WindowState.Normal)
+        {
+            settings.WindowWidth = Bounds.Width;
+            settings.WindowHeight = Bounds.Height;
+        }
+        RememberPaneSizes();
+        settings.Save(Services.SettingsPath);
+    }
+
+    // ---- Tabs ----------------------------------------------------------------------------------------------------
+
+    void OnDocumentsChanged()
+    {
+        syncingTabs = true;
+        try
+        {
+            var items = DocumentTabs.Items;
+            var wanted = Documents.Tabs;
+            for (var i = 0; i < wanted.Count; i++)
+            {
+                var item = wanted[i].TabItem;
+                if (i < items.Count && items[i] == item)
+                    continue;
+                items.Remove(item);
+                items.Insert(i, item);
+            }
+            while (items.Count > wanted.Count)
+                items.RemoveAt(items.Count - 1);
+            DocumentTabs.SelectedItem = Documents.Active?.TabItem;
+        }
+        finally
+        {
+            syncingTabs = false;
+        }
+
+        foreach (var tab in Documents.Tabs)
+            if (hooked.Add(tab))
+                tab.Editor.TextArea.Caret.PositionChanged += (_, _) => { if (tab == Documents.Active) ShowCaret(tab); };
+        hooked.RemoveWhere(t => !Documents.Tabs.Contains(t));
+
+        var active = Documents.Active;
+        Title = active is null ? "Bolt IDE" : $"{active.Header} - Bolt IDE";
+        if (active is not null)
+            ShowCaret(active);
+        else
+            CaretPosition.Text = "";
+        UpdateRecentMenu();
+    }
+
+    void OnTabSelected(object? sender, SelectionChangedEventArgs e)
+    {
+        if (syncingTabs || DocumentTabs.SelectedItem is not TabItem { Tag: DocumentTab tab })
+            return;
+        Documents.Active = tab;
+        FocusEditor(tab);
+    }
+
+    void ShowCaret(DocumentTab tab)
+    {
+        var caret = tab.Editor.TextArea.Caret;
+        CaretPosition.Text = $"Ln {caret.Line}, Col {caret.Column}";
+    }
+
+    void UpdateRecentMenu()
+    {
+        if (recentShown is not null && recentShown.SequenceEqual(settings.RecentFiles))
+            return;
+        recentShown = settings.RecentFiles.ToList();
+        RecentMenu.Items.Clear();
+        foreach (var file in recentShown)
+        {
+            // A TextBlock header: an underscore in a path is not an access key.
+            var item = new MenuItem { Header = new TextBlock { Text = file } };
+            item.Click += (_, _) => _ = Documents.Open(file);
+            RecentMenu.Items.Add(item);
+        }
+        RecentMenu.IsEnabled = recentShown.Count > 0;
+    }
+
+    void NextTab(int step)
+    {
+        var tabs = Documents.Tabs;
+        if (tabs.Count == 0)
+            return;
+        var index = Documents.Active is { } active ? tabs.ToList().IndexOf(active) : 0;
+        var next = tabs[((index + step) % tabs.Count + tabs.Count) % tabs.Count];
+        Documents.Active = next;
+        FocusEditor(next);
+    }
+
+    // ---- Keys and wheel ------------------------------------------------------------------------------------------
+
+    void OnWindowKeyDown(object? sender, KeyEventArgs e)
+    {
+        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        if (!ctrl)
+            return;
+        Action? action = e.Key switch
+        {
+            Key.N => () => NewTab(),
+            Key.O => () => _ = OpenFile(),
+            Key.S when shift => () => _ = SaveActive(saveAs: true),
+            Key.S => () => _ = SaveActive(saveAs: false),
+            Key.W => () => _ = CloseActive(),
+            Key.Tab => () => NextTab(shift ? -1 : 1),
+            Key.G => ShowGoToLine,
+            Key.F => () => OpenSearch(replace: false),
+            Key.H => () => OpenSearch(replace: true),
+            Key.OemPlus or Key.Add => () => Documents.FontSize++,
+            Key.OemMinus or Key.Subtract => () => Documents.FontSize--,
+            _ => null,
+        };
+        if (action is null)
+            return;
+        e.Handled = true;
+        action();
+    }
+
+    /// <summary>Ctrl+wheel over an editor changes the text size.</summary>
+    void OnWheel(object? sender, PointerWheelEventArgs e)
+    {
+        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.Delta.Y == 0)
+            return;
+        if ((e.Source as Visual)?.FindAncestorOfType<TextEditor>(includeSelf: true) is null)
+            return;
+        Documents.FontSize += Math.Sign(e.Delta.Y);
+        e.Handled = true;
+    }
+
+    // ---- Go to line ----------------------------------------------------------------------------------------------
+
+    void ShowGoToLine()
+    {
+        if (Documents.Active is null)
+            return;
+        GoToLineBox.Text = "";
+        GoToLineBar.IsVisible = true;
+        GoToLineBox.Focus();
+        Dispatcher.UIThread.Post(() => GoToLineBox.Focus(), DispatcherPriority.Background);
+    }
+
+    void OnGoToLineKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Enter or Key.Escape))
+            return;
+        e.Handled = true;
+        GoToLineBar.IsVisible = false;
+        if (Documents.Active is not { } tab)
+            return;
+        if (e.Key == Key.Enter && int.TryParse(GoToLineBox.Text?.Trim(), out var line))
+            PlaceCaret(tab, line, 1);
+        else
+            FocusEditor(tab);
+    }
+
+    // ---- Panes and switches --------------------------------------------------------------------------------------
+
+    void ApplyPanes()
+    {
+        var columns = MainGrid.ColumnDefinitions;
+        columns[0].Width = settings.ShowExamples ? new GridLength(settings.ExamplesWidth) : new GridLength(0);
+        columns[1].Width = new GridLength(settings.ShowExamples ? SplitterSize : 0);
+        ExamplesHost.IsVisible = ExamplesSplitter.IsVisible = settings.ShowExamples;
+
+        columns[4].Width = settings.ShowHelp ? new GridLength(settings.HelpWidth) : new GridLength(0);
+        columns[3].Width = new GridLength(settings.ShowHelp ? SplitterSize : 0);
+        HelpHost.IsVisible = HelpSplitter.IsVisible = settings.ShowHelp;
+
+        var rows = MainGrid.RowDefinitions;
+        rows[2].Height = settings.ShowOutput ? new GridLength(settings.OutputHeight) : new GridLength(0);
+        rows[1].Height = new GridLength(settings.ShowOutput ? SplitterSize : 0);
+        OutputHost.IsVisible = OutputSplitter.IsVisible = settings.ShowOutput;
+
+        SyncMenuChecks();
+    }
+
+    /// <summary>Takes the sizes the splitters left, for the panes that are shown.</summary>
+    void RememberPaneSizes()
+    {
+        if (settings.ShowExamples && MainGrid.ColumnDefinitions[0].ActualWidth > 0)
+            settings.ExamplesWidth = MainGrid.ColumnDefinitions[0].ActualWidth;
+        if (settings.ShowHelp && MainGrid.ColumnDefinitions[4].ActualWidth > 0)
+            settings.HelpWidth = MainGrid.ColumnDefinitions[4].ActualWidth;
+        if (settings.ShowOutput && MainGrid.RowDefinitions[2].ActualHeight > 0)
+            settings.OutputHeight = MainGrid.RowDefinitions[2].ActualHeight;
+    }
+
+    /// <summary>Shows or hides a side pane or the output pane (the View menu's switches).</summary>
+    public void ShowPane(Pane pane, bool show)
+    {
+        RememberPaneSizes();
+        switch (pane)
+        {
+            case Pane.Examples: settings.ShowExamples = show; break;
+            case Pane.Help: settings.ShowHelp = show; break;
+            case Pane.Output: settings.ShowOutput = show; break;
+            default: throw new ArgumentOutOfRangeException(nameof(pane), pane, null);
+        }
+        ApplyPanes();
+    }
+
+    void SetRelease(bool release)
+    {
+        settings.Release = release;
+        ReleaseToggle.IsChecked = release;
+        ModeText.Text = release ? "Release" : "Debug";
+        SyncMenuChecks();
+    }
+
+    void SetSound(bool on)
+    {
+        settings.Mute = !on;
+        SoundToggle.IsChecked = on;
+        SoundText.Text = on ? "Sound on" : "Sound off";
+        SyncMenuChecks();
+    }
+
+    void SyncMenuChecks()
+    {
+        ShowExamplesItem.IsChecked = settings.ShowExamples;
+        ShowHelpItem.IsChecked = settings.ShowHelp;
+        ShowOutputItem.IsChecked = settings.ShowOutput;
+        ReleaseMenuItem.IsChecked = settings.Release;
+        SoundMenuItem.IsChecked = !settings.Mute;
+    }
+
+    /// <summary>Check-box menu items: the settings decide, then the marks follow them (after the menu's own toggle,
+    /// whichever order that happens in).</summary>
+    void AfterMenuToggle() => Dispatcher.UIThread.Post(SyncMenuChecks);
+
+    // ---- Commands ------------------------------------------------------------------------------------------------
+
+    void NewTab() => FocusEditor(Documents.New());
+
+    async Task OpenFile()
+    {
+        if (await Services.Dialogs.OpenFile() is { } path && await Documents.Open(path) is { } tab)
+            FocusEditor(tab);
+    }
+
+    async Task SaveActive(bool saveAs)
+    {
+        if (Documents.Active is { } tab)
+            await (saveAs ? Documents.SaveAs(tab) : Documents.Save(tab));
+    }
+
+    async Task CloseActive()
+    {
+        if (Documents.Active is { } tab && await Documents.Close(tab) && Documents.Active is { } next)
+            FocusEditor(next);
+    }
+
+    void OpenSearch(bool replace)
+    {
+        if (Documents.Active is not { } tab)
+            return;
+        tab.Editor.SearchPanel.IsReplaceMode = replace && !tab.IsReadOnly;
+        tab.Editor.SearchPanel.Open();
+    }
+
+    void WithEditor(Action<TextEditor> action)
+    {
+        if (Documents.Active is { } tab)
+        {
+            action(tab.Editor);
+            FocusEditor(tab);
+        }
+    }
+
+    void OnNew(object? sender, RoutedEventArgs e) => NewTab();
+    void OnOpen(object? sender, RoutedEventArgs e) => _ = OpenFile();
+    void OnSave(object? sender, RoutedEventArgs e) => _ = SaveActive(saveAs: false);
+    void OnSaveAs(object? sender, RoutedEventArgs e) => _ = SaveActive(saveAs: true);
+    void OnCloseTab(object? sender, RoutedEventArgs e) => _ = CloseActive();
+    void OnExit(object? sender, RoutedEventArgs e) => Close();
+    void OnUndo(object? sender, RoutedEventArgs e) => WithEditor(editor => editor.Undo());
+    void OnRedo(object? sender, RoutedEventArgs e) => WithEditor(editor => editor.Redo());
+    void OnCut(object? sender, RoutedEventArgs e) => WithEditor(editor => editor.Cut());
+    void OnCopy(object? sender, RoutedEventArgs e) => WithEditor(editor => editor.Copy());
+    void OnPaste(object? sender, RoutedEventArgs e) => WithEditor(editor => editor.Paste());
+    void OnSelectAll(object? sender, RoutedEventArgs e) => WithEditor(editor => editor.SelectAll());
+    void OnFind(object? sender, RoutedEventArgs e) => OpenSearch(replace: false);
+    void OnReplace(object? sender, RoutedEventArgs e) => OpenSearch(replace: true);
+    void OnGoToLine(object? sender, RoutedEventArgs e) => ShowGoToLine();
+    void OnLargerText(object? sender, RoutedEventArgs e) => Documents.FontSize++;
+    void OnSmallerText(object? sender, RoutedEventArgs e) => Documents.FontSize--;
+
+    void OnToggleExamples(object? sender, RoutedEventArgs e)
+    {
+        ShowPane(Pane.Examples, !settings.ShowExamples);
+        AfterMenuToggle();
+    }
+
+    void OnToggleHelp(object? sender, RoutedEventArgs e)
+    {
+        ShowPane(Pane.Help, !settings.ShowHelp);
+        AfterMenuToggle();
+    }
+
+    void OnToggleOutput(object? sender, RoutedEventArgs e)
+    {
+        ShowPane(Pane.Output, !settings.ShowOutput);
+        AfterMenuToggle();
+    }
+
+    void OnToggleRelease(object? sender, RoutedEventArgs e)
+    {
+        SetRelease(!settings.Release);
+        AfterMenuToggle();
+    }
+
+    void OnToggleSound(object? sender, RoutedEventArgs e)
+    {
+        SetSound(settings.Mute);
+        AfterMenuToggle();
+    }
+}
