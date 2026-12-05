@@ -4,27 +4,56 @@ using StbImageSharp;
 
 namespace Bolt;
 
-/// <summary>A 2D image on the GPU, stored as 8-bit RGBA. Row 0 is the top row.</summary>
+/// <summary>
+/// A 2D image on the GPU. Row 0 is the top row. Most textures are 8-bit RGBA (<see cref="TextureFormat.Rgba8"/>); a
+/// texture of another <see cref="Format"/> (a depth texture, one or two channels) is made empty and filled by drawing.
+/// </summary>
 public sealed class Texture : GraphicsResource
 {
     private readonly GpuHandle _handle;
     private TextureFilter _filter;
     private TextureWrap _wrapU, _wrapV;
     private float _anisotropy = 1;
-    private bool _hasMipmaps, _mipmapsStale;
+    private bool _hasMipmaps, _mipmapsStale, _compare;
 
-    private Texture(GpuHandle handle, int width, int height, TextureFilter filter, TextureWrap wrap)
+    private Texture(GpuHandle handle, int width, int height, TextureFilter filter, TextureWrap wrap, TextureFormat format)
     {
         _handle = handle;
         Width = width;
         Height = height;
         _filter = filter;
         _wrapU = _wrapV = wrap;
+        Format = format;
     }
 
     public int Width { get; }
 
     public int Height { get; }
+
+    /// <summary>What each texel holds; <see cref="TextureFormat.Rgba8"/> for every texture made from pixels or loaded from a file.</summary>
+    public TextureFormat Format { get; }
+
+    /// <summary>
+    /// Comparison sampling for a <see cref="TextureFormat.Depth24"/> texture; off by default. While on, a shader reads the
+    /// texture through <c>sampler2DShadow</c>: <c>texture(s, vec3(uv, reference))</c> gives 1 where the reference is at
+    /// or in front of the stored depth (less or equal) and 0 behind it, blended over the four nearest texels (linear
+    /// filtering, whatever <see cref="Filter"/> says). While off it is read through <c>sampler2D</c>, the depth in <c>.r</c>.
+    /// Setting it on a texture of another format throws <see cref="InvalidOperationException"/>.
+    /// </summary>
+    public bool Compare
+    {
+        get { ThrowIfDisposed(); return _compare; }
+        set
+        {
+            ThrowIfDisposed();
+            GraphicsDevice.CheckThread();
+            if (Format != TextureFormat.Depth24)
+                throw new InvalidOperationException(
+                    $"Compare is for depth textures, but this one is {Format}. Create it with TextureFormat.Depth24, or use RenderTarget.DepthTexture.");
+            GraphicsDevice.Require().SetTextureCompare(_handle, value);
+            _compare = value;
+        }
+    }
 
     /// <summary>How the texture is sampled when scaled. Defaults to <see cref="TextureFilter.Nearest"/>.</summary>
     public TextureFilter Filter
@@ -238,19 +267,50 @@ public sealed class Texture : GraphicsResource
     /// <summary>Creates a texture; with no pixels its contents are undefined, otherwise <c>width * height</c> pixels, top row first.</summary>
     public static Texture Create(int width, int height, ReadOnlySpan<Color> pixels = default)
     {
+        CheckSize(width, height);
+        if (pixels.Length != 0 && (long)pixels.Length != (long)width * height)
+            throw new ArgumentException($"A {width}x{height} texture needs {(long)width * height} pixels but {pixels.Length} were given. Pass none or exactly width * height.", nameof(pixels));
+        var device = GraphicsDevice.Require();
+        var handle = device.CreateTexture(new TextureDesc(width, height, TextureFilter.Nearest, TextureWrap.Clamp),
+            MemoryMarshal.AsBytes(pixels));
+        return new Texture(handle, width, height, TextureFilter.Nearest, TextureWrap.Clamp, TextureFormat.Rgba8);
+    }
+
+    /// <summary>
+    /// Creates an empty texture of <paramref name="format"/> (contents undefined), nearest-filtered and clamped like
+    /// <see cref="Create(int, int, ReadOnlySpan{Color})"/>. A texture that is not <see cref="TextureFormat.Rgba8"/> is
+    /// filled by drawing (a depth texture usually comes from <see cref="RenderTarget.DepthTexture"/>): its
+    /// <see cref="SetPixels"/> and <see cref="ReadPixels()"/> throw <see cref="InvalidOperationException"/>. A side below 1
+    /// or above <see cref="MaxSize"/> throws <see cref="ArgumentOutOfRangeException"/>.
+    /// </summary>
+    public static Texture Create(int width, int height, TextureFormat format)
+    {
+        if (!Enum.IsDefined(format))
+            throw new ArgumentOutOfRangeException(nameof(format), format, "Not a texture format.");
+        CheckSize(width, height);
+        var handle = GraphicsDevice.Require().CreateTexture(
+            new TextureDesc(width, height, TextureFilter.Nearest, TextureWrap.Clamp, format), default);
+        return new Texture(handle, width, height, TextureFilter.Nearest, TextureWrap.Clamp, format);
+    }
+
+    /// <summary>Checks a texture size against 1 and the GPU's largest side; checks the thread and that a device exists.</summary>
+    internal static void CheckSize(int width, int height, string what = "texture")
+    {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
         GraphicsDevice.CheckThread();
         var max = GraphicsDevice.Require().MaxTextureSize;
         if (width > max || height > max)
             throw new ArgumentOutOfRangeException(width > max ? nameof(width) : nameof(height),
-                $"A {width}x{height} texture is larger than this GPU allows ({max} pixels a side). Use a smaller one.");
-        if (pixels.Length != 0 && (long)pixels.Length != (long)width * height)
-            throw new ArgumentException($"A {width}x{height} texture needs {(long)width * height} pixels but {pixels.Length} were given. Pass none or exactly width * height.", nameof(pixels));
-        var device = GraphicsDevice.Require();
-        var handle = device.CreateTexture(new TextureDesc(width, height, TextureFilter.Nearest, TextureWrap.Clamp),
-            MemoryMarshal.AsBytes(pixels));
-        return new Texture(handle, width, height, TextureFilter.Nearest, TextureWrap.Clamp);
+                $"A {width}x{height} {what} is larger than this GPU allows ({max} pixels a side). Use a smaller one.");
+    }
+
+    /// <summary>Pixels go in and out as 8-bit RGBA: any other format throws.</summary>
+    private void ThrowUnlessRgba8(string operation)
+    {
+        if (Format != TextureFormat.Rgba8)
+            throw new InvalidOperationException(
+                $"{operation} works on RGBA8 textures, but this one is {Format}. Fill it by drawing into a render target instead.");
     }
 
     /// <summary>Replaces a rectangle of pixels, given row by row, top row first.</summary>
@@ -265,6 +325,7 @@ public sealed class Texture : GraphicsResource
                 $"The region {x},{y} {width}x{height} does not fit inside the {Width}x{Height} texture.");
         if ((long)pixels.Length != (long)width * height)
             throw new ArgumentException($"A {width}x{height} region needs {(long)width * height} pixels but {pixels.Length} were given.", nameof(pixels));
+        ThrowUnlessRgba8(nameof(SetPixels));
         DrawingFrame?.FlushPending();   // draws still batched for this target would otherwise land after, and over, the upload
         GraphicsDevice.Require().UpdateTexture(_handle, x, y, width, height, MemoryMarshal.AsBytes(pixels));
         MarkPixelsChanged();
@@ -293,6 +354,8 @@ public sealed class Texture : GraphicsResource
     /// </summary>
     public Color[] ReadPixels()
     {
+        ThrowIfDisposed();
+        ThrowUnlessRgba8(nameof(ReadPixels));
         var pixels = new Color[checked(Width * Height)];
         ReadPixels(0, 0, Width, Height, pixels);
         return pixels;
@@ -307,6 +370,7 @@ public sealed class Texture : GraphicsResource
     {
         ThrowIfDisposed();
         GraphicsDevice.CheckThread();
+        ThrowUnlessRgba8(nameof(ReadPixels));
         CheckReadRegion(x, y, width, height, destination.Length, Width, Height, "texture");
         if (width == 0 || height == 0) return;
         DrawingFrame?.FlushPending();
@@ -333,12 +397,14 @@ public sealed class Texture : GraphicsResource
     /// Makes the smaller copies of the image that <see cref="TextureFilter.Linear"/> uses when the texture is drawn
     /// smaller than its size. From then on they are remade automatically, before the texture is next drawn, whenever its
     /// pixels change (<see cref="SetPixels"/>, or drawing into its <see cref="RenderTarget"/>). A frame drawing into this
-    /// texture's render target is flushed first.
+    /// texture's render target is flushed first. A depth texture cannot have mipmaps (<see cref="InvalidOperationException"/>).
     /// </summary>
     public void GenerateMipmaps()
     {
         ThrowIfDisposed();
         GraphicsDevice.CheckThread();
+        if (Format == TextureFormat.Depth24)
+            throw new InvalidOperationException("A depth texture cannot have mipmaps. Sample it at its own size.");
         DrawingFrame?.FlushPending();
         GraphicsDevice.Require().GenerateMipmaps(_handle);
         _hasMipmaps = true;
@@ -347,5 +413,6 @@ public sealed class Texture : GraphicsResource
 
     private protected override void Free(IGpuDevice device) => device.DestroyTexture(_handle);
 
-    private protected override string Describe() => $"Texture {Width}x{Height}";
+    private protected override string Describe() =>
+        Format == TextureFormat.Rgba8 ? $"Texture {Width}x{Height}" : $"Texture {Width}x{Height} {Format}";
 }

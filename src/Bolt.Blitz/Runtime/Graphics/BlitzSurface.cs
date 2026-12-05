@@ -25,6 +25,7 @@ internal sealed class BlitzSurface : IDisposable
     bool cpuValid;              // the shadow holds the surface's pixels
     bool gpuValid = true;       // the target holds them
     int dirtyTop, dirtyBottom;  // rows of the shadow newer than the target, [top, bottom), while !gpuValid
+    Action<Span<Color>>? reload;  // the pixels changed outside the surface: read them before the next use
 
     /// <summary>A surface with a render target of its own; with <paramref name="depth"/> the target has a depth buffer
     /// (the display opened by Graphics3D, which RenderWorld draws into).</summary>
@@ -82,6 +83,11 @@ internal sealed class BlitzSurface : IDisposable
     /// <summary>True while the CPU copy holds the pixels: pixel writes and small shapes can then go straight into it.</summary>
     internal bool CpuValid => cpuValid;
 
+    /// <summary>The <see cref="Version"/> the surface had when it last re-read its pixels from outside
+    /// (<see cref="ReloadBeforeNextUse"/>); -1 before. While <see cref="Version"/> equals it, the pixels are exactly what
+    /// was read.</summary>
+    internal int ReloadedVersion { get; private set; } = -1;
+
     /// <summary>How many times the target was read back into the CPU copy.</summary>
     internal int Readbacks { get; private set; }
 
@@ -122,6 +128,25 @@ internal sealed class BlitzSurface : IDisposable
     /// if GPU drawing happened), so the fast pixel commands that follow index the array directly.</summary>
     internal void MakeCpuValid() => EnsureCpu();
 
+    /// <summary>The pixels the surface shows changed elsewhere (a camera drew into the texture whose buffer it is): before
+    /// the next read, write, GPU drawing, present or sampling, <paramref name="read"/> fills the CPU copy (whole, top row
+    /// first), which then replaces the target's pixels. A later call replaces an earlier one not yet applied.</summary>
+    internal void ReloadBeforeNextUse(Action<Span<Color>> read) => reload = read;
+
+    /// <summary>Applies a pending <see cref="ReloadBeforeNextUse"/>.</summary>
+    void Reload()
+    {
+        if (reload is not { } read)
+            return;
+        reload = null;
+        shadow ??= new Color[checked(Width * Height)];
+        read(shadow);
+        cpuValid = true;
+        gpuValid = false;
+        (dirtyTop, dirtyBottom) = (0, Height);
+        ReloadedVersion = ++Version;
+    }
+
     /// <summary>Before drawing into the target: uploads newer CPU pixels, then the CPU copy is stale.</summary>
     internal void PrepareGpuDraw()
     {
@@ -135,6 +160,7 @@ internal sealed class BlitzSurface : IDisposable
     /// upload that sample this texture draw the pixels they were batched with.</summary>
     internal void SyncGpu()
     {
+        Reload();
         if (gpuValid)
             return;
         var rows = dirtyBottom - dirtyTop;
@@ -169,6 +195,7 @@ internal sealed class BlitzSurface : IDisposable
 
     void EnsureCpu()
     {
+        Reload();
         if (cpuValid)
             return;
         shadow ??= new Color[checked(Width * Height)];
