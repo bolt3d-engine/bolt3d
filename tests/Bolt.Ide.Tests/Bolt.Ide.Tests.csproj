@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <!-- No build telemetry: see tools/Bolt.Ide/Bolt.Ide.csproj. Avalonia comes here through Avalonia.Headless.XUnit. -->
+    <UsedAvaloniaProducts></UsedAvaloniaProducts>
   </PropertyGroup>
 
   <ItemGroup>

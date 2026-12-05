@@ -9,6 +9,11 @@
     <!-- AVLN3001: MainWindow has no parameterless constructor for the runtime XAML loader; it is always built in code
          with its services. -->
     <NoWarn>$(NoWarn);AVLN3001</NoWarn>
+    <!-- No build telemetry. Avalonia.BuildServices' target AvaloniaStats (which sends it) runs only when
+         UsedAvaloniaProducts is not empty; Avalonia.props, imported before this file, adds "AvaloniaUI" to it, and
+         nothing else reads it. Emptied here, so the target is skipped with no environment variable set. Guarded by
+         BuildTelemetryTests. -->
+    <UsedAvaloniaProducts></UsedAvaloniaProducts>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Bolt.Ide.Tests" />
