@@ -2,6 +2,7 @@ using nkast.Aether.Physics2D.Collision;
 using nkast.Aether.Physics2D.Dynamics;
 using nkast.Aether.Physics2D.Dynamics.Joints;
 using AVector2 = nkast.Aether.Physics2D.Common.Vector2;
+using AetherJoint = nkast.Aether.Physics2D.Dynamics.Joints.Joint;   // Bolt.Physics.Joint is the 3D joint
 using Vector2 = System.Numerics.Vector2;
 
 namespace Bolt.Physics;
@@ -268,11 +269,11 @@ public sealed class PhysicsWorld2D : IDisposable
     /// somewhere since the last update is placed where it reads while the joint is made, so the joint's anchors and
     /// reference angle are computed from that pose, then put back as it was (the next update sweeps it as
     /// before).</summary>
-    BodyJoint2D Join(World world, BodyJointKind kind, Body2D body1, Body2D? body2, Func<Body, Body, Joint> make)
+    BodyJoint2D Join(World world, BodyJointKind kind, Body2D body1, Body2D? body2, Func<Body, Body, AetherJoint> make)
     {
         var a = body2?.Native ?? Hidden;
         var b = body1.Native;
-        Joint native;
+        AetherJoint native;
         _placed.Clear();
         try
         {

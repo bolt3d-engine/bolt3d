@@ -1,4 +1,5 @@
 using nkast.Aether.Physics2D.Dynamics.Joints;
+using AetherJoint = nkast.Aether.Physics2D.Dynamics.Joints.Joint;   // Bolt.Physics.Joint is the 3D joint
 
 namespace Bolt.Physics;
 
@@ -19,7 +20,7 @@ public enum BodyJointKind
 /// collide with each other.</summary>
 public sealed class BodyJoint2D
 {
-    internal BodyJoint2D(PhysicsWorld2D world, BodyJointKind kind, Body2D body1, Body2D? body2, Joint native)
+    internal BodyJoint2D(PhysicsWorld2D world, BodyJointKind kind, Body2D body1, Body2D? body2, AetherJoint native)
     {
         World = world;
         Kind = kind;
@@ -49,7 +50,7 @@ public sealed class BodyJoint2D
 
     /// <summary>The Aether joint: its body A is <see cref="Body2"/> (or the world's hidden static body), its body B
     /// <see cref="Body1"/>.</summary>
-    internal Joint Native { get; }
+    internal AetherJoint Native { get; }
 
     /// <summary>For a pin, how far <see cref="Body1"/> has turned relative to <see cref="Body2"/> (or the world) since
     /// the pin was made, in degrees clockwise on screen, not wrapped; 0 for a weld or a spring.</summary>

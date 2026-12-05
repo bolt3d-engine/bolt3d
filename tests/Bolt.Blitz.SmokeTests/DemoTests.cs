@@ -117,16 +117,21 @@ public sealed class DemoTests(ITestOutputHelper log)
         Assert.InRange(host.MostDrawCallsInAPresent, 1, 40);
     }
 
-    /// <summary>physics3d.bb with no key pressed: the ball fires itself after 120 frames, so by frame 220 the wall has been hit.
-    /// The picture just before the shot and the one at the end must differ a lot (the ball flew, crates fell).</summary>
+    /// <summary>physics3d.bb with no key pressed but J: the ball fires itself after 120 frames, so by frame 220 the wall
+    /// has been hit. The picture just before the shot and the one at the end must differ a lot (the ball flew, crates
+    /// fell). J is pressed twice, in two frames: the second press must not free the lamp's freed joint again (a runtime
+    /// error).</summary>
     [Fact]
     public void Physics3d_fires_the_ball_by_itself_and_Esc_ends_it()
     {
+        const int J = 36;
         var dir = SamplesDir();
         (int Width, int Height, Color[] Pixels)? before = null, after = null;
         var (host, output) = GraphicsRun.RunWith(File.ReadAllText(Path.Combine(dir, "physics3d.bb")), o => o.WorkingDirectory = dir, h =>
             h.Script
                 .When(() => h.Presents >= 110, x => before = x.ReadDisplayForTests())
+                .When(() => h.Presents >= 200, x => { x.InjectKey(J, true); x.InjectKey(J, false); })
+                .When(() => h.Presents >= 210, x => { x.InjectKey(J, true); x.InjectKey(J, false); })
                 .When(() => h.Presents >= 240, x =>
                 {
                     after = x.ReadDisplayForTests();
@@ -147,9 +152,20 @@ public sealed class DemoTests(ITestOutputHelper log)
                 if (IsCrate(Pixel(before!.Value, x, y)) != IsCrate(Pixel(after.Value, x, y))) moved++;
         log.WriteLine($"crate pixels that changed between frame 110 and the end: {moved}");
         Assert.True(moved > 1500, $"the ball did not knock the wall about: {moved} crate pixels changed");
+        // The door (brown) hangs on a hinge right of the wall and is kicked open at frame 150: where it stood and where it
+        // swung to, door-coloured pixels differ between the two pictures. A door that is not kicked changes none.
+        // Measured: 3374 changed door pixels when kicked, 37 when not; the threshold 300 lies well between them.
+        var doorMoved = 0;
+        for (var y = 0; y < 480; y++)
+            for (var x = 0; x < 640; x++)
+                if (IsDoor(Pixel(before!.Value, x, y)) != IsDoor(Pixel(after.Value, x, y))) doorMoved++;
+        log.WriteLine($"door pixels that changed between frame 110 and the end: {doorMoved}");
+        Assert.True(doorMoved > 300, $"the door was not kicked open: {doorMoved} door pixels changed");
     }
 
     static bool IsCrate(Color p) => p.R > 150 && p.G > 100 && p.B < 110;
+
+    static bool IsDoor(Color p) => p.R is >= 100 and <= 140 && p.G is >= 60 and <= 100 && p.B is >= 20 and <= 60;
 
     static Color Pixel((int Width, int Height, Color[] Pixels) shot, int x, int y) => shot.Pixels[y * shot.Width + x];
 

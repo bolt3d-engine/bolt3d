@@ -1,6 +1,7 @@
 using System.Numerics;
 using BepuPhysics;
 using BepuPhysics.Collidables;
+using BepuUtilities.Memory;
 using Bolt.Scene;
 using Bolt.Scene.Geom;
 
@@ -80,23 +81,41 @@ internal static class BodySync
     /// takes the body out while the entity or an ancestor is hidden, while it has no size (scaled to 0 on an axis), or
     /// while its world transform is not finite (<see cref="Placeable"/>), and puts it back when it is shown, has a size
     /// and can be placed; otherwise, if the entity's world matrix is not the one physics last wrote or saw, rebuilds
-    /// the shape for a new scale, then teleports a dynamic body (velocity kept, woken with what touches it) or moves a
-    /// static one. A body out of the simulation is neither read from nor written to its entity. True when the size
-    /// changed.</summary>
-    internal static bool Prepare(Simulation simulation, EntityBody body, float seconds, float sleepThreshold)
+    /// the shape for a new scale (through <see cref="ShapeBuilder.Build"/>, taking the mesh as it is now), then
+    /// teleports a dynamic body (velocity kept, woken with what touches it) or moves a static one. A body out of the
+    /// simulation is neither read from nor written to its entity. A shape that cannot be rebuilt (a mesh whose
+    /// triangles have no area left at the new scale, or a hull with no volume left) takes the body out, as no size
+    /// does, and is not tried again while the entity keeps that scale and (for a terrain) those heights. A terrain body
+    /// whose heights changed since its shape was built (<see cref="ShapeBuilder.IsStale"/>) is rebuilt as for a new
+    /// scale, once however many heights changed, even when its matrix is unchanged (a hidden one when it is shown
+    /// again). True when the shape was rebuilt.</summary>
+    internal static bool Prepare(Simulation simulation, BufferPool pool, EntityBody body, float seconds, float sleepThreshold)
     {
         var entity = body.Entity;
         var scale = entity.GetScale(true);
-        var measured = scale == body.Scale ? null : ShapeBuilder.TryMeasure(entity, body.Requested);
+        // already tried at this scale and source version: not built again until one of them changes
+        var failed = body.FailedScale == scale && body.FailedVersion == ShapeBuilder.SourceVersionOf(body);
+        var rebuild = !failed && (scale != body.Scale || ShapeBuilder.IsStale(body));
+        var measured = rebuild ? ShapeBuilder.TryMeasure(entity, body.Requested, body.Mass) : null;
         var matrix = entity.WorldMatrix;
-        if (!entity.IsVisible || scale != body.Scale && measured is null || !Placeable(matrix, body.Centre))
+        if (!entity.IsVisible || failed || rebuild && measured is null || !Placeable(matrix, body.Centre))
         {
             if (!body.Out) TakeOut(simulation, body);
             return false;
         }
-        if (!body.Out && matrix == body.Seen) return false;
+        if (!body.Out && matrix == body.Seen && !rebuild) return false;
         var resized = measured is not null;
-        if (measured is { } size) Resize(simulation, body, size, scale);
+        // the joints' offsets are for the old shape: they connect again from their stored points after the loop
+        if (resized) body.Owner.JointSet.Disconnect(body);
+        if (measured is { } size && !Resize(simulation, pool, body, size, scale))
+        {
+            (body.FailedScale, body.FailedVersion) = (scale, ShapeBuilder.SourceVersionOf(body));
+            body.FailedRebuilds++;
+            if (!body.Out) TakeOut(simulation, body);
+            return false;
+        }
+        // back in, or rebuilt: a failure key left from before would keep a later rebuild at that scale from being tried
+        if (resized || body.Out) (body.FailedScale, body.FailedVersion) = (null, 0);
         if (body.Out) Add(simulation, body, sleepThreshold);
         else if (!body.IsStatic) Teleport(simulation, body);
         else if (resized) Place(simulation, body);
@@ -121,9 +140,11 @@ internal static class BodySync
         body.Out = false;
     }
 
-    /// <summary>Takes <paramref name="body"/> out of the simulation (its shape stays in the shape set).</summary>
+    /// <summary>Takes <paramref name="body"/> out of the simulation (its shape stays in the shape set), its joints'
+    /// constraints first.</summary>
     internal static void TakeOut(Simulation simulation, EntityBody body)
     {
+        body.Owner.JointSet.Disconnect(body);
         if (body.IsStatic && !body.Kinematic) simulation.Statics.Remove(body.Static);
         else simulation.Bodies.Remove(body.Body);
         body.Out = true;
@@ -142,12 +163,24 @@ internal static class BodySync
     }
 
     /// <summary>A new shape of the size <paramref name="measured"/> for the entity's new world
-    /// <paramref name="scale"/>, with the same mass; velocity and pose are left alone.</summary>
-    static void Resize(Simulation simulation, EntityBody body, in ShapeBuilder.Measured measured, Vector3 scale)
+    /// <paramref name="scale"/>, with the same mass; velocity and pose are left alone, and the old shape is disposed.
+    /// False, with nothing changed, when the shape cannot be built (<see cref="BodyRefusedException"/>).</summary>
+    static bool Resize(Simulation simulation, BufferPool pool, EntityBody body, in ShapeBuilder.Measured measured, Vector3 scale)
     {
-        var old = body.ShapeIndex;
-        var index = ShapeBuilder.Add(simulation.Shapes, measured, body.Mass, out var inertia);
+        ShapeBuilder.Built built;
+        try
+        {
+            built = ShapeBuilder.Build(simulation, pool, body.Entity, measured, body.Mass);
+        }
+        catch (BodyRefusedException)
+        {
+            return false;
+        }
+        var (old, index, inertia) = (body.ShapeIndex, built.Shape, built.Inertia);
         (body.ShapeIndex, body.Inertia, body.Shape, body.Size, body.Scale) = (index, inertia, measured.Shape, measured.Size, scale);
+        (body.Centre, body.SourceVersion) = (built.Centre, built.Version);
+        body.TriangleCount = measured.Shape == BodyShape.Polygons ? built.Count : 0;
+        body.HullPointCount = measured.Shape == BodyShape.Hull ? built.Count : 0;
         if (!body.Out)
         {
             if (body.IsStatic && !body.Kinematic)
@@ -160,7 +193,8 @@ internal static class BodySync
                 if (!body.IsStatic) simulation.Bodies[body.Body].SetLocalInertia(inertia);
             }
         }
-        simulation.Shapes.Remove(old);
+        simulation.Shapes.RemoveAndDispose(old, pool);
+        return true;
     }
 
     /// <summary>A dynamic body is put at its entity's pose, keeping its velocity, and woken with its island.</summary>
@@ -195,14 +229,7 @@ internal static class BodySync
     /// nothing.</summary>
     static void Move(Simulation simulation, EntityBody body, float seconds, float sleepThreshold)
     {
-        if (!body.Kinematic)
-        {
-            var from = simulation.Statics[body.Static].Pose;
-            simulation.Statics.Remove(body.Static);
-            body.Body = simulation.Bodies.Add(BodyDescription.CreateKinematic(from, new CollidableDescription(body.ShapeIndex),
-                new BodyActivityDescription(sleepThreshold)));
-            body.Kinematic = true;
-        }
+        if (!body.Kinematic) MakeKinematic(simulation, body, sleepThreshold);
         var reference = simulation.Bodies[body.Body];
         var to = PoseOf(body.Entity, body.Centre);
         reference.Awake = true;
@@ -217,6 +244,17 @@ internal static class BodySync
             reference.Pose = to;
             reference.Velocity = default;
         }
+    }
+
+    /// <summary>A static body in the simulation becomes a Bepu kinematic body where its Bepu static was: when the
+    /// program first moves it, or when it gets a joint (Bepu joins bodies only).</summary>
+    internal static void MakeKinematic(Simulation simulation, EntityBody body, float sleepThreshold)
+    {
+        var from = simulation.Statics[body.Static].Pose;
+        simulation.Statics.Remove(body.Static);
+        body.Body = simulation.Bodies.Add(BodyDescription.CreateKinematic(from, new CollidableDescription(body.ShapeIndex),
+            new BodyActivityDescription(sleepThreshold)));
+        body.Kinematic = true;
     }
 
     /// <summary>Whether a moved static may be swept at <paramref name="velocity"/>: finite, and no faster than

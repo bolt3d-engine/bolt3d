@@ -106,8 +106,14 @@ public sealed partial class Terrain : Model
     public void SetHeight(int x, int z, float height, bool realtime = false)
     {
         ThrowIfFreed();
-        if (x >= 0 && z >= 0 && x <= _cellSize && z <= _cellSize) SetCellHeight(x, z, height, realtime);
+        if (x < 0 || z < 0 || x > _cellSize || z > _cellSize) return;
+        SetCellHeight(x, z, height, realtime);
+        HeightChanges++;
     }
+
+    /// <summary>How many times <see cref="SetHeight"/> has set a height (a grid point in 0..<see cref="Size"/>),
+    /// whatever the value; a terrain body compares it with the count its shape was built at.</summary>
+    internal int HeightChanges { get; private set; }
 
     /// <summary>terrainrep.cpp <c>getHeight</c>: wrapping indices.</summary>
     float CellHeight(int x, int z) => _cells![((z & _cellMask) << _cellShift) | (x & _cellMask)] / 255.0f;

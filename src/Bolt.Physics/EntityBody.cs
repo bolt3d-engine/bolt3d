@@ -8,13 +8,20 @@ namespace Bolt.Physics;
 /// <summary>The shape of a body, as <see cref="PhysicsWorld.SetBody"/> takes it.</summary>
 public enum BodyShape
 {
-    /// <summary>A sphere for a model made by <see cref="World.CreateSphere"/>, otherwise a box.</summary>
+    /// <summary>A sphere for a model made by <see cref="World.CreateSphere"/>; a box for one made by
+    /// <see cref="World.CreateCube"/> whose vertices and triangles were not edited since; for any other static mesh
+    /// model with triangles, its own triangles (<see cref="Polygons"/>); for a terrain, its grid (<see cref="Polygons"/>,
+    /// static only); otherwise a box.</summary>
     Auto = 0,
 
     /// <summary>A sphere around the largest extent.</summary>
     Sphere = 1,
 
-    /// <summary>The model's own triangles (not supported yet).</summary>
+    /// <summary>The model's own triangles, solid on the side Blitz draws each one; static only (mass 0). The vertex
+    /// positions are those stored in the surfaces when the shape is built (a skinned or animated model gives its bind
+    /// pose); later mesh edits are taken when the shape is next rebuilt. For a terrain, every cell of its grid as two
+    /// triangles (those Bolt draws), solid from above in its own space, rebuilt at the next update after a height
+    /// changes.</summary>
     Polygons = 2,
 
     /// <summary>A box of the entity's extents.</summary>
@@ -23,7 +30,10 @@ public enum BodyShape
     /// <summary>A capsule standing along the entity's Y axis.</summary>
     Capsule = 4,
 
-    /// <summary>The convex hull of the model's vertices (not supported yet).</summary>
+    /// <summary>The convex hull of the model's vertices, used by a triangle or not, at any mass: of at most
+    /// <see cref="ShapeBuilder.MaxHullPoints"/> of them, each a corner of the full hull, chosen the same way every run.
+    /// Its centre is the hull's centre of mass. The vertex positions are those stored when the shape is built, as for
+    /// <see cref="Polygons"/>. For a terrain, the hull of its grid points, the shape a moving terrain can have.</summary>
     Hull = 5,
 }
 
@@ -44,6 +54,12 @@ public sealed class EntityBody
     float _friction = 0.5f;
     float _bounce;
 
+    /// <summary>The physics the body belongs to.</summary>
+    internal PhysicsWorld Owner => _owner;
+
+    /// <summary>The joints of the body not removed, as either side.</summary>
+    internal List<Joint> Joints { get; } = [];
+
     /// <summary>The entity the body moves.</summary>
     public Entity Entity { get; }
 
@@ -57,24 +73,49 @@ public sealed class EntityBody
     public BodyShape Shape { get; internal set; }
 
     /// <summary>The size in the world used: a box's extents; a sphere's diameter on every axis; a capsule's diameter,
-    /// total height and diameter.</summary>
+    /// total height and diameter; for polygons and hulls, the extents of the mesh's box (0 on an axis where it is
+    /// flat).</summary>
     public Vector3 Size { get; internal set; }
 
     /// <summary>The shape asked for, measured again when the scale changes.</summary>
     internal BodyShape Requested { get; }
 
     /// <summary>The centre of the shape in the entity's own space (before its scale), which need not be its
-    /// origin.</summary>
-    internal Vector3 Centre { get; }
+    /// origin; set again when the shape is rebuilt.</summary>
+    internal Vector3 Centre { get; set; }
 
     /// <summary>The shape in the simulation's shape set.</summary>
     internal TypedIndex ShapeIndex { get; set; }
+
+    /// <summary>The number of triangles in the Bepu mesh of a <see cref="BodyShape.Polygons"/> body (0 for other
+    /// shapes).</summary>
+    internal int TriangleCount { get; set; }
+
+    /// <summary>The number of points given to Bepu for the hull of a <see cref="BodyShape.Hull"/> body, at most
+    /// <see cref="ShapeBuilder.MaxHullPoints"/> (0 for other shapes).</summary>
+    internal int HullPointCount { get; set; }
+
+    /// <summary>The version of the source the shape was built from: a terrain's height changes at the build (0 for
+    /// other shapes).</summary>
+    internal int SourceVersion { get; set; }
 
     /// <summary>The shape's inertia at <see cref="Mass"/> (default for a static body), for putting the body back.</summary>
     internal BodyInertia Inertia { get; set; }
 
     /// <summary>The entity's world scale the shape was built for.</summary>
     internal Vector3 Scale { get; set; }
+
+    /// <summary>The last world scale the shape could not be rebuilt for, with <see cref="FailedVersion"/> the key of
+    /// the failure: while the entity keeps that scale and the source that version the body stays out and the rebuild is
+    /// not tried again. Null when none failed since the body was last rebuilt or put back in.</summary>
+    internal Vector3? FailedScale { get; set; }
+
+    /// <summary>The version of the source (<see cref="ShapeBuilder.SourceVersionOf"/>) at the rebuild that failed at
+    /// <see cref="FailedScale"/>: a terrain whose heights change again is tried again at the same scale.</summary>
+    internal int FailedVersion { get; set; }
+
+    /// <summary>How many times rebuilding the shape for a new scale has failed, for tests.</summary>
+    internal int FailedRebuilds { get; set; }
 
     /// <summary>The entity's world matrix as physics last wrote it (dynamic) or saw it (static); a different one at
     /// the next update means the program moved, turned or scaled the entity.</summary>

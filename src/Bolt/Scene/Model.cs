@@ -31,6 +31,10 @@ public class Model : Entity
     /// <summary>True only for a model made by <see cref="World.CreateSphere"/>; a copy keeps it.</summary>
     internal bool MadeAsSphere { get; set; }
 
+    /// <summary>The mesh's <see cref="MeshData.MadeAsCube"/>: copies share the mesh, so a copy keeps it, and an edit
+    /// of the geometry through any of them clears it for all.</summary>
+    internal bool MadeAsCube => Mesh.MadeAsCube;
+
     internal Model(World world) : base(world)
     {
         _mesh = new MeshData();
@@ -411,6 +415,10 @@ internal sealed class MeshData
 
     /// <summary>Blitz3D's <c>geom_changes</c>: bumped by every change of vertex positions or triangles.</summary>
     public int GeometryChanges;
+
+    /// <summary>True from the end of <see cref="World.CreateCube"/> until the mesh's vertices or triangles are first
+    /// edited (every such edit passes through the surface's geometry change, which clears it).</summary>
+    internal bool MadeAsCube;
 
     /// <summary>Blitz3D's <c>norms_valid</c>: <see cref="GeometryChanges"/> when normals were last computed.</summary>
     public int NormalsValid = -1;
