@@ -30,7 +30,7 @@ public static class PhysicsCommands
 
     /// <summary>The run's 3D state and world ("3D Graphics mode not set" first), with the run marked as using
     /// physics.</summary>
-    static (Blitz3DState State, World World) Open(BlitzRuntime runtime)
+    internal static (Blitz3DState State, World World) Open(BlitzRuntime runtime)
     {
         var state = Blitz3DState.Of(runtime);
         var world = state.World;
@@ -39,19 +39,28 @@ public static class PhysicsCommands
     }
 
     /// <summary>Called where <see cref="Blitz3DState"/> frees <paramref name="world"/> (Graphics3D again, Graphics,
-    /// EndGraphics, the end of the run): disposes the world's physics if a physics command ran in this run; otherwise
-    /// touches nothing of the physics.</summary>
+    /// EndGraphics, the end of the run): disposes the world's physics and forgets the run's joint handles
+    /// (<see cref="JointCommands.Forget"/>) if a physics command ran in this run; otherwise touches nothing of the
+    /// physics.</summary>
     internal static void Closing(BlitzRuntime runtime, World world)
     {
-        if (runtime.State<RunState>().Used)
+        if (!runtime.State<RunState>().Used)
+            return;
+        try
+        {
             PhysicsBridge.Dispose(world);
+        }
+        finally
+        {
+            JointCommands.Forget(runtime);
+        }
     }
 
     // ----- bodies and the world -----
 
     /// <summary>EntityBody: gives the entity a body sized from the entity itself (replacing the one it had); mass 0 is
-    /// static. Shape: 0 chosen for you, 1 sphere, 2 polygons, 3 box, 4 capsule, 5 hull (2 and 5 are not implemented
-    /// yet).</summary>
+    /// static. Shape: 0 chosen for you, 1 sphere, 2 polygons, 3 box, 4 capsule, 5 hull. A body the physics refuses
+    /// gives "EntityBody: " and the reason (see <see cref="PhysicsBridge.SetBody"/>).</summary>
     [BlitzCommand] public static void EntityBody(BlitzRuntime runtime, int entity, float mass, int shape = 0)
     {
         var (state, world) = Open(runtime);
@@ -61,8 +70,6 @@ public static class PhysicsCommands
             throw new BlitzRuntimeException("EntityBody: mass must be 0 or more");
         if (shape is < 0 or > 5)
             throw new BlitzRuntimeException("EntityBody: shape must be 0 to 5");
-        if (shape is 2 or 5)
-            throw new BlitzRuntimeException("EntityBody: shapes 2 (polygons) and 5 (hull) are not implemented yet");
         PhysicsBridge.SetBody(world, e, mass, shape);
     }
 
@@ -201,7 +208,7 @@ public static class PhysicsCommands
 
     // ----- argument checks -----
 
-    static void Finite(string command, float a, float b = 0, float c = 0)
+    internal static void Finite(string command, float a, float b = 0, float c = 0)
     {
         if (!float.IsFinite(a) || !float.IsFinite(b) || !float.IsFinite(c))
             throw new BlitzRuntimeException($"{command}: every number must be finite");
@@ -231,6 +238,10 @@ internal static class PhysicsBridge
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void Dispose(World world) => Bolt.Physics.PhysicsWorld.Find(world)?.Dispose();
 
+    /// <summary>Gives the body, checking in order: a parent with a dynamic body, the physics' refusal of the shape
+    /// (<see cref="Bolt.Physics.BodyRefusal"/>), no size, and mass 0 for an entity joined to a static body or the world.
+    /// Every <see cref="Bolt.Physics.BodyRefusedException"/>, those found while the shape is built included (a static
+    /// mesh whose triangles all have no area, a hull of a flat mesh), becomes "EntityBody: " and its reason.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void SetBody(World world, Entity entity, float mass, int shape)
     {
@@ -239,9 +250,20 @@ internal static class PhysicsBridge
         for (var p = entity.Parent; p is not null; p = p.Parent)
             if (physics.BodyOf(p) is { IsStatic: false })
                 throw new BlitzRuntimeException("EntityBody: a parent of this entity already has a body");
-        if (Bolt.Physics.ShapeBuilder.TryMeasure(entity, kind, mass) is null)
-            throw new BlitzRuntimeException("EntityBody: the entity has no size");
-        physics.SetBody(entity, mass, kind);
+        try
+        {
+            if (Bolt.Physics.ShapeBuilder.Refusal(entity, kind, mass) is { } refusal)
+                throw new Bolt.Physics.BodyRefusedException(refusal);
+            if (Bolt.Physics.ShapeBuilder.TryMeasure(entity, kind, mass) is null)
+                throw new BlitzRuntimeException("EntityBody: the entity has no size");
+            if (mass == 0 && physics.JoinedToStatic(entity))
+                throw new Bolt.Physics.BodyRefusedException(Bolt.Physics.BodyRefusal.JointToStatic);
+            physics.SetBody(entity, mass, kind);
+        }
+        catch (Bolt.Physics.BodyRefusedException e)
+        {
+            throw new BlitzRuntimeException("EntityBody: " + e.Message);
+        }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

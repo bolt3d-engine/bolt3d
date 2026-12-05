@@ -43,6 +43,12 @@ public class BuiltInSignatureTests
         ["EntityAsleep"] = "EntityAsleep -> %(% entity)",
         ["WakeEntity"] = "WakeEntity -> %(% entity)",
         ["CollisionForce"] = "CollisionForce -> #(% entity, % collision_index)",
+        ["CreateBallJoint"] = "CreateBallJoint -> %(% entity1, % entity2, # x, # y, # z)",
+        ["CreateHingeJoint"] = "CreateHingeJoint -> %(% entity1, % entity2, # x, # y, # z, # ax, # ay, # az)",
+        ["CreateFixedJoint"] = "CreateFixedJoint -> %(% entity1, % entity2)",
+        ["CreateSpringJoint"] = "CreateSpringJoint -> %(% entity1, % entity2, # length, # frequency, # damping)",
+        ["JointLimits"] = "JointLimits -> %(% joint, # min, # max)",
+        ["FreeJoint"] = "FreeJoint -> %(% joint)",
     };
 
     [Fact] public void Every_built_in_command_matches_its_Blitz3D_signature()

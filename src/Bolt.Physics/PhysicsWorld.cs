@@ -266,14 +266,16 @@ public sealed class PhysicsWorld : IDisposable
     /// <exception cref="InvalidOperationException">An entity has no body, the two entities are the same, or both bodies
     /// are static (the world is static).</exception>
     /// <exception cref="ArgumentOutOfRangeException">A component of <paramref name="point"/> or
-    /// <paramref name="axis"/> is not finite, or the axis is shorter than 0.000001.</exception>
+    /// <paramref name="axis"/> is not finite, or the axis is shorter than 0.000001 or so long that its length is not a
+    /// finite float (it could not be made a unit direction).</exception>
     public Joint CreateHingeJoint(Entity entity1, Entity? entity2, Vector3 point, Vector3 axis)
     {
         var (body1, body2) = JointBodies(entity1, entity2);
         if (!float.IsFinite(point.X) || !float.IsFinite(point.Y) || !float.IsFinite(point.Z))
             throw new ArgumentOutOfRangeException(nameof(point), "Every component must be finite.");
-        if (!float.IsFinite(axis.X) || !float.IsFinite(axis.Y) || !float.IsFinite(axis.Z) || !(axis.Length() >= 1e-6f))
-            throw new ArgumentOutOfRangeException(nameof(axis), "The axis must be finite and not shorter than 0.000001.");
+        var length = axis.Length();
+        if (!float.IsFinite(length) || !(length >= 1e-6f))
+            throw new ArgumentOutOfRangeException(nameof(axis), "The axis must be finite and from 0.000001 long to a length a float can hold.");
         return _joints.Add(new Joint(_joints, JointKind.Hinge, body1, body2)
         {
             Point = point, Axis = Vector3.Normalize(axis),
@@ -295,8 +297,9 @@ public sealed class PhysicsWorld : IDisposable
     /// world's origin, the point 0,0,0) by a spring of rest <paramref name="length"/> that swings
     /// <paramref name="frequency"/> times a second whatever the masses, with the damping ratio
     /// <paramref name="damping"/> (0 none, 1 just no overshoot). The solver is given at most 120 oscillations a second
-    /// whatever is asked, no more than half the rate of its substeps while a joint exists (at least 4 to each step of
-    /// 1/60 s or less): a stiffer spring could not be solved and would throw the bodies apart. Other rules as for <see cref="CreateBallJoint"/>.</summary>
+    /// whatever is asked: no joint spring is stiffer than half the rate of the solver's substeps, and while a joint
+    /// exists there are at least 4 substeps to each step of 1/60 s or less (240 or more a second). Other rules as for
+    /// <see cref="CreateBallJoint"/>.</summary>
     /// <exception cref="ArgumentException">An entity belongs to another world.</exception>
     /// <exception cref="InvalidOperationException">An entity has no body, the two entities are the same, or both bodies
     /// are static (the world is static).</exception>

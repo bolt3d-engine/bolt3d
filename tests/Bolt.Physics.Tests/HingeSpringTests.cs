@@ -358,6 +358,28 @@ public class HingeSpringTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     }
 
+    /// <summary>An axis whose every component is finite but whose length overflows a float (1e20 squared) would
+    /// normalise to 0,0,0: it is refused as a zero axis is, and no joint is made.</summary>
+    [Theory]
+    [InlineData(1e20f, 0, 0)]
+    [InlineData(0, -3e19f, 0)]
+    [InlineData(2e19f, 2e19f, 2e19f)]
+    public void A_hinge_axis_too_long_to_measure_is_refused(float ax, float ay, float az)
+    {
+        var (world, physics) = Scene();
+        var a = Cube(world, Vector3.One, Vector3.Zero);
+        physics.SetBody(a, 1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => physics.CreateHingeJoint(a, null, Vector3.Zero, new Vector3(ax, ay, az)));
+        Assert.Equal(0, physics.JointCount);
+        Assert.Empty(physics.BodyOf(a)!.Joints);
+        // a long axis whose length is still a float is a direction like any other
+        var hinge = physics.CreateHingeJoint(a, null, Vector3.Zero, new Vector3(1e18f, 0, 0));
+        Run(world, 0.5f);
+        Assert.Equal(1, physics.JointCount);
+        Assert.False(hinge.Removed);
+        Assert.True(float.IsFinite(a.GetX(true)));
+    }
+
     [Fact]
     public void Hinges_with_limits_and_springs_follow_their_bodies_out_and_back()
     {
