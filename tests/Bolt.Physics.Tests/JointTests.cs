@@ -194,11 +194,20 @@ public class JointTests(Xunit.Abstractions.ITestOutputHelper output)
         var second = physics.SetBody(right, 1);
         physics.CreateBallJoint(left, right, new Vector3(0.25f, 0, 0));
 
-        Run(world, 1);
+        // every update, not only the last: once the pair falls asleep its contacts are no longer reported
+        var (fastest, touches) = (0f, 0);
+        for (var i = 0; i < 60; i++)
+        {
+            world.Update();
+            fastest = MathF.Max(fastest, MathF.Max(first.Velocity.Length(), second.Velocity.Length()));
+            touches += left.Collisions.Count;
+        }
 
         Assert.True(first.Velocity.Length() < 0.01f, $"the left cube moves at {first.Velocity}");
         Assert.True(second.Velocity.Length() < 0.01f, $"the right cube moves at {second.Velocity}");
         Assert.Empty(left.Collisions);
+        Assert.True(fastest < 0.01f, $"a cube moved at {fastest}");
+        Assert.Equal(0, touches);
     }
 
     [Fact]
@@ -585,21 +594,30 @@ public class JointTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(without, with, 0.03f);
     }
 
-    [Fact]
-    public void The_resting_force_beside_a_joint_is_the_weight()
+    /// <summary>The force reported after 0.5 s for ContactTests' box of mass 3 resting on a static ground, with or
+    /// without a pendulum in the world.</summary>
+    static float RestingForce(bool withJoint)
     {
-        // ContactTests' box of mass 3 resting on a static ground, with a pendulum in the world
         var (world, physics) = Scene();
-        FarPendulum(world, physics);
+        if (withJoint) FarPendulum(world, physics);
         physics.SetBody(Cube(world, new Vector3(40, 1, 40), new Vector3(0, -0.5f, 0)), 0);
         var box = Cube(world, Vector3.One, new Vector3(0, 0.51f, 0));
         physics.SetBody(box, 3);
 
         Run(world, 0.5f);
 
-        var c = Assert.Single(box.Collisions);
-        output.WriteLine($"force {c.Force}");
-        Assert.Equal(3 * G, c.Force, 0.15f * 3 * G);
+        return Assert.Single(box.Collisions).Force;
+    }
+
+    [Fact]
+    public void The_resting_force_beside_a_joint_is_the_weight()
+    {
+        var (without, with) = (RestingForce(false), RestingForce(true));
+
+        output.WriteLine($"force {without} without a joint, {with} with one");
+        Assert.Equal(3 * G, with, 0.15f * 3 * G);
+        // measured 29.415 without and 29.426 with: the joint's substeps change it by about 0.04%
+        Assert.Equal(without, with, 0.05f);
     }
 
     [Fact]
@@ -618,6 +636,19 @@ public class JointTests(Xunit.Abstractions.ITestOutputHelper output)
         physics.FreeJoint(joint);
         world.Update();
         Assert.Equal(1, physics.Simulation.Solver.SubstepCount);
+
+        // the joint also goes with RemoveBody and with freeing the entity of a jointed body
+        foreach (var remove in new Action<Entity>[] { e => physics.RemoveBody(e), e => e.Free() })
+        {
+            var bar = FarPendulum(world, physics).Entity1;
+            world.Update();
+            Assert.Equal(JointSet.Substeps, physics.Simulation.Solver.SubstepCount);
+
+            remove(bar);
+            world.Update();
+            Assert.Equal(0, physics.JointCount);
+            Assert.Equal(1, physics.Simulation.Solver.SubstepCount);
+        }
 
         // Part 1's own count is kept when it is higher: a box of 0.01 under 9.81 gets 8
         var (small, smallPhysics) = Scene();

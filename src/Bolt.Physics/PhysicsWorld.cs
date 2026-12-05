@@ -254,7 +254,30 @@ public sealed class PhysicsWorld : IDisposable
         var (body1, body2) = JointBodies(entity1, entity2);
         if (!float.IsFinite(point.X) || !float.IsFinite(point.Y) || !float.IsFinite(point.Z))
             throw new ArgumentOutOfRangeException(nameof(point), "Every component must be finite.");
-        return _joints.Add(JointKind.Ball, body1, body2, point);
+        return _joints.Add(new Joint(_joints, JointKind.Ball, body1, body2) { Point = point });
+    }
+
+    /// <summary>Hinges the bodies of <paramref name="entity1"/> and <paramref name="entity2"/> (null: the world) at the
+    /// world point <paramref name="point"/> on the world direction <paramref name="axis"/>: each keeps that point and
+    /// that direction of itself on the other's, turning only about it. Its turn is <paramref name="entity1"/>'s relative
+    /// to the other, right-handed about the axis as given, from where it was made (see <see cref="Joint.SetLimits"/>).
+    /// Other rules as for <see cref="CreateBallJoint"/>.</summary>
+    /// <exception cref="ArgumentException">An entity belongs to another world.</exception>
+    /// <exception cref="InvalidOperationException">An entity has no body, the two entities are the same, or both bodies
+    /// are static (the world is static).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A component of <paramref name="point"/> or
+    /// <paramref name="axis"/> is not finite, or the axis is shorter than 0.000001.</exception>
+    public Joint CreateHingeJoint(Entity entity1, Entity? entity2, Vector3 point, Vector3 axis)
+    {
+        var (body1, body2) = JointBodies(entity1, entity2);
+        if (!float.IsFinite(point.X) || !float.IsFinite(point.Y) || !float.IsFinite(point.Z))
+            throw new ArgumentOutOfRangeException(nameof(point), "Every component must be finite.");
+        if (!float.IsFinite(axis.X) || !float.IsFinite(axis.Y) || !float.IsFinite(axis.Z) || !(axis.Length() >= 1e-6f))
+            throw new ArgumentOutOfRangeException(nameof(axis), "The axis must be finite and not shorter than 0.000001.");
+        return _joints.Add(new Joint(_joints, JointKind.Hinge, body1, body2)
+        {
+            Point = point, Axis = Vector3.Normalize(axis),
+        });
     }
 
     /// <summary>Holds the body of <paramref name="entity1"/> to that of <paramref name="entity2"/> (null: the world) as
@@ -265,7 +288,33 @@ public sealed class PhysicsWorld : IDisposable
     public Joint CreateFixedJoint(Entity entity1, Entity? entity2)
     {
         var (body1, body2) = JointBodies(entity1, entity2);
-        return _joints.Add(JointKind.Fixed, body1, body2, default);
+        return _joints.Add(new Joint(_joints, JointKind.Fixed, body1, body2));
+    }
+
+    /// <summary>Joins the centres of the bodies of <paramref name="entity1"/> and <paramref name="entity2"/> (null: the
+    /// world's origin, the point 0,0,0) by a spring of rest <paramref name="length"/> that swings
+    /// <paramref name="frequency"/> times a second whatever the masses, with the damping ratio
+    /// <paramref name="damping"/> (0 none, 1 just no overshoot). The solver is given at most 120 oscillations a second
+    /// whatever is asked, no more than half the rate of its substeps while a joint exists (at least 4 to each step of
+    /// 1/60 s or less): a stiffer spring could not be solved and would throw the bodies apart. Other rules as for <see cref="CreateBallJoint"/>.</summary>
+    /// <exception cref="ArgumentException">An entity belongs to another world.</exception>
+    /// <exception cref="InvalidOperationException">An entity has no body, the two entities are the same, or both bodies
+    /// are static (the world is static).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An argument is not finite, <paramref name="length"/> or
+    /// <paramref name="damping"/> is below 0, or <paramref name="frequency"/> is not above 0.</exception>
+    public Joint CreateSpringJoint(Entity entity1, Entity? entity2, float length, float frequency, float damping)
+    {
+        var (body1, body2) = JointBodies(entity1, entity2);
+        if (!float.IsFinite(length) || length < 0)
+            throw new ArgumentOutOfRangeException(nameof(length), "The length must be finite and 0 or more.");
+        if (!float.IsFinite(frequency) || frequency <= 0)
+            throw new ArgumentOutOfRangeException(nameof(frequency), "The frequency must be finite and above 0.");
+        if (!float.IsFinite(damping) || damping < 0)
+            throw new ArgumentOutOfRangeException(nameof(damping), "The damping must be finite and 0 or more.");
+        return _joints.Add(new Joint(_joints, JointKind.Spring, body1, body2)
+        {
+            Length = length, Frequency = frequency, Damping = damping,
+        });
     }
 
     /// <summary>The bodies of the entities of a joint to be made, checked in order: each entity of this world, each with
