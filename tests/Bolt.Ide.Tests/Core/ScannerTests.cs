@@ -29,7 +29,7 @@ public class ScannerTests
     [Fact]
     public void Numbers_AndTags()
     {
-        Assert.Equal("Number:%101 Number:12.5 Number:.5 Number:1e3 Identifier:a TypeTag:$ Identifier:b TypeTag:%", Describe("%101 12.5 .5 1e3 a$ b%"));
+        Assert.Equal("Number:%101 Number:12.5 Number:.5 Number:1 Identifier:e3 Identifier:a TypeTag:$ Identifier:b TypeTag:%", Describe("%101 12.5 .5 1e3 a$ b%"));
         Assert.Equal("Identifier:a TypeTag:$ Operator:= String:\"x\"", Describe("a$=\"x\""));
         Assert.Equal("Unknown:$", Describe("$ "));
     }
@@ -49,7 +49,7 @@ public class ScannerTests
     public void EndOfBlock_IsTwoKeywords_AndPlainEndIsACommand()
     {
         Assert.Equal([TokenKind.Keyword, TokenKind.Keyword], Kinds("End Function"));
-        Assert.Equal([TokenKind.Keyword, TokenKind.Keyword], Kinds("end\tselect"));
+        Assert.Equal([TokenKind.Keyword, TokenKind.Keyword], Kinds("end select"));
         Assert.Equal([TokenKind.Identifier], Kinds("End"));
         Assert.Equal([TokenKind.Identifier, TokenKind.Identifier], Kinds("End Bar"));
     }

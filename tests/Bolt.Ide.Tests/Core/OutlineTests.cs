@@ -105,4 +105,23 @@ public class OutlineTests
         Assert.Contains(outline.Symbols, s => s.Kind == SymbolKind.Function && s.File == world);
         Assert.Contains(outline.Symbols, s => s.Kind == SymbolKind.Function && s.File == tour);
     }
+
+    [Fact]
+    public void EndFunctionNeedsExactlyOneSpace()
+    {
+        var outline = Build("a.bb", ("a.bb", "Function F()\nEnd\tFunction\nEnd  Function\nEnd Function\n"));
+        Assert.Equal(new FunctionRange("F", P("a.bb"), 1, 4), Assert.Single(outline.Functions));
+    }
+
+    [Fact]
+    public void IncludePathsTheFileSystemRejects_AreSkipped()
+    {
+        var bad = new[] { "a\0b.bb", new string('x', 40000) + ".bb" };
+        foreach (var path in bad)
+        {
+            var outline = Build("a.bb", ("a.bb", $"Include \"{path}\"\nGlobal g"));
+            Assert.Equal([P("a.bb")], outline.Files);
+            Assert.Single(outline.Symbols);
+        }
+    }
 }

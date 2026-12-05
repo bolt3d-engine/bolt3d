@@ -14,20 +14,11 @@ public static class ProgramFiles
         bool Includes(string includer)
         {
             if (Path.GetFullPath(includer).Equals(target, StringComparison.OrdinalIgnoreCase)) return false;
-            string? text;
-            try { text = readFile(includer); }
-            catch (IOException) { return false; }
-            catch (UnauthorizedAccessException) { return false; }
+            var text = SafeRead(readFile, includer);
             return text is not null && ProgramLoader.IncludePaths(text).Any(path =>
-                IncludeCandidates(Path.GetDirectoryName(Path.GetFullPath(includer))!, includer, path)
-                    .FirstOrDefault(c => c.Equals(target, StringComparison.OrdinalIgnoreCase) || Exists(c)) is { } first
+                SafeCandidates(Path.GetDirectoryName(Path.GetFullPath(includer))!, includer, path)
+                    .FirstOrDefault(c => c.Equals(target, StringComparison.OrdinalIgnoreCase) || SafeRead(readFile, c) is not null) is { } first
                 && first.Equals(target, StringComparison.OrdinalIgnoreCase));
-        }
-        bool Exists(string candidate)
-        {
-            try { return readFile(candidate) is not null; }
-            catch (IOException) { return false; }
-            catch (UnauthorizedAccessException) { return false; }
         }
 
         var open = openFiles.Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault(Includes);
@@ -47,4 +38,21 @@ public static class ProgramFiles
         new[] { mainDir, Path.GetDirectoryName(includingFile)! }
             .Select(dir => Path.GetFullPath(Path.Combine(dir, FileNames.FromWindows(path.Replace('\\', '/')))))
             .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary><see cref="IncludeCandidates"/>, or nothing for a path the file system rejects (a file that cannot be opened).</summary>
+    internal static IReadOnlyList<string> SafeCandidates(string mainDir, string includingFile, string path)
+    {
+        try { return IncludeCandidates(mainDir, includingFile, path).ToList(); }
+        catch (Exception e) when (IsBadPath(e)) { return []; }
+    }
+
+    /// <summary>The text of a file, or null when there is none or it cannot be read.</summary>
+    internal static string? SafeRead(Func<string, string?> readFile, string file)
+    {
+        try { return readFile(file); }
+        catch (Exception e) when (IsBadPath(e)) { return null; }
+    }
+
+    static bool IsBadPath(Exception e) =>
+        e is ArgumentException or IOException or NotSupportedException or UnauthorizedAccessException or System.Security.SecurityException;
 }

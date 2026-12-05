@@ -34,19 +34,11 @@ public static class OutlineBuilder
             ScanFile(file, text);
         }
 
-        string? Read(string file)
-        {
-            try { return readFile(file); }
-            catch (IOException) { return null; }
-            catch (UnauthorizedAccessException) { return null; }
-        }
+        string? Read(string file) => ProgramFiles.SafeRead(readFile, file);
 
         void Include(string includingFile, string path)
         {
-            IEnumerable<string> candidates;
-            try { candidates = ProgramFiles.IncludeCandidates(mainDir, includingFile, path).ToList(); }
-            catch (ArgumentException) { return; }   // a path the file system rejects is a file that cannot be opened
-            foreach (var candidate in candidates)
+            foreach (var candidate in ProgramFiles.SafeCandidates(mainDir, includingFile, path))
             {
                 if (seen.Contains(candidate)) return;
                 if (Read(candidate) is { } text)
@@ -102,8 +94,8 @@ public static class OutlineBuilder
                             foreach (var part in Split(rest.Skip(open + 1).ToList(), line, stopAtClose: true))
                                 AddDeclaration(SymbolKind.Parameter, part, line, file, n, function.ToLowerInvariant());
                     }
-                    else if (Is(line, first, "end") && rest.Count > 0 && Is(line, rest[0], "function")) CloseFunction(n);
-                    else if (Is(line, first, "end") && rest.Count > 0 && Is(line, rest[0], "type")) type = null;
+                    else if (IsEndOf(line, first, rest, "function")) CloseFunction(n);
+                    else if (IsEndOf(line, first, rest, "type")) type = null;
                     else if (Is(line, first, "type"))
                     {
                         if (rest.Count == 0 || rest[0].Kind != TokenKind.Identifier) continue;
@@ -150,6 +142,11 @@ public static class OutlineBuilder
 
     static bool Is(string line, Token token, string word) =>
         token.Length == word.Length && string.Compare(line, token.Start, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) == 0;
+
+    /// <summary>"End Function" and the like: the two words with exactly one space between, as the compiler reads them.</summary>
+    static bool IsEndOf(string line, Token first, List<Token> rest, string word) =>
+        Is(line, first, "end") && rest.Count > 0 && Is(line, rest[0], word)
+        && rest[0].Start == first.Start + first.Length + 1 && line[first.Start + first.Length] == ' ';
 
     static string Text(string line, Token token) => line.Substring(token.Start, token.Length);
 

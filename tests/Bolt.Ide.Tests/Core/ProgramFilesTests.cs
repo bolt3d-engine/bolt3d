@@ -62,4 +62,19 @@ public class ProgramFilesTests
         Assert.Equal([Path.GetFullPath(P("m/x/y.bb")), Path.GetFullPath(P("m/lib/x/y.bb"))], found);
         Assert.Single(ProgramFiles.IncludeCandidates(P("m"), P("m/u.bb"), "y.bb"));
     }
+
+    [Fact]
+    public void BadIncludePathInASibling_DoesNotBreakResolution()
+    {
+        foreach (var path in new[] { "a\0b.bb", new string('x', 40000) + ".bb" })
+        {
+            var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [P("a.bb")] = $"Include \"{path}\"",
+                [P("b.bb")] = "Include \"w.bb\"",
+                [P("w.bb")] = "",
+            };
+            Assert.Equal(P("b.bb"), ProgramFiles.MainFileFor(P("w.bb"), [P("w.bb")], f => files.GetValueOrDefault(f), _ => files.Keys));
+        }
+    }
 }

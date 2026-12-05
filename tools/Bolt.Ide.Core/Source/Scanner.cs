@@ -83,19 +83,12 @@ public static class Scanner
         return i;
     }
 
-    /// <summary>Digits, an optional fraction (a '.' with digits or none) and an optional exponent; or '.' and digits.</summary>
+    /// <summary>Digits with an optional fraction (a '.' and digits, or none), or '.' and digits; Blitz has no exponent form.</summary>
     static int EndOfDecimal(string line, int i)
     {
         while (i < line.Length && IsDigit(line[i])) i++;
         if (i < line.Length && line[i] == '.')
             for (i++; i < line.Length && IsDigit(line[i]); i++) { }
-        if (i < line.Length && line[i] is 'e' or 'E')
-        {
-            var j = i + 1;
-            if (j < line.Length && line[j] is '+' or '-') j++;
-            if (j < line.Length && IsDigit(line[j]))
-                for (i = j; i < line.Length && IsDigit(line[i]); i++) { }
-        }
         return i;
     }
 
