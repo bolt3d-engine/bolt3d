@@ -24,6 +24,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Bolt\Bolt.csproj" />
     <ProjectReference Include="..\Bolt.Audio\Bolt.Audio.csproj" />
+    <!-- Loaded only when a program runs a physics command (see PhysicsCommands). -->
+    <ProjectReference Include="..\Bolt.Physics\Bolt.Physics.csproj" />
   </ItemGroup>
 
 </Project>

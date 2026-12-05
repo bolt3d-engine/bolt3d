@@ -455,6 +455,242 @@ Real Blitz3D 1.98 on the reference machine does these; Bolt does the plain thing
   file's alpha, and `TextureBuffer` of it gives 0 as in Blitz3D.
 - `CopyRect` from the back buffer into a texture without flag 256 leaves the texture black; Bolt copies.
 
+### Added commands: physics (3D)
+
+Real Blitz3D has none of these; a program's own function of the same name replaces the command, as for any Blitz3D command.
+
+| Command | Meaning |
+|---|---|
+| `EntityBody entity, mass# [, shape]` | Gives the entity a body sized from the entity itself. Mass 0 = static. |
+| `FreeEntityBody entity` | Removes the body; the entity stays. |
+| `WorldGravity x#, y#, z#` | Gravity for all bodies. None until called. |
+| `PhysicsRate updates_per_second#` | How long one `UpdateWorld` is. Default 60. |
+| `PushEntity entity, x#, y#, z# [, px#, py#, pz#]` | An impulse, once. Optional world point where it hits. |
+| `ForceEntity entity, x#, y#, z# [, px#, py#, pz#]` | A force for the next update only; call every frame while it acts. |
+| `TwistEntity entity, x#, y#, z#` | A turning impulse; x, y, z turn the body as pitch, yaw and roll in `EntitySpin` do. |
+| `EntityVelocity entity, x#, y#, z#` | Sets the velocity, units per second. |
+| `EntityVelocityX( entity )` | Reads it (x). |
+| `EntityVelocityY( entity )` | Reads it (y). |
+| `EntityVelocityZ( entity )` | Reads it (z). |
+| `EntitySpin entity, pitch#, yaw#, roll#` | Sets the turning speed, degrees per second. |
+| `EntityFriction entity, friction#` | 0 = ice, 1 = rubber. Default 0.5. |
+| `EntityBounce entity, bounce#` | 0 = none, 1 = keeps bouncing. Default 0. |
+| `EntityAsleep( entity )` | True when the body is at rest and not being simulated. |
+| `WakeEntity entity` | Wakes it. |
+| `CollisionForce#( entity, index )` | How hard collision `index` hit. |
+| `CreateBallJoint( entity1, entity2, x#, y#, z# )` | Joins two bodies at a world point. |
+| `CreateHingeJoint( entity1, entity2, x#, y#, z#, ax#, ay#, az# )` | Joins them at a point, turning only about the axis. |
+| `CreateFixedJoint( entity1, entity2 )` | Welds them as they stand. |
+| `CreateSpringJoint( entity1, entity2, length#, frequency#, damping# )` | Holds their centres `length` apart on a spring. |
+| `JointLimits joint, min#, max#` | Limits a hinge, degrees from where it was made. |
+| `FreeJoint joint` | Removes a joint. |
+
+- **Gravity.** There is none until `WorldGravity`: bodies made before it float. A rule of thumb for a game that feels
+  right is about 5 times the height of your player, downwards (a player 2 units tall: `WorldGravity 0,-10,0`).
+- **Time.** `UpdateWorld` steps physics by 1/60 s for each unit of its time argument (`UpdateWorld 2` is 1/30 s);
+  `PhysicsRate` changes how many units make a second. One `UpdateWorld` takes at most 10 steps of 1/60 s, so a huge
+  time argument cannot hang the program: it simply simulates less time. A force from `ForceEntity` acts for the time
+  actually simulated, as gravity does.
+- **What the existing commands do to an entity with a body.** `EntityX`, `EntityPitch` and the rest read where the body
+  is after `UpdateWorld`.
+  - `PositionEntity`, `RotateEntity`, `MoveEntity`, `TurnEntity`, `TranslateEntity` and `PointEntity` on an entity with
+    a dynamic body (mass above 0) teleport the body there at the next `UpdateWorld`; it keeps its velocity.
+  - The same commands on a static body (mass 0) move it, and physics takes its velocity from the move: a platform moved
+    a little every frame carries and pushes what stands on it. A static moved faster than 100000 units per second is
+    repositioned without pushing anything. A static moved to a place that is not a number leaves the simulation (what
+    stands on it falls), as below.
+  - `ScaleEntity` resizes the body at the next `UpdateWorld`.
+  - `HideEntity` (on the entity or a parent) takes the body out of the simulation, and so does scaling it to 0 on an
+    axis or giving it a position or rotation that is not a number (static bodies too); `ShowEntity` (or a size, or a
+    position and rotation that are numbers, again) brings it back, at rest where the entity is.
+  - `FreeEntity` removes the body. `CopyEntity` does not copy it: the copy has no body.
+  - No body of any kind, static or dynamic, can be given to an entity under a parent (at any depth) that has a dynamic
+    body: `EntityBody` is refused with "EntityBody: a parent of this entity already has a body". A child with a static
+    body that already had it before its parent got a dynamic body, or that was parented afterwards, moves with its
+    parent and does not collide with it (nor with any dynamic body of its parents). A dynamic body does collide with
+    the static body of its parent: a crate parented to a level or a platform rests on it.
+- **Blitz collisions and physics.** An entity with a dynamic body is never a source in `Collisions`, but it can be a
+  destination: a classic Blitz character (moved by the program, with `EntityType` and `Collisions`) is stopped by a
+  physics crate and does not push it. To push things, the character needs a body of its own.
+- **Collision reports.** After `UpdateWorld` the contacts of bodies are in the entities' collision lists:
+  `CountCollisions`, `CollisionEntity`, `EntityCollided`, `CollisionX/Y/Z` and `CollisionNX/NY/NZ` work as for Blitz
+  collisions. `CollisionTime`, `CollisionSurface` and `CollisionTriangle` give 0 for a physics contact.
+  `CollisionForce` is how hard the contact pushed, as a force (a crate of mass 10 resting under gravity 20 gives about
+  200); it is 0 for a Blitz collision. The contacts are those of the last physics step of the update: one record per
+  touching pair, on both entities, every update while they touch. A sleeping body reports nothing.
+- **`EntityBody` again** replaces the body (that is how a program changes mass or shape). The new body keeps the
+  friction and bounce of the old one, and its velocity and spin when both are dynamic.
+- **`EntityBounce`.** A bounce of b sends a body off at about b times the speed it arrived with (slightly less under
+  gravity). An arrival slower than 1 unit per second (gravity / 9.81 when gravity is stronger than 9.81) does not
+  bounce, so that things come to rest. Where two bodies touch, the larger bounce of the two is used.
+- **`TwistEntity`** turns the same way round as `EntitySpin`: `TwistEntity e,0,1,0` raises the yaw.
+- **The point of `PushEntity` and `ForceEntity`** must be given whole: all of px, py, pz, or none ("give all of px,
+  py, pz or none"). A point that is not a number in all three counts as no point given.
+- **Shapes.** With the default shape, a static `CreateCube` is a solid box and a static `CreateSphere` a solid ball.
+  Once you edit a cube's mesh (`VertexCoords`, `AddVertex`, `AddTriangle`, `PositionMesh`, `ScaleMesh`, `RotateMesh`,
+  `FitMesh`, `FlipMesh`, `AddMesh` into it), the default for it becomes its triangles; `ClearSurface` leaves no
+  triangles, so the default is then a box. A `CopyMesh` of a cube is a new mesh, and so its own triangles. A static
+  cube whose mesh you edit after giving it a body becomes its own triangles at its next rescale (an unedited
+  `CreateCube` body stays a box). Any other static mesh is its own triangles (shape 2, which can also be asked for on
+  a cube), and a terrain is its height grid. Triangles and grids must have mass 0, and are solid only on the side Bolt
+  draws (a mirrored mesh too). A hull uses at most 64 of the mesh's points (for a round mesh the body is a little
+  smaller than the picture). Hull and polygons need a mesh; a skinned or animated model gives its vertices as loaded.
+  Mesh edits are used at the next rebuild only. `ScaleEntity` and `ModifyTerrain` rebuild the shape at the next
+  `UpdateWorld`, once, at the cost of a first build (512 x 512 terrain about half a second). A body whose shape can no
+  longer be built after a rescale or a terrain change (for example a hull squashed flat) leaves the simulation without
+  an error, and returns when its shape can be built again. A terrain body of 1024 x 1024 needs several hundred MB of
+  memory while it is rebuilt (about 760 MB after one build and one rebuild; 512 x 512 about 190 MB). Terrains larger
+  than 1024 x 1024 cannot have a body, whatever the shape.
+- **Joints.** `entity2` 0 is the world. The points are world points; a point more than 100000 units from the centre
+  of its entity's body (of either entity's) is an error. A fixed joint keeps the two as they stand. A spring joins the
+  centres, its fixed end at 0,0,0 for the world; its length may be at most 100000, its frequency is in swings per
+  second and damping 1 means no overshoot. The frequency used is between 0.001 and 120: less is treated as 0.001, more
+  as 120. The hinge angle is right-handed about the axis as given: about 0,1,0 it is a negative yaw, so to open as
+  `TurnEntity`'s yaw does, use 0,-1,0. Limits are counted from where the joint was made, and `JointLimits` again
+  replaces them. A door struck once bounces off its limit and swings back, unless something slows it or keeps pushing
+  it. Two joined bodies, springs included, never collide with or report each other. A joint to the world or to a
+  static body needs the other body to have mass; such a body cannot be given mass 0 until the joint is freed. Hiding
+  a body (or scaling it to no size) suspends its joints until it is back. `EntityBody` again keeps them. Freeing
+  either entity or its body removes them, and `JointLimits` on that handle is then an error, and `FreeJoint` does
+  nothing. `Graphics3D` forgets every joint handle. While any joint exists, the whole world is solved in at least 4
+  substeps per step, which roughly doubles the cost of a physics step.
+
+### Added commands: physics (2D)
+
+Real Blitz3D has none of these; a program's own function of the same name replaces the command, as for any Blitz3D command.
+
+| Command | Meaning |
+|---|---|
+| `CreateBody( image, mass# [, shape] )` | A body the size of the image. Shape 3 = box (default), 1 = circle. Mass 0 = static. |
+| `CreateBoxBody( width#, height#, mass# )` | A box body with no image. |
+| `CreateCircleBody( radius#, mass# )` | A circle body with no image. |
+| `CreateLineBody( x1#, y1#, x2#, y2# )` | A static line: floors, walls, slopes. |
+| `FreeBody body` | Removes the body and its joints. |
+| `PositionBody body, x#, y#` | Puts it there: a body with mass jumps there; a static body is moved there by the next update. |
+| `RotateBody body, angle#` | Sets its angle, degrees. |
+| `BodyX( body )` | Where it is (x). |
+| `BodyY( body )` | Where it is (y). |
+| `BodyAngle( body )` | Its angle, degrees, from -180 up to 180. |
+| `DrawBody body [, frame]` | Draws the body's image at its place and angle. |
+| `UpdateBodies [elapsed#]` | Steps 2D physics by one frame. |
+| `BodyGravity x#, y#` | Gravity, pixels per second squared. None until called. |
+| `PushBody body, x#, y# [, px#, py#]` | An impulse, once. Optional point where it hits. |
+| `ForceBody body, x#, y# [, px#, py#]` | A force for the next update only; call every frame while it acts. |
+| `BodyVelocity body, x#, y#` | Sets the velocity, pixels per second. |
+| `BodyVelocityX( body )` | Reads it (x). |
+| `BodyVelocityY( body )` | Reads it (y). |
+| `SpinBody body, degrees_per_second#` | Sets the turning speed. |
+| `BodySpin( body )` | Reads it. |
+| `BodyFriction body, friction#` | 0 = ice, 1 = rubber. Default 0.5. |
+| `BodyBounce body, bounce#` | 0 = none, 1 = keeps bouncing. Default 0. |
+| `BodyBullet body, enable` | A small fast body that must not pass through moving bodies. |
+| `BodyAsleep( body )` | True when the body is at rest and not being simulated. |
+| `WakeBody body` | Wakes it. |
+| `CountBodyCollisions( body )` | How many bodies it touched in the last update. |
+| `BodyCollisionBody( body, index )` | The other body. |
+| `BodyCollisionX( body, index )` | The contact point (x). |
+| `BodyCollisionY( body, index )` | The contact point (y). |
+| `BodyPick( x1#, y1#, x2#, y2# )` | The first body the line meets, or 0. |
+| `BodyPickX( )` | Where the last `BodyPick` hit (x). |
+| `BodyPickY( )` | Where the last `BodyPick` hit (y). |
+| `CreateBodyPin( body1, body2, x#, y# )` | Pins two bodies at a point. Returns the joint. |
+| `CreateBodyWeld( body1, body2 )` | Welds them as they stand. Returns the joint. |
+| `CreateBodySpring( body1, body2, length#, frequency#, damping# )` | A spring between their centres. Returns the joint. |
+| `BodyJointLimits joint, min#, max#` | Limits a pin, degrees. |
+| `FreeBodyJoint joint` | Removes a joint. |
+| `PixelsPerUnit pixels#` | Pixels per physics unit. Default 32. Only while no body exists. |
+
+- **Units.** Everything is in pixels, pixels per second, degrees and degrees per second, as on the screen: y grows
+  downwards and a positive angle turns clockwise, as `RotateImage` turns. Inside, physics works in units of 32 pixels;
+  `PixelsPerUnit` changes that, but only while no body exists ("PixelsPerUnit: it can only be changed while no body
+  exists"). Bodies of about 3 to 320 pixels across behave best at 32 pixels per unit.
+- **Limits.** A body moves at most 2 units a step: at 60 steps a second that is `2 x PixelsPerUnit x 60` = 3840 pixels
+  per second at the default scale. It turns at most 90 degrees a step, 5400 degrees per second. Asking for more (with
+  `BodyVelocity`, `SpinBody`, a push or a force) is not an error; the body simply goes no faster. Only a speed far
+  beyond any use is refused: above 10^15 units (or radians) a second, or a force that could give one within an
+  update (see **Numbers**).
+- **Gravity.** There is none until `BodyGravity`: bodies made before it float. Changing it to a different value wakes
+  every sleeping body.
+- **Time.** `UpdateBodies` steps physics by 1/60 s for each unit of its argument (default 1; `UpdateBodies 2` is
+  1/30 s), in at most 10 steps, so a huge argument cannot hang the program: it simply simulates less time. An
+  argument below 0.01 (0 or less included) takes no step, as 0 does; an argument that is not finite is the error
+  "UpdateBodies: every number must be finite". Keep the argument steady from frame to frame: an `UpdateBodies 1`
+  alternating with 0.1 or less can topple a stack.
+- **A window, not `Graphics`.** The commands work from the first line of a program, as images do, without a
+  `Graphics` call. With no window at all (Bolt's console mode) they stop with "This command needs a window".
+- **Mass** is a plain number. `PushBody b, x, y` changes the velocity by x / mass, y / mass pixels per second;
+  `ForceBody` is mass times pixels per second squared and acts in every step of the next `UpdateBodies` only (forces
+  given before one update add up). With px, py the push or force acts at that point of the screen and also turns the
+  body; give both or none ("PushBody: give both px and py or none"). A static body (mass 0) cannot be pushed, forced,
+  given a velocity or spun: "PushBody: a static body (mass 0) cannot be moved this way", and the same for `ForceBody`,
+  `BodyVelocity` and `SpinBody`. Its velocity and spin read 0 and it is never asleep.
+- **Shapes.** `CreateBody` reads the size of the image's first frame and its handle once, when the body is made: the
+  handle is the body's origin, the point `PositionBody` puts and `RotateBody` turns about. A later `HandleImage` or
+  `FreeImage` leaves the body as it is. Shape 1 is a circle of radius half the smaller side, on the middle of the
+  image; another shape is "CreateBody: shape must be 1 (circle) or 3 (box)". `CreateBoxBody` and `CreateCircleBody`
+  have their origin at their centre and start at 0,0. A line's origin is its middle, and its angle starts at 0.
+- **Moving bodies by hand.** `PositionBody` and `RotateBody` on a body with mass teleport it there at once; it keeps
+  its velocity, and it and what is near it before or after the move wake. On a static body or a line, `BodyX`,
+  `BodyY` and `BodyAngle` read the new place at once, and the next `UpdateBodies` moves it there at the speed that gets
+  it there within that update; after it the body is exactly there, at rest, an ordinary static again. So a platform
+  moved a little every frame carries and pushes what touches it, and stops pushing when it stops. A box resting on it
+  slips a little before it keeps up, as a real one does (about 12 of 240 pixels on a platform moved 2 pixels a frame,
+  friction 1, gravity 600). A move of more than 2 units (64 pixels at 32 per unit) or 90 degrees in one step is a jump:
+  the body is put there and pushes nothing, and what it left or lands on wakes; so is a move followed by
+  an `UpdateBodies` below 0.01, which takes no step. Things asleep on a ground that was only
+  put in place at the start stay asleep when something lands elsewhere on it.
+- **`BodyFriction`** may be 0 or more. Where two bodies touch, the square root of the product of their frictions is
+  used. A box on a 20 degree slope under gravity 313.9 (9.81 units) slides more than 150 pixels in 2 s with frictions 0
+  and less than 3 with frictions 1.
+- **`BodyBounce`** is from 0 to 1; where two bodies touch, the larger bounce is used. An arrival slower than
+  `PixelsPerUnit` pixels per second (32 at the default scale) does not bounce, so that things come to rest. A ball
+  arriving at about 200 pixels per second with bounce 0.8 comes back at more than 150. Bounce 1 may send a body off very
+  slightly faster than it came (about 3% on a single hit), although a ball dropped with bounce 1 never rises above
+  where it was dropped.
+- Setting **`BodyFriction`** or **`BodyBounce`** applies at once, also to things already touching, and wakes the body
+  and what touches it.
+- **`BodyBullet`.** Every body is kept from passing through static bodies and lines. A bullet is also kept from
+  passing through thin bodies with mass, moving or not, at some cost: a ball of radius 3.2 at 3200 pixels per second
+  goes through a wall of mass 1, 3.2 pixels thick, without it and is stopped with it. It does nothing on a static
+  body.
+- **Collision reports.** After `UpdateBodies`, `CountBodyCollisions` is the number of other bodies the body touched in
+  any step of that update: one record per other body, on both bodies. Index 1 is the first. The point
+  (`BodyCollisionX`, `BodyCollisionY`) lies midway between the two surfaces. A record needs a body with mass that is
+  awake, so a sleeping body reports nothing, also where it rests on a static body or a line.
+  An `UpdateBodies` that takes no step leaves the records as they were; `FreeBody` removes every record naming the body
+  at once. An index outside 1 to the count is "Collision index out of range".
+- **`BodyPick`** finds the first body the line from x1,y1 to x2,y2 meets, static bodies and lines included (a static
+  is seen where it was put, even before the next `UpdateBodies`). A body the line starts inside is passed through, so
+  a pick from inside a body finds what lies beyond it. After a miss `BodyPick` returns 0 and `BodyPickX`, `BodyPickY`
+  read 0, 0.
+- **Joints.** For a pin or a weld, body2 = 0 means the world; a spring needs two bodies (a spring to a fixed point is
+  made to a static body). At least one of the two bodies must have mass. Joined bodies do not collide with each other.
+  `FreeBody` frees the body's joints, and their handles then give "Body joint does not exist"; `FreeBodyJoint` wakes the
+  joint's bodies.
+  - `BodyJointLimits joint, min, max` gives the degrees body1 may turn (clockwise positive) relative to body2, or to the
+    world, from where it was when the pin was made. A plank driven into a limit rests on the asked angle; one that
+    reaches a limit slowly may stop up to 2 degrees short of it. A range under 4 degrees locks the pin at its lower
+    limit. Only a pin has limits ("BodyJointLimits: only a pin has limits").
+  - `CreateBodySpring` pulls the two bodies' centres towards `length` pixels apart, swinging `frequency` times a second;
+    `damping` 0 lets it swing on, 1 is just enough to stop it overshooting. Frequency 0 makes a rigid rod; a frequency
+    above 30 (half the 60 steps a second) is used as 30.
+  - Things that swing (a pendulum, a see-saw) lose only 3% of their speed a second, so they swing for a long time
+    before they fall asleep, and keep costing step time all the while.
+- **`DrawBody`** draws the image the body was made from (by `CreateBody`) on the current buffer, its handle at `BodyX`,
+  `BodyY` rounded to whole pixels, turned by `BodyAngle`. `Viewport`, `Origin` and the mask colour act as for
+  `DrawImage`, and at an angle of exactly 0 it draws exactly what `DrawImage` draws. Turned, it is one quad in the
+  sprite batch: no turned copy of the image is made. Errors: "DrawBody: this body has no image; make it with
+  CreateBody", "DrawBody: the body's image was freed", "Image frame out of range".
+- **Lifetime.** `Graphics`, `Graphics3D`, `EndGraphics` and the end of the run free every body and joint; their
+  handles then give "Body does not exist" and "Body joint does not exist". The next body starts a new world, with no
+  gravity and 32 pixels per unit.
+- **Numbers.** A number that is not finite (as `1/x` gives for a float `x` of 0) is the error
+  `<Command>: every number must be finite`, for example "PositionBody: every number must be finite". A finite number
+  the physics cannot take (a size, place, push, force or speed too large or too small for the scale or the mass) is
+  the error `<Command>: a number is too large or too small for the physics`.
+- **2D and 3D.** The 2D bodies and the 3D bodies of `EntityBody` live in separate worlds that never touch:
+  `UpdateBodies` does not step the 3D world and `UpdateWorld` does not step the 2D one.
+
 ## Sound
 
 Blitz3D played sound through FMOD 3; Bolt plays it through OpenAL (the `Bolt.Audio` library), with its own decoders.

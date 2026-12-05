@@ -117,6 +117,56 @@ public sealed class DemoTests(ITestOutputHelper log)
         Assert.InRange(host.MostDrawCallsInAPresent, 1, 40);
     }
 
+    /// <summary>physics3d.bb with no key pressed but J: the ball fires itself after 120 frames, so by frame 220 the wall
+    /// has been hit. The picture just before the shot and the one at the end must differ a lot (the ball flew, crates
+    /// fell). J is pressed twice, in two frames: the second press must not free the lamp's freed joint again (a runtime
+    /// error).</summary>
+    [Fact]
+    public void Physics3d_fires_the_ball_by_itself_and_Esc_ends_it()
+    {
+        const int J = 36;
+        var dir = SamplesDir();
+        (int Width, int Height, Color[] Pixels)? before = null, after = null;
+        var (host, output) = GraphicsRun.RunWith(File.ReadAllText(Path.Combine(dir, "physics3d.bb")), o => o.WorkingDirectory = dir, h =>
+            h.Script
+                .When(() => h.Presents >= 110, x => before = x.ReadDisplayForTests())
+                .When(() => h.Presents >= 200, x => { x.InjectKey(J, true); x.InjectKey(J, false); })
+                .When(() => h.Presents >= 210, x => { x.InjectKey(J, true); x.InjectKey(J, false); })
+                .When(() => h.Presents >= 240, x =>
+                {
+                    after = x.ReadDisplayForTests();
+                    x.InjectKey(Esc, true);
+                    x.InjectKey(Esc, false);
+                }));
+        Assert.Equal("", output);
+        Assert.True(host.EndedByEnd);
+        Assert.InRange(host.Presents, 240, 245);
+        Assert.Equal((640, 480), (after!.Value.Width, after.Value.Height));
+        Assert.True(Ink(after.Value, 10, 10, 400, 50) > 200, "no status text");
+        // The crates are yellow to orange (red high, blue low); the ground is green, the platform blue, the ball red. Where
+        // the wall stands (the middle of the picture) a crate pixel that is not one at the end, or the other way round,
+        // is a crate that moved: with no physics none would.
+        var moved = 0;
+        for (var y = 150; y < 380; y++)
+            for (var x = 150; x < 490; x++)
+                if (IsCrate(Pixel(before!.Value, x, y)) != IsCrate(Pixel(after.Value, x, y))) moved++;
+        log.WriteLine($"crate pixels that changed between frame 110 and the end: {moved}");
+        Assert.True(moved > 1500, $"the ball did not knock the wall about: {moved} crate pixels changed");
+        // The door (brown) hangs on a hinge right of the wall and is kicked open at frame 150: where it stood and where it
+        // swung to, door-coloured pixels differ between the two pictures. A door that is not kicked changes none.
+        // Measured: 3374 changed door pixels when kicked, 37 when not; the threshold 300 lies well between them.
+        var doorMoved = 0;
+        for (var y = 0; y < 480; y++)
+            for (var x = 0; x < 640; x++)
+                if (IsDoor(Pixel(before!.Value, x, y)) != IsDoor(Pixel(after.Value, x, y))) doorMoved++;
+        log.WriteLine($"door pixels that changed between frame 110 and the end: {doorMoved}");
+        Assert.True(doorMoved > 300, $"the door was not kicked open: {doorMoved} door pixels changed");
+    }
+
+    static bool IsCrate(Color p) => p.R > 150 && p.G > 100 && p.B < 110;
+
+    static bool IsDoor(Color p) => p.R is >= 100 and <= 140 && p.G is >= 60 and <= 100 && p.B is >= 20 and <= 60;
+
     static Color Pixel((int Width, int Height, Color[] Pixels) shot, int x, int y) => shot.Pixels[y * shot.Width + x];
 
     static int Ink((int Width, int Height, Color[] Pixels) shot, int x, int y, int width, int height)
@@ -127,5 +177,37 @@ public sealed class DemoTests(ITestOutputHelper log)
                 if (Pixel(shot, px, py) is { R: > 0 } or { G: > 0 } or { B: > 0 })
                     count++;
         return count;
+    }
+
+    /// <summary>physics2d.bb with no key pressed: the ball throws itself after 120 frames, so by frame 240 it has hit the
+    /// wall of crates. The picture just before the throw and the one at the end must differ a lot (crates fell).</summary>
+    [Fact]
+    public void Physics2d_throws_the_ball_by_itself_and_Esc_ends_it()
+    {
+        var dir = SamplesDir();
+        (int Width, int Height, Color[] Pixels)? before = null, after = null;
+        var (host, output) = GraphicsRun.RunWith(File.ReadAllText(Path.Combine(dir, "physics2d.bb")), o => o.WorkingDirectory = dir, h =>
+            h.Script
+                .When(() => h.Presents >= 110, x => before = x.ReadDisplayForTests())
+                .When(() => h.Presents >= 240, x =>
+                {
+                    after = x.ReadDisplayForTests();
+                    x.InjectKey(Esc, true);
+                    x.InjectKey(Esc, false);
+                }));
+        Assert.Equal("", output);
+        Assert.True(host.EndedByEnd);
+        Assert.InRange(host.Presents, 240, 245);
+        Assert.Equal((640, 480), (after!.Value.Width, after.Value.Height));
+        Assert.True(Ink(after.Value, 10, 10, 400, 50) > 200, "no status text");
+        // The crates are orange (red high, blue low); the ground and walls are grey, the see-saw brown, the ball red.
+        // Where the wall of crates stands (the right of the picture) a crate pixel that is not one at the end, or the
+        // other way round, is a crate that moved: with no physics none would.
+        var moved = 0;
+        for (var y = 250; y < 440; y++)
+            for (var x = 400; x < 638; x++)
+                if (IsCrate(Pixel(before!.Value, x, y)) != IsCrate(Pixel(after.Value, x, y))) moved++;
+        log.WriteLine($"crate pixels that changed between frame 110 and the end: {moved}");
+        Assert.True(moved > 1500, $"the ball did not knock the wall about: {moved} crate pixels changed");
     }
 }

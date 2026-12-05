@@ -52,6 +52,7 @@ public sealed partial class World
             s.AddTriangle(k, k + 1, k + 2);
             s.AddTriangle(k, k + 2, k + 3);
         }
+        model.Mesh.MadeAsCube = true;   // after its own vertices and triangles, which clear it
         return model;
     }
 
@@ -64,6 +65,7 @@ public sealed partial class World
     {
         var segs = Math.Clamp(segments, MinSphereSegments, MaxSegments);
         var model = CreateModel(parent);
+        model.MadeAsSphere = true;
         int hSegs = segs * 2, vSegs = segs;
         var s = model.CreateSurface();
 

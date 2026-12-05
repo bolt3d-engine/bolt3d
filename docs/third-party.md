@@ -17,6 +17,18 @@ are not listed.
 | Silk.NET.OpenAL.Soft.Native | 1.23.1 | LGPL-2.0-or-later | `Bolt.Audio` | the native OpenAL Soft library (`soft_oal.dll`, `libopenal.so`, `libopenal.dylib`) |
 | NLayer | 3.0.1 | MIT | `Bolt.Audio` | decoding MP3 (and MP2) files, fully managed |
 | NVorbis | 0.10.5 | MIT (licence file in the package; the nuspec points to it) | `Bolt.Audio` | decoding Ogg Vorbis files, fully managed |
+| BepuPhysics | 2.5.0-beta.33 | Apache-2.0 | `Bolt.Physics` | rigid-body physics in 3D, fully managed; prerelease, pinned exactly |
+| BepuUtilities (via BepuPhysics) | 2.5.0-beta.33 | Apache-2.0 | `Bolt.Physics` | rigid-body physics in 3D, fully managed; prerelease, pinned exactly |
+| Aether.Physics2D | 2.2.0 | MS-PL | `Bolt.Physics` | rigid-body physics in 2D, fully managed |
+
+## Aether.Physics2D and the MS-PL
+
+The Microsoft Public License allows the library's binary to be used freely, in any program, commercial or not. What
+it asks covers the binary too: whoever distributes any part of the library keeps its copyright, patent, trademark and
+attribution notices (3(C)); source, whole or in part, may be redistributed only under the MS-PL, and a compiled form
+only under a licence that complies with the MS-PL (3(D)). Bolt does not redistribute Aether's source; it references
+the NuGet package, and a program built on Bolt ships `Aether.Physics2D.dll` as it is. This is a note on the reasoning,
+not legal advice.
 
 ## OpenAL Soft and the LGPL
 

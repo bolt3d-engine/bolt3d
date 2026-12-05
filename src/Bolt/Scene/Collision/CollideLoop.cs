@@ -54,7 +54,7 @@ internal sealed class CollideLoop(World world) : ICollider
 
     public void Collide(Entity entity, float elapsed)
     {
-        if (entity.CollisionTypeValue != 0) Collide(entity);
+        if (entity.CollisionTypeValue != 0 && !entity.PhysicsDriven) Collide(entity);
     }
 
     /// <summary>world.cpp <c>World::collide(Object *src)</c>.</summary>

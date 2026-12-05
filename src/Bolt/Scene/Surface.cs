@@ -383,10 +383,13 @@ public sealed class Surface
 
     void Changed() => Version = unchecked(Version + 1);
 
+    /// <summary>Every edit of a vertex position or a triangle passes through here: it bumps the mesh's
+    /// <see cref="MeshData.GeometryChanges"/> and clears its <see cref="MeshData.MadeAsCube"/>.</summary>
     void GeometryChanged()
     {
         Changed();
         Mesh.GeometryChanges++;
+        Mesh.MadeAsCube = false;
     }
 
     void ThrowIfFreed() => ObjectDisposedException.ThrowIf(_freed, this);

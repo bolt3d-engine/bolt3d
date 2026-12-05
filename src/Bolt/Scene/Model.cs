@@ -28,6 +28,13 @@ public class Model : Entity
     Brush? _brush;     // the model's own entity brush; null once freed, and while the model is in a group
     InstanceGroup? _group;   // the instance group the model is in, whose brush is then the entity brush; null for most
 
+    /// <summary>True only for a model made by <see cref="World.CreateSphere"/>; a copy keeps it.</summary>
+    internal bool MadeAsSphere { get; set; }
+
+    /// <summary>The mesh's <see cref="MeshData.MadeAsCube"/>: copies share the mesh, so a copy keeps it, and an edit
+    /// of the geometry through any of them clears it for all.</summary>
+    internal bool MadeAsCube => Mesh.MadeAsCube;
+
     internal Model(World world) : base(world)
     {
         _mesh = new MeshData();
@@ -45,6 +52,7 @@ public class Model : Entity
         AutoFadeFar = source.AutoFadeFar;
         HasAutoFade = source.HasAutoFade;
         CapturedAlpha = source.CapturedAlpha;
+        MadeAsSphere = source.MadeAsSphere;
     }
 
     /// <summary>An instance of <paramref name="source"/> (<see cref="Entity.CopyInstance"/>): as a copy, but in
@@ -407,6 +415,10 @@ internal sealed class MeshData
 
     /// <summary>Blitz3D's <c>geom_changes</c>: bumped by every change of vertex positions or triangles.</summary>
     public int GeometryChanges;
+
+    /// <summary>True from the end of <see cref="World.CreateCube"/> until the mesh's vertices or triangles are first
+    /// edited (every such edit passes through the surface's geometry change, which clears it).</summary>
+    internal bool MadeAsCube;
 
     /// <summary>Blitz3D's <c>norms_valid</c>: <see cref="GeometryChanges"/> when normals were last computed.</summary>
     public int NormalsValid = -1;

@@ -22,6 +22,74 @@ public class BuiltInSignatureTests
         && a.Parameters.Count == b.Parameters.Count
         && a.Parameters.Zip(b.Parameters).All(p => p.First.Tag == p.Second.Tag && SameDefault(p.First.DefaultText, p.Second.DefaultText));
 
+    /// <summary>Bolt's own commands, which real Blitz3D does not have (the physics commands, docs/blitz-differences.md
+    /// "Added commands: physics (3D)"), with the signatures they are meant to have.</summary>
+    static readonly Dictionary<string, string> BoltOwn = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["EntityBody"] = "EntityBody -> %(% entity, # mass, % shape = 0)",
+        ["FreeEntityBody"] = "FreeEntityBody -> %(% entity)",
+        ["WorldGravity"] = "WorldGravity -> %(# x, # y, # z)",
+        ["PhysicsRate"] = "PhysicsRate -> %(# updates_per_second)",
+        ["PushEntity"] = "PushEntity -> %(% entity, # x, # y, # z, # px = NaN, # py = NaN, # pz = NaN)",
+        ["ForceEntity"] = "ForceEntity -> %(% entity, # x, # y, # z, # px = NaN, # py = NaN, # pz = NaN)",
+        ["TwistEntity"] = "TwistEntity -> %(% entity, # x, # y, # z)",
+        ["EntityVelocity"] = "EntityVelocity -> %(% entity, # x, # y, # z)",
+        ["EntityVelocityX"] = "EntityVelocityX -> #(% entity)",
+        ["EntityVelocityY"] = "EntityVelocityY -> #(% entity)",
+        ["EntityVelocityZ"] = "EntityVelocityZ -> #(% entity)",
+        ["EntitySpin"] = "EntitySpin -> %(% entity, # pitch, # yaw, # roll)",
+        ["EntityFriction"] = "EntityFriction -> %(% entity, # friction)",
+        ["EntityBounce"] = "EntityBounce -> %(% entity, # bounce)",
+        ["EntityAsleep"] = "EntityAsleep -> %(% entity)",
+        ["WakeEntity"] = "WakeEntity -> %(% entity)",
+        ["CollisionForce"] = "CollisionForce -> #(% entity, % collision_index)",
+        ["CreateBallJoint"] = "CreateBallJoint -> %(% entity1, % entity2, # x, # y, # z)",
+        ["CreateHingeJoint"] = "CreateHingeJoint -> %(% entity1, % entity2, # x, # y, # z, # ax, # ay, # az)",
+        ["CreateFixedJoint"] = "CreateFixedJoint -> %(% entity1, % entity2)",
+        ["CreateSpringJoint"] = "CreateSpringJoint -> %(% entity1, % entity2, # length, # frequency, # damping)",
+        ["JointLimits"] = "JointLimits -> %(% joint, # min, # max)",
+        ["FreeJoint"] = "FreeJoint -> %(% joint)",
+        // physics (2D): docs/blitz-differences.md "Added commands: physics (2D)"
+        ["CreateBody"] = "CreateBody -> %(% image, # mass, % shape = 3)",
+        ["CreateBoxBody"] = "CreateBoxBody -> %(# width, # height, # mass)",
+        ["CreateCircleBody"] = "CreateCircleBody -> %(# radius, # mass)",
+        ["CreateLineBody"] = "CreateLineBody -> %(# x1, # y1, # x2, # y2)",
+        ["FreeBody"] = "FreeBody -> %(% body)",
+        ["PositionBody"] = "PositionBody -> %(% body, # x, # y)",
+        ["RotateBody"] = "RotateBody -> %(% body, # angle)",
+        ["BodyX"] = "BodyX -> #(% body)",
+        ["BodyY"] = "BodyY -> #(% body)",
+        ["BodyAngle"] = "BodyAngle -> #(% body)",
+        ["UpdateBodies"] = "UpdateBodies -> %(# elapsed = 1)",
+        ["BodyGravity"] = "BodyGravity -> %(# x, # y)",
+        ["PushBody"] = "PushBody -> %(% body, # x, # y, # px = NaN, # py = NaN)",
+        ["ForceBody"] = "ForceBody -> %(% body, # x, # y, # px = NaN, # py = NaN)",
+        ["BodyVelocity"] = "BodyVelocity -> %(% body, # x, # y)",
+        ["BodyVelocityX"] = "BodyVelocityX -> #(% body)",
+        ["BodyVelocityY"] = "BodyVelocityY -> #(% body)",
+        ["SpinBody"] = "SpinBody -> %(% body, # degrees_per_second)",
+        ["BodySpin"] = "BodySpin -> #(% body)",
+        ["BodyFriction"] = "BodyFriction -> %(% body, # friction)",
+        ["BodyBounce"] = "BodyBounce -> %(% body, # bounce)",
+        ["BodyBullet"] = "BodyBullet -> %(% body, % enable)",
+        ["BodyAsleep"] = "BodyAsleep -> %(% body)",
+        ["WakeBody"] = "WakeBody -> %(% body)",
+        ["PixelsPerUnit"] = "PixelsPerUnit -> %(# pixels)",
+        ["DrawBody"] = "DrawBody -> %(% body, % frame = 0)",
+        ["CountBodyCollisions"] = "CountBodyCollisions -> %(% body)",
+        ["BodyCollisionBody"] = "BodyCollisionBody -> %(% body, % index)",
+        ["BodyCollisionX"] = "BodyCollisionX -> #(% body, % index)",
+        ["BodyCollisionY"] = "BodyCollisionY -> #(% body, % index)",
+        ["BodyPick"] = "BodyPick -> %(# x1, # y1, # x2, # y2)",
+        ["BodyPickX"] = "BodyPickX -> #()",
+        ["BodyPickY"] = "BodyPickY -> #()",
+        ["CreateBodyPin"] = "CreateBodyPin -> %(% body1, % body2, # x, # y)",
+        ["CreateBodyWeld"] = "CreateBodyWeld -> %(% body1, % body2)",
+        ["CreateBodySpring"] = "CreateBodySpring -> %(% body1, % body2, # length, # frequency, # damping)",
+        ["BodyJointLimits"] = "BodyJointLimits -> %(% joint, # min, # max)",
+        ["FreeBodyJoint"] = "FreeBodyJoint -> %(% joint)",
+    };
+
     /// <summary>Blitz3D commands that Bolt extends with trailing optional parameters, with the reason. A program written for
     /// Blitz3D passes none of them, so it runs as before.</summary>
     static readonly Dictionary<string, string> ExtendedSignatures = new(StringComparer.OrdinalIgnoreCase)
@@ -46,11 +114,21 @@ public class BuiltInSignatureTests
         foreach (var command in registry.All.Where(c => !c.IsExtension))
         {
             var ours = command.Signature;
-            if (!CommandTable.Blitz3D.TryGet(ours.Name, out var theirs))
+            if (BoltOwn.TryGetValue(ours.Name, out var meant))
+            {
+                if (CommandTable.Blitz3D.TryGet(ours.Name, out _))
+                    problems.Add($"{ours.Name}: listed as Bolt's own but Blitz3D has it");
+                else if (Describe(ours) != meant)
+                    problems.Add($"{ours.Name}: implemented as {Describe(ours)} but meant as {meant}");
+            }
+            else if (!CommandTable.Blitz3D.TryGet(ours.Name, out var theirs))
                 problems.Add($"{ours.Name}: not a Blitz3D command; implemented as {Describe(ours)}");
             else if (ExtendedSignatures.ContainsKey(ours.Name) ? !ExtendsSignature(ours, theirs) : !SameSignature(ours, theirs))
                 problems.Add($"{ours.Name}: implemented as {Describe(ours)} but Blitz3D declares {Describe(theirs)}");
         }
+        foreach (var name in BoltOwn.Keys)
+            if (!registry.TryGet(name, out _))
+                problems.Add($"{name}: listed as Bolt's own but not implemented");
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 

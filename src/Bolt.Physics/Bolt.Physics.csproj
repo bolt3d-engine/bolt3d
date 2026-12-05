@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Bolt.Physics</RootNamespace>
+    <PackageId>Bolt.Physics</PackageId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Bolt.Physics.Tests" />
+    <InternalsVisibleTo Include="Bolt.Blitz" />
+    <InternalsVisibleTo Include="Bolt.Blitz.SmokeTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BepuPhysics" Version="[2.5.0-beta.33]" />
+    <PackageReference Include="Aether.Physics2D" Version="2.2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Bolt\Bolt.csproj" />
+  </ItemGroup>
+
+</Project>

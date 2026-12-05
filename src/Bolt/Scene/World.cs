@@ -230,6 +230,11 @@ public sealed partial class World : IDisposable
     readonly List<Entity> _enabled = [];
     bool _updating;
 
+    /// <summary>Raised once at the end of every <see cref="Update"/> with its <c>elapsed</c>, after the entities
+    /// have had their turns and the collide step has finished. A handler may move entities; calling
+    /// <see cref="Update"/> from it still throws, as the update is not over until the handlers return.</summary>
+    public event Action<float>? Updated;
+
     /// <summary>The collide step of <see cref="Update"/>; the world's own <see cref="CollideLoop"/> by default.
     /// Internal: an extension point inside the engine assembly (tests put a recording one here).</summary>
     internal ICollider Collider { get; set; }
@@ -263,6 +268,7 @@ public sealed partial class World : IDisposable
             {
                 collider.End();
             }
+            Updated?.Invoke(elapsed);
         }
         finally
         {
