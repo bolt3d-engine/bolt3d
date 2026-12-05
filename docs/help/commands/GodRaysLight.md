@@ -3,7 +3,7 @@ Says which light a god-rays effect streams from.
 ## Parameters
 
 - `rays`: a god-rays effect made by `CreateGodRays`.
-- `light`: the light. 0, the default, means none.
+- `light`: the light. 0 means none. It starts as none.
 
 ## Things to know
 

@@ -43,7 +43,7 @@ LoseLife
 Print "Lives left: " + lives
 ```
 
-`Local` declares a variable in the place you write it. It matters most inside a function, where every variable you use is local to that call and starts fresh each time the function is called. `Global` and `Const` can only be written in the main program, not inside a function.
+`Local` declares a variable in the place you write it. It matters most inside a function, where every variable you use is local to that call and starts fresh each time the function is called. `Global` and `Const` can only be written in the main program itself, not inside a function and not inside a block such as an `If` or a loop. Otherwise it is a compile error: `'Global' can only appear in main program` or `'Const' can only appear in main program`.
 
 You can give a value in the declaration (`Global lives = 3`) and declare several names in one line (`Local a, b#, c$`).
 

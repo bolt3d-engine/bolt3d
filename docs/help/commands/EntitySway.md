@@ -3,7 +3,7 @@ Makes a model sway in the wind, for plants, with no animation data.
 ## Parameters
 
 - `entity`: a mesh, skinned mesh or MD2 model.
-- `amount#`: how far a vertex one unit above the entity's origin moves at most. The default is 0, which means no sway.
+- `amount#`: how far a vertex one unit above the entity's origin moves at most. It starts at 0, which means no sway.
 - `speed#`: how fast, in radians per second of the program's time (`MilliSecs` at `RenderWorld`).
 
 ## Things to know

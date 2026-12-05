@@ -11,7 +11,7 @@ Sets a colour parameter of an effect you loaded with `LoadEffect`: a `vec3` unif
 ## Things to know
 
 - A name the effect has no colour parameter of is ignored. In debug mode one warning is written for each effect, command and name: `EffectColor: the effect has no colour parameter 'uTint'`.
-- A value that is not a number stops the program with `EffectColor: value must be a number`.
+- NaN or infinity stops the program with `EffectColor: value must be a number`.
 - A built-in effect stops the program with `Camera effect is not a loaded effect`.
 
 ## See also

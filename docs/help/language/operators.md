@@ -58,7 +58,7 @@ But they are not the "and" of everyday speech on other numbers: `6 And 3` is 2, 
 
 ## Things to know
 
-- Dividing a whole number by a constant power of two (`n / 2`, `n / 8`) rounds towards minus infinity, as Blitz3D's compiler does, so with `n = -7`, `n / 2` is -4. Dividing by a variable that holds 2 rounds towards zero and gives -3.
+- Dividing a whole number that is not a constant by a constant power of two (`n / 2`, `n / 8`) rounds towards minus infinity, as Blitz3D's compiler does. With `n = -7`, `n / 2` is -4. Two constants, `-7 / 2`, are worked out when the program is compiled and round towards zero, giving -3, and so does dividing by a variable that holds 2.
 
 ## See also
 

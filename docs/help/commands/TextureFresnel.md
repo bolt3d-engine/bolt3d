@@ -11,6 +11,7 @@ Makes a texture's strength depend on the viewing angle, as a reflection on water
 - In numbers: strength = facing + (1 - facing) * (1 - c) ^ power, where c is the cosine between the surface's normal (after any normal map) and the direction to the camera. The back of a two-sided surface counts as its front.
 - A power of 0 or less switches it off. That is the default: full strength, as in Blitz3D.
 - It works on cube maps too.
+- A bad texture handle stops the program with `Texture does not exist`.
 - A value that is not a number stops the program with `TextureFresnel: facing and power must be numbers`.
 
 ## See also

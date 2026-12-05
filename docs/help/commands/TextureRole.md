@@ -3,7 +3,7 @@ Says what a texture does on the surfaces it is on: it can give colour, as every 
 ## Parameters
 
 - `texture`: the texture.
-- `role`: 0 colour, which is the default. 1 normal map. 2 specular map. 3 distortion.
+- `role`: 0 colour, which is what a texture starts as. 1 normal map. 2 specular map. 3 distortion.
 
 ## Things to know
 
@@ -14,6 +14,7 @@ Says what a texture does on the surfaces it is on: it can give colour, as every 
 - A specular map (2) scales the surface's shininess per pixel by the texture's red (255 full, 0 none). It does nothing while the surface's shininess is 0, which is the default. In debug mode a warning says so once.
 - A distortion (3) shifts where the screen-placed layers (`TextureCoords` 2) of the same surface are looked up. Red shifts to the right and green down the picture, each read as (value - 128) / 127. Several distortion layers add up. Move it with `PositionTexture`, `ScaleTexture` and `RotateTexture` to make ripples move.
 - A role other than colour on a cube map has no effect, because a cube map always adds colour. In debug mode a warning says so: `TextureRole has no effect on a cube map`.
+- A bad texture handle stops the program with `Texture does not exist`.
 - A role outside 0 to 3 stops the program with `TextureRole must be 0 to 3`.
 
 ## See also

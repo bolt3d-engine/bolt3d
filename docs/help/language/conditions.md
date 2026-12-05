@@ -1,6 +1,6 @@
 # If and Select
 
-A condition chooses what the program does. Any number that is not 0 counts as true. A comparison such as `a > b` gives 1 when it is true and 0 when it is not.
+A condition chooses what the program does. A condition is turned into a whole number first, rounding a float to the nearest whole number (a half goes to the even one). Then 0 counts as false and any other number as true. So the float 0.4 counts as false and 0.6 as true, but `Not 0.4` is 0, because `Not` compares the float itself with 0. To test a float, compare it: `If x# <> 0`. A comparison such as `a > b` gives 1 when it is true and 0 when it is not.
 
 ## If
 

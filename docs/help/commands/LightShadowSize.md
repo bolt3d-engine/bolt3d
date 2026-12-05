@@ -3,7 +3,7 @@ Sets how big a light's shadow maps are. Bigger maps give sharper shadows.
 ## Parameters
 
 - `light`: the light.
-- `pixels`: the side of each shadow map, from 64 to 2048. The default is 1024. The value is kept as the nearest power of two, and halfway goes up.
+- `pixels`: the side of each shadow map, from 64 to 2048. It starts at 1024. The value is kept as the nearest power of two, and halfway goes up.
 
 ## Things to know
 

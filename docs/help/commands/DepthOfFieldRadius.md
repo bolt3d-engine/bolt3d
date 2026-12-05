@@ -3,7 +3,7 @@ Sets how strong the blur is for what is fully out of focus.
 ## Parameters
 
 - `dof`: a depth-of-field effect made by `CreateDepthOfField`.
-- `pixels#`: the largest blur radius, in pixels of a picture 480 pixels high. The default is 6.
+- `pixels#`: the largest blur radius, in pixels of a picture 480 pixels high. It starts at 6.
 
 ## Things to know
 

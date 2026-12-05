@@ -196,10 +196,32 @@ public class HelpContentTests
             var text = (string)args[2];
             Assert.DoesNotContain("Sound", text, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("Music", text, StringComparison.OrdinalIgnoreCase);
+            // Whatever the page, a window of a runnable block is small: Graphics width and height at most 800 x 600
+            // (the tutorials' pages use 800 x 600; the other pages 640 x 480).
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text,
+                         @"(?im)^\s*Graphics(?:3D)?\s*\(?\s*(\d+)\s*,\s*(\d+)"))
+            {
+                Assert.True(int.Parse(m.Groups[1].Value) <= 800 && int.Parse(m.Groups[2].Value) <= 600, $"{args[0]}: {m.Value.Trim()}");
+            }
             // The tutorials' last block is the whole program, which is meant to open an 800x600 window (3D in the last two).
             if (!((string)args[0]).StartsWith("tutorials/", StringComparison.Ordinal))
                 Assert.DoesNotContain("Graphics3D", text, StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    [Fact]
+    public void EveryBbFragmentScansWithoutUnknownTokens()
+    {
+        var count = 0;
+        foreach (var id in library.AllPageIds.Where(i => i.StartsWith("commands/", StringComparison.Ordinal) || i.StartsWith("language/", StringComparison.Ordinal)))
+            foreach (var block in AllBlocks(library.Get(id).Blocks).OfType<CodeBlock>().Where(b => b.Info.Split(' ')[0] == "bb"))
+                foreach (var line in block.Text.Split('\n'))
+                {
+                    count++;
+                    foreach (var token in Scanner.ScanLine(line))
+                        Assert.True(token.Kind != TokenKind.Unknown, $"{id}: unknown token '{line.Substring(token.Start, token.Length)}' in: {line}");
+                }
+        Assert.True(count > 100, $"only {count} lines scanned");
     }
 
     [Fact]

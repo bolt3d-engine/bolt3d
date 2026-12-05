@@ -3,7 +3,7 @@ Sets how strongly a blur effect blurs the picture.
 ## Parameters
 
 - `blur`: a blur effect made by `CreateBlur`.
-- `pixels#`: the radius, in pixels of a picture 480 pixels high. The default is 4.
+- `pixels#`: the radius, in pixels of a picture 480 pixels high. It starts at 4.
 
 ## Things to know
 

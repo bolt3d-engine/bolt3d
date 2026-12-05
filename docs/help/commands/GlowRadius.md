@@ -3,7 +3,7 @@ Sets how far the glow reaches around a bright part.
 ## Parameters
 
 - `glow`: a glow effect made by `CreateGlow`.
-- `pixels#`: the reach, in pixels of a picture 480 pixels high. The default is 8.
+- `pixels#`: the reach, in pixels of a picture 480 pixels high. It starts at 8.
 
 ## Things to know
 

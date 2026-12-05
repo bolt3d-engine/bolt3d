@@ -3,7 +3,7 @@ Sets how soft the edges of a light's shadows are.
 ## Parameters
 
 - `light`: the light.
-- `amount#`: the softness, in texels of the light's shadow maps. The default is 1. 0 gives hard edges.
+- `amount#`: the softness, in texels of the light's shadow maps. It starts at 1. 0 gives hard edges.
 
 ## Things to know
 

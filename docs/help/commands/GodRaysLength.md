@@ -3,7 +3,7 @@ Sets how far the rays reach from the light.
 ## Parameters
 
 - `rays`: a god-rays effect made by `CreateGodRays`.
-- `value#`: the reach as a fraction of the diagonal of the camera's viewport. The default is 0.5. 0 means none.
+- `value#`: the reach as a fraction of the diagonal of the camera's viewport. It starts at 0.5. 0 means none.
 
 ## Things to know
 

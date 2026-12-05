@@ -3,7 +3,7 @@ Sets how far from the camera a directional light's shadows are drawn.
 ## Parameters
 
 - `light`: the light.
-- `distance#`: the distance along the camera's view, in world units. The default is 100.
+- `distance#`: the distance along the camera's view, in world units. It starts at 100.
 
 ## Things to know
 

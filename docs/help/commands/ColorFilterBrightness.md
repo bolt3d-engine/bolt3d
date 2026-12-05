@@ -3,11 +3,11 @@ Sets what the picture's colours are multiplied by first, which makes the picture
 ## Parameters
 
 - `filter`: a colour filter made by `CreateColorFilter`.
-- `value#`: the multiplier. 1 leaves the picture as it is, which is the default. 0 makes it black and 2 makes it twice as bright.
+- `value#`: the multiplier. 1 leaves the picture as it is, which is where it starts. 0 makes it black and 2 makes it twice as bright.
 
 ## Things to know
 
-- A negative value, or one that is not a number, stops the program with `ColorFilterBrightness: value must be 0 or more`.
+- A negative value or NaN stops the program with `ColorFilterBrightness: value must be 0 or more`. Infinity stops it with `ColorFilterBrightness: value must be a number`.
 - An effect of another kind stops the program with `Camera effect is not a colour filter`.
 
 ## See also

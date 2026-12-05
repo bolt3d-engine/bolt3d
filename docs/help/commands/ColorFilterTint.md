@@ -11,7 +11,7 @@ Sets the colour that the whole picture is multiplied by, last of all the filter'
 
 - 255,255,255 keeps the picture as it is. That is the default.
 - 0 removes a channel. More than 255 makes it stronger.
-- A negative value, or one that is not a number, stops the program with `ColorFilterTint: value must be 0 or more`. Infinity stops it with `ColorFilterTint: value must be a number`.
+- A negative value or NaN stops the program with `ColorFilterTint: value must be 0 or more`. Infinity stops it with `ColorFilterTint: value must be a number`.
 - An effect of another kind stops the program with `Camera effect is not a colour filter`.
 
 ## See also

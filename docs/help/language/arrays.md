@@ -18,7 +18,7 @@ Print score(3)
 
 For an array of objects, write the type after the name: `Dim enemy.Enemy(20)`. See [Type and objects](types.md).
 
-The size may be any expression, so it can be worked out when the program runs: `Dim cell(width, height)`. A negative size stops the program with `Memory access violation`.
+The size may be any expression, so it can be worked out when the program runs: `Dim cell(width, height)`. A size below -1 stops the program with `Memory access violation`.
 
 An array can have more than one dimension:
 
