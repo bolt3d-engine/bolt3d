@@ -364,6 +364,164 @@ public static class BodyCommands
         BodyBridge.Wake(Body(state, runtime, body));
     }
 
+    // ----- contacts -----
+
+    /// <summary>CountBodyCollisions: how many other bodies the body touched in the last UpdateBodies that took a step
+    /// (one record per body; a pair asleep at rest reports nothing).</summary>
+    [BlitzCommand] public static int CountBodyCollisions(BlitzRuntime runtime, int body)
+    {
+        var state = Open(runtime);
+        return BodyBridge.ContactCount(Body(state, runtime, body));
+    }
+
+    /// <summary>BodyCollisionBody: the handle of the other body of collision <paramref name="index"/> (from 1).</summary>
+    [BlitzCommand] public static int BodyCollisionBody(BlitzRuntime runtime, int body, int index)
+    {
+        var state = Open(runtime);
+        return Collision(Body(state, runtime, body), index).Handle;
+    }
+
+    /// <summary>BodyCollisionX: the x of the contact point of collision <paramref name="index"/>, in pixels (midway
+    /// between the two shapes).</summary>
+    [BlitzCommand] public static float BodyCollisionX(BlitzRuntime runtime, int body, int index)
+    {
+        var state = Open(runtime);
+        return Collision(Body(state, runtime, body), index).Point.X;
+    }
+
+    /// <summary>BodyCollisionY: the y of the contact point of collision <paramref name="index"/>, in pixels.</summary>
+    [BlitzCommand] public static float BodyCollisionY(BlitzRuntime runtime, int body, int index)
+    {
+        var state = Open(runtime);
+        return Collision(Body(state, runtime, body), index).Point.Y;
+    }
+
+    static (int Handle, Vector2 Point) Collision(object body, int index) =>
+        index < 1 || index > BodyBridge.ContactCount(body)
+            ? throw new BlitzRuntimeException("Collision index out of range")
+            : BodyBridge.ContactAt(body, index - 1);
+
+    // ----- pick -----
+
+    /// <summary>BodyPick: the body a line from x1,y1 to x2,y2 (pixels) hits first, or 0; static bodies and lines count,
+    /// and a body the line starts inside is passed through. BodyPickX and BodyPickY then give where it hit (0, 0 after a
+    /// miss).</summary>
+    [BlitzCommand] public static int BodyPick(BlitzRuntime runtime, float x1, float y1, float x2, float y2)
+    {
+        var state = Open(runtime);
+        Finite(nameof(BodyPick), x1, y1, x2, y2);
+        var (handle, point) = state.World is { } world
+            ? BodyBridge.Pick(world, new Vector2(x1, y1), new Vector2(x2, y2))
+            : (0, Vector2.Zero);
+        (state.PickX, state.PickY) = (point.X, point.Y);
+        return handle;
+    }
+
+    /// <summary>BodyPickX: the x of the last BodyPick's hit, in pixels.</summary>
+    [BlitzCommand] public static float BodyPickX(BlitzRuntime runtime) => Open(runtime).PickX;
+
+    /// <summary>BodyPickY: the y of the last BodyPick's hit, in pixels.</summary>
+    [BlitzCommand] public static float BodyPickY(BlitzRuntime runtime) => Open(runtime).PickY;
+
+    // ----- joints -----
+
+    /// <summary>CreateBodyPin: pins body1 to body2 (0 is the world) at x,y: they turn freely about that point. Joined
+    /// bodies never collide with each other. Returns the joint's handle.</summary>
+    [BlitzCommand] public static int CreateBodyPin(BlitzRuntime runtime, int body1, int body2, float x, float y)
+    {
+        var state = Open(runtime);
+        var (b1, b2) = Pair(state, runtime, body1, body2, true);
+        Finite(nameof(CreateBodyPin), x, y);
+        Joinable(nameof(CreateBodyPin), body1, body2, b1, b2);
+        return IssueJoint(state, runtime, BodyBridge.CreatePin(state.World!, b1, b2, new Vector2(x, y)));
+    }
+
+    /// <summary>CreateBodyWeld: welds body1 to body2 (0 is the world): they keep the distance and angle they have now.
+    /// Returns the joint's handle.</summary>
+    [BlitzCommand] public static int CreateBodyWeld(BlitzRuntime runtime, int body1, int body2)
+    {
+        var state = Open(runtime);
+        var (b1, b2) = Pair(state, runtime, body1, body2, true);
+        Joinable(nameof(CreateBodyWeld), body1, body2, b1, b2);
+        return IssueJoint(state, runtime, BodyBridge.CreateWeld(state.World!, b1, b2));
+    }
+
+    /// <summary>CreateBodySpring: a spring between the two bodies' centres of mass, of rest <paramref name="length"/>
+    /// pixels, oscillating <paramref name="frequency"/> times a second (0 is a rigid rod; above 30 is used as 30) with
+    /// <paramref name="damping"/> (0 none, 1 just enough not to overshoot). Both bodies must exist; a spring to a fixed
+    /// point is made to a static body. Returns the joint's handle.</summary>
+    [BlitzCommand] public static int CreateBodySpring(BlitzRuntime runtime, int body1, int body2, float length,
+        float frequency, float damping)
+    {
+        var state = Open(runtime);
+        var (b1, b2) = Pair(state, runtime, body1, body2, false);
+        Finite(nameof(CreateBodySpring), length, frequency, damping);
+        if (length <= 0)
+            throw new BlitzRuntimeException("CreateBodySpring: length must be more than 0");
+        if (frequency < 0)
+            throw new BlitzRuntimeException("CreateBodySpring: frequency must be 0 or more");
+        if (damping < 0)
+            throw new BlitzRuntimeException("CreateBodySpring: damping must be 0 or more");
+        Joinable(nameof(CreateBodySpring), body1, body2, b1, b2);
+        return IssueJoint(state, runtime, BodyBridge.CreateSpring(state.World!, b1, b2!, length, frequency, damping));
+    }
+
+    /// <summary>BodyJointLimits: limits a pin to <paramref name="min"/> .. <paramref name="max"/> degrees: how far
+    /// body1 may turn, clockwise positive, relative to body2 (or the world) from where it was when the pin was made. A
+    /// bar that reaches a limit slowly may stop up to 2 degrees short, and a range under 4 degrees locks the pin.</summary>
+    [BlitzCommand] public static void BodyJointLimits(BlitzRuntime runtime, int joint, float min, float max)
+    {
+        var state = Open(runtime);
+        var j = Joint(state, runtime, joint);
+        Finite(nameof(BodyJointLimits), min, max);
+        if (min > max)
+            throw new BlitzRuntimeException("BodyJointLimits: min must not be above max");
+        if (!BodyBridge.IsPin(j))
+            throw new BlitzRuntimeException("BodyJointLimits: only a pin has limits");
+        BodyBridge.SetLimits(j, min, max);
+    }
+
+    /// <summary>FreeBodyJoint: removes the joint; its bodies wake. Its handle is gone.</summary>
+    [BlitzCommand] public static void FreeBodyJoint(BlitzRuntime runtime, int joint)
+    {
+        var state = Open(runtime);
+        var j = Joint(state, runtime, joint);
+        BodyBridge.RemoveJoint(state.World!, j);
+        runtime.Handles.Remove(joint);
+        state.Issued.Remove(joint);
+    }
+
+    /// <summary>The live joint of <paramref name="handle"/>, or "Body joint does not exist".</summary>
+    static object Joint(RunState state, BlitzRuntime runtime, int handle) =>
+        state.World is not null && state.Issued.Contains(handle)
+            ? BodyBridge.Joint(runtime.Handles, handle)
+            : throw new BlitzRuntimeException("Body joint does not exist");
+
+    /// <summary>The two bodies of a joint; <paramref name="worldAllowed"/> lets handle 0 of body2 mean the world (null).
+    /// body1 must exist.</summary>
+    static (object, object?) Pair(RunState state, BlitzRuntime runtime, int body1, int body2, bool worldAllowed)
+    {
+        var b1 = Body(state, runtime, body1);
+        return (b1, worldAllowed && body2 == 0 ? null : Body(state, runtime, body2));
+    }
+
+    /// <summary>The checks of any joint that need the bodies: two different bodies, one of them dynamic.</summary>
+    static void Joinable(string command, int body1, int body2, object b1, object? b2)
+    {
+        if (body1 == body2)
+            throw new BlitzRuntimeException($"{command}: a joint needs two different bodies");
+        if (BodyBridge.IsStatic(b1) && (b2 is null || BodyBridge.IsStatic(b2)))
+            throw new BlitzRuntimeException($"{command}: a joint needs a body with mass above 0");
+    }
+
+    /// <summary>Gives a new joint its handle.</summary>
+    static int IssueJoint(RunState state, BlitzRuntime runtime, object joint)
+    {
+        var handle = BodyBridge.IssueJoint(runtime.Handles, joint);
+        state.Issued.Add(handle);
+        return handle;
+    }
+
     // ----- drawing -----
 
     /// <summary>DrawBody: draws the frame of the image the body was made from (CreateBody) on the current buffer, its
@@ -547,6 +705,91 @@ internal static class BodyBridge
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void Wake(object body) => B(body).Wake();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static int ContactCount(object body) => B(body).Contacts.Count;
+
+    /// <summary>The other body's handle and the point of the contact record at <paramref name="index"/> (from 0).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static (int Handle, Vector2 Point) ContactAt(object body, int index)
+    {
+        var record = B(body).Contacts[index];
+        return (record.Other.Handle, record.Point);
+    }
+
+    /// <summary>The body hit first (its handle, or 0) and where; a coordinate too large for the scale is "every number
+    /// must be finite".</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static (int Handle, Vector2 Point) Pick(IDisposable world, Vector2 from, Vector2 to)
+    {
+        try
+        {
+            var hit = W(world).Pick(from, to, out var point);
+            return hit is null ? (0, Vector2.Zero) : (hit.Handle, point);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new BlitzRuntimeException("BodyPick: every number must be finite");
+        }
+    }
+
+    /// <summary>The live joint of <paramref name="handle"/>, or "Body joint does not exist".</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static object Joint(HandleTable handles, int handle) =>
+        handles.TryGet<Bolt.Physics.BodyJoint2D>(handle, out var joint) && !joint.IsRemoved
+            ? joint
+            : throw new BlitzRuntimeException("Body joint does not exist");
+
+    /// <summary>Adds the joint to the run's handles and stores the handle in it.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static int IssueJoint(HandleTable handles, object joint)
+    {
+        var j = (Bolt.Physics.BodyJoint2D)joint;
+        j.Handle = handles.Add(j);
+        return j.Handle;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static object CreatePin(IDisposable world, object body1, object? body2, Vector2 point)
+    {
+        try
+        {
+            return W(world).CreatePin(B(body1), body2 is null ? null : B(body2), point);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new BlitzRuntimeException("CreateBodyPin: every number must be finite");
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static object CreateWeld(IDisposable world, object body1, object? body2) =>
+        W(world).CreateWeld(B(body1), body2 is null ? null : B(body2));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static object CreateSpring(IDisposable world, object body1, object body2, float length, float frequency,
+        float damping)
+    {
+        try
+        {
+            return W(world).CreateSpring(B(body1), B(body2), length, frequency, damping);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new BlitzRuntimeException("CreateBodySpring: every number must be finite");
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static bool IsPin(object joint) => ((Bolt.Physics.BodyJoint2D)joint).Kind == Bolt.Physics.BodyJointKind.Pin;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static void SetLimits(object joint, float min, float max) =>
+        ((Bolt.Physics.BodyJoint2D)joint).SetLimits(min, max);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static void RemoveJoint(IDisposable world, object joint) =>
+        W(world).RemoveJoint((Bolt.Physics.BodyJoint2D)joint);
 
     static Bolt.Physics.PhysicsWorld2D W(IDisposable world) => (Bolt.Physics.PhysicsWorld2D)world;
 

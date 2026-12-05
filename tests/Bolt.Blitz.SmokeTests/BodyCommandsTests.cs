@@ -656,6 +656,221 @@ public sealed class BodyCommandsTests
         Assert.Equal(message, GraphicsRun.Fails(Header + program).BlitzMessage);
 
     #endregion
+
+    #region contacts
+
+    /// <summary>A crate dropped from 350 onto the ground line: after 20 updates both name each other, the point lies on the
+    /// ground under the crate.</summary>
+    [Fact]
+    public void A_landed_crate_reports_the_ground()
+    {
+        var n = Numbers(Ground + """
+            crate = CreateBoxBody(32,32,1) : PositionBody crate,320,350
+            For k = 1 To 20 : UpdateBodies : Next
+            Print CountBodyCollisions(crate)
+            Print BodyCollisionBody(crate,1) = ground
+            Print BodyCollisionY(crate,1)
+            Print Abs(BodyCollisionX(crate,1) - BodyX(crate))
+            Print CountBodyCollisions(ground)
+            Print BodyCollisionBody(ground,1) = crate
+            """);
+        Assert.Equal(1, n[0]);
+        Assert.Equal(1, n[1]);
+        Assert.InRange(n[2], 399f, 401f);
+        Assert.InRange(n[3], 0f, 16f);
+        Assert.Equal(1, n[4]);
+        Assert.Equal(1, n[5]);
+    }
+
+    /// <summary>After 300 updates the crate sleeps: a pair asleep at rest reports nothing.</summary>
+    [Fact]
+    public void A_sleeping_crate_reports_nothing() =>
+        Assert.Equal(["1", "0"], Lines(Ground + """
+            crate = CreateBoxBody(32,32,1) : PositionBody crate,320,350
+            For k = 1 To 300 : UpdateBodies : Next
+            Print BodyAsleep(crate)
+            Print CountBodyCollisions(crate)
+            """));
+
+    /// <summary>Review Focus 2: two stacked crates, the lower freed at update 20: no record of the upper names it, and the
+    /// upper lands on the ground.</summary>
+    [Fact]
+    public void Freeing_a_body_others_rest_on()
+    {
+        var n = Numbers(Ground + """
+            lower = CreateBoxBody(32,32,1) : PositionBody lower,320,383
+            upper = CreateBoxBody(32,32,1) : PositionBody upper,320,350
+            For k = 1 To 20 : UpdateBodies : Next
+            FreeBody lower
+            bad = 0
+            For k = 1 To 120
+              UpdateBodies
+              For i = 1 To CountBodyCollisions(upper)
+                If BodyCollisionBody(upper,i) = lower Then bad = bad + 1
+              Next
+            Next
+            Print bad
+            Print BodyY(upper)
+            """);
+        Assert.Equal(0, n[0]);
+        Assert.InRange(n[1], 383.5f, 384.5f);
+    }
+
+    #endregion
+
+    #region pick
+
+    const string TwoBoxes = """
+        a = CreateBoxBody(40,40,0) : PositionBody a,100,100
+        b = CreateBoxBody(40,40,0) : PositionBody b,200,100
+
+        """;
+
+    /// <summary>The nearest of two boxes on the line, the point where it was hit, and a miss giving 0 and 0, 0.</summary>
+    [Fact]
+    public void BodyPick_finds_the_nearest_and_where() =>
+        Assert.Equal(["1", "80.0 100.0", "0", "0.0 0.0"], Lines(TwoBoxes + """
+            Print BodyPick(0,100,400,100) = a
+            Print BodyPickX()+" "+BodyPickY()
+            Print BodyPick(0,300,400,300)
+            Print BodyPickX()+" "+BodyPickY()
+            """));
+
+    /// <summary>A pick that starts inside a body passes through it and finds the next.</summary>
+    [Fact]
+    public void BodyPick_from_inside_a_body_finds_the_next() =>
+        Assert.Equal(["1", "180.0 100.0"], Lines(TwoBoxes + """
+            Print BodyPick(100,100,400,100) = b
+            Print BodyPickX()+" "+BodyPickY()
+            """));
+
+    /// <summary>With no world a pick finds nothing and makes none.</summary>
+    [Fact]
+    public void BodyPick_with_no_world_finds_nothing() =>
+        Assert.Equal("0 0.0 0.0\n", Output("""
+            Print BodyPick(0,0,10,10)+" "+BodyPickX()+" "+BodyPickY()
+            """));
+
+    #endregion
+
+    #region joints
+
+    /// <summary>A plank of 160 x 12 pinned to the world at its left end, limited to 0..30 degrees: gravity swings it down
+    /// to rest on the limit (Aether's slop leaves it just under 30).</summary>
+    const string Plank = """
+        BodyGravity 0,600
+        plank = CreateBoxBody(160,12,1) : PositionBody plank,180,100
+        j = CreateBodyPin(plank,0,100,100)
+
+        """;
+
+    [Fact]
+    public void A_pinned_plank_swings_and_keeps_its_limits() =>
+        Assert.InRange(Numbers(Plank + """
+            BodyJointLimits j,0,30
+            For k = 1 To 300 : UpdateBodies : Next
+            Print BodyAngle(plank)
+            """)[0], 28f, 33f);
+
+    [Fact]
+    public void A_weld_carries_one_body_with_another()
+    {
+        var n = Numbers("""
+            a = CreateBoxBody(32,32,1) : PositionBody a,100,100
+            b = CreateBoxBody(32,32,1) : PositionBody b,132,100
+            w = CreateBodyWeld(a,b)
+            PushBody a,20,0
+            For k = 1 To 10 : UpdateBodies : Next
+            Print BodyVelocityX(a)
+            Print BodyVelocityX(b)
+            Print BodyX(b) - BodyX(a)
+            """);
+        Assert.True(n[0] > 5, $"a moves at {n[0]}");
+        Assert.Equal(n[0], n[1], 1f);
+        Assert.Equal(32f, n[2], 0.5f);
+    }
+
+    [Fact]
+    public void A_spring_pulls_two_bodies_to_its_length() =>
+        Assert.Equal(64f, Numbers("""
+            s = CreateBoxBody(32,32,0) : PositionBody s,100,200
+            c = CreateBoxBody(32,32,1) : PositionBody c,196,200
+            sp = CreateBodySpring(c,s,64,2,1)
+            For k = 1 To 300 : UpdateBodies : Next
+            Print BodyX(c) - BodyX(s)
+            """)[0], 1f);
+
+    /// <summary>Freeing a body frees its joints' handles.</summary>
+    [Fact]
+    public void FreeBody_frees_its_joints() =>
+        Assert.Equal("Body joint does not exist", GraphicsRun.Fails(Header + """
+            a = CreateBoxBody(32,32,1) : b = CreateBoxBody(32,32,1) : PositionBody b,20,0
+            j = CreateBodyPin(a,b,10,0)
+            FreeBody b
+            BodyJointLimits j,0,1
+            """).BlitzMessage);
+
+    [Fact]
+    public void FreeBodyJoint_lets_the_plank_fall()
+    {
+        var n = Numbers(Plank + """
+            For k = 1 To 30 : UpdateBodies : Next
+            Print BodyY(plank)
+            FreeBodyJoint j
+            For k = 1 To 60 : UpdateBodies : Next
+            Print BodyY(plank)
+            """);
+        Assert.True(n[0] < 200, $"the pinned plank's centre is at {n[0]}");
+        Assert.True(n[1] > 300, $"the freed plank's centre is at {n[1]}");
+    }
+
+    [Theory]
+    // two different bodies
+    [InlineData("b = CreateBoxBody(10,10,1) : j = CreateBodyPin(b,b,0,0)", "CreateBodyPin: a joint needs two different bodies")]
+    [InlineData("b = CreateBoxBody(10,10,1) : j = CreateBodyWeld(b,b)", "CreateBodyWeld: a joint needs two different bodies")]
+    [InlineData("b = CreateBoxBody(10,10,1) : j = CreateBodySpring(b,b,10,1,1)", "CreateBodySpring: a joint needs two different bodies")]
+    // a body with mass
+    [InlineData("s = CreateBoxBody(10,10,0) : j = CreateBodyPin(s,0,0,0)", "CreateBodyPin: a joint needs a body with mass above 0")]
+    [InlineData("s = CreateBoxBody(10,10,0) : t = CreateLineBody(0,0,9,9) : j = CreateBodyPin(s,t,0,0)", "CreateBodyPin: a joint needs a body with mass above 0")]
+    [InlineData("s = CreateBoxBody(10,10,0) : j = CreateBodyWeld(s,0)", "CreateBodyWeld: a joint needs a body with mass above 0")]
+    [InlineData("s = CreateBoxBody(10,10,0) : t = CreateBoxBody(10,10,0) : j = CreateBodyWeld(s,t)", "CreateBodyWeld: a joint needs a body with mass above 0")]
+    [InlineData("s = CreateBoxBody(10,10,0) : t = CreateBoxBody(10,10,0) : j = CreateBodySpring(s,t,10,1,1)", "CreateBodySpring: a joint needs a body with mass above 0")]
+    // the spring's numbers
+    [InlineData("a = CreateBoxBody(10,10,1) : b = CreateBoxBody(10,10,1) : j = CreateBodySpring(a,b,0,1,1)", "CreateBodySpring: length must be more than 0")]
+    [InlineData("a = CreateBoxBody(10,10,1) : b = CreateBoxBody(10,10,1) : j = CreateBodySpring(a,b,-5,1,1)", "CreateBodySpring: length must be more than 0")]
+    [InlineData("a = CreateBoxBody(10,10,1) : b = CreateBoxBody(10,10,1) : j = CreateBodySpring(a,b,10,-1,1)", "CreateBodySpring: frequency must be 0 or more")]
+    [InlineData("a = CreateBoxBody(10,10,1) : b = CreateBoxBody(10,10,1) : j = CreateBodySpring(a,b,10,1,-1)", "CreateBodySpring: damping must be 0 or more")]
+    [InlineData("b = CreateBoxBody(10,10,1) : j = CreateBodySpring(b,0,10,1,1)", "Body does not exist")]
+    // limits
+    [InlineData("a = CreateBoxBody(10,10,1) : b = CreateBoxBody(10,10,1) : w = CreateBodyWeld(a,b) : BodyJointLimits w,0,1", "BodyJointLimits: only a pin has limits")]
+    [InlineData("a = CreateBoxBody(10,10,1) : b = CreateBoxBody(10,10,1) : s = CreateBodySpring(a,b,10,1,1) : BodyJointLimits s,0,1", "BodyJointLimits: only a pin has limits")]
+    [InlineData("b = CreateBoxBody(10,10,1) : j = CreateBodyPin(b,0,0,0) : BodyJointLimits j,10,5", "BodyJointLimits: min must not be above max")]
+    // not a live joint
+    [InlineData("BodyJointLimits 5,0,1", "Body joint does not exist")]
+    [InlineData("b = CreateBoxBody(10,10,1) : BodyJointLimits b,0,1", "Body joint does not exist")]
+    [InlineData("FreeBodyJoint 5", "Body joint does not exist")]
+    [InlineData("b = CreateBoxBody(10,10,1) : FreeBodyJoint b", "Body joint does not exist")]
+    [InlineData("b = CreateBoxBody(10,10,1) : j = CreateBodyPin(b,0,0,0) : FreeBodyJoint j : FreeBodyJoint j", "Body joint does not exist")]
+    [InlineData("b = CreateBoxBody(10,10,1) : j = CreateBodyPin(b,0,0,0) : Graphics 640,480,0,2 : BodyJointLimits j,0,1", "Body joint does not exist")]
+    // a body that does not exist
+    [InlineData("b = CreateBoxBody(10,10,1) : j = CreateBodyPin(b,99,0,0)", "Body does not exist")]
+    [InlineData("b = CreateBoxBody(10,10,1) : j = CreateBodyWeld(99,b)", "Body does not exist")]
+    [InlineData("j = CreateBodyPin(0,0,0,0)", "Body does not exist")]
+    // the collision index
+    [InlineData("b = CreateBoxBody(10,10,1) : Print BodyCollisionBody(b,1)", "Collision index out of range")]
+    [InlineData("b = CreateBoxBody(10,10,1) : Print BodyCollisionX(b,0)", "Collision index out of range")]
+    [InlineData("b = CreateBoxBody(10,10,1) : Print BodyCollisionY(b,-1)", "Collision index out of range")]
+    [InlineData("Print CountBodyCollisions(3)", "Body does not exist")]
+    // numbers that are not finite
+    [InlineData("x# = 0 : b = CreateBoxBody(10,10,1) : j = CreateBodyPin(b,0,x/x,0)", "CreateBodyPin: every number must be finite")]
+    [InlineData("x# = 0 : b = CreateBoxBody(10,10,1) : CreateBodyPin b,0,x/x,0", "CreateBodyPin: every number must be finite")]
+    [InlineData("x# = 0 : a = CreateBoxBody(10,10,1) : b = CreateBoxBody(10,10,1) : j = CreateBodySpring(a,b,10,1/x,1)", "CreateBodySpring: every number must be finite")]
+    [InlineData("x# = 0 : b = CreateBoxBody(10,10,1) : j = CreateBodyPin(b,0,0,0) : BodyJointLimits j,0,x/x", "BodyJointLimits: every number must be finite")]
+    [InlineData("x# = 0 : Print BodyPick(0,0,1/x,0)", "BodyPick: every number must be finite")]
+    public void Joint_and_collision_errors(string program, string message) =>
+        Assert.Equal(message, GraphicsRun.Fails(Header + program).BlitzMessage);
+
+    #endregion
 }
 
 /// <summary>Commands that let a test hold the run's 2D world and look at it.</summary>

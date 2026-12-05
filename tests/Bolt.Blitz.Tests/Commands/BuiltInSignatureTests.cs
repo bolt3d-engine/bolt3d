@@ -70,6 +70,18 @@ public class BuiltInSignatureTests
         ["WakeBody"] = "WakeBody -> %(% body)",
         ["PixelsPerUnit"] = "PixelsPerUnit -> %(# pixels)",
         ["DrawBody"] = "DrawBody -> %(% body, % frame = 0)",
+        ["CountBodyCollisions"] = "CountBodyCollisions -> %(% body)",
+        ["BodyCollisionBody"] = "BodyCollisionBody -> %(% body, % index)",
+        ["BodyCollisionX"] = "BodyCollisionX -> #(% body, % index)",
+        ["BodyCollisionY"] = "BodyCollisionY -> #(% body, % index)",
+        ["BodyPick"] = "BodyPick -> %(# x1, # y1, # x2, # y2)",
+        ["BodyPickX"] = "BodyPickX -> #()",
+        ["BodyPickY"] = "BodyPickY -> #()",
+        ["CreateBodyPin"] = "CreateBodyPin -> %(% body1, % body2, # x, # y)",
+        ["CreateBodyWeld"] = "CreateBodyWeld -> %(% body1, % body2)",
+        ["CreateBodySpring"] = "CreateBodySpring -> %(% body1, % body2, # length, # frequency, # damping)",
+        ["BodyJointLimits"] = "BodyJointLimits -> %(% joint, # min, # max)",
+        ["FreeBodyJoint"] = "FreeBodyJoint -> %(% joint)",
     };
 
     [Fact] public void Every_built_in_command_matches_its_Blitz3D_signature()
