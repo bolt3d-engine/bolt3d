@@ -199,5 +199,30 @@ Still open:
 - **The mipmap test on fedora** (`A_mipmapped_render_target_drawn_into_shows_the_new_colour_at_one_eighth_size`) is
   not a picture difference and may be a real fault (or the Mesa driver). Not fixed, by the owner's word; described in
   the fedora table above.
-- **Milestone 5's pictures** (shadows, effects, island) came into `main` after this branch was cut and have no
-  platform files. After this branch and `main` meet, record on fedora and the Mac and look at each picture as here.
+- **Milestone 5's pictures on Linux**: see the next section; they are done for macOS only.
+
+## Milestone 5 on macOS (2026-12-05)
+
+`main` with Milestone 5 was merged into this branch (not the other way), and Milestone 5's picture tests
+(`DemoTests`, `IslandTests`, `World3DEffectSceneTests`, `World3DShadowTests`) were given the per-platform lookup.
+
+On the Mac everything of Milestone 5 passed except 16 pictures. Each was put beside the Windows one and looked at;
+all are the same scenes, and none is a glitch:
+
+| Pictures | Beyond the tolerance | What differs |
+|---|---|---|
+| Effect samples `monitor`, `lake`, `shadows`, `mirror` | 1.5 % to 2.2 % | The line of text at the top (the stand-in for Windows' bitmap Courier) and the far band of the checker floor. |
+| Effect scenes `rendercubemap`, `scenetexture`, `depthoffield`, `blur`, `wobble` | 1.3 % to 3.2 % | The far, minified part of the striped and checker floors. |
+| Island tour, stops 1 to 7 | 2.1 % to 20.1 % (cave 20 %, exit 19 %, shallows 11 %) | Scattered single pixels in the noisy rock, sand and foliage textures (texture filtering); objects, lighting, shadows, water and fog agree. |
+
+Each has a `.macos.png` now (16 files). Results with them:
+
+- `mac`: `Bolt.Tests` 2231, `Bolt.Audio.Tests` 217, `Bolt.Blitz.Tests` 2486 passed; through the runner
+  `Bolt.SmokeTests` 627 passed and `Bolt.Blitz.SmokeTests` 1053 passed; 0 failed in all five.
+- Windows: 2240 / 217 / 2486 / 631 passed with 0 failed; `Bolt.Blitz.SmokeTests` had 1 failure of 1100 in one
+  full run and 2 in another, each time one of the three sleep-timed `DisplayTests` (`Flip_False_and_Flip_0_do_not_wait`,
+  `WaitAtEnd_…`, `RequestPause_…`), while other projects' jobs ran on the machine; the 38 `DisplayTests` pass when run
+  alone. The same load-dependent tests as described under "Windows after all of the above"; no picture fails. Build
+  with 0 warnings.
+- `fedora`: still offline. Not done there: the confirming run of the Linux files above, and Milestone 5 as a whole
+  (its pictures will need looking at and, where cosmetic, `.linux.png` files).

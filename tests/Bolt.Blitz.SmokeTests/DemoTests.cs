@@ -94,7 +94,7 @@ public sealed class DemoTests(ITestOutputHelper log)
         Assert.Equal((800, 600), (shot.Width, shot.Height));
         PictureBaseline.Check(name, shot.Pixels, shot.Width, shot.Height,
             BaselinesDir(), Path.Combine(AppContext.BaseDirectory, "BaselineFailures"),
-            Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null);
+            Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null, PictureBaseline.PlatformVariant);
     }
 
     [Fact]

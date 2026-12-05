@@ -314,7 +314,7 @@ public sealed class World3DShadowTests
         var (width, height, pixels) = host.DisplayAtEnd!.Value;
         PictureBaseline.Check($"lights-{(perPixel ? "per-pixel" : "per-vertex")}", pixels, width, height,
             Path.Combine(scenes, "Baselines"), Path.Combine(AppContext.BaseDirectory, "BaselineFailures"),
-            record: false, sourceBaselines: null);
+            record: false, sourceBaselines: null, PictureBaseline.PlatformVariant);
     }
 
     static string SourceFolder([CallerFilePath] string thisFile = "") => Path.GetDirectoryName(thisFile)!;
