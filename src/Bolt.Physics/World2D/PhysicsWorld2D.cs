@@ -1,5 +1,6 @@
 using nkast.Aether.Physics2D.Collision;
 using nkast.Aether.Physics2D.Dynamics;
+using nkast.Aether.Physics2D.Dynamics.Joints;
 using AVector2 = nkast.Aether.Physics2D.Common.Vector2;
 using Vector2 = System.Numerics.Vector2;
 
@@ -150,7 +151,8 @@ public sealed class PhysicsWorld2D : IDisposable
     }
 
     /// <summary>Removes <paramref name="body"/> from the world; what touched it wakes. Returns the joints removed
-    /// with it.</summary>
+    /// with it, each now <see cref="BodyJoint2D.IsRemoved"/> and gone from the other body's
+    /// <see cref="Body2D.Joints"/>.</summary>
     /// <exception cref="ArgumentException">The body belongs to another world or was removed.</exception>
     public IReadOnlyList<BodyJoint2D> RemoveBody(Body2D body)
     {
@@ -158,12 +160,155 @@ public sealed class PhysicsWorld2D : IDisposable
         var world = Live;
         if (body.World != this || body.IsRemoved)
             throw new ArgumentException("The body belongs to another world or was removed.", nameof(body));
-        world.Remove(body.Native);
+        var joints = body.JointList.ToArray();
+        world.Remove(body.Native);   // removes the body's Aether joints too
         _bodies.Remove(body);
         Forced.Remove(body);
         foreach (var record in body.Contacts) record.Other.Untouched(body);   // records are symmetric
+        foreach (var joint in joints) Forget(joint);
         Forget(body);
-        return [];
+        return joints;
+    }
+
+    /// <summary>Pins <paramref name="body1"/> to <paramref name="body2"/>, or to the world when it is null, at
+    /// <paramref name="point"/> in pixels: the two turn freely about that point (see <see cref="BodyJoint2D.SetLimits"/>)
+    /// and never collide with each other.</summary>
+    /// <exception cref="ArgumentException">The two bodies are the same, or a body belongs to another world or was
+    /// removed.</exception>
+    /// <exception cref="InvalidOperationException">Both bodies are static (the world counts as static).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A component of <paramref name="point"/> is not finite.</exception>
+    public BodyJoint2D CreatePin(Body2D body1, Body2D? body2, Vector2 point)
+    {
+        var world = Live;
+        CheckJoined(body1, body2);
+        var anchor = Units2D.CheckedUnits(point, _ppu, nameof(point));
+        return Join(world, BodyJointKind.Pin, body1, body2, (a, b) => new RevoluteJoint(a, b, anchor, true));
+    }
+
+    /// <summary>Welds <paramref name="body1"/> to <paramref name="body2"/>, or to the world when it is null: the two keep
+    /// the distance and the angle to each other they have now, and never collide with each other.</summary>
+    /// <exception cref="ArgumentException">The two bodies are the same, or a body belongs to another world or was
+    /// removed.</exception>
+    /// <exception cref="InvalidOperationException">Both bodies are static (the world counts as static).</exception>
+    public BodyJoint2D CreateWeld(Body2D body1, Body2D? body2)
+    {
+        var world = Live;
+        CheckJoined(body1, body2);
+        return Join(world, BodyJointKind.Weld, body1, body2, (a, b) =>
+            new WeldJoint(a, b, b.Position, b.Position, true) { FrequencyHz = 0 });
+    }
+
+    /// <summary>A spring between the centres of mass of <paramref name="body1"/> and <paramref name="body2"/>, of rest
+    /// <paramref name="length"/> pixels, oscillating <paramref name="frequency"/> times a second with
+    /// <paramref name="damping"/> (0 none, 1 just enough not to overshoot); a frequency of 0 makes it a rigid rod. The
+    /// two never collide with each other. A spring to a fixed point is made to a static body.</summary>
+    /// <exception cref="ArgumentException">The two bodies are the same, or a body belongs to another world or was
+    /// removed.</exception>
+    /// <exception cref="InvalidOperationException">Both bodies are static.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The length is not finite or is zero or less, or the frequency or
+    /// the damping is not finite or is negative.</exception>
+    public BodyJoint2D CreateSpring(Body2D body1, Body2D body2, float length, float frequency, float damping)
+    {
+        var world = Live;
+        ArgumentNullException.ThrowIfNull(body2);
+        CheckJoined(body1, body2);
+        var rest = Size(length, nameof(length));
+        if (!float.IsFinite(frequency) || frequency < 0)
+            throw new ArgumentOutOfRangeException(nameof(frequency), "frequency must be finite and 0 or more.");
+        if (!float.IsFinite(damping) || damping < 0)
+            throw new ArgumentOutOfRangeException(nameof(damping), "damping must be finite and 0 or more.");
+        return Join(world, BodyJointKind.Spring, body1, body2, (a, b) =>
+            new DistanceJoint(a, b, a.WorldCenter, b.WorldCenter, true)
+            {
+                Length = rest,
+                Frequency = frequency,
+                DampingRatio = damping,
+            });
+    }
+
+    /// <summary>Removes <paramref name="joint"/> and wakes its bodies; a removed joint: nothing.</summary>
+    /// <exception cref="ArgumentException">The joint belongs to another world.</exception>
+    public void RemoveJoint(BodyJoint2D joint)
+    {
+        ArgumentNullException.ThrowIfNull(joint);
+        if (joint.World != this) throw new ArgumentException("The joint belongs to another world.", nameof(joint));
+        if (joint.IsRemoved) return;
+        Live.Remove(joint.Native);
+        Forget(joint);
+        joint.Body1.Wake();
+        joint.Body2?.Wake();
+    }
+
+    /// <summary>Refuses a joint of <paramref name="body1"/> and <paramref name="body2"/> (null: the world) as
+    /// <see cref="CreatePin"/> does.</summary>
+    void CheckJoined(Body2D body1, Body2D? body2)
+    {
+        ArgumentNullException.ThrowIfNull(body1);
+        CheckLive(body1, nameof(body1));
+        if (body2 is not null) CheckLive(body2, nameof(body2));
+        if (body1 == body2) throw new ArgumentException("a joint needs two different bodies");
+        if (body1.IsStatic && (body2 is null || body2.IsStatic))
+            throw new InvalidOperationException("a joint needs a body with mass above 0");
+    }
+
+    void CheckLive(Body2D body, string name)
+    {
+        if (body.World != this || body.IsRemoved)
+            throw new ArgumentException("The body belongs to another world or was removed.", name);
+    }
+
+    /// <summary>Makes the Aether joint with <paramref name="make"/> (body A = <paramref name="body2"/> or the hidden
+    /// static body, body B = <paramref name="body1"/>), adds it to the world and to both bodies' joints. A static put
+    /// somewhere since the last update is placed where it reads while the joint is made, so the joint's anchors and
+    /// reference angle are computed from that pose, then put back as it was (the next update sweeps it as
+    /// before).</summary>
+    BodyJoint2D Join(World world, BodyJointKind kind, Body2D body1, Body2D? body2, Func<Body, Body, Joint> make)
+    {
+        var a = body2?.Native ?? Hidden;
+        var b = body1.Native;
+        Joint native;
+        _placed.Clear();
+        try
+        {
+            PlaceAtTarget(body2);
+            PlaceAtTarget(body1);
+            native = make(a, b);
+        }
+        finally
+        {
+            foreach (var (placed, position, rotation) in _placed)
+            {
+                var p = position;
+                placed.SetTransformIgnoreContacts(ref p, rotation);
+            }
+            _placed.Clear();
+        }
+        native.CollideConnected = false;
+        world.Add(native);
+        var joint = new BodyJoint2D(this, kind, body1, body2, native);
+        body1.JointList.Add(joint);
+        body2?.JointList.Add(joint);
+        return joint;
+    }
+
+    /// <summary>Puts a static with a pending <see cref="Body2D.Target"/> at it, making and breaking no contact, and
+    /// notes in <see cref="_placed"/> where it was.</summary>
+    void PlaceAtTarget(Body2D? body)
+    {
+        if (body?.Target is not { } target) return;
+        var native = body.Native;
+        _placed.Add((native, native.Position, native.Rotation));
+        var position = target.Position;
+        native.SetTransformIgnoreContacts(ref position, target.Rotation);
+    }
+
+    /// <summary>Marks a joint removed and drops it from its bodies' joints (Aether's joint is already gone or is
+    /// removed by the caller).</summary>
+    static void Forget(BodyJoint2D joint)
+    {
+        joint.IsRemoved = true;
+        joint.Body1.JointList.Remove(joint);
+        joint.Body2?.JointList.Remove(joint);
     }
 
     /// <summary>
@@ -419,11 +564,12 @@ public sealed class PhysicsWorld2D : IDisposable
         return body;
     }
 
-    /// <summary>Marks a body removed and drops its move, its forces, its contact records and its Aether body's link to
-    /// it.</summary>
+    /// <summary>Marks a body removed, and its joints, and drops its move, its forces, its contact records and its
+    /// Aether body's link to it.</summary>
     static void Forget(Body2D body)
     {
         body.IsRemoved = true;
+        while (body.JointList.Count > 0) Forget(body.JointList[^1]);
         body.ClearForces();
         body.ClearContacts();
         body.Native.Tag = null;

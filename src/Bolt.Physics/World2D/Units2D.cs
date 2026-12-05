@@ -40,6 +40,21 @@ static class Units2D
         return d - 360 * MathF.Floor((d + 180) / 360);
     }
 
+    /// <summary>Radians to degrees, the same sign and not wrapped: how far something has turned.</summary>
+    internal static float ToDegreesTurned(float radians) => radians * (180 / MathF.PI);
+
+    /// <summary>A pin's limits in degrees as the radians given to Aether: each end narrowed by Aether's angular slop
+    /// (<c>Settings.AngularSlop</c>, read only), or by half the range when that is smaller, so equal limits still lock
+    /// the pin at that angle. Aether's limit takes hold only once it is crossed and pushes back only to one slop past
+    /// it, so a bar driven into a limit would rest one slop past the asked angle; narrowed, it rests on the asked angle
+    /// (a bar that reaches a limit slowly may stop up to one slop short of it).</summary>
+    internal static (float Lower, float Upper) PinLimits(float minDegrees, float maxDegrees)
+    {
+        var (min, max) = (ToRadians(minDegrees), ToRadians(maxDegrees));
+        var slop = MathF.Min(nkast.Aether.Physics2D.Settings.AngularSlop, (max - min) / 2);
+        return (min + slop, max - slop);
+    }
+
     /// <summary>Whether both components are finite.</summary>
     internal static bool IsFinite(Vector2 v) => float.IsFinite(v.X) && float.IsFinite(v.Y);
 

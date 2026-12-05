@@ -28,6 +28,7 @@ public sealed class Body2D
         IsStatic = mass == 0;
         native.Tag = this;
         Contacts = _contacts.AsReadOnly();
+        Joints = JointList.AsReadOnly();
     }
 
     /// <summary>The world the body was made in.</summary>
@@ -200,6 +201,12 @@ public sealed class Body2D
     /// awake counts, so a pair asleep at rest reports nothing, and an update that takes no step leaves the records as
     /// they were. Empty for a removed body; no record names a removed body.</summary>
     public IReadOnlyList<Contact2D> Contacts { get; }
+
+    /// <summary>The joints the body is in and not removed, in the order made. Empty for a removed body.</summary>
+    public IReadOnlyList<BodyJoint2D> Joints { get; }
+
+    /// <summary>The list behind <see cref="Joints"/>, kept by <see cref="PhysicsWorld2D"/>.</summary>
+    internal List<BodyJoint2D> JointList { get; } = [];
 
     /// <summary>Records that the body touched <paramref name="other"/> at <paramref name="point"/> (pixels) in a step:
     /// a new record, or the point of the one already naming <paramref name="other"/> replaced.</summary>
