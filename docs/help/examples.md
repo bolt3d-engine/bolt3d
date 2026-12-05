@@ -1,6 +1,6 @@
 # Examples and demos
 
-Open one from the examples pane to read and run it. Esc quits each of them.
+Open one from the examples pane to read and run it. Esc quits each of them, except the first tutorial, which ends when you press any key.
 
 ## Tutorials
 

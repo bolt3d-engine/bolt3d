@@ -15,20 +15,21 @@ RotateEntity light,50,60,0
 LightShadows light,1
 AmbientLight 60,60,60
 
-floor = CreatePlane()
-PositionEntity floor,0,-1.5,0
+ground = CreatePlane()
+PositionEntity ground,0,-2.5,0
 floorTexture = LoadTexture("../media/checker.png")
 If floorTexture = 0 Then RuntimeError "The texture was not found: run this program from its own folder"
 ScaleTexture floorTexture,8,8
-EntityTexture floor,floorTexture
+EntityTexture ground,floorTexture
 
 cube = CreateCube()
+; a second copy of the texture: the first copy is scaled for the floor
 cubeTexture = LoadTexture("../media/checker.png")
 EntityTexture cube,cubeTexture
 
 ball = CreateSphere(16)
 EntityColor ball,230,200,40
-PositionEntity ball,2.5,-0.5,1
+PositionEntity ball,-2.5,-1.5,1
 
 While Not KeyHit(1)
 	TurnEntity cube,0.4,0.7,0

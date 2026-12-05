@@ -29,29 +29,30 @@ A light shines the way it faces. Pitch 50 makes it shine steeply downwards, and 
 ## Step 3: a floor
 
 ```bb
-floor = CreatePlane()
-PositionEntity floor,0,-1.5,0
+ground = CreatePlane()
+PositionEntity ground,0,-2.5,0
 floorTexture = LoadTexture("../media/checker.png")
 If floorTexture = 0 Then RuntimeError "The texture was not found: run this program from its own folder"
 ScaleTexture floorTexture,8,8
-EntityTexture floor,floorTexture
+EntityTexture ground,floorTexture
 ```
 
-`CreatePlane` makes a flat floor that goes on for ever. `PositionEntity` lowers it to y -1.5. `ScaleTexture` changes how big the squares of the texture look on the floor. The two numbers stretch the texture across and along it, and 8,8 gives a fine check, as in the larger sample shadows.bb. Try other numbers to see.
+`CreatePlane` makes a flat floor that goes on for ever. `PositionEntity` lowers it to y -2.5, far enough below the cube that the cube never touches it as it turns. `ScaleTexture` changes how big the squares of the texture look on the floor. The two numbers stretch the texture across and along it, and 8,8 gives a fine check, as in the larger sample shadows.bb. Try other numbers to see.
 
 ## Step 4: two things to cast shadows
 
 ```bb
 cube = CreateCube()
+; a second copy of the texture: the first copy is scaled for the floor
 cubeTexture = LoadTexture("../media/checker.png")
 EntityTexture cube,cubeTexture
 
 ball = CreateSphere(16)
 EntityColor ball,230,200,40
-PositionEntity ball,2.5,-0.5,1
+PositionEntity ball,-2.5,-1.5,1
 ```
 
-The cube floats above the floor, so its shadow is a little away from it. The ball is a sphere with 16 segments, painted yellow with `EntityColor` and set down on the floor on the right.
+The cube floats well above the floor, so its shadow is a little away from it. It loads the texture a second time, because the first copy has been scaled for the floor. The ball is a sphere with 16 segments and a radius of 1, painted yellow with `EntityColor`. It is set down on the floor on the left: its middle is at y -1.5, one radius above the floor at y -2.5.
 
 ## Step 5: the loop
 
@@ -88,20 +89,21 @@ RotateEntity light,50,60,0
 LightShadows light,1
 AmbientLight 60,60,60
 
-floor = CreatePlane()
-PositionEntity floor,0,-1.5,0
+ground = CreatePlane()
+PositionEntity ground,0,-2.5,0
 floorTexture = LoadTexture("../media/checker.png")
 If floorTexture = 0 Then RuntimeError "The texture was not found: run this program from its own folder"
 ScaleTexture floorTexture,8,8
-EntityTexture floor,floorTexture
+EntityTexture ground,floorTexture
 
 cube = CreateCube()
+; a second copy of the texture: the first copy is scaled for the floor
 cubeTexture = LoadTexture("../media/checker.png")
 EntityTexture cube,cubeTexture
 
 ball = CreateSphere(16)
 EntityColor ball,230,200,40
-PositionEntity ball,2.5,-0.5,1
+PositionEntity ball,-2.5,-1.5,1
 
 While Not KeyHit(1)
 	TurnEntity cube,0.4,0.7,0

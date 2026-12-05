@@ -203,8 +203,8 @@ public class HelpContentTests
             {
                 Assert.True(int.Parse(m.Groups[1].Value) <= 800 && int.Parse(m.Groups[2].Value) <= 600, $"{args[0]}: {m.Value.Trim()}");
             }
-            // The tutorials' last block is the whole program, which is meant to open an 800x600 window (3D in the last two).
-            if (!((string)args[0]).StartsWith("tutorials/", StringComparison.Ordinal))
+            // The tutorials' last block is the whole program, which is meant to open an 800x600 window (3D in the last two, the only pages allowed Graphics3D).
+            if ((string)args[0] is not ("tutorials/05-first-3d" or "tutorials/06-shadows"))
                 Assert.DoesNotContain("Graphics3D", text, StringComparison.OrdinalIgnoreCase);
         }
     }
