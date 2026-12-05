@@ -59,7 +59,7 @@ Run with `BOLT_NO_WINDOW_TESTS=1` and `AVALONIA_TELEMETRY_OPTOUT=1` on Windows, 
 
 `Bolt.Blitz.Tests` is unchanged from before this branch (2486 passed, 18 skipped).
 
-Smoke tests: (to be filled in by the controller)
+Smoke tests: the six tutorial programs were run once each in a short window through `DemoTests` (`Bolt.Blitz.SmokeTests`, filter `DemoTests` and `Tutorial`): six passed, and their pictures were looked at. The rest of `Bolt.Blitz.SmokeTests` and all of `Bolt.SmokeTests` were not run on this branch, to keep windows on the desktop few: the engine (`src/Bolt`) is unchanged, and the one change under `src/Bolt.Blitz` (the loader overload) is covered by `Bolt.Blitz.Tests` (2486 passed, 18 skipped, as before the branch). The two IDE run tests (`RunIntegrationTests`) last ran in the task that wrote them (both passed); later runs skipped them with `BOLT_NO_WINDOW_TESTS=1`.
 
 The two run tests of `Bolt.Ide.Tests` (a program that prints and ends, and Stop on a program that loops) were skipped
 in this run, so they were last run by the task that wrote them, not in this final check.
@@ -70,9 +70,7 @@ in this run, so they were last run by the task that wrote them, not in this fina
   the hint and the tips, the margin marks, the look of the help pane and the Markdown drawing, the examples tree, and
   how the window behaves when resized are all untested by eye. The headless tests read controls back; they cannot show
   how anything looks.
-- **The tutorials were compiled but not seen running** (unless the controller has added a run to this report). Camera
-  positions, light directions, the place of the shadows in tutorial 6, and the picture of every tutorial were
-  reasoned from the commands, not observed.
+- **The tutorials were each run once, for a few frames,** in the smoke test above, and one picture of each was looked at (the rover and the orb in tutorial 4; the cube, the ball and their shadows on the floor in tutorial 6). Nobody has played them: moving with the keys and the mouse, the collision in tutorial 4 and the turning in tutorials 5 and 6 were not watched.
 - **Linux and macOS were not run.** The IDE has no Windows-only calls by design, but nothing was tried there.
 - **Tests that do not run on Windows:** the wrong-case main file test, and the POSIX path tests of the help and output
   parsing code. They are in the project and run only off Windows.
