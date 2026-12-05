@@ -1,0 +1,470 @@
+namespace Bolt.Ide.Tests.Ui;
+
+using Avalonia.Headless.XUnit;
+using Bolt.Ide.Core;
+
+/// <summary>A scripted stand-in for a program: raises its lines on a pool thread, then ends as told (or when stopped).</summary>
+sealed class FakeRun : IRun
+{
+    public List<(string Text, bool IsError)> Script { get; init; } = [];
+    public RunEnd End { get; init; } = RunEnd.Ended;
+
+    /// <summary>When set, the run stays running until this is completed or <see cref="Stop"/> is called.</summary>
+    public TaskCompletionSource? Hold { get; init; }
+    public string File { get; init; } = "";
+    public RunSettings Settings { get; init; } = new(false, false);
+    public volatile bool StopCalled;
+    public volatile bool Started;
+    public bool Disposed;
+
+    public event Action<string, bool>? Line;
+    public bool IsRunning => Started && !ended;
+    volatile bool ended;
+
+    public Task<RunEnd> Start()
+    {
+        Started = true;
+        return Task.Run(async () =>
+        {
+            foreach (var (text, isError) in Script)
+                Line?.Invoke(text, isError);
+            if (Hold is not null)
+                await Hold.Task;
+            ended = true;
+            return StopCalled ? RunEnd.Stopped : End;
+        });
+    }
+
+    public void Stop()
+    {
+        StopCalled = true;
+        Hold?.TrySetResult();
+    }
+
+    public void Dispose() => Disposed = true;
+}
+
+sealed class FakeLauncher : IProgramLauncher
+{
+    public Func<string, FakeRun>? Make { get; set; }
+    public List<FakeRun> Runs { get; } = [];
+
+    public IRun Create(string file, RunSettings settings)
+    {
+        var template = Make?.Invoke(file) ?? new FakeRun();
+        var run = new FakeRun { Script = template.Script, End = template.End, Hold = template.Hold, File = file, Settings = settings };
+        Runs.Add(run);
+        return run;
+    }
+}
+
+public class RunTests
+{
+    static (MainWindow Window, FakeLauncher Launcher) Open(TestIde ide, Func<string, FakeRun>? make = null, string? examplesFolder = null)
+    {
+        var launcher = new FakeLauncher { Make = make };
+        var window = ide.Show(ide.NewServices(Settings.Load(ide.SettingsPath), launcher: launcher, examplesFolder: examplesFolder));
+        return (window, launcher);
+    }
+
+    [AvaloniaFact]
+    public async Task RunSavesModifiedTabFirst()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var (window, launcher) = Open(ide);
+        var tab = (await window.Documents.Open(path))!;
+        tab.Editor.Document.Insert(0, "; changed\r\n");
+        Assert.True(tab.IsModified);
+
+        var end = await window.Runner.RunActive();
+
+        Assert.Equal(RunEnd.Ended, end);
+        Assert.Equal("; changed\r\nPrint 1\r\n", ide.ReadFile("prog.bb"));
+        Assert.False(tab.IsModified);
+        Assert.Equal(path, Assert.Single(launcher.Runs).File);
+    }
+
+    [AvaloniaFact]
+    public async Task FailedSave_RunsNothing()
+    {
+        using var ide = new TestIde();
+        var (window, launcher) = Open(ide);
+        var path = ide.WriteFile("locked.bb", "x");
+        var saved = (await window.Documents.Open(path))!;
+        saved.Editor.Document.Insert(0, "y");
+        File.SetAttributes(path, FileAttributes.ReadOnly);
+        try
+        {
+            var end = await window.Runner.RunActive();
+            Assert.Null(end);
+            Assert.Empty(launcher.Runs);
+            Assert.Single(ide.Dialogs.Messages);
+        }
+        finally
+        {
+            File.SetAttributes(path, FileAttributes.Normal);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task UntitledTab_RunsFromScratchFolder_AndStaysUntitled()
+    {
+        using var ide = new TestIde();
+        var (window, launcher) = Open(ide);
+        var tab = window.Documents.Active!;
+        tab.Editor.Document.Text = "Print \"é\"\r\n";
+
+        var end = await window.Runner.RunActive();
+
+        Assert.Equal(RunEnd.Ended, end);
+        var run = Assert.Single(launcher.Runs);
+        Assert.Equal(Path.Combine(window.Runner.ScratchFolder, "untitled-1.bb"), run.File);
+        Assert.Equal("Print \"é\"\r\n", System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(run.File)));
+        Assert.Null(tab.Path);
+        Assert.Equal("untitled-1.bb", tab.Title);
+        Assert.Empty(ide.Dialogs.SaveSuggestions);
+        Assert.Equal(Path.Combine(Path.GetTempPath(), "Bolt", "ide-scratch"), window.Runner.ScratchFolder);
+    }
+
+    [AvaloniaFact]
+    public async Task BuiltInExample_RunsFromItsOwnPath()
+    {
+        using var ide = new TestIde();
+        var path = Path.GetFullPath(ide.WriteFile("examples/hello.bb", "Print 1\r\n"));
+        var (window, launcher) = Open(ide);
+        await window.Documents.Open(path, builtInExample: true);
+
+        await window.Runner.RunActive();
+
+        Assert.Equal(path, Assert.Single(launcher.Runs).File);
+    }
+
+    [AvaloniaFact]
+    public async Task RunText_WritesTheScratchFile_AndRunsIt()
+    {
+        using var ide = new TestIde();
+        var (window, launcher) = Open(ide);
+
+        var end = await window.Runner.RunText("Print \"hi\"\nPrint 2");
+
+        Assert.Equal(RunEnd.Ended, end);
+        var run = Assert.Single(launcher.Runs);
+        Assert.Equal(window.Runner.ScratchFolder, Path.GetDirectoryName(run.File));
+        Assert.Equal("Print \"hi\"\nPrint 2", System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(run.File)).Replace("\r\n", "\n").TrimEnd('\n'));
+    }
+
+    [AvaloniaFact]
+    public async Task WhileRunning_RunDisabled_StopEnabled()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var hold = new TaskCompletionSource();
+        var (window, launcher) = Open(ide, _ => new FakeRun { Hold = hold });
+        await window.Documents.Open(path);
+        TestIde.Pump();
+        Assert.True(window.RunButton.IsEnabled);
+        Assert.False(window.StopButton.IsEnabled);
+
+        var running = window.Runner.RunActive();
+
+        Assert.True(window.Runner.IsRunning);
+        Assert.False(window.RunButton.IsEnabled);
+        Assert.False(window.RunMenuItem.IsEnabled);
+        Assert.True(window.StopButton.IsEnabled);
+        Assert.True(window.StopMenuItem.IsEnabled);
+        Assert.Equal("Running prog.bb…", window.StatusMessage.Text);
+        Assert.Null(await window.Runner.RunActive());   // one program at a time
+        Assert.Single(launcher.Runs);
+
+        window.Runner.Stop();
+        Assert.Equal(RunEnd.Stopped, await running);
+
+        Assert.False(window.Runner.IsRunning);
+        Assert.True(window.RunButton.IsEnabled);
+        Assert.False(window.StopButton.IsEnabled);
+        Assert.Equal("Stopped.", window.OutputPane.Lines[^1].Text);
+        Assert.True(launcher.Runs[0].Disposed);
+    }
+
+    [AvaloniaFact]
+    public async Task F5_And_ShiftF5_RunAndStop()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var hold = new TaskCompletionSource();
+        var (window, launcher) = Open(ide, _ => new FakeRun { Hold = hold });
+        await window.Documents.Open(path);
+        TestIde.FocusEditor(window);
+
+        TestIde.Press(window, Avalonia.Input.Key.F5);
+        Assert.True(window.Runner.IsRunning);
+        TestIde.Press(window, Avalonia.Input.Key.F5, Avalonia.Input.RawInputModifiers.Shift);
+        Assert.True(launcher.Runs[0].StopCalled);
+        for (var i = 0; i < 200 && window.Runner.IsRunning; i++)
+        {
+            await Task.Delay(10);
+            TestIde.Pump();
+        }
+        Assert.False(window.Runner.IsRunning);
+    }
+
+    [AvaloniaFact]
+    public async Task OutputShowsLines_ErrorsMarked_EndLineLast()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var (window, _) = Open(ide, _ => new FakeRun { Script = [("one", false), ("two", true), ("three", false)] });
+        await window.Documents.Open(path);
+
+        await window.Runner.RunActive();
+
+        Assert.Equal<(string, bool)[]>([("one", false), ("two", true), ("three", false), ("Program ended.", false)], window.OutputPane.Lines.ToArray());
+    }
+
+    [AvaloniaTheory]
+    [InlineData(RunEnd.Ended, "Program ended.")]
+    [InlineData(RunEnd.CompileError, "Compile error.")]
+    [InlineData(RunEnd.RuntimeError, "Runtime error.")]
+    [InlineData(RunEnd.Stopped, "Stopped.")]
+    [InlineData(RunEnd.Failed, "Could not run the program.")]
+    public async Task EndLine_SaysHowTheProgramEnded(RunEnd end, string expected)
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var (window, _) = Open(ide, _ => new FakeRun { End = end });
+        await window.Documents.Open(path);
+
+        Assert.Equal(end, await window.Runner.RunActive());
+
+        Assert.Equal(expected, window.OutputPane.Lines[^1].Text);
+    }
+
+    [AvaloniaFact]
+    public async Task PaneIsClearedAtTheStartOfEachRun()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var (window, _) = Open(ide, _ => new FakeRun { Script = [("once", false)] });
+        await window.Documents.Open(path);
+
+        await window.Runner.RunActive();
+        await window.Runner.RunActive();
+
+        Assert.Equal(["once", "Program ended."], window.OutputPane.Lines.Select(l => l.Text));
+    }
+
+    [AvaloniaFact]
+    public async Task LinesAppearWhileTheProgramRuns()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var hold = new TaskCompletionSource();
+        var (window, _) = Open(ide, _ => new FakeRun { Script = [("early", false)], Hold = hold });
+        await window.Documents.Open(path);
+
+        var running = window.Runner.RunActive();
+        for (var i = 0; i < 300 && window.OutputPane.Lines.Count == 0; i++)
+        {
+            await Task.Delay(10);
+            TestIde.Pump();
+        }
+
+        Assert.Equal("early", Assert.Single(window.OutputPane.Lines).Text);
+        window.Runner.Stop();
+        await running;
+    }
+
+    [AvaloniaFact]
+    public async Task CompileErrorLine_IsClickable_AndFirstErrorIsJumpedTo()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\nPrnt 2\r\nPrint 3\r\n");
+        var other = ide.WriteFile("other.bb", "Print 9\r\n");
+        var (window, _) = Open(ide, file => new FakeRun
+        {
+            End = RunEnd.CompileError,
+            Script = [($"{file}(2,1): Expected a statement", true), ($"{file}(3,1): Second problem", true)],
+        });
+        var tab = (await window.Documents.Open(path))!;
+        await window.Documents.Open(other);   // another tab is active, but F5 runs the active one: switch back
+        window.Documents.Active = tab;
+
+        await window.Runner.RunActive();
+        TestIde.Pump();
+
+        Assert.Same(tab, window.Documents.Active);
+        Assert.Equal(2, tab.Editor.TextArea.Caret.Line);
+        Assert.NotNull(window.OutputPane.LinkAt(0));
+        Assert.Equal(new SourceLink(path, 2, 1), window.OutputPane.LinkAt(0));
+        Assert.Null(window.OutputPane.LinkAt(2));   // the end line is plain text
+
+        // A click on a line goes there, in any tab.
+        window.Documents.Active = (await window.Documents.Open(other))!;
+        window.OutputPane.ActivateLine(1);
+        for (var i = 0; i < 100 && window.Documents.Active != tab; i++)
+        {
+            await Task.Delay(10);
+            TestIde.Pump();
+        }
+        Assert.Same(tab, window.Documents.Active);
+        Assert.Equal(3, tab.Editor.TextArea.Caret.Line);
+    }
+
+    [AvaloniaFact]
+    public async Task ErrorLineNamingNoExistingFile_IsPlainText_AndNothingIsJumpedTo()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var (window, _) = Open(ide, _ => new FakeRun
+        {
+            End = RunEnd.RuntimeError,
+            Script = [("nosuchfile.bb(4,2): Something", true)],
+        });
+        var tab = (await window.Documents.Open(path))!;
+
+        await window.Runner.RunActive();
+        TestIde.Pump();
+
+        Assert.Null(window.OutputPane.LinkAt(0));
+        Assert.Equal([tab], window.Documents.Tabs);
+        Assert.Equal(1, tab.Editor.TextArea.Caret.Line);
+    }
+
+    [AvaloniaFact]
+    public async Task ErrorInAnUntitledTab_JumpsToThatTab()
+    {
+        using var ide = new TestIde();
+        var (window, _) = Open(ide, file => new FakeRun
+        {
+            End = RunEnd.CompileError,
+            Script = [($"{file}(2,1): Expected a statement", true)],
+        });
+        var tab = window.Documents.Active!;
+        tab.Editor.Document.Text = "Print 1\r\nPrnt 2\r\n";
+
+        await window.Runner.RunActive();
+        TestIde.Pump();
+
+        Assert.Equal([tab], window.Documents.Tabs);   // no second tab for the scratch file
+        Assert.Equal(2, tab.Editor.TextArea.Caret.Line);
+    }
+
+    [AvaloniaFact]
+    public async Task FloodIsBounded()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var script = Enumerable.Range(0, 100_000).Select(i => ($"line {i}", false)).ToList();
+        var (window, _) = Open(ide, _ => new FakeRun { Script = script });
+        await window.Documents.Open(path);
+
+        await window.Runner.RunActive();
+
+        var lines = window.OutputPane.Lines;
+        Assert.True(lines.Count <= 5001, $"{lines.Count} lines");
+        Assert.Equal("… 95001 earlier lines not shown", lines[0].Text);
+        Assert.Equal("line 99999", lines[^2].Text);
+        Assert.Equal("Program ended.", lines[^1].Text);
+    }
+
+    [AvaloniaFact]
+    public async Task ClosingWindow_StopsTheProgram()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var (window, launcher) = Open(ide, _ => new FakeRun { Hold = new TaskCompletionSource() });
+        await window.Documents.Open(path);
+        var running = window.Runner.RunActive();
+        Assert.True(window.Runner.IsRunning);
+
+        window.Close();
+        for (var i = 0; i < 100 && !launcher.Runs[0].StopCalled; i++)
+        {
+            await Task.Delay(10);
+            TestIde.Pump();
+        }
+
+        Assert.True(launcher.Runs[0].StopCalled);
+        Assert.Equal(RunEnd.Stopped, await running);
+    }
+
+    [AvaloniaFact]
+    public async Task CancelledClose_LeavesTheProgramRunning()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var hold = new TaskCompletionSource();
+        var (window, launcher) = Open(ide, _ => new FakeRun { Hold = hold });
+        var tab = (await window.Documents.Open(path))!;
+        tab.Editor.Document.Insert(0, ";");
+        var running = window.Runner.RunActive();   // saves, then runs
+        for (var i = 0; i < 100 && !window.Runner.IsRunning; i++)
+            TestIde.Pump();
+        await Task.Delay(50);
+        tab.Editor.Document.Insert(0, ";");
+        ide.Dialogs.SaveChangesAnswers.Enqueue(SaveChoice.Cancel);
+
+        window.Close();
+        for (var i = 0; i < 20; i++)
+        {
+            await Task.Delay(10);
+            TestIde.Pump();
+        }
+
+        Assert.False(launcher.Runs[0].StopCalled);
+        window.Runner.Stop();
+        await running;
+    }
+
+    [AvaloniaFact]
+    public async Task ToolbarState_ReachesTheLauncher()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var (window, launcher) = Open(ide);
+        await window.Documents.Open(path);
+
+        await window.Runner.RunActive();
+        Assert.Equal(new RunSettings(false, false), launcher.Runs[0].Settings);
+
+        window.ReleaseToggle.IsChecked = true;
+        window.SoundToggle.IsChecked = false;
+        await window.Runner.RunActive();
+        Assert.Equal(new RunSettings(true, true), launcher.Runs[1].Settings);
+    }
+
+    [AvaloniaFact]
+    public async Task RunningShowsTheOutputPane()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var (window, _) = Open(ide);
+        await window.Documents.Open(path);
+        window.ShowPane(Pane.Output, false);
+
+        await window.Runner.RunActive();
+
+        Assert.True(window.OutputHost.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task GoTo_InTheExamplesFolder_OpensTheFileReadOnly()
+    {
+        using var ide = new TestIde();
+        var inside = Path.GetFullPath(ide.WriteFile("app/examples/sub/demo.bb", "Print 1\r\nPrint 2\r\n"));
+        var outside = Path.GetFullPath(ide.WriteFile("app/examples-not/demo.bb", "Print 1\r\n"));
+        var (window, _) = Open(ide, examplesFolder: Path.Combine(ide.Folder, "app", "examples"));
+
+        await window.GoToAsync(inside, 2, 1);
+        var example = window.Documents.Active!;
+        Assert.Equal(inside, example.Path);
+        Assert.True(example.IsBuiltInExample);
+        Assert.True(example.IsReadOnly);
+        Assert.Equal(2, example.Editor.TextArea.Caret.Line);
+
+        await window.GoToAsync(outside, 1, 1);
+        Assert.False(window.Documents.Active!.IsBuiltInExample);
+        Assert.False(window.Documents.Active!.IsReadOnly);
+    }
+}

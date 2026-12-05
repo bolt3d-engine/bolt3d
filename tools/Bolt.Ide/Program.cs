@@ -16,7 +16,19 @@ public static class Program
 
     /// <summary>References no Avalonia type, so running a program loads no Avalonia assembly.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static int RunProgram(string[] args) => BoltCli.Run(args, Console.In, Console.Out, Console.Error);
+    static int RunProgram(string[] args)
+    {
+        // The IDE reads the output as UTF-8, whatever the console's code page is.
+        try
+        {
+            Console.OutputEncoding = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        }
+        catch (IOException)
+        {
+            // No console to set it on; the streams below are redirected pipes then, written as the runtime decides.
+        }
+        return BoltCli.Run(args, Console.In, Console.Out, Console.Error);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int StartIde(string[] args) => BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);

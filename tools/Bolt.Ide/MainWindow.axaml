@@ -56,8 +56,8 @@
         <MenuItem Header="_Smaller Text" InputGesture="Ctrl+-" Click="OnSmallerText" />
       </MenuItem>
       <MenuItem Header="_Run">
-        <MenuItem x:Name="RunMenuItem" Header="_Run" InputGesture="F5" IsEnabled="False" />
-        <MenuItem x:Name="StopMenuItem" Header="_Stop" InputGesture="Shift+F5" IsEnabled="False" />
+        <MenuItem x:Name="RunMenuItem" Header="_Run" InputGesture="F5" IsEnabled="False" Click="OnRun" />
+        <MenuItem x:Name="StopMenuItem" Header="_Stop" InputGesture="Shift+F5" IsEnabled="False" Click="OnStop" />
         <Separator />
         <MenuItem x:Name="ReleaseMenuItem" Header="R_elease Mode" ToggleType="CheckBox" Click="OnToggleRelease" />
         <MenuItem x:Name="SoundMenuItem" Header="S_ound" ToggleType="CheckBox" Click="OnToggleSound" />
@@ -75,8 +75,8 @@
       <Button Content="Open" ToolTip.Tip="Open (Ctrl+O)" Click="OnOpen" />
       <Button Content="Save" ToolTip.Tip="Save (Ctrl+S)" Click="OnSave" />
       <Separator Width="12" />
-      <Button x:Name="RunButton" Content="▶ Run" ToolTip.Tip="Run (F5)" IsEnabled="False" />
-      <Button x:Name="StopButton" Content="■ Stop" ToolTip.Tip="Stop (Shift+F5)" IsEnabled="False" />
+      <Button x:Name="RunButton" Content="▶ Run" ToolTip.Tip="Run (F5)" IsEnabled="False" Click="OnRun" />
+      <Button x:Name="StopButton" Content="■ Stop" ToolTip.Tip="Stop (Shift+F5)" IsEnabled="False" Click="OnStop" />
       <Separator Width="12" />
       <ToggleButton x:Name="ReleaseToggle" Content="Release" ToolTip.Tip="Run without debug checks" />
       <ToggleButton x:Name="SoundToggle" Content="Sound" ToolTip.Tip="Play the program's sound" />

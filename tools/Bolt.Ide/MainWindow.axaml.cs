@@ -61,6 +61,11 @@ public partial class MainWindow : Avalonia.Controls.Window
         ExamplesHost.Child = ExamplesPane;
         HelpPane = new HelpPane(this);
         HelpHost.Child = HelpPane;
+        OutputPane = new OutputPane(this);
+        OutputHost.Child = OutputPane;
+        Runner = new RunController(this, services.Launcher ?? new ProgramLauncher(services.ExecutablePath, services.ExecutablePrefixArgs));
+        Runner.StateChanged += UpdateRunState;
+        HelpPane.RunRequested += code => _ = Runner.RunText(code);
 
         Documents.New();
     }
@@ -73,8 +78,14 @@ public partial class MainWindow : Avalonia.Controls.Window
 
     public ExamplesPane ExamplesPane { get; }
 
-    /// <summary>The help pane: pages, search, follow-the-cursor. Task 9 subscribes to its <c>RunRequested</c>.</summary>
+    /// <summary>The help pane: pages, search, follow-the-cursor. Its Run buttons run through <see cref="Runner"/>.</summary>
     public HelpPane HelpPane { get; }
+
+    /// <summary>What programs print.</summary>
+    public OutputPane OutputPane { get; }
+
+    /// <summary>Runs the active tab's program (F5) or a help page's code, one at a time.</summary>
+    public RunController Runner { get; }
 
     /// <summary>The message in the middle of the status line.</summary>
     public void SetStatus(string text) => StatusMessage.Text = text;
@@ -130,8 +141,17 @@ public partial class MainWindow : Avalonia.Controls.Window
     /// text) and the focus in the editor.</summary>
     public void GoTo(string file, int line, int column) => _ = GoToAsync(file, line, column);
 
-    async Task GoToAsync(string file, int line, int column)
+    /// <summary>A file inside the built-in examples folder opens read-only, as a built-in example.</summary>
+    internal async Task GoToAsync(string file, int line, int column)
     {
+        // A program run from an untitled tab ran from a copy in the scratch folder: its errors belong to the tab.
+        if (string.Equals(Path.GetDirectoryName(file), Runner.ScratchFolder, StringComparison.OrdinalIgnoreCase)
+            && Documents.Tabs.FirstOrDefault(t => t.Path is null && string.Equals(t.Title, Path.GetFileName(file), StringComparison.OrdinalIgnoreCase)) is { } untitled)
+        {
+            Documents.Active = untitled;
+            PlaceCaret(untitled, line, column);
+            return;
+        }
         // A tab never saved has no path of its own; the program's files name it by the place its outline gives it.
         var unsaved = Documents.Tabs.FirstOrDefault(t => t.Path is null && string.Equals(ProgramModel.FileOf(t), file, StringComparison.OrdinalIgnoreCase));
         if (unsaved is not null)
@@ -139,8 +159,16 @@ public partial class MainWindow : Avalonia.Controls.Window
             Documents.Active = unsaved;
             PlaceCaret(unsaved, line, column);
         }
-        else if (await Documents.Open(file) is { } tab)
+        else if (await Documents.Open(file, IsBuiltInExample(file)) is { } tab)
             PlaceCaret(tab, line, column);
+    }
+
+    bool IsBuiltInExample(string file)
+    {
+        if (Services.ExamplesFolder is not { } folder)
+            return false;
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
+        return Path.GetFullPath(file).StartsWith(root, StringComparison.OrdinalIgnoreCase);
     }
 
     void PlaceCaret(DocumentTab tab, int line, int column)
@@ -184,6 +212,7 @@ public partial class MainWindow : Avalonia.Controls.Window
     protected override void OnClosed(EventArgs e)
     {
         ProgramModel.Stop();
+        Runner.Shutdown();
         base.OnClosed(e);
     }
 
@@ -195,6 +224,7 @@ public partial class MainWindow : Avalonia.Controls.Window
             if (!await Documents.CloseAll())
                 return;
             SaveSettings();
+            Runner.Shutdown();
             closeConfirmed = true;
             Dispatcher.UIThread.Post(Close);
         }
@@ -265,6 +295,7 @@ public partial class MainWindow : Avalonia.Controls.Window
                 OnCurrentCallChanged(active);
             }
         }
+        UpdateRunState();
         Title = active is null ? "Bolt IDE" : $"{active.Header} - Bolt IDE";
         if (active is not null)
             ShowCaret(active);
@@ -324,6 +355,15 @@ public partial class MainWindow : Avalonia.Controls.Window
         {
             e.Handled = true;
             ShowHelpForCaret();
+            return;
+        }
+        if (e.Key == Key.F5 && !ctrl && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
+        {
+            e.Handled = true;
+            if (shift)
+                Runner.Stop();
+            else
+                _ = Runner.RunActive();
             return;
         }
         if (!ctrl)
@@ -550,6 +590,17 @@ public partial class MainWindow : Avalonia.Controls.Window
     void OnFind(object? sender, RoutedEventArgs e) => OpenSearch(replace: false);
     void OnReplace(object? sender, RoutedEventArgs e) => OpenSearch(replace: true);
     void OnGoToLine(object? sender, RoutedEventArgs e) => ShowGoToLine();
+    void OnRun(object? sender, RoutedEventArgs e) => _ = Runner.RunActive();
+    void OnStop(object? sender, RoutedEventArgs e) => Runner.Stop();
+
+    /// <summary>Run is offered when there is a tab and nothing runs; Stop while the IDE's own program runs.</summary>
+    void UpdateRunState()
+    {
+        var canRun = Documents.Active is not null && !Runner.IsRunning;
+        RunButton.IsEnabled = RunMenuItem.IsEnabled = canRun;
+        StopButton.IsEnabled = StopMenuItem.IsEnabled = Runner.IsRunning;
+    }
+
     void OnLargerText(object? sender, RoutedEventArgs e) => Documents.FontSize++;
     void OnSmallerText(object? sender, RoutedEventArgs e) => Documents.FontSize--;
 

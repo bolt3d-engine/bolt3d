@@ -17,6 +17,13 @@ public sealed class IdeServices
     public required string ExecutablePath { get; init; }
     public required IReadOnlyList<string> ExecutablePrefixArgs { get; init; }
 
+    /// <summary>How programs are started; null: <see cref="ProgramLauncher"/> over the executable above. Tests put a
+    /// scripted one here.</summary>
+    public IProgramLauncher? Launcher { get; init; }
+
+    /// <summary>The folder of the built-in examples: a file inside it opens read-only. Null: there is none.</summary>
+    public string? ExamplesFolder { get; init; }
+
     /// <summary>The user's settings; help, examples and their list from the copies beside the application
     /// (<c>help/</c>, <c>examples/</c>, <c>help/examples.md</c>); the real dialogs.</summary>
     public static IdeServices CreateDefault()
@@ -38,6 +45,7 @@ public sealed class IdeServices
             Examples = ExamplesList.Load(Path.Combine(helpFolder, "examples.md"), examplesFolder),
             Dialogs = new WindowDialogs(),
             ExecutablePath = processPath,
+            ExamplesFolder = examplesFolder,
             ExecutablePrefixArgs = startedByDotnet ? [Path.Combine(baseFolder, "Bolt.Ide.dll")] : [],
         };
     }

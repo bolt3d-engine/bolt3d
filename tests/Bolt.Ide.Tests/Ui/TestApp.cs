@@ -76,7 +76,8 @@ public sealed class TestIde : IDisposable
     public string SettingsPath => Path.Combine(Folder, "ide.json");
 
     /// <summary>Services over this folder's settings file, no help or examples content, and <see cref="Dialogs"/>.</summary>
-    public IdeServices NewServices(Settings settings, IReadOnlyList<ExampleEntry>? examples = null) => new()
+    public IdeServices NewServices(Settings settings, IReadOnlyList<ExampleEntry>? examples = null,
+        IProgramLauncher? launcher = null, string? examplesFolder = null) => new()
     {
         Settings = settings,
         SettingsPath = SettingsPath,
@@ -86,6 +87,8 @@ public sealed class TestIde : IDisposable
         Dialogs = Dialogs,
         ExecutablePath = "Bolt.Ide",
         ExecutablePrefixArgs = [],
+        Launcher = launcher,
+        ExamplesFolder = examplesFolder,
     };
 
     /// <summary>Writes <paramref name="text"/> as Latin-1 to a file in the folder; returns its full path.</summary>
