@@ -73,4 +73,24 @@ public class ProgramRunnerTests
         runner.Stop();
         Assert.False(runner.IsRunning);
     }
+
+    [Fact]
+    public async Task StopTwice_AfterExit_AndAfterDispose_NeverThrows()
+    {
+        var runner = new ProgramRunner("dotnet", ["--version"], Here);
+        Assert.Equal(RunEnd.Ended, await runner.Start().WaitAsync(TimeSpan.FromSeconds(60)));
+        runner.Stop();
+        runner.Stop();
+        runner.Dispose();
+        runner.Stop();
+        runner.Dispose();
+    }
+
+    [Fact]
+    public void StartTwice_IsRefused()
+    {
+        using var runner = new ProgramRunner(Path.Combine(Here, "bolt-no-such-program-xyz.exe"), [], Here);
+        _ = runner.Start();
+        Assert.Throws<InvalidOperationException>(() => { _ = runner.Start(); });
+    }
 }

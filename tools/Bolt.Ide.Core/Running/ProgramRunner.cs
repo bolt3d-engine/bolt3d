@@ -49,7 +49,7 @@ public sealed class ProgramRunner : IRun
     readonly string workingDirectory;
     readonly object gate = new();
     Process? process;
-    bool stopRequested, started;
+    bool stopRequested, started, disposed;
     volatile bool running;
 
     public ProgramRunner(string executable, IReadOnlyList<string> arguments, string workingDirectory)
@@ -92,7 +92,7 @@ public sealed class ProgramRunner : IRun
         foreach (var argument in arguments)
             info.ArgumentList.Add(argument);
 
-        Process child;
+        Process? child = null;
         try
         {
             child = new Process { StartInfo = info };
@@ -100,6 +100,7 @@ public sealed class ProgramRunner : IRun
         }
         catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
         {
+            child?.Dispose();
             Line?.Invoke(e.Message, true);
             return Task.FromResult(RunEnd.Failed);
         }
@@ -152,9 +153,9 @@ public sealed class ProgramRunner : IRun
             while (reader.ReadLine() is { } line)
                 Line?.Invoke(line, isError);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or ObjectDisposedException)
         {
-            // The pipe was closed under us.
+            // The pipe was closed (or the process disposed) under us.
         }
     }
 
@@ -164,7 +165,7 @@ public sealed class ProgramRunner : IRun
         lock (gate)
         {
             held = process;
-            if (held is null)
+            if (held is null || disposed)
                 return;
             stopRequested = true;
         }
@@ -173,15 +174,28 @@ public sealed class ProgramRunner : IRun
             if (!held.HasExited)
                 held.Kill(entireProcessTree: true);
         }
+        catch (AggregateException)
+        {
+            // Not all of the tree could be ended: end at least the process this runner started.
+            try
+            {
+                held.Kill();
+            }
+            catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException)
+            {
+            }
+        }
         catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException)
         {
-            // Ended between the check and the kill.
+            // Documented for Process.Kill and HasExited: ended already, being terminated, or not a local process.
         }
     }
 
     public void Dispose()
     {
         Stop();
+        lock (gate)
+            disposed = true;
         // Once it has ended and its output is read; until then Finish is still using the process object.
         if (!running)
             lock (gate)

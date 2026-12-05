@@ -1,6 +1,9 @@
 namespace Bolt.Ide.Tests.Ui;
 
+using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using Bolt.Ide.Core;
 
 /// <summary>A scripted stand-in for a program: raises its lines on a pool thread, then ends as told (or when stopped).</summary>
@@ -41,6 +44,9 @@ sealed class FakeRun : IRun
         Hold?.TrySetResult();
     }
 
+    /// <summary>A line raised by hand, as a reader thread would, whenever the test says.</summary>
+    public void Emit(string text, bool isError = false) => Line?.Invoke(text, isError);
+
     public void Dispose() => Disposed = true;
 }
 
@@ -51,7 +57,7 @@ sealed class FakeLauncher : IProgramLauncher
 
     public IRun Create(string file, RunSettings settings)
     {
-        var template = Make?.Invoke(file) ?? new FakeRun();
+        var template = Make?.Invoke(file) ?? new FakeRun();   // a Make that throws is a launcher that fails
         var run = new FakeRun { Script = template.Script, End = template.End, Hold = template.Hold, File = file, Settings = settings };
         Runs.Add(run);
         return run;
@@ -466,5 +472,181 @@ public class RunTests
         await window.GoToAsync(outside, 1, 1);
         Assert.False(window.Documents.Active!.IsBuiltInExample);
         Assert.False(window.Documents.Active!.IsReadOnly);
+    }
+
+    static async Task Until(Func<bool> condition, int attempts = 300)
+    {
+        for (var i = 0; i < attempts && !condition(); i++)
+        {
+            await Task.Delay(10);
+            TestIde.Pump();
+        }
+    }
+
+    static async Task<(MainWindow Window, FakeLauncher Launcher, DocumentTab Tab, TaskCompletionSource<bool> Save)> WithPendingSave(TestIde ide)
+    {
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var (window, launcher) = Open(ide);
+        var tab = (await window.Documents.Open(path))!;
+        tab.Editor.Document.Insert(0, "; changed\r\n");
+        var save = new TaskCompletionSource<bool>();
+        window.Runner.SaveTab = _ => save.Task;
+        return (window, launcher, tab, save);
+    }
+
+    [AvaloniaFact]
+    public async Task WindowClosedWhileSaving_StartsNothing()
+    {
+        using var ide = new TestIde();
+        var (window, launcher, _, save) = await WithPendingSave(ide);
+        var running = window.Runner.RunActive();
+        Assert.True(window.Runner.IsRunning);
+
+        ide.Dialogs.SaveChangesAnswers.Enqueue(SaveChoice.Discard);
+        window.Close();
+        await Until(() => !window.IsVisible);
+        Assert.False(window.IsVisible);
+        save.SetResult(true);
+
+        Assert.Null(await running);
+        Assert.Empty(launcher.Runs);
+        Assert.False(window.Runner.IsRunning);
+    }
+
+    [AvaloniaFact]
+    public async Task StopWhileSaving_CancelsTheRun()
+    {
+        using var ide = new TestIde();
+        var (window, launcher, _, save) = await WithPendingSave(ide);
+        var running = window.Runner.RunActive();
+
+        window.Runner.Stop();
+        save.SetResult(true);
+
+        Assert.Null(await running);
+        Assert.Empty(launcher.Runs);
+        Assert.False(window.Runner.IsRunning);
+        Assert.True(window.RunButton.IsEnabled);
+
+        // The next run is not affected by the Stop that cancelled this one.
+        window.Runner.SaveTab = null;
+        Assert.Equal(RunEnd.Ended, await window.Runner.RunActive());
+        Assert.Single(launcher.Runs);
+    }
+
+    [AvaloniaFact]
+    public async Task RunEndingAfterTheWindowClosed_TouchesNothing()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var hold = new TaskCompletionSource();
+        var (window, launcher) = Open(ide, _ => new FakeRun { Hold = hold });
+        await window.Documents.Open(path);
+        var running = window.Runner.RunActive();
+
+        window.Close();
+        await Until(() => launcher.Runs[0].StopCalled);
+        Assert.True(launcher.Runs[0].StopCalled);
+        Assert.Equal(RunEnd.Stopped, await running);
+
+        Assert.Empty(window.OutputPane.Lines);   // no "Stopped." line after the close
+        Assert.False(window.Runner.IsRunning);
+    }
+
+    [AvaloniaFact]
+    public async Task LauncherThatThrows_EndsAsFailed_AndRunIsOfferedAgain()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var (window, _) = Open(ide, _ => throw new InvalidOperationException("cannot launch"));
+        await window.Documents.Open(path);
+
+        Assert.Equal(RunEnd.Failed, await window.Runner.RunActive());
+
+        Assert.Equal(["cannot launch", "Could not run the program."], window.OutputPane.Lines.Select(l => l.Text));
+        Assert.False(window.Runner.IsRunning);
+        Assert.True(window.RunButton.IsEnabled);
+    }
+
+    [AvaloniaFact]
+    public async Task LateLineOfAnEarlierRun_DoesNotReachTheNextRun()
+    {
+        using var ide = new TestIde();
+        var path = ide.WriteFile("prog.bb", "Print 1\r\n");
+        var hold = new TaskCompletionSource();
+        var calls = 0;
+        var (window, launcher) = Open(ide, _ => new FakeRun { Hold = ++calls == 2 ? hold : null });
+        await window.Documents.Open(path);
+        await window.Runner.RunActive();
+
+        var second = window.Runner.RunActive();
+        launcher.Runs[0].Emit("late");
+        await Task.Delay(120);   // longer than a batch interval
+        TestIde.Pump();
+        window.Runner.Stop();
+        await second;
+
+        Assert.Equal(["Stopped."], window.OutputPane.Lines.Select(l => l.Text));
+    }
+
+    [AvaloniaFact]
+    public void Output_AppendsToTheSameList_AndEqualLinesStayApart()
+    {
+        using var ide = new TestIde();
+        var (window, _) = Open(ide);
+        var pane = window.OutputPane;
+        pane.Clear();
+        pane.Append("same", false);
+        var before = pane.List.ItemsSource;
+
+        pane.Append("same", false);
+        pane.Append("other", true);
+
+        Assert.Same(before, pane.List.ItemsSource);
+        Assert.Equal(3, pane.List.ItemCount);
+        Assert.Equal(["same", "same", "other"], pane.Lines.Select(l => l.Text));
+    }
+
+    [AvaloniaFact]
+    public async Task Output_StopsFollowingWhenScrolledUp_AndResumesAtTheEnd()
+    {
+        using var ide = new TestIde();
+        var (window, _) = Open(ide);
+        var pane = window.OutputPane;
+        pane.Clear();
+        pane.AppendRange(Enumerable.Range(0, 300).Select(i => ($"line {i}", false)));
+        await Until(() => pane.List.FindDescendantOfType<ScrollViewer>()?.Extent.Height > 0);
+        var view = pane.List.FindDescendantOfType<ScrollViewer>()!;
+        await Until(() => view.Offset.Y > 0);
+        Assert.True(view.Offset.Y > 0, "the pane did not scroll to the end");
+        Assert.True(pane.FollowsEnd);
+
+        view.Offset = new Vector(0, 0);
+        await Until(() => !pane.FollowsEnd, 30);
+        TestIde.Pump();
+        Assert.False(pane.FollowsEnd);
+        pane.AppendRange(Enumerable.Range(0, 50).Select(i => ($"more {i}", false)));
+        TestIde.Pump();
+        Assert.False(pane.FollowsEnd);
+        Assert.Equal(0, view.Offset.Y);
+
+        view.Offset = new Vector(0, view.Extent.Height);
+        TestIde.Pump();
+        Assert.True(pane.FollowsEnd);
+    }
+
+    [AvaloniaFact]
+    public async Task ErrorLines_UseTheThemePalette()
+    {
+        using var ide = new TestIde();
+        var (window, _) = Open(ide);
+        var pane = window.OutputPane;
+        pane.Clear();
+        pane.Append("plain", false);
+        pane.Append("bad", true);
+        await Until(() => pane.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "bad"));
+
+        var bad = pane.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "bad");
+        Assert.Equal(Palette.For(pane.ActualThemeVariant).Error, bad.Foreground);
     }
 }

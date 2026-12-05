@@ -13,9 +13,8 @@ public sealed class RunController
 
     readonly MainWindow window;
     readonly IProgramLauncher launcher;
-    readonly ConcurrentQueue<(string Text, bool IsError)> queue = new();
     IRun? current;
-    bool busy, closed;
+    bool busy, closed, cancelPending;
 
     public RunController(MainWindow window, IProgramLauncher launcher)
     {
@@ -27,6 +26,10 @@ public sealed class RunController
     public bool IsRunning => busy;
 
     public event Action? StateChanged;
+
+    /// <summary>How a modified tab is saved before it runs. A seam for tests: a save that is still pending when the
+    /// window closes or Stop is pressed.</summary>
+    internal Func<DocumentTab, Task<bool>>? SaveTab { get; set; }
 
     public string ScratchFolder => Path.Combine(Path.GetTempPath(), "Bolt", "ide-scratch");
 
@@ -45,18 +48,18 @@ public sealed class RunController
                 file = tab.Path!;
             else if (tab.Path is null)
                 file = WriteScratch(tab.Title, tab.Text);
-            else if (!tab.IsModified || await window.Documents.Save(tab))
+            else if (!tab.IsModified || await (SaveTab ?? window.Documents.Save)(tab))
                 file = tab.Path;
             else
             {
-                SetBusy(false);
+                Release();
                 return null;
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
             await window.Services.Dialogs.Message(e.Message);
-            SetBusy(false);
+            Release();
             return null;
         }
         return await Execute(file);
@@ -76,14 +79,19 @@ public sealed class RunController
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
             await window.Services.Dialogs.Message(e.Message);
-            SetBusy(false);
+            Release();
             return null;
         }
         return await Execute(file);
     }
 
     /// <summary>Ends the running program, if there is one.</summary>
-    public void Stop() => current?.Stop();
+    public void Stop()
+    {
+        if (current is null && busy)
+            cancelPending = true;   // still saving or writing the file: the program must not start
+        current?.Stop();
+    }
 
     /// <summary>The window is closing: ends the program, and the run no longer touches the window when it ends.</summary>
     internal void Shutdown()
@@ -102,22 +110,26 @@ public sealed class RunController
 
     async Task<RunEnd?> Execute(string file)
     {
-        var pane = window.OutputPane;
-        var name = Path.GetFileName(file);
-        if (!window.Services.Settings.ShowOutput)
-            window.ShowPane(Pane.Output, true);
-        pane.Clear();
-        pane.WorkingDirectory = Path.GetDirectoryName(file) ?? "";
-        while (queue.TryDequeue(out _)) { }
-        var status = $"Running {name}…";
-        window.SetStatus(status);
+        if (closed || cancelPending)
+        {
+            Release();
+            return null;
+        }
 
+        var pane = window.OutputPane;
+        var queue = new ConcurrentQueue<(string Text, bool IsError)>();   // this run's lines only
+        var status = $"Running {Path.GetFileName(file)}…";
         var timer = new DispatcherTimer { Interval = BatchInterval };
-        timer.Tick += (_, _) => Drain();
+        timer.Tick += (_, _) => Drain(queue);
         IRun? run = null;
         RunEnd end;
         try
         {
+            if (!window.Services.Settings.ShowOutput)
+                window.ShowPane(Pane.Output, true);
+            pane.Clear();
+            pane.WorkingDirectory = Path.GetDirectoryName(file) ?? "";
+            window.SetStatus(status);
             run = launcher.Create(file, new RunSettings(window.Services.Settings.Release, window.Services.Settings.Mute));
             current = run;
             run.Line += (text, isError) => queue.Enqueue((text, isError));
@@ -136,27 +148,43 @@ public sealed class RunController
             run?.Dispose();
         }
 
-        Drain();
-        pane.Append(EndLine(end), false);
-        busy = false;
-        if (!closed)
+        if (closed)
         {
+            busy = false;   // the window is gone: nothing more is shown
+            return end;
+        }
+        try
+        {
+            Drain(queue);
+            pane.Append(EndLine(end), false);
             if (window.StatusMessage.Text == status)
                 window.SetStatus("");
             JumpToFirstError(pane);
         }
-        StateChanged?.Invoke();
+        finally
+        {
+            Release();
+        }
         return end;
     }
 
     /// <summary>Moves what the reader threads queued into the pane, in one batch.</summary>
-    void Drain()
+    void Drain(ConcurrentQueue<(string Text, bool IsError)> queue)
     {
         List<(string Text, bool IsError)>? batch = null;
         while (queue.TryDequeue(out var line))
             (batch ??= []).Add(line);
         if (batch is not null)
             window.OutputPane.AppendRange(batch);
+    }
+
+    /// <summary>A run did not start or has ended: Run is offered again.</summary>
+    void Release()
+    {
+        busy = false;
+        cancelPending = false;
+        if (!closed)
+            StateChanged?.Invoke();
     }
 
     static void JumpToFirstError(OutputPane pane)
@@ -184,6 +212,7 @@ public sealed class RunController
     void SetBusy(bool value)
     {
         busy = value;
+        cancelPending = false;
         StateChanged?.Invoke();
     }
 }
