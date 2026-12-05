@@ -153,6 +153,59 @@ public class TerrainBodyTests
     }
 
     [Fact]
+    public void A_terrain_hull_whose_rebuild_failed_follows_the_next_height_change()
+    {
+        var (world, physics) = Scene(G);
+        var terrain = Hills(world, 8);
+        terrain.SetScale(2, 4, 2);
+        terrain.SetPosition(-8, 0, -8);
+        var body = physics.SetBody(terrain, 0, BodyShape.Hull);
+        var built = physics.ShapesBuilt;
+
+        // flat: a hull with no volume, which cannot be built
+        for (var z = 0; z <= 8; z++)
+            for (var x = 0; x <= 8; x++)
+                terrain.SetHeight(x, z, 0.5f);
+        world.Update();
+        Assert.Equal(1, body.FailedRebuilds);
+        Assert.True(body.Out, "the body stayed in with a hull that cannot be built");
+
+        for (var i = 0; i < 10; i++) world.Update();
+        Assert.Equal(1, body.FailedRebuilds);
+        Assert.Equal(built, physics.ShapesBuilt);
+        Assert.True(body.Out);
+
+        // the corners (one grid point, wrapping) lowered: a plateau at 4 x 0.498039 with sloped corners
+        terrain.SetHeight(0, 0, 0);
+        world.Update();
+        Assert.False(body.Out, "the hull did not return after the heights changed");
+        Assert.Equal(built + 1, physics.ShapesBuilt);
+        Assert.InRange(body.HullPointCount, 4, ShapeBuilder.MaxHullPoints);
+        AssertRestsOnPlateau(Ball(world, physics, 6, 0, 3));
+    }
+
+    [Theory]
+    [InlineData(BodyShape.Sphere)]
+    [InlineData(BodyShape.Box)]
+    [InlineData(BodyShape.Capsule)]
+    public void A_convex_body_of_a_terrain_is_not_rebuilt_by_SetHeight(BodyShape shape)
+    {
+        var (world, physics) = Scene();
+        var terrain = Hills(world, 8);
+        terrain.SetRadius(1, 2);   // taller than wide: a capsule, not a sphere
+        var body = physics.SetBody(terrain, 0, shape);
+        Assert.Equal(shape, body.Shape);
+        var (built, index) = (physics.ShapesBuilt, body.ShapeIndex);
+
+        terrain.SetHeight(2, 3, 0.9f);
+        for (var i = 0; i < 5; i++) world.Update();
+
+        Assert.Equal(built, physics.ShapesBuilt);
+        // ShapesBuilt counts only meshes and hulls: a rebuilt convex shape shows as a new shape index
+        Assert.Equal(index, body.ShapeIndex);
+    }
+
+    [Fact]
     public void Rebuilding_a_terrain_does_not_grow_memory()
     {
         var (world, physics) = Scene();
@@ -232,8 +285,8 @@ public class TerrainBodyTests
         Assert.Equal(BodyShape.Sphere, physics.SetBody(world.CreateTerrain(1024), 0, BodyShape.Sphere).Shape);
     }
 
-    /// <summary>Three balls rolling on a 64 x 64 terrain of hills for five seconds.</summary>
-    static Model[] Rolling()
+    /// <summary>Three balls rolling on a 64 x 64 terrain of hills for five seconds; the terrain and the balls.</summary>
+    static (Terrain Terrain, Model[] Balls) Rolling()
     {
         var (world, physics) = Scene(G);
         var terrain = Hills(world, 64);
@@ -249,14 +302,26 @@ public class TerrainBodyTests
         for (var i = 0; i < balls.Length; i++)
             physics.SetBody(balls[i], 1).Velocity = new Vector3(2 - i, 0, i - 1);
         Run(world, 5);
-        return balls;
+        return (terrain, balls);
     }
 
     [Fact]
     public void Two_runs_on_a_terrain_give_identical_positions()
     {
-        var first = Rolling();
-        var second = Rolling();
+        var (terrain, first) = Rolling();
+        var (_, second) = Rolling();
+
+        // they met the hills: each centre is a radius (more on a slope) above the surface under it, and they are at
+        // different heights, not on one flat floor
+        foreach (var ball in first)
+        {
+            var p = ball.GetPosition(true);
+            var gap = p.Y - terrain.TerrainY(p.X, p.Y, p.Z);
+            Assert.True(MathF.Abs(p.X) < 31 && MathF.Abs(p.Z) < 31, $"a ball left the terrain at {p}");
+            Assert.True(gap is >= 0.45f and <= 0.65f, $"a ball at {p} is {gap} above the surface under it");
+        }
+        var (low, high) = (first.Min(b => b.GetY(true)), first.Max(b => b.GetY(true)));
+        Assert.True(high - low > 0.1f, $"the balls end between heights {low} and {high}");
 
         for (var i = 0; i < first.Length; i++)
         {

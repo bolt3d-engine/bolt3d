@@ -85,15 +85,16 @@ internal static class BodySync
     /// teleports a dynamic body (velocity kept, woken with what touches it) or moves a static one. A body out of the
     /// simulation is neither read from nor written to its entity. A shape that cannot be rebuilt (a mesh whose
     /// triangles have no area left at the new scale, or a hull with no volume left) takes the body out, as no size
-    /// does, and is not tried again while the entity keeps that scale. A terrain body whose heights changed since its
-    /// shape was built (<see cref="ShapeBuilder.IsStale"/>) is rebuilt as for a new scale, once however many heights
-    /// changed, even when its matrix is unchanged (a hidden one when it is shown again). True when the shape was
-    /// rebuilt.</summary>
+    /// does, and is not tried again while the entity keeps that scale and (for a terrain) those heights. A terrain body
+    /// whose heights changed since its shape was built (<see cref="ShapeBuilder.IsStale"/>) is rebuilt as for a new
+    /// scale, once however many heights changed, even when its matrix is unchanged (a hidden one when it is shown
+    /// again). True when the shape was rebuilt.</summary>
     internal static bool Prepare(Simulation simulation, BufferPool pool, EntityBody body, float seconds, float sleepThreshold)
     {
         var entity = body.Entity;
         var scale = entity.GetScale(true);
-        var failed = body.FailedScale == scale;   // already tried at this scale: not built again until it changes
+        // already tried at this scale and source version: not built again until one of them changes
+        var failed = body.FailedScale == scale && body.FailedVersion == ShapeBuilder.SourceVersionOf(body);
         var rebuild = !failed && (scale != body.Scale || ShapeBuilder.IsStale(body));
         var measured = rebuild ? ShapeBuilder.TryMeasure(entity, body.Requested, body.Mass) : null;
         var matrix = entity.WorldMatrix;
@@ -106,7 +107,7 @@ internal static class BodySync
         var resized = measured is not null;
         if (measured is { } size && !Resize(simulation, pool, body, size, scale))
         {
-            body.FailedScale = scale;
+            (body.FailedScale, body.FailedVersion) = (scale, ShapeBuilder.SourceVersionOf(body));
             body.FailedRebuilds++;
             if (!body.Out) TakeOut(simulation, body);
             return false;

@@ -181,6 +181,14 @@ internal static class ShapeBuilder
         body.Entity is Terrain { IsFreed: false } terrain && body.Shape is BodyShape.Polygons or BodyShape.Hull
                                                            && terrain.HeightChanges != body.SourceVersion;
 
+    /// <summary>The current version of what <paramref name="body"/>'s shape is made from: for a body made from a
+    /// terrain's heights (its grid or its hull), the terrain's <see cref="Terrain.HeightChanges"/>; 0 for every other
+    /// body (a mesh body does not follow mesh edits until it is rebuilt for another reason).</summary>
+    internal static int SourceVersionOf(EntityBody body) =>
+        body.Entity is Terrain { IsFreed: false } terrain && body.Shape is BodyShape.Polygons or BodyShape.Hull
+            ? terrain.HeightChanges
+            : 0;
+
     /// <summary>The grid of <paramref name="terrain"/> as a Bepu <see cref="BepuMesh"/>: every cell, two triangles each,
     /// exactly those Bolt draws and Blitz collides with, taken chunk by chunk from <see cref="Terrain.BuildChunk"/>
     /// and placed in the shape's space (see <see cref="ToShape"/>) around <paramref name="centre"/>. Each index triple

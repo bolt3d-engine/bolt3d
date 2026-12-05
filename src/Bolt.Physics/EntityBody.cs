@@ -103,6 +103,10 @@ public sealed class EntityBody
     /// and the rebuild is not tried again. Null when none failed since the last rebuild.</summary>
     internal Vector3? FailedScale { get; set; }
 
+    /// <summary>The version of the source (<see cref="ShapeBuilder.SourceVersionOf"/>) at the rebuild that failed at
+    /// <see cref="FailedScale"/>: a terrain whose heights change again is tried again at the same scale.</summary>
+    internal int FailedVersion { get; set; }
+
     /// <summary>How many times rebuilding the shape for a new scale has failed, for tests.</summary>
     internal int FailedRebuilds { get; set; }
 
