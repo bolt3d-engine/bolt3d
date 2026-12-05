@@ -114,7 +114,8 @@ internal static class BodySync
             if (!body.Out) TakeOut(simulation, body);
             return false;
         }
-        if (resized) body.FailedScale = null;
+        // back in, or rebuilt: a failure key left from before would keep a later rebuild at that scale from being tried
+        if (resized || body.Out) (body.FailedScale, body.FailedVersion) = (null, 0);
         if (body.Out) Add(simulation, body, sleepThreshold);
         else if (!body.IsStatic) Teleport(simulation, body);
         else if (resized) Place(simulation, body);

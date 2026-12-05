@@ -239,8 +239,18 @@ public sealed class PhysicsShapeJointCommandsTests(Xunit.Abstractions.ITestOutpu
     [InlineData("c=CreateCube() : EntityBody c,1 : CreateSpringJoint c,0,2,0,1", "CreateSpringJoint: frequency must be more than 0")]
     [InlineData("c=CreateCube() : EntityBody c,1 : CreateSpringJoint c,0,2,-1,1", "CreateSpringJoint: frequency must be more than 0")]
     [InlineData("c=CreateCube() : EntityBody c,1 : CreateSpringJoint c,0,2,1,-1", "CreateSpringJoint: damping must be 0 or more")]
+    [InlineData("c=CreateCube() : EntityBody c,1 : CreateSpringJoint c,0,100001,1,1", "CreateSpringJoint: length must be 100000 or less")]
+    [InlineData("c=CreateCube() : EntityBody c,1 : big#=1000000 : CreateSpringJoint c,0,big*big,0,1", "CreateSpringJoint: length must be 100000 or less")]
+    [InlineData("c=CreateCube() : EntityBody c,1 : CreateBallJoint c,0,100001,0,0", "CreateBallJoint: the point is too far from the entity")]
+    [InlineData("c=CreateCube() : d=CreateCube() : PositionEntity d,0,200000,0 : EntityBody c,1 : EntityBody d,0 : CreateBallJoint c,d,0,0,0", "CreateBallJoint: the point is too far from the entity")]
+    [InlineData("c=CreateCube() : EntityBody c,1 : CreateHingeJoint c,0,0,0,-100001,0,1,0", "CreateHingeJoint: the point is too far from the entity")]
+    [InlineData("c=CreateCube() : d=CreateCube() : PositionEntity d,200000,0,0 : EntityBody c,1 : EntityBody d,1 : CreateHingeJoint c,d,0,0,0,0,1,0", "CreateHingeJoint: the point is too far from the entity")]
     // the command's own checks come before the bodies'
     [InlineData("c=CreateCube() : CreateSpringJoint c,0,2,0,1", "CreateSpringJoint: frequency must be more than 0")]
+    [InlineData("c=CreateCube() : CreateSpringJoint c,0,100001,1,1", "CreateSpringJoint: length must be 100000 or less")]
+    // and the bodies' before the point's distance
+    [InlineData("c=CreateCube() : CreateBallJoint c,0,100001,0,0", "CreateBallJoint: this entity has no body; call EntityBody first")]
+    [InlineData("c=CreateCube() : EntityBody c,0 : CreateHingeJoint c,0,0,0,-100001,0,1,0", "CreateHingeJoint: two static bodies (mass 0) cannot be joined; the world (0) counts as static")]
     // JointLimits, in its order
     [InlineData("c=CreateCube() : EntityBody c,1 : j=CreateBallJoint(c,0,0,0,0) : x#=0 : JointLimits j,x/x,10", "JointLimits: every number must be finite")]
     [InlineData("c=CreateCube() : EntityBody c,1 : j=CreateBallJoint(c,0,0,0,0) : JointLimits j,0,10", "JointLimits: only a hinge joint has limits")]

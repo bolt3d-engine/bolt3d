@@ -317,8 +317,9 @@ internal static class ShapeBuilder
     /// <paramref name="boxCentre"/>; <paramref name="version"/> is passed on as <see cref="Built.Version"/>. Bepu
     /// centres the hull on its centre of mass, which becomes the body's centre (in entity space, where it stays when
     /// the entity is rescaled).</summary>
-    /// <exception cref="BodyRefusedException"><see cref="BodyRefusal.FlatHull"/>: fewer than 4 points, or no
-    /// volume.</exception>
+    /// <exception cref="BodyRefusedException"><see cref="BodyRefusal.FlatHull"/>: fewer than 4 points, no volume, any
+    /// exception of Bepu's hull building, or a hull built with fewer than 4 faces or a face of fewer than 3 corners (a
+    /// thin sliver).</exception>
     static Built Hull(Shapes shapes, BufferPool pool, Entity entity, List<Vector3> points, Vector3 boxCentre, float mass, int version)
     {
         var reduced = ReduceHullPoints(CollectionsMarshal.AsSpan(points));
@@ -345,10 +346,15 @@ internal static class ShapeBuilder
             {
                 built = new ConvexHull(CollectionsMarshal.AsSpan(placed), scratch, out centreOfMass);
             }
-            catch (ArgumentException)   // "is it degenerate?": flat, in a line, or a single point
+            catch (Exception)
             {
+                // "is it degenerate?" (an ArgumentException): flat, in a line, or a single point; and anything else
+                // Bepu throws on points it cannot hull (an IndexOutOfRangeException for coordinates near 3e38)
                 throw new BodyRefusedException(BodyRefusal.FlatHull);
             }
+            // Bepu may return, without throwing, a hull of a thin sliver whose face has only 2 corners; computing its
+            // inertia then reads outside its points (an AccessViolation that cannot be caught)
+            if (!Solid(built)) throw new BodyRefusedException(BodyRefusal.FlatHull);
             hull = built;
             hull.Points = CopyOf(built.Points, pool);
             hull.BoundingPlanes = CopyOf(built.BoundingPlanes, pool);
@@ -369,6 +375,20 @@ internal static class ShapeBuilder
         }
         var inertia = mass > 0 ? hull.ComputeInertia(mass) : default;
         return new Built(shapes.Add(hull), inertia, centre, version, placed.Count);
+    }
+
+    /// <summary>Whether <paramref name="hull"/> as Bepu built it has at least 4 faces and every face at least 3
+    /// corners; one that has not has no volume Bepu can measure.</summary>
+    static bool Solid(in ConvexHull hull)
+    {
+        var faces = hull.FaceToVertexIndicesStart.Length;
+        if (faces < 4) return false;
+        for (var i = 0; i < faces; i++)
+        {
+            var end = i + 1 < faces ? hull.FaceToVertexIndicesStart[i + 1] : hull.FaceVertexIndices.Length;
+            if (end - hull.FaceToVertexIndicesStart[i] < 3) return false;
+        }
+        return true;
     }
 
     /// <summary>A copy of <paramref name="source"/> in a buffer of the same length taken from

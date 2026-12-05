@@ -24,8 +24,8 @@ public static class JointCommands
         internal readonly HashSet<int> Handles = [];
     }
 
-    /// <summary>CreateBallJoint: joins two bodies (entity2 0: the world) at a world point; they turn freely about
-    /// it.</summary>
+    /// <summary>CreateBallJoint: joins two bodies (entity2 0: the world) at a world point, at most 100000 from the
+    /// centre of each body; they turn freely about it.</summary>
     [BlitzCommand] public static int CreateBallJoint(BlitzRuntime runtime, int entity1, int entity2, float x, float y, float z)
     {
         var (world, e1, e2) = Entities(runtime, entity1, entity2);
@@ -33,8 +33,9 @@ public static class JointCommands
         return Add(runtime, JointBridge.Ball(world, e1, e2, nameof(CreateBallJoint), new Vector3(x, y, z)));
     }
 
-    /// <summary>CreateHingeJoint: joins two bodies (entity2 0: the world) at a world point, turning only about the world
-    /// axis ax, ay, az; its angle is right-handed about the axis as given.</summary>
+    /// <summary>CreateHingeJoint: joins two bodies (entity2 0: the world) at a world point, at most 100000 from the
+    /// centre of each body, turning only about the world axis ax, ay, az; its angle is right-handed about the axis as
+    /// given.</summary>
     [BlitzCommand] public static int CreateHingeJoint(BlitzRuntime runtime, int entity1, int entity2, float x, float y, float z,
         float ax, float ay, float az)
     {
@@ -55,8 +56,9 @@ public static class JointCommands
         return Add(runtime, JointBridge.Fixed(world, e1, e2, nameof(CreateFixedJoint)));
     }
 
-    /// <summary>CreateSpringJoint: holds the centres of two bodies (entity2 0: the world's 0,0,0) length apart on a
-    /// spring of frequency swings per second (above 120 treated as 120) and damping (1: no overshoot).</summary>
+    /// <summary>CreateSpringJoint: holds the centres of two bodies (entity2 0: the world's 0,0,0) length apart (at most
+    /// 100000) on a spring of frequency swings per second (below 0.001 treated as 0.001, above 120 as 120) and damping
+    /// (1: no overshoot).</summary>
     [BlitzCommand] public static int CreateSpringJoint(BlitzRuntime runtime, int entity1, int entity2, float length, float frequency,
         float damping)
     {
@@ -64,6 +66,8 @@ public static class JointCommands
         PhysicsCommands.Finite(nameof(CreateSpringJoint), length, frequency, damping);
         if (length < 0)
             throw new BlitzRuntimeException("CreateSpringJoint: length must be 0 or more");
+        if (length > 100000)
+            throw new BlitzRuntimeException("CreateSpringJoint: length must be 100000 or less");
         if (frequency <= 0)
             throw new BlitzRuntimeException("CreateSpringJoint: frequency must be more than 0");
         if (damping < 0)
@@ -132,16 +136,18 @@ internal sealed class JointHandle
 /// <summary>The only code of the joint commands that names a type of Bolt.Physics, as <see cref="PhysicsBridge"/> is for
 /// the other physics commands: its methods are not inlined, and compiled the first time a joint command reaches the
 /// physics. Arguments arrive checked; what is left needs the physics, in order: the same entity twice, entity1 without a
-/// body, entity2 without a body, both static (mass 0; the world counts as static).</summary>
+/// body, entity2 without a body, both static (mass 0; the world counts as static), and for a ball joint or hinge a
+/// point farther than 100000 from the centre of either body.</summary>
 internal static class JointBridge
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static object Ball(World world, Entity entity1, Entity? entity2, string command, Vector3 point) =>
-        Physics(world, entity1, entity2, command).CreateBallJoint(entity1, entity2, point);
+        Reaching(Physics(world, entity1, entity2, command), entity1, entity2, command, point).CreateBallJoint(entity1, entity2, point);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static object Hinge(World world, Entity entity1, Entity? entity2, string command, Vector3 point, Vector3 axis) =>
-        Physics(world, entity1, entity2, command).CreateHingeJoint(entity1, entity2, point, axis);
+        Reaching(Physics(world, entity1, entity2, command), entity1, entity2, command, point)
+            .CreateHingeJoint(entity1, entity2, point, axis);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static object Fixed(World world, Entity entity1, Entity? entity2, string command) =>
@@ -176,6 +182,17 @@ internal static class JointBridge
         var joint = (Bolt.Physics.Joint)handle;
         if (!joint.Removed)
             Bolt.Physics.PhysicsWorld.Find(world)?.FreeJoint(joint);
+    }
+
+    /// <summary><paramref name="physics"/>, after checking that <paramref name="point"/> is no farther than 100000 from
+    /// the centre of either entity's body (for the world, entity1's only).</summary>
+    static Bolt.Physics.PhysicsWorld Reaching(Bolt.Physics.PhysicsWorld physics, Entity entity1, Entity? entity2, string command,
+        Vector3 point)
+    {
+        var body2 = entity2 is null ? null : physics.BodyOf(entity2);
+        if (Bolt.Physics.PhysicsWorld.OutOfReach(physics.BodyOf(entity1)!, body2, point))
+            throw new BlitzRuntimeException($"{command}: the point is too far from the entity");
+        return physics;
     }
 
     /// <summary>The physics of the world, after the checks that need it (see the class).</summary>

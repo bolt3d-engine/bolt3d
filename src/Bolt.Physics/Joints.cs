@@ -118,12 +118,14 @@ public sealed class Joint
     /// of no size) at the first connection.</summary>
     internal bool Resolved { get; set; }
 
-    /// <summary>Ball and hinge: the point in <see cref="Entity1"/>'s own space.</summary>
+    /// <summary>Ball and hinge: the point in <see cref="Entity1"/>'s own space. Fixed: <see cref="Entity1"/>'s origin
+    /// (0,0,0).</summary>
     internal Vector3 Anchor1 { get; set; }
 
     /// <summary>Ball and hinge: the point in <see cref="Entity2"/>'s own space (the world point for the world). Fixed:
-    /// the centre of <see cref="Entity1"/>'s body in <see cref="Entity2"/>'s own space (in the world for the
-    /// world).</summary>
+    /// <see cref="Entity1"/>'s origin in <see cref="Entity2"/>'s own space when joined (in the world for the world).
+    /// With <see cref="Turn"/> it is the relative pose of the two entities, which does not depend on either body's
+    /// centre: a body whose centre changes (another shape, a rebuild) is welded where its entity was.</summary>
     internal Vector3 Anchor2 { get; set; }
 
     /// <summary>Fixed: the rotation of <see cref="Entity1"/> relative to <see cref="Entity2"/> (to the world for the
@@ -166,9 +168,18 @@ internal sealed class JointSet(PhysicsWorld owner)
     /// guidance); a spring joint is handed to the solver at most at this frequency. Stiffer than that, a ball joint
     /// to the world carrying a part welded on at 10 times its mass diverged to NaN within 90 steps (240 Hz at 1
     /// substep), and at 100 times it diverged even at 16 or 32 velocity iterations. At 4 substeps and 120 Hz the same
-    /// chain holds within 0.019 and 0.64 degrees, a 4-unit bar spun at 360 degrees per second keeps its point within
+    /// chain holds within 0.018 and 0.64 degrees, a 4-unit bar spun at 360 degrees per second keeps its point within
     /// 0.0002; 8 substeps and 240 Hz hold tighter at a further cost (measured, Task 4).</summary>
     internal const float Stiffness = 30 * Substeps;
+
+    /// <summary>The least frequency a spring joint is handed to the solver at: a spring asked for less is given this.
+    /// At 1e-20 and below a body became NaN at the first step (1e-15 was still finite).</summary>
+    internal const float MinSpringFrequency = 0.001f;
+
+    /// <summary>The farthest a ball joint's or hinge's point may be from the centre of either body it joins, and the
+    /// longest a spring joint may be: a ball joint 300000 from a unit cube went NaN within 120 updates (100000 held),
+    /// and a spring of length 1e30 flung its body to 1e32.</summary>
+    internal const float MaxReach = 100000;
 
     readonly List<Joint> _joints = [];
     BodyHandle? _worldBody;
@@ -340,12 +351,14 @@ internal sealed class JointSet(PhysicsWorld owner)
             // centre to centre; the world body stands at the origin
             Wake(simulation, joint);
             joint.Handle = simulation.Solver.Add(a, body1.Body, new DistanceServo(Vector3.Zero, Vector3.Zero,
-                joint.Length, new SpringSettings(MathF.Min(joint.Frequency, Stiffness), joint.Damping),
+                joint.Length, new SpringSettings(Math.Clamp(joint.Frequency, MinSpringFrequency, Stiffness), joint.Damping),
                 ServoSettings.Default));
         }
         else
         {
-            var offset = Offset(body2, joint.Anchor2);
+            // body 1's centre in body 2's local space (the world's for the world), from the entities' stored relative
+            // pose and both bodies' current centres
+            var offset = Offset(body2, joint.Anchor2) - Vector3.Transform(Offset(body1, joint.Anchor1), joint.Turn);
             if (!Finite(offset)) return;
             Wake(simulation, joint);
             joint.Handle = simulation.Solver.Add(a, body1.Body,
@@ -355,9 +368,9 @@ internal sealed class JointSet(PhysicsWorld owner)
     }
 
     /// <summary>Stores the joint's points from the entities' transforms now: a ball joint's or hinge's point in each
-    /// entity's space, a hinge's axis in each body's rotation frame and its twist bases, a fixed joint's first centre in
-    /// the second entity's space and their relative rotation (a spring stores nothing). Left unresolved while a
-    /// transform cannot be inverted or gives a value that is not finite.</summary>
+    /// entity's space, a hinge's axis in each body's rotation frame and its twist bases, a fixed joint's first
+    /// entity's origin in the second entity's space and their relative rotation (a spring stores nothing). Left
+    /// unresolved while a transform cannot be inverted or gives a value that is not finite.</summary>
     static void Resolve(Joint joint)
     {
         if (joint.Kind == JointKind.Spring)
@@ -365,7 +378,7 @@ internal sealed class JointSet(PhysicsWorld owner)
             joint.Resolved = true;
             return;
         }
-        var (m1, q1, w1) = Frame(joint.Body1);
+        var (m1, q1, _) = Frame(joint.Body1);
         var (m2, q2, _) = Frame(joint.Body2);
         if (!Matrix4x4.Invert(m1, out var inverse1) || !Matrix4x4.Invert(m2, out var inverse2)) return;
         if (joint.Kind is JointKind.Ball or JointKind.Hinge)
@@ -380,7 +393,8 @@ internal sealed class JointSet(PhysicsWorld owner)
         }
         else
         {
-            (joint.Anchor2, joint.Turn) = (Vector3.Transform(w1, inverse2), Quaternion.Conjugate(q2) * q1);
+            (joint.Anchor1, joint.Anchor2) = (Vector3.Zero, Vector3.Transform(m1.Translation, inverse2));
+            joint.Turn = Quaternion.Conjugate(q2) * q1;
             joint.Resolved = Finite(joint.Anchor2) && Finite(joint.Turn);
         }
     }

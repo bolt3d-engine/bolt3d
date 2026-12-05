@@ -248,12 +248,16 @@ public sealed class PhysicsWorld : IDisposable
     /// <exception cref="ArgumentException">An entity belongs to another world.</exception>
     /// <exception cref="InvalidOperationException">An entity has no body, the two entities are the same, or both bodies
     /// are static (the world is static).</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A component of <paramref name="point"/> is not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A component of <paramref name="point"/> is not finite, or the
+    /// point is farther than 100000 from the centre of either body (for the world, of <paramref name="entity1"/>'s
+    /// only).</exception>
     public Joint CreateBallJoint(Entity entity1, Entity? entity2, Vector3 point)
     {
         var (body1, body2) = JointBodies(entity1, entity2);
         if (!float.IsFinite(point.X) || !float.IsFinite(point.Y) || !float.IsFinite(point.Z))
             throw new ArgumentOutOfRangeException(nameof(point), "Every component must be finite.");
+        if (OutOfReach(body1, body2, point))
+            throw new ArgumentOutOfRangeException(nameof(point), "The point must be within 100000 of each body's centre.");
         return _joints.Add(new Joint(_joints, JointKind.Ball, body1, body2) { Point = point });
     }
 
@@ -266,8 +270,9 @@ public sealed class PhysicsWorld : IDisposable
     /// <exception cref="InvalidOperationException">An entity has no body, the two entities are the same, or both bodies
     /// are static (the world is static).</exception>
     /// <exception cref="ArgumentOutOfRangeException">A component of <paramref name="point"/> or
-    /// <paramref name="axis"/> is not finite, or the axis is shorter than 0.000001 or so long that its length is not a
-    /// finite float (it could not be made a unit direction).</exception>
+    /// <paramref name="axis"/> is not finite, the axis is shorter than 0.000001 or so long that its length is not a
+    /// finite float (it could not be made a unit direction), or the point is farther than 100000 from the centre of
+    /// either body (for the world, of <paramref name="entity1"/>'s only).</exception>
     public Joint CreateHingeJoint(Entity entity1, Entity? entity2, Vector3 point, Vector3 axis)
     {
         var (body1, body2) = JointBodies(entity1, entity2);
@@ -276,6 +281,8 @@ public sealed class PhysicsWorld : IDisposable
         var length = axis.Length();
         if (!float.IsFinite(length) || !(length >= 1e-6f))
             throw new ArgumentOutOfRangeException(nameof(axis), "The axis must be finite and from 0.000001 long to a length a float can hold.");
+        if (OutOfReach(body1, body2, point))
+            throw new ArgumentOutOfRangeException(nameof(point), "The point must be within 100000 of each body's centre.");
         return _joints.Add(new Joint(_joints, JointKind.Hinge, body1, body2)
         {
             Point = point, Axis = Vector3.Normalize(axis),
@@ -283,7 +290,9 @@ public sealed class PhysicsWorld : IDisposable
     }
 
     /// <summary>Holds the body of <paramref name="entity1"/> to that of <paramref name="entity2"/> (null: the world) as
-    /// they stand now, centre to centre, as if one body. Rules as for <see cref="CreateBallJoint"/>.</summary>
+    /// they stand now, as if one body: the two entities keep their relative pose, also when a body's centre changes
+    /// (<see cref="SetBody"/> again with another shape, or a rebuild). Rules as for
+    /// <see cref="CreateBallJoint"/>.</summary>
     /// <exception cref="ArgumentException">An entity belongs to another world.</exception>
     /// <exception cref="InvalidOperationException">An entity has no body, the two entities are the same, or both bodies
     /// are static (the world is static).</exception>
@@ -296,20 +305,23 @@ public sealed class PhysicsWorld : IDisposable
     /// <summary>Joins the centres of the bodies of <paramref name="entity1"/> and <paramref name="entity2"/> (null: the
     /// world's origin, the point 0,0,0) by a spring of rest <paramref name="length"/> that swings
     /// <paramref name="frequency"/> times a second whatever the masses, with the damping ratio
-    /// <paramref name="damping"/> (0 none, 1 just no overshoot). The solver is given at most 120 oscillations a second
+    /// <paramref name="damping"/> (0 none, 1 just no overshoot). The solver is given a frequency between 0.001 and 120
     /// whatever is asked: no joint spring is stiffer than half the rate of the solver's substeps, and while a joint
-    /// exists there are at least 4 substeps to each step of 1/60 s or less (240 or more a second). Other rules as for
-    /// <see cref="CreateBallJoint"/>.</summary>
+    /// exists there are at least 4 substeps to each step of 1/60 s or less (240 or more a second); a spring much softer
+    /// than 0.001 made its body NaN. Other rules as for <see cref="CreateBallJoint"/>.</summary>
     /// <exception cref="ArgumentException">An entity belongs to another world.</exception>
     /// <exception cref="InvalidOperationException">An entity has no body, the two entities are the same, or both bodies
     /// are static (the world is static).</exception>
     /// <exception cref="ArgumentOutOfRangeException">An argument is not finite, <paramref name="length"/> or
-    /// <paramref name="damping"/> is below 0, or <paramref name="frequency"/> is not above 0.</exception>
+    /// <paramref name="damping"/> is below 0, <paramref name="length"/> is above 100000, or
+    /// <paramref name="frequency"/> is not above 0.</exception>
     public Joint CreateSpringJoint(Entity entity1, Entity? entity2, float length, float frequency, float damping)
     {
         var (body1, body2) = JointBodies(entity1, entity2);
         if (!float.IsFinite(length) || length < 0)
             throw new ArgumentOutOfRangeException(nameof(length), "The length must be finite and 0 or more.");
+        if (length > JointSet.MaxReach)
+            throw new ArgumentOutOfRangeException(nameof(length), "The length must be 100000 or less.");
         if (!float.IsFinite(frequency) || frequency <= 0)
             throw new ArgumentOutOfRangeException(nameof(frequency), "The frequency must be finite and above 0.");
         if (!float.IsFinite(damping) || damping < 0)
@@ -319,6 +331,13 @@ public sealed class PhysicsWorld : IDisposable
             Length = length, Frequency = frequency, Damping = damping,
         });
     }
+
+    /// <summary>Whether <paramref name="point"/> (a world point) is farther than <see cref="JointSet.MaxReach"/> from
+    /// the centre of <paramref name="body1"/> or of <paramref name="body2"/> now (null: the world, which is not
+    /// measured). A body whose centre is not finite (out of the simulation for it) is not measured either.</summary>
+    internal static bool OutOfReach(EntityBody body1, EntityBody? body2, Vector3 point) =>
+        Vector3.Distance(BodySync.PoseOf(body1.Entity, body1.Centre).Position, point) > JointSet.MaxReach
+        || body2 is not null && Vector3.Distance(BodySync.PoseOf(body2.Entity, body2.Centre).Position, point) > JointSet.MaxReach;
 
     /// <summary>The bodies of the entities of a joint to be made, checked in order: each entity of this world, each with
     /// a body, not the same, not both static.</summary>

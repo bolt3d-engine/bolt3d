@@ -534,6 +534,162 @@ public class JointTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(afterThird, physics.PoolBytes);
     }
 
+    /// <summary>A tetrahedron mesh (0,0,0), (4,0,0), (0,4,0), (0,0,4) at (0, 0, 0): its box's centre is (2, 2, 2) and
+    /// its hull's centre of mass (1, 1, 1), so its body's centre moves when its shape changes from one to the
+    /// other.</summary>
+    static Model Tetrahedron(World world)
+    {
+        var model = world.CreateModel();
+        var s = model.CreateSurface();
+        s.AddVertex(0, 0, 0);
+        s.AddVertex(4, 0, 0);
+        s.AddVertex(0, 4, 0);
+        s.AddVertex(0, 0, 4);
+        s.AddTriangle(0, 2, 1);
+        s.AddTriangle(0, 1, 3);
+        s.AddTriangle(0, 3, 2);
+        s.AddTriangle(1, 2, 3);
+        return model;
+    }
+
+    [Fact]
+    public void A_weld_to_the_world_keeps_its_entity_when_the_body_centre_changes()
+    {
+        var (world, physics) = Scene();
+        var mesh = Tetrahedron(world);
+        Assert.Equal(new Vector3(2, 2, 2), physics.SetBody(mesh, 1, BodyShape.Box).Centre);
+        var joint = physics.CreateFixedJoint(mesh, null);
+        var (position, rotation) = (mesh.GetPosition(true), Rotation(mesh));
+        Run(world, 0.5f);
+
+        var hullCentre = physics.SetBody(mesh, 1, BodyShape.Hull).Centre;
+        Assert.True((hullCentre - Vector3.One).Length() < 0.01f, $"the hull's centre is {hullCentre}");
+        var (moved, turned) = (0f, 0f);
+        for (var i = 0; i < 60; i++)
+        {
+            world.Update();
+            moved = MathF.Max(moved, (mesh.GetPosition(true) - position).Length());
+            turned = MathF.Max(turned, Degrees(Rotation(mesh), rotation));
+        }
+
+        output.WriteLine($"moved {moved}, turned {turned} degrees");
+        Assert.True(joint.Connected);
+        Assert.True(moved <= 0.01f, $"the welded entity moved {moved}");
+        Assert.True(turned <= 0.5f, $"the welded entity turned {turned} degrees");
+    }
+
+    [Fact]
+    public void A_weld_to_a_free_cube_keeps_the_entities_together_when_a_body_centre_changes()
+    {
+        var (world, physics) = Scene(0);
+        var cube = Cube(world, new Vector3(2, 2, 2), new Vector3(-5, 0, 0));
+        physics.SetBody(cube, 1);
+        var mesh = Tetrahedron(world);
+        physics.SetBody(mesh, 1, BodyShape.Box);
+        physics.CreateFixedJoint(mesh, cube);
+        var (held, turn) = (Local(cube, mesh.GetPosition(true)), Quaternion.Conjugate(Rotation(cube)) * Rotation(mesh));
+        Run(world, 0.5f);
+
+        physics.SetBody(mesh, 1, BodyShape.Hull);
+        physics.BodyOf(cube)!.Push(new Vector3(0, 0, 2), new Vector3(-5, 1, 0));   // set the pair moving and turning
+        var (drift, twist) = (0f, 0f);
+        for (var i = 0; i < 120; i++)
+        {
+            world.Update();
+            drift = MathF.Max(drift, (mesh.GetPosition(true) - Vector3.Transform(held, cube.WorldMatrix)).Length());
+            twist = MathF.Max(twist, Degrees(Quaternion.Conjugate(Rotation(cube)) * Rotation(mesh), turn));
+        }
+
+        output.WriteLine($"drift {drift}, twist {twist} degrees");
+        Assert.True(drift <= 0.02f, $"the mesh drifted {drift} from where the cube's pose puts it");
+        Assert.True(twist <= 0.5f, $"the mesh turned {twist} degrees against the cube");
+    }
+
+    /// <summary>How far apart a joint's point is on two entities now, from where it was on each (in each one's own
+    /// space) when made.</summary>
+    static float PointGap(Entity a, Vector3 onA, Entity b, Vector3 onB) =>
+        (Vector3.Transform(onA, a.WorldMatrix) - Vector3.Transform(onB, b.WorldMatrix)).Length();
+
+    [Fact]
+    public void A_ball_joint_to_a_static_polygon_mesh_holds_its_point()
+    {
+        var (world, physics) = Scene();
+        var floor = ShapeScene.Floor(world, 2);
+        floor.SetPosition(0, 10, 0);
+        Assert.Equal(BodyShape.Polygons, physics.SetBody(floor, 0).Shape);
+        var weight = Cube(world, Vector3.One, new Vector3(1, 8, 0));
+        physics.SetBody(weight, 1);
+        var point = new Vector3(0, 10, 0);
+        var joint = physics.CreateBallJoint(weight, floor, point);
+        var (onWeight, onFloor) = (Local(weight, point), Local(floor, point));
+
+        var (gap, swing) = (0f, 0f);
+        for (var i = 0; i < 300; i++)
+        {
+            world.Update();
+            gap = MathF.Max(gap, PointGap(weight, onWeight, floor, onFloor));
+            swing = MathF.Max(swing, MathF.Abs(weight.GetX(true)));
+        }
+
+        output.WriteLine($"gap {gap}, swing {swing}");
+        Assert.True(joint.Connected);
+        Assert.True(physics.BodyOf(floor)!.Kinematic);
+        Assert.True(gap <= 0.02f, $"the joint point opened by {gap}");
+        Assert.True(swing > 0.5f, $"the weight swung only {swing}");
+    }
+
+    [Fact]
+    public void A_ball_joint_to_a_terrain_holds_its_point()
+    {
+        var (world, physics) = Scene();
+        var terrain = ShapeScene.Terrain(world, 32, 0.5f);
+        Assert.Equal(BodyShape.Polygons, physics.SetBody(terrain, 0).Shape);
+        var weight = Cube(world, Vector3.One, new Vector3(17, 3, 16));
+        physics.SetBody(weight, 1);
+        var point = new Vector3(16, 5, 16);
+        var joint = physics.CreateBallJoint(weight, terrain, point);
+        var (onWeight, onTerrain) = (Local(weight, point), Local(terrain, point));
+
+        var (gap, swing) = (0f, 0f);
+        for (var i = 0; i < 300; i++)
+        {
+            world.Update();
+            gap = MathF.Max(gap, PointGap(weight, onWeight, terrain, onTerrain));
+            swing = MathF.Max(swing, MathF.Abs(weight.GetX(true) - 16));
+        }
+
+        output.WriteLine($"gap {gap}, swing {swing}");
+        Assert.True(joint.Connected);
+        Assert.True(gap <= 0.02f, $"the joint point opened by {gap}");
+        Assert.True(swing > 0.5f, $"the weight swung only {swing}");
+    }
+
+    [Fact]
+    public void A_hinge_on_an_off_centre_hull_body_holds_its_point()
+    {
+        // a door 2 x 4 x 0.2 whose mesh lies right of its origin (x 0 to 2), a hull of mass 1, hinged to the world at
+        // its origin on (0, 1, 0) and pushed at its free edge
+        var (world, physics) = Scene(0);
+        var door = world.CreateCube();
+        MeshOps.Scale(door, 1, 2, 0.1f);
+        MeshOps.Position(door, 1, 0, 0);
+        Assert.Equal(BodyShape.Hull, physics.SetBody(door, 1, BodyShape.Hull).Shape);
+        var joint = physics.CreateHingeJoint(door, null, Vector3.Zero, Vector3.UnitY);
+        physics.BodyOf(door)!.Push(new Vector3(0, 0, 4), new Vector3(2, 0, 0));
+
+        var gap = 0f;
+        for (var i = 0; i < 120; i++)
+        {
+            world.Update();
+            gap = MathF.Max(gap, door.GetPosition(true).Length());
+        }
+
+        output.WriteLine($"gap {gap}, yaw {door.Yaw(true)}");
+        Assert.True(joint.Connected);
+        Assert.True(gap <= 0.02f, $"the hinge point moved {gap}");
+        Assert.True(MathF.Abs(door.Yaw(true)) > 30, $"the door turned only to yaw {door.Yaw(true)}");
+    }
+
     /// <summary>A pendulum far from everything else (x 50), so that the world has a joint.</summary>
     static Joint FarPendulum(World world, PhysicsWorld physics)
     {

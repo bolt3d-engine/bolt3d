@@ -358,6 +358,93 @@ public class HingeSpringTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     }
 
+    /// <summary>A scene under gravity: a static ground 40 x 1 x 40 (top at 0) with a unit cube resting on it, and two
+    /// unit cubes a at (0, 5, 0) and b at (3, 5, 0), mass 1; every model in it.</summary>
+    static (World World, PhysicsWorld Physics, Model A, Model B, Model[] All) Bystanders()
+    {
+        var (world, physics) = Scene(9.81f);
+        var ground = Cube(world, new Vector3(40, 1, 40), new Vector3(0, -0.5f, 0));
+        physics.SetBody(ground, 0);
+        var resting = Cube(world, Vector3.One, new Vector3(-5, 0.5f, 0));
+        var a = Cube(world, Vector3.One, new Vector3(0, 5, 0));
+        var b = Cube(world, Vector3.One, new Vector3(3, 5, 0));
+        foreach (var cube in new[] { resting, a, b }) physics.SetBody(cube, 1);
+        return (world, physics, a, b, [ground, resting, a, b]);
+    }
+
+    static bool AllFinite(IEnumerable<Entity> entities) =>
+        entities.All(e => e.GetPosition(true) is var p && float.IsFinite(p.X) && float.IsFinite(p.Y) && float.IsFinite(p.Z));
+
+    /// <summary>A frequency of 1e-20 or less made the body NaN at the first step: below 0.001 it is given to the solver
+    /// as 0.001.</summary>
+    [Theory]
+    [InlineData(1e-20f, 0f)]
+    [InlineData(1e-38f, 1f)]
+    public void A_spring_frequency_below_0_001_is_given_as_0_001(float frequency, float damping)
+    {
+        var (world, physics, a, b, all) = Bystanders();
+        var between = physics.CreateSpringJoint(a, b, 2, frequency, damping);
+        var toWorld = physics.CreateSpringJoint(b, null, 1, frequency, damping);
+
+        var solver = physics.Simulation!.Solver;
+        foreach (var spring in new[] { between, toWorld })
+        {
+            solver.GetDescription(spring.Handle, out BepuPhysics.Constraints.DistanceServo given);
+            Assert.Equal(JointSet.MinSpringFrequency, given.SpringSettings.Frequency);
+            Assert.Equal(0.001f, given.SpringSettings.Frequency);
+        }
+        var finite = true;
+        for (var i = 0; i < 300; i++)
+        {
+            world.Update();
+            finite &= AllFinite(all);
+        }
+        Assert.True(finite, "a position became infinite or NaN");
+    }
+
+    [Fact]
+    public void A_joint_point_far_from_a_body_and_a_long_spring_are_refused()
+    {
+        var (_, physics, a, b, _) = Bystanders();
+        var world = a.World;
+        var far = Cube(world, Vector3.One, new Vector3(200000, 5, 0));
+        var post = Cube(world, Vector3.One, new Vector3(0, 10, 0));
+        physics.SetBody(far, 1);
+        physics.SetBody(post, 0);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => physics.CreateBallJoint(a, null, new Vector3(100001, 5, 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => physics.CreateBallJoint(a, post, new Vector3(0, 5, -100001)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => physics.CreateBallJoint(post, a, new Vector3(0, 100011, 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => physics.CreateBallJoint(a, far, new Vector3(0, 5, 0)));   // far from the second
+        Assert.Throws<ArgumentOutOfRangeException>(() => physics.CreateHingeJoint(a, null, new Vector3(0, -1e30f, 0), Vector3.UnitY));
+        Assert.Throws<ArgumentOutOfRangeException>(() => physics.CreateHingeJoint(b, post, new Vector3(3, 5, 1e6f), Vector3.UnitX));
+        Assert.Throws<ArgumentOutOfRangeException>(() => physics.CreateSpringJoint(a, b, 100001, 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => physics.CreateSpringJoint(a, null, 1e30f, 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => physics.CreateSpringJoint(a, post, float.MaxValue, 1, 1));
+
+        Assert.Equal(0, physics.JointCount);
+        foreach (var entity in new[] { a, b, far, post })
+            Assert.Empty(physics.BodyOf(entity)!.Joints);
+        Assert.False(physics.BodyOf(post)!.Kinematic);
+    }
+
+    [Fact]
+    public void A_joint_point_99999_from_its_body_is_accepted()
+    {
+        var (world, physics, a, _, all) = Bystanders();
+        var ball = physics.CreateBallJoint(a, null, new Vector3(99999, 5, 0));
+        Assert.Equal(1, physics.JointCount);
+        Assert.True(ball.Connected);
+
+        var finite = true;
+        for (var i = 0; i < 300; i++)
+        {
+            world.Update();
+            finite &= AllFinite(all);
+        }
+        Assert.True(finite, "a position became infinite or NaN");
+    }
+
     /// <summary>An axis whose every component is finite but whose length overflows a float (1e20 squared) would
     /// normalise to 0,0,0: it is refused as a zero axis is, and no joint is made.</summary>
     [Theory]

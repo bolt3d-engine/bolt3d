@@ -52,13 +52,13 @@ public sealed class EntityBody
 
     readonly PhysicsWorld _owner;
     float _friction = 0.5f;
+    float _bounce;
 
     /// <summary>The physics the body belongs to.</summary>
     internal PhysicsWorld Owner => _owner;
 
     /// <summary>The joints of the body not removed, as either side.</summary>
     internal List<Joint> Joints { get; } = [];
-    float _bounce;
 
     /// <summary>The entity the body moves.</summary>
     public Entity Entity { get; }
@@ -105,8 +105,9 @@ public sealed class EntityBody
     /// <summary>The entity's world scale the shape was built for.</summary>
     internal Vector3 Scale { get; set; }
 
-    /// <summary>The last world scale the shape could not be rebuilt for: while the entity keeps it the body stays out
-    /// and the rebuild is not tried again. Null when none failed since the last rebuild.</summary>
+    /// <summary>The last world scale the shape could not be rebuilt for, with <see cref="FailedVersion"/> the key of
+    /// the failure: while the entity keeps that scale and the source that version the body stays out and the rebuild is
+    /// not tried again. Null when none failed since the body was last rebuilt or put back in.</summary>
     internal Vector3? FailedScale { get; set; }
 
     /// <summary>The version of the source (<see cref="ShapeBuilder.SourceVersionOf"/>) at the rebuild that failed at

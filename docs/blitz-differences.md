@@ -512,28 +512,32 @@ Real Blitz3D has none of these; a program's own function of the same name replac
   py, pz or none"). A point that is not a number in all three counts as no point given.
 - **Shapes.** With the default shape, a static `CreateCube` is a solid box and a static `CreateSphere` a solid ball.
   Once you edit a cube's mesh (`VertexCoords`, `AddVertex`, `AddTriangle`, `PositionMesh`, `ScaleMesh`, `RotateMesh`,
-  `FitMesh`, `FlipMesh`, `AddMesh` into it, `ClearSurface`), the default for it becomes its triangles. A static cube
-  whose mesh you edit after giving it a body becomes its own triangles at its next rescale (an unedited `CreateCube`
-  body stays a box). Any other static mesh is its own triangles
-  (shape 2, which can also be asked for on a cube), and a terrain is its height grid. Triangles and grids must have
-  mass 0, and are solid only on the side Bolt draws (a mirrored mesh too). A hull uses at most 64 of the mesh's points
-  (for a round mesh the body is a little smaller than the picture). Hull and polygons need a mesh; a skinned or
-  animated model gives its vertices as loaded. Mesh edits are used at the next rebuild only. `ScaleEntity` and
-  `ModifyTerrain` rebuild the shape at the next `UpdateWorld`, once, at the cost of a first build (512 x 512 terrain
-  about half a second). A terrain body of 1024 x 1024 needs several hundred MB of memory while it is rebuilt (about
-  760 MB after one build and one rebuild; 512 x 512 about 190 MB). Terrains larger than 1024 x 1024 cannot have a
-  body, whatever the shape.
-- **Joints.** `entity2` 0 is the world. The points are world points. A fixed joint keeps the two as they stand. A
-  spring joins the centres, its fixed end at 0,0,0 for the world; frequency is in swings per second and damping 1
-  means no overshoot. A frequency above 120 is treated as 120. The hinge angle is right-handed about the axis as
-  given: about 0,1,0 it is a negative yaw, so to open as `TurnEntity`'s yaw does, use 0,-1,0. Limits are counted from
-  where the joint was made, and `JointLimits` again replaces them. A door struck once bounces off its limit and swings
-  back, unless something slows it or keeps pushing it. Two joined bodies, springs included, never collide with or
-  report each other. A joint to the world or to a static body needs the other body to have mass; such a body cannot
-  be given mass 0 until the joint is freed. Hiding a body (or scaling it to no size) suspends its joints until it is
-  back. `EntityBody` again keeps them. Freeing either entity or its body removes them, and `JointLimits` on that
-  handle is then an error, and `FreeJoint` does nothing. `Graphics3D` forgets every joint handle. While any joint exists, the whole world is solved in
-  at least 4 substeps per step, which roughly doubles the cost of a physics step.
+  `FitMesh`, `FlipMesh`, `AddMesh` into it), the default for it becomes its triangles; `ClearSurface` leaves no
+  triangles, so the default is then a box. A `CopyMesh` of a cube is a new mesh, and so its own triangles. A static
+  cube whose mesh you edit after giving it a body becomes its own triangles at its next rescale (an unedited
+  `CreateCube` body stays a box). Any other static mesh is its own triangles (shape 2, which can also be asked for on
+  a cube), and a terrain is its height grid. Triangles and grids must have mass 0, and are solid only on the side Bolt
+  draws (a mirrored mesh too). A hull uses at most 64 of the mesh's points (for a round mesh the body is a little
+  smaller than the picture). Hull and polygons need a mesh; a skinned or animated model gives its vertices as loaded.
+  Mesh edits are used at the next rebuild only. `ScaleEntity` and `ModifyTerrain` rebuild the shape at the next
+  `UpdateWorld`, once, at the cost of a first build (512 x 512 terrain about half a second). A body whose shape can no
+  longer be built after a rescale or a terrain change (for example a hull squashed flat) leaves the simulation without
+  an error, and returns when its shape can be built again. A terrain body of 1024 x 1024 needs several hundred MB of
+  memory while it is rebuilt (about 760 MB after one build and one rebuild; 512 x 512 about 190 MB). Terrains larger
+  than 1024 x 1024 cannot have a body, whatever the shape.
+- **Joints.** `entity2` 0 is the world. The points are world points; a point more than 100000 units from the centre
+  of its entity's body (of either entity's) is an error. A fixed joint keeps the two as they stand. A spring joins the
+  centres, its fixed end at 0,0,0 for the world; its length may be at most 100000, its frequency is in swings per
+  second and damping 1 means no overshoot. The frequency used is between 0.001 and 120: less is treated as 0.001, more
+  as 120. The hinge angle is right-handed about the axis as given: about 0,1,0 it is a negative yaw, so to open as
+  `TurnEntity`'s yaw does, use 0,-1,0. Limits are counted from where the joint was made, and `JointLimits` again
+  replaces them. A door struck once bounces off its limit and swings back, unless something slows it or keeps pushing
+  it. Two joined bodies, springs included, never collide with or report each other. A joint to the world or to a
+  static body needs the other body to have mass; such a body cannot be given mass 0 until the joint is freed. Hiding
+  a body (or scaling it to no size) suspends its joints until it is back. `EntityBody` again keeps them. Freeing
+  either entity or its body removes them, and `JointLimits` on that handle is then an error, and `FreeJoint` does
+  nothing. `Graphics3D` forgets every joint handle. While any joint exists, the whole world is solved in at least 4
+  substeps per step, which roughly doubles the cost of a physics step.
 
 ## Sound
 

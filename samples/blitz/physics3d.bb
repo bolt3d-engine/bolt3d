@@ -4,7 +4,7 @@
 ; knocks it down; a platform that you cannot knock over slides to and fro and pushes whatever touches it. The text shows
 ; how many things the ball touches now, the hardest hit it has made since it was fired, how fast the ball moves and how many crates are asleep.
 ;
-; Right of the wall a door hangs on a hinge; a lamp swings on a ball joint above the platform, with a shade welded to it;
+; Right of the wall a door hangs on a hinge; a lamp swings on a ball joint near the platform, with a shade welded to it;
 ; a weight bobs on a spring under a beam; and a rock with a hull shape is dropped on the ground.
 ;
 ; The ball fires by itself after 120 frames, and the door is kicked open at frame 150, so the demo does something even if
@@ -78,7 +78,7 @@ ScaleEntity post, 0.3, 2.5, 0.3
 PositionEntity post, 6.5, 3, 0
 EntityColor post, 60, 60, 70
 EntityBody post, 0
-Global door = CreateCube()
+door = CreateCube()
 ScaleEntity door, 1.5, 2, 0.1
 PositionEntity door, 8, 2.5, 0
 EntityColor door, 120, 80, 40
@@ -87,12 +87,12 @@ hinge = CreateHingeJoint(door, post, 6.5, 2.5, 0, 0, -1, 0)
 JointLimits hinge, 0, 100
 
 ; The lamp: a ball joint holds it to a point in the air (entity2 = 0 means the world), so it swings like a pendulum
-; over the platform. Key J frees the joint.
-Global lamp = CreateSphere(12)
+; beside the platform's path. Key J frees the joint.
+lamp = CreateSphere(12)
 PositionEntity lamp, -7, 7, -8
 EntityColor lamp, 230, 230, 200
 EntityBody lamp, 2
-Global lampJoint = CreateBallJoint(lamp, 0, -4, 10, -8)
+lampJoint = CreateBallJoint(lamp, 0, -4, 10, -8)
 
 ; The shade is welded to the lamp with a fixed joint, so it stays where it is relative to the lamp.
 shade = CreateCube()
@@ -136,8 +136,9 @@ While Not KeyHit(KEY_ESC)
 	; Kick the door open by itself at frame 150, and whenever D is hit: one push at its free edge, away from the camera.
 	If frame = 150 Or KeyHit(KEY_D) Then PushEntity door, 0, 0, 20, 9.5, 2.5, 0
 
-	; J cuts the lamp loose: the joint is freed, and the lamp and its shade fall. FreeJoint on a freed joint does nothing.
-	If KeyHit(KEY_J) Then FreeJoint lampJoint
+	; J cuts the lamp loose: the joint is freed, and the lamp and its shade fall. A freed joint's handle no longer
+	; exists (FreeJoint on it again is an error), so it is set to 0 and J does nothing after that.
+	If KeyHit(KEY_J) And lampJoint <> 0 Then FreeJoint lampJoint : lampJoint = 0
 
 	; In the 10 frames after the automatic shot a wind pushes the ball; the F key blows the same wind while it is held.
 	; ForceEntity pushes for one update only, so it is called again each frame.
@@ -190,7 +191,8 @@ While Not KeyHit(KEY_ESC)
 	Text 10, 10, "Touching the ball: " + contacts + "   Hardest hit: " + Int(hardestHit#)
 	Text 10, 26, "Ball speed: " + Int(EntityVelocityX(ball)) + ", " + Int(EntityVelocityY(ball)) + ", " + Int(EntityVelocityZ(ball))
 	Text 10, 42, "Crates asleep: " + asleep + " of " + (COLUMNS * ROWS)
-	Text 10, 58, "Space: fire   F: fan   D: kick door   J: cut lamp   X: free a crate   W: wake crates   Esc: quit"
+	Text 10, 58, "Space: fire   F: fan   D: kick door   J: cut lamp"
+	Text 10, 74, "X: free a crate   W: wake crates   Esc: quit"
 
 	Flip
 Wend
