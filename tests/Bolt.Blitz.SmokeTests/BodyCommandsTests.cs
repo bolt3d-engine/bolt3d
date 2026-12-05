@@ -692,8 +692,9 @@ public sealed class BodyCommandsTests
             Print CountBodyCollisions(crate)
             """));
 
-    /// <summary>Review Focus 2: two stacked crates, the lower freed at update 20: no record of the upper names it, and the
-    /// upper lands on the ground.</summary>
+    /// <summary>Review Focus 2: two stacked crates; at update 20 the upper has a record naming the lower, and the lower is
+    /// freed: at once, before any update, no record of the upper names it (each names a live body), after 120 more updates
+    /// none ever did and the upper lies on the ground.</summary>
     [Fact]
     public void Freeing_a_body_others_rest_on()
     {
@@ -701,7 +702,16 @@ public sealed class BodyCommandsTests
             lower = CreateBoxBody(32,32,1) : PositionBody lower,320,383
             upper = CreateBoxBody(32,32,1) : PositionBody upper,320,350
             For k = 1 To 20 : UpdateBodies : Next
+            Print CountBodyCollisions(upper)
+            Print BodyCollisionBody(upper,1) = lower
             FreeBody lower
+            Print CountBodyCollisions(upper)
+            stale = 0
+            For i = 1 To CountBodyCollisions(upper)
+              If BodyCollisionBody(upper,i) = lower Then stale = stale + 1
+              x# = BodyX(BodyCollisionBody(upper,i))
+            Next
+            Print stale
             bad = 0
             For k = 1 To 120
               UpdateBodies
@@ -712,8 +722,12 @@ public sealed class BodyCommandsTests
             Print bad
             Print BodyY(upper)
             """);
-        Assert.Equal(0, n[0]);
-        Assert.InRange(n[1], 383.5f, 384.5f);
+        Assert.Equal(1, n[0]);   // before the free the upper names the lower
+        Assert.Equal(1, n[1]);
+        Assert.Equal(0, n[2]);   // straight after it the record is gone (the upper touches nothing else yet)
+        Assert.Equal(0, n[3]);
+        Assert.Equal(0, n[4]);
+        Assert.InRange(n[5], 383.5f, 384.5f);
     }
 
     #endregion
