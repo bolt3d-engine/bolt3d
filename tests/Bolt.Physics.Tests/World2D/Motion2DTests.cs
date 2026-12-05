@@ -180,7 +180,8 @@ public class Motion2DTests
         var huge = new Vector2(float.MaxValue, 0);
         Assert.Throws<ArgumentOutOfRangeException>(() => light.Push(huge));
         Assert.Throws<ArgumentOutOfRangeException>(() => light.Push(new Vector2(0, 1e30f), new Vector2(1e30f, 0)));
-        light.Force(new Vector2(1e36f, 0));
+        light.Force(new Vector2(1e12f, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => light.Force(new Vector2(1e36f, 0)));
         Assert.Throws<ArgumentOutOfRangeException>(() => light.Force(huge));
 
         world.Update(1);
@@ -200,6 +201,90 @@ public class Motion2DTests
         Assert.Throws<ArgumentOutOfRangeException>(() => ball.Push(huge));
         Assert.Throws<ArgumentOutOfRangeException>(() => ball.Force(huge));
         Assert.Throws<ArgumentOutOfRangeException>(() => ball.Push(Vector2.One, huge));
+    }
+
+    /// <summary>Asserts that every component of the body's position and velocity, and its spin, is finite.</summary>
+    static void AssertFinite(Body2D body)
+    {
+        Assert.True(float.IsFinite(body.Position.X) && float.IsFinite(body.Position.Y), $"position {body.Position}");
+        Assert.True(float.IsFinite(body.Velocity.X) && float.IsFinite(body.Velocity.Y), $"velocity {body.Velocity}");
+        Assert.True(float.IsFinite(body.Spin), $"spin {body.Spin}");
+    }
+
+    [Fact]
+    public void A_force_too_large_for_a_light_body_is_refused_and_leaves_no_NaN()
+    {
+        var world = new PhysicsWorld2D();
+        var box = Box(world, 10, 10, 0.01f, Vector2.Zero);
+
+        // F / mass is infinite in units although F / 60 / mass was not checked to be
+        Assert.Throws<ArgumentOutOfRangeException>(() => box.Force(new Vector2(1.5e38f, 0)));
+        world.Update(1);
+
+        AssertFinite(box);
+    }
+
+    [Fact]
+    public void A_velocity_beyond_the_bound_is_refused_and_does_not_stop_the_body()
+    {
+        var world = new PhysicsWorld2D();
+        var box = Box(world, 32, 32, 1, Vector2.Zero);
+        box.Velocity = new Vector2(100, 0);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => box.Velocity = new Vector2(1e30f, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => box.Spin = 1e30f);
+        world.Update(1);
+
+        AssertFinite(box);
+        Assert.True(box.Velocity.X > 90, $"the box moves at {box.Velocity.X} px/s");
+    }
+
+    [Fact]
+    public void A_huge_force_then_a_huge_push_is_refused_and_does_not_stop_the_body()
+    {
+        var world = new PhysicsWorld2D();
+        var box = Box(world, 32, 32, 1, Vector2.Zero);
+        box.Velocity = new Vector2(100, 0);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => box.Force(new Vector2(3e38f, 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => box.Push(new Vector2(3e38f, 0)));
+        world.Update(1);
+
+        AssertFinite(box);
+        Assert.True(box.Velocity.X > 90, $"the box moves at {box.Velocity.X} px/s");
+    }
+
+    [Fact]
+    public void Velocity_push_and_force_within_the_bound_go_at_the_top_speed()
+    {
+        var world = new PhysicsWorld2D();
+        var fast = Box(world, 32, 32, 1, new Vector2(0, 0));
+        var pushed = Box(world, 32, 32, 1, new Vector2(0, 100));
+        var forced = Box(world, 32, 32, 1, new Vector2(0, 200));
+
+        fast.Velocity = new Vector2(1e6f, 0);
+        pushed.Push(new Vector2(1e6f, 0));
+        forced.Force(new Vector2(1e9f, 0));
+        world.Update(1);
+
+        foreach (var body in new[] { fast, pushed, forced })
+        {
+            AssertFinite(body);
+            Assert.Equal(world.TopSpeed, body.Velocity.X, 1f);
+            Assert.Equal(64, body.Position.X, 0.5f);
+        }
+    }
+
+    [Fact]
+    public void A_spin_within_the_bound_turns_at_the_top_spin()
+    {
+        var world = new PhysicsWorld2D();
+        var box = Box(world, 32, 32, 1, Vector2.Zero);
+
+        box.Spin = 1e9f;
+        world.Update(1);
+
+        Assert.Equal(5400, box.Spin, 1f);
     }
 
     [Fact]

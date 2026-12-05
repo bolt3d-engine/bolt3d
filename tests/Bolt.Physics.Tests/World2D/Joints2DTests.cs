@@ -297,22 +297,17 @@ public class Joints2DTests
     [Theory]
     [InlineData(0f)]
     [InlineData(1f)]
-    public void A_spring_of_a_huge_length_stays_finite(float frequency)
+    public void A_spring_of_a_huge_length_is_refused(float frequency)
     {
         var world = World(gravity: false);
         var anchor = Box(world, 32, 32, 0, new Vector2(100, 100));
         var box = Box(world, 32, 32, 1, new Vector2(196, 100));
-        try
-        {
-            world.CreateSpring(box, anchor, 1e30f, frequency, 1);
-        }
-        catch (ArgumentOutOfRangeException)
-        {
-            return;   // refused: nothing reached Aether
-        }
 
+        // 1e30 pixels is beyond the largest size (its square in units overflows): nothing reaches Aether
+        Assert.Throws<ArgumentOutOfRangeException>(() => world.CreateSpring(box, anchor, 1e30f, frequency, 1));
         Run(world, 60);
 
+        Assert.Empty(box.Joints);
         Assert.True(float.IsFinite(box.Position.X) && float.IsFinite(box.Position.Y), $"box at {box.Position}");
         Assert.True(float.IsFinite(box.Velocity.X) && float.IsFinite(box.Velocity.Y), $"box moves at {box.Velocity}");
     }

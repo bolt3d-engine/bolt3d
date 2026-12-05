@@ -18,6 +18,32 @@ static class Units2D
     /// degrees).</summary>
     internal const float MaxRotation = MathF.PI / 2;
 
+    /// <summary>The largest linear speed a body may be given, in units per second: 1e15. Aether squares the move of a
+    /// step (speed / 60) to clamp it to <see cref="MaxTranslation"/>; a square that overflowed would make the clamp's
+    /// ratio 0 and stop the body dead, or give NaN. The square of 1e15 (1e30) and of twice it stay comfortably finite.
+    /// Any speed up to it is allowed: above Aether's top speed the body simply goes at the top speed.</summary>
+    internal const float MaxSpeed = 1e15f;
+
+    /// <summary>The largest spin a body may be given, in radians per second: 1e15, for the same reason as
+    /// <see cref="MaxSpeed"/> (Aether squares the turn of a step to clamp it to <see cref="MaxRotation"/>).</summary>
+    internal const float MaxSpin = 1e15f;
+
+    /// <summary>The largest size (a side, a radius, a spring's length), in units: 1e15, so that its square (1e30) and
+    /// the sums of a few such products, as Aether computes for areas and inertias, stay finite.</summary>
+    internal const float MaxSize = 1e15f;
+
+    /// <summary>Refuses a velocity (units per second) or a spin (radians per second) beyond <see cref="MaxSpeed"/> or
+    /// <see cref="MaxSpin"/>, or not finite.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Beyond the bound.</exception>
+    internal static void CheckSpeed(double speed, double spin, string name)
+    {
+        if (!(speed <= MaxSpeed) || !(Math.Abs(spin) <= MaxSpin))
+            throw new ArgumentOutOfRangeException(name, $"{name} would make the body faster than the physics allows.");
+    }
+
+    /// <summary>The length of a vector in units, in double (so a large component does not overflow).</summary>
+    internal static double Length(AVector2 v) => Math.Sqrt((double)v.X * v.X + (double)v.Y * v.Y);
+
     /// <summary>A length (or position, velocity, acceleration, impulse, force) in pixels, in units.</summary>
     internal static float ToUnits(float pixels, float ppu) => pixels / ppu;
 

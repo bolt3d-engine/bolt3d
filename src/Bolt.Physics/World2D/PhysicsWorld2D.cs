@@ -99,8 +99,8 @@ public sealed class PhysicsWorld2D : IDisposable
     /// <summary>A box of <paramref name="width"/> by <paramref name="height"/> pixels at (0, 0), angle 0, whose origin
     /// is the point <paramref name="origin"/> of the box measured from its top-left corner. Mass 0 makes it
     /// static.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A size is not finite or zero or less, the mass is not finite or
-    /// negative, or <paramref name="origin"/> is not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A size is not finite, zero or less, or above 1e15 units, the mass
+    /// is not finite or negative, or <paramref name="origin"/> is not finite.</exception>
     public Body2D CreateBox(float width, float height, float mass, Vector2 origin)
     {
         var world = Live;
@@ -117,8 +117,8 @@ public sealed class PhysicsWorld2D : IDisposable
 
     /// <summary>A circle of <paramref name="radius"/> pixels at (0, 0), angle 0, whose centre is
     /// <paramref name="centre"/> from the body's origin. Mass 0 makes it static.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The radius is not finite or zero or less, the mass is not finite
-    /// or negative, or <paramref name="centre"/> is not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The radius is not finite, zero or less, or above 1e15 units, the
+    /// mass is not finite or negative, or <paramref name="centre"/> is not finite.</exception>
     public Body2D CreateCircle(float radius, float mass, Vector2 centre)
     {
         var world = Live;
@@ -211,8 +211,8 @@ public sealed class PhysicsWorld2D : IDisposable
     /// <exception cref="ArgumentException">The two bodies are the same, or a body belongs to another world or was
     /// removed.</exception>
     /// <exception cref="InvalidOperationException">Both bodies are static.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The length is not finite or is zero or less, or the frequency or
-    /// the damping is not finite or is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The length is not finite, zero or less, or above 1e15 units, or
+    /// the frequency or the damping is not finite or is negative.</exception>
     public BodyJoint2D CreateSpring(Body2D body1, Body2D body2, float length, float frequency, float damping)
     {
         var world = Live;
@@ -584,12 +584,13 @@ public sealed class PhysicsWorld2D : IDisposable
         body.Kinematic = false;
     }
 
-    /// <summary>A size in pixels, in units; refused when not finite or zero or less, in pixels or in units.</summary>
+    /// <summary>A size in pixels, in units; refused when not finite or zero or less, in pixels or in units, or above
+    /// <see cref="Units2D.MaxSize"/> units (1e15: its square would no longer be comfortably finite).</summary>
     float Size(float pixels, string name)
     {
         var units = Units2D.ToUnits(pixels, _ppu);
-        if (!float.IsFinite(pixels) || pixels <= 0 || !float.IsFinite(units) || units <= 0)
-            throw new ArgumentOutOfRangeException(name, $"{name} must be finite and greater than zero.");
+        if (!float.IsFinite(pixels) || pixels <= 0 || !float.IsFinite(units) || units <= 0 || units > Units2D.MaxSize)
+            throw new ArgumentOutOfRangeException(name, $"{name} must be finite, greater than zero and at most 1e15 units.");
         return units;
     }
 

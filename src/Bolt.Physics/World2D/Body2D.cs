@@ -100,9 +100,11 @@ public sealed class Body2D
     }
 
     /// <summary>The velocity of the body's origin, in pixels per second; (0, 0) for a static body. Setting it wakes
-    /// the body.</summary>
+    /// the body. A speed above <see cref="PhysicsWorld2D.TopSpeed"/> is allowed: the body goes at the top
+    /// speed.</summary>
     /// <exception cref="InvalidOperationException">The body is static, or was removed.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A component is not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A component is not finite, or the speed is above
+    /// <see cref="Units2D.MaxSpeed"/> (1e15 units per second).</exception>
     public Vector2 Velocity
     {
         get => IsStatic ? Vector2.Zero : Units2D.ToPixels(Native.LinearVelocity, Ppu);
@@ -110,6 +112,7 @@ public sealed class Body2D
         {
             ThrowIfStatic();
             var units = Units2D.CheckedUnits(value, Ppu, nameof(Velocity));
+            Units2D.CheckSpeed(Units2D.Length(units), 0, nameof(Velocity));
             ThrowIfRemoved();
             Native.LinearVelocity = units;
             Native.Awake = true;
@@ -120,7 +123,8 @@ public sealed class Body2D
     /// screen). 0 for a static body. Aether turns a body at most 90 degrees a step, so it reads at most 5400. Setting
     /// it wakes the body.</summary>
     /// <exception cref="InvalidOperationException">The body is static, or was removed.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Not finite, or above <see cref="Units2D.MaxSpin"/> (1e15 radians
+    /// per second).</exception>
     public float Spin
     {
         get => IsStatic ? 0 : Units2D.ToDegreesPerSecond(Native.AngularVelocity);
@@ -128,6 +132,7 @@ public sealed class Body2D
         {
             ThrowIfStatic();
             var radians = Units2D.CheckedSpin(value, nameof(Spin));
+            Units2D.CheckSpeed(0, radians, nameof(Spin));
             ThrowIfRemoved();
             Native.AngularVelocity = radians;
             Native.Awake = true;
@@ -244,7 +249,8 @@ public sealed class Body2D
     internal List<(AVector2 Force, AVector2? Point)> Forces { get; } = [];
 
     /// <summary>The sum of <see cref="Forces"/> and of their moments about the centre of mass when given, in units:
-    /// what they would add to the velocity and spin in one step is kept finite.</summary>
+    /// what they could make the velocity and spin in one update is kept within <see cref="Units2D.MaxSpeed"/> and
+    /// <see cref="Units2D.MaxSpin"/>.</summary>
     (AVector2 Force, float Torque) _forceSum;
 
     /// <summary>Wakes a sleeping dynamic body; does nothing for a static body.</summary>
@@ -260,14 +266,18 @@ public sealed class Body2D
     /// Wakes the body.</summary>
     /// <exception cref="InvalidOperationException">The body is static, or was removed.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A component is not finite, or the velocity or spin it gives
-    /// would not be.</exception>
+    /// would be above <see cref="Units2D.MaxSpeed"/> or <see cref="Units2D.MaxSpin"/>.</exception>
     public void Push(Vector2 impulse, Vector2? point = null)
     {
         ThrowIfStatic();
         var units = Units2D.CheckedImpulse(impulse, Ppu, nameof(impulse));
         var at = point is { } p ? Units2D.CheckedUnits(p, Ppu, nameof(point)) : (AVector2?)null;
         ThrowIfRemoved();
-        CheckChange(units, Moment(units, at), nameof(impulse));
+        var (velocity, spin) = (Native.LinearVelocity, (double)Native.AngularVelocity);
+        var (mass, inertia) = (Native.Mass, CentralInertia());
+        var vx = velocity.X + (double)units.X / mass;
+        var vy = velocity.Y + (double)units.Y / mass;
+        Units2D.CheckSpeed(Math.Sqrt(vx * vx + vy * vy), spin + Moment(units, at) / inertia, nameof(impulse));
         Native.Awake = true;
         if (at is { } a) Native.ApplyLinearImpulse(units, a);
         else Native.ApplyLinearImpulse(units);
@@ -278,8 +288,10 @@ public sealed class Body2D
     /// <see cref="PhysicsWorld2D.Update"/> only: it acts in each of that update's steps, so for the time the update
     /// simulates. Forces given before one update add up.</summary>
     /// <exception cref="InvalidOperationException">The body is static, or was removed.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A component is not finite, or the forces given would change the
-    /// velocity or spin in one step by more than is finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A component is not finite, or the forces given could make the
+    /// velocity or spin above <see cref="Units2D.MaxSpeed"/> or <see cref="Units2D.MaxSpin"/> in the next update: the
+    /// present speed plus, for each of its up to 10 steps, a sixtieth of the gravity and of the forces over the
+    /// mass (the spin likewise with the moments over the inertia).</exception>
     public void Force(Vector2 force, Vector2? point = null)
     {
         ThrowIfStatic();
@@ -289,7 +301,12 @@ public sealed class Body2D
         var sum = (Force: _forceSum.Force + units, Torque: _forceSum.Torque + Moment(units, at));
         if (!Units2D.IsFinite(sum.Force) || !float.IsFinite(sum.Torque))
             throw new ArgumentOutOfRangeException(nameof(force), "force is too large for the body's mass.");
-        CheckChange(sum.Force / 60, sum.Torque / 60, nameof(force));
+        var acceleration = Units2D.Length(sum.Force) / Native.Mass;      // Aether: InvMass * Force, before the step
+        var angular = Math.Abs((double)sum.Torque) / CentralInertia();   // Aether: InvI * Torque
+        var gravity = Units2D.Length(Units2D.ToUnits(World.Gravity, Ppu));
+        const double steps = 10.0 / 60;   // the up to 10 steps of 1/60 s of one update
+        Units2D.CheckSpeed(Units2D.Length(Native.LinearVelocity) + steps * (gravity + acceleration),
+            Math.Abs(Native.AngularVelocity) + steps * angular, nameof(force));
         _forceSum = sum;
         if (Forces.Count == 0) World.Forced.Add(this);
         Forces.Add((units, at));
@@ -311,19 +328,13 @@ public sealed class Body2D
         return r.X * amount.Y - r.Y * amount.X;
     }
 
-    /// <summary>Refuses an impulse (or one step of force) of <paramref name="linear"/> and moment
-    /// <paramref name="angular"/>, in units, that would make the body's velocity in pixels per second or its spin in
-    /// degrees per second not finite, so no NaN or infinity reaches Aether.</summary>
-    void CheckChange(AVector2 linear, float angular, string name)
+    /// <summary>The body's rotational inertia about its centre of mass, in units (Aether's <c>Inertia</c> is about the
+    /// body's origin).</summary>
+    double CentralInertia()
     {
         var native = Native;
-        var mass = native.Mass;
         var centre = native.LocalCenter;
-        var inertia = native.Inertia - mass * (centre.X * centre.X + centre.Y * centre.Y);   // about the centre
-        var velocity = Units2D.ToPixels(native.LinearVelocity + linear * (1 / mass), Ppu);
-        var spin = Units2D.ToDegreesPerSecond(native.AngularVelocity + angular / inertia);
-        if (!Units2D.IsFinite(velocity) || !float.IsFinite(spin))
-            throw new ArgumentOutOfRangeException(name, $"{name} is too large for the body's mass.");
+        return native.Inertia - (double)native.Mass * ((double)centre.X * centre.X + (double)centre.Y * centre.Y);
     }
 
     /// <summary>Wakes the body, if dynamic, and every dynamic body it has a contact with, so a changed surface acts on

@@ -91,6 +91,9 @@ public class World2DTests
         Assert.Throws<ArgumentOutOfRangeException>(() => world.CreateCircle(10, float.PositiveInfinity, Vector2.Zero));
         var error = Assert.Throws<ArgumentException>(() => world.CreateLine(new Vector2(5, 5), new Vector2(5, 5)));
         Assert.StartsWith("the two ends must not be the same point", error.Message);
+        // finite, but its square in units overflows
+        Assert.Throws<ArgumentOutOfRangeException>(() => world.CreateBox(1e30f, 10, 0, Vector2.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => world.CreateCircle(1e30f, 0, Vector2.Zero));
         Assert.Equal(0, world.BodyCount);
     }
 
