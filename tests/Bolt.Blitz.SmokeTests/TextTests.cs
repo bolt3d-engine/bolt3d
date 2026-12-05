@@ -93,7 +93,7 @@ public sealed class TextTests(ITestOutputHelper log)
 
     /// <summary>LoadFont's metrics against Blitz3D's (Text/metrics.txt): heights equal, every character's advance within
     /// one pixel. The differences are logged (a different rasteriser: an accepted limit).</summary>
-    [FontsFact("Arial", "Courier New", "Verdana")]
+    [FontsFact("Arial", "Courier New", "Verdana", "coure.fon")]
     public void Loaded_fonts_are_within_a_pixel_a_character_of_blitz3d()
     {
         const string source = """
@@ -200,7 +200,7 @@ public sealed class TextTests(ITestOutputHelper log)
     /// <summary>30 Prints on the 400x300 default display with a blue cls colour: the first scroll is 12 pixels, then 13 a
     /// line, and the freed strips are blue; the last line sits at y 287. Each row: the background at x 399 and the lit
     /// pixels of the first 64 columns.</summary>
-    [Fact]
+    [DefaultFontPixelsFact]
     public void Print_scrolls_by_the_overflow_and_fills_the_strip_with_the_cls_colour()
     {
         var output = Expect("scroll", Program("""
@@ -224,7 +224,7 @@ public sealed class TextTests(ITestOutputHelper log)
 
     /// <summary>Locate 100,50 : Write "a" : Print "b" puts b right after a, and the next Print starts the next line at x
     /// 0; Locate clamps to the display.</summary>
-    [Fact]
+    [DefaultFontPixelsFact]
     public void Write_continues_the_line_and_Print_ends_it()
     {
         Expect("writeprint", Program("""
@@ -239,7 +239,7 @@ public sealed class TextTests(ITestOutputHelper log)
     }
 
     /// <summary>Print ignores the current buffer's origin and viewport, and draws on the display from the back buffer.</summary>
-    [Fact]
+    [DefaultFontPixelsFact]
     public void Print_ignores_origin_and_viewport()
     {
         var output = Expect("printorigin", Program("""
@@ -258,7 +258,7 @@ public sealed class TextTests(ITestOutputHelper log)
 
     /// <summary>Text centred both ways with the default font: x minus half the width, y minus half the height (integer
     /// division), with origin and viewport; pixel for pixel as Blitz3D.</summary>
-    [Fact]
+    [DefaultFontPixelsFact]
     public void Text_centres_and_draws_the_default_font_exactly()
     {
         Expect("textcentre", Program("""
@@ -418,7 +418,7 @@ public sealed class TextTests(ITestOutputHelper log)
     // ----- underline -----
 
     /// <summary>The rows an underline lights under a string of spaces, for TrueType and the bitmap Courier, as Blitz3D.</summary>
-    [FontsFact("Arial", "Courier New")]
+    [FontsFact("Arial", "Courier New", "coure.fon")]
     public void Underlines_are_drawn_where_blitz3d_draws_them() => Expect("underline", Program("""
         Graphics 320,200,0,2
         SetBuffer BackBuffer()

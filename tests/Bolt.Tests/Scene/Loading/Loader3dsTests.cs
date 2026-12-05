@@ -79,7 +79,7 @@ public sealed class Loader3dsTests : IDisposable
         // Blitz3D samples and of the 3d_examples media loads both ways, with no exception inside the loader.
         using var failures = new LoaderFailures();
         var roots = new[] { XCorpus.SamplesRoot, XCorpus.MediaRoot }.Where(r => r is not null).Select(r => r!);
-        var files = roots.SelectMany(r => Directory.EnumerateFiles(r, "*.3ds", SearchOption.AllDirectories)).ToList();
+        var files = roots.SelectMany(r => Directory.EnumerateFiles(r, "*.3ds", new EnumerationOptions { RecurseSubdirectories = true, MatchCasing = MatchCasing.CaseInsensitive })).ToList();
         Assert.True(files.Count >= 5, $"{files.Count} files");
         var n = 0;
         foreach (var file in files)

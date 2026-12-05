@@ -80,6 +80,10 @@ static class Recordings
         }
     }
 
+    /// <summary>True on Windows x64, where the recordings were checked value by value against real Blitz3D.</summary>
+    public static bool ReferenceMaths { get; } = OperatingSystem.IsWindows()
+        && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64;
+
     /// <summary>Runs <paramref name="source"/> through Bolt with <paramref name="folder"/> as its current directory and
     /// compares what it prints with <paramref name="expected"/>; the loose values found must be exactly
     /// <paramref name="knownLoose"/> (each written "line N: blitz -> bolt"). With BOLT_ORACLE=1 the program also runs on
@@ -94,7 +98,10 @@ static class Recordings
     {
         var bolt = GraphicsRun.RunWith(source, o => o.WorkingDirectory = folder, null).Output;
         var loose = Compare(normalize(expected), Join(normalize(Lines(bolt))), name, "Bolt");
-        Assert.True(loose.SequenceEqual(knownLoose),
+        // Which values are only loosely Blitz3D's is fixed on Windows x64, where the recordings were checked. Elsewhere the
+        // C library's sines and ARM64's vector instructions round other values in the last digit (docs/testing.md); every
+        // value is still within the loose tolerance there, or Compare has failed already.
+        Assert.True(!ReferenceMaths || loose.SequenceEqual(knownLoose),
             $"{name}: the values matching Blitz3D only loosely are not the ones listed:\n" + string.Join("\n", loose));
         if (Environment.GetEnvironmentVariable("BOLT_ORACLE") == "1")
         {

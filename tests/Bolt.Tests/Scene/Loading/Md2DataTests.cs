@@ -380,7 +380,7 @@ public sealed class Md2DataTests
                 "6beb288cb5962393684a59a4a44ac11524894939");
         var release = Path.Combine(root, "_release");
         return Directory.Exists(release)
-            ? Directory.EnumerateFiles(release, "*.md2", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray()
+            ? Directory.EnumerateFiles(release, "*.md2", new EnumerationOptions { RecurseSubdirectories = true, MatchCasing = MatchCasing.CaseInsensitive }).Order(StringComparer.Ordinal).ToArray()
             : [];
     }
 

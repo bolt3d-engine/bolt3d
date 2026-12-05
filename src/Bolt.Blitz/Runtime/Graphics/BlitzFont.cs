@@ -107,6 +107,10 @@ internal sealed class BlitzFont : IDisposable
             fixedWidths[code] = Windows1252.IsUndefined((byte)code) ? 0 : DefaultAdvance;
         if (WindowsBitmapCourier(12) is { } courier)
             return new BlitzFont(courier, true, DefaultHeight, false, fixedWidths);
+        // Off Windows a stand-in comes before Courier New itself (macOS has it): at this size Courier New's thin strokes
+        // nearly vanish without GDI's hinting, and the stand-ins are nearer to the bitmap font's weight.
+        if (Substitute("courier", DefaultHeight, false, false) is { } likeCourier)
+            return new BlitzFont(likeCourier, true, DefaultHeight, false, fixedWidths);
         if (TryLoad(() => Font.LoadSystemForCellHeight("Courier New", DefaultHeight, monochrome: true)) is { } courierNew)
             return new BlitzFont(courierNew, true, DefaultHeight, false, fixedWidths);
         return new BlitzFont(Font.Default, false, DefaultHeight, false, fixedWidths);
@@ -129,7 +133,9 @@ internal sealed class BlitzFont : IDisposable
             font = WindowsBitmapCourier(cell);
         else if (name.Trim().Length > 0)
             font = TryLoad(() => Font.LoadSystemForCellHeight(name, cell, bold, italic, monochrome: true));
+        font ??= Substitute(name, cell, bold, italic);
         font ??= TryLoad(() => Font.LoadSystemForCellHeight("Arial", cell, bold, italic, monochrome: true));
+        font ??= Substitute("Arial", cell, bold, italic) ?? AnyFont(cell, bold, italic);
         if (font is null)
             return null;
         return new BlitzFont(font, true, font.CellHeight, underline, null);
@@ -141,6 +147,50 @@ internal sealed class BlitzFont : IDisposable
     {
         long cell = height > 0 ? height : (long)Math.Ceiling((height == 0 ? 20 : -(long)height) * 1.15);
         return (int)Math.Clamp(cell, 1, MaxHeight);
+    }
+
+    /// <summary>Families that stand in for the fonts Blitz programs name, where Windows' own are not installed: first
+    /// the ones drawn to the same widths (Liberation, Arimo, Cousine, Tinos), then the nearest common ones.</summary>
+    static readonly (string[] Wanted, string[] Instead)[] Substitutes =
+    [
+        (["arial", "helvetica", "ms sans serif", "microsoft sans serif"],
+            ["Arial", "Liberation Sans", "Arimo", "Helvetica", "Helvetica Neue", "DejaVu Sans", "Noto Sans"]),
+        (["courier new", "courier", "fixedsys", "terminal", "lucida console", "consolas"],
+            ["Liberation Mono", "Cousine", "Courier", "DejaVu Sans Mono", "Noto Sans Mono", "Menlo", "Courier New"]),
+        (["times new roman", "times", "ms serif", "georgia"],
+            ["Times New Roman", "Liberation Serif", "Tinos", "Times", "DejaVu Serif", "Noto Serif"]),
+        (["verdana", "tahoma", "trebuchet ms", "segoe ui", "comic sans ms", "impact", "system"],
+            ["Verdana", "DejaVu Sans", "Liberation Sans", "Arimo", "Helvetica", "Noto Sans"]),
+    ];
+
+    /// <summary>Off Windows: the first installed stand-in for the family (see <see cref="Substitutes"/>), as GDI gives
+    /// another face for a family it does not have. Null on Windows, where the loader's own rule (Arial) is Blitz3D's.</summary>
+    static Font? Substitute(string family, int cell, bool bold, bool italic)
+    {
+        if (OperatingSystem.IsWindows())
+            return null;
+        var wanted = family.Trim().ToLowerInvariant();
+        foreach (var (names, instead) in Substitutes)
+        {
+            if (Array.IndexOf(names, wanted) < 0)
+                continue;
+            foreach (var candidate in instead)
+                if (TryLoad(() => Font.LoadSystemForCellHeight(candidate, cell, bold, italic, monochrome: true)) is { } font)
+                    return font;
+        }
+        return null;
+    }
+
+    /// <summary>Off Windows, when not even a stand-in for Arial is installed: the first installed upright, regular face
+    /// that loads, so text shows in some font rather than LoadFont failing.</summary>
+    static Font? AnyFont(int cell, bool bold, bool italic)
+    {
+        if (OperatingSystem.IsWindows())
+            return null;
+        foreach (var face in SystemFonts.All.Where(f => !f.Bold && !f.Italic).Take(8))
+            if (TryLoad(() => Font.LoadSystemForCellHeight(face.Family, cell, bold, italic, monochrome: true)) is { } font)
+                return font;
+        return null;
     }
 
     static Font? WindowsBitmapCourier(int cell)

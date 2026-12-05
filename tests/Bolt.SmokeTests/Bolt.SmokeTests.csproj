@@ -18,6 +18,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The runner that gives the tests the main thread (macOS): a copy lands in the output folder. -->
+    <ProjectReference Include="../../tools/SmokeRunner/SmokeRunner.csproj" />
     <ProjectReference Include="..\..\src\Bolt\Bolt.csproj" />
     <ProjectReference Include="..\..\samples\Mesh3D\Mesh3D.csproj" />
     <ProjectReference Include="..\..\samples\World3D\World3D.csproj" />

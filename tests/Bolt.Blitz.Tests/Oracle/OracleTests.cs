@@ -182,6 +182,20 @@ public class OracleTests
 
     /// <summary>The check's verdict on a program whose Include files are the given (path, text) pairs below a files folder;
     /// the program runs in <paramref name="folder"/> of it.</summary>
+    static bool FileSystemIgnoresCase()
+    {
+        var folder = Directory.CreateTempSubdirectory("bolt-oracle-case-");
+        try
+        {
+            File.WriteAllText(Path.Combine(folder.FullName, "a.txt"), "");
+            return File.Exists(Path.Combine(folder.FullName, "A.TXT"));
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
     static string? Refusal(string source, string folder, params (string Path, string Text)[] included)
     {
         var files = Directory.CreateTempSubdirectory("bolt-oracle-files-");
@@ -256,7 +270,14 @@ public class OracleTests
     public void TheSameFileIncludedTwiceIsCheckedAndBlitzIncludesItOnce()
     {
         Assert.NotNull(Refusal("Include \"bad.bb\"\nInclude \"bad.bb\"", "", ("bad.bb", "Graphics 800,600,0,2\n")));
-        Assert.Null(Refusal("Include \"ok.bb\"\nInclude \"./ok.bb\"\nInclude \"OK.bb\"", "", ("ok.bb", "Graphics 320,240,0,2\n")));
+        Assert.Null(Refusal("Include \"ok.bb\"\nInclude \"./ok.bb\"", "", ("ok.bb", "Graphics 320,240,0,2\n")));
+        // The name in another case is the same file where Blitz3D runs. The check reads the files as the file system gives
+        // them (it runs before real Blitz3D, so on Windows only): where case counts there is no "OK.bb".
+        var otherCase = Refusal("Include \"ok.bb\"\nInclude \"OK.bb\"", "", ("ok.bb", "Graphics 320,240,0,2\n"));
+        if (FileSystemIgnoresCase())
+            Assert.Null(otherCase);
+        else
+            Assert.Contains("not among", otherCase);
         // Two files including each other end the walk.
         Assert.Null(Refusal("Include \"a.bb\"", "", ("a.bb", "Include \"b.bb\"\n"), ("b.bb", "Include \"a.bb\"\n")));
     }

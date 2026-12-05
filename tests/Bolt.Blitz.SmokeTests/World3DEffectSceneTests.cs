@@ -38,7 +38,7 @@ public sealed class World3DEffectSceneTests
         var (width, height, pixels) = Picture(File.ReadAllText(Path.Combine(Folder(), name + ".bb")));
         PictureBaseline.Check(name, pixels, width, height,
             Path.Combine(Folder(), "Baselines"), Path.Combine(AppContext.BaseDirectory, "BaselineFailures"),
-            Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null);
+            Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null, PictureBaseline.PlatformVariant);
     }
 
     [Fact]

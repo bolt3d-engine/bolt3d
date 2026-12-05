@@ -14,7 +14,9 @@ internal static class ProgramLoader
         if (!File.Exists(full)) throw new FileNotFoundException($"Unable to open main file '{full}'", full);
         var mainDir = Path.GetDirectoryName(full)!;
 
-        static string? Read(string key) => File.Exists(key) ? Encoding.Latin1.GetString(File.ReadAllBytes(key)) : null;
+        // An Include names its file in any case, as on Windows.
+        static string? Read(string key) =>
+            FileNames.MatchExistingCase(key) is var file && File.Exists(file) ? Encoding.Latin1.GetString(File.ReadAllBytes(file)) : null;
 
         return new Session(full, Read(full)!, (path, includingKey) => Candidates(mainDir, path, includingKey), Read).Run();
     }
@@ -22,7 +24,7 @@ internal static class ProgramLoader
     /// <summary>The files an Include may name: the main file's folder first, then the including file's folder.</summary>
     static IEnumerable<string> Candidates(string mainDir, string path, string includingKey) =>
         new[] { mainDir, Path.GetDirectoryName(includingKey)! }
-            .Select(dir => Path.GetFullPath(Path.Combine(dir, path)))
+            .Select(dir => Path.GetFullPath(Path.Combine(dir, FileNames.FromWindows(path))))
             .Distinct(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Which of <paramref name="files"/> (full paths) are included by another of them, found the way <see cref="Load"/>

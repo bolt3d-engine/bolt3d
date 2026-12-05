@@ -65,6 +65,12 @@ internal sealed partial class GlDevice : IGpuDevice
             "supports. Anything else is a bug in Bolt or the driver: please report it.");
     }
 
+    /// <summary>Called while a context is still current, just before another one is made current or this one is destroyed.
+    /// Sends its pending commands to the driver: what one context did to a shared texture or buffer is promised to the
+    /// other contexts only once the commands were flushed (Apple's driver holds to that: a buffer filled in one context
+    /// and drawn from in another straight away is still empty there).</summary>
+    internal void ContextLeaving() => _gl.Flush();
+
     /// <summary>Called whenever a context is made current. The first call for a context sets up its default state.</summary>
     internal void ContextChanged(object contextKey)
     {

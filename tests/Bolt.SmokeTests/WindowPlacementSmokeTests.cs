@@ -46,6 +46,12 @@ public sealed class WindowPlacementSmokeTests(GpuFixture fixture)
     [Fact] public void Center_puts_the_window_in_the_middle_of_its_monitor() => Gpu(() => {
         using var window = new Window(160, 120, "Centred", vsync: false);
         window.Center();
+        if (!window.CanBePlaced)
+        {
+            // Wayland: the compositor alone places windows and does not say where. Centring changes nothing and fails nothing.
+            fixture.Window.BeginFrame().Dispose();
+            return;
+        }
         var (position, size, monitor) = window.Placement();
         int centreX = position.X + size.X / 2, centreY = position.Y + size.Y / 2;
         int monitorX = monitor.X + monitor.Width / 2, monitorY = monitor.Y + monitor.Height / 2;
@@ -62,7 +68,10 @@ public sealed class WindowPlacementSmokeTests(GpuFixture fixture)
         var before = (window.Width, window.Height, window.Placement());
         window.IsVisible = true;
         Assert.True(window.IsVisible);
-        Assert.Equal((640, 220, before.Item3), (window.Width, window.Height, window.Placement()));
+        if (window.CanBePlaced)
+            Assert.Equal((640, 220, before.Item3), (window.Width, window.Height, window.Placement()));
+        else   // Wayland says how the desktop is scaled only when the window shows: the pixels stay, the screen units follow
+            Assert.Equal((640, 220), (window.Width, window.Height));
         fixture.Window.BeginFrame().Dispose();
     });
 

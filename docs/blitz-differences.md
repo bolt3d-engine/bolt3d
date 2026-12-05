@@ -46,6 +46,10 @@ lists what is still different, so that a program that behaves differently here i
   `bolt run --refresh <hz>` changes the rate; `--refresh 0` follows the monitor instead.
 - **Scaled desktops.** On a desktop scaled above 100 %, the window is the program's size in logical pixels and the
   display is stretched to it with nearest filtering (no blur; some rows and columns are doubled).
+- **Linux under Wayland.** The desktop places every window itself: the window is not centred by Bolt and cannot ask
+  where it is. With `--refresh 0` the wait for the monitor is timed by a clock at the monitor's rate instead of by the
+  driver, because under Wayland the driver's wait never ends while the window is not seen (another workspace, a locked
+  screen); a program keeps running there instead of stopping. A minimised window keeps its size (on macOS too).
 - **Gamma.** `SetGamma` stores its values (`GammaRed` and the others read them back) but has no visible effect.
 - **Video memory.** `TotalVidMem()` and `AvailVidMem()` always answer 256 MB.
 - **3D queries.** `GfxMode3D`, `GfxMode3DExists` and `Windowed3D` answer as for 2D modes.
@@ -143,6 +147,11 @@ Blitz3D's, while every number a program reads back is Blitz3D's, within the last
   that is noise around 0, 1.16147e-005 against 2.03256e-005), `EntityParent` with global coordinates (yaw 61.4036
   against 61.4035), `TurnEntity` global under a parent, and normals after `RotateMesh` (-0.00966874, equal to four
   digits). Bolt does not chase these digits.
+- **Linux and macOS.** Sines, cosines and arctangents come from the system's C library, and ARM64 processors (Apple
+  silicon) have other vector instructions, so 3D values there can differ from Bolt on Windows in the last printed
+  digit too (measured: `EntityYaw` -18.435 on Windows and in Blitz3D, -18.43495 on macOS, printed -18.4349; an angle
+  of -180 printed as 180; after ten collisions in one `UpdateWorld`, a position off by 0.00002). 2D results are the
+  same on every system.
 - **Not a number.** Where Blitz3D's arithmetic gives NaN, Bolt gives NaN too (printed `NaN`), and in debug mode writes
   a warning to the debug log, once per command per run:
   - `EntityX/Y/Z`, `EntityPitch/Yaw/Roll`, `GetMatElement`, `EntityDistance`, `DeltaYaw`, `DeltaPitch`, and the
@@ -206,9 +215,8 @@ quickly, without reading more than the file holds.
 - **Texture names in model files.** As in Blitz3D, a texture is looked for first by its file name alone in the
   model's folder, then by the name as the model wrote it. A name that starts with two slashes or backslashes (a
   network path such as `\\server\share\skin.png`) is looked for only in the model's folder: a model file cannot
-  make Bolt contact another machine. On a file system where case counts (Linux), a texture whose name differs from
-  the file's in case is not found yet (Blitz3D runs only on Windows, where case does not count); known work for
-  those systems.
+  make Bolt contact another machine. On Linux and macOS the name is found in any case and without its drive letter
+  (see [File names on Linux and macOS](#file-names-on-linux-and-macos)).
 - **Surfaces merge as in Blitz3D.** `LoadMesh`, the loaders and `AddMesh` put two brushes into one surface only when
   everything about how they draw is equal: colour, alpha, shininess, blend, effects, and for each texture layer the
   texture, its blend (`TextureBlend`), its coordinate set (`TextureCoords`) and whether it was ever scaled, moved or
@@ -515,6 +523,14 @@ the behaviour follows FMOD 3's documented rules and is judged by ear.
 - **Unknown families** fall back to Arial at the asked height, as Windows substitutes a face.
   Windows does not always pick Arial: `LoadFont("blitz")` gives an 8x13 bitmap face there, so a program that
   relies on such a name looks different here (pxGUI's Font Image Creator does).
+- **Fonts on Linux and macOS.** The default font there is not Windows' bitmap Courier (the file belongs to Windows)
+  but the nearest installed fixed-width font (Liberation Mono, Cousine, Courier, DejaVu Sans Mono, Menlo, last Courier
+  New, whose thin strokes almost vanish at this size), in the same cell: 13 pixels high and 8 wide, so everything a program measures or positions is the same and only the
+  letter shapes differ. `LoadFont` looks in the system's font folders; a family that is not installed is replaced by
+  one drawn to the same widths where there is one (Arial by Liberation Sans or Arimo, Courier New by Liberation Mono
+  or Cousine, Times New Roman by Liberation Serif or Tinos), then by the nearest common family (Helvetica, DejaVu,
+  Noto), then by Arial's replacement, then by any installed font. `LoadFont` returns 0 only when the machine has no
+  usable font at all.
 - **Tahoma widths.** At size 20 a 30-character sentence measures 171 pixels here and 194 in Blitz3D; Tahoma bold
   has the same widths but thicker stems (3 pixels against 2), because Windows hints the glyphs.
 - **Arial 48 and Tahoma** come out 1-2 pixels per em smaller than in Blitz3D, which renders them at a slightly larger
@@ -527,6 +543,31 @@ the behaviour follows FMOD 3's documented rules and is judged by ear.
   texture of the graphics card cannot be made: `CreateImage`, `LoadImage` and `LoadAnimImage` give 0.
 - **Locks are hints.** Every pixel command works with or without `LockBuffer`; in Blitz3D the fast commands outside a
   lock read garbage or crash.
+
+## File names on Linux and macOS
+
+Blitz programs are written for Windows: `media\Ship.PNG` for a file called `Media/ship.png`, sometimes a drive
+letter. They run unedited on Linux and macOS. Wherever a program, an `Include` or a model file names a file or a
+directory:
+
+- **Either separator.** `\` and `/` both separate directories, on every system.
+- **Any case.** A name that exists as written is used as written. Otherwise each part of the path is looked for
+  without regard to case, from the left; if two entries differ only in case (possible only off Windows), the one that
+  sorts first by character code wins (capitals before small letters). A part that exists in no case is kept as
+  written, so a new file gets the name the program wrote, inside the directories found.
+- **Drive letters are dropped.** There are no drives: `C:\games\a.png` is `/games/a.png`, and `C:a.png` is `a.png`
+  in the current directory. A network name (`\\server\share\a.png`) is `/server/share/a.png`. `ReadDir ""` lists `/`.
+- **What a program gets back is the system's own form.** `CurrentDir()` ends with `/` there (with `\` on Windows),
+  and `NextFile` gives names in the case they have. A program that adds a name to `CurrentDir()` works; one that
+  searches the result for `\` does not.
+- **Characters Windows refuses.** `WriteFile`, `OpenFile`, `ReadFile`, `CreateDir` and the target of `CopyFile` do
+  nothing (and answer 0) for a name with `* ? " < > |` or a control character, as on Windows, although these systems
+  would take it.
+- **`DeleteFile` keeps Windows' two refusals:** a file the program itself has open, and a read-only file (one the
+  user may not write), are not deleted. A file that another program has open is deleted on these systems and not on
+  Windows.
+- **The program's own main file** is named to `bolt` on the command line in the system's own way; nothing is mapped
+  there.
 
 ## Undocumented but tolerated
 

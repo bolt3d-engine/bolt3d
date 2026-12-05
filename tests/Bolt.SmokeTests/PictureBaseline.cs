@@ -32,25 +32,55 @@ internal static class PictureBaseline
             Path.Combine(AppContext.BaseDirectory, "Scene", "Baselines"),
             Path.Combine(AppContext.BaseDirectory, "BaselineFailures"),
             Environment.GetEnvironmentVariable(RecordVariable) == "1",
-            Path.Combine(SourceFolder(), "Scene", "Baselines"));
+            Path.Combine(SourceFolder(), "Scene", "Baselines"), PlatformVariant);
+
+    /// <summary>Which baselines this machine may have of its own: null on Windows, whose pictures are the common
+    /// baselines (<c>&lt;name&gt;.png</c>); "linux" and "macos" elsewhere, where a picture that another graphics driver
+    /// draws a little differently has its own baseline <c>&lt;name&gt;.linux.png</c> or <c>&lt;name&gt;.macos.png</c>.</summary>
+    public static string? PlatformVariant { get; } =
+        OperatingSystem.IsWindows() ? null : OperatingSystem.IsMacOS() ? "macos" : "linux";
 
     /// <summary><see cref="Check(string, ReadOnlySpan{Color}, int, int)"/> with its folders and switch given:
     /// baselines are read from <paramref name="baselines"/>; failure pictures go to <paramref name="failures"/>;
     /// recording writes to <paramref name="sourceBaselines"/> (when given) and to <paramref name="baselines"/>.</summary>
+    /// <remarks>With a <paramref name="variant"/> the picture is compared with <c>&lt;name&gt;.&lt;variant&gt;.png</c> when
+    /// that file exists, else with the common <c>&lt;name&gt;.png</c>. Recording with a variant never writes the common
+    /// baseline: it writes the variant's own file when the picture does not fit the common one, and removes that file
+    /// when it does.</remarks>
     internal static void Check(string name, ReadOnlySpan<Color> pixels, int width, int height, string baselines,
-        string failures, bool record, string? sourceBaselines)
+        string failures, bool record, string? sourceBaselines, string? variant = null)
     {
         if (pixels.Length != width * height)
             throw new ArgumentException($"{pixels.Length} pixels for a {width}x{height} picture.", nameof(pixels));
         var file = name + ".png";
+        var own = variant == null ? null : $"{name}.{variant}.png";
         if (record)
         {
+            if (own != null)
+            {
+                var common = Path.Combine(baselines, file);
+                bool fits = false;
+                if (File.Exists(common))
+                {
+                    var commonPixels = Texture.LoadPixels(common, out int cw, out int ch);
+                    fits = cw == width && ch == height && Compare(commonPixels, pixels, width, height).Passes;
+                }
+                foreach (var folder in new[] { sourceBaselines, baselines })
+                {
+                    if (folder == null) continue;
+                    if (fits) File.Delete(Path.Combine(folder, own));
+                    else WritePng(Path.Combine(folder, own), pixels, width, height);
+                }
+                return;
+            }
             if (sourceBaselines != null) WritePng(Path.Combine(sourceBaselines, file), pixels, width, height);
             WritePng(Path.Combine(baselines, file), pixels, width, height);
             return;
         }
 
-        var baseline = Path.Combine(baselines, file);
+        var baseline = own != null && File.Exists(Path.Combine(baselines, own))
+            ? Path.Combine(baselines, own)
+            : Path.Combine(baselines, file);
         string actualFile = Path.Combine(failures, name + ".actual.png");
         if (!File.Exists(baseline))
         {

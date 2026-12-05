@@ -12,8 +12,9 @@ namespace Bolt;
 public readonly record struct SystemFont(string Path, int FaceIndex, string Family, bool Bold, bool Italic);
 
 /// <summary>
-/// Finds fonts installed on the computer by family name. Only Windows is supported for now; elsewhere nothing is found.
-/// The font folders are scanned once, on first use, reading just the font headers.
+/// Finds fonts installed on the computer by family name: in the Windows fonts folders, and on Linux and macOS in the
+/// usual system and per-user font folders with everything below them. The folders are scanned once, on first use,
+/// reading just the font headers.
 /// </summary>
 public static class SystemFonts
 {
@@ -24,7 +25,7 @@ public static class SystemFonts
 
     /// <summary>
     /// The installed face of <paramref name="family"/> that best matches the style, or null when the family is not
-    /// installed (always null off Windows). Case and surrounding spaces in the name are ignored. When the family has
+    /// installed. Case and surrounding spaces in the name are ignored. When the family has
     /// no face with exactly that style, the nearest one is returned, preferring regular.
     /// </summary>
     public static SystemFont? Find(string family, bool bold = false, bool italic = false)
@@ -52,20 +53,27 @@ public static class SystemFonts
     /// <summary>Reads the font folders now; <see cref="All"/> caches the result of this.</summary>
     internal static IReadOnlyList<SystemFont> Scan()
     {
-        if (!OperatingSystem.IsWindows()) return new List<SystemFont>();
-        return Scan(
-        [
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts"),
-        ], FontFaceReader.Read);
+        if (OperatingSystem.IsWindows())
+            return Scan(
+            [
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts"),
+            ], FontFaceReader.Read);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string[] folders = OperatingSystem.IsMacOS()
+            ? ["/System/Library/Fonts", "/Library/Fonts", Path.Combine(home, "Library", "Fonts")]
+            : ["/usr/share/fonts", "/usr/local/share/fonts", Path.Combine(home, ".local", "share", "fonts"), Path.Combine(home, ".fonts")];
+        return Scan(folders, FontFaceReader.Read, withSubfolders: true);
     }
 
     /// <summary>
     /// Scans the given folders with the given face reader. Whatever one file or folder throws is skipped, because the
     /// result is cached for the whole process and one bad file must not break font lookup.
     /// </summary>
-    internal static IReadOnlyList<SystemFont> Scan(IEnumerable<string> folders, Func<Stream, IReadOnlyList<FontFaceInfo>> read)
+    internal static IReadOnlyList<SystemFont> Scan(IEnumerable<string> folders, Func<Stream, IReadOnlyList<FontFaceInfo>> read,
+        bool withSubfolders = false)
     {
+        var options = new EnumerationOptions { RecurseSubdirectories = withSubfolders, IgnoreInaccessible = true, AttributesToSkip = 0 };
         var found = new List<SystemFont>();
         foreach (var folder in folders)
         {
@@ -73,7 +81,7 @@ public static class SystemFonts
             try
             {
                 if (!Directory.Exists(folder)) continue;
-                files = Directory.GetFiles(folder);
+                files = withSubfolders ? Directory.GetFiles(folder, "*", options) : Directory.GetFiles(folder);
             }
             catch (Exception e) when (IsRecoverable(e)) { continue; }
             Array.Sort(files, StringComparer.OrdinalIgnoreCase);

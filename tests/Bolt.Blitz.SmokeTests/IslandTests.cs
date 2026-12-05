@@ -142,7 +142,7 @@ public sealed class IslandTests(ITestOutputHelper log)
             Assert.Equal((640, 360), (width, height));
             try
             {
-                PictureBaseline.Check($"stop-{i + 1}-{Stops[i]}", pixels, width, height, baselines, failed, record, sourceBaselines: null);
+                PictureBaseline.Check($"stop-{i + 1}-{Stops[i]}", pixels, width, height, baselines, failed, record, sourceBaselines: null, PictureBaseline.PlatformVariant);
             }
             catch (Xunit.Sdk.XunitException e)
             {
@@ -153,7 +153,7 @@ public sealed class IslandTests(ITestOutputHelper log)
 
         // ... and it ended resting at the last stop: the display as the program ended is that stop's picture
         var end = host.DisplayAtEnd!.Value;
-        PictureBaseline.Check("stop-7-surface", end.Pixels, end.Width, end.Height, baselines, failed, record: false, sourceBaselines: null);
+        PictureBaseline.Check("stop-7-surface", end.Pixels, end.Width, end.Height, baselines, failed, record: false, sourceBaselines: null, PictureBaseline.PlatformVariant);
     }
 
     /// <summary>Space takes the camera out of the tour: with W held it flies forward (the picture changes from frame to

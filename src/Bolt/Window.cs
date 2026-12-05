@@ -38,6 +38,27 @@ public sealed class Window : IDisposable
     private readonly DeferredErrors _errors = new();
     private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
     private bool _vsync;
+
+    /// <summary>True when the desktop is Wayland, which differs in three ways the window allows for.
+    /// <para>The swap never waits for the monitor there; with <see cref="VSync"/> the end of a frame waits on the clock
+    /// instead (<see cref="HoldTargetFps"/>). A waiting swap waits for the compositor to ask for a frame, and the
+    /// compositor does not ask while the window cannot be seen (another workspace, minimised, a locked screen): the
+    /// program would stand still inside the swap, with no way to end the wait. The compositor shows whole frames only,
+    /// so nothing tears.</para>
+    /// <para>The compositor tells a window how it is scaled only once the window is shown, so a size set in pixels is
+    /// set again then (<see cref="SettleShown"/>).</para>
+    /// <para>The compositor alone places windows and does not say where: <see cref="Center"/> changes nothing and
+    /// <see cref="Placement"/> reports the position 0,0. A minimised window keeps its size and goes on drawing.</para></summary>
+    private readonly bool _wayland;
+
+    /// <summary>True where the desktop lets a program place its windows and tells it where they are (not on Wayland).</summary>
+    internal bool CanBePlaced => !_wayland;
+
+    /// <summary>True where a minimised window reports the size 0x0 and discards drawing: Windows. On Wayland and macOS it
+    /// keeps its size and draws on unseen.</summary>
+    internal bool MinimisedIsEmpty => OperatingSystem.IsWindows();
+
+    private (int Width, int Height)? _clientPixels;   // the last size set in pixels (SetClientSize)
     private int _targetFps;
     private double _lastFrameEnd;
     private bool _frameOpen, _closeRequested, _disposed;
@@ -51,14 +72,17 @@ public sealed class Window : IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
         ArgumentNullException.ThrowIfNull(title);
+        CheckMacMainThread();
         var device = EnsureDevice();
+        device.ContextLeaving();   // the new window's context becomes current below
+        _wayland = IsWayland();
 
         var options = WindowOptions.Default with
         {
             Size = new Vector2D<int>(width, height),
             Title = title,
             API = Api,
-            VSync = vsync,
+            VSync = vsync && !_wayland,
             WindowBorder = resizable ? WindowBorder.Resizable : WindowBorder.Fixed,
             IsVisible = visible,
             SharedContext = s_hidden!.GLContext,
@@ -78,7 +102,7 @@ public sealed class Window : IDisposable
         {
             device.ContextChanged(_window);
             _vsync = vsync;
-            _window.GLContext!.SwapInterval(vsync ? 1 : 0);
+            _window.GLContext!.SwapInterval(vsync && !_wayland ? 1 : 0);
 
             _batcher = batcher = new Batcher(device);
             _frame = new Frame(device, _batcher, EndFrame);
@@ -88,6 +112,7 @@ public sealed class Window : IDisposable
 
             // Input and size are valid before the first frame.
             _window.DoEvents();
+            if (visible) SettleShown();
             _input.UpdateConnections();
         }
         catch
@@ -100,6 +125,18 @@ public sealed class Window : IDisposable
             MakeHiddenCurrent();
             throw;
         }
+    }
+
+    [System.Runtime.InteropServices.DllImport("libSystem.dylib")]
+    private static extern int pthread_main_np();
+
+    /// <summary>macOS lets only the process's first thread make windows and read their events; on any other thread the
+    /// system stops the process or never answers. Refused here with a message instead.</summary>
+    private static void CheckMacMainThread()
+    {
+        if (OperatingSystem.IsMacOS() && pthread_main_np() == 0)
+            throw new PlatformNotSupportedException(
+                "On macOS a window can be made only on the main thread of the process (the thread that runs Main).");
     }
 
     private static GlDevice EnsureDevice()
@@ -235,8 +272,27 @@ public sealed class Window : IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
         ObjectDisposedException.ThrowIf(_disposed, this);
         GraphicsDevice.CheckThread();
+        _clientPixels = (width, height);
         var (w, h) = ScreenUnits(width, height, PixelScale());
         _window.Size = new Vector2D<int>(w, h);
+        _window.DoEvents();
+    }
+
+    /// <summary>Wayland, when the window has just been shown (see <see cref="_wayland"/>): sets the size asked for in
+    /// pixels again now that the scale is known, and presents once. The context's first buffer was made before the
+    /// compositor said how the window is scaled and keeps the old size until a frame has been presented; a first frame
+    /// drawn into it would be cut off and read back empty.</summary>
+    private void SettleShown()
+    {
+        if (!_wayland) return;
+        if (_clientPixels is var (width, height) && (_window.FramebufferSize.X != width || _window.FramebufferSize.Y != height))
+        {
+            var (w, h) = ScreenUnits(width, height, PixelScale());
+            _window.Size = new Vector2D<int>(w, h);
+            _window.DoEvents();
+        }
+        MakeCurrent();
+        _window.GLContext!.SwapBuffers();
         _window.DoEvents();
     }
 
@@ -259,8 +315,10 @@ public sealed class Window : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             GraphicsDevice.CheckThread();
+            bool shown = value && !_window.IsVisible;
             _window.IsVisible = value;
             _window.DoEvents();
+            if (shown) SettleShown();
         }
     }
 
@@ -290,8 +348,8 @@ public sealed class Window : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_vsync == value) return;
             MakeCurrent();
-            _window.GLContext!.SwapInterval(value ? 1 : 0);
-            _window.VSync = value;
+            _window.GLContext!.SwapInterval(value && !_wayland ? 1 : 0);
+            _window.VSync = value && !_wayland;
             _vsync = value;
         }
     }
@@ -396,8 +454,15 @@ public sealed class Window : IDisposable
     /// <summary>Waits until the next frame is due (see <see cref="Timing.WaitUntil"/>: it sleeps, it does not spin).</summary>
     private void HoldTargetFps()
     {
-        if (_targetFps <= 0) return;
-        double remaining = _lastFrameEnd + 1.0 / _targetFps - _stopwatch.Elapsed.TotalSeconds;
+        int fps = _targetFps;
+        if (_vsync && _wayland)
+        {
+            // The swap did not wait for the monitor (see _wayland): wait out the monitor's period here instead.
+            int monitor = _window.Monitor?.VideoMode.RefreshRate is { } hz && hz > 0 ? hz : 60;
+            fps = fps > 0 ? Math.Min(fps, monitor) : monitor;
+        }
+        if (fps <= 0) return;
+        double remaining = _lastFrameEnd + 1.0 / fps - _stopwatch.Elapsed.TotalSeconds;
         if (remaining > 0) Timing.Wait(TimeSpan.FromSeconds(remaining));
     }
 
@@ -409,6 +474,7 @@ public sealed class Window : IDisposable
     private void MakeCurrent()
     {
         if (ReferenceEquals(s_current, this)) return;
+        s_device!.ContextLeaving();
         _window.MakeCurrent();
         s_current = this;
         s_device!.ContextChanged(_window);
@@ -420,6 +486,16 @@ public sealed class Window : IDisposable
         var framebuffer = _window.FramebufferSize;
         if (size.X <= 0 || size.Y <= 0 || framebuffer.X <= 0 || framebuffer.Y <= 0) return Vector2.One;
         return new Vector2((float)framebuffer.X / size.X, (float)framebuffer.Y / size.Y);
+    }
+
+    /// <summary>Whether GLFW runs on Wayland (GLFW 3.4's glfwGetPlatform, called by address: the binding lacks it).
+    /// GLFW is initialised by then: the device's hidden window exists.</summary>
+    private static unsafe bool IsWayland()
+    {
+        if (!OperatingSystem.IsLinux()) return false;
+        const int GlfwPlatformWayland = 0x00060003;
+        nint function = Glfw.GetApi().Context.GetProcAddress("glfwGetPlatform");
+        return function != 0 && ((delegate* unmanaged[Cdecl]<int>)function)() == GlfwPlatformWayland;
     }
 
     /// <summary>Minimises the window (for tests).</summary>
@@ -445,6 +521,7 @@ public sealed class Window : IDisposable
             _disposed = true;
             _batcher.Dispose();
             s_device!.ContextClosed(_window);
+            s_device.ContextLeaving();
             _input.Dispose();
             _window.Dispose();
             MakeHiddenCurrent();
