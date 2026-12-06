@@ -20,6 +20,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Buffers.Binary;
+
 namespace Bolt.Video;
 
 /// <summary>
@@ -68,6 +70,9 @@ internal sealed class BitBuffer
         _signalledEnd = false;
     }
 
+    /// <summary>True once <see cref="SignalEnd"/> was called (and nothing written since): no more bytes will come.</summary>
+    public bool EndSignalled => _signalledEnd;
+
     /// <summary>Declares that no more bytes will be written.</summary>
     public void SignalEnd() => _signalledEnd = true;
 
@@ -94,6 +99,15 @@ internal sealed class BitBuffer
     /// <summary>Reads 0 to 32 bits, the first bit read being the most significant.</summary>
     public int Read(int bits)
     {
+        // The usual case: the bits lie in the next four buffered bytes.
+        var byteIndex = (int)(_bitIndex >> 3);
+        if (bits is > 0 and <= 25 && byteIndex <= _length - 4)
+        {
+            var word = BinaryPrimitives.ReadUInt32BigEndian(_bytes.AsSpan(byteIndex, 4));
+            var shift = (int)(_bitIndex & 7);
+            _bitIndex += bits;
+            return (int)((word << shift) >> (32 - bits));
+        }
         ArgumentOutOfRangeException.ThrowIfNegative(bits);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(bits, 32);
         if (!Has(bits)) throw new EndOfStreamException();
@@ -111,9 +125,34 @@ internal sealed class BitBuffer
         return unchecked((int)value);
     }
 
+    /// <summary>Reads one bit (the same as <c>Read(1)</c>, quicker while the bit is already buffered).</summary>
+    public int ReadBit()
+    {
+        if (_bitIndex < (long)_length << 3)
+        {
+            var bit = (_bytes[_bitIndex >> 3] >> (7 - (int)(_bitIndex & 7))) & 1;
+            _bitIndex++;
+            return bit;
+        }
+        return Read(1);
+    }
+
+    /// <summary>Like <see cref="Read"/>, but the reader does not move.</summary>
+    public int Peek(int bits)
+    {
+        var value = Read(bits);
+        _bitIndex -= bits;
+        return value;
+    }
+
     /// <summary>Moves the reader on; throws <see cref="EndOfStreamException"/> when fewer bits are available.</summary>
     public void Skip(int bits)
     {
+        if (bits >= 0 && _bitIndex + bits <= (long)_length << 3)
+        {
+            _bitIndex += bits;
+            return;
+        }
         ArgumentOutOfRangeException.ThrowIfNegative(bits);
         if (!Has(bits)) throw new EndOfStreamException();
         _bitIndex += bits;
@@ -160,14 +199,20 @@ internal sealed class BitBuffer
     }
 
     /// <summary>True when a start code with the given value lies ahead; the reader does not move.</summary>
-    public bool HasStartCode(int code)
+    public bool HasStartCode(int code) => LookAhead(buffer => buffer.FindStartCode(code));
+
+    /// <summary>
+    /// Runs <paramref name="scan"/> on this buffer, then moves the reader back to where it was. The bytes the scan
+    /// reads are kept meanwhile, so a long scan can hit the limit (<see cref="InvalidDataException"/>).
+    /// </summary>
+    public T LookAhead<T>(Func<BitBuffer, T> scan)
     {
         var previous = _bitIndex;
         var previousKeep = _keepReadBytes;
         _keepReadBytes = true;
         try
         {
-            return FindStartCode(code);
+            return scan(this);
         }
         finally
         {
@@ -177,13 +222,7 @@ internal sealed class BitBuffer
     }
 
     /// <summary>True when the next <paramref name="bits"/> bits are available and not all zero; the reader does not move.</summary>
-    public bool PeekNonZero(int bits)
-    {
-        if (!Has(bits)) return false;
-        var value = Read(bits);
-        _bitIndex -= bits;
-        return value != 0;
-    }
+    public bool PeekNonZero(int bits) => Has(bits) && Peek(bits) != 0;
 
     /// <summary>
     /// The next <paramref name="count"/> bytes without moving the reader, or an empty span when fewer are available.
