@@ -231,6 +231,26 @@ public sealed class GltfMaterialTests : IDisposable
         Assert.Equal(new[] { (byte)first, (byte)second }, alphas);
     }
 
+    /// <summary><c>MASK</c> at its boundaries: the default cutoff (0.5) between alphas 127 and 128, a cutoff of 0,
+    /// and alphas exactly at the cutoff (kept).</summary>
+    [Theory]
+    [InlineData(127, null, 1f, 0)]
+    [InlineData(128, null, 1f, 255)]
+    [InlineData(0, 0f, 1f, 255)]
+    [InlineData(51, 0.2f, 1f, 255)]
+    [InlineData(255, 1f, 1f, 255)]
+    public void Mask_Boundaries(int alpha, float? cutoff, float factorAlpha, int expected)
+    {
+        var png = GltfWriter.Png(2, 1, (_, _) => new Color(10, 20, 30, (byte)alpha));
+        var (_, alphas) = Uploaded(w =>
+        {
+            var material = Textured(Texture(w, png), "MASK", [1, 1, 1, factorAlpha]);
+            if (cutoff is { } c) material["alphaCutoff"] = c;
+            return material;
+        });
+        Assert.Equal(new[] { (byte)expected, (byte)expected }, alphas);
+    }
+
     [Fact]
     public void DoubleSided()
     {
@@ -394,13 +414,77 @@ public sealed class GltfMaterialTests : IDisposable
         AssertLayerLeftEmpty(w.WriteGltf(_temp, "model"), "broken.png");
     }
 
+    /// <summary>Undecodable bytes in a GLB buffer view: the same as beside the model.</summary>
+    [Fact]
+    public void UndecodableTexture_InAGlbChunk_LeavesTheLayerEmptyAndReports()
+    {
+        var glb = OneTriangle(w => Textured(Texture(w, image: [1, 2, 3, 4, 5])));
+        AssertLayerLeftEmpty(glb.WriteGlb(_temp, "chunk"), "image 0");
+    }
+
+    /// <summary>Undecodable bytes in a data URI labelled <c>image/png</c>: the library itself refuses the file while
+    /// opening it (it checks a data URI image's bytes against its type), before any material is read. Today that is
+    /// a clean refusal; leaving the layer empty instead needs the loader's opening changed (an open decision, see
+    /// the task 6 report, fix round 1).</summary>
+    [Fact]
+    public void UndecodableTexture_InADataUri_IsRefusedByTheLibraryCleanly()
+    {
+        var embedded = OneTriangle(w => Textured(Texture(w, image: [1, 2, 3, 4, 5], uri: "broken.png")));
+        using var problems = new LoaderProblems();
+        using var failures = new LoaderFailures();
+        Assert.Null(ModelLoader.LoadAnimated(_world, embedded.WriteGltfEmbedded(_temp, "model")));
+        failures.AssertNone();
+        Assert.Empty(_world.Entities);
+        Assert.Equal(0, _world.Textures.ActiveCount);
+        _output.WriteLine(Assert.Single(problems.Seen));
+    }
+
+    /// <summary>An image in a data URI is named by its glTF name, else "": never by a piece of the URI.</summary>
+    [Fact]
+    public void DataUriImage_IsNamedByItsGltfName()
+    {
+        var w = new GltfWriter();
+        var named = w.AddImage(TwoAlphas(), "a.png");
+        w.Json["images"]![named]!["name"] = "picture";
+        AddTriangle(w, w.AddMaterial(Textured(w.AddTexture(named))), name: "named");
+        AddTriangle(w, w.AddMaterial(Textured(w.AddTexture(w.AddImage(TwoAlphas(), "b.png")))), name: "unnamed");
+        using var failures = new LoaderFailures();
+        var root = ModelLoader.LoadAnimated(_world, w.WriteGltfEmbedded(_temp, "model"));
+        failures.AssertNone();
+        Assert.NotNull(root);
+        Assert.Equal("picture", BrushOf(root, "named").GetTexture(0)!.Name);
+        Assert.Equal("", BrushOf(root, "unnamed").GetTexture(0)!.Name);
+    }
+
+    /// <summary>However many images are missing, at most <see cref="GltfLimits.MaxSentences"/> sentences are
+    /// written, then one with the count of the rest; the model loads.</summary>
+    [Fact]
+    public void ManyMissingImages_SentencesAreCapped()
+    {
+        const int count = 100;
+        var w = new GltfWriter();
+        for (var i = 0; i < count; i++)
+            AddTriangle(w, w.AddMaterial(Textured(w.AddTexture(w.AddImage(TwoAlphas(), $"missing{i}.png")))), name: "mesh" + i);
+        var path = w.WriteGltf(_temp, "model");
+        for (var i = 0; i < count; i++) File.Delete(Path.Combine(_temp, $"missing{i}.png"));
+
+        using var problems = new LoaderProblems();
+        using var failures = new LoaderFailures();
+        var root = ModelLoader.LoadAnimated(_world, path);
+        failures.AssertNone();
+        Assert.NotNull(root);
+        Assert.Equal(GltfLimits.MaxSentences + 1, problems.Seen.Count);
+        Assert.Contains((count - GltfLimits.MaxSentences).ToString(System.Globalization.CultureInfo.InvariantCulture), problems.Seen[^1]);
+        _output.WriteLine(problems.Seen[^1]);
+    }
+
     void AssertLayerLeftEmpty(string path, string named)
     {
         using var problems = new LoaderProblems();
         using var failures = new LoaderFailures();
         var root = ModelLoader.LoadAnimated(_world, path);
         failures.AssertNone();
-        Assert.NotNull(root);
+        Assert.True(root is not null, string.Join("\n", problems.Seen));
         var brush = BrushOf(root);
         Assert.Equal(0, brush.LayerCount);
         Assert.Null(brush.GetTexture(0));

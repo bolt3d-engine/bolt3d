@@ -25,10 +25,11 @@ namespace Bolt.Scene.Loading;
 /// sampler's <c>CLAMP_TO_EDGE</c> gives flag 16 (U) or 32 (V); mirrored repeat is drawn as repeat; filters are
 /// ignored (the engine always filters linearly with mipmaps).</para>
 /// <para><b>Textures.</b> An image's bytes come from the library (a file beside the model through the loader's
-/// reader, a GLB chunk, a data URI) and are decoded once per read (<see cref="Texture.DecodePixels"/>, under the
-/// device's largest texture size, or <see cref="GltfLimits.MaxTextureSideWithoutDevice"/>, a side). Its alpha
-/// treatment then makes a texture (<see cref="ModelReadContext.TextureFromPixels"/>), one per image, treatment and
-/// clamp flags: <c>OPAQUE</c> (and every normal texture) sets every alpha to 255, flags 1; <c>BLEND</c> keeps the
+/// reader, a GLB chunk, a data URI). One texture is made per image, alpha treatment and clamp flags in a read
+/// (<see cref="ModelReadContext.TextureFromPixels"/>), each from a decoding of its own (<see cref="Texture.DecodePixels"/>,
+/// under the device's largest texture size, or <see cref="GltfLimits.MaxTextureSideWithoutDevice"/>, a side) handed
+/// to it: decoded pixels are never kept, so the memory a read needs at once is that of one image, not of all of
+/// them (an image used with two treatments is decoded twice). The treatments: <c>OPAQUE</c> (and every normal texture) sets every alpha to 255, flags 1; <c>BLEND</c> keeps the
 /// alpha, flags 1 + 2 when the image has an alpha channel and 1 otherwise; <c>MASK</c> sets an alpha to 255 where
 /// alpha/255 times the factor's alpha is at least the cutoff and to 0 elsewhere, flags 1 + 4. A texture is named by
 /// the file name of the image's URI, else the image's glTF name, else "". Each layer is a texture of its own over
@@ -36,7 +37,8 @@ namespace Bolt.Scene.Loading;
 /// <para><b>An image that is missing</b> (not served: see <see cref="GltfLoader.Reading.NotServed"/>), cannot be
 /// read by the library or cannot be decoded leaves its layers without a picture, with one sentence for it, and the
 /// model loads. The sentences are given (<see cref="ReportProblems"/>) only when the read succeeds: a refused file
-/// has one sentence, the reason it was refused. Anything else the library throws while a material is read is a
+/// has one sentence, the reason it was refused. At most <see cref="GltfLimits.MaxSentences"/> are kept and written
+/// for a file; the rest are counted, and one sentence gives the count. Anything else the library throws while a material is read is a
 /// broken file (<see cref="GltfLoader.FromLibrary{T}"/>).</para>
 /// <para><b>Ownership.</b> The brushes, the textures and the layers' textures are this read's, freed when it ends
 /// (<see cref="Free"/>); the surfaces hold what they use, as with <see cref="LoaderB3d"/>.</para>
@@ -54,11 +56,16 @@ internal sealed class GltfMaterials(GltfLoader.Reading reading)
 
     readonly Dictionary<(int Material, bool VertexColours), Brush> _brushes = [];
     readonly Dictionary<int, MaterialRaw> _materials = [];
-    readonly Dictionary<int, Decoded?> _images = [];        // null: missing or undecodable (reported once)
+    /// <summary>Ends a sentence about an image whose textures are left out.</summary>
+    const string LeftOut = "; the textures made from it are left out";
+
     readonly Dictionary<TextureKey, WorldTexture> _textures = [];
     readonly List<WorldTexture> _layers = [];
+    // what was left out and has been noted once: images, textures without an image, materials mapping by another set
+    readonly HashSet<int> _failedImages = [], _imageless = [], _otherCoordSet = [];
+    // the sentences kept for the end of the read (at most GltfLimits.MaxSentences), and how many more were not kept
     readonly List<string> _problems = [];
-    readonly HashSet<string> _reported = new(StringComparer.Ordinal);
+    int _notKept;
 
     // ---------------------------------------------------------------- what is copied out of the library
 
@@ -74,8 +81,8 @@ internal sealed class GltfMaterials(GltfLoader.Reading reading)
     /// <summary>An image as the library gives it: its number, glTF name, URI (null: in the file), bytes.</summary>
     readonly record struct ImageRaw(int Index, string? Name, string? Uri, ReadOnlyMemory<byte> Bytes);
 
-    /// <summary>An image decoded: its pixels (never handed on: each texture gets a copy), size, whether it stores an
-    /// alpha channel, and the name its textures get.</summary>
+    /// <summary>An image decoded for one texture (the pixels are handed to it, and not kept: another texture of the
+    /// image decodes it again): its pixels, size, whether it stores an alpha channel, and the texture's name.</summary>
     sealed record Decoded(Color[] Pixels, int Width, int Height, bool HasAlpha, string Name);
 
     /// <summary>How a texture's alpha is made from the image's (see the class remarks, "Textures"); the factor's
@@ -199,22 +206,19 @@ internal sealed class GltfMaterials(GltfLoader.Reading reading)
     {
         if (raw.CoordSet is < 0 or > MaxCoordSet)
         {
-            Note($"material {material.Index} maps texture {raw.Index} by TEXCOORD_{raw.CoordSet}, which is not read: "
-                + "that texture is left out");
+            if (_otherCoordSet.Add(material.Index))
+                Note($"material {material.Index} maps texture {raw.Index} by TEXCOORD_{raw.CoordSet}, which is not read: "
+                    + "that texture is left out");
             return null;
         }
         if (raw.Image is not { } image)
         {
-            Note($"texture {raw.Index} of the file has no image it can be drawn with: it is left out");
+            if (_imageless.Add(raw.Index))
+                Note($"texture {raw.Index} of the file has no image it can be drawn with: it is left out");
             return null;
         }
         var index = GltfLoader.FromLibrary(() => image.LogicalIndex);
-        if (!_images.TryGetValue(index, out var decoded))
-        {
-            decoded = Decode(image, index);
-            _images.Add(index, decoded);
-        }
-        if (decoded is null)
+        if (_failedImages.Contains(index))
             return null;
 
         var clamps = (raw.WrapS == Gltf.TextureWrapMode.CLAMP_TO_EDGE ? TextureFlags.ClampU : TextureFlags.None)
@@ -222,9 +226,14 @@ internal sealed class GltfMaterials(GltfLoader.Reading reading)
         var key = new TextureKey(index, treatment, clamps);
         if (!_textures.TryGetValue(key, out var shared))
         {
-            var pixels = (Color[])decoded.Pixels.Clone();   // the texture keeps the array it is given
-            var flags = ApplyAlpha(pixels, treatment, decoded.HasAlpha) | clamps;
-            shared = reading.Context.TextureFromPixels(pixels, decoded.Width, decoded.Height, flags, decoded.Name);
+            // decoded for this texture alone and handed to it: no image's pixels outlive the texture they make
+            if (Decode(image, index) is not { } decoded)
+            {
+                _failedImages.Add(index);
+                return null;
+            }
+            var flags = ApplyAlpha(decoded.Pixels, treatment, decoded.HasAlpha) | clamps;
+            shared = reading.Context.TextureFromPixels(decoded.Pixels, decoded.Width, decoded.Height, flags, decoded.Name);
             _textures.Add(key, shared);
         }
 
@@ -290,19 +299,18 @@ internal sealed class GltfMaterials(GltfLoader.Reading reading)
         }
         catch (InvalidDataException e)
         {
-            Note($"image {index} (\"{GltfLoader.Short(name)}\") could not be decoded "
+            var named = name.Length > 0 ? $" (\"{GltfLoader.Short(name)}\")" : "";
+            Note($"image {index}{named} could not be decoded "
                 + $"({GltfLoader.Short(e.Message.Trim())}){LeftOut}");
             return null;
         }
     }
 
-    const string LeftOut = "; the textures made from it are left out";
-
-    /// <summary>The file name of an image's URI (percent-decoded), or null for an image in the file itself or a
-    /// URI with no file name.</summary>
+    /// <summary>The file name of an image's URI (percent-decoded), or null for an image in the file itself (a GLB
+    /// chunk or a data URI) or a URI with no file name.</summary>
     static string? FileName(string? uri)
     {
-        if (string.IsNullOrEmpty(uri))
+        if (string.IsNullOrEmpty(uri) || uri.StartsWith(GltfNames.DataUriScheme, StringComparison.OrdinalIgnoreCase))
             return null;
         var name = Path.GetFileName(Uri.UnescapeDataString(uri).Replace('\\', '/'));
         return name.Length > 0 ? name : null;
@@ -310,17 +318,23 @@ internal sealed class GltfMaterials(GltfLoader.Reading reading)
 
     // ---------------------------------------------------------------- the end of the read
 
+    /// <summary>Keeps a sentence about what was left out for the end of the read: at most
+    /// <see cref="GltfLimits.MaxSentences"/>, the rest only counted.</summary>
     void Note(string sentence)
     {
-        if (_reported.Add(sentence))
+        if (_problems.Count < GltfLimits.MaxSentences)
             _problems.Add(sentence);
+        else
+            _notKept++;
     }
 
-    /// <summary>Says what was left out, a sentence for each image or texture (<see cref="ModelReadContext.Report"/>):
-    /// called only when the read succeeds.</summary>
+    /// <summary>Says what was left out, a sentence for each image, texture or material
+    /// (<see cref="GltfLoader.Reading.Report"/>, which caps them for the file): called only when the read
+    /// succeeds.</summary>
     public void ReportProblems()
     {
-        foreach (var sentence in _problems) reading.Context.Report(sentence);
+        foreach (var sentence in _problems) reading.Report(sentence);
+        reading.ReportLeftOut(_notKept);
     }
 
     /// <summary>Frees the read's brushes and textures: the surfaces hold what they use.</summary>

@@ -38,6 +38,11 @@ internal static class GltfLimits
     /// <summary>Keys over all sequences of the file.</summary>
     public const int MaxKeys = 1 << 24;
 
+    /// <summary>Sentences written for one file about what was left out of it (each a debug line); past this they
+    /// are only counted, and one more sentence gives the count, so a hostile file naming millions of missing images
+    /// cannot flood the output or the memory.</summary>
+    public const int MaxSentences = 16;
+
     /// <summary>Pixels a side of an image the materials decode when there is no graphics device to ask (whose
     /// <c>MaxTextureSize</c> is the limit otherwise): the engine's own figure for a texture file.</summary>
     public const int MaxTextureSideWithoutDevice = 16384;

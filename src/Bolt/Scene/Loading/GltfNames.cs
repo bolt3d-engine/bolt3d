@@ -36,6 +36,9 @@ internal static class GltfNames
     /// <summary>Materials drawn without lighting: the one extension a file may require.</summary>
     public const string KhrMaterialsUnlit = "KHR_materials_unlit";
 
+    /// <summary>The start of a data URI (an image or buffer inside the file), compared ignoring case.</summary>
+    public const string DataUriScheme = "data:";
+
     // the glTF library's keys for a material's channels (SharpGLTF Material.FindChannel), which the materials read
     /// <summary>The base colour: <c>pbrMetallicRoughness.baseColorFactor</c> and <c>baseColorTexture</c>.</summary>
     public const string BaseColorChannel = "BaseColor";

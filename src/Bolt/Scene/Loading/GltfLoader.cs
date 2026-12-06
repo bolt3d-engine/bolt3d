@@ -334,6 +334,7 @@ internal sealed class GltfLoader : IModelFormat
         readonly Dictionary<int, MeshPlan> _plans = [];
         bool _skippedModes;
         GltfMaterials? _materials;   // made with the first brush
+        int _sentences, _sentencesLeftOut;   // said, and not written past the limit (Report)
         int _inexactMatrix = None;   // the first node whose matrix was not exactly a translation, rotation and scale
 
         /// <summary>The file, the hints, entity and texture making.</summary>
@@ -380,6 +381,25 @@ internal sealed class GltfLoader : IModelFormat
         {
         }
 
+        /// <summary>Says <paramref name="sentence"/> (<see cref="ModelReadContext.Report"/>) unless
+        /// <see cref="GltfLimits.MaxSentences"/> have been said for this file; past that it is only counted, and one
+        /// last sentence says how many were not written. Every sentence of the read goes through here.</summary>
+        internal void Report(string sentence)
+        {
+            if (_sentences < GltfLimits.MaxSentences)
+            {
+                _sentences++;
+                Context.Report(sentence);
+            }
+            else
+            {
+                _sentencesLeftOut++;
+            }
+        }
+
+        /// <summary>Counts <paramref name="count"/> sentences that were not even kept (see <see cref="Report"/>).</summary>
+        internal void ReportLeftOut(int count) => _sentencesLeftOut += count;
+
         // ------------------------------------------------------------ the read
 
         /// <summary>The file's tree, or null with the reason reported (the caller then frees what was made).</summary>
@@ -389,16 +409,19 @@ internal sealed class GltfLoader : IModelFormat
             {
                 var root = Body();
                 if (_skippedModes)
-                    Context.Report("points and lines in the file are not drawn: only triangles, triangle strips and triangle fans are");
+                    Report("points and lines in the file are not drawn: only triangles, triangle strips and triangle fans are");
                 if (_inexactMatrix != None)
-                    Context.Report($"node {_inexactMatrix} has a matrix that is not exactly a translation, a rotation and a scale "
+                    Report($"node {_inexactMatrix} has a matrix that is not exactly a translation, a rotation and a scale "
                         + "(it is sheared or has a scale of 0): the nearest of those was taken");
                 _materials?.ReportProblems();
+                if (_sentencesLeftOut > 0)
+                    Context.Report($"{_sentencesLeftOut} more sentences about what was left out of the file are not written "
+                        + $"(at most {GltfLimits.MaxSentences} are)");
                 return root;
             }
             catch (Refused e)
             {
-                Context.Report(e.Message);
+                Report(e.Message);
                 return null;
             }
             finally
