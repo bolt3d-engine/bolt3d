@@ -57,6 +57,9 @@ A complete small program, 5 to 30 lines, that shows this command doing its job.
   line under it saying why there is no Run button: starting other programs (`ExecFile`), the network commands,
   full-screen modes, anything that changes files outside the temporary folder.
 - An example never calls a command Bolt does not implement.
+- `Not` applies to everything after it, as in Blitz3D: `While Not KeyHit(1) And n < 40` means
+  `While Not (KeyHit(1) And n < 40)` and never ends, and `a And Not b` does not compile. Write
+  `While Not KeyHit(1)` alone and leave the loop with `If n >= 40 Then Exit`.
 - Every `bb` block is compiled by the tests as a whole program, so it must stand alone.
 
 ### A page for a command that is not implemented
