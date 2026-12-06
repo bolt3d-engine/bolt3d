@@ -24,8 +24,6 @@ public class HelpContentTests
         "Brush",
         "Camera",
         "Collision",
-        "Console",
-        "Draw",
         "Entity",
         "File",
         "Graphics",
@@ -43,7 +41,6 @@ public class HelpContentTests
         "Sprite",
         "Stream",
         "Terrain",
-        "Text",
         "Texture",
     ];
 
