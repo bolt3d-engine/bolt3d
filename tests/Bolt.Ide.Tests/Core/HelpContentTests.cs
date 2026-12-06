@@ -23,7 +23,6 @@ public class HelpContentTests
         "Collision",
         "Loading",
         "Md2",
-        "Not implemented",
         "Physics 2D",
         "Physics 3D",
         "Pick",

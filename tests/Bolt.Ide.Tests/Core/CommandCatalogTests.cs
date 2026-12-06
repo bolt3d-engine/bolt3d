@@ -52,6 +52,15 @@ public class CommandCatalogTests
     }
 
     [Fact]
+    public void Catalog_StopIsImplementedBecauseTheCompilerBuildsIt()
+    {
+        var command = Get("Stop");
+        Assert.True(command.Implemented);
+        Assert.Equal("System", command.Category);
+        Assert.False(command.ReturnsValue);
+    }
+
+    [Fact]
     public void Catalog_MarksUnimplemented()
     {
         var command = Get("LoadBSP");

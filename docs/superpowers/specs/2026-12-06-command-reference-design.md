@@ -96,7 +96,7 @@ Typical length: 80 to 250 words plus the example.
 ### A page for a command that is not implemented
 
 One or two sentences on what the command is for, then: "Bolt does not have this command. A program that calls it
-does not compile." Then, when there is one, what to use instead. Sections allowed: `## Parameters` (optional here),
+stops at that line with the error "Command '<Name>' is not implemented yet", and the editor marks the call." (Corrected during the build: such a call compiles and fails when it runs.) Then, when there is one, what to use instead. Sections allowed: `## Parameters` (optional here),
 `## See also` (optional here). No example.
 
 ## Where the facts come from

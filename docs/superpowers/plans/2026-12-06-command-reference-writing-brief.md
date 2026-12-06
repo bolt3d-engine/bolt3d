@@ -68,7 +68,7 @@ A complete small program, 5 to 30 lines, that shows this command doing its job.
 ### A page for a command that is not implemented
 
 One or two sentences on what the command is for, then the sentence "Bolt does not have this command." and then "A
-program that calls it does not compile." Then, when there is one, what to use instead (as `code` names). Sections
+program that calls it stops at that line with the error "Command '<Name>' is not implemented yet", and the editor marks the call." Then, when there is one, what to use instead (as `code` names). Sections
 allowed: `## Parameters` (optional here, when the signature has parameters) and `## See also` (optional, one to six
 names). No `Returns`, no example, no `bb` block. The first-sentence rules above hold.
 
