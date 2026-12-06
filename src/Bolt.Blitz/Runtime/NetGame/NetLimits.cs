@@ -1,0 +1,37 @@
+namespace Bolt.Blitz.NetGame;
+
+/// <summary>
+/// Every number of the net-game protocol in one place, so no limit is a bare literal elsewhere.
+/// </summary>
+internal static class NetLimits
+{
+    /// <summary>Protocol version carried in Hello and Rejoin; a session refuses another version.</summary>
+    public const ushort ProtocolVersion = 1;
+
+    /// <summary>First TCP port tried, and how many consecutive ports are tried.</summary>
+    public const int DefaultPort = 47700, PortCount = 8;
+
+    public const int MaxMachines = 32, MaxLivePlayersPerMachine = 64, MaxPlayersEverPerMachine = 65535;
+
+    /// <summary>Longest name in bytes, longest message data in bytes, and the largest frame (kind plus body).</summary>
+    public const int MaxNameBytes = 255, MaxDataBytes = 1 << 20, MaxFrame = MaxDataBytes + 64;
+
+    public const int InboxMessages = 4096, InboxBytes = 16 << 20, OutgoingBytes = 4 << 20;
+
+    public const int MaxPendingConnections = 16, SecretBytes = 16, GameIdBytes = 8, PlayerBlock = 65536;
+
+    /// <summary>Length of a machine's secret hash (SHA-256).</summary>
+    public const int HashBytes = 32;
+
+    /// <summary>Highest machine number (a player id must fit in a positive int).</summary>
+    public const int MaxMachineNumber = 32767;
+
+    /// <summary>Marks the start of Hello and Rejoin bodies so a stray connection is recognised early ("BNET").</summary>
+    public const uint Mark = 0x54454E42;
+
+    /// <summary>The player id of player <paramref name="n"/> created by <paramref name="machine"/> (machine 1..32767, n 1..65535).</summary>
+    public static int PlayerId(int machine, int n) => machine * PlayerBlock + n;
+
+    /// <summary>The machine that created a player id; 0 for ids below the first block.</summary>
+    public static int MachineOf(int playerId) => playerId / PlayerBlock;
+}
