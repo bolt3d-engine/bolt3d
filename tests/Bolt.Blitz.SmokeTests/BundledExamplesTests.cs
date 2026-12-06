@@ -161,7 +161,7 @@ public sealed class BundledExamplesTests(BundledExamples examples, ITestOutputHe
         Assert.True(failures.Count == 0, string.Join("\n", failures));
         Assert.Equal(335, names.Count);
         Assert.Equal(allowed.Count, names.Count - compiled);
-        Assert.Equal(28, needsMissing.Count);   // 43 before the sound commands (Milestone 3, B4)
+        Assert.Equal(18, needsMissing.Count);   // 43 before the sound commands (Milestone 3, B4), 28 before the sockets
     }
 
     /// <summary>The command each bbruntime file of the corpus declares: Audio (bbaudio.cpp), Networking (bbsockets.cpp,
