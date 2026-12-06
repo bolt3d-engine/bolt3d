@@ -304,8 +304,8 @@ public class HelpContentTests
                         if (path.StartsWith("../", StringComparison.Ordinal))
                         {
                             var full = Path.GetFullPath(Path.Combine(tutorials, path));
-                            if (!(full.StartsWith(Path.GetFullPath(samples), StringComparison.OrdinalIgnoreCase) && File.Exists(full)))
-                                failures.Add($"commands/{command.Name}: {path} is no file under samples/blitz");
+                            if (!(full.StartsWith(Path.GetFullPath(samples), StringComparison.OrdinalIgnoreCase) && (File.Exists(full) || Directory.Exists(full))))
+                                failures.Add($"commands/{command.Name}: {path} is no file or folder under samples/blitz");
                         }
                         else if (mediaExtensions.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase))
                                  && !System.Text.RegularExpressions.Regex.IsMatch(line, @"(?i)\b(Save|Write)\w*"))
