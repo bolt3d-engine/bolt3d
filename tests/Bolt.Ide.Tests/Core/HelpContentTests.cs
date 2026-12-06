@@ -18,11 +18,8 @@ public class HelpContentTests
     /// then the strict rules below hold for every page of the category). Kept as a literal list, sorted.</summary>
     static readonly string[] PendingCategoryList =
     [
-        "Animation",
         "Audio",
         "Collision",
-        "Loading",
-        "Md2",
         "Physics 2D",
         "Physics 3D",
         "Pick",
