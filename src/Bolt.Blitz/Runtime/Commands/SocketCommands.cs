@@ -42,7 +42,7 @@ public static class SocketCommands
     static BlitzTcpStream TcpStream(BlitzRuntime runtime, int handle) => runtime.Handles.Get<BlitzTcpStream>(handle, NoTcpStream);
     static BlitzTcpServer TcpServer(BlitzRuntime runtime, int handle) => runtime.Handles.Get<BlitzTcpServer>(handle, NoTcpServer);
 
-    static int Track(BlitzRuntime runtime, BlitzTcpStream? stream)
+    static int Track(BlitzRuntime runtime, BlitzStream? stream)
     {
         if (stream is null) return 0;
         stream.Handle = runtime.Handles.Add(stream);
@@ -89,4 +89,33 @@ public static class SocketCommands
 
     [BlitzCommand] public static int TCPStreamIP(BlitzRuntime runtime, int tcp_stream) => TcpStream(runtime, tcp_stream).IP;
     [BlitzCommand] public static int TCPStreamPort(BlitzRuntime runtime, int tcp_stream) => TcpStream(runtime, tcp_stream).Port;
+
+    // ---- UDP ----
+
+    const string NoUdpStream = "UDP Stream does not exist";
+
+    static BlitzUdpStream UdpStream(BlitzRuntime runtime, int handle) => runtime.Handles.Get<BlitzUdpStream>(handle, NoUdpStream);
+
+    [BlitzCommand]
+    public static int CreateUDPStream(BlitzRuntime runtime, int port = 0) =>
+        Track(runtime, BlitzUdpStream.Create(port, runtime.Options.SocketBindAddress, State(runtime).Timeouts));
+
+    [BlitzCommand]
+    public static void CloseUDPStream(BlitzRuntime runtime, int udp_stream)
+    {
+        var stream = UdpStream(runtime, udp_stream);
+        runtime.Handles.Remove(udp_stream);
+        stream.Dispose();
+    }
+
+    /// <summary>Sends what was written as one datagram; with no port, to the stream's own port (as the help says).</summary>
+    [BlitzCommand]
+    public static void SendUDPMsg(BlitzRuntime runtime, int udp_stream, int dest_ip, int dest_port = 0) =>
+        UdpStream(runtime, udp_stream).Send(dest_ip, dest_port);
+
+    [BlitzCommand] public static int RecvUDPMsg(BlitzRuntime runtime, int udp_stream) => UdpStream(runtime, udp_stream).Receive();
+    [BlitzCommand] public static int UDPStreamIP(BlitzRuntime runtime, int udp_stream) => UdpStream(runtime, udp_stream).IP;
+    [BlitzCommand] public static int UDPStreamPort(BlitzRuntime runtime, int udp_stream) => UdpStream(runtime, udp_stream).Port;
+    [BlitzCommand] public static int UDPMsgIP(BlitzRuntime runtime, int udp_stream) => UdpStream(runtime, udp_stream).MsgIP;
+    [BlitzCommand] public static int UDPMsgPort(BlitzRuntime runtime, int udp_stream) => UdpStream(runtime, udp_stream).MsgPort;
 }

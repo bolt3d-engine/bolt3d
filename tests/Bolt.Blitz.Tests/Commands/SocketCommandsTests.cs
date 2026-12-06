@@ -251,4 +251,118 @@ public sealed class SocketCommandsTests
         BlitzRun.LoadLoopback($"srv = CreateTCPServer({FreePort()})\na = AcceptTCPStream(srv) : a = AcceptTCPStream(srv) : a = AcceptTCPStream(srv)\n", host).Run();
         Assert.Equal(3, delays);
     }
+
+    // ---- UDP ----
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Values_cross_a_udp_stream(bool debug) =>
+        Assert.Equal("127.0.0.1\n1\n12\n7\nhi\n2.5\n1\n", BlitzRun.LoopbackOutput("""
+            a = CreateUDPStream() : b = CreateUDPStream()
+            WriteInt a,7 : WriteLine a,"hi" : WriteFloat a,2.5 : SendUDPMsg a, UDPStreamIP(b), UDPStreamPort(b)
+            UDPTimeouts 1000 : ip = RecvUDPMsg(b)
+            Print DottedIP(ip)
+            Print UDPMsgPort(b) = UDPStreamPort(a)
+            Print ReadAvail(b)
+            Print ReadInt(b)
+            Print ReadLine(b)
+            Print ReadFloat(b)
+            Print Eof(b)
+
+            """, debug));
+
+    [Fact]
+    public void A_message_without_port_comes_back_to_the_sender() =>
+        Assert.Equal("1\n1\n1\n9\n", BlitzRun.LoopbackOutput("""
+            a = CreateUDPStream()
+            WriteByte a,9 : SendUDPMsg a, UDPStreamIP(a)
+            UDPTimeouts 1000
+            Print RecvUDPMsg(a) = UDPStreamIP(a)
+            Print UDPMsgIP(a) = UDPStreamIP(a)
+            Print UDPMsgPort(a) = UDPStreamPort(a)
+            Print ReadByte(a)
+
+            """));
+
+    [Fact]
+    public void Before_any_message_the_message_address_is_the_streams_own() =>
+        Assert.Equal("2130706433\n1\n1\n", BlitzRun.LoopbackOutput("""
+            a = CreateUDPStream()
+            Print UDPStreamIP(a)
+            Print UDPMsgIP(a) = UDPStreamIP(a)
+            Print UDPMsgPort(a) = UDPStreamPort(a)
+
+            """));
+
+    [Fact]
+    public void RecvUDPMsg_with_nothing_waiting_is_0() =>
+        Assert.Equal("0\n1\n", BlitzRun.LoopbackOutput("a = CreateUDPStream()\nPrint RecvUDPMsg(a)\nPrint Eof(a)\n"));
+
+    [Fact]
+    public void A_second_udp_stream_on_a_taken_port_is_0() =>
+        Assert.Equal("1\n0\n", BlitzRun.LoopbackOutput("a = CreateUDPStream()\nPrint a <> 0\nPrint CreateUDPStream(UDPStreamPort(a))\n"));
+
+    /// <summary>How long RecvUDPMsg on an empty stream takes under the given UDPTimeouts (the run only, not the compile).</summary>
+    static long EmptyReceiveMillis(int recvMillis)
+    {
+        var program = BlitzRun.LoadLoopback($"a = CreateUDPStream()\nUDPTimeouts {recvMillis}\nn = RecvUDPMsg(a)\n", new TestHost());
+        var clock = Stopwatch.StartNew();
+        program.Run();
+        return clock.ElapsedMilliseconds;
+    }
+
+    [Fact]
+    public void UDPTimeouts_sets_how_long_RecvUDPMsg_waits() =>
+        Assert.InRange(EmptyReceiveMillis(300), 250, 2000);
+
+    [Fact]
+    public void UDPTimeouts_0_makes_RecvUDPMsg_return_at_once()
+    {
+        var millis = EmptyReceiveMillis(0);
+        Assert.True(millis < 200, $"took {millis} ms");
+    }
+
+    [Theory]
+    [InlineData("CloseUDPStream 0", "UDP Stream does not exist", true)]
+    [InlineData("CloseUDPStream 0", "UDP Stream does not exist", false)]
+    [InlineData("CloseUDPStream u : CloseUDPStream u", "UDP Stream does not exist", true)]
+    [InlineData("CloseUDPStream u : CloseUDPStream u", "UDP Stream does not exist", false)]
+    [InlineData("CloseUDPStream c", "UDP Stream does not exist", true)]
+    [InlineData("CloseUDPStream c", "UDP Stream does not exist", false)]
+    [InlineData("Print UDPMsgIP(srv)", "UDP Stream does not exist", true)]
+    [InlineData("Print UDPMsgIP(srv)", "UDP Stream does not exist", false)]
+    [InlineData("Print UDPMsgPort(0)", "UDP Stream does not exist", true)]
+    [InlineData("Print UDPStreamIP(c)", "UDP Stream does not exist", false)]
+    [InlineData("Print UDPStreamPort(srv)", "UDP Stream does not exist", true)]
+    [InlineData("SendUDPMsg 0, 2130706433, 1", "UDP Stream does not exist", false)]
+    [InlineData("CloseUDPStream u : Print RecvUDPMsg(u)", "UDP Stream does not exist", true)]
+    [InlineData("CloseUDPStream u : Print ReadInt(u)", "Stream does not exist", false)]
+    [InlineData("CloseTCPStream u", "TCP Stream does not exist", true)]
+    [InlineData("CloseFile u", "File does not exist", false)]
+    public void Udp_handle_errors_in_both_modes(string statement, string message, bool debug) =>
+        Assert.EndsWith(message, BlitzRun.LoopbackFails(Pair(FreePort()) + "u = CreateUDPStream()\n" + statement + "\n", debug).Message);
+
+    [Fact]
+    public void Nothing_is_bound_after_a_run_that_ended()
+    {
+        var port = int.Parse(BlitzRun.LoopbackOutput("u = CreateUDPStream()\nPrint UDPStreamPort(u)\n"));
+        AssertUdpFree(port);
+    }
+
+    [Fact]
+    public void Nothing_is_bound_after_a_run_that_failed()
+    {
+        var host = new TestHost();
+        Assert.Throws<BlitzRuntimeException>(() =>
+            BlitzRun.LoadLoopback("u = CreateUDPStream()\nPrint UDPStreamPort(u)\nCloseUDPStream 0\n", host).Run());
+        AssertUdpFree(int.Parse(host.Output.ToString()));
+    }
+
+    /// <summary>A UDP socket can bind the port on 127.0.0.1 again.</summary>
+    static void AssertUdpFree(int port)
+    {
+        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        socket.Bind(new IPEndPoint(IPAddress.Loopback, port));
+    }
 }
