@@ -464,4 +464,60 @@ public sealed class LoaderObjTests : IDisposable
         Assert.Equal(3, s.VertexCount);
         failures.AssertNone();
     }
+
+    [Fact]
+    public void A_flat_face_and_a_smooth_face_sharing_a_position_keep_separate_normals()
+    {
+        using var failures = new LoaderFailures();
+        // two triangles meeting at position 1: the first flat, the second smooth, in different planes
+        var text = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\ns off\nf 1 2 3\ns 1\nf 1 4 2\n";
+        var model = ModelLoader.Load(_world, Write("mixed.obj", text))!;
+        AllFinite(model);
+        var s = Assert.Single(model.Surfaces);
+        Assert.Equal(6, s.VertexCount);
+        var atOrigin = Enumerable.Range(0, s.VertexCount).Where(v => s.GetCoords(v) == Vector3.Zero).Select(v => s.GetNormal(v)).ToList();
+        Assert.Equal(2, atOrigin.Count);
+        Assert.NotEqual(atOrigin[0], atOrigin[1]);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void Smoothing_does_not_cross_two_objects()
+    {
+        using var failures = new LoaderFailures();
+        // the same group number in both, the same positions: each object's normals come from its own faces only
+        var text = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\ns 1\no A\nf 1 2 3\no B\nf 1 4 2\n";
+        var root = ModelLoader.LoadAnimated(_world, Write("objects.obj", text))!;
+        Assert.Equal(2, root.Children.Count);
+        foreach (var child in root.Children)
+        {
+            var s = Assert.Single(((Model)child).Surfaces);
+            var c = Corners(s, 0);
+            var facing = Vector3.Normalize(Vector3.Cross(c[1] - c[0], c[2] - c[0]));
+            for (var v = 0; v < s.VertexCount; v++)
+                Assert.True(Vector3.Distance(facing, s.GetNormal(v)) < 1e-5f, $"{child.Name}: {s.GetNormal(v)} is not {facing}");
+        }
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_concave_face_under_the_default_mirroring_matrix_faces_as_its_outline_and_covers_its_area()
+    {
+        using var failures = new LoaderFailures();
+        // the L, counter-clockwise seen from +Z in the file; the matrix mirrors Z, so it should face -Z afterwards
+        var text = "v 2 1 0\nv 1 1 0\nv 1 2 0\nv 0 2 0\nv 0 0 0\nv 2 0 0\ns off\nf 1 2 3 4 5 6\n";
+        var s = Assert.Single(ModelLoader.Load(_world, Write("lmirror.obj", text))!.Surfaces);
+        Assert.Equal(4, s.TriangleCount);
+        var area = Vector3.Zero;
+        for (var t = 0; t < 4; t++)
+        {
+            var c = Corners(s, t);
+            var cross = Vector3.Cross(c[1] - c[0], c[2] - c[0]);
+            Assert.True(cross.Z < 0, "a triangle faces the wrong way");
+            area += cross / 2;
+            Assert.Equal(new Vector3(0, 0, -1), s.GetNormal(s.TriangleVertex(t, 0)));
+        }
+        Assert.Equal(-3f, area.Z, 4);
+        failures.AssertNone();
+    }
 }

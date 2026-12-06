@@ -36,7 +36,7 @@ internal static class ObjPolygon
 
     /// <summary>Cuts the polygon into triangles, added to <paramref name="into"/> as indices into
     /// <paramref name="corners"/>, each wound as the polygon is. Triangles of an area of
-    /// <see cref="BGeom.Epsilon"/> or less are dropped.</summary>
+    /// <see cref="Sliver"/> or less of their longest edge squared (corners on a line, or in one place) are dropped.</summary>
     public static void Triangulate(ReadOnlySpan<BVector> corners, List<(int A, int B, int C)> into)
     {
         var n = corners.Length;
@@ -45,8 +45,19 @@ internal static class ObjPolygon
             Fan(corners, into);
     }
 
-    /// <summary>Whether a triangle has an area above <see cref="BGeom.Epsilon"/>.</summary>
-    static bool HasArea(BVector a, BVector b, BVector c) => (b - a).Cross(c - a).Length() * 0.5f > BGeom.Epsilon;
+    /// <summary>How thin a shape may be, as the length of its cross product over its longest extent squared (twice the
+    /// area over the square of the length), before it counts as having no area. It is relative so that a model made in
+    /// millimetres keeps its small triangles; an absolute limit would drop whole parts of it.</summary>
+    const float Sliver = 1e-6f;
+
+    /// <summary>Whether a triangle has an area: a cross product that is finite and above <see cref="Sliver"/> of its
+    /// longest edge squared.</summary>
+    static bool HasArea(BVector a, BVector b, BVector c)
+    {
+        var length = (b - a).Cross(c - a).Length();
+        var longest = MathF.Max(a.Distance(b), MathF.Max(b.Distance(c), c.Distance(a)));
+        return float.IsFinite(length) && length > Sliver * longest * longest;
+    }
 
     static void Fan(ReadOnlySpan<BVector> corners, List<(int A, int B, int C)> into)
     {
@@ -61,7 +72,14 @@ internal static class ObjPolygon
         var n = corners.Length;
         var normal = Normal(corners);
         var length = normal.Length();
-        if (!float.IsFinite(length) || length <= BGeom.Epsilon) return false;   // corners on a line, or a self-cancelling outline
+        var (low, high) = (corners[0], corners[0]);
+        foreach (var c in corners)
+        {
+            low = new BVector(MathF.Min(low.X, c.X), MathF.Min(low.Y, c.Y), MathF.Min(low.Z, c.Z));
+            high = new BVector(MathF.Max(high.X, c.X), MathF.Max(high.Y, c.Y), MathF.Max(high.Z, c.Z));
+        }
+        var extent = low.Distance(high);
+        if (!float.IsFinite(length) || length <= Sliver * extent * extent) return false;   // corners on a line, or a self-cancelling outline
 
         // the plane's own 2D: drop the axis the normal points along most, keeping the turning direction (u, v cyclic)
         var axis = MathF.Abs(normal.X) >= MathF.Abs(normal.Y) && MathF.Abs(normal.X) >= MathF.Abs(normal.Z) ? 0

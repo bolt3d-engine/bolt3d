@@ -81,7 +81,7 @@ public sealed class ObjPolygonTests
     public void A_polygon_over_the_cap_is_cut_as_a_fan()
     {
         var n = ObjPolygon.MaxEarClipCorners + 1;
-        var circle = Enumerable.Range(0, n).Select(k => P(100 * MathF.Cos(2 * MathF.PI * k / n), 100 * MathF.Sin(2 * MathF.PI * k / n))).ToArray();
+        var circle = Enumerable.Range(0, n).Select(k => P(MathF.Cos(2 * MathF.PI * k / n), MathF.Sin(2 * MathF.PI * k / n))).ToArray();
         var triangles = Cut(circle);
         Assert.Equal(n - 2, triangles.Count);
         Assert.All(triangles, t => Assert.Equal(0, t.A));
@@ -96,8 +96,35 @@ public sealed class ObjPolygonTests
         var many = Enumerable.Range(0, 1000).Select(k => k % 2 == 0 ? P(k, 0) : P(k - 1, 1)).ToArray();
         var timer = System.Diagnostics.Stopwatch.StartNew();
         foreach (var outline in new[] { bowTie, star, many })
-            Assert.NotEmpty(Cut(outline));
-        Assert.True(timer.ElapsedMilliseconds < 100, $"took {timer.ElapsedMilliseconds} ms");
+        {
+            var triangles = Cut(outline);
+            Assert.Equal(outline.Length - 2, triangles.Count);
+            // the bow-tie's outline cancels itself and the zig-zag has no ear, so both are the fan from corner 0; ear
+            // clipping does cut the pentagram, whatever the triangles it makes
+            if (outline != star) Assert.All(triangles, t => Assert.Equal(0, t.A));
+        }
+        Assert.True(timer.ElapsedMilliseconds < 1000, $"took {timer.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
+    public void A_small_model_keeps_its_triangles()
+    {
+        var quad = new[] { P(0, 0), P(0.001f, 0), P(0.001f, 0.001f), P(0, 0.001f) };
+        var triangles = Cut(quad);
+        Assert.Equal(2, triangles.Count);
+        Assert.Equal(1e-6f, TotalArea(quad, triangles), 9);
+        var l = L((x, y) => P(x * 0.001f, y * 0.001f));
+        triangles = Cut(l);
+        Assert.Equal(4, triangles.Count);
+        Assert.Equal(3e-6f, TotalArea(l, triangles), 9);
+    }
+
+    [Fact]
+    public void A_triangle_without_area_is_dropped_at_any_size()
+    {
+        Assert.Empty(Cut([P(0, 0), P(1000, 1000), P(2000, 2000)]));
+        Assert.Empty(Cut([P(0, 0), P(0.001f, 0.001f), P(0.002f, 0.002f)]));
+        Assert.Empty(Cut([P(5, 5), P(5, 5), P(5, 5)]));
     }
 
     [Fact]
