@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Help page for a command</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1F5FD0}a:hover{color:#111827}
+button{font:inherit;cursor:pointer}
+.k{color:#0033B3;font-weight:700}
+.c{color:#006E7A}
+.n{color:#098658}
+.m{color:#6A737D}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 1400px; box-sizing: border-box; background: #FAFBFC; color: #1E2430; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.6">
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 40px; background: #F1F3F6; border-bottom: 1px solid #D5D9E0; font-size: 13px">
+<span style="font-weight: 700; color: #1F5FD0">Bolt help</span>
+<span style="flex: 1; color: #5A6474"><a href="#help">Contents</a> › <a href="#3d">3D</a> › <a href="#meshes">Meshes</a> › CreateCube</span>
+<label style="display: flex"><input aria-label="Search help" placeholder="Search help" style="width: 220px; height: 30px; box-sizing: border-box; background: #FAFBFC; border: 1px solid #D5D9E0; border-radius: 6px; color: #1E2430; padding: 0 10px; font: inherit"></label>
+</div>
+
+<div style="max-width: 720px; margin: 0 auto; padding: 36px 40px 48px; display: flex; flex-direction: column; gap: 16px">
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px">
+<h1 style="margin: 0; font-size: 34px; line-height: 1.2; font-weight: 700; color: #111827">CreateCube</h1>
+<span style="font-size: 12px; font-weight: 600; border: 1px solid #D5D9E0; border-radius: 999px; padding: 2px 10px; color: #5A6474">Same as Blitz3D</span>
+</div>
+
+<div style="font-family: 'Cascadia Code', Consolas, monospace; font-size: 15px; background: #F3F4F7; border: 1px solid #D5D9E0; border-radius: 8px; padding: 12px 16px; color: #1E2430"><span class="c">CreateCube</span> ( [parent] )</div>
+
+<p style="margin: 0; font-size: 17px; color: #111827">Makes a cube entity and returns its handle.</p>
+
+<h2 style="margin: 12px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #5A6474">Parameters</h2>
+<div style="overflow-x: auto">
+<table style="width: 100%; border-collapse: collapse; text-align: left">
+<tr style="border-bottom: 1px solid #D5D9E0"><th style="padding: 6px 16px 6px 0; font-weight: 600; color: #111827; width: 110px">Name</th><th style="padding: 6px 16px 6px 0; font-weight: 600; color: #111827; width: 90px">Kind</th><th style="padding: 6px 0; font-weight: 600; color: #111827">What it is</th></tr>
+<tr><td style="padding: 8px 16px 8px 0; font-family: 'Cascadia Code', Consolas, monospace; color: #1E2430; vertical-align: top">parent</td><td style="padding: 8px 16px 8px 0; vertical-align: top">optional</td><td style="padding: 8px 0">The entity the cube is attached to. Left out, the cube stands on its own.</td></tr>
+</table>
+</div>
+
+<h2 style="margin: 12px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #5A6474">Returns</h2>
+<p style="margin: 0">The handle of the new cube. Keep it in a variable: every command that moves, colours or frees the cube asks for it.</p>
+
+<h2 style="margin: 12px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #5A6474">Things to know</h2>
+<ul style="margin: 0; padding-left: 20px">
+<li>The cube runs from -1 to 1 on each axis, so it is 2 units wide.</li>
+<li>It is white until you give it a colour or a texture.</li>
+<li>Without <a href="#Graphics3D">Graphics3D</a> the program stops with "3D Graphics mode not set".</li>
+</ul>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px">
+<h2 style="flex: 1; margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #5A6474">Example</h2>
+<button style="background: none; border: 1px solid #D5D9E0; border-radius: 6px; color: #1E2430; padding: 5px 12px; font-size: 13px">Open in editor</button>
+<button style="display: flex; align-items: center; gap: 7px; background: #1F5FD0; border: 1px solid #1F5FD0; border-radius: 6px; color: #FFFFFE; font-weight: 600; padding: 5px 14px; font-size: 13px"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="currentColor"><path d="M2 1l9 5-9 5z"/></svg>Run</button>
+</div>
+<div style="font-family: 'Cascadia Code', Consolas, monospace; font-size: 14px; line-height: 22px; white-space: pre; overflow-x: auto; background: #F3F4F7; border: 1px solid #D5D9E0; border-radius: 8px; padding: 14px 16px; color: #1E2430"><span class="m">; A yellow cube that turns until you press Esc</span>
+<span class="c">Graphics3D</span> <span class="n">800</span>, <span class="n">600</span>, <span class="n">0</span>, <span class="n">2</span>
+<span class="c">SetBuffer</span> <span class="c">BackBuffer</span>()
+
+cam = <span class="c">CreateCamera</span>()
+light = <span class="c">CreateLight</span>()
+
+cube = <span class="c">CreateCube</span>()
+<span class="c">EntityColor</span> cube, <span class="n">255</span>, <span class="n">200</span>, <span class="n">60</span>
+<span class="c">PositionEntity</span> cube, <span class="n">0</span>, <span class="n">0</span>, <span class="n">5</span>
+
+<span class="k">While Not</span> <span class="c">KeyHit</span>(<span class="n">1</span>)
+    <span class="c">TurnEntity</span> cube, <span class="n">1</span>, <span class="n">1</span>, <span class="n">0</span>
+    <span class="c">RenderWorld</span>
+    <span class="c">Flip</span>
+<span class="k">Wend</span>
+<span class="k">End</span></div>
+
+<h2 style="margin: 12px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #5A6474">See also</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; font-family: 'Cascadia Code', Consolas, monospace; font-size: 13.5px">
+<a href="#CreateSphere" style="border: 1px solid #D5D9E0; border-radius: 6px; padding: 3px 10px; text-decoration: none">CreateSphere</a>
+<a href="#CreateCone" style="border: 1px solid #D5D9E0; border-radius: 6px; padding: 3px 10px; text-decoration: none">CreateCone</a>
+<a href="#ScaleMesh" style="border: 1px solid #D5D9E0; border-radius: 6px; padding: 3px 10px; text-decoration: none">ScaleMesh</a>
+<a href="#EntityColor" style="border: 1px solid #D5D9E0; border-radius: 6px; padding: 3px 10px; text-decoration: none">EntityColor</a>
+<a href="#EntityTexture" style="border: 1px solid #D5D9E0; border-radius: 6px; padding: 3px 10px; text-decoration: none">EntityTexture</a>
+</div>
+
+<div style="display: flex; justify-content: space-between; gap: 16px; margin-top: 20px; padding-top: 16px; border-top: 1px solid #D5D9E0; font-size: 14px">
+<a href="#CreateCone">‹ CreateCone</a>
+<a href="#CreateCylinder">CreateCylinder ›</a>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":900,"height":1400}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
