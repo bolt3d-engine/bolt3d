@@ -84,22 +84,33 @@ internal sealed class BlitzUdpStream : BlitzStream, IDisposable
 
     /// <summary>Sends the out buffer as one datagram to the address and port (the stream's own port when 0) and empties it;
     /// returns its size. 0 when the stream is in error; -1 when the send fails, which fails the stream and keeps the buffer
-    /// (as Blitz3D). Address 0 fails as it does on Windows.</summary>
+    /// (as Blitz3D). Address 0 fails as it does on Windows. When the system has no room for the datagram (a full send buffer,
+    /// on Linux and macOS) it waits for room up to the write limit, as BlitzTcpStream.Write does, where Blitz3D's blocking
+    /// sendto would wait for ever.</summary>
     public int Send(int ip, int port)
     {
         if (Error != 0) return 0;
+        if (ip == 0) return Error = EofError;
         var size = outBuffer.WrittenCount;
-        try
+        var destination = new IPEndPoint(Ipv4.ToAddress(ip), port != 0 ? Ipv4.PortOf(port) : Port);
+        var limitMillis = timeouts.WriteLimitMillis;
+        var limit = Stopwatch.StartNew();
+        while (true)
         {
-            if (ip == 0 || socket.SendTo(outBuffer.WrittenSpan, new IPEndPoint(Ipv4.ToAddress(ip), port != 0 ? Ipv4.PortOf(port) : Port)) != size)
-                return Error = EofError;
+            try
+            {
+                if (socket.SendTo(outBuffer.WrittenSpan, destination) != size) return Error = EofError;
+                outBuffer.Clear();
+                return size;
+            }
+            catch (SocketException e) when (e.SocketErrorCode == SocketError.WouldBlock) { }
+            catch (Exception e) when (e is SocketException or ObjectDisposedException) { return Error = EofError; }
+
+            var remaining = limitMillis - limit.ElapsedMilliseconds;
+            if (remaining <= 0) return Error = EofError;
+            try { socket.Poll(SocketTimeouts.PollMicros(remaining), SelectMode.SelectWrite); }
+            catch (Exception e) when (e is SocketException or ObjectDisposedException) { return Error = EofError; }
         }
-        catch (Exception e) when (e is SocketException or ObjectDisposedException)
-        {
-            return Error = EofError;
-        }
-        outBuffer.Clear();
-        return size;
     }
 
     /// <summary>Waits up to the receive timeout (a negative one acts as 0) for a datagram. One came: it becomes the message to

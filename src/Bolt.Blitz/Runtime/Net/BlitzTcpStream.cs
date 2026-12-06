@@ -94,7 +94,7 @@ internal sealed class BlitzTcpStream : BlitzStream, IDisposable
     {
         if (Error != 0) return 0;
         var sent = 0;
-        var limitMillis = timeouts.ReadMillis > 0 ? timeouts.ReadMillis : DefaultWriteLimitMillis;
+        var limitMillis = timeouts.WriteLimitMillis;
         var limit = Stopwatch.StartNew();
         while (sent < bytes.Length)
         {
