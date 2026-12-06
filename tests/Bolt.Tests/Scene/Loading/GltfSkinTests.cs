@@ -28,7 +28,7 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
     // ---------------------------------------------------------------- the fixture
 
     /// <summary>How the strip is written; the defaults are the plain strip.</summary>
-    sealed class StripOptions
+    internal sealed class StripOptions
     {
         /// <summary>The mesh node's own scale.</summary>
         public Vector3 MeshScale = Vector3.One;
@@ -78,7 +78,7 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
 
     /// <summary>A written strip and what the tests need to know of it, all in glTF's space; matrices the
     /// System.Numerics way (a point is <c>Vector3.Transform(p, m)</c>).</summary>
-    sealed class Strip
+    internal sealed class Strip
     {
         public readonly GltfWriter W = new();
         public Vector3[] Positions = [];
@@ -98,7 +98,7 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
     /// y = 0, 1, 2, 3 and x = -0.25, +0.25, facing +Z; rows 0 and 3 on one joint, rows 1 and 2 half on each of the two
     /// nearest; every inverse bind matrix the inverse of its joint's rest world matrix. The mesh node ("skinned")
     /// is written before the joints and is no ancestor of them. <c>TEXCOORD_0.x</c> is the vertex's number.</summary>
-    static Strip Make(StripOptions? options = null)
+    internal static Strip Make(StripOptions? options = null)
     {
         var o = options ?? new StripOptions();
         var s = new Strip();
@@ -860,7 +860,61 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
         failures.AssertNone();
     }
 
+    /// <summary>The joints' bind matrices share a large translation and differ only in their linear parts (j1's
+    /// scales by 1.01): that is not one matrix, however small the difference is beside the translation. The rest pose
+    /// is not the bind pose, and <c>LoadAnimMesh</c> says so and still draws the strip as the file says.</summary>
+    [Fact]
+    public void Skin_BindMatricesThatDifferOnlyInTheirLinearParts_AreNotOne()
+    {
+        using var failures = new LoaderFailures();
+        using var problems = new LoaderProblems();
+        var far = Matrix4x4.CreateTranslation(1000, 0, 0);
+        var s = Make(new StripOptions { BindOfJoint = k => k == 1 ? Matrix4x4.CreateScale(1.01f) * far : far });
+        var model = Skinned(Load(s));
+        failures.AssertNone();
+        output.WriteLine(Assert.Single(problems.Seen));
+        Assert.Contains("rest pose", problems.Seen[0]);
+        AssertStripAt(s, s.JointWorld, DrawnSkinned(model), 1e-2f);
+    }
+
     // ---------------------------------------------------------------- refused
+
+    /// <summary>Finite inverse bind matrices that a joint's scale takes past the largest float (the bind matrix is not
+    /// finite), a finite bind matrix that takes a vertex there, and a rest shape that is finite but would be stored
+    /// past it (seen from a mesh node scaled almost to nothing): both reads refuse the file (<c>LoadMesh</c> would
+    /// store numbers that are not finite, <c>LoadAnimMesh</c> would draw or store them).</summary>
+    [Theory]
+    [InlineData("bind")]
+    [InlineData("vertex")]
+    [InlineData("stored")]
+    public void Skin_RestShapeBeyondTheLargestFloat_IsRefusedByBothReads(string what)
+    {
+        Strip s;
+        if (what == "bind")
+        {
+            s = Make(new StripOptions { ArmatureScale = 10 });
+            ((System.Text.Json.Nodes.JsonObject)s.W.Json["skins"]![0]!)["inverseBindMatrices"] =
+                s.W.AddAccessor<Matrix4x4>([.. Enumerable.Repeat(Matrix4x4.CreateScale(1e38f), 3)], "MAT4", GltfWriter.Float);
+        }
+        else if (what == "vertex")
+        {
+            s = Make(new StripOptions { Bind = Matrix4x4.CreateScale(3e38f) });
+        }
+        else
+        {
+            s = Make(new StripOptions { MeshScale = new Vector3(1e-30f, 1, 1), Bind = Matrix4x4.CreateScale(1e10f) });
+        }
+        var path = s.W.WriteGltf(_temp, what);
+        using var failures = new LoaderFailures();
+        using var problems = new LoaderProblems();
+        Assert.Null(ModelLoader.Load(_world, path));
+        Assert.Null(ModelLoader.LoadAnimated(_world, path));
+        failures.AssertNone();
+        Assert.Empty(_world.Entities);
+        Assert.Equal(2, problems.Seen.Count);
+        output.WriteLine(problems.Seen[0]);
+        Assert.Contains("not finite", problems.Seen[0]);
+    }
 
     [Fact]
     public void Skin_JointIndexBeyondTheSkin_IsRefused()

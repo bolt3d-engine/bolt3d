@@ -35,7 +35,8 @@ namespace Bolt.Scene.Loading;
 /// <item><c>LoadMesh</c> (<see cref="LoadHints.Collapse"/>): exact. Every stored vertex is M^-1 x (the sum of
 /// w_k G_k) v, which <see cref="MeshCollapse"/> puts back with M: the rest shape of any file.</item>
 /// <item><c>LoadAnimMesh</c>, the G_k of every joint the mesh's vertices use equal (within
-/// <see cref="SameBindTolerance"/> of the matrix's largest number) and that common matrix C invertible: every stored
+/// <see cref="SameBindTolerance"/>, the linear parts and the translations each on its own scale) and that common
+/// matrix C invertible: every stored
 /// vertex with a bone is M^-1 C v, and inverse bind k becomes B_k C^-1 M, so bone x inverse bind x vertex is what
 /// the file says and the model's own transform puts the stored mesh in the rest shape.</item>
 /// <item><c>LoadAnimMesh</c> otherwise (the file's rest pose is not its bind pose): every stored vertex is M^-1 v
@@ -70,8 +71,9 @@ namespace Bolt.Scene.Loading;
 /// <c>WEIGHTS_0</c> of another type than <c>VEC4</c> or with another count than the primitive's vertices; inverse
 /// bind matrices that are not <c>MAT4</c>, are fewer than the joints, more than
 /// <see cref="GltfLimits.MaxInverseBindMatrices"/> (an accessor without bytes behind it is allocated from its count
-/// alone) or hold a number that is not finite; and what
-/// makes the library throw (a skin or joint that is no part of the file).</para>
+/// alone) or hold a number that is not finite; a rest shape that is not finite numbers (a vertex whose blended G_k,
+/// or its place through it, is not: finite inverse binds near the largest float times a joint's scale), or a stored
+/// vertex that is not; and what makes the library throw (a skin or joint that is no part of the file).</para>
 /// <para><b><c>LoadMesh</c></b> (<see cref="LoadHints.Collapse"/>) attaches no skin and no animator and says
 /// nothing of oversized skins; the vertices are checked all the same, so both commands refuse the same files.</para>
 /// </remarks>
@@ -80,9 +82,10 @@ internal sealed class GltfSkins(GltfLoader.Reading reading)
     /// <summary>No skin was found with this problem.</summary>
     const int None = -1;
 
-    /// <summary>How far two joints' bind matrices (joint rest world x inverse bind) may differ, as a part of the
-    /// largest number in them, and still count as one: well above what single precision loses down a chain of
-    /// joints. What is taken for one only decides where the stored mesh is, never how it is drawn.</summary>
+    /// <summary>How far two joints' bind matrices (joint rest world x inverse bind) may differ and still count as
+    /// one: their linear parts as a part of the largest number of the linear part, their translations as a part of
+    /// the largest number of the whole matrix (<see cref="CommonBind"/>). Well above what single precision loses down
+    /// a chain of joints. What is taken for one only decides where the stored mesh is, never how it is drawn.</summary>
     const float SameBindTolerance = 1e-3f;
 
     /// <summary>A skin of the file, read once: its index, how many joints it has, their node numbers (null when
@@ -321,6 +324,9 @@ internal sealed class GltfSkins(GltfLoader.Reading reading)
             }
         }
 
+        if (bones is not null)
+            CheckRestShape(model, pending.Surfaces!, bind!, skin.Index);
+
         var world = model.WorldTform;
         var toModel = world.Inverse();
         if (!Invertible(world, toModel))
@@ -398,6 +404,31 @@ internal sealed class GltfSkins(GltfLoader.Reading reading)
 
     static bool IsFinite(BTransform t) => GltfLoader.Reading.IsFinite(t.ToNumerics());
 
+    static bool IsFinite(BVector v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
+
+    /// <summary>Refuses the file when the rest shape of a skinned mesh is not finite numbers: a vertex with a bone
+    /// whose blended bind matrix (<see cref="Blend"/> of <paramref name="bind"/>), or its place through it, is not.
+    /// Finite inverse bind matrices can still do that (an entry near the largest float times a joint's scale). Checked
+    /// for both reads, so that <c>LoadMesh</c>, which stores that shape, and <c>LoadAnimMesh</c>, which draws it,
+    /// refuse the same files.</summary>
+    static void CheckRestShape(Model model, LoadedVertexBones[][] bones, BTransform[] bind, int skin)
+    {
+        var surfaces = model.Surfaces;
+        for (var s = 0; s < surfaces.Count; s++)
+        {
+            var stored = surfaces[s].Vertices;
+            for (var j = 0; j < stored.Length; j++)
+            {
+                if (bones[s][j].B0 == LoadedVertexBones.None)
+                    continue;
+                var through = Blend(bones[s][j], bind);
+                if (!IsFinite(through) || !IsFinite(through * stored[j].Coords))
+                    throw new GltfLoader.Refused($"a vertex of the mesh of skin {skin} is placed at numbers that are not finite "
+                        + "in the rest pose (its joints' world and inverse bind matrices are too large)");
+            }
+        }
+    }
+
     /// <summary>Whether <paramref name="inverse"/> is a usable inverse of <paramref name="t"/>.</summary>
     static bool Invertible(BTransform t, BTransform inverse)
     {
@@ -405,18 +436,28 @@ internal sealed class GltfSkins(GltfLoader.Reading reading)
         return determinant != 0 && float.IsFinite(determinant) && IsFinite(t) && IsFinite(inverse);
     }
 
-    /// <summary>The largest number in <paramref name="t"/>, sign aside (not a number when one of them is not).</summary>
-    static float Largest(BTransform t)
+    /// <summary>The largest number in <paramref name="vectors"/>, sign aside (not a number when one of them is
+    /// not).</summary>
+    static float Largest(ReadOnlySpan<BVector> vectors)
     {
         float largest = 0;
-        foreach (var v in (ReadOnlySpan<BVector>)[t.M.I, t.M.J, t.M.K, t.V])
+        foreach (var v in vectors)
             largest = MathF.Max(largest, MathF.Max(MathF.Abs(v.X), MathF.Max(MathF.Abs(v.Y), MathF.Abs(v.Z))));
         return largest;
     }
 
+    /// <summary>The largest number of <paramref name="m"/>, sign aside.</summary>
+    static float Largest(BMatrix m) => Largest([m.I, m.J, m.K]);
+
+    /// <summary>The largest number of <paramref name="t"/>, its matrix and its translation, sign aside.</summary>
+    static float Largest(BTransform t) => Largest([t.M.I, t.M.J, t.M.K, t.V]);
+
     /// <summary>Whether the bind matrices (<paramref name="bind"/>, by bone number) of all the joints the vertices
-    /// use with a weight are one matrix, within <see cref="SameBindTolerance"/>; <paramref name="common"/> is then
-    /// that matrix (the first such joint's; the identity when no vertex has a bone).</summary>
+    /// use with a weight are one matrix, within <see cref="SameBindTolerance"/>: the linear parts differ by no more
+    /// than that part of the common linear part's largest number, and the translations by no more than that part of
+    /// the common matrix's largest number, translation included (each on its own scale, so that a large translation
+    /// cannot hide linear parts that differ). <paramref name="common"/> is then that matrix (the first such joint's;
+    /// the identity when no vertex has a bone).</summary>
     static bool CommonBind(LoadedVertexBones[][] surfaces, BTransform[] bind, out BTransform common)
     {
         var used = new bool[bind.Length];
@@ -437,9 +478,9 @@ internal sealed class GltfSkins(GltfLoader.Reading reading)
                 (common, found) = (bind[k], true);
                 continue;
             }
-            var difference = new BTransform(
-                new BMatrix(bind[k].M.I - common.M.I, bind[k].M.J - common.M.J, bind[k].M.K - common.M.K), bind[k].V - common.V);
-            if (!(Largest(difference) <= SameBindTolerance * Largest(common)))
+            var linear = new BMatrix(bind[k].M.I - common.M.I, bind[k].M.J - common.M.J, bind[k].M.K - common.M.K);
+            if (!(Largest(linear) <= SameBindTolerance * Largest(common.M))
+                || !(Largest([bind[k].V - common.V]) <= SameBindTolerance * Largest(common)))
                 return false;
         }
         return true;
@@ -494,7 +535,11 @@ internal sealed class GltfSkins(GltfLoader.Reading reading)
             }
             normal = modelNormals * normal;
             var length = normal.Length();
-            surface.SetCoordsAndNormal(j, toModel * coords, length > 0 && float.IsFinite(length) ? normal / length : stored[j].Normal);
+            coords = toModel * coords;
+            if (!IsFinite(coords))
+                throw new GltfLoader.Refused("a vertex of a skinned mesh would be stored at numbers that are not finite "
+                    + "(the model's transform or its joints' bind matrices are too large)");
+            surface.SetCoordsAndNormal(j, coords, length > 0 && float.IsFinite(length) ? normal / length : stored[j].Normal);
         }
         return 2 * mirrored > stored.Length;
     }

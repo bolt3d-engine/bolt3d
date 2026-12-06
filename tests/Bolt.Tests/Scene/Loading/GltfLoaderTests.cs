@@ -474,7 +474,7 @@ public sealed class GltfLoaderTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>A tree of two meshes under turned, scaled and moved nodes.</summary>
-    static GltfWriter PlacedTree()
+    internal static GltfWriter PlacedTree()
     {
         var w = new GltfWriter();
         var outer = w.AddNode("outer", t: new Vector3(1, 2, 3), r: Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.6f), s: new Vector3(2, 1, 1));

@@ -5,7 +5,7 @@ using Bolt.Scene.Loading;
 namespace Bolt.Blitz;
 
 /// <summary>The model loading commands of bbblitz3d.cpp: LoadMesh, LoadAnimMesh, LoadAnimSeq and LoaderMatrix. Thin: the
-/// scene layer's <see cref="ModelLoader"/> reads <c>.x</c>, <c>.3ds</c> and <c>.b3d</c> files and
+/// scene layer's <see cref="ModelLoader"/> reads <c>.x</c>, <c>.3ds</c>, <c>.b3d</c>, <c>.gltf</c> and <c>.glb</c> files and
 /// <see cref="Entity.LoadAnimSeq"/> adds sequences. File names follow <see cref="BlitzPath"/> (relative to the run's current
 /// directory, which ChangeDir moves); a texture a model names is looked for next to the model, then as written from the
 /// run's current directory, as Blitz3D does, and in compatibility mode (the default) stretched to power-of-two sides as
@@ -71,7 +71,11 @@ public static class LoadingCommands
     /// report already set (a test's) still gets the failure. A load that runs out of memory (a file too big for the
     /// memory there is) gives <paramref name="notLoaded"/> (0, or the unchanged sequence number) with a debug warning of
     /// its own, as a file that cannot be read does: it never ends the host. So does any other exception the load lets
-    /// out (LoadMD2's loader has no report of its own), with the unexpected-failure warning.</summary>
+    /// out (LoadMD2's loader has no report of its own), with the unexpected-failure warning.
+    /// <para>The sentences a format says about the file (<see cref="ModelLoader.Problem"/>) give one debug warning per
+    /// command, file and run: when the load gives what <paramref name="notLoaded"/> gave before it (nothing was
+    /// loaded), the last sentence, which is why the file was refused (a format says that last); otherwise the first,
+    /// what was left out of the file. A report already set still gets every sentence.</para></summary>
     internal static T Guarded<T>(Blitz3DState state, string command, string file, Func<T> load, Func<T> notLoaded)
     {
         var previous = ModelLoader.UnexpectedFailure;
@@ -81,9 +85,22 @@ public static class LoadingCommands
             state.WarnOnce(command,
                 $"{command} could not load \"{file}\": the loader failed unexpectedly ({e.GetType().Name}: {e.Message})");
         };
+        var previousProblem = ModelLoader.Problem;
+        string? first = null, last = null;
+        ModelLoader.Problem = sentence =>
+        {
+            previousProblem?.Invoke(sentence);
+            first ??= sentence;
+            last = sentence;
+        };
         try
         {
-            return load();
+            var unchanged = notLoaded();
+            var result = load();
+            if (first is not null)
+                state.WarnOnce(command + " " + file, $"{command}: \"{file}\": "
+                    + (EqualityComparer<T>.Default.Equals(result, unchanged) ? last : first));
+            return result;
         }
         catch (Exception e) when (e is not (OutOfMemoryException or BlitzRuntimeException or BlitzEndException or BlitzEndSignal))
         {
@@ -98,6 +115,7 @@ public static class LoadingCommands
         finally
         {
             ModelLoader.UnexpectedFailure = previous;
+            ModelLoader.Problem = previousProblem;
         }
     }
 }
