@@ -49,7 +49,7 @@ public partial class MainWindow : Avalonia.Controls.Window
         SetRelease(settings.Release);
         SetSound(!settings.Mute);
 
-        ReleaseToggle.IsCheckedChanged += (_, _) => SetRelease(ReleaseToggle.IsChecked == true);
+        ReleaseButton.IsCheckedChanged += (_, _) => SetRelease(ReleaseButton.IsChecked == true);
         SoundToggle.IsCheckedChanged += (_, _) => SetSound(SoundToggle.IsChecked == true);
         DocumentTabs.SelectionChanged += OnTabSelected;
         GoToLineBox.AddHandler(KeyDownEvent, OnGoToLineKey, RoutingStrategies.Tunnel);
@@ -66,8 +66,11 @@ public partial class MainWindow : Avalonia.Controls.Window
         Runner = new RunController(this, services.Launcher ?? new ProgramLauncher(services.ExecutablePath, services.ExecutablePrefixArgs));
         Runner.StateChanged += UpdateRunState;
         HelpPane.RunRequested += code => _ = Runner.RunText(code);
+        ApplyTheme();
 
         Documents.New();
+        if (services.Look.Problem is { } problem)
+            SetStatus(problem);
     }
 
     public DocumentSet Documents { get; }
@@ -87,8 +90,14 @@ public partial class MainWindow : Avalonia.Controls.Window
     /// <summary>Runs the active tab's program (F5) or a help page's code, one at a time.</summary>
     public RunController Runner { get; }
 
-    /// <summary>The message in the middle of the status line.</summary>
-    public void SetStatus(string text) => StatusMessage.Text = text;
+    /// <summary>The message in the middle of the status line. While there is one it takes the place of the key hints.</summary>
+    public void SetStatus(string text)
+    {
+        StatusMessage.Text = text;
+        var shown = !string.IsNullOrEmpty(text);
+        StatusMessage.IsVisible = shown;
+        KeyHints.IsVisible = !shown;
+    }
 
     // ---- Signature and errors in the status line -----------------------------------------------------------------
 
@@ -322,7 +331,7 @@ public partial class MainWindow : Avalonia.Controls.Window
             }
         }
         UpdateRunState();
-        Title = active is null ? "Bolt IDE" : $"{active.Header} - Bolt IDE";
+        Title = active is null ? "Bolt3D" : $"{active.Header} - Bolt3D";
         if (active is not null)
             ShowCaret(active);
         else
@@ -534,10 +543,12 @@ public partial class MainWindow : Avalonia.Controls.Window
         ApplyPanes();
     }
 
+    /// <summary>The Debug/Release switch, the Run menu's Release Mode and the status line follow the setting.</summary>
     void SetRelease(bool release)
     {
         settings.Release = release;
-        ReleaseToggle.IsChecked = release;
+        ReleaseButton.IsChecked = release;
+        DebugButton.IsChecked = !release;
         ModeText.Text = release ? "Release" : "Debug";
         SyncMenuChecks();
     }
@@ -546,7 +557,7 @@ public partial class MainWindow : Avalonia.Controls.Window
     {
         settings.Mute = !on;
         SoundToggle.IsChecked = on;
-        SoundText.Text = on ? "Sound on" : "Sound off";
+        SoundText.Text = SoundLabel.Text = on ? "Sound on" : "Sound off";
         SyncMenuChecks();
     }
 
@@ -557,6 +568,26 @@ public partial class MainWindow : Avalonia.Controls.Window
         ShowOutputItem.IsChecked = settings.ShowOutput;
         ReleaseMenuItem.IsChecked = settings.Release;
         SoundMenuItem.IsChecked = !settings.Mute;
+        ThemeSystemItem.IsChecked = settings.Theme is not ("Light" or "Dark");
+        ThemeLightItem.IsChecked = settings.Theme == "Light";
+        ThemeDarkItem.IsChecked = settings.Theme == "Dark";
+    }
+
+    /// <summary>View > Theme: the whole application takes the theme, and the setting is saved at once.</summary>
+    void SetTheme(string theme)
+    {
+        settings.Theme = theme;
+        ApplyTheme();
+        settings.Save(Services.SettingsPath);
+    }
+
+    /// <summary>The theme of the setting, for the whole application. The editors and the help page draw themselves
+    /// again when their theme changes; the rest follows its theme resources.</summary>
+    void ApplyTheme()
+    {
+        if (Application.Current is { } app)
+            app.RequestedThemeVariant = AppLook.VariantFor(settings.Theme);
+        SyncMenuChecks();
     }
 
     /// <summary>Check-box menu items: the settings decide, then the marks follow them (after the menu's own toggle,
@@ -658,6 +689,16 @@ public partial class MainWindow : Avalonia.Controls.Window
     void OnToggleSound(object? sender, RoutedEventArgs e)
     {
         SetSound(settings.Mute);
+        AfterMenuToggle();
+    }
+
+    void OnThemeSystem(object? sender, RoutedEventArgs e) => OnTheme("System");
+    void OnThemeLight(object? sender, RoutedEventArgs e) => OnTheme("Light");
+    void OnThemeDark(object? sender, RoutedEventArgs e) => OnTheme("Dark");
+
+    void OnTheme(string theme)
+    {
+        SetTheme(theme);
         AfterMenuToggle();
     }
 }

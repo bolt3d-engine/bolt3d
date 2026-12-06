@@ -36,12 +36,10 @@ public partial class OutputPane : UserControl
     {
         InitializeComponent();
         this.window = window;
-        List.FontFamily = new FontFamily(DocumentTab.EditorFonts);
         List.ItemTemplate = new FuncDataTemplate<Item>((item, _) => item is null ? null : Row(item));
         List.ItemsSource = display;
         List.Tapped += OnTapped;
         List.AddHandler(ScrollViewer.ScrollChangedEvent, OnScrollChanged);
-        ActualThemeVariantChanged += (_, _) => Rebuild();
     }
 
     /// <summary>The program's folder: a file name in a line without a folder is looked for there.</summary>
@@ -166,7 +164,7 @@ public partial class OutputPane : UserControl
     {
         var text = new TextBlock { Text = item.Text, TextWrapping = TextWrapping.NoWrap };
         if (item.IsError)
-            text.Foreground = Palette.For(ActualThemeVariant).Error;
+            text.Classes.Add("outputError");
         if (item.Link is not null)
         {
             text.TextDecorations = TextDecorations.Underline;

@@ -101,6 +101,26 @@ public class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void Theme_RoundTripsAndUnknownIsSystem()
+    {
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "ide.json");
+        Assert.Equal("System", new Settings().Theme);
+        foreach (var theme in new[] { "Light", "Dark", "System" })
+        {
+            new Settings { Theme = theme }.Save(path);
+            Assert.Equal(theme, Settings.Load(path).Theme);
+        }
+        foreach (var text in new[] { """{"Theme":"Purple"}""", """{"Theme":null}""", """{"Theme":""}""", """{"Theme":7}""" })
+        {
+            File.WriteAllText(path, text);
+            Assert.Equal("System", Settings.Load(path).Theme);
+        }
+        File.WriteAllText(path, """{"Theme":"dark"}""");
+        Assert.Equal("Dark", Settings.Load(path).Theme);
+    }
+
+    [Fact]
     public void DefaultPath_IsInApplicationDataBolt()
     {
         var expected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Bolt", "ide.json");

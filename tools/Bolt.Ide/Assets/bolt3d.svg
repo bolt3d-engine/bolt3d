@@ -1,0 +1,7 @@
+<!-- The Bolt3D icon: the letter B with a lightning bolt as its opening, amber on navy. The source of bolt3d.png and
+     bolt3d.ico (BrandTests.Icon draws them from the same shapes in Look/Icons.axaml; BrandTests checks they match). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <rect width="200" height="200" rx="44" fill="#0F1E5A" />
+  <path d="M52 36h56c26 0 42 13 42 33 0 13-7 23-18 28 15 4 25 16 25 32 0 22-18 35-46 35H52z" fill="#FFC83D" />
+  <polygon points="108,52 76,104 96,104 88,150 124,92 102,92" fill="#0F1E5A" />
+</svg>

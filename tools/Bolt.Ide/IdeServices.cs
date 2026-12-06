@@ -24,8 +24,11 @@ public sealed class IdeServices
     /// <summary>The folder of the built-in examples: a file inside it opens read-only. Null: there is none.</summary>
     public string? ExamplesFolder { get; init; }
 
-    /// <summary>The user's settings; help, examples and their list from the copies beside the application
-    /// (<c>help/</c>, <c>examples/</c>, <c>help/examples.md</c>); the real dialogs.</summary>
+    /// <summary>The look: colours and styles from help.css, and what was wrong with the file, if anything.</summary>
+    public AppLook Look { get; init; } = AppLook.Current;
+
+    /// <summary>The user's settings; help, examples, their list and the look from the copies beside the application
+    /// (<c>help/</c>, <c>examples/</c>, <c>help/examples.md</c>, <c>help/help.css</c>); the real dialogs.</summary>
     public static IdeServices CreateDefault()
     {
         var baseFolder = AppContext.BaseDirectory;
@@ -33,6 +36,7 @@ public sealed class IdeServices
         var examplesFolder = Path.Combine(baseFolder, "examples");
         var catalog = CommandCatalog.Default;
         var settingsPath = Settings.DefaultPath;
+        var sheet = StyleSheet.Load(Path.Combine(helpFolder, "help.css"), out var problem);
 
         var processPath = Environment.ProcessPath ?? Path.Combine(baseFolder, "Bolt.Ide");
         var startedByDotnet = string.Equals(Path.GetFileNameWithoutExtension(processPath), "dotnet", StringComparison.OrdinalIgnoreCase);
@@ -46,6 +50,7 @@ public sealed class IdeServices
             Dialogs = new WindowDialogs(),
             ExecutablePath = processPath,
             ExamplesFolder = examplesFolder,
+            Look = new AppLook(sheet, problem),
             ExecutablePrefixArgs = startedByDotnet ? [Path.Combine(baseFolder, "Bolt.Ide.dll")] : [],
         };
     }

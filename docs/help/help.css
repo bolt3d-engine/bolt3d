@@ -1,0 +1,102 @@
+/*
+  help.css - the look of the Bolt3D window and of its help pages, in a small subset of CSS.
+
+  Anything outside the subset is skipped, and the IDE shows a warning in its status line. The built-in copy of this
+  file (embedded in Bolt.Ide.Core) fills whatever this file leaves out, so a missing or wrong file never stops the IDE.
+
+  The subset:
+    comments                      like this one
+    :root { --name: value; }      the named values of the light theme
+    @media (prefers-color-scheme: dark) { :root { --name: value; } }
+                                  the dark theme; a name not repeated there keeps its light value.
+                                  Rules may be repeated inside this block to override the light rule's properties.
+    selector { property: value; } one selector per rule, from: body h1 h2 h3 p a code pre li table th td
+                                  .crumbs .mark .signature .run
+  Properties: color background border-color border-radius font-family font-size font-weight line-height
+              letter-spacing text-transform padding margin-top gap
+              (gap on body is the space between blocks)
+  Values: #RGB or #RRGGBB, Npx, plain numbers (line-height, font-weight), uppercase or none (text-transform),
+          font lists, padding with 1, 2 or 4 px values, and var(--name).
+  Ranges: font-size 6-96px, line-height 0.8-4, padding, margin-top and gap 0-200px, border-radius 0-999px,
+          letter-spacing -5px to 20px, font-weight 100-900. A value outside is skipped with a warning.
+  Kinds:  each name below keeps its kind: a colour stays #RGB or #RRGGBB, a font list stays a font list.
+*/
+
+:root {
+  --chrome: #F1F3F6;
+  --panel: #FAFBFC;
+  --editor: #FFFFFF;
+  --code: #F3F4F7;
+  --popup: #FFFFFD;
+  --line: #D5D9E0;
+  --text: #1E2430;
+  --text-strong: #111827;
+  --text-muted: #5A6474;
+  --editor-text: #1E2430;
+  --line-number: #6B7480;
+  --current-line: #F3F6FC;
+  --selected: #E3ECFB;
+  --accent: #1F5FD0;
+  --on-accent: #FFFFFE;
+  --link: #1F5FD0;
+  --key: #B3261E;
+  --syntax-keyword: #0033B3;
+  --syntax-command: #006E7A;
+  --syntax-bolt: #8A3FB8;
+  --syntax-name: #795E26;
+  --syntax-string: #A31515;
+  --syntax-number: #098054;
+  --syntax-comment: #68717B;
+  --syntax-label: #AD5900;
+  --error: #DF1B1B;
+  --not-implemented: #9A6503;
+  --font-text: Inter, system-ui, sans-serif;
+  --font-code: Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --chrome: #161C2E;
+    --panel: #1B2440;
+    --editor: #0F1E5A;
+    --code: #0F1E5A;
+    --popup: #222C4D;
+    --line: #2A3350;
+    --text: #D7DCEA;
+    --text-strong: #FFFFFE;
+    --text-muted: #9AA6C4;
+    --editor-text: #E6EAF7;
+    --line-number: #7F93D1;
+    --current-line: #17297A;
+    --selected: #2A3A78;
+    --accent: #FFC83D;
+    --on-accent: #1A1400;
+    --link: #FFCF5C;
+    --key: #FF7A6B;
+    --syntax-keyword: #FFFFFF;
+    --syntax-command: #FFD866;
+    --syntax-bolt: #F0A6FF;
+    --syntax-name: #DCDCAA;
+    --syntax-string: #7FE7E0;
+    --syntax-number: #B7F0A0;
+    --syntax-comment: #93A5DD;
+    --syntax-label: #FFB86C;
+    --error: #F66F6F;
+    --not-implemented: #FFC107;
+  }
+}
+
+body { color: var(--text); background: var(--panel); font-family: var(--font-text); font-size: 14px; line-height: 1.55; padding: 16px 18px; gap: 12px; }
+h1 { color: var(--text-strong); font-size: 24px; font-weight: 700; line-height: 1.2; }
+h2 { color: var(--text-muted); font-size: 12px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; margin-top: 4px; }
+h3 { color: var(--text-strong); font-size: 15px; font-weight: 600; }
+a { color: var(--link); }
+code { font-family: var(--font-code); color: var(--editor-text); }
+pre { font-family: var(--font-code); font-size: 13px; line-height: 1.55; color: var(--editor-text); background: var(--code); border-color: var(--line); border-radius: 6px; padding: 9px 12px; }
+th { color: var(--text-strong); font-weight: 600; padding: 4px 16px 4px 0px; }
+td { padding: 4px 16px 4px 0px; }
+li { margin-top: 4px; }
+.crumbs { color: var(--text-muted); font-size: 12px; }
+.mark { color: var(--text-muted); border-color: var(--line); border-radius: 999px; font-size: 12px; font-weight: 600; padding: 2px 10px; }
+.signature { font-family: var(--font-code); font-size: 13.5px; color: var(--editor-text); background: var(--code); border-color: var(--line); border-radius: 6px; padding: 9px 12px; }
+.run { color: var(--on-accent); background: var(--accent); border-radius: 6px; font-weight: 600; padding: 3px 12px; }

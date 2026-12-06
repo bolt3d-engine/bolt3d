@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bolt IDE window</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#FFCF5C}a:hover{color:#FFFFFE}
+button{font:inherit;cursor:pointer}
+.k{color:#FFFFFF;font-weight:700}
+.c{color:#FFD866}
+.b{color:#F0A6FF}
+.s{color:#7FE7E0}
+.n{color:#B7F0A0}
+.m{color:#93A5DD}
+.l{white-space:pre}
+.ln{display:inline-block;width:44px;padding-right:14px;text-align:right;color:#7F93D1}
+</style>
+</helmet>
+<div style="width: 100%; height: 800px; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; font-size: 13px; color: #D7DCEA; background: #161C2E; overflow: hidden">
+
+<div style="display: flex; align-items: center; gap: 2px; padding: 0 8px; height: 30px; border-bottom: 1px solid #2A3350">
+<span style="font-weight: 700; color: #FFCF5C; padding: 0 10px 0 4px">Bolt</span>
+<button style="background: none; border: 0; color: #D7DCEA; padding: 4px 10px">File</button>
+<button style="background: none; border: 0; color: #D7DCEA; padding: 4px 10px">Edit</button>
+<button style="background: none; border: 0; color: #D7DCEA; padding: 4px 10px">View</button>
+<button style="background: none; border: 0; color: #D7DCEA; padding: 4px 10px">Run</button>
+<button style="background: none; border: 0; color: #D7DCEA; padding: 4px 10px">Help</button>
+</div>
+
+<div style="display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid #2A3350">
+<button aria-label="New" style="display: flex; align-items: center; gap: 6px; background: none; border: 1px solid #2A3350; border-radius: 6px; color: #D7DCEA; padding: 5px 10px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 1.5h5l3 3v10H4z"/><path d="M9 1.5v3h3"/></svg>New</button>
+<button aria-label="Open" style="display: flex; align-items: center; gap: 6px; background: none; border: 1px solid #2A3350; border-radius: 6px; color: #D7DCEA; padding: 5px 10px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 13V3h4l1.5 2h7.5v8z"/></svg>Open</button>
+<button aria-label="Save" style="display: flex; align-items: center; gap: 6px; background: none; border: 1px solid #2A3350; border-radius: 6px; color: #D7DCEA; padding: 5px 10px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 2h9l3 3v9H2z"/><path d="M5 2v4h5V2M5 14v-4h6v4"/></svg>Save</button>
+<span style="width: 1px; height: 20px; background: #2A3350; margin: 0 6px"></span>
+<button style="display: flex; align-items: center; gap: 7px; background: #FFC83D; border: 1px solid #FFC83D; border-radius: 6px; color: #1A1400; font-weight: 600; padding: 5px 14px"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M2 1l9 5-9 5z"/></svg>Run<span style="font-weight: 500; opacity: .75">F5</span></button>
+<button style="display: flex; align-items: center; gap: 7px; background: none; border: 1px solid #2A3350; border-radius: 6px; color: #9AA6C4; padding: 5px 12px"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="currentColor"><rect x="1.5" y="1.5" width="9" height="9" rx="1"/></svg>Stop</button>
+<span style="width: 1px; height: 20px; background: #2A3350; margin: 0 6px"></span>
+<div style="display: flex; border: 1px solid #2A3350; border-radius: 6px; overflow: hidden">
+<button style="background: #2A3A78; border: 0; color: #FFFFFE; font-weight: 600; padding: 5px 12px">Debug</button>
+<button style="background: none; border: 0; color: #9AA6C4; padding: 5px 12px">Release</button>
+</div>
+<button style="display: flex; align-items: center; gap: 6px; background: none; border: 1px solid #2A3350; border-radius: 6px; color: #9AA6C4; padding: 5px 10px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 6v4h3l4 3V3L5 6z"/><path d="M11.5 6l3 4M14.5 6l-3 4"/></svg>Sound off</button>
+</div>
+
+<div style="flex: 1; min-height: 0; display: flex">
+
+<div style="width: 228px; flex-shrink: 0; display: flex; flex-direction: column; background: #1B2440; border-right: 1px solid #2A3350">
+<div style="padding: 10px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #9AA6C4">Examples</div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 1px; padding: 0 6px">
+<div style="padding: 5px 8px; font-weight: 600; color: #FFFFFE">Tutorials</div>
+<div style="padding: 5px 8px 5px 22px">1. A first window</div>
+<div style="padding: 5px 8px 5px 22px">2. Drawing</div>
+<div style="padding: 5px 8px 5px 22px">3. Input</div>
+<div style="padding: 5px 8px 5px 22px">4. Images</div>
+<div style="padding: 5px 8px 5px 22px; background: #2A3A78; border-radius: 5px; color: #FFFFFE">5. A first 3D scene</div>
+<div style="padding: 5px 8px 5px 22px">6. Shadows</div>
+<div style="padding: 9px 8px 5px; font-weight: 600; color: #FFFFFE">Examples</div>
+<div style="padding: 5px 8px 5px 22px">bounce.bb</div>
+<div style="padding: 5px 8px 5px 22px">sprites.bb</div>
+<div style="padding: 5px 8px 5px 22px">mirror.bb</div>
+<div style="padding: 5px 8px 5px 22px">lake.bb</div>
+<div style="padding: 5px 8px 5px 22px">effects.bb</div>
+<div style="padding: 9px 8px 5px; font-weight: 600; color: #FFFFFE">Demos</div>
+<div style="padding: 5px 8px 5px 22px">The island</div>
+</div>
+<div style="padding: 10px 12px; border-top: 1px solid #2A3350; color: #9AA6C4; line-height: 1.45">A camera, a light and a turning textured cube.</div>
+</div>
+
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div style="display: flex; align-items: flex-end; height: 34px; padding-left: 6px; border-bottom: 1px solid #2A3350">
+<div style="display: flex; align-items: center; gap: 10px; height: 33px; padding: 0 12px; background: #0F1E5A; color: #FFFFFE; border: 1px solid #2A3350; border-bottom: 0; border-radius: 6px 6px 0 0; box-shadow: inset 0 2px 0 #FFC83D">05-first-3d.bb<span style="color: #9AA6C4">×</span></div>
+<div style="display: flex; align-items: center; gap: 10px; height: 33px; padding: 0 12px; color: #9AA6C4">bounce.bb •<span>×</span></div>
+</div>
+<div style="position: relative; flex: 1; min-height: 0; background: #0F1E5A; color: #E6EAF7; font-family: 'Cascadia Code', Consolas, monospace; font-size: 14px; line-height: 22px; padding-top: 8px; overflow: hidden">
+<div class="l"><span class="ln">1</span><span class="m">; A first 3D scene</span></div>
+<div class="l"><span class="ln">2</span><span class="c">Graphics3D</span> <span class="n">800</span>, <span class="n">600</span>, <span class="n">0</span>, <span class="n">2</span></div>
+<div class="l"><span class="ln">3</span><span class="c">SetBuffer</span> <span class="c">BackBuffer</span>()</div>
+<div class="l"><span class="ln">4</span></div>
+<div class="l"><span class="ln">5</span>cam = <span class="c">CreateCamera</span>()</div>
+<div class="l"><span class="ln">6</span><span class="c">PositionEntity</span> cam, <span class="n">0</span>, <span class="n">1</span>, <span class="n">-4</span></div>
+<div class="l"><span class="ln">7</span></div>
+<div class="l"><span class="ln">8</span>light = <span class="c">CreateLight</span>()</div>
+<div class="l"><span class="ln">9</span><span class="c">LightShadows</span> light, <span class="k">True</span></div>
+<div class="l"><span class="ln">10</span></div>
+<div class="l" style="background: #17297A"><span class="ln" style="color: #FFFFFE">11</span>cube = CreateC<span style="border-left: 2px solid #FFC83D"></span></div>
+<div class="l"><span class="ln">12</span></div>
+<div class="l"><span class="ln">13</span><span class="k">While Not</span> <span class="c">KeyHit</span>(<span class="n">1</span>)</div>
+<div class="l"><span class="ln">14</span>    <span class="c">TurnEntity</span> cube, <span class="n">0</span>, <span class="n">1</span>, <span class="n">0</span></div>
+<div class="l"><span class="ln">15</span>    <span class="c">RenderWorld</span></div>
+<div class="l"><span class="ln">16</span>    <span class="c">Flip</span></div>
+<div class="l"><span class="ln">17</span><span class="k">Wend</span></div>
+<div class="l"><span class="ln">18</span><span class="k">End</span></div>
+<div style="position: absolute; left: 118px; top: 254px; width: 430px; background: #222C4D; border: 1px solid #2A3350; border-radius: 8px; box-shadow: 0 10px 28px rgba(0,0,0,.45); font-size: 13px; overflow: hidden">
+<div style="padding: 3px 12px">CreateCamera</div>
+<div style="padding: 3px 12px; display: flex; justify-content: space-between">CreateColorFilter<span style="font-family: Inter, sans-serif; font-size: 11px; color: #F0A6FF">Bolt</span></div>
+<div style="padding: 3px 12px">CreateCone</div>
+<div style="padding: 3px 12px; background: #2A3A78; color: #FFFFFE">CreateCube</div>
+<div style="padding: 3px 12px">CreateCylinder</div>
+<div style="padding: 8px 12px; border-top: 1px solid #2A3350; font-family: Inter, sans-serif; white-space: normal; line-height: 1.45; color: #D7DCEA"><span style="font-family: 'Cascadia Code', Consolas, monospace; color: #FFD866">CreateCube</span> ( [parent] )<br>Makes a cube entity and returns its handle.</div>
+</div>
+</div>
+<div style="height: 132px; flex-shrink: 0; display: flex; flex-direction: column; background: #1B2440; border-top: 1px solid #2A3350">
+<div style="padding: 8px 12px 4px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #9AA6C4">Output</div>
+<div style="padding: 0 12px; font-family: 'Cascadia Code', Consolas, monospace; font-size: 12.5px; line-height: 20px">
+<div style="color: #9AA6C4">Running tutorials/05-first-3d.bb (debug, sound off)</div>
+<div>Runtime error: Entity does not exist</div>
+<div><a href="#line-14">05-first-3d.bb, line 14</a>: TurnEntity cube, 0, 1, 0</div>
+<div style="color: #9AA6C4">Program ended.</div>
+</div>
+</div>
+</div>
+
+<div style="width: 384px; flex-shrink: 0; display: flex; flex-direction: column; background: #1B2440; border-left: 1px solid #2A3350">
+<div style="display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid #2A3350">
+<button aria-label="Back" style="background: none; border: 1px solid #2A3350; border-radius: 6px; color: #D7DCEA; width: 28px; height: 28px">‹</button>
+<button aria-label="Forward" style="background: none; border: 1px solid #2A3350; border-radius: 6px; color: #9AA6C4; width: 28px; height: 28px">›</button>
+<label style="flex: 1; display: flex"><input aria-label="Search help" placeholder="Search help" style="flex: 1; min-width: 0; height: 28px; box-sizing: border-box; background: #161C2E; border: 1px solid #2A3350; border-radius: 6px; color: #D7DCEA; padding: 0 10px; font: inherit"></label>
+<button style="background: #2A3A78; border: 1px solid #2A3A78; border-radius: 6px; color: #FFFFFE; height: 28px; padding: 0 10px">Follow</button>
+</div>
+<div style="flex: 1; min-height: 0; overflow: hidden; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; line-height: 1.55">
+<div style="font-size: 12px; color: #9AA6C4"><a href="#help">Help</a> › <a href="#3d">3D</a> › Meshes</div>
+<h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #FFFFFE">CreateCube</h1>
+<div style="font-family: 'Cascadia Code', Consolas, monospace; font-size: 13.5px; background: #0F1E5B; border: 1px solid #2A3350; border-radius: 6px; padding: 9px 12px; color: #E6EAF7"><span class="c">CreateCube</span> ( [parent] )</div>
+<p style="margin: 0">Makes a cube entity and returns its handle.</p>
+<h2 style="margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #9AA6C4">Parameters</h2>
+<div style="display: grid; grid-template-columns: 84px 1fr; gap: 6px 12px"><code style="font-family: 'Cascadia Code', Consolas, monospace; color: #E6EAF7">parent</code><span>Optional. The entity the cube is attached to. Left out, the cube stands on its own.</span></div>
+<h2 style="margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #9AA6C4">Things to know</h2>
+<ul style="margin: 0; padding-left: 18px"><li>The cube runs from -1 to 1 on each axis, so it is 2 units wide.</li><li>It is white until you give it a colour or a texture.</li></ul>
+<div style="display: flex; align-items: center; justify-content: space-between; margin-top: 4px"><h2 style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #9AA6C4">Example</h2><button style="display: flex; align-items: center; gap: 6px; background: none; border: 1px solid #FFC83D; border-radius: 6px; color: #FFCF5C; padding: 3px 10px"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 12 12" fill="currentColor"><path d="M2 1l9 5-9 5z"/></svg>Run</button></div>
+<div style="font-family: 'Cascadia Code', Consolas, monospace; font-size: 13px; line-height: 20px; white-space: pre; background: #0F1E5B; border: 1px solid #2A3350; border-radius: 6px; padding: 9px 12px; color: #E6EAF7">cube = <span class="c">CreateCube</span>()
+<span class="c">EntityColor</span> cube, <span class="n">255</span>, <span class="n">200</span>, <span class="n">60</span>
+<span class="c">PositionEntity</span> cube, <span class="n">0</span>, <span class="n">0</span>, <span class="n">5</span></div>
+<div>See also: <a href="#CreateSphere">CreateSphere</a>, <a href="#ScaleMesh">ScaleMesh</a>, <a href="#EntityTexture">EntityTexture</a></div>
+</div>
+</div>
+
+</div>
+
+<div style="display: flex; align-items: center; gap: 18px; height: 26px; padding: 0 12px; border-top: 1px solid #2A3350; font-size: 12px; color: #9AA6C4">
+<span style="min-width: 96px">Ln 11, Col 15</span>
+<span style="flex: 1; display: flex; gap: 16px"><span><b style="color: #FF7A6B">F1</b> Help</span><span><b style="color: #FF7A6B">F5</b> Run</span><span><b style="color: #FF7A6B">Shift+F5</b> Stop</span><span><b style="color: #FF7A6B">Ctrl+Space</b> Complete</span></span>
+<span>Debug</span>
+<span>Sound off</span>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

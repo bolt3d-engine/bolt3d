@@ -15,7 +15,6 @@ using Bolt.Ide.Core;
 /// <summary>One open file and the editor that shows it.</summary>
 public sealed class DocumentTab
 {
-    public const string EditorFonts = "Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace";
     public const string Latin1Only = "Only Latin-1 characters can be used in a .bb file";
 
     readonly TextBlock headerText = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -31,7 +30,6 @@ public sealed class DocumentTab
         {
             Document = new TextDocument(text),
             ShowLineNumbers = true,
-            FontFamily = new FontFamily(EditorFonts),
             FontSize = fontSize,
             IsReadOnly = readOnly,
         };
@@ -51,22 +49,20 @@ public sealed class DocumentTab
         ExampleBar = new Border
         {
             Classes = { "exampleBar" },
-            Padding = new Thickness(8, 4),
             IsVisible = builtInExample,
             Child = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                Spacing = 12,
                 Children = { new TextBlock { Text = "This is a built-in example.", VerticalAlignment = VerticalAlignment.Center }, SaveCopyButton },
             },
         };
         DockPanel.SetDock(ExampleBar, Dock.Top);
 
-        var close = new Button { Content = "×", Padding = new Thickness(4, 0), Classes = { "closeTab" } };
+        var close = new Button { Content = "×", Classes = { "closeTab" } };
         close.Click += (_, _) => CloseRequested?.Invoke(this);
         TabItem = new TabItem
         {
-            Header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { headerText, close } },
+            Header = new StackPanel { Orientation = Orientation.Horizontal, Classes = { "tabHeader" }, Children = { headerText, close } },
             Content = new DockPanel { Children = { ExampleBar, Editor } },
             Tag = this,
         };
@@ -122,6 +118,9 @@ public sealed class DocumentTab
 
     public bool IsCompletionOpen => completion?.IsOpen ?? false;
     public IReadOnlyList<CompletionItem> CompletionItems => completion?.Items ?? [];
+
+    /// <summary>The completion list as shown; null when closed.</summary>
+    internal AvaloniaEdit.CodeCompletion.CompletionList? CompletionList => completion?.List;
     public bool IsHintOpen => hint?.IsOpen ?? false;
     public string HintText => hint?.Text ?? "";
     public int HintBoldStart => hint?.BoldStart ?? 0;

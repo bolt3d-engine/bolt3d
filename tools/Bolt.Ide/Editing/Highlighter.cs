@@ -35,6 +35,29 @@ public sealed class Highlighter : DocumentColorizingTransformer
                 element => element.TextRunProperties.SetForegroundBrush(span.Brush));
     }
 
+    /// <summary>Blitz source as runs of text in its syntax colours, with a line break between lines, for code shown
+    /// outside an editor (the help's code blocks and signatures). Text without a colour takes the text block's own.</summary>
+    public static IEnumerable<Avalonia.Controls.Documents.Inline> Runs(string code, Palette palette, CommandCatalog catalog)
+    {
+        var lines = code.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            if (i > 0)
+                yield return new Avalonia.Controls.Documents.LineBreak();
+            var position = 0;
+            foreach (var span in Spans(line, palette, catalog))
+            {
+                if (span.Start > position)
+                    yield return new Avalonia.Controls.Documents.Run(line[position..span.Start]);
+                yield return new Avalonia.Controls.Documents.Run(line.Substring(span.Start, span.Length)) { Foreground = span.Brush };
+                position = span.Start + span.Length;
+            }
+            if (position < line.Length)
+                yield return new Avalonia.Controls.Documents.Run(line[position..]);
+        }
+    }
+
     /// <summary>The coloured stretches of one line of Blitz source (no line end); what is not listed keeps the default
     /// colour. Usable outside an editor, for code shown elsewhere.</summary>
     /// <param name="programNames">The program's functions and types (a set that ignores case); null for none.</param>

@@ -24,6 +24,7 @@ public partial class HelpPane : UserControl
         this.window = window;
         library = window.Services.Help;
         MarkdownView.Catalog = window.Services.Catalog;
+        MarkdownView.Look = window.Services.Look;
 
         BackButton.Click += (_, _) => Back();
         ForwardButton.Click += (_, _) => Forward();

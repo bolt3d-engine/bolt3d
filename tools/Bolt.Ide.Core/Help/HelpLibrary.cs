@@ -136,19 +136,21 @@ public sealed class HelpLibrary
         var id = CommandPrefix + declared;
         var isFileName = name.Length > 0 && name.IndexOfAny(['/', '\\', '\0']) < 0;
         if (isFileName && files.ContainsKey(CommandsFolder + name) && GetWritten(CommandsFolder + name, declared) is { } page)
-            return page with { Id = id, Signature = known ? SignatureText.Of(command!) : null };
+            return known
+                ? page with { Id = id, Signature = SignatureText.Of(command!), Category = command!.Category, Origin = OriginOf(command) }
+                : page with { Id = id, Signature = null };
         return known ? Generate(command!) : null;
     }
 
+    static HelpOrigin OriginOf(CommandInfo command) => command.Origin == CommandOrigin.Bolt ? HelpOrigin.Bolt : HelpOrigin.Blitz3D;
+
+    /// <summary>The page of a command without a written one. Its category and origin are the page's data, drawn by the
+    /// view above and beside the title.</summary>
     HelpPage Generate(CommandInfo command)
     {
-        var blocks = new List<Block>
-        {
-            Text(command.Origin == CommandOrigin.Bolt ? "Bolt's own command" : "Blitz3D command"),
-        };
+        var blocks = new List<Block>();
         if (!command.Implemented)
             blocks.Add(Text("Not implemented yet."));
-        blocks.Add(Text("Category: " + command.Category));
         var others = catalog.All.Where(c => c.Category == command.Category && c != command).ToList();
         if (others.Count > 0)
         {
@@ -156,7 +158,7 @@ public sealed class HelpLibrary
             blocks.Add(new ListBlock(false, others
                 .Select(c => (IReadOnlyList<Block>)[new Paragraph([new LinkRun(c.Name, CommandPrefix + c.Name)])]).ToList()));
         }
-        return new HelpPage(CommandPrefix + command.Name, command.Name, SignatureText.Of(command), blocks);
+        return new HelpPage(CommandPrefix + command.Name, command.Name, SignatureText.Of(command), blocks, command.Category, OriginOf(command));
     }
 
     /// <param name="titleOverride">The command's declared name for a command page; else the title is the first level-1 heading.</param>

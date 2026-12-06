@@ -2,10 +2,13 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Bolt.Ide.ExamplesPane">
   <DockPanel>
-    <TextBlock x:Name="DescriptionText" DockPanel.Dock="Bottom" Margin="8" TextWrapping="Wrap" MinHeight="48" />
+    <TextBlock Classes="paneHeading" Text="EXAMPLES" DockPanel.Dock="Top" />
+    <Border Classes="paneFooter" DockPanel.Dock="Bottom">
+      <TextBlock x:Name="DescriptionText" Classes="description" TextWrapping="Wrap" MinHeight="48" />
+    </Border>
     <Grid>
       <TreeView x:Name="Tree" />
-      <TextBlock x:Name="EmptyText" IsVisible="False" Margin="8" TextWrapping="Wrap"
+      <TextBlock x:Name="EmptyText" Classes="description" IsVisible="False" TextWrapping="Wrap"
                  Text="No examples found beside the application." />
     </Grid>
   </DockPanel>

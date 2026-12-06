@@ -3,6 +3,7 @@ namespace Bolt.Ide.Tests.Ui;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using Bolt.Ide.Core;
 
@@ -552,7 +553,7 @@ public class RunTests
         await window.Runner.RunActive();
         Assert.Equal(new RunSettings(false, false), launcher.Runs[0].Settings);
 
-        window.ReleaseToggle.IsChecked = true;
+        window.ReleaseButton.IsChecked = true;
         window.SoundToggle.IsChecked = false;
         await window.Runner.RunActive();
         Assert.Equal(new RunSettings(true, true), launcher.Runs[1].Settings);
@@ -765,6 +766,7 @@ public class RunTests
         await Until(() => pane.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "bad"));
 
         var bad = pane.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "bad");
-        Assert.Equal(Palette.For(pane.ActualThemeVariant).Error, bad.Foreground);
+        var error = AppLook.Current.Sheet.Color("--error", AppLook.ThemeOf(pane.ActualThemeVariant));
+        Assert.Equal(Color.FromRgb(error.R, error.G, error.B), (bad.Foreground as ISolidColorBrush)?.Color);
     }
 }

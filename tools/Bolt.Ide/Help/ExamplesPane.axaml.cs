@@ -29,10 +29,10 @@ public partial class ExamplesPane : UserControl
             if (inGroup.Count == 0)
                 continue;
             groups.Add((name, inGroup));
-            var group = new TreeViewItem { Header = name, IsExpanded = true, FontWeight = Avalonia.Media.FontWeight.SemiBold };
+            var group = new TreeViewItem { Header = name, IsExpanded = true, Classes = { "exampleGroup" } };
             foreach (var entry in inGroup)
             {
-                var item = new TreeViewItem { Header = entry.Title, Tag = entry, FontWeight = Avalonia.Media.FontWeight.Normal };
+                var item = new TreeViewItem { Header = entry.Title, Tag = entry, Classes = { "exampleEntry" } };
                 items[entry] = item;
                 group.Items.Add(item);
             }

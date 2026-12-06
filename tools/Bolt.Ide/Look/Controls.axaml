@@ -1,0 +1,545 @@
+<!-- The look of the IDE's own controls. Colours and fonts are the style sheet's (help.css), as theme resources that
+     AppLook puts in the application: Look.<name> for each named value. -->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ae="using:AvaloniaEdit"
+        xmlns:aed="using:AvaloniaEdit.Editing"
+        xmlns:aer="using:AvaloniaEdit.Rendering"
+        xmlns:cc="using:AvaloniaEdit.CodeCompletion">
+
+  <!-- ==================================================================================================================
+       The window as drawn (Main.dc.html, WindowDaylight.dc.html). The window's XAML and code carry the classes below;
+       the measures and colours are here.
+       ================================================================================================================== -->
+
+  <!-- The window: menu, toolbar, tab strip and status line stand on the chrome colour. Window text: 13px, as drawn. The
+       editor's own size is the user's (set on each editor), so it is not touched. -->
+  <Style Selector=":is(Window)">
+    <Setter Property="Icon" Value="avares://Bolt.Ide/Assets/bolt3d.ico" />
+    <Setter Property="Background" Value="{DynamicResource Look.chrome}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text}" />
+  </Style>
+
+  <!-- The editor. Its text size is the user's (View > Larger Text), set on each editor. -->
+  <Style Selector="ae|TextEditor">
+    <Setter Property="Background" Value="{DynamicResource Look.editor}" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.editor-text}" />
+    <Setter Property="LineNumbersForeground" Value="{DynamicResource Look.line-number}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Look.font-code}" />
+  </Style>
+  <!-- The caret's line is a band of colour, with no outline (as drawn). -->
+  <Style Selector="aer|TextView">
+    <Setter Property="CurrentLineBackground" Value="{DynamicResource Look.current-line}" />
+    <Setter Property="CurrentLineBorder">
+      <Pen Brush="Transparent" Thickness="0" />
+    </Setter>
+  </Style>
+  <!-- Selected text: the selection colour under strong text (Fluent's accent is amber in the dark theme, and several
+       syntax colours fall below 4.5 on the selection colour, so they give way to the strong text colour). -->
+  <Style Selector="aed|TextArea">
+    <Setter Property="SelectionBrush" Value="{DynamicResource Look.selected}" />
+    <Setter Property="SelectionForeground" Value="{DynamicResource Look.text-strong}" />
+  </Style>
+  <Style Selector="TextBox">
+    <Setter Property="SelectionBrush" Value="{DynamicResource Look.selected}" />
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource Look.text-strong}" />
+  </Style>
+
+  <!-- The questions the IDE asks (Dialogs.cs): the text, then the buttons at the right. -->
+  <Style Selector="Window.dialog">
+    <Setter Property="MinWidth" Value="320" />
+  </Style>
+  <Style Selector="StackPanel.dialogBody">
+    <Setter Property="Margin" Value="16" />
+    <Setter Property="Spacing" Value="16" />
+  </Style>
+  <Style Selector="TextBlock.dialogText">
+    <Setter Property="MaxWidth" Value="480" />
+  </Style>
+  <Style Selector="StackPanel.dialogButtons">
+    <Setter Property="Spacing" Value="8" />
+  </Style>
+  <Style Selector="StackPanel.dialogButtons > Button">
+    <Setter Property="MinWidth" Value="80" />
+  </Style>
+
+  <!-- Menu bar: the icon and the "Bolt3D" name, then the menus, over a line. -->
+  <Style Selector="Border.menuBar">
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="8,0" />
+  </Style>
+  <Style Selector="Image.brandIcon">
+    <Setter Property="Source" Value="{DynamicResource Icon.Bolt3D}" />
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="Margin" Value="4,0,2,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.brand">
+    <Setter Property="Foreground" Value="{DynamicResource Look.link}" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Padding" Value="4,0,10,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.menuBar Menu">
+    <Setter Property="Height" Value="30" />
+  </Style>
+  <Style Selector="Border.menuBar Menu > MenuItem">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Padding" Value="10,4" />
+  </Style>
+
+  <!-- Toolbar: buttons with an icon and a word, 6px apart, over a line. -->
+  <Style Selector="Border.toolbar">
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="10,6" />
+  </Style>
+  <Style Selector="Border.toolbar > StackPanel">
+    <Setter Property="Spacing" Value="6" />
+  </Style>
+  <Style Selector="Border.toolbar Separator">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="Margin" Value="6,0" />
+    <Setter Property="Background" Value="{DynamicResource Look.line}" />
+  </Style>
+
+  <!-- A toolbar button (and the Sound switch): outlined, radius 6, padding 5×10. -->
+  <Style Selector=":is(Button).tool">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector=":is(Button).tool StackPanel, Button.run StackPanel">
+    <Setter Property="Spacing" Value="6" />
+  </Style>
+  <Style Selector=":is(Button).tool /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text}" />
+  </Style>
+  <Style Selector=":is(Button).tool:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Look.selected}" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-strong}" />
+  </Style>
+  <Style Selector=":is(Button).tool:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Look.selected}" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-strong}" />
+  </Style>
+  <Style Selector=":is(Button).tool:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-muted}" />
+  </Style>
+  <!-- The Sound switch: off is muted, as drawn. -->
+  <Style Selector="ToggleButton.tool:unchecked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-muted}" />
+  </Style>
+  <Style Selector="ToggleButton.sound:checked Path.soundOff, ToggleButton.sound:unchecked Path.soundOn">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+
+  <!-- Run: filled with the accent, semibold, "Run" and a lighter "F5". -->
+  <Style Selector="Button.run">
+    <Setter Property="Background" Value="{DynamicResource Look.accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.on-accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.accent}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Padding" Value="14,5" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.run StackPanel">
+    <Setter Property="Spacing" Value="7" />
+  </Style>
+  <Style Selector="Button.run:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.run:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Look.accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.text-strong}" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.on-accent}" />
+  </Style>
+  <Style Selector="Button.run:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-muted}" />
+  </Style>
+  <!-- 85%, not the drawing's 75%: on the light accent 75% falls below a contrast of 4.5. -->
+  <Style Selector="TextBlock.shortcut">
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Opacity" Value="0.85" />
+  </Style>
+
+  <!-- Icons: stroked (Path.icon, 15px) or filled (Path.glyph, 12px), in the colour of the button's text. -->
+  <Style Selector="Path.icon">
+    <Setter Property="Width" Value="15" />
+    <Setter Property="Height" Value="15" />
+    <Setter Property="StrokeThickness" Value="1.4" />
+    <Setter Property="Stroke" Value="{Binding $self.(TextElement.Foreground)}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Path.glyph">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Fill" Value="{Binding $self.(TextElement.Foreground)}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Path.new"><Setter Property="Data" Value="{DynamicResource Icon.New}" /></Style>
+  <Style Selector="Path.open"><Setter Property="Data" Value="{DynamicResource Icon.Open}" /></Style>
+  <Style Selector="Path.save"><Setter Property="Data" Value="{DynamicResource Icon.Save}" /></Style>
+  <Style Selector="Path.run"><Setter Property="Data" Value="{DynamicResource Icon.Run}" /></Style>
+  <Style Selector="Path.stop"><Setter Property="Data" Value="{DynamicResource Icon.Stop}" /></Style>
+  <Style Selector="Path.soundOn"><Setter Property="Data" Value="{DynamicResource Icon.SoundOn}" /></Style>
+  <Style Selector="Path.soundOff"><Setter Property="Data" Value="{DynamicResource Icon.SoundOff}" /></Style>
+
+  <!-- A switch of two or more parts (Debug/Release): one outline, the chosen part filled with the selection colour.
+       The parts are radio buttons drawn as toggle buttons. -->
+  <Style Selector="Border.segments">
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="ClipToBounds" Value="True" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="RadioButton.segment">
+    <Setter Property="Theme" Value="{DynamicResource {x:Type ToggleButton}}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-muted}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="12,5" />
+  </Style>
+  <Style Selector="RadioButton.segment /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-muted}" />
+  </Style>
+  <Style Selector="RadioButton.segment:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-strong}" />
+  </Style>
+  <Style Selector="RadioButton.segment:checked">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="RadioButton.segment:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Look.selected}" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-strong}" />
+  </Style>
+
+  <!-- Pane headings: small, semibold, upper-case (Avalonia has no text-transform: the text is written in capitals), muted. -->
+  <Style Selector="TextBlock.paneHeading">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="0.9" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-muted}" />
+    <Setter Property="Padding" Value="12,10,12,6" />
+  </Style>
+  <!-- The examples, help and output panes. -->
+  <Style Selector="Border.pane">
+    <Setter Property="Background" Value="{DynamicResource Look.panel}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+  </Style>
+  <Style Selector="Grid#MainGrid > GridSplitter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <!-- The examples pane: the tree, its selected row, and the description under a line. -->
+  <Style Selector="TreeView#Tree">
+    <Setter Property="Padding" Value="6,0" />
+  </Style>
+  <Style Selector="TreeView#Tree TreeViewItem">
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="MinHeight" Value="28" />
+  </Style>
+  <Style Selector="TreeViewItem.exampleGroup">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-strong}" />
+  </Style>
+  <Style Selector="TreeViewItem.exampleEntry">
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text}" />
+  </Style>
+  <Style Selector="TreeView#Tree TreeViewItem:selected /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource Look.selected}" />
+  </Style>
+  <Style Selector="TreeView#Tree TreeViewItem:selected /template/ ContentPresenter#PART_HeaderPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-strong}" />
+  </Style>
+  <Style Selector="Border.paneFooter">
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="TextBlock.description">
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-muted}" />
+    <Setter Property="Padding" Value="12,10" />
+    <Setter Property="LineHeight" Value="19" />
+  </Style>
+
+  <!-- The bar above a built-in example and the go-to-line bar. -->
+  <Style Selector="Border.exampleBar">
+    <Setter Property="Background" Value="{DynamicResource Look.chrome}" />
+    <Setter Property="Padding" Value="8,4" />
+  </Style>
+  <Style Selector="Border.exampleBar > StackPanel">
+    <Setter Property="Spacing" Value="10" />
+  </Style>
+
+  <!-- Tabs: inactive ones muted; the active one on the editor's colour, outlined, with the accent line on top. -->
+  <Style Selector="TabControl#DocumentTabs /template/ ItemsPresenter#PART_ItemsPresenter">
+    <Setter Property="Margin" Value="6,0,0,0" />
+  </Style>
+  <Style Selector="TabControl#DocumentTabs TabItem">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="MinHeight" Value="33" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-muted}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1,1,1,0" />
+    <Setter Property="CornerRadius" Value="6,6,0,0" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+  </Style>
+  <Style Selector="TabControl#DocumentTabs TabItem /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Margin" Value="12,0" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-muted}" />
+  </Style>
+  <Style Selector="TabControl#DocumentTabs TabItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource Look.text}" />
+  </Style>
+  <Style Selector="TabControl#DocumentTabs TabItem:selected /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource Look.editor}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+  </Style>
+  <Style Selector="TabControl#DocumentTabs TabItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-strong}" />
+  </Style>
+  <Style Selector="TabControl#DocumentTabs TabItem:selected /template/ Border#PART_SelectedPipe">
+    <Setter Property="IsVisible" Value="True" />
+    <Setter Property="Background" Value="{DynamicResource Look.accent}" />
+    <Setter Property="Height" Value="2" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="CornerRadius" Value="5,5,0,0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="StackPanel.tabHeader">
+    <Setter Property="Spacing" Value="10" />
+  </Style>
+  <Style Selector="Button.closeTab">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-muted}" />
+  </Style>
+
+  <!-- Status line: 26px, 12px muted text; the key hints with the key names bold in the key colour. -->
+  <Style Selector="Border.statusBar">
+    <Setter Property="Height" Value="26" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="12,0" />
+  </Style>
+  <Style Selector="Border.statusBar > Grid">
+    <Setter Property="ColumnSpacing" Value="18" />
+  </Style>
+  <Style Selector="Border.statusBar TextBlock">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-muted}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.statusBar TextBlock.key">
+    <Setter Property="Foreground" Value="{DynamicResource Look.key}" />
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <Style Selector="StackPanel#KeyHints">
+    <Setter Property="Spacing" Value="16" />
+  </Style>
+  <Style Selector="StackPanel.hint">
+    <Setter Property="Spacing" Value="4" />
+  </Style>
+
+  <!-- The output pane: program output in the code font, rows as tight as lines of text, error lines in the error
+       colour. -->
+  <Style Selector="ListBox.output">
+    <Setter Property="FontFamily" Value="{DynamicResource Look.font-code}" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.output ListBoxItem">
+    <Setter Property="Padding" Value="12,1" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="TextBlock.outputError">
+    <Setter Property="Foreground" Value="{DynamicResource Look.error}" />
+  </Style>
+
+  <!-- The completion list and the parameter hint: the popup colour, a line, radius 8, a shadow, the code font. -->
+  <Style Selector="Border.parameterHint">
+    <Setter Property="Background" Value="{DynamicResource Look.popup}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="Margin" Value="0,0,8,10" />
+    <Setter Property="BoxShadow" Value="0 4 14 0 #50000000" />
+    <Setter Property="TextElement.FontFamily" Value="{DynamicResource Look.font-code}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Look.text}" />
+  </Style>
+  <Style Selector="cc|CompletionListBox">
+    <Setter Property="Background" Value="{DynamicResource Look.popup}" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="0,3" />
+    <Setter Property="FontFamily" Value="{DynamicResource Look.font-code}" />
+  </Style>
+  <!-- Room for the shadow inside the popup. -->
+  <Style Selector="cc|CompletionList">
+    <Setter Property="Margin" Value="0,0,8,10" />
+  </Style>
+  <Style Selector="cc|CompletionListBox /template/ Border#border">
+    <Setter Property="BoxShadow" Value="0 4 14 0 #50000000" />
+  </Style>
+  <Style Selector="cc|CompletionListBox ListBoxItem">
+    <Setter Property="Padding" Value="12,3" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="cc|CompletionListBox ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text}" />
+  </Style>
+  <Style Selector="cc|CompletionListBox ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Look.current-line}" />
+  </Style>
+  <Style Selector="cc|CompletionListBox ListBoxItem:selected">
+    <Setter Property="FontWeight" Value="Normal" />
+  </Style>
+  <!-- A chosen row in any list (the completion list, the help search, the output pane), whether the pointer is over it or
+       the list has the focus: the selection colour under strong text, not Fluent's accent (amber in the dark theme).
+       After the completion list's pointer-over row, so that a chosen row stays chosen under the pointer. -->
+  <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Look.selected}" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-strong}" />
+  </Style>
+  <!-- An error line in the output on the chosen row: the error colour is below 4.5 on the selection colour. -->
+  <Style Selector="ListBox.output ListBoxItem:selected TextBlock.outputError">
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-strong}" />
+  </Style>
+  <Style Selector="cc|CompletionTipContentControl">
+    <Setter Property="Background" Value="{DynamicResource Look.popup}" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="12,8" />
+  </Style>
+  <Style Selector="TextBlock.completionMark">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
+    <Setter Property="Margin" Value="16,0,0,0" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-muted}" />
+  </Style>
+  <Style Selector="TextBlock.completionMark.bolt">
+    <Setter Property="Foreground" Value="{DynamicResource Look.syntax-bolt}" />
+  </Style>
+  <!-- On the chosen row the kind is not muted: muted text on the selection colour is below 4.5 in the dark theme. -->
+  <Style Selector="cc|CompletionListBox ListBoxItem:selected TextBlock.completionMark.kind">
+    <Setter Property="Foreground" Value="{DynamicResource Look.text}" />
+  </Style>
+  <Style Selector="TextBlock.completionDescription">
+    <Setter Property="MaxWidth" Value="400" />
+  </Style>
+
+  <!-- ==================================================================================================================
+       The help pane as drawn (HelpTurbo.dc.html, HelpDaylight.dc.html, the help pane of Main.dc.html). A help page's
+       text, code, marks and Run button take their look from help.css (the help-* styles AppLook makes); these are the
+       pane's bar and the few layout measures help.css has no rule for.
+       ================================================================================================================== -->
+
+  <!-- The bar: 28px square back and forward, the search box, Follow (filled with the selection colour when on). -->
+  <Style Selector="Border.helpBar">
+    <Setter Property="Padding" Value="10,8" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="Border.helpBar > Grid">
+    <Setter Property="ColumnSpacing" Value="6" />
+  </Style>
+  <Style Selector="Button.helpNav">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBox.helpSearch">
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource Look.chrome}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="ToggleButton.follow">
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ToggleButton.follow:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Look.selected}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.selected}" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-strong}" />
+  </Style>
+
+  <!-- A command's title with its origin mark beside it. -->
+  <Style Selector="StackPanel.helpTitle">
+    <Setter Property="Spacing" Value="14" />
+  </Style>
+  <Style Selector="StackPanel.helpTitle > Border.help-mark">
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Links: underlined, a hand over them. A command's name is in the code font, in the link colour. -->
+  <Style Selector="TextBlock.help-a">
+    <Setter Property="TextDecorations" Value="Underline" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="LineHeight" Value="NaN" />
+  </Style>
+  <Style Selector="TextBlock.helpCommand">
+    <Setter Property="FontFamily" Value="{DynamicResource Look.rule.code.font-family}" />
+  </Style>
+
+  <!-- Lists: the marker at the right of a 28px column (22 and the 6px to the text; a wider number widens it); the
+       blocks of an item 4px apart. -->
+  <Style Selector="TextBlock.helpMarker">
+    <Setter Property="MinWidth" Value="22" />
+    <Setter Property="TextAlignment" Value="Right" />
+    <Setter Property="Margin" Value="0,0,6,0" />
+  </Style>
+  <Style Selector="StackPanel.helpItem">
+    <Setter Property="Spacing" Value="4" />
+  </Style>
+
+  <!-- A runnable code block: "Open in a new tab" (outlined) and Run (filled) in a row above the code, at the right. -->
+  <Style Selector="StackPanel.helpCode">
+    <Setter Property="Spacing" Value="6" />
+  </Style>
+  <Style Selector="StackPanel.helpCodeBar">
+    <Setter Property="Spacing" Value="8" />
+  </Style>
+  <Style Selector="StackPanel.helpCodeBar > Button">
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+  <Style Selector="StackPanel.helpCodeBar > Button.tool">
+    <Setter Property="Padding" Value="12,3" />
+  </Style>
+</Styles>

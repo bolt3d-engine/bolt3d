@@ -1,8 +1,11 @@
-# The Bolt IDE
+# Bolt3D
 
-The IDE is a window for writing, running and learning Blitz BASIC programs on Bolt. It has an editor with completion,
-help beside the editor (no browser), examples and tutorials that open with a click, and a Run button. It is built with
-Avalonia and lives in `tools/Bolt.Ide`.
+Bolt3D is the IDE: a window for writing, running and learning Blitz BASIC programs on Bolt. It has an editor with
+completion, help beside the editor (no browser), examples and tutorials that open with a click, and a Run button. It is
+built with Avalonia and lives in `tools/Bolt.Ide`.
+
+Bolt3D and Bolt are the same project: Bolt3D is the name of the application, Bolt the short name the command and the
+code use. Its icon is the letter B with a lightning bolt as its opening, amber on navy (`tools/Bolt.Ide/Assets`).
 
 ## Starting it
 
@@ -34,7 +37,7 @@ points outside the help library is shown as plain text with its address.
   mode (Debug or Release) and whether sound is on.
 
 The three panes can be dragged wider or narrower, and hidden and shown again from the View menu. The theme follows the
-system's light or dark setting.
+system's light or dark setting, unless View > Theme says otherwise (see [Theme and look](#theme-and-look)).
 
 ## Keys
 
@@ -266,11 +269,53 @@ listed program must exist and compile, and a test checks both.
    shows the page when it is selected.
 4. Link the page from `index.md`.
 
+## Theme and look
+
+**View > Theme** has three choices: System (follow the system's light or dark setting), Light and Dark. The choice
+applies to the whole window at once (editors, panes, help pages) and is saved in `ide.json`.
+
+One file, `help.css`, holds the colours and fonts of the window, and the colours, fonts and sizes of the help pages.
+The window's own measures (bar heights, paddings, the toolbar's spacing) are not in it: they live in the window's styles,
+`tools/Bolt.Ide/Look/Controls.axaml`. `help.css` lies in the `help` folder beside the application (`help/help.css`), in
+the repository `docs/help/help.css`. Edit it and start the IDE again to see the change. A copy is also built into the
+application and fills in anything the file leaves out.
+
+`help.css` is a small subset of CSS, not all of it:
+
+- **Names.** `:root { --name: value; }` holds the named colours, fonts and sizes of the light theme. Inside
+  `@media (prefers-color-scheme: dark) { :root { ... } }` come the dark theme's values; a name not repeated there keeps
+  its light value. The file defines them all; the design
+  (`docs/superpowers/specs/2026-12-06-bolt-ide-look-design.md`) says what each one colours.
+- **Selectors.** One selector per rule, from `body h1 h2 h3 p a code pre li table th td .crumbs .mark .signature .run`.
+  These are the elements of a help page.
+- **Properties.** `color`, `background`, `border-color`, `border-radius`, `font-family`, `font-size`, `font-weight`,
+  `line-height`, `letter-spacing`, `text-transform`, `padding`, `margin-top` and `gap` (on `body`, the space between
+  blocks).
+- **Values.** `#RGB` or `#RRGGBB`, sizes in `px`, plain numbers for `line-height` and `font-weight`, `uppercase` or `none`,
+  font lists, `padding` with one, two or four values, and `var(--name)`.
+- **Ranges.** `font-size` 6 to 96 px, `line-height` 0.8 to 4, `padding`, `margin-top` and `gap` 0 to 200 px,
+  `border-radius` 0 to 999 px, `letter-spacing` -5 to 20 px, `font-weight` 100 to 900. A value outside its range is
+  skipped like any other bad value.
+- **Kinds.** Each name the file defines keeps its kind: a colour name (`--chrome`, `--text`…) takes a colour, a font
+  name (`--font-text`, `--font-code`) a font list. `--chrome: red` is skipped (a colour name, not `#RRGGBB`).
+- **Line height.** `line-height` becomes a height in pixels: the factor times the rule's own `font-size` (body's when
+  the rule has none). Body's height applies to the whole page and every block inherits it, so a rule with its own
+  `font-size` needs its own `line-height` too (as `h1` and `pre` have), or its lines keep body's spacing in pixels.
+- **Lists.** `li`'s `margin-top` is the space between the items of a list; the first item sits at the page's `gap`
+  under what comes before it, like a paragraph.
+
+Anything else is skipped. If the file is missing, the IDE starts with the built-in values and says
+`help.css: not found, built-in values used` in the status line; if it is there but cannot be read, it says
+`help.css: cannot be read, built-in values used`. If it has lines the IDE cannot read (an unknown property, a bad
+colour, a size out of range, a selector outside the list), it uses the values it can read, takes the rest from the
+built-in copy and says `help.css: N problems, built-in values used where needed`. The IDE does not check the contrast of colours you
+choose; the built-in ones keep a contrast of at least 4.5 to 1 between text and background in both themes.
+
 ## Settings
 
 Settings are kept in `ide.json` in the `Bolt` folder of the system's application data folder (on Windows,
 `%APPDATA%\Bolt\ide.json`). They are the window size, the pane sizes, which panes are hidden, the text size, the
-Release and Sound switches, whether the help follows the cursor, and the ten most recent files. A missing or broken file
+Release and Sound switches, the theme, whether the help follows the cursor, and the ten most recent files. A missing or broken file
 means the defaults. It is never an error.
 
 ## Building and testing
