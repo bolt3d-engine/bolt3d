@@ -20,7 +20,6 @@ public class HelpContentTests
     [
         "Animation",
         "Audio",
-        "Brush",
         "Collision",
         "Loading",
         "Md2",
@@ -30,7 +29,6 @@ public class HelpContentTests
         "Pick",
         "Sprite",
         "Terrain",
-        "Texture",
     ];
 
     /// <summary>The pending categories, less any named in the environment variable BOLT_HELP_CHECK (titles separated by
