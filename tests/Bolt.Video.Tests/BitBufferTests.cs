@@ -221,4 +221,29 @@ public class BitBufferTests
         Assert.Equal(0x0F, buffer.Read(8));
         Assert.Throws<EndOfStreamException>(() => buffer.Skip(9));
     }
+
+    [Fact]
+    public void Looking_ahead_for_every_picture_does_not_fill_the_buffer_with_read_bytes()
+    {
+        // As the video decoder does per picture: find a picture start, then look for the next one. The look-ahead is
+        // then the only caller that loads, so bytes already read must not pile up (the gate clip hit the limit).
+        var buffer = new BitBuffer(1024);
+        var chunks = 0;
+        buffer.Load = b =>
+        {
+            if (chunks == 500) { b.SignalEnd(); return false; }
+            chunks++;
+            var chunk = new byte[100];
+            chunk[2] = 1; // 00 00 01 00: a picture start code
+            b.Write(chunk);
+            return true;
+        };
+        var pictures = 0;
+        while (buffer.FindStartCode(0))
+        {
+            pictures++;
+            buffer.HasStartCode(0);
+        }
+        Assert.Equal(500, pictures);
+    }
 }

@@ -203,10 +203,13 @@ internal sealed class BitBuffer
 
     /// <summary>
     /// Runs <paramref name="scan"/> on this buffer, then moves the reader back to where it was. The bytes the scan
-    /// reads are kept meanwhile, so a long scan can hit the limit (<see cref="InvalidDataException"/>).
+    /// reads are kept meanwhile (those read before the scan are dropped), so a long scan can hit the limit (<see cref="InvalidDataException"/>).
     /// </summary>
     public T LookAhead<T>(Func<BitBuffer, T> scan)
     {
+        // Drop what was read before the scan: when the scan is the only caller that loads (a decoder that looks ahead
+        // for the next picture before decoding this one), a Write during it keeps read bytes and they would pile up.
+        if (!_keepReadBytes) DiscardReadBytes();
         var previous = _bitIndex;
         var previousKeep = _keepReadBytes;
         _keepReadBytes = true;

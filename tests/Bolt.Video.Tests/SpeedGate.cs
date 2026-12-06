@@ -69,6 +69,16 @@ public class SpeedGate(ITestOutputHelper output)
             return Milliseconds(Stopwatch.GetTimestamp() - start);
         });
 
+        // Every frame of the clip must have been shown: the same count as a plain sequential decode.
+        using (var plain = new ClipDecoding(File.ReadAllBytes(path)))
+        {
+            Assert.True(plain.Decoder.ReadHeader());
+            long expected = 0;
+            while (plain.Decoder.Decode() is not null) expected++;
+            Assert.Equal(expected, count);
+            output.WriteLine($"sequential decode gives {expected} frames");
+        }
+
         output.WriteLine($"frames={count} perFrame={perFrame:F3} ms; Advance(0.99)={advance099:F3} ms; Advance(5.0) after it={advance5:F3} ms");
         Assert.True(perFrame < 4.0, $"{perFrame:F3} ms per frame");
         Assert.True(advance099 < 20.0, $"Advance(0.99) took {advance099:F3} ms");
