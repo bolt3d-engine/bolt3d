@@ -245,6 +245,13 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
     public WorldTexture UnloadedTexture(string written, TextureFlags flags = TextureFlags.None) =>
         new(new TextureData(0, 0, WorldTexture.CreatedFlags(World.Textures.Filter(written, flags)), 0, written, []));
 
+    /// <summary>A texture from pixels the format decoded itself (an image inside the model file), named
+    /// <paramref name="name"/>, with exactly <paramref name="flags"/> (no texture filters, no alpha rules: the pixels go
+    /// up as given), power-of-two as the read asks; counted in the world's <see cref="TextureLoader.ActiveCount"/> until
+    /// its last user is gone. Not kept for the read.</summary>
+    internal WorldTexture TextureFromPixels(Color[] pixels, int width, int height, TextureFlags flags, string name) =>
+        World.Textures.FromPixels(pixels, width, height, flags, name, powerOfTwo);
+
     WorldTexture? TryLoad(string file, TextureFlags flags)
     {
         file = FileNames.MatchExistingCase(file);            // model files name textures in any case (they come from Windows)
