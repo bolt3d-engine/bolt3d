@@ -22,7 +22,10 @@ public abstract class BlitzStream
     /// <summary>Writes the bytes and returns how many were written; a stream that cannot be written, or a write that fails, is silently ignored (0) as in Blitz3D.</summary>
     public abstract int Write(ReadOnlySpan<byte> bytes);
 
-    public abstract bool Eof { get; }
+    public const int EofError = -1, EofNot = 0, EofOk = 1;
+
+    /// <summary>bbStream::eof: 1 (EofOk) at the end, 0 (EofNot) when more can be read, -1 (EofError) when the stream is in error.</summary>
+    public abstract int Eof { get; }
 
     /// <summary>What ReadAvail answers.</summary>
     public virtual int Available => 0;
@@ -42,7 +45,7 @@ public static class StreamCommands
 
     internal static BlitzStream Stream(BlitzRuntime runtime, int stream) => runtime.Handles.Get<BlitzStream>(stream, NoStream);
 
-    [BlitzCommand] public static int Eof(BlitzRuntime runtime, int stream) => Stream(runtime, stream).Eof ? 1 : 0;
+    [BlitzCommand] public static int Eof(BlitzRuntime runtime, int stream) => Stream(runtime, stream).Eof;
     [BlitzCommand] public static int ReadAvail(BlitzRuntime runtime, int stream) => Stream(runtime, stream).Available;
 
     /// <summary>Reads count bytes as one little-endian number; bytes that were not there read as 0.</summary>
@@ -177,7 +180,7 @@ public static class StreamCommands
             throw new BlitzRuntimeException("Illegal buffer size");
         var buffer = new byte[buffer_size];
         // As in bbstream.cpp, nothing is copied into a stream that is at its end (a WriteFile stream always is).
-        while (!source.Eof && !destination.Eof)
+        while (source.Eof == 0 && destination.Eof == 0)
         {
             var n = source.Read(buffer);
             destination.Write(buffer.AsSpan(0, n));
