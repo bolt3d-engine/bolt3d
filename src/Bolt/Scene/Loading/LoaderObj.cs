@@ -15,14 +15,19 @@ namespace Bolt.Scene.Loading;
 /// (u, 1 - v) in both sets.</para>
 /// <para>Objects: an unnamed root with one named child per <c>o</c> (a <c>g</c> too, in a file without any <c>o</c>
 /// line so far). Faces before the first object go into an unnamed child, an object without triangles makes no child.
-/// Two corners with the same position, texture coordinate and normal are one vertex of their object.</para>
-/// <para>Interim, until polygons and smoothing groups are read: a face with more than three corners is cut as a fan
-/// from its first corner, and an object with a corner that has no normal gets smooth normals for those corners.</para>
+/// Two corners with the same position, texture coordinate and normal (given, or computed in the same way) are one
+/// vertex of their object.</para>
+/// <para>Faces of more than three corners are cut by <see cref="ObjPolygon"/>. A corner without a <c>vn</c> gets a normal
+/// computed from the faces' facing: the face's own after <c>s off</c> or <c>s 0</c>, else the sum over the faces of its
+/// smoothing group that touch the same position (a file part before the first <c>s</c> line is one smooth group).</para>
 /// </remarks>
 internal sealed class LoaderObj : IModelFormat
 {
     const string KeywordVertex = "v", KeywordTexture = "vt", KeywordNormal = "vn", KeywordFace = "f",
-        KeywordObject = "o", KeywordGroup = "g";
+        KeywordObject = "o", KeywordGroup = "g", KeywordSmoothing = "s";
+
+    /// <summary>The <c>s</c> argument that switches smoothing off, as <c>s 0</c> does.</summary>
+    const string SmoothingOff = "off";
 
     const char CornerSeparator = '/';
 
@@ -35,6 +40,13 @@ internal sealed class LoaderObj : IModelFormat
     const int MaxCornerParts = 3;
 
     const int NoIndex = -1;
+
+    // The smoothing group a corner is in: 0 is flat (the face's own normal), N > 0 is the file's group N, and the part
+    // of a file before its first s line is one smooth group of its own.
+    const long GroupFlat = 0, GroupDefault = -1;
+
+    /// <summary>The face number of a corner that does not belong to one face (see <see cref="VertexKey"/>).</summary>
+    const int NoFace = -1;
 
     public Model? Read(ModelReadContext context)
     {
@@ -54,6 +66,15 @@ internal sealed class LoaderObj : IModelFormat
     /// <summary>One face corner after its indices were resolved (0-based, or <see cref="NoIndex"/> for a part the
     /// corner does not have).</summary>
     readonly record struct Corner(int Position, int Texture, int Normal);
+
+    /// <summary>What makes two corners one vertex: the same position, texture coordinate and given normal; when the
+    /// normal is computed, also the same smoothing group (smooth) or the same face (flat), since the normal then
+    /// differs. <see cref="Group"/> is 0 and <see cref="Face"/> is <see cref="NoFace"/> for a given normal.</summary>
+    readonly record struct VertexKey(int Position, int Texture, int Normal, long Group, int Face);
+
+    /// <summary>A vertex whose normal is the sum of its smoothing group's faces at its position, known when the
+    /// object is complete; <see cref="Face"/> is the normal to use when that sum is zero.</summary>
+    readonly record struct Smoothed(int Vertex, long Group, int Position, BVector Face);
 
     /// <summary>One load.</summary>
     sealed class Reading
@@ -75,10 +96,13 @@ internal sealed class LoaderObj : IModelFormat
         // the object being read
         string _name = "";
         MeshBuilder _builder = new();
-        Dictionary<Corner, int> _vertexOf = [];
-        List<BVector?> _given = [];   // per builder vertex: its file normal, or null
-        int _triangles;
-        bool _missingNormals;
+        Dictionary<VertexKey, int> _vertexOf = [];
+        readonly List<Smoothed> _smoothed = [];
+        readonly Dictionary<(long Group, int Position), BVector> _sums = [];   // of the unit normals of the faces
+        int _triangles, _faces;
+        readonly List<(int A, int B, int C)> _cut = [];
+
+        long _group = GroupDefault;   // the smoothing group of the faces now read; goes on across objects
 
         public Reading(ModelReadContext context)
         {
@@ -135,6 +159,9 @@ internal sealed class LoaderObj : IModelFormat
                         _sawObject = true;
                         _name = string.Join(' ', line.Fields);
                         break;
+                    case KeywordSmoothing:
+                        Smoothing(line);
+                        break;
                     case KeywordGroup:
                         if (_sawObject) break;   // in a file with objects, a group is only a label
                         EndObject();
@@ -144,6 +171,16 @@ internal sealed class LoaderObj : IModelFormat
             }
             EndObject();
             return _root.Children.Count > 0 ? _root : null;
+        }
+
+        /// <summary><c>s off</c>, <c>s 0</c> or <c>s N</c>; a line that names neither leaves the group as it is.</summary>
+        void Smoothing(ObjLine line)
+        {
+            if (line.Fields.Length == 0) return;
+            if (line.Fields[0].Equals(SmoothingOff, StringComparison.OrdinalIgnoreCase))
+                _group = GroupFlat;
+            else if (ObjText.TryIndex(line.Fields[0], out var group))
+                _group = Math.Max(group, GroupFlat);   // a negative number is no group either
         }
 
         void Vertex(ObjLine line)
@@ -257,21 +294,62 @@ internal sealed class LoaderObj : IModelFormat
                     return;
                 }
             }
-            var corners = read.Select(VertexOf).ToArray();   // only now: a skipped face leaves nothing behind
-            // Interim: a fan from the first corner (polygons of any size come with the next step).
-            for (var k = 1; k + 1 < corners.Length; k++)
+            // the corners as the triangles will wind them: reversed when the matrix mirrors, as Loader3ds does (the first
+            // corner stays first, so that a triangle keeps its first corner)
+            if (_flipTris) Array.Reverse(read, 1, read.Length - 1);
+            var places = new BVector[read.Length];
+            for (var k = 0; k < read.Length; k++)
+                places[k] = _positions[read[k].Position]!.Value;
+            _cut.Clear();
+            ObjPolygon.Triangulate(places, _cut);
+            if (_cut.Count == 0) return;   // no area: no triangle, and no vertex left behind
+
+            var facing = FaceNormal(places, _cut[0]);
+            var face = _faces++;
+            var vertices = new int[read.Length];
+            Array.Fill(vertices, NoIndex);
+            foreach (var (a, b, c) in _cut)
             {
-                var (a, b, c) = (corners[0], corners[k], corners[k + 1]);
-                if (_flipTris) (b, c) = (c, b);
-                _builder.AddTriangle(a, b, c, _defaultBrush);
+                _builder.AddTriangle(VertexAt(read, vertices, a, facing, face), VertexAt(read, vertices, b, facing, face),
+                    VertexAt(read, vertices, c, facing, face), _defaultBrush);
                 _triangles++;
             }
+            if (_group != GroupFlat)
+                foreach (var corner in read)
+                {
+                    ref var sum = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(
+                        _sums, (_group, corner.Position), out _);
+                    sum += facing;
+                }
         }
 
-        /// <summary>The builder's vertex for a corner, made when no corner of this object had the same indices.</summary>
-        int VertexOf(Corner corner)
+        /// <summary>The unit normal of a face, on the side the triangles face; the first triangle's when the whole outline
+        /// has none (it cancels itself), and a made-up one when even that overflows.</summary>
+        static BVector FaceNormal(BVector[] places, (int A, int B, int C) first)
         {
-            if (_vertexOf.TryGetValue(corner, out var index))
+            if (TryUnit(ObjPolygon.Normal(places), out var unit)) return unit;
+            var cross = (places[first.B] - places[first.A]).Cross(places[first.C] - places[first.A]);
+            return TryUnit(cross, out unit) ? unit : new BVector(0, 0, 1);
+        }
+
+        static bool TryUnit(BVector v, out BVector unit)
+        {
+            var length = v.Length();
+            unit = v / length;
+            return length > 0 && float.IsFinite(unit.X) && float.IsFinite(unit.Y) && float.IsFinite(unit.Z);
+        }
+
+        /// <summary>The builder's vertex for corner <paramref name="k"/> of the face, made at its first use.</summary>
+        int VertexAt(Corner[] read, int[] vertices, int k, BVector facing, int face) =>
+            vertices[k] != NoIndex ? vertices[k] : vertices[k] = VertexOf(read[k], facing, face);
+
+        /// <summary>The builder's vertex for a corner, made when no corner of this object had the same key.</summary>
+        int VertexOf(Corner corner, BVector facing, int face)
+        {
+            var given = corner.Normal != NoIndex && _normals[corner.Normal] is { } n && n.Length() > 0;
+            var key = given ? new VertexKey(corner.Position, corner.Texture, corner.Normal, GroupFlat, NoFace)
+                : new VertexKey(corner.Position, corner.Texture, NoIndex, _group, _group == GroupFlat ? face : NoFace);
+            if (_vertexOf.TryGetValue(key, out var index))
                 return index;
             var v = MeshBuilder.NewVertex(_positions[corner.Position]!.Value);
             if (corner.Texture != NoIndex && _textures[corner.Texture] is { } uv)
@@ -279,20 +357,15 @@ internal sealed class LoaderObj : IModelFormat
                 v.U0 = v.U1 = uv.U;
                 v.V0 = v.V1 = uv.V;
             }
-            BVector? given = null;
-            if (corner.Normal != NoIndex && _normals[corner.Normal] is { } n && n.Length() > 0)
-            {
-                given = n;
-                v.Normal = n;
-            }
-            else
-            {
-                _missingNormals = true;
-            }
             index = _builder.VertexCount;
+            if (given)
+                v.Normal = _normals[corner.Normal]!.Value;
+            else if (_group == GroupFlat)
+                v.Normal = facing;
+            else
+                _smoothed.Add(new Smoothed(index, _group, corner.Position, facing));   // set when the object is complete
             _builder.AddVertex(v);
-            _given.Add(given);
-            _vertexOf.Add(corner, index);
+            _vertexOf.Add(key, index);
             return index;
         }
 
@@ -301,33 +374,19 @@ internal sealed class LoaderObj : IModelFormat
         {
             if (_triangles > 0)
             {
+                foreach (var (vertex, group, position, facing) in _smoothed)
+                    _builder.Vertex(vertex).Normal = TryUnit(_sums[(group, position)], out var unit) ? unit : facing;
                 var model = _context.CreateModel(_root);
                 model.Name = _name;
-                var placed = new List<(Surface Surface, int Source)>();
-                _builder.End(model, placed);
-                if (_missingNormals)
-                    SmoothMissingNormals(model, placed);
+                _builder.End(model);
             }
             _name = "";
             _builder = new MeshBuilder();
             _vertexOf = [];
-            _given = [];
+            _smoothed.Clear();
+            _sums.Clear();
             _triangles = 0;
-            _missingNormals = false;
-        }
-
-        /// <summary>Interim: Blitz3D's smooth normals for the whole object, then the normals the file gave put back.</summary>
-        void SmoothMissingNormals(Model model, List<(Surface Surface, int Source)> placed)
-        {
-            MeshOps.UpdateNormals(model);
-            var next = new Dictionary<Surface, int>();
-            foreach (var (surface, source) in placed)
-            {
-                next.TryGetValue(surface, out var index);
-                next[surface] = index + 1;
-                if (_given[source] is { } given)
-                    surface.SetRawNormal(index, given);
-            }
+            _faces = 0;
         }
     }
 }

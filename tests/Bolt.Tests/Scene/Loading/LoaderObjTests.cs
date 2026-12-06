@@ -294,4 +294,174 @@ public sealed class LoaderObjTests : IDisposable
         Assert.Equal(new Vector3(0, 1, 0), new Vector3(m.M21, m.M22, m.M23));
         Assert.Equal(new Vector3(0, 0, -1), new Vector3(m.M31, m.M32, m.M33));
     }
+
+    // ---------------------------------------------------------------- polygons and normals
+
+    /// <summary>A cube of side 2 as Blender writes it: eight positions, six quads counter-clockwise seen from outside
+    /// (right-handed), no normals; <paramref name="smoothing"/> is the line before the faces (or empty).</summary>
+    static string Cube(string smoothing = "") =>
+        "v -1 -1 -1\nv 1 -1 -1\nv 1 1 -1\nv -1 1 -1\nv -1 -1 1\nv 1 -1 1\nv 1 1 1\nv -1 1 1\n" + smoothing
+        + "f 1 4 3 2\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n";
+
+    static void AllFinite(Model m)
+    {
+        foreach (var s in m.Surfaces)
+            for (var v = 0; v < s.VertexCount; v++)
+            {
+                var n = s.GetNormal(v);
+                Assert.True(float.IsFinite(n.X) && float.IsFinite(n.Y) && float.IsFinite(n.Z), $"a normal is not finite: {n}");
+            }
+    }
+
+    Model LoadCube(string smoothing)
+    {
+        var model = ModelLoader.Load(_world, Write("cube.obj", Cube(smoothing)))!;
+        AllFinite(model);
+        return model;
+    }
+
+    [Fact]
+    public void A_hand_written_cube_faces_outward()
+    {
+        using var failures = new LoaderFailures();
+        var model = LoadCube("");   // no s line: smooth, so the normals point at the corners, not along the faces
+        Assert.Equal(12, model.Surfaces.Sum(s => s.TriangleCount));
+        var (winding, normals, _) = LoaderChecks.Outwardness(model, Vector3.Zero);
+        Assert.True(winding > 0.5f && normals > 0.5f, $"winding {winding}, normals {normals}");
+        LoaderChecks.FacesOutward(LoadCube("s off\n"), Vector3.Zero);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void With_an_identity_loader_matrix_the_cube_is_mirrored_but_still_faces_outward()
+    {
+        using var failures = new LoaderFailures();
+        _world.SetLoaderMatrix("obj", Matrix4x4.Identity);
+        var model = ModelLoader.Load(_world, Write("cube.obj", Cube("s off\n")))!;
+        AllFinite(model);
+        LoaderChecks.FacesOutward(model, Vector3.Zero);
+        _world.SetLoaderMatrix("obj", new Matrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1));
+        LoaderChecks.FacesOutward(ModelLoader.Load(_world, Write("cube2.obj", Cube("s off\n")))!, Vector3.Zero);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_mirroring_matrix_other_than_Z_also_keeps_the_faces_outward()
+    {
+        using var failures = new LoaderFailures();
+        _world.SetLoaderMatrix("obj", new Matrix4x4(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
+        LoaderChecks.FacesOutward(ModelLoader.Load(_world, Write("cube.obj", Cube("s off\n")))!, Vector3.Zero);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void S_off_gives_flat_normals()
+    {
+        using var failures = new LoaderFailures();
+        foreach (var off in new[] { "s off\n", "s 0\n" })
+        {
+            var model = LoadCube(off);
+            Assert.Equal(24, model.Surfaces.Sum(s => s.VertexCount));
+            foreach (var s in model.Surfaces)
+                for (var t = 0; t < s.TriangleCount; t++)
+                {
+                    var c = Corners(s, t);
+                    var facing = Vector3.Normalize(Vector3.Cross(c[1] - c[0], c[2] - c[0]));
+                    for (var k = 0; k < 3; k++)
+                        Assert.True(Vector3.Distance(facing, s.GetNormal(s.TriangleVertex(t, k))) < 1e-5f);
+                }
+        }
+        failures.AssertNone();
+    }
+
+    [Theory]
+    [InlineData("s 1\n")]
+    [InlineData("")]
+    public void S_1_and_no_s_line_give_smooth_normals(string smoothing)
+    {
+        using var failures = new LoaderFailures();
+        var model = LoadCube(smoothing);
+        var s = Assert.Single(model.Surfaces);
+        Assert.Equal(8, s.VertexCount);
+        for (var v = 0; v < s.VertexCount; v++)
+        {
+            var p = s.GetCoords(v);
+            Assert.True(Vector3.Distance(Vector3.Normalize(p), s.GetNormal(v)) < 1e-5f, $"{p}: {s.GetNormal(v)}");
+        }
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void Two_groups_do_not_smooth_across()
+    {
+        using var failures = new LoaderFailures();
+        // the top face (y = 1: "f 3 4 8 7") in group 2, the others in group 1
+        var text = Cube("s 1\n").Replace("f 3 4 8 7", "s 2\nf 3 4 8 7\ns 1");
+        var s = Assert.Single(ModelLoader.Load(_world, Write("groups.obj", text))!.Surfaces);
+        AllFinite(ModelLoader.Load(_world, Write("groups.obj", text))!);
+        Assert.Equal(12, s.VertexCount);   // the four top corners twice
+        var atTopCorner = Enumerable.Range(0, s.VertexCount).Where(v => s.GetCoords(v) == new Vector3(1, 1, 1)).Select(v => s.GetNormal(v)).ToList();
+        Assert.Equal(2, atTopCorner.Count);
+        Assert.NotEqual(atTopCorner[0], atTopCorner[1]);
+        Assert.Contains(atTopCorner, n => Vector3.Distance(n, new Vector3(0, 1, 0)) < 1e-5f);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_zero_vn_counts_as_absent()
+    {
+        using var failures = new LoaderFailures();
+        var model = ModelLoader.Load(_world, Write("zero.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 0\nf 1//1 2//1 3//1\n"))!;
+        AllFinite(model);
+        var s = Assert.Single(model.Surfaces);
+        Assert.Equal(3, s.VertexCount);
+        for (var v = 0; v < 3; v++)
+            Assert.Equal(new Vector3(0, 0, -1), s.GetNormal(v));   // the default matrix mirrors Z; the face's front side is -Z
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_front_face_normal_agrees_with_the_triangles_front_side()
+    {
+        using var failures = new LoaderFailures();
+        // counter-clockwise seen from +Z in the file; after the Z mirror it faces -Z, and the triangle was reversed to match
+        var s = Assert.Single(ModelLoader.Load(_world, Write("front.obj", "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n"))!.Surfaces);
+        for (var t = 0; t < s.TriangleCount; t++)
+        {
+            var c = Corners(s, t);
+            var facing = Vector3.Normalize(Vector3.Cross(c[1] - c[0], c[2] - c[0]));
+            Assert.Equal(new Vector3(0, 0, -1), facing);
+            Assert.Equal(facing, s.GetNormal(s.TriangleVertex(t, 0)));
+        }
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_concave_face_is_cut_inside_its_outline()
+    {
+        using var failures = new LoaderFailures();
+        var text = "v 0 0 0\nv 2 0 0\nv 2 1 0\nv 1 1 0\nv 1 2 0\nv 0 2 0\nf 1 2 3 4 5 6\n";
+        var s = Assert.Single(ModelLoader.Load(_world, Write("l.obj", text))!.Surfaces);
+        Assert.Equal(4, s.TriangleCount);
+        var area = 0f;
+        for (var t = 0; t < 4; t++)
+        {
+            var c = Corners(s, t);
+            area += Vector3.Cross(c[1] - c[0], c[2] - c[0]).Length() / 2;
+            var m = (c[0] + c[1] + c[2]) / 3;
+            Assert.False(m.X >= 1 && m.Y >= 1, $"a triangle covers the notch: {m}");
+        }
+        Assert.Equal(3f, area, 4);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_face_without_area_makes_no_triangle_and_no_vertices()
+    {
+        using var failures = new LoaderFailures();
+        var s = Assert.Single(ModelLoader.Load(_world, Write("flat.obj", "v 0 0 0\nv 1 0 0\nv 2 0 0\nv 0 1 0\nf 1 2 3\nf 1 2 4\n"))!.Surfaces);
+        Assert.Equal(1, s.TriangleCount);
+        Assert.Equal(3, s.VertexCount);
+        failures.AssertNone();
+    }
 }
