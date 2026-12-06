@@ -198,6 +198,41 @@ public class TransportTests
     }
 
     [Fact]
+    public void Disposing_a_listener_ends_connections_nobody_accepted_but_not_accepted_ones()
+    {
+        var transport = new MemoryTransport();
+        var (listener, accepted, acceptedServer) = Pair(transport);
+        var unaccepted = transport.Connect(IPAddress.Loopback, listener.Port, Bound)!;
+        Assert.Equal(2, transport.Connections);
+        var read = Task.Run(() => ReadOrFail(unaccepted.Stream));
+        Assert.False(Done(read, 200));
+        listener.Dispose();
+        Assert.True(Done(read), "a never-accepted client stayed blocked");
+        Assert.Equal(1, transport.Connections);
+        accepted.Stream.Write([5]);
+        Assert.Equal(5, acceptedServer.Stream.ReadByte());
+        accepted.Dispose();
+        acceptedServer.Dispose();
+    }
+
+    [Fact]
+    public void Cut_after_the_listener_is_gone_still_ends_its_connections()
+    {
+        var transport = new MemoryTransport();
+        var (listener, client, server) = Pair(transport);
+        using (client) using (server)
+        {
+            var port = listener.Port;
+            listener.Dispose();
+            Assert.Equal(1, transport.Connections);
+            var read = Task.Run(() => ReadOrFail(client.Stream));
+            transport.Cut(port);
+            Assert.True(Done(read), "read stayed blocked after Cut");
+            Assert.Equal(0, transport.Connections);
+        }
+    }
+
+    [Fact]
     public void Peer_dispose_gives_end_of_stream_after_the_data()
     {
         foreach (var kind in new[] { Kind.Tcp, Kind.Memory })

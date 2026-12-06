@@ -16,6 +16,7 @@ internal sealed class MemoryTransport : INetTransport
 
     private readonly object _gate = new();
     private readonly Dictionary<int, Listener> _listeners = [];
+    private readonly Dictionary<int, List<Connection>> _madeByPort = [];
     private int _nextPort = FirstAutoPort;
     private int _connections;
 
@@ -49,8 +50,25 @@ internal sealed class MemoryTransport : INetTransport
     public void Cut(int port)
     {
         Listener? listener;
-        lock (_gate) _listeners.TryGetValue(port, out listener);
-        listener?.CutAll();
+        List<Connection> made;
+        lock (_gate)
+        {
+            _listeners.TryGetValue(port, out listener);
+            made = _madeByPort.TryGetValue(port, out var list) ? [.. list] : [];
+            _madeByPort.Remove(port);
+        }
+        listener?.Dispose();
+        foreach (var connection in made) connection.Dispose();
+    }
+
+    private void Register(int port, Connection client, Connection server)
+    {
+        lock (_gate)
+        {
+            if (!_madeByPort.TryGetValue(port, out var list)) _madeByPort[port] = list = [];
+            list.Add(client);
+            list.Add(server);
+        }
     }
 
     private void PairOpened() { lock (_gate) _connections++; }
@@ -68,7 +86,6 @@ internal sealed class MemoryTransport : INetTransport
     {
         private readonly object _lock = new();
         private readonly Queue<Connection> _pending = new();
-        private readonly List<Connection> _made = [];
         private bool _disposed;
 
         public int Port { get; } = port;
@@ -97,31 +114,33 @@ internal sealed class MemoryTransport : INetTransport
                 var client = new Connection(pair, read: down, write: up);
                 var server = new Connection(pair, read: up, write: down);
                 owner.PairOpened();
-                _made.Add(client);
-                _made.Add(server);
+                client.Peer = server;
+                server.Peer = client;
+                owner.Register(Port, client, server);
                 _pending.Enqueue(server);
                 Monitor.PulseAll(_lock);
                 return client;
             }
         }
 
-        public void CutAll()
-        {
-            List<Connection> all;
-            lock (_lock) all = [.. _made];
-            Dispose();
-            foreach (var connection in all) connection.Dispose();
-        }
-
         public void Dispose()
         {
+            Connection[] unaccepted;
             lock (_lock)
             {
                 if (_disposed) return;
                 _disposed = true;
+                unaccepted = [.. _pending];
+                _pending.Clear();
                 Monitor.PulseAll(_lock);
             }
             owner.Unregister(this);
+            // Like a TCP backlog reset: connections nobody accepted end on both sides; accepted ones stay up.
+            foreach (var connection in unaccepted)
+            {
+                connection.Dispose();
+                connection.Peer?.Dispose();
+            }
         }
     }
 
@@ -151,6 +170,9 @@ internal sealed class MemoryTransport : INetTransport
         }
 
         public Stream Stream { get; }
+
+        /// <summary>The other end of the pair.</summary>
+        public Connection? Peer { get; set; }
 
         public IPAddress RemoteAddress => IPAddress.Loopback;
 

@@ -62,24 +62,30 @@ internal sealed class TcpTransport : INetTransport
 
     public INetConnection? Connect(IPAddress address, int port, TimeSpan timeout)
     {
-        var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+        var succeeded = false;
         try
         {
+            socket.NoDelay = true;
             using var cancel = new CancellationTokenSource(timeout);
             var attempt = socket.ConnectAsync(new IPEndPoint(address, port), cancel.Token).AsTask();
             // The token should end the attempt; the bounded wait guarantees the caller is released regardless.
             if (!attempt.Wait(timeout + TimeSpan.FromMilliseconds(250)))
             {
-                socket.Dispose();
                 attempt.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
                 return null;
             }
-            return new TcpConnection(socket);
+            var connection = new TcpConnection(socket);
+            succeeded = true;
+            return connection;
         }
         catch (Exception e) when (e is AggregateException or SocketException or ObjectDisposedException or OperationCanceledException)
         {
-            socket.Dispose();
             return null;
+        }
+        finally
+        {
+            if (!succeeded) socket.Dispose();
         }
     }
 
@@ -97,16 +103,27 @@ internal sealed class TcpTransport : INetTransport
             // Closing a socket does not reliably wake a blocked accept on every OS, so wait in short slices.
             while (Volatile.Read(ref _disposed) == 0)
             {
+                Socket? accepted = null;
                 try
                 {
                     if (!socket.Poll(PollMicroseconds, SelectMode.SelectRead)) continue;
-                    var accepted = socket.Accept();
+                    accepted = socket.Accept();
                     accepted.NoDelay = true;
-                    return new TcpConnection(accepted);
+                    var connection = new TcpConnection(accepted);
+                    accepted = null;
+                    return connection;
                 }
-                catch (ObjectDisposedException) { return null; }
-                catch (SocketException) when (Volatile.Read(ref _disposed) != 0) { return null; }
-                catch (SocketException) { /* a connection reset before it was accepted: wait for the next */ }
+                catch (ObjectDisposedException) when (Volatile.Read(ref _disposed) != 0) { return null; }
+                catch (Exception e) when (e is SocketException or ObjectDisposedException)
+                {
+                    // A connection reset before or while it was set up, or a failing Poll: drop it and wait for the next.
+                    if (Volatile.Read(ref _disposed) != 0) return null;
+                    Thread.Sleep(PollMicroseconds / 1000);
+                }
+                finally
+                {
+                    accepted?.Dispose();
+                }
             }
             return null;
         }
@@ -125,9 +142,17 @@ internal sealed class TcpTransport : INetTransport
 
         public TcpConnection(Socket socket)
         {
-            _socket = socket;
-            RemoteAddress = ((IPEndPoint)socket.RemoteEndPoint!).Address;
-            Stream = new NetworkStream(socket, ownsSocket: false);
+            try
+            {
+                _socket = socket;
+                RemoteAddress = ((IPEndPoint?)socket.RemoteEndPoint ?? throw new SocketException((int)SocketError.NotConnected)).Address;
+                Stream = new NetworkStream(socket, ownsSocket: false);
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
         }
 
         public Stream Stream { get; }
