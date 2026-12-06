@@ -82,14 +82,18 @@ pictures, which matches FFmpeg's frame counts.
 - `Origin` and `Viewport` do not apply to `DrawMovie`, as in Blitz3D's source.
 - Whole-branch run on all three systems: still to do.
 - After `CloseMovie` the sound reader's file can stay open for one more refill round of the music thread (about 50 ms).
+- Follow-up for the owner: `Mp3Decoder.TagFits` (older than this branch, used by `PlayMusic` of files) checks an ID3v2
+  tag only at offset 0, so a seekable MP3 file with bytes before a tag claiming a huge size still makes NLayer allocate
+  it.
 
 ## After the final review
 
 - A. `DrawMovie` is a pump point, as `bbDrawMovie` ends with `gx_runtime->idle()`: a front-buffer loop without `Flip`
   is shown and a closed window ends the program.
-- B. Movie sound whose first bytes are "ID3" is refused (the movie plays silently): NLayer allocates by a tag's claimed
-  size and the existing guard needs a seekable stream. Junk sound needed no byte budget: NLayer gives up after about
-  1.5 MB, whether 3 or 30 MiB of junk follow.
+- B. `MpegAudioStream` defuses every ID3v2 tag header in a movie's sound that claims more than 64 KiB (at any offset,
+  across packets and reads): its 'I' is handed out as 0x00. NLayer recognises a tag wherever it looks for a frame and
+  allocates twice the claimed size; the existing guard (`Mp3Decoder.TagFits`) needs a seekable stream. Smaller tags
+  pass unchanged. Junk sound needed no byte budget: NLayer gives up after about 1.5 MB, whether 3 or 30 MiB follow.
 - C. The catch-up rule for long groups of pictures (below).
 - D. `DecodingChecksumTests` pins Bolt's decoding of six clips to SHA-256 values that every system must reproduce.
 - E. Tests for two `DrawMovie` calls of different frames in one frame, movie sound with no free voice or a closed
@@ -102,8 +106,9 @@ frame whenever it was more than a second behind. With I pictures further apart t
 single I picture) that showed a frame up to a whole group ahead, or ended the movie when no later I picture existed.
 Reading forward only, the player cannot find the last I picture before a point without passing it, so it now jumps
 only when the I pictures it has passed so far were never more than a second apart (at least two seen); otherwise it
-decodes through, skipping B pictures. A long-group file pays a one-time hitch of about 1.5% of the stall length
-instead. New clip: `longgroup.mpg` (one I picture, four seconds).
+decodes through, skipping B pictures. On such a file every stall costs decoding time in proportion to its length
+(each I and P picture in it is decoded); this was not measured. New clip: `longgroup.mpg` (one I picture, four
+seconds).
 
 Speed gate again (Release, three runs) with the new rule, on a machine at 96 to 100% CPU from other work: 3.37 to
 4.22 ms a frame, `Advance(0.99)` 12.7 to 17.2 ms, `Advance(5.0)` after it 11.2 to 16.9 ms. After 0.99 s the I

@@ -38,23 +38,62 @@ public sealed class MovieSoundTests : IDisposable
     /// <summary>Opens the movie's sound as OpenMovie does; null when there is none.</summary>
     static Channel? OpenSound(Stream file) => MpegAudioStream.Open(file) is { } audio ? Music.PlayMpegAudio(audio) : null;
 
-    [Fact]
-    public void Sound_starting_with_an_ID3_tag_claiming_256_MB_is_refused_without_allocating_it()
+    /// <summary><paramref name="prefix"/> zero bytes, then an ID3v2 tag header ("ID3", version 4.0, no flags, the largest
+    /// syncsafe size: 256 MB) and a little of what a tag could hold.</summary>
+    static byte[] HugeTag(int prefix = 0)
     {
-        // "ID3", version 4.0, no flags, the largest syncsafe size (256 MB), then a little of what a tag could hold.
-        var tag = new byte[64];
-        "ID3"u8.CopyTo(tag);
-        tag[3] = 4;
-        tag[6] = tag[7] = tag[8] = tag[9] = 0x7F;
-        var file = ProgramStream([tag]);
-        using (var picture = MoviePlayer.Open(new MemoryStream(file)))
-            Assert.NotNull(picture);   // the picture plays
+        var tag = new byte[prefix + 64];
+        "ID3"u8.CopyTo(tag.AsSpan(prefix));
+        tag[prefix + 3] = 4;
+        tag[prefix + 6] = tag[prefix + 7] = tag[prefix + 8] = tag[prefix + 9] = 0x7F;
+        return tag;
+    }
 
+    /// <summary>Opens the movie's sound and plays it to its end on the null backend (the refill pumped here, on this
+    /// thread): it either does not start or plays, and what it allocates stays below 4 MB (NLayer would allocate twice a
+    /// tag's claimed size).</summary>
+    static void AssertPlaysWithinBounds(byte[] file)
+    {
+        var backend = (NullAudioBackend)AudioDevice.Default.Backend;
         var before = GC.GetAllocatedBytesForCurrentThread();
         var channel = OpenSound(new MemoryStream(file));
+        for (var t = 0; t < 40 && channel is { IsPlaying: true }; t++)
+        {
+            backend.Advance(0.05);
+            AudioDevice.Default.PumpStreams();
+        }
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.True(channel is null or { IsPlaying: false }, "the sound plays");
         Assert.True(allocated < 4 << 20, $"{allocated} bytes allocated");
+        channel?.Stop();
+    }
+
+    [Fact]
+    public void Sound_starting_with_an_ID3_tag_claiming_256_MB_does_not_allocate_it()
+    {
+        var file = ProgramStream([HugeTag()]);
+        using (var picture = MoviePlayer.Open(new MemoryStream(file)))
+            Assert.NotNull(picture);   // the picture plays
+        AssertPlaysWithinBounds(file);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    public void An_ID3_tag_after_a_few_bytes_does_not_allocate_its_size(int prefix) =>
+        AssertPlaysWithinBounds(ProgramStream([HugeTag(prefix)]));
+
+    [Fact]
+    public void An_ID3_tag_split_across_two_audio_packets_does_not_allocate_its_size()
+    {
+        var tag = HugeTag(5);
+        AssertPlaysWithinBounds(ProgramStream([tag[..7], tag[7..]]));   // "ID" ends the first packet, "3" starts the next
+    }
+
+    [Fact]
+    public void An_ID3_tag_after_frames_of_sound_does_not_allocate_its_size()
+    {
+        var sound = Clip("sound30.mp2");
+        AssertPlaysWithinBounds(ProgramStream([sound[..(4 * 288)], HugeTag(), sound[(4 * 288)..]]));   // 288-byte frames
     }
 
     [Fact]

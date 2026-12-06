@@ -41,7 +41,7 @@
     <None Include="..\Bolt.Tests\Scene\Loading\Oracle\**" Link="Recordings\Loading\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="World3DLoading\**" CopyToOutputDirectory="PreserveNewest" />
     <!-- The movie test clips (one copy, in the video decoder's tests). -->
-    <None Include="..\Bolt.Video.Tests\Clips\*.mpg;..\Bolt.Video.Tests\Clips\*.m1v" Link="Movies\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Bolt.Video.Tests\Clips\*.mpg;..\Bolt.Video.Tests\Clips\*.m1v;..\Bolt.Video.Tests\Clips\*.mp2" Link="Movies\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

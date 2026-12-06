@@ -1,13 +1,45 @@
+using System.Diagnostics;
+
 namespace Bolt.Video.Tests;
 
 public class HostileFileTests
 {
-    /// <summary>Runs the body on its own task and fails when it throws or takes longer than 20 seconds.</summary>
-    private static void Guarded(Action body)
+    /// <summary>The longest one case may take: long enough for a busy machine, short enough to show a hang.</summary>
+    private static readonly TimeSpan CaseLimit = TimeSpan.FromSeconds(5);
+
+    /// <summary>The case a test is in and when it began, written by the test's task and read by its watchdog.</summary>
+    private sealed class CaseClock
     {
-        var task = Task.Run(body);
-        Assert.True(task.Wait(TimeSpan.FromSeconds(20)), "took longer than 20 seconds");
+        private string _name = "the first case";
+        private long _started = Stopwatch.GetTimestamp();
+
+        public void Begin(string name)
+        {
+            Volatile.Write(ref _name, name);
+            Volatile.Write(ref _started, Stopwatch.GetTimestamp());
+        }
+
+        public string Name => Volatile.Read(ref _name);
+
+        public TimeSpan Elapsed => Stopwatch.GetElapsedTime(Volatile.Read(ref _started));
     }
+
+    /// <summary>Runs the body on its own task, which announces each case through the clock it is given; fails when the
+    /// body throws or one case takes longer than <see cref="CaseLimit"/> (naming it). The whole test has no time limit.</summary>
+    private static void PerCase(Action<CaseClock> body)
+    {
+        var clock = new CaseClock();
+        var task = Task.Run(() => body(clock));
+        while (!task.Wait(TimeSpan.FromMilliseconds(100)))
+        {
+            if (clock.Elapsed > CaseLimit)
+                Assert.Fail($"{clock.Name} took longer than {CaseLimit.TotalSeconds} seconds");
+        }
+        task.GetAwaiter().GetResult();
+    }
+
+    /// <summary>A test of a single case.</summary>
+    private static void Guarded(Action body) => PerCase(_ => body());
 
     /// <summary>Opens the bytes and, when that works, plays on in frame steps until the movie ends.</summary>
     private static void OpenAndPlay(byte[] data, int maxSide = 2048)
@@ -32,20 +64,33 @@ public class HostileFileTests
     });
 
     [Fact]
-    public void Every_truncation_of_a_clip_opens_or_not_and_plays_to_an_end() => Guarded(() =>
+    public void Every_truncation_of_a_clip_opens_or_not_and_plays_to_an_end() => PerCase(clock =>
     {
         var data = Clips.Bytes("ipb25.mpg");
-        for (var length = 0; length <= data.Length; length++) OpenAndPlay(data[..length]);
+        for (var length = 0; length <= data.Length; length++)
+        {
+            clock.Begin($"ipb25.mpg cut to {length} bytes");
+            // Fewer steps than OpenAndPlay, for time (10,241 cases): every I and P picture up to the cut is still
+            // decoded, B pictures are decoded at frames 2 and 13 and passed over elsewhere, and 30 is past the end.
+            using var player = MoviePlayer.Open(new MemoryStream(data[..length]));
+            if (player is null) continue;
+            foreach (var frame in new[] { 2, 13, 24, 30 })
+            {
+                if (!player.Advance(frame / 25.0)) break;
+                _ = player.Pixels.Length;
+            }
+        }
     });
 
     [Fact]
-    public void Seeded_corruptions_never_throw() => Guarded(() =>
+    public void Seeded_corruptions_never_throw() => PerCase(clock =>
     {
         foreach (var clip in new[] { "ipb25.mpg", "sound30.mpg" })
         {
             var original = Clips.Bytes(clip);
             for (var seed = 0; seed < 2000; seed++)
             {
+                clock.Begin($"{clip} with seed {seed}");
                 var random = new Random(seed);
                 var data = (byte[])original.Clone();
                 for (var n = random.Next(1, 9); n > 0; n--) data[random.Next(data.Length)] = (byte)random.Next(256);
@@ -84,11 +129,12 @@ public class HostileFileTests
     });
 
     [Fact]
-    public void Damaged_data_meets_the_jump_path() => Guarded(() =>
+    public void Damaged_data_meets_the_jump_path() => PerCase(clock =>
     {
         var original = Clips.Bytes("long.mpg");
         for (var seed = 0; seed < 300; seed++)
         {
+            clock.Begin($"long.mpg with seed {seed}");
             var random = new Random(seed);
             var data = (byte[])original.Clone();
             for (var n = random.Next(1, 9); n > 0; n--) data[random.Next(data.Length)] = (byte)random.Next(256);

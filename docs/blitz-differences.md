@@ -888,9 +888,10 @@ A text marked "(Blitz3D's text)" is one Blitz3D uses elsewhere, applied here whe
   from `OpenMovie`. To convert one: `ffmpeg -i in.avi -c:v mpeg1video -q:v 4 -c:a mp2 -f mpeg out.mpg`.
 - **Time stamps are ignored.** Frame `n` shows at `n / rate` and the sound starts with the first frame, so an offset
   between them is lost; picture and sound keep their own clocks and are never brought back together.
-- **`DrawMovie` never waits** for the next frame (a loop without `Flip` or a timer runs as fast as it can) and updates
-  the window as `Flip`'s event handling does. After a stall of more than a second the picture jumps ahead to a key
-  picture when the file has them at least once a second, else it decodes through.
+- **`DrawMovie` never waits** for the next frame (a loop without `Flip` or a timer runs as fast as it can). It handles
+  window events as `Flip` does, so a slow back-buffer loop may show a frame that is not finished yet (as input commands
+  do in Bolt). After a stall of more than a second the picture jumps ahead to a key picture when the key pictures seen
+  so far were at most a second apart, else it decodes through.
 - **Pixel aspect ratio is ignored.** The program chooses the rectangle. Quantiser matrices that a repeated sequence
   header sets in the middle of a stream are ignored (as in the decoder Bolt's is ported from).
 - **Limits.** A picture is 16 to 2048 pixels a side and no larger than the graphics card's largest texture; 64 movies
