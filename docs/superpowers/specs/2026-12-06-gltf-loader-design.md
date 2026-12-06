@@ -1,6 +1,6 @@
 # glTF loader: design
 
-Date: 2026-12-06. Status: **awaiting the owner's approval**. Builds on `main` at `8f5debc`, on branch
+Date: 2026-12-06. Status: **approved by the owner 2026-12-06**. Builds on `main` at `8f5debc`, on branch
 `claude/gltf-loader-16d712`. Things marked **(decided)** are the owner's; **(my call)** are mine and open to
 correction.
 
