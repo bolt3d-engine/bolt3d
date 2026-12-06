@@ -24,7 +24,8 @@ namespace Bolt.Scene.Loading;
 internal sealed class LoaderObj : IModelFormat
 {
     const string KeywordVertex = "v", KeywordTexture = "vt", KeywordNormal = "vn", KeywordFace = "f",
-        KeywordObject = "o", KeywordGroup = "g", KeywordSmoothing = "s";
+        KeywordObject = "o", KeywordGroup = "g", KeywordSmoothing = "s", KeywordMaterialLibrary = "mtllib",
+        KeywordUseMaterial = "usemtl";
 
     /// <summary>The <c>s</c> argument that switches smoothing off, as <c>s 0</c> does.</summary>
     const string SmoothingOff = "off";
@@ -34,7 +35,8 @@ internal sealed class LoaderObj : IModelFormat
     // The reasons a line is skipped, as the warning will word them.
     const string ReasonPosition = "bad position", ReasonTexture = "bad texture coordinate", ReasonNormal = "bad normal",
         ReasonFaceShort = "face with fewer than 3 corners", ReasonFaceCorner = "face with a corner that cannot be read",
-        ReasonFaceIndex = "face naming a position that does not exist";
+        ReasonFaceIndex = "face naming a position that does not exist",
+        ReasonMaterial = "material that no material library defines";
 
     /// <summary>How many parts a corner has at most: position, texture coordinate, normal.</summary>
     const int MaxCornerParts = 3;
@@ -84,7 +86,9 @@ internal sealed class LoaderObj : IModelFormat
         readonly BTransform _convTform;
         readonly BMatrix _normalMatrix;
         readonly List<Brush> _brushes = [];
-        readonly Brush _defaultBrush = new();
+        readonly Brush _defaultBrush = new();   // one white brush for every face without a material
+        readonly ObjMaterials _materials;
+        Brush _brush;   // the brush of the faces now read
         readonly List<BVector?> _positions = [];
         readonly List<(float U, float V)?> _textures = [];
         readonly List<BVector?> _normals = [];   // unit length, or zero for a normal of no length
@@ -117,12 +121,15 @@ internal sealed class LoaderObj : IModelFormat
                 _normalMatrix = m.Inverse().Transposed();
             }
             _brushes.Add(_defaultBrush);
+            _brush = _defaultBrush;
+            _materials = new ObjMaterials(context);
         }
 
         public void FreeBrushes()
         {
             foreach (var b in _brushes) b.Free();
             _brushes.Clear();
+            _materials.FreeBrushes();
         }
 
         /// <summary>Counts a line that was left out and keeps the first one's number and reason (the load's warning).</summary>
@@ -162,6 +169,12 @@ internal sealed class LoaderObj : IModelFormat
                     case KeywordSmoothing:
                         Smoothing(line);
                         break;
+                    case KeywordMaterialLibrary:
+                        _materials.Add(line.Fields, line.Number, Skip);
+                        break;
+                    case KeywordUseMaterial:
+                        UseMaterial(line);
+                        break;
                     case KeywordGroup:
                         if (_sawObject) break;   // in a file with objects, a group is only a label
                         EndObject();
@@ -171,6 +184,16 @@ internal sealed class LoaderObj : IModelFormat
             }
             EndObject();
             return _root.Children.Count > 0 ? _root : null;
+        }
+
+        /// <summary><c>usemtl name</c>: the faces that follow get that material's brush, or the white one when no
+        /// <c>.mtl</c> read so far defines the name (counted for the warning).</summary>
+        void UseMaterial(ObjLine line)
+        {
+            var name = string.Join(' ', line.Fields);
+            _brush = _materials.Find(name) ?? _defaultBrush;
+            if (_brush == _defaultBrush)
+                Skip(line.Number, ReasonMaterial);
         }
 
         /// <summary><c>s off</c>, <c>s 0</c> or <c>s N</c>; a line that names neither leaves the group as it is.</summary>
@@ -311,7 +334,7 @@ internal sealed class LoaderObj : IModelFormat
             foreach (var (a, b, c) in _cut)
             {
                 _builder.AddTriangle(VertexAt(read, vertices, a, facing, face), VertexAt(read, vertices, b, facing, face),
-                    VertexAt(read, vertices, c, facing, face), _defaultBrush);
+                    VertexAt(read, vertices, c, facing, face), _brush);
                 _triangles++;
             }
             if (_group != GroupFlat)

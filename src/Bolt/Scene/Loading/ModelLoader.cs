@@ -180,6 +180,27 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
 
     public LoadHints Hints { get; } = hints;
 
+    /// <summary>Where a name as the file writes it is looked for when the file name alone is not next to the model
+    /// (Blitz3D's current folder); null: the model's folder.</summary>
+    public string? CurrentDirectory { get; } = currentDirectory;
+
+    /// <summary>The full path of the folder the model file is in.</summary>
+    public string ModelFolder { get; } = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)) ?? "";
+
+    /// <summary><paramref name="name"/> (already in the system's separators) under <paramref name="folder"/>, as a full
+    /// path; the name itself when the two cannot be joined.</summary>
+    internal static string Combined(string folder, string name)
+    {
+        try
+        {
+            return System.IO.Path.GetFullPath(System.IO.Path.Combine(folder, name));
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or IOException)
+        {
+            return name;
+        }
+    }
+
     /// <summary>The Blitz command that is loading the file (<c>LoadMesh</c> or <c>LoadAnimMesh</c>), for the messages a
     /// format gives about it.</summary>
     public string Command { get; } = command;
@@ -219,22 +240,26 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
     /// <para>Each file is decoded once per read: the context keeps one texture per file and flags (or the fact that it
     /// could not be loaded) until <see cref="ReleaseTextures"/>, so a file whose meshes name a texture and free their
     /// brushes one after another does not decode it again for each.</para></summary>
-    public WorldTexture LoadTexture(string written, TextureFlags flags = TextureFlags.None)
+    /// <param name="writtenFrom">A folder to try the name as written in, after the model's folder and before the current
+    /// folder (the folder of the <c>.mtl</c> file that names the texture); null: none. Not tried for a network name.</param>
+    public WorldTexture LoadTexture(string written, TextureFlags flags = TextureFlags.None, string? writtenFrom = null)
     {
         var loader = World.Textures;
         flags = loader.Filter(written, flags);
         var name = written.StartsWith(".\\", StringComparison.Ordinal) ? written[2..] : written;
         var local = FileNames.FromWindows(name).Replace('\\', System.IO.Path.DirectorySeparatorChar).Replace('/', System.IO.Path.DirectorySeparatorChar);
         var cut = Math.Max(name.LastIndexOf('\\'), name.LastIndexOf('/'));
-        var modelFolder = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path)) ?? "";
+        var modelFolder = ModelFolder;
         if (TryLoad(System.IO.Path.Combine(modelFolder, name[(cut + 1)..]), flags) is { } beside)
             return beside;
         if (IsNetworkName(name))
             return new WorldTexture(new TextureData(0, 0, WorldTexture.CreatedFlags(flags), 0, name, []));
+        if (writtenFrom is not null && TryLoad(Combined(writtenFrom, local), flags) is { } fromFolder)
+            return fromFolder;
         string full;
         try
         {
-            full = System.IO.Path.GetFullPath(System.IO.Path.Combine(currentDirectory ?? modelFolder, local));
+            full = System.IO.Path.GetFullPath(System.IO.Path.Combine(CurrentDirectory ?? modelFolder, local));
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or IOException)
         {
@@ -246,7 +271,7 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
     /// <summary>A name starting with two slashes or backslashes: a network path (<c>\\server\share\x.png</c>) or a
     /// device path. Such a name is not looked for as written: a model file must not make the host contact another
     /// machine (documented in docs/blitz-differences.md).</summary>
-    static bool IsNetworkName(string name) => name.Length >= 2 && name[0] is '\\' or '/' && name[1] is '\\' or '/';
+    internal static bool IsNetworkName(string name) => name.Length >= 2 && name[0] is '\\' or '/' && name[1] is '\\' or '/';
 
     /// <summary>A texture named in the file that is not looked for (<see cref="LoadHints.AnimationOnly"/>): without
     /// frames, as one <see cref="LoadTexture"/> could not load, named as written.</summary>

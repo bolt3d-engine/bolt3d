@@ -520,4 +520,214 @@ public sealed class LoaderObjTests : IDisposable
         Assert.Equal(-3f, area.Z, 4);
         failures.AssertNone();
     }
+
+    #region materials
+
+    const string OneTriangle = "v 0 0 0\nv 1 0 0\nv 0 1 0\n";
+
+    /// <summary>A model of one triangle using material <paramref name="material"/> of <paramref name="mtl"/> (written
+    /// beside it as m.mtl); the brush of its only surface.</summary>
+    Brush BrushOf(string mtl, string material = "a", string fileName = "m")
+    {
+        Write(fileName + ".mtl", mtl);
+        var model = ModelLoader.Load(_world, Write(fileName + ".obj", $"mtllib {fileName}.mtl\n" + OneTriangle + $"usemtl {material}\nf 1 2 3\n"))!;
+        return Assert.Single(model.Surfaces).GetBrush();
+    }
+
+    void WriteTexture(string relative, byte r = 255)
+    {
+        var path = Path.Combine(_temp, relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, B3dFiles.Bmp(r, 0, 0));
+    }
+
+    static string TextureName(Brush brush) => Path.GetFileName(brush.GetTexture()!.Name);
+
+    [Fact]
+    public void Kd_and_d_become_colour_and_alpha()
+    {
+        using var failures = new LoaderFailures();
+        var brush = BrushOf("newmtl a\nKd 1 0.5 0.25\nd 0.5\n");
+        Assert.Equal(new Vector3(1, 0.5f, 0.25f), brush.Rgb);
+        Assert.Equal(0.5f, brush.Alpha);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void Tr_is_used_only_without_d()
+    {
+        using var failures = new LoaderFailures();
+        Assert.Equal(0.75f, BrushOf("newmtl a\nTr 0.25\n", fileName: "tr1").Alpha);
+        Assert.Equal(0.5f, BrushOf("newmtl a\nd 0.5\nTr 0.25\n", fileName: "tr2").Alpha);
+        Assert.Equal(0.5f, BrushOf("newmtl a\nTr 0.25\nd 0.5\n", fileName: "tr3").Alpha);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void Alpha_is_clamped()
+    {
+        using var failures = new LoaderFailures();
+        Assert.Equal(1f, BrushOf("newmtl a\nd 1.5\n", fileName: "c1").Alpha);
+        Assert.Equal(0f, BrushOf("newmtl a\nd -1\n", fileName: "c2").Alpha);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_textured_material_is_white_with_its_texture()
+    {
+        using var failures = new LoaderFailures();
+        WriteTexture("t.bmp");
+        var brush = BrushOf("newmtl a\nKd 1 0 0\nmap_Kd t.bmp\n");
+        Assert.Equal(Vector3.One, brush.Rgb);
+        Assert.Equal("t.bmp", TextureName(brush));
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void Map_options_are_skipped()
+    {
+        using var failures = new LoaderFailures();
+        WriteTexture("t.bmp");
+        var brush = BrushOf("newmtl a\nmap_Kd -s 2 2 1 -clamp on -bm 0.5 t.bmp\n");
+        Assert.Equal("t.bmp", TextureName(brush));
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void Map_d_of_the_same_file_loads_the_texture_with_alpha()
+    {
+        using var failures = new LoaderFailures();
+        WriteTexture("t.bmp");
+        WriteTexture("u.bmp");
+        Assert.True((BrushOf("newmtl a\nmap_Kd t.bmp\nmap_d t.bmp\n", fileName: "d1").GetTexture()!.Flags & TextureFlags.Alpha) != 0);
+        Assert.True((BrushOf("newmtl a\nmap_d t.bmp\nmap_Kd t.bmp\n", fileName: "d2").GetTexture()!.Flags & TextureFlags.Alpha) != 0);
+        Assert.True((BrushOf("newmtl a\nmap_Kd t.bmp\nmap_d u.bmp\n", fileName: "d3").GetTexture()!.Flags & TextureFlags.Alpha) == 0);
+        failures.AssertNone();
+    }
+
+    [Theory]
+    [InlineData(0.5, 250, 2, 0.125)]
+    [InlineData(0.5, 900, 2, 0.45)]
+    [InlineData(1, 5000, 2, 1.0)]
+    [InlineData(1, 500, 1, 0.0)]
+    [InlineData(1, 500, 0, 0.0)]
+    public void Shininess_follows_the_rule(double ks, double ns, int illum, double expected)
+    {
+        var strength = new Bolt.Scene.Geom.BVector((float)ks, (float)ks, (float)ks);
+        Assert.Equal((float)expected, ObjMaterials.Shininess(strength, (float)ns, illum), 5);
+        Assert.Equal(0f, ObjMaterials.Shininess(null, (float)ns, illum));
+        Assert.Equal(0f, ObjMaterials.Shininess(strength, null, illum));
+    }
+
+    [Fact]
+    public void Shininess_without_illum_is_the_rule_and_Ks_is_averaged()
+    {
+        Assert.Equal(0.25f, ObjMaterials.Shininess(new Bolt.Scene.Geom.BVector(1, 0.5f, 0), 500, null), 5);
+    }
+
+    [Fact]
+    public void Shininess_reaches_the_brush()
+    {
+        using var failures = new LoaderFailures();
+        Assert.Equal(0.125f, BrushOf("newmtl a\nKs 0.5 0.5 0.5\nNs 250\nillum 2\n", fileName: "sh").Shininess, 5);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void Usemtl_splits_surfaces_by_material()
+    {
+        using var failures = new LoaderFailures();
+        Write("two.mtl", "newmtl red\nKd 1 0 0\nnewmtl blue\nKd 0 0 1\n");
+        var text = "mtllib two.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nv 1 0 1\nv 0 1 1\n"
+            + "usemtl red\nf 1 2 3\nusemtl blue\nf 4 5 6\nusemtl red\nf 1 2 3\nusemtl blue\nf 4 5 6\n";
+        var model = ModelLoader.Load(_world, Write("two.obj", text))!;
+        Assert.Equal(2, model.Surfaces.Count);
+        Assert.All(model.Surfaces, s => Assert.Equal(2, s.TriangleCount));
+        Assert.Equal([new Vector3(1, 0, 0), new Vector3(0, 0, 1)], model.Surfaces.Select(s => s.GetBrush().Rgb).OrderByDescending(c => c.X));
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void Faces_without_a_material_are_white()
+    {
+        using var failures = new LoaderFailures();
+        Write("w.mtl", "newmtl a\nKd 1 0 0\nd 0.5\n");
+        foreach (var text in new[] { "f 1 2 3\n", "usemtl nothing\nf 1 2 3\n" })
+        {
+            var model = ModelLoader.Load(_world, Write("w.obj", "mtllib w.mtl\n" + OneTriangle + text))!;
+            var brush = Assert.Single(model.Surfaces).GetBrush();
+            Assert.Equal(Vector3.One, brush.Rgb);
+            Assert.Equal(1f, brush.Alpha);
+        }
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_missing_mtl_still_loads_the_geometry()
+    {
+        using var failures = new LoaderFailures();
+        var model = ModelLoader.Load(_world, Write("none.obj", "mtllib none.mtl\n" + OneTriangle + "usemtl a\nf 1 2 3\n"))!;
+        Assert.Equal(1, Assert.Single(model.Surfaces).TriangleCount);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void Mtllib_names_with_spaces_are_tried_whole_then_split()
+    {
+        using var failures = new LoaderFailures();
+        Assert.Equal(new Vector3(1, 0, 0), BrushOf("newmtl a\nKd 1 0 0\n", fileName: "my mats").Rgb);   // "mtllib my mats.mtl"
+        Write("a.mtl", "newmtl ra\nKd 1 0 0\n");
+        Write("b.mtl", "newmtl gb\nKd 0 1 0\n");
+        var text = "mtllib a.mtl b.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl ra\nf 1 2 3\nusemtl gb\nf 1 3 2\n";
+        var model = ModelLoader.Load(_world, Write("split.obj", text))!;
+        Assert.Equal(2, model.Surfaces.Count);
+        Assert.Equal([new Vector3(1, 0, 0), new Vector3(0, 1, 0)], model.Surfaces.Select(s => s.GetBrush().Rgb).OrderByDescending(c => c.X));
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_texture_with_spaces_and_a_Windows_path_is_found_beside_the_model()
+    {
+        using var failures = new LoaderFailures();
+        WriteTexture("My Wood.bmp");
+        var brush = BrushOf("newmtl a\nmap_Kd textures\\My Wood.bmp\n");
+        Assert.Equal("My Wood.bmp", TextureName(brush));
+        Assert.True(brush.GetTexture()!.FrameCount > 0, "the texture was not found");
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_texture_written_relative_to_the_mtl_folder_is_found()
+    {
+        using var failures = new LoaderFailures();
+        Directory.CreateDirectory(Path.Combine(_temp, "m", "mats"));
+        WriteTexture(Path.Combine("m", "mats", "tex", "t.bmp"));
+        File.WriteAllText(Path.Combine(_temp, "m", "mats", "a.mtl"), "newmtl a\nmap_Kd tex/other.bmp\nmap_Kd tex/t.bmp\n");
+        var model = ModelLoader.Load(_world, Write(Path.Combine("m", "r.obj"), "mtllib mats/a.mtl\n" + OneTriangle + "usemtl a\nf 1 2 3\n"))!;
+        var texture = Assert.Single(model.Surfaces).GetBrush().GetTexture()!;
+        Assert.Equal("t.bmp", Path.GetFileName(texture.Name));
+        Assert.True(texture.FrameCount > 0, "the texture was not found");
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_later_newmtl_of_the_same_name_replaces_the_earlier()
+    {
+        using var failures = new LoaderFailures();
+        Assert.Equal(new Vector3(0, 1, 0), BrushOf("newmtl a\nKd 1 0 0\nnewmtl a\nKd 0 1 0\n").Rgb);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_network_mtl_name_is_never_opened()
+    {
+        using var failures = new LoaderFailures();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var model = ModelLoader.Load(_world, Write("net.obj", "mtllib \\\\server\\share\\a.mtl\n" + OneTriangle + "usemtl a\nf 1 2 3\n"))!;
+        Assert.Equal(1, Assert.Single(model.Surfaces).TriangleCount);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), "a network name was probably opened");
+        failures.AssertNone();
+    }
+
+    #endregion
 }
