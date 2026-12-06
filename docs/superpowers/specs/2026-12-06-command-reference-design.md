@@ -76,7 +76,7 @@ Rules added by this work:
   Where `docs/blitz-differences.md` lists a difference from Blitz3D for this command, one item says so, starting
   "In Blitz3D".
 - **See also.** Required. Two to six command names as code spans, each an existing command.
-- **Example.** Required for every implemented command. A complete small program, 5 to 30 lines, that shows this
+- **Example.** Required for every implemented command. A short complete program, usually under 30 lines, that shows this
   command doing its job. It uses only what the program draws itself or the files already in `samples/blitz/media`
   and `samples/blitz/sprites`, loaded as `../media/…` and `../sprites/…` (the Run button runs a block from a `help`
   folder beside copies of those two folders). A window is at most 640 x 480. A loop ends on Esc. An example that
