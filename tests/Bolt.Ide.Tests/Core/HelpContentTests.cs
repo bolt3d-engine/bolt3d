@@ -16,8 +16,8 @@ public class HelpContentTests
 
     /// <summary>Categories whose command pages are not written yet. A batch of pages deletes its categories' lines here (and
     /// then the strict rules below hold for every page of the category). Kept as a literal list, sorted.</summary>
-    static readonly HashSet<string> PendingCategories = new(StringComparer.Ordinal)
-    {
+    static readonly string[] PendingCategoryList =
+    [
         "3D world",
         "Animation",
         "Audio",
@@ -55,7 +55,9 @@ public class HelpContentTests
         "Terrain",
         "Text",
         "Texture",
-    };
+    ];
+
+    static readonly HashSet<string> PendingCategories = new(PendingCategoryList, StringComparer.Ordinal);
 
     static IReadOnlyList<CommandInfo> AllCommands { get; } = CommandCatalog.Default.All.ToList();
 
@@ -80,16 +82,7 @@ public class HelpContentTests
 
     static string FirstWord(string info) => info.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
 
-    static string Sentences(CommandInfo c) => PlainText(((Paragraph)BlocksOfFile(CommandFile(c))[0]).Inlines);
-
-    /// <summary>The items of the list that follows the level-2 heading <paramref name="heading"/>, each as its first paragraph's inlines.</summary>
-    static IReadOnlyList<IReadOnlyList<Inline>> ListAfter(IReadOnlyList<Block> blocks, string heading)
-    {
-        var at = blocks.ToList().FindIndex(b => b is Heading h && PlainText(h.Inlines) == heading);
-        if (at < 0) return [];
-        var list = Assert.IsType<ListBlock>(blocks[at + 1]);
-        return list.Items.Select(item => ((Paragraph)item[0]).Inlines).ToList();
-    }
+    static string Sentences(CommandInfo c) => BlocksOfFile(CommandFile(c)).FirstOrDefault() is Paragraph p ? PlainText(p.Inlines) : "";
 
     static IReadOnlyList<Block> BlocksOfFile(string path) => Markdown.Parse(File.ReadAllText(path, System.Text.Encoding.UTF8));
 
@@ -136,41 +129,52 @@ public class HelpContentTests
         Assert.Equal(114, AllBoltCommands.Count);
     }
 
+    /// <summary>Fails once with every collected message, one per line, so a batch of pages is fixed from one run.</summary>
+    static void AssertNone(List<string> failures) =>
+        Assert.True(failures.Count == 0, Environment.NewLine + string.Join(Environment.NewLine, failures));
+
     [Fact]
-    public void PendingCategoriesAreRealAndShrinking()
+    public void PendingCategoriesAreRealAndSorted()
     {
         var real = CommandCatalog.Default.Categories.ToHashSet(StringComparer.Ordinal);
-        foreach (var category in PendingCategories)
-            Assert.True(real.Contains(category), $"PendingCategories names '{category}', which is no category");
-        Assert.Equal(PendingCategories.OrderBy(c => c, StringComparer.Ordinal), PendingCategories.ToList().OrderBy(c => c, StringComparer.Ordinal));
+        var failures = PendingCategoryList.Where(c => !real.Contains(c)).Select(c => $"PendingCategories names '{c}', which is no category").ToList();
+        AssertNone(failures);
+        Assert.Equal(PendingCategoryList.OrderBy(c => c, StringComparer.Ordinal).ToList(), PendingCategoryList.ToList());
+        Assert.Equal(PendingCategoryList.Length, PendingCategories.Count);
     }
 
     [Fact]
     public void EveryWrittenCommandHasAPage()
     {
+        var failures = new List<string>();
         var files = Directory.Exists(commandsFolder) ? Directory.GetFiles(commandsFolder, "*.md").Select(Path.GetFileName).ToHashSet(StringComparer.OrdinalIgnoreCase) : [];
-        foreach (var command in FinishedCommands)
-            Assert.True(files.Contains(command.Name + ".md"), $"docs/help/commands/{command.Name}.md is missing");
+        foreach (var command in FinishedCommands.Where(c => !files.Contains(c.Name + ".md")))
+            failures.Add($"docs/help/commands/{command.Name}.md is missing");
         // Nothing else lives there: a page for a name that is no command would never be shown.
-        foreach (var file in files)
-            Assert.Contains(AllCommands, c => string.Equals(c.Name + ".md", file, StringComparison.OrdinalIgnoreCase));
+        foreach (var file in files.Where(f => !AllCommands.Any(c => string.Equals(c.Name + ".md", f, StringComparison.OrdinalIgnoreCase))))
+            failures.Add($"docs/help/commands/{file} is a page for no command");
+        AssertNone(failures);
     }
 
     [Fact]
     public void CommandPagesHaveNoTitleOrSignature()
     {
+        var failures = new List<string>();
         foreach (var command in WrittenCommands)
         {
             var blocks = BlocksOfFile(CommandFile(command));
-            Assert.NotEmpty(blocks);
-            Assert.True(blocks[0] is Paragraph, $"{command.Name}: the page must open with a paragraph");
-            Assert.DoesNotContain(blocks, b => b is Heading { Level: 1 });
+            if (blocks.Count == 0 || blocks[0] is not Paragraph)
+                failures.Add($"{command.Name}: the page must open with a paragraph");
+            if (blocks.Any(b => b is Heading { Level: 1 }))
+                failures.Add($"{command.Name}: the page has a level-1 heading");
         }
+        AssertNone(failures);
     }
 
     [Fact]
     public void CommandPagesNameTheirParameters()
     {
+        var failures = new List<string>();
         foreach (var command in WrittenCommands)
         {
             var blocks = BlocksOfFile(CommandFile(command));
@@ -178,73 +182,96 @@ public class HelpContentTests
             var hasParameters = headings.Contains("Parameters");
             if (command.Implemented)
             {
-                Assert.True(command.Parameters.Count > 0 == hasParameters, $"{command.Name}: Parameters heading {(hasParameters ? "present" : "missing")}");
-                Assert.True(command.ReturnsValue == headings.Contains("Returns"), $"{command.Name}: Returns heading and ReturnsValue disagree");
+                if (command.Parameters.Count > 0 != hasParameters)
+                    failures.Add($"{command.Name}: Parameters heading {(hasParameters ? "present but the command has none" : "missing")}");
+                if (command.ReturnsValue != headings.Contains("Returns"))
+                    failures.Add($"{command.Name}: Returns heading {(command.ReturnsValue ? "missing" : "present but the command returns nothing")}");
             }
             else
             {
-                Assert.DoesNotContain("Returns", headings);
-                if (command.Parameters.Count == 0)
-                    Assert.False(hasParameters, $"{command.Name}: no parameters to list");
+                if (headings.Contains("Returns"))
+                    failures.Add($"{command.Name}: a not-implemented page has no Returns");
+                if (command.Parameters.Count == 0 && hasParameters)
+                    failures.Add($"{command.Name}: no parameters to list");
             }
-            Assert.Equal(headings.Count, headings.Distinct().Count());
+            if (headings.Count != headings.Distinct().Count())
+                failures.Add($"{command.Name}: a heading is repeated");
             if (!hasParameters)
                 continue;
 
             var at = blocks.ToList().FindIndex(b => b is Heading h && PlainText(h.Inlines) == "Parameters");
-            var list = Assert.IsType<ListBlock>(blocks[at + 1]);
-            Assert.False(list.Ordered);
+            if (at + 1 >= blocks.Count || blocks[at + 1] is not ListBlock { Ordered: false } list)
+            {
+                failures.Add($"{command.Name}: Parameters must be followed by a bulleted list");
+                continue;
+            }
             _ = SignatureText.Of(command, out var spans);
             var signature = SignatureText.Of(command);
-            Assert.Equal(command.Parameters.Count, list.Items.Count);
+            if (command.Parameters.Count != list.Items.Count)
+            {
+                failures.Add($"{command.Name}: {command.Parameters.Count} parameters but {list.Items.Count} items");
+                continue;
+            }
             for (var i = 0; i < spans.Count; i++)
             {
                 var name = signature.Substring(spans[i].Start, spans[i].Length);   // with its # or $ sign
-                var item = PlainText(((Paragraph)list.Items[i][0]).Inlines);
-                Assert.True(item.StartsWith(name + ":", StringComparison.Ordinal), $"{command.Name}: parameter {i + 1} should be '{name}', the item reads '{item}'");
+                var item = list.Items[i][0] is Paragraph para ? PlainText(para.Inlines) : "";
+                if (!item.StartsWith(name + ":", StringComparison.Ordinal))
+                    failures.Add($"{command.Name}: parameter {i + 1} should be '{name}', the item reads '{item}'");
             }
         }
+        AssertNone(failures);
     }
 
     [Fact]
     public void CommandPageSectionsAreInOrder()
     {
         string[] order = ["Parameters", "Returns", "Things to know", "See also", "Example"];
+        var failures = new List<string>();
         foreach (var command in WrittenCommands)
         {
             var headings = BlocksOfFile(CommandFile(command)).OfType<Heading>().Select(h => PlainText(h.Inlines)).ToList();
-            if (command.Implemented)
-            {
-                Assert.All(headings, h => Assert.Contains(h, order));
-                Assert.Contains("See also", headings);
-            }
-            else
-                Assert.All(headings, h => Assert.Contains(h, new[] { "Parameters", "See also" }));
-            Assert.Equal(headings.OrderBy(h => Array.IndexOf(order, h)).ToList(), headings);
+            var allowed = command.Implemented ? order : ["Parameters", "See also"];
+            foreach (var h in headings.Where(h => !allowed.Contains(h)))
+                failures.Add($"{command.Name}: the heading '{h}' is not allowed here");
+            if (command.Implemented && !headings.Contains("See also"))
+                failures.Add($"{command.Name}: See also is required");
+            var sorted = headings.OrderBy(h => Array.IndexOf(order, h)).ToList();
+            if (!sorted.SequenceEqual(headings))
+                failures.Add($"{command.Name}: the sections are in the order {string.Join(", ", headings)}; they belong in {string.Join(", ", sorted)}");
         }
+        AssertNone(failures);
     }
 
     [Fact]
     public void ImplementedCommandPagesHaveAnExample()
     {
+        var failures = new List<string>();
         foreach (var command in FinishedImplemented)
         {
             var blocks = BlocksOfFile(CommandFile(command));
             var at = blocks.ToList().FindIndex(b => b is Heading h && PlainText(h.Inlines) == "Example");
-            Assert.True(at >= 0, $"{command.Name}: no Example heading");
-            Assert.True(blocks.Skip(at).Any(b => b is CodeBlock cb && FirstWord(cb.Info) == "bb"), $"{command.Name}: no bb block after the Example heading");
+            if (at < 0)
+                failures.Add($"{command.Name}: no Example heading");
+            else if (!blocks.Skip(at).Any(b => b is CodeBlock cb && FirstWord(cb.Info) == "bb"))
+                failures.Add($"{command.Name}: no bb block after the Example heading");
         }
+        AssertNone(failures);
     }
 
     [Fact]
     public void NotImplementedPagesSaySo()
     {
+        var failures = new List<string>();
         foreach (var command in FinishedNotImplemented)
         {
             var text = string.Concat(InlineGroups(BlocksOfFile(CommandFile(command))).Select(PlainText));
-            Assert.Contains("Bolt does not have this command.", text);
-            Assert.Empty(BbBlocks(command));
+            if (!text.Contains("Bolt does not have this command.", StringComparison.Ordinal))
+                failures.Add($"{command.Name}: lacks the sentence 'Bolt does not have this command.'");
+            if (BbBlocks(command).Any())
+                failures.Add($"{command.Name}: a not-implemented page has no bb block");
         }
+        AssertNone(failures);
     }
 
     [Fact]
@@ -252,6 +279,7 @@ public class HelpContentTests
     {
         // As a file in samples/blitz/tutorials, so that "../media/x.png" resolves as it does for the Run button.
         var main = Path.Combine(samples, "tutorials", "help-block.bb");
+        var failures = new List<string>();
         foreach (var command in FinishedImplemented)
         {
             var n = 0;
@@ -260,9 +288,11 @@ public class HelpContentTests
                 n++;
                 var found = CompileCheck.Check(main, path => string.Equals(path, main, StringComparison.OrdinalIgnoreCase) ? block.Text : CompileCheck.ReadDisk(path),
                     CancellationToken.None);
-                Assert.True(found.Count == 0, $"commands/{command.Name}, block {n}: " + string.Join("; ", found.Select(d => $"{d.Severity} line {d.Line}: {d.Text}")));
+                foreach (var d in found)
+                    failures.Add($"commands/{command.Name}, block {n}: {d.Severity} line {d.Line}: {d.Text}");
             }
         }
+        AssertNone(failures);
     }
 
     static readonly string[] mediaExtensions = [".png", ".bmp", ".jpg", ".tga", ".wav", ".ogg", ".mp3", ".b3d", ".x", ".3ds", ".md2", ".ttf"];
@@ -271,6 +301,7 @@ public class HelpContentTests
     public void MediaPathsInCommandPagesExist()
     {
         var tutorials = Path.Combine(samples, "tutorials");
+        var failures = new List<string>();
         foreach (var command in FinishedImplemented)
             foreach (var block in BbBlocks(command))
                 foreach (var line in block.Text.Split('\n'))
@@ -280,51 +311,70 @@ public class HelpContentTests
                         if (path.StartsWith("../", StringComparison.Ordinal))
                         {
                             var full = Path.GetFullPath(Path.Combine(tutorials, path));
-                            Assert.True(full.StartsWith(Path.GetFullPath(samples), StringComparison.OrdinalIgnoreCase) && File.Exists(full),
-                                $"commands/{command.Name}: {path} is no file under samples/blitz");
+                            if (!(full.StartsWith(Path.GetFullPath(samples), StringComparison.OrdinalIgnoreCase) && File.Exists(full)))
+                                failures.Add($"commands/{command.Name}: {path} is no file under samples/blitz");
                         }
-                        else if (mediaExtensions.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase)))
-                        {
-                            var creates = System.Text.RegularExpressions.Regex.IsMatch(line, @"(?i)\b(Save|Write)\w*");
-                            Assert.True(creates, $"commands/{command.Name}: {path} is media outside ../media/ and ../sprites/ and the block does not create it");
-                        }
+                        else if (mediaExtensions.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase))
+                                 && !System.Text.RegularExpressions.Regex.IsMatch(line, @"(?i)\b(Save|Write)\w*"))
+                            failures.Add($"commands/{command.Name}: {path} is media outside ../media/ and ../sprites/ and the block does not create it");
                     }
+        AssertNone(failures);
     }
 
     [Fact]
     public void SeeAlsoNamesCommands()
     {
+        var failures = new List<string>();
         foreach (var command in FinishedCommands)
         {
-            var items = ListAfter(BlocksOfFile(CommandFile(command)), "See also");
-            if (!command.Implemented && items.Count == 0)
-                continue;
-            Assert.True(items.Count >= (command.Implemented ? 2 : 1) && items.Count <= 6, $"{command.Name}: See also has {items.Count} items");
-            foreach (var item in items)
+            var blocks = BlocksOfFile(CommandFile(command));
+            var at = blocks.ToList().FindIndex(b => b is Heading h && PlainText(h.Inlines) == "See also");
+            if (at < 0 || at + 1 >= blocks.Count || blocks[at + 1] is not ListBlock list)
             {
-                Assert.Single(item);
-                var run = Assert.IsType<CodeRun>(item[0]);
-                Assert.True(CommandCatalog.Default.TryGet(run.Text, out var target), $"{command.Name}: See also names '{run.Text}', which is no command");
-                Assert.False(string.Equals(target!.Name, command.Name, StringComparison.OrdinalIgnoreCase), $"{command.Name}: See also names itself");
+                if (command.Implemented)
+                    failures.Add($"{command.Name}: See also is missing or has no list");
+                continue;
+            }
+            if (list.Items.Count < (command.Implemented ? 2 : 1) || list.Items.Count > 6)
+                failures.Add($"{command.Name}: See also has {list.Items.Count} items");
+            foreach (var item in list.Items)
+            {
+                if (item[0] is not Paragraph { Inlines: [CodeRun run] })
+                    failures.Add($"{command.Name}: a See also item is not one code span");
+                else if (!CommandCatalog.Default.TryGet(run.Text, out var target))
+                    failures.Add($"{command.Name}: See also names '{run.Text}', which is no command");
+                else if (string.Equals(target!.Name, command.Name, StringComparison.OrdinalIgnoreCase))
+                    failures.Add($"{command.Name}: See also names itself");
             }
         }
+        AssertNone(failures);
     }
 
     [Fact]
     public void FirstSentencesAreWhole()
     {
+        var failures = new List<string>();
         foreach (var command in FinishedCommands)
         {
             var sentence = library.FirstSentence(command.Name);
-            Assert.NotNull(sentence);
-            Assert.EndsWith(".", sentence);
-            Assert.True(sentence!.Length >= 20, $"{command.Name}: first sentence is short: {sentence}");
+            if (sentence is null)
+            {
+                failures.Add($"{command.Name}: no first sentence");
+                continue;
+            }
+            if (!sentence.EndsWith('.'))
+                failures.Add($"{command.Name}: the first sentence does not end with a full stop: {sentence}");
+            if (sentence.Length < 20)
+                failures.Add($"{command.Name}: the first sentence is short: {sentence}");
             var firstWord = new string(sentence.TakeWhile(char.IsLetterOrDigit).ToArray());
-            Assert.False(string.Equals(firstWord, command.Name, StringComparison.OrdinalIgnoreCase), $"{command.Name}: first sentence starts with the name");
+            if (string.Equals(firstWord, command.Name, StringComparison.OrdinalIgnoreCase))
+                failures.Add($"{command.Name}: the first sentence starts with the command's name");
             var opening = Sentences(command);
             foreach (var abbreviation in new[] { "e.g.", "i.e.", "etc." })
-                Assert.DoesNotContain(abbreviation, opening);
+                if (opening.Contains(abbreviation, StringComparison.Ordinal))
+                    failures.Add($"{command.Name}: the first paragraph contains '{abbreviation}'");
         }
+        AssertNone(failures);
     }
 
     [Fact]

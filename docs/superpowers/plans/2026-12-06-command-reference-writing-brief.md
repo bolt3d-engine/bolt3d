@@ -1,6 +1,6 @@
 # Writing brief: the command reference
 
-Read this whole file before you write or review a page. It is all you are given of the design. The rules are checked
+Read this whole file before you write or review a page. The tests list every failing page at once, so run them and fix the whole list. It is all you are given of the design. The rules are checked
 by `tests/Bolt.Ide.Tests/Core/HelpContentTests.cs`; a page that passes the tests can still be bad, and the reviewer's
 checklist at the end is what catches that.
 
@@ -48,8 +48,7 @@ A complete small program, 5 to 30 lines, that shows this command doing its job.
 - It uses only what the program draws itself or the files in `samples/blitz/media` and `samples/blitz/sprites`,
   loaded as `"../media/stones.png"` and `"../sprites/ship.bmp"` (the Run button runs a block from a `help` folder
   beside copies of those two folders). Any other media file name fails the tests unless the program creates the file.
-  A program that writes a file writes it in the system temporary folder (`SystemProperty$("tempdir")` gives
-  its path) and deletes it afterwards.
+  Examples that write files are marked ```bb (no Run button) for now.
 - A window is at most 640 x 480. `Graphics3D` is allowed. A loop ends on Esc (`KeyHit(1)`).
 - Marked ` ```bb run ` (it gets a Run button) unless it plays sound, in which case ` ```bb `. No `Sound`, `Music` or
   `Channel` command in a `run` block.
