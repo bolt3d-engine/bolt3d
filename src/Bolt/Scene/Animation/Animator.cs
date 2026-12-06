@@ -79,17 +79,32 @@ internal sealed class Animator
 
     /// <summary>The animator a loader builds for the tree it read (loader_x.cpp: keys set on each entity, then
     /// <c>Animator(root, anim_len)</c>): the nodes of <paramref name="loaded"/> in order, one sequence of
-    /// <see cref="LoadedAnimation.Length"/> frames with their keys.</summary>
+    /// <see cref="LoadedAnimation.Length"/> frames with their keys, then each of
+    /// <see cref="LoadedAnimation.MoreSequences"/> in order as sequence 1, 2, ... A further sequence must list as many
+    /// nodes as the first (<see cref="ArgumentException"/> otherwise); its nodes are taken as the first's, slot by
+    /// slot.</summary>
     public Animator(LoadedAnimation loaded)
     {
+        foreach (var more in loaded.MoreSequences)
+            if (more.Nodes.Count != loaded.Nodes.Count)
+                throw new ArgumentException(
+                    $"A further sequence has {more.Nodes.Count} nodes where the first has {loaded.Nodes.Count}.", nameof(loaded));
         Loaded = loaded;
         _seqs = [loaded.Length];
         foreach (var n in loaded.Nodes)
         {
             _objs.Add(n.Node);
-            _anims.Add(new Anim { Keys = [new AnimationKeys(n.Positions, n.Scales, n.Rotations)] });
+            _anims.Add(new Anim { Keys = [KeysOf(n)] });
+        }
+        foreach (var more in loaded.MoreSequences)
+        {
+            _seqs.Add(more.Length);
+            for (var k = 0; k < _anims.Count; ++k)
+                _anims[k].Keys.Add(KeysOf(more.Nodes[k]));
         }
         Reset();
+
+        static AnimationKeys KeysOf(LoadedNodeKeys n) => new(n.Positions, n.Scales, n.Rotations);
     }
 
     /// <summary>The loader's data this animator was built from (null otherwise, copies included).</summary>
