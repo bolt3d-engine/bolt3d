@@ -47,6 +47,21 @@ Anyone distributing a program built on Bolt with sound ships `soft_oal.dll` (or 
 separate, replaceable file, with the LGPL text and where its source is to be had (OpenAL Soft 1.23.1,
 `github.com/kcat/openal-soft`). This is a note on the reasoning, not legal advice.
 
+## Ported source code
+
+One part of Bolt is a port of someone else's source, not a package.
+
+| Source | Licence | Copyright | Ported into |
+|---|---|---|---|
+| pl_mpeg, `github.com/phoboslab/pl_mpeg` | MIT | Dominic Szablewski | `src/Bolt.Video` |
+
+What was ported: the bit buffer, the demuxer, the MPEG-1 video decoder and the colour conversion. What was not: the
+MP2 audio decoder (NLayer decodes the sound) and seeking. The port is bounds-checked C# with no `unsafe` code. The
+notice and the MIT permission text are at the head of each ported file. The owner approved the port on 2026-12-06.
+
+The clips used by the tests and the sample are generated with FFmpeg's test sources (`tools/MovieClips/make-clips.sh`)
+and contain no third-party content.
+
 ## The IDE (`tools/Bolt.Ide`)
 
 The packages of the `net10.0` target in `tools/Bolt.Ide/obj/project.assets.json` that the engine's table above does not

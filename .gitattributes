@@ -6,3 +6,7 @@
 *.mp3 binary
 *.ogg binary
 *.wav binary
+*.mpg binary
+*.m1v binary
+*.mp2 binary
+*.yuv binary

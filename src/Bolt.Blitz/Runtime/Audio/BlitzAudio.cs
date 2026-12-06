@@ -227,6 +227,15 @@ internal sealed class BlitzAudio : IDisposable
         return handle;
     }
 
+    /// <summary>A movie's sound (OpenMovie): the MPEG audio of the stream, which is then owned, as a music channel that
+    /// does not loop; null when it does not play. The channel is not a handle and not one of this run's channels: the
+    /// movie stops it. As every sound command, the first use makes <see cref="BlitzRunOptions.Mute"/> apply.</summary>
+    internal Channel? PlayMovieSound(Stream stream)
+    {
+        Begin();
+        return Music.PlayMpegAudio(stream);
+    }
+
     // ----- 3D -----
 
     /// <summary>Whether the listener CreateListener made is alive (bbEmitSound's "No Listener created" check). Freeing
