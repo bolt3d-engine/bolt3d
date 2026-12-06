@@ -49,6 +49,40 @@ internal static class GltfPrecheck
         return problem is null;
     }
 
+    /// <summary>The names (URIs as the file writes them) that the file's images give and none of its buffers: the
+    /// files a read that wants no image need not open (<see cref="LoadHints.AnimationOnly"/>). Empty when the JSON
+    /// cannot be found or read, which <see cref="Check"/> refuses first.</summary>
+    public static HashSet<string> ImageOnlyUris(byte[] file)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        if (FindJson(file, out var json) is not null)
+            return names;
+        try
+        {
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowDuplicateProperties = false });
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return names;
+            foreach (var uri in UrisOf(root, Images)) names.Add(uri);
+            foreach (var uri in UrisOf(root, Buffers)) names.Remove(uri);
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
+        {
+            names.Clear();
+        }
+        return names;
+    }
+
+    /// <summary>The <c>uri</c> of every entry of the list <paramref name="list"/> that has one.</summary>
+    static IEnumerable<string> UrisOf(JsonElement root, string list)
+    {
+        if (!root.TryGetProperty(list, out var items) || items.ValueKind != JsonValueKind.Array)
+            yield break;
+        foreach (var item in items.EnumerateArray())
+            if (item.ValueKind == JsonValueKind.Object && item.TryGetProperty(ResourceUri, out var uri) && uri.ValueKind == JsonValueKind.String)
+                yield return uri.GetString()!;
+    }
+
     /// <summary>The JSON of the file in <paramref name="json"/>, or why it cannot be found.</summary>
     static string? FindJson(byte[] file, out ReadOnlyMemory<byte> json)
     {

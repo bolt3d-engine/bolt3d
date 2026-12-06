@@ -80,15 +80,20 @@ internal sealed class Animator
     /// <summary>The animator a loader builds for the tree it read (loader_x.cpp: keys set on each entity, then
     /// <c>Animator(root, anim_len)</c>): the nodes of <paramref name="loaded"/> in order, one sequence of
     /// <see cref="LoadedAnimation.Length"/> frames with their keys, then each of
-    /// <see cref="LoadedAnimation.MoreSequences"/> in order as sequence 1, 2, ... A further sequence must list as many
-    /// nodes as the first (<see cref="ArgumentException"/> otherwise); its nodes are taken as the first's, slot by
-    /// slot.</summary>
+    /// <see cref="LoadedAnimation.MoreSequences"/> in order as sequence 1, 2, ... A further sequence must list the same
+    /// entities as the first, in the same order (<see cref="ArgumentException"/> otherwise).</summary>
     public Animator(LoadedAnimation loaded)
     {
         foreach (var more in loaded.MoreSequences)
+        {
             if (more.Nodes.Count != loaded.Nodes.Count)
                 throw new ArgumentException(
                     $"A further sequence has {more.Nodes.Count} nodes where the first has {loaded.Nodes.Count}.", nameof(loaded));
+            for (var k = 0; k < more.Nodes.Count; ++k)
+                if (!ReferenceEquals(more.Nodes[k].Node, loaded.Nodes[k].Node))
+                    throw new ArgumentException($"Node {k} of a further sequence is another entity than node {k} of the first.",
+                        nameof(loaded));
+        }
         Loaded = loaded;
         _seqs = [loaded.Length];
         foreach (var n in loaded.Nodes)

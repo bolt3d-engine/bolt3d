@@ -78,6 +78,31 @@ public sealed class LoadedSequencesTests : IDisposable
     }
 
     [Fact]
+    public void Animator_SequenceWithOtherNodes_Throws()
+    {
+        var e1 = _world.CreatePivot();
+        var e2 = _world.CreatePivot();
+        var e3 = _world.CreatePivot();
+        // as many nodes as the first, but the second slot names another entity
+        var more = new LoadedSequence(20, [new LoadedNodeKeys(e1), new LoadedNodeKeys(e3)]);
+        var animation = new LoadedAnimation(10, [new LoadedNodeKeys(e1), new LoadedNodeKeys(e2)], [more]);
+        Assert.Throws<ArgumentException>(() => new Animator(animation));
+    }
+
+    [Fact]
+    public void SetAnimTime_SequenceOne_MovesItsEntity()
+    {
+        var (e1, e2, animation) = TwoSequences();
+        var animator = new Animator(animation);
+        e1.SetPosition(7, 0, 0);
+        animator.SetAnimTime(5, 1);
+        // sequence 1 turns e2 only; e1 has no keys there and stays where it was put
+        Assert.Equal(BQuat.FromYaw(1).W, e2.LocalRotation.W, 5);
+        Assert.Equal(BQuat.FromYaw(1).V.Y, e2.LocalRotation.V.Y, 5);
+        Assert.Equal(7f, e1.LocalPosition.X, 5);
+    }
+
+    [Fact]
     public void LoadedAnimation_WithoutMore_HasNoMoreSequences()
     {
         var e1 = _world.CreatePivot();

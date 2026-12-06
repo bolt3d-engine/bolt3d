@@ -26,6 +26,16 @@ internal static class GltfNames
     public const string BufferView = "bufferView";
     public const string ExtensionsRequired = "extensionsRequired";
 
+    public const string Buffers = "buffers";
+    public const string Images = "images";
+    /// <summary>The name of the file a buffer or image is read from.</summary>
+    public const string ResourceUri = "uri";
+
+    /// <summary>An animation sampler's key times and values (accessor numbers), as the glTF library's reflection of the
+    /// sampler names them (the sampler type itself is not public).</summary>
+    public const string SamplerInput = "input";
+    public const string SamplerOutput = "output";
+
     // vertex attributes of a mesh primitive
     public const string Position = "POSITION";
     public const string Normal = "NORMAL";

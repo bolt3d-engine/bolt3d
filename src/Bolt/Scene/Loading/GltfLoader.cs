@@ -91,8 +91,9 @@ namespace Bolt.Scene.Loading;
 /// <see cref="GltfLimits.MaxQuotedCharacters"/>. <see cref="OutOfMemoryException"/> is let through, as for the
 /// other formats, and so is any exception from the loader's and the engine's own code: that is a bug, which
 /// <see cref="ModelLoader"/> reports as one (<see cref="ModelLoader.UnexpectedFailure"/>), not a broken file.</para>
-/// <para><b>Hints.</b> <see cref="LoadHints.AnimationOnly"/> reads the nodes, their names and transforms and no
-/// geometry (a node with a mesh is a model without surfaces). The loader matrix is not used, as for <c>.b3d</c>:
+/// <para><b>Hints.</b> <see cref="LoadHints.AnimationOnly"/> reads the nodes, their names and transforms and the
+/// animations, no geometry (a node with a mesh is a model without surfaces), and opens no file that only images
+/// name. <see cref="LoadHints.Collapse"/> reads no animation. The loader matrix is not used, as for <c>.b3d</c>:
 /// glTF fixes its axes.</para>
 /// <para><b>For the materials, skins and animations</b> (GltfMaterials, GltfSkins, GltfAnimations) a read is a
 /// <see cref="Reading"/>: the library's model, the entity of every node loaded, and three places where they come
@@ -334,6 +335,7 @@ internal sealed class GltfLoader : IModelFormat
         // the empty array the library was given for each name not served, to its reason: a buffer keeps that very array
         readonly Dictionary<byte[], string> _noBytes = new(ReferenceEqualityComparer.Instance);
         readonly Dictionary<int, MeshPlan> _plans = [];
+        HashSet<string>? _imagesNotRead;   // with AnimationOnly: names only images give, not opened (Serve)
         bool _skippedModes;
         GltfMaterials? _materials;   // made with the first brush
         GltfSkins? _skins;   // made with the first mesh node
@@ -379,13 +381,20 @@ internal sealed class GltfLoader : IModelFormat
             (_skins ??= new GltfSkins(this)).MeshNodeEnded(model, node, mirrored, placed, vertices);
 
         /// <summary>Called when the whole tree stands under <paramref name="root"/>, every node's entity in
-        /// <see cref="EntityOfNode"/>: the skinned mesh nodes get their bones (<see cref="GltfSkins"/>; the
-        /// animations use it too).</summary>
-        internal void TreeBuilt(Model root) => _skins?.TreeBuilt();
+        /// <see cref="EntityOfNode"/>: the skinned mesh nodes get their bones (<see cref="GltfSkins"/>), then, unless
+        /// the tree is to be collapsed, the root gets the file's animations as its sequences
+        /// (<see cref="GltfAnimations"/>).</summary>
+        internal void TreeBuilt(Model root)
+        {
+            _skins?.TreeBuilt();
+            if (!_collapse)
+                LoadedAnimation.Attach(root, new GltfAnimations(this).Read(root));
+        }
 
         /// <summary>Says <paramref name="sentence"/> (<see cref="ModelReadContext.Report"/>) unless
         /// <see cref="GltfLimits.MaxSentences"/> have been said for this file; past that it is only counted, and one
-        /// last sentence says how many were not written. Every sentence of the read goes through here.</summary>
+        /// last sentence says how many were not written. Every sentence of the read goes through here, except the
+        /// one saying why the file is refused, which is always written.</summary>
         internal void Report(string sentence)
         {
             if (_sentences < GltfLimits.MaxSentences)
@@ -423,7 +432,8 @@ internal sealed class GltfLoader : IModelFormat
             }
             catch (Refused e)
             {
-                Report(e.Message);
+                // past the cap of other sentences too: why the file gave nothing must never be lost
+                Context.Report(e.Message);
                 return null;
             }
             finally
@@ -460,6 +470,8 @@ internal sealed class GltfLoader : IModelFormat
         /// order) and the totals of what their meshes build.</summary>
         List<NodeRead> ReadScene()
         {
+            if (_animationOnly)
+                _imagesNotRead = GltfPrecheck.ImageOnlyUris(Context.Data);
             Root = FromLibrary(() => Open(Context.Data));
             var buffers = FromLibrary(() => Root.LogicalBuffers.Select(b => b.Content).ToArray());
             for (var b = 0; b < buffers.Length; b++)
@@ -519,9 +531,13 @@ internal sealed class GltfLoader : IModelFormat
         // ------------------------------------------------------------ files beside the model
 
         /// <summary>The library's file reader: the bytes of <paramref name="name"/>, or none with the reason noted
-        /// (<see cref="NotServed"/>). Never throws, so that a missing image does not end the read.</summary>
+        /// (<see cref="NotServed"/>). Never throws, so that a missing image does not end the read. A read for the
+        /// animations alone (<see cref="LoadHints.AnimationOnly"/>) gives an image no bytes without opening its file,
+        /// and notes nothing: only buffers hold what it reads.</summary>
         ArraySegment<byte> Serve(string? name)
         {
+            if (name is not null && _imagesNotRead is { } images && images.Contains(name))
+                return new ArraySegment<byte>(NoBytes());
             if (ReadBeside(name, out var reason) is { } bytes)
                 return new ArraySegment<byte>(bytes);
             NotServed[name ?? ""] = reason;
