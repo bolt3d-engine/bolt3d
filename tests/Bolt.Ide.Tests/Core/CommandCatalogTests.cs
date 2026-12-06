@@ -39,7 +39,7 @@ public class CommandCatalogTests
     [Fact]
     public void Catalog_MarksUnimplemented()
     {
-        var command = Get("LoadBSP");
+        var command = Get("OpenMovie");
         Assert.False(command.Implemented);
         Assert.Equal("Not implemented", command.Category);
         Assert.True(command.ReturnsValue);

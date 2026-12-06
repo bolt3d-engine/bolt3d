@@ -126,13 +126,13 @@ public class ExpressionTests
     [Fact]
     public void A_command_Blitz3D_has_but_Bolt_lacks_fails_when_called_and_is_listed_as_missing()
     {
-        var program = BlitzRun.Load("Print 1\nLoadBSP(\"a.bsp\")", new TestHost());   // out of scope in milestone 3
-        Assert.Contains("loadbsp", program.CommandsMissing);
-        Assert.Contains("loadbsp", program.CommandsUsed);
+        var program = BlitzRun.Load("Print 1\nOpenMovie(\"a.avi\")", new TestHost());   // movies are not implemented
+        Assert.Contains("openmovie", program.CommandsMissing);
+        Assert.Contains("openmovie", program.CommandsUsed);
         Assert.Contains("print", program.CommandsUsed);
         Assert.DoesNotContain("print", program.CommandsMissing);
-        var e = BlitzRun.Fails("LoadBSP(\"a.bsp\")");
-        Assert.Equal("m.bb(1): Command 'LoadBSP' is not implemented yet", e.Message);
+        var e = BlitzRun.Fails("OpenMovie(\"a.avi\")");
+        Assert.Equal("m.bb(1): Command 'OpenMovie' is not implemented yet", e.Message);
     }
 
     [Fact]

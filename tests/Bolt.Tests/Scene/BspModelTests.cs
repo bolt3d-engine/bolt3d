@@ -8,7 +8,7 @@ using Bolt.Tests.Scene.Loading;
 namespace Bolt.Tests.Scene;
 
 /// <summary>
-/// Quake 3 levels as entities (<see cref="World.LoadBsp(string, float, Entity?, string?)"/>, <see cref="BspModel"/>;
+/// Quake 3 levels as entities (<see cref="World.LoadBsp(string, float, Entity?, string?, bool)"/>, <see cref="BspModel"/>;
 /// blitz3d/q3bspmodel.cpp, q3bsprep.cpp): loading and its refusals, the texture search, the render state each surface
 /// draws with (lightmaps or vertex glow, the level's own ambient light, the entity brush ignored), culling, copies and
 /// the lifetime of the GPU objects on the recording fake device.
@@ -368,6 +368,22 @@ public sealed class BspModelTests : IDisposable
         Assert.Equal(Path.Combine(Maps, "wall.png"), Found());
     }
 
+    /// <summary>The Blitz layer's compatibility mode: a level's textures stretched to power-of-two sides, as every
+    /// texture Blitz3D loads; without it the picture's own size is kept.</summary>
+    [Fact]
+    public void Textures_take_power_of_two_sides_when_asked()
+    {
+        var level = WriteLevel();
+        Pictures.Png(Path.Combine(Maps, "wall.png"), WallColour, side: 3);
+        foreach (var (powerOfTwo, side) in new[] { (false, 3), (true, 4) })
+        {
+            var (w, _) = Scene();
+            using var _w = w;
+            Assert.NotNull(w.LoadBsp(level, powerOfTwo: powerOfTwo));
+            Assert.Equal(side, WithPicture(Items(w), "wall.png").Textures[1]!.Width);
+        }
+    }
+
     // ------------------------------------------------------------------ culling
 
     [Fact]
@@ -581,12 +597,11 @@ public sealed class BspModelTests : IDisposable
     }
 }
 
-/// <summary>Small picture files for tests: one colour, 2x2.</summary>
+/// <summary>Small picture files for tests: one colour, 2x2 unless told otherwise.</summary>
 internal static class Pictures
 {
-    public static void Png(string path, Color colour)
+    public static void Png(string path, Color colour, int side = 2)
     {
-        const int side = 2;
         var raw = new byte[(side * 3 + 1) * side];
         for (var y = 0; y < side; y++)
             for (var x = 0; x < side; x++)

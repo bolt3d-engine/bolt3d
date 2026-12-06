@@ -1,0 +1,17 @@
+# pixels: printed by Blitz3D 1.98 (World3DBspTests, BOLT_RECORD_ORACLE=1)
+ambient-none 0,0,0
+ambient-64 64,64,64
+ambient-fractions 127,0,255
+scene-lights 0,0,0
+colour-lightmap 0,0,0
+colour-vertex 10,100,200
+colour-vertex-ambient 30,120,220
+colour-lightmap-again 20,20,20
+plain 128,128,128
+entity-colour 128,128,128
+entity-fx1 128,128,128
+entity-alpha-half 128,128,128
+entity-alpha-0 40,50,60
+copy 128,128,128
+copy-unlit 255,64,64
+copy-unlit-ambient 255,128,64

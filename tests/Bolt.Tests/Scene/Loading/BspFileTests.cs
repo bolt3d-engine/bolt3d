@@ -388,9 +388,14 @@ public sealed class BspFileTests
 
         Assert.All(BspFile.GammaTable(1), v => Assert.Equal(255, v));
 
+        // gamma 0, 0.5 and 1 at 0, 1, 64, 128, 200 and 255: as real Blitz3D 1.98 drew them (Bolt.Blitz.SmokeTests
+        // World3DBspTests, World3DBsp/gamma.txt)
         var half = BspFile.GammaTable(0.5f);
-        Assert.Equal(127, half[64]);
         Assert.Equal(0, half[0]);
+        Assert.Equal(15, half[1]);
+        Assert.Equal(127, half[64]);
+        Assert.Equal(180, half[128]);
+        Assert.Equal(225, half[200]);
         Assert.Equal(255, half[255]);
 
         var two = BspFile.GammaTable(2);

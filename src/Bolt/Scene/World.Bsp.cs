@@ -18,26 +18,30 @@ public sealed partial class World
     /// part is not beside the level (Blitz3D's current folder); null: the level's folder. Each name is tried with
     /// <c>.tga</c>, <c>.jpg</c>, <c>.png</c> and <c>.dds</c> in turn, the first that loads kept; a surface whose
     /// texture is found nowhere is drawn without it.</param>
+    /// <param name="powerOfTwo">The level's textures are stretched to power-of-two sides, as
+    /// <see cref="TextureLoader.Load"/> does (Blitz3D always does; the Blitz layer's compatibility mode).</param>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="parent"/> has been freed.</exception>
     /// <exception cref="ArgumentException"><paramref name="parent"/> belongs to another world.</exception>
-    public BspModel? LoadBsp(string path, float gammaAdjust = 0, Entity? parent = null, string? currentDirectory = null) =>
-        LoadBsp(path, gammaAdjust, parent, currentDirectory, out _);
+    public BspModel? LoadBsp(string path, float gammaAdjust = 0, Entity? parent = null, string? currentDirectory = null,
+        bool powerOfTwo = false) =>
+        LoadBsp(path, gammaAdjust, parent, currentDirectory, out _, powerOfTwo);
 
     /// <summary>
-    /// <see cref="LoadBsp(string, float, Entity?, string?)"/>, also telling why a file was refused:
+    /// <see cref="LoadBsp(string, float, Entity?, string?, bool)"/>, also telling why a file was refused:
     /// <paramref name="problem"/> is null when the level loaded or the file is not a level at all (missing, unreadable,
     /// not a Quake 3 level), and names what is wrong when the file is a malformed level.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="parent"/> has been freed.</exception>
     /// <exception cref="ArgumentException"><paramref name="parent"/> belongs to another world.</exception>
-    public BspModel? LoadBsp(string path, float gammaAdjust, Entity? parent, string? currentDirectory, out string? problem)
+    public BspModel? LoadBsp(string path, float gammaAdjust, Entity? parent, string? currentDirectory, out string? problem,
+        bool powerOfTwo = false)
     {
         ArgumentNullException.ThrowIfNull(path);
         CheckNewParent(parent);
         if (BspFile.Load(path, gammaAdjust, out problem) is not { } data) return null;
-        var level = BspLevel.Create(this, data, path, currentDirectory);
+        var level = BspLevel.Create(this, data, path, currentDirectory, powerOfTwo);
         BspModel model;
         try
         {

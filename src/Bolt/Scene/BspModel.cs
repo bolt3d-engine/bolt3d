@@ -8,8 +8,8 @@ namespace Bolt.Scene;
 
 /// <summary>
 /// A Quake 3 <c>.bsp</c> level (blitz3d/q3bspmodel.cpp, q3bsprep.cpp), made by
-/// <see cref="World.LoadBsp(string, float, Entity?, string?)"/>: a model with no surfaces of its own that draws the
-/// level's faces, one draw per (texture, lightmap) pair, lit by its lightmaps or by its vertex colours and its own
+/// <see cref="World.LoadBsp(string, float, Entity?, string?, bool)"/>: a model with no surfaces of its own that draws
+/// the level's faces, one draw per (texture, lightmap) pair, lit by its lightmaps or by its vertex colours and its own
 /// ambient light rather than by the scene's lights.
 /// </summary>
 /// <remarks>
@@ -236,13 +236,15 @@ internal sealed class BspLevel
 
     /// <summary>The level of <paramref name="data"/>, read from <paramref name="path"/>: its textures looked for as
     /// <see cref="ModelReadContext.LoadTexture"/> does (beside the level by the name's last part, then as written from
-    /// <paramref name="currentDirectory"/>, null: the level's folder), each extension in turn until one decodes, and its
-    /// lightmaps made into textures. Nothing is kept if making them fails.</summary>
-    public static BspLevel Create(World world, BspData data, string path, string? currentDirectory)
+    /// <paramref name="currentDirectory"/>, null: the level's folder), each extension in turn until one decodes, with
+    /// power-of-two sides when <paramref name="powerOfTwo"/>, and its lightmaps made into textures. Nothing is kept if
+    /// making them fails.</summary>
+    public static BspLevel Create(World world, BspData data, string path, string? currentDirectory, bool powerOfTwo = false)
     {
         var textures = new WorldTexture?[data.Textures.Length];
         var lightmaps = new List<WorldTexture>(data.Lightmaps.Length);
-        var context = new ModelReadContext(world, path, [], BTransform.Identity, LoadHints.None, currentDirectory);
+        var context = new ModelReadContext(world, path, [], BTransform.Identity, LoadHints.None, currentDirectory,
+            powerOfTwo);
         try
         {
             for (var k = 0; k < textures.Length; k++)
