@@ -50,6 +50,15 @@ public sealed class BspFileTests
     }
 
     [Fact]
+    public void Header_cut_short_is_malformed()
+    {
+        var cut = BspWriter.Room().Build()[..100];
+
+        Assert.Null(BspFile.Parse(cut, 0, out var problem));
+        Assert.Equal("the header is cut short", problem);
+    }
+
+    [Fact]
     public void Room_gives_two_surfaces_in_first_met_order()
     {
         var data = Parse(BspWriter.Room());
@@ -388,7 +397,11 @@ public sealed class BspFileTests
         Assert.Equal(255, two[0]); // 0 to the power -1 is infinity, clamped
         Assert.Equal(255, two[255]);
 
-        Assert.Equal(256, BspFile.GammaTable(float.NaN).Length); // bytes, so every entry is within 0..255
+        // an exponent of NaN: 1 to any power is 1, so entry 255 stays 255; every other power is NaN, which is 0
+        var nan = BspFile.GammaTable(float.NaN);
+        Assert.Equal(256, nan.Length);
+        Assert.All(nan[..255], v => Assert.Equal(0, v));
+        Assert.Equal(255, nan[255]);
     }
 
     [Fact]

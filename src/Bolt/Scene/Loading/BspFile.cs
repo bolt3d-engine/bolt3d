@@ -33,8 +33,9 @@ namespace Bolt.Scene.Loading;
 /// winding as in the file.</para>
 /// <para><b>Refused.</b> Where Blitz3D would read outside its buffers (a lump outside the file, an index out of range,
 /// a patch whose size is not odd and at least 3 or whose control points run past the vertex lump, a tree that reaches
-/// a node twice, no nodes at all) the result is null with a problem text; a file that is not a level (unreadable,
-/// short, wrong magic or version) is null with no problem, as Blitz3D returns 0 silently.</para>
+/// a node twice, no nodes at all), and where a kept face uses a vertex whose position or normal is not a finite number,
+/// the result is null with a problem text; a file that is not a level (unreadable, short, wrong magic or version) is
+/// null with no problem, as Blitz3D returns 0 silently.</para>
 /// </remarks>
 internal static class BspFile
 {
@@ -149,6 +150,13 @@ internal static class BspFile
     /// <summary>A vertex's position and normal from Quake to Bolt coordinates.</summary>
     static BspVertex ToBolt(in BspVertex quake) =>
         quake with { Position = ToBolt(quake.Position), Normal = ToBolt(quake.Normal) };
+
+    /// <summary>Whether a vertex's position and normal are finite, so they can enter the boxes.</summary>
+    static bool IsFinite(in BspVertex v) =>
+        float.IsFinite(v.Position.X) && float.IsFinite(v.Position.Y) && float.IsFinite(v.Position.Z)
+        && float.IsFinite(v.Normal.X) && float.IsFinite(v.Normal.Y) && float.IsFinite(v.Normal.Z);
+
+    static string NotFinite(long vertex) => $"vertex {vertex} is not a finite number";
 
     /// <summary>What is known of a face once a leaf has named it.</summary>
     [Flags]
@@ -358,6 +366,8 @@ internal static class BspFile
                 var v = (long)firstVertex + Int(meshVertices, (firstMesh + k) * IndexSize);
                 if (v < 0 || v >= VertexCount)
                     return $"face {face} uses vertices outside the vertex lump";
+                if (!IsFinite(ReadQuakeVertex((int)v)))
+                    return NotFinite(v);
             }
 
             for (var k = 0; k < meshCount; k++)
@@ -371,6 +381,10 @@ internal static class BspFile
         {
             if (PatchControl(record, out var width, out var height) is not { } control)
                 return $"face {face} has a patch size that is not valid";
+            var firstVertex = Int(record, 12);
+            for (var k = 0; k < control.Length; k++)
+                if (!IsFinite(control[k]))
+                    return NotFinite(firstVertex + k);
             var grid = BspPatch.Refine(control, width, height, PatchCollisionLevel, out width, out height);
             var first = Result.CollisionVertices.Count;
             foreach (var v in grid)
