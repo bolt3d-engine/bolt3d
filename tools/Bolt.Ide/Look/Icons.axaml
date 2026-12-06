@@ -16,4 +16,14 @@
   <StreamGeometry x:Key="Icon.SoundOn">M2 6v4h3l4 3V3L5 6z M11 5.5a3.5 3.5 0 0 1 0 5 M12.8 3.6a6 6 0 0 1 0 8.8</StreamGeometry>
   <!-- A speaker with a cross. -->
   <StreamGeometry x:Key="Icon.SoundOff">M2 6v4h3l4 3V3L5 6z M11.5 6l3 4 M14.5 6l-3 4</StreamGeometry>
+
+  <!-- The Bolt3D icon on a 200×200 grid, as in Assets/bolt3d.svg: a rounded navy square, the letter B in amber, and a
+       lightning bolt in navy as its opening. Its own colours, the same in both themes. -->
+  <DrawingImage x:Key="Icon.Bolt3D">
+    <DrawingGroup>
+      <GeometryDrawing Brush="#0F1E5A" Geometry="M44,0 H156 A44,44 0 0 1 200,44 V156 A44,44 0 0 1 156,200 H44 A44,44 0 0 1 0,156 V44 A44,44 0 0 1 44,0 Z" />
+      <GeometryDrawing Brush="#FFC83D" Geometry="M52 36h56c26 0 42 13 42 33 0 13-7 23-18 28 15 4 25 16 25 32 0 22-18 35-46 35H52z" />
+      <GeometryDrawing Brush="#0F1E5A" Geometry="M108,52 L76,104 L96,104 L88,150 L124,92 L102,92 Z" />
+    </DrawingGroup>
+  </DrawingImage>
 </ResourceDictionary>

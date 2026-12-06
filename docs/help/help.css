@@ -1,5 +1,5 @@
 /*
-  help.css - the look of the Bolt IDE window and of its help pages, in a small subset of CSS.
+  help.css - the look of the Bolt3D window and of its help pages, in a small subset of CSS.
 
   Anything outside the subset is skipped, and the IDE shows a warning in its status line. The built-in copy of this
   file (embedded in Bolt.Ide.Core) fills whatever this file leaves out, so a missing or wrong file never stops the IDE.

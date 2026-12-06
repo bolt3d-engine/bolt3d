@@ -20,13 +20,15 @@ public static class AboutPage
     {
         var blocks = new List<Block>
         {
-            Paragraph("Bolt IDE: an editor for Blitz3D programs that run on Bolt, with its help, examples and tutorials built in."),
+            Paragraph("Bolt3D: an editor for Blitz3D programs that run on Bolt, with its help, examples and tutorials built in."),
+            Paragraph("Bolt3D and Bolt are the same project: Bolt3D is the name of the application, Bolt the short name the "
+                + "command and the code use."),
         };
         if (LicenceLine(applicationFolder) is { } licence)
             blocks.Add(Paragraph("Licence: " + licence));
         blocks.Add(Paragraph("Bolt is built on the following software. Each keeps its own licence."));
         blocks.Add(new ListBlock(false, ThirdParty.Select(t => (IReadOnlyList<Block>)[Paragraph(t)]).ToList()));
-        return new HelpPage("about", "About Bolt", null, blocks);
+        return new HelpPage("about", "About Bolt3D", null, blocks);
     }
 
     static Paragraph Paragraph(string text) => new([new TextRun(text, false, false)]);

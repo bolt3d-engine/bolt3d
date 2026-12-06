@@ -113,12 +113,15 @@ go down and up, Shift is faster) and back to the tour; Esc ends. Add `--mute` fo
 and CC-BY, credited in
 [`samples/blitz/island/CREDITS.md`](samples/blitz/island/CREDITS.md).
 
-### The IDE
+### The IDE: Bolt3D
 
-`tools/Bolt.Ide` is a window for writing and running Blitz programs: an editor with completion and parameter hints,
-errors underlined as you type, help for the word at the caret (F1) in a pane of the same window, built-in tutorials,
-examples and demos that open with a click, and Run (F5) with the program's output beside the code. It never opens a
-web browser.
+Bolt3D and Bolt are the same project: Bolt3D is the name of the application, Bolt the short name the command and the
+code use.
+
+Bolt3D (`tools/Bolt.Ide`) is a window for writing and running Blitz programs: an editor with completion and parameter
+hints, errors underlined as you type, help for the word at the caret (F1) in a pane of the same window, built-in
+tutorials, examples and demos that open with a click, and Run (F5) with the program's output beside the code. It never
+opens a web browser.
 
 ```
 dotnet run --project tools/Bolt.Ide

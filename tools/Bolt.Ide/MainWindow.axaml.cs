@@ -331,7 +331,7 @@ public partial class MainWindow : Avalonia.Controls.Window
             }
         }
         UpdateRunState();
-        Title = active is null ? "Bolt IDE" : $"{active.Header} - Bolt IDE";
+        Title = active is null ? "Bolt3D" : $"{active.Header} - Bolt3D";
         if (active is not null)
             ShowCaret(active);
         else

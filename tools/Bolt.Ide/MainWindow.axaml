@@ -1,12 +1,13 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Bolt.Ide.MainWindow"
-        Title="Bolt IDE"
+        Title="Bolt3D"
         Width="1280" Height="800" MinWidth="480" MinHeight="320">
   <DockPanel>
     <Border x:Name="MenuBar" Classes="menuBar" DockPanel.Dock="Top">
       <DockPanel>
-        <TextBlock Classes="brand" Text="Bolt" DockPanel.Dock="Left" />
+        <Image Classes="brandIcon" DockPanel.Dock="Left" />
+        <TextBlock Classes="brand" Text="Bolt3D" DockPanel.Dock="Left" />
         <Menu x:Name="MainMenu">
           <MenuItem Header="_File">
             <MenuItem Header="_New" InputGesture="Ctrl+N" Click="OnNew" />
@@ -57,7 +58,7 @@
             <MenuItem x:Name="ContentsMenuItem" Header="_Contents" Click="OnHelpContents" />
             <MenuItem x:Name="HelpMenuItem" Header="Help on _Word" InputGesture="F1" Click="OnHelpOnWord" />
             <Separator />
-            <MenuItem x:Name="AboutMenuItem" Header="_About Bolt" Click="OnAbout" />
+            <MenuItem x:Name="AboutMenuItem" Header="_About Bolt3D" Click="OnAbout" />
           </MenuItem>
         </Menu>
       </DockPanel>

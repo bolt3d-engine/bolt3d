@@ -1,8 +1,11 @@
-# The Bolt IDE
+# Bolt3D
 
-The IDE is a window for writing, running and learning Blitz BASIC programs on Bolt. It has an editor with completion,
-help beside the editor (no browser), examples and tutorials that open with a click, and a Run button. It is built with
-Avalonia and lives in `tools/Bolt.Ide`.
+Bolt3D is the IDE: a window for writing, running and learning Blitz BASIC programs on Bolt. It has an editor with
+completion, help beside the editor (no browser), examples and tutorials that open with a click, and a Run button. It is
+built with Avalonia and lives in `tools/Bolt.Ide`.
+
+Bolt3D and Bolt are the same project: Bolt3D is the name of the application, Bolt the short name the command and the
+code use. Its icon is the letter B with a lightning bolt as its opening, amber on navy (`tools/Bolt.Ide/Assets`).
 
 ## Starting it
 

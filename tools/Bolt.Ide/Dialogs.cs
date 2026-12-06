@@ -96,7 +96,7 @@ public sealed class WindowDialogs : IDialogs
     {
         var dialog = new Avalonia.Controls.Window
         {
-            Title = "Bolt IDE",
+            Title = "Bolt3D",
             SizeToContent = SizeToContent.WidthAndHeight,
             CanResize = false,
             ShowInTaskbar = false,

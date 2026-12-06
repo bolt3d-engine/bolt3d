@@ -15,6 +15,7 @@
   <!-- The window: menu, toolbar, tab strip and status line stand on the chrome colour. Window text: 13px, as drawn. The
        editor's own size is the user's (set on each editor), so it is not touched. -->
   <Style Selector=":is(Window)">
+    <Setter Property="Icon" Value="avares://Bolt.Ide/Assets/bolt3d.ico" />
     <Setter Property="Background" Value="{DynamicResource Look.chrome}" />
     <Setter Property="FontSize" Value="13" />
     <Setter Property="Foreground" Value="{DynamicResource Look.text}" />
@@ -63,11 +64,18 @@
     <Setter Property="MinWidth" Value="80" />
   </Style>
 
-  <!-- Menu bar: the "Bolt" name, then the menus, over a line. -->
+  <!-- Menu bar: the icon and the "Bolt3D" name, then the menus, over a line. -->
   <Style Selector="Border.menuBar">
     <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
     <Setter Property="BorderThickness" Value="0,0,0,1" />
     <Setter Property="Padding" Value="8,0" />
+  </Style>
+  <Style Selector="Image.brandIcon">
+    <Setter Property="Source" Value="{DynamicResource Icon.Bolt3D}" />
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="Margin" Value="4,0,2,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="TextBlock.brand">
     <Setter Property="Foreground" Value="{DynamicResource Look.link}" />

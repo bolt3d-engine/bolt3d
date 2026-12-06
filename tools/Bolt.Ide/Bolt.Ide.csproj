@@ -14,9 +14,15 @@
          nothing else reads it. Emptied here, so the target is skipped with no environment variable set. Guarded by
          BuildTelemetryTests. -->
     <UsedAvaloniaProducts></UsedAvaloniaProducts>
+    <!-- The Bolt3D icon of the Windows executable. Assets/bolt3d.svg is its source; BrandTests.Icon draws the .ico. -->
+    <ApplicationIcon>Assets\bolt3d.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Bolt.Ide.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The window icon, set by the window style in Look/Controls.axaml. -->
+    <AvaloniaResource Include="Assets\bolt3d.ico" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.23" />
