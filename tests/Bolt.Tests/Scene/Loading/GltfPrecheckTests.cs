@@ -105,6 +105,26 @@ public sealed class GltfPrecheckTests(ITestOutputHelper output) : IDisposable
     [Fact]
     public void Json_that_is_not_an_object_is_refused() => Refused("[1, 2, 3]"u8.ToArray());
 
+    [Fact]
+    public void A_cycle_hidden_behind_a_second_nodes_key_is_refused() =>
+        Refused("""{"asset":{"version":"2.0"},"nodes":[{"children":[1]},{"children":[0]}],"nodes":[]}"""u8.ToArray());
+
+    [Fact]
+    public void A_duplicate_key_deeper_down_is_refused() =>
+        Refused("""{"asset":{"version":"2.0"},"nodes":[{"children":[1],"children":[]},{"children":[0]}]}"""u8.ToArray());
+
+    [Fact]
+    public void Json_nested_deeper_than_the_parser_allows_is_refused() =>
+        Refused(Encoding.UTF8.GetBytes("{\"a\":" + new string('[', 10_000) + new string(']', 10_000) + "}"));
+
+    [Fact]
+    public void A_required_extension_with_invalid_utf8_is_refused() =>
+        Refused([.. """{"extensionsRequired":["""u8, (byte)'"', 0xC3, 0x28, (byte)'"', .. "]}"u8]);
+
+    [Fact]
+    public void A_required_extension_with_a_lone_surrogate_is_refused() =>
+        Refused("""{"extensionsRequired":["\uD800"]}"""u8.ToArray());
+
     // ---------------------------------------------------------------- refused: the node graph
 
     [Fact]
@@ -229,6 +249,18 @@ public sealed class GltfPrecheckTests(ITestOutputHelper output) : IDisposable
         Accessor(w, 0).Remove("bufferView");
         Accessor(w, 0)["count"] = GltfLimits.MaxUnbackedAccessorElements + 1;
         Refused(w.Json);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(2.5)]
+    [InlineData(1e30)]
+    public void An_accessor_whose_buffer_view_is_not_an_index_counts_as_unbacked(double view)
+    {
+        var w = GltfWriterTests.TexturedTriangle();
+        Accessor(w, 0)["bufferView"] = view;
+        Accessor(w, 0)["count"] = GltfLimits.MaxUnbackedAccessorElements + 1;
+        Assert.Contains("no buffer view", Refused(w.Json));
     }
 
     [Fact]

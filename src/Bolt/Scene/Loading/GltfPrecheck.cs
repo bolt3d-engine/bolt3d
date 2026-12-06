@@ -15,10 +15,12 @@ namespace Bolt.Scene.Loading;
 /// <para>The JSON is the whole file for a <c>.gltf</c> (a UTF-8 byte order mark skipped), or the first chunk of a
 /// file starting with the GLB magic, after its header is checked: version <see cref="GltfNames.GlbVersion"/>, a
 /// declared length not above the file's, a first chunk of type JSON lying inside that length.</para>
-/// <para>Refused, with a sentence saying why: JSON that does not parse or is not an object; more than
+/// <para>Refused, with a sentence saying why: JSON that does not parse, is not an object, repeats a key within an
+/// object (the library joins repeated lists, so the checks would see only part of them) or holds a string that is
+/// not valid text; more than
 /// <see cref="GltfLimits.MaxNodes"/> nodes; a child index out of range or not a number; a node with two parents; a
 /// cycle; nodes nested deeper than <see cref="GltfLimits.MaxDepth"/>; an accessor whose count is negative or not a
-/// whole number, or which has no buffer view and more than <see cref="GltfLimits.MaxUnbackedAccessorElements"/>
+/// whole number, or which has no buffer view (a non-negative whole number) and more than <see cref="GltfLimits.MaxUnbackedAccessorElements"/>
 /// elements (the library would allocate them from the count alone); a required extension other than
 /// <see cref="GltfNames.KhrMaterialsUnlit"/>. Anything else is left to the library and the loader.</para>
 /// </remarks>
@@ -71,7 +73,8 @@ internal static class GltfPrecheck
     {
         try
         {
-            using var document = JsonDocument.Parse(json);
+            // duplicate keys refused: the library would join two "nodes" lists that the checks here would see one of
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowDuplicateProperties = false });
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
                 return "the file's JSON is not an object";
@@ -80,6 +83,11 @@ internal static class GltfPrecheck
         catch (JsonException e)
         {
             return "the file is not valid JSON (" + e.Message + ")";
+        }
+        catch (InvalidOperationException)
+        {
+            // a string the parser let through that is not text: invalid UTF-8 or a lone surrogate escape
+            return "the file's JSON holds a string that is not valid text";
         }
     }
 
@@ -163,7 +171,8 @@ internal static class GltfPrecheck
                     return $"the count of accessor {index} is not a whole number";
                 if (elements < 0)
                     return $"accessor {index} has a negative count ({elements})";
-                var backed = accessor.TryGetProperty(BufferView, out var view) && view.ValueKind == JsonValueKind.Number;
+                var backed = accessor.TryGetProperty(BufferView, out var view) && view.ValueKind == JsonValueKind.Number
+                             && view.TryGetInt32(out var viewIndex) && viewIndex >= 0;
                 if (!backed && elements > GltfLimits.MaxUnbackedAccessorElements)
                     return $"accessor {index} has {elements} elements and no buffer view, more than the "
                         + $"{GltfLimits.MaxUnbackedAccessorElements} read";
