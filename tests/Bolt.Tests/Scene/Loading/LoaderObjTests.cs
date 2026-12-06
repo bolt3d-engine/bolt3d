@@ -754,7 +754,7 @@ public sealed class LoaderObjTests : IDisposable
         Assert.True(watch.Elapsed < Quick);
         Assert.Equal(1, Assert.Single(model.Surfaces).TriangleCount);
         var (key, text) = Assert.Single(warnings);
-        Assert.Equal("obj " + Path.GetFullPath(path), key);
+        Assert.Equal("obj LoadMesh " + Path.GetFullPath(path), key);
         Assert.Equal("LoadMesh \"w.obj\": 1 line skipped; line 5: the face names position 99 of 3", text);
         failures.AssertNone();
     }
@@ -932,6 +932,45 @@ public sealed class LoaderObjTests : IDisposable
     }
 
     [Fact]
+    public void Each_command_warns_once_per_file()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        var path = Write("cmd.obj", Triangle3 + "f 1 2 3\nf 1 2 9\n");
+        ModelLoader.Load(_world, path);
+        ModelLoader.LoadAnimated(_world, path);
+        ModelLoader.Load(_world, path);
+        Assert.Equal(2, warnings.Count);
+        Assert.StartsWith("LoadMesh \"cmd.obj\"", warnings[0].Text);
+        Assert.StartsWith("LoadAnimMesh \"cmd.obj\"", warnings[1].Text);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void Text_quoted_from_the_file_is_cut_and_cleaned()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        ModelLoader.Load(_world, Write("long.obj", "v " + new string('x', 1 << 20) + " 0 0\n" + Triangle3 + "f 2 3 4\n"));
+        var text = Assert.Single(warnings).Text;
+        Assert.True(text.Length < 200, text.Length.ToString());
+        Assert.Contains("...", text);
+        ModelLoader.Load(_world, Write("ctl.obj", "v 1\u0001\u001b 0 0\n" + Triangle3 + "f 2 3 4\n"));
+        Assert.Contains("\"1??\"", warnings[1].Text);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void One_missing_number_is_singular()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        ModelLoader.Load(_world, Write("vt.obj", "vt\n" + Triangle3 + "f 1 2 3\n"));
+        Assert.EndsWith("line 1: the line needs 1 number", Assert.Single(warnings).Text);
+        failures.AssertNone();
+    }
+
+    [Fact]
     public void A_missing_mtl_is_warned_once_per_line()
     {
         using var failures = new LoaderFailures();
@@ -980,6 +1019,8 @@ public sealed class LoaderObjTests : IDisposable
         failures.AssertNone();
     }
 
+    static readonly string[] Maps = ["map_Kd -s 1 1 1", "map_Kd -clamp on", "map_Kd -o 1", "map_Kd -o 1 2 3", "map_Kd -bm"];
+
     [Theory]
     [InlineData("map_Kd -s 1 1 1")]
     [InlineData("map_Kd -clamp on")]
@@ -989,7 +1030,7 @@ public sealed class LoaderObjTests : IDisposable
     public void A_map_with_only_options_is_ignored_and_Kd_is_the_colour(string map)
     {
         using var failures = new LoaderFailures();
-        var brush = BrushOf("newmtl a\nKd 1 0 0\n" + map + "\n", fileName: "opts" + Math.Abs(map.GetHashCode()));
+        var brush = BrushOf("newmtl a\nKd 1 0 0\n" + map + "\n", fileName: "opts" + Array.IndexOf(Maps, map));
         Assert.Equal(new Vector3(1, 0, 0), brush.Rgb);
         Assert.Null(brush.GetTexture());
         failures.AssertNone();

@@ -33,17 +33,25 @@ internal sealed class LoaderObj : IModelFormat
     const char CornerSeparator = '/';
 
     // The reasons a line is skipped, as the warning words them (string.Format patterns where the reason names something).
-    const string ReasonNumber = "the number \"{0}\" cannot be read", ReasonNumbers = "the line needs {0} numbers",
+    const string ReasonNumber = "the number \"{0}\" cannot be read", ReasonNumbers = "the line needs {0} numbers", ReasonOneNumber = "the line needs 1 number",
         ReasonTooLarge = "the numbers are too large",
         ReasonFaceShort = "the face has fewer than 3 corners", ReasonFaceCorner = "the corner \"{0}\" cannot be read",
         ReasonFaceIndex = "the face names position {0} of {1}",
         ReasonFaceBadPosition = "the face names position {0}, which cannot be read",
         ReasonMaterial = "the material \"{0}\" is not defined";
 
-    /// <summary>The warning's key (followed by the model's full path) and its text: the command, the file name, how many
+    /// <summary>The warning's key (followed by the command, a space and the model's full path) and its text: the command, the file name, how many
     /// lines were skipped and the first of them with its reason.</summary>
     const string WarningKeyPrefix = "obj ", WarningText = "{0} \"{1}\": {2} {3} skipped; line {4}: {5}",
         WordLine = "line", WordLines = "lines";
+
+    /// <summary>The most characters of the file's own text a warning quotes, what follows a cut, and what stands for a
+    /// control character.</summary>
+    const int MaxQuoted = 64;
+
+    const string Ellipsis = "...";
+
+    const char ControlReplacement = '?';
 
     /// <summary>How many numbers a position or normal (3) and a texture coordinate (1, the second is optional) needs.</summary>
     const int PositionNumbers = 3, TextureNumbers = 1;
@@ -153,8 +161,20 @@ internal sealed class LoaderObj : IModelFormat
             if (_skipped++ == 0)
             {
                 _firstSkippedLine = line;
-                _firstSkipReason = string.Format(reason, a, b);
+                _firstSkipReason = string.Format(reason, Quoted(a), Quoted(b));
             }
+        }
+
+        /// <summary>Text from the file as a warning may show it: at most <see cref="MaxQuoted"/> characters (with
+        /// <see cref="Ellipsis"/> when cut) and no control characters, so a hostile file cannot fill or garble the log.</summary>
+        static object? Quoted(object? value)
+        {
+            if (value is not string text) return value;
+            var cut = text.Length > MaxQuoted;
+            var chars = (cut ? text[..MaxQuoted] : text).ToCharArray();
+            for (var k = 0; k < chars.Length; k++)
+                if (char.IsControl(chars[k])) chars[k] = ControlReplacement;
+            return cut ? new string(chars) + Ellipsis : new string(chars);
         }
 
         void Skip(int line, string reason, object? a) => Skip(line, reason, a, null);
@@ -167,7 +187,7 @@ internal sealed class LoaderObj : IModelFormat
             if (_skipped == 0) return;
             var text = string.Format(WarningText, _context.Command, System.IO.Path.GetFileName(_context.Path), _skipped,
                 _skipped == 1 ? WordLine : WordLines, _firstSkippedLine, _firstSkipReason);
-            _context.World.Warn(WarningKeyPrefix + System.IO.Path.GetFullPath(_context.Path), text);
+            _context.World.Warn(WarningKeyPrefix + _context.Command + " " + System.IO.Path.GetFullPath(_context.Path), text);
         }
 
         public Model? File()
@@ -250,6 +270,8 @@ internal sealed class LoaderObj : IModelFormat
         {
             if (FirstBadNumber(line.Fields, count) is { } bad)
                 Skip(line.Number, ReasonNumber, bad);
+            else if (count == 1)
+                Skip(line.Number, ReasonOneNumber);
             else
                 Skip(line.Number, ReasonNumbers, count);
         }
