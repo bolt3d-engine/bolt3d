@@ -51,7 +51,12 @@ public class HelpContentTests
         "Texture",
     ];
 
-    static readonly HashSet<string> PendingCategories = new(PendingCategoryList, StringComparer.Ordinal);
+    /// <summary>The pending categories, less any named in the environment variable BOLT_HELP_CHECK (titles separated by
+    /// semicolons). A writer sets it to hold a category's pages to the strict rules before the category leaves the list,
+    /// so that several batches can be written at once without editing this file.</summary>
+    static readonly HashSet<string> PendingCategories = new(
+        PendingCategoryList.Except((Environment.GetEnvironmentVariable("BOLT_HELP_CHECK") ?? "")
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)), StringComparer.Ordinal);
 
     static IReadOnlyList<CommandInfo> AllCommands { get; } = CommandCatalog.Default.All.ToList();
 
@@ -134,7 +139,7 @@ public class HelpContentTests
         var failures = PendingCategoryList.Where(c => !real.Contains(c)).Select(c => $"PendingCategories names '{c}', which is no category").ToList();
         AssertNone(failures);
         Assert.Equal(PendingCategoryList.OrderBy(c => c, StringComparer.Ordinal).ToList(), PendingCategoryList.ToList());
-        Assert.Equal(PendingCategoryList.Length, PendingCategories.Count);
+        Assert.Equal(PendingCategoryList.Length, PendingCategoryList.Distinct(StringComparer.Ordinal).Count());
     }
 
     [Fact]

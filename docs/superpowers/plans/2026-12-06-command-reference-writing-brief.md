@@ -151,8 +151,12 @@ repository, never under `Original/`, `External/` or `My Code/`). Print results w
 `ReadPixel`, and let the program end by itself. Run it with:
 
 ```
-dotnet run --project tools/Bolt.Cli -- run <file.bb> --mute
+tools/Bolt.Cli/bin/Debug/net10.0/bolt.exe run <file.bb> --mute
 ```
+
+The controller has built the command-line tool and the tests before the batch starts. Several writers work at once, so
+never build: do not use `dotnet run` or `dotnet build`, and run the tests with `--no-build`:
+`dotnet test tests/Bolt.Ide.Tests --no-build --filter "FullyQualifiedName~HelpContentTests"`.
 
 Always `--mute`; set `BOLT_NO_WINDOW_TESTS=1` and `AVALONIA_TELEMETRY_OPTOUT=1` in the environment of every dotnet
 command. `--no-wait` and `--release` exist; `bolt check <file.bb>` compiles without running. Do not run a program that
@@ -170,18 +174,26 @@ example makes its shapes with `CreateCube` and the like, a sound example is not 
 
 - Do not copy Blitz3D's help text or its wording; write your own from the code.
 - Never open, read, run or search anything under `Original/`, `External/` or `My Code/`. No web.
-- `src/` is read-only: you write only under `docs/help/commands/`, and (for faults) `docs/reports/command-reference.md`.
+- `src/` is read-only: you write only your batch's files under `docs/help/commands/`. Several batches are written at
+  the same time in the same folder: never touch another batch's pages, never run `git add`, `git commit`, `git stash`
+  or `git checkout`. The controller commits each batch.
 - No sound in tests or `run` examples. No commit unless the task says so; nothing is pushed.
-- Do not add a page for a name that is not a command, and do not edit `HelpContentTests.cs` except to delete your
-  category's line from `PendingCategories` once all its pages exist.
+- Do not add a page for a name that is not a command, and do not edit `HelpContentTests.cs` (the controller deletes
+  a category's line from `PendingCategoryList` when the category is done). To hold your pages to the strict rules,
+  set the environment variable `BOLT_HELP_CHECK` to your categories' titles, separated by semicolons, for example
+  `BOLT_HELP_CHECK="Draw;Text;Console"`, and run
+  `dotnet test tests/Bolt.Ide.Tests --no-build --filter "FullyQualifiedName~HelpContentTests"`. For a category split between
+  two batches, the first batch cannot pass `EveryWrittenCommandHasAPage` for the other half's pages: ignore exactly
+  those messages, and say so in your report.
 - Do not describe what Blitz3D does where Bolt differs: the page describes what Bolt does today.
 
 ## The writer's report
 
 Leave a short report with: the pages written (names); every statement you could not confirm (and what you did
 instead: left out or marked for the reviewer); every **fault** found, that is, a command that does not do what its code
-comments, its tests or valid Blitz behaviour say, each with the program that shows it (also added to
-`docs/reports/command-reference.md` under "Faults found"). Do not fix faults; the page describes what Bolt does today.
+comments, its tests or valid Blitz behaviour say, each with the program that shows it (the controller gathers them
+into `docs/reports/command-reference.md`; do not edit that file). Do not fix faults; the page describes what Bolt
+does today.
 
 ## The reviewer's checklist
 
@@ -195,5 +207,5 @@ The reviewer did not write the pages. For each page:
    page says; run every example that touches files.
 4. Read each first sentence alone, as in the completion list: does it say what the command does?
 5. Check the See also names are the useful neighbours, not just alphabetical ones.
-6. Run `dotnet test tests/Bolt.Ide.Tests --filter HelpContentTests` after the category's line has left
-   `PendingCategories`; it must be green.
+6. Run `dotnet test tests/Bolt.Ide.Tests --no-build --filter "FullyQualifiedName~HelpContentTests"` with `BOLT_HELP_CHECK` set
+   to the batch's categories; it must be green apart from the other half of a split category.
