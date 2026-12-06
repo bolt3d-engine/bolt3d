@@ -23,7 +23,6 @@ public class HelpContentTests
         "Audio",
         "Brush",
         "Collision",
-        "Entity",
         "Loading",
         "Md2",
         "Mesh",
