@@ -592,6 +592,43 @@ public sealed class LoaderObjTests : IDisposable
         Assert.Equal(new Vector3(0, 1, 0), BrushOf("NEWMTL a\nKD 0 1 0\n", fileName: "k2").Rgb);
         Assert.Equal("t.bmp", TextureName(BrushOf("newmtl a\nmap_kd t.bmp\n", fileName: "k3")));
         Assert.Equal("t.bmp", TextureName(BrushOf("newmtl a\nMap_Kd t.bmp\n", fileName: "k4")));
+        Assert.Null(ModelLoader.Load(_world, Write("upper.obj", "V 0 0 0\nV 1 0 0\nV 0 1 0\nF 1 2 3\n")));
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_hash_inside_a_material_name_is_part_of_the_name()
+    {
+        // 3ds Max names its materials "Material #25"; two of them must stay two materials
+        using var failures = new LoaderFailures();
+        Write("max.mtl", "# 3ds Max\nnewmtl Material #25\nKd 1 0 0\nnewmtl Material #26\nKd 0 0 1\n");
+        var text = "mtllib max.mtl\n" + OneTriangle + "usemtl Material #25\nf 1 2 3\nusemtl Material #26\nf 1 3 2\n";
+        var model = ModelLoader.Load(_world, Write("max.obj", text))!;
+        Assert.Equal([new Vector3(1, 0, 0), new Vector3(0, 0, 1)],
+            model.Surfaces.Select(s => s.GetBrush().Rgb).OrderByDescending(c => c.X));
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_hash_inside_names_of_objects_libraries_and_textures_is_kept()
+    {
+        using var failures = new LoaderFailures();
+        WriteTexture("wood#2.bmp");
+        Assert.Equal("wood#2.bmp", TextureName(BrushOf("newmtl a\nmap_Kd wood#2.bmp\n", fileName: "lib#1")));
+        var root = ModelLoader.LoadAnimated(_world, Write("named.obj", "o part #3\n" + OneTriangle + "f 1 2 3\n"))!;
+        Assert.Equal("part #3", Assert.Single(root.Children).Name);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_hash_still_starts_a_comment_on_number_lines_and_at_the_start_of_any_line()
+    {
+        using var failures = new LoaderFailures();
+        var text = "  # a comment line\n#o hidden\nv 0 0 0 # first\nv 1 0 0#second\nv 0 1 0\ns 1 # smooth\nf 1 2 3 # face\n";
+        var root = ModelLoader.LoadAnimated(_world, Write("comments.obj", text))!;
+        var child = Assert.Single(root.Children);
+        Assert.Equal("", child.Name);
+        Assert.Equal(1, Assert.Single(((Model)child).Surfaces).TriangleCount);
         failures.AssertNone();
     }
 

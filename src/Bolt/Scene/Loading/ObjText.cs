@@ -33,10 +33,14 @@ internal static class ObjText
     }
 
     /// <summary>The statements of <paramref name="text"/> in order. Lines end with LF, CRLF or a lone CR; a line whose
-    /// last character is a backslash goes on in the next one; a <c>#</c> starts a comment to the end of its physical
-    /// line; words are separated by spaces and tabs; empty statements are left out. The number is that of the
-    /// statement's first physical line.</summary>
-    public static IEnumerable<ObjLine> Lines(string text)
+    /// last character is a backslash goes on in the next one; words are separated by spaces and tabs; empty statements
+    /// are left out. The number is that of the statement's first physical line.
+    /// <para>Comments: a physical line whose first character that is not a space or tab is <c>#</c> is a comment. In
+    /// any other statement a <c>#</c> starts a comment to the end of its physical line, except in a statement whose
+    /// keyword <paramref name="carriesName"/> accepts: there <c>#</c> is part of the name (3ds Max names its materials
+    /// <c>Material #25</c>, and texture files can have <c>#</c> in their names), so a comment after a name is read as
+    /// part of it, as other OBJ readers do.</para></summary>
+    public static IEnumerable<ObjLine> Lines(string text, Func<string, bool> carriesName)
     {
         var physical = 0;
         var position = 0;
@@ -45,6 +49,7 @@ internal static class ObjText
         {
             var number = ++physical;
             joined.Clear();
+            bool? keepsHash = null;   // decided by the statement's keyword, on its first physical line with a word
             while (true)
             {
                 var end = text.AsSpan(position).IndexOfAny('\r', '\n');
@@ -54,8 +59,15 @@ internal static class ObjText
                 if (position < text.Length)
                     position += text[position] == '\r' && position + 1 < text.Length && text[position + 1] == '\n' ? 2 : 1;
 
-                var comment = part.IndexOf(CommentStart);
-                if (comment >= 0)
+                var content = part.TrimStart(" \t");
+                if (content.Length > 0 && content[0] == CommentStart)
+                    part = [];
+                else if (content.Length > 0 && keepsHash is null)
+                {
+                    var word = content.IndexOfAny(' ', '\t');
+                    keepsHash = carriesName(new string(word < 0 ? content : content[..word]));
+                }
+                if (keepsHash != true && part.IndexOf(CommentStart) is var comment and >= 0)
                     part = part[..comment];
                 var trimmed = part.TrimEnd(" \t");
                 var continues = trimmed.Length > 0 && trimmed[^1] == Continuation;

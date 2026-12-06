@@ -33,6 +33,11 @@ internal sealed class ObjMaterials
         [KeywordColourMap] = Statement.ColourMap, [KeywordAlphaMap] = Statement.AlphaMap,
     };
 
+    /// <summary>The statements whose words are a name (a material or a texture file), in which <c>#</c> is part of
+    /// the name, not a comment (<see cref="ObjText.Lines"/>).</summary>
+    static bool CarriesName(string keyword) =>
+        Statements.TryGetValue(keyword, out var s) && s is Statement.New or Statement.ColourMap or Statement.AlphaMap;
+
     /// <summary>How many library names that cannot be found a load looks for. Every miss costs file system calls, and a
     /// hostile file can name a hundred thousand different ones; after this many the rest are counted as skipped
     /// without a look (a model with more than a few libraries is rare, and one with sixteen missing even rarer).</summary>
@@ -189,7 +194,7 @@ internal sealed class ObjMaterials
     void Parse(byte[] data, string folder)
     {
         Pending? pending = null;
-        foreach (var line in ObjText.Lines(ObjText.Decode(data)))
+        foreach (var line in ObjText.Lines(ObjText.Decode(data), CarriesName))
         {
             if (!Statements.TryGetValue(line.Keyword, out var statement))
                 continue;
