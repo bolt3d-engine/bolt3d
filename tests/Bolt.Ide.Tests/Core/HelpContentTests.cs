@@ -19,7 +19,6 @@ public class HelpContentTests
     static readonly string[] PendingCategoryList =
     [
         "Audio",
-        "Physics 2D",
         "Physics 3D",
     ];
 
