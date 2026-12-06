@@ -175,7 +175,7 @@ public sealed class LoaderObjTests : IDisposable
     public void Comments_tabs_CRLF_CR_continuations_and_a_BOM_are_read()
     {
         using var failures = new LoaderFailures();
-        var text = "﻿v\t0 0 0 # c\r\nv 1 0 \\\r\n0\rv 0 1 0  \r\nf 1 2 3";
+        var text = "\uFEFFv\t0 0 0 # c\r\nv 1 0 \\\r\n0\rv 0 1 0  \r\nf 1 2 3";
         var s = Assert.Single(ModelLoader.Load(_world, Write("odd.obj", text))!.Surfaces);
         Assert.Equal(1, s.TriangleCount);
         Assert.Equal([new Vector3(0, 0, 0), new Vector3(0, 1, 0), new Vector3(1, 0, 0)], Corners(s, 0));
