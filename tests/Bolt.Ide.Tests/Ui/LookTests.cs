@@ -85,9 +85,13 @@ public class LookTests
             Assert.NotNull(tab);
             window.ShowContents();
             TestIde.Pump();
+            Assert.Equal(PrintColour(ThemeVariant.Light), EditorColourOfPrint(tab));
 
             window.ThemeDarkItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             TestIde.Pump();
+            // The editor drew its lines again in the dark syntax colours, with no call from the window.
+            Assert.Equal(PrintColour(ThemeVariant.Dark), EditorColourOfPrint(tab));
+            Assert.NotEqual(PrintColour(ThemeVariant.Light), PrintColour(ThemeVariant.Dark));
 
             Assert.Equal(ThemeVariant.Dark, window.ActualThemeVariant);
             Assert.True(window.ThemeDarkItem.IsChecked);
@@ -113,18 +117,33 @@ public class LookTests
         }
     }
 
+    /// <summary>The colour the editor draws "Print" in (the first word of its first line), as its visual line has it.</summary>
+    static Color? EditorColourOfPrint(DocumentTab tab)
+    {
+        var textView = tab.Editor.TextArea.TextView;
+        textView.EnsureVisualLines();
+        var line = textView.GetOrConstructVisualLine(tab.Editor.Document.GetLineByNumber(1));
+        return BrushColor(line.Elements.First(e => e.RelativeTextOffset == 0).TextRunProperties.ForegroundBrush);
+    }
+
+    static Color? PrintColour(ThemeVariant variant) =>
+        BrushColor(Highlighter.Runs("Print 1", Palette.For(variant), CommandCatalog.Default).First().Foreground);
+
     [AvaloniaFact]
     public void HelpStyles_OnePerRule()
     {
         string[] selectors = ["body", "h1", "h2", "h3", "p", "a", "code", "pre", "li", "table", "th", "td", ".crumbs", ".mark", ".signature", ".run"];
-        var styles = AppLook.Current.HelpStyles;
+        AppLook.Current.Apply(Application.Current!);
+        var styles = AppLook.AppliedHelpStyles(Application.Current!);
+        Assert.NotNull(styles);
+        Assert.Single(Application.Current!.Styles, s => ReferenceEquals(s, styles));
         Assert.Equal(selectors, AppLook.HelpSelectors);
         Assert.Equal(selectors.Length, styles.Count);
         for (var i = 0; i < selectors.Length; i++)
         {
             var rule = Assert.IsAssignableFrom<Styles>(styles[i]);
             foreach (var style in rule.OfType<Style>())
-                Assert.EndsWith(".help-" + selectors[i].TrimStart('.'), style.Selector?.ToString());
+                Assert.Matches(@"\.help-" + selectors[i].TrimStart('.') + @"(:nth-child\(1\))?$", style.Selector?.ToString());
             if (selectors[i] is not ("p" or "table"))    // the two rules help.css leaves empty
                 Assert.NotEmpty(rule);
         }
@@ -168,6 +187,35 @@ public class LookTests
         Assert.NotNull(window.Documents.Active);
     }
 
+    [AvaloniaFact]
+    public void NameOfTheWrongKind_WindowKeepsTheBuiltInColour()
+    {
+        using var ide = new TestIde();
+        var file = ide.WriteFile("help.css", ":root{--chrome: red}");
+        var look = new AppLook(StyleSheet.Load(file, out var problem), problem);
+        Assert.NotNull(problem);
+        look.Apply(Application.Current!);
+        try
+        {
+            var window = ide.Show(ide.NewServices(Settings.Load(ide.SettingsPath), look: look));
+            Assert.Equal(problem, window.StatusMessage.Text);
+            foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark })
+            {
+                SetTheme(variant);
+                Assert.True(window.TryFindResource("Look.chrome", window.ActualThemeVariant, out var chrome));
+                Assert.Equal(ColorOf(StyleSheet.BuiltIn.Color("--chrome", AppLook.ThemeOf(variant))), BrushColor(chrome));
+                Assert.True(window.TryFindResource("Look.font-code", window.ActualThemeVariant, out var font));
+                Assert.IsType<FontFamily>(font);
+                Assert.Equal(BrushColor(chrome), BrushColor(window.Background));
+            }
+        }
+        finally
+        {
+            AppLook.Current.Apply(Application.Current!);
+            SetTheme(ThemeVariant.Default);
+        }
+    }
+
     // ---- The window as drawn ---------------------------------------------------------------------------------------
 
     static readonly string[] LookAttributes = ["Background", "Foreground", "BorderBrush", "FontSize", "FontWeight", "CornerRadius", "Padding"];
@@ -207,6 +255,78 @@ public class LookTests
                 problems.Add($"{name}: {group.Key.LocalName}=\"{group.Key.Value}\" on {group.Count()} elements");
         }
         Assert.Empty(problems);
+    }
+
+    /// <summary>Lines of C# outside Look/ that may set a look property: content colouring and the user's text size.
+    /// (File, a piece of the line.)</summary>
+    static readonly (string File, string Line)[] LookSettersAllowed =
+    [
+        ("Highlighter.cs", "{ Foreground = span.Brush }"),          // a run of code in its syntax colour (help pages)
+        ("ParameterHint.cs", "{ FontWeight = FontWeight.Bold }"),    // the parameter being typed, in bold
+        ("DocumentSet.cs", "settings.FontSize = size;"),            // View > Larger/Smaller Text: the user's size
+        ("DocumentSet.cs", "tab.Editor.FontSize = size;"),
+        ("DocumentTab.cs", "FontSize = fontSize,"),                 // a new editor in the user's size
+    ];
+
+    /// <summary>The window's C# outside Look/ sets no look value: no thickness, spacing, opacity, font size or weight,
+    /// corner radius, foreground or background, except <see cref="LookSettersAllowed"/>.</summary>
+    [Fact]
+    public void CSharp_OutsideLook_SetsNoLookValues()
+    {
+        var ide = Path.Combine(PictureTests.RepositoryRoot(), "tools", "Bolt.Ide");
+        var lookFolder = Path.Combine(ide, "Look") + Path.DirectorySeparatorChar;
+        var files = Directory.EnumerateFiles(ide, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.StartsWith(lookFolder, StringComparison.OrdinalIgnoreCase))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                        && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .ToList();
+        Assert.Contains(files, f => f.EndsWith("Dialogs.cs"));
+        var setter = new System.Text.RegularExpressions.Regex(
+            @"new (Avalonia\.)?Thickness\(|\b(Spacing|Opacity|FontSize|FontWeight|Foreground|Background) =|\bCornerRadius\b");
+        var problems = new List<string>();
+        var used = new HashSet<(string, string)>();
+        foreach (var file in files)
+        {
+            var lines = File.ReadAllLines(file);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal) || !setter.IsMatch(lines[i]))
+                    continue;
+                var allowed = LookSettersAllowed.FirstOrDefault(a => Path.GetFileName(file) == a.File && lines[i].Contains(a.Line));
+                if (allowed.File is null)
+                    problems.Add($"{Path.GetRelativePath(ide, file)}:{i + 1}: {lines[i].Trim()}");
+                else
+                    used.Add(allowed);
+            }
+        }
+        Assert.Empty(problems);
+        Assert.Equal(LookSettersAllowed.Length, used.Count);    // no stale entries
+    }
+
+    [AvaloniaFact]
+    public void Dialog_TakesItsMeasuresFromTheStyles()
+    {
+        var dialog = WindowDialogs.Build("Save changes?", ["Save", "Don't save", "Cancel"], out var buttons);
+        dialog.Show();
+        try
+        {
+            TestIde.Pump();
+            Assert.Contains("dialog", dialog.Classes);
+            Assert.Equal(320, dialog.MinWidth);
+            var body = Assert.IsType<StackPanel>(dialog.Content);
+            Assert.Equal(new Thickness(16), body.Margin);
+            Assert.Equal(16, body.Spacing);
+            Assert.Equal(480, body.Children.OfType<TextBlock>().Single().MaxWidth);
+            var row = (StackPanel)buttons[0].Parent!;
+            Assert.Equal(8, row.Spacing);
+            Assert.All(buttons, b => Assert.Equal(80, b.MinWidth));
+            Assert.True(buttons[0].IsDefault);
+            Assert.True(buttons[^1].IsCancel);
+        }
+        finally
+        {
+            dialog.Close();
+        }
     }
 
     static IEnumerable<string> Texts(Avalonia.LogicalTree.ILogical root) =>
@@ -343,6 +463,102 @@ public class LookTests
         Assert.Contains("OUTPUT", headings);
     }
 
+    static T Part<T>(Control control, string name) where T : Control =>
+        control.GetVisualDescendants().OfType<T>().First(c => c.Name == name);
+
+    /// <summary>Fluent draws a selected row and selected text in its accent, amber in the dark theme, under light text.
+    /// Here they take the selection colour and the strong text colour.</summary>
+    [AvaloniaFact]
+    public void SelectedRows_TakeTheSelectionColour_InTheDarkTheme()
+    {
+        using var ide = new TestIde();
+        var window = ide.Show(HelpFixture.Services(ide));
+        try
+        {
+            SetTheme(ThemeVariant.Dark);
+            Assert.True(window.TryFindResource("Look.selected", ThemeVariant.Dark, out var selected));
+            Assert.True(window.TryFindResource("Look.text-strong", ThemeVariant.Dark, out var strong));
+
+            var pane = window.HelpPane;
+            pane.SearchText = "fl";
+            TestIde.Pump();
+            pane.SearchList.SelectedIndex = 0;
+            TestIde.Pump();
+            var hitRow = pane.SearchList.GetVisualDescendants().OfType<ListBoxItem>().First(i => i.IsSelected);
+            var hitPresenter = Part<Avalonia.Controls.Presenters.ContentPresenter>(hitRow, "PART_ContentPresenter");
+            Assert.Equal(BrushColor(selected), BrushColor(hitPresenter.Background));
+            Assert.Equal(BrushColor(strong), BrushColor(hitPresenter.Foreground));
+
+            window.OutputPane.AppendRange([("one", false), ("two", true)]);
+            TestIde.Pump();
+            foreach (var index in new[] { 0, 1 })
+            {
+                window.OutputPane.List.SelectedIndex = index;
+                TestIde.Pump();
+                var outputRow = window.OutputPane.List.GetVisualDescendants().OfType<ListBoxItem>().First(i => i.IsSelected);
+                var outputPresenter = Part<Avalonia.Controls.Presenters.ContentPresenter>(outputRow, "PART_ContentPresenter");
+                Assert.Equal(BrushColor(selected), BrushColor(outputPresenter.Background));
+                // An error line on the chosen row: the error colour is below 4.5 on the selection colour.
+                var text = outputRow.GetVisualDescendants().OfType<TextBlock>().First();
+                Assert.Equal(BrushColor(strong), BrushColor(text.Foreground));
+            }
+
+            var editor = window.Documents.Active!.Editor;
+            Assert.Equal(BrushColor(selected), BrushColor(editor.TextArea.SelectionBrush));
+            Assert.Equal(BrushColor(strong), BrushColor(editor.TextArea.SelectionForeground));
+            Assert.Equal(BrushColor(selected), BrushColor(pane.SearchBox.SelectionBrush));
+            Assert.Equal(BrushColor(strong), BrushColor(pane.SearchBox.SelectionForegroundBrush));
+        }
+        finally
+        {
+            SetTheme(ThemeVariant.Default);
+        }
+    }
+
+    /// <summary>Colours that live in template parts: the active tab's top line, the chosen part of the Debug/Release
+    /// switch, the chosen example, the completion list's outline.</summary>
+    [AvaloniaFact]
+    public void TemplateParts_TakeTheSheetColours()
+    {
+        using var ide = new TestIde();
+        var window = ide.Show(HelpFixture.Services(ide));
+        foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark })
+        {
+            try
+            {
+                SetTheme(variant);
+                Color Sheet(string name) => ColorOf(AppLook.Current.Sheet.Color(name, AppLook.ThemeOf(variant)));
+
+                var tab = window.DocumentTabs.GetVisualDescendants().OfType<TabItem>().First(t => t.IsSelected);
+                Assert.Equal(Sheet("--accent"), BrushColor(Part<Border>(tab, "PART_SelectedPipe").Background));
+
+                Assert.True(window.DebugButton.IsChecked);
+                Assert.Equal(Sheet("--selected"),
+                    BrushColor(Part<Avalonia.Controls.Presenters.ContentPresenter>(window.DebugButton, "PART_ContentPresenter").Background));
+
+                var tree = window.ExamplesPane.Tree;
+                var row = tree.GetVisualDescendants().OfType<TreeViewItem>().First(i => i.Classes.Contains("exampleEntry"));
+                tree.SelectedItem = row;
+                TestIde.Pump();
+                Assert.Equal(Sheet("--selected"), BrushColor(Part<Border>(row, "PART_LayoutRoot").Background));
+
+                var editorTab = window.Documents.Active!;
+                TestIde.FocusEditor(window);
+                TestIde.Type(window, "CreateC");
+                Assert.True(editorTab.IsCompletionOpen);
+                var listBox = editorTab.CompletionList!.ListBox!;
+                Assert.Equal(Sheet("--line"), BrushColor(Part<Border>(listBox, "border").BorderBrush));
+                TestIde.Press(window, Avalonia.Input.Key.Escape);
+                editorTab.Editor.Document.Text = "";
+                TestIde.Pump();
+            }
+            finally
+            {
+                SetTheme(ThemeVariant.Default);
+            }
+        }
+    }
+
     // ---- The help page as drawn -----------------------------------------------------------------------------------
 
     /// <summary>A command page with a section heading, a link and a runnable block, in the help pane of a window.</summary>
@@ -429,8 +645,37 @@ public class LookTests
     {
         var file = Path.Combine(PictureTests.RepositoryRoot(), "tools", "Bolt.Ide", "Help", "MarkdownView.cs");
         var text = File.ReadAllText(file);
-        foreach (var setter in new[] { "FontSize =", "FontWeight =", "Foreground =", "Background", "Padding =", "Margin =", "CornerRadius", "Spacing =", "FontFamily =", "AppLook.Current.Font" })
+        foreach (var setter in new[] { "FontSize =", "FontWeight =", "Foreground =", "Background", "Padding =", "Margin =", "CornerRadius", "Spacing =", "FontFamily =", "AppLook.Current.Font", "MinWidth =" })
             Assert.DoesNotContain(setter, text);
+        // Grid columns are Auto or *, never a number of pixels.
+        Assert.DoesNotMatch(@"ColumnDefinitions\(""[^""]*\d", text);
+    }
+
+    /// <summary>A list right under a heading starts at the page's gap, as a paragraph would: the first item takes no
+    /// li margin-top, the others do.</summary>
+    [AvaloniaFact]
+    public void HelpPage_FirstListItem_SitsAtTheGap()
+    {
+        using var ide = new TestIde();
+        ide.WriteFile("help/language/lists.md", "# Lists\n\n## Bullets\n\n- one\n- two\n\n## Words\n\nA paragraph.\n");
+        var window = ide.Show(HelpFixture.Services(ide));
+        window.HelpPane.FollowCursor = false;
+        window.HelpPane.Show("language/lists");
+        TestIde.Pump();
+        var pane = window.HelpPane;
+        var sheet = AppLook.Current.Sheet;
+
+        var items = Drawn<Border>(pane, "help-li").ToList();
+        Assert.Equal(2, items.Count);
+        Assert.Equal(0, items[0].Margin.Top);
+        Assert.Equal(sheet.Rule("li", LookTheme.Light).MarginTop, items[1].Margin.Top);
+
+        double Below(Control heading, Control next) =>
+            next.TranslatePoint(new Point(0, 0), pane)!.Value.Y - heading.TranslatePoint(new Point(0, heading.Bounds.Height), pane)!.Value.Y;
+        var headings = Drawn<TextBlock>(pane, "help-h2").ToList();
+        var paragraph = Drawn<TextBlock>(pane, "help-p").Last();    // "A paragraph."
+        Assert.Equal(sheet.Rule("body", LookTheme.Light).Gap!.Value, Below(headings[1], paragraph), 0.5);
+        Assert.Equal(Below(headings[1], paragraph), Below(headings[0], items[0]), 0.5);
     }
 
     [AvaloniaFact]

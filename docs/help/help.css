@@ -17,6 +17,9 @@
               (gap on body is the space between blocks)
   Values: #RGB or #RRGGBB, Npx, plain numbers (line-height, font-weight), uppercase or none (text-transform),
           font lists, padding with 1, 2 or 4 px values, and var(--name).
+  Ranges: font-size 6-96px, line-height 0.8-4, padding, margin-top and gap 0-200px, border-radius 0-999px,
+          letter-spacing -5px to 20px, font-weight 100-900. A value outside is skipped with a warning.
+  Kinds:  each name below keeps its kind: a colour stays #RGB or #RRGGBB, a font list stays a font list.
 */
 
 :root {

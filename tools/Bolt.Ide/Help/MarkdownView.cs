@@ -190,7 +190,7 @@ public sealed class MarkdownView : UserControl
             var body = new StackPanel { Classes = { "helpItem" } };
             foreach (var block in item)
                 body.Children.Add(Draw(block));
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("28,*") };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
             Grid.SetColumn(body, 1);
             row.Children.Add(new TextBlock { Text = marker, Classes = { "help-p", "helpMarker" } });
             row.Children.Add(body);

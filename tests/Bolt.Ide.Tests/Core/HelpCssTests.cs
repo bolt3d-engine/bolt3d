@@ -63,6 +63,11 @@ public class HelpCssTests
             ["--editor-text", "--editor"], ["--editor-text", "--code"], ["--editor-text", "--current-line"],
             ["--line-number", "--editor"], ["--on-accent", "--accent"], ["--link", "--panel"], ["--key", "--chrome"],
             ["--error", "--panel"],
+            // The brand word on the menu bar; the completion list (Bolt mark, muted kind, chosen row, current row).
+            ["--link", "--chrome"], ["--syntax-bolt", "--popup"], ["--syntax-bolt", "--selected"], ["--text", "--selected"],
+            ["--text-muted", "--popup"], ["--text-muted", "--current-line"],
+            // (--text-strong on --selected, above, is also every selected row and selected text: lists, text boxes and
+            // the editor.)
         ];
         var pairs = fixedPairs.ToList();
         foreach (var s in syntax.Append("--error").Append("--not-implemented"))
@@ -83,5 +88,21 @@ public class HelpCssTests
         var sheet = StyleSheet.Parse(File.ReadAllText(file));
         double ratio = Contrast.Ratio(sheet.Color(text, theme), sheet.Color(background, theme));
         Assert.True(ratio >= 4.5, $"{theme}: {text} on {background} is {ratio:0.00}:1");
+    }
+
+    /// <summary>"F5" on the Run button: the on-accent colour at 85% opacity (Controls.axaml, TextBlock.shortcut),
+    /// blended over the accent, then measured.</summary>
+    [Theory]
+    [InlineData(LookTheme.Light)]
+    [InlineData(LookTheme.Dark)]
+    public void Contrast_ShortcutOnRun_AtLeast4_5(LookTheme theme)
+    {
+        const double opacity = 0.85;
+        var sheet = StyleSheet.Parse(File.ReadAllText(file));
+        Rgb text = sheet.Color("--on-accent", theme), accent = sheet.Color("--accent", theme);
+        static byte Mix(byte over, byte under) => (byte)Math.Round(over * opacity + under * (1 - opacity));
+        var blended = new Rgb(Mix(text.R, accent.R), Mix(text.G, accent.G), Mix(text.B, accent.B));
+        double ratio = Contrast.Ratio(blended, accent);
+        Assert.True(ratio >= 4.5, $"{theme}: F5 on Run is {ratio:0.00}:1");
     }
 }

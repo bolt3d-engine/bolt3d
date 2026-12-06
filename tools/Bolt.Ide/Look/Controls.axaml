@@ -3,33 +3,21 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ae="using:AvaloniaEdit"
+        xmlns:aed="using:AvaloniaEdit.Editing"
         xmlns:aer="using:AvaloniaEdit.Rendering"
         xmlns:cc="using:AvaloniaEdit.CodeCompletion">
 
-  <!-- The window: menu, toolbar, tab strip and status line stand on the chrome colour. -->
+  <!-- ==================================================================================================================
+       The window as drawn (Main.dc.html, WindowDaylight.dc.html). The window's XAML and code carry the classes below;
+       the measures and colours are here.
+       ================================================================================================================== -->
+
+  <!-- The window: menu, toolbar, tab strip and status line stand on the chrome colour. Window text: 13px, as drawn. The
+       editor's own size is the user's (set on each editor), so it is not touched. -->
   <Style Selector=":is(Window)">
     <Setter Property="Background" Value="{DynamicResource Look.chrome}" />
-  </Style>
-
-  <!-- The examples, help and output panes. -->
-  <Style Selector="Border.pane">
-    <Setter Property="Background" Value="{DynamicResource Look.panel}" />
-  </Style>
-
-  <!-- The bar above a built-in example and the go-to-line bar. -->
-  <Style Selector="Border.exampleBar">
-    <Setter Property="Background" Value="{DynamicResource Look.chrome}" />
-  </Style>
-
-  <!-- Tabs. -->
-  <Style Selector="Button.closeTab">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="MinHeight" Value="0" />
-  </Style>
-  <Style Selector="TabControl#DocumentTabs TabItem">
-    <Setter Property="FontSize" Value="14" />
-    <Setter Property="MinHeight" Value="32" />
-    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text}" />
   </Style>
 
   <!-- The editor. Its text size is the user's (View > Larger Text), set on each editor. -->
@@ -39,27 +27,40 @@
     <Setter Property="LineNumbersForeground" Value="{DynamicResource Look.line-number}" />
     <Setter Property="FontFamily" Value="{DynamicResource Look.font-code}" />
   </Style>
+  <!-- The caret's line is a band of colour, with no outline (as drawn). -->
   <Style Selector="aer|TextView">
     <Setter Property="CurrentLineBackground" Value="{DynamicResource Look.current-line}" />
+    <Setter Property="CurrentLineBorder">
+      <Pen Brush="Transparent" Thickness="0" />
+    </Setter>
+  </Style>
+  <!-- Selected text: the selection colour under strong text (Fluent's accent is amber in the dark theme, and several
+       syntax colours fall below 4.5 on the selection colour, so they give way to the strong text colour). -->
+  <Style Selector="aed|TextArea">
+    <Setter Property="SelectionBrush" Value="{DynamicResource Look.selected}" />
+    <Setter Property="SelectionForeground" Value="{DynamicResource Look.text-strong}" />
+  </Style>
+  <Style Selector="TextBox">
+    <Setter Property="SelectionBrush" Value="{DynamicResource Look.selected}" />
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource Look.text-strong}" />
   </Style>
 
-  <!-- The output pane: program output in the code font, error lines in the error colour. -->
-  <Style Selector="ListBox.output">
-    <Setter Property="FontFamily" Value="{DynamicResource Look.font-code}" />
+  <!-- The questions the IDE asks (Dialogs.cs): the text, then the buttons at the right. -->
+  <Style Selector="Window.dialog">
+    <Setter Property="MinWidth" Value="320" />
   </Style>
-  <Style Selector="TextBlock.outputError">
-    <Setter Property="Foreground" Value="{DynamicResource Look.error}" />
+  <Style Selector="StackPanel.dialogBody">
+    <Setter Property="Margin" Value="16" />
+    <Setter Property="Spacing" Value="16" />
   </Style>
-
-  <!-- ==================================================================================================================
-       The window as drawn (Main.dc.html, WindowDaylight.dc.html). The window's XAML and code carry the classes below;
-       the measures and colours are here.
-       ================================================================================================================== -->
-
-  <!-- Window text: 13px, as drawn. The editor's own size is the user's (set on each editor), so it is not touched. -->
-  <Style Selector=":is(Window)">
-    <Setter Property="FontSize" Value="13" />
-    <Setter Property="Foreground" Value="{DynamicResource Look.text}" />
+  <Style Selector="TextBlock.dialogText">
+    <Setter Property="MaxWidth" Value="480" />
+  </Style>
+  <Style Selector="StackPanel.dialogButtons">
+    <Setter Property="Spacing" Value="8" />
+  </Style>
+  <Style Selector="StackPanel.dialogButtons > Button">
+    <Setter Property="MinWidth" Value="80" />
   </Style>
 
   <!-- Menu bar: the "Bolt" name, then the menus, over a line. -->
@@ -228,7 +229,9 @@
     <Setter Property="Foreground" Value="{DynamicResource Look.text-muted}" />
     <Setter Property="Padding" Value="12,10,12,6" />
   </Style>
+  <!-- The examples, help and output panes. -->
   <Style Selector="Border.pane">
+    <Setter Property="Background" Value="{DynamicResource Look.panel}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
   </Style>
   <Style Selector="Grid#MainGrid > GridSplitter">
@@ -267,15 +270,9 @@
     <Setter Property="LineHeight" Value="19" />
   </Style>
 
-  <!-- The caret's line is a band of colour, with no outline (as drawn). -->
-  <Style Selector="aer|TextView">
-    <Setter Property="CurrentLineBorder">
-      <Pen Brush="Transparent" Thickness="0" />
-    </Setter>
-  </Style>
-
   <!-- The bar above a built-in example and the go-to-line bar. -->
   <Style Selector="Border.exampleBar">
+    <Setter Property="Background" Value="{DynamicResource Look.chrome}" />
     <Setter Property="Padding" Value="8,4" />
   </Style>
   <Style Selector="Border.exampleBar > StackPanel">
@@ -324,6 +321,8 @@
     <Setter Property="Spacing" Value="10" />
   </Style>
   <Style Selector="Button.closeTab">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="4,0" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Foreground" Value="{DynamicResource Look.text-muted}" />
@@ -355,14 +354,19 @@
     <Setter Property="Spacing" Value="4" />
   </Style>
 
-  <!-- The output pane: rows as tight as lines of text. -->
+  <!-- The output pane: program output in the code font, rows as tight as lines of text, error lines in the error
+       colour. -->
   <Style Selector="ListBox.output">
+    <Setter Property="FontFamily" Value="{DynamicResource Look.font-code}" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="Background" Value="Transparent" />
   </Style>
   <Style Selector="ListBox.output ListBoxItem">
     <Setter Property="Padding" Value="12,1" />
     <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="TextBlock.outputError">
+    <Setter Property="Foreground" Value="{DynamicResource Look.error}" />
   </Style>
 
   <!-- The completion list and the parameter hint: the popup colour, a line, radius 8, a shadow, the code font. -->
@@ -372,6 +376,8 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="10,5" />
+    <Setter Property="Margin" Value="0,0,8,10" />
+    <Setter Property="BoxShadow" Value="0 4 14 0 #50000000" />
     <Setter Property="TextElement.FontFamily" Value="{DynamicResource Look.font-code}" />
     <Setter Property="TextElement.Foreground" Value="{DynamicResource Look.text}" />
   </Style>
@@ -388,11 +394,8 @@
   <Style Selector="cc|CompletionList">
     <Setter Property="Margin" Value="0,0,8,10" />
   </Style>
-  <Style Selector="cc|CompletionListBox /template/ Border#border, Border.parameterHint">
+  <Style Selector="cc|CompletionListBox /template/ Border#border">
     <Setter Property="BoxShadow" Value="0 4 14 0 #50000000" />
-  </Style>
-  <Style Selector="Border.parameterHint">
-    <Setter Property="Margin" Value="0,0,8,10" />
   </Style>
   <Style Selector="cc|CompletionListBox ListBoxItem">
     <Setter Property="Padding" Value="12,3" />
@@ -408,8 +411,15 @@
   <Style Selector="cc|CompletionListBox ListBoxItem:selected">
     <Setter Property="FontWeight" Value="Normal" />
   </Style>
-  <Style Selector="cc|CompletionListBox ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+  <!-- A chosen row in any list (the completion list, the help search, the output pane), whether the pointer is over it or
+       the list has the focus: the selection colour under strong text, not Fluent's accent (amber in the dark theme).
+       After the completion list's pointer-over row, so that a chosen row stays chosen under the pointer. -->
+  <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Look.selected}" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-strong}" />
+  </Style>
+  <!-- An error line in the output on the chosen row: the error colour is below 4.5 on the selection colour. -->
+  <Style Selector="ListBox.output ListBoxItem:selected TextBlock.outputError">
     <Setter Property="Foreground" Value="{DynamicResource Look.text-strong}" />
   </Style>
   <Style Selector="cc|CompletionTipContentControl">
@@ -500,9 +510,11 @@
     <Setter Property="FontFamily" Value="{DynamicResource Look.rule.code.font-family}" />
   </Style>
 
-  <!-- Lists: the marker in a 28px column, 6px from the text; the blocks of an item 4px apart. -->
+  <!-- Lists: the marker at the right of a 28px column (22 and the 6px to the text; a wider number widens it); the
+       blocks of an item 4px apart. -->
   <Style Selector="TextBlock.helpMarker">
-    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="MinWidth" Value="22" />
+    <Setter Property="TextAlignment" Value="Right" />
     <Setter Property="Margin" Value="0,0,6,0" />
   </Style>
   <Style Selector="StackPanel.helpItem">

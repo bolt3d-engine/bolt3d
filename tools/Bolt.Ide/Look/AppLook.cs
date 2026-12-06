@@ -2,8 +2,6 @@ namespace Bolt.Ide;
 
 // Usings inside the namespace: see Program.cs (the engine's Bolt.Window, Bolt.Key… would win otherwise).
 using System.Collections.Concurrent;
-using System.Globalization;
-using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -39,7 +37,6 @@ public sealed partial class AppLook
     readonly ConcurrentDictionary<Rgb, IBrush> brushes = new();
     readonly ConcurrentDictionary<string, FontFamily> fonts = new();
     readonly Palette?[] palettes = new Palette?[2];
-    Styles? helpStyles;
 
     public AppLook(StyleSheet sheet, string? problem = null)
     {
@@ -93,8 +90,10 @@ public sealed partial class AppLook
         Error: BrushOf(Sheet.Color("--error", theme)),
         NotImplemented: BrushOf(Sheet.Color("--not-implemented", theme)));
 
-    /// <summary>Puts this look into the application: theme resources, Fluent's palette and <see cref="HelpStyles"/>,
-    /// in place of what an earlier call put there.</summary>
+    /// <summary>Puts this look into the application: theme resources, Fluent's palette and the help styles
+    /// (<see cref="AppliedHelpStyles"/>), in place of what an earlier call put there.</summary>
+    /// <remarks>A second call does not refresh the brushes Fluent has already built from its palette: they may keep
+    /// the first look's colours. The app calls this once, at start.</remarks>
     public void Apply(Application app)
     {
         var merged = app.Resources.MergedDictionaries;
@@ -113,13 +112,13 @@ public sealed partial class AppLook
         }
     }
 
-    /// <summary>One entry per help rule, in the order of <see cref="HelpSelectors"/>: the styles of the class
-    /// <c>help-&lt;selector&gt;</c>, one for each kind of control a page is drawn with (<c>:is(TextBlock).help-h1</c>,
-    /// <c>:is(Border).help-h1</c>…), setting what the rule sets from the theme resources. <see cref="Apply"/> adds a
-    /// copy of these to the application.</summary>
+    /// <summary>The help styles <see cref="Apply"/> put in the application: one entry per help rule, in the order of
+    /// <see cref="HelpSelectors"/>, holding the styles of the class <c>help-&lt;selector&gt;</c>, one for each kind of
+    /// control a page is drawn with (<c>:is(TextBlock).help-h1</c>, <c>:is(Border).help-h1</c>…), setting what the
+    /// rule sets from the theme resources. Null before <see cref="Apply"/>.</summary>
     /// <remarks>Flat selectors, not one <c>.help-h1</c> style with nested ones: nested styles built in code matched
     /// controls without the class (Avalonia 11.3).</remarks>
-    public Styles HelpStyles => helpStyles ??= BuildHelpStyles();
+    internal static Styles? AppliedHelpStyles(Application app) => app.Styles.OfType<LookStyles>().LastOrDefault();
 
     // ---- Resources -----------------------------------------------------------------------------------------------
 
@@ -147,17 +146,14 @@ public sealed partial class AppLook
         return resources;
     }
 
-    object NamedValue(string name, LookTheme theme)
+    /// <summary>The resource of a name, of the kind the built-in sheet gives the name (a colour stays a brush whatever
+    /// the file says), read through the sheet's getters, which fall back to the built-in value.</summary>
+    object NamedValue(string name, LookTheme theme) => Sheet.Kind(name, theme) switch
     {
-        var text = Sheet.Text(name, theme);
-        if (HexColor().IsMatch(text))
-            return Brush(name, theme == LookTheme.Dark ? ThemeVariant.Dark : ThemeVariant.Light);
-        if (text.EndsWith("px", StringComparison.Ordinal) && double.TryParse(text[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out var px))
-            return px;
-        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
-            return number;
-        return FontOf(text);
-    }
+        NameKind.Colour => BrushOf(Sheet.Color(name, theme)),
+        NameKind.Size or NameKind.Number => Sheet.Number(name, theme),
+        _ => FontOf(Sheet.Text(name, theme)),
+    };
 
     /// <summary>The Avalonia values of one rule's properties, by CSS property name.</summary>
     IEnumerable<(string Property, object Value)> RuleValues(string selector, LookTheme theme)
@@ -264,6 +260,13 @@ public sealed partial class AppLook
                 }
                 if (child.Setters.Count > 0)
                     rule.Add(child);
+                // The first block of its container sits at the container's own edge: the gap above it is the
+                // container's (the page's gap above a list, not the gap and the first item's margin-top).
+                if (set.Contains("margin-top") && properties.ContainsKey("margin-top"))
+                    rule.Add(new Style(x => x.Is(kind).Class(className).NthChild(0, 1))
+                    {
+                        Setters = { new Setter(Layoutable.MarginProperty, new Thickness(0)) },
+                    });
             }
             styles.Add(rule);
         }
@@ -317,6 +320,4 @@ public sealed partial class AppLook
             .Where(n => n.Length > 0 && !genericFonts.Contains(n, StringComparer.OrdinalIgnoreCase)).ToList();
         return names.Count == 0 ? FontFamily.Default : new FontFamily(string.Join(", ", names));
     });
-
-    [GeneratedRegex(@"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")] private static partial Regex HexColor();
 }

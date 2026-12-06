@@ -81,6 +81,19 @@ public sealed class WindowDialogs : IDialogs
     /// <returns>The value of the button pressed; null when the window is closed another way.</returns>
     async Task<object?> Ask(string text, params (string Label, object Value)[] buttons)
     {
+        var dialog = Build(text, buttons.Select(b => b.Label).ToArray(), out var buttonControls);
+        for (var i = 0; i < buttons.Length; i++)
+        {
+            var value = buttons[i].Value;
+            buttonControls[i].Click += (_, _) => dialog.Close(value);
+        }
+        return await dialog.ShowDialog<object?>(Owner!);
+    }
+
+    /// <summary>The question's window: the text, then the buttons at the right. Its measures are the styles of the
+    /// classes dialog, dialogBody, dialogText and dialogButtons (Look/Controls.axaml).</summary>
+    internal static Avalonia.Controls.Window Build(string text, IReadOnlyList<string> labels, out Button[] buttons)
+    {
         var dialog = new Avalonia.Controls.Window
         {
             Title = "Bolt IDE",
@@ -88,27 +101,22 @@ public sealed class WindowDialogs : IDialogs
             CanResize = false,
             ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            MinWidth = 320,
+            Classes = { "dialog" },
         };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-        foreach (var (label, value) in buttons)
-        {
-            var button = new Button { Content = label, MinWidth = 80 };
-            button.Click += (_, _) => dialog.Close(value);
-            row.Children.Add(button);
-        }
-        ((Button)row.Children[0]).IsDefault = true;
-        ((Button)row.Children[^1]).IsCancel = true;
+        buttons = labels.Select(label => new Button { Content = label }).ToArray();
+        buttons[0].IsDefault = true;
+        buttons[^1].IsCancel = true;
+        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Classes = { "dialogButtons" } };
+        row.Children.AddRange(buttons);
         dialog.Content = new StackPanel
         {
-            Margin = new Avalonia.Thickness(16),
-            Spacing = 16,
+            Classes = { "dialogBody" },
             Children =
             {
-                new TextBlock { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 480 },
+                new TextBlock { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Classes = { "dialogText" } },
                 row,
             },
         };
-        return await dialog.ShowDialog<object?>(Owner!);
+        return dialog;
     }
 }

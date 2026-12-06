@@ -24,8 +24,25 @@ public sealed partial class StyleSheet
     static readonly Rgb grey = new(0x80, 0x80, 0x80);
     static readonly StyleRule emptyRule = new(null, null, null, null, null, null, null, null, null, null, null, null, null);
 
-    static readonly Lazy<StyleSheet> builtIn = new(() => Parse(BuiltInText));
+    /// <summary>The range of each size or number property, both ends allowed. A value outside is warned about and left
+    /// out, so the built-in value fills in.</summary>
+    static readonly Dictionary<string, (double Min, double Max, string Unit)> ranges = new()
+    {
+        ["font-size"] = (6, 96, "px"),
+        ["line-height"] = (0.8, 4, ""),
+        ["padding"] = (0, 200, "px"),
+        ["margin-top"] = (0, 200, "px"),
+        ["gap"] = (0, 200, "px"),
+        ["border-radius"] = (0, 999, "px"),
+        ["letter-spacing"] = (-5, 20, "px"),
+        ["font-weight"] = (100, 900, ""),
+    };
+
+    // The built-in sheet is read without the kind check, which needs the built-in sheet.
+    static readonly Lazy<StyleSheet> builtIn = new(() => new Reader(BuiltInText, null).Read());
     static readonly Lazy<string> builtInText = new(ReadEmbedded);
+    static readonly Lazy<Dictionary<string, NameKind>> builtInKinds =
+        new(() => BuiltIn.names[0].ToDictionary(n => n.Key, n => KindOf(n.Value)));
 
     readonly Dictionary<string, string>[] names;
     readonly Dictionary<string, StyleRule>[] rules;
@@ -49,8 +66,8 @@ public sealed partial class StyleSheet
     /// <summary>All names in either theme, like <c>--chrome</c>.</summary>
     public IReadOnlyCollection<string> Names => names[0].Keys.Union(names[1].Keys).ToList();
 
-    /// <summary>Reads the text. Never throws.</summary>
-    public static StyleSheet Parse(string css) => new Reader(css ?? "").Read();
+    /// <summary>Reads the text. Never throws. A name the built-in sheet has must have a value of the same kind.</summary>
+    public static StyleSheet Parse(string css) => new Reader(css ?? "", builtInKinds.Value).Read();
 
     /// <summary>
     /// Reads the file, and fills each name and rule property it lacks from the built-in sheet. <paramref name="problem"/>
@@ -58,15 +75,19 @@ public sealed partial class StyleSheet
     /// </summary>
     public static StyleSheet Load(string? path, out string? problem)
     {
+        if (path is null || !File.Exists(path))
+        {
+            problem = "help.css: not found, built-in values used";
+            return BuiltIn;
+        }
         string text;
         try
         {
-            if (path is null || !File.Exists(path)) throw new FileNotFoundException();
             text = File.ReadAllText(path, Encoding.UTF8);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            problem = "help.css: not found, built-in values used";
+            problem = "help.css: cannot be read, built-in values used";
             return BuiltIn;
         }
         var sheet = Parse(text);
@@ -92,6 +113,33 @@ public sealed partial class StyleSheet
         if (!ReferenceEquals(this, BuiltIn) && BuiltIn.names[(int)theme].TryGetValue(name, out text)) return text;
         return "";
     }
+
+    /// <summary>What the name holds: the kind of the built-in value when the built-in sheet has the name (a value of
+    /// another kind never gets in), else the kind of this sheet's own value.</summary>
+    public NameKind Kind(string name, LookTheme theme) =>
+        builtInKinds.Value.TryGetValue(name, out var kind) ? kind : KindOf(Text(name, theme));
+
+    /// <summary>The size or number named, <c>px</c> left off. Unknown or not a number: 0.</summary>
+    public double Number(string name, LookTheme theme)
+    {
+        var text = Text(name, theme);
+        return TryPx(text, out var px) ? px : TryNumber(text, out var number) ? number : 0;
+    }
+
+    /// <summary>The kind of a value as written.</summary>
+    public static NameKind KindOf(string value) =>
+        HexColor().IsMatch(value) ? NameKind.Colour
+        : PxValue().IsMatch(value) ? NameKind.Size
+        : PlainNumber().IsMatch(value) ? NameKind.Number
+        : NameKind.Font;
+
+    static string Describe(NameKind kind) => kind switch
+    {
+        NameKind.Colour => "a colour (#RGB or #RRGGBB)",
+        NameKind.Size => "a size in px",
+        NameKind.Number => "a number",
+        _ => "a font list",
+    };
 
     /// <summary>The rule of a selector for the theme, <c>var()</c> resolved. Unknown selector: all properties null.</summary>
     public StyleRule Rule(string selector, LookTheme theme) =>
@@ -158,9 +206,12 @@ public sealed partial class StyleSheet
         readonly List<StyleWarning> warnings = [];
         readonly Dictionary<string, (string Value, int Line)>[] rawNames = [new(), new()];
         readonly Dictionary<string, Dictionary<string, (string Value, int Line)>>[] rawRules = [new(), new()];
+        readonly Dictionary<string, NameKind>? kinds;
 
-        public Reader(string css)
+        /// <param name="kinds">The kind each known name must have; null for none.</param>
+        public Reader(string css, Dictionary<string, NameKind>? kinds)
         {
+            this.kinds = kinds;
             text = Clean(css);
             for (int i = 0; i < text.Length; i++)
                 if (text[i] == '\n') lineEnds.Add(i);
@@ -180,6 +231,11 @@ public sealed partial class StyleSheet
                     var value = Resolve(raw.Value, theme, raw.Line);
                     if (value is null) continue;
                     if (!ValidNameValue(value)) { Warn(raw.Line, $"value of {name} is not supported"); continue; }
+                    if (kinds is not null && kinds.TryGetValue(name, out var kind) && KindOf(value) != kind)
+                    {
+                        Warn(raw.Line, $"{name} must be {Describe(kind)}, not '{Short(value)}'");
+                        continue;
+                    }
                     names[t][name] = value;
                 }
                 foreach (var selector in rawRules[0].Keys.Union(rawRules[1].Keys))
@@ -334,39 +390,62 @@ public sealed partial class StyleSheet
             {
                 var value = Resolve(raw, theme, line);
                 if (value is null) continue;
-                bool ok = false;
+                bool ok = false, inRange = true;
                 switch (property)
                 {
                     case "color": ok = TryHex(value, out var c1); color = ok ? c1 : color; break;
                     case "background": ok = TryHex(value, out var c2); background = ok ? c2 : background; break;
                     case "border-color": ok = TryHex(value, out var c3); borderColor = ok ? c3 : borderColor; break;
-                    case "border-radius": ok = TryPx(value, out var d1); radius = ok ? d1 : radius; break;
-                    case "font-size": ok = TryPx(value, out var d2); size = ok ? d2 : size; break;
-                    case "letter-spacing": ok = TryPx(value, out var d3); spacing = ok ? d3 : spacing; break;
-                    case "margin-top": ok = TryPx(value, out var d4); marginTop = ok ? d4 : marginTop; break;
-                    case "gap": ok = TryPx(value, out var d5); gap = ok ? d5 : gap; break;
-                    case "line-height": ok = TryNumber(value, out var d6); lineHeight = ok ? d6 : lineHeight; break;
-                    case "font-weight": ok = TryNumber(value, out var d7); weight = ok ? (int)Math.Round(d7) : weight; break;
+                    case "border-radius": ok = Px(property, value, out var d1, ref inRange); radius = ok ? d1 : radius; break;
+                    case "font-size": ok = Px(property, value, out var d2, ref inRange); size = ok ? d2 : size; break;
+                    case "letter-spacing": ok = Px(property, value, out var d3, ref inRange); spacing = ok ? d3 : spacing; break;
+                    case "margin-top": ok = Px(property, value, out var d4, ref inRange); marginTop = ok ? d4 : marginTop; break;
+                    case "gap": ok = Px(property, value, out var d5, ref inRange); gap = ok ? d5 : gap; break;
+                    case "line-height": ok = Number(property, value, out var d6, ref inRange); lineHeight = ok ? d6 : lineHeight; break;
+                    case "font-weight": ok = Number(property, value, out var d7, ref inRange); weight = ok ? (int)Math.Round(d7) : weight; break;
                     case "font-family": ok = FontList().IsMatch(value); family = ok ? value : family; break;
                     case "text-transform":
                         ok = value is "uppercase" or "none";
                         if (ok) upper = value == "uppercase";
                         break;
-                    case "padding": ok = TryPadding(value, out var box); padding = ok ? box : padding; break;
+                    case "padding": ok = TryPadding(value, out var box, ref inRange); padding = ok ? box : padding; break;
                 }
-                if (!ok) Warn(line, $"'{Short(value)}' is not a value {property} can have");
+                if (!inRange)
+                {
+                    var (min, max, unit) = ranges[property];
+                    Warn(line, $"'{Short(value)}' is outside what {property} can be ({Format(min)}{unit} to {Format(max)}{unit})");
+                }
+                else if (!ok) Warn(line, $"'{Short(value)}' is not a value {property} can have");
             }
             return new StyleRule(color, background, borderColor, radius, family, size, weight, lineHeight, spacing, upper, padding, marginTop, gap);
         }
 
-        static bool TryPadding(string value, out Box box)
+        static string Format(double v) => v.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>A px value of the property within its range. Out of range: false, and <paramref name="inRange"/>
+        /// false.</summary>
+        static bool Px(string property, string value, out double result, ref bool inRange) =>
+            TryPx(value, out result) && InRange(property, result, ref inRange);
+
+        static bool Number(string property, string value, out double result, ref bool inRange) =>
+            TryNumber(value, out result) && InRange(property, result, ref inRange);
+
+        static bool InRange(string property, double value, ref bool inRange)
+        {
+            var (min, max, _) = ranges[property];
+            if (value >= min && value <= max) return true;
+            inRange = false;
+            return false;
+        }
+
+        static bool TryPadding(string value, out Box box, ref bool inRange)
         {
             box = default;
             var parts = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var v = new double[parts.Length];
             if (parts.Length is not (1 or 2 or 4)) return false;
             for (int i = 0; i < parts.Length; i++)
-                if (!TryPx(parts[i], out v[i])) return false;
+                if (!Px("padding", parts[i], out v[i], ref inRange)) return false;
             box = parts.Length switch
             {
                 1 => new Box(v[0], v[0], v[0], v[0]),

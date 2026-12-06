@@ -3,6 +3,9 @@ namespace Bolt.Ide.Core;
 /// <summary>The two looks of the IDE.</summary>
 public enum LookTheme { Light, Dark }
 
+/// <summary>What a named value is: <c>#RRGGBB</c>, <c>Npx</c>, a plain number, or anything else (a font list).</summary>
+public enum NameKind { Colour, Size, Number, Font }
+
 /// <summary>A colour as three bytes.</summary>
 public readonly record struct Rgb(byte R, byte G, byte B);
 

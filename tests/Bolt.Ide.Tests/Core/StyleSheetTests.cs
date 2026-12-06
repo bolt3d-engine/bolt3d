@@ -150,10 +150,100 @@ public class StyleSheetTests
     [InlineData("h1 { color: #111111;")]
     [InlineData("@import url(x);")]
     [InlineData("h1, h2 { }")]
+    // Sizes outside what a page can show.
+    [InlineData("body { font-size: 0px; }")]
+    [InlineData("body { font-size: -12px; }")]
+    [InlineData("body { font-size: 99999px; }")]
+    [InlineData("h1 { font-size: 5.9px; }")]
+    [InlineData("h1 { font-size: 97px; }")]
+    [InlineData("body { line-height: 0; }")]
+    [InlineData("body { line-height: 0.7; }")]
+    [InlineData("body { line-height: 4.5; }")]
+    [InlineData("pre { padding: -1px; }")]
+    [InlineData("pre { padding: 4px -2px; }")]
+    [InlineData("pre { padding: 201px 4px 4px 4px; }")]
+    [InlineData("h2 { margin-top: -4px; }")]
+    [InlineData("h2 { margin-top: 201px; }")]
+    [InlineData("body { gap: -1px; }")]
+    [InlineData("body { gap: 201px; }")]
+    [InlineData(".mark { border-radius: -1px; }")]
+    [InlineData(".mark { border-radius: 1000px; }")]
+    [InlineData("h2 { letter-spacing: -6px; }")]
+    [InlineData("h2 { letter-spacing: 21px; }")]
+    [InlineData("h1 { font-weight: 50; }")]
+    [InlineData("h1 { font-weight: 950; }")]
+    [InlineData(":root { --s: -3px; } body { font-size: var(--s); }")]
+    // A known name with a value of the wrong kind.
+    [InlineData(":root { --chrome: red; }")]
+    [InlineData(":root { --text: 12px; }")]
+    [InlineData(":root { --font-code: #fff; }")]
     public void BadInput_WarnsNeverThrows(string css)
     {
         var sheet = StyleSheet.Parse(css);
         Assert.NotEmpty(sheet.Warnings);
+    }
+
+    [Fact]
+    public void Sizes_AtTheEndsOfTheirRanges_Accepted()
+    {
+        var sheet = StyleSheet.Parse("body { font-size: 6px; line-height: 0.8; padding: 0px 200px; gap: 0px; }\n"
+            + "h1 { font-size: 96px; line-height: 4; margin-top: 200px; font-weight: 100; letter-spacing: -5px; }\n"
+            + "h2 { font-weight: 900; letter-spacing: 20px; margin-top: 0px; border-radius: 999px; }\n"
+            + "pre { border-radius: 0px; gap: 200px; }");
+        Assert.Empty(sheet.Warnings);
+        Assert.Equal(6, sheet.Rule("body", LookTheme.Light).FontSize);
+        Assert.Equal(96, sheet.Rule("h1", LookTheme.Light).FontSize);
+        Assert.Equal(-5, sheet.Rule("h1", LookTheme.Light).LetterSpacing);
+        Assert.Equal(999, sheet.Rule("h2", LookTheme.Light).BorderRadius);
+    }
+
+    [Fact]
+    public void SizeOutOfRange_LeavesThePropertyUnset()
+    {
+        var sheet = StyleSheet.Parse("body { font-size: 0px; color: #111111; }");
+        Assert.Null(sheet.Rule("body", LookTheme.Light).FontSize);
+        Assert.Equal(new Rgb(0x11, 0x11, 0x11), sheet.Rule("body", LookTheme.Light).Color);
+    }
+
+    [Fact]
+    public void Load_SizeOutOfRange_ProblemAndBuiltInSize()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, "body{font-size:0px}");
+            var sheet = StyleSheet.Load(path, out var problem);
+            Assert.Equal("help.css: 1 problems, built-in values used where needed", problem);
+            Assert.Equal(StyleSheet.BuiltIn.Rule("body", LookTheme.Light).FontSize, sheet.Rule("body", LookTheme.Light).FontSize);
+            Assert.Equal(14, sheet.Rule("body", LookTheme.Light).FontSize);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Theory]
+    [InlineData("--chrome", "red", "colour")]
+    [InlineData("--text", "12px", "colour")]
+    [InlineData("--font-code", "#fff", "font list")]
+    public void KnownName_WrongKind_WarnsAndKeepsBuiltIn(string name, string value, string kind)
+    {
+        var sheet = StyleSheet.Parse($":root {{ {name}: {value}; }}");
+        var warning = Assert.Single(sheet.Warnings);
+        Assert.Contains(name, warning.Text);
+        Assert.Contains(kind, warning.Text);
+        Assert.False(sheet.Has(name, LookTheme.Light));
+        Assert.Equal(StyleSheet.BuiltIn.Text(name, LookTheme.Dark), sheet.Text(name, LookTheme.Dark));
+    }
+
+    [Fact]
+    public void UnknownName_AnyKind_NoWarning()
+    {
+        var sheet = StyleSheet.Parse(":root { --mine: red; --size: 12px; --c: #fff; }");
+        Assert.Empty(sheet.Warnings);
+        Assert.Equal("red", sheet.Text("--mine", LookTheme.Light));
+        Assert.Equal(NameKind.Font, sheet.Kind("--mine", LookTheme.Light));
+        Assert.Equal(NameKind.Size, sheet.Kind("--size", LookTheme.Light));
+        Assert.Equal(12, sheet.Number("--size", LookTheme.Light));
+        Assert.Equal(NameKind.Colour, sheet.Kind("--chrome", LookTheme.Light));
     }
 
     [Fact]
@@ -178,6 +268,28 @@ public class StyleSheetTests
         Assert.Equal(StyleSheet.BuiltIn.Color("--accent", LookTheme.Dark), sheet.Color("--accent", LookTheme.Dark));
         StyleSheet.Load(null, out var none);
         Assert.Equal("help.css: not found, built-in values used", none);
+    }
+
+    [Fact]
+    public void Load_UnreadableFile_SaysSo()
+    {
+        // A folder where the file should be: it exists, but cannot be read as a file.
+        var folder = Path.Combine(Path.GetTempPath(), "bolt-help-css-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var sheet = StyleSheet.Load(folder, out var problem);
+            Assert.Equal("help.css: not found, built-in values used", problem);
+            File.WriteAllText(Path.Combine(folder, "help.css"), "body{}");
+            if (OperatingSystem.IsWindows())    // a file held open by another with no sharing
+            using (File.Open(Path.Combine(folder, "help.css"), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                StyleSheet.Load(Path.Combine(folder, "help.css"), out var locked);
+                Assert.Equal("help.css: cannot be read, built-in values used", locked);
+            }
+            Assert.Equal(StyleSheet.BuiltIn.Color("--accent", LookTheme.Dark), sheet.Color("--accent", LookTheme.Dark));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
     }
 
     [Fact]
