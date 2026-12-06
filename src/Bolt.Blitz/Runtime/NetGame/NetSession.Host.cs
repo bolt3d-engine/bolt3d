@@ -4,7 +4,8 @@ using System.Text;
 
 namespace Bolt.Blitz.NetGame;
 
-/// <summary>The host's side: listening, welcoming joiners, relaying, and checking every frame a joiner sends.</summary>
+/// <summary>The host's side: listening, welcoming joiners, relaying, and checking every frame a joiner sends. A joiner's
+/// migration listener uses the same accept loop and first-frame handling (see NetSession.Migration.cs for rejoins).</summary>
 internal sealed partial class NetSession
 {
     /// <summary>
@@ -21,6 +22,7 @@ internal sealed partial class NetSession
         if (listener is null) return null;
 
         var session = new NetSession(gameName, RandomNumberGenerator.GetBytes(NetLimits.GameIdBytes), isHost: true, options);
+        session._transport = transport;
         session._self = 1;
         session._secret = RandomNumberGenerator.GetBytes(NetLimits.SecretBytes);
         session._machines[1] = new MachineEntry(new MachineInfo(1, AddressBytes(options.BindAddress), listener.Port, SHA256.HashData(session._secret)));
@@ -40,9 +42,10 @@ internal sealed partial class NetSession
         (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).GetAddressBytes();
 
     /// <summary>
-    /// Accepts connections until the listener closes. At most <see cref="NetLimits.MaxPendingConnections"/> may be open
-    /// without having been welcomed: waiting for their hello (each for <see cref="NetGameOptions.ConnectTimeout"/> at most)
-    /// or refused and finishing (each for <see cref="NetGameOptions.StopFlush"/> at most). Further ones are closed at once.
+    /// Accepts connections until the listener closes (the host's game port, or a joiner's migration listener). At most
+    /// <see cref="NetLimits.MaxPendingConnections"/> may be open without having been welcomed: waiting for their first frame
+    /// (each for <see cref="NetGameOptions.ConnectTimeout"/> at most) or refused and finishing (each for
+    /// <see cref="NetGameOptions.StopFlush"/> at most). Further ones are closed at once. Held rejoins have their own bound.
     /// </summary>
     private void AcceptLoop()
     {
@@ -57,7 +60,7 @@ internal sealed partial class NetSession
                         connection.Dispose();
                         return;
                     }
-                    if (_links.Count(l => l.Machine == 0) >= NetLimits.MaxPendingConnections)
+                    if (_links.Count(l => l.Machine == 0 && l.State != LinkState.Held) >= NetLimits.MaxPendingConnections)
                     {
                         connection.Dispose();
                         continue;
@@ -80,11 +83,19 @@ internal sealed partial class NetSession
         {
             // Leaving, or this conversation is over: read on until the other side closes, and ignore what comes.
             if (_closing || link.State == LinkState.Finishing) return true;
-            if (link.State == LinkState.Pending)
+            switch (link.State)
             {
-                if (frame is not Hello hello) throw new NetProtocolException("Expected a hello");
-                Welcome(link, hello);
-                return true;
+                case LinkState.Pending when frame is Rejoin rejoin:
+                    OnRejoin(link, rejoin);
+                    return true;
+                case LinkState.Pending when frame is Hello hello:
+                    if (_isHost) Welcome(link, hello);
+                    else link.SendLast(FrameCodec.Write(new Refuse(RefuseReason.NotHost)));
+                    return true;
+                case LinkState.Pending:
+                    throw new NetProtocolException("Expected a hello or a rejoin");
+                case LinkState.Held:
+                    throw new NetProtocolException("A held rejoiner sent a frame");
             }
             var machine = _machines[link.Machine];
             switch (frame)
@@ -165,8 +176,11 @@ internal sealed partial class NetSession
         var owner = NetLimits.MachineOf(message.To);
         if (owner == fromMachine) return;
         if (owner == _self) Deliver(InboxRecord.Of(message), message.Reliable);
-        else if (_machines.TryGetValue(owner, out var machine) && machine.Link is { State: LinkState.Established } link)
-            SendTo(link, FrameCodec.Write(message), message.Reliable);
+        else if (_machines.TryGetValue(owner, out var machine))
+        {
+            if (machine.Link is { State: LinkState.Established } link) SendTo(link, FrameCodec.Write(message), message.Reliable);
+            else if (machine.Held is not null) HoldFor(machine, FrameCodec.Write(message), message.Reliable);
+        }
     }
 
     /// <summary>A joiner left or was lost: 101 here for its players, and the others are told. Caller holds <see cref="_gate"/>.</summary>
@@ -174,13 +188,21 @@ internal sealed partial class NetSession
     {
         if (link.Left || link.Machine == 0) return;
         link.Left = true;
-        if (!_machines.Remove(link.Machine, out var machine)) return;
+        DropMachine(link.Machine);
+    }
+
+    /// <summary>A machine is no longer in the game: 101 here for its players, and the others are told. Caller holds <see cref="_gate"/>.</summary>
+    private void DropMachine(int number)
+    {
+        if (!_machines.Remove(number, out var machine)) return;
+        machine.Held?.Close();
+        machine.Held = null;
         foreach (var id in machine.Players)
         {
             _players.Remove(id);
             Deliver(InboxRecord.Deleted(id));
         }
-        Spread(FrameCodec.Write(new MachineLeft(link.Machine)), link.Machine);
+        Spread(FrameCodec.Write(new MachineLeft(number)), number);
     }
 
     private void HostLinkEnded(Link link)
@@ -188,6 +210,7 @@ internal sealed partial class NetSession
         lock (_gate)
         {
             _links.Remove(link);
+            _heldRejoins.Remove(link);
             if (!_closing) MachineLeaves(link);
         }
     }

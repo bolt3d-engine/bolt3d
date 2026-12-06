@@ -18,6 +18,8 @@ internal sealed partial class NetSession
         public static InboxRecord Of(Message m) => new(InboxKind.Message, m.From, m.To, m.Type, m.Data, "");
 
         public static readonly InboxRecord Lost = new(InboxKind.Lost, 0, 0, 0, [], "");
+
+        public static readonly InboxRecord NowHost = new(InboxKind.NowHost, 0, 0, 0, [], "");
     }
 
     /// <summary>
@@ -106,6 +108,34 @@ internal sealed partial class NetSession
                 _bytes += frame.Length;
                 Monitor.PulseAll(_lock);
                 return true;
+            }
+        }
+
+        /// <summary>Queues frames that were held for this connection elsewhere, beyond the bound (they were bounded where they
+        /// were held); dropped after the end.</summary>
+        public void AddHeld(byte[][] frames)
+        {
+            lock (_lock)
+            {
+                if (_lastAdded || _closed) return;
+                foreach (var frame in frames)
+                {
+                    _frames.Enqueue(frame);
+                    _bytes += frame.Length;
+                }
+                Monitor.PulseAll(_lock);
+            }
+        }
+
+        /// <summary>Removes and returns every frame waiting, in order (a queue whose frames move to a connection).</summary>
+        public byte[][] TakeAll()
+        {
+            lock (_lock)
+            {
+                byte[][] all = [.. _frames];
+                _frames.Clear();
+                _bytes = 0;
+                return all;
             }
         }
 

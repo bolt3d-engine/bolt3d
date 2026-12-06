@@ -8,8 +8,9 @@ internal readonly record struct NetMessage(int Type, int From, int To, byte[] Da
 /// <summary>
 /// One machine's part in a net game, as Blitz3D's multiplay.cpp shows it to the program, over Bolt's own protocol: the
 /// host holds a connection to every joiner and relays between them.
-/// <para>Threads: per connection one reader and one writer (the writer also pings and notices silence); on the host one
-/// accept thread. All are background threads named with <see cref="NetLimits.ThreadPrefix"/>.</para>
+/// <para>Threads: per connection one reader and one writer (the writer also pings and notices silence); one accept thread
+/// on the host's listener and on a joiner's migration listener; while the host is being replaced, one migration thread
+/// (see NetSession.Migration.cs). All are background threads named with <see cref="NetLimits.ThreadPrefix"/>.</para>
 /// <para>Two player tables: the network table (<see cref="_players"/>, <see cref="_machines"/>), changed by reader threads
 /// as frames arrive and by the local player commands, under <see cref="_gate"/>; and the program table
 /// (<see cref="_known"/>, <see cref="_pending"/>), changed only by <see cref="CreatePlayer"/>, <see cref="DeletePlayer"/> and
@@ -241,14 +242,27 @@ internal sealed partial class NetSession : IDisposable
         foreach (var link in links) link.Close();
     }
 
-    /// <summary>Queues an encoded frame for every other machine this one talks to: the host's joiners except
-    /// <paramref name="exceptMachine"/>, or a joiner's host. Caller holds <see cref="_gate"/>.</summary>
+    /// <summary>
+    /// Queues an encoded frame for every other machine this one talks to: the host's joiners except
+    /// <paramref name="exceptMachine"/> (and, in a new host's rejoin window, the machines not back yet), or a joiner's host.
+    /// While a joiner's host is being replaced the frame waits for the new host. Caller holds <see cref="_gate"/>.
+    /// </summary>
     private void Spread(byte[] frame, int exceptMachine, bool reliable = true)
     {
+        if (!_isHost && _held is { } held)
+        {
+            if (!held.TryAdd(frame) && reliable) LoseHost();   // the same bound as a connection's queue
+            return;
+        }
         // A removal on the way (SendTo) changes link states, never the list, so the loop needs no copy.
         foreach (var link in _links)
         {
             if (link.State == LinkState.Established && link.Machine != exceptMachine) SendTo(link, frame, reliable);
+        }
+        if (_phase != MigrationPhase.Window) return;
+        foreach (var machine in Awaiting())
+        {
+            if (machine.Info.Number != exceptMachine) HoldFor(machine, frame, reliable);
         }
     }
 
@@ -304,9 +318,13 @@ internal sealed partial class NetSession : IDisposable
         foreach (var link in _links)
         {
             if (link.State == LinkState.Established) link.SendLast(GoodbyeFrame);
-            else if (link.State == LinkState.Pending) link.Close();
+            else if (link.State is LinkState.Pending or LinkState.Held) link.Close();
         }
         _listener?.Dispose();
+        // A migration on the way stops: nothing waits for a new host any more, and the migration thread wakes.
+        _held?.Close();
+        _rejoinConnection?.Dispose();
+        Monitor.PulseAll(_gate);
     }
 
     /// <summary>Starts a link's threads and tracks them for <see cref="Dispose"/>. Caller holds <see cref="_gate"/>.</summary>
@@ -342,7 +360,11 @@ internal sealed partial class NetSession : IDisposable
         /// <summary>Live players of the machine.</summary>
         public SortedSet<int> Players { get; } = [];
 
-        /// <summary>The n of the last player id the machine created (only tracked for this machine and, on the host, joiners).</summary>
+        /// <summary>The highest n of a player id of this machine seen so far (so a host refuses a reused id).</summary>
         public int LastN { get; set; }
+
+        /// <summary>On a new host in its rejoin window, the frames waiting for this machine until it rejoins; null when it
+        /// has rejoined or is not expected to.</summary>
+        public OutgoingQueue? Held { get; set; }
     }
 }

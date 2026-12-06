@@ -2,14 +2,19 @@ namespace Bolt.Blitz.NetGame;
 
 internal sealed partial class NetSession
 {
-    private enum LinkState { Pending, Established, Finishing }
+    /// <summary>
+    /// Pending: waiting for the first frame (a hello, or a rejoin on a joiner's migration listener). Held: a rejoin waits
+    /// for this machine to become host. Established: a member of the game. Finishing: an orderly last frame is on its way.
+    /// </summary>
+    private enum LinkState { Pending, Held, Established, Finishing }
 
     /// <summary>
     /// One connection with its reader and writer threads. The reader parses frames and hands them to the session; its end
     /// (end of stream, I/O error, protocol violation, or the session asking to stop) is reported to the session once. The
     /// writer drains the outgoing queue, pings after <see cref="NetGameOptions.PingAfter"/> of quiet, and closes the
     /// connection after <see cref="NetGameOptions.SilenceTimeout"/> without a frame, or a pending one that has no hello
-    /// after <see cref="NetGameOptions.ConnectTimeout"/>. After an orderly last frame it waits up to
+    /// after <see cref="NetGameOptions.ConnectTimeout"/>; a held rejoin is answered "not host" when its time is up. After an
+    /// orderly last frame it waits up to
     /// <see cref="NetGameOptions.StopFlush"/> for the other side to close before closing itself.
     /// </summary>
     private sealed class Link
@@ -18,7 +23,7 @@ internal sealed partial class NetSession
         private readonly INetConnection _connection;
         private readonly OutgoingQueue _queue = new();
         private readonly long _opened;
-        private long _lastHeard, _lastSent;
+        private long _lastHeard, _lastSent, _heldUntil;
         private int _closed;
         private volatile LinkState _state;
         private Timer? _closeTimer;
@@ -47,10 +52,22 @@ internal sealed partial class NetSession
         /// <summary>The host processed this machine's leaving (under the session's gate).</summary>
         public bool Left { get; set; }
 
+        /// <summary>The connection ended because the other side broke the protocol (set by the reader before it reports the end).</summary>
+        public bool Violated { get; private set; }
+
+        /// <summary>The rejoin this link holds while <see cref="State"/> is <see cref="LinkState.Held"/> (under the session's gate).</summary>
+        public Rejoin? HeldRejoin { get; set; }
+
+        /// <summary>The conversation's state. Becoming established counts as hearing from the other side: a rejoin may have
+        /// been held for longer than the silence timeout.</summary>
         public LinkState State
         {
             get => _state;
-            set => _state = value;
+            set
+            {
+                if (value == LinkState.Established) Volatile.Write(ref _lastHeard, Environment.TickCount64);
+                _state = value;
+            }
         }
 
         public System.Net.IPAddress RemoteAddress => _connection.RemoteAddress;
@@ -66,6 +83,17 @@ internal sealed partial class NetSession
 
         /// <summary>Queues an encoded frame; false when the outgoing queue is full (the other side is not taking data).</summary>
         public bool Send(byte[] frame) => _queue.TryAdd(frame);
+
+        /// <summary>Queues frames that waited for this connection elsewhere (bounded there), ahead of anything sent later.</summary>
+        public void Adopt(byte[][] frames) => _queue.AddHeld(frames);
+
+        /// <summary>Holds a rejoin for up to <paramref name="time"/>; then the session is asked to answer it.</summary>
+        public void Hold(Rejoin rejoin, TimeSpan time)
+        {
+            HeldRejoin = rejoin;
+            Volatile.Write(ref _heldUntil, Environment.TickCount64 + (long)time.TotalMilliseconds);
+            _state = LinkState.Held;
+        }
 
         /// <summary>Queues the frame that ends the conversation; nothing is sent after it.</summary>
         public void SendLast(byte[] frame)
@@ -106,9 +134,13 @@ internal sealed partial class NetSession
                     if (!_session.OnFrame(this, frame)) break;
                 }
             }
-            catch (Exception e) when (e is NetProtocolException or IOException or ObjectDisposedException)
+            catch (NetProtocolException)
             {
-                // A violation or a broken connection: either way this connection is over.
+                Violated = true;
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException)
+            {
+                // A broken connection: this connection is over.
             }
             finally
             {
@@ -127,9 +159,11 @@ internal sealed partial class NetSession
                 while (true)
                 {
                     var now = Environment.TickCount64;
-                    var due = Volatile.Read(ref _lastHeard) + silence - now;
-                    if (_state == LinkState.Established) due = Math.Min(due, _lastSent + ping - now);
-                    else if (_state == LinkState.Pending) due = Math.Min(due, helloBy - now);
+                    var state = _state;
+                    // A held rejoiner waits for its answer in silence, so only the holding time applies to it.
+                    var due = state == LinkState.Held ? Volatile.Read(ref _heldUntil) - now : Volatile.Read(ref _lastHeard) + silence - now;
+                    if (state == LinkState.Established) due = Math.Min(due, _lastSent + ping - now);
+                    else if (state == LinkState.Pending) due = Math.Min(due, helloBy - now);
                     switch (_queue.Take(TimeSpan.FromMilliseconds(Math.Max(1, due)), out var frame, out var last))
                     {
                         case TakeResult.Closed:
@@ -144,9 +178,15 @@ internal sealed partial class NetSession
                             break;
                         default:
                             now = Environment.TickCount64;
+                            state = _state;
+                            if (state == LinkState.Held)
+                            {
+                                if (now >= Volatile.Read(ref _heldUntil)) _session.OnHoldExpired(this);
+                                break;
+                            }
                             if (now - Volatile.Read(ref _lastHeard) >= silence) return;
-                            if (_state == LinkState.Pending && now >= helloBy) return;   // no hello in time
-                            if (_state == LinkState.Established && now - _lastSent >= ping) Write(PingFrame);
+                            if (state == LinkState.Pending && now >= helloBy) return;   // no first frame in time
+                            if (state == LinkState.Established && now - _lastSent >= ping) Write(PingFrame);
                             break;
                     }
                 }

@@ -467,7 +467,7 @@ public class HostilePeerTests
     }
 
     [Fact]
-    public void A_host_that_stops_receiving_ends_the_game_and_gets_200()
+    public void A_host_that_stops_receiving_leaves_the_game_and_gets_200()
     {
         using var game = new Game();
         for (var i = 0; i <= NetLimits.InboxMessages; i++) game.Honest.Send(1, Bytes("m"), game.J, game.H, reliable: true);
@@ -476,7 +476,9 @@ public class HostilePeerTests
         Assert.Equal(NetLimits.InboxMessages + 1, got.Count);
         Assert.Equal("200 -1 0", got[^1]);
         Assert.False(game.Host.Send(1, Bytes("x"), game.H, 0, reliable: true));
-        Assert.Equal(["200 -1 0"], Collect(game.Honest, 1));   // the host said goodbye
+        // The host said goodbye, so the other machine takes over.
+        Assert.Equal([$"101 {game.H} 0", "102 -1 0"], Collect(game.Honest, 2));
+        Assert.True(game.Honest.IsHost);
     }
 
     [Fact]
