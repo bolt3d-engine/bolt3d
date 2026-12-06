@@ -38,6 +38,7 @@ WriteLine file, "vec4 effect(vec2 uv) {"
 WriteLine file, "  return vec4(picture(uv).rgb * uTint, 1.0); }"
 CloseFile file
 effect = LoadEffect(path$)
+DeleteFile path$
 If effect = 0 Then RuntimeError "The effect did not load"
 AddCameraEffect cam, effect
 While Not KeyHit(1)
@@ -52,4 +53,4 @@ Wend
 End
 ```
 
-There is no Run button because the program writes a file, the effect's shader, into the temporary folder.
+There is no Run button because the program writes its own shader file, the effect's shader, into the temporary folder, then deletes it.

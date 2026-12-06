@@ -11,7 +11,7 @@ Draws the world around an entity into the six faces of a cube-map texture, once,
 - If the entity is a camera, its range, fog, clear colour and clear mode are used. Any other entity sees from 1 to 1000 without fog, cleared to black.
 - Camera effects do not run.
 - Nothing on the display changes. Pending 2D drawing and drawing into texture buffers reach the textures first, as for `RenderWorld`.
-- Drawing into a cube map every frame is costly. The island draws its pool and brook once, while it is built.
+- Drawing into a cube map every frame is costly.
 - A bad handle stops the program with `Entity does not exist` or `Texture does not exist`. A texture that is not a cube map stops it with `Texture is not a cube map`.
 
 ## See also

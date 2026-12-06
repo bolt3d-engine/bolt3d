@@ -39,6 +39,7 @@ WriteLine file, "  float g = dot(c.rgb, vec3(0.299, 0.587, 0.114));"
 WriteLine file, "  return vec4(mix(c.rgb, vec3(g), uAmount), 1.0); }"
 CloseFile file
 effect = LoadEffect(path$)
+DeleteFile path$
 If effect = 0 Then RuntimeError "The effect did not load"
 AddCameraEffect cam, effect
 While Not KeyHit(1)
@@ -53,4 +54,4 @@ Wend
 End
 ```
 
-There is no Run button because the program writes a file, the effect's shader, into the temporary folder.
+There is no Run button because the program writes its own shader file, the effect's shader, into the temporary folder, then deletes it.
