@@ -10,8 +10,8 @@ namespace Bolt.Scene.Loading;
 /// </summary>
 /// <remarks>
 /// <para>Formats: <c>.x</c> (<see cref="XLoader"/>), <c>.3ds</c> (<see cref="Loader3ds"/>), <c>.b3d</c>
-/// (<see cref="LoaderB3d"/>), <c>.obj</c> (<see cref="LoaderObj"/>, a Bolt addition). A format is a class implementing <see cref="IModelFormat"/> and one line in
-/// <see cref="Formats"/>.</para>
+/// (<see cref="LoaderB3d"/>), <c>.obj</c> (<see cref="LoaderObj"/>, a Bolt addition: Blitz3D cannot read it). A format is a class
+/// implementing <see cref="IModelFormat"/> and one line in <see cref="Formats"/>.</para>
 /// <para>A missing or unreadable file, a file larger than <see cref="MaxFileBytes"/>, an unknown extension or a broken
 /// file gives null, quickly, with no exception and nothing left in the world. Paths are full paths (or relative to
 /// the process's current folder); the Blitz layer

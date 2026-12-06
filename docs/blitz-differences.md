@@ -194,6 +194,8 @@ Blitz3D's, while every number a program reads back is Blitz3D's, within the last
 Blitz3D's, so a loaded model has the same entities, names, surfaces, vertex and triangle counts, texture names and
 sizes as in Blitz3D. `LoadMD2` reads `.md2` files the same way. A missing, unreadable, broken or hostile file returns 0
 quickly, without reading more than the file holds.
+Bolt also reads formats Blitz3D does not (`.obj` so far); they are described under
+[Model formats Blitz3D does not read](#model-formats-blitz3d-does-not-read).
 
 - **`.x` files** are read in the text and binary forms, versions 0302 and 0303, with 32- or 64-bit floats. Compressed
   `.x` files (`tzip`, `bzip`) are not read: the load returns 0.
@@ -1160,6 +1162,77 @@ by `customeffect.bb`.
 - **`IsWindows()`**, **`IsLinux()`**, **`IsMacOS()`**: 1 when the program runs on that system, otherwise 0; exactly
   one of the three is 1. For the few places a program must differ by system (a folder for saved games, a key one
   keyboard lacks). Blitz3D ran on Windows only. No sample uses them.
+
+### Model formats Blitz3D does not read
+
+`LoadMesh` and `LoadAnimMesh` also read some formats that real Blitz3D does not. For such a file Blitz3D returns 0, so
+a program that loads one needs Bolt; nothing else about loading changes (`.x`, `.3ds`, `.b3d` and `.md2` files load as
+described under [Loaded models](#loaded-models)). Each format has its own part below. All of them go through the same
+loader as the others: textures are found as under "Texture names in model files" there, a file over 512 MB returns 0
+without being read, and a bug in a reader gives 0 with a debug warning.
+
+#### Wavefront OBJ (`.obj`)
+
+The format every modelling tool and free-model site writes. `LoadMesh("chair.obj")` gives the chair as one mesh,
+textured and the right way round, with no `LoaderMatrix` or `FlipMesh` needed. `LoadAnimMesh` gives a tree with one
+child per object of the file (named as the file names it, in file order, the faces before the first `o` or `g` in an
+unnamed child), without animation: `Animate` on it reports `Entity has no animation`, as on any model without one.
+`LoadAnimSeq` with an `.obj` adds nothing and returns the number of sequences unchanged. Sample: the scene
+`objmodel.bb` in `tests/Bolt.Blitz.SmokeTests/EffectScenes` (an L-shaped model with an asymmetric texture, which would
+show a mirror or an upside-down texture).
+
+- **What is read.** `v`, `vt`, `vn` and `f` (triangles, quads and polygons of any size; the corner forms `v`, `v/vt`,
+  `v//vn` and `v/vt/vn`; negative indices counted back from the newest element); `o` and `g` (a `g` starts an object
+  only in a file that has had no `o` line: Blender writes `o`, and its `g` lines are then labels); `usemtl`, `mtllib`
+  and `s`. Text is UTF-8, or Latin-1 when it is not valid UTF-8; a byte-order mark is skipped; lines end with LF, CR LF
+  or CR; a backslash at the end of a line joins the next one; `#` starts a comment.
+- **Polygons.** A larger face is cut into triangles by ear clipping on its own plane, so a concave quad or polygon (Blender
+  writes them uncut) comes out right. A face of more than 1,024 corners, or one that ear clipping cannot finish
+  (corners on a line, an outline that crosses itself, or more than 4 times the square of the corner count point tests)
+  is cut as a fan from its first corner instead. A triangle is dropped only when its area is negligible next to its own
+  size. Two corners with the same position, texture coordinate and normal share one vertex of the object.
+- **Axes.** An OBJ point (X, Y, Z) becomes Blitz (X, Y, -Z), each face's corners are taken in the opposite order, and
+  texture coordinates (u, v) become (u, 1 - v), in both coordinate sets (a third number of a `vt` is ignored). This is
+  what a model exported from Blender (forward -Z, up Y, its defaults) needs to look in Bolt as it looks in Blender.
+  The Z mirror is the default `LoaderMatrix "obj"`, rows (1,0,0), (0,1,0), (0,0,-1); a program with files from a
+  Z-up tool can set another matrix, as it can for `.3ds`, and `Graphics3D` resets it with the others. A matrix that
+  mirrors reverses each face's corners, as it does for `.3ds`.
+- **Normals.** A corner with a `vn` uses it (through the matrix, made unit length; a `vn` of length 0 counts as
+  absent). A corner without one gets a computed normal: after `s off` or `s 0` the face's own (flat shading); after
+  `s N` the sum of the unit normals of the faces of group N that touch that position; in a part of the file with no
+  `s` line yet, smooth, as if there were one group. The format's own default is "off", but every other loader of
+  Bolt smooths a mesh without normals (as `UpdateNormals` does), and a ball that came out faceted would surprise
+  more than a cube that comes out rounded. A normal is never NaN: a zero sum gets the face's normal.
+- **Materials (`.mtl`).** `mtllib` names one or more `.mtl` files, each looked for by its file name alone in the
+  model's folder, then as written from the model's folder, then as written from the current folder. A name with spaces
+  is tried whole first, then split at spaces. A network name is never opened. `newmtl` makes a brush that `usemtl`
+  gives to the faces that follow; a later `newmtl` of the same name replaces the earlier one. Faces without a material,
+  or with a name no `.mtl` defines, get a plain white brush.
+
+  | In the `.mtl` | Becomes |
+  |---------------|---------|
+  | `Kd r g b` | the brush colour; white when the material has a `map_Kd`, whatever `Kd` says (tools disagree on whether `Kd` tints the texture, and Blender writes no `Kd` for a textured material) |
+  | `d a`, `Tr t` | the brush alpha, clamped to 0..1; `Tr` is alpha 1 - t and is used only when there is no `d` |
+  | `map_Kd [options] file` | the texture of layer 0 (options such as `-s` and `-clamp` are skipped with their arguments) |
+  | `map_d file` | when it names the same file as `map_Kd`, the texture is loaded with its alpha channel (texture flag 2); otherwise ignored |
+  | `Ks r g b`, `Ns n`, `illum i` | shininess = average(Ks) * min(Ns, 1000) / 1000; 0 when `illum` is 0 or 1, or `Ks` or `Ns` is missing. Blender's default material (`Ks 0.5`, `Ns 250`) gives 0.125 |
+
+- **What is ignored.** In the `.mtl`: everything not in the table (`Ka`, `Ke`, `Ni`, `Tf`, `map_Ks`, `map_Ka`,
+  `map_Bump`/`bump`, `map_Ns`, `disp`, `refl`, and the PBR extension `Pr`, `Pm`, `map_Pr` and the like). In the
+  `.obj`: curves and surfaces (`vp`, `cstype`, `curv`, `surf` ...), points (`p`) and lines (`l`), and vertex colours
+  (the extra numbers of a `v x y z r g b` line). A normal or specular map is something the program sets after loading,
+  with `TextureRole`. Writing OBJ files is not possible.
+- **Damaged files** load what is valid. An unreadable `v`, `vt`, `vn` or `f` line, a face with fewer than 3 corners or
+  with a corner that cannot be read, a face naming a position that does not exist, a `usemtl` of an undefined material
+  and a `mtllib` that cannot be read are skipped and counted; a skipped `v`, `vt` or `vn` line still takes its number,
+  so later faces keep pointing at the right elements. A `vt` or `vn` index that does not exist counts as absent for
+  that corner. `LoadMesh` returns 0 only when no triangle was made (an empty file, a text file that is not an OBJ, a
+  file of positions only). Nothing is sized by what the file claims, so a line that claims a huge index costs nothing.
+- **The warning.** When anything was skipped, one line goes to the debug log in debug mode, once per command and
+  file per run, and the program goes on:
+  `LoadMesh "chair.obj": 3 lines skipped; line 17: the face names position 99 of 8` ("1 line skipped" for one).
+  The text gives the first skipped line with its number and the reason; text quoted from the file is cut to 64
+  characters.
 
 ### Things to know about Bolt's own commands
 

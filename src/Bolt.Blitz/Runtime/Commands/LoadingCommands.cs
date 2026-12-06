@@ -5,7 +5,7 @@ using Bolt.Scene.Loading;
 namespace Bolt.Blitz;
 
 /// <summary>The model loading commands of bbblitz3d.cpp: LoadMesh, LoadAnimMesh, LoadAnimSeq and LoaderMatrix. Thin: the
-/// scene layer's <see cref="ModelLoader"/> reads <c>.x</c>, <c>.3ds</c> and <c>.b3d</c> files and
+/// scene layer's <see cref="ModelLoader"/> reads <c>.x</c>, <c>.3ds</c>, <c>.b3d</c> and (a Bolt addition, with its <c>.mtl</c> materials) <c>.obj</c> files and
 /// <see cref="Entity.LoadAnimSeq"/> adds sequences. File names follow <see cref="BlitzPath"/> (relative to the run's current
 /// directory, which ChangeDir moves); a texture a model names is looked for next to the model, then as written from the
 /// run's current directory, as Blitz3D does, and in compatibility mode (the default) stretched to power-of-two sides as

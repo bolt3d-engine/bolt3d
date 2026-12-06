@@ -77,6 +77,24 @@ public sealed class World3DEffectSceneTests
         Assert.False(FollowsTheSceneRules(["Graphics3D 320,240,0,2", "RenderWorld"]));
     }
 
+    /// <summary>objmodel.bb loads objmodel.obj (an L-shaped prism written as Blender writes a model, textured with four
+    /// colour quadrants) and looks at its front. A missing Z mirror would swap left and right (the notch would be on the
+    /// left); a missing v flip would swap red and blue.</summary>
+    [Fact]
+    public void The_obj_scene_is_neither_mirrored_nor_upside_down()
+    {
+        var (width, height, pixels) = Picture(File.ReadAllText(Path.Combine(Folder(), "objmodel.bb")));
+        Color At(int x, int y) => pixels[y * width + x];
+
+        var upperLeft = At(width * 2 / 5, height * 3 / 10);
+        Assert.True(upperLeft.R > 2 * upperLeft.G && upperLeft.R > 2 * upperLeft.B, $"upper left of the L is not red: {upperLeft}");
+        var lowerLeft = At(width * 2 / 5, height * 77 / 100);
+        Assert.True(lowerLeft.B > 2 * lowerLeft.R && lowerLeft.B > 2 * lowerLeft.G, $"lower left of the L is not blue: {lowerLeft}");
+        var notch = At(width * 3 / 5, height * 3 / 10);
+        var background = At(4, 4);
+        Assert.Equal(background, notch);
+    }
+
     /// <summary>How many pixels of the left half differ by more than 4 in a channel from the same pixel of the right half.</summary>
     static int HalvesDiffer(int width, int height, Color[] pixels)
     {

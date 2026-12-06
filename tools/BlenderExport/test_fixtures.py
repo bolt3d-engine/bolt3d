@@ -16,7 +16,7 @@ import export_b3d  # noqa: E402
 def two_material_box():
     """A 4 x 2 x 1 box spanning x 1..5, y 0..2, z 0..1 through its object transform (location and non-uniform
     scale); its top face is "red" with UVs (x - 1) / 4, y / 2 of each corner, the rest "checker" with an image
-    named fixture_checker.png (no file: only the name is exported)."""
+    named fixture_checker.png (the .b3d export writes only its name; export_obj saves it as a file for the .obj export)."""
     mesh = bpy.data.meshes.new("box")
     corners = [(x, y, z) for z in (-0.5, 0.5) for y in (-0.5, 0.5) for x in (-0.5, 0.5)]
     faces = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]

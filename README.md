@@ -57,7 +57,7 @@ maths), the whole 2D command set (display and buffers, pixel-exact shapes, text 
 error lines, array bounds checks, a console debugger), and 3D scenes built in the program: `Graphics3D`, entities and
 their hierarchy, cameras, lights, the primitives, meshes made and edited vertex by vertex, textures (including drawing
 into them), brushes, fog, several viewports and wireframe; and, since Milestone 3, models loaded from `.x`, `.3ds`, `.b3d` and
-`.md2` files, animation (keyframes, bones, MD2 frames), Blitz3D's collisions and picking, terrain, sprites, planes,
+`.md2` files (and `.obj` files, which real Blitz3D cannot read), animation (keyframes, bones, MD2 frames), Blitz3D's collisions and picking, terrain, sprites, planes,
 mirrors, cube maps, and sound (WAV, MP3 and OGG, streamed music, 3D sound). Every number a program reads back is
 Blitz3D's, within the last-digit variance described in the differences page.
 **Since Milestone 5, Bolt also has commands of its own** that Blitz3D does not have, as building blocks a program
@@ -532,7 +532,9 @@ number for number (the details are in [`docs/blitz-differences.md`](docs/blitz-d
 drawing works without a window.
 
 **Loading models.** `ModelLoader` (namespace `Bolt.Scene.Loading`) reads `.x` (text and binary), `.3ds` and `.b3d`
-files with Bolt's own loaders, so a model has the same entities, names, surfaces and counts as in Blitz3D. `Load`
+files with Bolt's own loaders, so a model has the same entities, names, surfaces and counts as in Blitz3D. It also reads
+Wavefront `.obj` files with their `.mtl` materials, a Bolt addition (Blitz3D returns 0 for them): the model comes out
+unmirrored and with its texture the right way up, through a default loader matrix for `"obj"` that mirrors Z. `Load`
 merges the whole file into one model, as `LoadMesh`; `LoadAnimated` keeps the file's tree of entities, with its
 animation on the root, as `LoadAnimMesh`. Both return null for a file that is missing or cannot be read. Textures are
 looked for next to the model. `world.SetLoaderMatrix("x", matrix)` turns or mirrors every model loaded afterwards
