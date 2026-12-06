@@ -87,10 +87,8 @@ public sealed class ParameterHint
 
     void Open()
     {
-        content = new TextBlock { Margin = new Thickness(6, 3) };
-        var border = new Border { Child = content, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3) };
-        border.Bind(Border.BackgroundProperty, border.GetResourceObservable("SystemControlBackgroundAltHighBrush"));
-        border.Bind(Border.BorderBrushProperty, border.GetResourceObservable("SystemControlForegroundBaseMediumLowBrush"));
+        content = new TextBlock();
+        var border = new Border { Child = content, Classes = { "parameterHint" } };
         var shown = new InsightWindow(textArea)
         {
             CloseAutomatically = true,

@@ -553,7 +553,7 @@ public class RunTests
         await window.Runner.RunActive();
         Assert.Equal(new RunSettings(false, false), launcher.Runs[0].Settings);
 
-        window.ReleaseToggle.IsChecked = true;
+        window.ReleaseButton.IsChecked = true;
         window.SoundToggle.IsChecked = false;
         await window.Runner.RunActive();
         Assert.Equal(new RunSettings(true, true), launcher.Runs[1].Settings);

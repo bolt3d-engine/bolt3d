@@ -4,6 +4,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Bolt.Ide.Core;
@@ -163,6 +165,181 @@ public class LookTests
         Assert.Equal(ColorOf(StyleSheet.BuiltIn.Color("--accent", LookTheme.Light)),
             BrushColor(look.Brush("--accent", ThemeVariant.Light)));
         Assert.NotNull(window.Documents.Active);
+    }
+
+    // ---- The window as drawn ---------------------------------------------------------------------------------------
+
+    static readonly string[] LookAttributes = ["Background", "Foreground", "BorderBrush", "FontSize", "FontWeight", "CornerRadius", "Padding"];
+
+    /// <summary>The window's XAML outside Look/ carries classes, names, handlers and layout: no look resource, no
+    /// colour, no style, and no look value repeated on two elements of one file (a repeated value belongs in a style).
+    /// Zero values ("0", "0,0"…) are layout, not look, and are not counted.</summary>
+    [Fact]
+    public void Xaml_OutsideLook_CarriesNoLookValues()
+    {
+        var ide = Path.Combine(PictureTests.RepositoryRoot(), "tools", "Bolt.Ide");
+        var lookFolder = Path.Combine(ide, "Look") + Path.DirectorySeparatorChar;
+        var files = Directory.EnumerateFiles(ide, "*.axaml", SearchOption.AllDirectories)
+            .Where(f => !f.StartsWith(lookFolder, StringComparison.OrdinalIgnoreCase))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                        && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .ToList();
+        Assert.Contains(files, f => f.EndsWith("MainWindow.axaml"));
+        var problems = new List<string>();
+        foreach (var file in files)
+        {
+            var name = Path.GetRelativePath(ide, file);
+            var text = File.ReadAllText(file);
+            if (System.Text.RegularExpressions.Regex.IsMatch(text, @"\bLook\.\w"))
+                problems.Add($"{name}: refers to a Look. resource");
+            if (System.Text.RegularExpressions.Regex.Match(text, @"#[0-9A-Fa-f]{3,8}\b") is { Success: true } colour)
+                problems.Add($"{name}: colour {colour.Value}");
+            // A Style or a Styles file; a StyleInclude of a file in Look/ is how the look comes in.
+            if (System.Text.RegularExpressions.Regex.IsMatch(text, @"<Styles?[\s>/]"))
+                problems.Add($"{name}: has a <Style");
+            var repeated = System.Xml.Linq.XDocument.Parse(text).Descendants()
+                .SelectMany(e => e.Attributes())
+                .Where(a => LookAttributes.Contains(a.Name.LocalName) && a.Value.Any(c => char.IsDigit(c) && c != '0' || char.IsLetter(c)))
+                .GroupBy(a => (a.Name.LocalName, a.Value))
+                .Where(g => g.Count() > 1);
+            foreach (var group in repeated)
+                problems.Add($"{name}: {group.Key.LocalName}=\"{group.Key.Value}\" on {group.Count()} elements");
+        }
+        Assert.Empty(problems);
+    }
+
+    static IEnumerable<string> Texts(Avalonia.LogicalTree.ILogical root) =>
+        root.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text ?? "");
+
+    [AvaloniaFact]
+    public void Toolbar_HasIconsAndFilledRun()
+    {
+        using var ide = new TestIde();
+        var window = ide.Show();
+
+        Assert.Contains("run", window.RunButton.Classes);
+        Assert.True(window.RunButton.IsEnabled);
+        Assert.True(window.TryFindResource("Look.accent", window.ActualThemeVariant, out var accent));
+        Assert.Equal(BrushColor(accent), BrushColor(window.RunButton.Background));
+        Assert.Contains("Run", Texts(window.RunButton));
+        Assert.Contains("F5", Texts(window.RunButton));
+
+        foreach (var (button, word) in new[] { (window.NewButton, "New"), (window.OpenButton, "Open"), (window.SaveButton, "Save") })
+        {
+            Assert.Contains("tool", button.Classes);
+            Assert.Contains(word, Texts(button));
+            var icon = button.GetLogicalDescendants().FirstOrDefault(d => d is PathIcon or Avalonia.Controls.Shapes.Path);
+            Assert.NotNull(icon);
+            Assert.True(((Control)icon).Bounds.Width > 0);
+        }
+    }
+
+    [AvaloniaFact]
+    public void DebugReleaseSwitch_MatchesMenuAndSettings()
+    {
+        using var ide = new TestIde();
+        var window = ide.Show();
+        Assert.True(window.DebugButton.IsChecked);
+        Assert.False(window.ReleaseButton.IsChecked);
+
+        window.ReleaseButton.IsChecked = true;
+        TestIde.Pump();
+        Assert.False(window.DebugButton.IsChecked);
+        Assert.True(window.ReleaseMenuItem.IsChecked);
+        Assert.Equal("Release", window.ModeText.Text);
+        Assert.True(ide.Services.Settings.Release);
+
+        window.ReleaseMenuItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        TestIde.Pump();
+        Assert.True(window.DebugButton.IsChecked);
+        Assert.False(window.ReleaseButton.IsChecked);
+        Assert.False(window.ReleaseMenuItem.IsChecked);
+        Assert.Equal("Debug", window.ModeText.Text);
+        Assert.False(ide.Services.Settings.Release);
+    }
+
+    static string HintsText(MainWindow window) =>
+        string.Join("  ", window.KeyHints.Children.Select(hint => string.Join(" ", Texts(hint))));
+
+    [AvaloniaFact]
+    public void StatusLine_ShowsKeyHints_MessageReplacesThem()
+    {
+        using var ide = new TestIde();
+        var window = ide.Show();
+        Assert.True(window.KeyHints.IsVisible);
+        var hints = HintsText(window);
+        foreach (var hint in new[] { "F1 Help", "F5 Run", "Shift+F5 Stop", "Ctrl+Space Complete" })
+            Assert.Contains(hint, hints);
+        Assert.All(window.KeyHints.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.Text is "F1" or "F5" or "Shift+F5" or "Ctrl+Space"),
+            key => Assert.Contains("key", key.Classes));
+
+        window.SetStatus("x");
+        TestIde.Pump();
+        Assert.False(window.KeyHints.IsVisible);
+        Assert.True(window.StatusMessage.IsVisible);
+        Assert.Equal("x", window.StatusMessage.Text);
+
+        window.SetStatus("");
+        TestIde.Pump();
+        Assert.True(window.KeyHints.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public void NarrowWindow_KeepsPositionAndMode()
+    {
+        using var ide = new TestIde();
+        var window = ide.Show();
+        window.Width = 480;
+        window.Documents.FontSize = 40;
+        TestIde.Pump();
+
+        foreach (var text in new[] { window.CaretPosition, window.ModeText })
+        {
+            var origin = text.TranslatePoint(new Point(0, 0), window);
+            Assert.NotNull(origin);
+            Assert.True(text.Bounds.Width > 0, $"{text.Name} has no width");
+            Assert.True(origin.Value.X >= 0 && origin.Value.X + text.Bounds.Width <= window.Bounds.Width,
+                $"{text.Name} at {origin.Value.X}, width {text.Bounds.Width}, window {window.Bounds.Width}");
+            Assert.True(text.DesiredSize.Width <= text.Bounds.Width + 0.5, $"{text.Name} is cut");
+        }
+    }
+
+    [AvaloniaFact]
+    public void CompletionList_ShowsBoltMark()
+    {
+        using var ide = new TestIde();
+        var window = ide.Show();
+        var tab = window.Documents.Active!;
+        TestIde.FocusEditor(window);
+        TestIde.Type(window, "CreateC");
+        Assert.True(tab.IsCompletionOpen);
+
+        IEnumerable<string> RowTexts(string name)
+        {
+            var list = tab.CompletionList!;
+            var data = list.CompletionData.First(d => d.Text == name);
+            list.ScrollIntoView(data);
+            TestIde.Pump();
+            var row = list.ListBox!.GetRealizedContainers().OfType<ListBoxItem>().First(item => item.DataContext == data || item.Content == data);
+            return row.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+        }
+
+        Assert.Contains("Bolt", RowTexts("CreateColorFilter"));
+        Assert.DoesNotContain("Bolt", RowTexts("CreateCube"));
+    }
+
+    [AvaloniaFact]
+    public void PaneHeadings_Present()
+    {
+        using var ide = new TestIde();
+        var window = ide.Show();
+        var headings = window.GetLogicalDescendants().OfType<TextBlock>()
+            .Where(t => t.Classes.Contains("paneHeading"))
+            .Select(t => (t.Text ?? "").ToUpperInvariant())
+            .ToList();
+        Assert.Contains("EXAMPLES", headings);
+        Assert.Contains("HELP", headings);
+        Assert.Contains("OUTPUT", headings);
     }
 
     [AvaloniaFact]

@@ -37,6 +37,9 @@ public sealed class CompletionController
 
     public int SelectedIndex { get; private set; }
 
+    /// <summary>The list as AvaloniaEdit shows it; null when closed.</summary>
+    internal CompletionList? List => window?.CompletionList;
+
     /// <summary>After a change of the text or the caret: refreshes an open list, or opens one when a letter was just
     /// typed and the engine has something to offer.</summary>
     public void Update(string text, int caret, string file, Outline outline, bool letterTyped)
@@ -172,11 +175,13 @@ public sealed class CompletionController
             SelectedIndex = entry.Index;
     }
 
+    /// <summary>The word at the right of a row: "Bolt" for Bolt's own commands (from the catalog's origin), nothing for
+    /// Blitz3D's commands, the kind for the rest.</summary>
     static string KindText(CompletionKind kind) => kind switch
     {
         CompletionKind.Keyword => "keyword",
-        CompletionKind.Command => "command",
-        CompletionKind.BoltCommand => "Bolt command",
+        CompletionKind.Command => "",
+        CompletionKind.BoltCommand => "Bolt",
         CompletionKind.UnimplementedCommand => "not implemented yet",
         CompletionKind.Function => "function",
         CompletionKind.Type => "type",
@@ -188,8 +193,8 @@ public sealed class CompletionController
         _ => "",
     };
 
-    /// <summary>One line of the list: the name and its kind; the description is the signature and the first sentence
-    /// of the command's help page.</summary>
+    /// <summary>One line of the list: the name and the mark of its kind (style classes completionMark, and bolt for
+    /// Bolt's own commands); the description is the signature and the first sentence of the command's help page.</summary>
     sealed class Entry(CompletionController owner, CompletionItem item, int index) : ICompletionData
     {
         public CompletionController Owner => owner;
@@ -208,8 +213,8 @@ public sealed class CompletionController
                 new TextBlock
                 {
                     Text = KindText(item.Kind),
-                    Opacity = 0.6,
-                    Margin = new Avalonia.Thickness(16, 0, 0, 0),
+                    Classes = { "completionMark", item.Kind == CompletionKind.BoltCommand ? "bolt" : "kind" },
+                    IsVisible = KindText(item.Kind).Length > 0,
                     VerticalAlignment = VerticalAlignment.Center,
                     [DockPanel.DockProperty] = Dock.Right,
                 },
@@ -225,7 +230,7 @@ public sealed class CompletionController
                     ? owner.help.FirstSentence(item.Text)
                     : null;
                 var text = string.Join("\n", new[] { item.Signature, sentence }.Where(s => !string.IsNullOrEmpty(s)));
-                return text.Length == 0 ? null : new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 400 };
+                return text.Length == 0 ? null : new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Classes = { "completionDescription" } };
             }
         }
 

@@ -242,7 +242,7 @@ public class ShellTests
         TestIde.Pump();
         Assert.Equal(17, second.Editor.FontSize);
 
-        window.ReleaseToggle.IsChecked = true;
+        window.ReleaseButton.IsChecked = true;
         Assert.Equal("Release", window.ModeText.Text);
         window.Close();
         TestIde.Pump();
@@ -253,7 +253,7 @@ public class ShellTests
 
         var again = ide.Show(ide.NewServices(loaded));
         Assert.Equal(17, again.Documents.Active!.Editor.FontSize);
-        Assert.True(again.ReleaseToggle.IsChecked);
+        Assert.True(again.ReleaseButton.IsChecked);
         Assert.Equal("Release", again.ModeText.Text);
     }
 

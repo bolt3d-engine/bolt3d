@@ -4,85 +4,153 @@
         Title="Bolt IDE"
         Width="1280" Height="800" MinWidth="480" MinHeight="320">
   <DockPanel>
-    <Menu x:Name="MainMenu" DockPanel.Dock="Top">
-      <MenuItem Header="_File">
-        <MenuItem Header="_New" InputGesture="Ctrl+N" Click="OnNew" />
-        <MenuItem Header="_Open…" InputGesture="Ctrl+O" Click="OnOpen" />
-        <MenuItem Header="_Save" InputGesture="Ctrl+S" Click="OnSave" />
-        <MenuItem Header="Save _As…" InputGesture="Ctrl+Shift+S" Click="OnSaveAs" />
-        <MenuItem Header="_Close" InputGesture="Ctrl+W" Click="OnCloseTab" />
-        <Separator />
-        <MenuItem x:Name="RecentMenu" Header="_Recent Files" />
-        <Separator />
-        <MenuItem Header="E_xit" Click="OnExit" />
-      </MenuItem>
-      <MenuItem Header="_Edit">
-        <MenuItem Header="_Undo" InputGesture="Ctrl+Z" Click="OnUndo" />
-        <MenuItem Header="_Redo" InputGesture="Ctrl+Y" Click="OnRedo" />
-        <Separator />
-        <MenuItem Header="Cu_t" InputGesture="Ctrl+X" Click="OnCut" />
-        <MenuItem Header="_Copy" InputGesture="Ctrl+C" Click="OnCopy" />
-        <MenuItem Header="_Paste" InputGesture="Ctrl+V" Click="OnPaste" />
-        <MenuItem Header="Select _All" InputGesture="Ctrl+A" Click="OnSelectAll" />
-        <Separator />
-        <MenuItem Header="_Find…" InputGesture="Ctrl+F" Click="OnFind" />
-        <MenuItem Header="R_eplace…" InputGesture="Ctrl+H" Click="OnReplace" />
-        <MenuItem Header="_Go to Line…" InputGesture="Ctrl+G" Click="OnGoToLine" />
-      </MenuItem>
-      <MenuItem Header="_View">
-        <MenuItem x:Name="ShowExamplesItem" Header="_Examples" ToggleType="CheckBox" Click="OnToggleExamples" />
-        <MenuItem x:Name="ShowHelpItem" Header="_Help" ToggleType="CheckBox" Click="OnToggleHelp" />
-        <MenuItem x:Name="ShowOutputItem" Header="_Output" ToggleType="CheckBox" Click="OnToggleOutput" />
-        <Separator />
-        <MenuItem Header="_Larger Text" InputGesture="Ctrl++" Click="OnLargerText" />
-        <MenuItem Header="_Smaller Text" InputGesture="Ctrl+-" Click="OnSmallerText" />
-        <Separator />
-        <MenuItem Header="_Theme">
-          <MenuItem x:Name="ThemeSystemItem" Header="_System" ToggleType="Radio" GroupName="Theme" Click="OnThemeSystem" />
-          <MenuItem x:Name="ThemeLightItem" Header="_Light" ToggleType="Radio" GroupName="Theme" Click="OnThemeLight" />
-          <MenuItem x:Name="ThemeDarkItem" Header="_Dark" ToggleType="Radio" GroupName="Theme" Click="OnThemeDark" />
-        </MenuItem>
-      </MenuItem>
-      <MenuItem Header="_Run">
-        <MenuItem x:Name="RunMenuItem" Header="_Run" InputGesture="F5" IsEnabled="False" Click="OnRun" />
-        <MenuItem x:Name="StopMenuItem" Header="_Stop" InputGesture="Shift+F5" IsEnabled="False" Click="OnStop" />
-        <Separator />
-        <MenuItem x:Name="ReleaseMenuItem" Header="R_elease Mode" ToggleType="CheckBox" Click="OnToggleRelease" />
-        <MenuItem x:Name="SoundMenuItem" Header="S_ound" ToggleType="CheckBox" Click="OnToggleSound" />
-      </MenuItem>
-      <MenuItem Header="_Help">
-        <MenuItem x:Name="ContentsMenuItem" Header="_Contents" Click="OnHelpContents" />
-        <MenuItem x:Name="HelpMenuItem" Header="Help on _Word" InputGesture="F1" Click="OnHelpOnWord" />
-        <Separator />
-        <MenuItem x:Name="AboutMenuItem" Header="_About Bolt" Click="OnAbout" />
-      </MenuItem>
-    </Menu>
+    <Border x:Name="MenuBar" Classes="menuBar" DockPanel.Dock="Top">
+      <DockPanel>
+        <TextBlock Classes="brand" Text="Bolt" DockPanel.Dock="Left" />
+        <Menu x:Name="MainMenu">
+          <MenuItem Header="_File">
+            <MenuItem Header="_New" InputGesture="Ctrl+N" Click="OnNew" />
+            <MenuItem Header="_Open…" InputGesture="Ctrl+O" Click="OnOpen" />
+            <MenuItem Header="_Save" InputGesture="Ctrl+S" Click="OnSave" />
+            <MenuItem Header="Save _As…" InputGesture="Ctrl+Shift+S" Click="OnSaveAs" />
+            <MenuItem Header="_Close" InputGesture="Ctrl+W" Click="OnCloseTab" />
+            <Separator />
+            <MenuItem x:Name="RecentMenu" Header="_Recent Files" />
+            <Separator />
+            <MenuItem Header="E_xit" Click="OnExit" />
+          </MenuItem>
+          <MenuItem Header="_Edit">
+            <MenuItem Header="_Undo" InputGesture="Ctrl+Z" Click="OnUndo" />
+            <MenuItem Header="_Redo" InputGesture="Ctrl+Y" Click="OnRedo" />
+            <Separator />
+            <MenuItem Header="Cu_t" InputGesture="Ctrl+X" Click="OnCut" />
+            <MenuItem Header="_Copy" InputGesture="Ctrl+C" Click="OnCopy" />
+            <MenuItem Header="_Paste" InputGesture="Ctrl+V" Click="OnPaste" />
+            <MenuItem Header="Select _All" InputGesture="Ctrl+A" Click="OnSelectAll" />
+            <Separator />
+            <MenuItem Header="_Find…" InputGesture="Ctrl+F" Click="OnFind" />
+            <MenuItem Header="R_eplace…" InputGesture="Ctrl+H" Click="OnReplace" />
+            <MenuItem Header="_Go to Line…" InputGesture="Ctrl+G" Click="OnGoToLine" />
+          </MenuItem>
+          <MenuItem Header="_View">
+            <MenuItem x:Name="ShowExamplesItem" Header="_Examples" ToggleType="CheckBox" Click="OnToggleExamples" />
+            <MenuItem x:Name="ShowHelpItem" Header="_Help" ToggleType="CheckBox" Click="OnToggleHelp" />
+            <MenuItem x:Name="ShowOutputItem" Header="_Output" ToggleType="CheckBox" Click="OnToggleOutput" />
+            <Separator />
+            <MenuItem Header="_Larger Text" InputGesture="Ctrl++" Click="OnLargerText" />
+            <MenuItem Header="_Smaller Text" InputGesture="Ctrl+-" Click="OnSmallerText" />
+            <Separator />
+            <MenuItem Header="_Theme">
+              <MenuItem x:Name="ThemeSystemItem" Header="_System" ToggleType="Radio" GroupName="Theme" Click="OnThemeSystem" />
+              <MenuItem x:Name="ThemeLightItem" Header="_Light" ToggleType="Radio" GroupName="Theme" Click="OnThemeLight" />
+              <MenuItem x:Name="ThemeDarkItem" Header="_Dark" ToggleType="Radio" GroupName="Theme" Click="OnThemeDark" />
+            </MenuItem>
+          </MenuItem>
+          <MenuItem Header="_Run">
+            <MenuItem x:Name="RunMenuItem" Header="_Run" InputGesture="F5" IsEnabled="False" Click="OnRun" />
+            <MenuItem x:Name="StopMenuItem" Header="_Stop" InputGesture="Shift+F5" IsEnabled="False" Click="OnStop" />
+            <Separator />
+            <MenuItem x:Name="ReleaseMenuItem" Header="R_elease Mode" ToggleType="CheckBox" Click="OnToggleRelease" />
+            <MenuItem x:Name="SoundMenuItem" Header="S_ound" ToggleType="CheckBox" Click="OnToggleSound" />
+          </MenuItem>
+          <MenuItem Header="_Help">
+            <MenuItem x:Name="ContentsMenuItem" Header="_Contents" Click="OnHelpContents" />
+            <MenuItem x:Name="HelpMenuItem" Header="Help on _Word" InputGesture="F1" Click="OnHelpOnWord" />
+            <Separator />
+            <MenuItem x:Name="AboutMenuItem" Header="_About Bolt" Click="OnAbout" />
+          </MenuItem>
+        </Menu>
+      </DockPanel>
+    </Border>
 
-    <StackPanel x:Name="Toolbar" DockPanel.Dock="Top" Orientation="Horizontal" Spacing="4" Margin="4">
-      <Button Content="New" ToolTip.Tip="New (Ctrl+N)" Click="OnNew" />
-      <Button Content="Open" ToolTip.Tip="Open (Ctrl+O)" Click="OnOpen" />
-      <Button Content="Save" ToolTip.Tip="Save (Ctrl+S)" Click="OnSave" />
-      <Separator Width="12" />
-      <Button x:Name="RunButton" Content="▶ Run" ToolTip.Tip="Run (F5)" IsEnabled="False" Click="OnRun" />
-      <Button x:Name="StopButton" Content="■ Stop" ToolTip.Tip="Stop (Shift+F5)" IsEnabled="False" Click="OnStop" />
-      <Separator Width="12" />
-      <ToggleButton x:Name="ReleaseToggle" Content="Release" ToolTip.Tip="Run without debug checks" />
-      <ToggleButton x:Name="SoundToggle" Content="Sound" ToolTip.Tip="Play the program's sound" />
-    </StackPanel>
+    <Border x:Name="ToolbarBar" Classes="toolbar" DockPanel.Dock="Top">
+      <StackPanel x:Name="Toolbar" Orientation="Horizontal">
+        <Button x:Name="NewButton" Classes="tool" ToolTip.Tip="New (Ctrl+N)" Click="OnNew">
+          <StackPanel Orientation="Horizontal">
+            <Path Classes="icon new" />
+            <TextBlock Text="New" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="OpenButton" Classes="tool" ToolTip.Tip="Open (Ctrl+O)" Click="OnOpen">
+          <StackPanel Orientation="Horizontal">
+            <Path Classes="icon open" />
+            <TextBlock Text="Open" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="SaveButton" Classes="tool" ToolTip.Tip="Save (Ctrl+S)" Click="OnSave">
+          <StackPanel Orientation="Horizontal">
+            <Path Classes="icon save" />
+            <TextBlock Text="Save" />
+          </StackPanel>
+        </Button>
+        <Separator />
+        <Button x:Name="RunButton" Classes="run" ToolTip.Tip="Run (F5)" IsEnabled="False" Click="OnRun">
+          <StackPanel Orientation="Horizontal">
+            <Path Classes="glyph run" />
+            <TextBlock Text="Run" />
+            <TextBlock Classes="shortcut" Text="F5" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="StopButton" Classes="tool" ToolTip.Tip="Stop (Shift+F5)" IsEnabled="False" Click="OnStop">
+          <StackPanel Orientation="Horizontal">
+            <Path Classes="glyph stop" />
+            <TextBlock Text="Stop" />
+          </StackPanel>
+        </Button>
+        <Separator />
+        <Border Classes="segments">
+          <StackPanel Orientation="Horizontal">
+            <RadioButton x:Name="DebugButton" Classes="segment" GroupName="Mode" Content="Debug" IsChecked="True"
+                         ToolTip.Tip="Run with debug checks" />
+            <RadioButton x:Name="ReleaseButton" Classes="segment" GroupName="Mode" Content="Release"
+                         ToolTip.Tip="Run without debug checks" />
+          </StackPanel>
+        </Border>
+        <ToggleButton x:Name="SoundToggle" Classes="tool sound" ToolTip.Tip="Play the program's sound">
+          <StackPanel Orientation="Horizontal">
+            <Path Classes="icon soundOn" />
+            <Path Classes="icon soundOff" />
+            <TextBlock x:Name="SoundLabel" Text="Sound on" />
+          </StackPanel>
+        </ToggleButton>
+      </StackPanel>
+    </Border>
 
-    <Grid x:Name="StatusBar" DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto,Auto" Margin="8,2">
-      <TextBlock x:Name="CaretPosition" Grid.Column="0" Text="Ln 1, Col 1" MinWidth="110" />
-      <TextBlock x:Name="StatusMessage" Grid.Column="1" Margin="12,0" TextTrimming="CharacterEllipsis" />
-      <TextBlock x:Name="ModeText" Grid.Column="2" Text="Debug" Margin="12,0" />
-      <TextBlock x:Name="SoundText" Grid.Column="3" Text="Sound on" />
-    </Grid>
+    <Border x:Name="StatusBar" Classes="statusBar" DockPanel.Dock="Bottom">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+        <TextBlock x:Name="CaretPosition" Grid.Column="0" Text="Ln 1, Col 1" MinWidth="96" />
+        <Panel Grid.Column="1" ClipToBounds="True">
+          <StackPanel x:Name="KeyHints" Orientation="Horizontal">
+            <StackPanel Classes="hint" Orientation="Horizontal">
+              <TextBlock Classes="key" Text="F1" />
+              <TextBlock Text="Help" />
+            </StackPanel>
+            <StackPanel Classes="hint" Orientation="Horizontal">
+              <TextBlock Classes="key" Text="F5" />
+              <TextBlock Text="Run" />
+            </StackPanel>
+            <StackPanel Classes="hint" Orientation="Horizontal">
+              <TextBlock Classes="key" Text="Shift+F5" />
+              <TextBlock Text="Stop" />
+            </StackPanel>
+            <StackPanel Classes="hint" Orientation="Horizontal">
+              <TextBlock Classes="key" Text="Ctrl+Space" />
+              <TextBlock Text="Complete" />
+            </StackPanel>
+          </StackPanel>
+          <TextBlock x:Name="StatusMessage" IsVisible="False" TextTrimming="CharacterEllipsis" />
+        </Panel>
+        <TextBlock x:Name="ModeText" Grid.Column="2" Text="Debug" />
+        <TextBlock x:Name="SoundText" Grid.Column="3" Text="Sound on" />
+      </Grid>
+    </Border>
 
     <Grid x:Name="MainGrid" RowDefinitions="*,4,160" ColumnDefinitions="220,4,*,4,360">
-      <Border x:Name="ExamplesHost" Classes="pane" Grid.Row="0" Grid.Column="0" />
+      <Border x:Name="ExamplesHost" Classes="pane" Grid.Row="0" Grid.Column="0" BorderThickness="0,0,1,0" />
       <GridSplitter x:Name="ExamplesSplitter" Grid.Row="0" Grid.Column="1" ResizeDirection="Columns" />
       <DockPanel Grid.Row="0" Grid.Column="2">
-        <Border x:Name="GoToLineBar" DockPanel.Dock="Top" IsVisible="False" Padding="8,4" Classes="exampleBar">
-          <StackPanel Orientation="Horizontal" Spacing="8">
+        <Border x:Name="GoToLineBar" DockPanel.Dock="Top" IsVisible="False" Classes="exampleBar">
+          <StackPanel Orientation="Horizontal">
             <TextBlock Text="Go to line:" VerticalAlignment="Center" />
             <TextBox x:Name="GoToLineBox" Width="100" />
           </StackPanel>
@@ -90,9 +158,9 @@
         <TabControl x:Name="DocumentTabs" Padding="0" />
       </DockPanel>
       <GridSplitter x:Name="HelpSplitter" Grid.Row="0" Grid.Column="3" ResizeDirection="Columns" />
-      <Border x:Name="HelpHost" Classes="pane" Grid.Row="0" Grid.Column="4" />
+      <Border x:Name="HelpHost" Classes="pane" Grid.Row="0" Grid.Column="4" BorderThickness="1,0,0,0" />
       <GridSplitter x:Name="OutputSplitter" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="5" ResizeDirection="Rows" />
-      <Border x:Name="OutputHost" Classes="pane" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="5" />
+      <Border x:Name="OutputHost" Classes="pane" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="5" BorderThickness="0,1,0,0" />
     </Grid>
   </DockPanel>
 </Window>

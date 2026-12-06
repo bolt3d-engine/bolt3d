@@ -1,5 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Bolt.Ide.OutputPane">
-  <ListBox x:Name="List" Classes="output" Padding="0" />
+  <DockPanel>
+    <TextBlock Classes="paneHeading" Text="OUTPUT" DockPanel.Dock="Top" />
+    <ListBox x:Name="List" Classes="output" />
+  </DockPanel>
 </UserControl>

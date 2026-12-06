@@ -49,7 +49,7 @@ public partial class MainWindow : Avalonia.Controls.Window
         SetRelease(settings.Release);
         SetSound(!settings.Mute);
 
-        ReleaseToggle.IsCheckedChanged += (_, _) => SetRelease(ReleaseToggle.IsChecked == true);
+        ReleaseButton.IsCheckedChanged += (_, _) => SetRelease(ReleaseButton.IsChecked == true);
         SoundToggle.IsCheckedChanged += (_, _) => SetSound(SoundToggle.IsChecked == true);
         DocumentTabs.SelectionChanged += OnTabSelected;
         GoToLineBox.AddHandler(KeyDownEvent, OnGoToLineKey, RoutingStrategies.Tunnel);
@@ -90,8 +90,14 @@ public partial class MainWindow : Avalonia.Controls.Window
     /// <summary>Runs the active tab's program (F5) or a help page's code, one at a time.</summary>
     public RunController Runner { get; }
 
-    /// <summary>The message in the middle of the status line.</summary>
-    public void SetStatus(string text) => StatusMessage.Text = text;
+    /// <summary>The message in the middle of the status line. While there is one it takes the place of the key hints.</summary>
+    public void SetStatus(string text)
+    {
+        StatusMessage.Text = text;
+        var shown = !string.IsNullOrEmpty(text);
+        StatusMessage.IsVisible = shown;
+        KeyHints.IsVisible = !shown;
+    }
 
     // ---- Signature and errors in the status line -----------------------------------------------------------------
 
@@ -537,10 +543,12 @@ public partial class MainWindow : Avalonia.Controls.Window
         ApplyPanes();
     }
 
+    /// <summary>The Debug/Release switch, the Run menu's Release Mode and the status line follow the setting.</summary>
     void SetRelease(bool release)
     {
         settings.Release = release;
-        ReleaseToggle.IsChecked = release;
+        ReleaseButton.IsChecked = release;
+        DebugButton.IsChecked = !release;
         ModeText.Text = release ? "Release" : "Debug";
         SyncMenuChecks();
     }
@@ -549,7 +557,7 @@ public partial class MainWindow : Avalonia.Controls.Window
     {
         settings.Mute = !on;
         SoundToggle.IsChecked = on;
-        SoundText.Text = on ? "Sound on" : "Sound off";
+        SoundText.Text = SoundLabel.Text = on ? "Sound on" : "Sound off";
         SyncMenuChecks();
     }
 
