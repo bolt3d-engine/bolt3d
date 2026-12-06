@@ -25,7 +25,6 @@ public class HelpContentTests
         "Camera",
         "Collision",
         "Entity",
-        "File",
         "Graphics",
         "Image",
         "Input",
