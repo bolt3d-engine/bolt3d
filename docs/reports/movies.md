@@ -80,7 +80,7 @@ pictures, which matches FFmpeg's frame counts.
   sound, time stamps in the stream, pixel aspect ratio.
 - Picture and sound keep their own clocks and are never brought back together.
 - `Origin` and `Viewport` do not apply to `DrawMovie`, as in Blitz3D's source.
-- Whole-branch run on all three systems: still to do.
+- On-screen movie tests on macOS and every test on Linux: not run (see the runs below).
 - After `CloseMovie` the sound reader's file can stay open for one more refill round of the music thread (about 50 ms).
 - Follow-up for the owner: `Mp3Decoder.TagFits` (older than this branch, used by `PlayMusic` of files) checks an ID3v2
   tag only at offset 0, so a seekable MP3 file with bytes before a tag claiming a huge size still makes NLayer allocate
@@ -126,7 +126,24 @@ of 16 ms per present made the picture depend on how many presents the window mad
 pass 188 and the program by itself; the picture at the Flip that ends pass 55 (frame 22) is compared with
 `DemoBaselines/movie.png`.
 
-Three-system run: (added by the coordinating session)
+## Runs on the three systems (2026-12-06, commit aa8eac7)
+
+- **Windows** (`dotnet build`, 0 warnings; `dotnet test --no-build --blame-hang --blame-hang-timeout 10m`): every project
+  green (`Bolt.Video.Tests` 111, `Bolt.Audio.Tests` 221, `Bolt.Tests` 2278, `Bolt.Blitz.Tests` 2494,
+  `Bolt.Blitz.SmokeTests` 1440, `Bolt.Ide.Tests` 504, `Bolt.Physics.Tests` 390) except one test of `Bolt.SmokeTests`,
+  `Target_fps_holds_the_mean_frame_time_within_ten_percent(fps: 120)`, which failed in both full runs while the machine
+  ran other jobs and passed both times it was run alone. It measures frame pacing and uses no movie code; the same was
+  seen on a loaded Mac in `linux-macos-pass.md`.
+- **macOS** (node `mac`, Apple silicon): build 0 warnings; `Bolt.Video.Tests` 111 passed (the checksums included, so
+  the decoding is bit for bit the same as on Windows), `Bolt.Audio.Tests` 221, `Bolt.Blitz.Tests` 2494. **The on-screen
+  tests did not run:** every test that opens a window failed at window creation (a null monitor in the window's
+  `Center`), the demos older than this branch among them, so the node had no usable display that day. The movie
+  commands on a Mac window are therefore not yet confirmed.
+- **Linux** (node `fedora`): offline. Nothing was run there.
+
+Speed gate measured once more by the coordinating session at 46e16db (three runs, the machine running three other
+jobs): 3.36 to 3.52 ms a frame, `Advance(0.99)` 13.9 to 16.0 ms, `Advance(5.0)` after it 12.5 to 14.5 ms. Inside the
+limits; the first measurement above (2.4 ms) was on a quieter machine.
 
 ## How to make clips
 
