@@ -32,6 +32,8 @@ internal static class GltfNames
     public const string TexCoord0 = "TEXCOORD_0";
     public const string TexCoord1 = "TEXCOORD_1";
     public const string Color0 = "COLOR_0";
+    public const string Joints0 = "JOINTS_0";
+    public const string Weights0 = "WEIGHTS_0";
 
     /// <summary>Materials drawn without lighting: the one extension a file may require.</summary>
     public const string KhrMaterialsUnlit = "KHR_materials_unlit";

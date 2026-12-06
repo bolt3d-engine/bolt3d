@@ -24,6 +24,10 @@ internal static class GltfLimits
     /// <summary>Triangles built over the whole file, a mesh counted once per node that uses it.</summary>
     public const int MaxTriangles = 1 << 24;
 
+    /// <summary>Joints of a skin that is loaded: a vertex names a bone in a byte, bone 0 being the model and
+    /// <see cref="LoadedVertexBones.None"/> (255) no bone. A skin with more loads without bones.</summary>
+    public const int MaxSkinJoints = LoadedVertexBones.None - 1;
+
     /// <summary>Elements of an accessor with no buffer view behind it (all zeros, which the library would allocate
     /// from the count alone).</summary>
     public const int MaxUnbackedAccessorElements = 1 << 24;

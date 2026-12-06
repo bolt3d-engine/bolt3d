@@ -61,7 +61,8 @@ namespace Bolt.Scene.Loading;
 /// <c>TEXCOORD_0</c> and <c>TEXCOORD_1</c> (<c>VEC2</c>) as they are, <c>COLOR_0</c> (<c>VEC3</c> or
 /// <c>VEC4</c>) as the vertex colour (opaque when the file gives three channels; multiplied by the material's
 /// factor, <see cref="GltfMaterials"/>; each channel then clamped to 0..1 and rounded to the nearest of 256 steps;
-/// white without the attribute). Other attributes are not read here. Indexed
+/// white without the attribute). <c>JOINTS_0</c> and <c>WEIGHTS_0</c> are read by <see cref="GltfSkins"/>, other
+/// attributes not at all. Indexed
 /// or not, with any index width; the corners left over after the last whole triangle are dropped. A mesh in which
 /// any primitive built has no normals gets all its normals computed (<see cref="MeshOps.UpdateNormals"/>), as a
 /// <c>.b3d</c> mesh without normals does.</para>
@@ -73,7 +74,8 @@ namespace Bolt.Scene.Loading;
 /// transpose of the world matrix, which is right for the file's normals as they are, so normals computed here from
 /// the turned triangles are negated; <c>LoadMesh</c> instead turns normals by the cofactor matrix
 /// (<see cref="MeshCollapse"/>), which negates them under a mirror, so for that read it is the file's normals
-/// that are stored negated.</para>
+/// that are stored negated. The mesh of a node with a skin is placed by its joints, not by its node: its winding and
+/// normals are settled by <see cref="GltfSkins"/> once the tree stands.</para>
 /// <para><b>Limits.</b> Before any vertex or index is read, the vertices and triangles of every mesh node of the
 /// scene are added up from the accessors' counts and checked against <see cref="GltfLimits.MaxVertices"/> and
 /// <see cref="GltfLimits.MaxTriangles"/>, so a file that asks for more is refused without the memory being asked
@@ -334,6 +336,7 @@ internal sealed class GltfLoader : IModelFormat
         readonly Dictionary<int, MeshPlan> _plans = [];
         bool _skippedModes;
         GltfMaterials? _materials;   // made with the first brush
+        GltfSkins? _skins;   // made with the first mesh node
         int _sentences, _sentencesLeftOut;   // said, and not written past the limit (Report)
         int _inexactMatrix = None;   // the first node whose matrix was not exactly a translation, rotation and scale
 
@@ -369,17 +372,15 @@ internal sealed class GltfLoader : IModelFormat
         /// <paramref name="placed"/> lists every vertex copied into a surface, in the order they were added, with the
         /// index it had in the builder (<see cref="MeshBuilder.End"/>), and <paramref name="vertices"/> says which
         /// primitive each builder vertex came from and its index there. Later nodes of the tree do not exist yet.
-        /// Here: nothing (the skins use it).</summary>
+        /// The skins use it (<see cref="GltfSkins"/>).</summary>
         internal void MeshNodeEnded(Model model, Gltf.Node node, List<(Surface Surface, int Source)> placed,
-            List<VertexRange> vertices)
-        {
-        }
+            List<VertexRange> vertices) =>
+            (_skins ??= new GltfSkins(this)).MeshNodeEnded(model, node, placed, vertices);
 
         /// <summary>Called when the whole tree stands under <paramref name="root"/>, every node's entity in
-        /// <see cref="EntityOfNode"/>. Here: nothing (the animations use it).</summary>
-        internal void TreeBuilt(Model root)
-        {
-        }
+        /// <see cref="EntityOfNode"/>: the skinned mesh nodes get their bones (<see cref="GltfSkins"/>; the
+        /// animations use it too).</summary>
+        internal void TreeBuilt(Model root) => _skins?.TreeBuilt();
 
         /// <summary>Says <paramref name="sentence"/> (<see cref="ModelReadContext.Report"/>) unless
         /// <see cref="GltfLimits.MaxSentences"/> have been said for this file; past that it is only counted, and one
@@ -673,7 +674,7 @@ internal sealed class GltfLoader : IModelFormat
 
         static bool IsFinite(Vector4 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z) && float.IsFinite(v.W);
 
-        static bool IsFinite(Matrix4x4 m) =>
+        internal static bool IsFinite(Matrix4x4 m) =>
             IsFinite(new Vector3(m.M11, m.M12, m.M13)) && IsFinite(new Vector3(m.M21, m.M22, m.M23))
             && IsFinite(new Vector3(m.M31, m.M32, m.M33)) && IsFinite(m.Translation);
 
@@ -771,7 +772,7 @@ internal sealed class GltfLoader : IModelFormat
         /// type is neither <paramref name="type"/> nor <paramref name="orType"/> or its count is not the primitive's
         /// vertex count. From the accessor's own numbers: its values are not asked for here (for a sparse accessor
         /// that alone makes the library build a table).</summary>
-        static Gltf.Accessor? Attribute(Gltf.MeshPrimitive primitive, string attribute, int vertices, Gltf.DimensionType type,
+        internal static Gltf.Accessor? Attribute(Gltf.MeshPrimitive primitive, string attribute, int vertices, Gltf.DimensionType type,
             Gltf.DimensionType? orType = null)
         {
             if (primitive.GetVertexAccessor(attribute) is not { } accessor)
@@ -786,7 +787,7 @@ internal sealed class GltfLoader : IModelFormat
 
         /// <summary>The values of an accessor that says it has <paramref name="count"/>. The library's array is that
         /// long only when the buffer view holds that many.</summary>
-        static IAccessorArray<T> Values<T>(IAccessorArray<T> values, int count, string what)
+        internal static IAccessorArray<T> Values<T>(IAccessorArray<T> values, int count, string what)
         {
             if (values.Count != count)
                 throw new Refused($"a primitive's {what} accessor says {count} values, but the file holds {values.Count}");
