@@ -10,6 +10,10 @@
     <InternalsVisibleTo Include="Bolt.Ide" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The built-in look: the same file as the one shipped beside the application, used where that file is missing or wrong. -->
+    <EmbeddedResource Include="..\..\docs\help\help.css" LogicalName="help.css" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Bolt.Blitz\Bolt.Blitz.csproj" />
   </ItemGroup>
 
