@@ -64,8 +64,9 @@ internal sealed class BlitzMovies : IDisposable
     internal int OpenCount => open.Count;
 
     /// <summary>OpenMovie: the file (BlitzPath rules) as a playing movie, its first frame in a new texture and its sound,
-    /// if it has one Bolt plays, started; 0 when it is not a playable movie or <see cref="MaxOpen"/> are open. Needs the
-    /// display ("This command needs a window").</summary>
+    /// if it has one Bolt plays, started; 0 when it is not a playable movie or <see cref="MaxOpen"/> are open. A file that
+    /// exists but does not play also gives a debug warning, once per extension; a missing file gives 0 silently. Needs
+    /// the display ("This command needs a window").</summary>
     internal int Open(string file)
     {
         var graphics = Runtime.Graphics;
@@ -73,7 +74,17 @@ internal sealed class BlitzMovies : IDisposable
             return 0;
         var path = BlitzPath.Resolve(Runtime, file);
         if (MoviePlayer.Open(path, Math.Min(MoviePlayer.MaxSide, Texture.MaxSize)) is not { } player)
+        {
+            if (File.Exists(path))
+            {
+                var extension = Path.GetExtension(path).ToLowerInvariant();
+                if (extension.Length == 0)
+                    extension = "extension-less";
+                Blitz3DState.Of(Runtime).WarnOnce("OpenMovie " + extension,
+                    $"OpenMovie cannot play this {extension} file in Bolt (MPEG-1 .mpg only)");
+            }
             return 0;
+        }
         Texture texture;
         try
         {

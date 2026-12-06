@@ -2,8 +2,8 @@ namespace Bolt.Video;
 
 /// <summary>
 /// Plays an MPEG-1 movie file: opens and validates it, turns a time into the frame due, catches up by skipping
-/// frames (or jumping to an intra picture after a long stall), and contains every failure that the movie's content
-/// can cause: a damaged or hostile file opens as null or ends the movie, it never throws.
+/// frames (or, after a long stall in a stream with frequent I pictures, jumping to one), and contains every failure
+/// that the movie's content can cause: a damaged or hostile file opens as null or ends the movie, it never throws.
 /// </summary>
 public sealed class MoviePlayer : IDisposable
 {
@@ -16,7 +16,8 @@ public sealed class MoviePlayer : IDisposable
     /// <summary>How far into the file the sequence header must be found.</summary>
     public const int ProbeBytes = 1 << 20;
 
-    /// <summary>Further behind than this many seconds: jump to an intra picture instead of decoding every frame.</summary>
+    /// <summary>Further behind than this many seconds: jump to an intra picture instead of decoding every frame, when the
+    /// stream has shown its I pictures at most this far apart.</summary>
     public const double JumpSeconds = 1.0;
 
     private readonly MpegDemuxer _demuxer;
@@ -101,6 +102,12 @@ public sealed class MoviePlayer : IDisposable
     /// <summary>The index of the current frame; 0 after <see cref="Open(string, int)"/>.</summary>
     public long Frame { get; private set; }
 
+    /// <summary>How many times <see cref="Advance"/> jumped to an intra picture (for tests).</summary>
+    internal int Jumps { get; private set; }
+
+    /// <summary>The decoder's <see cref="MpegVideoDecoder.LargestIntraDistance"/> (for tests).</summary>
+    internal long LargestIntraDistance => _decoder.LargestIntraDistance;
+
     /// <summary>
     /// Brings the movie to the given time in seconds: shows the frame due then, which is later than the current one,
     /// or does nothing for a time that is not later (or NaN or negative). False once the movie has ended.
@@ -122,11 +129,18 @@ public sealed class MoviePlayer : IDisposable
         {
             // The decoder reuses its frame stores: keep the pixels of the current frame before it moves on.
             EnsureConverted();
+            // Jump only when the I pictures passed so far came at least every JumpSeconds, so one is close before the
+            // due frame; otherwise (one I picture so far, or long groups) decode through.
             var jumpFrames = (long)Math.Ceiling(JumpSeconds * FrameRate);
-            if (due - _decoder.NextFrame > jumpFrames && !_decoder.JumpToIntra(due - jumpFrames))
+            var intraDistance = _decoder.LargestIntraDistance;
+            if (due - _decoder.NextFrame > jumpFrames && intraDistance > 0 && intraDistance <= jumpFrames)
             {
-                Ended = true;
-                return false;
+                Jumps++;
+                if (!_decoder.JumpToIntra(due - jumpFrames))
+                {
+                    Ended = true;
+                    return false;
+                }
             }
             while (_decoder.NextFrame < due)
             {

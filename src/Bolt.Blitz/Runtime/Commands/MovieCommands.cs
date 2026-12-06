@@ -12,9 +12,14 @@ public static class MovieCommands
     [BlitzCommand] public static int OpenMovie(BlitzRuntime runtime, string file) => M(runtime).Open(file);
 
     /// <summary>DrawMovie: 1 when a frame was drawn (or was due and the rectangle is empty), 0 once the movie has ended;
-    /// see <see cref="BlitzMovies.Draw"/>.</summary>
-    [BlitzCommand] public static int DrawMovie(BlitzRuntime runtime, int movie, int x = 0, int y = 0, int w = -1, int h = -1) =>
-        M(runtime).Draw(movie, x, y, w, h) ? 1 : 0;
+    /// see <see cref="BlitzMovies.Draw"/>. Then a pump point, as Flip's (bbDrawMovie ends with gx_runtime->idle()): the
+    /// window shows front-buffer drawing and handles its events, and a closed window ends the program.</summary>
+    [BlitzCommand] public static int DrawMovie(BlitzRuntime runtime, int movie, int x = 0, int y = 0, int w = -1, int h = -1)
+    {
+        var drawn = M(runtime).Draw(movie, x, y, w, h);
+        ((IDisplayHost)runtime.Host).Pump();
+        return drawn ? 1 : 0;
+    }
 
     /// <summary>MovieWidth: the picture's width from the sequence header, also after the end.</summary>
     [BlitzCommand] public static int MovieWidth(BlitzRuntime runtime, int movie) => M(runtime).Get(movie).Player.Width;

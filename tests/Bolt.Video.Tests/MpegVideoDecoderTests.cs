@@ -133,6 +133,78 @@ public class MpegVideoDecoderTests(ITestOutputHelper output)
         Assert.False(beyond.Decoder.JumpToIntra(1000));
     }
 
+    [Theory]
+    [InlineData("ipb25.mpg", 12)]
+    [InlineData("ionly.mpg", 1)]
+    [InlineData("long.mpg", 12)]
+    [InlineData("longgroup.mpg", 0)] // a single I picture
+    public void LargestIntraDistance_after_decoding_everything(string clip, long expected)
+    {
+        using var decoding = new ClipDecoding(clip);
+        var decoder = decoding.Decoder;
+        Assert.Equal(0, decoder.LargestIntraDistance);
+        while (decoder.Decode() is not null) { }
+        Assert.Equal(expected, decoder.LargestIntraDistance);
+    }
+
+    [Fact]
+    public void LargestIntraDistance_counts_pictures_passed_by_Skip_and_JumpToIntra()
+    {
+        using (var skipping = new ClipDecoding("long.mpg"))
+        {
+            var decoder = skipping.Decoder;
+            Assert.True(decoder.Decode() is not null);
+            Assert.Equal(0, decoder.LargestIntraDistance); // frame 0: one I picture seen
+            while (decoder.NextFrame < 24) Assert.True(decoder.Skip());
+            Assert.True(decoder.Decode() is not null);      // frame 24: I pictures 0, 12 and 24 were passed
+            Assert.Equal(12, decoder.LargestIntraDistance);
+        }
+        using var jumping = new ClipDecoding("long.mpg");
+        Assert.True(jumping.Decoder.ReadHeader());
+        Assert.True(jumping.Decoder.JumpToIntra(40));
+        Assert.Equal(48, jumping.Decoder.NextFrame);
+        Assert.Equal(12, jumping.Decoder.LargestIntraDistance);
+    }
+
+    /// <summary>The edge path of motion prediction, called directly: a source block moved off each edge of the plane
+    /// (and far beyond it) takes the nearest sample inside for every sample outside, and never reads outside.</summary>
+    [Theory]
+    [InlineData(-5, 8)]     // off the left edge
+    [InlineData(21, 8)]     // off the right edge (32 - 16 + 5)
+    [InlineData(8, -5)]     // off the top edge
+    [InlineData(8, 21)]     // off the bottom edge
+    [InlineData(-1000, 1000)]
+    [InlineData(1000, -1000)]
+    public void Prediction_off_an_edge_reads_clamped_samples(int sx, int sy)
+    {
+        const int stride = 32, height = 32, size = 16;
+        var source = new byte[stride * height];
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < stride; x++)
+            source[y * stride + x] = (byte)(x * 7 + y * 3);
+        byte Clamped(int x, int y) => source[Math.Clamp(y, 0, height - 1) * stride + Math.Clamp(x, 0, stride - 1)];
+
+        // Whole samples: a plain copy of the clamped block, here into the bottom right macroblock.
+        var dest = new byte[stride * height];
+        var di = 16 * stride + 16;
+        MpegVideoDecoder.PredictPlaneAtEdge(source, dest, stride, height, sx, sy, di, size, 0, 0, average: false);
+        for (var row = 0; row < size; row++)
+        for (var x = 0; x < size; x++)
+            Assert.Equal(Clamped(sx + x, sy + row), dest[di + row * stride + x]);
+
+        // Half samples both ways, averaged with what the block holds.
+        var before = (byte[])dest.Clone();
+        MpegVideoDecoder.PredictPlaneAtEdge(source, dest, stride, height, sx, sy, di, size, 1, 1, average: true);
+        for (var row = 0; row < size; row++)
+        for (var x = 0; x < size; x++)
+        {
+            var value = (Clamped(sx + x, sy + row) + Clamped(sx + x + 1, sy + row) + Clamped(sx + x, sy + row + 1) +
+                         Clamped(sx + x + 1, sy + row + 1) + 2) >> 2;
+            var at = di + row * stride + x;
+            Assert.Equal((before[at] + value + 1) >> 1, dest[at]);
+        }
+    }
+
     [Fact]
     public void Mpeg2_video_is_refused()
     {

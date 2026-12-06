@@ -65,6 +65,35 @@ public sealed class MpegAudioPlayTests : IDisposable
         Assert.True(stream.Disposed);
     }
 
+    private static ForwardOnlyStream Sound30() =>
+        new(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Data", "sound30.mp2")));
+
+    [Fact]
+    public void PlayMpegAudio_with_every_voice_taken_gives_a_finished_channel_and_disposes_the_stream()
+    {
+        TestAudio.UseNull(maxSources: 1);
+        using var loop = TestAudio.Sound(0.5);
+        loop.Loop = true;
+        loop.Play();
+
+        var stream = Sound30();
+        var channel = Music.PlayMpegAudio(stream);
+        Assert.False(channel?.IsPlaying ?? false);
+        Assert.Equal("no free sound channel", Music.LastError);
+        Assert.True(stream.Disposed);
+    }
+
+    [Fact]
+    public void PlayMpegAudio_on_a_closed_device_gives_null_and_disposes_the_stream()
+    {
+        TestAudio.UseNull();
+        AudioDevice.Default.Dispose();
+        var stream = Sound30();
+        Assert.Null(Music.PlayMpegAudio(stream));
+        Assert.Equal("the audio device is closed", Music.LastError);
+        Assert.True(stream.Disposed);
+    }
+
     [Fact]
     public void PlayMpegAudio_gives_null_for_noise_and_disposes_the_stream()
     {

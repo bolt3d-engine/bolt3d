@@ -1,6 +1,6 @@
 # Movies: design
 
-Date: 2026-12-06. Branch: `claude/movies-5ee4b7`. Status: waiting for the owner's approval.
+Date: 2026-12-06. Branch: `claude/movies-5ee4b7`. Status: approved by the owner on 2026-12-06; catch-up rule amended after the final review (see docs/reports/movies.md).
 
 ## Intent
 
@@ -123,8 +123,9 @@ Source of truth: `bbgraphics.cpp` and `gxmovie.cpp` in the Blitz3D source, and t
 - `DrawMovie` computes the frame due. Pictures are decoded in stream order until that frame is the current one:
   - B pictures that would be shown before the due frame are skipped without decoding.
   - I and P pictures are decoded (later pictures need them) but not colour-converted unless shown.
-  - If the due frame is more than one second ahead, the reader scans forward to the last group-of-pictures header at
-    or before the due frame and resumes from its I picture; B pictures that refer to the dropped group are discarded.
+  - If the due frame is more than one second ahead, the reader jumps to the first I picture at or after one second
+    before the due frame, but only once it has passed two I pictures and never found them more than a second apart.
+    Otherwise it decodes through, skipping B pictures as above.
 - Only the shown frame is converted to RGBA (BT.601, integer arithmetic so every system gives the same pixels) and
   uploaded with `Texture.SetPixels` into the movie's one texture, created at `OpenMovie`.
 - **Speed gate (first task after the decoder works):** measured in a Release build on the development machine with
@@ -153,7 +154,7 @@ Source of truth: `bbgraphics.cpp` and `gxmovie.cpp` in the Blitz3D source, and t
 - Any failure while playing (end of data inside a picture, an invalid code, an index out of range, an I/O error)
   ends the movie quietly: `DrawMovie` returns 0 from then on. The run never fails because of a movie's content.
 - One `DrawMovie` call reads each byte of the file at most once, so its work is bounded by the file size; the
-  one-second rule keeps the usual case to a few pictures.
+  catch-up rule keeps the usual case to a few pictures.
 - Tests: every truncation length of a small clip; a few thousand seeded random corruptions; headers claiming huge
   sizes; a file of start codes only. Each must return 0 or stop, within a time limit, without large allocations.
 

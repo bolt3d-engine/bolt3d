@@ -74,17 +74,51 @@ public class MoviePlayerTests
     }
 
     [Fact]
-    public void A_long_stall_jumps_to_an_intra_picture()
+    public void A_long_stall_after_I_pictures_a_second_apart_jumps_to_an_intra_picture()
     {
         var frames = ClipDecoding.Frames("long.mpg");
         using var player = OpenClip("long.mpg");
+        for (var n = 1; n <= 25; n++) Assert.True(player.Advance(n / 25.0));
+        Assert.Equal(25, player.Frame);
+        Assert.Equal(12, player.LargestIntraDistance);
+        Assert.Equal(0, player.Jumps);
+
+        Assert.True(player.Advance(3.5));
+        Assert.Equal(1, player.Jumps);
+        Assert.Equal(87, player.Frame);
+        AssertShows(player, frames[87], "after the jump");
+        Assert.True(player.Advance(88 / 25.0));
+        Assert.Equal(88, player.Frame);
+        AssertShows(player, frames[88], "the next frame");
+    }
+
+    [Fact]
+    public void A_long_stall_right_after_Open_decodes_through()
+    {
+        // Only one I picture has been seen: nothing yet says they come at least once a second.
+        var frames = ClipDecoding.Frames("long.mpg");
+        using var player = OpenClip("long.mpg");
+        Assert.Equal(0, player.LargestIntraDistance);
         Assert.True(player.Advance(3.0));
-        Assert.InRange(player.Frame, 75, 75 + 14);
-        AssertShows(player, frames[(int)player.Frame], "after the jump");
-        var next = player.Frame + 1;
-        Assert.True(player.Advance(next / 25.0));
-        Assert.Equal(next, player.Frame);
-        AssertShows(player, frames[(int)next], "the next frame");
+        Assert.Equal(0, player.Jumps);
+        Assert.Equal(75, player.Frame);
+        AssertShows(player, frames[75], "frame 75");
+    }
+
+    [Fact]
+    public void A_long_stall_in_a_single_long_group_decodes_through()
+    {
+        var frames = ClipDecoding.Frames("longgroup.mpg");
+        Assert.Equal(100, frames.Count);
+        using var player = OpenClip("longgroup.mpg");
+        Assert.True(player.Advance(3.0));
+        Assert.Equal(0, player.Jumps);
+        Assert.Equal(75, player.Frame);
+        Assert.False(player.Ended);
+        AssertShows(player, frames[75], "frame 75");
+        Assert.True(player.Advance(3.96));
+        Assert.Equal(99, player.Frame);
+        AssertShows(player, frames[99], "the last frame");
     }
 
     [Fact]

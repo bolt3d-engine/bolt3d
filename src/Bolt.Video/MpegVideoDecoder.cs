@@ -59,6 +59,11 @@ internal sealed class MpegVideoDecoder
     private int _startCode = -1;
     private bool _referenceWaiting;
     private long _picturesRead;
+    // The pictures whose type was looked at (by stream position), and the display index of the latest I picture: open
+    // while B pictures right behind it still add to it, closed by the next I or P picture.
+    private long _picturesNoted;
+    private long _intraDisplay = -1, _closedIntraDisplay = -1;
+    private bool _intraOpen;
 
     private int _mbWidth, _mbHeight, _mbSize;
     private int _pictureType;
@@ -93,6 +98,13 @@ internal sealed class MpegVideoDecoder
 
     /// <summary>The display index of the frame the next <see cref="Decode"/> gives (or <see cref="Skip"/> passes).</summary>
     public long NextFrame { get; private set; }
+
+    /// <summary>
+    /// The largest distance in frames (display indices) between consecutive I pictures passed so far, by
+    /// <see cref="Decode"/>, <see cref="Skip"/> and <see cref="JumpToIntra"/> alike; 0 until two I pictures were seen. An
+    /// I picture's display index is known once the B pictures right behind it have been passed.
+    /// </summary>
+    public long LargestIntraDistance { get; private set; }
 
     /// <summary>
     /// Reads the sequence header unless that was done; false when there is none in the data (yet). Throws
@@ -155,7 +167,7 @@ internal sealed class MpegVideoDecoder
         while (true)
         {
             if (!FindPicture()) return false;
-            if (PeekPictureType() == PictureIntra &&
+            if (NotePicture() == PictureIntra &&
                 (_picturesRead >= frame || _picturesRead + _buffer.LookAhead(CountBPicturesAhead) >= frame)) break;
             PassOverPicture();
         }
@@ -164,7 +176,7 @@ internal sealed class MpegVideoDecoder
         DecodePicture();
         _referenceWaiting = true;
         NextFrame = position;
-        while (FindPicture() && PeekPictureType() == PictureB)
+        while (FindPicture() && NotePicture() == PictureB)
         {
             PassOverPicture();
             NextFrame++;
@@ -191,7 +203,7 @@ internal sealed class MpegVideoDecoder
                 frame = _backward;
                 break;
             }
-            var type = PeekPictureType();
+            var type = NotePicture();
             if (type == PictureB && !decodeB)
             {
                 PassOverPicture();
@@ -226,6 +238,37 @@ internal sealed class MpegVideoDecoder
 
     /// <summary>The coding type of the picture whose start code was just read; the reader does not move.</summary>
     private int PeekPictureType() => _buffer.Peek(10 + 3) & 7;
+
+    /// <summary>
+    /// The type of the picture whose start code was just read (as <see cref="PeekPictureType"/>), counted the first time
+    /// it is looked at for <see cref="LargestIntraDistance"/>: a B picture adds one to the display index of the I
+    /// picture before it while that is open; any other picture closes it.
+    /// </summary>
+    private int NotePicture()
+    {
+        var type = PeekPictureType();
+        // Looked at before: it was not wholly there yet, or a jump stopped in front of it.
+        if (_picturesRead < _picturesNoted) return type;
+        _picturesNoted = _picturesRead + 1;
+        if (type == PictureB)
+        {
+            if (_intraOpen) _intraDisplay++;
+            return type;
+        }
+        if (_intraOpen)
+        {
+            if (_closedIntraDisplay >= 0)
+                LargestIntraDistance = Math.Max(LargestIntraDistance, _intraDisplay - _closedIntraDisplay);
+            _closedIntraDisplay = _intraDisplay;
+            _intraOpen = false;
+        }
+        if (type == PictureIntra)
+        {
+            _intraDisplay = _picturesRead;
+            _intraOpen = true;
+        }
+        return type;
+    }
 
     /// <summary>True when the next picture start code is in the buffer or no more data will come, so the whole
     /// picture can be decoded.</summary>
@@ -511,7 +554,9 @@ internal sealed class MpegVideoDecoder
         }
     }
 
-    private static void PredictPlaneAtEdge(byte[] source, byte[] dest, int stride, int planeHeight, int sx, int sy,
+    /// <summary>The edge path of <see cref="PredictPlane"/>: every sample of the source block is read from the nearest
+    /// position inside the plane (internal for its tests).</summary>
+    internal static void PredictPlaneAtEdge(byte[] source, byte[] dest, int stride, int planeHeight, int sx, int sy,
         int di, int size, int halfH, int halfV, bool average)
     {
         for (var row = 0; row < size; row++, di += stride)

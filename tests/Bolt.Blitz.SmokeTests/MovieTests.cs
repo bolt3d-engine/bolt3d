@@ -216,6 +216,129 @@ public sealed class MovieTests : IDisposable
             Print r1 : Print p1 : Print r2 : Print p2 : Print a : Print w : Print r3
             """));
 
+    /// <summary>Two DrawMovie calls in one frame with the clock moved between them: the first rectangle keeps the earlier
+    /// frame (the drawing still pending is sent before the texture takes the later frame). Drawn into an image, so no
+    /// present at DrawMovie's pump point sends it either.</summary>
+    [Fact]
+    public void A_second_draw_of_a_later_frame_leaves_the_first_rectangle_alone()
+    {
+        var points = Telling(12, 0);
+        var output = Run($"""
+            Dim a(1) : Dim b(1)
+            Flip
+            SetMovieClock 0
+            m=OpenMovie("{Ipb}")
+            img=CreateImage(200,48)
+            SetBuffer ImageBuffer(img)
+            r1=DrawMovie(m,0,0)
+            SetMovieClock 480
+            r2=DrawMovie(m,100,0)
+            {ReadInto("a", points)}
+            {ReadInto("b", points, 100)}
+            SetBuffer FrontBuffer()
+            Print r1 : Print r2 : Print a(0) : Print b(0)
+            """);
+        Assert.Equal("1\n1\n" + Expected(0, points) + Expected(12, points), output);
+    }
+
+    /// <summary>DrawMovie is a pump point, as bbDrawMovie calls gx_runtime->idle(): a front-buffer loop with no Flip and no
+    /// input read is presented to the window. The loop runs until 20 presents (or 5 s, without which it would never end
+    /// when DrawMovie does not present); the picture is taken at the 15th, since the first presents of a new window read
+    /// back black here although the display holds the movie.</summary>
+    [Fact]
+    public void A_DrawMovie_loop_without_Flip_is_presented()
+    {
+        var start = -1;
+        (int Width, int Height, Color[] Pixels)? shot = null;
+        var (_, output) = GraphicsRun.Run($"""
+            Graphics 320,240,0,2
+            SetMovieClock 0
+            m=OpenMovie("{Ipb}")
+            Cls
+            p=PresentsSoFar()
+            t=MilliSecs()
+            While PresentsSoFar()-p<20 And MilliSecs()-t<5000
+                DrawMovie m,0,0,320,240
+            Wend
+            Print PresentsSoFar()-p>=20
+            """, h =>
+        {
+            h.CapturePresents = true;
+            h.Script.AfterPumps(1, x => start = x.Presents)
+                    .When(() => h.Presents >= start + 15, x => shot = x.LastPresented);
+        }, typeof(MovieProbe));
+        Assert.Equal("1\n", output);
+        var (width, height, pixels) = Assert.NotNull(shot);
+        // Display (162,122) is inside the 5x5 block of the movie's pixel (32,24).
+        var presented = pixels[(int)(122.5 * height / 240) * width + (int)(162.5 * width / 320)];
+        Assert.Equal(At(Frame(0), 32, 24), (presented.R << 16) | (presented.G << 8) | presented.B);
+    }
+
+    /// <summary>Closing the window during a DrawMovie loop ends the program, as during a Flip loop.</summary>
+    [Fact]
+    public void Closing_the_window_during_a_DrawMovie_loop_ends_the_program()
+    {
+        var (host, output) = GraphicsRun.Run($"""
+            Graphics 320,240,0,2
+            SetMovieClock 0
+            m=OpenMovie("{Ipb}")
+            Print "a"
+            For i=1 To 3000 : DrawMovie m : Next
+            Print "b"
+            """, h => h.Script.AfterPumps(500, x => x.InjectClose()), typeof(MovieProbe));
+        Assert.Equal("a\n", output);
+        Assert.False(host.EndedByEnd);
+        Assert.Null(host.OpenWindowForTests);
+    }
+
+    /// <summary>An existing file that is not a playable movie gives 0 with a debug warning once per extension; a missing
+    /// file gives 0 silently.</summary>
+    [Fact]
+    public void OpenMovie_of_an_unplayable_file_warns_once_per_extension_in_debug_mode()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "bolt-movie-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        string P(string name) => Path.Combine(folder, name);
+        foreach (var name in new[] { "a.avi", "b.avi", "c.mp4", "d" })
+            File.WriteAllBytes(P(name), [1, 2, 3, 4]);
+        string Log(bool debug, out string output)
+        {
+            var log = new StringWriter { NewLine = "\n" };
+            var previous = Console.Error;
+            GraphicsRun.OnGpu(() => Console.SetError(log));
+            try
+            {
+                output = GraphicsRun.RunWithOptions(o => o.Debug = debug, $"""
+                    Graphics 320,240,0,2
+                    Print OpenMovie("{P("a.avi")}")+" "+OpenMovie("{P("b.avi")}")+" "+OpenMovie("{P("c.mp4")}")+" "+OpenMovie("{P("d")}")
+                    Print OpenMovie("{P("missing.mpg")}")
+                    Print OpenMovie("{Clip("mpeg2.mpg")}")
+                    """).Output;
+            }
+            finally
+            {
+                GraphicsRun.OnGpu(() => Console.SetError(previous));
+            }
+            return log.ToString();
+        }
+        try
+        {
+            var log = Log(debug: true, out var output);
+            Assert.Equal("0 0 0 0\n0\n0\n", output);
+            Assert.Equal([
+                "OpenMovie cannot play this .avi file in Bolt (MPEG-1 .mpg only)",
+                "OpenMovie cannot play this .mp4 file in Bolt (MPEG-1 .mpg only)",
+                "OpenMovie cannot play this extension-less file in Bolt (MPEG-1 .mpg only)",
+                "OpenMovie cannot play this .mpg file in Bolt (MPEG-1 .mpg only)",
+            ], log.Split('\n').Where(line => line.StartsWith("OpenMovie")));
+            Assert.DoesNotContain("OpenMovie", Log(debug: false, out _));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
     [Fact]
     public void MoviePlaying_does_not_look_at_the_clock() =>
         Assert.Equal("1\n", Run($"""

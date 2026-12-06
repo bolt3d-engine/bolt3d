@@ -24,5 +24,8 @@ public static class MovieProbe
 
     [BlitzCommand] public static int MoviesOpen(BlitzRuntime runtime) => BlitzMovies.Of(runtime).OpenCount;
 
+    /// <summary>How many times the host has presented the display so far.</summary>
+    [BlitzCommand] public static int PresentsSoFar(BlitzRuntime runtime) => ((WindowHost)runtime.Host).Presents;
+
     [BlitzCommand] public static int AudioMuted(BlitzRuntime runtime) => AudioDevice.Default.Mute ? 1 : 0;
 }

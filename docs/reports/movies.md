@@ -58,8 +58,9 @@ Each test clip was decoded by FFmpeg when it was made, and every frame and plane
 | sound30 | 30 | 0.450 | 0.648 | 5 |
 | bare | 10 | 0.447 | 0.620 | 5 |
 
-Bolt's own decoding is meant to be the same on every system (integer arithmetic throughout); the three-system run
-confirms it. Two small choices differ from pl_mpeg:
+Bolt's own decoding is the same on every system (integer arithmetic throughout): `DecodingChecksumTests` asserts
+SHA-256 checksums of every frame's planes and RGBA for six clips, so a run on each system checks it. Two small choices
+differ from pl_mpeg:
 white is 254, not 255, which is pl_mpeg's own formula; and the last reference picture is also given after trailing B
 pictures, which matches FFmpeg's frame counts.
 
@@ -79,7 +80,37 @@ pictures, which matches FFmpeg's frame counts.
   sound, time stamps in the stream, pixel aspect ratio.
 - Picture and sound keep their own clocks and are never brought back together.
 - `Origin` and `Viewport` do not apply to `DrawMovie`, as in Blitz3D's source.
-- Whole-branch run on all three systems and the whole-branch review: still to do.
+- Whole-branch run on all three systems: still to do.
+- After `CloseMovie` the sound reader's file can stay open for one more refill round of the music thread (about 50 ms).
+
+## After the final review
+
+- A. `DrawMovie` is a pump point, as `bbDrawMovie` ends with `gx_runtime->idle()`: a front-buffer loop without `Flip`
+  is shown and a closed window ends the program.
+- B. Movie sound whose first bytes are "ID3" is refused (the movie plays silently): NLayer allocates by a tag's claimed
+  size and the existing guard needs a seekable stream. Junk sound needed no byte budget: NLayer gives up after about
+  1.5 MB, whether 3 or 30 MiB of junk follow.
+- C. The catch-up rule for long groups of pictures (below).
+- D. `DecodingChecksumTests` pins Bolt's decoding of six clips to SHA-256 values that every system must reproduce.
+- E. Tests for two `DrawMovie` calls of different frames in one frame, movie sound with no free voice or a closed
+  device, and motion prediction off each edge of a picture.
+- F. `.mpg`, `.m1v`, `.mp2` and `.yuv` are binary in `.gitattributes`; `OpenMovie` warns once per extension in debug
+  mode for an existing file it cannot play; the differences document has the new rules.
+
+**Long groups of pictures.** The player used to jump to the first I picture at or after one second before the due
+frame whenever it was more than a second behind. With I pictures further apart than a second (FFmpeg's `-g 300`, or a
+single I picture) that showed a frame up to a whole group ahead, or ended the movie when no later I picture existed.
+Reading forward only, the player cannot find the last I picture before a point without passing it, so it now jumps
+only when the I pictures it has passed so far were never more than a second apart (at least two seen); otherwise it
+decodes through, skipping B pictures. A long-group file pays a one-time hitch of about 1.5% of the stall length
+instead. New clip: `longgroup.mpg` (one I picture, four seconds).
+
+Speed gate again (Release, three runs) with the new rule, on a machine at 96 to 100% CPU from other work: 3.37 to
+4.22 ms a frame, `Advance(0.99)` 12.7 to 17.2 ms, `Advance(5.0)` after it 11.2 to 16.9 ms. After 0.99 s the I
+pictures 0, 12 and 24 have been passed, so `Advance(5.0)` still jumps (decoding through would take about 100 frames).
+The commit before the wave, run alternately on the same busy machine, gave 4.07 to 4.48 ms, 13.7 to 21.7 ms and 13.9
+to 25.4 ms, so the new rule costs nothing measurable; the per-frame figure above the 4 ms limit is the load and needs
+a quiet machine to be measured again.
 
 ## The demo test
 

@@ -32,15 +32,18 @@ public sealed class MpegAudioStream : Stream
         return Open(file);
     }
 
-    /// <summary>The audio of the program stream, which is then owned; null (the stream disposed) when it is not MPEG or has no
-    /// audio packet in the first <see cref="ProbeBytes"/>.</summary>
+    /// <summary>The audio of the program stream, which is then owned; null (the stream disposed) when it is not MPEG, has no
+    /// audio packet in the first <see cref="ProbeBytes"/>, or its audio starts with "ID3": an ID3v2 tag, which a movie's
+    /// audio stream never holds and which an MPEG audio decoder may allocate by the size it claims (the guard against
+    /// that needs a stream that can seek).</summary>
     public static MpegAudioStream? Open(Stream source)
     {
         MpegAudioStream? audio = null;
         try
         {
             audio = new MpegAudioStream(new MpegDemuxer(source));
-            if (audio._demuxer.LooksLikeMpeg && !audio._demuxer.IsBareVideo && audio.FillPacket(ProbeBytes)) return audio;
+            if (audio._demuxer.LooksLikeMpeg && !audio._demuxer.IsBareVideo && audio.FillPacket(ProbeBytes) &&
+                !audio.StartsWithTag()) return audio;
         }
         catch
         {
@@ -90,6 +93,13 @@ public sealed class MpegAudioStream : Stream
     {
         if (disposing) _demuxer.Dispose();
         base.Dispose(disposing);
+    }
+
+    /// <summary>The first audio bytes are "ID3", or the whole first packet (never empty) is the start of it.</summary>
+    private bool StartsWithTag()
+    {
+        var head = _packet.AsSpan(0, Math.Min(_packetLength, 3));
+        return "ID3"u8.StartsWith(head);
     }
 
     /// <summary>Loads the next audio packet; false at the end of the data, or when more than <paramref name="byteLimit"/>

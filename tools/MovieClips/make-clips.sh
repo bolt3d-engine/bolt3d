@@ -21,6 +21,8 @@ ff $(video 64x48 30 1) -f lavfi -i "sine=frequency=440:sample_rate=32000:duratio
    -c:v mpeg1video -b:v 300k -g 15 -bf 2 -c:a mp2 -b:a 64k -ac 1 -f mpeg "$out/sound30.mpg"; ref "$out/sound30.mpg"
 # Four seconds, for skipping and jumping (no reference frames: compared with Bolt's own sequential decoding).
 ff $(video 64x48 25 4) -c:v mpeg1video -b:v 200k -g 12 -bf 2 -f mpeg "$out/long.mpg"
+# The same four seconds with a single I picture (a group longer than the clip), for catching up without jumping.
+ff $(video 64x48 25 4) -c:v mpeg1video -b:v 200k -g 300 -bf 2 -f mpeg "$out/longgroup.mpg"
 # A bare video stream, no program stream around it.
 ff $(video 64x48 25 0.4) -c:v mpeg1video -b:v 300k -g 12 -bf 2 -f mpeg1video "$out/bare.m1v"; ref "$out/bare.m1v"
 # Not playable: MPEG-2 video in a program stream.

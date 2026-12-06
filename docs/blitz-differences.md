@@ -883,12 +883,14 @@ A text marked "(Blitz3D's text)" is one Blitz3D uses elsewhere, applied here whe
 
 `OpenMovie`, `DrawMovie`, `MovieWidth`, `MovieHeight`, `MoviePlaying` and `CloseMovie` work, on every system.
 
-- **Format.** Bolt plays MPEG-1 `.mpg` files (MPEG-1 video, MP2 sound) with its own decoder. Blitz3D plays whatever the
-  machine's DirectShow decodes. Any other file gives 0 from `OpenMovie`. To convert one:
-  `ffmpeg -i in.avi -c:v mpeg1video -q:v 4 -c:a mp2 -f mpeg out.mpg`.
-- **Time stamps are ignored.** Frame `n` shows at `n / rate`, and the sound starts with the first frame. A file whose
-  sound is offset from its picture loses the offset.
-- **Picture and sound keep their own clocks** (the program's and the sound card's); nothing brings them back together.
+- **Format.** Bolt plays MPEG-1 `.mpg` files (MPEG-1 video, MP2 sound) with its own decoder; a file must begin with an
+  MPEG pack header or sequence header. Blitz3D plays whatever the machine's DirectShow decodes. Any other file gives 0
+  from `OpenMovie`. To convert one: `ffmpeg -i in.avi -c:v mpeg1video -q:v 4 -c:a mp2 -f mpeg out.mpg`.
+- **Time stamps are ignored.** Frame `n` shows at `n / rate` and the sound starts with the first frame, so an offset
+  between them is lost; picture and sound keep their own clocks and are never brought back together.
+- **`DrawMovie` never waits** for the next frame (a loop without `Flip` or a timer runs as fast as it can) and updates
+  the window as `Flip`'s event handling does. After a stall of more than a second the picture jumps ahead to a key
+  picture when the file has them at least once a second, else it decodes through.
 - **Pixel aspect ratio is ignored.** The program chooses the rectangle. Quantiser matrices that a repeated sequence
   header sets in the middle of a stream are ignored (as in the decoder Bolt's is ported from).
 - **Limits.** A picture is 16 to 2048 pixels a side and no larger than the graphics card's largest texture; 64 movies
