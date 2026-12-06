@@ -29,6 +29,12 @@ internal static class NetLimits
     /// <summary>Marks the start of Hello and Rejoin bodies so a stray connection is recognised early ("BNET").</summary>
     public const uint Mark = 0x54454E42;
 
+    /// <summary>Starts the name of every thread of a net game, so they can be told apart from others.</summary>
+    public const string ThreadPrefix = "Bolt.Net ";
+
+    /// <summary>How long leaving the game waits for each of its threads once every connection is closed.</summary>
+    public const int ThreadJoinMilliseconds = 2000;
+
     /// <summary>The player id of player <paramref name="n"/> created by <paramref name="machine"/> (machine 1..32767, n 1..65535).</summary>
     public static int PlayerId(int machine, int n) => machine * PlayerBlock + n;
 

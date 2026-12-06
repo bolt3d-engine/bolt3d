@@ -36,4 +36,7 @@ public sealed class BlitzRunOptions
     /// <summary>Called when a program compiled in debug mode pauses (Stop, <see cref="BlitzRuntime.RequestPause"/>,
     /// stepping). Null: Stop and pause requests do nothing. Ignored in release mode.</summary>
     public IBlitzDebugger? Debugger { get; set; }
+
+    /// <summary>Ports, addresses and timeouts of the net-game commands (<c>bolt run --net-host</c> and friends set it).</summary>
+    public NetGameOptions NetGame { get; } = new();
 }
