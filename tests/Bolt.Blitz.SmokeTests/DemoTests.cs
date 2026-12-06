@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using Bolt.SmokeTests;
 using Xunit.Abstractions;
@@ -137,9 +136,8 @@ public sealed class DemoTests(ITestOutputHelper log)
             }, h =>
             {
                 h.CountDrawCalls = true;
-                var field = typeof(WindowHost).GetField("runtime", BindingFlags.Instance | BindingFlags.NonPublic)!;
                 h.Script
-                    .When(() => true, x => BlitzMovies.Of((BlitzRuntime)field.GetValue(x)!).Clock = () => x.Presents * 16)
+                    .When(() => true, x => BlitzMovies.Of(x.RuntimeForTests!).Clock = () => x.Presents * 16)
                     .When(() => h.Presents >= 60, x => shot = x.ReadDisplayForTests())
                     .When(() => h.Presents >= 400, x => { x.InjectKey(Esc, true); x.InjectKey(Esc, false); });
             });

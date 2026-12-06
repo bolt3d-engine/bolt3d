@@ -14,6 +14,7 @@ AppTitle "Bolt sample: movie"
 movie = OpenMovie("media/movie.mpg")
 If movie = 0
 	Print "The movie media/movie.mpg could not be opened."
+	Flip
 	WaitKey
 	End
 EndIf

@@ -58,7 +58,8 @@ Each test clip was decoded by FFmpeg when it was made, and every frame and plane
 | sound30 | 30 | 0.450 | 0.648 | 5 |
 | bare | 10 | 0.447 | 0.620 | 5 |
 
-Bolt's own decoding is the same on every system (integer colour conversion). Two small choices differ from pl_mpeg:
+Bolt's own decoding is meant to be the same on every system (integer arithmetic throughout); the three-system run
+confirms it. Two small choices differ from pl_mpeg:
 white is 254, not 255, which is pl_mpeg's own formula; and the last reference picture is also given after trailing B
 pictures, which matches FFmpeg's frame counts.
 
@@ -84,8 +85,10 @@ pictures, which matches FFmpeg's frame counts.
 
 `DemoTests.Movie_plays_to_its_end_by_itself_and_draws_the_clip_twice` runs `movie.bb` muted, with the movies' clock set
 to 16 ms for every present (`TestClock` replaces only Blitz's `MilliSecs`, not the movie clock, so the test sets
-`BlitzMovies.Clock` through the host's private `runtime` field). The program ends by itself at 190 presents; the picture
+`BlitzMovies.Clock` through the host's `RuntimeForTests`). The program ends by itself at 190 presents; the picture
 at present 60 is compared with `DemoBaselines/movie.png`.
+
+Three-system run: (added by the coordinating session)
 
 ## How to make clips
 

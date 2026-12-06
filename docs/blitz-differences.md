@@ -891,7 +891,8 @@ A text marked "(Blitz3D's text)" is one Blitz3D uses elsewhere, applied here whe
 - **Picture and sound keep their own clocks** (the program's and the sound card's); nothing brings them back together.
 - **Pixel aspect ratio is ignored.** The program chooses the rectangle. Quantiser matrices that a repeated sequence
   header sets in the middle of a stream are ignored (as in the decoder Bolt's is ported from).
-- **Limits.** A picture is 16 to 2048 pixels a side; 64 movies can be open at once (`OpenMovie` gives 0 beyond that).
+- **Limits.** A picture is 16 to 2048 pixels a side and no larger than the graphics card's largest texture; 64 movies
+  can be open at once. `OpenMovie` gives 0 beyond a limit.
 - **`Origin` and `Viewport` do not apply** to `DrawMovie`, as in Blitz3D's source; the picture is clipped to the buffer only.
 - `Graphics`, `Graphics3D` and `EndGraphics` close every open movie. A movie's sound plays to its own end after the last
   frame unless `CloseMovie` is called.
