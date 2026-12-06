@@ -45,7 +45,4 @@ internal sealed class BspData
 
     /// <summary>The box around every drawn vertex; empty (<c>new BBox()</c>) when nothing is drawn.</summary>
     public BBox DrawBox = new();
-
-    /// <summary>The box around <see cref="CollisionVertices"/>; empty when there are none.</summary>
-    public BBox CollisionBox = new();
 }

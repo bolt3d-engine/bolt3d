@@ -135,8 +135,7 @@ public sealed class BspFileTests
         Assert.Equal(7, data.DrawBox.B.Y);
         Assert.Equal(4, data.DrawBox.B.Z);
         Assert.Equal(new Vector3(-2, 3, 1), data.CollisionVertices[0].ToNumerics());
-        Assert.Equal(data.DrawBox.A.ToNumerics(), data.CollisionBox.A.ToNumerics());
-        Assert.Equal(data.DrawBox.B.ToNumerics(), data.CollisionBox.B.ToNumerics());
+        Assert.Equal(new Vector3(-5, 7, 1), data.CollisionVertices[3].ToNumerics());
     }
 
     [Fact]
@@ -294,7 +293,6 @@ public sealed class BspFileTests
         Assert.Empty(data.CollisionTriangles);
         Assert.Empty(data.CollisionVertices);
         Assert.True(data.DrawBox.Empty);
-        Assert.True(data.CollisionBox.Empty);
     }
 
     /// <summary>A 3x3 patch control grid in Quake coordinates: x and y the grid, z raised in the middle row and

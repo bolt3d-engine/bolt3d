@@ -48,11 +48,38 @@ internal static class BspFile
     const uint Magic = 0x50534249; // "IBSP" as little-endian bytes
     const int Version = 46;
     const int LumpCount = 17;
-    const int HeaderSize = 8 + LumpCount * 8;
+
+    /// <summary>The header: the magic at 0, the version, then the directory of lumps, each an offset and a
+    /// length.</summary>
+    const int HeaderVersionAt = 4, HeaderLumpsAt = 8, LumpEntrySize = 8, LumpEntryLengthAt = 4;
+    const int HeaderSize = HeaderLumpsAt + LumpCount * LumpEntrySize;
 
     const int TextureSize = 72, TextureNameSize = 64, NodeSize = 36, LeafSize = 48, IndexSize = 4, VertexSize = 44,
         FaceSize = 104;
     const int LightmapBytes = LightmapSize * LightmapSize * 3;
+
+    /// <summary>The size of a float (or int) field; a vector's components follow each other at this step.</summary>
+    const int FieldSize = 4;
+
+    /// <summary><c>q3_tex</c> fields: the name at 0 (<see cref="TextureNameSize"/> bytes), the flags, the
+    /// contents.</summary>
+    const int TextureFlagsAt = TextureNameSize, TextureContentsAt = TextureNameSize + FieldSize;
+
+    /// <summary><c>q3_node</c> fields: the plane at 0, the front child, the back child.</summary>
+    const int NodeFrontAt = 4, NodeBackAt = 8;
+
+    /// <summary><c>q3_leaf</c> fields: the cluster, the first leaf face and the number of leaf faces.</summary>
+    const int LeafClusterAt = 0, LeafFirstFaceAt = 32, LeafFaceCountAt = 36;
+
+    /// <summary><c>q3_face</c> fields: texture, type, first vertex, first mesh vertex, number of mesh vertices,
+    /// lightmap, patch width and height.</summary>
+    const int FaceTextureAt = 0, FaceTypeAt = 8, FaceFirstVertexAt = 12, FaceFirstMeshVertexAt = 20,
+        FaceMeshVertexCountAt = 24, FaceLightmapAt = 28, FacePatchWidthAt = 96, FacePatchHeightAt = 100;
+
+    /// <summary><c>q3_vertex</c> fields: position, texture uv, lightmap uv, normal (floats) and colour bytes (red,
+    /// green, blue, alpha).</summary>
+    const int VertexPositionAt = 0, VertexTextureUvAt = 12, VertexLightmapUvAt = 20, VertexNormalAt = 28,
+        VertexColourAt = 40;
 
     /// <summary>The smallest patch side in control points; sides are odd (pairs of spans).</summary>
     const int PatchSideMin = 3;
@@ -108,7 +135,8 @@ internal static class BspFile
     public static BspData? Parse(ReadOnlySpan<byte> data, float gamma, out string? problem)
     {
         problem = null;
-        if (data.Length < 8 || BinaryPrimitives.ReadUInt32LittleEndian(data) != Magic || Int(data, 4) != Version)
+        if (data.Length < HeaderLumpsAt || BinaryPrimitives.ReadUInt32LittleEndian(data) != Magic
+            || Int(data, HeaderVersionAt) != Version)
             return null;
         if (data.Length < HeaderSize)
         {
@@ -119,8 +147,8 @@ internal static class BspFile
         var reader = new Reader(data.Length);
         foreach (var lump in LumpsRead)
         {
-            var at = 8 + (int)lump * 8;
-            int offset = Int(data, at), length = Int(data, at + 4);
+            var at = HeaderLumpsAt + (int)lump * LumpEntrySize;
+            int offset = Int(data, at), length = Int(data, at + LumpEntryLengthAt);
             if (offset == 0 || length == 0)
                 continue; // absent, as Blitz3D reads it
             if (offset < 0 || length < 0 || (long)offset + length > data.Length)
@@ -157,6 +185,13 @@ internal static class BspFile
     static int Int(ReadOnlySpan<byte> data, int at) => BinaryPrimitives.ReadInt32LittleEndian(data[at..]);
 
     static float Float(ReadOnlySpan<byte> data, int at) => BinaryPrimitives.ReadSingleLittleEndian(data[at..]);
+
+    /// <summary>Two floats one after the other.</summary>
+    static Vector2 Vector2At(ReadOnlySpan<byte> data, int at) => new(Float(data, at), Float(data, at + FieldSize));
+
+    /// <summary>Three floats one after the other.</summary>
+    static Vector3 Vector3At(ReadOnlySpan<byte> data, int at) =>
+        new(Float(data, at), Float(data, at + FieldSize), Float(data, at + 2 * FieldSize));
 
     /// <summary>Quake (x, y, z) to Bolt (-y, z, x): q3bsprep.cpp's <c>tf</c>.</summary>
     static Vector3 ToBolt(float x, float y, float z) => new(-y, z, x);
@@ -307,8 +342,8 @@ internal static class BspFile
                         return $"node {child} is reached twice";
                     visited[child] = true;
                     var node = nodes.Slice(child * NodeSize, NodeSize);
-                    stack.Push(Int(node, 8)); // back
-                    stack.Push(Int(node, 4)); // front, taken first
+                    stack.Push(Int(node, NodeBackAt));
+                    stack.Push(Int(node, NodeFrontAt)); // taken first
                 }
                 else
                 {
@@ -325,7 +360,8 @@ internal static class BspFile
         string? VisitLeaf(int leaf)
         {
             var record = leaves.Slice(leaf * LeafSize, LeafSize);
-            int cluster = Int(record, 0), first = Int(record, 32), count = Int(record, 36);
+            int cluster = Int(record, LeafClusterAt), first = Int(record, LeafFirstFaceAt),
+                count = Int(record, LeafFaceCountAt);
             if (first < 0 || count < 0 || (long)first + count > LeafFaceCount)
                 return $"leaf {leaf} lists faces outside the leaf face lump";
             leafFaceMentions += count;
@@ -353,8 +389,8 @@ internal static class BspFile
         string? FirstMention(int face)
         {
             var record = faces.Slice(face * FaceSize, FaceSize);
-            var type = (FaceType)Int(record, 8);
-            var meshCount = Int(record, 24);
+            var type = (FaceType)Int(record, FaceTypeAt);
+            var meshCount = Int(record, FaceMeshVertexCountAt);
             if (type is FaceType.Polygon or FaceType.Mesh)
             {
                 if (meshCount == 0 || meshCount % 3 != 0)
@@ -366,15 +402,15 @@ internal static class BspFile
             }
 
             var draw = true;
-            var texture = Int(record, 0);
+            var texture = Int(record, FaceTextureAt);
             if (texture >= 0)
             {
                 if (texture >= TextureCount)
                     return $"face {face} has texture {texture} out of range";
                 var tex = textures.Slice(texture * TextureSize, TextureSize);
-                if ((Int(tex, TextureNameSize + 4) & ContentsSolid) == 0)
+                if ((Int(tex, TextureContentsAt) & ContentsSolid) == 0)
                     return null;
-                if ((Int(tex, TextureNameSize) & FlagsNotDrawn) != 0)
+                if ((Int(tex, TextureFlagsAt) & FlagsNotDrawn) != 0)
                     draw = false;
             }
 
@@ -401,7 +437,8 @@ internal static class BspFile
         /// <summary>Checks a polygon or mesh face's indices and vertices, spending its mesh vertices.</summary>
         string? CheckMesh(int face, ReadOnlySpan<byte> record)
         {
-            int firstVertex = Int(record, 12), firstMesh = Int(record, 20), meshCount = Int(record, 24);
+            int firstVertex = Int(record, FaceFirstVertexAt), firstMesh = Int(record, FaceFirstMeshVertexAt),
+                meshCount = Int(record, FaceMeshVertexCountAt);
             if (firstMesh < 0 || meshCount < 0 || (long)firstMesh + meshCount > MeshVertexCount)
                 return $"face {face} uses mesh vertices outside the mesh vertex lump";
             if (Spend(meshCount) is { } problem)
@@ -425,7 +462,7 @@ internal static class BspFile
             var step = 1 << PatchDrawLevel;
             if (Spend(((long)(width - 1) * step + 1) * ((long)(height - 1) * step + 1)) is { } problem)
                 return problem;
-            var firstVertex = Int(record, 12);
+            var firstVertex = Int(record, FaceFirstVertexAt);
             for (var k = 0; k < width * height; k++)
                 if (!IsFinite(ReadQuakeVertex(firstVertex + k)))
                     return NotFinite(firstVertex + k);
@@ -439,13 +476,14 @@ internal static class BspFile
             foreach (var face in kept)
             {
                 var record = faces.Slice(face * FaceSize, FaceSize);
-                if ((FaceType)Int(record, 8) == FaceType.Patch)
+                if ((FaceType)Int(record, FaceTypeAt) == FaceType.Patch)
                 {
                     if (PatchCollision(face, record) is { } problem)
                         return problem;
                     continue;
                 }
-                int firstVertex = Int(record, 12), firstMesh = Int(record, 20), meshCount = Int(record, 24);
+                int firstVertex = Int(record, FaceFirstVertexAt), firstMesh = Int(record, FaceFirstMeshVertexAt),
+                    meshCount = Int(record, FaceMeshVertexCountAt);
                 for (var k = 0; k < meshCount; k++)
                     Result.CollisionTriangles.Add(
                         CollisionVertex(firstVertex + Int(meshVertices, (firstMesh + k) * IndexSize)));
@@ -463,11 +501,7 @@ internal static class BspFile
                 return PatchOutOfRange(face);
             var first = Result.CollisionVertices.Count;
             foreach (var v in grid)
-            {
-                var p = BVector.FromNumerics(ToBolt(v.Position));
-                Result.CollisionVertices.Add(p);
-                Result.CollisionBox.Update(p);
-            }
+                Result.CollisionVertices.Add(BVector.FromNumerics(ToBolt(v.Position)));
             BspPatch.AddTriangles(Result.CollisionTriangles, first, width, height);
             return null;
         }
@@ -478,7 +512,7 @@ internal static class BspFile
         {
             if (!PatchSize(record, out width, out height))
                 return null;
-            var firstVertex = Int(record, 12);
+            var firstVertex = Int(record, FaceFirstVertexAt);
             var control = new BspVertex[width * height];
             for (var k = 0; k < control.Length; k++)
                 control[k] = ReadQuakeVertex(firstVertex + k);
@@ -489,9 +523,9 @@ internal static class BspFile
         /// sides or its control points run outside the vertex lump.</summary>
         readonly bool PatchSize(ReadOnlySpan<byte> record, out int width, out int height)
         {
-            int firstVertex = Int(record, 12);
-            width = Int(record, 96);
-            height = Int(record, 100);
+            int firstVertex = Int(record, FaceFirstVertexAt);
+            width = Int(record, FacePatchWidthAt);
+            height = Int(record, FacePatchHeightAt);
             return width >= PatchSideMin && height >= PatchSideMin && width % 2 != 0 && height % 2 != 0
                 && firstVertex >= 0 && firstVertex + (long)width * height <= VertexCount;
         }
@@ -500,10 +534,8 @@ internal static class BspFile
         {
             if (collisionIndex[vertex] == 0)
             {
-                var at = vertex * VertexSize;
-                var p = BVector.FromNumerics(ToBolt(Float(vertices, at), Float(vertices, at + 4), Float(vertices, at + 8)));
-                Result.CollisionVertices.Add(p);
-                Result.CollisionBox.Update(p);
+                var position = Vector3At(vertices, vertex * VertexSize + VertexPositionAt);
+                Result.CollisionVertices.Add(BVector.FromNumerics(ToBolt(position)));
                 collisionIndex[vertex] = Result.CollisionVertices.Count;
             }
             return collisionIndex[vertex] - 1;
@@ -520,8 +552,8 @@ internal static class BspFile
                 if ((state[face] & FaceState.Visible) == 0)
                     continue;
                 var record = faces.Slice(face * FaceSize, FaceSize);
-                var texture = Math.Max(Int(record, 0), -1);
-                var lightmap = Int(record, 28);
+                var texture = Math.Max(Int(record, FaceTextureAt), -1);
+                var lightmap = Int(record, FaceLightmapAt);
                 if (lightmap < 0 || lightmap >= LightmapCount)
                     lightmap = -1;
                 if (!surfaces.TryGetValue((texture, lightmap), out var surface))
@@ -531,7 +563,7 @@ internal static class BspFile
                     Result.Surfaces.Add(surface);
                 }
 
-                if ((FaceType)Int(record, 8) == FaceType.Patch)
+                if ((FaceType)Int(record, FaceTypeAt) == FaceType.Patch)
                 {
                     var control = PatchControl(record, out var width, out var height)!; // checked when first met
                     var grid = BspPatch.Refine(control, width, height, PatchDrawLevel, out width, out height);
@@ -548,7 +580,8 @@ internal static class BspFile
                     continue;
                 }
 
-                int firstVertex = Int(record, 12), firstMesh = Int(record, 20), meshCount = Int(record, 24);
+                int firstVertex = Int(record, FaceFirstVertexAt), firstMesh = Int(record, FaceFirstMeshVertexAt),
+                    meshCount = Int(record, FaceMeshVertexCountAt);
                 shared.Clear();
                 for (var k = 0; k < meshCount; k++)
                 {
@@ -576,11 +609,11 @@ internal static class BspFile
         {
             var v = vertices.Slice(vertex * VertexSize, VertexSize);
             return new BspVertex(
-                new Vector3(Float(v, 0), Float(v, 4), Float(v, 8)),
-                new Vector3(Float(v, 28), Float(v, 32), Float(v, 36)),
-                v[40], v[41], v[42],
-                new Vector2(Float(v, 20), Float(v, 24)),
-                new Vector2(Float(v, 12), Float(v, 16)));
+                Vector3At(v, VertexPositionAt),
+                Vector3At(v, VertexNormalAt),
+                v[VertexColourAt], v[VertexColourAt + 1], v[VertexColourAt + 2],
+                Vector2At(v, VertexLightmapUvAt),
+                Vector2At(v, VertexTextureUvAt));
         }
     }
 }

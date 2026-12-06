@@ -397,6 +397,7 @@ public sealed class BspHostileTests
         w.Vertices.Add(Spoil(w.Vertices[0]));
         var data = BspFile.Parse(w.Build(), 0, out var problem);
         Assert.Null(problem);
-        Assert.True(float.IsFinite(data!.CollisionBox.B.Y) && float.IsFinite(data.DrawBox.B.Y));
+        Assert.True(float.IsFinite(data!.DrawBox.B.Y));
+        Assert.All(data.CollisionVertices, v => Assert.True(float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z)));
     }
 }

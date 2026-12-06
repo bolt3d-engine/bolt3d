@@ -203,12 +203,14 @@ internal sealed class BspLevel
         Textures = textures;
         Lightmaps = lightmaps;
         Surfaces = [.. data.Surfaces.Select(s => new BspLevelSurface(s))];
+        Collider = new MeshCollider(data.CollisionVertices, data.CollisionTriangles);
     }
 
     /// <summary>The file's data (its collision part is for the level's collisions).</summary>
     public BspData Data { get; }
 
-    /// <summary>Per texture of the file, the one found (on the second uv set), or null.</summary>
+    /// <summary>Per texture of the file, the one found (on the second uv set), or null (also when no surface uses
+    /// it).</summary>
     public WorldTexture?[] Textures { get; }
 
     /// <summary>Per lightmap of the file, its texture (added, clamped, first uv set).</summary>
@@ -228,17 +230,16 @@ internal sealed class BspLevel
     /// <summary>The number of models sharing the level.</summary>
     public int References = 1;
 
-    MeshCollider? _collider;
-
     /// <summary>q3bsprep.cpp <c>createCollider</c>: the triangle tree of the collision triangles (every solid face,
-    /// patches as their coarse grid), made on first use and shared with the copies.</summary>
-    public MeshCollider Collider => _collider ??= new MeshCollider(Data.CollisionVertices, Data.CollisionTriangles);
+    /// patches as their coarse grid), made at load as Blitz3D's constructor makes it (so its cost and any failure
+    /// fall in <see cref="Create"/>) and shared with the copies.</summary>
+    public MeshCollider Collider { get; }
 
-    /// <summary>The level of <paramref name="data"/>, read from <paramref name="path"/>: its textures looked for as
-    /// <see cref="ModelReadContext.LoadTexture"/> does (beside the level by the name's last part, then as written from
+    /// <summary>The level of <paramref name="data"/>, read from <paramref name="path"/>: the textures its surfaces use
+    /// (the others are not looked for) looked for as <see cref="ModelReadContext.LoadTexture"/> does (beside the level by the name's last part, then as written from
     /// <paramref name="currentDirectory"/>, null: the level's folder), each extension in turn until one decodes, with
-    /// power-of-two sides when <paramref name="powerOfTwo"/>, and its lightmaps made into textures. Nothing is kept if
-    /// making them fails.</summary>
+    /// power-of-two sides when <paramref name="powerOfTwo"/>, its lightmaps made into textures and its
+    /// <see cref="Collider"/> built. Nothing is kept if any of it fails.</summary>
     public static BspLevel Create(World world, BspData data, string path, string? currentDirectory, bool powerOfTwo = false)
     {
         var textures = new WorldTexture?[data.Textures.Length];
@@ -247,8 +248,13 @@ internal sealed class BspLevel
             powerOfTwo);
         try
         {
-            for (var k = 0; k < textures.Length; k++)
-                textures[k] = FindTexture(context, data.Textures[k]);
+            var looked = new bool[textures.Length];
+            foreach (var surface in data.Surfaces)   // only the textures a surface draws with (a map lists many unused)
+            {
+                if (surface.Texture < 0 || looked[surface.Texture]) continue;
+                looked[surface.Texture] = true;
+                textures[surface.Texture] = FindTexture(context, data.Textures[surface.Texture]);
+            }
             foreach (var rgba in data.Lightmaps)
                 lightmaps.Add(Lightmap(world, rgba));
             return new BspLevel(data, textures, [.. lightmaps]);

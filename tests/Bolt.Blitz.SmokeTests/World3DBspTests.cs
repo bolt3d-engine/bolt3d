@@ -281,9 +281,31 @@ public sealed class World3DBspTests : IDisposable
         Assert.Equal("LoadBSP could not load \"bad.bsp\": face 0 has texture 7 out of range\n", log.ToString());
     }
 
-    /// <summary>The level-only effect bits (<c>$4000</c> no directional lights, <c>$8000</c> vertex glow) are not
-    /// reachable from a program: EntityFX and BrushFX with them draw a lit, vertex-coloured cube exactly as
-    /// without.</summary>
+    /// <summary>EntitySway on a level keeps the setting and does nothing; debug mode warns once, as for a sprite, plane
+    /// or terrain.</summary>
+    [Fact]
+    public void EntitySway_on_a_level_warns_in_debug_mode()
+    {
+        Write("room.bsp", BspWriter.Room());
+        var log = new StringWriter { NewLine = "\n" };
+        var previous = Console.Error;
+        GraphicsRun.OnGpu(() => Console.SetError(log));
+        try
+        {
+            var output = GraphicsRun.RunWithOptions(o => o.Debug = true,
+                Program("b=LoadBSP(\"room.bsp\")\nEntitySway b,0.2,1\nRenderWorld\nPrint \"done\"")).Output;
+            Assert.Equal("done\n", output);
+        }
+        finally
+        {
+            GraphicsRun.OnGpu(() => Console.SetError(previous));
+        }
+        Assert.Equal("EntitySway has no effect on a sprite, plane, terrain or BSP level\n", log.ToString());
+    }
+
+    /// <summary>The level-only effect bits (<c>$4000</c> no directional lights, <c>$8000</c> vertex glow) are ignored
+    /// by Bolt's rule (real Blitz3D passes them to the render state, undocumented): EntityFX and BrushFX with them draw
+    /// a lit, vertex-coloured cube exactly as without.</summary>
     [Fact]
     public void Level_only_effect_bits_change_nothing_on_a_mesh()
     {

@@ -121,6 +121,8 @@ movies branch may implement those; that branch then needs another example (a mer
   box only. The picture is the same; a very large map draws more than Blitz3D would.
 - **`EntityOrder` on a level** draws surfaces in load order, not Blitz3D's camera-dependent walk order.
 - **Levels as physics body shapes** (the physics commands) are not supported.
+- **`.dds` textures** are tried as in Blitz3D, but Bolt's texture loader cannot decode DDS today, so a level shipped
+  with only `.dds` textures draws untextured (Blitz3D 1.98 loads them).
 - Shader scripts, sky, fog volumes, billboards, sub-models, entity lists, other BSP versions and `.pk3` archives are
   ignored, as in Blitz3D (the first six; sky faces still collide) or out of scope (the last two).
 

@@ -368,6 +368,60 @@ public sealed class BspModelTests : IDisposable
         Assert.Equal(Path.Combine(Maps, "wall.png"), Found());
     }
 
+    /// <summary>Only the textures some drawn surface uses are looked for: a real map lists many shaders no face draws
+    /// with, each costing up to eight file probes.</summary>
+    [Fact]
+    public void A_texture_no_surface_uses_is_not_loaded()
+    {
+        var writer = BspWriter.Room();
+        writer.Textures.Add(("spare", 0, BspWriter.ContentsSolid));   // named by no face
+        var path = WriteLevel(writer);
+        Pictures.Png(Path.Combine(Maps, "spare.png"), WallColour);
+        var (w, _) = Scene();
+        using var _w = w;
+        Assert.NotNull(w.LoadBsp(path));
+        Assert.Equal(2, w.Textures.CachedCount);   // wall and floor
+        var items = Items(w);
+        Assert.NotNull(WithPicture(items, "wall.png"));
+        Assert.NotNull(WithPicture(items, "floor.png"));
+    }
+
+    /// <summary>Hostile texture names load the level without an exception and leave the wall untextured: a path out of
+    /// the level's folder, absolute and network paths (looked for only beside the level, by the name's last part, so no
+    /// other machine is contacted), a name filling its 64 bytes with no terminator, characters no file name may have,
+    /// and an empty name.</summary>
+    [Fact]
+    public void Hostile_texture_names_load_untextured()
+    {
+        string[] names = [@"..\..\secret", @"C:\Windows\x", @"\server\share\x", @"\\server\share\x", "//server/share/x",
+            "a<b>c:d\"e|f?g*h\u0001", "", Unterminated];
+        foreach (var name in names)
+        {
+            var writer = BspWriter.Room();
+            writer.Textures[0] = (name, 0, BspWriter.ContentsSolid);
+            var path = WriteLevel(writer, pictures: false);
+            if (name == Unterminated)
+            {
+                var bytes = File.ReadAllBytes(path);
+                var textures = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8 + BspWriter.LumpTextures * 8));
+                Encoding.ASCII.GetBytes(name).CopyTo(bytes, textures);   // all 64 bytes, no zero after them
+                File.WriteAllBytes(path, bytes);
+            }
+            Pictures.Png(Path.Combine(Maps, "floor.png"), FloorColour);
+            var (w, _) = Scene();
+            using var _w = w;
+            Assert.NotNull(w.LoadBsp(path, 0, null, Maps));
+            var combined = Items(w).Select(Combined).ToList();
+            Assert.Equal(2, combined.Count);
+            Assert.Single(combined, c => c.Textures[1] is null);   // the walls
+            Assert.NotNull(WithPicture(Items(w), "floor.png"));
+            Assert.Equal(1, w.Textures.CachedCount);   // the floor alone
+        }
+    }
+
+    /// <summary>A texture name of all <see cref="BspWriter.TextureNameSize"/> bytes.</summary>
+    static readonly string Unterminated = new('n', BspWriter.TextureNameSize);
+
     /// <summary>The Blitz layer's compatibility mode: a level's textures stretched to power-of-two sides, as every
     /// texture Blitz3D loads; without it the picture's own size is kept.</summary>
     [Fact]

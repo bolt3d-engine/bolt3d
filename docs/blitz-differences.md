@@ -261,7 +261,9 @@ version returns 0 silently, as in Blitz3D. `EntityClass$` of a level is `BSP`; m
   loads is used; none loading leaves the surface untextured. Each is looked for as any model's texture is: first its
   file name alone in the level's folder, then the name as written, from the current directory. Level textures obey
   `TextureFilter` like any loaded texture (so they are mipmapped by default), use the file's texture coordinates
-  (the second set) and, in compatibility mode, take power-of-two sizes as `LoadMesh`'s textures do.
+  (the second set) and, in compatibility mode, take power-of-two sizes as `LoadMesh`'s textures do. Only the textures
+  some drawn face uses are looked for. `.dds` is tried as in Blitz3D, but Bolt's texture loader cannot decode DDS
+  today, so a level shipped with only `.dds` textures draws untextured (Blitz3D 1.98 loads them).
 - **Lightmaps.** Each becomes a 128x128 texture (colour, mipmapped, clamped both ways) added to the light, on the
   file's lightmap coordinates (the first set). Every byte v becomes `trunc(255 * (v/255)^(1-gamma))`, with gamma the
   second parameter of `LoadBSP` (0, the default, leaves them as they are; 1 makes every lightmap white), measured
@@ -296,6 +298,7 @@ version returns 0 silently, as in Blitz3D. `EntityClass$` of a level is `BSP`; m
 | `CopyInstance` on a level | (not a Blitz3D command) | an ordinary copy with a warning, as for MD2 |
 | A level surface drawn blended (a texture with alpha alone on its surface) | drawn in place, in the order of the tree walk | goes to the queue of transparent things, drawn after the opaque ones |
 | A level that describes far more geometry than its size can hold (faces sharing vertex ranges many times over) | builds it all, however large | returns 0 with the warning (see the limits below) |
+| `EntityFX` or `BrushFX` with `$4000` or `$8000` (the private bits Blitz3D uses for its levels: no directional lights, vertex colours as glow) | undocumented, but passed straight to the render state | ignored: a mesh draws exactly as without them (Bolt's rule; the level keeps both effects for itself) |
 
 The warning is `LoadBSP could not load "<file>": <reason>`, once per file name, where the reason is one of: `the
 header is cut short`, `lump <n> lies outside the file`, `the level has no nodes`, `node <n> is out of range`,
@@ -1079,7 +1082,7 @@ manual; a part in `[ ]` may be left out.
   second of the program's time (`MilliSecs` at `RenderWorld`). Neighbours sway out of step. Amount 0, the default,
   stops it. Meshes, skinned meshes and MD2 models sway. Errors: `Entity does not exist`, `Entity is not a model`,
   `EntitySway: amount and speed must be numbers`, `EntitySway: amount and speed must be between -1000000 and
-  1000000`. Warning: `EntitySway has no effect on a sprite, plane or terrain`. Sample: the island (palms, shrubs,
+  1000000`. Warning: `EntitySway has no effect on a sprite, plane, terrain or BSP level`. Sample: the island (palms, shrubs,
   seaweed); scene `sway.bb`.
 
 ### Shadows

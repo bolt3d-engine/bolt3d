@@ -23,6 +23,11 @@ public sealed partial class World
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="parent"/> has been freed.</exception>
     /// <exception cref="ArgumentException"><paramref name="parent"/> belongs to another world.</exception>
+    /// <exception cref="OutOfMemoryException">A very large file does not fit in memory. What a file can make is bounded
+    /// by its size: the file is read whole only up to <see cref="ModelLoader.MaxFileBytes"/>, and the reader refuses
+    /// a level whose faces describe more geometry than its length allows (<see cref="BspFile"/>), so the memory used
+    /// is at most a small multiple of the file's size. Not caught here; the Blitz command <c>LoadBSP</c> turns it into
+    /// 0 with a warning.</exception>
     public BspModel? LoadBsp(string path, float gammaAdjust = 0, Entity? parent = null, string? currentDirectory = null,
         bool powerOfTwo = false) =>
         LoadBsp(path, gammaAdjust, parent, currentDirectory, out _, powerOfTwo);
@@ -35,6 +40,9 @@ public sealed partial class World
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="parent"/> has been freed.</exception>
     /// <exception cref="ArgumentException"><paramref name="parent"/> belongs to another world.</exception>
+    /// <exception cref="OutOfMemoryException">As for <see cref="LoadBsp(string, float, Entity?, string?, bool)"/>: a
+    /// very large file does not fit in memory (the memory is bounded by the file's size through
+    /// <see cref="ModelLoader.MaxFileBytes"/> and the reader's geometry budget; not caught here).</exception>
     public BspModel? LoadBsp(string path, float gammaAdjust, Entity? parent, string? currentDirectory, out string? problem,
         bool powerOfTwo = false)
     {
