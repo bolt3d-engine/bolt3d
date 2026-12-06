@@ -68,8 +68,10 @@ internal static class BspFile
     /// <summary>How many geometry units (a kept polygon or mesh face's mesh vertices, a kept patch's drawn grid
     /// vertices) a file may describe per byte of its length. Faces may share mesh vertex ranges legitimately, so
     /// the output is bounded against the file's size instead; the units are counted when a face is first met,
-    /// before any geometry is built.</summary>
-    const int MaxGeometryPerFileByte = 16;
+    /// before any geometry is built. A real level describes about a quarter of a unit per byte at most (each mesh
+    /// vertex costs 4 bytes, each vertex 44), so one unit per byte leaves it room while a hostile file of 1 MB
+    /// builds no more than about a million units.</summary>
+    const int MaxGeometryPerFileByte = 1;
 
     /// <summary><c>q3_tex.contents</c>: the face is kept (and solid) only with this bit.</summary>
     const int ContentsSolid = 1;

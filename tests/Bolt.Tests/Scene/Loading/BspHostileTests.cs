@@ -290,8 +290,9 @@ public sealed class BspHostileTests
     [Fact]
     public void Mesh_faces_sharing_a_large_range_are_refused_without_allocating()
     {
-        // 200 faces each naming the same 4002 mesh vertices: 800400 units in a file of about 38 KB (budget ~600000)
-        const int faces = 200, meshCount = 4002;
+        // 10 faces each naming the same 4002 mesh vertices: 40020 units in a file of about 18 KB, so just over the
+        // budget of one unit per byte
+        const int faces = 10, meshCount = 4002;
         var w = OneQuad();
         w.MeshVertices.Clear();
         for (var k = 0; k < meshCount; k++)
@@ -300,16 +301,18 @@ public sealed class BspHostileTests
         for (var k = 0; k < faces; k++)
             w.Faces.Add(new BspWriter.Face(0, BspWriter.TypePolygon, 0, 4, 0, meshCount, -1));
         w.Leaves[0] = (0, [.. Enumerable.Range(0, faces)]);
+        var file = w.Build();
 
-        Assert.Equal(TooMuchGeometry, MalformedWithin(w.Build(), 4 << 20));
+        Assert.InRange(faces * meshCount, file.Length + 1, 4 * file.Length);
+        Assert.Equal(TooMuchGeometry, MalformedWithin(file, 4 << 20));
     }
 
     [Fact]
     public void Patch_faces_sharing_a_large_grid_are_refused_without_allocating()
     {
-        // 400 patches each over the same 31x31 control grid (a 61x61 drawn grid, 3721 units): 1488400 units in a
-        // file of about 85 KB (budget ~1360000)
-        const int faces = 400, side = 31;
+        // 20 patches each over the same 31x31 control grid (a 61x61 drawn grid, 3721 units): 74420 units in a file
+        // of about 45 KB, so just over the budget of one unit per byte
+        const int faces = 20, side = 31, drawnUnits = 61 * 61;
         var w = OneQuad();
         var control = new BspWriter.Vertex[side * side];
         for (var k = 0; k < control.Length; k++)
@@ -319,8 +322,10 @@ public sealed class BspHostileTests
         for (var k = 1; k < faces; k++)
             w.Faces.Add(w.Faces[first]);
         w.Leaves[0] = (0, [.. Enumerable.Range(first, faces)]);
+        var file = w.Build();
 
-        Assert.Equal(TooMuchGeometry, MalformedWithin(w.Build(), 4 << 20));
+        Assert.InRange(faces * drawnUnits, file.Length + 1, 4 * file.Length);
+        Assert.Equal(TooMuchGeometry, MalformedWithin(file, 4 << 20));
     }
 
     [Fact]
