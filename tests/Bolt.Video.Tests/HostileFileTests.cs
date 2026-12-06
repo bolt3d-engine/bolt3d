@@ -57,14 +57,65 @@ public class HostileFileTests
     [Fact]
     public void Runs_of_start_codes_only() => Guarded(() =>
     {
-        var zeros = new byte[400_000];
-        for (var i = 0; i < zeros.Length; i += 4) { zeros[i + 2] = 1; }
-        OpenAndPlay(zeros);
+        foreach (byte lead in new byte[] { 0xB3, 0xBA })
+        {
+            var codes = new byte[400_000];
+            for (var i = 0; i < codes.Length; i += 4) codes[i + 2] = 1;
+            codes[3] = lead; // the run is parsed only when the data looks like MPEG
+            OpenAndPlay(codes);
+        }
 
         var packets = new List<byte> { 0, 0, 1, 0xBA };
         for (var i = 0; i < 100_000; i++) packets.AddRange([0, 0, 1, 0xE0, 0, 0]);
         OpenAndPlay([.. packets]);
     });
+
+    [Fact]
+    public void A_file_without_video_is_not_read_past_the_probe_limit() => Guarded(() =>
+    {
+        // A pack header, then empty audio packets forever (3 MiB): Open gives up near ProbeBytes.
+        var data = new byte[3 << 20];
+        new byte[] { 0, 0, 1, 0xBA }.CopyTo(data, 0);
+        for (var i = 4; i + 6 <= data.Length; i += 6)
+            new byte[] { 0, 0, 1, 0xC0, 0, 0 }.CopyTo(data, i);
+        var counting = new CountingStream(data);
+        Assert.Null(MoviePlayer.Open(counting));
+        Assert.True(counting.Total < MoviePlayer.ProbeBytes + (256 << 10), $"read {counting.Total} bytes");
+    });
+
+    [Fact]
+    public void Damaged_data_meets_the_jump_path() => Guarded(() =>
+    {
+        var original = Clips.Bytes("long.mpg");
+        for (var seed = 0; seed < 300; seed++)
+        {
+            var random = new Random(seed);
+            var data = (byte[])original.Clone();
+            for (var n = random.Next(1, 9); n > 0; n--) data[random.Next(data.Length)] = (byte)random.Next(256);
+            using var player = MoviePlayer.Open(new MemoryStream(data));
+            if (player is null) continue;
+            for (var i = 1; i <= 3 && player.Advance(i * 2.0); i++) _ = player.Pixels.Length;
+        }
+    });
+
+    private sealed class CountingStream(byte[] data) : MemoryStream(data)
+    {
+        public long Total { get; private set; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var n = base.Read(buffer, offset, count);
+            Total += n;
+            return n;
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            var n = base.Read(buffer);
+            Total += n;
+            return n;
+        }
+    }
 
     [Fact]
     public void A_header_claiming_a_huge_picture_allocates_nothing_large() => Guarded(() =>

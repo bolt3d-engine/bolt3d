@@ -143,18 +143,27 @@ public class MoviePlayerTests
         Assert.False(player.Pixels.IsEmpty);
     }
 
+    [Fact]
+    public void Any_other_failure_of_the_source_while_playing_ends_the_movie()
+    {
+        using var player = MoviePlayer.Open(new FailingStream(Clips.Bytes("long.mpg"), 8000, new InvalidOperationException("odd")))!;
+        Assert.NotNull(player);
+        Assert.False(player.Advance(3.9));
+        Assert.True(player.Ended);
+    }
+
     /// <summary>Reads like a memory stream until the given position, then every read fails.</summary>
-    private sealed class FailingStream(byte[] data, int failAfter) : MemoryStream(data)
+    private sealed class FailingStream(byte[] data, int failAfter, Exception? failure = null) : MemoryStream(data)
     {
         public override int Read(byte[] buffer, int offset, int count)
         {
-            if (Position >= failAfter) throw new IOException("the disk went away");
+            if (Position >= failAfter) throw failure ?? new IOException("the disk went away");
             return base.Read(buffer, offset, Math.Min(count, failAfter - (int)Position));
         }
 
         public override int Read(Span<byte> buffer)
         {
-            if (Position >= failAfter) throw new IOException("the disk went away");
+            if (Position >= failAfter) throw failure ?? new IOException("the disk went away");
             return base.Read(buffer[..Math.Min(buffer.Length, failAfter - (int)Position)]);
         }
     }

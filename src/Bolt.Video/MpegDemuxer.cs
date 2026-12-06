@@ -65,6 +65,10 @@ internal sealed class MpegDemuxer : IDisposable
     /// <summary>The number of bytes taken from the source so far.</summary>
     public long BytesRead { get; private set; }
 
+    /// <summary>Once more than this many bytes were taken from the source, no further packet is read (the end).
+    /// Checked for every packet, also those that are skipped; unlimited by default.</summary>
+    public long ReadLimit { get; set; } = long.MaxValue;
+
     /// <summary>
     /// The next video or audio payload (at most 65535 bytes, or <see cref="ReadBufferBytes"/> for bare video) and its
     /// stream; false at the end. The payload is valid until the next call.
@@ -83,6 +87,7 @@ internal sealed class MpegDemuxer : IDisposable
         }
         while (true)
         {
+            if (BytesRead > ReadLimit) return Finish();
             var code = _buffer.NextStartCode();
             if (code == -1) return Finish();
             if (code is VideoStream or AudioStream)

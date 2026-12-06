@@ -24,7 +24,6 @@ public sealed class MoviePlayer : IDisposable
     private byte[] _rgba = [];
     private MpegFrame? _frame;
     private bool _converted;
-    private bool _probing = true;
     private bool _disposed;
 
     private MoviePlayer(MpegDemuxer demuxer, MpegVideoDecoder decoder)
@@ -55,7 +54,8 @@ public sealed class MoviePlayer : IDisposable
         MpegDemuxer? demuxer = null;
         try
         {
-            demuxer = new MpegDemuxer(source);
+            // While looking for the sequence header the demuxer stops at the limit, however many packets it skips.
+            demuxer = new MpegDemuxer(source) { ReadLimit = ProbeBytes };
             if (!demuxer.LooksLikeMpeg)
             {
                 demuxer.Dispose();
@@ -67,7 +67,7 @@ public sealed class MoviePlayer : IDisposable
             buffer.Load = player.Load;
             if (decoder.ReadHeader())
             {
-                player._probing = false;
+                demuxer.ReadLimit = long.MaxValue;
                 if (decoder.Decode() is { } first)
                 {
                     player._rgba = new byte[decoder.Width * decoder.Height * 4];
@@ -184,14 +184,11 @@ public sealed class MoviePlayer : IDisposable
     /// <summary>The decoder's pull: the next video payload, until the demuxer runs out.</summary>
     private bool Load(BitBuffer buffer)
     {
-        if (!(_probing && _demuxer.BytesRead > ProbeBytes))
+        while (_demuxer.TryReadPacket(out var stream, out var payload))
         {
-            while (_demuxer.TryReadPacket(out var stream, out var payload))
-            {
-                if (stream != MpegDemuxer.VideoStream) continue;
-                buffer.Write(payload);
-                return true;
-            }
+            if (stream != MpegDemuxer.VideoStream) continue;
+            buffer.Write(payload);
+            return true;
         }
         buffer.SignalEnd();
         return false;
