@@ -2,6 +2,7 @@ namespace Bolt.Ide.Tests.Ui;
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
@@ -340,6 +341,146 @@ public class LookTests
         Assert.Contains("EXAMPLES", headings);
         Assert.Contains("HELP", headings);
         Assert.Contains("OUTPUT", headings);
+    }
+
+    // ---- The help page as drawn -----------------------------------------------------------------------------------
+
+    /// <summary>A command page with a section heading, a link and a runnable block, in the help pane of a window.</summary>
+    static HelpPane ShowHelpPage(TestIde ide)
+    {
+        ide.WriteFile("help/commands/Color.md",
+            "Sets the colour. See [the loops](../language/loops.md).\n\n## Parameters\n\nThree numbers, like `red`; see `Cls`.\n\n```bb run\nColor 1,2,3\n```\n");
+        var window = ide.Show(HelpFixture.Services(ide));
+        window.HelpPane.FollowCursor = false;
+        window.HelpPane.Show("command:Color");
+        TestIde.Pump();
+        return window.HelpPane;
+    }
+
+    static IEnumerable<T> Drawn<T>(HelpPane pane, string styleClass) where T : Control =>
+        pane.MarkdownView.GetVisualDescendants().OfType<T>().Where(c => c.Classes.Contains(styleClass));
+
+    static Color SheetColor(Control control, string name) =>
+        ColorOf(AppLook.Current.Sheet.Color(name, AppLook.ThemeOf(control.ActualThemeVariant)));
+
+    [AvaloniaFact]
+    public void HelpPage_DrawnThroughTheStyles()
+    {
+        using var ide = new TestIde();
+        var pane = ShowHelpPage(ide);
+        var sheet = AppLook.Current.Sheet;
+
+        var title = Drawn<TextBlock>(pane, "help-h1").Single(t => t.Text == "Color");
+        Assert.Equal(sheet.Rule("h1", LookTheme.Light).FontSize, title.FontSize);
+        Assert.Equal(24, title.FontSize);
+        Assert.Equal(24 * 1.2, title.LineHeight, 3);
+        // Text takes body's line height (1.55 of 14px) from the page, as CSS's line-height is inherited.
+        Assert.Equal(14 * 1.55, Drawn<TextBlock>(pane, "help-p").First().LineHeight, 3);
+        Assert.Equal(SheetColor(title, "--text-strong"), BrushColor(title.Foreground));
+
+        var heading = Drawn<TextBlock>(pane, "help-h2").Single();
+        Assert.Equal("PARAMETERS", string.Concat(heading.Inlines!.OfType<Run>().Select(r => r.Text)));
+        Assert.Equal(12, heading.FontSize);
+        Assert.Equal(SheetColor(heading, "--text-muted"), BrushColor(heading.Foreground));
+
+        var signature = Drawn<Border>(pane, "help-signature").Single();
+        Assert.Equal(SheetColor(signature, "--code"), BrushColor(signature.Background));
+        Assert.Contains("Color", signature.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Inlines!.Select(i => (i as Run)?.Text));
+
+        // Run and "Open in a new tab" in a row above the code; nothing under it.
+        var code = Drawn<Border>(pane, "help-pre").Single();
+        var run = pane.MarkdownView.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Run");
+        var open = pane.MarkdownView.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Open in a new tab");
+        Assert.Contains("run", run.Classes);
+        Assert.True(window(pane).TryFindResource("Look.accent", run.ActualThemeVariant, out var accent));
+        Assert.Equal(BrushColor(accent), BrushColor(run.Background));
+        Assert.Same(run.Parent, open.Parent);
+        var row = (Control)run.Parent!;
+        Assert.Same(row.Parent, code.Parent);
+        var block = (Panel)code.Parent!;
+        Assert.True(block.Children.IndexOf(row) < block.Children.IndexOf(code));
+        Assert.Empty(code.GetVisualDescendants().OfType<Button>());
+        Assert.True(run.TranslatePoint(new Point(0, run.Bounds.Height), code)!.Value.Y <= 0);
+
+        var link = Drawn<TextBlock>(pane, "help-a").Single(t => t.Text == "the loops");
+        Assert.Equal(SheetColor(link, "--link"), BrushColor(link.Foreground));
+        Assert.Equal(Drawn<TextBlock>(pane, "help-p").First().FontSize, link.FontSize);
+
+        // Inline code and a command's name are in the code font; the name is still in the link colour.
+        var codeFont = AppLook.Current.Font("--font-code");
+        var inline = Drawn<TextBlock>(pane, "help-p").SelectMany(t => t.Inlines!.OfType<Run>()).Single(r => r.Text == "red");
+        Assert.Contains("help-code", inline.Classes);
+        Assert.Equal(codeFont, inline.FontFamily);
+        var command = Drawn<TextBlock>(pane, "help-a").Single(t => t.Text == "Cls");
+        Assert.Equal(codeFont, command.FontFamily);
+        Assert.Equal(SheetColor(command, "--link"), BrushColor(command.Foreground));
+
+        // The code block's lines are pre's line height, from the Border around the code.
+        var codeText = code.GetVisualDescendants().OfType<SelectableTextBlock>().Single();
+        Assert.Equal(13 * 1.55, codeText.LineHeight, 3);
+        Assert.Equal(13, codeText.FontSize);
+
+        static Avalonia.Controls.TopLevel window(HelpPane pane) => Avalonia.Controls.TopLevel.GetTopLevel(pane)!;
+    }
+
+    /// <summary>The help view sets no look value itself: its controls carry the classes of help.css's rules.</summary>
+    [Fact]
+    public void MarkdownView_SetsNoLookValues()
+    {
+        var file = Path.Combine(PictureTests.RepositoryRoot(), "tools", "Bolt.Ide", "Help", "MarkdownView.cs");
+        var text = File.ReadAllText(file);
+        foreach (var setter in new[] { "FontSize =", "FontWeight =", "Foreground =", "Background", "Padding =", "Margin =", "CornerRadius", "Spacing =", "FontFamily =", "AppLook.Current.Font" })
+            Assert.DoesNotContain(setter, text);
+    }
+
+    [AvaloniaFact]
+    public void HelpPage_RedrawsOnThemeSwitch()
+    {
+        using var ide = new TestIde();
+        var pane = ShowHelpPage(ide);
+        try
+        {
+            SetTheme(ThemeVariant.Light);
+            Assert.Equal(ColorOf(AppLook.Current.Sheet.Color("--text-strong", LookTheme.Light)),
+                BrushColor(Drawn<TextBlock>(pane, "help-h1").Single().Foreground));
+
+            SetTheme(ThemeVariant.Dark);    // no Render, no Redraw from here
+
+            var title = Drawn<TextBlock>(pane, "help-h1").Single();
+            Assert.Equal(ColorOf(AppLook.Current.Sheet.Color("--text-strong", LookTheme.Dark)), BrushColor(title.Foreground));
+            var code = Drawn<Border>(pane, "help-pre").Single().GetVisualDescendants().OfType<SelectableTextBlock>().Single();
+            var command = code.Inlines!.OfType<Run>().First(r => r.Text == "Color");
+            Assert.Equal(BrushColor(Palette.For(ThemeVariant.Dark).Command), BrushColor(command.Foreground));
+        }
+        finally
+        {
+            SetTheme(ThemeVariant.Default);
+        }
+    }
+
+    [AvaloniaFact]
+    public void HelpBar_AsDrawn()
+    {
+        using var ide = new TestIde();
+        var pane = ShowHelpPage(ide);
+
+        foreach (var button in new[] { pane.BackButton, pane.ForwardButton })
+        {
+            Assert.Equal(28, button.Bounds.Width, 0.5);
+            Assert.Equal(28, button.Bounds.Height, 0.5);
+        }
+        Assert.Equal(28, pane.SearchBox.Bounds.Height, 0.5);
+
+        pane.FollowCursor = true;
+        TestIde.Pump();
+        var presenter = pane.FollowToggle.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>()
+            .First(p => p.Name == "PART_ContentPresenter");
+        Assert.True(pane.TryFindResource("Look.selected", pane.ActualThemeVariant, out var selected));
+        Assert.Equal(BrushColor(selected), BrushColor(presenter.Background));
+
+        pane.FollowCursor = false;
+        TestIde.Pump();
+        Assert.NotEqual(BrushColor(selected), BrushColor(presenter.Background));
     }
 
     [AvaloniaFact]

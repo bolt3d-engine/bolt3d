@@ -24,6 +24,7 @@ public partial class HelpPane : UserControl
         this.window = window;
         library = window.Services.Help;
         MarkdownView.Catalog = window.Services.Catalog;
+        MarkdownView.Look = window.Services.Look;
 
         BackButton.Click += (_, _) => Back();
         ForwardButton.Click += (_, _) => Forward();
@@ -146,7 +147,7 @@ public partial class HelpPane : UserControl
     /// <summary>The link target that leads to the page: commands by name, written pages by relative path.</summary>
     static string TargetOf(string pageId) => pageId.Contains(':') ? pageId : pageId + ".md";
 
-    /// <summary>Draws the page shown again (after a theme change).</summary>
+    /// <summary>Draws the page shown again. The view does so by itself when its theme changes.</summary>
     internal void Redraw()
     {
         if (position >= 0)

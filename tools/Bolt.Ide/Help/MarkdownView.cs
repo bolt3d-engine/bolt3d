@@ -5,24 +5,28 @@ using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Bolt.Ide.Core;
 using CoreInline = Bolt.Ide.Core.Inline;
 
-/// <summary>Draws a help page: the title, the signature and the blocks of the Markdown subset, as Avalonia text
-/// controls. Links are clickable text; nothing here starts a process or opens an address.</summary>
+/// <summary>Draws a help page: the category line and the origin mark of a command, the title, the signature and the
+/// blocks of the Markdown subset, as Avalonia text controls. Links are clickable text; nothing here starts a process or
+/// opens an address.</summary>
+/// <remarks>The look is help.css's: each control gets the style class of its rule (<c>help-h1</c>, <c>help-pre</c>…)
+/// and the styles <see cref="AppLook"/> makes from the sheet do the rest. The view sets no size, colour, margin or font
+/// itself. Code is coloured by the syntax palette of the theme shown, so the page is drawn again when the theme
+/// changes.</remarks>
 public sealed class MarkdownView : UserControl
 {
-    const double BodySize = 14;
-    static readonly FontFamily CodeFont = AppLook.Current.Font("--font-code");
-
-    readonly StackPanel content = new() { Orientation = Orientation.Vertical, Spacing = 8, Margin = new Thickness(10) };
+    readonly StackPanel content = new() { Classes = { "help-body" } };
     readonly List<string> linkTargets = [];
     readonly StringBuilder plain = new();
 
-    // State of the page being drawn.
+    // The page shown, and how to draw it.
+    HelpPage? page;
     Func<string, bool> isCommandName = _ => false;
     Func<string, HelpTargetKind> classify = _ => HelpTargetKind.Page;
     Action<string> onLink = _ => { };
@@ -32,12 +36,24 @@ public sealed class MarkdownView : UserControl
 
     public MarkdownView()
     {
-        Content = new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = content };
+        Content = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = new Border { Classes = { "help-body" }, Child = content },
+        };
         Focusable = true;
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            if (page is not null)
+                Draw();
+        };
     }
 
     /// <summary>The commands code blocks are coloured with; the default catalog when not set.</summary>
     public CommandCatalog? Catalog { get; set; }
+
+    /// <summary>The style sheet's look, asked which rules write their text in capitals.</summary>
+    public AppLook Look { get; set; } = AppLook.Current;
 
     /// <summary>What is shown, as text (a link is its words; an external link is its words and its address in
     /// parentheses), one block per line.</summary>
@@ -55,37 +71,84 @@ public sealed class MarkdownView : UserControl
     public void Render(HelpPage page, Func<string, bool> isCommandName, Action<string> onLink, Action<string> onOpenCode,
         Action<string> onRunCode, Func<string, HelpTargetKind>? classify = null)
     {
+        this.page = page;
         this.isCommandName = isCommandName;
         this.onLink = onLink;
         this.onOpenCode = onOpenCode;
         this.onRunCode = onRunCode;
         this.classify = classify ?? (_ => HelpTargetKind.Page);
+        Draw();
+    }
+
+
+    void Draw()
+    {
+        var page = this.page!;
         palette = Palette.For(ActualThemeVariant);
         content.Children.Clear();
         linkTargets.Clear();
         plain.Clear();
 
-        content.Children.Add(new TextBlock
+        if (page.Category is not null)
+            content.Children.Add(Crumbs(page.Category));
+        var title = new TextBlock { Text = page.Title, Classes = { "help-h1" }, TextWrapping = TextWrapping.Wrap };
+        plain.Append(page.Title);
+        if (page.Origin == HelpOrigin.None)
         {
-            Text = page.Title,
-            FontSize = 24,
-            FontWeight = FontWeight.SemiBold,
-            TextWrapping = TextWrapping.Wrap,
-        });
-        plain.Append(page.Title).Append('\n');
+            content.Children.Add(title);
+        }
+        else
+        {
+            var mark = page.Origin == HelpOrigin.Bolt ? "Bolt" : "Same as Blitz3D";
+            content.Children.Add(new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Classes = { "helpTitle" },
+                Children = { title, new Border { Classes = { "help-mark" }, Child = new TextBlock { Text = mark } } },
+            });
+            plain.Append("  ").Append(mark);
+        }
+        plain.Append('\n');
         if (!string.IsNullOrEmpty(page.Signature))
         {
-            content.Children.Add(new SelectableTextBlock
-            {
-                Text = page.Signature,
-                FontFamily = CodeFont,
-                FontSize = BodySize + 1,
-                TextWrapping = TextWrapping.Wrap,
-            });
+            var signature = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap };
+            signature.Inlines!.AddRange(Highlighter.Runs(page.Signature, palette, Catalog ?? CommandCatalog.Default));
+            content.Children.Add(new Border { Classes = { "help-signature" }, Child = signature });
             plain.Append(page.Signature).Append('\n');
         }
-        foreach (var block in page.Blocks)
+        // A written page's own first heading is its title, drawn above already.
+        var blocks = page.Blocks;
+        if (blocks is [Heading { Level: 1 } first, ..] && TextOf(first.Inlines).Trim() == page.Title)
+            blocks = blocks.Skip(1).ToList();
+        foreach (var block in blocks)
             content.Children.Add(Draw(block));
+    }
+
+    static string TextOf(IEnumerable<CoreInline> inlines) => string.Concat(inlines.Select(i => i switch
+    {
+        TextRun t => t.Text,
+        CodeRun c => c.Text,
+        LinkRun l => l.Text,
+        _ => "",
+    }));
+
+    /// <summary>"Help › category" above a command's title; "Help" leads to the contents when there are any (from a
+    /// command's page, which lies in the commands folder).</summary>
+    TextBlock Crumbs(string category)
+    {
+        const string contents = "../index.md";
+        var crumbs = new TextBlock { Classes = { "help-crumbs" }, TextWrapping = TextWrapping.Wrap };
+        if (classify(contents) == HelpTargetKind.Page)
+            AddLink(crumbs, "Help", contents, command: false, upper: false);
+        else
+        {
+            crumbs.Inlines!.Add(new Run("Help"));
+            plain.Append("Help");
+        }
+        var rest = " › " + category;
+        crumbs.Inlines!.Add(new Run(rest));
+        plain.Append(rest).Append('\n');
+        return crumbs;
     }
 
     Control Draw(Block block)
@@ -94,15 +157,14 @@ public sealed class MarkdownView : UserControl
         {
             case Heading heading:
             {
-                var size = heading.Level switch { 1 => 22, 2 => 18, 3 => 16, _ => BodySize };
-                var text = Inlines(heading.Inlines, size, FontWeight.SemiBold);
+                var selector = heading.Level switch { 1 => "h1", 2 => "h2", _ => "h3" };
+                var text = Inlines(heading.Inlines, "help-" + selector, Look.Uppercase(selector, ActualThemeVariant));
                 plain.Append('\n');
-                text.Margin = new Thickness(0, heading.Level <= 2 ? 6 : 2, 0, 0);
                 return text;
             }
             case Paragraph paragraph:
             {
-                var text = Inlines(paragraph.Inlines, BodySize, FontWeight.Normal);
+                var text = Inlines(paragraph.Inlines, "help-p");
                 plain.Append('\n');
                 return text;
             }
@@ -119,38 +181,37 @@ public sealed class MarkdownView : UserControl
 
     Control DrawList(ListBlock list)
     {
-        var panel = new StackPanel { Spacing = 4 };
+        var panel = new StackPanel();
         var number = 1;
         foreach (var item in list.Items)
         {
             var marker = list.Ordered ? $"{number++}." : "•";
             plain.Append(marker).Append(' ');
-            var body = new StackPanel { Spacing = 4 };
+            var body = new StackPanel { Classes = { "helpItem" } };
             foreach (var block in item)
                 body.Children.Add(Draw(block));
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("28,*") };
-            var markerText = new TextBlock { Text = marker, FontSize = BodySize, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 6, 0) };
             Grid.SetColumn(body, 1);
-            row.Children.Add(markerText);
+            row.Children.Add(new TextBlock { Text = marker, Classes = { "help-p", "helpMarker" } });
             row.Children.Add(body);
-            panel.Children.Add(row);
+            panel.Children.Add(new Border { Classes = { "help-li" }, Child = row });
         }
         return panel;
     }
 
     Control DrawTable(Table table)
     {
-        var grid = new Grid { ColumnSpacing = 16, RowSpacing = 4 };
+        var grid = new Grid();
         var columns = Math.Max(table.Header.Count, table.Rows.Select(r => r.Count).DefaultIfEmpty(0).Max());
         for (var c = 0; c < columns; c++)
             grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
 
-        void Row(IReadOnlyList<IReadOnlyList<CoreInline>> cells, int row, FontWeight weight)
+        void Row(IReadOnlyList<IReadOnlyList<CoreInline>> cells, int row, string styleClass)
         {
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             for (var c = 0; c < cells.Count; c++)
             {
-                var cell = Inlines(cells[c], BodySize, weight);
+                var cell = Inlines(cells[c], styleClass);
                 plain.Length--;                       // the cell's own line end becomes a tab
                 plain.Append(c == cells.Count - 1 ? '\n' : '\t');
                 Grid.SetRow(cell, row);
@@ -159,48 +220,39 @@ public sealed class MarkdownView : UserControl
             }
         }
 
-        Row(table.Header, 0, FontWeight.SemiBold);
+        Row(table.Header, 0, "help-th");
         for (var r = 0; r < table.Rows.Count; r++)
-            Row(table.Rows[r], r + 1, FontWeight.Normal);
+            Row(table.Rows[r], r + 1, "help-td");
         plain.Append('\n');
-        return new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Content = grid };
+        return new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Content = grid };
     }
 
+    /// <summary>A code block in its syntax colours; a <c>bb run</c> block has Run and "Open in a new tab" above it.</summary>
     Control DrawCode(CodeBlock code)
     {
-        var catalog = Catalog ?? CommandCatalog.Default;
-        var text = new SelectableTextBlock { FontFamily = CodeFont, FontSize = BodySize, TextWrapping = TextWrapping.NoWrap };
-        var lines = code.Text.Split('\n');
-        for (var i = 0; i < lines.Length; i++)
-        {
-            if (i > 0)
-                text.Inlines!.Add(new LineBreak());
-            var position = 0;
-            foreach (var span in Highlighter.Spans(lines[i], palette, catalog))
-            {
-                if (span.Start > position)
-                    text.Inlines!.Add(new Run(lines[i][position..span.Start]));
-                text.Inlines!.Add(new Run(lines[i].Substring(span.Start, span.Length)) { Foreground = span.Brush });
-                position = span.Start + span.Length;
-            }
-            if (position < lines[i].Length)
-                text.Inlines!.Add(new Run(lines[i][position..]));
-        }
+        var text = new SelectableTextBlock { TextWrapping = TextWrapping.NoWrap };
+        text.Inlines!.AddRange(Highlighter.Runs(code.Text, palette, Catalog ?? CommandCatalog.Default));
         plain.Append(code.Text).Append("\n\n");
-
-        var body = new StackPanel { Spacing = 6 };
-        body.Children.Add(new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Content = text });
-        if (IsRunnable(code))
+        var pre = new Border
         {
-            var open = new Button { Content = "Open in a new tab" };
-            open.Click += (_, _) => onOpenCode(code.Text);
-            var run = new Button { Content = "Run" };
-            run.Click += (_, _) => onRunCode(code.Text);
-            body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { open, run } });
-        }
-        var border = new Border { Padding = new Thickness(8), CornerRadius = new CornerRadius(4), Child = body };
-        border.Bind(Border.BackgroundProperty, border.GetResourceObservable("SystemControlBackgroundBaseLowBrush"));
-        return border;
+            Classes = { "help-pre" },
+            Child = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Content = text },
+        };
+        if (!IsRunnable(code))
+            return pre;
+
+        var open = new Button { Content = "Open in a new tab", Classes = { "tool" } };
+        open.Click += (_, _) => onOpenCode(code.Text);
+        var run = new Button { Content = "Run", Classes = { "run", "help-run" } };
+        run.Click += (_, _) => onRunCode(code.Text);
+        var bar = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Classes = { "helpCodeBar" },
+            Children = { open, run },
+        };
+        return new StackPanel { Classes = { "helpCode" }, Children = { bar, pre } };
     }
 
     static bool IsRunnable(CodeBlock code)
@@ -209,31 +261,40 @@ public sealed class MarkdownView : UserControl
         return words is ["bb", "run", ..];
     }
 
-    /// <summary>One wrapping text block of the inlines; appends their text and a line end to the plain text.</summary>
-    TextBlock Inlines(IReadOnlyList<CoreInline> inlines, double size, FontWeight weight)
+    /// <summary>One wrapping text block of the inlines, with the style class given; appends their text and a line end
+    /// to the plain text.</summary>
+    /// <param name="upper">The rule writes its text in capitals (Avalonia has no text-transform).</param>
+    TextBlock Inlines(IReadOnlyList<CoreInline> inlines, string styleClass, bool upper = false)
     {
-        var block = new TextBlock { FontSize = size, FontWeight = weight, TextWrapping = TextWrapping.Wrap };
+        var block = new TextBlock { Classes = { styleClass }, TextWrapping = TextWrapping.Wrap };
         foreach (var inline in inlines)
         {
             switch (inline)
             {
                 case TextRun text:
-                    block.Inlines!.Add(new Run(text.Text)
-                    {
-                        FontWeight = text.Bold ? FontWeight.Bold : weight,
-                        FontStyle = text.Italic ? FontStyle.Italic : FontStyle.Normal,
-                    });
-                    plain.Append(text.Text);
+                {
+                    var words = upper ? text.Text.ToUpperInvariant() : text.Text;
+                    Avalonia.Controls.Documents.Inline run = new Run(words);
+                    if (text.Italic)
+                        run = new Italic { Inlines = { run } };
+                    if (text.Bold)
+                        run = new Bold { Inlines = { run } };
+                    block.Inlines!.Add(run);
+                    plain.Append(words);
                     break;
+                }
                 case CodeRun code when isCommandName(code.Text.Trim()):
-                    AddLink(block, code.Text, "command:" + code.Text.Trim(), CodeFont);
+                    AddLink(block, code.Text, "command:" + code.Text.Trim(), command: true, upper);
                     break;
                 case CodeRun code:
-                    block.Inlines!.Add(new Run(code.Text) { FontFamily = CodeFont });
-                    plain.Append(code.Text);
+                {
+                    var words = upper ? code.Text.ToUpperInvariant() : code.Text;
+                    block.Inlines!.Add(new Run(words) { Classes = { "help-code" } });
+                    plain.Append(words);
                     break;
+                }
                 case LinkRun link:
-                    AddLinkRun(block, link);
+                    AddLinkRun(block, link, upper);
                     break;
             }
         }
@@ -241,38 +302,33 @@ public sealed class MarkdownView : UserControl
         return block;
     }
 
-    void AddLinkRun(TextBlock block, LinkRun link)
+    void AddLinkRun(TextBlock block, LinkRun link, bool upper)
     {
+        var words = upper ? link.Text.ToUpperInvariant() : link.Text;
         switch (classify(link.Target))
         {
             case HelpTargetKind.External:
                 // Never opened: the words, then where it points.
-                block.Inlines!.Add(new Run($"{link.Text} ({link.Target})"));
-                plain.Append(link.Text).Append(" (").Append(link.Target).Append(')');
+                block.Inlines!.Add(new Run($"{words} ({link.Target})"));
+                plain.Append(words).Append(" (").Append(link.Target).Append(')');
                 break;
             case HelpTargetKind.Missing:
-                block.Inlines!.Add(new Run(link.Text));
-                plain.Append(link.Text);
+                block.Inlines!.Add(new Run(words));
+                plain.Append(words);
                 break;
             default:
-                AddLink(block, link.Text, link.Target, null);
+                AddLink(block, link.Text, link.Target, command: false, upper);
                 break;
         }
     }
 
-    void AddLink(TextBlock block, string text, string target, FontFamily? font)
+    /// <param name="command">A command's name: drawn in the code font, still in the link colour.</param>
+    void AddLink(TextBlock block, string text, string target, bool command, bool upper)
     {
-        var label = new TextBlock
-        {
-            Text = text,
-            Foreground = palette.Keyword,
-            TextDecorations = TextDecorations.Underline,
-            Cursor = new Cursor(StandardCursorType.Hand),
-            FontSize = block.FontSize,
-            FontWeight = block.FontWeight,
-        };
-        if (font is not null)
-            label.FontFamily = font;
+        var words = upper ? text.ToUpperInvariant() : text;
+        var label = new TextBlock { Text = words, Classes = { "help-a" } };
+        if (command)
+            label.Classes.Add("helpCommand");
         label.PointerPressed += (_, e) =>
         {
             if (!e.GetCurrentPoint(label).Properties.IsLeftButtonPressed)
@@ -280,8 +336,8 @@ public sealed class MarkdownView : UserControl
             e.Handled = true;
             onLink(target);
         };
-        block.Inlines!.Add(new InlineUIContainer(label) { BaselineAlignment = BaselineAlignment.Baseline });
+        block.Inlines!.Add(new InlineUIContainer(label) { BaselineAlignment = BaselineAlignment.TextBottom });
         linkTargets.Add(target);
-        plain.Append(text);
+        plain.Append(words);
     }
 }

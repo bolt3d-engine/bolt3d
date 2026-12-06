@@ -436,4 +436,90 @@
   <Style Selector="TextBlock.completionDescription">
     <Setter Property="MaxWidth" Value="400" />
   </Style>
+
+  <!-- ==================================================================================================================
+       The help pane as drawn (HelpTurbo.dc.html, HelpDaylight.dc.html, the help pane of Main.dc.html). A help page's
+       text, code, marks and Run button take their look from help.css (the help-* styles AppLook makes); these are the
+       pane's bar and the few layout measures help.css has no rule for.
+       ================================================================================================================== -->
+
+  <!-- The bar: 28px square back and forward, the search box, Follow (filled with the selection colour when on). -->
+  <Style Selector="Border.helpBar">
+    <Setter Property="Padding" Value="10,8" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="Border.helpBar > Grid">
+    <Setter Property="ColumnSpacing" Value="6" />
+  </Style>
+  <Style Selector="Button.helpNav">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBox.helpSearch">
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource Look.chrome}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="ToggleButton.follow">
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ToggleButton.follow:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Look.selected}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Look.selected}" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-strong}" />
+  </Style>
+
+  <!-- A command's title with its origin mark beside it. -->
+  <Style Selector="StackPanel.helpTitle">
+    <Setter Property="Spacing" Value="14" />
+  </Style>
+  <Style Selector="StackPanel.helpTitle > Border.help-mark">
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Links: underlined, a hand over them. A command's name is in the code font, in the link colour. -->
+  <Style Selector="TextBlock.help-a">
+    <Setter Property="TextDecorations" Value="Underline" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="LineHeight" Value="NaN" />
+  </Style>
+  <Style Selector="TextBlock.helpCommand">
+    <Setter Property="FontFamily" Value="{DynamicResource Look.rule.code.font-family}" />
+  </Style>
+
+  <!-- Lists: the marker in a 28px column, 6px from the text; the blocks of an item 4px apart. -->
+  <Style Selector="TextBlock.helpMarker">
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="Margin" Value="0,0,6,0" />
+  </Style>
+  <Style Selector="StackPanel.helpItem">
+    <Setter Property="Spacing" Value="4" />
+  </Style>
+
+  <!-- A runnable code block: "Open in a new tab" (outlined) and Run (filled) in a row above the code, at the right. -->
+  <Style Selector="StackPanel.helpCode">
+    <Setter Property="Spacing" Value="6" />
+  </Style>
+  <Style Selector="StackPanel.helpCodeBar">
+    <Setter Property="Spacing" Value="8" />
+  </Style>
+  <Style Selector="StackPanel.helpCodeBar > Button">
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+  <Style Selector="StackPanel.helpCodeBar > Button.tool">
+    <Setter Property="Padding" Value="12,3" />
+  </Style>
 </Styles>

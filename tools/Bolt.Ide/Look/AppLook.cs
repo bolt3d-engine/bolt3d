@@ -180,8 +180,8 @@ public sealed partial class AppLook
 
     // ---- Help styles ---------------------------------------------------------------------------------------------
 
-    /// <summary>Which Avalonia property each CSS property sets, per kind of control. Containers set the text
-    /// properties that their content inherits.</summary>
+    /// <summary>Which Avalonia property each CSS property sets, per kind of control (and for runs of text). Containers
+    /// set the text properties that their content inherits.</summary>
     static readonly (Type Kind, Dictionary<string, AvaloniaProperty> Properties)[] kinds =
     [
         (typeof(TextBlock), new()    // and SelectableTextBlock, which is one
@@ -205,6 +205,7 @@ public sealed partial class AppLook
             ["font-family"] = TextElement.FontFamilyProperty,
             ["font-size"] = TextElement.FontSizeProperty,
             ["font-weight"] = TextElement.FontWeightProperty,
+            ["line-height"] = TextBlock.LineHeightProperty,    // attached and inherited, like the text properties
             ["padding"] = Border.PaddingProperty,
             ["margin-top"] = Layoutable.MarginProperty,
         }),
@@ -219,6 +220,14 @@ public sealed partial class AppLook
             ["font-weight"] = TemplatedControl.FontWeightProperty,
             ["padding"] = TemplatedControl.PaddingProperty,
             ["margin-top"] = Layoutable.MarginProperty,
+        }),
+        (typeof(Avalonia.Controls.Documents.Inline), new()    // a run of text inside a text block (inline code)
+        {
+            ["color"] = TextElement.ForegroundProperty,
+            ["background"] = TextElement.BackgroundProperty,
+            ["font-family"] = TextElement.FontFamilyProperty,
+            ["font-size"] = TextElement.FontSizeProperty,
+            ["font-weight"] = TextElement.FontWeightProperty,
         }),
         (typeof(StackPanel), new()
         {

@@ -55,6 +55,8 @@ public class HelpLibraryTests : IDisposable
         Assert.Contains("CODE(bb)", MarkdownTests.Dump(page.Blocks));
         Assert.Equal(page.Blocks.Count, library.Get("command:lightshadows").Blocks.Count);
         Assert.Equal("command:LightShadows", library.Get("command:lightshadows").Id);
+        Assert.Equal(Cmd("LightShadows").Category, page.Category);
+        Assert.Equal(HelpOrigin.Bolt, page.Origin);
     }
 
     [Fact]
@@ -64,9 +66,11 @@ public class HelpLibraryTests : IDisposable
         var page = library.Get("command:cls");
         Assert.Equal("Cls", page.Title);
         Assert.Equal(SignatureText.Of(cls), page.Signature);
+        Assert.Equal(cls.Category, page.Category);
+        Assert.Equal(HelpOrigin.Blitz3D, page.Origin);
         var text = MarkdownTests.Dump(page.Blocks);
-        Assert.Contains("Blitz3D command", text);
-        Assert.Contains("Category: " + cls.Category, text);
+        Assert.DoesNotContain("Blitz3D command", text);
+        Assert.DoesNotContain("Category:", text);
         Assert.DoesNotContain("Not implemented yet.", text);
         var links = page.Blocks.OfType<ListBlock>().SelectMany(l => l.Items).SelectMany(i => i).OfType<Paragraph>()
             .SelectMany(p => p.Inlines).OfType<LinkRun>().ToList();
@@ -83,15 +87,33 @@ public class HelpLibraryTests : IDisposable
     [Fact]
     public void GeneratedPage_BoltOwnCommand()
     {
-        Assert.Contains("Bolt's own command", MarkdownTests.Dump(library.Get("command:RenderCamera").Blocks));
+        var page = library.Get("command:RenderCamera");
+        Assert.Equal(Cmd("RenderCamera").Category, page.Category);
+        Assert.Equal(HelpOrigin.Bolt, page.Origin);
+        var text = MarkdownTests.Dump(page.Blocks);
+        Assert.DoesNotContain("Bolt's own command", text);
+        Assert.DoesNotContain("Category:", text);
+    }
+
+    [Fact]
+    public void NonCommandPages_HaveNoCategoryOrOrigin()
+    {
+        var symbol = new Symbol(SymbolKind.Function, "Update", "#", "Update#(a,b$)", "game.bb", 12, null);
+        foreach (var page in new[] { library.Get("index"), library.Get("language/loops"), library.Get("nonsense"), library.ForSymbol(symbol) })
+        {
+            Assert.Null(page.Category);
+            Assert.Equal(HelpOrigin.None, page.Origin);
+        }
     }
 
     [Fact]
     public void GeneratedPage_NotImplemented()
     {
-        var text = MarkdownTests.Dump(library.Get("command:LoadBSP").Blocks);
+        var page = library.Get("command:LoadBSP");
+        var text = MarkdownTests.Dump(page.Blocks);
         Assert.Contains("Not implemented yet.", text);
-        Assert.Contains("Blitz3D command", text);
+        Assert.DoesNotContain("Blitz3D command", text);
+        Assert.Equal(HelpOrigin.Blitz3D, page.Origin);
     }
 
     [Fact]

@@ -229,9 +229,9 @@ public class HelpTests
         pane.Show("command:Flip");
         pane.Show("language/loops");
 
-        Click(ButtonLabelled(pane, "←"));
+        Click(pane.BackButton);
         Assert.Equal("command:Flip", pane.CurrentPageId);
-        Click(ButtonLabelled(pane, "→"));
+        Click(pane.ForwardButton);
         Assert.Equal("language/loops", pane.CurrentPageId);
 
         pane.MarkdownView.Focus();
@@ -241,6 +241,35 @@ public class HelpTests
         TestIde.Press(window, Key.Right, RawInputModifiers.Alt);
         Assert.Equal("language/loops", pane.CurrentPageId);
     }
+
+    [AvaloniaFact]
+    public void CommandPage_ShowsCategoryLineAndOriginMark()
+    {
+        using var ide = new TestIde();
+        var (_, _, pane) = Start(ide);
+        Assert.True(CommandCatalog.Default.TryGet("RenderCamera", out var renderCamera));
+
+        pane.Show("command:RenderCamera");
+
+        Assert.StartsWith($"Help › {renderCamera.Category}\nRenderCamera", pane.MarkdownView.PlainText);
+        Assert.Equal("Bolt", MarkText(pane));
+        Assert.Equal("../index.md", pane.MarkdownView.LinkTargets[0]);    // "Help" leads to the contents
+        pane.ActivateLink(pane.MarkdownView.LinkTargets[0]);
+        Assert.Equal("index", pane.CurrentPageId);
+
+        pane.Show("command:Cls");
+        Assert.Contains("Same as Blitz3D", pane.MarkdownView.PlainText);
+        Assert.Equal("Same as Blitz3D", MarkText(pane));
+
+        // A written page: no category line, no mark, and its first heading is the title, drawn once.
+        pane.Show("language/loops");
+        Assert.StartsWith("Loops\nA While loop", pane.MarkdownView.PlainText);
+        Assert.Null(MarkText(pane));
+    }
+
+    static string? MarkText(HelpPane pane) =>
+        pane.MarkdownView.GetVisualDescendants().OfType<Avalonia.Controls.Border>().Where(b => b.Classes.Contains("help-mark"))
+            .SelectMany(b => b.GetVisualDescendants().OfType<Avalonia.Controls.TextBlock>()).Select(t => t.Text).SingleOrDefault();
 
     [AvaloniaFact]
     public void EscapeInPane_FocusesEditor()

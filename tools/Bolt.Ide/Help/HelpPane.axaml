@@ -4,13 +4,15 @@
              x:Class="Bolt.Ide.HelpPane">
   <DockPanel>
     <TextBlock Classes="paneHeading" Text="HELP" DockPanel.Dock="Top" />
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*,Auto" Margin="4">
-      <Button x:Name="BackButton" Grid.Column="0" Content="←" ToolTip.Tip="Back (Alt+Left)" Margin="0,0,4,0" />
-      <Button x:Name="ForwardButton" Grid.Column="1" Content="→" ToolTip.Tip="Forward (Alt+Right)" Margin="0,0,4,0" />
-      <TextBox x:Name="SearchBox" Grid.Column="2" Watermark="Search help" Margin="0,0,4,0" />
-      <ToggleButton x:Name="FollowToggle" Grid.Column="3" Content="Follow" IsChecked="True"
-                    ToolTip.Tip="Show the page of the command the caret is in" />
-    </Grid>
+    <Border Classes="helpBar" DockPanel.Dock="Top">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+        <Button x:Name="BackButton" Grid.Column="0" Classes="tool helpNav" Content="‹" ToolTip.Tip="Back (Alt+Left)" />
+        <Button x:Name="ForwardButton" Grid.Column="1" Classes="tool helpNav" Content="›" ToolTip.Tip="Forward (Alt+Right)" />
+        <TextBox x:Name="SearchBox" Grid.Column="2" Classes="helpSearch" Watermark="Search help" />
+        <ToggleButton x:Name="FollowToggle" Grid.Column="3" Classes="tool follow" Content="Follow" IsChecked="True"
+                      ToolTip.Tip="Show the page of the command the caret is in" />
+      </Grid>
+    </Border>
     <Grid>
       <ide:MarkdownView x:Name="MarkdownView" />
       <ListBox x:Name="SearchList" IsVisible="False" />

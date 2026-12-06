@@ -84,13 +84,13 @@
 }
 
 body { color: var(--text); background: var(--panel); font-family: var(--font-text); font-size: 14px; line-height: 1.55; padding: 16px 18px; gap: 12px; }
-h1 { color: var(--text-strong); font-size: 24px; font-weight: 700; }
+h1 { color: var(--text-strong); font-size: 24px; font-weight: 700; line-height: 1.2; }
 h2 { color: var(--text-muted); font-size: 12px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; margin-top: 4px; }
 h3 { color: var(--text-strong); font-size: 15px; font-weight: 600; }
 a { color: var(--link); }
 code { font-family: var(--font-code); color: var(--editor-text); }
 pre { font-family: var(--font-code); font-size: 13px; line-height: 1.55; color: var(--editor-text); background: var(--code); border-color: var(--line); border-radius: 6px; padding: 9px 12px; }
-th { color: var(--text-strong); font-weight: 600; }
+th { color: var(--text-strong); font-weight: 600; padding: 4px 16px 4px 0px; }
 td { padding: 4px 16px 4px 0px; }
 li { margin-top: 4px; }
 .crumbs { color: var(--text-muted); font-size: 12px; }
