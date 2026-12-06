@@ -86,14 +86,14 @@ public sealed class DemoTests(ITestOutputHelper log)
         return (host, shot!.Value);
     }
 
-    /// <summary>The Milestone 5 samples, one idea each. Every one moves by MilliSecs, here the <see cref="TestClock"/>, so
+    /// <summary>The Milestone 5 samples, one idea each, and the Quake 3 level (level.bb). Every one moves by MilliSecs, here the <see cref="TestClock"/>, so
     /// the picture at the tenth present is the same every run: compared with our own recorded picture
     /// <c>DemoBaselines/&lt;sample&gt;.png</c> by
     /// <see cref="PictureBaseline"/> (<c>BOLT_RECORD_BASELINES=1</c> records them again; look at every picture first).
     /// The key held: none for most; effects.bb is given "2", which switches it from the glow to the blur.</summary>
     public static TheoryData<string, int> EffectSamples() => new()
     {
-        { "monitor", 0 }, { "mirror", 0 }, { "lake", 0 }, { "bumps", 0 }, { "shadows", 0 }, { "effects", Key2 },
+        { "monitor", 0 }, { "mirror", 0 }, { "lake", 0 }, { "bumps", 0 }, { "shadows", 0 }, { "effects", Key2 }, { "level", 0 },
     };
 
     [Theory]

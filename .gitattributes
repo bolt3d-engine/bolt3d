@@ -2,6 +2,8 @@
 *.png binary
 *.ttf binary
 *.jpg binary
+*.tga binary
+*.bsp binary
 *.bmp binary
 *.mp3 binary
 *.ogg binary
