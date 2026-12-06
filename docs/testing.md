@@ -131,9 +131,11 @@ viewports, clear modes, wireframe, primitives, hierarchy), each run per vertex a
 `Scenes/Baselines/` (read from the source folder); `World3DCubeMapTests` adds the cube-map example of Blitz3D's manual
 (`World3DCubeMap/Baselines/setcubeface-example.png`). Each scene is also a valid Blitz3D 1.98 program that opens
 `Graphics3D 320,240,0,2` and ends by itself, so the same files can be sent to real Blitz3D for the side-by-side review;
-they are never compared with it. The four Quake 3 level scenes (`Scenes/bsp-*.bb`, test
+they are never compared with it. The four Quake 3 level scenes on a generated level (`Scenes/bsp-*.bb` but `bsp-oa_dm1-*`, test
 `The_level_scene_looks_as_recorded`) open `Graphics3D 640,480,0,2` and load `gallery.bsp`, which the test writes with
-its textures into a temporary folder first (`World3DSceneTests.WriteGallery`, from `BspWriter.Gallery`). Their real
+its textures into a temporary folder first (`World3DSceneTests.WriteGallery`, from `BspWriter.Gallery`). The three
+real level scenes (`Scenes/bsp-oa_dm1-*.bb`, test `The_real_level_scene_looks_as_recorded`) load OpenArena's
+`oa_dm1.bsp` and run in `samples/blitz/level`, where it lies with its textures. Their real
 Blitz3D pictures were taken with the oracle's `--picture` on a folder of those files (`--files`) and are in
 `docs/reports/bsp-side-by-side/`, measured in `docs/reports/bsp.md`; `tools/SideBySide` leaves these scenes out of
 Milestone 2's page.
@@ -152,10 +154,10 @@ guarded by three sets of pictures in `tests/Bolt.Blitz.SmokeTests`, all compared
   current folder; the picture is the display as the program ends. The camera effect scenes draw the left half
   through the effect and the right half without it, and a second test checks that.
   `World3DCombinationTests`, `World3DShadowTests` and `World3DSurfaceTests` read the same folder.
-- **`DemoBaselines/`** (`DemoTests`): the six samples in `samples/blitz` (`monitor`, `mirror`, `lake`, `bumps`,
-  `shadows`, `effects`; `effects` is given the key 2, so it shows the blur). Each sample runs from its own folder on a
-  test clock (`MilliSecs` is 16 ms per present), and the picture at the tenth present is compared. The test also checks
-  that nothing reaches the debug log.
+- **`DemoBaselines/`** (`DemoTests`): the seven samples in `samples/blitz` (`monitor`, `mirror`, `lake`, `bumps`,
+  `shadows`, `effects`, `level`; `effects` is given the key 2, so it shows the blur). Each sample runs from its own
+  folder on a test clock (`MilliSecs` is 16 ms per present), and the picture at the tenth present is compared. The
+  test also checks that nothing reaches the debug log.
 - **`Island/Baselines/`** (`IslandTests`): the island, run muted in debug mode from its own folder as
   `island.bb -- still small` (the island's clock standing still: fixed island time, sway and wobble speed 0; the
   plants are always scattered from the same `SeedRnd`), with a

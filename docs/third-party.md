@@ -47,6 +47,20 @@ Anyone distributing a program built on Bolt with sound ships `soft_oal.dll` (or 
 separate, replaceable file, with the LGPL text and where its source is to be had (OpenAL Soft 1.23.1,
 `github.com/kcat/openal-soft`). This is a note on the reasoning, not legal advice.
 
+## Sample media
+
+The IDE's build copies `samples/blitz` beside the application as `examples/` (`tools/Bolt.Ide/Bolt.Ide.csproj`), so
+two folders of media made by others ship with it, each with its own notice:
+
+| Folder | What | Licence | Notice |
+|---|---|---|---|
+| `samples/blitz/island/media/` | models, textures, sky and sounds of the island demo, from OpenGameArt.org | CC0 and CC-BY (3.0, 4.0) | `samples/blitz/island/CREDITS.md` |
+| `samples/blitz/level/` | OpenArena's Quake 3 level `oa_dm1.bsp` and its 25 textures, from Debian's `openarena-maps`, `openarena-textures` and `openarena-data` 0.8.5split-14 | GPL-2.0-or-later | `samples/blitz/level/CREDITS.md` and the GPL text in `samples/blitz/level/COPYING` |
+
+The level is data that `level.bb` reads with `LoadBSP`; no Bolt assembly contains or links any of it. Whoever passes
+the folder on keeps `COPYING` and `CREDITS.md` with it; `CREDITS.md` says where the level's source (`oa_dm1.map`) is to be
+had. This is a note on the reasoning, not legal advice.
+
 ## The IDE (`tools/Bolt.Ide`)
 
 The packages of the `net10.0` target in `tools/Bolt.Ide/obj/project.assets.json` that the engine's table above does not

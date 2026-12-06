@@ -248,7 +248,9 @@ quickly, without reading more than the file holds.
 
 `LoadBSP`, `BSPLighting` and `BSPAmbientLight` read Quake 3 levels (`IBSP` version 46) as Blitz3D's `q3bsprep.cpp`
 does, checked against real Blitz3D 1.98 on generated levels (load results, collisions, picks, lightmap and ambient
-colours, and pictures: [`reports/bsp.md`](reports/bsp.md)). A missing file, a file that is not a level, or another
+colours, and pictures) and on a real q3map-compiled level, OpenArena's `oa_dm1` (pictures from two spawn points with
+lightmaps on and off: [`reports/bsp.md`](reports/bsp.md#a-real-level)). The sample `samples/blitz/level.bb` glides
+through that level (`level/CREDITS.md` names its authors and licence). A missing file, a file that is not a level, or another
 version returns 0 silently, as in Blitz3D. `EntityClass$` of a level is `BSP`; mesh commands on it stop with
 `Entity is not a mesh`, as in Blitz3D's debug mode.
 
@@ -848,6 +850,9 @@ the behaviour follows FMOD 3's documented rules and is judged by ear.
   texture of the graphics card cannot be made: `CreateImage`, `LoadImage` and `LoadAnimImage` give 0.
 - **Locks are hints.** Every pixel command works with or without `LockBuffer`; in Blitz3D the fast commands outside a
   lock read garbage or crash.
+- **JPEG pixels are not bit-identical.** Bolt and Blitz3D decode JPEG files with different decoders, so single pixels
+  of a `.jpg` image or texture differ by 1 to 3 per channel, and Bolt's are slightly brighter on average (measured on
+  OpenArena textures: 18.6 against 17.8, 44.3 against 43.5 mean channel value).
 
 ## File names on Linux and macOS
 

@@ -13,7 +13,8 @@ namespace Bolt.Blitz.SmokeTests;
 /// side-by-side review, so each is a valid Blitz3D 1.98 program: it opens <c>Graphics3D 320,240,0,2</c>, uses only real
 /// Blitz3D commands, depends on no clock or random number, and ends by itself after its last RenderWorld (the picture is
 /// the display as the program ends). The Quake 3 level scenes (<see cref="LevelNames"/>) are the same kind of test at
-/// 640x480 on a generated level; their real-Blitz3D pictures are in docs/reports/bsp-side-by-side.</summary>
+/// 640x480 on a generated level, and the real level scenes (<see cref="RealLevelNames"/>) on the sample's OpenArena
+/// level; their real-Blitz3D pictures are in docs/reports/bsp-side-by-side.</summary>
 [Collection(WindowCollection.Name)]
 [Trait("Category", "Gpu")]
 public sealed class World3DSceneTests
@@ -30,11 +31,17 @@ public sealed class World3DSceneTests
     /// pictures of docs/reports/bsp-side-by-side are taken at this size).</summary>
     public static readonly string[] LevelNames = ["bsp-lightmaps-on", "bsp-lightmaps-off", "bsp-gamma", "bsp-patch"];
 
+    /// <summary>The real level scenes (<c>bsp-oa_dm1-*.bb</c>): each loads OpenArena's <c>oa_dm1.bsp</c> and runs in
+    /// the sample's level folder (<see cref="RealLevelFolder"/>), at 640x480 like the other level scenes.</summary>
+    public static readonly string[] RealLevelNames = ["bsp-oa_dm1-1", "bsp-oa_dm1-2", "bsp-oa_dm1-3"];
+
     const string SceneGraphics = "Graphics3D 320,240,0,2", LevelGraphics = "Graphics3D 640,480,0,2";
 
     public static TheoryData<string, bool> Scenes() => BothModes(Names);
 
     public static TheoryData<string, bool> LevelScenes() => BothModes(LevelNames);
+
+    public static TheoryData<string, bool> RealLevelScenes() => BothModes(RealLevelNames);
 
     static TheoryData<string, bool> BothModes(string[] names)
     {
@@ -49,6 +56,10 @@ public sealed class World3DSceneTests
 
     static string Folder([CallerFilePath] string thisFile = "") => Path.Combine(Path.GetDirectoryName(thisFile)!, "Scenes");
 
+    /// <summary>samples/blitz/level: the real level and its textures.</summary>
+    static string RealLevelFolder([CallerFilePath] string thisFile = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "samples", "blitz", "level"));
+
     [Theory]
     [MemberData(nameof(Scenes))]
     public void The_scene_looks_as_recorded(string name, bool perPixel) => Draw(name, perPixel, workingDirectory: null);
@@ -61,6 +72,11 @@ public sealed class World3DSceneTests
         WriteGallery(folder.Path);
         Draw(name, perPixel, folder.Path);
     }
+
+    [Theory]
+    [MemberData(nameof(RealLevelScenes))]
+    public void The_real_level_scene_looks_as_recorded(string name, bool perPixel) =>
+        Draw(name, perPixel, RealLevelFolder());
 
     static void Draw(string name, bool perPixel, string? workingDirectory)
     {
@@ -105,8 +121,8 @@ public sealed class World3DSceneTests
     public void Every_scene_is_listed_and_fit_for_real_Blitz3D()
     {
         var files = Directory.EnumerateFiles(Folder(), "*.bb").Select(f => Path.GetFileNameWithoutExtension(f)!).Order();
-        Assert.Equal(Names.Concat(LevelNames).Order(), files);
-        foreach (var (name, graphics) in Names.Select(n => (n, SceneGraphics)).Concat(LevelNames.Select(n => (n, LevelGraphics))))
+        Assert.Equal(Names.Concat(LevelNames).Concat(RealLevelNames).Order(), files);
+        foreach (var (name, graphics) in Names.Select(n => (n, SceneGraphics)).Concat(LevelNames.Concat(RealLevelNames).Select(n => (n, LevelGraphics))))
         {
             var lines = File.ReadAllLines(Path.Combine(Folder(), name + ".bb"));
             Assert.Equal(graphics, lines.First(l => !l.StartsWith(';')));

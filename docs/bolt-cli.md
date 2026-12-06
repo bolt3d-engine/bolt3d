@@ -98,6 +98,13 @@ bolt run samples/blitz/shadows.bb     # LightShadows, EntityCastShadows, EntityR
 bolt run samples/blitz/effects.bb     # the seven built-in camera effects, keys 1 to 7 (0 none)
 ```
 
+One more sample uses only Blitz3D's own commands: a glide through a real Quake 3 level, OpenArena's `oa_dm1` (GPL-2+,
+credited in `samples/blitz/level/CREDITS.md`). Space switches the lightmaps, Esc quits:
+
+```
+bolt run samples/blitz/level.bb       # LoadBSP, BSPLighting, BSPAmbientLight: a Quake 3 level
+```
+
 The island, `samples/blitz/island/island.bb`, puts them together: a 90-second tour through seven stops, with free
 flight and sound. The island plays sound (cave drips, the brook, wind, bubbles, surf); add `--mute` for silence.
 Words after `--` choose how it runs (the program reads them with `CommandLine()`; they may be combined, for example
