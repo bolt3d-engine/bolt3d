@@ -199,7 +199,7 @@ internal static class GltfPrecheck
             if (extension.ValueKind != JsonValueKind.String)
                 return "the file requires an extension that is not a name";
             if (!extension.ValueEquals(KhrMaterialsUnlit))
-                return $"the file requires the glTF extension {extension.GetString()}, which is not supported";
+                return $"the file requires the glTF extension {GltfLoader.Short(extension.GetString() ?? "")}, which is not supported";
         }
         return null;
     }

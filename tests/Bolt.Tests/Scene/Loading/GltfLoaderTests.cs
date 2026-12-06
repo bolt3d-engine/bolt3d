@@ -552,54 +552,382 @@ public sealed class GltfLoaderTests(ITestOutputHelper output) : IDisposable
         failures.AssertNone();
     }
 
+    const string NotBeside = "not a file beside the model";
+
+    /// <summary>A buffer that is not a file beside the model refuses the file, and for that reason (not because the
+    /// name happens to be missing): by the loader's rule, or for a name with a scheme or a drive by the library's own
+    /// check of buffer URIs, which comes first.</summary>
     [Theory]
-    [InlineData("rooted")]
-    [InlineData("/model.bin")]
-    [InlineData("//server/share/model.bin")]
-    [InlineData("\\\\server\\share\\model.bin")]
-    [InlineData("file:///model.bin")]
-    [InlineData("http://localhost/model.bin")]
-    [InlineData("missing.bin")]
-    public void ExternalBuffer_RootedOrNetworkUri_IsRefused(string uri)
+    [InlineData("rooted", NotBeside, "Invalid URI")]
+    [InlineData("/model.bin", NotBeside, null)]
+    [InlineData("//server/share/model.bin", NotBeside, null)]
+    [InlineData("\\\\server\\share\\model.bin", NotBeside, null)]
+    [InlineData("file:///model.bin", NotBeside, "Invalid URI")]
+    [InlineData("http://localhost/model.bin", NotBeside, "Invalid URI")]
+    [InlineData("missing.bin", "is missing", null)]
+    public void ExternalBuffer_RootedOrNetworkUri_IsRefused(string uri, string reason, string? orReason)
     {
         var w = Triangle();
-        // "rooted": the full path of the buffer that does exist, so only the rule can be what refuses it
+        // "rooted": the full path of the buffer that does exist, so only a rule can be what refuses it
         w.Json["buffers"]![0]!["uri"] = uri == "rooted" ? Path.Combine(_temp, "model.bin").Replace('\\', '/') : uri;
         var path = w.WriteGltf(_temp, "model");
         Assert.True(File.Exists(Path.Combine(_temp, "model.bin")));
 
         using var failures = new LoaderFailures();
-        Refused(path);
+        var sentence = Refused(path);
         failures.AssertNone();
+        Assert.True(sentence.Contains(reason) || (orReason is not null && sentence.Contains(orReason)), sentence);
     }
 
-    /// <summary>An image is the materials' business: one that is not served leaves the read with a note and the model
-    /// loads. The note is on the read itself (<see cref="GltfLoader.Reading.NotServed"/>).</summary>
+    GltfLoader.Reading Read(string path, out Model? root)
+    {
+        var context = new ModelReadContext(_world, path, File.ReadAllBytes(path), BTransform.Identity, LoadHints.None, null);
+        var reading = new GltfLoader.Reading(context);
+        root = reading.File();
+        context.ReleaseTextures();
+        if (root is null) context.FreeAll();
+        return reading;
+    }
+
+    /// <summary>An image is the materials' business: one that is not served leaves the read with a note under its
+    /// name (<see cref="GltfLoader.Reading.NotServed"/>) and the model loads.</summary>
     [Theory]
-    [InlineData("checker.png", 0)]
-    [InlineData("missing.png", 1)]
-    [InlineData("rooted", 1)]
-    [InlineData("/checker.png", 1)]
-    [InlineData("//server/share/checker.png", 1)]
-    [InlineData("\\\\server\\share\\checker.png", 1)]
-    [InlineData("file:///checker.png", 1)]
-    [InlineData("http://localhost/checker.png", 1)]
-    public void Image_ThatIsNotBesideTheModel_IsNotReadAndTheModelStillLoads(string uri, int notServed)
+    [InlineData("checker.png", null)]
+    [InlineData("missing.png", "is missing")]
+    [InlineData("rooted", NotBeside)]
+    [InlineData("/checker.png", NotBeside)]
+    [InlineData("//server/share/checker.png", NotBeside)]
+    [InlineData("\\\\server\\share\\checker.png", NotBeside)]
+    [InlineData("file:///checker.png", NotBeside)]
+    [InlineData("http://localhost/checker.png", NotBeside)]
+    public void Image_ThatIsNotBesideTheModel_IsNotReadAndTheModelStillLoads(string uri, string? reason)
     {
         var w = GltfWriterTests.TexturedTriangle();
-        w.Json["images"]![0]!["uri"] = uri == "rooted" ? Path.Combine(_temp, "checker.png").Replace('\\', '/') : uri;
+        var written = uri == "rooted" ? Path.Combine(_temp, "checker.png").Replace('\\', '/') : uri;
+        w.Json["images"]![0]!["uri"] = written;
         var path = w.WriteGltf(_temp, "model");
         Assert.True(File.Exists(Path.Combine(_temp, "checker.png")));
 
-        var context = new ModelReadContext(_world, path, File.ReadAllBytes(path), BTransform.Identity, LoadHints.None, null);
-        var reading = new GltfLoader.Reading(context);
-        var root = reading.File();
-        context.ReleaseTextures();
-
+        var reading = Read(path, out var root);
         Assert.NotNull(root);
         Assert.Single(ModelsWithSurfaces(root));
-        Assert.Equal(notServed, reading.NotServed.Count);
-        foreach (var reason in reading.NotServed) output.WriteLine(reason);
+        if (reason is null)
+        {
+            Assert.Empty(reading.NotServed);
+            return;
+        }
+        var (name, why) = Assert.Single(reading.NotServed);
+        Assert.Equal(written, name);
+        Assert.Contains(reason, why);
+        output.WriteLine(why);
+    }
+
+    /// <summary>The sentence for a buffer without bytes is that buffer's own, not the reason some other file of the
+    /// model (here a missing image) was not read.</summary>
+    [Fact]
+    public void BufferWithoutBytes_IsRefusedForItsOwnReason()
+    {
+        // the buffer is in the file itself and empty; the image is missing
+        var embedded = GltfWriterTests.TexturedTriangle();
+        embedded.Json["images"]![0]!["uri"] = "missing.png";
+        embedded.Json["buffers"]![0]!["uri"] = "data:application/octet-stream;base64,";
+        var sentence = Refused(embedded.WriteGltf(_temp, "embedded"));
+        Assert.DoesNotContain("missing.png", sentence);
+
+        // both are missing: the sentence names the buffer
+        var both = GltfWriterTests.TexturedTriangle();
+        both.Json["images"]![0]!["uri"] = "missing.png";
+        both.Json["buffers"]![0]!["uri"] = "gone.bin";
+        sentence = Refused(both.WriteGltf(_temp, "both"));
+        Assert.Contains("gone.bin", sentence);
+        Assert.DoesNotContain("missing.png", sentence);
+    }
+
+    /// <summary>A name from the file is cut in a problem sentence.</summary>
+    [Fact]
+    public void LongNames_AreCutInProblemSentences()
+    {
+        var name = new string('a', 5000) + ".bin";
+        var w = Triangle();
+        w.Json["buffers"]![0]!["uri"] = name;
+        var sentence = Refused(w.WriteGltf(_temp, "model"));
+        Assert.Contains(new string('a', GltfLimits.MaxQuotedCharacters) + "...", sentence);
+        Assert.True(sentence.Length < GltfLimits.MaxQuotedCharacters + 200, sentence.Length.ToString(CultureInfo.InvariantCulture));
+
+        var image = GltfWriterTests.TexturedTriangle();
+        image.Json["images"]![0]!["uri"] = "//server/" + new string('b', 5000);
+        var reading = Read(image.WriteGltf(_temp, "image"), out var root);
+        Assert.NotNull(root);
+        Assert.True(Assert.Single(reading.NotServed).Value.Length < GltfLimits.MaxQuotedCharacters + 200);
+        root.Free();
+
+        Assert.Equal(GltfLimits.MaxQuotedCharacters + 3, GltfLoader.Short(new string('c', 100_000)).Length);
+        Assert.Equal("short", GltfLoader.Short("short"));
+
+        // and a required extension's name, in the pre-check's sentence
+        var extension = Triangle();
+        extension.Json["extensionsRequired"] = new JsonArray(new string('x', 5000));
+        Assert.True(Refused(extension.WriteGltf(_temp, "extension")).Length < GltfLimits.MaxQuotedCharacters + 200);
+    }
+
+    // ---------------------------------------------------------------- mirrored nodes and matrices that are not exact
+
+    /// <summary>The front of each of <paramref name="model"/>'s triangles where the entity stands: its corners moved
+    /// by the entity's world transform, then the engine's rule.</summary>
+    static List<Vector3> WorldFronts(Model model) =>
+        [.. Triangles(model).Select(t => Front([.. t.Select(v => (model.WorldTform * BVector.FromNumerics(v)).ToNumerics())]))];
+
+    /// <summary>The triangle of the first test under <paramref name="scale"/>, with normals towards +Z when
+    /// <paramref name="normals"/>.</summary>
+    static GltfWriter ScaledTriangle(Vector3 scale, bool normals = true)
+    {
+        var w = new GltfWriter();
+        var node = w.AddNode("triangle", s: scale);
+        var indices = w.AddAccessor<ushort>([0, 1, 2], "SCALAR", GltfWriter.UnsignedShort);
+        w.SetMesh(node, w.AddMesh(new GltfWriter.Primitive(Attributes(w, TrianglePositions, normals ? Repeat(Vector3.UnitZ, 3) : null), indices)));
+        return w;
+    }
+
+    [Fact]
+    public void MirroredNode_StoresItsTrianglesTheOtherWayRound()
+    {
+        using var failures = new LoaderFailures();
+        var plain = Assert.Single(ModelsWithSurfaces(LoadAnimated(ScaledTriangle(Vector3.One), "plain")));
+        var mirrored = Assert.Single(ModelsWithSurfaces(LoadAnimated(ScaledTriangle(new Vector3(-1, 1, 1)), "mirrored")));
+
+        // the same corners, in the opposite order
+        var a = Assert.Single(Triangles(plain));
+        var b = Assert.Single(Triangles(mirrored));
+        Assert.Equal(Text(a), Text([b[0], b[2], b[1]]));
+        Assert.NotEqual(Text(a), Text(b));
+
+        // glTF: the triangle is counter-clockwise seen from +Z in its node; a mirror in X leaves that side facing +Z,
+        // and the determinant rule keeps it the front. So in the world the front is +Z either way
+        AssertNear(new Vector3(0, 0, 1), Assert.Single(WorldFronts(plain)));
+        AssertNear(new Vector3(0, 0, 1), Assert.Single(WorldFronts(mirrored)));
+        Assert.Equal(new Vector3(0, 0, 1), mirrored.Surfaces[0].GetNormal(0));
+
+        // two mirrors on the way down are none: a mirrored child of a mirrored node is wound as an unmirrored one
+        var w = ScaledTriangle(new Vector3(1, -1, 1));
+        w.SetMesh(w.AddNode("child", 0, s: new Vector3(1, 1, -2)), 0);
+        var twice = ModelsWithSurfaces(LoadAnimated(w, "twice"));
+        AssertNear(new Vector3(0, 0, 1), Assert.Single(WorldFronts(twice[0])));
+        AssertNear(new Vector3(0, 0, -1), Assert.Single(WorldFronts(twice[1])));   // z scaled by -2: the file's +Z side
+        Assert.Equal(Text(a), Text(Assert.Single(Triangles(twice[1]))));
+        failures.AssertNone();
+    }
+
+    /// <summary>The normals of a mirrored node point to the front of its faces: as drawn (the renderer turns normals
+    /// by the inverse transpose of the world matrix) and after <c>LoadMesh</c> (the collapse turns them by the
+    /// cofactor matrix), given by the file or computed.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MirroredNode_NormalsPointToTheFront(bool normals)
+    {
+        using var failures = new LoaderFailures();
+        var path = ScaledTriangle(new Vector3(-1, 1, 1), normals).WriteGltf(_temp, "mirrored");
+
+        var model = Assert.Single(ModelsWithSurfaces(LoadAnimated(path)));
+        Assert.True(Matrix4x4.Invert(model.WorldTform.ToNumerics(), out var inverse));
+        var drawn = Vector3.Normalize(Vector3.TransformNormal(model.Surfaces[0].GetNormal(0), Matrix4x4.Transpose(inverse)));
+        AssertNear(new Vector3(0, 0, 1), drawn);
+        AssertNear(drawn, Assert.Single(WorldFronts(model)));
+
+        var collapsed = ModelLoader.Load(_world, path)!;
+        AssertNear(new Vector3(0, 0, 1), Front(Assert.Single(Triangles(collapsed))));
+        AssertNear(new Vector3(0, 0, 1), Vector3.Normalize(collapsed.Surfaces[0].GetNormal(0)));
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void MatrixWithAScaleOfZero_LoadsWithAProblemSentence()
+    {
+        var w = Triangle();
+        var flat = w.AddNode("flat");
+        SetMatrix(w, flat, Matrix4x4.CreateScale(0) * Matrix4x4.CreateTranslation(1, 2, 3));
+        var thin = w.AddNode("thin");
+        var turn = Matrix4x4.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2);
+        SetMatrix(w, thin, Matrix4x4.CreateScale(2, 0, 3) * turn * Matrix4x4.CreateTranslation(4, 5, 6));
+
+        using var failures = new LoaderFailures();
+        using var problems = new LoaderProblems();
+        var root = LoadAnimated(w);
+        failures.AssertNone();
+        output.WriteLine(Assert.Single(problems.Seen));
+        Assert.Contains("node 1", problems.Seen[0]);
+
+        var eflat = root.FindByName("flat")!;
+        AssertNear(new Vector3(-1, 2, 3), eflat.GetPosition());
+        AssertNear(Vector3.Zero, eflat.GetScale());
+        AssertNear(new Vector3(0, 0, 1), (eflat.WorldRotation * new BVector(0, 0, 1)).ToNumerics());
+
+        // one axis flattened: the rotation is still the file's
+        var ethin = root.FindByName("thin")!;
+        AssertNear(new Vector3(-4, 5, 6), ethin.GetPosition());
+        AssertNear(new Vector3(2, 0, 3), ethin.GetScale());
+        AssertNear(new Vector3(-1, 0, 0), (ethin.WorldRotation * new BVector(0, 0, 1)).ToNumerics());
+    }
+
+    [Fact]
+    public void TakeApart_MatricesExactAndNot()
+    {
+        // exact: the parts put together again are the matrix, mirrored or not
+        foreach (var scale in new[] { new Vector3(2, 3, 4), new Vector3(-2, 3, 4), new Vector3(2, -3, -4), new Vector3(1, 1, -1) })
+        {
+            var m = Matrix4x4.CreateScale(scale) * Matrix4x4.CreateFromQuaternion(Quaternion.CreateFromYawPitchRoll(0.3f, 0.7f, -1.1f))
+                    * Matrix4x4.CreateTranslation(5, 6, 7);
+            var (t, r, s, exact) = GltfLoader.TakeApart(m);
+            Assert.True(exact);
+            var again = Matrix4x4.CreateScale(s) * Matrix4x4.CreateFromQuaternion(r) * Matrix4x4.CreateTranslation(t);
+            foreach (var p in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, new Vector3(1, 2, 3) })
+                AssertNear(Vector3.Transform(p, m), Vector3.Transform(p, again), 1e-4f);
+            Assert.Equal(1, r.Length(), 4);
+        }
+
+        // sheared: not exact; the X axis and the translation are kept
+        var sheared = Matrix4x4.Identity;
+        sheared.M21 = 0.5f;   // the Y axis leans towards X
+        sheared.Translation = new Vector3(1, 2, 3);
+        var apart = GltfLoader.TakeApart(sheared);
+        Assert.False(apart.Exact);
+        Assert.Equal(new Vector3(1, 2, 3), apart.Translation);
+        AssertNear(Vector3.UnitX, Vector3.Transform(Vector3.UnitX, apart.Rotation));
+        AssertNear(Vector3.UnitY, Vector3.Transform(Vector3.UnitY, apart.Rotation));
+
+        // two axes along one line, and nothing at all: no rotation, finite numbers
+        var line = new Matrix4x4(1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+        Assert.Equal((Quaternion.Identity, false), (GltfLoader.TakeApart(line).Rotation, GltfLoader.TakeApart(line).Exact));
+        Assert.Equal((Quaternion.Identity, Vector3.Zero, false),
+            (GltfLoader.TakeApart(default).Rotation, GltfLoader.TakeApart(default).Scale, GltfLoader.TakeApart(default).Exact));
+    }
+
+    // ---------------------------------------------------------------- signs, checked against the file's own space
+
+    /// <summary>The mirror, written out here so that the tests do not check <see cref="GltfSpace"/> with itself.</summary>
+    static Vector3 Mirror(Vector3 v) => new(-v.X, v.Y, v.Z);
+
+    [Fact]
+    public void Normals_AreMirroredInX()
+    {
+        var w = new GltfWriter();
+        Vector3[] normals = [new(1, 0, 0), new(0.6f, 0.8f, 0), new(0, 0.6f, -0.8f)];
+        w.SetMesh(w.AddNode("mesh"), w.AddMesh(new GltfWriter.Primitive(Attributes(w, TrianglePositions, normals))));
+
+        using var failures = new LoaderFailures();
+        var surface = Assert.Single(Assert.Single(ModelsWithSurfaces(LoadAnimated(w))).Surfaces);
+        failures.AssertNone();
+
+        for (var i = 0; i < 3; i++)
+        {
+            var at = Array.IndexOf(TrianglePositions, Mirror(surface.GetCoords(i)));
+            Assert.Equal(Mirror(normals[at]), surface.GetNormal(i));
+        }
+        Assert.Contains(new Vector3(-1, 0, 0), Enumerable.Range(0, 3).Select(surface.GetNormal));
+    }
+
+    /// <summary>A rotation of the file, converted, does to a mirrored vector the mirror image of what the file's
+    /// quaternion does to the vector in the file's space: the oracle is <see cref="Vector3.Transform(Vector3, Quaternion)"/>.</summary>
+    [Fact]
+    public void Rotation_AboutEveryAxis_IsTheFilesMirrored()
+    {
+        var turns = new List<Quaternion>();
+        foreach (var axis in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ })
+        {
+            turns.Add(Quaternion.CreateFromAxisAngle(axis, MathF.PI / 2));
+            turns.Add(Quaternion.CreateFromAxisAngle(axis, -0.7f));
+        }
+        turns.Add(Quaternion.CreateFromAxisAngle(Vector3.Normalize(new Vector3(1, 2, 3)), 1.9f));
+
+        foreach (var turn in turns)
+            foreach (var v in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, new Vector3(1, 2, 3) })
+                AssertNear(Mirror(Vector3.Transform(Mirror(v), turn)), (GltfSpace.Rotation(turn) * BVector.FromNumerics(v)).ToNumerics());
+
+        // spelled out: glTF's quarter turn about +X takes +Y to +Z, and so it does mirrored; about +Z it takes +X to
+        // +Y, mirrored -X to +Y, so +X to -Y
+        AssertNear(new Vector3(0, 0, 1),
+            (GltfSpace.Rotation(Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2)) * new BVector(0, 1, 0)).ToNumerics());
+        AssertNear(new Vector3(0, -1, 0),
+            (GltfSpace.Rotation(Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2)) * new BVector(1, 0, 0)).ToNumerics());
+    }
+
+    /// <summary>The same through a file: nodes turned about X and about Z.</summary>
+    [Fact]
+    public void Tree_RotationsAboutXAndZ()
+    {
+        var w = new GltfWriter();
+        var aboutX = Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2);
+        var aboutZ = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2);
+        w.AddNode("x", r: aboutX);
+        w.AddNode("z", r: aboutZ);
+        SetMatrix(w, w.AddNode("zm"), Matrix4x4.CreateFromQuaternion(aboutZ));
+
+        using var failures = new LoaderFailures();
+        using var problems = new LoaderProblems();
+        var root = LoadAnimated(w);
+        failures.AssertNone();
+        Assert.Empty(problems.Seen);
+
+        foreach (var (name, turn) in new[] { ("x", aboutX), ("z", aboutZ), ("zm", aboutZ) })
+            foreach (var v in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ })
+                AssertNear(Mirror(Vector3.Transform(Mirror(v), turn)),
+                    (root.FindByName(name)!.WorldRotation * BVector.FromNumerics(v)).ToNumerics());
+    }
+
+    // ---------------------------------------------------------------- attributes checked by their accessors' own numbers
+
+    [Theory]
+    [InlineData("NORMAL", "SCALAR")]
+    [InlineData("NORMAL", "VEC4")]
+    [InlineData("POSITION", "SCALAR")]
+    [InlineData("POSITION", "VEC4")]
+    [InlineData("TEXCOORD_0", "VEC3")]
+    [InlineData("TEXCOORD_1", "SCALAR")]
+    [InlineData("COLOR_0", "VEC2")]
+    public void AttributeOfTheWrongType_IsRefused(string attribute, string type)
+    {
+        var w = new GltfWriter();
+        var attributes = Attributes(w, TrianglePositions, Repeat(Vector3.UnitZ, 3));
+        attributes["TEXCOORD_0"] = w.AddAccessor<Vector2>(new Vector2[3], "VEC2", GltfWriter.Float);
+        attributes["TEXCOORD_1"] = w.AddAccessor<Vector2>(new Vector2[3], "VEC2", GltfWriter.Float);
+        attributes["COLOR_0"] = w.AddAccessor<Vector4>(new Vector4[3], "VEC4", GltfWriter.Float);
+        w.SetMesh(w.AddNode("mesh"), w.AddMesh(new GltfWriter.Primitive(attributes)));
+        AccessorJson(w, attributes[attribute])["type"] = type;
+
+        using var failures = new LoaderFailures();
+        var sentence = Refused(w.WriteGltf(_temp, "model"));
+        failures.AssertNone();
+        Assert.Contains(attribute, sentence);
+        Assert.Contains(type, sentence);
+        Assert.DoesNotContain("library", sentence);
+    }
+
+    [Fact]
+    public void AttributeCount_IsCheckedBeforeItsValuesAreAskedFor()
+    {
+        // normals whose sparse part names buffer views that do not exist: asking the library for the values fails
+        GltfWriter Sparse(int count)
+        {
+            var w = new GltfWriter();
+            var attributes = Attributes(w, TrianglePositions, Repeat(Vector3.UnitZ, 3));
+            w.SetMesh(w.AddNode("mesh"), w.AddMesh(new GltfWriter.Primitive(attributes)));
+            var normal = AccessorJson(w, attributes["NORMAL"]);
+            normal["count"] = count;
+            normal["sparse"] = new JsonObject
+            {
+                ["count"] = 1,
+                ["indices"] = new JsonObject { ["bufferView"] = 99, ["componentType"] = GltfWriter.UnsignedInt },
+                ["values"] = new JsonObject { ["bufferView"] = 99 },
+            };
+            return w;
+        }
+        using var failures = new LoaderFailures();
+        Assert.Contains("library", Refused(Sparse(3).WriteGltf(_temp, "values")));
+
+        // with the wrong count it never comes to that
+        var sentence = Refused(Sparse(2).WriteGltf(_temp, "count"));
+        Assert.Contains("2 values of NORMAL for 3 vertices", sentence);
+        failures.AssertNone();
     }
 
     // ---------------------------------------------------------------- limits and broken files

@@ -28,6 +28,10 @@ internal static class GltfLimits
     /// from the count alone).</summary>
     public const int MaxUnbackedAccessorElements = 1 << 24;
 
+    /// <summary>Characters of a name or message from the file or the library quoted in a problem sentence; the rest is
+    /// cut (a URI can be megabytes long).</summary>
+    public const int MaxQuotedCharacters = 120;
+
     /// <summary>Frames of one animation: an hour at <see cref="FramesPerSecond"/>.</summary>
     public const int MaxAnimationFrames = 216_000;
 
