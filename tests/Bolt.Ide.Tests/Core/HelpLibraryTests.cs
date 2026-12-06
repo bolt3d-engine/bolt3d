@@ -1,0 +1,239 @@
+using Bolt.Ide.Core;
+
+namespace Bolt.Ide.Tests.Core;
+
+public class HelpLibraryTests : IDisposable
+{
+    readonly string root = Path.Combine(Path.GetTempPath(), "bolt-ide-help-" + Guid.NewGuid().ToString("N"));
+    readonly string help;
+    readonly string examples;
+    readonly HelpLibrary library;
+
+    public HelpLibraryTests()
+    {
+        help = Path.Combine(root, "help");
+        examples = Path.Combine(root, "examples");
+        Put("index.md", "# Bolt help\n\nWelcome. See [loops](language/loops.md).");
+        Put("language/loops.md", "# Loops\n\nRepeat things.");
+        Put("commands/lightshadows.md", "# LightShadows\n\nSwitches shadows on for a light. Second sentence.\n\n```bb\nLightShadows l, True\n```");
+        Put("tutorials/01-first-window.md", "No heading here.");
+        Directory.CreateDirectory(examples);
+        File.WriteAllText(Path.Combine(examples, "a.bb"), "Print 1");
+        library = new HelpLibrary(help, examples, CommandCatalog.Default);
+    }
+
+    public void Dispose() => Directory.Delete(root, true);
+
+    void Put(string relative, string text)
+    {
+        var path = Path.Combine(help, relative.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+    }
+
+    static CommandInfo Cmd(string name)
+    {
+        Assert.True(CommandCatalog.Default.TryGet(name, out var c), name);
+        return c;
+    }
+
+    [Fact]
+    public void WrittenPage_IdsAndTitles()
+    {
+        Assert.Equal(["commands/lightshadows", "index", "language/loops", "tutorials/01-first-window"], library.AllPageIds);
+        Assert.Equal("Bolt help", library.Get("index").Title);
+        Assert.Equal("01-first-window", library.Get("tutorials/01-first-window").Title);
+        Assert.Equal("index", library.Get("INDEX").Id.ToLowerInvariant());
+    }
+
+    [Fact]
+    public void WrittenCommandPage_GetsSignatureFromCatalog()
+    {
+        var page = library.Get("command:LightShadows");
+        Assert.Equal("LightShadows", page.Title);
+        Assert.Equal(SignatureText.Of(Cmd("LightShadows")), page.Signature);
+        Assert.Contains("CODE(bb)", MarkdownTests.Dump(page.Blocks));
+        Assert.Equal(page.Blocks.Count, library.Get("command:lightshadows").Blocks.Count);
+        Assert.Equal("command:LightShadows", library.Get("command:lightshadows").Id);
+    }
+
+    [Fact]
+    public void GeneratedPage_ForCommandWithoutFile()
+    {
+        var cls = Cmd("Cls");
+        var page = library.Get("command:cls");
+        Assert.Equal("Cls", page.Title);
+        Assert.Equal(SignatureText.Of(cls), page.Signature);
+        var text = MarkdownTests.Dump(page.Blocks);
+        Assert.Contains("Blitz3D command", text);
+        Assert.Contains("Category: " + cls.Category, text);
+        Assert.DoesNotContain("Not implemented yet.", text);
+        var links = page.Blocks.OfType<ListBlock>().SelectMany(l => l.Items).SelectMany(i => i).OfType<Paragraph>()
+            .SelectMany(p => p.Inlines).OfType<LinkRun>().ToList();
+        Assert.NotEmpty(links);
+        foreach (var link in links)
+        {
+            Assert.StartsWith("command:", link.Target);
+            Assert.Equal(cls.Category, Cmd(link.Text).Category);
+            Assert.Equal("command:" + link.Text, link.Target);
+            Assert.NotEqual("Cls", link.Text);
+        }
+    }
+
+    [Fact]
+    public void GeneratedPage_BoltOwnCommand()
+    {
+        Assert.Contains("Bolt's own command", MarkdownTests.Dump(library.Get("command:RenderCamera").Blocks));
+    }
+
+    [Fact]
+    public void GeneratedPage_NotImplemented()
+    {
+        var text = MarkdownTests.Dump(library.Get("command:LoadBSP").Blocks);
+        Assert.Contains("Not implemented yet.", text);
+        Assert.Contains("Blitz3D command", text);
+    }
+
+    [Fact]
+    public void Resolve_Kinds()
+    {
+        Assert.Equal(new HelpTarget(HelpTargetKind.Page, "command:LightShadows"), library.Resolve("index", "command:lightshadows"));
+        Assert.Equal(new HelpTarget(HelpTargetKind.Missing, "command:Nope"), library.Resolve("index", "command:Nope"));
+        Assert.Equal(new HelpTarget(HelpTargetKind.Example, Path.GetFullPath(Path.Combine(examples, "a.bb"))), library.Resolve("index", "example:a.bb"));
+        Assert.Equal(new HelpTarget(HelpTargetKind.Example, Path.GetFullPath(Path.Combine(examples, "a.bb"))), library.Resolve("index", "a.bb"));
+        Assert.Equal(HelpTargetKind.Missing, library.Resolve("index", "b.bb").Kind);
+        Assert.Equal(HelpTargetKind.Missing, library.Resolve("index", "example:b.bb").Kind);
+        Assert.Equal(HelpTargetKind.Missing, library.Resolve("index", "example:../help/index.md").Kind);
+        Assert.Equal(new HelpTarget(HelpTargetKind.Page, "language/loops"), library.Resolve("commands/LightShadows", "../language/loops.md"));
+        Assert.Equal(new HelpTarget(HelpTargetKind.Page, "language/loops"), library.Resolve("index", "language/loops.md"));
+        Assert.Equal(HelpTargetKind.Missing, library.Resolve("index", "language/none.md").Kind);
+        Assert.Equal(HelpTargetKind.Missing, library.Resolve("index", "../../outside.md").Kind);
+        Assert.Equal(new HelpTarget(HelpTargetKind.External, "https://x"), library.Resolve("index", "https://x"));
+        Assert.Equal(HelpTargetKind.External, library.Resolve("index", "mailto:a@b").Kind);
+        Assert.Equal(HelpTargetKind.External, library.Resolve("index", "http://x").Kind);
+        Assert.Equal(HelpTargetKind.External, library.Resolve("index", "file:///x").Kind);
+        Assert.Equal(new HelpTarget(HelpTargetKind.Missing, "nonsense"), library.Resolve("index", "nonsense"));
+    }
+
+    [Fact]
+    public void PageIdForWord()
+    {
+        Assert.Equal("command:Flip", library.PageIdForWord("flip"));
+        Assert.Equal("language/loops", library.PageIdForWord("Wend"));
+        Assert.Equal("language/types", library.PageIdForWord("each"));
+        Assert.Null(library.PageIdForWord("foo"));
+        Assert.Equal("command:Cls", library.PageIdForCommand("cls"));
+    }
+
+    [Fact]
+    public void Search_PrefixThenSubstring()
+    {
+        var hits = library.Search("light");
+        Assert.NotEmpty(hits);
+        var titles = hits.Select(h => h.Title).ToList();
+        Assert.True(titles.IndexOf("LightShadows") >= 0 && titles.IndexOf("AmbientLight") >= 0);
+        Assert.True(titles.IndexOf("LightShadows") < titles.IndexOf("AmbientLight"));
+        Assert.Equal("command:LightShadows", hits.First(h => h.Title == "LightShadows").PageId);
+        Assert.Empty(library.Search(""));
+        Assert.Empty(library.Search("   "));
+        Assert.True(library.Search("e").Count <= 50);
+        Assert.Equal(50, library.Search("e").Count);
+    }
+
+    [Fact]
+    public void Search_FindsKeywordsAndPageTitles()
+    {
+        Assert.Contains(library.Search("wend"), h => h.PageId == "language/loops");
+        Assert.Contains(library.Search("Bolt help"), h => h.PageId == "index");
+        Assert.Single(library.Search("lightshadows"), h => h.Title == "LightShadows");
+    }
+
+    [Fact]
+    public void FirstSentence()
+    {
+        Assert.Equal("Switches shadows on for a light.", library.FirstSentence("LightShadows"));
+        Assert.Null(library.FirstSentence("Cls"));
+        Assert.Null(library.FirstSentence("Nonsense"));
+    }
+
+    [Fact]
+    public void ForSymbol_NamesFileAndLine()
+    {
+        var symbol = new Symbol(SymbolKind.Function, "Update", "#", "Update#(a,b$)", @"C:\a\game.bb", 12, null);
+        var page = library.ForSymbol(symbol);
+        Assert.Equal("Update", page.Title);
+        Assert.Equal("Update#(a,b$)", page.Signature);
+        var links = page.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<LinkRun>().ToList();
+        Assert.Equal("source:" + symbol.File + "|12", Assert.Single(links).Target);
+        Assert.Contains("12", MarkdownTests.Dump(page.Blocks));
+    }
+
+    [Fact]
+    public void HelpLibrary_MissingFolder_GivesGeneratedPagesOnly()
+    {
+        foreach (var lib in new[] { new HelpLibrary(null, null, CommandCatalog.Default), new HelpLibrary(Path.Combine(root, "nope"), Path.Combine(root, "nope2"), CommandCatalog.Default) })
+        {
+            Assert.Equal("Not found", lib.Get("index").Title);
+            Assert.Equal("Cls", lib.Get("command:Cls").Title);
+            Assert.Empty(lib.AllPageIds);
+            Assert.Equal(HelpTargetKind.Missing, lib.Resolve("index", "example:a.bb").Kind);
+        }
+    }
+
+    [Fact]
+    public void UnknownPage_NeverThrows()
+    {
+        foreach (var id in new[] { "", "nonsense", "command:", "command:Nope", "../x", "a/../../b", "command:\0" })
+        {
+            var page = library.Get(id);
+            Assert.Equal("Not found", page.Title);
+            Assert.Contains(id, MarkdownTests.Dump(page.Blocks));
+        }
+    }
+
+    [Fact]
+    public void RepositoryHelp_EveryLinkResolves()
+    {
+        var repo = ScannerTests.RepoRoot();
+        var lib = new HelpLibrary(Path.Combine(repo, "docs", "help"), Path.Combine(repo, "samples", "blitz"), CommandCatalog.Default);
+        Assert.Contains("index", lib.AllPageIds);
+        Assert.Contains("examples", lib.AllPageIds);
+        foreach (var id in lib.AllPageIds)
+        {
+            var page = lib.Get(id);
+            Assert.NotEqual("Not found", page.Title);
+            foreach (var link in LinksOf(page.Blocks))
+            {
+                var target = lib.Resolve(id, link.Target);
+                Assert.True(target.Kind is HelpTargetKind.Page or HelpTargetKind.Example, $"{id}: {link.Target} -> {target.Kind}");
+            }
+        }
+    }
+
+    [Fact]
+    public void RepositoryHelp_CommandPagesNameCommands()
+    {
+        var folder = Path.Combine(ScannerTests.RepoRoot(), "docs", "help", "commands");
+        if (!Directory.Exists(folder))
+            return;
+        foreach (var file in Directory.GetFiles(folder, "*.md"))
+            Assert.True(CommandCatalog.Default.TryGet(Path.GetFileNameWithoutExtension(file), out _), file);
+    }
+
+    static IEnumerable<LinkRun> LinksOf(IEnumerable<Block> blocks)
+    {
+        foreach (var block in blocks)
+        {
+            IEnumerable<Inline> inlines = block switch
+            {
+                Heading h => h.Inlines,
+                Paragraph p => p.Inlines,
+                ListBlock l => LinksOf(l.Items.SelectMany(i => i)).Cast<Inline>(),
+                Table t => t.Header.Concat(t.Rows.SelectMany(r => r)).SelectMany(c => c),
+                _ => [],
+            };
+            foreach (var link in inlines.OfType<LinkRun>())
+                yield return link;
+        }
+    }
+}

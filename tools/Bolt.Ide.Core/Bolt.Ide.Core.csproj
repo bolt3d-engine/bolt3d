@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Bolt.Ide.Core</RootNamespace>
+    <AssemblyName>Bolt.Ide.Core</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Bolt.Ide.Tests" />
+    <InternalsVisibleTo Include="Bolt.Ide" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Bolt.Blitz\Bolt.Blitz.csproj" />
+  </ItemGroup>
+
+</Project>

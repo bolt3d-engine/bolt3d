@@ -1,0 +1,87 @@
+using Bolt.Blitz;
+using Bolt.Ide.Core;
+
+namespace Bolt.Ide.Tests.Core;
+
+public class CommandCatalogTests
+{
+    static CommandInfo Get(string name)
+    {
+        Assert.True(CommandCatalog.Default.TryGet(name, out var command), name);
+        return command;
+    }
+
+    [Fact]
+    public void Catalog_HasEveryCompilerCommand()
+    {
+        var implementations = new CommandRegistry(CommandRegistry.BuiltInClasses);
+        var expected = CommandTable.Blitz3D.Merge(implementations.All.Select(c => c.Signature)).Names
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var actual = CommandCatalog.Default.All.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(expected.Count, CommandCatalog.Default.All.Count);
+        Assert.True(expected.SetEquals(actual));
+    }
+
+    [Fact]
+    public void Catalog_IsOrderedByName()
+    {
+        var names = CommandCatalog.Default.All.Select(c => c.Name).ToList();
+        Assert.Equal(names.OrderBy(n => n, StringComparer.OrdinalIgnoreCase), names);
+    }
+
+    [Fact]
+    public void Catalog_Has53BoltCommands()
+    {
+        Assert.Equal(53, CommandCatalog.Default.All.Count(c => c.Origin == CommandOrigin.Bolt));
+        Assert.Equal(CommandOrigin.Bolt, Get("LightShadows").Origin);
+    }
+
+    [Fact]
+    public void Catalog_MarksUnimplemented()
+    {
+        var command = Get("LoadBSP");
+        Assert.False(command.Implemented);
+        Assert.Equal("Not implemented", command.Category);
+        Assert.True(command.ReturnsValue);
+        Assert.Equal(CommandOrigin.Blitz3D, command.Origin);
+    }
+
+    [Fact]
+    public void Catalog_ReturnsValue()
+    {
+        Assert.True(Get("KeyHit").ReturnsValue);
+        Assert.True(Get("LoadImage").ReturnsValue);
+        Assert.False(Get("Graphics").ReturnsValue);
+        Assert.False(Get("Color").ReturnsValue);
+        Assert.False(Get("Flip").ReturnsValue);
+        Assert.False(Get("LightShadows").ReturnsValue);
+    }
+
+    [Fact]
+    public void Catalog_EveryBuiltInClassHasACategory()
+    {
+        Assert.All(CommandCatalog.Default.All, c => Assert.False(string.IsNullOrWhiteSpace(c.Category), c.Name));
+        Assert.Equal("String", Get("Upper").Category);
+        Assert.Equal("3D world", Get("UpdateWorld").Category);
+        foreach (var type in CommandRegistry.BuiltInClasses)
+            Assert.False(string.IsNullOrWhiteSpace(Categories.Of(type.Name)), type.Name);
+        Assert.Contains("Not implemented", CommandCatalog.Default.Categories);
+    }
+
+    [Fact]
+    public void Catalog_LookupIgnoresCase()
+    {
+        Assert.Equal("Graphics", Get("gRaPhIcS").Name);
+        Assert.False(CommandCatalog.Default.TryGet("NoSuchCommand", out _));
+    }
+
+    [Fact]
+    public void Catalog_Keywords()
+    {
+        var keywords = CommandCatalog.Default.Keywords;
+        Assert.Contains("wend", keywords);
+        Assert.Contains("function", keywords);
+        Assert.True(Lexical.Keywords.SetEquals(keywords));
+        Assert.Equal(keywords.OrderBy(k => k, StringComparer.Ordinal), keywords);
+    }
+}

@@ -35,6 +35,7 @@ dotnet test tests/Bolt.SmokeTests
 dotnet test tests/Bolt.Audio.Tests
 dotnet test tests/Bolt.Blitz.Tests
 dotnet test tests/Bolt.Blitz.SmokeTests
+dotnet test tests/Bolt.Ide.Tests
 ```
 
 `Bolt.Tests` are unit tests and need no GPU. `Bolt.SmokeTests` open small windows on screen, draw with OpenGL 3.3
@@ -112,6 +113,19 @@ go down and up, Shift is faster) and back to the tour; Esc ends. Add `--mute` fo
 and CC-BY, credited in
 [`samples/blitz/island/CREDITS.md`](samples/blitz/island/CREDITS.md).
 
+### The IDE
+
+`tools/Bolt.Ide` is a window for writing and running Blitz programs: an editor with completion and parameter hints,
+errors underlined as you type, help for the word at the caret (F1) in a pane of the same window, built-in tutorials,
+examples and demos that open with a click, and Run (F5) with the program's output beside the code. It never opens a
+web browser.
+
+```
+dotnet run --project tools/Bolt.Ide
+```
+
+The window, the keys and how help pages, examples and tutorials are added are in [`docs/ide.md`](docs/ide.md).
+
 ### Running the Blitz3D tutorials
 
 The tutorials, like every other program bundled with Blitz3D, come from the open-source Blitz3D repository at a pinned
@@ -156,6 +170,7 @@ against outputs recorded from Blitz3D.
 | `BOLT_WRITE_CORPUS_REPORT=1` | Rewrite the reports in `docs/reports/` (`dotnet test tests/Bolt.Blitz.Tests`) |
 | `BOLT_WRITE_COMMAND_TABLE=1` | Regenerate `src/Bolt.Blitz/Commands/blitz3d-commands.txt` from the corpus |
 | `BOLT_PERF_TESTS=1` | Run the speed measurements and wall-clock limits, which are skipped otherwise |
+| `BOLT_NO_WINDOW_TESTS=1` | Skip the two tests of `Bolt.Ide.Tests` that start a program in a small window for a moment |
 | `BOLT_INPUT_TESTS=1` | Run the tests that move the real mouse pointer or post key messages to a test window |
 | `BOLT_AUDIO_TESTS=1` | Let the tests use the real sound device: runs the few audible tests of `Bolt.Audio.Tests`, which are skipped otherwise |
 | `BOLT_TRACE=1` | The `bolt` tool prints the full stack trace of an internal error |

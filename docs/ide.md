@@ -1,0 +1,282 @@
+# The Bolt IDE
+
+The IDE is a window for writing, running and learning Blitz BASIC programs on Bolt. It has an editor with completion,
+help beside the editor (no browser), examples and tutorials that open with a click, and a Run button. It is built with
+Avalonia and lives in `tools/Bolt.Ide`.
+
+## Starting it
+
+You need the .NET 10 SDK. From the repository root:
+
+```
+dotnet run --project tools/Bolt.Ide
+```
+
+Files named after `--` are opened at start:
+
+```
+dotnet run --project tools/Bolt.Ide -- samples/blitz/bounce.bb
+```
+
+The IDE never opens a web browser or any other program: not for help, not for a link, not for a licence. A link that
+points outside the help library is shown as plain text with its address.
+
+## The window
+
+- **Menus and toolbar.** File, Edit, View, Run and Help. The toolbar has New, Open, Save, Run, Stop, a Release switch
+  and a Sound switch.
+- **Examples** (left). A tree of Tutorials, Examples and Demos. Click an entry to read its description. Double-click it,
+  or press Enter, to open the program in a tab.
+- **Editor** (middle). One tab per file, with a mark on a tab that has unsaved changes.
+- **Help** (right). The help library, with a search box, Back and Forward buttons and a "follow the cursor" switch.
+- **Output** (bottom). What the program prints, and how it ended.
+- **Status line.** The caret position, the current message or the signature of the command being typed, then the
+  mode (Debug or Release) and whether sound is on.
+
+The three panes can be dragged wider or narrower, and hidden and shown again from the View menu. The theme follows the
+system's light or dark setting.
+
+## Keys
+
+| Key | What it does |
+|---|---|
+| F5 | Run the active tab |
+| Shift+F5 | Stop the running program |
+| F1 | Help on the word at the caret; the index when there is no word |
+| Ctrl+Space | Offer completions here |
+| Tab or Enter | Accept the selected completion (when the list is open) |
+| Esc | Close the completion list; in the help pane, go back to the editor |
+| Alt+Left, Alt+Right | Back and forward through the help pages (help pane) |
+| Ctrl+N, Ctrl+O | New, open |
+| Ctrl+S, Ctrl+Shift+S | Save, save as |
+| Ctrl+W | Close the tab |
+| Ctrl+Tab, Ctrl+Shift+Tab | Next tab, previous tab |
+| Ctrl+F, Ctrl+H | Find, replace |
+| Ctrl+G | Go to line |
+| Ctrl+plus, Ctrl+minus, Ctrl+wheel | Larger and smaller text |
+| Ctrl+Z, Ctrl+Y, Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | The usual editing keys |
+
+## Editing
+
+- Files are read and written as Latin-1, the bytes 0 to 255 that the compiler reads, so what is saved is what compiles.
+  A file that is not Latin-1 text opens read-only with a note. Typing or pasting a character that Latin-1 cannot hold
+  is refused.
+- Tabs stay tabs. Enter keeps the indentation of the line above.
+- Closing a modified tab, or the window, asks first. A save that fails leaves the tab modified. A file is saved by
+  writing a temporary file beside it and putting that in its place, so a save that fails half-way leaves the file as
+  it was.
+- Opening a file that is already open selects its tab. Save As (or Save a copy) onto a file that another tab has open
+  is refused, with a message: that tab's text would be lost.
+- A file named on the command line that does not exist is named in the status line. A recent file that no longer
+  exists is taken off the list when it fails to open.
+- A file that changes on disk while it is open is not noticed.
+- Examples and demos open read-only, with a bar above the text: "This is a built-in example." and a button, "Save a copy
+  to edit". They run as they are. This holds however they are opened: from the examples pane, File > Open, a recent
+  file, the command line or an error link. Nothing is saved inside the examples folder.
+- Ctrl shortcuts do not fire with Alt held, so AltGr (Ctrl+Alt on Windows) still types its characters.
+
+## Completion
+
+Completion opens after you type the first letter of a word, and on Ctrl+Space anywhere. It never opens inside a string
+or a comment.
+
+What it offers depends on where the caret is:
+
+- Normally: keywords, commands, and the program's own names that are in scope (globals, functions, types, constants,
+  and the parameters and locals of the function you are in).
+- After `\`: the fields of the program's types.
+- After `New`, `Each`, `First` or `Last`, and after `.` following a name: type names.
+- After `Goto`, `Gosub` or `Restore`: labels.
+
+Names that begin with what you typed come first, then names that contain it. A name the program declares hides the
+command of the same name. Commands that Blitz3D has and Bolt does not yet implement come last, marked.
+
+Accepting inserts the name in its declared case and nothing else: no brackets, no parameter placeholders. Typing a
+space or any other punctuation with the list open never inserts the selection.
+
+The commands come from the same table the compiler binds against, so what completion shows is what the compiler
+accepts.
+
+### Parameter hints
+
+While the caret is inside the arguments of a command, or of a function of the program, a small window shows the
+signature with the current parameter in bold. Both call shapes count: `Color 255,0,0` and `x = Rnd(1,6)`. Commas inside
+brackets and strings do not move to the next parameter. Esc hides the hint until the next call. The status line shows
+the same signature.
+
+## Errors as you type
+
+About half a second after you stop typing, the program is compiled in the background, without running it. If the
+compiler stops with an error, the word it points at is underlined in red (the rest of the line when no word is
+meant), with the text of the error as a tip and in the status line, and the line gets a mark in the margin. A command
+that Blitz3D has and Bolt does not implement yet is underlined in a second colour. An error in an included file shows
+in that file's tab when it is open, and always in the status line.
+
+Only the first error is shown, because the compiler stops at the first.
+
+**Which file is checked.** A file that another program includes is checked as part of that program, so
+`island/world.bb` opened alone gets no false error. The main file is the tab's own file, unless another open tab includes
+it, or else a `.bb` file in the same folder that includes it (the first by name). F5 still runs the active tab's own
+file, as `bolt run` would.
+
+## Running and stopping
+
+F5 saves the active tab if it is modified, and every other modified tab of the same program (the compiler reads the
+program's files from disk), then runs it. A save that is cancelled or fails runs nothing. A tab that was never saved is written to a scratch folder
+(`Bolt/ide-scratch` in the system's temporary folder) and run from there, and stays untitled. An example runs from
+where it is.
+
+The program runs in a child process: the IDE's own executable in a run mode (`Bolt.Ide run <file> [options]`), which
+does what `bolt run` does. So a program never runs inside the IDE, and the IDE stays usable while it runs. The
+working directory is the program's folder. Standard input is closed, so a `Stop` statement continues instead of
+waiting at the console debugger's prompt.
+
+The toolbar's Release switch passes `--release`, and turning Sound off passes `--mute`. `--no-wait` is not passed: as
+in Blitz3D, a program that reaches its end keeps its window until a key is pressed, so its last picture can be
+read. The IDE shows it as running until then.
+
+One program runs at a time. While one runs, Run is disabled and Stop is enabled. Stop (Shift+F5) ends the child process
+and what it started, through the process handle the IDE holds. Closing the window stops a running program.
+
+The Output pane is cleared at each run. It shows what the program prints (errors in red) and ends with one line saying
+how the program ended: ended, compile error, runtime error or stopped. A line of the form `file(line,column): text` or
+`file(line): text`, and the `at function (file(line))` lines of a runtime error, are links: the file opens, or its tab is
+selected, with the caret on that line. The first error of a run is jumped to by itself.
+
+## Help
+
+### What F1 shows
+
+F1 shows the page for the word at the caret, and leaves the focus in the editor so typing goes on:
+
+1. a command (Blitz3D's or Bolt's): its page;
+2. a keyword: its language page (`If` and `Select` go to the conditions page, `For` and `While` to loops, and so on);
+3. one of the program's own functions, types or other names: a small generated page with its declaration and a link to
+   the file and line;
+4. nothing known: a page saying there is no help for the word, with the search results for it.
+
+With no word at the caret, F1 shows the index.
+
+**Follow the cursor** is a switch in the help pane's header, on by default and kept in the settings. While the caret is
+in the arguments of a command, the pane shows that command's page, without taking the focus, and changes only when the
+command changes. A page it showed takes the place of the one it showed before, but a page you opened (a tutorial, say)
+stays in the history, so Back returns to it. It does nothing while the search box has text.
+
+The **search box** filters command names, keywords and page titles as you type: titles that begin with the text first,
+then titles that contain it. Enter opens the first hit; an empty box shows the index.
+
+### Where a command's page comes from
+
+A command that has a file in `docs/help/commands/` shows that text. Every other command gets a generated page: its
+signature, its category, whether it is Blitz3D's or Bolt's own, "Not implemented yet" where that is true, and the other
+commands of its category. All 53 of Bolt's own commands have written pages. Blitz3D's own commands have generated
+pages only.
+
+The signature above a command page is never written in the file: the viewer builds it from the compiler's command
+table, in the manual's form, with `[ ]` round optional parameters and `#` and `$` for floats and strings.
+
+### The Markdown the viewer draws
+
+Headings, paragraphs, bold, italic, inline code, fenced code blocks, bulleted and numbered lists, tables and links.
+Anything else is shown as plain text. Code blocks use the editor's colours.
+
+A fenced block marked `bb run` gets two buttons, Open in a new tab and Run. Run writes the code to
+`help/help-example.bb` in the scratch folder and runs it from there. The files of the examples' `media` and `sprites`
+folders are copied beside `help` first (when missing or older), so `../media/…` and `../sprites/…` load as they do from
+`examples/tutorials`. An error link into that copy opens it read-only: the next Run overwrites it.
+
+### Links
+
+| Link | Goes to |
+|---|---|
+| `../commands/LightShadows.md` | A page, by its path relative to this page |
+| `command:Name` | The page of a command, written or generated |
+| `example:path/file.bb` | Opens that program from the examples folder in a tab |
+| `file.bb` (a relative path ending in `.bb`) | The same, for the lists in `examples.md` |
+| `http:`, `https:`, `mailto:`, `file:` | Never opened. Drawn as plain text with the address |
+
+In backticks, a word that is a command's name becomes a link to it by itself. Do not use `page.md#anchor` links: they
+do not resolve.
+
+## Adding to the help
+
+All the help is in `docs/help/`. The build copies it beside the application as `help/`, and copies `samples/blitz` as
+`examples/`. Test projects check the pages, so a mistake in them fails `dotnet test tests/Bolt.Ide.Tests`.
+
+Write in plain, short sentences and British spelling. Write your own text: nothing is copied from the Blitz3D product's
+help, manual or samples.
+
+### A help page
+
+Add `docs/help/<folder>/<name>.md`. Its page id is the path without `.md` (for example `language/loops`). The page's
+title is its first level-1 heading. Link to it from `index.md` or another page with a relative path. Every link in
+every page must resolve, and a test checks that.
+
+### A language page
+
+A language page is a help page in `docs/help/language/`. To make F1 on a keyword open it, add the keyword to the
+table `BuildKeywordPages` in `tools/Bolt.Ide.Core/Help/HelpLibrary.cs` (a page id and the lower-case words that go to
+it), and link the page from `index.md`.
+
+### A command page
+
+Add `docs/help/commands/<Name>.md`, the command's name exactly as the catalog has it (the file name's case is
+ignored). A test fails for a file whose name is not a command. Write prose only. Do not write the heading or the
+signature. The pages for Bolt's commands use these sections, each only when it has something to say:
+
+```
+What the command does, in a sentence or two. The first sentence is shown beside the completion list.
+
+## Parameters
+
+- `light`: the light.
+
+## Returns
+
+## Things to know
+
+- ...
+
+## See also
+
+- `LightShadowSize`
+
+(An example, as a fenced block marked bb or bb run.)
+```
+
+### An example or a demo
+
+Put the program in `samples/blitz/`, then add a line to the right group of `docs/help/examples.md`:
+
+```
+- [Title](path/from/samples/blitz.bb): One line about what it shows.
+```
+
+The groups are the level-2 headings `Tutorials`, `Examples` and `Demos`. The path is relative to `samples/blitz`. Every
+listed program must exist and compile, and a test checks both.
+
+### A tutorial
+
+1. Write the finished program as `samples/blitz/tutorials/<nn>-<name>.bb`. Use only media already in
+   `samples/blitz/media`, or draw what you need in the program, so `../media` paths work both in the repository and
+   beside the application.
+2. Write the page `docs/help/tutorials/<nn>-<name>.md`: a level-1 heading, a short introduction, then steps with a
+   small block of code each (the six existing pages show the shape).
+3. List it under `## Tutorials` in `examples.md`, ending the line with `(help: tutorials/<nn>-<name>)`. The entry then
+   shows the page when it is selected.
+4. Link the page from `index.md`.
+
+## Settings
+
+Settings are kept in `ide.json` in the `Bolt` folder of the system's application data folder (on Windows,
+`%APPDATA%\Bolt\ide.json`). They are the window size, the pane sizes, which panes are hidden, the text size, the
+Release and Sound switches, whether the help follows the cursor, and the ten most recent files. A missing or broken file
+means the defaults. It is never an error.
+
+## Building and testing
+
+`tools/Bolt.Ide.Core` holds everything that needs no window (the command catalog, the source scanner, completion, the
+compile check, the help library, the run launcher, the settings). `tools/Bolt.Ide` holds the windows and panes.
+`tests/Bolt.Ide.Tests` tests both; see [`testing.md`](testing.md).
+
+Avalonia's build-time telemetry is switched off in the repository; see [`third-party.md`](third-party.md).

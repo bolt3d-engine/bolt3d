@@ -11,6 +11,8 @@
     <InternalsVisibleTo Include="BlitzBench" />
     <InternalsVisibleTo Include="Bolt.Blitz.SmokeTests" />
     <InternalsVisibleTo Include="Bolt.Cli" />
+    <InternalsVisibleTo Include="Bolt.Ide.Core" />
+    <InternalsVisibleTo Include="Bolt.Ide.Tests" />
   </ItemGroup>
 
   <ItemGroup>

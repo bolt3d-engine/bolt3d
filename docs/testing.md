@@ -9,6 +9,7 @@
 | `tests/Bolt.Audio.Tests` | The sound library: file readers and decoders, channels, streaming, 3D sound, hostile files, on a silent stand-in for the sound card | nothing (a sound device only for the opt-in device tests) |
 | `tests/Bolt.Blitz.Tests` | The Blitz BASIC compiler, runtime and the `bolt` tool, without a window; the conformance programs | nothing (the corpus, fetched once, for the corpus tests) |
 | `tests/Bolt.Blitz.SmokeTests` | Blitz programs in real windows: drawing, text, images, pixels, input, 3D, the tutorials, the demos, the examples and 3D samples bundled with Blitz3D, the `bolt` executable | a desktop session and a graphics driver |
+| `tests/Bolt.Ide.Tests` | The IDE (`tools/Bolt.Ide.Core`, `tools/Bolt.Ide`): the core without a UI (catalog, scanner, completion, compile check, help library and pages, run launcher, settings); the window headless, with no window on screen (Avalonia.Headless); and two real runs | nothing (see below) |
 
 ```
 dotnet test tests/Bolt.Blitz.Tests
@@ -58,6 +59,23 @@ The runner works on Windows and Linux too. What still fails where is in `docs/re
   distant, minified texture. The tolerance is not widened for them: each of those pictures has a baseline of its own
   for Linux or macOS (see "Picture baselines" below).
 
+## The IDE tests
+
+`dotnet test tests/Bolt.Ide.Tests` has three kinds of test:
+
+- **Core tests** need nothing. They include checks of the help text: every command page names a command in the
+  catalog, every link resolves, every listed example and tutorial program exists and compiles.
+- **Window tests** build the main window with Avalonia's headless platform: nothing is drawn on screen and no input
+  device is used. They type into the editor, press keys, click links and read the controls back. They cannot show how
+  the window looks.
+- **Two run tests** (`RunIntegrationTests`) start a real child process, the IDE's own executable in run mode. One runs a
+  program that prints a line and ends, the other stops a program that loops. Each opens a small program window for a
+  moment, and both run muted. `BOLT_NO_WINDOW_TESTS=1` skips them; with it set, `Bolt.Ide.Tests` opens no window at
+  all.
+
+Set `AVALONIA_TELEMETRY_OPTOUT=1` too if you like: the repository already switches Avalonia's build telemetry off, and
+`BuildTelemetryTests` fails if that changes (see `third-party.md`).
+
 ## Sound in tests
 
 No test makes a sound. `Bolt.Audio.Tests` run on the null backend, a silent stand-in for the sound card that keeps
@@ -83,6 +101,7 @@ after a change to the OpenAL code, and listen.
 | `BOLT_RELEASE=1` | Compile every conformance program in release mode (shows debug mode changes no output) |
 | `BOLT_CORPUS_DIR` | The unpacked Blitz3D repository, instead of the copy fetched into `%LOCALAPPDATA%/Bolt/corpus` |
 | `BOLT_PERF_TESTS=1` | Run the speed measurements and wall-clock limits, which are skipped otherwise (other load on the machine can fail them) |
+| `BOLT_NO_WINDOW_TESTS=1` | Skip the two tests of `Bolt.Ide.Tests` that run a program in a window (the other IDE tests open none) |
 | `BOLT_INPUT_TESTS=1` | Run the tests that move the real mouse pointer or post key messages to a test window |
 | `BOLT_AUDIO_TESTS=1` | Use the real sound device: lifts the silence guard of the Blitz test projects and runs the audible device tests of `Bolt.Audio.Tests` |
 | `BOLT_WRITE_SYNTH3DS=<path>` | Write the synthetic `.3ds` test file that `Loader3dsTests` builds to that path (to send it to real Blitz3D again) |

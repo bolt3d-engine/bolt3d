@@ -46,3 +46,70 @@ on these grounds:
 Anyone distributing a program built on Bolt with sound ships `soft_oal.dll` (or the platform's equivalent) as that
 separate, replaceable file, with the LGPL text and where its source is to be had (OpenAL Soft 1.23.1,
 `github.com/kcat/openal-soft`). This is a note on the reasoning, not legal advice.
+
+## The IDE (`tools/Bolt.Ide`)
+
+The packages of the `net10.0` target in `tools/Bolt.Ide/obj/project.assets.json` that the engine's table above does not
+already list, direct and transitive, with the licence each nuspec declares (read from the local NuGet cache). The
+packages the engine's table lists, and the engine's own projects, are not repeated. Test-only packages
+(`Avalonia.Headless.XUnit` and the test SDK) are not shipped and are not listed.
+
+The five directly referenced packages are Avalonia, Avalonia.Desktop, Avalonia.Themes.Fluent, Avalonia.Fonts.Inter
+(all 11.3.23) and Avalonia.AvaloniaEdit 11.4.1. The rest come with them.
+
+| Package | Version | Licence | What for |
+|---|---|---|---|
+| Avalonia | 11.3.23 | MIT | the UI toolkit (direct) |
+| Avalonia.Desktop | 11.3.23 | MIT | the Windows, macOS and Linux back ends (direct) |
+| Avalonia.Themes.Fluent | 11.3.23 | MIT | the control theme (direct) |
+| Avalonia.Fonts.Inter | 11.3.23 | MIT (the package); the Inter typeface it carries: SIL Open Font License 1.1 (see below) | the UI font (direct) |
+| Avalonia.AvaloniaEdit | 11.4.1 | MIT | the text editor control (direct) |
+| Avalonia.Skia | 11.3.23 | MIT | drawing through Skia |
+| Avalonia.Win32 | 11.3.23 | MIT | the Windows back end |
+| Avalonia.X11 | 11.3.23 | MIT | the Linux back end |
+| Avalonia.Native | 11.3.23 | MIT | the macOS back end |
+| Avalonia.FreeDesktop | 11.3.23 | MIT | Linux desktop services |
+| Avalonia.Remote.Protocol | 11.3.23 | MIT | the protocol of Avalonia's design-time tools |
+| Avalonia.BuildServices | 11.3.2 | MIT | build-time telemetry, switched off in this repository (see below) |
+| Avalonia.Angle.Windows.Natives | 2.1.25547.20250602 | the nuspec names a licence file in the package (`LICENSE`, the ANGLE project's notice) | native ANGLE libraries (OpenGL ES over Direct3D on Windows) |
+| MicroCom.Runtime | 0.11.0 | MIT | COM interop used by the Windows back end |
+| Tmds.DBus.Protocol | 0.21.3 | MIT | D-Bus, for Linux desktop services |
+| SkiaSharp | 2.88.9 | MIT | the Skia binding |
+| SkiaSharp.NativeAssets.Win32 | 2.88.9 | MIT | native Skia for Windows |
+| SkiaSharp.NativeAssets.Linux | 2.88.9 | MIT | native Skia for Linux |
+| SkiaSharp.NativeAssets.macOS | 2.88.9 | MIT | native Skia for macOS |
+| SkiaSharp.NativeAssets.WebAssembly | 2.88.9 | MIT | native Skia for WebAssembly (not used by the IDE) |
+| HarfBuzzSharp | 8.3.1.1 | MIT | the HarfBuzz text shaping binding |
+| HarfBuzzSharp.NativeAssets.Win32 | 8.3.1.1 | MIT | native HarfBuzz for Windows |
+| HarfBuzzSharp.NativeAssets.Linux | 8.3.1.1 | MIT | native HarfBuzz for Linux |
+| HarfBuzzSharp.NativeAssets.macOS | 8.3.1.1 | MIT | native HarfBuzz for macOS |
+| HarfBuzzSharp.NativeAssets.WebAssembly | 8.3.1.1 | MIT | native HarfBuzz for WebAssembly (not used by the IDE) |
+| Microsoft.Extensions.DependencyModel | 9.0.9 | MIT | reads the application's dependency list (used by AvaloniaEdit) |
+| Microsoft.DotNet.PlatformAbstractions | 3.1.6 | the nuspec names a licence file in the package (`LICENSE.TXT`, the MIT licence) | platform names, used by the dependency reader |
+| Silk.NET.Core | 2.23.0 | MIT | the engine's own dependency, not named in its table above |
+| Silk.NET.GLFW | 2.23.0 | MIT | the engine's own dependency, named in its table above only in a note |
+| Silk.NET.Input.Common | 2.23.0 | MIT | the engine's own dependency, not named in its table above |
+| Silk.NET.Input.Glfw | 2.23.0 | MIT | the engine's own dependency, not named in its table above |
+| Silk.NET.Maths | 2.23.0 | MIT | the engine's own dependency, not named in its table above |
+| Silk.NET.Windowing.Common | 2.23.0 | MIT | the engine's own dependency, not named in its table above |
+| Silk.NET.Windowing.Glfw | 2.23.0 | MIT | the engine's own dependency, named in its table above only in a note |
+
+The `WebAssembly` native packages come with SkiaSharp and HarfBuzzSharp whatever the platform; the IDE does not use
+them. The two licence files named in the table were opened: the ANGLE one is a "redistribution and use" notice of the
+ANGLE Project Authors, and the other is the MIT licence of the .NET Foundation.
+
+`Avalonia.Fonts.Inter` declares MIT and holds no licence file or notice of its own: its nuspec, its `lib` folders
+(the assembly and its XML file) and an icon are all it has. The Inter font files are embedded in the assembly, and
+their own name records carry the font's notice: "Copyright 2020 The Inter Project Authors
+(https://github.com/rsms/inter)" and "This Font Software is licensed under the SIL Open Font License, Version 1.1."
+So the typeface is under the SIL Open Font License 1.1, not the package's MIT licence.
+
+### Build telemetry is off
+
+`Avalonia.BuildServices` sends usage statistics from the build (its target `AvaloniaStats`). That is not wanted
+here: nothing is sent to any outside service. The target runs only when the property `UsedAvaloniaProducts` is not
+empty, so both project files that use Avalonia (`tools/Bolt.Ide/Bolt.Ide.csproj` and
+`tests/Bolt.Ide.Tests/Bolt.Ide.Tests.csproj`) set it to nothing, and the build skips the target with no environment
+variable set. The test `BuildTelemetryTests` guards this: it fails if either project file stops emptying it. The
+package's own documented switch is the environment variable `AVALONIA_TELEMETRY_OPTOUT=1`; it is not needed here, but
+setting it does no harm.
