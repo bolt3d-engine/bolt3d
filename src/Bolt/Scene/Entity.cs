@@ -316,17 +316,37 @@ public abstract partial class Entity
         return copy;
     }
 
-    /// <summary>object.cpp <c>Object::copy</c>: a clone (remembered as this entity's last copy), then a copy of each child
-    /// attached to it, then the copy's animator. With <paramref name="instances"/> each entity is asked for an
-    /// instance of itself instead (<see cref="CloneInstance"/>).</summary>
+    /// <summary>object.cpp <c>Object::copy</c>: the tree's entities copied (<see cref="CopyEntities"/>), then the
+    /// copies' animators, children's before their parent's as Blitz3D makes them. The animators come only once the
+    /// whole tree is copied, so an animator finds the copies of entities that sit after its own entity in the tree (a
+    /// skinned mesh before its joints) instead of empty slots or an earlier copy's entities. With
+    /// <paramref name="instances"/> each entity is asked for an instance of itself instead (<see cref="CloneInstance"/>).</summary>
     private protected Entity CopyTree(bool instances)
+    {
+        var animated = new List<(Entity Original, Entity Copy)>();
+        var copy = CopyEntities(instances, animated);
+        try
+        {
+            foreach (var (original, animatedCopy) in animated) original.CopyAnimatorTo(animatedCopy);
+        }
+        catch
+        {
+            copy.Free();   // as in CopyEntities: the copy never joins the world
+            throw;
+        }
+        return copy;
+    }
+
+    /// <summary>A clone (remembered as this entity's last copy), then a copy of each child attached to it; each entity
+    /// with an animator is added to <paramref name="animated"/> with its copy, after its children.</summary>
+    Entity CopyEntities(bool instances, List<(Entity Original, Entity Copy)> animated)
     {
         var copy = instances ? CloneInstance() : Clone();
         try
         {
             RememberCopy(copy);
-            foreach (var child in _children) child.CopyTree(instances).AttachTo(copy);
-            CopyAnimatorTo(copy);
+            foreach (var child in _children) child.CopyEntities(instances, animated).AttachTo(copy);
+            if (Animator is not null) animated.Add((this, copy));
         }
         catch
         {

@@ -50,7 +50,8 @@ public abstract partial class Entity
     /// through it onto a tree it does not belong to.</summary>
     void ForgetCopy() => LastCopy = null;
 
-    /// <summary>object.cpp <c>copy</c>, after the children: the copy's animator over the copied entities.</summary>
+    /// <summary>object.cpp <c>copy</c>, after the children: the copy's animator over the copied entities (made once the
+    /// whole tree is copied, see <see cref="CopyTree"/>).</summary>
     void CopyAnimatorTo(Entity copy)
     {
         if (Animator is not null) copy.Animator = new Animator(Animator);
