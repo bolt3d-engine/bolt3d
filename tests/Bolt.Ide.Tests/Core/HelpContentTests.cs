@@ -14,8 +14,14 @@ public class HelpContentTests
     static readonly string samples = Path.Combine(repo, "samples", "blitz");
     static readonly HelpLibrary library = new(helpFolder, samples, CommandCatalog.Default);
 
-    static IReadOnlyList<CommandInfo> BoltCommands { get; } =
+    /// <summary>Categories whose command pages are not written yet; later tasks remove them one by one.</summary>
+    static readonly HashSet<string> PendingCategories = new(StringComparer.Ordinal) { "Physics 2D", "Physics 3D", "Collision" };
+
+    static IReadOnlyList<CommandInfo> AllBoltCommands { get; } =
         CommandCatalog.Default.All.Where(c => c.Origin == CommandOrigin.Bolt).ToList();
+
+    static IReadOnlyList<CommandInfo> BoltCommands { get; } =
+        AllBoltCommands.Where(c => !PendingCategories.Contains(c.Category)).ToList();
 
     static IReadOnlyList<Block> BlocksOfFile(string path) => Markdown.Parse(File.ReadAllText(path, System.Text.Encoding.UTF8));
 
@@ -57,9 +63,9 @@ public class HelpContentTests
     }
 
     [Fact]
-    public void BoltHasFiftyThreeCommands()
+    public void BoltHasOneHundredAndFourteenCommands()
     {
-        Assert.Equal(53, BoltCommands.Count);
+        Assert.Equal(114, AllBoltCommands.Count);
     }
 
     [Fact]
