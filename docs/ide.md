@@ -152,13 +152,14 @@ selected, with the caret on that line. The first error of a run is jumped to by 
 
 F1 shows the page for the word at the caret, and leaves the focus in the editor so typing goes on:
 
-1. a command (Blitz3D's or Bolt's): its page;
+1. a command (Blitz3D's or Bolt's): its page, which has a link to its category;
 2. a keyword: its language page (`If` and `Select` go to the conditions page, `For` and `While` to loops, and so on);
 3. one of the program's own functions, types or other names: a small generated page with its declaration and a link to
    the file and line;
 4. nothing known: a page saying there is no help for the word, with the search results for it.
 
-With no word at the caret, F1 shows the index.
+With no word at the caret, F1 shows the index. The index ends with **Commands by category**: one link to the page of each
+category.
 
 **Follow the cursor** is a switch in the help pane's header, on by default and kept in the settings. While the caret is
 in the arguments of a command, the pane shows that command's page, without taking the focus, and changes only when the
@@ -170,13 +171,31 @@ then titles that contain it. Enter opens the first hit; an empty box shows the i
 
 ### Where a command's page comes from
 
-A command that has a file in `docs/help/commands/` shows that text. Every other command gets a generated page: its
-signature, its category, whether it is Blitz3D's or Bolt's own, "Not implemented yet" where that is true, and the other
-commands of its category. All 53 of Bolt's own commands have written pages. Blitz3D's own commands have generated
-pages only.
+Every command has a written page in `docs/help/commands/`, with these exceptions: the 19 commands of Audio, whose pages
+wait for sound files in the examples (until then they get a generated page), and any command added later. A command
+that has no file gets a generated page: its signature, its category, "Not implemented yet" where that is true, and a
+link to its category.
+
+A command is Bolt's own when Blitz3D's command table does not have its name, and Blitz3D's otherwise. There are 114 of
+Bolt's own, among them `CollisionForce`, which lives in the Collision category. A command that Bolt does not have is
+marked "Not implemented yet" and has a short page (see
+[A page for a command Bolt does not have](#a-page-for-a-command-bolt-does-not-have)). `Stop` is counted as
+implemented, because the compiler builds it.
+
+The categories are Blitz3D's groups plus Bolt's: the title of each is the name of the class that implements its
+commands, with Physics 2D and Physics 3D as two titles of their own. `Not implemented` is the category of the commands
+that Bolt does not have.
 
 The signature above a command page is never written in the file: the viewer builds it from the compiler's command
-table, in the manual's form, with `[ ]` round optional parameters and `#` and `$` for floats and strings.
+table, in the manual's form, with `[ ]` round optional parameters and `#` and `$` for floats and strings. Above it, the
+crumbs show Help and the command's category; both are links.
+
+### A category's page
+
+A category's page has the id `category:<slug>`, the slug being the title in lower case with spaces turned into hyphens
+(`category:physics-2d`). The viewer generates it: the category's introduction, then a list of its commands, each a link
+with the first sentence of its page. The index links every category, and so does the crumb line of every command page.
+The page is found by search, by its title.
 
 ### The Markdown the viewer draws
 
@@ -224,8 +243,10 @@ it), and link the page from `index.md`.
 ### A command page
 
 Add `docs/help/commands/<Name>.md`, the command's name exactly as the catalog has it (the file name's case is
-ignored). A test fails for a file whose name is not a command. Write prose only. Do not write the heading or the
-signature. The pages for Bolt's commands use these sections, each only when it has something to say:
+ignored). A test fails for a file whose name is not a command, and for a command of a finished category whose file is
+missing. Write prose only. Do not write the heading or the signature. Write for a beginner: plain short sentences,
+British spelling, your own words, and only what you traced to the code or ran. The full rules, and a model page
+(`Rect`), are in `docs/superpowers/plans/2026-12-06-command-reference-writing-brief.md`. In short:
 
 ```
 What the command does, in a sentence or two. The first sentence is shown beside the completion list.
@@ -244,8 +265,60 @@ What the command does, in a sentence or two. The first sentence is shown beside 
 
 - `LightShadowSize`
 
-(An example, as a fenced block marked bb or bb run.)
+## Example
+
+(A fenced block marked bb or bb run.)
 ```
+
+- The sections come in that order, each only when it has something to say. No other heading is allowed.
+- The first sentence stands alone, ends with a full stop, does not start with the command's name, and uses no `e.g.`,
+  `i.e.` or `etc.`.
+- `Parameters` names each parameter as the signature shows it, `#` and `$` included, in its order. `Returns` is present
+  exactly when the command returns a value. `See also` is required: two to six names, each one code span alone in a
+  bullet, each an existing command and not the page's own.
+- Where `docs/blitz-differences.md` lists a difference for the command, one item of `Things to know` says so, starting
+  "In Blitz3D".
+- An implemented command needs an `Example`: a short complete program, usually under 30 lines, that stands alone. The tests compile
+  every `bb` block as a whole program, as `samples/blitz/tutorials/help-block.bb`.
+- A block marked `bb run` gets the Run button. A block marked `bb` does not. Use `bb` when the program writes or deletes
+  files, starts another program, needs a model, shader or other file the examples do not have, or plays sound, and say
+  why under the block. A `run` block uses no sound command (`Sound`, `Music`, `Channel`).
+- An example loads media only from `samples/blitz/media` and `samples/blitz/sprites`, as `../media/stones.png` and
+  `../sprites/ship.bmp`, or draws what it needs. Any other file name fails the tests unless the program creates the file.
+- A window is at most 640 by 480 pixels. `Graphics3D` is allowed. A loop ends on Esc: `While Not KeyHit(1)`. `Not`
+  applies to everything after it, as in Blitz3D, so `While Not KeyHit(1) And n < 40` never ends and `a And Not b` does
+  not compile; leave a loop by `If n >= 40 Then Exit`.
+- An example never calls a command that Bolt does not have.
+
+#### A page for a command Bolt does not have
+
+One or two sentences on what the command is for, then "Bolt does not have this command.", then "A program that calls it
+stops at that line with the error "Command '<Name>' is not implemented yet", and the editor marks the call." Then, when
+there is one, what to use instead, in `code` names. Only `Parameters` (when the signature has any) and `See also` may
+follow. There is no `Returns`, no example and no `bb` block. The first-sentence rules above hold.
+
+When Bolt gets the command, the page is rewritten as a full one: the tests require an example as soon as a command is
+implemented.
+
+#### Checking a category before it is finished
+
+`PendingCategoryList` in `tests/Bolt.Ide.Tests/Core/HelpContentTests.cs` names the categories whose pages are not all
+written; the strict rules (example, See also, compile, media, first sentence) are not applied to them. A category
+leaves the list when its pages are done (at present only Audio is on it). To hold a category's pages to the strict rules
+before that, set the environment variable `BOLT_HELP_CHECK` to its titles, separated by semicolons, and run the help
+tests:
+
+```
+BOLT_HELP_CHECK="Audio" dotnet test tests/Bolt.Ide.Tests --filter "FullyQualifiedName~HelpContentTests"
+```
+
+### A category's introduction
+
+Add `docs/help/categories/<slug>.md`, the slug as above. It is the text at the top of the category's page: one or two
+short paragraphs on what the commands are for and how they go together. It has no heading, no list of commands (the
+viewer adds the list) and no signature. These files are not pages of their own: they are not in the search and have no page id of their own; the
+page that shows them is `category:<slug>`. Every category must have one, and a test
+checks that. For a category of Bolt's own commands, say that real Blitz3D does not have them.
 
 ### An example or a demo
 

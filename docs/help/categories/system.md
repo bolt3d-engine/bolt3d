@@ -1,0 +1,1 @@
+Commands that deal with the program and the computer around it. `MilliSecs` gives you a clock for timing, `Delay` waits, `End` stops the program, and `AppTitle` names the window. The group also reads and sets environment variables, runs other programs and makes timers.

@@ -20,9 +20,31 @@ Switches an effect on or off on every camera it is on. A switched-off effect sta
 
 ## Example
 
-```bb
-; Show the glow only while the camera is below y = 0.
-If EntityY(cam) < 0 Then EffectEnable glow, 1 Else EffectEnable glow, 0
+```bb run
+Graphics3D 640,480,0,2
+SetBuffer BackBuffer()
+cam = CreateCamera()
+PositionEntity cam, 0, 1.5, -6
+CameraClsColor cam, 20,25,50
+ground = CreatePlane()
+EntityColor ground, 90, 120, 90
+For i = 0 To 9
+	lamp = CreateSphere(12)
+	ScaleEntity lamp, 0.4, 0.4, 0.4
+	PositionEntity lamp, (i Mod 2) * 5 - 2.5, 2.5, (i / 2) * 3
+	EntityColor lamp, 255,220,140
+	EntityFX lamp, 1
+Next
+filter = CreateColorFilter()
+ColorFilterSaturation filter, 0
+AddCameraEffect cam, filter
+on = 1
+While Not KeyHit(1)
+	t# = MilliSecs() / 1000.0
+	If KeyHit(57) Then on = 1 - on : EffectEnable filter, on
+	RenderWorld
+	Text 10, 10, "Space: grey filter on/off (now " + on + ").  Esc: quit"
+	Flip
+Wend
+End
 ```
-
-The sample [effects.bb](example:effects.bb) switches one effect on at a time with the number keys.

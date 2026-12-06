@@ -1,0 +1,1 @@
+Commands for calculations. They give you the usual functions for angles (`Sin`, `Cos`, `Tan` and their inverses), roots, logarithms and rounding, and the random numbers of `Rnd` and `Rand`, with `SeedRnd` to start them from a known place. Angles are in degrees.

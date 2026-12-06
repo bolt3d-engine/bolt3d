@@ -1,0 +1,1 @@
+Commands for sprites, flat pictures that sit in the 3D world, and for the flat shapes mirrors and planes. `CreateSprite` or `LoadSprite` makes one, and `SpriteViewMode` decides whether it always faces the camera. `CreatePlane` and `CreateMirror` make large flat surfaces such as a floor or a mirror.

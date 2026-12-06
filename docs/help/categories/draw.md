@@ -1,0 +1,1 @@
+Commands that draw shapes on the current buffer: dots, lines, rectangles and ovals. Choose a colour with `Color` first (a command of the Graphics group), then draw. `Origin` and `Viewport` move the point where drawing starts and limit the area that can be drawn on.

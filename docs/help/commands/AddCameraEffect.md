@@ -22,10 +22,32 @@ Attaches a camera effect to a camera, so that the effect works on the picture th
 
 ## Example
 
-```bb
+```bb run
+Graphics3D 640,480,0,2
+SetBuffer BackBuffer()
 cam = CreateCamera()
+PositionEntity cam, 0, 1.5, -6
+CameraClsColor cam, 20,25,50
+ground = CreatePlane()
+floorTex = LoadTexture("../media/checker.png")
+ScaleTexture floorTex, 8, 8
+EntityTexture ground, floorTex
+For i = 0 To 9
+	lamp = CreateSphere(12)
+	ScaleEntity lamp, 0.4, 0.4, 0.4
+	PositionEntity lamp, (i Mod 2) * 5 - 2.5, 2.5, (i / 2) * 3
+	EntityColor lamp, 255,220,140
+	EntityFX lamp, 1
+Next
 glow = CreateGlow()
+edge = CreateEdgeSmoothing()
 AddCameraEffect cam, glow
+AddCameraEffect cam, edge   ; last, so it smooths what the glow made
+While Not KeyHit(1)
+	t# = MilliSecs() / 1000.0
+	RenderWorld
+	Text 10, 10, "Glow, then edge smoothing.  Esc: quit"
+	Flip
+Wend
+End
 ```
-
-The sample [effects.bb](example:effects.bb) attaches all seven built-in effects.

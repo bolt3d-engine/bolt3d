@@ -1,0 +1,1 @@
+Commands for a landscape drawn from a height map. `CreateTerrain` makes a flat one and `LoadTerrain` takes its heights from a picture. Then `TerrainHeight` and `ModifyTerrain` read and change it, and `TerrainDetail` sets how finely it is drawn.

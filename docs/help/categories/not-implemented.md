@@ -1,0 +1,1 @@
+Commands that Blitz3D has, but that Bolt does not provide yet: networking, movies, BSP levels and a few others. A program that calls one of them stops at that line with an error saying the command is not implemented yet, and the editor marks the call.

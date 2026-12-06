@@ -25,5 +25,33 @@ Sets a vector parameter of an effect you loaded with `LoadEffect`: a `vec2`, `ve
 ## Example
 
 ```bb
-EffectVector effect, "uShift", 0.1, -0.05
+Graphics3D 640,480,0,2
+SetBuffer BackBuffer()
+cam = CreateCamera()
+CameraClsColor cam, 40, 60, 100
+cube = CreateCube()
+PositionEntity cube, 0, 0, 4
+EntityColor cube, 230, 90, 60
+light = CreateLight()
+path$ = SystemProperty$("tempdir") + "bolt-help-effect.glsl"
+file = WriteFile(path$)
+WriteLine file, "uniform vec2 uShift;"
+WriteLine file, "vec4 effect(vec2 uv) {"
+WriteLine file, "  return picture(uv + uShift); }"
+CloseFile file
+effect = LoadEffect(path$)
+DeleteFile path$
+If effect = 0 Then RuntimeError "The effect did not load"
+AddCameraEffect cam, effect
+While Not KeyHit(1)
+	t# = MilliSecs() / 1000.0
+	EffectVector effect, "uShift", 0.1 * Sin(t * 90), 0.05 * Cos(t * 90)   ; where the picture is looked up
+	TurnEntity cube, 0.5, 1, 0
+	RenderWorld
+	Text 10, 10, "The picture slides about.  Esc: quit"
+	Flip
+Wend
+End
 ```
+
+There is no Run button because the program writes its own shader file, the effect's shader, into the temporary folder, then deletes it.

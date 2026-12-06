@@ -27,7 +27,7 @@ The handle of the new effect, or 0 when the file cannot be loaded. Each load mak
 
 ## Example
 
-A greyscale effect in a file, `grey.glsl`:
+A greyscale effect in a file, `grey.glsl`, saved beside the program:
 
 ```glsl
 uniform float uAmount;   // 0: unchanged, 1: grey
@@ -43,8 +43,27 @@ vec4 effect(vec2 uv)
 And the program that uses it:
 
 ```bb
+Graphics3D 640,480,0,2
+SetBuffer BackBuffer()
+cam = CreateCamera()
+CameraClsColor cam, 40, 60, 100
+cube = CreateCube()
+PositionEntity cube, 0, 0, 4
+EntityColor cube, 230, 90, 60
+light = CreateLight()
 grey = LoadEffect("grey.glsl")
 If grey = 0 Then RuntimeError "grey.glsl did not load"
-EffectFloat grey, "uAmount", 1
 AddCameraEffect cam, grey
+While Not KeyHit(1)
+	t# = MilliSecs() / 1000.0
+	v# = 0.5 + 0.5 * Sin(t * 90)
+	EffectFloat grey, "uAmount", v
+	TurnEntity cube, 0.5, 1, 0
+	RenderWorld
+	Text 10, 10, "uAmount " + Int(v * 100) / 100.0 + "  Esc: quit"
+	Flip
+Wend
+End
 ```
+
+There is no Run button because the program needs `grey.glsl`, which Bolt does not ship.

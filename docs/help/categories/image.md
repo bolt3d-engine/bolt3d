@@ -1,0 +1,1 @@
+Commands for pictures that you load from a file and draw on the screen. Use `LoadImage` once, `DrawImage` every frame, and `FreeImage` when you have finished. You can also set the handle (the point the picture is placed by), resize and rotate it, grab part of the screen, and test whether two images overlap.

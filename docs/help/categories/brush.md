@@ -1,0 +1,1 @@
+A brush is a set of looks, such as colour, shininess, blending and textures, that you can lay over a mesh or a surface in one go. You make one with `CreateBrush` or `LoadBrush`, set it up with the `Brush` commands, and apply it with `PaintEntity`, `PaintMesh` or `PaintSurface`. Free it with `FreeBrush` when you no longer need it.

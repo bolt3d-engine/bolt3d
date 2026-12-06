@@ -261,10 +261,30 @@ public class HelpTests
         Assert.Contains("Same as Blitz3D", pane.MarkdownView.PlainText);
         Assert.Equal("Same as Blitz3D", MarkText(pane));
 
+        // A command Bolt does not have: no origin, so no mark.
+        pane.Show("command:LoadBSP");
+        Assert.Null(MarkText(pane));
+
         // A written page: no category line, no mark, and its first heading is the title, drawn once.
         pane.Show("language/loops");
         Assert.StartsWith("Loops\nA While loop", pane.MarkdownView.PlainText);
         Assert.Null(MarkText(pane));
+    }
+
+    [AvaloniaFact]
+    public void CommandPage_CategoryInCrumbsLinksToCategoryPage()
+    {
+        using var ide = new TestIde();
+        var (_, _, pane) = Start(ide);
+
+        pane.Show("command:AddCameraEffect");
+
+        Assert.Equal("../index.md", pane.MarkdownView.LinkTargets[0]);
+        Assert.Equal("category:camera-effects", pane.MarkdownView.LinkTargets[1]);
+        Assert.StartsWith("Help › Camera effects\nAddCameraEffect", pane.MarkdownView.PlainText);
+        pane.ActivateLink("category:camera-effects");
+        Assert.Equal("category:camera-effects", pane.CurrentPageId);
+        Assert.StartsWith("Camera effects\n", pane.MarkdownView.PlainText);
     }
 
     static string? MarkText(HelpPane pane) =>

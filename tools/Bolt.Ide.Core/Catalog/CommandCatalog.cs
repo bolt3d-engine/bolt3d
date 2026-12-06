@@ -58,7 +58,13 @@ public sealed class CommandCatalog
             if (implementations.TryGet(name, out var bound))
             {
                 all.Add(new CommandInfo(signature.Name, signature.ReturnTag, bound.Method.ReturnType != typeof(void), parameters,
-                    bound.IsExtension ? CommandOrigin.Bolt : CommandOrigin.Blitz3D, true, global::Bolt.Ide.Core.Categories.Of(classOf[name])));
+                    CommandTable.Blitz3D.TryGet(name, out _) ? CommandOrigin.Blitz3D : CommandOrigin.Bolt, true, global::Bolt.Ide.Core.Categories.Of(classOf[name])));
+            }
+            else if (string.Equals(name, "Stop", StringComparison.OrdinalIgnoreCase))
+            {
+                // The compiler builds Stop itself (the debugger's pause), so it works though no command class has it.
+                all.Add(new CommandInfo(signature.Name, signature.ReturnTag, false, parameters,
+                    CommandOrigin.Blitz3D, true, global::Bolt.Ide.Core.Categories.Of("SystemCommands")));
             }
             else
             {
