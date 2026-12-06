@@ -20,9 +20,35 @@ Sets how far a distortion texture moves the layers that are placed by screen pos
 
 ## Example
 
-```bb
-TextureRole ripples, 3
-TextureDistortion ripples, 0.01
+```bb run
+Graphics3D 640,480,0,2
+SetBuffer BackBuffer()
+cam = CreateCamera()
+PositionEntity cam, 0, 2, -6
+CameraClsColor cam, 110, 150, 200
+ground = CreatePlane()
+floorTex = LoadTexture("../media/checker.png")
+ScaleTexture floorTex, 8, 8
+EntityTexture ground, floorTex
+glass = CreateCube()
+ScaleEntity glass, 3, 1.5, 0.05
+PositionEntity glass, 0, 1.5, 0
+behind = SceneTexture()
+TextureCoords behind, 2
+ripples = LoadTexture("../media/ripples-normal.png")
+TextureRole ripples, 3              ; a distortion layer
+EntityTexture glass, behind, 0, 0
+EntityTexture glass, ripples, 0, 1
+EntityFX glass, 1
+EntityColor glass, 225, 235, 255
+While Not KeyHit(1)
+	t# = MilliSecs() / 1000.0
+	v# = 0.03 + 0.03 * Sin(t * 90)
+	TextureDistortion ripples, v
+	PositionTexture ripples, t * 0.1, t * 0.07
+	RenderWorld
+	Text 10, 10, "TextureDistortion " + Int(v * 1000) / 1000.0 + ".  Esc: quit"
+	Flip
+Wend
+End
 ```
-
-The sample [lake.bb](example:lake.bb) uses it.

@@ -19,8 +19,29 @@ Chooses how the world is lit: per vertex, as Blitz3D does it, or per pixel, whic
 
 ## Example
 
-```bb
-LightingMode 1   ; per-pixel lighting from now on
+```bb run
+Graphics3D 640,480,0,2
+SetBuffer BackBuffer()
+cam = CreateCamera()
+PositionEntity cam, 0, 4, -5
+RotateEntity cam, 40, 0, 0
+CameraClsColor cam, 110, 150, 200
+lamp = CreateLight(2)
+LightRange lamp, 5
+PositionEntity lamp, 0, 1.2, 0
+floor = CreateCube()
+ScaleEntity floor, 4, 0.1, 4
+EntityColor floor, 200, 200, 200
+mode = 0
+LightingMode mode
+While Not KeyHit(1)
+	If KeyHit(57) Then
+		mode = 1 - mode
+		LightingMode mode   ; takes effect from the next render
+	EndIf
+	RenderWorld
+	Text 10, 10, "Space: per-vertex (0) or per-pixel (1) lighting.  Now: " + mode
+	Flip
+Wend
+End
 ```
-
-The sample [bumps.bb](example:bumps.bb) uses it.

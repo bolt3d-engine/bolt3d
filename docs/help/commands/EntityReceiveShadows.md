@@ -22,8 +22,34 @@ Says whether an entity is darkened by the shadows of the lights that cast them (
 
 ## Example
 
-```bb
-EntityReceiveShadows slab, 0   ; shadows never darken the slab
+```bb run
+Graphics3D 640,480,0,2
+SetBuffer BackBuffer()
+AmbientLight 60, 60, 70
+cam = CreateCamera()
+CameraClsColor cam, 110, 150, 200
+PositionEntity cam, 0, 6, -9
+RotateEntity cam, 30, 0, 0
+sun = CreateLight()
+RotateEntity sun, 50, -30, 0
+LightShadows sun, 1
+ground = CreatePlane()
+EntityColor ground, 150, 170, 140
+slab = CreateCube()
+ScaleEntity slab, 1.2, 0.05, 1.2
+PositionEntity slab, -3, 0.05, 2.5   ; in the tower's shadow
+EntityColor slab, 240, 230, 180
+tower = CreateCylinder(16)
+ScaleEntity tower, 0.5, 2, 0.5
+PositionEntity tower, -2, 2, 1
+EntityColor tower, 220, 60, 50
+receive = 1
+While Not KeyHit(1)
+	t# = MilliSecs() / 1000.0
+	If KeyHit(57) Then receive = 1 - receive : EntityReceiveShadows slab, receive
+	RenderWorld
+	Text 10, 10, "Space: the slab takes shadows or not (now " + receive + ").  Esc: quit"
+	Flip
+Wend
+End
 ```
-
-The sample [shadows.bb](example:shadows.bb) uses it.

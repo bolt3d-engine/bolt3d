@@ -22,6 +22,33 @@ Gives an effect you loaded with `LoadEffect` a texture for one of its `sampler2D
 ## Example
 
 ```bb
-mask = LoadTexture("media/mask.png")
-EffectTexture effect, "uMask", mask
+Graphics3D 640,480,0,2
+SetBuffer BackBuffer()
+cam = CreateCamera()
+CameraClsColor cam, 40, 60, 100
+cube = CreateCube()
+PositionEntity cube, 0, 0, 4
+EntityColor cube, 230, 90, 60
+light = CreateLight()
+mask = LoadTexture("../media/stones.png")
+path$ = SystemProperty$("tempdir") + "bolt-help-effect.glsl"
+file = WriteFile(path$)
+WriteLine file, "uniform sampler2D uMask;"
+WriteLine file, "vec4 effect(vec2 uv) {"
+WriteLine file, "  return vec4(picture(uv).rgb * texture(uMask, topDown(uv)).rgb, 1.0); }"
+CloseFile file
+effect = LoadEffect(path$)
+If effect = 0 Then RuntimeError "The effect did not load"
+EffectTexture effect, "uMask", mask   ; the picture is multiplied by the texture
+AddCameraEffect cam, effect
+While Not KeyHit(1)
+	t# = MilliSecs() / 1000.0
+	TurnEntity cube, 0.5, 1, 0
+	RenderWorld
+	Text 10, 10, "The picture seen through stones.png.  Esc: quit"
+	Flip
+Wend
+End
 ```
+
+There is no Run button because the program writes a file, the effect's shader, into the temporary folder.

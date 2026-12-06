@@ -25,11 +25,31 @@ Places an entity at the mirror image of another entity. Put a camera there and i
 
 ## Example
 
-```bb
-; Every frame: put the helper camera where the main camera's reflection is.
-MirrorEntity eye, cam, glass
-CameraClipPlane eye, glass
-RenderCamera eye, picture
+```bb run
+Graphics3D 640,480,0,2
+SetBuffer BackBuffer()
+cam = CreateCamera()
+CameraClsColor cam, 110, 150, 200
+glass = CreatePivot()           ; its XZ plane through y = 0 is the mirror; +Y is the front
+eye = CreateCamera()            ; sees the room from the mirror image of cam
+CameraViewport eye, 440, 10, 190, 140
+CameraClsColor eye, 110, 150, 200
+light = CreateLight()
+RotateEntity light, 45, 30, 0
+ground = CreatePlane()
+EntityColor ground, 90, 130, 80
+box = CreateCube()
+PositionEntity box, 0, 1, 4
+EntityColor box, 220, 60, 50
+While Not KeyHit(1)
+	t# = MilliSecs() / 1000.0
+	PositionEntity cam, 4 * Sin(t * 60), 3, -6
+	PointEntity cam, box
+	MirrorEntity eye, cam, glass   ; every frame, after cam has moved
+	RenderWorld
+	Text 10, 10, "The small view is from the mirror image of the camera.  Esc: quit"
+	Text 10, 30, "Camera y = " + EntityY(cam) + ", its mirror image y = " + EntityY(eye)
+	Flip
+Wend
+End
 ```
-
-The samples [mirror.bb](example:mirror.bb) and [lake.bb](example:lake.bb) use it.

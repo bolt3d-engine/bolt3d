@@ -19,8 +19,31 @@ Makes a camera draw nothing below a plane. You need it for a mirror or for water
 
 ## Example
 
-```bb
-CameraClipPlane eye, water   ; the helper camera draws only what is above the water
+```bb run
+Graphics3D 640,480,0,2
+SetBuffer BackBuffer()
+cam = CreateCamera()
+PositionEntity cam, 0, 1.5, -6
+CameraClsColor cam, 20,25,50
+water = CreatePivot()
+CameraClipPlane cam, water   ; nothing below the pivot's level is drawn
+ground = CreatePlane()
+floorTex = LoadTexture("../media/checker.png")
+ScaleTexture floorTex, 8, 8
+EntityTexture ground, floorTex
+For i = 0 To 7
+	lamp = CreateSphere(12)
+	ScaleEntity lamp, 0.4, 0.4, 0.4
+	PositionEntity lamp, (i Mod 2) * 5 - 2.5, 2.5, (i / 2) * 3
+	EntityColor lamp, 255,220,140
+	EntityFX lamp, 1
+Next
+While Not KeyHit(1)
+	t# = MilliSecs() / 1000.0
+	PositionEntity water, 0, 1 + Sin(t * 90), 0
+	RenderWorld
+	Text 10, 10, "Everything below the pivot is cut off.  Esc: quit"
+	Flip
+Wend
+End
 ```
-
-The samples [mirror.bb](example:mirror.bb) and [lake.bb](example:lake.bb) use it.

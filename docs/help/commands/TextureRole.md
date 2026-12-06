@@ -25,10 +25,26 @@ Says what a texture does on the surfaces it is on: it can give colour, as every 
 
 ## Example
 
-```bb
-bumps = LoadTexture("media/cobble_normal.png")
-TextureRole bumps, 1   ; a normal map
+```bb run
+Graphics3D 640,480,0,2
+SetBuffer BackBuffer()
+cam = CreateCamera()
+PositionEntity cam, 0, 0, -4
+CameraClsColor cam, 110, 150, 200
+lamp = CreateLight(2)
+box = CreateCube()
+stones = LoadTexture("../media/stones.png")
+bumps = LoadTexture("../media/stones-normal.png")
+TextureRole bumps, 1                ; a normal map: it bends the light, it adds no colour
+EntityTexture box, stones, 0, 0
 EntityTexture box, bumps, 0, 1
+While Not KeyHit(1)
+	t# = MilliSecs() / 1000.0
+	PositionEntity lamp, 3 * Sin(t * 90), 2, -3
+	TurnEntity box, 0, 0.3, 0
+	RenderWorld
+	Text 10, 10, "Stones with a normal map (role 1).  Esc: quit"
+	Flip
+Wend
+End
 ```
-
-The samples [bumps.bb](example:bumps.bb) and [lake.bb](example:lake.bb) use it.

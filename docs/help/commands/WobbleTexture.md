@@ -17,3 +17,37 @@ Gives a wobble effect a picture of your own to say how each part of the screen s
 - `CreateWobble`
 - `WobbleStrength`
 - `WobbleSpeed`
+
+## Example
+
+```bb run
+Graphics3D 640,480,0,2
+SetBuffer BackBuffer()
+cam = CreateCamera()
+PositionEntity cam, 0, 1.5, -6
+CameraClsColor cam, 20,25,50
+ground = CreatePlane()
+EntityColor ground, 90, 120, 90
+For i = 0 To 9
+	lamp = CreateSphere(12)
+	ScaleEntity lamp, 0.4, 0.4, 0.4
+	PositionEntity lamp, (i Mod 2) * 5 - 2.5, 2.5, (i / 2) * 3
+	EntityColor lamp, 255,220,140
+	EntityFX lamp, 1
+Next
+wobble = CreateWobble()
+pattern = CreateTexture(64, 64)   ; red and green say how far each pixel looks across and down
+SetBuffer TextureBuffer(pattern)
+Color 128, 128, 128 : Rect 0, 0, 64, 64
+Color 255, 128, 128 : Rect 0, 20, 64, 8   ; a band that pushes the picture to the right
+SetBuffer BackBuffer()
+WobbleTexture wobble, pattern
+AddCameraEffect cam, wobble
+While Not KeyHit(1)
+	t# = MilliSecs() / 1000.0
+	RenderWorld
+	Text 10, 10, "A wobble that follows a picture of our own.  Esc: quit"
+	Flip
+Wend
+End
+```
