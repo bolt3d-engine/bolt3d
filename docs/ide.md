@@ -274,9 +274,11 @@ listed program must exist and compile, and a test checks both.
 **View > Theme** has three choices: System (follow the system's light or dark setting), Light and Dark. The choice
 applies to the whole window at once (editors, panes, help pages) and is saved in `ide.json`.
 
-The colours, fonts and sizes of the window and of the help pages come from one file, `help.css`. It lies in the `help`
-folder beside the application (`help/help.css`), in the repository `docs/help/help.css`. Edit it and start the IDE
-again to see the change. A copy is also built into the application and fills in anything the file leaves out.
+One file, `help.css`, holds the colours and fonts of the window, and the colours, fonts and sizes of the help pages.
+The window's own measures (bar heights, paddings, the toolbar's spacing) are not in it: they live in the window's styles,
+`tools/Bolt.Ide/Look/Controls.axaml`. `help.css` lies in the `help` folder beside the application (`help/help.css`), in
+the repository `docs/help/help.css`. Edit it and start the IDE again to see the change. A copy is also built into the
+application and fills in anything the file leaves out.
 
 `help.css` is a small subset of CSS, not all of it:
 
@@ -291,11 +293,22 @@ again to see the change. A copy is also built into the application and fills in 
   blocks).
 - **Values.** `#RGB` or `#RRGGBB`, sizes in `px`, plain numbers for `line-height` and `font-weight`, `uppercase` or `none`,
   font lists, `padding` with one, two or four values, and `var(--name)`.
+- **Ranges.** `font-size` 6 to 96 px, `line-height` 0.8 to 4, `padding`, `margin-top` and `gap` 0 to 200 px,
+  `border-radius` 0 to 999 px, `letter-spacing` -5 to 20 px, `font-weight` 100 to 900. A value outside its range is
+  skipped like any other bad value.
+- **Kinds.** Each name the file defines keeps its kind: a colour name (`--chrome`, `--text`…) takes a colour, a font
+  name (`--font-text`, `--font-code`) a font list. `--chrome: red` is skipped (a colour name, not `#RRGGBB`).
+- **Line height.** `line-height` becomes a height in pixels: the factor times the rule's own `font-size` (body's when
+  the rule has none). Body's height applies to the whole page and every block inherits it, so a rule with its own
+  `font-size` needs its own `line-height` too (as `h1` and `pre` have), or its lines keep body's spacing in pixels.
+- **Lists.** `li`'s `margin-top` is the space between the items of a list; the first item sits at the page's `gap`
+  under what comes before it, like a paragraph.
 
 Anything else is skipped. If the file is missing, the IDE starts with the built-in values and says
-`help.css: not found, built-in values used` in the status line. If it has lines the IDE cannot read (an unknown
-property, a bad colour, a selector outside the list), it uses the values it can read, takes the rest from the built-in
-copy and says `help.css: N problems, built-in values used where needed`. The IDE does not check the contrast of colours you
+`help.css: not found, built-in values used` in the status line; if it is there but cannot be read, it says
+`help.css: cannot be read, built-in values used`. If it has lines the IDE cannot read (an unknown property, a bad
+colour, a size out of range, a selector outside the list), it uses the values it can read, takes the rest from the
+built-in copy and says `help.css: N problems, built-in values used where needed`. The IDE does not check the contrast of colours you
 choose; the built-in ones keep a contrast of at least 4.5 to 1 between text and background in both themes.
 
 ## Settings
