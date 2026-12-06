@@ -21,8 +21,10 @@ internal sealed class ObjMaterials
         KeywordIllumination = "illum", KeywordAlpha = "d", KeywordTransparency = "Tr", KeywordColourMap = "map_Kd",
         KeywordAlphaMap = "map_d";
 
-    /// <summary>Why a <c>mtllib</c> line is counted as skipped: no <c>.mtl</c> file it names could be read.</summary>
-    internal const string ReasonLibrary = "material library that cannot be read";
+    /// <summary>Why a <c>mtllib</c> line is counted as skipped: it names no file (<see cref="ReasonNoLibrary"/>), or a
+    /// file that could not be read (<see cref="ReasonLibrary"/>, a format string with the name).</summary>
+    internal const string ReasonNoLibrary = "the material library line names no file",
+        ReasonLibrary = "the .mtl file \"{0}\" cannot be read";
 
     /// <summary>The <c>illum</c> models that mean "no highlight" (constant colour, and diffuse only).</summary>
     const int IlluminationConstant = 0, IlluminationDiffuse = 1;
@@ -44,9 +46,17 @@ internal sealed class ObjMaterials
 
     const int MaxOptionalNumbers = 3;
 
+    /// <summary>What looking for a written <c>.mtl</c> name gave.</summary>
+    enum Found { Missing, Read, AlreadyRead }
+
     readonly ModelReadContext _context;
     readonly Dictionary<string, Brush> _byName = new(StringComparer.Ordinal);
     readonly List<Brush> _brushes = [];
+
+    // What each name written by a mtllib line gave (so a hostile file naming one file many times costs one look), and
+    // the files read (a file is parsed once per load, whatever names reach it).
+    readonly Dictionary<string, bool> _nameRead = new(StringComparer.Ordinal);
+    readonly HashSet<string> _filesRead = new(StringComparer.Ordinal);
 
     public ObjMaterials(ModelReadContext context) => _context = context;
 
@@ -65,36 +75,42 @@ internal sealed class ObjMaterials
     /// <summary>
     /// Reads the files named by a <c>mtllib</c> line. A name with spaces is tried whole first and, when no such file is
     /// there, split at the spaces into one name each. A file that cannot be read is reported through
-    /// <paramref name="skip"/> (with <paramref name="line"/>, the <c>mtllib</c> line of the <c>.obj</c>) and the load goes
-    /// on.
+    /// <paramref name="skip"/> (with <paramref name="line"/>, the <c>mtllib</c> line of the <c>.obj</c>, a format string
+    /// and the name) and the load goes on. A file already read in this load is not read again, and that is not a skip.
     /// </summary>
-    public void Add(string[] names, int line, Action<int, string> skip)
+    public void Add(string[] names, int line, Action<int, string, object?> skip)
     {
         if (names.Length == 0)
         {
-            skip(line, ReasonLibrary);
+            skip(line, ReasonNoLibrary, null);
             return;
         }
-        if (names.Length > 1 && TryRead(string.Join(' ', names), out var whole, out var wholeFolder))
+        if (names.Length > 1)
         {
-            Parse(whole, wholeFolder);
-            return;
+            var whole = TryRead(string.Join(' ', names), out var wholeData, out var wholeFolder);
+            if (whole == Found.Read)
+                Parse(wholeData, wholeFolder);
+            if (whole != Found.Missing)
+                return;
         }
         foreach (var name in names)
         {
-            if (TryRead(name, out var data, out var folder))
+            var found = TryRead(name, out var data, out var folder);
+            if (found == Found.Read)
                 Parse(data, folder);
-            else
-                skip(line, ReasonLibrary);
+            else if (found == Found.Missing)
+                skip(line, ReasonLibrary, name);
         }
     }
 
-    bool TryRead(string written, out byte[] data, out string folder)
+    Found TryRead(string written, out byte[] data, out string folder)
     {
-        var name = written.StartsWith(".\\", StringComparison.Ordinal) ? written[2..] : written;
-        var local = FileNames.FromWindows(name).Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
-        var cut = Math.Max(name.LastIndexOf('\\'), name.LastIndexOf('/'));
-        var candidates = new List<string> { ModelReadContext.Combined(_context.ModelFolder, name[(cut + 1)..]) };
+        data = [];
+        folder = "";
+        if (_nameRead.TryGetValue(written, out var read))
+            return read ? Found.AlreadyRead : Found.Missing;
+        var (name, local, fileOnly) = ModelReadContext.PrepareName(written);
+        var candidates = new List<string> { ModelReadContext.Combined(_context.ModelFolder, fileOnly) };
         if (!ModelReadContext.IsNetworkName(name))
         {
             candidates.Add(ModelReadContext.Combined(_context.ModelFolder, local));
@@ -104,16 +120,22 @@ internal sealed class ObjMaterials
         foreach (var candidate in candidates)
         {
             var path = FileNames.MatchExistingCase(candidate);
+            if (_filesRead.Contains(path))
+            {
+                _nameRead[written] = true;
+                return Found.AlreadyRead;
+            }
             if (ModelLoader.ReadFile(path) is { } bytes)
             {
+                _filesRead.Add(path);
+                _nameRead[written] = true;
                 data = bytes;
                 folder = Path.GetDirectoryName(path) ?? "";
-                return true;
+                return Found.Read;
             }
         }
-        data = [];
-        folder = "";
-        return false;
+        _nameRead[written] = false;
+        return Found.Missing;
     }
 
     /// <summary>What one <c>newmtl</c> has said so far.</summary>

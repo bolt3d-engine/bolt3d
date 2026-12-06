@@ -730,4 +730,289 @@ public sealed class LoaderObjTests : IDisposable
     }
 
     #endregion
+
+    #region damage
+
+    /// <summary>Every warning the world raises from now on, as (key, text).</summary>
+    List<(string Key, string Text)> Warnings()
+    {
+        var seen = new List<(string, string)>();
+        _world.Warning += (key, text) => seen.Add((key, text));
+        return seen;
+    }
+
+    static readonly TimeSpan Quick = TimeSpan.FromSeconds(1);
+
+    [Fact]
+    public void A_face_naming_a_missing_position_is_skipped_and_warned()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        var path = Write("w.obj", Triangle3 + "f 1 2 3\nf 1 2 99\n");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var model = ModelLoader.Load(_world, path)!;
+        Assert.True(watch.Elapsed < Quick);
+        Assert.Equal(1, Assert.Single(model.Surfaces).TriangleCount);
+        var (key, text) = Assert.Single(warnings);
+        Assert.Equal("obj " + Path.GetFullPath(path), key);
+        Assert.Equal("LoadMesh \"w.obj\": 1 line skipped; line 5: the face names position 99 of 3", text);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_forward_reference_is_damage()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        var model = ModelLoader.Load(_world, Write("fwd.obj", "v 0 0 0\nv 1 0 0\nf 1 2 3\nv 0 1 0\nf 1 2 3\n"))!;
+        Assert.Equal(1, Assert.Single(model.Surfaces).TriangleCount);
+        Assert.Equal("LoadMesh \"fwd.obj\": 1 line skipped; line 3: the face names position 3 of 2", Assert.Single(warnings).Text);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void Index_zero_and_huge_indices_are_skipped()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        var model = ModelLoader.Load(_world, Write("idx.obj", Triangle3 + "f 0 1 2\nf 1 2 1000000000000\nf 1 2 3\n"))!;
+        Assert.Equal(1, Assert.Single(model.Surfaces).TriangleCount);
+        Assert.Equal("LoadMesh \"idx.obj\": 2 lines skipped; line 4: the face names position 0 of 3", Assert.Single(warnings).Text);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_bad_number_skips_its_line_but_keeps_the_numbering()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        var model = ModelLoader.Load(_world, Write("num.obj", "v 0 0 0\nv 1 x 0\nv 1 0 0\nv 0 1 0\nf 1 3 4\nf 1 2 3\n"))!;
+        var s = Assert.Single(model.Surfaces);
+        Assert.Equal(1, s.TriangleCount);
+        Assert.Equal(Good, Corners(s, 0));
+        Assert.Equal("LoadMesh \"num.obj\": 2 lines skipped; line 2: the number \"x\" cannot be read", Assert.Single(warnings).Text);
+        failures.AssertNone();
+    }
+
+    [Theory]
+    [InlineData("v nan 0 0", "the number \"nan\" cannot be read")]
+    [InlineData("v 1e39 0 0", "the number \"1e39\" cannot be read")]
+    [InlineData("v 0 -infinity 0", "the number \"-infinity\" cannot be read")]
+    [InlineData("v 0 0", "the line needs 3 numbers")]
+    public void NaN_and_infinity_are_bad_numbers(string line, string reason)
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        var model = ModelLoader.Load(_world, Write("nan.obj", line + "\n" + Triangle3 + "f 2 3 4\n"))!;
+        Assert.Equal(1, Assert.Single(model.Surfaces).TriangleCount);
+        Assert.Equal("LoadMesh \"nan.obj\": 1 line skipped; line 1: " + reason, Assert.Single(warnings).Text);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_face_of_fewer_than_three_corners_is_skipped()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        var model = ModelLoader.Load(_world, Write("two.obj", Triangle3 + "f 1 2\nf 1 2 3\n"))!;
+        Assert.Equal(1, Assert.Single(model.Surfaces).TriangleCount);
+        Assert.Equal("LoadMesh \"two.obj\": 1 line skipped; line 4: the face has fewer than 3 corners", Assert.Single(warnings).Text);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_vt_or_vn_that_does_not_exist_is_ignored_for_its_corner()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        var model = ModelLoader.Load(_world, Write("novt.obj", Triangle3 + "f 1/5/7 2/0 3//9\n"))!;
+        Assert.Equal(1, Assert.Single(model.Surfaces).TriangleCount);
+        Assert.Empty(warnings);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void The_warning_counts_lines_and_names_the_first()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        ModelLoader.Load(_world, Write("three.obj", Triangle3 + "f 1 2 7\nf 1 8 3\nf 9 2 3\nf 1 2 3\n"));
+        Assert.Equal("LoadMesh \"three.obj\": 3 lines skipped; line 4: the face names position 7 of 3", Assert.Single(warnings).Text);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void The_warning_names_LoadAnimMesh_when_loaded_as_a_tree()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        Assert.NotNull(ModelLoader.LoadAnimated(_world, Write("tree.obj", Triangle3 + "f 1 2 3\nf 1 2 4\n")));
+        Assert.Equal("LoadAnimMesh \"tree.obj\": 1 line skipped; line 5: the face names position 4 of 3", Assert.Single(warnings).Text);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_file_without_triangles_gives_null()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        var rubbish = new byte[100_000];
+        new Random(20261206).NextBytes(rubbish);
+        var png = new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10, 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R', 0xFF, 0xFE, 0x80 };
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Null(ModelLoader.Load(_world, Write("empty.obj", "")));
+        Assert.Null(ModelLoader.Load(_world, Write("positions.obj", Triangle3)));
+        Assert.Null(ModelLoader.Load(_world, WriteBytes("rubbish.obj", rubbish)));
+        Assert.Null(ModelLoader.Load(_world, WriteBytes("image.obj", png)));
+        Assert.True(watch.Elapsed < Quick);
+        Assert.Empty(warnings);   // nothing loaded: the null is the answer
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_file_cut_in_the_middle_of_a_line_loads_what_was_whole()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        var model = ModelLoader.Load(_world, Write("cut.obj", Triangle3 + "f 1 2 3\nf 1 2"))!;
+        Assert.Equal(1, Assert.Single(model.Surfaces).TriangleCount);
+        Assert.Single(warnings);
+        var cutNumber = ModelLoader.Load(_world, Write("cut2.obj", Triangle3 + "f 1 2 3\nv 1 2 3e"))!;
+        Assert.Equal(1, Assert.Single(cutNumber.Surfaces).TriangleCount);
+        Assert.Equal(2, warnings.Count);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_face_of_100000_corners_loads_quickly()
+    {
+        using var failures = new LoaderFailures();
+        const int n = 100_000;
+        var text = new StringBuilder();
+        for (var k = 0; k < n; k++)
+        {
+            var angle = 2 * Math.PI * k / n;
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"v {Math.Cos(angle):R} {Math.Sin(angle):R} 0\n");
+        }
+        text.Append('f');
+        for (var k = 1; k <= n; k++) text.Append(' ').Append(k);
+        text.Append('\n');
+        var path = Write("circle.obj", text.ToString());
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var model = ModelLoader.Load(_world, path)!;
+        Assert.True(watch.Elapsed < Quick, $"took {watch.Elapsed}");
+        // the fan drops the few triangles whose corners are collinear in single precision
+        Assert.InRange(model.Surfaces.Sum(s => s.TriangleCount), n - 100, n - 2);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void Five_megabytes_of_faces_without_positions_give_null_quickly()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        var path = Write("faces.obj", string.Concat(Enumerable.Repeat("f 1 2 3\n", 5 * 1024 * 1024 / 8)));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Null(ModelLoader.Load(_world, path));
+        Assert.True(watch.Elapsed < Quick, $"took {watch.Elapsed}");
+        Assert.Empty(warnings);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void An_mtl_that_is_an_obj_file_loads_no_material()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        var model = ModelLoader.Load(_world, Write("self.obj", "mtllib self.obj\n" + Triangle3 + "usemtl a\nf 1 2 3\n"))!;
+        var brush = Assert.Single(model.Surfaces).GetBrush();
+        Assert.Equal(Vector3.One, brush.Rgb);
+        Assert.Equal("LoadMesh \"self.obj\": 1 line skipped; line 5: the material \"a\" is not defined", Assert.Single(warnings).Text);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_missing_mtl_is_warned_once_per_line()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        ModelLoader.Load(_world, Write("nomtl.obj", "mtllib gone.mtl\n" + Triangle3 + "f 1 2 3\n"));
+        Assert.Equal("LoadMesh \"nomtl.obj\": 1 line skipped; line 1: the .mtl file \"gone.mtl\" cannot be read", Assert.Single(warnings).Text);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_mtllib_line_with_several_unreadable_names_counts_once()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        ModelLoader.Load(_world, Write("many.obj", "mtllib a.mtl b.mtl c.mtl\n" + Triangle3 + "f 1 2 3\n"));
+        Assert.StartsWith("LoadMesh \"many.obj\": 1 line skipped; line 1:", Assert.Single(warnings).Text);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void The_same_mtl_named_by_many_lines_is_read_once()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        Write("a.mtl", "newmtl a\nKd 0 1 0\n");
+        var text = string.Concat(Enumerable.Repeat("mtllib a.mtl\n", 100_000)) + Triangle3 + "usemtl a\nf 1 2 3\n";
+        var path = Write("rep.obj", text);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var model = ModelLoader.Load(_world, path)!;
+        Assert.True(watch.Elapsed < Quick, $"took {watch.Elapsed}");
+        Assert.Equal(new Vector3(0, 1, 0), Assert.Single(model.Surfaces).GetBrush().Rgb);
+        Assert.Empty(warnings);   // a repeat is not a skip
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void The_same_missing_mtl_named_by_many_lines_is_quick()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        var path = Write("repgone.obj", string.Concat(Enumerable.Repeat("mtllib gone.mtl\n", 100_000)) + Triangle3 + "f 1 2 3\n");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.NotNull(ModelLoader.Load(_world, path));
+        Assert.True(watch.Elapsed < Quick, $"took {watch.Elapsed}");
+        Assert.StartsWith("LoadMesh \"repgone.obj\": 100000 lines skipped; line 1:", Assert.Single(warnings).Text);
+        failures.AssertNone();
+    }
+
+    [Theory]
+    [InlineData("map_Kd -s 1 1 1")]
+    [InlineData("map_Kd -clamp on")]
+    [InlineData("map_Kd -o 1")]
+    [InlineData("map_Kd -o 1 2 3")]
+    [InlineData("map_Kd -bm")]
+    public void A_map_with_only_options_is_ignored_and_Kd_is_the_colour(string map)
+    {
+        using var failures = new LoaderFailures();
+        var brush = BrushOf("newmtl a\nKd 1 0 0\n" + map + "\n", fileName: "opts" + Math.Abs(map.GetHashCode()));
+        Assert.Equal(new Vector3(1, 0, 0), brush.Rgb);
+        Assert.Null(brush.GetTexture());
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void An_origin_option_with_too_few_numbers_before_the_file_name_takes_the_name()
+    {
+        using var failures = new LoaderFailures();
+        WriteTexture("t.bmp");
+        var brush = BrushOf("newmtl a\nmap_Kd -o 1 t.bmp\n");   // -o takes up to three numbers: one is enough
+        Assert.Equal("t.bmp", TextureName(brush));
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void An_mtl_naming_itself_does_not_recurse()
+    {
+        using var failures = new LoaderFailures();
+        var brush = BrushOf("mtllib selfref.mtl\nnewmtl a\nKd 0 1 0\nmtllib selfref.mtl\n", fileName: "selfref");
+        Assert.Equal(new Vector3(0, 1, 0), brush.Rgb);
+        failures.AssertNone();
+    }
+
+    #endregion
 }

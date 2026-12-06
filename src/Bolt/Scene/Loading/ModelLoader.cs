@@ -246,11 +246,9 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
     {
         var loader = World.Textures;
         flags = loader.Filter(written, flags);
-        var name = written.StartsWith(".\\", StringComparison.Ordinal) ? written[2..] : written;
-        var local = FileNames.FromWindows(name).Replace('\\', System.IO.Path.DirectorySeparatorChar).Replace('/', System.IO.Path.DirectorySeparatorChar);
-        var cut = Math.Max(name.LastIndexOf('\\'), name.LastIndexOf('/'));
+        var (name, local, fileOnly) = PrepareName(written);
         var modelFolder = ModelFolder;
-        if (TryLoad(System.IO.Path.Combine(modelFolder, name[(cut + 1)..]), flags) is { } beside)
+        if (TryLoad(System.IO.Path.Combine(modelFolder, fileOnly), flags) is { } beside)
             return beside;
         if (IsNetworkName(name))
             return new WorldTexture(new TextureData(0, 0, WorldTexture.CreatedFlags(flags), 0, name, []));
@@ -266,6 +264,22 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
             full = local;
         }
         return TryLoad(full, flags) ?? new WorldTexture(new TextureData(0, 0, WorldTexture.CreatedFlags(flags), 0, full, []));
+    }
+
+    /// <summary>A file name as a model file writes it, ready to be looked for: <see cref="Name"/> without a leading
+    /// <c>.\</c>, <see cref="Local"/> that name in the system's separators,
+    /// <see cref="FileOnly"/> its last part.</summary>
+    internal readonly record struct PreparedName(string Name, string Local, string FileOnly);
+
+    /// <summary>Prepares a file name written in a model or material file the one way every lookup of such a name does
+    /// (textures, <c>.mtl</c> libraries): a leading <c>.\</c> is dropped, Windows separators become the system's, and the
+    /// last part (the name alone) is cut off for the look beside the model.</summary>
+    internal static PreparedName PrepareName(string written)
+    {
+        var name = written.StartsWith(".\\", StringComparison.Ordinal) ? written[2..] : written;
+        var local = FileNames.FromWindows(name).Replace('\\', System.IO.Path.DirectorySeparatorChar).Replace('/', System.IO.Path.DirectorySeparatorChar);
+        var cut = Math.Max(name.LastIndexOf('\\'), name.LastIndexOf('/'));
+        return new PreparedName(name, local, name[(cut + 1)..]);
     }
 
     /// <summary>A name starting with two slashes or backslashes: a network path (<c>\\server\share\x.png</c>) or a

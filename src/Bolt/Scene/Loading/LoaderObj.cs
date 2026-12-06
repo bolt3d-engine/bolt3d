@@ -32,11 +32,21 @@ internal sealed class LoaderObj : IModelFormat
 
     const char CornerSeparator = '/';
 
-    // The reasons a line is skipped, as the warning will word them.
-    const string ReasonPosition = "bad position", ReasonTexture = "bad texture coordinate", ReasonNormal = "bad normal",
-        ReasonFaceShort = "face with fewer than 3 corners", ReasonFaceCorner = "face with a corner that cannot be read",
-        ReasonFaceIndex = "face naming a position that does not exist",
-        ReasonMaterial = "material that no material library defines";
+    // The reasons a line is skipped, as the warning words them (string.Format patterns where the reason names something).
+    const string ReasonNumber = "the number \"{0}\" cannot be read", ReasonNumbers = "the line needs {0} numbers",
+        ReasonTooLarge = "the numbers are too large",
+        ReasonFaceShort = "the face has fewer than 3 corners", ReasonFaceCorner = "the corner \"{0}\" cannot be read",
+        ReasonFaceIndex = "the face names position {0} of {1}",
+        ReasonFaceBadPosition = "the face names position {0}, which cannot be read",
+        ReasonMaterial = "the material \"{0}\" is not defined";
+
+    /// <summary>The warning's key (followed by the model's full path) and its text: the command, the file name, how many
+    /// lines were skipped and the first of them with its reason.</summary>
+    const string WarningKeyPrefix = "obj ", WarningText = "{0} \"{1}\": {2} {3} skipped; line {4}: {5}",
+        WordLine = "line", WordLines = "lines";
+
+    /// <summary>How many numbers a position or normal (3) and a texture coordinate (1, the second is optional) needs.</summary>
+    const int PositionNumbers = 3, TextureNumbers = 1;
 
     /// <summary>How many parts a corner has at most: position, texture coordinate, normal.</summary>
     const int MaxCornerParts = 3;
@@ -94,7 +104,7 @@ internal sealed class LoaderObj : IModelFormat
         readonly List<BVector?> _normals = [];   // unit length, or zero for a normal of no length
         Model? _root;
         bool _sawObject;
-        int _skipped, _firstSkippedLine;
+        int _skipped, _firstSkippedLine, _lastSkippedLine;
         string? _firstSkipReason;
 
         // the object being read
@@ -132,14 +142,32 @@ internal sealed class LoaderObj : IModelFormat
             _materials.FreeBrushes();
         }
 
-        /// <summary>Counts a line that was left out and keeps the first one's number and reason (the load's warning).</summary>
-        void Skip(int line, string reason)
+        /// <summary>Counts a line that was left out and keeps the first one's number and reason (the load's warning). A
+        /// line counts once, however many things in it were wrong. <paramref name="reason"/> is a
+        /// <see cref="string.Format(string, object?[])"/> pattern for <paramref name="a"/> and <paramref name="b"/>, put
+        /// together only for the first line: a file of a million bad lines costs no text.</summary>
+        void Skip(int line, string reason, object? a, object? b)
         {
+            if (line == _lastSkippedLine) return;
+            _lastSkippedLine = line;
             if (_skipped++ == 0)
             {
                 _firstSkippedLine = line;
-                _firstSkipReason = reason;
+                _firstSkipReason = string.Format(reason, a, b);
             }
+        }
+
+        void Skip(int line, string reason, object? a) => Skip(line, reason, a, null);
+
+        void Skip(int line, string reason) => Skip(line, reason, null, null);
+
+        /// <summary>The one warning of a load that skipped lines: through the world, keyed by the model's full path.</summary>
+        void Warn()
+        {
+            if (_skipped == 0) return;
+            var text = string.Format(WarningText, _context.Command, System.IO.Path.GetFileName(_context.Path), _skipped,
+                _skipped == 1 ? WordLine : WordLines, _firstSkippedLine, _firstSkipReason);
+            _context.World.Warn(WarningKeyPrefix + System.IO.Path.GetFullPath(_context.Path), text);
         }
 
         public Model? File()
@@ -183,7 +211,9 @@ internal sealed class LoaderObj : IModelFormat
                 }
             }
             EndObject();
-            return _root.Children.Count > 0 ? _root : null;
+            if (_root.Children.Count == 0) return null;
+            Warn();
+            return _root;
         }
 
         /// <summary><c>usemtl name</c>: the faces that follow get that material's brush, or the white one when no
@@ -193,7 +223,7 @@ internal sealed class LoaderObj : IModelFormat
             var name = string.Join(' ', line.Fields);
             _brush = _materials.Find(name) ?? _defaultBrush;
             if (_brush == _defaultBrush)
-                Skip(line.Number, ReasonMaterial);
+                Skip(line.Number, ReasonMaterial, name);
         }
 
         /// <summary><c>s off</c>, <c>s 0</c> or <c>s N</c>; a line that names neither leaves the group as it is.</summary>
@@ -204,6 +234,24 @@ internal sealed class LoaderObj : IModelFormat
                 _group = GroupFlat;
             else if (ObjText.TryIndex(line.Fields[0], out var group))
                 _group = Math.Max(group, GroupFlat);   // a negative number is no group either
+        }
+
+        /// <summary>The first of the first <paramref name="count"/> words of <paramref name="fields"/> that is not a
+        /// number, or null when all are (or the line has fewer words, which the caller checks).</summary>
+        static string? FirstBadNumber(string[] fields, int count)
+        {
+            for (var k = 0; k < count && k < fields.Length; k++)
+                if (!ObjText.TryFloat(fields[k], out _)) return fields[k];
+            return null;
+        }
+
+        /// <summary>Skips a <c>v</c>, <c>vt</c> or <c>vn</c> line whose numbers could not be read, with the reason.</summary>
+        void SkipNumbers(ObjLine line, int count)
+        {
+            if (FirstBadNumber(line.Fields, count) is { } bad)
+                Skip(line.Number, ReasonNumber, bad);
+            else
+                Skip(line.Number, ReasonNumbers, count);
         }
 
         void Vertex(ObjLine line)
@@ -218,9 +266,12 @@ internal sealed class LoaderObj : IModelFormat
                     _positions.Add(p);
                     return;
                 }
+                _positions.Add(null);
+                Skip(line.Number, ReasonTooLarge);
+                return;
             }
             _positions.Add(null);
-            Skip(line.Number, ReasonPosition);
+            SkipNumbers(line, PositionNumbers);
         }
 
         void Texture(ObjLine line)
@@ -234,7 +285,7 @@ internal sealed class LoaderObj : IModelFormat
                 return;
             }
             _textures.Add(null);
-            Skip(line.Number, ReasonTexture);
+            SkipNumbers(line, f.Length < 2 ? TextureNumbers : TextureNumbers + 1);
         }
 
         void Normal(ObjLine line)
@@ -258,7 +309,7 @@ internal sealed class LoaderObj : IModelFormat
                 return;
             }
             _normals.Add(null);
-            Skip(line.Number, ReasonNormal);
+            SkipNumbers(line, PositionNumbers);
         }
 
         /// <summary>A 1-based or negative (counting back from the newest) index as a 0-based one; false when it is 0 or
@@ -271,30 +322,44 @@ internal sealed class LoaderObj : IModelFormat
             return resolved != NoIndex;
         }
 
-        /// <summary>One <c>v</c>, <c>v/vt</c>, <c>v//vn</c> or <c>v/vt/vn</c> corner. False (with the reason) when the
-        /// face has to be skipped; a <c>vt</c> or <c>vn</c> that does not exist is only left out of the corner.</summary>
-        bool TryCorner(string word, out Corner corner, out string reason)
+        /// <summary>One <c>v</c>, <c>v/vt</c>, <c>v//vn</c> or <c>v/vt/vn</c> corner. False when the face has to be skipped
+        /// (the line is then counted, with its reason); a <c>vt</c> or <c>vn</c> that does not exist is only left out of
+        /// the corner.</summary>
+        bool TryCorner(string word, int line, out Corner corner)
         {
             corner = default;
-            reason = ReasonFaceCorner;
             var parts = word.Split(CornerSeparator);
             if (parts.Length > MaxCornerParts || !ObjText.TryIndex(parts[0], out var v))
+            {
+                Skip(line, ReasonFaceCorner, word);
                 return false;
+            }
             var texture = NoIndex;
             var normal = NoIndex;
             if (parts.Length > 1 && parts[1].Length > 0)
             {
-                if (!ObjText.TryIndex(parts[1], out var t)) return false;
-                if (Resolve(t, _textures.Count, out texture) && _textures[texture] is null) return false;
+                if (!ObjText.TryIndex(parts[1], out var t) || (Resolve(t, _textures.Count, out texture) && _textures[texture] is null))
+                {
+                    Skip(line, ReasonFaceCorner, word);
+                    return false;
+                }
             }
             if (parts.Length > 2 && parts[2].Length > 0)
             {
-                if (!ObjText.TryIndex(parts[2], out var n)) return false;
-                if (Resolve(n, _normals.Count, out normal) && _normals[normal] is null) return false;
+                if (!ObjText.TryIndex(parts[2], out var n) || (Resolve(n, _normals.Count, out normal) && _normals[normal] is null))
+                {
+                    Skip(line, ReasonFaceCorner, word);
+                    return false;
+                }
             }
-            if (!Resolve(v, _positions.Count, out var position) || _positions[position] is null)
+            if (!Resolve(v, _positions.Count, out var position))
             {
-                reason = ReasonFaceIndex;
+                Skip(line, ReasonFaceIndex, v, _positions.Count);
+                return false;
+            }
+            if (_positions[position] is null)
+            {
+                Skip(line, ReasonFaceBadPosition, v);
                 return false;
             }
             corner = new Corner(position, texture, normal);
@@ -311,11 +376,8 @@ internal sealed class LoaderObj : IModelFormat
             var read = new Corner[line.Fields.Length];
             for (var k = 0; k < read.Length; k++)
             {
-                if (!TryCorner(line.Fields[k], out read[k], out var reason))
-                {
-                    Skip(line.Number, reason);
+                if (!TryCorner(line.Fields[k], line.Number, out read[k]))
                     return;
-                }
             }
             // the corners as the triangles will wind them: reversed when the matrix mirrors, as Loader3ds does (the first
             // corner stays first, so that a triangle keeps its first corner)
