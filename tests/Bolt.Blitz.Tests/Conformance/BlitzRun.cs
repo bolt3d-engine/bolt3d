@@ -53,6 +53,25 @@ static class BlitzRun
     public static BlitzRuntimeException Fails(string source, string input = "") =>
         Assert.Throws<BlitzRuntimeException>(() => Load(source, new TestHost(input)).Run());
 
+    /// <summary>Like <see cref="Output"/> for programs that use sockets: the run binds to 127.0.0.1 only (never the oracle:
+    /// Blitz3D must not listen), in debug or release mode.</summary>
+    public static string LoopbackOutput(string source, bool debug = true)
+    {
+        var host = new TestHost();
+        LoadLoopback(source, host, debug).Run();
+        return host.Output.ToString();
+    }
+
+    /// <summary>The runtime error a socket program stops with, bound to 127.0.0.1 only, in debug or release mode.</summary>
+    public static BlitzRuntimeException LoopbackFails(string source, bool debug = true) =>
+        Assert.Throws<BlitzRuntimeException>(() => LoadLoopback(source, new TestHost(), debug).Run());
+
+    public static BlitzProgram LoadLoopback(string source, IBlitzHost host, bool debug = true) =>
+        BlitzProgram.LoadFromText(File, source, new BlitzRunOptions
+        {
+            Host = host, Debug = debug && !ForceRelease, SocketBindAddress = System.Net.IPAddress.Loopback,
+        });
+
     /// <summary>The compile error of the program.</summary>
     public static BlitzCompileException CompileError(string source) =>
         Assert.Throws<BlitzCompileException>(() => Load(source, new TestHost()));
