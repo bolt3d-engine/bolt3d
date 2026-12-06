@@ -337,7 +337,7 @@ game and to every example that uses media from outside the project:
 
 1. Write the page `docs/help/examples/<name>.md`: a level-1 title, what the program shows, `## Keys`,
    `## Commands to read about` (links such as `[Flip](command:Flip)`), and, when it uses third-party media,
-   `## Media` with one item for each work: its title, author, licence and the address of its page (written as plain text in backticks: help pages link only to other pages of the help).
+   `## Media` with one item for each work: its title, author, licence and a link to its page, written as `[title](https://opengameart.org/...)`.
 2. Credit the media. Put each file in `samples/blitz/CREDITS.md`: one table row with the file (a path relative to
    `samples/blitz`; a folder of files from one work may end in `/*`), the work, the author, the licence (CC0, CC-BY 3.0
    or 4.0, OGA-BY 3.0 or 4.0, CC-BY-SA 3.0 or 4.0), the work's page on `https://opengameart.org/` and whether the file

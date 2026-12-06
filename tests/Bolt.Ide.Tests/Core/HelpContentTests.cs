@@ -374,7 +374,9 @@ public class HelpContentTests
                 foreach (var link in inlines.OfType<LinkRun>())
                 {
                     var target = library.Resolve(id, link.Target);
-                    Assert.True(target.Kind is HelpTargetKind.Page or HelpTargetKind.Example, $"{id}: {link.Target} -> {target.Kind}");
+                    Assert.True(target.Kind is HelpTargetKind.Page or HelpTargetKind.Example
+                        || (target.Kind == HelpTargetKind.External && link.Target.StartsWith("https://", StringComparison.Ordinal)),
+                        $"{id}: {link.Target} -> {target.Kind}");
                 }
         }
     }

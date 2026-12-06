@@ -324,7 +324,9 @@ public class HelpLibraryTests : IDisposable
             foreach (var link in LinksOf(page.Blocks))
             {
                 var target = lib.Resolve(id, link.Target);
-                Assert.True(target.Kind is HelpTargetKind.Page or HelpTargetKind.Example, $"{id}: {link.Target} -> {target.Kind}");
+                Assert.True(target.Kind is HelpTargetKind.Page or HelpTargetKind.Example
+                    || (target.Kind == HelpTargetKind.External && link.Target.StartsWith("https://", StringComparison.Ordinal)),
+                    $"{id}: {link.Target} -> {target.Kind}");
             }
         }
     }
