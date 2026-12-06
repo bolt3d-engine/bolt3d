@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Bolt.Ide.Core;
 
-/// <param name="Group">"Tutorials", "Examples" or "Demos".</param>
+/// <param name="Group">"Tutorials", "Examples", "Games" or "Demos" (the pane shows them in that order).</param>
 /// <param name="Path">Full path of the program.</param>
 /// <param name="HelpPageId">The help page that goes with the entry; else null.</param>
 public sealed record ExampleEntry(string Group, string Title, string Path, string Description, string? HelpPageId);

@@ -23,10 +23,13 @@ static class HelpFixture
         ide.WriteFile("examples/bounce.bb", "Print \"bounce\"\r\n");
         ide.WriteFile("examples/tutorials/first.bb", "Print \"first\"\r\n");
         ide.WriteFile("examples/island/island.bb", "Print \"island\"\r\n");
+        ide.WriteFile("examples/game.bb", "Print \"game\"\r\n");
+        ide.WriteFile("help/examples/island.md", "# The island\n\nA tour.\n");
         if (withExamplesList)
             ide.WriteFile("help/examples.md",
                 "# Examples\n\n## Tutorials\n- [First window](tutorials/first.bb): Opens a window. (help: tutorials/01-first)\n\n"
-                + "## Examples\n- [Bounce](bounce.bb): A bouncing ball.\n\n## Demos\n- [Island](island/island.bb): An island.\n");
+                + "## Examples\n- [Bounce](bounce.bb): A bouncing ball.\n\n## Demos\n- [Island](island/island.bb): An island. (help: examples/island)\n\n"
+                + "## Games\n- [Game](game.bb): A game.\n");
         var catalog = CommandCatalog.Default;
         var examplesList = ExamplesList.Load(Path.Combine(help, "examples.md"), examples);
         var services = ide.NewServices(Settings.Load(ide.SettingsPath), examplesList);

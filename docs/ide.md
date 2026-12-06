@@ -320,16 +320,34 @@ viewer adds the list) and no signature. These files are not pages of their own: 
 page that shows them is `category:<slug>`. Every category must have one, and a test
 checks that. For a category of Bolt's own commands, say that real Blitz3D does not have them.
 
-### An example or a demo
+### An example, a game or a demo
 
 Put the program in `samples/blitz/`, then add a line to the right group of `docs/help/examples.md`:
 
 ```
-- [Title](path/from/samples/blitz.bb): One line about what it shows.
+- [Title](path/from/samples/blitz.bb): One line about what it shows. (help: examples/<name>)
 ```
 
-The groups are the level-2 headings `Tutorials`, `Examples` and `Demos`. The path is relative to `samples/blitz`. Every
-listed program must exist and compile, and a test checks both.
+The groups are the level-2 headings `Tutorials`, `Examples`, `Games` and `Demos`, shown in that order; a group with no
+entries is not shown. The path is relative to `samples/blitz`. Every listed program must exist and compile, and a test
+checks both.
+
+The `(help: ...)` ending is optional. An entry that has it shows that help page when it is selected. Give one to every
+game and to every example that uses media from outside the project:
+
+1. Write the page `docs/help/examples/<name>.md`: a level-1 title, what the program shows, `## Keys`,
+   `## Commands to read about` (links such as `[Flip](command:Flip)`), and, when it uses third-party media,
+   `## Media` with one item for each work: its title, author, licence and the address of its page (written as plain text in backticks: help pages link only to other pages of the help).
+2. Credit the media. Put each file in `samples/blitz/CREDITS.md`: one table row with the file (a path relative to
+   `samples/blitz`; a folder of files from one work may end in `/*`), the work, the author, the licence (CC0, CC-BY 3.0
+   or 4.0, OGA-BY 3.0 or 4.0, CC-BY-SA 3.0 or 4.0), the work's page on `https://opengameart.org/` and whether the file
+   was changed. A file made for the project goes in the list "Made for Bolt" instead. The program starts with a comment
+   that names the author and the licence of what it loads. The island keeps its own `island/CREDITS.md`.
+3. Keep the media small (the credited files together stay under 15 MB), name the files in lower case, and write paths
+   in the program with `/`, with no drive letter.
+
+`tests/Bolt.Ide.Tests/Core/ExampleMediaTests.cs` checks all of this: every media file is credited, every row is
+whole, and a program that loads a credited work has a page with a `## Media` section that names the author.
 
 ### A tutorial
 

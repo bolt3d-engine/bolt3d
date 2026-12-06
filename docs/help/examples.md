@@ -26,4 +26,4 @@ Six small programs for beginners. Each has a help page that builds it step by st
 
 ## Demos
 
-- [The island](island/island.bb): A 90-second tour of a tropical island in seven stops, then free flight with Space.
+- [The island](island/island.bb): A 90-second tour of a tropical island in seven stops, then free flight with Space. (help: examples/island)

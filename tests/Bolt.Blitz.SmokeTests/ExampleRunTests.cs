@@ -1,0 +1,87 @@
+using System.Runtime.CompilerServices;
+using Bolt.Audio;
+using Xunit.Abstractions;
+
+namespace Bolt.Blitz.SmokeTests;
+
+/// <summary>A fact that is skipped when <c>BOLT_NO_WINDOW_TESTS=1</c>: it opens a (small) program window.</summary>
+public sealed class WindowFactAttribute : FactAttribute
+{
+    public WindowFactAttribute()
+    {
+        if (Environment.GetEnvironmentVariable("BOLT_NO_WINDOW_TESTS") == "1")
+            Skip = "BOLT_NO_WINDOW_TESTS=1";
+    }
+}
+
+/// <summary>One short muted run of an example program in samples/blitz, after the pattern of
+/// <see cref="DemoTests"/>: compiled from disk, run in a window on the test assembly's silent sound device (and muted),
+/// with the program's folder as its working directory, as <c>bolt run</c> does. <see cref="Run"/> lets it draw some
+/// frames, sends the keys, then Esc, and fails on a runtime error, on anything in the debug log, when the program does
+/// not end by itself after Esc, or when nothing was drawn. No pictures are compared.</summary>
+[Collection(WindowCollection.Name)]
+public sealed class ExampleRunTests(ITestOutputHelper log)
+{
+    const int Esc = 1, Space = 57;
+
+    static string SamplesDir([CallerFilePath] string thisFile = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "samples", "blitz"));
+
+    /// <summary>Runs the program under samples/blitz. It draws <paramref name="frames"/> frames; then each key of
+    /// <paramref name="keysThenEsc"/> is pressed and released in a frame of its own, then Esc. Returns the host (for the
+    /// caller's own checks) and what the program printed.</summary>
+    /// <param name="relativePath">Relative to samples/blitz, with "/".</param>
+    internal (WindowHost Host, string Output) Run(string relativePath, int frames, params int[] keysThenEsc)
+    {
+        Assert.True(Environment.GetEnvironmentVariable("BOLT_AUDIO_TESTS") == "1" || !AudioDevice.Default.IsAvailable,
+            "the program would be heard: the tests' sound device is not the silent one");
+        var path = Path.Combine(SamplesDir(), relativePath.Replace('/', Path.DirectorySeparatorChar));
+        Assert.True(File.Exists(path), path);
+        var debugLog = new StringWriter { NewLine = "\n" };
+        var previous = Console.Error;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        GraphicsRun.OnGpu(() => Console.SetError(debugLog));
+        WindowHost host;
+        string output;
+        try
+        {
+            (host, output) = GraphicsRun.RunFile(path, o =>
+            {
+                o.WorkingDirectory = Path.GetDirectoryName(path)!;
+                o.Mute = true;
+            }, h =>
+            {
+                h.CountDrawCalls = true;
+                h.Script.When(() => h.Presents >= 3, x => x.InjectMouseMove(200, 150));
+                var keys = keysThenEsc.Length > 0 && keysThenEsc[^1] == Esc ? keysThenEsc[..^1] : keysThenEsc;
+                var at = frames;
+                foreach (var key in keys)
+                {
+                    var (when, k) = (at++, key);
+                    h.Script.When(() => h.Presents >= when, x => { x.InjectKey(k, true); x.InjectKey(k, false); });
+                }
+                var escAt = at;
+                h.Script.When(() => h.Presents >= escAt, x => { x.InjectKey(Esc, true); x.InjectKey(Esc, false); });
+            });
+        }
+        finally
+        {
+            GraphicsRun.OnGpu(() => Console.SetError(previous));
+        }
+        log.WriteLine($"{relativePath}: {watch.ElapsedMilliseconds} ms, {host.Presents} presents, at most {host.MostDrawCallsInAPresent} draw calls a frame");
+        Assert.Equal("", debugLog.ToString());
+        Assert.True(host.EndedByEnd, $"{relativePath} did not end by End");
+        Assert.True(host.Presents >= frames, $"{relativePath} drew only {host.Presents} frames of {frames}");
+        Assert.True(host.MostDrawCallsInAPresent > 0, $"{relativePath} drew nothing");
+        return (host, output);
+    }
+
+    [WindowFact]
+    [Trait("Category", "Gpu")]
+    public void Bounce_draws_thirty_frames_and_Esc_ends_it()
+    {
+        var (host, output) = Run("bounce.bb", 30, Esc);
+        Assert.Equal("", output);
+        Assert.InRange(host.Presents, 30, 40);
+    }
+}

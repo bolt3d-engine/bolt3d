@@ -5,11 +5,11 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Bolt.Ide.Core;
 
-/// <summary>The tree of tutorials, examples and demos. Selecting an entry shows its description (a tutorial's page opens
+/// <summary>The tree of tutorials, examples, games and demos. Selecting an entry shows its description (an entry's help page, when it has one, opens
 /// in the help pane); opening one gives a read-only built-in tab.</summary>
 public partial class ExamplesPane : UserControl
 {
-    static readonly string[] KnownGroups = ["Tutorials", "Examples", "Demos"];
+    static readonly string[] KnownGroups = ["Tutorials", "Examples", "Games", "Demos"];
 
     readonly MainWindow window;
     readonly List<(string Group, List<ExampleEntry> Entries)> groups = [];
@@ -62,7 +62,7 @@ public partial class ExamplesPane : UserControl
     public IReadOnlyList<ExampleEntry> EntriesOf(string group) =>
         groups.FirstOrDefault(g => g.Group == group).Entries ?? [];
 
-    /// <summary>Selects the entry and shows its description; a tutorial's page is shown in the help pane.</summary>
+    /// <summary>Selects the entry and shows its description; its help page, when it has one, is shown in the help pane.</summary>
     public void Select(ExampleEntry entry)
     {
         selecting = true;
@@ -88,7 +88,7 @@ public partial class ExamplesPane : UserControl
     void Show(ExampleEntry entry)
     {
         DescriptionText.Text = entry.Description;
-        if (entry.Group == "Tutorials" && entry.HelpPageId is { } page)
+        if (entry.HelpPageId is { } page)
         {
             if (!window.Services.Settings.ShowHelp)
                 window.ShowPane(Pane.Help, true);
