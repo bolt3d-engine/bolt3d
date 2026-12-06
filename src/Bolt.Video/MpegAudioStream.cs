@@ -36,14 +36,17 @@ public sealed class MpegAudioStream : Stream
     /// audio packet in the first <see cref="ProbeBytes"/>.</summary>
     public static MpegAudioStream? Open(Stream source)
     {
-        var demuxer = new MpegDemuxer(source);
-        var audio = new MpegAudioStream(demuxer);
-        if (demuxer.LooksLikeMpeg && !demuxer.IsBareVideo)
+        MpegAudioStream? audio = null;
+        try
         {
-            while (demuxer.BytesRead <= ProbeBytes + MpegDemuxer.ReadBufferBytes && audio.FillPacket())
-            {
-                if (audio._packetLength > 0) return audio;
-            }
+            audio = new MpegAudioStream(new MpegDemuxer(source));
+            if (audio._demuxer.LooksLikeMpeg && !audio._demuxer.IsBareVideo && audio.FillPacket(ProbeBytes)) return audio;
+        }
+        catch
+        {
+            if (audio is null) source.Dispose();
+            else audio.Dispose();
+            throw;
         }
         audio.Dispose();
         return null;
@@ -89,12 +92,13 @@ public sealed class MpegAudioStream : Stream
         base.Dispose(disposing);
     }
 
-    /// <summary>Loads the next audio packet; false at the end of the data.</summary>
-    private bool FillPacket()
+    /// <summary>Loads the next audio packet; false at the end of the data, or when more than <paramref name="byteLimit"/>
+    /// bytes were taken from the source without finding one (the probe).</summary>
+    private bool FillPacket(long byteLimit = long.MaxValue)
     {
         _packetPosition = 0;
         _packetLength = 0;
-        while (_demuxer.TryReadPacket(out var stream, out var payload))
+        while (_demuxer.BytesRead <= byteLimit && _demuxer.TryReadPacket(out var stream, out var payload))
         {
             if (stream != MpegDemuxer.AudioStream) continue;
             payload.CopyTo(_packet);

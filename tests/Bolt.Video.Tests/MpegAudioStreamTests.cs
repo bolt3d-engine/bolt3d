@@ -54,4 +54,30 @@ public class MpegAudioStreamTests
         Assert.Null(MpegAudioStream.Open(AppContext.BaseDirectory));
         Assert.Null(MpegAudioStream.Open(new MemoryStream(Enumerable.Repeat((byte)0x55, 64).ToArray())));
     }
+
+    [Fact]
+    public void Audio_after_the_probe_range_gives_null_without_reading_the_whole_file()
+    {
+        var video = Clips.Bytes("ipb25.mpg");
+        var sound = Clips.Bytes("sound30.mpg");
+        var data = new MemoryStream();
+        for (var i = 0; i < 120; i++) data.Write(video);
+        Assert.True(data.Length > MpegAudioStream.ProbeBytes);
+        data.Write(sound);
+        var source = new CountingStream(data.ToArray());
+        Assert.Null(MpegAudioStream.Open(source));
+        Assert.InRange(source.Count, 1, MpegAudioStream.ProbeBytes + 2 * MpegDemuxer.ReadBufferBytes);
+    }
+
+    private sealed class CountingStream(byte[] data) : MemoryStream(data)
+    {
+        public long Count { get; private set; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var n = base.Read(buffer, offset, count);
+            Count += n;
+            return n;
+        }
+    }
 }
