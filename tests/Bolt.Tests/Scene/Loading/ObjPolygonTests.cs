@@ -103,8 +103,12 @@ public sealed class ObjPolygonTests
             // clipping does cut the pentagram, whatever the triangles it makes
             if (outline != star) Assert.All(triangles, t => Assert.Equal(0, t.A));
         }
-        Assert.True(timer.ElapsedMilliseconds < 1000, $"took {timer.ElapsedMilliseconds} ms");
+        Assert.True(timer.Elapsed < NoHang, $"took {timer.ElapsedMilliseconds} ms");
     }
+
+    /// <summary>The time a cut may take: the limit catches a hang or quadratic work, not speed, so a slow test node does
+    /// not trip it.</summary>
+    static readonly TimeSpan NoHang = TimeSpan.FromSeconds(10);
 
     [Fact]
     public void A_small_model_keeps_its_triangles()

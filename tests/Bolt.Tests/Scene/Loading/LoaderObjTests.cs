@@ -584,6 +584,41 @@ public sealed class LoaderObjTests : IDisposable
     }
 
     [Fact]
+    public void Mtl_keywords_are_read_in_any_case_and_obj_keywords_are_not()
+    {
+        using var failures = new LoaderFailures();
+        WriteTexture("t.bmp");
+        Assert.Equal(new Vector3(1, 0, 0), BrushOf("newmtl a\nkd 1 0 0\n", fileName: "k1").Rgb);
+        Assert.Equal(new Vector3(0, 1, 0), BrushOf("NEWMTL a\nKD 0 1 0\n", fileName: "k2").Rgb);
+        Assert.Equal("t.bmp", TextureName(BrushOf("newmtl a\nmap_kd t.bmp\n", fileName: "k3")));
+        Assert.Equal("t.bmp", TextureName(BrushOf("newmtl a\nMap_Kd t.bmp\n", fileName: "k4")));
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_texture_is_loaded_when_its_material_is_first_used()
+    {
+        using var failures = new LoaderFailures();
+        WriteTexture("t.bmp");
+        WriteTexture("u.bmp");
+        Write("lazy.mtl", "newmtl a\nmap_Kd t.bmp\nnewmtl b\nmap_Kd u.bmp\n");
+        var path = Write("lazy.obj", "mtllib lazy.mtl\n" + OneTriangle + "usemtl a\nf 1 2 3\nusemtl a\nf 1 3 2\n");
+        var context = new ModelReadContext(_world, path, File.ReadAllBytes(path), new Bolt.Scene.Geom.BTransform(), LoadHints.None, null);
+        try
+        {
+            var model = new LoaderObj().Read(context)!;
+            Assert.Equal(1, context.TextureFileCount);   // t.bmp only: u.bmp's material was never used
+            Assert.Single(model.Children);
+        }
+        finally
+        {
+            context.ReleaseTextures();
+            context.FreeAll();
+        }
+        failures.AssertNone();
+    }
+
+    [Fact]
     public void Map_options_are_skipped()
     {
         using var failures = new LoaderFailures();
@@ -741,7 +776,9 @@ public sealed class LoaderObjTests : IDisposable
         return seen;
     }
 
-    static readonly TimeSpan Quick = TimeSpan.FromSeconds(1);
+    /// <summary>The time a load may take: these tests catch a hang or quadratic work, not speed, so the limit is far
+    /// above what a load needs and a slow test node does not trip it.</summary>
+    static readonly TimeSpan Quick = TimeSpan.FromSeconds(10);
 
     [Fact]
     public void A_face_naming_a_missing_position_is_skipped_and_warned()
@@ -865,7 +902,7 @@ public sealed class LoaderObjTests : IDisposable
         Assert.Null(ModelLoader.Load(_world, WriteBytes("rubbish.obj", rubbish)));
         Assert.Null(ModelLoader.Load(_world, WriteBytes("image.obj", png)));
         Assert.True(watch.Elapsed < Quick);
-        Assert.Empty(warnings);   // nothing loaded: the null is the answer
+        Assert.Empty(warnings);   // nothing loaded and nothing skipped: the null is the answer
         failures.AssertNone();
     }
 
@@ -915,7 +952,40 @@ public sealed class LoaderObjTests : IDisposable
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Assert.Null(ModelLoader.Load(_world, path));
         Assert.True(watch.Elapsed < Quick, $"took {watch.Elapsed}");
-        Assert.Empty(warnings);
+        // a load that gives nothing still says what it skipped
+        Assert.Equal($"LoadMesh \"faces.obj\": {5 * 1024 * 1024 / 8} lines skipped; line 1: the face names position 1 of 0",
+            Assert.Single(warnings).Text);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void A_load_that_gives_null_after_skipping_lines_warns()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        var path = Write("bad.obj", "v 1 2\nf 1 2 3\n");
+        Assert.Null(ModelLoader.Load(_world, path));
+        var (key, text) = Assert.Single(warnings);
+        Assert.Equal("obj LoadMesh " + Path.GetFullPath(path), key);
+        Assert.Equal("LoadMesh \"bad.obj\": 2 lines skipped; line 1: the line needs 3 numbers", text);
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void Distinct_missing_material_libraries_by_the_hundred_thousand_load_quickly()
+    {
+        using var failures = new LoaderFailures();
+        var warnings = Warnings();
+        const int names = 100_000;
+        var text = new StringBuilder();
+        for (var k = 0; k < names; k++) text.Append("mtllib missing").Append(k).Append(".mtl\n");
+        var path = Write("distinct.obj", text + Triangle3 + "f 1 2 3\n");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var model = ModelLoader.Load(_world, path)!;
+        Assert.True(watch.Elapsed < Quick, $"took {watch.Elapsed}");
+        Assert.Equal(1, Assert.Single(model.Surfaces).TriangleCount);
+        Assert.Equal($"LoadMesh \"distinct.obj\": {names} lines skipped; line 1: the .mtl file \"missing0.mtl\" cannot be read",
+            Assert.Single(warnings).Text);
         failures.AssertNone();
     }
 

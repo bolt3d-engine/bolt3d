@@ -1,6 +1,6 @@
 # Loading Wavefront OBJ models
 
-Date: 2026-12-06. Status: waiting for the owner's approval.
+Date: 2026-12-06. Status: Approved by the owner on 2026-12-06.
 
 One of three new model formats the owner decided on 2026-12-06 (OBJ here; Quake 3 BSP and glTF each in their own
 session and design).

@@ -1207,7 +1207,13 @@ show a mirror or an upside-down texture).
   model's folder, then as written from the model's folder, then as written from the current folder. A name with spaces
   is tried whole first, then split at spaces. A network name is never opened. `newmtl` makes a brush that `usemtl`
   gives to the faces that follow; a later `newmtl` of the same name replaces the earlier one. Faces without a material,
-  or with a name no `.mtl` defines, get a plain white brush.
+  or with a name no `.mtl` defines, get a plain white brush. The keywords of the `.mtl` match whatever their case
+  (`map_Kd`, `map_kd` and `Map_Kd` are the same; the `.obj` keywords are exact). A material's brush, and its texture,
+  are made when a `usemtl` first names it, so a library of 200 materials costs the textures of the ones the model uses.
+  A library name that cannot be found is looked for once; after 16 such names in one load the rest are not looked for
+  (each line still counts as skipped), so a file naming a hundred thousand missing libraries loads at once. A texture
+  of a material is looked for by its file name alone in the model's folder, then as written from the folder of the
+  `.mtl` file that names it, then as written from the current folder.
 
   | In the `.mtl` | Becomes |
   |---------------|---------|
@@ -1227,7 +1233,11 @@ show a mirror or an upside-down texture).
   and a `mtllib` that cannot be read are skipped and counted; a skipped `v`, `vt` or `vn` line still takes its number,
   so later faces keep pointing at the right elements. A `vt` or `vn` index that does not exist counts as absent for
   that corner. `LoadMesh` returns 0 only when no triangle was made (an empty file, a text file that is not an OBJ, a
-  file of positions only); then the load gives 0 and writes no warning, whatever was skipped. Nothing is sized by what the file claims, so a line that claims a huge index costs nothing.
+  file of positions only); then the load gives 0, with the warning below when anything was skipped (an empty file or a
+  file of positions only skipped nothing, and writes none). Nothing is sized by what the file claims, so a line that
+  claims a huge index costs nothing. A face that names a `vt` or `vn` whose own line was skipped is itself skipped. A
+  smoothing group (`s N`) does not cross objects: the faces of group 3 in one object are not smoothed with those of
+  group 3 in the next. Spaces repeated in the name of an object (`o  a   b`) collapse to one (`a b`).
 - **The warning.** When anything was skipped, one line goes to the debug log in debug mode, once per command and
   file per run, and the program goes on:
   `LoadMesh "chair.obj": 3 lines skipped; line 17: the face names position 99 of 8` ("1 line skipped" for one).

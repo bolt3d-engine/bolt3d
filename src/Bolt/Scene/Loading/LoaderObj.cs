@@ -231,9 +231,8 @@ internal sealed class LoaderObj : IModelFormat
                 }
             }
             EndObject();
-            if (_root.Children.Count == 0) return null;
-            Warn();
-            return _root;
+            Warn();   // a load that gives nothing says what it skipped too
+            return _root.Children.Count == 0 ? null : _root;
         }
 
         /// <summary><c>usemtl name</c>: the faces that follow get that material's brush, or the white one when no

@@ -55,7 +55,7 @@ public static class LoadingCommands
     /// <summary>LoaderMatrix: the 3x3 matrix (rows: the images of the X, Y and Z axes) files of the extension are converted
     /// by. The extension is matched as bbLoaderMatrix keeps it: exactly, against the file's lower-case extension without
     /// the dot, so "X" or ".x" never applies. The matrices belong to the world: Graphics3D starts again from the defaults
-    /// ("x" none, "3ds" Y and Z swapped), so a call without Graphics3D has no lasting effect (Blitz3D has no check).</summary>
+    /// ("x" none, "3ds" Y and Z swapped, "obj" Z mirrored), so a call without Graphics3D has no lasting effect (Blitz3D has no check).</summary>
     [BlitzCommand] public static void LoaderMatrix(BlitzRuntime runtime, string file_ext, float xx, float xy, float xz,
         float yx, float yy, float yz, float zx, float zy, float zz)
     {

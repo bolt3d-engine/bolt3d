@@ -21,6 +21,23 @@ internal sealed class ObjMaterials
         KeywordIllumination = "illum", KeywordAlpha = "d", KeywordTransparency = "Tr", KeywordColourMap = "map_Kd",
         KeywordAlphaMap = "map_d";
 
+    /// <summary>The statements of a <c>.mtl</c> file, by keyword. The keywords match whatever their case: tools write
+    /// <c>map_Kd</c>, <c>map_kd</c> and <c>Map_Kd</c> alike (the <c>.obj</c> keywords stay exact).</summary>
+    enum Statement { New, Diffuse, Specular, Shininess, Illumination, Alpha, Transparency, ColourMap, AlphaMap }
+
+    static readonly Dictionary<string, Statement> Statements = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [KeywordNew] = Statement.New, [KeywordDiffuse] = Statement.Diffuse, [KeywordSpecular] = Statement.Specular,
+        [KeywordShininess] = Statement.Shininess, [KeywordIllumination] = Statement.Illumination,
+        [KeywordAlpha] = Statement.Alpha, [KeywordTransparency] = Statement.Transparency,
+        [KeywordColourMap] = Statement.ColourMap, [KeywordAlphaMap] = Statement.AlphaMap,
+    };
+
+    /// <summary>How many library names that cannot be found a load looks for. Every miss costs file system calls, and a
+    /// hostile file can name a hundred thousand different ones; after this many the rest are counted as skipped
+    /// without a look (a model with more than a few libraries is rare, and one with sixteen missing even rarer).</summary>
+    const int MaxMissingLibraries = 16;
+
     /// <summary>Why a <c>mtllib</c> line is counted as skipped: it names no file (<see cref="ReasonNoLibrary"/>), or a
     /// file that could not be read (<see cref="ReasonLibrary"/>, a format string with the name).</summary>
     internal const string ReasonNoLibrary = "the material library line names no file",
@@ -53,6 +70,11 @@ internal sealed class ObjMaterials
     readonly Dictionary<string, Brush> _byName = new(StringComparer.Ordinal);
     readonly List<Brush> _brushes = [];
 
+    // The materials read, by name, whose brush is made when a usemtl first asks for it (a library of 200 materials must
+    // not decode 200 textures for a model that uses two); with the folder of the .mtl that defined each.
+    readonly Dictionary<string, (Pending Material, string Folder)> _pending = new(StringComparer.Ordinal);
+    int _missing;
+
     // What each name written by a mtllib line gave (so a hostile file naming one file many times costs one look), and
     // the files read (a file is parsed once per load, whatever names reach it).
     readonly Dictionary<string, bool> _nameRead = new(StringComparer.Ordinal);
@@ -60,9 +82,17 @@ internal sealed class ObjMaterials
 
     public ObjMaterials(ModelReadContext context) => _context = context;
 
-    /// <summary>The brush of material <paramref name="name"/>, or null when no <c>.mtl</c> read so far defines it. Owned
-    /// by this set: do not free it.</summary>
-    public Brush? Find(string name) => _byName.GetValueOrDefault(name);
+    /// <summary>The brush of material <paramref name="name"/>, or null when no <c>.mtl</c> read so far defines it. Made
+    /// (with its texture) at the first call for the name and kept for the later ones. Owned by this set: do not free
+    /// it.</summary>
+    public Brush? Find(string name)
+    {
+        if (_byName.TryGetValue(name, out var made))
+            return made;
+        if (!_pending.TryGetValue(name, out var defined))
+            return null;
+        return _byName[name] = Make(defined.Material, defined.Folder);
+    }
 
     /// <summary>Frees every brush the set made, once the loader's read is over.</summary>
     public void FreeBrushes()
@@ -70,6 +100,7 @@ internal sealed class ObjMaterials
         foreach (var brush in _brushes) brush.Free();
         _brushes.Clear();
         _byName.Clear();
+        _pending.Clear();
     }
 
     /// <summary>
@@ -109,6 +140,8 @@ internal sealed class ObjMaterials
         folder = "";
         if (_nameRead.TryGetValue(written, out var read))
             return read ? Found.AlreadyRead : Found.Missing;
+        if (_missing >= MaxMissingLibraries)
+            return Found.Missing;   // not looked for, and not remembered either: the lines still count as skipped
         var (name, local, fileOnly) = ModelReadContext.PrepareName(written);
         var candidates = new List<string> { ModelReadContext.Combined(_context.ModelFolder, fileOnly) };
         if (!ModelReadContext.IsNetworkName(name))
@@ -117,15 +150,19 @@ internal sealed class ObjMaterials
             if (_context.CurrentDirectory is { } current)
                 candidates.Add(ModelReadContext.Combined(current, local));
         }
+        var tried = new List<string>(candidates.Count);
         foreach (var candidate in candidates)
         {
             var path = FileNames.MatchExistingCase(candidate);
+            if (tried.Contains(path))
+                continue;   // a plain name gives the same path twice
+            tried.Add(path);
             if (_filesRead.Contains(path))
             {
                 _nameRead[written] = true;
                 return Found.AlreadyRead;
             }
-            if (ModelLoader.ReadFile(path) is { } bytes)
+            if (File.Exists(path) && ModelLoader.ReadFile(path) is { } bytes)
             {
                 _filesRead.Add(path);
                 _nameRead[written] = true;
@@ -135,6 +172,7 @@ internal sealed class ObjMaterials
             }
         }
         _nameRead[written] = false;
+        _missing++;
         return Found.Missing;
     }
 
@@ -153,38 +191,40 @@ internal sealed class ObjMaterials
         Pending? pending = null;
         foreach (var line in ObjText.Lines(ObjText.Decode(data)))
         {
-            if (line.Keyword == KeywordNew)
+            if (!Statements.TryGetValue(line.Keyword, out var statement))
+                continue;
+            if (statement == Statement.New)
             {
                 Finish(pending, folder);
                 pending = line.Fields.Length > 0 ? new Pending(string.Join(' ', line.Fields)) : null;
                 continue;
             }
             if (pending is null) continue;
-            switch (line.Keyword)
+            switch (statement)
             {
-                case KeywordDiffuse:
+                case Statement.Diffuse:
                     pending.Diffuse = Colour(line.Fields) ?? pending.Diffuse;
                     break;
-                case KeywordSpecular:
+                case Statement.Specular:
                     pending.Specular = Colour(line.Fields) ?? pending.Specular;
                     break;
-                case KeywordShininess:
+                case Statement.Shininess:
                     pending.Exponent = Number(line.Fields) ?? pending.Exponent;
                     break;
-                case KeywordAlpha:
+                case Statement.Alpha:
                     pending.Alpha = Number(line.Fields) ?? pending.Alpha;
                     break;
-                case KeywordTransparency:
+                case Statement.Transparency:
                     pending.Transparency = Number(line.Fields) ?? pending.Transparency;
                     break;
-                case KeywordIllumination:
+                case Statement.Illumination:
                     if (line.Fields.Length > 0 && ObjText.TryIndex(line.Fields[0], out var model))
                         pending.Illumination = (int)Math.Clamp(model, int.MinValue, int.MaxValue);
                     break;
-                case KeywordColourMap:
+                case Statement.ColourMap:
                     pending.ColourMap = MapFile(line.Fields) ?? pending.ColourMap;
                     break;
-                case KeywordAlphaMap:
+                case Statement.AlphaMap:
                     pending.AlphaMap = MapFile(line.Fields) ?? pending.AlphaMap;
                     break;
             }
@@ -216,11 +256,19 @@ internal sealed class ObjMaterials
         return at < fields.Length ? string.Join(' ', fields[at..]) : null;
     }
 
-    /// <summary>The material as a brush: white with its texture when it has one (as Blitz3D's loaders do), else its
-    /// <c>Kd</c>; alpha from <c>d</c> or else <c>Tr</c>, kept within 0..1.</summary>
+    /// <summary>Notes a material as read: a later <c>newmtl</c> of the name replaces an earlier one, brush and all.
+    /// Nothing is made until a <c>usemtl</c> asks for it (<see cref="Find"/>).</summary>
     void Finish(Pending? pending, string folder)
     {
         if (pending is null) return;
+        _pending[pending.Name] = (pending, folder);
+        _byName.Remove(pending.Name);
+    }
+
+    /// <summary>The material as a brush: white with its texture when it has one (as Blitz3D's loaders do), else its
+    /// <c>Kd</c>; alpha from <c>d</c> or else <c>Tr</c>, kept within 0..1.</summary>
+    Brush Make(Pending pending, string folder)
+    {
         var brush = new Brush();
         _brushes.Add(brush);
         var alpha = pending.Alpha ?? (pending.Transparency is { } transparency ? 1 - transparency : 1);
@@ -237,7 +285,7 @@ internal sealed class ObjMaterials
         {
             brush.Rgb = new System.Numerics.Vector3(diffuse.X, diffuse.Y, diffuse.Z);
         }
-        _byName[pending.Name] = brush;
+        return brush;
     }
 
     /// <summary>

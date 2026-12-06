@@ -112,7 +112,12 @@ public static class ModelLoader
                 context.FreeAll();
             return root;
         }
-        catch (Exception e) when (e is not OutOfMemoryException)
+        catch (OutOfMemoryException)
+        {
+            context.FreeAll();   // the Blitz layer answers the exception itself; the half-made tree must not stay in the world
+            throw;
+        }
+        catch (Exception e)
         {
             // A bug, not a file error (formats return null for those): still no exception for the caller.
             UnexpectedFailure?.Invoke(e);
@@ -222,6 +227,10 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
                 e.Free();
         _made.Clear();
     }
+
+    /// <summary>How many texture files (with their flags) this read has looked for so far, for tests: a material's
+    /// texture that is never used must not be among them.</summary>
+    internal int TextureFileCount => _textures.Count;
 
     /// <summary>Lets go of the textures kept for the read (see <see cref="LoadTexture"/>); the caller of the format
     /// does this when the read ends, however it ends.</summary>
