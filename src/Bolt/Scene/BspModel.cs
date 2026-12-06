@@ -16,8 +16,15 @@ namespace Bolt.Scene;
 /// <para>Not a mesh model (<see cref="Model.IsMeshModel"/> false; Blitz3D's <c>EntityClass</c> is "BSP"): its surface
 /// list stays empty and it is in a camera's view by its position.</para>
 /// <para>The entity brush is not drawn with (q3bsprep.cpp renders with render states of its own): colour, texture,
-/// effects, blend and shininess set on the model change nothing, and the level is always drawn opaque, without
-/// blending. Its alpha only hides it at 0 (<c>EntityAlpha 0</c>); any alpha above 0 draws it whole.</para>
+/// effects, blend and shininess set on the model change nothing. Its alpha only hides it at 0 (<c>EntityAlpha 0</c>);
+/// any alpha above 0 draws it whole.</para>
+/// <para>Each surface's own brush follows brush.cpp <c>getBlend</c> (<see cref="Brush.ApplyBlendRules"/>), which a
+/// program reaches through <c>TextureFilter</c> flags set before loading: a masked texture in layer 0 is alpha-tested,
+/// and a surface whose only layer is a transparent texture blends with alpha and is drawn with the transparent items
+/// (Blitz3D draws it in place, in tree order); everything else is drawn opaque.</para>
+/// <para>Collisions and picks by the polygon method (<see cref="HitTest"/>) sweep against the collision triangles of
+/// the level, shared with its copies; the sphere and box methods use the entity's radius and box as for any
+/// entity.</para>
 /// <para>Each surface draws with the effects Blitz3D keeps for its levels
 /// (<see cref="MaterialEffects.NoDirectionalLights"/>, <see cref="MaterialEffects.VertexGlow"/>) and the level's own
 /// ambient light (<see cref="AmbientRgb"/>): with lightmaps (<see cref="UseLightmaps"/>) layer 0 is the surface's
@@ -108,8 +115,8 @@ public sealed class BspModel : Model, IDrawSource
     // ------------------------------------------------------------------ drawing (q3bsprep.cpp render)
 
     /// <summary>model.cpp <c>doAutoFade</c>, then q3bsprep.cpp <c>render</c>: nothing when the model fades out, or the
-    /// box around the drawn faces is empty or outside the view; otherwise one opaque item per surface with
-    /// triangles.</summary>
+    /// box around the drawn faces is empty or outside the view; otherwise one item per surface with triangles, with
+    /// the surface's blend (see remarks).</summary>
     private protected override void CollectDrawItems(RenderCollector collector)
     {
         var t = collector.RenderTform(this);
@@ -117,16 +124,21 @@ public sealed class BspModel : Model, IDrawSource
         var level = Level;
         if (level.DrawBox.Empty || !collector.InView(level.DrawBox, t)) return;
         var matrix = t.ToNumerics();
+        var combined = collector.Combined;
         foreach (var surface in level.Surfaces)
-            if (surface.TriangleCount > 0)
-                collector.Add(this, surface, MaterialBlend.Replace, 1, matrix);
+        {
+            if (surface.TriangleCount == 0) continue;
+            Combine(level, surface, combined);
+            collector.Add(this, surface, combined.Blend, 1, matrix);
+        }
     }
 
-    /// <summary>The surface's render state, every field set and the entity brush left out (see remarks).</summary>
-    void IDrawSource.Combine(in DrawItem item, CombinedBrush into)
+    void IDrawSource.Combine(in DrawItem item, CombinedBrush into) => Combine(Level, (BspLevelSurface)item.Part!, into);
+
+    /// <summary>The surface's render state (q3bsprep.cpp <c>setLighting</c>'s brush, then brush.cpp
+    /// <c>getBlend</c>), every field set and the entity brush left out (see remarks).</summary>
+    static void Combine(BspLevel level, BspLevelSurface surface, CombinedBrush into)
     {
-        var level = Level;
-        var surface = (BspLevelSurface)item.Part!;
         into.ClearTextures();
         into.Rgb = Vector3.One;
         into.Alpha = 1;
@@ -149,6 +161,7 @@ public sealed class BspModel : Model, IDrawSource
             into.Textures[0] = texture;
             into.LayerCount = texture is null ? 0 : 1;
         }
+        Brush.ApplyBlendRules(into);
     }
 
     Mesh IDrawSource.GetMesh(in DrawItem item, out int triangles)
@@ -158,8 +171,11 @@ public sealed class BspModel : Model, IDrawSource
         return surface.GetMesh();
     }
 
-    /// <summary>No polygons to hit yet: Task 6 of the BSP plan gives levels their collisions.</summary>
-    private protected override bool HitTest(in HitQuery query, ref HitResult result) => false;
+    /// <summary>q3bspmodel.cpp / q3bsprep.cpp <c>collide</c>: the swept sphere against the level's collision triangles
+    /// (<see cref="BspLevel.Collider"/>), placed by the query's transform; a hit reports no surface and triangle
+    /// 0.</summary>
+    private protected override bool HitTest(in HitQuery query, ref HitResult result) =>
+        Level.Collider.Collide(query.Line, query.Radius, ref result, query.Transform);
 
     /// <summary>Frees the engine meshes of the level (shared with the copies; made again when next drawn).</summary>
     private protected override void ReleaseGraphics() => Level.ReleaseMeshes();
@@ -211,6 +227,12 @@ internal sealed class BspLevel
 
     /// <summary>The number of models sharing the level.</summary>
     public int References = 1;
+
+    MeshCollider? _collider;
+
+    /// <summary>q3bsprep.cpp <c>createCollider</c>: the triangle tree of the collision triangles (every solid face,
+    /// patches as their coarse grid), made on first use and shared with the copies.</summary>
+    public MeshCollider Collider => _collider ??= new MeshCollider(Data.CollisionVertices, Data.CollisionTriangles);
 
     /// <summary>The level of <paramref name="data"/>, read from <paramref name="path"/>: its textures looked for as
     /// <see cref="ModelReadContext.LoadTexture"/> does (beside the level by the name's last part, then as written from

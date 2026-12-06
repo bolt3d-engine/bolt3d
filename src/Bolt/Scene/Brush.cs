@@ -204,13 +204,23 @@ public sealed class Brush
             else
                 (into.Textures[k], into.Frames[k]) = (null, 0);
         }
-        var effects = (Effects | entity.Effects) & ~PrivateEffects;
-        var masked = into.Textures[0] is { } t0 && IsMask(t0);
-        into.Effects = masked ? effects | AlphaTestEffect : effects & ~AlphaTestEffect;
-        into.Blend = BlendOf(into.RequestedBlend, into.Alpha, effects, into.Textures.AsSpan(0, layers));
+        into.Effects = (Effects | entity.Effects) & ~PrivateEffects;
+        ApplyBlendRules(into);
         var (amount, speed) = !sways ? default : entity.Sway.Amount != 0 ? entity.Sway : Sway;
         into.Sway = new Vector2(amount, speed);
         into.Ambient = null;   // the scene's: a draw source with its own sets it after combining
+    }
+
+    /// <summary>brush.cpp <c>getBlend</c> on a render state already filled in (its textures, layer count, requested
+    /// blend, alpha and effects): sets the alpha-test bit (<see cref="AlphaTestEffect"/>) in
+    /// <see cref="CombinedBrush.Effects"/> exactly when layer 0 holds a masked texture, and
+    /// <see cref="CombinedBrush.Blend"/>. For a draw source that builds a brush of its own (a BSP level's
+    /// surfaces).</summary>
+    internal static void ApplyBlendRules(CombinedBrush into)
+    {
+        var masked = into.Textures[0] is { } t0 && IsMask(t0);
+        into.Effects = masked ? into.Effects | AlphaTestEffect : into.Effects & ~AlphaTestEffect;
+        into.Blend = BlendOf(into.RequestedBlend, into.Alpha, into.Effects, into.Textures.AsSpan(0, into.LayerCount));
     }
 
     /// <summary>The blend of <see cref="Combine"/> alone (a new result each call).</summary>

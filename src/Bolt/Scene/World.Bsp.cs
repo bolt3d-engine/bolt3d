@@ -37,7 +37,17 @@ public sealed partial class World
         ArgumentNullException.ThrowIfNull(path);
         CheckNewParent(parent);
         if (BspFile.Load(path, gammaAdjust, out problem) is not { } data) return null;
-        var model = new BspModel(this, BspLevel.Create(this, data, path, currentDirectory));
+        var level = BspLevel.Create(this, data, path, currentDirectory);
+        BspModel model;
+        try
+        {
+            model = new BspModel(this, level);
+        }
+        catch
+        {
+            level.Release();
+            throw;
+        }
         model.AttachTo(parent);
         return model;
     }

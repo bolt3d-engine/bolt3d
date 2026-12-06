@@ -3,8 +3,6 @@ using System.IO.Compression;
 using System.Numerics;
 using System.Text;
 using Bolt.Scene;
-using Bolt.Scene.Collision;
-using Bolt.Scene.Geom;
 using Bolt.Tests.Scene.Loading;
 
 namespace Bolt.Tests.Scene;
@@ -249,7 +247,7 @@ public sealed class BspModelTests : IDisposable
         {
             var c = Combined(i);
             return $"{i.Blend} {i.Alpha} {i.Transparent} {c.Rgb} {c.Alpha} {c.Shininess} {c.Blend} {c.Effects} {c.LayerCount} " +
-                   string.Join(",", c.Textures.Select(t => t?.Name ?? "-"));
+                   $"{c.Sway} {c.Ambient} " + string.Join(",", c.Textures.Select(t => t?.Name ?? "-"));
         }));
         var plain = State();
         var texture = WorldTexture.Create(4, 4);
@@ -266,6 +264,64 @@ public sealed class BspModelTests : IDisposable
         level.Alpha = 0;
         Assert.Empty(Items(w));
         texture.Free();
+    }
+
+    /// <summary>brush.cpp <c>getBlend</c> on each surface's brush: a masked texture in layer 0 sets the alpha test.
+    /// With lightmaps layer 0 is the lightmap, so the level texture's mask sets nothing; glowing, layer 0 is the
+    /// texture. A masked texture is not transparent, so the blend stays Replace.</summary>
+    [Fact]
+    public void A_masked_level_texture_alpha_tests_when_it_is_layer_0()
+    {
+        var (w, _) = Scene();
+        using var _w = w;
+        w.Textures.AddFilter("wall", TextureFlags.Masked);
+        var level = w.LoadBsp(WriteLevel())!;
+        var wall = WithPicture(Items(w), "wall.png");
+        Assert.Equal(TextureFlags.Masked, wall.Textures[1]!.Flags & TextureFlags.Masked);
+        Assert.Equal(MaterialEffects.NoDirectionalLights, wall.Effects);
+        Assert.Equal(MaterialBlend.Replace, wall.Blend);
+
+        level.UseLightmaps = false;
+        var items = Items(w);
+        wall = WithPicture(items, "wall.png");
+        Assert.Equal(MaterialEffects.NoDirectionalLights | MaterialEffects.VertexGlow | Brush.AlphaTestEffect, wall.Effects);
+        Assert.Equal(MaterialBlend.Replace, wall.Blend);
+        Assert.Equal(MaterialEffects.NoDirectionalLights | MaterialEffects.VertexGlow, WithPicture(items, "floor.png").Effects);
+        Assert.All(items, i => Assert.False(i.Transparent));
+    }
+
+    /// <summary>brush.cpp <c>getBlend</c>: a surface whose only layer is a transparent texture (alpha flag) blends
+    /// with alpha, so its item goes to the transparent queue; with a lightmap under it (two layers) it does not.</summary>
+    [Fact]
+    public void An_alpha_texture_alone_on_a_surface_blends()
+    {
+        var (w, _) = Scene();
+        using var _w = w;
+        w.Textures.AddFilter("wall", TextureFlags.Alpha);
+        var writer = BspWriter.Room();
+        writer.Faces[0] = writer.Faces[0] with { Lightmap = -1 };   // the +z wall: a surface of its own, one layer
+        var level = w.LoadBsp(WriteLevel(writer))!;
+
+        void Check(int alphaItems)
+        {
+            var items = Items(w);
+            Assert.Equal(alphaItems, items.Count(i => i.Transparent));
+            foreach (var item in items)
+            {
+                var c = Combined(item);
+                var expected = c.LayerCount == 1 && c.Textures[0]!.Name.EndsWith("wall.png", StringComparison.Ordinal)
+                    ? MaterialBlend.Alpha : MaterialBlend.Replace;
+                Assert.Equal(expected, c.Blend);
+                Assert.Equal(expected, item.Blend);
+                Assert.Equal(expected != MaterialBlend.Replace, item.Transparent);
+                Assert.Equal(MaterialBlend.Replace, c.RequestedBlend);
+            }
+        }
+
+        Assert.Equal(3, level.SurfaceCount);
+        Check(1);   // the unlit wall; the lit walls have the lightmap in layer 0
+        level.UseLightmaps = false;
+        Check(2);   // both wall surfaces glow with the texture alone
     }
 
     // ------------------------------------------------------------------ the texture search
@@ -394,9 +450,6 @@ public sealed class BspModelTests : IDisposable
         Assert.False(level.IsInstanced);
         level.CopyInstance();
         Assert.Equal(["InstanceOfBspModel"], warnings);
-        var r = HitResult.None;
-        var q = new HitQuery(new BLine(new BVector(-1000, 0, 0), new BVector(2000, 0, 0)), 1, BTransform.Identity);
-        Assert.False(level.TestHit(q, ref r));
     }
 
     [Fact]
