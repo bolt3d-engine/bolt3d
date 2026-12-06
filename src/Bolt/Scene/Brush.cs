@@ -20,6 +20,11 @@ public sealed class Brush
     /// switches; the renderer derives alpha testing from the masked layer itself.</summary>
     internal const MaterialEffects AlphaTestEffect = (MaterialEffects)0x2000;
 
+    /// <summary>The effects Blitz3D keeps to itself for its BSP levels (gxScene::FX_CONDLIGHT, FX_EMISSIVE): a
+    /// program's <c>EntityFX</c> or <c>BrushFX</c> number, or a file's, never brings them to a draw.
+    /// <see cref="Combine"/> drops them; a draw source that needs them adds them after combining.</summary>
+    internal const MaterialEffects PrivateEffects = MaterialEffects.NoDirectionalLights | MaterialEffects.VertexGlow;
+
     /// <summary>Blitz3D's <c>ctof</c>: colour 0..255 to 0..1.</summary>
     internal const float ColorScale = 1.0f / 255.0f;
 
@@ -199,12 +204,13 @@ public sealed class Brush
             else
                 (into.Textures[k], into.Frames[k]) = (null, 0);
         }
-        var effects = Effects | entity.Effects;
+        var effects = (Effects | entity.Effects) & ~PrivateEffects;
         var masked = into.Textures[0] is { } t0 && IsMask(t0);
         into.Effects = masked ? effects | AlphaTestEffect : effects & ~AlphaTestEffect;
         into.Blend = BlendOf(into.RequestedBlend, into.Alpha, effects, into.Textures.AsSpan(0, layers));
         var (amount, speed) = !sways ? default : entity.Sway.Amount != 0 ? entity.Sway : Sway;
         into.Sway = new Vector2(amount, speed);
+        into.Ambient = null;   // the scene's: a draw source with its own sets it after combining
     }
 
     /// <summary>The blend of <see cref="Combine"/> alone (a new result each call).</summary>
@@ -363,6 +369,11 @@ internal sealed class CombinedBrush
 
     /// <summary>The sway drawn with (<see cref="Material.Sway"/>: amount, speed); zero for none.</summary>
     public Vector2 Sway;
+
+    /// <summary>The ambient light drawn with instead of the scene's (<see cref="Material.Ambient"/>); null, as
+    /// <see cref="Brush.Combine"/> leaves it, for the scene's. A draw source that needs its own sets it after
+    /// combining.</summary>
+    public Vector3? Ambient;
 
     public readonly WorldTexture?[] Textures = new WorldTexture?[Brush.MaxTextures];
     public readonly int[] Frames = new int[Brush.MaxTextures];
