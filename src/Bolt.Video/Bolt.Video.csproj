@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Bolt.Video</RootNamespace>
+    <PackageId>Bolt.Video</PackageId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Bolt.Video.Tests" />
+  </ItemGroup>
+
+</Project>
