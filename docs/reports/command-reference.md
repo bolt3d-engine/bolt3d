@@ -92,8 +92,6 @@ Bolt does today.
   and `While fr<2 And Not KeyHit(1)` the same. Real Blitz3D may accept it. See the questions.
 - `Not` binds looser than `And`: `Print Not 0 And 0` prints 1, and `While Not KeyHit(1) And n < 8` never ends. See the
   questions.
-- The Blitz string escape `~q` is not an escape in Bolt: `Print "~qq~q"` after `Graphics3D 640,480,0,2` prints `~qq~q`.
-  The batch 5.17 reviewer treated it as settled; it is in no document I read. It may be a documented difference or a fault.
 - A program that ends by itself still waits at its end for the window to close when it printed something, unless it is run
   with `--no-wait` (probe `k1.bb` of batch 5.7). The IDE guide says this is the same as Blitz3D, so it is probably by design.
 - `ReadAvail` is always 0 for files, even with bytes left, because Bolt has no network streams. `ReadString` with a length
@@ -103,8 +101,8 @@ Bolt does today.
   ramp starts as k and is read as k/257. A test asserts this on purpose, so the page documents it.
 - A loose comment: `Camera.IsInView` says "any corner of the box is in the view volume", but a wall of 100 by 100 with no
   corner in view gives 1. The behaviour is sensible; the comment is not.
-- The `Stop` command is in the catalog as "Not implemented" (`CommandCatalog` has a special case), but `CodeGen/CommandCall.cs`
-  builds it, and it compiles and runs. The catalog now counts it as implemented in System.
+- The `Stop` command was in the catalog as "Not implemented", but `CodeGen/CommandCall.cs` builds it, and it compiles and
+  runs. The catalog now counts it as implemented in System (a special case in `CommandCatalog`).
 
 ## Questions for the owner
 
@@ -117,7 +115,6 @@ Bolt does today.
 3. Keep the special case that counts `Stop` as implemented? The catalog says it is implemented only because the compiler
    builds it; it does nothing in a program run from Bolt3D (stdin is closed) and pauses only under a debugger in debug mode.
 4. Should the `tempdir` fault be fixed? Until then every example that writes a file has no Run button.
-5. Should `~q` be an escape for a quote, as in Blitz3D?
 
 ## Not done
 
