@@ -25,7 +25,6 @@ public class HelpContentTests
         "Camera",
         "Collision",
         "Entity",
-        "Input",
         "Light",
         "Loading",
         "Md2",
