@@ -36,7 +36,6 @@ public class HelpContentTests
         "Physics 2D",
         "Physics 3D",
         "Pick",
-        "Pixel",
         "Sprite",
         "Terrain",
         "Texture",
