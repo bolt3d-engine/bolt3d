@@ -10,7 +10,7 @@ namespace Bolt.Scene.Loading;
 /// </summary>
 /// <remarks>
 /// <para>Formats: <c>.x</c> (<see cref="XLoader"/>), <c>.3ds</c> (<see cref="Loader3ds"/>), <c>.b3d</c>
-/// (<see cref="LoaderB3d"/>). A format is a class implementing <see cref="IModelFormat"/> and one line in
+/// (<see cref="LoaderB3d"/>), <c>.obj</c> (<see cref="LoaderObj"/>, a Bolt addition). A format is a class implementing <see cref="IModelFormat"/> and one line in
 /// <see cref="Formats"/>.</para>
 /// <para>A missing or unreadable file, a file larger than <see cref="MaxFileBytes"/>, an unknown extension or a broken
 /// file gives null, quickly, with no exception and nothing left in the world. Paths are full paths (or relative to
@@ -27,12 +27,16 @@ public static class ModelLoader
         ["x"] = new XLoader(),
         ["3ds"] = new Loader3ds(),
         ["b3d"] = new LoaderB3d(),
+        ["obj"] = new LoaderObj(),
     };
 
     /// <summary>The largest model file read: 512 MB (as the largest sound file, Bolt.Audio's <c>Sound.MaxFileBytes</c>;
     /// far above any real model: the largest of the Blitz3D samples is under 2 MB). A larger one is not loaded, without
     /// being read. Also the cap of an <c>.md2</c> file (<see cref="Md2Data.Load"/>).</summary>
     internal const long MaxFileBytes = 512L << 20;
+
+    /// <summary>The names of the commands that load models, as a format's warning names the one that was called.</summary>
+    internal const string LoadMeshCommand = "LoadMesh", LoadAnimMeshCommand = "LoadAnimMesh";
 
     /// <summary>The whole file, or null when it is missing, unreadable, larger than <see cref="MaxFileBytes"/>, or there
     /// is no memory for its bytes.</summary>
@@ -65,7 +69,7 @@ public static class ModelLoader
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(path);
         world.CheckNewParent(parent);
-        if (Read(world, path, LoadHints.Collapse, currentDirectory, powerOfTwo) is not { } tree)
+        if (Read(world, path, LoadHints.Collapse, currentDirectory, powerOfTwo, LoadMeshCommand) is not { } tree)
             return null;
         return MeshCollapse.Collapse(world, tree, parent);
     }
@@ -81,7 +85,7 @@ public static class ModelLoader
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(path);
         world.CheckNewParent(parent);
-        if (Read(world, path, LoadHints.None, currentDirectory, powerOfTwo) is not { } root)
+        if (Read(world, path, LoadHints.None, currentDirectory, powerOfTwo, LoadAnimMeshCommand) is not { } root)
             return null;
         // bbLoadAnimMesh: anim->animate( 1,0,0,0 ), then insertEntity (setParent keeps the local transform)
         root.Animator?.Animate(1, 0, 0, 0);
@@ -92,7 +96,7 @@ public static class ModelLoader
     /// <summary>bbblitz3d.cpp <c>loadEntity</c>: the format's tree at the world's root, or null. Any failure leaves
     /// nothing in the world.</summary>
     internal static Model? Read(World world, string path, LoadHints hints, string? currentDirectory = null,
-        bool powerOfTwo = false)
+        bool powerOfTwo = false, string command = LoadMeshCommand)
     {
         var dot = path.LastIndexOf('.');
         if (dot < 0 || !Formats.TryGetValue(path[(dot + 1)..].ToLowerInvariant(), out var format))
@@ -100,7 +104,7 @@ public static class ModelLoader
         if (ReadFile(path) is not { } data)
             return null;
         var context = new ModelReadContext(world, path, data, world.LoaderTransform(path[(dot + 1)..].ToLowerInvariant()), hints,
-            currentDirectory, powerOfTwo);
+            currentDirectory, powerOfTwo, command);
         try
         {
             var root = format.Read(context);
@@ -159,7 +163,7 @@ internal interface IModelFormat
 
 /// <summary>What a format reads with: the file, the conversion, the hints, entity and texture making.</summary>
 internal sealed class ModelReadContext(World world, string path, byte[] data, BTransform conversion, LoadHints hints, string? currentDirectory,
-    bool powerOfTwo = false)
+    bool powerOfTwo = false, string command = ModelLoader.LoadMeshCommand)
 {
     readonly List<Entity> _made = [];
     readonly Dictionary<(string File, TextureFlags Flags), WorldTexture?> _textures = [];
@@ -175,6 +179,10 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
     public BTransform Conversion { get; } = conversion;
 
     public LoadHints Hints { get; } = hints;
+
+    /// <summary>The Blitz command that is loading the file (<c>LoadMesh</c> or <c>LoadAnimMesh</c>), for the messages a
+    /// format gives about it.</summary>
+    public string Command { get; } = command;
 
     /// <summary>A model under <paramref name="parent"/> (null: the world's root), freed if the read fails.</summary>
     public Model CreateModel(Entity? parent = null)
