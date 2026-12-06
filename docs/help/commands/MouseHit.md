@@ -13,7 +13,7 @@ The number of presses since the last `MouseHit` for this button, which is 0 when
 - Holding the button does not count again: only a new press does. Use `MouseDown` to know that it is held.
 - The count keeps building while the program does something else, such as a `Delay`, so the first call afterwards can give more than 1. `FlushMouse` clears the counts.
 - Each button has its own count.
-- Call `Graphics` first: the pointer, buttons and keys are read from the window it opens.
+- The pointer and buttons are read from the program's window.
 
 ## See also
 

@@ -10,7 +10,7 @@ Draws a string in the current colour and font at a place on the current drawing 
 
 ## Things to know
 
-- Open a window with `Graphics` first. A program that draws without one shows nothing and does not stop with an error.
+- Open a window of your own size with `Graphics` first. Without a `Graphics` call the program draws in a 400 by 300 window.
 - The colour is the one `Color` last set, and the font is the one `SetFont` last chose (a plain fixed-width font to begin with). Only the letters are drawn: the space behind them is left as it was.
 - `Origin` moves the text, and `Viewport` cuts it off at its edge.
 - The text is one line. `Text` does not use the `Print` cursor and does not move it, and it does not scroll the window.

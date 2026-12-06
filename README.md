@@ -123,7 +123,7 @@ hints, errors underlined as you type, help for the word at the caret (F1) in a p
 tutorials, examples and demos that open with a click, and Run (F5) with the program's output beside the code. It never
 opens a web browser.
 
-The command reference in the help covers every command except Audio's, which wait for sound files: each page has a short description and an example (most with a Run button), and the index lists the commands by category. See the [report](docs/reports/command-reference.md).
+The command reference in the help covers every command except Audio's, which wait for sound files: each page has a short description, and every command Bolt has comes with an example (most with a Run button), and the index lists the commands by category. See the [report](docs/reports/command-reference.md).
 
 ```
 dotnet run --project tools/Bolt.Ide

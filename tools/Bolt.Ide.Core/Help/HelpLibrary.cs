@@ -139,7 +139,7 @@ public sealed class HelpLibrary
             if (keywordPages.TryGetValue(keyword, out var page) && !catalog.TryGet(keyword, out _))
                 candidates.Add(new HelpSearchHit(keyword, page));
         foreach (var title in catalog.Categories)
-            candidates.Add(new HelpSearchHit(title, PageIdForCategory(title)));
+            candidates.Add(new HelpSearchHit(title + " (category)", PageIdForCategory(title)));
         foreach (var id in AllPageIds)
             if (!IsCommandPageId(id))
                 candidates.Add(new HelpSearchHit(Get(id).Title, id));
@@ -210,7 +210,7 @@ public sealed class HelpLibrary
         return new HelpPage(PageIdForCategory(title), title, null, blocks);
     }
 
-    static HelpOrigin OriginOf(CommandInfo command) => command.Origin == CommandOrigin.Bolt ? HelpOrigin.Bolt : HelpOrigin.Blitz3D;
+    static HelpOrigin OriginOf(CommandInfo command) => !command.Implemented ? HelpOrigin.None : command.Origin == CommandOrigin.Bolt ? HelpOrigin.Bolt : HelpOrigin.Blitz3D;
 
     /// <summary>The page of a command without a written one. Its category and origin are the page's data, drawn by the
     /// view above and beside the title.</summary>

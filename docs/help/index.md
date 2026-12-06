@@ -54,7 +54,7 @@ Bolt adds 114 commands that Blitz3D does not have, and the categories marked (Bo
 - [Light](category:light): Colour, range and cone of a light.
 - [Loading](category:loading): Loading 3D models from files.
 - [Maths](category:maths): Angles, roots, rounding and random numbers.
-- [Md2](category:md2): Models in the MD2 format and their animation.
+- [MD2](category:md2): Models in the MD2 format and their animation.
 - [Mesh](category:mesh): Building and changing the shape of a model.
 - [Physics 2D](category:physics-2d): Bodies, joints and a step for a flat world (Bolt's own).
 - [Physics 3D](category:physics-3d): Bodies, gravity, pushes and joints for 3D entities (Bolt's own).

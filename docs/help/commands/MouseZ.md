@@ -9,7 +9,7 @@ The wheel position as a whole number. It starts at 0, goes up by 1 for each notc
 - It is a running total, not a change: to find how much the wheel moved in a frame, use `MouseZSpeed`, or keep the last value and subtract.
 - A mouse without a wheel always gives 0.
 - `MoveMouse` does not change it.
-- Call `Graphics` first: the pointer, buttons and keys are read from the window it opens.
+- The pointer and buttons are read from the program's window.
 
 ## See also
 

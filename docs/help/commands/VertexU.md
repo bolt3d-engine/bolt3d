@@ -34,7 +34,6 @@ CameraClsColor cam, 20, 30, 50
 PositionEntity cam, 0, 0, -5
 
 tex = LoadTexture("../media/stones.png")
-PositionEntity cam, 0, 0, -5
 mesh = CreateMesh()
 surf = CreateSurface(mesh)
 v0 = AddVertex(surf, -2, -1.5, 0, 0, 1)

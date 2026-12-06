@@ -13,7 +13,7 @@ Tells whether a mouse button is being held down right now.
 - It reports the state at the moment of the call, so a quick click between two calls is missed. Use `MouseHit` to count clicks.
 - A button held down keeps giving 1, so `MouseDown` suits dragging, and `MouseHit` suits a click that does one thing.
 - The pointer position is `MouseX` and `MouseY`.
-- Call `Graphics` first: the pointer, buttons and keys are read from the window it opens.
+- The pointer and buttons are read from the program's window.
 
 ## See also
 

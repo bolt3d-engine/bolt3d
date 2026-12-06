@@ -11,7 +11,7 @@ Puts the mouse pointer at a place in the window, and makes that the position the
 - The speed commands start again from the new place, so the jump is not counted as movement by `MouseXSpeed` and `MouseYSpeed`. Reading the speed and then centring the pointer each frame lets a program turn a view without the pointer reaching the edge of the window.
 - The values are not limited to the window: the position read is exactly the one passed. A pointer moved by the user is kept inside the window.
 - It moves the user's real pointer, so use it sparingly and give a way to stop, such as Esc.
-- Call `Graphics` first: the pointer, buttons and keys are read from the window it opens.
+- The pointer and buttons are read from the program's window.
 
 ## See also
 

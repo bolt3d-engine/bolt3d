@@ -169,9 +169,16 @@ public class HelpLibraryTests : IDisposable
     }
 
     [Fact]
+    public void CategorySlugsAreDistinct()
+    {
+        var slugs = CommandCatalog.Default.Categories.Select(HelpLibrary.CategorySlug).ToList();
+        Assert.Equal(slugs.Count, slugs.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [Fact]
     public void Search_FindsCategory()
     {
-        Assert.Contains(library.Search("camera eff"), h => h.PageId == "category:camera-effects" && h.Title == "Camera effects");
+        Assert.Contains(library.Search("camera eff"), h => h.PageId == "category:camera-effects" && h.Title == "Camera effects (category)");
     }
 
     [Fact]
@@ -203,7 +210,7 @@ public class HelpLibraryTests : IDisposable
         var text = MarkdownTests.Dump(page.Blocks);
         Assert.Contains("Not implemented yet.", text);
         Assert.DoesNotContain("Blitz3D command", text);
-        Assert.Equal(HelpOrigin.Blitz3D, page.Origin);
+        Assert.Equal(HelpOrigin.None, page.Origin);
     }
 
     [Fact]

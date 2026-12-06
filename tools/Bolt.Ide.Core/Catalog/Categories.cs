@@ -14,6 +14,7 @@ internal static class Categories
         ["BodyCommands"] = "Physics 2D",
         ["PhysicsCommands"] = "Physics 3D",
         ["JointCommands"] = "Physics 3D",
+        ["Md2Commands"] = "MD2",
     };
 
     /// <summary>The title of the category of the commands of the class <paramref name="className"/>.</summary>

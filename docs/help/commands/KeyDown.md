@@ -13,7 +13,7 @@ Tells whether a key is being held down right now.
 - To find the scan code of a key not listed above, run a short program that loops `For k = 1 To 255` and prints `k` whenever `KeyDown(k)` is 1, then press that key. Keys on the number pad and the right-hand Ctrl and Alt have codes of their own, different from the main keys.
 - It reports the state at the moment of the call, so a quick tap between two calls is missed. Use `KeyHit` to count presses.
 - Any number of keys can be asked in one frame, so a program can see Left and Space held together.
-- Call `Graphics` first: the keys are read from the window it opens.
+- Keys are read from the program's window.
 - `FlushKeys` does not change what `KeyDown` says for a key that is still held.
 
 ## See also

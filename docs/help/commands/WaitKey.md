@@ -10,7 +10,7 @@ The ASCII code of the character typed (65 for a capital A, 97 for a small a, 13 
 - Keys that type no character, such as `F1` or Shift, are passed over and the command goes on waiting. A key pressed before the call and not yet read counts, so call `FlushKeys` first to wait for a new press.
 - It takes the press off the queue, so `GetKey` does not see it afterwards.
 - It does not give the scan code `KeyDown` and `KeyHit` use.
-- Call `Graphics` first: the pointer, buttons and keys are read from the window it opens.
+- Keys are read from the program's window.
 
 ## See also
 

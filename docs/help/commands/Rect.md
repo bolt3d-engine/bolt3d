@@ -10,7 +10,7 @@ Draws a rectangle in the current colour, either filled or as an outline, on the 
 
 ## Things to know
 
-- Open a window with `Graphics` first. A program that draws without one shows nothing and does not stop with an error.
+- Open a window of your own size with `Graphics` first. Without a `Graphics` call the program draws in a 400 by 300 window.
 - The colour is the one `Color` last set. The rectangle covers the pixels from `x` to `x + width - 1` and from `y` to `y + height - 1`, so a `width` of 10 is exactly 10 pixels wide.
 - A `width` or `height` of 0 or less draws nothing, even for an outline.
 - The outline stays inside that area, so a 3 by 3 outline is a ring of eight pixels around one empty pixel.

@@ -10,7 +10,7 @@ The pointer's vertical position in pixels, counted from the top edge of the wind
 - The position is in the pixels of the window's picture, so it can be used directly with `Rect`, `Oval` and `DrawImage`.
 - `MoveMouse` sets the position and moves the pointer there. It is the one way to give a position outside the window.
 - `HidePointer` hides the pointer picture but `MouseY` goes on working, so a program can draw its own cursor.
-- Call `Graphics` first: the pointer, buttons and keys are read from the window it opens.
+- The pointer and buttons are read from the program's window.
 
 ## See also
 

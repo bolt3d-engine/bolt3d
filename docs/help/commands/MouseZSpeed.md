@@ -9,7 +9,7 @@ The change in `MouseZ` since the previous `MouseZSpeed` call: positive for notch
 - It compares with the value this command last returned, not with the last frame, so call it once in each pass of the loop.
 - `MouseXSpeed`, `MouseYSpeed` and `MouseZSpeed` each keep their own last value.
 - The first call gives the whole of `MouseZ`, since the count starts from 0.
-- Call `Graphics` first: the pointer, buttons and keys are read from the window it opens.
+- The pointer and buttons are read from the program's window.
 
 ## See also
 

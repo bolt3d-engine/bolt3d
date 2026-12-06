@@ -11,7 +11,7 @@ The change in `MouseY` since the previous `MouseYSpeed` call: positive when the 
 - `MoveMouse` sets the starting point to the place it moves to, so a jump made by `MoveMouse` does not show as movement. A program that wants to turn a camera with the mouse reads this command, then puts the pointer back to the middle with `MoveMouse`.
 - `MouseXSpeed`, `MouseYSpeed` and `MouseZSpeed` each keep their own last value.
 - The position is limited to the window, so the speed drops to 0 when the pointer reaches the edge.
-- Call `Graphics` first: the pointer, buttons and keys are read from the window it opens.
+- The pointer and buttons are read from the program's window.
 
 ## See also
 

@@ -81,6 +81,9 @@ Bolt does today.
   code.
 - `SystemProperty$("os")` returns an empty string on Windows 10 and 11, because the table stops at Windows 7. Program:
   `Print SystemProperty$("os")` prints an empty line on this machine (Windows 11).
+- `SystemProperty$("os")` on Linux: `Environment.OSVersion.Version` is the kernel version, so kernels 6.0 and 6.1 return
+  "Windows Vista" and "Windows 7" (`src/Bolt.Blitz/Runtime/Commands/SystemCommands.cs:91-99`). Read from the code, not run
+  on Linux.
 - `docs/blitz-differences.md:758` says a `LoadFont` height above 200 is drawn at 200 and `FontHeight` is then 200. Bolt gives
   198, also for `LoadFont("Arial",200)`. Program: `Graphics 200,100,0,2 : f=LoadFont("Arial",300) : SetFont f : Print FontHeight()`
   prints 198. Either the document or the font cell is off.
@@ -181,7 +184,7 @@ they could not trace at all.
 
 - Tasks 1 to 4 and 6 changed the catalog and the viewer (origin rule, categories, category pages, the page rules and their
   tests), wrote the 37 introductions, and brought the 53 older pages of Bolt's own commands up to the rules. Task 6 wrote the
-  48 short pages for commands that Bolt does not have. Task 7 is this report and the guide.
+  47 short pages for commands that Bolt does not have. Task 7 is this report and the guide.
 - Task 5 was 27 batches of pages, run three at a time in the same tree. Each had one writer, who read the code
   and the tests, ran probe programs and examples with `bolt run --mute`, and checked the pages with `BOLT_HELP_CHECK`.
   Writers did not build, commit or edit the tests or this report. The batches are numbered 5.1 to 5.30; 5.15 (Audio) is

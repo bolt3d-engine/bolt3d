@@ -7,7 +7,7 @@ Sets a single pixel to the current colour on the current drawing buffer.
 
 ## Things to know
 
-- Open a window with `Graphics` first. A program that draws without one shows nothing and does not stop with an error.
+- Open a window of your own size with `Graphics` first. Without a `Graphics` call the program draws in a 400 by 300 window.
 - The colour is the one `Color` last set.
 - `Origin` is added to `x` and `y`, and `Viewport` cuts the drawing off at its edge. A pixel outside the buffer or the viewport is left out without an error.
 - Drawing on the back buffer shows on screen only after `Flip`.

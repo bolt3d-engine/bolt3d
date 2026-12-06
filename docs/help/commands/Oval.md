@@ -10,7 +10,7 @@ Draws an oval in the current colour, either filled or as an outline, inside a bo
 
 ## Things to know
 
-- Open a window with `Graphics` first. A program that draws without one shows nothing and does not stop with an error.
+- Open a window of your own size with `Graphics` first. Without a `Graphics` call the program draws in a 400 by 300 window.
 - The oval touches all four sides of the box from `x`, `y` over `width` by `height` pixels. To centre one on a point, pass `x - width / 2` and `y - height / 2`.
 - A `width` or `height` of 0 or less draws nothing.
 - The outline has no gaps and is at least one pixel wide. A 3 by 3 outline is a ring of eight pixels around one empty pixel.

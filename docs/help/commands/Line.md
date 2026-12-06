@@ -9,7 +9,7 @@ Draws a straight line in the current colour from one point to another on the cur
 
 ## Things to know
 
-- Open a window with `Graphics` first. A program that draws without one shows nothing and does not stop with an error.
+- Open a window of your own size with `Graphics` first. Without a `Graphics` call the program draws in a 400 by 300 window.
 - Both end pixels are drawn, so a line from 10,10 to 19,10 is 10 pixels long. A line whose two ends are the same point is one pixel.
 - The colour is the one `Color` last set. The line is one pixel thick.
 - `Origin` moves both ends, and `Viewport` cuts the line off at its edge. The part outside the buffer is left out without an error, so a line may start or end far off screen.

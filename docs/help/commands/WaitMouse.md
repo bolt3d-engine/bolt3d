@@ -11,7 +11,7 @@ Stops the program until a mouse button is pressed, and gives which button it was
 - It takes the press off the queue, so `GetMouse` does not see it afterwards.
 - It does not give the pointer position: read `MouseX` and `MouseY` after it.
 - `MouseWait` is the same command under its other name.
-- Call `Graphics` first: the pointer, buttons and keys are read from the window it opens.
+- The pointer and buttons are read from the program's window.
 
 ## See also
 

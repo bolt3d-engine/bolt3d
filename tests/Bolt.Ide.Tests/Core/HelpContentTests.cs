@@ -419,6 +419,7 @@ public class HelpContentTests
             var text = (string)args[2];
             Assert.DoesNotContain("Sound", text, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("Music", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Channel", text, StringComparison.OrdinalIgnoreCase);
             // A window of a runnable block is small: command pages 640 x 480 at most, the other pages 800 x 600 (the tutorials').
             var onCommandPage = ((string)args[0]).StartsWith("commands/", StringComparison.Ordinal);
             var (maxWidth, maxHeight) = onCommandPage ? (640, 480) : (800, 600);

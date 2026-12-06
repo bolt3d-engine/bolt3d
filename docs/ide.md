@@ -278,7 +278,7 @@ What the command does, in a sentence or two. The first sentence is shown beside 
   bullet, each an existing command and not the page's own.
 - Where `docs/blitz-differences.md` lists a difference for the command, one item of `Things to know` says so, starting
   "In Blitz3D".
-- An implemented command needs an `Example`: a whole program of 5 to 30 lines that stands alone. The tests compile
+- An implemented command needs an `Example`: a short complete program, usually under 30 lines, that stands alone. The tests compile
   every `bb` block as a whole program, as `samples/blitz/tutorials/help-block.bb`.
 - A block marked `bb run` gets the Run button. A block marked `bb` does not. Use `bb` when the program writes or deletes
   files, starts another program, needs a model, shader or other file the examples do not have, or plays sound, and say

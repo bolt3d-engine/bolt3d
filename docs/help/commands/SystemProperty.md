@@ -6,7 +6,7 @@ Returns a piece of information about the computer or the program's folders, chos
 
 ## Returns
 
-A string. `cpu` always gives `Intel`. `os` gives `Windows 2000`, `Windows XP`, `Windows Server 2003`, `Windows Vista` or `Windows 7` on those versions, and an empty string on every newer version and on other systems. `appdir` is the folder of the program's `.bb` file when it is run from Bolt3D or `bolt run`, `windowsdir` and `systemdir` are the Windows folders, and `tempdir` is the folder for temporary files. Each folder name ends with a backslash.
+A string. `cpu` always gives `Intel`. `os` gives `Windows 2000`, `Windows XP`, `Windows Server 2003`, `Windows Vista` or `Windows 7` on those versions, and an empty string on every other version of Windows. On other systems the answer follows the version number that .NET reports there, which is the kernel's on Linux, so it can be a Windows name that does not fit. `appdir` is the folder of the program's `.bb` file when it is run from Bolt3D or `bolt run`, `windowsdir` and `systemdir` are the Windows folders, and `tempdir` is the folder for temporary files. Each folder name ends with a backslash.
 
 ## Things to know
 

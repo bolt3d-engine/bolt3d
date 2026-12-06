@@ -261,6 +261,10 @@ public class HelpTests
         Assert.Contains("Same as Blitz3D", pane.MarkdownView.PlainText);
         Assert.Equal("Same as Blitz3D", MarkText(pane));
 
+        // A command Bolt does not have: no origin, so no mark.
+        pane.Show("command:LoadBSP");
+        Assert.Null(MarkText(pane));
+
         // A written page: no category line, no mark, and its first heading is the title, drawn once.
         pane.Show("language/loops");
         Assert.StartsWith("Loops\nA While loop", pane.MarkdownView.PlainText);
