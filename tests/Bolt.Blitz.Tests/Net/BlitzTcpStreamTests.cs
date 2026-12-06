@@ -130,7 +130,7 @@ public sealed class BlitzTcpStreamTests
     [Fact]
     public void Reset_then_eof()
     {
-        // bbsockets.cpp: readable with nothing to read is the end (1). Task 7's oracle decides whether a reset gives -1.
+        // bbsockets.cpp: readable with nothing to read is the end (1); real Blitz3D 1.98 gives 1 too (SocketOracleTests.Eof_after_reset).
         var (stream, peer) = Connected();
         using (stream)
         {
