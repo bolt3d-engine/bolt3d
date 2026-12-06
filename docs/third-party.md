@@ -12,6 +12,7 @@ are not listed.
 | Ultz.Native.GLFW (via Silk.NET.GLFW) | 3.4.0 | Zlib | `Bolt` | the native GLFW library |
 | StbImageSharp | 2.30.16 | Unlicense OR MIT | `Bolt` | decoding images for textures |
 | StbTrueTypeSharp | 1.26.13 | Unlicense OR MIT | `Bolt` | rasterising TrueType fonts |
+| SharpGLTF.Core | 1.0.7 | MIT | `Bolt` | reading glTF 2.0 models (`.gltf`, `.glb`), fully managed |
 | Sprache | 2.3.1 | nuspec gives a licence URL only (`github.com/sprache/Sprache/blob/master/licence.txt`) | `Bolt.Blitz` | parser combinators |
 | Silk.NET.OpenAL | 2.23.0 | MIT | `Bolt.Audio` | OpenAL binding: sound output (brings Silk.NET.Core: MIT) |
 | Silk.NET.OpenAL.Soft.Native | 1.23.1 | LGPL-2.0-or-later | `Bolt.Audio` | the native OpenAL Soft library (`soft_oal.dll`, `libopenal.so`, `libopenal.dylib`) |

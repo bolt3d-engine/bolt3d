@@ -132,6 +132,18 @@ public static class ModelLoader
         get => unexpectedFailure.Value;
         set => unexpectedFailure.Value = value;
     }
+
+    static readonly AsyncLocal<Action<string>?> problem = new();
+
+    /// <summary>Called with one sentence saying why a format refused a file (<see cref="ModelReadContext.Report"/>),
+    /// before the load returns null: a file error, not a bug. Tests record it; the Blitz layer can show it as a debug
+    /// line. Per async flow, as <see cref="UnexpectedFailure"/>: set it around a load and restore the previous value
+    /// after.</summary>
+    public static Action<string>? Problem
+    {
+        get => problem.Value;
+        set => problem.Value = value;
+    }
 }
 
 /// <summary>meshloader.h hints: <c>HINT_COLLAPSE</c> (read for <c>LoadMesh</c>: no animation),
@@ -175,6 +187,10 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
     public BTransform Conversion { get; } = conversion;
 
     public LoadHints Hints { get; } = hints;
+
+    /// <summary>Says in one sentence why the file is refused (<see cref="ModelLoader.Problem"/>); the format then
+    /// returns null.</summary>
+    public void Report(string sentence) => ModelLoader.Problem?.Invoke(sentence);
 
     /// <summary>A model under <paramref name="parent"/> (null: the world's root), freed if the read fails.</summary>
     public Model CreateModel(Entity? parent = null)

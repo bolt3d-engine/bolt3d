@@ -1,0 +1,36 @@
+namespace Bolt.Scene.Loading;
+
+/// <summary>
+/// The limits of the glTF loader: how much a file may ask for before it is refused, so that a hostile or broken file
+/// gives null quickly instead of exhausting memory, time or the stack. Each is far above any real model (the values are the
+/// design's: docs/superpowers/specs/2026-12-06-gltf-loader-design.md, "Limits and hostile files"); the file size itself is
+/// capped by <see cref="ModelLoader.MaxFileBytes"/>.
+/// </summary>
+internal static class GltfLimits
+{
+    /// <summary>Frames per second of a loaded animation: glTF keys are in seconds, Bolt's in frames.</summary>
+    public const int FramesPerSecond = 60;
+
+    /// <summary>Nodes in one file.</summary>
+    public const int MaxNodes = 65_536;
+
+    /// <summary>The deepest nesting of nodes, a root counting as 1: the other formats' limit
+    /// (<see cref="LoaderB3d.MaxDepth"/>), as Bolt's entity tree operations recurse per level.</summary>
+    public const int MaxDepth = 256;
+
+    /// <summary>Vertices built over the whole file, a mesh counted once per node that uses it.</summary>
+    public const int MaxVertices = 1 << 24;
+
+    /// <summary>Triangles built over the whole file, a mesh counted once per node that uses it.</summary>
+    public const int MaxTriangles = 1 << 24;
+
+    /// <summary>Elements of an accessor with no buffer view behind it (all zeros, which the library would allocate
+    /// from the count alone).</summary>
+    public const int MaxUnbackedAccessorElements = 1 << 24;
+
+    /// <summary>Frames of one animation: an hour at <see cref="FramesPerSecond"/>.</summary>
+    public const int MaxAnimationFrames = 216_000;
+
+    /// <summary>Keys over all sequences of the file.</summary>
+    public const int MaxKeys = 1 << 24;
+}
