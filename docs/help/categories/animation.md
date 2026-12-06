@@ -1,0 +1,1 @@
+Commands that play the animations stored in a model. You start one with `Animate`, check how far it has got with `AnimTime` and `Animating`, and can add or cut out sequences of frames with `AddAnimSeq` and `ExtractAnimSeq`. Begin with `Animate` on a model you loaded from a file.

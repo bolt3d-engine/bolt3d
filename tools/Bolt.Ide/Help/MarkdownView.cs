@@ -132,7 +132,7 @@ public sealed class MarkdownView : UserControl
         _ => "",
     }));
 
-    /// <summary>"Help › category" above a command's title; "Help" leads to the contents when there are any (from a
+    /// <summary>"Help › category" above a command's title; the category leads to its page, and "Help" leads to the contents when there are any (from a
     /// command's page, which lies in the commands folder).</summary>
     TextBlock Crumbs(string category)
     {
@@ -145,9 +145,18 @@ public sealed class MarkdownView : UserControl
             crumbs.Inlines!.Add(new Run("Help"));
             plain.Append("Help");
         }
-        var rest = " › " + category;
-        crumbs.Inlines!.Add(new Run(rest));
-        plain.Append(rest).Append('\n');
+        const string separator = " › ";
+        crumbs.Inlines!.Add(new Run(separator));
+        plain.Append(separator);
+        var categoryPage = "category:" + HelpLibrary.CategorySlug(category);
+        if (classify(categoryPage) == HelpTargetKind.Page)
+            AddLink(crumbs, category, categoryPage, command: false, upper: false);
+        else
+        {
+            crumbs.Inlines.Add(new Run(category));
+            plain.Append(category);
+        }
+        plain.Append('\n');
         return crumbs;
     }
 

@@ -1,0 +1,1 @@
+Settings for a camera you have already made with `CreateCamera`: how far it sees (`CameraRange`), how wide its view is (`CameraZoom`), where it draws on the screen (`CameraViewport`), the colour it clears to, and fog. `CameraProject` and the `Projected` commands turn a point in the world into a position on the screen, for labels and cursors.

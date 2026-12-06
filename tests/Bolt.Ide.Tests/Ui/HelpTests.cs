@@ -267,6 +267,22 @@ public class HelpTests
         Assert.Null(MarkText(pane));
     }
 
+    [AvaloniaFact]
+    public void CommandPage_CategoryInCrumbsLinksToCategoryPage()
+    {
+        using var ide = new TestIde();
+        var (_, _, pane) = Start(ide);
+
+        pane.Show("command:AddCameraEffect");
+
+        Assert.Equal("../index.md", pane.MarkdownView.LinkTargets[0]);
+        Assert.Equal("category:camera-effects", pane.MarkdownView.LinkTargets[1]);
+        Assert.StartsWith("Help › Camera effects\nAddCameraEffect", pane.MarkdownView.PlainText);
+        pane.ActivateLink("category:camera-effects");
+        Assert.Equal("category:camera-effects", pane.CurrentPageId);
+        Assert.StartsWith("Camera effects\n", pane.MarkdownView.PlainText);
+    }
+
     static string? MarkText(HelpPane pane) =>
         pane.MarkdownView.GetVisualDescendants().OfType<Avalonia.Controls.Border>().Where(b => b.Classes.Contains("help-mark"))
             .SelectMany(b => b.GetVisualDescendants().OfType<Avalonia.Controls.TextBlock>()).Select(t => t.Text).SingleOrDefault();

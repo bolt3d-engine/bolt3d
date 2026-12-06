@@ -1,0 +1,1 @@
+Commands for the shape of a model, which is a mesh made of surfaces, triangles and vertices. You can load or copy a mesh, build one yourself with `CreateMesh`, `AddVertex` and `AddTriangle`, read or change the position, colour and texture coordinates of each vertex, and resize or paint the whole mesh. Start with `CreateMesh` if you want to build your own shape.

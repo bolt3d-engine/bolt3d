@@ -231,7 +231,7 @@ public class HelpContentTests
     }
 
     [Fact]
-    public void IndexLinksEveryLanguagePageAndBoltCommand()
+    public void IndexLinksEveryLanguagePageAndCategory()
     {
         var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var inlines in InlineGroups(library.Get("index").Blocks))
@@ -243,16 +243,39 @@ public class HelpContentTests
             }
         foreach (var page in languagePages)
             Assert.Contains("language/" + page, targets);
-        foreach (var command in BoltCommands)
-            Assert.Contains("command:" + command.Name, targets);
+        foreach (var category in CommandCatalog.Default.Categories)
+            Assert.Contains(library.PageIdForCategory(category), targets);
         Assert.Contains("examples", targets);
     }
 
     [Fact]
-    public void IndexHasOneSectionPerCategoryOfBoltsCommands()
+    public void IndexMarksExactlyTheCategoriesOfBoltsOwnCommands()
     {
-        var headings = library.Get("index").Blocks.OfType<Heading>().Select(h => PlainText(h.Inlines)).ToList();
-        foreach (var category in BoltCommands.Select(c => c.Category).Distinct())
-            Assert.Contains(category, headings);
+        var items = library.Get("index").Blocks.OfType<ListBlock>().SelectMany(l => l.Items)
+            .Select(item => (Paragraph)item[0]).Where(p => p.Inlines[0] is LinkRun { Target: var t } && t.StartsWith("category:", StringComparison.Ordinal))
+            .ToDictionary(p => ((LinkRun)p.Inlines[0]).Text, p => PlainText(p.Inlines));
+        foreach (var category in CommandCatalog.Default.Categories)
+        {
+            var own = CommandCatalog.Default.All.Where(c => c.Category == category).All(c => c.Origin == CommandOrigin.Bolt);
+            Assert.Equal(own, items[category].EndsWith("(Bolt's own).", StringComparison.Ordinal));
+        }
+        Assert.Contains("114 commands", PlainText(library.Get("index").Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines)));
+    }
+
+    [Fact]
+    public void EveryCategoryHasAnIntroduction()
+    {
+        var folder = Path.Combine(helpFolder, "categories");
+        var slugs = CommandCatalog.Default.Categories.Select(HelpLibrary.CategorySlug).ToHashSet();
+        var files = Directory.GetFiles(folder, "*.md").Select(f => Path.GetFileNameWithoutExtension(f)).ToList();
+        foreach (var slug in slugs)
+        {
+            Assert.Contains(slug, files);
+            var blocks = BlocksOfFile(Path.Combine(folder, slug + ".md"));
+            Assert.NotEmpty(blocks);
+            Assert.DoesNotContain(blocks, b => b is Heading);
+        }
+        foreach (var file in files)
+            Assert.Contains(file, slugs);
     }
 }

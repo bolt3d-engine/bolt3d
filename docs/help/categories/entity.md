@@ -1,0 +1,1 @@
+Commands for everything you place in a 3D scene: shapes, pivots, lights and cameras are all entities. You make some with commands such as `CreateSphere`, move and turn them with `PositionEntity`, `MoveEntity` and `RotateEntity`, and read where they are. The group also covers parents and children, copies, names, transparency and converting points between local and world space.

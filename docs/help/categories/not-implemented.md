@@ -1,0 +1,1 @@
+Commands that Blitz3D has, but that Bolt does not provide yet: networking, movies, BSP levels and a few others. A program that calls one of them does not compile, and the editor says so. Their pages tell you only their signature.

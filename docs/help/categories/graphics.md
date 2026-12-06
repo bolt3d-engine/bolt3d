@@ -1,0 +1,1 @@
+Commands that open the window and manage what you see in it. A program starts with `Graphics` for 2D or `Graphics3D` for 3D, clears the screen with `Cls`, sets the drawing colour with `Color`, and shows the finished picture with `Flip`. The group also reports screen sizes and graphics modes, and chooses which buffer you draw on.
