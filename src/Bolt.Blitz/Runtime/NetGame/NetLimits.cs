@@ -40,4 +40,7 @@ internal static class NetLimits
 
     /// <summary>The machine that created a player id; 0 for ids below the first block.</summary>
     public static int MachineOf(int playerId) => playerId / PlayerBlock;
+
+    /// <summary>The n of a player id within its machine's block (0 is no player).</summary>
+    public static int NumberOf(int playerId) => playerId % PlayerBlock;
 }

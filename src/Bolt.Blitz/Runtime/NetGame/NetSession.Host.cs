@@ -39,6 +39,11 @@ internal sealed partial class NetSession
     private static byte[] AddressBytes(IPAddress address) =>
         (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).GetAddressBytes();
 
+    /// <summary>
+    /// Accepts connections until the listener closes. At most <see cref="NetLimits.MaxPendingConnections"/> may be open
+    /// without having been welcomed: waiting for their hello (each for <see cref="NetGameOptions.ConnectTimeout"/> at most)
+    /// or refused and finishing (each for <see cref="NetGameOptions.StopFlush"/> at most). Further ones are closed at once.
+    /// </summary>
     private void AcceptLoop()
     {
         while (_listener!.Accept() is { } connection)
@@ -49,6 +54,11 @@ internal sealed partial class NetSession
                 {
                     connection.Dispose();
                     return;
+                }
+                if (_links.Count(l => l.Machine == 0) >= NetLimits.MaxPendingConnections)
+                {
+                    connection.Dispose();
+                    continue;
                 }
                 StartLink(new Link(this, connection, LinkState.Pending, toHost: false, NextLinkName("joiner")));
             }
@@ -78,7 +88,7 @@ internal sealed partial class NetSession
                     MachineLeaves(link);
                     return true;
                 case PlayerCreated created:
-                    var n = created.Id - link.Machine * NetLimits.PlayerBlock;
+                    var n = NetLimits.NumberOf(created.Id);
                     if (NetLimits.MachineOf(created.Id) != link.Machine || n <= machine.LastN)
                         throw new NetProtocolException("Player id outside the machine's block or reused");
                     if (machine.Players.Count >= NetLimits.MaxLivePlayersPerMachine)
@@ -86,13 +96,13 @@ internal sealed partial class NetSession
                     machine.LastN = n;
                     machine.Players.Add(created.Id);
                     _players[created.Id] = created.Name;
-                    _inbox.TryAdd(InboxRecord.Created(created.Id, created.Name));
+                    Deliver(InboxRecord.Created(created.Id, created.Name));
                     Spread(FrameCodec.Write(created), link.Machine);
                     return true;
                 case PlayerDeleted deleted:
                     if (!machine.Players.Remove(deleted.Id)) throw new NetProtocolException("Deleted a player the machine does not have");
                     _players.Remove(deleted.Id);
-                    _inbox.TryAdd(InboxRecord.Deleted(deleted.Id));
+                    Deliver(InboxRecord.Deleted(deleted.Id));
                     Spread(FrameCodec.Write(deleted), link.Machine);
                     return true;
                 case Message message:
@@ -139,15 +149,16 @@ internal sealed partial class NetSession
     {
         if (message.To == 0)
         {
-            if (fromMachine != _self && _machines[_self].Players.Count > 0) _inbox.TryAdd(InboxRecord.Of(message));
-            Spread(FrameCodec.Write(message), fromMachine);
+            if (fromMachine != _self && _machines[_self].Players.Count > 0) Deliver(InboxRecord.Of(message), message.Reliable);
+            Spread(FrameCodec.Write(message), fromMachine, message.Reliable);
             return;
         }
         if (!_players.ContainsKey(message.To)) return;   // deleted meanwhile
         var owner = NetLimits.MachineOf(message.To);
         if (owner == fromMachine) return;
-        if (owner == _self) _inbox.TryAdd(InboxRecord.Of(message));
-        else if (_machines.TryGetValue(owner, out var machine)) machine.Link?.Send(FrameCodec.Write(message));
+        if (owner == _self) Deliver(InboxRecord.Of(message), message.Reliable);
+        else if (_machines.TryGetValue(owner, out var machine) && machine.Link is { State: LinkState.Established } link)
+            SendTo(link, FrameCodec.Write(message), message.Reliable);
     }
 
     /// <summary>A joiner left or was lost: 101 here for its players, and the others are told. Caller holds <see cref="_gate"/>.</summary>
@@ -159,7 +170,7 @@ internal sealed partial class NetSession
         foreach (var id in machine.Players)
         {
             _players.Remove(id);
-            _inbox.TryAdd(InboxRecord.Deleted(id));
+            Deliver(InboxRecord.Deleted(id));
         }
         Spread(FrameCodec.Write(new MachineLeft(link.Machine)), link.Machine);
     }

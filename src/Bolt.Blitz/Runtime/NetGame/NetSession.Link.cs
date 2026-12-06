@@ -8,17 +8,20 @@ internal sealed partial class NetSession
     /// One connection with its reader and writer threads. The reader parses frames and hands them to the session; its end
     /// (end of stream, I/O error, protocol violation, or the session asking to stop) is reported to the session once. The
     /// writer drains the outgoing queue, pings after <see cref="NetGameOptions.PingAfter"/> of quiet, and closes the
-    /// connection after <see cref="NetGameOptions.SilenceTimeout"/> without a frame. After an orderly last frame it waits
-    /// up to <see cref="NetGameOptions.StopFlush"/> for the other side to close before closing itself.
+    /// connection after <see cref="NetGameOptions.SilenceTimeout"/> without a frame, or a pending one that has no hello
+    /// after <see cref="NetGameOptions.ConnectTimeout"/>. After an orderly last frame it waits up to
+    /// <see cref="NetGameOptions.StopFlush"/> for the other side to close before closing itself.
     /// </summary>
     private sealed class Link
     {
         private readonly NetSession _session;
         private readonly INetConnection _connection;
         private readonly OutgoingQueue _queue = new();
+        private readonly long _opened;
         private long _lastHeard, _lastSent;
         private int _closed;
         private volatile LinkState _state;
+        private Timer? _closeTimer;
 
         public Link(NetSession session, INetConnection connection, LinkState state, bool toHost, string name)
         {
@@ -26,7 +29,7 @@ internal sealed partial class NetSession
             _connection = connection;
             _state = state;
             ToHost = toHost;
-            _lastHeard = _lastSent = Environment.TickCount64;
+            _opened = _lastHeard = _lastSent = Environment.TickCount64;
             Reader = NetThreads.Create(name + " read", ReadLoop);
             Writer = NetThreads.Create(name + " write", WriteLoop);
         }
@@ -58,6 +61,10 @@ internal sealed partial class NetSession
             NetThreads.Start(Writer);
         }
 
+        /// <summary>Bytes waiting in the outgoing queue.</summary>
+        public long QueuedBytes => _queue.Bytes;
+
+        /// <summary>Queues an encoded frame; false when the outgoing queue is full (the other side is not taking data).</summary>
         public bool Send(byte[] frame) => _queue.TryAdd(frame);
 
         /// <summary>Queues the frame that ends the conversation; nothing is sent after it.</summary>
@@ -67,10 +74,23 @@ internal sealed partial class NetSession
             _queue.AddLast(frame);
         }
 
+        /// <summary>
+        /// Gives up on a connection whose queue is full: drops what waits, queues <paramref name="frame"/> as the last, and
+        /// closes after <see cref="NetGameOptions.StopFlush"/> at the latest, since the writer may be stuck in a write the
+        /// other side never reads.
+        /// </summary>
+        public void Abandon(byte[] frame)
+        {
+            _state = LinkState.Finishing;
+            if (!_queue.ReplaceWithLast(frame)) return;
+            _closeTimer = new Timer(_ => Close(), null, _session._options.StopFlush, Timeout.InfiniteTimeSpan);
+        }
+
         /// <summary>Ends the connection at once; both threads then finish. Idempotent.</summary>
         public void Close()
         {
             if (Interlocked.Exchange(ref _closed, 1) != 0) return;
+            _closeTimer?.Dispose();
             _queue.Close();
             _connection.Dispose();
         }
@@ -100,6 +120,7 @@ internal sealed partial class NetSession
         {
             var ping = (long)_session._options.PingAfter.TotalMilliseconds;
             var silence = (long)_session._options.SilenceTimeout.TotalMilliseconds;
+            var helloBy = _opened + (long)_session._options.ConnectTimeout.TotalMilliseconds;
             try
             {
                 while (true)
@@ -107,6 +128,7 @@ internal sealed partial class NetSession
                     var now = Environment.TickCount64;
                     var due = Volatile.Read(ref _lastHeard) + silence - now;
                     if (_state == LinkState.Established) due = Math.Min(due, _lastSent + ping - now);
+                    else if (_state == LinkState.Pending) due = Math.Min(due, helloBy - now);
                     switch (_queue.Take(TimeSpan.FromMilliseconds(Math.Max(1, due)), out var frame, out var last))
                     {
                         case TakeResult.Closed:
@@ -122,6 +144,7 @@ internal sealed partial class NetSession
                         default:
                             now = Environment.TickCount64;
                             if (now - Volatile.Read(ref _lastHeard) >= silence) return;
+                            if (_state == LinkState.Pending && now >= helloBy) return;   // no hello in time
                             if (_state == LinkState.Established && now - _lastSent >= ping) Write(PingFrame);
                             break;
                     }
@@ -148,10 +171,14 @@ internal sealed partial class NetSession
 
 /// <summary>Creates the net game's threads (background, named with <see cref="NetLimits.ThreadPrefix"/>) and keeps the
 /// set of those running, so tests can check that none is left.</summary>
+/// <remarks>A net thread never takes the process down: an exception nothing expected ends the thread (for a connection's
+/// reader or writer, its <c>finally</c> closes the connection as a protocol violation would). Debug builds keep such
+/// exceptions for the tests, so a bug is not swallowed silently.</remarks>
 internal static class NetThreads
 {
     private static readonly object Lock = new();
     private static readonly HashSet<Thread> Running = [];
+    private static readonly List<Exception> Unexpected = [];
 
     /// <summary>A thread not yet started; <see cref="Start"/> starts it.</summary>
     public static Thread Create(string name, Action body)
@@ -162,6 +189,10 @@ internal static class NetThreads
             try
             {
                 body();
+            }
+            catch (Exception e)
+            {
+                Record(e);
             }
             finally
             {
@@ -179,6 +210,23 @@ internal static class NetThreads
     {
         lock (Lock) Running.Add(thread);
         thread.Start();
+    }
+
+    /// <summary>The exceptions that ended net threads unexpectedly since the last call (always empty in release builds).</summary>
+    public static Exception[] TakeUnexpected()
+    {
+        lock (Lock)
+        {
+            Exception[] taken = [.. Unexpected];
+            Unexpected.Clear();
+            return taken;
+        }
+    }
+
+    [System.Diagnostics.Conditional("DEBUG")]
+    private static void Record(Exception e)
+    {
+        lock (Lock) Unexpected.Add(e);
     }
 
     /// <summary>Names of the net threads still running.</summary>

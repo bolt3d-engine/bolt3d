@@ -21,6 +21,7 @@ internal sealed partial class NetSession
         var migration = transport.Listen(options.BindAddress, 0);
         INetConnection? connection = null;
         NetSession? session = null;
+        var joined = false;
         try
         {
             connection = transport.Connect(address, port, options.ConnectTimeout);
@@ -34,6 +35,7 @@ internal sealed partial class NetSession
                     CheckWelcome(welcome);
                     session = new NetSession(gameName, welcome.GameId, isHost: false, options);
                     session.TakeWelcome(welcome, connection, migration);
+                    joined = true;
                     return session;
                 default:
                     return null;
@@ -45,8 +47,11 @@ internal sealed partial class NetSession
         }
         finally
         {
-            if (session is null)
+            // Every way out but a finished join (a refusal, a violation, or an exception while taking the welcome or
+            // starting the threads) leaves nothing open.
+            if (!joined)
             {
+                session?.Dispose();
                 connection?.Dispose();
                 migration?.Dispose();
             }
@@ -76,7 +81,7 @@ internal sealed partial class NetSession
     }
 
     /// <summary>The welcome must describe a consistent game: this machine new and not the host, the host present, every
-    /// player in the block of a listed machine other than this one, within the limits.</summary>
+    /// player a real id (n above 0) in the block of a listed machine other than this one, within the limits.</summary>
     private static void CheckWelcome(Welcome welcome)
     {
         var numbers = new HashSet<int>();
@@ -91,7 +96,7 @@ internal sealed partial class NetSession
         foreach (var player in welcome.Players)
         {
             var owner = NetLimits.MachineOf(player.Id);
-            if (!numbers.Contains(owner) || owner == welcome.Machine || !ids.Add(player.Id))
+            if (!numbers.Contains(owner) || owner == welcome.Machine || NetLimits.NumberOf(player.Id) == 0 || !ids.Add(player.Id))
                 throw new NetProtocolException("Welcome with a foreign or repeated player");
             perMachine[owner] = perMachine.GetValueOrDefault(owner) + 1;
             if (perMachine[owner] > NetLimits.MaxLivePlayersPerMachine) throw new NetProtocolException("Too many players");
@@ -140,12 +145,12 @@ internal sealed partial class NetSession
                 case PlayerCreated created:
                 {
                     var owner = NetLimits.MachineOf(created.Id);
-                    if (owner == _self || !_machines.TryGetValue(owner, out var machine) || _players.ContainsKey(created.Id)
-                        || machine.Players.Count >= NetLimits.MaxLivePlayersPerMachine)
+                    if (owner == _self || NetLimits.NumberOf(created.Id) == 0 || !_machines.TryGetValue(owner, out var machine)
+                        || _players.ContainsKey(created.Id) || machine.Players.Count >= NetLimits.MaxLivePlayersPerMachine)
                         throw new NetProtocolException("Bad player announced");
                     machine.Players.Add(created.Id);
                     _players[created.Id] = created.Name;
-                    _inbox.TryAdd(InboxRecord.Created(created.Id, created.Name));
+                    Deliver(InboxRecord.Created(created.Id, created.Name));
                     return true;
                 }
                 case PlayerDeleted deleted:
@@ -154,7 +159,7 @@ internal sealed partial class NetSession
                     if (owner == _self || !_machines.TryGetValue(owner, out var machine) || !machine.Players.Remove(deleted.Id))
                         throw new NetProtocolException("Bad player deleted");
                     _players.Remove(deleted.Id);
-                    _inbox.TryAdd(InboxRecord.Deleted(deleted.Id));
+                    Deliver(InboxRecord.Deleted(deleted.Id));
                     return true;
                 }
                 case MachineJoined joined:
@@ -169,7 +174,7 @@ internal sealed partial class NetSession
                     foreach (var id in machine.Players)
                     {
                         _players.Remove(id);
-                        _inbox.TryAdd(InboxRecord.Deleted(id));
+                        Deliver(InboxRecord.Deleted(id));
                     }
                     return true;
                 }
@@ -180,7 +185,7 @@ internal sealed partial class NetSession
                     if (message.To != 0 && NetLimits.MachineOf(message.To) != _self) throw new NetProtocolException("Message for another machine");
                     var own = _machines[_self].Players;
                     if (own.Count == 0 || (message.To != 0 && !own.Contains(message.To))) return true;   // nobody here to get it
-                    _inbox.TryAdd(InboxRecord.Of(message));
+                    Deliver(InboxRecord.Of(message), message.Reliable);
                     return true;
                 }
                 default:
@@ -189,12 +194,13 @@ internal sealed partial class NetSession
         }
     }
 
-    /// <summary>The host is gone: message 200 (host migration replaces this for a host that left or died). Caller holds <see cref="_gate"/>.</summary>
+    /// <summary>The host is gone: message 200, after what already waits (host migration replaces this for a host that
+    /// left or died). Caller holds <see cref="_gate"/>.</summary>
     private void LoseHost()
     {
         if (_lost) return;
+        _inbox.End(InboxRecord.Lost);   // first: a reader of Lost may drain at once and must find the 200
         _lost = true;
-        _inbox.TryAdd(InboxRecord.Lost);
     }
 
     private void PeerLinkEnded(Link link)

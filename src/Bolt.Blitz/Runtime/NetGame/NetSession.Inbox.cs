@@ -22,48 +22,88 @@ internal sealed partial class NetSession
 
     /// <summary>
     /// The records waiting for <see cref="Receive"/>: filled by the reader threads, emptied by the program. Its own lock is a
-    /// leaf (nothing else is locked while it is held). Unbounded in this version; the bounds and their overflow rules go here.
+    /// leaf (nothing else is locked while it is held). Bounded by <see cref="NetLimits.InboxMessages"/> records of any kind
+    /// and <see cref="NetLimits.InboxBytes"/> of data and names; what does not fit is refused, and the session decides
+    /// what that means. <see cref="End"/> adds a final record beyond the bounds, after which nothing is accepted.
     /// </summary>
     internal sealed class Inbox
     {
         private readonly object _lock = new();
         private readonly Queue<InboxRecord> _records = new();
+        private long _bytes;
+        private bool _ended;
 
-        /// <summary>False when the record does not fit (never, until the bounds exist).</summary>
+        /// <summary>Records waiting now.</summary>
+        public int Count { get { lock (_lock) return _records.Count; } }
+
+        /// <summary>False when the record does not fit, or the inbox has ended.</summary>
         public bool TryAdd(InboxRecord record)
         {
-            lock (_lock) _records.Enqueue(record);
-            return true;
+            var size = Size(record);
+            lock (_lock)
+            {
+                if (_ended || _records.Count >= NetLimits.InboxMessages || _bytes + size > NetLimits.InboxBytes) return false;
+                _records.Enqueue(record);
+                _bytes += size;
+                return true;
+            }
+        }
+
+        /// <summary>Adds the last record the program will read (after everything already waiting); later adds are refused.</summary>
+        public void End(InboxRecord last)
+        {
+            lock (_lock)
+            {
+                if (_ended) return;
+                _ended = true;
+                _records.Enqueue(last);
+                _bytes += Size(last);
+            }
         }
 
         public bool TryTake(out InboxRecord record)
         {
-            lock (_lock) return _records.TryDequeue(out record);
+            lock (_lock)
+            {
+                if (!_records.TryDequeue(out record)) return false;
+                _bytes -= Size(record);
+                return true;
+            }
         }
+
+        private static long Size(InboxRecord record) => record.Data.Length + record.Name.Length;
     }
 
     /// <summary>What <see cref="OutgoingQueue.Take"/> found.</summary>
     internal enum TakeResult { Frame, Timeout, Closed }
 
     /// <summary>
-    /// The encoded frames waiting for one connection's writer thread. Its lock is a leaf. A queue ends in one of two ways:
-    /// <see cref="AddLast"/> (an orderly last frame, after which nothing more is accepted) or <see cref="Close"/> (at once,
-    /// dropping what waits). Unbounded in this version; the 4 MiB bound and its overflow rule go here.
+    /// The encoded frames waiting for one connection's writer thread. Its lock is a leaf. It holds up to
+    /// <see cref="NetLimits.OutgoingBytes"/> plus one frame: a frame is refused once that many bytes wait. A queue ends in
+    /// one of three ways: <see cref="AddLast"/> (an orderly last frame, after which nothing more is taken),
+    /// <see cref="ReplaceWithLast"/> (what waits is dropped for a last frame) or <see cref="Close"/> (at once, dropping
+    /// what waits). Frames added after the end are dropped: the conversation is over.
     /// </summary>
     internal sealed class OutgoingQueue
     {
         private readonly object _lock = new();
         private readonly Queue<byte[]> _frames = new();
+        private long _bytes;
         private bool _lastAdded, _closed;
         private byte[]? _last;
 
-        /// <summary>Queues an encoded frame; false once the queue has its last frame or is closed.</summary>
+        /// <summary>Bytes of the frames waiting (the last frame not counted).</summary>
+        public long Bytes { get { lock (_lock) return _bytes; } }
+
+        /// <summary>Queues an encoded frame; false only when the queue is full (after the end the frame is dropped).</summary>
         public bool TryAdd(byte[] frame)
         {
             lock (_lock)
             {
-                if (_lastAdded || _closed) return false;
+                if (_lastAdded || _closed) return true;
+                if (_bytes >= NetLimits.OutgoingBytes) return false;
                 _frames.Enqueue(frame);
+                _bytes += frame.Length;
                 Monitor.PulseAll(_lock);
                 return true;
             }
@@ -82,6 +122,21 @@ internal sealed partial class NetSession
             }
         }
 
+        /// <summary>Drops what waits and queues <paramref name="frame"/> as the last; false if the queue already ended.</summary>
+        public bool ReplaceWithLast(byte[] frame)
+        {
+            lock (_lock)
+            {
+                if (_lastAdded || _closed) return false;
+                _frames.Clear();
+                _bytes = 0;
+                _lastAdded = true;
+                _last = frame;
+                Monitor.PulseAll(_lock);
+                return true;
+            }
+        }
+
         /// <summary>Drops everything and wakes the writer, which then gets <see cref="TakeResult.Closed"/>.</summary>
         public void Close()
         {
@@ -89,6 +144,7 @@ internal sealed partial class NetSession
             {
                 _closed = true;
                 _frames.Clear();
+                _bytes = 0;
                 Monitor.PulseAll(_lock);
             }
         }
@@ -104,7 +160,11 @@ internal sealed partial class NetSession
                     last = false;
                     frame = null;
                     if (_closed) return TakeResult.Closed;
-                    if (_frames.TryDequeue(out frame)) return TakeResult.Frame;
+                    if (_frames.TryDequeue(out frame))
+                    {
+                        _bytes -= frame.Length;
+                        return TakeResult.Frame;
+                    }
                     if (_last is not null)
                     {
                         frame = _last;

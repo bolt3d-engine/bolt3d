@@ -24,6 +24,7 @@ internal sealed partial class NetSession : IDisposable
 
     private static readonly byte[] GoodbyeFrame = FrameCodec.Write(new Goodbye());
     private static readonly byte[] PingFrame = FrameCodec.Write(new Ping());
+    private static readonly byte[] RemovedFrame = FrameCodec.Write(new Removed());
 
     private readonly NetGameOptions _options;
     private readonly byte[] _gameId;
@@ -68,7 +69,8 @@ internal sealed partial class NetSession : IDisposable
     /// <summary>Players this machine knows from the network, its own included (for search answers).</summary>
     public int PlayerCount { get { lock (_gate) return _players.Count; } }
 
-    /// <summary>True once message 200 was queued: sends and player creation fail from then on.</summary>
+    /// <summary>True once message 200 was queued (the host was lost, or this machine fell too far behind): sends and
+    /// player creation fail from then on.</summary>
     public bool Lost => _lost;
 
     /// <summary>Creates a local player and announces it; its id, or 0 when the name is too long or a limit is reached.</summary>
@@ -137,8 +139,8 @@ internal sealed partial class NetSession : IDisposable
             if (to != 0 && NetLimits.MachineOf(to) == _self) return true;
             var message = new Message(from, to, (sbyte)type, reliable, data);
             if (_isHost) Relay(message, _self);
-            else Spread(FrameCodec.Write(message), _self);
-            return true;
+            else Spread(FrameCodec.Write(message), _self, reliable);
+            return !_lost;
         }
     }
 
@@ -203,15 +205,9 @@ internal sealed partial class NetSession : IDisposable
         Link[] links;
         lock (_gate)
         {
-            _closing = true;
+            EndConversations();
             links = [.. _links];
-            foreach (var link in links)
-            {
-                if (link.State == LinkState.Established) link.SendLast(GoodbyeFrame);
-                else if (link.State == LinkState.Pending) link.Close();
-            }
         }
-        _listener?.Dispose();
         // The side that closes first keeps the TIME_WAIT; waiting for the others to close keeps the host's port free.
         var deadline = Environment.TickCount64 + (long)_options.StopFlush.TotalMilliseconds;
         foreach (var link in links) link.Reader.Join(TimeSpan.FromMilliseconds(Math.Max(0, deadline - Environment.TickCount64)));
@@ -219,6 +215,15 @@ internal sealed partial class NetSession : IDisposable
         Thread[] threads;
         lock (_gate) threads = [.. _threads];
         foreach (var thread in threads) thread.Join(NetLimits.ThreadJoinMilliseconds);
+    }
+
+    /// <summary>Test hook: records waiting in the inbox.</summary>
+    internal int InboxRecords => _inbox.Count;
+
+    /// <summary>Test hook: bytes waiting in the host's outgoing queue to <paramref name="machine"/> (0 without one).</summary>
+    internal long QueuedBytes(int machine)
+    {
+        lock (_gate) return _machines.TryGetValue(machine, out var entry) && entry.Link is { } link ? link.QueuedBytes : 0;
     }
 
     /// <summary>Test hook: ends every connection of this machine at once, without a goodbye, as a broken network would.</summary>
@@ -231,12 +236,63 @@ internal sealed partial class NetSession : IDisposable
 
     /// <summary>Queues an encoded frame for every other machine this one talks to: the host's joiners except
     /// <paramref name="exceptMachine"/>, or a joiner's host. Caller holds <see cref="_gate"/>.</summary>
-    private void Spread(byte[] frame, int exceptMachine)
+    private void Spread(byte[] frame, int exceptMachine, bool reliable = true)
     {
+        // A removal on the way (SendTo) changes link states, never the list, so the loop needs no copy.
         foreach (var link in _links)
         {
-            if (link.State == LinkState.Established && link.Machine != exceptMachine) link.Send(frame);
+            if (link.State == LinkState.Established && link.Machine != exceptMachine) SendTo(link, frame, reliable);
         }
+    }
+
+    /// <summary>
+    /// Queues an encoded frame on one connection. A full queue drops an unreliable frame; a reliable one that does not fit
+    /// means the other side is not taking data: the host removes that machine, a joiner loses its host. Caller holds
+    /// <see cref="_gate"/>.
+    /// </summary>
+    private void SendTo(Link link, byte[] frame, bool reliable)
+    {
+        if (link.Send(frame) || !reliable) return;
+        if (link.ToHost)
+        {
+            link.Close();
+            LoseHost();
+        }
+        else
+        {
+            link.Abandon(RemovedFrame);
+            MachineLeaves(link);
+        }
+    }
+
+    /// <summary>
+    /// Hands a record to the program. A full inbox drops an unreliable message; a reliable message or a system record that
+    /// does not fit means this machine fell too far behind: it leaves the game and the program reads 200 after what already
+    /// waits. Nothing is delivered after 200. Caller holds <see cref="_gate"/>.
+    /// </summary>
+    private void Deliver(InboxRecord record, bool reliable = true)
+    {
+        if (_lost || _inbox.TryAdd(record) || !reliable) return;
+        // A joiner says goodbye to its host; a host ends the game for everyone, as Dispose would (without waiting).
+        EndConversations();
+        _inbox.End(InboxRecord.Lost);   // first: a reader of Lost may drain at once and must find the 200
+        _lost = true;
+    }
+
+    /// <summary>
+    /// The part of leaving that does not wait: goodbye on every established connection, pending ones closed, no more
+    /// accepting. The threads finish as the other sides answer; <see cref="Dispose"/> waits for them. Caller holds
+    /// <see cref="_gate"/>.
+    /// </summary>
+    private void EndConversations()
+    {
+        _closing = true;
+        foreach (var link in _links)
+        {
+            if (link.State == LinkState.Established) link.SendLast(GoodbyeFrame);
+            else if (link.State == LinkState.Pending) link.Close();
+        }
+        _listener?.Dispose();
     }
 
     /// <summary>Starts a link's threads and tracks them for <see cref="Dispose"/>. Caller holds <see cref="_gate"/>.</summary>

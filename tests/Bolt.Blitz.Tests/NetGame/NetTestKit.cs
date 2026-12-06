@@ -74,11 +74,13 @@ internal static class NetTestKit
         return all;
     }
 
-    /// <summary>No thread of a net game is running.</summary>
+    /// <summary>No thread of a net game is running, and none ended on an exception it did not expect (debug builds record those).</summary>
     public static void AssertNoNetThreads()
     {
         var live = NetThreads.LiveNames();
         Assert.True(live.Length == 0, "Net threads left: " + string.Join(", ", live));
+        var errors = NetThreads.TakeUnexpected();
+        Assert.True(errors.Length == 0, "Unexpected exceptions on net threads: " + string.Join("; ", errors.Select(e => e.ToString())));
     }
 
     public static NetSession Host(INetTransport transport, string name = "game", NetGameOptions? options = null) =>
