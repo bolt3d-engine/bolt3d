@@ -68,14 +68,13 @@ $ bolt check samples/blitz/bounce.bb
 ok
 ```
 
-A program that loads a Quake 3 level (the BSP commands are the 3D commands Bolt does not have) compiles, and lists
-them:
+A program that plays a movie (the movie commands are among those Bolt does not have) compiles, and lists them:
 
 ```
-$ bolt check level.bb
+$ bolt check movie.bb
 ok
-missing: BSPLighting
-missing: LoadBSP
+missing: DrawMovie
+missing: OpenMovie
 ```
 
 `--release` on `check` compiles the program the way `run --release` would. The result (`ok`, compile errors, missing

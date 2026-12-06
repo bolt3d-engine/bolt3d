@@ -131,7 +131,12 @@ viewports, clear modes, wireframe, primitives, hierarchy), each run per vertex a
 `Scenes/Baselines/` (read from the source folder); `World3DCubeMapTests` adds the cube-map example of Blitz3D's manual
 (`World3DCubeMap/Baselines/setcubeface-example.png`). Each scene is also a valid Blitz3D 1.98 program that opens
 `Graphics3D 320,240,0,2` and ends by itself, so the same files can be sent to real Blitz3D for the side-by-side review;
-they are never compared with it.
+they are never compared with it. The four Quake 3 level scenes (`Scenes/bsp-*.bb`, test
+`The_level_scene_looks_as_recorded`) open `Graphics3D 640,480,0,2` and load `gallery.bsp`, which the test writes with
+its textures into a temporary folder first (`World3DSceneTests.WriteGallery`, from `BspWriter.Gallery`). Their real
+Blitz3D pictures were taken with the oracle's `--picture` on a folder of those files (`--files`) and are in
+`docs/reports/bsp-side-by-side/`, measured in `docs/reports/bsp.md`; `tools/SideBySide` leaves these scenes out of
+Milestone 2's page.
 
 Milestone 5's own commands (Blitz3D does not have them, so there is no real Blitz3D picture to compare with) are
 guarded by three sets of pictures in `tests/Bolt.Blitz.SmokeTests`, all compared by `PictureBaseline` as above:

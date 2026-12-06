@@ -87,6 +87,33 @@ public sealed class BspFileTests
             }
     }
 
+    /// <summary>The picture level: four surfaces, the arch refined and seen from below and in front.</summary>
+    [Fact]
+    public void Gallery_has_two_lightmaps_and_an_arch_facing_its_viewers()
+    {
+        var data = Parse(BspWriter.Gallery());
+
+        Assert.Equal(2, data.Lightmaps.Length);
+        Assert.Collection(data.Surfaces,
+            s => { Assert.Equal((0, 1), (s.Texture, s.Lightmap)); Assert.Equal(6, s.Triangles.Count); },
+            s => { Assert.Equal((0, 0), (s.Texture, s.Lightmap)); Assert.Equal(18, s.Triangles.Count); },
+            s => { Assert.Equal((1, 0), (s.Texture, s.Lightmap)); Assert.Equal(12, s.Triangles.Count); },
+            s => { Assert.Equal((1, 1), (s.Texture, s.Lightmap)); Assert.Equal(25, s.Vertices.Count); });
+        var arch = data.Surfaces[3];
+        var peak = float.MinValue;
+        foreach (var v in arch.Vertices) peak = MathF.Max(peak, v.Position.Y);
+        Assert.Equal(61f, peak, 0.5f);
+        var below = new Vector3(0, -100, 80);   // under the arch, between its feet
+        for (var t = 0; t < arch.Triangles.Count; t += 3)
+        {
+            var a = arch.Vertices[arch.Triangles[t]];
+            var front = Vector3.Cross(arch.Vertices[arch.Triangles[t + 1]].Position - a.Position,
+                arch.Vertices[arch.Triangles[t + 2]].Position - a.Position);
+            Assert.True(Vector3.Dot(front, below - a.Position) > 0, $"arch triangle {t / 3} faces away");
+            Assert.True(Vector3.Dot(front, a.Normal) > 0, "arch normal against the winding");
+        }
+    }
+
     [Fact]
     public void Coordinates_are_converted()
     {

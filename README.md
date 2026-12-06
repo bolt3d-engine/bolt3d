@@ -71,8 +71,10 @@ filter, wobble, god rays, edge smoothing, and your own from a GLSL file), many c
 [Commands Blitz3D does not have](docs/blitz-differences.md#commands-blitz3d-does-not-have).
 All 25 basic tutorials bundled with Blitz3D run unchanged, and so do all 21 3D samples in `samples/mak` (the first
 finish line of the project): from `primitives` and `flag` to `castle`, `xfighter`, `insectoids` and `dragon`.
-**What does not:** Quake 3 BSP levels, networking, movies, `CallDLL`, tracker music, MIDI and CD audio. Programs that
-use the missing commands still compile, and stop with a clear message (`Command 'LoadBSP' is not implemented yet`) at
+Quake 3 BSP levels (`LoadBSP`, `BSPLighting`, `BSPAmbientLight`) load and draw with their lightmaps and collide as in
+Blitz3D.
+**What does not:** networking, movies, `CallDLL`, tracker music, MIDI and CD audio. Programs that
+use the missing commands still compile, and stop with a clear message (`Command 'OpenMovie' is not implemented yet`) at
 the first such call; the music that is not played is silent, with a warning in debug mode. The commands still missing
 are listed in [`docs/reports/command-coverage.md`](docs/reports/command-coverage.md). What still behaves differently
 from Blitz3D (always a window, fonts, error messages, invalid code Blitz3D tolerates, 3D pictures drawn by a modern

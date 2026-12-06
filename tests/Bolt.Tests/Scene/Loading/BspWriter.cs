@@ -168,6 +168,89 @@ public sealed class BspWriter
         return w;
     }
 
+    /// <summary>The side of the gallery's generated textures (<see cref="GalleryTexel"/>).</summary>
+    public const int GalleryTextureSide = 64;
+
+    /// <summary>
+    /// The picture level: <see cref="Room"/> (textures <c>wall</c> and <c>floor</c>, which the picture programs find as
+    /// <c>wall.png</c> and <c>floor.png</c> made from <see cref="GalleryTexel"/>) with a second lightmap and an arch.
+    /// Faces in order: the room's six, then the arch. The front wall (face 0) and the arch use lightmap 1, a gradient
+    /// from blue to orange with four coloured squares; the other walls, the floor and the ceiling keep the room's
+    /// lightmap 0. The arch is a 3x3 patch (texture <c>floor</c>, a checkerboard) standing on the floor across the room
+    /// between x = -96 and 96, its peak at y = 61, from z = 40 to 120; it faces down and inwards, so it is seen from
+    /// below and in front. Its vertex colours (orange, purple, teal by column) differ from both lightmaps, as do the
+    /// room's, so lightmaps on and off look plainly different.
+    /// </summary>
+    public static BspWriter Gallery()
+    {
+        var w = Room();
+        w.Faces[0] = w.Faces[0] with { Lightmap = 1 };
+
+        // columns follow the arch's curve (left foot, the control point above the peak, right foot); rows go from the
+        // back (z = 120) to the front (z = 40), so the patch's triangles face down and inwards (see Patch faces in
+        // q3bsprep.cpp: (n, n+w, n+1) and (n+w+1, n+1, n+w))
+        (float x, float y, Vector3 inward, (byte, byte, byte) colour)[] columns =
+        [
+            (-96, -128, Vector3.Normalize(new Vector3(378, -96, 0)), (255, 128, 0)),
+            (0, 250, -Vector3.UnitY, (128, 0, 255)),
+            (96, -128, Vector3.Normalize(new Vector3(-378, -96, 0)), (0, 200, 128)),
+        ];
+        float[] rows = [120, 80, 40];
+        var control = new Vertex[9];
+        for (var r = 0; r < 3; r++)
+            for (var c = 0; c < 3; c++)
+            {
+                var (x, y, inward, (red, green, blue)) = columns[c];
+                control[r * 3 + c] = new Vertex(ToQuake(new Vector3(x, y, rows[r])), new Vector2(c, r * 0.5f),
+                    new Vector2(c * 0.5f, r * 0.5f), ToQuake(inward), red, green, blue, 255);
+            }
+        var arch = w.AddPatch(1, 1, 3, 3, control);
+        w.Leaves[0] = (0, [.. w.Leaves[0].faces, arch]);
+
+        var lightmap = new byte[LightmapBytes];
+        (int x, int y, byte r, byte g, byte b)[] squares =
+            [(16, 16, 230, 40, 40), (88, 16, 40, 220, 60), (16, 88, 240, 220, 40), (88, 88, 230, 230, 230)];
+        const int squareSide = 24;
+        for (var y = 0; y < LightmapSide; y++)
+            for (var x = 0; x < LightmapSide; x++)
+            {
+                var at = (y * LightmapSide + x) * 3;
+                (lightmap[at], lightmap[at + 1], lightmap[at + 2]) = ((byte)(40 + x), (byte)(40 + x / 2), (byte)(170 - x));
+                foreach (var (sx, sy, r, g, b) in squares)
+                    if (x >= sx && x < sx + squareSide && y >= sy && y < sy + squareSide)
+                        (lightmap[at], lightmap[at + 1], lightmap[at + 2]) = (r, g, b);
+            }
+        w.Lightmaps.Add(lightmap);
+        return w;
+    }
+
+    /// <summary>The gallery's textures, <see cref="GalleryTextureSide"/> pixels a side, as (red, green, blue) at
+    /// (<paramref name="x"/>, <paramref name="y"/>), y = 0 the top row: <c>wall</c> is brick-like (rows of 32x16 bricks
+    /// in three shades, every other row shifted by half a brick, with 2-pixel mortar), <c>floor</c> a checkerboard of
+    /// 8-pixel squares.</summary>
+    public static (byte R, byte G, byte B) GalleryTexel(string texture, int x, int y)
+    {
+        const int brickWidth = 32, brickHeight = 16, mortar = 2, square = 8;
+        switch (texture)
+        {
+            case "wall":
+                var row = y / brickHeight;
+                var shifted = x + (row % 2) * brickWidth / 2;
+                if (y % brickHeight < mortar || shifted % brickWidth < mortar)
+                    return (200, 196, 180);
+                return ((row + shifted / brickWidth) % 3) switch
+                {
+                    0 => (170, 72, 50),
+                    1 => (150, 60, 44),
+                    _ => (186, 90, 60),
+                };
+            case "floor":
+                return (x / square + y / square) % 2 == 0 ? ((byte)230, (byte)230, (byte)220) : ((byte)60, (byte)64, (byte)90);
+            default:
+                throw new ArgumentException($"the gallery has no texture {texture}", nameof(texture));
+        }
+    }
+
     /// <summary>Bolt (x, y, z) to Quake: the inverse of the reader's Quake (x, y, z) to Bolt (-y, z, x).</summary>
     public static Vector3 ToQuake(Vector3 bolt) => new(bolt.Z, -bolt.X, bolt.Y);
 

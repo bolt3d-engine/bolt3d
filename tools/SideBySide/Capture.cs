@@ -24,6 +24,10 @@ static class Capture
     /// a second, takes about 4 s.</summary>
     static readonly TimeSpan BoltLimit = TimeSpan.FromSeconds(60);
 
+    /// <summary>The Quake 3 level scenes in the same folder (<c>bsp-*.bb</c>) are not Milestone 2's: they need the
+    /// generated level beside them, and their pictures are in docs/reports/bsp-side-by-side (see docs/reports/bsp.md).</summary>
+    const string LevelScenePrefix = "bsp-";
+
     public static int Run(string work, int milestone)
     {
         if (!Blitz3DOracle.IsAvailable)
@@ -41,6 +45,8 @@ static class Capture
             foreach (var file in Directory.GetFiles(scenes, "*.bb").Order(StringComparer.OrdinalIgnoreCase))
             {
                 var name = Path.GetFileNameWithoutExtension(file);
+                if (name.StartsWith(LevelScenePrefix, StringComparison.OrdinalIgnoreCase))
+                    continue;
                 order.Add(name);
                 Row(work, name, File.ReadAllText(file, Encoding.Latin1), files: null, notes: []);
             }

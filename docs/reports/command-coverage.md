@@ -3,15 +3,17 @@
 Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`.
 
 - Commands in the runtime table: 536
-- Implemented: 489
+- Implemented: 492
 - Commands used by at least one bundled program: 347, of which implemented: 347
 
 Note (Milestone 5, 2026-12-04): this table counts Blitz3D's own commands only. Milestone 5 added no Blitz3D command,
-so the numbers are those of Milestone 3 (the report was generated again and came out the same). It added 53 commands
+so its numbers were those of Milestone 3 (the report was generated again and came out the same). It added 53 commands
 of Bolt's own, which Blitz3D does not have and which are therefore not in this table; they are listed in
 [`../blitz-differences.md`](../blitz-differences.md#commands-blitz3d-does-not-have). Two Blitz3D commands take more
-than before: `MoveEntity` an optional origin, `TextureCoords` the values 2 and 3. This note is written by hand: the
-generator (`CommandCoverageReport.Write`) does not write it, so generating the report again removes it.
+than before: `MoveEntity` an optional origin, `TextureCoords` the values 2 and 3. The Quake 3 level work (2026-12-06,
+[`bsp.md`](bsp.md)) implemented `LoadBSP`, `BSPLighting` and `BSPAmbientLight`, the last three 3D commands. This note
+is written by hand: the generator (`CommandCoverageReport.Write`) does not write it, so generating the report again
+removes it.
 
 ## By category
 
@@ -21,7 +23,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | Category | Commands | Implemented | Missing |
 |---|---:|---:|---:|
 | Language runtime and 2D | 251 | 241 | 10 |
-| 3D | 234 | 231 | 3 |
+| 3D | 234 | 234 | 0 |
 | Audio | 17 | 17 | 0 |
 | Networking | 34 | 0 | 34 |
 
@@ -401,8 +403,8 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | AvailVidMem | bbgraphics.cpp | yes | 0 |
 | BankSize | bbbank.cpp | yes | 0 |
 | Bin | bbstring.cpp | yes | 0 |
-| BSPAmbientLight | bbblitz3d.cpp | no | 0 |
-| BSPLighting | bbblitz3d.cpp | no | 0 |
+| BSPAmbientLight | bbblitz3d.cpp | yes | 0 |
+| BSPLighting | bbblitz3d.cpp | yes | 0 |
 | BufferDirty | bbgraphics.cpp | yes | 0 |
 | CallDLL | bbbank.cpp | no | 0 |
 | CameraProjMode | bbblitz3d.cpp | yes | 0 |
@@ -490,7 +492,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | JoyWait | bbinput.cpp | yes | 0 |
 | JoyYaw | bbinput.cpp | yes | 0 |
 | JoyZDir | bbinput.cpp | yes | 0 |
-| LoadBSP | bbblitz3d.cpp | no | 0 |
+| LoadBSP | bbblitz3d.cpp | yes | 0 |
 | LoadBuffer | bbgraphics.cpp | yes | 0 |
 | LoaderMatrix | bbblitz3d.cpp | yes | 0 |
 | Log | bbmath.cpp | yes | 0 |
