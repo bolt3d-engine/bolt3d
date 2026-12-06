@@ -33,8 +33,9 @@ namespace Bolt.Scene.Loading;
 /// winding as in the file.</para>
 /// <para><b>Refused.</b> Where Blitz3D would read outside its buffers (a lump outside the file, an index out of range,
 /// a patch whose size is not odd and at least 3 or whose control points run past the vertex lump, a tree that reaches
-/// a node twice, no nodes at all), and where a kept face uses a vertex whose position or normal is not a finite number,
-/// the result is null with a problem text; a file that is not a level (unreadable, short, wrong magic or version) is
+/// a node twice, no nodes at all), where a kept face uses a vertex whose position or normal is not a finite number or
+/// a patch refines to one that is not, and where the leaves list the leaf face lump's entries more than
+/// <see cref="MaxLeafFaceSharing"/> times over in all (bounding the work), the result is null with a problem text; a file that is not a level (unreadable, short, wrong magic or version) is
 /// null with no problem, as Blitz3D returns 0 silently.</para>
 /// </remarks>
 internal static class BspFile
@@ -56,6 +57,11 @@ internal static class BspFile
 
     /// <summary>Patches are drawn refined once more than they collide (<c>patchFace(..., 1)</c>).</summary>
     const int PatchDrawLevel = 1, PatchCollisionLevel = 0;
+
+    /// <summary>How many times over, at most, the leaves may list the leaf face lump's entries in all. A real level
+    /// gives each leaf its own range (about once over); a file far beyond that is refused rather than walked, so the
+    /// walk's work is bounded by the file's size.</summary>
+    const int MaxLeafFaceSharing = 8;
 
     /// <summary><c>q3_tex.contents</c>: the face is kept (and solid) only with this bit.</summary>
     const int ContentsSolid = 1;
@@ -158,6 +164,18 @@ internal static class BspFile
 
     static string NotFinite(long vertex) => $"vertex {vertex} is not a finite number";
 
+    /// <summary>Whether every refined patch point is finite: averaging finite points near the float range's ends can
+    /// overflow.</summary>
+    static bool AllFinite(ReadOnlySpan<BspVertex> grid)
+    {
+        foreach (ref readonly var v in grid)
+            if (!IsFinite(v))
+                return false;
+        return true;
+    }
+
+    static string PatchOutOfRange(int face) => $"face {face} has a patch that leaves the number range";
+
     /// <summary>What is known of a face once a leaf has named it.</summary>
     [Flags]
     enum FaceState : byte
@@ -175,6 +193,7 @@ internal static class BspFile
         FaceState[] state;
         List<int> drawable;
         int[] collisionIndex; // per file vertex: its collision vertex + 1, 0 when not yet used
+        long leafFaceMentions; // leaf face entries the walk has gone through, over all leaves
 
         public BspData Result;
 
@@ -226,7 +245,8 @@ internal static class BspFile
             collisionIndex = new int[VertexCount];
             if (Walk() is { } problem)
                 return problem;
-            BuildSurfaces();
+            if (BuildSurfaces() is { } refused)
+                return refused;
             ReadLightmaps(gamma);
             return null;
         }
@@ -292,6 +312,9 @@ internal static class BspFile
             int cluster = Int(record, 0), first = Int(record, 32), count = Int(record, 36);
             if (first < 0 || count < 0 || (long)first + count > LeafFaceCount)
                 return $"leaf {leaf} lists faces outside the leaf face lump";
+            leafFaceMentions += count;
+            if (leafFaceMentions > (long)MaxLeafFaceSharing * LeafFaceCount)
+                return "the leaves list more faces than the leaf face lump can hold";
             for (var k = 0; k < count; k++)
             {
                 var face = Int(leafFaces, (first + k) * IndexSize);
@@ -386,6 +409,8 @@ internal static class BspFile
                 if (!IsFinite(control[k]))
                     return NotFinite(firstVertex + k);
             var grid = BspPatch.Refine(control, width, height, PatchCollisionLevel, out width, out height);
+            if (!AllFinite(grid))
+                return PatchOutOfRange(face);
             var first = Result.CollisionVertices.Count;
             foreach (var v in grid)
             {
@@ -426,8 +451,9 @@ internal static class BspFile
             return collisionIndex[vertex] - 1;
         }
 
-        /// <summary>The drawn faces, in the order first met, into surfaces by (texture, lightmap).</summary>
-        readonly void BuildSurfaces()
+        /// <summary>The drawn faces, in the order first met, into surfaces by (texture, lightmap); a problem when a
+        /// drawn patch's refined grid leaves the number range.</summary>
+        readonly string? BuildSurfaces()
         {
             var surfaces = new Dictionary<(int texture, int lightmap), BspSurface>();
             var shared = new Dictionary<int, int>();
@@ -450,8 +476,11 @@ internal static class BspFile
                 if ((FaceType)Int(record, 8) == FaceType.Patch)
                 {
                     var control = PatchControl(record, out var width, out var height)!; // checked when first met
+                    var grid = BspPatch.Refine(control, width, height, PatchDrawLevel, out width, out height);
+                    if (!AllFinite(grid))
+                        return PatchOutOfRange(face);
                     var first = surface.Vertices.Count;
-                    foreach (var v in BspPatch.Refine(control, width, height, PatchDrawLevel, out width, out height))
+                    foreach (var v in grid)
                     {
                         var vertex = ToBolt(v);
                         surface.Vertices.Add(vertex);
@@ -477,6 +506,7 @@ internal static class BspFile
                     surface.Triangles.Add(index);
                 }
             }
+            return null;
         }
 
         /// <summary>A <c>q3_vertex</c> in Bolt coordinates.</summary>

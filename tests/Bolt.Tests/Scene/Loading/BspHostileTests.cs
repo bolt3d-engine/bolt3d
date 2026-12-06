@@ -228,6 +228,63 @@ public sealed class BspHostileTests
         return problem!;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Patch_refined_beyond_the_number_range_is_malformed(bool normal)
+    {
+        // every control point finite, but the averaging (a + b) * 0.5 overflows to infinity
+        var w = OneQuad();
+        var control = PatchControl();
+        for (var k = 0; k < control.Length; k++)
+            control[k] = normal
+                ? control[k] with { Normal = new Vector3(float.MaxValue, 0, 0) }
+                : control[k] with { Position = control[k].Position with { X = float.MaxValue } };
+        var p = w.AddPatch(0, -1, 3, 3, control);
+        w.Leaves[0] = (0, [0, p]);
+
+        Assert.Equal($"face {p} has a patch that leaves the number range", Malformed(w.Build()));
+    }
+
+    [Fact]
+    public void Leaves_listing_the_leaf_face_lump_many_times_over_are_malformed()
+    {
+        // 20 leaves of one face each: a leaf face lump of 20 entries; then every leaf lists all 20 (20 times over)
+        const int leaves = 20;
+        var w = OneQuad();
+        for (var k = 1; k < leaves; k++)
+            w.Leaves.Add((0, [0]));
+        w.Patch = b =>
+        {
+            for (var k = 0; k < leaves; k++)
+            {
+                SetInt(b, BspWriter.LumpLeaves, k * BspWriter.LeafSize + LeafFirstFace, 0);
+                SetInt(b, BspWriter.LumpLeaves, k * BspWriter.LeafSize + LeafFaceCount, leaves);
+            }
+        };
+
+        Assert.Equal("the leaves list more faces than the leaf face lump can hold", Malformed(w.Build()));
+    }
+
+    [Fact]
+    public void Two_leaves_sharing_all_their_faces_load()
+    {
+        var w = OneQuad();
+        var second = w.AddQuad(0, -1, new(0, 0, 1), new(1, 0, 1), new(1, 1, 1), new(0, 1, 1));
+        w.Leaves[0] = (0, [0, second]);
+        w.Leaves.Add((0, []));
+        w.Patch = b => // leaf 1 lists leaf faces 0..1 too
+        {
+            SetInt(b, BspWriter.LumpLeaves, BspWriter.LeafSize + LeafFirstFace, 0);
+            SetInt(b, BspWriter.LumpLeaves, BspWriter.LeafSize + LeafFaceCount, 2);
+        };
+
+        var data = BspFile.Parse(w.Build(), 0, out var problem);
+
+        Assert.Null(problem);
+        Assert.Equal(12, Assert.Single(data!.Surfaces).Triangles.Count);
+    }
+
     [Fact]
     public void Deep_tree_does_not_overflow_the_stack()
     {
