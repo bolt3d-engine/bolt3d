@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using Bolt.Blitz.Tests.Conformance;
 
 namespace Bolt.Blitz.Tests.Commands;
@@ -32,4 +35,220 @@ public sealed class SocketCommandsTests
     [Fact]
     public void Timeouts_commands_run() =>
         Assert.Equal("ok\n", BlitzRun.LoopbackOutput("TCPTimeouts 500, 100\nUDPTimeouts 50\nPrint \"ok\"\n"));
+
+    // ---- TCP ----
+
+    /// <summary>A port nothing listens on right now (the system's choice for a loopback socket, which is then closed).</summary>
+    static int FreePort()
+    {
+        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        return ((IPEndPoint)socket.LocalEndPoint!).Port;
+    }
+
+    /// <summary>A program's start: a server on <paramref name="p"/>, a client c connected to it and the server's stream s.
+    /// The accept waits up to 2 s so a slow connect cannot make s 0.</summary>
+    static string Pair(int p) =>
+        $"TCPTimeouts 10000, 2000\nsrv = CreateTCPServer({p})\nc = OpenTCPStream(\"127.0.0.1\", {p})\ns = AcceptTCPStream(srv)\n";
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Every_value_crosses_a_tcp_stream(bool debug) =>
+        Assert.Equal("200\n65534\n-5\n1.5\nhi\nline\n", BlitzRun.LoopbackOutput(Pair(FreePort()) + """
+            WriteByte c,200 : WriteShort c,-2 : WriteInt c,-5 : WriteFloat c,1.5 : WriteString c,"hi" : WriteLine c,"line"
+            Print ReadByte(s)
+            Print ReadShort(s)
+            Print ReadInt(s)
+            Print ReadFloat(s)
+            Print ReadString(s)
+            Print ReadLine(s)
+
+            """, debug));
+
+    [Fact]
+    public void Banks_cross_a_tcp_stream() =>
+        Assert.Equal("4\n4\n1\n4\n", BlitzRun.LoopbackOutput(Pair(FreePort()) + """
+            b = CreateBank(4) : PokeByte b,0,1 : PokeByte b,3,4
+            Print WriteBytes(b, c, 0, 4)
+            b2 = CreateBank(4)
+            Print ReadBytes(b2, s, 0, 4)
+            Print PeekByte(b2, 0)
+            Print PeekByte(b2, 3)
+
+            """));
+
+    [Fact]
+    public void ReadAvail_counts_what_arrived() =>
+        Assert.Equal("0\n8\n", BlitzRun.LoopbackOutput(Pair(FreePort()) + """
+            Print ReadAvail(s)
+            WriteInt c,1 : WriteInt c,2
+            Delay 50
+            Print ReadAvail(s)
+
+            """));
+
+    [Fact]
+    public void CopyStream_copies_a_file_into_a_tcp_stream()
+    {
+        var folder = Directory.CreateTempSubdirectory("bolt-sockets-");
+        try
+        {
+            File.WriteAllBytes(Path.Combine(folder.FullName, "data.bin"), "abc"u8.ToArray());
+            Assert.Equal("3\nabc\n", BlitzRun.LoopbackOutput(Pair(FreePort()) + """
+                f = ReadFile("data.bin")
+                CopyStream f, c
+                CloseFile f
+                Delay 50
+                Print ReadAvail(s)
+                Print Chr(ReadByte(s)) + Chr(ReadByte(s)) + Chr(ReadByte(s))
+
+                """, options: o => o.WorkingDirectory = folder.FullName));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Eof_turns_1_once_the_peer_closed_and_all_was_read(bool debug) =>
+        Assert.Equal("0\n123\n1\n", BlitzRun.LoopbackOutput(Pair(FreePort()) + """
+            WriteByte c,1 : WriteByte c,2 : WriteByte c,3
+            CloseTCPStream c
+            Delay 100
+            Print Eof(s)
+            Print ReadByte(s) + "" + ReadByte(s) + ReadByte(s)
+            Delay 100
+            Print Eof(s)
+
+            """, debug));
+
+    [Fact]
+    public void A_read_that_times_out_reads_0_and_Eof_is_minus_1() =>
+        Assert.Equal("0\n-1\n", BlitzRun.LoopbackOutput(Pair(FreePort()) + """
+            TCPTimeouts 200, 0
+            Print ReadInt(s)
+            Print Eof(s)
+
+            """));
+
+    [Fact]
+    public void Addresses_and_ports_of_tcp_streams()
+    {
+        var p = FreePort();
+        Assert.Equal($"0\n2130706433\n2130706433\n{p}\n1\n", BlitzRun.LoopbackOutput(Pair(p) + """
+            Print AcceptTCPStream(srv)
+            Print TCPStreamIP(s)
+            Print TCPStreamIP(c)
+            Print TCPStreamPort(c)
+            Print TCPStreamPort(s) <> 0
+
+            """));
+    }
+
+    [Fact]
+    public void Accept_with_nobody_waiting_and_the_default_timeout_is_0()
+    {
+        var p = FreePort();
+        Assert.Equal("0\n", BlitzRun.LoopbackOutput($"srv = CreateTCPServer({p})\nPrint AcceptTCPStream(srv)\n"));
+    }
+
+    [Fact]
+    public void A_stream_opens_to_localhost_by_name()
+    {
+        var p = FreePort();
+        Assert.Equal("1\n1\n", BlitzRun.LoopbackOutput(
+            $"TCPTimeouts 10000, 2000\nsrv = CreateTCPServer({p})\nc = OpenTCPStream(\"localhost\", {p})\nPrint c <> 0\nPrint AcceptTCPStream(srv) <> 0\n"));
+    }
+
+    [Fact]
+    public void A_stream_to_a_port_nobody_listens_on_is_0() =>
+        Assert.Equal("0\n", BlitzRun.LoopbackOutput($"Print OpenTCPStream(\"127.0.0.1\", {FreePort()})\n"));
+
+    [Fact]
+    public void A_second_server_on_a_taken_port_is_0()
+    {
+        var p = FreePort();
+        Assert.Equal("1\n0\n", BlitzRun.LoopbackOutput($"a = CreateTCPServer({p})\nPrint a <> 0\nPrint CreateTCPServer({p})\n"));
+    }
+
+    [Fact]
+    public void A_server_port_keeps_its_low_16_bits()
+    {
+        var p = FreePort();
+        Assert.Equal("1\n1\n1\n", BlitzRun.LoopbackOutput(
+            $"TCPTimeouts 10000, 2000\nsrv = CreateTCPServer({p + 65536})\nPrint srv <> 0\nc = OpenTCPStream(\"127.0.0.1\", {p})\nPrint c <> 0\nPrint AcceptTCPStream(srv) <> 0\n"));
+    }
+
+    [Theory]
+    [InlineData("CloseTCPStream 0", "TCP Stream does not exist", true)]
+    [InlineData("CloseTCPStream 0", "TCP Stream does not exist", false)]
+    [InlineData("CloseTCPStream c : CloseTCPStream c", "TCP Stream does not exist", true)]
+    [InlineData("CloseTCPStream c : CloseTCPStream c", "TCP Stream does not exist", false)]
+    [InlineData("Print TCPStreamIP(srv)", "TCP Stream does not exist", true)]
+    [InlineData("Print TCPStreamIP(srv)", "TCP Stream does not exist", false)]
+    [InlineData("Print TCPStreamPort(srv)", "TCP Stream does not exist", true)]
+    [InlineData("Print TCPStreamPort(srv)", "TCP Stream does not exist", false)]
+    [InlineData("Print AcceptTCPStream(0)", "TCP Server does not exist", true)]
+    [InlineData("Print AcceptTCPStream(0)", "TCP Server does not exist", false)]
+    [InlineData("CloseTCPServer c", "TCP Server does not exist", true)]
+    [InlineData("CloseTCPServer c", "TCP Server does not exist", false)]
+    [InlineData("Print ReadInt(srv)", "Stream does not exist", true)]
+    [InlineData("Print ReadInt(srv)", "Stream does not exist", false)]
+    [InlineData("CloseFile c", "File does not exist", true)]
+    [InlineData("CloseFile c", "File does not exist", false)]
+    [InlineData("CloseTCPServer srv : Print ReadLine(s)", "Stream does not exist", true)]
+    [InlineData("CloseTCPServer srv : Print ReadLine(s)", "Stream does not exist", false)]
+    [InlineData("CloseTCPServer srv : CloseTCPStream s", "TCP Stream does not exist", true)]
+    [InlineData("CloseTCPServer srv : CloseTCPStream s", "TCP Stream does not exist", false)]
+    public void Tcp_handle_errors_in_both_modes(string statement, string message, bool debug) =>
+        Assert.EndsWith(message, BlitzRun.LoopbackFails(Pair(FreePort()) + statement + "\n", debug).Message);
+
+    [Fact]
+    public void A_huge_string_length_is_out_of_memory_at_once()
+    {
+        var clock = Stopwatch.StartNew();
+        var error = BlitzRun.LoopbackFails(Pair(FreePort()) + "WriteInt c,$7FFFFFFF\nPrint ReadString(s)\n");
+        Assert.EndsWith("Out of memory", error.Message);
+        Assert.True(clock.ElapsedMilliseconds < 1000, $"took {clock.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
+    public void Nothing_listens_after_a_run_that_ended()
+    {
+        var p = FreePort();
+        Assert.Equal("1\n1\n", BlitzRun.LoopbackOutput(Pair(p) + "Print c <> 0\nPrint s <> 0\n"));
+        AssertRefused(p);
+    }
+
+    [Fact]
+    public void Nothing_listens_after_a_run_that_failed()
+    {
+        var p = FreePort();
+        Assert.EndsWith("Stream does not exist", BlitzRun.LoopbackFails(Pair(p) + "Print ReadInt(srv)\n").Message);
+        AssertRefused(p);
+    }
+
+    /// <summary>A connection to the port is refused, within 10 s (a refused connect takes about 2 s on Windows).</summary>
+    static void AssertRefused(int port)
+    {
+        using var client = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        using var limit = new CancellationTokenSource(10000);
+        var error = Assert.Throws<SocketException>(() =>
+            client.ConnectAsync(new IPEndPoint(IPAddress.Loopback, port), limit.Token).AsTask().GetAwaiter().GetResult());
+        Assert.Equal(SocketError.ConnectionRefused, error.SocketErrorCode);
+    }
+
+    [Fact]
+    public void AcceptTCPStream_lets_the_host_handle_its_events()
+    {
+        var host = new TestHost();
+        var delays = 0;
+        host.Delayed += _ => delays++;
+        BlitzRun.LoadLoopback($"srv = CreateTCPServer({FreePort()})\na = AcceptTCPStream(srv) : a = AcceptTCPStream(srv) : a = AcceptTCPStream(srv)\n", host).Run();
+        Assert.Equal(3, delays);
+    }
 }

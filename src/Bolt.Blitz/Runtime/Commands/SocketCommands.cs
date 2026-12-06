@@ -34,4 +34,59 @@ public static class SocketCommands
     }
 
     [BlitzCommand] public static void UDPTimeouts(BlitzRuntime runtime, int recv_timeout) => State(runtime).Timeouts.RecvMillis = recv_timeout;
+
+    // ---- TCP ----
+
+    const string NoTcpStream = "TCP Stream does not exist", NoTcpServer = "TCP Server does not exist";
+
+    static BlitzTcpStream TcpStream(BlitzRuntime runtime, int handle) => runtime.Handles.Get<BlitzTcpStream>(handle, NoTcpStream);
+    static BlitzTcpServer TcpServer(BlitzRuntime runtime, int handle) => runtime.Handles.Get<BlitzTcpServer>(handle, NoTcpServer);
+
+    static int Track(BlitzRuntime runtime, BlitzTcpStream? stream)
+    {
+        if (stream is null) return 0;
+        stream.Handle = runtime.Handles.Add(stream);
+        return stream.Handle;
+    }
+
+    [BlitzCommand]
+    public static int OpenTCPStream(BlitzRuntime runtime, string server, int server_port, int local_port = 0) =>
+        Track(runtime, BlitzTcpStream.Open(server, server_port, local_port, runtime.Options.SocketBindAddress, State(runtime).Timeouts));
+
+    [BlitzCommand]
+    public static void CloseTCPStream(BlitzRuntime runtime, int tcp_stream)
+    {
+        var stream = TcpStream(runtime, tcp_stream);
+        runtime.Handles.Remove(tcp_stream);
+        stream.Dispose();
+    }
+
+    [BlitzCommand]
+    public static int CreateTCPServer(BlitzRuntime runtime, int port)
+    {
+        var server = BlitzTcpServer.Create(port, runtime.Options.SocketBindAddress, State(runtime).Timeouts);
+        return server is null ? 0 : runtime.Handles.Add(server);
+    }
+
+    /// <summary>Closes the server and the streams it accepted, whose handles then no longer exist.</summary>
+    [BlitzCommand]
+    public static void CloseTCPServer(BlitzRuntime runtime, int tcp_server)
+    {
+        var server = TcpServer(runtime, tcp_server);
+        foreach (var stream in server.Accepted.ToArray()) runtime.Handles.Remove(stream.Handle);
+        runtime.Handles.Remove(tcp_server);
+        server.Dispose();
+    }
+
+    /// <summary>The next connection or 0; first lets the host handle its events, as Blitz3D's idle() (which may end the program).</summary>
+    [BlitzCommand]
+    public static int AcceptTCPStream(BlitzRuntime runtime, int tcp_server)
+    {
+        var server = TcpServer(runtime, tcp_server);
+        runtime.Host.Delay(0);
+        return Track(runtime, server.Accept());
+    }
+
+    [BlitzCommand] public static int TCPStreamIP(BlitzRuntime runtime, int tcp_stream) => TcpStream(runtime, tcp_stream).IP;
+    [BlitzCommand] public static int TCPStreamPort(BlitzRuntime runtime, int tcp_stream) => TcpStream(runtime, tcp_stream).Port;
 }
