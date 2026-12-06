@@ -492,3 +492,10 @@ $RECYCLE.BIN/
 # Third-party Blitz programs fetched for compatibility testing (never committed)
 /External/
 samples/blitz/island/source/
+
+# Blender's .obj export of the two-material box (tools/BlenderExport/test_fixtures.py); the general ignore of obj/ is for build output
+!tests/Bolt.Tests/Scene/Loading/Exported/obj/
+!tests/Bolt.Tests/Scene/Loading/Exported/obj/*.obj
+
+# The OBJ model of the picture scene objmodel.bb (a hand-written source file, not build output)
+!tests/Bolt.Blitz.SmokeTests/EffectScenes/*.obj
