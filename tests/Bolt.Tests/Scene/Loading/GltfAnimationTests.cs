@@ -364,13 +364,220 @@ public sealed class GltfAnimationTests(ITestOutputHelper output) : IDisposable
     [Fact]
     public void ManyEmptyAnimations_OverManyNodes_AreRefused()
     {
-        // each sequence holds a key list for every entity: 1,001 entities x 17,000 animations of one key is above 2^24
+        // each sequence holds a key list for every entity: 8,001 entities x 2,100 animations of one key is above 2^24
+        // (built, that would be gigabytes of empty key lists)
         var w = new GltfWriter();
-        for (var n = 0; n < 1000; n++) w.AddNode("n" + n);
-        for (var a = 0; a < 17_000; a++) w.AddAnimation("a" + a, new GltfWriter.Channel(0, "translation", [0], [0, 0, 0]));
+        for (var n = 0; n < 8000; n++) w.AddNode("n" + n);
+        for (var a = 0; a < 2100; a++) w.AddAnimation("a" + a, new GltfWriter.Channel(0, "translation", [0], [0, 0, 0]));
         var before = GC.GetAllocatedBytesForCurrentThread();
         Assert.Contains("keys", Refused(w));
-        output.WriteLine($"{(GC.GetAllocatedBytesForCurrentThread() - before) >> 20} MB allocated");
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        output.WriteLine($"{allocated >> 20} MB allocated");
+        // about 85 MB is the library's reading of the file and the 8,000 entities; the key lists would be gigabytes
+        Assert.True(allocated < 128 << 20, $"{allocated >> 20} MB allocated");
+    }
+
+    /// <summary>An accessor with no buffer view of <paramref name="count"/> elements (the library reads zeros).</summary>
+    static int Unbacked(GltfWriter w, string type, int count)
+    {
+        if (w.Json["accessors"] is not JsonArray accessors) w.Json["accessors"] = accessors = [];
+        accessors.Add(new JsonObject { ["componentType"] = GltfWriter.Float, ["count"] = count, ["type"] = type });
+        return accessors.Count - 1;
+    }
+
+    /// <summary>An animation of <paramref name="channels"/> (node, path, output accessor), each with a sampler of its
+    /// own over the one key times accessor <paramref name="input"/>.</summary>
+    static void AddSharedAnimation(GltfWriter w, int input, (int Node, string Path, int Output)[] channels, string interpolation = "LINEAR")
+    {
+        var samplers = new JsonArray();
+        var targets = new JsonArray();
+        foreach (var (node, path, output) in channels)
+        {
+            samplers.Add(new JsonObject { ["input"] = input, ["output"] = output, ["interpolation"] = interpolation });
+            targets.Add(new JsonObject
+            {
+                ["sampler"] = samplers.Count - 1,
+                ["target"] = new JsonObject { ["node"] = node, ["path"] = path },
+            });
+        }
+        if (w.Json["animations"] is not JsonArray animations) w.Json["animations"] = animations = [];
+        animations.Add(new JsonObject { ["samplers"] = samplers, ["channels"] = targets });
+    }
+
+    [Fact]
+    public void SharedUnbackedTimes_OverManyChannels_AreRefusedCheaply()
+    {
+        // one accessor of 2^24 zero times and values: each channel would hold 2^24 keys though the sequence is 0 frames
+        var w = new GltfWriter();
+        for (var n = 0; n < 40; n++) w.AddNode("n" + n);
+        var times = Unbacked(w, "SCALAR", GltfLimits.MaxUnbackedAccessorElements);
+        var values = Unbacked(w, "VEC3", GltfLimits.MaxUnbackedAccessorElements);
+        AddSharedAnimation(w, times, [.. Enumerable.Range(0, 40).Select(n => (n, "translation", values))]);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Contains("keys", Refused(w));
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 16 << 20);
+
+        // 2^20 times shared by 40 channels: read once, counted 40 times
+        w = new GltfWriter();
+        for (var n = 0; n < 40; n++) w.AddNode("n" + n);
+        times = Unbacked(w, "SCALAR", 1 << 20);
+        values = Unbacked(w, "VEC3", 1 << 20);
+        AddSharedAnimation(w, times, [.. Enumerable.Range(0, 40).Select(n => (n, "translation", values))]);
+        before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Contains("keys", Refused(w));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(allocated < 64 << 20, $"{allocated >> 20} MB allocated");
+    }
+
+    [Fact]
+    public void SharedTimes_ManyChannels_LoadAsEachSays()
+    {
+        // a bone's translation and scale over one input accessor, as real exports write them, and a second node too
+        var w = new GltfWriter();
+        w.AddNode("a");
+        w.AddNode("b");
+        var times = w.AddAccessor<float>([0, 1], "SCALAR", GltfWriter.Float);
+        var moves = w.AddAccessor<Vector3>([Vector3.Zero, new Vector3(2, 0, 0)], "VEC3", GltfWriter.Float);
+        var grows = w.AddAccessor<Vector3>([Vector3.One, new Vector3(3, 1, 1)], "VEC3", GltfWriter.Float);
+        AddSharedAnimation(w, times, [(0, "translation", moves), (0, "scale", grows), (1, "translation", grows)]);
+        var e = Load(w);
+        e.SetAnimTime(30, 0);
+        var (a, b) = (Child(e, "a"), Child(e, "b"));
+        AssertNear(new Vector3(-1, 0, 0), a.LocalPosition.ToNumerics());
+        AssertNear(new Vector3(2, 1, 1), a.LocalScale.ToNumerics());
+        AssertNear(new Vector3(-2, 1, 1), b.LocalPosition.ToNumerics());
+        e.Animate(1, 1, 0);
+        Assert.Equal(60, e.AnimLength);
+    }
+
+    [Fact]
+    public void CubicSplineThatOverflows_IsRefused()
+    {
+        // finite keys an hour apart with a huge tangent: half way the spline is beyond a float
+        static float[] Spline(int size, float tangent)
+        {
+            var keys = new float[size * 6];   // in-tangent, value, out-tangent for two keys, all 0
+            keys[2 * size] = tangent;          // key 0's out-tangent, first component
+            return keys;
+        }
+        Assert.Contains("finite", Refused(OneNode(new GltfWriter.Channel(0, "translation", [0, 3600], Spline(3, 3e38f), "CUBICSPLINE"))));
+        var rotation = Spline(4, 3e38f);
+        rotation[4 + 3] = rotation[16 + 3] = 1;   // the values are the identity (x, y, z, w)
+        Assert.Contains("finite", Refused(OneNode(new GltfWriter.Channel(0, "rotation", [0, 3600], rotation, "CUBICSPLINE"))));
+    }
+
+    [Theory]
+    [InlineData(2700, false)]      // 45 s: exact as a float
+    [InlineData(2708, true)]       // 45.1333 s: the float is 1.07e-4 frames past frame 2708
+    [InlineData(209_991, true)]    // near an hour: the float is 0.006 frames past
+    public void Length_KeyAtAWholeFrameLater_IsThatFrame(int frame, bool past)
+    {
+        var time = (float)(frame / 60.0);
+        Assert.Equal(past, (double)time * 60 > frame + 1e-4);   // the case is what it says
+        var e = Load(OneNode(new GltfWriter.Channel(0, "translation", [0, time], [0, 0, 0, 1, 0, 0])));
+        e.Animate(1, 1, 0);
+        Assert.Equal(frame, e.AnimLength);
+    }
+
+    [Theory]
+    [InlineData(3000)]   // 50 s
+    [InlineData(3008)]   // 50.1333 s, as a float slightly later
+    public void Step_KeyAtAWholeFrameLater_TakesEffectAtThatFrame(int frame)
+    {
+        var e = Load(OneNode(new GltfWriter.Channel(0, "translation", [0, (float)(frame / 60.0), 60],
+            [0, 0, 0, 1, 0, 0, 2, 0, 0], "STEP")));
+        var n = Child(e, "n");
+        e.SetAnimTime(frame - 1, 0);
+        Assert.Equal(0f, n.LocalPosition.X, 5);
+        e.SetAnimTime(frame, 0);
+        Assert.Equal(-1f, n.LocalPosition.X, 5);
+    }
+
+    [Fact]
+    public void Linear_RotationsOfOppositeSign_TakeTheShortWay()
+    {
+        // the second key is a quarter turn about +Z written negated: the same rotation, a dot product below 0
+        var negated = -Quarter;
+        var e = Load(OneNode(new GltfWriter.Channel(0, "rotation", [0, 1], Flat(Quaternion.Identity, negated))));
+        e.SetAnimTime(30, 0);
+        AssertRotation(Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 4), Child(e, "n"));
+    }
+
+    [Fact]
+    public void SingleKey_HoldsItsValue()
+    {
+        var e = Load(OneNode(new GltfWriter.Channel(0, "translation", [0.5f], [2, 0, 0])));
+        e.Animate(1, 1, 0);
+        Assert.Equal(30, e.AnimLength);
+        foreach (var frame in new[] { 0, 15, 29 })
+        {
+            e.SetAnimTime(frame, 0);
+            Assert.Equal(-2f, Child(e, "n").LocalPosition.X, 5);
+        }
+    }
+
+    [Fact]
+    public void TwoKeysAtOneTime_JumpThere()
+    {
+        var e = Load(OneNode(new GltfWriter.Channel(0, "translation", [0, 1, 1, 2], [0, 0, 0, 1, 0, 0, 5, 0, 0, 6, 0, 0])));
+        var n = Child(e, "n");
+        e.SetAnimTime(30, 0);
+        Assert.Equal(-0.5f, n.LocalPosition.X, 4);
+        e.SetAnimTime(60, 0);
+        Assert.Equal(-5f, n.LocalPosition.X, 4);
+        e.SetAnimTime(90, 0);
+        Assert.Equal(-5.5f, n.LocalPosition.X, 4);
+    }
+
+    [Fact]
+    public void SkinnedTree_RootSequencesPoseTheJoints_TheSkinKeepsItsBones()
+    {
+        var w = new GltfWriter();
+        var skinned = w.AddNode("skinned");
+        var j0 = w.AddNode("j0");
+        var j1 = w.AddNode("j1", j0, t: new Vector3(0, 1, 0));
+        var attributes = new Dictionary<string, int>
+        {
+            ["POSITION"] = w.AddAccessor<Vector3>([new(0, 0, 0), new(1, 0, 0), new(0, 2, 0)], "VEC3", GltfWriter.Float),
+            ["JOINTS_0"] = w.AddAccessor<ushort>([0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0], "VEC4", GltfWriter.UnsignedShort),
+            ["WEIGHTS_0"] = w.AddAccessor<float>([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], "VEC4", GltfWriter.Float),
+        };
+        var mesh = w.AddMesh(new GltfWriter.Primitive(attributes));
+        w.SetMesh(skinned, mesh, w.AddSkin([j0, j1], null));
+        w.AddAnimation("bend", new GltfWriter.Channel(j1, "rotation", [0, 1], Flat(Quaternion.Identity, Quarter)));
+        w.AddAnimation("lift", new GltfWriter.Channel(j0, "translation", [0, 1], [0, 0, 0, 0, 3, 0]));
+
+        var e = Load(w);
+        var model = (Model)Child(e, "skinned");
+        var (joint0, joint1) = (Child(e, "j0"), Child(e, "j1"));
+        Assert.Equal(2, e.AnimSeqCount);
+        Assert.Equal(1, model.AnimSeqCount);   // the skin's own animator, without keys
+
+        PoseEnd(e, 0);
+        AssertRotation(Quarter, joint1);
+        PoseEnd(e, 1);
+        AssertNear(new Vector3(0, 3, 0), joint0.LocalPosition.ToNumerics());
+        AssertRotation(Quaternion.Identity, joint1);   // rest key: j1 back at rest
+
+        Assert.Equal(new Entity?[] { model, joint0, joint1 }, model.Animator!.Objects);
+    }
+
+    [Fact]
+    public void AnimationOnly_ServesAnImageNameThatIsAlsoTheBuffer()
+    {
+        var w = Walker();
+        w.Json["images"] = new JsonArray(new JsonObject { ["uri"] = "both.bin" });   // the buffer's own file
+        var path = w.WriteGltf(_temp, "both");
+        var context = new ModelReadContext(_world, path, File.ReadAllBytes(path), BTransform.Identity, LoadHints.AnimationOnly, null);
+        var reading = new GltfLoader.Reading(context);
+        var root = reading.File();
+        context.ReleaseTextures();
+        Assert.NotNull(root);
+        Assert.Empty(reading.NotServed);
+        Assert.Equal(2, root.AnimSeqCount);
+        root.SetAnimTime(30, 1);
+        Assert.Equal(-1f, Child(root, "hip").LocalPosition.X, 5);
+        root.Free();
     }
 
     [Fact]

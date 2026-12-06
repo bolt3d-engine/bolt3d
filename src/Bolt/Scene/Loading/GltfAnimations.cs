@@ -17,15 +17,15 @@ namespace Bolt.Scene.Loading;
 /// accessors are not read). Where one animation has two channels on the same property of a node, the later one
 /// counts.</para>
 /// <para><b>Length.</b> A sequence is as long as the last key time of the channels it uses, times
-/// <see cref="GltfLimits.FramesPerSecond"/>, rounded up after <see cref="FrameTolerance"/> is taken off, so that a
+/// <see cref="GltfLimits.FramesPerSecond"/>, rounded up after <see cref="Tolerance"/> is taken off, so that a
 /// key at n/60 s written as a float (slightly more or less than that) is frame n. Time starts at 0. An animation
 /// without such channels, and a file without animations, gives one sequence of length 0.</para>
 /// <para><b>Keys.</b> Each channel is sampled at every frame f from 0 to the length, at f/60 s, as the glTF 2.0
 /// specification interpolates (Appendix C): <c>STEP</c> the value of the last key at or before the time,
 /// <c>LINEAR</c> the straight line between two keys (for a rotation the spherical one, the shorter way round),
 /// <c>CUBICSPLINE</c> the cubic Hermite spline with the tangents scaled by the time between the two keys. A key
-/// matches a frame within <see cref="FrameTolerance"/> frames. Before the first key the first value holds, after the
-/// last the last. A rotation is made of length one after it is sampled. Each sample becomes a key in the engine's
+/// matches a frame within <see cref="Tolerance"/> (more for a later key). Before the first key the first value
+/// holds, after the last the last. A rotation is made of length one after it is sampled. Each sample becomes a key in the engine's
 /// space (<see cref="GltfSpace"/>); a property whose samples are all exactly equal keeps the key at frame 0 alone.
 /// The interpolations are the loader's own: the glTF library's curve sampler does not scale a cubic spline's tangents
 /// by the time between its keys, which the specification asks for.</para>
@@ -38,21 +38,32 @@ namespace Bolt.Scene.Loading;
 /// root, which a program places, never gets one.</para>
 /// <para><b>Limits</b>, checked for the whole file before any channel is sampled: a sequence of more than
 /// <see cref="GltfLimits.MaxAnimationFrames"/> frames; and more than <see cref="GltfLimits.MaxKeys"/> keys over all
-/// sequences, counted as the length + 1 for each channel, one for each rest key, and one for each entity of the tree in
-/// each sequence (every sequence holds a key list for each, so a file of many empty animations is counted too).</para>
+/// sequences, counted as the length + 1 for each channel, the key times and values of each channel (a shared accessor
+/// once for every channel that uses it, though it is read and held once), one for each rest key, and one for each
+/// entity of the tree in each sequence (every sequence holds a key list for each, so a file of many small animations
+/// is counted too). What a channel reads is counted before it is read.</para>
 /// <para><b>Refused</b> (the file gives null): a key time that is negative or not a finite number, or times that
 /// decrease; an input accessor that is not <c>SCALAR</c> floats or has no key; an output accessor that is not
 /// <c>VEC3</c> (translation, scale) or <c>VEC4</c> (rotation), or whose count is not the number of keys (three times
 /// that for <c>CUBICSPLINE</c>: in-tangent, value, out-tangent); an accessor its buffer view does not hold in full;
-/// a value or tangent that is not a finite number; a sampled rotation of length zero; the limits; and what makes the
+/// a value or tangent that is not a finite number, or a sample between finite keys that is not (a cubic spline can
+/// overflow); a sampled rotation of length zero; the limits; and what makes the
 /// library throw (an accessor, sampler or node the file does not have). The accessors' types and counts are checked
 /// from their own numbers before their values are asked for, as the loader's vertex attributes are.</para>
 /// </remarks>
 internal sealed class GltfAnimations(GltfLoader.Reading reading)
 {
-    /// <summary>How far, in frames, a key time may be past a whole frame and still be that frame (see the
-    /// remarks).</summary>
+    /// <summary>How far, in frames, a key time may be past a whole frame and still be that frame, near time 0 (see
+    /// <see cref="Tolerance"/>).</summary>
     const double FrameTolerance = 1e-4;
+
+    /// <summary>The part of a key's frame it may be past a whole frame and still be that frame: a float time's own
+    /// error grows with the time (about 6e-8 of it), well inside this.</summary>
+    const double RelativeFrameTolerance = 1e-6;
+
+    /// <summary>How far a key at <paramref name="frame"/> (not negative) may be past a whole frame and still be that
+    /// frame.</summary>
+    static double Tolerance(double frame) => Math.Max(FrameTolerance, frame * RelativeFrameTolerance);
 
     /// <summary>Two rotations whose dot product is above this are interpolated along the straight line (normalized
     /// after): the sine of the angle between them is too small to divide by.</summary>
@@ -62,6 +73,13 @@ internal sealed class GltfAnimations(GltfLoader.Reading reading)
     enum Property { Translation, Rotation, Scale }
 
     static readonly Property[] AllProperties = [Property.Translation, Property.Rotation, Property.Scale];
+
+    /// <summary>What the read has cost so far, counted against <see cref="GltfLimits.MaxKeys"/> (<see cref="Spend"/>).</summary>
+    long _keys;
+
+    /// <summary>The key times in frames of each input accessor read, by its number: one accessor shared by many
+    /// channels (a bone's translation, rotation and scale, usually) is read and held once.</summary>
+    readonly Dictionary<int, double[]> _framesOfAccessor = [];
 
     /// <summary>A channel as the library gives it: the property (null: not one read here), the node's index (-1:
     /// none), the interpolation and the sampler's input and output accessor numbers (-1 when not asked for).</summary>
@@ -85,12 +103,11 @@ internal sealed class GltfAnimations(GltfLoader.Reading reading)
         var entities = 1 + reading.EntityOfNode.Count;   // the root and every node of the scene
         var channels = new List<ChannelRead>[count];
         var lengths = new int[count];
-        long keys = 0;
         for (var a = 0; a < count; a++)
         {
+            Spend(entities);
             (channels[a], lengths[a]) = ChannelsOf(a);
-            keys += entities + channels[a].Count * (lengths[a] + 1L);
-            CheckKeys(keys);
+            Spend(channels[a].Count * (lengths[a] + 1L));
         }
 
         var rest = RestSet(channels);
@@ -98,8 +115,7 @@ internal sealed class GltfAnimations(GltfLoader.Reading reading)
         for (var a = 0; a < count; a++)
         {
             moved[a] = [.. channels[a].Select(c => (c.Node, c.Property))];
-            keys += rest.Count(pair => !moved[a].Contains(pair));
-            CheckKeys(keys);
+            Spend(rest.Count(pair => !moved[a].Contains(pair)));
         }
 
         var sequences = new LoadedAnimation[count];
@@ -119,11 +135,15 @@ internal sealed class GltfAnimations(GltfLoader.Reading reading)
             [.. sequences.Skip(1).Select(s => new LoadedSequence(s.Length, s.Nodes))]);
     }
 
-    static void CheckKeys(long keys)
+    /// <summary>Adds <paramref name="count"/> to what the read costs (<see cref="_keys"/>, see the remarks,
+    /// "Limits"); refused above <see cref="GltfLimits.MaxKeys"/>. Called before what it counts is made.</summary>
+    void Spend(long count)
     {
-        if (keys > GltfLimits.MaxKeys)
+        _keys += count;
+        if (_keys > GltfLimits.MaxKeys)
             throw new GltfLoader.Refused($"the file's animations make more than the {GltfLimits.MaxKeys} keys read (a key "
-                + "for every frame of every animated property, and one for each rest key and each node in each animation)");
+                + "for every frame of every animated property, every key time and value a channel reads, and one for each "
+                + "rest key and each node in each animation)");
     }
 
     /// <summary>The (node, property) pairs that get a rest key in every sequence that does not move them (see the
@@ -176,7 +196,7 @@ internal sealed class GltfAnimations(GltfLoader.Reading reading)
         double last = 0;
         foreach (var channel in used.Values)
             last = Math.Max(last, channel.Frames[^1]);   // times do not decrease
-        var length = Math.Ceiling(last - FrameTolerance);
+        var length = Math.Ceiling(last - Tolerance(last));
         if (length > GltfLimits.MaxAnimationFrames)
             throw new GltfLoader.Refused($"animation {a} is {length} frames long, more than the {GltfLimits.MaxAnimationFrames} "
                 + $"frames read ({GltfLimits.FramesPerSecond} a second)");
@@ -230,25 +250,29 @@ internal sealed class GltfAnimations(GltfLoader.Reading reading)
             throw new GltfLoader.Refused($"the key times of channel {c} of animation {a} are {type} {encoding}, not single floats");
         if (stated < 1)
             throw new GltfLoader.Refused($"channel {c} of animation {a} has no key");
-        var (times, held) = GltfLoader.FromLibrary(() =>
+        // counted for every channel, a shared accessor too (each channel is sampled over all its keys); read once
+        Spend(stated);
+        if (_framesOfAccessor.TryGetValue(input, out var cached))
+            return cached;
+        var (frames, held) = GltfLoader.FromLibrary(() =>
         {
             var values = accessor.AsScalarArray();
-            var copy = new float[Math.Min(stated, values.Count)];
+            var copy = new double[Math.Min(stated, values.Count)];
             for (var k = 0; k < copy.Length; k++) copy[k] = values[k];
             return (copy, values.Count);
         });
         if (held != stated)
             throw new GltfLoader.Refused($"the key times accessor of channel {c} of animation {a} says {stated} values, but the file holds {held}");
-        var frames = new double[times.Length];
-        for (var k = 0; k < times.Length; k++)
+        for (var k = 0; k < frames.Length; k++)
         {
-            var time = times[k];
-            if (!float.IsFinite(time) || time < 0)
-                throw new GltfLoader.Refused($"key {k} of channel {c} of animation {a} has the time {time}, which is negative or not a finite number");
-            if (k > 0 && time < times[k - 1])
+            var time = frames[k];
+            if (!double.IsFinite(time) || time < 0)
+                throw new GltfLoader.Refused($"key {k} of channel {c} of animation {a} has the time {(float)time}, which is negative or not a finite number");
+            if (k > 0 && time * GltfLimits.FramesPerSecond < frames[k - 1])
                 throw new GltfLoader.Refused($"the key times of channel {c} of animation {a} decrease at key {k}");
-            frames[k] = (double)time * GltfLimits.FramesPerSecond;
+            frames[k] = time * GltfLimits.FramesPerSecond;
         }
+        _framesOfAccessor.Add(input, frames);
         return frames;
     }
 
@@ -267,6 +291,7 @@ internal sealed class GltfAnimations(GltfLoader.Reading reading)
         if (stated != values)
             throw new GltfLoader.Refused($"channel {c} of animation {a} has {stated} values for {keyCount} keys "
                 + $"({raw.Mode} needs {values})");
+        Spend(stated);   // copied out when the channel is sampled
         return accessor;
     }
 
@@ -294,7 +319,7 @@ internal sealed class GltfAnimations(GltfLoader.Reading reading)
             throw new GltfLoader.Refused($"the values accessor of channel {channel.Index} of animation {channel.Animation} says "
                 + $"{stated} values, but the file holds {held}");
         foreach (var v in values)
-            if (!(float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z) && float.IsFinite(v.W)))
+            if (!IsFinite(v))
                 throw new GltfLoader.Refused($"channel {channel.Index} of animation {channel.Animation} has a value that is not a finite number");
         return values;
     }
@@ -316,13 +341,13 @@ internal sealed class GltfAnimations(GltfLoader.Reading reading)
         var k = -1;   // the last key at or before the frame
         for (var f = 0; f <= length; f++)
         {
-            while (k + 1 < n && frames[k + 1] <= f + FrameTolerance) k++;
+            while (k + 1 < n && frames[k + 1] - Tolerance(frames[k + 1]) <= f) k++;
             Vector4 v;
             if (k < 0) v = ValueAt(0);
             else if (k == n - 1 || channel.Mode == Gltf.AnimationInterpolationMode.STEP) v = ValueAt(k);
             else
             {
-                var span = frames[k + 1] - frames[k];   // above 0: frames[k] <= f + tolerance < frames[k + 1]
+                var span = frames[k + 1] - frames[k];   // above 0: frames[k] - its tolerance <= f < frames[k + 1] - its tolerance
                 var s = (float)Math.Clamp((f - frames[k]) / span, 0, 1);
                 if (cubic)
                     v = Hermite(s, (float)(span / GltfLimits.FramesPerSecond), values[3 * k + 1], values[3 * k + 2],
@@ -332,6 +357,10 @@ internal sealed class GltfAnimations(GltfLoader.Reading reading)
                 else
                     v = Vector4.Lerp(ValueAt(k), ValueAt(k + 1), s);
             }
+            // finite keys can still overflow between them (a cubic spline's large tangents)
+            if (!IsFinite(v))
+                throw new GltfLoader.Refused($"channel {channel.Index} of animation {channel.Animation} gives a value that is "
+                    + $"not a finite number at frame {f}");
             samples[f] = rotation ? Unit(v, channel) : v;
         }
 
@@ -374,12 +403,15 @@ internal sealed class GltfAnimations(GltfLoader.Reading reading)
         return MathF.Sin((1 - s) * angle) / sin * a + MathF.Sin(s * angle) / sin * b;
     }
 
-    /// <summary><paramref name="q"/> made of length one; refused when it has none.</summary>
+    static bool IsFinite(Vector4 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z) && float.IsFinite(v.W);
+
+    /// <summary><paramref name="q"/> (finite) made of length one, its length taken in double so that large parts do
+    /// not overflow; refused when it has none.</summary>
     static Vector4 Unit(Vector4 q, ChannelRead channel)
     {
-        var length = q.Length();
-        if (!(length > 0) || !float.IsFinite(length))
+        var length = Math.Sqrt((double)q.X * q.X + (double)q.Y * q.Y + (double)q.Z * q.Z + (double)q.W * q.W);
+        if (!(length > 0))
             throw new GltfLoader.Refused($"channel {channel.Index} of animation {channel.Animation} gives a rotation of length zero");
-        return q / length;
+        return new Vector4((float)(q.X / length), (float)(q.Y / length), (float)(q.Z / length), (float)(q.W / length));
     }
 }
