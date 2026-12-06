@@ -207,7 +207,7 @@ internal sealed class LoaderObj : IModelFormat
         {
             resolved = NoIndex;
             if (index > 0 && index <= count) resolved = (int)(index - 1);
-            else if (index < 0 && -index <= count) resolved = (int)(count + index);
+            else if (index < 0 && index >= -(long)count) resolved = (int)(count + index);
             return resolved != NoIndex;
         }
 
@@ -248,16 +248,16 @@ internal sealed class LoaderObj : IModelFormat
                 Skip(line.Number, ReasonFaceShort);
                 return;
             }
-            var corners = new int[line.Fields.Length];
-            for (var k = 0; k < corners.Length; k++)
+            var read = new Corner[line.Fields.Length];
+            for (var k = 0; k < read.Length; k++)
             {
-                if (!TryCorner(line.Fields[k], out var corner, out var reason))
+                if (!TryCorner(line.Fields[k], out read[k], out var reason))
                 {
                     Skip(line.Number, reason);
                     return;
                 }
-                corners[k] = VertexOf(corner);
             }
+            var corners = read.Select(VertexOf).ToArray();   // only now: a skipped face leaves nothing behind
             // Interim: a fan from the first corner (polygons of any size come with the next step).
             for (var k = 1; k + 1 < corners.Length; k++)
             {

@@ -216,6 +216,76 @@ public sealed class LoaderObjTests : IDisposable
         failures.AssertNone();
     }
 
+    const string Triangle3 = "v 0 0 0\nv 1 0 0\nv 0 1 0\n";
+    const string Min = "-9223372036854775808";
+
+    /// <summary>The corner coordinates of every triangle of the one surface of a loaded text.</summary>
+    Vector3[][] Load(string text)
+    {
+        var model = ModelLoader.Load(_world, Write("damaged.obj", text))!;
+        var s = Assert.Single(model.Surfaces);
+        return [.. Enumerable.Range(0, s.TriangleCount).Select(t => Corners(s, t))];
+    }
+
+    static readonly Vector3[] Good = [new(0, 0, 0), new(0, 1, 0), new(1, 0, 0)];
+
+    [Theory]
+    [InlineData("v 1 x 0\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 2 3 4\n")]                    // a bad v is skipped, numbering still counts it
+    [InlineData("v 0 0 0\nv 1 0 0\nv 0 1 0\nvt a b\nf 1/1 2 3\n")]                   // a bad vt: the face naming it is skipped...
+    [InlineData("v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 1 x 0\nf 1//1 2 3\nf 1 2 3\n")]       // ...as a bad vn; the next face loads
+    public void Damaged_vertex_lines_are_skipped_and_the_rest_loads(string text)
+    {
+        using var failures = new LoaderFailures();
+        var triangles = Load(text + (text.EndsWith("f 1 2 3\n") || text.Contains("f 2 3 4") ? "" : "f 1 2 3\n"));
+        Assert.Equal(Good, Assert.Single(triangles));
+        failures.AssertNone();
+    }
+
+    [Theory]
+    [InlineData("f 0 1 2")]
+    [InlineData("f 4 1 2")]
+    [InlineData("f -4 1 2")]
+    [InlineData("f 99999999999999999999 1 2")]
+    [InlineData("f 9223372036854775807 1 2")]
+    [InlineData("f " + Min + " 1 2")]
+    [InlineData("f 1/x/1 2 3")]
+    [InlineData("f 1 2")]
+    [InlineData("f 1")]
+    [InlineData("f")]
+    [InlineData("f 1/2/3/4 2 3")]
+    public void A_damaged_face_is_skipped_and_the_rest_loads(string face)
+    {
+        using var failures = new LoaderFailures();
+        var triangles = Load(Triangle3 + face + "\nf 1 2 3\n");
+        Assert.Equal(Good, Assert.Single(triangles));
+        failures.AssertNone();
+    }
+
+    [Theory]
+    [InlineData("f 1/0 2 3")]
+    [InlineData("f 1/5 2 3")]
+    [InlineData("f 1//5 2 3")]
+    [InlineData("f 1//0 2 3")]
+    [InlineData("f 1/" + Min + " 2 3")]
+    [InlineData("f 1//" + Min + " 2 3")]
+    [InlineData("f 1/9223372036854775807/9223372036854775807 2 3")]
+    public void A_missing_vt_or_vn_index_is_left_out_of_the_corner(string face)
+    {
+        using var failures = new LoaderFailures();
+        Assert.Equal(Good, Assert.Single(Load(Triangle3 + face + "\n")));
+        failures.AssertNone();
+    }
+
+    [Fact]
+    public void Lines_with_only_a_keyword_are_harmless()
+    {
+        using var failures = new LoaderFailures();
+        var root = ModelLoader.LoadAnimated(_world, Write("bare.obj", "v\nvt\nvn\nf\no\ng\n" + Triangle3 + "f 2 3 4\no\n"))!;   // the bare v counts as a position
+        Assert.Equal([""], root.Children.Select(c => c.Name));
+        Assert.Equal(1, Assert.Single(((Model)root.Children[0]).Surfaces).TriangleCount);
+        failures.AssertNone();
+    }
+
     [Fact]
     public void The_default_obj_loader_matrix_mirrors_Z()
     {
