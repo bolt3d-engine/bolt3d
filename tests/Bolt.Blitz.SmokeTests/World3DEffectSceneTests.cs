@@ -77,22 +77,24 @@ public sealed class World3DEffectSceneTests
         Assert.False(FollowsTheSceneRules(["Graphics3D 320,240,0,2", "RenderWorld"]));
     }
 
-    /// <summary>objmodel.bb loads objmodel.obj (an L-shaped prism written as Blender writes a model, textured with four
-    /// colour quadrants) and looks at its front. A missing Z mirror would swap left and right (the notch would be on the
-    /// left); a missing v flip would swap red and blue.</summary>
+    /// <summary>objmodel.bb loads objmodel.obj (an L-shaped prism written as Blender writes a model; its front is textured
+    /// with four colour quadrants, its back only with green) and looks at its front. Without the v flip the upper part of
+    /// the L is blue and the lower red. Without the default Z mirror of "obj" the depth is the wrong way round, the camera
+    /// sees the green back face, and the L is green. (The mirror does not swap left and right: X stays as it is.)</summary>
     [Fact]
     public void The_obj_scene_is_neither_mirrored_nor_upside_down()
     {
         var (width, height, pixels) = Picture(File.ReadAllText(Path.Combine(Folder(), "objmodel.bb")));
+        Assert.Equal((320, 240), (width, height));
         Color At(int x, int y) => pixels[y * width + x];
 
-        var upperLeft = At(width * 2 / 5, height * 3 / 10);
+        var upperLeft = At(128, 72);
         Assert.True(upperLeft.R > 2 * upperLeft.G && upperLeft.R > 2 * upperLeft.B, $"upper left of the L is not red: {upperLeft}");
-        var lowerLeft = At(width * 2 / 5, height * 77 / 100);
+        var lowerLeft = At(128, 185);
         Assert.True(lowerLeft.B > 2 * lowerLeft.R && lowerLeft.B > 2 * lowerLeft.G, $"lower left of the L is not blue: {lowerLeft}");
-        var notch = At(width * 3 / 5, height * 3 / 10);
-        var background = At(4, 4);
-        Assert.Equal(background, notch);
+        var foot = At(192, 185);
+        Assert.True(foot.R > 200 && foot.G > 200 && foot.B > 200, $"the foot of the L is not white: {foot}");
+        Assert.Equal(At(4, 4), At(192, 72));   // the notch of the L is empty
     }
 
     /// <summary>How many pixels of the left half differ by more than 4 in a channel from the same pixel of the right half.</summary>

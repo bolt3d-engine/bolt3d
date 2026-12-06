@@ -1195,7 +1195,7 @@ show a mirror or an upside-down texture).
   texture coordinates (u, v) become (u, 1 - v), in both coordinate sets (a third number of a `vt` is ignored). This is
   what a model exported from Blender (forward -Z, up Y, its defaults) needs to look in Bolt as it looks in Blender.
   The Z mirror is the default `LoaderMatrix "obj"`, rows (1,0,0), (0,1,0), (0,0,-1); a program with files from a
-  Z-up tool can set another matrix, as it can for `.3ds`, and `Graphics3D` resets it with the others. A matrix that
+  Z-up tool can set another matrix, as it can for `.3ds`, and `Graphics3D` (a new 3D world) resets it with the others. A matrix that
   mirrors reverses each face's corners, as it does for `.3ds`.
 - **Normals.** A corner with a `vn` uses it (through the matrix, made unit length; a `vn` of length 0 counts as
   absent). A corner without one gets a computed normal: after `s off` or `s 0` the face's own (flat shading); after
@@ -1227,7 +1227,7 @@ show a mirror or an upside-down texture).
   and a `mtllib` that cannot be read are skipped and counted; a skipped `v`, `vt` or `vn` line still takes its number,
   so later faces keep pointing at the right elements. A `vt` or `vn` index that does not exist counts as absent for
   that corner. `LoadMesh` returns 0 only when no triangle was made (an empty file, a text file that is not an OBJ, a
-  file of positions only). Nothing is sized by what the file claims, so a line that claims a huge index costs nothing.
+  file of positions only); then the load gives 0 and writes no warning, whatever was skipped. Nothing is sized by what the file claims, so a line that claims a huge index costs nothing.
 - **The warning.** When anything was skipped, one line goes to the debug log in debug mode, once per command and
   file per run, and the program goes on:
   `LoadMesh "chair.obj": 3 lines skipped; line 17: the face names position 99 of 8` ("1 line skipped" for one).

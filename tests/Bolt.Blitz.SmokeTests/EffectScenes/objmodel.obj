@@ -1,7 +1,8 @@
 # An L-shaped prism written as a modelling tool writes a model: right-handed, Y up, faces counter-clockwise
 # seen from outside, +Z of the file toward the viewer of its front view. Its front face (one concave hexagon)
-# is textured over the L's bounding box; objmodel.bmp has four colour quadrants (picture top-left: red),
-# so a mirror or an upside-down texture shows in the picture (objmodel.bb).
+# is textured over the L's bounding box; objmodel.bmp has four colour quadrants (picture top-left: red). The
+# back face has texture coordinates of its own, all in the green quadrant (vt 7), so that a model whose back
+# face is the one nearest the camera shows green (objmodel.bb).
 mtllib objmodel.mtl
 o L
 v -1 -1.5 0.25
@@ -22,10 +23,11 @@ vt 1.000000 0.333333
 vt 0.500000 0.333333
 vt 0.500000 1.000000
 vt 0.000000 1.000000
+vt 0.750000 0.750000
 usemtl quadrants
 s off
 f 1/1 2/2 3/3 4/4 5/5 6/6
-f 12/6 11/5 10/4 9/3 8/2 7/1
+f 12/7 11/7 10/7 9/7 8/7 7/7
 f 7/1 8/2 2/2 1/1
 f 8/2 9/3 3/3 2/2
 f 9/3 10/4 4/4 3/3
