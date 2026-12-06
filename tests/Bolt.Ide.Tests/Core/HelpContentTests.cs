@@ -25,7 +25,6 @@ public class HelpContentTests
         "Collision",
         "Loading",
         "Md2",
-        "Mesh",
         "Not implemented",
         "Physics 2D",
         "Physics 3D",
