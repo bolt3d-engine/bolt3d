@@ -285,6 +285,63 @@ public sealed class BspHostileTests
         Assert.Equal(12, Assert.Single(data!.Surfaces).Triangles.Count);
     }
 
+    const string TooMuchGeometry = "the faces describe more geometry than a file of this size can hold";
+
+    [Fact]
+    public void Mesh_faces_sharing_a_large_range_are_refused_without_allocating()
+    {
+        // 200 faces each naming the same 4002 mesh vertices: 800400 units in a file of about 38 KB (budget ~600000)
+        const int faces = 200, meshCount = 4002;
+        var w = OneQuad();
+        w.MeshVertices.Clear();
+        for (var k = 0; k < meshCount; k++)
+            w.MeshVertices.Add(k % 3);
+        w.Faces.Clear();
+        for (var k = 0; k < faces; k++)
+            w.Faces.Add(new BspWriter.Face(0, BspWriter.TypePolygon, 0, 4, 0, meshCount, -1));
+        w.Leaves[0] = (0, [.. Enumerable.Range(0, faces)]);
+
+        Assert.Equal(TooMuchGeometry, MalformedWithin(w.Build(), 4 << 20));
+    }
+
+    [Fact]
+    public void Patch_faces_sharing_a_large_grid_are_refused_without_allocating()
+    {
+        // 400 patches each over the same 31x31 control grid (a 61x61 drawn grid, 3721 units): 1488400 units in a
+        // file of about 85 KB (budget ~1360000)
+        const int faces = 400, side = 31;
+        var w = OneQuad();
+        var control = new BspWriter.Vertex[side * side];
+        for (var k = 0; k < control.Length; k++)
+            control[k] = new BspWriter.Vertex(new Vector3(k % side, k / side, 0), Vector2.Zero, Vector2.Zero,
+                Vector3.UnitZ, 255, 255, 255, 255);
+        var first = w.AddPatch(0, -1, side, side, control);
+        for (var k = 1; k < faces; k++)
+            w.Faces.Add(w.Faces[first]);
+        w.Leaves[0] = (0, [.. Enumerable.Range(first, faces)]);
+
+        Assert.Equal(TooMuchGeometry, MalformedWithin(w.Build(), 4 << 20));
+    }
+
+    [Fact]
+    public void Quads_sharing_one_mesh_vertex_pattern_load()
+    {
+        const int quads = 200;
+        var w = OneQuad();
+        for (var k = 1; k < quads; k++)
+            w.AddQuad(0, -1, new(0, 0, k), new(1, 0, k), new(1, 1, k), new(0, 1, k));
+        for (var k = 0; k < quads; k++)
+            w.Faces[k] = w.Faces[k] with { MeshVertex = 0 }; // every quad: mesh vertices 0, 1, 2, 0, 2, 3
+        w.MeshVertices.RemoveRange(6, w.MeshVertices.Count - 6);
+        w.Leaves[0] = (0, [.. Enumerable.Range(0, quads)]);
+
+        var data = BspFile.Parse(w.Build(), 0, out var problem);
+
+        Assert.Null(problem);
+        Assert.Equal(quads * 6, Assert.Single(data!.Surfaces).Triangles.Count);
+        Assert.Equal(quads * 4, data.CollisionVertices.Count);
+    }
+
     [Fact]
     public void Deep_tree_does_not_overflow_the_stack()
     {

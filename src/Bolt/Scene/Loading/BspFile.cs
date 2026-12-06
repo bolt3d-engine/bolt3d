@@ -34,9 +34,11 @@ namespace Bolt.Scene.Loading;
 /// <para><b>Refused.</b> Where Blitz3D would read outside its buffers (a lump outside the file, an index out of range,
 /// a patch whose size is not odd and at least 3 or whose control points run past the vertex lump, a tree that reaches
 /// a node twice, no nodes at all), where a kept face uses a vertex whose position or normal is not a finite number or
-/// a patch refines to one that is not, and where the leaves list the leaf face lump's entries more than
-/// <see cref="MaxLeafFaceSharing"/> times over in all (bounding the work), the result is null with a problem text; a file that is not a level (unreadable, short, wrong magic or version) is
-/// null with no problem, as Blitz3D returns 0 silently.</para>
+/// a patch refines to one that is not, and where a hostile file would make the work outgrow it (the leaves list the
+/// leaf face lump's entries more than <see cref="MaxLeafFaceSharing"/> times over, or the kept faces describe more
+/// than <see cref="MaxGeometryPerFileByte"/> geometry units per byte of the file), the result is null with a problem
+/// text; a file that is not a level (unreadable, short, wrong magic or version) is null with no problem, as Blitz3D
+/// returns 0 silently.</para>
 /// </remarks>
 internal static class BspFile
 {
@@ -62,6 +64,12 @@ internal static class BspFile
     /// gives each leaf its own range (about once over); a file far beyond that is refused rather than walked, so the
     /// walk's work is bounded by the file's size.</summary>
     const int MaxLeafFaceSharing = 8;
+
+    /// <summary>How many geometry units (a kept polygon or mesh face's mesh vertices, a kept patch's drawn grid
+    /// vertices) a file may describe per byte of its length. Faces may share mesh vertex ranges legitimately, so
+    /// the output is bounded against the file's size instead; the units are counted when a face is first met,
+    /// before any geometry is built.</summary>
+    const int MaxGeometryPerFileByte = 16;
 
     /// <summary><c>q3_tex.contents</c>: the face is kept (and solid) only with this bit.</summary>
     const int ContentsSolid = 1;
@@ -106,7 +114,7 @@ internal static class BspFile
             return null;
         }
 
-        var reader = new Reader();
+        var reader = new Reader(data.Length);
         foreach (var lump in LumpsRead)
         {
             var at = 8 + (int)lump * 8;
@@ -191,17 +199,21 @@ internal static class BspFile
     {
         ReadOnlySpan<byte> textures, nodes, leaves, leafFaces, vertices, meshVertices, faces, lightmaps;
         FaceState[] state;
-        List<int> drawable;
+        List<int> kept, drawable; // faces in the order first met: kept (solid), and of those the drawable ones
         int[] collisionIndex; // per file vertex: its collision vertex + 1, 0 when not yet used
         long leafFaceMentions; // leaf face entries the walk has gone through, over all leaves
+        long geometry; // geometry units of the kept faces: mesh vertices, and drawn patch grid vertices
+        readonly long geometryBudget;
 
         public BspData Result;
 
-        public Reader()
+        public Reader(int fileLength)
         {
             state = [];
+            kept = [];
             drawable = [];
             collisionIndex = [];
+            geometryBudget = (long)MaxGeometryPerFileByte * fileLength;
             Result = new BspData();
         }
 
@@ -245,6 +257,8 @@ internal static class BspFile
             collisionIndex = new int[VertexCount];
             if (Walk() is { } problem)
                 return problem;
+            if (BuildCollisions() is { } overflow)
+                return overflow;
             if (BuildSurfaces() is { } refused)
                 return refused;
             ReadLightmaps(gamma);
@@ -332,7 +346,8 @@ internal static class BspFile
             return null;
         }
 
-        /// <summary>Judges a face (<c>createLeaf</c>), checks its indices and adds its collision triangles.</summary>
+        /// <summary>Judges a face (<c>createLeaf</c>), checks its indices and vertices and spends its geometry; a kept
+        /// face's collisions are built after the walk.</summary>
         string? FirstMention(int face)
         {
             var record = faces.Slice(face * FaceSize, FaceSize);
@@ -361,15 +376,10 @@ internal static class BspFile
                     draw = false;
             }
 
-            if (type == FaceType.Patch)
-            {
-                if (PatchCollision(face, record) is { } problem)
-                    return problem;
-            }
-            else if (MeshCollision(face, record) is { } problem)
-            {
+            var problem = type == FaceType.Patch ? CheckPatch(face, record) : CheckMesh(face, record);
+            if (problem != null)
                 return problem;
-            }
+            kept.Add(face);
             if (draw)
             {
                 state[face] |= FaceState.Drawable;
@@ -378,12 +388,22 @@ internal static class BspFile
             return null;
         }
 
-        /// <summary>Checks a polygon or mesh face's indices and adds its triangles to the collisions.</summary>
-        string? MeshCollision(int face, ReadOnlySpan<byte> record)
+        /// <summary>Counts <paramref name="units"/> of a kept face's geometry against the budget, before any work or
+        /// allocation for them.</summary>
+        string? Spend(long units)
+        {
+            geometry += units;
+            return geometry > geometryBudget ? "the faces describe more geometry than a file of this size can hold" : null;
+        }
+
+        /// <summary>Checks a polygon or mesh face's indices and vertices, spending its mesh vertices.</summary>
+        string? CheckMesh(int face, ReadOnlySpan<byte> record)
         {
             int firstVertex = Int(record, 12), firstMesh = Int(record, 20), meshCount = Int(record, 24);
             if (firstMesh < 0 || meshCount < 0 || (long)firstMesh + meshCount > MeshVertexCount)
                 return $"face {face} uses mesh vertices outside the mesh vertex lump";
+            if (Spend(meshCount) is { } problem)
+                return problem;
             for (var k = 0; k < meshCount; k++)
             {
                 var v = (long)firstVertex + Int(meshVertices, (firstMesh + k) * IndexSize);
@@ -392,22 +412,50 @@ internal static class BspFile
                 if (!IsFinite(ReadQuakeVertex((int)v)))
                     return NotFinite(v);
             }
-
-            for (var k = 0; k < meshCount; k++)
-                Result.CollisionTriangles.Add(CollisionVertex(firstVertex + Int(meshVertices, (firstMesh + k) * IndexSize)));
             return null;
         }
 
-        /// <summary>Checks a patch face's size and control points and adds its grid refined at level 0 to the
-        /// collisions: its own vertices, after those already there.</summary>
+        /// <summary>Checks a patch face's size and control points, spending its drawn grid's vertices.</summary>
+        string? CheckPatch(int face, ReadOnlySpan<byte> record)
+        {
+            if (!PatchSize(record, out var width, out var height))
+                return $"face {face} has a patch size that is not valid";
+            var step = 1 << PatchDrawLevel;
+            if (Spend(((long)(width - 1) * step + 1) * ((long)(height - 1) * step + 1)) is { } problem)
+                return problem;
+            var firstVertex = Int(record, 12);
+            for (var k = 0; k < width * height; k++)
+                if (!IsFinite(ReadQuakeVertex(firstVertex + k)))
+                    return NotFinite(firstVertex + k);
+            return null;
+        }
+
+        /// <summary>The kept faces' collision triangles, in the order first met; a problem when a patch's refined
+        /// grid leaves the number range.</summary>
+        string? BuildCollisions()
+        {
+            foreach (var face in kept)
+            {
+                var record = faces.Slice(face * FaceSize, FaceSize);
+                if ((FaceType)Int(record, 8) == FaceType.Patch)
+                {
+                    if (PatchCollision(face, record) is { } problem)
+                        return problem;
+                    continue;
+                }
+                int firstVertex = Int(record, 12), firstMesh = Int(record, 20), meshCount = Int(record, 24);
+                for (var k = 0; k < meshCount; k++)
+                    Result.CollisionTriangles.Add(
+                        CollisionVertex(firstVertex + Int(meshVertices, (firstMesh + k) * IndexSize)));
+            }
+            return null;
+        }
+
+        /// <summary>Adds a checked patch face's grid refined at level 0 to the collisions: its own vertices, after
+        /// those already there.</summary>
         string? PatchCollision(int face, ReadOnlySpan<byte> record)
         {
-            if (PatchControl(record, out var width, out var height) is not { } control)
-                return $"face {face} has a patch size that is not valid";
-            var firstVertex = Int(record, 12);
-            for (var k = 0; k < control.Length; k++)
-                if (!IsFinite(control[k]))
-                    return NotFinite(firstVertex + k);
+            var control = PatchControl(record, out var width, out var height)!; // checked when first met
             var grid = BspPatch.Refine(control, width, height, PatchCollisionLevel, out width, out height);
             if (!AllFinite(grid))
                 return PatchOutOfRange(face);
@@ -426,16 +474,24 @@ internal static class BspFile
         /// least <see cref="PatchSideMin"/> on both sides or its points run outside the vertex lump.</summary>
         readonly BspVertex[]? PatchControl(ReadOnlySpan<byte> record, out int width, out int height)
         {
-            int firstVertex = Int(record, 12);
-            width = Int(record, 96);
-            height = Int(record, 100);
-            if (width < PatchSideMin || height < PatchSideMin || width % 2 == 0 || height % 2 == 0 || firstVertex < 0
-                || firstVertex + (long)width * height > VertexCount)
+            if (!PatchSize(record, out width, out height))
                 return null;
+            var firstVertex = Int(record, 12);
             var control = new BspVertex[width * height];
             for (var k = 0; k < control.Length; k++)
                 control[k] = ReadQuakeVertex(firstVertex + k);
             return control;
+        }
+
+        /// <summary>A patch face's size; false when it is not odd and at least <see cref="PatchSideMin"/> on both
+        /// sides or its control points run outside the vertex lump.</summary>
+        readonly bool PatchSize(ReadOnlySpan<byte> record, out int width, out int height)
+        {
+            int firstVertex = Int(record, 12);
+            width = Int(record, 96);
+            height = Int(record, 100);
+            return width >= PatchSideMin && height >= PatchSideMin && width % 2 != 0 && height % 2 != 0
+                && firstVertex >= 0 && firstVertex + (long)width * height <= VertexCount;
         }
 
         int CollisionVertex(int vertex)
