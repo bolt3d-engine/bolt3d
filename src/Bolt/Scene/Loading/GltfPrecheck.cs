@@ -30,7 +30,13 @@ internal static class GltfPrecheck
     const int GlbVersionAt = 4, GlbLengthAt = 8, GlbHeaderBytes = 12;
     const int GlbChunkTypeAt = 4, GlbChunkHeaderBytes = 8;
 
-    static ReadOnlySpan<byte> ByteOrderMark => [0xEF, 0xBB, 0xBF];
+    /// <summary>The UTF-8 byte order mark, skipped at the start of the JSON.</summary>
+    internal static ReadOnlySpan<byte> ByteOrderMark => [0xEF, 0xBB, 0xBF];
+
+    /// <summary>Whether <paramref name="file"/> is a <c>.glb</c> container: it starts with the GLB magic, whatever its
+    /// name says (the library tells the two apart the same way). Anything else is read as JSON.</summary>
+    internal static bool IsGlb(ReadOnlySpan<byte> file) =>
+        file.Length >= sizeof(uint) && BinaryPrimitives.ReadUInt32LittleEndian(file) == GlbMagic;
 
     /// <summary>A node's depth while the walk up from it is still under way (<see cref="CheckGraph"/>).</summary>
     const int OnPath = -1;
@@ -47,7 +53,7 @@ internal static class GltfPrecheck
     static string? FindJson(byte[] file, out ReadOnlyMemory<byte> json)
     {
         json = file;
-        if (file.Length >= sizeof(uint) && BinaryPrimitives.ReadUInt32LittleEndian(file) == GlbMagic)
+        if (IsGlb(file))
         {
             if (file.Length < GlbHeaderBytes + GlbChunkHeaderBytes)
                 return "the .glb file is shorter than its headers";

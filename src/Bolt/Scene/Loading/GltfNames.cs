@@ -2,8 +2,9 @@ namespace Bolt.Scene.Loading;
 
 /// <summary>
 /// The glTF 2.0 names and numbers the loader compares a file against (the glTF 2.0 specification): the GLB
-/// container's header and chunk types, the JSON properties the pre-check reads (<see cref="GltfPrecheck"/>), and the
-/// extensions the loader supports. Named once here so that no string or number in the loader is a bare literal.
+/// container's header and chunk types, the JSON properties the pre-check reads (<see cref="GltfPrecheck"/>), the vertex
+/// attributes the loader reads (<see cref="GltfLoader"/>), and the extensions the loader supports. Named once here so that
+/// no string or number in the loader is a bare literal.
 /// </summary>
 internal static class GltfNames
 {
@@ -23,6 +24,13 @@ internal static class GltfNames
     public const string Count = "count";
     public const string BufferView = "bufferView";
     public const string ExtensionsRequired = "extensionsRequired";
+
+    // vertex attributes of a mesh primitive
+    public const string Position = "POSITION";
+    public const string Normal = "NORMAL";
+    public const string TexCoord0 = "TEXCOORD_0";
+    public const string TexCoord1 = "TEXCOORD_1";
+    public const string Color0 = "COLOR_0";
 
     /// <summary>Materials drawn without lighting: the one extension a file may require.</summary>
     public const string KhrMaterialsUnlit = "KHR_materials_unlit";

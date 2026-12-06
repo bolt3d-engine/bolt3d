@@ -10,7 +10,7 @@ namespace Bolt.Scene.Loading;
 /// </summary>
 /// <remarks>
 /// <para>Formats: <c>.x</c> (<see cref="XLoader"/>), <c>.3ds</c> (<see cref="Loader3ds"/>), <c>.b3d</c>
-/// (<see cref="LoaderB3d"/>). A format is a class implementing <see cref="IModelFormat"/> and one line in
+/// (<see cref="LoaderB3d"/>), <c>.gltf</c> and <c>.glb</c> (<see cref="GltfLoader"/>). A format is a class implementing <see cref="IModelFormat"/> and one line in
 /// <see cref="Formats"/>.</para>
 /// <para>A missing or unreadable file, a file larger than <see cref="MaxFileBytes"/>, an unknown extension or a broken
 /// file gives null, quickly, with no exception and nothing left in the world. Paths are full paths (or relative to
@@ -27,6 +27,8 @@ public static class ModelLoader
         ["x"] = new XLoader(),
         ["3ds"] = new Loader3ds(),
         ["b3d"] = new LoaderB3d(),
+        ["gltf"] = GltfLoader.Shared,
+        ["glb"] = GltfLoader.Shared,
     };
 
     /// <summary>The largest model file read: 512 MB (as the largest sound file, Bolt.Audio's <c>Sound.MaxFileBytes</c>;
