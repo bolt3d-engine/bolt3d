@@ -34,7 +34,6 @@ public class HelpContentTests
         "Input",
         "Light",
         "Loading",
-        "Maths",
         "Md2",
         "Mesh",
         "Not implemented",
