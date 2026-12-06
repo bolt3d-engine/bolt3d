@@ -146,6 +146,13 @@ public partial class HelpPane : UserControl
     /// <summary>The link target that leads to the page: commands by name, written pages by relative path.</summary>
     static string TargetOf(string pageId) => pageId.Contains(':') ? pageId : pageId + ".md";
 
+    /// <summary>Draws the page shown again (after a theme change).</summary>
+    internal void Redraw()
+    {
+        if (position >= 0)
+            Draw();
+    }
+
     void Draw()
     {
         var page = CurrentPage;

@@ -75,10 +75,12 @@ public sealed class TestIde : IDisposable
     public IdeServices Services { get; }
     public string SettingsPath => Path.Combine(Folder, "ide.json");
 
-    /// <summary>Services over this folder's settings file, no help or examples content, and <see cref="Dialogs"/>.</summary>
+    /// <summary>Services over this folder's settings file, no help or examples content, <see cref="Dialogs"/>, and the
+    /// look given (<see cref="AppLook.Current"/> when none).</summary>
     public IdeServices NewServices(Settings settings, IReadOnlyList<ExampleEntry>? examples = null,
-        IProgramLauncher? launcher = null, string? examplesFolder = null) => new()
+        IProgramLauncher? launcher = null, string? examplesFolder = null, AppLook? look = null) => new()
     {
+        Look = look ?? AppLook.Current,
         Settings = settings,
         SettingsPath = SettingsPath,
         Catalog = CommandCatalog.Default,

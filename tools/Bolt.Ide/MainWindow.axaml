@@ -3,24 +3,6 @@
         x:Class="Bolt.Ide.MainWindow"
         Title="Bolt IDE"
         Width="1280" Height="800" MinWidth="480" MinHeight="320">
-  <Window.Styles>
-    <Style Selector="Border.pane">
-      <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundAltHighBrush}" />
-    </Style>
-    <Style Selector="Border.exampleBar">
-      <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundBaseLowBrush}" />
-    </Style>
-    <Style Selector="Button.closeTab">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="MinHeight" Value="0" />
-    </Style>
-    <Style Selector="TabControl#DocumentTabs TabItem">
-      <Setter Property="FontSize" Value="14" />
-      <Setter Property="MinHeight" Value="32" />
-      <Setter Property="Padding" Value="10,0" />
-    </Style>
-  </Window.Styles>
-
   <DockPanel>
     <Menu x:Name="MainMenu" DockPanel.Dock="Top">
       <MenuItem Header="_File">
@@ -54,6 +36,12 @@
         <Separator />
         <MenuItem Header="_Larger Text" InputGesture="Ctrl++" Click="OnLargerText" />
         <MenuItem Header="_Smaller Text" InputGesture="Ctrl+-" Click="OnSmallerText" />
+        <Separator />
+        <MenuItem Header="_Theme">
+          <MenuItem x:Name="ThemeSystemItem" Header="_System" ToggleType="Radio" GroupName="Theme" Click="OnThemeSystem" />
+          <MenuItem x:Name="ThemeLightItem" Header="_Light" ToggleType="Radio" GroupName="Theme" Click="OnThemeLight" />
+          <MenuItem x:Name="ThemeDarkItem" Header="_Dark" ToggleType="Radio" GroupName="Theme" Click="OnThemeDark" />
+        </MenuItem>
       </MenuItem>
       <MenuItem Header="_Run">
         <MenuItem x:Name="RunMenuItem" Header="_Run" InputGesture="F5" IsEnabled="False" Click="OnRun" />

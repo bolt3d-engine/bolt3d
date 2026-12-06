@@ -32,6 +32,7 @@ public class PictureTests
             using var ide = new TestIde();
             var examples = ExamplesList.Load(Path.Combine(helpFolder, "examples.md"), examplesFolder);
             var baseServices = ide.NewServices(Settings.Load(ide.SettingsPath), examples);
+            baseServices.Settings.Theme = variant == ThemeVariant.Dark ? "Dark" : "Light";    // a window applies its theme
             var services = new IdeServices
             {
                 Settings = baseServices.Settings,

@@ -29,6 +29,11 @@ public sealed class ErrorMarkers : IBackgroundRenderer
         textView.BackgroundRenderers.Add(this);
         textView.PointerMoved += OnPointerMoved;
         textView.PointerExited += (_, _) => ToolTip.SetTip(textView, null);
+        textArea.ActualThemeVariantChanged += (_, _) =>
+        {
+            textView.InvalidateLayer(Layer);
+            margin.InvalidateVisual();
+        };
     }
 
     /// <summary>What is underlined now.</summary>

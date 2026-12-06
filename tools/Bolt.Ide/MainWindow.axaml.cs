@@ -66,8 +66,11 @@ public partial class MainWindow : Avalonia.Controls.Window
         Runner = new RunController(this, services.Launcher ?? new ProgramLauncher(services.ExecutablePath, services.ExecutablePrefixArgs));
         Runner.StateChanged += UpdateRunState;
         HelpPane.RunRequested += code => _ = Runner.RunText(code);
+        ApplyTheme();
 
         Documents.New();
+        if (services.Look.Problem is { } problem)
+            SetStatus(problem);
     }
 
     public DocumentSet Documents { get; }
@@ -557,6 +560,29 @@ public partial class MainWindow : Avalonia.Controls.Window
         ShowOutputItem.IsChecked = settings.ShowOutput;
         ReleaseMenuItem.IsChecked = settings.Release;
         SoundMenuItem.IsChecked = !settings.Mute;
+        ThemeSystemItem.IsChecked = settings.Theme is not ("Light" or "Dark");
+        ThemeLightItem.IsChecked = settings.Theme == "Light";
+        ThemeDarkItem.IsChecked = settings.Theme == "Dark";
+    }
+
+    /// <summary>View > Theme: the whole application takes the theme, and the setting is saved at once.</summary>
+    void SetTheme(string theme)
+    {
+        settings.Theme = theme;
+        ApplyTheme();
+        settings.Save(Services.SettingsPath);
+    }
+
+    /// <summary>The theme of the setting, for the whole application; the editors and the help page are drawn again
+    /// in it (the rest follows its theme resources by itself).</summary>
+    void ApplyTheme()
+    {
+        if (Application.Current is { } app)
+            app.RequestedThemeVariant = AppLook.VariantFor(settings.Theme);
+        foreach (var tab in Documents.Tabs)
+            tab.Editor.TextArea.TextView.Redraw();
+        HelpPane.Redraw();
+        SyncMenuChecks();
     }
 
     /// <summary>Check-box menu items: the settings decide, then the marks follow them (after the menu's own toggle,
@@ -658,6 +684,16 @@ public partial class MainWindow : Avalonia.Controls.Window
     void OnToggleSound(object? sender, RoutedEventArgs e)
     {
         SetSound(settings.Mute);
+        AfterMenuToggle();
+    }
+
+    void OnThemeSystem(object? sender, RoutedEventArgs e) => OnTheme("System");
+    void OnThemeLight(object? sender, RoutedEventArgs e) => OnTheme("Light");
+    void OnThemeDark(object? sender, RoutedEventArgs e) => OnTheme("Dark");
+
+    void OnTheme(string theme)
+    {
+        SetTheme(theme);
         AfterMenuToggle();
     }
 }

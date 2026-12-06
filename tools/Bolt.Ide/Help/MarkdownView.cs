@@ -16,7 +16,7 @@ using CoreInline = Bolt.Ide.Core.Inline;
 public sealed class MarkdownView : UserControl
 {
     const double BodySize = 14;
-    static readonly FontFamily CodeFont = new(DocumentTab.EditorFonts);
+    static readonly FontFamily CodeFont = AppLook.Current.Font("--font-code");
 
     readonly StackPanel content = new() { Orientation = Orientation.Vertical, Spacing = 8, Margin = new Thickness(10) };
     readonly List<string> linkTargets = [];

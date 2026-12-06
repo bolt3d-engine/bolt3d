@@ -1,0 +1,52 @@
+<!-- The look of the IDE's own controls. Colours and fonts are the style sheet's (help.css), as theme resources that
+     AppLook puts in the application: Look.<name> for each named value. -->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ae="using:AvaloniaEdit"
+        xmlns:aer="using:AvaloniaEdit.Rendering">
+
+  <!-- The window: menu, toolbar, tab strip and status line stand on the chrome colour. -->
+  <Style Selector=":is(Window)">
+    <Setter Property="Background" Value="{DynamicResource Look.chrome}" />
+  </Style>
+
+  <!-- The examples, help and output panes. -->
+  <Style Selector="Border.pane">
+    <Setter Property="Background" Value="{DynamicResource Look.panel}" />
+  </Style>
+
+  <!-- The bar above a built-in example and the go-to-line bar. -->
+  <Style Selector="Border.exampleBar">
+    <Setter Property="Background" Value="{DynamicResource Look.chrome}" />
+  </Style>
+
+  <!-- Tabs. -->
+  <Style Selector="Button.closeTab">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="TabControl#DocumentTabs TabItem">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="Padding" Value="10,0" />
+  </Style>
+
+  <!-- The editor. Its text size is the user's (View > Larger Text), set on each editor. -->
+  <Style Selector="ae|TextEditor">
+    <Setter Property="Background" Value="{DynamicResource Look.editor}" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.editor-text}" />
+    <Setter Property="LineNumbersForeground" Value="{DynamicResource Look.line-number}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Look.font-code}" />
+  </Style>
+  <Style Selector="aer|TextView">
+    <Setter Property="CurrentLineBackground" Value="{DynamicResource Look.current-line}" />
+  </Style>
+
+  <!-- The output pane: program output in the code font, error lines in the error colour. -->
+  <Style Selector="ListBox.output">
+    <Setter Property="FontFamily" Value="{DynamicResource Look.font-code}" />
+  </Style>
+  <Style Selector="TextBlock.outputError">
+    <Setter Property="Foreground" Value="{DynamicResource Look.error}" />
+  </Style>
+</Styles>

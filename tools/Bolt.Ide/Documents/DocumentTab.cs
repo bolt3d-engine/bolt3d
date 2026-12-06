@@ -15,7 +15,6 @@ using Bolt.Ide.Core;
 /// <summary>One open file and the editor that shows it.</summary>
 public sealed class DocumentTab
 {
-    public const string EditorFonts = "Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace";
     public const string Latin1Only = "Only Latin-1 characters can be used in a .bb file";
 
     readonly TextBlock headerText = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -31,7 +30,6 @@ public sealed class DocumentTab
         {
             Document = new TextDocument(text),
             ShowLineNumbers = true,
-            FontFamily = new FontFamily(EditorFonts),
             FontSize = fontSize,
             IsReadOnly = readOnly,
         };

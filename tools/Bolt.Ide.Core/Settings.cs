@@ -14,6 +14,9 @@ public sealed class Settings
     public bool ShowExamples = true, ShowHelp = true, ShowOutput = true, FollowCursor = true, Release, Mute;
     public double FontSize = 14;
 
+    /// <summary>The look: "System" (follow the system), "Light" or "Dark". Anything else reads as "System".</summary>
+    public string Theme = "System";
+
     /// <summary>At most 10, most recent first.</summary>
     public List<string> RecentFiles = [];
 
@@ -70,6 +73,7 @@ public sealed class Settings
         OutputHeight = Size(OutputHeight, defaults.OutputHeight);
         FontSize = double.IsFinite(FontSize) ? Math.Clamp(FontSize, 8, 40) : defaults.FontSize;
         RecentFiles = (RecentFiles ?? []).Where(f => !string.IsNullOrEmpty(f)).Take(MaxRecent).ToList();
+        Theme = Theme?.ToLowerInvariant() switch { "light" => "Light", "dark" => "Dark", _ => "System" };
         return this;
     }
 
