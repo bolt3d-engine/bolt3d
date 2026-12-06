@@ -19,10 +19,8 @@ public class HelpContentTests
     static readonly string[] PendingCategoryList =
     [
         "Audio",
-        "Collision",
         "Physics 2D",
         "Physics 3D",
-        "Pick",
     ];
 
     /// <summary>The pending categories, less any named in the environment variable BOLT_HELP_CHECK (titles separated by
