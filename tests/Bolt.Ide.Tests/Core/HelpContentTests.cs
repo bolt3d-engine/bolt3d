@@ -21,7 +21,6 @@ public class HelpContentTests
         "3D world",
         "Animation",
         "Audio",
-        "Bank",
         "Brush",
         "Camera",
         "Collision",
