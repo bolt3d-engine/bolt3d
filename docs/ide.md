@@ -34,7 +34,7 @@ points outside the help library is shown as plain text with its address.
   mode (Debug or Release) and whether sound is on.
 
 The three panes can be dragged wider or narrower, and hidden and shown again from the View menu. The theme follows the
-system's light or dark setting.
+system's light or dark setting, unless View > Theme says otherwise (see [Theme and look](#theme-and-look)).
 
 ## Keys
 
@@ -266,11 +266,40 @@ listed program must exist and compile, and a test checks both.
    shows the page when it is selected.
 4. Link the page from `index.md`.
 
+## Theme and look
+
+**View > Theme** has three choices: System (follow the system's light or dark setting), Light and Dark. The choice
+applies to the whole window at once (editors, panes, help pages) and is saved in `ide.json`.
+
+The colours, fonts and sizes of the window and of the help pages come from one file, `help.css`. It lies in the `help`
+folder beside the application (`help/help.css`), in the repository `docs/help/help.css`. Edit it and start the IDE
+again to see the change. A copy is also built into the application and fills in anything the file leaves out.
+
+`help.css` is a small subset of CSS, not all of it:
+
+- **Names.** `:root { --name: value; }` holds the named colours, fonts and sizes of the light theme. Inside
+  `@media (prefers-color-scheme: dark) { :root { ... } }` come the dark theme's values; a name not repeated there keeps
+  its light value. The file defines them all; the design
+  (`docs/superpowers/specs/2026-12-06-bolt-ide-look-design.md`) says what each one colours.
+- **Selectors.** One selector per rule, from `body h1 h2 h3 p a code pre li table th td .crumbs .mark .signature .run`.
+  These are the elements of a help page.
+- **Properties.** `color`, `background`, `border-color`, `border-radius`, `font-family`, `font-size`, `font-weight`,
+  `line-height`, `letter-spacing`, `text-transform`, `padding`, `margin-top` and `gap` (on `body`, the space between
+  blocks).
+- **Values.** `#RGB` or `#RRGGBB`, sizes in `px`, plain numbers for `line-height` and `font-weight`, `uppercase` or `none`,
+  font lists, `padding` with one, two or four values, and `var(--name)`.
+
+Anything else is skipped. If the file is missing, the IDE starts with the built-in values and says
+`help.css: not found, built-in values used` in the status line. If it has lines the IDE cannot read (an unknown
+property, a bad colour, a selector outside the list), it uses the values it can read, takes the rest from the built-in
+copy and says `help.css: N problems, built-in values used where needed`. The IDE does not check the contrast of colours you
+choose; the built-in ones keep a contrast of at least 4.5 to 1 between text and background in both themes.
+
 ## Settings
 
 Settings are kept in `ide.json` in the `Bolt` folder of the system's application data folder (on Windows,
 `%APPDATA%\Bolt\ide.json`). They are the window size, the pane sizes, which panes are hidden, the text size, the
-Release and Sound switches, whether the help follows the cursor, and the ten most recent files. A missing or broken file
+Release and Sound switches, the theme, whether the help follows the cursor, and the ten most recent files. A missing or broken file
 means the defaults. It is never an error.
 
 ## Building and testing

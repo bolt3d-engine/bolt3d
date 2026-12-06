@@ -581,15 +581,14 @@ public partial class MainWindow : Avalonia.Controls.Window
         settings.Save(Services.SettingsPath);
     }
 
-    /// <summary>The theme of the setting, for the whole application; the editors and the help page are drawn again
-    /// in it (the rest follows its theme resources by itself).</summary>
+    /// <summary>The theme of the setting, for the whole application; the editors are drawn again in it (the help
+    /// page draws itself again, and the rest follows its theme resources).</summary>
     void ApplyTheme()
     {
         if (Application.Current is { } app)
             app.RequestedThemeVariant = AppLook.VariantFor(settings.Theme);
         foreach (var tab in Documents.Tabs)
             tab.Editor.TextArea.TextView.Redraw();
-        HelpPane.Redraw();
         SyncMenuChecks();
     }
 
