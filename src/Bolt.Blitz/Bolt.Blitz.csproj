@@ -26,6 +26,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Bolt\Bolt.csproj" />
     <ProjectReference Include="..\Bolt.Audio\Bolt.Audio.csproj" />
+    <ProjectReference Include="..\Bolt.Video\Bolt.Video.csproj" />
     <!-- Loaded only when a program runs a physics command (see PhysicsCommands). -->
     <ProjectReference Include="..\Bolt.Physics\Bolt.Physics.csproj" />
   </ItemGroup>

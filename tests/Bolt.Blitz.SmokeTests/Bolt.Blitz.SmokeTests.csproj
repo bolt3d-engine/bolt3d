@@ -40,12 +40,15 @@
     <None Include="..\Bolt.Tests\Scene\Animation\Oracle\**" Link="Recordings\Animation\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Bolt.Tests\Scene\Loading\Oracle\**" Link="Recordings\Loading\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="World3DLoading\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The movie test clips (one copy, in the video decoder's tests). -->
+    <None Include="..\Bolt.Video.Tests\Clips\*.mpg;..\Bolt.Video.Tests\Clips\*.m1v" Link="Movies\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- The runner that gives the tests the main thread (macOS): a copy lands in the output folder. -->
     <ProjectReference Include="../../tools/SmokeRunner/SmokeRunner.csproj" />
     <ProjectReference Include="..\..\src\Bolt.Blitz\Bolt.Blitz.csproj" />
+    <ProjectReference Include="..\..\src\Bolt.Video\Bolt.Video.csproj" />
     <ProjectReference Include="..\..\tools\BlitzOracle\BlitzOracle.csproj" />
     <ProjectReference Include="..\..\tools\Bolt.Cli\Bolt.Cli.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
