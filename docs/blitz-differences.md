@@ -1185,7 +1185,10 @@ show a mirror or an upside-down texture).
   `v//vn` and `v/vt/vn`; negative indices counted back from the newest element); `o` and `g` (a `g` starts an object
   only in a file that has had no `o` line: Blender writes `o`, and its `g` lines are then labels); `usemtl`, `mtllib`
   and `s`. Text is UTF-8, or Latin-1 when it is not valid UTF-8; a byte-order mark is skipped; lines end with LF, CR LF
-  or CR; a backslash at the end of a line joins the next one; `#` starts a comment.
+  or CR; a backslash at the end of a line joins the next one. A line that starts with `#` is a comment, and on number
+  lines (`v 1 2 3 # note`) a `#` starts a comment to the end of the line. In names a `#` is part of the name:
+  `o`, `g`, `usemtl` and `mtllib`, and in the `.mtl` file `newmtl`, `map_Kd` and `map_d` (3ds Max names its materials
+  `Material #25`, and texture files can be called `wood#2.png`). So a comment after a name is read as part of it.
 - **Polygons.** A larger face is cut into triangles by ear clipping on its own plane, so a concave quad or polygon (Blender
   writes them uncut) comes out right. A face of more than 1,024 corners, or one that ear clipping cannot finish
   (corners on a line, an outline that crosses itself, or more than 4 times the square of the corner count point tests)

@@ -13,7 +13,7 @@ library and no package was added.
 
 | File | What it does |
 |------|--------------|
-| `src/Bolt/Scene/Loading/ObjText.cs` | Turns bytes into lines: UTF-8, or Latin-1 when the bytes are not valid UTF-8; a BOM is skipped. Lines end with LF, CR LF or CR; `\` joins a line to the next; `#` starts a comment. Numbers must be finite. |
+| `src/Bolt/Scene/Loading/ObjText.cs` | Turns bytes into lines: UTF-8, or Latin-1 when the bytes are not valid UTF-8; a BOM is skipped. Lines end with LF, CR LF or CR; `\` joins a line to the next; `#` starts a comment, except inside names. Numbers must be finite. |
 | `src/Bolt/Scene/Loading/LoaderObj.cs` | The format itself: objects, corners, vertex sharing, normals, materials per face, skipped lines and the warning. |
 | `src/Bolt/Scene/Loading/ObjPolygon.cs` | Face normals, and cutting polygons into triangles by ear clipping, with a fan as the fallback. |
 | `src/Bolt/Scene/Loading/ObjMaterials.cs` | The `.mtl` reader. A material's brush and texture are made when the material is first used. |
@@ -93,18 +93,19 @@ Decisions taken during the build, each written down where it was made:
     limit lost real triangles of millimetre-sized parts.
 12. Ear clipping also falls back to a fan after `4·n²` point tests, so no single face takes more than milliseconds.
 13. Text from the file quoted in a warning is cut to 64 characters, with control characters replaced by `?`.
+14. `#` inside names is part of the name (the owner's decision after the build). A line starting with `#` is a
+    comment, and so is a `#` on number lines, but in `o`, `g`, `usemtl`, `mtllib`, `newmtl`, `map_Kd` and `map_d` it
+    belongs to the name: 3ds Max names its materials `Material #25`, which would otherwise all merge into `Material`.
+    A comment written after a name is then read as part of the name, as in other OBJ readers.
 
 ## For the owner to decide
 
-- **`#` inside names.** The design follows the format: `#` starts a comment everywhere. So `usemtl Material #25` and
-  `usemtl Material #26` both become `Material`, and `map_Kd wood#2.png` is not found. Most other loaders honour `#`
-  only at the start of a line. Changing this is a few lines, if wanted.
 - **Where the formats part sits.** It is under "Commands Blitz3D does not have", whose opening still speaks of
   commands only. The BSP and glTF entries will go beside it.
 
 ## Tests
 
-- New: 79 test methods in `LoaderObjTests` and 11 in `ObjPolygonTests`, covering:
+- New: 82 test methods in `LoaderObjTests` and 11 in `ObjPolygonTests`, covering:
   - every corner form, negative indices, objects and groups, vertex sharing, the text oddities, the axes, polygons
     and smoothing groups;
   - each material rule, the lookups on every platform's separators, and damaged and hostile files (each checked to

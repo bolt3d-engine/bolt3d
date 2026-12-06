@@ -173,7 +173,10 @@ texture that is not found keeps its name and draws white, as with the other load
 ### Reading text
 
 - The file is read as UTF-8; if it is not valid UTF-8, as Latin-1. A byte-order mark is skipped.
-- Lines end with LF, CR LF or CR. A backslash at the end of a line joins the next line. `#` starts a comment.
+- Lines end with LF, CR LF or CR. A backslash at the end of a line joins the next line. A line starting with `#` is a
+  comment; on other lines `#` starts a comment, except in names (`o`, `g`, `usemtl`, `mtllib`, `newmtl`, `map_Kd`,
+  `map_d`), where it is part of the name (owner's decision after the build, 2026-12-06: 3ds Max writes
+  `Material #25`).
   Keywords are matched exactly (lower case), fields are split at spaces and tabs.
 - Numbers are read with the invariant culture (a dot, optional exponent). A number that is not finite makes its line
   unreadable.

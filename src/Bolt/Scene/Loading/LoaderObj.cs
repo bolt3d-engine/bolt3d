@@ -27,6 +27,11 @@ internal sealed class LoaderObj : IModelFormat
         KeywordObject = "o", KeywordGroup = "g", KeywordSmoothing = "s", KeywordMaterialLibrary = "mtllib",
         KeywordUseMaterial = "usemtl";
 
+    /// <summary>The statements whose words are a name, in which <c>#</c> is part of the name, not a comment
+    /// (<see cref="ObjText.Lines"/>).</summary>
+    static bool CarriesName(string keyword) =>
+        keyword is KeywordObject or KeywordGroup or KeywordMaterialLibrary or KeywordUseMaterial;
+
     /// <summary>The <c>s</c> argument that switches smoothing off, as <c>s 0</c> does.</summary>
     const string SmoothingOff = "off";
 
@@ -193,7 +198,7 @@ internal sealed class LoaderObj : IModelFormat
         public Model? File()
         {
             _root = _context.CreateModel();
-            foreach (var line in ObjText.Lines(ObjText.Decode(_context.Data)))
+            foreach (var line in ObjText.Lines(ObjText.Decode(_context.Data), CarriesName))
             {
                 switch (line.Keyword)
                 {
