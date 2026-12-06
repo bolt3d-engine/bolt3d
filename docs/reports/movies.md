@@ -115,9 +115,11 @@ a quiet machine to be measured again.
 ## The demo test
 
 `DemoTests.Movie_plays_to_its_end_by_itself_and_draws_the_clip_twice` runs `movie.bb` muted, with the movies' clock set
-to 16 ms for every present (`TestClock` replaces only Blitz's `MilliSecs`, not the movie clock, so the test sets
-`BlitzMovies.Clock` through the host's `RuntimeForTests`). The program ends by itself at 190 presents; the picture
-at present 60 is compared with `DemoBaselines/movie.png`.
+to 16 ms for every pass of the sample's loop, counted by the clock's own reads (`TestClock` replaces only Blitz's
+`MilliSecs`, not the movie clock, so the test sets `BlitzMovies.Clock` through the host's `RuntimeForTests`). A clock
+of 16 ms per present made the picture depend on how many presents the window made while opening. The movie ends at
+pass 188 and the program by itself; the picture at the Flip that ends pass 55 (frame 22) is compared with
+`DemoBaselines/movie.png`.
 
 Three-system run: (added by the coordinating session)
 

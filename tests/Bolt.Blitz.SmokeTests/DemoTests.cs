@@ -112,16 +112,33 @@ public sealed class DemoTests(ITestOutputHelper log)
             Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null, PictureBaseline.PlatformVariant);
     }
 
-    /// <summary>movie.bb: the clip's own clock is the host's MilliSecs, so here it is set to 16 ms for every frame presented
-    /// (as <see cref="TestClock"/> does for MilliSecs) and the run is the same every time. The clip is three seconds long, so
-    /// the program ends by itself after about 190 presents; Esc at present 400 only guards against a movie that never
-    /// ends. The picture at present 60 is compared with <c>DemoBaselines/movie.png</c>. The run is muted.</summary>
+    /// <summary>movie.bb: the clip's own clock is the host's MilliSecs, so here it is replaced by one that moves 16 ms for
+    /// every pass of the sample's loop, counted by the clock's own reads: OpenMovie reads it once and each pass reads it
+    /// twice (two DrawMovie calls), so pass <c>i</c> draws the clip at <c>i * 16</c> ms however many presents the window
+    /// made while it opened. The clip is three seconds long, so the movie ends at pass 188 (3008 ms) and the program ends
+    /// by itself; Esc 400 presents after the open only guards against a movie that never ends. The picture is read at
+    /// the pump point of the Flip that ends pass 55 (frame 22 at 880 ms): both DrawMovie calls and the text of that pass
+    /// are drawn and presented, and the next pass has not begun. It is compared with <c>DemoBaselines/movie.png</c>. The
+    /// run is muted.</summary>
     [Fact]
     [Trait("Category", "Gpu")]
     public void Movie_plays_to_its_end_by_itself_and_draws_the_clip_twice()
     {
+        const int ShotPass = 55, LastPass = 188;
         var path = Path.Combine(SamplesDir(), "movie.bb");
         (int Width, int Height, Color[] Pixels)? shot = null;
+        var reads = 0;
+        var presentsAtOpen = -1;
+        int MovieClock(WindowHost x)
+        {
+            var n = reads++;
+            if (n == 0)
+            {
+                presentsAtOpen = x.Presents;   // OpenMovie
+                return 0;
+            }
+            return (n - 1) / 2 * 16;           // reads 2i+1 and 2i+2: the two DrawMovie calls of pass i
+        }
         var debugLog = new StringWriter { NewLine = "\n" };
         var previous = Console.Error;
         GraphicsRun.OnGpu(() => Console.SetError(debugLog));
@@ -137,21 +154,29 @@ public sealed class DemoTests(ITestOutputHelper log)
             {
                 h.CountDrawCalls = true;
                 h.Script
-                    .When(() => true, x => BlitzMovies.Of(x.RuntimeForTests!).Clock = () => x.Presents * 16)
-                    .When(() => h.Presents >= 60, x => shot = x.ReadDisplayForTests())
-                    .When(() => h.Presents >= 400, x => { x.InjectKey(Esc, true); x.InjectKey(Esc, false); });
+                    .When(() => true, x => BlitzMovies.Of(x.RuntimeForTests!).Clock = () => MovieClock(x))
+                    // The second DrawMovie of pass 55 has read the clock; its own pump point runs this (Text not drawn
+                    // yet), and the next pump point is the Flip's, just after the present.
+                    .When(() => reads >= 2 * ShotPass + 3, _ => { })
+                    .AfterPumps(1, x => shot = x.ReadDisplayForTests())
+                    .When(() => h.Presents >= presentsAtOpen + 400, x => { x.InjectKey(Esc, true); x.InjectKey(Esc, false); });
             });
         }
         finally
         {
             GraphicsRun.OnGpu(() => Console.SetError(previous));
         }
-        log.WriteLine($"movie.bb: {host.Presents} presents");
+        log.WriteLine($"movie.bb: {host.Presents} presents, {presentsAtOpen} before OpenMovie, {reads} clock reads");
         Assert.Equal("", output);
         Assert.Equal("", debugLog.ToString());
         Assert.True(host.EndedByEnd);
         Assert.Null(host.OpenWindowForTests);
-        Assert.InRange(host.Presents, 180, 200);   // 3 s at 16 ms: about 188
+        // Passes 0 to 187 draw and Flip; pass 188's first DrawMovie finds the end and the loop exits.
+        Assert.Equal(1 + 2 * LastPass + 1, reads);
+        // One present per Flip, plus the run's last. Each of a pass's two DrawMovie pump points presents too when 16 ms of
+        // real time have passed since the last present (1 to 17 more were seen on a busy machine), so the count is only
+        // bounded: at least one present per pass, at most three. The exact check is the clock reads above.
+        Assert.InRange(host.Presents - presentsAtOpen, LastPass, 3 * LastPass + 2);
         var picture = shot!.Value;
         Assert.Equal((640, 480), (picture.Width, picture.Height));
         Assert.True(Count(picture, 20, 20, 160, 120, p => p != new Color(0, 0, 0)) > 10_000, "no clip at its own size");
