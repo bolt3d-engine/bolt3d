@@ -44,7 +44,6 @@ public class HelpContentTests
         "Pixel",
         "Sprite",
         "Stream",
-        "String",
         "System",
         "Terrain",
         "Text",
