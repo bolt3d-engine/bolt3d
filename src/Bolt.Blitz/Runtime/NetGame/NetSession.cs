@@ -210,11 +210,18 @@ internal sealed partial class NetSession : IDisposable
         }
         // The side that closes first keeps the TIME_WAIT; waiting for the others to close keeps the host's port free.
         var deadline = Environment.TickCount64 + (long)_options.StopFlush.TotalMilliseconds;
-        foreach (var link in links) link.Reader.Join(TimeSpan.FromMilliseconds(Math.Max(0, deadline - Environment.TickCount64)));
+        foreach (var link in links) JoinStarted(link.Reader, TimeSpan.FromMilliseconds(Math.Max(0, deadline - Environment.TickCount64)));
         foreach (var link in links) link.Close();
         Thread[] threads;
         lock (_gate) threads = [.. _threads];
-        foreach (var thread in threads) thread.Join(NetLimits.ThreadJoinMilliseconds);
+        foreach (var thread in threads) JoinStarted(thread, TimeSpan.FromMilliseconds(NetLimits.ThreadJoinMilliseconds));
+    }
+
+    /// <summary>Waits for a thread up to <paramref name="timeout"/>; one that never started (its start failed) is skipped,
+    /// since joining it would throw.</summary>
+    private static void JoinStarted(Thread thread, TimeSpan timeout)
+    {
+        if ((thread.ThreadState & ThreadState.Unstarted) == 0) thread.Join(timeout);
     }
 
     /// <summary>Test hook: records waiting in the inbox.</summary>
@@ -275,7 +282,14 @@ internal sealed partial class NetSession : IDisposable
         if (_lost || _inbox.TryAdd(record) || !reliable) return;
         // A joiner says goodbye to its host; a host ends the game for everyone, as Dispose would (without waiting).
         EndConversations();
-        _inbox.End(InboxRecord.Lost);   // first: a reader of Lost may drain at once and must find the 200
+        QueueLost();
+    }
+
+    /// <summary>Queues 200 as the program's last record, then sets <see cref="Lost"/>: in that order, because a reader of
+    /// <see cref="Lost"/> may drain at once and must find the 200. Caller holds <see cref="_gate"/>.</summary>
+    private void QueueLost()
+    {
+        _inbox.End(InboxRecord.Lost);
         _lost = true;
     }
 

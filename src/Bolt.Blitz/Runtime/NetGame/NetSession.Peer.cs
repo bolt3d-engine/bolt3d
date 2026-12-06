@@ -199,8 +199,7 @@ internal sealed partial class NetSession
     private void LoseHost()
     {
         if (_lost) return;
-        _inbox.End(InboxRecord.Lost);   // first: a reader of Lost may drain at once and must find the 200
-        _lost = true;
+        QueueLost();
     }
 
     private void PeerLinkEnded(Link link)

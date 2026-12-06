@@ -46,22 +46,30 @@ internal sealed partial class NetSession
     /// </summary>
     private void AcceptLoop()
     {
-        while (_listener!.Accept() is { } connection)
+        try
         {
-            lock (_gate)
+            while (_listener!.Accept() is { } connection)
             {
-                if (_closing)
+                lock (_gate)
                 {
-                    connection.Dispose();
-                    return;
+                    if (_closing)
+                    {
+                        connection.Dispose();
+                        return;
+                    }
+                    if (_links.Count(l => l.Machine == 0) >= NetLimits.MaxPendingConnections)
+                    {
+                        connection.Dispose();
+                        continue;
+                    }
+                    StartLink(new Link(this, connection, LinkState.Pending, toHost: false, NextLinkName("joiner")));
                 }
-                if (_links.Count(l => l.Machine == 0) >= NetLimits.MaxPendingConnections)
-                {
-                    connection.Dispose();
-                    continue;
-                }
-                StartLink(new Link(this, connection, LinkState.Pending, toHost: false, NextLinkName("joiner")));
             }
+        }
+        finally
+        {
+            // Normally closed already; after an unexpected exception it must not stay bound with nobody accepting.
+            _listener!.Dispose();
         }
     }
 

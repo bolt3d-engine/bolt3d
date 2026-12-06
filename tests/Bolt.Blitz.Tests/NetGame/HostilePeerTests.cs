@@ -86,11 +86,21 @@ public class HostilePeerTests
             Assert.False(Honest.Lost);
         }
 
+        /// <summary>Also fails when a net thread ended on an exception nobody expected: a connection closed by the
+        /// catch-all is a missing check, not a passing one.</summary>
         public void Dispose()
         {
             Honest.Dispose();
             Host.Dispose();
+            AssertNoUnexpected();
         }
+    }
+
+    /// <summary>No net thread ended on an exception it did not expect (debug builds record them).</summary>
+    private static void AssertNoUnexpected()
+    {
+        var errors = NetThreads.TakeUnexpected();
+        Assert.True(errors.Length == 0, "Unexpected exceptions on net threads: " + string.Join("; ", errors.Select(e => e.ToString())));
     }
 
     /// <summary>A peer played by hand: it connects (or listens), may pass the hello, and writes whatever it likes.</summary>
@@ -119,7 +129,8 @@ public class HostilePeerTests
                 c.Stream.Flush();
                 return c;
             });
-            var joiner = NetSession.Join("game", IPAddress.Loopback, listening.Port, Options(), transport, out var refused);
+            // Patient: the raw host never pings, so only a long silence timeout lets a closure prove a check.
+            var joiner = NetSession.Join("game", IPAddress.Loopback, listening.Port, Patient(), transport, out var refused);
             Assert.Null(refused);
             Assert.True(accepted.Wait(5000), "the raw host accepted nothing");
             return (joiner, new RawPeer(accepted.Result, listening));
@@ -177,6 +188,7 @@ public class HostilePeerTests
         using var raw = RawPeer.Connect(transport, game.Host.Port);
         raw.Write(bytes);
         raw.AssertClosedWithin();
+        AssertNoUnexpected();
         game.AssertStillWorks();
     }
 
@@ -277,6 +289,7 @@ public class HostilePeerTests
         {
             offend(game, raw);
             raw.AssertClosedWithin();
+            AssertNoUnexpected();
             game.AssertLeft(r);
             game.AssertStillWorks();
         }
@@ -601,6 +614,7 @@ public class HostilePeerTests
             Until(() => joiner.Lost, what: "the joiner losing the host");
             Assert.Equal([$"100 {HostPlayer.Id} 0", "200 -1 0"], Drain(joiner));
         }
+        AssertNoUnexpected();
     }
 
     [Fact]

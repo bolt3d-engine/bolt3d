@@ -84,6 +84,7 @@ internal sealed partial class NetSession
             _state = LinkState.Finishing;
             if (!_queue.ReplaceWithLast(frame)) return;
             _closeTimer = new Timer(_ => Close(), null, _session._options.StopFlush, Timeout.InfiniteTimeSpan);
+            if (Volatile.Read(ref _closed) != 0) _closeTimer.Dispose();   // Close ran before the timer existed
         }
 
         /// <summary>Ends the connection at once; both threads then finish. Idempotent.</summary>
