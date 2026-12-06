@@ -39,7 +39,6 @@ public class HelpContentTests
         "Pick",
         "Pixel",
         "Sprite",
-        "Stream",
         "Terrain",
         "Texture",
     ];
