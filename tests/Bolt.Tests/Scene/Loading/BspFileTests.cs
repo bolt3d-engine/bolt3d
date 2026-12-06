@@ -261,6 +261,136 @@ public sealed class BspFileTests
         Assert.True(data.CollisionBox.Empty);
     }
 
+    /// <summary>A 3x3 patch control grid in Quake coordinates: x and y the grid, z raised in the middle row and
+    /// column.</summary>
+    static BspWriter.Vertex[] ArchControl()
+    {
+        var control = new BspWriter.Vertex[9];
+        for (var j = 0; j < 3; j++)
+            for (var i = 0; i < 3; i++)
+                control[j * 3 + i] = new BspWriter.Vertex(new Vector3(i, j, (i == 1 ? 1 : 0) + (j == 1 ? 2 : 0)),
+                    Vector2.Zero, Vector2.Zero, Vector3.UnitZ, 255, 255, 255, 255);
+        return control;
+    }
+
+    [Fact]
+    public void Patch_face_is_drawn_fine_and_collides_coarse()
+    {
+        var w = TwoTextures();
+        var control = ArchControl();
+        var f = w.AddPatch(0, 0, 3, 3, control);
+        w.Leaves.Add((0, [f]));
+
+        var data = Parse(w);
+
+        var s = Assert.Single(data.Surfaces);
+        Assert.Equal((0, 0), (s.Texture, s.Lightmap));
+        Assert.Equal(25, s.Vertices.Count);
+        Assert.Equal(32 * 3, s.Triangles.Count);
+        Assert.Equal(9, data.CollisionVertices.Count);
+        Assert.Equal(8 * 3, data.CollisionTriangles.Count);
+
+        // refined in Quake coordinates, then Quake (x, y, z) is Bolt (-y, z, x)
+        static Vector3 ToBolt(Vector3 q) => new(-q.Y, q.Z, q.X);
+        var quake = control.Select(v => new BspVertex(v.Position, v.Normal, v.R, v.G, v.B, v.LightmapUv, v.TextureUv))
+            .ToArray();
+        var fine = BspPatch.Refine(quake, 3, 3, 1, out _, out _);
+        var coarse = BspPatch.Refine(quake, 3, 3, 0, out _, out _);
+        Assert.Equal(fine.Select(v => ToBolt(v.Position)), s.Vertices.Select(v => v.Position));
+        Assert.Equal(new Vector3(-1, 1.5f, 1), s.Vertices[12].Position); // the centre: Quake (1, 1, 1.5)
+        Assert.Equal(new Vector3(0, 1, 0), s.Vertices[0].Normal);
+        Assert.Equal(coarse.Select(v => ToBolt(v.Position)), data.CollisionVertices.Select(v => v.ToNumerics()));
+        var triangles = new List<int>();
+        BspPatch.AddTriangles(triangles, 0, 5, 5);
+        Assert.Equal(triangles, s.Triangles);
+        triangles.Clear();
+        BspPatch.AddTriangles(triangles, 0, 3, 3);
+        Assert.Equal(triangles, data.CollisionTriangles);
+        Assert.Equal(-2, data.DrawBox.A.X);
+        Assert.Equal(1.5f, data.DrawBox.B.Y);
+    }
+
+    [Theory]
+    [InlineData(2, 3, 0)]
+    [InlineData(4, 3, 0)]
+    [InlineData(3, 2, 0)]
+    [InlineData(3, 3, 1)]
+    public void Patch_with_bad_size_is_malformed(int width, int height, int missing)
+    {
+        var w = TwoTextures();
+        var f0 = Quad(w, 0);
+        var control = new BspWriter.Vertex[width * height];
+        Array.Fill(control, new BspWriter.Vertex(Vector3.Zero, Vector2.Zero, Vector2.Zero, Vector3.UnitZ, 0, 0, 0, 0));
+        var f = w.AddPatch(1, 0, width, height, control);
+        w.Vertices.RemoveRange(w.Vertices.Count - missing, missing);
+        w.Leaves.Add((0, [f0, f]));
+
+        Assert.Null(BspFile.Parse(w.Build(), 0, out var problem));
+        Assert.Equal($"face {f} has a patch size that is not valid", problem);
+    }
+
+    [Fact]
+    public void Lightmaps_become_rgba()
+    {
+        var w = TwoTextures();
+        w.Lightmaps[0][0] = 1;
+        w.Lightmaps[0][1] = 2;
+        w.Lightmaps[0][2] = 3;
+        var second = new byte[BspWriter.LightmapBytes];
+        second[^1] = 200;
+        w.Lightmaps.Add(second);
+        w.Leaves.Add((0, [Quad(w, 0)]));
+
+        var data = Parse(w);
+
+        Assert.Equal(2, data.Lightmaps.Length);
+        Assert.All(data.Lightmaps, l => Assert.Equal(BspFile.LightmapSize * BspFile.LightmapSize * 4, l.Length));
+        Assert.Equal([1, 2, 3, 255], data.Lightmaps[0][..4]);
+        Assert.Equal([0, 0, 200, 255], data.Lightmaps[1][^4..]);
+
+        // a lump one byte short of two lightmaps holds one
+        var bytes = w.Build();
+        var at = 8 + BspWriter.LumpLightmaps * 8;
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(at + 4), 2 * BspWriter.LightmapBytes - 1);
+        var cut = BspFile.Parse(bytes, 0, out var problem);
+        Assert.Null(problem);
+        Assert.Single(cut!.Lightmaps);
+    }
+
+    [Fact]
+    public void Lightmaps_take_the_gamma_table()
+    {
+        var w = TwoTextures();
+        w.Lightmaps[0][0] = 64;
+        w.Leaves.Add((0, [Quad(w, 0)]));
+
+        var data = BspFile.Parse(w.Build(), 0.5f, out _)!;
+
+        Assert.Equal([127, 0, 0, 255], data.Lightmaps[0][..4]);
+    }
+
+    [Fact]
+    public void Gamma_table()
+    {
+        var identity = BspFile.GammaTable(0);
+        Assert.Equal(256, identity.Length);
+        for (var k = 0; k < 256; k++)
+            Assert.Equal(k, identity[k]);
+
+        Assert.All(BspFile.GammaTable(1), v => Assert.Equal(255, v));
+
+        var half = BspFile.GammaTable(0.5f);
+        Assert.Equal(127, half[64]);
+        Assert.Equal(0, half[0]);
+        Assert.Equal(255, half[255]);
+
+        var two = BspFile.GammaTable(2);
+        Assert.Equal(255, two[0]); // 0 to the power -1 is infinity, clamped
+        Assert.Equal(255, two[255]);
+
+        Assert.Equal(256, BspFile.GammaTable(float.NaN).Length); // bytes, so every entry is within 0..255
+    }
+
     [Fact]
     public void Load_reads_a_file()
     {

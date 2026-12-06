@@ -23,12 +23,18 @@ namespace Bolt.Scene.Loading;
 /// <para><b>Collisions.</b> The triangles of every kept face, added once in the order faces are first met (Blitz3D
 /// adds those of an undrawn solid face again at each later mention; nothing can tell). Only the vertices they use are
 /// kept.</para>
+/// <para><b>Patches.</b> A patch face (type 2) is drawn as its control grid refined at level 1 and collides as the
+/// grid refined at level 0 (<see cref="BspPatch"/>, <c>patchFace</c>); refinement is done in Quake coordinates, then
+/// converted. Its drawn vertices join its face's surface; its collision vertices are its own, appended when the face
+/// is first met.</para>
+/// <para><b>Lightmaps.</b> Each 128x128 RGB lightmap of the lump (its length over 49152, rounded down) becomes RGBA
+/// with alpha 255, each colour byte through <see cref="GammaTable"/> (<c>createLightMaps</c>).</para>
 /// <para><b>Coordinates.</b> Quake (x, y, z) is Bolt (-y, z, x) for positions and normals (<c>tf</c>); no scaling;
 /// winding as in the file.</para>
 /// <para><b>Refused.</b> Where Blitz3D would read outside its buffers (a lump outside the file, an index out of range,
-/// a tree that reaches a node twice, no nodes at all) the result is null with a problem text; a file that is not a
-/// level (unreadable, short, wrong magic or version) is null with no problem, as Blitz3D returns 0 silently. Patch
-/// faces (type 2) are not read yet.</para>
+/// a patch whose size is not odd and at least 3 or whose control points run past the vertex lump, a tree that reaches
+/// a node twice, no nodes at all) the result is null with a problem text; a file that is not a level (unreadable,
+/// short, wrong magic or version) is null with no problem, as Blitz3D returns 0 silently.</para>
 /// </remarks>
 internal static class BspFile
 {
@@ -43,6 +49,12 @@ internal static class BspFile
     const int TextureSize = 72, TextureNameSize = 64, NodeSize = 36, LeafSize = 48, IndexSize = 4, VertexSize = 44,
         FaceSize = 104;
     const int LightmapBytes = LightmapSize * LightmapSize * 3;
+
+    /// <summary>The smallest patch side in control points; sides are odd (pairs of spans).</summary>
+    const int PatchSideMin = 3;
+
+    /// <summary>Patches are drawn refined once more than they collide (<c>patchFace(..., 1)</c>).</summary>
+    const int PatchDrawLevel = 1, PatchCollisionLevel = 0;
 
     /// <summary><c>q3_tex.contents</c>: the face is kept (and solid) only with this bit.</summary>
     const int ContentsSolid = 1;
@@ -101,8 +113,28 @@ internal static class BspFile
             }
             reader.Set(lump, data.Slice(offset, length));
         }
-        problem = reader.Read();
+        problem = reader.Read(gamma);
         return problem == null ? reader.Result : null;
+    }
+
+    /// <summary>Blitz3D's lightmap colour table for <c>LoadBSP</c>'s gamma: entry k is
+    /// <c>(k / 255) ^ (1 - gamma) * 255</c>, truncated, clamped to 0..255 (infinity is 255, NaN is 0); an exponent of
+    /// exactly 1 gives k itself, so float rounding cannot turn 200 into 199.</summary>
+    public static byte[] GammaTable(float gamma)
+    {
+        var table = new byte[256];
+        var exponent = 1 - gamma;
+        for (var k = 0; k < table.Length; k++)
+        {
+            if (exponent == 1)
+            {
+                table[k] = (byte)k;
+                continue;
+            }
+            var v = MathF.Pow(k / 255f, exponent) * 255f;
+            table[k] = float.IsNaN(v) ? (byte)0 : (byte)Math.Clamp(v, 0f, 255f);
+        }
+        return table;
     }
 
     static int Int(ReadOnlySpan<byte> data, int at) => BinaryPrimitives.ReadInt32LittleEndian(data[at..]);
@@ -111,6 +143,12 @@ internal static class BspFile
 
     /// <summary>Quake (x, y, z) to Bolt (-y, z, x): q3bsprep.cpp's <c>tf</c>.</summary>
     static Vector3 ToBolt(float x, float y, float z) => new(-y, z, x);
+
+    static Vector3 ToBolt(Vector3 quake) => ToBolt(quake.X, quake.Y, quake.Z);
+
+    /// <summary>A vertex's position and normal from Quake to Bolt coordinates.</summary>
+    static BspVertex ToBolt(in BspVertex quake) =>
+        quake with { Position = ToBolt(quake.Position), Normal = ToBolt(quake.Normal) };
 
     /// <summary>What is known of a face once a leaf has named it.</summary>
     [Flags]
@@ -125,8 +163,7 @@ internal static class BspFile
 
     ref struct Reader
     {
-        ReadOnlySpan<byte> textures, nodes, leaves, leafFaces, vertices, meshVertices, faces;
-        int lightmapCount;
+        ReadOnlySpan<byte> textures, nodes, leaves, leafFaces, vertices, meshVertices, faces, lightmaps;
         FaceState[] state;
         List<int> drawable;
         int[] collisionIndex; // per file vertex: its collision vertex + 1, 0 when not yet used
@@ -152,9 +189,11 @@ internal static class BspFile
                 case Lump.Vertices: vertices = bytes; break;
                 case Lump.MeshVertices: meshVertices = bytes; break;
                 case Lump.Faces: faces = bytes; break;
-                case Lump.Lightmaps: lightmapCount = bytes.Length / LightmapBytes; break;
+                case Lump.Lightmaps: lightmaps = bytes; break;
             }
         }
+
+        readonly int LightmapCount => lightmaps.Length / LightmapBytes;
 
         readonly int TextureCount => textures.Length / TextureSize;
         readonly int NodeCount => nodes.Length / NodeSize;
@@ -164,7 +203,7 @@ internal static class BspFile
         readonly int MeshVertexCount => meshVertices.Length / IndexSize;
         readonly int FaceCount => faces.Length / FaceSize;
 
-        public string? Read()
+        public string? Read(float gamma)
         {
             var names = new string[TextureCount];
             for (var k = 0; k < names.Length; k++)
@@ -180,7 +219,29 @@ internal static class BspFile
             if (Walk() is { } problem)
                 return problem;
             BuildSurfaces();
+            ReadLightmaps(gamma);
             return null;
+        }
+
+        /// <summary>Each lightmap's RGB texels to RGBA, alpha 255, through the gamma table.</summary>
+        readonly void ReadLightmaps(float gamma)
+        {
+            var table = GammaTable(gamma);
+            var result = new byte[LightmapCount][];
+            for (var k = 0; k < result.Length; k++)
+            {
+                var rgb = lightmaps.Slice(k * LightmapBytes, LightmapBytes);
+                var rgba = new byte[LightmapSize * LightmapSize * 4];
+                for (int from = 0, to = 0; from < rgb.Length; from += 3, to += 4)
+                {
+                    rgba[to] = table[rgb[from]];
+                    rgba[to + 1] = table[rgb[from + 1]];
+                    rgba[to + 2] = table[rgb[from + 2]];
+                    rgba[to + 3] = byte.MaxValue;
+                }
+                result[k] = rgba;
+            }
+            Result.Lightmaps = result;
         }
 
         /// <summary>Node 0 down, front child first, with an explicit stack; a child is a node index, or a leaf as
@@ -251,9 +312,9 @@ internal static class BspFile
                 if (meshCount == 0 || meshCount % 3 != 0)
                     return null;
             }
-            else
+            else if (type != FaceType.Patch)
             {
-                return null; // billboards and unknown types; patches are not read yet
+                return null; // billboards and unknown types
             }
 
             var draw = true;
@@ -269,7 +330,27 @@ internal static class BspFile
                     draw = false;
             }
 
-            int firstVertex = Int(record, 12), firstMesh = Int(record, 20);
+            if (type == FaceType.Patch)
+            {
+                if (PatchCollision(face, record) is { } problem)
+                    return problem;
+            }
+            else if (MeshCollision(face, record) is { } problem)
+            {
+                return problem;
+            }
+            if (draw)
+            {
+                state[face] |= FaceState.Drawable;
+                drawable.Add(face);
+            }
+            return null;
+        }
+
+        /// <summary>Checks a polygon or mesh face's indices and adds its triangles to the collisions.</summary>
+        string? MeshCollision(int face, ReadOnlySpan<byte> record)
+        {
+            int firstVertex = Int(record, 12), firstMesh = Int(record, 20), meshCount = Int(record, 24);
             if (firstMesh < 0 || meshCount < 0 || (long)firstMesh + meshCount > MeshVertexCount)
                 return $"face {face} uses mesh vertices outside the mesh vertex lump";
             for (var k = 0; k < meshCount; k++)
@@ -281,12 +362,41 @@ internal static class BspFile
 
             for (var k = 0; k < meshCount; k++)
                 Result.CollisionTriangles.Add(CollisionVertex(firstVertex + Int(meshVertices, (firstMesh + k) * IndexSize)));
-            if (draw)
-            {
-                state[face] |= FaceState.Drawable;
-                drawable.Add(face);
-            }
             return null;
+        }
+
+        /// <summary>Checks a patch face's size and control points and adds its grid refined at level 0 to the
+        /// collisions: its own vertices, after those already there.</summary>
+        string? PatchCollision(int face, ReadOnlySpan<byte> record)
+        {
+            if (PatchControl(record, out var width, out var height) is not { } control)
+                return $"face {face} has a patch size that is not valid";
+            var grid = BspPatch.Refine(control, width, height, PatchCollisionLevel, out width, out height);
+            var first = Result.CollisionVertices.Count;
+            foreach (var v in grid)
+            {
+                var p = BVector.FromNumerics(ToBolt(v.Position));
+                Result.CollisionVertices.Add(p);
+                Result.CollisionBox.Update(p);
+            }
+            BspPatch.AddTriangles(Result.CollisionTriangles, first, width, height);
+            return null;
+        }
+
+        /// <summary>A patch face's control points, still in Quake coordinates; null when its size is not odd and at
+        /// least <see cref="PatchSideMin"/> on both sides or its points run outside the vertex lump.</summary>
+        readonly BspVertex[]? PatchControl(ReadOnlySpan<byte> record, out int width, out int height)
+        {
+            int firstVertex = Int(record, 12);
+            width = Int(record, 96);
+            height = Int(record, 100);
+            if (width < PatchSideMin || height < PatchSideMin || width % 2 == 0 || height % 2 == 0 || firstVertex < 0
+                || firstVertex + (long)width * height > VertexCount)
+                return null;
+            var control = new BspVertex[width * height];
+            for (var k = 0; k < control.Length; k++)
+                control[k] = ReadQuakeVertex(firstVertex + k);
+            return control;
         }
 
         int CollisionVertex(int vertex)
@@ -314,13 +424,27 @@ internal static class BspFile
                 var record = faces.Slice(face * FaceSize, FaceSize);
                 var texture = Math.Max(Int(record, 0), -1);
                 var lightmap = Int(record, 28);
-                if (lightmap < 0 || lightmap >= lightmapCount)
+                if (lightmap < 0 || lightmap >= LightmapCount)
                     lightmap = -1;
                 if (!surfaces.TryGetValue((texture, lightmap), out var surface))
                 {
                     surface = new BspSurface { Texture = texture, Lightmap = lightmap };
                     surfaces.Add((texture, lightmap), surface);
                     Result.Surfaces.Add(surface);
+                }
+
+                if ((FaceType)Int(record, 8) == FaceType.Patch)
+                {
+                    var control = PatchControl(record, out var width, out var height)!; // checked when first met
+                    var first = surface.Vertices.Count;
+                    foreach (var v in BspPatch.Refine(control, width, height, PatchDrawLevel, out width, out height))
+                    {
+                        var vertex = ToBolt(v);
+                        surface.Vertices.Add(vertex);
+                        Result.DrawBox.Update(BVector.FromNumerics(vertex.Position));
+                    }
+                    BspPatch.AddTriangles(surface.Triangles, first, width, height);
+                    continue;
                 }
 
                 int firstVertex = Int(record, 12), firstMesh = Int(record, 20), meshCount = Int(record, 24);
@@ -341,13 +465,17 @@ internal static class BspFile
             }
         }
 
-        /// <summary>A <c>q3_vertex</c>: position, texture uv, lightmap uv, normal, colour bytes.</summary>
-        readonly BspVertex ReadVertex(int vertex)
+        /// <summary>A <c>q3_vertex</c> in Bolt coordinates.</summary>
+        readonly BspVertex ReadVertex(int vertex) => ToBolt(ReadQuakeVertex(vertex));
+
+        /// <summary>A <c>q3_vertex</c> as the file has it: position, texture uv, lightmap uv, normal, colour
+        /// bytes.</summary>
+        readonly BspVertex ReadQuakeVertex(int vertex)
         {
             var v = vertices.Slice(vertex * VertexSize, VertexSize);
             return new BspVertex(
-                ToBolt(Float(v, 0), Float(v, 4), Float(v, 8)),
-                ToBolt(Float(v, 28), Float(v, 32), Float(v, 36)),
+                new Vector3(Float(v, 0), Float(v, 4), Float(v, 8)),
+                new Vector3(Float(v, 28), Float(v, 32), Float(v, 36)),
                 v[40], v[41], v[42],
                 new Vector2(Float(v, 20), Float(v, 24)),
                 new Vector2(Float(v, 12), Float(v, 16)));

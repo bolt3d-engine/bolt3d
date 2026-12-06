@@ -102,6 +102,20 @@ public sealed class BspWriter
         return Faces.Count - 1;
     }
 
+    /// <summary>Adds a patch face (type 2) of <paramref name="width"/> x <paramref name="height"/> control points,
+    /// rows of <paramref name="width"/>, in Quake coordinates: the control points become consecutive vertices, no mesh
+    /// vertices. Sizes are written as given (even ones too), so a test can make a bad patch. Returns the face's
+    /// index.</summary>
+    public int AddPatch(int texture, int lightmap, int width, int height, Vertex[] control)
+    {
+        if (control.Length != width * height)
+            throw new ArgumentException($"a {width}x{height} patch has {width * height} control points", nameof(control));
+        var first = Vertices.Count;
+        Vertices.AddRange(control);
+        Faces.Add(new Face(texture, TypePatch, first, control.Length, 0, 0, lightmap, width, height));
+        return Faces.Count - 1;
+    }
+
     /// <summary>
     /// The standard test level: a closed box room 256 Quake units a side around the origin, seen from inside. Faces in
     /// order: the four walls (texture 0 <c>wall</c>), then the floor and the ceiling (texture 1 <c>floor</c>); both
