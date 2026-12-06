@@ -17,6 +17,9 @@ internal sealed class InstanceGroup
     /// <summary>The key of the <see cref="World.Warning"/> raised when an instance is asked of an MD2 model.</summary>
     public const string Md2Key = "InstanceOfMd2Model";
 
+    /// <summary>The key of the <see cref="World.Warning"/> raised when an instance is asked of a BSP level.</summary>
+    public const string BspKey = "InstanceOfBspModel";
+
     readonly World _world;
 
     /// <summary>A group of one: <paramref name="brush"/> is the first member's own entity brush, which the group
