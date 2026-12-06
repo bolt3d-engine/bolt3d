@@ -3,7 +3,7 @@
 Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`.
 
 - Commands in the runtime table: 536
-- Implemented: 489
+- Implemented: 495
 - Commands used by at least one bundled program: 347, of which implemented: 347
 
 Note (Milestone 5, 2026-12-04): this table counts Blitz3D's own commands only. Milestone 5 added no Blitz3D command,
@@ -11,7 +11,7 @@ so the numbers are those of Milestone 3 (the report was generated again and came
 of Bolt's own, which Blitz3D does not have and which are therefore not in this table; they are listed in
 [`../blitz-differences.md`](../blitz-differences.md#commands-blitz3d-does-not-have). Two Blitz3D commands take more
 than before: `MoveEntity` an optional origin, `TextureCoords` the values 2 and 3. This note is written by hand: the
-generator (`CommandCoverageReport.Write`) does not write it, so generating the report again removes it.
+generator (`CommandCoverageReport.Write`) does not write it, so generating the report again removes it. The six movie commands, added after Milestone 5, raise the implemented count from 489 to 495.
 
 ## By category
 
@@ -20,24 +20,18 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 
 | Category | Commands | Implemented | Missing |
 |---|---:|---:|---:|
-| Language runtime and 2D | 251 | 241 | 10 |
+| Language runtime and 2D | 251 | 247 | 4 |
 | 3D | 234 | 231 | 3 |
 | Audio | 17 | 17 | 0 |
 | Networking | 34 | 0 | 34 |
 
 ## Missing outside 3D, audio and networking
 
-10 commands:
+4 commands:
 
 - CallDLL (bbbank.cpp, used by 0 programs)
-- CloseMovie (bbgraphics.cpp, used by 0 programs)
 - DirectInputEnabled (bbinput.cpp, used by 0 programs)
-- DrawMovie (bbgraphics.cpp, used by 0 programs)
 - EnableDirectInput (bbinput.cpp, used by 0 programs)
-- MovieHeight (bbgraphics.cpp, used by 0 programs)
-- MoviePlaying (bbgraphics.cpp, used by 0 programs)
-- MovieWidth (bbgraphics.cpp, used by 0 programs)
-- OpenMovie (bbgraphics.cpp, used by 0 programs)
 - RuntimeStats (basic.cpp, used by 0 programs)
 
 ## Every command
@@ -409,7 +403,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | Ceil | bbmath.cpp | yes | 0 |
 | ChannelPan | bbaudio.cpp | yes | 0 |
 | ClearWorld | bbblitz3d.cpp | yes | 0 |
-| CloseMovie | bbgraphics.cpp | no | 0 |
+| CloseMovie | bbgraphics.cpp | yes | 0 |
 | CloseTCPServer | bbsockets.cpp | no | 0 |
 | CloseTCPStream | bbsockets.cpp | no | 0 |
 | CloseUDPStream | bbsockets.cpp | no | 0 |
@@ -441,7 +435,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | DirectInputEnabled | bbinput.cpp | no | 0 |
 | DottedIP | bbsockets.cpp | no | 0 |
 | DrawBlockRect | bbgraphics.cpp | yes | 0 |
-| DrawMovie | bbgraphics.cpp | no | 0 |
+| DrawMovie | bbgraphics.cpp | yes | 0 |
 | EnableDirectInput | bbinput.cpp | no | 0 |
 | EntityClass | bbblitz3d.cpp | yes | 0 |
 | EntityPick | bbblitz3d.cpp | yes | 0 |
@@ -499,9 +493,9 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | MeshCullBox | bbblitz3d.cpp | yes | 0 |
 | MouseZ | bbinput.cpp | yes | 0 |
 | MouseZSpeed | bbinput.cpp | yes | 0 |
-| MovieHeight | bbgraphics.cpp | no | 0 |
-| MoviePlaying | bbgraphics.cpp | no | 0 |
-| MovieWidth | bbgraphics.cpp | no | 0 |
+| MovieHeight | bbgraphics.cpp | yes | 0 |
+| MoviePlaying | bbgraphics.cpp | yes | 0 |
+| MovieWidth | bbgraphics.cpp | yes | 0 |
 | NetMsgData | multiplay.cpp | no | 0 |
 | NetMsgFrom | multiplay.cpp | no | 0 |
 | NetMsgTo | multiplay.cpp | no | 0 |
@@ -509,7 +503,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | NetPlayerLocal | multiplay.cpp | no | 0 |
 | NetPlayerName | multiplay.cpp | no | 0 |
 | OpenFile | bbfilesystem.cpp | yes | 0 |
-| OpenMovie | bbgraphics.cpp | no | 0 |
+| OpenMovie | bbgraphics.cpp | yes | 0 |
 | OpenTCPStream | bbsockets.cpp | no | 0 |
 | Origin | bbgraphics.cpp | yes | 0 |
 | PauseChannel | bbaudio.cpp | yes | 0 |

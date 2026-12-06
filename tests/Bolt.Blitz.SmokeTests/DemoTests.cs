@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Bolt.SmokeTests;
 using Xunit.Abstractions;
@@ -108,6 +109,57 @@ public sealed class DemoTests(ITestOutputHelper log)
         var (_, shot) = RunDemo(name + ".bb", key, testClock: true);
         Assert.Equal((800, 600), (shot.Width, shot.Height));
         PictureBaseline.Check(name, shot.Pixels, shot.Width, shot.Height,
+            BaselinesDir(), Path.Combine(AppContext.BaseDirectory, "BaselineFailures"),
+            Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null, PictureBaseline.PlatformVariant);
+    }
+
+    /// <summary>movie.bb: the clip's own clock is the host's MilliSecs, so here it is set to 16 ms for every frame presented
+    /// (as <see cref="TestClock"/> does for MilliSecs) and the run is the same every time. The clip is three seconds long, so
+    /// the program ends by itself after about 190 presents; Esc at present 400 only guards against a movie that never
+    /// ends. The picture at present 60 is compared with <c>DemoBaselines/movie.png</c>. The run is muted.</summary>
+    [Fact]
+    [Trait("Category", "Gpu")]
+    public void Movie_plays_to_its_end_by_itself_and_draws_the_clip_twice()
+    {
+        var path = Path.Combine(SamplesDir(), "movie.bb");
+        (int Width, int Height, Color[] Pixels)? shot = null;
+        var debugLog = new StringWriter { NewLine = "\n" };
+        var previous = Console.Error;
+        GraphicsRun.OnGpu(() => Console.SetError(debugLog));
+        WindowHost host;
+        string output;
+        try
+        {
+            (host, output) = GraphicsRun.RunWith(File.ReadAllText(path), o =>
+            {
+                o.WorkingDirectory = Path.GetDirectoryName(path)!;
+                o.Mute = true;
+            }, h =>
+            {
+                h.CountDrawCalls = true;
+                var field = typeof(WindowHost).GetField("runtime", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                h.Script
+                    .When(() => true, x => BlitzMovies.Of((BlitzRuntime)field.GetValue(x)!).Clock = () => x.Presents * 16)
+                    .When(() => h.Presents >= 60, x => shot = x.ReadDisplayForTests())
+                    .When(() => h.Presents >= 400, x => { x.InjectKey(Esc, true); x.InjectKey(Esc, false); });
+            });
+        }
+        finally
+        {
+            GraphicsRun.OnGpu(() => Console.SetError(previous));
+        }
+        log.WriteLine($"movie.bb: {host.Presents} presents");
+        Assert.Equal("", output);
+        Assert.Equal("", debugLog.ToString());
+        Assert.True(host.EndedByEnd);
+        Assert.Null(host.OpenWindowForTests);
+        Assert.InRange(host.Presents, 180, 200);   // 3 s at 16 ms: about 188
+        var picture = shot!.Value;
+        Assert.Equal((640, 480), (picture.Width, picture.Height));
+        Assert.True(Count(picture, 20, 20, 160, 120, p => p != new Color(0, 0, 0)) > 10_000, "no clip at its own size");
+        Assert.True(Count(picture, 200, 20, 320, 240, p => p != new Color(0, 0, 0)) > 40_000, "no stretched clip");
+        Assert.True(Ink(picture, 20, 300, 300, 40) > 100, "no text");
+        PictureBaseline.Check("movie", picture.Pixels, picture.Width, picture.Height,
             BaselinesDir(), Path.Combine(AppContext.BaseDirectory, "BaselineFailures"),
             Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null, PictureBaseline.PlatformVariant);
     }

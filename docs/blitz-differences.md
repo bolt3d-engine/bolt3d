@@ -877,11 +877,29 @@ A text marked "(Blitz3D's text)" is one Blitz3D uses elsewhere, applied here whe
 | `StopChannel`, `PauseChannel`, `ResumeChannel`, `ChannelPitch`, `ChannelVolume`, `ChannelPan`, `ChannelPlaying` with a number that never was a channel | `Channel does not exist` | crashes |
 | `EmitSound` with a bad sound handle | `Sound does not exist` (Blitz3D's text) | does not check; crashes |
 | `SetAnimTime` with a sequence number equal to the number of sequences; `ExtractAnimSeq` from a sequence that does not exist (on an entity that has an animation) | `Animation sequence does not exist` | reads outside its list of sequences |
+| `DrawMovie`, `MovieWidth`, `MovieHeight`, `MoviePlaying` with a number that is not an open movie | `Movie does not exist` | does not check; crashes |
+
+## Movies
+
+`OpenMovie`, `DrawMovie`, `MovieWidth`, `MovieHeight`, `MoviePlaying` and `CloseMovie` work, on every system.
+
+- **Format.** Bolt plays MPEG-1 `.mpg` files (MPEG-1 video, MP2 sound) with its own decoder. Blitz3D plays whatever the
+  machine's DirectShow decodes. Any other file gives 0 from `OpenMovie`. To convert one:
+  `ffmpeg -i in.avi -c:v mpeg1video -q:v 4 -c:a mp2 -f mpeg out.mpg`.
+- **Time stamps are ignored.** Frame `n` shows at `n / rate`, and the sound starts with the first frame. A file whose
+  sound is offset from its picture loses the offset.
+- **Picture and sound keep their own clocks** (the program's and the sound card's); nothing brings them back together.
+- **Pixel aspect ratio is ignored.** The program chooses the rectangle. Quantiser matrices that a repeated sequence
+  header sets in the middle of a stream are ignored (as in the decoder Bolt's is ported from).
+- **Limits.** A picture is 16 to 2048 pixels a side; 64 movies can be open at once (`OpenMovie` gives 0 beyond that).
+- **`Origin` and `Viewport` do not apply** to `DrawMovie`, as in Blitz3D's source; the picture is clipped to the buffer only.
+- `Graphics`, `Graphics3D` and `EndGraphics` close every open movie. A movie's sound plays to its own end after the last
+  frame unless `CloseMovie` is called.
 
 ## Not implemented
 
 Quake 3 BSP levels (`LoadBSP`, `BSPLighting`, `BSPAmbientLight`: no program bundled with Blitz3D ships a `.bsp` file),
-networking, movies (`OpenMovie` and the others), `CallDLL`, DirectInput switches and `RuntimeStats`. Programs that
+networking, `CallDLL`, DirectInput switches and `RuntimeStats`. Programs that
 use them still compile; they stop with `Command 'LoadBSP' is not implemented yet` (with the command's name) at the
 first such call. `bolt check program.bb` lists them in advance. The full list is in
 [`reports/command-coverage.md`](reports/command-coverage.md).
