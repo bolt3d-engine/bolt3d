@@ -28,6 +28,10 @@ internal static class GltfLimits
     /// <see cref="LoadedVertexBones.None"/> (255) no bone. A skin with more loads without bones.</summary>
     public const int MaxSkinJoints = LoadedVertexBones.None - 1;
 
+    /// <summary>Values the inverse bind matrices accessor of a skin may say it has (a skin reads one per joint, but
+    /// an accessor without bytes behind it is allocated from its count alone): one per node of the largest file.</summary>
+    public const int MaxInverseBindMatrices = MaxNodes;
+
     /// <summary>Elements of an accessor with no buffer view behind it (all zeros, which the library would allocate
     /// from the count alone).</summary>
     public const int MaxUnbackedAccessorElements = 1 << 24;

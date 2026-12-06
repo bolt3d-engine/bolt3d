@@ -368,14 +368,15 @@ internal sealed class GltfLoader : IModelFormat
             return (_materials.BrushFor(material, hasColours), _materials.VertexFactor(material));
         }
 
-        /// <summary>Called when a node's mesh has been built into <paramref name="model"/>:
+        /// <summary>Called when a node's mesh has been built into <paramref name="model"/>
+        /// (<paramref name="mirrored"/>: its triangles were stored the other way round for a mirroring node):
         /// <paramref name="placed"/> lists every vertex copied into a surface, in the order they were added, with the
         /// index it had in the builder (<see cref="MeshBuilder.End"/>), and <paramref name="vertices"/> says which
         /// primitive each builder vertex came from and its index there. Later nodes of the tree do not exist yet.
         /// The skins use it (<see cref="GltfSkins"/>).</summary>
-        internal void MeshNodeEnded(Model model, Gltf.Node node, List<(Surface Surface, int Source)> placed,
+        internal void MeshNodeEnded(Model model, Gltf.Node node, bool mirrored, List<(Surface Surface, int Source)> placed,
             List<VertexRange> vertices) =>
-            (_skins ??= new GltfSkins(this)).MeshNodeEnded(model, node, placed, vertices);
+            (_skins ??= new GltfSkins(this)).MeshNodeEnded(model, node, mirrored, placed, vertices);
 
         /// <summary>Called when the whole tree stands under <paramref name="root"/>, every node's entity in
         /// <see cref="EntityOfNode"/>: the skinned mesh nodes get their bones (<see cref="GltfSkins"/>; the
@@ -765,7 +766,7 @@ internal sealed class GltfLoader : IModelFormat
                     var stored = surface.Vertices;
                     for (var j = 0; j < stored.Length; j++) surface.SetRawNormal(j, -stored[j].Normal);
                 }
-            MeshNodeEnded(model, read.Node, placed, ranges);
+            MeshNodeEnded(model, read.Node, read.Mirrored, placed, ranges);
         }
 
         /// <summary>The accessor of <paramref name="attribute"/>, null when the primitive has none; refused when its

@@ -51,6 +51,21 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
         /// the mesh node's world transform first, as exporters that keep a mesh's own transform write it.</summary>
         public bool BindThroughMesh;
 
+        /// <summary>What every inverse bind matrix takes a vertex through first (a mesh transform kept in the
+        /// inverse binds, as real exports have it).</summary>
+        public Matrix4x4 Bind = Matrix4x4.Identity;
+
+        /// <summary>The same for one joint at a time: joints that differ make a rest pose that is not the bind
+        /// pose.</summary>
+        public Func<int, Matrix4x4>? BindOfJoint;
+
+        /// <summary>How far each joint of the chain is from the one before, in its parent's space.</summary>
+        public float JointStep = 1;
+
+        /// <summary>j0 at (1, 0, 0) and turned about Y, j1 and j2 offset in X and Z too, j1 turned about X: nothing
+        /// in the inverse bind matrices is then the same mirrored in X.</summary>
+        public bool Skewed;
+
         /// <summary>A second primitive in the mesh: a triangle without joints or weights (vertices 8 to 10).</summary>
         public bool Loose;
 
@@ -70,6 +85,9 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
         public ushort[] Joints = [];
         public float[] Weights = [];
         public Matrix4x4[] JointWorld = [];
+        public Vector3[] JointTranslation = [];
+        public Quaternion[] JointRotation = [];
+        public Matrix4x4 ArmatureWorld;
         public Matrix4x4[] InverseBind = [];
         public Matrix4x4 MeshWorld;
     }
@@ -93,25 +111,24 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
 
         var armature = o.ArmatureScale == 1 ? -1 : w.AddNode("armature", s: new Vector3(o.ArmatureScale));
         var joints = new int[o.JointCount];
-        s.JointWorld = new Matrix4x4[o.JointCount];
+        s.ArmatureWorld = Matrix4x4.CreateScale(o.ArmatureScale);
+        s.JointTranslation = new Vector3[o.JointCount];
+        s.JointRotation = new Quaternion[o.JointCount];
         for (var k = 0; k < o.JointCount; k++)
         {
-            if (k == 0)
-            {
-                joints[k] = w.AddNode("j0", armature);
-                s.JointWorld[k] = Matrix4x4.CreateScale(o.ArmatureScale);
-            }
-            else if (k < 3)
-            {
-                joints[k] = w.AddNode("j" + k, joints[k - 1], t: new Vector3(0, 1, 0));
-                s.JointWorld[k] = Matrix4x4.CreateTranslation(0, 1, 0) * s.JointWorld[k - 1];
-            }
-            else
-            {
-                joints[k] = w.AddNode("extra" + k);
-                s.JointWorld[k] = Matrix4x4.Identity;
-            }
+            Vector3? t = null;
+            Quaternion? r = null;
+            if (k == 0 && o.Skewed)
+                (t, r) = (new Vector3(1, 0, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.7f));
+            else if (k is 1 or 2)
+                t = o.Skewed ? new Vector3(0.3f, o.JointStep, 0.2f) : new Vector3(0, o.JointStep, 0);
+            if (k == 1 && o.Skewed)
+                r = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -0.4f);
+            joints[k] = w.AddNode(k < 3 ? "j" + k : "extra" + k, k == 0 ? armature : k < 3 ? joints[k - 1] : -1, t: t, r: r);
+            s.JointTranslation[k] = t ?? Vector3.Zero;
+            s.JointRotation[k] = r ?? Quaternion.Identity;
         }
+        s.JointWorld = JointWorlds(s);
 
         s.Positions = new Vector3[8];
         s.Joints = new ushort[32];
@@ -136,7 +153,7 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
         for (var k = 0; k < o.JointCount; k++)
         {
             Assert.True(Matrix4x4.Invert(s.JointWorld[k], out var inverse));
-            s.InverseBind[k] = o.BindThroughMesh ? s.MeshWorld * inverse : inverse;
+            s.InverseBind[k] = (o.BindOfJoint?.Invoke(k) ?? (o.BindThroughMesh ? s.MeshWorld : o.Bind)) * inverse;
         }
 
         Dictionary<string, int> Attributes(Vector3[] positions, int firstNumber)
@@ -169,6 +186,21 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
         var skin = w.AddSkin(joints, o.InverseBindWritten ? s.InverseBind : null);
         w.SetMesh(meshNode, w.AddMesh([.. primitives]), skin);
         return s;
+    }
+
+    /// <summary>The world matrix of every joint of the strip, in glTF's space, from what was written for the nodes:
+    /// at rest, or <paramref name="bent"/>: j1's rotation replaced by a quarter turn about Z, clockwise seen from +Z
+    /// (what <see cref="TurnQuarterAboutZ"/> does to its entity, seen in glTF's space).</summary>
+    static Matrix4x4[] JointWorlds(Strip s, bool bent = false)
+    {
+        var world = new Matrix4x4[s.JointTranslation.Length];
+        for (var k = 0; k < world.Length; k++)
+        {
+            var rotation = bent && k == 1 ? Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2) : s.JointRotation[k];
+            var local = Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(s.JointTranslation[k]);
+            world[k] = k == 0 ? local * s.ArmatureWorld : k < 3 ? local * world[k - 1] : local;
+        }
+        return world;
     }
 
     /// <summary>glTF's formula for vertex <paramref name="i"/> of the strip with its joints at
@@ -278,11 +310,11 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
 
     /// <summary>Every vertex of the strip is shown where glTF's formula puts it with the joints at
     /// <paramref name="jointWorld"/> (mirrored), each exactly once.</summary>
-    static void AssertStripAt(Strip s, Matrix4x4[] jointWorld, List<Shown> shown)
+    static void AssertStripAt(Strip s, Matrix4x4[] jointWorld, List<Shown> shown, float tolerance = 1e-4f)
     {
         Assert.Equal(Enumerable.Range(0, 8), shown.Select(v => v.Number).Where(n => n < 8).Order());
         foreach (var v in shown.Where(v => v.Number < 8))
-            AssertNear(Mirror(GltfPosition(s, v.Number, jointWorld)), v.Position);
+            AssertNear(Mirror(GltfPosition(s, v.Number, jointWorld)), v.Position, tolerance);
     }
 
     /// <summary>Every face and every normal shown faces +Z: the side the file's strip faces, which the mirror in X
@@ -301,12 +333,13 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
         return bones;
     }
 
-    /// <summary>Turns <paramref name="joint"/> a quarter about Z so that its X axis points along +Y in the engine's
-    /// space (asserted): mirrored in X, that is the quarter turn the other way in glTF's space.</summary>
+    /// <summary>Gives <paramref name="joint"/> the rotation of a quarter turn about Z that takes its parent's X axis
+    /// to its +Y, in the engine's space (asserted): mirrored in X, that is the quarter turn the other way in glTF's
+    /// space.</summary>
     static void TurnQuarterAboutZ(Entity joint)
     {
         joint.SetLocalRotation(BQuat.FromNumerics(Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2)));
-        AssertNear(Vector3.UnitY, Vector3.Normalize((joint.WorldTform.M * new BVector(1, 0, 0)).ToNumerics()));
+        AssertNear(Vector3.UnitY, (joint.LocalTform.M * new BVector(1, 0, 0)).ToNumerics());
     }
 
     // ---------------------------------------------------------------- the skin as loaded
@@ -392,9 +425,7 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
         TurnQuarterAboutZ(root.FindByName("j1")!);
 
         // the same in glTF's space: j1 turned a quarter the other way about Z, in place; j2 follows it
-        var jointWorld = (Matrix4x4[])s.JointWorld.Clone();
-        jointWorld[1] = Matrix4x4.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2) * Matrix4x4.CreateTranslation(0, 1, 0) * jointWorld[0];
-        jointWorld[2] = Matrix4x4.CreateTranslation(0, 1, 0) * jointWorld[1];
+        var jointWorld = JointWorlds(s, bent: true);
 
         var shown = DrawnSkinned(Skinned(root));
         AssertStripAt(s, jointWorld, shown);
@@ -432,9 +463,7 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
 
         // bent, it still follows glTF's formula
         TurnQuarterAboutZ(root.FindByName("j1")!);
-        var jointWorld = (Matrix4x4[])s.JointWorld.Clone();
-        jointWorld[1] = Matrix4x4.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2) * Matrix4x4.CreateTranslation(0, 1, 0) * jointWorld[0];
-        jointWorld[2] = Matrix4x4.CreateTranslation(0, 1, 0) * jointWorld[1];
+        var jointWorld = JointWorlds(s, bent: true);
         AssertStripAt(s, jointWorld, DrawnSkinned(model));
     }
 
@@ -664,14 +693,136 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
     {
         using var failures = new LoaderFailures();
         var s = Make(new StripOptions { MeshScale = new Vector3(-1, 1, 1), BindThroughMesh = true, Normals = normals });
-        var model = Skinned(Load(s));
-        failures.AssertNone();
+        var path = s.W.WriteGltf(_temp, "strip");
+        var model = Skinned(ModelLoader.LoadAnimated(_world, path)!);
 
         var shown = DrawnSkinned(model);
         AssertStripAt(s, s.JointWorld, shown);
         foreach (var v in shown)   // mirrored by the bind, mirrored again into the engine's space
             AssertNear(s.Positions[v.Number], v.Position);
         AssertFacesFront(model, shown);
+
+        // the stored mesh is that rest shape too, and so is LoadMesh's
+        var stored = DrawnUnskinned(model);
+        AssertStripAt(s, s.JointWorld, stored);
+        AssertFacesFront(model, stored);
+        var collapsed = ModelLoader.Load(_world, path)!;
+        var flat = DrawnUnskinned(collapsed);
+        AssertStripAt(s, s.JointWorld, flat);
+        AssertFacesFront(collapsed, flat);
+        failures.AssertNone();
+    }
+
+    // ---------------------------------------------------------------- the conversion of the inverse binds
+
+    /// <summary>Joints offset in X and turned about Y and X: their inverse bind matrices are not the same mirrored
+    /// in X, so this tells S M S from no conversion, at rest and bent.</summary>
+    [Fact]
+    public void Skin_JointsOffsetAndTurned_MatchTheGltfFormula()
+    {
+        using var failures = new LoaderFailures();
+        using var problems = new LoaderProblems();
+        var s = Make(new StripOptions { Skewed = true });
+        var root = Load(s);
+        failures.AssertNone();
+        Assert.Empty(problems.Seen);
+        var model = Skinned(root);
+        AssertNear(new Vector3(-1, 0, 0), root.FindByName("j0")!.WorldTform.V.ToNumerics());
+
+        var shown = DrawnSkinned(model);
+        AssertStripAt(s, s.JointWorld, shown);
+        foreach (var v in shown)
+            AssertNear(Mirror(s.Positions[v.Number]), v.Position);
+        AssertFacesFront(model, shown);
+
+        TurnQuarterAboutZ(root.FindByName("j1")!);
+        var bent = DrawnSkinned(model);
+        AssertStripAt(s, JointWorlds(s, bent: true), bent);
+        Assert.True(Vector3.Distance(shown.Single(v => v.Number == 7).Position, bent.Single(v => v.Number == 7).Position) > 1);
+    }
+
+    // ---------------------------------------------------------------- the stored mesh is the rest shape
+
+    /// <summary>The usual export: an armature scaled 0.01 with its joints 100 apart, and inverse bind matrices that
+    /// keep a mesh transform (scale 100 and a translation); the mesh node somewhere else. The rest shape is the
+    /// file's vertices through that mesh transform: drawn so with bones, stored so (the box, picks), and so after
+    /// <c>LoadMesh</c>.</summary>
+    [Fact]
+    public void Skin_MeshTransformInTheInverseBinds_StoredMeshIsTheRestShape()
+    {
+        using var failures = new LoaderFailures();
+        using var problems = new LoaderProblems();
+        const float tolerance = 2e-3f;   // of positions up to 300 from the origin
+        var s = Make(new StripOptions
+        {
+            Held = true, ArmatureScale = 0.01f, JointStep = 100,
+            Bind = Matrix4x4.CreateScale(100) * Matrix4x4.CreateTranslation(30, -20, 10),
+        });
+        Assert.Equal(new Vector3(55, 280, 10), GltfPosition(s, 7, s.JointWorld));   // (0.25, 3, 0) x 100 + (30, -20, 10)
+        var path = s.W.WriteGltf(_temp, "export");
+        var root = ModelLoader.LoadAnimated(_world, path)!;
+        var model = Skinned(root);
+
+        var shown = DrawnSkinned(model);
+        AssertStripAt(s, s.JointWorld, shown, tolerance);
+        AssertFacesFront(model, shown);
+        var stored = DrawnUnskinned(model);
+        AssertStripAt(s, s.JointWorld, stored, tolerance);
+        AssertFacesFront(model, stored);
+
+        TurnQuarterAboutZ(root.FindByName("j1")!);
+        AssertStripAt(s, JointWorlds(s, bent: true), DrawnSkinned(model), tolerance);
+
+        var collapsed = ModelLoader.Load(_world, path)!;
+        var flat = DrawnUnskinned(collapsed);
+        Assert.Equal(8, flat.Count);
+        AssertStripAt(s, s.JointWorld, flat, tolerance);
+        AssertFacesFront(collapsed, flat);
+        failures.AssertNone();
+        Assert.Empty(problems.Seen);
+    }
+
+    /// <summary>The joints' bind matrices differ (j1's inverse bind shifts its vertices), so the rest pose is not
+    /// the bind pose: <c>LoadMesh</c> is still exactly the rest shape; <c>LoadAnimMesh</c> draws it right with its
+    /// bones, keeps the file's vertices as the stored mesh and says so.</summary>
+    [Fact]
+    public void Skin_RestPoseNotTheBindPose_LoadMeshIsExact_LoadAnimMeshSaysSo()
+    {
+        using var failures = new LoaderFailures();
+        var s = Make(new StripOptions
+        {
+            Held = true,
+            BindOfJoint = k => k == 1 ? Matrix4x4.CreateTranslation(0.5f, 0, 0.25f) : Matrix4x4.Identity,
+        });
+        // rows 1 and 2 are half on j1: shifted by half of that; row 3 not at all
+        Assert.Equal(new Vector3(0, 1, 0.125f), GltfPosition(s, 2, s.JointWorld));
+        Assert.Equal(s.Positions[7], GltfPosition(s, 7, s.JointWorld));
+        var path = s.W.WriteGltf(_temp, "shifted");
+
+        using (var problems = new LoaderProblems())
+        {
+            var collapsed = ModelLoader.Load(_world, path)!;
+            Assert.Empty(problems.Seen);
+            var flat = DrawnUnskinned(collapsed);
+            AssertStripAt(s, s.JointWorld, flat);
+            Assert.All(Fronts(collapsed, flat), front => Assert.True(front.Z > 0.9f));
+            Assert.All(flat, v => Assert.True(v.Normal.Z > 0.9f));
+        }
+
+        using (var problems = new LoaderProblems())
+        {
+            var root = ModelLoader.LoadAnimated(_world, path)!;
+            var sentence = Assert.Single(problems.Seen);
+            output.WriteLine(sentence);
+            Assert.Contains("rest pose", sentence);
+            var model = Skinned(root);
+            AssertStripAt(s, s.JointWorld, DrawnSkinned(model));
+            foreach (var v in DrawnUnskinned(model))   // stored: the file's vertices as they are
+                AssertNear(Mirror(s.Positions[v.Number]), v.Position);
+            TurnQuarterAboutZ(root.FindByName("j1")!);
+            AssertStripAt(s, JointWorlds(s, bent: true), DrawnSkinned(model));
+        }
+        failures.AssertNone();
     }
 
     /// <summary>The mesh node is scaled unevenly and the file's normals lean: the stored normals are turned so that
@@ -757,6 +908,27 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
         ((System.Text.Json.Nodes.JsonObject)s.W.Json["skins"]![0]!)["inverseBindMatrices"] =
             s.W.AddAccessor<Matrix4x4>(broken, "MAT4", GltfWriter.Float);
         Assert.Contains("inverse bind", Refused(s, "nan"));
+    }
+
+    /// <summary>An inverse bind accessor without bytes behind it and a huge count (which the library would allocate
+    /// from the count alone, a gigabyte here) is refused from its count.</summary>
+    [Fact]
+    public void Skin_InverseBindMatricesWithoutBytes_AreRefusedFromTheCount()
+    {
+        var s = Make();
+        var accessors = s.W.Json["accessors"]!.AsArray();
+        accessors.Add(new System.Text.Json.Nodes.JsonObject
+        {
+            ["componentType"] = GltfWriter.Float, ["count"] = GltfLimits.MaxUnbackedAccessorElements, ["type"] = "MAT4",
+        });
+        ((System.Text.Json.Nodes.JsonObject)s.W.Json["skins"]![0]!)["inverseBindMatrices"] = accessors.Count - 1;
+
+        var before = GC.GetTotalAllocatedBytes(precise: true);
+        var sentence = Refused(s, "unbacked");
+        var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+        output.WriteLine($"{allocated} bytes allocated");
+        Assert.True(allocated < 64L << 20, $"{allocated} bytes allocated");
+        Assert.Contains("inverse bind", sentence);
     }
 
     /// <summary>A joint that is no node of the scene has no entity: the mesh loads without bones, with a

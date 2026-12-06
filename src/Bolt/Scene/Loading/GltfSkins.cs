@@ -25,73 +25,92 @@ namespace Bolt.Scene.Loading;
 /// either attribute, has no bone (<see cref="LoadedVertexBones.Empty"/>) and follows the model. Further sets
 /// (<c>JOINTS_1</c>) are not read.</para>
 /// <para><b>Where the vertices are stored.</b> glTF places a skinned mesh by its joints alone and ignores the mesh
-/// node's own transform; the engine's box, picks and <c>LoadMesh</c> use the stored vertices placed by the model.
-/// So with M the model's world transform in the rest pose (from the entities, when the tree stands), every stored
-/// vertex v becomes M^-1 v and every inverse bind matrix B becomes B M: bone x inverse bind x vertex is unchanged,
-/// and the model's own transform puts the stored mesh where the file's vertices are, which is the bind pose for a
-/// file whose inverse bind matrices are the inverses of its joints' rest transforms. A normal n becomes M^T n (the
-/// inverse transpose of M^-1), made of length one again: M applied back gives n, by the renderer's inverse
-/// transpose as it is and by the cofactor matrix of <c>LoadMesh</c> (<see cref="MeshCollapse"/>) with the sign the
-/// loader has already given the normals of a mirrored node for that read. Bone 0's inverse bind is the identity. A
-/// transform that cannot be inverted (a scale of 0) leaves vertices, normals, winding and inverse binds as read.
-/// A skin without inverse bind matrices has the identity for each joint.</para>
+/// node's own transform; the engine's box, culling, picks and <c>LoadMesh</c> use the stored vertices placed by the
+/// model. So the stored mesh is made the file's rest shape, seen from the model. With M the model's world transform
+/// in the rest pose and G_k = joint k's rest world transform x its inverse bind matrix (both from the entities, when
+/// the tree stands; G of bone 0, the model, is the identity), a vertex v of the file is drawn at the weighted sum of
+/// G_k v. Real exports often keep a mesh transform in the inverse bind matrices (an armature scaled 0.01 with a mesh
+/// scaled 100), so G is not the identity.
+/// <list type="bullet">
+/// <item><c>LoadMesh</c> (<see cref="LoadHints.Collapse"/>): exact. Every stored vertex is M^-1 x (the sum of
+/// w_k G_k) v, which <see cref="MeshCollapse"/> puts back with M: the rest shape of any file.</item>
+/// <item><c>LoadAnimMesh</c>, the G_k of every joint the mesh's vertices use equal (within
+/// <see cref="SameBindTolerance"/> of the matrix's largest number) and that common matrix C invertible: every stored
+/// vertex with a bone is M^-1 C v, and inverse bind k becomes B_k C^-1 M, so bone x inverse bind x vertex is what
+/// the file says and the model's own transform puts the stored mesh in the rest shape.</item>
+/// <item><c>LoadAnimMesh</c> otherwise (the file's rest pose is not its bind pose): every stored vertex is M^-1 v
+/// and inverse bind k is B_k M. It is drawn as the file says; the stored mesh is the file's vertices as they are,
+/// so its box is only near what is drawn, and one sentence says so.</item>
+/// </list>
+/// A vertex without a bone is M^-1 v in each case (the model places it where the file has it), and so is every
+/// vertex of a mesh whose skin is not loaded (see "Limits"). Bone 0's inverse bind is the identity. A normal is
+/// turned by the inverse transpose of what its vertex was moved by and made of length one again, so that M applied
+/// back gives the normal of the rest shape: by the renderer's inverse transpose as it is, and by the cofactor matrix
+/// of <c>LoadMesh</c> with the sign the loader has already given the normals of a mirrored node for that read. A
+/// model transform that cannot be inverted (a scale of 0) leaves vertices, normals, winding and inverse binds as
+/// read. A skin without inverse bind matrices has the identity for each joint.</para>
 /// <para><b>Which side the faces show.</b> The loader winds an unskinned mesh for its node: once more round under a
-/// node whose world transform mirrors, because that transform places the vertices. The vertices of a skinned mesh
-/// are placed by its joints, so it is the bind matrices that decide (joint rest world x inverse bind, the same in
-/// every joint of an ordinary skin): a surface is wound once more round when more of its vertices' weight is on
-/// bones whose bind matrix mirrors than on those whose does not, so that its faces show the side the file means in
-/// the rest pose; the mesh node's own mirror counts for nothing. Decided once, at load: a joint mirrored later by
-/// an animation turns its faces inside out, as in the other formats. A surface that is never drawn with its bones
-/// (it names a bone past <see cref="Mesh.MaxBones"/>), a mesh loaded without its skin and <c>LoadMesh</c> show the
-/// stored vertices placed by the model, which are the file's own vertices: never wound for a mirror. A file whose
-/// bind matrices mirror therefore cannot have such a surface the right way round both ways; drawn without bones it
-/// is not in its bind pose either. Nor can a device with fewer bone matrices than a surface needs be known here
-/// (<see cref="Mesh.MaxBonesOnThisDevice"/>).</para>
+/// node whose world transform mirrors, because that transform places the vertices. A skinned mesh is placed by its
+/// joints, so the mesh node's own mirror counts for nothing: a surface is wound once more round when what its
+/// vertices were stored through (the blended G_k, or C; nothing for a vertex without a bone) mirrors for more of
+/// them than not. The stored mesh placed by the model then shows the side the file means, and so does the mesh
+/// drawn with its bones at rest, which is the same shape. Where the rest pose is not the bind pose and the stored
+/// vertices are the file's own, a surface is wound for how it is drawn with its bones (more of its vertices' weight
+/// on bones whose G mirrors than not), unless it is never drawn so (it names a bone past
+/// <see cref="Mesh.MaxBones"/>): then for the file's vertices as they are. Decided once, at load: a joint mirrored
+/// later by an animation turns its faces inside out, as in the other formats.</para>
 /// <para><b>Limits.</b> A vertex names a bone in a byte, 255 meaning none, so a skin of more than
-/// <see cref="GltfLimits.MaxSkinJoints"/> joints is not loaded: the mesh loads without bones, where its bind pose
-/// is, with one sentence (<see cref="GltfLoader.Reading.Report"/>). So does a mesh whose skin names a joint that is
+/// <see cref="GltfLimits.MaxSkinJoints"/> joints is not loaded: the mesh loads without bones, its vertices where
+/// the file has them, with one sentence (<see cref="GltfLoader.Reading.Report"/>). So does a mesh whose skin names a joint that is
 /// no node of the scene (it has no entity). A skin of more joints than the <see cref="Mesh.MaxBones"/> - 1 a draw
 /// passes is loaded, with one sentence: its surfaces that use a later joint are drawn without bones, as an
 /// oversized <c>.b3d</c> is.</para>
 /// <para><b>Refused</b> (the file gives null): a weight that is negative or not a finite number, or weights whose
 /// sum is not; a joint number with a weight that is not one of the skin's joints; <c>JOINTS_0</c> or
 /// <c>WEIGHTS_0</c> of another type than <c>VEC4</c> or with another count than the primitive's vertices; inverse
-/// bind matrices that are not <c>MAT4</c>, are fewer than the joints or hold a number that is not finite; and what
+/// bind matrices that are not <c>MAT4</c>, are fewer than the joints, more than
+/// <see cref="GltfLimits.MaxInverseBindMatrices"/> (an accessor without bytes behind it is allocated from its count
+/// alone) or hold a number that is not finite; and what
 /// makes the library throw (a skin or joint that is no part of the file).</para>
 /// <para><b><c>LoadMesh</c></b> (<see cref="LoadHints.Collapse"/>) attaches no skin and no animator and says
-/// nothing of oversized skins; the vertices are checked and moved all the same, so the collapsed mesh is in the
-/// bind pose and both commands refuse the same files.</para>
+/// nothing of oversized skins; the vertices are checked all the same, so both commands refuse the same files.</para>
 /// </remarks>
 internal sealed class GltfSkins(GltfLoader.Reading reading)
 {
     /// <summary>No skin was found with this problem.</summary>
     const int None = -1;
 
+    /// <summary>How far two joints' bind matrices (joint rest world x inverse bind) may differ, as a part of the
+    /// largest number in them, and still count as one: well above what single precision loses down a chain of
+    /// joints. What is taken for one only decides where the stored mesh is, never how it is drawn.</summary>
+    const float SameBindTolerance = 1e-3f;
+
     /// <summary>A skin of the file, read once: its index, how many joints it has, their node numbers (null when
     /// there are more than <see cref="GltfLimits.MaxSkinJoints"/>: not loaded) and its inverse bind matrices as
     /// the file gives them, one per joint (null: none in the file, the identity for each).</summary>
     sealed record SkinRead(int Index, int JointCount, int[]? Joints, Matrix4x4[]? InverseBind);
 
-    /// <summary>A skinned mesh node waiting for the tree: its model, its skin, and the bones of every vertex of
-    /// every surface (null when the skin is not loaded).</summary>
-    readonly record struct Pending(Model Model, SkinRead Skin, LoadedVertexBones[][]? Surfaces);
+    /// <summary>A skinned mesh node waiting for the tree: its model, whether the loader wound its triangles for a
+    /// mirroring node, its skin, and the bones of every vertex of every surface (null when the skin is not
+    /// loaded).</summary>
+    readonly record struct Pending(Model Model, bool Mirrored, SkinRead Skin, LoadedVertexBones[][]? Surfaces);
 
     readonly bool _collapse = (reading.Context.Hints & LoadHints.Collapse) != 0;
     readonly Dictionary<int, SkinRead> _skins = [];
     readonly List<Pending> _pending = [];
     // the first skin with each problem that is said once for the file
-    int _tooManyToLoad = None, _tooManyToDraw = None, _jointOutsideScene = None;
+    int _tooManyToLoad = None, _tooManyToDraw = None, _jointOutsideScene = None, _restNotBind = None;
 
     /// <summary>A mesh node has been built into <paramref name="model"/> (see
     /// <see cref="GltfLoader.Reading.MeshNodeEnded"/> for the arguments). With a skin, the bones of its vertices are
     /// read and checked here and the node is kept for <see cref="TreeBuilt"/>.</summary>
-    public void MeshNodeEnded(Model model, Gltf.Node node, List<(Surface Surface, int Source)> placed,
+    public void MeshNodeEnded(Model model, Gltf.Node node, bool mirrored, List<(Surface Surface, int Source)> placed,
         List<GltfLoader.VertexRange> vertices)
     {
         if (GltfLoader.FromLibrary(() => node.Skin) is not { } skin)
             return;
         var read = SkinOf(skin);
-        _pending.Add(new Pending(model, read,
+        _pending.Add(new Pending(model, mirrored, read,
             read.Joints is null ? null : SurfaceBones(model, placed, BuilderBones(vertices, read.JointCount))));
     }
 
@@ -106,14 +125,18 @@ internal sealed class GltfSkins(GltfLoader.Reading reading)
             return;
         if (_tooManyToLoad != None)
             reading.Report($"skin {_tooManyToLoad} has {_skins[_tooManyToLoad].JointCount} joints, more than the "
-                + $"{GltfLimits.MaxSkinJoints} a model can have: its mesh is loaded without bones, in its bind pose");
+                + $"{GltfLimits.MaxSkinJoints} a model can have: its mesh is loaded without bones, its vertices as the file has them");
         if (_jointOutsideScene != None)
             reading.Report($"skin {_jointOutsideScene} names a joint that is no node of the scene: its mesh is loaded "
-                + "without bones, in its bind pose");
+                + "without bones, its vertices as the file has them");
+        if (_restNotBind != None)
+            reading.Report($"the rest pose of skin {_restNotBind} is not its bind pose (its joints' bind matrices differ, or "
+                + "cannot be inverted): its mesh is drawn as the file says, but its box, culling and picks use the file's "
+                + "vertices as they are, which is only near that shape");
         if (_tooManyToDraw != None)
             reading.Report($"skin {_tooManyToDraw} has {_skins[_tooManyToDraw].JointCount} joints, more than the "
                 + $"{Mesh.MaxBones - 1} a model is drawn with: a surface that uses a later joint is drawn without bones, "
-                + "in its bind pose");
+                + "in its rest shape");
     }
 
     // ---------------------------------------------------------------- the skin
@@ -155,6 +178,9 @@ internal sealed class GltfSkins(GltfLoader.Reading reading)
             throw new GltfLoader.Refused($"the inverse bind matrices of skin {index} are of type {type}, not matrices");
         if (stated < count)
             throw new GltfLoader.Refused($"skin {index} has {stated} inverse bind matrices for {count} joints");
+        if (stated > GltfLimits.MaxInverseBindMatrices)
+            throw new GltfLoader.Refused($"the inverse bind matrices accessor of skin {index} says {stated} values, more "
+                + $"than the {GltfLimits.MaxInverseBindMatrices} read");
         var (matrices, held) = GltfLoader.FromLibrary(() =>
         {
             var values = accessor.AsMatrix4x4Array();
@@ -281,41 +307,69 @@ internal sealed class GltfSkins(GltfLoader.Reading reading)
         var bones = BonesOf(model, skin);
         var attach = bones is not null && !_collapse;
 
-        var world = model.WorldTform;
-        var toModel = world.Inverse();
-        var determinant = world.M.Determinant();
-        var movable = determinant != 0 && float.IsFinite(determinant) && IsFinite(world) && IsFinite(toModel);
-
-        List<BTransform>? inverseBind = null;
-        bool[]? mirrors = null;
+        // per bone: the inverse bind matrix in the engine's space, and G = rest world x inverse bind
+        BTransform[]? ofFile = null, bind = null;
         if (bones is not null)
         {
-            // bone 0, the model: stored vertices are in its space, and it mirrors nothing
-            inverseBind = new List<BTransform>(bones.Count) { BTransform.Identity };
-            mirrors = new bool[bones.Count];
+            ofFile = new BTransform[bones.Count];
+            bind = new BTransform[bones.Count];
+            ofFile[0] = bind[0] = BTransform.Identity;   // the model: stored vertices are in its space
             for (var k = 1; k < bones.Count; k++)
             {
-                var ofFile = skin.InverseBind is null ? BTransform.Identity : GltfSpace.Matrix(skin.InverseBind[k - 1]);
-                inverseBind.Add(movable ? ofFile * world : ofFile);
-                mirrors[k] = (bones[k].WorldTform * ofFile).M.Determinant() < 0;
+                ofFile[k] = skin.InverseBind is null ? BTransform.Identity : GltfSpace.Matrix(skin.InverseBind[k - 1]);
+                bind[k] = bones[k].WorldTform * ofFile[k];
             }
         }
 
-        if (movable)
+        var world = model.WorldTform;
+        var toModel = world.Inverse();
+        if (!Invertible(world, toModel))
         {
-            Move(model, toModel, world.M.Transposed());
-            // the loader wound the triangles for the node's own mirror (a negative determinant); what is wanted
-            // is the mirror of what places each surface's vertices
-            var surfaces = model.Surfaces;
-            for (var s = 0; s < surfaces.Count; s++)
-                if ((determinant < 0) != (attach && PlacedMirrored(pending.Surfaces![s], mirrors!)))
-                    TurnOver(surfaces[s]);
+            if (attach) Attach(model, skin, bones!, ofFile!, pending.Surfaces!);   // all as read
+            return;
         }
 
-        if (!attach)
-            return;
-        LoadedSkin.Attach(model, new LoadedSkin(bones!, inverseBind!, pending.Surfaces!));
-        model.Animator = new Animator(bones!, 0);
+        // what each vertex with a bone is stored through (null: nothing), and each bone's inverse bind
+        Func<LoadedVertexBones, BTransform>? shape = null;
+        var inverseBind = ofFile;
+        var restIsBind = true;
+        if (bones is not null && _collapse)
+        {
+            shape = vertex => Blend(vertex, bind!);
+        }
+        else if (bones is not null)
+        {
+            inverseBind = new BTransform[bones.Count];
+            inverseBind[0] = BTransform.Identity;
+            BTransform fromCommon = default;
+            restIsBind = CommonBind(pending.Surfaces!, bind!, out var common) && Invertible(common, fromCommon = common.Inverse());
+            if (restIsBind)
+                shape = _ => common;
+            else if (_restNotBind == None)
+                _restNotBind = skin.Index;
+            for (var k = 1; k < bones.Count; k++)
+                inverseBind[k] = restIsBind ? ofFile![k] * fromCommon * world : ofFile![k] * world;
+        }
+
+        var normals = world.M.Transposed();
+        var surfaces = model.Surfaces;
+        for (var s = 0; s < surfaces.Count; s++)
+        {
+            var mirrored = Place(surfaces[s], toModel, normals, shape is null ? null : pending.Surfaces![s], shape);
+            if (!restIsBind)
+                mirrored = DrawnMirrored(pending.Surfaces![s], bind!);
+            // the loader wound the triangles for the node's own mirror; what counts is the mirror of what places them
+            if (pending.Mirrored != mirrored)
+                TurnOver(surfaces[s]);
+        }
+        if (attach)
+            Attach(model, skin, bones!, inverseBind!, pending.Surfaces!);
+    }
+
+    void Attach(Model model, SkinRead skin, List<Entity> bones, BTransform[] inverseBind, LoadedVertexBones[][] surfaces)
+    {
+        LoadedSkin.Attach(model, new LoadedSkin(bones, inverseBind, surfaces));
+        model.Animator = new Animator(bones, 0);
         if (skin.JointCount > Mesh.MaxBones - 1 && _tooManyToDraw == None)
             _tooManyToDraw = skin.Index;
     }
@@ -344,28 +398,112 @@ internal sealed class GltfSkins(GltfLoader.Reading reading)
 
     static bool IsFinite(BTransform t) => GltfLoader.Reading.IsFinite(t.ToNumerics());
 
-    /// <summary>Every stored vertex of <paramref name="model"/> by <paramref name="toModel"/>, its normal by
-    /// <paramref name="normals"/> (the inverse transpose of <paramref name="toModel"/>'s matrix) and made of length
-    /// one again; a normal of length zero stays.</summary>
-    static void Move(Model model, BTransform toModel, BMatrix normals)
+    /// <summary>Whether <paramref name="inverse"/> is a usable inverse of <paramref name="t"/>.</summary>
+    static bool Invertible(BTransform t, BTransform inverse)
     {
-        foreach (var surface in model.Mesh.Surfaces)
-        {
-            var stored = surface.Vertices;
-            for (var j = 0; j < stored.Length; j++)
-            {
-                var normal = normals * stored[j].Normal;
-                var length = normal.Length();
-                surface.SetCoordsAndNormal(j, toModel * stored[j].Coords, length > 0 && float.IsFinite(length) ? normal / length : stored[j].Normal);
-            }
-        }
+        var determinant = t.M.Determinant();
+        return determinant != 0 && float.IsFinite(determinant) && IsFinite(t) && IsFinite(inverse);
     }
 
-    /// <summary>Whether what places a surface's vertices in the rest pose mirrors them, when it is drawn with its
-    /// bones: more of their weight is on bones whose bind matrix mirrors (<paramref name="mirrors"/>, by bone
-    /// number) than on the others. False for a surface that is never drawn with its bones because it names one past
-    /// <see cref="Mesh.MaxBones"/>: the model alone places it.</summary>
-    static bool PlacedMirrored(LoadedVertexBones[] vertices, bool[] mirrors)
+    /// <summary>The largest number in <paramref name="t"/>, sign aside (not a number when one of them is not).</summary>
+    static float Largest(BTransform t)
+    {
+        float largest = 0;
+        foreach (var v in (ReadOnlySpan<BVector>)[t.M.I, t.M.J, t.M.K, t.V])
+            largest = MathF.Max(largest, MathF.Max(MathF.Abs(v.X), MathF.Max(MathF.Abs(v.Y), MathF.Abs(v.Z))));
+        return largest;
+    }
+
+    /// <summary>Whether the bind matrices (<paramref name="bind"/>, by bone number) of all the joints the vertices
+    /// use with a weight are one matrix, within <see cref="SameBindTolerance"/>; <paramref name="common"/> is then
+    /// that matrix (the first such joint's; the identity when no vertex has a bone).</summary>
+    static bool CommonBind(LoadedVertexBones[][] surfaces, BTransform[] bind, out BTransform common)
+    {
+        var used = new bool[bind.Length];
+        foreach (var surface in surfaces)
+            foreach (var vertex in surface)
+            {
+                var w = Bones.WeightsOf(vertex);   // as it is drawn: a slot of weight 0 names bone 0
+                used[w.B0] = used[w.B1] = used[w.B2] = used[w.B3] = true;
+            }
+        common = BTransform.Identity;
+        var found = false;
+        for (var k = 1; k < bind.Length; k++)
+        {
+            if (!used[k])
+                continue;
+            if (!found)
+            {
+                (common, found) = (bind[k], true);
+                continue;
+            }
+            var difference = new BTransform(
+                new BMatrix(bind[k].M.I - common.M.I, bind[k].M.J - common.M.J, bind[k].M.K - common.M.K), bind[k].V - common.V);
+            if (!(Largest(difference) <= SameBindTolerance * Largest(common)))
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>What a vertex is drawn through in the rest pose: the sum of its bones' bind matrices
+    /// (<paramref name="bind"/>, by bone number) by their weights.</summary>
+    static BTransform Blend(LoadedVertexBones vertex, BTransform[] bind)
+    {
+        var w = Bones.WeightsOf(vertex);
+        if (w.W0 == 1)
+            return bind[w.B0];   // one bone: exactly its matrix
+        var sum = new BTransform(new BMatrix(default, default, default), default);
+        foreach (var (bone, weight) in (ReadOnlySpan<(byte, float)>)[(w.B0, w.W0), (w.B1, w.W1), (w.B2, w.W2), (w.B3, w.W3)])
+        {
+            if (weight == 0)
+                continue;
+            var b = bind[bone];
+            sum = new BTransform(new BMatrix(sum.M.I + b.M.I * weight, sum.M.J + b.M.J * weight, sum.M.K + b.M.K * weight),
+                sum.V + b.V * weight);
+        }
+        return sum;
+    }
+
+    /// <summary>Stores every vertex of <paramref name="surface"/> anew: a vertex with a bone first through
+    /// <paramref name="shape"/> of its bones (<paramref name="bones"/>, by vertex; both null: no vertex is), then
+    /// every vertex by <paramref name="toModel"/>; its normal by the inverse transpose of the same
+    /// (<paramref name="modelNormals"/> is that of <paramref name="toModel"/>'s matrix) and made of length one again,
+    /// a normal of length zero staying as it is. True when <paramref name="shape"/> mirrored more vertices than
+    /// not.</summary>
+    static bool Place(Surface surface, BTransform toModel, BMatrix modelNormals, LoadedVertexBones[]? bones,
+        Func<LoadedVertexBones, BTransform>? shape)
+    {
+        var stored = surface.Vertices;
+        var mirrored = 0;
+        for (var j = 0; j < stored.Length; j++)
+        {
+            var (coords, normal) = (stored[j].Coords, stored[j].Normal);
+            if (shape is not null && bones![j].B0 != LoadedVertexBones.None)
+            {
+                var through = shape(bones[j]);
+                coords = through * coords;
+                // the inverse transpose is the cofactor matrix over the determinant: only its sign matters here
+                var determinant = through.M.Determinant();
+                if (determinant != 0 && float.IsFinite(determinant))
+                    normal = through.M.Cofactor() * normal;
+                if (determinant < 0)
+                {
+                    normal = -normal;
+                    mirrored++;
+                }
+            }
+            normal = modelNormals * normal;
+            var length = normal.Length();
+            surface.SetCoordsAndNormal(j, toModel * coords, length > 0 && float.IsFinite(length) ? normal / length : stored[j].Normal);
+        }
+        return 2 * mirrored > stored.Length;
+    }
+
+    /// <summary>For a surface whose stored vertices are the file's own: whether its bones mirror it in the rest
+    /// pose when it is drawn with them, that is, more of its vertices' weight is on bones whose bind matrix
+    /// (<paramref name="bind"/>, by bone number) mirrors than on the others. False for a surface that is never drawn
+    /// with its bones because it names one past <see cref="Mesh.MaxBones"/>: the model alone places it.</summary>
+    static bool DrawnMirrored(LoadedVertexBones[] vertices, BTransform[] bind)
     {
         float mirrored = 0, plain = 0;
         foreach (var vertex in vertices)
@@ -377,7 +515,7 @@ internal sealed class GltfSkins(GltfLoader.Reading reading)
                     continue;
                 if (bone >= Mesh.MaxBones)
                     return false;
-                if (mirrors[bone]) mirrored += weight;
+                if (bind[bone].M.Determinant() < 0) mirrored += weight;
                 else plain += weight;
             }
         }
