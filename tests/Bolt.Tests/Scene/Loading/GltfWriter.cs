@@ -337,7 +337,11 @@ public sealed class GltfWriter
     void WriteImageFiles(string folder)
     {
         foreach (var (uri, png) in _imageFiles)
-            File.WriteAllBytes(Path.Combine(folder, uri), png);
+        {
+            var path = Path.Combine(folder, uri);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);   // a uri may name a subfolder
+            File.WriteAllBytes(path, png);
+        }
     }
 
     static string WriteText(string folder, string file, JsonObject json)
@@ -347,7 +351,7 @@ public sealed class GltfWriter
         return path;
     }
 
-    // ---------------------------------------------------------------- PNG: 8-bit RGBA, one IDAT chunk, no filtering
+    // ---------------------------------------------------------------- PNG: 8-bit RGBA or RGB, one IDAT chunk, no filtering
 
     static readonly uint[] CrcTable = MakeCrcTable();
 
@@ -363,10 +367,12 @@ public sealed class GltfWriter
         return table;
     }
 
-    /// <summary>A PNG image of <paramref name="pixel"/> (x, y; top row first), alpha kept.</summary>
-    public static byte[] Png(int width, int height, Func<int, int, Color> pixel)
+    /// <summary>A PNG image of <paramref name="pixel"/> (x, y; top row first), alpha kept; with
+    /// <paramref name="alpha"/> false an RGB image (no alpha channel, the pixels' alpha dropped).</summary>
+    public static byte[] Png(int width, int height, Func<int, int, Color> pixel, bool alpha = true)
     {
-        var raw = new byte[(width * 4 + 1) * height];
+        var channels = alpha ? 4 : 3;
+        var raw = new byte[(width * channels + 1) * height];
         var o = 0;
         for (var y = 0; y < height; y++)
         {
@@ -377,7 +383,7 @@ public sealed class GltfWriter
                 raw[o++] = p.R;
                 raw[o++] = p.G;
                 raw[o++] = p.B;
-                raw[o++] = p.A;
+                if (alpha) raw[o++] = p.A;
             }
         }
         using var compressed = new MemoryStream();
@@ -387,7 +393,7 @@ public sealed class GltfWriter
         BinaryPrimitives.WriteInt32BigEndian(header, width);
         BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
         header[8] = 8;   // bit depth
-        header[9] = 6;   // colour type: RGBA
+        header[9] = (byte)(alpha ? 6 : 2);   // colour type: RGBA or RGB
 
         using var file = new MemoryStream();
         file.Write([0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]);

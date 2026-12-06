@@ -59,8 +59,9 @@ namespace Bolt.Scene.Loading;
 /// <see cref="ModelReadContext.Report"/> for the whole file (not a refusal). A primitive without <c>POSITION</c> or
 /// with no triangle is skipped. A vertex: <c>POSITION</c> and <c>NORMAL</c> (both <c>VEC3</c>) mirrored,
 /// <c>TEXCOORD_0</c> and <c>TEXCOORD_1</c> (<c>VEC2</c>) as they are, <c>COLOR_0</c> (<c>VEC3</c> or
-/// <c>VEC4</c>) as the vertex colour (each channel clamped to 0..1 and rounded to the nearest of 256 steps; opaque
-/// when the file gives three channels; white without the attribute). Other attributes are not read here. Indexed
+/// <c>VEC4</c>) as the vertex colour (opaque when the file gives three channels; multiplied by the material's
+/// factor, <see cref="GltfMaterials"/>; each channel then clamped to 0..1 and rounded to the nearest of 256 steps;
+/// white without the attribute). Other attributes are not read here. Indexed
 /// or not, with any index width; the corners left over after the last whole triangle are dropped. A mesh in which
 /// any primitive built has no normals gets all its normals computed (<see cref="MeshOps.UpdateNormals"/>), as a
 /// <c>.b3d</c> mesh without normals does.</para>
@@ -323,7 +324,6 @@ internal sealed class GltfLoader : IModelFormat
         /// <summary>No node's matrix was found inexact (<see cref="_inexactMatrix"/>).</summary>
         const int None = -1;
 
-        readonly Brush _defaultBrush = new();
         readonly bool _animationOnly = (context.Hints & LoadHints.AnimationOnly) != 0;
         readonly bool _collapse = (context.Hints & LoadHints.Collapse) != 0;
         readonly string _folder = Path.GetDirectoryName(Path.GetFullPath(context.Path)) ?? "";
@@ -333,6 +333,7 @@ internal sealed class GltfLoader : IModelFormat
         readonly Dictionary<byte[], string> _noBytes = new(ReferenceEqualityComparer.Instance);
         readonly Dictionary<int, MeshPlan> _plans = [];
         bool _skippedModes;
+        GltfMaterials? _materials;   // made with the first brush
         int _inexactMatrix = None;   // the first node whose matrix was not exactly a translation, rotation and scale
 
         /// <summary>The file, the hints, entity and texture making.</summary>
@@ -353,9 +354,15 @@ internal sealed class GltfLoader : IModelFormat
 
         // ------------------------------------------------------------ where the materials, skins and animations come in
 
-        /// <summary>The brush <paramref name="primitive"/>'s triangles are added with; it must live until the read
-        /// ends. Here: a default white brush for every primitive (the materials replace this).</summary>
-        internal Brush BrushFor(Gltf.MeshPrimitive primitive) => _defaultBrush;
+        /// <summary>The brush <paramref name="primitive"/>'s triangles are added with, which lives until the read
+        /// ends, and what its vertex colours are multiplied by: from its material and whether it has
+        /// <c>COLOR_0</c> (<see cref="GltfMaterials"/>).</summary>
+        internal (Brush Brush, Vector4 ColourFactor) BrushFor(Gltf.MeshPrimitive primitive)
+        {
+            var (material, hasColours) = FromLibrary(() => (primitive.Material, primitive.GetVertexAccessor(GltfNames.Color0) is not null));
+            _materials ??= new GltfMaterials(this);
+            return (_materials.BrushFor(material, hasColours), _materials.VertexFactor(material));
+        }
 
         /// <summary>Called when a node's mesh has been built into <paramref name="model"/>:
         /// <paramref name="placed"/> lists every vertex copied into a surface, in the order they were added, with the
@@ -386,6 +393,7 @@ internal sealed class GltfLoader : IModelFormat
                 if (_inexactMatrix != None)
                     Context.Report($"node {_inexactMatrix} has a matrix that is not exactly a translation, a rotation and a scale "
                         + "(it is sheared or has a scale of 0): the nearest of those was taken");
+                _materials?.ReportProblems();
                 return root;
             }
             catch (Refused e)
@@ -395,7 +403,7 @@ internal sealed class GltfLoader : IModelFormat
             }
             finally
             {
-                _defaultBrush.Free();   // the surfaces hold copies
+                _materials?.Free();   // the surfaces hold copies
             }
         }
 
@@ -706,13 +714,13 @@ internal sealed class GltfLoader : IModelFormat
             var allHaveNormals = true;
             foreach (var p in plan.Primitives)
             {
-                var (vertices, hasNormals) = FromLibrary(() => ReadVertices(p));
+                var (brush, colourFactor) = BrushFor(p.Primitive);
+                var (vertices, hasNormals) = FromLibrary(() => ReadVertices(p, colourFactor));
                 var corners = FromLibrary(() => ReadCorners(p));
                 var first = builder.VertexCount;
                 foreach (ref readonly var vertex in vertices.AsSpan()) builder.AddVertex(vertex);
                 ranges.Add(new VertexRange(p.Primitive, first, vertices.Length));
                 allHaveNormals &= hasNormals;
-                var brush = BrushFor(p.Primitive);
                 for (var k = 0; k < corners.Length; k += 3)
                 {
                     // turned over for the engine's space, and once more under a mirrored node (class remarks)
@@ -762,8 +770,10 @@ internal sealed class GltfLoader : IModelFormat
             return values;
         }
 
-        /// <summary>The primitive's vertices in the engine's space, and whether the file gives them normals.</summary>
-        static (Surface.Vertex[] Vertices, bool HasNormals) ReadVertices(PrimitivePlan p)
+        /// <summary>The primitive's vertices in the engine's space, and whether the file gives them normals; the
+        /// vertex colours multiplied by <paramref name="colourFactor"/> (the material's, see
+        /// <see cref="BrushFor"/>).</summary>
+        static (Surface.Vertex[] Vertices, bool HasNormals) ReadVertices(PrimitivePlan p, Vector4 colourFactor)
         {
             var primitive = p.Primitive;
             var count = p.Vertices;
@@ -810,7 +820,7 @@ internal sealed class GltfLoader : IModelFormat
                 {
                     var colour = colours[i];
                     finite &= IsFinite(colour);
-                    vertex.Argb = Argb(colour);
+                    vertex.Argb = Argb(colour * colourFactor);
                 }
                 if (!finite)
                     throw new Refused($"vertex {i} of a primitive has a number that is not finite");

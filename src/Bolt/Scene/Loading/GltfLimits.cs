@@ -37,4 +37,8 @@ internal static class GltfLimits
 
     /// <summary>Keys over all sequences of the file.</summary>
     public const int MaxKeys = 1 << 24;
+
+    /// <summary>Pixels a side of an image the materials decode when there is no graphics device to ask (whose
+    /// <c>MaxTextureSize</c> is the limit otherwise): the engine's own figure for a texture file.</summary>
+    public const int MaxTextureSideWithoutDevice = 16384;
 }

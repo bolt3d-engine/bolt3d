@@ -3,7 +3,8 @@ namespace Bolt.Scene.Loading;
 /// <summary>
 /// The glTF 2.0 names and numbers the loader compares a file against (the glTF 2.0 specification): the GLB
 /// container's header and chunk types, the JSON properties the pre-check reads (<see cref="GltfPrecheck"/>), the vertex
-/// attributes the loader reads (<see cref="GltfLoader"/>), and the extensions the loader supports. Named once here so that
+/// attributes the loader reads (<see cref="GltfLoader"/>), the extensions the loader supports, and the glTF library's
+/// names for the material channels <see cref="GltfMaterials"/> reads. Named once here so that
 /// no string or number in the loader is a bare literal.
 /// </summary>
 internal static class GltfNames
@@ -34,4 +35,11 @@ internal static class GltfNames
 
     /// <summary>Materials drawn without lighting: the one extension a file may require.</summary>
     public const string KhrMaterialsUnlit = "KHR_materials_unlit";
+
+    // the glTF library's keys for a material's channels (SharpGLTF Material.FindChannel), which the materials read
+    /// <summary>The base colour: <c>pbrMetallicRoughness.baseColorFactor</c> and <c>baseColorTexture</c>.</summary>
+    public const string BaseColorChannel = "BaseColor";
+
+    /// <summary>The normal texture: <c>normalTexture</c>.</summary>
+    public const string NormalChannel = "Normal";
 }
