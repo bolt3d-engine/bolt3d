@@ -137,6 +137,16 @@ warnings). It never throws on bad input. Colours come out as numbers and sizes a
 A copy of `help.css` is embedded in `Bolt.Ide.Core` as the fallback, from the same source file, so the two cannot
 differ.
 
+### Styles, not values on controls
+
+The owner's rule, given on reading the plan: "Implement in avalonia as styles, not as parameters for each control.
+Use default in style and override/unique in control parameters."
+
+So `help.css` is translated once, at start, into Avalonia theme resources and Avalonia styles. Each help rule
+becomes a style selected by a style class (`h2` → `.help-h2`); the window's own defaults are styles in XAML files
+under `tools/Bolt.Ide/Look/`. Controls, in XAML and in code, carry style classes. A control sets a look property
+itself only when the value is unique to that one control. The help view sets none.
+
 ### The window
 
 - The app keeps `FluentTheme`. At start, and whenever the theme changes, the app puts the style sheet's named
@@ -158,7 +168,7 @@ differ.
 
 ### The help pane
 
-`MarkdownView` asks the style sheet for every size, colour, margin and font. A command's page gets, above the
+`MarkdownView` gives each control the style class of its rule and sets no size, colour, margin or font itself. A command's page gets, above the
 title, the line "Help › category", and beside the title the mark "Bolt" or "Same as Blitz3D" from the catalog's
 origin. Section headings (`h2`) are small, upper-case and muted, as drawn. A runnable code block shows Run and
 "Open in a new tab" in a row above the code, at the right. The pane's own bar (back, forward, search, Follow)
