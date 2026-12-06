@@ -82,6 +82,25 @@ def main(out):
     print("B3D", export_b3d.export(os.path.join(out, "two_materials.b3d"), [box]))
     print("B3D", export_b3d.export(os.path.join(out, "mirrored.b3d"), [mirrored_box()]))
     print("B3D", export_b3d.export(os.path.join(out, "degenerate.b3d"), [square_with_sliver()]))
+    export_obj(out, box)
+
+
+def export_obj(out, box):
+    """Exports the two-material box a second time through Blender's own Wavefront exporter (default axes) with its
+    checker image saved as a file, so the loader's .obj route can be compared with the .b3d one. Run last: it
+    changes the selection and gives the image a file."""
+    folder = os.path.join(out, "obj")
+    os.makedirs(folder, exist_ok=True)
+    image = bpy.data.images["fixture_checker.png"]
+    image.pixels = [1.0 if (i // 4 + i % 4) % 2 == 0 else 0.2 for i in range(16) for _ in range(4)]
+    image.filepath_raw = os.path.join(folder, "fixture_checker.png")
+    image.file_format = "PNG"
+    image.save()
+    bpy.ops.object.select_all(action="DESELECT")
+    box.select_set(True)
+    bpy.context.view_layer.objects.active = box
+    bpy.ops.wm.obj_export(filepath=os.path.join(folder, "two_materials.obj"), export_selected_objects=True)
+    print("OBJ", folder)
 
 
 if __name__ == "__main__":

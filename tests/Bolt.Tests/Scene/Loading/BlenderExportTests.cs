@@ -99,6 +99,50 @@ public sealed class BlenderExportTests : IDisposable
         }
     }
 
+    /// <summary>The surface's vertices as (position, texture coordinates) rounded to 1e-4, as a set: the same box
+    /// from two routes may order its vertices differently.</summary>
+    static SortedSet<string> PositionsAndUvs(Surface s)
+    {
+        var set = new SortedSet<string>(StringComparer.Ordinal);
+        for (var v = 0; v < s.VertexCount; v++)
+        {
+            var p = s.GetCoords(v);
+            var t = s.GetTexCoords(v);
+            set.Add(FormattableString.Invariant($"{p.X:F4} {p.Y:F4} {p.Z:F4} | {t.X:F4} {t.Y:F4}"));
+        }
+        return set;
+    }
+
+    [Fact]
+    public void The_two_material_box_from_obj_matches_its_b3d()
+    {
+        // test_fixtures.py exports the same box through our exporter and through Blender's Wavefront exporter (default
+        // axes): Bolt must see one box. Shininess is not compared: the .b3d has Blender's roughness, the .mtl its Ns.
+        var b3d = Load(Fixture("two_materials.b3d"));
+        var obj = Load(Fixture(Path.Combine("obj", "two_materials.obj")));
+
+        var (minB, maxB) = Bounds(b3d);
+        var (minO, maxO) = Bounds(obj);
+        Near(minB, minO);
+        Near(maxB, maxO);
+        var centre = new Vector3(3, 0.5f, 1);
+        LoaderChecks.FacesOutward(b3d, centre);
+        LoaderChecks.FacesOutward(obj, centre);
+
+        Assert.Equal(b3d.Surfaces.Count, obj.Surfaces.Count);
+        Assert.Equal(2, obj.Surfaces.Count);
+        // surfaces pair by the texture's file name; the untextured one is the red top
+        static string? TextureFile(Surface s) => s.BrushState.GetTexture(0) is { } t ? Path.GetFileName(t.Name) : null;
+        foreach (var pair in b3d.Surfaces)
+        {
+            var other = obj.Surfaces.Single(s => TextureFile(s) == TextureFile(pair));
+            Assert.Equal(pair.TriangleCount, other.TriangleCount);
+            Assert.Equal(PositionsAndUvs(pair), PositionsAndUvs(other));
+        }
+        Assert.Equal("fixture_checker.png", TextureFile(obj.Surfaces.Single(s => TextureFile(s) is not null)));
+        Assert.Equal(new Vector3(1, 0, 0), obj.Surfaces.Single(s => TextureFile(s) is null).BrushState.Rgb);
+    }
+
     [Fact]
     public void A_mirrored_object_keeps_its_faces_outward()
     {
