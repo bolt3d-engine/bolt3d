@@ -196,6 +196,23 @@ public sealed class DemoTests(ITestOutputHelper log)
         Assert.True(Ink(shot, 0, 60, 640, 390) > 1000, "no balls");
     }
 
+    /// <summary>shark/shark.bb: the OBJ shark (grey back, cream belly) dances above a floor of coloured tiles. It moves by
+    /// MilliSecs, here the <see cref="TestClock"/>; the picture at the tenth present is checked for the shark above the
+    /// floor's far edge and for the tiles below it.</summary>
+    [Fact]
+    [Trait("Category", "Gpu")]
+    public void Shark_loads_its_obj_dances_and_Esc_ends_it()
+    {
+        var source = File.ReadAllLines(Path.Combine(SamplesDir(), "shark", "shark.bb"));
+        Assert.True(source.Length < 80, $"shark.bb has {source.Length} lines");
+        var (_, shot) = RunDemo(Path.Combine("shark", "shark.bb"), 0, testClock: true);
+        Assert.Equal((800, 600), (shot.Width, shot.Height));
+        static bool Pale(Color p) => Math.Min(p.R, Math.Min(p.G, p.B)) > 90;
+        Assert.True(Count(shot, 0, 40, 800, 260, Pale) > 3000, "no shark above the floor");
+        static bool Tile(Color p) => Math.Max(p.R, Math.Max(p.G, p.B)) - Math.Min(p.R, Math.Min(p.G, p.B)) > 100;
+        Assert.True(Count(shot, 0, 420, 800, 180, Tile) > 100_000, "no coloured floor");
+    }
+
     [Fact]
     public void Sprites_draws_the_scene_in_a_few_batches_and_Esc_ends_it()
     {
