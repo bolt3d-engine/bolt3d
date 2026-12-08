@@ -1,6 +1,8 @@
-; shark.bb - a hammerhead shark dances on a disco floor to a beat kept in code. Esc ends.
+; shark.bb - a hammerhead shark dances on a disco floor to the music's beat. Esc ends.
 ; Model: "Shark low poly" by Phelippeau Rudy (STKudy85), posted by DezrasDragons, CC0,
 ; https://opengameart.org/content/shark-low-poly (converted to OBJ; see CREDITS.md).
+; Music: "dance music 1" by dogchicken, CC-BY 3.0,
+; https://opengameart.org/content/dance-music-1 (unchanged, renamed dance.mp3).
 ; Needs Bolt3D: real Blitz3D cannot load .obj files.
 
 Graphics3D 800,600,0,2
@@ -31,9 +33,11 @@ For v = 0 To n-1
 	ox(v) = VertexX(surf,v) : oy(v) = VertexY(surf,v) : oz(v) = VertexZ(surf,v)
 Next
 
+music = PlayMusic("dance.mp3")              ; 150 beats a minute, 64 seconds
 start = MilliSecs()
 While Not KeyHit(1)
-	beat# = (MilliSecs()-start)/500.0          ; 120 beats a minute
+	If Not ChannelPlaying(music) Then music = PlayMusic("dance.mp3") : start = MilliSecs()
+	beat# = (MilliSecs()-start)/400.0          ; one beat is 400 ms
 	b = Floor(beat) : f# = beat-b               ; which beat, and how far into it
 
 	; Bob up on every beat, sway left and right over two, roll and nod with them

@@ -32,8 +32,9 @@ public sealed class DemoTests(ITestOutputHelper log)
     /// <param name="file">Relative to samples/blitz; the program runs in its own folder.</param>
     /// <param name="atWaitKey">The picture is taken when the program waits for a key, and Space is pressed then.</param>
     /// <param name="expectedOutput">What the program prints (Print's lines, "\n" line ends).</param>
+    /// <param name="mute">Run without sound, for a sample that plays music.</param>
     (WindowHost Host, (int Width, int Height, Color[] Pixels) Shot) RunDemo(string file, int key, bool testClock = false,
-        bool atWaitKey = false, string expectedOutput = "")
+        bool atWaitKey = false, string expectedOutput = "", bool mute = false)
     {
         var path = Path.Combine(SamplesDir(), file);
         (int Width, int Height, Color[] Pixels)? shot = null;
@@ -48,6 +49,7 @@ public sealed class DemoTests(ITestOutputHelper log)
             (host, output) = GraphicsRun.RunWith(File.ReadAllText(path), o =>
             {
                 o.WorkingDirectory = Path.GetDirectoryName(path)!;
+                o.Mute = mute;
                 if (testClock)
                     o.Commands.Add(typeof(TestClock));
             }, h =>
@@ -196,8 +198,8 @@ public sealed class DemoTests(ITestOutputHelper log)
         Assert.True(Ink(shot, 0, 60, 640, 390) > 1000, "no balls");
     }
 
-    /// <summary>shark/shark.bb: the OBJ shark (grey back, cream belly) dances above a floor of coloured tiles. It moves by
-    /// MilliSecs, here the <see cref="TestClock"/>; the picture at the tenth present is checked for the shark above the
+    /// <summary>shark/shark.bb: the OBJ shark (grey back, cream belly) dances to its music (muted here) above a floor of coloured
+    /// tiles. It moves by MilliSecs, here the <see cref="TestClock"/>; the picture at the tenth present is checked for the shark above the
     /// floor's far edge and for the tiles below it.</summary>
     [Fact]
     [Trait("Category", "Gpu")]
@@ -205,7 +207,7 @@ public sealed class DemoTests(ITestOutputHelper log)
     {
         var source = File.ReadAllLines(Path.Combine(SamplesDir(), "shark", "shark.bb"));
         Assert.True(source.Length < 80, $"shark.bb has {source.Length} lines");
-        var (_, shot) = RunDemo(Path.Combine("shark", "shark.bb"), 0, testClock: true);
+        var (_, shot) = RunDemo(Path.Combine("shark", "shark.bb"), 0, testClock: true, mute: true);
         Assert.Equal((800, 600), (shot.Width, shot.Height));
         static bool Pale(Color p) => Math.Min(p.R, Math.Min(p.G, p.B)) > 90;
         Assert.True(Count(shot, 0, 40, 800, 260, Pale) > 3000, "no shark above the floor");
