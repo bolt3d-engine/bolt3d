@@ -23,6 +23,18 @@ public enum MaterialEffects
     /// 0. It does not by itself read the vertices' alphas: as in Blitz3D, they are used only with
     /// <see cref="VertexColor"/> (the usual FX 34 is both).</summary>
     VertexAlpha = 32,
+
+    /// <summary>Directional lights give the surface nothing, neither diffuse nor specular; point and spot lights light
+    /// it as ever. Blitz3D's private FX_CONDLIGHT (gxscene.h, gxscene.cpp <c>setLights</c>), which its BSP levels draw
+    /// with; Blitz programs cannot set it (the scene layer's brushes drop it). Changes no shader program.</summary>
+    NoDirectionalLights = 0x4000,
+
+    /// <summary>The vertices' colours (not their alphas) are added to the lit colour, before the texture layers:
+    /// <c>clamp(colour * (ambient + diffuse) + vertex rgb, 0, 1)</c>, the colour staying <see cref="Material.Rgb"/>.
+    /// Blitz3D's private FX_EMISSIVE (gxscene.h; gxscene.cpp takes the emissive colour from the vertices), which its
+    /// BSP levels draw with; Blitz programs cannot set it (the scene layer's brushes drop it). Not supported together
+    /// with <see cref="VertexColor"/>: then <see cref="VertexColor"/> wins and nothing is added.</summary>
+    VertexGlow = 0x8000,
 }
 
 /// <summary>Everything about how a <see cref="Mesh"/> looks except its shape: colour, alpha, shininess, blend, effects and up to 8 texture layers.</summary>
@@ -57,6 +69,12 @@ public sealed class Material
     public MaterialBlend Blend { get; set; }
 
     public MaterialEffects Effects { get; set; }
+
+    /// <summary>The ambient light this surface is lit with instead of the scene's (<see cref="SceneSettings.AmbientRgb"/>),
+    /// 1 = full in each channel; null (the default) for the scene's. Blitz3D's second ambient, which its BSP levels are
+    /// drawn with (gxscene.cpp <c>setAmbient</c>, <c>ambient2</c>). <see cref="MaterialEffects.FullBright"/> still
+    /// means white. Changes no shader program.</summary>
+    public Vector3? Ambient { get; set; }
 
     /// <summary>Whether the surface is darkened where a shadow-casting light is blocked (<see cref="SceneSettings.Shadows"/>);
     /// true by default. It matters only while the scene has shadow maps: a receiving surface is then lit per pixel,

@@ -148,11 +148,11 @@ public class CompletionEngineTests
     [Fact]
     public void UnimplementedLast()
     {
-        var (_, r) = At("LoadB|");
+        var (_, r) = At("Draw|");
         var items = r!.Items;
-        Assert.Equal("LoadBSP", items[^1].Text);
+        Assert.Equal("DrawMovie", items[^1].Text);
         Assert.Equal(CompletionKind.UnimplementedCommand, items[^1].Kind);
-        Assert.True(items.ToList().FindIndex(i => i.Text == "LoadBrush") < items.Count - 1);
+        Assert.True(items.ToList().FindIndex(i => i.Text == "DrawImage") < items.Count - 1);
     }
 
     [Fact]

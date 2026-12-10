@@ -246,6 +246,77 @@ Bolt also reads formats Blitz3D does not (`.obj` so far); they are described und
 - **Reading an animated mesh** (`VertexX`, `MeshWidth` and the like) gives the mesh as loaded, not as currently
   animated, as in Blitz3D; collisions and picks use that mesh too.
 
+### Quake 3 BSP levels
+
+`LoadBSP`, `BSPLighting` and `BSPAmbientLight` read Quake 3 levels (`IBSP` version 46) as Blitz3D's `q3bsprep.cpp`
+does, checked against real Blitz3D 1.98 on generated levels (load results, collisions, picks, lightmap and ambient
+colours, and pictures) and on a real q3map-compiled level, OpenArena's `oa_dm1` (pictures from two spawn points with
+lightmaps on and off: [`reports/bsp.md`](reports/bsp.md#a-real-level)). The sample `samples/blitz/level.bb` glides
+through that level (`level/CREDITS.md` names its authors and licence). A missing file, a file that is not a level, or another
+version returns 0 silently, as in Blitz3D. `EntityClass$` of a level is `BSP`; mesh commands on it stop with
+`Entity is not a mesh`, as in Blitz3D's debug mode.
+
+- **Ignored, as in Blitz3D:** Quake 3 shader scripts (a texture is its image alone), the entity list (lights,
+  spawn points), sub-models (doors, platforms), fog volumes, billboard faces, the light grid, and `.pk3` archives
+  (a level and its textures must be loose files). Faces whose texture is not solid are left out entirely. Sky and
+  no-draw faces are not drawn but still collide. Faces named only by leaves outside every cluster are not drawn but
+  collide; faces no leaf names do neither.
+- **Textures.** Each texture name is tried with `.tga`, `.jpg`, `.png` and `.dds`, in that order, and the first that
+  loads is used; none loading leaves the surface untextured. Each is looked for as any model's texture is: first its
+  file name alone in the level's folder, then the name as written, from the current directory. Level textures obey
+  `TextureFilter` like any loaded texture (so they are mipmapped by default), use the file's texture coordinates
+  (the second set) and, in compatibility mode, take power-of-two sizes as `LoadMesh`'s textures do. Only the textures
+  some drawn face uses are looked for. `.dds` is tried as in Blitz3D, but Bolt's texture loader cannot decode DDS
+  today, so a level shipped with only `.dds` textures draws untextured (Blitz3D 1.98 loads them).
+- **Lightmaps.** Each becomes a 128x128 texture (colour, mipmapped, clamped both ways) added to the light, on the
+  file's lightmap coordinates (the first set). Every byte v becomes `trunc(255 * (v/255)^(1-gamma))`, with gamma the
+  second parameter of `LoadBSP` (0, the default, leaves them as they are; 1 makes every lightmap white), measured
+  against real Blitz3D.
+- **Lighting.** A level is never lit by directional lights or by `AmbientLight`. Its light is the level's own
+  ambient (`BSPAmbientLight`, 0 to 255 per channel, black by default; each channel is cut down to a whole number of
+  255ths, not rounded, as Blitz3D does) plus the point and spot lights. With lightmaps on (after loading) a surface
+  with a lightmap is (light + lightmap) times its texture; with `BSPLighting level,False`, or on a surface without a
+  lightmap, the vertex colour is added to the light as a glow instead: (light + vertex colour) times the texture.
+  Fog applies as to any entity.
+- **Entity settings.** `EntityColor`, `EntityTexture`, `EntityFX`, `EntityBlend`, `EntityShininess` and `PaintEntity`
+  are accepted and change nothing. `EntityAlpha` 0 (or below) hides the level; any alpha above 0 draws it opaque. A copy
+  (`CopyEntity`) shares the level, its lightmap switch and its ambient light: `BSPLighting` or `BSPAmbientLight` on
+  either changes both. A level texture with alpha alone on its surface (no lightmap, or lightmaps off) is drawn
+  blended; a masked one is alpha-tested, as in Blitz3D.
+- **Collisions and picks** use the level's faces as a polygon target (`Collisions` method 2, `EntityPickMode` 2);
+  patches collide with a coarser grid than they are drawn with, as in Blitz3D. Every hit reports surface 0 and
+  triangle 0. The sphere and box methods use the entity's radius and box, as for any entity.
+
+#### Where Bolt deliberately differs
+
+| Case | Blitz3D | Bolt |
+|---|---|---|
+| File is malformed after a good header (lump outside the file, index out of range, tree with a loop, patch size not odd or not matching its vertex count, and the like) | reads outside its buffers; crashes or draws garbage | `LoadBSP` returns 0 and warns once, naming the reason (below) |
+| No visibility lump | crashes at load | loads normally |
+| No lightmap lump, or a face's lightmap index beyond the lightmaps present | crashes or reads garbage | that surface is treated as having no lightmap |
+| No nodes lump (empty tree) | crashes | returns 0 with the warning |
+| `gamma_adjust` above 1 (negative power of 0) | undefined byte from infinity | exponent is used as given; results are clamped to 0..255 |
+| `EntityOrder` on a level (drawn without the depth buffer) | surfaces are drawn in the order a walk of the tree from the camera's position first reaches them, so with no depth test the picture changes as the camera moves | surfaces are drawn in their fixed load order; the level is still drawn in the ordered pass without the depth buffer |
+| `BSPAmbientLight` outside 0..255 | channels overflow into each other (measured: `300,-5,127.6` gives 255,251,127) | each channel clamped to 0..255 (the same call gives 255,0,127); NaN counts as 0 |
+| Visibility | faces hidden by the file's visibility data are not drawn | all drawable faces are drawn; the picture is the same because the data only hides what walls hide |
+| `CopyInstance` on a level | (not a Blitz3D command) | an ordinary copy with a warning, as for MD2 |
+| A level surface drawn blended (a texture with alpha alone on its surface) | drawn in place, in the order of the tree walk | goes to the queue of transparent things, drawn after the opaque ones |
+| A level that describes far more geometry than its size can hold (faces sharing vertex ranges many times over) | builds it all, however large | returns 0 with the warning (see the limits below) |
+| `EntityFX` or `BrushFX` with `$4000` or `$8000` (the private bits Blitz3D uses for its levels: no directional lights, vertex colours as glow) | undocumented, but passed straight to the render state | ignored: a mesh draws exactly as without them (Bolt's rule; the level keeps both effects for itself) |
+
+The warning is `LoadBSP could not load "<file>": <reason>`, once per file name, where the reason is one of: `the
+header is cut short`, `lump <n> lies outside the file`, `the level has no nodes`, `node <n> is out of range`,
+`node <n> is reached twice`, `leaf <n> is out of range`, `leaf <n> lists faces outside the leaf face lump`, `the
+leaves list more faces than the leaf face lump can hold`, `face <n> is out of range`, `face <n> has texture <t> out
+of range`, `face <n> uses mesh vertices outside the mesh vertex lump`, `face <n> uses vertices outside the vertex
+lump`, `face <n> has a patch size that is not valid`, `vertex <n> is not a finite number`, `face <n> has a patch
+that leaves the number range`, `the faces describe more geometry than a file of this size can hold`.
+
+Limits against hostile files: the file is at most 512 MB (as for every model); the leaves may name the leaf face
+list's entries at most 8 times over in all; and the kept faces may describe at most one unit of geometry (a mesh
+vertex, or a drawn patch point) per byte of the file. A real level uses about a quarter of a unit per byte, so no
+valid level comes near these limits.
+
 ### Animation
 
 `Animate`, `SetAnimTime`, the sequence commands and the animation reads behave as Blitz3D's animator, checked number
@@ -781,6 +852,9 @@ the behaviour follows FMOD 3's documented rules and is judged by ear.
   texture of the graphics card cannot be made: `CreateImage`, `LoadImage` and `LoadAnimImage` give 0.
 - **Locks are hints.** Every pixel command works with or without `LockBuffer`; in Blitz3D the fast commands outside a
   lock read garbage or crash.
+- **JPEG pixels are not bit-identical.** Bolt and Blitz3D decode JPEG files with different decoders, so single pixels
+  of a `.jpg` image or texture differ by 1 to 3 per channel, and Bolt's are slightly brighter on average (measured on
+  OpenArena textures: 18.6 against 17.8, 44.3 against 43.5 mean channel value).
 
 ## File names on Linux and macOS
 
@@ -904,9 +978,8 @@ A text marked "(Blitz3D's text)" is one Blitz3D uses elsewhere, applied here whe
 
 ## Not implemented
 
-Quake 3 BSP levels (`LoadBSP`, `BSPLighting`, `BSPAmbientLight`: no program bundled with Blitz3D ships a `.bsp` file),
-networking, `CallDLL`, DirectInput switches and `RuntimeStats`. Programs that
-use them still compile; they stop with `Command 'LoadBSP' is not implemented yet` (with the command's name) at the
+Networking, `CallDLL`, DirectInput switches and `RuntimeStats`. Programs that
+use them still compile; they stop with `Command 'CallDLL' is not implemented yet` (with the command's name) at the
 first such call. `bolt check program.bb` lists them in advance. The full list is in
 [`reports/command-coverage.md`](reports/command-coverage.md).
 
@@ -1038,7 +1111,7 @@ manual; a part in `[ ]` may be left out.
   second of the program's time (`MilliSecs` at `RenderWorld`). Neighbours sway out of step. Amount 0, the default,
   stops it. Meshes, skinned meshes and MD2 models sway. Errors: `Entity does not exist`, `Entity is not a model`,
   `EntitySway: amount and speed must be numbers`, `EntitySway: amount and speed must be between -1000000 and
-  1000000`. Warning: `EntitySway has no effect on a sprite, plane or terrain`. Sample: the island (palms, shrubs,
+  1000000`. Warning: `EntitySway has no effect on a sprite, plane, terrain or BSP level`. Sample: the island (palms, shrubs,
   seaweed); scene `sway.bb`.
 
 ### Shadows

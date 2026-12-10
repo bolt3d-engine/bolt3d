@@ -1,0 +1,12 @@
+# load: printed by Blitz3D 1.98 (World3DBspTests, BOLT_RECORD_ORACLE=1)
+0
+0
+0
+1
+BSP
+0
+0.0 0.0 0.0
+1
+1
+10.0 0.0
+BSP

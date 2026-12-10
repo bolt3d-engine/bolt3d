@@ -181,8 +181,8 @@ internal sealed partial class ClassicShader
         else _whiteCube?.Dispose();
     }
 
-    private const ShaderFeatures EngineFeatures =
-        ShaderFeatures.PerPixel | ShaderFeatures.Cube | ShaderFeatures.Skinned | ShaderFeatures.Morphed;
+    private const ShaderFeatures EngineFeatures = ShaderFeatures.PerPixel | ShaderFeatures.Cube | ShaderFeatures.Skinned |
+        ShaderFeatures.Morphed | ShaderFeatures.VertexGlow;
 
     /// <summary>The pieces of <paramref name="table"/> a program with these features is built with, in table order.</summary>
     internal static ShaderPiece[] PiecesOf(ShaderFeatures features, ShaderPiece[] table)
@@ -208,6 +208,7 @@ internal sealed partial class ClassicShader
         if (cube) features |= ShaderFeatures.Cube;
         if (animation == MeshAnimation.Skinned) features |= ShaderFeatures.Skinned;
         else if (animation == MeshAnimation.Morphed) features |= ShaderFeatures.Morphed;
+        if (Glows(context.Material)) features |= ShaderFeatures.VertexGlow;
         var table = Pieces;
         if (table.Length == 0) return features;
         var own = features;
@@ -357,11 +358,11 @@ internal sealed partial class ClassicShader
         program.Set("uUseVertexColor", ref program.UseVertexColor, (effects & MaterialEffects.VertexColor) != 0 ? 1f : 0f);
         program.Set("uFlat", ref program.Flat, (effects & MaterialEffects.FlatShaded) != 0 ? 1f : 0f);
         program.Set("uShininess", ref program.Shininess, material.Shininess);
-        program.Set("uAmbient", ref program.Ambient, fullBright ? Vector3.One : scene.AmbientRgb);
+        program.Set("uAmbient", ref program.Ambient, fullBright ? Vector3.One : material.Ambient ?? scene.AmbientRgb);
 
         int count = fullBright ? 0 : Math.Min(Math.Min(scene.MaxLights, MaxLights), scene.Lights.Count);
         count = Math.Max(0, count);
-        program.SetLights(scene.Lights, count);
+        program.SetLights(scene.Lights, count, noDirectional: (effects & MaterialEffects.NoDirectionalLights) != 0);
 
         textures = program.SetLayers(material, _white, cube ? WhiteCube() : null, out cubes, out bool cubeLeftOut);
         if (cubeLeftOut) scene.Warn(CubeLayerLimitKey, CubeLayerLimitText);
@@ -489,7 +490,10 @@ internal sealed partial class ClassicShader
     {
         bool perPixel = (features & ShaderFeatures.PerPixel) != 0, cube = (features & ShaderFeatures.Cube) != 0;
         bool skinned = (features & ShaderFeatures.Skinned) != 0, morphed = (features & ShaderFeatures.Morphed) != 0;
+        bool glow = (features & ShaderFeatures.VertexGlow) != 0;
         string declarations = "", beforeTransform = "", atEnd = "", worldMatrix = "uWorld", normalMatrix = "uNormalMatrix";
+        string lighting = glow ? WithGlow(LightingFormula) : LightingFormula;
+        string glowDeclarations = glow ? GlowVertexDeclarations : "", glowStart = glow ? GlowVertexStart : "";
         if (pieces.Length > 0)
         {
             declarations = "\n// For the pieces (see ShaderPiece), then their own declarations and the hook point.\n" +
@@ -534,7 +538,7 @@ internal sealed partial class ClassicShader
         out vec3 vNormal; flat out vec3 vNormalFlat;
         out vec3 vBase; flat out vec3 vBaseFlat;
         #else
-        {{LightingFormula}}
+        {{lighting}}
         out vec3 vLit; flat out vec3 vLitFlat;
         out vec3 vSpecular; flat out vec3 vSpecularFlat;
         #if CUBE
@@ -548,7 +552,7 @@ internal sealed partial class ClassicShader
         out vec3 vViewNormal;           // unit camera-space normal (or zero), for sphere maps
         out float vViewDepth;           // camera-space z, for fog
         out vec3 vBarycentric;
-        {{AnimationFormula}}{{declarations}}
+        {{AnimationFormula}}{{glowDeclarations}}{{declarations}}
 
         void main() {
             vec3 position = aPosition, normal = aNormal;
@@ -556,7 +560,7 @@ internal sealed partial class ClassicShader
             vec4 world = {{worldMatrix}} * vec4(position, 1.0);
             vec3 n = mat3({{normalMatrix}}) * normal;
             n = dot(n, n) > 0.0 ? normalize(n) : vec3(0.0);
-            vec3 base = mix(uMaterialColor.rgb, aColor.rgb, uUseVertexColor);
+            vec3 base = mix(uMaterialColor.rgb, aColor.rgb, uUseVertexColor);{{glowStart}}
             // Blitz3D (gxscene.cpp COLORVERTEX for FX 2 only, confirmed on Blitz3D 1.98): with vertex colour the alpha is
             // the vertex's alone; without it the material's. Vertex alpha (FX 32) only forces blending.
             vAlpha = vAlphaFlat = mix(uMaterialColor.a, aColor.a, uUseVertexColor);
@@ -800,7 +804,7 @@ internal sealed partial class ClassicShader
     internal static string FragmentSource(ShaderFeatures features, ShaderPiece[] pieces)
     {
         bool perPixel = (features & ShaderFeatures.PerPixel) != 0, cube = (features & ShaderFeatures.Cube) != 0;
-        bool hooked = pieces.Length > 0;
+        bool hooked = pieces.Length > 0, glow = (features & ShaderFeatures.VertexGlow) != 0;
         // A cube program with pieces has no eighth cube sampler: a piece may declare a sampler of its own (the
         // shadow atlas), and 8 + 8 + 1 would pass the 16 sampler variables a driver must accept. Its eighth layer
         // reads one of uCube0..6 by the uniform int uCube7Slot (EighthCubeFormula). Without pieces the text is unchanged.
@@ -838,6 +842,8 @@ internal sealed partial class ClassicShader
                 "        cubeReflection = reflect(dot(cubeView, cubeView) > 0.0 ? normalize(cubeView) : vec3(0.0), n);\n    }\n#endif";
             layers.Append("    if (dropped) discard;\n");
         }
+        if (glow) lighting = WithGlow(lighting);
+        string glowDeclarations = glow ? GlowFragmentDeclarations : "", glowStart = glow ? GlowFragmentStart : "";
         return ShaderPrelude.Fragment + $$"""
         #define PER_PIXEL {{(perPixel ? 1 : 0)}}
         #define CUBE {{(cube ? 1 : 0)}}
@@ -846,7 +852,7 @@ internal sealed partial class ClassicShader
         {{lighting}}
         in vec3 vPosition; flat in vec3 vPositionFlat;
         in vec3 vNormal; flat in vec3 vNormalFlat;
-        in vec3 vBase; flat in vec3 vBaseFlat;
+        in vec3 vBase; flat in vec3 vBaseFlat;{{glowDeclarations}}
         #else
         in vec3 vLit; flat in vec3 vLitFlat;
         in vec3 vSpecular; flat in vec3 vSpecularFlat;
@@ -868,7 +874,7 @@ internal sealed partial class ClassicShader
         #if PER_PIXEL
             vec3 n = flatShaded ? vNormalFlat : vNormal;
             n = dot(n, n) > 0.0 ? normalize(n) : vec3(0.0);{{beforeLighting}}
-            vec3 spec;
+            vec3 spec;{{glowStart}}
             vec3 lit = classicLight(flatShaded ? vPositionFlat : vPosition, n, flatShaded ? vBaseFlat : vBase, spec);
         #else
             vec3 lit = flatShaded ? vLitFlat : vLit;
@@ -1046,8 +1052,11 @@ internal sealed partial class ClassicShader
             return _textures;
         }
 
-        /// <summary>Sends the first <paramref name="count"/> lights; arrays only when some element changed.</summary>
-        public void SetLights(List<Light> lights, int count)
+        /// <summary>Sends the first <paramref name="count"/> lights; arrays only when some element changed. With
+        /// <paramref name="noDirectional"/> (<see cref="MaterialEffects.NoDirectionalLights"/>) each directional light
+        /// is sent at its index as a light that reaches nothing, a point light of colour 0 and range 0 (range over
+        /// distance is 0, so it gives neither diffuse nor specular, as a light Direct3D has switched off).</summary>
+        public void SetLights(List<Light> lights, int count, bool noDirectional)
         {
             if (_lightCount != count)
             {
@@ -1061,11 +1070,20 @@ internal sealed partial class ClassicShader
             for (int i = 0; i < count; i++)
             {
                 var light = lights[i];
-                pos[i] = new Vector4(light.Position, (float)light.Kind);
                 var d = light.Direction;
                 d = d.LengthSquared() > 0 ? Vector3.Normalize(d) : Vector3.UnitZ;
-                dir[i] = new Vector4(d, light.Range);
-                color[i] = new Vector4(light.Rgb, 1);
+                if (noDirectional && light.Kind == LightKind.Directional)
+                {
+                    pos[i] = new Vector4(light.Position, (float)LightKind.Point);
+                    dir[i] = new Vector4(d, 0);
+                    color[i] = new Vector4(Vector3.Zero, 1);
+                }
+                else
+                {
+                    pos[i] = new Vector4(light.Position, (float)light.Kind);
+                    dir[i] = new Vector4(d, light.Range);
+                    color[i] = new Vector4(light.Rgb, 1);
+                }
                 // As LightConeAngles: inner within 0..180, outer within inner..180; the shader works with half of each.
                 float inner = Math.Clamp(light.InnerConeDegrees, 0, 180);
                 float outer = Math.Clamp(light.OuterConeDegrees, inner, 180);

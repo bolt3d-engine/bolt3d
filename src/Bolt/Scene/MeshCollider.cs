@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Bolt.Scene.Collision;
 using Bolt.Scene.Geom;
 
@@ -20,9 +21,9 @@ internal sealed class MeshCollider
         public List<int> Triangles = [];   // empty for an inner node
     }
 
-    /// <summary>meshcollider.h <c>Triangle</c>: vertex indices into the collider's vertices, and the surface and
-    /// index within it that a hit reports.</summary>
-    readonly record struct Tri(int V0, int V1, int V2, Surface Surface, int Index);
+    /// <summary>meshcollider.h <c>Triangle</c>: vertex indices into the collider's vertices, and the surface (null:
+    /// none) and index within it that a hit reports.</summary>
+    readonly record struct Tri(int V0, int V1, int V2, Surface? Surface, int Index);
 
     readonly List<BVector> _vertices = [];
     readonly List<Tri> _triangles = [];
@@ -44,6 +45,34 @@ internal sealed class MeshCollider
             }
             foreach (ref var v in s.Vertices) _vertices.Add(v.Coords);
         }
+        _tree = CreateTree();
+    }
+
+    /// <summary>meshcollider.cpp <c>MeshCollider( verts,tris )</c> as q3bsprep.cpp <c>createCollider</c> calls it:
+    /// three indices into <paramref name="vertices"/> per triangle (the caller has checked them), each triangle
+    /// reporting no surface and index 0 (<c>ct.surface=0;ct.index=0</c>).</summary>
+    public MeshCollider(IReadOnlyList<BVector> vertices, IReadOnlyList<int> triangles)
+    {
+        Debug.Assert(triangles.Count % 3 == 0, "The triangle list holds three indices per triangle.");
+        Debug.Assert(AllIndicesIn(triangles, vertices.Count), "Every triangle index names one of the vertices.");
+        _vertices.AddRange(vertices);
+        for (var k = 0; k + 2 < triangles.Count; k += 3)
+            _triangles.Add(new Tri(triangles[k], triangles[k + 1], triangles[k + 2], null, 0));
+        _tree = CreateTree();
+    }
+
+    /// <summary>True when every index lies in 0..<paramref name="count"/>-1 (the check behind the assertion of the
+    /// vertices/triangles constructor).</summary>
+    static bool AllIndicesIn(IReadOnlyList<int> indices, int count)
+    {
+        foreach (var i in indices)
+            if ((uint)i >= (uint)count) return false;
+        return true;
+    }
+
+    /// <summary>meshcollider.cpp's constructor: the tree over every triangle, split by the triangles' centres.</summary>
+    Node CreateTree()
+    {
         var centres = new BVector[_triangles.Count];
         var all = new List<int>(_triangles.Count);
         for (var k = 0; k < _triangles.Count; k++)
@@ -52,7 +81,7 @@ internal sealed class MeshCollider
             centres[k] = (_vertices[a] + _vertices[b] + _vertices[c]) / 3;
             all.Add(k);
         }
-        _tree = CreateNode(all, centres);
+        return CreateNode(all, centres);
     }
 
     BBox NodeBox(List<int> tris)

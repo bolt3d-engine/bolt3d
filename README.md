@@ -71,8 +71,10 @@ filter, wobble, god rays, edge smoothing, and your own from a GLSL file), many c
 [Commands Blitz3D does not have](docs/blitz-differences.md#commands-blitz3d-does-not-have).
 All 25 basic tutorials bundled with Blitz3D run unchanged, and so do all 21 3D samples in `samples/mak` (the first
 finish line of the project): from `primitives` and `flag` to `castle`, `xfighter`, `insectoids` and `dragon`.
-**What does not:** Quake 3 BSP levels, networking, `CallDLL`, tracker music, MIDI and CD audio. Programs that
-use the missing commands still compile, and stop with a clear message (`Command 'LoadBSP' is not implemented yet`) at
+Quake 3 BSP levels (`LoadBSP`, `BSPLighting`, `BSPAmbientLight`) load and draw with their lightmaps and collide as in
+Blitz3D, checked on a real OpenArena level (`samples/blitz/level.bb`).
+**What does not:** networking, `CallDLL`, tracker music, MIDI and CD audio. Programs that
+use the missing commands still compile, and stop with a clear message (`Command 'CallDLL' is not implemented yet`) at
 the first such call; the music that is not played is silent, with a warning in debug mode. The commands still missing
 are listed in [`docs/reports/command-coverage.md`](docs/reports/command-coverage.md). What still behaves differently
 from Blitz3D (always a window, fonts, error messages, invalid code Blitz3D tolerates, 3D pictures drawn by a modern
@@ -112,6 +114,12 @@ go down and up, Shift is faster) and back to the tour; Esc ends. Add `--mute` fo
 [`docs/bolt-cli.md`](docs/bolt-cli.md#bolts-own-commands-the-samples). Its media come from OpenGameArt.org under CC0
 and CC-BY, credited in
 [`samples/blitz/island/CREDITS.md`](samples/blitz/island/CREDITS.md).
+
+**A Quake 3 level** (`samples/blitz/level.bb`) glides through OpenArena's `oa_dm1` with Blitz3D's own
+`LoadBSP`, `BSPLighting` and `BSPAmbientLight` (Space switches the lightmaps; Esc quits). The level and its textures in
+`samples/blitz/level/` are not MIT: they are the OpenArena Team's, under the GPL (version 2 or later), credited in
+[`samples/blitz/level/CREDITS.md`](samples/blitz/level/CREDITS.md) with the GPL's text beside them; whoever passes that
+folder on keeps the licence and the notice with it.
 
 ### The IDE: Bolt3D
 

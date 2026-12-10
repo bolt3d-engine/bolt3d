@@ -100,9 +100,9 @@ public sealed class CliTests : IDisposable
     [Fact]
     public void Check_lists_the_missing_commands_and_exits_0()
     {
-        var r = Bolt("", "check", Write("m.bb", "Print 1\nLoadBSP(\"a.bsp\")\nBSPLighting 1,0"));   // out of scope in milestone 3
+        var r = Bolt("", "check", Write("m.bb", "Print 1\nm=OpenMovie(\"a.avi\")\nDrawMovie 1,0,0"));   // movies are not implemented
         Assert.Equal(0, r.Exit);
-        Assert.Equal("ok\nmissing: BSPLighting\nmissing: LoadBSP\n", r.Out);
+        Assert.Equal("ok\nmissing: DrawMovie\nmissing: OpenMovie\n", r.Out);
     }
 
     [Fact]

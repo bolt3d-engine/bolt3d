@@ -32,4 +32,9 @@
     <None Include="..\Bolt.Tests\Scene\Loading\Oracle\b3d\bend.b3d" Link="Scene\Models\bend.b3d" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The Quake 3 level writer of the reader's tests: BspSmokeTests draws its room. -->
+    <Compile Include="..\Bolt.Tests\Scene\Loading\BspWriter.cs" Link="Scene\BspWriter.cs" />
+  </ItemGroup>
+
 </Project>
