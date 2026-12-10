@@ -33,6 +33,7 @@ internal sealed partial class NetSession
             var accept = NetThreads.Create($"accept {listener.Port}", session.AcceptLoop);
             session._threads.Add(accept);
             NetThreads.Start(accept);
+            session._answerer = SearchAnswerer.Start(session, options.BindAddress, listener.Port, options);
         }
         return session;
     }

@@ -50,6 +50,9 @@ internal sealed partial class NetSession : IDisposable
     private INetListener? _listener;
     private int _port, _disposed;
 
+    /// <summary>Answers searches while this machine is host (null when it is not, or no UDP port could be bound).</summary>
+    private SearchAnswerer? _answerer;
+
     private NetSession(string gameName, byte[] gameId, bool isHost, NetGameOptions options)
     {
         GameName = gameName;
@@ -62,6 +65,12 @@ internal sealed partial class NetSession : IDisposable
 
     /// <summary>The host's game port; a joiner's migration listener port (0 if it could not listen).</summary>
     public int Port => _port;
+
+    /// <summary>The UDP port this machine answers searches on; 0 when there is no answerer.</summary>
+    public int SearchPort
+    {
+        get { lock (_gate) return _answerer?.Port ?? 0; }
+    }
 
     public byte[] GameId => (byte[])_gameId.Clone();
 
@@ -216,6 +225,13 @@ internal sealed partial class NetSession : IDisposable
         Thread[] threads;
         lock (_gate) threads = [.. _threads];
         foreach (var thread in threads) JoinStarted(thread, TimeSpan.FromMilliseconds(NetLimits.ThreadJoinMilliseconds));
+        SearchAnswerer? answerer;
+        lock (_gate)
+        {
+            answerer = _answerer;
+            _answerer = null;
+        }
+        answerer?.Dispose();   // its socket closed already (EndConversations); this waits for its thread
     }
 
     /// <summary>Waits for a thread up to <paramref name="timeout"/>; one that never started (its start failed) is skipped,
@@ -322,6 +338,7 @@ internal sealed partial class NetSession : IDisposable
             else if (link.State is LinkState.Pending or LinkState.Held) link.Close();
         }
         _listener?.Dispose();
+        _answerer?.Close();   // no longer host: no more answers to searches
         // A migration on the way stops: nothing waits for a new host any more, and the migration thread wakes.
         _held?.Close();
         _rejoinConnection?.Dispose();

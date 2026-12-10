@@ -138,8 +138,8 @@ internal sealed partial class NetSession
     }
 
     /// <summary>
-    /// This machine is the new host: 102; numbering goes on after the highest machine it knows; every other machine is
-    /// expected back within the window; what it sent since the loss goes out as a host sends it. Caller holds <see cref="_gate"/>.
+    /// This machine is the new host: 102; numbering goes on after the highest machine it knows; it answers searches; every
+    /// other machine is expected back within the window; what it sent since the loss goes out as a host sends it. Caller holds <see cref="_gate"/>.
     /// </summary>
     private void BecomeHost()
     {
@@ -147,6 +147,8 @@ internal sealed partial class NetSession
         Deliver(InboxRecord.NowHost);
         if (_lost || _closing) return;
         _nextMachine = Math.Max(_nextMachine, _machines.Keys.Last() + 1);
+        // Later joiners on the local network find the game here, at this machine's listener port.
+        _answerer ??= SearchAnswerer.Start(this, _options.BindAddress, _options.Port, _options);
         // The list's loopback entries meant "on the old host's machine"; from now on loopback means "on this machine", so they
         // become the address this machine reached the old host at (itself loopback when they share a machine).
         foreach (var machine in _machines.Values)

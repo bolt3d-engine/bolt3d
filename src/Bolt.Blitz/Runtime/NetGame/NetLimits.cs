@@ -35,6 +35,10 @@ internal static class NetLimits
     /// <summary>How long leaving the game waits for each of its threads once every connection is closed.</summary>
     public const int ThreadJoinMilliseconds = 2000;
 
+    /// <summary>Most distinct games one search keeps (further answers are ignored), and the size of every buffer a search
+    /// datagram is received into (larger than the longest query or answer, so a longer datagram never parses).</summary>
+    public const int MaxFoundGames = 64, SearchBufferBytes = 512;
+
     /// <summary>The player id of player <paramref name="n"/> created by <paramref name="machine"/> (machine 1..32767, n 1..65535).</summary>
     public static int PlayerId(int machine, int n) => machine * PlayerBlock + n;
 
