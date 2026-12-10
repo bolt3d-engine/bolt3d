@@ -1,0 +1,1 @@
+Commands that play a film clip on the graphics screen. `OpenMovie` opens a file, `DrawMovie` draws the picture that is due now, each time you call it, and `MoviePlaying` says whether the clip has ended; `CloseMovie` frees it. Bolt plays MPEG-1 files (`.mpg`). The example [movie.bb](example:movie.bb) plays a short clip in the middle of the screen.

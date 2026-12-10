@@ -41,6 +41,7 @@ Bolt adds 114 commands that Blitz3D does not have, and the categories marked (Bo
 - [Audio](category:audio): Sounds, music and channels.
 - [Bank](category:bank): Blocks of memory that you fill and read yourself.
 - [Brush](category:brush): Looks that you lay over a mesh or a surface in one go.
+- [BSP](category:bsp): Whole levels in the Quake 3 format, with their light maps.
 - [Camera](category:camera): Range, view, fog and projection of a camera.
 - [Camera effects](category:camera-effects): Glow, blur, depth of field and other effects on a camera's picture (Bolt's own).
 - [Collision](category:collision): Making entities bump into each other, and reading what they hit.
@@ -56,6 +57,7 @@ Bolt adds 114 commands that Blitz3D does not have, and the categories marked (Bo
 - [Maths](category:maths): Angles, roots, rounding and random numbers.
 - [MD2](category:md2): Models in the MD2 format and their animation.
 - [Mesh](category:mesh): Building and changing the shape of a model.
+- [Movie](category:movie): Playing film clips on the graphics screen.
 - [NetGame](category:netgame): Games for several players over the network: hosting, joining, players and messages.
 - [Physics 2D](category:physics-2d): Bodies, joints and a step for a flat world (Bolt's own).
 - [Physics 3D](category:physics-3d): Bodies, gravity, pushes and joints for 3D entities (Bolt's own).
@@ -65,6 +67,7 @@ Bolt adds 114 commands that Blitz3D does not have, and the categories marked (Bo
 - [Platform](category:platform): Which system the program runs on (Bolt's own).
 - [Render](category:render): Lighting, drawing into textures and clipping for mirrors and water (Bolt's own).
 - [Shadow](category:shadow): Shadows of lights, and what casts and receives them (Bolt's own).
+- [Socket](category:socket): Sending and receiving data over the network with TCP and UDP.
 - [Sprite](category:sprite): Flat pictures in the 3D world, planes and mirrors.
 - [Stream](category:stream): Reading and writing values in files and streams.
 - [String](category:string): Cutting, searching and converting text.
@@ -73,4 +76,4 @@ Bolt adds 114 commands that Blitz3D does not have, and the categories marked (Bo
 - [Terrain](category:terrain): Landscapes drawn from a height map.
 - [Text](category:text): Writing text on the graphics screen.
 - [Texture](category:texture): Pictures wrapped on 3D models.
-- [Not implemented](category:not-implemented): Blitz3D commands that Bolt does not provide yet.
+- [Not implemented](category:not-implemented): Blitz3D commands that Bolt does not provide.

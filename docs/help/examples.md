@@ -43,6 +43,9 @@ Six small programs for beginners. Each has a help page that builds it step by st
 - [particles.bb](particles.bb): A fountain of up to 400 sprites that fall, bounce, shrink and fade. (help: examples/particles)
 - [textures.bb](textures.bb): A second texture layer with blend modes, a sliding texture and a sphere dressed by a brush. (help: examples/textures)
 - [terrain.bb](terrain.bb): A height-map terrain with two textures that you walk on and can dig. (help: examples/terrain)
+- [sockets.bb](sockets.bb): One program is both a TCP server and its client over 127.0.0.1, sending lines each way, then one UDP message to itself. (help: examples/sockets)
+- [movie.bb](movie.bb): A three-second film clip played in the middle of the screen with OpenMovie and DrawMovie.
+- [netgame.bb](netgame.bb): Two or more players each move a square and every window shows all of them; run it twice, and the first hosts while the second joins.
 - [level.bb](level.bb): A glide through a Quake 3 level with LoadBSP, BSPLighting and BSPAmbientLight; Space switches the lightmaps. The level is OpenArena's oa_dm1 by the OpenArena Team, GPL-2+, credited in level/CREDITS.md.
 
 ## Demos

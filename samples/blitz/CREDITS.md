@@ -44,4 +44,8 @@ These files and folders were made for the project and carry its terms. The scrip
 - `media/terrain/heightmap.png` (made by `media/terrain/make-terrain.py`)
 - `sprites/` (made by `sprites/make-sprites.ps1`)
 
-The island has its own credits: [island/CREDITS.md](island/CREDITS.md).
+Three folders have credits of their own:
+
+- the island demo: [island/CREDITS.md](island/CREDITS.md);
+- the Quake 3 level of `level.bb`, which is under the GPL (version 2 or later), with the licence text in `level/COPYING`: [level/CREDITS.md](level/CREDITS.md);
+- the dancing shark's model (CC0) and music (CC-BY 3.0): [shark/CREDITS.md](shark/CREDITS.md).
