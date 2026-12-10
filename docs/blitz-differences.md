@@ -901,6 +901,25 @@ Accepted as real Blitz3D accepts them, with the same result (a future `--strict`
   Blitz3D's own help are off by one (`For x = 1 To 640` on a 640-wide screen; `For x = 0 To GraphicsWidth()`) and
   therefore stop here. The fix in the program: `For x = 0 To 639` (or `To GraphicsWidth() - 1`).
 
+## Networking (TCP and UDP)
+
+- **`SendUDPMsg` without a port** sends to the stream's own port, as the help says. Blitz3D's code byte-swaps that
+  port and sends elsewhere (8080 goes to 36895).
+- **Writes give up.** A TCP write gives up when no byte of it can go out for the read timeout of `TCPTimeouts`
+  (10 seconds when it is 0 or less), and a `SendUDPMsg` when its message cannot go out for that long; either fails
+  the stream: `Eof` gives -1 from then on. A peer that reads slowly but steadily never makes a write give up. Blitz3D
+  can wait forever on a peer that stops reading.
+- **`OpenTCPStream` gives up after 21 seconds** on every system and returns 0. Blitz3D waits as long as the system
+  does (about 21 seconds on Windows, longer elsewhere). A refused port returns 0 without that wait, as in Blitz3D
+  (on Windows after about 2 seconds, because the system tries again).
+- **IPv4 only.** A name with no IPv4 address counts 0 in `CountHostIPs` and does not open, as in Blitz3D.
+  `localhost` is 127.0.0.1 even where the system lists the IPv6 address first.
+- **Sending to 0.0.0.0 fails** on every system, as on Windows (Linux would deliver it locally).
+- **A negative accept timeout acts as 0.** In Blitz3D it breaks the server for good.
+- **Bad handles are checked in release mode too**, with Blitz3D's debug texts (`TCP Stream does not exist`,
+  `UDP Stream does not exist`, `TCP Server does not exist`, `Host index out of range`).
+- **Ports keep their low 16 bits**, as in Blitz3D: `CreateTCPServer(port + 65536)` listens on `port`.
+
 ## Errors
 
 - **Checks are always on.** Bad image, font, buffer, entity, texture and brush handles, frame numbers, array
@@ -978,7 +997,7 @@ A text marked "(Blitz3D's text)" is one Blitz3D uses elsewhere, applied here whe
 
 ## Not implemented
 
-Networking, `CallDLL`, DirectInput switches and `RuntimeStats`. Programs that
+The multiplayer commands (`StartNetGame` and the others), `CallDLL`, DirectInput switches and `RuntimeStats`. Programs that
 use them still compile; they stop with `Command 'CallDLL' is not implemented yet` (with the command's name) at the
 first such call. `bolt check program.bb` lists them in advance. The full list is in
 [`reports/command-coverage.md`](reports/command-coverage.md).

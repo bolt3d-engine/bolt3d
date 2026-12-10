@@ -21,7 +21,7 @@ public sealed class BlitzFile : BlitzStream, IDisposable
     internal string FullPath => file.Name;
 
     /// <summary>Always true for a file opened only for writing, as in Blitz3D (its end-of-file test is a failed read).</summary>
-    public override bool Eof => !canRead || file.Position >= file.Length;
+    public override int Eof => !canRead || file.Position >= file.Length ? EofOk : EofNot;
 
     public override long Remaining => canRead ? Math.Max(0, file.Length - file.Position) : 0;
 

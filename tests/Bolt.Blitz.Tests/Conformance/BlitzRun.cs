@@ -53,6 +53,35 @@ static class BlitzRun
     public static BlitzRuntimeException Fails(string source, string input = "") =>
         Assert.Throws<BlitzRuntimeException>(() => Load(source, new TestHost(input)).Run());
 
+    /// <summary>Like <see cref="Output"/> for programs that use sockets: the run binds to 127.0.0.1 only (never the oracle:
+    /// Blitz3D must not listen), in debug or release mode. Delay waits for real, so the peer's bytes can arrive meanwhile;
+    /// <paramref name="options"/> may change the run's other options (its working directory, say).</summary>
+    public static string LoopbackOutput(string source, bool debug = true, Action<BlitzRunOptions>? options = null)
+    {
+        var host = RealTimeHost();
+        LoadLoopback(source, host, debug, options).Run();
+        return host.Output.ToString();
+    }
+
+    /// <summary>The runtime error a socket program stops with, bound to 127.0.0.1 only, in debug or release mode (Delay
+    /// waits for real).</summary>
+    public static BlitzRuntimeException LoopbackFails(string source, bool debug = true, Action<BlitzRunOptions>? options = null) =>
+        Assert.Throws<BlitzRuntimeException>(() => LoadLoopback(source, RealTimeHost(), debug, options).Run());
+
+    public static BlitzProgram LoadLoopback(string source, IBlitzHost host, bool debug = true, Action<BlitzRunOptions>? options = null)
+    {
+        var o = new BlitzRunOptions { Host = host, Debug = debug && !ForceRelease, SocketBindAddress = System.Net.IPAddress.Loopback };
+        options?.Invoke(o);
+        return BlitzProgram.LoadFromText(File, source, o);
+    }
+
+    static TestHost RealTimeHost()
+    {
+        var host = new TestHost();
+        host.Delayed += milliseconds => Thread.Sleep(Math.Max(0, milliseconds));
+        return host;
+    }
+
     /// <summary>The compile error of the program.</summary>
     public static BlitzCompileException CompileError(string source) =>
         Assert.Throws<BlitzCompileException>(() => Load(source, new TestHost()));
