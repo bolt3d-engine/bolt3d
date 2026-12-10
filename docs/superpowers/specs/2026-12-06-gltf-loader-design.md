@@ -316,3 +316,50 @@ a report in `docs/reports/gltf-loader.md`.
 File and class layout inside the `Gltf*` files; the exact wording of the debug lines; how `Problem` reaches
 `WarnOnce`; whether sampled keys are trimmed further; the fixtures' exact shapes; where the picture tests sit among
 the existing baseline suites.
+
+## As built
+
+Where the code differs from the text above, the code is right; its class remarks (`src/Bolt/Scene/Loading/Gltf*.cs`)
+say what it does. The differences:
+
+- **Validation mode `Skip`, not the lenient mode.** The library's `TryFix` and `Strict` modes walk the node tree by
+  recursion and overflowed the stack on a chain 200,000 nodes deep in a trial; they also read every accessor in full
+  before any limit is applied. The library is opened with `ValidationMode.Skip`. What validation would have caught is
+  caught by the pre-check, the loader's own check of the library's node list (no recursion), the checks on each
+  accessor's own numbers before its values are read, and the catch around every library call.
+- **Own interpolation code.** The library's cubic-spline sampler was measured not to scale the tangents by the time
+  between keys, which the specification asks for. So `STEP`, `LINEAR` and `CUBICSPLINE` are sampled by the loader's
+  own code after the glTF 2.0 specification (Appendix C); the library's curve sampler is not used. The animation
+  sampler's accessor numbers are read through the library's public `IReflectionObject` fields.
+- **Relative frame tolerance.** A key time counts as frame n when it is within max(1e-4, n x 1e-6) frames of n, so
+  that a key written as a float near n/60 s is frame n however late in the animation it is. A sequence's length is
+  rounded up after that tolerance is taken off.
+- **Skins: the stored mesh is the rest shape.** "Skins" says the vertices are moved by the inverse of the mesh node's
+  world transform. As built, the stored mesh is the file's rest shape seen from the model: `LoadMesh` is exact for
+  any file; `LoadAnimMesh` is exact when every joint the vertices use has the same rest-times-inverse-bind matrix
+  (the usual case, including exports that keep a mesh scale in the inverse binds), and otherwise stores the file's
+  vertices as they are, so the box is approximate, with one debug line. The drawn mesh is what the file says in
+  every case.
+- **Skin limits.** Up to 127 joints are drawn skinned, as designed. A skin of 128 to 254 joints loads, and its
+  surfaces that use a later joint are drawn without bones; a skin of more than 254 joints (a vertex names its bone
+  in a byte) loads without bones. At most 65,536 inverse bind matrices are read for one skin.
+- **Winding of a skinned mesh** follows whether its bind matrices mirror (more of a surface's vertices than not), not
+  the specification's literal rule on the mesh node's determinant. The two agree for usual exports.
+- **Mirrored nodes.** The engine does not turn culling round for a mirrored entity, so a mesh under a node whose
+  rest-pose world transform has a negative determinant is stored with its triangles reversed once more, with its
+  normals signed to match, for `LoadMesh` and `LoadAnimMesh` each. `UpdateNormals` on such a mesh later lights its
+  back.
+- **Matrices that are not exact.** The design took node matrices to be decomposable, as the specification requires.
+  Real exports break that (a scale of 0 is common), so a sheared matrix or one with an axis of length 0 loads with the
+  nearest translation, rotation and scale, and one debug line.
+- **The sentence cap.** At most 16 sentences about what was left out are kept and written for one file, and one
+  more gives the count of the rest, so a file naming millions of missing images cannot flood the output.
+- **Duplicate JSON keys** refuse the file. The library joins repeated lists, so the pre-check would see only part of
+  what the library reads.
+- **`LoadAnimSeq` opens no image file.** With the "animation only" hint a file that only images name is not opened,
+  not merely not decoded.
+- **The debug line.** One per command and file per run (`LoadMesh: "x.glb": <sentence>`): the reason when the load
+  gives 0, otherwise the first thing left out.
+- **Refused data URIs.** An undecodable or mislabelled image embedded as a data URI makes the library refuse the
+  whole file when it is opened; a bad image in a file beside the model or in a `.glb` chunk only leaves that texture
+  out.
