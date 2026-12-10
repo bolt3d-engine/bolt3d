@@ -218,7 +218,7 @@ public sealed partial class ExampleMediaTests
             foreach (Match m in Quoted().Matches(ProgramText(entry.Path)))
             {
                 var s = m.Groups[1].Value;
-                if (s.Contains('\\') || Regex.IsMatch(s, @"^[A-Za-z]:"))
+                if (s.Contains('\\') || Regex.IsMatch(s, @"^[A-Za-z]:[\\/]"))
                     failures.Add($"{Relative(samplesFolder, entry.Path)}: the string \"{s}\" has a backslash or a drive letter");
             }
         foreach (var file in Under(samplesFolder).Where(IsMedia))
@@ -274,7 +274,7 @@ public sealed partial class ExampleMediaTests
 
     /// <summary>Categories whose example comes in Task 4 (media), so their introduction need not link one yet. Remove a
     /// title as its example arrives.</summary>
-    static readonly string[] PendingExampleCategories = ["Animation", "Audio", "Brush", "Loading", "MD2", "Sprite", "Terrain", "Texture"];
+    static readonly string[] PendingExampleCategories = ["Animation", "Audio", "Brush", "Loading", "Sprite", "Terrain", "Texture"];
 
     [Fact]
     public void EveryCategoryHasAnExample()
@@ -326,7 +326,7 @@ public sealed partial class ExampleMediaTests
             File.WriteAllText(Path.Combine(s, "gems", "Gem.PNG"), "x");
             File.WriteAllText(Path.Combine(s, "gems", "stray.wav"), "x");
             File.WriteAllText(Path.Combine(s, "island", "free.png"), "x");
-            File.WriteAllText(Path.Combine(s, "game.bb"), "; by Nobody\nLoadImage(\"gems/Gem.PNG\")\nx$ = \"C:\\a\\b.png\"\n");
+            File.WriteAllText(Path.Combine(s, "game.bb"), "; by Nobody\nLoadImage(\"gems/Gem.PNG\")\nx$ = \"C:\\a\\b.png\"\ny$ = \"C:/a.png\"\n");
             File.WriteAllText(Path.Combine(h, "examples.md"), "## Examples\n- [Game](game.bb): A game. (help: examples/game)\n");
             File.WriteAllText(Path.Combine(h, "examples", "game.md"), "# Game\n\n## Media\n\nSomeone Else, https://opengameart.org/other\n");
             File.WriteAllText(Path.Combine(s, "CREDITS.md"),

@@ -181,8 +181,8 @@ While Not KeyHit(KEY_ESC)
 
 	Color 200, 255, 200
 	Text 400, y + 20, "scores.txt, first line: " + FirstTextLine(textFile)
-	Text 400, y + 60, "Running on " + SystemName()
 	Text 400, y + 40, "FileType of scores.dat: " + FileType(dataFile) + "  (0: none, 1: file)"
+	Text 400, y + 60, "Running on " + SystemName()
 
 	Flip
 Wend

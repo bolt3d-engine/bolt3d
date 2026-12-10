@@ -4,7 +4,7 @@ A bank of 256 bytes shown as a grid of 16 by 16 squares, each as bright as the b
 
 ## What it leaves behind
 
-S writes one file, `bank.bin` (256 bytes), into a folder called `Bolt3D` inside the computer's temporary folder (the one `SystemProperty("tempdir")` gives), making the folder if it is missing. D deletes the file; the folder stays. Nothing is written next to the program or in the examples folder.
+S writes one file, `bank.bin` (256 bytes), into a folder called `Bolt3D` inside the computer's temporary folder (the one `SystemProperty("tempdir")` gives), making the folder if it is missing. D deletes the file; the folder stays. The empty Bolt3D folder is made when the program starts, even if nothing is saved. Nothing is written next to the program or in the examples folder.
 
 Run it from its own folder (the examples pane does). It needs no files of its own.
 

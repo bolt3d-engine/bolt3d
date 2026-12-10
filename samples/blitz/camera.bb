@@ -54,7 +54,6 @@ For i = 0 To 9
 Next
 
 ball = CreateSphere(16)
-ScaleEntity ball, 1, 1, 1
 EntityColor ball, 230, 60, 50
 
 fog = True : corner = True

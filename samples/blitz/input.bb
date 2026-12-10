@@ -59,7 +59,7 @@ While Not KeyHit(KEY_ESC)
 		For i = 0 To 7 : recent(i) = "" : Next
 	EndIf
 
-	; Remember every key hit in this frame: ask each key of the picture, and Space too.
+	; Remember every key hit in this frame: ask each key of the picture.
 	For k.Key = Each Key
 		If KeyHit(k\code)
 			For i = 7 To 1 Step -1 : recent(i) = recent(i - 1) : Next

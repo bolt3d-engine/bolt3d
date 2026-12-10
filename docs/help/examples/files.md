@@ -4,7 +4,7 @@ A table of the best eight scores kept in memory. It is written to a file in two 
 
 ## What it leaves behind
 
-The files go into a folder called `Bolt3D` inside the computer's temporary folder (the one `SystemProperty("tempdir")` gives), and the folder is made if it is missing. After S the folder holds `scores.dat` and `scores.txt`, a few dozen bytes each. The D key deletes both; the folder stays, empty. Nothing is written next to the program or in the examples folder.
+The files go into a folder called `Bolt3D` inside the computer's temporary folder (the one `SystemProperty("tempdir")` gives), and the folder is made if it is missing. After S the folder holds `scores.dat` and `scores.txt`, a few dozen bytes each. The D key deletes both; the folder stays, empty. The empty Bolt3D folder is made when the program starts, even if nothing is saved. Nothing is written next to the program or in the examples folder.
 
 Run it from its own folder (the examples pane does). It needs no files of its own.
 

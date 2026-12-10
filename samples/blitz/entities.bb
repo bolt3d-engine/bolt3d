@@ -1,7 +1,7 @@
 ; entities.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
 ;
 ; Shows: parents and children. A small solar system is built from pivots: an entity that has a parent is placed and turned
-; in the parent's own space, so turning one pivot carries everything under it. The sun turns its planets' orbit pivots; each
+; in the parent's own space, so turning one pivot carries everything under it. The orbit pivots are turned directly, not as children of the sun; each
 ; planet sits in a pivot of its own; the moon's pivot is under the Earth's pivot, so the moon goes round the Earth while the
 ; Earth goes round the sun. EntityParent with its global option moves the moon to a different parent without it jumping.
 ; Labels are put on the screen with CameraProject and the name of each entity (NameEntity, EntityName).

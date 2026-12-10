@@ -29,7 +29,7 @@ name(2) = "By time: x = x + speed * seconds since the last frame"
 name(3) = "Fixed steps: 60 steps a second, as many as the clock asks for"
 
 start = MilliSecs()                          ; when the program (or the last R) began
-lastTime = start                                 ; the time of the last frame
+lastTime = start                             ; the time of the last frame
 owed# = 0                                    ; time the fixed steps have not used yet
 frames = 0 : fps = 0 : fpsTime = start
 
