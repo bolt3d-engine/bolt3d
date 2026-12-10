@@ -176,7 +176,25 @@ Counted with a filter on the test names that contain `Gltf`, after `dotnet build
 The filter leaves out three classes of this branch whose names do not contain `Gltf`: `CopyAnimatorOrderTests`,
 `LoadedSequencesTests` and `TextureFromMemoryTests` (`Bolt.Tests`), 21 passed, 0 failed, 0 skipped.
 
-Full run: <to be filled in by the controller after the final review>
+Full run, 2026-12-10, on the branch after `main` (2a39301) was merged into it (head d3d5580): `dotnet build` 0
+warnings, 0 errors; `dotnet test --no-build --blame-hang --blame-hang-timeout 10m`:
+
+| Test project | Passed | Failed | Skipped |
+|---|---|---|---|
+| Bolt.Tests | 2801 | 0 | 2 |
+| Bolt.SmokeTests | 656 | 0 | 3 |
+| Bolt.Blitz.SmokeTests | 1472 | 1 | 4 |
+| Bolt.Blitz.Tests | 2629 | 3 | 30 |
+| Bolt.Ide.Tests | 510 | 15 | 0 |
+| Bolt.Physics.Tests | 390 | 0 | 0 |
+| Bolt.Audio.Tests | 221 | 0 | 3 |
+| Bolt.Video.Tests | 111 | 0 | 1 |
+
+The 19 failures come with `main`, not with this branch. They are tests that still expect `OpenMovie` and `DrawMovie`
+to be missing commands (`main` has since implemented them) and help tests that expect a `bsp` category page and
+pages for the BSP, socket and movie commands. Against `main`, this branch changes nothing in those tests, in the
+command set or in the IDE; under `docs/help` it changes only the five loading pages. They are left for the one
+check after all merges.
 
 ## Open points
 
