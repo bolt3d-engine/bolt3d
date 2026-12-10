@@ -248,6 +248,13 @@ internal static class FrameCodec
         PutU16(s, port);
     }
 
+    /// <summary>
+    /// Whether two names are the same on the wire: their Latin-1 bytes are equal (case included). A character above U+00FF
+    /// is sent as '?', so a name compares with what a peer decodes from it.
+    /// </summary>
+    public static bool SameName(string a, string b) =>
+        Encoding.Latin1.GetBytes(a).AsSpan().SequenceEqual(Encoding.Latin1.GetBytes(b));
+
     private static void PutName(MemoryStream s, string name)
     {
         var bytes = Encoding.Latin1.GetBytes(name);

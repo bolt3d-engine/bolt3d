@@ -98,12 +98,15 @@ internal static class GameSearch
 
     /// <summary>
     /// Splits a join address: <c>1.2.3.4</c>, <c>1.2.3.4:47701</c>, <c>name</c>, <c>name:47701</c>, <c>[::1]:47701</c>,
-    /// <c>[::1]</c> or a bare IPv6 address. False for an empty host and a port that is not 1 to 65535.
+    /// <c>[::1]</c> or a bare IPv6 address; surrounding whitespace is ignored. False for an empty host, whitespace inside,
+    /// and a port that is not 1 to 65535.
     /// </summary>
     public static bool TryParseAddress(string text, out string host, out int? port)
     {
         host = "";
         port = null;
+        text = text.Trim();
+        if (text.Any(char.IsWhiteSpace)) return false;
         string portText;
         if (text.StartsWith('['))
         {
@@ -242,9 +245,18 @@ internal static class GameSearch
     private static List<IPEndPoint> BroadcastTargets(NetGameOptions options)
     {
         var addresses = new List<IPAddress> { IPAddress.Loopback };
+        NetworkInterface[] interfaces;
         try
         {
-            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+            interfaces = NetworkInterface.GetAllNetworkInterfaces();
+        }
+        catch (Exception e) when (e is NetworkInformationException or PlatformNotSupportedException or SocketException)
+        {
+            interfaces = [];   // interfaces could not be listed: loopback only
+        }
+        foreach (var nic in interfaces)
+        {
+            try
             {
                 if (nic.OperationalStatus != OperationalStatus.Up) continue;
                 foreach (var unicast in nic.GetIPProperties().UnicastAddresses)
@@ -254,10 +266,10 @@ internal static class GameSearch
                     addresses.Add(BroadcastOf(unicast.Address, mask));
                 }
             }
-        }
-        catch (NetworkInformationException)
-        {
-            // Interfaces could not be listed: loopback only.
+            catch (Exception e) when (e is NetworkInformationException or PlatformNotSupportedException or SocketException)
+            {
+                // This interface could not be read; the others still count.
+            }
         }
         return [.. addresses.Distinct().SelectMany(a => Ports(options.Port).Select(p => new IPEndPoint(a, p)))];
     }
@@ -311,7 +323,7 @@ internal static class GameSearch
     private static bool TryReadAnswer(ReadOnlySpan<byte> datagram, string gameName, IPAddress address, out FoundGame answer)
     {
         answer = default;
-        if (!TryParse(datagram, SearchKind.Answer, out var name, out var tail) || name != gameName) return false;
+        if (!TryParse(datagram, SearchKind.Answer, out var name, out var tail) || !FrameCodec.SameName(name, gameName)) return false;
         var port = BinaryPrimitives.ReadUInt16LittleEndian(tail[NetLimits.GameIdBytes..]);
         var players = BinaryPrimitives.ReadUInt16LittleEndian(tail[(NetLimits.GameIdBytes + 2)..]);
         if (port == 0 || players > MaxPlayers) return false;
@@ -331,6 +343,9 @@ internal sealed class SearchAnswerer : IDisposable
 {
     /// <summary>The length of the window <see cref="GameSearch.MaxAnswersPerSecond"/> counts over.</summary>
     private const long SecondMilliseconds = 1000;
+
+    /// <summary>How long one wait for a datagram lasts before the closed flag is looked at again.</summary>
+    private const int PollMicroseconds = 50_000;
 
     private readonly NetSession _session;
     private readonly Socket _socket;
@@ -393,15 +408,22 @@ internal sealed class SearchAnswerer : IDisposable
             int count;
             try
             {
+                // Closing a socket does not reliably wake a blocked receive on every OS, so wait in short slices.
+                if (!_socket.Poll(PollMicroseconds, SelectMode.SelectRead)) continue;
                 count = _socket.ReceiveFrom(buffer, ref sender);
+            }
+            catch (SocketException e) when (!_closed && e.SocketErrorCode is SocketError.MessageSize or SocketError.ConnectionReset)
+            {
+                continue;   // a datagram larger than the buffer, or a reset from an earlier answer: the next may be fine
             }
             catch (Exception e) when (e is SocketException or ObjectDisposedException)
             {
                 if (_closed) return;
-                continue;   // a datagram larger than the buffer, or a reset from an earlier answer
+                Thread.Sleep(PollMicroseconds / 1000);   // a failing socket: retry, but never spin
+                continue;
             }
             if (!GameSearch.TryParse(buffer.AsSpan(0, count), SearchKind.Query, out var name, out var padding)) continue;
-            if (padding.ContainsAnyExcept((byte)0) || name != _session.GameName) continue;
+            if (padding.ContainsAnyExcept((byte)0) || !FrameCodec.SameName(name, _session.GameName)) continue;
             var now = Environment.TickCount64;
             if (now - secondStarted >= SecondMilliseconds)
             {

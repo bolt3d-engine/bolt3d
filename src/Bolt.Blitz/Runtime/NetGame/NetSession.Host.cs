@@ -140,7 +140,7 @@ internal sealed partial class NetSession
     {
         RefuseReason? refuse =
             hello.Version != NetLimits.ProtocolVersion ? RefuseReason.VersionDiffers
-            : hello.GameName != GameName ? RefuseReason.NameDiffers
+            : !FrameCodec.SameName(hello.GameName, GameName) ? RefuseReason.NameDiffers
             : _machines.Count >= NetLimits.MaxMachines || _nextMachine > NetLimits.MaxMachineNumber ? RefuseReason.GameFull
             : null;
         if (refuse is { } reason)

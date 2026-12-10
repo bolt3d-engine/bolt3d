@@ -215,6 +215,44 @@ public class GameSearchTests
     }
 
     [Fact]
+    public void The_answer_limit_starts_again_after_a_second()
+    {
+        var memory = new MemoryTransport();
+        var host = NetTestKit.Host(memory);
+        var answerer = new IPEndPoint(IPAddress.Loopback, host.SearchPort);
+        using var client = LoopbackClient();
+        var query = GameSearch.Query("game");
+        var clock = Stopwatch.StartNew();   // started before the first answer, so the window ends before 1 s on it
+        for (var i = 0; i < GameSearch.MaxAnswersPerSecond; i++) client.Send(query, query.Length, answerer);
+        Assert.Equal(GameSearch.MaxAnswersPerSecond, ReceiveFor(client, QuietMilliseconds).Count);
+        client.Send(query, query.Length, answerer);
+        Assert.Empty(ReceiveFor(client, QuietMilliseconds));   // the 21st in this second
+        // The window is one real second from the first answer; wait until it has surely passed.
+        Thread.Sleep((int)Math.Max(0, 1100 - clock.ElapsedMilliseconds));
+        // Mutation: fails if the count never starts again (the host would stay silent after 20 queries in all).
+        client.Send(query, query.Length, answerer);
+        Assert.Single(ReceiveFor(client, QuietMilliseconds));
+        host.Dispose();
+        AssertNoNetThreads();
+    }
+
+    [Fact]
+    public void A_name_beyond_latin1_is_found_and_joined()
+    {
+        var memory = new MemoryTransport();
+        const string name = "g\u0101me \u20AC";
+        var host = NetTestKit.Host(memory, name);
+        var found = Assert.Single(GameSearch.Find(name, Targets(host)));
+        Assert.Equal(host.Port, found.Port);
+        Assert.NotNull(GameSearch.Ask(name, IPAddress.Loopback, host.SearchPort, Options()));
+        var joiner = Join(host, memory, name);
+        Assert.Equal(host.GameId, joiner.GameId);
+        joiner.Dispose();
+        host.Dispose();
+        AssertNoNetThreads();
+    }
+
+    [Fact]
     public void Ask_returns_the_tcp_port()
     {
         var memory = new MemoryTransport();
@@ -275,6 +313,7 @@ public class GameSearchTests
         Assert.Equal(IPAddress.Parse("192.168.1.255"), GameSearch.BroadcastOf(IPAddress.Parse("192.168.1.17"), IPAddress.Parse("255.255.255.0")));
         Assert.Equal(IPAddress.Parse("10.15.255.255"), GameSearch.BroadcastOf(IPAddress.Parse("10.12.3.4"), IPAddress.Parse("255.252.0.0")));
         Assert.Equal(IPAddress.Parse("172.16.5.5"), GameSearch.BroadcastOf(IPAddress.Parse("172.16.5.5"), IPAddress.Parse("255.255.255.255")));
+        Assert.Equal(IPAddress.Parse("10.0.0.5"), GameSearch.BroadcastOf(IPAddress.Parse("10.0.0.4"), IPAddress.Parse("255.255.255.254")));
     }
 
     [Theory]
@@ -285,7 +324,14 @@ public class GameSearchTests
     [InlineData("[::1]:47701", true, "::1", 47701)]
     [InlineData("[::1]", true, "::1", null)]
     [InlineData("::1", true, "::1", null)]
+    [InlineData(" 1.2.3.4 ", true, "1.2.3.4", null)]
+    [InlineData("\tname:47701\n", true, "name", 47701)]
     [InlineData("", false, "", null)]
+    [InlineData("   ", false, "", null)]
+    [InlineData("a :5", false, "", null)]
+    [InlineData("a: 5", false, "", null)]
+    [InlineData("a b", false, "", null)]
+    [InlineData("[ ::1]:5", false, "", null)]
     [InlineData(":5", false, "", null)]
     [InlineData("a:b", false, "", null)]
     [InlineData("a:70000", false, "", null)]
