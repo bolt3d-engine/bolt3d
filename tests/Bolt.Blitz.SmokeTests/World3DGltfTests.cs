@@ -138,4 +138,33 @@ public sealed class World3DGltfTests : IDisposable
         Assert.Equal("LoadMesh: \"a.glb\": refused: why\nLoadMesh: \"b.glb\": left out: one\n", log.ToString());
         Assert.Equal(8, SentencesProbe.Heard.Count);   // the report set before hears every sentence
     }
+
+    /// <summary>The once-per-file key cannot meet another warning's key: a file named "memory" refused by LoadMesh,
+    /// then a LoadMesh that runs out of memory, give a line each.</summary>
+    [Fact]
+    public void A_file_named_like_another_warning_still_gives_both_lines()
+    {
+        var log = new StringWriter { NewLine = "\n" };
+        var previous = Console.Error;
+        GraphicsRun.OnGpu(() => Console.SetError(log));
+        string output;
+        try
+        {
+            output = GraphicsRun.RunWith("""
+                Graphics3D 320,240,0,2
+                Print ProbeSentences("memory",0)+" "+ProbeOutOfMemoryLoad("big.x")
+                """,
+                o =>
+                {
+                    o.Commands.Add(typeof(SentencesProbe));
+                    o.Commands.Add(typeof(World3DLoadingTests.OutOfMemoryLoadProbe));
+                }, null).Output;
+        }
+        finally
+        {
+            GraphicsRun.OnGpu(() => Console.SetError(previous));
+        }
+        Assert.Equal("0 -7\n", output);
+        Assert.Equal("LoadMesh: \"memory\": refused: why\nLoadMesh could not load \"big.x\": out of memory\n", log.ToString());
+    }
 }

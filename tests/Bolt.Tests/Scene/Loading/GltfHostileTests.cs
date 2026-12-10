@@ -70,8 +70,10 @@ public sealed class GltfHostileTests(ITestOutputHelper output) : IDisposable
     // ---------------------------------------------------------------- loading
 
     /// <summary>Both reads of the file at <paramref name="path"/>: each gives a model (freed here) or null, within
-    /// <see cref="LoadBudget"/>, and the world and its textures are as before. True when the animated read loaded.</summary>
-    bool TryBoth(string path)
+    /// <see cref="LoadBudget"/>, without an exception (<paramref name="failures"/>), and the world and its textures are
+    /// as before. Every message starts with <paramref name="copy"/>, which says which copy it is. True when the
+    /// animated read loaded.</summary>
+    bool TryBoth(string path, string copy, LoaderFailures failures)
     {
         var textures = _world.Textures.ActiveCount;
         var clock = Stopwatch.StartNew();
@@ -82,10 +84,12 @@ public sealed class GltfHostileTests(ITestOutputHelper output) : IDisposable
         var mesh = ModelLoader.Load(_world, path);
         var meshTime = clock.Elapsed;
         mesh?.Free();
-        Assert.Empty(_world.Entities);
-        Assert.Equal(textures, _world.Textures.ActiveCount);
+        failures.AssertNone(copy);
+        Assert.True(_world.Entities.Count == 0, $"{copy}: {_world.Entities.Count} entities are left in the world");
+        Assert.True(textures == _world.Textures.ActiveCount,
+            $"{copy}: {_world.Textures.ActiveCount - textures} textures are left in the world");
         Assert.True(animatedTime <= LoadBudget && meshTime <= LoadBudget,
-            $"a damaged copy took {animatedTime.TotalSeconds:0.0} s (LoadAnimMesh) and {meshTime.TotalSeconds:0.0} s (LoadMesh)");
+            $"{copy}: took {animatedTime.TotalSeconds:0.0} s (LoadAnimMesh) and {meshTime.TotalSeconds:0.0} s (LoadMesh)");
         return tree is not null;
     }
 
@@ -119,32 +123,36 @@ public sealed class GltfHostileTests(ITestOutputHelper output) : IDisposable
         var whole = File.ReadAllBytes(path);
         using var failures = new LoaderFailures();
         using var problems = new LoaderProblems();   // kept out of the test's output
-        Assert.True(TryBoth(path), fixture + " itself does not load");
+        Assert.True(TryBoth(path, fixture, failures), fixture + " itself does not load");
 
         var clock = Stopwatch.StartNew();
         int loaded = 0, refused = 0;
-        bool Try(byte[] bytes)
+        bool Try(byte[] bytes, string copy)
         {
             File.WriteAllBytes(path, bytes);
-            var ok = TryBoth(path);
+            var ok = TryBoth(path, copy, failures);
             if (ok) loaded++;
             else refused++;
             return ok;
         }
         var truncatedLoaded = 0;
         for (var i = 0; i < Truncations; i++)
-            if (Try(whole[..(int)((long)i * whole.Length / Truncations)]))
+        {
+            var length = (int)((long)i * whole.Length / Truncations);
+            if (Try(whole[..length], $"{fixture} truncated to {length} of {whole.Length} bytes"))
                 truncatedLoaded++;
+        }
         var random = new Random(Seed);
         for (var i = 0; i < ByteChanges; i++)
         {
             var copy = (byte[])whole.Clone();
-            copy[random.Next(copy.Length)] ^= (byte)random.Next(1, 256);   // never 0: the byte changes
-            Try(copy);
+            var at = random.Next(copy.Length);
+            var change = (byte)random.Next(1, 256);   // never 0: the byte changes
+            copy[at] ^= change;
+            Try(copy, $"{fixture} byte {at} ^= 0x{change:X2}");
         }
         var took = clock.Elapsed;
 
-        failures.AssertNone();
         output.WriteLine($"{fixture}: {whole.Length} bytes, {loaded} loaded, {refused} refused, {took.TotalSeconds:0.00} s");
         Assert.Equal(0, truncatedLoaded);   // a cut JSON does not parse, a cut .glb is shorter than it says
         Assert.True(took <= SweepBudget, $"the sweep of {fixture} took {took.TotalSeconds:0.0} s");
@@ -173,7 +181,7 @@ public sealed class GltfHostileTests(ITestOutputHelper output) : IDisposable
     {
         var w = Triangle();
         Item(w, "accessors", 0)["count"] = 300;
-        Refused(w.WriteGltf(_temp, "count"));
+        Assert.Contains("says 300 values, but the file holds 3", Refused(w.WriteGltf(_temp, "count")));
     }
 
     [Fact]
@@ -181,7 +189,7 @@ public sealed class GltfHostileTests(ITestOutputHelper output) : IDisposable
     {
         var w = Triangle();
         Item(w, "bufferViews", 0)["byteOffset"] = 1 << 20;
-        Refused(w.WriteGltf(_temp, "view"));
+        Assert.Contains("out of bounds", Refused(w.WriteGltf(_temp, "view")));
     }
 
     /// <summary>A buffer that says it is longer than its <c>.bin</c>: what is read is the bytes that are there, so a
@@ -206,7 +214,26 @@ public sealed class GltfHostileTests(ITestOutputHelper output) : IDisposable
 
         Item(w, "bufferViews", 1)["byteLength"] = 500;   // the indices' view, past the .bin's end
         Item(w, "accessors", 1)["count"] = 250;
-        Refused(w.WriteGltf(_temp, "into"));
+        Assert.Contains("out of bounds", Refused(w.WriteGltf(_temp, "into")));
+    }
+
+    /// <summary>A buffer that says it is 2^40 bytes long: nothing is allocated from that number (the library takes it
+    /// for a number it cannot hold and the file is refused), quickly and with little memory.</summary>
+    [Fact]
+    public void ABufferOfATeraByteByItsLength_IsRefusedWithoutAllocatingForIt()
+    {
+        var w = Triangle();
+        Item(w, "buffers", 0)["byteLength"] = 1L << 40;
+        var path = w.WriteGltf(_temp, "tera");
+        var before = GC.GetTotalAllocatedBytes(precise: true);
+        var clock = Stopwatch.StartNew();
+        var sentence = Refused(path);
+        var took = clock.Elapsed;
+        var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+        output.WriteLine($"{allocated} bytes allocated, {took.TotalSeconds:0.00} s");
+        Assert.Contains("out of bounds for an Int32", sentence);
+        Assert.True(allocated < 64L << 20, $"{allocated} bytes allocated");
+        Assert.True(took <= LoadBudget, $"took {took.TotalSeconds:0.0} s");
     }
 
     [Fact]
@@ -235,7 +262,9 @@ public sealed class GltfHostileTests(ITestOutputHelper output) : IDisposable
         var mesh = Item(w, "meshes", 0);
         ((JsonObject)mesh["primitives"]![0]!["attributes"]!)["POSITION"] = ((JsonArray)w.Json["accessors"]!).Count - 1;
         var clock = Stopwatch.StartNew();
-        Refused(w.WriteGltf(_temp, "sparse"));
+        var sentence = Refused(w.WriteGltf(_temp, "sparse"));
+        Assert.Contains("no buffer view", sentence);
+        Assert.Contains($"more than the {GltfLimits.MaxUnbackedAccessorElements} read", sentence);
         Assert.True(clock.Elapsed <= LoadBudget, $"took {clock.Elapsed.TotalSeconds:0.0} s");
     }
 
@@ -256,6 +285,7 @@ public sealed class GltfHostileTests(ITestOutputHelper output) : IDisposable
         Assert.NotNull(tree);
         Assert.NotNull(mesh);
         Assert.NotEmpty(problems.Seen);
+        Assert.All(problems.Seen, sentence => Assert.Contains("could not be decoded", sentence));
         foreach (var sentence in problems.Seen) output.WriteLine(sentence);
         tree.Free();
         mesh.Free();
@@ -277,6 +307,7 @@ public sealed class GltfHostileTests(ITestOutputHelper output) : IDisposable
     {
         var w = Triangle();
         ((JsonArray)Item(w, "scenes", 0)["nodes"]!).Add(5);
-        Refused(w.WriteGltf(_temp, "scene"));
+        // the library's own message: it looks the node up by its number
+        Assert.Contains("ArgumentOutOfRangeException: Index was out of range", Refused(w.WriteGltf(_temp, "scene")));
     }
 }

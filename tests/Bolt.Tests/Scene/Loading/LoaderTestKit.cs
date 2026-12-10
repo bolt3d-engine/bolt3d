@@ -24,6 +24,14 @@ internal sealed class LoaderFailures : IDisposable
             Assert.True(_seen.Count == 0, "a loader failed by exception:\n" + string.Join("\n", _seen));
     }
 
+    /// <summary>As <see cref="AssertNone()"/>, the message starting with what was loaded (<paramref name="what"/>),
+    /// for a test that checks after each of many loads.</summary>
+    public void AssertNone(string what)
+    {
+        lock (_seen)
+            Assert.True(_seen.Count == 0, what + ": a loader failed by exception:\n" + string.Join("\n", _seen));
+    }
+
     public void Dispose() => ModelLoader.UnexpectedFailure = _before;
 }
 

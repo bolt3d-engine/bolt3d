@@ -884,10 +884,10 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
     /// past it (seen from a mesh node scaled almost to nothing): both reads refuse the file (<c>LoadMesh</c> would
     /// store numbers that are not finite, <c>LoadAnimMesh</c> would draw or store them).</summary>
     [Theory]
-    [InlineData("bind")]
-    [InlineData("vertex")]
-    [InlineData("stored")]
-    public void Skin_RestShapeBeyondTheLargestFloat_IsRefusedByBothReads(string what)
+    [InlineData("bind", "bind matrix that is not finite")]
+    [InlineData("vertex", "rest shape position that is not finite")]
+    [InlineData("stored", "stored position that is not finite")]
+    public void Skin_RestShapeBeyondTheLargestFloat_IsRefusedByBothReads(string what, string reason)
     {
         Strip s;
         if (what == "bind")
@@ -913,7 +913,7 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
         Assert.Empty(_world.Entities);
         Assert.Equal(2, problems.Seen.Count);
         output.WriteLine(problems.Seen[0]);
-        Assert.Contains("not finite", problems.Seen[0]);
+        Assert.Contains(reason, problems.Seen[0]);
     }
 
     [Fact]

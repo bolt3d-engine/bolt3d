@@ -98,7 +98,7 @@ public static class LoadingCommands
             var unchanged = notLoaded();
             var result = load();
             if (first is not null)
-                state.WarnOnce(command + " " + file, $"{command}: \"{file}\": "
+                state.WarnOnce(command + "\0" + file, $"{command}: \"{file}\": "
                     + (EqualityComparer<T>.Default.Equals(result, unchanged) ? last : first));
             return result;
         }

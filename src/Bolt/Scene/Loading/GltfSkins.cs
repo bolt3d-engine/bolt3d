@@ -422,9 +422,12 @@ internal sealed class GltfSkins(GltfLoader.Reading reading)
                 if (bones[s][j].B0 == LoadedVertexBones.None)
                     continue;
                 var through = Blend(bones[s][j], bind);
-                if (!IsFinite(through) || !IsFinite(through * stored[j].Coords))
-                    throw new GltfLoader.Refused($"a vertex of the mesh of skin {skin} is placed at numbers that are not finite "
-                        + "in the rest pose (its joints' world and inverse bind matrices are too large)");
+                if (!IsFinite(through))
+                    throw new GltfLoader.Refused($"a vertex of the mesh of skin {skin} has a bind matrix that is not finite "
+                        + "numbers (its joints' world and inverse bind matrices are too large)");
+                if (!IsFinite(through * stored[j].Coords))
+                    throw new GltfLoader.Refused($"a vertex of the mesh of skin {skin} has a rest shape position that is not "
+                        + "finite numbers (its joints' world and inverse bind matrices are too large)");
             }
         }
     }
@@ -537,7 +540,7 @@ internal sealed class GltfSkins(GltfLoader.Reading reading)
             var length = normal.Length();
             coords = toModel * coords;
             if (!IsFinite(coords))
-                throw new GltfLoader.Refused("a vertex of a skinned mesh would be stored at numbers that are not finite "
+                throw new GltfLoader.Refused("a vertex of a skinned mesh would have a stored position that is not finite numbers "
                     + "(the model's transform or its joints' bind matrices are too large)");
             surface.SetCoordsAndNormal(j, coords, length > 0 && float.IsFinite(length) ? normal / length : stored[j].Normal);
         }
