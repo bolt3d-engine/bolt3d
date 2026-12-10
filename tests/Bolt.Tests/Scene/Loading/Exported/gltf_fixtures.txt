@@ -1,0 +1,74 @@
+Blender 5.0.0
+box_f bounds min (-1.000000, -0.500000, -0.500000) max (1.000000, 0.500000, 0.500000)
+box_f front face normal (0.000000, -1.000000, -0.000000)
+box_f front corner (-1.000000, -0.500000, -0.500000) uv (0.000000, 0.000000) (v upwards, Blender's)
+box_f front corner (1.000000, -0.500000, -0.500000) uv (1.000000, 0.000000) (v upwards, Blender's)
+box_f front corner (1.000000, -0.500000, 0.500000) uv (1.000000, 1.000000) (v upwards, Blender's)
+box_f front corner (-1.000000, -0.500000, 0.500000) uv (0.000000, 1.000000) (v upwards, Blender's)
+box_f image 128x64, red F on white, rectangles (left, top, right, bottom) from the top left: ((40, 8, 52, 56), (40, 8, 88, 18), (40, 28, 76, 38))
+box_f.glb: 2640 bytes, generator Khronos glTF Blender I/O v5.0.21
+box_f.glb: nodes ['box']
+box_f.glb: scene roots ['box']
+render box_f.png: camera at (0.000000, -3.000000, 0.000000) looking along +Y, 90 degrees across, 320x240, frame 0
+tree base (mesh) parent - location (0.000000, 0.000000, 0.000000) rotation_euler XYZ degrees (0.000000, 0.000000, 0.000000) scale (1.000000, 1.000000, 1.000000)
+tree arm (empty) parent base location (1.000000, 0.000000, 2.000000) rotation_euler XYZ degrees (0.000000, 0.000000, 30.000001) scale (1.000000, 1.000000, 1.000000)
+tree hand (mesh) parent arm location (0.000000, 0.000000, 0.000000) rotation_euler XYZ degrees (0.000000, 0.000000, 0.000000) scale (0.500000, 0.500000, 0.500000)
+tree lamp (empty) parent - location (0.000000, 0.000000, 0.000000) rotation_euler XYZ degrees (0.000000, 0.000000, 0.000000) scale (1.000000, 1.000000, 1.000000)
+tree arm local +X axis turned to (0.866025, 0.500000, 0.000000)
+tree hand world position (1.000000, 0.000000, 2.000000)
+tree.glb: 3216 bytes, generator Khronos glTF Blender I/O v5.0.21
+tree.glb: nodes ['hand', 'arm', 'base', 'lamp']
+tree.glb: scene roots ['base', 'lamp']
+strip face normal (0.000000, -1.000000, -0.000000)
+strip bone1 head (0.000000, 0.000000, 0.000000) tail (0.000000, 0.000000, 1.000000) local axes in armature space x (1.000000, 0.000000, 0.000000) y (0.000000, 0.000000, 1.000000) z (0.000000, -1.000000, 0.000000)
+strip bone2 head (0.000000, 0.000000, 1.000000) tail (0.000000, 0.000000, 2.000000) local axes in armature space x (1.000000, 0.000000, 0.000000) y (0.000000, 0.000000, 1.000000) z (0.000000, -1.000000, 0.000000)
+strip bone3 head (0.000000, 0.000000, 2.000000) tail (0.000000, 0.000000, 3.000000) local axes in armature space x (1.000000, 0.000000, 0.000000) y (0.000000, 0.000000, 1.000000) z (0.000000, -1.000000, 0.000000)
+strip row 6 left vertex weights: bone1 0.1226, bone2 0.7548, bone3 0.1226
+strip row 9 left vertex weights: bone2 0.2418, bone3 0.7463
+strip row 12 left vertex weights: bone2 0.0594, bone3 0.9377
+strip action bend: bone2 rotation_euler[0] 0 at frame 0, 60 degrees at frame 30; frame range (0.000000, 30.000000); 60 frames a second
+strip action twist: bone3 rotation_euler[1] 0 at frame 0, 90 degrees at frame 20; frame range (0.000000, 20.000000); 60 frames a second
+strip bend frame 10 bone1 head (0.000000, 0.000000, 0.000000) tail (0.000000, 0.000000, 1.000000)
+strip bend frame 10 bone2 head (0.000000, 0.000000, 1.000000) tail (0.000000, -0.342020, 1.939693)
+strip bend frame 10 bone3 head (0.000000, -0.342020, 1.939693) tail (0.000000, -0.684040, 2.879385)
+strip bend frame 10 row 6 left rest (-0.250000, 0.000000, 1.500000) deformed (-0.250000, -0.150048, 1.473542)
+strip bend frame 10 row 6 right rest (0.250000, 0.000000, 1.500000) deformed (0.250000, -0.150048, 1.473542)
+strip bend frame 10 row 9 left rest (-0.250000, 0.000000, 2.250000) deformed (-0.250000, -0.427525, 2.174616)
+strip bend frame 10 row 9 right rest (0.250000, 0.000000, 2.250000) deformed (0.250000, -0.427525, 2.174616)
+strip bend frame 10 row 12 left rest (-0.250000, 0.000000, 3.000000) deformed (-0.250000, -0.684040, 2.879385)
+strip bend frame 10 row 12 right rest (0.250000, 0.000000, 3.000000) deformed (0.250000, -0.684040, 2.879385)
+strip bend frame 30 bone1 head (0.000000, 0.000000, 0.000000) tail (0.000000, 0.000000, 1.000000)
+strip bend frame 30 bone2 head (0.000000, 0.000000, 1.000000) tail (0.000000, -0.866025, 1.500000)
+strip bend frame 30 bone3 head (0.000000, -0.866025, 1.500000) tail (0.000000, -1.732051, 2.000000)
+strip bend frame 30 row 6 left rest (-0.250000, 0.000000, 1.500000) deformed (-0.250000, -0.379936, 1.280644)
+strip bend frame 30 row 6 right rest (0.250000, 0.000000, 1.500000) deformed (0.250000, -0.379936, 1.280644)
+strip bend frame 30 row 9 left rest (-0.250000, 0.000000, 2.250000) deformed (-0.250000, -1.082532, 1.625000)
+strip bend frame 30 row 9 right rest (0.250000, 0.000000, 2.250000) deformed (0.250000, -1.082532, 1.625000)
+strip bend frame 30 row 12 left rest (-0.250000, 0.000000, 3.000000) deformed (-0.250000, -1.732051, 2.000000)
+strip bend frame 30 row 12 right rest (0.250000, 0.000000, 3.000000) deformed (0.250000, -1.732051, 2.000000)
+strip twist frame 5 bone1 head (0.000000, 0.000000, 0.000000) tail (0.000000, 0.000000, 1.000000)
+strip twist frame 5 bone2 head (0.000000, 0.000000, 1.000000) tail (0.000000, 0.000000, 2.000000)
+strip twist frame 5 bone3 head (0.000000, 0.000000, 2.000000) tail (0.000000, 0.000000, 3.000000)
+strip twist frame 5 row 6 left rest (-0.250000, 0.000000, 1.500000) deformed (-0.247667, -0.011727, 1.500000)
+strip twist frame 5 row 6 right rest (0.250000, 0.000000, 1.500000) deformed (0.247667, 0.011727, 1.500000)
+strip twist frame 5 row 9 left rest (-0.250000, 0.000000, 2.250000) deformed (-0.235627, -0.072257, 2.250000)
+strip twist frame 5 row 9 right rest (0.250000, 0.000000, 2.250000) deformed (0.235627, 0.072257, 2.250000)
+strip twist frame 5 row 12 left rest (-0.250000, 0.000000, 3.000000) deformed (-0.232104, -0.089970, 3.000000)
+strip twist frame 5 row 12 right rest (0.250000, 0.000000, 3.000000) deformed (0.232104, 0.089970, 3.000000)
+strip twist frame 20 bone1 head (0.000000, 0.000000, 0.000000) tail (0.000000, 0.000000, 1.000000)
+strip twist frame 20 bone2 head (0.000000, 0.000000, 1.000000) tail (0.000000, 0.000000, 2.000000)
+strip twist frame 20 bone3 head (0.000000, 0.000000, 2.000000) tail (0.000000, 0.000000, 3.000000)
+strip twist frame 20 row 6 left rest (-0.250000, 0.000000, 1.500000) deformed (-0.219356, -0.030644, 1.500000)
+strip twist frame 20 row 6 right rest (0.250000, 0.000000, 1.500000) deformed (0.219356, 0.030644, 1.500000)
+strip twist frame 20 row 9 left rest (-0.250000, 0.000000, 2.250000) deformed (-0.061183, -0.188817, 2.250000)
+strip twist frame 20 row 9 right rest (0.250000, 0.000000, 2.250000) deformed (0.061183, 0.188817, 2.250000)
+strip twist frame 20 row 12 left rest (-0.250000, 0.000000, 3.000000) deformed (-0.014897, -0.235103, 3.000000)
+strip twist frame 20 row 12 right rest (0.250000, 0.000000, 3.000000) deformed (0.014897, 0.235103, 3.000000)
+strip.glb: 8184 bytes, generator Khronos glTF Blender I/O v5.0.21
+strip.glb: nodes ['bone3', 'bone2', 'bone1', 'strip', 'rig']
+strip.glb: scene roots ['rig']
+strip.glb: skin joints ['bone1', 'bone2', 'bone3']
+strip.glb: animation bend last key at 0.500000 s = frame 30.000
+strip.glb: animation twist last key at 0.333333 s = frame 20.000
+render strip_bend_f30.png: camera at (0.000000, -4.000000, 1.500000) looking along +Y, 90 degrees across, 320x240, frame 30
+render strip_twist_f20.png: camera at (0.000000, -4.000000, 1.500000) looking along +Y, 90 degrees across, 320x240, frame 20

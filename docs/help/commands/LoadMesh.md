@@ -1,4 +1,4 @@
-Loads a 3D model file (`.x`, `.3ds` or `.b3d`) as one mesh and returns it.
+Loads a 3D model file (`.x`, `.3ds`, `.b3d`, `.gltf` or `.glb`) as one mesh and returns it.
 
 ## Parameters
 
@@ -7,7 +7,7 @@ Loads a 3D model file (`.x`, `.3ds` or `.b3d`) as one mesh and returns it.
 
 ## Returns
 
-The new mesh entity. It is 0 when the file does not exist, cannot be read or is broken, or has an extension that is not one of the three (or none).
+The new mesh entity. It is 0 when the file does not exist, cannot be read or is broken, or has an extension the command does not read (or none).
 
 ## Things to know
 
@@ -16,6 +16,7 @@ The new mesh entity. It is 0 when the file does not exist, cannot be read or is 
 - In the default compatibility mode textures are stretched to a power-of-two size, as `LoadTexture` does.
 - The extension is read without regard to case, so `MODEL.X` loads as `.x`. `LoaderMatrix` changes how a kind of file is turned to fit Blitz3D's axes.
 - Compressed `.x` files are not read: the load gives 0.
+- `.gltf` and `.glb` files (glTF 2.0) are an addition of Bolt: the original Blitz3D gives 0 for them. Their textures come from inside the file or from files beside it, and `LoaderMatrix` has no effect on them. A model with bones comes out in its rest shape. When such a file is refused, the debug log says why (in debug mode).
 - A program that has not set a 3D mode stops with `3D Graphics mode not set`. A `parent` that does not exist stops it with `Parent entity does not exist`.
 - Free the mesh with `FreeEntity` when you no longer need it.
 

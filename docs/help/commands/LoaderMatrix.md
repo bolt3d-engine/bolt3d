@@ -21,6 +21,7 @@ Sets the matrix that turns the axes of a kind of model file into Blitz3D's axes 
 - At the start `.x` files have no matrix, and `.3ds` files have one that swaps Y and Z.
 - The matrices belong to the 3D world. Calling `Graphics3D` again puts back the starting ones, and a call before any `Graphics3D` does nothing.
 - It applies to `LoadMesh` and `LoadAnimMesh`.
+- It has no effect on `.b3d` files, which are already in Blitz3D's axes, nor on `.gltf` and `.glb` files, whose axes Bolt turns itself.
 
 ## See also
 

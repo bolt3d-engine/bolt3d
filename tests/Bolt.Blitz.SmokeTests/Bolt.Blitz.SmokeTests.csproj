@@ -35,6 +35,8 @@
     <Compile Include="..\Bolt.Tests\Scene\Collision\PickingOracle.cs" Link="Shared\PickingOracle.cs" />
     <!-- The Quake 3 level writer of the engine's tests (one copy of the code), for the BSP command programs. -->
     <Compile Include="..\Bolt.Tests\Scene\Loading\BspWriter.cs" Link="Shared\BspWriter.cs" />
+    <!-- The glTF fixture writer of the loader's tests (one copy of the code). -->
+    <Compile Include="..\Bolt.Tests\Scene\Loading\GltfWriter.cs" Link="Shared\GltfWriter.cs" />
   </ItemGroup>
 
   <ItemGroup>

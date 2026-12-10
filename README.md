@@ -57,7 +57,7 @@ maths), the whole 2D command set (display and buffers, pixel-exact shapes, text 
 error lines, array bounds checks, a console debugger), and 3D scenes built in the program: `Graphics3D`, entities and
 their hierarchy, cameras, lights, the primitives, meshes made and edited vertex by vertex, textures (including drawing
 into them), brushes, fog, several viewports and wireframe; and, since Milestone 3, models loaded from `.x`, `.3ds`, `.b3d` and
-`.md2` files (and `.obj` files, which real Blitz3D cannot read), animation (keyframes, bones, MD2 frames), Blitz3D's collisions and picking, terrain, sprites, planes,
+`.md2` files (and `.obj` files and glTF 2.0 `.gltf` and `.glb` files, which real Blitz3D cannot read), animation (keyframes, bones, MD2 frames), Blitz3D's collisions and picking, terrain, sprites, planes,
 mirrors, cube maps, and sound (WAV, MP3 and OGG, streamed music, 3D sound). Every number a program reads back is
 Blitz3D's, within the last-digit variance described in the differences page.
 **Since Milestone 5, Bolt also has commands of its own** that Blitz3D does not have, as building blocks a program
@@ -563,6 +563,17 @@ var castle = ModelLoader.Load(world, "castle.x");               // one model, ev
 var robot = ModelLoader.LoadAnimated(world, "robot.x");          // a tree of entities, posed at frame 0
 var head = robot?.FindByName("bone_Head");                       // a node of the tree, by its name in the file
 ```
+
+**glTF models.** `ModelLoader` also reads glTF 2.0 files, `.gltf` and `.glb`, a Bolt addition (Blitz3D returns 0 for
+them), through the SharpGLTF.Core package. `LoadAnimated` gives the file's scene as a tree with the glTF node names;
+skinned meshes bend with their joints on the graphics card, as `.b3d` bones do; animation *i* of the file is sequence
+*i*, at 60 frames a second. X is negated to turn glTF's right-handed axes into Blitz3D's, so a model still faces +Z;
+the loader matrix is not used. Materials become brushes (base colour, texture, alpha mode, double-sided, vertex
+colours, unlit, normal map); metal and roughness, morph targets, cameras and lights in the file are not loaded. A
+broken file gives null and, through `ModelLoader.Problem`, one sentence saying why; `World.Warning` gets one line per
+command and file, as for an `.obj`. The details and the limits are
+in [`docs/blitz-differences.md`](docs/blitz-differences.md#gltf-models-gltf-and-glb), the report in
+[`docs/reports/gltf-loader.md`](docs/reports/gltf-loader.md).
 
 **Animation.** An entity with an animation (`HasAnimation`: the root of a loaded tree, or any entity after
 `AddAnimSeq`) plays sequences of frames. `Animate(mode, speed, sequence, transition)` plays one in mode 1 (loop),

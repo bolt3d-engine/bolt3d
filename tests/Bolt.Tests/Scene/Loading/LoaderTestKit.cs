@@ -25,7 +25,39 @@ internal sealed class LoaderFailures : IDisposable
             Assert.True(_seen.Count == 0, "a loader failed by exception:\n" + string.Join("\n", _seen));
     }
 
+    /// <summary>As <see cref="AssertNone()"/>, the message starting with what was loaded (<paramref name="what"/>),
+    /// for a test that checks after each of many loads.</summary>
+    public void AssertNone(string what)
+    {
+        lock (_seen)
+            Assert.True(_seen.Count == 0, what + ": a loader failed by exception:\n" + string.Join("\n", _seen));
+    }
+
     public void Dispose() => ModelLoader.UnexpectedFailure = _before;
+}
+
+/// <summary>Records the sentences a model format reported when it refused a file (<see cref="ModelLoader.Problem"/>)
+/// while it is alive. Use as <c>using var problems = new LoaderProblems();</c> in the test method itself.</summary>
+internal sealed class LoaderProblems : IDisposable
+{
+    readonly List<string> _seen = [];
+    readonly Action<string>? _before;
+
+    public LoaderProblems()
+    {
+        _before = ModelLoader.Problem;
+        ModelLoader.Problem = p => { lock (_seen) _seen.Add(p); };
+    }
+
+    public IReadOnlyList<string> Seen
+    {
+        get
+        {
+            lock (_seen) return [.. _seen];
+        }
+    }
+
+    public void Dispose() => ModelLoader.Problem = _before;
 }
 
 /// <summary>How real Blitz3D prints a float (stdutil.cpp <c>ftoa</c>): a copy of Bolt.Blitz's

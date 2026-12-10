@@ -69,6 +69,15 @@ public sealed class TextureLoader
         return texture;
     }
 
+    /// <summary><see cref="WorldTexture.FromPixels"/> (a model's texture from pixels the model format decoded), counted
+    /// in <see cref="ActiveCount"/>; not cached.</summary>
+    internal WorldTexture FromPixels(Color[] pixels, int width, int height, TextureFlags flags, string name, bool powerOfTwo)
+    {
+        var texture = WorldTexture.FromPixels(pixels, width, height, flags, name, powerOfTwo);
+        Count(texture.Data.Frames, onReleased: null);
+        return texture;
+    }
+
     void Count(TextureFrames frames, Action? onReleased)
     {
         ActiveCount++;

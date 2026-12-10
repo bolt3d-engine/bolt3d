@@ -271,7 +271,7 @@ public sealed partial class WorldTexture
         // GraphicsDevice is internal to the engine: the world layer works headless (no window), and the public API has
         // no "is there a device" query (Texture.MaxSize throws without one), so the device is read directly here and in
         // LoadFile and Upload.
-        var max = GraphicsDevice.Current?.MaxTextureSize ?? 16384;   // checked before the pixels are allocated
+        var max = GraphicsDevice.Current?.MaxTextureSize ?? MaxSideWithoutDevice;   // checked before the pixels are allocated
         if (w > max || h > max)
             throw new ArgumentOutOfRangeException(w > max ? nameof(width) : nameof(height),
                 $"A {w}x{h} texture is larger than allowed ({max} pixels a side).");
@@ -346,9 +346,27 @@ public sealed partial class WorldTexture
         return new TextureFrames(w, h, textures);
     }
 
+    /// <summary>A one-frame texture named <paramref name="name"/> from pixels a model format decoded itself (an image
+    /// inside the model file): <paramref name="flags"/> through <see cref="CreatedFlags"/>, the pixels as given (no alpha
+    /// rules, no texture filters), stretched up to power-of-two sides with <paramref name="powerOfTwo"/> and uploaded as
+    /// <see cref="LoadFrames"/> does.</summary>
+    /// <exception cref="ArgumentException"><paramref name="pixels"/> is not <paramref name="width"/> x
+    /// <paramref name="height"/> long.</exception>
+    internal static WorldTexture FromPixels(Color[] pixels, int width, int height, TextureFlags flags, string name, bool powerOfTwo)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        if (pixels.Length != (long)width * height)
+            throw new ArgumentException($"A {width}x{height} picture needs {(long)width * height} pixels, not {pixels.Length}.", nameof(pixels));
+        flags = CreatedFlags(flags);
+        var (w, h) = TextureSize(width, height, powerOfTwo);
+        var frame = Upload(w, h, (w, h) == (width, height) ? pixels : Stretch(pixels, width, 0, 0, width, height, w, h), flags);
+        return new WorldTexture(w, h, flags, 1, name, [frame]);
+    }
+
     static Color[] LoadFile(string path, TextureFlags flags, out int width, out int height)
     {
-        var max = GraphicsDevice.Current?.MaxTextureSize ?? 16384;   // internal: see Create
+        var max = GraphicsDevice.Current?.MaxTextureSize ?? MaxSideWithoutDevice;   // internal: see Create
         var pixels = Texture.LoadPixels(path, max, (long)max * max, out width, out height);
         ApplyAlphaRules(pixels, flags, FileHasAlpha(path));
         return pixels;
@@ -363,6 +381,10 @@ public sealed partial class WorldTexture
 
     /// <summary>The anisotropic filtering asked for; the engine clamps it to what the GPU has.</summary>
     const float Anisotropy = 8;
+
+    /// <summary>Pixels a side of the largest texture made or loaded when there is no graphics device to ask (whose
+    /// <c>MaxTextureSize</c> is the limit otherwise).</summary>
+    internal const int MaxSideWithoutDevice = 16384;
 
     /// <summary>One frame as an engine texture, or null headless. Sampled the way the renderer wants every world
     /// texture (the owner's decisions): linear with mipmaps always (Blitz's mipmap flag is not needed; the mipmaps

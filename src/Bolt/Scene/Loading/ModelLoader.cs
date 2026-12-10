@@ -10,8 +10,9 @@ namespace Bolt.Scene.Loading;
 /// </summary>
 /// <remarks>
 /// <para>Formats: <c>.x</c> (<see cref="XLoader"/>), <c>.3ds</c> (<see cref="Loader3ds"/>), <c>.b3d</c>
-/// (<see cref="LoaderB3d"/>), <c>.obj</c> (<see cref="LoaderObj"/>, a Bolt addition: Blitz3D cannot read it). A format is a class
-/// implementing <see cref="IModelFormat"/> and one line in <see cref="Formats"/>.</para>
+/// (<see cref="LoaderB3d"/>), and as Bolt additions (Blitz3D cannot read them) <c>.obj</c> (<see cref="LoaderObj"/>) and
+/// <c>.gltf</c> and <c>.glb</c> (<see cref="GltfLoader"/>). A format is a class implementing <see cref="IModelFormat"/> and
+/// one line in <see cref="Formats"/>.</para>
 /// <para>A missing or unreadable file, a file larger than <see cref="MaxFileBytes"/>, an unknown extension or a broken
 /// file gives null, quickly, with no exception and nothing left in the world. Paths are full paths (or relative to
 /// the process's current folder); the Blitz layer
@@ -28,6 +29,8 @@ public static class ModelLoader
         ["3ds"] = new Loader3ds(),
         ["b3d"] = new LoaderB3d(),
         ["obj"] = new LoaderObj(),
+        ["gltf"] = GltfLoader.Shared,
+        ["glb"] = GltfLoader.Shared,
     };
 
     /// <summary>The largest model file read: 512 MB (as the largest sound file, Bolt.Audio's <c>Sound.MaxFileBytes</c>;
@@ -36,7 +39,12 @@ public static class ModelLoader
     internal const long MaxFileBytes = 512L << 20;
 
     /// <summary>The names of the commands that load models, as a format's warning names the one that was called.</summary>
-    internal const string LoadMeshCommand = "LoadMesh", LoadAnimMeshCommand = "LoadAnimMesh";
+    internal const string LoadMeshCommand = "LoadMesh", LoadAnimMeshCommand = "LoadAnimMesh", LoadAnimSeqCommand = "LoadAnimSeq";
+
+    /// <summary>The key (followed by the command, a space and the model's full path) and the text (the command, the
+    /// file's name, the sentence) of the one warning a read gives for the sentences its format said
+    /// (<see cref="ModelReadContext.Report"/>), in the shape of <see cref="LoaderObj"/>'s own warning.</summary>
+    const string SentenceWarningKeyPrefix = "model ", SentenceWarningText = "{0} \"{1}\": {2}";
 
     /// <summary>The whole file, or null when it is missing, unreadable, larger than <see cref="MaxFileBytes"/>, or there
     /// is no memory for its bytes.</summary>
@@ -110,6 +118,7 @@ public static class ModelLoader
             var root = format.Read(context);
             if (root is null)
                 context.FreeAll();
+            WarnOfSentences(context, loaded: root is not null);
             return root;
         }
         catch (OutOfMemoryException)
@@ -130,6 +139,16 @@ public static class ModelLoader
         }
     }
 
+    /// <summary>The one warning (<see cref="World.Warning"/>, so once per command and file in a world) of a read whose
+    /// format said something about the file: why it was refused when nothing was loaded (a format says that last),
+    /// otherwise the first thing left out. However many sentences a file makes its format say, it gets one line.</summary>
+    static void WarnOfSentences(ModelReadContext context, bool loaded)
+    {
+        if ((loaded ? context.FirstSentence : context.LastSentence) is not { } sentence) return;
+        context.World.Warn(SentenceWarningKeyPrefix + context.Command + " " + Path.GetFullPath(context.Path),
+            string.Format(SentenceWarningText, context.Command, Path.GetFileName(context.Path), sentence));
+    }
+
     static readonly AsyncLocal<Action<Exception>?> unexpectedFailure = new();
 
     /// <summary>Called with any exception a format let escape (a bug: formats refuse broken files by their own
@@ -140,6 +159,19 @@ public static class ModelLoader
     {
         get => unexpectedFailure.Value;
         set => unexpectedFailure.Value = value;
+    }
+
+    static readonly AsyncLocal<Action<string>?> problem = new();
+
+    /// <summary>Called with one sentence from a format (<see cref="ModelReadContext.Report"/>): why it refused a file,
+    /// before the load returns null (a file error, not a bug), or what it left out of a file that still loads. Tests
+    /// record it; a program hears one of them per command and file through <see cref="World.Warning"/>
+    /// (<see cref="WarnOfSentences"/>). Per async flow, as <see cref="UnexpectedFailure"/>: set
+    /// it around a load and restore the previous value after.</summary>
+    public static Action<string>? Problem
+    {
+        get => problem.Value;
+        set => problem.Value = value;
     }
 }
 
@@ -206,9 +238,23 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
         }
     }
 
-    /// <summary>The Blitz command that is loading the file (<c>LoadMesh</c> or <c>LoadAnimMesh</c>), for the messages a
+    /// <summary>The Blitz command that is loading the file (<c>LoadMesh</c>, <c>LoadAnimMesh</c> or <c>LoadAnimSeq</c>), for the messages a
     /// format gives about it.</summary>
     public string Command { get; } = command;
+
+    /// <summary>Says in one sentence (<see cref="ModelLoader.Problem"/>) why the file is refused, after which the
+    /// format returns null, or what was left out of a file that still loads.</summary>
+    public void Report(string sentence)
+    {
+        FirstSentence ??= sentence;
+        LastSentence = sentence;
+        ModelLoader.Problem?.Invoke(sentence);
+    }
+
+    /// <summary>The first and the last sentence said so far (<see cref="Report"/>); null when none was.</summary>
+    internal string? FirstSentence { get; private set; }
+
+    internal string? LastSentence { get; private set; }
 
     /// <summary>A model under <paramref name="parent"/> (null: the world's root), freed if the read fails.</summary>
     public Model CreateModel(Entity? parent = null)
@@ -300,6 +346,13 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
     /// frames, as one <see cref="LoadTexture"/> could not load, named as written.</summary>
     public WorldTexture UnloadedTexture(string written, TextureFlags flags = TextureFlags.None) =>
         new(new TextureData(0, 0, WorldTexture.CreatedFlags(World.Textures.Filter(written, flags)), 0, written, []));
+
+    /// <summary>A texture from pixels the format decoded itself (an image inside the model file), named
+    /// <paramref name="name"/>, with exactly <paramref name="flags"/> (no texture filters, no alpha rules: the pixels go
+    /// up as given), power-of-two as the read asks; counted in the world's <see cref="TextureLoader.ActiveCount"/> until
+    /// its last user is gone. Not kept for the read.</summary>
+    internal WorldTexture TextureFromPixels(Color[] pixels, int width, int height, TextureFlags flags, string name) =>
+        World.Textures.FromPixels(pixels, width, height, flags, name, powerOfTwo);
 
     WorldTexture? TryLoad(string file, TextureFlags flags)
     {

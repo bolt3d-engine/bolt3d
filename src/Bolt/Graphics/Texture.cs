@@ -242,9 +242,54 @@ public sealed class Texture : GraphicsResource
         {
             throw new InvalidDataException(NotDecodable(path), e);
         }
+        return Colors(image, NotDecodable(path), out width, out height);
+    }
+
+    /// <summary>
+    /// <see cref="LoadPixels(string, int, long, out int, out int)"/> on an image held in memory (an image inside a model
+    /// file), in any format StbImageSharp decodes (PNG, JPEG, BMP, TGA, GIF, PSD): the size in the header is checked against <paramref name="maxSide"/> and
+    /// <paramref name="maxPixels"/> before anything is decoded. <paramref name="hasAlpha"/> says whether the image
+    /// stores an alpha channel (RGBA, or grey with alpha). Throws <see cref="InvalidDataException"/> for bytes that
+    /// cannot be decoded and for an image larger than the limits.
+    /// </summary>
+    public static Color[] DecodePixels(ReadOnlyMemory<byte> data, int maxSide, long maxPixels, out int width, out int height,
+        out bool hasAlpha)
+    {
+        ImageInfo info;
+        ImageResult? image;
+        try
+        {
+            using (var stream = Open(data))
+                info = ImageInfo.FromStream(stream) is { Width: >= 1, Height: >= 1 } i ? i
+                    : throw new InvalidDataException(NotDecodableData);
+            if (info.Width > maxSide || info.Height > maxSide || (long)info.Width * info.Height > maxPixels)
+                throw new InvalidDataException($"The image is {info.Width}x{info.Height} pixels, larger than allowed ({maxSide} a side, {maxPixels} in all).");
+            using (var stream = Open(data))
+                image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
+        }
+        catch (Exception e) when (e is not (InvalidDataException or OutOfMemoryException))
+        {
+            throw new InvalidDataException(NotDecodableData, e);
+        }
+        hasAlpha = info.ColorComponents is ColorComponents.RedGreenBlueAlpha or ColorComponents.GreyAlpha;
+        return Colors(image, NotDecodableData, out width, out height);
+    }
+
+    /// <summary>A read-only stream over <paramref name="data"/>, without copying it when an array lies beneath.</summary>
+    static MemoryStream Open(ReadOnlyMemory<byte> data) =>
+        MemoryMarshal.TryGetArray(data, out var segment)
+            ? new MemoryStream(segment.Array!, segment.Offset, segment.Count, writable: false)
+            : new MemoryStream(data.ToArray(), writable: false);
+
+    const string NotDecodableData = "The image data is not a BMP, PNG or JPG image that could be decoded.";
+
+    /// <summary>A decoded RGBA image as colours, top row first; <see cref="InvalidDataException"/> with
+    /// <paramref name="notDecodable"/> when stb gave nothing usable.</summary>
+    static Color[] Colors(ImageResult? image, string notDecodable, out int width, out int height)
+    {
         if (image == null || image.Width < 1 || image.Height < 1 || image.Data == null
             || (long)image.Data.Length < 4L * image.Width * image.Height)
-            throw new InvalidDataException(NotDecodable(path));
+            throw new InvalidDataException(notDecodable);
 
         width = image.Width;
         height = image.Height;

@@ -23,11 +23,16 @@ namespace Bolt.Scene.Loading;
 /// </remarks>
 internal sealed class LoadedAnimation
 {
-    public LoadedAnimation(int length, IReadOnlyList<LoadedNodeKeys> nodes)
+    public LoadedAnimation(int length, IReadOnlyList<LoadedNodeKeys> nodes, IReadOnlyList<LoadedSequence>? more = null)
     {
         Length = length;
         Nodes = nodes;
+        MoreSequences = more ?? [];
     }
+
+    /// <summary>Sequences 1, 2, ... after the first (<see cref="Length"/>, <see cref="Nodes"/>), for a file holding
+    /// several animations; empty when it holds one.</summary>
+    public IReadOnlyList<LoadedSequence> MoreSequences { get; }
 
     /// <summary>Blitz3D's <c>anim_len</c>: for <c>.x</c> the largest key frame read (0 without keys, and never below 0);
     /// for <c>.3ds</c> the keyframer header's length.</summary>
@@ -63,6 +68,10 @@ internal sealed class LoadedAnimation
         return new LoadedAnimation(length, nodes);
     }
 }
+
+/// <summary>A further sequence of a <see cref="LoadedAnimation"/>: its length in frames and keys for the same entities
+/// in the same order as <see cref="LoadedAnimation.Nodes"/>.</summary>
+internal sealed record LoadedSequence(int Length, IReadOnlyList<LoadedNodeKeys> Nodes);
 
 /// <summary>One entity's keys in a <see cref="LoadedAnimation"/> (animation.cpp <c>Animation</c>): frame to value,
 /// sorted by frame, one per frame.</summary>

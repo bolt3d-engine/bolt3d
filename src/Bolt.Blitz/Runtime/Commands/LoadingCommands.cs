@@ -5,7 +5,7 @@ using Bolt.Scene.Loading;
 namespace Bolt.Blitz;
 
 /// <summary>The model loading commands of bbblitz3d.cpp: LoadMesh, LoadAnimMesh, LoadAnimSeq and LoaderMatrix. Thin: the
-/// scene layer's <see cref="ModelLoader"/> reads <c>.x</c>, <c>.3ds</c>, <c>.b3d</c> and (a Bolt addition, with its <c>.mtl</c> materials) <c>.obj</c> files and
+/// scene layer's <see cref="ModelLoader"/> reads <c>.x</c>, <c>.3ds</c>, <c>.b3d</c> and (Bolt additions) <c>.obj</c> (with its <c>.mtl</c> materials), <c>.gltf</c> and <c>.glb</c> files and
 /// <see cref="Entity.LoadAnimSeq"/> adds sequences. File names follow <see cref="BlitzPath"/> (relative to the run's current
 /// directory, which ChangeDir moves); a texture a model names is looked for next to the model, then as written from the
 /// run's current directory, as Blitz3D does, and in compatibility mode (the default) stretched to power-of-two sides as
@@ -71,7 +71,10 @@ public static class LoadingCommands
     /// report already set (a test's) still gets the failure. A load that runs out of memory (a file too big for the
     /// memory there is) gives <paramref name="notLoaded"/> (0, or the unchanged sequence number) with a debug warning of
     /// its own, as a file that cannot be read does: it never ends the host. So does any other exception the load lets
-    /// out (LoadMD2's loader has no report of its own), with the unexpected-failure warning.</summary>
+    /// out (LoadMD2's loader has no report of its own), with the unexpected-failure warning.
+    /// <para>What a format says about the file itself (lines an <c>.obj</c> skipped, why a <c>.gltf</c> was refused or
+    /// what was left out of it) does not come through here: the loader raises it as the world's warning, one per
+    /// command and file, which the state writes to the debug log as any other.</para></summary>
     internal static T Guarded<T>(Blitz3DState state, string command, string file, Func<T> load, Func<T> notLoaded)
     {
         var previous = ModelLoader.UnexpectedFailure;

@@ -13,6 +13,7 @@ The number of the last sequence of the entity after the file's sequences were ad
 
 - Each part of the entity's tree takes the keys of the part of the file that has exactly the same name, so the file should come from the same model or one with the same part names. A part with no match gets no keys.
 - Only the animation is read from the file: no meshes and no textures.
+- The file can be of any kind `LoadAnimMesh` reads. From a `.gltf` or `.glb` file every animation is added as one sequence, in file order.
 - The sequences are added after the ones the entity has. A model with 1 sequence that loads a file with 1 sequence has sequences 0 and 1, and the call returns 1. Play one with `Animate`.
 - A bad handle stops the program with `Entity does not exist`.
 

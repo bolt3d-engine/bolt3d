@@ -30,6 +30,9 @@
     <None Update="Scene\Baselines\*.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- The skinned strip of the .b3d loader tests (B3dFiles.Bend), drawn by AnimationSmokeTests. -->
     <None Include="..\Bolt.Tests\Scene\Loading\Oracle\b3d\bend.b3d" Link="Scene\Models\bend.b3d" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Blender's own glTF exports of the loader tests (tools/BlenderExport/gltf_fixtures.py), drawn by GltfSmokeTests. -->
+    <None Include="..\Bolt.Tests\Scene\Loading\Exported\box_f.glb" Link="Scene\Models\box_f.glb" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Bolt.Tests\Scene\Loading\Exported\strip.glb" Link="Scene\Models\strip.glb" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

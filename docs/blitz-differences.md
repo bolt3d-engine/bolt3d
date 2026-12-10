@@ -194,8 +194,9 @@ Blitz3D's, while every number a program reads back is Blitz3D's, within the last
 Blitz3D's, so a loaded model has the same entities, names, surfaces, vertex and triangle counts, texture names and
 sizes as in Blitz3D. `LoadMD2` reads `.md2` files the same way. A missing, unreadable, broken or hostile file returns 0
 quickly, without reading more than the file holds.
-Bolt also reads formats Blitz3D does not (`.obj` so far); they are described under
-[Model formats Blitz3D does not read](#model-formats-blitz3d-does-not-read).
+Bolt also reads formats Blitz3D does not: `.obj`, described under
+[Model formats Blitz3D does not read](#model-formats-blitz3d-does-not-read), and glTF 2.0 (`.gltf` and `.glb`),
+described under [glTF models](#gltf-models-gltf-and-glb) below.
 
 - **`.x` files** are read in the text and binary forms, versions 0302 and 0303, with 32- or 64-bit floats. Compressed
   `.x` files (`tzip`, `bzip`) are not read: the load returns 0.
@@ -245,6 +246,111 @@ Bolt also reads formats Blitz3D does not (`.obj` so far); they are described und
   digit (0.0414208 in Blitz3D against 0.041422 here, in `mak_running.3DS`).
 - **Reading an animated mesh** (`VertexX`, `MeshWidth` and the like) gives the mesh as loaded, not as currently
   animated, as in Blitz3D; collisions and picks use that mesh too.
+
+#### glTF models (`.gltf` and `.glb`)
+
+`LoadMesh`, `LoadAnimMesh` and `LoadAnimSeq` read glTF 2.0 files: `.gltf` (JSON, with its buffers and images in files
+beside it or inside it as data URIs) and `.glb` (one binary file). Real Blitz3D cannot read glTF and returns 0 for such
+a file, so there is nothing to compare with: a file loads as the glTF 2.0 specification describes it, converted as
+below. Bolt reads the file with the SharpGLTF.Core library ([`third-party.md`](third-party.md)); everything after that
+is Bolt's own code. The design is
+[`superpowers/specs/2026-12-06-gltf-loader-design.md`](superpowers/specs/2026-12-06-gltf-loader-design.md), the
+report [`reports/gltf-loader.md`](reports/gltf-loader.md).
+
+- **Axes.** glTF is right-handed and Blitz3D left-handed, both with +Y up. X is negated: a model's front still faces
+  +Z (so `MoveEntity e,0,0,1` walks a character forward), and its left stays its left. The faces show on the side the
+  file calls the front. `LoaderMatrix "gltf"` and `LoaderMatrix "glb"` have no effect, as for `.b3d`.
+- **The tree.** `LoadAnimMesh` returns an unnamed model. The file's default scene (else its first scene) hangs under
+  it, in file order. A node with a mesh is a mesh entity; every other node (joints, empties, cameras, lights) is a
+  pivot. The names are the glTF node names, so `FindChild`, `CountChildren` and `GetChild` work as on a `.b3d` tree.
+  Nodes outside the scene are not loaded. `LoadMesh` gives one mesh, as for the other formats; a skinned mesh comes
+  out in the file's rest shape.
+- **Animation.** Animation *i* of the file is sequence *i*. One second is 60 frames: frame *f* is the time *f*/60 s.
+  Each animated property is sampled at every frame as the file says (step, linear or cubic spline), and the engine
+  plays the frames as for any model. A sequence is as long as its last key time times 60, rounded up; a key written
+  as a float a little off n/60 s counts as frame n. A file without animations has one sequence of length 0. A node's
+  translation, rotation or scale that some animation of the file moves is put back at its rest value by every
+  sequence that does not move that property.
+- **Animate, copy and query the entity `LoadAnimMesh` returned.** The animation is on that entity, and
+  `CopyEntity` of it gives a copy that bends by its own bones. A skinned mesh found with `FindChild` has only a
+  sequence of length 0, so `Animate` on it does nothing. A copy of that mesh alone, without its joints, takes the
+  bones of those joints' last copies, or none.
+- **`LoadAnimSeq entity, "walk.glb"`** adds that file's animations as further sequences, matched to the entities by
+  node name. Every node of the file is put back at its rest pose (as the animation file has it) for each property
+  the walk does not move. It reads no geometry and opens no image file.
+- **Bones.** A skinned mesh bends with its joints on the graphics card, as a `.b3d` mesh does, with up to 4
+  influences per vertex (`JOINTS_0` and `WEIGHTS_0`; further sets are not read). A skin of up to 127 joints is drawn
+  skinned (fewer on a graphics card with few vertex uniforms, as for `.b3d`). A skin of 128 to 254 joints loads, and
+  its surfaces that use a later joint are drawn unbent. A skin of more than 254 joints loads without bones, its
+  vertices where the file has them. With `LoadAnimMesh`, both cases are noted in the debug log (see "The debug
+  line" below).
+- **The mesh that is read back.** `VertexX`, `MeshWidth`, culling, collisions and picks use the stored mesh, which is
+  the file's rest shape. When a file's rest pose is not its bind pose, `LoadAnimMesh` stores the file's vertices as
+  they are: the mesh is drawn as the file says, but its box is only near what is drawn (noted in the debug log).
+  `LoadMesh` is exact either way.
+- **Materials.** Each material becomes a brush:
+
+  | glTF | Bolt |
+  |---|---|
+  | no material | a white brush |
+  | base colour factor, red, green and blue | brush colour |
+  | base colour factor, alpha | brush alpha in `BLEND` mode; in `MASK` mode multiplied into the texture's alpha before the cutoff; ignored in `OPAQUE` mode |
+  | base colour texture | texture layer 0, with the material's coordinate set (0 or 1) |
+  | alpha mode `OPAQUE` | the texture has no alpha |
+  | alpha mode `BLEND` | texture flag 2 (alpha) when the image has an alpha channel |
+  | alpha mode `MASK` | texture flag 4 (masked), the mask taken from `alpha >= alphaCutoff`, not from black pixels |
+  | double-sided | brush FX 16 |
+  | `COLOR_0` on the primitive | brush FX 2 (vertex colours), the brush white and the base colour factor multiplied into the vertex colours; in `BLEND` mode also FX 32, the factor's alpha multiplied into the vertex alphas |
+  | `KHR_materials_unlit` | brush FX 1 (full bright) |
+  | normal texture | the next texture layer, with the normal-map role (glTF's green-up convention is the engine's) |
+  | sampler wrap `CLAMP_TO_EDGE` | texture flag 16 (U) or 32 (V) |
+
+- **Textures.** An image comes from a file beside the model, the `.glb` file's binary chunk, or a data URI. The
+  material says how it is drawn, so neither the Blitz file rules (alpha from brightness, black as the mask) nor the
+  program's `TextureFilter` filters apply. In compatibility mode textures are stretched to powers of two, as the other
+  loaders' are. A texture whose image is missing or cannot be decoded is left out and noted in the debug log, and
+  the model loads. An image inside a data URI that cannot be decoded, or is not the type it says, makes the whole file return 0.
+- **Files beside the model** (buffers and images) are found relative to the model's folder, and may lead out of it
+  with `..`, as a texture name in the other formats may. Absolute paths, network names and names with a scheme
+  (`http:`, `file:`) are not opened: a model file cannot make Bolt read from anywhere else or contact another machine.
+- **Ignored.** Metallic, roughness, emissive and occlusion (the shininess stays 0); `KHR_texture_transform`; the
+  normal texture's scale; sampler filters (the engine always filters linearly with mipmaps); mirrored repeat, drawn as
+  repeat; texture coordinate sets after `TEXCOORD_1` (a texture that uses one is left out); `TANGENT` (the engine works
+  out the tangents itself); extensions the file only lists as used.
+- **Not loaded.** Morph targets; cameras and lights (their nodes stay, as pivots); points, lines, line loops and line
+  strips (skipped and noted in the debug log; the rest of the file loads); images the engine cannot decode (KTX2 and Basis,
+  WebP). A file that lists as required any extension other than `KHR_materials_unlit` (Draco, meshopt, Basis, WebP
+  or anything else) returns 0, and the debug line names the extension. Writing glTF files is not possible.
+- **Mirrored nodes.** A mesh under a node with a negative scale has its triangles stored the other way round, so its
+  faces show on the side the file means: the engine does not turn culling round for a mirrored entity. Calling
+  `UpdateNormals` on such a mesh later lights its back.
+- **Node matrices.** A node given as a matrix that is not exactly a translation, a rotation and a scale (a shear, or
+  a scale of 0) loads with the nearest translation, rotation and scale, noted in the debug log.
+- **Broken and hostile files** return 0, quickly, and leave nothing in the world. Refused, besides the limits below:
+  a cycle in the nodes, a node with two parents, a number in a transform, vertex or key that is not finite, a JSON
+  object that repeats a key, an index that names nothing, and data that lies outside its buffer. The limits:
+
+  | Limit | Value |
+  |---|---|
+  | the model file, each buffer or image beside it, and all of them together | 512 MB |
+  | nodes | 65,536 |
+  | node depth | 256 (as the other formats) |
+  | vertices built, and triangles built, over the whole file (a mesh counted once per node that uses it) | 16,777,216 each |
+  | elements of an accessor with no buffer behind it | 16,777,216 |
+  | inverse bind matrices of one skin | 65,536 |
+  | frames of one animation | 216,000 (one hour) |
+  | keys over all sequences | 16,777,216 |
+  | debug sentences kept for one file | 16, and one more giving the count of the rest |
+  | files beside the model that are missing or not opened, before no further one is looked for | 1,024 |
+
+- **The debug line.** In debug mode a glTF load writes at most one line to the debug log for each command and file
+  in a run, in the shape of the [OBJ warning](#wavefront-obj-obj) (the command, the file's name without its folder,
+  then the sentence), for example
+  `LoadAnimMesh "robot.glb": the file requires the glTF extension KHR_draco_mesh_compression, which is not supported`.
+  When the load returns 0, the line gives the reason; when it loads, the line gives the first thing noted as left
+  out, and the rest are not written. A file is told from another by its full path, so the same file loaded again
+  under another spelling of its name writes nothing more. Text quoted from the file is cut to 120 characters (64 in
+  the OBJ warning). Release mode writes nothing.
 
 ### Quake 3 BSP levels
 
@@ -338,6 +444,9 @@ with elapsed 0 and negative, copies made in the middle of a transition, loaded `
   and `Entity has not animation`, which real Blitz3D gives in release builds too.
 - **Freed parts of an animated model.** Blitz3D's animator keeps pointers to children freed with `FreeEntity`; Bolt
   skips them.
+- **`CopyEntity` of an animated model** makes the copy's animations after the whole tree is copied. The result is the
+  same as Blitz3D's, except when a program moved a bone with `EntityParent` to sit after its animated mesh and then
+  copied a common ancestor: Blitz3D leaves that bone's slot in the copy stale or empty; Bolt gives the copied bone.
 - **Bones:** one draw takes at most 128 bone matrices, fewer on a graphics card with little room for shader constants
   (OpenGL ES 3.0's minimum allows 32). A surface whose vertices use a bone beyond that is drawn unbent: its vertices as
   loaded, placed by the model like a model without bones. It is not an error, and the model's other surfaces still
@@ -1279,7 +1388,7 @@ by `customeffect.bb`.
 
 ### Model formats Blitz3D does not read
 
-`LoadMesh` and `LoadAnimMesh` also read some formats that real Blitz3D does not. For such a file Blitz3D returns 0, so
+`LoadMesh` and `LoadAnimMesh` (and, for glTF, `LoadAnimSeq`) also read some formats that real Blitz3D does not. For such a file Blitz3D returns 0, so
 a program that loads one needs Bolt; nothing else about loading changes (`.x`, `.3ds`, `.b3d` and `.md2` files load as
 described under [Loaded models](#loaded-models)). Each format has its own part below. All of them go through the same
 loader as the others: textures are found as under "Texture names in model files" there, a file over 512 MB returns 0
@@ -1360,6 +1469,13 @@ show a mirror or an upside-down texture).
   `LoadMesh "chair.obj": 3 lines skipped; line 17: the face names position 99 of 8` ("1 line skipped" for one).
   The text gives the first skipped line with its number and the reason; text quoted from the file is cut to 64
   characters.
+
+#### glTF 2.0 (`.gltf` and `.glb`)
+
+No new command, but a format Blitz3D does not read: `LoadMesh`, `LoadAnimMesh` and `LoadAnimSeq` read `.gltf` and
+`.glb` files. Animated, skinned characters with several animations load, each animation a sequence at 60 frames a
+second. What is read, what is ignored and the limits are under [glTF models](#gltf-models-gltf-and-glb) in "Loaded
+models".
 
 ### Things to know about Bolt's own commands
 
