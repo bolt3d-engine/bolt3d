@@ -73,9 +73,12 @@ While Not KeyHit(KEY_ESC)
 		If blend = 0 Then blend = 12 Else blend = 0
 	EndIf
 	; Animate starts the sequence again, so the speed changes once for each key press, not while the key is held.
-	If KeyHit(KEY_UP) Or KeyHit(KEY_DOWN)
-		If KeyHit(KEY_UP) Then speed = speed + 0.1
-		If KeyHit(KEY_DOWN) Then speed = speed - 0.1
+	; KeyHit counts a press once and then reads 0, so read each key once and keep the answer.
+	up = KeyHit(KEY_UP)
+	down = KeyHit(KEY_DOWN)
+	If up Or down
+		If up Then speed = speed + 0.1
+		If down Then speed = speed - 0.1
 		If speed < 0.1 Then speed = 0.1
 		If speed > 2 Then speed = 2
 		Animate human, mode, speed, seq(current), 0

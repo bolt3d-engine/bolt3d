@@ -23,6 +23,8 @@ Six small programs for beginners. Each has a help page that builds it step by st
 - [bumps.bb](bumps.bb): Two cobblestone boxes under a circling light, the right one with a normal map.
 - [shadows.bb](shadows.bb): A turning sun, casting and receiving switched off per entity, and a fence of instances.
 - [effects.bb](effects.bb): A colonnade where keys 1 to 7 switch on one of the seven built-in camera effects and 0 none.
+- [physics2d.bb](physics2d.bb): Bolt's 2D physics: a wall of crates, a see-saw and a ball thrown at the wall.
+- [physics3d.bb](physics3d.bb): Bolt's 3D physics: a wall of crates, a bouncing ball fired at it and a sliding platform.
 - [input.bb](input.bb): A live picture of the keyboard and the mouse: keys down, keys hit, buttons, wheel. (help: examples/input)
 - [text.bb](text.bb): Fonts, measuring text and a column of the string commands. (help: examples/text)
 - [pixels.bb](pixels.bb): A picture filled, inverted and blurred pixel by pixel, painted on with the mouse, with a magnifier. (help: examples/pixels)

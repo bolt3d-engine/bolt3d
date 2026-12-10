@@ -125,7 +125,7 @@ opens a web browser.
 
 The command reference in the help has a page for every command. Every command Bolt has comes with an example, most with a Run button, and the index lists the commands by category. See the [report](docs/reports/command-reference.md).
 
-The examples pane has six tutorials, 26 examples and the island demo. Eight of the examples are older (bounce, sprites, monitor, mirror, lake, bumps, shadows, effects); 18 are topic examples (input, text, pixels, timing, files, banks, entities, mesh, camera, lights, collisions, picking, sound, 3D sound, animation, particles, textures, terrain). Their media come from OpenGameArt.org; the credits are in [`samples/blitz/CREDITS.md`](samples/blitz/CREDITS.md) and the media notice is [`samples/blitz/MEDIA-LICENCE.md`](samples/blitz/MEDIA-LICENCE.md). See the [report](docs/reports/examples.md).
+The examples pane has six tutorials, 28 examples and the island demo. Ten of the examples are older (bounce, sprites, monitor, mirror, lake, bumps, shadows, effects, physics2d, physics3d); 18 are topic examples (input, text, pixels, timing, files, banks, entities, mesh, camera, lights, collisions, picking, sound, 3D sound, animation, particles, textures, terrain). Their media come from OpenGameArt.org; the credits are in [`samples/blitz/CREDITS.md`](samples/blitz/CREDITS.md) and the media notice is [`samples/blitz/MEDIA-LICENCE.md`](samples/blitz/MEDIA-LICENCE.md). See the [report](docs/reports/examples.md).
 
 ```
 dotnet run --project tools/Bolt.Ide
