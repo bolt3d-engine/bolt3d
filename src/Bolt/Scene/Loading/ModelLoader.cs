@@ -39,7 +39,12 @@ public static class ModelLoader
     internal const long MaxFileBytes = 512L << 20;
 
     /// <summary>The names of the commands that load models, as a format's warning names the one that was called.</summary>
-    internal const string LoadMeshCommand = "LoadMesh", LoadAnimMeshCommand = "LoadAnimMesh";
+    internal const string LoadMeshCommand = "LoadMesh", LoadAnimMeshCommand = "LoadAnimMesh", LoadAnimSeqCommand = "LoadAnimSeq";
+
+    /// <summary>The key (followed by the command, a space and the model's full path) and the text (the command, the
+    /// file's name, the sentence) of the one warning a read gives for the sentences its format said
+    /// (<see cref="ModelReadContext.Report"/>), in the shape of <see cref="LoaderObj"/>'s own warning.</summary>
+    const string SentenceWarningKeyPrefix = "model ", SentenceWarningText = "{0} \"{1}\": {2}";
 
     /// <summary>The whole file, or null when it is missing, unreadable, larger than <see cref="MaxFileBytes"/>, or there
     /// is no memory for its bytes.</summary>
@@ -113,6 +118,7 @@ public static class ModelLoader
             var root = format.Read(context);
             if (root is null)
                 context.FreeAll();
+            WarnOfSentences(context, loaded: root is not null);
             return root;
         }
         catch (OutOfMemoryException)
@@ -133,6 +139,16 @@ public static class ModelLoader
         }
     }
 
+    /// <summary>The one warning (<see cref="World.Warning"/>, so once per command and file in a world) of a read whose
+    /// format said something about the file: why it was refused when nothing was loaded (a format says that last),
+    /// otherwise the first thing left out. However many sentences a file makes its format say, it gets one line.</summary>
+    static void WarnOfSentences(ModelReadContext context, bool loaded)
+    {
+        if ((loaded ? context.FirstSentence : context.LastSentence) is not { } sentence) return;
+        context.World.Warn(SentenceWarningKeyPrefix + context.Command + " " + Path.GetFullPath(context.Path),
+            string.Format(SentenceWarningText, context.Command, Path.GetFileName(context.Path), sentence));
+    }
+
     static readonly AsyncLocal<Action<Exception>?> unexpectedFailure = new();
 
     /// <summary>Called with any exception a format let escape (a bug: formats refuse broken files by their own
@@ -149,7 +165,8 @@ public static class ModelLoader
 
     /// <summary>Called with one sentence from a format (<see cref="ModelReadContext.Report"/>): why it refused a file,
     /// before the load returns null (a file error, not a bug), or what it left out of a file that still loads. Tests
-    /// record it; the Blitz layer can show it as a debug line. Per async flow, as <see cref="UnexpectedFailure"/>: set
+    /// record it; a program hears one of them per command and file through <see cref="World.Warning"/>
+    /// (<see cref="WarnOfSentences"/>). Per async flow, as <see cref="UnexpectedFailure"/>: set
     /// it around a load and restore the previous value after.</summary>
     public static Action<string>? Problem
     {
@@ -221,13 +238,23 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
         }
     }
 
-    /// <summary>The Blitz command that is loading the file (<c>LoadMesh</c> or <c>LoadAnimMesh</c>), for the messages a
+    /// <summary>The Blitz command that is loading the file (<c>LoadMesh</c>, <c>LoadAnimMesh</c> or <c>LoadAnimSeq</c>), for the messages a
     /// format gives about it.</summary>
     public string Command { get; } = command;
 
     /// <summary>Says in one sentence (<see cref="ModelLoader.Problem"/>) why the file is refused, after which the
     /// format returns null, or what was left out of a file that still loads.</summary>
-    public void Report(string sentence) => ModelLoader.Problem?.Invoke(sentence);
+    public void Report(string sentence)
+    {
+        FirstSentence ??= sentence;
+        LastSentence = sentence;
+        ModelLoader.Problem?.Invoke(sentence);
+    }
+
+    /// <summary>The first and the last sentence said so far (<see cref="Report"/>); null when none was.</summary>
+    internal string? FirstSentence { get; private set; }
+
+    internal string? LastSentence { get; private set; }
 
     /// <summary>A model under <paramref name="parent"/> (null: the world's root), freed if the read fails.</summary>
     public Model CreateModel(Entity? parent = null)

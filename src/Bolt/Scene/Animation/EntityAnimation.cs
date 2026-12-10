@@ -119,7 +119,7 @@ public abstract partial class Entity
         ThrowIfFreed();
         ArgumentNullException.ThrowIfNull(path);
         if (Animator is not { } a) return -1;
-        if (ModelLoader.Read(World, path, LoadHints.AnimationOnly, currentDirectory) is { } t)
+        if (ModelLoader.Read(World, path, LoadHints.AnimationOnly, currentDirectory, command: ModelLoader.LoadAnimSeqCommand) is { } t)
         {
             try
             {

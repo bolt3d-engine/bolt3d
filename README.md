@@ -570,7 +570,8 @@ skinned meshes bend with their joints on the graphics card, as `.b3d` bones do; 
 *i*, at 60 frames a second. X is negated to turn glTF's right-handed axes into Blitz3D's, so a model still faces +Z;
 the loader matrix is not used. Materials become brushes (base colour, texture, alpha mode, double-sided, vertex
 colours, unlit, normal map); metal and roughness, morph targets, cameras and lights in the file are not loaded. A
-broken file gives null and, through `ModelLoader.Problem`, one sentence saying why. The details and the limits are
+broken file gives null and, through `ModelLoader.Problem`, one sentence saying why; `World.Warning` gets one line per
+command and file, as for an `.obj`. The details and the limits are
 in [`docs/blitz-differences.md`](docs/blitz-differences.md#gltf-models-gltf-and-glb), the report in
 [`docs/reports/gltf-loader.md`](docs/reports/gltf-loader.md).
 

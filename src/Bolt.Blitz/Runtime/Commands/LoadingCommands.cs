@@ -72,10 +72,9 @@ public static class LoadingCommands
     /// memory there is) gives <paramref name="notLoaded"/> (0, or the unchanged sequence number) with a debug warning of
     /// its own, as a file that cannot be read does: it never ends the host. So does any other exception the load lets
     /// out (LoadMD2's loader has no report of its own), with the unexpected-failure warning.
-    /// <para>The sentences a format says about the file (<see cref="ModelLoader.Problem"/>) give one debug warning per
-    /// command, file and run: when the load gives what <paramref name="notLoaded"/> gave before it (nothing was
-    /// loaded), the last sentence, which is why the file was refused (a format says that last); otherwise the first,
-    /// what was left out of the file. A report already set still gets every sentence.</para></summary>
+    /// <para>What a format says about the file itself (lines an <c>.obj</c> skipped, why a <c>.gltf</c> was refused or
+    /// what was left out of it) does not come through here: the loader raises it as the world's warning, one per
+    /// command and file, which the state writes to the debug log as any other.</para></summary>
     internal static T Guarded<T>(Blitz3DState state, string command, string file, Func<T> load, Func<T> notLoaded)
     {
         var previous = ModelLoader.UnexpectedFailure;
@@ -85,22 +84,9 @@ public static class LoadingCommands
             state.WarnOnce(command,
                 $"{command} could not load \"{file}\": the loader failed unexpectedly ({e.GetType().Name}: {e.Message})");
         };
-        var previousProblem = ModelLoader.Problem;
-        string? first = null, last = null;
-        ModelLoader.Problem = sentence =>
-        {
-            previousProblem?.Invoke(sentence);
-            first ??= sentence;
-            last = sentence;
-        };
         try
         {
-            var unchanged = notLoaded();
-            var result = load();
-            if (first is not null)
-                state.WarnOnce(command + "\0" + file, $"{command}: \"{file}\": "
-                    + (EqualityComparer<T>.Default.Equals(result, unchanged) ? last : first));
-            return result;
+            return load();
         }
         catch (Exception e) when (e is not (OutOfMemoryException or BlitzRuntimeException or BlitzEndException or BlitzEndSignal))
         {
@@ -115,7 +101,6 @@ public static class LoadingCommands
         finally
         {
             ModelLoader.UnexpectedFailure = previous;
-            ModelLoader.Problem = previousProblem;
         }
     }
 }

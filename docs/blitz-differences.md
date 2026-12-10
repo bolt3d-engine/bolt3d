@@ -344,10 +344,13 @@ report [`reports/gltf-loader.md`](reports/gltf-loader.md).
   | files beside the model that are missing or not opened, before no further one is looked for | 1,024 |
 
 - **The debug line.** In debug mode a glTF load writes at most one line to the debug log for each command and file
-  in a run, for example
-  `LoadAnimMesh: "robot.glb": the file requires the glTF extension KHR_draco_mesh_compression, which is not supported`.
+  in a run, in the shape of the [OBJ warning](#wavefront-obj-obj) (the command, the file's name without its folder,
+  then the sentence), for example
+  `LoadAnimMesh "robot.glb": the file requires the glTF extension KHR_draco_mesh_compression, which is not supported`.
   When the load returns 0, the line gives the reason; when it loads, the line gives the first thing noted as left
-  out, and the rest are not written. Release mode writes nothing.
+  out, and the rest are not written. A file is told from another by its full path, so the same file loaded again
+  under another spelling of its name writes nothing more. Text quoted from the file is cut to 120 characters (64 in
+  the OBJ warning). Release mode writes nothing.
 
 ### Quake 3 BSP levels
 

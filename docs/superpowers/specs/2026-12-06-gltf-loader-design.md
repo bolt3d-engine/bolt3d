@@ -358,8 +358,10 @@ say what it does. The differences:
   what the library reads.
 - **`LoadAnimSeq` opens no image file.** With the "animation only" hint a file that only images name is not opened,
   not merely not decoded.
-- **The debug line.** One per command and file per run (`LoadMesh: "x.glb": <sentence>`): the reason when the load
-  gives 0, otherwise the first thing left out.
+- **The debug line.** One per command and file per run (`LoadMesh "x.glb": <sentence>`): the reason when the load
+  gives 0, otherwise the first thing left out. Since the merge with `main` (the OBJ loader) it is raised by
+  `ModelLoader.Read` through `World.Warn`, as the OBJ loader's warning is, not written by `Guarded`; every sentence
+  still reaches `ModelLoader.Problem`.
 - **Refused data URIs.** An undecodable or mislabelled image embedded as a data URI makes the library refuse the
   whole file when it is opened; a bad image in a file beside the model or in a `.glb` chunk only leaves that texture
   out.

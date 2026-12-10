@@ -6,7 +6,9 @@ Date: 2026-12-10. Branch `claude/gltf-loader-16d712`, from `main` at `8f5debc`. 
 [`docs/superpowers/plans/2026-12-06-gltf-loader.md`](../superpowers/plans/2026-12-06-gltf-loader.md). User
 documentation: [glTF models](../blitz-differences.md#gltf-models-gltf-and-glb) in `docs/blitz-differences.md`.
 
-**Where it stands.** Built and committed on the branch; not merged into `main` and not pushed. The open points for the
+**Where it stands.** Built and committed on the branch; not merged into `main` and not pushed. `main` at `2a39301`
+(the OBJ and BSP loaders among others) was merged into the branch on 2026-12-10, so the merge into `main` has no
+conflict left. The open points for the
 owner are at the end: [Open points](#open-points).
 
 ## The short version
@@ -39,8 +41,11 @@ New files in `src/Bolt/Scene/Loading`, all `internal`:
 Changes to shared files, kept small for the merges with the OBJ and BSP branches:
 
 - `ModelLoader.cs`: the `"gltf"` and `"glb"` entries; `ModelLoader.Problem`, a sentence saying why a file was refused
-  or what was left out; `ModelReadContext.TextureFromPixels`.
-- `LoadingCommands.cs`: the debug line from `Problem`, one per command and file per run.
+  or what was left out; the one warning per command and file that `Read` raises from those sentences through
+  `World.Warn` (the debug line); `ModelReadContext.TextureFromPixels`.
+- `LoadingCommands.cs`: only the list of formats in its remarks (until the merge with `main` it wrote the debug line
+  itself).
+- `EntityAnimation.cs`: `LoadAnimSeq` names itself as the command of its read.
 - `LoadedAnimation.cs`, `Animator.cs`, `EntityAnimation.cs`: further sequences after the first in a loaded animation.
 - `Entity.cs`: a copy's animators are made after the whole tree of one `CopyEntity` call is copied (open point 1).
 - `Texture.cs`, `WorldTexture.cs`, `TextureLoader.cs`: decoding images from memory under the existing size limits,
@@ -101,8 +106,8 @@ The full description for a Blitz programmer is in
   of 0) loads with the nearest parts and one debug line.
 - **Mirrored nodes.** A mesh under a node with negative scale is stored with reversed winding (the engine does not
   flip culling for mirrored entities); calling `UpdateNormals` on it later lights its back.
-- **The debug line.** One per command and file per run: when the load gives 0 it carries the reason, otherwise the
-  first thing left out.
+- **The debug line.** One per command and file per run, `<Command> "<file name>": <sentence>`, the shape of the OBJ
+  loader's: when the load gives 0 it carries the reason, otherwise the first thing left out.
 
 ## What is ignored
 
@@ -194,5 +199,12 @@ Full run: <to be filled in by the controller after the final review>
 8. Deferred small points (not fixed): GltfLoader.cs is one large file; the strip fixture is left/right symmetric; a
    few Blender export options rely on Blender 5.0 defaults; refusals for a scene naming a missing node and a buffer
    view out of range quote the library's message.
-9. glTF reports through `ModelLoader.Problem`; the OBJ loader on `main` reports through `World.Warn`; one of the two
-   should stay (decided at merge).
+9. Settled at the merge with `main` (2026-12-10). What a program is told about a model file has one channel and one
+   shape, the OBJ loader's: `World.Warn` (the `World.Warning` event, which the Blitz layer writes to the debug log in
+   debug mode), once per command and full path of the file, worded `<Command> "<file name>": <what>`. For glTF,
+   `ModelLoader.Read` raises it after the format's read from the sentences the format said
+   (`ModelReadContext.Report`): the last when nothing was loaded (the reason), otherwise the first.
+   `ModelLoader.Problem` stays as the engine-level hook that hears every sentence (the tests listen to it); the Blitz
+   layer no longer reads it. What still differs: the OBJ line counts the skipped lines and quotes at most 64
+   characters of the file with control characters replaced, a glTF sentence quotes at most 120 and replaces none;
+   the keys start `obj ` and `model `. A C# host now gets the glTF line through `World.Warning` too.

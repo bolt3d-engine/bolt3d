@@ -346,6 +346,56 @@ public sealed class GltfLoaderTests(ITestOutputHelper output) : IDisposable
         output.WriteLine(Assert.Single(problems.Seen));
     }
 
+    /// <summary>What a program hears of the sentences (<see cref="World.Warning"/>, the channel of the OBJ loader's
+    /// warning, in its shape): one line per command and file, the first thing left out when the file loads, the
+    /// reason when it does not; every sentence still reaches <see cref="ModelLoader.Problem"/>.</summary>
+    [Fact]
+    public void TheWorldWarnsOncePerCommandAndFile_TheFirstLeftOutOrTheReason()
+    {
+        var w = new GltfWriter();
+        var attributes = Attributes(w, TrianglePositions, Repeat(Vector3.UnitZ, 3));
+        w.SetMesh(w.AddNode("mixed"), w.AddMesh(new GltfWriter.Primitive(attributes, Mode: 1), new GltfWriter.Primitive(attributes)));
+        SetMatrix(w, w.AddNode("sheared"), new Matrix4x4(1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
+        var good = w.WriteGltf(_temp, "leftout");
+        var broken = Path.Combine(_temp, "broken.glb");
+        var whole = File.ReadAllBytes(Triangle().WriteGlb(_temp, "whole"));
+        File.WriteAllBytes(broken, whole[..(whole.Length / 2)]);
+
+        var warnings = new List<(string Key, string Text)>();
+        _world.Warning += (key, text) => warnings.Add((key, text));
+        using var failures = new LoaderFailures();
+        using var problems = new LoaderProblems();
+
+        Assert.NotNull(ModelLoader.LoadAnimated(_world, good));
+        var said = problems.Seen;
+        Assert.Equal(2, said.Count);   // the lines, the sheared matrix
+        var (key, text) = Assert.Single(warnings);
+        Assert.Equal("model LoadAnimMesh " + Path.GetFullPath(good), key);
+        Assert.Equal("LoadAnimMesh \"leftout.gltf\": " + said[0], text);
+
+        Assert.NotNull(ModelLoader.LoadAnimated(_world, good));   // the same command and file: no second line
+        Assert.Single(warnings);
+        Assert.Equal(4, problems.Seen.Count);
+
+        Assert.NotNull(ModelLoader.Load(_world, good));           // another command: its own line
+        Assert.Equal(2, warnings.Count);
+        Assert.StartsWith("LoadMesh \"leftout.gltf\": ", warnings[1].Text);
+
+        var before = problems.Seen.Count;
+        Assert.Null(ModelLoader.Load(_world, broken));
+        Assert.Null(ModelLoader.Load(_world, broken));
+        Assert.Equal(3, warnings.Count);
+        Assert.Equal("LoadMesh \"broken.glb\": " + problems.Seen[^1], warnings[2].Text);   // the reason, said last
+        Assert.Equal(before + 2, problems.Seen.Count);
+
+        // LoadAnimSeq names itself
+        var animated = ModelLoader.LoadAnimated(_world, Triangle().WriteGlb(_temp, "plain"))!;
+        Assert.Equal(0, animated.LoadAnimSeq(broken));
+        Assert.Equal(4, warnings.Count);
+        Assert.StartsWith("LoadAnimSeq \"broken.glb\": ", warnings[3].Text);
+        failures.AssertNone();
+    }
+
     [Fact]
     public void PrimitiveWithoutPosition_IsSkipped()
     {
