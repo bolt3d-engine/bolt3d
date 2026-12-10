@@ -2,7 +2,7 @@ Sends a message from a player of this machine to another player, or to all playe
 
 ## Parameters
 
-- `type`: what kind of message it is, a number from 1 to 99. The receiver reads it with `NetMsgType`.
+- `type`: what kind of message it is. The receiver reads it with `NetMsgType`. Types 1 to 99 are free for the program.
 - `msg$`: the text of the message, up to 1 MiB.
 - `from_player`: the sending player, which must belong to this machine.
 - `to_player`: the receiving player; 0, or leaving it out, sends to every player on the other machines.
@@ -15,7 +15,7 @@ Sends a message from a player of this machine to another player, or to all playe
 ## Things to know
 
 - Messages from one player arrive in the order they were sent. They travel through the host.
-- Types 100 and above are the game's own messages (100, 101, 102, 200). Type 0 is never handed out by `RecvNetMsg`.
+- The type travels as one signed byte, so 128 to 255 arrive as negative numbers. 100, 101, 102 and 200 are the game's own messages: a program should not send them. Type 0 is never handed out by `RecvNetMsg`.
 - A message to a player of this machine gives 1 but is not delivered. A message to everyone does not come back to the sending machine.
 - The text travels as one byte per character: a character beyond those of Latin-1 arrives as `?`.
 - Calling it without a game stops the program with `Multiplayer game not started`.

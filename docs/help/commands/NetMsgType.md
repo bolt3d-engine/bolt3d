@@ -2,7 +2,11 @@ Gives the kind of the message that `RecvNetMsg` took last.
 
 ## Returns
 
-The type the sender gave, from 1 to 99, or one of the game's own: 100 (a player joined), 101 (a player left), 102 (this machine is the host now), 200 (the game is lost). 0 when no message was taken.
+The type the sender gave, or one of the game's own: 100 (a player joined), 101 (a player left), 102 (this machine is the host now), 200 (the game is lost). 0 when no message was taken.
+
+## Things to know
+
+- Types 1 to 99 are free for the program. The type travels as one signed byte, so a type of 128 to 255 arrives as a negative number. 100, 101, 102 and 200 are the game's own messages: a program should not send them.
 
 ## See also
 

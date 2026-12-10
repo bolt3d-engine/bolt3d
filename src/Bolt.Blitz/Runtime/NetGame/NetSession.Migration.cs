@@ -256,7 +256,7 @@ internal sealed partial class NetSession
     private static bool SecretMatches(Rejoin rejoin, MachineEntry machine) =>
         CryptographicOperations.FixedTimeEquals(SHA256.HashData(rejoin.Secret), machine.Info.SecretHash);
 
-    /// <summary>The holding time of a rejoin ran out: this machine is not host. Called by the link's writer thread.</summary>
+    /// <summary>The holding time of a rejoin ran out: this machine is not host. Called by the link's watchdog timer.</summary>
     private void OnHoldExpired(Link link)
     {
         lock (_gate)

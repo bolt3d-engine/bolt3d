@@ -74,6 +74,8 @@ A program that uses none of the commands creates no socket, no thread and no net
   refuse further joins until it is hosted again.
 - **Migration can be blocked.** The cap of 16 unanswered connections also applies to a joiner's migration listener, so
   an outsider can make a migration fail for the honest machines, which then receive 200.
+- **Closing connections are bounded by time.** A connection that is closing after a goodbye is not counted by the cap
+  of 16; it lasts one second at most, so their number is bounded by how fast machines join and leave.
 - **Same second, two hosts.** `StartNetGame` started twice on one machine within the same second gives two hosts,
   as neither search finds the other.
 - **Firewall.** Host and joiners listen on every interface, so Windows may ask about its firewall on each.
@@ -85,9 +87,10 @@ A program that uses none of the commands creates no socket, no thread and no net
 
 ## Tests
 
-`tests/Bolt.Blitz.Tests/NetGame/`, 291 tests, all on loopback with system-chosen ports and short timeouts:
-frames and their checks (93), transport (17), session (33), hostile peers written as raw sockets (48, among them a
-peer that never reads and then says goodbye, five times over, and one that never reads while messages flow to it),
+`tests/Bolt.Blitz.Tests/NetGame/`, 292 tests, all on loopback with system-chosen ports and short timeouts:
+frames and their checks (93), transport (17), session (33), hostile peers written as raw sockets (49, among them a
+peer that never reads and then says goodbye, five times over, one that never reads while messages flow to it, and
+one that keeps pinging but never reads),
 migration (32, among them a joiner whose host hangs while it sends), search (48), the commands (14), and compiled Blitz programs against a runtime driven by the test (6, among them the
 sample compiling with no missing command and `SendNetMsg` with three arguments going to everyone).
 `DemoTests.Netgame_hosts_draws_a_visitor_and_Esc_ends_it` runs the sample in a window as host on loopback, with a
@@ -106,10 +109,14 @@ now name only the BSP, socket and movie pages and the missing bsp category, all 
 `tests/Bolt.Blitz.SmokeTests` the Demo, Cli and BundledExamples tests 54 passed. The NetGame tests ran three times in a
 row: 291 passed each time, in 53, 52 and 53 seconds.
 
+macOS (daleq node, darwin/arm64), net-game tests at cf175e1: 274 passed, 1 failed, then the test host crashed on an
+oversized UDP datagram sent by a test helper; both fixed after it (see Round 2); re-run result: <left for the
+controller>.
+
 ## Not verified
 
 - **No oracle.** DirectPlay sessions cannot run in the oracle; behaviour rests on `multiplay.cpp` and the help.
-- **Not run on Linux or macOS yet.** The NetGame tests are to run on the daleq nodes.
+- **Not run on Linux**: the daleq node was offline.
 - **No real two-machine run**, and no run of two sample windows side by side (the builder did not do one).
 - **Firewall prompts not exercised**: every test binds loopback.
 - **Broadcast once per machine.** DirectPlay may hand a broadcast out once per local player of a machine; the source

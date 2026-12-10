@@ -48,18 +48,50 @@ public class GameSearchTests
         return all;
     }
 
-    /// <summary>A thread that waits (bounded) for one query on <paramref name="fake"/> and sends back <paramref name="replies"/>.</summary>
+    /// <summary>What went wrong on a helper thread of these tests; a test that starts one asserts this is empty.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentQueue<Exception> HelperFailures = new();
+
+    /// <summary>
+    /// A thread that waits (bounded) for one query on <paramref name="fake"/> and sends back <paramref name="replies"/>.
+    /// Nothing escapes it: an exception on a thread a test created would end the test process, so a send the system
+    /// refuses (macOS refuses UDP datagrams over 9216 bytes) or any other failure is kept for <see cref="AssertHelpersFine"/>.
+    /// </summary>
     private static Thread FakeAnswer(UdpClient fake, byte[][] replies)
     {
         var thread = new Thread(() =>
         {
-            if (!fake.Client.Poll(5_000_000, SelectMode.SelectRead)) return;
-            var from = new IPEndPoint(IPAddress.Any, 0);
-            fake.Receive(ref from);
-            foreach (var reply in replies) fake.Send(reply, reply.Length, from);
+            try
+            {
+                if (!fake.Client.Poll(5_000_000, SelectMode.SelectRead)) return;
+                var from = new IPEndPoint(IPAddress.Any, 0);
+                fake.Receive(ref from);
+                foreach (var reply in replies)
+                {
+                    try
+                    {
+                        fake.Send(reply, reply.Length, from);
+                    }
+                    catch (SocketException e)
+                    {
+                        HelperFailures.Enqueue(new InvalidOperationException($"sending a reply of {reply.Length} bytes failed", e));
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                HelperFailures.Enqueue(e);
+            }
         }) { IsBackground = true, Name = "fake search answerer" };
         thread.Start();
         return thread;
+    }
+
+    /// <summary>No helper thread of these tests failed.</summary>
+    private static void AssertHelpersFine()
+    {
+        var failures = new List<Exception>();
+        while (HelperFailures.TryDequeue(out var e)) failures.Add(e);
+        Assert.True(failures.Count == 0, "A helper thread failed: " + string.Join("; ", failures));
     }
 
     [Fact]
@@ -182,7 +214,10 @@ public class GameSearchTests
         var random = new Random(7);
         var junk = new byte[good.Length];
         random.NextBytes(junk);
-        byte[][] replies = [junk, new byte[60000], good[..^1], [.. good, 0], wrongPort, tooMany, otherName, otherVersion, asQuery];
+        // Oversized: beyond the product's receive buffer, yet small enough for every system to send.
+        var oversized = new byte[2000];
+        Assert.True(oversized.Length > NetLimits.SearchBufferBytes);
+        byte[][] replies = [junk, oversized, good[..^1], [.. good, 0], wrongPort, tooMany, otherName, otherVersion, asQuery];
         var faking = FakeAnswer(fake, replies);
         var options = Targets(host);
         options.SearchTargets!.Add(new IPEndPoint(IPAddress.Loopback, PortOf(fake)));
@@ -196,6 +231,7 @@ public class GameSearchTests
         alone.SearchTargets = [new IPEndPoint(IPAddress.Loopback, PortOf(fake))];
         Assert.Equal(4000, Assert.Single(GameSearch.Find("game", alone)).Port);
         Assert.True(control.Join(5000));
+        AssertHelpersFine();
         host.Dispose();
         AssertNoNetThreads();
     }

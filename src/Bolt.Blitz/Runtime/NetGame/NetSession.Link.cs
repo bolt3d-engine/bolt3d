@@ -87,8 +87,10 @@ internal sealed partial class NetSession
             NetThreads.Start(Reader);
             NetThreads.Start(Writer);
             var period = WatchPeriod(_session._options);
-            _watchdog = new Timer(_ => Watch(), null, period, period);
-            if (Volatile.Read(ref _closed) != 0) _watchdog.Dispose();   // Close ran before the timer existed
+            // Both sides fence (Close's exchange of _closed, this exchange), so either Close sees the timer or this sees Close.
+            var watchdog = new Timer(_ => Watch(), null, period, period);
+            Interlocked.Exchange(ref _watchdog, watchdog);
+            if (Volatile.Read(ref _closed) != 0) watchdog.Dispose();   // Close ran before the timer existed
         }
 
         /// <summary>Bytes waiting in the outgoing queue.</summary>
@@ -131,7 +133,7 @@ internal sealed partial class NetSession
         public void Close()
         {
             if (Interlocked.Exchange(ref _closed, 1) != 0) return;
-            _watchdog?.Dispose();
+            Volatile.Read(ref _watchdog)?.Dispose();
             _queue.Close();
             _connection.Dispose();
         }

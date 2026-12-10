@@ -968,6 +968,7 @@ games are not offered.
   player can do: machine numbers are never reused and end at 32767, so about 32,000 joins and leaves make a game
   refuse further joins until it is hosted again; and the cap of 16 unanswered connections also applies to a joiner's
   migration listener, so an outsider can make a migration fail for the honest machines, which then receive 200.
+  Connections that are closing after a goodbye are bounded by time (one second each), not by count.
 - **Limits.** What happens beyond each limit:
 
   | Limit | Value | Beyond it |

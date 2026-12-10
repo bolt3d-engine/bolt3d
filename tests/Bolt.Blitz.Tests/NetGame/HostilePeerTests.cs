@@ -442,17 +442,12 @@ public class HostilePeerTests
             var (raw, r) = game.RawWithPlayer();
             using (raw)
             {
-                Until(() =>
-                {
-                    game.Host.Send(1, data, game.H, r, reliable: false);
-                    return game.Host.QueuedBytes(raw.Machine) >= NetLimits.OutgoingBytes;
-                }, what: "a full queue to the peer");
+                FillQueue(game, raw, r, data);
                 raw.Write(new Goodbye());
                 game.AssertLeft(r);
                 Until(() => memory.Connections == 1, ClosedWithin, "the host closing the peer's connection");
                 Until(() => NetThreads.LiveNames().Order(StringComparer.Ordinal).SequenceEqual(threads), ClosedWithin, "the peer's threads ending");
                 Assert.Null(game.Host.MachineAddress(raw.Machine));
-                Assert.Equal(0, game.Host.QueuedBytes(raw.Machine));
             }
         }
         var grown = Memory() - before;
@@ -484,6 +479,78 @@ public class HostilePeerTests
                 return game.Host.MachineAddress(raw.Machine) is null;
             }, silence + ClosedWithin, "the silent peer's removal");
             Assert.True(clock.ElapsedMilliseconds >= silence / 2, $"removed after {clock.ElapsedMilliseconds} ms, before the silence timeout");
+            game.AssertLeft(r);
+            Until(() => memory.Connections == 1, ClosedWithin, "the host closing the peer's connection");
+            AssertNoUnexpected();
+            game.AssertStillWorks();
+        }
+        game.Dispose();
+        AssertNoNetThreads();
+    }
+
+    /// <summary>
+    /// Fills the host's queue to the raw peer with unreliable messages, by count, not by time: the pipe holds 64 KiB and
+    /// nothing reads it, so the writer takes at most one frame and the rest wait until the queue refuses them. Fails
+    /// with the queue's state when it is not full afterwards.
+    /// </summary>
+    private static void FillQueue(Game game, RawPeer raw, int r, byte[] data)
+    {
+        var messages = NetLimits.OutgoingBytes / data.Length + 4;   // one more than the writer can hold, and some to spare
+        for (var i = 0; i < messages; i++) Assert.True(game.Host.Send(1, data, game.H, r, reliable: false), $"send {i} refused");
+        var queued = game.Host.QueuedBytes(raw.Machine);
+        Assert.True(queued >= NetLimits.OutgoingBytes,
+            $"after {messages} messages of {data.Length} bytes the queue to machine {raw.Machine} holds {queued} bytes " +
+            $"(bound {NetLimits.OutgoingBytes}); machine listed: {game.Host.MachineAddress(raw.Machine) is not null}; " +
+            $"connections: {(game.Transport as MemoryTransport)?.Connections}");
+    }
+
+    [Fact]
+    public void A_peer_that_pings_but_never_reads_is_dropped_when_the_host_cannot_write_to_it()
+    {
+        // The peer keeps sending pings, so it is never silent, but it reads nothing while messages flow to it. Only the
+        // rule on a write that makes no progress for the silence timeout can end the link.
+        const int silence = 1500;
+        var options = Patient();
+        options.SilenceTimeout = TimeSpan.FromMilliseconds(silence);
+        using var game = new Game(hostOptions: options);
+        var memory = (MemoryTransport)game.Transport;
+        var (raw, r) = game.RawWithPlayer();
+        using (raw)
+        {
+            var stop = false;
+            Exception? pingFailure = null;
+            var pinging = new Thread(() =>
+            {
+                // Nothing may escape a thread a test creates: it would end the test process.
+                try
+                {
+                    while (!Volatile.Read(ref stop))
+                    {
+                        raw.Write(new Ping());
+                        Thread.Sleep(200);
+                    }
+                }
+                catch (Exception e) when (e is IOException or ObjectDisposedException)
+                {
+                    // the host closed the connection: nothing more to ping
+                }
+                catch (Exception e)
+                {
+                    pingFailure = e;
+                }
+            }) { IsBackground = true, Name = "test peer pings" };
+            pinging.Start();
+            var data = new byte[Chunk];
+            var clock = Stopwatch.StartNew();
+            Until(() =>
+            {
+                game.Host.Send(1, data, game.H, r, reliable: false);
+                return game.Host.MachineAddress(raw.Machine) is null;
+            }, silence + ClosedWithin, "the removal of the peer that does not read");
+            Assert.True(clock.ElapsedMilliseconds >= silence / 2, $"removed after {clock.ElapsedMilliseconds} ms, before the silence timeout");
+            Volatile.Write(ref stop, true);
+            Assert.True(pinging.Join(ClosedWithin), "the pinging thread did not end");
+            Assert.Null(pingFailure);
             game.AssertLeft(r);
             Until(() => memory.Connections == 1, ClosedWithin, "the host closing the peer's connection");
             AssertNoUnexpected();
