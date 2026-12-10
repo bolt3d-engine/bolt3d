@@ -260,6 +260,7 @@ internal sealed partial class NetSession : IDisposable
             if (link.State == LinkState.Established && link.Machine != exceptMachine) SendTo(link, frame, reliable);
         }
         if (_phase != MigrationPhase.Window) return;
+        // A drop on the way (HoldFor) may lose a later machine of this list too; HoldFor then skips it.
         foreach (var machine in Awaiting())
         {
             if (machine.Info.Number != exceptMachine) HoldFor(machine, frame, reliable);
@@ -352,7 +353,8 @@ internal sealed partial class NetSession : IDisposable
     /// <summary>A machine of the game as this machine knows it.</summary>
     private sealed class MachineEntry(MachineInfo info)
     {
-        public MachineInfo Info { get; } = info;
+        /// <summary>Its number, address, port and secret hash; a new host corrects the address (see NetSession.Migration.cs).</summary>
+        public MachineInfo Info { get; set; } = info;
 
         /// <summary>On the host, the connection to this joiner.</summary>
         public Link? Link { get; set; }

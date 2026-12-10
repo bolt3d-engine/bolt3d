@@ -33,9 +33,10 @@ internal sealed partial class NetSession
 
     private INetConnection? _rejoinConnection;
 
-    /// <summary>The new host's answer to every rejoin in its window: the lists as they were when it took over (later changes
-    /// reach each rejoiner through its held frames).</summary>
-    private byte[]? _rejoinAnswer;
+    /// <summary>The new host's answer to every rejoin in its window: the machines and players as they were when it took over
+    /// (later changes reach each rejoiner through its held frames). Each answer gives the machines' current addresses.</summary>
+    private MachineInfo[] _answerMachines = [];
+    private PlayerInfo[] _answerPlayers = [];
 
     private long _windowEnds;
 
@@ -44,6 +45,12 @@ internal sealed partial class NetSession
 
     /// <summary>Test hook: rejoins held now.</summary>
     internal int HeldRejoins { get { lock (_gate) return _heldRejoins.Count; } }
+
+    /// <summary>Test hook: the address this machine's list gives for machine <paramref name="number"/> (null if not listed).</summary>
+    internal IPAddress? MachineAddress(int number)
+    {
+        lock (_gate) return _machines.TryGetValue(number, out var machine) ? new IPAddress(machine.Info.Address) : null;
+    }
 
     /// <summary>Test hook: closes the game's listener at once, so new connections (a probe among them) fail, as if the
     /// process were gone.</summary>
@@ -118,15 +125,7 @@ internal sealed partial class NetSession
     /// </summary>
     private void Decide()
     {
-        var old = _host;
-        if (_machines.Remove(old, out var gone))
-        {
-            foreach (var id in gone.Players)
-            {
-                _players.Remove(id);
-                Deliver(InboxRecord.Deleted(id));
-            }
-        }
+        RemoveMachine(_host);
         if (_lost || _closing) return;
         _host = _machines.Keys.First();   // this machine is listed, so there is one
         if (_host != _self)
@@ -148,12 +147,18 @@ internal sealed partial class NetSession
         Deliver(InboxRecord.NowHost);
         if (_lost || _closing) return;
         _nextMachine = Math.Max(_nextMachine, _machines.Keys.Last() + 1);
-        PlayerInfo[] players =
+        // The list's loopback entries meant "on the old host's machine"; from now on loopback means "on this machine", so they
+        // become the address this machine reached the old host at (itself loopback when they share a machine).
+        foreach (var machine in _machines.Values)
+        {
+            machine.Info = machine.Info with { Address = AddressBytes(ResolveListed(machine.Info.Address, _hostAddress)) };
+        }
+        _answerMachines = [.. _machines.Values.Select(m => m.Info)];
+        _answerPlayers =
         [
             .. _players.Where(p => NetLimits.MachineOf(p.Key) != _self).Select(p => new PlayerInfo(p.Key, p.Value)).Concat(_snapshot)
                 .OrderBy(p => p.Id),
         ];
-        _rejoinAnswer = FrameCodec.Write(new RejoinAccepted([.. _machines.Values.Select(m => m.Info)], players));
         foreach (var machine in _machines.Values)
         {
             if (machine.Info.Number == _self) continue;
@@ -187,7 +192,8 @@ internal sealed partial class NetSession
             }
             if (_closing || _phase != MigrationPhase.Window) return;
             _phase = MigrationPhase.None;
-            _rejoinAnswer = null;
+            _answerMachines = [];
+            _answerPlayers = [];
             foreach (var machine in Awaiting()) DropMachine(machine.Info.Number);
         }
     }
@@ -196,30 +202,57 @@ internal sealed partial class NetSession
     private List<MachineEntry> Awaiting() => [.. _machines.Values.Where(m => m.Held is not null)];
 
     /// <summary>Keeps a frame for a machine that has not rejoined yet; a reliable one that does not fit loses that machine,
-    /// as a full connection would. Caller holds <see cref="_gate"/>.</summary>
+    /// as a full connection would. A machine already lost (by a drop nested in the same spread) needs nothing. Caller holds
+    /// <see cref="_gate"/>.</summary>
     private void HoldFor(MachineEntry machine, byte[] frame, bool reliable)
     {
-        if (!machine.Held!.TryAdd(frame) && reliable) DropMachine(machine.Info.Number);
+        if (machine.Held is { } held && !held.TryAdd(frame) && reliable) DropMachine(machine.Info.Number);
     }
 
     /// <summary>
     /// A rejoin as the first frame on this machine's listener. Another version is refused at once. A host answers it. A
-    /// machine that is not host holds it while it may still become host (it has not lost its host, or is probing), at most
-    /// <see cref="NetLimits.MaxMachines"/> at a time, each up to <see cref="NetGameOptions.RejoinAnswerTimeout"/>; otherwise
-    /// it is not host. Caller holds <see cref="_gate"/>.
+    /// machine that is not host holds it while it may still become host (it has not lost its host, or is probing), else it
+    /// is not host. Before holding it checks what it can, as a host would: a machine of its list other than itself and the
+    /// host, not already held (else <c>UnknownMachine</c>), the secret's hash (else <c>BadSecret</c>), the players (else the
+    /// connection closes). So only members hold places: at most one each, each up to
+    /// <see cref="NetGameOptions.RejoinAnswerTimeout"/>, and never more than <see cref="NetLimits.MaxMachines"/>. Caller
+    /// holds <see cref="_gate"/>.
     /// </summary>
     private void OnRejoin(Link link, Rejoin rejoin)
     {
-        if (rejoin.Version != NetLimits.ProtocolVersion) link.SendLast(RefuseFrame(RefuseReason.VersionDiffers));
-        else if (_isHost) TakeRejoin(link, rejoin);
-        else if (_lost || _phase == MigrationPhase.Rejoining || _heldRejoins.Count >= NetLimits.MaxMachines)
-            link.SendLast(RefuseFrame(RefuseReason.NotHost));
-        else
+        if (rejoin.Version != NetLimits.ProtocolVersion)
         {
-            link.Hold(rejoin, _options.RejoinAnswerTimeout);
-            _heldRejoins.Add(link);
+            link.SendLast(RefuseFrame(RefuseReason.VersionDiffers));
+            return;
         }
+        if (_isHost)
+        {
+            TakeRejoin(link, rejoin);
+            return;
+        }
+        if (_lost || _phase == MigrationPhase.Rejoining || _heldRejoins.Count >= NetLimits.MaxMachines)
+        {
+            link.SendLast(RefuseFrame(RefuseReason.NotHost));
+            return;
+        }
+        _machines.TryGetValue(rejoin.Machine, out var machine);
+        RefuseReason? refuse =
+            machine is null || rejoin.Machine == _self || rejoin.Machine == _host || _heldRejoins.Any(l => l.HeldRejoin?.Machine == rejoin.Machine)
+                ? RefuseReason.UnknownMachine
+            : !SecretMatches(rejoin, machine) ? RefuseReason.BadSecret
+            : null;
+        if (refuse is { } reason)
+        {
+            link.SendLast(RefuseFrame(reason));
+            return;
+        }
+        CheckRejoinPlayers(rejoin, machine!);
+        link.Hold(rejoin, _options.RejoinAnswerTimeout);
+        _heldRejoins.Add(link);
     }
+
+    private static bool SecretMatches(Rejoin rejoin, MachineEntry machine) =>
+        CryptographicOperations.FixedTimeEquals(SHA256.HashData(rejoin.Secret), machine.Info.SecretHash);
 
     /// <summary>The holding time of a rejoin ran out: this machine is not host. Called by the link's writer thread.</summary>
     private void OnHoldExpired(Link link)
@@ -262,8 +295,9 @@ internal sealed partial class NetSession
     /// <summary>
     /// A host checks a rejoin: version, a machine of its list it still expects back (else <c>UnknownMachine</c>), the secret
     /// matching that machine's hash (else <c>BadSecret</c>); players outside the machine's block, repeated, reused or too
-    /// many break the protocol. Accepted: the answer, then the frames held for the machine; the machine's players are
-    /// reconciled with its own list (100s and 101s here and for the others). Caller holds <see cref="_gate"/>.
+    /// many break the protocol. Accepted: the answer, then the frames held for the machine; the list records the address
+    /// the machine rejoined from; the machine's players are reconciled with its own list (100s and 101s here and for the
+    /// others). Caller holds <see cref="_gate"/>.
     /// </summary>
     private void TakeRejoin(Link link, Rejoin rejoin)
     {
@@ -271,7 +305,7 @@ internal sealed partial class NetSession
         RefuseReason? refuse =
             rejoin.Version != NetLimits.ProtocolVersion ? RefuseReason.VersionDiffers
             : expected?.Held is null ? RefuseReason.UnknownMachine
-            : !CryptographicOperations.FixedTimeEquals(SHA256.HashData(rejoin.Secret), expected.Info.SecretHash) ? RefuseReason.BadSecret
+            : !SecretMatches(rejoin, expected) ? RefuseReason.BadSecret
             : null;
         if (refuse is { } reason)
         {
@@ -284,7 +318,10 @@ internal sealed partial class NetSession
         var number = rejoin.Machine;
         link.Machine = number;
         machine.Link = link;
-        link.Send(_rejoinAnswer!);
+        machine.Info = machine.Info with { Address = AddressBytes(link.RemoteAddress) };
+        // The machines as they were at take-over (held frames carry the changes since), with the addresses known now.
+        MachineInfo[] machines = [.. _answerMachines.Select(m => _machines.TryGetValue(m.Number, out var now) ? now.Info : m)];
+        link.Send(FrameCodec.Write(new RejoinAccepted(machines, _answerPlayers)));
         link.Adopt(machine.Held!.TakeAll());
         machine.Held = null;
         link.State = LinkState.Established;
@@ -336,7 +373,7 @@ internal sealed partial class NetSession
             if (_closing || _lost || _phase != MigrationPhase.Rejoining) return;
             successor = _host;
             var info = _machines[successor].Info;   // nothing changes the list while no host is connected
-            address = SuccessorAddress(info);
+            address = ResolveListed(info.Address, _hostAddress);
             port = info.Port;
             request = new Rejoin(NetLimits.ProtocolVersion, _self, _secret, _snapshot);
         }
@@ -402,32 +439,26 @@ internal sealed partial class NetSession
         }
     }
 
-    /// <summary>Where to reach the successor: its address in the list, or the old host's address when the list gives loopback
-    /// (or no address), since the old host saw the successor on its own machine.</summary>
-    private IPAddress SuccessorAddress(MachineInfo successor)
+    /// <summary>Where a listed machine is: its address in the list, or <paramref name="host"/> (the address this machine
+    /// reached the host that keeps the list at) when the list gives loopback or no address, since loopback in a host's
+    /// list means "on the host's own machine". IPv4-mapped addresses count as IPv4.</summary>
+    internal static IPAddress ResolveListed(byte[] address, IPAddress host)
     {
-        var listed = new IPAddress(successor.Address);
-        return IPAddress.IsLoopback(listed) || listed.Equals(IPAddress.Any) || listed.Equals(IPAddress.IPv6Any) ? _hostAddress : listed;
+        var listed = new IPAddress(address);
+        if (listed.IsIPv4MappedToIPv6) listed = listed.MapToIPv4();
+        return IPAddress.IsLoopback(listed) || listed.Equals(IPAddress.Any) || listed.Equals(IPAddress.IPv6Any) ? host : listed;
     }
 
     /// <summary>
     /// Takes the new host's lists (already checked): machines and players this machine has but the host does not leave (101),
     /// those the host has and this machine lacks arrive (100). This machine's own players are its own business and stay.
-    /// Caller holds <see cref="_gate"/>.
+    /// The host's addresses replace this machine's. Caller holds <see cref="_gate"/>.
     /// </summary>
     private void Reconcile(RejoinAccepted accepted)
     {
         var machines = accepted.Machines.Select(m => m.Number).ToHashSet();
         var players = accepted.Players.Where(p => NetLimits.MachineOf(p.Id) != _self).ToDictionary(p => p.Id, p => p.Name);
-        foreach (var number in _machines.Keys.Where(n => n != _self && !machines.Contains(n)).ToList())
-        {
-            _machines.Remove(number, out var gone);
-            foreach (var id in gone!.Players)
-            {
-                _players.Remove(id);
-                Deliver(InboxRecord.Deleted(id));
-            }
-        }
+        foreach (var number in _machines.Keys.Where(n => n != _self && !machines.Contains(n)).ToList()) RemoveMachine(number);
         foreach (var id in _players.Keys.Where(id => NetLimits.MachineOf(id) != _self && !players.ContainsKey(id)).ToList())
         {
             _players.Remove(id);
@@ -436,7 +467,8 @@ internal sealed partial class NetSession
         }
         foreach (var info in accepted.Machines)
         {
-            _machines.TryAdd(info.Number, new MachineEntry(info));
+            if (_machines.TryGetValue(info.Number, out var known)) known.Info = info;
+            else _machines[info.Number] = new MachineEntry(info);
             _nextMachine = Math.Max(_nextMachine, info.Number + 1);
         }
         foreach (var (id, name) in players.OrderBy(p => p.Key))
@@ -447,6 +479,19 @@ internal sealed partial class NetSession
             owner.Players.Add(id);
             Deliver(InboxRecord.Created(id, name));
         }
+    }
+
+    /// <summary>Takes a machine out of the list; 101 for each of its players. Null when it was not listed. Caller holds
+    /// <see cref="_gate"/>.</summary>
+    private MachineEntry? RemoveMachine(int number)
+    {
+        if (!_machines.Remove(number, out var machine)) return null;
+        foreach (var id in machine.Players)
+        {
+            _players.Remove(id);
+            Deliver(InboxRecord.Deleted(id));
+        }
+        return machine;
     }
 
     private static byte[] RefuseFrame(RefuseReason reason) => FrameCodec.Write(new Refuse(reason));

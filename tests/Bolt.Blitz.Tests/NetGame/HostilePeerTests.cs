@@ -173,6 +173,9 @@ public class HostilePeerTests
             Assert.True(ended.Wait(milliseconds), $"The connection is still open after {milliseconds} ms");
         }
 
+        /// <summary>A raw host's listener closes: a joiner's probe of it fails, as if the host process were gone.</summary>
+        public void CloseListener() => listener?.Dispose();
+
         public void Dispose()
         {
             Connection.Dispose();
@@ -602,7 +605,9 @@ public class HostilePeerTests
         }
     }
 
-    /// <summary>After a valid welcome the raw host writes <paramref name="bytes"/>: the joiner loses the host (200) and closes.</summary>
+    /// <summary>After a valid welcome the raw host writes <paramref name="bytes"/>: the joiner loses the host (200) and closes.
+    /// The raw host's listener is closed first, so a probe would fail and only the protocol rule gives 200, not a migration
+    /// (mutation: a broken protocol treated as a closed connection makes the joiner host with 102).</summary>
     private static void HostileHostAfterWelcome(byte[] bytes)
     {
         var transport = new MemoryTransport();
@@ -611,6 +616,7 @@ public class HostilePeerTests
         using (joiner)
         {
             Assert.NotNull(joiner);
+            host.CloseListener();
             host.Write(bytes);
             host.AssertClosedWithin();
             Until(() => joiner.Lost, what: "the joiner losing the host");

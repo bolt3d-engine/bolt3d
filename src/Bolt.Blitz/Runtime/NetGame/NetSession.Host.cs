@@ -194,14 +194,9 @@ internal sealed partial class NetSession
     /// <summary>A machine is no longer in the game: 101 here for its players, and the others are told. Caller holds <see cref="_gate"/>.</summary>
     private void DropMachine(int number)
     {
-        if (!_machines.Remove(number, out var machine)) return;
+        if (RemoveMachine(number) is not { } machine) return;
         machine.Held?.Close();
         machine.Held = null;
-        foreach (var id in machine.Players)
-        {
-            _players.Remove(id);
-            Deliver(InboxRecord.Deleted(id));
-        }
         Spread(FrameCodec.Write(new MachineLeft(number)), number);
     }
 

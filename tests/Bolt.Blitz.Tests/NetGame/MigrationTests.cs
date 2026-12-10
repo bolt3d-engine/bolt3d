@@ -302,38 +302,43 @@ public class MigrationTests
     [Fact]
     public void A_rejoin_with_a_wrong_secret_or_as_another_machine_is_refused()
     {
-        // Mutation: fails if the successor does not compare the secret's hash (the raw peer would be accepted as 3).
-        using var g = new Game(2, Slow());
+        // Mutations: fails if a machine, before or after it is host, does not compare the secret's hash; holds a rejoin of a
+        // machine it does not know; or accepts a second rejoin of a machine that is already back.
+        using var g = new Game(2, Slow(window: 3000));
         var (raw, welcome) = RawJoin(g.Memory, g.Host.Port);   // machine 4, a real member
         Assert.Equal(4, welcome.Machine);
         var connections = new List<INetConnection>();
-        INetConnection Rejoining(ushort version, int machine, byte[] secret)
+        Frame? Answer(ushort version, int machine, byte[] secret)
         {
             var c = g.Memory.Connect(IPAddress.Loopback, g.M(2).Port, TimeSpan.FromSeconds(5))!;
             connections.Add(c);
             Write(c, new Rejoin(version, machine, secret, []));
-            return c;
+            return Read(c, 1000);
         }
+        var v = NetLimits.ProtocolVersion;
+        var wrong = RandomNumberGenerator.GetBytes(NetLimits.SecretBytes);
         try
         {
-            var asThree = Rejoining(NetLimits.ProtocolVersion, 3, welcome.Secret);
-            var wrongSecret = Rejoining(NetLimits.ProtocolVersion, 4, RandomNumberGenerator.GetBytes(NetLimits.SecretBytes));
-            var unknown = Rejoining(NetLimits.ProtocolVersion, 9, welcome.Secret);
-            var version = Rejoining(NetLimits.ProtocolVersion + 1, 4, welcome.Secret);
-            Assert.Equal(new Refuse(RefuseReason.VersionDiffers), Read(version, 1000));   // at once, before any holding
-            Until(() => g.M(2).HeldRejoins == 3, what: "three rejoins held at 2");
+            // Before machine 2 is host it checks what it can at once, and holds nothing for these.
+            Assert.Equal(new Refuse(RefuseReason.BadSecret), Answer(v, 3, welcome.Secret));   // as another machine, own secret
+            Assert.Equal(new Refuse(RefuseReason.BadSecret), Answer(v, 4, wrong));
+            Assert.Equal(new Refuse(RefuseReason.UnknownMachine), Answer(v, 9, welcome.Secret));
+            Assert.Equal(new Refuse(RefuseReason.UnknownMachine), Answer(v, 2, welcome.Secret));   // itself
+            Assert.Equal(new Refuse(RefuseReason.VersionDiffers), Answer((ushort)(v + 1), 4, welcome.Secret));
+            Assert.Equal(0, g.M(2).HeldRejoins);
 
+            // The real machine 3 rejoins.
             g.Host.Dispose();
-            Assert.Equal(new Refuse(RefuseReason.BadSecret), Read(asThree));
-            Assert.Equal(new Refuse(RefuseReason.BadSecret), Read(wrongSecret));
-            Assert.Equal(new Refuse(RefuseReason.UnknownMachine), Read(unknown));
-
-            // The real machine 3 then rejoins.
             Assert.Equal([$"101 {g.H} 0", Now], Collect(g.M(2), 2));
             Assert.Equal([$"101 {g.H} 0"], Collect(g.M(3), 1));
             Assert.True(g.M(3).Send(1, Bytes("in"), g.Of(3), g.Of(2), reliable: true));
             Assert.Equal([$"1 {g.Of(3)} {g.Of(2)} in"], Collect(g.M(2), 1));
             Assert.False(g.M(3).Lost);
+
+            // The host checks the same; machine 4 rejoins once.
+            Assert.Equal(new Refuse(RefuseReason.BadSecret), Answer(v, 4, wrong));
+            Assert.IsType<RejoinAccepted>(Answer(v, 4, welcome.Secret));
+            Assert.Equal(new Refuse(RefuseReason.UnknownMachine), Answer(v, 4, welcome.Secret));
         }
         finally
         {
@@ -343,20 +348,89 @@ public class MigrationTests
         g.Finish();
     }
 
+    [Theory]
+    [InlineData("foreign")]    // a player of another machine's block
+    [InlineData("reused")]     // an n the machine used before
+    [InlineData("too many")]   // 65 players
+    public void A_rejoin_with_bad_players_is_closed(string kind)
+    {
+        // Mutation: fails if the players of a rejoin are not checked (the bad rejoin would be accepted).
+        using var g = new Game(1, Slow(silence: 10_000, window: 3000));
+        var (raw, welcome) = RawJoin(g.Memory, g.Host.Port);   // machine 3
+        using (raw)
+        {
+            var used = NetLimits.PlayerId(3, 5);
+            Write(raw, new PlayerCreated(used, "r"));
+            Assert.Equal([$"100 {used} 0"], Collect(g.M(2), 1));
+            Write(raw, new PlayerDeleted(used));
+            Assert.Equal([$"101 {used} 0"], Collect(g.M(2), 1));
+            g.Host.Dispose();
+            Assert.Equal([$"101 {g.H} 0", Now], Collect(g.M(2), 2));
+
+            PlayerInfo[] players = kind switch
+            {
+                "foreign" => [new PlayerInfo(NetLimits.PlayerId(4, 1), "x")],
+                "reused" => [new PlayerInfo(NetLimits.PlayerId(3, 2), "x")],
+                _ => [.. Enumerable.Range(6, NetLimits.MaxLivePlayersPerMachine + 1).Select(n => new PlayerInfo(NetLimits.PlayerId(3, n), "x"))],
+            };
+            using (var bad = g.Memory.Connect(IPAddress.Loopback, g.M(2).Port, TimeSpan.FromSeconds(5))!)
+            {
+                Write(bad, new Rejoin(NetLimits.ProtocolVersion, 3, welcome.Secret, players));
+                Assert.Null(Read(bad));   // closed without an answer
+            }
+
+            // The machine is still expected: a good rejoin is taken.
+            var ok = NetLimits.PlayerId(3, 6);
+            using var good = g.Memory.Connect(IPAddress.Loopback, g.M(2).Port, TimeSpan.FromSeconds(5))!;
+            Write(good, new Rejoin(NetLimits.ProtocolVersion, 3, welcome.Secret, [new PlayerInfo(ok, "ok")]));
+            Assert.IsType<RejoinAccepted>(Read(good));
+            Assert.Equal([$"100 {ok} 0"], Collect(g.M(2), 1));
+        }
+        g.Finish();
+    }
+
+    [Fact]
+    public void A_new_host_holding_too_much_for_two_late_machines_drops_both()
+    {
+        // Mutation: fails with a NullReferenceException in Send if a spread does not skip a machine its own drops lost.
+        var memory = new MemoryTransport();
+        var slow = new ControlledTransport(memory);
+        using var g = new Game(3, Slow(window: 3000, answer: 3000), hostTransport: memory, joinerTransport: n => n >= 3 ? slow : memory);
+        slow.ConnectDelay = TimeSpan.FromMilliseconds(1500);
+        g.Host.Dispose();
+        Assert.Equal([$"101 {g.H} 0", Now], Collect(g.M(2), 2));
+
+        // Reliable broadcasts beyond the bound of the queues held for 3 and 4: dropping 3 tells 4, which overflows 4 too.
+        var data = new byte[NetLimits.MaxDataBytes];
+        for (long sent = 0; sent <= NetLimits.OutgoingBytes + NetLimits.MaxDataBytes; sent += data.Length)
+        {
+            Assert.True(g.M(2).Send(1, data, g.Of(2), 0, reliable: true));
+        }
+        Assert.Equal([$"101 {g.Of(3)} 0", $"101 {g.Of(4)} 0"], Collect(g.M(2), 2));
+        Assert.Equal([$"101 {g.H} 0", Lost], Collect(g.M(3), 2));
+        Assert.Equal([$"101 {g.H} 0", Lost], Collect(g.M(4), 2));
+        Assert.False(g.M(2).Lost);
+        Assert.NotEqual(0, g.M(2).CreatePlayer("still"));
+        g.Finish();
+    }
+
     [Fact]
     public void A_machine_that_does_not_rejoin_in_the_window_is_dropped_with_101()
     {
-        // Mutation: fails if the window never closes (no 101 for p3, and 3's late rejoin accepted).
+        // Mutations: fails if the window never closes (no 101 for p4, and 4's late rejoin accepted), or if the machines
+        // already back are not told (3 gets no 101 for p4).
         var memory = new MemoryTransport();
         var slow = new ControlledTransport(memory);
         var options = Options();
-        using var g = new Game(2, options, hostTransport: memory, joinerTransport: n => n == 3 ? slow : memory);
+        using var g = new Game(3, options, hostTransport: memory, joinerTransport: n => n == 4 ? slow : memory);
         slow.ConnectDelay = options.RejoinWindow + TimeSpan.FromMilliseconds(400);
         g.Host.Dispose();
-        Assert.Equal([$"101 {g.H} 0", Now, $"101 {g.Of(3)} 0"], Collect(g.M(2), 3));
-        Assert.Equal([$"101 {g.H} 0", Lost], Collect(g.M(3), 2));
-        Assert.True(g.M(3).Lost);
-        Assert.Equal(1, g.M(2).PlayerCount);
+        Assert.Equal([$"101 {g.H} 0", Now, $"101 {g.Of(4)} 0"], Collect(g.M(2), 3));
+        Assert.Equal([$"101 {g.H} 0", $"101 {g.Of(4)} 0"], Collect(g.M(3), 2));
+        Assert.Equal([$"101 {g.H} 0", Lost], Collect(g.M(4), 2));
+        Assert.True(g.M(4).Lost);
+        Assert.Equal(2, g.M(2).PlayerCount);
+        Assert.Equal(2, g.M(3).PlayerCount);
         g.Finish();
     }
 
@@ -448,7 +522,7 @@ public class MigrationTests
     [Fact]
     public void The_migration_listener_bounds_pending_and_held_connections()
     {
-        var options = Slow(answer: 10_000);
+        var options = Slow(silence: 10_000, answer: 10_000);
         options.ConnectTimeout = TimeSpan.FromMilliseconds(1500);   // the deadline for a first frame
         using var g = new Game(1, options);
         var port = g.M(2).Port;
@@ -466,27 +540,27 @@ public class MigrationTests
             AssertClosed(Open(), 500);
             foreach (var c in silent) AssertClosed(c, 3000);
 
-            // 32 rejoins are held (beyond the 16 pending: one at a time, since each is pending until its rejoin is read);
-            // the 33rd is refused at once.
-            for (var i = 1; i <= NetLimits.MaxMachines; i++)
-            {
-                Write(Open(), new Rejoin(NetLimits.ProtocolVersion, 3, new byte[NetLimits.SecretBytes], []));
-                Until(() => g.M(2).HeldRejoins == i, what: $"{i} rejoins held");
-            }
-            Frame? answer = null;
-            Until(() =>
-            {
-                var c = Open();
-                Write(c, new Rejoin(NetLimits.ProtocolVersion, 3, new byte[NetLimits.SecretBytes], []));
-                answer = Read(c, 1000);
-                return answer is not null;
-            }, what: "an answer to the 33rd rejoin");
-            Assert.Equal(new Refuse(RefuseReason.NotHost), answer);
-            Assert.Equal(NetLimits.MaxMachines, g.M(2).HeldRejoins);
+            // Only members hold a place, one each: a second rejoin of the same machine is refused at once, and a member's
+            // rejoin with too many players is closed at once.
+            var (three, welcome3) = RawJoin(g.Memory, g.Host.Port);
+            var (four, welcome4) = RawJoin(g.Memory, g.Host.Port);
+            raws.Add(three);
+            raws.Add(four);
+            var held = Open();
+            Write(held, new Rejoin(NetLimits.ProtocolVersion, welcome3.Machine, welcome3.Secret, []));
+            Until(() => g.M(2).HeldRejoins == 1, what: "a member's rejoin held");
+            var second = Open();
+            Write(second, new Rejoin(NetLimits.ProtocolVersion, welcome3.Machine, welcome3.Secret, []));
+            Assert.Equal(new Refuse(RefuseReason.UnknownMachine), Read(second, 1000));
+            var crowd = Open();
+            PlayerInfo[] players = [.. Enumerable.Range(1, NetLimits.MaxLivePlayersPerMachine + 1).Select(n => new PlayerInfo(NetLimits.PlayerId(welcome4.Machine, n), "x"))];
+            Write(crowd, new Rejoin(NetLimits.ProtocolVersion, welcome4.Machine, welcome4.Secret, players));
+            Assert.Null(Read(crowd, 1000));
+            Assert.Equal(1, g.M(2).HeldRejoins);
 
             // A held connection may send nothing more.
-            Write(raws[NetLimits.MaxPendingConnections + 1], new Ping());
-            AssertClosed(raws[NetLimits.MaxPendingConnections + 1], 3000);
+            Write(held, new Ping());
+            AssertClosed(held, 3000);
         }
         finally
         {
@@ -496,6 +570,66 @@ public class MigrationTests
         Assert.True(g.Host.Send(1, Bytes("on"), g.H, g.Of(2), reliable: true));
         Assert.Equal([$"1 {g.H} {g.Of(2)} on"], Collect(g.M(2), 1));
         g.Finish();
+    }
+
+    // ---- addresses ----
+
+    [Theory]
+    [InlineData("127.0.0.1", "10.0.0.1")]
+    [InlineData("127.0.0.2", "10.0.0.1")]
+    [InlineData("::1", "10.0.0.1")]
+    [InlineData("0.0.0.0", "10.0.0.1")]
+    [InlineData("::", "10.0.0.1")]
+    [InlineData("::ffff:127.0.0.1", "10.0.0.1")]
+    [InlineData("::ffff:0.0.0.0", "10.0.0.1")]
+    [InlineData("192.168.1.37", "192.168.1.37")]
+    [InlineData("::ffff:192.168.1.37", "192.168.1.37")]
+    [InlineData("fe80::1", "fe80::1")]
+    public void A_listed_loopback_or_empty_address_means_the_hosts_machine(string listed, string expected)
+    {
+        // Mutation: fails for the mapped cases if IPv4-mapped addresses are not taken as IPv4.
+        var host = IPAddress.Parse("10.0.0.1");
+        Assert.Equal(IPAddress.Parse(expected), NetSession.ResolveListed(IPAddress.Parse(listed).GetAddressBytes(), host));
+    }
+
+    [Fact]
+    public void After_a_migration_the_list_gives_addresses_as_the_new_host_sees_them()
+    {
+        // The memory transport ignores addresses, so machine 2 can reach the first host "at" 10.9.9.9.
+        // Mutations: fails if the new host keeps the old host's loopback entries, does not record where a rejoiner came
+        // from, or answers with the addresses of its take-over.
+        var memory = new MemoryTransport();
+        var slow = new ControlledTransport(memory);
+        var options = Slow(window: 3000, answer: 3000);
+        var far = IPAddress.Parse("10.9.9.9");
+        using var host = NetTestKit.Host(memory, options: options);
+        using var m2 = NetSession.Join("game", far, host.Port, options, memory, out _) ?? throw new InvalidOperationException("Join failed");
+        using var m3 = Join(host, memory, options: options);
+        using var m4 = Join(host, slow, options: options);
+        var p2 = m2.CreatePlayer("p2");
+        var p3 = m3.CreatePlayer("p3");
+        var p4 = m4.CreatePlayer("p4");
+        foreach (var s in new[] { host, m2, m3, m4 }) Until(() => s.PlayerCount == 3, what: "every player known everywhere");
+        Assert.Equal(IPAddress.Loopback, m2.MachineAddress(4));   // as the first host saw it: on its machine
+        slow.ConnectDelay = TimeSpan.FromMilliseconds(800);
+
+        host.Dispose();
+        Until(() => m2.IsHost, what: "2 taking over");
+        Assert.Equal(far, m2.MachineAddress(4));   // the first host's machine, as 2 reached it
+        // A message reaches 2 only once its sender has rejoined (and so has taken the answer).
+        Assert.True(m3.Send(1, Bytes("3"), p3, p2, reliable: true));
+        Until(() => Drain(m2).Contains($"1 {p3} {p2} 3"), what: "3 back");
+        Assert.Equal(IPAddress.Loopback, m2.MachineAddress(3));   // listed where it rejoined from
+        Assert.Equal(far, m3.MachineAddress(4));                    // 4 was not back yet when 3 was answered
+        Assert.True(m4.Send(1, Bytes("4"), p4, p2, reliable: true));
+        Until(() => Drain(m2).Contains($"1 {p4} {p2} 4"), what: "4 back");
+        Assert.Equal(IPAddress.Loopback, m2.MachineAddress(4));
+        Assert.Equal(IPAddress.Loopback, m4.MachineAddress(3));   // 4 came back after 3: its answer has 3's new address
+
+        m4.Dispose();
+        m3.Dispose();
+        m2.Dispose();
+        AssertNoNetThreads();
     }
 
     /// <summary>Reads (and drops) whatever comes until the other side ends the connection; fails after the bound.</summary>

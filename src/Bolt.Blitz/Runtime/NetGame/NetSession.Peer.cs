@@ -210,13 +210,8 @@ internal sealed partial class NetSession
                     return true;
                 case MachineLeft left:
                 {
-                    if (left.Number == _self || left.Number == _host || !_machines.Remove(left.Number, out var machine))
+                    if (left.Number == _self || left.Number == _host || RemoveMachine(left.Number) is null)
                         throw new NetProtocolException("Bad machine left");
-                    foreach (var id in machine.Players)
-                    {
-                        _players.Remove(id);
-                        Deliver(InboxRecord.Deleted(id));
-                    }
                     return true;
                 }
                 case Message message:
