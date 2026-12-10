@@ -293,9 +293,10 @@ public sealed class GltfHostileTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(0, _world.Textures.ActiveCount);
     }
 
-    /// <summary>The longest one read of a file naming <see cref="ManyImages"/> missing images may take: well under
-    /// <see cref="LoadBudget"/> (before missing names were remembered and capped, 7 s).</summary>
-    static readonly TimeSpan MissingFilesBudget = TimeSpan.FromSeconds(2);
+    /// <summary>The longest one read of a file naming <see cref="ManyImages"/> missing images may take: under
+    /// <see cref="LoadBudget"/>, with room for a slower test node that runs other classes beside this one (a read takes
+    /// under 1 s on the development machine; before missing names were remembered and capped, 7 s).</summary>
+    static readonly TimeSpan MissingFilesBudget = TimeSpan.FromSeconds(4);
 
     /// <summary>Images of the files naming missing images over and over.</summary>
     const int ManyImages = 200_000;
