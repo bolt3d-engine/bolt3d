@@ -18,7 +18,7 @@ public sealed class NetGameOptions
     public string JoinAddress { get; set; } = "";
 
     /// <summary>The first port tried; 0 asks the system for a free one (tests).</summary>
-    public int Port { get; set; } = 47700;
+    public int Port { get; set; } = NetGame.NetLimits.DefaultPort;
 
     /// <summary>The address the game's listeners bind; all interfaces by default, loopback in tests.</summary>
     public IPAddress BindAddress { get; set; } = IPAddress.Any;

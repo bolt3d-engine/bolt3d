@@ -89,7 +89,7 @@ public sealed class CompileCheckTests : IDisposable
     [Fact]
     public void NotImplementedCallSites()
     {
-        var main = Write("main.bb", "OpenMovie \"x\"\nPrint 1\nOpenMovie \"y\"\nPrint \"OpenMovie\" ; OpenMovie\n");
+        var main = Write("main.bb", "RuntimeStats\nPrint 1\nRuntimeStats\nPrint \"RuntimeStats\" ; RuntimeStats\n");
         var found = CompileCheck.Check(main, CompileCheck.ReadDisk, CancellationToken.None);
         Assert.Equal(2, found.Count);
         Assert.All(found, d => Assert.Equal(DiagnosticSeverity.NotImplemented, d.Severity));
@@ -102,7 +102,7 @@ public sealed class CompileCheckTests : IDisposable
     public void NotImplementedInInclude_NamesTheIncludedFile()
     {
         var main = Write("main.bb", "Include \"b.bb\"\n");
-        var b = Write("b.bb", "Print 1\n  OpenMovie \"x\"\n");
+        var b = Write("b.bb", "Print 1\n  RuntimeStats\n");
         var d = Assert.Single(CompileCheck.Check(main, CompileCheck.ReadDisk, CancellationToken.None));
         Assert.Equal(b, d.File, ignoreCase: true);
         Assert.Equal(2, d.Line);

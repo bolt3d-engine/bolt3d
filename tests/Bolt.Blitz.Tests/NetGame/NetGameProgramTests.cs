@@ -170,6 +170,53 @@ public sealed class NetGameProgramTests : IDisposable
         Assert.Equal("blitz", NetPlayerName(test, other));
     }
 
+    [Fact]
+    public void SendNetMsg_with_three_arguments_goes_to_everyone()
+    {
+        // blitz3d-commands.txt gives to_player=0 and reliable=1: the binder must fill them in for a three-argument call.
+        var port = FreePort();
+        void Port(NetGameOptions o) => o.Port = port;
+        var source = Duel("""
+            t = MilliSecs()
+            While JoinNetGame("three", "127.0.0.1") = 0
+                If MilliSecs() - t > 10000 Then Print "join failed" : End
+                Delay 5
+            Wend
+            """, "SendNetMsg 7,\"hello\",me");
+
+        var test = Runtime(Port);
+        Assert.Equal(2, HostNetGame(test, "three"));
+        var programHost = RealTimeHost();
+        var program = BlitzProgram.LoadFromText("three.bb", source, RunOptions(Port, programHost));
+        Exception? failure = null;
+        var run = new Thread(() =>
+        {
+            try { program.Run(); }
+            catch (Exception e) { failure = e; }
+        });
+        run.Start();
+        CreateNetPlayer(test, "test");
+        var other = Next(test, 100, "");
+        Assert.Equal(other, Next(test, 7, "hello"));
+        Assert.Equal(0, NetMsgTo(test));
+
+        Assert.True(run.Join(20_000), "the program did not end");
+        Assert.Null(failure);
+        Assert.EndsWith("ok\n", programHost.Output.ToString());
+    }
+
+    /// <summary>samples/blitz/netgame.bb compiles and calls no command Bolt lacks. (It cannot be run twice here: one
+    /// compiled program per process; DemoTests runs it once in a window.)</summary>
+    [Fact]
+    public void The_net_game_sample_compiles_with_no_missing_command()
+    {
+        var path = Path.Combine(CorpusParseReport.RepositoryRoot(), "samples", "blitz", "netgame.bb");
+        var program = BlitzProgram.LoadFromText(path, File.ReadAllText(path), RunOptions(host: new TestHost()));
+        Assert.Empty(program.CommandsMissing);
+        Assert.Contains("startnetgame", program.CommandsUsed);
+        Assert.Contains("recvnetmsg", program.CommandsUsed);
+    }
+
     /// <summary>Reads messages until one of <paramref name="type"/> (with <paramref name="data"/> unless empty); its sender.</summary>
     private static int Next(BlitzRuntime runtime, int type, string data)
     {

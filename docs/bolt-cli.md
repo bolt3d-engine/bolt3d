@@ -50,6 +50,9 @@ Options:
 | `--no-compat-3d` | 3D without Blitz3D's two limits: textures keep their own size instead of being stretched up to powers of two (so a texture made for `RenderCamera` is the size asked for), and up to 32 lights count (and may cast shadows) instead of the first 8. | `bolt run game.bb --no-compat-3d` |
 | `--pixel-lighting` | 3D lighting computed per pixel instead of per vertex (smoother highlights and spot lights; Blitz3D lights per vertex). It sets how each `Graphics3D` starts; the program's own `LightingMode` command changes it from the next render on. | `bolt run game.bb --pixel-lighting` |
 | `--mute` | No sound: sounds and music play silently, and still end when they would have, so the program behaves the same (`ChannelPlaying` answers as with sound). Without a sound device Bolt is silent anyway. Tracker music, MIDI and CD tracks are always silent (see `docs/blitz-differences.md`). | `bolt run game.bb --mute` |
+| `--net-host` | `StartNetGame` hosts a game at once instead of searching the network for one. Cannot be used with `--net-join`. See "Multiplayer" in `docs/blitz-differences.md`. | `bolt run samples/blitz/netgame.bb --net-host` |
+| `--net-join <address>` | `StartNetGame` joins the game at that address (an IP or a host name, with an optional `:port`) instead of searching. Cannot be used with `--net-host`. | `bolt run samples/blitz/netgame.bb --net-join 192.168.1.20` |
+| `--net-port <n>` | The first port the net game commands use (1 to 65535). The default is 47700; a host takes the first free one of eight ports from there. | `bolt run game.bb --net-port 48000` |
 | `-- <words>` | Everything after `--` becomes the program's `CommandLine()`, joined by single spaces. | `bolt run game.bb -- level 2` makes `CommandLine()` return `level 2` |
 
 Options may come before or after the file name. `--refresh` takes 0 to 1000. A file whose name starts with `-` must be given
@@ -68,13 +71,13 @@ $ bolt check samples/blitz/bounce.bb
 ok
 ```
 
-A program that plays a movie (the movie commands are among those Bolt does not have) compiles, and lists them:
+A program that calls `CallDLL` and `RuntimeStats` (among the few commands Bolt does not have) compiles, and lists them:
 
 ```
-$ bolt check movie.bb
+$ bolt check old.bb
 ok
-missing: DrawMovie
-missing: OpenMovie
+missing: CallDLL
+missing: RuntimeStats
 ```
 
 `--release` on `check` compiles the program the way `run --release` would. The result (`ok`, compile errors, missing

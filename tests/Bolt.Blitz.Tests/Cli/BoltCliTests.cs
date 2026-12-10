@@ -190,19 +190,19 @@ public sealed class BoltCliTests : IDisposable
     [Fact]
     public void Check_lists_missing_commands_sorted_and_is_still_ok()
     {
-        var file = Write("m.bb", "Print 1\nm=OpenMovie(\"a.avi\")\nDrawMovie 1,0,0\nPrint 2");   // movies are not implemented
+        var file = Write("m.bb", "Print 1\nRuntimeStats\nx=CallDLL(\"a\",\"b\")\nPrint 2");   // neither is implemented
         var r = Run("", "check", file);
         Assert.Equal(0, r.Exit);
-        Assert.Equal("ok\nmissing: DrawMovie\nmissing: OpenMovie\n", r.Out);
+        Assert.Equal("ok\nmissing: CallDLL\nmissing: RuntimeStats\n", r.Out);
     }
 
     [Fact]
     public void Check_names_missing_commands_as_the_command_table_writes_them_sorted_ignoring_case()
     {
-        var file = Write("m.bb", "x=openMOVIE(\"a.avi\")\nDRAWMOVIE 1,0,0\nmoviewidth 1\nb=createbank(1)");
+        var file = Write("m.bb", "x=directinputENABLED()\nRUNTIMESTATS\nenabledirectinput 1\nb=createbank(1)");
         var r = Run("", "check", file);
         Assert.Equal(0, r.Exit);
-        Assert.Equal("ok\nmissing: DrawMovie\nmissing: MovieWidth\nmissing: OpenMovie\n", r.Out);
+        Assert.Equal("ok\nmissing: DirectInputEnabled\nmissing: EnableDirectInput\nmissing: RuntimeStats\n", r.Out);
     }
 
     [Fact]
@@ -276,6 +276,7 @@ public sealed class BoltCliTests : IDisposable
         Assert.Contains("--net-host", r.Out);
         Assert.Contains("--net-join <address>", r.Out);
         Assert.Contains("--net-port <n>", r.Out);
+        Assert.Contains($"(default {Bolt.Blitz.NetGame.NetLimits.DefaultPort})", r.Out);
         Assert.Equal("", r.Err);
     }
 }
