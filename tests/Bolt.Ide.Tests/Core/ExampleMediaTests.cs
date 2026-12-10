@@ -268,7 +268,7 @@ public sealed partial class ExampleMediaTests
         var credits = File.ReadAllText(Path.Combine(samples, "CREDITS.md"));
         Assert.Contains("(island/CREDITS.md)", credits);
         Assert.True(File.Exists(Path.Combine(samples, "island", "CREDITS.md")));
-        Assert.Contains("`media/`", Section(credits, "## Made for Bolt"));
+        Assert.Contains("`media/checker.png`", Section(credits, "## Made for Bolt"));   // media/ also holds downloaded works now
         Assert.Contains("`sprites/`", Section(credits, "## Made for Bolt"));
     }
 

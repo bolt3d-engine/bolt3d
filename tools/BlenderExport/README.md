@@ -10,6 +10,8 @@ part of the repository; the scripts were written against Blender 5.3.0 (portable
 | `island_assets.py` | Builds the island's models from the downloads (imports, scales, the rocks, the broken boat, the torch, the gold texture) and exports them with `export_b3d.py`. |
 | `test_fixtures.py` | Exports the exporter's test files: Blender's default cube and a two-material box. |
 | `convert.ps1` | The whole conversion: unpack, Blender, textures, sky, sounds. |
+| `convert-list.ps1`, `examples-media.json` | A general form of it: converts a list of unpacked sources (sounds, pictures, models) into `samples/blitz/media`. |
+| `models.py`, `export_b3d_anim.py` | The list's models inside Blender; the second writes a skinned mesh with its bones, weights and keys (all actions of the armature on one timeline) for `convert-list.ps1`. |
 
 Always run Blender headless, with factory settings and without the Python a `.blend` file may carry:
 
