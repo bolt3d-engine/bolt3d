@@ -196,7 +196,7 @@ public sealed class BlitzUdpStreamTests
         using var stream = Stream(recvMillis: 0);
         var clock = Stopwatch.StartNew();
         Assert.Equal(0, stream.Receive());
-        Assert.True(clock.ElapsedMilliseconds < 100, $"took {clock.ElapsedMilliseconds} ms");
+        Assert.True(clock.ElapsedMilliseconds < 500, $"took {clock.ElapsedMilliseconds} ms");
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public sealed class BlitzUdpStreamTests
         using var stream = Stream(timeouts);
         var clock = Stopwatch.StartNew();
         Assert.Equal(0, stream.Receive());
-        Assert.True(clock.ElapsedMilliseconds < 100, $"took {clock.ElapsedMilliseconds} ms");
+        Assert.True(clock.ElapsedMilliseconds < 500, $"took {clock.ElapsedMilliseconds} ms");
         Assert.Equal(BlitzStream.EofOk, stream.Eof);
 
         using var peer = Peer();

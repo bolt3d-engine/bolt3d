@@ -10,7 +10,7 @@ internal sealed class BlitzTcpStream : BlitzStream, IDisposable
     /// <summary>How long OpenTCPStream waits for the connection, about what Windows' connect gives up after.</summary>
     public const int ConnectLimitMillis = 21000;
 
-    /// <summary>How long a write waits for room to send when the read timeout is 0 (Blitz3D would wait for ever).</summary>
+    /// <summary>How long a write waits with no byte going out when the read timeout is 0 (Blitz3D would wait for ever).</summary>
     public const int DefaultWriteLimitMillis = 10000;
 
     readonly Socket socket;
@@ -102,11 +102,16 @@ internal sealed class BlitzTcpStream : BlitzStream, IDisposable
             {
                 var n = socket.Send(bytes[sent..]);
                 sent += n;
-                if (n > 0) continue; // nothing taken: wait for room as for WouldBlock, so the loop stays bounded by the limit
+                if (n > 0)
+                {
+                    limit.Restart(); // progress: the limit counts only time with no byte going out
+                    continue;
+                }
             }
             catch (SocketException e) when (e.SocketErrorCode == SocketError.WouldBlock) { }
             catch (Exception e) when (e is SocketException or ObjectDisposedException) { Error = EofError; break; }
 
+            // Nothing taken (WouldBlock, or 0 bytes): wait for room, so the loop stays bounded by the limit.
             var remaining = limitMillis - limit.ElapsedMilliseconds;
             if (remaining <= 0) { Error = EofError; break; }
             try { socket.Poll(SocketTimeouts.PollMicros(remaining), SelectMode.SelectWrite); }

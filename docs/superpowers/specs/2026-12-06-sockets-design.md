@@ -113,7 +113,8 @@ records error -1; from then on reads return 0 bytes, writes write nothing, `Read
   of data not already there fails the stream at once.
 - **Writing** (`write`): sends all bytes. With an error already recorded it writes nothing. **Write limit (owner's
   decision, my numbers):** a send that cannot complete within the read timeout (when it is above 0), or within 10000
-  ms (when it is 0 or less), fails the stream (-1) and returns what was sent. A send error fails the stream.
+  ms (when it is 0 or less), fails the stream (-1) and returns what was sent. A send error fails the stream. (changed
+  after the final review: the limit counts time with no progress)
 - `ReadAvail` is the number of bytes waiting (`Socket.Available`); an error in asking fails the stream and gives 0.
   It does not check the recorded error (Blitz3D does not).
 - `Eof`: a recorded error is returned as is (1 or -1). Otherwise a zero-time poll: nothing readable → 0; readable

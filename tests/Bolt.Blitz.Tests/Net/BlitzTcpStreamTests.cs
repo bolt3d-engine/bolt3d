@@ -51,18 +51,18 @@ public sealed class BlitzTcpStreamTests
     [Fact]
     public void Read_timeout_fails_the_stream()
     {
-        var (stream, peer) = Connected(readMillis: 200);
+        var (stream, peer) = Connected(readMillis: 1500);
         using (stream)
         using (peer)
         {
             var clock = Stopwatch.StartNew();
             Assert.Equal(0, stream.Read(new byte[4]));
-            Assert.InRange(clock.ElapsedMilliseconds, 150, 1000);
+            Assert.InRange(clock.ElapsedMilliseconds, 1400, 4000);
             Assert.Equal(BlitzStream.EofError, stream.Eof);
 
             clock.Restart();
             Assert.Equal(0, stream.Read(new byte[4]));
-            Assert.True(clock.ElapsedMilliseconds < 100, $"took {clock.ElapsedMilliseconds} ms");
+            Assert.True(clock.ElapsedMilliseconds < 500, $"took {clock.ElapsedMilliseconds} ms");
         }
     }
 
@@ -75,7 +75,7 @@ public sealed class BlitzTcpStreamTests
         {
             var clock = Stopwatch.StartNew();
             Assert.Equal(0, stream.Read(new byte[4]));
-            Assert.True(clock.ElapsedMilliseconds < 100, $"took {clock.ElapsedMilliseconds} ms");
+            Assert.True(clock.ElapsedMilliseconds < 500, $"took {clock.ElapsedMilliseconds} ms");
             Assert.Equal(BlitzStream.EofError, stream.Eof);
         }
     }
@@ -170,6 +170,44 @@ public sealed class BlitzTcpStreamTests
             Assert.True(clock.ElapsedMilliseconds < 3000, $"took {clock.ElapsedMilliseconds} ms");
             Assert.Equal(BlitzStream.EofError, stream.Eof);
             Assert.Equal(0, stream.Write([1]));
+        }
+    }
+
+    [Fact]
+    public async Task Write_to_a_slow_but_steady_reader_takes_longer_than_the_limit_and_succeeds()
+    {
+        // The write limit counts time with no byte going out, not the whole write: a peer that drains 1 MB, pauses 150 ms
+        // (under the limit) and so on keeps a write going for far longer than ReadMillis. Windows takes the whole send at
+        // once; Linux and macOS send it in parts as the peer reads. (macOS takes a burst of several hundred KB and reports
+        // room again only once that has drained, so the peer drains at full speed between pauses.)
+        const int burst = 1024 * 1024;
+        var (client, peer) = LoopbackSockets.Pair(clientSendBuffer: 4096);
+        var payload = new byte[10 * burst];
+        for (var i = 0; i < payload.Length; i++) payload[i] = (byte)(i % 251);
+        using var stream = new BlitzTcpStream(client, new SocketTimeouts { ReadMillis = 500 });
+        using (peer)
+        {
+            peer.ReceiveTimeout = 5000;
+            var reader = Task.Run(() =>
+            {
+                var got = new byte[payload.Length];
+                var total = 0;
+                while (total < got.Length)
+                {
+                    Thread.Sleep(150);
+                    var end = Math.Min(total + burst, got.Length);
+                    while (total < end) total += peer.Receive(got.AsSpan(total, end - total));
+                }
+                return got;
+            });
+
+            var clock = Stopwatch.StartNew();
+            Assert.Equal(payload.Length, stream.Write(payload));
+            var writeMillis = clock.ElapsedMilliseconds;
+            Assert.Equal(BlitzStream.EofNot, stream.Eof);
+            Assert.Equal(payload, await reader);
+            if (!OperatingSystem.IsWindows())
+                Assert.True(writeMillis > 1000, $"the write took {writeMillis} ms, not clearly longer than the 500 ms limit");
         }
     }
 

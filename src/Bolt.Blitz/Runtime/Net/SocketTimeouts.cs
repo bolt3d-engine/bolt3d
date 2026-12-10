@@ -7,8 +7,8 @@ internal sealed class SocketTimeouts
     public int AcceptMillis { get; set; }
     public int RecvMillis { get; set; }
 
-    /// <summary>How long a send waits for room: the read timeout when above 0, else <see cref="BlitzTcpStream.DefaultWriteLimitMillis"/>
-    /// (Blitz3D would wait for ever).</summary>
+    /// <summary>How long a send waits with no progress (a TCP write with no byte going out, a UDP send for room for its datagram):
+    /// the read timeout when above 0, else <see cref="BlitzTcpStream.DefaultWriteLimitMillis"/> (Blitz3D would wait for ever).</summary>
     public int WriteLimitMillis => ReadMillis > 0 ? ReadMillis : BlitzTcpStream.DefaultWriteLimitMillis;
 
     /// <summary>The microseconds to give Socket.Poll for the time left: never negative, never past what an int holds.</summary>

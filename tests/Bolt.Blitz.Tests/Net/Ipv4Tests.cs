@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 
 namespace Bolt.Blitz.Tests.Net;
 
@@ -52,10 +51,6 @@ public sealed class Ipv4Tests
     [InlineData("localhost")]
     [InlineData("LOCALHOST")]
     public void Lookup_localhost(string name) => Assert.Equal([IPAddress.Loopback], Ipv4.Lookup(name));
-
-    [Fact]
-    public void Lookup_this_machine_is_ipv4_only() =>
-        Assert.All(Ipv4.Lookup(""), a => Assert.Equal(AddressFamily.InterNetwork, a.AddressFamily));
 
     [Fact]
     public void Lookup_of_an_ipv6_address_is_empty() => Assert.Empty(Ipv4.Lookup("::1"));

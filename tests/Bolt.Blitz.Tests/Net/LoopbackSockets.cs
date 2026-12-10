@@ -26,11 +26,13 @@ internal static class LoopbackSockets
         return listener.AcceptAsync(limit.Token).AsTask().GetAwaiter().GetResult();
     }
 
-    /// <summary>A connected pair: the client end (blocking, for Bolt to wrap) and the peer end.</summary>
-    public static (Socket Client, Socket Peer) Pair()
+    /// <summary>A connected pair: the client end (blocking, for Bolt to wrap) and the peer end. A client send buffer other
+    /// than 0 is set before connecting.</summary>
+    public static (Socket Client, Socket Peer) Pair(int clientSendBuffer = 0)
     {
         using var listener = Listen();
         var client = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        if (clientSendBuffer != 0) client.SendBufferSize = clientSendBuffer;
         client.Connect(new IPEndPoint(IPAddress.Loopback, PortOf(listener)));
         return (client, Accept(listener));
     }

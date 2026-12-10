@@ -13,9 +13,9 @@ commands implemented in all). The differences a program can see are listed in
   (at the end); files give 0 or 1 as before, and `CopyStream` goes on while both streams give 0, as `bbstream.cpp`.
 - **The socket layer** (`src/Bolt.Blitz/Runtime/Net/`), with no command code in it, so the multiplayer commands or
   any other part of the runtime can use it:
-  - `BlitzTcpStream`: connect (21 s limit), reads that wait for the read timeout, writes that wait for room up to the
-    write limit, `ReadAvail`, the `Eof` rules of `bbsockets.cpp`; a failed stream closes without lingering
-    (`SO_DONTLINGER`, as Blitz3D: a gentle close in the background, not a reset).
+  - `BlitzTcpStream`: connect (21 s limit), reads that wait for the read timeout, writes that give up once no byte
+    has gone out for the write limit, `ReadAvail`, the `Eof` rules of `bbsockets.cpp`; a failed stream closes without
+    lingering (`SO_DONTLINGER`, as Blitz3D: a gentle close in the background, not a reset).
   - `BlitzTcpServer`: listen with the system's backlog, accept with the accept timeout, the list of accepted streams
     (closing the server closes them).
   - `BlitzUdpStream`: an out buffer sent as one datagram by `SendUDPMsg`, an in buffer replaced by each received
@@ -30,16 +30,18 @@ commands implemented in all). The differences a program can see are listed in
 
 Every wait is one `Socket.Poll` where Blitz3D calls `select`, on the program's thread, measured in real time. TCP
 writes and UDP sends share one limit, `SocketTimeouts.WriteLimitMillis`: the read timeout when it is above 0, else
-10000 ms.
+10000 ms. It counts time with no progress: a TCP write fails only when no byte has gone out for that long (so a slow
+but steady reader never fails it), a UDP send when its datagram (all or nothing) has found no room for that long.
 
 ## Decisions taken with the owner
 
 - Blocking sockets on the program's thread, waiting with `Socket.Poll` exactly where Blitz3D calls `select`.
 - `SendUDPMsg` without a port sends to the stream's own port, as the help says (Blitz3D's code byte-swaps it: 8080
   goes to 36895). Listed in the differences.
-- TCP writes wait at most a limit and then fail the stream (`Eof` -1); Blitz3D can wait forever on a peer that stops
-  reading. After a review during the build, UDP sends got the same limit: without it a full send buffer on Linux or
-  macOS would fail the stream at once.
+- TCP writes wait at most a limit with no byte going out and then fail the stream (`Eof` -1); Blitz3D can wait
+  forever on a peer that stops reading. After the final review the limit counts only time with no progress, so a
+  write to a slow but steady reader is never cut off. After a review during the build, UDP sends got the same limit:
+  without it a full send buffer on Linux or macOS would fail the stream at once.
 - Oracle runs never make real Blitz3D listen or bind; it only connects out to a loopback peer in the test's process.
 
 ## Calls made in the design (for the owner to check)
@@ -47,7 +49,7 @@ writes and UDP sends share one limit, `SocketTimeouts.WriteLimitMillis`: the rea
 | Call | What came of it |
 |---|---|
 | Connect limit 21 s on every system | as designed; a refused loopback port still takes about 2 s on Windows (the system tries again) and returns at once elsewhere, as in Blitz3D |
-| Write limit = read timeout, or 10 s when that is 0 or less | as designed; shared by TCP writes and UDP sends |
+| Write limit = read timeout, or 10 s when that is 0 or less | as designed; shared by TCP writes and UDP sends; since the final review it counts time with no byte going out |
 | Negative accept timeout acts as 0 | as designed (Blitz3D's `select` fails and the server is dead for good) |
 | Sending to 0.0.0.0 fails on every system | as designed |
 | Timeouts in real time, not the host's clock | as designed |

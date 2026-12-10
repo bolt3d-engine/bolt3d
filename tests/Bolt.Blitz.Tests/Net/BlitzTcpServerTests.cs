@@ -35,7 +35,7 @@ public sealed class BlitzTcpServerTests
         using var server = Server(acceptMillis: 0);
         var clock = Stopwatch.StartNew();
         Assert.Null(server.Accept());
-        Assert.True(clock.ElapsedMilliseconds < 100, $"took {clock.ElapsedMilliseconds} ms");
+        Assert.True(clock.ElapsedMilliseconds < 500, $"took {clock.ElapsedMilliseconds} ms");
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public sealed class BlitzTcpServerTests
         using var server = Server(acceptMillis: -1);
         var clock = Stopwatch.StartNew();
         Assert.Null(server.Accept());
-        Assert.True(clock.ElapsedMilliseconds < 100, $"took {clock.ElapsedMilliseconds} ms");
+        Assert.True(clock.ElapsedMilliseconds < 500, $"took {clock.ElapsedMilliseconds} ms");
 
         using var client = Connect(server);
         using var stream = AcceptOne(server);

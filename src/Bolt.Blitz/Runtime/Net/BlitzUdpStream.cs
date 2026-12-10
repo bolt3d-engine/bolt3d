@@ -12,6 +12,10 @@ internal sealed class BlitzUdpStream : BlitzStream, IDisposable
     /// <summary>The largest datagram a receive takes (more than any UDP datagram can hold).</summary>
     const int ScratchSize = 65536;
 
+    /// <summary>How many failed receives one Receive skips before it gives up as for no message (no deadline check: with
+    /// timeout 0 that would drop a real datagram queued behind an unreachable echo).</summary>
+    internal const int MaxSkippedPerReceive = 64;
+
     readonly Socket socket;
     readonly SocketTimeouts timeouts;
     readonly ArrayBufferWriter<byte> outBuffer = new();
@@ -85,8 +89,9 @@ internal sealed class BlitzUdpStream : BlitzStream, IDisposable
     /// <summary>Sends the out buffer as one datagram to the address and port (the stream's own port when 0) and empties it;
     /// returns its size. 0 when the stream is in error; -1 when the send fails, which fails the stream and keeps the buffer
     /// (as Blitz3D). Address 0 fails as it does on Windows. When the system has no room for the datagram (a full send buffer,
-    /// on Linux and macOS) it waits for room up to the write limit, as BlitzTcpStream.Write does, where Blitz3D's blocking
-    /// sendto would wait for ever.</summary>
+    /// on Linux and macOS) it waits for room up to the write limit, as BlitzTcpStream.Write does with no byte going out (a
+    /// datagram goes out whole or not at all, so here the limit is the whole wait), where Blitz3D's blocking sendto would
+    /// wait for ever.</summary>
     public int Send(int ip, int port)
     {
         if (Error != 0) return 0;
@@ -115,13 +120,14 @@ internal sealed class BlitzUdpStream : BlitzStream, IDisposable
 
     /// <summary>Waits up to the receive timeout (a negative one acts as 0) for a datagram. One came: it becomes the message to
     /// read, its sender is recorded and its IP returned. None: 0, and the previous message stays as it was. A datagram that
-    /// fails to arrive (on Windows, the "port unreachable" echo of an earlier send) is skipped. A failed wait fails the stream.</summary>
+    /// fails to arrive (on Windows, the "port unreachable" echo of an earlier send) is skipped, up to
+    /// <see cref="MaxSkippedPerReceive"/> in one call, after which it returns 0 as for no message. A failed wait fails the stream.</summary>
     public int Receive()
     {
         if (Error != 0) return 0;
         var limitMillis = Math.Max(timeouts.RecvMillis, 0);
         var limit = Stopwatch.StartNew();
-        while (true)
+        for (var skipped = 0; skipped < MaxSkippedPerReceive; skipped++)
         {
             try
             {
@@ -150,6 +156,7 @@ internal sealed class BlitzUdpStream : BlitzStream, IDisposable
             MsgPort = sender.Port;
             return MsgIP;
         }
+        return 0;
     }
 
     public void Dispose()

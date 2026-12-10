@@ -829,9 +829,10 @@ Accepted as real Blitz3D accepts them, with the same result (a future `--strict`
 
 - **`SendUDPMsg` without a port** sends to the stream's own port, as the help says. Blitz3D's code byte-swaps that
   port and sends elsewhere (8080 goes to 36895).
-- **Writes give up.** A TCP write, or a `SendUDPMsg`, that cannot go out within the read timeout of `TCPTimeouts`
-  (10 seconds when it is 0 or less) fails the stream: `Eof` gives -1 from then on. Blitz3D can wait forever on a peer
-  that stops reading.
+- **Writes give up.** A TCP write gives up when no byte of it can go out for the read timeout of `TCPTimeouts`
+  (10 seconds when it is 0 or less), and a `SendUDPMsg` when its message cannot go out for that long; either fails
+  the stream: `Eof` gives -1 from then on. A peer that reads slowly but steadily never makes a write give up. Blitz3D
+  can wait forever on a peer that stops reading.
 - **`OpenTCPStream` gives up after 21 seconds** on every system and returns 0. Blitz3D waits as long as the system
   does (about 21 seconds on Windows, longer elsewhere). A refused port returns 0 without that wait, as in Blitz3D
   (on Windows after about 2 seconds, because the system tries again).
@@ -899,7 +900,8 @@ A text marked "(Blitz3D's text)" is one Blitz3D uses elsewhere, applied here whe
 ## Not implemented
 
 Quake 3 BSP levels (`LoadBSP`, `BSPLighting`, `BSPAmbientLight`: no program bundled with Blitz3D ships a `.bsp` file),
-the multiplayer commands (`StartNetGame` and the others), movies (`OpenMovie` and the others), `CallDLL`, DirectInput switches and `RuntimeStats`. Programs that
+the multiplayer commands (`StartNetGame` and the others), movies (`OpenMovie` and the others), `CallDLL`, DirectInput
+switches and `RuntimeStats`. Programs that
 use them still compile; they stop with `Command 'LoadBSP' is not implemented yet` (with the command's name) at the
 first such call. `bolt check program.bb` lists them in advance. The full list is in
 [`reports/command-coverage.md`](reports/command-coverage.md).

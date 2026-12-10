@@ -73,7 +73,7 @@ public static class SocketCommands
     public static void CloseTCPServer(BlitzRuntime runtime, int tcp_server)
     {
         var server = TcpServer(runtime, tcp_server);
-        foreach (var stream in server.Accepted.ToArray()) runtime.Handles.Remove(stream.Handle);
+        foreach (var stream in server.Accepted) runtime.Handles.Remove(stream.Handle);
         runtime.Handles.Remove(tcp_server);
         server.Dispose();
     }

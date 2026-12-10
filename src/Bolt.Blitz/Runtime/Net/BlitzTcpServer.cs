@@ -22,8 +22,8 @@ internal sealed class BlitzTcpServer : IDisposable
     /// <summary>The port the server listens on (the system's choice when created with port 0).</summary>
     public int Port { get; }
 
-    /// <summary>The accepted streams still open, in the order they were accepted.</summary>
-    public IReadOnlyCollection<BlitzTcpStream> Accepted => accepted;
+    /// <summary>A snapshot of the accepted streams still open, in the order they were accepted (safe to close them while walking it).</summary>
+    public BlitzTcpStream[] Accepted => accepted.ToArray();
 
     /// <summary>Listens on <paramref name="bindAddress"/> at the port; null when that cannot be done (the port is taken, say).</summary>
     public static BlitzTcpServer? Create(int port, IPAddress bindAddress, SocketTimeouts timeouts)
