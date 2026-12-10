@@ -9,6 +9,7 @@ part of the repository; the scripts were written against Blender 5.3.0 (portable
 | `export_b3d.py` | The exporter: Blender meshes to one static `.b3d` (a command or a module). |
 | `island_assets.py` | Builds the island's models from the downloads (imports, scales, the rocks, the broken boat, the torch, the gold texture) and exports them with `export_b3d.py`. |
 | `test_fixtures.py` | Exports the exporter's test files: Blender's default cube and a two-material box. |
+| `gltf_fixtures.py` | Makes the glTF loader's independent test files with Blender's own glTF exporter (a box with an F on its front, a small tree, a skinned strip with two actions), renders Blender's pictures of them and prints the facts the tests assert. Written against Blender 5.0. |
 | `convert.ps1` | The whole conversion: unpack, Blender, textures, sky, sounds. |
 
 Always run Blender headless, with factory settings and without the Python a `.blend` file may carry:
@@ -40,6 +41,18 @@ Each object's modifiers and transform are applied to its vertices.
 
 Tests: `tests/Bolt.Tests/Scene/Loading/BlenderExportTests.cs` loads the committed test files in `Exported/`
 (remake them with `convert.ps1 -Fixtures`) and every model in `samples/blitz/island/media/models`.
+
+## The glTF test files
+
+```
+blender --background --factory-startup --disable-autoexec --python gltf_fixtures.py -- <out folder>
+```
+
+writes `box_f.glb`, `tree.glb`, `strip.glb` and `renders/*.png` into the folder. Copy the `.glb` files to
+`tests/Bolt.Tests/Scene/Loading/Exported/`, the lines the script prints after `FACT` to `gltf_fixtures.txt` there
+(the expected numbers of `GltfBlenderExportTests.cs` are those, converted), and the renders to
+`docs/reports/pictures/gltf/`. Two runs give the same files byte for byte. The pictures of
+`tests/Bolt.SmokeTests/Scene/GltfSmokeTests.cs` are taken from where the script puts Blender's camera.
 
 ## The island conversion
 
