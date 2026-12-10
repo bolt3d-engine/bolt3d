@@ -121,6 +121,11 @@ and CC-BY, credited in
 [`samples/blitz/level/CREDITS.md`](samples/blitz/level/CREDITS.md) with the GPL's text beside them; whoever passes that
 folder on keeps the licence and the notice with it.
 
+**The dancing shark** (`samples/blitz/shark`) is a short demo: a hammerhead shark, loaded from an `.obj` file, dances
+to music on a floor of coloured tiles, its tail bent with `VertexCoords`, everything on the music's beat. Esc ends;
+add `--mute` for silence. The model (CC0) and the music (CC-BY) come from OpenGameArt.org, credited in
+[`samples/blitz/shark/CREDITS.md`](samples/blitz/shark/CREDITS.md).
+
 ### The IDE: Bolt3D
 
 Bolt3D and Bolt are the same project: Bolt3D is the name of the application, Bolt the short name the command and the
