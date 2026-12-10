@@ -1,4 +1,4 @@
-Loads a 3D model file (`.x`, `.3ds` or `.b3d`) with its parts and its animation and returns the top entity of the model.
+Loads a 3D model file (`.x`, `.3ds`, `.b3d`, `.gltf` or `.glb`) with its parts and its animation and returns the top entity of the model.
 
 ## Parameters
 
@@ -7,7 +7,7 @@ Loads a 3D model file (`.x`, `.3ds` or `.b3d`) with its parts and its animation 
 
 ## Returns
 
-The root entity of the model. It is 0 when the file does not exist, cannot be read or is broken, or has an extension that is not one of the three (or none).
+The root entity of the model. It is 0 when the file does not exist, cannot be read or is broken, or has an extension the command does not read (or none).
 
 ## Things to know
 
@@ -15,6 +15,7 @@ The root entity of the model. It is 0 when the file does not exist, cannot be re
 - If the file has an animation, it belongs to the root. Play it with `Animate` on the root; a child of the model has no animation of its own and `Animate` on it stops the program with `Entity has no animation`. The model stands at frame 0 until then.
 - A model without animation data answers `AnimLength` with -1.
 - Textures are looked for as `LoadMesh` describes, and the same limits of the loaders apply: compressed `.x` files are not read and give 0.
+- `.gltf` and `.glb` files (glTF 2.0) are an addition of Bolt: the original Blitz3D gives 0 for them. The parts carry the names of the file's nodes, and a mesh with bones bends with them. Every animation of the file is one sequence of the root, numbered from 0 in file order, at 60 frames for each second; a file without animations has one sequence of length 0. `LoaderMatrix` has no effect on these files.
 - Each copy made with `CopyEntity` plays on its own.
 - A program that has not set a 3D mode stops with `3D Graphics mode not set`. A `parent` that does not exist stops it with `Parent entity does not exist`.
 - Free the whole model with `FreeEntity` on the root.
