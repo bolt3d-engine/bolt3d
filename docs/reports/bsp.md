@@ -113,7 +113,7 @@ gamma 0.5, lightmaps on; 2: from the first spawn point (the low corridor), gamma
 
 (Mean brightness: the mean of all channels of all pixels; the mean difference of the largest channel is 1.1 to 2.0.)
 Geometry, lightmap placement, texture assignment and the faces drawn are the same: the pictures differ by a few
-levels per pixel, and almost nothing reaches 32. Bolt is brighter by about 4% of these dark pictures, with lightmaps
+levels per pixel, and almost nothing reaches 32. Bolt is brighter by about 4 to 5% of these dark pictures, with lightmaps
 off as well as on, so not from the lightmaps. The cause is the JPEG decoder, not the level: the same `.jpg` files read
 pixel by pixel (`LoadImage`, `ReadPixelFast`) give a mean of 17.8 in Blitz3D and 18.6 in Bolt (`dark_block.jpg`),
 43.5 and 44.3 (`largerblock3b3dim.jpg`), 31.3 and 32.1 (`proto_brik.jpg`), 33.0 and 33.8 (`wood2.jpg`); single
