@@ -125,8 +125,8 @@ internal sealed partial class NetSession : IDisposable
     /// <summary><c>&lt;all&gt;</c> for 0, the name from the program table, else <c>&lt;unknown&gt;</c>.</summary>
     public string PlayerName(int id)
     {
-        if (id == 0) return "<all>";
-        lock (_program) return _known.TryGetValue(id, out var p) ? p.Name : "<unknown>";
+        if (id == 0) return NetLimits.AllPlayersName;
+        lock (_program) return _known.TryGetValue(id, out var p) ? p.Name : NetLimits.UnknownPlayerName;
     }
 
     public bool PlayerLocal(int id)

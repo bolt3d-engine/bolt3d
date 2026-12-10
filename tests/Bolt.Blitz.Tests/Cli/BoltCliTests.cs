@@ -71,6 +71,20 @@ public sealed class BoltCliTests : IDisposable
     }
 
     [Fact]
+    public void The_net_game_flags_reach_the_run_options()
+    {
+        var file = Write("ok.bb", "Print 1");
+        var plain = Run("", "run", file).Options!.NetGame;
+        Assert.Equal(NetGameStart.Search, plain.Start);
+        Assert.Equal(47700, plain.Port);
+        Assert.Equal(NetGameStart.Host, Run("", "run", file, "--net-host").Options!.NetGame.Start);
+        var join = Run("", "run", file, "--net-join", "1.2.3.4:5", "--net-port", "47800").Options!.NetGame;
+        Assert.Equal(NetGameStart.Join, join.Start);
+        Assert.Equal("1.2.3.4:5", join.JoinAddress);
+        Assert.Equal(47800, join.Port);
+    }
+
+    [Fact]
     public void The_options_carry_the_refresh_rate_command_line_and_the_files_folder()
     {
         var file = Write("ok.bb", "Print CommandLine()");
@@ -259,6 +273,9 @@ public sealed class BoltCliTests : IDisposable
         Assert.Contains("--no-compat-3d", r.Out);
         Assert.Contains("--pixel-lighting", r.Out);
         Assert.Contains("--mute", r.Out);
+        Assert.Contains("--net-host", r.Out);
+        Assert.Contains("--net-join <address>", r.Out);
+        Assert.Contains("--net-port <n>", r.Out);
         Assert.Equal("", r.Err);
     }
 }

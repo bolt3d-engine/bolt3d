@@ -29,6 +29,12 @@ internal static class NetLimits
     /// <summary>Marks the start of Hello and Rejoin bodies so a stray connection is recognised early ("BNET").</summary>
     public const uint Mark = 0x54454E42;
 
+    /// <summary>The game name <c>StartNetGame</c> uses when the program has no <c>AppTitle</c> and no file name.</summary>
+    public const string DefaultGameName = "Bolt";
+
+    /// <summary>What <c>NetPlayerName</c> answers for player 0 (everyone) and for an id this machine does not know.</summary>
+    public const string AllPlayersName = "<all>", UnknownPlayerName = "<unknown>";
+
     /// <summary>Starts the name of every thread of a net game, so they can be told apart from others.</summary>
     public const string ThreadPrefix = "Bolt.Net ";
 

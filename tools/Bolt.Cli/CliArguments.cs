@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Bolt.Cli;
 
 public enum CliCommand { None, Run, Check, Help }
@@ -20,6 +22,15 @@ public sealed record CliArguments
     /// <summary>--mute: <see cref="Bolt.Blitz.BlitzRunOptions.Mute"/> on.</summary>
     public bool Mute { get; init; }
 
+    /// <summary>--net-host: StartNetGame hosts without searching.</summary>
+    public bool NetHost { get; init; }
+
+    /// <summary>The address given with --net-join (StartNetGame joins there without searching); null when not given.</summary>
+    public string? NetJoin { get; init; }
+
+    /// <summary>The port given with --net-port (the first port of the net game commands); null when not given.</summary>
+    public int? NetPort { get; init; }
+
     /// <summary>The rate given with --refresh; null when not given.</summary>
     public int? Refresh { get; init; }
 
@@ -27,7 +38,7 @@ public sealed record CliArguments
     public string CommandLine { get; init; } = "";
     public string? Error { get; init; }
 
-    public const int MaxRefresh = 1000;
+    public const int MaxRefresh = 1000, MaxPort = 65535;
 
     static CliArguments Fail(string message) => new() { Error = message };
 
@@ -44,8 +55,9 @@ public sealed record CliArguments
         if (command == CliCommand.None) return Fail($"unknown command '{args[0]}'");
 
         string? file = null;
-        bool release = false, noWait = false, noCompat3D = false, pixelLighting = false, mute = false;
-        int? refresh = null;
+        bool release = false, noWait = false, noCompat3D = false, pixelLighting = false, mute = false, netHost = false;
+        int? refresh = null, netPort = null;
+        string? netJoin = null;
         var commandLine = "";
         for (var i = 1; i < args.Count; i++)
         {
@@ -69,6 +81,19 @@ public sealed record CliArguments
                     refresh = hz;
                     i++;
                     break;
+                case "--net-host" when command == CliCommand.Run: netHost = true; break;
+                case "--net-join" when command == CliCommand.Run:
+                    if (i + 1 >= args.Count || args[i + 1].StartsWith('-') || string.IsNullOrWhiteSpace(args[i + 1]))
+                        return Fail("--net-join needs an address");
+                    netJoin = args[++i];
+                    break;
+                case "--net-port" when command == CliCommand.Run:
+                    if (i + 1 >= args.Count || !int.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var port)
+                        || port < 1 || port > MaxPort)
+                        return Fail($"--net-port needs a port from 1 to {MaxPort}");
+                    netPort = port;
+                    i++;
+                    break;
                 default:
                     if (arg.StartsWith('-')) return Fail($"unknown option '{arg}' for '{args[0]}'");
                     if (file is not null) return Fail($"more than one file given ('{file}' and '{arg}')");
@@ -77,10 +102,12 @@ public sealed record CliArguments
             }
         }
         if (file is null) return Fail($"'{args[0]}' needs a .bb file");
+        if (netHost && netJoin is not null) return Fail("--net-host and --net-join cannot be used together");
         return new CliArguments
         {
             Command = command, File = file, Release = release, NoWait = noWait, NoCompat3D = noCompat3D,
             PixelLighting = pixelLighting, Mute = mute, Refresh = refresh, CommandLine = commandLine,
+            NetHost = netHost, NetJoin = netJoin, NetPort = netPort,
         };
     }
 

@@ -21,20 +21,35 @@ internal static class NetTestKit
     public const int QuietMilliseconds = 400;
 
     /// <summary>Loopback, a system-chosen port, and every timeout between 200 and 500 ms.</summary>
-    public static NetGameOptions Options() => new()
+    public static NetGameOptions Options() => Apply(new NetGameOptions());
+
+    /// <summary>Sets the values of <see cref="Options"/> on <paramref name="options"/> (a run's
+    /// <see cref="BlitzRunOptions.NetGame"/>, which cannot be replaced) and returns it.</summary>
+    public static NetGameOptions Apply(NetGameOptions options)
     {
-        Start = NetGameStart.Host,
-        BindAddress = IPAddress.Loopback,
-        Port = 0,
-        SearchTime = TimeSpan.FromMilliseconds(300),
-        ConnectTimeout = TimeSpan.FromMilliseconds(500),
-        PingAfter = TimeSpan.FromMilliseconds(200),
-        SilenceTimeout = TimeSpan.FromMilliseconds(500),
-        HostProbeTimeout = TimeSpan.FromMilliseconds(200),
-        RejoinWindow = TimeSpan.FromMilliseconds(500),
-        RejoinAnswerTimeout = TimeSpan.FromMilliseconds(500),
-        StopFlush = TimeSpan.FromMilliseconds(500),
-    };
+        options.Start = NetGameStart.Host;
+        options.BindAddress = IPAddress.Loopback;
+        options.Port = 0;
+        options.SearchTime = TimeSpan.FromMilliseconds(300);
+        options.ConnectTimeout = TimeSpan.FromMilliseconds(500);
+        options.PingAfter = TimeSpan.FromMilliseconds(200);
+        options.SilenceTimeout = TimeSpan.FromMilliseconds(500);
+        options.HostProbeTimeout = TimeSpan.FromMilliseconds(200);
+        options.RejoinWindow = TimeSpan.FromMilliseconds(500);
+        options.RejoinAnswerTimeout = TimeSpan.FromMilliseconds(500);
+        options.StopFlush = TimeSpan.FromMilliseconds(500);
+        return options;
+    }
+
+    /// <summary>Run options whose net game is <see cref="Options"/> (then changed by <paramref name="change"/>), on loopback
+    /// for the socket commands too.</summary>
+    public static BlitzRunOptions RunOptions(Action<NetGameOptions>? change = null, IBlitzHost? host = null)
+    {
+        var options = new BlitzRunOptions { Host = host, SocketBindAddress = IPAddress.Loopback };
+        Apply(options.NetGame);
+        change?.Invoke(options.NetGame);
+        return options;
+    }
 
     /// <summary>Polls <paramref name="condition"/> until it holds; fails the test after <paramref name="milliseconds"/>.</summary>
     public static void Until(Func<bool> condition, int milliseconds = 5000, string what = "condition")
