@@ -110,8 +110,8 @@ now name only the BSP, socket and movie pages and the missing bsp category, all 
 row: 291 passed each time, in 53, 52 and 53 seconds.
 
 macOS (daleq node, darwin/arm64), net-game tests at cf175e1: 274 passed, 1 failed, then the test host crashed on an
-oversized UDP datagram sent by a test helper; both fixed after it (see Round 2); re-run result: <left for the
-controller>.
+oversized UDP datagram sent by a test helper; both were faults of the tests and were fixed after it.
+Run again at 5dac07f: 292 passed, 0 failed.
 
 ## Not verified
 
