@@ -1,1 +1,1 @@
-Settings for a light that you made with `CreateLight`: its colour, how far it reaches, and the angles of its cone for a spotlight. Make the light first, then use these to shape it. For shadows, see the Shadow group.
+Settings for a light that you made with `CreateLight`: its colour, how far it reaches, and the angles of its cone for a spotlight. Make the light first, then use these to shape it. For shadows, see the Shadow group. The example [lights.bb](example:lights.bb) shows the three kinds of light.

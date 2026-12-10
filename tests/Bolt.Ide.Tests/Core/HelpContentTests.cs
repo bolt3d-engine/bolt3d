@@ -18,7 +18,6 @@ public class HelpContentTests
     /// then the strict rules below hold for every page of the category). Kept as a literal list, sorted.</summary>
     static readonly string[] PendingCategoryList =
     [
-        "Audio",
     ];
 
     /// <summary>The pending categories, less any named in the environment variable BOLT_HELP_CHECK (titles separated by
@@ -374,7 +373,9 @@ public class HelpContentTests
                 foreach (var link in inlines.OfType<LinkRun>())
                 {
                     var target = library.Resolve(id, link.Target);
-                    Assert.True(target.Kind is HelpTargetKind.Page or HelpTargetKind.Example, $"{id}: {link.Target} -> {target.Kind}");
+                    Assert.True(target.Kind is HelpTargetKind.Page or HelpTargetKind.Example
+                        || (target.Kind == HelpTargetKind.External && link.Target.StartsWith("https://", StringComparison.Ordinal)),
+                        $"{id}: {link.Target} -> {target.Kind}");
                 }
         }
     }

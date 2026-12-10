@@ -8,15 +8,17 @@ using Bolt.Ide.Core;
 public class ExamplesTests
 {
     [AvaloniaFact]
-    public void TreeHasThreeGroups()
+    public void TreeHasFourGroupsInOrder()
     {
         using var ide = new TestIde();
         var window = ide.Show(HelpFixture.Services(ide));
         var pane = window.ExamplesPane;
 
-        Assert.Equal(["Tutorials", "Examples", "Demos"], pane.Groups);
+        // The fixture lists Games after Demos: the pane orders them anyway.
+        Assert.Equal(["Tutorials", "Examples", "Games", "Demos"], pane.Groups);
         Assert.Equal(["First window"], pane.EntriesOf("Tutorials").Select(e => e.Title));
         Assert.Equal(["Bounce"], pane.EntriesOf("Examples").Select(e => e.Title));
+        Assert.Equal(["Game"], pane.EntriesOf("Games").Select(e => e.Title));
         Assert.Equal(["Island"], pane.EntriesOf("Demos").Select(e => e.Title));
         Assert.Empty(pane.EntriesOf("Nonsense"));
         Assert.All(pane.Tree.Items.OfType<Avalonia.Controls.TreeViewItem>(), item => Assert.True(item.IsExpanded));
@@ -70,6 +72,32 @@ public class ExamplesTests
 
         Assert.Equal("tutorials/01-first", window.HelpPane.CurrentPageId);
         Assert.Equal("Opens a window.", pane.DescriptionText.Text);
+    }
+
+    [AvaloniaFact]
+    public void SelectingDemoWithHelpId_ShowsItsPage()
+    {
+        using var ide = new TestIde();
+        var window = ide.Show(HelpFixture.Services(ide));
+        var pane = window.ExamplesPane;
+
+        pane.Select(pane.EntriesOf("Demos")[0]);
+
+        Assert.Equal("examples/island", window.HelpPane.CurrentPageId);
+        Assert.Equal("An island.", pane.DescriptionText.Text);
+    }
+
+    [AvaloniaFact]
+    public void SelectingEntryWithoutHelpId_LeavesTheHelpPaneAlone()
+    {
+        using var ide = new TestIde();
+        var window = ide.Show(HelpFixture.Services(ide));
+        var pane = window.ExamplesPane;
+        var before = window.HelpPane.CurrentPageId;
+
+        pane.Select(pane.EntriesOf("Games")[0]);
+
+        Assert.Equal(before, window.HelpPane.CurrentPageId);
     }
 
     [AvaloniaFact]

@@ -8,17 +8,17 @@ What was built: a page for each command in `docs/help/commands/`, an introductio
 ## Counts
 
 The catalog has 650 commands in 37 categories. Of them 114 are Bolt's own (Blitz3D's command table does not have their
-name), and 536 are Blitz3D's. 631 have a page. The 19 of Audio have none yet.
+name), and 536 are Blitz3D's. All 650 have a page (the 19 of Audio were written later, in commit e7955c0, and reviewed).
 
-An example is a `bb run` block (it has a Run button) or a `bb` block (it does not). 584 pages have an example: 516 with
-a Run button and 68 without. The 47 pages of commands that Bolt does not have show no example. Close relatives share one
-example text in places, so the number of different programs is smaller than 584.
+An example is a `bb run` block (it has a Run button) or a `bb` block (it does not). 603 pages have an example: 516 with
+a Run button and 87 without (68, and the 19 of Audio). The 47 pages of commands that Bolt does not have show no example. Close relatives share one
+example text in places, so the number of different programs is smaller than 603.
 
 | Category | Commands | Pages | Run | No Run | Bolt's own |
 |---|---|---|---|---|---|
 | 3D world | 21 | 21 | 21 | 0 | 0 |
 | Animation | 9 | 9 | 9 | 0 | 0 |
-| Audio | 19 | 0 | 0 | 0 | 0 |
+| Audio | 19 | 19 | 0 | 19 | 0 |
 | Bank | 13 | 13 | 13 | 0 | 0 |
 | Brush | 11 | 11 | 11 | 0 | 0 |
 | Camera | 13 | 13 | 13 | 0 | 0 |
@@ -53,9 +53,9 @@ example text in places, so the number of different programs is smaller than 584.
 | Terrain | 10 | 10 | 10 | 0 | 0 |
 | Text | 9 | 9 | 9 | 0 | 0 |
 | Texture | 18 | 18 | 18 | 0 | 0 |
-| Total | 650 | 631 | 516 | 68 | 114 |
+| Total | 650 | 650 | 516 | 87 | 114 |
 
-Why 68 pages have no Run button:
+Why 87 pages have no Run button (the 19 of Audio have a plain `bb` example; their pages were written after this list):
 
 - File (11) and Stream (17), Image `SaveImage` and Pixel `SaveBuffer`: the program writes or deletes a file. Writing into
   the temporary folder was not enough, because of the `tempdir` fault below, so every example that writes a file has no
@@ -121,10 +121,8 @@ Bolt does today.
 
 ## Not done
 
-- **Audio.** Its 19 pages are not written. A sound example needs a real sound file, the media test refuses names of files
-  that do not exist, and the examples have no sound files yet. The pages wait for the sounds that the examples project adds
-  under `samples/blitz/media/sounds`. Audio is the only name on `PendingCategoryList`. When the pages are written, the
-  category leaves the list (check them first with `BOLT_HELP_CHECK="Audio"`).
+- **Audio** is done: its 19 pages exist (commit e7955c0), `PendingCategoryList` is empty. The sound statements that no run
+  confirmed (roll-off, doppler, pan on stereo, voice and size limits) come from code comments, and nothing was heard.
 - **43 commands being implemented on other branches** (sockets and network streams, multiplayer, movies, BSP). Their pages
   are the short "Bolt does not have this command" pages. When a branch merges, the page tests demand a full page (an example is
   required as soon as the command is implemented), so those pages must be rewritten then. Loading of obj and glTF models is

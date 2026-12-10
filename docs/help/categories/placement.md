@@ -1,1 +1,1 @@
-Placing entities and seeing from them: mirrors, cube maps and many copies of one mesh.
+Placing entities and seeing from them: mirrors, cube maps and many copies of one mesh. The examples [mirror.bb](example:mirror.bb) and [shadows.bb](example:shadows.bb) use a mirror and many instances of one mesh.

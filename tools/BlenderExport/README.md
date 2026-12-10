@@ -11,6 +11,8 @@ part of the repository; the scripts were written against Blender 5.3.0 (portable
 | `test_fixtures.py` | Exports the exporter's test files: Blender's default cube and a two-material box. |
 | `gltf_fixtures.py` | Makes the glTF loader's independent test files with Blender's own glTF exporter (a box with an F on its front, a small tree, a skinned strip with two actions), renders Blender's pictures of them and prints the facts the tests assert. Written against Blender 5.0. |
 | `convert.ps1` | The whole conversion: unpack, Blender, textures, sky, sounds. |
+| `convert-list.ps1`, `examples-media.json` | A general form of it: converts a list of unpacked sources (sounds, pictures, models) into `samples/blitz/media`. |
+| `models.py`, `export_b3d_anim.py` | The list's models inside Blender; the second writes a skinned mesh with its bones, weights and keys (all actions of the armature on one timeline) for `convert-list.ps1`. |
 
 Always run Blender headless, with factory settings and without the Python a `.blend` file may carry:
 

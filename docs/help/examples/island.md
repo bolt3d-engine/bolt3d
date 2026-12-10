@@ -1,0 +1,28 @@
+# The island
+
+A 90-second tour of a tropical island in seven stops: a cave, a bottle, the way out, the forest, the shallows, a dive and the surface. When the tour ends, press Space for free flight. It shows most of what Bolt adds to Blitz3D: water that mirrors and shows what is under it, normal and specular maps, shadows, camera effects, instances and sound that follows the camera.
+
+Run it from its own folder (the examples pane does); the media are found by relative paths.
+
+## Keys
+
+- Space: free flight, and back to the tour where it was.
+- Mouse: look. W, A, S, D: move. Q and E: down and up. Shift: faster.
+- Esc: quit.
+
+## Commands to read about
+
+- [CreateMirror](command:CreateMirror) and [CameraFogMode](command:CameraFogMode): the sea and the fog above and under water.
+- [LightShadows](command:LightShadows) and [EntityCastShadows](command:EntityCastShadows): which lights cast shadows, and which entities.
+- [CopyEntityInstance](command:CopyEntityInstance): the palms, shrubs and weeds are instances of a few meshes.
+- [TextureBlend](command:TextureBlend) and [EntityFX](command:EntityFX): normal maps, specular maps and the effects of the surfaces.
+- [CreateTerrain](command:CreateTerrain): the ground.
+- [CreateLight](command:CreateLight): the torches and the sun.
+
+## Media
+
+The island's models, textures and sounds come from [OpenGameArt.org](https://opengameart.org/) or were made for Bolt. Its own credits, with the title, author, licence and page of every work and what was changed, are in the file `samples/blitz/island/CREDITS.md`.
+
+25 works are credited there: 18 under CC0, 6 under CC-BY 3.0 and 1 under CC-BY 4.0. The CC-BY works ask for attribution: Keith333 (sand, rock, water and bark textures), kurt (stream sounds), AntumDeluge and Jonathan Shaw (wind loop) and CorgiCabal (perlin noise). The rocks, the torch, the terrain and a few textures were made for Bolt.
+
+The media belongs to its authors and is not covered by the code's licence; see `samples/blitz/MEDIA-LICENCE.md`.

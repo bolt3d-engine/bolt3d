@@ -72,11 +72,33 @@ public class ExamplesListTests : IDisposable
         var repo = ScannerTests.RepoRoot();
         var folder = Path.Combine(repo, "samples", "blitz");
         var list = ExamplesList.Load(Path.Combine(repo, "docs", "help", "examples.md"), folder);
-        Assert.Equal(17, list.Count);
+        // The counts follow the file: the groups the file has are the known ones, each with entries; Tutorials, Examples
+        // and Demos are always there (Games appears when its first game is listed).
+        var groups = list.Select(e => e.Group).Distinct().ToList();
+        Assert.All(groups, g => Assert.Contains(g, new[] { "Tutorials", "Examples", "Games", "Demos" }));
+        Assert.Contains("Tutorials", groups);
+        Assert.Contains("Examples", groups);
+        Assert.Contains("Demos", groups);
+        Assert.All(groups, g => Assert.Contains(list, e => e.Group == g));
         foreach (var entry in list)
         {
             Assert.True(File.Exists(entry.Path), entry.Path);
             Assert.False(string.IsNullOrWhiteSpace(entry.Description), entry.Title);
         }
+    }
+
+    [Fact]
+    public void GamesIsAGroupLikeTheOthers()
+    {
+        var md = Write("""
+            ## Demos
+            - [Island](island/island.bb): A tour. (help: examples/island)
+
+            ## Games
+            - [Gems](games/gems.bb): Collect them. (help: examples/gems)
+            """);
+        var list = ExamplesList.Load(md, root);
+        Assert.Equal(["Demos", "Games"], list.Select(e => e.Group));
+        Assert.Equal("examples/gems", list[1].HelpPageId);
     }
 }

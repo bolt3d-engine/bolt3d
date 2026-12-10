@@ -1,1 +1,1 @@
-Lighting, drawing into textures and clipping for mirrors and water.
+Lighting, drawing into textures and clipping for mirrors and water. The examples [monitor.bb](example:monitor.bb), [mirror.bb](example:mirror.bb) and [lake.bb](example:lake.bb) draw one camera's picture into a texture.

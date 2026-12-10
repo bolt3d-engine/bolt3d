@@ -4,7 +4,7 @@ Cuts a range of frames out of an animation sequence and makes it a new sequence,
 
 - `entity`: the entity that has the animation.
 - `first_frame`: the first frame of the range, counted in the source sequence.
-- `last_frame`: the last frame of the range. The new sequence is `last_frame - first_frame` frames long.
+- `last_frame`: the last frame of the range. Both `first_frame` and `last_frame` belong to the new sequence, which is `last_frame - first_frame` frames long: it runs from frame 0 to that length, so the first and the last pose are both in it. Cutting 240 to 264 gives a length of 24, and the next range can then start at 265 without sharing a pose.
 - `anim_seq`: the number of the sequence to cut from. Leave it out to cut from sequence 0.
 
 ## Returns

@@ -23,9 +23,29 @@ Six small programs for beginners. Each has a help page that builds it step by st
 - [bumps.bb](bumps.bb): Two cobblestone boxes under a circling light, the right one with a normal map.
 - [shadows.bb](shadows.bb): A turning sun, casting and receiving switched off per entity, and a fence of instances.
 - [effects.bb](effects.bb): A colonnade where keys 1 to 7 switch on one of the seven built-in camera effects and 0 none.
+- [physics2d.bb](physics2d.bb): Bolt's 2D physics: a wall of crates, a see-saw and a ball thrown at the wall.
+- [physics3d.bb](physics3d.bb): Bolt's 3D physics: a wall of crates, a bouncing ball fired at it and a sliding platform.
+- [input.bb](input.bb): A live picture of the keyboard and the mouse: keys down, keys hit, buttons, wheel. (help: examples/input)
+- [text.bb](text.bb): Fonts, measuring text and a column of the string commands. (help: examples/text)
+- [pixels.bb](pixels.bb): A picture filled, inverted and blurred pixel by pixel, painted on with the mouse, with a magnifier. (help: examples/pixels)
+- [timing.bb](timing.bb): Three balls that show why movement should follow the clock; timers and a circling dot. (help: examples/timing)
+- [files.bb](files.bb): A high-score table written to a file, read back and listed with its folder. (help: examples/files)
+- [banks.bb](banks.bb): A bank of bytes shown as a grid: fill, poke, peek, copy, resize, save and load. (help: examples/banks)
+- [entities.bb](entities.bb): Parents and children: a small solar system of pivots. (help: examples/entities)
+- [mesh.bb](mesh.bb): A pyramid and a rippling flag built vertex by vertex. (help: examples/mesh)
+- [camera.bb](camera.bb): Fog, zoom, a second camera in a corner and a point projected to the screen. (help: examples/camera)
+- [lights.bb](lights.bb): A sun, a bulb and a spot light, each with its colour, range and cone. (help: examples/lights)
+- [collisions.bb](collisions.bb): Walking in a room with sliding collisions. (help: examples/collisions)
+- [picking.bb](picking.bb): Choosing 3D objects with the mouse, and a line of sight from a turret. (help: examples/picking)
+- [sound.bb](sound.bb): Six sound effects, a looping fire and music with volume, pan and pitch. (help: examples/sound)
+- [sound3d.bb](sound3d.bb): A listener on the camera, a looping fire and a ball that make sounds from their own places. (help: examples/sound3d)
+- [animation.bb](animation.bb): A model whose one timeline is cut into Idle, Walk, Run and Jump; modes, speed and blending. (help: examples/animation)
+- [particles.bb](particles.bb): A fountain of up to 400 sprites that fall, bounce, shrink and fade. (help: examples/particles)
+- [textures.bb](textures.bb): A second texture layer with blend modes, a sliding texture and a sphere dressed by a brush. (help: examples/textures)
+- [terrain.bb](terrain.bb): A height-map terrain with two textures that you walk on and can dig. (help: examples/terrain)
 - [level.bb](level.bb): A glide through a Quake 3 level with LoadBSP, BSPLighting and BSPAmbientLight; Space switches the lightmaps. The level is OpenArena's oa_dm1 by the OpenArena Team, GPL-2+, credited in level/CREDITS.md.
 
 ## Demos
 
-- [The island](island/island.bb): A 90-second tour of a tropical island in seven stops, then free flight with Space.
+- [The island](island/island.bb): A 90-second tour of a tropical island in seven stops, then free flight with Space. (help: examples/island)
 - [The dancing shark](shark/shark.bb): A hammerhead shark dances to music on a disco floor: an .obj model, VertexCoords bending its tail, and lights and tiles on the beat.

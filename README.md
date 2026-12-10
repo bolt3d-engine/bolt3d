@@ -136,7 +136,9 @@ hints, errors underlined as you type, help for the word at the caret (F1) in a p
 tutorials, examples and demos that open with a click, and Run (F5) with the program's output beside the code. It never
 opens a web browser.
 
-The command reference in the help has a page for every command except the 19 of Audio, which wait for sound files. Every command Bolt has comes with an example, most with a Run button, and the index lists the commands by category. See the [report](docs/reports/command-reference.md).
+The command reference in the help has a page for every command. Every command Bolt has comes with an example, most with a Run button, and the index lists the commands by category. See the [report](docs/reports/command-reference.md).
+
+The examples pane has six tutorials, 28 examples and the island demo. Ten of the examples are older (bounce, sprites, monitor, mirror, lake, bumps, shadows, effects, physics2d, physics3d); 18 are topic examples (input, text, pixels, timing, files, banks, entities, mesh, camera, lights, collisions, picking, sound, 3D sound, animation, particles, textures, terrain). Their media come from OpenGameArt.org; the credits are in [`samples/blitz/CREDITS.md`](samples/blitz/CREDITS.md) and the media notice is [`samples/blitz/MEDIA-LICENCE.md`](samples/blitz/MEDIA-LICENCE.md). See the [report](docs/reports/examples.md).
 
 ```
 dotnet run --project tools/Bolt.Ide

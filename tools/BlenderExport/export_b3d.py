@@ -137,10 +137,12 @@ def _brush_of(material, prefix):
     return (material.name, (rgb[0], rgb[1], rgb[2], alpha), texture, fx)
 
 
-def collect(objects, prefix=""):
+def collect(objects, prefix="", sources=None):
     """The vertices, triangles per brush, brushes and textures of the objects' evaluated meshes, in Blitz3D's
     axes. Returns a dict with vertices [(pos, normal, uv)], brushes [(name, rgba, texture index, fx)],
-    textures [(name, flags)], triangles {brush index or -1: [(a, b, c)]}."""
+    textures [(name, flags)], triangles {brush index or -1: [(a, b, c)]}. When sources is a list, a corner is
+    never shared by vertices of the mesh that differ in their index, and the mesh vertex index of each exported
+    vertex is appended to it (export_b3d_anim.py needs it for the bone weights)."""
     for obj in objects:
         if obj.mode == "EDIT":
             obj.update_from_editmode()   # a file saved in edit mode: its mesh is in the edit data until then
@@ -191,9 +193,14 @@ def collect(objects, prefix=""):
                     uv = uv_layer.uv[loop].vector if uv_layer is not None else (0.0, 0.0)
                     key = (to_blitz(co), to_blitz(n), (uv[0], 1.0 - uv[1]))
                     key = tuple(tuple(float(c) for c in part) for part in key)
-                    if key not in index_of:
-                        index_of[key] = len(vertices)
+                    source = mesh.loops[loop].vertex_index
+                    unique = key if sources is None else (key, source)
+                    if unique not in index_of:
+                        index_of[unique] = len(vertices)
                         vertices.append(key)
+                        if sources is not None:
+                            sources.append(source)
+                    key = unique
                     corners.append(index_of[key])
                 a, b, c = corners
                 face = (a, b, c) if mirrored else (a, c, b)   # see the module notes on winding

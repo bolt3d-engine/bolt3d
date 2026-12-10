@@ -22,6 +22,8 @@ are not listed.
 | BepuUtilities (via BepuPhysics) | 2.5.0-beta.33 | Apache-2.0 | `Bolt.Physics` | rigid-body physics in 3D, fully managed; prerelease, pinned exactly |
 | Aether.Physics2D | 2.2.0 | MS-PL | `Bolt.Physics` | rigid-body physics in 2D, fully managed |
 
+The media of the example programs (pictures, sounds, models) are not packages and not covered here: they belong to their authors and are listed with their licences in `samples/blitz/CREDITS.md` (and `samples/blitz/island/CREDITS.md`); the notice is `samples/blitz/MEDIA-LICENCE.md`.
+
 ## Aether.Physics2D and the MS-PL
 
 The Microsoft Public License allows the library's binary to be used freely, in any program, commercial or not. What
