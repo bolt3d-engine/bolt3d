@@ -72,16 +72,113 @@ public class HelpLibraryTests : IDisposable
         Assert.DoesNotContain("Blitz3D command", text);
         Assert.DoesNotContain("Category:", text);
         Assert.DoesNotContain("Not implemented yet.", text);
-        var links = page.Blocks.OfType<ListBlock>().SelectMany(l => l.Items).SelectMany(i => i).OfType<Paragraph>()
-            .SelectMany(p => p.Inlines).OfType<LinkRun>().ToList();
-        Assert.NotEmpty(links);
-        foreach (var link in links)
-        {
-            Assert.StartsWith("command:", link.Target);
-            Assert.Equal(cls.Category, Cmd(link.Text).Category);
-            Assert.Equal("command:" + link.Text, link.Target);
-            Assert.NotEqual("Cls", link.Text);
-        }
+        var links = page.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<LinkRun>().ToList();
+        var link = Assert.Single(links);
+        Assert.Equal(library.PageIdForCategory(cls.Category), link.Target);
+        Assert.DoesNotContain(page.Blocks, b => b is ListBlock);
+    }
+
+    static string Plain(IEnumerable<Inline> inlines) => string.Concat(inlines.Select(i => i switch
+    {
+        TextRun t => t.Text,
+        CodeRun c => c.Text,
+        LinkRun l => l.Text,
+        _ => "",
+    }));
+
+    static IEnumerable<LinkRun> ListLinks(HelpPage page) =>
+        page.Blocks.OfType<ListBlock>().SelectMany(l => l.Items).Select(item => ((Paragraph)item[0]).Inlines[0]).OfType<LinkRun>();
+
+    [Fact]
+    public void CategorySlug_Examples()
+    {
+        Assert.Equal("3d-world", HelpLibrary.CategorySlug("3D world"));
+        Assert.Equal("not-implemented", HelpLibrary.CategorySlug("Not implemented"));
+        Assert.Equal("camera-effects", HelpLibrary.CategorySlug("Camera effects"));
+        Assert.Equal("category:maths", library.PageIdForCategory("Maths"));
+    }
+
+    [Fact]
+    public void CategoryPage_ListsEveryCommandOfTheCategory()
+    {
+        var page = library.Get("category:maths");
+        Assert.Equal("Maths", page.Title);
+        Assert.Null(page.Category);
+        Assert.Equal(HelpOrigin.None, page.Origin);
+        var expected = CommandCatalog.Default.All.Where(c => c.Category == "Maths").Select(c => c.Name).ToList();
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected, ListLinks(page).Select(l => l.Text).ToList());
+        Assert.All(ListLinks(page), l => Assert.Equal("command:" + l.Text, l.Target));
+    }
+
+    [Fact]
+    public void CategoryPage_ShowsIntroductionThenList()
+    {
+        Put("categories/maths.md", "Numbers and angles.");
+        var fresh = new HelpLibrary(help, examples, CommandCatalog.Default);
+        var page = fresh.Get("category:maths");
+        Assert.Equal("Numbers and angles.", Plain(Assert.IsType<Paragraph>(page.Blocks[0]).Inlines));
+        Assert.IsType<ListBlock>(page.Blocks[1]);
+        Assert.Equal(2, page.Blocks.Count);
+    }
+
+    [Fact]
+    public void CategoryPage_ListItemCarriesFirstSentenceOfWrittenPage()
+    {
+        var page = library.Get("category:" + HelpLibrary.CategorySlug(Cmd("LightShadows").Category));
+        var item = page.Blocks.OfType<ListBlock>().Single().Items
+            .Select(i => (Paragraph)i[0]).Single(p => ((LinkRun)p.Inlines[0]).Text == "LightShadows");
+        Assert.Equal(": Switches shadows on for a light.", Plain(item.Inlines.Skip(1)));
+        var plain = page.Blocks.OfType<ListBlock>().Single().Items
+            .Select(i => (Paragraph)i[0]).First(p => ((LinkRun)p.Inlines[0]).Text != "LightShadows");
+        Assert.Single(plain.Inlines);
+    }
+
+    [Fact]
+    public void CategoryPage_WithoutIntroductionFile()
+    {
+        var page = library.Get("category:maths");
+        Assert.Single(page.Blocks);
+        Assert.IsType<ListBlock>(page.Blocks[0]);
+    }
+
+    [Fact]
+    public void CategoryPage_UnknownSlug_IsNotFound()
+    {
+        Assert.Equal("Not found", library.Get("category:nope").Title);
+        Assert.Equal("Not found", library.Get("category:").Title);
+    }
+
+    [Fact]
+    public void Resolve_CategoryLink()
+    {
+        var found = library.Resolve("index", "category:3D-World");
+        Assert.Equal(HelpTargetKind.Page, found.Kind);
+        Assert.Equal("category:3d-world", found.Value);
+        Assert.Equal(HelpTargetKind.Missing, library.Resolve("index", "category:nope").Kind);
+    }
+
+    [Fact]
+    public void IntroductionFilesAreNotPages()
+    {
+        Put("categories/maths.md", "# Maths\n\nNumbers.");
+        var fresh = new HelpLibrary(help, examples, CommandCatalog.Default);
+        Assert.DoesNotContain(fresh.AllPageIds, id => id.StartsWith("categories", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("Not found", fresh.Get("categories/maths").Title);
+        Assert.DoesNotContain(fresh.Search("Numbers"), h => h.PageId.StartsWith("categories", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void CategorySlugsAreDistinct()
+    {
+        var slugs = CommandCatalog.Default.Categories.Select(HelpLibrary.CategorySlug).ToList();
+        Assert.Equal(slugs.Count, slugs.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [Fact]
+    public void Search_FindsCategory()
+    {
+        Assert.Contains(library.Search("camera eff"), h => h.PageId == "category:camera-effects" && h.Title == "Camera effects (category)");
     }
 
     [Fact]
@@ -109,11 +206,11 @@ public class HelpLibraryTests : IDisposable
     [Fact]
     public void GeneratedPage_NotImplemented()
     {
-        var page = library.Get("command:LoadBSP");
+        var page = library.Get("command:OpenMovie");
         var text = MarkdownTests.Dump(page.Blocks);
         Assert.Contains("Not implemented yet.", text);
         Assert.DoesNotContain("Blitz3D command", text);
-        Assert.Equal(HelpOrigin.Blitz3D, page.Origin);
+        Assert.Equal(HelpOrigin.None, page.Origin);
     }
 
     [Fact]

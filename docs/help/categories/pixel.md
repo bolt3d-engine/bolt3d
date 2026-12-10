@@ -1,0 +1,1 @@
+Commands that read and write single pixels, and copy areas of a buffer. `ReadPixel` and `WritePixel` are the simple pair. The `Fast` versions are quicker but need you to lock the buffer first with `LockBuffer` and unlock it afterwards.

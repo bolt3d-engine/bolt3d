@@ -1,0 +1,1 @@
+Commands that read the keyboard, the mouse and joysticks. `KeyDown` and `MouseDown` tell you whether something is held now, `KeyHit` and `MouseHit` count presses, and `MouseX` and `MouseY` give the pointer position. The `Wait` and `Flush` commands pause for input or throw away what has not been read yet.

@@ -32,8 +32,9 @@ public sealed class DemoTests(ITestOutputHelper log)
     /// <param name="file">Relative to samples/blitz; the program runs in its own folder.</param>
     /// <param name="atWaitKey">The picture is taken when the program waits for a key, and Space is pressed then.</param>
     /// <param name="expectedOutput">What the program prints (Print's lines, "\n" line ends).</param>
+    /// <param name="mute">Run without sound, for a sample that plays music.</param>
     (WindowHost Host, (int Width, int Height, Color[] Pixels) Shot) RunDemo(string file, int key, bool testClock = false,
-        bool atWaitKey = false, string expectedOutput = "")
+        bool atWaitKey = false, string expectedOutput = "", bool mute = false)
     {
         var path = Path.Combine(SamplesDir(), file);
         (int Width, int Height, Color[] Pixels)? shot = null;
@@ -48,6 +49,7 @@ public sealed class DemoTests(ITestOutputHelper log)
             (host, output) = GraphicsRun.RunWith(File.ReadAllText(path), o =>
             {
                 o.WorkingDirectory = Path.GetDirectoryName(path)!;
+                o.Mute = mute;
                 if (testClock)
                     o.Commands.Add(typeof(TestClock));
             }, h =>
@@ -86,14 +88,14 @@ public sealed class DemoTests(ITestOutputHelper log)
         return (host, shot!.Value);
     }
 
-    /// <summary>The Milestone 5 samples, one idea each. Every one moves by MilliSecs, here the <see cref="TestClock"/>, so
+    /// <summary>The Milestone 5 samples, one idea each, and the Quake 3 level (level.bb). Every one moves by MilliSecs, here the <see cref="TestClock"/>, so
     /// the picture at the tenth present is the same every run: compared with our own recorded picture
     /// <c>DemoBaselines/&lt;sample&gt;.png</c> by
     /// <see cref="PictureBaseline"/> (<c>BOLT_RECORD_BASELINES=1</c> records them again; look at every picture first).
     /// The key held: none for most; effects.bb is given "2", which switches it from the glow to the blur.</summary>
     public static TheoryData<string, int> EffectSamples() => new()
     {
-        { "monitor", 0 }, { "mirror", 0 }, { "lake", 0 }, { "bumps", 0 }, { "shadows", 0 }, { "effects", Key2 },
+        { "monitor", 0 }, { "mirror", 0 }, { "lake", 0 }, { "bumps", 0 }, { "shadows", 0 }, { "effects", Key2 }, { "level", 0 },
     };
 
     [Theory]
@@ -112,6 +114,81 @@ public sealed class DemoTests(ITestOutputHelper log)
             Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null, PictureBaseline.PlatformVariant);
     }
 
+    /// <summary>movie.bb: the clip's own clock is the host's MilliSecs, so here it is replaced by one that moves 16 ms for
+    /// every pass of the sample's loop, counted by the clock's own reads: OpenMovie reads it once and each pass reads it
+    /// twice (two DrawMovie calls), so pass <c>i</c> draws the clip at <c>i * 16</c> ms however many presents the window
+    /// made while it opened. The clip is three seconds long, so the movie ends at pass 188 (3008 ms) and the program ends
+    /// by itself; Esc 400 presents after the open only guards against a movie that never ends. The picture is read at
+    /// the pump point of the Flip that ends pass 55 (frame 22 at 880 ms): both DrawMovie calls and the text of that pass
+    /// are drawn and presented, and the next pass has not begun. It is compared with <c>DemoBaselines/movie.png</c>. The
+    /// run is muted.</summary>
+    [Fact]
+    [Trait("Category", "Gpu")]
+    public void Movie_plays_to_its_end_by_itself_and_draws_the_clip_twice()
+    {
+        const int ShotPass = 55, LastPass = 188;
+        var path = Path.Combine(SamplesDir(), "movie.bb");
+        (int Width, int Height, Color[] Pixels)? shot = null;
+        var reads = 0;
+        var presentsAtOpen = -1;
+        int MovieClock(WindowHost x)
+        {
+            var n = reads++;
+            if (n == 0)
+            {
+                presentsAtOpen = x.Presents;   // OpenMovie
+                return 0;
+            }
+            return (n - 1) / 2 * 16;           // reads 2i+1 and 2i+2: the two DrawMovie calls of pass i
+        }
+        var debugLog = new StringWriter { NewLine = "\n" };
+        var previous = Console.Error;
+        GraphicsRun.OnGpu(() => Console.SetError(debugLog));
+        WindowHost host;
+        string output;
+        try
+        {
+            (host, output) = GraphicsRun.RunWith(File.ReadAllText(path), o =>
+            {
+                o.WorkingDirectory = Path.GetDirectoryName(path)!;
+                o.Mute = true;
+            }, h =>
+            {
+                h.CountDrawCalls = true;
+                h.Script
+                    .When(() => true, x => BlitzMovies.Of(x.RuntimeForTests!).Clock = () => MovieClock(x))
+                    // The second DrawMovie of pass 55 has read the clock; its own pump point runs this (Text not drawn
+                    // yet), and the next pump point is the Flip's, just after the present.
+                    .When(() => reads >= 2 * ShotPass + 3, _ => { })
+                    .AfterPumps(1, x => shot = x.ReadDisplayForTests())
+                    .When(() => h.Presents >= presentsAtOpen + 400, x => { x.InjectKey(Esc, true); x.InjectKey(Esc, false); });
+            });
+        }
+        finally
+        {
+            GraphicsRun.OnGpu(() => Console.SetError(previous));
+        }
+        log.WriteLine($"movie.bb: {host.Presents} presents, {presentsAtOpen} before OpenMovie, {reads} clock reads");
+        Assert.Equal("", output);
+        Assert.Equal("", debugLog.ToString());
+        Assert.True(host.EndedByEnd);
+        Assert.Null(host.OpenWindowForTests);
+        // Passes 0 to 187 draw and Flip; pass 188's first DrawMovie finds the end and the loop exits.
+        Assert.Equal(1 + 2 * LastPass + 1, reads);
+        // One present per Flip, plus the run's last. Each of a pass's two DrawMovie pump points presents too when 16 ms of
+        // real time have passed since the last present (1 to 17 more were seen on a busy machine), so the count is only
+        // bounded: at least one present per pass, at most three. The exact check is the clock reads above.
+        Assert.InRange(host.Presents - presentsAtOpen, LastPass, 3 * LastPass + 2);
+        var picture = shot!.Value;
+        Assert.Equal((640, 480), (picture.Width, picture.Height));
+        Assert.True(Count(picture, 20, 20, 160, 120, p => p != new Color(0, 0, 0)) > 10_000, "no clip at its own size");
+        Assert.True(Count(picture, 200, 20, 320, 240, p => p != new Color(0, 0, 0)) > 40_000, "no stretched clip");
+        Assert.True(Ink(picture, 20, 300, 300, 40) > 100, "no text");
+        PictureBaseline.Check("movie", picture.Pixels, picture.Width, picture.Height,
+            BaselinesDir(), Path.Combine(AppContext.BaseDirectory, "BaselineFailures"),
+            Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null, PictureBaseline.PlatformVariant);
+    }
+
     [Fact]
     public void Bounce_draws_balls_and_the_frame_counter_and_Esc_ends_it()
     {
@@ -119,6 +196,23 @@ public sealed class DemoTests(ITestOutputHelper log)
         Assert.Equal((640, 480), (shot.Width, shot.Height));
         Assert.True(Ink(shot, 10, 10, 60, 12) > 20, "no frame counter");
         Assert.True(Ink(shot, 0, 60, 640, 390) > 1000, "no balls");
+    }
+
+    /// <summary>shark/shark.bb: the OBJ shark (grey back, cream belly) dances to its music (muted here) above a floor of coloured
+    /// tiles. It moves by MilliSecs, here the <see cref="TestClock"/>; the picture at the tenth present is checked for the shark above the
+    /// floor's far edge and for the tiles below it.</summary>
+    [Fact]
+    [Trait("Category", "Gpu")]
+    public void Shark_loads_its_obj_dances_and_Esc_ends_it()
+    {
+        var source = File.ReadAllLines(Path.Combine(SamplesDir(), "shark", "shark.bb"));
+        Assert.True(source.Length < 80, $"shark.bb has {source.Length} lines");
+        var (_, shot) = RunDemo(Path.Combine("shark", "shark.bb"), 0, testClock: true, mute: true);
+        Assert.Equal((800, 600), (shot.Width, shot.Height));
+        static bool Pale(Color p) => Math.Min(p.R, Math.Min(p.G, p.B)) > 90;
+        Assert.True(Count(shot, 0, 40, 800, 260, Pale) > 3000, "no shark above the floor");
+        static bool Tile(Color p) => Math.Max(p.R, Math.Max(p.G, p.B)) - Math.Min(p.R, Math.Min(p.G, p.B)) > 100;
+        Assert.True(Count(shot, 0, 420, 800, 180, Tile) > 100_000, "no coloured floor");
     }
 
     [Fact]

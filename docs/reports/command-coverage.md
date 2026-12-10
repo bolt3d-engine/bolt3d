@@ -3,15 +3,20 @@
 Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`.
 
 - Commands in the runtime table: 536
-- Implemented: 489
+- Implemented: 518
 - Commands used by at least one bundled program: 347, of which implemented: 347
 
 Note (Milestone 5, 2026-12-04): this table counts Blitz3D's own commands only. Milestone 5 added no Blitz3D command,
-so the numbers are those of Milestone 3 (the report was generated again and came out the same). It added 53 commands
+so its numbers were those of Milestone 3 (the report was generated again and came out the same). It added 53 commands
 of Bolt's own, which Blitz3D does not have and which are therefore not in this table; they are listed in
 [`../blitz-differences.md`](../blitz-differences.md#commands-blitz3d-does-not-have). Two Blitz3D commands take more
-than before: `MoveEntity` an optional origin, `TextureCoords` the values 2 and 3. This note is written by hand: the
-generator (`CommandCoverageReport.Write`) does not write it, so generating the report again removes it.
+than before: `MoveEntity` an optional origin, `TextureCoords` the values 2 and 3. The Quake 3 level work (2026-12-06,
+[`bsp.md`](bsp.md)) implemented `LoadBSP`, `BSPLighting` and `BSPAmbientLight`, the last three 3D commands. This note
+is written by hand: the generator (`CommandCoverageReport.Write`) does not write it, so generating the report again
+removes it.
+The six movie commands and the three BSP commands, added after Milestone 5, raise the implemented count from 489 to 498.
+
+Sockets (2026-12-06): the 20 TCP and UDP commands of bbsockets.cpp are implemented.
 
 ## By category
 
@@ -20,24 +25,18 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 
 | Category | Commands | Implemented | Missing |
 |---|---:|---:|---:|
-| Language runtime and 2D | 251 | 241 | 10 |
-| 3D | 234 | 231 | 3 |
+| Language runtime and 2D | 251 | 247 | 4 |
+| 3D | 234 | 234 | 0 |
 | Audio | 17 | 17 | 0 |
-| Networking | 34 | 0 | 34 |
+| Networking | 34 | 20 | 14 |
 
 ## Missing outside 3D, audio and networking
 
-10 commands:
+4 commands:
 
 - CallDLL (bbbank.cpp, used by 0 programs)
-- CloseMovie (bbgraphics.cpp, used by 0 programs)
 - DirectInputEnabled (bbinput.cpp, used by 0 programs)
-- DrawMovie (bbgraphics.cpp, used by 0 programs)
 - EnableDirectInput (bbinput.cpp, used by 0 programs)
-- MovieHeight (bbgraphics.cpp, used by 0 programs)
-- MoviePlaying (bbgraphics.cpp, used by 0 programs)
-- MovieWidth (bbgraphics.cpp, used by 0 programs)
-- OpenMovie (bbgraphics.cpp, used by 0 programs)
 - RuntimeStats (basic.cpp, used by 0 programs)
 
 ## Every command
@@ -391,7 +390,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | VertexRed | bbblitz3d.cpp | yes | 1 |
 | VertexW | bbblitz3d.cpp | yes | 1 |
 | WriteInt | bbstream.cpp | yes | 1 |
-| AcceptTCPStream | bbsockets.cpp | no | 0 |
+| AcceptTCPStream | bbsockets.cpp | yes | 0 |
 | ACos | bbmath.cpp | yes | 0 |
 | ActiveTextures | bbblitz3d.cpp | yes | 0 |
 | AddMesh | bbblitz3d.cpp | yes | 0 |
@@ -401,18 +400,18 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | AvailVidMem | bbgraphics.cpp | yes | 0 |
 | BankSize | bbbank.cpp | yes | 0 |
 | Bin | bbstring.cpp | yes | 0 |
-| BSPAmbientLight | bbblitz3d.cpp | no | 0 |
-| BSPLighting | bbblitz3d.cpp | no | 0 |
+| BSPAmbientLight | bbblitz3d.cpp | yes | 0 |
+| BSPLighting | bbblitz3d.cpp | yes | 0 |
 | BufferDirty | bbgraphics.cpp | yes | 0 |
 | CallDLL | bbbank.cpp | no | 0 |
 | CameraProjMode | bbblitz3d.cpp | yes | 0 |
 | Ceil | bbmath.cpp | yes | 0 |
 | ChannelPan | bbaudio.cpp | yes | 0 |
 | ClearWorld | bbblitz3d.cpp | yes | 0 |
-| CloseMovie | bbgraphics.cpp | no | 0 |
-| CloseTCPServer | bbsockets.cpp | no | 0 |
-| CloseTCPStream | bbsockets.cpp | no | 0 |
-| CloseUDPStream | bbsockets.cpp | no | 0 |
+| CloseMovie | bbgraphics.cpp | yes | 0 |
+| CloseTCPServer | bbsockets.cpp | yes | 0 |
+| CloseTCPStream | bbsockets.cpp | yes | 0 |
+| CloseUDPStream | bbsockets.cpp | yes | 0 |
 | CollisionSurface | bbblitz3d.cpp | yes | 0 |
 | CollisionTime | bbblitz3d.cpp | yes | 0 |
 | CollisionTriangle | bbblitz3d.cpp | yes | 0 |
@@ -424,12 +423,12 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | CopyPixel | bbgraphics.cpp | yes | 0 |
 | CopyPixelFast | bbgraphics.cpp | yes | 0 |
 | CopyStream | bbstream.cpp | yes | 0 |
-| CountHostIPs | bbsockets.cpp | no | 0 |
+| CountHostIPs | bbsockets.cpp | yes | 0 |
 | CreateBank | bbbank.cpp | yes | 0 |
 | CreateDir | bbfilesystem.cpp | yes | 0 |
 | CreateNetPlayer | multiplay.cpp | no | 0 |
-| CreateTCPServer | bbsockets.cpp | no | 0 |
-| CreateUDPStream | bbsockets.cpp | no | 0 |
+| CreateTCPServer | bbsockets.cpp | yes | 0 |
+| CreateUDPStream | bbsockets.cpp | yes | 0 |
 | CurrentDate | bbstring.cpp | yes | 0 |
 | CurrentDir | bbfilesystem.cpp | yes | 0 |
 | CurrentTime | bbstring.cpp | yes | 0 |
@@ -439,9 +438,9 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | DeltaPitch | bbblitz3d.cpp | yes | 0 |
 | DeltaYaw | bbblitz3d.cpp | yes | 0 |
 | DirectInputEnabled | bbinput.cpp | no | 0 |
-| DottedIP | bbsockets.cpp | no | 0 |
+| DottedIP | bbsockets.cpp | yes | 0 |
 | DrawBlockRect | bbgraphics.cpp | yes | 0 |
-| DrawMovie | bbgraphics.cpp | no | 0 |
+| DrawMovie | bbgraphics.cpp | yes | 0 |
 | EnableDirectInput | bbinput.cpp | no | 0 |
 | EntityClass | bbblitz3d.cpp | yes | 0 |
 | EntityPick | bbblitz3d.cpp | yes | 0 |
@@ -470,7 +469,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | GraphicsLost | bbgraphics.cpp | yes | 0 |
 | HandleImage | bbgraphics.cpp | yes | 0 |
 | Hex | bbstring.cpp | yes | 0 |
-| HostIP | bbsockets.cpp | no | 0 |
+| HostIP | bbsockets.cpp | yes | 0 |
 | HostNetGame | multiplay.cpp | no | 0 |
 | HWTexUnits | bbblitz3d.cpp | yes | 0 |
 | ImageRectCollide | bbgraphics.cpp | yes | 0 |
@@ -490,7 +489,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | JoyWait | bbinput.cpp | yes | 0 |
 | JoyYaw | bbinput.cpp | yes | 0 |
 | JoyZDir | bbinput.cpp | yes | 0 |
-| LoadBSP | bbblitz3d.cpp | no | 0 |
+| LoadBSP | bbblitz3d.cpp | yes | 0 |
 | LoadBuffer | bbgraphics.cpp | yes | 0 |
 | LoaderMatrix | bbblitz3d.cpp | yes | 0 |
 | Log | bbmath.cpp | yes | 0 |
@@ -499,9 +498,9 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | MeshCullBox | bbblitz3d.cpp | yes | 0 |
 | MouseZ | bbinput.cpp | yes | 0 |
 | MouseZSpeed | bbinput.cpp | yes | 0 |
-| MovieHeight | bbgraphics.cpp | no | 0 |
-| MoviePlaying | bbgraphics.cpp | no | 0 |
-| MovieWidth | bbgraphics.cpp | no | 0 |
+| MovieHeight | bbgraphics.cpp | yes | 0 |
+| MoviePlaying | bbgraphics.cpp | yes | 0 |
+| MovieWidth | bbgraphics.cpp | yes | 0 |
 | NetMsgData | multiplay.cpp | no | 0 |
 | NetMsgFrom | multiplay.cpp | no | 0 |
 | NetMsgTo | multiplay.cpp | no | 0 |
@@ -509,8 +508,8 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | NetPlayerLocal | multiplay.cpp | no | 0 |
 | NetPlayerName | multiplay.cpp | no | 0 |
 | OpenFile | bbfilesystem.cpp | yes | 0 |
-| OpenMovie | bbgraphics.cpp | no | 0 |
-| OpenTCPStream | bbsockets.cpp | no | 0 |
+| OpenMovie | bbgraphics.cpp | yes | 0 |
+| OpenTCPStream | bbsockets.cpp | yes | 0 |
 | Origin | bbgraphics.cpp | yes | 0 |
 | PauseChannel | bbaudio.cpp | yes | 0 |
 | PeekByte | bbbank.cpp | yes | 0 |
@@ -530,7 +529,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | ReadShort | bbstream.cpp | yes | 0 |
 | ReadString | bbstream.cpp | yes | 0 |
 | RecvNetMsg | multiplay.cpp | no | 0 |
-| RecvUDPMsg | bbsockets.cpp | no | 0 |
+| RecvUDPMsg | bbsockets.cpp | yes | 0 |
 | ResizeBank | bbbank.cpp | yes | 0 |
 | ResumeChannel | bbaudio.cpp | yes | 0 |
 | RndSeed | bbmath.cpp | yes | 0 |
@@ -538,7 +537,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | ScanLine | bbgraphics.cpp | yes | 0 |
 | SeekFile | bbfilesystem.cpp | yes | 0 |
 | SendNetMsg | multiplay.cpp | no | 0 |
-| SendUDPMsg | bbsockets.cpp | no | 0 |
+| SendUDPMsg | bbsockets.cpp | yes | 0 |
 | SetAnimTime | bbblitz3d.cpp | yes | 0 |
 | SetCubeFace | bbblitz3d.cpp | yes | 0 |
 | SetCubeMode | bbblitz3d.cpp | yes | 0 |
@@ -552,19 +551,19 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | StopNetGame | multiplay.cpp | no | 0 |
 | SystemProperty | bbruntime.cpp | yes | 0 |
 | Tan | bbmath.cpp | yes | 0 |
-| TCPStreamIP | bbsockets.cpp | no | 0 |
-| TCPStreamPort | bbsockets.cpp | no | 0 |
-| TCPTimeouts | bbsockets.cpp | no | 0 |
+| TCPStreamIP | bbsockets.cpp | yes | 0 |
+| TCPStreamPort | bbsockets.cpp | yes | 0 |
+| TCPTimeouts | bbsockets.cpp | yes | 0 |
 | TextureName | bbblitz3d.cpp | yes | 0 |
 | TFormFilter | bbgraphics.cpp | yes | 0 |
 | TFormImage | bbgraphics.cpp | yes | 0 |
 | TotalVidMem | bbgraphics.cpp | yes | 0 |
 | TrisRendered | bbblitz3d.cpp | yes | 0 |
-| UDPMsgIP | bbsockets.cpp | no | 0 |
-| UDPMsgPort | bbsockets.cpp | no | 0 |
-| UDPStreamIP | bbsockets.cpp | no | 0 |
-| UDPStreamPort | bbsockets.cpp | no | 0 |
-| UDPTimeouts | bbsockets.cpp | no | 0 |
+| UDPMsgIP | bbsockets.cpp | yes | 0 |
+| UDPMsgPort | bbsockets.cpp | yes | 0 |
+| UDPStreamIP | bbsockets.cpp | yes | 0 |
+| UDPStreamPort | bbsockets.cpp | yes | 0 |
+| UDPTimeouts | bbsockets.cpp | yes | 0 |
 | UpdateGamma | bbgraphics.cpp | yes | 0 |
 | VectorPitch | bbblitz3d.cpp | yes | 0 |
 | VectorYaw | bbblitz3d.cpp | yes | 0 |

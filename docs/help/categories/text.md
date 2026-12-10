@@ -1,0 +1,1 @@
+Commands that write text on the graphics screen, with a font you choose. `Text` draws a string at a position, `LoadFont` and `SetFont` choose how it looks, and `StringWidth` and `StringHeight` tell you how much room it takes. For plain text without a window, see the Console group.

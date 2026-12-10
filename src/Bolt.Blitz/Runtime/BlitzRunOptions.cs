@@ -39,4 +39,8 @@ public sealed class BlitzRunOptions
 
     /// <summary>Ports, addresses and timeouts of the net-game commands (<c>bolt run --net-host</c> and friends set it).</summary>
     public NetGameOptions NetGame { get; } = new();
+
+    /// <summary>The address CreateTCPServer, CreateUDPStream and OpenTCPStream's local port bind to. Tests set
+    /// <see cref="System.Net.IPAddress.Loopback"/>; nothing in the CLI or IDE sets it.</summary>
+    public System.Net.IPAddress SocketBindAddress { get; set; } = System.Net.IPAddress.Any;
 }

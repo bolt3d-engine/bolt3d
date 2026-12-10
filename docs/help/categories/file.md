@@ -1,0 +1,1 @@
+Commands for files and folders on the disk. `ReadFile`, `WriteFile` and `OpenFile` open a file and give you a handle, which the commands of the Stream group read from and write to, and `CloseFile` finishes the job. The rest list, create, copy and delete files and folders.

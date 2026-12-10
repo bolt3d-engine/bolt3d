@@ -1,0 +1,1 @@
+Commands that load a 3D model from a file. `LoadMesh` loads a still model, and `LoadAnimMesh` loads one that also holds animations; `LoadAnimSeq` adds the animations of another file to a model you already have. These commands read `.x`, `.3ds` and `.b3d` files, and you free what they return like any other entity.

@@ -1,0 +1,1 @@
+The simplest way to talk to the person using your program, in text. `Print` and `Write` show text, `Input` asks a question and returns the answer, and `DebugLog` writes a line for you to read while testing. These are the first commands most people meet.

@@ -17,8 +17,8 @@ public static class Music
     private static volatile string? s_lastError;
 
     /// <summary>
-    /// Why the latest <see cref="Play"/> returned null, or a channel that has already finished: for example "tracker
-    /// music (.xm) is not supported", "MIDI is not supported", ".wma is not supported", "cannot open …", "not a sound
+    /// Why the latest <see cref="Play"/> (or <see cref="PlayMpegAudio"/>) returned null, or a channel that has already
+    /// finished: for example "tracker music (.xm) is not supported", "MIDI is not supported", ".wma is not supported", "cannot open …", "not a sound
     /// file Bolt can decode", "no free sound channel" (every voice is held by a looping channel) or "out of memory";
     /// null after a <see cref="Play"/> whose channel started. Written once, at the end of each call. One value for the
     /// whole process (it describes the latest call from any thread), not one per device: there is one device that music
@@ -42,6 +42,23 @@ public static class Music
         if (device.IsClosed) return (null, "the audio device is closed");
         var decoder = AudioFile.OpenFile(path, out var error);
         return decoder is null ? (null, error) : Start(device, decoder, loop);
+    });
+
+    /// <summary>
+    /// Starts streaming MPEG audio (layer I, II or III) read from the stream on <see cref="AudioDevice.Default"/>, not
+    /// looping: a movie's sound. The stream is owned from the call on; it is read forward only (it need not seek). Null
+    /// (the stream disposed), with <see cref="LastError"/> saying why, when it holds no audio Bolt plays or the device is
+    /// closed. A channel that has already finished is returned when no voice is free. Never throws for bad data.
+    /// </summary>
+    public static Channel? PlayMpegAudio(Stream stream) => Run(() =>
+    {
+        var device = AudioDevice.Default;
+        if (device.IsClosed)
+        {
+            stream.Dispose();
+            return (null, "the audio device is closed");
+        }
+        return Mp3Decoder.Open(stream) is { } decoder ? Start(device, decoder, loop: false) : (null, NotDecodable);
     });
 
     /// <summary>Starts streaming what <paramref name="open"/> gives on <paramref name="device"/>, as

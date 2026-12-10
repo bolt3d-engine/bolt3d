@@ -12,7 +12,7 @@ Makes a model sway in the wind, for plants, with no animation data.
 - Neighbouring parts sway out of step.
 - The swaying is only drawn. Collisions, picks, `VertexX` and the rest see the unmoved mesh, and culling uses the unmoved bounds, so a strongly swaying plant at the very edge of the view can vanish a moment early.
 - A swaying surface is lit per pixel (see `LightingMode`).
-- On a sprite, plane or terrain it has no effect. In debug mode a warning says so: `EntitySway has no effect on a sprite, plane or terrain`.
+- On a sprite, plane, terrain or BSP level it has no effect. In debug mode a warning says so: `EntitySway has no effect on a sprite, plane, terrain or BSP level`.
 - A bad handle stops the program with `Entity does not exist`. An entity that is not a model stops it with `Entity is not a model`. Values that are not numbers stop it with `EntitySway: amount and speed must be numbers`. Values outside -1000000 to 1000000 stop it with `EntitySway: amount and speed must be between -1000000 and 1000000`.
 - To keep a picture still, for a screenshot, set the speed to 0.
 
@@ -23,8 +23,28 @@ Makes a model sway in the wind, for plants, with no animation data.
 
 ## Example
 
-```bb
-EntitySway palm, 0.05, 1.5
+```bb run
+Graphics3D 640,480,0,2
+SetBuffer BackBuffer()
+cam = CreateCamera()
+PositionEntity cam, 0, 2, -8
+CameraClsColor cam, 150, 190, 230
+light = CreateLight()
+RotateEntity light, 40, 20, 0
+ground = CreatePlane()
+EntityColor ground, 90, 150, 70
+For i = -2 To 2
+	stalk = CreateCylinder(8)
+	ScaleEntity stalk, 0.15, 1.5, 0.15
+	PositionMesh stalk, 0, 1, 0   ; the origin is at the foot, so nothing below it moves
+	PositionEntity stalk, i * 1.5, 0, 2
+	EntityColor stalk, 40, 140, 40
+	EntitySway stalk, 0.15, 2 + i * 0.3   ; sways more the higher the vertex
+Next
+While Not KeyHit(1)
+	RenderWorld
+	Text 10, 10, "Plants swaying in the wind.  Esc: quit"
+	Flip
+Wend
+End
 ```
-
-The island ([world.bb](example:island/world.bb)) sways its palms, shrubs and seaweed.

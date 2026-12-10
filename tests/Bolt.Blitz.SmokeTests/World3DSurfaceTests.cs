@@ -371,7 +371,7 @@ public sealed class World3DSurfaceTests
             Print "done"
             """, debug);
         var lines = log.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(debug ? 1 : 0, lines.Count(l => l.Contains("EntitySway has no effect on a sprite, plane or terrain", StringComparison.Ordinal)));
+        Assert.Equal(debug ? 1 : 0, lines.Count(l => l.Contains("EntitySway has no effect on a sprite, plane, terrain or BSP level", StringComparison.Ordinal)));
         Assert.Equal(debug ? 1 : 0, lines.Count(l => l.Contains("TextureRole has no effect on a cube map", StringComparison.Ordinal)));
         Assert.Equal(debug ? 2 : 0, lines.Length);
     }

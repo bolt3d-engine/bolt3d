@@ -8,6 +8,8 @@ public sealed class HelpLibrary
 {
     const string CommandPrefix = "command:";
     const string CommandsFolder = "commands/";
+    const string CategoryPrefix = "category:";
+    const string CategoriesFolder = "categories/";
     const int MaxHits = 50;
 
     static readonly Dictionary<string, string> keywordPages = BuildKeywordPages();
@@ -16,6 +18,8 @@ public sealed class HelpLibrary
     readonly string? examplesFolder;
     readonly CommandCatalog catalog;
     readonly Dictionary<string, string> files = new(StringComparer.OrdinalIgnoreCase);     // page id → file
+    readonly Dictionary<string, string> introductions = new(StringComparer.OrdinalIgnoreCase);   // category slug → file
+    readonly Dictionary<string, string> categoryBySlug = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, HelpPage> written = new(StringComparer.OrdinalIgnoreCase);
 
     public HelpLibrary(string? helpFolder, string? examplesFolder, CommandCatalog catalog)
@@ -23,12 +27,38 @@ public sealed class HelpLibrary
         this.helpFolder = helpFolder;
         this.examplesFolder = examplesFolder;
         this.catalog = catalog;
+        foreach (var title in catalog.Categories)
+            categoryBySlug[CategorySlug(title)] = title;
         ScanHelpFolder();
         AllPageIds = files.Keys.Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>Written pages only.</summary>
     public IReadOnlyList<string> AllPageIds { get; }
+
+    /// <summary>Lower case; each run of characters other than letters and digits becomes one "-"; trimmed.</summary>
+    public static string CategorySlug(string title)
+    {
+        var slug = new StringBuilder();
+        var gap = false;
+        foreach (var ch in title ?? "")
+        {
+            if (char.IsLetterOrDigit(ch))
+            {
+                if (gap && slug.Length > 0)
+                    slug.Append('-');
+                gap = false;
+                slug.Append(char.ToLowerInvariant(ch));
+            }
+            else
+            {
+                gap = true;
+            }
+        }
+        return slug.ToString();
+    }
+
+    public string PageIdForCategory(string title) => CategoryPrefix + CategorySlug(title);
 
     public string PageIdForCommand(string name) =>
         CommandPrefix + (catalog.TryGet(name, out var command) ? command.Name : name);
@@ -50,6 +80,8 @@ public sealed class HelpLibrary
         pageId ??= "";
         if (pageId.StartsWith(CommandPrefix, StringComparison.OrdinalIgnoreCase))
             return GetCommandPage(pageId[CommandPrefix.Length..].Trim()) ?? NotFound(pageId);
+        if (pageId.StartsWith(CategoryPrefix, StringComparison.OrdinalIgnoreCase))
+            return GetCategoryPage(pageId[CategoryPrefix.Length..].Trim()) ?? NotFound(pageId);
         return GetWritten(pageId, null) ?? NotFound(pageId);
     }
 
@@ -72,6 +104,13 @@ public sealed class HelpLibrary
             var name = target[CommandPrefix.Length..].Trim();
             return catalog.TryGet(name, out var command)
                 ? new HelpTarget(HelpTargetKind.Page, CommandPrefix + command.Name)
+                : Missing(target);
+        }
+        if (target.StartsWith(CategoryPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var slug = target[CategoryPrefix.Length..].Trim();
+            return categoryBySlug.TryGetValue(slug, out var title)
+                ? new HelpTarget(HelpTargetKind.Page, PageIdForCategory(title))
                 : Missing(target);
         }
         if (target.StartsWith("example:", StringComparison.OrdinalIgnoreCase))
@@ -99,6 +138,8 @@ public sealed class HelpLibrary
         foreach (var keyword in catalog.Keywords)
             if (keywordPages.TryGetValue(keyword, out var page) && !catalog.TryGet(keyword, out _))
                 candidates.Add(new HelpSearchHit(keyword, page));
+        foreach (var title in catalog.Categories)
+            candidates.Add(new HelpSearchHit(title + " (category)", PageIdForCategory(title)));
         foreach (var id in AllPageIds)
             if (!IsCommandPageId(id))
                 candidates.Add(new HelpSearchHit(Get(id).Title, id));
@@ -142,7 +183,34 @@ public sealed class HelpLibrary
         return known ? Generate(command!) : null;
     }
 
-    static HelpOrigin OriginOf(CommandInfo command) => command.Origin == CommandOrigin.Bolt ? HelpOrigin.Bolt : HelpOrigin.Blitz3D;
+    HelpPage? GetCategoryPage(string slug)
+    {
+        if (!categoryBySlug.TryGetValue(slug, out var title))
+            return null;
+        var blocks = new List<Block>();
+        if (introductions.TryGetValue(slug, out var file))
+        {
+            try
+            {
+                blocks.AddRange(Markdown.Parse(File.ReadAllText(file, Encoding.UTF8)));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+        var items = new List<IReadOnlyList<Block>>();
+        foreach (var command in catalog.All.Where(c => c.Category == title))
+        {
+            var inlines = new List<Inline> { new LinkRun(command.Name, CommandPrefix + command.Name) };
+            if (FirstSentence(command.Name) is { } sentence)
+                inlines.Add(new TextRun(": " + sentence, false, false));
+            items.Add([new Paragraph(inlines)]);
+        }
+        blocks.Add(new ListBlock(false, items));
+        return new HelpPage(PageIdForCategory(title), title, null, blocks);
+    }
+
+    static HelpOrigin OriginOf(CommandInfo command) => !command.Implemented ? HelpOrigin.None : command.Origin == CommandOrigin.Bolt ? HelpOrigin.Bolt : HelpOrigin.Blitz3D;
 
     /// <summary>The page of a command without a written one. Its category and origin are the page's data, drawn by the
     /// view above and beside the title.</summary>
@@ -151,13 +219,11 @@ public sealed class HelpLibrary
         var blocks = new List<Block>();
         if (!command.Implemented)
             blocks.Add(Text("Not implemented yet."));
-        var others = catalog.All.Where(c => c.Category == command.Category && c != command).ToList();
-        if (others.Count > 0)
-        {
-            blocks.Add(Text("Other commands of the category:"));
-            blocks.Add(new ListBlock(false, others
-                .Select(c => (IReadOnlyList<Block>)[new Paragraph([new LinkRun(c.Name, CommandPrefix + c.Name)])]).ToList()));
-        }
+        blocks.Add(new Paragraph([
+            new TextRun("See all the commands of the category ", false, false),
+            new LinkRun(command.Category, PageIdForCategory(command.Category)),
+            new TextRun(".", false, false),
+        ]));
         return new HelpPage(CommandPrefix + command.Name, command.Name, SignatureText.Of(command), blocks, command.Category, OriginOf(command));
     }
 
@@ -255,7 +321,12 @@ public sealed class HelpLibrary
             foreach (var file in Directory.EnumerateFiles(root, "*.md", SearchOption.AllDirectories))
             {
                 var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
-                files[relative[..^".md".Length]] = file;
+                var id = relative[..^".md".Length];
+                // The introductions of the category pages are parts of those pages, not pages of their own.
+                if (id.StartsWith(CategoriesFolder, StringComparison.OrdinalIgnoreCase))
+                    introductions[id[CategoriesFolder.Length..]] = file;
+                else
+                    files[id] = file;
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

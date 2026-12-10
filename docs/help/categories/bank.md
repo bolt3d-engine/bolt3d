@@ -1,0 +1,1 @@
+A bank is a block of memory that you create and fill yourself. `CreateBank` makes one, the `Poke` commands write numbers into it, the `Peek` commands read them back, and `CopyBank` and `ResizeBank` move and change it. Beginners rarely need banks, but they are useful for data that has no command of its own.

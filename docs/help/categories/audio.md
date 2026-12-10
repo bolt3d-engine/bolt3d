@@ -1,0 +1,1 @@
+Commands for sound and music. You load a sound with `LoadSound`, play it with `PlaySound` and get back a channel, which you can then pause, stop, or change the volume, pitch and pan of. Sounds placed in the 3D world use a listener and `EmitSound`, and `PlayMusic` plays a longer piece from a file.

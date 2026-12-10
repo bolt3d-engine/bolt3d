@@ -281,7 +281,7 @@ public sealed class FileCommandsTests : IDisposable
     sealed class EndlessStream(byte[] head, byte repeat) : BlitzStream
     {
         int at;
-        public override bool Eof => false;
+        public override int Eof => 0;
         public override long Remaining => long.MaxValue;
         public override int Read(Span<byte> buffer)
         {

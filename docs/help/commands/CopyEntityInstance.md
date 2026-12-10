@@ -29,13 +29,29 @@ The handle of the new entity, as `CopyEntity` returns one.
 
 ## Example
 
-```bb
+```bb run
+Graphics3D 640,480,0,2
+SetBuffer BackBuffer()
+cam = CreateCamera()
+PositionEntity cam, 0, 3, -6
+RotateEntity cam, 18, 0, 0
+CameraClsColor cam, 110, 150, 200
+light = CreateLight()
+RotateEntity light, 45, 30, 0
+ground = CreatePlane()
+EntityColor ground, 90, 130, 80
 post = CreateCube()
 ScaleEntity post, 0.1, 0.6, 0.1
+PositionEntity post, -4, 0.6, 3.5
+EntityColor post, 150, 100, 60
 For i = 1 To 16
-	p = CopyEntityInstance(post)
+	p = CopyEntityInstance(post)   ; shares the mesh and the colour of post
 	PositionEntity p, -4 + i * 0.5, 0.6, 3.5
 Next
+While Not KeyHit(1)
+	RenderWorld
+	Text 10, 10, "A fence of 17 posts drawn together.  Esc: quit"
+	Flip
+Wend
+End
 ```
-
-The sample [shadows.bb](example:shadows.bb) builds a fence this way, and the island ([world.bb](example:island/world.bb)) plants hundreds of trees and stones with it.

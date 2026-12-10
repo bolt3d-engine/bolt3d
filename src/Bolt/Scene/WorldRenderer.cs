@@ -14,9 +14,11 @@ namespace Bolt.Scene;
 /// </summary>
 internal sealed partial class WorldRenderer
 {
-    /// <summary>The effects the mesh layer knows (Blitz3D's <c>EntityFX</c> 1..32); other bits are dropped.</summary>
+    /// <summary>The effects the mesh layer knows (Blitz3D's <c>EntityFX</c> 1..32, and the two a level's draw source
+    /// adds, <see cref="Brush.PrivateEffects"/>, which the brushes keep from programs); other bits are dropped.</summary>
     const MaterialEffects KnownEffects = MaterialEffects.FullBright | MaterialEffects.VertexColor |
-        MaterialEffects.FlatShaded | MaterialEffects.NoFog | MaterialEffects.TwoSided | MaterialEffects.VertexAlpha;
+        MaterialEffects.FlatShaded | MaterialEffects.NoFog | MaterialEffects.TwoSided | MaterialEffects.VertexAlpha |
+        Brush.PrivateEffects;
 
     /// <summary>Samples of the antialiasing target (clamped by the engine to what the GPU has).</summary>
     const int AntialiasSamples = 4;
@@ -424,6 +426,7 @@ internal sealed partial class WorldRenderer
         m.Blend = c.Blend;   // drawn with c.Blend itself (see DrawItems)
         m.Effects = c.Effects & KnownEffects;
         m.Sway = c.Sway;   // checked by the brushes; zero for the kinds that do not sway
+        m.Ambient = c.Ambient;   // null, the scene's, unless the draw source set its own after combining
         for (var k = 0; k < Material.MaxLayers; k++)
         {
             var t = k < c.LayerCount && Brush.HasPicture(c, k) ? c.Textures[k]! : null;

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using Bolt.Scene;
 using Bolt.Scene.Loading;
 
 namespace Bolt.Tests.Scene.Loading;
@@ -104,5 +105,43 @@ internal static class BlitzText
             }
         }
         return (new string(kept), point);
+    }
+}
+
+/// <summary>Checks the model loaders' tests share.</summary>
+internal static class LoaderChecks
+{
+    /// <summary>For a convex solid around <paramref name="centre"/>, the smallest dot products seen of: each
+    /// triangle's facing (v1-v0) x (v2-v0) with the way out (centre to the triangle's middle), each corner's normal
+    /// with the way out, and each corner's normal with its triangle's facing. All positive: it faces outward; the
+    /// last near 1: flat faces whose normals agree with the winding.</summary>
+    public static (float Winding, float Normals, float Agreement) Outwardness(Model m, Vector3 centre)
+    {
+        float winding = float.MaxValue, normals = float.MaxValue, agreement = float.MaxValue;
+        foreach (var s in m.Surfaces)
+            for (var t = 0; t < s.TriangleCount; t++)
+            {
+                var a = s.GetCoords(s.TriangleVertex(t, 0));
+                var b = s.GetCoords(s.TriangleVertex(t, 1));
+                var c = s.GetCoords(s.TriangleVertex(t, 2));
+                var facing = Vector3.Normalize(Vector3.Cross(b - a, c - a));
+                var outward = Vector3.Normalize((a + b + c) / 3 - centre);
+                winding = Math.Min(winding, Vector3.Dot(facing, outward));
+                for (var k = 0; k < 3; k++)
+                {
+                    var n = s.GetNormal(s.TriangleVertex(t, k));
+                    normals = Math.Min(normals, Vector3.Dot(n, outward));
+                    agreement = Math.Min(agreement, Vector3.Dot(n, facing));
+                }
+            }
+        return (winding, normals, agreement);
+    }
+
+    public static void FacesOutward(Model m, Vector3 centre)
+    {
+        var (winding, normals, agreement) = Outwardness(m, centre);
+        Assert.True(winding > 0, $"a triangle faces inward ({winding}): the mesh would be drawn inside out");
+        Assert.True(normals > 0, $"a normal points inward ({normals})");
+        Assert.True(agreement > 0.999f, $"a normal disagrees with its triangle's facing ({agreement})");
     }
 }

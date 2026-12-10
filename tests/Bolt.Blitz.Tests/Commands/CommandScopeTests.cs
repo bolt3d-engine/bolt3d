@@ -63,17 +63,14 @@ public partial class CommandScopeTests
         Assert.Equal(declared.Order(StringComparer.Ordinal), all.Order(StringComparer.Ordinal));
     }
 
-    /// <summary>Milestone 3 implements Milestone 2's out-of-scope list except the BSP commands, which keep the "not
-    /// implemented" stop (Milestone 3 plan, Global Constraints).</summary>
-    static readonly string[] StillOutOfScope = ["LoadBSP", "BSPAmbientLight", "BSPLighting"];
-
+    /// <summary>Milestone 3 implemented Milestone 2's out-of-scope list except the BSP commands, which the BSP levels
+    /// plan (2026-12-06) added: every command of bbblitz3d.cpp is now implemented.</summary>
     [Fact]
-    public void No_command_out_of_scope_is_implemented()
+    public void Every_command_out_of_scope_is_implemented_now()
     {
         var implemented = new CommandRegistry(CommandRegistry.BuiltInClasses).All
             .Select(c => c.Signature.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        Assert.Subset(ReadScope().Out.ToHashSet(StringComparer.Ordinal), StillOutOfScope.ToHashSet(StringComparer.Ordinal));
-        var wrongly = StillOutOfScope.Where(implemented.Contains).ToList();
-        Assert.True(wrongly.Count == 0, "implemented although out of scope: " + string.Join(", ", wrongly));
+        var missing = ReadScope().Out.Where(n => !implemented.Contains(n)).ToList();
+        Assert.True(missing.Count == 0, "out of scope in Milestone 2 and still not implemented: " + string.Join(", ", missing));
     }
 }

@@ -176,19 +176,19 @@ public sealed class BoltCliTests : IDisposable
     [Fact]
     public void Check_lists_missing_commands_sorted_and_is_still_ok()
     {
-        var file = Write("m.bb", "Print 1\nLoadBSP(\"a.bsp\")\nBSPLighting 1,0\nPrint 2");   // out of scope in milestone 3
+        var file = Write("m.bb", "Print 1\nm=OpenMovie(\"a.avi\")\nDrawMovie 1,0,0\nPrint 2");   // movies are not implemented
         var r = Run("", "check", file);
         Assert.Equal(0, r.Exit);
-        Assert.Equal("ok\nmissing: BSPLighting\nmissing: LoadBSP\n", r.Out);
+        Assert.Equal("ok\nmissing: DrawMovie\nmissing: OpenMovie\n", r.Out);
     }
 
     [Fact]
     public void Check_names_missing_commands_as_the_command_table_writes_them_sorted_ignoring_case()
     {
-        var file = Write("m.bb", "x=loadBsp(\"a.bsp\")\nBSPLIGHTING 1,0\nbspambientlight 1,2,3,4\nb=createbank(1)");
+        var file = Write("m.bb", "x=openMOVIE(\"a.avi\")\nDRAWMOVIE 1,0,0\nmoviewidth 1\nb=createbank(1)");
         var r = Run("", "check", file);
         Assert.Equal(0, r.Exit);
-        Assert.Equal("ok\nmissing: BSPAmbientLight\nmissing: BSPLighting\nmissing: LoadBSP\n", r.Out);
+        Assert.Equal("ok\nmissing: DrawMovie\nmissing: MovieWidth\nmissing: OpenMovie\n", r.Out);
     }
 
     [Fact]
