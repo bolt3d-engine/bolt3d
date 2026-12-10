@@ -937,12 +937,15 @@ games are not offered.
 - **`JoinNetGame`** with an empty address searches as `StartNetGame` does, but returns 0 when nothing is found. The
   address may be an IP or a host name, with or without `:port`. Without a port it asks that address which port its
   game is on, and when nothing answers in one second it tries the eight ports in turn. It can wait long: a host name
-  is resolved by the system with no time limit of Bolt's, and an IP without a port whose host does not answer costs up
-  to about 43 seconds (one second of asking, then eight ports of five seconds each).
+  is resolved by the system with no time limit of Bolt's. An IP without a port whose host does not answer costs one
+  second of asking, then up to 5.25 seconds for each of the eight ports to refuse the connection: about 43 seconds.
+  If something there accepts the connection but never answers, each port can cost up to another 5 seconds: about 83
+  seconds. IPv6 addresses do not work with the default settings, since the game binds IPv4 only.
 - **Ports and the firewall.** A host listens on TCP port 47700, or the next free one up to 47707, and answers searches
   on the UDP port of the same number. Every joiner listens too (on a port the system chooses), so that it can become
   host. Both bind every network interface, so Windows may show its firewall prompt on the host and on joiners. A
-  joiner whose prompt was refused still plays but cannot become host.
+  joiner whose prompt was refused still plays but cannot become host: when it is the one that should take over, the
+  others receive 200.
 - **TCP underneath.** The host relays every message. `reliable=0` is accepted: such a message still arrives, in order,
   and is dropped only when a queue is full. When a reliable message or a system message no longer fits in a machine's
   inbox (its program has not called `RecvNetMsg` for a long time), that machine leaves the game and gets 200; the
@@ -960,19 +963,22 @@ games are not offered.
   and then 100 for the same player (when the old host died while passing that player on); the player tables agree in
   the end.
 - **No authentication.** Anyone on the network who knows the game name can join and take the free places. Such a
-  player cannot crash the others, stop them or use up their memory: every message is checked and every queue is
-  bounded.
-- **Limits.** Beyond a limit the command returns 0 or the join is refused.
+  player cannot crash the others, stop them or use up their memory: every message is checked, every queue is
+  bounded, and every connection has time limits that hold even when the other side stops reading. Two things such a
+  player can do: machine numbers are never reused and end at 32767, so about 32,000 joins and leaves make a game
+  refuse further joins until it is hosted again; and the cap of 16 unanswered connections also applies to a joiner's
+  migration listener, so an outsider can make a migration fail for the honest machines, which then receive 200.
+- **Limits.** What happens beyond each limit:
 
-  | Limit | Value |
-  |---|---|
-  | Machines in a game | 32 |
-  | Live players per machine | 64 (65535 ever, in one game) |
-  | Player name, game name | 255 bytes |
-  | Message data | 1 MiB |
-  | Inbox of a machine | 4096 messages and 16 MiB |
-  | Waiting to send, per connection | 4 MiB plus one message |
-  | Connect | 5 seconds per address |
+  | Limit | Value | Beyond it |
+  |---|---|---|
+  | Machines in a game | 32 | the join is refused |
+  | Live players per machine | 64 (65535 ever, in one game) | `CreateNetPlayer` returns 0 |
+  | Player name, game name | 255 bytes | the command returns 0 |
+  | Message data | 1 MiB | `SendNetMsg` returns 0 |
+  | Inbox of a machine | 4096 messages and 16 MiB | an unreliable message is dropped; otherwise this machine leaves with 200 |
+  | Waiting to send, per connection | 4 MiB plus one message | an unreliable message is dropped; otherwise the host removes that machine (a joiner treats its link to the host as lost) |
+  | Connect | 5 seconds per address | the join returns 0 |
 
 ## Errors
 

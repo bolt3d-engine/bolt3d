@@ -1,6 +1,6 @@
 # Multiplayer (net game) commands: design
 
-Date: 2026-12-06. Status: **awaiting the owner's approval**. Builds on `main` at `8f5debc`. Things marked
+Date: 2026-12-06. Status: **approved by the owner 2026-12-06; built on branch `claude/multiplayer-233dc3`**. Builds on `main` at `8f5debc`. Things marked
 **(decided)** are the owner's; **(my call)** are mine and open to correction. Reference for behaviour:
 `bbruntime/multiplay.cpp` and `multiplay_setup.cpp` of the Blitz3D source in the corpus, and the Blitz3D help pages.
 No oracle runs: DirectPlay sessions are not suitable for it.
@@ -316,3 +316,21 @@ prompt, several players in one test process.
 
 Thread model inside the session (dedicated threads or async), the exact byte layout of each frame, class names,
 how the tests cut a connection, and the wording of the `DebugLog` reasons.
+
+## Changes while building
+
+- **A later player's 100 comes in arrival order.** A player created after a message arrived is announced after that
+  message, as multiplay.cpp's loop does. Only the players already in the game when this machine joined come first.
+- **The double-fault split is accepted.** A joiner loses its link, the host tells the others, and the host then dies
+  before that joiner's probe: the game splits into two, each with a host. Nobody crashes or hangs. The owner's review
+  accepted this as a known limit.
+- **A watchdog bounds every connection.** Silence, the deadline for a first frame, a write that makes no progress, and
+  the close after a last frame are kept by a timer per connection, not by its writer thread, which may be stuck in a
+  write the other side never reads. A joiner whose queue to the host overflows treats the link as lost (probe, then
+  migrate or 200).
+- **Names are compared as Latin-1 bytes.** Game and player names travel and are compared as the Latin-1 bytes the
+  stream commands use, so a character beyond Latin-1 counts as `?`.
+- **Rejoins are checked before they are held.** A machine that may still become host checks a rejoin's machine number,
+  secret and players before holding it, so only members of the game can hold a place.
+- **A new host rewrites the addresses.** At take-over it replaces loopback and empty entries of its list with the
+  address it reached the old host at, and it records the address each machine rejoins from.

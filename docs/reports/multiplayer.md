@@ -17,6 +17,8 @@ of 34, 532 Blitz3D commands implemented in all). The differences a program can s
   `System.Net.Sockets` and one in memory for the tests.
 - **The session** (`NetSession*.cs`): host and joiners, the host relaying, players and their ids, the inbox and the
   order `RecvNetMsg` hands messages out in, bounded queues, pings, leaving, and host migration with rejoin secrets.
+  Every connection has a watchdog timer for its time limits (silence, the first frame, a write that makes no
+  progress, the close after a last frame), so none of them waits for a writer stuck on a peer that stopped reading.
 - **Finding games** (`GameSearch.cs`): a UDP query to the eight ports by broadcast and loopback, answers by game
   name, a rate limit on answers.
 - **The 14 commands** (`src/Bolt.Blitz/Runtime/Commands/NetGameCommands.cs`), thin over the session.
@@ -52,7 +54,7 @@ A program that uses none of the commands creates no socket, no thread and no net
 | Player name, game name | 255 bytes | 0 from the command |
 | Message data | 1 MiB | `SendNetMsg` returns 0 |
 | Inbox of a machine | 4096 messages and 16 MiB | unreliable dropped; a reliable or system message that does not fit: 200 |
-| Waiting to send, per connection | 4 MiB plus one message | unreliable dropped; reliable: the host removes that machine |
+| Waiting to send, per connection | 4 MiB plus one message | unreliable dropped; reliable: the host removes that machine, a joiner treats its link to the host as lost |
 | Connections not past the hello | 16, each for 5 seconds | closed at once |
 | Connect | 5 seconds per address | the join returns 0 |
 | Keeping alive | a ping after 2 seconds of quiet; 10 seconds of silence is a lost link | |
@@ -68,24 +70,41 @@ A program that uses none of the commands creates no socket, no thread and no net
 - **No authentication.** Anyone on the network who knows the game name can take the join places (31 joiners, and the
   16 connections not yet past the hello), so honest joins then fail. Such a peer cannot crash anyone or use up their
   memory.
+- **Machine numbers run out.** They are never reused and end at 32767, so about 32,000 joins and leaves make a game
+  refuse further joins until it is hosted again.
+- **Migration can be blocked.** The cap of 16 unanswered connections also applies to a joiner's migration listener, so
+  an outsider can make a migration fail for the honest machines, which then receive 200.
 - **Same second, two hosts.** `StartNetGame` started twice on one machine within the same second gives two hosts,
   as neither search finds the other.
 - **Firewall.** Host and joiners listen on every interface, so Windows may ask about its firewall on each.
-- **`JoinNetGame` can wait long**: a host name is resolved by the system with no limit of Bolt's; an IP without a port
-  whose host is silent takes up to about 43 seconds.
+- **`JoinNetGame` can wait long**: a host name is resolved by the system with no limit of Bolt's. An IP without a port
+  whose host does not answer costs one second of asking, then up to 5.25 seconds for each of the eight ports to refuse
+  the connection: about 43 seconds. If something there accepts the connection but never answers, each port can cost
+  up to another 5 seconds: about 83 seconds.
 - **Migration loses** the messages that were on their way through the old host, reliable ones too.
 
 ## Tests
 
-`tests/Bolt.Blitz.Tests/NetGame/`, 276 tests, all on loopback with system-chosen ports and short timeouts:
-frames and their checks (93), transport (17), session (33), hostile peers written as raw sockets (46), migration (30),
-search (37), the commands (14), and compiled Blitz programs against a runtime driven by the test (6, among them the
+`tests/Bolt.Blitz.Tests/NetGame/`, 291 tests, all on loopback with system-chosen ports and short timeouts:
+frames and their checks (93), transport (17), session (33), hostile peers written as raw sockets (48, among them a
+peer that never reads and then says goodbye, five times over, and one that never reads while messages flow to it),
+migration (32, among them a joiner whose host hangs while it sends), search (48), the commands (14), and compiled Blitz programs against a runtime driven by the test (6, among them the
 sample compiling with no missing command and `SendNetMsg` with three arguments going to everyone).
 `DemoTests.Netgame_hosts_draws_a_visitor_and_Esc_ends_it` runs the sample in a window as host on loopback, with a
 second machine driven by the test: the sample sends its player and its moving square, and draws the visitor's
 square and name. Only one compiled program can run per process, so no test runs two copies of the sample.
 
-Full run on Windows: FULL-RUN SUMMARY PLACEHOLDER (to be filled in by the controller).
+Full run at fc12f36 on Windows (2026-12-10): 8,298 passed, 13 failed, 46 skipped. Of the failures, 1 was this
+branch's (the public-types structure test, fixed after it), 4 IDE tests used an implemented command as their example
+of a missing one (fixed after it), 7 IDE help-content tests (the 14 net-command pages, written after it; the BSP,
+socket and movie pages and the bsp category come from main and still fail), and 1 shadow allocation test unrelated
+to this branch.
+
+After the final review fixes (2026-12-10, Windows): `dotnet build` 0 warnings, 0 errors; `tests/Bolt.Blitz.Tests`
+2,935 passed, 30 skipped, none failed; `tests/Bolt.Ide.Tests` 518 passed, 7 failed (the help-content tests, which
+now name only the BSP, socket and movie pages and the missing bsp category, all from main); in
+`tests/Bolt.Blitz.SmokeTests` the Demo, Cli and BundledExamples tests 54 passed. The NetGame tests ran three times in a
+row: 291 passed each time, in 53, 52 and 53 seconds.
 
 ## Not verified
 
@@ -99,7 +118,10 @@ Full run on Windows: FULL-RUN SUMMARY PLACEHOLDER (to be filled in by the contro
 ## Follow-ups
 
 - Join with the sockets layer (`src/Bolt.Blitz/Runtime/Net/`) at the seam `Transport.cs`.
-- A connect that can be cancelled, so a migration thread does not outlive `StopNetGame` by up to the connect timeout.
+- A connect that can be cancelled, so that `StopNetGame` during a migration returns within its second (a migration
+  thread can outlive it by up to the connect timeout).
 - A second migration candidate, or a quorum, so that losing host and successor together, or a double fault, does not
   end or split the game.
-- List the sample in the IDE's examples (`docs/help/examples.md`; its tests count the entries).
+- The sample is not yet in the IDE's examples list (`docs/help/examples.md`; `ExamplesListTests` pins the count).
+- The transport binds without address reuse: on Linux and macOS a host that closed a connection itself may not rebind
+  the same port for about a minute, and then moves to the next port.
