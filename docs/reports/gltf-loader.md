@@ -126,6 +126,7 @@ The full description for a Blitz programmer is in
 | frames of one animation | 216,000 (one hour) |
 | keys over all sequences | 16,777,216 |
 | debug sentences for one file | 16, and one more with the count of the rest |
+| files beside the model not served (missing or not opened) before no further one is looked for | 1,024 |
 
 Duplicate JSON keys refuse the file. A number that is not finite in a transform, a vertex or a key refuses the file.
 
@@ -140,8 +141,14 @@ Duplicate JSON keys refuse the file. A number that is not finite in a transform,
 - **Pictures.** Blender's renders of the same files (`docs/reports/pictures/gltf/`) beside Bolt's baselines
   (`tests/Bolt.SmokeTests/Scene/Baselines/gltf-*.png`), compared by eye by the controller before the baselines were
   recorded. Each picture is 320 x 240.
-- **Hostile sweep.** 5 fixtures x 264 damaged copies x 2 commands (`LoadMesh` and `LoadAnimMesh`): no exception,
-  no leak and no slow load.
+- **Hostile sweep.** 5 fixtures x 264 damaged copies x 2 engine calls (`ModelLoader.Load` and
+  `ModelLoader.LoadAnimated`, the calls behind `LoadMesh` and `LoadAnimMesh`): no exception, no leak and no slow load.
+- **Missing files beside the model.** The final review found that a missing file was looked for again for every
+  image or buffer that named it, with no cap: a 3.2 MB `.gltf` whose 200,000 images all name one missing file took
+  7 s to load, and 200,000 distinct missing names as long. Fixed: a name not served is remembered, and after 1,024
+  names not served no further file is looked for (a file already read is still given). Each read of either file
+  now takes 0.2 to 0.9 s on the development machine (`GltfHostileTests.ManyImagesOfMissingFiles_LoadQuickly`); a
+  model of 300 textures with a third missing loads its present ones as before.
 
 ### The pictures
 
@@ -187,3 +194,5 @@ Full run: <to be filled in by the controller after the final review>
 8. Deferred small points (not fixed): GltfLoader.cs is one large file; the strip fixture is left/right symmetric; a
    few Blender export options rely on Blender 5.0 defaults; refusals for a scene naming a missing node and a buffer
    view out of range quote the library's message.
+9. glTF reports through `ModelLoader.Problem`; the OBJ loader on `main` reports through `World.Warn`; one of the two
+   should stay (decided at merge).

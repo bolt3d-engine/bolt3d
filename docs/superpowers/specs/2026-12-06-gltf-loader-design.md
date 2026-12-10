@@ -363,3 +363,12 @@ say what it does. The differences:
 - **Refused data URIs.** An undecodable or mislabelled image embedded as a data URI makes the library refuse the
   whole file when it is opened; a bad image in a file beside the model or in a `.glb` chunk only leaves that texture
   out.
+- **More files changed.** Besides those named in "Where it lives", the branch changed `Animator.cs` (the further
+  sequences of a `LoadedAnimation`), `EntityAnimation.cs` (a remark on when a copy's animator is made) and
+  `TextureLoader.cs` (a texture from decoded pixels, counted with the others), and added `GltfNames.cs` (the glTF
+  names the loader uses, as named constants).
+- **Decoding per texture.** An image is decoded once per texture key (the image, its alpha treatment and its clamp
+  flags), not once per image and alpha treatment; decoded pixels are not kept between textures.
+- **Missing files beside the model.** A name not served is remembered, so naming it again does not touch the disk,
+  and after 1,024 names not served no further file is looked for (a file already read is still given), so a file
+  naming hundreds of thousands of missing images loads quickly.

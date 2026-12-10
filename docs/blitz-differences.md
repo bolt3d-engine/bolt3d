@@ -194,6 +194,7 @@ Blitz3D's, while every number a program reads back is Blitz3D's, within the last
 Blitz3D's, so a loaded model has the same entities, names, surfaces, vertex and triangle counts, texture names and
 sizes as in Blitz3D. `LoadMD2` reads `.md2` files the same way. A missing, unreadable, broken or hostile file returns 0
 quickly, without reading more than the file holds.
+
 The same commands also read glTF 2.0 files (`.gltf` and `.glb`), which Blitz3D cannot read; see
 [glTF models](#gltf-models-gltf-and-glb) below.
 
@@ -267,8 +268,9 @@ report [`reports/gltf-loader.md`](reports/gltf-loader.md).
 - **Animation.** Animation *i* of the file is sequence *i*. One second is 60 frames: frame *f* is the time *f*/60 s.
   Each animated property is sampled at every frame as the file says (step, linear or cubic spline), and the engine
   plays the frames as for any model. A sequence is as long as its last key time times 60, rounded up; a key written
-  as a float a little off n/60 s counts as frame n. A file without animations has one sequence of length 0. A node
-  that some animation of the file moves is put back at its rest pose by every sequence that does not move it.
+  as a float a little off n/60 s counts as frame n. A file without animations has one sequence of length 0. A node's
+  translation, rotation or scale that some animation of the file moves is put back at its rest value by every
+  sequence that does not move that property.
 - **Animate, copy and query the entity `LoadAnimMesh` returned.** The animation is on that entity, and
   `CopyEntity` of it gives a copy that bends by its own bones. A skinned mesh found with `FindChild` has only a
   sequence of length 0, so `Animate` on it does nothing. A copy of that mesh alone, without its joints, takes the
@@ -280,11 +282,12 @@ report [`reports/gltf-loader.md`](reports/gltf-loader.md).
   influences per vertex (`JOINTS_0` and `WEIGHTS_0`; further sets are not read). A skin of up to 127 joints is drawn
   skinned (fewer on a graphics card with few vertex uniforms, as for `.b3d`). A skin of 128 to 254 joints loads, and
   its surfaces that use a later joint are drawn unbent. A skin of more than 254 joints loads without bones, its
-  vertices where the file has them. Both cases write one debug line.
+  vertices where the file has them. With `LoadAnimMesh`, both cases are noted in the debug log (see "The debug
+  line" below).
 - **The mesh that is read back.** `VertexX`, `MeshWidth`, culling, collisions and picks use the stored mesh, which is
   the file's rest shape. When a file's rest pose is not its bind pose, `LoadAnimMesh` stores the file's vertices as
-  they are: the mesh is drawn as the file says, but its box is only near what is drawn (one debug line). `LoadMesh`
-  is exact either way.
+  they are: the mesh is drawn as the file says, but its box is only near what is drawn (noted in the debug log).
+  `LoadMesh` is exact either way.
 - **Materials.** Each material becomes a brush:
 
   | glTF | Bolt |
@@ -305,8 +308,8 @@ report [`reports/gltf-loader.md`](reports/gltf-loader.md).
 - **Textures.** An image comes from a file beside the model, the `.glb` file's binary chunk, or a data URI. The
   material says how it is drawn, so neither the Blitz file rules (alpha from brightness, black as the mask) nor the
   program's `TextureFilter` filters apply. In compatibility mode textures are stretched to powers of two, as the other
-  loaders' are. A texture whose image is missing or cannot be decoded is left out, with a debug line, and the model
-  loads. An image inside a data URI that cannot be decoded, or is not the type it says, makes the whole file return 0.
+  loaders' are. A texture whose image is missing or cannot be decoded is left out and noted in the debug log, and
+  the model loads. An image inside a data URI that cannot be decoded, or is not the type it says, makes the whole file return 0.
 - **Files beside the model** (buffers and images) are found relative to the model's folder, and may lead out of it
   with `..`, as a texture name in the other formats may. Absolute paths, network names and names with a scheme
   (`http:`, `file:`) are not opened: a model file cannot make Bolt read from anywhere else or contact another machine.
@@ -315,14 +318,14 @@ report [`reports/gltf-loader.md`](reports/gltf-loader.md).
   repeat; texture coordinate sets after `TEXCOORD_1` (a texture that uses one is left out); `TANGENT` (the engine works
   out the tangents itself); extensions the file only lists as used.
 - **Not loaded.** Morph targets; cameras and lights (their nodes stay, as pivots); points, lines, line loops and line
-  strips (skipped with a debug line; the rest of the file loads); images the engine cannot decode (KTX2 and Basis,
+  strips (skipped and noted in the debug log; the rest of the file loads); images the engine cannot decode (KTX2 and Basis,
   WebP). A file that lists as required any extension other than `KHR_materials_unlit` (Draco, meshopt, Basis, WebP
   or anything else) returns 0, and the debug line names the extension. Writing glTF files is not possible.
 - **Mirrored nodes.** A mesh under a node with a negative scale has its triangles stored the other way round, so its
   faces show on the side the file means: the engine does not turn culling round for a mirrored entity. Calling
   `UpdateNormals` on such a mesh later lights its back.
 - **Node matrices.** A node given as a matrix that is not exactly a translation, a rotation and a scale (a shear, or
-  a scale of 0) loads with the nearest translation, rotation and scale, and one debug line.
+  a scale of 0) loads with the nearest translation, rotation and scale, noted in the debug log.
 - **Broken and hostile files** return 0, quickly, and leave nothing in the world. Refused, besides the limits below:
   a cycle in the nodes, a node with two parents, a number in a transform, vertex or key that is not finite, a JSON
   object that repeats a key, an index that names nothing, and data that lies outside its buffer. The limits:
@@ -338,11 +341,13 @@ report [`reports/gltf-loader.md`](reports/gltf-loader.md).
   | frames of one animation | 216,000 (one hour) |
   | keys over all sequences | 16,777,216 |
   | debug sentences kept for one file | 16, and one more giving the count of the rest |
+  | files beside the model that are missing or not opened, before no further one is looked for | 1,024 |
 
-- **The debug line.** In debug mode a glTF load writes at most one line per command and file per run, for example
+- **The debug line.** In debug mode a glTF load writes at most one line to the debug log for each command and file
+  in a run, for example
   `LoadAnimMesh: "robot.glb": the file requires the glTF extension KHR_draco_mesh_compression, which is not supported`.
-  When the load returns 0, the line gives the reason; when it loads, the line gives the first thing that was left
-  out. Release mode writes nothing.
+  When the load returns 0, the line gives the reason; when it loads, the line gives the first thing noted as left
+  out, and the rest are not written. Release mode writes nothing.
 
 ### Animation
 
@@ -365,6 +370,9 @@ with elapsed 0 and negative, copies made in the middle of a transition, loaded `
   and `Entity has not animation`, which real Blitz3D gives in release builds too.
 - **Freed parts of an animated model.** Blitz3D's animator keeps pointers to children freed with `FreeEntity`; Bolt
   skips them.
+- **`CopyEntity` of an animated model** makes the copy's animations after the whole tree is copied. The result is the
+  same as Blitz3D's, except when a program moved a bone with `EntityParent` to sit after its animated mesh and then
+  copied a common ancestor: Blitz3D leaves that bone's slot in the copy stale or empty; Bolt gives the copied bone.
 - **Bones:** one draw takes at most 128 bone matrices, fewer on a graphics card with little room for shader constants
   (OpenGL ES 3.0's minimum allows 32). A surface whose vertices use a bone beyond that is drawn unbent: its vertices as
   loaded, placed by the model like a model without bones. It is not an error, and the model's other surfaces still
