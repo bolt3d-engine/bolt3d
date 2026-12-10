@@ -2,7 +2,7 @@
 
 Nothing has been sent. Sending is the owner's decision. The notes below are drafts the owner may use, change or leave.
 
-All works are CC0 and come from OpenGameArt.org, so no credit is required. Bolt credits each author anyway in
+All works are CC0 and come from OpenGameArt.org, so no credit is required. Bolt credits each author anyway in `samples/blitz/CREDITS.md`.
 
 ## Kenney
 
