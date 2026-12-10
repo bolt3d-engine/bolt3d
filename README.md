@@ -113,6 +113,11 @@ go down and up, Shift is faster) and back to the tour; Esc ends. Add `--mute` fo
 and CC-BY, credited in
 [`samples/blitz/island/CREDITS.md`](samples/blitz/island/CREDITS.md).
 
+**The dancing shark** (`samples/blitz/shark`) is a short demo: a hammerhead shark, loaded from an `.obj` file, dances
+to music on a floor of coloured tiles, its tail bent with `VertexCoords`, everything on the music's beat. Esc ends;
+add `--mute` for silence. The model (CC0) and the music (CC-BY) come from OpenGameArt.org, credited in
+[`samples/blitz/shark/CREDITS.md`](samples/blitz/shark/CREDITS.md).
+
 ### The IDE: Bolt3D
 
 Bolt3D and Bolt are the same project: Bolt3D is the name of the application, Bolt the short name the command and the

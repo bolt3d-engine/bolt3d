@@ -27,3 +27,4 @@ Six small programs for beginners. Each has a help page that builds it step by st
 ## Demos
 
 - [The island](island/island.bb): A 90-second tour of a tropical island in seven stops, then free flight with Space.
+- [The dancing shark](shark/shark.bb): A hammerhead shark dances to music on a disco floor: an .obj model, VertexCoords bending its tail, and lights and tiles on the beat.
