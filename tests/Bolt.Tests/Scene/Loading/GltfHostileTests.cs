@@ -225,11 +225,11 @@ public sealed class GltfHostileTests(ITestOutputHelper output) : IDisposable
         var w = Triangle();
         Item(w, "buffers", 0)["byteLength"] = 1L << 40;
         var path = w.WriteGltf(_temp, "tera");
-        var before = GC.GetTotalAllocatedBytes(precise: true);
+        var before = GC.GetAllocatedBytesForCurrentThread();
         var clock = Stopwatch.StartNew();
         var sentence = Refused(path);
         var took = clock.Elapsed;
-        var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         output.WriteLine($"{allocated} bytes allocated, {took.TotalSeconds:0.00} s");
         Assert.Contains("out of bounds for an Int32", sentence);
         Assert.True(allocated < 64L << 20, $"{allocated} bytes allocated");

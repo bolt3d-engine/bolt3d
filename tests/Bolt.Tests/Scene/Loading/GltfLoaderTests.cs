@@ -945,9 +945,9 @@ public sealed class GltfLoaderTests(ITestOutputHelper output) : IDisposable
         var path = w.WriteGltf(_temp, "many");
 
         using var failures = new LoaderFailures();
-        var before = GC.GetTotalAllocatedBytes(precise: true);
+        var before = GC.GetAllocatedBytesForCurrentThread();
         var sentence = Refused(path);
-        var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         failures.AssertNone();
 
         output.WriteLine($"{allocated} bytes allocated");
@@ -967,10 +967,11 @@ public sealed class GltfLoaderTests(ITestOutputHelper output) : IDisposable
         for (var i = 0; i <= GltfLimits.MaxTriangles / (indices / 3); i++) w.SetMesh(w.AddNode("copy " + i), 0);
 
         using var failures = new LoaderFailures();
-        var before = GC.GetTotalAllocatedBytes(precise: true);
+        var before = GC.GetAllocatedBytesForCurrentThread();
         var sentence = Refused(w.WriteGltf(_temp, "many"));
-        var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         failures.AssertNone();
+        output.WriteLine($"{allocated} bytes allocated");
         Assert.True(allocated < 64L << 20, $"{allocated} bytes allocated");
         Assert.Contains("triangles", sentence);
     }

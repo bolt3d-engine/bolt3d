@@ -977,9 +977,9 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
         });
         ((System.Text.Json.Nodes.JsonObject)s.W.Json["skins"]![0]!)["inverseBindMatrices"] = accessors.Count - 1;
 
-        var before = GC.GetTotalAllocatedBytes(precise: true);
+        var before = GC.GetAllocatedBytesForCurrentThread();
         var sentence = Refused(s, "unbacked");
-        var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         output.WriteLine($"{allocated} bytes allocated");
         Assert.True(allocated < 64L << 20, $"{allocated} bytes allocated");
         Assert.Contains("inverse bind", sentence);
