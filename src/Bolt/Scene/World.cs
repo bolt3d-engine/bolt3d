@@ -149,15 +149,16 @@ public sealed partial class World : IDisposable
     /// <c>TextureFilter</c>; a new world starts with the default filter, as <c>Graphics3D</c> does).</summary>
     public TextureLoader Textures { get; } = new();
 
-    // bbblitz3d.cpp loader_mat_map, as blitz3d_open sets it up: "x" none, "3ds" swaps Y and Z.
+    // bbblitz3d.cpp loader_mat_map, as blitz3d_open sets it up: "x" none, "3ds" swaps Y and Z; Bolt adds "obj" (Z mirrored).
     readonly Dictionary<string, BTransform> _loaderMatrices = new(StringComparer.Ordinal)
     {
         ["x"] = new BTransform(),
         ["3ds"] = new BTransform(new BMatrix(new BVector(1, 0, 0), new BVector(0, 0, 1), new BVector(0, 1, 0))),
+        ["obj"] = new BTransform(new BMatrix(new BVector(1, 0, 0), new BVector(0, 1, 0), new BVector(0, 0, -1))),
     };
 
     /// <summary>The matrix models loaded from files with this extension (lower case, without the dot) are converted
-    /// by (Blitz3D's <c>LoaderMatrix</c>): identity for "x" and for extensions never set, Y and Z swapped for "3ds".
+    /// by (Blitz3D's <c>LoaderMatrix</c>): identity for "x" and for extensions never set, Y and Z swapped for "3ds", Z mirrored for "obj".
     /// Rows 1 to 3 are the images of the X, Y and Z axes; there is no translation.</summary>
     public Matrix4x4 GetLoaderMatrix(string extension)
     {

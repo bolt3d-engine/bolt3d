@@ -68,14 +68,13 @@ $ bolt check samples/blitz/bounce.bb
 ok
 ```
 
-A program that loads a Quake 3 level (the BSP commands are the 3D commands Bolt does not have) compiles, and lists
-them:
+A program that plays a movie (the movie commands are among those Bolt does not have) compiles, and lists them:
 
 ```
-$ bolt check level.bb
+$ bolt check movie.bb
 ok
-missing: BSPLighting
-missing: LoadBSP
+missing: DrawMovie
+missing: OpenMovie
 ```
 
 `--release` on `check` compiles the program the way `run --release` would. The result (`ok`, compile errors, missing
@@ -97,6 +96,13 @@ bolt run samples/blitz/lake.bb        # SceneTexture, fresnel, normal map and di
 bolt run samples/blitz/bumps.bb       # LightingMode, TextureRole 1: a normal map
 bolt run samples/blitz/shadows.bb     # LightShadows, EntityCastShadows, EntityReceiveShadows, CopyEntityInstance
 bolt run samples/blitz/effects.bb     # the seven built-in camera effects, keys 1 to 7 (0 none)
+```
+
+One more sample uses only Blitz3D's own commands: a glide through a real Quake 3 level, OpenArena's `oa_dm1` (GPL-2+,
+credited in `samples/blitz/level/CREDITS.md`). Space switches the lightmaps, Esc quits:
+
+```
+bolt run samples/blitz/level.bb       # LoadBSP, BSPLighting, BSPAmbientLight: a Quake 3 level
 ```
 
 The island, `samples/blitz/island/island.bb`, puts them together: a 90-second tour through seven stops, with free

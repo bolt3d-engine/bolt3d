@@ -72,7 +72,7 @@ public class ExamplesListTests : IDisposable
         var repo = ScannerTests.RepoRoot();
         var folder = Path.Combine(repo, "samples", "blitz");
         var list = ExamplesList.Load(Path.Combine(repo, "docs", "help", "examples.md"), folder);
-        Assert.Equal(15, list.Count);
+        Assert.Equal(17, list.Count);
         foreach (var entry in list)
         {
             Assert.True(File.Exists(entry.Path), entry.Path);

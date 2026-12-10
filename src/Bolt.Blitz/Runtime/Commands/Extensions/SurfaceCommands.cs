@@ -92,9 +92,9 @@ public static class SurfaceCommands
     /// units, after any animation; nothing below the origin moves): <c>amount</c> is how far a vertex one unit above
     /// the origin moves at most, <c>speed</c> how fast it sways, in radians per second of the program's time
     /// (MilliSecs at RenderWorld). Neighbours sway out of step, by their position. 0 for amount (the default) stops
-    /// it; a negative amount sways the other way. Meshes, skinned meshes and MD2 models sway; sprites, planes and
-    /// terrains keep the setting but do not sway (debug mode warns once: "EntitySway has no effect on a sprite, plane
-    /// or terrain"). The setting is in the entity's brush, so CopyEntity's copy has its own (changing one leaves
+    /// it; a negative amount sways the other way. Meshes, skinned meshes and MD2 models sway; sprites, planes,
+    /// terrains and BSP levels keep the setting but do not sway (debug mode warns once: "EntitySway has no effect on a
+    /// sprite, plane, terrain or BSP level"). The setting is in the entity's brush, so CopyEntity's copy has its own (changing one leaves
     /// the other), the members of a CopyEntityInstance group share one (setting it on any member sways all of them,
     /// each by its own position), and GetEntityBrush and PaintEntity carry it. The move is drawn only:
     /// collisions, picks and the mesh's vertices are the unmoved mesh, and culling uses the unmoved bounds, so a
@@ -113,8 +113,8 @@ public static class SurfaceCommands
             throw new BlitzRuntimeException("EntitySway: amount and speed must be numbers");
         if (MathF.Abs(amount) > Material.MaxSway || MathF.Abs(speed) > Material.MaxSway)
             throw new BlitzRuntimeException(SwayLimitText);
-        if (!model.IsMesh && model is not Md2Model)   // sprites, planes, terrains (and a terrain's copy)
-            state.WarnOnce(nameof(EntitySway), "EntitySway has no effect on a sprite, plane or terrain");
+        if (!model.IsMesh && model is not Md2Model)   // sprites, planes, terrains (and a terrain's copy), BSP levels
+            state.WarnOnce(nameof(EntitySway), "EntitySway has no effect on a sprite, plane, terrain or BSP level");
         model.Sway = (amount, speed);
     }
 }

@@ -424,4 +424,106 @@ public sealed class World3DLoadingTests : IDisposable
         Assert.Equal("-7 -7 1\n", output);
         Assert.Equal("LoadMesh could not load \"big.x\": out of memory\n", log.ToString());
     }
+
+    // ---------------------------------------------------------------- .obj
+
+    /// <summary>A unit cube (x, y 0..1, z 0..2; one quad a side) as the object "cube" with its material "wall" (a
+    /// bitmap texture and a red colour) from its library next to it; <paramref name="damagedLine"/> is added as the last line.</summary>
+    void WriteCubeObj(string name = "cube.obj", string? damagedLine = null)
+    {
+        File.WriteAllBytes(_temp["tex.bmp"], Bmp(4, 4));
+        File.WriteAllText(_temp["cube.mtl"], "newmtl wall\nKd 1 0 0\nmap_Kd tex.bmp\nd 0.5\n");
+        File.WriteAllText(_temp[name], "mtllib cube.mtl\no cube\nusemtl wall\n" + """
+            v 0 0 0
+            v 1 0 0
+            v 1 1 0
+            v 0 1 0
+            v 0 0 2
+            v 1 0 2
+            v 1 1 2
+            v 0 1 2
+            f 1 4 3 2
+            f 5 6 7 8
+            f 1 2 6 5
+            f 3 4 8 7
+            f 1 5 8 4
+            f 2 3 7 6
+            """ + (damagedLine is null ? "" : "\n" + damagedLine));
+    }
+
+    [Fact]
+    public void LoadMesh_and_LoadAnimMesh_read_an_obj()
+    {
+        WriteCubeObj();
+        var output = GraphicsRun.RunWith("""
+            Graphics3D 320,240,0,2
+            m=LoadMesh("cube.obj")
+            Print CountSurfaces(m)+" "+CountChildren(m)+" "+CountVertices(GetSurface(m,1))+" "+CountTriangles(GetSurface(m,1))
+            b=GetSurfaceBrush(GetSurface(m,1))
+            Print Right(TextureName(GetBrushTexture(b)),7)
+            FreeBrush b
+            a=LoadAnimMesh("cube.obj")
+            Print CountChildren(a)+" ["+EntityName(GetChild(a,1))+"] "+CountSurfaces(GetChild(a,1))
+            """, o => o.WorkingDirectory = _temp.Path, null).Output;
+        Assert.Equal("1 0 8 12\ntex.bmp\n1 [cube] 1\n", output);
+    }
+
+    [Fact]
+    public void LoaderMatrix_obj_changes_the_obj_loader()
+    {
+        WriteCubeObj();
+        var output = GraphicsRun.RunWith("""
+            Graphics3D 320,240,0,2
+            m=LoadMesh("cube.obj")
+            s=GetSurface(m,1)
+            Print VertexZ(s,4)
+            LoaderMatrix "obj",1,0,0,0,1,0,0,0,1
+            m=LoadMesh("cube.obj")
+            s=GetSurface(m,1)
+            Print VertexZ(s,4)
+            """, o => o.WorkingDirectory = _temp.Path, null).Output;
+        Assert.Equal("-2.0\n2.0\n", output);
+    }
+
+    /// <summary>One damaged line gives exactly one line on the debug log in a debug run, and nothing in a release run.</summary>
+    [Fact]
+    public void A_damaged_obj_writes_one_debug_warning()
+    {
+        WriteCubeObj("bad.obj", damagedLine: "v 1 x 0");
+        const string program = """
+            Graphics3D 320,240,0,2
+            m=LoadMesh("bad.obj")
+            m2=LoadMesh("bad.obj")
+            Print CountTriangles(GetSurface(m,1))
+            """;
+        string Log(bool debug)
+        {
+            var log = new StringWriter { NewLine = "\n" };
+            var previous = Console.Error;
+            GraphicsRun.OnGpu(() => Console.SetError(log));
+            try
+            {
+                Assert.Equal("12\n", GraphicsRun.RunWith(program, o => { o.Debug = debug; o.WorkingDirectory = _temp.Path; }, null).Output);
+            }
+            finally
+            {
+                GraphicsRun.OnGpu(() => Console.SetError(previous));
+            }
+            return log.ToString();
+        }
+        // the damaged line follows mtllib, o, usemtl, 8 vertices and 6 faces
+        Assert.Equal("LoadMesh \"bad.obj\": 1 line skipped; line 18: the number \"x\" cannot be read\n", Log(debug: true));
+        Assert.Equal("", Log(debug: false));
+    }
+
+    [Fact]
+    public void An_obj_without_faces_gives_0()
+    {
+        File.WriteAllText(_temp["points.obj"], "v 0 0 0\nv 1 0 0\nv 0 1 0\n");
+        var output = GraphicsRun.RunWith("""
+            Graphics3D 320,240,0,2
+            Print LoadMesh("points.obj")+" "+LoadAnimMesh("points.obj")
+            """, o => o.WorkingDirectory = _temp.Path, null).Output;
+        Assert.Equal("0 0\n", output);
+    }
 }

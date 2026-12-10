@@ -1,0 +1,1 @@
+Commands that find out what is under a point or along a line. `CameraPick` tells you which entity is under a spot on the screen, which is how you click on things in 3D, and `LinePick` and `EntityPick` test along a line or from an entity. Afterwards the `Picked` commands tell you the entity, the point and the angle of the surface that was hit.

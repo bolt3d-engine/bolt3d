@@ -57,7 +57,7 @@ maths), the whole 2D command set (display and buffers, pixel-exact shapes, text 
 error lines, array bounds checks, a console debugger), and 3D scenes built in the program: `Graphics3D`, entities and
 their hierarchy, cameras, lights, the primitives, meshes made and edited vertex by vertex, textures (including drawing
 into them), brushes, fog, several viewports and wireframe; and, since Milestone 3, models loaded from `.x`, `.3ds`, `.b3d` and
-`.md2` files (and glTF 2.0 `.gltf` and `.glb` files, which real Blitz3D cannot read), animation (keyframes, bones, MD2 frames), Blitz3D's collisions and picking, terrain, sprites, planes,
+`.md2` files (and `.obj` files and glTF 2.0 `.gltf` and `.glb` files, which real Blitz3D cannot read), animation (keyframes, bones, MD2 frames), Blitz3D's collisions and picking, terrain, sprites, planes,
 mirrors, cube maps, and sound (WAV, MP3 and OGG, streamed music, 3D sound). Every number a program reads back is
 Blitz3D's, within the last-digit variance described in the differences page.
 **Since Milestone 5, Bolt also has commands of its own** that Blitz3D does not have, as building blocks a program
@@ -71,8 +71,10 @@ filter, wobble, god rays, edge smoothing, and your own from a GLSL file), many c
 [Commands Blitz3D does not have](docs/blitz-differences.md#commands-blitz3d-does-not-have).
 All 25 basic tutorials bundled with Blitz3D run unchanged, and so do all 21 3D samples in `samples/mak` (the first
 finish line of the project): from `primitives` and `flag` to `castle`, `xfighter`, `insectoids` and `dragon`.
-**What does not:** Quake 3 BSP levels, networking, movies, `CallDLL`, tracker music, MIDI and CD audio. Programs that
-use the missing commands still compile, and stop with a clear message (`Command 'LoadBSP' is not implemented yet`) at
+Quake 3 BSP levels (`LoadBSP`, `BSPLighting`, `BSPAmbientLight`) load and draw with their lightmaps and collide as in
+Blitz3D, checked on a real OpenArena level (`samples/blitz/level.bb`).
+**What does not:** networking, `CallDLL`, tracker music, MIDI and CD audio. Programs that
+use the missing commands still compile, and stop with a clear message (`Command 'CallDLL' is not implemented yet`) at
 the first such call; the music that is not played is silent, with a warning in debug mode. The commands still missing
 are listed in [`docs/reports/command-coverage.md`](docs/reports/command-coverage.md). What still behaves differently
 from Blitz3D (always a window, fonts, error messages, invalid code Blitz3D tolerates, 3D pictures drawn by a modern
@@ -113,6 +115,17 @@ go down and up, Shift is faster) and back to the tour; Esc ends. Add `--mute` fo
 and CC-BY, credited in
 [`samples/blitz/island/CREDITS.md`](samples/blitz/island/CREDITS.md).
 
+**A Quake 3 level** (`samples/blitz/level.bb`) glides through OpenArena's `oa_dm1` with Blitz3D's own
+`LoadBSP`, `BSPLighting` and `BSPAmbientLight` (Space switches the lightmaps; Esc quits). The level and its textures in
+`samples/blitz/level/` are not MIT: they are the OpenArena Team's, under the GPL (version 2 or later), credited in
+[`samples/blitz/level/CREDITS.md`](samples/blitz/level/CREDITS.md) with the GPL's text beside them; whoever passes that
+folder on keeps the licence and the notice with it.
+
+**The dancing shark** (`samples/blitz/shark`) is a short demo: a hammerhead shark, loaded from an `.obj` file, dances
+to music on a floor of coloured tiles, its tail bent with `VertexCoords`, everything on the music's beat. Esc ends;
+add `--mute` for silence. The model (CC0) and the music (CC-BY) come from OpenGameArt.org, credited in
+[`samples/blitz/shark/CREDITS.md`](samples/blitz/shark/CREDITS.md).
+
 ### The IDE: Bolt3D
 
 Bolt3D and Bolt are the same project: Bolt3D is the name of the application, Bolt the short name the command and the
@@ -122,6 +135,8 @@ Bolt3D (`tools/Bolt.Ide`) is a window for writing and running Blitz programs: an
 hints, errors underlined as you type, help for the word at the caret (F1) in a pane of the same window, built-in
 tutorials, examples and demos that open with a click, and Run (F5) with the program's output beside the code. It never
 opens a web browser.
+
+The command reference in the help has a page for every command except the 19 of Audio, which wait for sound files. Every command Bolt has comes with an example, most with a Run button, and the index lists the commands by category. See the [report](docs/reports/command-reference.md).
 
 ```
 dotnet run --project tools/Bolt.Ide
@@ -532,7 +547,9 @@ number for number (the details are in [`docs/blitz-differences.md`](docs/blitz-d
 drawing works without a window.
 
 **Loading models.** `ModelLoader` (namespace `Bolt.Scene.Loading`) reads `.x` (text and binary), `.3ds` and `.b3d`
-files with Bolt's own loaders, so a model has the same entities, names, surfaces and counts as in Blitz3D. `Load`
+files with Bolt's own loaders, so a model has the same entities, names, surfaces and counts as in Blitz3D. It also reads
+Wavefront `.obj` files with their `.mtl` materials, a Bolt addition (Blitz3D returns 0 for them): the model comes out
+unmirrored and with its texture the right way up, through a default loader matrix for `"obj"` that mirrors Z. `Load`
 merges the whole file into one model, as `LoadMesh`; `LoadAnimated` keeps the file's tree of entities, with its
 animation on the root, as `LoadAnimMesh`. Both return null for a file that is missing or cannot be read. Textures are
 looked for next to the model. `world.SetLoaderMatrix("x", matrix)` turns or mirrors every model loaded afterwards

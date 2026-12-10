@@ -323,7 +323,6 @@ internal sealed class GltfLoader : IModelFormat
 
         readonly bool _animationOnly = (context.Hints & LoadHints.AnimationOnly) != 0;
         readonly bool _collapse = (context.Hints & LoadHints.Collapse) != 0;
-        readonly string _folder = Path.GetDirectoryName(Path.GetFullPath(context.Path)) ?? "";
         readonly Dictionary<string, byte[]> _served = new(StringComparer.Ordinal);
         long _servedBytes;
         // the empty array the library was given for each name not served, to its reason: a buffer keeps that very array
@@ -566,7 +565,7 @@ internal sealed class GltfLoader : IModelFormat
                     reason = $"the file names \"{Short(name)}\", which is not a file beside the model: such names are not opened";
                     return null;
                 }
-                var full = Path.GetFullPath(Path.Combine(_folder, decoded));
+                var full = Path.GetFullPath(Path.Combine(Context.ModelFolder, decoded));
                 if (_served.TryGetValue(full, out var bytes))
                     return bytes;
                 if (NotServed.Count >= GltfLimits.MaxFilesNotServed)

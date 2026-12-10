@@ -35,4 +35,9 @@
     <None Include="..\Bolt.Tests\Scene\Loading\Exported\strip.glb" Link="Scene\Models\strip.glb" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The Quake 3 level writer of the reader's tests: BspSmokeTests draws its room. -->
+    <Compile Include="..\Bolt.Tests\Scene\Loading\BspWriter.cs" Link="Scene\BspWriter.cs" />
+  </ItemGroup>
+
 </Project>

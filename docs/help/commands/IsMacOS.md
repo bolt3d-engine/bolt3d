@@ -16,6 +16,10 @@ Tells you whether the program is running on macOS.
 
 ## Example
 
-```bb
-If IsMacOS() Then Print "Running on macOS"
+```bb run
+If IsMacOS() Then
+	Print "Running on macOS"
+Else
+	Print "Not running on macOS"
+EndIf
 ```

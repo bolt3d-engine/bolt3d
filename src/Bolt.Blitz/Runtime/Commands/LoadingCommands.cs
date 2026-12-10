@@ -5,7 +5,7 @@ using Bolt.Scene.Loading;
 namespace Bolt.Blitz;
 
 /// <summary>The model loading commands of bbblitz3d.cpp: LoadMesh, LoadAnimMesh, LoadAnimSeq and LoaderMatrix. Thin: the
-/// scene layer's <see cref="ModelLoader"/> reads <c>.x</c>, <c>.3ds</c>, <c>.b3d</c>, <c>.gltf</c> and <c>.glb</c> files and
+/// scene layer's <see cref="ModelLoader"/> reads <c>.x</c>, <c>.3ds</c>, <c>.b3d</c> and (Bolt additions) <c>.obj</c> (with its <c>.mtl</c> materials), <c>.gltf</c> and <c>.glb</c> files and
 /// <see cref="Entity.LoadAnimSeq"/> adds sequences. File names follow <see cref="BlitzPath"/> (relative to the run's current
 /// directory, which ChangeDir moves); a texture a model names is looked for next to the model, then as written from the
 /// run's current directory, as Blitz3D does, and in compatibility mode (the default) stretched to power-of-two sides as
@@ -55,7 +55,7 @@ public static class LoadingCommands
     /// <summary>LoaderMatrix: the 3x3 matrix (rows: the images of the X, Y and Z axes) files of the extension are converted
     /// by. The extension is matched as bbLoaderMatrix keeps it: exactly, against the file's lower-case extension without
     /// the dot, so "X" or ".x" never applies. The matrices belong to the world: Graphics3D starts again from the defaults
-    /// ("x" none, "3ds" Y and Z swapped), so a call without Graphics3D has no lasting effect (Blitz3D has no check).</summary>
+    /// ("x" none, "3ds" Y and Z swapped, "obj" Z mirrored), so a call without Graphics3D has no lasting effect (Blitz3D has no check).</summary>
     [BlitzCommand] public static void LoaderMatrix(BlitzRuntime runtime, string file_ext, float xx, float xy, float xz,
         float yx, float yy, float yz, float zx, float zy, float zz)
     {

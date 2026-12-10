@@ -22,8 +22,25 @@ Makes a texture's strength depend on the viewing angle, as a reflection on water
 
 ## Example
 
-```bb
-TextureFresnel sky, 0.15, 3   ; faint when seen face-on, strong at a low angle
+```bb run
+Graphics3D 640,480,0,2
+SetBuffer BackBuffer()
+cam = CreateCamera()
+PositionEntity cam, 0, 0, -3
+CameraClsColor cam, 110, 150, 200
+light = CreateLight()
+ball = CreateSphere(32)
+stones = LoadTexture("../media/stones.png")
+checker = LoadTexture("../media/checker.png")
+TextureBlend checker, 1
+TextureFresnel checker, 0, 2   ; none face-on, full at the rim
+EntityTexture ball, stones, 0, 0
+EntityTexture ball, checker, 0, 1
+While Not KeyHit(1)
+	TurnEntity ball, 0, 0.5, 0
+	RenderWorld
+	Text 10, 10, "The checker layer shows only towards the rim.  Esc: quit"
+	Flip
+Wend
+End
 ```
-
-The sample [lake.bb](example:lake.bb) uses it.

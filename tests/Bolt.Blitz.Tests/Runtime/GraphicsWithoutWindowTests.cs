@@ -17,6 +17,10 @@ public class GraphicsWithoutWindowTests
     public void Display_commands_need_a_window(string source) =>
         Assert.Equal("This command needs a window", BlitzRun.Fails(source).BlitzMessage);
 
+    [Fact]
+    public void OpenMovie_needs_a_window() =>
+        Assert.Equal("This command needs a window", BlitzRun.Fails("m=OpenMovie(\"x.mpg\")").BlitzMessage);
+
     /// <summary>Bolt's fixed mode list, not the oracle's (which lists the machine's real modes).</summary>
     [Fact]
     public void Mode_and_driver_queries_need_no_window()

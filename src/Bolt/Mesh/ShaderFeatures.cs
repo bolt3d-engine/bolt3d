@@ -5,9 +5,9 @@ namespace Bolt;
 
 /// <summary>
 /// What a program of the mesh layer's shader (<see cref="ClassicShader"/>) is built with: the set is the key the
-/// programs are kept under, each compiled the first time a draw needs it. The first four are the engine's own
-/// combinations (<see cref="Skinned"/> and <see cref="Morphed"/> never together); each of the others belongs to one
-/// <see cref="ShaderPiece"/>. <see cref="Surfaces"/> and <see cref="Shadows"/> on a draw bring <see cref="PerPixel"/>
+/// programs are kept under, each compiled the first time a draw needs it. The first four and <see cref="VertexGlow"/>
+/// are the engine's own combinations (<see cref="Skinned"/> and <see cref="Morphed"/> never together); each of the
+/// others belongs to one <see cref="ShaderPiece"/>. <see cref="Surfaces"/> and <see cref="Shadows"/> on a draw bring <see cref="PerPixel"/>
 /// with them, whatever the scene's lighting mode.
 /// </summary>
 [Flags]
@@ -35,6 +35,11 @@ internal enum ShaderFeatures
 
     /// <summary>The world matrix comes per instance (<see cref="Frame.DrawMeshInstanced"/>).</summary>
     Instanced = 128,
+
+    /// <summary>The vertices' colours are added to the lit colour (<see cref="MaterialEffects.VertexGlow"/>). The
+    /// engine's own, not a piece's: no hook reaches the lit colour in the vertex stage, so the text it adds is
+    /// compiled in only for this bit (<c>ClassicShader.Glow.cs</c>), and programs without it are unchanged.</summary>
+    VertexGlow = 256,
 }
 
 /// <summary>

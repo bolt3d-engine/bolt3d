@@ -16,6 +16,10 @@ Tells you whether the program is running on Linux.
 
 ## Example
 
-```bb
-If IsLinux() Then Print "Running on Linux"
+```bb run
+If IsLinux() Then
+	Print "Running on Linux"
+Else
+	Print "Not running on Linux"
+EndIf
 ```

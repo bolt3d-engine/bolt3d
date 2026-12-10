@@ -39,40 +39,6 @@ public sealed class BlenderExportTests : IDisposable
     static void Near(Vector3 expected, Vector3 actual) =>
         Assert.True(Vector3.Distance(expected, actual) < 1e-4f, $"expected {expected}, got {actual}");
 
-    /// <summary>For a convex solid around <paramref name="centre"/>, the smallest dot products seen of: each
-    /// triangle's facing (v1-v0) x (v2-v0) with the way out (centre to the triangle's middle), each corner's normal
-    /// with the way out, and each corner's normal with its triangle's facing. All positive: it faces outward; the
-    /// last near 1: flat faces whose normals agree with the winding.</summary>
-    static (float Winding, float Normals, float Agreement) Outwardness(Model m, Vector3 centre)
-    {
-        float winding = float.MaxValue, normals = float.MaxValue, agreement = float.MaxValue;
-        foreach (var s in m.Surfaces)
-            for (var t = 0; t < s.TriangleCount; t++)
-            {
-                var a = s.GetCoords(s.TriangleVertex(t, 0));
-                var b = s.GetCoords(s.TriangleVertex(t, 1));
-                var c = s.GetCoords(s.TriangleVertex(t, 2));
-                var facing = Vector3.Normalize(Vector3.Cross(b - a, c - a));
-                var outward = Vector3.Normalize((a + b + c) / 3 - centre);
-                winding = Math.Min(winding, Vector3.Dot(facing, outward));
-                for (var k = 0; k < 3; k++)
-                {
-                    var n = s.GetNormal(s.TriangleVertex(t, k));
-                    normals = Math.Min(normals, Vector3.Dot(n, outward));
-                    agreement = Math.Min(agreement, Vector3.Dot(n, facing));
-                }
-            }
-        return (winding, normals, agreement);
-    }
-
-    static void FacesOutward(Model m, Vector3 centre)
-    {
-        var (winding, normals, agreement) = Outwardness(m, centre);
-        Assert.True(winding > 0, $"a triangle faces inward ({winding}): the mesh would be drawn inside out");
-        Assert.True(normals > 0, $"a normal points inward ({normals})");
-        Assert.True(agreement > 0.999f, $"a normal disagrees with its triangle's facing ({agreement})");
-    }
-
     // ---------------------------------------------------------------- round trip through Blender
 
     [Fact]
@@ -95,8 +61,8 @@ public sealed class BlenderExportTests : IDisposable
     public void The_exported_cube_faces_outward_as_CreateCube_does()
     {
         // Blitz3D's front side: (v1-v0) x (v2-v0) points out of the solid (CreateCube is a port of meshutil.cpp)
-        FacesOutward(_world.CreateCube(), Vector3.Zero);
-        FacesOutward(Load(Fixture("cube.b3d")), Vector3.Zero);
+        LoaderChecks.FacesOutward(_world.CreateCube(), Vector3.Zero);
+        LoaderChecks.FacesOutward(Load(Fixture("cube.b3d")), Vector3.Zero);
     }
 
     [Fact]
@@ -111,7 +77,7 @@ public sealed class BlenderExportTests : IDisposable
         // Blitz3D's axes: Blender z is up (Blitz y), Blender y goes into the screen (Blitz z)
         Near(new Vector3(1, 0, 0), min);
         Near(new Vector3(5, 1, 2), max);
-        FacesOutward(box, new Vector3(3, 0.5f, 1));   // also: the normals went through the non-uniform scale
+        LoaderChecks.FacesOutward(box, new Vector3(3, 0.5f, 1));   // also: the normals went through the non-uniform scale
 
         Assert.Equal(2, box.Surfaces.Count);
         var red = box.Surfaces.Single(s => s.BrushState.GetTexture(0) is null);
@@ -133,6 +99,50 @@ public sealed class BlenderExportTests : IDisposable
         }
     }
 
+    /// <summary>The surface's vertices as (position, texture coordinates) rounded to 1e-4, as a set: the same box
+    /// from two routes may order its vertices differently.</summary>
+    static SortedSet<string> PositionsAndUvs(Surface s)
+    {
+        var set = new SortedSet<string>(StringComparer.Ordinal);
+        for (var v = 0; v < s.VertexCount; v++)
+        {
+            var p = s.GetCoords(v);
+            var t = s.GetTexCoords(v);
+            set.Add(FormattableString.Invariant($"{p.X:F4} {p.Y:F4} {p.Z:F4} | {t.X:F4} {t.Y:F4}"));
+        }
+        return set;
+    }
+
+    [Fact]
+    public void The_two_material_box_from_obj_matches_its_b3d()
+    {
+        // test_fixtures.py exports the same box through our exporter and through Blender's Wavefront exporter (default
+        // axes): Bolt must see one box. Shininess is not compared: the .b3d has Blender's roughness, the .mtl its Ns.
+        var b3d = Load(Fixture("two_materials.b3d"));
+        var obj = Load(Fixture(Path.Combine("obj", "two_materials.obj")));
+
+        var (minB, maxB) = Bounds(b3d);
+        var (minO, maxO) = Bounds(obj);
+        Near(minB, minO);
+        Near(maxB, maxO);
+        var centre = new Vector3(3, 0.5f, 1);
+        LoaderChecks.FacesOutward(b3d, centre);
+        LoaderChecks.FacesOutward(obj, centre);
+
+        Assert.Equal(b3d.Surfaces.Count, obj.Surfaces.Count);
+        Assert.Equal(2, obj.Surfaces.Count);
+        // surfaces pair by the texture's file name; the untextured one is the red top
+        static string? TextureFile(Surface s) => s.BrushState.GetTexture(0) is { } t ? Path.GetFileName(t.Name) : null;
+        foreach (var pair in b3d.Surfaces)
+        {
+            var other = obj.Surfaces.Single(s => TextureFile(s) == TextureFile(pair));
+            Assert.Equal(pair.TriangleCount, other.TriangleCount);
+            Assert.Equal(PositionsAndUvs(pair), PositionsAndUvs(other));
+        }
+        Assert.Equal("fixture_checker.png", TextureFile(obj.Surfaces.Single(s => TextureFile(s) is not null)));
+        Assert.Equal(new Vector3(1, 0, 0), obj.Surfaces.Single(s => TextureFile(s) is null).BrushState.Rgb);
+    }
+
     [Fact]
     public void A_mirrored_object_keeps_its_faces_outward()
     {
@@ -143,7 +153,7 @@ public sealed class BlenderExportTests : IDisposable
         var (min, max) = Bounds(box);
         Near(new Vector3(-5, 0, 0), min);
         Near(new Vector3(-1, 1, 2), max);
-        FacesOutward(box, new Vector3(-3, 0.5f, 1));
+        LoaderChecks.FacesOutward(box, new Vector3(-3, 0.5f, 1));
     }
 
     [Fact]

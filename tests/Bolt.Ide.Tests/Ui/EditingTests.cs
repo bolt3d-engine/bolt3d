@@ -215,7 +215,7 @@ public class EditingTests
     public async Task NotImplementedIsMarked()
     {
         using var ide = new TestIde();
-        var (window, tab) = Start(ide, "LoadBSP \"x\"\n");
+        var (window, tab) = Start(ide, "OpenMovie \"x\"\n");
 
         await window.ProgramModel.CheckNow(tab);
 
@@ -375,7 +375,7 @@ public class EditingTests
     public async Task MarginMarks_FollowShownDiagnostics()
     {
         using var ide = new TestIde();
-        var (window, tab) = Start(ide, "Print 1\nLoadBSP \"x\"\nPrint 2\nLoadBSP \"y\"\n");
+        var (window, tab) = Start(ide, "Print 1\nOpenMovie \"x\"\nPrint 2\nOpenMovie \"y\"\n");
 
         await window.ProgramModel.CheckNow(tab);
         Assert.Equal(2, tab.ShownDiagnostics.Count);

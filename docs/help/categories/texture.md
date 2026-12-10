@@ -1,0 +1,1 @@
+A texture is a picture wrapped on the surface of a 3D model. You make one with `LoadTexture` or `CreateTexture`, put it on an entity with `EntityTexture`, and can scale, move and rotate it, set how it blends with the colours beneath, and read its size. Free it with `FreeTexture` when you have finished.

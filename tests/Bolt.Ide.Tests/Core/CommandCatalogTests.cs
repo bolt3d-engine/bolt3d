@@ -30,16 +30,40 @@ public class CommandCatalogTests
     }
 
     [Fact]
-    public void Catalog_Has53BoltCommands()
+    public void Catalog_BoltCommandsAreThoseBlitz3DLacks()
     {
-        Assert.Equal(53, CommandCatalog.Default.All.Count(c => c.Origin == CommandOrigin.Bolt));
+        Assert.All(CommandCatalog.Default.All, c =>
+            Assert.Equal(!CommandTable.Blitz3D.TryGet(c.Name, out _), c.Origin == CommandOrigin.Bolt));
+        Assert.Equal(CommandOrigin.Bolt, Get("CreateBody").Origin);
+        Assert.Equal(CommandOrigin.Bolt, Get("EntityBody").Origin);
         Assert.Equal(CommandOrigin.Bolt, Get("LightShadows").Origin);
+        Assert.Equal(CommandOrigin.Blitz3D, Get("Cls").Origin);
+    }
+
+    [Fact]
+    public void Catalog_PhysicsCategories()
+    {
+        Assert.Equal("Physics 2D", Get("CreateBody").Category);
+        Assert.Equal("Physics 3D", Get("EntityBody").Category);
+        Assert.Equal("Physics 3D", Get("CreateHingeJoint").Category);
+        Assert.DoesNotContain("Body", CommandCatalog.Default.Categories);
+        Assert.DoesNotContain("Joint", CommandCatalog.Default.Categories);
+        Assert.DoesNotContain("Physics", CommandCatalog.Default.Categories);
+    }
+
+    [Fact]
+    public void Catalog_StopIsImplementedBecauseTheCompilerBuildsIt()
+    {
+        var command = Get("Stop");
+        Assert.True(command.Implemented);
+        Assert.Equal("System", command.Category);
+        Assert.False(command.ReturnsValue);
     }
 
     [Fact]
     public void Catalog_MarksUnimplemented()
     {
-        var command = Get("LoadBSP");
+        var command = Get("OpenMovie");
         Assert.False(command.Implemented);
         Assert.Equal("Not implemented", command.Category);
         Assert.True(command.ReturnsValue);

@@ -10,8 +10,9 @@ namespace Bolt.Scene.Loading;
 /// </summary>
 /// <remarks>
 /// <para>Formats: <c>.x</c> (<see cref="XLoader"/>), <c>.3ds</c> (<see cref="Loader3ds"/>), <c>.b3d</c>
-/// (<see cref="LoaderB3d"/>), <c>.gltf</c> and <c>.glb</c> (<see cref="GltfLoader"/>). A format is a class implementing <see cref="IModelFormat"/> and one line in
-/// <see cref="Formats"/>.</para>
+/// (<see cref="LoaderB3d"/>), and as Bolt additions (Blitz3D cannot read them) <c>.obj</c> (<see cref="LoaderObj"/>) and
+/// <c>.gltf</c> and <c>.glb</c> (<see cref="GltfLoader"/>). A format is a class implementing <see cref="IModelFormat"/> and
+/// one line in <see cref="Formats"/>.</para>
 /// <para>A missing or unreadable file, a file larger than <see cref="MaxFileBytes"/>, an unknown extension or a broken
 /// file gives null, quickly, with no exception and nothing left in the world. Paths are full paths (or relative to
 /// the process's current folder); the Blitz layer
@@ -27,6 +28,7 @@ public static class ModelLoader
         ["x"] = new XLoader(),
         ["3ds"] = new Loader3ds(),
         ["b3d"] = new LoaderB3d(),
+        ["obj"] = new LoaderObj(),
         ["gltf"] = GltfLoader.Shared,
         ["glb"] = GltfLoader.Shared,
     };
@@ -35,6 +37,9 @@ public static class ModelLoader
     /// far above any real model: the largest of the Blitz3D samples is under 2 MB). A larger one is not loaded, without
     /// being read. Also the cap of an <c>.md2</c> file (<see cref="Md2Data.Load"/>).</summary>
     internal const long MaxFileBytes = 512L << 20;
+
+    /// <summary>The names of the commands that load models, as a format's warning names the one that was called.</summary>
+    internal const string LoadMeshCommand = "LoadMesh", LoadAnimMeshCommand = "LoadAnimMesh";
 
     /// <summary>The whole file, or null when it is missing, unreadable, larger than <see cref="MaxFileBytes"/>, or there
     /// is no memory for its bytes.</summary>
@@ -67,7 +72,7 @@ public static class ModelLoader
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(path);
         world.CheckNewParent(parent);
-        if (Read(world, path, LoadHints.Collapse, currentDirectory, powerOfTwo) is not { } tree)
+        if (Read(world, path, LoadHints.Collapse, currentDirectory, powerOfTwo, LoadMeshCommand) is not { } tree)
             return null;
         return MeshCollapse.Collapse(world, tree, parent);
     }
@@ -83,7 +88,7 @@ public static class ModelLoader
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(path);
         world.CheckNewParent(parent);
-        if (Read(world, path, LoadHints.None, currentDirectory, powerOfTwo) is not { } root)
+        if (Read(world, path, LoadHints.None, currentDirectory, powerOfTwo, LoadAnimMeshCommand) is not { } root)
             return null;
         // bbLoadAnimMesh: anim->animate( 1,0,0,0 ), then insertEntity (setParent keeps the local transform)
         root.Animator?.Animate(1, 0, 0, 0);
@@ -94,7 +99,7 @@ public static class ModelLoader
     /// <summary>bbblitz3d.cpp <c>loadEntity</c>: the format's tree at the world's root, or null. Any failure leaves
     /// nothing in the world.</summary>
     internal static Model? Read(World world, string path, LoadHints hints, string? currentDirectory = null,
-        bool powerOfTwo = false)
+        bool powerOfTwo = false, string command = LoadMeshCommand)
     {
         var dot = path.LastIndexOf('.');
         if (dot < 0 || !Formats.TryGetValue(path[(dot + 1)..].ToLowerInvariant(), out var format))
@@ -102,7 +107,7 @@ public static class ModelLoader
         if (ReadFile(path) is not { } data)
             return null;
         var context = new ModelReadContext(world, path, data, world.LoaderTransform(path[(dot + 1)..].ToLowerInvariant()), hints,
-            currentDirectory, powerOfTwo);
+            currentDirectory, powerOfTwo, command);
         try
         {
             var root = format.Read(context);
@@ -110,7 +115,12 @@ public static class ModelLoader
                 context.FreeAll();
             return root;
         }
-        catch (Exception e) when (e is not OutOfMemoryException)
+        catch (OutOfMemoryException)
+        {
+            context.FreeAll();   // the Blitz layer answers the exception itself; the half-made tree must not stay in the world
+            throw;
+        }
+        catch (Exception e)
         {
             // A bug, not a file error (formats return null for those): still no exception for the caller.
             UnexpectedFailure?.Invoke(e);
@@ -173,7 +183,7 @@ internal interface IModelFormat
 
 /// <summary>What a format reads with: the file, the conversion, the hints, entity and texture making.</summary>
 internal sealed class ModelReadContext(World world, string path, byte[] data, BTransform conversion, LoadHints hints, string? currentDirectory,
-    bool powerOfTwo = false)
+    bool powerOfTwo = false, string command = ModelLoader.LoadMeshCommand)
 {
     readonly List<Entity> _made = [];
     readonly Dictionary<(string File, TextureFlags Flags), WorldTexture?> _textures = [];
@@ -189,6 +199,31 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
     public BTransform Conversion { get; } = conversion;
 
     public LoadHints Hints { get; } = hints;
+
+    /// <summary>Where a name as the file writes it is looked for when the file name alone is not next to the model
+    /// (Blitz3D's current folder); null: the model's folder.</summary>
+    public string? CurrentDirectory { get; } = currentDirectory;
+
+    /// <summary>The full path of the folder the model file is in.</summary>
+    public string ModelFolder { get; } = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)) ?? "";
+
+    /// <summary><paramref name="name"/> (already in the system's separators) under <paramref name="folder"/>, as a full
+    /// path; the name itself when the two cannot be joined.</summary>
+    internal static string Combined(string folder, string name)
+    {
+        try
+        {
+            return System.IO.Path.GetFullPath(System.IO.Path.Combine(folder, name));
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or IOException)
+        {
+            return name;
+        }
+    }
+
+    /// <summary>The Blitz command that is loading the file (<c>LoadMesh</c> or <c>LoadAnimMesh</c>), for the messages a
+    /// format gives about it.</summary>
+    public string Command { get; } = command;
 
     /// <summary>Says in one sentence (<see cref="ModelLoader.Problem"/>) why the file is refused, after which the
     /// format returns null, or what was left out of a file that still loads.</summary>
@@ -212,6 +247,10 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
         _made.Clear();
     }
 
+    /// <summary>How many texture files (with their flags) this read has looked for so far, for tests: a material's
+    /// texture that is never used must not be among them.</summary>
+    internal int TextureFileCount => _textures.Count;
+
     /// <summary>Lets go of the textures kept for the read (see <see cref="LoadTexture"/>); the caller of the format
     /// does this when the read ends, however it ends.</summary>
     public void ReleaseTextures()
@@ -229,22 +268,24 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
     /// <para>Each file is decoded once per read: the context keeps one texture per file and flags (or the fact that it
     /// could not be loaded) until <see cref="ReleaseTextures"/>, so a file whose meshes name a texture and free their
     /// brushes one after another does not decode it again for each.</para></summary>
-    public WorldTexture LoadTexture(string written, TextureFlags flags = TextureFlags.None)
+    /// <param name="writtenFrom">A folder to try the name as written in, after the model's folder and before the current
+    /// folder (the folder of the <c>.mtl</c> file that names the texture); null: none. Not tried for a network name.</param>
+    public WorldTexture LoadTexture(string written, TextureFlags flags = TextureFlags.None, string? writtenFrom = null)
     {
         var loader = World.Textures;
         flags = loader.Filter(written, flags);
-        var name = written.StartsWith(".\\", StringComparison.Ordinal) ? written[2..] : written;
-        var local = FileNames.FromWindows(name).Replace('\\', System.IO.Path.DirectorySeparatorChar).Replace('/', System.IO.Path.DirectorySeparatorChar);
-        var cut = Math.Max(name.LastIndexOf('\\'), name.LastIndexOf('/'));
-        var modelFolder = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path)) ?? "";
-        if (TryLoad(System.IO.Path.Combine(modelFolder, name[(cut + 1)..]), flags) is { } beside)
+        var (name, local, fileOnly) = PrepareName(written);
+        var modelFolder = ModelFolder;
+        if (TryLoad(System.IO.Path.Combine(modelFolder, fileOnly), flags) is { } beside)
             return beside;
         if (IsNetworkName(name))
             return new WorldTexture(new TextureData(0, 0, WorldTexture.CreatedFlags(flags), 0, name, []));
+        if (writtenFrom is not null && TryLoad(Combined(writtenFrom, local), flags) is { } fromFolder)
+            return fromFolder;
         string full;
         try
         {
-            full = System.IO.Path.GetFullPath(System.IO.Path.Combine(currentDirectory ?? modelFolder, local));
+            full = System.IO.Path.GetFullPath(System.IO.Path.Combine(CurrentDirectory ?? modelFolder, local));
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or IOException)
         {
@@ -253,10 +294,26 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
         return TryLoad(full, flags) ?? new WorldTexture(new TextureData(0, 0, WorldTexture.CreatedFlags(flags), 0, full, []));
     }
 
+    /// <summary>A file name as a model file writes it, ready to be looked for: <see cref="Name"/> without a leading
+    /// <c>.\</c>, <see cref="Local"/> that name in the system's separators,
+    /// <see cref="FileOnly"/> its last part.</summary>
+    internal readonly record struct PreparedName(string Name, string Local, string FileOnly);
+
+    /// <summary>Prepares a file name written in a model or material file the one way every lookup of such a name does
+    /// (textures, <c>.mtl</c> libraries): a leading <c>.\</c> is dropped, Windows separators become the system's, and the
+    /// last part (the name alone) is cut off for the look beside the model.</summary>
+    internal static PreparedName PrepareName(string written)
+    {
+        var name = written.StartsWith(".\\", StringComparison.Ordinal) ? written[2..] : written;
+        var local = FileNames.FromWindows(name).Replace('\\', System.IO.Path.DirectorySeparatorChar).Replace('/', System.IO.Path.DirectorySeparatorChar);
+        var cut = Math.Max(name.LastIndexOf('\\'), name.LastIndexOf('/'));
+        return new PreparedName(name, local, name[(cut + 1)..]);
+    }
+
     /// <summary>A name starting with two slashes or backslashes: a network path (<c>\\server\share\x.png</c>) or a
     /// device path. Such a name is not looked for as written: a model file must not make the host contact another
     /// machine (documented in docs/blitz-differences.md).</summary>
-    static bool IsNetworkName(string name) => name.Length >= 2 && name[0] is '\\' or '/' && name[1] is '\\' or '/';
+    internal static bool IsNetworkName(string name) => name.Length >= 2 && name[0] is '\\' or '/' && name[1] is '\\' or '/';
 
     /// <summary>A texture named in the file that is not looked for (<see cref="LoadHints.AnimationOnly"/>): without
     /// frames, as one <see cref="LoadTexture"/> could not load, named as written.</summary>

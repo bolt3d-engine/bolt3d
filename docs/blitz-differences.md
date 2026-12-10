@@ -194,9 +194,9 @@ Blitz3D's, while every number a program reads back is Blitz3D's, within the last
 Blitz3D's, so a loaded model has the same entities, names, surfaces, vertex and triangle counts, texture names and
 sizes as in Blitz3D. `LoadMD2` reads `.md2` files the same way. A missing, unreadable, broken or hostile file returns 0
 quickly, without reading more than the file holds.
-
-The same commands also read glTF 2.0 files (`.gltf` and `.glb`), which Blitz3D cannot read; see
-[glTF models](#gltf-models-gltf-and-glb) below.
+Bolt also reads formats Blitz3D does not: `.obj`, described under
+[Model formats Blitz3D does not read](#model-formats-blitz3d-does-not-read), and glTF 2.0 (`.gltf` and `.glb`),
+described under [glTF models](#gltf-models-gltf-and-glb) below.
 
 - **`.x` files** are read in the text and binary forms, versions 0302 and 0303, with 32- or 64-bit floats. Compressed
   `.x` files (`tzip`, `bzip`) are not read: the load returns 0.
@@ -348,6 +348,77 @@ report [`reports/gltf-loader.md`](reports/gltf-loader.md).
   `LoadAnimMesh: "robot.glb": the file requires the glTF extension KHR_draco_mesh_compression, which is not supported`.
   When the load returns 0, the line gives the reason; when it loads, the line gives the first thing noted as left
   out, and the rest are not written. Release mode writes nothing.
+
+### Quake 3 BSP levels
+
+`LoadBSP`, `BSPLighting` and `BSPAmbientLight` read Quake 3 levels (`IBSP` version 46) as Blitz3D's `q3bsprep.cpp`
+does, checked against real Blitz3D 1.98 on generated levels (load results, collisions, picks, lightmap and ambient
+colours, and pictures) and on a real q3map-compiled level, OpenArena's `oa_dm1` (pictures from two spawn points with
+lightmaps on and off: [`reports/bsp.md`](reports/bsp.md#a-real-level)). The sample `samples/blitz/level.bb` glides
+through that level (`level/CREDITS.md` names its authors and licence). A missing file, a file that is not a level, or another
+version returns 0 silently, as in Blitz3D. `EntityClass$` of a level is `BSP`; mesh commands on it stop with
+`Entity is not a mesh`, as in Blitz3D's debug mode.
+
+- **Ignored, as in Blitz3D:** Quake 3 shader scripts (a texture is its image alone), the entity list (lights,
+  spawn points), sub-models (doors, platforms), fog volumes, billboard faces, the light grid, and `.pk3` archives
+  (a level and its textures must be loose files). Faces whose texture is not solid are left out entirely. Sky and
+  no-draw faces are not drawn but still collide. Faces named only by leaves outside every cluster are not drawn but
+  collide; faces no leaf names do neither.
+- **Textures.** Each texture name is tried with `.tga`, `.jpg`, `.png` and `.dds`, in that order, and the first that
+  loads is used; none loading leaves the surface untextured. Each is looked for as any model's texture is: first its
+  file name alone in the level's folder, then the name as written, from the current directory. Level textures obey
+  `TextureFilter` like any loaded texture (so they are mipmapped by default), use the file's texture coordinates
+  (the second set) and, in compatibility mode, take power-of-two sizes as `LoadMesh`'s textures do. Only the textures
+  some drawn face uses are looked for. `.dds` is tried as in Blitz3D, but Bolt's texture loader cannot decode DDS
+  today, so a level shipped with only `.dds` textures draws untextured (Blitz3D 1.98 loads them).
+- **Lightmaps.** Each becomes a 128x128 texture (colour, mipmapped, clamped both ways) added to the light, on the
+  file's lightmap coordinates (the first set). Every byte v becomes `trunc(255 * (v/255)^(1-gamma))`, with gamma the
+  second parameter of `LoadBSP` (0, the default, leaves them as they are; 1 makes every lightmap white), measured
+  against real Blitz3D.
+- **Lighting.** A level is never lit by directional lights or by `AmbientLight`. Its light is the level's own
+  ambient (`BSPAmbientLight`, 0 to 255 per channel, black by default; each channel is cut down to a whole number of
+  255ths, not rounded, as Blitz3D does) plus the point and spot lights. With lightmaps on (after loading) a surface
+  with a lightmap is (light + lightmap) times its texture; with `BSPLighting level,False`, or on a surface without a
+  lightmap, the vertex colour is added to the light as a glow instead: (light + vertex colour) times the texture.
+  Fog applies as to any entity.
+- **Entity settings.** `EntityColor`, `EntityTexture`, `EntityFX`, `EntityBlend`, `EntityShininess` and `PaintEntity`
+  are accepted and change nothing. `EntityAlpha` 0 (or below) hides the level; any alpha above 0 draws it opaque. A copy
+  (`CopyEntity`) shares the level, its lightmap switch and its ambient light: `BSPLighting` or `BSPAmbientLight` on
+  either changes both. A level texture with alpha alone on its surface (no lightmap, or lightmaps off) is drawn
+  blended; a masked one is alpha-tested, as in Blitz3D.
+- **Collisions and picks** use the level's faces as a polygon target (`Collisions` method 2, `EntityPickMode` 2);
+  patches collide with a coarser grid than they are drawn with, as in Blitz3D. Every hit reports surface 0 and
+  triangle 0. The sphere and box methods use the entity's radius and box, as for any entity.
+
+#### Where Bolt deliberately differs
+
+| Case | Blitz3D | Bolt |
+|---|---|---|
+| File is malformed after a good header (lump outside the file, index out of range, tree with a loop, patch size not odd or not matching its vertex count, and the like) | reads outside its buffers; crashes or draws garbage | `LoadBSP` returns 0 and warns once, naming the reason (below) |
+| No visibility lump | crashes at load | loads normally |
+| No lightmap lump, or a face's lightmap index beyond the lightmaps present | crashes or reads garbage | that surface is treated as having no lightmap |
+| No nodes lump (empty tree) | crashes | returns 0 with the warning |
+| `gamma_adjust` above 1 (negative power of 0) | undefined byte from infinity | exponent is used as given; results are clamped to 0..255 |
+| `EntityOrder` on a level (drawn without the depth buffer) | surfaces are drawn in the order a walk of the tree from the camera's position first reaches them, so with no depth test the picture changes as the camera moves | surfaces are drawn in their fixed load order; the level is still drawn in the ordered pass without the depth buffer |
+| `BSPAmbientLight` outside 0..255 | channels overflow into each other (measured: `300,-5,127.6` gives 255,251,127) | each channel clamped to 0..255 (the same call gives 255,0,127); NaN counts as 0 |
+| Visibility | faces hidden by the file's visibility data are not drawn | all drawable faces are drawn; the picture is the same because the data only hides what walls hide |
+| `CopyInstance` on a level | (not a Blitz3D command) | an ordinary copy with a warning, as for MD2 |
+| A level surface drawn blended (a texture with alpha alone on its surface) | drawn in place, in the order of the tree walk | goes to the queue of transparent things, drawn after the opaque ones |
+| A level that describes far more geometry than its size can hold (faces sharing vertex ranges many times over) | builds it all, however large | returns 0 with the warning (see the limits below) |
+| `EntityFX` or `BrushFX` with `$4000` or `$8000` (the private bits Blitz3D uses for its levels: no directional lights, vertex colours as glow) | undocumented, but passed straight to the render state | ignored: a mesh draws exactly as without them (Bolt's rule; the level keeps both effects for itself) |
+
+The warning is `LoadBSP could not load "<file>": <reason>`, once per file name, where the reason is one of: `the
+header is cut short`, `lump <n> lies outside the file`, `the level has no nodes`, `node <n> is out of range`,
+`node <n> is reached twice`, `leaf <n> is out of range`, `leaf <n> lists faces outside the leaf face lump`, `the
+leaves list more faces than the leaf face lump can hold`, `face <n> is out of range`, `face <n> has texture <t> out
+of range`, `face <n> uses mesh vertices outside the mesh vertex lump`, `face <n> uses vertices outside the vertex
+lump`, `face <n> has a patch size that is not valid`, `vertex <n> is not a finite number`, `face <n> has a patch
+that leaves the number range`, `the faces describe more geometry than a file of this size can hold`.
+
+Limits against hostile files: the file is at most 512 MB (as for every model); the leaves may name the leaf face
+list's entries at most 8 times over in all; and the kept faces may describe at most one unit of geometry (a mesh
+vertex, or a drawn patch point) per byte of the file. A real level uses about a quarter of a unit per byte, so no
+valid level comes near these limits.
 
 ### Animation
 
@@ -887,6 +958,9 @@ the behaviour follows FMOD 3's documented rules and is judged by ear.
   texture of the graphics card cannot be made: `CreateImage`, `LoadImage` and `LoadAnimImage` give 0.
 - **Locks are hints.** Every pixel command works with or without `LockBuffer`; in Blitz3D the fast commands outside a
   lock read garbage or crash.
+- **JPEG pixels are not bit-identical.** Bolt and Blitz3D decode JPEG files with different decoders, so single pixels
+  of a `.jpg` image or texture differ by 1 to 3 per channel, and Bolt's are slightly brighter on average (measured on
+  OpenArena textures: 18.6 against 17.8, 44.3 against 43.5 mean channel value).
 
 ## File names on Linux and macOS
 
@@ -932,6 +1006,25 @@ Accepted as real Blitz3D accepts them, with the same result (a future `--strict`
   the next row. Bolt stops with **"Pixel out of range"**. The examples `LockBuffer.bb` and `ReadPixelFast.bb` in
   Blitz3D's own help are off by one (`For x = 1 To 640` on a 640-wide screen; `For x = 0 To GraphicsWidth()`) and
   therefore stop here. The fix in the program: `For x = 0 To 639` (or `To GraphicsWidth() - 1`).
+
+## Networking (TCP and UDP)
+
+- **`SendUDPMsg` without a port** sends to the stream's own port, as the help says. Blitz3D's code byte-swaps that
+  port and sends elsewhere (8080 goes to 36895).
+- **Writes give up.** A TCP write gives up when no byte of it can go out for the read timeout of `TCPTimeouts`
+  (10 seconds when it is 0 or less), and a `SendUDPMsg` when its message cannot go out for that long; either fails
+  the stream: `Eof` gives -1 from then on. A peer that reads slowly but steadily never makes a write give up. Blitz3D
+  can wait forever on a peer that stops reading.
+- **`OpenTCPStream` gives up after 21 seconds** on every system and returns 0. Blitz3D waits as long as the system
+  does (about 21 seconds on Windows, longer elsewhere). A refused port returns 0 without that wait, as in Blitz3D
+  (on Windows after about 2 seconds, because the system tries again).
+- **IPv4 only.** A name with no IPv4 address counts 0 in `CountHostIPs` and does not open, as in Blitz3D.
+  `localhost` is 127.0.0.1 even where the system lists the IPv6 address first.
+- **Sending to 0.0.0.0 fails** on every system, as on Windows (Linux would deliver it locally).
+- **A negative accept timeout acts as 0.** In Blitz3D it breaks the server for good.
+- **Bad handles are checked in release mode too**, with Blitz3D's debug texts (`TCP Stream does not exist`,
+  `UDP Stream does not exist`, `TCP Server does not exist`, `Host index out of range`).
+- **Ports keep their low 16 bits**, as in Blitz3D: `CreateTCPServer(port + 65536)` listens on `port`.
 
 ## Errors
 
@@ -985,12 +1078,33 @@ A text marked "(Blitz3D's text)" is one Blitz3D uses elsewhere, applied here whe
 | `StopChannel`, `PauseChannel`, `ResumeChannel`, `ChannelPitch`, `ChannelVolume`, `ChannelPan`, `ChannelPlaying` with a number that never was a channel | `Channel does not exist` | crashes |
 | `EmitSound` with a bad sound handle | `Sound does not exist` (Blitz3D's text) | does not check; crashes |
 | `SetAnimTime` with a sequence number equal to the number of sequences; `ExtractAnimSeq` from a sequence that does not exist (on an entity that has an animation) | `Animation sequence does not exist` | reads outside its list of sequences |
+| `DrawMovie`, `MovieWidth`, `MovieHeight`, `MoviePlaying` with a number that is not an open movie | `Movie does not exist` | does not check; crashes |
+
+## Movies
+
+`OpenMovie`, `DrawMovie`, `MovieWidth`, `MovieHeight`, `MoviePlaying` and `CloseMovie` work, on every system.
+
+- **Format.** Bolt plays MPEG-1 `.mpg` files (MPEG-1 video, MP2 sound) with its own decoder; a file must begin with an
+  MPEG pack header or sequence header. Blitz3D plays whatever the machine's DirectShow decodes. Any other file gives 0
+  from `OpenMovie`. To convert one: `ffmpeg -i in.avi -c:v mpeg1video -q:v 4 -c:a mp2 -f mpeg out.mpg`.
+- **Time stamps are ignored.** Frame `n` shows at `n / rate` and the sound starts with the first frame, so an offset
+  between them is lost; picture and sound keep their own clocks and are never brought back together.
+- **`DrawMovie` never waits** for the next frame (a loop without `Flip` or a timer runs as fast as it can). It handles
+  window events as `Flip` does, so a slow back-buffer loop may show a frame that is not finished yet (as input commands
+  do in Bolt). After a stall of more than a second the picture jumps ahead to a key picture when the key pictures seen
+  so far were at most a second apart, else it decodes through.
+- **Pixel aspect ratio is ignored.** The program chooses the rectangle. Quantiser matrices that a repeated sequence
+  header sets in the middle of a stream are ignored (as in the decoder Bolt's is ported from).
+- **Limits.** A picture is 16 to 2048 pixels a side and no larger than the graphics card's largest texture; 64 movies
+  can be open at once. `OpenMovie` gives 0 beyond a limit.
+- **`Origin` and `Viewport` do not apply** to `DrawMovie`, as in Blitz3D's source; the picture is clipped to the buffer only.
+- `Graphics`, `Graphics3D` and `EndGraphics` close every open movie. A movie's sound plays to its own end after the last
+  frame unless `CloseMovie` is called.
 
 ## Not implemented
 
-Quake 3 BSP levels (`LoadBSP`, `BSPLighting`, `BSPAmbientLight`: no program bundled with Blitz3D ships a `.bsp` file),
-networking, movies (`OpenMovie` and the others), `CallDLL`, DirectInput switches and `RuntimeStats`. Programs that
-use them still compile; they stop with `Command 'LoadBSP' is not implemented yet` (with the command's name) at the
+The multiplayer commands (`StartNetGame` and the others), `CallDLL`, DirectInput switches and `RuntimeStats`. Programs that
+use them still compile; they stop with `Command 'CallDLL' is not implemented yet` (with the command's name) at the
 first such call. `bolt check program.bb` lists them in advance. The full list is in
 [`reports/command-coverage.md`](reports/command-coverage.md).
 
@@ -1122,7 +1236,7 @@ manual; a part in `[ ]` may be left out.
   second of the program's time (`MilliSecs` at `RenderWorld`). Neighbours sway out of step. Amount 0, the default,
   stops it. Meshes, skinned meshes and MD2 models sway. Errors: `Entity does not exist`, `Entity is not a model`,
   `EntitySway: amount and speed must be numbers`, `EntitySway: amount and speed must be between -1000000 and
-  1000000`. Warning: `EntitySway has no effect on a sprite, plane or terrain`. Sample: the island (palms, shrubs,
+  1000000`. Warning: `EntitySway has no effect on a sprite, plane, terrain or BSP level`. Sample: the island (palms, shrubs,
   seaweed); scene `sway.bb`.
 
 ### Shadows
@@ -1269,12 +1383,96 @@ by `customeffect.bb`.
   one of the three is 1. For the few places a program must differ by system (a folder for saved games, a key one
   keyboard lacks). Blitz3D ran on Windows only. No sample uses them.
 
-### glTF models
+### Model formats Blitz3D does not read
 
-- **`LoadMesh`, `LoadAnimMesh` and `LoadAnimSeq` with a `.gltf` or `.glb` file**: no new command, but a format
-  Blitz3D does not read (it returns 0). A program that loads one runs on Bolt only. Animated, skinned characters with
-  several animations load, each animation a sequence at 60 frames a second. What is read, what is ignored and the
-  limits are under [glTF models](#gltf-models-gltf-and-glb) in "Loaded models".
+`LoadMesh` and `LoadAnimMesh` (and, for glTF, `LoadAnimSeq`) also read some formats that real Blitz3D does not. For such a file Blitz3D returns 0, so
+a program that loads one needs Bolt; nothing else about loading changes (`.x`, `.3ds`, `.b3d` and `.md2` files load as
+described under [Loaded models](#loaded-models)). Each format has its own part below. All of them go through the same
+loader as the others: textures are found as under "Texture names in model files" there, a file over 512 MB returns 0
+without being read, and a bug in a reader gives 0 with a debug warning.
+
+#### Wavefront OBJ (`.obj`)
+
+The format every modelling tool and free-model site writes. `LoadMesh("chair.obj")` gives the chair as one mesh,
+textured and the right way round, with no `LoaderMatrix` or `FlipMesh` needed. `LoadAnimMesh` gives a tree with one
+child per object of the file (named as the file names it, in file order, the faces before the first `o` or `g` in an
+unnamed child), without animation: `Animate` on it reports `Entity has no animation`, as on any model without one.
+`LoadAnimSeq` with an `.obj` adds nothing and returns the number of sequences unchanged. Sample: the scene
+`objmodel.bb` in `tests/Bolt.Blitz.SmokeTests/EffectScenes` (an L-shaped model with an asymmetric texture, which would
+show a mirror or an upside-down texture).
+
+- **What is read.** `v`, `vt`, `vn` and `f` (triangles, quads and polygons of any size; the corner forms `v`, `v/vt`,
+  `v//vn` and `v/vt/vn`; negative indices counted back from the newest element); `o` and `g` (a `g` starts an object
+  only in a file that has had no `o` line: Blender writes `o`, and its `g` lines are then labels); `usemtl`, `mtllib`
+  and `s`. Text is UTF-8, or Latin-1 when it is not valid UTF-8; a byte-order mark is skipped; lines end with LF, CR LF
+  or CR; a backslash at the end of a line joins the next one. A line that starts with `#` is a comment, and on number
+  lines (`v 1 2 3 # note`) a `#` starts a comment to the end of the line. In names a `#` is part of the name:
+  `o`, `g`, `usemtl` and `mtllib`, and in the `.mtl` file `newmtl`, `map_Kd` and `map_d` (3ds Max names its materials
+  `Material #25`, and texture files can be called `wood#2.png`). So a comment after a name is read as part of it.
+- **Polygons.** A larger face is cut into triangles by ear clipping on its own plane, so a concave quad or polygon (Blender
+  writes them uncut) comes out right. A face of more than 1,024 corners, or one that ear clipping cannot finish
+  (corners on a line, an outline that crosses itself, or more than 4 times the square of the corner count point tests)
+  is cut as a fan from its first corner instead. A triangle is dropped only when its area is negligible next to its own
+  size. Two corners with the same position, texture coordinate and normal share one vertex of the object.
+- **Axes.** An OBJ point (X, Y, Z) becomes Blitz (X, Y, -Z), each face's corners are taken in the opposite order, and
+  texture coordinates (u, v) become (u, 1 - v), in both coordinate sets (a third number of a `vt` is ignored). This is
+  what a model exported from Blender (forward -Z, up Y, its defaults) needs to look in Bolt as it looks in Blender.
+  The Z mirror is the default `LoaderMatrix "obj"`, rows (1,0,0), (0,1,0), (0,0,-1); a program with files from a
+  Z-up tool can set another matrix, as it can for `.3ds`, and `Graphics3D` (a new 3D world) resets it with the others. A matrix that
+  mirrors reverses each face's corners, as it does for `.3ds`.
+- **Normals.** A corner with a `vn` uses it (through the matrix, made unit length; a `vn` of length 0 counts as
+  absent). A corner without one gets a computed normal: after `s off` or `s 0` the face's own (flat shading); after
+  `s N` the sum of the unit normals of the faces of group N that touch that position; in a part of the file with no
+  `s` line yet, smooth, as if there were one group. The format's own default is "off", but every other loader of
+  Bolt smooths a mesh without normals (as `UpdateNormals` does), and a ball that came out faceted would surprise
+  more than a cube that comes out rounded. A normal is never NaN: a zero sum gets the face's normal.
+- **Materials (`.mtl`).** `mtllib` names one or more `.mtl` files, each looked for by its file name alone in the
+  model's folder, then as written from the model's folder, then as written from the current folder. A name with spaces
+  is tried whole first, then split at spaces. A network name is never opened. `newmtl` makes a brush that `usemtl`
+  gives to the faces that follow; a later `newmtl` of the same name replaces the earlier one. Faces without a material,
+  or with a name no `.mtl` defines, get a plain white brush. The keywords of the `.mtl` match whatever their case
+  (`map_Kd`, `map_kd` and `Map_Kd` are the same; the `.obj` keywords are exact). A material's brush, and its texture,
+  are made when a `usemtl` first names it, so a library of 200 materials costs the textures of the ones the model uses.
+  A library name that cannot be found is looked for once; after 16 such names in one load the rest are not looked for
+  (each line still counts as skipped), so a file naming a hundred thousand missing libraries loads at once. A texture
+  of a material is looked for by its file name alone in the model's folder, then as written from the folder of the
+  `.mtl` file that names it, then as written from the current folder.
+
+  | In the `.mtl` | Becomes |
+  |---------------|---------|
+  | `Kd r g b` | the brush colour; white when the material has a `map_Kd`, whatever `Kd` says (tools disagree on whether `Kd` tints the texture, and Blender writes no `Kd` for a textured material) |
+  | `d a`, `Tr t` | the brush alpha, clamped to 0..1; `Tr` is alpha 1 - t and is used only when there is no `d` |
+  | `map_Kd [options] file` | the texture of layer 0 (options such as `-s` and `-clamp` are skipped with their arguments) |
+  | `map_d file` | when it names the same file as `map_Kd`, the texture is loaded with its alpha channel (texture flag 2); otherwise ignored |
+  | `Ks r g b`, `Ns n`, `illum i` | shininess = average(Ks) * min(Ns, 1000) / 1000; 0 when `illum` is 0 or 1, or `Ks` or `Ns` is missing. Blender's default material (`Ks 0.5`, `Ns 250`) gives 0.125 |
+
+- **What is ignored.** In the `.mtl`: everything not in the table (`Ka`, `Ke`, `Ni`, `Tf`, `map_Ks`, `map_Ka`,
+  `map_Bump`/`bump`, `map_Ns`, `disp`, `refl`, and the PBR extension `Pr`, `Pm`, `map_Pr` and the like). In the
+  `.obj`: curves and surfaces (`vp`, `cstype`, `curv`, `surf` ...), points (`p`) and lines (`l`), and vertex colours
+  (the extra numbers of a `v x y z r g b` line). A normal or specular map is something the program sets after loading,
+  with `TextureRole`. Writing OBJ files is not possible.
+- **Damaged files** load what is valid. An unreadable `v`, `vt`, `vn` or `f` line, a face with fewer than 3 corners or
+  with a corner that cannot be read, a face naming a position that does not exist, a `usemtl` of an undefined material
+  and a `mtllib` that cannot be read are skipped and counted; a skipped `v`, `vt` or `vn` line still takes its number,
+  so later faces keep pointing at the right elements. A `vt` or `vn` index that does not exist counts as absent for
+  that corner. `LoadMesh` returns 0 only when no triangle was made (an empty file, a text file that is not an OBJ, a
+  file of positions only); then the load gives 0, with the warning below when anything was skipped (an empty file or a
+  file of positions only skipped nothing, and writes none). Nothing is sized by what the file claims, so a line that
+  claims a huge index costs nothing. A face that names a `vt` or `vn` whose own line was skipped is itself skipped. A
+  smoothing group (`s N`) does not cross objects: the faces of group 3 in one object are not smoothed with those of
+  group 3 in the next. Spaces repeated in the name of an object (`o  a   b`) collapse to one (`a b`).
+- **The warning.** When anything was skipped, one line goes to the debug log in debug mode, once per command and
+  file per run, and the program goes on:
+  `LoadMesh "chair.obj": 3 lines skipped; line 17: the face names position 99 of 8` ("1 line skipped" for one).
+  The text gives the first skipped line with its number and the reason; text quoted from the file is cut to 64
+  characters.
+
+#### glTF 2.0 (`.gltf` and `.glb`)
+
+No new command, but a format Blitz3D does not read: `LoadMesh`, `LoadAnimMesh` and `LoadAnimSeq` read `.gltf` and
+`.glb` files. Animated, skinned characters with several animations load, each animation a sequence at 60 frames a
+second. What is read, what is ignored and the limits are under [glTF models](#gltf-models-gltf-and-glb) in "Loaded
+models".
 
 ### Things to know about Bolt's own commands
 

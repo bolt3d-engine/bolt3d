@@ -18,9 +18,30 @@ The handle of the new effect. Attach it to a camera with `AddCameraEffect`.
 
 ## Example
 
-```bb
+```bb run
+Graphics3D 640,480,0,2
+SetBuffer BackBuffer()
+cam = CreateCamera()
+PositionEntity cam, 0, 1.5, -6
+CameraClsColor cam, 20,25,50
+ground = CreatePlane()
+EntityColor ground, 90, 120, 90
+For i = 0 To 9
+	lamp = CreateSphere(12)
+	ScaleEntity lamp, 0.4, 0.4, 0.4
+	PositionEntity lamp, (i Mod 2) * 5 - 2.5, 2.5, (i / 2) * 3
+	EntityColor lamp, 255,220,140
+	EntityFX lamp, 1
+Next
 smooth = CreateEdgeSmoothing()
-AddCameraEffect cam, smooth   ; after all the other effects
+AddCameraEffect cam, smooth
+on = 1
+While Not KeyHit(1)
+	t# = MilliSecs() / 1000.0
+	If KeyHit(57) Then on = 1 - on : EffectEnable smooth, on
+	RenderWorld
+	Text 10, 10, "Space: edge smoothing on/off (now " + on + ").  Esc: quit"
+	Flip
+Wend
+End
 ```
-
-The sample [effects.bb](example:effects.bb) uses it (key 7).

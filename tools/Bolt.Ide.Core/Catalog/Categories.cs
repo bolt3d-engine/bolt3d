@@ -11,6 +11,10 @@ internal static class Categories
         ["CameraEffectCommands"] = "Camera effects",
         ["ConsoleCommands"] = "Console",
         ["MathCommands"] = "Maths",
+        ["BodyCommands"] = "Physics 2D",
+        ["PhysicsCommands"] = "Physics 3D",
+        ["JointCommands"] = "Physics 3D",
+        ["Md2Commands"] = "MD2",
     };
 
     /// <summary>The title of the category of the commands of the class <paramref name="className"/>.</summary>

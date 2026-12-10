@@ -23,7 +23,9 @@ Six small programs for beginners. Each has a help page that builds it step by st
 - [bumps.bb](bumps.bb): Two cobblestone boxes under a circling light, the right one with a normal map.
 - [shadows.bb](shadows.bb): A turning sun, casting and receiving switched off per entity, and a fence of instances.
 - [effects.bb](effects.bb): A colonnade where keys 1 to 7 switch on one of the seven built-in camera effects and 0 none.
+- [level.bb](level.bb): A glide through a Quake 3 level with LoadBSP, BSPLighting and BSPAmbientLight; Space switches the lightmaps. The level is OpenArena's oa_dm1 by the OpenArena Team, GPL-2+, credited in level/CREDITS.md.
 
 ## Demos
 
 - [The island](island/island.bb): A 90-second tour of a tropical island in seven stops, then free flight with Space.
+- [The dancing shark](shark/shark.bb): A hammerhead shark dances to music on a disco floor: an .obj model, VertexCoords bending its tail, and lights and tiles on the beat.

@@ -1,0 +1,13 @@
+# collide: printed by Blitz3D 1.98 (World3DBspTests, BOLT_RECORD_ORACLE=1)
+117.999 0.0 0.0
+1
+1
+128.0 0.0 0.0
+-1.0 0.0 0.0
+0
+0
+1
+10.0 -128.0 20.0
+0.0 1.0 0.0
+0
+0

@@ -16,10 +16,11 @@ Tells you whether the program is running on Windows.
 
 ## Example
 
-```bb
+```bb run
 If IsWindows() Then
 	saves$ = "saves\"
 Else
 	saves$ = "saves/"
 EndIf
+Print "Saved games go in " + saves$
 ```
