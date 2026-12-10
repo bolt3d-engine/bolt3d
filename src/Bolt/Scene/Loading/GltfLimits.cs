@@ -51,7 +51,13 @@ internal static class GltfLimits
     /// cannot flood the output or the memory.</summary>
     public const int MaxSentences = 16;
 
+    /// <summary>Distinct names of buffer or image files beside the model that may be not served (missing,
+    /// unreadable or not allowed) before no further file is looked for: past this every name not already read is
+    /// not served, without touching the disk, so a hostile file naming hundreds of thousands of missing files still
+    /// loads quickly. A name not served is remembered, so naming it again costs nothing.</summary>
+    public const int MaxFilesNotServed = 1024;
+
     /// <summary>Pixels a side of an image the materials decode when there is no graphics device to ask (whose
     /// <c>MaxTextureSize</c> is the limit otherwise): the engine's own figure for a texture file.</summary>
-    public const int MaxTextureSideWithoutDevice = 16384;
+    public const int MaxTextureSideWithoutDevice = WorldTexture.MaxSideWithoutDevice;
 }

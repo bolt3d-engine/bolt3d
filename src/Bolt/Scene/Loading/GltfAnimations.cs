@@ -319,7 +319,7 @@ internal sealed class GltfAnimations(GltfLoader.Reading reading)
             throw new GltfLoader.Refused($"the values accessor of channel {channel.Index} of animation {channel.Animation} says "
                 + $"{stated} values, but the file holds {held}");
         foreach (var v in values)
-            if (!IsFinite(v))
+            if (!GltfLoader.Reading.IsFinite(v))
                 throw new GltfLoader.Refused($"channel {channel.Index} of animation {channel.Animation} has a value that is not a finite number");
         return values;
     }
@@ -358,7 +358,7 @@ internal sealed class GltfAnimations(GltfLoader.Reading reading)
                     v = Vector4.Lerp(ValueAt(k), ValueAt(k + 1), s);
             }
             // finite keys can still overflow between them (a cubic spline's large tangents)
-            if (!IsFinite(v))
+            if (!GltfLoader.Reading.IsFinite(v))
                 throw new GltfLoader.Refused($"channel {channel.Index} of animation {channel.Animation} gives a value that is "
                     + $"not a finite number at frame {f}");
             samples[f] = rotation ? Unit(v, channel) : v;
@@ -402,8 +402,6 @@ internal sealed class GltfAnimations(GltfLoader.Reading reading)
         var sin = MathF.Sin(angle);
         return MathF.Sin((1 - s) * angle) / sin * a + MathF.Sin(s * angle) / sin * b;
     }
-
-    static bool IsFinite(Vector4 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z) && float.IsFinite(v.W);
 
     /// <summary><paramref name="q"/> (finite) made of length one, its length taken in double so that large parts do
     /// not overflow; refused when it has none.</summary>

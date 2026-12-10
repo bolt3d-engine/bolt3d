@@ -62,10 +62,10 @@ namespace Bolt.Scene.Loading;
 /// later by an animation turns its faces inside out, as in the other formats.</para>
 /// <para><b>Limits.</b> A vertex names a bone in a byte, 255 meaning none, so a skin of more than
 /// <see cref="GltfLimits.MaxSkinJoints"/> joints is not loaded: the mesh loads without bones, its vertices where
-/// the file has them, with one sentence (<see cref="GltfLoader.Reading.Report"/>). So does a mesh whose skin names a joint that is
-/// no node of the scene (it has no entity). A skin of more joints than the <see cref="Mesh.MaxBones"/> - 1 a draw
-/// passes is loaded, with one sentence: its surfaces that use a later joint are drawn without bones, as an
-/// oversized <c>.b3d</c> is.</para>
+/// the file has them, with one sentence (<see cref="ReportProblems"/>, given only when the read succeeds). So does
+/// a mesh whose skin names a joint that is no node of the scene (it has no entity). A skin of more joints than the
+/// <see cref="Mesh.MaxBones"/> - 1 a draw passes is loaded, with one sentence: its surfaces that use a later joint
+/// are drawn without bones, as an oversized <c>.b3d</c> is.</para>
 /// <para><b>Refused</b> (the file gives null): a weight that is negative or not a finite number, or weights whose
 /// sum is not; a joint number with a weight that is not one of the skin's joints; <c>JOINTS_0</c> or
 /// <c>WEIGHTS_0</c> of another type than <c>VEC4</c> or with another count than the primitive's vertices; inverse
@@ -124,6 +124,13 @@ internal sealed class GltfSkins(GltfLoader.Reading reading)
         foreach (var pending in _pending)
             Finish(pending);
         _pending.Clear();
+    }
+
+    /// <summary>Says what was found about the skins, a sentence a problem, through
+    /// <see cref="GltfLoader.Reading.Report"/>: called only when the read succeeds, so that a refused file has one
+    /// sentence (as the materials' are held, <see cref="GltfMaterials.ReportProblems"/>).</summary>
+    public void ReportProblems()
+    {
         if (_collapse)
             return;
         if (_tooManyToLoad != None)

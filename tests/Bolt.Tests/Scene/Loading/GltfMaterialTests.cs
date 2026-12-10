@@ -478,6 +478,70 @@ public sealed class GltfMaterialTests : IDisposable
         _output.WriteLine(problems.Seen[^1]);
     }
 
+    /// <summary>A real model of a few hundred textures, a third of them missing, two meshes naming each: every
+    /// present texture is drawn, every missing one leaves its layers empty, and the sentences are as for any missing
+    /// image (capped, then the count).</summary>
+    [Fact]
+    public void HundredsOfTextures_SomeMissing_ThePresentOnesLoad()
+    {
+        const int count = 300;
+        var w = new GltfWriter();
+        for (var i = 0; i < count; i++)
+        {
+            var material = w.AddMaterial(Textured(w.AddTexture(w.AddImage(TwoAlphas(), $"t{i}.png"))));
+            AddTriangle(w, material, name: $"a{i}");
+            AddTriangle(w, material, name: $"b{i}");
+        }
+        var path = w.WriteGltf(_temp, "model");
+        var missing = 0;
+        for (var i = 0; i < count; i += 3, missing++) File.Delete(Path.Combine(_temp, $"t{i}.png"));
+
+        using var problems = new LoaderProblems();
+        using var failures = new LoaderFailures();
+        var root = ModelLoader.LoadAnimated(_world, path);
+        failures.AssertNone();
+        Assert.NotNull(root);
+        for (var i = 0; i < count; i++)
+        {
+            var layers = i % 3 == 0 ? 0 : 1;
+            Assert.Equal(layers, BrushOf(root, $"a{i}").LayerCount);
+            Assert.Equal(layers, BrushOf(root, $"b{i}").LayerCount);
+        }
+        Assert.Equal(GltfLimits.MaxSentences + 1, problems.Seen.Count);
+        Assert.Contains("\"t0.png\" beside the model is missing", problems.Seen[0]);
+        Assert.Contains((missing - GltfLimits.MaxSentences).ToString(System.Globalization.CultureInfo.InvariantCulture), problems.Seen[^1]);
+    }
+
+    /// <summary>Past <see cref="GltfLimits.MaxFilesNotServed"/> names not served, no further file is looked for: a
+    /// file already read is still given (here by another image naming it), a file not read yet is not, and the
+    /// sentence says why; the model loads.</summary>
+    [Fact]
+    public void PastTheNamesNotServed_NoFurtherFileIsLookedFor()
+    {
+        var w = new GltfWriter();
+        AddTriangle(w, w.AddMaterial(Textured(w.AddTexture(w.AddImage(TwoAlphas(), "read.png")))), name: "first");
+        for (var i = 0; i < GltfLimits.MaxFilesNotServed; i++)
+            w.AddImage(TwoAlphas(), $"gone{i}.png");   // unused, and deleted below
+        var again = (JsonObject)w.Json["images"]![0]!.DeepClone();
+        ((JsonArray)w.Json["images"]!).Add(again);
+        AddTriangle(w, w.AddMaterial(Textured(w.AddTexture(((JsonArray)w.Json["images"]!).Count - 1))), name: "again");
+        AddTriangle(w, w.AddMaterial(Textured(w.AddTexture(w.AddImage(TwoAlphas(), "late.png")))), name: "late");
+        var path = w.WriteGltf(_temp, "model");
+        for (var i = 0; i < GltfLimits.MaxFilesNotServed; i++) File.Delete(Path.Combine(_temp, $"gone{i}.png"));
+
+        using var problems = new LoaderProblems();
+        using var failures = new LoaderFailures();
+        var root = ModelLoader.LoadAnimated(_world, path);
+        failures.AssertNone();
+        Assert.NotNull(root);
+        Assert.Equal(1, BrushOf(root, "first").LayerCount);
+        Assert.Equal(1, BrushOf(root, "again").LayerCount);
+        Assert.Equal(0, BrushOf(root, "late").LayerCount);
+        var sentence = Assert.Single(problems.Seen);
+        Assert.Contains("\"late.png\" beside the model was not looked for", sentence);
+        _output.WriteLine(sentence);
+    }
+
     void AssertLayerLeftEmpty(string path, string named)
     {
         using var problems = new LoaderProblems();

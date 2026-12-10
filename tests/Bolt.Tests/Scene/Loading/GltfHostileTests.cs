@@ -293,6 +293,50 @@ public sealed class GltfHostileTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(0, _world.Textures.ActiveCount);
     }
 
+    /// <summary>The longest one read of a file naming <see cref="ManyImages"/> missing images may take: well under
+    /// <see cref="LoadBudget"/> (before missing names were remembered and capped, 7 s).</summary>
+    static readonly TimeSpan MissingFilesBudget = TimeSpan.FromSeconds(2);
+
+    /// <summary>Images of the files naming missing images over and over.</summary>
+    const int ManyImages = 200_000;
+
+    /// <summary>A file of 200,000 images (none used) whose files are missing, all naming one file or each its own:
+    /// both reads give the model, quickly. The missing names are remembered and, past
+    /// <see cref="GltfLimits.MaxFilesNotServed"/>, not looked for at all.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ManyImagesOfMissingFiles_LoadQuickly(bool distinct)
+    {
+        var w = Triangle();
+        var images = new JsonArray();
+        for (var i = 0; i < ManyImages; i++)
+            images.Add(new JsonObject { ["uri"] = distinct ? $"m{i}.png" : "m.png" });
+        w.Json["images"] = images;
+        var path = w.WriteGltf(_temp, distinct ? "distinct" : "same");
+
+        using var failures = new LoaderFailures();
+        using var problems = new LoaderProblems();
+        File.ReadAllBytes(path);   // the system's first read of a new file (a virus scan) is not the loader's time
+        var clock = Stopwatch.StartNew();
+        var tree = ModelLoader.LoadAnimated(_world, path);
+        var animatedTime = clock.Elapsed;
+        clock.Restart();
+        var mesh = ModelLoader.Load(_world, path);
+        var meshTime = clock.Elapsed;
+        failures.AssertNone();
+        output.WriteLine($"{new FileInfo(path).Length} bytes: {animatedTime.TotalSeconds:0.000} s (LoadAnimMesh), "
+            + $"{meshTime.TotalSeconds:0.000} s (LoadMesh)");
+        Assert.NotNull(tree);
+        Assert.NotNull(mesh);
+        Assert.Empty(problems.Seen);   // no image is used, so none is missed
+        tree.Free();
+        mesh.Free();
+        Assert.Empty(_world.Entities);
+        Assert.True(animatedTime <= MissingFilesBudget && meshTime <= MissingFilesBudget,
+            $"took {animatedTime.TotalSeconds:0.0} s (LoadAnimMesh) and {meshTime.TotalSeconds:0.0} s (LoadMesh)");
+    }
+
     [Fact]
     public void ARequiredDracoExtension_IsRefusedByName()
     {

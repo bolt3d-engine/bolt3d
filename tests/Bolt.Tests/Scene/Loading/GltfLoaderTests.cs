@@ -1097,9 +1097,17 @@ public sealed class GltfLoaderTests(ITestOutputHelper output) : IDisposable
         return Assert.IsType<List<int>>(field.GetValue(node));
     }
 
+    /// <summary>The loader's own check as the read makes it: the child lists copied out of the library, then the
+    /// forest checked.</summary>
+    static string? OwnCheck(ModelRoot model, out int[] parents)
+    {
+        parents = [];
+        return GltfLoader.ChildLists(model, out var problem) is { } children ? GltfLoader.CheckForest(children, out parents) : problem;
+    }
+
     string GraphRefused(ModelRoot model)
     {
-        var problem = GltfLoader.CheckNodeGraph(model, out _);
+        var problem = OwnCheck(model, out _);
         Assert.False(string.IsNullOrWhiteSpace(problem));
         output.WriteLine(problem);
         return problem!;
@@ -1110,7 +1118,7 @@ public sealed class GltfLoaderTests(ITestOutputHelper output) : IDisposable
     {
         var model = Chain(GltfLimits.MaxDepth);
         model.UseScene(0).CreateNode().CreateNode();
-        Assert.Null(GltfLoader.CheckNodeGraph(model, out var parents));
+        Assert.Null(OwnCheck(model, out var parents));
         Assert.Equal(GltfLimits.MaxDepth + 2, parents.Length);
         Assert.Equal(-1, parents[0]);
         Assert.Equal(GltfLimits.MaxDepth - 2, parents[GltfLimits.MaxDepth - 1]);

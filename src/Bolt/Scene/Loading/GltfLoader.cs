@@ -30,14 +30,17 @@ namespace Bolt.Scene.Loading;
 /// machine. The model file and everything read for it together are capped at
 /// <see cref="ModelLoader.MaxFileBytes"/>. A name that is not served gives the library no bytes, with the reason
 /// kept by name (<see cref="Reading.NotServed"/>); a buffer left without bytes refuses the file, an image is the
-/// materials' business. Data URIs and the binary chunk of a <c>.glb</c> are the library's own.</para>
+/// materials' business. A name not served is remembered, so naming it again does not touch the disk; once
+/// <see cref="GltfLimits.MaxFilesNotServed"/> names are not served, no further file is looked for (a file already
+/// read is still given), so a file naming hundreds of thousands of missing files loads quickly. Data URIs and the
+/// binary chunk of a <c>.glb</c> are the library's own.</para>
 /// <para><b>The loader's own check of the nodes.</b> The pre-check and the library are two readers of one JSON
 /// and could disagree about it, and a stack overflow inside the library cannot be caught. So before anything
-/// that follows the node graph is asked of the library, <see cref="CheckNodeGraph"/> checks the library's own node
-/// list without recursion: at most <see cref="GltfLimits.MaxNodes"/> nodes, every child a node of the file, no node
-/// with two parents, no cycle, nesting no deeper than <see cref="GltfLimits.MaxDepth"/>. Only a node's own
-/// properties and its child list are ever read: never its parent, its world matrix or any other member with which
-/// the library walks the graph itself. The tree is then built with an explicit stack.</para>
+/// that follows the node graph is asked of the library, the loader checks the library's own node list without
+/// recursion (<see cref="ChildLists"/>, then <see cref="CheckForest"/>): at most <see cref="GltfLimits.MaxNodes"/>
+/// nodes, every child a node of the file, no node with two parents, no cycle, nesting no deeper than
+/// <see cref="GltfLimits.MaxDepth"/>. Only a node's own properties and its child list are ever read: never its
+/// parent, its world matrix or any other member with which the library walks the graph itself. The tree is then built with an explicit stack.</para>
 /// <para><b>The tree.</b> The file's default scene, else its first scene; without scenes, every node that has no
 /// parent. A scene may list only nodes without a parent, each once. The root is an unnamed model
 /// (<see cref="ModelReadContext.CreateModel"/>), as for <c>.x</c>; the scene's nodes are its children in file
@@ -107,8 +110,8 @@ internal sealed class GltfLoader : IModelFormat
     /// <summary>A node's depth while the walk up from it is still under way (<see cref="CheckForest"/>).</summary>
     const int OnPath = -1;
 
-    /// <summary>The value of a full colour channel in a vertex colour.</summary>
-    const float ChannelMax = 255;
+    /// <summary>The value of a full colour or alpha channel (in a vertex colour, in a pixel).</summary>
+    internal const float ChannelMax = byte.MaxValue;
 
     /// <summary>An axis of a node's matrix shorter than this has no direction (<see cref="TakeApart"/>).</summary>
     const float DegenerateAxis = 1e-6f;
@@ -150,19 +153,10 @@ internal sealed class GltfLoader : IModelFormat
 
     // ---------------------------------------------------------------- the node graph
 
-    /// <summary>The loader's own check of the library's nodes (see the class remarks): null when they are a forest
-    /// within the limits, with each node's parent (-1: none) in <paramref name="parents"/>; otherwise why not.
-    /// Reads only each node's child list; no recursion.</summary>
-    internal static string? CheckNodeGraph(Gltf.ModelRoot root, out int[] parents)
-    {
-        parents = [];
-        return ChildLists(root, out var problem) is { } children ? CheckForest(children, out parents) : problem;
-    }
-
     /// <summary>Every node's children as node numbers, copied out of the library; null and
     /// <paramref name="problem"/> when there are more than <see cref="GltfLimits.MaxNodes"/> nodes or a child is no
     /// node of the file.</summary>
-    static int[][]? ChildLists(Gltf.ModelRoot root, out string? problem)
+    internal static int[][]? ChildLists(Gltf.ModelRoot root, out string? problem)
     {
         problem = null;
         var nodes = root.LogicalNodes;
@@ -205,7 +199,7 @@ internal sealed class GltfLoader : IModelFormat
     /// forest no deeper than <see cref="GltfLimits.MaxDepth"/>, with each node's parent in
     /// <paramref name="parents"/>; otherwise why not. Walked from each node up through its one parent, each node
     /// once.</summary>
-    static string? CheckForest(int[][] children, out int[] parents)
+    internal static string? CheckForest(int[][] children, out int[] parents)
     {
         var count = children.Length;
         parents = new int[count];
@@ -345,9 +339,9 @@ internal sealed class GltfLoader : IModelFormat
         /// <summary>The file, the hints, entity and texture making.</summary>
         public ModelReadContext Context { get; } = context;
 
-        /// <summary>The file as the library read it. Its node graph has passed <see cref="CheckNodeGraph"/>; even so,
-        /// ask a node only for its own properties and its children (see the class remarks), and ask the library
-        /// inside <see cref="FromLibrary{T}"/>.</summary>
+        /// <summary>The file as the library read it. Its node graph has passed the loader's own check
+        /// (<see cref="CheckForest"/>); even so, ask a node only for its own properties and its children (see the
+        /// class remarks), and ask the library inside <see cref="FromLibrary{T}"/>.</summary>
         public Gltf.ModelRoot Root { get; private set; } = null!;
 
         /// <summary>The entity of every node of the scene, by the node's index in the file
@@ -419,6 +413,7 @@ internal sealed class GltfLoader : IModelFormat
             try
             {
                 var root = Body();
+                _skins?.ReportProblems();
                 if (_skippedModes)
                     Report("points and lines in the file are not drawn: only triangles, triangle strips and triangle fans are");
                 if (_inexactMatrix != None)
@@ -531,16 +526,22 @@ internal sealed class GltfLoader : IModelFormat
         // ------------------------------------------------------------ files beside the model
 
         /// <summary>The library's file reader: the bytes of <paramref name="name"/>, or none with the reason noted
-        /// (<see cref="NotServed"/>). Never throws, so that a missing image does not end the read. A read for the
+        /// (<see cref="NotServed"/>; a name noted there is answered from it, and past
+        /// <see cref="GltfLimits.MaxFilesNotServed"/> of them no further file is looked for: see the class remarks,
+        /// "Files beside the model"). Never throws, so that a missing image does not end the read. A read for the
         /// animations alone (<see cref="LoadHints.AnimationOnly"/>) gives an image no bytes without opening its file,
         /// and notes nothing: only buffers hold what it reads.</summary>
         ArraySegment<byte> Serve(string? name)
         {
             if (name is not null && _imagesNotRead is { } images && images.Contains(name))
                 return new ArraySegment<byte>(NoBytes());
-            if (ReadBeside(name, out var reason) is { } bytes)
-                return new ArraySegment<byte>(bytes);
-            NotServed[name ?? ""] = reason;
+            // a name not served once is not looked for again
+            if (!NotServed.TryGetValue(name ?? "", out var reason))
+            {
+                if (ReadBeside(name, out reason) is { } bytes)
+                    return new ArraySegment<byte>(bytes);
+                NotServed.Add(name ?? "", reason);
+            }
             var none = NoBytes();
             _noBytes.Add(none, reason);
             return new ArraySegment<byte>(none);
@@ -565,8 +566,17 @@ internal sealed class GltfLoader : IModelFormat
                     reason = $"the file names \"{Short(name)}\", which is not a file beside the model: such names are not opened";
                     return null;
                 }
-                var path = FileNames.MatchExistingCase(Path.GetFullPath(Path.Combine(_folder, decoded)));
-                if (!_served.TryGetValue(path, out var bytes))
+                var full = Path.GetFullPath(Path.Combine(_folder, decoded));
+                if (_served.TryGetValue(full, out var bytes))
+                    return bytes;
+                if (NotServed.Count >= GltfLimits.MaxFilesNotServed)
+                {
+                    reason = $"the file \"{Short(name)}\" beside the model was not looked for: "
+                        + $"{GltfLimits.MaxFilesNotServed} other files the model names were not read";
+                    return null;
+                }
+                var path = FileNames.MatchExistingCase(full);
+                if (!_served.TryGetValue(path, out bytes))
                 {
                     bytes = ModelLoader.ReadFile(path, ModelLoader.MaxFileBytes - Context.Data.Length - _servedBytes);
                     if (bytes is not null)
@@ -575,6 +585,8 @@ internal sealed class GltfLoader : IModelFormat
                         _servedBytes += bytes.Length;
                     }
                 }
+                if (bytes is not null)
+                    _served.TryAdd(full, bytes);   // the name as written finds it without the disk next time
                 if (bytes is null)
                     reason = $"the file \"{Short(name)}\" beside the model is missing, cannot be read or is too large";
                 return bytes;
@@ -689,7 +701,7 @@ internal sealed class GltfLoader : IModelFormat
 
         static bool IsFinite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
 
-        static bool IsFinite(Vector4 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z) && float.IsFinite(v.W);
+        internal static bool IsFinite(Vector4 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z) && float.IsFinite(v.W);
 
         internal static bool IsFinite(Matrix4x4 m) =>
             IsFinite(new Vector3(m.M11, m.M12, m.M13)) && IsFinite(new Vector3(m.M21, m.M22, m.M23))

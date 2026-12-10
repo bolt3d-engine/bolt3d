@@ -137,10 +137,10 @@ public static class ModelLoader
 
     static readonly AsyncLocal<Action<string>?> problem = new();
 
-    /// <summary>Called with one sentence saying why a format refused a file (<see cref="ModelReadContext.Report"/>),
-    /// before the load returns null: a file error, not a bug. Tests record it; the Blitz layer can show it as a debug
-    /// line. Per async flow, as <see cref="UnexpectedFailure"/>: set it around a load and restore the previous value
-    /// after.</summary>
+    /// <summary>Called with one sentence from a format (<see cref="ModelReadContext.Report"/>): why it refused a file,
+    /// before the load returns null (a file error, not a bug), or what it left out of a file that still loads. Tests
+    /// record it; the Blitz layer can show it as a debug line. Per async flow, as <see cref="UnexpectedFailure"/>: set
+    /// it around a load and restore the previous value after.</summary>
     public static Action<string>? Problem
     {
         get => problem.Value;
@@ -190,8 +190,8 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
 
     public LoadHints Hints { get; } = hints;
 
-    /// <summary>Says in one sentence why the file is refused (<see cref="ModelLoader.Problem"/>); the format then
-    /// returns null.</summary>
+    /// <summary>Says in one sentence (<see cref="ModelLoader.Problem"/>) why the file is refused, after which the
+    /// format returns null, or what was left out of a file that still loads.</summary>
     public void Report(string sentence) => ModelLoader.Problem?.Invoke(sentence);
 
     /// <summary>A model under <paramref name="parent"/> (null: the world's root), freed if the read fails.</summary>

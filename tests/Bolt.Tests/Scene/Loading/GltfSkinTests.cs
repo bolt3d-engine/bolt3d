@@ -591,6 +591,16 @@ public sealed class GltfSkinTests(ITestOutputHelper output) : IDisposable
 
     // ---------------------------------------------------------------- too many joints
 
+    /// <summary>A skin of too many joints in a file refused later, by a broken animation: one sentence, the reason
+    /// the file is refused (the skin's sentence is held until the read succeeds).</summary>
+    [Fact]
+    public void Skin_TooManyJoints_InARefusedFile_GivesOnlyTheRefusal()
+    {
+        var s = Make(new StripOptions { JointCount = 300, Held = true });
+        s.W.AddAnimation("broken", new GltfWriter.Channel(0, "translation", [0, 1], [0, 0, 0, float.NaN, 0, 0]));
+        Assert.DoesNotContain("300", Refused(s, "refused"));
+    }
+
     [Fact]
     public void Skin_TooManyJoints()
     {

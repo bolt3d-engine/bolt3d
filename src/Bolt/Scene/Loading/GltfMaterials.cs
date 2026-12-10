@@ -45,9 +45,6 @@ namespace Bolt.Scene.Loading;
 /// </remarks>
 internal sealed class GltfMaterials(GltfLoader.Reading reading)
 {
-    /// <summary>The value of a full alpha channel.</summary>
-    const float ChannelMax = 255;
-
     /// <summary>The coordinate sets a layer may use: the loader reads <c>TEXCOORD_0</c> and <c>TEXCOORD_1</c>.</summary>
     const int MaxCoordSet = 1;
 
@@ -258,7 +255,7 @@ internal sealed class GltfMaterials(GltfLoader.Reading reading)
                 for (var i = 0; i < pixels.Length; i++)
                     pixels[i] = pixels[i] with
                     {
-                        A = pixels[i].A / ChannelMax * treatment.FactorAlpha >= treatment.Cutoff ? byte.MaxValue : byte.MinValue,
+                        A = pixels[i].A / GltfLoader.ChannelMax * treatment.FactorAlpha >= treatment.Cutoff ? byte.MaxValue : byte.MinValue,
                     };
                 return TextureFlags.Color | TextureFlags.Masked;
             default:

@@ -246,8 +246,8 @@ public sealed class Texture : GraphicsResource
     }
 
     /// <summary>
-    /// <see cref="LoadPixels(string, int, long, out int, out int)"/> on a BMP, PNG or JPG image held in memory (an image
-    /// inside a model file): the size in the header is checked against <paramref name="maxSide"/> and
+    /// <see cref="LoadPixels(string, int, long, out int, out int)"/> on an image held in memory (an image inside a model
+    /// file), in any format StbImageSharp decodes (PNG, JPEG, BMP, TGA, GIF, PSD): the size in the header is checked against <paramref name="maxSide"/> and
     /// <paramref name="maxPixels"/> before anything is decoded. <paramref name="hasAlpha"/> says whether the image
     /// stores an alpha channel (RGBA, or grey with alpha). Throws <see cref="InvalidDataException"/> for bytes that
     /// cannot be decoded and for an image larger than the limits.
