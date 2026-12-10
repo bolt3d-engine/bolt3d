@@ -346,6 +346,12 @@ game and to every example that uses media from outside the project:
 3. Keep the media small (the credited files together stay under 15 MB), name the files in lower case, and write paths
    in the program with `/`, with no drive letter.
 
+4. A program that writes files (the high-score table of a game, a saved bank) writes them into a folder called `Bolt3D` inside the
+   system's temporary folder, `SystemProperty("tempdir")`, and makes the folder if it is missing. It never writes beside the program or
+   in the examples folder, which is read-only. Its help page has a section `## What it leaves behind` that says which files it writes and
+   what deletes them. (On Linux and macOS `SystemProperty("tempdir")` returns backslashes, a known fault; the programs add a
+   `/` after it if it does not end with a separator, and use the result as it is.)
+
 `tests/Bolt.Ide.Tests/Core/ExampleMediaTests.cs` checks all of this: every media file is credited, every row is
 whole, and a program that loads a credited work has a page with a `## Media` section that names the author.
 

@@ -272,6 +272,44 @@ public sealed partial class ExampleMediaTests
         Assert.Contains("`sprites/`", Section(credits, "## Made for Bolt"));
     }
 
+    /// <summary>Categories whose example comes in Task 4 (media), so their introduction need not link one yet. Remove a
+    /// title as its example arrives.</summary>
+    static readonly string[] PendingExampleCategories = ["Animation", "Audio", "Brush", "Loading", "MD2", "Sprite", "Terrain", "Texture"];
+
+    [Fact]
+    public void EveryCategoryHasAnExample()
+    {
+        var failures = new List<string>();
+        var categories = CommandCatalog.Default.All.Where(c => c.Implemented).Select(c => c.Category).Distinct().Order();
+        foreach (var category in categories)
+        {
+            var file = Path.Combine(help, "categories", HelpLibrary.CategorySlug(category) + ".md");
+            var text = File.ReadAllText(file);
+            var linksExample = text.Contains("](example:", StringComparison.Ordinal) || text.Contains("](tutorials/", StringComparison.Ordinal)
+                || text.Contains("](page:tutorials/", StringComparison.Ordinal);
+            var none = text.Contains("There is no example for this category.", StringComparison.Ordinal);
+            if (PendingExampleCategories.Contains(category))
+                continue;
+            if (none && category != "MD2")
+                failures.Add($"{category}: only MD2 may say there is no example");
+            else if (!linksExample && !none)
+                failures.Add($"{category}: its introduction links no example or tutorial");
+        }
+        Assert.True(failures.Count == 0, Environment.NewLine + string.Join(Environment.NewLine, failures));
+    }
+
+    [Fact]
+    public void PendingExampleCategoriesAreRealAndNotYetLinked()
+    {
+        var real = CommandCatalog.Default.Categories.ToHashSet(StringComparer.Ordinal);
+        foreach (var category in PendingExampleCategories)
+        {
+            Assert.Contains(category, real);
+            var text = File.ReadAllText(Path.Combine(help, "categories", HelpLibrary.CategorySlug(category) + ".md"));
+            Assert.DoesNotContain("](example:", text);
+        }
+    }
+
     // ----- the checks themselves: a tree that breaks every rule
 
     [Fact]
@@ -290,7 +328,7 @@ public sealed partial class ExampleMediaTests
             File.WriteAllText(Path.Combine(s, "island", "free.png"), "x");
             File.WriteAllText(Path.Combine(s, "game.bb"), "; by Nobody\nLoadImage(\"gems/Gem.PNG\")\nx$ = \"C:\\a\\b.png\"\n");
             File.WriteAllText(Path.Combine(h, "examples.md"), "## Examples\n- [Game](game.bb): A game. (help: examples/game)\n");
-            File.WriteAllText(Path.Combine(h, "examples", "game.md"), "# Game\n\n## Media\n\nSomebody, https://opengameart.org/other\n");
+            File.WriteAllText(Path.Combine(h, "examples", "game.md"), "# Game\n\n## Media\n\nSomeone Else, https://opengameart.org/other\n");
             File.WriteAllText(Path.Combine(s, "CREDITS.md"),
                 "# Credits\n\n| File | Work | Author | Licence | Page | Changed |\n|---|---|---|---|---|---|\n"
                 + "| `gems/Gem.PNG` | Gem | Somebody | GPL | https://example.com/x | maybe |\n"
@@ -304,7 +342,7 @@ public sealed partial class ExampleMediaTests
             Assert.Contains(rows, f => f.Contains("no author"));
             Assert.Contains(rows, f => f.Contains("maybe"));
             var pages = ProgramsMissingMediaSection(s, h);
-            Assert.Contains(pages, f => f.Contains("does not name the author Somebody"));
+            Assert.Contains(pages, f => f.StartsWith("game.bb: '## Media' does not name the author Somebody", StringComparison.Ordinal));
             Assert.Contains(pages, f => f.Contains("does not link https://example.com/x"));
             Assert.Contains(pages, f => f.Contains("the first comment block does not name the author Somebody"));
             var naming = NewProgramsAndMediaBreakNamingRules(s, h);

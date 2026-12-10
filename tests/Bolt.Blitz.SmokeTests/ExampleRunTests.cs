@@ -4,6 +4,16 @@ using Xunit.Abstractions;
 
 namespace Bolt.Blitz.SmokeTests;
 
+/// <summary>A theory that is skipped when <c>BOLT_NO_WINDOW_TESTS=1</c>: it opens a (small) program window.</summary>
+public sealed class WindowTheoryAttribute : TheoryAttribute
+{
+    public WindowTheoryAttribute()
+    {
+        if (Environment.GetEnvironmentVariable("BOLT_NO_WINDOW_TESTS") == "1")
+            Skip = "BOLT_NO_WINDOW_TESTS=1";
+    }
+}
+
 /// <summary>A fact that is skipped when <c>BOLT_NO_WINDOW_TESTS=1</c>: it opens a (small) program window.</summary>
 public sealed class WindowFactAttribute : FactAttribute
 {
@@ -22,7 +32,7 @@ public sealed class WindowFactAttribute : FactAttribute
 [Collection(WindowCollection.Name)]
 public sealed class ExampleRunTests(ITestOutputHelper log)
 {
-    const int Esc = 1, Space = 57;
+    const int Esc = 1, Space = 57, KeyA = 30, KeyS = 31, KeyI = 23;
 
     static string SamplesDir([CallerFilePath] string thisFile = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "samples", "blitz"));
@@ -83,5 +93,50 @@ public sealed class ExampleRunTests(ITestOutputHelper log)
         var (host, output) = Run("bounce.bb", 30, Esc);
         Assert.Equal("", output);
         Assert.InRange(host.Presents, 30, 40);
+    }
+
+    // The topic examples: 40 frames each, then Esc. Some also press a key, so that the code behind it runs once.
+
+    [WindowTheory]
+    [Trait("Category", "Gpu")]
+    [InlineData("input.bb", new[] { KeyA, Space })]
+    [InlineData("text.bb", new int[0])]
+    [InlineData("pixels.bb", new[] { KeyI })]
+    [InlineData("timing.bb", new int[0])]
+    [InlineData("banks.bb", new[] { 4 })]
+    [InlineData("entities.bb", new[] { 50 })]
+    [InlineData("mesh.bb", new int[0])]
+    [InlineData("camera.bb", new[] { 33 })]
+    [InlineData("lights.bb", new[] { 3 })]
+    [InlineData("collisions.bb", new[] { 200 })]
+    [InlineData("picking.bb", new[] { Space })]
+    public void TopicExample_runs_forty_frames_and_Esc_ends_it(string program, int[] keys)
+    {
+        var (host, output) = Run(program, 40, [.. keys, Esc]);
+        Assert.Equal("", output);
+        Assert.InRange(host.Presents, 40, 60);
+    }
+
+    static string Written(string name) => Path.Combine(Path.GetTempPath(), "Bolt3D", name);
+
+    [WindowFact]
+    [Trait("Category", "Gpu")]
+    public void Files_saves_the_table_in_the_Bolt3D_folder_of_the_temporary_folder()
+    {
+        File.Delete(Written("scores.dat"));
+        File.Delete(Written("scores.txt"));
+        try
+        {
+            Run("files.bb", 40, Space, Space, KeyS, Esc);
+            Assert.True(File.Exists(Written("scores.dat")), "scores.dat was not written");
+            var lines = File.ReadAllLines(Written("scores.txt"));
+            Assert.Equal(2, lines.Length);
+            Assert.Matches(@"^\w+: \d+$", lines[0]);
+        }
+        finally
+        {
+            File.Delete(Written("scores.dat"));
+            File.Delete(Written("scores.txt"));
+        }
     }
 }

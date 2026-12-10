@@ -1,1 +1,1 @@
-Effects that work on the picture a camera has drawn: glow, blur, depth of field, colour filter, wobble, god rays, edge smoothing, and effects you write yourself.
+Effects that work on the picture a camera has drawn: glow, blur, depth of field, colour filter, wobble, god rays, edge smoothing, and effects you write yourself. The example [effects.bb](example:effects.bb) switches on each of the built-in effects in turn.

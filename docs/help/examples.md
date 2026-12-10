@@ -23,6 +23,18 @@ Six small programs for beginners. Each has a help page that builds it step by st
 - [bumps.bb](bumps.bb): Two cobblestone boxes under a circling light, the right one with a normal map.
 - [shadows.bb](shadows.bb): A turning sun, casting and receiving switched off per entity, and a fence of instances.
 - [effects.bb](effects.bb): A colonnade where keys 1 to 7 switch on one of the seven built-in camera effects and 0 none.
+- [input.bb](input.bb): A live picture of the keyboard and the mouse: keys down, keys hit, buttons, wheel. (help: examples/input)
+- [text.bb](text.bb): Fonts, measuring text and a column of the string commands. (help: examples/text)
+- [pixels.bb](pixels.bb): A picture filled, inverted and blurred pixel by pixel, painted on with the mouse, with a magnifier. (help: examples/pixels)
+- [timing.bb](timing.bb): Three balls that show why movement should follow the clock; timers and a circling dot. (help: examples/timing)
+- [files.bb](files.bb): A high-score table written to a file, read back and listed with its folder. (help: examples/files)
+- [banks.bb](banks.bb): A bank of bytes shown as a grid: fill, poke, peek, copy, resize, save and load. (help: examples/banks)
+- [entities.bb](entities.bb): Parents and children: a small solar system of pivots. (help: examples/entities)
+- [mesh.bb](mesh.bb): A pyramid and a rippling flag built vertex by vertex. (help: examples/mesh)
+- [camera.bb](camera.bb): Fog, zoom, a second camera in a corner and a point projected to the screen. (help: examples/camera)
+- [lights.bb](lights.bb): A sun, a bulb and a spot light, each with its colour, range and cone. (help: examples/lights)
+- [collisions.bb](collisions.bb): Walking in a room with sliding collisions. (help: examples/collisions)
+- [picking.bb](picking.bb): Choosing 3D objects with the mouse, and a line of sight from a turret. (help: examples/picking)
 
 ## Demos
 
