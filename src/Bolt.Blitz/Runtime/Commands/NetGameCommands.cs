@@ -11,7 +11,7 @@ namespace Bolt.Blitz;
 /// <c>NetMsg...</c> functions read. Created by the first net game command; a run that uses none has none. Disposing it,
 /// as the end of the run does, leaves the game.
 /// </summary>
-public sealed class NetGameState : IDisposable
+internal sealed class NetGameState : IDisposable
 {
     /// <summary>The game; null until a starting command succeeds and again after StopNetGame. It stays set after 200.</summary>
     internal NetSession? Session;

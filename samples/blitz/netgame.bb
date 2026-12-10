@@ -47,8 +47,8 @@ While Not KeyHit(1)
 		Select NetMsgType()
 		Case 1
 			r.Remote = FindRemote(NetMsgFrom())
-			If r <> Null
-				comma = Instr(NetMsgData(), ",")
+			comma = Instr(NetMsgData(), ",")
+			If r <> Null And comma > 0
 				r\x = Left(NetMsgData(), comma - 1)
 				r\y = Mid(NetMsgData(), comma + 1)
 				r\seen = True

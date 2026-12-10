@@ -8,7 +8,8 @@ internal readonly record struct NetMessage(int Type, int From, int To, byte[] Da
 /// <summary>
 /// One machine's part in a net game, as Blitz3D's multiplay.cpp shows it to the program, over Bolt's own protocol: the
 /// host holds a connection to every joiner and relays between them.
-/// <para>Threads: per connection one reader and one writer (the writer also pings and notices silence); one accept thread
+/// <para>Threads: per connection one reader and one writer (the writer also pings), and a watchdog timer that keeps the
+/// connection's time bounds even while its writer is stuck in a write (see <see cref="Link"/>); one accept thread
 /// on the host's listener and on a joiner's migration listener; while the host is being replaced, one migration thread
 /// (see NetSession.Migration.cs). All are background threads named with <see cref="NetLimits.ThreadPrefix"/>.</para>
 /// <para>Two player tables: the network table (<see cref="_players"/>, <see cref="_machines"/>), changed by reader threads
@@ -285,8 +286,10 @@ internal sealed partial class NetSession : IDisposable
 
     /// <summary>
     /// Queues an encoded frame on one connection. A full queue drops an unreliable frame; a reliable one that does not fit
-    /// means the other side is not taking data: the host removes that machine, a joiner loses its host. Caller holds
-    /// <see cref="_gate"/>.
+    /// means the other side is not taking data: the host removes that machine; a joiner closes its host connection and
+    /// takes the path of a connection that closed or went silent (the probe tells a host that is gone, then the game
+    /// migrates, from this machine being cut off, then 200). A message that did not fit waits for the new host. Caller
+    /// holds <see cref="_gate"/>.
     /// </summary>
     private void SendTo(Link link, byte[] frame, bool reliable)
     {
@@ -294,7 +297,10 @@ internal sealed partial class NetSession : IDisposable
         if (link.ToHost)
         {
             link.Close();
-            LoseHost();
+            if (link != _hostLink || _closing || _lost) return;
+            // The snapshot taken now already holds the effect of a player frame; only a message still has to go out.
+            StartMigration(probe: true);
+            if (FrameCodec.Parse(frame.AsSpan(4)) is Message) _held?.TryAdd(frame);
         }
         else
         {

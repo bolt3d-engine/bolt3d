@@ -241,7 +241,7 @@ internal static class GameSearch
     }
 
     /// <summary>Every target of a search without <see cref="NetGameOptions.SearchTargets"/>: the directed broadcast address
-    /// of every up IPv4 interface, and loopback, on each port.</summary>
+    /// of every IPv4 interface a search uses (<see cref="Searchable"/>), and loopback, on each port.</summary>
     private static List<IPEndPoint> BroadcastTargets(NetGameOptions options)
     {
         var addresses = new List<IPAddress> { IPAddress.Loopback };
@@ -258,7 +258,7 @@ internal static class GameSearch
         {
             try
             {
-                if (nic.OperationalStatus != OperationalStatus.Up) continue;
+                if (!Searchable(nic.OperationalStatus, nic.NetworkInterfaceType)) continue;
                 foreach (var unicast in nic.GetIPProperties().UnicastAddresses)
                 {
                     if (unicast.Address.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(unicast.Address)) continue;
@@ -273,6 +273,11 @@ internal static class GameSearch
         }
         return [.. addresses.Distinct().SelectMany(a => Ports(options.Port).Select(p => new IPEndPoint(a, p)))];
     }
+
+    /// <summary>Whether a search broadcasts on an interface: one that is up, or whose state is unknown (some Linux and
+    /// macOS interfaces report that while working), and not a loopback or tunnel interface.</summary>
+    internal static bool Searchable(OperationalStatus status, NetworkInterfaceType type) =>
+        status is OperationalStatus.Up or OperationalStatus.Unknown && type is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel);
 
     private static void SendAll(Socket socket, byte[] datagram, IEnumerable<IPEndPoint> targets)
     {

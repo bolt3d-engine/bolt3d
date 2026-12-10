@@ -9,13 +9,16 @@ internal sealed partial class NetSession
     private enum LinkState { Pending, Held, Established, Finishing }
 
     /// <summary>
-    /// One connection with its reader and writer threads. The reader parses frames and hands them to the session; its end
-    /// (end of stream, I/O error, protocol violation, or the session asking to stop) is reported to the session once. The
-    /// writer drains the outgoing queue, pings after <see cref="NetGameOptions.PingAfter"/> of quiet, and closes the
-    /// connection after <see cref="NetGameOptions.SilenceTimeout"/> without a frame, or a pending one that has no hello
-    /// after <see cref="NetGameOptions.ConnectTimeout"/>; a held rejoin is answered "not host" when its time is up. After an
-    /// orderly last frame it waits up to
-    /// <see cref="NetGameOptions.StopFlush"/> for the other side to close before closing itself.
+    /// One connection with its reader and writer threads and a watchdog timer. The reader parses frames and hands them to
+    /// the session; its end (end of stream, I/O error, protocol violation, or the session asking to stop) is reported to the
+    /// session once. The writer drains the outgoing queue in chunks and pings after <see cref="NetGameOptions.PingAfter"/>
+    /// of quiet; after an orderly last frame it waits for the other side to close.
+    /// <para>The watchdog keeps every time bound, so none depends on the writer making progress (it may be stuck in a write
+    /// the other side never reads). It closes the connection when nothing was heard for
+    /// <see cref="NetGameOptions.SilenceTimeout"/> (not while a rejoin is held), when a pending one has no first frame after
+    /// <see cref="NetGameOptions.ConnectTimeout"/>, when a write has made no progress for
+    /// <see cref="NetGameOptions.SilenceTimeout"/>, and <see cref="NetGameOptions.StopFlush"/> after a last frame was
+    /// queued. It also asks the session to answer a held rejoin whose time is up. Closing ends both threads.</para>
     /// </summary>
     private sealed class Link
     {
@@ -24,9 +27,16 @@ internal sealed partial class NetSession
         private readonly OutgoingQueue _queue = new();
         private readonly long _opened;
         private long _lastHeard, _lastSent, _heldUntil;
-        private int _closed;
+
+        /// <summary>When the write on the way last made progress (0 when the writer is not writing).</summary>
+        private long _writeProgress;
+
+        /// <summary>When the connection closes at the latest because a last frame was queued (0: no last frame yet).</summary>
+        private long _finishBy;
+
+        private int _closed, _watching;
         private volatile LinkState _state;
-        private Timer? _closeTimer;
+        private Timer? _watchdog;
 
         public Link(NetSession session, INetConnection connection, LinkState state, bool toHost, string name)
         {
@@ -76,6 +86,9 @@ internal sealed partial class NetSession
         {
             NetThreads.Start(Reader);
             NetThreads.Start(Writer);
+            var period = WatchPeriod(_session._options);
+            _watchdog = new Timer(_ => Watch(), null, period, period);
+            if (Volatile.Read(ref _closed) != 0) _watchdog.Dispose();   // Close ran before the timer existed
         }
 
         /// <summary>Bytes waiting in the outgoing queue.</summary>
@@ -95,11 +108,12 @@ internal sealed partial class NetSession
             _state = LinkState.Held;
         }
 
-        /// <summary>Queues the frame that ends the conversation; nothing is sent after it.</summary>
+        /// <summary>Queues the frame that ends the conversation; nothing is sent after it. The connection closes
+        /// <see cref="NetGameOptions.StopFlush"/> later at the latest, whether or not the writer got the frame out.</summary>
         public void SendLast(byte[] frame)
         {
             _state = LinkState.Finishing;
-            _queue.AddLast(frame);
+            if (_queue.AddLast(frame)) FinishSoon();
         }
 
         /// <summary>
@@ -110,18 +124,66 @@ internal sealed partial class NetSession
         public void Abandon(byte[] frame)
         {
             _state = LinkState.Finishing;
-            if (!_queue.ReplaceWithLast(frame)) return;
-            _closeTimer = new Timer(_ => Close(), null, _session._options.StopFlush, Timeout.InfiniteTimeSpan);
-            if (Volatile.Read(ref _closed) != 0) _closeTimer.Dispose();   // Close ran before the timer existed
+            if (_queue.ReplaceWithLast(frame)) FinishSoon();
         }
 
         /// <summary>Ends the connection at once; both threads then finish. Idempotent.</summary>
         public void Close()
         {
             if (Interlocked.Exchange(ref _closed, 1) != 0) return;
-            _closeTimer?.Dispose();
+            _watchdog?.Dispose();
             _queue.Close();
             _connection.Dispose();
+        }
+
+        /// <summary>Sets the time by which the watchdog closes the connection after a last frame was queued.</summary>
+        private void FinishSoon() =>
+            Interlocked.CompareExchange(ref _finishBy, Environment.TickCount64 + (long)_session._options.StopFlush.TotalMilliseconds, 0);
+
+        /// <summary>How often the watchdog looks: a fraction of the shortest bound it keeps, within fixed limits.</summary>
+        private static TimeSpan WatchPeriod(NetGameOptions options)
+        {
+            var shortest = new[] { options.SilenceTimeout, options.ConnectTimeout, options.StopFlush, options.RejoinAnswerTimeout }.Min();
+            var milliseconds = (long)shortest.TotalMilliseconds / NetLimits.WatchSteps;
+            return TimeSpan.FromMilliseconds(Math.Clamp(milliseconds, NetLimits.WatchMinMilliseconds, NetLimits.WatchMaxMilliseconds));
+        }
+
+        /// <summary>
+        /// The watchdog, on a timer thread: closes the connection when one of its bounds has passed, and asks the session to
+        /// answer a held rejoin whose time is up. Takes no lock but the session's gate for that answer, so it never waits on
+        /// the writer. An exception nobody expected closes the connection and is recorded, as on a net thread.
+        /// </summary>
+        private void Watch()
+        {
+            if (Interlocked.Exchange(ref _watching, 1) != 0) return;   // the previous look is still busy
+            try
+            {
+                if (Volatile.Read(ref _closed) != 0) return;
+                var options = _session._options;
+                var silence = (long)options.SilenceTimeout.TotalMilliseconds;
+                var now = Environment.TickCount64;
+                var state = _state;
+                var finishBy = Volatile.Read(ref _finishBy);
+                var writing = Volatile.Read(ref _writeProgress);
+                if ((finishBy != 0 && now >= finishBy)
+                    || (writing != 0 && now - writing >= silence)
+                    || (state == LinkState.Pending && now - _opened >= (long)options.ConnectTimeout.TotalMilliseconds)
+                    || (state != LinkState.Held && now - Volatile.Read(ref _lastHeard) >= silence))
+                {
+                    Close();
+                    return;
+                }
+                if (state == LinkState.Held && now >= Volatile.Read(ref _heldUntil)) _session.OnHoldExpired(this);
+            }
+            catch (Exception e)
+            {
+                NetThreads.Record(e);
+                Close();
+            }
+            finally
+            {
+                Volatile.Write(ref _watching, 0);
+            }
         }
 
         private void ReadLoop()
@@ -149,21 +211,16 @@ internal sealed partial class NetSession
             }
         }
 
+        /// <summary>Writes what the queue gives and pings an established connection that has sent nothing for a while. The
+        /// watchdog keeps the time bounds; this thread only writes.</summary>
         private void WriteLoop()
         {
             var ping = (long)_session._options.PingAfter.TotalMilliseconds;
-            var silence = (long)_session._options.SilenceTimeout.TotalMilliseconds;
-            var helloBy = _opened + (long)_session._options.ConnectTimeout.TotalMilliseconds;
             try
             {
                 while (true)
                 {
-                    var now = Environment.TickCount64;
-                    var state = _state;
-                    // A held rejoiner waits for its answer in silence, so only the holding time applies to it.
-                    var due = state == LinkState.Held ? Volatile.Read(ref _heldUntil) - now : Volatile.Read(ref _lastHeard) + silence - now;
-                    if (state == LinkState.Established) due = Math.Min(due, _lastSent + ping - now);
-                    else if (state == LinkState.Pending) due = Math.Min(due, helloBy - now);
+                    var due = _state == LinkState.Established ? _lastSent + ping - Environment.TickCount64 : ping;
                     switch (_queue.Take(TimeSpan.FromMilliseconds(Math.Max(1, due)), out var frame, out var last))
                     {
                         case TakeResult.Closed:
@@ -172,21 +229,13 @@ internal sealed partial class NetSession
                             Write(frame!);
                             if (last)
                             {
+                                // The other side closes once it has read the last frame; the watchdog bounds the wait.
                                 Reader.Join(_session._options.StopFlush);
                                 return;
                             }
                             break;
                         default:
-                            now = Environment.TickCount64;
-                            state = _state;
-                            if (state == LinkState.Held)
-                            {
-                                if (now >= Volatile.Read(ref _heldUntil)) _session.OnHoldExpired(this);
-                                break;
-                            }
-                            if (now - Volatile.Read(ref _lastHeard) >= silence) return;
-                            if (state == LinkState.Pending && now >= helloBy) return;   // no first frame in time
-                            if (state == LinkState.Established && now - _lastSent >= ping) Write(PingFrame);
+                            if (_state == LinkState.Established && Environment.TickCount64 - _lastSent >= ping) Write(PingFrame);
                             break;
                     }
                 }
@@ -201,10 +250,24 @@ internal sealed partial class NetSession
             }
         }
 
+        /// <summary>Writes a frame in chunks of <see cref="NetLimits.WriteChunkBytes"/>, noting the time before each, so the
+        /// watchdog can tell a slow reader (each chunk goes out in time) from one that stopped reading.</summary>
         private void Write(byte[] frame)
         {
-            _connection.Stream.Write(frame);
-            _connection.Stream.Flush();
+            try
+            {
+                for (var at = 0; at < frame.Length; at += NetLimits.WriteChunkBytes)
+                {
+                    Volatile.Write(ref _writeProgress, Environment.TickCount64);
+                    _connection.Stream.Write(frame, at, Math.Min(NetLimits.WriteChunkBytes, frame.Length - at));
+                }
+                Volatile.Write(ref _writeProgress, Environment.TickCount64);
+                _connection.Stream.Flush();
+            }
+            finally
+            {
+                Volatile.Write(ref _writeProgress, 0);
+            }
             _lastSent = Environment.TickCount64;
         }
     }
@@ -264,8 +327,9 @@ internal static class NetThreads
         }
     }
 
+    /// <summary>Keeps an exception that ended a net thread or a connection's watchdog unexpectedly (debug builds only).</summary>
     [System.Diagnostics.Conditional("DEBUG")]
-    private static void Record(Exception e)
+    public static void Record(Exception e)
     {
         lock (Lock) Unexpected.Add(e);
     }

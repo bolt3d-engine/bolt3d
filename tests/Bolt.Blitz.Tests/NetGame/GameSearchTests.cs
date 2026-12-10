@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using Bolt.Blitz.NetGame;
 using static Bolt.Blitz.Tests.NetGame.NetTestKit;
@@ -346,4 +347,19 @@ public class GameSearchTests
         Assert.Equal(host, parsedHost);
         Assert.Equal(port, parsedPort);
     }
+
+    [Theory]
+    [InlineData(OperationalStatus.Up, NetworkInterfaceType.Ethernet, true)]
+    [InlineData(OperationalStatus.Unknown, NetworkInterfaceType.Ethernet, true)]
+    [InlineData(OperationalStatus.Unknown, NetworkInterfaceType.Wireless80211, true)]
+    [InlineData(OperationalStatus.Down, NetworkInterfaceType.Ethernet, false)]
+    [InlineData(OperationalStatus.Dormant, NetworkInterfaceType.Ethernet, false)]
+    [InlineData(OperationalStatus.NotPresent, NetworkInterfaceType.Ethernet, false)]
+    [InlineData(OperationalStatus.LowerLayerDown, NetworkInterfaceType.Ethernet, false)]
+    [InlineData(OperationalStatus.Up, NetworkInterfaceType.Loopback, false)]
+    [InlineData(OperationalStatus.Unknown, NetworkInterfaceType.Loopback, false)]
+    [InlineData(OperationalStatus.Up, NetworkInterfaceType.Tunnel, false)]
+    [InlineData(OperationalStatus.Unknown, NetworkInterfaceType.Tunnel, false)]
+    public void A_search_uses_interfaces_that_are_up_or_unknown_and_not_loopback_or_tunnels(OperationalStatus status, NetworkInterfaceType type, bool used) =>
+        Assert.Equal(used, GameSearch.Searchable(status, type));
 }

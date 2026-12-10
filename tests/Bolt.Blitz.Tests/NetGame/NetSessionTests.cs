@@ -486,6 +486,7 @@ public class NetSessionTests
         Assert.Equal([$"100 {FakeHost.Player} 0", $"2 {FakeHost.Player} 0 ok"], Collect(joiner, 2));
         Thread.Sleep(QuietMilliseconds);
         Assert.Empty(Drain(joiner));
+        fake.Dispose();   // the fake host never answers a goodbye: closing it first spares the joiner's wait for an answer
     }
 
     // ---- machines leaving ----
@@ -513,9 +514,13 @@ public class NetSessionTests
     [Fact]
     public void Silence_is_noticed()
     {
+        // Silence and pings shorter than the kit's, so the test does not wait 3 s for the silence it tests.
+        var options = Options();
+        options.SilenceTimeout = TimeSpan.FromMilliseconds(500);
+        options.PingAfter = TimeSpan.FromMilliseconds(200);
         var transport = new MemoryTransport();
-        using var host = NetTestKit.Host(transport);
-        using var joiner = Join(host, transport);
+        using var host = NetTestKit.Host(transport, options: options);
+        using var joiner = Join(host, transport, options: options);
         var j = joiner.CreatePlayer("j");
         Until(() => host.PlayerCount == 1, what: "the joiner's player at the host");
         var (raw, welcome) = RawJoin(transport, host.Port);

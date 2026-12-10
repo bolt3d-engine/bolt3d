@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -304,9 +305,10 @@ public class HostilePeerTests
     [Fact]
     public void Truncated_frame_then_silence()
     {
-        // Only the silence timeout can end this one: the reader waits inside the frame.
+        // Only the silence timeout can end this one: the reader waits inside the frame. 1.5 s: three of the honest
+        // joiner's pings, within the time the test allows for the closure.
         var options = Patient();
-        options.SilenceTimeout = TimeSpan.FromMilliseconds(500);
+        options.SilenceTimeout = TimeSpan.FromMilliseconds(1500);
         AfterHello((_, raw) => raw.Write([100, 0, 0, 0, (byte)FrameKind.Message, 1, 2]), options);
     }
 
@@ -423,6 +425,72 @@ public class HostilePeerTests
             Assert.True(grown < 4L * NetLimits.OutgoingBytes, $"memory grew by {grown} bytes");
             game.AssertStillWorks();
         }
+    }
+
+    [Fact]
+    public void A_peer_that_never_reads_and_says_goodbye_is_gone_within_the_flush_time()
+    {
+        // The host's writer to the peer is stuck in a write, so only a bound that does not wait for the writer can end the
+        // link. Silence and stalled writes take 10 s here (Patient); the close after the last frame takes StopFlush (500 ms).
+        using var game = new Game();
+        var memory = (MemoryTransport)game.Transport;
+        var threads = NetThreads.LiveNames().Order(StringComparer.Ordinal).ToArray();
+        var data = new byte[Chunk];
+        var before = Memory();
+        for (var round = 0; round < 5; round++)
+        {
+            var (raw, r) = game.RawWithPlayer();
+            using (raw)
+            {
+                Until(() =>
+                {
+                    game.Host.Send(1, data, game.H, r, reliable: false);
+                    return game.Host.QueuedBytes(raw.Machine) >= NetLimits.OutgoingBytes;
+                }, what: "a full queue to the peer");
+                raw.Write(new Goodbye());
+                game.AssertLeft(r);
+                Until(() => memory.Connections == 1, ClosedWithin, "the host closing the peer's connection");
+                Until(() => NetThreads.LiveNames().Order(StringComparer.Ordinal).SequenceEqual(threads), ClosedWithin, "the peer's threads ending");
+                Assert.Null(game.Host.MachineAddress(raw.Machine));
+                Assert.Equal(0, game.Host.QueuedBytes(raw.Machine));
+            }
+        }
+        var grown = Memory() - before;
+        Assert.True(grown < 4L * NetLimits.OutgoingBytes, $"memory grew by {grown} bytes over 5 rounds");
+        AssertNoUnexpected();
+        game.AssertStillWorks();
+        game.Dispose();
+        AssertNoNetThreads();
+    }
+
+    [Fact]
+    public void A_peer_that_never_reads_is_dropped_for_silence_while_unreliable_traffic_flows()
+    {
+        // Messages keep going to the peer (dropped once its queue is full) while it sends nothing: traffic one way does not
+        // keep a dead link alive. Its writer is stuck, so only the watchdog notices.
+        const int silence = 1500;
+        var options = Patient();
+        options.SilenceTimeout = TimeSpan.FromMilliseconds(silence);
+        using var game = new Game(hostOptions: options);
+        var memory = (MemoryTransport)game.Transport;
+        var (raw, r) = game.RawWithPlayer();
+        using (raw)
+        {
+            var data = new byte[Chunk];
+            var clock = Stopwatch.StartNew();
+            Until(() =>
+            {
+                game.Host.Send(1, data, game.H, r, reliable: false);
+                return game.Host.MachineAddress(raw.Machine) is null;
+            }, silence + ClosedWithin, "the silent peer's removal");
+            Assert.True(clock.ElapsedMilliseconds >= silence / 2, $"removed after {clock.ElapsedMilliseconds} ms, before the silence timeout");
+            game.AssertLeft(r);
+            Until(() => memory.Connections == 1, ClosedWithin, "the host closing the peer's connection");
+            AssertNoUnexpected();
+            game.AssertStillWorks();
+        }
+        game.Dispose();
+        AssertNoNetThreads();
     }
 
     private static long Memory()

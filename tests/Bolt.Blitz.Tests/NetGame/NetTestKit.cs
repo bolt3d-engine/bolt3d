@@ -20,7 +20,8 @@ internal static class NetTestKit
     /// <summary>How long a test waits to see that something does NOT happen.</summary>
     public const int QuietMilliseconds = 400;
 
-    /// <summary>Loopback, a system-chosen port, and every timeout between 200 and 500 ms.</summary>
+    /// <summary>Loopback, a system-chosen port, and short timeouts: most of 200 to 500 ms, but silence 3 s (pings every 500 ms),
+    /// so a machine busy under parallel test load is not taken for a lost one. Tests of silence or timing set their own.</summary>
     public static NetGameOptions Options() => Apply(new NetGameOptions());
 
     /// <summary>Sets the values of <see cref="Options"/> on <paramref name="options"/> (a run's
@@ -32,8 +33,8 @@ internal static class NetTestKit
         options.Port = 0;
         options.SearchTime = TimeSpan.FromMilliseconds(300);
         options.ConnectTimeout = TimeSpan.FromMilliseconds(500);
-        options.PingAfter = TimeSpan.FromMilliseconds(200);
-        options.SilenceTimeout = TimeSpan.FromMilliseconds(500);
+        options.PingAfter = TimeSpan.FromMilliseconds(500);
+        options.SilenceTimeout = TimeSpan.FromSeconds(3);
         options.HostProbeTimeout = TimeSpan.FromMilliseconds(200);
         options.RejoinWindow = TimeSpan.FromMilliseconds(500);
         options.RejoinAnswerTimeout = TimeSpan.FromMilliseconds(500);

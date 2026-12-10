@@ -632,6 +632,43 @@ public class MigrationTests
         AssertNoNetThreads();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_joiner_whose_host_hangs_while_it_sends_takes_the_silent_path(bool beyondItsQueue)
+    {
+        // The host process hangs: its connection stays up and carries nothing either way, and its listener is gone, so a
+        // probe fails. The joiner sends into the hung connection: one message (its writer is then stuck in a write, and
+        // only the watchdog can notice the silence), or more than its queue holds (a full queue to the host is a lost
+        // connection, not a reason for 200). Either way the joiner probes, finds the host gone, and becomes host. The host
+        // waits 10 s before it notices anything, so it is the joiner that notices.
+        const int silence = 1000;
+        var memory = new MemoryTransport();
+        var frozen = new ControlledTransport(memory);
+        var hostOptions = Slow(silence: 10_000);
+        hostOptions.PingAfter = TimeSpan.FromMilliseconds(250);   // well within the joiner's silence until the hang
+        var host = NetTestKit.Host(frozen, options: hostOptions);
+        var joiner = Join(host, memory, options: Slow(silence: silence));
+        var h = host.CreatePlayer("h");
+        var p = joiner.CreatePlayer("p");
+        Assert.Equal([$"100 {p} 0"], Collect(host, 1));
+        Assert.Equal([$"100 {h} 0"], Collect(joiner, 1));
+
+        frozen.Frozen = true;
+        host.TestCloseListener();
+        var data = new byte[NetLimits.MaxDataBytes];
+        var messages = beyondItsQueue ? NetLimits.OutgoingBytes / NetLimits.MaxDataBytes + 3 : 1;
+        for (var i = 0; i < messages; i++) Assert.True(joiner.Send(1, data, p, 0, reliable: true));
+        Assert.Equal([$"101 {h} 0", Now], Collect(joiner, 2, silence + 3000));
+        Assert.True(joiner.IsHost);
+        Assert.False(joiner.Lost);
+
+        frozen.Frozen = false;
+        joiner.Dispose();
+        host.Dispose();
+        AssertNoNetThreads();
+    }
+
     /// <summary>Reads (and drops) whatever comes until the other side ends the connection; fails after the bound.</summary>
     private static void AssertClosed(INetConnection connection, int milliseconds = 3000)
     {

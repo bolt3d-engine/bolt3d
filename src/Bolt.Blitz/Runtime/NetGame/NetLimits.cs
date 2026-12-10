@@ -41,6 +41,14 @@ internal static class NetLimits
     /// <summary>How long leaving the game waits for each of its threads once every connection is closed.</summary>
     public const int ThreadJoinMilliseconds = 2000;
 
+    /// <summary>A connection's writer writes a frame in chunks of this size; a chunk that makes no progress for the silence
+    /// timeout ends the connection.</summary>
+    public const int WriteChunkBytes = 64 << 10;
+
+    /// <summary>A connection's watchdog looks this many times within the shortest bound it keeps, but never more often than
+    /// every <see cref="WatchMinMilliseconds"/> or less often than every <see cref="WatchMaxMilliseconds"/>.</summary>
+    public const int WatchSteps = 8, WatchMinMilliseconds = 10, WatchMaxMilliseconds = 250;
+
     /// <summary>Most distinct games one search keeps (further answers are ignored), and the size of every buffer a search
     /// datagram is received into (larger than the longest query or answer, so a longer datagram never parses).</summary>
     public const int MaxFoundGames = 64, SearchBufferBytes = 512;
