@@ -4,7 +4,7 @@
 ; moves by a fixed step each frame, so it slows down when frames come slowly. The second moves by the time that has
 ; passed (MilliSecs), and the third by fixed small steps that are counted from the clock; both keep their speed.
 ; Keys 1 to 4 make the frames come fast, slowly (Delay), very slowly, or at a steady 30 a second (CreateTimer and
-; WaitTimer). A dot circling on the right uses Sin, Cos, ATan2 and Sqr, and the time is cut up with Floor and Ceil.
+; WaitTimer). A dot circling at the bottom left uses Sin, Cos, ATan2 and Sqr, and the time is cut up with Floor and Ceil.
 ; Keys: 1, 2, 3, 4 the frame speed; R puts the balls back at the start; Esc quits. No files needed.
 ;
 ; Run it from the repository root:

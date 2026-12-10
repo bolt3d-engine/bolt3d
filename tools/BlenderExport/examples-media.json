@@ -1,5 +1,5 @@
 {
-  "_comment": "What convert-list.ps1 converts for the examples (samples/blitz/media). 'in' is a path under -Source (each work unpacked in its own folder), 'out' a path under -Media. kinds: effect (mono OGG), loop and music (stereo OGG; 'mono' makes a loop mono, 'seconds' cuts a track to at most that many seconds), texture (JPG, or PNG with 'png' or when it has alpha; 'size' is the longest side, 1024 at most), model (a .b3d; see models.py). The credits of every work are in samples/blitz/CREDITS.md.",
+  "_comment": "What convert-list.ps1 converts for the examples (samples/blitz/media). 'in' is a path under -Source (each work unpacked in its own folder), 'out' a path under -Media. kinds: effect (mono OGG), loop and music (stereo OGG; 'mono' makes a loop mono, 'seconds' cuts a track to at most that many seconds), texture (JPG, or PNG with 'png' or when it has alpha; 'size' is \"width:height\" in pixels, such as 512:512, and the picture is scaled to exactly that), model (a .b3d; see models.py). The credits of every work are in samples/blitz/CREDITS.md.",
   "items": [
     { "kind": "effect", "in": "ex/interface/Audio/click_001.ogg", "out": "sounds/click.ogg" },
     { "kind": "effect", "in": "ex/interface/Audio/confirmation_001.ogg", "out": "sounds/pickup.ogg" },

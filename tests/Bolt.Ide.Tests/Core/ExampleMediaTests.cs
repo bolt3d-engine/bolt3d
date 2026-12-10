@@ -13,7 +13,7 @@ public sealed partial class ExampleMediaTests
     static readonly string samples = Path.Combine(repo, "samples", "blitz");
     static readonly string help = Path.Combine(repo, "docs", "help");
 
-    static readonly string[] MediaExtensions = [".png", ".bmp", ".jpg", ".tga", ".wav", ".ogg", ".mp3", ".b3d", ".x", ".3ds", ".md2", ".ttf"];
+    static readonly string[] MediaExtensions = [".png", ".bmp", ".jpg", ".tga", ".wav", ".ogg", ".mp3", ".b3d", ".x", ".3ds", ".md2", ".ttf", ".jpeg", ".gif", ".dds", ".flac"];
     static readonly string[] Licences = ["CC0", "CC-BY 3.0", "CC-BY 4.0", "OGA-BY 3.0", "OGA-BY 4.0", "CC-BY-SA 3.0", "CC-BY-SA 4.0"];
     const long MaxCreditedBytes = 15L * 1024 * 1024;
 
@@ -112,6 +112,16 @@ public sealed partial class ExampleMediaTests
             if (!credits.Rows.Any(r => Covers(r.File, relative)) && !credits.MadeForBolt.Any(e => Covers(e, relative)))
                 failures.Add($"{relative} is in neither the table of CREDITS.md nor 'Made for Bolt'");
         }
+        foreach (var entry in credits.MadeForBolt)
+        {
+            if (entry.EndsWith('/') && !entry.StartsWith("sprites/", StringComparison.Ordinal))
+                failures.Add($"'Made for Bolt' lists the folder {entry}; only sprites/ may be a folder");
+            if (!Files(samplesFolder, entry).Any())
+                failures.Add($"'Made for Bolt' lists {entry}, which does not exist");
+            foreach (var file in Files(samplesFolder, entry))
+                if (credits.Rows.Any(r => Covers(r.File, Relative(samplesFolder, file))))
+                    failures.Add($"'Made for Bolt' lists {entry}, which is also a row of the table");
+        }
         return failures;
     }
 
@@ -204,8 +214,14 @@ public sealed partial class ExampleMediaTests
                     failures.Add($"{name}: '## Media' does not name the author {row.Author}");
                 if (!media.Contains(PageUrl(row), StringComparison.Ordinal))
                     failures.Add($"{name}: '## Media' does not link {PageUrl(row)}");
+                if (!media.Contains(row.Licence, StringComparison.Ordinal))
+                    failures.Add($"{name}: '## Media' does not name the licence {row.Licence}");
                 if (!comment.Contains(row.Author, StringComparison.Ordinal))
                     failures.Add($"{name}: the first comment block does not name the author {row.Author}");
+                if (!comment.Contains(row.Licence, StringComparison.Ordinal))
+                    failures.Add($"{name}: the first comment block does not name the licence {row.Licence}");
+                if (!comment.Contains(PageUrl(row), StringComparison.Ordinal))
+                    failures.Add($"{name}: the first comment block does not link {PageUrl(row)}");
             }
         }
         return failures;
@@ -224,7 +240,7 @@ public sealed partial class ExampleMediaTests
         foreach (var file in Under(samplesFolder).Where(IsMedia))
         {
             var relative = Relative(samplesFolder, file);
-            if (InIsland(relative) || relative.StartsWith("media/", StringComparison.Ordinal) || relative.StartsWith("sprites/", StringComparison.Ordinal))
+            if (InIsland(relative))
                 continue;
             if (Path.GetFileName(file) != Path.GetFileName(file).ToLowerInvariant())
                 failures.Add($"{relative}: the file name is not lower case");
@@ -314,9 +330,13 @@ public sealed partial class ExampleMediaTests
             File.WriteAllText(Path.Combine(s, "CREDITS.md"),
                 "# Credits\n\n| File | Work | Author | Licence | Page | Changed |\n|---|---|---|---|---|---|\n"
                 + "| `gems/Gem.PNG` | Gem | Somebody | GPL | https://example.com/x | maybe |\n"
-                + "| `gone.png` | Gone |  | CC0 | https://opengameart.org/content/gone | no |\n\n## Made for Bolt\n\n- `media/`\n");
+                + "| `gone.png` | Gone |  | CC0 | https://opengameart.org/content/gone | no |\n\n## Made for Bolt\n\n- `gems/Gem.PNG`\n- `missing.png`\n- `other/`\n");
 
-            Assert.Equal(["gems/stray.wav is in neither the table of CREDITS.md nor 'Made for Bolt'"], MediaNotCredited(s));
+            var notCredited = MediaNotCredited(s);
+            Assert.Contains("gems/stray.wav is in neither the table of CREDITS.md nor 'Made for Bolt'", notCredited);
+            Assert.Contains(notCredited, f => f.Contains("gems/Gem.PNG, which is also a row"));
+            Assert.Contains(notCredited, f => f.Contains("missing.png, which does not exist"));
+            Assert.Contains(notCredited, f => f.Contains("other/; only sprites/ may be a folder"));
             var rows = BadRows(s);
             Assert.Contains(rows, f => f.Contains("gone.png: no such file"));
             Assert.Contains(rows, f => f.Contains("GPL"));
@@ -327,6 +347,9 @@ public sealed partial class ExampleMediaTests
             Assert.Contains(pages, f => f.StartsWith("game.bb: '## Media' does not name the author Somebody", StringComparison.Ordinal));
             Assert.Contains(pages, f => f.Contains("does not link https://example.com/x"));
             Assert.Contains(pages, f => f.Contains("the first comment block does not name the author Somebody"));
+            Assert.Contains(pages, f => f.Contains("'## Media' does not name the licence GPL"));
+            Assert.Contains(pages, f => f.Contains("the first comment block does not name the licence GPL"));
+            Assert.Contains(pages, f => f.Contains("the first comment block does not link https://example.com/x"));
             var naming = NewProgramsAndMediaBreakNamingRules(s, h);
             Assert.Contains(naming, f => f.Contains("backslash or a drive letter"));
             Assert.Contains(naming, f => f.Contains("gems/Gem.PNG: the file name is not lower case"));

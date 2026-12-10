@@ -6,7 +6,7 @@ Run it from its own folder (the examples pane does). It needs no files of its ow
 
 ## Keys
 
-- Any key: lights it, and adds it to the list.
+- The keys drawn on the little keyboard: each lights while held and is added to the list when pressed.
 - Mouse: move, click and turn the wheel.
 - Space: clear the counters.
 - Esc: quit.

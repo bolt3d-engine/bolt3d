@@ -30,7 +30,7 @@ Run it from its own folder (the examples pane does); the sounds are found by rel
 
 The sounds are from [OpenGameArt.org](https://opengameart.org/); each was shortened or converted for Bolt. The full table is `samples/blitz/CREDITS.md`, and the notice on how the media may be used is `samples/blitz/MEDIA-LICENCE.md`.
 
-- Interface Sounds (click, pickup and whoosh), by Kenney, licence CC0: https://opengameart.org/content/interface-sounds
-- 50 RPG sound effects (hit, footstep and coins), by Kenney, licence CC0: https://opengameart.org/content/50-rpg-sound-effects
-- Crystal Cave (song18), by cynicmusic, licence CC0: https://opengameart.org/content/crystal-cave-song18
-- Fireplace Sound loop, by PagDev, licence CC0: https://opengameart.org/content/fireplace-sound-loop
+- [Interface Sounds (click, pickup and whoosh)](https://opengameart.org/content/interface-sounds), by Kenney, licence CC0
+- [50 RPG sound effects (hit, footstep and coins)](https://opengameart.org/content/50-rpg-sound-effects), by Kenney, licence CC0
+- [Crystal Cave (song18)](https://opengameart.org/content/crystal-cave-song18), by cynicmusic, licence CC0
+- [Fireplace Sound loop](https://opengameart.org/content/fireplace-sound-loop), by PagDev, licence CC0

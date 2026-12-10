@@ -4,7 +4,7 @@
 ; keys you pressed since the last frame are listed (KeyHit), the mouse shows its position, how far it moved
 ; (MouseXSpeed, MouseYSpeed), its three buttons (MouseDown), the clicks counted (MouseHit) and the wheel (MouseZ).
 ; Game pads do not work in Bolt yet, so this example does not read one.
-; Keys: any key to light it; Space clears the counters; Esc quits. No files needed.
+; Keys: the keys drawn on the little keyboard light up when held; Space clears the counters; Esc quits. No files needed.
 ;
 ; Run it from the repository root:
 ;   dotnet run --project tools/Bolt.Cli -- run samples/blitz/input.bb

@@ -15,7 +15,7 @@
 ;     https://opengameart.org/content/wall-grass-rock-stone-wood-and-dirt-480
 ;   PieTextureset (rustytiles01_diff), by Spiney, CC0, https://opengameart.org/content/pietextureset
 ;   700+ Noise Textures (Perlin 7), by Screaming Brain Studios, CC0, https://opengameart.org/content/700-noise-textures
-;   All were made smaller for Bolt.
+;   The colour pictures were converted to JPG for Bolt, and the noise picture was cut to a 128 x 128 PNG.
 ;
 ; Run it from the repository root:
 ;   dotnet run --project tools/Bolt.Cli -- run samples/blitz/textures.bb

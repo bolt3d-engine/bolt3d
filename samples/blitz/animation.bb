@@ -40,8 +40,8 @@ human = LoadAnimMesh("media/character/human.b3d")
 Dim seq(4)
 Dim seqName$(4)
 seq(1) = ExtractAnimSeq(human, 0, 239, 0)        : seqName(1) = "Idle"
-seq(2) = ExtractAnimSeq(human, 240, 265, 0)      : seqName(2) = "Walk"
-seq(3) = ExtractAnimSeq(human, 265, 280, 0)      : seqName(3) = "Run"
+seq(2) = ExtractAnimSeq(human, 240, 264, 0)      : seqName(2) = "Walk"
+seq(3) = ExtractAnimSeq(human, 265, 279, 0)      : seqName(3) = "Run"
 seq(4) = ExtractAnimSeq(human, 280, 303, 0)      : seqName(4) = "Jump"
 
 Dim modeName$(3)
@@ -72,10 +72,14 @@ While Not KeyHit(KEY_ESC)
 	If KeyHit(KEY_T)
 		If blend = 0 Then blend = 12 Else blend = 0
 	EndIf
-	If KeyDown(KEY_UP) Then speed = speed + 0.01
-	If KeyDown(KEY_DOWN) Then speed = speed - 0.01
-	If speed < 0.05 Then speed = 0.05
-	If speed > 2 Then speed = 2
+	; Animate starts the sequence again, so the speed changes once for each key press, not while the key is held.
+	If KeyHit(KEY_UP) Or KeyHit(KEY_DOWN)
+		If KeyHit(KEY_UP) Then speed = speed + 0.1
+		If KeyHit(KEY_DOWN) Then speed = speed - 0.1
+		If speed < 0.1 Then speed = 0.1
+		If speed > 2 Then speed = 2
+		Animate human, mode, speed, seq(current), 0
+	EndIf
 	If KeyDown(KEY_LEFT) Then TurnEntity human, 0, 2, 0
 	If KeyDown(KEY_RIGHT) Then TurnEntity human, 0, -2, 0
 
@@ -84,8 +88,6 @@ While Not KeyHit(KEY_ESC)
 		current = 1
 		Animate human, 1, speed, seq(1), blend
 	EndIf
-	; The speed can change while a sequence plays: calling Animate again with the same sequence keeps it going.
-	If KeyDown(KEY_UP) Or KeyDown(KEY_DOWN) Then Animate human, mode, speed, seq(current), 0
 
 	UpdateWorld
 	RenderWorld

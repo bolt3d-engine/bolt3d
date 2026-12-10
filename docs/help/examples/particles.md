@@ -29,4 +29,4 @@ Run it from its own folder (the examples pane does); the pictures are found by r
 
 The pictures are from [OpenGameArt.org](https://opengameart.org/); they were made smaller and given a transparent background for Bolt. The full table is `samples/blitz/CREDITS.md`, and the notice on how the media may be used is `samples/blitz/MEDIA-LICENCE.md`.
 
-- Particle Pack (80+ sprites) (star_01, circle_05 and smoke_04), by Kenney, licence CC0: https://opengameart.org/content/particle-pack-80-sprites
+- [Particle Pack (80+ sprites) (star_01, circle_05 and smoke_04)](https://opengameart.org/content/particle-pack-80-sprites), by Kenney, licence CC0

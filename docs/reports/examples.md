@@ -39,7 +39,7 @@ Each program is 800 x 600, quits with Esc, shows its keys, passes `bolt check` a
 
 Ten OpenGameArt works fetched (about 55 MB of downloads, owner's approval 2026-12-10) and converted by
 `tools/BlenderExport/convert-list.ps1` to 1.9 MB. Sounds are mono OGG, except the music. The character is one B3D with
-Idle, Walk, Run and Jump on one timeline. Particles are 256 x 256 PNG with alpha. Textures are 512 px JPG. The height map
+Idle, Walk, Run and Jump on one timeline. Particles are 256 x 256 PNG with alpha. Textures are JPG: the West textures 480 px, brick and metal 512 px; detail.png is a 128 px PNG. The height map
 was made for Bolt by `samples/blitz/media/terrain/make-terrain.py`.
 
 ### Task 4: six topic examples (9152e96..21eb211)
@@ -107,9 +107,15 @@ credits and the notice). The limit was 15 MB.
 
 ## Rulings
 
-- Games group: Games group stays empty for now; T1 allows empty groups. Ruling: keep the "## Games" heading out of examples.md until a game exists (an empty heading would show an empty group) — cost: none
-- Writable folder rule: SystemProperty("tempdir") exists but returns backslashes on Linux/macOS (reference report fault). Ruling: examples write in tempdir anyway; on Linux the backslash path is a fault already reported — cost: files.bb fails on Linux until fixed; Task 8 run will show it
-- Media size and games: Ruling: Task 3 fetches only the topic-example sets (sounds, character, particles, textures, terrain), not the games' sets — owner paused games
-- Task 1: implementer DONE 11d2448. Ruling: programs run from their own folder (as bolt run) — plan's 'another folder' dropped; cost: a cwd-dependence bug in an example is not caught. Ruling: media source links must be real https links (owner asked for links); EveryLinkResolves accepts https External — fix sent to implementer.
-- Task 3 step 1 done: docs/reports/examples-media.md (uncommitted). Ruling: height map made for Bolt (script) rather than the CC-BY one — keeps media CC0-only where possible; cost: a plainer terrain. Ruling: no MD2 model found -> md2 intro says 'There is no example for this category.' as the plan allows. Ruling: only topic sets fetched (games paused). Task 3 steps 2-5 dispatched in parallel with Task 2 (disjoint files: media/ subfolders, CREDITS.md, tools/BlenderExport/convert-list.ps1, the report).
-- Task 3: implementer DONE 9152e96 (1.88 MB). Ruling: accept its change to CreditsLinksTheIslandsCredits (media/ no longer a blanket 'Made for Bolt'; files listed one by one) — closes a hole; reviewer to confirm. fire.ogg mono accepted (3D needs mono).
+Each item says what was decided, why, and what it costs if it was the wrong call.
+
+- No Games group yet. `examples.md` has no "## Games" heading until a game exists, because an empty heading would show an empty group. Cost if wrong: none.
+- Examples that write files write them in the temporary folder, as the guide says. `SystemProperty$("tempdir")` returns backslashes on Linux and macOS (a known fault), so files.bb and banks.bb fail there until it is fixed.
+- Only the topic examples got downloaded media (sounds, the character, particles, textures, terrain). Media for games was left out because the owner paused games. Cost if wrong: games will need their own fetch later.
+- Programs run from their own folder, as `bolt run` does, so media is found by relative paths. Cost if wrong: a bug that depends on the current folder is not caught.
+- Media source links are real https links, and the help-page check accepts them as external links, because the owner asked for links.
+- The height map is made for Bolt by a script, not taken from the CC-BY work, which keeps the downloaded media CC0 where possible. Cost: a plainer terrain.
+- MD2 has no example. Its category page says "There is no example for this category.", as the plan allows, because no suitable MD2 model was found.
+- Media is listed one file at a time in `CREDITS.md`; only `sprites/` is listed as a folder under "Made for Bolt". This closes the hole that a blanket `media/` entry would leave for uncredited files.
+- fire.ogg is mono, because 3D sound needs a mono file. Cost: no stereo fire in the plain sound example.
+- The walk and the run are cut with `ExtractAnimSeq(human, 240, 264, 0)` and `ExtractAnimSeq(human, 265, 279, 0)`. Both end frames belong to a sequence and Bolt keeps the key at the last frame, so cutting 240 to 265 would end the walk on the first pose of the run. Cost if wrong: a small jump when a sequence loops.

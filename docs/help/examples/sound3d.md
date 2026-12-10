@@ -1,6 +1,6 @@
 # Sound in 3D
 
-You are the blue square in the middle of the window, seen from above, and the camera is your ears. A fire stands in the scene and burns with a looping sound that comes from it; a ball circles round it. Walk away and the fire grows quieter; walk to its left and it is heard from the left. Key 1 makes the ball cry out, and key 2 makes the fire spit, each from the place of its own entity. Run it with `--mute` to see it work without hearing anything.
+You are the blue square in the middle of the window, seen from above, and the camera is your ears. A fire stands in the scene and burns with a looping sound that comes from it; a ball circles round it. Walk away and the fire grows quieter; walk to the left of it and you hear it from the right, because it is then on your right. Key 1 makes the ball cry out, and key 2 makes the fire spit, each from the place of its own entity. Run it with `--mute` to see it work without hearing anything.
 
 Run it from its own folder (the examples pane does); the sounds are found by relative paths.
 
@@ -26,5 +26,5 @@ Run it from its own folder (the examples pane does); the sounds are found by rel
 
 The sounds are from [OpenGameArt.org](https://opengameart.org/); each was shortened or converted for Bolt. The full table is `samples/blitz/CREDITS.md`, and the notice on how the media may be used is `samples/blitz/MEDIA-LICENCE.md`.
 
-- 50 RPG sound effects (hit and coins), by Kenney, licence CC0: https://opengameart.org/content/50-rpg-sound-effects
-- Fireplace Sound loop, by PagDev, licence CC0: https://opengameart.org/content/fireplace-sound-loop
+- [50 RPG sound effects (hit and coins)](https://opengameart.org/content/50-rpg-sound-effects), by Kenney, licence CC0
+- [Fireplace Sound loop](https://opengameart.org/content/fireplace-sound-loop), by PagDev, licence CC0

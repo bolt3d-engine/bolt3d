@@ -8,7 +8,7 @@ Run it from its own folder (the examples pane does); the model is found by a rel
 
 - 1 to 4: Idle, Walk, Run, Jump.
 - M: change the mode (loop, ping-pong, once).
-- Up and Down: the speed. T: blending between sequences on or off.
+- Up and Down: the speed, one step for each press. T: blending between sequences on or off.
 - Left and Right: turn the model.
 - Esc: quit.
 
@@ -28,4 +28,4 @@ Run it from its own folder (the examples pane does); the model is found by a rel
 
 The model is from [OpenGameArt.org](https://opengameart.org/). Its animations were joined into one timeline and the model was converted to the .b3d format for Bolt. The full table is `samples/blitz/CREDITS.md`, and the notice on how the media may be used is `samples/blitz/MEDIA-LICENCE.md`.
 
-- Animated Human Low Poly, by quaternius, licence CC0: https://opengameart.org/content/animated-human-low-poly
+- [Animated Human Low Poly](https://opengameart.org/content/animated-human-low-poly), by quaternius, licence CC0

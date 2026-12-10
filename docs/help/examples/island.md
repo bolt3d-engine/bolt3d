@@ -21,7 +21,7 @@ Run it from its own folder (the examples pane does); the media are found by rela
 
 ## Media
 
-The island's models, textures and sounds come from [OpenGameArt.org](https://opengameart.org/) or were made for Bolt. Its own credits, with the title, author, licence and page of every work and what was changed, are in the file `example:island/CREDITS.md`, in the examples folder beside the application.
+The island's models, textures and sounds come from [OpenGameArt.org](https://opengameart.org/) or were made for Bolt. Its own credits, with the title, author, licence and page of every work and what was changed, are in the file `samples/blitz/island/CREDITS.md`.
 
 25 works are credited there: 18 under CC0, 6 under CC-BY 3.0 and 1 under CC-BY 4.0. The CC-BY works ask for attribution: Keith333 (sand, rock, water and bark textures), kurt (stream sounds), AntumDeluge and Jonathan Shaw (wind loop) and CorgiCabal (perlin noise). The rocks, the torch, the terrain and a few textures were made for Bolt.
 

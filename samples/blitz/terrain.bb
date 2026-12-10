@@ -11,7 +11,7 @@
 ;   Wall, grass, rock, stone, wood and dirt (480) (grass2 and rock 1), by West (submitted by qubodup), CC0,
 ;     https://opengameart.org/content/wall-grass-rock-stone-wood-and-dirt-480
 ;   The height map (media/terrain/heightmap.png) was made for Bolt by media/terrain/make-terrain.py.
-;   The textures were made smaller for Bolt.
+;   The textures were converted to JPG for Bolt.
 ;
 ; Run it from the repository root:
 ;   dotnet run --project tools/Bolt.Cli -- run samples/blitz/terrain.bb

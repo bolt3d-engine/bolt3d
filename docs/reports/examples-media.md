@@ -168,7 +168,7 @@ Kept (converted by `tools/BlenderExport/convert-list.ps1` from `tools/BlenderExp
 in the repository (the limit is 15 MB):
 
 - sounds (mono OGG): click (Interface Sounds click_001), pickup (confirmation_001), whoosh (maximize_004), hit (RPG chop), footstep (footstep00), coins (handleCoins); crystal_cave.ogg (stereo, 49.6 s, whole track); fire.ogg (mono loop, 29.3 s, mono so that it can be placed in 3D).
-- character: human.b3d (Idle, Walk, Run and Jump of the Quaternius human on one timeline of 304 frames at 24 fps, 41 bones, 1.8 m, facing +Z, standing on y = 0 in the first Idle pose; frames Idle 0-239, Walk 240-264, Run 265-279, Jump 280-303, so ExtractAnimSeq(m, 240, 265) cuts the walk) and human.png (its 32 x 32 colour palette).
+- character: human.b3d (Idle, Walk, Run and Jump of the Quaternius human on one timeline of 304 frames at 24 fps, 41 bones, 1.8 m, facing +Z, standing on y = 0 in the first Idle pose; frames Idle 0-239, Walk 240-264, Run 265-279, Jump 280-303, so ExtractAnimSeq(m, 240, 264, 0) cuts the walk and (m, 265, 279, 0) the run; both end frames are included) and human.png (its 32 x 32 colour palette).
 - particles: smoke (smoke_04), spark (star_01), glow (circle_05), 256 x 256 PNG with alpha.
 - textures: brick (Bricks_001), wood (planks), grass (grass1), metal (rustytiles01_diff, 512 x 512), detail.png (Perlin 7, 128 x 128).
 - terrain: grass (grass2), rock (rock 1), and heightmap.png, made for Bolt by `media/terrain/make-terrain.py`.

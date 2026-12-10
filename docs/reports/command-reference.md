@@ -12,7 +12,7 @@ name), and 536 are Blitz3D's. All 650 have a page (the 19 of Audio were written 
 
 An example is a `bb run` block (it has a Run button) or a `bb` block (it does not). 603 pages have an example: 516 with
 a Run button and 87 without (68, and the 19 of Audio). The 47 pages of commands that Bolt does not have show no example. Close relatives share one
-example text in places, so the number of different programs is smaller than 584.
+example text in places, so the number of different programs is smaller than 603.
 
 | Category | Commands | Pages | Run | No Run | Bolt's own |
 |---|---|---|---|---|---|

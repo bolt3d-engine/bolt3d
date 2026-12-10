@@ -1,7 +1,7 @@
 # The media of the examples
 
-The programs in `samples/blitz` are part of Bolt and come under the project's licence. The pictures, sounds, models
-and fonts they load are a different matter.
+The programs in `samples/blitz` are part of Bolt and come under the project's licence. The pictures, sounds and models
+they load are a different matter.
 
 - The media in these folders belongs to its authors. It is not covered by the code's licence.
 - Each file may be used on the terms its author gave. The author, the licence and the page where the work was found

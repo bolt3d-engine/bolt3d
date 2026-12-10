@@ -26,9 +26,9 @@ Run it from its own folder (the examples pane does); the pictures are found by r
 
 ## Media
 
-The pictures are from [OpenGameArt.org](https://opengameart.org/); each was made smaller for Bolt. The full table is `samples/blitz/CREDITS.md`, and the notice on how the media may be used is `samples/blitz/MEDIA-LICENCE.md`.
+The pictures are from [OpenGameArt.org](https://opengameart.org/); the colour pictures were converted to JPG for Bolt, and the noise picture was cut to a 128 x 128 PNG. The full table is `samples/blitz/CREDITS.md`, and the notice on how the media may be used is `samples/blitz/MEDIA-LICENCE.md`.
 
-- Seamless Brick Textures (Bricks_001), by GGBotNet, licence CC0: https://opengameart.org/content/seamless-brick-textures-0
-- Wall, grass, rock, stone, wood and dirt (480) (planks), by West (submitted by qubodup), licence CC0: https://opengameart.org/content/wall-grass-rock-stone-wood-and-dirt-480
-- PieTextureset (rustytiles01_diff), by Spiney, licence CC0: https://opengameart.org/content/pietextureset
-- 700+ Noise Textures (Perlin 7), by Screaming Brain Studios, licence CC0: https://opengameart.org/content/700-noise-textures
+- [Seamless Brick Textures (Bricks_001)](https://opengameart.org/content/seamless-brick-textures-0), by GGBotNet, licence CC0
+- [Wall, grass, rock, stone, wood and dirt (480) (planks)](https://opengameart.org/content/wall-grass-rock-stone-wood-and-dirt-480), by West (submitted by qubodup), licence CC0
+- [PieTextureset (rustytiles01_diff)](https://opengameart.org/content/pietextureset), by Spiney, licence CC0
+- [700+ Noise Textures (Perlin 7)](https://opengameart.org/content/700-noise-textures), by Screaming Brain Studios, licence CC0

@@ -27,12 +27,15 @@ Const KEY_UP = 200, KEY_LEFT = 203, KEY_RIGHT = 205, KEY_DOWN = 208
 
 ; Six short sound effects, kept in an array so that the keys 1 to 6 can use them in a loop.
 Dim effect(6)
+Dim effectFile$(6)
 Dim effectName$(6)
 Dim effectChannel(6)
+effectFile(1) = "media/sounds/click.ogg" : effectFile(2) = "media/sounds/pickup.ogg" : effectFile(3) = "media/sounds/whoosh.ogg"
+effectFile(4) = "media/sounds/hit.ogg" : effectFile(5) = "media/sounds/footstep.ogg" : effectFile(6) = "media/sounds/coins.ogg"
 effectName(1) = "click" : effectName(2) = "pickup" : effectName(3) = "whoosh"
 effectName(4) = "hit" : effectName(5) = "footstep" : effectName(6) = "coins"
 For i = 1 To 6
-	effect(i) = LoadSound("media/sounds/" + effectName(i) + ".ogg")
+	effect(i) = LoadSound(effectFile(i))
 Next
 
 ; The fire is a sound that repeats. LoopSound is set once, before it is played.
