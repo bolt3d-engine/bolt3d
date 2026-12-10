@@ -15,7 +15,7 @@ public class StructureTests
             "BlitzCommandAttribute", "BlitzCompileException", "BlitzConvert", "BlitzEndException", "BlitzGraphics", "BlitzKind",
             "BlitzObject", "BlitzProgram", "BlitzRunOptions", "BlitzRuntime", "BlitzRuntimeException", "BlitzVector",
             "ConsoleCommands", "ConsoleHost", "DebugAction", "DebugFrame", "DebugPause", "DebugVariable", "HandleTable",
-            "IBlitzDebugger", "IBlitzHost", "SourcePosition", "TestHost", "TypeTag", "WindowHost",
+            "IBlitzDebugger", "IBlitzHost", "NetGameOptions", "NetGameStart", "SourcePosition", "TestHost", "TypeTag", "WindowHost",
         };
         var publicTypes = typeof(BlitzProgram).Assembly.GetExportedTypes()
             .Where(t => !IsCommandArea(t))

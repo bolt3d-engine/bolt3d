@@ -1,4 +1,5 @@
 using Bolt.Blitz;
+using Bolt.Blitz.NetGame;
 
 namespace Bolt.Cli;
 
@@ -8,10 +9,11 @@ public static class BoltCli
 {
     public const int ExitOk = 0, ExitCompileError = 1, ExitRuntimeError = 2, ExitInternalError = 70, ExitUsage = 64, ExitInterrupted = 130;
 
-    public const string Usage = """
+    /// <summary>The usage text; the default port is the net game's own constant.</summary>
+    public static readonly string Usage = $"""
         Usage:
           bolt run <file.bb> [--release] [--no-wait] [--refresh <hz>] [--no-compat-3d] [--pixel-lighting]
-                   [--mute] [-- <command line for the program>]
+                   [--mute] [--net-host | --net-join <address>] [--net-port <n>] [-- <command line for the program>]
           bolt check <file.bb> [--release]
           bolt --help
 
@@ -28,6 +30,11 @@ public static class BoltCli
                              and up to 32 lights count (not 8).
           --pixel-lighting   3D lighting computed per pixel instead of per vertex.
           --mute             No sound: sounds and music play silently (they still end on time).
+          --net-host         StartNetGame hosts a game without searching for one.
+          --net-join <address>
+                             StartNetGame joins the game at that address (ip or host name, with an optional :port)
+                             without searching.
+          --net-port <n>     The first port the net game commands use (default {NetLimits.DefaultPort}).
           -- <words...>      Everything after -- is the program's CommandLine(), joined by single spaces.
 
         Exit codes: 0 the program ended, 1 compile error or file not found, 2 runtime error, 64 bad usage, 70 internal error,
@@ -84,6 +91,13 @@ public static class BoltCli
         options.Compatibility3D = !arguments.NoCompat3D;
         options.PixelLighting = arguments.PixelLighting;
         options.Mute = arguments.Mute;
+        if (arguments.NetHost) options.NetGame.Start = NetGameStart.Host;
+        if (arguments.NetJoin is { } address)
+        {
+            options.NetGame.Start = NetGameStart.Join;
+            options.NetGame.JoinAddress = address;
+        }
+        if (arguments.NetPort is { } port) options.NetGame.Port = port;
 
         ConsoleDebugger? debugger = null;
         if (arguments.Command == CliCommand.Run && options.Debug)

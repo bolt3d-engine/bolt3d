@@ -206,7 +206,7 @@ public class HelpLibraryTests : IDisposable
     [Fact]
     public void GeneratedPage_NotImplemented()
     {
-        var page = library.Get("command:OpenMovie");
+        var page = library.Get("command:CallDLL");
         var text = MarkdownTests.Dump(page.Blocks);
         Assert.Contains("Not implemented yet.", text);
         Assert.DoesNotContain("Blitz3D command", text);

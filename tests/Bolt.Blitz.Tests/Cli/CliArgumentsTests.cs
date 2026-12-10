@@ -45,6 +45,37 @@ public class CliArgumentsTests
     }
 
     [Fact]
+    public void The_net_game_options_of_run_are_parsed()
+    {
+        var plain = Parse("run", "game.bb");
+        Assert.False(plain.NetHost);
+        Assert.Null(plain.NetJoin);
+        Assert.Null(plain.NetPort);
+        Assert.True(Parse("run", "--net-host", "game.bb").NetHost);
+        var join = Parse("run", "game.bb", "--net-join", "1.2.3.4:5", "--net-port", "47800");
+        Assert.Null(join.Error);
+        Assert.Equal("1.2.3.4:5", join.NetJoin);
+        Assert.Equal(47800, join.NetPort);
+        Assert.Equal(1, Parse("run", "game.bb", "--net-port", "1").NetPort);
+        Assert.Equal(65535, Parse("run", "game.bb", "--net-port", "65535").NetPort);
+    }
+
+    [Theory]
+    [InlineData("--net-join needs an address", "run", "game.bb", "--net-join")]
+    [InlineData("--net-join needs an address", "run", "game.bb", "--net-join", "--release")]
+    [InlineData("--net-port needs a port from 1 to 65535", "run", "game.bb", "--net-port")]
+    [InlineData("--net-port needs a port from 1 to 65535", "run", "game.bb", "--net-port", "0")]
+    [InlineData("--net-port needs a port from 1 to 65535", "run", "game.bb", "--net-port", "65536")]
+    [InlineData("--net-port needs a port from 1 to 65535", "run", "game.bb", "--net-port", "x")]
+    [InlineData("--net-host and --net-join cannot be used together", "run", "game.bb", "--net-host", "--net-join", "a")]
+    public void Bad_net_game_options_say_what_is_wrong(string error, params string[] args)
+    {
+        var a = Parse(args);
+        Assert.Equal(CliCommand.None, a.Command);
+        Assert.Equal(error, a.Error);
+    }
+
+    [Fact]
     public void Options_may_come_before_or_after_the_file()
     {
         var a = Parse("run", "--release", "game.bb", "--no-wait", "--refresh", "30");
@@ -138,6 +169,9 @@ public class CliArgumentsTests
     [InlineData("check", "a.bb", "--no-compat-3d")]      // an option of run only
     [InlineData("check", "a.bb", "--pixel-lighting")]    // an option of run only
     [InlineData("check", "a.bb", "--mute")]              // an option of run only
+    [InlineData("check", "a.bb", "--net-host")]          // an option of run only
+    [InlineData("check", "a.bb", "--net-join", "x")]     // an option of run only
+    [InlineData("check", "a.bb", "--net-port", "47800")] // an option of run only
     [InlineData("check")]
     public void Bad_usage_is_an_error_with_a_message(params string[] args)
     {

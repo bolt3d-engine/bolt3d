@@ -148,11 +148,11 @@ public class CompletionEngineTests
     [Fact]
     public void UnimplementedLast()
     {
-        var (_, r) = At("Draw|");
+        var (_, r) = At("Runtime|");
         var items = r!.Items;
-        Assert.Equal("DrawMovie", items[^1].Text);
+        Assert.Equal("RuntimeStats", items[^1].Text);
         Assert.Equal(CompletionKind.UnimplementedCommand, items[^1].Kind);
-        Assert.True(items.ToList().FindIndex(i => i.Text == "DrawImage") < items.Count - 1);
+        Assert.True(items.ToList().FindIndex(i => i.Text == "RuntimeError") < items.Count - 1);
     }
 
     [Fact]

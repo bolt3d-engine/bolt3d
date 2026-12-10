@@ -1029,6 +1029,67 @@ Accepted as real Blitz3D accepts them, with the same result (a future `--strict`
   `UDP Stream does not exist`, `TCP Server does not exist`, `Host index out of range`).
 - **Ports keep their low 16 bits**, as in Blitz3D: `CreateTCPServer(port + 65536)` listens on `port`.
 
+## Multiplayer (net game commands)
+
+The 14 commands (`StartNetGame`, `HostNetGame`, `JoinNetGame`, `StopNetGame`, the player commands, `SendNetMsg`,
+`RecvNetMsg` and the four `NetMsg...` functions) work between Bolt programs on Windows, Linux and macOS. They do not
+use DirectPlay, so a Bolt program cannot play with a program running in real Blitz3D. What the program sees (return
+values, message types 100, 101, 102 and 200, the order of `RecvNetMsg`) follows Blitz3D's source. Modem and serial
+games are not offered.
+
+- **No dialog.** `StartNetGame` names the game by `AppTitle` (else by the program's file name) and searches the local
+  network for a game of that name for one second. None found: it hosts (2). One found: it joins (1). Several: it lists
+  their addresses and asks for a number at the text cursor (in the console without a window); anything else returns
+  0. `bolt run` changes this with `--net-host` (host without searching), `--net-join <address>` (join there without
+  searching) and `--net-port <n>` (the first port). Two copies started on one machine within the same second both
+  host, as neither has found the other yet.
+- **`JoinNetGame`** with an empty address searches as `StartNetGame` does, but returns 0 when nothing is found. The
+  address may be an IP or a host name, with or without `:port`. Without a port it asks that address which port its
+  game is on, and when nothing answers in one second it tries the eight ports in turn. It can wait long: a host name
+  is resolved by the system with no time limit of Bolt's. An IP without a port whose host does not answer costs one
+  second of asking, then up to 5.25 seconds for each of the eight ports to refuse the connection: about 43 seconds.
+  If something there accepts the connection but never answers, each port can cost up to another 5 seconds: about 83
+  seconds. IPv6 addresses do not work with the default settings, since the game binds IPv4 only.
+- **Ports and the firewall.** A host listens on TCP port 47700, or the next free one up to 47707, and answers searches
+  on the UDP port of the same number. Every joiner listens too (on a port the system chooses), so that it can become
+  host. Both bind every network interface, so Windows may show its firewall prompt on the host and on joiners. A
+  joiner whose prompt was refused still plays but cannot become host: when it is the one that should take over, the
+  others receive 200.
+- **TCP underneath.** The host relays every message. `reliable=0` is accepted: such a message still arrives, in order,
+  and is dropped only when a queue is full. When a reliable message or a system message no longer fits in a machine's
+  inbox (its program has not called `RecvNetMsg` for a long time), that machine leaves the game and gets 200; the
+  others get 101 for its players.
+- **Player ids** are `machine * 65536 + n` (the host is machine 1). DirectPlay's ids are arbitrary numbers; programs
+  that treat them as opaque see no difference.
+- **A broadcast is handed out once on each machine**, not once per local player there, as DirectPlay may do. This only
+  matters to a machine with several local players.
+- **Host migration.** When the host leaves or its machine is lost, the remaining machine with the lowest number
+  becomes host and gets 102, and the others reconnect to it within five seconds. Messages that were on their way
+  through the old host are lost, reliable ones too. There is only one candidate: if it is gone too, everyone gets 200.
+  A machine that alone lost its link to a host that is still there gets 200 and the game goes on without it.
+- **Rare cases.** If a joiner loses its link and the host dies before that joiner has noticed, the game can split into
+  two games, each with its own host; nobody crashes or waits forever. After a host change one machine can read 101
+  and then 100 for the same player (when the old host died while passing that player on); the player tables agree in
+  the end.
+- **No authentication.** Anyone on the network who knows the game name can join and take the free places. Such a
+  player cannot crash the others, stop them or use up their memory: every message is checked, every queue is
+  bounded, and every connection has time limits that hold even when the other side stops reading. Two things such a
+  player can do: machine numbers are never reused and end at 32767, so about 32,000 joins and leaves make a game
+  refuse further joins until it is hosted again; and the cap of 16 unanswered connections also applies to a joiner's
+  migration listener, so an outsider can make a migration fail for the honest machines, which then receive 200.
+  Connections that are closing after a goodbye are bounded by time (one second each), not by count.
+- **Limits.** What happens beyond each limit:
+
+  | Limit | Value | Beyond it |
+  |---|---|---|
+  | Machines in a game | 32 | the join is refused |
+  | Live players per machine | 64 (65535 ever, in one game) | `CreateNetPlayer` returns 0 |
+  | Player name, game name | 255 bytes | the command returns 0 |
+  | Message data | 1 MiB | `SendNetMsg` returns 0 |
+  | Inbox of a machine | 4096 messages and 16 MiB | an unreliable message is dropped; otherwise this machine leaves with 200 |
+  | Waiting to send, per connection | 4 MiB plus one message | an unreliable message is dropped; otherwise the host removes that machine (a joiner treats its link to the host as lost) |
+  | Connect | 5 seconds per address | the join returns 0 |
+
 ## Errors
 
 - **Checks are always on.** Bad image, font, buffer, entity, texture and brush handles, frame numbers, array
@@ -1106,7 +1167,7 @@ A text marked "(Blitz3D's text)" is one Blitz3D uses elsewhere, applied here whe
 
 ## Not implemented
 
-The multiplayer commands (`StartNetGame` and the others), `CallDLL`, DirectInput switches and `RuntimeStats`. Programs that
+`CallDLL`, DirectInput switches and `RuntimeStats`. Programs that
 use them still compile; they stop with `Command 'CallDLL' is not implemented yet` (with the command's name) at the
 first such call. `bolt check program.bb` lists them in advance. The full list is in
 [`reports/command-coverage.md`](reports/command-coverage.md).

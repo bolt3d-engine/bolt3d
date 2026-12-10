@@ -7,11 +7,13 @@ public sealed class BlitzProgram
 {
     readonly BlitzRunOptions options;
     readonly CompiledProgram compiled;
+    readonly string mainFile;
 
-    BlitzProgram(BlitzRunOptions options, CompiledProgram compiled, IReadOnlyCollection<string> used, IReadOnlyCollection<string> missing)
+    BlitzProgram(BlitzRunOptions options, CompiledProgram compiled, string mainFile, IReadOnlyCollection<string> used, IReadOnlyCollection<string> missing)
     {
         this.options = options;
         this.compiled = compiled;
+        this.mainFile = mainFile;
         CommandsUsed = used;
         CommandsMissing = missing;
     }
@@ -52,7 +54,7 @@ public sealed class BlitzProgram
         var commands = CommandTable.Blitz3D.Merge(implementations.All.Select(c => c.Signature));
         var bound = ProgramBinder.Bind(parsed, commands, implementations, options.Debug);
         var compiled = ProgramCompiler.Compile(bound);
-        return new BlitzProgram(options, compiled, bound.CommandsUsed, bound.Program.CommandsMissing.ToList());
+        return new BlitzProgram(options, compiled, parsed.MainFile, bound.CommandsUsed, bound.Program.CommandsMissing.ToList());
     }
 
     // The runtime of this program's run in progress, for RequestPause; null when it is not running.
@@ -76,7 +78,7 @@ public sealed class BlitzProgram
     {
         var ownHost = options.Host is null;
         var host = options.Host ?? new WindowHost(options);
-        var runtime = new BlitzRuntime(host, options) { Debug = compiled.Debug };
+        var runtime = new BlitzRuntime(host, options) { Debug = compiled.Debug, ProgramFile = mainFile };
         if (Interlocked.CompareExchange(ref ProgramState.Runtime, runtime, null) is not null)
         {
             runtime.Dispose();

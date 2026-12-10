@@ -63,7 +63,7 @@ public class CommandCatalogTests
     [Fact]
     public void Catalog_MarksUnimplemented()
     {
-        var command = Get("OpenMovie");
+        var command = Get("CallDLL");
         Assert.False(command.Implemented);
         Assert.Equal("Not implemented", command.Category);
         Assert.True(command.ReturnsValue);

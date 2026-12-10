@@ -215,6 +215,98 @@ public sealed class DemoTests(ITestOutputHelper log)
         Assert.True(Count(shot, 0, 420, 800, 180, Tile) > 100_000, "no coloured floor");
     }
 
+    /// <summary>netgame.bb hosts a game on loopback (a system-chosen port, so no firewall prompt); a runtime driven by the
+    /// test joins it as the second machine, since only one compiled program can run per process. The sample must send its
+    /// player and positions (Right held moves it) and draw the visitor's square where the visitor said it is. The visitor
+    /// places its square far above or below the sample's own one (whose height is random), so neither covers the other.</summary>
+    [Fact]
+    public void Netgame_hosts_draws_a_visitor_and_Esc_ends_it()
+    {
+        var source = File.ReadAllLines(Path.Combine(SamplesDir(), "netgame.bb"));
+        Assert.True(source.Length < 120, $"netgame.bb has {source.Length} lines");
+        var dir = SamplesDir();
+        static void Loopback(NetGameOptions o)
+        {
+            o.BindAddress = System.Net.IPAddress.Loopback;
+            o.Port = 0;
+            o.SearchTime = TimeSpan.FromMilliseconds(300);
+            o.ConnectTimeout = TimeSpan.FromMilliseconds(2000);
+        }
+        var visitorOptions = new BlitzRunOptions();
+        Loopback(visitorOptions.NetGame);
+        using var visitor = new BlitzRuntime(new TestHost(), visitorOptions);
+        int joined = -1, visitorId = 0, sent = 0, visitorY = 0;
+        (int Width, int Height, Color[] Pixels)? shot = null;
+
+        // What the visitor received: the sample's player first, then its positions, moving right. (The sample's end,
+        // a host leaving, comes last as 101 and takes the player out of the table, so its name is read at its 100.)
+        var player = 0;
+        var name = "";
+        var xs = new List<int>();
+        var ys = new List<int>();
+        void Receive()
+        {
+            while (NetGameCommands.RecvNetMsg(visitor) == 1)
+            {
+                if (NetGameCommands.NetMsgType(visitor) == 100 && player == 0)
+                {
+                    player = NetGameCommands.NetMsgFrom(visitor);
+                    name = NetGameCommands.NetPlayerName(visitor, player);
+                }
+                else if (NetGameCommands.NetMsgType(visitor) == 1 && NetGameCommands.NetMsgFrom(visitor) == player)
+                {
+                    var position = NetGameCommands.NetMsgData(visitor).Split(',');
+                    xs.Add(int.Parse(position[0], System.Globalization.CultureInfo.InvariantCulture));
+                    ys.Add(int.Parse(position[1], System.Globalization.CultureInfo.InvariantCulture));
+                }
+            }
+        }
+
+        var (host, output) = GraphicsRun.RunWith(File.ReadAllText(Path.Combine(dir, "netgame.bb")), o =>
+        {
+            o.WorkingDirectory = dir;
+            o.NetGame.Start = NetGameStart.Host;
+            Loopback(o.NetGame);
+        }, h => h.Script
+            .When(() => h.RuntimeForTests is { } r && r.HasState<NetGameState>() && r.State<NetGameState>().Session is not null, x =>
+            {
+                var port = x.RuntimeForTests!.State<NetGameState>().Session!.Port;
+                joined = NetGameCommands.JoinNetGame(visitor, "Bolt net game", $"127.0.0.1:{port}");
+                visitorId = joined == 1 ? NetGameCommands.CreateNetPlayer(visitor, "visitor") : 0;
+                x.InjectKey(Right, true);
+            })
+            .When(() => h.Presents >= 20, _ =>
+            {
+                // The sample's square stays at the height it started at (only Right is held): keep 140 pixels from it.
+                Receive();
+                visitorY = ys.Count > 0 && ys[^1] < 240 ? 400 : 100;
+                sent = visitorId == 0 ? 0 : NetGameCommands.SendNetMsg(visitor, 1, $"300,{visitorY}", visitorId);
+            })
+            .When(() => h.Presents >= 60, x =>
+            {
+                shot = x.ReadDisplayForTests();
+                x.InjectKey(Right, false);
+                x.InjectKey(Esc, true);
+                x.InjectKey(Esc, false);
+            }));
+        Assert.Equal("", output);
+        Assert.True(host.EndedByEnd);
+        Assert.Equal((1, 1), (joined, sent));
+
+        Receive();
+        log.WriteLine($"netgame.bb: {host.Presents} presents; the visitor got {xs.Count} positions, x from {xs.FirstOrDefault()} to {xs.LastOrDefault()}");
+        Assert.NotEqual(0, player);
+        Assert.StartsWith("Player ", name);
+        Assert.True(xs.Count >= 2 && xs[^1] > xs[0], "the sample did not send its square moving right");
+
+        var picture = shot!.Value;
+        Assert.Equal((640, 480), (picture.Width, picture.Height));
+        Assert.True(ys.Count > 0 && Math.Abs(ys[^1] - visitorY) >= 140, $"the visitor's square at {visitorY} is near the sample's");
+        Assert.True(Count(picture, 300, visitorY, 20, 20, p => p == new Color(80, 160, 255)) > 300, $"no visitor's square at 300,{visitorY}");
+        Assert.True(picture.Pixels.Count(p => p == new Color(80, 220, 120)) > 300, "no own square");
+        Assert.True(Ink(picture, 300, visitorY - 14, 60, 12) > 20, "no visitor's name");
+    }
+
     [Fact]
     public void Sprites_draws_the_scene_in_a_few_batches_and_Esc_ends_it()
     {

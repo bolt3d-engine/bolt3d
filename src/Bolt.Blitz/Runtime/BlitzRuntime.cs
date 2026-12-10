@@ -32,6 +32,10 @@ public sealed class BlitzRuntime : IDisposable
     public IBlitzHost Host { get; }
     public BlitzRunOptions Options { get; }
 
+    /// <summary>The main file of the running program as it was loaded (<see cref="BlitzProgram.Run"/> sets it); null for a
+    /// runtime without a program. StartNetGame names its game after it when the program has no AppTitle.</summary>
+    internal string? ProgramFile { get; init; }
+
     /// <summary>The run's <see cref="HandleTable"/> (the same object as <c>State&lt;HandleTable&gt;()</c>).</summary>
     public HandleTable Handles { get; }
 
@@ -60,6 +64,14 @@ public sealed class BlitzRuntime : IDisposable
         if (index < current.Length && current[index] is T existing)
             return existing;
         return Create<T>(index);
+    }
+
+    /// <summary>Whether <c>State&lt;T&gt;()</c> was used in this run; creates nothing.</summary>
+    internal bool HasState<T>() where T : class, new()
+    {
+        var index = Slot<T>.Index;
+        var current = Volatile.Read(ref states);
+        return index < current.Length && current[index] is T;
     }
 
     T Create<T>(int index) where T : class, new()

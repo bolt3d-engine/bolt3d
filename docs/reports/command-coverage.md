@@ -3,7 +3,7 @@
 Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`.
 
 - Commands in the runtime table: 536
-- Implemented: 518
+- Implemented: 532
 - Commands used by at least one bundled program: 347, of which implemented: 347
 
 Note (Milestone 5, 2026-12-04): this table counts Blitz3D's own commands only. Milestone 5 added no Blitz3D command,
@@ -18,6 +18,9 @@ The six movie commands and the three BSP commands, added after Milestone 5, rais
 
 Sockets (2026-12-06): the 20 TCP and UDP commands of bbsockets.cpp are implemented.
 
+Multiplayer (2026-12-10): the 14 net game commands of multiplay.cpp are implemented on Bolt's own protocol
+([`multiplayer.md`](multiplayer.md)), so networking is complete and 532 Blitz3D commands are implemented.
+
 ## By category
 
 By the bbruntime file that declares each command: 3D is bbblitz3d.cpp, audio bbaudio.cpp, networking
@@ -28,7 +31,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | Language runtime and 2D | 251 | 247 | 4 |
 | 3D | 234 | 234 | 0 |
 | Audio | 17 | 17 | 0 |
-| Networking | 34 | 20 | 14 |
+| Networking | 34 | 34 | 0 |
 
 ## Missing outside 3D, audio and networking
 
@@ -426,7 +429,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | CountHostIPs | bbsockets.cpp | yes | 0 |
 | CreateBank | bbbank.cpp | yes | 0 |
 | CreateDir | bbfilesystem.cpp | yes | 0 |
-| CreateNetPlayer | multiplay.cpp | no | 0 |
+| CreateNetPlayer | multiplay.cpp | yes | 0 |
 | CreateTCPServer | bbsockets.cpp | yes | 0 |
 | CreateUDPStream | bbsockets.cpp | yes | 0 |
 | CurrentDate | bbstring.cpp | yes | 0 |
@@ -434,7 +437,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | CurrentTime | bbstring.cpp | yes | 0 |
 | DebugLog | bbruntime.cpp | yes | 0 |
 | DeleteDir | bbfilesystem.cpp | yes | 0 |
-| DeleteNetPlayer | multiplay.cpp | no | 0 |
+| DeleteNetPlayer | multiplay.cpp | yes | 0 |
 | DeltaPitch | bbblitz3d.cpp | yes | 0 |
 | DeltaYaw | bbblitz3d.cpp | yes | 0 |
 | DirectInputEnabled | bbinput.cpp | no | 0 |
@@ -470,14 +473,14 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | HandleImage | bbgraphics.cpp | yes | 0 |
 | Hex | bbstring.cpp | yes | 0 |
 | HostIP | bbsockets.cpp | yes | 0 |
-| HostNetGame | multiplay.cpp | no | 0 |
+| HostNetGame | multiplay.cpp | yes | 0 |
 | HWTexUnits | bbblitz3d.cpp | yes | 0 |
 | ImageRectCollide | bbgraphics.cpp | yes | 0 |
 | ImageRectOverlap | bbgraphics.cpp | yes | 0 |
 | ImagesCollide | bbgraphics.cpp | yes | 0 |
 | ImageXHandle | bbgraphics.cpp | yes | 0 |
 | ImageYHandle | bbgraphics.cpp | yes | 0 |
-| JoinNetGame | multiplay.cpp | no | 0 |
+| JoinNetGame | multiplay.cpp | yes | 0 |
 | JoyHat | bbinput.cpp | yes | 0 |
 | JoyPitch | bbinput.cpp | yes | 0 |
 | JoyRoll | bbinput.cpp | yes | 0 |
@@ -501,12 +504,12 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | MovieHeight | bbgraphics.cpp | yes | 0 |
 | MoviePlaying | bbgraphics.cpp | yes | 0 |
 | MovieWidth | bbgraphics.cpp | yes | 0 |
-| NetMsgData | multiplay.cpp | no | 0 |
-| NetMsgFrom | multiplay.cpp | no | 0 |
-| NetMsgTo | multiplay.cpp | no | 0 |
-| NetMsgType | multiplay.cpp | no | 0 |
-| NetPlayerLocal | multiplay.cpp | no | 0 |
-| NetPlayerName | multiplay.cpp | no | 0 |
+| NetMsgData | multiplay.cpp | yes | 0 |
+| NetMsgFrom | multiplay.cpp | yes | 0 |
+| NetMsgTo | multiplay.cpp | yes | 0 |
+| NetMsgType | multiplay.cpp | yes | 0 |
+| NetPlayerLocal | multiplay.cpp | yes | 0 |
+| NetPlayerName | multiplay.cpp | yes | 0 |
 | OpenFile | bbfilesystem.cpp | yes | 0 |
 | OpenMovie | bbgraphics.cpp | yes | 0 |
 | OpenTCPStream | bbsockets.cpp | yes | 0 |
@@ -528,7 +531,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | ReadPixel | bbgraphics.cpp | yes | 0 |
 | ReadShort | bbstream.cpp | yes | 0 |
 | ReadString | bbstream.cpp | yes | 0 |
-| RecvNetMsg | multiplay.cpp | no | 0 |
+| RecvNetMsg | multiplay.cpp | yes | 0 |
 | RecvUDPMsg | bbsockets.cpp | yes | 0 |
 | ResizeBank | bbbank.cpp | yes | 0 |
 | ResumeChannel | bbaudio.cpp | yes | 0 |
@@ -536,7 +539,7 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | RuntimeStats | basic.cpp | no | 0 |
 | ScanLine | bbgraphics.cpp | yes | 0 |
 | SeekFile | bbfilesystem.cpp | yes | 0 |
-| SendNetMsg | multiplay.cpp | no | 0 |
+| SendNetMsg | multiplay.cpp | yes | 0 |
 | SendUDPMsg | bbsockets.cpp | yes | 0 |
 | SetAnimTime | bbblitz3d.cpp | yes | 0 |
 | SetCubeFace | bbblitz3d.cpp | yes | 0 |
@@ -545,10 +548,10 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | SetGamma | bbgraphics.cpp | yes | 0 |
 | ShowPointer | bbgraphics.cpp | yes | 0 |
 | SoundPan | bbaudio.cpp | yes | 0 |
-| StartNetGame | multiplay.cpp | no | 0 |
+| StartNetGame | multiplay.cpp | yes | 0 |
 | Stats3D | bbblitz3d.cpp | yes | 0 |
 | Stop | bbruntime.cpp | yes | 0 |
-| StopNetGame | multiplay.cpp | no | 0 |
+| StopNetGame | multiplay.cpp | yes | 0 |
 | SystemProperty | bbruntime.cpp | yes | 0 |
 | Tan | bbmath.cpp | yes | 0 |
 | TCPStreamIP | bbsockets.cpp | yes | 0 |

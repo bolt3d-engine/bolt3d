@@ -158,7 +158,7 @@ public sealed class BundledExamplesTests(BundledExamples examples, ITestOutputHe
         Assert.True(failures.Count == 0, string.Join("\n", failures));
         Assert.Equal(335, names.Count);
         Assert.Equal(allowed.Count, names.Count - compiled);
-        Assert.Equal(12, needsMissing.Count);   // 43 before the sound commands (Milestone 3, B4), 28 before the movies (22) and the sockets (18); 12 is the merged estimate, to be confirmed by the final check
+        Assert.Empty(needsMissing);   // every example that compiles calls only commands Bolt has
     }
 
     /// <summary>The command each bbruntime file of the corpus declares: Audio (bbaudio.cpp), Networking (bbsockets.cpp,

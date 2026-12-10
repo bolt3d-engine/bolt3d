@@ -126,13 +126,13 @@ public class ExpressionTests
     [Fact]
     public void A_command_Blitz3D_has_but_Bolt_lacks_fails_when_called_and_is_listed_as_missing()
     {
-        var program = BlitzRun.Load("Print 1\nOpenMovie(\"a.avi\")", new TestHost());   // movies are not implemented
-        Assert.Contains("openmovie", program.CommandsMissing);
-        Assert.Contains("openmovie", program.CommandsUsed);
+        var program = BlitzRun.Load("Print 1\nCallDLL(\"a.dll\",\"f\")", new TestHost());   // CallDLL is not implemented
+        Assert.Contains("calldll", program.CommandsMissing);
+        Assert.Contains("calldll", program.CommandsUsed);
         Assert.Contains("print", program.CommandsUsed);
         Assert.DoesNotContain("print", program.CommandsMissing);
-        var e = BlitzRun.Fails("OpenMovie(\"a.avi\")");
-        Assert.Equal("m.bb(1): Command 'OpenMovie' is not implemented yet", e.Message);
+        var e = BlitzRun.Fails("CallDLL(\"a.dll\",\"f\")");
+        Assert.Equal("m.bb(1): Command 'CallDLL' is not implemented yet", e.Message);
     }
 
     [Fact]
