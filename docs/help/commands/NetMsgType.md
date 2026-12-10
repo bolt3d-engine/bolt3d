@@ -1,3 +1,45 @@
-Gives the kind number of the current network message.
+Gives the kind of the message that `RecvNetMsg` took last.
 
-Bolt does not have this command. A program that calls it stops at that line with the error "Command 'NetMsgType' is not implemented yet", and the editor marks the call.
+## Returns
+
+The type the sender gave, from 1 to 99, or one of the game's own: 100 (a player joined), 101 (a player left), 102 (this machine is the host now), 200 (the game is lost). 0 when no message was taken.
+
+## See also
+
+- `RecvNetMsg`
+- `NetMsgFrom`
+- `NetMsgData`
+- `SendNetMsg`
+
+## Example
+
+```bb
+Graphics 640,480,0,2
+result = StartNetGame()
+If result = 0 Then RuntimeError "No net game could be hosted or joined."
+If result = 2 Then Print "Hosting the game." Else Print "Joined a game."
+me = CreateNetPlayer("Player " + Rand(100, 999))
+SendNetMsg 1, "Hello", me
+Print "Esc: quit"
+While Not KeyHit(1)
+	While RecvNetMsg()
+		Select NetMsgType()
+		Case 1
+			Print NetPlayerName(NetMsgFrom()) + ": " + NetMsgData()
+		Case 100
+			Print NetPlayerName(NetMsgFrom()) + " joined"
+		Case 101
+			Print "A player left"
+		Case 102
+			Print "This machine is the host now"
+		Case 200
+			Print "The game is lost"
+		End Select
+	Wend
+	Delay 20
+Wend
+StopNetGame
+End
+```
+
+This example has no Run button because it opens network ports. Run it twice from the editor or with `bolt run` to see two machines talk.

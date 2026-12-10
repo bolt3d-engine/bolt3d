@@ -262,7 +262,7 @@ public class HelpTests
         Assert.Equal("Same as Blitz3D", MarkText(pane));
 
         // A command Bolt does not have: no origin, so no mark.
-        pane.Show("command:LoadBSP");
+        pane.Show("command:CallDLL");
         Assert.Null(MarkText(pane));
 
         // A written page: no category line, no mark, and its first heading is the title, drawn once.

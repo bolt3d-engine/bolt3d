@@ -56,6 +56,7 @@ Bolt adds 114 commands that Blitz3D does not have, and the categories marked (Bo
 - [Maths](category:maths): Angles, roots, rounding and random numbers.
 - [MD2](category:md2): Models in the MD2 format and their animation.
 - [Mesh](category:mesh): Building and changing the shape of a model.
+- [NetGame](category:netgame): Games for several players over the network: hosting, joining, players and messages.
 - [Physics 2D](category:physics-2d): Bodies, joints and a step for a flat world (Bolt's own).
 - [Physics 3D](category:physics-3d): Bodies, gravity, pushes and joints for 3D entities (Bolt's own).
 - [Pick](category:pick): Finding what is under a point or along a line.
