@@ -35,6 +35,12 @@ Six small programs for beginners. Each has a help page that builds it step by st
 - [lights.bb](lights.bb): A sun, a bulb and a spot light, each with its colour, range and cone. (help: examples/lights)
 - [collisions.bb](collisions.bb): Walking in a room with sliding collisions. (help: examples/collisions)
 - [picking.bb](picking.bb): Choosing 3D objects with the mouse, and a line of sight from a turret. (help: examples/picking)
+- [sound.bb](sound.bb): Six sound effects, a looping fire and music with volume, pan and pitch. (help: examples/sound)
+- [sound3d.bb](sound3d.bb): A listener on the camera, a looping fire and a ball that make sounds from their own places. (help: examples/sound3d)
+- [animation.bb](animation.bb): A model whose one timeline is cut into Idle, Walk, Run and Jump; modes, speed and blending. (help: examples/animation)
+- [particles.bb](particles.bb): A fountain of up to 400 sprites that fall, bounce, shrink and fade. (help: examples/particles)
+- [textures.bb](textures.bb): A second texture layer with blend modes, a sliding texture and a sphere dressed by a brush. (help: examples/textures)
+- [terrain.bb](terrain.bb): A height-map terrain with two textures that you walk on and can dig. (help: examples/terrain)
 
 ## Demos
 

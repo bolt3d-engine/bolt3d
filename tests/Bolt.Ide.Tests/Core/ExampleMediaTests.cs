@@ -272,10 +272,6 @@ public sealed partial class ExampleMediaTests
         Assert.Contains("`sprites/`", Section(credits, "## Made for Bolt"));
     }
 
-    /// <summary>Categories whose example comes in Task 4 (media), so their introduction need not link one yet. Remove a
-    /// title as its example arrives.</summary>
-    static readonly string[] PendingExampleCategories = ["Animation", "Audio", "Brush", "Loading", "Sprite", "Terrain", "Texture"];
-
     [Fact]
     public void EveryCategoryHasAnExample()
     {
@@ -288,26 +284,12 @@ public sealed partial class ExampleMediaTests
             var linksExample = text.Contains("](example:", StringComparison.Ordinal) || text.Contains("](tutorials/", StringComparison.Ordinal)
                 || text.Contains("](page:tutorials/", StringComparison.Ordinal);
             var none = text.Contains("There is no example for this category.", StringComparison.Ordinal);
-            if (PendingExampleCategories.Contains(category))
-                continue;
             if (none && category != "MD2")
                 failures.Add($"{category}: only MD2 may say there is no example");
             else if (!linksExample && !none)
                 failures.Add($"{category}: its introduction links no example or tutorial");
         }
         Assert.True(failures.Count == 0, Environment.NewLine + string.Join(Environment.NewLine, failures));
-    }
-
-    [Fact]
-    public void PendingExampleCategoriesAreRealAndNotYetLinked()
-    {
-        var real = CommandCatalog.Default.Categories.ToHashSet(StringComparer.Ordinal);
-        foreach (var category in PendingExampleCategories)
-        {
-            Assert.Contains(category, real);
-            var text = File.ReadAllText(Path.Combine(help, "categories", HelpLibrary.CategorySlug(category) + ".md"));
-            Assert.DoesNotContain("](example:", text);
-        }
     }
 
     // ----- the checks themselves: a tree that breaks every rule

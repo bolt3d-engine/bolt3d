@@ -110,6 +110,12 @@ public sealed class ExampleRunTests(ITestOutputHelper log)
     [InlineData("lights.bb", new[] { 3 })]
     [InlineData("collisions.bb", new[] { 200 })]
     [InlineData("picking.bb", new[] { Space })]
+    [InlineData("sound.bb", new[] { 2, 3, 38, 50, 25, 200, 205, 17 })]
+    [InlineData("sound3d.bb", new[] { 2, 3, 203 })]
+    [InlineData("animation.bb", new[] { 3, 5, 50, 20, 200 })]
+    [InlineData("particles.bb", new[] { Space, 3, 34, 48 })]
+    [InlineData("textures.bb", new[] { 4, 46, KeyS, Space, 200 })]
+    [InlineData("terrain.bb", new[] { 18, 16, 20, 38, 200 })]
     public void TopicExample_runs_forty_frames_and_Esc_ends_it(string program, int[] keys)
     {
         var (host, output) = Run(program, 40, [.. keys, Esc]);
