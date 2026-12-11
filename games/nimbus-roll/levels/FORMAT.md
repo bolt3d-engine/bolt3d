@@ -22,7 +22,7 @@ intro Ramps lift you, jumps...   ; one line shown under the level in level selec
 par 60                           ; seconds; finishing faster gives a time bonus
 music level2                     ; level1, level2 or level3 (media/music/<name>.ogg)
 sky 1                            ; 0 morning, 1 noon, 2 sunset, 3 twilight
-camera 0                         ; starting camera yaw in degrees: 0 looks north, 90 west, -90 east, 180 south
+camera 0                         ; starting camera yaw in degrees: 0 looks north, 90 east, -90 west, 180 south
 lives 3                          ; lives for this level (default 3)
 ```
 
@@ -126,7 +126,15 @@ Waypoints are visited in order. The ball steers to each and slows for sharp turn
 | `m` | this waypoint rides a mover: it is wherever the mover nearest to (col,row) is. Use `m a` to wait on it |
 
 The pattern for a mover: `wp <edge cell> a`, `wp <mover start cell> m a`, `wp <landing cell>`.
-For a spinner: `wp <cell before it> a`, then the cell beyond it.
+For a spinner: put the `a` waypoint just inside the spinner's reach (within `length*2/2 + 0.5` units of its centre,
+for example `wp 10 11.6 a` for a 3-cell spinner centred on row 10), then the cell beyond it. The cell before
+the gap is too far for a spinner longer than about 2 cells.
+
+The `a` check compares horizontal positions only: it cannot tell an elevator at the top from one at the bottom.
+For a lift, keep it in step with what comes before it and ride it with `m wN` (see level 4).
+
+A jump waypoint goes about 0.1 before the edge, on the near side; route checking rounds a waypoint to the
+nearest cell and flags one over an empty cell.
 After a teleport the autopilot goes on from the waypoint nearest the exit pad (put one on the exit pad, then go on).
 Put waypoints at cell centres, at every turn. Gems: route through them if the autopilot should collect them.
 

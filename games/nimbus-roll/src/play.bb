@@ -147,7 +147,7 @@ End Function
 ; Starting, dying, respawning
 
 Function StartLevel(n)
-	LevelTime = 0
+	LevelTime = 0 : CamLift = 0
 	WorldGravity 0, -GRAVITY, 0
 	LoadLevelFile(n)
 	BuildLevel()
@@ -202,6 +202,7 @@ Function PlaceCameraNow()
 	PointEntity Cam, Ball
 End Function
 
+Global CamLift#
 Function UpdateCamera(dt#)
 	bx# = EntityX(Ball) : by# = EntityY(Ball) : bz# = EntityZ(Ball)
 	; turn by keys and mouse
@@ -230,7 +231,7 @@ Function UpdateCamera(dt#)
 		If Abs(diff) < 150 Then CamYaw = CamYaw + diff * ClampF((sp - 2.5) * 0.25, 0, 1) * 1.6 * dt
 	EndIf
 	tx# = bx - Sin(CamYaw) * Cos(CamPitch) * CamDist
-	ty# = by + Sin(CamPitch) * CamDist + 0.6
+	ty# = by + Sin(CamPitch) * CamDist + 0.6 + CamLift
 	tz# = bz - Cos(CamYaw) * Cos(CamPitch) * CamDist
 	If Falling
 		tx = CamX : tz = CamZ : ty = CamY
@@ -244,7 +245,13 @@ Function UpdateCamera(dt#)
 	If Not Falling
 		dx# = px - bx : dy# = py - by : dz# = pz - bz
 		If LinePick(bx, by + 0.2, bz, dx, dy, dz, 0.2)
-			px = PickedX() - dx * 0.05 : py = PickedY() - dy * 0.05 + 0.3 : pz = PickedZ() - dz * 0.05
+			; rise over the wall first; pull in only while still rising
+			CamLift = ClampF(CamLift + dt * 8, 0, 5)
+			If CamLift > 4.9
+				px = PickedX() - dx * 0.05 : py = PickedY() - dy * 0.05 + 0.3 : pz = PickedZ() - dz * 0.05
+			EndIf
+		Else
+			CamLift = ClampF(CamLift - dt * 0.8, 0, 5)
 		EndIf
 	EndIf
 	PositionEntity Cam, px, py, pz
