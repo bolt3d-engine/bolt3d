@@ -52,6 +52,11 @@ Global LevelFrames, PlayResult, FailReason$
 Global CargoTotal, CargoKept, CargoLost, CoinsGot
 Global FinishFrames
 
+; where the self-test's bot drives how fast (BotZone in play.bb)
+Const MAX_ZONES = 64
+Dim ZoneX0#(MAX_ZONES), ZoneX1#(MAX_ZONES), ZoneSpeed#(MAX_ZONES), ZoneBoost(MAX_ZONES)
+Global ZoneN = 0
+
 ; ground: a line of points, each segment a line body
 Const MAX_GROUND = 1500
 Dim GX#(MAX_GROUND), GY#(MAX_GROUND), GLine(MAX_GROUND)

@@ -43,21 +43,21 @@ Function MakeImages()
 	Box(0, 0, 8, 28, 170, 52, 44)
 	MidHandle ImgBack
 
-	ImgArm = NewImage(34, 6)
-	Color 60, 60, 70 : Rect 0, 0, 34, 6, 1
-	Color 110, 110, 120 : Rect 1, 1, 32, 2, 1
+	ImgArm = NewImage(40, 6)
+	Color 60, 60, 70 : Rect 0, 0, 40, 6, 1
+	Color 110, 110, 120 : Rect 1, 1, 38, 2, 1
 	MidHandle ImgArm
 
-	ImgWheel = NewImage(36, 36)
-	Color 40, 40, 44 : Oval 0, 0, 36, 36, 1
-	Color 25, 25, 28 : Oval 3, 3, 30, 30, 0
-	Color 170, 170, 180 : Oval 9, 9, 18, 18, 1
-	Color 90, 90, 100 : Oval 14, 14, 8, 8, 1
-	Color 210, 210, 220 : Rect 17, 9, 2, 6, 1 : Rect 17, 21, 2, 6, 1   ; spokes, so it shows that it turns
-	Color 60, 60, 66
-	For i = 0 To 11
-		a# = i * 30
-		Rect 18 + Cos(a) * 16 - 1, 18 + Sin(a) * 16 - 1, 2, 2, 1         ; tread
+	ImgWheel = NewImage(48, 48)
+	Color 40, 40, 44 : Oval 0, 0, 48, 48, 1
+	Color 25, 25, 28 : Oval 4, 4, 40, 40, 0
+	Color 170, 170, 180 : Oval 12, 12, 24, 24, 1
+	Color 90, 90, 100 : Oval 19, 19, 10, 10, 1
+	Color 210, 210, 220 : Rect 23, 12, 2, 8, 1 : Rect 23, 28, 2, 8, 1 : Rect 12, 23, 8, 2, 1 : Rect 28, 23, 8, 2, 1
+	Color 64, 64, 70
+	For i = 0 To 15
+		a# = i * 22.5
+		Rect 24 + Cos(a) * 22 - 1, 24 + Sin(a) * 22 - 1, 3, 3, 1
 	Next
 	MidHandle ImgWheel
 
@@ -79,7 +79,7 @@ Function MakeImages()
 	EndIf
 	MidHandle ImgBarrel
 
-	ImgGlass = LoadArt("glass.png", 28, 28)
+	ImgGlass = 0
 	If ImgGlass = 0
 		ImgGlass = NewImage(28, 28)
 		Color 120, 170, 200 : Rect 0, 0, 28, 28, 1
@@ -102,11 +102,11 @@ Function MakeImages()
 	For i = 1 To 8 : Rect i * 40, 2, 2, 10, 1 : Next
 	MidHandle ImgSeesaw
 
-	ImgLog = NewImage(44, 44)
-	Color 110, 70, 40 : Oval 0, 0, 44, 44, 1
-	Color 200, 160, 100 : Oval 4, 4, 36, 36, 1
-	Color 170, 125, 75 : Oval 10, 10, 24, 24, 0 : Oval 16, 16, 12, 12, 0
-	Color 120, 80, 45 : Rect 21, 4, 2, 12, 1
+	ImgLog = NewImage(20, 20)
+	Color 110, 70, 40 : Oval 0, 0, 20, 20, 1
+	Color 200, 160, 100 : Oval 2, 2, 16, 16, 1
+	Color 160, 115, 70 : Oval 6, 6, 8, 8, 0
+	Color 120, 80, 45 : Rect 9, 2, 2, 5, 1
 	MidHandle ImgLog
 
 	ImgCoin = LoadArt("coin.png", 24, 24)
@@ -161,20 +161,6 @@ Function MakeImages()
 	Color 215, 215, 190 : Oval 18, 20, 16, 16, 1 : Oval 46, 44, 12, 12, 1 : Oval 50, 16, 9, 9, 1
 	MidHandle ImgMoon
 
-	; the headlight: a cone of pale yellow dots on every other pixel, so the night shows through (2D has no blending)
-	ImgBeam = NewImage(420, 220)
-	LockBuffer ImageBuffer(ImgBeam)
-	For yy = 0 To 219
-		For xx = 0 To 419
-			Local half# = 18 + xx * 0.24
-			If Abs(yy - 110) < half
-				If (xx + yy) Mod 2 = 0 Then WritePixelFast xx, yy, $FFF4E8A0, ImageBuffer(ImgBeam)
-			EndIf
-		Next
-	Next
-	UnlockBuffer ImageBuffer(ImgBeam)
-	HandleImage ImgBeam, 0, 110
-
 	; night copies of the level pieces
 	ImgCrateN = DarkCopy(ImgCrate, 0.5) : ImgBarrelN = DarkCopy(ImgBarrel, 0.5) : ImgGlassN = DarkCopy(ImgGlass, 0.6)
 	ImgPlankN = DarkCopy(ImgPlank, 0.45) : ImgSeesawN = DarkCopy(ImgSeesaw, 0.45) : ImgLogN = DarkCopy(ImgLog, 0.45)
@@ -213,3 +199,62 @@ Function DarkCopy(src, f#)
 	UnlockBuffer buf
 	Return i
 End Function
+
+; The night: an image twice the window's size, laid over the scene with the cart at its centre. Its pixels are a dark
+; blue on a 4 x 4 ordered dither (2D drawing has no blending), dense far away and absent near the cart and in the cone
+; of the headlight, with a few pale yellow dots in the beam. Black pixels are the mask, so the scene shows through.
+Global ImgDark, ImgDarkW, ImgDarkH
+Dim Bayer(15)
+Function MakeNightImage()
+	If ImgDark <> 0 And ImgDarkW = GW * 2 And ImgDarkH = GH * 2 Then Return
+	If ImgDark <> 0 Then FreeImage ImgDark
+	Restore BayerData
+	For i = 0 To 15 : Read Bayer(i) : Next
+	ImgDarkW = GW * 2 : ImgDarkH = GH * 2
+	ImgDark = CreateImage(ImgDarkW, ImgDarkH)
+	Local buf = ImageBuffer(ImgDark)
+	SetBuffer buf : ClsColor 0, 0, 0 : Cls
+	LockBuffer buf
+	Local cx = ImgDarkW / 2, cy = ImgDarkH / 2
+	Local dark = $FF0A0C1C
+	For y = 0 To ImgDarkH - 1
+		Local dy# = y - cy
+		For x = 0 To ImgDarkW - 1
+			Local dx# = x - cx
+			Local light# = 0
+			Local r2# = dx * dx + dy * dy
+			If r2 < 260 * 260
+				light = 1 - SmoothStep(120, 260, Sqr(r2))
+			EndIf
+			Local inBeam# = 0
+			If dx > 40 And dx < 900
+				Local ang# = Abs(ATan2(dy - dx * 0.12, dx))
+				If ang < 26
+					inBeam = (1 - SmoothStep(14, 26, ang)) * (1 - SmoothStep(300, 900, dx))
+					If inBeam > light Then light = inBeam
+				EndIf
+			EndIf
+			Local t# = (Bayer((y And 3) * 4 + (x And 3)) + 0.5) / 16.0
+			If t < 0.82 * (1 - light)
+				WritePixelFast x, y, dark, buf
+			ElseIf t > 0.9 And inBeam > 0.03
+				; a beam dot, brighter where the beam is stronger
+				Local br = 10 + 190 * inBeam, bg = 12 + 176 * inBeam, bb = 28 + 92 * inBeam
+				WritePixelFast x, y, $FF000000 Or (br Shl 16) Or (bg Shl 8) Or bb, buf
+			EndIf
+		Next
+	Next
+	UnlockBuffer buf
+	MidHandle ImgDark
+	SetBuffer BackBuffer()
+End Function
+
+Function SmoothStep#(e0#, e1#, v#)
+	Local t# = (v - e0) / (e1 - e0)
+	If t < 0 Then Return 0
+	If t > 1 Then Return 1
+	Return t * t * (3 - 2 * t)
+End Function
+
+.BayerData
+Data 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5

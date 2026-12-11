@@ -8,6 +8,7 @@
 Global BX#, BY#            ; the builder's pen: where the ground has got to
 Global BMaxY#              ; the lowest (largest y) normal ground so far, for the kill line
 Global BSeed
+Global WallL, WallR        ; the walls at the two ends of the level
 
 Type LogDrop
 	Field triggerX#, x#, y#, count, done
@@ -73,6 +74,11 @@ End Function
 Function AddJump(len#, rise#, gap#, drop#, land#)
 	Local n = Ceil(len / 30.0)
 	Local x0# = BX, y0# = BY
+	; the bot takes every jump at full speed with the boost
+	If ZoneN < MAX_ZONES
+		ZoneX0(ZoneN) = x0 - 500 : ZoneX1(ZoneN) = x0 + len + gap : ZoneSpeed(ZoneN) = 2000 : ZoneBoost(ZoneN) = 1
+		ZoneN = ZoneN + 1
+	EndIf
 	For i = 1 To n
 		Local t# = Float(i) / n
 		AddPoint(x0 + len * t, y0 - rise * t * t)
@@ -155,15 +161,15 @@ Function AddLyingLogs(count, spacing#, night)
 End Function
 
 Function MakeLog(x#, y#, night, speed#)
-	If y < 0 Then y = GroundYAt(x) - 26
+	If y < 0 Then y = GroundYAt(x) - 12
 	Local img = ImgLog
 	If night Then img = ImgLogN
-	Local b = CreateBody(img, 1.4, 1)
+	Local b = CreateBody(img, 0.35, 1)
 	PositionBody b, x, y
 	BodyFriction b, 0.9
 	If speed <> 0
 		BodyVelocity b, speed, 0
-		SpinBody b, speed / 22.0 * 180 / Pi
+		SpinBody b, speed / 10.0 * 180 / Pi
 	EndIf
 	Local p.Prop = New Prop
 	p\body = b : p\img = img : p\kind = 3
@@ -217,8 +223,8 @@ Function FinishGround(night)
 	Next
 	GLine(GN - 1) = 0
 	; walls at both ends
-	Local w1 = CreateLineBody(GX(0) + 40, GY(0), GX(0) + 40, GY(0) - 2000)
-	Local w2 = CreateLineBody(GX(GN - 1) - 40, GY(GN - 1), GX(GN - 1) - 40, GY(GN - 1) - 2000)
+	WallL = CreateLineBody(GX(0) + 40, GY(0), GX(0) + 40, GY(0) - 2000)
+	WallR = CreateLineBody(GX(GN - 1) - 40, GY(GN - 1), GX(GN - 1) - 40, GY(GN - 1) - 2000)
 	LvlLength = GX(GN - 1)
 	LvlKillY = BMaxY + 320
 	For c.Coin = Each Coin
@@ -271,7 +277,7 @@ Function UpdateLogDrops(cartX#)
 		If d\done = 0 And cartX > d\triggerX
 			d\done = 1
 			For i = 0 To d\count - 1
-				MakeLog(d\x + i * 70, GroundYAt(d\x + i * 70) - 40, LvlNight, -60)
+				MakeLog(d\x + i * 90, GroundYAt(d\x + i * 90) - 30, LvlNight, -60)
 			Next
 		EndIf
 	Next
@@ -347,7 +353,6 @@ Function DrawSky()
 			Color c, c, c + 20
 			Rect sx, Rand(0, GH * 0.6), 2, 2, 1
 		Next
-		DrawImage ImgMoon, GW * 0.78, GH * 0.18
 	EndIf
 End Function
 

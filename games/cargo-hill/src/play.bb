@@ -3,12 +3,8 @@
 
 Const GLASS_BREAK# = 560.0       ; a change of speed in one frame (pixels per second) that breaks the glass box
 Const BED_MIN_X = -86, BED_MAX_X = 86, BED_MIN_Y = -130, BED_MAX_Y = 14
-Const MAX_ZONES = 64
-
-Dim ZoneX0#(MAX_ZONES), ZoneX1#(MAX_ZONES), ZoneSpeed#(MAX_ZONES), ZoneBoost(MAX_ZONES)
-Global ZoneN = 0
 Global BotDefaultSpeed# = 320
-Global LastBoost, MaxGlassDv#
+Global LastBoost, MaxGlassDv#, StepCount
 Global HintTimer#
 Dim CargoKinds(12)
 Global CargoKindN = 0
@@ -46,11 +42,11 @@ Function StartLevel(n)
 	LvlStartX = 0 : LvlStartY = 500
 	BuildLevel(n)                 ; levels.bb: the ground, the pieces, the cargo, the names and times
 	FinishGround(LvlNight)
-	LvlStartY = GroundYAt(LvlStartX) - 52
+	LvlStartY = GroundYAt(LvlStartX) - 66 - BenchDrop
 	MakeCart(LvlStartX, LvlStartY)
 	MakeCargo()
 	LevelFrames = 0 : PlayResult = RESULT_NONE : FailReason = "" : FinishFrames = 0
-	CoinsGot = 0 : MaxGlassDv = 0
+	CoinsGot = 0 : MaxGlassDv = 0 : StepCount = 0
 	HintTimer = 6.0
 	CamX = LvlStartX - GW * 0.35 : CamY = LvlStartY - GH * 0.58
 End Function
@@ -96,6 +92,8 @@ Function EndLevel()
 	For i = 0 To GN - 1
 		If GLine(i) Then FreeBody GLine(i) : GLine(i) = 0
 	Next
+	If WallL Then FreeBody WallL : WallL = 0
+	If WallR Then FreeBody WallR : WallR = 0
 	ClearWorld()
 End Function
 
@@ -115,6 +113,7 @@ Function PlayStep(useInput)
 	EndIf
 	LastBoost = DriveCart()
 	UpdateBodies
+	StepCount = StepCount + 1
 	If useInput And PlayResult = RESULT_NONE And FinishFrames = 0 Then LevelFrames = LevelFrames + 1
 	UpdateLogDrops(BodyX(CartFloor))
 	CheckCargo()
@@ -164,7 +163,7 @@ Function CheckCargo()
 	For c.Cargo = Each Cargo
 		If c\lost = 0
 			Local vx# = BodyVelocityX(c\body), vy# = BodyVelocityY(c\body)
-			If LevelFrames > 2
+			If StepCount > 2
 				Local dvx# = vx - c\lvx, dvy# = vy - c\lvy - GRAVITY / 60.0
 				Local dv# = Sqr(dvx * dvx + dvy * dvy)
 				If c\kind = CARGO_GLASS
@@ -178,7 +177,7 @@ Function CheckCargo()
 					PlaySfx(snd, Min(1, dv / 700))
 				EndIf
 			EndIf
-			c\lvx = vx : c\lvy = vy
+			If c\lost = 0 Then c\lvx = vx : c\lvy = vy
 			If c\lost = 0
 				If InBed(c) Then c\outFrames = 0 Else c\outFrames = c\outFrames + 1
 				If c\outFrames > 40 Or BodyY(c\body) > LvlKillY
@@ -202,8 +201,8 @@ End Function
 ; At the flag: cargo outside the bed now is lost.
 Function CountKeptNow()
 	For c.Cargo = Each Cargo
-		If c\lost = 0 And InBed(c) = 0
-			c\lost = 1 : CargoLost = CargoLost + 1 : CargoKept = CargoKept - 1
+		If c\lost = 0
+			If InBed(c) = 0 Then c\lost = 1 : CargoLost = CargoLost + 1 : CargoKept = CargoKept - 1
 		EndIf
 	Next
 End Function
@@ -254,16 +253,15 @@ Function DrawLevel(frame)
 	For c.Cargo = Each Cargo
 		If c\body Then DrawBody c\body
 	Next
-	If LvlNight Then DrawBeam()
 	DrawCart()
 	DrawSparks()
+	If LvlNight
+		MakeNightImage()
+		DrawImage ImgDark, BodyX(CartFloor) + 40, BodyY(CartFloor) - 10
+		Origin 0, 0
+		DrawImage ImgMoon, GW * 0.78, GH * 0.18
+	EndIf
 	Origin 0, 0
-End Function
-
-Function DrawBeam()
-	Local a# = BodyAngle(CartFloor)
-	CartPoint(BodyX(CartFloor), BodyY(CartFloor), a, 82, -2)
-	DrawImage ImgBeam, CartPX, CartPY
 End Function
 
 Function DrawHud()
@@ -378,16 +376,27 @@ End Function
 
 Function BotInput()
 	InRight = 0 : InLeft = 0 : InBoost = 0
+	If BenchMode
+		; full throttle, eased only when the nose rises too far
+		Local bx# = BodyX(CartFloor)
+		Local sl# = ATan2(GroundYAt(bx + 40) - GroundYAt(bx - 40), 80)
+		If BodyAngle(CartFloor) > sl - 8 Then InRight = 1
+		Return
+	EndIf
 	Local x# = BodyX(CartFloor), v# = CartSpeed(), a# = BodyAngle(CartFloor)
 	Local target# = BotTarget(x)
 	If CartAirFrames > 6
 		; in the air: keep the cart parallel to the ground below and ahead
 		Local ax# = x + Max(60, v * 0.4)
 		Local slope# = ATan2(GroundYAt(ax + 40) - GroundYAt(ax - 40), 80)
+		; over a pit the ground below is no guide: fly level, nose a little down
+		If GroundYAt(ax) > BodyY(CartFloor) + 400 Or Abs(GroundYAt(ax + 40) - GroundYAt(ax - 40)) > 150 Then slope = 6
 		If slope > 35 Then slope = 35
 		If slope < -35 Then slope = -35
-		If a < slope - 5 Then InRight = 1
-		If a > slope + 5 Then InLeft = 1
+		; where the cart will point a quarter second from now
+		Local pa# = a + BodySpin(CartFloor) * 0.3
+		If pa < slope - 4 Then InLeft = 1         ; nose too high: Left lowers it
+		If pa > slope + 4 Then InRight = 1        ; nose too low: Right lifts it
 		Return
 	EndIf
 	If v < target - 15 Then InRight = 1
@@ -395,4 +404,56 @@ Function BotInput()
 	; nose too high on a climb: ease off
 	If a < -38 Then InRight = 0
 	If BotBoostAt(x) And v < target + 80 And a > -30 Then InBoost = 1
+End Function
+
+; ---- the upgrade bench (self-test): proves that each upgrade changes the physics ----
+; For each level 0..3 of one upgrade (the others at 0), full throttle on track 99: the time to cover the 1500-pixel
+; drag strip, the speed at its end, and how far up the 38-degree climb the cart gets.
+Global BenchMode, BenchDrop
+Function UpgradeBench()
+	Local kind, u
+	For kind = 1 To 3
+		For u = 0 To 3
+			UpWheels = 0 : UpSprings = 0 : UpEngine = 0
+			Select kind
+				Case 1 : UpEngine = u
+				Case 2 : UpWheels = u
+				Case 3 : UpSprings = u
+			End Select
+			; first the drop test: the cart falls 50 pixels onto flat ground and stands; how hard the glass is jolted,
+			; and how fast the floor springs back up
+			BenchDrop = 50
+			StartLevel(99)
+			BenchDrop = 0
+			Local f, landed = 0, rebound# = 0
+			For f = 1 To 240
+				PlayStep(False)
+				If landed = 0 And BodyVelocityY(CartFloor) < 0 Then landed = 1
+				If landed And -BodyVelocityY(CartFloor) > rebound Then rebound = -BodyVelocityY(CartFloor)
+			Next
+			Local jolt# = MaxGlassDv
+			EndLevel()
+			; then the track: the drag strip and the climb
+			StartLevel(99)
+			BenchMode = True
+			Local dragF = 0, vEnd# = 0, top# = 0
+			For f = 1 To 60 * 14
+				PlayStep(True)
+				Local x# = BodyX(CartFloor)
+				If dragF = 0 And x >= 1500 Then dragF = f : vEnd = CartSpeed()
+				If x > top Then top = x
+				If PlayResult <> RESULT_NONE Then Exit
+			Next
+			BenchMode = False
+			Local nm$
+			Select kind
+				Case 1 : nm = "engine"
+				Case 2 : nm = "wheels"
+				Case 3 : nm = "suspension"
+			End Select
+			Print "upgrade " + nm + " " + u + ": drag " + FormatTime(dragF / 60.0) + ", speed " + Int(vEnd) + ", climb " + Int(top - 1960) + " px, drop: glass jolt " + Int(jolt) + ", rebound " + Int(rebound)
+			EndLevel()
+		Next
+	Next
+	UpWheels = 0 : UpSprings = 0 : UpEngine = 0
 End Function
