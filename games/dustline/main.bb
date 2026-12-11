@@ -6,6 +6,7 @@
 Include "src/globals.bb"
 Include "src/models.bb"
 Include "src/map.bb"
+Include "src/path.bb"
 Include "src/selftest.bb"
 
 Function ReadCommandLine()

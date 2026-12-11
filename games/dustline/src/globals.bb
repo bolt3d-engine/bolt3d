@@ -26,3 +26,7 @@ Global AutoQuick = 0         ; "autotest quick": a shorter run
 Global SelfTestMode = 0      ; "selftest": runs the checks, then ends
 Global ShotMode = 0          ; "shots": saves screenshots on the way
 Global Seed = 1              ; "seed N": the map and the bot's choices
+
+; ---- Stations (placed by SetStation; path.bb and the build code read them) ----
+Dim StX(MAX_STATIONS), StZ(MAX_STATIONS), StSize(MAX_STATIONS)   ; top-left tile and side (2 for the pad, else 1)
+Global StationCount = 0

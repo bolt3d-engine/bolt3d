@@ -15,6 +15,7 @@ End Function
 Function SelfTest()
 	TestKit()
 	TestMap()
+	TestPath()
 	Print "selftest: " + CheckPass + " passed, " + CheckFail + " failed"
 	End
 End Function
@@ -117,4 +118,48 @@ Function DepositsReachable()
 		Next
 	Next
 	Return 1
+End Function
+
+Function PathHas(x, z)
+	Local i
+	For i = 0 To PathLen - 1
+		If PathX(i) = x And PathZ(i) = z Then Return 1
+	Next
+	Return 0
+End Function
+
+Function TestPath()
+	Local n, z, ok
+	ClearMap() : SetStation 1, 2, 2, 1 : SetStation 2, 8, 2, 1
+	n = FindPath(1, 2)
+	Check "path straight", n = 7 And PathCost(PathNewTiles(n)) = 125, n + " tiles, cost " + PathCost(PathNewTiles(n))
+	Check "path ends", PathX(0) = 2 And PathZ(0) = 2 And PathX(n - 1) = 8 And PathZ(n - 1) = 2
+	ClearMap() : SetStation 1, 2, 2, 1 : SetStation 2, 8, 2, 1
+	For z = 0 To 5 : Tile(5, z) = T_ROCK : Next
+	n = FindPath(1, 2)
+	ok = n = 15
+	For z = 0 To 5 : If PathHas(5, z) Then ok = 0
+	Next
+	Check "path detour", ok, n + " tiles"
+	ClearMap() : SetStation 1, 2, 2, 1 : SetStation 2, 8, 2, 1
+	Tile(1, 2) = T_ROCK : Tile(3, 2) = T_ROCK : Tile(2, 1) = T_ROCK : Tile(2, 3) = T_ROCK
+	Check "path blocked", FindPath(1, 2) = 0
+	ClearMap() : SetStation 1, 2, 2, 1 : SetStation 2, 8, 2, 1
+	For z = 3 To 7 : Track(z, 2) = 1 : Next
+	n = FindPath(1, 2)
+	Check "path reuses track", n = 7 And PathNewTiles(n) = 0, n + " tiles, " + PathNewTiles(n) + " new"
+	ClearMap() : SetStation 1, 2, 2, 1 : SetStation 2, 8, 2, 1
+	Deposit(5, 2) = RES_ICE : Occupant(6, 2) = 9 : BKind(9) = 2
+	n = FindPath(1, 2)
+	Check "path avoids deposits and buildings", n = 9 And PathHas(5, 2) = 0 And PathHas(6, 2) = 0, n + " tiles"
+	ClearMap() : SetStation 1, 2, 2, 2 : SetStation 2, 6, 2, 1
+	n = FindPath(1, 2)
+	Check "path from a 2x2 station", n = 4 And PathNewTiles(n) = 2, n + " tiles, " + PathNewTiles(n) + " new"
+	ClearMap() : SetStation 1, 2, 2, 1 : SetStation 2, 8, 6, 1
+	n = FindPath(1, 2)
+	ok = 0
+	For z = 1 To n - 2
+		If PathX(z) - PathX(z - 1) <> PathX(z + 1) - PathX(z) Then ok = ok + 1
+	Next
+	Check "path few turns", n = 11 And ok <= 1, n + " tiles, " + ok + " turns"
 End Function
