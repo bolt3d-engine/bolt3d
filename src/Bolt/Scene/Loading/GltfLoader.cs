@@ -42,7 +42,10 @@ namespace Bolt.Scene.Loading;
 /// <see cref="GltfLimits.MaxDepth"/>. Only a node's own properties and its child list are ever read: never its
 /// parent, its world matrix or any other member with which the library walks the graph itself. The tree is then built with an explicit stack.</para>
 /// <para><b>The tree.</b> The file's default scene, else its first scene; without scenes, every node that has no
-/// parent. A scene may list only nodes without a parent, each once. The root is an unnamed model
+/// parent. A scene lists each node once. The specification lets it list only nodes without a parent; many exporters
+/// (Kenney's kits among them) list a child of an unlisted node instead. Such a node is loaded as one of the scene's
+/// nodes, with its own transform, and the nodes above it are not; a listed node below another listed node is loaded
+/// once, under it. The root is an unnamed model
 /// (<see cref="ModelReadContext.CreateModel"/>), as for <c>.x</c>; the scene's nodes are its children in file
 /// order, and so on down. A node with a mesh is a model, any other node (a joint, an empty, a camera, a light) a
 /// pivot; the name is the node's, empty when it has none. Nodes outside the scene are not loaded. A node's
@@ -484,15 +487,19 @@ internal sealed class GltfLoader : IModelFormat
             var nodes = new List<NodeRead>();
             var mirrored = new bool[children.Length];
             long vertices = 0, triangles = 0;
+            var loaded = new HashSet<int>();
             foreach (var n in SceneOrder(listed, parents, children))
             {
                 var node = FromLibrary(() => Root.LogicalNodes[n]);
                 var raw = FromLibrary(() => ReadNode(node, n));
                 var (translation, rotation, scale) = TransformOf(raw, n);
+                // the parent in the model: none for a scene node, even one the file gives a parent (SceneOrder)
+                var parent = loaded.Contains(parents[n]) ? parents[n] : -1;
+                loaded.Add(n);
                 // a mirror: an odd number of negative factors, here and above
-                mirrored[n] = (parents[n] >= 0 && mirrored[parents[n]]) ^ (scale.X < 0) ^ (scale.Y < 0) ^ (scale.Z < 0);
+                mirrored[n] = (parent >= 0 && mirrored[parent]) ^ (scale.X < 0) ^ (scale.Y < 0) ^ (scale.Z < 0);
                 var plan = raw.Mesh is null ? null : _animationOnly ? new MeshPlan() : PlanOf(raw.Mesh);
-                nodes.Add(new NodeRead(n, parents[n], node, raw.Name ?? "", translation, rotation, scale, mirrored[n], plan));
+                nodes.Add(new NodeRead(n, parent, node, raw.Name ?? "", translation, rotation, scale, mirrored[n], plan));
                 if (plan is null)
                     continue;
                 vertices += plan.Vertices;
@@ -631,12 +638,15 @@ internal sealed class GltfLoader : IModelFormat
             {
                 var seen = new HashSet<int>();
                 foreach (var n in listed)
-                {
-                    if (parents[n] >= 0)
-                        throw new Refused($"the scene lists node {n}, which is a child of node {parents[n]}");
                     if (!seen.Add(n))
                         throw new Refused($"the scene lists node {n} twice");
-                    roots.Add(n);
+                foreach (var n in listed)
+                {
+                    // a listed child (common in exports, against the specification): a root of its own, unless a
+                    // node above it is listed too, which loads it already
+                    var above = parents[n];
+                    while (above >= 0 && !seen.Contains(above)) above = parents[above];
+                    if (above < 0) roots.Add(n);
                 }
             }
             else

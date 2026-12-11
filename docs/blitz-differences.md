@@ -267,7 +267,9 @@ report [`reports/gltf-loader.md`](reports/gltf-loader.md).
 - **The tree.** `LoadAnimMesh` returns an unnamed model. The file's default scene (else its first scene) hangs under
   it, in file order. A node with a mesh is a mesh entity; every other node (joints, empties, cameras, lights) is a
   pivot. The names are the glTF node names, so `FindChild`, `CountChildren` and `GetChild` work as on a `.b3d` tree.
-  Nodes outside the scene are not loaded. `LoadMesh` gives one mesh, as for the other formats; a skinned mesh comes
+  Nodes outside the scene are not loaded. A scene that lists a child node (against the specification, but common:
+  Kenney's kits do it) still loads: that node hangs under the model with its own transform, and the unlisted nodes
+  above it are left out. `LoadMesh` gives one mesh, as for the other formats; a skinned mesh comes
   out in the file's rest shape.
 - **Animation.** Animation *i* of the file is sequence *i*. One second is 60 frames: frame *f* is the time *f*/60 s.
   Each animated property is sampled at every frame as the file says (step, linear or cubic spline), and the engine
