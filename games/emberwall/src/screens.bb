@@ -726,7 +726,12 @@ Function DoEnding()
 	endingT = endingT + DT
 	DrawMenuScene()
 	; fireworks of embers over the tower
-	If Rnd(1) < 0.08 Then Burst Rnd(-20, 20), Rnd(14, 22), Rnd(5, 20), Rand(180, 255), Rand(120, 255), Rand(60, 200), 18
+	If Rnd(1) < 0.08
+		fx# = Rnd(-20, 20) : fy# = Rnd(14, 22) : fz# = Rnd(5, 20) : fr = Rand(180, 255) : fg = Rand(120, 255) : fb = Rand(60, 200)
+		For i = 1 To 18
+			Emit spFlare, fx, fy, fz, Rnd(-6, 6), Rnd(2, 9), Rnd(-6, 6), Rnd(0.3, 0.7), Rnd(0.3, 0.7), 0.1, fr, fg, fb, 1.2, 1
+		Next
+	EndIf
 	If endingT < 16
 		ShowEntity veil
 		n = Int(endingT / 4)
