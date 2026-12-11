@@ -654,7 +654,7 @@ End Function
 Global wonBonus = 0
 
 Function FinishLevelWon()
-	wonBonus = 40 + 20 * curLevel
+	wonBonus = 30 + 15 * curLevel
 	gold = gold + wonBonus
 	If curLevel >= LEVELS
 		campaignWon = 1

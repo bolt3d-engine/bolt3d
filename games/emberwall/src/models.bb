@@ -198,7 +198,7 @@ End Function
 
 Function MakeTextures()
 	If texFlare = 0 Then texFlare = MakeGlowTex(64, 1.6)
-	texSmoke = LoadFxTex("smoke", MakePuffTex(64, 5))
+	texSmoke = MakePuffTex(64, 5)
 	texFire = MakeGlowTex(64, 0.9)
 	texRing = MakeRingTex(128)
 	texScorch = MakeScorchTex(64)

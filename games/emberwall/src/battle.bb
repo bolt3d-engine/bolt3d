@@ -61,12 +61,12 @@ Global cheatGod = 0, autoCastT# = 0, gateFlash# = 0
 Dim spellCdLeft#(4)
 
 Function InitEnemyTables()
-	SetEk EK_GOBLIN, "Goblin", 34, 2.2, 2, 2.5, 5, 4, 0.65, meshGoblin, 1.5, 1.0
-	SetEk EK_WARRIOR, "Goblin Warrior", 80, 2.0, 3, 4.5, 9, 8, 0.7, meshWarrior, 1.55, 0.8
-	SetEk EK_TROLL, "Troll", 300, 1.15, 14, 11, 25, 25, 1.4, meshTroll, 1.4, 1.0
-	SetEk EK_RAM, "Battering Ram", 450, 0.9, 40, 30, 30, 30, 0.9, meshRam, 1.3, 0.6
-	SetEk EK_BOMBER, "Bomb Carrier", 26, 3.0, 2, 0, 8, 8, 0.65, meshBomber, 1.5, 1.0
-	SetEk EK_LADDER, "Ladder Crew", 48, 1.9, 3, 5, 10, 10, 0.65, meshLadderCrew, 1.5, 1.0
+	SetEk EK_GOBLIN, "Goblin", 34, 2.2, 2, 2.5, 4, 4, 0.65, meshGoblin, 1.5, 1.0
+	SetEk EK_WARRIOR, "Goblin Warrior", 80, 2.0, 3, 4.5, 7, 8, 0.7, meshWarrior, 1.55, 0.8
+	SetEk EK_TROLL, "Troll", 300, 1.15, 14, 11, 18, 25, 1.4, meshTroll, 1.4, 1.0
+	SetEk EK_RAM, "Battering Ram", 450, 0.9, 40, 30, 22, 30, 0.9, meshRam, 1.3, 0.6
+	SetEk EK_BOMBER, "Bomb Carrier", 26, 3.0, 2, 0, 6, 8, 0.65, meshBomber, 1.5, 1.0
+	SetEk EK_LADDER, "Ladder Crew", 48, 1.9, 3, 5, 8, 10, 0.65, meshLadderCrew, 1.5, 1.0
 	SetEk EK_BOSS, "The Witch King", 2600, 3.0, 0, 0, 400, 400, 2.5, meshBoss, 1.5, 0.7
 End Function
 
@@ -1044,7 +1044,7 @@ End Function
 ; ---------------------------------------------------------------- defenders on the wall
 Function BuildDefenders()
 	For i = 1 To SLOTS
-		If slotKind(i) <> DF_NONE
+		If slotKind(i) <> DF_NONE And noDefenders = 0
 			d.Defender = New Defender
 			d\slot = i : d\kind = slotKind(i) : d\lvl = slotLvl(i)
 			d\cd = Rnd(0.5, 2)
@@ -1287,15 +1287,16 @@ Function AddScorch(x#, z#, size#)
 	SpriteViewMode s\ent, 2
 	RotateEntity s\ent, 90, Rnd(360), 0
 	PositionEntity s\ent, x, 0.04 + Rnd(0, 0.02), z
-	ScaleSprite s\ent, size, size
+	ScaleSprite s\ent, size * 0.8, size * 0.8
 	EntityFX s\ent, 1 + 8
-	s\life = 20
+	EntityAlpha s\ent, 0.55
+	s\life = 14
 End Function
 
 Function UpdateScorches()
 	For s.Scorch = Each Scorch
 		s\life = s\life - DT
-		If s\life < 3 Then EntityAlpha s\ent, Clamp(s\life / 3, 0, 1)
+		If s\life < 3 Then EntityAlpha s\ent, Clamp(s\life / 3, 0, 1) * 0.55
 		If s\life <= 0
 			FreeEntity s\ent
 			Delete s
@@ -1380,7 +1381,7 @@ Function UpdateBattle()
 		If mHitL And aimOk And clickedBar = 0 Then CastSpell spellSel, aimX, aimZ
 		If mHitR And aimOk Then CastSpell SP_BOULDER, aimX, aimZ
 	EndIf
-	If autoTest Then AutoCast()
+	If autoTest Or aiOnly Then AutoCast()
 
 	; time passes
 	bannerT = bannerT + DT

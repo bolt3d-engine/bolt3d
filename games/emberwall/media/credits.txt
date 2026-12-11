@@ -30,7 +30,6 @@ War Horns - Eldritch Grim (CC0)
 
 #Fonts
 Pixtura12 Medieval Pixel Font - eishiya (CC-BY 4.0)
-Public Pixel Font (PublicPixel.ttf) - GGBotNet (CC0)
 
 #Textures
 Wall, grass, rock, stone, wood and dirt - West (CC0)
@@ -39,10 +38,6 @@ Wall, grass, rock, stone, wood and dirt - West (CC0)
 Wall, grass, rock, stone, wood and dirt - West (CC0)
 Wall, grass, rock, stone, wood and dirt - West (CC0)
 
-#Particle sprites
-Particle Pack (80+ sprites) (circle_05) - Kenney (CC0)
-Particle Pack (80+ sprites) (smoke_01) - Kenney (CC0)
-Particle Pack (80+ sprites) (flame_01) - Kenney (CC0)
 
 All media from OpenGameArt.org
 Full list with links: CREDITS.md

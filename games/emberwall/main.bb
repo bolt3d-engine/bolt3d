@@ -26,6 +26,9 @@ If Instr(args$, " cheats ") Then cheats = 1
 If Instr(args$, " autotest ") Then autoTest = 1 : cheatGod = 1
 If Instr(args$, " balance ") Then autoTest = 1 : cheatGod = 0
 If Instr(args$, " shots ") Then autoShots = 1
+If Instr(args$, " ai ") Then aiOnly = 1
+If Instr(args$, " nodef ") Then noDefenders = 1
+If Instr(args$, " quick ") Then quickTest = 1
 p = Instr(args$, " level ")
 If p Then startLevelArg = Int(Mid(args$, p + 7, 3))
 
@@ -82,6 +85,10 @@ While True
 
 	If gameState <> ST_INTRO And gameState <> ST_AUTHOR And gameState <> ST_LOADING Then DrawPointer(gameState = ST_BATTLE)
 	If autoShots Then AutoShot()
+	If autoShots And frameNo Mod 600 = 0
+		If perfT > 0 Then DebugLog "frame ms " + (MilliSecs() - perfT) / 600.0 + " state " + gameState + " level " + curLevel + " wall " + Int(wallHp) + " gate " + Int(gateHp) + " enemies " + enemiesAlive + " parts " + partCount
+		perfT = MilliSecs()
+	EndIf
 	If autoTest Then Flip False Else Flip
 Wend
 End
@@ -115,6 +122,7 @@ Function DoBattle()
 		If KeyHit(KEY_F3) Then GainXp XpFor(mageLvl) - xp
 		If KeyHit(KEY_F4) Then cheatGod = 1 - cheatGod
 	EndIf
+	If aiOnly And levelOverT > 2.0 Then DebugLog "RESULT level " + curLevel + " result " + levelResult + " wall " + Int(wallHp) + " gate " + Int(gateHp) + " time " + Int(battleT) : End
 	If levelResult = 1 And levelOverT > 2.0 Then FinishLevelWon()
 	If levelResult = 2 And levelOverT > 2.0
 		PlayTrack "defeat", 0
@@ -147,7 +155,7 @@ End Function
 Function AutoDrive()
 	Select gameState
 		Case ST_INTRO, ST_AUTHOR, ST_TITLE
-			If stateTime > 0.5 Then anyKeyHit = 1
+			If stateTime > 1.2 Then anyKeyHit = 1
 		Case ST_MENU
 			If stateTime > 0.5
 				If autoPhase = 0
@@ -171,6 +179,8 @@ Function AutoDrive()
 		Case ST_SHOP
 			If stateTime > 0.4
 				If curLevel > LEVELS Then SetState ST_MENU : Return
+				; quick: after level 1, straight on to the boss with what a player would have by then
+				If quickTest And curLevel > 1 And curLevel < LEVELS Then curLevel = LEVELS : CheatPower LEVELS
 				DebugLog "LEVEL " + curLevel + " START wall=" + Int(wallHp) + "/" + Int(WallMax()) + " gate=" + Int(gateHp) + " gold=" + gold + " mage=" + mageLvl
 				SaveGame()
 				StartLevel curLevel
@@ -197,7 +207,8 @@ Global shotDone$ = ""
 
 Function AutoShot()
 	key$ = gameState + "_" + curLevel
-	tm# = 1.0
+	tm# = 0.35
+	If gameState = ST_INTRO Or gameState = ST_AUTHOR Then tm = 1.0
 	If gameState = ST_BATTLE
 		tm = 8 * Int(stateTime / 8)
 		If tm < 8 Or tm > 48 Then tm = 9999

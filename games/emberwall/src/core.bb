@@ -23,7 +23,7 @@ Global fontTitle, fontHuge, fontBig, fontMed, fontSmall, fontTiny
 
 ; command line switches (all off by default)
 Global cheats = 0, autoTest = 0, autoShots = 0, autoPhase = 0, autoLevel = 0, autoTimer# = 0
-Global startLevelArg = 0
+Global startLevelArg = 0, aiOnly = 0, noDefenders = 0, perfT = 0, quickTest = 0
 
 ; ---------------------------------------------------------------- settings
 Global setMusic# = 0.6, setSfx# = 0.8, setSwap = 0, setShake = 1, setSize = 0, setNumbers = 1, setBars = 1
@@ -192,10 +192,8 @@ End Function
 ; ---------------------------------------------------------------- fonts
 Function LoadFonts()
 	tf$ = "media/font/title.ttf"
-	bf$ = "media/font/body.ttf"
 	If FileType(tf$) <> 1 Then tf$ = "Georgia"
-	If FileType(bf$) <> 1 Then bf$ = "Arial"
-	bf$ = "Georgia"            ; the pixel body font is too wide for the panels: a system serif reads better
+	bf$ = "Georgia"            ; a system serif: the pixel fonts are too wide for the panels
 	fontTitle = LoadFont(tf$, Int(96 * sc))
 	fontHuge = LoadFont(tf$, Int(56 * sc))
 	fontBig = LoadFont(tf$, Int(36 * sc))

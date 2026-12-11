@@ -46,7 +46,6 @@ All media comes from opengameart.org. Where a licence is CC-BY or CC-BY-SA, the 
 | File | Title | Author | URL (opengameart.org page) | Licence | Changes |
 |---|---|---|---|---|---|
 | media/font/title.ttf | Pixtura12 Medieval Pixel Font (Pixtura12.ttf) | eishiya | https://opengameart.org/content/pixtura12-medieval-pixel-font | CC-BY 4.0 | None |
-| media/font/body.ttf | Public Pixel Font (PublicPixel.ttf) | GGBotNet | https://opengameart.org/content/public-pixel-font | CC0 | None |
 
 ## Textures
 
@@ -58,10 +57,8 @@ All media comes from opengameart.org. Where a licence is CC-BY or CC-BY-SA, the 
 | media/tex/wood.jpg | Wall, grass, rock, stone, wood and dirt (480) (planks) | West | https://opengameart.org/content/wall-grass-rock-stone-wood-and-dirt-480 | CC0 | PNG converted to JPEG |
 | media/tex/roof.jpg | Wall, grass, rock, stone, wood and dirt (480) (tile roof 1) | West | https://opengameart.org/content/wall-grass-rock-stone-wood-and-dirt-480 | CC0 | PNG converted to JPEG |
 
-## Effects
+## Made for the game
 
-| File | Title | Author | URL (opengameart.org page) | Licence | Changes |
-|---|---|---|---|---|---|
-| media/fx/flare.png | Particle Pack (80+ sprites) (circle_05) | Kenney | https://opengameart.org/content/particle-pack-80-sprites | CC0 | Brightness converted to an alpha channel on white |
-| media/fx/smoke.png | Particle Pack (80+ sprites) (smoke_01) | Kenney | https://opengameart.org/content/particle-pack-80-sprites | CC0 | None |
-| media/fx/fire.png | Particle Pack (80+ sprites) (flame_01) | Kenney | https://opengameart.org/content/particle-pack-80-sprites | CC0 | None |
+The models (goblins, trolls, rams, ladders, the Witch King, the mage, the defenders, trees and houses), the glow,
+smoke and scorch sprites, and the stand-in textures used when a texture file is missing are made by the program
+itself (`src/models.bb`). The body text uses an installed system font (Georgia, or the nearest family Bolt finds).
