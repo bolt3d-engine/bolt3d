@@ -494,7 +494,7 @@ Function CreditsScreen(ending = False)
 		For i = 1 To CreditCount
 			l$ = CreditLine(i)
 			yy = Int(y + (i - 1) * lineH)
-			If yy > -lineH And yy < h
+			If yy > -lineH And yy < h - lineH * 2
 				If Left(l, 2) = "# "
 					SetFont FontBig : ShadowText(w / 2, yy, Mid(l, 3), 255, 220, 120, False, 1)
 				ElseIf Left(l, 2) = "* "
@@ -505,6 +505,7 @@ Function CreditsScreen(ending = False)
 			EndIf
 		Next
 		SetFont FontTiny
+		Color 15, 25, 55 : Rect w / 6 + 2, h - lineH * 2, w * 2 / 3 - 4, lineH * 2 - 2, True
 		DrawFooter("Esc or Enter to go back,  Up/Down to scroll")
 		If AutoFrames = 200 Then Shot("09-credits")
 		EndFrame()
