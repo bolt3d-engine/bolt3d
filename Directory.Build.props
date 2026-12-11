@@ -6,6 +6,6 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <LangVersion>latest</LangVersion>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-    <Copyright>Copyright 2026 The Bolt3D Authors</Copyright>
+    <Copyright>Copyright 2026 Sviatoslav Kolesnyk</Copyright>
   </PropertyGroup>
 </Project>
