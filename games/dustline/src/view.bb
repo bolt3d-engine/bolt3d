@@ -21,6 +21,9 @@ Dim TrackEnt(MAX_TRACK_ENTS)
 Dim SupportDone(MAP_N - 1, MAP_N - 1)
 Global TrackEntCount = 0, TrackStamp = -1
 Global RocketPivot = 0, RocketY# = ROCKET_UP
+Const MAX_MARKS = 160                  ; path-preview tiles shown at most
+Global GhostBox = 0, GhostSphere = 0   ; translucent stand-ins for the building under the mouse
+Dim PathMark(MAX_MARKS)                ; flat tiles that show a line's route
 
 ; ---- Track pieces ----
 
@@ -57,6 +60,8 @@ Function FreeView()
 	Local i
 	If ViewRoot <> 0 Then FreeEntity ViewRoot
 	ViewRoot = 0 : Camera = 0 : CamPivot = 0 : PickPlane = 0 : RocketPivot = 0
+	GhostBox = 0 : GhostSphere = 0
+	For i = 0 To MAX_MARKS - 1 : PathMark(i) = 0 : Next
 	For i = 0 To MAX_BUILDINGS : BEnt(i) = 0 : Next
 	For i = 0 To MAX_TRAINS : TrEnt1(i) = 0 : TrEnt2(i) = 0 : Next
 	TrackEntCount = 0 : TrackStamp = -1
@@ -111,6 +116,7 @@ Function BuildView()
 	Next
 	BuildPad()
 	CreateCameraRig()
+	BuildGhosts()
 End Function
 
 ; The kit has no ice, and its models carry a red-orange texture that tints can only darken, so ice and crystal are
@@ -183,6 +189,61 @@ Function CreateCameraRig()
 	CameraZoom Camera, 1.2
 	PositionEntity Camera, 0, 0, -CamDist
 	UpdateCamera()
+End Function
+
+; ---- Ghosts: what the mouse would build, and the route of a line ----
+
+Function MakeGhostShape(e)
+	EntityAlpha e, 0.55
+	EntityFX e, 1
+	HideEntity e
+	Return InView(e)
+End Function
+
+Function BuildGhosts()
+	Local i
+	GhostBox = MakeGhostShape(CreateCube())
+	GhostSphere = MakeGhostShape(CreateSphere(12))
+	For i = 0 To MAX_MARKS - 1
+		PathMark(i) = MakeGhostShape(CreateCube())
+		ScaleEntity PathMark(i), 0.38, 0.03, 0.38
+	Next
+End Function
+
+Function GhostColor(e, ok)
+	If ok Then EntityColor e, 90, 235, 120 Else EntityColor e, 240, 70, 70
+End Function
+
+Function HideGhosts()
+	Local i
+	HideEntity GhostBox : HideEntity GhostSphere
+	For i = 0 To MAX_MARKS - 1 : HideEntity PathMark(i) : Next
+End Function
+
+; A translucent box of half-size (hx, hy, hz) standing on tile (x, z) at height y.
+Function ShowGhostBox(x#, z#, y#, hx#, hy#, hz#, ok)
+	ScaleEntity GhostBox, hx, hy, hz
+	PositionEntity GhostBox, x, y, z
+	GhostColor GhostBox, ok
+	ShowEntity GhostBox
+End Function
+
+Function ShowGhostDome(x, z, ok)
+	ScaleEntity GhostSphere, 0.42, 0.42, 0.42
+	PositionEntity GhostSphere, x, 0.1, z
+	GhostColor GhostSphere, ok
+	ShowEntity GhostSphere
+End Function
+
+; Marks the first n tiles of the last found path (PathX/PathZ).
+Function ShowPathMarks(n, ok)
+	Local i
+	If n > MAX_MARKS Then n = MAX_MARKS
+	For i = 0 To n - 1
+		PositionEntity PathMark(i), PathX(i), 0.06, PathZ(i)
+		GhostColor PathMark(i), ok
+		ShowEntity PathMark(i)
+	Next
 End Function
 
 ; ---- Keeping the scene in step with the data ----

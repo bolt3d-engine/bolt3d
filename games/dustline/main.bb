@@ -12,6 +12,8 @@ Include "src/trains.bb"
 Include "src/build.bb"
 Include "src/economy.bb"
 Include "src/view.bb"
+Include "src/hud.bb"
+Include "src/play.bb"
 Include "src/selftest.bb"
 
 Function ReadCommandLine()
@@ -24,7 +26,7 @@ Function ReadCommandLine()
 			Case "autotest" : AutoTest = 1
 			Case "quick" : AutoQuick = 1
 			Case "shots" : ShotMode = 1
-			Case "seed" : i = i + 1 : Seed = Int(NthWord(words, i))
+			Case "seed" : i = i + 1 : Seed = Int(NthWord(words, i)) : SeedGiven = 1
 		End Select
 		i = i + 1
 	Wend
@@ -129,8 +131,70 @@ Function ShotsRun()
 	SyncView 1 : SaveShot "view_train"
 	SetCamera StX(s1), StZ(s1), 6, 200
 	SyncView 1 : SaveShot "view_outpost"
+	PlayShots s1
 	Print "shots saved"
 	End
+End Function
+
+; A tile near the pad where a station can go, searching rings outwards from distance d. -1 if none.
+Function FreeSpotNear%(d)
+	Local x, z
+	For x = PadX - d To PadX + d
+		For z = PadZ - d To PadZ + d
+			If InMap(x, z) And TileDistance(x, z, PadX, PadZ) >= d - 1 And CanStation(x, z) Then Return x * MAP_N + z
+		Next
+	Next
+	Return -1
+End Function
+
+; The interface on the play screen: the normal view, a line preview, a refused build, the rocket panel, debt.
+Function PlayShots(outpost)
+	Local spot, x, z, found = 0
+	HudInit()
+	Money = 1250 : Day = 18 : DayTick = 3300 : RocketOnPad = 1
+	LogEvent "Payday: $420 for 28 colonists"
+	LogEvent "Rocket sold 40 units for $800"
+	LogEvent "Day 18: the rocket landed with 7 colonists"
+	LogEvent "3 colonists left: unpaid wages"
+	SetCamera PadX + 0.5, PadZ + 0.5, 16, 180
+	HoverLock = 1 : HovX = -1 : HovZ = -1 : Speed = 1
+	PlayShotFrame "play_screen"
+	; a station with no line yet, and the line tool halfway through a line from the pad
+	spot = FreeSpotNear(7)
+	x = spot / MAP_N : z = spot Mod MAP_N
+	Money = 2200
+	BuildStation x, z
+	Money = 1250
+	SetCamera (PadX + x) / 2.0, (PadZ + z) / 2.0, 16, 180
+	Tool = TOOL_LINE : LineFrom = 1 : HovX = x : HovZ = z
+	PlayShotFrame "play_line"
+	LineFrom = 0 : Tool = TOOL_STATION
+	spot = FreeSpotNear(4)
+	HovX = spot / MAP_N : HovZ = spot Mod MAP_N
+	SetCamera HovX, HovZ, 12, 180
+	PlayShotFrame "play_ghost"
+	; a dome on a rock: red, with the reason
+	For x = 0 To MAP_N - 1
+		For z = 0 To MAP_N - 1
+			If found = 0 And Tile(x, z) = T_ROCK And TileDistance(x, z, PadX, PadZ) < 9 Then found = 1 : HovX = x : HovZ = z
+		Next
+	Next
+	Tool = TOOL_DOME
+	SetCamera HovX, HovZ, 12, 180
+	PlayShotFrame "play_refused"
+	Tool = TOOL_NONE : HovX = -1
+	SetCamera PadX + 0.5, PadZ + 0.5, 16, 180
+	WaitingForPanel = 1 : RocketOffer = 7
+	PanelTake = PanelMax()
+	PlayShotFrame "play_rocket"
+	WaitingForPanel = 0
+	Money = -340 : DebtStreak = 1
+	PlayShotFrame "play_debt"
+End Function
+
+Function PlayShotFrame(name$)
+	AimTool 0
+	SaveHudShot name
 End Function
 
 Function CountLines()
@@ -143,3 +207,4 @@ End Function
 
 If SelfTestMode Then SelfTest()
 If ShotMode Then ShotsRun()
+If AutoTest = 0 Then PlayMain()

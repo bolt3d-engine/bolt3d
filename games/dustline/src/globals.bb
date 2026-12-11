@@ -25,6 +25,7 @@ Global AutoTest = 0          ; "autotest": plays by bot, then ends
 Global AutoQuick = 0         ; "autotest quick": a shorter run
 Global SelfTestMode = 0      ; "selftest": runs the checks, then ends
 Global ShotMode = 0          ; "shots": saves screenshots on the way
+Global SeedGiven = 0         ; 1 when "seed N" was on the command line
 Global Seed = 1              ; "seed N": the map and the bot's choices
 
 ; ---- Stations (placed by SetStation; path.bb and the build code read them) ----

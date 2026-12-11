@@ -21,6 +21,8 @@ Function SelfTest()
 	TestTrains()
 	TestEconomy()
 	TestView()
+	TestHud()
+	TestPlay()
 	Print "selftest: " + CheckPass + " passed, " + CheckFail + " failed"
 	End
 End Function
@@ -491,4 +493,34 @@ Function TestView()
 	Check "pick projected tile", PickX = 17 And PickZ = 12, PickX + "," + PickZ
 	SetCamera 0, 0, 20, 90
 	Check "pick off the map", PickTileAt(0, 0) = -1 And PickX = -1
+End Function
+
+Function TestHud()
+	Check "money text", MoneyText(1250) = "$1,250" And MoneyText(-200) = "-$200" And MoneyText(0) = "$0" And MoneyText(1234567) = "$1,234,567", MoneyText(1250) + " " + MoneyText(-200) + " " + MoneyText(0)
+End Function
+
+; The tools act on the hovered tile: a station, a line to it, a refused dome, the pad that stays.
+Function TestPlay()
+	Local spot, x, z, was, st
+	PlayStart 7
+	HoverLock = 1
+	spot = FreeSpotNear(5)
+	x = spot / MAP_N : z = spot Mod MAP_N
+	Tool = TOOL_STATION : HovX = x : HovZ = z : was = Money
+	AimTool 1
+	st = StationAt(x, z)
+	Check "station tool builds", st > 1 And Money = was - COST_STATION, "station " + st + " money " + Money
+	Tool = TOOL_LINE : HovX = x : HovZ = z
+	AimTool 1
+	Check "line tool takes first station", LineFrom = st, LineFrom
+	HovX = PadX : HovZ = PadZ : was = Money
+	AimTool 1
+	Check "line tool builds on second click", CountLines() = 1 And LineFrom = 0 And Money < was, CountLines() + " " + Money
+	Tool = TOOL_DEMOLISH : HovX = PadX : HovZ = PadZ
+	AimTool 1
+	Check "pad cannot be demolished", StSize(1) = 2 And TipText = "The landing pad stays", TipText
+	Tool = TOOL_NONE : HovX = -1
+	Money = 100 : Tool = TOOL_STATION : HovX = x + 1 : HovZ = z
+	AimTool 0
+	Check "refusal shown as tip", TipText = "Not enough money" And TipOk = 0, TipText
 End Function
