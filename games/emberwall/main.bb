@@ -217,7 +217,7 @@ Function AutoShot()
 	If gameState = ST_ENDING Then tm = 6
 	If stateTime > tm And Instr(shotDone$, "|" + key$ + "|") = 0
 		shotDone$ = shotDone$ + "|" + key$ + "|"
-		SaveBuffer BackBuffer(), "shots/" + StateName$(gameState) + "_" + curLevel + "_" + Int(tm) + ".png"
+		SaveBuffer BackBuffer(), "shots/" + StateName$(gameState) + "_" + curLevel + "_" + Int(tm) + ".bmp"
 	EndIf
 End Function
 
