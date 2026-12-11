@@ -12,9 +12,6 @@ Dim BRes(MAX_BUILDINGS)                  ; an extractor's resource
 Dim BWorkers(MAX_BUILDINGS)
 Dim BStock#(MAX_BUILDINGS)               ; production in progress
 
-; ---- Stations by id (a free id has StSize = 0; the pad is station 1) ----
-Dim StBuilding(MAX_STATIONS), StResidents(MAX_STATIONS), StIncoming(MAX_STATIONS)
-Dim StCargo(MAX_STATIONS, 3)
 
 ; ---- Event log: the newest text is last (Task 7 replaces this stub) ----
 Dim LogText$(8)

@@ -18,6 +18,7 @@ Function SelfTest()
 	TestPath()
 	TestBuild()
 	TestNetwork()
+	TestTrains()
 	Print "selftest: " + CheckPass + " passed, " + CheckFail + " failed"
 	End
 End Function
@@ -261,4 +262,63 @@ Function TestNetwork()
 	Waiting(1, 0) = 4 : StResidents(1) = 4
 	AssignHomes()
 	Check "base camp home", Waiting(1, 0) = 2 And StResidents(1) = 6 And StIncoming(1) = 0 And Waiting(1, 1) = 0, Waiting(1, 0) + " " + StResidents(1)
+End Function
+
+; Runs StepTrains n ticks.
+Function RunTrains(n)
+	Local i
+	For i = 1 To n : StepTrains() : Next
+End Function
+
+; A pad-A line 7 tiles long (tiles 15..21 along the row), with a second station b further on when wanted.
+Function TestTrains()
+	Local a, b, l1, l2, t, n, ok, t1, t2, i
+	BuildPatch()
+	a = BuildStation(9, 15) : l1 = BuildLine(1, a)
+	t = 1
+	; trip time: dwell 60 at the pad, then 6 tiles at 2 tiles/s
+	n = 0
+	While TrPos(t) < 5.9 And n < 1000 : StepTrains() : n = n + 1 : Wend
+	Check "train trip time", LnLen(l1) = 7 And Abs(n - 240) <= 2, "len " + LnLen(l1) + " ticks " + n
+	; seats
+	BuildPatch() : a = BuildStation(9, 15) : l1 = BuildLine(1, a) : t = 1
+	Waiting(1, a) = 8 : StIncoming(a) = 8
+	RunTrains(61)
+	Check "train seats", TrPass(t, a) = TRAIN_SEATS And Waiting(1, a) = 2, TrPass(t, a) + " on, " + Waiting(1, a) + " left"
+	; the first six arrive as residents, the other two ride on the next trip
+	RunTrains(400)
+	Check "train delivers", StResidents(a) = 6 And StIncoming(a) = 2, StResidents(a) + " res, " + StIncoming(a) + " incoming"
+	RunTrains(400)
+	Check "train second trip", StResidents(a) = 8 And StIncoming(a) = 0 And Waiting(1, a) = 0, StResidents(a) + " res, " + Waiting(1, a) + " waiting"
+	; cargo home
+	BuildPatch() : a = BuildStation(9, 15) : l1 = BuildLine(1, a) : t = 1
+	StCargo(a, RES_ORE) = 15
+	RunTrains(60 + 180 + 1)
+	Check "cargo loaded", TrCargo(t, RES_ORE) = TRAIN_CARGO And StCargo(a, RES_ORE) = 5, TrCargo(t, RES_ORE) + " on, " + StCargo(a, RES_ORE) + " at A"
+	RunTrains(760)
+	Check "cargo home", PadCargo(RES_ORE) = 15 And StCargo(a, RES_ORE) = 0 And StCargo(1, RES_ORE) = 0, "pad " + PadCargo(RES_ORE)
+	; transfer over A: pad-A and A-B
+	BuildPatch() : a = BuildStation(9, 15) : b = BuildStation(4, 15)
+	l1 = BuildLine(1, a) : l2 = BuildLine(a, b)
+	Waiting(1, b) = 3 : StIncoming(b) = 3
+	StCargo(b, RES_ICE) = 4
+	RunTrains(1500)
+	Check "transfer passengers", StResidents(b) = 3 And StIncoming(b) = 0 And Waiting(a, b) = 0 And Waiting(1, b) = 0, StResidents(b) + " res at B, " + Waiting(a, b) + " wait at A"
+	Check "transfer cargo", PadCargo(RES_ICE) = 4, "pad ice " + PadCargo(RES_ICE)
+	; colonists without a home come back to the pad
+	BuildPatch() : a = BuildStation(9, 15) : l1 = BuildLine(1, a) : t = 1
+	Waiting(a, 0) = 3
+	RunTrains(1000)
+	Check "homeless return", Waiting(1, 0) = 3 And Waiting(a, 0) = 0, Waiting(1, 0) + " at the pad"
+	; a removed train loses nothing silently: passengers become homeless, cargo is logged
+	BuildPatch() : a = BuildStation(9, 15) : l1 = BuildLine(1, a) : t = 1
+	Waiting(1, a) = 4 : StIncoming(a) = 4 : StCargo(a, RES_ORE) = 5
+	RunTrains(100)
+	RemoveLine l1
+	Check "removed train passengers", Waiting(1, 0) = 4 And StIncoming(a) = 0 And TrLine(t) = 0 And TrPass(t, a) = 0, Waiting(1, 0) + " homeless, " + StIncoming(a) + " incoming"
+	BuildPatch() : a = BuildStation(9, 15) : l1 = BuildLine(1, a) : t = 1
+	StCargo(a, RES_ORE) = 5
+	RunTrains(250)
+	RemoveLine l1
+	Check "removed train cargo", TrCargo(t, RES_ORE) = 0 And LogText(8) = "5 ore lost", TrCargo(t, RES_ORE) + " " + LogText(8)
 End Function

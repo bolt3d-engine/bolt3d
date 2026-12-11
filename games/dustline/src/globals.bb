@@ -34,6 +34,10 @@ Global StationCount = 0
 ; ---- Colonists waiting at a station, by destination station (destination 0 = no home yet) ----
 Dim Waiting(MAX_STATIONS, MAX_STATIONS)
 
+; ---- Stations by id (a free id has StSize = 0; the pad is station 1; declared here as trains.bb reads them) ----
+Dim StBuilding(MAX_STATIONS), StResidents(MAX_STATIONS), StIncoming(MAX_STATIONS)
+Dim StCargo(MAX_STATIONS, 3)
+
 ; ---- Lines by id (free: LnLen = 0) ----
 Dim LnA(MAX_LINES), LnB(MAX_LINES), LnLen(MAX_LINES), LnTrains(MAX_LINES)
 Dim LnTileX(MAX_LINES, MAP_N * MAP_N), LnTileZ(MAX_LINES, MAP_N * MAP_N)
