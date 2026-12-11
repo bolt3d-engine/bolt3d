@@ -1101,19 +1101,50 @@ public sealed class GltfLoaderTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
+    public void Scene_ListingAChildNode_LoadsItAsARootWithoutItsParent()
+    {
+        // Kenney's kits: the scene lists only the model, which is the child of an unlisted "tmpParent"
+        var w = new GltfWriter();
+        var parent = w.AddNode("tmpParent", t: new Vector3(5, 0, 0));
+        var model = w.AddNode("terrain", parent, new Vector3(1, 2, 3));
+        w.SetMesh(model, FlatMesh(w, TrianglePositions));
+        w.Json["scenes"] = new JsonArray(new JsonObject { ["nodes"] = new JsonArray(model) });
+
+        using var failures = new LoaderFailures();
+        var root = LoadAnimated(w, "kenney");
+        failures.AssertNone();
+
+        var e = Assert.Single(root.Children);
+        Assert.Equal("terrain", e.Name);
+        AssertNear(new Vector3(-1, 2, 3), e.GetPosition());     // its own transform; the parent's is not applied
+        Assert.Null(root.FindByName("tmpParent"));
+        Assert.Single(ModelsWithSurfaces(root));
+    }
+
+    [Fact]
+    public void Scene_ListingANodeAndItsChild_LoadsTheChildOnceUnderItsParent()
+    {
+        var w = Triangle();
+        var c = w.AddNode("child", 0);
+        w.Json["scenes"]![0]!["nodes"] = new JsonArray(0, c);
+
+        using var failures = new LoaderFailures();
+        var root = LoadAnimated(w, "both");
+        failures.AssertNone();
+
+        Assert.Equal(new[] { "triangle", "child" }, Tree(root).Skip(1).Select(e => e.Name));
+        Assert.Equal("triangle", root.FindByName("child")!.Parent!.Name);
+    }
+
+    [Fact]
     public void Scene_ThatIsNotAForestOfRoots_IsRefused()
     {
         using var failures = new LoaderFailures();
 
-        // a scene listing a node twice, a node that is some node's child, and a node that does not exist
+        // a scene listing a node twice, and a node that does not exist
         var twice = Triangle();
         twice.Json["scenes"]![0]!["nodes"] = new JsonArray(0, 0);
         Refused(twice.WriteGltf(_temp, "twice"));
-
-        var child = Triangle();
-        var c = child.AddNode("child", 0);
-        child.Json["scenes"]![0]!["nodes"] = new JsonArray(0, c);
-        Refused(child.WriteGltf(_temp, "child"));
 
         var missing = Triangle();
         missing.Json["scenes"]![0]!["nodes"] = new JsonArray(0, 7);
