@@ -1,0 +1,18 @@
+MUSIC
+Country - Pro Sensory - CC0
+Banjo Something - G_P - CC0
+Backfoot - Centurion_of_war - CC0
+Moongate - Tsorthan Grove - CC0
+Children's March Theme - Cleyton Kauffman - CC0
+
+SOUND
+100 CC0 SFX, 100 CC0 SFX #2 - rubberduck - CC0
+Interface Sounds - Kenney - CC0
+512 Sound Effects - SubspaceAudio - CC0
+
+ART
+Physics Assets - Kenney - CC0
+Platformer Pack Redux - Kenney - CC0
+Background Elements Redux - Kenney - CC0
+
+All from OpenGameArt.org
