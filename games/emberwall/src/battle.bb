@@ -574,7 +574,7 @@ Function UpdateBoss(e.Enemy)
 	z# = EntityZ(e\ent)
 	if e\bossShield > 0 Then e\bossShield = e\bossShield - DT
 	; float in, then drift from side to side
-	If z > 24 Then z = z - DT * 2
+	If z > 19 Then z = z - DT * 2
 	x# = Sin(e\t * 14) * 15
 	If e\t < 10 Then x = x * e\t / 10
 	y# = 5.2 + Sin(e\t * 90) * 0.4
