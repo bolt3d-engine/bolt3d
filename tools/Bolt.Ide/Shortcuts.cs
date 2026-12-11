@@ -28,6 +28,13 @@ public static class Shortcuts
         ? key == Key.F && modifiers == (KeyModifiers.Meta | KeyModifiers.Alt)
         : key == Key.H && IsCommand(modifiers);
 
+    /// <summary>Deleting a file in the project pane: the Delete key, or Cmd+Backspace on macOS, as in the Finder.</summary>
+    public static bool IsDeleteFile(Key key, KeyModifiers modifiers) =>
+        (key == Key.Delete && modifiers == KeyModifiers.None) || (Mac && key == Key.Back && modifiers == KeyModifiers.Meta);
+
+    /// <summary><see cref="IsDeleteFile"/>, as the menu writes it.</summary>
+    public static KeyGesture DeleteFileGesture => Mac ? new KeyGesture(Key.Back, KeyModifiers.Meta) : new KeyGesture(Key.Delete);
+
     /// <summary>On macOS, rewrites the menu's Ctrl gestures (written for Windows in the XAML) to Cmd, Redo to Cmd+Shift+Z
     /// and Replace to Cmd+Option+F. The gestures are only labels; the keys are handled in the window and the editor.</summary>
     public static void LabelMenu(Menu menu)

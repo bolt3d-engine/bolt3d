@@ -24,6 +24,9 @@ public sealed class IdeServices
     /// <summary>The folder of the built-in examples: a file inside it opens read-only. Null: there is none.</summary>
     public string? ExamplesFolder { get; init; }
 
+    /// <summary>Where the project pane's deleted files go.</summary>
+    public ITrash Trash { get; init; } = new SystemTrash();
+
     /// <summary>The look: colours and styles from help.css, and what was wrong with the file, if anything.</summary>
     public AppLook Look { get; init; } = AppLook.Current;
 

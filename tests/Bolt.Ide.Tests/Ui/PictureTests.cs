@@ -57,6 +57,13 @@ public class PictureTests
             window.HelpPane.Show("command:LightShadows");
             TestIde.Pump();
             Save(window, Path.Combine(folder, $"window-{name}.png"));
+
+            var game = Path.Combine(root, "samples", "blitz", "games", "cargo-hill");
+            ide.Dialogs.FolderAnswers.Enqueue(game);
+            window.OpenFolder().GetAwaiter().GetResult();
+            window.ProjectPane.Select(Directory.GetFiles(Path.Combine(game, "media"), "*", SearchOption.AllDirectories).Order().First());
+            Save(window, Path.Combine(folder, $"project-{name}.png"));
+            window.ProjectPane.Stop();
             window.ProgramModel.Stop();
 
             var owner = new MainWindow(services);

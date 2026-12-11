@@ -4,6 +4,9 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!-- A page with a folded corner. -->
   <StreamGeometry x:Key="Icon.New">M4 1.5h5l3 3v10H4z M9 1.5v3h3</StreamGeometry>
+  <!-- The same page, and the folder, with a plus. -->
+  <StreamGeometry x:Key="Icon.NewScript">M8 14.5H3v-13h5l3 3v3 M8 1.5v3h3 M12 10v5 M9.5 12.5h5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.NewFolder">M8.5 13h-7V3h4l1.5 2h7.5v3 M12 10v5 M9.5 12.5h5</StreamGeometry>
   <!-- A folder. -->
   <StreamGeometry x:Key="Icon.Open">M1.5 13V3h4l1.5 2h7.5v8z</StreamGeometry>
   <!-- A disk with its shutter and label. -->

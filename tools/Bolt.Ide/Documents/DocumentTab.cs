@@ -289,6 +289,14 @@ public sealed class DocumentTab
         OnModifiedChanged();
     }
 
+    /// <summary>The file has another name or place now; the text and its changes stay as they are.</summary>
+    internal void MovedTo(string path)
+    {
+        Path = path;
+        Title = System.IO.Path.GetFileName(path);
+        UpdateHeader();
+    }
+
     void OnModifiedChanged()
     {
         UpdateHeader();

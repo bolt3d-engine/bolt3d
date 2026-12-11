@@ -26,9 +26,10 @@ points outside the help library is shown as plain text with its address.
 
 ## The window
 
+- **Project** (left, a tab beside Examples). The project's folder as a tree; see [The project's folder](#the-projects-folder).
 - **Menus and toolbar.** File, Edit, View, Run and Help. The toolbar has New, Open, Save, Run, Stop, a Release switch
   and a Sound switch.
-- **Examples** (left). A tree of Tutorials, Examples and Demos. Click an entry to read its description. Double-click it,
+- **Examples** (left, a tab beside Project). A tree of Tutorials, Examples, Games and Demos. Click an entry to read its description. Double-click it,
   or press Enter, to open the program in a tab.
 - **Editor** (middle). One tab per file, with a mark on a tab that has unsaved changes.
 - **Help** (right). The help library, with a search box, Back and Forward buttons and a "follow the cursor" switch.
@@ -36,7 +37,8 @@ points outside the help library is shown as plain text with its address.
 - **Status line.** The caret position, the current message or the signature of the command being typed, then the
   mode (Debug or Release) and whether sound is on.
 
-The three panes can be dragged wider or narrower, and hidden and shown again from the View menu. The theme follows the
+The panes can be dragged wider or narrower, and hidden and shown again from the View menu. View > Project and
+View > Examples bring their tab to the front, or hide the left column when it is there already. The theme follows the
 system's light or dark setting, unless View > Theme says otherwise (see [Theme and look](#theme-and-look)).
 
 ## Keys
@@ -51,6 +53,11 @@ system's light or dark setting, unless View > Theme says otherwise (see [Theme a
 | Esc | Close the completion list; in the help pane, go back to the editor |
 | Alt+Left, Alt+Right | Back and forward through the help pages (help pane) |
 | Ctrl+N, Ctrl+O | New, open |
+| Ctrl+Shift+O | Open a folder as the project |
+| Ctrl+Shift+N | New script in the project |
+| Enter | Open the selected script, or open and close the selected folder (project pane) |
+| F2 | Rename the selected file or folder (project pane) |
+| Delete | Move the selected file or folder to the Trash or Recycle Bin (project pane; on macOS also Cmd+Backspace) |
 | Ctrl+S, Ctrl+Shift+S | Save, save as |
 | Ctrl+W | Close the tab |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next tab, previous tab (Ctrl on macOS too) |
@@ -63,6 +70,38 @@ system's light or dark setting, unless View > Theme says otherwise (see [Theme a
 them: there it moves the caret, as in other Mac applications. Three keys differ: Replace is Cmd+Option+F (Cmd+H hides
 the application), Redo is Cmd+Shift+Z, and Ctrl+Tab and Ctrl+Space stay on Ctrl (Cmd+Tab switches applications and
 Cmd+Space opens Spotlight). The menus and the toolbar's tips show the keys of the system they run on.
+
+## The project's folder
+
+A Blitz program loads its pictures, sounds and includes from its own folder, so a project is a folder: `main.bb`, and
+things like `media/` and `src/` beside it. The Project tab on the left shows that folder.
+
+**Which folder it shows.** File > Open Folder… chooses it. With no folder open, the first program you open or save brings
+its own. The folder then stays, also when you open another program or start the IDE again, until you open another folder
+or choose File > Close Folder. Opening a built-in example does not change it.
+
+**The tree.** Folders come first, then files, by name. Hidden files are left out. Changes made outside the IDE show up by
+themselves. Click a file to see at the foot of the pane what it is and how big; double-click a `.bb` file, or press Enter,
+to open it. Other files do not open in the editor.
+
+**New, rename, delete.** Right-click for the menu. New Script (also a button above the tree) asks for a name, adds `.bb`
+if you leave it out, and opens the new file with a small starter program in it. New things go in the selected folder, the
+folder of the selected file, or, with nothing selected, the project's own folder. When you rename a file or folder, the
+open tabs follow it. The text inside your programs does not change: an `Include` or `LoadImage` of the old name is yours
+to change. Delete asks first and then moves the file to the Trash (the Recycle Bin on Windows), where you can get it back.
+Where there is no Trash (a USB stick or network drive on Windows; Linux without the `gio` command), the IDE says so and
+deletes nothing.
+
+**Adding pictures, sounds and models.** Drag files or whole folders from the Finder or Explorer onto a folder in the tree,
+or below the rows for the project's own folder. They are copied; the originals stay where they are. For every file that is
+there already the IDE asks whether to replace or skip it, before anything is copied; Cancel copies nothing. A file that is
+open in a tab is not replaced.
+
+**Using them.** Drag a file from the tree into the editor. Its path goes where you drop it, in quotes and with forward
+slashes, as the program needs it: `LoadImage "media/ship.png"`. The path is from the folder of the main program, also when
+you drop it in an included file in `src/`. Dropped between quotes, it comes without its own.
+
+The built-in examples can be looked at in this pane but not changed.
 
 ## Editing
 
@@ -418,13 +457,13 @@ choose; the built-in ones keep a contrast of at least 4.5 to 1 between text and 
 
 Settings are kept in `ide.json` in the `Bolt` folder of the system's application data folder (on Windows,
 `%APPDATA%\Bolt\ide.json`). They are the window size, the pane sizes, which panes are hidden, the text size, the
-Release and Sound switches, the theme, whether the help follows the cursor, and the ten most recent files. A missing or broken file
+Release and Sound switches, the theme, whether the help follows the cursor, the project's folder, which tab is in front on the left, and the ten most recent files. A missing or broken file
 means the defaults. It is never an error.
 
 ## Building and testing
 
 `tools/Bolt.Ide.Core` holds everything that needs no window (the command catalog, the source scanner, completion, the
-compile check, the help library, the run launcher, the settings). `tools/Bolt.Ide` holds the windows and panes.
+compile check, the help library, the run launcher, the project's files, the settings). `tools/Bolt.Ide` holds the windows and panes.
 `tests/Bolt.Ide.Tests` tests both; see [`testing.md`](testing.md).
 
 Avalonia's build-time telemetry is switched off in the repository; see [`third-party.md`](third-party.md).

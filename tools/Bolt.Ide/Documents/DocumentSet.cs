@@ -206,6 +206,35 @@ public sealed class DocumentSet
         return copy;
     }
 
+    /// <summary>A file, or a folder with the files in it, was renamed: its tabs and recent files follow.</summary>
+    internal void FileMoved(string from, string to)
+    {
+        string? New(string? path) => path is not null && IsAt(path, from) ? to + path[from.Length..] : null;
+        foreach (var tab in tabs)
+            if (New(tab.Path) is { } path)
+                tab.MovedTo(path);
+        for (var i = 0; i < settings.RecentFiles.Count; i++)
+            settings.RecentFiles[i] = New(settings.RecentFiles[i]) ?? settings.RecentFiles[i];
+        Changed?.Invoke();
+    }
+
+    /// <summary>A file, or a folder with the files in it, was deleted: its tabs close, except those with unsaved changes,
+    /// which may be all that is left of the text.</summary>
+    internal void FileDeleted(string path)
+    {
+        foreach (var tab in tabs.Where(t => t.Path is not null && !t.IsModified && IsAt(t.Path, path)).ToList())
+            Remove(tab);
+        settings.RecentFiles.RemoveAll(f => IsAt(f, path));
+        Changed?.Invoke();
+    }
+
+    /// <summary>A tab has unsaved changes to the file, or to a file in the folder.</summary>
+    internal bool HasChangesIn(string path) => tabs.Any(t => t.Path is not null && t.IsModified && IsAt(t.Path, path));
+
+    internal bool IsOpen(string file) => Find(System.IO.Path.GetFullPath(file)) is not null;
+
+    static bool IsAt(string file, string path) => string.Equals(file, path, StringComparison.OrdinalIgnoreCase) || IsInside(file, path);
+
     const string ReadOnlyFileNotice = "This file is open read-only.";
 
     /// <summary>Refuses (and says why) a file another tab has open, which would be overwritten under it, and a file
