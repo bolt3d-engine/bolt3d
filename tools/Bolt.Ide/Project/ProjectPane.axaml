@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Bolt.Ide.ProjectPane">
+  <DockPanel>
+    <Border x:Name="FolderBar" Classes="projectBar" DockPanel.Dock="Top">
+      <DockPanel>
+        <Button x:Name="NewFolderButton" Classes="projectTool" DockPanel.Dock="Right" ToolTip.Tip="New folder">
+          <Path Classes="icon newFolder" />
+        </Button>
+        <Button x:Name="NewScriptButton" Classes="projectTool" DockPanel.Dock="Right">
+          <Path Classes="icon newScript" />
+        </Button>
+        <TextBlock x:Name="FolderName" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+    </Border>
+    <Border Classes="paneFooter" DockPanel.Dock="Bottom">
+      <TextBlock x:Name="DescriptionText" Classes="description" TextWrapping="Wrap" MinHeight="48" />
+    </Border>
+    <Grid>
+      <TreeView x:Name="Tree" />
+      <StackPanel x:Name="EmptyPanel">
+        <TextBlock x:Name="EmptyText" Classes="description" TextWrapping="Wrap" />
+        <Button x:Name="OpenFolderButton" Classes="tool" Content="Open Folder…" Margin="12,0" />
+      </StackPanel>
+    </Grid>
+  </DockPanel>
+</UserControl>

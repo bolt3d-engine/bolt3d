@@ -12,9 +12,13 @@
           <MenuItem Header="_File">
             <MenuItem Header="_New" InputGesture="Ctrl+N" Click="OnNew" />
             <MenuItem Header="_Open…" InputGesture="Ctrl+O" Click="OnOpen" />
+            <MenuItem x:Name="OpenFolderItem" Header="Open _Folder…" InputGesture="Ctrl+Shift+O" Click="OnOpenFolder" />
+            <MenuItem x:Name="NewScriptItem" Header="New Sc_ript in Project…" InputGesture="Ctrl+Shift+N" Click="OnNewScript" />
+            <Separator />
             <MenuItem Header="_Save" InputGesture="Ctrl+S" Click="OnSave" />
             <MenuItem Header="Save _As…" InputGesture="Ctrl+Shift+S" Click="OnSaveAs" />
             <MenuItem Header="_Close" InputGesture="Ctrl+W" Click="OnCloseTab" />
+            <MenuItem x:Name="CloseFolderItem" Header="Close Fol_der" Click="OnCloseFolder" />
             <Separator />
             <MenuItem x:Name="RecentMenu" Header="_Recent Files" />
             <Separator />
@@ -34,6 +38,7 @@
             <MenuItem Header="_Go to Line…" InputGesture="Ctrl+G" Click="OnGoToLine" />
           </MenuItem>
           <MenuItem Header="_View">
+            <MenuItem x:Name="ShowProjectItem" Header="_Project" ToggleType="CheckBox" Click="OnToggleProject" />
             <MenuItem x:Name="ShowExamplesItem" Header="_Examples" ToggleType="CheckBox" Click="OnToggleExamples" />
             <MenuItem x:Name="ShowHelpItem" Header="_Help" ToggleType="CheckBox" Click="OnToggleHelp" />
             <MenuItem x:Name="ShowOutputItem" Header="_Output" ToggleType="CheckBox" Click="OnToggleOutput" />
@@ -147,7 +152,16 @@
     </Border>
 
     <Grid x:Name="MainGrid" RowDefinitions="*,4,160" ColumnDefinitions="220,4,*,4,360">
-      <Border x:Name="ExamplesHost" Classes="pane" Grid.Row="0" Grid.Column="0" BorderThickness="0,0,1,0" />
+      <Border x:Name="ExamplesHost" Classes="pane" Grid.Row="0" Grid.Column="0" BorderThickness="0,0,1,0">
+        <TabControl x:Name="SideTabs" Padding="0">
+          <TabItem x:Name="ProjectTab">
+            <TabItem.Header><TextBlock Classes="paneHeading" Text="PROJECT" /></TabItem.Header>
+          </TabItem>
+          <TabItem x:Name="ExamplesTab">
+            <TabItem.Header><TextBlock Classes="paneHeading" Text="EXAMPLES" /></TabItem.Header>
+          </TabItem>
+        </TabControl>
+      </Border>
       <GridSplitter x:Name="ExamplesSplitter" Grid.Row="0" Grid.Column="1" ResizeDirection="Columns" />
       <DockPanel Grid.Row="0" Grid.Column="2">
         <Border x:Name="GoToLineBar" DockPanel.Dock="Top" IsVisible="False" Classes="exampleBar">

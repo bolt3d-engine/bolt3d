@@ -53,8 +53,58 @@ public sealed class FakeDialogs : IDialogs
         return Task.CompletedTask;
     }
 
+    public Queue<string?> FolderAnswers { get; } = new();
+
+    /// <summary>What is typed as a name. One that the dialog would refuse fails the test; null cancels.</summary>
+    public Queue<string?> NameAnswers { get; } = new();
+    public Queue<bool> ConfirmAnswers { get; } = new();
+    public Queue<ReplaceChoice> ReplaceAnswers { get; } = new();
+
+    /// <summary>The texts of the name questions and confirmations, and the files asked about, in order.</summary>
+    public List<string> Asked { get; } = [];
+
+    public Task<string?> OpenFolder() => Task.FromResult(Next(FolderAnswers, nameof(OpenFolder)));
+
+    public Task<string?> AskName(string title, string initial, Func<string, string?> problem)
+    {
+        Asked.Add(title);
+        var name = Next(NameAnswers, nameof(AskName));
+        if (name is not null && problem(name) is { } found)
+            throw new InvalidOperationException($"The name {name} is refused: {found}");
+        return Task.FromResult(name);
+    }
+
+    public Task<bool> Confirm(string text, string action)
+    {
+        Asked.Add(text);
+        return Task.FromResult(Next(ConfirmAnswers, nameof(Confirm)));
+    }
+
+    public Task<ReplaceChoice> AskReplace(string fileName, string folderName)
+    {
+        Asked.Add($"{fileName} in {folderName}");
+        return Task.FromResult(Next(ReplaceAnswers, nameof(AskReplace)));
+    }
+
     static T Next<T>(Queue<T> answers, string dialog) =>
         answers.Count > 0 ? answers.Dequeue() : throw new InvalidOperationException($"No answer queued for {dialog}.");
+}
+
+/// <summary>A trash that is a folder of the test: nothing reaches the system's own.</summary>
+public sealed class FakeTrash(string folder) : ITrash
+{
+    public string Name => "Trash";
+
+    /// <summary>When set, the trash refuses with this message.</summary>
+    public string? Refusal { get; set; }
+
+    public void Move(string path)
+    {
+        if (Refusal is not null)
+            throw new IOException(Refusal);
+        Directory.CreateDirectory(folder);
+        Directory.Move(path, Path.Combine(folder, Path.GetFileName(path)));    // moves a file too
+    }
 }
 
 /// <summary>One IDE under test: a temp folder for files and settings, fake dialogs, and helpers that show a
@@ -67,11 +117,13 @@ public sealed class TestIde : IDisposable
         Folder = Path.Combine(Path.GetTempPath(), "bolt-ide-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Folder);
         Dialogs = new FakeDialogs();
+        Trash = new FakeTrash(Path.Combine(Folder, ".trash"));
         Services = NewServices(Settings.Load(SettingsPath));
     }
 
     public string Folder { get; }
     public FakeDialogs Dialogs { get; }
+    public FakeTrash Trash { get; }
     public IdeServices Services { get; }
     public string SettingsPath => Path.Combine(Folder, "ide.json");
 
@@ -87,6 +139,7 @@ public sealed class TestIde : IDisposable
         Help = new HelpLibrary(null, null, CommandCatalog.Default),
         Examples = examples ?? [],
         Dialogs = Dialogs,
+        Trash = Trash,
         ExecutablePath = "Bolt.Ide",
         ExecutablePrefixArgs = [],
         Launcher = launcher,
@@ -159,7 +212,10 @@ public sealed class TestIde : IDisposable
     public void Dispose()
     {
         foreach (var window in shown)
+        {
+            window.ProjectPane.Stop();
             window.ProgramModel.Stop();
+        }
         try { Directory.Delete(Folder, recursive: true); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

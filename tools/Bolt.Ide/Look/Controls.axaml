@@ -64,6 +64,11 @@
     <Setter Property="MinWidth" Value="80" />
   </Style>
 
+  <Style Selector="TextBlock.dialogProblem">
+    <Setter Property="Foreground" Value="{DynamicResource Look.error}" />
+    <Setter Property="MaxWidth" Value="420" />
+  </Style>
+
   <!-- Menu bar: the icon and the "Bolt3D" name, then the menus, over a line. -->
   <Style Selector="Border.menuBar">
     <Setter Property="BorderBrush" Value="{DynamicResource Look.line}" />
@@ -244,6 +249,60 @@
   </Style>
   <Style Selector="Grid#MainGrid > GridSplitter">
     <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <!-- The left column's two tabs: pane headings side by side, the one in front in strong text over the accent line. -->
+  <Style Selector="TabControl#SideTabs /template/ ItemsPresenter#PART_ItemsPresenter">
+    <Setter Property="Margin" Value="4,0" />
+  </Style>
+  <Style Selector="TabControl#SideTabs TabItem">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="33" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="TabControl#SideTabs TabItem TextBlock.paneHeading">
+    <Setter Property="Padding" Value="8,9" />
+  </Style>
+  <Style Selector="TabControl#SideTabs TabItem:selected TextBlock.paneHeading">
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-strong}" />
+  </Style>
+  <Style Selector="TabControl#SideTabs TabItem /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="TabControl#SideTabs TabItem:selected /template/ Border#PART_SelectedPipe">
+    <Setter Property="Background" Value="{DynamicResource Look.accent}" />
+    <Setter Property="Height" Value="2" />
+    <Setter Property="Margin" Value="8,0" />
+  </Style>
+
+  <!-- The project pane: the folder's name with its two buttons, the rows, and where a drop would go. -->
+  <Style Selector="Border.projectBar">
+    <Setter Property="Padding" Value="12,4,8,4" />
+  </Style>
+  <Style Selector="Border.projectBar TextBlock">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text-strong}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.projectTool">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Look.text}" />
+    <Setter Property="Padding" Value="5" />
+  </Style>
+  <Style Selector="Button.projectTool:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Opacity" Value="0.4" />
+  </Style>
+  <Style Selector="Path.newScript"><Setter Property="Data" Value="{DynamicResource Icon.NewScript}" /></Style>
+  <Style Selector="Path.newFolder"><Setter Property="Data" Value="{DynamicResource Icon.NewFolder}" /></Style>
+  <Style Selector="StackPanel.projectRow">
+    <Setter Property="Spacing" Value="7" />
+  </Style>
+  <Style Selector="TreeView#Tree.dropTarget">
+    <Setter Property="Background" Value="{DynamicResource Look.selected}" />
+  </Style>
+  <Style Selector="TreeView#Tree TreeViewItem.dropTarget /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource Look.selected}" />
   </Style>
 
   <!-- The examples pane: the tree, its selected row, and the description under a line. -->

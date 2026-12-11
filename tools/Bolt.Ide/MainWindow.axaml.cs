@@ -11,7 +11,7 @@ using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using Bolt.Ide.Core;
 
-public enum Pane { Examples, Help, Output }
+public enum Pane { Project, Examples, Help, Output }
 
 /// <summary>The IDE's window: menu, toolbar, the examples, editor and help columns over the output pane, and the
 /// status line. The examples, help and output panes are hosts that other parts of the IDE fill.</summary>
@@ -62,7 +62,12 @@ public partial class MainWindow : Avalonia.Controls.Window
         AddHandler(PointerWheelChangedEvent, OnWheel, RoutingStrategies.Tunnel);
 
         ExamplesPane = new ExamplesPane(this);
-        ExamplesHost.Child = ExamplesPane;
+        ExamplesTab.Content = ExamplesPane;
+        ProjectPane = new ProjectPane(this);
+        ProjectTab.Content = ProjectPane;
+        SideTabs.SelectionChanged += OnSideTabSelected;
+        Activated += (_, _) => ProjectPane.Refresh();
+        SetProjectFolder(Directory.Exists(settings.ProjectFolder) ? settings.ProjectFolder : null);
         HelpPane = new HelpPane(this);
         HelpHost.Child = HelpPane;
         OutputPane = new OutputPane(this);
@@ -84,6 +89,9 @@ public partial class MainWindow : Avalonia.Controls.Window
     public ProgramModel ProgramModel { get; }
 
     public ExamplesPane ExamplesPane { get; }
+
+    /// <summary>The project's folder, a tab of the left column beside the examples.</summary>
+    public ProjectPane ProjectPane { get; }
 
     /// <summary>The help pane: pages, search, follow-the-cursor. Its Run buttons run through <see cref="Runner"/>.</summary>
     public HelpPane HelpPane { get; }
@@ -180,8 +188,47 @@ public partial class MainWindow : Avalonia.Controls.Window
     /// file inside the built-in examples opens as a built-in example, and the copy of a help page's code that a Run left
     /// in the scratch folder opens read-only (the next Run overwrites it).</summary>
     /// <returns>The tab; null when the file cannot be read (the user is told why).</returns>
-    public Task<DocumentTab?> OpenDocument(string path) =>
-        Documents.Open(path, IsBuiltInExample(path), readOnly: DocumentSet.IsInside(path, Runner.HelpScratchFolder));
+    public async Task<DocumentTab?> OpenDocument(string path)
+    {
+        var helpCode = DocumentSet.IsInside(path, Runner.HelpScratchFolder);
+        var tab = await Documents.Open(path, IsBuiltInExample(path), readOnly: helpCode);
+        if (tab is not null && !helpCode)
+            TakeProjectOf(tab);
+        return tab;
+    }
+
+    // ---- The project's folder ------------------------------------------------------------------------------------
+
+    /// <summary>File > Open Folder: asks for the project's folder and shows it.</summary>
+    public async Task OpenFolder()
+    {
+        if (await Services.Dialogs.OpenFolder() is not { } folder)
+            return;
+        SetProjectFolder(folder);
+        ShowPane(Pane.Project, true);
+    }
+
+    /// <summary>The folder stays until another is opened or it is closed, and is kept in the settings.</summary>
+    void SetProjectFolder(string? folder)
+    {
+        ProjectPane.Open(folder);
+        settings.ProjectFolder = ProjectPane.Folder;
+        NewScriptItem.IsEnabled = ProjectPane.CanChange;
+        CloseFolderItem.IsEnabled = folder is not null;
+    }
+
+    /// <summary>With no folder open, a program the user opens or saves brings its own.</summary>
+    void TakeProjectOf(DocumentTab tab)
+    {
+        if (ProjectPane.Folder is not null || tab.IsBuiltInExample || ProgramModel.ProgramFolderOf(tab, null) is not { } folder)
+            return;
+        SetProjectFolder(folder);
+        SideTabs.SelectedItem = ProjectTab;    // in front, but a column the user has hidden stays hidden
+    }
+
+    void OnOpenFolder(object? sender, RoutedEventArgs e) => _ = OpenFolder();
+    void OnCloseFolder(object? sender, RoutedEventArgs e) => SetProjectFolder(null);
+    void OnNewScript(object? sender, RoutedEventArgs e) => _ = ProjectPane.NewScript();
 
     /// <summary>The files named on the command line, in order; one that does not exist is named in the status line.</summary>
     public async Task OpenCommandLine(IEnumerable<string> args)
@@ -250,6 +297,7 @@ public partial class MainWindow : Avalonia.Controls.Window
 
     protected override void OnClosed(EventArgs e)
     {
+        ProjectPane.Stop();
         ProgramModel.Stop();
         Runner.Shutdown();
         base.OnClosed(e);
@@ -315,6 +363,7 @@ public partial class MainWindow : Avalonia.Controls.Window
             {
                 tab.Editor.TextArea.Caret.PositionChanged += (_, _) => { if (tab == Documents.Active) ShowCaret(tab); };
                 tab.AttachEditing(ProgramModel, Services.Help);
+                AssetDrop.Attach(tab, t => ProgramModel.ProgramFolderOf(t, ProjectPane.Folder) ?? ProjectPane.Folder, SetStatus);
                 tab.CurrentCallChanged += () => OnCurrentCallChanged(tab);
             }
         hooked.RemoveWhere(t => !Documents.Tabs.Contains(t));
@@ -418,7 +467,9 @@ public partial class MainWindow : Avalonia.Controls.Window
             return;
         Action? action = ctrlTab ? () => NextTab(shift ? -1 : 1) : e.Key switch
         {
+            Key.N when shift => () => _ = ProjectPane.NewScript(),
             Key.N => () => NewTab(),
+            Key.O when shift => () => _ = OpenFolder(),
             Key.O => () => _ = OpenFile(),
             Key.S when shift => () => _ = SaveActive(saveAs: true),
             Key.S => () => _ = SaveActive(saveAs: false),
@@ -525,8 +576,20 @@ public partial class MainWindow : Avalonia.Controls.Window
         rows[1].Height = new GridLength(settings.ShowOutput ? SplitterSize : 0);
         OutputHost.IsVisible = OutputSplitter.IsVisible = settings.ShowOutput;
 
+        SideTabs.SelectedItem = settings.SideTab == "Project" ? ProjectTab : ExamplesTab;
         SyncMenuChecks();
     }
+
+    void OnSideTabSelected(object? sender, SelectionChangedEventArgs e)
+    {
+        if (e.Source != SideTabs)
+            return;    // a selection in one of the trees, on its way up
+        settings.SideTab = SideTabs.SelectedItem == ProjectTab ? "Project" : "Examples";
+        SyncMenuChecks();
+    }
+
+    /// <summary>The left column is shown with this tab of it in front.</summary>
+    bool IsSideTabShown(string tab) => settings.ShowExamples && settings.SideTab == tab;
 
     /// <summary>Takes the sizes the splitters left, for the panes that are shown.</summary>
     void RememberPaneSizes()
@@ -545,7 +608,12 @@ public partial class MainWindow : Avalonia.Controls.Window
         RememberPaneSizes();
         switch (pane)
         {
-            case Pane.Examples: settings.ShowExamples = show; break;
+            case Pane.Project or Pane.Examples:
+                // One column: showing a pane brings its tab to the front, hiding one hides the column.
+                settings.ShowExamples = show;
+                if (show)
+                    settings.SideTab = pane == Pane.Project ? "Project" : "Examples";
+                break;
             case Pane.Help: settings.ShowHelp = show; break;
             case Pane.Output: settings.ShowOutput = show; break;
             default: throw new ArgumentOutOfRangeException(nameof(pane), pane, null);
@@ -573,7 +641,8 @@ public partial class MainWindow : Avalonia.Controls.Window
 
     void SyncMenuChecks()
     {
-        ShowExamplesItem.IsChecked = settings.ShowExamples;
+        ShowProjectItem.IsChecked = IsSideTabShown("Project");
+        ShowExamplesItem.IsChecked = IsSideTabShown("Examples");
         ShowHelpItem.IsChecked = settings.ShowHelp;
         ShowOutputItem.IsChecked = settings.ShowOutput;
         ReleaseMenuItem.IsChecked = settings.Release;
@@ -617,7 +686,11 @@ public partial class MainWindow : Avalonia.Controls.Window
     async Task SaveActive(bool saveAs)
     {
         if (Documents.Active is { } tab)
-            await (saveAs ? Documents.SaveAs(tab) : Documents.Save(tab));
+        {
+            var before = tab.Path;
+            if (await (saveAs ? Documents.SaveAs(tab) : Documents.Save(tab)) && Documents.Active is { } saved && saved.Path != before)
+                TakeProjectOf(saved);
+        }
     }
 
     async Task CloseActive()
@@ -674,7 +747,13 @@ public partial class MainWindow : Avalonia.Controls.Window
 
     void OnToggleExamples(object? sender, RoutedEventArgs e)
     {
-        ShowPane(Pane.Examples, !settings.ShowExamples);
+        ShowPane(Pane.Examples, !IsSideTabShown("Examples"));
+        AfterMenuToggle();
+    }
+
+    void OnToggleProject(object? sender, RoutedEventArgs e)
+    {
+        ShowPane(Pane.Project, !IsSideTabShown("Project"));
         AfterMenuToggle();
     }
 

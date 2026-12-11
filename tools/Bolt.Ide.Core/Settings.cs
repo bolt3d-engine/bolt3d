@@ -17,6 +17,12 @@ public sealed class Settings
     /// <summary>The look: "System" (follow the system), "Light" or "Dark". Anything else reads as "System".</summary>
     public string Theme = "System";
 
+    /// <summary>The folder the project pane shows; null: none.</summary>
+    public string? ProjectFolder;
+
+    /// <summary>The tab of the left column in front: "Examples" or "Project".</summary>
+    public string SideTab = "Examples";
+
     /// <summary>At most 10, most recent first.</summary>
     public List<string> RecentFiles = [];
 
@@ -74,6 +80,8 @@ public sealed class Settings
         FontSize = double.IsFinite(FontSize) ? Math.Clamp(FontSize, 8, 40) : defaults.FontSize;
         RecentFiles = (RecentFiles ?? []).Where(f => !string.IsNullOrEmpty(f)).Take(MaxRecent).ToList();
         Theme = Theme?.ToLowerInvariant() switch { "light" => "Light", "dark" => "Dark", _ => "System" };
+        SideTab = SideTab == "Project" ? "Project" : "Examples";
+        ProjectFolder = string.IsNullOrWhiteSpace(ProjectFolder) ? null : ProjectFolder;
         return this;
     }
 

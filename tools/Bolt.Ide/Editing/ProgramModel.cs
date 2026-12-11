@@ -150,6 +150,30 @@ public sealed class ProgramModel
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return []; }
     }
 
+    /// <summary>Files on disk came, went or changed names: what includes what is found again, and the program checked.</summary>
+    public void FilesChanged()
+    {
+        textVersion++;
+        cacheVersion++;
+        mainFiles.Clear();
+        ScheduleCheck();
+    }
+
+    /// <summary>The folder the tab's program runs in, from which it loads its files; null for a tab never saved. A file in a
+    /// folder of includes (<c>src/</c>) belongs to a program in <paramref name="projectFolder"/> that includes it, or in
+    /// the folder above when there is none.</summary>
+    public string? ProgramFolderOf(DocumentTab tab, string? projectFolder)
+    {
+        if (tab.Path is null)
+            return null;
+        var main = MainFileOf(tab);
+        var folder = Path.GetDirectoryName(tab.Path);
+        if (string.Equals(main, tab.Path, StringComparison.OrdinalIgnoreCase)
+            && (projectFolder ?? Path.GetDirectoryName(folder)) is { } above)
+            main = ProgramFiles.MainFileFor(tab.Path, [], ReadFile, _ => BbFilesIn(above));
+        return Path.GetDirectoryName(main);
+    }
+
     void OnDocumentsChanged()
     {
         var tabsChanged = false;
