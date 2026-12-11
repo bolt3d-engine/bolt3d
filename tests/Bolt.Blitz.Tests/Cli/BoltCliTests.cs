@@ -199,10 +199,10 @@ public sealed class BoltCliTests : IDisposable
     [Fact]
     public void Check_names_missing_commands_as_the_command_table_writes_them_sorted_ignoring_case()
     {
-        var file = Write("m.bb", "x=directinputENABLED()\nRUNTIMESTATS\nenabledirectinput 1\nb=createbank(1)");
+        var file = Write("m.bb", "x=calldll(\"a\",\"b\")\nRUNTIMESTATS\nenabledirectinput 1\nb=createbank(1)");
         var r = Run("", "check", file);
         Assert.Equal(0, r.Exit);
-        Assert.Equal("ok\nmissing: DirectInputEnabled\nmissing: EnableDirectInput\nmissing: RuntimeStats\n", r.Out);
+        Assert.Equal("ok\nmissing: CallDLL\nmissing: RuntimeStats\n", r.Out);
     }
 
     [Fact]

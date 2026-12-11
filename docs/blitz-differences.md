@@ -50,6 +50,10 @@ lists what is still different, so that a program that behaves differently here i
   where it is. With `--refresh 0` the wait for the monitor is timed by a clock at the monitor's rate instead of by the
   driver, because under Wayland the driver's wait never ends while the window is not seen (another workspace, a locked
   screen); a program keeps running there instead of stopping. A minimised window keeps its size (on macOS too).
+- **DirectInput.** Blitz3D reads input through DirectInput only in exclusive full screen, which Bolt never opens, so
+  `EnableDirectInput` changes nothing about how input is read, on any system. It stores its value for
+  `DirectInputEnabled` (0 until the first call) and throws away pending keys and clicks as `FlushKeys` and `FlushMouse`
+  do; Blitz3D also lets go of keys held down, Bolt keeps them down.
 - **Gamma.** `SetGamma` stores its values (`GammaRed` and the others read them back) but has no visible effect.
 - **Video memory.** `TotalVidMem()` and `AvailVidMem()` always answer 256 MB.
 - **3D queries.** `GfxMode3D`, `GfxMode3DExists` and `Windowed3D` answer as for 2D modes.
@@ -1170,7 +1174,7 @@ A text marked "(Blitz3D's text)" is one Blitz3D uses elsewhere, applied here whe
 
 ## Not implemented
 
-`CallDLL`, DirectInput switches and `RuntimeStats`. Programs that
+`CallDLL` and `RuntimeStats`. Programs that
 use them still compile; they stop with `Command 'CallDLL' is not implemented yet` (with the command's name) at the
 first such call. `bolt check program.bb` lists them in advance. The full list is in
 [`reports/command-coverage.md`](reports/command-coverage.md).

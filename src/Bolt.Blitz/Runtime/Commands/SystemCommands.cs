@@ -11,6 +11,9 @@ public sealed class AppState
 
     /// <summary>What ShowPointer and HidePointer set; the host shows or hides the mouse pointer accordingly.</summary>
     public bool PointerVisible { get; set; } = true;
+
+    /// <summary>What EnableDirectInput set, for DirectInputEnabled; off at start, as in a Blitz3D window.</summary>
+    public bool DirectInput { get; set; }
 }
 
 /// <summary>A periodic timer (gxtimer.cpp): ticks every 1000/hertz ms from its creation.</summary>
