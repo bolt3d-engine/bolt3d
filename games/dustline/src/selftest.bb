@@ -17,6 +17,7 @@ Function SelfTest()
 	TestMap()
 	TestPath()
 	TestBuild()
+	TestNetwork()
 	Print "selftest: " + CheckPass + " passed, " + CheckFail + " failed"
 	End
 End Function
@@ -235,4 +236,29 @@ Function TestBuild()
 	Check "limits refuse", ok And CanStation(6, 6) = 0 And LastRefusal <> ""
 	BuildPatch() : st = BuildStation(4, 4)
 	Check "station id reused", Demolish(4, 4) And BuildStation(10, 10) = st
+End Function
+
+Function TestNetwork()
+	Local a, b, c, l1, l2
+	BuildPatch()
+	a = BuildStation(9, 15) : b = BuildStation(4, 15) : c = BuildStation(4, 4)
+	l1 = BuildLine(1, a) : l2 = BuildLine(a, b)
+	Check "next hop", NextLine(1, b) = l1 And NextLine(b, 1) = l2 And Hops(1, b) = 2 And Hops(1, a) = 1 And NextLine(1, c) = 0 And NextLine(c, 1) = 0, NextLine(1, b) + " " + NextLine(b, 1) + " " + Hops(1, b)
+	; base camp full, A (1 hop) and B (2 hops) each with one dome
+	BuildDome(9, 13) : BuildDome(4, 13)
+	StResidents(1) = BASECAMP_HOUSING
+	Waiting(1, 0) = 8
+	AssignHomes()
+	Check "homes nearest first", Waiting(1, a) = 6 And Waiting(1, b) = 2 And Waiting(1, 0) = 0 And StIncoming(a) = 6 And StIncoming(b) = 2, Waiting(1, a) + " " + Waiting(1, b) + " " + Waiting(1, 0)
+	; the only station with room is not connected
+	BuildPatch()
+	c = BuildStation(4, 4) : BuildDome(4, 6)
+	StResidents(1) = BASECAMP_HOUSING : Waiting(1, 0) = 3
+	AssignHomes()
+	Check "no reachable home", Waiting(1, 0) = 3 And Waiting(1, c) = 0 And StIncoming(c) = 0
+	; base camp counts, and its residents arrive at once
+	BuildPatch()
+	Waiting(1, 0) = 4 : StResidents(1) = 4
+	AssignHomes()
+	Check "base camp home", Waiting(1, 0) = 2 And StResidents(1) = 6 And StIncoming(1) = 0 And Waiting(1, 1) = 0, Waiting(1, 0) + " " + StResidents(1)
 End Function

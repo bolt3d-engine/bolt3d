@@ -48,6 +48,7 @@ Function NewGame(mapSeed)
 	StationCount = 0
 	GenerateMap mapSeed
 	PlaceStation PadX, PadZ, 2
+	RebuildNetwork()
 	Money = START_MONEY : Day = 1 : LastRefusal = ""
 End Function
 
@@ -225,6 +226,7 @@ Function BuildLine%(a, b)
 		Track(PathX(i), PathZ(i)) = Track(PathX(i), PathZ(i)) + 1
 	Next
 	AddTrain id
+	RebuildNetwork()
 	LastRefusal = ""
 	Return id
 End Function
@@ -264,6 +266,7 @@ Function RemoveLine%(id)
 		If TrLine(t) = id Then RemoveTrain t
 	Next
 	LnA(id) = 0 : LnB(id) = 0 : LnLen(id) = 0 : LnTrains(id) = 0
+	RebuildNetwork()
 	Return price
 End Function
 
@@ -340,6 +343,7 @@ Function Demolish%(x, z)
 			Next
 			BKind(b) = 0 : BStation(b) = 0
 			StSize(id) = 0 : StBuilding(id) = 0
+			RebuildNetwork()
 			While StationCount > 1 And StSize(StationCount) = 0 : StationCount = StationCount - 1 : Wend
 			Money = Money + price / 2
 			Return 1
