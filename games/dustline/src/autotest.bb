@@ -398,9 +398,12 @@ Function AutoTestRun()
 	Local s
 	If AutoQuick
 		BotDayLimit = 2 : BotShots = 1
-		RunBot BOT_CAREFUL, 1
+		If SeedGiven Then RunBot BOT_CAREFUL, Seed Else RunBot BOT_CAREFUL, 1
 		ScreenShots()
 		AudioTour()
+	ElseIf SeedGiven
+		; "seed N": the three bots on that one map
+		RunBot BOT_CAREFUL, Seed : RunBot BOT_GREEDY, Seed : RunBot BOT_IDLE, Seed
 	Else
 		For s = 1 To 5 : RunBot BOT_CAREFUL, s : Next
 		For s = 1 To 3 : RunBot BOT_GREEDY, s : Next

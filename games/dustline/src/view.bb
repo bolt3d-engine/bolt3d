@@ -440,10 +440,19 @@ End Function
 ; ---- Picking ----
 
 ; The tile under screen point (sx, sy): its index z * MAP_N + x, or -1 off the map. Sets PickX, PickZ.
+; Stations and the pad stand at TRACK_H: where the ray crosses that height over a station, the station's platform is
+; what the player sees there, so it wins over the ground tile further back.
 Function PickTileAt%(sx, sy)
 	PickX = -1 : PickZ = -1
 	If CameraPick(Camera, sx, sy) = PickPlane
-		Local x = Floor(PickedX() + 0.5), z = Floor(PickedZ() + 0.5)
+		Local gx# = PickedX(), gy# = PickedY(), gz# = PickedZ()
+		Local cx# = EntityX(Camera, True), cy# = EntityY(Camera, True), cz# = EntityZ(Camera, True), k#
+		Local x = Floor(gx + 0.5), z = Floor(gz + 0.5), px, pz
+		If cy > TRACK_H
+			k = (cy - TRACK_H) / (cy - gy)
+			px = Floor(cx + (gx - cx) * k + 0.5) : pz = Floor(cz + (gz - cz) * k + 0.5)
+			If InMap(px, pz) Then If BKind(Occupant(px, pz)) = B_STATION Then x = px : z = pz
+		EndIf
 		If InMap(x, z)
 			PickX = x : PickZ = z
 			Return z * MAP_N + x

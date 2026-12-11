@@ -29,7 +29,7 @@ has no fullscreen mode); the window size is chosen in Settings and applies the n
 | 1 to 6 | Pick a tool: Station, Dome, Extractor, Line, Train, Demolish (or click it in the toolbar) |
 | Left click | Use the tool on the tile under the mouse |
 | Right click | Cancel the tool's current step |
-| Space | Pause / resume |
+| Space | Pause / resume (at the speed you had before the pause) |
 | `[` and `]` | Slower / faster (pause, 1x, 2x, 3x; the speed buttons at the top work too) |
 | Esc | Cancel the tool step; with nothing to cancel, the pause menu |
 
@@ -42,11 +42,14 @@ change a value, Esc goes back.
 - **A day** is 120 seconds at normal speed. The rocket lands at the start of the day, waits until three quarters
   of it have passed, then lifts off and sells everything on the pad. Payday is at the end of the day.
 - **Colonists.** The rocket offers 4 on day 1, rising by about one every two days. You choose how many to take,
-  up to the free housing. Each costs $15 a day from the moment they land.
+  up to the free beds; the panel shows the beds, the open jobs and the wage. Each costs $15 a day from the moment
+  they land; the top bar shows what the coming payday will cost (red when you cannot pay it). Colonists who lose
+  their home (a dome or station demolished) move into the next free bed by themselves.
 - **Building.** Station $300 (anywhere free). Dome $200 (within 2 tiles of a station, houses 6). Extractor $250
   (on a deposit within 3 tiles of a station, up to 4 workers, makes one resource). Line $25 per tile, with its
-  first train: click one station, then another, and the track lays itself along the cheapest way. Extra train $400
-  ($20 a day each). Demolish gives half the price back. The landing pad is a station with a base camp of 6 beds.
+  first train: click one station, then another, and the track lays itself along the cheapest way. Two stations
+  have one line between them; for more seats buy an extra train, $400 ($20 a day each). Demolish gives half the
+  price back; a station goes with its domes, extractors, lines and trains (the tip lists them). The landing pad is a station with a base camp of 6 beds.
 - **Resources.** A worker makes 3 ice ($10 each), 2 ore ($20) or 1 crystal ($45) a day. Ice is common near the pad,
   crystal is rare and far away.
 - **Trains** run back and forth at 2 tiles a second, carrying 6 colonists or 10 cargo. Colonists go out to
@@ -74,11 +77,11 @@ Words after `--` choose how it runs:
 | Words | What happens |
 |---|---|
 | `selftest` | Runs the checks on the rules, saving, paths and trains, prints "passed / failed" and ends |
-| `autotest` | A bot plays a whole game on a fixed seed, with time driven by a frame counter; prints a line a day and the result, saves screenshots, and ends |
-| `autotest quick` | The same, shorter |
+| `autotest` | Bots play whole games headless, with time driven by a frame counter: the careful bot on seeds 1 to 5, the greedy bot on seeds 1 to 3, the idle bot on seed 1. Prints a line a day and each result, and ends. Saves no screenshots |
+| `autotest quick` | The careful bot plays two days on seed 1, then every screen is shown once and saved into `shots/` (`auto_*` files) and the music is toured |
 | `shots` | Builds a colony by script and saves pictures of the screens and views into `shots/` |
 | `shots small` / `shots tiny` | The same in an 800 x 600 or 640 x 480 window (files get an `s800_` or `s640_` prefix) |
-| `seed N` | Plays (or tests) the map and bot choices of seed N |
+| `seed N` | A normal game on the map of seed N. With `autotest`, the careful, greedy and idle bots play that one map instead of the fixed seeds; with `autotest quick`, the careful bot plays it |
 | `trace` | Prints a line at each change of screen and each rocket panel (used by the keyboard smoke test) |
 
 ```

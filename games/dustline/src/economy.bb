@@ -109,10 +109,26 @@ Function TotalFreeHousing%()
 	Return n
 End Function
 
-; Takes colonists off the rocket (at most the offer and the free housing) and sends them to their homes;
+; Beds the rocket's colonists can have: free housing less the colonists who still need a home.
+Function BedsForArrivals%()
+	Local n = TotalFreeHousing() - HomelessCount()
+	If n < 0 Then n = 0
+	Return n
+End Function
+
+; Open job places at the pad and every station reachable from it (the jobs the rocket's colonists can take).
+Function TotalOpenJobs%()
+	Local s, n = 0
+	For s = 1 To StationCount
+		If StationExists(s) And (s = 1 Or NextLine(1, s) > 0) Then n = n + OpenJobs(s)
+	Next
+	Return n
+End Function
+
+; Takes colonists off the rocket (at most the offer and the beds left for them) and sends them to their homes;
 ; closes the panel. Returns how many came.
 Function TakeColonists%(n)
-	Local cap = TotalFreeHousing()
+	Local cap = BedsForArrivals()
 	If cap > RocketOffer Then cap = RocketOffer
 	If n > cap Then n = cap
 	If n < 0 Then n = 0
@@ -228,8 +244,13 @@ Function ColonistsLeave(count)
 	LogEvent (count - left) + " colonists left: unpaid wages"
 End Function
 
+; What the next payday costs: wages for everyone and upkeep for every train.
+Function PaydayBill%()
+	Return WAGE * Population() + UPKEEP_TRAIN * CountTrains()
+End Function
+
 Function Payday()
-	Local pop = Population(), cost = WAGE * pop + UPKEEP_TRAIN * CountTrains()
+	Local pop = Population(), cost = PaydayBill()
 	AssignWorkers()
 	Money = Money - cost
 	LogEvent "Payday: $" + cost + " for " + pop + " colonists"
@@ -256,6 +277,7 @@ Function SimTick()
 		Return
 	EndIf
 	DayTick = DayTick + 1
+	If DayTick Mod 60 = 0 Then RehomeStep()
 	If DayTick = ROCKET_LEAVES Then SellCargo()
 	If DayTick >= DAY_TICKS
 		Payday()

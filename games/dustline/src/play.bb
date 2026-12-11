@@ -10,7 +10,7 @@ Function PlayStart(mapSeed)
 	NewGame mapSeed
 	BuildView()
 	HudInit()
-	Tool = TOOL_NONE : Speed = 1 : LineFrom = 0 : PanelTake = 0 : PanelWasUp = 0
+	Tool = TOOL_NONE : Speed = 1 : PrevSpeed = 1 : LineFrom = 0 : PanelTake = 0 : PanelWasUp = 0
 	TipText = "" : HudMsg = "" : HudMsgFrames = 0 : HoverLock = 0
 	AudioWatchReset()
 	SetCamera PadX + 0.5, PadZ + 0.5, 14, 180
@@ -37,11 +37,60 @@ Function FirstLineAt%(st)
 	Return 0
 End Function
 
+; "1 dome", "2 domes".
+Function Plural$(n, word$)
+	If n = 1 Then Return "1 " + word
+	Return n + " " + word + "s"
+End Function
+
+; Where station "other" lies from station "here", for naming a line: "the pad", "the station 6 tiles north-east".
+Function StationWhere$(here, other)
+	Local dx = StX(other) - StX(here), dz = StZ(other) - StZ(here), d$ = ""
+	If other = 1 Then Return "the pad"
+	If dz < 0 Then d = "north"
+	If dz > 0 Then d = "south"
+	If dx > 0 Then If d = "" Then d = "east" Else d = d + "-east"
+	If dx < 0 Then If d = "" Then d = "west" Else d = d + "-west"
+	Return "the station " + Plural(Int(Floor(TileDistance(StX(here), StZ(here), StX(other), StZ(other)) + 0.5)), "tile") + " " + d
+End Function
+
+; What demolishing a station takes with it, for the tip.
+Function StationDemolishText$(st)
+	Local b, l, domes = 0, ex = 0, lines = 0, trains = 0
+	For b = 1 To MAX_BUILDINGS
+		If BStation(b) = st And BKind(b) = B_DOME Then domes = domes + 1
+		If BStation(b) = st And BKind(b) = B_EXTRACTOR Then ex = ex + 1
+	Next
+	For l = 1 To MAX_LINES
+		If LnLen(l) > 0 And (LnA(l) = st Or LnB(l) = st) Then lines = lines + 1 : trains = trains + LnTrains(l)
+	Next
+	Return "Demolish station, " + Plural(domes, "dome") + ", " + Plural(ex, "extractor") + ", " + Plural(lines, "line") + ", " + Plural(trains, "train") + " (half back)"
+End Function
+
+; Shows a line's route on the ground.
+Function MarkLine(ln, ok)
+	Local i
+	For i = 0 To LnLen(ln) - 1 : PathX(i) = LnTileX(ln, i) : PathZ(i) = LnTileZ(ln, i) : Next
+	ShowPathMarks LnLen(ln), ok
+End Function
+
 ; ---- Input ----
 
 Function SetTool(t)
 	PlaySfx SFX_CLICK
 	Tool = t : LineFrom = 0 : TipText = ""
+End Function
+
+Global PrevSpeed = 1                  ; the last running speed: Space resumes at it
+
+; Space: pause, or resume at the speed from before the pause.
+Function TogglePause()
+	If Speed > 0
+		PrevSpeed = Speed : Speed = 0
+	Else
+		If PrevSpeed < 1 Then PrevSpeed = 1
+		Speed = PrevSpeed
+	EndIf
 End Function
 
 ; Right click and Esc back out one step: the line's first station, then the tool.
@@ -86,7 +135,7 @@ Function PlayInput%()
 	For k = 1 To 6
 		If KeyHit(k + 1) Then SetTool k
 	Next
-	If KeyHit(57) Then If Speed = 0 Then Speed = 1 Else Speed = 0
+	If KeyHit(57) Then TogglePause()
 	If KeyHit(26) And Speed > 0 Then Speed = Speed - 1
 	If KeyHit(27) And Speed < 3 Then Speed = Speed + 1
 	If KeyHit(1) Then If CancelStep() = 0 Then leave = 1
@@ -97,6 +146,7 @@ Function PlayInput%()
 		b = SpeedButtonAt(mx, my)
 		If b >= 0 Then Speed = b : PlaySfx SFX_CLICK
 	EndIf
+	If Speed > 0 Then PrevSpeed = Speed      ; Space resumes at the last speed, however the game was paused
 	If HoverLock = 0
 		If OverHud(mx, my) Then HovX = -1 : HovZ = -1 Else PickTile() : HovX = PickX : HovZ = PickZ
 	EndIf
@@ -161,8 +211,10 @@ Function AimTool(click)
 			Else
 				ok = CanTrain(ln)
 				MarkStation st, ok
-				If ok Then Tip "Train on line " + ln + " " + MoneyText(COST_TRAIN), 1 Else Tip LastRefusal, 0
-				If click Then If ok Then BuyTrain ln : ShowDone "Train bought for line " + ln Else ShowRefusal()
+				MarkLine ln, ok
+				If LnA(ln) = st Then id = LnB(ln) Else id = LnA(ln)
+				If ok Then Tip "Train " + MoneyText(COST_TRAIN) + " for the line to " + StationWhere(st, id), 1 Else Tip LastRefusal, 0
+				If click Then If ok Then BuyTrain ln : ShowDone "Train bought for the line to " + StationWhere(st, id) Else ShowRefusal()
 			EndIf
 		Case TOOL_DEMOLISH
 			id = Occupant(HovX, HovZ)
@@ -170,7 +222,7 @@ Function AimTool(click)
 			If BKind(id) = B_STATION And BStation(id) = 1
 				Tip "The landing pad stays", 0
 			Else
-				Tip "Demolish (half the price back)", 0
+				If BKind(id) = B_STATION Then Tip StationDemolishText(BStation(id)), 0 Else Tip "Demolish (half the price back)", 0
 				ShowGhostBox HovX, HovZ, 0.5, 0.45, 0.45, 0.45, 0
 				If click Then If Demolish(HovX, HovZ) Then ShowDone "Demolished" Else ShowRefusal()
 			EndIf
@@ -189,6 +241,12 @@ Function AimLine(click)
 	EndIf
 	MarkStation LineFrom, 1
 	If st = 0 Or st = LineFrom Then Tip "Now click the station it goes to", 1 : Return
+	If LineBetween(LineFrom, st) > 0
+		MarkStation st, 0 : MarkLine LineBetween(LineFrom, st), 0
+		Tip JOINED_REFUSAL, 0
+		If click Then BuildLine LineFrom, st : ShowRefusal()
+		Return
+	EndIf
 	cost = LineCost(LineFrom, st)
 	If cost < 0 Then Tip "No way to lay track between them", 0 : MarkStation st, 0 : Return
 	ok = (Money >= cost)

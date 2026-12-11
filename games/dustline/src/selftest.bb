@@ -20,6 +20,7 @@ Function SelfTest()
 	TestNetwork()
 	TestTrains()
 	TestEconomy()
+	TestRehome()
 	TestView()
 	TestHud()
 	TestPlay()
@@ -207,6 +208,12 @@ Function TestBuild()
 	Money = m
 	l = BuildLine(1, st)
 	Check "line cost charged", l > 0 And Money = m - 125 And Track(12, 15) = 1 And Track(10, 15) = 1 And LnTrains(l) = 1 And TrLine(1) = l And CountTrains() = 1, "money " + Money + " of " + m
+	; a second line between joined stations (either way round) is refused: more seats come from the Train tool
+	m = Money : LastRefusal = ""
+	ok = BuildLine(1, st) = 0 And Instr(LastRefusal, "already joined") > 0
+	LastRefusal = ""
+	ok = ok And BuildLine(st, 1) = 0 And Instr(LastRefusal, "already joined") > 0
+	Check "second line between joined stations refused", ok And Money = m And CountTrains() = 1 And CountLines() = 1 And Track(12, 15) = 1, LastRefusal + " money " + Money + " trains " + CountTrains()
 	BuildPatch() : st = BuildStation(9, 15)
 	b = BuildDome(9, 13) : b = BuildExtractor(9, 12)
 	Deposit(9, 12) = RES_ICE : b = BuildExtractor(9, 12)
@@ -214,7 +221,7 @@ Function TestBuild()
 	StResidents(st) = 4 : StCargo(st, RES_ICE) = 3
 	m = Money
 	ok = Demolish(9, 15)
-	Check "demolish station", ok And Waiting(1, 0) = 4 And BKind(Occupant(9, 13)) = 0 And Occupant(9, 12) = 0 And LnLen(l) = 0 And Track(12, 15) = 0 And CountTrains() = 0 And Occupant(9, 15) = 0 And StSize(st) = 0, "waiting " + Waiting(1, 0)
+	Check "demolish station", ok And Waiting(1, 0) + StResidents(1) = 4 And BKind(Occupant(9, 13)) = 0 And Occupant(9, 12) = 0 And LnLen(l) = 0 And Track(12, 15) = 0 And CountTrains() = 0 And Occupant(9, 15) = 0 And StSize(st) = 0, "waiting " + Waiting(1, 0) + ", base camp " + StResidents(1)
 	Check "demolish refund and log", Money = m + (COST_STATION + COST_DOME + COST_EXTRACTOR) / 2 And LogText(8) = "3 ice lost", Money + " " + LogText(8)
 	m = Money
 	Check "pad cannot be demolished", Demolish(15, 15) = 0 And StSize(1) = 2 And BKind(Occupant(15, 15)) = B_STATION And Money = m And LastRefusal <> ""
@@ -384,6 +391,11 @@ Function TestEconomy()
 	l = BuildLine(1, a) : StResidents(1) = BASECAMP_HOUSING : RocketOffer = 9
 	tk = TakeColonists(9)
 	Check "panel counts reachable housing", tk = 6 And Waiting(1, a) = 6 And StIncoming(a) = 6 And StIncoming(b) = 0, "took " + tk
+	; open jobs: a reachable outpost's places count, less its residents; an unreachable outpost's do not
+	EconomyPatch() : a = BuildStation(9, 15) : b = BuildStation(4, 4) : BuildLine 1, a
+	Deposit(9, 12) = RES_ICE : BuildExtractor 9, 12 : Deposit(4, 7) = RES_ICE : BuildExtractor 4, 7
+	StResidents(a) = 1
+	Check "open jobs counted where reachable", TotalOpenJobs() = EXTRACTOR_WORKERS - 1, TotalOpenJobs()
 	; production
 	EconomyPatch() : a = BuildStation(9, 15) : Deposit(9, 12) = RES_ICE : b = BuildExtractor(9, 12)
 	StResidents(a) = 4
@@ -405,15 +417,16 @@ Function TestEconomy()
 	; payday
 	EconomyPatch() : BuildStation(9, 15) : l = BuildLine(1, 2) : BuyTrain l
 	Waiting(1, 0) = 20 : Money = 5000
+	m = PaydayBill()
 	PaydayNow()
-	Check "payday", Money = 5000 - 340 And Day = 2 And DebtStreak = 0 And DayTick = 0 And RocketOnPad = 0, "money " + Money
-	; debt departures: 3 waiting, 5 idle, 12 working
+	Check "payday", m = 340 And Money = 5000 - 340 And Day = 2 And DebtStreak = 0 And DayTick = 0 And RocketOnPad = 0, "money " + Money
+	; debt departures: 3 waiting (the base camp is full), 5 idle, 12 working at A, 6 at the base camp: 6 leave
 	EconomyPatch() : a = BuildStation(9, 15)
 	Deposit(9, 12) = RES_ICE : Deposit(10, 12) = RES_ICE : Deposit(11, 12) = RES_ICE
 	BuildExtractor 9, 12 : BuildExtractor 10, 12 : BuildExtractor 11, 12
-	StResidents(a) = 17 : Waiting(1, 0) = 3 : Money = 100
+	StResidents(a) = 17 : StResidents(1) = BASECAMP_HOUSING : Waiting(1, 0) = 3 : Money = 100
 	PaydayNow()
-	Check "debt departures", Money = -200 And Population() = 16 And Waiting(1, 0) = 0 And StResidents(a) = 16 And DebtStreak = 1 And LogText(8) = "4 colonists left: unpaid wages", Money + " pop " + Population() + " streak " + DebtStreak + " " + LogText(8)
+	Check "debt departures", Money = -290 And Population() = 20 And Waiting(1, 0) = 0 And StResidents(a) = 14 And StResidents(1) = 6 And DebtStreak = 1 And LogText(8) = "6 colonists left: unpaid wages", Money + " pop " + Population() + " streak " + DebtStreak + " " + LogText(8)
 	; then workers, newest station first
 	EconomyPatch() : a = BuildStation(9, 15) : b = BuildStation(4, 4)
 	Deposit(9, 12) = RES_ICE : Deposit(4, 7) = RES_ICE
@@ -459,6 +472,89 @@ Function TestEconomy()
 	; a new game starts clean
 	NewGame 7
 	Check "new game resets economy", DayTick = 0 And DebtStreak = 0 And GameResult = GR_NONE And RocketOnPad = 0 And LogText(8) = "" And PadCargo(1) = 0 And Day = 1
+End Function
+
+; ---- Rehoming: nobody stays homeless next to a free bed, nobody waits for a route that is gone ----
+
+; Runs the simulation n ticks, declining every rocket's colonists.
+Function RunTicks(n)
+	Local i
+	For i = 1 To n
+		If WaitingForPanel Then TakeColonists 0
+		SimTick()
+	Next
+End Function
+
+; 1 when every waiting colonist has a line to take: to the destination, or (no home yet) to the pad.
+Function EveryoneRoutable%()
+	Local i, j
+	For i = 1 To MAX_STATIONS
+		For j = 0 To MAX_STATIONS
+			If Waiting(i, j) > 0
+				If j = 0 And i <> 1 And NextLine(i, 1) = 0 Then Return 0
+				If j > 0 And j <> i And NextLine(i, j) = 0 Then Return 0
+				If j > 0 And StationExists(j) = 0 Then Return 0
+			EndIf
+		Next
+	Next
+	Return 1
+End Function
+
+; 1 when no station has more residents and colonists on their way than beds.
+Function HousingHolds%()
+	Local s
+	For s = 1 To StationCount
+		If StSize(s) > 0 And StResidents(s) + StIncoming(s) > StationHousing(s) Then Return 0
+	Next
+	Return 1
+End Function
+
+Function TestRehome()
+	Local a, b, c, l, t, d1, d2, pop, tk
+	; a demolished dome's residents move into free beds at once, not at the next landing
+	EconomyPatch() : Money = 5000
+	a = BuildStation(9, 15) : l = BuildLine(1, a) : d1 = BuildDome(9, 13)
+	StResidents(a) = 5
+	Demolish 9, 13
+	Check "evicted rehoused at once", Waiting(1, 0) = 0 And StResidents(1) = 5 And StResidents(a) = 0, Waiting(1, 0) + " homeless, " + StResidents(1) + " at the base camp"
+	; colonists without a home get one within a game second of a dome being built
+	EconomyPatch() : Money = 5000
+	a = BuildStation(9, 15) : l = BuildLine(1, a)
+	StResidents(1) = BASECAMP_HOUSING : Waiting(1, 0) = 3
+	BuildDome 9, 13
+	RunTicks 61
+	Check "homeless rehoused when a dome is built", Waiting(1, 0) = 0 And StIncoming(a) + StResidents(a) = 3, Waiting(1, 0) + " homeless, " + StIncoming(a) + " incoming"
+	; the rocket panel keeps beds for colonists who still have no home (here 4 heading back to the pad)
+	EconomyPatch() : Money = 5000
+	a = BuildStation(9, 15) : l = BuildLine(1, a)
+	Waiting(a, 0) = 4 : RocketOffer = 5 : WaitingForPanel = 1
+	tk = PanelMax()
+	Check "panel keeps beds for the homeless", tk = 2 And TakeColonists(5) = 2, "max " + tk
+	; demolishing the middle of a chain pad - A - B: nobody is left bound for B, and nobody counts as on the way there
+	EconomyPatch() : Money = 5000
+	a = BuildStation(9, 15) : b = BuildStation(4, 15)
+	BuildLine 1, a : BuildLine a, b : BuildDome 4, 13
+	Waiting(a, b) = 3 : Waiting(1, b) = 2 : StIncoming(b) = 5
+	Demolish 9, 15
+	Check "chain demolish leaves no incoming", StIncoming(b) = 0 And Waiting(1, b) = 0 And EveryoneRoutable(), "incoming " + StIncoming(b) + ", " + Waiting(1, b) + " at the pad for B"
+	Check "chain demolish rehomes", Population() = 5 And StResidents(1) = 5 And Waiting(1, 0) = 0, "pop " + Population() + ", base camp " + StResidents(1)
+	; riders on another line bound for a station cut off later: re-routed back, housed, nobody waits forever
+	EconomyPatch() : Money = 50000
+	c = BuildStation(9, 15) : a = BuildStation(4, 15) : b = BuildStation(4, 4)
+	BuildDome 6, 4 : BuildLine 1, c : BuildLine c, a : BuildLine a, b
+	t = 1 : TrPass(t, b) = 3 : StIncoming(b) = 3
+	Demolish 4, 15
+	RunTicks DAY_TICKS * 2
+	Check "cut-off riders re-routed", EveryoneRoutable() And StIncoming(b) = 0 And StResidents(1) = 3 And Population() = 3, "incoming " + StIncoming(b) + ", base camp " + StResidents(1) + ", pop " + Population()
+	; a demolished dome counts colonists on their way: no station ends up with more people than beds
+	EconomyPatch() : Money = 50000
+	a = BuildStation(9, 15) : l = BuildLine(1, a) : d1 = BuildDome(9, 13) : d2 = BuildDome(8, 14)
+	StResidents(a) = 4 : Waiting(1, a) = 4 : TrPass(1, a) = 4 : StIncoming(a) = 8
+	pop = Population()
+	Demolish 8, 14
+	Check "evict counts incoming", HousingHolds() And Population() = pop, StResidents(a) + " res + " + StIncoming(a) + " incoming, beds " + StationHousing(a)
+	RunTicks DAY_TICKS
+	Check "nobody housed beyond beds", HousingHolds() And StResidents(a) <= StationHousing(a) And Population() = pop And EveryoneRoutable(), StResidents(a) + " res at A, beds " + StationHousing(a) + ", pop " + Population()
 End Function
 
 ; ---- The view ----
@@ -509,6 +605,26 @@ Function TestView()
 	Check "pick projected tile", PickX = 17 And PickZ = 12, PickX + "," + PickZ
 	SetCamera 0, 0, 20, 90
 	Check "pick off the map", PickTileAt(0, 0) = -1 And PickX = -1
+	; a station's raised platform picks the station all across its top face, on every camera turn; the ground just
+	; beyond it still picks the tile there
+	Local spot, x, z, f#, fx, fz, bad$ = ""
+	NewGame 7 : BuildView() : Money = 50000
+	spot = FreeSpotNear(6) : x = spot / MAP_N : z = spot Mod MAP_N
+	BuildStation x, z : SyncView 1
+	For a = 0 To 3
+		SetCamera x, z, 14, a * 90 + 180
+		fx = Floor(-Sin(CamYaw) + 0.5) : fz = Floor(Cos(CamYaw) + 0.5)
+		For i = -4 To 4
+			f = i * 0.12
+			CameraProject Camera, x + fx * f, TRACK_H, z + fz * f
+			PickTileAt ProjectedX(), ProjectedY()
+			If PickX <> x Or PickZ <> z Then bad = bad + " yaw " + (a * 90 + 180) + " at " + f + ": " + PickX + "," + PickZ
+		Next
+		CameraProject Camera, x + fx, 0, z + fz
+		PickTileAt ProjectedX(), ProjectedY()
+		If PickX <> x + fx Or PickZ <> z + fz Then bad = bad + " yaw " + (a * 90 + 180) + " beyond: " + PickX + "," + PickZ
+	Next
+	Check "pick station platform", bad = "", bad
 End Function
 
 Function TestHud()
@@ -516,8 +632,16 @@ Function TestHud()
 End Function
 
 ; The tools act on the hovered tile: a station, a line to it, a refused dome, the pad that stays.
+Function CountDomesAt%(st)
+	Local b, n = 0
+	For b = 1 To MAX_BUILDINGS
+		If BKind(b) = B_DOME And BStation(b) = st Then n = n + 1
+	Next
+	Return n
+End Function
+
 Function TestPlay()
-	Local spot, x, z, was, st
+	Local spot, x, z, was, st, i
 	PlayStart 7
 	HoverLock = 1
 	spot = FreeSpotNear(5)
@@ -539,6 +663,29 @@ Function TestPlay()
 	Money = 100 : Tool = TOOL_STATION : HovX = x + 1 : HovZ = z
 	AimTool 0
 	Check "refusal shown as tip", TipText = "Not enough money" And TipOk = 0, TipText
+	; a second line between the same two stations is refused in the tip
+	Money = 50000 : Tool = TOOL_LINE : LineFrom = 0 : HovX = x : HovZ = z
+	AimTool 1
+	HovX = PadX : HovZ = PadZ
+	AimTool 0
+	Check "line tool refuses joined stations", TipOk = 0 And Instr(TipText, "already joined") > 0, TipText
+	; the train tool names the line by where it goes, not by a number
+	Tool = TOOL_TRAIN : LineFrom = 0 : HovX = x : HovZ = z
+	AimTool 0
+	Check "train tip names the line", TipOk = 1 And Instr(TipText, "line to") > 0 And Instr(TipText, "line 1") = 0, TipText
+	; demolishing a station says what goes with it
+	For i = 0 To 24
+		If CountDomesAt(st) = 0 And CanDome(x + i Mod 5 - 2, z + i / 5 - 2) Then BuildDome x + i Mod 5 - 2, z + i / 5 - 2
+	Next
+	Tool = TOOL_DEMOLISH : HovX = x : HovZ = z
+	AimTool 0
+	Check "station demolish tip warns", Instr(TipText, "1 dome") > 0 And Instr(TipText, "1 line") > 0 And Instr(TipText, "1 train") > 0, TipText
+	Tool = TOOL_NONE
+	; Space resumes the speed from before the pause
+	Speed = 3 : TogglePause() : was = Speed : TogglePause()
+	Check "unpause keeps the speed", was = 0 And Speed = 3, was + " then " + Speed
+	Speed = 0 : PrevSpeed = 0 : TogglePause()
+	Check "unpause from the start runs", Speed = 1, Speed
 End Function
 
 ; Writes lines to a file (the checks make their own settings files).

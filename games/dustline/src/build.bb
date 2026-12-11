@@ -199,7 +199,19 @@ Function LineCost%(a, b)
 	Return PathCost(PathNewTiles(n))
 End Function
 
+; The line between two stations (either way round), 0 if none.
+Function LineBetween%(a, b)
+	Local l
+	For l = 1 To MAX_LINES
+		If LnLen(l) > 0 And ((LnA(l) = a And LnB(l) = b) Or (LnA(l) = b And LnB(l) = a)) Then Return l
+	Next
+	Return 0
+End Function
+
+Const JOINED_REFUSAL$ = "These stations are already joined: use the Train tool for more seats"
+
 Function BuildLine%(a, b)
+	If LineBetween(a, b) > 0 Then Return Refuse(JOINED_REFUSAL)
 	Local cost = LineCost(a, b), id, i, n
 	If cost < 0 Then Return Refuse("No way to lay track between them")
 	id = FreeLineId()
@@ -279,9 +291,27 @@ Function RemoveBuilding%(b)
 	Return price
 End Function
 
-; Residents beyond the housing left in a station wait at the pad for a new home.
+; A station that lost housing keeps no more people than beds: colonists on their way there turn back to look for
+; another home first (heading for the pad), then residents beyond the beds wait at the pad for a new home.
 Function EvictExcess(st)
-	Local over = StResidents(st) - StationHousing(st)
+	Local over = StResidents(st) + StIncoming(st) - StationHousing(st), i, t, n
+	For i = 1 To MAX_STATIONS
+		n = Waiting(i, st)
+		If n > over Then n = over
+		If n > 0
+			Waiting(i, st) = Waiting(i, st) - n : Waiting(i, 0) = Waiting(i, 0) + n
+			StIncoming(st) = StIncoming(st) - n : over = over - n
+		EndIf
+	Next
+	For t = 1 To TrainCount
+		n = TrPass(t, st)
+		If n > over Then n = over
+		If TrLine(t) <> 0 And n > 0
+			TrPass(t, st) = TrPass(t, st) - n : TrPass(t, 0) = TrPass(t, 0) + n
+			StIncoming(st) = StIncoming(st) - n : over = over - n
+		EndIf
+	Next
+	If over > StResidents(st) Then over = StResidents(st)
 	If over > 0
 		StResidents(st) = StResidents(st) - over
 		Waiting(1, 0) = Waiting(1, 0) + over
@@ -299,6 +329,7 @@ Function Demolish%(x, z)
 			price = RemoveBuilding(b)
 			Money = Money + price / 2
 			EvictExcess st
+			RehomeStep()
 			Return 1
 		Case B_STATION
 			id = BStation(b)
@@ -318,6 +349,7 @@ Function Demolish%(x, z)
 			Waiting(1, 0) = Waiting(1, 0) + StResidents(id)
 			For j = 0 To MAX_STATIONS
 				Waiting(1, 0) = Waiting(1, 0) + Waiting(id, j)
+				If j > 0 And j <> id Then StIncoming(j) = StIncoming(j) - Waiting(id, j)
 				Waiting(id, j) = 0
 			Next
 			For i = 1 To StationCount
@@ -340,6 +372,8 @@ Function Demolish%(x, z)
 			RebuildNetwork()
 			While StationCount > 1 And StSize(StationCount) = 0 : StationCount = StationCount - 1 : Wend
 			Money = Money + price / 2
+			; anyone whose route went with it turns back; the homeless take any free beds
+			RehomeStep()
 			Return 1
 	End Select
 	Return 0

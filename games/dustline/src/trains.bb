@@ -60,6 +60,16 @@ Function RemoveTrain(id)
 	While TrainCount > 0 And TrLine(TrainCount) = 0 : TrainCount = TrainCount - 1 : Wend
 End Function
 
+; Colonists who have no home yet, at any station or on a train.
+Function HomelessCount%()
+	Local i, n = 0
+	For i = 1 To MAX_STATIONS : n = n + Waiting(i, 0) : Next
+	For i = 1 To TrainCount
+		If TrLine(i) <> 0 Then n = n + TrPass(i, 0)
+	Next
+	Return n
+End Function
+
 Function TrainPassengers%(id)
 	Local j, n = 0
 	For j = 0 To MAX_STATIONS : n = n + TrPass(id, j) : Next

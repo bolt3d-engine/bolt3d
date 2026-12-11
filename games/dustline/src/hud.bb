@@ -136,7 +136,7 @@ Function PanelT()
 End Function
 
 Function PanelMax%()
-	Local m = TotalFreeHousing()
+	Local m = BedsForArrivals()
 	If m > RocketOffer Then m = RocketOffer
 	If m < 0 Then m = 0
 	Return m
@@ -177,28 +177,46 @@ Function DrawHud()
 	If GameResult <> GR_NONE Then DrawResultBanner w
 End Function
 
+; Money, day, rocket, colonists and the coming payday; on a narrow window the same in shorter words.
 Function DrawTopBar(w)
-	Local x = 12, t$, i, lbl$
+	Local x = 12, i, lbl$, short, gap, bill = PaydayBill()
+	Local tDay$, tRocket$, tPop$, tPay$, room
 	DrawPanel 0, 0, w, TOP_H
 	SetFont HeadFont
 	If Money < 0 Then Color 255, 100, 90 Else Color 255, 214, 90
 	Text x, TOP_H / 2, MoneyText(Money), 0, 1
-	x = x + StringWidth(MoneyText(Money)) + 28
+	x = x + StringWidth(MoneyText(Money)) + 24
 	SetFont BodyFont
+	room = SpeedBtnX(0) - 12 - x
+	For short = 0 To 1
+		If short = 0
+			tDay = "Day " + Day + " of " + DEADLINE_DAY
+			If RocketOnPad Then tRocket = "Lift-off in " + TimeText(ROCKET_LEAVES - DayTick) Else tRocket = "Next rocket in " + TimeText(DAY_TICKS - DayTick)
+			tPop = Population() + " / " + TARGET_POP + " colonists"
+			tPay = "Payday " + MoneyText(-bill)
+			gap = 24
+		Else
+			tDay = "Day " + Day + "/" + DEADLINE_DAY
+			If RocketOnPad Then tRocket = "Lift-off " + TimeText(ROCKET_LEAVES - DayTick) Else tRocket = "Rocket " + TimeText(DAY_TICKS - DayTick)
+			tPop = Population() + "/" + TARGET_POP
+			tPay = "Pay " + MoneyText(-bill)
+			gap = 12
+		EndIf
+		If StringWidth(tDay + tRocket + tPop + tPay) + 3 * gap <= room Then Exit
+	Next
 	Color 225, 230, 240
-	t = "Day " + Day + " of " + DEADLINE_DAY
-	Text x, TOP_H / 2, t, 0, 1
-	x = x + StringWidth(t) + 28
-	If RocketOnPad
-		t = "Lift-off in " + TimeText(ROCKET_LEAVES - DayTick)
-		If ROCKET_LEAVES - DayTick < 900 Then Color 255, 170, 80
-	Else
-		t = "Next rocket in " + TimeText(DAY_TICKS - DayTick)
-	EndIf
-	Text x, TOP_H / 2, t, 0, 1
+	Text x, TOP_H / 2, tDay, 0, 1
+	x = x + StringWidth(tDay) + gap
+	If RocketOnPad And ROCKET_LEAVES - DayTick < 900 Then Color 255, 170, 80
+	Text x, TOP_H / 2, tRocket, 0, 1
+	x = x + StringWidth(tRocket) + gap
 	Color 225, 230, 240
-	x = x + StringWidth(t) + 28
-	Text x, TOP_H / 2, Population() + " / " + TARGET_POP + " colonists", 0, 1
+	Text x, TOP_H / 2, tPop, 0, 1
+	x = x + StringWidth(tPop) + gap
+	; the bill turns red when there is not enough money to pay it
+	If bill > Money Then Color 255, 100, 90 Else Color 225, 230, 240
+	Text x, TOP_H / 2, tPay, 0, 1
+	Color 225, 230, 240
 	For i = 0 To 3
 		DrawButton SpeedBtnX(i), (TOP_H - SPEED_BTN_H) / 2, SPEED_BTN_W, SPEED_BTN_H, Speed = i
 		If i = 0 Then lbl = "||" Else lbl = i + "x"
@@ -275,8 +293,10 @@ Function DrawRocketPanel()
 	Text l + 20, t + 16, "Rocket landed with " + RocketOffer + " colonists"
 	SetFont BodyFont
 	Color 225, 230, 240
-	Text l + 20, t + 62, "Housing free: " + TotalFreeHousing()
+	Text l + 20, t + 62, "Beds free: " + BedsForArrivals()
 	If m < RocketOffer Then Text l + 20, t + 84, "Only " + m + " can be housed."
+	Text l + 260, t + 62, "Open jobs: " + TotalOpenJobs()
+	Text l + 260, t + 84, "Wage " + MoneyText(WAGE) + " a day each"
 	Text l + 20, t + 136, "Take:", 0, 1
 	DrawButton l + 150, t + 118, 40, 36, b = 1
 	Text l + 170, t + 136, "<", 1, 1

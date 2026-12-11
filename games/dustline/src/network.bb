@@ -67,3 +67,29 @@ Function AssignHomes()
 		Next
 	Next
 End Function
+
+; Colonists waiting for a route that is gone (a station or line was demolished) give up their destination: they head
+; back to the pad by train when it can be reached from where they stand, else they join the pad's homeless at once.
+Function RerouteStranded()
+	Local i, j, n
+	For i = 1 To MAX_STATIONS
+		For j = 0 To MAX_STATIONS
+			n = Waiting(i, j)
+			If n > 0 And i <> j
+				If j = 0
+					If i <> 1 And NextLine(i, 1) = 0 Then Waiting(i, 0) = 0 : Waiting(1, 0) = Waiting(1, 0) + n
+				ElseIf StSize(j) = 0 Or NextLine(i, j) = 0
+					Waiting(i, j) = 0
+					If StSize(j) > 0 Then StIncoming(j) = StIncoming(j) - n
+					If i = 1 Or NextLine(i, 1) > 0 Then Waiting(i, 0) = Waiting(i, 0) + n Else Waiting(1, 0) = Waiting(1, 0) + n
+				EndIf
+			EndIf
+		Next
+	Next
+End Function
+
+; Re-routes the stranded and gives the pad's homeless any free beds. Runs after a demolish and once a game second.
+Function RehomeStep()
+	RerouteStranded()
+	If Waiting(1, 0) > 0 Then AssignHomes()
+End Function
