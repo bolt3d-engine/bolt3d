@@ -1,0 +1,37 @@
+; Level 1 - the tutorial
+name First Steps
+intro Learn to roll, jump and collect gems.
+par 45
+music level1
+sky 0
+camera 0
+lives 5
+map
+.. .. .. .. G0 .. .. ..
+.. .. .. .. _0 .. .. ..
+.. #0 #0 #0 _0 #0 .. ..
+.. *0 _0 _0 _0 _0 .. ..
+.. _0 #0 #0 #0 _0 .. ..
+.. _0 _0 C0 _0 _0 *0 ..
+.. .. .. _0 .. .. .. ..
+.. .. .. =0 .. .. .. ..
+.. .. *0 _0 _0 .. .. ..
+.. .. .. n0 .. .. .. ..
+.. .. .. _1 .. .. .. ..
+.. .. .. S1 .. .. .. ..
+end
+hint 4 11 1.5 Roll with W A S D or the arrow keys
+hint 4 8 1.5 Narrow bridge: steady now
+wp 4 10
+wp 4 9
+wp 4 8
+wp 4 7
+wp 4 6
+wp 3 6
+wp 2 6
+wp 2 4
+wp 2 4
+wp 5 4
+wp 5 3
+wp 5 2
+wp 5 1 s3
