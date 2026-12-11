@@ -54,6 +54,6 @@ shaders only: `mkc_evil_e3window`, `portal`, `flame1side`, `flameflare`) and dra
 
 ## This folder is under the GPL
 
-This folder (`samples/blitz/level/`) is under the GPL and separate from Bolt's own code, which is under the MIT
+This folder (`samples/blitz/level/`) is under the GPL and separate from Bolt's own code, which is under the Apache 2.0
 licence: redistributing it means keeping the GPL (the `COPYING` file) and this notice with it. Bolt's programs,
 `level.bb` included, only read the level as data.

@@ -1,4 +1,4 @@
-; terrain.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; terrain.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: a terrain made from a picture. LoadTerrain reads a grey-scale height map: the brighter a pixel, the higher the
 ; ground. ScaleEntity sets its size and how tall the hills are. Two textures are laid over it (EntityTexture); the grass

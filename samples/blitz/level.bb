@@ -1,4 +1,4 @@
-; level.bb - a Bolt sample (MIT licence, like the rest of the repository). The level in level/ is not MIT: it is
+; level.bb - a Bolt sample (Apache 2.0 licence, like the rest of the repository). The level in level/ is not MIT: it is
 ; OpenArena's oa_dm1 ("Place of Two Deaths", OpenArena Team, GPL-2+); see level/CREDITS.md.
 ;
 ; Shows: a Quake 3 level loaded with LoadBSP, its textures found beside it, lit by the lightmaps baked into the file.

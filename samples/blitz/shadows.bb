@@ -1,4 +1,4 @@
-; shadows.bb - a Bolt sample (MIT licence, like the rest of the repository).
+; shadows.bb - a Bolt sample (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: shadows, with Bolt's own commands (Blitz3D does not have them). One command on a light switches them on;
 ; from then on every mesh casts and receives shadows unless told otherwise, entity by entity. A slowly turning sun

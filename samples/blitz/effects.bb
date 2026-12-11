@@ -1,4 +1,4 @@
-; effects.bb - a Bolt sample (MIT licence, like the rest of the repository).
+; effects.bb - a Bolt sample (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: the built-in camera effects, Bolt's own commands (Blitz3D does not have them). Each effect is made once, has
 ; its settings changed and is attached to the camera (AddCameraEffect); the number keys switch them on and off

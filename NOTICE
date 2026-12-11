@@ -1,0 +1,15 @@
+Bolt3D
+Copyright 2026 The Bolt3D Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It is built on third-party software, each part under its own licence; the list,
+with versions and licences, is in docs/third-party.md. Parts of src/Bolt.Video are
+a port of pl_mpeg (MIT, copyright Dominic Szablewski); the notice is at the head
+of each ported file.
+
+The sample media under samples/blitz is not covered by the Apache License. Each
+asset keeps the licence its author gave it: see samples/blitz/MEDIA-LICENCE.md,
+samples/blitz/CREDITS.md and the CREDITS.md files of the island, level and shark
+folders. The Quake 3 level in samples/blitz/level is under the GNU General Public
+License, version 2 or later; its text is samples/blitz/level/COPYING.

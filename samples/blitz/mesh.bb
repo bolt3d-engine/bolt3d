@@ -1,4 +1,4 @@
-; mesh.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; mesh.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: meshes built by hand. On the left a pyramid: CreateMesh, CreateSurface, AddVertex and AddTriangle, with a colour
 ; for every corner (VertexColor) and a normal for every vertex (VertexNormal) that points straight out of its face. On the

@@ -1,4 +1,4 @@
-; lake.bb - a Bolt sample (MIT licence, like the rest of the repository).
+; lake.bb - a Bolt sample (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: water put together from Bolt's own commands (Blitz3D does not have them). The water surface has four texture
 ; layers: what is under the water (SceneTexture), the reflection (a mirrored camera drawn with RenderCamera) that is

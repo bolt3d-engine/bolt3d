@@ -65,7 +65,7 @@ When the orb gets near an edge, turning its step around (`-dx`) sends it back.
 ## The whole program
 
 ```bb run
-; Tutorial 4: images. Written for this project (MIT licence, like the rest of the repository).
+; Tutorial 4: images. Written for this project (Apache 2.0 licence, like the rest of the repository).
 ; The rover follows the mouse. The orb drifts about. When the two touch, the screen says so. Esc quits.
 
 Graphics 800,600,0,2

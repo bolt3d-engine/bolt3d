@@ -1,4 +1,4 @@
-; timing.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; timing.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: how to keep a movement at the same speed on a fast or a slow computer. Three balls cross the window. The first
 ; moves by a fixed step each frame, so it slows down when frames come slowly. The second moves by the time that has

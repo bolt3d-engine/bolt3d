@@ -1,4 +1,4 @@
-; textures.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; textures.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: textures and brushes on three turning shapes.
 ;   Left: a brick cube with a second texture layer (EntityTexture with an index of 1). TextureBlend says how that

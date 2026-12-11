@@ -1,4 +1,4 @@
-; Tutorial 1: a first window. Written for this project (MIT licence, like the rest of the repository).
+; Tutorial 1: a first window. Written for this project (Apache 2.0 licence, like the rest of the repository).
 ; It opens a window, prints some lines and waits for a key.
 
 Graphics 800,600,0,2

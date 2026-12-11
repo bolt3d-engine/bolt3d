@@ -1,4 +1,4 @@
-; Tutorial 2: drawing. Written for this project (MIT licence, like the rest of the repository).
+; Tutorial 2: drawing. Written for this project (Apache 2.0 licence, like the rest of the repository).
 ; It draws shapes again and again in a loop, and one of them moves. Esc quits.
 
 Graphics 800,600,0,2

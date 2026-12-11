@@ -1,4 +1,4 @@
-; physics3d.bb - a Bolt demo program, written for this project (MIT licence, like the rest of the repository).
+; physics3d.bb - a Bolt demo program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: rigid-body physics in 3D. A wall of 5 x 4 crates stands on the ground; a bouncing ball is fired at it and
 ; knocks it down; a platform that you cannot knock over slides to and fro and pushes whatever touches it. The text shows

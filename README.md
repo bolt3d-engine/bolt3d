@@ -117,7 +117,7 @@ and CC-BY, credited in
 
 **A Quake 3 level** (`samples/blitz/level.bb`) glides through OpenArena's `oa_dm1` with Blitz3D's own
 `LoadBSP`, `BSPLighting` and `BSPAmbientLight` (Space switches the lightmaps; Esc quits). The level and its textures in
-`samples/blitz/level/` are not MIT: they are the OpenArena Team's, under the GPL (version 2 or later), credited in
+`samples/blitz/level/` are not under Bolt's Apache 2.0 licence: they are the OpenArena Team's, under the GPL (version 2 or later), credited in
 [`samples/blitz/level/CREDITS.md`](samples/blitz/level/CREDITS.md) with the GPL's text beside them; whoever passes that
 folder on keeps the licence and the notice with it.
 
@@ -734,3 +734,10 @@ var hum = engine.Play3D(new Vector3(10, 0, 5), Vector3.Zero);
 ears.Set(camera.GetPosition(global: true), camera.Velocity, forward, up);
 hum.SetPosition(car.GetPosition(global: true), car.Velocity);
 ```
+
+## Licence
+
+Bolt3D is licensed under the Apache License, Version 2.0: see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). The software it
+is built on keeps its own licences, listed in [`docs/third-party.md`](docs/third-party.md). The sample media is not
+covered by the Apache licence: each asset keeps the licence its author gave it, as
+[`samples/blitz/MEDIA-LICENCE.md`](samples/blitz/MEDIA-LICENCE.md) and the credits files say.

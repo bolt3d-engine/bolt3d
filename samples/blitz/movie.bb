@@ -1,4 +1,4 @@
-; movie.bb - a Bolt sample (MIT licence, like the rest of the repository).
+; movie.bb - a Bolt sample (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: OpenMovie, DrawMovie, MovieWidth, MovieHeight and CloseMovie. The clip (three seconds of FFmpeg's test
 ; picture with a quiet tone) is drawn twice each frame: at its own size and stretched to 320x240. The program ends when

@@ -1,4 +1,4 @@
-; collisions.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; collisions.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: walking in a room without going through the walls. The player has a collision type (EntityType) and a size
 ; (EntityRadius); the walls and the pillars have another type; Collisions says what the player does when it meets them.

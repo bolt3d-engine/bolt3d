@@ -1,4 +1,4 @@
-; Tutorial 6: shadows. Written for this project (MIT licence, like the rest of the repository).
+; Tutorial 6: shadows. Written for this project (Apache 2.0 licence, like the rest of the repository).
 ; The same scene with a floor. One command makes the light cast shadows. Esc quits.
 
 Graphics3D 800,600,0,2

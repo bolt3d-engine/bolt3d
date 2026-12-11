@@ -1,4 +1,4 @@
-; banks.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; banks.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: a bank as a block of bytes. CreateBank makes one of 256 bytes, shown as a grid of 16 x 16 squares whose
 ; brightness is the byte in them. PokeByte, PokeShort, PokeInt and PokeFloat write numbers of different sizes at the

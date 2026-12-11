@@ -1,4 +1,4 @@
-; animation.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; animation.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: an animated model. LoadAnimMesh loads a model that holds animations. Its one long timeline of 304 frames is cut
 ; into four sequences with ExtractAnimSeq (Idle, Walk, Run and Jump). Animate starts a sequence in a mode (loop, ping-pong

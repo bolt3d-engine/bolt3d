@@ -1,4 +1,4 @@
-; text.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; text.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: fonts and text. LoadFont and SetFont choose how Text looks, StringWidth and StringHeight measure it (a framed
 ; line and a centred line prove the numbers), and a column of the string commands works on a sentence you can change:

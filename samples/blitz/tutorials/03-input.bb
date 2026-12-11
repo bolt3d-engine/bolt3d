@@ -1,4 +1,4 @@
-; Tutorial 3: input. Written for this project (MIT licence, like the rest of the repository).
+; Tutorial 3: input. Written for this project (Apache 2.0 licence, like the rest of the repository).
 ; The arrow keys move a square. A circle follows the mouse, and the left button makes it red. Esc quits.
 
 Graphics 800,600,0,2

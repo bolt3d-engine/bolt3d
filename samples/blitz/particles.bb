@@ -1,4 +1,4 @@
-; particles.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; particles.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: a fountain of particles made of 3D sprites. A sprite (CreateSprite) is a flat picture that always faces the
 ; camera. Each particle is a sprite with a place, a speed and an age, kept in a Type list; gravity pulls it down, and as

@@ -1,4 +1,4 @@
-; files.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; files.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: files and folders. A high-score table is kept in memory, written to a file (WriteFile, WriteString, WriteInt,
 ; WriteLine, CloseFile), read back (ReadFile, ReadString, ReadInt, ReadLine, Eof) and listed with the folder's other

@@ -1,4 +1,4 @@
-; pixels.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; pixels.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: single pixels. A picture of 320 x 240 pixels is filled one pixel at a time (LockBuffer, WritePixelFast,
 ; UnlockBuffer) with a moving pattern, and shown with DrawBlock. ReadPixelFast turns it into its negative or blurs it,

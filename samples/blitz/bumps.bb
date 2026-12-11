@@ -1,4 +1,4 @@
-; bumps.bb - a Bolt sample (MIT licence, like the rest of the repository).
+; bumps.bb - a Bolt sample (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: a normal map (TextureRole 1, one of Bolt's own commands; Blitz3D does not have it). Two boxes of the same
 ; cobblestones, lit by a lamp that circles in front of them. The left box has the colour texture only; the right one

@@ -1,4 +1,4 @@
-; lights.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; lights.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: the three kinds of light (CreateLight). A directional light is the sun: it has a direction and no place. A point light
 ; is a bulb: it shines all round from its place, and LightRange tells how far. A spot light is a lamp with a cone:

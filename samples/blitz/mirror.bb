@@ -1,4 +1,4 @@
-; mirror.bb - a Bolt sample (MIT licence, like the rest of the repository).
+; mirror.bb - a Bolt sample (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: a flat mirror made from Bolt's own commands (Blitz3D does not have them). A hidden second camera is placed at
 ; the mirror image of the main camera (MirrorEntity), draws nothing behind the mirror (CameraClipPlane) and is drawn

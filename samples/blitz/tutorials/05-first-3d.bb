@@ -1,4 +1,4 @@
-; Tutorial 5: a first 3D scene. Written for this project (MIT licence, like the rest of the repository).
+; Tutorial 5: a first 3D scene. Written for this project (Apache 2.0 licence, like the rest of the repository).
 ; A cube with a chequered texture turns slowly in front of a camera. Esc quits.
 
 Graphics3D 800,600,0,2

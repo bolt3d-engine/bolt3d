@@ -1,4 +1,4 @@
-; camera.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; camera.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: what a camera can be told. An avenue of columns runs away from the main camera. Fog hides the far end
 ; (CameraFogMode, CameraFogRange, CameraFogColor); the zoom narrows or widens the view (CameraZoom); the far limit cuts

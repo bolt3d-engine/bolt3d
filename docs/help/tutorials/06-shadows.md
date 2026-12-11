@@ -70,7 +70,7 @@ This is the loop from Tutorial 5. You do nothing more for the shadows: `RenderWo
 ## The whole program
 
 ```bb run
-; Tutorial 6: shadows. Written for this project (MIT licence, like the rest of the repository).
+; Tutorial 6: shadows. Written for this project (Apache 2.0 licence, like the rest of the repository).
 ; The same scene with a floor. One command makes the light cast shadows. Esc quits.
 
 Graphics3D 800,600,0,2

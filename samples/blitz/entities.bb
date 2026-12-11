@@ -1,4 +1,4 @@
-; entities.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; entities.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: parents and children. A small solar system is built from pivots: an entity that has a parent is placed and turned
 ; in the parent's own space, so turning one pivot carries everything under it. The orbit pivots are turned directly, not as children of the sun; each

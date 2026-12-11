@@ -1,4 +1,4 @@
-; sound.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; sound.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: loading and playing sounds. LoadSound reads a file; PlaySound starts it and gives back a channel, which you can
 ; ask about (ChannelPlaying) and change (ChannelVolume, ChannelPan, ChannelPitch), pause, resume or stop. SoundVolume,

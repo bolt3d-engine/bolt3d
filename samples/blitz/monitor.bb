@@ -1,4 +1,4 @@
-; monitor.bb - a Bolt sample (MIT licence, like the rest of the repository).
+; monitor.bb - a Bolt sample (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: RenderCamera, one of Bolt's own commands (Blitz3D does not have it). A second camera, hidden, watches the
 ; yard from a corner; each frame RenderCamera draws what it sees into a texture, and a monitor in the scene shows that

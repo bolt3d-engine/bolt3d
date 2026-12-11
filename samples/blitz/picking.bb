@@ -1,4 +1,4 @@
-; picking.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; picking.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: choosing 3D objects with the mouse. Each frame CameraPick looks along a line from the camera through the pixel
 ; under the pointer and says which entity is the first one on it (an entity must be given a pick mode with

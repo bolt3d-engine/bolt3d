@@ -1,4 +1,4 @@
-; bounce.bb - a Bolt demo program, written for this project (MIT licence, like the rest of the repository).
+; bounce.bb - a Bolt demo program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: shapes (Oval, Line, Rect), colours, text and timing with Flip. Balls fall, bounce off the walls and the floor,
 ; and a counter shows the frames drawn. Space adds a ball; Esc quits. No files needed.

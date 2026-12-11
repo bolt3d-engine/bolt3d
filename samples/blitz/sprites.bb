@@ -1,4 +1,4 @@
-; sprites.bb - a Bolt demo program, written for this project (MIT licence, like the rest of the repository).
+; sprites.bb - a Bolt demo program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: a tiled, scrolling background (TileBlock); an animated sprite sheet (LoadAnimImage) that follows the mouse;
 ; masked sprites that move on their own; pixel-exact collisions (ImagesCollide) ringed in red; a loaded font (LoadFont)

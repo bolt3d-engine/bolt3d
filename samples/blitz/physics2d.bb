@@ -1,4 +1,4 @@
-; physics2d.bb - a Bolt demo program, written for this project (MIT licence, like the rest of the repository).
+; physics2d.bb - a Bolt demo program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: rigid-body physics in 2D. A wall of 4 x 3 crates stands on the ground; a see-saw on a post tips when the ball
 ; drops on it; then the ball is thrown at the wall and knocks it about. The text shows how many things the ball touches,

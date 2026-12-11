@@ -1,4 +1,4 @@
-; sockets.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; sockets.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: TCP and UDP sockets. One program is both ends of a TCP connection over 127.0.0.1, this computer's own
 ; address: it starts a server (CreateTCPServer), connects to it (OpenTCPStream), takes the connection on the server's

@@ -1,4 +1,4 @@
-; sound3d.bb - a Bolt example program, written for this project (MIT licence, like the rest of the repository).
+; sound3d.bb - a Bolt example program, written for this project (Apache 2.0 licence, like the rest of the repository).
 ;
 ; Shows: sounds in the 3D world. CreateListener makes the "ears" and puts them on the camera; EmitSound plays a sound
 ; from an entity, so it gets louder and quieter with the distance, and sounds from the left or the right of the
