@@ -369,12 +369,38 @@ Function BotPlayShot()
 	PlayShotFrame "auto_play"
 End Function
 
+; Quick mode: loads the sounds and plays each effect, then each screen's music in turn, as the game's loop does.
+Function AudioTour()
+	Local i, f, tracks = 0, prev = 0
+	LoadAudio()
+	For i = 0 To SFX_COUNT - 1
+		If SfxHandle(i) = 0 Then Print "sound " + i + " missing"
+		PlaySfx i
+	Next
+	SettingsBack = ST_MENU
+	For i = 0 To 3
+		Select i
+			Case 0 : State = ST_MENU
+			Case 1 : State = ST_PLAY
+			Case 2 : State = ST_PAUSE
+			Case 3 : State = ST_WON
+		End Select
+		For f = 1 To 3 : UpdateMusic() : Flip : Next
+		If MusicTrack <> prev Then tracks = tracks + 1 : prev = MusicTrack
+		Print "state " + State + ": track " + MusicTrack + ", playing " + (ChannelPlaying(MusicChannel) <> 0)
+	Next
+	MusicVol = 0.2 : UpdateMusic()
+	Print "audio tour: " + tracks + " track changes"
+	StopChannel MusicChannel
+End Function
+
 Function AutoTestRun()
 	Local s
 	If AutoQuick
 		BotDayLimit = 2 : BotShots = 1
 		RunBot BOT_CAREFUL, 1
 		ScreenShots()
+		AudioTour()
 	Else
 		For s = 1 To 5 : RunBot BOT_CAREFUL, s : Next
 		For s = 1 To 3 : RunBot BOT_GREEDY, s : Next

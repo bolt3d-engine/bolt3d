@@ -12,6 +12,7 @@ Function PlayStart(mapSeed)
 	HudInit()
 	Tool = TOOL_NONE : Speed = 1 : LineFrom = 0 : PanelTake = 0 : PanelWasUp = 0
 	TipText = "" : HudMsg = "" : HudMsgFrames = 0 : HoverLock = 0
+	AudioWatchReset()
 	SetCamera PadX + 0.5, PadZ + 0.5, 14, 180
 	SyncView 1
 End Function
@@ -39,6 +40,7 @@ End Function
 ; ---- Input ----
 
 Function SetTool(t)
+	PlaySfx SFX_CLICK
 	Tool = t : LineFrom = 0 : TipText = ""
 End Function
 
@@ -53,6 +55,7 @@ End Function
 Function ConfirmTake()
 	Local n = TakeColonists(PanelTake)
 	If TraceOn Then Print "took " + n
+	PlaySfx SFX_CLICK
 	If n = 1 Then ShowMessage "1 colonist moved in" Else ShowMessage n + " colonists moved in"
 	PanelWasUp = 0
 End Function
@@ -92,7 +95,7 @@ Function PlayInput%()
 		b = ToolButtonAt(mx, my)
 		If b > 0 Then SetTool b
 		b = SpeedButtonAt(mx, my)
-		If b >= 0 Then Speed = b
+		If b >= 0 Then Speed = b : PlaySfx SFX_CLICK
 	EndIf
 	If HoverLock = 0
 		If OverHud(mx, my) Then HovX = -1 : HovZ = -1 Else PickTile() : HovX = PickX : HovZ = PickZ
@@ -135,17 +138,17 @@ Function AimTool(click)
 			ok = CanStation(HovX, HovZ)
 			ShowGhostBox HovX, HovZ, TRACK_H + 0.1, 0.4, 0.12, 0.4, ok
 			If ok Then Tip "Station " + MoneyText(COST_STATION), 1 Else Tip LastRefusal, 0
-			If click Then If ok Then BuildStation HovX, HovZ : ShowMessage "Station built" Else ShowMessage LastRefusal
+			If click Then If ok Then BuildStation HovX, HovZ : ShowDone "Station built" Else ShowRefusal()
 		Case TOOL_DOME
 			ok = CanDome(HovX, HovZ)
 			ShowGhostDome HovX, HovZ, ok
 			If ok Then Tip "Dome " + MoneyText(COST_DOME) + ": housing for " + DOME_HOUSING, 1 Else Tip LastRefusal, 0
-			If click Then If ok Then BuildDome HovX, HovZ : ShowMessage "Dome built" Else ShowMessage LastRefusal
+			If click Then If ok Then BuildDome HovX, HovZ : ShowDone "Dome built" Else ShowRefusal()
 		Case TOOL_EXTRACTOR
 			ok = CanExtractor(HovX, HovZ)
 			ShowGhostBox HovX, HovZ, 0.3, 0.3, 0.3, 0.3, ok
 			If ok Then Tip "Extractor " + MoneyText(COST_EXTRACTOR) + " (" + ResourceName(Deposit(HovX, HovZ)) + ")", 1 Else Tip LastRefusal, 0
-			If click Then If ok Then BuildExtractor HovX, HovZ : ShowMessage "Extractor built" Else ShowMessage LastRefusal
+			If click Then If ok Then BuildExtractor HovX, HovZ : ShowDone "Extractor built" Else ShowRefusal()
 		Case TOOL_LINE
 			AimLine click
 		Case TOOL_TRAIN
@@ -159,7 +162,7 @@ Function AimTool(click)
 				ok = CanTrain(ln)
 				MarkStation st, ok
 				If ok Then Tip "Train on line " + ln + " " + MoneyText(COST_TRAIN), 1 Else Tip LastRefusal, 0
-				If click Then If ok Then BuyTrain ln : ShowMessage "Train bought for line " + ln Else ShowMessage LastRefusal
+				If click Then If ok Then BuyTrain ln : ShowDone "Train bought for line " + ln Else ShowRefusal()
 			EndIf
 		Case TOOL_DEMOLISH
 			id = Occupant(HovX, HovZ)
@@ -169,7 +172,7 @@ Function AimTool(click)
 			Else
 				Tip "Demolish (half the price back)", 0
 				ShowGhostBox HovX, HovZ, 0.5, 0.45, 0.45, 0.45, 0
-				If click Then If Demolish(HovX, HovZ) Then ShowMessage "Demolished" Else ShowMessage LastRefusal
+				If click Then If Demolish(HovX, HovZ) Then ShowDone "Demolished" Else ShowRefusal()
 			EndIf
 	End Select
 End Function
@@ -193,7 +196,7 @@ Function AimLine(click)
 	If ok Then Tip "Line " + MoneyText(cost) + " with its first train", 1 Else Tip "Line " + MoneyText(cost) + ": not enough money", 0
 	If click
 		id = BuildLine(LineFrom, st)
-		If id > 0 Then LineFrom = 0 : ShowMessage "Line " + id + " built" Else ShowMessage LastRefusal
+		If id > 0 Then LineFrom = 0 : ShowDone "Line " + id + " built" Else ShowRefusal()
 	EndIf
 End Function
 
@@ -201,7 +204,7 @@ End Function
 
 Function PlayTicks()
 	Local i
-	For i = 1 To Speed : SimTick() : Next
+	For i = 1 To Speed : SimTick() : AudioWatch() : Next
 	If WaitingForPanel And PanelWasUp = 0 Then PanelTake = PanelMax() : PanelWasUp = 1
 End Function
 

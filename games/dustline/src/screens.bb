@@ -41,8 +41,8 @@ Function MenuInput%()
 	Next
 	If hit >= 0 And (mx <> MenuMouseX Or my <> MenuMouseY) Then MenuSel = hit
 	MenuMouseX = mx : MenuMouseY = my
-	If click And hit >= 0 Then MenuSel = hit : MenuByMouse = 1 : Return hit
-	If KeyHit(28) Or KeyHit(156) Or KeyHit(57) Then Return MenuSel
+	If click And hit >= 0 Then MenuSel = hit : MenuByMouse = 1 : PlaySfx SFX_CLICK : Return hit
+	If KeyHit(28) Or KeyHit(156) Or KeyHit(57) Then PlaySfx SFX_CLICK : Return MenuSel
 	Return -1
 End Function
 
@@ -57,7 +57,7 @@ Function SetupState(s)
 			MenuSetup 4, h * 0.27, 520
 			MenuLabel(3) = "Back"
 		Case ST_CREDITS
-			MenuSetup 1, 40 + 250 + 30, 240
+			MenuSetup 1, CREDITS_TOP + CREDITS_H + 14, 240
 			MenuLabel(0) = "Back"
 		Case ST_PAUSE
 			top = (h - 250) / 2
@@ -151,10 +151,14 @@ Function LoadEverything()
 	For i = 0 To KIT_TOTAL - 1
 		m = LoadKit(KitFile(i))
 		If (i + 1) Mod group = 0 Or i = KIT_TOTAL - 1
-			DrawLoading (i + 1) / Float(KIT_TOTAL)
+			DrawLoading (i + 1) / Float(LOAD_TOTAL)
 			Flip
 		EndIf
 	Next
+	; the sound effects, then the screen is full
+	For i = 0 To SFX_COUNT - 1 : LoadSfx i : Next
+	AudioReady = 1
+	DrawLoading 1.0 : Flip
 End Function
 
 ; ---- Main menu ----
@@ -216,6 +220,7 @@ Function AdjustSetting(i, dir, wrap)
 			If WindowSize >= WINDOW_COUNT Then If wrap Then WindowSize = 0 Else WindowSize = WINDOW_COUNT - 1
 			If WindowSize < 0 Then WindowSize = 0
 	End Select
+	PlaySfx SFX_CLICK
 	If SavingOn Then SaveSettings()
 End Function
 
@@ -292,7 +297,8 @@ End Function
 
 ; ---- Credits (the same words as CREDITS.md) ----
 
-Const CREDITS_LINES = 7
+Const CREDITS_LINES = 15
+Const CREDITS_TOP = 12, CREDITS_H = 362
 
 Function CreditLine$(i)
 	Select i
@@ -302,27 +308,33 @@ Function CreditLine$(i)
 		Case 4 : Return "Space Kit by Kenney (www.kenney.nl)"
 		Case 5 : Return "https://kenney.nl/assets/space-kit"
 		Case 6 : Return "Licence: CC0 (public domain). 29 models, used without changes."
+		Case 8 : Return "Sound effects"
+		Case 9 : Return "Sci-fi Sounds, Interface Sounds by Kenney (www.kenney.nl), CC0"
+		Case 11 : Return "Music"
+		Case 12 : Return "Spacelife #14 by yd, CC0 (opengameart.org/content/spacelife-14)"
+		Case 13 : Return "Drifting Beyond the Stars by Hitctrl, CC-BY 3.0"
+		Case 14 : Return "https://opengameart.org/content/drifting-beyond-the-stars-background-ambient"
 	End Select
 	Return ""
 End Function
 
 Function DrawCreditsScreen()
-	Local w = GraphicsWidth(), h = GraphicsHeight(), pw = 640, y, i
-	If pw > w - 40 Then pw = w - 40
+	Local w = GraphicsWidth(), h = GraphicsHeight(), pw = 660, y, i
+	If pw > w - 20 Then pw = w - 20
 	DrawBackdrop()
-	DrawPanel (w - pw) / 2, 40, pw, 250
-	y = 40 + 22
+	DrawPanel (w - pw) / 2, CREDITS_TOP, pw, CREDITS_H
+	y = CREDITS_TOP + 16
 	For i = 0 To CREDITS_LINES - 1
-		If i = 0 Or i = 3
+		If i = 0 Or i = 3 Or i = 8 Or i = 11
 			SetFont HeadFont : Color 255, 214, 90
 			Text w / 2, y + 12, CreditLine(i), 1, 1
-			y = y + 40
+			y = y + 32
 		ElseIf CreditLine(i) <> ""
 			SetFont BodyFont : Color 225, 230, 240
 			Text w / 2, y + 8, CreditLine(i), 1, 1
-			y = y + 28
+			y = y + 24
 		Else
-			y = y + 14
+			y = y + 6
 		EndIf
 	Next
 	DrawMenuButtons()
@@ -363,8 +375,10 @@ Function FinishGame()
 		NewBestWin = NoteWin(Day)
 		If NewBestWin And SavingOn Then SaveBest()
 		GoState ST_WON
+		PlaySfx SFX_WIN
 	Else
 		GoState ST_LOST
+		PlaySfx SFX_LOSE
 	EndIf
 End Function
 
@@ -408,6 +422,8 @@ Function DrawState(s)
 	End Select
 End Function
 
+Const LOAD_TOTAL = KIT_TOTAL + SFX_COUNT
+
 Function ScreensInit()
 	HudInit()
 	TitleFont = LoadFont("Helvetica", 60, True)
@@ -433,6 +449,7 @@ Function GameMain()
 		Else
 			DrawState State
 		EndIf
+		UpdateMusic()
 		Flip
 	Forever
 End Function

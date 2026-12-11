@@ -47,6 +47,17 @@ Function ShowMessage(text$)
 	HudMsg = text : HudMsgFrames = 180
 End Function
 
+; A message for something done (with its sound), and the message for a refused action.
+Function ShowDone(text$)
+	ShowMessage text
+	PlaySfx SFX_BUILD
+End Function
+
+Function ShowRefusal()
+	ShowMessage LastRefusal
+	PlaySfx SFX_REFUSE
+End Function
+
 ; ---- Boxes ----
 
 Function DrawPanel(x, y, w, h)

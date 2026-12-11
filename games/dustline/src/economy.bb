@@ -12,9 +12,11 @@ Global LoseReason$ = ""
 
 ; ---- Event log: the newest text is last ----
 Dim LogText$(8)
+Global LogCount = 0                      ; how many events were logged (the sound layer watches it)
 
 Function LogEvent(text$)
 	Local i
+	LogCount = LogCount + 1
 	For i = 0 To 7 : LogText(i) = LogText(i + 1) : Next
 	LogText(8) = text
 End Function

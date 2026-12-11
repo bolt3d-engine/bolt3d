@@ -644,7 +644,24 @@ Function TestScreens()
 		If i = 5 Then If Instr(text, CreditLine(5)) = 0 Then ok = 0
 	Next
 	If Instr(text, "CC0") = 0 Or Instr(text, "29") = 0 Or Instr(CreditLine(6), "CC0") = 0 Or Instr(CreditLine(6), "29") = 0 Then ok = 0
+	; the sound and music credits are in the file too, with the licences
+	If Instr(text, "Sci-fi Sounds") = 0 Or Instr(CreditLine(9), "Sci-fi Sounds") = 0 Or Instr(CreditLine(9), "Interface Sounds") = 0 Or Instr(text, "Interface Sounds") = 0 Or Instr(CreditLine(9), "CC0") = 0 Then ok = 0
+	If Instr(text, "Spacelife #14") = 0 Or Instr(text, "yd") = 0 Or Instr(CreditLine(12), "Spacelife #14") = 0 Or Instr(CreditLine(12), "yd") = 0 Then ok = 0
+	If Instr(text, "Drifting Beyond the Stars") = 0 Or Instr(text, "Hitctrl") = 0 Or Instr(text, "CC-BY 3.0") = 0 Then ok = 0
+	If Instr(CreditLine(13), "Drifting Beyond the Stars") = 0 Or Instr(CreditLine(13), "Hitctrl") = 0 Or Instr(CreditLine(13), "CC-BY 3.0") = 0 Then ok = 0
+	If Instr(text, Mid(CreditLine(14), 9)) = 0 Or Instr(text, "https://kenney.nl/assets/sci-fi-sounds") = 0 Then ok = 0
 	Check "credits match CREDITS.md", ok
+	; every sound and music file the game loads exists and loads (handle 0 would mean a missing or unreadable file)
+	ok = 1 : bad = ""
+	For i = 0 To SFX_COUNT - 1
+		f = LoadSound(SfxPath(i))
+		If f = 0 Then ok = 0 : bad = bad + SfxFile(i) + " "
+	Next
+	For i = TRACK_MENU To TRACK_GAME
+		If FileType(MusicPath(i)) <> 1 Or FileSize(MusicPath(i)) < 10000 Then ok = 0 : bad = bad + MusicPath(i) + " "
+	Next
+	Check "sound and music files exist", ok, bad
+	Check "audio stays off in the checks", AudioReady = 0 And MusicTrack = TRACK_NONE
 	; a win records the day, a loss does not
 	BestDays = 0 : GameResult = GR_WON : Day = 24
 	FinishGame()
