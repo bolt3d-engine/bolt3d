@@ -53,11 +53,16 @@ system's light or dark setting, unless View > Theme says otherwise (see [Theme a
 | Ctrl+N, Ctrl+O | New, open |
 | Ctrl+S, Ctrl+Shift+S | Save, save as |
 | Ctrl+W | Close the tab |
-| Ctrl+Tab, Ctrl+Shift+Tab | Next tab, previous tab |
-| Ctrl+F, Ctrl+H | Find, replace |
+| Ctrl+Tab, Ctrl+Shift+Tab | Next tab, previous tab (Ctrl on macOS too) |
+| Ctrl+F, Ctrl+H | Find, replace (on macOS: Cmd+F, Cmd+Option+F) |
 | Ctrl+G | Go to line |
 | Ctrl+plus, Ctrl+minus, Ctrl+wheel | Larger and smaller text |
-| Ctrl+Z, Ctrl+Y, Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | The usual editing keys |
+| Ctrl+Z, Ctrl+Y, Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | The usual editing keys (on macOS: Cmd+Z, Cmd+Shift+Z, Cmd+X, Cmd+C, Cmd+V, Cmd+A) |
+
+**On macOS the shortcuts above take Cmd in place of Ctrl** (Cmd+N, Cmd+S, Cmd+wheel…), and Ctrl+letter does not trigger
+them: there it moves the caret, as in other Mac applications. Three keys differ: Replace is Cmd+Option+F (Cmd+H hides
+the application), Redo is Cmd+Shift+Z, and Ctrl+Tab and Ctrl+Space stay on Ctrl (Cmd+Tab switches applications and
+Cmd+Space opens Spotlight). The menus and the toolbar's tips show the keys of the system they run on.
 
 ## Editing
 
@@ -76,7 +81,8 @@ system's light or dark setting, unless View > Theme says otherwise (see [Theme a
 - Examples and demos open read-only, with a bar above the text: "This is a built-in example." and a button, "Save a copy
   to edit". They run as they are. This holds however they are opened: from the examples pane, File > Open, a recent
   file, the command line or an error link. Nothing is saved inside the examples folder.
-- Ctrl shortcuts do not fire with Alt held, so AltGr (Ctrl+Alt on Windows) still types its characters.
+- Shortcuts do not fire with Alt held (except Cmd+Option+F on macOS), so AltGr (Ctrl+Alt on Windows) and Option+key
+  (macOS) still type their characters.
 
 ## Completion
 

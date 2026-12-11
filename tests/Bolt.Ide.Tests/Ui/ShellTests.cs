@@ -6,6 +6,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Bolt.Ide.Core;
 
 public class ShellTests
@@ -215,8 +216,7 @@ public class ShellTests
 
         // Pasted text keeps its Latin-1 characters only.
         await window.Clipboard!.SetTextAsync("bЖcé");
-        // The editor's own paste key, which follows the platform: Cmd+V on macOS, Ctrl+V elsewhere.
-        TestIde.Press(window, Key.V, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control);
+        TestIde.Press(window, Key.V, TestIde.Cmd);
         Assert.Equal("abcé", tab.Text);
     }
 
@@ -228,18 +228,18 @@ public class ShellTests
         TestIde.FocusEditor(window);
         Assert.Equal(14, window.Documents.Active!.Editor.FontSize);
 
-        TestIde.Press(window, Key.OemPlus, RawInputModifiers.Control);
-        TestIde.Press(window, Key.OemPlus, RawInputModifiers.Control);
-        TestIde.Press(window, Key.OemPlus, RawInputModifiers.Control);
-        TestIde.Press(window, Key.OemMinus, RawInputModifiers.Control);
+        TestIde.Press(window, Key.OemPlus, TestIde.Cmd);
+        TestIde.Press(window, Key.OemPlus, TestIde.Cmd);
+        TestIde.Press(window, Key.OemPlus, TestIde.Cmd);
+        TestIde.Press(window, Key.OemMinus, TestIde.Cmd);
         var second = window.Documents.New();
         Assert.Equal(16, window.Documents.Tabs[0].Editor.FontSize);
         Assert.Equal(16, second.Editor.FontSize);
 
-        // Ctrl+wheel over the editor changes it too.
+        // Cmd+wheel (Ctrl+wheel off macOS) over the editor changes it too.
         var editor = second.Editor;
         var centre = editor.TranslatePoint(new Point(editor.Bounds.Width / 2, editor.Bounds.Height / 2), window)!.Value;
-        window.MouseWheel(centre, new Vector(0, 1), RawInputModifiers.Control);
+        window.MouseWheel(centre, new Vector(0, 1), TestIde.Cmd);
         TestIde.Pump();
         Assert.Equal(17, second.Editor.FontSize);
 
@@ -291,7 +291,7 @@ public class ShellTests
         var tab = (await window.Documents.Open(path))!;
         TestIde.FocusEditor(window);
 
-        TestIde.Press(window, Key.G, RawInputModifiers.Control);
+        TestIde.Press(window, Key.G, TestIde.Cmd);
         Assert.True(window.GoToLineBar.IsVisible);
         TestIde.Type(window, "3\n");
         Assert.False(window.GoToLineBar.IsVisible);
@@ -327,7 +327,7 @@ public class ShellTests
         var first = window.Documents.Active!;
         TestIde.FocusEditor(window);
 
-        TestIde.Press(window, Key.N, RawInputModifiers.Control);
+        TestIde.Press(window, Key.N, TestIde.Cmd);
         Assert.Equal(2, window.Documents.Tabs.Count);
         var second = window.Documents.Active!;
         Assert.NotSame(first, second);
@@ -335,15 +335,58 @@ public class ShellTests
         TestIde.Press(window, Key.Tab, RawInputModifiers.Control);
         Assert.Same(first, window.Documents.Active);
 
-        TestIde.Press(window, Key.W, RawInputModifiers.Control);
+        TestIde.Press(window, Key.W, TestIde.Cmd);
         Assert.Equal([second], window.Documents.Tabs);
 
         TestIde.FocusEditor(window);
-        TestIde.Press(window, Key.F, RawInputModifiers.Control);
+        TestIde.Press(window, Key.F, TestIde.Cmd);
         Assert.True(second.Editor.SearchPanel.IsOpened);
         Assert.False(second.Editor.SearchPanel.IsReplaceMode);
-        TestIde.Press(window, Key.H, RawInputModifiers.Control);
+        // Replace: Cmd+Option+F on macOS (Cmd+H hides the app there), Ctrl+H elsewhere.
+        if (OperatingSystem.IsMacOS())
+            TestIde.Press(window, Key.F, RawInputModifiers.Meta | RawInputModifiers.Alt);
+        else
+            TestIde.Press(window, Key.H, RawInputModifiers.Control);
         Assert.True(second.Editor.SearchPanel.IsReplaceMode);
+    }
+
+    /// <summary>On macOS Ctrl+letter moves the caret (Ctrl+A, Ctrl+E, Ctrl+F…), so the IDE's shortcuts are on Cmd only.</summary>
+    [AvaloniaFact]
+    public void Ctrl_IsNotTheShortcutKey_OnMacOS()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        using var ide = new TestIde();
+        var window = ide.Show();
+        var tab = window.Documents.Active!;
+        TestIde.FocusEditor(window);
+
+        TestIde.Press(window, Key.N, RawInputModifiers.Control);
+        TestIde.Press(window, Key.G, RawInputModifiers.Control);
+        TestIde.Press(window, Key.OemPlus, RawInputModifiers.Control);
+
+        Assert.Single(window.Documents.Tabs);
+        Assert.False(window.GoToLineBar.IsVisible);
+        Assert.Equal(14, tab.Editor.FontSize);
+    }
+
+    [AvaloniaFact]
+    public void MenuAndToolbar_ShowThePlatformsKeys()
+    {
+        using var ide = new TestIde();
+        var window = ide.Show();
+        var items = window.MainMenu.GetLogicalDescendants().OfType<MenuItem>().Where(i => i.InputGesture is not null)
+            .ToDictionary(i => (string)i.Header!, i => i.InputGesture);
+        var mac = OperatingSystem.IsMacOS();
+        var cmd = mac ? KeyModifiers.Meta : KeyModifiers.Control;
+
+        Assert.Equal(new KeyGesture(Key.N, cmd), items["_New"]);
+        Assert.Equal(new KeyGesture(Key.S, cmd | KeyModifiers.Shift), items["Save _As…"]);
+        Assert.Equal(new KeyGesture(Key.V, cmd), items["_Paste"]);
+        Assert.Equal(mac ? new KeyGesture(Key.Z, cmd | KeyModifiers.Shift) : new KeyGesture(Key.Y, cmd), items["_Redo"]);
+        Assert.Equal(mac ? new KeyGesture(Key.F, cmd | KeyModifiers.Alt) : new KeyGesture(Key.H, cmd), items["R_eplace…"]);
+        Assert.Equal(new KeyGesture(Key.F5), window.RunMenuItem.InputGesture);
+        Assert.Equal(mac ? "New (Cmd+N)" : "New (Ctrl+N)", ToolTip.GetTip(window.NewButton));
+        Assert.Equal(mac ? "Save (Cmd+S)" : "Save (Ctrl+S)", ToolTip.GetTip(window.SaveButton));
     }
 
     [AvaloniaFact]

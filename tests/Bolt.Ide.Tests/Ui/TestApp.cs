@@ -140,6 +140,9 @@ public sealed class TestIde : IDisposable
         Pump();
     }
 
+    /// <summary>The modifier of the IDE's shortcuts: Cmd on macOS, Ctrl elsewhere.</summary>
+    public static RawInputModifiers Cmd => OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+
     /// <summary>Presses and releases a key, with modifiers.</summary>
     public static void Press(MainWindow window, Key key, RawInputModifiers modifiers = RawInputModifiers.None)
     {

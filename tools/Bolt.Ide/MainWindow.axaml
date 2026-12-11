@@ -66,19 +66,19 @@
 
     <Border x:Name="ToolbarBar" Classes="toolbar" DockPanel.Dock="Top">
       <StackPanel x:Name="Toolbar" Orientation="Horizontal">
-        <Button x:Name="NewButton" Classes="tool" ToolTip.Tip="New (Ctrl+N)" Click="OnNew">
+        <Button x:Name="NewButton" Classes="tool" Click="OnNew">
           <StackPanel Orientation="Horizontal">
             <Path Classes="icon new" />
             <TextBlock Text="New" />
           </StackPanel>
         </Button>
-        <Button x:Name="OpenButton" Classes="tool" ToolTip.Tip="Open (Ctrl+O)" Click="OnOpen">
+        <Button x:Name="OpenButton" Classes="tool" Click="OnOpen">
           <StackPanel Orientation="Horizontal">
             <Path Classes="icon open" />
             <TextBlock Text="Open" />
           </StackPanel>
         </Button>
-        <Button x:Name="SaveButton" Classes="tool" ToolTip.Tip="Save (Ctrl+S)" Click="OnSave">
+        <Button x:Name="SaveButton" Classes="tool" Click="OnSave">
           <StackPanel Orientation="Horizontal">
             <Path Classes="icon save" />
             <TextBlock Text="Save" />

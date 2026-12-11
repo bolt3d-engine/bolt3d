@@ -170,9 +170,9 @@ public class OpenSaveTests
         var window = ShowWithExamples(ide, out _);
         var example = Path.GetFullPath(ide.WriteFile(Path.Combine("examples", "demo.bb"), "Print 1\r\n"));
 
-        // File > Open (Ctrl+O)
+        // File > Open (Cmd+O on macOS, Ctrl+O elsewhere)
         ide.Dialogs.OpenAnswers.Enqueue(example);
-        TestIde.Press(window, Avalonia.Input.Key.O, Avalonia.Input.RawInputModifiers.Control);
+        TestIde.Press(window, Avalonia.Input.Key.O, TestIde.Cmd);
         TestIde.Pump();
         var tab = window.Documents.Active!;
         Assert.Equal(example, tab.Path);

@@ -28,6 +28,10 @@ public partial class MainWindow : Avalonia.Controls.Window
     public MainWindow(IdeServices services)
     {
         InitializeComponent();
+        Shortcuts.LabelMenu(MainMenu);
+        ToolTip.SetTip(NewButton, $"New ({Shortcuts.CommandName}+N)");
+        ToolTip.SetTip(OpenButton, $"Open ({Shortcuts.CommandName}+O)");
+        ToolTip.SetTip(SaveButton, $"Save ({Shortcuts.CommandName}+S)");
         Services = services;
         settings = services.Settings;
         if (services.Dialogs is WindowDialogs { Owner: null } dialogs)
@@ -384,8 +388,8 @@ public partial class MainWindow : Avalonia.Controls.Window
 
     void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
-        // Ctrl without Alt: AltGr arrives as Ctrl+Alt on Windows, and AltGr+key types a character.
-        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) && !e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+        // The command key (Cmd on macOS, Ctrl elsewhere) without Alt: see Shortcuts.IsCommand.
+        var cmd = Shortcuts.IsCommand(e.KeyModifiers);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         if (e.Key == Key.F1 && e.KeyModifiers == KeyModifiers.None)
         {
@@ -393,7 +397,7 @@ public partial class MainWindow : Avalonia.Controls.Window
             ShowHelpForCaret();
             return;
         }
-        if (e.Key == Key.F5 && !ctrl && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
+        if (e.Key == Key.F5 && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
         {
             e.Handled = true;
             if (shift)
@@ -402,19 +406,25 @@ public partial class MainWindow : Avalonia.Controls.Window
                 _ = Runner.RunActive();
             return;
         }
-        if (!ctrl)
+        // Ctrl+Tab on every system: Cmd+Tab switches applications on macOS.
+        var ctrlTab = e.Key == Key.Tab && (e.KeyModifiers & ~KeyModifiers.Shift) == KeyModifiers.Control;
+        if (Shortcuts.IsReplace(e.Key, e.KeyModifiers))
+        {
+            e.Handled = true;
+            OpenSearch(replace: true);
             return;
-        Action? action = e.Key switch
+        }
+        if (!cmd && !ctrlTab)
+            return;
+        Action? action = ctrlTab ? () => NextTab(shift ? -1 : 1) : e.Key switch
         {
             Key.N => () => NewTab(),
             Key.O => () => _ = OpenFile(),
             Key.S when shift => () => _ = SaveActive(saveAs: true),
             Key.S => () => _ = SaveActive(saveAs: false),
             Key.W => () => _ = CloseActive(),
-            Key.Tab => () => NextTab(shift ? -1 : 1),
             Key.G => ShowGoToLine,
             Key.F => () => OpenSearch(replace: false),
-            Key.H => () => OpenSearch(replace: true),
             Key.OemPlus or Key.Add => () => Documents.FontSize++,
             Key.OemMinus or Key.Subtract => () => Documents.FontSize--,
             _ => null,
@@ -425,10 +435,10 @@ public partial class MainWindow : Avalonia.Controls.Window
         action();
     }
 
-    /// <summary>Ctrl+wheel over an editor changes the text size.</summary>
+    /// <summary>Cmd+wheel (Ctrl+wheel off macOS) over an editor changes the text size.</summary>
     void OnWheel(object? sender, PointerWheelEventArgs e)
     {
-        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.Delta.Y == 0)
+        if (!e.KeyModifiers.HasFlag(Shortcuts.Command) || e.Delta.Y == 0)
             return;
         if ((e.Source as Visual)?.FindAncestorOfType<TextEditor>(includeSelf: true) is null)
             return;
