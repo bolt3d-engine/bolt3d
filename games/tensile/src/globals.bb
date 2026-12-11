@@ -59,7 +59,7 @@ Global texPanel, texFloor, texCrate, texGlass, texAnchor, texStripe, texDark, te
 Global sClick, sHover, sStep, sJump, sLand, sRopeFire, sRopeAttach, sRopeRelease, sPulse, sCharge
 Global sImpact, sBreak, sButton, sDoor, sComplete, sGrab, sDrop
 Global chMusic, gMusicFile$, gMusicTarget#, gMusicLevel#
-Global chCharge
+Global chCharge, sHum, chHum
 
 ; ---- Level state ----
 Global gLevel = 0
@@ -87,6 +87,7 @@ Global gAuto = 0, gAutoStep = 0, gAutoWait#, gAutoCmd$, gAutoArgs$, gAutoFail$, 
 Global gAutoTX#, gAutoTY#, gAutoTZ#
 Dim gAutoLine$(200)
 Global gAutoCount = 0
+Global gPendingShot$ = ""
 
 Type Prop
 	Field ent, kind, mass#

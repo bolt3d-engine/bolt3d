@@ -163,6 +163,9 @@ Function AutoInput(dt#)
 			ElseIf gAutoTimer > AutoNum(l, 1)
 				AutoFail("the swing never topped out")
 			EndIf
+		Case "settle"
+			; hang until the swing has died down (at most s seconds)
+			If Sqr(EntityVelocityX(gPlayer) ^ 2 + EntityVelocityZ(gPlayer) ^ 2) < 0.6 Or gAutoTimer > AutoNum(l, 1) Then AutoNext()
 		Case "wait"
 			If gAutoTimer >= AutoNum(l, 1) Then AutoNext()
 		Case "carry"
@@ -184,7 +187,7 @@ Function AutoInput(dt#)
 				AutoFail("too low: " + (EntityY(gPlayer) - P_HALF))
 			EndIf
 		Case "shot"
-			If gShots Then SaveShot(AutoWord(l, 1))
+			gPendingShot = AutoWord(l, 1)
 			AutoNext()
 		Default
 			AutoFail("unknown command")
@@ -206,7 +209,7 @@ Data "goto 0 30.3 0.2", "leap 0 34.5 3.75", "above 2.4", "goto 0 34.0 0.2", "lea
 Data "wait 3", "end"
 
 .auto2
-Data "wait 0.5", "goto 0 8", "look 0 11 11.2", "fire", "rope", "climb 3.2", "wait 0.4", "release", "ground", "above 5.9", "shot 13_ledge"
+Data "wait 0.5", "goto 0 8", "look 0 11 11.2", "fire", "rope", "climb 3.2", "settle 5", "release", "ground", "above 5.9", "shot 13_ledge"
 Data "goto 0 13.6 0.2", "look 0 10.6 17", "fire", "rope", "swing 3 0", "ground", "above 5.5"
 Data "goto 0 21.6 0.2", "look 0 10.6 25", "fire", "rope", "swing 3 0", "ground", "above 5.9", "shot 14_across"
 Data "goto 0.5 30", "look -4 9.95 34.5", "fire", "rope", "wait 2.0", "carry"
@@ -220,5 +223,5 @@ Data "goto -3 9.4 0.25", "look -3 0.6 11.5", "grab", "nocarry", "wait 0.5"
 Data "goto 3 3.6", "look 3 1.5 12", "goto 3 10.4 0.15", "wait 1.5", "shot 15_buttons"
 Data "goto 3 3.4", "goto 0 3.4", "goto 0 14", "goto 0 19.2 0.2", "look 0 2 26.8", "pulse 1.0", "wait 1.0"
 Data "look 0 4.6 23", "fire", "rope", "swing 3 0", "ground", "shot 16_landed"
-Data "goto 0 31", "look 0 2 35", "pulse 1.0", "wait 1.5", "goto 0 38.5", "goto 0 41.5 0.6", "look 0 12 47.2", "fire", "rope", "climb 3.6", "wait 0.3", "release", "ground", "above 4.9"
+Data "goto 0 31", "look 0 2 35", "pulse 1.0", "wait 1.5", "goto 0 38.5", "goto 0 41.5 0.6", "look 0 12 47.2", "fire", "rope", "climb 3.6", "settle 5", "release", "ground", "above 4.9"
 Data "goto 0 49.5", "wait 3", "end"

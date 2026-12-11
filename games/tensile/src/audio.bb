@@ -12,6 +12,7 @@ Function LoadAudio()
 	sPulse = LoadSfx("pulse.wav") : sCharge = LoadSfx("charge.wav")
 	sImpact = LoadSfx("impact.wav") : sBreak = LoadSfx("break.wav")
 	sButton = LoadSfx("button.wav") : sDoor = LoadSfx("door.wav")
+	sHum = LoadSfx("hum.ogg") : If sHum Then LoopSound sHum
 	sComplete = LoadSfx("complete.wav") : sGrab = LoadSfx("grab.wav") : sDrop = LoadSfx("drop.wav")
 End Function
 
@@ -33,6 +34,16 @@ Function Music(file$)
 	chMusic = PlayMusic("media/music/" + file)
 	gMusicLevel = 0
 	If chMusic Then ChannelVolume chMusic, 0
+End Function
+
+; The room hum of a chamber (on), or none (off).
+Function Hum(on)
+	If on
+		If chHum = 0 And sHum <> 0 Then chHum = PlaySound(sHum)
+		If chHum Then ChannelVolume chHum, 0.18 * gSfxVol
+	ElseIf chHum <> 0
+		StopChannel chHum : chHum = 0
+	EndIf
 End Function
 
 Function UpdateMusic(dt#)

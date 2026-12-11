@@ -65,13 +65,13 @@ Function Lamp(x#, y#, z#, range# = 14, w# = 1.6)
 	Local p = CreateCube(gLevelRoot)
 	ScaleEntity p, w / 2, 0.04, w / 2
 	PositionEntity p, x, y - 0.02, z
-	EntityColor p, 255, 252, 240
+	EntityColor p, 238, 236, 228
 	EntityFX p, 1
 	EntityCastShadows p, 0
 	Local l = CreateLight(2, gLevelRoot)
-	PositionEntity l, x, y - 0.6, z
+	PositionEntity l, x, y - 2.2, z
 	LightRange l, range
-	LightColor l, 96, 95, 90
+	LightColor l, 72, 71, 68
 	Return l
 End Function
 
@@ -171,7 +171,7 @@ Function BreakWall(id, x0#, y0#, z0#, x1#, y1#, z1#)
 				PositionEntity b\ent, (x0 + x1) / 2, Min(y0, y1) + cv * (v + 0.5), Min(z0, z1) + cu * (u + 0.5)
 			EndIf
 			EntityTexture b\ent, texGlass
-			EntityShininess b\ent, 0.6
+			EntityShininess b\ent, 0
 			EntityBody b\ent, 0, 3
 			EntityPickMode b\ent, 2
 			NameEntity b\ent, "glass"
@@ -342,8 +342,9 @@ Function ExitPad(x#, y#, z#)
 	PositionEntity beam, x, y + 1.65, z
 	EntityTexture beam, texExit
 	EntityFX beam, 1 + 16
-	EntityBlend beam, 3
-	EntityAlpha beam, 0.35
+	EntityBlend beam, 1
+	EntityAlpha beam, 0.32
+	EntityColor beam, ACC_R, ACC_G, ACC_B
 	EntityCastShadows beam, 0
 	EntityPickMode beam, 0
 	Local l = CreateLight(2, gLevelRoot)

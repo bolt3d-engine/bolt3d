@@ -1,6 +1,6 @@
 ; screens.bb - the intro screens, the main menu and its pages, the loading screen, the ending.
 
-Global gMenuTime#, gQuitRequested
+Global gMenuTime#, gQuitRequested, gTourDone, gPageTime#
 
 ; Ends a frame of a screen: music, flip, and the window's close button.
 Function EndFrame(dt#)
@@ -120,12 +120,14 @@ Function BuildMenuScene()
 	For i = -2 To 2
 		Anchor(i * 4, 11.99, -4, 0, -1, 0)
 	Next
-	For i = 0 To 5
-		Crate(-8 + (i Mod 3) * 1.1, 0.5 + (i / 3) * 1.02, -6)
-	Next
-	Crate(4, 3.5, 4) : Crate(5.2, 3.5, 4.4, 20)
+	; a pyramid of crates, a tower of blocks, a plank on the platform, glass in the back
+	Crate(2.4, 0.5, -4) : Crate(3.5, 0.5, -4, 4) : Crate(4.6, 0.5, -4, -3)
+	Crate(2.95, 1.5, -4, 8) : Crate(4.05, 1.5, -4)
+	Crate(3.5, 2.5, -4, -10)
+	Crate(-1, 3.5, 4) : Crate(0.2, 3.5, 4.4, 20)
 	Plank(-3, 3.15, 5, 70)
-	Tower(8, 0, -8, 5)
+	Tower(7.5, 0, -1, 6) : Tower(8.4, 0, 0.2, 4)
+	BreakWall(9, -6, 0, 13.5, 6, 4, 13.9)
 	Lamp(-6, 12, -6, 16) : Lamp(6, 12, -6, 16) : Lamp(0, 12, 6, 16)
 	ExitPad(9, 0, 10)
 	gMenuScene = 1
@@ -134,20 +136,20 @@ Function BuildMenuScene()
 End Function
 
 Function MenuCamera(t#)
-	Local a# = t * 4
-	PositionEntity gCam, Sin(a) * 6, 5.5 + Sin(t * 9) * 0.6, -10 + Cos(a) * 2
-	RotateEntity gCam, 14, 180 + 160 + Sin(t * 7) * 18, 0
-	PointEntity gCam, gLevelRoot
-	TurnEntity gCam, -6, -18, 0
+	; a slow drift along the hall, looking past the crates toward the far wall
+	Local a# = t * 3
+	PositionEntity gCam, 2 + Sin(a) * 4, 3.4 + Sin(t * 7) * 0.4, -11 + Sin(a * 0.7) * 1.5
+	RotateEntity gCam, 8 + Sin(t * 5) * 2, 4 + Sin(a) * 10, 0
 End Function
 
-Function RenderMenuBackdrop(dt#)
+Function RenderMenuBackdrop(dt#, panelW# = -1)
 	gMenuTime = gMenuTime + dt
 	MenuCamera(gMenuTime)
 	ShowEntity gDimQuad
 	EntityAlpha gDimQuad, 0.35
 	ShowEntity gPanelQuad
-	HudRect(gPanelQuad, 0, 0, S(430), gH)
+	If panelW < 0 Then panelW = S(430)
+	HudRect(gPanelQuad, 0, 0, panelW, gH)
 	UpdateWorld
 	RenderWorld
 End Function
@@ -208,7 +210,13 @@ Function MainMenu()
 			Case 4
 				Return 5
 		End Select
-		If gAutoTest And gMenuTime > 2.5 Then gLevel = 1 : Return 1
+		If gAutoTest And gMenuTime > 2.5
+			If gShots And gTourDone = 0
+				gTourDone = 1
+				LevelSelect() : SettingsPage(False) : CreditsPage(False)
+			EndIf
+			gLevel = 1 : Return 1
+		EndIf
 	Forever
 End Function
 
@@ -241,6 +249,10 @@ Function LevelSelect()
 			y = y + S(84)
 		Next
 		MenuItem(LEVEL_COUNT, x, y + S(10), "Back", fMed)
+		gPageTime = gPageTime + dt
+		If gAutoTest And gPageTime > 1
+			SaveShot("03_levels") : gPageTime = 0 : Return 0
+		EndIf
 		EndFrame(dt)
 		If gMenuActivated >= 0 And gMenuActivated < LEVEL_COUNT
 			If gMenuActivated + 1 <= gUnlocked Or gCompleted
@@ -280,8 +292,7 @@ Function SettingsPage(inGame)
 			RenderWorld
 			ShowEntity gPanelQuad : HudRect(gPanelQuad, 0, 0, S(560), gH)
 		Else
-			RenderMenuBackdrop(dt)
-			HudRect(gPanelQuad, 0, 0, S(560), gH)
+			RenderMenuBackdrop(dt, S(560))
 		EndIf
 		SetFade(0)
 		DrawMenuHeader("Settings")
@@ -296,7 +307,10 @@ Function SettingsPage(inGame)
 		MenuRow(7, x, y + st * 7 + S(12), w, "Back", "")
 		Col(120, 124, 132)
 		If gWinSize <> winBefore Then TextL(x, y + st * 8 + S(16), "The window size changes the next time the game starts.", fTiny)
-		If gShots Then SaveShot("04_settings")
+		gPageTime = gPageTime + dt
+		If gAutoTest And gPageTime > 1
+			SaveShot("04_settings") : gPageTime = 0 : Return
+		EndIf
 		EndFrame(dt)
 		If gMenuActivated = 7 Or KeyHit(K_ESC) Or MouseHit(2)
 			SaveSettings()
@@ -362,8 +376,7 @@ Function CreditsPage(ending)
 		If KeyDown(K_UP) Then speed = -S(260)
 		scroll = scroll + speed * dt
 		If scroll < -gH Then scroll = -gH
-		RenderMenuBackdrop(dt)
-		HudRect(gPanelQuad, 0, 0, gW, gH)
+		RenderMenuBackdrop(dt, gW)
 		EntityAlpha gPanelQuad, 0.78
 		SetFade(0)
 		total = DrawCredits(gW / 2, S(80), scroll)
@@ -393,8 +406,7 @@ Function EndingScreen()
 	Repeat
 		Local now = MilliSecs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
 		t = t + dt
-		RenderMenuBackdrop(dt)
-		HudRect(gPanelQuad, 0, 0, gW, gH)
+		RenderMenuBackdrop(dt, gW)
 		SetFade(Max(0, 1 - t))
 		Local cx = gW / 2, cy = gH / 2
 		Col(245, 245, 245)

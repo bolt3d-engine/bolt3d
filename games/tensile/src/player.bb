@@ -29,8 +29,7 @@ Function MakeDevice()
 	PositionEntity gDevice, 0.24, -0.24, 0.55
 	Local body = CreateCube(gDevice)
 	ScaleEntity body, 0.05, 0.06, 0.2
-	EntityColor body, 235, 237, 242
-	EntityShininess body, 0.5
+	EntityColor body, 120, 124, 132
 	Local grip = CreateCube(gDevice)
 	ScaleEntity grip, 0.035, 0.09, 0.05
 	PositionEntity grip, 0, -0.1, -0.08
@@ -117,6 +116,7 @@ Function PlayerControl(dt#)
 	; jump (also lets go of the rope with a little hop)
 	If inJump
 		If gRopeMode = 1 And gOnGround = 0
+			DebugLog "  let go with v " + vx + " " + vy + " " + vz
 			ReleaseRope()
 			vy = Max(vy, 0) + P_JUMP * 0.6
 			PlaySfx(sJump, 0.7)
@@ -141,7 +141,7 @@ Function PlayerControl(dt#)
 			If dist > gRopeLen
 				Local vr# = vx * nx + vy * ny + vz * nz
 				If vr > 0 Then vx = vx - vr * nx : vy = vy - vr * ny : vz = vz - vr * nz
-				Local pull# = Min((dist - gRopeLen) * 10, 12)
+				Local pull# = Min((dist - gRopeLen) * 8, 5)
 				vx = vx - nx * pull : vy = vy - ny * pull : vz = vz - nz * pull
 				; gravity's share along the rope is cancelled for the coming step
 				If ny < 0 Then vy = vy - GRAVITY * dt * (-ny) * (-ny) * 0

@@ -38,18 +38,18 @@ WorldGravity 0, GRAVITY, 0
 gCam = CreateCamera()
 CameraRange gCam, 0.05, 300
 CameraClsColor gCam, 20, 22, 26
-AmbientLight 92, 94, 102
+AmbientLight 80, 82, 90
 gSun = CreateLight(1)
 RotateEntity gSun, 62, 35, 0
-LightColor gSun, 112, 110, 104
+LightColor gSun, 100, 98, 92
 LightShadows gSun, 1
 LightShadowSoftness gSun, 1.5
 LightShadowDistance gSun, 40
 gSmooth = CreateEdgeSmoothing()
 gGlow = CreateGlow()
 GlowThreshold gGlow, 0.97
-GlowStrength gGlow, 0.45
-GlowRadius gGlow, 10
+GlowStrength gGlow, 0.35
+GlowRadius gGlow, 6
 AddCameraEffect gCam, gGlow
 AddCameraEffect gCam, gSmooth
 MakeHud()
@@ -67,6 +67,7 @@ While MilliSecs() - t0 < 900 And gQuick = 0
 Wend
 
 Global gFails$ = ""
+If Instr(" " + Lower(CommandLine()) + " ", " beauty ") Then BeautyShots() : End
 ; the main loop of the program: menu, chambers, ending
 Repeat
 	Local choice

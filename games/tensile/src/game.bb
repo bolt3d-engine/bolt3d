@@ -52,6 +52,7 @@ Function RunLevel(n)
 	Wend
 	LoadingScreen(n, 1)
 	Music("chamber.ogg")
+	Hum(True)
 	HidePointer
 	MoveMouse gW / 2, gH / 2
 	FlushKeys : FlushMouse : MouseXSpeed() : MouseYSpeed()
@@ -76,9 +77,10 @@ Function RunLevel(n)
 		EndIf
 		If KeyHit(K_ESC) And doneT = 0 And gAutoTest = 0
 			Local r = PauseMenu()
-			If r <> -1 Then Return r
+			If r <> -1 Then Hum(False) : Return r
 		EndIf
 		If gDebug Then DebugKeys()
+		If gAutoTest And gShots And n = 2 And gLevelTime > 4 And gLevelTime < 4.02 Then PauseMenu()
 
 		; --- simulate ---
 		PlayerControl(dt)
@@ -129,6 +131,10 @@ Function RunLevel(n)
 		If intro < 5 Then DrawLevelTitle(intro)
 		gShadow = 0
 		If gShots Then LevelShots(n)
+		If gPendingShot <> ""
+			If gShots Then SaveShot(gPendingShot)
+			gPendingShot = ""
+		EndIf
 		UpdateMusic(dt)
 		Flip
 
@@ -136,6 +142,7 @@ Function RunLevel(n)
 		If doneT > 1.3 Then Exit
 	Forever
 
+	Hum(False)
 	If gAutoFail <> "" Then Return RESULT_MENU
 	; record progress
 	Local best = 0
@@ -147,12 +154,14 @@ Function RunLevel(n)
 End Function
 
 Function RespawnPlayer()
+	DebugLog "respawn at " + gSpawnX + " " + gSpawnY + " " + gSpawnZ + " (fell at " + EntityX(gPlayer) + " " + EntityZ(gPlayer) + ")"
 	ReleaseRope()
 	If gCarry <> Null Then DropProp()
 	PositionEntity gPlayer, gSpawnX, gSpawnY + P_HALF + 0.05, gSpawnZ
 	EntityVelocity gPlayer, 0, 0, 0
 	gYaw = gSpawnYaw : gPitch = 0
 	gDeaths = gDeaths + 1
+	If gAuto Then AutoFail("fell into a pit")
 	PlaceCamera()
 End Function
 
@@ -274,6 +283,7 @@ End Function
 
 Function PauseMenu()
 	ShowPointer
+	If gHintQuad Then HideEntity gHintQuad
 	ChannelVolume chMusic, gMusicLevel * 0.3
 	gMenuSel = 0
 	MenuReset(4)
@@ -294,8 +304,11 @@ Function PauseMenu()
 		TextL(x, gH - S(140), "WASD move    Space jump / climb    Mouse look", fTiny)
 		TextL(x, gH - S(118), "LMB tether / throw    RMB hold: pulse    E carry", fTiny)
 		TextL(x, gH - S(96), "R let go of the rope with a jump    Ctrl lower", fTiny)
-		If gShots Then SaveShot("30_pause")
 		Flip
+		If gAutoTest
+			gPageTime = gPageTime + 1.0 / 60
+			If gPageTime > 0.8 Then SaveShot("30_pause") : gPageTime = 0 : Exit
+		EndIf
 		If KeyHit(K_ESC) Or MouseHit(2) Then result = -1 : Exit
 		Select gMenuActivated
 			Case 0 : result = -1 : Exit
@@ -366,10 +379,10 @@ Function CompleteScreen(n, best)
 				TextC(cx, gMenuY(i) + S(10), "Main menu", fMed)
 			EndIf
 		Next
-		If gShots Then SaveShot("2" + n + "_complete")
+		If gShots And t > 0.9 Then SaveShot("2" + n + "_complete")
 		UpdateMusic(dt)
 		Flip
-		If gAutoTest And t > 1.2 Then Return RESULT_DONE
+		If gAutoTest And t > 1.3 Then Return RESULT_DONE
 		If gMenuActivated = 0 And t > 0.3 Then Return RESULT_DONE
 		If gMenuActivated = 1 Or KeyHit(K_ESC) Then Return RESULT_MENU
 	Forever
@@ -378,3 +391,56 @@ End Function
 Function LevelShots(n)
 	If gLevelTime > 1.5 Then SaveShot("1" + n + "_start")
 End Function
+
+; "beauty": builds each chamber, sets the props as a player would have them, and saves framed pictures.
+Function BeautyShots()
+	HideEntity gPanelQuad : HideEntity gDimQuad
+	SetFade(0)
+	Restore beautyviews
+	Local lastLevel = 0
+	Repeat
+		Local n, x#, y#, z#, pitch#, yaw#, name$, rope
+		Read n
+		If n = 0 Then Exit
+		Read x, y, z, pitch, yaw, rope, name
+		If n <> lastLevel
+			ClearLevel()
+			gLevelRoot = CreatePivot()
+			BuildLevel(n)
+			gLevel = n
+			MakePlayer(gSpawnX, gSpawnY, gSpawnZ, gSpawnYaw)
+			HideEntity gPlayer
+			For k = 1 To 30 : UpdateWorld : Next
+			lastLevel = n
+		EndIf
+		PositionEntity gCam, x, y, z
+		RotateEntity gCam, pitch, yaw, 0
+		gPitch = pitch : gYaw = yaw
+		ReleaseRope()
+		If rope
+			CamForward()
+			Local e = LinePick(x, y, z, TFormedX() * 30, TFormedY() * 30, TFormedZ() * 30)
+			If e
+				gRopeMode = 1 : gRopeX = PickedX() : gRopeY = PickedY() : gRopeZ = PickedZ()
+			EndIf
+		EndIf
+		UpdateRopeVisual(0)
+		gHintTimer = 0
+		RenderWorld
+		SaveShot("b" + n + "_" + name)
+		Flip
+	Forever
+End Function
+
+; level, camera x y z, pitch, yaw, rope (aimed at what the view centres), name
+.beautyviews
+Data 1, 3.8, 1.6, 0.8, 4, 28, 0, "hall"
+Data 1, 0, 4.2, 23.6, 6, 0, 0, "glass"
+Data 1, 2.2, 4.4, 31, 18, 14, 0, "gaps"
+Data 2, 3.6, 1.6, 1.2, -32, 20, 1, "climb"
+Data 2, 0, 7.6, 13.2, -40, 0, 1, "swing"
+Data 2, 2.5, 7.6, 30, -10, 40, 0, "shelf"
+Data 3, 4.8, 1.7, 1.2, 8, 28, 0, "buttons"
+Data 3, 0, 1.6, 18.2, -10, 0, 0, "pit"
+Data 3, 3, 1.7, 36.5, -18, 16, 1, "exit"
+Data 0
