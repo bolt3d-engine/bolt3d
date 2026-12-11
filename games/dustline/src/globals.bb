@@ -30,3 +30,10 @@ Global Seed = 1              ; "seed N": the map and the bot's choices
 ; ---- Stations (placed by SetStation; path.bb and the build code read them) ----
 Dim StX(MAX_STATIONS), StZ(MAX_STATIONS), StSize(MAX_STATIONS)   ; top-left tile and side (2 for the pad, else 1)
 Global StationCount = 0
+
+; ---- Colonists waiting at a station, by destination station (destination 0 = no home yet) ----
+Dim Waiting(MAX_STATIONS, MAX_STATIONS)
+
+; ---- Lines by id (free: LnLen = 0) ----
+Dim LnA(MAX_LINES), LnB(MAX_LINES), LnLen(MAX_LINES), LnTrains(MAX_LINES)
+Dim LnTileX(MAX_LINES, MAP_N * MAP_N), LnTileZ(MAX_LINES, MAP_N * MAP_N)

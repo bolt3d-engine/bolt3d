@@ -16,6 +16,7 @@ Function SelfTest()
 	TestKit()
 	TestMap()
 	TestPath()
+	TestBuild()
 	Print "selftest: " + CheckPass + " passed, " + CheckFail + " failed"
 	End
 End Function
@@ -162,4 +163,53 @@ Function TestPath()
 		If PathX(z) - PathX(z - 1) <> PathX(z + 1) - PathX(z) Then ok = ok + 1
 	Next
 	Check "path few turns", n = 11 And ok <= 1, n + " tiles, " + ok + " turns"
+End Function
+
+; A fresh game with a cleared patch of plain ground (x 2..16, z 2..17) to build in; the pad is at 15,15.
+Function BuildPatch()
+	Local x, z
+	NewGame 7
+	For x = 2 To 16
+		For z = 2 To 17
+			Tile(x, z) = T_GROUND : Deposit(x, z) = 0
+		Next
+	Next
+End Function
+
+Function TestBuild()
+	Local m, st, ok, b, l, x
+	BuildPatch()
+	m = Money
+	Check "station costs", BuildStation(4, 4) > 1 And Money = m - COST_STATION And BKind(Occupant(4, 4)) = B_STATION
+	m = Money
+	Tile(6, 4) = T_ROCK : Deposit(8, 4) = RES_ICE
+	ok = CanStation(6, 4) = 0 And LastRefusal <> ""
+	LastRefusal = "" : ok = ok And BuildStation(8, 4) = 0 And LastRefusal <> ""
+	LastRefusal = "" : ok = ok And BuildStation(4, 4) = 0 And LastRefusal <> ""
+	Check "station refusals", ok And Money = m, "money " + Money + " of " + m
+	BuildPatch() : st = BuildStation(4, 4)
+	Check "dome range", BuildDome(6, 4) > 0 And BStation(Occupant(6, 4)) = st And CanDome(4, 7) = 0 And LastRefusal <> "", LastRefusal
+	BuildPatch() : st = BuildStation(4, 4)
+	Deposit(7, 4) = RES_ICE : Deposit(8, 6) = RES_ORE
+	b = BuildExtractor(7, 4)
+	Check "extractor rules", b > 0 And BRes(b) = RES_ICE And BStation(b) = st And CanExtractor(4, 6) = 0 And CanExtractor(8, 6) = 0 And LastRefusal <> ""
+	BuildPatch() : st = BuildStation(9, 15) : m = Money
+	Money = 100
+	Check "line refused when poor", BuildLine(1, st) = 0 And Track(12, 15) = 0 And LnLen(1) = 0 And LastRefusal <> ""
+	Money = m
+	l = BuildLine(1, st)
+	Check "line cost charged", l > 0 And Money = m - 125 And Track(12, 15) = 1 And Track(10, 15) = 1 And LnTrains(l) = 1 And TrLine(1) = l And CountTrains() = 1, "money " + Money + " of " + m
+	BuildPatch() : st = BuildStation(9, 15)
+	b = BuildDome(9, 13) : b = BuildExtractor(9, 12)
+	Deposit(9, 12) = RES_ICE : b = BuildExtractor(9, 12)
+	l = BuildLine(1, st)
+	StResidents(st) = 4 : StCargo(st, RES_ICE) = 3
+	m = Money
+	ok = Demolish(9, 15)
+	Check "demolish station", ok And Waiting(1, 0) = 4 And BKind(Occupant(9, 13)) = 0 And Occupant(9, 12) = 0 And LnLen(l) = 0 And Track(12, 15) = 0 And CountTrains() = 0 And Occupant(9, 15) = 0 And StSize(st) = 0, "waiting " + Waiting(1, 0)
+	Check "demolish refund and log", Money = m + (COST_STATION + COST_DOME + COST_EXTRACTOR + COST_TRAIN) / 2 And LogText(8) = "3 ice lost", Money + " " + LogText(8)
+	m = Money
+	Check "pad cannot be demolished", Demolish(15, 15) = 0 And StSize(1) = 2 And BKind(Occupant(15, 15)) = B_STATION And Money = m And LastRefusal <> ""
+	BuildPatch() : st = BuildStation(4, 4)
+	Check "station id reused", Demolish(4, 4) And BuildStation(10, 10) = st
 End Function
