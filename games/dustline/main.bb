@@ -18,7 +18,6 @@ Include "src/save.bb"
 Include "src/screens.bb"
 Include "src/selftest.bb"
 Include "src/autotest.bb"
-Include "src/autotest.bb"
 
 Function ReadCommandLine()
 	Local words$ = Lower(CommandLine())
@@ -244,6 +243,5 @@ End Function
 
 If SelfTestMode Then SelfTest()
 If ShotMode Then ShotsRun()
-If AutoTest Then AutoTestRun()
 If AutoTest Then AutoTestRun()
 If AutoTest = 0 Then GameMain()

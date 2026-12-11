@@ -268,6 +268,20 @@ Function TestNetwork()
 	Waiting(1, 0) = 4 : StResidents(1) = 4
 	AssignHomes()
 	Check "base camp home", Waiting(1, 0) = 2 And StResidents(1) = 6 And StIncoming(1) = 0 And Waiting(1, 1) = 0, Waiting(1, 0) + " " + StResidents(1)
+	; colonists go where there is work: an outpost with an open job place is filled before the pad's base camp
+	BuildPatch()
+	Money = 5000 : a = BuildStation(9, 15) : l1 = BuildLine(1, a)
+	Deposit(9, 12) = RES_ICE : BuildExtractor(9, 12) : BuildDome(9, 13)
+	Waiting(1, 0) = 3
+	AssignHomes()
+	Check "homes with work first", Waiting(1, a) = 3 And StIncoming(a) = 3 And StResidents(1) = 0 And Waiting(1, 0) = 0, Waiting(1, a) + " " + StResidents(1)
+	; the outpost has 4 job places: the rest fill its other beds, then the base camp
+	Waiting(1, 0) = 3
+	AssignHomes()
+	Check "outposts before base camp", StIncoming(a) = 6 And StResidents(1) = 0 And Waiting(1, 0) = 0, StIncoming(a) + " " + StResidents(1)
+	Waiting(1, 0) = 2
+	AssignHomes()
+	Check "base camp last", StResidents(1) = 2 And StIncoming(a) = 6, StResidents(1) + " " + StIncoming(a)
 End Function
 
 ; Runs StepTrains n ticks.

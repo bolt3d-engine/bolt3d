@@ -138,7 +138,7 @@ Function BotFindSite%(spend)
 						Next
 					Next
 					If bestC > -9999
-						link = BotLinkDistance(bx, bz)       ; a straight run: BotBuildSite checks the real price
+						link = BotLinkDistance(bx, bz) * 5 / 4 + 1    ; paths wind a little; BotBuildSite checks the real price
 						c = BotDepositsNear(bx, bz)
 						If c > 3 Then c = 3
 						cost = COST_STATION + COST_TRACK * link + COST_EXTRACTOR + COST_DOME
@@ -205,17 +205,17 @@ End Function
 ; Builds what BotFindSite chose: station and line if needed, the extractor, and a dome for its workers.
 ; Returns 1 if it stands, 0 if it cannot be built, -1 if it costs more than "spend" (nothing is left built then).
 Function BotBuildSite%(spend)
-	Local st = BotSt, ex, m0 = Money, c
+	Local st = BotSt, ex, c
 	If st = 0
 		st = BuildStation(BotTX, BotTZ)
 		If st = 0 Then Return 0
 		c = BotLineCost(st)
 		If c < 0
-			Demolish BotTX, BotTZ : Money = m0
+			Demolish BotTX, BotTZ          ; refunds half: the probe costs what it costs a player
 			Return 0
 		EndIf
 		If COST_STATION + c + COST_EXTRACTOR + COST_DOME > spend
-			Demolish BotTX, BotTZ : Money = m0
+			Demolish BotTX, BotTZ
 			Return -1
 		EndIf
 		BuildLine BotFrom, st
@@ -285,9 +285,9 @@ Function CarefulTurn()
 			EndIf
 		EndIf
 	Next
-	; the pad's base camp fills first and has no work of its own: those beds come with the jobs
+	; colonists go where the jobs are first: take as many as there are open places
 	take = 0
-	If BotOpenJobs() > 0 Then take = BotOpenJobs() + FreeHousing(1)
+	If BotOpenJobs() > 0 Then take = BotOpenJobs()
 	If take > offer Then take = offer
 	; every deposit is in use: rich enough to pay three days of wages for them, take more, with beds, without work for them
 	If BotFindSite(1000000) = 0 Then

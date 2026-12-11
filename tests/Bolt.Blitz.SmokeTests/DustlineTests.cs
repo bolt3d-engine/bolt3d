@@ -135,11 +135,11 @@ public sealed class DustlineTests(ITestOutputHelper log)
             _ = Task.Delay(TimeSpan.FromSeconds(40)).ContinueWith(_ => host.InjectClose());
             Step("state 1", 1, 5, Enter);                                  // main menu: New game
             Step("state 4", 1, 5, Enter);                                  // play: the rocket panel, take them
-            Step("took 2", 1, 240, Esc);                                   // four seconds of play, then pause
+            Step("took 4", 1, 240, Esc);                                   // four seconds of play, then pause
             Step("state 5", 1, 5, Down, Down, Enter);                      // pause menu: Quit to menu
             Step("state 1", 2, 5, Down, Down, Down, Enter);                // main menu: Quit
         });
-        Assert.Equal(["state 1", "state 4", "took 2", "state 5", "state 1"],
+        Assert.Equal(["state 1", "state 4", "took 4", "state 5", "state 1"],
             output.Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 }

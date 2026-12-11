@@ -37,26 +37,33 @@ Function FreeHousing%(id)
 	Return StationHousing(id) - StResidents(id) - StIncoming(id)
 End Function
 
-; Gives every colonist waiting at the pad without a home a reachable station with free housing:
-; the fewest hops first, then the lowest id. The pad's base camp counts (0 hops) and its colonists are residents at once.
+; Gives every colonist waiting at the pad without a home a reachable station with free housing. Order: stations with
+; open jobs first, then other outposts, the pad's base camp last (it seldom has work); within each, the fewest hops
+; first, then the lowest id. The base camp's colonists are residents at once.
 Function AssignHomes()
-	Local h, s, n, maxHops = MAX_STATIONS
-	For h = 0 To maxHops
-		For s = 1 To StationCount
-			If Waiting(1, 0) = 0 Then Return
-			If StationExists(s) And (s = 1 Or NextLine(1, s) > 0) And Hops(1, s) = h
-				n = FreeHousing(s)
-				If n > Waiting(1, 0) Then n = Waiting(1, 0)
-				If n > 0
-					Waiting(1, 0) = Waiting(1, 0) - n
-					If s = 1
-						StResidents(1) = StResidents(1) + n
-					Else
-						Waiting(1, s) = Waiting(1, s) + n
-						StIncoming(s) = StIncoming(s) + n
+	Local pass, h, s, n, ok
+	For pass = 1 To 3
+		For h = 0 To MAX_STATIONS
+			For s = 1 To StationCount
+				If Waiting(1, 0) = 0 Then Return
+				If StationExists(s) And (s = 1 Or NextLine(1, s) > 0) And Hops(1, s) = h
+					ok = (pass = 1 And OpenJobs(s) > 0) Or (pass = 2 And s > 1) Or (pass = 3 And s = 1)
+					If ok
+						n = FreeHousing(s)
+						If pass = 1 And n > OpenJobs(s) Then n = OpenJobs(s)
+						If n > Waiting(1, 0) Then n = Waiting(1, 0)
+						If n > 0
+							Waiting(1, 0) = Waiting(1, 0) - n
+							If s = 1
+								StResidents(1) = StResidents(1) + n
+							Else
+								Waiting(1, s) = Waiting(1, s) + n
+								StIncoming(s) = StIncoming(s) + n
+							EndIf
+						EndIf
 					EndIf
 				EndIf
-			EndIf
+			Next
 		Next
 	Next
 End Function

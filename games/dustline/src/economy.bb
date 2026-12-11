@@ -67,6 +67,17 @@ Function StationWorkers%(st)
 	Return n
 End Function
 
+; Jobs a station's extractors still have open: places (EXTRACTOR_WORKERS each) minus residents and those on their way.
+Function OpenJobs%(st)
+	Local b, j = 0
+	For b = 1 To MAX_BUILDINGS
+		If BKind(b) = B_EXTRACTOR And BStation(b) = st Then j = j + EXTRACTOR_WORKERS
+	Next
+	j = j - StResidents(st) - StIncoming(st)
+	If j < 0 Then j = 0
+	Return j
+End Function
+
 ; A station's residents fill its extractors in build order, EXTRACTOR_WORKERS each.
 Function AssignWorkers()
 	Local b, st, left, n
