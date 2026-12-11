@@ -13,7 +13,7 @@ A game by Sviatoslav Kolesnyk. Music and sounds from OpenGameArt.org (CC0 and CC
 From the repository root (the .NET 10 SDK is needed):
 
 ```
-dotnet run --project tools/Bolt.Cli -- run games/tensile/main.bb --release
+dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/tensile/main.bb --release
 ```
 
 Add `--mute` for silence. The game opens a 1280 x 720 window (Settings can change it to 1024 x 576, 1600 x 900 or
@@ -72,7 +72,7 @@ Words after `--` change how the game runs (any order):
 | Word | Effect |
 |---|---|
 | `autotest` | Short intro, then the autopilot plays all three chambers with the real input and physics, shows the ending and the credits, and ends. A chamber it cannot finish stops the program with an error naming the step. Never writes the save file. |
-| `shots` | Saves screenshots (BMP) into `games/tensile/shots/` on the way (with `autotest`: every menu page too) |
+| `shots` | Saves screenshots (BMP) into `samples/blitz/games/tensile/shots/` on the way (with `autotest`: every menu page too) |
 | `beauty` | Saves framed pictures of each chamber into `shots/` and ends |
 | `level N` | Starts chamber N at once (with `autotest`: from chamber N to the end) |
 | `debug` | F4 free flight, F5 jump to the exit, F9 start the autopilot in this chamber, F12 a screenshot |
@@ -80,7 +80,7 @@ Words after `--` change how the game runs (any order):
 | `nosave` | Never write the save file |
 
 ```
-dotnet run --project tools/Bolt.Cli -- run games/tensile/main.bb --mute -- autotest
+dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/tensile/main.bb --mute -- autotest
 ```
 
 The smoke test `TensileTests` in `tests/Bolt.Blitz.SmokeTests` runs exactly that (about two and a half minutes); on

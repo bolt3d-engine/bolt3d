@@ -12,7 +12,7 @@ A game by Sviatoslav Kolesnyk, written in Blitz BASIC for Bolt3D. The ball is a 
 From the repository root:
 
 ```
-dotnet run --project tools/Bolt.Cli -- run games/nimbus-roll/main.bb
+dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/nimbus-roll/main.bb
 ```
 
 Add `--release` for a faster build without debug checks, `--mute` for silence. The game opens in a window (Bolt
@@ -80,7 +80,7 @@ Words after `--` choose how it runs:
 | `level N` | Without `autotest`: starts the game at level N |
 
 ```
-dotnet run --project tools/Bolt.Cli -- run games/nimbus-roll/main.bb --mute -- autotest fast
+dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/nimbus-roll/main.bb --mute -- autotest fast
 ```
 
 The smoke test `tests/Bolt.Blitz.SmokeTests/NimbusRollTests.cs` runs `autotest brief fast` (and, with

@@ -2,7 +2,7 @@
 ; A game by Sviatoslav Kolesnyk. Code under the repository's licence; media credited in CREDITS.md.
 ;
 ; Run from the repository root:
-;   dotnet run --project tools/Bolt.Cli -- run games/tensile/main.bb
+;   dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/tensile/main.bb
 ; Words after "--" (any order): debug, nosave, quick, autotest, shots, level N, mute is a bolt option (--mute).
 
 Include "src/globals.bb"

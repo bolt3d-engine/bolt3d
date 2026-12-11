@@ -5,7 +5,7 @@ using Xunit.Abstractions;
 
 namespace Bolt.Blitz.SmokeTests;
 
-/// <summary>Emberwall (games/emberwall/main.bb), the tower-defence game, playing by itself: run as
+/// <summary>Emberwall (samples/blitz/games/emberwall/main.bb), the tower-defence game, playing by itself: run as
 /// <c>bolt run main.bb --mute -- autotest quick</c> runs it, in a temporary copy of its folder (the game writes save.dat
 /// and settings.cfg beside itself, and a player's own must not be touched). <c>autotest</c> drives every screen the way
 /// a player would (intro, author, loading, title, menu, settings, credits, a new campaign, the shop, a battle with the
@@ -18,7 +18,7 @@ public sealed class EmberwallTests(ITestOutputHelper log)
 {
     static string Here([CallerFilePath] string thisFile = "") => Path.GetDirectoryName(thisFile)!;
 
-    static string GameFolder() => Path.GetFullPath(Path.Combine(Here(), "..", "..", "games", "emberwall"));
+    static string GameFolder() => Path.GetFullPath(Path.Combine(Here(), "..", "..", "samples", "blitz", "games", "emberwall"));
 
     static void CopyFolder(string from, string to)
     {

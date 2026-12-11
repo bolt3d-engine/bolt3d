@@ -17,11 +17,11 @@ fall when they are struck, and the wall's battlements break off and tumble into 
 From the repository root:
 
 ```
-dotnet run --project tools/Bolt.Cli -- run games/emberwall/main.bb --release
+dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/emberwall/main.bb --release
 ```
 
-`--release` runs faster; the game also runs without it. Progress is saved in `games/emberwall/save.dat` after every
-battle and before each one, and the settings in `games/emberwall/settings.cfg` (both are created when needed and are
+`--release` runs faster; the game also runs without it. Progress is saved in `samples/blitz/games/emberwall/save.dat` after every
+battle and before each one, and the settings in `samples/blitz/games/emberwall/settings.cfg` (both are created when needed and are
 not part of the repository). Delete `save.dat` to start the campaign from nothing.
 
 ## Controls
@@ -96,7 +96,7 @@ Words after `--` (none are needed to play):
 | `quick` | With `autotest`: after level 1, straight on to level 10 (the boss) and the ending |
 | `shots` | Saves pictures of the screens into `shots/` (BMP) as it plays |
 
-For example `dotnet run --project tools/Bolt.Cli -- run games/emberwall/main.bb --release -- level 10 cheats`.
+For example `dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/emberwall/main.bb --release -- level 10 cheats`.
 The smoke test `EmberwallTests` in `tests/Bolt.Blitz.SmokeTests` runs `autotest quick` on a copy of this folder
 (on macOS: `dotnet run --project tools/SmokeRunner -- Bolt.Blitz.SmokeTests Emberwall`).
 

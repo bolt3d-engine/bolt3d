@@ -2,7 +2,7 @@
 ; A tower-defence game for Bolt3D, by Sviatoslav Kolesnyk.
 ;
 ; Run it from the repository root:
-;   dotnet run --project tools/Bolt.Cli -- run games/emberwall/main.bb
+;   dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/emberwall/main.bb
 ;
 ; Words after "--" (none are needed to play):
 ;   cheats       F1 wins the level, F2 gives gold, F3 a mage level, F4 god mode

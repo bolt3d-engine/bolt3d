@@ -6,7 +6,7 @@ using Xunit.Abstractions;
 
 namespace Bolt.Blitz.SmokeTests;
 
-/// <summary>The game Nimbus Roll (games/nimbus-roll/main.bb) in its self-test mode, muted: <c>-- autotest</c> goes
+/// <summary>The game Nimbus Roll (samples/blitz/games/nimbus-roll/main.bb) in its self-test mode, muted: <c>-- autotest</c> goes
 /// through every screen by itself (logo, engine splash, loading, title, main menu, level select, settings, controls,
 /// credits), plays levels with the autopilot (each level file carries the route it rolls along), shows the level
 /// complete screen, the ending and the game over screen, prints one line per level and ends by End. The test checks
@@ -20,7 +20,7 @@ public sealed class NimbusRollTests(ITestOutputHelper log)
 
     static string Here([CallerFilePath] string thisFile = "") => Path.GetDirectoryName(thisFile)!;
 
-    static string GameFolder() => Path.GetFullPath(Path.Combine(Here(), "..", "..", "games", "nimbus-roll"));
+    static string GameFolder() => Path.GetFullPath(Path.Combine(Here(), "..", "..", "samples", "blitz", "games", "nimbus-roll"));
 
     string Run(string words)
     {

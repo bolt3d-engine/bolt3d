@@ -16,7 +16,7 @@ A game by Sviatoslav Kolesnyk. Music, sounds and some pictures from OpenGameArt.
 From the repository root (the .NET 10 SDK is needed):
 
 ```
-dotnet run --project tools/Bolt.Cli -- run games/cargo-hill/main.bb --release
+dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/cargo-hill/main.bb --release
 ```
 
 Add `--mute` for silence. The window is 1280 x 720; Settings offers 1024 x 576, 1600 x 900 and 1920 x 1080 for the
@@ -85,12 +85,12 @@ Words after `--` change how the game runs:
 |---|---|
 | `autotest` | Every screen for a moment, then a bot drives all eight levels with fixed time steps, printing one line per level (delivered or failed, cargo kept, time, medal, frames), the level complete or failed screen after each, the ending, and an upgrade bench: each upgrade step measured on a test track (drag strip time and speed, how far up a steepening hill, the glass box's jolt and the floor's rebound after a drop). Never reads or writes the save files. About 5 seconds. |
 | `quick` | With `autotest`: each level only driven for 4 seconds (`level N opened`); no bench |
-| `shots` | Saves screenshots (BMP) of every screen and level into `games/cargo-hill/shots/` |
+| `shots` | Saves screenshots (BMP) of every screen and level into `samples/blitz/games/cargo-hill/shots/` |
 | `level N` | Starts level N at once (with `autotest`: only that level) |
 | `nosave` | Never write the save files |
 
 ```
-dotnet run --project tools/Bolt.Cli -- run games/cargo-hill/main.bb --mute --no-wait -- autotest
+dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/cargo-hill/main.bb --mute --no-wait -- autotest
 ```
 
 The smoke test `CargoHillTests` in `tests/Bolt.Blitz.SmokeTests` runs `autotest quick` and `autotest`, and checks that

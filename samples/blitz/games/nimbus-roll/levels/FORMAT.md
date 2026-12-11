@@ -140,7 +140,7 @@ Put waypoints at cell centres, at every turn. Gems: route through them if the au
 
 ## Checking a level
 
-From `games/nimbus-roll`:
+From `samples/blitz/games/nimbus-roll`:
 
 ```
 ../../tools/Bolt.Cli/bin/Debug/net10.0/bolt run main.bb --mute --no-wait -- autotest level 3 fast trace shots

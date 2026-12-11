@@ -6,7 +6,7 @@ using Xunit.Abstractions;
 
 namespace Bolt.Blitz.SmokeTests;
 
-/// <summary>The demo game TENSILE (games/tensile/main.bb), run as <c>bolt run main.bb --mute -- autotest</c> runs it:
+/// <summary>The demo game TENSILE (samples/blitz/games/tensile/main.bb), run as <c>bolt run main.bb --mute -- autotest</c> runs it:
 /// in its own folder, in debug mode, without sound and without touching the save file. In autotest mode the game shows
 /// its intro screens briefly, opens the main menu, then plays all three chambers by its autopilot, through the same
 /// input the player uses and with the real physics, sees the ending and the credits, and ends by End. A chamber the
@@ -18,7 +18,7 @@ public sealed class TensileTests(ITestOutputHelper log)
 {
     static string Here([CallerFilePath] string thisFile = "") => Path.GetDirectoryName(thisFile)!;
 
-    static string GameFolder() => Path.GetFullPath(Path.Combine(Here(), "..", "..", "games", "tensile"));
+    static string GameFolder() => Path.GetFullPath(Path.Combine(Here(), "..", "..", "samples", "blitz", "games", "tensile"));
 
     [Fact]
     public void The_demo_boots_and_its_autopilot_finishes_all_three_chambers()

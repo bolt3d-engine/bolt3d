@@ -8,7 +8,7 @@ using Xunit.Abstractions;
 
 namespace Bolt.Blitz.SmokeTests;
 
-/// <summary>The 2D game Cargo Hill (games/cargo-hill/main.bb) in its self-test mode, muted: <c>-- autotest</c> shows
+/// <summary>The 2D game Cargo Hill (samples/blitz/games/cargo-hill/main.bb) in its self-test mode, muted: <c>-- autotest</c> shows
 /// every screen by itself (logo, author, loading, main menu, level select, garage, settings, credits, pause), then a
 /// bot drives the cart through all eight levels with the real 2D physics (wheels pinned to swing arms, spring
 /// suspension, loose cargo), shows the level complete or failed screen after each, the ending, and finally measures the
@@ -24,7 +24,7 @@ public sealed class CargoHillTests(ITestOutputHelper log)
 
     static string Here([CallerFilePath] string thisFile = "") => Path.GetDirectoryName(thisFile)!;
 
-    static string GameFolder() => Path.GetFullPath(Path.Combine(Here(), "..", "..", "games", "cargo-hill"));
+    static string GameFolder() => Path.GetFullPath(Path.Combine(Here(), "..", "..", "samples", "blitz", "games", "cargo-hill"));
 
     string Run(string words)
     {

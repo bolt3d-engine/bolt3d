@@ -2,7 +2,7 @@
 ; A game by Sviatoslav Kolesnyk, written in Blitz BASIC for Bolt3D (it uses Bolt's own physics commands).
 ;
 ; Run it from the repository root:
-;   dotnet run --project tools/Bolt.Cli -- run games/nimbus-roll/main.bb
+;   dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/nimbus-roll/main.bb
 ; Words after "--" (see README.md): autotest, shots, level N, fast.
 
 Include "src/globals.bb"

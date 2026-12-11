@@ -2,7 +2,7 @@
 ; A game by Sviatoslav Kolesnyk, written in Blitz BASIC for Bolt (it uses Bolt's own 2D physics commands).
 ;
 ; Run it from the repository root:
-;   dotnet run --project tools/Bolt.Cli -- run games/cargo-hill/main.bb
+;   dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/cargo-hill/main.bb
 ; Words after "--": autotest (self-test; with quick: a short one), shots (save screenshots to shots/), level N, nosave.
 
 Include "src/globals.bb"

@@ -3,7 +3,7 @@ using Bolt.Ide.Core;
 
 namespace Bolt.Ide.Tests.Core;
 
-/// <summary>The media of the example programs: every file outside the folders with credits of their own (the island, the level, the shark) is credited in samples/blitz/CREDITS.md
+/// <summary>The media of the example programs: every file outside the folders with credits of their own (the island, the level, the shark, each game) is credited in samples/blitz/CREDITS.md
 /// (or listed there as made for Bolt), every row is whole, and a program that loads a credited work has a help page with
 /// a "## Media" section and the author in its own header. The checks take their folders as arguments, so the last test
 /// can show each of them fail on a tree that breaks the rules.</summary>
@@ -75,7 +75,7 @@ public sealed partial class ExampleMediaTests
 
     /// <summary>Folders whose media has a CREDITS.md of its own, linked from the main one: the island demo, the Quake 3
     /// level (GPL, with its licence text beside it) and the dancing shark.</summary>
-    static readonly string[] OwnCredits = ["island/", "level/", "shark/"];
+    static readonly string[] OwnCredits = ["island/", "level/", "shark/", "games/nimbus-roll/", "games/emberwall/", "games/tensile/", "games/cargo-hill/"];
 
     static bool InIsland(string relative) => OwnCredits.Any(f => relative.StartsWith(f, StringComparison.OrdinalIgnoreCase));
 

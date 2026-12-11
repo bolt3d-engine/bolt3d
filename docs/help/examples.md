@@ -48,6 +48,15 @@ Six small programs for beginners. Each has a help page that builds it step by st
 - [netgame.bb](netgame.bb): Two or more players each move a square and every window shows all of them; run it twice, and the first hosts while the second joins.
 - [level.bb](level.bb): A glide through a Quake 3 level with LoadBSP, BSPLighting and BSPAmbientLight; Space switches the lightmaps. The level is OpenArena's oa_dm1 by the OpenArena Team, GPL-2+, credited in level/CREDITS.md.
 
+## Games
+
+Four whole games, each with an intro, menus, settings, saved progress, music and credits, in its own folder with its own `CREDITS.md`.
+
+- [Nimbus Roll](games/nimbus-roll/main.bb): Roll a physics ball through ten labyrinths floating above the clouds: bridges, jumps, moving platforms, teleporters and bumpers. (help: examples/nimbus-roll)
+- [Emberwall](games/emberwall/main.bb): Defend the castle as the fire mage on its tower: ten battles against the Witch King's army, with spells, defenders and physics. (help: examples/emberwall)
+- [TENSILE](games/tensile/main.bb): A first-person physics puzzle demo in three chambers: stack crates, break glass, and climb and swing on a tether. (help: examples/tensile)
+- [Cargo Hill](games/cargo-hill/main.bb): Drive a springy cart over 2D hills and deliver fragile cargo in eight levels, with medals and a garage; Bolt's 2D physics. (help: examples/cargo-hill)
+
 ## Demos
 
 - [The island](island/island.bb): A 90-second tour of a tropical island in seven stops, then free flight with Space. (help: examples/island)
