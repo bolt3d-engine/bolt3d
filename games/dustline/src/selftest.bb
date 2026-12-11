@@ -475,6 +475,11 @@ Function TestView()
 		Next
 	Next
 	Check "track piece corners", ok, seen[0] + " " + seen[1] + " " + seen[2] + " " + seen[3]
+	; a second BuildView frees the first: no entities pile up
+	NewGame 7 : BuildView() : SyncView 1
+	a = CountEntities(ViewRoot)
+	NewGame 7 : BuildView() : SyncView 1
+	Check "view rebuilt cleanly", CountEntities(ViewRoot) = a And a > 1000, a + " then " + CountEntities(ViewRoot)
 	; picking: the middle of the screen is the tile the camera looks at; the corner can be beyond the map
 	NewGame 7 : BuildView()
 	SetCamera 10, 12, 20, 180

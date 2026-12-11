@@ -8,6 +8,7 @@ Const CAM_PITCH# = 55.0
 Const ROCKET_UP# = 25.0                 ; height of the rocket while away
 Const MAX_TRACK_ENTS = 16000
 
+Global ViewRoot = 0                    ; every entity of the view hangs under this pivot, so FreeView is one call
 Global Camera = 0, CamPivot = 0
 Global CamTX# = 16, CamTZ# = 16, CamDist# = 24, CamYaw# = 180, CamYawGoal# = 180
 Global PickX = -1, PickZ = -1, PickPlane = 0
@@ -51,30 +52,57 @@ Function Hash3(x, z, k)
 	Return (x * 73 + z * 151 + k * 31 + x * z * 7) Mod 1009
 End Function
 
+; Frees the whole view (scene, camera, light); BuildView can then be called again for a new game.
+Function FreeView()
+	Local i
+	If ViewRoot <> 0 Then FreeEntity ViewRoot
+	ViewRoot = 0 : Camera = 0 : CamPivot = 0 : PickPlane = 0 : RocketPivot = 0
+	For i = 0 To MAX_BUILDINGS : BEnt(i) = 0 : Next
+	For i = 0 To MAX_TRAINS : TrEnt1(i) = 0 : TrEnt2(i) = 0 : Next
+	TrackEntCount = 0 : TrackStamp = -1
+	RocketY = ROCKET_UP
+	CamTX = 16 : CamTZ = 16 : CamDist = 24 : CamYaw = 180 : CamYawGoal = 180
+End Function
+
+; Puts an entity under the view's root and returns it.
+Function InView%(e)
+	EntityParent e, ViewRoot, 1
+	Return e
+End Function
+
+; Entities under (and including) e.
+Function CountEntities%(e)
+	Local i, n = 1
+	For i = 1 To CountChildren(e) : n = n + CountEntities(GetChild(e, i)) : Next
+	Return n
+End Function
+
 Function BuildView()
 	Local x, z, e, h
+	FreeView()
+	ViewRoot = CreatePivot()
 	AmbientLight 85, 80, 95
-	Local sun = CreateLight(1)
+	Local sun = InView(CreateLight(1))
 	RotateEntity sun, 50, -35, 0
 	LightColor sun, 255, 228, 195
 	; ground: a dark plane for picking and the world beyond the edge, and one terrain tile per map tile
-	PickPlane = CreatePlane()
+	PickPlane = InView(CreatePlane())
 	PositionEntity PickPlane, 0, -0.02, 0
 	EntityColor PickPlane, 60, 52, 48
 	EntityPickMode PickPlane, 2
 	For x = 0 To MAP_N - 1
 		For z = 0 To MAP_N - 1
-			e = KitCopy("terrain")
+			e = KitCopy("terrain", ViewRoot)
 			PositionEntity e, x, 0, z
 			Select Tile(x, z)
 				Case T_ROCK
 					h = Hash3(x, z, 1)
-					If h Mod 2 = 0 Then e = KitCopy("rock_largeA") Else e = KitCopy("rock_largeB")
+					If h Mod 2 = 0 Then e = KitCopy("rock_largeA", ViewRoot) Else e = KitCopy("rock_largeB", ViewRoot)
 					PositionEntity e, x, 0, z
 					RotateEntity e, 0, (h Mod 4) * 90, 0
 				Case T_CRATER
 					h = Hash3(x, z, 2)
-					If h Mod 3 = 0 Then e = KitCopy("craterLarge") Else e = KitCopy("crater")
+					If h Mod 3 = 0 Then e = KitCopy("craterLarge", ViewRoot) Else e = KitCopy("crater", ViewRoot)
 					PositionEntity e, x, 0, z
 					RotateEntity e, 0, (h Mod 4) * 90, 0
 			End Select
@@ -83,31 +111,44 @@ Function BuildView()
 	Next
 	BuildPad()
 	CreateCameraRig()
-	For x = 0 To MAX_BUILDINGS : BEnt(x) = 0 : Next
-	For x = 0 To MAX_TRAINS : TrEnt1(x) = 0 : TrEnt2(x) = 0 : Next
-	TrackEntCount = 0 : TrackStamp = -1
 End Function
 
+; The kit has no ice, and its models carry a red-orange texture that tints can only darken, so ice and crystal are
+; made from plain shapes: ice is a heap of pale-blue blocks, crystal a cluster of violet shards that glow (full bright).
 Function MakeDeposit(x, z, res)
-	Local e, h = Hash3(x, z, 3)
+	Local root = InView(CreatePivot()), e, h = Hash3(x, z, 3), i
+	PositionEntity root, x, 0, z
+	RotateEntity root, 0, (h Mod 4) * 90, 0
 	Select res
 		Case RES_ICE
-			e = KitCopy("rock_crystals")
-			EntityColor e, 170, 220, 255           ; there is no ice model: pale-blue crystals
+			For i = 0 To 2
+				e = CreateCube()
+				EntityParent e, root, 0
+				ScaleEntity e, 0.17 + 0.05 * (i Mod 2), 0.14 + 0.04 * i, 0.17
+				PositionEntity e, -0.22 + i * 0.22, 0.12, 0.12 - i * 0.12
+				RotateEntity e, 0, i * 35 + h Mod 30, 0
+				EntityColor e, 200, 235, 255
+			Next
 		Case RES_ORE
-			e = KitCopy("rocks_smallA")
+			e = KitCopy("rocks_smallA", root)
 			ScaleEntity e, 1.2, 4, 1.2
 			EntityColor e, 215, 150, 95
 		Case RES_CRYSTAL
-			e = KitCopy("rock_crystalsLargeA")
+			For i = 0 To 3
+				e = CreateCone(5)
+				EntityParent e, root, 0
+				ScaleEntity e, 0.1, 0.22 + 0.07 * (i Mod 3), 0.1
+				PositionEntity e, -0.18 + (i Mod 2) * 0.3, 0.2 + 0.07 * (i Mod 3), -0.15 + (i / 2) * 0.28
+				RotateEntity e, (i Mod 3 - 1) * 10, i * 40, (i Mod 2) * 12 - 6
+				If i Mod 2 = 0 Then EntityColor e, 215, 120, 255 Else EntityColor e, 165, 70, 235
+				EntityFX e, 1
+			Next
 	End Select
-	PositionEntity e, x, 0, z
-	RotateEntity e, 0, (h Mod 4) * 90, 0
 End Function
 
 ; A support column under (x, z), scaled so that its top meets height TRACK_H.
 Function MakeSupport(x#, z#, widen# = 1.0)
-	Local e = KitCopy("monorail_trackSupport")
+	Local e = KitCopy("monorail_trackSupport", ViewRoot)
 	PositionEntity e, x, 0, z
 	ScaleEntity e, widen, TRACK_H / 0.5, widen
 	Return e
@@ -116,14 +157,14 @@ End Function
 ; The landing pad (a raised platform over its four tiles) and the rocket standing on it.
 Function BuildPad()
 	Local cx# = PadX + 0.5, cz# = PadZ + 0.5, e, i, j
-	e = KitCopy("platform_large")
+	e = KitCopy("platform_large", ViewRoot)
 	PositionEntity e, cx, TRACK_H - 0.1, cz
 	For i = 0 To 1
 		For j = 0 To 1
 			MakeSupport PadX + i, PadZ + j, 2.5
 		Next
 	Next
-	RocketPivot = CreatePivot()
+	RocketPivot = InView(CreatePivot())
 	e = KitCopy("rocket_baseA", RocketPivot)
 	e = KitCopy("rocket_fuelA", RocketPivot)
 	PositionEntity e, 0, 1.6, 0
@@ -135,7 +176,7 @@ Function BuildPad()
 End Function
 
 Function CreateCameraRig()
-	CamPivot = CreatePivot()
+	CamPivot = InView(CreatePivot())
 	Camera = CreateCamera(CamPivot)
 	CameraClsColor Camera, 8, 10, 24
 	CameraRange Camera, 0.5, 250
@@ -169,7 +210,7 @@ Function SyncBuildings()
 End Function
 
 Function MakeBuilding%(kind, x, z, res)
-	Local root = CreatePivot(), e
+	Local root = InView(CreatePivot()), e
 	PositionEntity root, x, 0, z
 	Select kind
 		Case B_STATION
@@ -182,6 +223,7 @@ Function MakeBuilding%(kind, x, z, res)
 		Case B_DOME
 			e = KitCopy("hangar_roundGlass", root)
 			ScaleEntity e, 0.3, 0.3, 0.3
+			EntityAlpha e, 0.45                    ; glass: its dark hull would read as a boulder
 		Case B_EXTRACTOR
 			e = KitCopy("machine_generator", root)
 			e = KitCopy("machine_barrel", root)
@@ -221,7 +263,7 @@ Function SyncTrack()
 			nx = LnTileX(l, i + 1) - x : nz = LnTileZ(l, i + 1) - z
 			TrackPiece SideToward(px, pz), SideToward(nx, nz)
 			If TrackEntCount < MAX_TRACK_ENTS - 2
-				e = KitCopy(PieceName)
+				e = KitCopy(PieceName, ViewRoot)
 				PositionEntity e, x, TRACK_H, z
 				RotateEntity e, 0, PieceYaw, 0
 				TrackEnt(TrackEntCount) = e : TrackEntCount = TrackEntCount + 1
@@ -269,8 +311,8 @@ Function SyncTrains()
 			If TrEnt1(id) <> 0 Then FreeEntity TrEnt1(id) : FreeEntity TrEnt2(id) : TrEnt1(id) = 0 : TrEnt2(id) = 0
 		Else
 			If TrEnt1(id) = 0
-				TrEnt1(id) = KitCopy("monorail_trainFront")
-				TrEnt2(id) = KitCopy("monorail_trainPassenger")
+				TrEnt1(id) = KitCopy("monorail_trainFront", ViewRoot)
+				TrEnt2(id) = KitCopy("monorail_trainPassenger", ViewRoot)
 				ScaleEntity TrEnt1(id), TRAIN_SCALE, TRAIN_SCALE, TRAIN_SCALE
 				ScaleEntity TrEnt2(id), TRAIN_SCALE, TRAIN_SCALE, TRAIN_SCALE
 			EndIf

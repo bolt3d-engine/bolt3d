@@ -165,10 +165,10 @@ Downloaded from kenney.nl (CC0, 150 models, 6.7 MB zip with DAE, FBX, glTF, OBJ,
 |---|---|
 | Ground | `terrain`, `terrain_side*` for the map edge |
 | Obstacles | `crater`, `craterLarge`, `rock_largeA/B`, `meteor*` |
-| Deposits | crystal: `rock_crystals`, `rock_crystalsLargeA/B`; ore: `rocks_smallA/B`; ice: no ice model, so tint `rock_crystals` pale blue (`EntityColor`) |
+| Deposits | ore: `rocks_smallA` (stretched tall, tinted); ice and crystal: the kit's textures are red-orange and a tint can only darken them, so both are plain shapes in the view: ice = pale-blue blocks, crystal = glowing violet cone shards |
 | Landing pad and rocket | `platform_large` + stacked `rocket_baseA`, `rocket_fuelA`, `rocket_topA` (stack offsets need fitting) |
 | Station | `platform_small` / `platform_straight`, `gate_simple` |
-| Habitat dome | `hangar_roundGlass` (3.3 wide: scale to fit its tile) |
+| Habitat dome | `hangar_roundGlass` (3.3 wide: scale to 0.3 to fit its tile; `EntityAlpha` 0.45 so it reads as glass) |
 | Extractor | `machine_generator`, `machine_barrel`, `structure` |
 | Monorail track | `monorail_trackStraight`, `monorail_trackCornerSmall`, `monorail_trackCornerLarge`, `monorail_trackSupport`, `monorail_trackSupportCorner`, `monorail_trackSlope` (unused on a flat map) |
 | Trains | `monorail_trainFront`, `monorail_trainEnd`, `monorail_trainPassenger`, `monorail_trainCargo` |
