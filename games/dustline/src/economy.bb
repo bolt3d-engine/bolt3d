@@ -1,0 +1,257 @@
+; economy.bb - days, the rocket, production, payday, colonists leaving, win and lose. SimTick runs one tick of it all.
+
+Const GR_NONE = 0, GR_WON = 1, GR_LOST = 2
+
+Global DayTick = 0                       ; ticks into the day, 0 .. DAY_TICKS - 1
+Global RocketOnPad = 0                   ; the rocket sits on the pad between landing and ROCKET_LEAVES
+Global RocketOffer = 0                   ; colonists it brings today
+Global WaitingForPanel = 0               ; 1 from landing until TakeColonists: the game is paused
+Global DebtStreak = 0                    ; paydays in a row that ended below zero
+Global GameResult = GR_NONE
+Global LoseReason$ = ""
+
+; ---- Event log: the newest text is last ----
+Dim LogText$(8)
+
+Function LogEvent(text$)
+	Local i
+	For i = 0 To 7 : LogText(i) = LogText(i + 1) : Next
+	LogText(8) = text
+End Function
+
+; Back to the start of day 1: the rocket lands on the first SimTick.
+Function ResetEconomy()
+	Local i
+	DayTick = 0 : RocketOnPad = 0 : RocketOffer = 0 : WaitingForPanel = 0
+	DebtStreak = 0 : GameResult = GR_NONE : LoseReason = ""
+	For i = 0 To 3 : PadCargo(i) = 0 : Next
+	For i = 0 To 8 : LogText(i) = "" : Next
+End Function
+
+; ---- Counting ----
+
+; Everyone: housed, waiting at stations, and riding trains.
+Function Population%()
+	Local i, j, n = 0
+	For i = 0 To MAX_STATIONS
+		n = n + StResidents(i)
+		For j = 0 To MAX_STATIONS : n = n + Waiting(i, j) : Next
+	Next
+	For i = 1 To TrainCount
+		If TrLine(i) <> 0 Then n = n + TrainPassengers(i)
+	Next
+	Return n
+End Function
+
+Function Workers%()
+	Local b, n = 0
+	For b = 1 To MAX_BUILDINGS
+		If BKind(b) = B_EXTRACTOR Then n = n + BWorkers(b)
+	Next
+	Return n
+End Function
+
+; Residents without an extractor to work at.
+Function IdleCount%()
+	Local i, n = 0
+	For i = 1 To StationCount : n = n + StResidents(i) : Next
+	Return n - Workers()
+End Function
+
+; Residents of a station who work (its extractors' workers).
+Function StationWorkers%(st)
+	Local b, n = 0
+	For b = 1 To MAX_BUILDINGS
+		If BKind(b) = B_EXTRACTOR And BStation(b) = st Then n = n + BWorkers(b)
+	Next
+	Return n
+End Function
+
+; A station's residents fill its extractors in build order, EXTRACTOR_WORKERS each.
+Function AssignWorkers()
+	Local b, st, left, n
+	For st = 1 To StationCount
+		left = StResidents(st)
+		For b = 1 To MAX_BUILDINGS
+			If BKind(b) = B_EXTRACTOR And BStation(b) = st
+				n = left
+				If n > EXTRACTOR_WORKERS Then n = EXTRACTOR_WORKERS
+				BWorkers(b) = n : left = left - n
+			EndIf
+		Next
+	Next
+End Function
+
+; ---- The rocket ----
+
+; Places arrivals into housing: the pad's own plus every station reachable from it.
+Function TotalFreeHousing%()
+	Local s, n = 0, f
+	For s = 1 To StationCount
+		If StationExists(s) And (s = 1 Or NextLine(1, s) > 0)
+			f = FreeHousing(s)
+			If f > 0 Then n = n + f
+		EndIf
+	Next
+	Return n
+End Function
+
+; Takes colonists off the rocket (at most the offer and the free housing) and sends them to their homes;
+; closes the panel. Returns how many came.
+Function TakeColonists%(n)
+	Local cap = TotalFreeHousing()
+	If cap > RocketOffer Then cap = RocketOffer
+	If n > cap Then n = cap
+	If n < 0 Then n = 0
+	Waiting(1, 0) = Waiting(1, 0) + n
+	AssignHomes()
+	RocketOffer = 0 : WaitingForPanel = 0
+	Return n
+End Function
+
+Function LandRocket()
+	RocketOnPad = 1
+	RocketOffer = OFFER_DAY1 + Floor((Day - 1) / 2.0)
+	WaitingForPanel = 1
+	LogEvent "Day " + Day + ": the rocket landed with " + RocketOffer + " colonists"
+End Function
+
+Function SellCargo()
+	Local j, units = 0, total = 0
+	For j = 1 To 3
+		units = units + PadCargo(j)
+		Select j
+			Case RES_ICE : total = total + PadCargo(j) * PRICE_ICE
+			Case RES_ORE : total = total + PadCargo(j) * PRICE_ORE
+			Case RES_CRYSTAL : total = total + PadCargo(j) * PRICE_CRYSTAL
+		End Select
+		PadCargo(j) = 0
+	Next
+	Money = Money + total
+	RocketOnPad = 0
+	LogEvent "Rocket sold " + units + " units for $" + total
+End Function
+
+; ---- Production ----
+
+; BStock counts unit-ticks (PROD x workers each tick), so a day of work makes PROD x workers whole units exactly.
+Function ProduceTick()
+	Local b, rate, whole
+	AssignWorkers()
+	For b = 1 To MAX_BUILDINGS
+		If BKind(b) = B_EXTRACTOR And BWorkers(b) > 0
+			Select BRes(b)
+				Case RES_ICE : rate = PROD_ICE
+				Case RES_ORE : rate = PROD_ORE
+				Case RES_CRYSTAL : rate = PROD_CRYSTAL
+			End Select
+			BStock(b) = BStock(b) + rate * BWorkers(b)
+			If BStock(b) >= DAY_TICKS
+				whole = Floor(BStock(b) / DAY_TICKS)
+				BStock(b) = BStock(b) - whole * DAY_TICKS
+				; an extractor at the pad puts its cargo straight on the rocket's stock
+				If BStation(b) = 1 Then PadCargo(BRes(b)) = PadCargo(BRes(b)) + whole Else StCargo(BStation(b), BRes(b)) = StCargo(BStation(b), BRes(b)) + whole
+			EndIf
+		EndIf
+	Next
+End Function
+
+; ---- Payday and leaving ----
+
+; Takes up to "want" colonists from the waiting lists (everywhere); returns how many went.
+Function LeaveWaiting%(want)
+	Local i, j, n, taken = 0
+	For i = 0 To MAX_STATIONS
+		For j = 0 To MAX_STATIONS
+			n = Waiting(i, j)
+			If n > want - taken Then n = want - taken
+			If n > 0
+				Waiting(i, j) = Waiting(i, j) - n : taken = taken + n
+				If j > 0 Then StIncoming(j) = StIncoming(j) - n
+			EndIf
+		Next
+	Next
+	Return taken
+End Function
+
+; Takes up to "want" riders off the trains.
+Function LeaveTrains%(want)
+	Local t, j, n, taken = 0
+	For t = 1 To TrainCount
+		If TrLine(t) <> 0
+			For j = 0 To MAX_STATIONS
+				n = TrPass(t, j)
+				If n > want - taken Then n = want - taken
+				If n > 0
+					TrPass(t, j) = TrPass(t, j) - n : taken = taken + n
+					If j > 0 Then StIncoming(j) = StIncoming(j) - n
+				EndIf
+			Next
+		EndIf
+	Next
+	Return taken
+End Function
+
+; Takes up to "want" idle residents (highest station first), or with idleOnly = 0 any residents (workers too).
+Function LeaveResidents%(want, idleOnly)
+	Local st, n, taken = 0
+	For st = StationCount To 1 Step -1
+		n = StResidents(st)
+		If idleOnly Then n = n - StationWorkers(st)
+		If n > want - taken Then n = want - taken
+		If n > 0 Then StResidents(st) = StResidents(st) - n : taken = taken + n
+	Next
+	AssignWorkers()
+	Return taken
+End Function
+
+Function ColonistsLeave(count)
+	Local left = count
+	left = left - LeaveWaiting(left)
+	left = left - LeaveTrains(left)
+	AssignWorkers()
+	left = left - LeaveResidents(left, 1)
+	left = left - LeaveResidents(left, 0)
+	LogEvent (count - left) + " colonists left: unpaid wages"
+End Function
+
+Function Payday()
+	Local pop = Population(), cost = WAGE * pop + UPKEEP_TRAIN * CountTrains()
+	AssignWorkers()
+	Money = Money - cost
+	LogEvent "Payday: $" + cost + " for " + pop + " colonists"
+	If Money < 0
+		ColonistsLeave Ceil(pop * LEAVE_SHARE - 0.0001)
+		DebtStreak = DebtStreak + 1
+	Else
+		DebtStreak = 0
+	EndIf
+End Function
+
+; ---- One tick ----
+
+Function SimTick()
+	If GameResult <> GR_NONE Or WaitingForPanel Then Return
+	If DayTick = 0 And RocketOnPad = 0
+		LandRocket()
+		Return
+	EndIf
+	StepTrains()
+	ProduceTick()
+	If Population() >= TARGET_POP
+		GameResult = GR_WON
+		Return
+	EndIf
+	DayTick = DayTick + 1
+	If DayTick = ROCKET_LEAVES Then SellCargo()
+	If DayTick >= DAY_TICKS
+		Payday()
+		If DebtStreak >= 2
+			GameResult = GR_LOST : LoseReason = "Two paydays in debt"
+		ElseIf Day = DEADLINE_DAY
+			GameResult = GR_LOST : LoseReason = "Day " + DEADLINE_DAY + " passed"
+		Else
+			Day = Day + 1 : DayTick = 0 : RocketOnPad = 0
+		EndIf
+	EndIf
+End Function

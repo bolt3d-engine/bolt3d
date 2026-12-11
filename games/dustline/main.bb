@@ -10,6 +10,7 @@ Include "src/path.bb"
 Include "src/network.bb"
 Include "src/trains.bb"
 Include "src/build.bb"
+Include "src/economy.bb"
 Include "src/selftest.bb"
 
 Function ReadCommandLine()

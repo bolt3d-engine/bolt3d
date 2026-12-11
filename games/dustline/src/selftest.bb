@@ -19,6 +19,7 @@ Function SelfTest()
 	TestBuild()
 	TestNetwork()
 	TestTrains()
+	TestEconomy()
 	Print "selftest: " + CheckPass + " passed, " + CheckFail + " failed"
 	End
 End Function
@@ -321,4 +322,122 @@ Function TestTrains()
 	RunTrains(250)
 	RemoveLine l1
 	Check "removed train cargo", TrCargo(t, RES_ORE) = 0 And LogText(8) = "5 ore lost", TrCargo(t, RES_ORE) + " " + LogText(8)
+End Function
+
+; ---- Economy ----
+
+; Starts a fresh patch with the day-1 rocket landed and its colonists declined.
+Function EconomyPatch()
+	BuildPatch()
+	SimTick()
+	TakeColonists(0)
+End Function
+
+; Jumps to the last tick of the day and runs it (payday and the day change happen in it).
+Function PaydayNow()
+	DayTick = DAY_TICKS - 1 : RocketOnPad = 1 : WaitingForPanel = 0
+	SimTick()
+End Function
+
+; Lands the rocket of the given day and returns its offer.
+Function OfferOnDay(d)
+	Day = d : DayTick = 0 : RocketOnPad = 0 : WaitingForPanel = 0 : GameResult = GR_NONE
+	SimTick()
+	Return RocketOffer
+End Function
+
+Function TestEconomy()
+	Local a, b, l, m, t, i, ok, e1, e2, e3, tk
+	; offers
+	EconomyPatch()
+	Check "offer grows", OfferOnDay(1) = 4 And OfferOnDay(2) = 4 And OfferOnDay(3) = 5 And OfferOnDay(5) = 6 And WaitingForPanel And RocketOnPad
+	; the game waits for the panel
+	i = DayTick : SimTick()
+	Check "panel pauses", DayTick = i And WaitingForPanel
+	; panel clamps
+	EconomyPatch() : RocketOffer = 7 : StResidents(1) = 1
+	tk = TakeColonists(7)
+	ok = tk = 5 And Waiting(1, 0) = 0 And StResidents(1) = 6 And WaitingForPanel = 0
+	EconomyPatch() : RocketOffer = 7 : StResidents(1) = BASECAMP_HOUSING
+	Check "panel clamps", ok And TakeColonists(7) = 0, "took " + tk
+	; free housing in a reachable station counts, an unreachable one does not
+	EconomyPatch() : a = BuildStation(9, 15) : b = BuildStation(4, 4) : BuildDome 9, 13 : BuildDome 4, 6
+	l = BuildLine(1, a) : StResidents(1) = BASECAMP_HOUSING : RocketOffer = 9
+	tk = TakeColonists(9)
+	Check "panel counts reachable housing", tk = 6 And Waiting(1, a) = 6 And StIncoming(a) = 6 And StIncoming(b) = 0, "took " + tk
+	; production
+	EconomyPatch() : a = BuildStation(9, 15) : Deposit(9, 12) = RES_ICE : b = BuildExtractor(9, 12)
+	StResidents(a) = 4
+	For i = 1 To DAY_TICKS : SimTick() : Next
+	Check "production", StCargo(a, RES_ICE) = 12 And BWorkers(b) = 4, StCargo(a, RES_ICE) + " ice, " + BWorkers(b) + " workers"
+	; workers fill extractors in build order, at most 4 each
+	EconomyPatch() : a = BuildStation(9, 15) : Deposit(9, 12) = RES_ICE : Deposit(8, 13) = RES_ORE : Deposit(10, 13) = RES_ORE
+	e1 = BuildExtractor(9, 12) : e2 = BuildExtractor(8, 13) : e3 = BuildExtractor(10, 13)
+	StResidents(a) = 6 : SimTick()
+	Check "workers in build order", BWorkers(e1) = 4 And BWorkers(e2) = 2 And BWorkers(e3) = 0 And IdleCount() = 0, BWorkers(e1) + " " + BWorkers(e2) + " " + BWorkers(e3)
+	; the rocket sells
+	EconomyPatch()
+	PadCargo(RES_ICE) = 10 : PadCargo(RES_CRYSTAL) = 5
+	DayTick = ROCKET_LEAVES - 1 : RocketOnPad = 1 : m = Money
+	SimTick()
+	ok = Money = m + 325 And PadCargo(RES_ICE) = 0 And PadCargo(RES_CRYSTAL) = 0 And RocketOnPad = 0
+	PadCargo(RES_ORE) = 3 : SimTick()
+	Check "rocket sells", ok And PadCargo(RES_ORE) = 3 And Left(LogText(8), 11) = "Rocket sold", Money + " of " + (m + 325) + " " + LogText(8)
+	; payday
+	EconomyPatch() : BuildStation(9, 15) : l = BuildLine(1, 2) : BuyTrain l
+	Waiting(1, 0) = 20 : Money = 5000
+	PaydayNow()
+	Check "payday", Money = 5000 - 340 And Day = 2 And DebtStreak = 0 And DayTick = 0 And RocketOnPad = 0, "money " + Money
+	; debt departures: 3 waiting, 5 idle, 12 working
+	EconomyPatch() : a = BuildStation(9, 15)
+	Deposit(9, 12) = RES_ICE : Deposit(10, 12) = RES_ICE : Deposit(11, 12) = RES_ICE
+	BuildExtractor 9, 12 : BuildExtractor 10, 12 : BuildExtractor 11, 12
+	StResidents(a) = 17 : Waiting(1, 0) = 3 : Money = 100
+	PaydayNow()
+	Check "debt departures", Money = -200 And Population() = 16 And Waiting(1, 0) = 0 And StResidents(a) = 16 And DebtStreak = 1 And LogText(8) = "4 colonists left: unpaid wages", Money + " pop " + Population() + " streak " + DebtStreak + " " + LogText(8)
+	; then workers, newest station first
+	EconomyPatch() : a = BuildStation(9, 15) : b = BuildStation(4, 4)
+	Deposit(9, 12) = RES_ICE : Deposit(4, 7) = RES_ICE
+	BuildExtractor 9, 12 : e2 = BuildExtractor(4, 7)
+	StResidents(a) = 4 : StResidents(b) = 4 : Money = -1000
+	PaydayNow()
+	Check "workers leave newest first", StResidents(b) = 2 And StResidents(a) = 4 And BWorkers(e2) = 2 And Population() = 6, StResidents(b) + " " + StResidents(a) + " pop " + Population()
+	; riding trains leave before idle residents
+	EconomyPatch() : a = BuildStation(9, 15) : l = BuildLine(1, a)
+	TrPass(1, a) = 5 : StIncoming(a) = 5 : StResidents(1) = 5 : Money = -1000
+	PaydayNow()
+	Check "riders leave first", TrPass(1, a) = 3 And StIncoming(a) = 3 And StResidents(1) = 5 And Population() = 8, TrPass(1, a) + " " + StIncoming(a) + " " + StResidents(1)
+	; two debts lose, one is forgiven
+	EconomyPatch() : Waiting(1, 0) = 30 : Money = 0
+	PaydayNow()
+	ok = GameResult = GR_NONE And DebtStreak = 1
+	PaydayNow()
+	Check "two debts lose", ok And GameResult = GR_LOST And LoseReason = "Two paydays in debt", "result " + GameResult + " " + LoseReason
+	EconomyPatch() : Waiting(1, 0) = 10 : Money = 0
+	PaydayNow()
+	Money = 5000
+	PaydayNow()
+	Check "one debt forgiven", GameResult = GR_NONE And DebtStreak = 0 And Day = 3
+	; win beats the deadline
+	EconomyPatch() : Day = DEADLINE_DAY : Waiting(1, 0) = TARGET_POP : Money = 9999
+	PaydayNow()
+	ok = GameResult = GR_WON
+	EconomyPatch() : Day = DEADLINE_DAY : Waiting(1, 0) = TARGET_POP - 1 : Money = 9999
+	PaydayNow()
+	Check "win beats deadline", ok And GameResult = GR_LOST And LoseReason = "Day 30 passed", "result " + GameResult + " " + LoseReason
+	EconomyPatch() : Waiting(1, 0) = TARGET_POP
+	SimTick()
+	Check "win on any tick", GameResult = GR_WON
+	; a finished game stops
+	i = DayTick : SimTick()
+	Check "finished game stops", DayTick = i
+	; demolishing a station sends riders bound for it to the pad, homeless
+	EconomyPatch() : a = BuildStation(9, 15) : b = BuildStation(4, 4)
+	l = BuildLine(1, a) : BuildLine a, b
+	TrPass(1, b) = 3 : StIncoming(b) = 3
+	Demolish 4, 4
+	Check "demolish riders homeless", TrPass(1, b) = 0 And TrPass(1, 0) = 3 And StIncoming(b) = 0, TrPass(1, b) + " " + TrPass(1, 0) + " " + StIncoming(b)
+	; a new game starts clean
+	NewGame 7
+	Check "new game resets economy", DayTick = 0 And DebtStreak = 0 And GameResult = GR_NONE And RocketOnPad = 0 And LogText(8) = "" And PadCargo(1) = 0 And Day = 1
 End Function

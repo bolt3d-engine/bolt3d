@@ -10,17 +10,8 @@ Dim BX(MAX_BUILDINGS), BZ(MAX_BUILDINGS)
 Dim BStation(MAX_BUILDINGS)              ; a station's own id, or the station a dome/extractor belongs to
 Dim BRes(MAX_BUILDINGS)                  ; an extractor's resource
 Dim BWorkers(MAX_BUILDINGS)
-Dim BStock#(MAX_BUILDINGS)               ; production in progress
+Dim BStock#(MAX_BUILDINGS)               ; production in progress (unit-ticks: DAY_TICKS make one unit)
 
-
-; ---- Event log: the newest text is last (Task 7 replaces this stub) ----
-Dim LogText$(8)
-
-Function LogEvent(text$)
-	Local i
-	For i = 0 To 7 : LogText(i) = LogText(i + 1) : Next
-	LogText(8) = text
-End Function
 
 Function Refuse(reason$)
 	LastRefusal = reason
@@ -40,13 +31,13 @@ Function NewGame(mapSeed)
 	For i = 0 To MAX_LINES
 		LnA(i) = 0 : LnB(i) = 0 : LnLen(i) = 0 : LnTrains(i) = 0
 	Next
-	For i = 0 To 8 : LogText(i) = "" : Next
 	ResetTrains()
 	StationCount = 0
 	GenerateMap mapSeed
 	PlaceStation PadX, PadZ, 2
 	RebuildNetwork()
 	Money = START_MONEY : Day = 1 : LastRefusal = ""
+	ResetEconomy()
 End Function
 
 ; ---- Lookups ----
@@ -331,6 +322,12 @@ Function Demolish%(x, z)
 			Next
 			For i = 1 To StationCount
 				Waiting(i, 0) = Waiting(i, 0) + Waiting(i, id) : Waiting(i, id) = 0
+			Next
+			; riders on other lines bound for this station become homeless, heading for the pad
+			For i = 1 To TrainCount
+				If TrLine(i) <> 0 And TrPass(i, id) > 0
+					TrPass(i, 0) = TrPass(i, 0) + TrPass(i, id) : TrPass(i, id) = 0
+				EndIf
 			Next
 			StResidents(id) = 0 : StIncoming(id) = 0
 			For i = StX(id) To StX(id) + StSize(id) - 1
