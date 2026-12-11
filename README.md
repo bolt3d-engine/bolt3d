@@ -126,7 +126,7 @@ to music on a floor of coloured tiles, its tail bent with `VertexCoords`, everyt
 add `--mute` for silence. The model (CC0) and the music (CC-BY) come from OpenGameArt.org, credited in
 [`samples/blitz/shark/CREDITS.md`](samples/blitz/shark/CREDITS.md).
 
-**Four whole games** are in `samples/blitz/games/`, each with an intro, menus, settings, saved progress, music, credits
+**Five whole games** are in `samples/blitz/games/`, each with an intro, menus, settings, saved progress, music, credits
 and a self-test mode, and each in the IDE's examples pane under Games:
 
 | Game | What it is |
@@ -135,9 +135,10 @@ and a self-test mode, and each in the IDE's examples pane under Games:
 | [Emberwall](samples/blitz/games/emberwall/README.md) | Tower defence: the fire mage against the Witch King's army in ten battles, with physics enemies |
 | [TENSILE](samples/blitz/games/tensile/README.md) | A first-person physics puzzle demo in three chambers, with a tether to climb and swing on |
 | [Cargo Hill](samples/blitz/games/cargo-hill/README.md) | A springy cart delivers fragile cargo over 2D hills in eight levels; Bolt's 2D physics |
+| [Dustline](samples/blitz/games/dustline/README.md) | A colony economy on a random planet: monorail lines, domes and mines, a rocket every day and wages to pay; Kenney's Space Kit in 3D |
 
 Run one with, for example, `dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/emberwall/main.bb
---release`. Their media come from OpenGameArt.org under CC0, CC-BY and CC-BY-SA, credited in each game's own
+--release`. Their media come from OpenGameArt.org and Kenney.nl under CC0, CC-BY and CC-BY-SA, credited in each game's own
 `CREDITS.md`.
 
 ### The IDE: Bolt3D

@@ -5,7 +5,7 @@ using Xunit.Abstractions;
 
 namespace Bolt.Blitz.SmokeTests;
 
-/// <summary>Dustline (games/dustline/main.bb), the colony-economy game: its self-test, its bots (<c>-- autotest</c>:
+/// <summary>Dustline (samples/blitz/games/dustline/main.bb), the colony-economy game: its self-test, its bots (<c>-- autotest</c>:
 /// a careful, a greedy and an idle player run headless through the same build and take functions a person uses), every
 /// screen shown once (<c>autotest quick</c>), and the real menus driven by keys. Each run is in a temporary copy of the
 /// game's folder (the game writes screenshots, settings.cfg and best.sav beside itself).</summary>
@@ -17,7 +17,7 @@ public sealed class DustlineTests(ITestOutputHelper log)
 
     static string Here([CallerFilePath] string thisFile = "") => Path.GetDirectoryName(thisFile)!;
 
-    static string GameFolder() => Path.GetFullPath(Path.Combine(Here(), "..", "..", "games", "dustline"));
+    static string GameFolder() => Path.GetFullPath(Path.Combine(Here(), "..", "..", "samples", "blitz", "games", "dustline"));
 
     static void CopyFolder(string from, string to)
     {

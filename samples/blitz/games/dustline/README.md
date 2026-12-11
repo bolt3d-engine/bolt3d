@@ -13,7 +13,7 @@ random map per game, about 20 to 40 minutes.
 From the repository root:
 
 ```
-dotnet run --project tools/Bolt.Cli -- run games/dustline/main.bb
+dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/dustline/main.bb
 ```
 
 Add `--release` for a faster build without debug checks, `--mute` for silence. The game opens in a window (Bolt
@@ -67,7 +67,7 @@ worker than ice, but they are farther away: a long line is paid back by the trai
 ## Settings and save files
 
 Settings: sound volume, music volume, window size (640 x 480 to 1920 x 1080). They are saved with the best result
-in the game's folder, `games/dustline/`, as plain text: `settings.cfg` and `best.sav`. A missing or damaged file
+in the game's folder, `samples/blitz/games/dustline/`, as plain text: `settings.cfg` and `best.sav`. A missing or damaged file
 gives the defaults. Neither file is kept in git.
 
 ## Self-test, bots and screenshots
@@ -85,7 +85,7 @@ Words after `--` choose how it runs:
 | `trace` | Prints a line at each change of screen and each rocket panel (used by the keyboard smoke test) |
 
 ```
-dotnet run --project tools/Bolt.Cli -- run games/dustline/main.bb --no-wait --mute -- selftest
+dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/dustline/main.bb --no-wait --mute -- selftest
 ```
 
 The smoke tests in `tests/Bolt.Blitz.SmokeTests/DustlineTests.cs` run these and also type keys into the game. On

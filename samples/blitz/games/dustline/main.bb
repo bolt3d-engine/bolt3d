@@ -1,6 +1,6 @@
 ; DUSTLINE - a small colony-economy game for Bolt3D.
 ; Run from the repository root:
-;   dotnet run --project tools/Bolt.Cli -- run games/dustline/main.bb
+;   dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/dustline/main.bb
 ; Words after "--": selftest, autotest [quick], shots [small|tiny], seed N, trace.
 
 Include "src/globals.bb"

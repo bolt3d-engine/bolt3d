@@ -42,7 +42,7 @@ delivered and producing. A session is one random map, about 20–40 minutes.
 - Bolt / Blitz3D BASIC, run with `bolt run`. Always a window; fixed mode list (default 1280x720).
 - Assets: Kenney Space Kit (CC0). Audio from a CC0 Kenney sound pack if used. Everything credited in `CREDITS.md`
   and on a credits screen anyway.
-- Lives in `games/dustline/` like the other games: `main.bb`, `src/*.bb`, `media/`, `CREDITS.md`, `README.md`.
+- Lives in `samples/blitz/games/dustline/` like the other games: `main.bb`, `src/*.bb`, `media/`, `CREDITS.md`, `README.md`.
 - Must be verifiable without watching: an `-- autotest` mode (see Testing).
 
 ## Approaches considered
@@ -158,7 +158,7 @@ Downloaded from kenney.nl (CC0, 150 models, 6.7 MB zip with DAE, FBX, glTF, OBJ,
   `LoadMesh` bakes in, so after loading recentre it: `PositionMesh m, 2, 0, -1.5` (X is mirrored into Blitz's axes).
   Do this in one helper that loads every kit model. The OBJ files are already centred and are the fallback.
 - Models are sized for a **1-unit tile** (`terrain` is 1 × 1). Copy only the models the game uses into
-  `games/dustline/media/models/`, with their `.mtl` files.
+  `samples/blitz/games/dustline/media/models/`, with their `.mtl` files.
 - What exists, and the suggested use:
 
 | Game piece | Space Kit models |
