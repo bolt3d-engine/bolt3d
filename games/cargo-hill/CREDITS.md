@@ -3,13 +3,16 @@
 All media was downloaded from OpenGameArt.org (OGA). The licence of each asset was checked on its OGA page. All are CC0
 (https://creativecommons.org/publicdomain/zero/1.0/), so no attribution is required; credits are given anyway.
 
+Everything else is drawn by the program itself (gfx.bb): the cart, wheels, barrels, the glass box, logs, planks,
+the see-saw, the finish flag, the hills, the ground and the night.
+
 ## Art (media/gfx/)
 
 | File(s) | Title (source file) | Author | OGA URL | Licence | Changes |
 |---|---|---|---|---|---|
-| crate.png, steel.png, glass.png, barrel.png | Physics assets (elementWood010, elementMetal011, elementGlass012, elementWood000) | Kenney | https://opengameart.org/content/physics-assets | CC0 | scaled 70 to 64 px, alpha turned into black colour key |
-| coin.png, flag.png | Platformer Pack Redux (coinGold, flagRed1) | Kenney | https://opengameart.org/content/platformer-pack-redux-360-assets | CC0 | scaled to 32 and 64 px, black colour key |
-| cloud1-3.png, tree1.png, tree2.png, bush1.png, moon.png | Background Elements Redux (cloud1, cloud2, cloud5, tree, treeSmall_green1, bush1, moon) | Kenney | https://opengameart.org/content/background-elements-redux | CC0 | clouds scaled to 200 px wide, black colour key |
+| crate.png | Physics assets (elementWood010) | Kenney | https://opengameart.org/content/physics-assets | CC0 | scaled 70 to 64 px, alpha turned into black colour key |
+| coin.png | Platformer Pack Redux (coinGold) | Kenney | https://opengameart.org/content/platformer-pack-redux-360-assets | CC0 | scaled to 32 px, black colour key |
+| cloud1.png, cloud3.png, tree1.png, bush1.png, moon.png | Background Elements Redux (cloud1, cloud5, tree, bush1, moon) | Kenney | https://opengameart.org/content/background-elements-redux | CC0 | clouds scaled to 200 px wide, black colour key |
 
 ## Music (media/music/)
 

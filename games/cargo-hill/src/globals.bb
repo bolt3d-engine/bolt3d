@@ -92,7 +92,7 @@ End Type
 
 ; ---- images (gfx.bb) ----
 Global ImgFloor, ImgCab, ImgBack, ImgArm, ImgWheel, ImgCrate, ImgBarrel, ImgGlass, ImgPlank, ImgSeesaw, ImgLog
-Global ImgCoin, ImgFlag, ImgCloud1, ImgCloud2, ImgTree, ImgBush, ImgSign, ImgBeam, ImgMoon
+Global ImgCoin, ImgFlag, ImgCloud1, ImgCloud2, ImgTree, ImgBush, ImgSign, ImgMoon
 Global ImgCrateN, ImgBarrelN, ImgGlassN, ImgPlankN, ImgSeesawN, ImgLogN   ; night versions are drawn darker by DarkCopy
 
 ; ---- fonts and sounds ----

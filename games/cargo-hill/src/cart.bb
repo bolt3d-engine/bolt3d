@@ -109,6 +109,8 @@ End Function
 Function DriveCart()
 	Local touchR = WheelTouches(CartWheelR), touchF = WheelTouches(CartWheelF)
 	If touchR Or touchF
+		; a hard landing after a real flight: the springs boing
+		If CartAirFrames > 24 Then PlaySfx(SndBoing, 0.6)
 		CartOnGround = 1 : CartAirFrames = 0
 	Else
 		CartOnGround = 0 : CartAirFrames = CartAirFrames + 1

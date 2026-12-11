@@ -132,6 +132,10 @@ Function RunAutoTest()
 	Next
 	If CmdLevel = 0
 		EndingScreen()
+		; the level select again, now with the medals just won
+		LevelSelect()
+		; the garage's upgrades, measured on a test track
+		If Not QuickTest Then UpgradeBench()
 	EndIf
 	Print "autotest done: " + delivered + " of " + (toN - fromN + 1) + " delivered"
 End Function

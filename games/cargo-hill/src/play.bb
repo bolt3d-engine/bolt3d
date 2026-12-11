@@ -408,7 +408,7 @@ End Function
 
 ; ---- the upgrade bench (self-test): proves that each upgrade changes the physics ----
 ; For each level 0..3 of one upgrade (the others at 0), full throttle on track 99: the time to cover the 1500-pixel
-; drag strip, the speed at its end, and how far up the 38-degree climb the cart gets.
+; drag strip, the speed at its end, and how far up the steepening climb the cart gets.
 Global BenchMode, BenchDrop
 Function UpgradeBench()
 	Local kind, u
@@ -451,7 +451,7 @@ Function UpgradeBench()
 				Case 2 : nm = "wheels"
 				Case 3 : nm = "suspension"
 			End Select
-			Print "upgrade " + nm + " " + u + ": drag " + FormatTime(dragF / 60.0) + ", speed " + Int(vEnd) + ", climb " + Int(top - 1960) + " px, drop: glass jolt " + Int(jolt) + ", rebound " + Int(rebound)
+			Print "upgrade " + nm + " " + u + ": drag " + FormatTime(dragF / 60.0) + ", speed " + Int(vEnd) + ", climbs " + Int(Clamp(top - 1700, 0, 1200)) + " px of 1200, drop: glass jolt " + Int(jolt) + ", rebound " + Int(rebound)
 			EndLevel()
 		Next
 	Next

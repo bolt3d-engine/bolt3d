@@ -109,7 +109,7 @@ Function MakeImages()
 	Color 120, 80, 45 : Rect 9, 2, 2, 5, 1
 	MidHandle ImgLog
 
-	ImgCoin = LoadArt("coin.png", 24, 24)
+	ImgCoin = LoadArt("coin.png", 32, 32)
 	If ImgCoin = 0
 		ImgCoin = NewImage(24, 24)
 		Color 200, 140, 20 : Oval 0, 0, 24, 24, 1
@@ -156,9 +156,12 @@ Function MakeImages()
 	EndIf
 	HandleImage ImgBush, ImageWidth(ImgBush) / 2, ImageHeight(ImgBush)
 
-	ImgMoon = NewImage(80, 80)
-	Color 240, 240, 215 : Oval 0, 0, 80, 80, 1
-	Color 215, 215, 190 : Oval 18, 20, 16, 16, 1 : Oval 46, 44, 12, 12, 1 : Oval 50, 16, 9, 9, 1
+	ImgMoon = LoadArt("moon.png", 78, 80)
+	If ImgMoon = 0
+		ImgMoon = NewImage(80, 80)
+		Color 240, 240, 215 : Oval 0, 0, 80, 80, 1
+		Color 215, 215, 190 : Oval 18, 20, 16, 16, 1 : Oval 46, 44, 12, 12, 1 : Oval 50, 16, 9, 9, 1
+	EndIf
 	MidHandle ImgMoon
 
 	; night copies of the level pieces

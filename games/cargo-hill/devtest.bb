@@ -1,4 +1,5 @@
-; temporary physics harness: -- N frames shotEvery
+; devtest.bb - a harness for tuning levels and the cart: plays one level with the bot and traces it to stderr.
+; Words after --: level frames shotEvery upgrade (0-3). Level 50: the upgrade bench; 51: the springs at rest.
 Include "src/globals.bb"
 Include "src/audio.bb"
 Include "src/gfx.bb"
