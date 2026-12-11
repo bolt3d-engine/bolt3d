@@ -20,6 +20,7 @@ Function SelfTest()
 	TestNetwork()
 	TestTrains()
 	TestEconomy()
+	TestView()
 	Print "selftest: " + CheckPass + " passed, " + CheckFail + " failed"
 	End
 End Function
@@ -440,4 +441,49 @@ Function TestEconomy()
 	; a new game starts clean
 	NewGame 7
 	Check "new game resets economy", DayTick = 0 And DebtStreak = 0 And GameResult = GR_NONE And RocketOnPad = 0 And LogText(8) = "" And PadCargo(1) = 0 And Day = 1
+End Function
+
+; ---- The view ----
+
+; Sides of a tile: 0 north (-z), 1 east (+x), 2 south (+z), 3 west (-x); a piece goes from the side it is entered by
+; to the side it is left by.
+Function TestView()
+	Local ok, seen[3], a, y, i, d, e
+	TrackPiece 0, 2
+	ok = (PieceName = "monorail_trackStraight" And PieceYaw = 0)
+	TrackPiece 2, 0
+	ok = ok And PieceName = "monorail_trackStraight" And PieceYaw = 0
+	Check "track piece N-S straight", ok, PieceName + " " + PieceYaw
+	TrackPiece 1, 3
+	ok = (PieceName = "monorail_trackStraight" And PieceYaw = 90)
+	TrackPiece 3, 1
+	ok = ok And PieceName = "monorail_trackStraight" And PieceYaw = 90
+	Check "track piece E-W straight", ok, PieceName + " " + PieceYaw
+	ok = 1 : a = 0
+	For i = 0 To 3
+		d = i : e = (i + 1) Mod 4
+		TrackPiece d, e
+		y = PieceYaw
+		If PieceName <> "monorail_trackCornerSmall" Then ok = 0
+		TrackPiece e, d
+		If PieceName <> "monorail_trackCornerSmall" Or PieceYaw <> y Then ok = 0
+		seen[i] = y
+	Next
+	For i = 0 To 3
+		For d = i + 1 To 3
+			If seen[i] = seen[d] Then ok = 0
+		Next
+	Next
+	Check "track piece corners", ok, seen[0] + " " + seen[1] + " " + seen[2] + " " + seen[3]
+	; picking: the middle of the screen is the tile the camera looks at; the corner can be beyond the map
+	NewGame 7 : BuildView()
+	SetCamera 10, 12, 20, 180
+	a = PickTileAt(640, 360)
+	Check "pick centre tile", a = 12 * MAP_N + 10 And PickX = 10 And PickZ = 12, a + " at " + PickX + "," + PickZ
+	SetCamera 14, 14, 16, 90
+	CameraProject Camera, 17, 0, 12
+	a = PickTileAt(ProjectedX(), ProjectedY())
+	Check "pick projected tile", PickX = 17 And PickZ = 12, PickX + "," + PickZ
+	SetCamera 0, 0, 20, 90
+	Check "pick off the map", PickTileAt(0, 0) = -1 And PickX = -1
 End Function
