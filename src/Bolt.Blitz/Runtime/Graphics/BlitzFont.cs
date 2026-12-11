@@ -98,8 +98,10 @@ internal sealed class BlitzFont : IDisposable
 
     // ----- loading -----
 
-    /// <summary>The default font: the Windows bitmap Courier (exact), else Courier New at a 13-pixel cell, else the
-    /// engine's built-in font; the last two are spaced with Blitz3D's fixed table (8 pixels a character).</summary>
+    /// <summary>The default font: the Windows bitmap Courier (exact); off Windows the engine's built-in pixel font
+    /// (ProggyClean), drawn for this 13-pixel cell. Every outline font tried there (Courier, Courier New, Menlo) loses
+    /// strokes when cut to whole pixels at this size: the left stem of "m", the crossbar of "e". All but the first are
+    /// spaced with Blitz3D's fixed table (8 pixels a character).</summary>
     internal static BlitzFont CreateDefault()
     {
         var fixedWidths = new int[256];
@@ -107,8 +109,11 @@ internal sealed class BlitzFont : IDisposable
             fixedWidths[code] = Windows1252.IsUndefined((byte)code) ? 0 : DefaultAdvance;
         if (WindowsBitmapCourier(12) is { } courier)
             return new BlitzFont(courier, true, DefaultHeight, false, fixedWidths);
-        // Off Windows a stand-in comes before Courier New itself (macOS has it): at this size Courier New's thin strokes
-        // nearly vanish without GDI's hinting, and the stand-ins are nearer to the bitmap font's weight.
+        if (!OperatingSystem.IsWindows()
+            && TryLoad(() => Font.LoadBuiltInForCellHeight(DefaultHeight, monochrome: true)) is { } pixelFont)
+            return new BlitzFont(pixelFont, true, DefaultHeight, false, fixedWidths);
+        // A stand-in comes before Courier New itself: at this size Courier New's thin strokes nearly vanish without GDI's
+        // hinting, and the stand-ins are nearer to the bitmap font's weight.
         if (Substitute("courier", DefaultHeight, false, false) is { } likeCourier)
             return new BlitzFont(likeCourier, true, DefaultHeight, false, fixedWidths);
         if (TryLoad(() => Font.LoadSystemForCellHeight("Courier New", DefaultHeight, monochrome: true)) is { } courierNew)
@@ -150,13 +155,15 @@ internal sealed class BlitzFont : IDisposable
     }
 
     /// <summary>Families that stand in for the fonts Blitz programs name, where Windows' own are not installed: first
-    /// the ones drawn to the same widths (Liberation, Arimo, Cousine, Tinos), then the nearest common ones.</summary>
+    /// the ones drawn to the same widths (Liberation, Arimo, Cousine, Tinos), then the nearest common ones. For Courier
+    /// the sturdy monospace faces (DejaVu, Noto, Menlo) come before Apple's Courier and Courier New: their strokes are
+    /// thinner than a pixel at the default font's size and break apart when cut to whole pixels.</summary>
     static readonly (string[] Wanted, string[] Instead)[] Substitutes =
     [
         (["arial", "helvetica", "ms sans serif", "microsoft sans serif"],
             ["Arial", "Liberation Sans", "Arimo", "Helvetica", "Helvetica Neue", "DejaVu Sans", "Noto Sans"]),
         (["courier new", "courier", "fixedsys", "terminal", "lucida console", "consolas"],
-            ["Liberation Mono", "Cousine", "Courier", "DejaVu Sans Mono", "Noto Sans Mono", "Menlo", "Courier New"]),
+            ["Liberation Mono", "Cousine", "DejaVu Sans Mono", "Noto Sans Mono", "Menlo", "Courier", "Courier New"]),
         (["times new roman", "times", "ms serif", "georgia"],
             ["Times New Roman", "Liberation Serif", "Tinos", "Times", "DejaVu Serif", "Noto Serif"]),
         (["verdana", "tahoma", "trebuchet ms", "segoe ui", "comic sans ms", "impact", "system"],

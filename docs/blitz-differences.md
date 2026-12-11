@@ -942,9 +942,12 @@ the behaviour follows FMOD 3's documented rules and is judged by ear.
   Windows does not always pick Arial: `LoadFont("blitz")` gives an 8x13 bitmap face there, so a program that
   relies on such a name looks different here (pxGUI's Font Image Creator does).
 - **Fonts on Linux and macOS.** The default font there is not Windows' bitmap Courier (the file belongs to Windows)
-  but the nearest installed fixed-width font (Liberation Mono, Cousine, Courier, DejaVu Sans Mono, Menlo, last Courier
-  New, whose thin strokes almost vanish at this size), in the same cell: 13 pixels high and 8 wide, so everything a program measures or positions is the same and only the
-  letter shapes differ. `LoadFont` looks in the system's font folders; a family that is not installed is replaced by
+  but Bolt's built-in pixel font, ProggyClean, drawn pixel by pixel for this size, in the same cell: 13 pixels high and
+  8 wide, so everything a program measures or positions is the same and only the letter shapes differ (its baseline is
+  one pixel higher). Outline fonts lose strokes at this size when cut to whole pixels without Windows' hinting (Apple's
+  Courier broke "e" and "n", Menlo dropped the left stem of "m", Courier New almost vanishes), so none is used for it.
+  `LoadFont "courier"` (and Fixedsys, Terminal, Lucida Console, Consolas) gets the first installed of Liberation Mono,
+  Cousine, DejaVu Sans Mono, Noto Sans Mono, Menlo, Courier and Courier New. `LoadFont` looks in the system's font folders; a family that is not installed is replaced by
   one drawn to the same widths where there is one (Arial by Liberation Sans or Arimo, Courier New by Liberation Mono
   or Cousine, Times New Roman by Liberation Serif or Tinos), then by the nearest common family (Helvetica, DejaVu,
   Noto), then by Arial's replacement, then by any installed font. `LoadFont` returns 0 only when the machine has no

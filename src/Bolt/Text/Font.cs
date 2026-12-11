@@ -97,15 +97,29 @@ public sealed class Font : GraphicsResource
             }
             if (s_default == null)
             {
-                using var stream = typeof(Font).Assembly.GetManifestResourceStream("Bolt.ProggyClean.ttf")
-                    ?? throw new InvalidOperationException("The built-in font is missing from the Bolt assembly.");
-                var data = new byte[stream.Length];
-                stream.ReadExactly(data);
-                s_default = Bake(data, Sizing.Pixels(13, false), "ProggyClean", isDefault: true);
+                s_default = Bake(BuiltInFontData(), Sizing.Pixels(13, false), "ProggyClean", isDefault: true);
                 s_defaultDevice = device;
             }
             return s_default;
         }
+    }
+
+    /// <summary>The built-in font (ProggyClean, the one <see cref="Default"/> uses) as a font of its own, sized by cell
+    /// height as <see cref="LoadForCellHeight"/> sizes a file. ProggyClean is drawn pixel by pixel for a 13-pixel cell,
+    /// so at that height with <paramref name="monochrome"/> every stroke lands on whole pixels. The caller owns it.</summary>
+    public static Font LoadBuiltInForCellHeight(int cellHeight, bool monochrome = false)
+    {
+        CheckPixels(cellHeight, nameof(cellHeight), "cell height");
+        return Bake(BuiltInFontData(), Sizing.Cell(cellHeight, monochrome), "ProggyClean", isDefault: false);
+    }
+
+    private static byte[] BuiltInFontData()
+    {
+        using var stream = typeof(Font).Assembly.GetManifestResourceStream("Bolt.ProggyClean.ttf")
+            ?? throw new InvalidOperationException("The built-in font is missing from the Bolt assembly.");
+        var data = new byte[stream.Length];
+        stream.ReadExactly(data);
+        return data;
     }
 
     /// <summary>

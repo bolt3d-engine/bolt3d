@@ -50,7 +50,7 @@ The runner works on Windows and Linux too. What still fails where is in `docs/re
 - **The pictures and exact numbers are Windows'.** Off Windows x64 the recorded numbers are compared with the
   tolerance of their `~` values (`ReferenceMaths.Exact`, and the same rule in `Recordings.Check`).
 - **The default font's pixels are Windows'.** The tests that count the lit pixels of Blitz3D's default font carry
-  `[DefaultFontPixelsFact]` and skip where Windows' `coure.fon` is not there; off Windows a stand-in font is used
+  `[DefaultFontPixelsFact]` and skip where Windows' `coure.fon` is not there; off Windows the built-in pixel font ProggyClean is used
   (see "Fonts on Linux and macOS" in `blitz-differences.md`).
 - **Wayland and macOS.** A test asks `Window.CanBePlaced` before it checks a position (false under Wayland), and
   `Window.MinimisedIsEmpty` before it expects a minimised window of size 0 (true on Windows only). The tests run with the screen locked too.

@@ -254,6 +254,66 @@ public sealed class TextTests(ITestOutputHelper log)
         Assert.StartsWith("X\nbox 1,2 - 7,10\n", output);   // X at the display's top-left
     }
 
+    /// <summary>The default font's letters keep their strokes: each letter below is drawn in one piece of ink (pixels
+    /// touching side by side or corner to corner), and "m" and "n" stand on all their stems (three and two separate runs
+    /// of ink in their lowest row). An outline font cut to whole pixels loses strokes at this size: Apple's Courier read
+    /// "e" as "c", Menlo dropped the left stem of "m".</summary>
+    [Fact]
+    public void The_default_font_draws_each_letter_whole()
+    {
+        const string letters = "acemnorsuvwxz";
+        var output = GraphicsRun.Run(Program($$"""
+            Graphics 64,32,0,2
+            SetBuffer BackBuffer()
+            l$ = "{{letters}}"
+            For i = 1 To Len(l$)
+                Cls
+                Text 0,0,Mid$(l$, i, 1)
+                Dump 0,0,16,13
+            Next
+            """)).Output;
+        var cells = output.Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(letters.Length, cells.Length);
+        var broken = new List<string>();
+        for (var i = 0; i < letters.Length; i++)
+        {
+            var rows = cells[i].Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            var pieces = InkPieces(rows);
+            if (pieces != 1)
+                broken.Add($"'{letters[i]}' in {pieces} pieces:\n{string.Join('\n', rows)}");
+            var stems = letters[i] switch { 'm' => 3, 'n' => 2, _ => 0 };
+            var lowest = rows.LastOrDefault(r => r.Contains('#')) ?? "";
+            var feet = lowest.Split('.', StringSplitOptions.RemoveEmptyEntries).Length;
+            if (stems > 0 && feet != stems)
+                broken.Add($"'{letters[i]}' stands on {feet} stems, not {stems}:\n{string.Join('\n', rows)}");
+        }
+        Assert.True(broken.Count == 0, string.Join("\n\n", broken));
+    }
+
+    /// <summary>The pieces of '#' in the rows, joined side by side and corner to corner.</summary>
+    static int InkPieces(string[] rows)
+    {
+        var seen = new HashSet<(int, int)>();
+        var pieces = 0;
+        for (var y = 0; y < rows.Length; y++)
+            for (var x = 0; x < rows[y].Length; x++)
+            {
+                if (rows[y][x] != '#' || !seen.Add((x, y)))
+                    continue;
+                pieces++;
+                var todo = new Stack<(int X, int Y)>([(x, y)]);
+                while (todo.TryPop(out var p))
+                    for (var dy = -1; dy <= 1; dy++)
+                        for (var dx = -1; dx <= 1; dx++)
+                        {
+                            int nx = p.X + dx, ny = p.Y + dy;
+                            if (ny >= 0 && ny < rows.Length && nx >= 0 && nx < rows[ny].Length && rows[ny][nx] == '#' && seen.Add((nx, ny)))
+                                todo.Push((nx, ny));
+                        }
+            }
+        return pieces;
+    }
+
     // ----- Text -----
 
     /// <summary>Text centred both ways with the default font: x minus half the width, y minus half the height (integer
