@@ -1,0 +1,98 @@
+; Level 9 - switches and gates, ball changers and fans
+name Gates of the Wind
+intro Heavy, light or normal? Change your ball to open gates and ride the wind.
+par 60
+music level3
+sky 3
+camera 0
+lives 3
+map
+.. .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. .. ..
+.. .. .. .. .. .. .. .. .. .. .. .. .. .. .. #a #a #a #a ..
+.. .. .. .. .. .. .. .. .. .. .. .. .. .. .. #a *a Ka #a ..
+.. .. .. .. .. .. .. .. .. .. .. .. .. .. .. #a #a _a #a ..
+.. .. .. .. .. .. .. .. .. .. .. .. #a #a .. .. .. _a #a ..
+.. .. .. .. .. .. .. .. .. .. .. .. #a _a _a _a _a _a #a ..
+.. .. .. .. .. .. .. .. .. .. .. .. #a _a _a _a _a _a #a ..
+.. .. .. .. .. .. .. .. .. .. .. .. #a _a #a *a #a #a #a ..
+.. .. .. #4 #4 #4 #4 #4 .. .. *d #a #a _a #a #a .. .. .. ..
+.. .. .. #4 *4 _4 _4 #4 #4 .. _a #a #a _a #a #a #a _a _a _a
+.. .. .. #4 _4 C4 L4 _4 _4 _a _a Ma Ca _a _a _a Da _a _a Ga
+.. .. .. #4 _4 _4 _4 #4 #4 .. .. #a #a #a #a #a #a _a _a _a
+.. .. .. .. |4 .. .. .. .. .. .. .. .. .. .. .. .. .. .. ..
+.. .. _4 .. |4 .. .. .. .. .. .. .. .. .. .. .. .. .. .. ..
+.. .. _4 .. |4 .. .. .. .. .. .. .. .. .. .. .. .. .. .. ..
+.. .. _4 .. |4 .. .. .. .. .. .. .. .. .. .. .. .. .. .. ..
+.. .. _4 .. |4 .. .. .. .. .. .. .. .. .. .. .. .. .. .. ..
+.. .. .. .. |4 .. .. .. .. .. .. .. .. .. .. .. .. .. .. ..
+.. .. .. #4 _4 #4 .. .. .. .. .. .. .. .. .. .. .. .. .. ..
+.. .. .. #4 H4 #4 .. .. .. .. .. .. .. .. .. .. .. .. .. ..
+.. .. .. #4 C4 #4 .. .. .. .. .. .. .. .. .. .. .. .. .. ..
+.. .. .. #4 _4 #4 .. .. .. .. .. .. .. .. .. .. .. .. .. ..
+.. .. #4 #4 F4 #4 #4 .. .. .. .. .. .. .. .. .. .. .. .. ..
+.. .. #4 _4 _4 _4 #4 .. .. .. .. .. .. .. .. .. .. .. .. ..
+#4 #4 #4 _4 #4 _4 #4 #4 #4 .. .. .. .. .. .. .. .. .. .. ..
+#4 H4 _4 _4 #4 _4 _4 J4 #4 .. .. .. .. .. .. .. .. .. .. ..
+#4 *4 #4 _4 #4 #4 #4 #4 #4 .. .. .. .. .. .. .. .. .. .. ..
+#4 #4 #4 _4 _4 _4 #4 .. .. .. .. .. .. .. .. .. .. .. .. ..
+.. .. #4 _4 S4 _4 #4 .. .. .. .. .. .. .. .. .. .. .. .. ..
+.. .. #4 #4 #4 #4 #4 .. .. .. .. .. .. .. .. .. .. .. .. ..
+end
+fan 3 14 4 e 3 40
+fan 3 15 4 e 3 40
+fan 3 16 4 e 3 40
+fan 3 17 4 e 3 40
+fan 9 11 4 u 3 28
+fan 16 8 10 n 3 40
+hint 3 26 1.5 Grey pad: a heavy ball. It presses heavy switches and ignores the wind
+hint 7 26 1.5 A heavy switch opens the purple gates
+hint 5 19 1.5 Strong side winds! Only a heavy ball crosses safely
+hint 8 11 1.5 Yellow pad: a light ball. Ride the updraft up to the ledge
+hint 11 10 1.2 Light balls jump high: try the pillar
+hint 14 9 1.5 Find the orange switch to open the orange gate
+; heavy ball and the purple gate
+wp 4 28
+wp 4 26
+wp 2 26
+wp 2 27
+wp 2 26
+wp 4 26
+wp 4 24
+wp 6 24
+wp 6 26
+wp 8 26
+wp 6 26
+wp 6 24
+wp 5 24
+wp 5 22
+wp 5 19
+; windy bridge
+wp 5 12
+wp 5 10
+wp 6 11
+wp 7 11
+wp 8 11
+wp 9 11 w1.5
+wp 10 11
+; light jump to the pillar
+wp 11 11
+wp 11 10 w0.3 j
+wp 11 9
+wp 11 10
+wp 12 11
+wp 13 11
+; orange switch
+wp 14 11
+wp 14 7
+wp 16 7
+wp 16 8
+wp 16 7
+wp 18 7
+wp 18 3
+wp 17 3
+wp 18 3
+wp 18 6
+wp 14 6
+wp 14 11
+wp 17 11
+wp 20 11 s3
