@@ -606,6 +606,8 @@ End Function
 ; The loading list, the credits, and the screens' state changes. SavingOn stays 0: no game file is written.
 Function TestScreens()
 	Local i, ok, bad$ = "", f, text$ = "", ln$
+	; what the game's own files look like before: the checks must leave them exactly so (they may exist from real play)
+	Local bestType = FileType("best.sav"), bestSize = FileSize("best.sav"), cfgType = FileType("settings.cfg"), cfgSize = FileSize("settings.cfg")
 	; every model file is in the loading list, and the list names real files
 	ok = (CountKitFiles() = KIT_TOTAL)
 	For i = 0 To KIT_TOTAL - 1
@@ -639,7 +641,7 @@ Function TestScreens()
 	GameResult = GR_LOST : LoseReason = "Day 30 passed"
 	FinishGame()
 	Check "loss goes to lost screen", State = ST_LOST And BestDays = 24 And NewBestWin = 0, State + " best " + BestDays
-	Check "checks write no game files", FileType("best.sav") = 0 And FileType("settings.cfg") = 0
+	Check "checks write no game files", FileType("best.sav") = bestType And FileSize("best.sav") = bestSize And FileType("settings.cfg") = cfgType And FileSize("settings.cfg") = cfgSize
 	BestDays = 0 : GameResult = GR_NONE : Day = 1 : State = ST_LOADING
 	; settings steps: volume by a tenth, window by one size; Enter wraps, Left/Right stop at the ends
 	SoundVol = 0.8 : AdjustSetting 0, 1, 0 : AdjustSetting 0, 1, 0 : AdjustSetting 0, 1, 0
