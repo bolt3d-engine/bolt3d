@@ -207,9 +207,32 @@ Function TestBuild()
 	m = Money
 	ok = Demolish(9, 15)
 	Check "demolish station", ok And Waiting(1, 0) = 4 And BKind(Occupant(9, 13)) = 0 And Occupant(9, 12) = 0 And LnLen(l) = 0 And Track(12, 15) = 0 And CountTrains() = 0 And Occupant(9, 15) = 0 And StSize(st) = 0, "waiting " + Waiting(1, 0)
-	Check "demolish refund and log", Money = m + (COST_STATION + COST_DOME + COST_EXTRACTOR + COST_TRAIN) / 2 And LogText(8) = "3 ice lost", Money + " " + LogText(8)
+	Check "demolish refund and log", Money = m + (COST_STATION + COST_DOME + COST_EXTRACTOR) / 2 And LogText(8) = "3 ice lost", Money + " " + LogText(8)
 	m = Money
 	Check "pad cannot be demolished", Demolish(15, 15) = 0 And StSize(1) = 2 And BKind(Occupant(15, 15)) = B_STATION And Money = m And LastRefusal <> ""
+	; a bought train is refunded at 50%, the free first one is not
+	BuildPatch() : st = BuildStation(9, 15) : l = BuildLine(1, st)
+	m = Money
+	ok = BuyTrain(l) > 0 And Money = m - COST_TRAIN And LnTrains(l) = 2
+	m = Money
+	Demolish(9, 15)
+	Check "bought train refund", ok And Money = m + (COST_STATION + COST_TRAIN) / 2, "money " + Money + " of " + m
+	BuildPatch() : st = BuildStation(9, 15) : l = BuildLine(1, st)
+	Money = COST_TRAIN - 1 : m = Money
+	ok = BuyTrain(l) = 0 And Money = m And LnTrains(l) = 1 And LastRefusal <> ""
+	LastRefusal = "" : Money = START_MONEY
+	ok = ok And BuyTrain(0) = 0 And BuyTrain(MAX_LINES + 1) = 0 And CanTrain(l + 1) = 0 And LastRefusal <> "" And Money = START_MONEY
+	Check "train refusals", ok
+	BuildPatch()
+	For b = 1 To MAX_BUILDINGS : If BKind(b) = 0 Then BKind(b) = B_DOME
+	Next
+	m = Money : LastRefusal = ""
+	ok = CanStation(4, 4) = 0 And LastRefusal <> "" And BuildStation(4, 4) = 0 And Money = m
+	BuildPatch() : st = BuildStation(4, 4)
+	For b = 1 To MAX_STATIONS : If StSize(b) = 0 Then StSize(b) = 1
+	Next
+	LastRefusal = ""
+	Check "limits refuse", ok And CanStation(6, 6) = 0 And LastRefusal <> ""
 	BuildPatch() : st = BuildStation(4, 4)
 	Check "station id reused", Demolish(4, 4) And BuildStation(10, 10) = st
 End Function

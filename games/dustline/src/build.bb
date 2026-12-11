@@ -252,14 +252,16 @@ Function BuyTrain%(line)
 	Return AddTrain(line)
 End Function
 
-; Removes a line: its track tiles lose one user and its trains go; returns the trains' price to refund (full).
+; Removes a line: its track tiles lose one user and its trains go; returns the price of its bought trains (full).
 Function RemoveLine%(id)
 	Local i, t, price = 0
 	For i = 0 To LnLen(id) - 1
 		Track(LnTileX(id, i), LnTileZ(id, i)) = Track(LnTileX(id, i), LnTileZ(id, i)) - 1
 	Next
+	; the first train came free with the line: only bought trains have a price to refund
+	If LnTrains(id) > 1 Then price = (LnTrains(id) - 1) * COST_TRAIN
 	For t = 1 To MAX_TRAINS
-		If TrLine(t) = id Then RemoveTrain t : price = price + COST_TRAIN
+		If TrLine(t) = id Then RemoveTrain t
 	Next
 	LnA(id) = 0 : LnB(id) = 0 : LnLen(id) = 0 : LnTrains(id) = 0
 	Return price
