@@ -3,6 +3,7 @@
 Global TexStone, TexStone2, TexWood, TexRock, TexWall, TexIce, TexGlow, TexCloud, TexMetal, TexGrass
 Dim grain#(128)
 Dim cbx#(9), cby#(9), cbr#(9)
+Global TexCloudSea
 Global TexBallNormal, TexBallLight, TexBallHeavy, TexDoor1, TexDoor2, TexCrumble, TexPad, TexArrow
 
 Function Argb(a, r, g, b)
@@ -231,6 +232,7 @@ Function MakeTextures()
 	TexBallHeavy = MakeBallTexture(70, 72, 80, 120, 122, 130, 4)
 	TexGlow = MakeGlowTexture()
 	TexCloud = MakeCloudTexture()
+	TexCloudSea = MakeCloudTexture()
 	TexPad = MakePadTexture()
 	TexArrow = MakeArrowTexture()
 End Function
@@ -350,10 +352,9 @@ End Type
 
 Function MakeClouds(cx#, cy#, cz#, spread#, count, n)
 	CloudSea = CreatePlane(4)
-	EntityTexture CloudSea, TexCloud
-	ScaleTexture TexCloud, 1, 1
-	ScaleEntity CloudSea, 18, 1, 18
-	PositionEntity CloudSea, cx, cy - 34, cz
+	EntityTexture CloudSea, TexCloudSea
+	ScaleEntity CloudSea, 70, 1, 70
+	PositionEntity CloudSea, cx, cy - 40, cz
 	EntityAlpha CloudSea, 0.7
 	EntityColor CloudSea, (SkyLow(n, 0) + SkyMid(n, 0)) / 2, (SkyLow(n, 1) + SkyMid(n, 1)) / 2, (SkyLow(n, 2) + SkyMid(n, 2)) / 2
 	EntityFX CloudSea, 1
@@ -377,7 +378,7 @@ Function UpdateClouds()
 	For c.Cloud = Each Cloud
 		TranslateEntity c\ent, c\speed / 60.0, 0, 0
 	Next
-	If CloudSea Then PositionTexture TexCloud, FrameCount * 0.0004, FrameCount * 0.0002
+	If CloudSea Then PositionTexture TexCloudSea, FrameCount * 0.0003, FrameCount * 0.00015
 End Function
 
 Function FreeClouds()

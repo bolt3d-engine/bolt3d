@@ -44,6 +44,10 @@ DrawLoading("Lighting the sun")
 MakeCameraAndLight()
 DrawLoading("Ready")
 
+If AutoTest And ShowEnding
+	EndingScreen(12345)
+	End
+EndIf
 If AutoTest
 	RunAutoTest()
 	End
@@ -80,6 +84,7 @@ Function ReadCommandLine()
 			Case "fast" : FastTest = True
 			Case "trace" : TraceMode = True
 			Case "brief" : BriefTest = True
+			Case "ending" : ShowEnding = True
 			Case "level" : CmdLevel = Int(Word(c, i + 1)) : i = i + 1
 		End Select
 		i = i + 1

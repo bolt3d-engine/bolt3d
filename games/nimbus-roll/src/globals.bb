@@ -32,6 +32,7 @@ Global ShotMode = False          ; "shots": saves screenshots while running the 
 Global ShotDir$ = ""
 Global CmdLevel = 0            ; "level N": jumps straight into a level
 Global TraceMode = False
+Global ShowEnding = False        ; "ending" with "autotest": only the ending
 Global BriefTest = False         ; "brief": the autotest plays each level for 3 seconds only
 Global FastTest = False          ; "fast": the autotest simulates several steps per drawn frame
 

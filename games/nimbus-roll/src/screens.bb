@@ -665,14 +665,14 @@ Function EndingScreen(totalScore)
 	SceneStop()
 	; an empty sky with clouds all around, the ball in the middle
 	MakeSky(2, Cam)
-	MakeClouds(0, 0, 0, 40, 60, 2)
+	MakeClouds(0, -10, 0, 40, 60, 2)
 	b = CreateSphere(24)
 	ScaleEntity b, 0.6, 0.6, 0.6
 	EntityTexture b, TexBallNormal
 	EntityShininess b, 0.8
 	glowS = CreateSprite(b)
 	EntityTexture glowS, TexGlow : EntityFX glowS, 1 : EntityBlend glowS, 3
-	ScaleSprite glowS, 3, 3 : EntityColor glowS, 255, 220, 150
+	ScaleSprite glowS, 1.7, 1.7 : EntityColor glowS, 255, 220, 150
 	FlushKeys : FlushMouse
 	AutoFrames = 0
 	lines$ = "The last gate opens.|The little ball rolls out of the Sky Citadel|and rises into the evening light.||Every island is behind it now.||Thank you for playing Nimbus Roll."
@@ -688,7 +688,7 @@ Function EndingScreen(totalScore)
 		RenderWorld
 		w = GraphicsWidth() : h = GraphicsHeight()
 		SetFont FontSmall
-		n = 1 : y = h / 6
+		n = 1 : y = h / 14
 		shownLines = Int(t / 1.6) + 1
 		p = 1 : k = 1
 		While p <= Len(lines) And k <= shownLines
