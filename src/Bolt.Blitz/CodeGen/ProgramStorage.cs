@@ -60,8 +60,9 @@ sealed class ProgramStorage : IStorage
         var arrayList = arraySymbols.ToList();
         foreach (var global in globalList)
             builder.DefineField("g$" + global.Name, ClrType(global.Tag), FieldAttributes.Public);
+        var delegates = new Dictionary<string, Type>();
         foreach (var function in functionList)
-            builder.DefineField("f$" + function.Name, DelegateType(function, ClrType), FieldAttributes.Public);
+            builder.DefineField("f$" + function.Name, DelegateType(module, function, delegates), FieldAttributes.Public);
         foreach (var array in arrayList)
         {
             builder.DefineField("a$" + array.Name, ClrType(array.Tag).MakeArrayType(), FieldAttributes.Public);
@@ -109,10 +110,27 @@ sealed class ProgramStorage : IStorage
 
     Type ClrType(TypeTag tag) => BlitzType.ClrType(tag, ObjectClass);
 
-    /// <summary>The delegate type of a function: its parameters, then its result, as CLR types.</summary>
-    internal static Type DelegateType(FunctionSymbol function, Func<TypeTag, Type> clrType) =>
-        Ex.GetDelegateType(function.Parameters.Select(p => clrType(Context.Normalize(p.Tag)))
-            .Append(clrType(Context.Normalize(function.ReturnTag))).ToArray());
+    /// <summary>The delegate type of a function: its parameters, then its result, as CLR types. Up to 16 parameters this is
+    /// a Func; beyond, a delegate type is emitted into this program's module (one per signature), because the one
+    /// Expression.GetDelegateType would make lives in a shared assembly that cannot refer to the program's Type classes
+    /// (they are collectible).</summary>
+    Type DelegateType(ModuleBuilder module, FunctionSymbol function, Dictionary<string, Type> made)
+    {
+        var parameters = function.Parameters.Select(p => ClrType(Context.Normalize(p.Tag))).ToArray();
+        var result = ClrType(Context.Normalize(function.ReturnTag));
+        if (Ex.TryGetFuncType([.. parameters, result], out var func))
+            return func;
+        var key = string.Join(",", parameters.Append(result).Select(t => t.FullName));
+        if (made.TryGetValue(key, out var type))
+            return type;
+        var builder = module.DefineType("Blitz.D$" + made.Count,
+            TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.AutoClass, typeof(MulticastDelegate));
+        builder.DefineConstructor(MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName,
+            CallingConventions.Standard, [typeof(object), typeof(IntPtr)]).SetImplementationFlags(MethodImplAttributes.Runtime);
+        builder.DefineMethod("Invoke", MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.NewSlot | MethodAttributes.Virtual,
+            result, parameters).SetImplementationFlags(MethodImplAttributes.Runtime);
+        return made[key] = builder.CreateType();
+    }
 
     /// <summary>The running program's instance: a plain static read and a cast (no helper call, no tree constant).</summary>
     Ex Instance => Ex.Convert(Ex.Field(null, ProgramState.ProgramField), program);

@@ -442,4 +442,32 @@ public class FunctionTests
         var e = BlitzRun.CompileError("Function F()\n .a\n Gosub a\nEnd Function");
         Assert.Equal("'Gosub' may not be used inside a function", e.Text);
     }
+
+    // More parameters than Func<> takes (16): the field's delegate type is made for the function. With a Type among them it
+    // must live in the program's own collectible assembly (SCP - Containment Breach has such functions).
+    [Fact]
+    public void A_function_with_more_than_sixteen_parameters_and_a_Type_among_them()
+    {
+        const string source = """
+            Type P
+             Field v
+            End Type
+            Function Sum(a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,q, x.P, s$="!")
+             Return a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+q+x\v
+            End Function
+            Function Make.P(a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,q,r)
+             x.P = New P
+             x\v = a+r
+             Return x
+            End Function
+            Function Many#(a#,b#,c#,d#,e#,f#,g#,h#,i#,j#,k#,l#,m#,n#,o#,q#,r#,s#,t#,u#)
+             Return a+u
+            End Function
+            p.P = Make(1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,99)
+            Print p\v
+            Print Sum(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16, p)
+            Print Many(1.5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2)
+            """;
+        Same(source, "100\n236\n3.5\n");
+    }
 }
