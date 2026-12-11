@@ -1,0 +1,43 @@
+
+#Music
+For the king - Alexandr Zhelanov (CC-BY 4.0)
+Battle Theme A - cynicmusic (CC0)
+Epic March Loop - Eldritch Grim (CC0)
+Dark Descent - Matthew Pablo (CC-BY 3.0)
+Just a random fanfare - Spring Spring (CC0)
+Medieval: Defeat Theme - RandomMind (CC0)
+
+#Sound effects
+Fireball (jm_fx_fireball_01) - Julien Matthey (CC0)
+100 CC0 SFX (explosion) - rubberduck (CC0)
+75 CC0 breaking / falling / hit sfx - rubberduck (CC0)
+wind1 - Luke.RUSTLTD (CC0)
+100 CC0 SFX + 75 CC0 breaking / falling / hit sfx - rubberduck (CC0)
+Bow & Arrow Shot - dorkster (CC-BY-SA 3.0)
+80 CC0 RPG SFX (blade_03) - rubberduck (CC0)
+100 CC0 SFX + 75 CC0 breaking / falling / hit sfx - rubberduck (CC0)
+75 CC0 breaking / falling / hit sfx - rubberduck (CC0)
+75 CC0 breaking / falling / hit sfx - rubberduck (CC0)
+Goblins Sound Pack (goblin-3) - artisticdude (CC0)
+Big scary troll sounds (troll-roars) - Darsycho (CC0)
+Fire Crackling (fire-1) - AntumDeluge (CC0)
+51 UI sound effects (click3) - Kenney (CC0)
+80 CC0 RPG SFX (item_coins_02) - rubberduck (CC0)
+Level up, power up, Coin get - wobbleboxx (CC0)
+Simple Fuse Sound - themightyglider (CC0)
+Witch Cackle - AntumDeluge (CC0)
+War Horns - Eldritch Grim (CC0)
+
+#Fonts
+Pixtura12 Medieval Pixel Font - eishiya (CC-BY 4.0)
+
+#Textures
+Wall, grass, rock, stone, wood and dirt - West (CC0)
+Wall, grass, rock, stone, wood and dirt - West (CC0)
+Wall, grass, rock, stone, wood and dirt - West (CC0)
+Wall, grass, rock, stone, wood and dirt - West (CC0)
+Wall, grass, rock, stone, wood and dirt - West (CC0)
+
+
+All media from OpenGameArt.org
+Full list with links: CREDITS.md
