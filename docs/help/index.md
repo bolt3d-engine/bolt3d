@@ -34,7 +34,7 @@ Short pages on how the Blitz language works in Bolt, each with small programs yo
 
 ## Commands by category
 
-Bolt adds 114 commands that Blitz3D does not have, and the categories marked (Bolt's own) hold only those: a program that uses them does not run on real Blitz3D. Every command has a page, with its signature and its category; press F1 on it in your program, or pick its category here.
+Bolt adds 115 commands that Blitz3D does not have, and the categories marked (Bolt's own) hold only those: a program that uses them does not run on real Blitz3D. Every command has a page, with its signature and its category; press F1 on it in your program, or pick its category here.
 
 - [3D world](category:3d-world): Cameras, lights, shapes, and updating and drawing the 3D scene.
 - [Animation](category:animation): Playing and cutting the animations of a model.

@@ -186,10 +186,15 @@ dotnet test tests/Bolt.Blitz.SmokeTests --filter "FullyQualifiedName~World3DEffe
 A new scene is a new `.bb` file in `EffectScenes/` that follows the scene rules; its first run with the switch records
 its baseline.
 
-**What the windowed tests cannot hold still.** In a window, `RenderWorld` takes the world's clock from the host's real
-`MilliSecs`, not from the test's clock command, so the wobble, sway and `uTime` of effect files move between runs.
-The tests show such things only with their speed at 0 (the island) or not at all (`effects.bb` is pictured on the
-blur, not the wobble). A test clock for the window host would close this gap; see `docs/reports/m5.md`.
+**The world's clock in a window.** In a window, `RenderWorld`, `RenderCamera` and `RenderCubeMap` take the world's
+clock (the wobble, sway and `uTime` of effect files) from the host's real `MilliSecs`, not from a test's own
+`MilliSecs` command, which only the program sees. A test fixes the world's time with the window host's test clock,
+`WindowHost.WorldClockForTests` (milliseconds; set it in the host setup of `GraphicsRun`, or from a probe command);
+unset, the real clock is used as in a normal run. `World3DEffectSceneTests` shows it: `wobble.bb` with its wobble
+moving, drawn at fixed times, gives the same picture for the same time and is compared with
+`EffectScenes/Baselines/wobble-moving-1250ms.png`. The older tests (the island, `DemoTests`) do not set it yet and
+still show such things only with their speed at 0 or not at all (`effects.bb` is pictured on the blur, not the
+wobble).
 
 The side-by-side review page, [`reports/m2-side-by-side/index.html`](reports/m2-side-by-side/index.html), shows each of
 these scenes and the seven `samples/mak` programs as real Blitz3D 1.98 drew it next to Bolt per vertex and per pixel,

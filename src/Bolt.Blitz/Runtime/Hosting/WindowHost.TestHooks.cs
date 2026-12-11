@@ -82,6 +82,12 @@ public sealed partial class WindowHost
     /// <summary>The draw calls of the last presented frame (with <see cref="CountDrawCalls"/>).</summary>
     internal int DrawCallsInLastPresent { get; private set; }
 
+    /// <summary>When set, the world's clock in milliseconds: RenderWorld, RenderCamera and RenderCubeMap read it for the
+    /// world's time (what moves by itself in the picture: wobble, sway, an effect file's uTime) instead of
+    /// <see cref="MilliSecs"/>, so a test can draw a moving effect at a fixed time. Null (the default): the real clock.
+    /// The program's own MilliSecs is not changed.</summary>
+    internal Func<int>? WorldClockForTests { get; set; }
+
     /// <summary>How many times the display was presented.</summary>
     internal int Presents { get; private set; }
 

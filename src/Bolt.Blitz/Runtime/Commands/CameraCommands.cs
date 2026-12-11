@@ -4,7 +4,7 @@ using Bolt.Scene;
 namespace Bolt.Blitz;
 
 /// <summary>The camera commands of bbblitz3d.cpp (CameraViewport, CameraClsColor, CameraClsMode, CameraRange, CameraZoom,
-/// CameraProjMode, the fog commands, CameraProject and ProjectedX/Y/Z). Thin: the world layer's <see cref="CameraEntity"/>
+/// CameraProjMode, the fog commands, CameraProject and ProjectedX/Y/Z), and GetCameraZoom, Bolt's own. Thin: the world layer's <see cref="CameraEntity"/>
 /// keeps and uses every setting; colours are converted with Blitz3D's ctof (<see cref="Blitz3DState.Rgb"/>), unclamped.
 /// CreateCamera is in <see cref="World3DCommands"/>.</summary>
 [BlitzCommands]
@@ -38,6 +38,12 @@ public static class CameraCommands
     }
 
     [BlitzCommand] public static void CameraZoom(BlitzRuntime runtime, int camera, float zoom) => Camera(runtime, camera).Zoom = zoom;
+
+    /// <summary>GetCameraZoom (Bolt's own; Blitz3D has no reader for the zoom): the zoom CameraZoom last set, 1 for a new
+    /// camera. MirrorEntity copies only the transform, so this is how a program gives a mirror camera the main camera's
+    /// zoom (decision 2 of docs/reports/m5.md). Errors as for CameraZoom: "Entity does not exist", "Entity is not a
+    /// camera".</summary>
+    [BlitzCommand] public static float GetCameraZoom(BlitzRuntime runtime, int camera) => Camera(runtime, camera).Zoom;
 
     /// <summary>CameraProjMode: 0 draws nothing, 1 perspective, 2 orthographic; any other value is kept and projects as
     /// perspective (Camera::setProjMode keeps the int).</summary>

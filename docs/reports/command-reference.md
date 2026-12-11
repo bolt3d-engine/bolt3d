@@ -7,12 +7,13 @@ What was built: a page for each command in `docs/help/commands/`, an introductio
 
 ## Counts
 
-The catalog has 650 commands in 37 categories. Of them 114 are Bolt's own (Blitz3D's command table does not have their
-name), and 536 are Blitz3D's. All 650 have a page (the 19 of Audio were written later, in commit e7955c0, and reviewed).
+The catalog has 651 commands in 37 categories. Of them 115 are Bolt's own (Blitz3D's command table does not have their
+name), and 536 are Blitz3D's. All 651 have a page (the 19 of Audio were written later, in commit e7955c0, and reviewed;
+`GetCameraZoom`, in Camera, was added on 2026-12-11 with its page).
 
-An example is a `bb run` block (it has a Run button) or a `bb` block (it does not). 603 pages have an example: 516 with
+An example is a `bb run` block (it has a Run button) or a `bb` block (it does not). 604 pages have an example: 517 with
 a Run button and 87 without (68, and the 19 of Audio). The 47 pages of commands that Bolt does not have show no example. Close relatives share one
-example text in places, so the number of different programs is smaller than 603.
+example text in places, so the number of different programs is smaller than 604.
 
 | Category | Commands | Pages | Run | No Run | Bolt's own |
 |---|---|---|---|---|---|
@@ -21,7 +22,7 @@ example text in places, so the number of different programs is smaller than 603.
 | Audio | 19 | 19 | 0 | 19 | 0 |
 | Bank | 13 | 13 | 13 | 0 | 0 |
 | Brush | 11 | 11 | 11 | 0 | 0 |
-| Camera | 13 | 13 | 13 | 0 | 0 |
+| Camera | 14 | 14 | 14 | 0 | 1 |
 | Camera effects | 33 | 33 | 28 | 5 | 33 |
 | Collision | 20 | 20 | 20 | 0 | 1 |
 | Console | 4 | 4 | 4 | 0 | 0 |
@@ -53,7 +54,7 @@ example text in places, so the number of different programs is smaller than 603.
 | Terrain | 10 | 10 | 10 | 0 | 0 |
 | Text | 9 | 9 | 9 | 0 | 0 |
 | Texture | 18 | 18 | 18 | 0 | 0 |
-| Total | 650 | 650 | 516 | 87 | 114 |
+| Total | 651 | 651 | 517 | 87 | 115 |
 
 Why 87 pages have no Run button (the 19 of Audio have a plain `bb` example; their pages were written after this list):
 

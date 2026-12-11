@@ -29,7 +29,7 @@ public static class PlacementCommands
         graphics.FlushDrawing();             // pending 2D drawing into texture buffers must land before they are synced
         var buffers = TextureBuffers.Of(runtime);
         buffers.Sync();                      // drawing into texture buffers reaches the textures, under the render
-        world.Time = runtime.Host.MilliSecs / 1000f;
+        world.Time = World3DCommands.WorldSeconds(runtime);
         var position = e.GetPosition(global: true);
         if (e is CameraEntity camera)
             world.RenderCubeMap(graphics.OpenFrame(), tex, position, camera, hide: e);

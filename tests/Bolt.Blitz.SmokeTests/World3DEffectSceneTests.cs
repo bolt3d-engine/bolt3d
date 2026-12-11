@@ -22,10 +22,17 @@ public sealed class World3DEffectSceneTests
 
     public static TheoryData<string> Scenes() => new(Names());
 
-    static (int Width, int Height, Color[] Pixels) Picture(string source)
+    /// <param name="worldClock">The window host's test clock in milliseconds (<see cref="WindowHost.WorldClockForTests"/>):
+    /// the world's time at every render. Null: the host's real MilliSecs, as in a normal run.</param>
+    static (int Width, int Height, Color[] Pixels) Picture(string source, int? worldClock = null)
     {
         // run from the scenes' folder: a scene loads files beside it (customeffect.bb loads customeffect.glsl)
-        var (host, output) = GraphicsRun.RunWith(source, o => o.WorkingDirectory = Folder(), h => h.CaptureDisplayAtEnd = true);
+        var (host, output) = GraphicsRun.RunWith(source, o => o.WorkingDirectory = Folder(), h =>
+        {
+            h.CaptureDisplayAtEnd = true;
+            if (worldClock is int ms)
+                h.WorldClockForTests = () => ms;
+        });
         Assert.Equal("", output);
         Assert.True(host.EndedByEnd, "the scene did not end by End");
         return host.DisplayAtEnd!.Value;
@@ -164,6 +171,73 @@ public sealed class World3DEffectSceneTests
             Print ProbeLighting()
             """, typeof(LightingProbe));
         Assert.Equal(perPixel ? "1\n0\n1\n" : "0\n1\n0\n", output);
+    }
+
+    // ---------------------------------------------------------------- the world's clock in a window (decision 6)
+
+    /// <summary>Decision 6 of the Milestone 5 report: the window host's test clock is the world's time, so a moving effect
+    /// can be compared as a picture in a window. wobble.bb with its wobble set moving (speed 1 instead of 0), drawn by the
+    /// scene's own RenderWorld with the world's clock fixed: the same time twice gives the same picture, another time a
+    /// different one, and the picture at 1.25 s is compared with our own recorded <c>Baselines/wobble-moving-1250ms.png</c>.</summary>
+    [Fact]
+    public void A_moving_wobble_drawn_at_a_fixed_world_time_gives_the_same_picture_every_time()
+    {
+        var source = File.ReadAllText(Path.Combine(Folder(), "wobble.bb"));
+        Assert.Contains("WobbleSpeed wobble,0", source);
+        var moving = source.Replace("WobbleSpeed wobble,0", "WobbleSpeed wobble,1");
+
+        var early = Picture(moving, worldClock: 500);
+        var again = Picture(moving, worldClock: 500);
+        var later = Picture(moving, worldClock: 1250);
+        Assert.Equal((320, 240), (early.Width, early.Height));
+
+        Assert.Equal(0, PictureBaseline.Compare(early.Pixels, again.Pixels, early.Width, early.Height).Different);
+        var moved = PictureBaseline.Compare(early.Pixels, later.Pixels, early.Width, early.Height).Different;
+        Assert.True(moved >= 500, $"only {moved} pixels differ between 0.5 s and 1.25 s");
+        // the right half has no wobble: it is the same at both times
+        Assert.Equal(0, PictureBaseline.Compare(RightHalf(early), RightHalf(later), early.Width / 2, early.Height).Different);
+
+        PictureBaseline.Check("wobble-moving-1250ms", later.Pixels, later.Width, later.Height,
+            Path.Combine(Folder(), "Baselines"), Path.Combine(AppContext.BaseDirectory, "BaselineFailures"),
+            Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null, PictureBaseline.PlatformVariant);
+    }
+
+    static Color[] RightHalf((int Width, int Height, Color[] Pixels) picture)
+    {
+        var half = picture.Width / 2;
+        var result = new Color[half * picture.Height];
+        for (var y = 0; y < picture.Height; y++)
+            Array.Copy(picture.Pixels, y * picture.Width + half, result, y * half, half);
+        return result;
+    }
+
+    /// <summary>RenderWorld, RenderCamera and RenderCubeMap each take the world's time from the window host's test clock
+    /// when one is set, and from the host's MilliSecs when none is (a normal run).</summary>
+    [Fact]
+    public void Every_render_command_takes_the_worlds_time_from_the_test_clock_when_one_is_set()
+    {
+        var (_, output) = GraphicsRun.Run("""
+            Graphics3D 160,120,0,2
+            cam=CreateCamera()
+            tex=CreateTexture(64,64)
+            cube=CreateTexture(32,32,128)
+            SetWorldClock 1500 : RenderWorld : Print ProbeWorldTime()
+            SetWorldClock 2250 : RenderCamera cam,tex : Print ProbeWorldTime()
+            SetWorldClock 3000 : RenderCubeMap cam,cube : Print ProbeWorldTime()
+            SetWorldClock -1 : Delay 20 : RenderWorld : t#=ProbeWorldTime() : m=MilliSecs()
+            Print (t>=0.02 And t*1000<=m+1)
+            """, null, typeof(WorldClockProbe));
+        Assert.Equal("1.5\n2.25\n3.0\n1\n", output);
+    }
+
+    public static class WorldClockProbe
+    {
+        /// <summary>Sets the window host's test clock to <paramref name="ms"/> milliseconds; a negative number removes it.</summary>
+        [BlitzCommand] public static void SetWorldClock(BlitzRuntime runtime, int ms) =>
+            ((WindowHost)runtime.Host).WorldClockForTests = ms < 0 ? null : () => ms;
+
+        /// <summary>The world's time in seconds, as the last render set it.</summary>
+        [BlitzCommand] public static float ProbeWorldTime(BlitzRuntime runtime) => Blitz3DState.Of(runtime).World.Time;
     }
 
     public static class LightingProbe

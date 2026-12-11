@@ -22,8 +22,9 @@ public class BuiltInSignatureTests
         && a.Parameters.Count == b.Parameters.Count
         && a.Parameters.Zip(b.Parameters).All(p => p.First.Tag == p.Second.Tag && SameDefault(p.First.DefaultText, p.Second.DefaultText));
 
-    /// <summary>Bolt's own commands, which real Blitz3D does not have (the physics commands, docs/blitz-differences.md
-    /// "Added commands: physics (3D)"), with the signatures they are meant to have.</summary>
+    /// <summary>Bolt's own commands, which real Blitz3D does not have, declared outside the extension classes (the physics
+    /// commands, docs/blitz-differences.md "Added commands: physics (3D)", CollisionForce with the collision commands and
+    /// GetCameraZoom with the camera commands), with the signatures they are meant to have.</summary>
     static readonly Dictionary<string, string> BoltOwn = new(StringComparer.OrdinalIgnoreCase)
     {
         ["EntityBody"] = "EntityBody -> %(% entity, # mass, % shape = 0)",
@@ -88,6 +89,8 @@ public class BuiltInSignatureTests
         ["CreateBodySpring"] = "CreateBodySpring -> %(% body1, % body2, # length, # frequency, # damping)",
         ["BodyJointLimits"] = "BodyJointLimits -> %(% joint, # min, # max)",
         ["FreeBodyJoint"] = "FreeBodyJoint -> %(% joint)",
+        // camera: docs/blitz-differences.md "Reading a camera's settings" (decision 2 of docs/reports/m5.md)
+        ["GetCameraZoom"] = "GetCameraZoom -> #(% camera)",
     };
 
     /// <summary>Blitz3D commands that Bolt extends with trailing optional parameters, with the reason. A program written for

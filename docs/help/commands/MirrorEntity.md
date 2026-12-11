@@ -8,7 +8,7 @@ Places an entity at the mirror image of another entity. Put a camera there and i
 
 ## Things to know
 
-- Only the entity's transform is set (position, angles and scale), as a true mirror image. The camera's other settings are not copied: give the mirrored camera the same `CameraZoom`, `CameraViewport` and `CameraClsColor` (and range and fog, if you use them) yourself.
+- Only the entity's transform is set (position, angles and scale), as a true mirror image. The camera's other settings are not copied: give the mirrored camera the same `CameraZoom`, `CameraViewport` and `CameraClsColor` (and range and fog, if you use them) yourself. `CameraZoom eye, GetCameraZoom(cam)` carries the main camera's zoom over.
 - It does not follow afterwards. Call it again every frame, after the source moves.
 - `ScaleEntity` on the entity ends the mirroring.
 - Angles read back from the entity are whatever the mirrored matrix gives, with a negative Y scale. Do not feed them back into `RotateEntity` and expect the same placement.
@@ -22,6 +22,7 @@ Places an entity at the mirror image of another entity. Put a camera there and i
 - `CameraClipPlane`
 - `RenderCamera`
 - `RenderCubeMap`
+- `GetCameraZoom`
 
 ## Example
 

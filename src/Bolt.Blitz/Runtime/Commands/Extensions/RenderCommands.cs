@@ -40,7 +40,7 @@ public static class RenderCommands
         graphics.FlushDrawing();             // pending 2D drawing into texture buffers must land before they are synced
         var buffers = TextureBuffers.Of(runtime);
         buffers.Sync();                      // drawing into texture buffers reaches the textures, under the render
-        world.Time = runtime.Host.MilliSecs / 1000f;
+        world.Time = World3DCommands.WorldSeconds(runtime);
         cam.RenderTo(graphics.OpenFrame(), tex, frame);
         buffers.MarkRendered(tex, frame);
     }

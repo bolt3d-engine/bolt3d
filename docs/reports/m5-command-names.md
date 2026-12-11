@@ -89,3 +89,10 @@ files:
 `IsWindows()`, `IsLinux()` and `IsMacOS()` (owner's request, 2026-12-04) each give 1 or 0 for the system the program
 runs on. None is a Blitz3D command, none is used as a name in the bundled programs (checked by the same tests and a
 search of the corpus sources), and none is a FastExtension or AShadow name.
+
+`GetCameraZoom` (decision 2 of [`m5.md`](m5.md), 2026-12-11) reads a camera's zoom. Checked the same three ways: it
+is not in Blitz3D's table (which has only `CameraZoom`); no bundled program calls it (the inventory has only
+`camerazoom`) and a whole-word, case-insensitive search of every `*.bb` file under `_release` of the cached corpus
+finds it nowhere (the only word containing `CameraZoom` there is `CameraZoom` itself); it is not a FastExtension or
+AShadow name. It is declared in `CameraCommands`, not in an extension class, so `ExtensionCommandTests` does not scan
+for it; `BuiltInSignatureTests` lists it as Bolt's own, as it does `CollisionForce`. The name stays.

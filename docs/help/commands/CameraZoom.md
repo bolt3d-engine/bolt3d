@@ -9,11 +9,12 @@ Zooms a camera in or out. A larger number shows less of the scene, larger.
 
 - With zoom 1 the view is 90 degrees wide. The width of the view at distance 1 is `2 / zoom`.
 - The camera does not move. Objects keep their distance from it, so their perspective does not change the way it does when you move the camera closer.
-- Bolt has no command that reads a camera's zoom, so a program that changes it should keep the number in a variable.
+- `GetCameraZoom` reads a camera's zoom back (Bolt's own command; Blitz3D has none, so a program for Blitz3D keeps the number in a variable).
 - A bad handle stops the program with `Entity does not exist`. An entity that is not a camera stops it with `Entity is not a camera`.
 
 ## See also
 
+- `GetCameraZoom`
 - `CameraRange`
 - `CameraProjMode`
 - `CameraViewport`

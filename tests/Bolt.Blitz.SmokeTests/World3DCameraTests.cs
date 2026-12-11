@@ -107,10 +107,38 @@ public sealed class World3DCameraTests
             End
             """));
 
+    // ---------------------------------------------------------------- GetCameraZoom (Bolt's own)
+
+    /// <summary>GetCameraZoom (Bolt's own, decision 2 of the Milestone 5 report) reads what CameraZoom set: 1 for a new
+    /// camera, each camera its own, any number kept as given; a camera placed by MirrorEntity keeps its own zoom, so the
+    /// reader is how a program carries the main camera's zoom over. Not compared with Blitz3D, which has no such command.</summary>
+    [Fact]
+    public void GetCameraZoom_reads_the_zoom_CameraZoom_set_and_1_for_a_new_camera() =>
+        Assert.Equal("1.0\n2.5 1.0\n0.5\n-3.0\n1.0 2.5\n", GraphicsRun.Run("""
+            Graphics3D 160,120,0,2
+            cam=CreateCamera()
+            Print GetCameraZoom(cam)
+            other=CreateCamera()
+            CameraZoom cam,2.5
+            Print GetCameraZoom(cam)+" "+GetCameraZoom(other)
+            CameraZoom cam,0.5
+            Print GetCameraZoom(cam)
+            CameraZoom cam,-3
+            Print GetCameraZoom(cam)
+            CameraZoom cam,2.5
+            glass=CreatePivot()
+            MirrorEntity other,cam,glass
+            a#=GetCameraZoom(other)
+            CameraZoom other,GetCameraZoom(cam)
+            Print a+" "+GetCameraZoom(other)
+            """).Output);
+
     // ---------------------------------------------------------------- errors
 
     [Theory]
     [InlineData("c=CreateCube() : CameraZoom c,2", "Entity is not a camera")]
+    [InlineData("c=CreateCube() : z#=GetCameraZoom(c)", "Entity is not a camera")]
+    [InlineData("c=CreateCamera() : FreeEntity c : z#=GetCameraZoom(c)", "Entity does not exist")]
     [InlineData("l=CreateLight() : CameraViewport l,0,0,1,1", "Entity is not a camera")]
     [InlineData("p=CreatePivot() : CameraProject p,1,2,3", "Entity is not a camera")]
     [InlineData("c=CreateCamera() : LightColor c,1,2,3", "Entity is not a light")]

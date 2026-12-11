@@ -33,11 +33,16 @@ public static class World3DCommands
         var graphics = runtime.Graphics;
         graphics.FlushDrawing();             // pending 2D drawing into texture buffers must land before they are synced
         TextureBuffers.Of(runtime).Sync();   // drawing into texture buffers reaches the textures
-        world.Time = runtime.Host.MilliSecs / 1000f;
+        world.Time = WorldSeconds(runtime);
         world.Render(graphics.DrawInto(graphics.Back), tween);
         state.TrisRendered = world.TrianglesRendered;
         BlitzAudio.Of(runtime).Render(world);   // listener and emitted sounds follow their entities
     }
+
+    /// <summary>The world's time for a render (RenderWorld, RenderCamera, RenderCubeMap), in seconds: the host's
+    /// MilliSecs, or the window host's test clock when a test set one (<see cref="WindowHost.WorldClockForTests"/>).</summary>
+    internal static float WorldSeconds(BlitzRuntime runtime) =>
+        (runtime.Host is WindowHost { WorldClockForTests: { } clock } ? clock() : runtime.Host.MilliSecs) / 1000f;
 
     [BlitzCommand] public static void UpdateWorld(BlitzRuntime runtime, float elapsed_time = 1) => S(runtime).World.Update(elapsed_time);
 

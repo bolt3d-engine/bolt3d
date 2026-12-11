@@ -1441,6 +1441,15 @@ by `customeffect.bb`.
   exactly the same depth, which one shows may differ. Errors: `Entity does not exist`, `Parent entity does not
   exist`. Sample: `shadows.bb` (the fence); the island (hundreds of plants, the seaweed and the stones).
 
+### Reading a camera's settings
+
+- **`GetCameraZoom#(camera)`**: the camera's zoom as `CameraZoom` last set it, 1 for a new camera; the number comes
+  back as it was given. Blitz3D can set the zoom but not read it. `MirrorEntity` copies only the transform, so this
+  is how a program gives a mirror camera the main camera's zoom: `CameraZoom eye, GetCameraZoom(cam)`. It sits with
+  Blitz3D's camera commands (the Camera category). Errors: `Entity does not exist`, `Entity is not a camera`. Added
+  on 2026-12-11 (decision 2 of [`reports/m5.md`](reports/m5.md)); the name was checked as the others were
+  ([`reports/m5-command-names.md`](reports/m5-command-names.md)). No sample uses it.
+
 ### Which system the program runs on
 
 - **`IsWindows()`**, **`IsLinux()`**, **`IsMacOS()`**: 1 when the program runs on that system, otherwise 0; exactly
@@ -1565,8 +1574,8 @@ These are the places where Bolt's own commands are not what a reader might expec
 - **`MirrorEntity` sets only the transform** (position, angles and scale, mirrored); the camera's own settings are
   not copied. The mirrored camera is a separate camera: set its
   `CameraZoom`, `CameraViewport`, `CameraClsColor` (and range and fog, if used) to the main camera's yourself. Blitz3D
-  has no command that reads a camera's zoom, so a program that changes the zoom must keep the number (the island keeps
-  it in `SetIslandZoom`).
+  has no command that reads a camera's zoom; Bolt's own `GetCameraZoom` does (`CameraZoom eye, GetCameraZoom(cam)`).
+  A program written before it keeps the number itself (the island keeps it in `SetIslandZoom`).
 - **Mirrored angles.** Angles read back from an entity placed by `MirrorEntity` are whatever the mirrored matrix
   gives: for a source turned (pitch, yaw, 0) above a level surface, (-pitch, yaw, 0), with the Y scale negative. Do not
   feed them back into `RotateEntity` and expect the same placement.

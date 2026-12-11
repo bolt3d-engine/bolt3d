@@ -17,6 +17,7 @@ public class World3DCameraTests
     [InlineData("CameraClsMode 7,0,0")]
     [InlineData("CameraRange 7,1,10")]
     [InlineData("CameraZoom 7,2")]
+    [InlineData("z#=GetCameraZoom(7)")]
     [InlineData("CameraProjMode 7,2")]
     [InlineData("CameraFogMode 7,1")]
     [InlineData("CameraFogColor 7,1,2,3")]

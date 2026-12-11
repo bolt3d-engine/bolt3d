@@ -11,7 +11,7 @@
 ; brook's course (BrookPath) are the same numbers as in that script: change both together.
 ;
 ;   SetIslandZoom cam,z# the camera's zoom. Never call CameraZoom yourself: the sea's mirror camera must zoom with
-;                        the camera, Bolt cannot read a camera's zoom back, so the zoom is kept here (islandZoom#).
+;                        the camera, so the zoom is kept here (islandZoom#). (Written before GetCameraZoom existed; it could read it back now.)
 ;
 ; Shadows: at most 12 shadow maps can be drawn at once, the sun takes 3 and a point light 6, and a light without
 ; shadows shines through rock. So every light that is on casts, and which are on follows from where the camera is

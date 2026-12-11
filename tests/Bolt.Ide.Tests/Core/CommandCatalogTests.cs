@@ -40,6 +40,19 @@ public class CommandCatalogTests
         Assert.Equal(CommandOrigin.Blitz3D, Get("Cls").Origin);
     }
 
+    /// <summary>GetCameraZoom is Bolt's own and sits with Blitz3D's camera commands (decision 2 of the Milestone 5
+    /// report), as CollisionForce sits with the collision commands.</summary>
+    [Fact]
+    public void Catalog_GetCameraZoomIsBoltsOwnInTheCameraCategory()
+    {
+        var command = Get("GetCameraZoom");
+        Assert.Equal(CommandOrigin.Bolt, command.Origin);
+        Assert.Equal("Camera", command.Category);
+        Assert.Equal(Get("CameraZoom").Category, command.Category);
+        Assert.True(command.ReturnsValue);
+        Assert.Equal(TypeTag.Float, command.ReturnTag);
+    }
+
     [Fact]
     public void Catalog_PhysicsCategories()
     {
