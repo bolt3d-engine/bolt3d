@@ -69,9 +69,9 @@ public partial class CommandCoverageReport
         Assert.All(rows.Where(r => r.Uses > 0), r => Assert.NotEqual("?", r.Module));
         Assert.Contains(rows, r => !r.Done); // the table lists commands of the 3D and sound parts, not implemented yet
         // Outside 3D, audio and networking only these are missing (milestone 1 done, Graphics3D from milestone 2, the
-        // movie commands since the movies work): EnableDirectInput, DirectInputEnabled, CallDLL and RuntimeStats.
+        // movie commands since the movies work): CallDLL and RuntimeStats.
         Assert.Equal(
-            ["CallDLL", "DirectInputEnabled", "EnableDirectInput", "RuntimeStats"],
+            ["CallDLL", "RuntimeStats"],
             rows.Where(r => r.Category == CategoryCore && !r.Done).Select(r => r.Name).Order(StringComparer.OrdinalIgnoreCase));
     }
 

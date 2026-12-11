@@ -134,4 +134,24 @@ public class InputCommandsTests
         InputCommands.ShowPointer(rt);
         Assert.True(rt.State<AppState>().PointerVisible);
     }
+
+    // gxruntime.cpp: the switch only matters in exclusive full screen, which Bolt never opens; it is remembered for
+    // DirectInputEnabled (0 at start, as in a window) and, whatever its value, throws away pending keys and clicks.
+    [Fact] public void EnableDirectInput_records_the_switch_and_flushes_pending_input()
+    {
+        var (rt, host) = Make();
+        Assert.Equal(0, InputCommands.DirectInputEnabled(rt));
+        host.Press(30, 'a');
+        host.Click(1);
+        InputCommands.EnableDirectInput(rt, 1);
+        Assert.Equal(1, InputCommands.DirectInputEnabled(rt));
+        Assert.Equal(0, InputCommands.GetKey(rt));
+        Assert.Equal(0, InputCommands.GetMouse(rt));
+        host.Press(30, 'a');
+        InputCommands.EnableDirectInput(rt, 0);
+        Assert.Equal(0, InputCommands.DirectInputEnabled(rt));
+        Assert.Equal(0, InputCommands.GetKey(rt));
+        InputCommands.EnableDirectInput(rt, -5);
+        Assert.Equal(1, InputCommands.DirectInputEnabled(rt));
+    }
 }

@@ -3,7 +3,7 @@
 Blitz3D commit `6beb288cb5962393684a59a4a44ac11524894939`.
 
 - Commands in the runtime table: 536
-- Implemented: 532
+- Implemented: 534
 - Commands used by at least one bundled program: 347, of which implemented: 347
 
 Note (Milestone 5, 2026-12-04): this table counts Blitz3D's own commands only. Milestone 5 added no Blitz3D command,
@@ -21,6 +21,9 @@ Sockets (2026-12-06): the 20 TCP and UDP commands of bbsockets.cpp are implement
 Multiplayer (2026-12-10): the 14 net game commands of multiplay.cpp are implemented on Bolt's own protocol
 ([`multiplayer.md`](multiplayer.md)), so networking is complete and 532 Blitz3D commands are implemented.
 
+DirectInput (2026-12-11): `EnableDirectInput` and `DirectInputEnabled` are implemented (the switch is remembered and
+pending input is flushed; Bolt never reads input through DirectInput), so 534 Blitz3D commands are implemented.
+
 ## By category
 
 By the bbruntime file that declares each command: 3D is bbblitz3d.cpp, audio bbaudio.cpp, networking
@@ -28,18 +31,16 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 
 | Category | Commands | Implemented | Missing |
 |---|---:|---:|---:|
-| Language runtime and 2D | 251 | 247 | 4 |
+| Language runtime and 2D | 251 | 249 | 2 |
 | 3D | 234 | 234 | 0 |
 | Audio | 17 | 17 | 0 |
 | Networking | 34 | 34 | 0 |
 
 ## Missing outside 3D, audio and networking
 
-4 commands:
+2 commands:
 
 - CallDLL (bbbank.cpp, used by 0 programs)
-- DirectInputEnabled (bbinput.cpp, used by 0 programs)
-- EnableDirectInput (bbinput.cpp, used by 0 programs)
 - RuntimeStats (basic.cpp, used by 0 programs)
 
 ## Every command
@@ -440,11 +441,11 @@ bbsockets.cpp and multiplay.cpp; everything else is the language runtime and 2D.
 | DeleteNetPlayer | multiplay.cpp | yes | 0 |
 | DeltaPitch | bbblitz3d.cpp | yes | 0 |
 | DeltaYaw | bbblitz3d.cpp | yes | 0 |
-| DirectInputEnabled | bbinput.cpp | no | 0 |
+| DirectInputEnabled | bbinput.cpp | yes | 0 |
 | DottedIP | bbsockets.cpp | yes | 0 |
 | DrawBlockRect | bbgraphics.cpp | yes | 0 |
 | DrawMovie | bbgraphics.cpp | yes | 0 |
-| EnableDirectInput | bbinput.cpp | no | 0 |
+| EnableDirectInput | bbinput.cpp | yes | 0 |
 | EntityClass | bbblitz3d.cpp | yes | 0 |
 | EntityPick | bbblitz3d.cpp | yes | 0 |
 | EntityVisible | bbblitz3d.cpp | yes | 0 |

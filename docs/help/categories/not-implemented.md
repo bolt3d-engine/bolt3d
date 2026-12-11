@@ -1,1 +1,1 @@
-Commands that Blitz3D has, but that Bolt does not provide: `CallDLL`, the two DirectInput switches and `RuntimeStats`, which belong to Windows. A program that calls one of them stops at that line with an error saying the command is not implemented yet, and the editor marks the call.
+Commands that Blitz3D has, but that Bolt does not provide: `CallDLL` and `RuntimeStats`, which belong to Windows. A program that calls one of them stops at that line with an error saying the command is not implemented yet, and the editor marks the call.

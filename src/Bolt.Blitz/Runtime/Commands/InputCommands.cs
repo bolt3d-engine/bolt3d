@@ -36,6 +36,18 @@ public static class InputCommands
     [BlitzCommand] public static void ShowPointer(BlitzRuntime runtime) => runtime.State<AppState>().PointerVisible = true;
     [BlitzCommand] public static void HidePointer(BlitzRuntime runtime) => runtime.State<AppState>().PointerVisible = false;
 
+    // gxruntime.cpp enableDirectInput: the switch changes how input is read only in exclusive full screen, which Bolt
+    // never opens, so here it is only remembered. Either way Blitz3D resets the input devices: pending keys and clicks
+    // are thrown away (a key held down stays down here, as after FlushKeys).
+    [BlitzCommand] public static void EnableDirectInput(BlitzRuntime runtime, int enable)
+    {
+        runtime.State<AppState>().DirectInput = enable != 0;
+        runtime.Host.FlushKeys();
+        runtime.Host.FlushMouse();
+    }
+
+    [BlitzCommand] public static int DirectInputEnabled(BlitzRuntime runtime) => runtime.State<AppState>().DirectInput ? 1 : 0;
+
     // No joystick is ever attached: every port is out of range, as bbinput.cpp answers for one.
     [BlitzCommand] public static int JoyType(int port = 0) => 0;
     [BlitzCommand] public static int JoyDown(int button, int port = 0) => 0;
