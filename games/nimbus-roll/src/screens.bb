@@ -1,6 +1,6 @@
 ; screens.bb - logo, splash, loading, title, menus, level select, settings, credits, pause, results, ending.
 
-Global SceneActive = 0, SceneLevel = 0
+Global SceneActive = 0, SceneLevel = 0, MenuLevel = 1
 
 ; ---------------------------------------------------------------------------------------------------------------
 ; The menus' background: a level with the ball rolling along its route by itself.
@@ -30,7 +30,15 @@ Function SceneStep()
 		SceneStop()
 		SceneStart(n)
 	EndIf
-	UpdateCamera(1 / 60.0)
+	; a slow flight around the island, looking at it from above
+	a# = FrameCount * 0.12 + 200
+	r# = LvlSpan * 1.05 + 8
+	PositionEntity Cam, LvlCX + Sin(a) * r, LvlMaxY + r * 0.55, LvlCZ - Cos(a) * r
+	PointEntity Cam, LevelMesh
+	tp = CreatePivot()
+	PositionEntity tp, LvlCX, LvlMaxY - 2, LvlCZ
+	PointEntity Cam, tp
+	FreeEntity tp
 	RenderWorld
 End Function
 
@@ -141,7 +149,7 @@ End Function
 
 Function TitleScreen()
 	PlayTune("menu")
-	SceneStart(1)
+	SceneStart(MenuLevel)
 	FlushKeys : FlushMouse
 	AutoFrames = 0
 	Repeat
@@ -162,7 +170,7 @@ End Function
 ; Returns 1 play, 2 level select, 3 settings, 4 credits, 5 quit.
 Function MainMenu(auto = 0)
 	PlayTune("menu")
-	SceneStart(1)
+	SceneStart(MenuLevel)
 	MenuClear()
 	nextLevel = NextLevelToPlay()
 	If BestTime(1) > 0 Then MenuAdd("Continue  (level " + nextLevel + ")") Else MenuAdd("Play")
@@ -197,7 +205,7 @@ End Function
 ; Returns the level chosen, or 0 for back.
 Function LevelSelect(auto = 0)
 	PlayTune("menu")
-	SceneStart(1)
+	SceneStart(MenuLevel)
 	sel = NextLevelToPlay()
 	FlushKeys : FlushMouse
 	AutoFrames = 0
@@ -466,7 +474,7 @@ End Function
 ; Scrolling credits; ending = True runs them after the last level (no scene, its own colours).
 Function CreditsScreen(ending = False)
 	If CreditCount = 0 Then ReadCredits()
-	If Not ending Then PlayTune("menu") : SceneStart(1)
+	If Not ending Then PlayTune("menu") : SceneStart(MenuLevel)
 	FlushKeys : FlushMouse
 	AutoFrames = 0
 	h = GraphicsHeight()
@@ -634,7 +642,7 @@ Function GameOverScreen(n)
 		UpdateClouds()
 		RenderWorld
 		w = GraphicsWidth() : h = GraphicsHeight()
-		DrawFade(0.5)
+		Panel(w / 4, h / 4 - 30, w / 2, 230, 40, 20, 40)
 		SetFont FontTitle
 		ShadowText(w / 2, h / 4, "Game over", 255, 110, 110, False, 1)
 		SetFont FontSmall

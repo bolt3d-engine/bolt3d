@@ -305,11 +305,11 @@ Function BuildLevel()
 	sIce = CreateSurface(IceMesh)
 	sIceSide = CreateSurface(IceMesh)
 
-	b = CreateBrush() : BrushTexture b, TexStone : PaintSurface sTop, b : FreeBrush b
+	b = CreateBrush() : BrushTexture b, TexStone : BrushColor b, 225, 215, 200 : PaintSurface sTop, b : FreeBrush b
 	b = CreateBrush() : BrushTexture b, TexRock : PaintSurface sSide, b : FreeBrush b
 	b = CreateBrush() : BrushTexture b, TexWall : PaintSurface sWall, b : FreeBrush b
 	b = CreateBrush() : BrushTexture b, TexWood : PaintSurface sBridge, b : FreeBrush b
-	b = CreateBrush() : BrushTexture b, TexStone2 : PaintSurface sTop2, b : FreeBrush b
+	b = CreateBrush() : BrushTexture b, TexStone2 : BrushColor b, 215, 222, 232 : PaintSurface sTop2, b : FreeBrush b
 	b = CreateBrush() : BrushTexture b, TexIce : BrushShininess b, 0.8 : PaintSurface sIce, b : FreeBrush b
 	b = CreateBrush() : BrushTexture b, TexRock : PaintSurface sIceSide, b : FreeBrush b
 

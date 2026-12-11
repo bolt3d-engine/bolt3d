@@ -2,8 +2,7 @@
 
 All media was downloaded from OpenGameArt.org (OGA). Licence for each asset was checked on its OGA page.
 CC0 = https://creativecommons.org/publicdomain/zero/1.0/ ,
-CC-BY 3.0 = https://creativecommons.org/licenses/by/3.0/ ,
-CC-BY 4.0 = https://creativecommons.org/licenses/by/4.0/
+CC-BY 3.0 = https://creativecommons.org/licenses/by/3.0/ 
 
 ## Music
 
@@ -35,4 +34,3 @@ Attribution text for CC-BY items: "Lively Meadow" by Matthew Pablo (https://open
 |---|---|---|---|---|---|
 | tex/stone.png, tex/ice.png | Free 8 Seamless Procedural Textures (marble_veins, ice_marble) | SetrovStudio | https://opengameart.org/content/8-seamless-procedural-textures-marble-moss-lava-stone-sand-ice-rust-wood | CC0 | resized 1024 to 512 px |
 | tex/wood.png | Simple Seamless Hand Painted Wooden Planks Texture (wood2_COLOR.jpg) | kinnybean | https://opengameart.org/content/simple-seamless-hand-painted-wooden-planks-texture | CC-BY 3.0 (attribution required) | resized to 512x512, converted JPG to PNG |
-| tex/metal.png | Metal_001 *Seamless* (Metal_001_Diffuse.png) | PagDev | https://opengameart.org/content/metal001-seamless | CC-BY 4.0 (page offers 4.0 and 3.0; 4.0 chosen) | resized 1024 to 512 px |

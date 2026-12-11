@@ -354,8 +354,8 @@ Function MakeClouds(cx#, cy#, cz#, spread#, count, n)
 	ScaleTexture TexCloud, 1, 1
 	ScaleEntity CloudSea, 18, 1, 18
 	PositionEntity CloudSea, cx, cy - 34, cz
-	EntityAlpha CloudSea, 0.85
-	EntityColor CloudSea, SkyLow(n, 0), SkyLow(n, 1), SkyLow(n, 2)
+	EntityAlpha CloudSea, 0.7
+	EntityColor CloudSea, (SkyLow(n, 0) + SkyMid(n, 0)) / 2, (SkyLow(n, 1) + SkyMid(n, 1)) / 2, (SkyLow(n, 2) + SkyMid(n, 2)) / 2
 	EntityFX CloudSea, 1
 	For i = 1 To count
 		c.Cloud = New Cloud

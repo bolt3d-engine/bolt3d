@@ -2,3 +2,58 @@
 
 * A game by
 Sviatoslav Kolesnyk
+
+* Made with
+Bolt3D - Blitz BASIC on .NET
+Physics by BepuPhysics through Bolt
+
+
+# Music
+
+* Heavenly Loop (menu)
+isaiah658 - CC0
+
+* Flowerbed Fields (Loop)
+Zane Little Music - CC0
+
+* Sky Blue Street
+MintoDog - CC0
+
+* Blue Meadow In Green Sky
+yd - CC0
+
+* Lively Meadow (Victory Fanfare and Song)
+Matthew Pablo - CC-BY 3.0
+opengameart.org/content/lively-meadow-victory-fanfare-and-song
+
+
+# Sound effects
+
+* Interface Sounds
+Kenney - CC0
+
+* 100 CC0 SFX and 100 CC0 SFX #2
+rubberduck - CC0
+
+* 512 Sound Effects (8-bit style)
+Juhani Junkala (SubspaceAudio) - CC0
+
+
+# Textures
+
+* 8 Seamless Procedural Textures (marble, ice)
+SetrovStudio - CC0
+
+* Simple Seamless Hand Painted Wooden Planks
+kinnybean - CC-BY 3.0
+opengameart.org/content/simple-seamless-hand-painted-wooden-planks-texture
+
+* Everything else (stone, rock, bricks, the balls,
+* clouds, the sky) is drawn by the game itself.
+
+
+All media from OpenGameArt.org.
+Details and licence links: CREDITS.md
+
+
+# Thank you for playing!

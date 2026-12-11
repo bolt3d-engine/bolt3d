@@ -53,6 +53,7 @@ If CmdLevel > 0
 	PlayFrom(CmdLevel)
 EndIf
 
+MenuLevel = Rand(1, Unlocked)
 TitleScreen()
 Repeat
 	Select MainMenu()
@@ -78,6 +79,7 @@ Function ReadCommandLine()
 			Case "shots" : ShotMode = True
 			Case "fast" : FastTest = True
 			Case "trace" : TraceMode = True
+			Case "brief" : BriefTest = True
 			Case "level" : CmdLevel = Int(Word(c, i + 1)) : i = i + 1
 		End Select
 		i = i + 1
@@ -211,7 +213,11 @@ Function RunAutoTest()
 	StartLevel(1)
 	GameOverScreen(1)
 	EndLevel()
-	Print "autotest done: " + (toN - fromN + 1 - failures) + " of " + (toN - fromN + 1) + " levels finished"
+	If BriefTest
+		Print "autotest done: " + (toN - fromN + 1 - failures) + " of " + (toN - fromN + 1) + " levels opened"
+	Else
+		Print "autotest done: " + (toN - fromN + 1 - failures) + " of " + (toN - fromN + 1) + " levels finished"
+	EndIf
 End Function
 
 Function AutoPlayLevel(n)
@@ -221,8 +227,10 @@ Function AutoPlayLevel(n)
 	Autopilot = True
 	Lives = 99
 	limit = 60 * 60 * 4
+	If BriefTest Then limit = 180
 	steps = 0
 	shotAt = 60 * 8
+	If BriefTest Then shotAt = 170
 	Repeat
 		PlayStep(1 / 60.0, False)
 		steps = steps + 1
@@ -241,6 +249,12 @@ Function AutoPlayLevel(n)
 	Forever
 	result = PlayResult
 	t# = LevelTime
+	If BriefTest
+		If result = RESULT_GAMEOVER Then Print "level " + n + " NOT opened: game over" Else Print "level " + n + " opened: " + LvlName
+		EndLevel()
+		Autopilot = False
+		Return result <> RESULT_GAMEOVER
+	EndIf
 	If result = RESULT_DONE
 		Print "level " + n + " finished: time " + FormatTime(t) + ", gems " + GemsGot + "/" + GemsTotal + ", falls " + Deaths
 		ResultTime = t : ResultGems = GemsGot : ResultGemsTotal = GemsTotal : ResultLives = Lives

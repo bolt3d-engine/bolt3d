@@ -23,8 +23,8 @@ Function MakeCameraAndLight()
 	CameraZoom Cam, 1.15
 	Sun = CreateLight(1)
 	RotateEntity Sun, 55, -35, 0
-	LightColor Sun, 255, 245, 225
-	AmbientLight 150, 155, 175
+	LightColor Sun, 235, 225, 205
+	AmbientLight 115, 120, 140
 	If SetQuality >= 1
 		LightShadows Sun, 1
 		LightShadowSize Sun, 1024 * (SetQuality >= 2) + 512 * (SetQuality < 2)
@@ -33,8 +33,8 @@ Function MakeCameraAndLight()
 	EndIf
 	If SetQuality >= 2
 		Glow = CreateGlow()
-		GlowThreshold Glow, 0.85
-		GlowStrength Glow, 0.6
+		GlowThreshold Glow, 0.93
+		GlowStrength Glow, 0.45
 		AddCameraEffect Cam, Glow
 		AntiAlias True
 	Else
