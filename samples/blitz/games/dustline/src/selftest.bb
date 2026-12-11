@@ -401,6 +401,14 @@ Function TestEconomy()
 	StResidents(a) = 4
 	For i = 1 To DAY_TICKS : SimTick() : Next
 	Check "production", StCargo(a, RES_ICE) = 12 And BWorkers(b) = 4, StCargo(a, RES_ICE) + " ice, " + BWorkers(b) + " workers"
+	; a full station stops its extractors; the finished unit waits for room
+	EconomyPatch() : a = BuildStation(9, 15) : Deposit(9, 12) = RES_ICE : b = BuildExtractor(9, 12)
+	StCargo(a, RES_ORE) = STATION_STORE - 1 : StResidents(a) = 4
+	Check "extractor idle without workers", ExtractorState(b) = EX_IDLE, "state " + ExtractorState(b)
+	For i = 1 To 3 * DAY_TICKS / 12 : ProduceTick() : Next
+	Check "full station stops the extractor", StationCargo(a) = STATION_STORE And ExtractorState(b) = EX_FULL, StationCargo(a) + " state " + ExtractorState(b)
+	StCargo(a, RES_ORE) = 0 : ProduceTick()
+	Check "room starts it again", StCargo(a, RES_ICE) = 2 And ExtractorState(b) = EX_WORKING, StCargo(a, RES_ICE) + " state " + ExtractorState(b)
 	; workers fill extractors in build order, at most 4 each
 	EconomyPatch() : a = BuildStation(9, 15) : Deposit(9, 12) = RES_ICE : Deposit(8, 13) = RES_ORE : Deposit(10, 13) = RES_ORE
 	e1 = BuildExtractor(9, 12) : e2 = BuildExtractor(8, 13) : e3 = BuildExtractor(10, 13)

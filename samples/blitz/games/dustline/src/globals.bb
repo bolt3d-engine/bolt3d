@@ -11,6 +11,7 @@ Const OFFER_DAY1 = 4
 Const LEAVE_SHARE# = 0.2
 Const MAP_N = 32
 Const DOME_HOUSING = 6, BASECAMP_HOUSING = 6, EXTRACTOR_WORKERS = 4
+Const STATION_STORE = 30                 ; cargo a station (not the pad) holds before its extractors stop
 Const DOME_RANGE = 2, EXTRACTOR_RANGE = 3
 Const TARGET_POP = 100, DEADLINE_DAY = 30
 Const DAY_TICKS = 7200              ; one tick = 1/60 game-second; a day = 120 s at 1x

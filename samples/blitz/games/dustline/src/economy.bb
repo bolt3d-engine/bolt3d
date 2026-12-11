@@ -163,23 +163,52 @@ End Function
 
 ; ---- Production ----
 
+Const EX_WORKING = 0, EX_IDLE = 1, EX_FULL = 2      ; what an extractor is doing
+
+; Units of cargo standing at a station.
+Function StationCargo%(st)
+	Return StCargo(st, 1) + StCargo(st, 2) + StCargo(st, 3)
+End Function
+
+; Can a station take one more unit from its extractors? The pad always can; trains may unload past the limit.
+Function StationHasRoom%(st)
+	Return st = 1 Or StationCargo(st) < STATION_STORE
+End Function
+
+; Working, idle (no workers) or full (a finished unit waits because the station's store is full).
+Function ExtractorState%(b)
+	If BWorkers(b) = 0 Then Return EX_IDLE
+	If BStock(b) >= DAY_TICKS And StationHasRoom(BStation(b)) = 0 Then Return EX_FULL
+	Return EX_WORKING
+End Function
+
+; Units a day an extractor makes with its present workers.
+Function ExtractorRate%(b)
+	Select BRes(b)
+		Case RES_ICE : Return PROD_ICE * BWorkers(b)
+		Case RES_ORE : Return PROD_ORE * BWorkers(b)
+		Case RES_CRYSTAL : Return PROD_CRYSTAL * BWorkers(b)
+	End Select
+	Return 0
+End Function
+
 ; BStock counts unit-ticks (PROD x workers each tick), so a day of work makes PROD x workers whole units exactly.
+; A unit that finds the station full waits in the extractor, and the work stops until a train makes room.
 Function ProduceTick()
-	Local b, rate, whole
+	Local b, st, res
 	AssignWorkers()
 	For b = 1 To MAX_BUILDINGS
 		If BKind(b) = B_EXTRACTOR And BWorkers(b) > 0
-			Select BRes(b)
-				Case RES_ICE : rate = PROD_ICE
-				Case RES_ORE : rate = PROD_ORE
-				Case RES_CRYSTAL : rate = PROD_CRYSTAL
-			End Select
-			BStock(b) = BStock(b) + rate * BWorkers(b)
+			st = BStation(b) : res = BRes(b)
+			If BStock(b) < DAY_TICKS Then BStock(b) = BStock(b) + ExtractorRate(b)
 			If BStock(b) >= DAY_TICKS
-				whole = Floor(BStock(b) / DAY_TICKS)
-				BStock(b) = BStock(b) - whole * DAY_TICKS
-				; an extractor at the pad puts its cargo straight on the rocket's stock
-				If BStation(b) = 1 Then PadCargo(BRes(b)) = PadCargo(BRes(b)) + whole Else StCargo(BStation(b), BRes(b)) = StCargo(BStation(b), BRes(b)) + whole
+				If StationHasRoom(st)
+					BStock(b) = BStock(b) - DAY_TICKS
+					; an extractor at the pad puts its cargo straight on the rocket's stock
+					If st = 1 Then PadCargo(res) = PadCargo(res) + 1 Else StCargo(st, res) = StCargo(st, res) + 1
+				Else
+					BStock(b) = DAY_TICKS
+				EndIf
 			EndIf
 		EndIf
 	Next
