@@ -167,9 +167,10 @@ public sealed class CompileCheckTests : IDisposable
     [Fact]
     public void WrongCaseMainFile_LoadStringStillThrowsWhereNamesAreCaseSensitive()
     {
-        if (OperatingSystem.IsWindows()) return;
         var main = Write("main.bb", "Print 1\n");
         var wrong = Path.Combine(root, "MAIN.bb");
+        // Windows and macOS (by default) ignore case: there MAIN.bb is main.bb and the load succeeds.
+        if (File.Exists(wrong)) return;
         Assert.Throws<FileNotFoundException>(() => BlitzProgram.Load(wrong));
     }
 

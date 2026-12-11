@@ -215,7 +215,8 @@ public class ShellTests
 
         // Pasted text keeps its Latin-1 characters only.
         await window.Clipboard!.SetTextAsync("bЖcé");
-        TestIde.Press(window, Key.V, RawInputModifiers.Control);
+        // The editor's own paste key, which follows the platform: Cmd+V on macOS, Ctrl+V elsewhere.
+        TestIde.Press(window, Key.V, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control);
         Assert.Equal("abcé", tab.Text);
     }
 

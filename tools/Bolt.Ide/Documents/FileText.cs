@@ -30,6 +30,10 @@ public static class FileText
             throw new ArgumentException(
                 $"The character U+{(int)text[bad]:X4} cannot be saved: only Latin-1 characters can be used in a .bb file.",
                 nameof(text));
+        // Windows will not let the temp file replace a read-only file; Linux and macOS would (the folder decides), so the
+        // refusal is made here for every system.
+        if (File.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
+            throw new UnauthorizedAccessException($"Access to the path '{path}' is denied.");
         var temp = path + ".tmp";
         try
         {

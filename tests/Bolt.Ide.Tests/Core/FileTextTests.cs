@@ -77,6 +77,25 @@ public class FileTextTests : IDisposable
     }
 
     [Fact]
+    public void Write_RefusesAReadOnlyFile_OnEverySystem()
+    {
+        // Windows refuses to replace a read-only file; Linux and macOS would let the temp file be renamed over it.
+        var path = Path.Combine(root, "locked.bb");
+        File.WriteAllBytes(path, "Print 1\r\n"u8.ToArray());
+        File.SetAttributes(path, FileAttributes.ReadOnly);
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => FileText.Write(path, "Print 2\r\n"));
+            Assert.Equal("Print 1\r\n"u8.ToArray(), File.ReadAllBytes(path));
+            Assert.False(File.Exists(path + ".tmp"));
+        }
+        finally
+        {
+            File.SetAttributes(path, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
     public void WriteThatFails_DeletesItsTempFile_AndRethrows()
     {
         var path = Path.Combine(root, "folder.bb");

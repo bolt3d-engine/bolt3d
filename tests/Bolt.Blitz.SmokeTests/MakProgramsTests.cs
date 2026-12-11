@@ -108,7 +108,10 @@ public sealed class MakProgramsTests(MakSamples mak, ITestOutputHelper log) : IC
     {
         var shot = Run(name, out var host);
         var colours = shot.Pixels.Select(p => p with { A = 255 }).Distinct().Count();
-        Assert.True(colours > 64, $"{name}: the picture has only {colours} colours");
+        // Not one flat colour. createanim draws a single small cube with a two-colour texture and has only 60 to 70
+        // colours (the blends along its texels' edges vary with the driver: 66 on Windows, 62 on macOS); every other
+        // program has more than 1000. The lit pixels below check that the scene is there.
+        Assert.True(colours > 32, $"{name}: the picture has only {colours} colours");
         Assert.Equal((640, 480), (shot.Width, shot.Height));
         // The scene, below the lines of text the programs print at the top: at least three quarters of the lit pixels
         // measured for the program (LitPixels), so a nearly black picture fails for every program.

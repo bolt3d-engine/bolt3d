@@ -39,20 +39,25 @@ public sealed class BlitzTcpServerTests
     }
 
     [Fact]
-    public async Task Accept_waits_up_to_the_accept_timeout()
+    public void Accept_waits_up_to_the_accept_timeout()
     {
         using var server = Server(acceptMillis: 300);
         var clock = Stopwatch.StartNew();
         Assert.Null(server.Accept());
         Assert.InRange(clock.ElapsedMilliseconds, 250, 1500);
 
-        var connecting = Task.Run(async () =>
+        // A thread of its own, not the thread pool: under the parallel test run the pool can be busy for longer than
+        // the 300 ms the Accept waits, and the client then came too late.
+        Socket? connected = null;
+        var connecting = new Thread(() =>
         {
-            await Task.Delay(100);
-            return Connect(server);
-        });
+            Thread.Sleep(100);
+            connected = Connect(server);
+        }) { IsBackground = true };
+        connecting.Start();
         using var stream = server.Accept();
-        using var client = await connecting;
+        connecting.Join();
+        using var client = connected!;
         Assert.NotNull(stream);
         Assert.Equal(2130706433, stream.IP);
         Assert.Equal(((IPEndPoint)client.LocalEndPoint!).Port, stream.Port);
