@@ -93,10 +93,12 @@ Words after `--` (none are needed to play):
 | `nodef` | No defenders on the wall |
 | `autotest` | Plays the whole game by itself, fast, in god mode: menus, settings, credits, all ten levels, the ending; then ends |
 | `balance` | Like `autotest`, but the wall can fall: prints how much of the wall and gate is left after each level |
+| `quick` | With `autotest`: after level 1, straight on to level 10 (the boss) and the ending |
 | `shots` | Saves pictures of the screens into `shots/` as it plays |
 
 For example `dotnet run --project tools/Bolt.Cli -- run games/emberwall/main.bb --release -- level 10 cheats`.
-The smoke test `EmberwallTests` in `tests/Bolt.Blitz.SmokeTests` runs `autotest`.
+The smoke test `EmberwallTests` in `tests/Bolt.Blitz.SmokeTests` runs `autotest quick` on a copy of this folder
+(on macOS: `dotnet run --project tools/SmokeRunner -- Bolt.Blitz.SmokeTests Emberwall`).
 
 ## Files
 
