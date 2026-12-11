@@ -202,8 +202,9 @@ Bolt also reads formats Blitz3D does not: `.obj`, described under
 [Model formats Blitz3D does not read](#model-formats-blitz3d-does-not-read), and glTF 2.0 (`.gltf` and `.glb`),
 described under [glTF models](#gltf-models-gltf-and-glb) below.
 
-- **`.x` files** are read in the text and binary forms, versions 0302 and 0303, with 32- or 64-bit floats. Compressed
-  `.x` files (`tzip`, `bzip`) are not read: the load returns 0.
+- **`.x` files** are read in the text and binary forms, versions 0302 and 0303, with 32- or 64-bit floats, and in
+  their compressed forms (`tzip`, `bzip`, MSZIP blocks) as DirectX read them. A compressed file may unpack to at most
+  256 MB.
 - **Names in `.x` files.** A reference `{ name }` finds the first object of exactly that name in the file, whatever
   kind of object it is, and case counts, as DirectX does. So in a file where a material and a frame share a name and the
   material comes first, an animation that refers to that name moves nothing, in Bolt as in Blitz3D (`747.X` in the

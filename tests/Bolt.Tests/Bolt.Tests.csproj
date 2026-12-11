@@ -22,6 +22,7 @@
     <None Update="Assets\**" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Scene\Loading\xfile-corpus.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Scene\Loading\Oracle\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Scene\Loading\Compressed\**" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Scene\Loading\Exported\**" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Scene\Animation\Oracle\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

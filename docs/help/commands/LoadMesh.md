@@ -15,7 +15,7 @@ The new mesh entity. It is 0 when the file does not exist, cannot be read or is 
 - A texture the model names is looked for in the model's folder by its file name alone, then by the name as the model wrote it. A texture that cannot be found is left out, and the surface draws plain white.
 - In the default compatibility mode textures are stretched to a power-of-two size, as `LoadTexture` does.
 - The extension is read without regard to case, so `MODEL.X` loads as `.x`. `LoaderMatrix` changes how a kind of file is turned to fit Blitz3D's axes.
-- Compressed `.x` files are not read: the load gives 0.
+- `.x` files are read in the text and binary forms, compressed or not.
 - `.obj` files (Wavefront) are an addition of Bolt: the original Blitz3D gives 0 for them. Their materials come from the `.mtl` files the model names, looked for beside the model first. The model comes out the right way round for a file exported from Blender with its default axes. Lines that cannot be read are skipped and the rest loads; a file in which no triangle can be made gives 0.
 - `.gltf` and `.glb` files (glTF 2.0) are an addition of Bolt: the original Blitz3D gives 0 for them. Their textures come from inside the file or from files beside it, and `LoaderMatrix` has no effect on them. A model with bones comes out in its rest shape. When such a file is refused, the debug log says why (in debug mode).
 - A program that has not set a 3D mode stops with `3D Graphics mode not set`. A `parent` that does not exist stops it with `Parent entity does not exist`.

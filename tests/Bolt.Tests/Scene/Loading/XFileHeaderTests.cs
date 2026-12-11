@@ -4,7 +4,7 @@ using static Bolt.Tests.Scene.Loading.XFileTestKit;
 
 namespace Bolt.Tests.Scene.Loading;
 
-/// <summary><see cref="XFile"/>: headers (form, version, float size, compressed and bad ones) and the built-in templates.</summary>
+/// <summary><see cref="XFile"/>: headers (form, version, float size, bad ones; compressed files in XFileCompressedTests) and the built-in templates.</summary>
 public sealed class XFileHeaderTests
 {
     [Theory]
@@ -22,12 +22,6 @@ public sealed class XFileHeaderTests
         Assert.Equal(floatSize, file.FloatSize);
         Assert.Empty(file.Objects);
     }
-
-    [Theory]
-    [InlineData("xof 0302tzip0032")]
-    [InlineData("xof 0303bzip0032")]
-    public void Compressed_files_are_refused(string header) =>
-        Assert.Equal("compressed .x files are not supported", Fails(header + "\0\0\0\0\0\0"));
 
     [Theory]
     [InlineData("")]
