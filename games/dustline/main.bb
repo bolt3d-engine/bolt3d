@@ -1,7 +1,7 @@
 ; DUSTLINE - a small colony-economy game for Bolt3D.
 ; Run from the repository root:
 ;   dotnet run --project tools/Bolt.Cli -- run games/dustline/main.bb
-; Words after "--": selftest, autotest [quick], shots [small|tiny], seed N.
+; Words after "--": selftest, autotest [quick], shots [small|tiny], seed N, trace.
 
 Include "src/globals.bb"
 Include "src/models.bb"
@@ -17,6 +17,8 @@ Include "src/play.bb"
 Include "src/save.bb"
 Include "src/screens.bb"
 Include "src/selftest.bb"
+Include "src/autotest.bb"
+Include "src/autotest.bb"
 
 Function ReadCommandLine()
 	Local words$ = Lower(CommandLine())
@@ -27,6 +29,7 @@ Function ReadCommandLine()
 			Case "selftest" : SelfTestMode = 1
 			Case "autotest" : AutoTest = 1
 			Case "quick" : AutoQuick = 1
+			Case "trace" : TraceOn = 1
 			Case "shots" : ShotMode = 1
 			Case "small" : ShotW = 800 : ShotH = 600 : ShotPrefix = "s800_"    ; shots in an 800x600 window
 			Case "tiny" : ShotW = 640 : ShotH = 480 : ShotPrefix = "s640_"     ; shots in a 640x480 window
@@ -241,4 +244,6 @@ End Function
 
 If SelfTestMode Then SelfTest()
 If ShotMode Then ShotsRun()
+If AutoTest Then AutoTestRun()
+If AutoTest Then AutoTestRun()
 If AutoTest = 0 Then GameMain()

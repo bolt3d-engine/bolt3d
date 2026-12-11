@@ -355,7 +355,7 @@ Function TestEconomy()
 	Local a, b, l, m, t, i, ok, e1, e2, e3, tk
 	; offers
 	EconomyPatch()
-	Check "offer grows", OfferOnDay(1) = 4 And OfferOnDay(2) = 4 And OfferOnDay(3) = 5 And OfferOnDay(5) = 6 And WaitingForPanel And RocketOnPad
+	Check "offer grows", OfferOnDay(1) = OFFER_DAY1 And OfferOnDay(2) = OFFER_DAY1 And OfferOnDay(3) = OFFER_DAY1 + 1 And OfferOnDay(5) = OFFER_DAY1 + 2 And WaitingForPanel And RocketOnPad
 	; the game waits for the panel
 	i = DayTick : SimTick()
 	Check "panel pauses", DayTick = i And WaitingForPanel
@@ -385,9 +385,9 @@ Function TestEconomy()
 	PadCargo(RES_ICE) = 10 : PadCargo(RES_CRYSTAL) = 5
 	DayTick = ROCKET_LEAVES - 1 : RocketOnPad = 1 : m = Money
 	SimTick()
-	ok = Money = m + 325 And PadCargo(RES_ICE) = 0 And PadCargo(RES_CRYSTAL) = 0 And RocketOnPad = 0
+	ok = Money = m + 10 * PRICE_ICE + 5 * PRICE_CRYSTAL And PadCargo(RES_ICE) = 0 And PadCargo(RES_CRYSTAL) = 0 And RocketOnPad = 0
 	PadCargo(RES_ORE) = 3 : SimTick()
-	Check "rocket sells", ok And PadCargo(RES_ORE) = 3 And Left(LogText(8), 11) = "Rocket sold", Money + " of " + (m + 325) + " " + LogText(8)
+	Check "rocket sells", ok And PadCargo(RES_ORE) = 3 And Left(LogText(8), 11) = "Rocket sold", Money + " of " + (m + 10 * PRICE_ICE + 5 * PRICE_CRYSTAL) + " " + LogText(8)
 	; payday
 	EconomyPatch() : BuildStation(9, 15) : l = BuildLine(1, 2) : BuyTrain l
 	Waiting(1, 0) = 20 : Money = 5000

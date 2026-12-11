@@ -52,6 +52,7 @@ End Function
 
 Function ConfirmTake()
 	Local n = TakeColonists(PanelTake)
+	If TraceOn Then Print "took " + n
 	If n = 1 Then ShowMessage "1 colonist moved in" Else ShowMessage n + " colonists moved in"
 	PanelWasUp = 0
 End Function

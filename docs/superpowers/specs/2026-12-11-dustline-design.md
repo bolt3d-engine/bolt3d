@@ -120,9 +120,9 @@ My calls on the model (to keep it readable and small):
 | Extra train | $400; upkeep $20/day per train |
 | Wage | $15 per colonist per day |
 | Production | per worker per day: ice 3, ore 2, crystal 1 |
-| Price | per unit: ice $10, ore $20, crystal $45 |
+| Price | per unit: ice $12, ore $26, crystal $60 (tuned with the bots, 2026-12-11) |
 | Train | speed 2 tiles/s; carries 6 colonists and 10 cargo |
-| Colonist offer | 4 on day 1, rising by about 1 every 2 days |
+| Colonist offer | 2 on day 1, rising by 1 every 2 days (tuned with the bots, 2026-12-11) |
 | Leaving in debt | 20% of colonists (rounded up) leave |
 | Map | 32 × 32 tiles: ground, impassable rocks/craters (~15%), deposits (ice common near the pad, crystal rare and far) |
 

@@ -4,10 +4,10 @@
 Const START_MONEY = 2000, COST_TRACK = 25, COST_STATION = 300, COST_DOME = 200, COST_EXTRACTOR = 250
 Const COST_TRAIN = 400, UPKEEP_TRAIN = 20, WAGE = 15
 Const PROD_ICE = 3, PROD_ORE = 2, PROD_CRYSTAL = 1
-Const PRICE_ICE = 10, PRICE_ORE = 20, PRICE_CRYSTAL = 45
+Const PRICE_ICE = 12, PRICE_ORE = 26, PRICE_CRYSTAL = 60
 Const TRAIN_SPEED# = 2.0            ; tiles per second
 Const TRAIN_SEATS = 6, TRAIN_CARGO = 10
-Const OFFER_DAY1 = 4
+Const OFFER_DAY1 = 2
 Const LEAVE_SHARE# = 0.2
 Const MAP_N = 32
 Const DOME_HOUSING = 6, BASECAMP_HOUSING = 6, EXTRACTOR_WORKERS = 4
@@ -25,6 +25,7 @@ Global AutoTest = 0          ; "autotest": plays by bot, then ends
 Global AutoQuick = 0         ; "autotest quick": a shorter run
 Global SelfTestMode = 0      ; "selftest": runs the checks, then ends
 Global ShotMode = 0          ; "shots": saves screenshots on the way
+Global TraceOn = 0           ; "trace": prints a line for each change of screen and each rocket panel (for the keyboard smoke test)
 Global SeedGiven = 0         ; 1 when "seed N" was on the command line
 Global ShotW = 0, ShotH = 0       ; "shots small": the window size for screenshots, 0 = the usual
 Global ShotPrefix$ = ""      ; "shots small": screenshots get a prefix so both sizes can sit side by side

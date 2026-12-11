@@ -74,6 +74,7 @@ Function GoState(s)
 	State = s
 	SetupState s
 	FlushKeys : FlushMouse
+	If TraceOn Then Print "state " + s
 End Function
 
 Function ResultTop%()
