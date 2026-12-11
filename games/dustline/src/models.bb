@@ -24,3 +24,20 @@ Function KitCopy%(name$, parent = 0)
 	ShowEntity e
 	Return e
 End Function
+
+; Every model file in media/models (without .glb), in the order the loading screen loads them.
+Const KIT_TOTAL = 29
+Function KitFile$(i)
+	Local n$, k
+	Restore KitFiles
+	For k = 0 To i : Read n : Next
+	Return n
+End Function
+
+.KitFiles
+Data "terrain", "terrain_side", "terrain_sideCorner", "crater", "craterLarge", "rock_largeA", "rock_largeB"
+Data "rocks_smallA", "rocks_smallB", "rock_crystals", "rock_crystalsLargeA", "meteor_half", "platform_large"
+Data "platform_small", "gate_simple", "hangar_roundGlass", "machine_generator", "machine_barrel", "structure"
+Data "rocket_baseA", "rocket_fuelA", "rocket_topA", "monorail_trackStraight", "monorail_trackCornerSmall"
+Data "monorail_trackSupport", "monorail_trainFront", "monorail_trainPassenger", "monorail_trainCargo"
+Data "monorail_trainEnd"

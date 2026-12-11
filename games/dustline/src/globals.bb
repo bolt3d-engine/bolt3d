@@ -26,6 +26,8 @@ Global AutoQuick = 0         ; "autotest quick": a shorter run
 Global SelfTestMode = 0      ; "selftest": runs the checks, then ends
 Global ShotMode = 0          ; "shots": saves screenshots on the way
 Global SeedGiven = 0         ; 1 when "seed N" was on the command line
+Global ShotW = 0, ShotH = 0       ; "shots small": the window size for screenshots, 0 = the usual
+Global ShotPrefix$ = ""      ; "shots small": screenshots get a prefix so both sizes can sit side by side
 Global Seed = 1              ; "seed N": the map and the bot's choices
 
 ; ---- Stations (placed by SetStation; path.bb and the build code read them) ----

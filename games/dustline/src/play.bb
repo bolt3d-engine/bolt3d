@@ -215,7 +215,7 @@ End Function
 Function SaveHudShot(name$)
 	CreateDir "shots"
 	PlayRender()
-	SaveBuffer BackBuffer(), "shots/" + name + ".bmp"
+	SaveBuffer BackBuffer(), "shots/" + ShotPrefix + name + ".bmp"
 End Function
 
 ; One frame of the play screen. Returns 1 when the player pressed Esc with no tool active.
@@ -224,15 +224,4 @@ Function PlayFrame%()
 	PlayTicks()
 	PlayRender()
 	Return leave
-End Function
-
-; The whole game until the window closes or Esc (a pause menu replaces this exit later).
-Function PlayMain()
-	Local s = Seed
-	If SeedGiven = 0 Then s = (MilliSecs() Mod 99999) + 1
-	PlayStart s
-	Repeat
-		If PlayFrame() Then End
-		Flip
-	Forever
 End Function

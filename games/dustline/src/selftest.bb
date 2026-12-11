@@ -23,6 +23,8 @@ Function SelfTest()
 	TestView()
 	TestHud()
 	TestPlay()
+	TestSave()
+	TestScreens()
 	Print "selftest: " + CheckPass + " passed, " + CheckFail + " failed"
 	End
 End Function
@@ -523,4 +525,134 @@ Function TestPlay()
 	Money = 100 : Tool = TOOL_STATION : HovX = x + 1 : HovZ = z
 	AimTool 0
 	Check "refusal shown as tip", TipText = "Not enough money" And TipOk = 0, TipText
+End Function
+
+; Writes lines to a file (the checks make their own settings files).
+Function WriteTestFile(file$, a$, b$, c$, d$)
+	Local f = WriteFile(file)
+	WriteLine f, a : WriteLine f, b : WriteLine f, c : WriteLine f, d
+	CloseFile f
+End Function
+
+Function TestSave()
+	Local f$ = "selftest_settings.cfg"
+	; round trip
+	SoundVol = 0.3 : MusicVol = 1.0 : WindowSize = 0
+	SaveSettingsTo f
+	DefaultSettings()
+	LoadSettingsFrom f
+	Check "settings round trip", Abs(SoundVol - 0.3) < 0.001 And Abs(MusicVol - 1.0) < 0.001 And WindowSize = 0, SoundVol + " " + MusicVol + " " + WindowSize
+	DeleteFile f
+	; no file: defaults
+	SoundVol = 0.1 : MusicVol = 0.1 : WindowSize = 0
+	LoadSettingsFrom "selftest_no_such_file.cfg"
+	Check "settings missing", Abs(SoundVol - 0.8) < 0.001 And Abs(MusicVol - 0.7) < 0.001 And WindowSize = 3 And WindowW(WindowSize) = 1280 And WindowH(WindowSize) = 720, SoundVol + " " + MusicVol + " " + WindowSize
+	; garbled: bad keys give defaults, a good one is kept
+	WriteTestFile f, "sound=abc", "", "window=99", "music=0.4"
+	SoundVol = 0.1 : WindowSize = 0
+	LoadSettingsFrom f
+	Check "settings garbled", Abs(SoundVol - 0.8) < 0.001 And WindowSize = 3 And Abs(MusicVol - 0.4) < 0.001, SoundVol + " " + MusicVol + " " + WindowSize
+	; a volume above 1 is clamped; "-2" and "-1" are not numbers here, so they give the defaults
+	WriteTestFile f, "sound=7", "music=-2", "window=-1", "extra=1"
+	LoadSettingsFrom f
+	Check "settings out of range", Abs(SoundVol - 1.0) < 0.001 And Abs(MusicVol - 0.7) < 0.001 And WindowSize = 3, SoundVol + " " + MusicVol + " " + WindowSize
+	DeleteFile f
+	DefaultSettings()
+	; window list
+	Check "window sizes", WindowW(0) = 640 And WindowH(0) = 480 And WindowW(1) = 800 And WindowW(2) = 1024 And WindowW(3) = 1280 And WindowW(4) = 1920 And WindowH(4) = 1080 And WINDOW_COUNT = 5
+	; best result
+	f = "selftest_best.sav"
+	BestDays = 24 : SaveBestTo f : BestDays = 0 : LoadBestFrom f
+	Check "best round trip", BestDays = 24, BestDays
+	WriteTestFile f, "days=abc", "", "", ""
+	BestDays = 9 : LoadBestFrom f
+	Check "best garbled", BestDays = 0, BestDays
+	WriteTestFile f, "days=-5", "", "", ""
+	LoadBestFrom f
+	Check "best negative", BestDays = 0, BestDays
+	DeleteFile f
+	BestDays = 9 : LoadBestFrom "selftest_no_such_best.sav"
+	Check "best missing", BestDays = 0, BestDays
+	; only a faster win is a new best
+	BestDays = 0
+	Check "first win is best", NoteWin(24) = 1 And BestDays = 24, BestDays
+	Check "slower win is not", NoteWin(27) = 0 And BestDays = 24, BestDays
+	Check "same day is not", NoteWin(24) = 0 And BestDays = 24, BestDays
+	Check "faster win is best", NoteWin(21) = 1 And BestDays = 21, BestDays
+	BestDays = 0
+End Function
+
+; Number of .glb files in media/models.
+Function CountKitFiles%()
+	Local d = ReadDir("media/models"), n = 0, f$
+	If d = 0 Then Return -1
+	f = NextFile(d)
+	While f <> ""
+		If Lower(Right(f, 4)) = ".glb" Then n = n + 1
+		f = NextFile(d)
+	Wend
+	CloseDir d
+	Return n
+End Function
+
+Function KitListed%(name$)
+	Local i
+	For i = 0 To KIT_TOTAL - 1
+		If KitFile(i) = name Then Return 1
+	Next
+	Return 0
+End Function
+
+; The loading list, the credits, and the screens' state changes. SavingOn stays 0: no game file is written.
+Function TestScreens()
+	Local i, ok, bad$ = "", f, text$ = "", ln$
+	; every model file is in the loading list, and the list names real files
+	ok = (CountKitFiles() = KIT_TOTAL)
+	For i = 0 To KIT_TOTAL - 1
+		If FileType("media/models/" + KitFile(i) + ".glb") <> 1 Then ok = 0 : bad = bad + KitFile(i) + " "
+	Next
+	Check "loading list matches media", ok, CountKitFiles() + " files, bad: " + bad
+	; every model the game loaded while the checks ran is in the list
+	ok = 1 : bad = ""
+	For i = 0 To KitCount - 1
+		If KitListed(KitName(i)) = 0 Then ok = 0 : bad = bad + KitName(i) + " "
+	Next
+	Check "loading list covers the game", ok, bad
+	; the credits screen says what CREDITS.md says
+	f = ReadFile("CREDITS.md")
+	While Not Eof(f) : text = text + ReadLine(f) + " " : Wend
+	CloseFile f
+	ok = 1
+	For i = 0 To CREDITS_LINES - 1
+		If i = 4 Then If Instr(text, "Kenney (www.kenney.nl)") = 0 Or Instr(text, "Space Kit") = 0 Then ok = 0
+		If i = 5 Then If Instr(text, CreditLine(5)) = 0 Then ok = 0
+	Next
+	If Instr(text, "CC0") = 0 Or Instr(text, "29") = 0 Or Instr(CreditLine(6), "CC0") = 0 Or Instr(CreditLine(6), "29") = 0 Then ok = 0
+	Check "credits match CREDITS.md", ok
+	; a win records the day, a loss does not
+	BestDays = 0 : GameResult = GR_WON : Day = 24
+	FinishGame()
+	Check "win goes to won screen", State = ST_WON And BestDays = 24 And NewBestWin = 1, State + " best " + BestDays
+	GameResult = GR_WON : Day = 27
+	FinishGame()
+	Check "slower win keeps best", State = ST_WON And BestDays = 24 And NewBestWin = 0, "best " + BestDays
+	GameResult = GR_LOST : LoseReason = "Day 30 passed"
+	FinishGame()
+	Check "loss goes to lost screen", State = ST_LOST And BestDays = 24 And NewBestWin = 0, State + " best " + BestDays
+	Check "checks write no game files", FileType("best.sav") = 0 And FileType("settings.cfg") = 0
+	BestDays = 0 : GameResult = GR_NONE : Day = 1 : State = ST_LOADING
+	; settings steps: volume by a tenth, window by one size; Enter wraps, Left/Right stop at the ends
+	SoundVol = 0.8 : AdjustSetting 0, 1, 0 : AdjustSetting 0, 1, 0 : AdjustSetting 0, 1, 0
+	Check "volume stops at 100%", Abs(SoundVol - 1.0) < 0.001 And SettingText(0) = "100%", SoundVol
+	AdjustSetting 0, 1, 1
+	Check "Enter wraps volume to 0", Abs(SoundVol) < 0.001 And SettingText(0) = "0%", SoundVol
+	AdjustSetting 0, -1, 0
+	Check "volume stops at 0", Abs(SoundVol) < 0.001, SoundVol
+	MusicVol = 0.7 : AdjustSetting 1, -1, 0
+	Check "music steps down", Abs(MusicVol - 0.6) < 0.001 And SettingText(1) = "60%", SettingText(1)
+	WindowSize = 3 : AdjustSetting 2, 1, 0 : AdjustSetting 2, 1, 0
+	Check "window stops at the last size", WindowSize = 4 And SettingText(2) = "1920 x 1080", WindowSize
+	AdjustSetting 2, 1, 1
+	Check "Enter wraps window", WindowSize = 0 And SettingText(2) = "640 x 480", WindowSize
+	DefaultSettings()
 End Function

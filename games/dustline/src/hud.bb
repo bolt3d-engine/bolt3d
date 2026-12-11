@@ -68,8 +68,15 @@ End Function
 
 ; ---- Where things are ----
 
+; The toolbar button width: 112, less on a window too narrow for six of them (640 wide).
+Function ToolBtnW%()
+	Local w = (GraphicsWidth() - 2 * TB_MARGIN - 5 * TB_GAP) / 6
+	If w > TB_BTN_W Then w = TB_BTN_W
+	Return w
+End Function
+
 Function ToolbarX0()
-	Return (GraphicsWidth() - (6 * TB_BTN_W + 5 * TB_GAP)) / 2
+	Return (GraphicsWidth() - (6 * ToolBtnW() + 5 * TB_GAP)) / 2
 End Function
 
 Function ToolbarY()
@@ -79,7 +86,7 @@ End Function
 Function ToolButtonAt(mx, my)
 	Local i
 	For i = 1 To 6
-		If InRect(mx, my, ToolbarX0() + (i - 1) * (TB_BTN_W + TB_GAP), ToolbarY(), TB_BTN_W, TB_BTN_H) Then Return i
+		If InRect(mx, my, ToolbarX0() + (i - 1) * (ToolBtnW() + TB_GAP), ToolbarY(), ToolBtnW(), TB_BTN_H) Then Return i
 	Next
 	Return 0
 End Function
@@ -221,7 +228,7 @@ End Function
 Function DrawToolbar()
 	Local i, x, y = ToolbarY(), name$, cost$
 	For i = 1 To 6
-		x = ToolbarX0() + (i - 1) * (TB_BTN_W + TB_GAP)
+		x = ToolbarX0() + (i - 1) * (ToolBtnW() + TB_GAP)
 		Select i
 			Case TOOL_STATION : name = "Station" : cost = MoneyText(COST_STATION)
 			Case TOOL_DOME : name = "Dome" : cost = MoneyText(COST_DOME)
@@ -230,10 +237,10 @@ Function DrawToolbar()
 			Case TOOL_TRAIN : name = "Train" : cost = MoneyText(COST_TRAIN)
 			Case TOOL_DEMOLISH : name = "Demolish" : cost = "half back"
 		End Select
-		DrawButton x, y, TB_BTN_W, TB_BTN_H, Tool = i
-		Text x + TB_BTN_W / 2, y + 13, i + " " + name, 1, 1
+		DrawButton x, y, ToolBtnW(), TB_BTN_H, Tool = i
+		Text x + ToolBtnW() / 2, y + 13, i + " " + name, 1, 1
 		Color 255, 214, 90
-		Text x + TB_BTN_W / 2, y + 30, cost, 1, 1
+		Text x + ToolBtnW() / 2, y + 30, cost, 1, 1
 	Next
 End Function
 

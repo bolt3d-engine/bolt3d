@@ -462,5 +462,5 @@ End Function
 Function SaveShot(name$)
 	CreateDir "shots"
 	RenderWorld
-	SaveBuffer BackBuffer(), "shots/" + name + ".bmp"
+	SaveBuffer BackBuffer(), "shots/" + ShotPrefix + name + ".bmp"
 End Function

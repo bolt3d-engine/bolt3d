@@ -1,7 +1,7 @@
 ; DUSTLINE - a small colony-economy game for Bolt3D.
 ; Run from the repository root:
 ;   dotnet run --project tools/Bolt.Cli -- run games/dustline/main.bb
-; Words after "--": selftest, autotest [quick], shots, seed N.
+; Words after "--": selftest, autotest [quick], shots [small|tiny], seed N.
 
 Include "src/globals.bb"
 Include "src/models.bb"
@@ -14,6 +14,8 @@ Include "src/economy.bb"
 Include "src/view.bb"
 Include "src/hud.bb"
 Include "src/play.bb"
+Include "src/save.bb"
+Include "src/screens.bb"
 Include "src/selftest.bb"
 
 Function ReadCommandLine()
@@ -26,6 +28,8 @@ Function ReadCommandLine()
 			Case "autotest" : AutoTest = 1
 			Case "quick" : AutoQuick = 1
 			Case "shots" : ShotMode = 1
+			Case "small" : ShotW = 800 : ShotH = 600 : ShotPrefix = "s800_"    ; shots in an 800x600 window
+			Case "tiny" : ShotW = 640 : ShotH = 480 : ShotPrefix = "s640_"     ; shots in a 640x480 window
 			Case "seed" : i = i + 1 : Seed = Int(NthWord(words, i)) : SeedGiven = 1
 		End Select
 		i = i + 1
@@ -58,8 +62,10 @@ Function NthWord$(s$, n)
 End Function
 
 ReadCommandLine()
+; The saved window size (WindowW/WindowH list in save.bb). The test modes use 1280x720 and never read the files.
+If SelfTestMode = 0 And AutoTest = 0 And ShotMode = 0 Then LoadSettings() : LoadBest() : SavingOn = 1
+If ShotW > 0 Then Graphics3D ShotW, ShotH, 0, 2 Else Graphics3D WindowW(WindowSize), WindowH(WindowSize), 0, 2
 AppTitle "Dustline"
-Graphics3D 1280, 720, 0, 2
 SetBuffer BackBuffer()
 SeedRnd Seed
 
@@ -132,6 +138,7 @@ Function ShotsRun()
 	SetCamera StX(s1), StZ(s1), 6, 200
 	SyncView 1 : SaveShot "view_outpost"
 	PlayShots s1
+	ScreenShots
 	Print "shots saved"
 	End
 End Function
@@ -197,6 +204,33 @@ Function PlayShotFrame(name$)
 	SaveHudShot name
 End Function
 
+; Every screen of the state machine, drawn once over the colony the shots built.
+Function ScreenShots()
+	SoundVol = 0.8 : MusicVol = 0.4 : WindowSize = 3 : StartWindow = 3 : BestDays = 0
+	ScreensInit()
+	DrawLoading 0.6 : SaveBuffer BackBuffer(), "shots/" + ShotPrefix + "screen_loading.bmp"
+	ShotState ST_MENU, "screen_menu"
+	BestDays = 24 : SetupState ST_MENU : MenuSel = 1
+	DrawState ST_MENU : SaveBuffer BackBuffer(), "shots/" + ShotPrefix + "screen_menu_best.bmp"
+	SettingsBack = ST_MENU : SetupState ST_SETTINGS : MenuSel = 2 : WindowSize = 4
+	DrawState ST_SETTINGS : SaveBuffer BackBuffer(), "shots/" + ShotPrefix + "screen_settings.bmp"
+	WindowSize = 3
+	ShotState ST_CREDITS, "screen_credits"
+	ShotState ST_PAUSE, "screen_pause"
+	SettingsBack = ST_PAUSE : SetupState ST_SETTINGS : MenuSel = 0
+	DrawState ST_SETTINGS : SaveBuffer BackBuffer(), "shots/" + ShotPrefix + "screen_settings_pause.bmp"
+	Money = 5230 : Day = 24 : GameResult = GR_WON : NewBestWin = 1
+	ShotState ST_WON, "screen_won"
+	GameResult = GR_LOST : LoseReason = "Two paydays in debt" : Money = -480
+	ShotState ST_LOST, "screen_lost"
+End Function
+
+Function ShotState(s, name$)
+	SetupState s
+	DrawState s
+	SaveBuffer BackBuffer(), "shots/" + ShotPrefix + name + ".bmp"
+End Function
+
 Function CountLines()
 	Local i, n = 0
 	For i = 1 To MAX_LINES
@@ -207,4 +241,4 @@ End Function
 
 If SelfTestMode Then SelfTest()
 If ShotMode Then ShotsRun()
-If AutoTest = 0 Then PlayMain()
+If AutoTest = 0 Then GameMain()
