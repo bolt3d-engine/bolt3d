@@ -124,7 +124,7 @@ My calls on the model (to keep it readable and small):
 | Train | speed 2 tiles/s; carries 6 colonists and 10 cargo |
 | Colonist offer | 4 on day 1, rising by about 1 every 2 days |
 | Leaving in debt | 20% of colonists (rounded up) leave |
-| Map | 32 × 32 tiles: ground, impassable rocks/craters (~15%), deposits (ice common near the pad, crystal rare and far) |
+| Map | 32 × 32 tiles: ground, impassable rocks/craters (~30%: rocks and craters about 15% each; the balance is tuned on this), deposits (ice common near the pad, crystal rare and far) |
 
 ## Screens and controls
 
