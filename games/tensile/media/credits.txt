@@ -1,0 +1,34 @@
+# TENSILE
+a physics puzzle demo
+
+## Game design, code and levels
+Sviatoslav Kolesnyk
+
+## Engine
+Bolt3D - Blitz BASIC on .NET
+- physics, shadows, glow and edge smoothing by Bolt
+
+## Music
+"Mysterious Calm" by bart
+- opengameart.org/content/mysterious-calm  -  CC-BY 3.0
+"Nebula" by p0ss
+- opengameart.org/content/nebula-music-futuristic  -  CC-BY 3.0
+
+## Sound effects
+Interface Sounds and Sci-Fi Sounds by Kenney
+- opengameart.org  -  CC0
+100 CC0 SFX and 100 CC0 SFX #2 by rubberduck
+- opengameart.org  -  CC0
+RPG Sound Pack by artisticdude
+- opengameart.org  -  CC0
+
+## Textures and models
+Drawn by the program itself
+
+## Fonts
+Helvetica Neue (macOS) or Segoe UI (Windows), from the system
+
+## Thanks
+Everyone who shares their work on OpenGameArt.org
+and you, for playing the demo
+
