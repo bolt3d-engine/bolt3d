@@ -7,7 +7,7 @@ namespace Bolt.Scene.Loading;
 /// parser (<c>IDirectXFileEnumObject</c>, <c>IDirectXFileData</c>), so that the loader can walk the same things: each
 /// object's template, instance name, member data in declaration order with types, and children (nested objects and
 /// references by name, resolved). Text and binary forms, versions 0302 and 0303, 32- or 64-bit floats as the header
-/// says; compressed files (<c>tzip</c>, <c>bzip</c>) are refused.
+/// says; compressed files (<c>tzip</c>, <c>bzip</c>) are unpacked first (<see cref="XCompressed"/>).
 /// </summary>
 /// <remarks>
 /// <para>Templates: the built-in set (<see cref="XTemplate.BuiltIn"/>, DirectX's <c>D3DRM_XTEMPLATES</c>) plus those
@@ -67,8 +67,6 @@ internal sealed class XFile
     /// <summary>Every data object with this instance name, in file order.</summary>
     public IEnumerable<XObject> ObjectsNamed(string name) => AllObjects().Where(o => o.Name == name);
 
-    public const string CompressedError = "compressed .x files are not supported";
-
     /// <summary>The file, or null with <paramref name="error"/> saying why (naming the line or offset).</summary>
     public static XFile? Parse(ReadOnlySpan<byte> data, out string? error)
     {
@@ -103,7 +101,10 @@ internal sealed class XFile
             throw new XFormatException($"bad version '{version}' in the header");
         var format = header[8..12];
         if (format is "tzip" or "bzip")
-            throw new XFormatException(CompressedError);
+        {
+            format = format == "tzip" ? "txt " : "bin ";
+            data = XCompressed.Unpack(data, format);
+        }
         if (format is not ("txt " or "bin "))
             throw new XFormatException($"unknown format '{format}' in the header");
         var floatSize = header[12..16] switch
