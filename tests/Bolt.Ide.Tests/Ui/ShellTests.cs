@@ -166,8 +166,11 @@ public class ShellTests
     {
         using var ide = new TestIde();
         const string text = "Graphics 640,480\r\nWaitKey\r\n";
-        var example = ide.WriteFile(Path.Combine("examples", "demo.bb"), text);
-        var window = ide.Show();
+        var example = ide.WriteFile("examples/demo/main.bb", text);
+        ide.WriteFile("examples/demo/src/level.bb", "Print 1\r\n");
+        ide.WriteFile("examples/demo/media/ship/ship.png", "ship");
+        ide.WriteFile("examples/other/main.bb", "End\r\n");
+        var window = ide.Show(ide.NewServices(ide.Services.Settings, examplesFolder: Path.Combine(ide.Folder, "examples")));
 
         var tab = (await window.Documents.Open(example, builtInExample: true))!;
         Assert.True(tab.IsReadOnly);
@@ -179,8 +182,9 @@ public class ShellTests
         Assert.False(tab.IsModified);
         Assert.DoesNotContain(example, ide.Services.Settings.RecentFiles);
 
-        var copyPath = Path.Combine(ide.Folder, "mine.bb");
-        ide.Dialogs.SaveAnswers.Enqueue(copyPath);
+        var place = Directory.CreateDirectory(Path.Combine(ide.Folder, "mine")).FullName;
+        var copyPath = Path.Combine(place, "demo", "main.bb");
+        ide.Dialogs.FolderAnswers.Enqueue(place);
         var index = window.Documents.Tabs.ToList().IndexOf(tab);
         tab.SaveCopyButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         TestIde.Pump();
@@ -194,6 +198,14 @@ public class ShellTests
         Assert.False(copy.IsBuiltInExample);
         Assert.False(copy.ExampleBar.IsVisible);
         Assert.Equal(File.ReadAllBytes(example), File.ReadAllBytes(copyPath));
+        Assert.Equal("Print 1\r\n", ide.ReadFile("mine/demo/src/level.bb"));
+        Assert.Equal("ship", ide.ReadFile("mine/demo/media/ship/ship.png"));
+        Assert.Equal([Path.Combine(place, "demo")], Directory.GetFileSystemEntries(place));
+        Assert.Equal(Path.Combine(place, "demo"), window.ProjectPane.Folder);
+        Assert.True(window.ProjectPane.CanChange);
+        Assert.Equal(Path.Combine(place, "demo"), ide.Services.Settings.ProjectFolder);
+        Assert.Same(window.ProjectTab, window.SideTabs.SelectedItem);
+        Assert.Contains(copyPath, ide.Services.Settings.RecentFiles);
 
         TestIde.FocusEditor(window);
         TestIde.Type(window, "x");

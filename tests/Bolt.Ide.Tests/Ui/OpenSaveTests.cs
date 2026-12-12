@@ -40,24 +40,56 @@ public class OpenSaveTests
     }
 
     [AvaloniaFact]
-    public async Task SaveCopyOfExample_OntoAFileOpenInAnotherTab_WritesNothing()
+    public async Task SaveCopyOfExample_WhereAFolderOfThatNameIs_TakesAnotherName_AndLeavesItAlone()
     {
         using var ide = new TestIde();
-        var example = ide.WriteFile(Path.Combine("examples", "demo.bb"), "Print \"demo\"\r\n");
-        var mine = ide.WriteFile("mine.bb", "Print \"mine\"\r\n");
-        var window = ide.Show();
-        var exampleTab = (await window.Documents.Open(example, builtInExample: true))!;
-        var mineTab = (await window.Documents.Open(mine))!;
-        mineTab.Editor.Document.Insert(0, "; unsaved\r\n");
-        var bytes = File.ReadAllBytes(mine);
+        var window = ShowWithExamples(ide, out _);
+        var example = ide.WriteFile("examples/demo/main.bb", "Print \"demo\"\r\n");
+        var mine = ide.WriteFile("mine/demo/main.bb", "Print \"mine\"\r\n");
+        var tab = (await window.Documents.Open(example, builtInExample: true))!;
 
-        ide.Dialogs.SaveAnswers.Enqueue(mine);
-        Assert.Null(await window.Documents.SaveCopyOfExample(exampleTab));
+        ide.Dialogs.FolderAnswers.Enqueue(Path.Combine(ide.Folder, "mine"));
+        var copy = await window.Documents.SaveCopyOfExample(tab);
 
-        Assert.Equal(["mine.bb is open in another tab. Close it or choose another name."], ide.Dialogs.Messages);
-        Assert.Equal(bytes, File.ReadAllBytes(mine));
-        Assert.Equal("; unsaved\r\nPrint \"mine\"\r\n", mineTab.Text);
-        Assert.Equal([exampleTab, mineTab], window.Documents.Tabs);
+        Assert.Equal(Path.Combine(ide.Folder, "mine", "demo-2", "main.bb"), copy!.Path);
+        Assert.Equal("Print \"mine\"\r\n", File.ReadAllText(mine));
+        Assert.Equal(Path.Combine(ide.Folder, "mine", "demo-2"), window.ProjectPane.Folder);
+    }
+
+    [AvaloniaFact]
+    public async Task SaveCopyOfExample_FromAnIncludedFile_CopiesTheProgramsFolder_AndOpensThatFile()
+    {
+        using var ide = new TestIde();
+        var window = ShowWithExamples(ide, out _);
+        ide.WriteFile("examples/games/demo/main.bb", "Include \"src/level.bb\"\r\n");
+        var part = ide.WriteFile("examples/games/demo/src/level.bb", "Print 1\r\n");
+        Directory.CreateDirectory(Path.Combine(ide.Folder, "mine"));
+        var tab = (await window.Documents.Open(part, builtInExample: true))!;
+
+        ide.Dialogs.FolderAnswers.Enqueue(Path.Combine(ide.Folder, "mine"));
+        Assert.True(await window.Documents.Save(tab));
+
+        Assert.Equal(Path.Combine(ide.Folder, "mine", "demo", "src", "level.bb"), window.Documents.Active!.Path);
+        Assert.True(File.Exists(Path.Combine(ide.Folder, "mine", "demo", "main.bb")));
+        Assert.Equal(Path.Combine(ide.Folder, "mine", "demo"), window.ProjectPane.Folder);
+    }
+
+    [AvaloniaFact]
+    public async Task SaveCopyOfExample_CancelledOrFailing_LeavesTheExampleOpen_AndNothingBehind()
+    {
+        using var ide = new TestIde();
+        var window = ShowWithExamples(ide, out _);
+        var example = ide.WriteFile("examples/demo/main.bb", "Print 1\r\n");
+        var tab = (await window.Documents.Open(example, builtInExample: true))!;
+
+        ide.Dialogs.FolderAnswers.Enqueue(null);
+        Assert.Null(await window.Documents.SaveCopyOfExample(tab));
+        Assert.Empty(ide.Dialogs.Messages);
+
+        ide.Dialogs.FolderAnswers.Enqueue(ide.WriteFile("a-file", ""));    // no folder can be made in a file
+        Assert.Null(await window.Documents.SaveCopyOfExample(tab));
+        Assert.Single(ide.Dialogs.Messages);
+        Assert.Same(tab, window.Documents.Active);
     }
 
     [AvaloniaFact]
@@ -149,16 +181,15 @@ public class OpenSaveTests
     {
         using var ide = new TestIde();
         var window = ShowWithExamples(ide, out var examples);
-        var example = ide.WriteFile(Path.Combine("examples", "demo.bb"), "Print 1\r\n");
+        var example = ide.WriteFile("examples/demo/main.bb", "Print 1\r\n");
         var tab = (await window.Documents.Open(example, builtInExample: true))!;
-        var target = Path.Combine(examples, "copy.bb");
 
-        ide.Dialogs.SaveAnswers.Enqueue(target);
+        ide.Dialogs.FolderAnswers.Enqueue(examples);
         tab.SaveCopyButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         TestIde.Pump();
 
         Assert.Equal(["Choose a folder outside the built-in examples."], ide.Dialogs.Messages);
-        Assert.False(File.Exists(target));
+        Assert.Equal([Path.Combine(examples, "demo")], Directory.GetFileSystemEntries(examples));
         Assert.Same(tab, window.Documents.Active);
         Assert.True(tab.IsBuiltInExample);
     }

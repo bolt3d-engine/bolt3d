@@ -42,6 +42,7 @@ public sealed class DocumentTab
         };
 
         SaveCopyButton = new Button { Content = "Save a copy to edit", VerticalAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(SaveCopyButton, "Choose a place: the example's folder, with its media, is copied there and opened.");
         SaveCopyButton.Click += (_, _) => SaveCopyRequested?.Invoke(this);
         ExampleBar = new Border
         {

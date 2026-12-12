@@ -40,6 +40,7 @@ public partial class MainWindow : Avalonia.Controls.Window
         Documents = new DocumentSet(services.Dialogs, settings, services.ExamplesFolder);
         Documents.Changed += OnDocumentsChanged;
         Documents.Status += SetStatus;
+        Documents.ExampleCopied += OnExampleCopied;
         ProgramModel = new ProgramModel(Documents, services.Catalog);
         ProgramModel.DiagnosticsChanged += OnDiagnosticsChanged;
         ProgramModel.Status += SetStatus;
@@ -213,7 +214,7 @@ public partial class MainWindow : Avalonia.Controls.Window
     /// <summary>File > Open Folder: asks for the project's folder and shows it.</summary>
     public async Task OpenFolder()
     {
-        if (await Services.Dialogs.OpenFolder() is not { } folder)
+        if (await Services.Dialogs.OpenFolder("Open Folder") is not { } folder)
             return;
         SetProjectFolder(folder);
         ShowPane(Pane.Project, true);
@@ -266,6 +267,14 @@ public partial class MainWindow : Avalonia.Controls.Window
         if (ProjectPane.Folder != folder)
             ShowFolder(folder);
         ProjectPane.Select(path);
+        SideTabs.SelectedItem = ProjectTab;
+    }
+
+    /// <summary>The copy of an example is the user's own folder from now on.</summary>
+    void OnExampleCopied(string folder, string file)
+    {
+        SetProjectFolder(folder);
+        ProjectPane.Select(file);
         SideTabs.SelectedItem = ProjectTab;
     }
 

@@ -63,7 +63,7 @@ public sealed class FakeDialogs : IDialogs
     /// <summary>The texts of the name questions and confirmations, and the files asked about, in order.</summary>
     public List<string> Asked { get; } = [];
 
-    public Task<string?> OpenFolder() => Task.FromResult(Next(FolderAnswers, nameof(OpenFolder)));
+    public Task<string?> OpenFolder(string title) => Task.FromResult(Next(FolderAnswers, nameof(OpenFolder)));
 
     public Task<string?> AskName(string title, string initial, Func<string, string?> problem)
     {

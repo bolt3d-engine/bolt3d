@@ -24,7 +24,7 @@ public interface IDialogs
     Task Message(string text);
 
     /// <returns>The full path of the folder chosen; null when cancelled.</returns>
-    Task<string?> OpenFolder();
+    Task<string?> OpenFolder(string title);
 
     /// <summary>Asks for the name of a file or folder.</summary>
     /// <param name="problem">Why what is typed cannot be used; null when it can. Only such a name is returned.</param>
@@ -93,11 +93,11 @@ public sealed class WindowDialogs : IDialogs
             await Ask(text, ("OK", true));
     }
 
-    public async Task<string?> OpenFolder()
+    public async Task<string?> OpenFolder(string title)
     {
         if (Owner is null)
             return null;
-        var folders = await Owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Open Folder", AllowMultiple = false });
+        var folders = await Owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
         return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
     }
 

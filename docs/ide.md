@@ -105,7 +105,7 @@ open in a tab is not replaced.
 slashes, as the program needs it: `LoadImage "media/ship.png"`. The path is from the folder of the main program, also when
 you drop it in an included file in `src/`. Dropped between quotes, it comes without its own.
 
-The built-in examples can be looked at in this pane but not changed.
+The built-in examples can be looked at in this pane but not changed. "Save a copy to edit" makes a project of one.
 
 ## Editing
 
@@ -116,14 +116,16 @@ The built-in examples can be looked at in this pane but not changed.
 - Closing a modified tab, or the window, asks first. A save that fails leaves the tab modified. A file is saved by
   writing a temporary file beside it and putting that in its place, so a save that fails half-way leaves the file as
   it was.
-- Opening a file that is already open selects its tab. Save As (or Save a copy) onto a file that another tab has open
+- Opening a file that is already open selects its tab. Save As onto a file that another tab has open
   is refused, with a message: that tab's text would be lost.
 - A file named on the command line that does not exist is named in the status line. A recent file that no longer
   exists is taken off the list when it fails to open.
 - A file that changes on disk while it is open is not noticed.
 - Examples and demos open read-only, with a bar above the text: "This is a built-in example." and a button, "Save a copy
-  to edit". They run as they are. This holds however they are opened: from the examples pane, File > Open, a recent
-  file, the command line or an error link. Nothing is saved inside the examples folder.
+  to edit". It asks for a place and copies the example's whole folder there (`terrain/` with `main.bb`, `src/` and
+  `media/`; `terrain-2/` when there is a `terrain` already), then shows that folder in the project pane with the copy
+  open, ready to change and run. The examples run as they are. This holds however they are opened: from the examples
+  pane, File > Open, a recent file, the command line or an error link. Nothing is saved inside the examples folder.
 - Shortcuts do not fire with Alt held (except Cmd+Option+F on macOS), so AltGr (Ctrl+Alt on Windows) and Option+key
   (macOS) still type their characters.
 

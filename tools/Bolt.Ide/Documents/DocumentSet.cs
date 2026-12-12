@@ -57,6 +57,9 @@ public sealed class DocumentSet
     /// <summary>A line for the status bar.</summary>
     public event Action<string>? Status;
 
+    /// <summary>An example was copied for the user to change: the new folder, and the file in it that is open now.</summary>
+    internal event Action<string, string>? ExampleCopied;
+
     /// <summary>Of every tab, 8..40; kept in the settings.</summary>
     public double FontSize
     {
@@ -177,19 +180,26 @@ public sealed class DocumentSet
         return true;
     }
 
-    /// <summary>Save As for a built-in example: the copy opens in an editable tab that takes the example's place.</summary>
+    /// <summary>Save and Save As for a built-in example: asks for a place and copies the example's whole folder there (its
+    /// program, sources and media), under another name when one like it is there already. The copy of the tab's file
+    /// takes the example's place in an editable tab.</summary>
     /// <returns>The new tab; null when cancelled or failed (the user is told why).</returns>
     public async Task<DocumentTab?> SaveCopyOfExample(DocumentTab tab)
     {
-        var path = await dialogs.SaveFile(tab.Title);
-        if (path is null)
+        var source = ExampleCopy.ProgramFolder(tab.Path!);
+        if (await dialogs.OpenFolder($"Save a copy of {System.IO.Path.GetFileName(source)} in") is not { } place)
             return null;
-        path = System.IO.Path.GetFullPath(path);
-        if (!await MayWrite(tab, path))
-            return null;
+        string target, path;
         try
         {
-            FileText.Write(path, tab.Text);
+            target = ExampleCopy.FreeTarget(source, place);
+            if (IsInside(target, examplesFolder))
+            {
+                await dialogs.Message(ExamplesFolderRefused);
+                return null;
+            }
+            ExampleCopy.Copy(source, target);
+            path = System.IO.Path.Combine(target, System.IO.Path.GetRelativePath(source, tab.Path!));
         }
         catch (Exception e) when (IsFileError(e))
         {
@@ -203,6 +213,8 @@ public sealed class DocumentSet
             Replace(tab, copy);
         else
             Add(copy);
+        ExampleCopied?.Invoke(target, path);
+        Status?.Invoke($"Copied to {target}");
         return copy;
     }
 
