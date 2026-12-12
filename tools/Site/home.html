@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bolt3D: Blitz3D programs on today's computers</title>
+<meta name="description" content="A free, open-source Blitz BASIC compiler, 2D and 3D engine and editor for Windows, macOS and Linux. It runs Blitz3D programs.">
+<meta property="og:title" content="Bolt3D">
+<meta property="og:description" content="Run Blitz3D programs on today's computers, and write new ones.">
+<meta property="og:image" content="https://bolt3d-engine.github.io/bolt3d/images/ide.png">
+<link rel="icon" href="images/bolt3d.svg">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="home">
+<header class="bar">
+<a class="brand" href="index.html"><img src="images/bolt3d.svg" alt="" width="26" height="26">Bolt3D</a>
+<nav><a href="help/index.html">Help</a><a href="https://github.com/bolt3d-engine/bolt3d">GitHub</a></nav>
+</header>
+<main>
+
+<section class="opening">
+<div>
+<h1>Run Blitz3D programs on today's computers, and write new ones</h1>
+<p>Bolt3D is a free, open-source Blitz BASIC compiler, a 2D and 3D engine, and an editor, for Windows, macOS and Linux.</p>
+<blockquote>
+<p>After many years of wanting to build this, and after a dozen prototypes, I was finally able, with the help of AI, to create the final version: a .NET clone of Blitz3D, with the features I always wanted built in.</p>
+<footer>Sviatoslav Kolesnyk, author of Bolt3D</footer>
+</blockquote>
+<p class="actions"><a class="run" href="#install">Install Bolt3D</a><a href="help/index.html">Read the help</a></p>
+</div>
+<figure>
+<img src="images/island.webp" width="640" height="360" alt="A tour of a tropical island: a cave, palms, the sea">
+<figcaption>The island demo, one Blitz BASIC program. It comes with Bolt3D.</figcaption>
+</figure>
+</section>
+
+<section class="program">
+<pre><code>{{program}}</code></pre>
+<div>
+<h2>A whole program</h2>
+<p>This one drops fourteen crates on a floor. Press F5 and it runs.</p>
+<p>Most of it is plain Blitz3D. The commands in <span class="s-bolt">this colour</span> are Bolt's own: there are 115 of them, for physics, shadows, water, mirrors, glow, depth of field and more.</p>
+<img src="images/crates.png" width="960" height="720" loading="lazy" alt="Orange crates tumbling onto a blue floor, with shadows">
+</div>
+</section>
+
+<section class="facts">
+<h2>Your old .bb files</h2>
+<dl>
+<div><dt>534 of 536</dt><dd>Blitz3D commands are in. Missing: <code>CallDLL</code> and <code>RuntimeStats</code>.</dd></div>
+<div><dt>All 46</dt><dd>of Blitz3D's basic tutorials and 3D samples run unchanged.</dd></div>
+<div><dt>Compared</dt><dd>with Blitz3D 1.98: the same test programs run on both, and their text and 2D pixels are checked.</dd></div>
+</dl>
+<p>Tracker music, MIDI and CD audio are silent, and net games only connect Bolt programs to each other. <a href="https://github.com/bolt3d-engine/bolt3d/blob/main/docs/blitz-differences.md">Every known difference</a> is written down.</p>
+</section>
+
+<section class="editor">
+<h2>The editor has the examples and the help in it</h2>
+<p>Errors show as you type. F1 opens the page of the command at the cursor, and the examples open with a click. It all works offline.</p>
+<img src="images/ide.png" width="1280" height="800" loading="lazy" alt="The editor: examples on the left, a program in the middle, help on the right">
+</section>
+
+<section class="games">
+<h2>Games made with it</h2>
+<p>Each is a complete Blitz BASIC program. They come with Bolt3D, source and all.</p>
+<ul>
+<li><a href="help/examples/nimbus-roll.html"><img src="images/nimbus-roll.jpg" width="960" height="540" loading="lazy" alt="">Nimbus Roll</a> Roll a ball through ten labyrinths above the clouds.</li>
+<li><a href="help/examples/emberwall.html"><img src="images/emberwall.jpg" width="960" height="540" loading="lazy" alt="">Emberwall</a> A fire mage defends the wall in ten battles.</li>
+<li><a href="help/examples/tensile.html"><img src="images/tensile.jpg" width="960" height="540" loading="lazy" alt="">TENSILE</a> First-person physics puzzles with a tether.</li>
+<li><a href="help/examples/cargo-hill.html"><img src="images/cargo-hill.jpg" width="960" height="540" loading="lazy" alt="">Cargo Hill</a> Deliver fragile cargo over 2D hills.</li>
+</ul>
+</section>
+
+<section class="install" id="install">
+<h2>Install it</h2>
+<p>One line gets what is needed, builds Bolt3D and installs it for you, without administrator rights. Run it again to update.</p>
+<h3>macOS and Linux, in a terminal</h3>
+<div class="line"><pre><code id="unix">curl -fsSL https://raw.githubusercontent.com/bolt3d-engine/bolt3d/main/install.sh | bash</code></pre><button type="button" data-copy="unix" hidden>Copy</button></div>
+<h3>Windows, in PowerShell</h3>
+<div class="line"><pre><code id="windows">irm https://raw.githubusercontent.com/bolt3d-engine/bolt3d/main/install.ps1 | iex</code></pre><button type="button" data-copy="windows" hidden>Copy</button></div>
+<p>The options, how to uninstall, and what the script does: <a href="https://github.com/bolt3d-engine/bolt3d/blob/main/docs/install.md">installing Bolt3D</a>.</p>
+</section>
+
+</main>
+<footer>
+<p>Bolt3D is made by Sviatoslav Kolesnyk together with Claude, under the Apache License 2.0. The media in the demo and the games belongs to <a href="https://github.com/bolt3d-engine/bolt3d/blob/main/samples/blitz/MEDIA-LICENCE.md">its authors</a>.</p>
+<p>Thanks to Mark Sibly and Blitz Research, who made Blitz3D and opened its source. Bolt3D is an independent project, not connected with Blitz Research.</p>
+</footer>
+<script src="site.js" defer></script>
+</body>
+</html>
