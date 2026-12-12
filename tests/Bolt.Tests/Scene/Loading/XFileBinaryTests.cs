@@ -1,4 +1,3 @@
-using System.Text;
 using Bolt.Scene.Loading;
 using static Bolt.Tests.Scene.Loading.XFileTestKit;
 

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
-using Bolt.Blitz.Tests;
 using Bolt.Blitz.Tests.Conformance;
 using Xunit.Abstractions;
 

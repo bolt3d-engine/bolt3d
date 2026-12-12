@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Bolt.Audio;
-using Bolt.SmokeTests;
 using Bolt.Video;
 
 namespace Bolt.Blitz.SmokeTests;

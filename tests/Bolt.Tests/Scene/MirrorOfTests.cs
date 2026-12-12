@@ -1,6 +1,5 @@
 using System.Numerics;
 using Bolt.Scene;
-using Bolt.Scene.Geom;
 
 namespace Bolt.Tests.Scene;
 

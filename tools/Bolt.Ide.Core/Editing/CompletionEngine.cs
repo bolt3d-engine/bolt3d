@@ -39,7 +39,7 @@ public static class CompletionEngine
         if (prefix.Length > 0 && char.IsAsciiDigit(prefix[0])) return null;
         if (prefix.Length == 0 && !explicitRequest) return null;
 
-        var items = Candidates(ContextAt(before, wordStart), text, lineStart, caret, file, outline, catalog)
+        var items = Candidates(ContextAt(before, wordStart), text, caret, file, outline, catalog)
             .Where(c => c.Text.Contains(prefix, StringComparison.OrdinalIgnoreCase))
             .Select(c => (Candidate: c, Prefix: c.Text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
             .OrderBy(c => c.Prefix ? 0 : 1)
@@ -76,7 +76,7 @@ public static class CompletionEngine
         public string Text => Item.Text;
     }
 
-    static IEnumerable<Candidate> Candidates(Context context, string text, int lineStart, int caret, string file, Outline outline, CommandCatalog catalog)
+    static IEnumerable<Candidate> Candidates(Context context, string text, int caret, string file, Outline outline, CommandCatalog catalog)
     {
         var seen = new HashSet<(string, CompletionKind)>();
         IEnumerable<Candidate> Program(IEnumerable<Symbol> symbols, Func<Symbol, CompletionKind> kind) =>

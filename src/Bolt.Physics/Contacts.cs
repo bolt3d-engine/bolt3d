@@ -1,7 +1,6 @@
 using System.Numerics;
 using BepuPhysics;
 using BepuPhysics.Collidables;
-using BepuPhysics.CollisionDetection;
 using BepuPhysics.Constraints.Contact;
 using Bolt.Scene;
 

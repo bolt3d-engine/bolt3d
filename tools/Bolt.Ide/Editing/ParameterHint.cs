@@ -1,9 +1,7 @@
 namespace Bolt.Ide;
 
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
-using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Media;
 using AvaloniaEdit.CodeCompletion;

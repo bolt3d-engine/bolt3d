@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Bolt.Audio;
-using Bolt.SmokeTests;
 using Xunit.Abstractions;
 
 namespace Bolt.Blitz.SmokeTests;

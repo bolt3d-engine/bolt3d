@@ -1,4 +1,3 @@
-using nkast.Aether.Physics2D.Collision;
 using nkast.Aether.Physics2D.Dynamics;
 using nkast.Aether.Physics2D.Dynamics.Joints;
 using AVector2 = nkast.Aether.Physics2D.Common.Vector2;

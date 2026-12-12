@@ -1,5 +1,3 @@
-using Bolt.Scene;
-
 namespace Bolt.Blitz.SmokeTests;
 
 /// <summary>CameraClipPlane (Milestone 5, Bolt's own command): the surface it sets, 0 and freeing the surface switching it

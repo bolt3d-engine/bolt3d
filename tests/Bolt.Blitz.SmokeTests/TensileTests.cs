@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Bolt.Audio;
-using Bolt.SmokeTests;
 using Xunit.Abstractions;
 
 namespace Bolt.Blitz.SmokeTests;

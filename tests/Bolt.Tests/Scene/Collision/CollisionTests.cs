@@ -49,11 +49,6 @@ public class CollisionTests
         Assert.Equal(ushort.MaxValue, c.Index);
     }
 
-    static void AssertAllNaN(BVector v)
-    {
-        Assert.True(float.IsNaN(v.X) && float.IsNaN(v.Y) && float.IsNaN(v.Z), $"expected NaN, got {v}");
-    }
-
     // ================================================================== independent reference (doubles)
 
     readonly record struct D3(double X, double Y, double Z)

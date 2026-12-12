@@ -32,7 +32,6 @@ internal sealed class MpegDemuxer : IDisposable
     public const int VideoStream = 0xE0, AudioStream = 0xC0;
     public const int ReadBufferBytes = 64 * 1024;
 
-    private const int MaxPacketBytes = 65535;
     private const int StartPack = 0xBA;
     private const int StartSequence = 0xB3;
 

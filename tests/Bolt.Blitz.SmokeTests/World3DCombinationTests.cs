@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using Bolt.SmokeTests;
 
 namespace Bolt.Blitz.SmokeTests;
 

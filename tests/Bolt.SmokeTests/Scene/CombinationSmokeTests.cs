@@ -108,7 +108,7 @@ public sealed class CombinationSmokeTests(GpuFixture fixture)
 
     private static string Bend => Path.Combine(AppContext.BaseDirectory, "Scene", "Models", "bend.b3d");
 
-    private static readonly Vector3 Up = Vector3.UnitY, Toward = -Vector3.UnitZ;
+    private static readonly Vector3 Toward = -Vector3.UnitZ;
 
     // ---------------------------------------------------------------- 300 instances
 

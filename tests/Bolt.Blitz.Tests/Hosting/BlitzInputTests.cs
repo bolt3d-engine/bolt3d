@@ -5,7 +5,7 @@ namespace Bolt.Blitz.Tests.Hosting;
 /// (mouse clamping, wheel), the manual's ScanCodes page.</summary>
 public class BlitzInputTests
 {
-    const int Esc = 1, A = 30, Space = 57, LShift = 42, RShift = 54, LCtrl = 29, Enter = 28, Q = 16;
+    const int Esc = 1, A = 30, Space = 57, LShift = 42, RShift = 54, LCtrl = 29, Q = 16;
 
     [Theory]
     [InlineData(Key.Escape, 1)]
@@ -203,7 +203,7 @@ public class BlitzInputTests
     // handled, possibly after its release and later presses; dead keys and Alt+key type nothing; auto-repeat types
     // characters but raises no new press.
 
-    const int E = 18, X = 45, B = 48, Apostrophe = 40, LAlt = 56, Up = 200, Down = 208, Tab = 15, Backspace = 14;
+    const int E = 18, X = 45, B = 48, Apostrophe = 40, LAlt = 56, Up = 200, Down = 208;
 
     [Fact]
     public void A_typed_character_replaces_the_US_layout()

@@ -73,7 +73,7 @@ A program opens a real window; you cannot watch or play it. Build ways to check 
 | Physics, all rules (gravity, time, joints, shapes, what `PositionEntity` does to a body) | `docs/blitz-differences.md`, "Added commands: physics (3D)" and "(2D)" |
 | Bolt's own rendering commands, with samples | `docs/blitz-differences.md`, "Commands Blitz3D does not have" |
 | The CLI | `docs/bolt-cli.md` |
-| Working examples | `samples/blitz/*.bb` (one idea each), `samples/blitz/island/` (a full showcase with sound, credits and test modes), `samples/mak/` (Blitz3D's own 3D samples) |
+| Working examples | `samples/blitz/*.bb` (one idea each), `samples/blitz/island/` (a full showcase with sound, credits and test modes). Blitz3D's own samples are not in this repository: `docs/testing.md`, "Running Blitz3D's own programs" |
 | Whole games: screens, menus, settings, saves, credits, autotest modes and smoke tests | `samples/blitz/games/` (Nimbus Roll, Emberwall, TENSILE: 3D physics; Cargo Hill: 2D physics; Dustline: a 3D strategy game on glTF models), each with a README; their smoke tests are `tests/Bolt.Blitz.SmokeTests/<Name>Tests.cs` |
 
 Search the help pages with grep; they are short and accurate.

@@ -1,5 +1,4 @@
 using System.Globalization;
-using Bolt.Scene;
 
 namespace Bolt.Blitz.SmokeTests;
 

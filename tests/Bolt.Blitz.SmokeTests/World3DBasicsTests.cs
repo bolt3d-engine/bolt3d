@@ -1,5 +1,3 @@
-using Bolt.Scene;
-
 namespace Bolt.Blitz.SmokeTests;
 
 /// <summary>Graphics3D, the run's world, RenderWorld mixed with 2D, the 3D handle checks and the "no effect" warning (Task

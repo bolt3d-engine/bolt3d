@@ -1,5 +1,4 @@
 using System.Numerics;
-using Bolt.Graphics.Gpu;
 using Bolt.Scene;
 
 namespace Bolt.Tests.Scene;

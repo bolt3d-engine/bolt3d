@@ -1,6 +1,5 @@
 using System.Globalization;
 using Bolt.Blitz.Oracle;
-using Bolt.Scene;
 
 namespace Bolt.Blitz.SmokeTests;
 
