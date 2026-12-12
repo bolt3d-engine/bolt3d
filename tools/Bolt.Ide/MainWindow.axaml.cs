@@ -67,7 +67,7 @@ public partial class MainWindow : Avalonia.Controls.Window
         ProjectTab.Content = ProjectPane;
         SideTabs.SelectionChanged += OnSideTabSelected;
         Activated += (_, _) => ProjectPane.Refresh();
-        SetProjectFolder(Directory.Exists(settings.ProjectFolder) ? settings.ProjectFolder : null);
+        SetProjectFolder(OwnFolder);
         HelpPane = new HelpPane(this);
         HelpHost.Child = HelpPane;
         OutputPane = new OutputPane(this);
@@ -197,6 +197,16 @@ public partial class MainWindow : Avalonia.Controls.Window
         return tab;
     }
 
+    /// <summary>Opens a program of the examples list or of a help page's link: read-only in a tab, with its folder in
+    /// the project pane.</summary>
+    internal async Task OpenExample(string path)
+    {
+        if (await Documents.Open(path, builtInExample: true) is not { } tab)
+            return;
+        ShowFolderOfExample(tab);
+        FocusActiveEditor();
+    }
+
     // ---- The project's folder ------------------------------------------------------------------------------------
 
     /// <summary>File > Open Folder: asks for the project's folder and shows it.</summary>
@@ -208,26 +218,58 @@ public partial class MainWindow : Avalonia.Controls.Window
         ShowPane(Pane.Project, true);
     }
 
-    /// <summary>The folder stays until another is opened or it is closed, and is kept in the settings.</summary>
+    /// <summary>The user's own folder: it stays until another is opened or it is closed, and is kept in the settings.</summary>
     void SetProjectFolder(string? folder)
     {
-        ProjectPane.Open(folder);
+        ShowFolder(folder);
         settings.ProjectFolder = ProjectPane.Folder;
+    }
+
+    void ShowFolder(string? folder)
+    {
+        ProjectPane.Open(folder);
         NewScriptItem.IsEnabled = ProjectPane.CanChange;
         CloseFolderItem.IsEnabled = folder is not null;
     }
 
-    /// <summary>With no folder open, a program the user opens or saves brings its own.</summary>
+    /// <summary>The pane shows the folder of an example for a while; the user's own is still the one in the settings.</summary>
+    bool IsExampleFolderShown => ProjectPane.Folder is { } shown && shown != settings.ProjectFolder;
+
+    /// <summary>The user's own folder, when there is one and it still exists.</summary>
+    string? OwnFolder => Directory.Exists(settings.ProjectFolder) ? settings.ProjectFolder : null;
+
+    /// <summary>With no folder open, a program the user opens or saves brings its own. After an example's folder, the
+    /// user's own comes back.</summary>
     void TakeProjectOf(DocumentTab tab)
     {
-        if (ProjectPane.Folder is not null || tab.IsBuiltInExample || ProgramModel.ProgramFolderOf(tab, null) is not { } folder)
+        if (tab.IsBuiltInExample)
+        {
+            // Opened from the tree, or by an error in an included file: the tree stays as it is.
+            if (tab.Path is null || ProjectPane.Folder is null || !DocumentSet.IsInside(tab.Path, ProjectPane.Folder))
+                ShowFolderOfExample(tab);
+            return;
+        }
+        if (ProjectPane.Folder is not null && !IsExampleFolderShown)
+            return;
+        if ((OwnFolder ?? ProgramModel.ProgramFolderOf(tab, null)) is not { } folder)
             return;
         SetProjectFolder(folder);
         SideTabs.SelectedItem = ProjectTab;    // in front, but a column the user has hidden stays hidden
     }
 
+    /// <summary>Shows the folder an example's program is in, with the file selected. It is not kept in the settings.</summary>
+    void ShowFolderOfExample(DocumentTab tab)
+    {
+        if (tab.Path is not { } path || ProgramModel.ProgramFolderOf(tab, null) is not { } folder)
+            return;
+        if (ProjectPane.Folder != folder)
+            ShowFolder(folder);
+        ProjectPane.Select(path);
+        SideTabs.SelectedItem = ProjectTab;
+    }
+
     void OnOpenFolder(object? sender, RoutedEventArgs e) => _ = OpenFolder();
-    void OnCloseFolder(object? sender, RoutedEventArgs e) => SetProjectFolder(null);
+    void OnCloseFolder(object? sender, RoutedEventArgs e) => SetProjectFolder(IsExampleFolderShown ? OwnFolder : null);
     void OnNewScript(object? sender, RoutedEventArgs e) => _ = ProjectPane.NewScript();
 
     /// <summary>The files named on the command line, in order; one that does not exist is named in the status line.</summary>

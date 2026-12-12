@@ -116,14 +116,96 @@ public class ProjectTests
         Assert.Equal(game, window.ProjectPane.Folder);
     }
 
+    /// <summary>Built-in examples: bounce.bb beside a game in a folder of its own, games/roll.</summary>
+    static MainWindow ShowWithExamples(TestIde ide, Settings settings)
+    {
+        ide.WriteFile("examples/bounce.bb", "End");
+        ide.WriteFile("examples/games/roll/main.bb", "Include \"src/ball.bb\"");
+        ide.WriteFile("examples/games/roll/src/ball.bb", "Print 1");
+        var examples = Path.Combine(ide.Folder, "examples");
+        ExampleEntry[] entries =
+        [
+            new("Games", "Roll", Path.Combine(examples, "games", "roll", "main.bb"), "A ball.", null),
+            new("Examples", "Bounce", Path.Combine(examples, "bounce.bb"), "A bounce.", null),
+        ];
+        return ide.Show(ide.NewServices(settings, entries, examplesFolder: examples));
+    }
+
     [AvaloniaFact]
-    public async Task ABuiltInExample_DoesNotSetTheFolder()
+    public async Task OpeningAnExample_ShowsItsFolder_InFront_WithTheProgramSelected()
     {
         using var ide = new TestIde();
-        var example = ide.WriteFile("examples/demo.bb", "End");
-        var window = ide.Show(ide.NewServices(new Settings(), examplesFolder: Path.Combine(ide.Folder, "examples")));
-        await window.OpenDocument(example);
-        Assert.Null(window.ProjectPane.Folder);
+        var window = ShowWithExamples(ide, new Settings());
+        var pane = window.ProjectPane;
+
+        await window.ExamplesPane.Open(window.ExamplesPane.EntriesOf("Games")[0]);
+        TestIde.Pump();
+        Assert.Equal(Path.Combine(ide.Folder, "examples", "games", "roll"), pane.Folder);
+        Assert.Equal(["src", "main.bb"], pane.Rows());
+        Assert.Equal("main.bb", pane.Selected?.Name);
+        Assert.Same(window.ProjectTab, window.SideTabs.SelectedItem);
+        Assert.False(window.NewScriptItem.IsEnabled);
+        Assert.Equal(window.FocusManager?.GetFocusedElement(), window.Documents.Active!.Editor.TextArea);
+
+        await window.ExamplesPane.Open(window.ExamplesPane.EntriesOf("Examples")[0]);
+        Assert.Equal(Path.Combine(ide.Folder, "examples"), pane.Folder);
+        Assert.Equal("bounce.bb", pane.Selected?.Name);
+
+        // Opened again while its tab is open already: the folder still follows.
+        await window.ExamplesPane.Open(window.ExamplesPane.EntriesOf("Games")[0]);
+        Assert.Equal("roll", pane.FolderName.Text);
+    }
+
+    [AvaloniaFact]
+    public async Task AnExampleOpenedFromTheTree_LeavesTheTreeAsItIs()
+    {
+        using var ide = new TestIde();
+        var window = ShowWithExamples(ide, new Settings());
+        var pane = window.ProjectPane;
+        await window.ExamplesPane.Open(window.ExamplesPane.EntriesOf("Examples")[0]);
+
+        await pane.OpenEntry(Entry(pane, Path.Combine(ide.Folder, "examples", "games", "roll", "main.bb")));
+        Assert.Equal("main.bb", window.Documents.Active?.Title);
+        Assert.Equal(Path.Combine(ide.Folder, "examples"), pane.Folder);
+    }
+
+    [AvaloniaFact]
+    public async Task AnExamplesFolder_DoesNotReplaceTheUsersOwn()
+    {
+        using var ide = new TestIde();
+        var game = Game(ide);
+        var settings = new Settings { ProjectFolder = game };
+        var window = ShowWithExamples(ide, settings);
+        var pane = window.ProjectPane;
+        var roll = window.ExamplesPane.EntriesOf("Games")[0];
+
+        // Remembered for the next start, and back with Close Folder.
+        await window.ExamplesPane.Open(roll);
+        Assert.Equal("roll", pane.FolderName.Text);
+        Assert.Equal(game, settings.ProjectFolder);
+        window.CloseFolderItem.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+        Assert.Equal(game, pane.Folder);
+        Assert.True(window.NewScriptItem.IsEnabled);
+
+        // Back, too, when a program of the user's own is opened.
+        await window.ExamplesPane.Open(roll);
+        await window.OpenDocument(Path.Combine(game, "main.bb"));
+        Assert.Equal(game, pane.Folder);
+    }
+
+    [AvaloniaFact]
+    public async Task WithNoFolderOfTheirOwn_AProgramOpenedAfterAnExample_BringsItsFolder()
+    {
+        using var ide = new TestIde();
+        var game = Game(ide);
+        var settings = new Settings();
+        var window = ShowWithExamples(ide, settings);
+        await window.ExamplesPane.Open(window.ExamplesPane.EntriesOf("Games")[0]);
+        Assert.Null(settings.ProjectFolder);
+
+        await window.OpenDocument(Path.Combine(game, "main.bb"));
+        Assert.Equal(game, window.ProjectPane.Folder);
+        Assert.Equal(game, settings.ProjectFolder);
     }
 
     [AvaloniaFact]

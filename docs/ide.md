@@ -30,7 +30,7 @@ points outside the help library is shown as plain text with its address.
 - **Menus and toolbar.** File, Edit, View, Run and Help. The toolbar has New, Open, Save, Run, Stop, a Release switch
   and a Sound switch.
 - **Examples** (left, a tab beside Project). A tree of Tutorials, Examples, Games and Demos. Click an entry to read its description. Double-click it,
-  or press Enter, to open the program in a tab.
+  or press Enter, to open the program in a tab and its folder in the Project tab.
 - **Editor** (middle). One tab per file, with a mark on a tab that has unsaved changes.
 - **Help** (right). The help library, with a search box, Back and Forward buttons and a "follow the cursor" switch.
 - **Output** (bottom). What the program prints, and how it ended.
@@ -78,7 +78,11 @@ things like `media/` and `src/` beside it. The Project tab on the left shows tha
 
 **Which folder it shows.** File > Open Folder… chooses it. With no folder open, the first program you open or save brings
 its own. The folder then stays, also when you open another program or start the IDE again, until you open another folder
-or choose File > Close Folder. Opening a built-in example does not change it.
+or choose File > Close Folder.
+
+A built-in example shows its own folder when you open it, with the program selected, so you can look at its media and
+includes. Your own folder is not forgotten: it comes back when you choose File > Close Folder, open a program of your
+own, or start the IDE again.
 
 **The tree.** Folders come first, then files, by name. Hidden files are left out. Changes made outside the IDE show up by
 themselves. Click a file to see at the foot of the pane what it is and how big; double-click a `.bb` file, or press Enter,

@@ -78,12 +78,9 @@ public partial class ExamplesPane : UserControl
         Show(entry);
     }
 
-    /// <summary>Opens the program read-only in a tab (a built-in example), selecting that tab; the focus goes to the editor.</summary>
-    public async Task Open(ExampleEntry entry)
-    {
-        if (await window.Documents.Open(entry.Path, builtInExample: true) is not null)
-            window.FocusActiveEditor();
-    }
+    /// <summary>Opens the program read-only in a tab (a built-in example), selecting that tab, and shows its folder in the project
+    /// pane; the focus goes to the editor.</summary>
+    public Task Open(ExampleEntry entry) => window.OpenExample(entry.Path);
 
     void Show(ExampleEntry entry)
     {

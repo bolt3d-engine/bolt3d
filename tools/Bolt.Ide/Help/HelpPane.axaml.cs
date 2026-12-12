@@ -183,15 +183,9 @@ public partial class HelpPane : UserControl
                 Show(resolved.Value);
                 break;
             case HelpTargetKind.Example:
-                _ = OpenExample(resolved.Value);
+                _ = window.OpenExample(resolved.Value);
                 break;
         }
-    }
-
-    async Task OpenExample(string path)
-    {
-        if (await window.Documents.Open(path, builtInExample: true) is not null)
-            window.FocusActiveEditor();
     }
 
     void OpenInNewTab(string code)
