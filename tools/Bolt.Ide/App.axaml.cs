@@ -3,6 +3,7 @@ namespace Bolt.Ide;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Platform.Storage;
 
 public partial class App : Application
 {
@@ -23,6 +24,13 @@ public partial class App : Application
             var window = new MainWindow(services);
             desktop.MainWindow = window;
             _ = window.OpenCommandLine(desktop.Args ?? []);
+            // macOS only: there is no such lifetime on Windows and Linux, which put the file on the command line.
+            if (TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime activatable)
+                activatable.Activated += (_, e) =>
+                {
+                    if (e is FileActivatedEventArgs opened)
+                        _ = window.OpenFromSystem(opened.Files.Select(f => f.TryGetLocalPath()).OfType<string>());
+                };
         }
         base.OnFrameworkInitializationCompleted();
     }

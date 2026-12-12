@@ -239,6 +239,20 @@ public class OpenSaveTests
     }
 
     [AvaloniaFact]
+    public async Task FileOpenedFromTheSystem_OpensInAMinimisedWindow_WhichComesBack()
+    {
+        using var ide = new TestIde();
+        var file = ide.WriteFile("double-clicked.bb", "Print 1\r\n");
+        var window = ide.Show();
+        window.WindowState = Avalonia.Controls.WindowState.Minimized;
+
+        await window.OpenFromSystem([file]);
+
+        Assert.Equal(file, window.Documents.Active!.Path);
+        Assert.Equal(Avalonia.Controls.WindowState.Normal, window.WindowState);
+    }
+
+    [AvaloniaFact]
     public async Task RecentFileThatNoLongerExists_IsTakenOffTheList()
     {
         using var ide = new TestIde();
