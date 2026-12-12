@@ -237,7 +237,7 @@ check_linux_libraries() {
 build() {
     step "Building (a few minutes the first time)"
     # Everything the build writes stays in our folders. No telemetry, and no developer certificate in the user's key store.
-    DOTNET_ROOT="$(dirname "$DOTNET")" DOTNET_CLI_HOME="$DATA/nuget" NUGET_PACKAGES="$DATA/nuget/packages" NUGET_HTTP_CACHE_PATH="$WORK/http" \
+    DOTNET_ROOT="$(dirname "$DOTNET")" XDG_DATA_HOME="$WORK/share" DOTNET_CLI_HOME="$DATA/nuget" NUGET_PACKAGES="$DATA/nuget/packages" NUGET_HTTP_CACHE_PATH="$WORK/http" \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_GENERATE_ASPNET_CERTIFICATE=false DOTNET_ADD_GLOBAL_TOOLS_TO_PATH=false \
         "$DOTNET" publish "$SRC/tools/Bolt.Ide/Bolt.Ide.csproj" --configuration Release --runtime "$RID" --self-contained true \
         --artifacts-path "$WORK/build" --output "$WORK/app" --disable-build-servers >"$WORK/build.log" 2>&1 </dev/null || {
@@ -355,6 +355,7 @@ add_to_path() {
     local folder shell
     folder="$(dirname "$LINK")"
     PROFILE="$(recorded profile)"
+    PROFILE_IS_OURS="$(recorded profile-is-ours)"
     if [ -n "$PROFILE" ] && grep -qsF "$PROFILE_MARK" "$PROFILE"; then return 0; fi
     PROFILE=""
     case ":$PATH:" in *":$folder:"*) return 0 ;; esac
@@ -371,6 +372,7 @@ add_to_path() {
         NEW_TERMINAL=0
         return 0
     fi
+    if [ ! -e "$PROFILE" ]; then PROFILE_IS_OURS=yes; fi
     # One line, so that removing it is simple. The quotes keep $PATH for the shell that reads the file.
     # A file that does not end its last line gets a line end first.
     if [ -s "$PROFILE" ] && [ -n "$(tail -c 1 "$PROFILE")" ]; then printf '\n' >>"$PROFILE"; fi
@@ -464,6 +466,7 @@ write_record() {
         say "app=$APP"
         say "link=$LINK"
         say "profile=$PROFILE"
+        say "profile-is-ours=$PROFILE_IS_OURS"
         say "samples=$SAMPLES_INSTALLED"
     } >"$WORK/install.txt"
     mv "$WORK/install.txt" "$RECORD"
@@ -517,6 +520,7 @@ do_install() {
     stop_if_running
     swap_in
     PROFILE=""
+    PROFILE_IS_OURS=""
     NEW_TERMINAL=0
     install_command
     install_desktop
@@ -569,6 +573,7 @@ do_uninstall() {
         grep -vF "$PROFILE_MARK" "$profile" >"$rest" || true
         cat "$rest" >"$profile"
         rm -f "$rest"
+        if [ "$(recorded profile-is-ours)" = yes ] && [ ! -s "$profile" ]; then rm -f "$profile"; fi
     fi
     if [ -n "$samples" ] && [ -d "$samples" ] && [ -f "$DATA/samples.txt" ]; then remove_samples "$samples"; fi
 
