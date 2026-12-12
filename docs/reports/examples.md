@@ -2,7 +2,7 @@
 
 Date: 2026-12-10. Branch claude/bolt-ide-b6d852, base 0c0c557. This covers Tasks 1 to 4 of the examples plan, the Audio
 command pages and this report. The games (Tasks 5 to 7) are paused by the owner. The run on Mac and Fedora is not part of
-this step. The design is `docs/superpowers/specs/2026-12-06-examples-design.md`.
+this step.
 
 ## What was built
 

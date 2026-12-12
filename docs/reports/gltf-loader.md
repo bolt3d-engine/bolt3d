@@ -1,9 +1,6 @@
 # Report: the glTF loader
 
-Date: 2026-12-10. Branch `claude/gltf-loader-16d712`, from `main` at `8f5debc`. Design:
-[`docs/superpowers/specs/2026-12-06-gltf-loader-design.md`](../superpowers/specs/2026-12-06-gltf-loader-design.md)
-(its last section, "As built", lists where the code differs from it). Plan:
-[`docs/superpowers/plans/2026-12-06-gltf-loader.md`](../superpowers/plans/2026-12-06-gltf-loader.md). User
+Date: 2026-12-10. Branch `claude/gltf-loader-16d712`, from `main` at `8f5debc`. User
 documentation: [glTF models](../blitz-differences.md#gltf-models-gltf-and-glb) in `docs/blitz-differences.md`.
 
 **Where it stands.** Built and committed on the branch; not merged into `main` and not pushed. `main` at `2a39301`

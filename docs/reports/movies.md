@@ -1,7 +1,5 @@
 # Movies: OpenMovie, DrawMovie, MovieWidth, MovieHeight, MoviePlaying, CloseMovie
 
-Design: [`docs/superpowers/specs/2026-12-06-movies-design.md`](../superpowers/specs/2026-12-06-movies-design.md).
-Plan: [`docs/superpowers/plans/2026-12-06-movies.md`](../superpowers/plans/2026-12-06-movies.md).
 Branch `claude/movies-5ee4b7`. Nothing has been pushed or merged.
 
 ## What was built

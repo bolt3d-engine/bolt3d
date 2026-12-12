@@ -8,7 +8,7 @@ namespace Bolt.Tests.Scene.Loading;
 /// <summary>
 /// <see cref="ModelLoader"/> with the <c>.obj</c> loader (<see cref="LoaderObj"/>): text reading, objects, triangle
 /// geometry and the loader matrix. There is no real Blitz3D to compare with (it cannot load OBJ): the expected numbers
-/// follow the design (docs/superpowers/specs/2026-12-06-obj-loader-design.md). Headless.
+/// follow the loader's design. Headless.
 /// </summary>
 public sealed class LoaderObjTests : IDisposable
 {

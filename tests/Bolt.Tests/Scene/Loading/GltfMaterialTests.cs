@@ -9,7 +9,7 @@ namespace Bolt.Tests.Scene.Loading;
 /// <summary>
 /// The glTF loader's materials and textures (<see cref="GltfMaterials"/>): each test writes a file with
 /// <see cref="GltfWriter"/>, loads it through <see cref="ModelLoader"/> and checks the loaded surface's brush against
-/// the design's materials table (docs/superpowers/specs/2026-12-06-gltf-loader-design.md, "Materials"). Headless,
+/// what docs/blitz-differences.md ("glTF models") says it becomes. Headless,
 /// except where a test reads the pixels a texture was given: then a fake graphics device takes the upload
 /// (<see cref="DeviceScope"/>), which is why the class runs in the device's collection.
 /// </summary>

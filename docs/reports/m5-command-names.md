@@ -1,7 +1,6 @@
 # Milestone 5: command names checked
 
-Date: 2026-12-03 (task F0). Every command name the Milestone 5 design proposes
-(`docs/superpowers/specs/2026-12-03-m5-effects-design.md`), checked three ways:
+Date: 2026-12-03 (task F0). Every command name the Milestone 5 design proposes, checked three ways:
 
 1. **Blitz3D**: is the name in Blitz3D's command table (`src/Bolt.Blitz/Commands/blitz3d-commands.txt`, 536 commands)?
 2. **Bundled programs**: is the name used by a program bundled with Blitz3D (commit

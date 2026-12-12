@@ -1,9 +1,8 @@
 # Command reference
 
 What was built: a page for each command in `docs/help/commands/`, an introduction for each category in
-`docs/help/categories/`, generated category pages, and the index's "Commands by category". The design is
-`docs/superpowers/specs/2026-12-06-command-reference-design.md`. The rules the pages follow are in
-`docs/superpowers/plans/2026-12-06-command-reference-writing-brief.md`, and the guide is `docs/ide.md`.
+`docs/help/categories/`, generated category pages, and the index's "Commands by category". The guide to
+writing pages is `docs/ide.md`.
 
 ## Counts
 
