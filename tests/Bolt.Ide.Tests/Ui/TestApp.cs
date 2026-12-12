@@ -142,7 +142,7 @@ public sealed class TestIde : IDisposable
         Trash = Trash,
         ExecutablePath = "Bolt.Ide",
         ExecutablePrefixArgs = [],
-        Launcher = launcher,
+        Launcher = launcher ?? new FakeLauncher(),   // never a real program: its window would stay open after the tests
         ExamplesFolder = examplesFolder,
     };
 

@@ -41,6 +41,7 @@ static class HelpFixture
             Help = new HelpLibrary(help, examples, catalog),
             Examples = examplesList,
             Dialogs = services.Dialogs,
+            Launcher = services.Launcher,
             ExecutablePath = services.ExecutablePath,
             ExecutablePrefixArgs = services.ExecutablePrefixArgs,
         };
@@ -432,7 +433,7 @@ public class HelpTests
         {
             Settings = settings, SettingsPath = services.SettingsPath, Catalog = services.Catalog, Help = services.Help,
             Examples = services.Examples, Dialogs = services.Dialogs, ExecutablePath = services.ExecutablePath,
-            ExecutablePrefixArgs = services.ExecutablePrefixArgs,
+            ExecutablePrefixArgs = services.ExecutablePrefixArgs, Launcher = services.Launcher,
         });
         Assert.False(window.HelpPane.FollowCursor);
         Assert.False(window.HelpPane.FollowToggle.IsChecked);
