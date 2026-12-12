@@ -2,8 +2,8 @@ namespace Bolt.Scene.Loading;
 
 /// <summary>
 /// The limits of the glTF loader: how much a file may ask for before it is refused, so that a hostile or broken file
-/// gives null quickly instead of exhausting memory, time or the stack. Each is far above any real model (the values are the
-/// design's: docs/superpowers/specs/2026-12-06-gltf-loader-design.md, "Limits and hostile files"); the file size itself is
+/// gives null quickly instead of exhausting memory, time or the stack. Each is far above any real model;
+/// the file size itself is
 /// capped by <see cref="ModelLoader.MaxFileBytes"/>.
 /// </summary>
 internal static class GltfLimits

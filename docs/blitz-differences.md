@@ -274,9 +274,7 @@ described under [glTF models](#gltf-models-gltf-and-glb) below.
 beside it or inside it as data URIs) and `.glb` (one binary file). Real Blitz3D cannot read glTF and returns 0 for such
 a file, so there is nothing to compare with: a file loads as the glTF 2.0 specification describes it, converted as
 below. Bolt reads the file with the SharpGLTF.Core library ([`third-party.md`](third-party.md)); everything after that
-is Bolt's own code. The design is
-[`superpowers/specs/2026-12-06-gltf-loader-design.md`](superpowers/specs/2026-12-06-gltf-loader-design.md), the
-report [`reports/gltf-loader.md`](reports/gltf-loader.md).
+is Bolt's own code. The report is [`reports/gltf-loader.md`](reports/gltf-loader.md).
 
 - **Axes.** glTF is right-handed and Blitz3D left-handed, both with +Y up. X is negated: a model's front still faces
   +Z (so `MoveEntity e,0,0,1` walks a character forward), and its left stays its left. The faces show on the side the

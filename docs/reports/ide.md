@@ -1,7 +1,6 @@
 # Report: the Bolt IDE
 
-Date: 2026-12-05. Branch `claude/bolt-ide-b6d852`, built from `main` at `f297211`. Design:
-`docs/superpowers/specs/2026-12-05-bolt-ide-design.md`. User guide: `docs/ide.md`.
+Date: 2026-12-05. Branch `claude/bolt-ide-b6d852`, built from `main` at `f297211`. User guide: `docs/ide.md`.
 
 The IDE was built and tested in headless and unit tests. **No agent has seen it on screen.** Read "What was not
 checked" before relying on how it looks.

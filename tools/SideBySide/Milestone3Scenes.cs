@@ -7,7 +7,7 @@ public sealed record SceneSource(string Name, string Source, string[] Files, str
 
 /// <summary>Milestone 3's scene rows: the Blitz forms of the scene baselines added in Milestone 3 (those are C# tests in
 /// <c>tests/Bolt.SmokeTests/Scene</c>; the programs in <c>tools/SideBySide/Scenes</c> build the same scenes with Blitz
-/// commands), and the manual's SetCubeFace example, which is a Blitz baseline already.</summary>
+/// commands), and a reflection drawn into a cube map, which is a Blitz baseline already.</summary>
 public static class Milestone3Scenes
 {
     const string Dir = "tools/SideBySide/Scenes/";
@@ -26,7 +26,7 @@ public static class Milestone3Scenes
             "Blitz form of the md2-dragon-0, -10.5 and -40 baselines (AnimationSmokeTests), in one picture."),
         new("skinned .b3d", Dir + "skin_b3d.bb", ["tests/Bolt.Tests/Scene/Loading/Oracle/b3d/bend.b3d"],
             "Blitz form of the skin-bend baseline (AnimationSmokeTests)."),
-        new("cube map", "tests/Bolt.Blitz.SmokeTests/World3DCubeMap/setcubeface_example.bb", [],
-            "The manual's SetCubeFace example as Bolt's setcubeface-example baseline runs it (World3DCubeMapTests)."),
+        new("cube map", "tests/Bolt.Blitz.SmokeTests/World3DCubeMap/cubemap_reflection.bb", [],
+            "A reflection drawn into a cube map face by face, Bolt's cubemap-reflection baseline (World3DCubeMapTests)."),
     ];
 }

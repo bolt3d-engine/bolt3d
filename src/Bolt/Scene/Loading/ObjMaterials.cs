@@ -3,8 +3,7 @@ using Bolt.Scene.Geom;
 namespace Bolt.Scene.Loading;
 
 /// <summary>
-/// The <c>.mtl</c> reader of the <c>.obj</c> loader: material names to brushes, as designed in
-/// docs/superpowers/specs/2026-12-06-obj-loader-design.md ("Materials").
+/// The <c>.mtl</c> reader of the <c>.obj</c> loader: material names to brushes.
 /// </summary>
 /// <remarks>
 /// <para>A set is made per <c>.obj</c> load and filled by each <c>mtllib</c> line (<see cref="Add"/>); a later

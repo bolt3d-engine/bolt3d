@@ -52,15 +52,35 @@ separate, replaceable file, with the LGPL text and where its source is to be had
 
 ## Ported source code
 
-One part of Bolt is a port of someone else's source, not a package.
+Two parts of Bolt are ports of someone else's source, not packages.
 
 | Source | Licence | Copyright | Ported into |
 |---|---|---|---|
 | pl_mpeg, `github.com/phoboslab/pl_mpeg` | MIT | Dominic Szablewski | `src/Bolt.Video` |
+| Blitz3D, `github.com/blitz-research/blitz3d`, commit `6beb288cb5962393684a59a4a44ac11524894939` | zlib/libpng | Blitz Research Ltd, 2013 | parts of `src/Bolt` and `src/Bolt.Blitz` |
+
+### pl_mpeg
 
 What was ported: the bit buffer, the demuxer, the MPEG-1 video decoder and the colour conversion. What was not: the
 MP2 audio decoder (NLayer decodes the sound) and seeking. The port is bounds-checked C# with no `unsafe` code. The
 notice and the MIT permission text are at the head of each ported file. The owner approved the port on 2026-12-06.
+
+### Blitz3D
+
+Bolt runs Blitz3D programs the way Blitz3D does, so parts of it follow Blitz3D's C++ source closely, rewritten in C#.
+Among them:
+
+- in `src/Bolt/Scene`: the model loaders (`.x`, `.3ds`, `.b3d`, `.md2`) and the Quake 3 level reader, animation,
+  collisions and picking, terrain, mesh operations, and the table of MD2 normals;
+- in `src/Bolt.Blitz`: the pixel rules of the 2D drawing commands, image transforms and image collisions, the random
+  number generator, and the rules of the language itself (reading, types and evaluation order).
+
+The comments in a file name the Blitz3D source file it follows (`loader_b3d.cpp`, `gxcanvas.cpp` and so on); a name can
+also mean only that the behaviour was checked there. These parts are altered versions and must not be taken for the
+original software. The zlib/libpng licence allows this and asks that its notice stays with the source: it is at the end
+of [`NOTICE`](../NOTICE), which also ships beside the IDE.
+
+### Test clips
 
 The clips used by the tests and the sample are generated with FFmpeg's test sources (`tools/MovieClips/make-clips.sh`)
 and contain no third-party content.

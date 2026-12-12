@@ -1,6 +1,6 @@
 # Physics trial: which unit scale do the two libraries expect?
 
-Throwaway trial for the physics command proposal (`docs/superpowers/specs/2026-12-03-physics-commands-proposal.md`).
+Throwaway trial for the physics command proposal.
 Run it with `dotnet run -c Release` in this folder (`bepu` or `aether` as an argument runs one half). It opens no
 window, makes no sound and takes about a minute. Everything below the line "Raw output" is what it printed on
 2026-12-03.

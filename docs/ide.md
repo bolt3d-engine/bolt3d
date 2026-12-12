@@ -299,8 +299,8 @@ it), and link the page from `index.md`.
 Add `docs/help/commands/<Name>.md`, the command's name exactly as the catalog has it (the file name's case is
 ignored). A test fails for a file whose name is not a command, and for a command of a finished category whose file is
 missing. Write prose only. Do not write the heading or the signature. Write for a beginner: plain short sentences,
-British spelling, your own words, and only what you traced to the code or ran. The full rules, and a model page
-(`Rect`), are in `docs/superpowers/plans/2026-12-06-command-reference-writing-brief.md`. In short:
+British spelling, your own words, and only what you traced to the code or ran. A good page to follow is
+`docs/help/commands/Rect.md`. The sections, in order:
 
 ```
 What the command does, in a sentence or two. The first sentence is shown beside the completion list.
@@ -447,8 +447,7 @@ application and fills in anything the file leaves out.
 
 - **Names.** `:root { --name: value; }` holds the named colours, fonts and sizes of the light theme. Inside
   `@media (prefers-color-scheme: dark) { :root { ... } }` come the dark theme's values; a name not repeated there keeps
-  its light value. The file defines them all; the design
-  (`docs/superpowers/specs/2026-12-06-bolt-ide-look-design.md`) says what each one colours.
+  its light value. The file defines them all.
 - **Selectors.** One selector per rule, from `body h1 h2 h3 p a code pre li table th td .crumbs .mark .signature .run`.
   These are the elements of a help page.
 - **Properties.** `color`, `background`, `border-color`, `border-radius`, `font-family`, `font-size`, `font-weight`,

@@ -3,8 +3,7 @@ using Bolt.Scene.Geom;
 namespace Bolt.Scene.Loading;
 
 /// <summary>
-/// The Wavefront <c>.obj</c> loader (a Bolt addition: Blitz3D cannot read OBJ), designed in
-/// docs/superpowers/specs/2026-12-06-obj-loader-design.md.
+/// The Wavefront <c>.obj</c> loader (a Bolt addition: Blitz3D cannot read OBJ).
 /// </summary>
 /// <remarks>
 /// <para>Statements are read in file order (<see cref="ObjText"/>). <c>v</c>, <c>vt</c> and <c>vn</c> are numbered over

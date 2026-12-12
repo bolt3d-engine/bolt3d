@@ -132,8 +132,8 @@ with spans that real Blitz3D drew for the same scenes, recorded in the tests, al
 Milestone 2's scene list in `tests/Bolt.Blitz.SmokeTests/Scenes/*.bb` (lights, many lights, falloff, shininess,
 effects, blends, alpha and entity order, texture blends, flags, transforms and coordinate sets, fog, zoom and range,
 viewports, clear modes, wireframe, primitives, hierarchy), each run per vertex and per pixel, with its baselines in
-`Scenes/Baselines/` (read from the source folder); `World3DCubeMapTests` adds the cube-map example of Blitz3D's manual
-(`World3DCubeMap/Baselines/setcubeface-example.png`). Each scene is also a valid Blitz3D 1.98 program that opens
+`Scenes/Baselines/` (read from the source folder); `World3DCubeMapTests` adds a reflection drawn into a cube map
+(`World3DCubeMap/Baselines/cubemap-reflection.png`). Each scene is also a valid Blitz3D 1.98 program that opens
 `Graphics3D 320,240,0,2` and ends by itself, so the same files can be sent to real Blitz3D for the side-by-side review;
 they are never compared with it. The four Quake 3 level scenes on a generated level (`Scenes/bsp-*.bb` but `bsp-oa_dm1-*`, test
 `The_level_scene_looks_as_recorded`) open `Graphics3D 640,480,0,2` and load `gallery.bsp`, which the test writes with

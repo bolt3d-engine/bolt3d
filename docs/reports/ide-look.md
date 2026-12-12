@@ -1,7 +1,6 @@
 # Report: the look of Bolt3D (the IDE)
 
-Date: 2026-12-06. Branch `claude/bolt-ide-b6d852`, from commit `de01df7`. Design:
-`docs/superpowers/specs/2026-12-06-bolt-ide-look-design.md`. User guide: `docs/ide.md` ("Theme and look").
+Date: 2026-12-06. Branch `claude/bolt-ide-b6d852`, from commit `de01df7`. User guide: `docs/ide.md` ("Theme and look").
 
 The look was built and tested in headless tests. **No agent has seen the window on a real screen.** The pictures below
 are drawn off-screen by the headless renderer. Read "What was not checked" before relying on how it looks.

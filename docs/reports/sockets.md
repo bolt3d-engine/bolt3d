@@ -1,6 +1,6 @@
 # TCP and UDP sockets
 
-Branch `claude/sockets-a7fa52`, 2026-12-06. Design: [`../superpowers/specs/2026-12-06-sockets-design.md`](../superpowers/specs/2026-12-06-sockets-design.md).
+Branch `claude/sockets-a7fa52`, 2026-12-06.
 
 Blitz3D's 20 TCP and UDP commands (`bbruntime/bbsockets.cpp`) now run in Bolt on Windows, Linux and macOS. Only the
 14 DirectPlay multiplayer commands remain unimplemented in networking (coverage: networking 20 of 34, 509 Blitz3D

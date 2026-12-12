@@ -1,7 +1,6 @@
 # Quake 3 BSP levels: report
 
-Design: [`../superpowers/specs/2026-12-06-bsp-levels-design.md`](../superpowers/specs/2026-12-06-bsp-levels-design.md).
-Plan: [`../superpowers/plans/2026-12-06-bsp-levels.md`](../superpowers/plans/2026-12-06-bsp-levels.md). Branch
+Branch
 `claude/bsp-loader-aa0fcc`, 2026-12-06. What a program sees is described in
 [`../blitz-differences.md`](../blitz-differences.md#quake-3-bsp-levels).
 

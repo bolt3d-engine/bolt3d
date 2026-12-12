@@ -1,7 +1,6 @@
 # Multiplayer (net game commands)
 
-Branch `claude/multiplayer-233dc3`, 2026-12-06 to 2026-12-10. Design:
-[`../superpowers/specs/2026-12-06-multiplayer-design.md`](../superpowers/specs/2026-12-06-multiplayer-design.md).
+Branch `claude/multiplayer-233dc3`, 2026-12-06 to 2026-12-10.
 
 Blitz3D's 14 multiplayer commands (`bbruntime/multiplay.cpp`) now run in Bolt, between Bolt programs, on Bolt's own
 protocol over TCP instead of DirectPlay. With the socket commands this completes networking (coverage: networking 34

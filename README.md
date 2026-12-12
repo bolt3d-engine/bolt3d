@@ -156,13 +156,13 @@ reference, and `samples/` has small programs such as `Shapes` and `World3D`.
 ## How it is made
 
 Bolt3D is made by Sviatoslav Kolesnyk together with Claude, Anthropic's AI model, which wrote much of the code. That is
-why so much here is checked by tests and against real Blitz3D. The designs and plans are in
-[`docs/superpowers`](docs/superpowers), and what was measured is in [`docs/reports`](docs/reports).
+why so much here is checked by tests and against real Blitz3D. What was built and measured is in
+[`docs/reports`](docs/reports).
 
 ## Thanks
 
-To Mark Sibly and Blitz Research, who made Blitz3D and then opened its source. Bolt3D is an independent project, not
-connected with Blitz Research.
+To Mark Sibly and Blitz Research, who made Blitz3D and then opened its source, parts of which Bolt3D ports to C#. Bolt3D
+is an independent project, not connected with Blitz Research.
 
 ## Licence
 

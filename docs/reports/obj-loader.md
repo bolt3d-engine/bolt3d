@@ -1,8 +1,7 @@
 # Report: loading Wavefront OBJ models
 
-Date: 2026-12-06. Branch `claude/obj-loader-02d3ff`, from `main` at `8f5debc`. Design (approved by the owner the same
-day): `docs/superpowers/specs/2026-12-06-obj-loader-design.md`. Plan: `docs/superpowers/plans/2026-12-06-obj-loader.md`.
-Not merged, not pushed.
+Date: 2026-12-06. Branch `claude/obj-loader-02d3ff`, from `main` at `8f5debc`. The owner approved the design
+the same day. Not merged, not pushed.
 
 ## What was built
 

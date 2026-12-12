@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes the clip the movie speed gate measures with (docs/superpowers/specs/2026-12-06-movies-design.md): 640x480,
+# Makes the clip the movie speed gate measures with: 640x480,
 # 25 frames a second, 10 seconds, a test pattern with noise, 2 Mbit/s, groups of 12 pictures with 2 B pictures.
 # Not committed. Usage: bash tools/MovieClips/make-gate-clip.sh <output.mpg>
 set -euo pipefail

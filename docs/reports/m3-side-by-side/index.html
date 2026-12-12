@@ -27,7 +27,7 @@ pre { overflow-x: auto; padding: 8px; background: var(--panel); border: 1px soli
 (the default) and per pixel. Pictures are shown at 1:1; Bolt is a modern renderer, so small differences are expected.</p>
 <section>
 <h2>Differences found</h2>
-<p class="note">25 rows, each with all three pictures: 11 scenes (the Blitz forms of Milestone 3&#39;s scene baselines and the manual&#39;s SetCubeFace example) and the 14 Milestone 3 samples/mak programs, every one silent on both sides. Every row shows the same scene at the same moment: same models in the same poses, same collisions, same random numbers. Apart from lighting smoothness, the half-pixel offset and edge pixels, these differ, the most visible first; all five are already in docs/blitz-differences.md, and nothing new was found (text corrected after the review; the pictures are the same. After the pictures were taken the tool also replaces the joystick commands, which mak xfighter reads, by functions that report no joystick: a copy made now differs in that from the xfighter source shown below, and the pictures were not taken again):
+<p class="note">25 rows, each with all three pictures: 11 scenes (the Blitz forms of Milestone 3&#39;s scene baselines and a cube-map reflection) and the 14 Milestone 3 samples/mak programs, every one silent on both sides. Every row shows the same scene at the same moment: same models in the same poses, same collisions, same random numbers. Apart from lighting smoothness, the half-pixel offset and edge pixels, these differ, the most visible first; all five are already in docs/blitz-differences.md, and nothing new was found (text corrected after the review; the pictures are the same. After the pictures were taken the tool also replaces the joystick commands, which mak xfighter reads, by functions that report no joystick: a copy made now differs in that from the xfighter source shown below, and the pictures were not taken again):
 1. mak tex_render: the render-to-texture cube is black on Blitz3D and shows the top view on Bolt (CopyRect from the back buffer into a texture without flag 256: a driver quirk of this machine&#39;s Blitz3D; Bolt copies).
 2. mak insaner (and, less visibly, mak driver, mak xfighter and the two terrain scenes): the terrain&#39;s outer edge and far silhouette are straight and coarse on Blitz3D, jagged and full on Bolt (Blitz3D&#39;s terrain level of detail; Bolt always draws full detail).
 3. Far textures (plane with fog, mirror, mak tron, the side cubes of mak insectoids, the floor and walls of mak castle from the middle distance on, the far water of mak xfighter): Blitz3D aliases them into sharp noise or moire, Bolt fades them to their average colour (Bolt always uses mipmaps and anisotropic filtering).
@@ -526,152 +526,99 @@ End
 <figure><img src="scene-11-cube-map-bolt-pixel.png" alt="cube map: Bolt, per pixel"><figcaption>Bolt, per pixel</figcaption></figure>
 </div>
 <p class="note">Seen: Same reflections on the sphere.
-The manual&#39;s SetCubeFace example as Bolt&#39;s setcubeface-example baseline runs it (World3DCubeMapTests).</p>
-<details><summary>Source</summary><pre>; The SetCubeFace example of the Blitz3D 1.98 manual (help/commands/3d_examples/SetCubeFace.bb), its UpdateCubemap
-; function word for word. Changed: a windowed 320x240 display, primitives in place of the media files (teapot: a
-; sphere; sand ground: a flat box; sky: a coloured sphere; cactus: a cylinder; camel: a box; ufo: a cone), no mouse or
-; keys, a 128x128 cube texture (the 240-pixel display cannot hold a 256-pixel face), and ten frames instead of an
-; endless loop, so the program ends by itself.
+A reflection drawn into a cube map face by face, Bolt&#39;s cubemap-reflection baseline (World3DCubeMapTests).</p>
+<details><summary>Source</summary><pre>; A mirror ball that reflects the things around it through a cube map the program draws itself: for each of the six
+; faces, SetCubeFace selects the face, a second camera at the ball&#39;s centre looks that way, and CopyRect copies what it
+; saw from the back buffer into the texture. Written for Bolt. Also a valid Blitz3D 1.98 program. It ends by itself.
+;
+; The texture is 128 pixels a side because a face must fit in the 240 rows of the display, and has flag 256 because
+; real Blitz3D leaves it black otherwise.
+
+Const FACE_SIZE = 128
+Const FACES = 6
+
 Graphics3D 320,240,0,2
 SetBuffer BackBuffer()
 
-; If user&#39;s graphics card does not support cubic mapping then quit example
-If GfxDriverCaps3D()&lt;110 Then RuntimeError &quot;Sorry, your graphics card does not support cubic environemnt maps.&quot;
+viewer = CreateCamera()
+PositionEntity viewer, 0, 10, -10
+RotateEntity viewer, 30, 0, 0
 
-cam=CreateCamera()
-PositionEntity cam,0,10,-10
+; Draws the six faces; hidden the rest of the time. Cameras draw in the order they were made, so this one comes after
+; the viewer: its picture must be the one left in the corner that CopyRect copies.
+Global eye = CreateCamera()
+CameraViewport eye, 0, 0, FACE_SIZE, FACE_SIZE
+CameraClsMode eye, False, True
+HideEntity eye
 
-; Create separate camera for updating cube map
-cube_cam=CreateCamera()
+sun = CreateLight()
+RotateEntity sun, 90, 0, 0
 
-light=CreateLight()
-RotateEntity light,90,0,0
+; The surroundings: sand, sky, a post, a block and a cone that circles the ball.
+sand = CreateCube()
+ScaleEntity sand, 100, 0.1, 100
+PositionEntity sand, 0, -0.1, 0
+EntityColor sand, 168, 133, 55
 
-; the teapot: a sphere
-teapot=CreateSphere(24)
-ScaleEntity teapot,3,3,3
-PositionEntity teapot,0,10,0
+dome = CreateSphere(24)
+ScaleEntity dome, 500, 500, 500
+FlipMesh dome
+EntityFX dome, 1
+EntityColor dome, 90, 140, 230
 
-; ground
-ground=CreateCube()
-ScaleEntity ground,100,0.1,100
-PositionEntity ground,0,-0.1,0
-EntityColor ground,168,133,55
+post = CreateCylinder()
+FitMesh post, -5, 0, -5, 2, 6, 0.5
+EntityColor post, 40, 160, 40
 
-; sky
-sky=CreateSphere(24)
-ScaleEntity sky,500,500,500
-FlipMesh sky
-EntityFX sky,1
-EntityColor sky,90,140,230
+block = CreateCube()
+FitMesh block, 5, 0, -5, 6, 5, 4
+EntityColor block, 200, 150, 80
 
-; cactus
-cactus=CreateCylinder()
-FitMesh cactus,-5,0,-5,2,6,.5
-EntityColor cactus,40,160,40
+orbit = CreatePivot()
+PositionEntity orbit, 0, 15, 0
+cone = CreateCone(16, True, orbit)
+PositionEntity cone, 0, 0, 10
+ScaleEntity cone, 2, 1, 2
+EntityColor cone, 0, 255, 0
 
-; camel
-camel=CreateCube()
-FitMesh camel,5,0,-5,6,5,4
-EntityColor camel,200,150,80
+; The ball and its reflection.
+reflection = CreateTexture(FACE_SIZE, FACE_SIZE, 1 + 128 + 256)
+ball = CreateSphere(24)
+PositionEntity ball, 0, 10, 0
+ScaleEntity ball, 3, 3, 3
+EntityTexture ball, reflection
 
-; ufo
-ufo_piv=CreatePivot()
-PositionEntity ufo_piv,0,15,0
-ufo=CreateCone(16,True,ufo_piv)
-ScaleEntity ufo,2,1,2
-PositionEntity ufo,0,0,10
-EntityColor ufo,0,255,0
-
-; Create texture with color + cubic environment map + store in vram flags
-tex=CreateTexture(128,128,1+128+256)
-
-; Apply cubic environment map to teapot
-EntityTexture teapot,tex
-
-RotateEntity cam,30,0,0
-
-For frame=1 To 10
-
-	; Turn ufo pivot, causing child ufo mesh to spin around it (and teapot)
-	TurnEntity ufo_piv,0,12,0
-
-	; Update cubemap
-	UpdateCubemap(tex,cube_cam,teapot)
-
+For turn = 1 To 10
+	TurnEntity orbit, 0, 12, 0
+	DrawReflection ball, reflection
 	RenderWorld
-
-	Text 0,0,&quot;Cube map&quot;
-
+	Text 0, 0, &quot;Cube map&quot;
 	Flip
-
 Next
 End
 
+; Draws the six faces of a cube map as seen from the middle of an entity, which is hidden meanwhile.
+Function DrawReflection(shiny, cubemap)
+	HideEntity shiny
+	ShowEntity eye
+	PositionEntity eye, EntityX(shiny, True), EntityY(shiny, True), EntityZ(shiny, True)
 
-Function UpdateCubemap(tex,camera,entity)
+	Restore directions
+	For face = 0 To FACES - 1
+		Read pitch, yaw
+		RotateEntity eye, pitch, yaw, 0
+		RenderWorld
+		SetCubeFace cubemap, face
+		CopyRect 0, 0, FACE_SIZE, FACE_SIZE, 0, 0, BackBuffer(), TextureBuffer(cubemap)
+	Next
 
-	tex_sz=TextureWidth(tex)
-
-	; Show the camera we have specifically created for updating the cubemap
-	ShowEntity camera
-
-	; Hide entity that will have cubemap applied to it. This is so we can get cubemap from its position, without it blocking the view
-	HideEntity entity
-
-	; Position camera where the entity is - this is where we will be rendering views from for cubemap
-	PositionEntity camera,EntityX#(entity),EntityY#(entity),EntityZ#(entity)
-
-	CameraClsMode camera,False,True
-
-	; Set the camera&#39;s viewport so it is the same size as our texture - so we can fit entire screen contents into texture
-	CameraViewport camera,0,0,tex_sz,tex_sz
-
-	; Update cubemap
-
-	; do left view
-	SetCubeFace tex,0
-	RotateEntity camera,0,90,0
-	RenderWorld
-	CopyRect 0,0,tex_sz,tex_sz,0,0,BackBuffer(),TextureBuffer(tex)
-
-	; do forward view
-	SetCubeFace tex,1
-	RotateEntity camera,0,0,0
-	RenderWorld
-	CopyRect 0,0,tex_sz,tex_sz,0,0,BackBuffer(),TextureBuffer(tex)
-
-	; do right view
-	SetCubeFace tex,2
-	RotateEntity camera,0,-90,0
-	RenderWorld
-	CopyRect 0,0,tex_sz,tex_sz,0,0,BackBuffer(),TextureBuffer(tex)
-
-	; do backward view
-	SetCubeFace tex,3
-	RotateEntity camera,0,180,0
-	RenderWorld
-	CopyRect 0,0,tex_sz,tex_sz,0,0,BackBuffer(),TextureBuffer(tex)
-
-	; do up view
-	SetCubeFace tex,4
-	RotateEntity camera,-90,0,0
-	RenderWorld
-	CopyRect 0,0,tex_sz,tex_sz,0,0,BackBuffer(),TextureBuffer(tex)
-
-	; do down view
-	SetCubeFace tex,5
-	RotateEntity camera,90,0,0
-	RenderWorld
-	CopyRect 0,0,tex_sz,tex_sz,0,0,BackBuffer(),TextureBuffer(tex)
-
-	; Show entity again
-	ShowEntity entity
-
-	; Hide the cubemap camera
-	HideEntity camera
-
+	HideEntity eye
+	ShowEntity shiny
 End Function
+
+; Pitch and yaw of faces 0 to 5: left, forward, right, back, up, down.
+.directions
+Data 0,90, 0,0, 0,-90, 0,180, -90,0, 90,0
 </pre></details>
 </section>
 <section>
