@@ -1,0 +1,7 @@
+Beach Ocean Waves
+Author: jasinski, submitted by qubodup
+Page: https://opengameart.org/content/beach-ocean-waves
+Licence: CC0 (see LICENSE.txt)
+Changes: FLAC to OGG, mono
+
+Files: wave_1.ogg, wave_2.ogg, wave_3.ogg, wave_4.ogg

@@ -1,0 +1,7 @@
+Sci-fi Sounds
+Author: Kenney (www.kenney.nl)
+Page: https://kenney.nl/assets/sci-fi-sounds
+Licence: CC0 (see LICENSE.txt)
+Changes: Only these files were copied from Audio/; none changed
+
+Files: computerNoise_003.ogg, doorClose_001.ogg, impactMetal_000.ogg, lowFrequency_explosion_000.ogg, spaceEngineLow_002.ogg, thrusterFire_000.ogg

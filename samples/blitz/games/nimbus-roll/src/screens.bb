@@ -461,7 +461,7 @@ Global CreditCount = 0
 
 Function ReadCredits()
 	CreditCount = 0
-	f = ReadFile("media/credits.txt")
+	f = ReadFile("credits.txt")
 	If f
 		While (Not Eof(f)) And CreditCount < 200
 			CreditCount = CreditCount + 1

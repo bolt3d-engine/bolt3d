@@ -1,0 +1,6 @@
+Made for Bolt
+Author: the Bolt project
+
+Made by tools/MovieClips/make-clips.sh: a test picture and a quiet tone, no outside source.
+
+Files: movie.mpg

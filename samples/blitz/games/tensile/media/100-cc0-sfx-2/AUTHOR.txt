@@ -1,0 +1,13 @@
+100 CC0 SFX #2
+Author: rubberduck
+Page: https://opengameart.org/content/100-cc0-sfx-2
+Licence: CC0 (see LICENSE.txt)
+
+Files:
+- button.wav: from 100 CC0 SFX #2 (switch_01). Changes: converted to WAV
+- hum.ogg: from 100 CC0 SFX #2 (loop_machine_01). Changes: none (original OGG loop); played quietly as the chambers' room hum
+- impact.wav: from 100 CC0 SFX #2 (wood_hit_01). Changes: converted to WAV
+- jump.wav: from 100 CC0 SFX #2 (air_03). Changes: converted to WAV
+- land.wav: from 100 CC0 SFX #2 (footstep_02). Changes: converted to WAV, pitched down, louder
+- rope_attach.wav: from 100 CC0 SFX #2 (metal_hit_02). Changes: converted to WAV
+- step.wav: from 100 CC0 SFX #2 (footstep_01). Changes: converted to WAV, volume reduced

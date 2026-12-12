@@ -1,0 +1,7 @@
+Platformer Pack Redux (coinGold)
+Author: Kenney
+Page: https://opengameart.org/content/platformer-pack-redux-360-assets
+Licence: CC0 (see LICENSE.txt)
+Changes: scaled to 32 px, black colour key
+
+Files: coin.png

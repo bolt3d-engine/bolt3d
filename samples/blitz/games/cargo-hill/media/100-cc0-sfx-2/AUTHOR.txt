@@ -1,0 +1,7 @@
+100 CC0 SFX #2 (sfx100v2_wood_hit_03, sfx100v2_metal_hit_01)
+Author: rubberduck
+Page: https://opengameart.org/content/100-cc0-sfx-2
+Licence: CC0 (see LICENSE.txt)
+Changes: none (copied, renamed)
+
+Files: metal.ogg, wood.ogg

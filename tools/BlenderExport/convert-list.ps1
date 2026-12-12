@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-Converts a list of downloaded sources into the media of the examples (samples/blitz/media/...).
+Converts a list of downloaded sources into the media of the examples (samples/blitz/<example>/media/<work>/...).
 
 .DESCRIPTION
 A general form of convert.ps1: instead of the island's fixed assets it reads a list (examples-media.json) of items,
-each a path under -Source and a path under -Media:
+each a path under -Source and a path under -Media ("also": more places the same file goes to):
   effect   a sound to mono OGG (Vorbis, quality 4, 44.1 kHz)
   loop     a sound to stereo OGG, or mono with "mono": true (a sound that is placed in 3D)
   music    a sound to stereo OGG, cut to "seconds" at most (the end fades out over 2 s when it is cut)
@@ -19,7 +19,7 @@ in the source folder is run, and nothing is unpacked here: unpack each download 
 The folder the list's "in" paths are under.
 
 .PARAMETER Media
-The folder the list's "out" paths are under (default samples/blitz/media).
+The folder the list's "out" paths are under (default samples/blitz).
 
 .PARAMETER List
 The list (default examples-media.json beside this script).
@@ -38,7 +38,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $here = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
-if (-not $Media) { $Media = Join-Path $here "..\..\samples\blitz\media" }
+if (-not $Media) { $Media = Join-Path $here "..\..\samples\blitz" }
 if (-not $List) { $List = Join-Path $here "examples-media.json" }
 $Source = [IO.Path]::GetFullPath($Source)
 $Media = [IO.Path]::GetFullPath($Media)
@@ -84,6 +84,14 @@ foreach ($item in $items) {
 if ($items | Where-Object kind -eq "model") {
     & $Blender --background --factory-startup --disable-autoexec --python (Join-Path $here "models.py") -- $List $Source $Media
     if ($LASTEXITCODE -ne 0) { throw "Blender failed ($LASTEXITCODE)" }
+}
+
+foreach ($item in $items) {
+    foreach ($copy in $item.also) {
+        $to = Join-Path $Media $copy
+        New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+        Copy-Item (Join-Path $Media $item.out) $to
+    }
 }
 
 $total = 0

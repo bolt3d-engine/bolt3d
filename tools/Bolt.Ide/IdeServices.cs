@@ -24,6 +24,10 @@ public sealed class IdeServices
     /// <summary>The folder of the built-in examples: a file inside it opens read-only. Null: there is none.</summary>
     public string? ExamplesFolder { get; init; }
 
+    /// <summary>The help's folder: its <c>media</c> and <c>sprites</c> are what the code on its pages loads. Null: there
+    /// is none.</summary>
+    public string? HelpFolder { get; init; }
+
     /// <summary>Where the project pane's deleted files go.</summary>
     public ITrash Trash { get; init; } = new SystemTrash();
 
@@ -53,6 +57,7 @@ public sealed class IdeServices
             Dialogs = new WindowDialogs(),
             ExecutablePath = processPath,
             ExamplesFolder = examplesFolder,
+            HelpFolder = helpFolder,
             Look = new AppLook(sheet, problem),
             ExecutablePrefixArgs = startedByDotnet ? [Path.Combine(baseFolder, "Bolt.Ide.dll")] : [],
         };

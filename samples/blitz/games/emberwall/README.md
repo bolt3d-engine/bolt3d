@@ -110,7 +110,7 @@ The smoke test `EmberwallTests` in `tests/Bolt.Blitz.SmokeTests` runs `autotest 
 - `src/battle.bb`: enemies, ladders, spells, stones, defenders, the Witch King, particles and the battle's display.
 - `src/screens.bb`: the intro, menus, settings, credits, shop, pause, victory, defeat and ending.
 - `media/`: music, sounds, the title font and textures from OpenGameArt.org, credited in
-  [`CREDITS.md`](CREDITS.md) (and shown in the game's credits, from `media/credits.txt`).
+  [`CREDITS.md`](CREDITS.md) (and shown in the game's credits, from `credits.txt`).
 
 The models are made in the program from cubes, spheres, cylinders and cones; the particle glows, the puffs of smoke
 and the scorch marks are painted by the program too. The body text uses an installed system font (Georgia).
@@ -118,4 +118,4 @@ and the scorch marks are painted by the program too. The body text uses an insta
 ## Licences
 
 The code is part of the Bolt3D repository (Apache 2.0). The media keep their own licences: CC0, CC-BY 3.0 and 4.0,
-and one sound under CC-BY-SA 3.0 (`media/sfx/arrow.ogg`), all listed in [`CREDITS.md`](CREDITS.md).
+and one sound under CC-BY-SA 3.0 (`media/bow-and-arrow/arrow.ogg`), all listed in [`CREDITS.md`](CREDITS.md).

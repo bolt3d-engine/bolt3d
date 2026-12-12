@@ -1,0 +1,7 @@
+Nebula (music, futuristic)
+Author: p0ss
+Page: https://opengameart.org/content/nebula-music-futuristic
+Licence: CC-BY 3.0 (see LICENSE.txt)
+Changes: converted MP3 to OGG Vorbis (128 kbps)
+
+Files: chamber.ogg

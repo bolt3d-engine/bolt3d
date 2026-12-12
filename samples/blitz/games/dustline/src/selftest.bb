@@ -830,9 +830,9 @@ Function TestSave()
 	BestDays = 0
 End Function
 
-; Number of .glb files in media/models.
+; Number of .glb files in media/space-kit.
 Function CountKitFiles%()
-	Local d = ReadDir("media/models"), n = 0, f$
+	Local d = ReadDir("media/space-kit"), n = 0, f$
 	If d = 0 Then Return -1
 	f = NextFile(d)
 	While f <> ""
@@ -859,7 +859,7 @@ Function TestScreens()
 	; every model file is in the loading list, and the list names real files
 	ok = (CountKitFiles() = KIT_TOTAL)
 	For i = 0 To KIT_TOTAL - 1
-		If FileType("media/models/" + KitFile(i) + ".glb") <> 1 Then ok = 0 : bad = bad + KitFile(i) + " "
+		If FileType("media/space-kit/" + KitFile(i) + ".glb") <> 1 Then ok = 0 : bad = bad + KitFile(i) + " "
 	Next
 	Check "loading list matches media", ok, CountKitFiles() + " files, bad: " + bad
 	; every model the game loaded while the checks ran is in the list

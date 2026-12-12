@@ -1,0 +1,7 @@
+UI Pack: Sci-fi
+Author: Kenney (www.kenney.nl)
+Page: https://kenney.nl/assets/ui-pack-sci-fi
+Licence: CC0 (see LICENSE.txt)
+Changes: Frames: corners cut out and recoloured. Font: renamed
+
+Files: frame_active.png, frame_button.png, frame_panel.png, kenney-future.ttf

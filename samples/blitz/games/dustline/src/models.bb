@@ -3,13 +3,13 @@
 Dim KitName$(127), KitMesh(127)
 Global KitCount = 0
 
-; The template mesh of media/models/<name>.glb, recentred (the kit exports with a (2, 0, 1.5) offset).
+; The template mesh of media/space-kit/<name>.glb, recentred (the kit exports with a (2, 0, 1.5) offset).
 Function LoadKit%(name$)
 	Local i
 	For i = 0 To KitCount - 1
 		If KitName$(i) = name$ Then Return KitMesh(i)
 	Next
-	Local m = LoadMesh("media/models/" + name$ + ".glb")
+	Local m = LoadMesh("media/space-kit/" + name$ + ".glb")
 	PositionMesh m, 2, 0, -1.5
 	; two road pieces have their corner, not their middle, at the origin
 	If name = "terrain_roadCorner" Or name = "terrain_roadSplit" Then PositionMesh m, 0.5, 0, 0.5
@@ -36,7 +36,7 @@ Function KitInstance%(name$, parent = 0)
 	Return e
 End Function
 
-; Every model file in media/models (without .glb), in the order the loading screen loads them.
+; Every model file in media/space-kit (without .glb), in the order the loading screen loads them.
 Const KIT_TOTAL = 45
 Function KitFile$(i)
 	Local n$, k

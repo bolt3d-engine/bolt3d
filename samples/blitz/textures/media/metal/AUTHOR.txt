@@ -1,0 +1,7 @@
+PieTextureset (rustytiles01_diff)
+Author: Spiney
+Page: https://opengameart.org/content/pietextureset
+Licence: CC0 (see LICENSE.txt)
+Changes: converted or scaled for Bolt
+
+Files: metal.jpg

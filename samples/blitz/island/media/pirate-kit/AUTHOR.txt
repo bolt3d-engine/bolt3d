@@ -1,0 +1,7 @@
+Pirate Kit
+Author: Kenney (www.kenney.nl)
+Page: https://opengameart.org/content/pirate-kit
+Licence: CC0 (see LICENSE.txt)
+Changes: Only the four palms: OBJ to .b3d, scaled 2 (8.4 m)
+
+Files: palm_kenney_bend.b3d, palm_kenney_detailed_bend.b3d, palm_kenney_detailed_straight.b3d, palm_kenney_straight.b3d, pirate_colormap.png

@@ -96,4 +96,4 @@ macOS through the runner: `dotnet run --project tools/SmokeRunner -- Bolt.Blitz.
 - `src/player.bb`: the physics capsule, the camera and the tether device (tether, pulse, carrying).
 - `src/levels.bb`: the three chambers. `src/autopilot.bb`: the autopilot and its route through each chamber.
 - `src/game.bb`: playing a chamber (input, HUD, pause, falls, the chamber's end, beauty shots).
-- `media/`: music and sounds (see `CREDITS.md`), `media/credits.txt`: the credits the game shows.
+- `media/`: music and sounds (see `CREDITS.md`), `credits.txt`: the credits the game shows.

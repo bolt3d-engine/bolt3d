@@ -1,0 +1,7 @@
+Space Kit
+Author: Kenney (www.kenney.nl)
+Page: https://kenney.nl/assets/space-kit
+Licence: CC0 (see LICENSE.txt)
+Changes: Only these files were copied from Models/GLTF format/; the files are unchanged, the game recolours some of them when it loads them
+
+Files: astronautA.glb, astronautB.glb, barrels.glb, bones.glb, chimney_detailed.glb, crater.glb, craterLarge.glb, gate_simple.glb, hangar_roundGlass.glb, machine_barrel.glb, meteor.glb, meteor_detailed.glb, meteor_half.glb, monorail_trackCornerSmall.glb, monorail_trackStraight.glb, monorail_trackSupport.glb, monorail_trackSupportCorner.glb, monorail_trainFlat.glb, monorail_trainFront.glb, platform_large.glb, platform_small.glb, rock.glb, rock_crystals.glb, rock_crystalsLargeA.glb, rock_crystalsLargeB.glb, rock_largeA.glb, rock_largeB.glb, rocket_baseA.glb, rocket_fuelA.glb, rocket_sidesA.glb, rocket_topB.glb, rocks_smallA.glb, rocks_smallB.glb, rover.glb, satelliteDish_detailed.glb, structure.glb, supports_low.glb, terrain_roadCorner.glb, terrain_roadCross.glb, terrain_roadEnd.glb, terrain_roadSplit.glb, terrain_roadStraight.glb, terrain_sideCliff.glb, terrain_sideCorner.glb, terrain_sideCornerInner.glb

@@ -1,0 +1,7 @@
+Simple Fuse Sound
+Author: themightyglider
+Page: https://opengameart.org/content/simple-fuse-sound
+Licence: CC0 (see LICENSE.txt)
+Changes: None
+
+Files: bomb_fuse.ogg

@@ -1,0 +1,7 @@
+100 CC0 SFX (explosion)
+Author: rubberduck
+Page: https://opengameart.org/content/100-cc0-sfx
+Licence: CC0 (see LICENSE.txt)
+Changes: Re-encoded
+
+Files: explosion.ogg

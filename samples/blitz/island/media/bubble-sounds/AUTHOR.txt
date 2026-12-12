@@ -1,0 +1,7 @@
+Bubble Sound Effects
+Author: BMacZero (Brian MacIntosh)
+Page: https://opengameart.org/content/bubble-sound-effects
+Licence: CC0 (see LICENSE.txt)
+Changes: WAV to OGG (loops)
+
+Files: bubbles_1.ogg, bubbles_2.ogg

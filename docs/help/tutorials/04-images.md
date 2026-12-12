@@ -1,18 +1,18 @@
 # Tutorial 4: images
 
-Here you load two small pictures, move them and find out when they touch. The pictures are in the `sprites` folder, beside the folder with the tutorials.
+Here you load two small pictures, move them and find out when they touch. The pictures are in the `media` folder beside the program, each in a folder of its own.
 
 ## Step 1: load the pictures
 
 ```bb
-rover = LoadImage("../sprites/rover.bmp")
-orb = LoadImage("../sprites/orb.bmp")
+rover = LoadImage("media/rover/rover.bmp")
+orb = LoadImage("media/orb/orb.bmp")
 If rover = 0 Or orb = 0 Then RuntimeError "The pictures were not found: run this program from its own folder"
 MidHandle rover
 MidHandle orb
 ```
 
-`LoadImage` reads a picture from a file and gives back a number that stands for it. The path starts with `../`, which means one folder up, because the program sits in `tutorials` and the pictures sit in `sprites`. If the file is not found, the number is 0, and the `If` line stops the program with a message that says what went wrong.
+`LoadImage` reads a picture from a file and gives back a number that stands for it. The path is looked up from the program's own folder, so `media/rover/rover.bmp` is the file `rover.bmp` in the folder `rover` in the folder `media` beside the program. If the file is not found, the number is 0, and the `If` line stops the program with a message that says what went wrong.
 
 Each picture has a handle, the point that you place when you draw it. It starts at the top left corner. `MidHandle` moves it to the middle, so that a picture drawn at a place is centred on that place.
 
@@ -72,8 +72,8 @@ Graphics 800,600,0,2
 SetBuffer BackBuffer()
 AppTitle "Tutorial 4: images"
 
-rover = LoadImage("../sprites/rover.bmp")
-orb = LoadImage("../sprites/orb.bmp")
+rover = LoadImage("media/rover/rover.bmp")
+orb = LoadImage("media/orb/orb.bmp")
 If rover = 0 Or orb = 0 Then RuntimeError "The pictures were not found: run this program from its own folder"
 MidHandle rover
 MidHandle orb
@@ -104,7 +104,7 @@ Wend
 End
 ```
 
-The finished program is also in the examples pane: [04-images.bb](example:tutorials/04-images.bb). Open it from there and run it.
+The finished program is also in the examples pane: [04-images.bb](example:tutorials/04-images/main.bb). Open it from there and run it.
 
 ## Try next
 

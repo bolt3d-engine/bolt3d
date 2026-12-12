@@ -1,0 +1,7 @@
+CC0 lower poly barrel
+Author: Starry Skydancer (notice: "Starry Skydancer")
+Page: https://opengameart.org/content/cc0-lower-poly-barrel
+Licence: CC0 (see LICENSE.txt)
+Changes: Both barrels of the .blend (the second has fewer sides), scaled to 0.9 m high; textures PNG to JPG
+
+Files: barrel.b3d, barrel.jpg, barrel_2.b3d, barrel_n.jpg

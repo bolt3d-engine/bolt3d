@@ -1,0 +1,7 @@
+Sand Texture - Sand - Seamless Texture with normalmap
+Author: Keith333
+Page: https://opengameart.org/content/sand-texture-sand-seamless-texture-with-normalmap-0
+Licence: CC-BY 3.0 (see LICENSE.txt)
+Changes: Sand4_S/_N, 2048 x 1449 scaled to 1024 x 1024
+
+Files: sand.jpg, sand_n.jpg

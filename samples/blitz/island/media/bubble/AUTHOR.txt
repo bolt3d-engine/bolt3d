@@ -1,0 +1,7 @@
+Bubble Particle
+Author: davididev
+Page: https://opengameart.org/content/bubble-particle
+Licence: CC0 (see LICENSE.txt)
+Changes: Renamed only
+
+Files: bubble.png

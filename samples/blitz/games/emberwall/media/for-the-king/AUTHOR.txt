@@ -1,0 +1,7 @@
+For the king
+Author: Alexandr Zhelanov
+Page: https://opengameart.org/content/for-the-king
+Licence: CC-BY 4.0 (see LICENSE.txt)
+Changes: Re-encoded to Ogg Vorbis 128 kbps
+
+Files: menu.ogg

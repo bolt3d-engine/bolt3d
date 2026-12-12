@@ -4,7 +4,7 @@ using Bolt.Ide.Core;
 namespace Bolt.Ide.Tests.Core;
 
 /// <summary>The media of the example programs: every file outside the folders with credits of their own (the island, the level, the shark, each game) is credited in samples/blitz/CREDITS.md
-/// (or listed there as made for Bolt), every row is whole, and a program that loads a credited work has a help page with
+/// (or listed there as made for Bolt), every work has a folder of its own with its licence and author beside it, every row is whole, and a program that loads a credited work has a help page with
 /// a "## Media" section and the author in its own header. The checks take their folders as arguments, so the last test
 /// can show each of them fail on a tree that breaks the rules.</summary>
 public sealed partial class ExampleMediaTests
@@ -118,14 +118,52 @@ public sealed partial class ExampleMediaTests
         }
         foreach (var entry in credits.MadeForBolt)
         {
-            if (entry.EndsWith('/') && !entry.StartsWith("sprites/", StringComparison.Ordinal))
-                failures.Add($"'Made for Bolt' lists the folder {entry}; only sprites/ may be a folder");
+            if (entry.EndsWith('/'))
+                failures.Add($"'Made for Bolt' lists the folder {entry}; list its files");
             if (!Files(samplesFolder, entry).Any())
                 failures.Add($"'Made for Bolt' lists {entry}, which does not exist");
             foreach (var file in Files(samplesFolder, entry))
                 if (credits.Rows.Any(r => Covers(r.File, Relative(samplesFolder, file))))
                     failures.Add($"'Made for Bolt' lists {entry}, which is also a row of the table");
         }
+        return failures;
+    }
+
+    /// <summary>A program is a folder with its main.bb; its media folder holds one folder for each work, and that has the
+    /// work's files, LICENSE.txt and AUTHOR.txt (title; author; page, or "Made for Bolt"; every file by name).</summary>
+    static List<string> BadMediaFolders(string samplesFolder)
+    {
+        var failures = new List<string>();
+        foreach (var media in Directory.GetDirectories(samplesFolder, "media", SearchOption.AllDirectories))
+        {
+            if (!File.Exists(Path.Combine(media, "..", "main.bb")))
+                failures.Add($"{Relative(samplesFolder, media)}: no main.bb beside it");
+            foreach (var file in Directory.GetFiles(media))
+                failures.Add($"{Relative(samplesFolder, file)}: not in the folder of a work");
+            foreach (var work in Directory.GetDirectories(media))
+            {
+                var name = Relative(samplesFolder, work);
+                foreach (var sub in Directory.GetDirectories(work))
+                    failures.Add($"{Relative(samplesFolder, sub)}: a folder inside the folder of a work");
+                if (!File.Exists(Path.Combine(work, "LICENSE.txt")) || new FileInfo(Path.Combine(work, "LICENSE.txt")).Length == 0)
+                    failures.Add($"{name}: no LICENSE.txt");
+                if (!File.Exists(Path.Combine(work, "AUTHOR.txt")))
+                {
+                    failures.Add($"{name}: no AUTHOR.txt");
+                    continue;
+                }
+                var author = File.ReadAllText(Path.Combine(work, "AUTHOR.txt"));
+                if (!Regex.IsMatch(author, @"^Author: \S", RegexOptions.Multiline))
+                    failures.Add($"{name}: AUTHOR.txt has no author");
+                if (!author.StartsWith("Made for Bolt", StringComparison.Ordinal) && !Regex.IsMatch(author, @"^Page: https://\S", RegexOptions.Multiline))
+                    failures.Add($"{name}: AUTHOR.txt has neither a page nor 'Made for Bolt'");
+                foreach (var file in Directory.GetFiles(work).Select(f => Path.GetFileName(f)!))
+                    if (file is not ("LICENSE.txt" or "AUTHOR.txt") && !author.Contains(file, StringComparison.Ordinal))
+                        failures.Add($"{name}: AUTHOR.txt does not name {file}");
+            }
+        }
+        foreach (var program in Directory.GetFiles(samplesFolder, "*.bb"))
+            failures.Add($"{Relative(samplesFolder, program)}: a program without a folder of its own");
         return failures;
     }
 
@@ -258,6 +296,24 @@ public sealed partial class ExampleMediaTests
     public void EveryMediaFileIsCredited() => Assert.Empty(MediaNotCredited(samples));
 
     [Fact]
+    public void EveryWorkHasAFolderWithItsLicenceAndAuthor() => Assert.Empty(BadMediaFolders(samples));
+
+    /// <summary>The help pages' pictures, movie and sounds (docs/help/media and sprites) are the same files as the examples'
+    /// copies: a file drawn or converted again must be copied to each place.</summary>
+    [Fact]
+    public void TheExamplesCopiesOfTheHelpsMediaAreTheSameFiles()
+    {
+        var copies = Under(samples).Where(f => !InIsland(Relative(samples, f))).ToLookup(f => Path.GetFileName(f)!);
+        foreach (var file in Under(Path.Combine(help, "media")).Concat(Under(Path.Combine(help, "sprites"))).Where(f => !f.EndsWith(".txt", StringComparison.Ordinal)))
+        {
+            var name = Path.GetFileName(file);
+            Assert.True(copies[name].Any(), $"no example has {name}");
+            Assert.All(copies[name], c => Assert.True(File.ReadAllBytes(c).AsSpan().SequenceEqual(File.ReadAllBytes(file)), $"{c} differs from {file}"));
+            Assert.Contains(name, File.ReadAllText(Path.Combine(help, "media", "CREDITS.txt")));
+        }
+    }
+
+    [Fact]
     public void EveryCreditRowIsWhole() => Assert.Empty(BadRows(samples));
 
     [Fact]
@@ -293,8 +349,6 @@ public sealed partial class ExampleMediaTests
             Assert.Contains($"({folder}CREDITS.md)", credits);
             Assert.True(File.Exists(Path.Combine(samples, folder.TrimEnd('/'), "CREDITS.md")), folder);
         }
-        Assert.Contains("`media/checker.png`", Section(credits, "## Made for Bolt"));   // media/ also holds downloaded works now
-        Assert.Contains("`sprites/`", Section(credits, "## Made for Bolt"));
     }
 
     [Fact]
@@ -341,11 +395,28 @@ public sealed partial class ExampleMediaTests
                 + "| `gems/Gem.PNG` | Gem | Somebody | GPL | https://example.com/x | maybe |\n"
                 + "| `gone.png` | Gone |  | CC0 | https://opengameart.org/content/gone | no |\n\n## Made for Bolt\n\n- `gems/Gem.PNG`\n- `missing.png`\n- `other/`\n");
 
+            var work = Path.Combine(s, "game", "media", "gem");
+            Directory.CreateDirectory(Path.Combine(work, "deep"));
+            File.WriteAllText(Path.Combine(s, "game", "media", "loose.ogg"), "x");
+            File.WriteAllText(Path.Combine(work, "gem.ogg"), "x");
+            var folders = BadMediaFolders(s);
+            Assert.Contains("game.bb: a program without a folder of its own", folders);
+            Assert.Contains("game/media: no main.bb beside it", folders);
+            Assert.Contains("game/media/loose.ogg: not in the folder of a work", folders);
+            Assert.Contains("game/media/gem/deep: a folder inside the folder of a work", folders);
+            Assert.Contains("game/media/gem: no LICENSE.txt", folders);
+            Assert.Contains("game/media/gem: no AUTHOR.txt", folders);
+            File.WriteAllText(Path.Combine(work, "AUTHOR.txt"), "Gem\n");
+            folders = BadMediaFolders(s);
+            Assert.Contains("game/media/gem: AUTHOR.txt has no author", folders);
+            Assert.Contains("game/media/gem: AUTHOR.txt has neither a page nor 'Made for Bolt'", folders);
+            Assert.Contains("game/media/gem: AUTHOR.txt does not name gem.ogg", folders);
+
             var notCredited = MediaNotCredited(s);
             Assert.Contains("gems/stray.wav is in neither the table of CREDITS.md nor 'Made for Bolt'", notCredited);
             Assert.Contains(notCredited, f => f.Contains("gems/Gem.PNG, which is also a row"));
             Assert.Contains(notCredited, f => f.Contains("missing.png, which does not exist"));
-            Assert.Contains(notCredited, f => f.Contains("other/; only sprites/ may be a folder"));
+            Assert.Contains(notCredited, f => f.Contains("other/; list its files"));
             var rows = BadRows(s);
             Assert.Contains(rows, f => f.Contains("gone.png: no such file"));
             Assert.Contains(rows, f => f.Contains("GPL"));

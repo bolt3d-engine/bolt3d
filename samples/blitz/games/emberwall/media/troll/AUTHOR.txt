@@ -1,0 +1,7 @@
+Big scary troll sounds (troll-roars)
+Author: Darsycho
+Page: https://opengameart.org/content/big-scary-troll-sounds
+Licence: CC0 (see LICENSE.txt)
+Changes: First roar only (1.17 s), short fade-out
+
+Files: troll.ogg

@@ -1,0 +1,7 @@
+Wall, grass, rock, stone, wood and dirt (480) (planks)
+Author: West (submitted by qubodup)
+Page: https://opengameart.org/content/wall-grass-rock-stone-wood-and-dirt-480
+Licence: CC0 (see LICENSE.txt)
+Changes: converted or scaled for Bolt
+
+Files: wood.jpg

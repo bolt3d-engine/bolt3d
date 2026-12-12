@@ -1,0 +1,9 @@
+75 CC0 breaking / falling / hit sfx
+Author: rubberduck
+Page: https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
+Licence: CC0 (see LICENSE.txt)
+
+Files:
+- boulder.ogg: from 75 CC0 breaking / falling / hit sfx (bfh1_rock_falling_03). Changes: Re-encoded
+- gatehit.ogg: from 75 CC0 breaking / falling / hit sfx (bfh1_wood_hit_03). Changes: None
+- wallhit.ogg: from 75 CC0 breaking / falling / hit sfx (bfh1_rock_breaking_02). Changes: None

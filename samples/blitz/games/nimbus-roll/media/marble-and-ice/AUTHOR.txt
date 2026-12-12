@@ -1,0 +1,7 @@
+Free 8 Seamless Procedural Textures (marble_veins, ice_marble)
+Author: SetrovStudio
+Page: https://opengameart.org/content/8-seamless-procedural-textures-marble-moss-lava-stone-sand-ice-rust-wood
+Licence: CC0 (see LICENSE.txt)
+Changes: resized 1024 to 512 px
+
+Files: ice.png, stone.png

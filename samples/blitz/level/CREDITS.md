@@ -1,4 +1,4 @@
-# Credits: the Quake 3 level of `level.bb`
+# Credits: the Quake 3 level of the `level` example
 
 `oa_dm1.bsp` is a level of [OpenArena](https://openarena.ws/), a free first-person shooter on the Quake 3 engine:
 `oa_dm1`, whose own title (the `message` of its entity list) is "Place of Two Deaths (converted from q1 sources)". It
@@ -9,7 +9,7 @@ Copyright © 2005-2012 OpenArena Team and the others listed in the Debian copyri
 <https://sources.debian.org/src/openarena-maps/0.8.5split-14/debian/copyright/>.
 
 Licence: GNU General Public License, version 2 or (at your option) any later version (GPL-2+). The text of version 2
-is in [`COPYING`](COPYING).
+is in [`media/oa_dm1/LICENSE.txt`](media/oa_dm1/LICENSE.txt).
 
 Taken from Debian's source packages `openarena-maps`, `openarena-textures` and `openarena-data`, version
 0.8.5split-14 (<https://sources.debian.org/src/openarena-maps/0.8.5split-14/>,
@@ -18,6 +18,8 @@ Taken from Debian's source packages `openarena-maps`, `openarena-textures` and `
 `openarena-maps` source package, under `source/`.
 
 ## Files
+
+All of them are in `media/oa_dm1/`.
 
 | File | Bytes | Source |
 |---|---:|---|
@@ -54,6 +56,6 @@ shaders only: `mkc_evil_e3window`, `portal`, `flame1side`, `flameflare`) and dra
 
 ## This folder is under the GPL
 
-This folder (`samples/blitz/level/`) is under the GPL and separate from Bolt's own code, which is under the Apache 2.0
-licence: redistributing it means keeping the GPL (the `COPYING` file) and this notice with it. Bolt's programs,
-`level.bb` included, only read the level as data.
+The folder `media/oa_dm1` is under the GPL and separate from Bolt's own code, which is under the Apache 2.0
+licence: redistributing it means keeping the GPL (the `LICENSE.txt` file) and this notice with it. Bolt's programs,
+`main.bb` included, only read the level as data.

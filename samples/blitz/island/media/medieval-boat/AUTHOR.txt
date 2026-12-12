@@ -1,0 +1,7 @@
+Medieval Boat (derived from Simple Wood Boat by mikeask, CC0, https://opengameart.org/content/simple-wood-boat)
+Author: AnyRPG
+Page: https://opengameart.org/content/medieval-boat , https://opengameart.org/content/simple-wood-boat
+Licence: CC0 (see LICENSE.txt)
+Changes: Broken: planks taken out of one side (the lower two of one panel, the middle one of each neighbour); scaled 0.45 (3.6 m long); one of its two oars kept as its own model; its packed texture (1128 x 1100) scaled to 1024 x 1024
+
+Files: boat_broken.b3d, boat_planks.jpg, oar.b3d

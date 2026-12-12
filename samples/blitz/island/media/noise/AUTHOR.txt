@@ -1,0 +1,7 @@
+3-channel perlin noise 512x512
+Author: CorgiCabal
+Page: https://opengameart.org/content/3-channel-perlin-noise-512x512
+Licence: CC-BY 4.0 (see LICENSE.txt)
+Changes: Renamed only
+
+Files: noise.png

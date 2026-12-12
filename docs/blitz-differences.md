@@ -380,7 +380,7 @@ report [`reports/gltf-loader.md`](reports/gltf-loader.md).
 `LoadBSP`, `BSPLighting` and `BSPAmbientLight` read Quake 3 levels (`IBSP` version 46) as Blitz3D's `q3bsprep.cpp`
 does, checked against real Blitz3D 1.98 on generated levels (load results, collisions, picks, lightmap and ambient
 colours, and pictures) and on a real q3map-compiled level, OpenArena's `oa_dm1` (pictures from two spawn points with
-lightmaps on and off: [`reports/bsp.md`](reports/bsp.md#a-real-level)). The sample `samples/blitz/level.bb` glides
+lightmaps on and off: [`reports/bsp.md`](reports/bsp.md#a-real-level)). The sample `samples/blitz/level/main.bb` glides
 through that level (`level/CREDITS.md` names its authors and licence). A missing file, a file that is not a level, or another
 version returns 0 silently, as in Blitz3D. `EntityClass$` of a level is `BSP`; mesh commands on it stop with
 `Entity is not a mesh`, as in Blitz3D's debug mode.
@@ -1226,8 +1226,8 @@ glass, heat haze and an underwater view are each a few lines.
   that takes a handle checks the handle first, so a bad handle gives the handle's error even then.
 - **Warnings** are for settings that can have no effect. They go to the debug log in debug mode only, once per run
   for each kind, and the program goes on.
-- **Samples.** Six short programs in `samples/blitz` show the parts one at a time: `monitor.bb`, `mirror.bb`,
-  `lake.bb`, `bumps.bb`, `shadows.bb` and `effects.bb`. The island in `samples/blitz/island` uses almost all of them
+- **Samples.** Six short programs in `samples/blitz` (each a folder with its `main.bb`) show the parts one at a time: `monitor`, `mirror`,
+  `lake`, `bumps`, `shadows` and `effects`. The island in `samples/blitz/island` uses almost all of them
   together. The small test scenes in `tests/Bolt.Blitz.SmokeTests/EffectScenes` (one feature each, 320 x 240, about
   30 lines) show the commands the samples leave out. Each entry below names one place to look.
 
@@ -1240,7 +1240,7 @@ manual; a part in `[ ]` may be left out.
   with the same light formula. `Graphics3D` starts each world from `bolt run --pixel-lighting` (off by default).
   Error: `LightingMode must be 0 or 1`. Some surfaces are always lit per pixel whatever the mode says: those with a
   normal map, a specular map, a distortion or fresnel layer, a texture placed by screen or world position
-  (`TextureCoords` 2 or 3), sway, or that receive shadows from a light reaching them. Sample: `bumps.bb`.
+  (`TextureCoords` 2 or 3), sway, or that receive shadows from a light reaching them. Sample: `bumps`.
 
 ### Rendering into textures, mirrors and water
 
@@ -1251,7 +1251,7 @@ manual; a part in `[ ]` may be left out.
   the camera's own effects run. Pending 2D drawing and drawing into texture buffers reach the textures first, as for
   `RenderWorld`, and the texture's buffer reads the picture afterwards. Nothing on the display changes. Errors:
   `Entity is not a camera`, `Texture does not exist`, `The scene texture cannot be drawn into`, `Texture is a cube
-  map` (use `RenderCubeMap`), `Texture frame out of range`. Sample: `monitor.bb`.
+  map` (use `RenderCubeMap`), `Texture frame out of range`. Sample: `monitor`.
 - **`RenderCubeMap entity, texture`**: draws the world around the entity into the six faces of frame 0 of a cube
   texture (flag 128), now: each face is a 90-degree view from the entity's world position. The entity and its
   children are left out of their own map, hidden or not, and so are whatever shows the cube and mirrors. A camera
@@ -1265,11 +1265,11 @@ manual; a part in `[ ]` may be left out.
   ends the mirroring. The source may be the entity itself. With a scale of 0 on an axis or a position that is not a
   number there is no mirror image: the entity is left as it was and debug mode writes `MirrorEntity produced NaN: ...`
   once. Errors: `Entity does not exist` (for each of the three handles), `MirrorEntity: an entity cannot be mirrored
-  in itself` (the surface is the entity). Samples: `mirror.bb`, `lake.bb`.
+  in itself` (the surface is the entity). Samples: `mirror`, `lake`.
 - **`CameraClipPlane camera, surface`**: from the next render on, the camera draws nothing below the surface entity's
   local XZ plane (the +Y side is drawn), in `RenderCamera` and mirror passes too. Any entity will do, hidden or not;
   moving it moves the plane. 0 switches clipping off, and so does freeing the surface entity. Errors: `Entity is not
-  a camera`, `Entity does not exist`. Samples: `mirror.bb`, `lake.bb`.
+  a camera`, `Entity does not exist`. Samples: `mirror`, `lake`.
 - **`MoveEntity entity, x#, y#, z# [, origin]`** (Blitz3D's command with one more argument): with an origin entity,
   the entity is put at the point (x, y, z) measured from the origin's world position along the origin's world axes,
   scale ignored; the entity's own rotation is left alone (`PointEntity` does the looking). Origin 0, the default, or
@@ -1281,7 +1281,7 @@ manual; a part in `[ ]` may be left out.
   that point, so two of them do not see each other. It is the same handle every time until the 3D mode closes. The
   program does not own it: `FreeTexture` and `ClearWorld` leave it alone. `TextureWidth` and `TextureHeight` give
   the display's size. Error: `The scene texture cannot be drawn into` (`TextureBuffer`, `RenderCamera`,
-  `SetCubeFace` on it). Sample: `lake.bb`.
+  `SetCubeFace` on it). Sample: `lake`.
 
 ### Texture roles and placement
 
@@ -1293,25 +1293,25 @@ manual; a part in `[ ]` may be left out.
     cube-map reflections follow the bumps. Red bends towards the texture's right (+U), green towards its top ("green
     up"), blue away from the surface, each read as (value - 128) / 127: (128,128,255) is flat. Only the first normal
     map of a surface counts. The strength is in the picture: there is no setting for it. `TextureBlend 4` (DOT3) is
-    the older kind of bump mapping and stays as it was. Sample: `bumps.bb`.
+    the older kind of bump mapping and stays as it was. Sample: `bumps`.
   - *Specular map* (2): scales the surface's shininess per pixel by the texture's red (255 full, 0 none). It does
     nothing while the shininess is 0, which is the default: debug mode warns once, `A specular map has no effect on a
     surface with shininess 0: give the surface some shininess`. Sample: the island (the cave and the wet stones);
     scene `specularmap.bb`.
   - *Distortion* (3): shifts where the screen-placed layers (`TextureCoords` 2) of the same surface are looked up:
     red to the right, green down the picture, read as (value - 128) / 127. Several distortion layers add up. Move it
-    with `PositionTexture`, `ScaleTexture` and `RotateTexture` to make the ripples move. Sample: `lake.bb`.
+    with `PositionTexture`, `ScaleTexture` and `RotateTexture` to make the ripples move. Sample: `lake`.
 - **`TextureDistortion texture, amount#`**: how far a distortion texture moves the screen-placed layers: full red
   moves them by `amount` times the picture's width, full green by `amount` times its height. 0.02 by default; a
   negative amount moves the other way, 0 nothing. Where a shifted lookup leaves the shifted texture, its clamp flags
   (16, 32) repeat the edge; without them it wraps round. Error: `TextureDistortion: amount must be a number`.
-  Sample: `lake.bb`.
+  Sample: `lake`.
 - **`TextureFresnel texture, facing#, power#`**: the texture's strength follows the viewing angle, as a reflection on
   water or glass does: `facing` (0 to 1, clamped) seen face-on, rising to full at grazing angles, the faster the
   smaller `power`. In numbers: strength = facing + (1 - facing) * (1 - c) ^ power, c the cosine between the normal
   (after any normal map) and the direction to the camera; the back of a two-sided surface counts as its front. A
   power of 0 or less switches it off (the default: full strength, as in Blitz3D). It works on cube maps too. Error:
-  `TextureFresnel: facing and power must be numbers`. Sample: `lake.bb`.
+  `TextureFresnel: facing and power must be numbers`. Sample: `lake`.
 - **`TextureCoords texture, coords`** (Blitz3D's command, two more values): 2 is the **screen position**: the texture
   lies over the whole picture being drawn into (the window, or the texture `RenderCamera` draws into), (0,0) top left
   and (1,1) bottom right, whatever the camera's viewport. A texture rendered by a camera with the same view and the
@@ -1319,7 +1319,7 @@ manual; a part in `[ ]` may be left out.
   from above**: U is world X and V minus world Z, one repeat per world unit, for caustics and cloud shadows that stay
   put while things move through them. `ScaleTexture`, `PositionTexture` and `RotateTexture` apply to both; sphere and
   cube maps ignore the setting; any other value is Blitz3D's (its lowest bit picks the coordinate set). Samples:
-  `mirror.bb` and `lake.bb` (2), the island (3, the caustics).
+  `mirror` and `lake` (2), the island (3, the caustics).
 - **`EntitySway entity, amount#, speed#`**: the model sways in the wind, for plants, without animation data. Each
   vertex moves sideways (world X and Z) in proportion to its height above the entity's origin; nothing below the
   origin moves. `amount` is how far a vertex one unit above the origin moves at most, `speed` how fast, in radians per
@@ -1336,7 +1336,7 @@ shadows, unless switched off per entity. See [Shadow limits](#shadow-limits) bel
 
 - **`LightShadows light, on`**: whether the light casts shadows; off for a new light, any value but 0 is on. Where the
   light is blocked a receiver gets none of it and keeps its ambient light and its other lights. Errors: `Entity does
-  not exist`, `Entity is not a light`. Sample: `shadows.bb`.
+  not exist`, `Entity is not a light`. Sample: `shadows`.
 - **`LightShadowSize light, pixels`**: the side of the light's shadow maps, 1024 by default, kept as the nearest
   power of two (halfway goes up): 64 to 2048. A directional light has three maps of this side, a spot light one, a
   point light six of half this side. Bigger is sharper and takes more of the shared atlas. Errors: `Entity does not
@@ -1355,11 +1355,11 @@ shadows, unless switched off per entity. See [Shadow limits](#shadow-limits) bel
   and terrain cast by default; a masked texture casts with its holes. Switching it on also makes a sprite cast and
   the entity's blended surfaces (alpha, `EntityBlend`). Planes, mirrors and entities with an `EntityOrder` other than
   0 (a sky) never cast. Error: `Entity does not exist`. Warning on a camera, light, pivot, mirror, listener or plane:
-  `EntityCastShadows has no effect on a camera` (naming the kind). Sample: `shadows.bb`.
+  `EntityCastShadows has no effect on a camera` (naming the kind). Sample: `shadows`.
 - **`EntityReceiveShadows entity, on`**: whether the entity is darkened by shadows; on by default. Meshes, models,
   terrain and planes receive; sprites and full-bright surfaces (`EntityFX 1`) never do. Error: `Entity does not
   exist`. Warning on a camera, light, pivot, mirror, listener or sprite: `EntityReceiveShadows has no effect on a
-  sprite` (naming the kind). Sample: `shadows.bb`.
+  sprite` (naming the kind). Sample: `shadows`.
 
 Both settings belong to the entity alone: children keep their own, as with `EntityFX`.
 
@@ -1377,7 +1377,7 @@ a negative radius stops with `<Command>: value must be 0 or more`); one above 64
 values an effect cannot take stop with `<Command>: value must be 0 or more`, `... must be
 more than 0`, `... must be 0 to 1` or `... must be a number`. A setting command given another kind of effect stops
 with `Camera effect is not a glow` (a blur, a depth of field, a colour filter, a wobble, god rays, a loaded effect).
-Sample for all the built-in ones: `effects.bb` (keys 1 to 7).
+Sample for all the built-in ones: `effects` (keys 1 to 7).
 
 Any effect:
 
@@ -1465,7 +1465,7 @@ by `customeffect.bb`.
   (bones or MD2), with a debug warning: `An instance of a model with bones is an ordinary copy: ...` (`... of an MD2
   model ...`). The one visible difference from `CopyEntity`: where two opaque surfaces of different entities are at
   exactly the same depth, which one shows may differ. Errors: `Entity does not exist`, `Parent entity does not
-  exist`. Sample: `shadows.bb` (the fence); the island (hundreds of plants, the seaweed and the stones).
+  exist`. Sample: `shadows` (the fence); the island (hundreds of plants, the seaweed and the stones).
 
 ### Reading a camera's settings
 
@@ -1595,7 +1595,7 @@ These are the places where Bolt's own commands are not what a reader might expec
   was made, black. A distortion layer can shift a screen-placed lookup past the drawn corner into that black band,
   which shows as a dark sliver at the right or bottom edge of the screen. Ways round: shift one way only (towards the
   top left, so lookups stay inside), or draw the picture a little larger than the view and leave a margin, as the
-  island's sea does (`MIRROR_MARGIN` in `world.bb`: the mirror camera zoomed out by 6% and the texture scaled to
+  island's sea does (`MIRROR_MARGIN` in `src/world.bb`: the mirror camera zoomed out by 6% and the texture scaled to
   match). `bolt run --no-compat-3d` makes textures their asked size and the band goes away.
 - **`MirrorEntity` sets only the transform** (position, angles and scale, mirrored); the camera's own settings are
   not copied. The mirrored camera is a separate camera: set its
@@ -1607,16 +1607,16 @@ These are the places where Bolt's own commands are not what a reader might expec
   feed them back into `RotateEntity` and expect the same placement.
 - **A wall mirror is built facing up.** `MirrorEntity` and `CameraClipPlane` use the surface entity's local XZ plane
   with +Y to the front, so a standing mirror is a quad built in that plane and turned upright with
-  `RotateEntity mirror, -90, 0, 0` (as `mirror.bb` does).
+  `RotateEntity mirror, -90, 0, 0` (as `mirror` does).
 - **A role belongs to the texture, not to its file.** Two `LoadTexture` calls of one file share the pixels but not the
   role, as with `TextureBlend`. To use one picture both as a normal map and as a distortion, load it twice and give
-  each its role (as `lake.bb` does).
+  each its role (as `lake` does).
 - **Sway is not seen by collisions.** The swaying is drawn only: collisions, picks, `VertexX` and the rest see the
   unmoved mesh, and culling uses the unmoved bounds, so a strongly swaying plant at the very edge of the view can
   vanish a moment early.
 - **A lit surface that shows `SceneTexture()` darkens the picture again**: the picture behind is already lit, and the
   surface's own lighting multiplies it a second time (in shade, water turns almost black). Draw such a surface full
-  bright (`EntityFX 1`), as `lake.bb` does, and add highlights with a second, additive copy of the mesh, as the
+  bright (`EntityFX 1`), as `lake` does, and add highlights with a second, additive copy of the mesh, as the
   island's water does. A reflection that ripples bend (`TextureRole 3`) needs a margin: draw it a little wider than
   the view (`CameraZoom` below the main camera's) and fit it back with `ScaleTexture` and `PositionTexture`, so
   that the look-ups near the screen's edges still find picture (both samples do).

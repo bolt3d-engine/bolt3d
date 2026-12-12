@@ -98,7 +98,7 @@ public class OutlineTests
     public void Island()
     {
         var island = Path.Combine(ScannerTests.RepoRoot(), "samples", "blitz", "island");
-        var main = Path.Combine(island, "island.bb");
+        var main = Path.Combine(island, "main.bb");
         var outline = OutlineBuilder.Build(main, f => File.Exists(f) ? Encoding.Latin1.GetString(File.ReadAllBytes(f)) : null);
         var world = outline.Files.Single(f => Path.GetFileName(f) == "world.bb");
         var tour = outline.Files.Single(f => Path.GetFileName(f) == "tour.bb");

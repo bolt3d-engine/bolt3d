@@ -1,0 +1,8 @@
+80 CC0 RPG SFX
+Author: rubberduck
+Page: https://opengameart.org/content/80-cc0-rpg-sfx
+Licence: CC0 (see LICENSE.txt)
+
+Files:
+- coin.ogg: from 80 CC0 RPG SFX (item_coins_02). Changes: None
+- sword.ogg: from 80 CC0 RPG SFX (blade_03). Changes: None

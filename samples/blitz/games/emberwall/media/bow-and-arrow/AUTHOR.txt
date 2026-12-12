@@ -1,0 +1,7 @@
+Bow & Arrow Shot
+Author: dorkster
+Page: https://opengameart.org/content/bow-arrow-shot
+Licence: CC-BY-SA 3.0 (see LICENSE.txt)
+Changes: None
+
+Files: arrow.ogg

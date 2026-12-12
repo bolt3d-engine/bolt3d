@@ -95,7 +95,7 @@ The smoke test `tests/Bolt.Blitz.SmokeTests/NimbusRollTests.cs` runs `autotest b
   what the ball meets, the HUD and the autopilot; `screens.bb` every screen.
 - `levels/`: the ten levels, the testbed and the format.
 - `media/`: music, sound effects and textures from OpenGameArt.org (credited in [`CREDITS.md`](CREDITS.md) and in
-  the game's Credits screen, `media/credits.txt`).
+  the game's Credits screen, `credits.txt`).
 
 ## Licence
 

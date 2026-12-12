@@ -1,0 +1,7 @@
+RPG Sound Pack (battle/swing2)
+Author: artisticdude
+Page: https://opengameart.org/content/rpg-sound-pack
+Licence: CC0 (see LICENSE.txt)
+Changes: converted to mono 16-bit WAV
+
+Files: rope_fire.wav

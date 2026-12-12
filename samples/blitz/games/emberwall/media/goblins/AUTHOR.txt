@@ -1,0 +1,7 @@
+Goblins Sound Pack (goblin-3)
+Author: artisticdude
+Page: https://opengameart.org/content/goblins-sound-pack
+Licence: CC0 (see LICENSE.txt)
+Changes: WAV converted to Ogg Vorbis
+
+Files: goblin.ogg

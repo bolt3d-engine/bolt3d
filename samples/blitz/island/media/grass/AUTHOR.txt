@@ -1,0 +1,6 @@
+Made for Bolt
+Author: the Bolt project
+
+Drawn by tools/IslandMedia/make_island_media.py (numbers and noise only).
+
+Files: grass.png, grass_n.png

@@ -1,0 +1,6 @@
+Made for Bolt
+Author: the Bolt project
+
+Drawn by tools/ExampleMedia/make-terrain.py (no outside source).
+
+Files: heightmap.png

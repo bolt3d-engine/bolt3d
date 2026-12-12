@@ -22,57 +22,57 @@ What was changed is in the tables below.
 
 | Files in `media/` | Title, page | Author | Licence | Changes |
 |---|---|---|---|---|
-| `models/palm_v3_bend.b3d`, `palm_v3_straight.b3d`, `palm_v3_dual.b3d`, `palm_v3_dual_bend.b3d`, `palm_v3_trio.b3d`; `textures/palm_v3.png`, `palm_v3_n.jpg` | Free palm treeZ v3, https://opengameart.org/content/free-palm-treez-v3 | Yughues (Nobiax) | CC0 | OBJ to `.b3d`, scaled 0.04 (the straight palm 8.6 m); texture 2048 to 1024, cut-out (black where transparent); specular and translucency maps left out |
-| `models/palm_v2.b3d`; `textures/palm_v2.png`, `palm_v2_n.jpg` | Palm tree v2 low poly edition, https://opengameart.org/content/palm-tree-v2-low-poly-edition | Julius, with Yughues (Nobiax) | CC0 | OBJ to `.b3d`, scaled 0.02 (8.8 m); TGA to PNG (cut-out) and JPG; specular map left out |
-| `models/palm_kenney_bend.b3d`, `palm_kenney_straight.b3d`, `palm_kenney_detailed_bend.b3d`, `palm_kenney_detailed_straight.b3d`; `textures/pirate_colormap.png` | Pirate Kit, https://opengameart.org/content/pirate-kit | Kenney (www.kenney.nl) | CC0 | Only the four palms: OBJ to `.b3d`, scaled 2 (8.4 m) |
-| `models/tropical_plant.b3d`; `textures/tropical_plant.png`, `tropical_plant_n.jpg` | Tropical plant 02, https://opengameart.org/content/tropical-plant-02-0 | Yughues (Nobiax) | CC0 | OBJ to `.b3d`, scaled 0.016 (1.4 m); cut-out PNG; specular and translucency maps left out |
-| `models/shrub_1.b3d` to `shrub_5.b3d`; `textures/shrub_1.png` to `shrub_5.png`, `shrub_1_n.jpg` to `shrub_5_n.jpg` | Tropical shrubs, https://opengameart.org/content/tropical-shrubs | Yughues (Nobiax) | CC0 | OBJ to `.b3d`, scaled 0.008 (0.7 to 1.6 m); cut-out PNG |
-| `models/thistle.b3d`, `weed_1.b3d` to `weed_4.b3d`; `textures/thistle.png`, `weed_1.png` to `weed_4.png` and their `_n.jpg` | Tiny weeds, https://opengameart.org/content/tiny-weeds | Yughues (Nobiax) | CC0 | OBJ to `.b3d`, scaled 0.004 (0.08 to 0.93 m); cut-out PNG; the thistle's translucency map left out |
-| `models/log.b3d`; `textures/log.jpg`, `log_n.jpg` | Dry log, https://opengameart.org/content/dry-log | carlosjorgereis | CC0 | COLLADA to `.b3d`, scaled to 2.2 m long; textures PNG to JPG; ambient occlusion map left out |
-| `models/barrel.b3d`, `barrel_2.b3d`; `textures/barrel.jpg`, `barrel_n.jpg` | CC0 lower poly barrel, https://opengameart.org/content/cc0-lower-poly-barrel | Starry Skydancer (notice: "Starry Skydancer") | CC0 | Both barrels of the `.blend` (the second has fewer sides), scaled to 0.9 m high; textures PNG to JPG |
-| `models/boat_broken.b3d`, `oar.b3d`; `textures/boat_planks.jpg` | Medieval Boat, https://opengameart.org/content/medieval-boat (derived from Simple Wood Boat by mikeask, CC0, https://opengameart.org/content/simple-wood-boat) | AnyRPG | CC0 | Broken: planks taken out of one side (the lower two of one panel, the middle one of each neighbour); scaled 0.45 (3.6 m long); one of its two oars kept as its own model; its packed texture (1128 x 1100) scaled to 1024 x 1024 |
-| `models/gold_pile.b3d`; `textures/gold_coins.png`, `gold_coins_n.png` | Pile of coins w/ procedural node material (Blender 2.5), https://opengameart.org/content/pile-coins-w-procedural-node-material-blender-25 | bart | CC0 | Only the heap's shape (subdivision applied, scaled to 0.8 m across, mapped from above). Its procedural coin textures did not survive in Blender 5 (the texture slots are empty), so nothing could be baked: the coin texture and its normal map were generated for Bolt instead |
+| `palm-trees-v3/palm_v3_bend.b3d`, `palm_v3_straight.b3d`, `palm_v3_dual.b3d`, `palm_v3_dual_bend.b3d`, `palm_v3_trio.b3d`; `palm-trees-v3/palm_v3.png`, `palm_v3_n.jpg` | Free palm treeZ v3, https://opengameart.org/content/free-palm-treez-v3 | Yughues (Nobiax) | CC0 | OBJ to `.b3d`, scaled 0.04 (the straight palm 8.6 m); texture 2048 to 1024, cut-out (black where transparent); specular and translucency maps left out |
+| `palm-tree-v2/palm_v2.b3d`; `palm-tree-v2/palm_v2.png`, `palm_v2_n.jpg` | Palm tree v2 low poly edition, https://opengameart.org/content/palm-tree-v2-low-poly-edition | Julius, with Yughues (Nobiax) | CC0 | OBJ to `.b3d`, scaled 0.02 (8.8 m); TGA to PNG (cut-out) and JPG; specular map left out |
+| `pirate-kit/palm_kenney_bend.b3d`, `palm_kenney_straight.b3d`, `palm_kenney_detailed_bend.b3d`, `palm_kenney_detailed_straight.b3d`; `pirate-kit/pirate_colormap.png` | Pirate Kit, https://opengameart.org/content/pirate-kit | Kenney (www.kenney.nl) | CC0 | Only the four palms: OBJ to `.b3d`, scaled 2 (8.4 m) |
+| `tropical-plant/tropical_plant.b3d`; `tropical-plant/tropical_plant.png`, `tropical_plant_n.jpg` | Tropical plant 02, https://opengameart.org/content/tropical-plant-02-0 | Yughues (Nobiax) | CC0 | OBJ to `.b3d`, scaled 0.016 (1.4 m); cut-out PNG; specular and translucency maps left out |
+| `tropical-shrubs/shrub_1.b3d` to `shrub_5.b3d`; `tropical-shrubs/shrub_1.png` to `shrub_5.png`, `shrub_1_n.jpg` to `shrub_5_n.jpg` | Tropical shrubs, https://opengameart.org/content/tropical-shrubs | Yughues (Nobiax) | CC0 | OBJ to `.b3d`, scaled 0.008 (0.7 to 1.6 m); cut-out PNG |
+| `tiny-weeds/thistle.b3d`, `weed_1.b3d` to `weed_4.b3d`; `tiny-weeds/thistle.png`, `weed_1.png` to `weed_4.png` and their `_n.jpg` | Tiny weeds, https://opengameart.org/content/tiny-weeds | Yughues (Nobiax) | CC0 | OBJ to `.b3d`, scaled 0.004 (0.08 to 0.93 m); cut-out PNG; the thistle's translucency map left out |
+| `dry-log/log.b3d`; `dry-log/log.jpg`, `log_n.jpg` | Dry log, https://opengameart.org/content/dry-log | carlosjorgereis | CC0 | COLLADA to `.b3d`, scaled to 2.2 m long; textures PNG to JPG; ambient occlusion map left out |
+| `barrel/barrel.b3d`, `barrel_2.b3d`; `barrel/barrel.jpg`, `barrel_n.jpg` | CC0 lower poly barrel, https://opengameart.org/content/cc0-lower-poly-barrel | Starry Skydancer (notice: "Starry Skydancer") | CC0 | Both barrels of the `.blend` (the second has fewer sides), scaled to 0.9 m high; textures PNG to JPG |
+| `medieval-boat/boat_broken.b3d`, `oar.b3d`; `medieval-boat/boat_planks.jpg` | Medieval Boat, https://opengameart.org/content/medieval-boat (derived from Simple Wood Boat by mikeask, CC0, https://opengameart.org/content/simple-wood-boat) | AnyRPG | CC0 | Broken: planks taken out of one side (the lower two of one panel, the middle one of each neighbour); scaled 0.45 (3.6 m long); one of its two oars kept as its own model; its packed texture (1128 x 1100) scaled to 1024 x 1024 |
+| `coin-pile/gold_pile.b3d`; `coin-pile/gold_coins.png`, `gold_coins_n.png` | Pile of coins w/ procedural node material (Blender 2.5), https://opengameart.org/content/pile-coins-w-procedural-node-material-blender-25 | bart | CC0 | Only the heap's shape (subdivision applied, scaled to 0.8 m across, mapped from above). Its procedural coin textures did not survive in Blender 5 (the texture slots are empty), so nothing could be baked: the coin texture and its normal map were generated for Bolt instead |
 
-Made for Bolt (no outside source): `models/rock_1.b3d` to `rock_5.b3d` (noise-displaced, decimated ico-spheres,
-560 triangles each) and `models/torch.b3d` (a wooden torch from two turned shapes, with the dry log texture).
+Made for Bolt (no outside source): `rocks/rock_1.b3d` to `rock_5.b3d` (noise-displaced, decimated ico-spheres,
+560 triangles each) and `torch/torch.b3d` (a wooden torch from two turned shapes, with the dry log texture).
 
 Made for Bolt as well: drawn by `tools/IslandMedia/make_island_media.py` (numbers and noise only, no outside
 source): `terrain/height.png` (the island's heights, 193 x 193, red the high byte and green the low byte of a
 16-bit height) and `terrain/layers.png` (red where grass grows, green where rock shows, blue where plants may
-stand); `textures/grass.png` and `grass_n.png`; `textures/wet_spec.png` (the specular map of the wet stones and
-cave walls); `textures/emblem.png` and `emblem_n.png` (the Bolt emblem on the great coin, and its normal map);
-`textures/seaweed.png`; `textures/glow.png` (flames and falling drops). The rum bottle, the seaweed's panes, the
-emblem's coin, the cave, the ground, the brook and the sea are built by the program itself (`world.bb`).
+stand); `grass/grass.png` and `grass_n.png`; `wet-stone/wet_spec.png` (the specular map of the wet stones and
+cave walls); `emblem/emblem.png` and `emblem_n.png` (the Bolt emblem on the great coin, and its normal map);
+`seaweed/seaweed.png`; `glow/glow.png` (flames and falling drops). The rum bottle, the seaweed's panes, the
+emblem's coin, the cave, the ground, the brook and the sea are built by the program itself (`src/world.bb`).
 
 ## Textures
 
-| Files in `media/textures/` | Title, page | Author | Licence | Changes |
+| Files in `media/` | Title, page | Author | Licence | Changes |
 |---|---|---|---|---|
-| `rock_cliff.jpg`, `rock_cliff_n.jpg`, `rock_boulder.jpg`, `rock_boulder_n.jpg`, `rock_dark.jpg`, `rock_dark_n.jpg` | Seamless terrain and concrete textures (`rock.zip`), https://opengameart.org/content/seamless-terrain-and-concrete-textures | Calinou | CC0 | Pictures 0/1, 2/3 and 8/9 of `rock.zip`, PNG to JPG (the height kept in alpha is left out) |
-| `plain_rocks.jpg`, `plain_rocks_n.jpg` | Gravel and Small Rocks - Batch of 13 seamless textures with normalmaps, https://opengameart.org/content/gravel-and-small-rocks-batch-of-13-seamless-textures-with-normalmaps | Keith333 | CC-BY 3.0 | `PlainRocks_S`/`_N`, 2280 and 2048 pixels scaled to 1024 x 1024 |
-| `sand.jpg`, `sand_n.jpg` | Sand Texture - Sand - Seamless Texture with normalmap, https://opengameart.org/content/sand-texture-sand-seamless-texture-with-normalmap-0 | Keith333 | CC-BY 3.0 | `Sand4_S`/`_N`, 2048 x 1449 scaled to 1024 x 1024 |
-| `green_calm.jpg`, `green_calm_n.jpg`, `sea_waves.jpg`, `sea_waves_n.jpg` | Water - Batch of 15 Seamless Textures with normalmaps, https://opengameart.org/content/water-batch-of-15-seamless-textures-with-normalmaps | Keith333 | CC-BY 3.0 | `GreenCalm` and `SeaWaves` `_S`/`_N`, 2048 x 1365 scaled to 1024 x 1024 |
-| `hairy_bark.jpg`, `hairy_bark_n.jpg` | Tree Bark - Batch of textures, https://opengameart.org/content/tree-bark-batch-of-textures-seamless-textures-with-normalmap | Keith333 | CC-BY 3.0 | `HairyBark_S`/`_N`, 1090 x 3072 scaled to 512 x 1024 |
-| `wood_floor.jpg`, `wood_floor_n.jpg` | 2048² wooden texture, https://opengameart.org/content/2048%C2%B2-wooden-texture | The Iron Gummy, submitted by Calinou | CC0 | 2048 scaled to 1024; normal map PNG to JPG; specular map left out |
-| `caustics.png` | Caustics with color split, https://opengameart.org/content/caustics-with-color-split | mads | CC0 | Renamed only |
-| `bubble.png` | Bubble Particle, https://opengameart.org/content/bubble-particle | davididev | CC0 | Renamed only |
-| `noise.png` | 3-channel perlin noise 512x512, https://opengameart.org/content/3-channel-perlin-noise-512x512 | CorgiCabal | CC-BY 4.0 | Renamed only |
+| `rock-textures/rock_cliff.jpg`, `rock_cliff_n.jpg`, `rock_boulder.jpg`, `rock_boulder_n.jpg`, `rock_dark.jpg`, `rock_dark_n.jpg` | Seamless terrain and concrete textures (`rock.zip`), https://opengameart.org/content/seamless-terrain-and-concrete-textures | Calinou | CC0 | Pictures 0/1, 2/3 and 8/9 of `rock.zip`, PNG to JPG (the height kept in alpha is left out) |
+| `gravel/plain_rocks.jpg`, `plain_rocks_n.jpg` | Gravel and Small Rocks - Batch of 13 seamless textures with normalmaps, https://opengameart.org/content/gravel-and-small-rocks-batch-of-13-seamless-textures-with-normalmaps | Keith333 | CC-BY 3.0 | `PlainRocks_S`/`_N`, 2280 and 2048 pixels scaled to 1024 x 1024 |
+| `sand/sand.jpg`, `sand_n.jpg` | Sand Texture - Sand - Seamless Texture with normalmap, https://opengameart.org/content/sand-texture-sand-seamless-texture-with-normalmap-0 | Keith333 | CC-BY 3.0 | `Sand4_S`/`_N`, 2048 x 1449 scaled to 1024 x 1024 |
+| `water/green_calm.jpg`, `green_calm_n.jpg`, `sea_waves.jpg`, `sea_waves_n.jpg` | Water - Batch of 15 Seamless Textures with normalmaps, https://opengameart.org/content/water-batch-of-15-seamless-textures-with-normalmaps | Keith333 | CC-BY 3.0 | `GreenCalm` and `SeaWaves` `_S`/`_N`, 2048 x 1365 scaled to 1024 x 1024 |
+| `tree-bark/hairy_bark.jpg`, `hairy_bark_n.jpg` | Tree Bark - Batch of textures, https://opengameart.org/content/tree-bark-batch-of-textures-seamless-textures-with-normalmap | Keith333 | CC-BY 3.0 | `HairyBark_S`/`_N`, 1090 x 3072 scaled to 512 x 1024 |
+| `wooden-floor/wood_floor.jpg`, `wood_floor_n.jpg` | 2048² wooden texture, https://opengameart.org/content/2048%C2%B2-wooden-texture | The Iron Gummy, submitted by Calinou | CC0 | 2048 scaled to 1024; normal map PNG to JPG; specular map left out |
+| `caustics/caustics.png` | Caustics with color split, https://opengameart.org/content/caustics-with-color-split | mads | CC0 | Renamed only |
+| `bubble/bubble.png` | Bubble Particle, https://opengameart.org/content/bubble-particle | davididev | CC0 | Renamed only |
+| `noise/noise.png` | 3-channel perlin noise 512x512, https://opengameart.org/content/3-channel-perlin-noise-512x512 | CorgiCabal | CC-BY 4.0 | Renamed only |
 
 ## Sky
 
-| Files in `media/sky/` | Title, page | Author | Licence | Changes |
+| Files in `media/` | Title, page | Author | Licence | Changes |
 |---|---|---|---|---|
-| `clouds_up.jpg`, `clouds_down.jpg`, `clouds_north.jpg`, `clouds_south.jpg`, `clouds_east.jpg`, `clouds_west.jpg` | clouds skybox 1, https://opengameart.org/content/clouds-skybox-1 | Luke.RUSTLTD | CC0 | BMP to JPG, 1024 x 1024, face names as in the pack |
+| `sky/clouds_up.jpg`, `clouds_down.jpg`, `clouds_north.jpg`, `clouds_south.jpg`, `clouds_east.jpg`, `clouds_west.jpg` | clouds skybox 1, https://opengameart.org/content/clouds-skybox-1 | Luke.RUSTLTD | CC0 | BMP to JPG, 1024 x 1024, face names as in the pack |
 
 ## Sounds
 
-| Files in `media/sounds/` | Title, page | Author | Licence | Changes |
+| Files in `media/` | Title, page | Author | Licence | Changes |
 |---|---|---|---|---|
-| `cave_drips.ogg` | Loopable Dungeon Ambience, https://opengameart.org/content/loopable-dungeon-ambience | JaggedStone | CC0 | Renamed only (a loop) |
-| `brook.ogg` | Stream Sounds, https://opengameart.org/content/stream-sounds | kurt | CC-BY 3.0 | `stream1.ogg` made into a loop (its first 2 s crossfaded into its end), mono, 44.1 kHz |
-| `wave_1.ogg` to `wave_4.ogg` | Beach Ocean Waves, https://opengameart.org/content/beach-ocean-waves | jasinski, submitted by qubodup | CC0 | FLAC to OGG, mono |
-| `wind.ogg` | Wind Loop, https://opengameart.org/content/wind-loop | AntumDeluge, from a recording by Jonathan Shaw (InspectorJ) | CC-BY 3.0 | Renamed only (a loop) |
-| `bubbles_1.ogg`, `bubbles_2.ogg` | Bubble Sound Effects, https://opengameart.org/content/bubble-sound-effects | BMacZero (Brian MacIntosh) | CC0 | WAV to OGG (loops) |
+| `cave-drips/cave_drips.ogg` | Loopable Dungeon Ambience, https://opengameart.org/content/loopable-dungeon-ambience | JaggedStone | CC0 | Renamed only (a loop) |
+| `brook/brook.ogg` | Stream Sounds, https://opengameart.org/content/stream-sounds | kurt | CC-BY 3.0 | `stream1.ogg` made into a loop (its first 2 s crossfaded into its end), mono, 44.1 kHz |
+| `beach-waves/wave_1.ogg` to `wave_4.ogg` | Beach Ocean Waves, https://opengameart.org/content/beach-ocean-waves | jasinski, submitted by qubodup | CC0 | FLAC to OGG, mono |
+| `wind/wind.ogg` | Wind Loop, https://opengameart.org/content/wind-loop | AntumDeluge, from a recording by Jonathan Shaw (InspectorJ) | CC-BY 3.0 | Renamed only (a loop) |
+| `bubble-sounds/bubbles_1.ogg`, `bubbles_2.ogg` | Bubble Sound Effects, https://opengameart.org/content/bubble-sound-effects | BMacZero (Brian MacIntosh) | CC0 | WAV to OGG (loops) |
 
 Optional credit asked for by CC0 authors: Kenney ("Kenney.nl"), Starry Skydancer, BMacZero (Brian MacIntosh) and
 Yughues / Nobiax (nobiax.deviantart.com).

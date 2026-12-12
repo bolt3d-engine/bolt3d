@@ -1,0 +1,7 @@
+Tiny weeds
+Author: Yughues (Nobiax)
+Page: https://opengameart.org/content/tiny-weeds
+Licence: CC0 (see LICENSE.txt)
+Changes: OBJ to .b3d, scaled 0.004 (0.08 to 0.93 m); cut-out PNG; the thistle's translucency map left out
+
+Files: thistle.b3d, thistle.png, thistle_n.jpg, weed_1.b3d, weed_1.png, weed_1_n.jpg, weed_2.b3d, weed_2.png, weed_2_n.jpg, weed_3.b3d, weed_3.png, weed_3_n.jpg, weed_4.b3d, weed_4.png, weed_4_n.jpg

@@ -1,0 +1,7 @@
+Fireball (jm_fx_fireball_01)
+Author: Julien Matthey
+Page: https://opengameart.org/content/fireball-1
+Licence: CC0 (see LICENSE.txt)
+Changes: WAV converted to Ogg Vorbis
+
+Files: fireball.ogg

@@ -176,24 +176,15 @@ Function MakeNoiseTex(size, r, g, b, vary#, seed, bricks = 0, planks = 0)
 	Return t
 End Function
 
-; Loads media/tex/<name>.jpg or .png, or paints a stand-in.
+; Loads media/west-textures/<name>.jpg or .png, or paints a stand-in.
 Function LoadOrMakeTex(name$, r, g, b, vary#, seed, bricks = 0, planks = 0)
-	p$ = "media/tex/" + name$ + ".jpg"
-	If FileType(p$) <> 1 Then p$ = "media/tex/" + name$ + ".png"
+	p$ = "media/west-textures/" + name$ + ".jpg"
+	If FileType(p$) <> 1 Then p$ = "media/west-textures/" + name$ + ".png"
 	If FileType(p$) = 1
 		t = LoadTexture(p$, 1 + 8)
 		If t <> 0 Then Return t
 	EndIf
 	Return MakeNoiseTex(128, r, g, b, vary, seed, bricks, planks)
-End Function
-
-Function LoadFxTex(name$, fallback)
-	p$ = "media/fx/" + name$ + ".png"
-	If FileType(p$) = 1
-		t = LoadTexture(p$, 1 + 2)
-		If t <> 0 Then Return t
-	EndIf
-	Return fallback
 End Function
 
 Function MakeTextures()

@@ -22,14 +22,29 @@ public class ProgramFilesTests
     }
 
     [Fact]
-    public void SiblingOnDiskThatIncludesIt()
+    public void FileInTheFolderAboveThatIncludesIt()
     {
         var island = Path.Combine(ScannerTests.RepoRoot(), "samples", "blitz", "island");
-        var world = Path.Combine(island, "world.bb");
+        var world = Path.Combine(island, "src", "world.bb");
         var main = ProgramFiles.MainFileFor(world, [world],
             f => File.Exists(f) ? Encoding.Latin1.GetString(File.ReadAllBytes(f)) : null,
             dir => Directory.GetFiles(dir, "*.bb"));
-        Assert.Equal(Path.Combine(island, "island.bb"), main);
+        Assert.Equal(Path.Combine(island, "main.bb"), main);
+    }
+
+    [Fact]
+    public void ASiblingWins_OverTheFolderAbove()
+    {
+        var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [P("main.bb")] = "Include \"src/w.bb\"",
+            [P("src/z.bb")] = "Include \"w.bb\"",
+            [P("src/w.bb")] = "",
+        };
+        IEnumerable<string> In(string folder) => files.Keys.Where(f => Path.GetDirectoryName(f) == folder);
+        Assert.Equal(P("src/z.bb"), ProgramFiles.MainFileFor(P("src/w.bb"), [], f => files.GetValueOrDefault(f), In));
+        files.Remove(P("src/z.bb"));
+        Assert.Equal(P("main.bb"), ProgramFiles.MainFileFor(P("src/w.bb"), [], f => files.GetValueOrDefault(f), In));
     }
 
     [Fact]

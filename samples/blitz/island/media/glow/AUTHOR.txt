@@ -1,0 +1,6 @@
+Made for Bolt
+Author: the Bolt project
+
+Flames and falling drops, drawn by tools/IslandMedia/make_island_media.py.
+
+Files: glow.png

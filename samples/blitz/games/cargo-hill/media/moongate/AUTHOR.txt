@@ -1,0 +1,7 @@
+Moongate
+Author: Tsorthan Grove
+Page: https://opengameart.org/content/moongate
+Licence: CC0 (see LICENSE.txt)
+Changes: first 150 s of the OGG, fade-out, MP3 128 kbps
+
+Files: night.mp3

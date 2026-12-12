@@ -143,6 +143,8 @@ public class ProjectTests
         Assert.Equal(Path.Combine(ide.Folder, "examples", "games", "roll"), pane.Folder);
         Assert.Equal(["src", "main.bb"], pane.Rows());
         Assert.Equal("main.bb", pane.Selected?.Name);
+        Assert.Equal("roll/main.bb", window.Documents.Active!.Header);     // every example is called main.bb
+        Assert.Equal("main.bb", window.Documents.Active.Title);
         Assert.Same(window.ProjectTab, window.SideTabs.SelectedItem);
         Assert.False(window.NewScriptItem.IsEnabled);
         Assert.Equal(window.FocusManager?.GetFocusedElement(), window.Documents.Active!.Editor.TextArea);

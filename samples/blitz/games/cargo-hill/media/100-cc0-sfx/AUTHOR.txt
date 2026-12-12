@@ -1,0 +1,7 @@
+100 CC0 SFX (glass_05, spring_05)
+Author: rubberduck
+Page: https://opengameart.org/content/100-cc0-sfx
+Licence: CC0 (see LICENSE.txt)
+Changes: none (copied, renamed)
+
+Files: boing.ogg, glass.ogg

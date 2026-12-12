@@ -45,12 +45,13 @@ public class PictureTests
                 ExecutablePath = baseServices.ExecutablePath,
                 ExecutablePrefixArgs = baseServices.ExecutablePrefixArgs,
                 ExamplesFolder = examplesFolder,
+                HelpFolder = helpFolder,
             };
 
             var window = new MainWindow(services) { Width = 1280, Height = 800 };
             window.Show();
             TestIde.Pump();
-            window.OpenDocument(Path.Combine(examplesFolder, "tutorials", "05-first-3d.bb")).GetAwaiter().GetResult();
+            window.OpenDocument(Path.Combine(examplesFolder, "tutorials", "05-first-3d", "main.bb")).GetAwaiter().GetResult();
             TestIde.Pump();
             var tab = window.Documents.Active!;
             var line = tab.Editor.Document.Lines.First(l => tab.Editor.Document.GetText(l).Contains("CreateCamera"));

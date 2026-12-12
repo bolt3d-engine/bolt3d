@@ -1,0 +1,6 @@
+Made for Bolt
+Author: the Bolt project
+
+The specular map of the wet stones and the cave's walls, drawn by tools/IslandMedia/make_island_media.py.
+
+Files: wet_spec.png

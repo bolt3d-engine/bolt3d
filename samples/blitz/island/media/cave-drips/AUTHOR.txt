@@ -1,0 +1,7 @@
+Loopable Dungeon Ambience
+Author: JaggedStone
+Page: https://opengameart.org/content/loopable-dungeon-ambience
+Licence: CC0 (see LICENSE.txt)
+Changes: Renamed only (a loop)
+
+Files: cave_drips.ogg

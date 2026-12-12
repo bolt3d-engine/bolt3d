@@ -1,0 +1,7 @@
+Fire Crackling (fire-1)
+Author: AntumDeluge
+Page: https://opengameart.org/content/fire-crackling
+Licence: CC0 (see LICENSE.txt)
+Changes: None
+
+Files: burn.ogg

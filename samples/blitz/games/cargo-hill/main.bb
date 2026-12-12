@@ -48,7 +48,7 @@ EndIf
 
 If CmdLevel > 0 Then PlayFrom(CmdLevel)
 
-PlayTune("menu.mp3")
+PlayTune("country/menu.mp3")
 Repeat
 	Select MainMenu()
 		Case 1 : PlayFrom(NextLevelToPlay())

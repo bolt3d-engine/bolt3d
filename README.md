@@ -5,7 +5,7 @@ modern 2D and 3D engine, and an editor, built on .NET 10.
 
 ![A tour of a tropical island, rendered by a Blitz BASIC program in Bolt3D](docs/images/island.webp)
 
-*The [island demo](samples/blitz/island/island.bb): one Blitz BASIC program.*
+*The [island demo](samples/blitz/island/main.bb): one Blitz BASIC program.*
 
 - **Your old `.bb` files run.** 534 of Blitz3D's 536 commands are in. All 25 basic tutorials and all 21 of the 3D samples
   that come with Blitz3D run unchanged.
@@ -32,7 +32,7 @@ That opens the editor. Double-click anything under **Examples** and press **F5**
 To run a program without the editor:
 
 ```
-dotnet run --project tools/Bolt.Cli -- run samples/blitz/island/island.bb
+dotnet run --project tools/Bolt.Cli -- run samples/blitz/island/main.bb
 ```
 
 Put the path of your own `.bb` file there to run it. [`docs/bolt-cli.md`](docs/bolt-cli.md) has the tool's options.
@@ -89,8 +89,8 @@ Each one is a complete Blitz BASIC program with its source here, and each opens 
 
 The fifth is **[Dustline](samples/blitz/games/dustline/README.md)**: build and supply a colony on a random planet.
 
-For one idea at a time, see the short programs in [`samples/blitz`](samples/blitz): `lake.bb` (water), `shadows.bb`,
-`mirror.bb`, `effects.bb`, `physics3d.bb`, `physics2d.bb` and more.
+For one idea at a time, see the short programs in [`samples/blitz`](samples/blitz): `lake` (water), `shadows`,
+`mirror`, `effects`, `physics3d`, `physics2d` and more. Each is a folder with its `main.bb` and the media it loads.
 
 ## Will my program run?
 
@@ -170,6 +170,6 @@ Bolt3D is under the Apache License 2.0: see [`LICENSE`](LICENSE) and [`NOTICE`](
 its own licences, listed in [`docs/third-party.md`](docs/third-party.md).
 
 The media in the samples and games, also seen in the pictures above, belongs to its authors and is **not** under the
-Apache licence. Each folder's `CREDITS.md` names them;
-[`samples/blitz/MEDIA-LICENCE.md`](samples/blitz/MEDIA-LICENCE.md) explains. The Quake 3 level in `samples/blitz/level` is
+Apache licence. Each work has a folder with its `LICENSE.txt` and `AUTHOR.txt`, and `CREDITS.md` lists them;
+[`samples/blitz/MEDIA-LICENCE.md`](samples/blitz/MEDIA-LICENCE.md) explains. The Quake 3 level in `samples/blitz/level/media/oa_dm1` is
 under the GPL, version 2 or later.

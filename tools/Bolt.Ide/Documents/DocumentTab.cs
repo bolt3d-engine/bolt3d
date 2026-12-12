@@ -72,8 +72,13 @@ public sealed class DocumentTab
     /// <summary>The file name, or <c>untitled-N.bb</c> when never saved.</summary>
     public string Title { get; private set; }
 
-    /// <summary>The title as the tab shows it: with " *" when modified.</summary>
-    public string Header => IsModified ? Title + " *" : Title;
+    /// <summary>The title as the tab shows it: with " *" when modified. A built-in example, whose file is always
+    /// <c>main.bb</c>, shows its folder's name too.</summary>
+    public string Header => ShownName + (IsModified ? " *" : "");
+
+    string ShownName => IsBuiltInExample && Title == "main.bb"
+        ? $"{System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(Path))}/{Title}"
+        : Title;
 
     /// <summary>The text differs from what was last opened or saved (undoing back to it clears this).</summary>
     public bool IsModified => !Editor.Document.UndoStack.IsOriginalFile;

@@ -1,0 +1,7 @@
+Level up, power up, Coin get (13 Sounds) (Rise04)
+Author: wobbleboxx
+Page: https://opengameart.org/content/level-up-power-up-coin-get-13-sounds
+Licence: CC0 (see LICENSE.txt)
+Changes: AIFF converted to Ogg Vorbis
+
+Files: levelup.ogg

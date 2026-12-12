@@ -10,9 +10,9 @@ Function Argb(a, r, g, b)
 	Return (Clamp(a, 0, 255) Shl 24) Or (Clamp(r, 0, 255) Shl 16) Or (Clamp(g, 0, 255) Shl 8) Or Clamp(b, 0, 255)
 End Function
 
-; A loaded texture from media/tex when there is one, else 0.
+; A loaded texture from media (its folder and file) when there is one, else 0.
 Function LoadTexIf(name$, flags = 9)
-	f$ = "media/tex/" + name
+	f$ = "media/" + name
 	If FileType(f) = 1 Then Return LoadTexture(f, flags)
 	Return 0
 End Function
@@ -213,14 +213,14 @@ Function MakeArrowTexture()
 End Function
 
 Function MakeTextures()
-	TexStone = LoadTexIf("stone.png")
+	TexStone = LoadTexIf("marble-and-ice/stone.png")
 	If Not TexStone Then TexStone = MakeTileTexture(222, 214, 196, 7, 3)
 	TexStone2 = MakeTileTexture(200, 215, 230, 6, 3)
-	TexWood = LoadTexIf("wood.png")
+	TexWood = LoadTexIf("wooden-planks/wood.png")
 	If Not TexWood Then TexWood = MakeWoodTexture()
 	TexRock = MakeRockTexture(128, 104, 86)
 	TexWall = MakeBrickTexture(176, 160, 150)
-	TexIce = LoadTexIf("ice.png")
+	TexIce = LoadTexIf("marble-and-ice/ice.png")
 	If Not TexIce Then TexIce = MakeTileTexture(170, 220, 250, 10, 2)
 	TexMetal = MakeMetalTexture(150, 158, 170)
 	TexGrass = MakeRockTexture(96, 160, 80)

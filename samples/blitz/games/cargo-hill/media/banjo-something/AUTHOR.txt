@@ -1,0 +1,7 @@
+Banjo Something
+Author: G_P
+Page: https://opengameart.org/content/banjosomething
+Licence: CC0 (see LICENSE.txt)
+Changes: first 92 s, fade-out, MP3 128 kbps
+
+Files: level1.mp3

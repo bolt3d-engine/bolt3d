@@ -5,9 +5,10 @@ Converts the island demo's downloaded assets into samples/blitz/island/media (mo
 .DESCRIPTION
 1. Unpacks each downloaded archive in the source folder into its own folder, source/unpacked/<name>.
 2. Runs Blender headless (factory settings, no scripts from .blend files) with island_assets.py, which writes
-   media/models/*.b3d and the generated gold textures, and takes the boat's texture out of its .blend.
+   the models (*.b3d) and the generated gold textures, and takes the boat's texture out of its .blend.
 3. Scales and converts the textures with ffmpeg (longest side 1024 or less; normal maps end in _n); cut-out
    (foliage) textures get black colour where their alpha is under one half, so Blitz3D's masked flag works on them.
+   Every file goes into the folder of its work, media/<work> (island-folders.json); AUTHOR.txt and LICENSE.txt there stay.
 4. Converts the sky faces and the sounds (OGG; the brook is made into a seamless loop with a crossfade).
 Blender and ffmpeg are not part of the repository: Blender's path is a parameter; ffmpeg and 7-Zip must be
 installed. Nothing in the source folder is run.
@@ -67,15 +68,20 @@ foreach ($name in $archives.Keys) {
 
 # ---------------------------------------------------------------- 2. models
 
-foreach ($sub in "models", "sounds", "sky") {
-    $folder = Join-Path $Media $sub
-    if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
-    New-Item -ItemType Directory -Force $folder | Out-Null
+# The folder of each file's work. Nothing is emptied: the files this script writes are written over, and the folders of
+# the textures that tools/IslandMedia/make_island_media.py draws are not in the list.
+$folders = @{}
+$list = Get-Content (Join-Path $PSScriptRoot "island-folders.json") -Raw | ConvertFrom-Json
+foreach ($entry in $list.PSObject.Properties) {
+    if ($entry.Name -eq "_comment") { continue }
+    foreach ($file in $entry.Value) { $folders[$file] = $entry.Name }
 }
-# media/textures also holds the textures tools/IslandMedia/make_island_media.py draws (grass, wet_spec, emblem,
-# seaweed, glow): it is not emptied, and only the files this script writes are replaced (Blender's gold coins and
-# every picture of step 3 are written over).
-New-Item -ItemType Directory -Force (Join-Path $Media "textures") | Out-Null
+function Get-Place([string]$file) {
+    if (-not $folders[$file]) { throw "$file is not in island-folders.json" }
+    $folder = Join-Path $Media $folders[$file]
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    Join-Path $folder $file
+}
 $blenderArguments = @("--python", (Join-Path $PSScriptRoot "island_assets.py"), "--", $Source, $Media)
 if ($Preview) { $blenderArguments += @("--preview", $Preview) }
 Invoke-Blender $blenderArguments
@@ -87,7 +93,6 @@ function Invoke-Ffmpeg([string[]]$arguments) {
     if ($LASTEXITCODE -ne 0) { throw "ffmpeg failed: $arguments" }
 }
 
-$textures = Join-Path $Media "textures"
 # kind: colour (JPG), normal (JPG without chroma subsampling), cutout (PNG, black where alpha < 128), png, copy
 $pictures = @(
     @("unpacked\palm_v3\diffuse.tga", "palm_v3.png", "cutout", "1024:1024"),
@@ -139,7 +144,7 @@ $keyed = "geq=r='if(lt(alpha(X,Y),128),0,max(r(X,Y),1))':g='if(lt(alpha(X,Y),128
          "b='if(lt(alpha(X,Y),128),0,b(X,Y))':a='alpha(X,Y)'"
 foreach ($p in $pictures) {
     $in = Join-Path $Source $p[0]
-    $out = Join-Path $textures $p[1]
+    $out = Get-Place $p[1]
     $scale = if ($p[3]) { "scale=$($p[3]):flags=lanczos," } else { "" }
     switch ($p[2]) {
         "copy" { Copy-Item $in $out }
@@ -153,34 +158,34 @@ foreach ($p in $pictures) {
 
 foreach ($face in "up", "down", "north", "south", "east", "west") {
     Invoke-Ffmpeg @("-i", (Join-Path $unpacked "clouds1\clouds1\clouds1_$face.bmp"), "-vf", "format=yuvj444p", "-q:v", "2",
-        (Join-Path $Media "sky\clouds_$face.jpg"))
+        (Get-Place "clouds_$face.jpg"))
 }
 
 # ---------------------------------------------------------------- 5. sounds
 
-$sounds = Join-Path $Media "sounds"
-Copy-Item (Join-Path $Source "dungeon_ambient_1_0.ogg") (Join-Path $sounds "cave_drips.ogg")   # loops as it is
-Copy-Item (Join-Path $Source "wind-01_0.ogg") (Join-Path $sounds "wind.ogg")                   # loops as it is
+Copy-Item (Join-Path $Source "dungeon_ambient_1_0.ogg") (Get-Place "cave_drips.ogg")   # loops as it is
+Copy-Item (Join-Path $Source "wind-01_0.ogg") (Get-Place "wind.ogg")                   # loops as it is
 # the brook: the recording's first 2 s crossfaded into its end, so the end runs into the start; mono for 3D sound
 $loop = "[0:a]asplit[x][y];[x]atrim=start=2,asetpts=PTS-STARTPTS[a];[y]atrim=end=2,asetpts=PTS-STARTPTS[b];" +
         "[a][b]acrossfade=d=2:c1=qsin:c2=qsin,pan=mono|c0=0.5*c0+0.5*c1,aresample=44100"
 Invoke-Ffmpeg @("-i", (Join-Path $unpacked "stream\stream-waterfall\stream1.ogg"), "-filter_complex", $loop,
-    "-c:a", "libvorbis", "-q:a", "4", (Join-Path $sounds "brook.ogg"))
+    "-c:a", "libvorbis", "-q:a", "4", (Get-Place "brook.ogg"))
 foreach ($n in 1..4) {
     Invoke-Ffmpeg @("-i", (Join-Path $Source "wave_0${n}_cc0-18363__jasinski__alkaibeach.flac"), "-ac", "1", "-ar", "44100",
-        "-c:a", "libvorbis", "-q:a", "4", (Join-Path $sounds "wave_$n.ogg"))
+        "-c:a", "libvorbis", "-q:a", "4", (Get-Place "wave_$n.ogg"))
 }
 foreach ($n in 1..2) {
     Invoke-Ffmpeg @("-i", (Join-Path $Source "bubbles-loop$n-amp.wav"), "-c:a", "libvorbis", "-q:a", "4",
-        (Join-Path $sounds "bubbles_$n.ogg"))
+        (Get-Place "bubbles_$n.ogg"))
 }
 
 # ---------------------------------------------------------------- sizes
 
 $total = 0
-foreach ($sub in "models", "textures", "sounds", "sky") {
-    $bytes = (Get-ChildItem (Join-Path $Media $sub) -File | Measure-Object Length -Sum).Sum
+foreach ($sub in $folders.Values | Sort-Object -Unique) {
+    $files = Get-ChildItem (Join-Path $Media $sub) -File
+    $bytes = ($files | Measure-Object Length -Sum).Sum
     $total += $bytes
-    "{0,-9} {1,6} files {2,8:N0} KB" -f $sub, (Get-ChildItem (Join-Path $Media $sub) -File).Count, ($bytes / 1KB)
+    "{0,-16} {1,4} files {2,8:N0} KB" -f $sub, $files.Count, ($bytes / 1KB)
 }
-"media     total        {0,8:N0} KB" -f ($total / 1KB)
+"total                       {0,8:N0} KB" -f ($total / 1KB)

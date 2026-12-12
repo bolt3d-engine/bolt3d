@@ -67,10 +67,10 @@ sealed class FakeLauncher : IProgramLauncher
 
 public class RunTests
 {
-    static (MainWindow Window, FakeLauncher Launcher) Open(TestIde ide, Func<string, FakeRun>? make = null, string? examplesFolder = null)
+    static (MainWindow Window, FakeLauncher Launcher) Open(TestIde ide, Func<string, FakeRun>? make = null, string? examplesFolder = null, string? helpFolder = null)
     {
         var launcher = new FakeLauncher { Make = make };
-        var window = ide.Show(ide.NewServices(Settings.Load(ide.SettingsPath), launcher: launcher, examplesFolder: examplesFolder));
+        var window = ide.Show(ide.NewServices(Settings.Load(ide.SettingsPath), launcher: launcher, examplesFolder: examplesFolder, helpFolder: helpFolder));
         return (window, launcher);
     }
 
@@ -161,17 +161,16 @@ public class RunTests
         Assert.Equal("Print \"hi\"\nPrint 2", System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(run.File)).Replace("\r\n", "\n").TrimEnd('\n'));
     }
 
-    /// <summary>A tutorial page's code loads <c>../media/…</c> and <c>../sprites/…</c>: the examples' flat media and
-    /// sprites folders are copied beside the help folder the code runs from, when missing or older.</summary>
+    /// <summary>A help page's code loads <c>../media/…</c> and <c>../sprites/…</c>: the help's own media and sprites
+    /// folders are copied, with their subfolders, beside the folder the code runs from, when missing or older.</summary>
     [AvaloniaFact]
-    public async Task RunText_CopiesTheExamplesMediaAndSprites_BesideTheHelpFolder()
+    public async Task RunText_CopiesTheHelpsMediaAndSprites_BesideTheFolderItRunsFrom()
     {
         using var ide = new TestIde();
-        var examples = Path.Combine(ide.Folder, "examples");
-        var checker = ide.WriteFile("examples/media/checker.png", "png 1");
-        ide.WriteFile("examples/sprites/orb.bmp", "bmp");
-        ide.WriteFile("examples/sprites/sub/deep.bmp", "deep");
-        var (window, launcher) = Open(ide, examplesFolder: examples);
+        var checker = ide.WriteFile("docs/media/checker.png", "png 1");
+        ide.WriteFile("docs/media/sounds/click.ogg", "ogg");
+        ide.WriteFile("docs/sprites/orb.bmp", "bmp");
+        var (window, launcher) = Open(ide, helpFolder: Path.Combine(ide.Folder, "docs"));
         var scratch = Path.Combine(ide.Folder, "scratch");
         window.Runner.ScratchFolder = scratch;
 
@@ -180,10 +179,10 @@ public class RunTests
         Assert.Equal(Path.Combine(scratch, "help", "help-example.bb"), launcher.Runs[0].File);
         var copied = Path.Combine(scratch, "media", "checker.png");
         Assert.Equal("png 1", File.ReadAllText(copied));
+        Assert.Equal("ogg", File.ReadAllText(Path.Combine(scratch, "media", "sounds", "click.ogg")));
         Assert.Equal("bmp", File.ReadAllText(Path.Combine(scratch, "sprites", "orb.bmp")));
-        Assert.False(Directory.Exists(Path.Combine(scratch, "sprites", "sub")));
 
-        // A newer file in the examples is copied again; a copy newer than its source is left alone.
+        // A newer file of the help is copied again; a copy newer than its source is left alone.
         File.WriteAllText(checker, "png 2");
         File.SetLastWriteTimeUtc(checker, DateTime.UtcNow.AddMinutes(1));
         await window.Runner.RunText("Print 2");
@@ -195,11 +194,29 @@ public class RunTests
         Assert.Equal(3, launcher.Runs.Count);
     }
 
+    /// <summary>A tutorial's page ends with its program, which loads <c>media/…</c> beside itself: the example's own
+    /// media folder is copied beside the code.</summary>
     [AvaloniaFact]
-    public async Task RunText_WithNoExamplesFolder_StillRuns()
+    public async Task RunText_OfAnExamplesPage_CopiesThatExamplesMedia()
     {
         using var ide = new TestIde();
-        var (window, launcher) = Open(ide, examplesFolder: Path.Combine(ide.Folder, "no-such-folder"));
+        var program = ide.WriteFile("examples/cube/main.bb", "Print 1");
+        ide.WriteFile("examples/cube/media/checker/checker.png", "png");
+        var (window, launcher) = Open(ide, examplesFolder: Path.Combine(ide.Folder, "examples"));
+        var scratch = Path.Combine(ide.Folder, "scratch");
+        window.Runner.ScratchFolder = scratch;
+
+        await window.Runner.RunText("Print 1", program);
+
+        Assert.Single(launcher.Runs);
+        Assert.Equal("png", File.ReadAllText(Path.Combine(scratch, "help", "media", "checker", "checker.png")));
+    }
+
+    [AvaloniaFact]
+    public async Task RunText_WithNoHelpFolder_StillRuns()
+    {
+        using var ide = new TestIde();
+        var (window, launcher) = Open(ide, helpFolder: Path.Combine(ide.Folder, "no-such-folder"));
         window.Runner.ScratchFolder = Path.Combine(ide.Folder, "scratch");
 
         Assert.Equal(RunEnd.Ended, await window.Runner.RunText("Print 1"));

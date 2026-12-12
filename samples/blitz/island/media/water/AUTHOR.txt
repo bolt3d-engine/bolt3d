@@ -1,0 +1,7 @@
+Water - Batch of 15 Seamless Textures with normalmaps
+Author: Keith333
+Page: https://opengameart.org/content/water-batch-of-15-seamless-textures-with-normalmaps
+Licence: CC-BY 3.0 (see LICENSE.txt)
+Changes: GreenCalm and SeaWaves _S/_N, 2048 x 1365 scaled to 1024 x 1024
+
+Files: green_calm.jpg, green_calm_n.jpg, sea_waves.jpg, sea_waves_n.jpg

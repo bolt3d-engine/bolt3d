@@ -162,7 +162,7 @@ Function LoadBadges()
 			Case BADGE_NOLINE : n = "noline"
 			Case BADGE_NOBED : n = "nobed"
 		End Select
-		BadgeTex(i) = LoadTexture("media/ui/badge_" + n + ".png", 1 + 2)
+		BadgeTex(i) = LoadTexture("media/game-icons/badge_" + n + ".png", 1 + 2)
 	Next
 End Function
 

@@ -47,16 +47,16 @@ End Function
 
 Function HudInit()
 	If HeadFont <> 0 Then Return
-	HeadFont = LoadFont("media/ui/kenney-future.ttf", 22)
+	HeadFont = LoadFont("media/ui-pack-sci-fi/kenney-future.ttf", 22)
 	BodyFont = LoadFont("Helvetica", 16, True)
 	SmallFont = LoadFont("Helvetica", 14, True)
-	BigFont = LoadFont("media/ui/kenney-future.ttf", 36)
-	IconStrip(ON_PANEL) = LoadAnimImage("media/ui/icons_panel.png", 24, 24, 0, IC_COUNT)
-	IconStrip(ON_BUTTON) = LoadAnimImage("media/ui/icons_button.png", 24, 24, 0, IC_COUNT)
-	IconStrip(ON_ACTIVE) = LoadAnimImage("media/ui/icons_active.png", 24, 24, 0, IC_COUNT)
-	FrameArt(ON_PANEL) = LoadAnimImage("media/ui/frame_panel.png", 16, 16, 0, 4)
-	FrameArt(ON_BUTTON) = LoadAnimImage("media/ui/frame_button.png", 16, 16, 0, 4)
-	FrameArt(ON_ACTIVE) = LoadAnimImage("media/ui/frame_active.png", 16, 16, 0, 4)
+	BigFont = LoadFont("media/ui-pack-sci-fi/kenney-future.ttf", 36)
+	IconStrip(ON_PANEL) = LoadAnimImage("media/game-icons/icons_panel.png", 24, 24, 0, IC_COUNT)
+	IconStrip(ON_BUTTON) = LoadAnimImage("media/game-icons/icons_button.png", 24, 24, 0, IC_COUNT)
+	IconStrip(ON_ACTIVE) = LoadAnimImage("media/game-icons/icons_active.png", 24, 24, 0, IC_COUNT)
+	FrameArt(ON_PANEL) = LoadAnimImage("media/ui-pack-sci-fi/frame_panel.png", 16, 16, 0, 4)
+	FrameArt(ON_BUTTON) = LoadAnimImage("media/ui-pack-sci-fi/frame_button.png", 16, 16, 0, 4)
+	FrameArt(ON_ACTIVE) = LoadAnimImage("media/ui-pack-sci-fi/frame_active.png", 16, 16, 0, 4)
 	MaskImage FrameArt(0), 255, 0, 255 : MaskImage FrameArt(1), 255, 0, 255 : MaskImage FrameArt(2), 255, 0, 255
 	MakeToolPics()
 End Function

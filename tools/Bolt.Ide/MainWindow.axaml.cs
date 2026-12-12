@@ -74,7 +74,8 @@ public partial class MainWindow : Avalonia.Controls.Window
         OutputHost.Child = OutputPane;
         Runner = new RunController(this, services.Launcher ?? new ProgramLauncher(services.ExecutablePath, services.ExecutablePrefixArgs));
         Runner.StateChanged += UpdateRunState;
-        HelpPane.RunRequested += code => _ = Runner.RunText(code);
+        HelpPane.RunRequested += code => _ = Runner.RunText(code,
+            services.Examples.FirstOrDefault(e => string.Equals(e.HelpPageId, HelpPane.CurrentPageId, StringComparison.OrdinalIgnoreCase))?.Path);
         ApplyTheme();
 
         Documents.New();

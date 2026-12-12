@@ -14,26 +14,26 @@ Global MusicChannel = 0
 
 Function SfxFile$(i)
 	Select i
-		Case SFX_CLICK : Return "click_002"
-		Case SFX_BUILD : Return "impactMetal_000"
-		Case SFX_REFUSE : Return "error_004"
-		Case SFX_LAND : Return "spaceEngineLow_002"
-		Case SFX_LIFTOFF : Return "thrusterFire_000"
-		Case SFX_PAYDAY : Return "confirmation_002"
-		Case SFX_LEAVE : Return "doorClose_001"
-		Case SFX_WIN : Return "computerNoise_003"
-		Case SFX_LOSE : Return "lowFrequency_explosion_000"
+		Case SFX_CLICK : Return "interface-sounds/click_002"
+		Case SFX_BUILD : Return "sci-fi-sounds/impactMetal_000"
+		Case SFX_REFUSE : Return "interface-sounds/error_004"
+		Case SFX_LAND : Return "sci-fi-sounds/spaceEngineLow_002"
+		Case SFX_LIFTOFF : Return "sci-fi-sounds/thrusterFire_000"
+		Case SFX_PAYDAY : Return "interface-sounds/confirmation_002"
+		Case SFX_LEAVE : Return "sci-fi-sounds/doorClose_001"
+		Case SFX_WIN : Return "sci-fi-sounds/computerNoise_003"
+		Case SFX_LOSE : Return "sci-fi-sounds/lowFrequency_explosion_000"
 	End Select
 	Return ""
 End Function
 
 Function SfxPath$(i)
-	Return "media/sounds/" + SfxFile(i) + ".ogg"
+	Return "media/" + SfxFile(i) + ".ogg"
 End Function
 
 Function MusicPath$(track)
-	If track = TRACK_MENU Then Return "media/music/drifting.ogg"
-	If track = TRACK_GAME Then Return "media/music/spacelifeNo14.ogg"
+	If track = TRACK_MENU Then Return "media/drifting-beyond-the-stars/drifting.ogg"
+	If track = TRACK_GAME Then Return "media/spacelife-14/spacelifeNo14.ogg"
 	Return ""
 End Function
 

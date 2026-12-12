@@ -1,0 +1,7 @@
+dance music 1
+Author: dogchicken
+Page: https://opengameart.org/content/dance-music-1
+Licence: CC-BY 3.0 (see LICENSE.txt)
+Changes: None: s6.mp3 renamed dance.mp3 (150 beats a minute, 64 seconds; the sample's dance follows that beat)
+
+Files: dance.mp3

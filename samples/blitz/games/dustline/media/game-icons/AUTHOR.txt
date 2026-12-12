@@ -1,0 +1,7 @@
+Game Icons
+Author: Kenney (www.kenney.nl)
+Page: https://kenney.nl/assets/game-icons
+Licence: CC0 (see LICENSE.txt)
+Changes: Icons made smaller and put in strips on a background colour; badges composed from them
+
+Files: badge_full.png, badge_nobed.png, badge_noline.png, badge_noworkers.png, icons_active.png, icons_button.png, icons_panel.png

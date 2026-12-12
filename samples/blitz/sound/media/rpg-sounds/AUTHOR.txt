@@ -1,0 +1,9 @@
+50 RPG sound effects
+Author: Kenney
+Page: https://opengameart.org/content/50-rpg-sound-effects
+Licence: CC0 (see LICENSE.txt)
+
+Files:
+- coins.ogg: from 50 RPG sound effects (handleCoins). Changes: converted or scaled for Bolt
+- footstep.ogg: from 50 RPG sound effects (footstep00). Changes: converted or scaled for Bolt
+- hit.ogg: from 50 RPG sound effects (chop). Changes: converted or scaled for Bolt

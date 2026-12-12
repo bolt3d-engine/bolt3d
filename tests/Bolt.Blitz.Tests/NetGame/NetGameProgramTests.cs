@@ -205,12 +205,12 @@ public sealed class NetGameProgramTests : IDisposable
         Assert.EndsWith("ok\n", programHost.Output.ToString());
     }
 
-    /// <summary>samples/blitz/netgame.bb compiles and calls no command Bolt lacks. (It cannot be run twice here: one
+    /// <summary>samples/blitz/netgame compiles and calls no command Bolt lacks. (It cannot be run twice here: one
     /// compiled program per process; DemoTests runs it once in a window.)</summary>
     [Fact]
     public void The_net_game_sample_compiles_with_no_missing_command()
     {
-        var path = Path.Combine(CorpusParseReport.RepositoryRoot(), "samples", "blitz", "netgame.bb");
+        var path = Path.Combine(CorpusParseReport.RepositoryRoot(), "samples", "blitz", "netgame", "main.bb");
         var program = BlitzProgram.LoadFromText(path, File.ReadAllText(path), RunOptions(host: new TestHost()));
         Assert.Empty(program.CommandsMissing);
         Assert.Contains("startnetgame", program.CommandsUsed);

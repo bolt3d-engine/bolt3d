@@ -9,7 +9,7 @@ namespace Bolt.Tests.Scene.Loading;
 /// The Blender exporter (tools/BlenderExport/export_b3d.py) and what it made. <c>Exported/</c> holds two files
 /// test_fixtures.py exported from Blender 5.3 (committed, so these tests need no Blender): Blender's default cube
 /// and a two-material box; they are loaded as <c>LoadMesh</c> loads them. The island's models
-/// (samples/blitz/island/media/models) must each load with triangles, finite bounds and every texture they name.
+/// (samples/blitz/island/media) must each load with triangles, finite bounds and every texture they name.
 /// </summary>
 public sealed class BlenderExportTests : IDisposable
 {
@@ -195,8 +195,8 @@ public sealed class BlenderExportTests : IDisposable
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "..", "..", "samples", "blitz", "island"));
 
     public static IEnumerable<object[]> IslandModels() =>
-        Directory.EnumerateFiles(Path.Combine(IslandFolder(), "media", "models"), "*.b3d")
-            .Select(f => new object[] { Path.GetFileName(f) });
+        Directory.EnumerateFiles(Path.Combine(IslandFolder(), "media"), "*.b3d", SearchOption.AllDirectories)
+            .Select(f => new object[] { Path.GetRelativePath(Path.Combine(IslandFolder(), "media"), f).Replace('\\', '/') });
 
     [Fact]
     public void The_island_has_its_models()
@@ -210,31 +210,29 @@ public sealed class BlenderExportTests : IDisposable
     public void An_island_model_loads_with_triangles_finite_bounds_and_its_textures(string file)
     {
         var folder = IslandFolder();
-        // the demo runs in its own folder: the texture names are media/textures/... from there
-        var model = Load(Path.Combine(folder, "media", "models", file), currentDirectory: folder);
+        // the demo runs in its own folder: the texture names are media/<work>/... from there
+        var model = Load(Path.Combine(folder, "media", file), currentDirectory: folder);
         Assert.True(model.Surfaces.Sum(s => s.TriangleCount) > 0);
         var (min, max) = Bounds(model);
         foreach (var c in new[] { min.X, min.Y, min.Z, max.X, max.Y, max.Z })
             Assert.True(float.IsFinite(c), $"bounds {min} {max}");
         Assert.True(max.Y > min.Y);
 
-        var textures = Path.Combine(folder, "media", "textures");
         foreach (var s in model.Surfaces)
         {
             var texture = s.BrushState.GetTexture(0);
             Assert.NotNull(texture);   // every island model is textured
-            var name = Path.GetFileName(texture!.Name);
-            Assert.True(File.Exists(Path.Combine(textures, name)), $"{file} names {name}, which media/textures does not have");
-            Assert.True(texture.Width > 0, $"{file}: {texture.Name} did not load");
+            Assert.True(texture!.Width > 0, $"{file}: {texture.Name} did not load");
             // exact, not ignoring case: names must match on case-sensitive file systems too
-            Assert.Equal(Path.GetFullPath(Path.Combine(textures, name)), texture.Name, StringComparer.Ordinal);
-            Assert.Contains(name, Directory.EnumerateFiles(textures).Select(Path.GetFileName), StringComparer.Ordinal);
+            Assert.Contains(texture.Name,
+                Directory.EnumerateFiles(Path.Combine(folder, "media"), "*", SearchOption.AllDirectories).Select(Path.GetFullPath),
+                StringComparer.Ordinal);
         }
-        if (Solids.Contains(file))
+        if (Solids.Contains(Path.GetFileName(file)))
             Assert.True(SignedVolume(model) > 0, $"{file} encloses a negative volume: it is drawn inside out");
     }
 
     [Fact]
     public void Every_solid_island_model_exists() =>
-        Assert.All(Solids, f => Assert.True(File.Exists(Path.Combine(IslandFolder(), "media", "models", f)), f));
+        Assert.Empty(Solids.Except(IslandModels().Select(m => Path.GetFileName((string)m[0]))));
 }

@@ -104,7 +104,7 @@ Wend
 End
 ```
 
-The finished program is also in the examples pane: [02-drawing.bb](example:tutorials/02-drawing.bb).
+The finished program is also in the examples pane: [02-drawing.bb](example:tutorials/02-drawing/main.bb).
 
 ## Try next
 

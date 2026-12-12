@@ -1,0 +1,7 @@
+wind1
+Author: Luke.RUSTLTD
+Page: https://opengameart.org/content/wind1
+Licence: CC0 (see LICENSE.txt)
+Changes: 4 s excerpt (8 s to 12 s) with fade in and out
+
+Files: wind.ogg

@@ -1,0 +1,7 @@
+Stream Sounds
+Author: kurt
+Page: https://opengameart.org/content/stream-sounds
+Licence: CC-BY 3.0 (see LICENSE.txt)
+Changes: stream1.ogg made into a loop (its first 2 s crossfaded into its end), mono, 44.1 kHz
+
+Files: brook.ogg

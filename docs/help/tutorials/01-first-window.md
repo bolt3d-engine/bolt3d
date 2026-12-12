@@ -94,7 +94,7 @@ WaitKey
 End
 ```
 
-The finished program is also in the examples pane: [01-first-window.bb](example:tutorials/01-first-window.bb).
+The finished program is also in the examples pane: [01-first-window.bb](example:tutorials/01-first-window/main.bb).
 
 ## Try next
 

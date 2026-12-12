@@ -1,0 +1,9 @@
+Particle Pack (80+ sprites)
+Author: Kenney
+Page: https://opengameart.org/content/particle-pack-80-sprites
+Licence: CC0 (see LICENSE.txt)
+
+Files:
+- glow.png: from Particle Pack (80+ sprites) (circle_05). Changes: converted or scaled for Bolt
+- smoke.png: from Particle Pack (80+ sprites) (smoke_04). Changes: converted or scaled for Bolt
+- spark.png: from Particle Pack (80+ sprites) (star_01). Changes: converted or scaled for Bolt

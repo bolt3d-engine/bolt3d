@@ -6,7 +6,7 @@ using Xunit.Abstractions;
 
 namespace Bolt.Blitz.SmokeTests;
 
-/// <summary>The island demo (samples/blitz/island/island.bb), run as <c>bolt run island.bb --mute -- still small</c>
+/// <summary>The island demo (samples/blitz/island/main.bb), run as <c>bolt run main.bb --mute -- still small</c>
 /// runs it: in its own folder, in debug mode, 640 x 360, without sound, plants and the underwater wobble standing
 /// still (RenderWorld's own clock follows the host's real time, so swaying plants and the wobble would differ from run
 /// to run; everything else moves by the program's MilliSecs, which is <see cref="TourClock"/> here). Nothing may reach
@@ -82,7 +82,7 @@ public sealed class IslandTests(ITestOutputHelper log)
         GraphicsRun.OnGpu(() => Console.SetError(debugLog));
         try
         {
-            (host, output) = GraphicsRun.RunFile(Path.Combine(IslandFolder(), "island.bb"),
+            (host, output) = GraphicsRun.RunFile(Path.Combine(IslandFolder(), "main.bb"),
                 o =>
                 {
                     o.WorkingDirectory = IslandFolder();

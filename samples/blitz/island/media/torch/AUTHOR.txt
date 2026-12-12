@@ -1,0 +1,7 @@
+Made for Bolt
+Author: the Bolt project
+
+A wooden torch from two turned shapes, made in Blender by tools/BlenderExport/island_assets.py. It wears the picture in
+media/dry-log.
+
+Files: torch.b3d

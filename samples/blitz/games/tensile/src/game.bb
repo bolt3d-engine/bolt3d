@@ -51,7 +51,7 @@ Function RunLevel(n)
 		LoadingScreen(n, 0.5 + 0.5 * (MilliSecs() - t0) / Float(minWait))
 	Wend
 	LoadingScreen(n, 1)
-	Music("chamber.ogg")
+	Music("nebula/chamber.ogg")
 	Hum(True)
 	HidePointer
 	MoveMouse gW / 2, gH / 2

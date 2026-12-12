@@ -65,13 +65,12 @@ public sealed partial class TutorialTests
     [Fact]
     public void TutorialsUseOnlyExistingMedia()
     {
-        var folder = Path.Combine(samples, "tutorials");
         var found = 0;
         foreach (var entry in Tutorials())
             foreach (Match m in MediaName().Matches(File.ReadAllText(entry.Path, System.Text.Encoding.Latin1)))
             {
                 found++;
-                Assert.True(File.Exists(Path.GetFullPath(Path.Combine(folder, m.Groups[1].Value))), $"{entry.Path}: {m.Groups[1].Value}");
+                Assert.True(File.Exists(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(entry.Path)!, m.Groups[1].Value))), $"{entry.Path}: {m.Groups[1].Value}");
             }
         Assert.True(found >= 3, "the media tutorials name no files");
     }

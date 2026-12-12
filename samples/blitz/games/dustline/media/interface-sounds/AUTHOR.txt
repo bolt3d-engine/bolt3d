@@ -1,0 +1,7 @@
+Interface Sounds
+Author: Kenney (www.kenney.nl)
+Page: https://kenney.nl/assets/interface-sounds
+Licence: CC0 (see LICENSE.txt)
+Changes: Only these files were copied from Audio/; none changed
+
+Files: click_002.ogg, confirmation_002.ogg, error_004.ogg

@@ -1,0 +1,6 @@
+Made for Bolt
+Author: the Bolt project
+
+Generated with ffmpeg: filtered noise, seamless 8 s loops, 22.05 kHz mono.
+
+Files: roll.wav, wind.wav

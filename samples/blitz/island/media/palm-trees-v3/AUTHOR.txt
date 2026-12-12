@@ -1,0 +1,7 @@
+Free palm treeZ v3
+Author: Yughues (Nobiax)
+Page: https://opengameart.org/content/free-palm-treez-v3
+Licence: CC0 (see LICENSE.txt)
+Changes: OBJ to .b3d, scaled 0.04 (the straight palm 8.6 m); texture 2048 to 1024, cut-out (black where transparent); specular and translucency maps left out
+
+Files: palm_v3.png, palm_v3_bend.b3d, palm_v3_dual.b3d, palm_v3_dual_bend.b3d, palm_v3_n.jpg, palm_v3_straight.b3d, palm_v3_trio.b3d

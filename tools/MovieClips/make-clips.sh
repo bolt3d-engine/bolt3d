@@ -31,7 +31,8 @@ ff $(video 64x48 25 0.2) -c:v mpeg2video -b:v 300k -f vob "$out/mpeg2.mpg"
 ff -i "$out/ipb25.mpg" -c:v copy -an -f mpeg1video "$out/ipb25.m1v"
 ff -i "$out/sound30.mpg" -c:v copy -an -f mpeg1video "$out/sound30.m1v"
 ff -i "$out/sound30.mpg" -c:a copy -vn -f mp2 "$out/sound30.mp2"
-# The sample clip of samples/blitz/movie.bb: 160x120, three seconds, a quiet 330 Hz tone.
+# The sample clip of samples/blitz/movie: 160x120, three seconds, a quiet 330 Hz tone.
 ff $(video 160x120 25 3) -f lavfi -i "sine=frequency=330:sample_rate=32000:duration=3" -af volume=0.2 \
-   -c:v mpeg1video -b:v 300k -g 12 -bf 2 -c:a mp2 -b:a 64k -ac 1 -f mpeg samples/blitz/media/movie.mpg
+   -c:v mpeg1video -b:v 300k -g 12 -bf 2 -c:a mp2 -b:a 64k -ac 1 -f mpeg samples/blitz/movie/media/movie/movie.mpg
+cp samples/blitz/movie/media/movie/movie.mpg docs/help/media/movie.mpg   # for the code on the help pages
 ls -l "$out"

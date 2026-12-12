@@ -1,30 +1,29 @@
 {
-  "_comment": "What convert-list.ps1 converts for the examples (samples/blitz/media). 'in' is a path under -Source (each work unpacked in its own folder), 'out' a path under -Media. kinds: effect (mono OGG), loop and music (stereo OGG; 'mono' makes a loop mono, 'seconds' cuts a track to at most that many seconds), texture (JPG, or PNG with 'png' or when it has alpha; 'size' is \"width:height\" in pixels, such as 512:512, and the picture is scaled to exactly that), model (a .b3d; see models.py). The credits of every work are in samples/blitz/CREDITS.md.",
+  "_comment": "What convert-list.ps1 converts for the examples. 'in' is a path under -Source (each work unpacked in its own folder), 'out' a path under -Media (samples/blitz): the example's folder, media and the folder of the work; 'also' names copies of the file for other examples and the help pages. kinds: effect (mono OGG), loop and music (stereo OGG; 'mono' makes a loop mono, 'seconds' cuts a track to at most that many seconds), texture (JPG, or PNG with 'png' or when it has alpha; 'size' is \"width:height\" in pixels, such as 512:512, and the picture is scaled to exactly that), model (a .b3d; see models.py). The credits of every work are in samples/blitz/CREDITS.md.",
   "items": [
-    { "kind": "effect", "in": "ex/interface/Audio/click_001.ogg", "out": "sounds/click.ogg" },
-    { "kind": "effect", "in": "ex/interface/Audio/confirmation_001.ogg", "out": "sounds/pickup.ogg" },
-    { "kind": "effect", "in": "ex/interface/Audio/maximize_004.ogg", "out": "sounds/whoosh.ogg" },
-    { "kind": "effect", "in": "ex/rpg/OGG/chop.ogg", "out": "sounds/hit.ogg" },
-    { "kind": "effect", "in": "ex/rpg/OGG/footstep00.ogg", "out": "sounds/footstep.ogg" },
-    { "kind": "effect", "in": "ex/rpg/OGG/handleCoins.ogg", "out": "sounds/coins.ogg" },
-    { "kind": "music", "in": "crystal/song18_0.mp3", "out": "sounds/crystal_cave.ogg", "seconds": 90 },
-    { "kind": "loop", "in": "fire/fire.wav", "out": "sounds/fire.ogg", "mono": true },
+    { "kind": "effect", "in": "ex/interface/Audio/click_001.ogg", "out": "sound/media/interface-sounds/click.ogg", "also": ["../../docs/help/media/sounds/click.ogg"] },
+    { "kind": "effect", "in": "ex/interface/Audio/confirmation_001.ogg", "out": "sound/media/interface-sounds/pickup.ogg", "also": ["../../docs/help/media/sounds/pickup.ogg"] },
+    { "kind": "effect", "in": "ex/interface/Audio/maximize_004.ogg", "out": "sound/media/interface-sounds/whoosh.ogg", "also": ["../../docs/help/media/sounds/whoosh.ogg"] },
+    { "kind": "effect", "in": "ex/rpg/OGG/chop.ogg", "out": "sound/media/rpg-sounds/hit.ogg", "also": ["sound3d/media/rpg-sounds/hit.ogg", "../../docs/help/media/sounds/hit.ogg"] },
+    { "kind": "effect", "in": "ex/rpg/OGG/footstep00.ogg", "out": "sound/media/rpg-sounds/footstep.ogg" },
+    { "kind": "effect", "in": "ex/rpg/OGG/handleCoins.ogg", "out": "sound/media/rpg-sounds/coins.ogg", "also": ["sound3d/media/rpg-sounds/coins.ogg", "../../docs/help/media/sounds/coins.ogg"] },
+    { "kind": "music", "in": "crystal/song18_0.mp3", "out": "sound/media/crystal-cave/crystal_cave.ogg", "also": ["../../docs/help/media/sounds/crystal_cave.ogg"], "seconds": 90 },
+    { "kind": "loop", "in": "fire/fire.wav", "out": "sound/media/fireplace/fire.ogg", "also": ["sound3d/media/fireplace/fire.ogg", "../../docs/help/media/sounds/fire.ogg"], "mono": true },
 
-    { "kind": "texture", "in": "brick/Bricks_001.png", "out": "textures/brick.jpg" },
-    { "kind": "texture", "in": "ex/west/planks.png", "out": "textures/wood.jpg" },
-    { "kind": "texture", "in": "ex/pie/pie/rustytiles/rustytiles01_diff.jpg", "out": "textures/metal.jpg", "size": "512:512" },
-    { "kind": "texture", "in": "ex/west/grass1.png", "out": "textures/grass.jpg" },
-    { "kind": "texture", "in": "ex/noise/128x128/Perlin/Perlin 7 - 128x128.png", "out": "textures/detail.png", "png": true },
+    { "kind": "texture", "in": "brick/Bricks_001.png", "out": "textures/media/brick/brick.jpg" },
+    { "kind": "texture", "in": "ex/west/planks.png", "out": "textures/media/wood/wood.jpg" },
+    { "kind": "texture", "in": "ex/pie/pie/rustytiles/rustytiles01_diff.jpg", "out": "textures/media/metal/metal.jpg", "size": "512:512" },
+    { "kind": "texture", "in": "ex/noise/128x128/Perlin/Perlin 7 - 128x128.png", "out": "textures/media/detail/detail.png", "png": true },
 
-    { "kind": "texture", "in": "ex/west/grass2.png", "out": "terrain/grass.jpg" },
-    { "kind": "texture", "in": "ex/west/rock 1.png", "out": "terrain/rock.jpg" },
+    { "kind": "texture", "in": "ex/west/grass2.png", "out": "terrain/media/grass/grass.jpg" },
+    { "kind": "texture", "in": "ex/west/rock 1.png", "out": "terrain/media/rock/rock.jpg" },
 
-    { "kind": "texture", "in": "ex/particles/PNG/smoke_04.png", "out": "particles/smoke.png", "size": "256:256" },
-    { "kind": "texture", "in": "ex/particles/PNG/star_01.png", "out": "particles/spark.png", "size": "256:256" },
-    { "kind": "texture", "in": "ex/particles/PNG/circle_05.png", "out": "particles/glow.png", "size": "256:256" },
+    { "kind": "texture", "in": "ex/particles/PNG/smoke_04.png", "out": "particles/media/particle-pack/smoke.png", "size": "256:256" },
+    { "kind": "texture", "in": "ex/particles/PNG/star_01.png", "out": "particles/media/particle-pack/spark.png", "size": "256:256" },
+    { "kind": "texture", "in": "ex/particles/PNG/circle_05.png", "out": "particles/media/particle-pack/glow.png", "size": "256:256" },
 
-    { "kind": "texture", "in": "ex/human/Animated Human by @Quaternius/Blend/Textures/ClothedLightSkin2.png", "out": "character/human.png" },
-    { "kind": "model", "in": "ex/human/Animated Human by @Quaternius/Blend/Animated Human.blend", "out": "character/human.b3d",
-      "prefix": "media/character/", "image": "human.png", "height": 1.8, "turn": 180, "actions": ["Idle", "Walk", "Run", "Jump"] }
+    { "kind": "texture", "in": "ex/human/Animated Human by @Quaternius/Blend/Textures/ClothedLightSkin2.png", "out": "animation/media/human/human.png" },
+    { "kind": "model", "in": "ex/human/Animated Human by @Quaternius/Blend/Animated Human.blend", "out": "animation/media/human/human.b3d",
+      "prefix": "media/human/", "image": "human.png", "height": 1.8, "turn": 180, "actions": ["Idle", "Walk", "Run", "Jump"] }
   ]
 }

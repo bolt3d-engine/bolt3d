@@ -1,0 +1,7 @@
+700+ Noise Textures (Perlin 7, 128 x 128)
+Author: Screaming Brain Studios
+Page: https://opengameart.org/content/700-noise-textures
+Licence: CC0 (see LICENSE.txt)
+Changes: converted or scaled for Bolt
+
+Files: detail.png

@@ -13,7 +13,7 @@ The new level entity. It is 0 when the file does not exist, cannot be read, is n
 ## Things to know
 
 - A program that has not set a 3D mode stops with `3D Graphics mode not set`. A `parent` that does not exist stops it with `Parent entity does not exist`.
-- A level is in Quake units, where a player is 56 units tall: scale it with `ScaleEntity`, as the sample [level.bb](example:level.bb) does (by 0.03125, to metres).
+- A level is in Quake units, where a player is 56 units tall: scale it with `ScaleEntity`, as the sample [level](example:level/main.bb) does (by 0.03125, to metres).
 - Each texture the level names is tried as `.tga`, `.jpg`, `.png` and `.dds`, in that order, first by its file name alone beside the level, then as written from the current folder. Bolt cannot decode `.dds` files, so a texture found only as `.dds`, or not found at all, leaves its faces untextured.
 - The level is lit by its lightmaps and by its own ambient light, black at first; `AmbientLight` and directional lights have no effect on it, but point and spot lights do. Switch the lighting with `BSPLighting` and set the ambient light with `BSPAmbientLight`.
 - Sky faces and invisible "no-draw" faces are not drawn but still collide. Faces whose texture is not solid (lava, water, light beams) are left out completely. Doors and other moving parts, shader effects and the level's entity list (spawn points, lights) are ignored.
@@ -38,9 +38,9 @@ The new level entity. It is 0 when the file does not exist, cannot be read, is n
 Graphics3D 640,480,0,2
 SetBuffer BackBuffer()
 
-; The level of the sample level.bb, its lightmaps brightened with a gamma of 0.5.
-level = LoadBSP("level/oa_dm1.bsp", 0.5)
-If level = 0 Then RuntimeError "Could not load level/oa_dm1.bsp"
+; The level of the example "level", its lightmaps brightened with a gamma of 0.5.
+level = LoadBSP("media/oa_dm1/oa_dm1.bsp", 0.5)
+If level = 0 Then RuntimeError "Could not load media/oa_dm1/oa_dm1.bsp"
 ScaleEntity level, 0.03125, 0.03125, 0.03125   ; Quake units to metres
 
 cam = CreateCamera()
@@ -66,4 +66,4 @@ Wend
 End
 ```
 
-There is no Run button because the program needs the level file of the sample [level.bb](example:level.bb). Save it in the `samples/blitz` folder, beside `level.bb`, and run it from there.
+There is no Run button because the program needs the level file of the sample [level](example:level/main.bb). Save it in the folder `samples/blitz/level`, beside `main.bb`, and run it from there.

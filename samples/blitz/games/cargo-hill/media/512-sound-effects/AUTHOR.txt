@@ -1,0 +1,7 @@
+512 Sound Effects (8-bit style) (sfx_coin_single1, sfx_sounds_fanfare1, sfx_sounds_negative1)
+Author: SubspaceAudio (Juhani Junkala)
+Page: https://opengameart.org/content/512-sound-effects-8-bit-style
+Licence: CC0 (see LICENSE.txt)
+Changes: none (copied, renamed)
+
+Files: coin.wav, complete.wav, fail.wav

@@ -1,0 +1,7 @@
+Simple Seamless Hand Painted Wooden Planks Texture (wood2_COLOR.jpg)
+Author: kinnybean
+Page: https://opengameart.org/content/simple-seamless-hand-painted-wooden-planks-texture
+Licence: CC-BY 3.0 (see LICENSE.txt)
+Changes: resized to 512x512, converted JPG to PNG
+
+Files: wood.png

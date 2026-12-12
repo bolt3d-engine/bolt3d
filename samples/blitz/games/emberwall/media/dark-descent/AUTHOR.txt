@@ -1,0 +1,7 @@
+Dark Descent
+Author: Matthew Pablo
+Page: https://opengameart.org/content/dark-descent
+Licence: CC-BY 3.0 (see LICENSE.txt)
+Changes: MP3 converted to Ogg Vorbis
+
+Files: boss.ogg

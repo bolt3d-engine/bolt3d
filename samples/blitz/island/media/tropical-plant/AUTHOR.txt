@@ -1,0 +1,7 @@
+Tropical plant 02
+Author: Yughues (Nobiax)
+Page: https://opengameart.org/content/tropical-plant-02-0
+Licence: CC0 (see LICENSE.txt)
+Changes: OBJ to .b3d, scaled 0.016 (1.4 m); cut-out PNG; specular and translucency maps left out
+
+Files: tropical_plant.b3d, tropical_plant.png, tropical_plant_n.jpg

@@ -106,7 +106,7 @@ Wend
 End
 ```
 
-The finished program is also in the examples pane: [03-input.bb](example:tutorials/03-input.bb).
+The finished program is also in the examples pane: [03-input.bb](example:tutorials/03-input/main.bb).
 
 ## Try next
 

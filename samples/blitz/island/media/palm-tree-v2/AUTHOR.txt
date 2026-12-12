@@ -1,0 +1,7 @@
+Palm tree v2 low poly edition
+Author: Julius, with Yughues (Nobiax)
+Page: https://opengameart.org/content/palm-tree-v2-low-poly-edition
+Licence: CC0 (see LICENSE.txt)
+Changes: OBJ to .b3d, scaled 0.02 (8.8 m); TGA to PNG (cut-out) and JPG; specular map left out
+
+Files: palm_v2.b3d, palm_v2.png, palm_v2_n.jpg

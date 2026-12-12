@@ -130,7 +130,7 @@ public sealed class TestIde : IDisposable
     /// <summary>Services over this folder's settings file, no help or examples content, <see cref="Dialogs"/>, and the
     /// look given (<see cref="AppLook.Current"/> when none).</summary>
     public IdeServices NewServices(Settings settings, IReadOnlyList<ExampleEntry>? examples = null,
-        IProgramLauncher? launcher = null, string? examplesFolder = null, AppLook? look = null) => new()
+        IProgramLauncher? launcher = null, string? examplesFolder = null, AppLook? look = null, string? helpFolder = null) => new()
     {
         Look = look ?? AppLook.Current,
         Settings = settings,
@@ -144,6 +144,7 @@ public sealed class TestIde : IDisposable
         ExecutablePrefixArgs = [],
         Launcher = launcher ?? new FakeLauncher(),   // never a real program: its window would stay open after the tests
         ExamplesFolder = examplesFolder,
+        HelpFolder = helpFolder,
     };
 
     /// <summary>Writes <paramref name="text"/> as Latin-1 to a file in the folder; returns its full path.</summary>

@@ -274,7 +274,7 @@ Function LoadCredits()
 	AddCredit "#Models and effects"
 	AddCredit "Built in the game from Blitz3D primitives"
 	AddCredit ""
-	f = ReadFile("media/credits.txt")
+	f = ReadFile("credits.txt")
 	If f
 		While Not Eof(f)
 			AddCredit ReadLine(f)

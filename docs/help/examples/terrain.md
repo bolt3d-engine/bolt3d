@@ -28,6 +28,6 @@ Run it from its own folder (the examples pane does); the picture and textures ar
 
 ## Media
 
-The two textures are from [OpenGameArt.org](https://opengameart.org/) and were converted to JPG for Bolt. The height map was made for Bolt by the script `samples/blitz/media/terrain/make-terrain.py`. The full table is `samples/blitz/CREDITS.md`, and the notice on how the media may be used is `samples/blitz/MEDIA-LICENCE.md`.
+The two textures are from [OpenGameArt.org](https://opengameart.org/) and were converted to JPG for Bolt. The height map was made for Bolt by the script `tools/ExampleMedia/make-terrain.py`. The full table is `samples/blitz/CREDITS.md`, and the notice on how the media may be used is `samples/blitz/MEDIA-LICENCE.md`.
 
 - [Wall, grass, rock, stone, wood and dirt (480) (grass2 and rock 1)](https://opengameart.org/content/wall-grass-rock-stone-wood-and-dirt-480), by West (submitted by qubodup), licence CC0

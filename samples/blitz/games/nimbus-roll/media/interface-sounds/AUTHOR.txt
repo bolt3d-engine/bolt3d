@@ -1,0 +1,7 @@
+Interface Sounds (confirmation_001, tick_001, drop_004, tick_002)
+Author: Kenney
+Page: https://opengameart.org/content/interface-sounds
+Licence: CC0 (see LICENSE.txt)
+Changes: none (copied, renamed)
+
+Files: bounce.ogg, click.ogg, move.ogg, tick.ogg

@@ -89,9 +89,11 @@ public sealed class RunController
         return true;
     }
 
-    /// <summary>A help page's Run button: the code is written to the help scratch folder and run from there, with the
-    /// examples' <c>media</c> and <c>sprites</c> folders copied beside it.</summary>
-    public async Task<RunEnd?> RunText(string code)
+    /// <summary>A help page's Run button: the code is written to the help scratch folder and run from there. The help's
+    /// own <c>media</c> and <c>sprites</c> are copied beside that folder, as they lie beside the pages' folders; the
+    /// media of <paramref name="example"/> (the program the page is about, if any) into it, as it lies beside the
+    /// program.</summary>
+    public async Task<RunEnd?> RunText(string code, string? example = null)
     {
         if (busy || closed)
             return null;
@@ -100,8 +102,11 @@ public sealed class RunController
         try
         {
             file = WriteScratch(HelpScratchFolder, "help-example.bb", code.ReplaceLineEndings("\r\n") + "\r\n");
-            CopyExampleFiles("media");
-            CopyExampleFiles("sprites");
+            if (window.Services.HelpFolder is { } help)
+                foreach (var name in (string[])["media", "sprites"])
+                    CopyFolder(Path.Combine(help, name), Path.Combine(ScratchFolder, name));
+            if (Path.GetDirectoryName(example) is { } own)
+                CopyFolder(Path.Combine(own, "media"), Path.Combine(HelpScratchFolder, "media"));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -135,22 +140,19 @@ public sealed class RunController
         return path;
     }
 
-    /// <summary>Copies the files of <c>&lt;examples&gt;/&lt;name&gt;</c> (not its subfolders) to
-    /// <c>&lt;scratch&gt;/&lt;name&gt;</c> when missing there or older. Nothing when there is no such examples folder.</summary>
-    void CopyExampleFiles(string name)
+    /// <summary>Copies a folder with its subfolders: the files missing there or older. Nothing when there is no such
+    /// folder.</summary>
+    static void CopyFolder(string from, string to)
     {
-        if (window.Services.ExamplesFolder is not { } examples)
-            return;
-        var from = Path.Combine(examples, name);
         if (!Directory.Exists(from))
             return;
-        var to = Path.Combine(ScratchFolder, name);
-        Directory.CreateDirectory(to);
-        foreach (var source in Directory.GetFiles(from))
+        foreach (var source in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
         {
-            var target = Path.Combine(to, Path.GetFileName(source));
-            if (!File.Exists(target) || File.GetLastWriteTimeUtc(target) < File.GetLastWriteTimeUtc(source))
-                File.Copy(source, target, overwrite: true);
+            var target = Path.Combine(to, Path.GetRelativePath(from, source));
+            if (File.Exists(target) && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(source))
+                continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(source, target, overwrite: true);
         }
     }
 

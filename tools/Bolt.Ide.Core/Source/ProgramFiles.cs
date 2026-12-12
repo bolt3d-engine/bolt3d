@@ -6,7 +6,8 @@ namespace Bolt.Ide.Core;
 public static class ProgramFiles
 {
     /// <summary>The main file a tab's file is edited as part of (design section 4): an open file that includes it, else a .bb
-    /// in its folder that includes it (first by ordinal-ignore-case name), else itself.</summary>
+    /// in its folder that includes it (first by ordinal-ignore-case name), else one in the folder above (a program's
+    /// <c>src</c> lies beside its <c>main.bb</c>), else itself.</summary>
     public static string MainFileFor(string file, IReadOnlyCollection<string> openFiles, Func<string, string?> readFile,
         Func<string, IEnumerable<string>> listFolderBbFiles)
     {
@@ -24,11 +25,9 @@ public static class ProgramFiles
         var open = openFiles.Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault(Includes);
         if (open is not null) return open;
         var folder = Path.GetDirectoryName(target);
-        if (folder is not null)
-        {
-            var sibling = listFolderBbFiles(folder).Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault(Includes);
-            if (sibling is not null) return sibling;
-        }
+        foreach (var place in new[] { folder, Path.GetDirectoryName(folder) })
+            if (place is not null && listFolderBbFiles(place).Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault(Includes) is { } found)
+                return found;
         return file;
     }
 

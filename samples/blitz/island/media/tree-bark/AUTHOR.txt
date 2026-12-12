@@ -1,0 +1,7 @@
+Tree Bark - Batch of textures
+Author: Keith333
+Page: https://opengameart.org/content/tree-bark-batch-of-textures-seamless-textures-with-normalmap
+Licence: CC-BY 3.0 (see LICENSE.txt)
+Changes: HairyBark_S/_N, 1090 x 3072 scaled to 512 x 1024
+
+Files: hairy_bark.jpg, hairy_bark_n.jpg

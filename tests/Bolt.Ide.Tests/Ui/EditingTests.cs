@@ -260,9 +260,9 @@ public class EditingTests
         var island = Path.Combine(ScannerTests.RepoRoot(), "samples", "blitz", "island");
         var window = ide.Show();
         window.ProgramModel.Debounce = TimeSpan.Zero;
-        var tab = (await window.Documents.Open(Path.Combine(island, "world.bb")))!;
+        var tab = (await window.Documents.Open(Path.Combine(island, "src", "world.bb")))!;
 
-        Assert.Equal(Path.Combine(island, "island.bb"), window.ProgramModel.MainFileOf(tab), ignoreCase: true);
+        Assert.Equal(Path.Combine(island, "main.bb"), window.ProgramModel.MainFileOf(tab), ignoreCase: true);
         await window.ProgramModel.CheckNow(tab);
 
         Assert.DoesNotContain(window.ProgramModel.DiagnosticsOf(tab), d => d.Severity == DiagnosticSeverity.Error);

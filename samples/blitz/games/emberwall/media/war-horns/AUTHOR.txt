@@ -1,0 +1,7 @@
+War Horns
+Author: Eldritch Grim
+Page: https://opengameart.org/content/war-horns
+Licence: CC0 (see LICENSE.txt)
+Changes: First 5 s with fade in and out; MP3 converted to Ogg Vorbis
+
+Files: horn.ogg

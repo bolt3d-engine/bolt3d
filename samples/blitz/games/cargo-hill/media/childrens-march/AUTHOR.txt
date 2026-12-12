@@ -1,0 +1,7 @@
+Children's March Theme
+Author: Cleyton Kauffman
+Page: https://opengameart.org/content/childrens-march-theme
+Licence: CC0 (see LICENSE.txt)
+Changes: first 62 s, fade-out, MP3 128 kbps
+
+Files: ending.mp3

@@ -88,11 +88,11 @@ public sealed class DemoTests(ITestOutputHelper log)
         return (host, shot!.Value);
     }
 
-    /// <summary>The Milestone 5 samples, one idea each, and the Quake 3 level (level.bb). Every one moves by MilliSecs, here the <see cref="TestClock"/>, so
+    /// <summary>The Milestone 5 samples, one idea each, and the Quake 3 level (level). Every one moves by MilliSecs, here the <see cref="TestClock"/>, so
     /// the picture at the tenth present is the same every run: compared with our own recorded picture
     /// <c>DemoBaselines/&lt;sample&gt;.png</c> by
     /// <see cref="PictureBaseline"/> (<c>BOLT_RECORD_BASELINES=1</c> records them again; look at every picture first).
-    /// The key held: none for most; effects.bb is given "2", which switches it from the glow to the blur.</summary>
+    /// The key held: none for most; effects is given "2", which switches it from the glow to the blur.</summary>
     public static TheoryData<string, int> EffectSamples() => new()
     {
         { "monitor", 0 }, { "mirror", 0 }, { "lake", 0 }, { "bumps", 0 }, { "shadows", 0 }, { "effects", Key2 }, { "level", 0 },
@@ -103,18 +103,18 @@ public sealed class DemoTests(ITestOutputHelper log)
     [MemberData(nameof(EffectSamples))]
     public void Effect_sample_draws_its_scene_as_recorded_and_Esc_ends_it(string name, int key)
     {
-        var source = File.ReadAllLines(Path.Combine(SamplesDir(), name + ".bb"));
-        Assert.True(source.Length < 80, $"{name}.bb has {source.Length} lines");
+        var source = File.ReadAllLines(Path.Combine(SamplesDir(), name, "main.bb"));
+        Assert.True(source.Length < 80, $"{name}/main.bb has {source.Length} lines");
         Assert.Contains("Graphics3D 800,600,0,2", source.Select(l => l.Trim()));
         Assert.Contains(source, l => l.Contains("MilliSecs()"));
-        var (_, shot) = RunDemo(name + ".bb", key, testClock: true);
+        var (_, shot) = RunDemo(name + "/main.bb", key, testClock: true);
         Assert.Equal((800, 600), (shot.Width, shot.Height));
         PictureBaseline.Check(name, shot.Pixels, shot.Width, shot.Height,
             BaselinesDir(), Path.Combine(AppContext.BaseDirectory, "BaselineFailures"),
             Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null, PictureBaseline.PlatformVariant);
     }
 
-    /// <summary>movie.bb: the clip's own clock is the host's MilliSecs, so here it is replaced by one that moves 16 ms for
+    /// <summary>movie: the clip's own clock is the host's MilliSecs, so here it is replaced by one that moves 16 ms for
     /// every pass of the sample's loop, counted by the clock's own reads: OpenMovie reads it once and each pass reads it
     /// twice (two DrawMovie calls), so pass <c>i</c> draws the clip at <c>i * 16</c> ms however many presents the window
     /// made while it opened. The clip is three seconds long, so the movie ends at pass 188 (3008 ms) and the program ends
@@ -127,7 +127,7 @@ public sealed class DemoTests(ITestOutputHelper log)
     public void Movie_plays_to_its_end_by_itself_and_draws_the_clip_twice()
     {
         const int ShotPass = 55, LastPass = 188;
-        var path = Path.Combine(SamplesDir(), "movie.bb");
+        var path = Path.Combine(SamplesDir(), "movie", "main.bb");
         (int Width, int Height, Color[] Pixels)? shot = null;
         var reads = 0;
         var presentsAtOpen = -1;
@@ -192,22 +192,22 @@ public sealed class DemoTests(ITestOutputHelper log)
     [Fact]
     public void Bounce_draws_balls_and_the_frame_counter_and_Esc_ends_it()
     {
-        var (_, shot) = RunDemo("bounce.bb", Space);
+        var (_, shot) = RunDemo("bounce/main.bb", Space);
         Assert.Equal((640, 480), (shot.Width, shot.Height));
         Assert.True(Ink(shot, 10, 10, 60, 12) > 20, "no frame counter");
         Assert.True(Ink(shot, 0, 60, 640, 390) > 1000, "no balls");
     }
 
-    /// <summary>shark/shark.bb: the OBJ shark (grey back, cream belly) dances to its music (muted here) above a floor of coloured
+    /// <summary>shark: the OBJ shark (grey back, cream belly) dances to its music (muted here) above a floor of coloured
     /// tiles. It moves by MilliSecs, here the <see cref="TestClock"/>; the picture at the tenth present is checked for the shark above the
     /// floor's far edge and for the tiles below it.</summary>
     [Fact]
     [Trait("Category", "Gpu")]
     public void Shark_loads_its_obj_dances_and_Esc_ends_it()
     {
-        var source = File.ReadAllLines(Path.Combine(SamplesDir(), "shark", "shark.bb"));
-        Assert.True(source.Length < 80, $"shark.bb has {source.Length} lines");
-        var (_, shot) = RunDemo(Path.Combine("shark", "shark.bb"), 0, testClock: true, mute: true);
+        var source = File.ReadAllLines(Path.Combine(SamplesDir(), "shark", "main.bb"));
+        Assert.True(source.Length < 80, $"shark/main.bb has {source.Length} lines");
+        var (_, shot) = RunDemo("shark/main.bb", 0, testClock: true, mute: true);
         Assert.Equal((800, 600), (shot.Width, shot.Height));
         static bool Pale(Color p) => Math.Min(p.R, Math.Min(p.G, p.B)) > 90;
         Assert.True(Count(shot, 0, 40, 800, 260, Pale) > 3000, "no shark above the floor");
@@ -215,16 +215,16 @@ public sealed class DemoTests(ITestOutputHelper log)
         Assert.True(Count(shot, 0, 420, 800, 180, Tile) > 100_000, "no coloured floor");
     }
 
-    /// <summary>netgame.bb hosts a game on loopback (a system-chosen port, so no firewall prompt); a runtime driven by the
+    /// <summary>netgame hosts a game on loopback (a system-chosen port, so no firewall prompt); a runtime driven by the
     /// test joins it as the second machine, since only one compiled program can run per process. The sample must send its
     /// player and positions (Right held moves it) and draw the visitor's square where the visitor said it is. The visitor
     /// places its square far above or below the sample's own one (whose height is random), so neither covers the other.</summary>
     [Fact]
     public void Netgame_hosts_draws_a_visitor_and_Esc_ends_it()
     {
-        var source = File.ReadAllLines(Path.Combine(SamplesDir(), "netgame.bb"));
-        Assert.True(source.Length < 120, $"netgame.bb has {source.Length} lines");
-        var dir = SamplesDir();
+        var source = File.ReadAllLines(Path.Combine(SamplesDir(), "netgame", "main.bb"));
+        Assert.True(source.Length < 120, $"netgame/main.bb has {source.Length} lines");
+        var dir = Path.Combine(SamplesDir(), "netgame");
         static void Loopback(NetGameOptions o)
         {
             o.BindAddress = System.Net.IPAddress.Loopback;
@@ -262,7 +262,7 @@ public sealed class DemoTests(ITestOutputHelper log)
             }
         }
 
-        var (host, output) = GraphicsRun.RunWith(File.ReadAllText(Path.Combine(dir, "netgame.bb")), o =>
+        var (host, output) = GraphicsRun.RunWith(File.ReadAllText(Path.Combine(dir, "main.bb")), o =>
         {
             o.WorkingDirectory = dir;
             o.NetGame.Start = NetGameStart.Host;
@@ -310,7 +310,7 @@ public sealed class DemoTests(ITestOutputHelper log)
     [Fact]
     public void Sprites_draws_the_scene_in_a_few_batches_and_Esc_ends_it()
     {
-        var (host, shot) = RunDemo("sprites.bb", Right);
+        var (host, shot) = RunDemo("sprites/main.bb", Right);
         Assert.Equal((640, 480), (shot.Width, shot.Height));
         Assert.True(shot.Pixels.Count(p => p == new Color(0x1C, 0x2A, 0x44)) > 50_000, "no tiled floor");
         Assert.Contains(shot.Pixels, p => p == new Color(0xF0, 0x80, 0x20));   // a ball
@@ -318,7 +318,7 @@ public sealed class DemoTests(ITestOutputHelper log)
         Assert.InRange(host.MostDrawCallsInAPresent, 1, 40);
     }
 
-    /// <summary>physics3d.bb with no key pressed but J: the ball fires itself after 120 frames, so by frame 220 the wall
+    /// <summary>physics3d with no key pressed but J: the ball fires itself after 120 frames, so by frame 220 the wall
     /// has been hit. The picture just before the shot and the one at the end must differ a lot (the ball flew, crates
     /// fell). J is pressed twice, in two frames: the second press must not free the lamp's freed joint again (a runtime
     /// error).</summary>
@@ -326,9 +326,9 @@ public sealed class DemoTests(ITestOutputHelper log)
     public void Physics3d_fires_the_ball_by_itself_and_Esc_ends_it()
     {
         const int J = 36;
-        var dir = SamplesDir();
+        var dir = Path.Combine(SamplesDir(), "physics3d");
         (int Width, int Height, Color[] Pixels)? before = null, after = null;
-        var (host, output) = GraphicsRun.RunWith(File.ReadAllText(Path.Combine(dir, "physics3d.bb")), o => o.WorkingDirectory = dir, h =>
+        var (host, output) = GraphicsRun.RunWith(File.ReadAllText(Path.Combine(dir, "main.bb")), o => o.WorkingDirectory = dir, h =>
             h.Script
                 .When(() => h.Presents >= 110, x => before = x.ReadDisplayForTests())
                 .When(() => h.Presents >= 200, x => { x.InjectKey(J, true); x.InjectKey(J, false); })
@@ -376,7 +376,7 @@ public sealed class DemoTests(ITestOutputHelper log)
     (WindowHost Host, (int Width, int Height, Color[] Pixels) Shot) RunTutorial(string name, int key, bool atWaitKey = false,
         string expectedOutput = "")
     {
-        var (host, shot) = RunDemo(Path.Combine("tutorials", name + ".bb"), key, atWaitKey: atWaitKey, expectedOutput: expectedOutput);
+        var (host, shot) = RunDemo($"tutorials/{name}/main.bb", key, atWaitKey: atWaitKey, expectedOutput: expectedOutput);
         var file = Path.Combine(AppContext.BaseDirectory, "TutorialPictures", name + ".png");
         PictureBaseline.WritePng(file, shot.Pixels, shot.Width, shot.Height);
         log.WriteLine($"picture: {file}");
@@ -477,9 +477,9 @@ public sealed class DemoTests(ITestOutputHelper log)
     [Fact]
     public void Physics2d_throws_the_ball_by_itself_and_Esc_ends_it()
     {
-        var dir = SamplesDir();
+        var dir = Path.Combine(SamplesDir(), "physics2d");
         (int Width, int Height, Color[] Pixels)? before = null, after = null;
-        var (host, output) = GraphicsRun.RunWith(File.ReadAllText(Path.Combine(dir, "physics2d.bb")), o => o.WorkingDirectory = dir, h =>
+        var (host, output) = GraphicsRun.RunWith(File.ReadAllText(Path.Combine(dir, "main.bb")), o => o.WorkingDirectory = dir, h =>
             h.Script
                 .When(() => h.Presents >= 110, x => before = x.ReadDisplayForTests())
                 .When(() => h.Presents >= 240, x =>

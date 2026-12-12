@@ -3,7 +3,7 @@
 Runs inside Blender (5.x). As a command:
 
     blender --background --factory-startup --disable-autoexec scene.blend \
-        --python export_b3d.py -- out.b3d [--prefix media/textures/] [--objects A,B]
+        --python export_b3d.py -- out.b3d [--prefix media/wood/] [--objects A,B]
 
 exports the mesh objects of the scene (or the ones named) as one mesh. As a module, call export().
 
@@ -78,8 +78,10 @@ class _Chunks:
 
 
 def texture_file_name(image, prefix=""):
-    """The name written for an image: prefix + the image's name, lower case, spaces as underscores."""
-    return prefix + image.name.lower().replace(" ", "_")
+    """The name written for an image: prefix + the image's name, lower case, spaces as underscores. The prefix may be
+    a function that gives the whole name."""
+    name = image.name.lower().replace(" ", "_")
+    return prefix(name) if callable(prefix) else prefix + name
 
 
 def _principled(material):
@@ -283,7 +285,7 @@ def _main(argv):
     import argparse
     parser = argparse.ArgumentParser(prog="export_b3d.py", description="Export mesh objects to a .b3d file.")
     parser.add_argument("out")
-    parser.add_argument("--prefix", default="", help="put before each texture name, e.g. media/textures/")
+    parser.add_argument("--prefix", default="", help="put before each texture name, e.g. media/wood/")
     parser.add_argument("--objects", default="", help="comma-separated object names (default: all meshes)")
     args = parser.parse_args(argv)
     objects = None

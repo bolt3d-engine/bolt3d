@@ -3,7 +3,7 @@
     blender --background --factory-startup --disable-autoexec --python models.py -- <list.json> <source> <media>
 
 Each item is {"kind": "model", "in": <file under source>, "out": <.b3d under media>, "prefix": <texture folder written
-into the model, e.g. media/character/>, "height": <metres, optional>, "scale": <factor, optional>, "turn": <degrees about the up axis, optional>, "image": <texture
+into the model, e.g. media/human/>, "height": <metres, optional>, "scale": <factor, optional>, "turn": <degrees about the up axis, optional>, "image": <texture
 file name, optional>, "actions": [<names>, optional]}.
 
 The input is a .blend (opened without its scripts) or an .fbx, .obj, .glb, .gltf or .dae (imported). The model is one

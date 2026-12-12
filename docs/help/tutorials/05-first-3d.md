@@ -35,7 +35,7 @@ AmbientLight 70,70,70
 
 ```bb
 cube = CreateCube()
-texture = LoadTexture("../media/checker.png")
+texture = LoadTexture("media/checker/checker.png")
 If texture = 0 Then RuntimeError "The texture was not found: run this program from its own folder"
 EntityTexture cube,texture
 ```
@@ -75,7 +75,7 @@ light = CreateLight()
 AmbientLight 70,70,70
 
 cube = CreateCube()
-texture = LoadTexture("../media/checker.png")
+texture = LoadTexture("media/checker/checker.png")
 If texture = 0 Then RuntimeError "The texture was not found: run this program from its own folder"
 EntityTexture cube,texture
 
@@ -89,7 +89,7 @@ Wend
 End
 ```
 
-The finished program is also in the examples pane: [05-first-3d.bb](example:tutorials/05-first-3d.bb).
+The finished program is also in the examples pane: [05-first-3d.bb](example:tutorials/05-first-3d/main.bb).
 
 ## Try next
 

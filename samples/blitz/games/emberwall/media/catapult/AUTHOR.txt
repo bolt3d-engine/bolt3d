@@ -1,0 +1,7 @@
+100 CC0 SFX (spring_01) + 75 CC0 breaking / falling / hit sfx (bfh1_wood_hit_03)
+Author: rubberduck
+Page: https://opengameart.org/content/100-cc0-sfx
+Licence: CC0 (see LICENSE.txt)
+Changes: Spring sound mixed with a wood thud 0.9 s later
+
+Files: catapult.ogg

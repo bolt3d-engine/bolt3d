@@ -119,31 +119,31 @@ Function FindMedia$(base$)
 End Function
 
 Function LoadSfx(id, name$, vol# = 1.0)
-	p$ = FindMedia("media/sfx/" + name$)
+	p$ = FindMedia("media/" + name$)
 	If p$ <> "" Then snd(id) = LoadSound(p$)
 	sndVol(id) = vol
 End Function
 
 Function LoadAllSounds()
-	LoadSfx SND_FIREBALL, "fireball", 0.7
-	LoadSfx SND_EXPLODE, "explosion", 0.8
-	LoadSfx SND_BOULDER, "boulder", 0.9
-	LoadSfx SND_WIND, "wind", 0.9
-	LoadSfx SND_METEOR, "meteor", 1.0
-	LoadSfx SND_ARROW, "arrow", 0.45
-	LoadSfx SND_SWORD, "sword", 0.5
-	LoadSfx SND_CATAPULT, "catapult", 0.7
-	LoadSfx SND_WALLHIT, "wallhit", 0.6
-	LoadSfx SND_GATEHIT, "gatehit", 0.8
-	LoadSfx SND_GOBLIN, "goblin", 0.55
-	LoadSfx SND_TROLL, "troll", 0.8
-	LoadSfx SND_BURN, "burn", 0.5
-	LoadSfx SND_CLICK, "click", 0.7
-	LoadSfx SND_COIN, "coin", 0.5
-	LoadSfx SND_LEVELUP, "levelup", 0.8
-	LoadSfx SND_FUSE, "bomb_fuse", 0.4
-	LoadSfx SND_WITCH, "witch", 1.0
-	LoadSfx SND_HORN, "horn", 0.8
+	LoadSfx SND_FIREBALL, "fireball/fireball", 0.7
+	LoadSfx SND_EXPLODE, "100-cc0-sfx/explosion", 0.8
+	LoadSfx SND_BOULDER, "75-cc0-breaking-sfx/boulder", 0.9
+	LoadSfx SND_WIND, "wind/wind", 0.9
+	LoadSfx SND_METEOR, "meteor/meteor", 1.0
+	LoadSfx SND_ARROW, "bow-and-arrow/arrow", 0.45
+	LoadSfx SND_SWORD, "80-cc0-rpg-sfx/sword", 0.5
+	LoadSfx SND_CATAPULT, "catapult/catapult", 0.7
+	LoadSfx SND_WALLHIT, "75-cc0-breaking-sfx/wallhit", 0.6
+	LoadSfx SND_GATEHIT, "75-cc0-breaking-sfx/gatehit", 0.8
+	LoadSfx SND_GOBLIN, "goblins/goblin", 0.55
+	LoadSfx SND_TROLL, "troll/troll", 0.8
+	LoadSfx SND_BURN, "fire-crackling/burn", 0.5
+	LoadSfx SND_CLICK, "ui-sounds/click", 0.7
+	LoadSfx SND_COIN, "80-cc0-rpg-sfx/coin", 0.5
+	LoadSfx SND_LEVELUP, "level-up/levelup", 0.8
+	LoadSfx SND_FUSE, "fuse/bomb_fuse", 0.4
+	LoadSfx SND_WITCH, "witch-cackle/witch", 1.0
+	LoadSfx SND_HORN, "war-horns/horn", 0.8
 End Function
 
 ; Plays a sound effect at the sound volume; the same sound at most once every 4 frames.
@@ -156,7 +156,20 @@ Function PlaySfx(id, vol# = 1.0)
 	ChannelVolume ch, Clamp(vol * sndVol(id) * setSfx, 0, 1)
 End Function
 
-; Starts a music track (media/music/<name>), unless it already plays. loop: start it over when it ends.
+; The file of a music track, or "" when there is none.
+Function TrackFile$(name$)
+	Select name$
+		Case "menu" : Return "media/for-the-king/menu.ogg"
+		Case "battle1" : Return "media/battle-theme-a/battle1.ogg"
+		Case "battle2" : Return "media/epic-march/battle2.ogg"
+		Case "boss" : Return "media/dark-descent/boss.ogg"
+		Case "victory" : Return "media/fanfare/victory.ogg"
+		Case "defeat" : Return "media/defeat-theme/defeat.ogg"
+	End Select
+	Return ""
+End Function
+
+; Starts a music track (see TrackFile), unless it already plays. loop: start it over when it ends.
 Function PlayTrack(name$, loopIt = 1)
 	If name$ = musicName$ And musicCh <> 0
 		If ChannelPlaying(musicCh) Then Return
@@ -164,7 +177,7 @@ Function PlayTrack(name$, loopIt = 1)
 	StopTrack()
 	musicName$ = name$
 	musicLoop = loopIt
-	p$ = FindMedia("media/music/" + name$)
+	p$ = TrackFile(name$)
 	If p$ = "" Then Return
 	musicCh = PlayMusic(p$)
 	If musicCh <> 0 Then ChannelVolume musicCh, setMusic
@@ -183,7 +196,7 @@ Function UpdateMusic()
 	ChannelVolume musicCh, setMusic
 	If Not ChannelPlaying(musicCh)
 		If musicLoop
-			p$ = FindMedia("media/music/" + musicName$)
+			p$ = TrackFile(musicName$)
 			If p$ <> "" Then musicCh = PlayMusic(p$) : ChannelVolume musicCh, setMusic
 		EndIf
 	EndIf
@@ -191,7 +204,7 @@ End Function
 
 ; ---------------------------------------------------------------- fonts
 Function LoadFonts()
-	tf$ = "media/font/title.ttf"
+	tf$ = "media/pixtura12/title.ttf"
 	If FileType(tf$) <> 1 Then tf$ = "Georgia"
 	bf$ = "Georgia"            ; a system serif: the pixel fonts are too wide for the panels
 	fontTitle = LoadFont(tf$, Int(96 * sc))

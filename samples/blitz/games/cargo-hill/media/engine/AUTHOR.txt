@@ -1,0 +1,6 @@
+Made for Bolt
+Author: the Bolt project
+
+Generated with ffmpeg: summed sine harmonics, a seamless 2 s loop, 22.05 kHz mono.
+
+Files: engine.wav

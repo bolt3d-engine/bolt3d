@@ -1,19 +1,19 @@
 ; audio.bb - sound effects and music with the volume settings.
 
 Function LoadSfx(name$)
-	Local s = LoadSound("media/sfx/" + name)
+	Local s = LoadSound("media/" + name)
 	Return s
 End Function
 
 Function LoadAudio()
-	sClick = LoadSfx("click.wav") : sHover = LoadSfx("hover.wav")
-	sStep = LoadSfx("step.wav") : sJump = LoadSfx("jump.wav") : sLand = LoadSfx("land.wav")
-	sRopeFire = LoadSfx("rope_fire.wav") : sRopeAttach = LoadSfx("rope_attach.wav") : sRopeRelease = LoadSfx("rope_release.wav")
-	sPulse = LoadSfx("pulse.wav") : sCharge = LoadSfx("charge.wav")
-	sImpact = LoadSfx("impact.wav") : sBreak = LoadSfx("break.wav")
-	sButton = LoadSfx("button.wav") : sDoor = LoadSfx("door.wav")
-	sHum = LoadSfx("hum.ogg") : If sHum Then LoopSound sHum
-	sComplete = LoadSfx("complete.wav") : sGrab = LoadSfx("grab.wav") : sDrop = LoadSfx("drop.wav")
+	sClick = LoadSfx("interface-sounds/click.wav") : sHover = LoadSfx("interface-sounds/hover.wav")
+	sStep = LoadSfx("100-cc0-sfx-2/step.wav") : sJump = LoadSfx("100-cc0-sfx-2/jump.wav") : sLand = LoadSfx("100-cc0-sfx-2/land.wav")
+	sRopeFire = LoadSfx("rpg-sound-pack/rope_fire.wav") : sRopeAttach = LoadSfx("100-cc0-sfx-2/rope_attach.wav") : sRopeRelease = LoadSfx("100-cc0-sfx/rope_release.wav")
+	sPulse = LoadSfx("sci-fi-sounds/pulse.wav") : sCharge = LoadSfx("sci-fi-sounds/charge.wav")
+	sImpact = LoadSfx("100-cc0-sfx-2/impact.wav") : sBreak = LoadSfx("sci-fi-sounds/break.wav")
+	sButton = LoadSfx("100-cc0-sfx-2/button.wav") : sDoor = LoadSfx("sci-fi-sounds/door.wav")
+	sHum = LoadSfx("100-cc0-sfx-2/hum.ogg") : If sHum Then LoopSound sHum
+	sComplete = LoadSfx("interface-sounds/complete.wav") : sGrab = LoadSfx("interface-sounds/grab.wav") : sDrop = LoadSfx("interface-sounds/drop.wav")
 End Function
 
 Function PlaySfx(s, vol# = 1.0)
@@ -30,8 +30,8 @@ Function Music(file$)
 	If chMusic <> 0 Then StopChannel chMusic : chMusic = 0
 	gMusicFile = file
 	If file = "" Then Return
-	If FileType("media/music/" + file) <> 1 Then Return
-	chMusic = PlayMusic("media/music/" + file)
+	If FileType("media/" + file) <> 1 Then Return
+	chMusic = PlayMusic("media/" + file)
 	gMusicLevel = 0
 	If chMusic Then ChannelVolume chMusic, 0
 End Function
@@ -50,7 +50,7 @@ Function UpdateMusic(dt#)
 	If chMusic = 0 Then Return
 	If ChannelPlaying(chMusic) = 0
 		; PlayMusic plays once: start the same file over, so it loops
-		chMusic = PlayMusic("media/music/" + gMusicFile)
+		chMusic = PlayMusic("media/" + gMusicFile)
 		If chMusic = 0 Then Return
 	EndIf
 	Local target# = gMusicVol

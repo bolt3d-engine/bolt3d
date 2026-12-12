@@ -1,0 +1,7 @@
+Heavenly Loop
+Author: isaiah658
+Page: https://opengameart.org/content/heavenly-loop
+Licence: CC0 (see LICENSE.txt)
+Changes: none (copied, renamed)
+
+Files: menu.ogg

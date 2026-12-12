@@ -1,0 +1,7 @@
+Sky Blue Street (bpm165 version)
+Author: MintoDog
+Page: https://opengameart.org/content/sky-blue-street
+Licence: CC0 (see LICENSE.txt)
+Changes: none (copied, renamed)
+
+Files: level2.ogg

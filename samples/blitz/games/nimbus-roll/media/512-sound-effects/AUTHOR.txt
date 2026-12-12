@@ -1,0 +1,7 @@
+512 Sound Effects (8-bit style) (falling4, coin_single1, portal5, negative1, jump3, powerup4)
+Author: SubspaceAudio (Juhani Junkala)
+Page: https://opengameart.org/content/512-sound-effects-8-bit-style
+Licence: CC0 (see LICENSE.txt)
+Changes: none (copied, renamed)
+
+Files: fall.wav, gameover.wav, gem.wav, jump.wav, life.wav, teleport.wav

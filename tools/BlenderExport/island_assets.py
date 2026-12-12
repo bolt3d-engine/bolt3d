@@ -1,19 +1,20 @@
-"""Builds the island demo's models (samples/blitz/island/media/models) from the downloaded assets, inside Blender.
+"""Builds the island demo's models (samples/blitz/island/media) from the downloaded assets, inside Blender.
 Run by convert.ps1:
 
     blender --background --factory-startup --disable-autoexec --python island_assets.py -- \
         <source folder> <media folder> [--preview <folder>]
 
 <source folder> is samples/blitz/island/source with its archives unpacked into unpacked/<name> (convert.ps1 does
-that). Writes media/models/*.b3d, the generated gold textures into media/textures, and the boat's texture (packed in
+that). Writes media/<work>/*.b3d (island-folders.json says which folder), the generated gold textures, and the boat's texture (packed in
 its .blend) into <source>/unpacked/boat for convert.ps1 to scale. With --preview, a picture of each model is
 rendered there (Workbench) for checking by eye. Prints one "B3D {...}" line per model.
 
 Units: one Blitz3D unit is one metre. Each model stands on y = 0; palms, plants and weeds keep their own origin at
-the foot of the stem, the others are centred on it. Texture names are written as media/textures/<file>, which the
+the foot of the stem, the others are centred on it. Texture names are written as media/<work>/<file>, which the
 demo finds from its own folder.
 """
 
+import json
 import math
 import os
 import sys
@@ -26,18 +27,27 @@ from mathutils import Matrix, Vector, noise
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import export_b3d  # noqa: E402
 
-PREFIX = "media/textures/"
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "island-folders.json"), encoding="utf-8") as f:
+    FOLDERS = {file: folder for folder, files in json.load(f).items() if folder != "_comment" for file in files}
+
+
+def placed(file):
+    """The file's path as the demo names it: media/<the folder of its work>/<file>."""
+    return f"media/{FOLDERS[file]}/{file}"
 
 
 class Build:
     def __init__(self, source, media, preview):
         self.source = source
         self.unpacked = os.path.join(source, "unpacked")
-        self.models = os.path.join(media, "models")
-        self.textures = os.path.join(media, "textures")
+        self.media = media
         self.preview = preview
-        os.makedirs(self.models, exist_ok=True)
-        os.makedirs(self.textures, exist_ok=True)
+
+    def path(self, file):
+        """Where the file goes, its folder made."""
+        folder = os.path.join(self.media, FOLDERS[file])
+        os.makedirs(folder, exist_ok=True)
+        return os.path.join(folder, file)
 
     # ------------------------------------------------------------ helpers
 
@@ -60,7 +70,7 @@ class Build:
 
     @staticmethod
     def material(image_name, cut_out=False, tint=None):
-        """A material whose Base Color is an image named image_name (the texture's file in media/textures); a
+        """A material whose Base Color is an image named image_name (the texture's file); a
         cut-out one also takes the image's alpha; a tint becomes the brush colour (b3d_rgb)."""
         mat = bpy.data.materials.new(os.path.splitext(image_name)[0])
         if tint is not None:
@@ -121,7 +131,7 @@ class Build:
         self.place(objects, centre)
         if self.preview:
             self.render(name, objects)
-        summary = export_b3d.export(os.path.join(self.models, name + ".b3d"), objects, PREFIX)
+        summary = export_b3d.export(self.path(name + ".b3d"), objects, placed)
         print("B3D", summary)
         return summary
 
@@ -411,7 +421,7 @@ class Build:
             co = mesh.vertices[loop.vertex_index].co
             uv.uv[loop.index].vector = ((co.x - lo.x) / (hi.x - lo.x) * 2, (co.y - lo.y) / (hi.y - lo.y) * 2)
         self.paint([plane], self.material("gold_coins.png"))
-        self.coin_texture(os.path.join(self.textures, "gold_coins.png"), os.path.join(self.textures, "gold_coins_n.png"))
+        self.coin_texture(self.path("gold_coins.png"), self.path("gold_coins_n.png"))
         self.export("gold_pile", [plane], scale=0.8 / max(hi.x - lo.x, hi.y - lo.y))
 
     @staticmethod

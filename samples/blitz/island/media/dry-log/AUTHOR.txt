@@ -1,0 +1,7 @@
+Dry log
+Author: carlosjorgereis
+Page: https://opengameart.org/content/dry-log
+Licence: CC0 (see LICENSE.txt)
+Changes: COLLADA to .b3d, scaled to 2.2 m long; textures PNG to JPG; ambient occlusion map left out
+
+Files: log.b3d, log.jpg, log_n.jpg

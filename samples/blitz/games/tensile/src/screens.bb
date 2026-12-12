@@ -167,7 +167,7 @@ End Function
 ; Returns: 1 play, 2 level select (sets gLevel), 5 quit.
 Function MainMenu()
 	ShowPointer
-	Music("menu.ogg")
+	Music("mysterious-calm/menu.ogg")
 	If gMenuScene = 0 Then BuildMenuScene()
 	gMenuSel = 0
 	MenuReset(5)
@@ -325,14 +325,14 @@ Function OnOff$(v)
 	Return "Off"
 End Function
 
-; ---- Credits (from media/credits.txt) ----
+; ---- Credits (from credits.txt) ----
 
 Dim gCreditLine$(200)
 Global gCreditCount = 0
 
 Function LoadCredits()
 	gCreditCount = 0
-	Local f = ReadFile("media/credits.txt")
+	Local f = ReadFile("credits.txt")
 	If f = 0 Then Return
 	While Eof(f) = 0 And gCreditCount < 200
 		gCreditLine(gCreditCount) = ReadLine(f)
@@ -397,7 +397,7 @@ End Function
 ; ---- The end of the demo ----
 
 Function EndingScreen()
-	Music("menu.ogg")
+	Music("mysterious-calm/menu.ogg")
 	ShowPointer
 	BuildMenuScene()
 	FlushKeys : FlushMouse

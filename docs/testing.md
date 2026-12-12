@@ -139,7 +139,7 @@ they are never compared with it. The four Quake 3 level scenes on a generated le
 `The_level_scene_looks_as_recorded`) open `Graphics3D 640,480,0,2` and load `gallery.bsp`, which the test writes with
 its textures into a temporary folder first (`World3DSceneTests.WriteGallery`, from `BspWriter.Gallery`). The three
 real level scenes (`Scenes/bsp-oa_dm1-*.bb`, test `The_real_level_scene_looks_as_recorded`) load OpenArena's
-`oa_dm1.bsp` and run in `samples/blitz/level`, where it lies with its textures. Their real
+`oa_dm1.bsp` and run in `samples/blitz/level/media/oa_dm1`, where it lies with its textures. Their real
 Blitz3D pictures were taken with the oracle's `--picture` on a folder of those files (`--files`) and are in
 `docs/reports/bsp-side-by-side/`, measured in `docs/reports/bsp.md`; `tools/SideBySide` leaves these scenes out of
 Milestone 2's page.
@@ -163,7 +163,7 @@ guarded by three sets of pictures in `tests/Bolt.Blitz.SmokeTests`, all compared
   folder on a test clock (`MilliSecs` is 16 ms per present), and the picture at the tenth present is compared. The
   test also checks that nothing reaches the debug log.
 - **`Island/Baselines/`** (`IslandTests`): the island, run muted in debug mode from its own folder as
-  `island.bb -- still small` (the island's clock standing still: fixed island time, sway and wobble speed 0; the
+  `main.bb -- still small` (the island's clock standing still: fixed island time, sway and wobble speed 0; the
   plants are always scattered from the same `SeedRnd`), with a
   test clock in place of `MilliSecs` that moves the tour on by a set time a frame (half a second for the stops'
   pictures). The tour runs to its end by
@@ -197,7 +197,7 @@ clock (the wobble, sway and `uTime` of effect files) from the host's real `Milli
 unset, the real clock is used as in a normal run. `World3DEffectSceneTests` shows it: `wobble.bb` with its wobble
 moving, drawn at fixed times, gives the same picture for the same time and is compared with
 `EffectScenes/Baselines/wobble-moving-1250ms.png`. The older tests (the island, `DemoTests`) do not set it yet and
-still show such things only with their speed at 0 or not at all (`effects.bb` is pictured on the blur, not the
+still show such things only with their speed at 0 or not at all (`effects` is pictured on the blur, not the
 wobble).
 
 The side-by-side review page, [`reports/m2-side-by-side/index.html`](reports/m2-side-by-side/index.html), shows each of

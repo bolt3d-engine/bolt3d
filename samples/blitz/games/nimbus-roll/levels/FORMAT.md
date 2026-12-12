@@ -20,7 +20,7 @@ autopilot route.
 name Up and Over                 ; shown in menus and the HUD
 intro Ramps lift you, jumps...   ; one line shown under the level in level select
 par 60                           ; seconds; finishing faster gives a time bonus
-music level2                     ; level1, level2 or level3 (media/music/<name>.ogg)
+music level2                     ; level1, level2 or level3 (their files: TuneFile in src/audio.bb)
 sky 1                            ; 0 morning, 1 noon, 2 sunset, 3 twilight
 camera 0                         ; starting camera yaw in degrees: 0 looks north, 90 east, -90 west, 180 south
 lives 3                          ; lives for this level (default 3)

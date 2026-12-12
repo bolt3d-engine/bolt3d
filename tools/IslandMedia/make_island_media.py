@@ -5,11 +5,10 @@ seaweed, a soft glow for flames and drips).
     python tools/IslandMedia/make_island_media.py [media folder]
 
 Needs Python 3 with numpy and nothing else; no network. Deterministic: the same pixels on every run (fixed seeds;
-the PNG bytes, written here with zlib level 9, can differ with the zlib build). The outputs are committed; this
-script documents and remakes them. tools/BlenderExport/convert.ps1 writes the downloaded textures into the same
-media/textures folder and leaves these alone, so the two may run in either order.
+the PNG bytes, written here with zlib level 9, can differ with the zlib build). The outputs are committed, each in
+the folder of its own (media/grass, media/glow, ...); this script documents and remakes them.
 
-The cave's axis and the brook's course below are the same numbers as the Data lines in samples/blitz/island/world.bb
+The cave's axis and the brook's course below are the same numbers as the Data lines in samples/blitz/island/src/world.bb
 (CavePath, BrookPath) and are splined the same way: change both together.
 """
 import os
@@ -263,8 +262,8 @@ def grass(folder):
     r = (0.25 + 0.13 * dry) * shade * 1.3
     g = (0.40 + 0.03 * dry) * shade * 1.3
     b = (0.15 + 0.01 * dry) * shade * 1.3
-    write_png(os.path.join(folder, "textures", "grass.png"), np.stack([to_bytes(r), to_bytes(g), to_bytes(b)], axis=-1))
-    write_png(os.path.join(folder, "textures", "grass_n.png"), normal_map(blur(fine + blades, 1), 6.0))
+    write_png(os.path.join(folder, "grass", "grass.png"), np.stack([to_bytes(r), to_bytes(g), to_bytes(b)], axis=-1))
+    write_png(os.path.join(folder, "grass", "grass_n.png"), normal_map(blur(fine + blades, 1), 6.0))
 
 
 def wet_specular(folder):
@@ -278,7 +277,7 @@ def wet_specular(folder):
     streaks = smooth(0.80, 0.97, streaks)
     wet = np.clip(0.12 + 0.75 * np.maximum(pools, streaks * 0.9) + 0.15 * (fbm(size, 64, 2, rng) - 0.5), 0, 1)
     grey = to_bytes(wet)
-    write_png(os.path.join(folder, "textures", "wet_spec.png"), np.stack([grey, grey, grey], axis=-1))
+    write_png(os.path.join(folder, "wet-stone", "wet_spec.png"), np.stack([grey, grey, grey], axis=-1))
 
 
 def inside_polygon(px, py, polygon):
@@ -324,8 +323,8 @@ def emblem(folder):
     dark = 1 - 0.35 * np.clip(blur(bolt_mask + rim + studs, 7, wrap=False) - (bolt_mask + rim + studs), 0, 1)
     rgb = np.stack([r_ * dark, g_ * dark, b_ * dark], axis=-1) * coin[..., None] \
         + np.array([0.35, 0.24, 0.05]) * (1 - coin[..., None])
-    write_png(os.path.join(folder, "textures", "emblem.png"), to_bytes(rgb))
-    write_png(os.path.join(folder, "textures", "emblem_n.png"), normal_map(height, 9.0, wrap=False))
+    write_png(os.path.join(folder, "emblem", "emblem.png"), to_bytes(rgb))
+    write_png(os.path.join(folder, "emblem", "emblem_n.png"), normal_map(height, 9.0, wrap=False))
 
 
 def seaweed(folder):
@@ -353,7 +352,7 @@ def seaweed(folder):
     rgb = np.stack([shade * 0.34, shade * 0.52, shade * 0.20], axis=-1)
     rgb = np.maximum(rgb, 0.02) * (alpha[..., None] > 0.5)               # not black where it shows, black elsewhere
     rgba = np.concatenate([to_bytes(rgb), to_bytes((alpha > 0.5).astype(float))[..., None]], axis=-1)
-    write_png(os.path.join(folder, "textures", "seaweed.png"), rgba)
+    write_png(os.path.join(folder, "seaweed", "seaweed.png"), rgba)
 
 
 def glow(folder):
@@ -363,7 +362,7 @@ def glow(folder):
     r = np.hypot(c[None, :], c[:, None])
     v = np.clip(1 - r, 0, 1) ** 2.2
     grey = to_bytes(v)
-    write_png(os.path.join(folder, "textures", "glow.png"), np.stack([grey, grey, grey], axis=-1))
+    write_png(os.path.join(folder, "glow", "glow.png"), np.stack([grey, grey, grey], axis=-1))
 
 
 def main():

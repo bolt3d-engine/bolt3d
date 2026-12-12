@@ -324,7 +324,7 @@ End Function
 
 ; Returns 1 Play, 2 Level select, 3 Garage, 4 Settings, 5 Credits, 6 Quit, -1 for Esc.
 Function MainMenu()
-	PlayTune("menu.mp3")
+	PlayTune("country/menu.mp3")
 	Local sc# = UiScale()
 	FlushKeys
 	ScrFrames = 0
@@ -368,7 +368,7 @@ End Function
 
 ; Returns the level chosen, or 0 for Esc.
 Function LevelSelect()
-	PlayTune("menu.mp3")
+	PlayTune("country/menu.mp3")
 	Local sc# = UiScale()
 	Local sel = NextLevelToPlay() - 1
 	FlushKeys
@@ -446,7 +446,7 @@ End Function
 ; Garage
 
 Function GarageScreen()
-	PlayTune("menu.mp3")
+	PlayTune("country/menu.mp3")
 	Local sc# = UiScale()
 	Local sel = 0, msg$ = "", msgT = 0, fr = 0
 	Local autoCoins = Coins, autoW = UpWheels, autoS = UpSprings, autoE = UpEngine
@@ -558,7 +558,7 @@ Function VolText$(v#)
 End Function
 
 Function SettingsScreen()
-	If MusicFile = "" Then PlayTune("menu.mp3")
+	If MusicFile = "" Then PlayTune("country/menu.mp3")
 	Local sc# = UiScale()
 	Local sel = 0, note$ = "", startWin = WinSize
 	FlushKeys
@@ -658,8 +658,8 @@ Function ReadCredits()
 	AddCred("Bolt, a Blitz3D-compatible engine on .NET")
 	AddCred("Programmed in Blitz BASIC")
 	AddCred("")
-	If FileType("media/credits.txt") = 1
-		Local f = ReadFile("media/credits.txt")
+	If FileType("credits.txt") = 1
+		Local f = ReadFile("credits.txt")
 		If f
 			Repeat
 				If Eof(f) Then Exit
@@ -678,7 +678,7 @@ Function IsCredHeader(t$)
 End Function
 
 Function CreditsScreen()
-	PlayTune("menu.mp3")
+	PlayTune("country/menu.mp3")
 	Local sc# = UiScale()
 	Local scroll# = 0
 	FlushKeys
@@ -898,7 +898,7 @@ Function PlayFrom(n)
 			n = n + 1
 		EndIf
 	Forever
-	PlayTune("menu.mp3")
+	PlayTune("country/menu.mp3")
 End Function
 
 ; A delivery: medal, coins, bests, unlock; saved.
@@ -919,7 +919,7 @@ End Function
 
 ; The level complete screen: 1 next level, 2 retry, 3 menu. last: the first time through the last level.
 Function LevelCompleteScreen(n, finalLvl = False)
-	PlayTune("menu.mp3")
+	PlayTune("country/menu.mp3")
 	If AutoTest = False Then PlaySfx(SndWin)
 	Local sc# = UiScale()
 	Local sel = 0
@@ -979,7 +979,7 @@ Function LevelCompleteScreen(n, finalLvl = False)
 				Case "Retry" : Return 2
 				Case "Garage"
 					GarageScreen()
-					PlayTune("menu.mp3")
+					PlayTune("country/menu.mp3")
 					FlushKeys
 				Case "Menu" : Return 3
 			End Select
@@ -989,7 +989,7 @@ End Function
 
 ; The level failed screen: 2 retry, 3 menu (Garage is handled here).
 Function LevelFailedScreen(n)
-	PlayTune("menu.mp3")
+	PlayTune("country/menu.mp3")
 	Local sc# = UiScale()
 	Local sel = 0
 	FlushKeys
@@ -1023,7 +1023,7 @@ Function LevelFailedScreen(n)
 				Case 0 : Return 2
 				Case 1
 					GarageScreen()
-					PlayTune("menu.mp3")
+					PlayTune("country/menu.mp3")
 					FlushKeys
 				Case 2 : Return 3
 			End Select
@@ -1035,7 +1035,7 @@ End Function
 ; The ending
 
 Function EndingScreen()
-	PlayTune("ending.mp3")
+	PlayTune("childrens-march/ending.mp3")
 	Local sc# = UiScale()
 	Local gold = 0, silver = 0, bronze = 0
 	For i = 1 To LEVEL_COUNT

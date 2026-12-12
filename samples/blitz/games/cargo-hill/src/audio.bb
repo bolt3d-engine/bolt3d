@@ -1,17 +1,17 @@
 ; audio.bb - sound effects, the engine's hum and the music, with the volume settings.
 
 Function LoadSfx(name$)
-	Local f$ = "media/sfx/" + name
+	Local f$ = "media/" + name
 	If FileType(f) <> 1 Then Return 0
 	Return LoadSound(f)
 End Function
 
 Function LoadAudio()
-	SndClick = LoadSfx("click.ogg") : SndMove = LoadSfx("move.ogg") : SndBack = LoadSfx("back.ogg")
-	SndThud = LoadSfx("wood.ogg") : SndClang = LoadSfx("metal.ogg") : SndGlass = LoadSfx("glass.ogg")
-	SndCoin = LoadSfx("coin.wav") : SndWin = LoadSfx("complete.wav") : SndFail = LoadSfx("fail.wav")
-	SndBoing = LoadSfx("boing.ogg") : SndBuy = SndCoin
-	SndEngine = LoadSfx("engine.wav")
+	SndClick = LoadSfx("interface-sounds/click.ogg") : SndMove = LoadSfx("interface-sounds/move.ogg") : SndBack = LoadSfx("interface-sounds/back.ogg")
+	SndThud = LoadSfx("100-cc0-sfx-2/wood.ogg") : SndClang = LoadSfx("100-cc0-sfx-2/metal.ogg") : SndGlass = LoadSfx("100-cc0-sfx/glass.ogg")
+	SndCoin = LoadSfx("512-sound-effects/coin.wav") : SndWin = LoadSfx("512-sound-effects/complete.wav") : SndFail = LoadSfx("512-sound-effects/fail.wav")
+	SndBoing = LoadSfx("100-cc0-sfx/boing.ogg") : SndBuy = SndCoin
+	SndEngine = LoadSfx("engine/engine.wav")
 	If SndEngine Then LoopSound SndEngine
 End Function
 
@@ -37,14 +37,14 @@ Function StopEngine()
 	If ChEngine <> 0 Then StopChannel ChEngine : ChEngine = 0
 End Function
 
-; Starts a tune (from media/music), unless it is already playing.
+; Starts a tune (its folder and file in media), unless it is already playing.
 Function PlayTune(file$)
 	If file = MusicFile And ChMusic <> 0 Then Return
 	If ChMusic <> 0 Then StopChannel ChMusic : ChMusic = 0
 	MusicFile = file
 	If file = "" Then Return
-	If FileType("media/music/" + file) <> 1 Then Return
-	ChMusic = PlayMusic("media/music/" + file)
+	If FileType("media/" + file) <> 1 Then Return
+	ChMusic = PlayMusic("media/" + file)
 	If ChMusic Then ChannelVolume ChMusic, MusicVol * 0.6
 End Function
 
@@ -52,13 +52,13 @@ End Function
 Function UpdateMusic()
 	If ChMusic = 0 Then Return
 	If ChannelPlaying(ChMusic) = 0
-		ChMusic = PlayMusic("media/music/" + MusicFile)
+		ChMusic = PlayMusic("media/" + MusicFile)
 	EndIf
 	If ChMusic Then ChannelVolume ChMusic, MusicVol * 0.6
 End Function
 
 Function LevelTune$(n)
-	If n = 7 Then Return "night.mp3"
-	If n Mod 2 = 1 Then Return "level1.mp3"
-	Return "level2.mp3"
+	If n = 7 Then Return "moongate/night.mp3"
+	If n Mod 2 = 1 Then Return "banjo-something/level1.mp3"
+	Return "backfoot/level2.mp3"
 End Function

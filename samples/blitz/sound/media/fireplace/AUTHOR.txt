@@ -1,0 +1,7 @@
+Fireplace Sound loop
+Author: PagDev
+Page: https://opengameart.org/content/fireplace-sound-loop
+Licence: CC0 (see LICENSE.txt)
+Changes: converted or scaled for Bolt
+
+Files: fire.ogg

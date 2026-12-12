@@ -18,7 +18,7 @@ dotnet run --project tools/Bolt.Ide
 Files named after `--` are opened at start:
 
 ```
-dotnet run --project tools/Bolt.Ide -- samples/blitz/bounce.bb
+dotnet run --project tools/Bolt.Ide -- samples/blitz/bounce/main.bb
 ```
 
 The IDE never opens a web browser or any other program: not for help, not for a link, not for a licence. A link that
@@ -167,8 +167,9 @@ in that file's tab when it is open, and always in the status line.
 Only the first error is shown, because the compiler stops at the first.
 
 **Which file is checked.** A file that another program includes is checked as part of that program, so
-`island/world.bb` opened alone gets no false error. The main file is the tab's own file, unless another open tab includes
-it, or else a `.bb` file in the same folder that includes it (the first by name). F5 still runs the active tab's own
+`island/src/world.bb` opened alone gets no false error. The main file is the tab's own file, unless another open tab
+includes it, or else a `.bb` file in the same folder that includes it (the first by name), or else one in the folder
+above: a program's `src` lies beside its `main.bb`. F5 still runs the active tab's own
 file, as `bolt run` would.
 
 ## Running and stopping
@@ -252,9 +253,11 @@ Headings, paragraphs, bold, italic, inline code, fenced code blocks, bulleted an
 Anything else is shown as plain text. Code blocks use the editor's colours.
 
 A fenced block marked `bb run` gets two buttons, Open in a new tab and Run. Run writes the code to
-`help/help-example.bb` in the scratch folder and runs it from there. The files of the examples' `media` and `sprites`
-folders are copied beside `help` first (when missing or older), so `../media/…` and `../sprites/…` load as they do from
-`examples/tutorials`. An error link into that copy opens it read-only: the next Run overwrites it.
+`help/help-example.bb` in the scratch folder and runs it from there. The `media` and `sprites` folders of
+`docs/help` are copied beside that folder first (the files missing or older), so `../media/…` and `../sprites/…` mean
+the same as from the page's own file. On the page of an example (`(help: …)` in `examples.md`), the example's own
+`media` folder is copied beside the code, so a tutorial's page can end with the program itself. An error link into that
+copy opens it read-only: the next Run overwrites it.
 
 ### Links
 
@@ -328,11 +331,11 @@ What the command does, in a sentence or two. The first sentence is shown beside 
 - Where `docs/blitz-differences.md` lists a difference for the command, one item of `Things to know` says so, starting
   "In Blitz3D".
 - An implemented command needs an `Example`: a short complete program, usually under 30 lines, that stands alone. The tests compile
-  every `bb` block as a whole program, as `samples/blitz/tutorials/help-block.bb`.
+  every `bb` block as a whole program, as a file in `docs/help/commands`.
 - A block marked `bb run` gets the Run button. A block marked `bb` does not. Use `bb` when the program writes or deletes
   files, starts another program, needs a model, shader or other file the examples do not have, or plays sound, and say
   why under the block. A `run` block uses no sound command (`Sound`, `Music`, `Channel`).
-- An example loads media only from `samples/blitz/media` and `samples/blitz/sprites`, as `../media/stones.png` and
+- An example loads media only from `docs/help/media` and `docs/help/sprites`, as `../media/stones.png` and
   `../sprites/ship.bmp`, or draws what it needs. Any other file name fails the tests unless the program creates the file.
 - A window is at most 640 by 480 pixels. `Graphics3D` is allowed. A loop ends on Esc: `While Not KeyHit(1)`. `Not`
   applies to everything after it, as in Blitz3D, so `While Not KeyHit(1) And n < 40` never ends and `a And Not b` does
@@ -371,10 +374,22 @@ checks that. For a category of Bolt's own commands, say that real Blitz3D does n
 
 ### An example, a game or a demo
 
-Put the program in `samples/blitz/`, then add a line to the right group of `docs/help/examples.md`:
+Each has a folder of its own, so that the project pane shows its files and nothing else:
 
 ```
-- [Title](path/from/samples/blitz.bb): One line about what it shows. (help: examples/<name>)
+samples/blitz/<name>/              (games/<name>/ for a game, tutorials/<nn>-<name>/ for a tutorial)
+  main.bb                          the program
+  src/*.bb                         its other source files, if any
+  media/<work>/                    one folder for each work: the files of one download together, whatever their kind
+    <files>
+    LICENSE.txt                    the licence
+    AUTHOR.txt                     title, author, page, licence, what was changed, the files
+```
+
+Two examples that load the same file each have a copy. Then add a line to the right group of `docs/help/examples.md`:
+
+```
+- [Title](<name>/main.bb): One line about what it shows. (help: examples/<name>)
 ```
 
 The groups are the level-2 headings `Tutorials`, `Examples`, `Games` and `Demos`, shown in that order; a group with no
@@ -387,11 +402,12 @@ game and to every example that uses media from outside the project:
 1. Write the page `docs/help/examples/<name>.md`: a level-1 title, what the program shows, `## Keys`,
    `## Commands to read about` (links such as `[Flip](command:Flip)`), and, when it uses third-party media,
    `## Media` with one item for each work: its title, author, licence and a link to its page, written as `[title](https://opengameart.org/...)`.
-2. Credit the media. Put each file in `samples/blitz/CREDITS.md`: one table row with the file (a path relative to
-   `samples/blitz`; a folder of files from one work may end in `/*`), the work, the author, the licence (CC0, CC-BY 3.0
+2. Credit the media. Write `LICENSE.txt` and `AUTHOR.txt` in the folder of each work, and put each file in
+   `samples/blitz/CREDITS.md`: one table row with the file (a path relative to `samples/blitz`), the work, the author, the licence (CC0, CC-BY 3.0
    or 4.0, OGA-BY 3.0 or 4.0, CC-BY-SA 3.0 or 4.0), the work's page on `https://opengameart.org/` and whether the file
    was changed. A file made for the project goes in the list "Made for Bolt" instead. The program starts with a comment
-   that names the author and the licence of what it loads. The island keeps its own `island/CREDITS.md`.
+   that names the author and the licence of what it loads. The island, the
+   level, the shark and each game keep a `CREDITS.md` of their own.
 3. Keep the media small (the credited files together stay under 15 MB), name the files in lower case, and write paths
    in the program with `/`, with no drive letter.
 
@@ -401,14 +417,13 @@ game and to every example that uses media from outside the project:
    what deletes them. (On Linux and macOS `SystemProperty("tempdir")` returns backslashes, a known fault; the programs add a
    `/` after it if it does not end with a separator, and use the result as it is.)
 
-`tests/Bolt.Ide.Tests/Core/ExampleMediaTests.cs` checks all of this: every media file is credited, every row is
-whole, and a program that loads a credited work has a page with a `## Media` section that names the author.
+`tests/Bolt.Ide.Tests/Core/ExampleMediaTests.cs` checks all of this: every work has its folder with both files,
+every media file is credited, every row is whole, and a program that loads a credited work has a page with a `## Media` section that names the author.
 
 ### A tutorial
 
-1. Write the finished program as `samples/blitz/tutorials/<nn>-<name>.bb`. Use only media already in
-   `samples/blitz/media`, or draw what you need in the program, so `../media` paths work both in the repository and
-   beside the application.
+1. Write the finished program as `samples/blitz/tutorials/<nn>-<name>/main.bb`, with the media it loads in
+   `media/<work>/` beside it. The last `bb run` block of the page must be this program, word for word.
 2. Write the page `docs/help/tutorials/<nn>-<name>.md`: a level-1 heading, a short introduction, then steps with a
    small block of code each (the six existing pages show the shape).
 3. List it under `## Tutorials` in `examples.md`, ending the line with `(help: tutorials/<nn>-<name>)`. The entry then

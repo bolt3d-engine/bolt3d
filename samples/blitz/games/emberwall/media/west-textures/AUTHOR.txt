@@ -1,0 +1,11 @@
+Wall, grass, rock, stone, wood and dirt (480)
+Author: West
+Page: https://opengameart.org/content/wall-grass-rock-stone-wood-and-dirt-480
+Licence: CC0 (see LICENSE.txt)
+
+Files:
+- dirt.jpg: from Wall, grass, rock, stone, wood and dirt (480) (dirt 1). Changes: PNG converted to JPEG
+- grass.jpg: from Wall, grass, rock, stone, wood and dirt (480) (grass1). Changes: PNG converted to JPEG
+- roof.jpg: from Wall, grass, rock, stone, wood and dirt (480) (tile roof 1). Changes: PNG converted to JPEG
+- stone.jpg: from Wall, grass, rock, stone, wood and dirt (480) (stone wall 5). Changes: PNG converted to JPEG
+- wood.jpg: from Wall, grass, rock, stone, wood and dirt (480) (planks). Changes: PNG converted to JPEG

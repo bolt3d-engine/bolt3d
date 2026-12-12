@@ -1,0 +1,7 @@
+100 CC0 SFX (explosion) + 75 CC0 breaking / falling / hit sfx (bfh1_rock_breaking_01)
+Author: rubberduck
+Page: https://opengameart.org/content/100-cc0-sfx , https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
+Licence: CC0 (see LICENSE.txt)
+Changes: Explosion low-passed and mixed with a delayed rock-breaking sound
+
+Files: meteor.ogg

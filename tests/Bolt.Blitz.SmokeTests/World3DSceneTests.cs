@@ -32,7 +32,7 @@ public sealed class World3DSceneTests
     public static readonly string[] LevelNames = ["bsp-lightmaps-on", "bsp-lightmaps-off", "bsp-gamma", "bsp-patch"];
 
     /// <summary>The real level scenes (<c>bsp-oa_dm1-*.bb</c>): each loads OpenArena's <c>oa_dm1.bsp</c> and runs in
-    /// the sample's level folder (<see cref="RealLevelFolder"/>), at 640x480 like the other level scenes.</summary>
+    /// the sample's media folder (<see cref="RealLevelFolder"/>), at 640x480 like the other level scenes.</summary>
     public static readonly string[] RealLevelNames = ["bsp-oa_dm1-1", "bsp-oa_dm1-2", "bsp-oa_dm1-3"];
 
     const string SceneGraphics = "Graphics3D 320,240,0,2", LevelGraphics = "Graphics3D 640,480,0,2";
@@ -56,9 +56,9 @@ public sealed class World3DSceneTests
 
     static string Folder([CallerFilePath] string thisFile = "") => Path.Combine(Path.GetDirectoryName(thisFile)!, "Scenes");
 
-    /// <summary>samples/blitz/level: the real level and its textures.</summary>
+    /// <summary>samples/blitz/level/media/oa_dm1: the real level and its textures.</summary>
     static string RealLevelFolder([CallerFilePath] string thisFile = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "samples", "blitz", "level"));
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "samples", "blitz", "level", "media", "oa_dm1"));
 
     [Theory]
     [MemberData(nameof(Scenes))]

@@ -1,0 +1,13 @@
+oa_dm1, a level of OpenArena ("Place of Two Deaths"), with the textures its faces name
+Author: the OpenArena Team and the others named in the Debian copyright file
+Page: https://openarena.ws/ , https://sources.debian.org/src/openarena-maps/0.8.5split-14/
+Licence: GNU General Public License, version 2 or later (see LICENSE.txt, the text of version 2)
+Changes: none; the textures' folders are flattened
+
+This folder is under the GPL and apart from Bolt's own code: keep LICENSE.txt and this file with it when you share it.
+The source of every file is listed in the CREDITS.md of this example.
+
+Files: atech2_c.jpg, atech3_a.jpg, baseboard09.jpg, baseboard10_f.jpg, blocks10.jpg, blocks17g.jpg, blocks18c.jpg,
+blocks18cblood.jpg, border7.jpg, ceil1_38.tga, dark_block.jpg, deeprust.jpg, dirty_pewter.jpg, flame2.tga,
+largerblock3b3dim.jpg, light_base.jpg, oa_dm1.bsp, pewter.jpg, pitted_rust.jpg, pitted_rust3.jpg,
+pitted_rust3_black.jpg, proto_brik.jpg, skull2.jpg, torch.jpg, wood2.jpg, xlight5.jpg

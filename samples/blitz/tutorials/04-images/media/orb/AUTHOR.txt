@@ -1,0 +1,6 @@
+Made for Bolt
+Author: the Bolt project
+
+Drawn by tools/ExampleMedia/make-sprites.ps1 (no outside source).
+
+Files: orb.bmp

@@ -1,0 +1,7 @@
+Interface Sounds (click_001, tick_001, back_001)
+Author: Kenney
+Page: https://opengameart.org/content/interface-sounds
+Licence: CC0 (see LICENSE.txt)
+Changes: none (copied, renamed)
+
+Files: back.ogg, click.ogg, move.ogg

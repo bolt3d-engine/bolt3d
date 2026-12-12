@@ -499,3 +499,6 @@ samples/blitz/island/source/
 
 # The OBJ model of the picture scene objmodel.bb (a hand-written source file, not build output)
 !tests/Bolt.Blitz.SmokeTests/EffectScenes/*.obj
+
+# The shark demo's model
+!samples/blitz/**/media/**/*.obj

@@ -1,0 +1,7 @@
+Pixtura12 Medieval Pixel Font (Pixtura12.ttf)
+Author: eishiya
+Page: https://opengameart.org/content/pixtura12-medieval-pixel-font
+Licence: CC-BY 4.0 (see LICENSE.txt)
+Changes: None
+
+Files: title.ttf

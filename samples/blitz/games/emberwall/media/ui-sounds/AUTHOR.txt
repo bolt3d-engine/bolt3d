@@ -1,0 +1,7 @@
+51 UI sound effects (click3)
+Author: Kenney
+Page: https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks
+Licence: CC0 (see LICENSE.txt)
+Changes: WAV converted to Ogg Vorbis
+
+Files: click.ogg

@@ -1,0 +1,7 @@
+100 CC0 SFX (spring_05, bell_01, door_01, switch_02)
+Author: rubberduck
+Page: https://opengameart.org/content/100-cc0-sfx
+Licence: CC0 (see LICENSE.txt)
+Changes: none (copied, renamed)
+
+Files: bumper.ogg, checkpoint.ogg, door.ogg, switch.ogg

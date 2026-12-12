@@ -1,0 +1,7 @@
+Tropical shrubs
+Author: Yughues (Nobiax)
+Page: https://opengameart.org/content/tropical-shrubs
+Licence: CC0 (see LICENSE.txt)
+Changes: OBJ to .b3d, scaled 0.008 (0.7 to 1.6 m); cut-out PNG
+
+Files: shrub_1.b3d, shrub_1.png, shrub_1_n.jpg, shrub_2.b3d, shrub_2.png, shrub_2_n.jpg, shrub_3.b3d, shrub_3.png, shrub_3_n.jpg, shrub_4.b3d, shrub_4.png, shrub_4_n.jpg, shrub_5.b3d, shrub_5.png, shrub_5_n.jpg

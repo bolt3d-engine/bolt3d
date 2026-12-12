@@ -1,0 +1,7 @@
+clouds skybox 1
+Author: Luke.RUSTLTD
+Page: https://opengameart.org/content/clouds-skybox-1
+Licence: CC0 (see LICENSE.txt)
+Changes: BMP to JPG, 1024 x 1024, face names as in the pack
+
+Files: clouds_down.jpg, clouds_east.jpg, clouds_north.jpg, clouds_south.jpg, clouds_up.jpg, clouds_west.jpg

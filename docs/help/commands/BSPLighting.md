@@ -25,9 +25,9 @@ Switches a Quake 3 level between lighting by its lightmaps and lighting by the c
 Graphics3D 640,480,0,2
 SetBuffer BackBuffer()
 
-; The level of the sample level.bb, its lightmaps brightened with a gamma of 0.5.
-level = LoadBSP("level/oa_dm1.bsp", 0.5)
-If level = 0 Then RuntimeError "Could not load level/oa_dm1.bsp"
+; The level of the example "level", its lightmaps brightened with a gamma of 0.5.
+level = LoadBSP("media/oa_dm1/oa_dm1.bsp", 0.5)
+If level = 0 Then RuntimeError "Could not load media/oa_dm1/oa_dm1.bsp"
 ScaleEntity level, 0.03125, 0.03125, 0.03125   ; Quake units to metres
 
 cam = CreateCamera()
@@ -53,4 +53,4 @@ Wend
 End
 ```
 
-There is no Run button because the program needs the level file of the sample [level.bb](example:level.bb). Save it in the `samples/blitz` folder, beside `level.bb`, and run it from there. Press Space to switch the lighting.
+There is no Run button because the program needs the level file of the sample [level](example:level/main.bb). Save it in the folder `samples/blitz/level`, beside `main.bb`, and run it from there. Press Space to switch the lighting.

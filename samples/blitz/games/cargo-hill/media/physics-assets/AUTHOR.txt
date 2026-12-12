@@ -1,0 +1,7 @@
+Physics assets (elementWood010)
+Author: Kenney
+Page: https://opengameart.org/content/physics-assets
+Licence: CC0 (see LICENSE.txt)
+Changes: scaled 70 to 64 px, alpha turned into black colour key
+
+Files: crate.png

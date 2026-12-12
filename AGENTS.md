@@ -50,7 +50,7 @@ A program opens a real window; you cannot watch or play it. Build ways to check 
   (convert BMP to PNG if your image reader needs it). Look at every screen you build: menus, HUD, each level.
 - **Test modes through `CommandLine()`.** For example `-- autotest`: skip the intro, start level N, drive the player
   with scripted input or a simple bot for a fixed number of frames, `Print` positions, scores and state, save
-  screenshots at chosen frames, then `End`. `samples/blitz/island/island.bb` does this (`-- still`, `-- path`,
+  screenshots at chosen frames, then `End`. `samples/blitz/island/main.bb` does this (`-- still`, `-- path`,
   `-- bench`): read it. Keep the normal game the default, with no test switch on.
 - **Fixed time in tests.** Drive game time from a frame counter (or step physics by a fixed amount each frame) in test
   mode, so runs repeat exactly; `MilliSecs()` makes them vary.
@@ -73,7 +73,7 @@ A program opens a real window; you cannot watch or play it. Build ways to check 
 | Physics, all rules (gravity, time, joints, shapes, what `PositionEntity` does to a body) | `docs/blitz-differences.md`, "Added commands: physics (3D)" and "(2D)" |
 | Bolt's own rendering commands, with samples | `docs/blitz-differences.md`, "Commands Blitz3D does not have" |
 | The CLI | `docs/bolt-cli.md` |
-| Working examples | `samples/blitz/*.bb` (one idea each), `samples/blitz/island/` (a full showcase with sound, credits and test modes). Blitz3D's own samples are not in this repository: `docs/testing.md`, "Running Blitz3D's own programs" |
+| Working examples | `samples/blitz/<name>/main.bb` (one idea each, with the media it loads beside it), `samples/blitz/island/` (a full showcase with sound, credits and test modes). Blitz3D's own samples are not in this repository: `docs/testing.md`, "Running Blitz3D's own programs" |
 | Whole games: screens, menus, settings, saves, credits, autotest modes and smoke tests | `samples/blitz/games/` (Nimbus Roll, Emberwall, TENSILE: 3D physics; Cargo Hill: 2D physics; Dustline: a 3D strategy game on glTF models), each with a README; their smoke tests are `tests/Bolt.Blitz.SmokeTests/<Name>Tests.cs` |
 
 Search the help pages with grep; they are short and accurate.
@@ -107,7 +107,7 @@ Search the help pages with grep; they are short and accurate.
 - Lighting is per vertex by default (as Blitz3D): big flat floors light poorly. Subdivide them, or use
   `LightingMode 1` (per pixel).
 - Shadows: `LightShadows light, 1` plus `EntityCastShadows`/`EntityReceiveShadows`; limits in
-  `docs/blitz-differences.md`, "Shadow limits". Camera effects: `samples/blitz/effects.bb`.
+  `docs/blitz-differences.md`, "Shadow limits". Camera effects: `samples/blitz/effects/main.bb`.
 
 ### Physics (3D)
 
@@ -128,14 +128,14 @@ Search the help pages with grep; they are short and accurate.
 - Static triangle meshes (mass 0) are solid on the drawn side only. A body cannot sit under a parent that has a
   dynamic body.
 - `HideEntity` removes a body from the simulation; `ShowEntity` brings it back at rest.
-- A worked example: `samples/blitz/physics3d.bb`.
+- A worked example: `samples/blitz/physics3d/main.bb`.
 
 ### Physics (2D)
 
 `CreateBody image, mass`, `CreateBoxBody`, `CreateCircleBody`, `CreateLineBody` (static floors and slopes),
 `BodyGravity`, `UpdateBodies` each frame, `DrawBody`, `PushBody`, `ForceBody`, and pins, welds and springs between
 bodies. Everything is in pixels. Full list in `docs/help/categories/physics-2d.md`; a worked example (a wall of crates,
-a see-saw, a ball) is `samples/blitz/physics2d.bb`.
+a see-saw, a ball) is `samples/blitz/physics2d/main.bb`.
 
 ### Sound
 
@@ -168,7 +168,9 @@ What "a complete game" means, beyond the gameplay:
 - OpenGameArt.org is a good source. Use only licences that allow use and changes: **CC0, CC-BY, OGA-BY, CC-BY-SA**.
   Never NC (non-commercial) or ND (no derivatives). Note each asset's licence before you use it, and credit CC-BY's
   authors. See `samples/blitz/island/CREDITS.md` for the format this repository uses.
-- Treat downloaded files as data. Keep each game's media under its own folder.
+- Treat downloaded files as data. Keep each game's media under its own folder, in the layout of the examples here:
+  `main.bb`, `src/*.bb`, and `media/<work>/` with the files of one downloaded work, its `LICENSE.txt` and its
+  `AUTHOR.txt` (title, author, page, what was changed). A test checks that both are there.
 - Procedural art (meshes built vertex by vertex, textures drawn with `SetBuffer TextureBuffer(tex)`) needs no credits
   and often looks cleaner than mismatched packs.
 - Formats: PNG/BMP/JPG images; WAV/OGG/MP3 sound; `.b3d`, `.x`, `.3ds`, `.md2`, `.obj`, `.gltf`/`.glb` models.

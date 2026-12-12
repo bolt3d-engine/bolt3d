@@ -1,0 +1,7 @@
+Just a random fanfare
+Author: Spring Spring
+Page: https://opengameart.org/content/just-a-random-fanfare
+Licence: CC0 (see LICENSE.txt)
+Changes: None
+
+Files: victory.ogg

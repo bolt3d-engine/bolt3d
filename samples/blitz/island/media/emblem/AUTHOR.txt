@@ -1,0 +1,6 @@
+Made for Bolt
+Author: the Bolt project
+
+The Bolt emblem on the great coin and its normal map, drawn by tools/IslandMedia/make_island_media.py.
+
+Files: emblem.png, emblem_n.png

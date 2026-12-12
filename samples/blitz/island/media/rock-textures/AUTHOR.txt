@@ -1,0 +1,7 @@
+Seamless terrain and concrete textures (rock.zip)
+Author: Calinou
+Page: https://opengameart.org/content/seamless-terrain-and-concrete-textures
+Licence: CC0 (see LICENSE.txt)
+Changes: Pictures 0/1, 2/3 and 8/9 of rock.zip, PNG to JPG (the height kept in alpha is left out)
+
+Files: rock_boulder.jpg, rock_boulder_n.jpg, rock_cliff.jpg, rock_cliff_n.jpg, rock_dark.jpg, rock_dark_n.jpg

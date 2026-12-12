@@ -1,0 +1,7 @@
+Background Elements Redux (cloud1, cloud5, tree, bush1, moon)
+Author: Kenney
+Page: https://opengameart.org/content/background-elements-redux
+Licence: CC0 (see LICENSE.txt)
+Changes: clouds scaled to 200 px wide, black colour key
+
+Files: bush1.png, cloud1.png, cloud3.png, moon.png, tree1.png

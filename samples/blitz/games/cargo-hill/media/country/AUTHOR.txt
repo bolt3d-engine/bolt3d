@@ -1,0 +1,7 @@
+Country (Country1.mp3)
+Author: Pro Sensory (Alex McCulloch)
+Page: https://opengameart.org/content/country
+Licence: CC0 (see LICENSE.txt)
+Changes: first 150 s, fade-out, MP3 128 kbps
+
+Files: menu.mp3

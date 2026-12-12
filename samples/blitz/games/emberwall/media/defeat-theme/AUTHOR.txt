@@ -1,0 +1,7 @@
+Medieval: Defeat Theme
+Author: RandomMind
+Page: https://opengameart.org/content/medieval-defeat-theme
+Licence: CC0 (see LICENSE.txt)
+Changes: Cut to the first 15 s with a 3 s fade-out; MP3 converted to Ogg Vorbis
+
+Files: defeat.ogg

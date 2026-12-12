@@ -1,0 +1,7 @@
+Made for Bolt
+Author: the Bolt project
+
+Five boulders made in Blender by tools/BlenderExport/island_assets.py: noise-displaced, decimated ico-spheres, 560
+triangles each. They wear the picture in media/rock-textures.
+
+Files: rock_1.b3d, rock_2.b3d, rock_3.b3d, rock_4.b3d, rock_5.b3d

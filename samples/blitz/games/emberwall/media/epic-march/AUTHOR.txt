@@ -1,0 +1,7 @@
+Epic March Loop (the_march_of_devils_dome_loop)
+Author: Eldritch Grim
+Page: https://opengameart.org/content/epic-march-loop
+Licence: CC0 (see LICENSE.txt)
+Changes: WAV converted to Ogg Vorbis
+
+Files: battle2.ogg

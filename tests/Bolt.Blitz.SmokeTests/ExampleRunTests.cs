@@ -90,7 +90,7 @@ public sealed class ExampleRunTests(ITestOutputHelper log)
     [Trait("Category", "Gpu")]
     public void Bounce_draws_thirty_frames_and_Esc_ends_it()
     {
-        var (host, output) = Run("bounce.bb", 30, Esc);
+        var (host, output) = Run("bounce/main.bb", 30, Esc);
         Assert.Equal("", output);
         Assert.InRange(host.Presents, 30, 40);
     }
@@ -99,23 +99,23 @@ public sealed class ExampleRunTests(ITestOutputHelper log)
 
     [WindowTheory]
     [Trait("Category", "Gpu")]
-    [InlineData("input.bb", new[] { KeyA, Space })]
-    [InlineData("text.bb", new int[0])]
-    [InlineData("pixels.bb", new[] { KeyI })]
-    [InlineData("timing.bb", new int[0])]
-    [InlineData("banks.bb", new[] { 4 })]
-    [InlineData("entities.bb", new[] { 50 })]
-    [InlineData("mesh.bb", new int[0])]
-    [InlineData("camera.bb", new[] { 33 })]
-    [InlineData("lights.bb", new[] { 3 })]
-    [InlineData("collisions.bb", new[] { 200 })]
-    [InlineData("picking.bb", new[] { Space })]
-    [InlineData("sound.bb", new[] { 2, 3, 38, 50, 25, 200, 205, 17 })]
-    [InlineData("sound3d.bb", new[] { 2, 3, 203 })]
-    [InlineData("animation.bb", new[] { 3, 5, 50, 20, 200 })]
-    [InlineData("particles.bb", new[] { Space, 3, 34, 48 })]
-    [InlineData("textures.bb", new[] { 4, 46, KeyS, Space, 200 })]
-    [InlineData("terrain.bb", new[] { 18, 16, 20, 38, 200 })]
+    [InlineData("input/main.bb", new[] { KeyA, Space })]
+    [InlineData("text/main.bb", new int[0])]
+    [InlineData("pixels/main.bb", new[] { KeyI })]
+    [InlineData("timing/main.bb", new int[0])]
+    [InlineData("banks/main.bb", new[] { 4 })]
+    [InlineData("entities/main.bb", new[] { 50 })]
+    [InlineData("mesh/main.bb", new int[0])]
+    [InlineData("camera/main.bb", new[] { 33 })]
+    [InlineData("lights/main.bb", new[] { 3 })]
+    [InlineData("collisions/main.bb", new[] { 200 })]
+    [InlineData("picking/main.bb", new[] { Space })]
+    [InlineData("sound/main.bb", new[] { 2, 3, 38, 50, 25, 200, 205, 17 })]
+    [InlineData("sound3d/main.bb", new[] { 2, 3, 203 })]
+    [InlineData("animation/main.bb", new[] { 3, 5, 50, 20, 200 })]
+    [InlineData("particles/main.bb", new[] { Space, 3, 34, 48 })]
+    [InlineData("textures/main.bb", new[] { 4, 46, KeyS, Space, 200 })]
+    [InlineData("terrain/main.bb", new[] { 18, 16, 20, 38, 200 })]
     public void TopicExample_runs_forty_frames_and_Esc_ends_it(string program, int[] keys)
     {
         var (host, output) = Run(program, 40, [.. keys, Esc]);
@@ -133,7 +133,7 @@ public sealed class ExampleRunTests(ITestOutputHelper log)
         File.Delete(Written("scores.txt"));
         try
         {
-            Run("files.bb", 40, Space, Space, KeyS, Esc);
+            Run("files/main.bb", 40, Space, Space, KeyS, Esc);
             Assert.True(File.Exists(Written("scores.dat")), "scores.dat was not written");
             var lines = File.ReadAllLines(Written("scores.txt"));
             Assert.Equal(2, lines.Length);

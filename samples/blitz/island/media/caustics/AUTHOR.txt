@@ -1,0 +1,7 @@
+Caustics with color split
+Author: mads
+Page: https://opengameart.org/content/caustics-with-color-split
+Licence: CC0 (see LICENSE.txt)
+Changes: Renamed only
+
+Files: caustics.png

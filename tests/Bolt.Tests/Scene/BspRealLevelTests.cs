@@ -6,7 +6,7 @@ using Bolt.Scene.Loading;
 namespace Bolt.Tests.Scene;
 
 /// <summary>
-/// The real level of the sample <c>samples/blitz/level.bb</c>: OpenArena's <c>oa_dm1.bsp</c> as q3map compiled it
+/// The real level of the sample <c>samples/blitz/level</c>: OpenArena's <c>oa_dm1.bsp</c> as q3map compiled it
 /// (IBSP 46), with its textures beside it (<c>samples/blitz/level/CREDITS.md</c>). Every other BSP test reads a level
 /// <see cref="Loading.BspWriter"/> made.
 /// </summary>
@@ -42,7 +42,7 @@ public sealed class BspRealLevelTests
 
     static string LevelPath([CallerFilePath] string thisFile = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "..", "samples", "blitz", "level",
-            "oa_dm1.bsp"));
+            "media", "oa_dm1", "oa_dm1.bsp"));
 
     /// <summary>Quake (x, y, z) is Bolt (-y, z, x).</summary>
     static Vector3 FromQuake(Vector3 q) => new(-q.Y, q.Z, q.X);

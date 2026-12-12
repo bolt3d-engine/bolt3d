@@ -1,0 +1,7 @@
+Gravel and Small Rocks - Batch of 13 seamless textures with normalmaps
+Author: Keith333
+Page: https://opengameart.org/content/gravel-and-small-rocks-batch-of-13-seamless-textures-with-normalmaps
+Licence: CC-BY 3.0 (see LICENSE.txt)
+Changes: PlainRocks_S/_N, 2280 and 2048 pixels scaled to 1024 x 1024
+
+Files: plain_rocks.jpg, plain_rocks_n.jpg

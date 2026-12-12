@@ -248,8 +248,8 @@ public class HelpContentTests
     [Fact]
     public void EveryBbBlockOnACommandPageCompiles()
     {
-        // As a file in samples/blitz/tutorials, so that "../media/x.png" resolves as it does for the Run button.
-        var main = Path.Combine(samples, "tutorials", "help-block.bb");
+        // As a file in docs/help/commands, so that "../media/x.png" resolves as it does for the Run button.
+        var main = Path.Combine(helpFolder, "commands", "help-block.bb");
         var failures = new List<string>();
         foreach (var command in FinishedImplemented)
         {
@@ -271,7 +271,7 @@ public class HelpContentTests
     [Fact]
     public void MediaPathsInCommandPagesExist()
     {
-        var tutorials = Path.Combine(samples, "tutorials");
+        var commands = Path.Combine(helpFolder, "commands");
         var failures = new List<string>();
         foreach (var command in FinishedImplemented)
             foreach (var block in BbBlocks(command))
@@ -281,9 +281,9 @@ public class HelpContentTests
                         var path = m.Groups[1].Value;
                         if (path.StartsWith("../", StringComparison.Ordinal))
                         {
-                            var full = Path.GetFullPath(Path.Combine(tutorials, path));
-                            if (!(full.StartsWith(Path.GetFullPath(samples), StringComparison.OrdinalIgnoreCase) && (File.Exists(full) || Directory.Exists(full))))
-                                failures.Add($"commands/{command.Name}: {path} is no file or folder under samples/blitz");
+                            var full = Path.GetFullPath(Path.Combine(commands, path));
+                            if (!(full.StartsWith(Path.GetFullPath(helpFolder), StringComparison.OrdinalIgnoreCase) && (File.Exists(full) || Directory.Exists(full))))
+                                failures.Add($"commands/{command.Name}: {path} is no file or folder under docs/help");
                         }
                         else if (mediaExtensions.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase))
                                  && !System.Text.RegularExpressions.Regex.IsMatch(line, @"(?i)\b(Save|Write)\w*"))

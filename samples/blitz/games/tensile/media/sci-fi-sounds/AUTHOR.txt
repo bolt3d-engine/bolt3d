@@ -1,0 +1,10 @@
+Sci-Fi Sounds
+Author: Kenney
+Page: https://opengameart.org/content/sci-fi-sounds
+Licence: CC0 (see LICENSE.txt)
+
+Files:
+- break.wav: from Sci-Fi Sounds (explosionCrunch_000). Changes: converted to WAV
+- charge.wav: from Sci-Fi Sounds (forceField_000). Changes: converted to WAV, fade-out at end
+- door.wav: from Sci-Fi Sounds (doorOpen_000). Changes: converted to WAV
+- pulse.wav: from Sci-Fi Sounds (laserLarge_000). Changes: converted to WAV

@@ -49,4 +49,4 @@ CloseMovie movie
 End
 ```
 
-This example has no Run button because the movie plays a tone. Saved in a folder beside `samples/blitz/media`, it runs from the editor or with `bolt run` (add `--mute` for silence), and it ends by itself when the three-second clip is over.
+This example has no Run button because the movie plays a tone. Saved in a folder beside `docs/help/media`, it runs from the editor or with `bolt run` (add `--mute` for silence), and it ends by itself when the three-second clip is over.

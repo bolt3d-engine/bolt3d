@@ -1,0 +1,8 @@
+Animated Human Low Poly
+Author: quaternius
+Page: https://opengameart.org/content/animated-human-low-poly
+Licence: CC0 (see LICENSE.txt)
+
+Files:
+- human.b3d: from Animated Human Low Poly. Changes: converted or scaled for Bolt
+- human.png: from Animated Human Low Poly (ClothedLightSkin2). Changes: converted or scaled for Bolt

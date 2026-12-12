@@ -125,7 +125,7 @@ public sealed class CompileCheckTests : IDisposable
     public void IncludeOnlyFile_CheckedThroughItsMain()
     {
         var island = Path.Combine(ScannerTests.RepoRoot(), "samples", "blitz", "island");
-        var world = Path.Combine(island, "world.bb");
+        var world = Path.Combine(island, "src", "world.bb");
         var main = ProgramFiles.MainFileFor(world, [world], CompileCheck.ReadDisk, dir => Directory.GetFiles(dir, "*.bb"));
         Assert.NotEqual(world, main);
         Assert.Empty(CompileCheck.Check(main, CompileCheck.ReadDisk, CancellationToken.None));

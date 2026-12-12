@@ -1,0 +1,7 @@
+Wind Loop
+Author: AntumDeluge, from a recording by Jonathan Shaw (InspectorJ)
+Page: https://opengameart.org/content/wind-loop
+Licence: CC-BY 3.0 (see LICENSE.txt)
+Changes: Renamed only (a loop)
+
+Files: wind.ogg

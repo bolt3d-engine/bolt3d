@@ -29,7 +29,7 @@ A light shines the way it faces. Pitch 50 makes it shine steeply downwards, and 
 ```bb
 ground = CreatePlane()
 PositionEntity ground,0,-2.5,0
-floorTexture = LoadTexture("../media/checker.png")
+floorTexture = LoadTexture("media/checker/checker.png")
 If floorTexture = 0 Then RuntimeError "The texture was not found: run this program from its own folder"
 ScaleTexture floorTexture,8,8
 EntityTexture ground,floorTexture
@@ -42,7 +42,7 @@ EntityTexture ground,floorTexture
 ```bb
 cube = CreateCube()
 ; a second copy of the texture: the first copy is scaled for the floor
-cubeTexture = LoadTexture("../media/checker.png")
+cubeTexture = LoadTexture("media/checker/checker.png")
 EntityTexture cube,cubeTexture
 
 ball = CreateSphere(16)
@@ -89,14 +89,14 @@ AmbientLight 60,60,60
 
 ground = CreatePlane()
 PositionEntity ground,0,-2.5,0
-floorTexture = LoadTexture("../media/checker.png")
+floorTexture = LoadTexture("media/checker/checker.png")
 If floorTexture = 0 Then RuntimeError "The texture was not found: run this program from its own folder"
 ScaleTexture floorTexture,8,8
 EntityTexture ground,floorTexture
 
 cube = CreateCube()
 ; a second copy of the texture: the first copy is scaled for the floor
-cubeTexture = LoadTexture("../media/checker.png")
+cubeTexture = LoadTexture("media/checker/checker.png")
 EntityTexture cube,cubeTexture
 
 ball = CreateSphere(16)
@@ -113,11 +113,11 @@ Wend
 End
 ```
 
-The finished program is also in the examples pane: [06-shadows.bb](example:tutorials/06-shadows.bb).
+The finished program is also in the examples pane: [06-shadows.bb](example:tutorials/06-shadows/main.bb).
 
 ## Try next
 
 - Change the yaw of the light (the 60 in `RotateEntity light,50,60,0`) and see where the shadows go.
 - Make the cube stop casting a shadow with `EntityCastShadows cube,0`.
 - Make the shadows softer with `LightShadowSoftness`.
-- Turn the light slowly, as `shadows.bb` does: [shadows.bb](example:shadows.bb) is a larger scene with more to try.
+- Turn the light slowly, as a larger scene does: [shadows](example:shadows/main.bb) has more to try.

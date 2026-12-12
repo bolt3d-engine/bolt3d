@@ -1,4 +1,4 @@
-; OpenArena's oa_dm1 (samples/blitz/level, GPL-2+; see its CREDITS.md), loaded from the folder the program runs in,
+; OpenArena's oa_dm1 (samples/blitz/level/media/oa_dm1, GPL-2+; see samples/blitz/level/CREDITS.md), loaded from the folder the program runs in,
 ; from the same place as bsp-oa_dm1-1 with the lightmaps off: the vertex colours glow instead.
 Graphics3D 640,480,0,2
 cam=CreateCamera() : CameraRange cam,4,4000

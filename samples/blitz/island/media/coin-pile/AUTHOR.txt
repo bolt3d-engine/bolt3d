@@ -1,0 +1,7 @@
+Pile of coins w/ procedural node material (Blender 2.5)
+Author: bart
+Page: https://opengameart.org/content/pile-coins-w-procedural-node-material-blender-25
+Licence: CC0 (see LICENSE.txt)
+Changes: Only the heap's shape (subdivision applied, scaled to 0.8 m across, mapped from above). Its procedural coin textures did not survive in Blender 5 (the texture slots are empty), so nothing could be baked: the coin texture and its normal map were generated for Bolt instead
+
+Files: gold_coins.png, gold_coins_n.png, gold_pile.b3d

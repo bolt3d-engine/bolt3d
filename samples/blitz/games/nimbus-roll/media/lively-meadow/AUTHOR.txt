@@ -1,0 +1,8 @@
+Lively Meadow
+Author: Matthew Pablo
+Page: https://opengameart.org/content/lively-meadow-victory-fanfare-and-song
+Licence: CC-BY 3.0 (see LICENSE.txt)
+
+Files:
+- ending.mp3: from Lively Meadow (Victory Fanfare and Song). Changes: none (the page's MP3 file, renamed)
+- goal.mp3: from Lively Meadow (Victory Fanfare and Song), same as above. Changes: first 4.5 s, 1 s fade-out, re-encoded to MP3 128 kbps

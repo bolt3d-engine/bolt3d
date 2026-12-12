@@ -11,5 +11,6 @@ of each ported file.
 The sample media under samples/blitz is not covered by the Apache License. Each
 asset keeps the licence its author gave it: see samples/blitz/MEDIA-LICENCE.md,
 samples/blitz/CREDITS.md and the CREDITS.md files of the island, level and shark
-folders. The Quake 3 level in samples/blitz/level is under the GNU General Public
-License, version 2 or later; its text is samples/blitz/level/COPYING.
+folders, and the LICENSE.txt and AUTHOR.txt beside each work. The Quake 3 level
+in samples/blitz/level/media/oa_dm1 is under the GNU General Public License,
+version 2 or later; its text is the LICENSE.txt there.

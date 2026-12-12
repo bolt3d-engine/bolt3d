@@ -1,5 +1,5 @@
 ; gfx.bb - the pictures. The cart and the level pieces are drawn by the program; cargo, coins, clouds and trees come
-; from media/gfx when the file is there (see CREDITS.md) and are drawn here otherwise. Black (0,0,0) is the mask colour
+; from media when the file is there (see CREDITS.md) and are drawn here otherwise. Black (0,0,0) is the mask colour
 ; of every image, so nothing meant to show is drawn pure black.
 
 Function NewImage(w, h)
@@ -15,9 +15,9 @@ Function Box(x, y, w, h, r, g, b)
 	Color r, g, b : Rect x + 2, y + 2, w - 4, h - 4, 1
 End Function
 
-; Loads media/gfx/<name> if it is there, scaled to w x h; otherwise returns 0.
+; Loads media/<name> (its folder and file) if it is there, scaled to w x h; otherwise returns 0.
 Function LoadArt(name$, w, h)
-	Local f$ = "media/gfx/" + name
+	Local f$ = "media/" + name
 	If FileType(f) <> 1 Then Return 0
 	Local i = LoadImage(f)
 	If i = 0 Then Return 0
@@ -62,7 +62,7 @@ Function MakeImages()
 	MidHandle ImgWheel
 
 	; ---- cargo ----
-	ImgCrate = LoadArt("crate.png", 30, 30)
+	ImgCrate = LoadArt("physics-assets/crate.png", 30, 30)
 	If ImgCrate = 0
 		ImgCrate = NewImage(30, 30)
 		Box(0, 0, 30, 30, 205, 140, 70)
@@ -109,7 +109,7 @@ Function MakeImages()
 	Color 120, 80, 45 : Rect 9, 2, 2, 5, 1
 	MidHandle ImgLog
 
-	ImgCoin = LoadArt("coin.png", 32, 32)
+	ImgCoin = LoadArt("platformer-pack/coin.png", 32, 32)
 	If ImgCoin = 0
 		ImgCoin = NewImage(24, 24)
 		Color 200, 140, 20 : Oval 0, 0, 24, 24, 1
@@ -134,12 +134,12 @@ Function MakeImages()
 	Color 120, 70, 30 : Rect 14, 15, 30, 4, 1 : Line 44, 9, 52, 17 : Line 44, 25, 52, 17 : Line 44, 10, 51, 17 : Line 44, 24, 51, 17
 	HandleImage ImgSign, 32, 70
 
-	ImgCloud1 = LoadArt("cloud1.png", 200, 119)
+	ImgCloud1 = LoadArt("background-elements/cloud1.png", 200, 119)
 	If ImgCloud1 = 0 Then ImgCloud1 = DrawCloud(200, 90)
-	ImgCloud2 = LoadArt("cloud3.png", 160, 95)
+	ImgCloud2 = LoadArt("background-elements/cloud3.png", 160, 95)
 	If ImgCloud2 = 0 Then ImgCloud2 = DrawCloud(150, 70)
 
-	ImgTree = LoadArt("tree1.png", 76, 165)
+	ImgTree = LoadArt("background-elements/tree1.png", 76, 165)
 	If ImgTree = 0
 		ImgTree = NewImage(90, 150)
 		Color 110, 75, 45 : Rect 40, 80, 10, 70, 1
@@ -148,7 +148,7 @@ Function MakeImages()
 	EndIf
 	HandleImage ImgTree, ImageWidth(ImgTree) / 2, ImageHeight(ImgTree)
 
-	ImgBush = LoadArt("bush1.png", 90, 45)
+	ImgBush = LoadArt("background-elements/bush1.png", 90, 45)
 	If ImgBush = 0
 		ImgBush = NewImage(80, 44)
 		Color 60, 135, 70 : Oval 0, 10, 50, 34, 1 : Oval 28, 4, 52, 40, 1
@@ -156,7 +156,7 @@ Function MakeImages()
 	EndIf
 	HandleImage ImgBush, ImageWidth(ImgBush) / 2, ImageHeight(ImgBush)
 
-	ImgMoon = LoadArt("moon.png", 78, 80)
+	ImgMoon = LoadArt("background-elements/moon.png", 78, 80)
 	If ImgMoon = 0
 		ImgMoon = NewImage(80, 80)
 		Color 240, 240, 215 : Oval 0, 0, 80, 80, 1

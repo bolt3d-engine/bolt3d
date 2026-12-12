@@ -1,0 +1,11 @@
+Interface Sounds
+Author: Kenney
+Page: https://opengameart.org/content/interface-sounds
+Licence: CC0 (see LICENSE.txt)
+
+Files:
+- click.wav: from Interface Sounds (select_001). Changes: converted to mono 16-bit WAV
+- complete.wav: from Interface Sounds (confirmation_002). Changes: converted to WAV
+- drop.wav: from Interface Sounds (drop_002). Changes: converted to WAV, volume reduced
+- grab.wav: from Interface Sounds (pluck_001). Changes: converted to WAV
+- hover.wav: from Interface Sounds (tick_001). Changes: converted to WAV, volume -6 dB

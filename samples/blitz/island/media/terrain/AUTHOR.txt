@@ -1,0 +1,8 @@
+Made for Bolt
+Author: the Bolt project
+
+Drawn by tools/IslandMedia/make_island_media.py (numbers and noise only). height.png: the island's heights, 193 x 193,
+red the high byte and green the low byte of a 16-bit height. layers.png: red where grass grows, green where rock shows,
+blue where plants may stand.
+
+Files: height.png, layers.png

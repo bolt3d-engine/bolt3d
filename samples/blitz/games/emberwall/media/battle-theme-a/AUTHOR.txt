@@ -1,0 +1,7 @@
+Battle Theme A
+Author: cynicmusic
+Page: https://opengameart.org/content/battle-theme-a
+Licence: CC0 (see LICENSE.txt)
+Changes: MP3 converted to Ogg Vorbis
+
+Files: battle1.ogg

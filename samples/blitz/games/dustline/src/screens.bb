@@ -491,7 +491,7 @@ Const LOAD_TOTAL = KIT_TOTAL + SFX_COUNT
 
 Function ScreensInit()
 	HudInit()
-	TitleFont = LoadFont("media/ui/kenney-future.ttf", 52)
+	TitleFont = LoadFont("media/ui-pack-sci-fi/kenney-future.ttf", 52)
 	StartWindow = WindowSize
 End Function
 

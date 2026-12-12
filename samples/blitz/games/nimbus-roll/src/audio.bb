@@ -8,9 +8,9 @@ Global RollChannel = 0, WindChannel = 0
 Function LoadSfx(name$)
 	For i = 1 To 3
 		Select i
-			Case 1 : f$ = "media/sfx/" + name + ".ogg"
-			Case 2 : f$ = "media/sfx/" + name + ".wav"
-			Case 3 : f$ = "media/sfx/" + name + ".mp3"
+			Case 1 : f$ = "media/" + name + ".ogg"
+			Case 2 : f$ = "media/" + name + ".wav"
+			Case 3 : f$ = "media/" + name + ".mp3"
 		End Select
 		If FileType(f) = 1
 			s = LoadSound(f)
@@ -21,28 +21,27 @@ Function LoadSfx(name$)
 End Function
 
 Function LoadAudio()
-	SndClick = LoadSfx("click")
-	SndMove = LoadSfx("move")
-	SndBounce = LoadSfx("bounce")
-	SndFall = LoadSfx("fall")
-	SndCheckpoint = LoadSfx("checkpoint")
-	SndGoal = LoadSfx("goal")
-	SndGem = LoadSfx("gem")
-	SndTeleport = LoadSfx("teleport")
-	SndBumper = LoadSfx("bumper")
+	SndClick = LoadSfx("interface-sounds/click")
+	SndMove = LoadSfx("interface-sounds/move")
+	SndBounce = LoadSfx("interface-sounds/bounce")
+	SndFall = LoadSfx("512-sound-effects/fall")
+	SndCheckpoint = LoadSfx("100-cc0-sfx/checkpoint")
+	SndGoal = LoadSfx("lively-meadow/goal")
+	SndGem = LoadSfx("512-sound-effects/gem")
+	SndTeleport = LoadSfx("512-sound-effects/teleport")
+	SndBumper = LoadSfx("100-cc0-sfx/bumper")
 	If Not SndBumper Then SndBumper = SndBounce
-	SndDoor = LoadSfx("door")
-	SndSwitch = LoadSfx("switch")
-	SndCrack = LoadSfx("crack")
-	SndGameOver = LoadSfx("gameover")
-	SndJump = LoadSfx("jump")
-	SndRoll = LoadSfx("roll")
-	SndWind = LoadSfx("wind")
-	SndLife = LoadSfx("life")
+	SndDoor = LoadSfx("100-cc0-sfx/door")
+	SndSwitch = LoadSfx("100-cc0-sfx/switch")
+	SndCrack = LoadSfx("100-cc0-sfx-2/crack")
+	SndGameOver = LoadSfx("512-sound-effects/gameover")
+	SndJump = LoadSfx("512-sound-effects/jump")
+	SndRoll = LoadSfx("noise-loops/roll")
+	SndWind = LoadSfx("noise-loops/wind")
+	SndLife = LoadSfx("512-sound-effects/life")
 	If Not SndLife Then SndLife = SndCheckpoint
-	SndTick = LoadSfx("tick")
-	SndChange = LoadSfx("change")
-	If Not SndChange Then SndChange = SndTeleport
+	SndTick = LoadSfx("interface-sounds/tick")
+	SndChange = SndTeleport
 	If SndRoll Then LoopSound SndRoll
 	If SndWind Then LoopSound SndWind
 End Function
@@ -59,10 +58,22 @@ Function MenuSfx(s)
 	Sfx(s, 0.7)
 End Function
 
+; The file of a tune: the names the level files and the screens use.
+Function TuneFile$(name$)
+	Select name
+		Case "logo" : Return "media/logo-sting/logo.mp3"
+		Case "menu" : Return "media/heavenly-loop/menu.ogg"
+		Case "level1" : Return "media/flowerbed-fields/level1.ogg"
+		Case "level2" : Return "media/sky-blue-street/level2.ogg"
+		Case "level3" : Return "media/blue-meadow/level3.ogg"
+		Case "ending" : Return "media/lively-meadow/ending.mp3"
+	End Select
+	Return ""
+End Function
+
 ; Starts a music file looping (does nothing when it already plays).
 Function PlayTune(name$)
-	f$ = "media/music/" + name + ".ogg"
-	If FileType(f) <> 1 Then f = "media/music/" + name + ".mp3"
+	f$ = TuneFile(name)
 	If FileType(f) <> 1
 		StopTune()
 		Return

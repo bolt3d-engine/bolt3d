@@ -22,7 +22,7 @@ are not listed.
 | BepuUtilities (via BepuPhysics) | 2.5.0-beta.33 | Apache-2.0 | `Bolt.Physics` | rigid-body physics in 3D, fully managed; prerelease, pinned exactly |
 | Aether.Physics2D | 2.2.0 | MS-PL | `Bolt.Physics` | rigid-body physics in 2D, fully managed |
 
-The media of the example programs (pictures, sounds, models) are not packages and not covered here: they belong to their authors and are listed with their licences in `samples/blitz/CREDITS.md` (and `samples/blitz/island/CREDITS.md`); the notice is `samples/blitz/MEDIA-LICENCE.md`.
+The media of the example programs (pictures, sounds, models) are not packages and not covered here: they belong to their authors and are listed with their licences in `samples/blitz/CREDITS.md` (and the `CREDITS.md` of the island, the level, the shark and each game), and each work's folder has its `AUTHOR.txt` and `LICENSE.txt`; the notice is `samples/blitz/MEDIA-LICENCE.md`.
 
 ## Aether.Physics2D and the MS-PL
 
@@ -73,10 +73,10 @@ two folders of media made by others ship with it, each with its own notice:
 | Folder | What | Licence | Notice |
 |---|---|---|---|
 | `samples/blitz/island/media/` | models, textures, sky and sounds of the island demo, from OpenGameArt.org | CC0 and CC-BY (3.0, 4.0) | `samples/blitz/island/CREDITS.md` |
-| `samples/blitz/level/` | OpenArena's Quake 3 level `oa_dm1.bsp` and its 25 textures, from Debian's `openarena-maps`, `openarena-textures` and `openarena-data` 0.8.5split-14 | GPL-2.0-or-later | `samples/blitz/level/CREDITS.md` and the GPL text in `samples/blitz/level/COPYING` |
+| `samples/blitz/level/media/oa_dm1/` | OpenArena's Quake 3 level `oa_dm1.bsp` and its 25 textures, from Debian's `openarena-maps`, `openarena-textures` and `openarena-data` 0.8.5split-14 | GPL-2.0-or-later | `samples/blitz/level/CREDITS.md` and the GPL text in `samples/blitz/level/media/oa_dm1/LICENSE.txt` |
 
-The level is data that `level.bb` reads with `LoadBSP`; no Bolt assembly contains or links any of it. Whoever passes
-the folder on keeps `COPYING` and `CREDITS.md` with it; `CREDITS.md` says where the level's source (`oa_dm1.map`) is to be
+The level is data that the example `level` reads with `LoadBSP`; no Bolt assembly contains or links any of it. Whoever passes
+the folder on keeps `LICENSE.txt` and `AUTHOR.txt` with it; the example's `CREDITS.md` says where the level's source (`oa_dm1.map`) is to be
 had. This is a note on the reasoning, not legal advice.
 
 ## The IDE (`tools/Bolt.Ide`)

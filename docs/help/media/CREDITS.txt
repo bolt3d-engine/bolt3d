@@ -1,0 +1,17 @@
+The media that the code on the help pages loads (this folder and ../sprites)
+
+The examples in samples/blitz have copies of these files, each with its licence and author beside it.
+
+Made for Bolt, no outside source: checker.png, sand.png, stones.png, stones-normal.png, ripples-normal.png (drawn by
+tools/ExampleMedia/make-media.ps1), movie.mpg (made by tools/MovieClips/make-clips.sh), and in ../sprites tile.bmp,
+ship.bmp, orb.bmp and rover.bmp (drawn by tools/ExampleMedia/make-sprites.ps1).
+
+Downloaded from OpenGameArt.org, all CC0 (https://creativecommons.org/publicdomain/zero/1.0/) and converted for Bolt:
+
+sounds/click.ogg: Interface Sounds (click_001), by Kenney, https://opengameart.org/content/interface-sounds
+sounds/coins.ogg: 50 RPG sound effects (handleCoins), by Kenney, https://opengameart.org/content/50-rpg-sound-effects
+sounds/crystal_cave.ogg: Crystal Cave (song18), by cynicmusic, https://opengameart.org/content/crystal-cave-song18
+sounds/fire.ogg: Fireplace Sound loop, by PagDev, https://opengameart.org/content/fireplace-sound-loop
+sounds/hit.ogg: 50 RPG sound effects (chop), by Kenney, https://opengameart.org/content/50-rpg-sound-effects
+sounds/pickup.ogg: Interface Sounds (confirmation_001), by Kenney, https://opengameart.org/content/interface-sounds
+sounds/whoosh.ogg: Interface Sounds (maximize_004), by Kenney, https://opengameart.org/content/interface-sounds

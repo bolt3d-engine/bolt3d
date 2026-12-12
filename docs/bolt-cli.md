@@ -23,7 +23,7 @@ Without installing anything, you can also let `dotnet run` build and start it. E
 project goes to `bolt`:
 
 ```
-dotnet run --project tools/Bolt.Cli -- run samples/blitz/bounce.bb
+dotnet run --project tools/Bolt.Cli -- run samples/blitz/bounce/main.bb
 ```
 
 ## Commands
@@ -33,7 +33,7 @@ dotnet run --project tools/Bolt.Cli -- run samples/blitz/bounce.bb
 Compiles the program and runs it in a window, or on the full screen if it asks for that (mode 1 of `Graphics`).
 
 ```
-bolt run samples/blitz/bounce.bb
+bolt run samples/blitz/bounce/main.bb
 ```
 
 The program's working directory is the folder of the `.bb` file, so `LoadImage "ball.png"` finds files next to the
@@ -52,8 +52,8 @@ Options:
 | `--mute` | No sound: sounds and music play silently, and still end when they would have, so the program behaves the same (`ChannelPlaying` answers as with sound). Without a sound device Bolt is silent anyway. Tracker music, MIDI and CD tracks are always silent (see `docs/blitz-differences.md`). | `bolt run game.bb --mute` |
 | `--fullscreen` | Every `Graphics` covers the screen, whatever mode the program asks for. Alt+Enter (Option+Return on a Mac) switches to a window and back. Cannot be used with `--windowed`. | `bolt run game.bb --fullscreen` |
 | `--windowed` | Every `Graphics` opens a window, also mode 1, which asks for the full screen. Alt+Enter is then an ordinary key. Use it for tests that run unattended. | `bolt run game.bb --windowed` |
-| `--net-host` | `StartNetGame` hosts a game at once instead of searching the network for one. Cannot be used with `--net-join`. See "Multiplayer" in `docs/blitz-differences.md`. | `bolt run samples/blitz/netgame.bb --net-host` |
-| `--net-join <address>` | `StartNetGame` joins the game at that address (an IP or a host name, with an optional `:port`) instead of searching. Cannot be used with `--net-host`. | `bolt run samples/blitz/netgame.bb --net-join 192.168.1.20` |
+| `--net-host` | `StartNetGame` hosts a game at once instead of searching the network for one. Cannot be used with `--net-join`. See "Multiplayer" in `docs/blitz-differences.md`. | `bolt run samples/blitz/netgame/main.bb --net-host` |
+| `--net-join <address>` | `StartNetGame` joins the game at that address (an IP or a host name, with an optional `:port`) instead of searching. Cannot be used with `--net-host`. | `bolt run samples/blitz/netgame/main.bb --net-join 192.168.1.20` |
 | `--net-port <n>` | The first port the net game commands use (1 to 65535). The default is 47700; a host takes the first free one of eight ports from there. | `bolt run game.bb --net-port 48000` |
 | `-- <words>` | Everything after `--` becomes the program's `CommandLine()`, joined by single spaces. | `bolt run game.bb -- level 2` makes `CommandLine()` return `level 2` |
 
@@ -69,7 +69,7 @@ writes it and sorted by name (ignoring case). A missing command is not an error 
 calling it while the program runs is a runtime error.
 
 ```
-$ bolt check samples/blitz/bounce.bb
+$ bolt check samples/blitz/bounce/main.bb
 ok
 ```
 
@@ -95,35 +95,35 @@ on real Blitz3D.
 Milestone 5's samples are in `samples/blitz`; each shows a few of Bolt's own commands and runs until Esc:
 
 ```
-bolt run samples/blitz/monitor.bb     # RenderCamera: a camera drawn into a texture
-bolt run samples/blitz/mirror.bb      # MirrorEntity, CameraClipPlane: a wall mirror
-bolt run samples/blitz/lake.bb        # SceneTexture, fresnel, normal map and distortion: water
-bolt run samples/blitz/bumps.bb       # LightingMode, TextureRole 1: a normal map
-bolt run samples/blitz/shadows.bb     # LightShadows, EntityCastShadows, EntityReceiveShadows, CopyEntityInstance
-bolt run samples/blitz/effects.bb     # the seven built-in camera effects, keys 1 to 7 (0 none)
+bolt run samples/blitz/monitor/main.bb     # RenderCamera: a camera drawn into a texture
+bolt run samples/blitz/mirror/main.bb      # MirrorEntity, CameraClipPlane: a wall mirror
+bolt run samples/blitz/lake/main.bb        # SceneTexture, fresnel, normal map and distortion: water
+bolt run samples/blitz/bumps/main.bb       # LightingMode, TextureRole 1: a normal map
+bolt run samples/blitz/shadows/main.bb     # LightShadows, EntityCastShadows, EntityReceiveShadows, CopyEntityInstance
+bolt run samples/blitz/effects/main.bb     # the seven built-in camera effects, keys 1 to 7 (0 none)
 ```
 
 One more sample uses only Blitz3D's own commands: a glide through a real Quake 3 level, OpenArena's `oa_dm1` (GPL-2+,
 credited in `samples/blitz/level/CREDITS.md`). Space switches the lightmaps, Esc quits:
 
 ```
-bolt run samples/blitz/level.bb       # LoadBSP, BSPLighting, BSPAmbientLight: a Quake 3 level
+bolt run samples/blitz/level/main.bb       # LoadBSP, BSPLighting, BSPAmbientLight: a Quake 3 level
 ```
 
-The island, `samples/blitz/island/island.bb`, puts them together: a 90-second tour through seven stops, with free
+The island, `samples/blitz/island/main.bb`, puts them together: a 90-second tour through seven stops, with free
 flight and sound. The island plays sound (cave drips, the brook, wind, bubbles, surf); add `--mute` for silence.
 Words after `--` choose how it runs (the program reads them with `CommandLine()`; they may be combined, for example
 `-- still small`):
 
 | Command | What it does |
 | --- | --- |
-| `bolt run samples/blitz/island/island.bb` | The tour: 90 seconds through the seven stops, then the program ends. 1280 x 720. **Space**: free flight from where the tour is (move the mouse to look; W A S D to move, Q and E down and up, Shift faster); Space again: back to the tour where it left off. **Esc** ends. |
-| `bolt run samples/blitz/island/island.bb --mute` | The same without sound. |
-| `bolt run samples/blitz/island/island.bb -- small` | The same in a 640 x 360 window. |
-| `bolt run samples/blitz/island/island.bb -- still` | The tour with the island's clock standing still: no water, flame or plant moves, only the camera (how the tests draw it). |
-| `bolt run samples/blitz/island/island.bb -- sweep` | 2 x 191 still frames walking from the cave's hall into the passage, once looking out and once looking back, then the program ends (a test checks that the light changes hands without a jump). |
-| `bolt run samples/blitz/island/island.bb -- path` | Draws nothing: prints the tour's camera every 0.1 s (time, yaw, pitch and `islandWet`, how far under the sea's surface the camera is), then ends (a test bounds how fast the camera turns and finds where it goes through the surface). |
-| `bolt run samples/blitz/island/island.bb --mute --release --no-wait -- bench` | Prints the frame time along the tour (the mean and the worst second of each 10 seconds) and at each of the seven stops, then ends. Use `--release`; leave `--refresh` alone (the program draws with `Flip False`, so the 60 Hz clock does not hold it back). |
+| `bolt run samples/blitz/island/main.bb` | The tour: 90 seconds through the seven stops, then the program ends. 1280 x 720. **Space**: free flight from where the tour is (move the mouse to look; W A S D to move, Q and E down and up, Shift faster); Space again: back to the tour where it left off. **Esc** ends. |
+| `bolt run samples/blitz/island/main.bb --mute` | The same without sound. |
+| `bolt run samples/blitz/island/main.bb -- small` | The same in a 640 x 360 window. |
+| `bolt run samples/blitz/island/main.bb -- still` | The tour with the island's clock standing still: no water, flame or plant moves, only the camera (how the tests draw it). |
+| `bolt run samples/blitz/island/main.bb -- sweep` | 2 x 191 still frames walking from the cave's hall into the passage, once looking out and once looking back, then the program ends (a test checks that the light changes hands without a jump). |
+| `bolt run samples/blitz/island/main.bb -- path` | Draws nothing: prints the tour's camera every 0.1 s (time, yaw, pitch and `islandWet`, how far under the sea's surface the camera is), then ends (a test bounds how fast the camera turns and finds where it goes through the surface). |
+| `bolt run samples/blitz/island/main.bb --mute --release --no-wait -- bench` | Prints the frame time along the tour (the mean and the worst second of each 10 seconds) and at each of the seven stops, then ends. Use `--release`; leave `--refresh` alone (the program draws with `Flip False`, so the 60 Hz clock does not hold it back). |
 
 In debug mode (without `--release`) a program that ends by itself waits for a key at "Program has ended"; add
 `--no-wait` to close the window at once. Free flight recentres the mouse pointer on the window every frame and does

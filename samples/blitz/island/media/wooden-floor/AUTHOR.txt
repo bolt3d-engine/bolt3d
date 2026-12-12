@@ -1,0 +1,7 @@
+2048 x 2048 wooden texture
+Author: The Iron Gummy, submitted by Calinou
+Page: https://opengameart.org/content/2048%C2%B2-wooden-texture
+Licence: CC0 (see LICENSE.txt)
+Changes: 2048 scaled to 1024; normal map PNG to JPG; specular map left out
+
+Files: wood_floor.jpg, wood_floor_n.jpg

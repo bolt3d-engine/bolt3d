@@ -1,0 +1,7 @@
+Seamless Brick Textures (Bricks_001)
+Author: GGBotNet
+Page: https://opengameart.org/content/seamless-brick-textures-0
+Licence: CC0 (see LICENSE.txt)
+Changes: converted or scaled for Bolt
+
+Files: brick.jpg
