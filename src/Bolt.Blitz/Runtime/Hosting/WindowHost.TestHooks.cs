@@ -31,6 +31,15 @@ public sealed partial class WindowHost
     /// <summary>The wheel turns by whole notches (positive away from the user).</summary>
     internal void InjectWheel(int notches) => feed.InjectWheel(notches);
 
+    /// <summary>When set before a run, "fullscreen" is a window of this many physical pixels standing in for the screen,
+    /// so that a test can look at what fullscreen does without covering the desktop.</summary>
+    internal (int Width, int Height)? ScreenForTests { get; set; }
+
+    bool standInFullscreen;
+
+    /// <summary>The program's mouse position after the pointer moved to a position in the window (physical pixels).</summary>
+    internal (int X, int Y) DisplayPositionForTests(float x, float y) => FitIn(Window).ToDisplay(new(x, y));
+
     /// <summary>Closes the window as its close button would: the program ends at the next host call (after the close
     /// prompt, if one is set). Thread-safe.</summary>
     internal void InjectClose() => closeInjected = true;

@@ -35,8 +35,8 @@ not part of the repository). Delete `save.dat` to start the campaign from nothin
 | Enter | Start the battle (in the shop); New Game (in the menu, with no save) |
 
 The menus use the mouse. Settings: music and sound volume, swapped mouse buttons, screen shake, damage numbers,
-health bars, and the window size (1280 x 720, 1600 x 900 or 1920 x 1080, used from the next start). Bolt always opens
-a window, so there is no full-screen mode.
+health bars, and the window size (1280 x 720, 1600 x 900 or 1920 x 1080, used from the next start). Alt+Enter
+(Option+Return on a Mac) switches to the full screen and back.
 
 ## What is in it
 

@@ -18,6 +18,10 @@ public sealed class BlitzRunOptions
     /// <summary>The ticks per second of the clock Flip and VWait wait for on a <see cref="WindowHost"/>; 0 follows the
     /// monitor (the window waits for vertical sync when it presents).</summary>
     public int RefreshRate { get; set; } = 60;
+
+    /// <summary>Whether the program, or the one who runs it, decides between a window and the whole screen. Read when the
+    /// <see cref="WindowHost"/> is made.</summary>
+    public FullscreenChoice Fullscreen { get; set; }
     public string? WorkingDirectory { get; set; }
 
     /// <summary>3D compatibility with Blitz3D (default on; <c>bolt run --no-compat-3d</c> turns it off): textures are

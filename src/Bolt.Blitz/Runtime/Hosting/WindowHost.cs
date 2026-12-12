@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Numerics;
 
 namespace Bolt.Blitz;
 
@@ -42,7 +41,10 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     Frame? frame;
     RenderTarget? boundTarget;
     BlitzRuntime? runtime;
-    readonly HostInputFeed feed = new();
+    readonly FullscreenChoice fullscreenChoice;
+    readonly HostInputFeed feed;
+    (int Width, int Height) windowSize = (DefaultWidth, DefaultHeight);   // logical pixels, when not fullscreen
+    bool switchScreen;           // Alt+Enter was pressed: the next pump point switches
     HostActivity activity = HostActivity.Running;
     bool waitStarting;           // the next pump point is the first of a wait (for the test script)
     long lastWindowPump = long.MinValue / 2;
@@ -59,6 +61,10 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         refreshRate = options.RefreshRate;
         pace = new PaceClock(refreshRate > 0 ? refreshRate : 60);
         WaitAtEnd = options.Debug;
+        fullscreenChoice = options.Fullscreen;
+        feed = new HostInputFeed(FitIn);
+        if (fullscreenChoice != FullscreenChoice.Never)
+            feed.AltEnter = () => switchScreen = true;
     }
 
     /// <summary>Receives a copy of the text of Print, Write and Input.</summary>
@@ -75,14 +81,14 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         runtime = run;
-        closed = failed = closeInjected = forceClose = false;
+        closed = failed = closeInjected = forceClose = switchScreen = false;
         EndedByEnd = null;
         feed.StartRun(run);
         activity = HostActivity.Running;
         shownTitle = null;
         shownPointer = null;
         run.Graphics.CpuShortcuts = !GpuDrawingOnly;
-        run.Graphics.Open(DefaultWidth, DefaultHeight);
+        run.Graphics.Open(DefaultWidth, DefaultHeight, FullscreenChoices.WindowMode);
         Pump();
     }
 
@@ -138,8 +144,9 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     Window Window => window ?? throw new InvalidOperationException("The WindowHost has no window: it is used only while a program runs on it.");
 
     /// <summary>Opens the window, or resizes the open one, to a client area of <paramref name="width"/> x
-    /// <paramref name="height"/> logical pixels, centred and not resizable.</summary>
-    internal void OpenWindow(int width, int height)
+    /// <paramref name="height"/> logical pixels, centred and not resizable; or covers the screen, when
+    /// <paramref name="mode"/> (the mode of Graphics) and the run's options say so and a monitor is awake.</summary>
+    internal void OpenWindow(int width, int height, int mode)
     {
         EndFrame();
         if (window is null)
@@ -148,14 +155,69 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
             shownTitle = window.Title;
             feed.Attach(window);
         }
-        var scale = window.ContentScale;
-        window.SetClientSize(Math.Max(1, (int)MathF.Round(width * scale)), Math.Max(1, (int)MathF.Round(height * scale)));
-        window.Center();
-        if (!window.IsVisible)
-            window.IsVisible = true;   // created hidden: shown only at its final size and place
+        windowSize = (width, height);
+        switchScreen = false;   // an Alt+Enter just before: the program's own choice is the later one
+        var covers = fullscreenChoice.Wants(mode);
+        if (!InFullscreen)
+            SizeWindow(window);
+        if (covers != InFullscreen)
+            SetFullscreen(window, covers);
+    }
+
+    /// <summary>Gives the window, when it is not fullscreen, the size of the display, centred, and shows it.</summary>
+    void SizeWindow(Window w)
+    {
+        var (width, height) = windowSize;
+        var scale = w.ContentScale;
+        w.SetClientSize(Math.Max(1, (int)MathF.Round(width * scale)), Math.Max(1, (int)MathF.Round(height * scale)));
+        w.Center();
+        if (!w.IsVisible)
+            w.IsVisible = true;   // created hidden: shown only at its final size and place
         // Wayland tells a window how the desktop is scaled only once it is shown: size it for the scale it has now.
-        if (window.ContentScale is var shown && shown != scale)
-            window.SetClientSize(Math.Max(1, (int)MathF.Round(width * shown)), Math.Max(1, (int)MathF.Round(height * shown)));
+        if (w.ContentScale is var shown && shown != scale)
+            w.SetClientSize(Math.Max(1, (int)MathF.Round(width * shown)), Math.Max(1, (int)MathF.Round(height * shown)));
+    }
+
+    // ----- fullscreen: the window covers the screen at the desktop's resolution, the display enlarged in its middle -----
+
+    /// <summary>Whether the program covers the screen now.</summary>
+    internal bool InFullscreen => ScreenForTests is null ? window is { Fullscreen: true } : standInFullscreen;
+
+    /// <summary>Covers the screen (nothing happens while no monitor is awake), or goes back to a window. No frame may be open.</summary>
+    void SetFullscreen(Window w, bool on)
+    {
+        if (ScreenForTests is var (width, height))
+        {
+            standInFullscreen = on;
+            if (on) w.SetClientSize(width, height);
+        }
+        else
+            w.Fullscreen = on;
+        if (!on)
+            SizeWindow(w);
+    }
+
+    /// <summary>Switches between the window and the screen while a program runs, and shows the display again.</summary>
+    void SwitchScreen(bool on)
+    {
+        EndFrame();
+        SetFullscreen(Window, on);
+        runtime?.Graphics.Present(force: true);
+    }
+
+    /// <summary>Before the debugger takes over: a program that covers the screen goes back to its window, so that the
+    /// debugger can be seen, and stays there when it goes on.</summary>
+    internal void Pausing()
+    {
+        if (InFullscreen)
+            SwitchScreen(false);
+    }
+
+    /// <summary>Where the display is in the window: all of it, or on the screen as large as it fits.</summary>
+    DisplayFit FitIn(Window w)
+    {
+        var (width, height) = SurfaceSize();
+        return InFullscreen ? DisplayFit.Letterboxed(w.VisibleArea, width, height) : DisplayFit.Stretched(w.VisibleArea, width, height);
     }
 
     /// <summary>The open frame (begun if none is), drawing into <paramref name="target"/> (null: the window), with no
@@ -206,8 +268,8 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         }
     }
 
-    /// <summary>Draws the display surface to the whole window (nearest filtering; stretched when the desktop is scaled),
-    /// shows it, and ends the frame.</summary>
+    /// <summary>Draws the display surface to the window (nearest filtering; stretched when the desktop is scaled, with
+    /// black around it when fullscreen on a screen of another shape), shows it, and ends the frame.</summary>
     internal void PresentDisplay(RenderTarget display) => PresentDisplay(display, null);
 
     void PresentDisplay(RenderTarget display, Action<Frame>? overlay)
@@ -215,7 +277,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         var f = FrameFor(null);
         f.Blend = BlendMode.None;
         f.Clear(Bolt.Color.Black);
-        f.DrawTexture(display.Texture, new Rect(0, 0, display.Width, display.Height), new Rect(0, 0, f.Width, f.Height));
+        f.DrawTexture(display.Texture, new Rect(0, 0, display.Width, display.Height), FitIn(Window).Area);
         if (overlay is not null)
         {
             f.Blend = BlendMode.Alpha;
@@ -246,6 +308,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         boundTarget = null;
         window?.Dispose();   // ends an open frame itself
         window = null;
+        standInFullscreen = false;
     }
 
     // ----- pumping, pacing, closing -----
@@ -259,6 +322,11 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         CheckClose();
         var w = Window;
         ApplyAppState(w);
+        if (switchScreen)
+        {
+            switchScreen = false;
+            SwitchScreen(!InFullscreen);
+        }
         runtime?.Graphics.Present(force: false);
         if (!eventsPumpedByPresent)
         {
@@ -413,7 +481,8 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
 
     void IDisplayHost.RunStarting(BlitzRuntime run) => RunStarting(run);
     void IDisplayHost.RunFinishing(bool runFailed) => RunFinishing(runFailed);
-    void IDisplayHost.OpenWindow(int width, int height) => OpenWindow(width, height);
+    void IDisplayHost.OpenWindow(int width, int height, int mode) => OpenWindow(width, height, mode);
+    void IDisplayHost.Pausing() => Pausing();
     Frame IDisplayHost.FrameFor(RenderTarget? target) => FrameFor(target);
     void IDisplayHost.EndFrame() => EndFrame();
     void IDisplayHost.PrepareToFree() => PrepareToFree();
@@ -518,11 +587,9 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         Pump();
         input.MoveMouse(x, y);
         var w = Window;
-        var (sw, sh) = SurfaceSize();
         if (w.Width <= 0 || w.Height <= 0 || feed.RealMouseIgnored)
             return;
-        // The centre of the surface pixel, so the position read back maps to (x, y) whatever the desktop scale.
-        w.SetMousePosition(new Vector2((x + 0.5f) * w.Width / sw, (y + 0.5f) * w.Height / sh));
+        w.SetMousePosition(FitIn(w).ToWindow(x, y));
         feed.PointerWarped(w);
     }
 

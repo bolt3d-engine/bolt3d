@@ -20,7 +20,8 @@ dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/cargo-hill/main.b
 ```
 
 Add `--mute` for silence. The window is 1280 x 720; Settings offers 1024 x 576, 1600 x 900 and 1920 x 1080 for the
-next start (Bolt always opens a window; there is no fullscreen). A bigger window shows more of the road.
+next start. Alt+Enter (Option+Return on a Mac) switches to the full screen and back. A bigger window shows more of the
+road.
 
 ## Controls
 

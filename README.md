@@ -106,7 +106,6 @@ That reports errors and lists any command Bolt doesn't have.
 
 - `CallDLL`, and `RuntimeStats`. A program that uses them compiles, and stops with a clear message at the first call.
 - Tracker music (MOD, XM, S3M, IT), MIDI and CD audio: silent.
-- Fullscreen: every program runs in a window.
 - Multiplayer with real Blitz3D: the net game commands only connect Bolt programs to each other.
 
 Models load from `.x`, `.3ds`, `.b3d`, `.md2`, Quake 3 `.bsp` and, new in Bolt, `.obj` and glTF. Sound is WAV, MP3 and

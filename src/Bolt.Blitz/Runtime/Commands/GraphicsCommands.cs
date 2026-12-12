@@ -7,8 +7,9 @@ internal sealed class GfxModeState
     public List<(int Width, int Height, int Depth)> Listed { get; } = new();
 }
 
-/// <summary>The display, buffer, frame and mode commands of bbgraphics.cpp. Every mode is windowed; one surface is both the
-/// front and the back buffer (gxRuntime::openWindowedGraphics), so Flip presents and paces and copies nothing.
+/// <summary>The display, buffer, frame and mode commands of bbgraphics.cpp. Mode 1 covers the screen,
+/// the others are windows (<see cref="FullscreenChoice"/>); one surface is both the front and the back buffer in all of
+/// them (gxRuntime::openWindowedGraphics), so Flip presents and paces and copies nothing.
 /// Values confirmed on Blitz3D 1.98 where noted in the tests (Bolt.Blitz.SmokeTests DisplayTests).</summary>
 [BlitzCommands]
 public static class GraphicsCommands
@@ -20,7 +21,7 @@ public static class GraphicsCommands
             .ToList();
 
     const string DriverName = "Primary Display Driver";
-    const int Depth = 32;                       // the desktop depth GraphicsDepth reports in a window
+    const int Depth = 32;                       // the desktop depth GraphicsDepth reports
     const int VideoMemory = 256 * 1024 * 1024;  // TotalVidMem and AvailVidMem: fixed
     const int MaxSize = 16384;
 
@@ -32,7 +33,7 @@ public static class GraphicsCommands
     {
         if (mode is not (0 or 1 or 2 or 3 or 6 or 7))
             throw new BlitzRuntimeException("Illegal Graphics mode");
-        Open(runtime, width, height);
+        Open(runtime, width, height, mode);
     }
 
     /// <summary>Graphics3D (bbGraphics3D): opens the display as Graphics does, with a depth buffer and the back buffer
@@ -41,14 +42,14 @@ public static class GraphicsCommands
     {
         if (mode is not (0 or 1 or 2 or 3 or 6 or 7))
             throw new BlitzRuntimeException("Illegal Graphics3D mode");
-        Open(runtime, width, height, threeD: true);
+        Open(runtime, width, height, mode, threeD: true);
     }
 
-    [BlitzCommand] public static void EndGraphics(BlitzRuntime runtime) => Open(runtime, 400, 300);
+    [BlitzCommand] public static void EndGraphics(BlitzRuntime runtime) => Open(runtime, 400, 300, FullscreenChoices.WindowMode);
 
     /// <summary>graphics(): frees images and fonts (and the 3D world), reopens the display and resets the drawing state,
     /// creates the 3D world for Graphics3D, then checks the window.</summary>
-    static void Open(BlitzRuntime runtime, int width, int height, bool threeD = false)
+    static void Open(BlitzRuntime runtime, int width, int height, int mode, bool threeD = false)
     {
         if (!DisplayFits(width, height, MaxSize))
             throw new BlitzRuntimeException("Unable to set graphics mode");
@@ -57,7 +58,7 @@ public static class GraphicsCommands
             throw new BlitzRuntimeException("Unable to set graphics mode");
         try
         {
-            graphics.Open(width, height, threeD);
+            graphics.Open(width, height, mode, threeD);
         }
         catch (OutOfMemoryException e)   // sizes are checked above; anything else is a bug and must show as one
         {
@@ -145,7 +146,7 @@ public static class GraphicsCommands
     /// <summary>A packed Blitz colour as an engine colour with alpha 0xFF (gxCanvas::setColor ORs 0xff000000).</summary>
     internal static Bolt.Color Opaque(int rgb) => new((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
-    // ----- gamma: the ramp is kept, it changes nothing on screen (only fullscreen DirectDraw applied it) -----
+    // ----- gamma: the ramp is kept, it changes nothing on screen (in Blitz3D only fullscreen applied it) -----
 
     [BlitzCommand] public static void SetGamma(BlitzRuntime runtime, int src_red, int src_green, int src_blue,
         float dest_red, float dest_green, float dest_blue) =>

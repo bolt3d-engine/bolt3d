@@ -2,11 +2,11 @@ Tells whether 3D can be shown in a window instead of the full screen.
 
 ## Returns
 
-Always 1 in Bolt: every 3D display is a window.
+Always 1 in Bolt: 3D can always be shown in a window.
 
 ## Things to know
 
-- Programs use it to decide whether to offer a windowed choice. In Bolt the answer is always yes, and `Graphics3D` opens a window in every mode.
+- Programs use it to decide whether to offer a windowed choice. In Bolt the answer is always yes: `Graphics3D` opens a window in every mode but 1, which covers the screen.
 - It works without `Graphics`.
 
 ## See also

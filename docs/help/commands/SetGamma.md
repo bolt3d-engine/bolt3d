@@ -12,7 +12,7 @@ Stores one entry of the gamma table, which maps a colour value to the value show
 ## Things to know
 
 - The three channels are separate: `src_red` and `dest_red` change one entry of the red table, and likewise for green and blue.
-- The stored values are kept so that `GammaRed`, `GammaGreen` and `GammaBlue` read them back, but nothing on screen changes. In Blitz3D only a full-screen display used the table, and Bolt has no full-screen display.
+- The stored values are kept so that `GammaRed`, `GammaGreen` and `GammaBlue` read them back, but nothing on screen changes. In Blitz3D only a full-screen display used the table; Bolt's full screen does not.
 - A new `Graphics`, `Graphics3D` or `EndGraphics` call sets every entry back to its own number.
 - The values are kept in 16 bits, so reading back 100.5 gives 100.498.
 - `UpdateGamma` does nothing.

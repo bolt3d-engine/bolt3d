@@ -8,15 +8,22 @@ namespace Bolt.Blitz;
 /// too. Nothing reaches a program between runs.</summary>
 internal sealed class HostInputFeed
 {
-    const int DefaultWidth = 400, DefaultHeight = 300;  // graphics_create: openGraphics(400,300,...)
+    const int EnterKey = 28, KeypadEnterKey = 156, LeftAltKey = 56, RightAltKey = 184;
 
+    readonly Func<Window, DisplayFit> fit;
     BlitzRuntime? runtime;
     BlitzInput input = new();
     BlitzInput? promptInput;     // while the close prompt is up, key presses go here instead of to the program
     Vector2? lastMouse;          // the engine's mouse position last fed to the input model
 
+    /// <param name="fit">Where the display is drawn in the window now.</param>
+    public HostInputFeed(Func<Window, DisplayFit> fit) => this.fit = fit;
+
     /// <summary>The running program's keyboard and mouse.</summary>
     public BlitzInput Input => input;
+
+    /// <summary>Called for Alt+Enter, whose Enter the program then does not see; null: an ordinary key.</summary>
+    public Action? AltEnter { get; set; }
 
     /// <summary>Where key presses go while the close prompt is up; null otherwise.</summary>
     public BlitzInput? PromptInput
@@ -70,15 +77,16 @@ internal sealed class HostInputFeed
         if (lastMouse == position)
             return;
         lastMouse = position;
-        if (SurfaceSize() is var (sw, sh) && w.Width > 0 && w.Height > 0)   // the position is state: kept during the prompt too
-            input.MoveTo((int)MathF.Floor(position.X * sw / w.Width), (int)MathF.Floor(position.Y * sh / w.Height), sw, sh);
+        if (w.Width > 0 && w.Height > 0)   // the position is state: kept during the prompt too
+        {
+            var place = fit(w);
+            var (x, y) = place.ToDisplay(position);
+            input.MoveTo(x, y, place.DisplayWidth, place.DisplayHeight);
+        }
     }
 
     /// <summary>The pointer was moved by the program (MoveMouse): its new place is not a move of the user's.</summary>
     public void PointerWarped(Window window) => lastMouse = window.Mouse.Position;
-
-    (int Width, int Height) SurfaceSize() =>
-        runtime?.Graphics.Display is { } display ? (display.Width, display.Height) : (DefaultWidth, DefaultHeight);
 
     // ----- events from the window (and the test hooks) -----
 
@@ -93,6 +101,9 @@ internal sealed class HostInputFeed
             input.KeyUp(scancode);
             promptInput?.KeyUp(scancode);
         }
+        else if (scancode is EnterKey or KeypadEnterKey && AltEnter is not null && promptInput is null
+            && (input.IsKeyDown(LeftAltKey) || input.IsKeyDown(RightAltKey)))
+            AltEnter();
         else
         {
             (promptInput ?? input).KeyDown(scancode, ascii);
@@ -136,12 +147,11 @@ internal sealed class HostInputFeed
     /// <summary>The mouse moves to (x, y) pixels of the display surface. Where the real pointer rests is then ignored until it moves.</summary>
     public void InjectMouseMove(int x, int y, Window? window)
     {
-        if (runtime is null)
+        if (runtime is null || window is null)
             return;
-        var (sw, sh) = SurfaceSize();
-        input.MoveTo(x, y, sw, sh);
-        if (window is not null)
-            lastMouse = window.Mouse.Position;   // the real pointer counts again only once it moves
+        var place = fit(window);
+        input.MoveTo(x, y, place.DisplayWidth, place.DisplayHeight);
+        lastMouse = window.Mouse.Position;   // the real pointer counts again only once it moves
     }
 
     /// <summary>The wheel turns by whole notches (positive away from the user).</summary>

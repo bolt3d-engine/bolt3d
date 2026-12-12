@@ -102,6 +102,16 @@ public class CliArgumentsTests
     }
 
     [Fact]
+    public void Fullscreen_and_windowed_overrule_the_program_and_each_other_not()
+    {
+        Assert.Equal(FullscreenChoice.Program, Parse("run", "g.bb").Fullscreen);
+        Assert.Equal(FullscreenChoice.Always, Parse("run", "g.bb", "--fullscreen").Fullscreen);
+        Assert.Equal(FullscreenChoice.Never, Parse("run", "--windowed", "g.bb").Fullscreen);
+        Assert.Equal("--fullscreen and --windowed cannot be used together", Parse("run", "g.bb", "--windowed", "--fullscreen").Error);
+        Assert.Equal("unknown option '--fullscreen' for 'check'", Parse("check", "g.bb", "--fullscreen").Error);
+    }
+
+    [Fact]
     public void Refresh_may_be_zero_for_the_monitors_rate()
     {
         Assert.Equal(0, Parse("run", "g.bb", "--refresh", "0").Refresh);

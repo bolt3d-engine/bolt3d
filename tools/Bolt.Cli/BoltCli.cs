@@ -13,7 +13,8 @@ public static class BoltCli
     public static readonly string Usage = $"""
         Usage:
           bolt run <file.bb> [--release] [--no-wait] [--refresh <hz>] [--no-compat-3d] [--pixel-lighting]
-                   [--mute] [--net-host | --net-join <address>] [--net-port <n>] [-- <command line for the program>]
+                   [--mute] [--fullscreen | --windowed] [--net-host | --net-join <address>] [--net-port <n>]
+                   [-- <command line for the program>]
           bolt check <file.bb> [--release]
           bolt --help
 
@@ -30,6 +31,8 @@ public static class BoltCli
                              and up to 32 lights count (not 8).
           --pixel-lighting   3D lighting computed per pixel instead of per vertex.
           --mute             No sound: sounds and music play silently (they still end on time).
+          --fullscreen       Every Graphics covers the screen, whatever its mode. Alt+Enter switches to a window and back.
+          --windowed         Every Graphics opens a window, also mode 1 (fullscreen). Alt+Enter is an ordinary key.
           --net-host         StartNetGame hosts a game without searching for one.
           --net-join <address>
                              StartNetGame joins the game at that address (ip or host name, with an optional :port)
@@ -91,6 +94,7 @@ public static class BoltCli
         options.Compatibility3D = !arguments.NoCompat3D;
         options.PixelLighting = arguments.PixelLighting;
         options.Mute = arguments.Mute;
+        options.Fullscreen = arguments.Fullscreen;
         if (arguments.NetHost) options.NetGame.Start = NetGameStart.Host;
         if (arguments.NetJoin is { } address)
         {

@@ -186,7 +186,7 @@ static class World3DBench
     {
         var options = new BlitzRunOptions
         {
-            Debug = false, RefreshRate = 1_000_000, PixelLighting = pixelLighting, Mute = true,
+            Debug = false, RefreshRate = 1_000_000, Fullscreen = FullscreenChoice.Never, PixelLighting = pixelLighting, Mute = true,
             WorkingDirectory = Path.GetDirectoryName(path),
         };
         var host = new WindowHost(options) { WaitAtEnd = false, Transcript = new StringWriter(), CountDrawCalls = true };
