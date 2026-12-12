@@ -12,8 +12,8 @@ Global ViewTick = 0                    ; the simulation's time at the last SyncV
 Global ViewPaused = 0                  ; 1 while the player has paused: smoke and dust stand still too
 
 Const MAX_MARKS = 160                  ; path-preview tiles shown at most
-Global GhostBox = 0, GhostSphere = 0   ; translucent stand-ins for the building under the mouse
-Global GhostModel = 0, GhostKind$ = "" ; the building itself, see-through, where the tool would put it
+Global GhostBox = 0                    ; a see-through box over what the tool would take away
+Global GhostModel = 0, GhostKind = 0   ; the building itself, see-through, where the tool would put it
 Dim PathMark(MAX_MARKS)                ; flat tiles that show a line's route
 
 ; ---- Building the scene ----
@@ -24,7 +24,7 @@ Function FreeView()
 	FreeFx()
 	If ViewRoot <> 0 Then FreeEntity ViewRoot
 	ViewRoot = 0 : Camera = 0 : CamPivot = 0 : PickPlane = 0 : RocketPivot = 0 : RocketFire = 0 : PadBadge = 0
-	GhostBox = 0 : GhostSphere = 0 : GhostModel = 0 : GhostKind = "" : GridMesh = 0 : LandMesh = 0
+	GhostBox = 0 : GhostModel = 0 : GhostKind = 0 : GridMesh = 0 : LandMesh = 0
 	For i = 0 To MAX_MARKS - 1 : PathMark(i) = 0 : Next
 	For i = 0 To MAX_BUILDINGS : ForgetBuilding i : BEntKind(i) = 0 : Next
 	For i = 0 To MAX_TRAINS
@@ -101,7 +101,6 @@ End Function
 Function BuildGhosts()
 	Local i
 	GhostBox = MakeGhostShape(CreateCube())
-	GhostSphere = MakeGhostShape(CreateSphere(12))
 	For i = 0 To MAX_MARKS - 1
 		PathMark(i) = MakeGhostShape(CreateCube())
 		ScaleEntity PathMark(i), 0.38, 0.03, 0.38
@@ -112,9 +111,43 @@ Function GhostColor(e, ok)
 	If ok Then EntityColor e, 90, 235, 120 Else EntityColor e, 240, 70, 70
 End Function
 
+; The building itself, see-through and tinted, standing where the tool would put it.
+Function ShowGhostModel(kind, x, z, ok)
+	Local e, i, r = 255, g = 110, b = 100
+	If GhostKind <> kind Or GhostModel = 0
+		If GhostModel <> 0 Then FreeEntity GhostModel
+		GhostModel = InView(CreatePivot()) : GhostKind = kind
+		Select kind
+			Case B_STATION
+				GhostPart "platform_small", 0, TRACK_H - 0.1, 0, 1, 1 : GhostPart "supports_low", 0, 0, 0, 1, 1 : GhostPart "gate_simple", 0, TRACK_H, 0, 0.94, 0.86
+			Case B_DOME
+				GhostPart "hangar_roundGlass", 0, 0, 0, 0.28, 0.34
+			Case B_EXTRACTOR
+				GhostPart "platform_small", 0, 0, 0, 0.96, 0.8 : GhostPart "structure", -0.14, 0.05, -0.12, 0.46, 0.74
+				GhostPart "machine_barrel", 0.3, 0.05, -0.24, 0.58, 0.62 : GhostPart "chimney_detailed", 0.32, 0.05, 0.08, 0.42, 0.36
+		End Select
+	EndIf
+	If ok Then r = 130 : g = 255 : b = 150
+	For i = 1 To CountChildren(GhostModel)
+		e = GetChild(GhostModel, i)
+		EntityColor e, r, g, b
+	Next
+	PositionEntity GhostModel, x, 0.02, z
+	ShowEntity GhostModel
+End Function
+
+Function GhostPart(name$, x#, y#, z#, sx#, sy#)
+	Local e = KitCopy(name, GhostModel)
+	PositionEntity e, x, y, z
+	ScaleEntity e, sx, sy, sx
+	EntityAlpha e, 0.7
+	EntityCastShadows e, 0
+End Function
+
 Function HideGhosts()
 	Local i
-	HideEntity GhostBox : HideEntity GhostSphere
+	If GhostModel <> 0 Then HideEntity GhostModel
+	HideEntity GhostBox
 	For i = 0 To MAX_MARKS - 1 : HideEntity PathMark(i) : Next
 End Function
 
@@ -126,13 +159,6 @@ Function ShowGhostBox(x#, z#, y#, hx#, hy#, hz#, ok)
 	ShowEntity GhostBox
 End Function
 
-Function ShowGhostDome(x, z, ok)
-	ScaleEntity GhostSphere, 0.42, 0.42, 0.42
-	PositionEntity GhostSphere, x, 0.1, z
-	GhostColor GhostSphere, ok
-	ShowEntity GhostSphere
-End Function
-
 ; Marks the first n tiles of the last found path (PathX/PathZ).
 Function ShowPathMarks(n, ok)
 	Local i
@@ -141,6 +167,23 @@ Function ShowPathMarks(n, ok)
 		PositionEntity PathMark(i), PathX(i), 0.06, PathZ(i)
 		GhostColor PathMark(i), ok
 		ShowEntity PathMark(i)
+	Next
+End Function
+
+; Marks every deposit where an extractor could be built now.
+Function MarkDeposits()
+	Local x, z, n = 0
+	For x = 0 To MAP_N - 1
+		For z = 0 To MAP_N - 1
+			If Deposit(x, z) <> 0 And Occupant(x, z) = 0 And n < MAX_MARKS
+				If CanExtractor(x, z)
+					PositionEntity PathMark(n), x, 0.05, z
+					GhostColor PathMark(n), 1
+					ShowEntity PathMark(n)
+					n = n + 1
+				EndIf
+			EndIf
+		Next
 	Next
 End Function
 
@@ -183,16 +226,17 @@ Function ApplyCamera()
 	PositionEntity Camera, 0, 0, -CamDist
 End Function
 
-; WASD / arrows pan, the wheel zooms, Q and E turn the view by a quarter.
-Function UpdateCamera()
+; WASD / arrows pan, the wheel and + / - zoom, Q and E turn the view by a quarter. With arrows = 0 the arrow keys are
+; somebody else's (the rocket panel's).
+Function UpdateCamera(arrows = 1)
 	Local fx#, fz#, rx#, rz#, mx#, mz#, speed#, d#
 	fx = -Sin(CamYaw) : fz = Cos(CamYaw)
 	rx = Cos(CamYaw) : rz = Sin(CamYaw)
 	speed = CamDist * 0.012
-	If KeyDown(17) Or KeyDown(200) Then mx = mx + fx : mz = mz + fz
-	If KeyDown(31) Or KeyDown(208) Then mx = mx - fx : mz = mz - fz
-	If KeyDown(32) Or KeyDown(205) Then mx = mx + rx : mz = mz + rz
-	If KeyDown(30) Or KeyDown(203) Then mx = mx - rx : mz = mz - rz
+	If KeyDown(17) Or (arrows And KeyDown(200)) Then mx = mx + fx : mz = mz + fz
+	If KeyDown(31) Or (arrows And KeyDown(208)) Then mx = mx - fx : mz = mz - fz
+	If KeyDown(32) Or (arrows And KeyDown(205)) Then mx = mx + rx : mz = mz + rz
+	If KeyDown(30) Or (arrows And KeyDown(203)) Then mx = mx - rx : mz = mz - rz
 	CamTX = CamTX + mx * speed : CamTZ = CamTZ + mz * speed
 	If CamTX < 0 Then CamTX = 0
 	If CamTX > MAP_N - 1 Then CamTX = MAP_N - 1
@@ -202,7 +246,7 @@ Function UpdateCamera()
 	If KeyDown(13) Then CamDistGoal = CamDistGoal * 0.975
 	If KeyDown(12) Then CamDistGoal = CamDistGoal * 1.025
 	If CamDistGoal < 6 Then CamDistGoal = 6
-	If CamDistGoal > 46 Then CamDistGoal = 46
+	If CamDistGoal > 36 Then CamDistGoal = 36
 	CamDist = CamDist + (CamDistGoal - CamDist) * 0.18
 	If KeyHit(16) Then CamYawGoal = CamYawGoal + 90
 	If KeyHit(18) Then CamYawGoal = CamYawGoal - 90

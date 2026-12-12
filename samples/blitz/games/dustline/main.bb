@@ -156,7 +156,7 @@ Function ShotsRun()
 	cx = (minX + maxX) / 2.0 : cz = (minZ + maxZ) / 2.0
 	span = maxX - minX
 	If maxZ - minZ > span Then span = maxZ - minZ
-	SetCamera 15.5, 15.5, 44, 180 : SyncView : SaveShot "view_map"
+	SetCamera 15.5, 15.5, 36, 180 : SyncView : SaveShot "view_map"
 	SetCamera cx, cz, span * 1.1 + 8, 180 : SyncView : SaveShot "view_overview"
 	SetCamera PadX + 0.5, PadZ + 0.5, 9, 135 : SyncView : SaveShot "view_pad"
 	SetCamera cx, cz, span * 0.8 + 6, 0 : SyncView : SaveShot "view_back"
@@ -177,6 +177,12 @@ Function ShotsRun()
 	DayTick = 3300 : RocketOnPad = 1 : SyncView 1
 	PlayShots s1
 	ScreenShots
+	; the four kinds of planet
+	For i = 0 To 3
+		ThemeWish = i : NewGame 20 + i : BuildView() : ThemeWish = -1
+		DayTick = 3000 : RocketOnPad = 1 : b = ScriptOutpost(RES_ICE, 4)
+		SetCamera PadX + 0.5, PadZ + 1, 24, 160 : SyncView 1 : SaveShot "view_planet" + i
+	Next
 	Print "shots saved"
 	End
 End Function

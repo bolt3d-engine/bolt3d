@@ -7,9 +7,10 @@ Global PanelWasUp = 0
 
 ; A new game on a fresh map, with the view built and the camera on the pad.
 Function PlayStart(mapSeed)
+	HudInit()
 	NewGame mapSeed
 	BuildView()
-	HudInit()
+	DemoOn = 0
 	Tool = TOOL_NONE : Speed = 1 : PrevSpeed = 1 : LineFrom = 0 : PanelTake = 0 : PanelWasUp = 0
 	TipText = "" : HudMsg = "" : HudMsgFrames = 0 : HoverLock = 0
 	AudioWatchReset()
@@ -111,7 +112,12 @@ End Function
 
 ; The rocket panel owns the keyboard and mouse while it is up.
 Function PanelInput(click)
-	Local m = PanelMax(), b = PanelButtonAt(MouseX(), MouseY())
+	Local m = PanelMax(), b = PanelButtonAt(MouseX(), MouseY()), enter = KeyHit(28) Or KeyHit(156)
+	; the panel opens when the rocket is down; Enter or a click does not wait for that
+	If RocketDown() = 0
+		If enter Or click Then SyncRocket 1, 0 : If enter = 0 Then Return
+		If enter = 0 Then Return
+	EndIf
 	If KeyHit(203) Then PanelTake = PanelTake - 1
 	If KeyHit(205) Then PanelTake = PanelTake + 1
 	If click
@@ -120,13 +126,15 @@ Function PanelInput(click)
 	EndIf
 	If PanelTake > m Then PanelTake = m
 	If PanelTake < 0 Then PanelTake = 0
-	If KeyHit(28) Or KeyHit(156) Or (click And b = 3) Then ConfirmTake()
+	If enter Or (click And b = 3) Then ConfirmTake()
 End Function
 
 ; Keys and mouse for the tools, speed and the map. Returns 1 if the player asked to leave (Esc, no tool active).
 Function PlayInput%()
 	Local click = MouseHit(1), rclick = MouseHit(2), k, b, leave = 0, mx = MouseX(), my = MouseY()
 	If WaitingForPanel And GameResult = GR_NONE
+		UpdateCamera 0
+		HovX = -1 : HovZ = -1
 		PanelInput click
 		FlushKeys
 		Return 0
@@ -181,22 +189,23 @@ End Function
 Function AimTool(click)
 	Local ok, st, ln, cost, id
 	TipText = ""
-	If Tool = TOOL_NONE Or HovX < 0 Then HideGhosts() : Return
 	HideGhosts()
+	If Tool = TOOL_EXTRACTOR Then MarkDeposits
+	If Tool = TOOL_NONE Or HovX < 0 Then Return
 	Select Tool
 		Case TOOL_STATION
 			ok = CanStation(HovX, HovZ)
-			ShowGhostBox HovX, HovZ, TRACK_H + 0.1, 0.4, 0.12, 0.4, ok
+			ShowGhostModel B_STATION, HovX, HovZ, ok
 			If ok Then Tip "Station " + MoneyText(COST_STATION), 1 Else Tip LastRefusal, 0
 			If click Then If ok Then BuildStation HovX, HovZ : ShowDone "Station built" Else ShowRefusal()
 		Case TOOL_DOME
 			ok = CanDome(HovX, HovZ)
-			ShowGhostDome HovX, HovZ, ok
+			ShowGhostModel B_DOME, HovX, HovZ, ok
 			If ok Then Tip "Dome " + MoneyText(COST_DOME) + ": housing for " + DOME_HOUSING, 1 Else Tip LastRefusal, 0
 			If click Then If ok Then BuildDome HovX, HovZ : ShowDone "Dome built" Else ShowRefusal()
 		Case TOOL_EXTRACTOR
 			ok = CanExtractor(HovX, HovZ)
-			ShowGhostBox HovX, HovZ, 0.3, 0.3, 0.3, 0.3, ok
+			ShowGhostModel B_EXTRACTOR, HovX, HovZ, ok
 			If ok Then Tip "Extractor " + MoneyText(COST_EXTRACTOR) + " (" + ResourceName(Deposit(HovX, HovZ)) + ")", 1 Else Tip LastRefusal, 0
 			If click Then If ok Then BuildExtractor HovX, HovZ : ShowDone "Extractor built" Else ShowRefusal()
 		Case TOOL_LINE
@@ -268,7 +277,9 @@ End Function
 
 ; Draws the world and the interface on top (the caller flips).
 Function PlayRender()
+	ViewPaused = (Speed = 0 And WaitingForPanel = 0)
 	SyncView
+	If Tool <> TOOL_NONE Then ShowEntity GridMesh Else HideEntity GridMesh
 	RenderWorld
 	DrawHud()
 End Function

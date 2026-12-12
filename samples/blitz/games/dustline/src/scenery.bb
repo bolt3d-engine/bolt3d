@@ -13,14 +13,33 @@ Global GroundR#, GroundG#, GroundB#     ; the valley floor and the tops
 Global CliffR#, CliffG#, CliffB#        ; cliff faces and crater bowls
 Global HazeR#, HazeG#, HazeB#           ; fog and the far distance by day
 
+; The colour of the patches the ground runs into.
+Global PatchR# = 0, PatchG# = 0, PatchB# = 0
+Global ThemeWish = -1                   ; >= 0 = this theme whatever the map (the menu's colony, the pictures)
+
 Function SetTheme(id)
+	If ThemeWish >= 0 Then id = ThemeWish
 	ThemeId = id
 	Select id
-		Case 0 : GroundR = 205 : GroundG = 126 : GroundB = 88 : CliffR = 158 : CliffG = 82 : CliffB = 58 : HazeR = 222 : HazeG = 158 : HazeB = 118      ; rust
+		Case 0 : GroundR = 190 : GroundG = 118 : GroundB = 86 : CliffR = 158 : CliffG = 82 : CliffB = 58 : HazeR = 222 : HazeG = 158 : HazeB = 118      ; rust
 		Case 1 : GroundR = 206 : GroundG = 170 : GroundB = 116 : CliffR = 160 : CliffG = 112 : CliffB = 74 : HazeR = 226 : HazeG = 200 : HazeB = 152   ; dune
 		Case 2 : GroundR = 150 : GroundG = 152 : GroundB = 166 : CliffR = 98 : CliffG = 100 : CliffB = 122 : HazeR = 120 : HazeG = 130 : HazeB = 160   ; ash
 		Case 3 : GroundR = 160 : GroundG = 116 : GroundB = 136 : CliffR = 108 : CliffG = 70 : CliffB = 104 : HazeR = 176 : HazeG = 136 : HazeB = 160   ; dusk
 	End Select
+	Select id
+		Case 0 : PatchR = 206 : PatchG = 152 : PatchB = 104      ; pale sand over red soil
+		Case 1 : PatchR = 178 : PatchG = 120 : PatchB = 84       ; clay under yellow sand
+		Case 2 : PatchR = 112 : PatchG = 132 : PatchB = 150      ; blue slate in grey ash
+		Case 3 : PatchR = 206 : PatchG = 152 : PatchB = 132      ; warm sand on violet rock
+	End Select
+End Function
+
+; How much of the patch colour a place has, 0..1, with soft edges.
+Function PatchAt#(x#, z#)
+	Local k# = (Noise(x, z, 8, 5) * 0.75 + Noise(x, z, 2.7, 6) * 0.25 - 0.42) * 4
+	If k < 0 Then k = 0
+	If k > 1 Then k = 1
+	Return k * 0.85
 End Function
 
 ; A number 0..1 for a place, always the same.
@@ -165,9 +184,10 @@ Function FloorQuad(x0#, z0#, x1#, z1#)
 End Function
 
 Function FloorVertex%(x#, z#, y# = 0, light# = 1)
-	Local s# = Shade(x, z) * light, v = AddVertex(LandSurf, x, y, z)
+	Local s# = Shade(x, z) * light, v = AddVertex(LandSurf, x, y, z), k# = 0
+	If y = 0 Then k = PatchAt(x, z)          ; the tops of the mesas keep the rock's colour, as their edges do
 	VertexNormal LandSurf, v, 0, 1, 0
-	VertexColor LandSurf, v, GroundR * s, GroundG * s, GroundB * s
+	VertexColor LandSurf, v, (GroundR + (PatchR - GroundR) * k) * s, (GroundG + (PatchG - GroundG) * k) * s, (GroundB + (PatchB - GroundB) * k) * s
 	Return v
 End Function
 
@@ -447,22 +467,20 @@ Function ResourceB%(res)
 	Return 250
 End Function
 
-; A five-sided shard of a resource's colour, under root. One mesh per resource, shared by all.
+; Adds a shard (a five-sided spike, or a lump of ore) to the mesh of a cluster.
 Dim ShardMesh(3)
-Function Shard%(res, root, x#, y#, z#, w#, h#, pitch#, yaw#, roll#)
+Function Shard(res, cluster, x#, y#, z#, w#, h#, pitch#, yaw#, roll#)
 	If ShardMesh(res) = 0
 		If res = RES_ORE Then ShardMesh(res) = CreateSphere(3) Else ShardMesh(res) = CreateCone(5)
 		UpdateFlat ShardMesh(res)
-		EntityColor ShardMesh(res), ResourceR(res), ResourceG(res), ResourceB(res)
-		EntityShininess ShardMesh(res), 0.4
 		HideEntity ShardMesh(res)
 	EndIf
-	Local e = CopyEntityInstance(ShardMesh(res), root)
-	ShowEntity e
-	ScaleEntity e, w, h, w
-	PositionEntity e, x, y, z
-	RotateEntity e, pitch, yaw, roll
-	Return e
+	Local m = CopyMesh(ShardMesh(res))
+	ScaleMesh m, w, h, w
+	RotateMesh m, pitch, yaw, roll
+	PositionMesh m, x, y, z
+	AddMesh m, cluster
+	FreeEntity m
 End Function
 
 ; Flat facets: every triangle gets vertices and a normal of its own.
@@ -491,38 +509,58 @@ Function UpdateFlat(m)
 	FreeBank tmp
 End Function
 
-; A deposit: a spray of ice spikes, a heap of ore lumps among stones, or a cluster of crystal shards.
-Function MakeDeposit(x, z, res)
-	Local root = InView(CreatePivot()), i, a#, r#, e, n, h#
-	PositionEntity root, x, 0, z
-	RotateEntity root, 0, Hash01(x, z, 31) * 360, 0
-	DepositEnt(x, z) = root
-	Select res
+; The crystals of a deposit as one mesh: a spray of ice spikes, a heap of ore lumps, or a cluster of crystal shards.
+; There are a few of each and the deposits share them, so that a field of them (and its shadow) draws quickly.
+Const CLUSTER_KINDS = 4
+Dim ClusterMesh(3, CLUSTER_KINDS)
+
+Function Cluster%(res, kind)
+	Local m, i, a#, r#, h#, n
+	If ClusterMesh(res, kind) <> 0 Then Return ClusterMesh(res, kind)
+	m = CreateMesh()
+	; one more kind: the lumps that lie around the drill of an extractor
+	If kind = CLUSTER_KINDS
+		For i = 0 To 4 : Shard res, m, Cos(i * 72) * 0.16, 0, Sin(i * 72) * 0.16, 0.06, 0.07, i * 40, i * 72, 0
+		Next
+	EndIf
+	Select res * (kind < CLUSTER_KINDS)
 		Case RES_ICE
 			n = 7
 			For i = 0 To n - 1
-				a = i * 360.0 / n + Hash01(x, z, 40 + i) * 30 : r = 0.12 + 0.2 * Hash01(x, z, 50 + i)
+				a = i * 360.0 / n + Hash01(kind, res, 40 + i) * 30 : r = 0.12 + 0.2 * Hash01(kind, res, 50 + i)
 				If i = 0 Then r = 0
-				h = 0.36 - r * 0.6 + 0.12 * Hash01(x, z, 60 + i)
-				Shard res, root, Cos(a) * r, h * 0.8, Sin(a) * r, 0.09 + 0.04 * Hash01(x, z, 70 + i), h, Sin(a) * 22 * r / 0.3, a, -Cos(a) * 22 * r / 0.3
+				h = 0.36 - r * 0.6 + 0.12 * Hash01(kind, res, 60 + i)
+				Shard res, m, Cos(a) * r, h * 0.8, Sin(a) * r, 0.09 + 0.04 * Hash01(kind, res, 70 + i), h, Sin(a) * 22 * r / 0.3, a, -Cos(a) * 22 * r / 0.3
 			Next
 		Case RES_ORE
-			e = KitInstance("rock", root)
-			ScaleEntity e, 0.95, 0.75, 0.95
 			For i = 0 To 8
 				a = i * 137.5 : r = 0.06 + 0.036 * i
-				Shard res, root, Cos(a) * r, 0.3 - 0.028 * i, Sin(a) * r, 0.07 + 0.035 * Hash01(x, z, 60 + i), 0.08, 20 * i, a, 0
+				Shard res, m, Cos(a) * r, 0.3 - 0.028 * i, Sin(a) * r, 0.07 + 0.035 * Hash01(kind, res, 60 + i), 0.08, 20 * i, a, 0
 			Next
 		Case RES_CRYSTAL
-			e = KitInstance("rocks_smallB", root)
-			ScaleEntity e, 0.9, 1.2, 0.9
 			For i = 0 To 5
-				a = i * 72 + 20 * Hash01(x, z, 40 + i) : r = 0.17
+				a = i * 72 + 20 * Hash01(kind, res, 40 + i) : r = 0.17
 				If i = 0 Then r = 0
-				h = 0.34 - r * 0.6 + 0.12 * Hash01(x, z, 60 + i)
-				Shard res, root, Cos(a) * r, h * 0.85, Sin(a) * r, 0.075, h, Sin(a) * 24 * r / 0.2, a, -Cos(a) * 24 * r / 0.2
+				h = 0.34 - r * 0.6 + 0.12 * Hash01(kind, res, 60 + i)
+				Shard res, m, Cos(a) * r, h * 0.85, Sin(a) * r, 0.075, h, Sin(a) * 24 * r / 0.2, a, -Cos(a) * 24 * r / 0.2
 			Next
 	End Select
+	EntityColor m, ResourceR(res), ResourceG(res), ResourceB(res)
+	EntityShininess m, 0.4
+	HideEntity m
+	ClusterMesh(res, kind) = m
+	Return m
+End Function
+
+Function MakeDeposit(x, z, res)
+	Local root = InView(CreatePivot()), e
+	PositionEntity root, x, 0, z
+	RotateEntity root, 0, Hash01(x, z, 31) * 360, 0
+	DepositEnt(x, z) = root
+	e = CopyEntityInstance(Cluster(res, Int(Hash01(x, z, 32) * 997) Mod CLUSTER_KINDS), root)
+	ShowEntity e
+	If res = RES_ORE Then e = KitInstance("rock", root) : ScaleEntity e, 0.95, 0.75, 0.95
+	If res = RES_CRYSTAL Then e = KitInstance("rocks_smallB", root) : ScaleEntity e, 0.9, 1.2, 0.9
 End Function
 
 ; ---- The grid shown while a tool is in hand ----

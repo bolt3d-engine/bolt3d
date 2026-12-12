@@ -31,6 +31,8 @@ End Function
 Function KitInstance%(name$, parent = 0)
 	Local e = CopyEntityInstance(LoadKit(name$), parent)
 	ShowEntity e
+	; what lies flat on the ground has no shadow worth its cost: the sun draws every caster up to three times
+	If Left(name, 6) = "crater" Or Left(name, 12) = "terrain_road" Or Left(name, 11) = "rocks_small" Or name = "bones" Then EntityCastShadows e, 0
 	Return e
 End Function
 

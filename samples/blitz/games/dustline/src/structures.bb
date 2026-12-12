@@ -252,7 +252,7 @@ Function SyncRocket(snap, steps#)
 	If burn And RocketY < ROCKET_UP - 0.5
 		ShowEntity RocketFire
 		ScaleEntity RocketFire, 0.26 + 0.05 * Wobble(), 0.75 + 0.2 * Wobble(), 0.26 + 0.05 * Wobble()
-		LightColor FlameLight, 130, 70, 26
+		LightColor FlameLight, 84, 44, 16
 		PositionEntity FlameLight, PadX + 0.5, RocketY - 0.2, PadZ + 0.5
 		If steps > 0
 			Puff PadX + 0.5 + Wobble() * 0.1, RocketY - 0.5, PadZ + 0.5 + Wobble() * 0.1, Wobble() * 0.006, -0.03, Wobble() * 0.006, 0.16, 0.4, 34, 255, 170, 80, 0.8, 1
@@ -340,9 +340,9 @@ Function MakeBuilding%(b, kind, axis)
 				e = CopyEntityInstance(BushTemplate(), root)
 				ShowEntity e
 				ScaleEntity e, 0.06 + 0.02 * (i Mod 2), 0.07 + 0.03 * (i Mod 3), 0.06 + 0.02 * (i Mod 2)
-				PositionEntity e, Cos(i * 72 + x * 30) * 0.15, 0.13, Sin(i * 72 + x * 30) * 0.13
+				PositionEntity e, Cos(i * 72 + x * 30) * 0.19, 0.29, Sin(i * 72 + x * 30) * 0.17
 			Next
-			BGlow(b) = MakeLamp(root, 0, 0.2, 0, 0.045, 255, 205, 120)
+			BGlow(b) = MakeLamp(root, 0, 0.36, 0, 0.03, 255, 205, 120)
 			For i = 0 To DOME_HOUSING - 1
 				BBed(b, i) = MakeLamp(root, Cos(i * 60 + 30) * 0.455, 0.06, Sin(i * 60 + 30) * 0.4, 0.028, 80, 80, 90)
 			Next
@@ -360,9 +360,7 @@ Function MakeBuilding%(b, kind, axis)
 			e = CreateCone(6, True, BDrill(b)) : ScaleEntity e, 0.1, 0.12, 0.1 : RotateEntity e, 180, 0, 0 : PositionEntity e, 0, 0.1, 0 : EntityColor e, 92, 98, 112
 			e = CreateCube(BDrill(b)) : ScaleEntity e, 0.1, 0.035, 0.1 : PositionEntity e, 0, 0.6, 0 : EntityColor e, 255, 160, 50
 			PositionEntity BDrill(b), -0.14, 0.15, -0.12
-			For i = 0 To 4
-				Shard BRes(b), root, -0.14 + Cos(i * 72) * 0.16, 0.1, -0.12 + Sin(i * 72) * 0.16, 0.06, 0.07, i * 40, i * 72, 0
-			Next
+			e = CopyEntityInstance(Cluster(BRes(b), CLUSTER_KINDS), root) : ShowEntity e : PositionEntity e, -0.14, 0.1, -0.12
 			BLamp(b) = MakeLamp(root, -0.14, 0.84, -0.12, 0.05, 90, 255, 120)
 			BHopper(b) = MakeCrate(BRes(b), root)
 			PositionEntity BHopper(b), 0.05, 0.1, 0.32
@@ -387,6 +385,10 @@ Function PaintDome()
 	BrushShininess b, 0.15
 	PaintSurface GetSurface(LoadKit("hangar_roundGlass"), 3), b
 	FreeBrush b
+	b = CreateBrush()                    ; the floor of the garden
+	BrushColor b, 92, 128, 70
+	PaintSurface GetSurface(LoadKit("hangar_roundGlass"), 1), b
+	FreeBrush b
 End Function
 
 Global BushMesh = 0
@@ -395,6 +397,7 @@ Function BushTemplate%()
 		BushMesh = CreateSphere(4)
 		UpdateFlat BushMesh
 		EntityColor BushMesh, 70, 170, 80
+		EntityCastShadows BushMesh, 0
 		HideEntity BushMesh
 	EndIf
 	Return BushMesh

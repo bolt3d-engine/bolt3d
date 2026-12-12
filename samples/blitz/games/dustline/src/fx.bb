@@ -37,7 +37,7 @@ Function BuildFx()
 	LightShadowSize Sun, 2048
 	LightShadowDistance Sun, 60
 	SkyLight = InView(CreateLight(1))               ; a weak light from the other side, so that no face is flat dark
-	RotateEntity SkyLight, 35, 140, 0
+	RotateEntity SkyLight, 35, -30, 0
 	PadLight = InView(CreateLight(2))
 	PositionEntity PadLight, PadX + 0.5, 2.6, PadZ + 0.5
 	LightRange PadLight, 2.2
@@ -88,7 +88,7 @@ Function SyncDay()
 	k = (0.45 + 0.55 * Smooth(0, 0.07, t)) * (1 - Smooth(0.76, 0.86, t)) + 0.45 * Smooth(0.95, 1.0, t)
 	Daylight = k
 	low = 1 - Smooth(0.02, 0.16, t) * (1 - Smooth(0.6, 0.8, t))      ; the sun stands low: longer shadows, warmer light
-	RotateEntity Sun, Mix(50, Mix(54, 30, low), k), Mix(-40, Mix(-62, 48, t / 0.8), k), 0
+	RotateEntity Sun, Mix(50, Mix(54, 30, low), k), Mix(140, Mix(118, 228, t / 0.8), k), 0
 	LightColor Sun, Mix(56, Mix(196, 206, low), k), Mix(70, Mix(184, 150, low), k), Mix(116, Mix(162, 108, low), k)
 	LightColor SkyLight, Mix(18, 34, k), Mix(24, 40, k), Mix(44, 56, k)
 	AmbientLight Mix(44, 78, k), Mix(48, 76, k), Mix(76, 90, k)
@@ -96,6 +96,8 @@ Function SyncDay()
 	CameraFogColor Camera, Mix(16, HazeR * 0.62, k), Mix(18, HazeG * 0.62, k), Mix(36, HazeB * 0.62, k)
 	CameraClsColor Camera, Mix(16, HazeR * 0.62, k), Mix(18, HazeG * 0.62, k), Mix(36, HazeB * 0.62, k)
 	CameraFogRange Camera, CamDist + 8, CamDist + 34
+	LightShadowDistance Sun, CamDist * 1.5 + 8
+	LightShadows Sun, ShadowsOn
 End Function
 
 ; ---- Lamps ----

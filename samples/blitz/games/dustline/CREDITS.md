@@ -1,12 +1,19 @@
 # Credits
 
-**Dustline** is a game made with Bolt3D. The code is part of this repository. The 3D models and the sound effects come from Kenney's packs; the two music tracks are from OpenGameArt.
+**Dustline** is a game made with Bolt3D. The code is part of this repository. The 3D models, the interface art and the sound effects come from Kenney's packs; the two music tracks are from OpenGameArt.
 
 ## Models
 
 | Files in `media/models/` | Title, page | Author | Licence | Changes |
 |---|---|---|---|---|
-| the 29 `.glb` files (terrain, craters, rocks, crystals, platforms, gate, rocket, hangar, machines, structure, monorail track and train) and `License.txt` | Space Kit, https://kenney.nl/assets/space-kit | Kenney (www.kenney.nl) | CC0 | Only these files were copied from `Models/GLTF format/`; none changed |
+| the 45 `.glb` files (cliffs, roads, craters, rocks, crystals, meteors, bones, platforms, gate, rocket, hangar, machines, structure, rover, astronauts, monorail track and train) and `License.txt` | Space Kit, https://kenney.nl/assets/space-kit | Kenney (www.kenney.nl) | CC0 | Only these files were copied from `Models/GLTF format/`; the files are unchanged, the game recolours some of them when it loads them |
+
+## Interface
+
+| Files in `media/ui/` | Title, page | Author | Licence | Changes |
+|---|---|---|---|---|
+| `frame_panel.png`, `frame_button.png`, `frame_active.png`, `kenney-future.ttf` (the Kenney Future font) and `License-kenney-uipack.txt` | UI Pack: Sci-fi, https://kenney.nl/assets/ui-pack-sci-fi | Kenney (www.kenney.nl) | CC0 | Frames: corners cut out and recoloured. Font: renamed |
+| `icons_panel.png`, `icons_button.png`, `icons_active.png`, the four `badge_*.png` and `License-kenney-gameicons.txt` | Game Icons, https://kenney.nl/assets/game-icons | Kenney (www.kenney.nl) | CC0 | Icons made smaller and put in strips on a background colour; badges composed from them |
 
 Licence: CC0 <https://creativecommons.org/publicdomain/zero/1.0/>.
 
