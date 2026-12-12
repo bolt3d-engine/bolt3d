@@ -1,11 +1,12 @@
 ; save.bb - settings and the best result, kept in two small text files in the game's folder.
-; settings.cfg: sound=0.8, music=0.7, window=3, one per line. best.sav: days=24 (0 = never won).
+; settings.cfg: sound=0.8, music=0.7, window=3, shadows=1, one per line. best.sav: days=24 (0 = never won).
 ; A missing or damaged file gives the defaults; it never stops the game. The file name is passed in so
 ; the checks use their own files.
 
 Const WINDOW_COUNT = 5
 Global SoundVol# = 0.8, MusicVol# = 0.7     ; 0.0 .. 1.0 in steps of 0.1 (Task 11's sounds use them)
 Global WindowSize = 3                       ; index 0..4 into the list below, so 3 = 1280 x 720
+Global ShadowsOn = 1                        ; 0 = no shadows, for slower computers
 Global BestDays = 0                         ; fewest days to win, 0 = not won yet
 
 ; The window sizes, in this order: 0 = 640x480, 1 = 800x600, 2 = 1024x768, 3 = 1280x720, 4 = 1920x1080.
@@ -30,7 +31,7 @@ Function WindowH%(i)
 End Function
 
 Function DefaultSettings()
-	SoundVol = 0.8 : MusicVol = 0.7 : WindowSize = 3
+	SoundVol = 0.8 : MusicVol = 0.7 : WindowSize = 3 : ShadowsOn = 1
 End Function
 
 ; 1 if s is a plain number: digits with at most one dot, at least one digit.
@@ -88,6 +89,7 @@ Function LoadSettingsFrom(file$)
 			Select k
 				Case "sound" : If IsNumberText(v) Then SoundVol = RoundVolume(Float(v))
 				Case "music" : If IsNumberText(v) Then MusicVol = RoundVolume(Float(v))
+				Case "shadows" : If v = "0" Or v = "1" Then ShadowsOn = Int(v)
 				Case "window"
 					If IsWholeText(v) And Len(v) < 4
 						If Int(v) < WINDOW_COUNT Then WindowSize = Int(v)
@@ -104,6 +106,7 @@ Function SaveSettingsTo(file$)
 	WriteLine f, "sound=" + VolumeText(SoundVol)
 	WriteLine f, "music=" + VolumeText(MusicVol)
 	WriteLine f, "window=" + WindowSize
+	WriteLine f, "shadows=" + ShadowsOn
 	CloseFile f
 End Function
 

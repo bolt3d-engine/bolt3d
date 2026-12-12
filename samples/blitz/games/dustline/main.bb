@@ -12,6 +12,11 @@ Include "src/trains.bb"
 Include "src/build.bb"
 Include "src/economy.bb"
 Include "src/audio.bb"
+Include "src/fx.bb"
+Include "src/scenery.bb"
+Include "src/railway.bb"
+Include "src/structures.bb"
+Include "src/people.bb"
 Include "src/view.bb"
 Include "src/hud.bb"
 Include "src/play.bb"
@@ -104,18 +109,41 @@ Function ScriptOutpost%(res, minDist#)
 	Return 0
 End Function
 
+; Runs the game n ticks with the view in step, so that rovers, trains and people are under way.
+Function ShotTicks(n)
+	Local i
+	For i = 1 To n
+		If WaitingForPanel Then TakeColonists PanelMax()
+		SimTick()
+		SyncView
+	Next
+End Function
+
 Function ShotsRun()
-	Local s1, s2, i, minX = 99, maxX = 0, minZ = 99, maxZ = 0, cx#, cz#, span#
+	Local s1, s2, s3, i, minX = 99, maxX = 0, minZ = 99, maxZ = 0, cx#, cz#, span#, b
+	HudInit()
 	NewGame 7
 	BuildView()
 	Money = 50000
-	s1 = ScriptOutpost(RES_ICE, 6)
-	s2 = ScriptOutpost(RES_ORE, 9)
-	Print "outposts " + s1 + " " + s2 + ", lines " + CountLines()
-	RocketOnPad = 1
-	For i = 1 To 400 : StepTrains() : Next
+	s1 = ScriptOutpost(RES_ICE, 4)
+	s2 = ScriptOutpost(RES_ORE, 8)
+	s3 = ScriptOutpost(RES_CRYSTAL, 12)
+	Print "outposts " + s1 + " " + s2 + " " + s3 + ", lines " + CountLines()
 	BuyTrain 1
-	For i = 1 To 150 : StepTrains() : Next
+	SyncView 1
+	; the first landing
+	SetCamera PadX + 0.5, PadZ + 0.5, 11, 150
+	SimTick()
+	For i = 1 To 112 : SyncView : Next
+	SaveShot "view_landing"
+	; three stages side by side: ice works with everyone, ore with two, the crystal mine stands full
+	StResidents(s1) = 4 : StResidents(s2) = 2 : StResidents(s3) = 5 : StCargo(s3, RES_CRYSTAL) = STATION_STORE
+	TakeColonists 4
+	PadCargo(RES_ICE) = 14 : PadCargo(RES_ORE) = 9 : PadCargo(RES_CRYSTAL) = 22
+	StCargo(s1, RES_ICE) = 11 : StCargo(s2, RES_ORE) = 8
+	RocketOnPad = 1 : RocketOffer = 0 : WaitingForPanel = 0 : DayTick = 1500
+	SyncView 1
+	ShotTicks 700
 	; the box around everything built
 	For i = 1 To MAX_BUILDINGS
 		If BKind(i) <> 0
@@ -128,20 +156,33 @@ Function ShotsRun()
 	cx = (minX + maxX) / 2.0 : cz = (minZ + maxZ) / 2.0
 	span = maxX - minX
 	If maxZ - minZ > span Then span = maxZ - minZ
-	SyncView 1
-	SetCamera cx, cz, span * 1.1 + 8, 180
-	SyncView 1 : SaveShot "view_overview"
-	SetCamera PadX + 0.5, PadZ + 0.5, 9, 135
-	SyncView 1 : SaveShot "view_pad"
-	SetCamera cx, cz, span * 0.8 + 6, 0
-	SyncView 1 : SaveShot "view_back"
-	LinePoint TrLine(1), TrPos(1)
-	SetCamera TPX, TPZ, 4, 150
-	SyncView 1 : SaveShot "view_train"
-	SetCamera StX(s1), StZ(s1), 6, 200
-	SyncView 1 : SaveShot "view_outpost"
+	SetCamera 15.5, 15.5, 36, 180 : SyncView : SaveShot "view_map"
+	SetCamera cx, cz, span * 1.1 + 8, 180 : SyncView : SaveShot "view_overview"
+	SetCamera PadX + 0.5, PadZ + 0.5, 9, 135 : SyncView : SaveShot "view_pad"
+	SetCamera cx, cz, span * 0.8 + 6, 0 : SyncView : SaveShot "view_back"
+	SetCamera EntityX(TrCar(1, 1)), EntityZ(TrCar(1, 1)), 6, 150 : SyncView : SaveShot "view_train"
+	SetCamera StX(s1), StZ(s1), 7, 200 : SyncView : SaveShot "view_outpost"
+	SetCamera StX(s2), StZ(s2), 7, 180 : SyncView : SaveShot "view_outpost2"
+	StCargo(s3, RES_CRYSTAL) = STATION_STORE
+	For i = 1 To MAX_BUILDINGS : If BKind(i) = B_EXTRACTOR And BStation(i) = s3 Then BStock(i) = DAY_TICKS
+	Next
+	SetCamera StX(s3), StZ(s3), 7, 160 : SyncView : SaveShot "view_full"
+	; loading before lift-off, the start, and the night
+	DayTick = ROCKET_LEAVES - 420 : ShotTicks 60
+	SetCamera PadX + 0.5, PadZ + 0.5, 9, 180 : SyncView : SaveShot "view_loading"
+	DayTick = ROCKET_LEAVES - 1 : ShotTicks 75
+	SaveShot "view_liftoff"
+	DayTick = 6400 : ShotTicks 120
+	SetCamera cx, cz, span * 0.8 + 8, 180 : SyncView : SaveShot "view_night"
+	DayTick = 3300 : RocketOnPad = 1 : SyncView 1
 	PlayShots s1
 	ScreenShots
+	; the four kinds of planet
+	For i = 0 To 3
+		ThemeWish = i : NewGame 20 + i : BuildView() : ThemeWish = -1
+		DayTick = 3000 : RocketOnPad = 1 : b = ScriptOutpost(RES_ICE, 4)
+		SetCamera PadX + 0.5, PadZ + 1, 24, 160 : SyncView 1 : SaveShot "view_planet" + i
+	Next
 	Print "shots saved"
 	End
 End Function

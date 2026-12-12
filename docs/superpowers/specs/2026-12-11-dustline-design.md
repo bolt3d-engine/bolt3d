@@ -185,3 +185,19 @@ Downloaded from kenney.nl (CC0, 150 models, 6.7 MB zip with DAE, FBX, glTF, OBJ,
 - Balancing the numbers so that a careful player wins in roughly days 20–28, and taking all colonists every day
   with no plan leads to debt.
 - Sound effects, if any (CC0 only).
+
+## Update, 2026-12-12: the finished look
+
+After playing the first version the user asked for a finished product with the same simple idea: show what works, what
+has stopped and why; show goods and people moving; trains and stations facing the right way; terrain from the kit;
+shadows, lights and a better interface.
+
+- **One new rule:** a station holds 30 units. A full one stops its extractors until a train makes room. The pad has
+  no limit. The balance did not move (careful bot: wins on days 23 to 26 on seeds 1 to 5).
+- **The view only shows the simulation**: one crate per unit, one figure per colonist, rovers from extractor to
+  station, signs over what has stopped. It never changes the result of a game. Rovers are scenery, not vehicles to
+  command, so the non-goal "monorail only" stands.
+- **Land:** rock tiles are mesas, boulders or crystal rocks; a canyon wall closes the map; four kinds of planet, by map.
+- **Interface:** frames, icons and font from Kenney's UI Pack: Sci-fi and Game Icons; a card for what is under the
+  mouse; one line of advice during the first days; a colony running behind the menus.
+- **Shadows** can be turned off in Settings: they take about half of the drawing time of a large colony.

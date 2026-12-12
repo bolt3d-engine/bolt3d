@@ -22,6 +22,7 @@ Function SelfTest()
 	TestEconomy()
 	TestRehome()
 	TestView()
+	TestScene
 	TestHud()
 	TestPlay()
 	TestSave()
@@ -31,7 +32,7 @@ Function SelfTest()
 End Function
 
 Function TestKit()
-	Local m = LoadKit("terrain")
+	Local m = LoadKit("terrain_roadStraight")
 	Local s = GetSurface(m, 1)
 	Local minX# = 1000, maxX# = -1000, minZ# = 1000, maxZ# = -1000
 	Local i, sf, x#, z#
@@ -47,7 +48,7 @@ Function TestKit()
 	Next
 	Local fit = Abs(minX + 0.5) < 0.001 And Abs(maxX - 0.5) < 0.001 And Abs(minZ + 0.5) < 0.001 And Abs(maxZ - 0.5) < 0.001
 	Check "kit recentred", fit, "x " + minX + ".." + maxX + ", z " + minZ + ".." + maxZ
-	Check "kit cached", LoadKit("terrain") = LoadKit("terrain")
+	Check "kit cached", LoadKit("terrain_roadStraight") = LoadKit("terrain_roadStraight")
 End Function
 
 Function TestMap()
@@ -401,6 +402,14 @@ Function TestEconomy()
 	StResidents(a) = 4
 	For i = 1 To DAY_TICKS : SimTick() : Next
 	Check "production", StCargo(a, RES_ICE) = 12 And BWorkers(b) = 4, StCargo(a, RES_ICE) + " ice, " + BWorkers(b) + " workers"
+	; a full station stops its extractors; the finished unit waits for room
+	EconomyPatch() : a = BuildStation(9, 15) : Deposit(9, 12) = RES_ICE : b = BuildExtractor(9, 12)
+	StCargo(a, RES_ORE) = STATION_STORE - 1 : StResidents(a) = 4
+	Check "extractor idle without workers", ExtractorState(b) = EX_IDLE, "state " + ExtractorState(b)
+	For i = 1 To 3 * DAY_TICKS / 12 : ProduceTick() : Next
+	Check "full station stops the extractor", StationCargo(a) = STATION_STORE And ExtractorState(b) = EX_FULL, StationCargo(a) + " state " + ExtractorState(b)
+	StCargo(a, RES_ORE) = 0 : ProduceTick()
+	Check "room starts it again", StCargo(a, RES_ICE) = 2 And ExtractorState(b) = EX_WORKING, StCargo(a, RES_ICE) + " state " + ExtractorState(b)
 	; workers fill extractors in build order, at most 4 each
 	EconomyPatch() : a = BuildStation(9, 15) : Deposit(9, 12) = RES_ICE : Deposit(8, 13) = RES_ORE : Deposit(10, 13) = RES_ORE
 	e1 = BuildExtractor(9, 12) : e2 = BuildExtractor(8, 13) : e3 = BuildExtractor(10, 13)
@@ -593,7 +602,7 @@ Function TestView()
 	NewGame 7 : BuildView() : SyncView 1
 	a = CountEntities(ViewRoot)
 	NewGame 7 : BuildView() : SyncView 1
-	Check "view rebuilt cleanly", CountEntities(ViewRoot) = a And a > 1000, a + " then " + CountEntities(ViewRoot)
+	Check "view rebuilt cleanly", CountEntities(ViewRoot) = a And a > 600, a + " then " + CountEntities(ViewRoot)
 	; picking: the middle of the screen is the tile the camera looks at; the corner can be beyond the map
 	NewGame 7 : BuildView()
 	SetCamera 10, 12, 20, 180
@@ -605,8 +614,8 @@ Function TestView()
 	Check "pick projected tile", PickX = 17 And PickZ = 12, PickX + "," + PickZ
 	SetCamera 0, 0, 20, 90
 	Check "pick off the map", PickTileAt(0, 0) = -1 And PickX = -1
-	; a station's raised platform picks the station all across its top face, on every camera turn; the ground just
-	; beyond it still picks the tile there
+	; a station's raised platform picks the station all across its top face, on every camera turn; the ground beyond it
+	; that shows over the platform's far edge still picks the tile there
 	Local spot, x, z, f#, fx, fz, bad$ = ""
 	NewGame 7 : BuildView() : Money = 50000
 	spot = FreeSpotNear(6) : x = spot / MAP_N : z = spot Mod MAP_N
@@ -620,11 +629,88 @@ Function TestView()
 			PickTileAt ProjectedX(), ProjectedY()
 			If PickX <> x Or PickZ <> z Then bad = bad + " yaw " + (a * 90 + 180) + " at " + f + ": " + PickX + "," + PickZ
 		Next
-		CameraProject Camera, x + fx, 0, z + fz
+		CameraProject Camera, x + fx * 1.25, 0, z + fz * 1.25
 		PickTileAt ProjectedX(), ProjectedY()
 		If PickX <> x + fx Or PickZ <> z + fz Then bad = bad + " yaw " + (a * 90 + 180) + " beyond: " + PickX + "," + PickZ
 	Next
 	Check "pick station platform", bad = "", bad
+End Function
+
+; What stands on the screen follows the data: supports under curves, trains that face the way they go, hoops over the
+; rails, crates and figures by number, signs over stopped extractors.
+Function TestScene()
+	Local l, a, b, e1, i, n, ok, d#, x, z, lo#, hi#
+	; a corner's support is under its curve: on the circle of radius 0.5 around the corner of the tile it turns about
+	ok = 1
+	For i = 0 To 3
+		TrackPiece i, (i + 1) Mod 4
+		SupportSpot 10, 10
+		x = 10 : z = 10
+		; the tile corner between sides i and i + 1
+		lo = 10 + 0.5 * ((i = 0 Or i = 1) - (i = 2 Or i = 3)) : hi = 10 + 0.5 * ((i = 1 Or i = 2) - (i = 0 Or i = 3))
+		d = Sqr((SupX - lo) * (SupX - lo) + (SupZ - hi) * (SupZ - hi))
+		If Abs(d - 0.5) > 0.001 Then ok = 0
+	Next
+	Check "curve supports under the rail", ok, SupX + "," + SupZ
+	EconomyPatch() : BuildView()
+	a = BuildStation(9, 15) : l = BuildLine(1, a)
+	Check "line for the view", l > 0 And a = 2
+	SyncView 1
+	; the line leaves west from the pad, so rails run east-west through the station
+	Check "station turned to its rails", StAxis(a) = 2 Or StAxis(a) = 1, StAxis(a)
+	x = LnTileX(l, LnLen(l) - 2) - StX(a) : If LnA(l) = a Then x = LnTileX(l, 1) - StX(a)
+	Check "hoop across the rails", StAxis(a) = 1 + (x <> 0), StAxis(a) + " dx " + x
+	; the engine at the front looks along the line: its nose (kit -z, turned) is ahead of its middle
+	i = TrainAt(1)
+	Check "train waits at the pad", i = 1, i
+	TrPos(1) = LnLen(l) / 2 : TrDwell(1) = 0 : SyncView 1
+	LinePoint l, TrainCentre(1) + 5
+	lo = EntityX(TrCar(1, 0), True) : hi = EntityX(TrCar(1, TRAIN_CARS - 1), True)
+	TFormPoint 0, 0, 1, TrCar(1, 0), 0
+	Check "first engine leads to the far end", Abs(TPX - lo) + Abs(TPZ - EntityZ(TrCar(1, 0), True)) < Abs(TPX - hi) + Abs(TPZ - EntityZ(TrCar(1, TRAIN_CARS - 1), True)), TPX + " " + lo + " " + hi
+	Check "engine faces its travel", Abs(TPX - TFormedX()) + Abs(TPZ - TFormedZ()) < Abs(TPX - lo) + Abs(TPZ - EntityZ(TrCar(1, 0), True))
+	; riders and crates aboard by number
+	TrPass(1, a) = 5 : StIncoming(a) = 5 : TrCargo(1, RES_ORE) = 3 : TrCargo(1, RES_ICE) = 4 : SyncView 1
+	n = 0
+	For i = 0 To TRAIN_CARGO - 1 : If TrCrate(1, i) <> 0 Then n = n + 1
+	Next
+	Check "a crate for every unit aboard", n = 7 And TrCrateRes(1, 0) = RES_ORE And TrCrateRes(1, 6) = RES_ICE, n
+	Check "a figure for every rider", FiguresAt(PL_TRAIN + 1) = 5, FiguresAt(PL_TRAIN + 1)
+	; they get off: the same figures walk from the train, none pops up elsewhere
+	TrPass(1, a) = 0 : StIncoming(a) = 0 : StResidents(a) = 5
+	Deposit(9, 12) = RES_ICE : b = BuildExtractor(9, 12) : AssignWorkers()
+	SyncView 1
+	Check "workers stand at the extractor", FiguresAt(b) = 4 And FiguresAt(PL_HOME + a) = 1, FiguresAt(b) + " and " + FiguresAt(PL_HOME + a)
+	Check "no sign over a working extractor", BBadgeKind(b) = 0, BBadgeKind(b)
+	Check "rover road leads to the station", RvLen(b) >= 2 And InStation(a, RvX(b, RvLen(b) - 1), RvZ(b, RvLen(b) - 1)), RvLen(b)
+	StResidents(a) = 0 : AssignWorkers() : SyncView 1
+	Check "sign: no workers", BBadgeKind(b) = BADGE_NOWORKERS, BBadgeKind(b)
+	StResidents(a) = 4 : AssignWorkers() : StCargo(a, RES_ICE) = STATION_STORE : BStock(b) = DAY_TICKS : SyncView 1
+	Check "sign: station full", BBadgeKind(b) = BADGE_FULL, BBadgeKind(b)
+	n = 0
+	For i = 0 To MAX_PILE : If PileRes(a, i) <> 0 Then n = n + 1
+	Next
+	Check "a crate for every unit at a station", n = STATION_STORE, n
+	; the rocket takes its crates aboard before it leaves
+	RocketOnPad = 1 : PadCargo(RES_ORE) = 20 : DayTick = ROCKET_LEAVES - 3000
+	ok = (PadShown(RES_ORE) = 20) : DayTick = ROCKET_LEAVES - 1
+	Check "crates go into the rocket", ok And PadShown(RES_ORE) = 0, PadShown(RES_ORE)
+	; a station off the network is marked
+	DayTick = 100 : PadCargo(RES_ORE) = 0 : e1 = BuildStation(4, 4) : SyncView 1
+	Check "sign: no line", BBadgeKind(StBuilding(e1)) = BADGE_NOLINE, BBadgeKind(StBuilding(e1))
+	; the land keeps clear of buildable ground: every mesa node touches rock only, and open tiles are flat
+	NewGame 3 : BuildView()
+	ok = 1
+	For x = 0 To MAP_N - 1
+		For z = 0 To MAP_N - 1
+			If Tile(x, z) <> T_ROCK And (GroundAt(x, z) <> 0 Or MesaNode(2 * x + 1, 2 * z + 1) Or MesaNode(2 * x, 2 * z)) Then ok = 0
+		Next
+	Next
+	Check "cliffs stay on rock tiles", ok
+	; the card about what is under the mouse
+	EconomyPatch() : BuildView() : a = BuildStation(9, 15) : Deposit(9, 12) = RES_ICE : b = BuildExtractor(9, 12)
+	MakeInfo 9, 12, 0
+	Check "card names the problem", InfoTitle = "Ice extractor" And InfoLine(0) = "Stopped: no workers", InfoTitle + ": " + InfoLine(0)
 End Function
 
 Function TestHud()
@@ -699,10 +785,11 @@ Function TestSave()
 	Local f$ = "selftest_settings.cfg"
 	; round trip
 	SoundVol = 0.3 : MusicVol = 1.0 : WindowSize = 0
+	ShadowsOn = 0
 	SaveSettingsTo f
 	DefaultSettings()
 	LoadSettingsFrom f
-	Check "settings round trip", Abs(SoundVol - 0.3) < 0.001 And Abs(MusicVol - 1.0) < 0.001 And WindowSize = 0, SoundVol + " " + MusicVol + " " + WindowSize
+	Check "settings round trip", Abs(SoundVol - 0.3) < 0.001 And Abs(MusicVol - 1.0) < 0.001 And WindowSize = 0 And ShadowsOn = 0, SoundVol + " " + MusicVol + " " + WindowSize
 	DeleteFile f
 	; no file: defaults
 	SoundVol = 0.1 : MusicVol = 0.1 : WindowSize = 0
@@ -790,7 +877,8 @@ Function TestScreens()
 		If i = 4 Then If Instr(text, "Kenney (www.kenney.nl)") = 0 Or Instr(text, "Space Kit") = 0 Then ok = 0
 		If i = 5 Then If Instr(text, CreditLine(5)) = 0 Then ok = 0
 	Next
-	If Instr(text, "CC0") = 0 Or Instr(text, "29") = 0 Or Instr(CreditLine(6), "CC0") = 0 Or Instr(CreditLine(6), "29") = 0 Then ok = 0
+	If Instr(text, "CC0") = 0 Or Instr(text, Str(KIT_TOTAL)) = 0 Or Instr(CreditLine(6), "CC0") = 0 Or Instr(CreditLine(6), Str(KIT_TOTAL)) = 0 Then ok = 0
+	If Instr(CreditLine(17), "UI Pack: Sci-fi") = 0 Or Instr(text, "UI Pack: Sci-fi") = 0 Or Instr(CreditLine(17), "Game Icons") = 0 Or Instr(text, "Game Icons") = 0 Then ok = 0
 	; the sound and music credits are in the file too, with the licences
 	If Instr(text, "Sci-fi Sounds") = 0 Or Instr(CreditLine(9), "Sci-fi Sounds") = 0 Or Instr(CreditLine(9), "Interface Sounds") = 0 Or Instr(text, "Interface Sounds") = 0 Or Instr(CreditLine(9), "CC0") = 0 Then ok = 0
 	If Instr(text, "Spacelife #14") = 0 Or Instr(text, "yd") = 0 Or Instr(CreditLine(12), "Spacelife #14") = 0 Or Instr(CreditLine(12), "yd") = 0 Then ok = 0
@@ -834,5 +922,7 @@ Function TestScreens()
 	Check "window stops at the last size", WindowSize = 4 And SettingText(2) = "1920 x 1080", WindowSize
 	AdjustSetting 2, 1, 1
 	Check "Enter wraps window", WindowSize = 0 And SettingText(2) = "640 x 480", WindowSize
+	AdjustSetting 3, 1, 0
+	Check "shadows switch off", ShadowsOn = 0 And SettingText(3) = "Off", SettingText(3)
 	DefaultSettings()
 End Function

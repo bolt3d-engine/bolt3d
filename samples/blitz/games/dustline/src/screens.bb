@@ -2,7 +2,7 @@
 ; The play screen itself is play.bb (PlayFrame). Every menu works by keyboard and mouse; Esc goes back one level.
 
 Const ST_LOADING = 0, ST_MENU = 1, ST_SETTINGS = 2, ST_CREDITS = 3, ST_PLAY = 4, ST_PAUSE = 5, ST_WON = 6, ST_LOST = 7
-Const MENU_ITEM_H = 44, MENU_GAP = 10
+Const MENU_ITEM_H = 46, MENU_GAP = 8
 
 Global State = ST_LOADING
 Global SettingsBack = ST_MENU           ; where Settings goes back to: the main menu or the pause menu
@@ -13,12 +13,13 @@ Global TitleFont = 0
 
 ; The menu on screen: MenuCount items from MenuTop down, each MenuW wide, centred.
 Dim MenuLabel$(6)
-Global MenuCount = 0, MenuSel = 0, MenuTop = 0, MenuW = 320
+Global MenuCount = 0, MenuSel = 0, MenuTop = 0, MenuW = 320, MenuLeft = -1     ; MenuLeft -1 = centred
 Global MenuMouseX = -1, MenuMouseY = -1, MenuByMouse = 0
 
 ; ---- Menu mechanics ----
 
 Function MenuItemX%()
+	If MenuLeft >= 0 Then Return MenuLeft
 	Return (GraphicsWidth() - MenuW) / 2
 End Function
 
@@ -27,7 +28,7 @@ Function MenuItemY%(i)
 End Function
 
 Function MenuSetup(count, top, width)
-	MenuCount = count : MenuTop = top : MenuW = width : MenuSel = 0
+	MenuCount = count : MenuTop = top : MenuW = width : MenuSel = 0 : MenuLeft = -1
 End Function
 
 ; Up/Down move, the mouse points, Enter/Space or a click choose. Returns the chosen item, -1 for none.
@@ -51,11 +52,12 @@ Function SetupState(s)
 	Local h = GraphicsHeight(), top
 	Select s
 		Case ST_MENU
-			MenuSetup 4, h * 0.42, 320
+			MenuSetup 4, MenuPanelTop() + 206, 300
+			MenuLeft = MenuPanelX() + 20
 			MenuLabel(0) = "New game" : MenuLabel(1) = "Settings" : MenuLabel(2) = "Credits" : MenuLabel(3) = "Quit"
 		Case ST_SETTINGS
-			MenuSetup 4, h * 0.27, 520
-			MenuLabel(3) = "Back"
+			MenuSetup 5, (h - 400) / 2 + 64, 540
+			MenuLabel(4) = "Back"
 		Case ST_CREDITS
 			MenuSetup 1, CREDITS_TOP + CREDITS_H + 14, 240
 			MenuLabel(0) = "Back"
@@ -85,7 +87,7 @@ End Function
 
 ; ---- Drawing: backdrops and menu buttons ----
 
-; The menu backdrop: night sky with stars and a dusty horizon.
+; The loading screen's backdrop, before there is any model to show: night sky with stars and a dusty horizon.
 Function DrawBackdrop()
 	Local w = GraphicsWidth(), h = GraphicsHeight(), i, y, hz = h * 0.72, k#
 	ClsColor 8, 10, 22 : Cls
@@ -101,8 +103,49 @@ Function DrawBackdrop()
 	Next
 End Function
 
+; ---- The colony behind the menus ----
+
+Global DemoOn = 0, DemoAngle# = 180
+
+; A small colony that runs by itself behind the main menu, the settings and the credits. It is an ordinary game on a
+; fixed map with three outposts already built; StartNewGame replaces it.
+Function StartDemo()
+	Local st, b
+	ThemeWish = 0
+	NewGame 12
+	BuildView()
+	ThemeWish = -1
+	Money = 99999
+	st = ScriptOutpost(RES_ICE, 4) : st = ScriptOutpost(RES_ORE, 6) : st = ScriptOutpost(RES_ICE, 7)
+	For st = 2 To StationCount
+		If StSize(st) > 0 Then StResidents(st) = 5 : StCargo(st, 1 + st Mod 2) = 6
+	Next
+	PadCargo(RES_ICE) = 12 : PadCargo(RES_ORE) = 8
+	DayTick = 1200 : RocketOnPad = 1 : WaitingForPanel = 0
+	DemoOn = 1 : DemoAngle = 150
+	SyncView 1
+End Function
+
+Function DrawDemo()
+	Local w = GraphicsWidth()
+	If DemoOn = 0 Then StartDemo
+	ViewPaused = 0
+	SimTick()
+	If WaitingForPanel Then If RocketDown() Then TakeColonists 2 - 2 * (Population() > 60)
+	If Day > 12 Or GameResult <> GR_NONE Then StartDemo
+	DemoAngle = DemoAngle + 0.03
+	; the pad stands right of the menu's panel
+	SetCamera PadX + 0.5, PadZ + 0.5, 15, DemoAngle
+	MoveEntity Camera, -3.2, 0.4, 0
+	SyncView
+	RenderWorld
+End Function
+
 ; The world behind the pause and result panels.
 Function DrawWorldBackdrop()
+	ViewPaused = 1
+	HideEntity GridMesh
+	HideGhosts
 	SyncView
 	RenderWorld
 End Function
@@ -118,16 +161,18 @@ End Function
 
 Function DrawHint(s$)
 	SetFont BodyFont
-	Color 150, 158, 184
-	Text GraphicsWidth() / 2, GraphicsHeight() - 22, s, 1, 1
+	Local w = StringWidth(s) + 28
+	Color 10, 14, 28 : Rect (GraphicsWidth() - w) / 2, GraphicsHeight() - 32, w, 24, 1
+	Color 160, 172, 206
+	Text GraphicsWidth() / 2, GraphicsHeight() - 20, s, 1, 1
 End Function
 
-Function DrawTitle(y)
+Function DrawTitle(x, y)
 	SetFont TitleFont
-	Color 255, 214, 90
-	Text GraphicsWidth() / 2 + 3, y + 3, "DUSTLINE", 1, 1
-	Color 255, 140, 70
-	Text GraphicsWidth() / 2, y, "DUSTLINE", 1, 1
+	Color 6, 9, 18
+	Text x + 3, y + 4, "DUSTLINE", 1, 1
+	Color 255, 160, 60
+	Text x, y, "DUSTLINE", 1, 1
 End Function
 
 ; ---- Loading ----
@@ -135,13 +180,12 @@ End Function
 Function DrawLoading(done#)
 	Local w = GraphicsWidth(), h = GraphicsHeight(), bw = 360, bx = (w - bw) / 2, by = h * 0.6
 	DrawBackdrop()
-	DrawTitle h * 0.3
+	DrawTitle w / 2, h * 0.3
 	SetFont BodyFont
 	Color 225, 230, 240
 	Text w / 2, by - 24, "Loading models...", 1, 1
-	Color 28, 36, 62 : Rect bx, by, bw, 18, 1
-	Color 255, 214, 90 : Rect bx + 2, by + 2, (bw - 4) * done, 14, 1
-	Color 84, 100, 156 : Rect bx, by, bw, 18, 0
+	DrawPanel bx - 12, by - 8, bw + 24, 34
+	DrawBar bx, by, bw, 18, done, 255, 170, 70
 End Function
 
 ; Loads every model behind a progress bar, flipping after each group of KIT_GROUP.
@@ -168,17 +212,31 @@ Function BestText$()
 	Return "Not won yet"
 End Function
 
+; The panel of the main menu: on the left, so that the colony shows beside it.
+Function MenuPanelX%()
+	Local x = GraphicsWidth() * 0.06
+	If GraphicsWidth() < 800 Then x = 12
+	Return x
+End Function
+
+Function MenuPanelTop%()
+	Return (GraphicsHeight() - 440) / 2
+End Function
+
 Function DrawMenuScreen()
-	Local w = GraphicsWidth(), h = GraphicsHeight()
-	DrawBackdrop()
-	DrawTitle h * 0.11
+	Local x = MenuPanelX(), t = MenuPanelTop(), cx = x + 170
+	DrawDemo()
+	DrawPanel x, t, 340, 440
+	DrawTitle cx, t + 56
 	SetFont BodyFont
-	Color 225, 230, 240
-	Text w / 2, h * 0.11 + 48, "Reach " + TARGET_POP + " colonists by day " + DEADLINE_DAY + ".", 1, 1
-	If BestDays > 0 Then Color 110, 235, 130 Else Color 150, 158, 184
-	Text w / 2, h * 0.11 + 74, BestText(), 1, 1
+	Color 160, 172, 206
+	Text cx, t + 94, "A small colony at the end of the line", 1, 1
+	Color 235, 240, 250
+	Text cx, t + 132, "Goal: " + TARGET_POP + " colonists by day " + DEADLINE_DAY, 1, 1
+	If BestDays > 0 Then Color 110, 235, 130 Else Color 160, 172, 206
+	Text cx, t + 158, BestText(), 1, 1
 	DrawMenuButtons()
-	DrawHint "Up / Down choose, Enter selects"
+	If GraphicsHeight() >= 600 Then DrawHint "Up and Down choose, Enter selects"
 End Function
 
 ; A new game on a random map, or on the map of "seed N" from the command line.
@@ -204,6 +262,7 @@ Function SettingText$(i)
 	Select i
 		Case 0 : Return Int(SoundVol * 100 + 0.01) + "%"
 		Case 1 : Return Int(MusicVol * 100 + 0.01) + "%"
+		Case 3 : If ShadowsOn Then Return "On" Else Return "Off"
 	End Select
 	Return WindowW(WindowSize) + " x " + WindowH(WindowSize)
 End Function
@@ -219,6 +278,7 @@ Function AdjustSetting(i, dir, wrap)
 			WindowSize = WindowSize + dir
 			If WindowSize >= WINDOW_COUNT Then If wrap Then WindowSize = 0 Else WindowSize = WINDOW_COUNT - 1
 			If WindowSize < 0 Then WindowSize = 0
+		Case 3 : ShadowsOn = 1 - ShadowsOn
 	End Select
 	PlaySfx SFX_CLICK
 	If SavingOn Then SaveSettings()
@@ -227,22 +287,24 @@ End Function
 Function DrawSettingRow(i)
 	Local x = MenuItemX(), y = MenuItemY(i), cy = y + MENU_ITEM_H / 2, bx = x + MenuW - 44 - 130, c
 	Local v#
-	DrawButton x, y, MenuW, MENU_ITEM_H, MenuSel = i
+	Local on = (MenuSel = i)
+	DrawButton x, y, MenuW, MENU_ITEM_H, on
 	SetFont BodyFont
 	Select i
-		Case 0 : Text x + 16, cy, "Sound volume", 0, 1 : v = SoundVol
-		Case 1 : Text x + 16, cy, "Music volume", 0, 1 : v = MusicVol
-		Case 2 : Text x + 16, cy, "Window size", 0, 1
+		Case 0 : DrawIcon IC_SOUND, x + 14, cy - 12, ON_BUTTON + on : Text x + 48, cy, "Sound", 0, 1 : v = SoundVol
+		Case 1 : DrawIcon IC_MUSIC, x + 14, cy - 12, ON_BUTTON + on : Text x + 48, cy, "Music", 0, 1 : v = MusicVol
+		Case 2 : DrawIcon IC_GEAR, x + 14, cy - 12, ON_BUTTON + on : Text x + 48, cy, "Window size", 0, 1
+		Case 3 : DrawIcon IC_POWER, x + 14, cy - 12, ON_BUTTON + on : Text x + 48, cy, "Shadows (off is faster)", 0, 1
 	End Select
-	Text bx - 18, cy, "<", 1, 1
-	Text x + MenuW - 22, cy, ">", 1, 1
+	DrawIcon IC_LEFT, bx - 32, cy - 12, ON_BUTTON + on
+	DrawIcon IC_RIGHT, x + MenuW - 36, cy - 12, ON_BUTTON + on
 	If i < 2
 		For c = 0 To 9
-			If c < Int(v * 10 + 0.01) Then Color 255, 214, 90 Else Color 52, 62, 100
+			If c < Int(v * 10 + 0.01) Then Color 255, 214, 90 Else Color 18, 26, 48
 			Rect bx + c * 13, cy - 8, 11, 16, 1
 		Next
 		Color 225, 230, 240
-		Text bx - 34 - StringWidth(SettingText(i)), cy, SettingText(i), 0, 1
+		Text bx - 42 - StringWidth(SettingText(i)), cy, SettingText(i), 0, 1
 	Else
 		Text bx + 65, cy, SettingText(i), 1, 1
 	EndIf
@@ -252,39 +314,33 @@ Function DrawSettingsScreen()
 	Local w = GraphicsWidth(), h = GraphicsHeight(), i
 	If SettingsBack = ST_PAUSE
 		DrawWorldBackdrop()
-		DrawPanel MenuItemX() - 20, MenuTop - 74, MenuW + 40, 4 * (MENU_ITEM_H + MENU_GAP) + 140
 	Else
-		DrawBackdrop()
+		DrawDemo()
 	EndIf
+	DrawPanel MenuItemX() - 24, MenuTop - 60, MenuW + 48, 5 * (MENU_ITEM_H + MENU_GAP) + 104
 	SetFont HeadFont
 	Color 255, 214, 90
-	Text w / 2, MenuTop - 40, "Settings", 1, 1
-	For i = 0 To 2 : DrawSettingRow i : Next
+	Text w / 2, MenuTop - 32, "Settings", 1, 1
+	For i = 0 To 3 : DrawSettingRow i : Next
 	SetFont HeadFont
-	DrawButton MenuItemX(), MenuItemY(3), MenuW, MENU_ITEM_H, MenuSel = 3
-	Text w / 2, MenuItemY(3) + MENU_ITEM_H / 2, "Back", 1, 1
+	DrawButton MenuItemX(), MenuItemY(4), MenuW, MENU_ITEM_H, MenuSel = 4
+	Text w / 2, MenuItemY(4) + MENU_ITEM_H / 2, "Back", 1, 1
 	If WindowSize <> StartWindow
 		SetFont BodyFont
 		Color 255, 170, 80
-		Text w / 2, MenuItemY(3) + MENU_ITEM_H + 28, "Applies the next time Dustline starts", 1, 1
+		Text w / 2, MenuItemY(4) + MENU_ITEM_H + 20, "The window size applies the next time Dustline starts", 1, 1
 	EndIf
-	If SettingsBack = ST_PAUSE
-		SetFont BodyFont
-		Color 150, 158, 184
-		Text w / 2, MenuTop - 74 + 4 * (MENU_ITEM_H + MENU_GAP) + 140 - 20, "Up / Down choose, Left / Right change, Esc back", 1, 1
-	Else
-		DrawHint "Up / Down choose, Left / Right change, Esc back"
-	EndIf
+	DrawHint "Up and Down choose, Left and Right change, Esc goes back"
 End Function
 
 Function FrameSettings()
 	Local a = MenuInput(), dir = 0, left = KeyHit(203), right = KeyHit(205), cx
 	If left Then dir = -1
 	If right Then dir = 1
-	If dir <> 0 And MenuSel < 3 Then AdjustSetting MenuSel, dir, 0
-	If a = 3 Or KeyHit(1)
+	If dir <> 0 And MenuSel < 4 Then AdjustSetting MenuSel, dir, 0
+	If a = 4 Or KeyHit(1)
 		GoState SettingsBack
-	ElseIf a >= 0 And a < 3
+	ElseIf a >= 0 And a < 4
 		If MenuByMouse
 			; a click left of the middle of the value turns it down, right of it turns it up
 			cx = MenuItemX() + MenuW - 44 - 65
@@ -297,7 +353,7 @@ End Function
 
 ; ---- Credits (the same words as CREDITS.md) ----
 
-Const CREDITS_LINES = 15
+Const CREDITS_LINES = 18
 Const CREDITS_TOP = 12, CREDITS_H = 362
 
 Function CreditLine$(i)
@@ -307,13 +363,15 @@ Function CreditLine$(i)
 		Case 3 : Return "3D models"
 		Case 4 : Return "Space Kit by Kenney (www.kenney.nl)"
 		Case 5 : Return "https://kenney.nl/assets/space-kit"
-		Case 6 : Return "Licence: CC0 (public domain). 29 models, used without changes."
+		Case 6 : Return "Licence: CC0 (public domain). 45 models; the game recolours some of them."
 		Case 8 : Return "Sound effects"
 		Case 9 : Return "Sci-fi Sounds, Interface Sounds by Kenney (www.kenney.nl), CC0"
 		Case 11 : Return "Music"
 		Case 12 : Return "Spacelife #14 by yd, CC0 (opengameart.org/content/spacelife-14)"
 		Case 13 : Return "Drifting Beyond the Stars by Hitctrl, CC-BY 3.0"
 		Case 14 : Return "https://opengameart.org/content/drifting-beyond-the-stars-background-ambient"
+		Case 16 : Return "Interface"
+		Case 17 : Return "UI Pack: Sci-fi, Kenney Future, Game Icons by Kenney (www.kenney.nl), CC0"
 	End Select
 	Return ""
 End Function
@@ -321,18 +379,19 @@ End Function
 Function DrawCreditsScreen()
 	Local w = GraphicsWidth(), h = GraphicsHeight(), pw = 660, y, i
 	If pw > w - 20 Then pw = w - 20
-	DrawBackdrop()
+	DrawDemo()
 	DrawPanel (w - pw) / 2, CREDITS_TOP, pw, CREDITS_H
-	y = CREDITS_TOP + 16
+	y = CREDITS_TOP + 14
 	For i = 0 To CREDITS_LINES - 1
-		If i = 0 Or i = 3 Or i = 8 Or i = 11
+		If i = 0 Or i = 3 Or i = 8 Or i = 11 Or i = 16
 			SetFont HeadFont : Color 255, 214, 90
 			Text w / 2, y + 12, CreditLine(i), 1, 1
-			y = y + 32
+			y = y + 26
 		ElseIf CreditLine(i) <> ""
-			SetFont BodyFont : Color 225, 230, 240
+			If w < 700 Then SetFont SmallFont Else SetFont BodyFont
+			 Color 225, 230, 240
 			Text w / 2, y + 8, CreditLine(i), 1, 1
-			y = y + 24
+			y = y + 20
 		Else
 			y = y + 6
 		EndIf
@@ -382,21 +441,27 @@ Function FinishGame()
 	EndIf
 End Function
 
+Function ResultRow(x, y, ic, s$)
+	DrawIcon ic, x - 70, y
+	Color 235, 240, 250
+	Text x - 36, y + 12, s, 0, 1
+End Function
+
 Function DrawResultScreen()
 	Local w = GraphicsWidth(), top = ResultTop(), x = w / 2, won = (GameResult = GR_WON)
 	DrawWorldBackdrop()
 	DrawPanel (w - 560) / 2, top, 560, 344
-	SetFont HeadFont
+	SetFont BigFont
 	If won Then Color 110, 235, 130 Else Color 255, 100, 90
-	If won Then Text x, top + 34, "Colony founded!", 1, 1 Else Text x, top + 34, "Colony lost", 1, 1
+	If won Then Text x, top + 38, "Colony founded!", 1, 1 Else Text x, top + 38, "Colony lost", 1, 1
 	SetFont BodyFont
 	Color 225, 230, 240
-	If won Then Text x, top + 76, "Why: reached " + TARGET_POP + " colonists", 1, 1 Else Text x, top + 76, "Why: " + LoseReason, 1, 1
-	Text x, top + 112, "Day reached: " + Day, 1, 1
-	Text x, top + 136, "Colonists: " + Population(), 1, 1
-	Text x, top + 160, "Money: " + MoneyText(Money), 1, 1
+	If won Then Text x, top + 80, TARGET_POP + " people call it home", 1, 1 Else Text x, top + 80, LoseReason, 1, 1
+	ResultRow x, top + 106, IC_DAY, "Day " + Day
+	ResultRow x, top + 134, IC_PEOPLE, Population() + " colonists"
+	ResultRow x, top + 162, IC_COIN, MoneyText(Money)
 	If won
-		If NewBestWin Then Color 255, 214, 90 : Text x, top + 192, "New best: won on day " + BestDays, 1, 1 Else Color 150, 158, 184 : Text x, top + 192, "Best: won on day " + BestDays, 1, 1
+		If NewBestWin Then Color 255, 214, 90 : Text x, top + 204, "New best: won on day " + BestDays, 1, 1 Else Color 150, 158, 184 : Text x, top + 204, "Best: won on day " + BestDays, 1, 1
 	EndIf
 	DrawMenuButtons()
 End Function
@@ -426,7 +491,7 @@ Const LOAD_TOTAL = KIT_TOTAL + SFX_COUNT
 
 Function ScreensInit()
 	HudInit()
-	TitleFont = LoadFont("Helvetica", 60, True)
+	TitleFont = LoadFont("media/ui/kenney-future.ttf", 52)
 	StartWindow = WindowSize
 End Function
 

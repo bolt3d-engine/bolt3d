@@ -6,7 +6,7 @@ put them to work, and send the cargo back before the rocket leaves. Every coloni
 more people than you can put to work and the wages push you into debt.
 
 A game by Sviatoslav Kolesnyk, written in Blitz BASIC for Bolt3D, with the 3D models of Kenney's Space Kit. One
-random map per game, about 20 to 40 minutes.
+random map per game, on one of four kinds of planet, about 20 to 40 minutes.
 
 ## Running it
 
@@ -24,11 +24,12 @@ has no fullscreen mode); the window size is chosen in Settings and applies the n
 | Key | What it does |
 |---|---|
 | W A S D or the arrow keys | Move the view |
-| Mouse wheel | Zoom |
+| Mouse wheel, or + and - | Zoom |
 | Q / E | Turn the view a quarter turn |
 | 1 to 6 | Pick a tool: Station, Dome, Extractor, Line, Train, Demolish (or click it in the toolbar) |
 | Left click | Use the tool on the tile under the mouse |
 | Right click | Cancel the tool's current step |
+| Mouse over a building, a train or a deposit (no tool in hand) | A card says what it is doing, and what to do when it has stopped |
 | Space | Pause / resume (at the speed you had before the pause) |
 | `[` and `]` | Slower / faster (pause, 1x, 2x, 3x; the speed buttons at the top work too) |
 | Esc | Cancel the tool step; with nothing to cancel, the pause menu |
@@ -52,6 +53,8 @@ change a value, Esc goes back.
   price back; a station goes with its domes, extractors, lines and trains (the tip lists them). The landing pad is a station with a base camp of 6 beds.
 - **Resources.** A worker makes 3 ice ($10 each), 2 ore ($20) or 1 crystal ($45) a day. Ice is common near the pad,
   crystal is rare and far away.
+- **Stations** hold 30 crates. When a station is full its extractors stop until a train takes some away: buy a second
+  train or shorten the way. The landing pad has no limit.
 - **Trains** run back and forth at 2 tiles a second, carrying 6 colonists or 10 cargo. Colonists go out to
   stations with room, cargo comes back to the pad; with several hops it finds its own way.
 - **Debt.** At payday the wages are charged even if money goes below zero. Then 20% of the colonists leave at once
@@ -64,9 +67,22 @@ many colonists as you have jobs and beds for. New arrivals fill outposts with op
 last, so a full base camp is a sign that you need more outposts, not more people. Ore and crystal pay more per
 worker than ice, but they are farther away: a long line is paid back by the trains carrying it.
 
+## What you see
+
+Everything that moves in the numbers moves on the screen.
+
+- An extractor that works drills, smokes and shows a green lamp; its workers stand around it, and a rover carries each
+  finished crate along a road to the station. One that has stopped has a red or orange lamp and a sign: no workers,
+  or the station is full. A station with no line to the pad has a sign too.
+- Every crate at a station, on a train and on the pad is one unit: blue ice, orange ore, violet crystal. The rocket
+  takes the pad's crates aboard just before lift-off. Labels over the stations count crates and waiting people.
+- Every colonist is a figure: at work, at home or waiting on a platform. Riders sit on the train's first car, up to 6,
+  crates on the second, up to 10. A lamp on a dome is a bed in use.
+- The day passes: long shadows in the morning, night after the rocket has left.
+
 ## Settings and save files
 
-Settings: sound volume, music volume, window size (640 x 480 to 1920 x 1080). They are saved with the best result
+Settings: sound volume, music volume, window size (640 x 480 to 1920 x 1080), shadows (off is faster on a slow computer). They are saved with the best result
 in the game's folder, `samples/blitz/games/dustline/`, as plain text: `settings.cfg` and `best.sav`. A missing or damaged file
 gives the defaults. Neither file is kept in git.
 
@@ -101,10 +117,12 @@ dotnet run --project tools/SmokeRunner -- Bolt.Blitz.SmokeTests "Dustline"
 - `src/globals.bb` the numbers and shared state; `map.bb` the random map; `path.bb` track routes; `build.bb`
   building and demolishing; `network.bb` where colonists and cargo go; `trains.bb` the trains; `economy.bb` the
   day, the rocket, production, payday and the end; `play.bb` tools and input; `hud.bb` the interface;
-  `view.bb` and `models.bb` the 3D world and camera; `screens.bb` menus, settings, credits, pause, win and lose;
+  `view.bb` the scene and the camera, `models.bb` the kit's models,
+  `scenery.bb` the land, `structures.bb` buildings, rocket, crates and rovers, `railway.bb` track and trains,
+  `people.bb` the colonists, `fx.bb` light, shadows, smoke and the time of day; `screens.bb` menus, settings, credits, pause, win and lose;
   `save.bb` settings and best result; `audio.bb` sound and music; `selftest.bb` and `autotest.bb` the checks and
   the bot.
-- `media/`: models, sounds and music (credited in [`CREDITS.md`](CREDITS.md) and in the game's Credits screen).
+- `media/`: models, interface art, sounds and music (credited in [`CREDITS.md`](CREDITS.md) and in the game's Credits screen).
 
 ## Licence
 
