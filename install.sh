@@ -228,7 +228,7 @@ get_dotnet() {
 check_linux_libraries() {
     [ "$OS" = linux ] || return 0
     if "$DOTNET" --version >/dev/null 2>&1; then return 0; fi
-    "$DOTNET" --version >&2 || true
+    { "$DOTNET" --version 2>&1 || true; } 2>/dev/null | head -n 3 >&2
     die ".NET does not start. It needs the ICU library: libicu-dev on Debian and Ubuntu, libicu on Fedora, icu on Arch. Install it, then run this again."
 }
 
@@ -318,6 +318,10 @@ user_files() {      # <examples folder> : the names of the user's files in it
 clean_up() {
     if [ -e "$WORK/old" ] && [ ! -e "$APP" ]; then mv "$WORK/old" "$APP"; fi
     rm -rf "$WORK"
+    # An installation that failed: what it downloaded is worth keeping for the next try, but not in silence.
+    if [ ! -f "$RECORD" ] && { [ -d "$DATA/dotnet" ] || [ -d "$DATA/nuget" ] || [ -d "$DATA/source" ]; }; then
+        warn "the downloads so far are in $DATA. Another try uses them; delete the folder if you do not want one."
+    fi
 }
 
 swap_in() {

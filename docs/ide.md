@@ -9,7 +9,10 @@ code use. Its icon is the letter B with a lightning bolt as its opening, amber o
 
 ## Starting it
 
-You need the .NET 10 SDK. From the repository root:
+Installed (see [`install.md`](install.md)), Bolt3D opens like any other application, and `.bb` files have it under "Open
+with". On macOS such a file opens in the window that is there.
+
+From the source you need the .NET 10 SDK. In the repository root:
 
 ```
 dotnet run --project tools/Bolt.Ide

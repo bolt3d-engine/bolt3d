@@ -465,7 +465,13 @@ param(
                 Write-Record $samplesInstalled $onPath
             }
         }
-        finally { Clear-Work }
+        finally {
+            Clear-Work
+            # An installation that failed: what it downloaded is worth keeping for the next try, but not in silence.
+            if (-not (Test-Path -LiteralPath $RecordFile)) {
+                Write-Warning "The downloads so far are in $HomeFolder. Another try uses them; delete the folder if you do not want one."
+            }
+        }
         if (-not $KeepTools) { foreach ($name in 'dotnet', 'nuget', 'source') { Remove-Tree (Join-Path $HomeFolder $name) } }
 
         Write-Step 'Done'
