@@ -23,13 +23,13 @@ One line gets everything that is needed, builds Bolt3D and installs it for you, 
 macOS and Linux, in a terminal:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/mr-wheelkers/bolt3d/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bolt3d-engine/bolt3d/main/install.sh | bash
 ```
 
 Windows, in PowerShell:
 
 ```
-irm https://raw.githubusercontent.com/mr-wheelkers/bolt3d/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/bolt3d-engine/bolt3d/main/install.ps1 | iex
 ```
 
 Then open **Bolt3D** from Spotlight, the Start menu or your applications menu. Run the same line again to update. If you
@@ -40,7 +40,7 @@ would rather read the script first, or want the options or the way to uninstall:
 You need git and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ```
-git clone https://github.com/mr-wheelkers/bolt3d.git
+git clone https://github.com/bolt3d-engine/bolt3d.git
 cd bolt3d
 dotnet run --project tools/Bolt.Ide
 ```
@@ -137,7 +137,7 @@ OGG. Every known difference is in [`docs/blitz-differences.md`](docs/blitz-diffe
 | macOS (Apple silicon) | Works; the test suite passes |
 | Linux (x64) | Early. The language, 2D and 3D basics were tested on Fedora; the editor, networking and the newer graphics commands have not been tried yet |
 
-If a program that works in Blitz3D doesn't work here, please [open an issue](https://github.com/mr-wheelkers/bolt3d/issues)
+If a program that works in Blitz3D doesn't work here, please [open an issue](https://github.com/bolt3d-engine/bolt3d/issues)
 with the smallest `.bb` file that shows it.
 
 ## Using the engine from C#

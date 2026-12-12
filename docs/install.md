@@ -9,13 +9,13 @@ PowerShell 5.1 or later).
 macOS and Linux, in a terminal:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mr-wheelkers/bolt3d/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bolt3d-engine/bolt3d/main/install.sh | bash
 ```
 
 Windows, in PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/mr-wheelkers/bolt3d/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/bolt3d-engine/bolt3d/main/install.ps1 | iex
 ```
 
 Or download the script, read it, and run the file:
@@ -75,11 +75,11 @@ desktops have. Alpine and other systems built on musl are not supported.
 With the one-line form, options go at the end:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mr-wheelkers/bolt3d/main/install.sh | bash -s -- --samples
+curl -fsSL https://raw.githubusercontent.com/bolt3d-engine/bolt3d/main/install.sh | bash -s -- --samples
 ```
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/mr-wheelkers/bolt3d/main/install.ps1))) -Samples
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/bolt3d-engine/bolt3d/main/install.ps1))) -Samples
 ```
 
 ## Updating
@@ -117,7 +117,7 @@ Uninstalling removes these files too, except those you changed or added.
 ## When something goes wrong
 
 - **"The build failed"**: the message names a log file. Please attach it to an
-  [issue](https://github.com/mr-wheelkers/bolt3d/issues).
+  [issue](https://github.com/bolt3d-engine/bolt3d/issues).
 - **A failed first try keeps its downloads**, and says where, so that the next try is quicker.
 - **macOS asks whether Terminal may access your Documents folder**: that is for Blitz3D's samples. Without them the script
   does not go there.

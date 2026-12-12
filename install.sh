@@ -12,12 +12,12 @@
 
 set -euo pipefail
 
-REPOSITORY="https://github.com/mr-wheelkers/bolt3d"
+REPOSITORY="https://github.com/bolt3d-engine/bolt3d"
 DOTNET_INSTALL_SCRIPT="https://dot.net/v1/dotnet-install.sh"
 # Blitz Research's own release of Blitz3D, at the commit Bolt is tested with (tests/Bolt.Blitz.Tests/Corpus.cs).
 BLITZ3D_REPOSITORY="https://github.com/blitz-research/blitz3d"
 BLITZ3D_COMMIT="6beb288cb5962393684a59a4a44ac11524894939"
-BUNDLE_ID="io.github.mr-wheelkers.bolt3d"
+BUNDLE_ID="io.github.bolt3d-engine.bolt3d"
 PROFILE_MARK="# Added by the Bolt3D installer"
 
 usage() {

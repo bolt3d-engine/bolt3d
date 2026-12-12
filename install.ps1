@@ -60,7 +60,7 @@ param(
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'    # the progress bar makes 5.1's downloads many times slower
 
-    $Repository = 'https://github.com/mr-wheelkers/bolt3d'
+    $Repository = 'https://github.com/bolt3d-engine/bolt3d'
     $DotnetInstallScript = 'https://dot.net/v1/dotnet-install.ps1'
     # Blitz Research's own release of Blitz3D, at the commit Bolt is tested with (tests/Bolt.Blitz.Tests/Corpus.cs).
     $Blitz3DRepository = 'https://github.com/blitz-research/blitz3d'
