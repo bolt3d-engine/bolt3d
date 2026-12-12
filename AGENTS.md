@@ -2,7 +2,7 @@
 
 This file is for coding agents that **write programs and games that run on Bolt**: Blitz BASIC (`.bb`) programs, with
 Blitz3D's commands and Bolt's own. It is a map: the workflow, the facts that cost time when you get them wrong, and
-where the full documentation is. If you are changing the engine itself (`src/`, `tools/`), read `README.md` and
+where the full documentation is. If you are changing the engine itself (`src/`, `tools/`), read `docs/engine.md` and
 `docs/testing.md` instead.
 
 ## What Bolt is

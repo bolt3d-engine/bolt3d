@@ -260,6 +260,25 @@ in `docs/reports/m3-pictures/`, described in `docs/reports/m3.md`).
 Recording writes each picture into the source folder and the output folder and passes. Never record to make a failure
 go away without looking at the pictures first.
 
+## Running Blitz3D's own programs
+
+The tutorials and samples bundled with Blitz3D (the corpus) come from the open-source Blitz3D repository at a pinned
+commit. The tests fetch it once into `Bolt/corpus/<commit>` in the user's local application data folder
+(`%LOCALAPPDATA%` on Windows), or use the folder named by `BOLT_CORPUS_DIR`. Run one from there, for example:
+
+```
+dotnet run --project tools/Bolt.Cli -- run "%LOCALAPPDATA%/Bolt/corpus/6beb288cb5962393684a59a4a44ac11524894939/_release/tutorials/basic_tuts/counter.bb"
+```
+
+The 3D samples are in `_release/samples/mak` of the same folder. All but `multicam` start with a mode picker
+(`start.bb`): press Return to begin, Esc to quit. `collide` and `xfighter` first ask a question in the window.
+
+`dotnet test tests/Bolt.Blitz.SmokeTests --filter "FullyQualifiedName~TutorialTests"` runs all 25 tutorials in windows,
+with the keys, clicks and answers they wait for typed in by the test. `--filter "FullyQualifiedName~MakProgramsTests"`
+runs all 21 samples, muted, and saves a picture of each; the pictures are also in
+[`reports/m3-pictures/`](reports/m3-pictures/), described in [`reports/m3.md`](reports/m3.md) with frame times and draw
+calls.
+
 ## Real Blitz3D
 
 The oracle (`dotnet run --project tools/BlitzOracle -- program.bb [input.txt]`) runs a program on a real Blitz3D 1.98
