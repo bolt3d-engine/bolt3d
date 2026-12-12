@@ -16,13 +16,31 @@ modern 2D and 3D engine, and an editor, built on .NET 10.
 - **An editor with everything in it.** Completion, errors as you type, examples that open with a click, and a help page
   for every command.
 
-## Try it
+## Install it
 
-There are no ready-made downloads yet, so you build it from source. You need git and the
-[.NET 10 SDK](https://dotnet.microsoft.com/download).
+One line gets everything that is needed, builds Bolt3D and installs it for you, without administrator rights.
+
+macOS and Linux, in a terminal:
 
 ```
-git clone https://github.com/mr-wheelkers/bolt3d.git
+curl -fsSL https://raw.githubusercontent.com/bolt3d-engine/bolt3d/main/install.sh | bash
+```
+
+Windows, in PowerShell:
+
+```
+irm https://raw.githubusercontent.com/bolt3d-engine/bolt3d/main/install.ps1 | iex
+```
+
+Then open **Bolt3D** from Spotlight, the Start menu or your applications menu. Run the same line again to update. If you
+would rather read the script first, or want the options or the way to uninstall: [`docs/install.md`](docs/install.md).
+
+## Try it from source
+
+You need git and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```
+git clone https://github.com/bolt3d-engine/bolt3d.git
 cd bolt3d
 dotnet run --project tools/Bolt.Ide
 ```
@@ -119,7 +137,7 @@ OGG. Every known difference is in [`docs/blitz-differences.md`](docs/blitz-diffe
 | macOS (Apple silicon) | Works; the test suite passes |
 | Linux (x64) | Early. The language, 2D and 3D basics were tested on Fedora; the editor, networking and the newer graphics commands have not been tried yet |
 
-If a program that works in Blitz3D doesn't work here, please [open an issue](https://github.com/mr-wheelkers/bolt3d/issues)
+If a program that works in Blitz3D doesn't work here, please [open an issue](https://github.com/bolt3d-engine/bolt3d/issues)
 with the smallest `.bb` file that shows it.
 
 ## Using the engine from C#
@@ -148,6 +166,7 @@ reference, and `samples/` has small programs such as `Shapes` and `World3D`.
 |---|---|
 | [`docs/help`](docs/help/index.md) | The language, the tutorials and a page for every command (the editor's help) |
 | [`docs/blitz-differences.md`](docs/blitz-differences.md) | What differs from Blitz3D, and the full rules of Bolt's own commands |
+| [`docs/install.md`](docs/install.md) | Installing, updating and uninstalling |
 | [`docs/ide.md`](docs/ide.md), [`docs/bolt-cli.md`](docs/bolt-cli.md) | The editor and the command-line tool |
 | [`docs/engine.md`](docs/engine.md) | The engine from C# |
 | [`docs/testing.md`](docs/testing.md) | Building, testing, and comparing with real Blitz3D |

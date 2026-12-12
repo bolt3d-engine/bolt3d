@@ -294,6 +294,16 @@ public partial class MainWindow : Avalonia.Controls.Window
         }
     }
 
+    /// <summary>Files the system hands to the running IDE: on macOS a double-click or "Open With" arrives as an event,
+    /// not on the command line. The window comes to the front with them.</summary>
+    internal async Task OpenFromSystem(IEnumerable<string> files)
+    {
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+        Activate();
+        await OpenCommandLine(files);
+    }
+
     /// <summary>A recent file: opened, or, when it no longer exists, taken off the list (after the failed open has said
     /// why).</summary>
     internal async Task OpenRecent(string file)
