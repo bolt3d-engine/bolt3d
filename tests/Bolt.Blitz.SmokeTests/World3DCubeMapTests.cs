@@ -9,7 +9,7 @@ namespace Bolt.Blitz.SmokeTests;
 /// (BOLT_ORACLE=1). Error texts, the debug log and the 3D picture are Bolt-only.
 ///
 /// Real Blitz3D 1.98 on the reference machine leaves a texture black when CopyRect copies the back buffer into it unless
-/// the texture has flag 256 (video memory), as the manual's SetCubeFace example uses; the CopyRect programs compared with
+/// the texture has flag 256 (video memory); the CopyRect programs compared with
 /// it use 1+128+256.</summary>
 [Collection(WindowCollection.Name)]
 [Trait("Category", "Gpu")]
@@ -112,8 +112,8 @@ public sealed class World3DCubeMapTests
 
     /// <summary>TextureBuffer of a cube texture is one buffer whose pixels follow SetCubeFace (gxcanvas.cpp setCubeFace
     /// changes the canvas's surface): the handle stays the same, a buffer made current once writes into whichever face is
-    /// selected, the origin and viewport set on it survive a face change, and the six-CopyRect loop of the manual's
-    /// SetCubeFace example fills each face from the back buffer. Frames other than 0 have buffers of their own.</summary>
+    /// selected, the origin and viewport set on it survive a face change, and a loop of six
+    /// CopyRects fills each face from the back buffer. Frames other than 0 have buffers of their own.</summary>
     [Fact]
     public void The_texture_buffer_addresses_the_selected_face() =>
         Assert.Equal("""
@@ -478,18 +478,18 @@ public sealed class World3DCubeMapTests
             Print ((p Shr 16) And 255)+","+((p Shr 8) And 255)+","+(p And 255)
             """).Output);
 
-    /// <summary>The manual's SetCubeFace example, its UpdateCubemap function word for word, with primitives in place of
-    /// the media files and a fixed number of frames: the picture matches our recorded baseline
-    /// (<c>World3DCubeMap/Baselines/setcubeface-example.png</c>; <c>BOLT_RECORD_BASELINES=1</c> records it again).</summary>
+    /// <summary>A ball reflects its surroundings through a cube map the program draws itself, one face at a time, with
+    /// SetCubeFace and CopyRect (<c>World3DCubeMap/cubemap_reflection.bb</c>): the picture matches our recorded baseline
+    /// (<c>World3DCubeMap/Baselines/cubemap-reflection.png</c>; <c>BOLT_RECORD_BASELINES=1</c> records it again).</summary>
     [Fact]
-    public void The_manuals_SetCubeFace_example_looks_as_recorded()
+    public void A_reflection_drawn_face_by_face_looks_as_recorded()
     {
-        var source = File.ReadAllText(Path.Combine(Folder(), "setcubeface_example.bb"));
+        var source = File.ReadAllText(Path.Combine(Folder(), "cubemap_reflection.bb"));
         var (host, output) = GraphicsRun.RunWith(source, null, h => h.CaptureDisplayAtEnd = true);
         Assert.Equal("", output);
-        Assert.True(host.EndedByEnd, "the example did not end by End");
+        Assert.True(host.EndedByEnd, "the program did not end by End");
         var (width, height, pixels) = host.DisplayAtEnd!.Value;
-        PictureBaseline.Check("setcubeface-example", pixels, width, height,
+        PictureBaseline.Check("cubemap-reflection", pixels, width, height,
             Path.Combine(Folder(), "Baselines"), Path.Combine(AppContext.BaseDirectory, "BaselineFailures"),
             Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1", sourceBaselines: null, PictureBaseline.PlatformVariant);
     }
