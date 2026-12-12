@@ -53,6 +53,11 @@ public sealed class WindowPlacementSmokeTests(GpuFixture fixture)
             return;
         }
         var (position, size, monitor) = window.Placement();
+        if (monitor.Width == 0)
+        {
+            fixture.Window.BeginFrame().Dispose();   // no monitor is awake: Center() did nothing, and did not fail
+            return;
+        }
         int centreX = position.X + size.X / 2, centreY = position.Y + size.Y / 2;
         int monitorX = monitor.X + monitor.Width / 2, monitorY = monitor.Y + monitor.Height / 2;
         Assert.True(Math.Abs(centreX - monitorX) <= 40 && Math.Abs(centreY - monitorY) <= 40,
@@ -68,9 +73,9 @@ public sealed class WindowPlacementSmokeTests(GpuFixture fixture)
         var before = (window.Width, window.Height, window.Placement());
         window.IsVisible = true;
         Assert.True(window.IsVisible);
-        if (window.CanBePlaced)
+        if (window.CanBePlaced && before.Item3.Monitor.Width > 0)
             Assert.Equal((640, 220, before.Item3), (window.Width, window.Height, window.Placement()));
-        else   // Wayland says how the desktop is scaled only when the window shows: the pixels stay, the screen units follow
+        else   // Wayland says how the desktop is scaled only when the window shows: the pixels stay, the screen units follow (no monitor awake: macOS may move it)
             Assert.Equal((640, 220), (window.Width, window.Height));
         fixture.Window.BeginFrame().Dispose();
     });

@@ -322,12 +322,13 @@ public sealed class Window : IDisposable
         }
     }
 
-    /// <summary>Moves the window so that it sits in the middle of its monitor. It processes window events, so input events
+    /// <summary>Moves the window so that it sits in the middle of its monitor; does nothing while no monitor is awake. It processes window events, so input events
     /// can be raised inside it (an exception from a handler surfaces from the next <see cref="PumpEvents"/> or frame end).</summary>
     public void Center()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         GraphicsDevice.CheckThread();
+        if (_window.Monitor is null) return;   // no monitor is awake (macOS lists none then): there is no middle to go to
         _window.Center();
         _window.DoEvents();
     }
