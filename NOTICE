@@ -8,9 +8,39 @@ with versions and licences, is in docs/third-party.md. Parts of src/Bolt.Video a
 a port of pl_mpeg (MIT, copyright Dominic Szablewski); the notice is at the head
 of each ported file.
 
+Parts of src/Bolt and src/Bolt.Blitz are ported to C# from the source of Blitz3D
+(https://github.com/blitz-research/blitz3d), copyright Blitz Research Ltd. They are
+altered versions, not the original software; docs/third-party.md says which parts.
+Blitz3D's licence is at the end of this file.
+
 The sample media under samples/blitz is not covered by the Apache License. Each
 asset keeps the licence its author gave it: see samples/blitz/MEDIA-LICENCE.md,
 samples/blitz/CREDITS.md and the CREDITS.md files of the island, level and shark
 folders, and the LICENSE.txt and AUTHOR.txt beside each work. The Quake 3 level
 in samples/blitz/level/media/oa_dm1 is under the GNU General Public License,
 version 2 or later; its text is the LICENSE.txt there.
+
+------------------------------------------------------------------------------
+Blitz3D (parts of src/Bolt and src/Bolt.Blitz are ported from its source)
+
+The zlib/libpng License
+
+Copyright (c) 2013 Blitz Research Ltd
+
+This software is provided 'as-is', without any express or implied warranty. In
+no event will the authors be held liable for any damages arising from the use
+of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it freely,
+subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim
+that you wrote the original software. If you use this software in a product,
+an acknowledgment in the product documentation would be appreciated but is not
+required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
