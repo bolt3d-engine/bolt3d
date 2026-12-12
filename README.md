@@ -3,6 +3,8 @@
 **Run Blitz3D programs on today's computers, and write new ones.** Bolt3D is a free, open-source Blitz BASIC compiler, a
 modern 2D and 3D engine, and an editor, built on .NET 10.
 
+**Website and online help: [bolt3d-engine.github.io/bolt3d](https://bolt3d-engine.github.io/bolt3d/)**
+
 ![A tour of a tropical island, rendered by a Blitz BASIC program in Bolt3D](docs/images/island.webp)
 
 *The [island demo](samples/blitz/island/main.bb): one Blitz BASIC program.*
