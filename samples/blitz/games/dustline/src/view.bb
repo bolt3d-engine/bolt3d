@@ -1,72 +1,48 @@
-; view.bb - the 3D view: ground, buildings, track, trains, the rocket, the camera, picking and screenshots.
+; view.bb - the 3D view: puts the scene together (scenery, railway, structures, people and fx each have their own file),
+; keeps it in step with the simulation, and owns the camera, picking, the ghosts of the tools and screenshots.
 ; A tile (x, z) is centred at world (x, 0, z): tile x covers x - 0.5 .. x + 0.5. North is -z, east is +x.
 
-Const TRACK_H# = 0.6                    ; height of the rail's underside (stations and the pad stand at this height)
-Const TRAIN_SCALE# = 0.5
-Const TRAIN_YAW_FIX# = 0.0              ; turns the kit's train model to face along +z
-Const CAM_PITCH# = 55.0
-Const ROCKET_UP# = 25.0                 ; height of the rocket while away
-Const MAX_TRACK_ENTS = 16000
+Const CAM_PITCH# = 52.0
 
 Global ViewRoot = 0                    ; every entity of the view hangs under this pivot, so FreeView is one call
 Global Camera = 0, CamPivot = 0
-Global CamTX# = 16, CamTZ# = 16, CamDist# = 24, CamYaw# = 180, CamYawGoal# = 180
+Global CamTX# = 16, CamTZ# = 16, CamDist# = 24, CamYaw# = 180, CamYawGoal# = 180, CamDistGoal# = 24
 Global PickX = -1, PickZ = -1, PickPlane = 0
-Global PieceName$ = "", PieceYaw# = 0
-Global TPX#, TPZ#, THead#              ; a point on a line, and the way the line runs there (yaw degrees)
+Global ViewTick = 0                    ; the simulation's time at the last SyncView, in ticks from day 0
+Global ViewPaused = 0                  ; 1 while the player has paused: smoke and dust stand still too
 
-Dim BEnt(MAX_BUILDINGS), BEntKind(MAX_BUILDINGS), BEntX(MAX_BUILDINGS), BEntZ(MAX_BUILDINGS), BEntRes(MAX_BUILDINGS)
-Dim TrEnt1(MAX_TRAINS), TrEnt2(MAX_TRAINS)
-Dim TrackEnt(MAX_TRACK_ENTS)
-Dim SupportDone(MAP_N - 1, MAP_N - 1)
-Global TrackEntCount = 0, TrackStamp = -1
-Global RocketPivot = 0, RocketY# = ROCKET_UP
 Const MAX_MARKS = 160                  ; path-preview tiles shown at most
 Global GhostBox = 0, GhostSphere = 0   ; translucent stand-ins for the building under the mouse
+Global GhostModel = 0, GhostKind$ = "" ; the building itself, see-through, where the tool would put it
 Dim PathMark(MAX_MARKS)                ; flat tiles that show a line's route
-
-; ---- Track pieces ----
-
-; The piece for a tile entered by side dirIn and left by side dirOut (0 north, 1 east, 2 south, 3 west). Sets
-; PieceName and PieceYaw. The straight kit piece runs north-south; the corner joins north and east.
-Function TrackPiece(dirIn, dirOut)
-	If (dirIn Mod 2) = (dirOut Mod 2)
-		PieceName = "monorail_trackStraight"
-		If dirIn Mod 2 = 0 Then PieceYaw = 0 Else PieceYaw = 90
-	Else
-		PieceName = "monorail_trackCornerSmall"
-		Local lo = dirIn, hi = dirOut
-		If lo > hi Then lo = dirOut : hi = dirIn
-		If lo = 0 And hi = 3 Then PieceYaw = 270 Else PieceYaw = lo * 90
-	EndIf
-End Function
-
-; The side of a tile that faces the neighbour at offset (dx, dz).
-Function SideToward(dx, dz)
-	If dz < 0 Then Return 0
-	If dx > 0 Then Return 1
-	If dz > 0 Then Return 2
-	Return 3
-End Function
 
 ; ---- Building the scene ----
 
-Function Hash3(x, z, k)
-	Return (x * 73 + z * 151 + k * 31 + x * z * 7) Mod 1009
-End Function
-
 ; Frees the whole view (scene, camera, light); BuildView can then be called again for a new game.
 Function FreeView()
-	Local i
+	Local i, x, z, j
+	FreeFx()
 	If ViewRoot <> 0 Then FreeEntity ViewRoot
-	ViewRoot = 0 : Camera = 0 : CamPivot = 0 : PickPlane = 0 : RocketPivot = 0
-	GhostBox = 0 : GhostSphere = 0
+	ViewRoot = 0 : Camera = 0 : CamPivot = 0 : PickPlane = 0 : RocketPivot = 0 : RocketFire = 0 : PadBadge = 0
+	GhostBox = 0 : GhostSphere = 0 : GhostModel = 0 : GhostKind = "" : GridMesh = 0 : LandMesh = 0
 	For i = 0 To MAX_MARKS - 1 : PathMark(i) = 0 : Next
-	For i = 0 To MAX_BUILDINGS : BEnt(i) = 0 : Next
-	For i = 0 To MAX_TRAINS : TrEnt1(i) = 0 : TrEnt2(i) = 0 : Next
-	TrackEntCount = 0 : TrackStamp = -1
-	RocketY = ROCKET_UP
-	CamTX = 16 : CamTZ = 16 : CamDist = 24 : CamYaw = 180 : CamYawGoal = 180
+	For i = 0 To MAX_BUILDINGS : ForgetBuilding i : BEntKind(i) = 0 : Next
+	For i = 0 To MAX_TRAINS
+		For j = 0 To TRAIN_CARS - 1 : TrCar(i, j) = 0 : Next
+		For j = 0 To TRAIN_CARGO - 1 : TrCrate(i, j) = 0 : TrCrateRes(i, j) = 0 : Next
+	Next
+	For i = 0 To MAX_STATIONS
+		PileWas(i) = 0
+		For j = 0 To MAX_PILE : PileEnt(i, j) = 0 : PileRes(i, j) = 0 : Next
+	Next
+	For i = 0 To MAX_FLY : FlEnt(i) = 0 : Next
+	For i = 0 To MAX_FOLK : FkEnt(i) = 0 : FkGone(i) = 0 : Next
+	For x = 0 To MAP_N - 1
+		For z = 0 To MAP_N - 1 : Pebble(x, z) = 0 : DepositEnt(x, z) = 0 : RoadEnt(x, z) = 0 : RoadMask(x, z) = 0 : Next
+	Next
+	FolkCount = 0 : TrackEntCount = 0 : TrackStamp = -1 : RoadStamp = -1
+	RocketY = ROCKET_UP : RocketV = 0
+	CamTX = 16 : CamTZ = 16 : CamDist = 24 : CamDistGoal = 24 : CamYaw = 180 : CamYawGoal = 180
 End Function
 
 ; Puts an entity under the view's root and returns it.
@@ -83,112 +59,33 @@ Function CountEntities%(e)
 End Function
 
 Function BuildView()
-	Local x, z, e, h
 	FreeView()
 	ViewRoot = CreatePivot()
-	AmbientLight 85, 80, 95
-	Local sun = InView(CreateLight(1))
-	RotateEntity sun, 50, -35, 0
-	LightColor sun, 255, 228, 195
-	; ground: a dark plane for picking and the world beyond the edge, and one terrain tile per map tile
+	SetTheme MapChecksum() Mod THEME_COUNT
+	PaintTheme()
+	LoadBadges()
+	CreateCameraRig()
+	BuildFx()
+	; a plane for picking, under the floor; it also shows beyond the canyon, as haze
 	PickPlane = InView(CreatePlane())
 	PositionEntity PickPlane, 0, -0.02, 0
-	EntityColor PickPlane, 60, 52, 48
+	EntityColor PickPlane, CliffR, CliffG, CliffB
 	EntityPickMode PickPlane, 2
-	For x = 0 To MAP_N - 1
-		For z = 0 To MAP_N - 1
-			e = KitCopy("terrain", ViewRoot)
-			PositionEntity e, x, 0, z
-			Select Tile(x, z)
-				Case T_ROCK
-					h = Hash3(x, z, 1)
-					If h Mod 2 = 0 Then e = KitCopy("rock_largeA", ViewRoot) Else e = KitCopy("rock_largeB", ViewRoot)
-					PositionEntity e, x, 0, z
-					RotateEntity e, 0, (h Mod 4) * 90, 0
-				Case T_CRATER
-					h = Hash3(x, z, 2)
-					If h Mod 3 = 0 Then e = KitCopy("craterLarge", ViewRoot) Else e = KitCopy("crater", ViewRoot)
-					PositionEntity e, x, 0, z
-					RotateEntity e, 0, (h Mod 4) * 90, 0
-			End Select
-			If Deposit(x, z) <> 0 Then MakeDeposit x, z, Deposit(x, z)
-		Next
-	Next
+	FindClusters()
+	BuildLand()
+	BuildProps()
+	BuildGrid()
 	BuildPad()
-	CreateCameraRig()
 	BuildGhosts()
-End Function
-
-; The kit has no ice, and its models carry a red-orange texture that tints can only darken, so ice and crystal are
-; made from plain shapes: ice is a heap of pale-blue blocks, crystal a cluster of violet shards that glow (full bright).
-Function MakeDeposit(x, z, res)
-	Local root = InView(CreatePivot()), e, h = Hash3(x, z, 3), i
-	PositionEntity root, x, 0, z
-	RotateEntity root, 0, (h Mod 4) * 90, 0
-	Select res
-		Case RES_ICE
-			For i = 0 To 2
-				e = CreateCube()
-				EntityParent e, root, 0
-				ScaleEntity e, 0.17 + 0.05 * (i Mod 2), 0.14 + 0.04 * i, 0.17
-				PositionEntity e, -0.22 + i * 0.22, 0.12, 0.12 - i * 0.12
-				RotateEntity e, 0, i * 35 + h Mod 30, 0
-				EntityColor e, 200, 235, 255
-			Next
-		Case RES_ORE
-			e = KitCopy("rocks_smallA", root)
-			ScaleEntity e, 1.2, 4, 1.2
-			EntityColor e, 215, 150, 95
-		Case RES_CRYSTAL
-			For i = 0 To 3
-				e = CreateCone(5)
-				EntityParent e, root, 0
-				ScaleEntity e, 0.1, 0.22 + 0.07 * (i Mod 3), 0.1
-				PositionEntity e, -0.18 + (i Mod 2) * 0.3, 0.2 + 0.07 * (i Mod 3), -0.15 + (i / 2) * 0.28
-				RotateEntity e, (i Mod 3 - 1) * 10, i * 40, (i Mod 2) * 12 - 6
-				If i Mod 2 = 0 Then EntityColor e, 215, 120, 255 Else EntityColor e, 165, 70, 235
-				EntityFX e, 1
-			Next
-	End Select
-End Function
-
-; A support column under (x, z), scaled so that its top meets height TRACK_H.
-Function MakeSupport(x#, z#, widen# = 1.0)
-	Local e = KitCopy("monorail_trackSupport", ViewRoot)
-	PositionEntity e, x, 0, z
-	ScaleEntity e, widen, TRACK_H / 0.5, widen
-	Return e
-End Function
-
-; The landing pad (a raised platform over its four tiles) and the rocket standing on it.
-Function BuildPad()
-	Local cx# = PadX + 0.5, cz# = PadZ + 0.5, e, i, j
-	e = KitCopy("platform_large", ViewRoot)
-	PositionEntity e, cx, TRACK_H - 0.1, cz
-	For i = 0 To 1
-		For j = 0 To 1
-			MakeSupport PadX + i, PadZ + j, 2.5
-		Next
-	Next
-	RocketPivot = InView(CreatePivot())
-	e = KitCopy("rocket_baseA", RocketPivot)
-	e = KitCopy("rocket_fuelA", RocketPivot)
-	PositionEntity e, 0, 1.6, 0
-	e = KitCopy("rocket_topA", RocketPivot)
-	PositionEntity e, 0, 2.1, 0
-	ScaleEntity RocketPivot, 0.8, 0.8, 0.8
-	PositionEntity RocketPivot, cx, ROCKET_UP, cz
-	RocketY = ROCKET_UP
+	ViewTick = Day * DAY_TICKS + DayTick
 End Function
 
 Function CreateCameraRig()
 	CamPivot = InView(CreatePivot())
 	Camera = CreateCamera(CamPivot)
-	CameraClsColor Camera, 8, 10, 24
-	CameraRange Camera, 0.5, 250
-	CameraZoom Camera, 1.2
-	PositionEntity Camera, 0, 0, -CamDist
-	UpdateCamera()
+	CameraRange Camera, 0.5, 140
+	CameraZoom Camera, 1.4
+	ApplyCamera()
 End Function
 
 ; ---- Ghosts: what the mouse would build, and the route of a line ----
@@ -196,6 +93,7 @@ End Function
 Function MakeGhostShape(e)
 	EntityAlpha e, 0.55
 	EntityFX e, 1
+	EntityCastShadows e, 0
 	HideEntity e
 	Return InView(e)
 End Function
@@ -248,161 +146,34 @@ End Function
 
 ; ---- Keeping the scene in step with the data ----
 
+; With snap everything stands at once where the data puts it: no walking, flying or landing.
 Function SyncView(snap = 0)
-	SyncBuildings()
+	Local now = Day * DAY_TICKS + DayTick, ticks# = now - ViewTick, frame# = 1
+	ViewTick = now
+	If ticks < 0 Then ticks = 0
+	If ticks > 30 Then ticks = 30
+	If ViewPaused Then frame = 0
+	; colonists go on walking off the rocket while the game waits for an answer
+	If WaitingForPanel And ticks < 1 Then ticks = 1
+	If ViewPaused Then ticks = 0
+	FxFrame = FxFrame + 1
+	SyncDay()
 	SyncTrack()
+	SyncBuildings snap
 	SyncTrains()
-	SyncRocket snap
-End Function
-
-Function SyncBuildings()
-	Local b, kind
-	For b = 1 To MAX_BUILDINGS
-		kind = BKind(b)
-		If kind = B_STATION Then If StSize(BStation(b)) = 2 Then kind = 0     ; the pad is made by BuildPad
-		If BEnt(b) <> 0
-			If BEntKind(b) <> kind Or BEntX(b) <> BX(b) Or BEntZ(b) <> BZ(b) Or BEntRes(b) <> BRes(b)
-				FreeEntity BEnt(b) : BEnt(b) = 0
-			EndIf
-		EndIf
-		If BEnt(b) = 0 And kind <> 0 Then BEnt(b) = MakeBuilding(kind, BX(b), BZ(b), BRes(b))
-		BEntKind(b) = kind : BEntX(b) = BX(b) : BEntZ(b) = BZ(b) : BEntRes(b) = BRes(b)
-	Next
-End Function
-
-Function MakeBuilding%(kind, x, z, res)
-	Local root = InView(CreatePivot()), e
-	PositionEntity root, x, 0, z
-	Select kind
-		Case B_STATION
-			e = KitCopy("platform_small", root)
-			PositionEntity e, 0, TRACK_H - 0.1, 0
-			e = KitCopy("gate_simple", root)
-			PositionEntity e, 0, TRACK_H, 0
-			e = MakeSupport(x, z, 3.0)
-			EntityParent e, root
-		Case B_DOME
-			e = KitCopy("hangar_roundGlass", root)
-			ScaleEntity e, 0.3, 0.3, 0.3
-			EntityAlpha e, 0.45                    ; glass: its dark hull would read as a boulder
-		Case B_EXTRACTOR
-			e = KitCopy("machine_generator", root)
-			e = KitCopy("machine_barrel", root)
-			ScaleEntity e, 0.6, 0.6, 0.6
-			PositionEntity e, -0.15, 0, 0.3
-	End Select
-	Return root
-End Function
-
-; A cheap fingerprint of all lines' tiles: the track entities are rebuilt only when it changes.
-Function TrackFingerprint()
-	Local l, i, h = 7
-	For l = 1 To MAX_LINES
-		If LnLen(l) > 0
-			h = (h * 31 + l) Mod 1000003
-			For i = 0 To LnLen(l) - 1
-				h = (h * 31 + LnTileX(l, i) * 64 + LnTileZ(l, i)) Mod 1000003
-			Next
-		EndIf
-	Next
-	Return h
-End Function
-
-Function SyncTrack()
-	Local stamp = TrackFingerprint(), i, l, x, z, px, pz, nx, nz, e
-	If stamp = TrackStamp Then Return
-	TrackStamp = stamp
-	For i = 0 To TrackEntCount - 1 : FreeEntity TrackEnt(i) : Next
-	TrackEntCount = 0
-	For x = 0 To MAP_N - 1
-		For z = 0 To MAP_N - 1 : SupportDone(x, z) = 0 : Next
-	Next
-	For l = 1 To MAX_LINES
-		For i = 1 To LnLen(l) - 2           ; the end tiles belong to the stations
-			x = LnTileX(l, i) : z = LnTileZ(l, i)
-			px = LnTileX(l, i - 1) - x : pz = LnTileZ(l, i - 1) - z
-			nx = LnTileX(l, i + 1) - x : nz = LnTileZ(l, i + 1) - z
-			TrackPiece SideToward(px, pz), SideToward(nx, nz)
-			If TrackEntCount < MAX_TRACK_ENTS - 2
-				e = KitCopy(PieceName, ViewRoot)
-				PositionEntity e, x, TRACK_H, z
-				RotateEntity e, 0, PieceYaw, 0
-				TrackEnt(TrackEntCount) = e : TrackEntCount = TrackEntCount + 1
-				If SupportDone(x, z) = 0
-					SupportDone(x, z) = 1
-					TrackEnt(TrackEntCount) = MakeSupport(x, z) : TrackEntCount = TrackEntCount + 1
-				EndIf
-			EndIf
-		Next
-	Next
-End Function
-
-; The point at "pos" tiles along a line (0 = its first tile's centre): TPX, TPZ, and THead, the yaw of the way
-; the line runs there. Corners follow the kit's quarter-circle; beyond the ends the line is continued straight.
-Function LinePoint(line, pos#)
-	Local n = LnLen(line), i = Floor(pos + 0.5), t#
-	If i < 0 Then i = 0
-	If i > n - 1 Then i = n - 1
-	t = pos - i
-	Local cx = LnTileX(line, i), cz = LnTileZ(line, i)
-	Local ux, uz, vx, vz
-	If n < 2 Then TPX = cx : TPZ = cz : THead = 0 : Return
-	If i > 0 Then ux = cx - LnTileX(line, i - 1) : uz = cz - LnTileZ(line, i - 1)
-	If i < n - 1 Then vx = LnTileX(line, i + 1) - cx : vz = LnTileZ(line, i + 1) - cz
-	If i = 0 Then ux = vx : uz = vz
-	If i = n - 1 Then vx = ux : vz = uz
-	Local hx#, hz#
-	If ux = vx And uz = vz
-		TPX = cx + ux * t : TPZ = cz + uz * t
-		hx = ux : hz = uz
-	Else
-		Local s# = t + 0.5, kx# = cx + (vx - ux) * 0.5, kz# = cz + (vz - uz) * 0.5
-		Local c# = Cos(90 * s), sn# = Sin(90 * s)
-		TPX = kx + 0.5 * (-vx * c + ux * sn) : TPZ = kz + 0.5 * (-vz * c + uz * sn)
-		hx = ux * c + vx * sn : hz = uz * c + vz * sn
-	EndIf
-	THead = ATan2(-hx, hz)
-End Function
-
-Function SyncTrains()
-	Local id, line, pos#, d, e
-	For id = 1 To MAX_TRAINS
-		line = TrLine(id)
-		If line = 0
-			If TrEnt1(id) <> 0 Then FreeEntity TrEnt1(id) : FreeEntity TrEnt2(id) : TrEnt1(id) = 0 : TrEnt2(id) = 0
-		Else
-			If TrEnt1(id) = 0
-				TrEnt1(id) = KitCopy("monorail_trainFront", ViewRoot)
-				TrEnt2(id) = KitCopy("monorail_trainPassenger", ViewRoot)
-				ScaleEntity TrEnt1(id), TRAIN_SCALE, TRAIN_SCALE, TRAIN_SCALE
-				ScaleEntity TrEnt2(id), TRAIN_SCALE, TRAIN_SCALE, TRAIN_SCALE
-			EndIf
-			d = TrDir(id)
-			; the front car leads by a quarter tile, the passenger car follows by a quarter
-			LinePoint line, TrPos(id) + d * 0.25
-			PositionEntity TrEnt1(id), TPX, TRACK_H + 0.13, TPZ
-			If d > 0 Then RotateEntity TrEnt1(id), 0, THead + TRAIN_YAW_FIX, 0 Else RotateEntity TrEnt1(id), 0, THead + 180 + TRAIN_YAW_FIX, 0
-			LinePoint line, TrPos(id) - d * 0.25
-			PositionEntity TrEnt2(id), TPX, TRACK_H + 0.13, TPZ
-			If d > 0 Then RotateEntity TrEnt2(id), 0, THead + TRAIN_YAW_FIX, 0 Else RotateEntity TrEnt2(id), 0, THead + 180 + TRAIN_YAW_FIX, 0
-		EndIf
-	Next
-End Function
-
-Function SyncRocket(snap)
-	Local goal# = ROCKET_UP
-	If RocketOnPad Then goal = TRACK_H
-	If snap Then RocketY = goal Else RocketY = RocketY + (goal - RocketY) * 0.05
-	If Abs(goal - RocketY) < 0.01 Then RocketY = goal
-	PositionEntity RocketPivot, PadX + 0.5, RocketY, PadZ + 0.5
-	If RocketY > ROCKET_UP - 1 Then HideEntity RocketPivot Else ShowEntity RocketPivot
+	SyncRocket snap, frame
+	SyncPiles snap
+	SyncStates ticks
+	SyncPeople snap, ticks
+	StepFlying frame
+	StepPuffs frame
 End Function
 
 ; ---- Camera ----
 
 ; Places the camera now: looking at tile (x, z) from distance dist, yaw degrees (180 looks north, towards -z).
 Function SetCamera(x#, z#, dist#, yaw#)
-	CamTX = x : CamTZ = z : CamDist = dist : CamYaw = yaw : CamYawGoal = yaw
+	CamTX = x : CamTZ = z : CamDist = dist : CamDistGoal = dist : CamYaw = yaw : CamYawGoal = yaw
 	ApplyCamera()
 End Function
 
@@ -427,9 +198,12 @@ Function UpdateCamera()
 	If CamTX > MAP_N - 1 Then CamTX = MAP_N - 1
 	If CamTZ < 0 Then CamTZ = 0
 	If CamTZ > MAP_N - 1 Then CamTZ = MAP_N - 1
-	CamDist = CamDist - MouseZSpeed() * 1.5
-	If CamDist < 5 Then CamDist = 5
-	If CamDist > 48 Then CamDist = 48
+	CamDistGoal = CamDistGoal * (1 - MouseZSpeed() * 0.1)
+	If KeyDown(13) Then CamDistGoal = CamDistGoal * 0.975
+	If KeyDown(12) Then CamDistGoal = CamDistGoal * 1.025
+	If CamDistGoal < 6 Then CamDistGoal = 6
+	If CamDistGoal > 46 Then CamDistGoal = 46
+	CamDist = CamDist + (CamDistGoal - CamDist) * 0.18
 	If KeyHit(16) Then CamYawGoal = CamYawGoal + 90
 	If KeyHit(18) Then CamYawGoal = CamYawGoal - 90
 	d = CamYawGoal - CamYaw
