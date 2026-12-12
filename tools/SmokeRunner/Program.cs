@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using Xunit;
 using Xunit.Runners;
 
 // Runs an on-screen test project with the graphics work on the process's main thread.

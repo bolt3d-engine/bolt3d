@@ -9,6 +9,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Bolt.Tests" />
     <InternalsVisibleTo Include="Bolt.SmokeTests" />
+    <InternalsVisibleTo Include="Bolt.Blitz.SmokeTests" />
     <InternalsVisibleTo Include="Bolt.Physics" />
     <InternalsVisibleTo Include="Bolt.Physics.Tests" />
   </ItemGroup>

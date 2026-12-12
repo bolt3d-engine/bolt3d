@@ -244,7 +244,7 @@ public sealed partial class StyleSheet
                     if (rawRules[0].TryGetValue(selector, out var light)) foreach (var (k, v) in light) merged[k] = v;
                     if (theme == LookTheme.Dark && rawRules[1].TryGetValue(selector, out var dark)) foreach (var (k, v) in dark) merged[k] = v;
                     if (merged.Count == 0 && theme == LookTheme.Light) continue;
-                    rules[t][selector] = BuildRule(selector, merged, theme);
+                    rules[t][selector] = BuildRule(merged, theme);
                 }
             }
             var distinct = warnings.DistinctBy(w => (w.Line, w.Text)).OrderBy(w => w.Line).ToList();
@@ -378,7 +378,7 @@ public sealed partial class StyleSheet
         static bool ValidNameValue(string v) =>
             HexColor().IsMatch(v) || PxValue().IsMatch(v) || PlainNumber().IsMatch(v) || FontList().IsMatch(v);
 
-        StyleRule BuildRule(string selector, Dictionary<string, (string Value, int Line)> props, LookTheme theme)
+        StyleRule BuildRule(Dictionary<string, (string Value, int Line)> props, LookTheme theme)
         {
             Rgb? color = null, background = null, borderColor = null;
             double? radius = null, size = null, lineHeight = null, spacing = null, marginTop = null, gap = null;

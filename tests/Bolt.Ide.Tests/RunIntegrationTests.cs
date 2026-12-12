@@ -1,6 +1,5 @@
 namespace Bolt.Ide.Tests;
 
-using System.Diagnostics;
 using Bolt.Ide.Core;
 
 /// <summary>The only tests that start Bolt programs. Each opens one small program window for a moment, muted, and ends

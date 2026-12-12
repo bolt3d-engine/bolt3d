@@ -86,7 +86,7 @@ static class GraphicsRun
         var transcript = new StringWriter { NewLine = "\n" };
         OnGpu(() =>
         {
-            var options = new BlitzRunOptions();
+            var options = new BlitzRunOptions { Fullscreen = FullscreenChoice.Never };   // Blitz3D's samples open with mode 1
             configure?.Invoke(options);
             foreach (var type in commands) options.Commands.Add(type);
             host = new WindowHost(options) { Transcript = transcript, WaitAtEnd = false, IgnoreRealMouse = true };

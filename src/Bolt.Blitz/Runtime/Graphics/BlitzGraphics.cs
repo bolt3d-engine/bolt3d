@@ -84,9 +84,9 @@ public sealed partial class BlitzGraphics : IDisposable
 
     /// <summary>Graphics, Graphics3D, EndGraphics and the start of the run: frees every image and font of the run,
     /// (re)opens the display at <paramref name="width"/> x <paramref name="height"/> and resets colours, gamma and the
-    /// buffer (bbruntime graphics()). With <paramref name="threeD"/> (Graphics3D) the display surface has a depth buffer
+    /// buffer (bbruntime graphics()). <paramref name="mode"/> is the mode of Graphics (<see cref="IDisplayHost.OpenWindow"/>). With <paramref name="threeD"/> (Graphics3D) the display surface has a depth buffer
     /// and the back buffer is made current, as GRAPHICS_3D does; otherwise the front buffer.</summary>
-    internal void Open(int width, int height, bool threeD = false)
+    internal void Open(int width, int height, int mode, bool threeD = false)
     {
         DisplayClosing?.Invoke();
         host.EndFrame();
@@ -100,7 +100,7 @@ public sealed partial class BlitzGraphics : IDisposable
             Display.Dispose();
             Display = Back = null!;
         }
-        host.OpenWindow(width, height);
+        host.OpenWindow(width, height, mode);
         Display = CreateCanvas(width, height, threeD);
         Back = new BlitzCanvas(Display.Surface, ownsSurface: false);
         FrontHandle = runtime.Handles.Add(Display);

@@ -1,5 +1,3 @@
-using Bolt.Scene;
-
 namespace Bolt.Blitz.SmokeTests;
 
 /// <summary>The camera and light commands (Task B5) as Blitz programs after Graphics3D. The CameraProject numbers were

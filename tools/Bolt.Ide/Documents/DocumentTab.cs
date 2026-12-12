@@ -1,15 +1,12 @@
 namespace Bolt.Ide;
 
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
-using AvaloniaEdit.Editing;
 using Bolt.Ide.Core;
 
 /// <summary>One open file and the editor that shows it.</summary>

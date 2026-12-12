@@ -1,5 +1,3 @@
-using Bolt.Scene;
-
 namespace Bolt.Blitz.SmokeTests;
 
 /// <summary>RenderCamera (Milestone 5, Bolt's own command): a camera drawn into a texture, the texture's buffer reading the

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Bolt.Blitz;
 
 namespace Bolt.Cli;
 
@@ -21,6 +22,9 @@ public sealed record CliArguments
 
     /// <summary>--mute: <see cref="Bolt.Blitz.BlitzRunOptions.Mute"/> on.</summary>
     public bool Mute { get; init; }
+
+    /// <summary>--fullscreen or --windowed: <see cref="Bolt.Blitz.BlitzRunOptions.Fullscreen"/>.</summary>
+    public FullscreenChoice Fullscreen { get; init; }
 
     /// <summary>--net-host: StartNetGame hosts without searching.</summary>
     public bool NetHost { get; init; }
@@ -55,7 +59,7 @@ public sealed record CliArguments
         if (command == CliCommand.None) return Fail($"unknown command '{args[0]}'");
 
         string? file = null;
-        bool release = false, noWait = false, noCompat3D = false, pixelLighting = false, mute = false, netHost = false;
+        bool release = false, noWait = false, noCompat3D = false, pixelLighting = false, mute = false, netHost = false, fullscreen = false, windowed = false;
         int? refresh = null, netPort = null;
         string? netJoin = null;
         var commandLine = "";
@@ -75,6 +79,8 @@ public sealed record CliArguments
                 case "--no-compat-3d" when command == CliCommand.Run: noCompat3D = true; break;
                 case "--pixel-lighting" when command == CliCommand.Run: pixelLighting = true; break;
                 case "--mute" when command == CliCommand.Run: mute = true; break;
+                case "--fullscreen" when command == CliCommand.Run: fullscreen = true; break;
+                case "--windowed" when command == CliCommand.Run: windowed = true; break;
                 case "--refresh" when command == CliCommand.Run:
                     if (i + 1 >= args.Count || !int.TryParse(args[i + 1], out var hz) || hz < 0 || hz > MaxRefresh)
                         return Fail($"--refresh needs a rate in Hz from 0 to {MaxRefresh} (0 follows the monitor)");
@@ -103,8 +109,10 @@ public sealed record CliArguments
         }
         if (file is null) return Fail($"'{args[0]}' needs a .bb file");
         if (netHost && netJoin is not null) return Fail("--net-host and --net-join cannot be used together");
+        if (fullscreen && windowed) return Fail("--fullscreen and --windowed cannot be used together");
         return new CliArguments
         {
+            Fullscreen = fullscreen ? FullscreenChoice.Always : windowed ? FullscreenChoice.Never : FullscreenChoice.Program,
             Command = command, File = file, Release = release, NoWait = noWait, NoCompat3D = noCompat3D,
             PixelLighting = pixelLighting, Mute = mute, Refresh = refresh, CommandLine = commandLine,
             NetHost = netHost, NetJoin = netJoin, NetPort = netPort,

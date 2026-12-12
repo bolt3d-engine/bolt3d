@@ -17,7 +17,7 @@ dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/tensile/main.bb -
 ```
 
 Add `--mute` for silence. The game opens a 1280 x 720 window (Settings can change it to 1024 x 576, 1600 x 900 or
-1920 x 1080 for the next start; Bolt always opens a window, there is no fullscreen).
+1920 x 1080 for the next start); Alt+Enter (Option+Return on a Mac) switches to the full screen and back.
 
 ## Controls
 

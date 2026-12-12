@@ -67,9 +67,6 @@ public sealed class EffectChainTests
         return (w, cam);
     }
 
-    static int ShaderOf(FakeGpuDevice fake, string call) =>
-        int.Parse(call[(call.IndexOf("shader=", StringComparison.Ordinal) + 7)..].Split(' ')[0]);
-
     /// <summary>The full-screen draws since <paramref name="from"/>: those with the full-screen vertex shader.</summary>
     static List<DrawCall> Passes(FakeGpuDevice fake, int from = 0) =>
         fake.DrawCalls.Skip(from).Where(d => fake.ShaderSources[d.Shader.Id].Vertex == ShaderPrelude.FullScreenVertex).ToList();

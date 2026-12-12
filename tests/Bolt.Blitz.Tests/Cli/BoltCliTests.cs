@@ -96,6 +96,15 @@ public sealed class BoltCliTests : IDisposable
     }
 
     [Fact]
+    public void The_options_carry_the_choice_of_fullscreen()
+    {
+        var file = Write("ok.bb", "Print 1");
+        Assert.Equal(FullscreenChoice.Program, Run("", "run", file).Options!.Fullscreen);
+        Assert.Equal(FullscreenChoice.Always, Run("", "run", file, "--fullscreen").Options!.Fullscreen);
+        Assert.Equal(FullscreenChoice.Never, Run("", "run", file, "--windowed").Options!.Fullscreen);
+    }
+
+    [Fact]
     public void A_compile_error_goes_to_stderr_with_exit_code_1()
     {
         var file = Write("bad.bb", "a = \nPrint 1");

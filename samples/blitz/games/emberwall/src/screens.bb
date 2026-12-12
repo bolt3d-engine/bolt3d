@@ -252,7 +252,7 @@ Function DoSettings()
 	If WindowW(setSize) <> GW Then SText 750, 516, "applies when the game starts again", 1, 1, 255, 200, 120, 1
 	SText 640, 540, "Controls: left click casts the chosen spell, right click hurls a boulder,", 1, 1, 210, 200, 185, 1
 	SText 640, 558, "1-4 or the mouse wheel choose a spell, Esc or P pauses.", 1, 1, 210, 200, 185, 1
-	SText 640, 576, "Bolt3D always opens a window; there is no full-screen mode.", 1, 1, 170, 160, 150, 1
+	SText 640, 576, "Alt+Enter (Option+Return on a Mac): full screen and back.", 1, 1, 170, 160, 150, 1
 	If Button(540, 592, 200, 40, "Back") Or KeyHit(KEY_ESC)
 		SaveSettings()
 		SetState settingsReturn

@@ -2,11 +2,11 @@ Tells whether the graphics device was lost since the program last looked.
 
 ## Returns
 
-Always 0 in Bolt: the window is never lost.
+Always 0 in Bolt: the display is never lost.
 
 ## Things to know
 
-- Programs written for a full-screen display used it to find out that the screen had been taken away. A window in Bolt keeps everything, so there is nothing to react to.
+- Programs written for a full-screen display used it to find out that the screen had been taken away. Bolt keeps everything, in a window and in full screen, so there is nothing to react to.
 - It works without `Graphics`.
 
 ## See also

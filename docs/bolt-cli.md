@@ -30,7 +30,7 @@ dotnet run --project tools/Bolt.Cli -- run samples/blitz/bounce.bb
 
 ### `bolt run <file.bb> [options] [-- <words>]`
 
-Compiles the program and runs it in a window.
+Compiles the program and runs it in a window, or on the full screen if it asks for that (mode 1 of `Graphics`).
 
 ```
 bolt run samples/blitz/bounce.bb
@@ -50,6 +50,8 @@ Options:
 | `--no-compat-3d` | 3D without Blitz3D's two limits: textures keep their own size instead of being stretched up to powers of two (so a texture made for `RenderCamera` is the size asked for), and up to 32 lights count (and may cast shadows) instead of the first 8. | `bolt run game.bb --no-compat-3d` |
 | `--pixel-lighting` | 3D lighting computed per pixel instead of per vertex (smoother highlights and spot lights; Blitz3D lights per vertex). It sets how each `Graphics3D` starts; the program's own `LightingMode` command changes it from the next render on. | `bolt run game.bb --pixel-lighting` |
 | `--mute` | No sound: sounds and music play silently, and still end when they would have, so the program behaves the same (`ChannelPlaying` answers as with sound). Without a sound device Bolt is silent anyway. Tracker music, MIDI and CD tracks are always silent (see `docs/blitz-differences.md`). | `bolt run game.bb --mute` |
+| `--fullscreen` | Every `Graphics` covers the screen, whatever mode the program asks for. Alt+Enter (Option+Return on a Mac) switches to a window and back. Cannot be used with `--windowed`. | `bolt run game.bb --fullscreen` |
+| `--windowed` | Every `Graphics` opens a window, also mode 1, which asks for the full screen. Alt+Enter is then an ordinary key. Use it for tests that run unattended. | `bolt run game.bb --windowed` |
 | `--net-host` | `StartNetGame` hosts a game at once instead of searching the network for one. Cannot be used with `--net-join`. See "Multiplayer" in `docs/blitz-differences.md`. | `bolt run samples/blitz/netgame.bb --net-host` |
 | `--net-join <address>` | `StartNetGame` joins the game at that address (an IP or a host name, with an optional `:port`) instead of searching. Cannot be used with `--net-host`. | `bolt run samples/blitz/netgame.bb --net-join 192.168.1.20` |
 | `--net-port <n>` | The first port the net game commands use (1 to 65535). The default is 47700; a host takes the first free one of eight ports from there. | `bolt run game.bb --net-port 48000` |
@@ -166,6 +168,9 @@ The debugger is on in debug mode and talks over the console you started `bolt` f
 * at a `Stop` statement,
 * when you press Ctrl+C or Ctrl+Break in the console (the program pauses before its next statement),
 * after the `s` and `o` commands below.
+
+A program that covers the screen goes back to its window when it pauses, so that the console can be seen, and stays in
+the window when it continues; Alt+Enter covers the screen again.
 
 A pause prints the file and line, the source line, and a `> ` prompt. Commands (letters are not case-sensitive):
 

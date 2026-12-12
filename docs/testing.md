@@ -29,6 +29,10 @@ Tests that move the real mouse pointer (`MoveMouse`) take it from whoever uses t
 messages to a test window press keys on it; both run only with
 `BOLT_INPUT_TESTS=1`.
 
+No test covers the screen: test programs run as with `bolt run --windowed` (Blitz3D's own 3D samples ask for fullscreen),
+and `FullscreenTests` lets a small window stand in for the screen. The one test of the real screen runs only with
+`BOLT_FULLSCREEN_TESTS=1`.
+
 Some tests skip themselves, with the reason in the test output, when what they need is not there: the corpus (the
 tutorials, and the model, heightmap and sound files of the samples that the loader, terrain and decoder tests read),
 real Blitz3D (the bundled examples, the oracle), a font such as Arial (the text tests that load it). A few tests depend

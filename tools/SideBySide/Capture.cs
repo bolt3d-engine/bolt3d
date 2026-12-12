@@ -210,7 +210,7 @@ static class Capture
             var picture = Path.Combine(dir, "bolt-picture.bmp");
             var program = Path.Combine(dir, "program.bb");
             File.WriteAllText(program, Blitz3DOracle.PictureProgram(source, picture), Encoding.Latin1);
-            var options = new BlitzRunOptions { Debug = false, PixelLighting = perPixel, WorkingDirectory = dir, Mute = true };
+            var options = new BlitzRunOptions { Debug = false, PixelLighting = perPixel, WorkingDirectory = dir, Mute = true, Fullscreen = FullscreenChoice.Never };
             var host = new WindowHost(options) { WaitAtEnd = false, Transcript = new StringWriter() };
             options.Host = host;
             try

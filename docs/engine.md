@@ -54,6 +54,11 @@ every platform, and `Center()` puts the window in the middle of its monitor. `Co
 scales content (1.5 at 150 %), read from GLFW when asked; lay a window out in logical pixels by passing the logical size
 times `ContentScale` to `SetClientSize`. `CancelClose()` keeps the window open after the user's close request.
 
+**Fullscreen.** `window.Fullscreen = true` covers the window's monitor at the resolution the desktop has; the monitor's
+mode is never changed. `Width` and `Height` follow, and `false` puts the window back where it was. It stays false while no
+monitor is awake, so read it back. The window is minimised when it loses the focus; on macOS other windows come in front of
+it instead. `VisibleArea` is the part of the client area a Mac's camera housing leaves free (elsewhere all of it).
+
 **Cursor.** `window.CursorVisible` shows or hides the pointer over the window; `window.SetMousePosition(position)` moves
 it (physical pixels, origin top-left) and `Mouse.Position` reports the new position at once.
 

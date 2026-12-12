@@ -15,8 +15,8 @@ From the repository root:
 dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/nimbus-roll/main.bb
 ```
 
-Add `--release` for a faster build without debug checks, `--mute` for silence. The game opens in a window (Bolt
-has no fullscreen mode); the window size is chosen in Settings.
+Add `--release` for a faster build without debug checks, `--mute` for silence. The game opens in a window;
+Alt+Enter (Option+Return on a Mac) switches to the full screen and back. The window size is chosen in Settings.
 
 ## Controls
 

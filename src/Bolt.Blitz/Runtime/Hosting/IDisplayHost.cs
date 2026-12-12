@@ -11,8 +11,12 @@ internal interface IDisplayHost
     /// <summary>Called by Run before <see cref="IBlitzHost.ProgramEnded"/>: whether the run failed with an error.</summary>
     void RunFinishing(bool runFailed);
 
-    /// <summary>Opens the window, or resizes the open one, for a display of this many logical pixels.</summary>
-    void OpenWindow(int width, int height);
+    /// <summary>Opens the window, or resizes the open one, for a display of this many logical pixels; <paramref name="mode"/>
+    /// is the mode of Graphics (1 asks for the whole screen).</summary>
+    void OpenWindow(int width, int height, int mode);
+
+    /// <summary>The program pauses in the debugger: its window must not hide the debugger.</summary>
+    void Pausing();
 
     /// <summary>The open frame, begun if none is, drawing into <paramref name="target"/> (null: the window).</summary>
     Frame FrameFor(RenderTarget? target);

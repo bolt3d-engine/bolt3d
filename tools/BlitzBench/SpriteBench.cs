@@ -170,7 +170,7 @@ static class SpriteBench
 
     static Result RunBlitz(string name, string source, bool debug)
     {
-        var options = new BlitzRunOptions { Debug = debug };
+        var options = new BlitzRunOptions { Debug = debug, Fullscreen = FullscreenChoice.Never };
         options.Commands.Add(typeof(Probe));
         var transcript = new StringWriter();
         var host = new WindowHost(options) { Transcript = transcript, WaitAtEnd = false };

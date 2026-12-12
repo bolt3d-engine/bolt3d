@@ -59,9 +59,10 @@ public sealed class Window : IDisposable
     internal bool MinimisedIsEmpty => OperatingSystem.IsWindows();
 
     private (int Width, int Height)? _clientPixels;   // the last size set in pixels (SetClientSize)
+    private ((int X, int Y) Position, (int Width, int Height) Size) _windowed;   // in screen units, while Fullscreen: what to go back to
     private int _targetFps;
     private double _lastFrameEnd;
-    private bool _frameOpen, _closeRequested, _disposed;
+    private bool _frameOpen, _closeRequested, _disposed, _fullscreen;
     private bool _cursorVisible = true;
     private int _presentedFrames;
 
@@ -108,6 +109,7 @@ public sealed class Window : IDisposable
             _frame = new Frame(device, _batcher, EndFrame);
             _input = input = new SilkInput(_window.CreateInput(), Keyboard, Mouse, PixelScale);
             Gamepads = _input.Gamepads;
+            _window.FocusChanged += OnFocusChanged;
             _window.FramebufferResize += size => _errors.Raise(Resized, size.X, size.Y);
 
             // Input and size are valid before the first frame.
@@ -265,6 +267,7 @@ public sealed class Window : IDisposable
     /// <see cref="Height"/> report the new size when this returns. Works whether or not the window is resizable by the user.
     /// Call it between frames: an open frame keeps the size it began with. It processes window events, so input events
     /// can be raised inside it; an exception from a handler surfaces from the next <see cref="PumpEvents"/> or frame end.
+    /// While the window covers the screen (<see cref="Fullscreen"/>) the size is kept for when it no longer does.
     /// </summary>
     public void SetClientSize(int width, int height)
     {
@@ -274,8 +277,104 @@ public sealed class Window : IDisposable
         GraphicsDevice.CheckThread();
         _clientPixels = (width, height);
         var (w, h) = ScreenUnits(width, height, PixelScale());
-        _window.Size = new Vector2D<int>(w, h);
+        if (Fullscreen) _windowed.Size = (w, h);   // the platform would change the monitor's resolution instead
+        else _window.Size = new Vector2D<int>(w, h);
         _window.DoEvents();
+    }
+
+    /// <summary>
+    /// Whether the window covers its whole monitor, at the resolution the desktop has (the monitor's mode is never
+    /// changed). False at first. Setting it true does nothing while no monitor is awake, so read it back; setting it
+    /// false puts the window back where it was, at the size it had or was given since. <see cref="Width"/> and
+    /// <see cref="Height"/> follow. When it loses the focus while it covers the screen the window is minimised; on macOS it
+    /// stays, and other windows can come in front of it. Set it between frames; it processes window events as
+    /// <see cref="SetClientSize"/> does.
+    /// </summary>
+    public unsafe bool Fullscreen
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _fullscreen;
+        }
+        set
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            GraphicsDevice.CheckThread();
+            if (_fullscreen == value || _window.Native?.Glfw is not { } handle) return;
+            var glfw = Glfw.GetApi();
+            if (value)
+            {
+                if (MonitorArea() is not var (x, y, width, height, refreshRate, monitor)) return;
+                _windowed = ((_window.Position.X, _window.Position.Y), (_window.Size.X, _window.Size.Y));
+                _fullscreen = true;
+                if (_window.Native?.Cocoa is { } cocoa)
+                {
+                    // Not glfwSetWindowMonitor: a Mac's scaled desktop sizes are not among the modes GLFW knows, and it
+                    // would change the monitor to the nearest one. A bare window of the screen's size, in front of the menu bar.
+                    glfw.SetWindowAttrib((WindowHandle*)handle, WindowAttributeSetter.Decorated, false);
+                    _window.Size = new Vector2D<int>(width, height);
+                    _window.Position = new Vector2D<int>(x, y);
+                    glfw.FocusWindow((WindowHandle*)handle);
+                    MacScreen.SetInFront(cocoa, glfw.GetWindowAttrib((WindowHandle*)handle, WindowAttributeGetter.Focused));
+                }
+                else
+                    glfw.SetWindowMonitor((WindowHandle*)handle, (Silk.NET.GLFW.Monitor*)monitor, 0, 0, width, height, refreshRate);
+            }
+            else
+            {
+                var ((x, y), (width, height)) = _windowed;
+                _fullscreen = false;
+                if (_window.Native?.Cocoa is { } cocoa)
+                {
+                    MacScreen.SetInFront(cocoa, false);
+                    glfw.SetWindowAttrib((WindowHandle*)handle, WindowAttributeSetter.Decorated, true);
+                    _window.Size = new Vector2D<int>(width, height);
+                    _window.Position = new Vector2D<int>(x, y);
+                }
+                else
+                    glfw.SetWindowMonitor((WindowHandle*)handle, null, x, y, width, height, 0);
+            }
+            _window.DoEvents();
+        }
+    }
+
+    /// <summary>macOS: the window that covers the screen is in front of the menu bar only while it has the focus, so that
+    /// switching to another application shows that one.</summary>
+    private void OnFocusChanged(bool focused)
+    {
+        if (_fullscreen && _window.Native?.Cocoa is { } cocoa) MacScreen.SetInFront(cocoa, focused);
+    }
+
+    /// <summary>The part of the client area, in physical pixels, that the machine itself leaves visible: all of it, except
+    /// while the window covers the screen of a Mac with a camera housing, where the strip beside the housing is left out.</summary>
+    public Rect VisibleArea
+    {
+        get
+        {
+            int width = Width, height = Height;
+            if (!_disposed && _fullscreen && _window.Native?.Cocoa is { } cocoa)
+            {
+                int top = Math.Min(height, (int)Math.Ceiling(MacScreen.CameraHousing(cocoa) * PixelScale().Y));
+                return new Rect(0, top, width, height - top);
+            }
+            return new Rect(0, 0, width, height);
+        }
+    }
+
+    /// <summary>The whole area of the window's monitor in screen units (Silk's bounds leave out the menu bar or taskbar), its
+    /// refresh rate and GLFW's handle of it; null while no monitor is awake.</summary>
+    internal unsafe (int X, int Y, int Width, int Height, int RefreshRate, nint Monitor)? MonitorArea()
+    {
+        var glfw = Glfw.GetApi();
+        var monitors = glfw.GetMonitors(out int count);
+        if (count == 0) return null;
+        int index = _window.Monitor?.Index ?? 0;
+        var monitor = monitors[index >= 0 && index < count ? index : 0];
+        var mode = glfw.GetVideoMode(monitor);
+        if (mode == null) return null;
+        glfw.GetMonitorPos(monitor, out int x, out int y);
+        return (x, y, mode->Width, mode->Height, mode->RefreshRate, (nint)monitor);
     }
 
     /// <summary>Wayland, when the window has just been shown (see <see cref="_wayland"/>): sets the size asked for in
@@ -322,12 +421,13 @@ public sealed class Window : IDisposable
         }
     }
 
-    /// <summary>Moves the window so that it sits in the middle of its monitor. It processes window events, so input events
+    /// <summary>Moves the window so that it sits in the middle of its monitor; does nothing while no monitor is awake, or while the window covers it (<see cref="Fullscreen"/>). It processes window events, so input events
     /// can be raised inside it (an exception from a handler surfaces from the next <see cref="PumpEvents"/> or frame end).</summary>
     public void Center()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         GraphicsDevice.CheckThread();
+        if (_window.Monitor is null || Fullscreen) return;   // no monitor awake (macOS lists none then): there is no middle to go to
         _window.Center();
         _window.DoEvents();
     }

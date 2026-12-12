@@ -17,13 +17,12 @@ public sealed class World3DAudioTests : IDisposable
 {
     static readonly Type Probe = typeof(ListenerProbe);
     readonly string dir = Path.Combine(Path.GetTempPath(), "bolt-audio3d-" + Guid.NewGuid().ToString("N"));
-    readonly NullAudioBackend backend;
 
     public World3DAudioTests()
     {
         Directory.CreateDirectory(dir);
         AudioDevice.UseBackend(() => new NullAudioBackend(manualClock: true), streamThread: false);
-        backend = (NullAudioBackend)AudioDevice.Default.Backend;
+        _ = AudioDevice.Default;   // opened now, on the backend above
         File.WriteAllBytes(Wav, SilentWav(1.0));
         ListenerProbe.Seen.Clear();
         ListenerProbe.Channels.Clear();

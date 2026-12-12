@@ -39,8 +39,8 @@ $B run game/main.bb --no-wait --mute < /dev/null # run; close at the end; no sou
 - `Print`, `Write` and `Input` show in the window and are copied to stdout; `DebugLog` goes to stderr. Print what you
   need to check.
 - Words after `--` are the program's `CommandLine()`: `$B run main.bb --no-wait -- autotest level 3`.
-- Other options: `--refresh <hz>` (`Flip` rate, default 60), `--pixel-lighting`, `--no-compat-3d` (see "3D" below).
-  All in `docs/bolt-cli.md`.
+- Other options: `--fullscreen`, `--windowed`, `--refresh <hz>` (`Flip` rate, default 60), `--pixel-lighting`,
+  `--no-compat-3d` (see "3D" below). All in `docs/bolt-cli.md`.
 
 ## You cannot see the window: make the program verifiable
 
@@ -73,7 +73,7 @@ A program opens a real window; you cannot watch or play it. Build ways to check 
 | Physics, all rules (gravity, time, joints, shapes, what `PositionEntity` does to a body) | `docs/blitz-differences.md`, "Added commands: physics (3D)" and "(2D)" |
 | Bolt's own rendering commands, with samples | `docs/blitz-differences.md`, "Commands Blitz3D does not have" |
 | The CLI | `docs/bolt-cli.md` |
-| Working examples | `samples/blitz/*.bb` (one idea each), `samples/blitz/island/` (a full showcase with sound, credits and test modes), `samples/mak/` (Blitz3D's own 3D samples) |
+| Working examples | `samples/blitz/*.bb` (one idea each), `samples/blitz/island/` (a full showcase with sound, credits and test modes). Blitz3D's own samples are not in this repository: `docs/testing.md`, "Running Blitz3D's own programs" |
 | Whole games: screens, menus, settings, saves, credits, autotest modes and smoke tests | `samples/blitz/games/` (Nimbus Roll, Emberwall, TENSILE: 3D physics; Cargo Hill: 2D physics; Dustline: a 3D strategy game on glTF models), each with a README; their smoke tests are `tests/Bolt.Blitz.SmokeTests/<Name>Tests.cs` |
 
 Search the help pages with grep; they are short and accurate.
@@ -82,9 +82,12 @@ Search the help pages with grep; they are short and accurate.
 
 ### Display
 
-- **Always a window.** Every `Graphics`/`Graphics3D` mode is a window; there is no fullscreen, and the user cannot
-  resize it. A settings screen should offer window sizes, not "fullscreen". The mode list (`CountGfxModes`) is fixed:
-  640x480, 800x600, 1024x768, 1280x720, 1920x1080; `Graphics` accepts any size.
+- **Window or fullscreen.** Mode 1 of `Graphics`/`Graphics3D` covers the screen; 0, 2, 3, 6 and 7 are windows the user
+  cannot resize. Fullscreen keeps the desktop's resolution and enlarges the program's picture, black at the sides:
+  `GraphicsWidth`, drawing and the mouse stay in the program's own pixels, so nothing else changes. Switching is another
+  `Graphics` call, which frees images and the 3D world like any other. The player can press Alt+Enter at any time.
+  **Pass 2 in test modes, or run with `--windowed`**, so an unattended run never takes the screen.
+- The mode list (`CountGfxModes`) is fixed: 640x480, 800x600, 1024x768, 1280x720, 1920x1080; `Graphics` accepts any size.
 - **`Flip` waits for a 60 Hz clock** whatever the monitor. Front and back buffer are the same surface.
 - **`RenderWorld` always draws into the back buffer**; 2D drawn after it lands on top (HUD, menus).
 - On a scaled desktop (Retina), the window is the program's size in logical pixels, scaled up without blur.

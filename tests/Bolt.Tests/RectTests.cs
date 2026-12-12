@@ -1,6 +1,3 @@
-using System.Numerics;
-using Bolt;
-
 namespace Bolt.Tests;
 
 public class RectTests

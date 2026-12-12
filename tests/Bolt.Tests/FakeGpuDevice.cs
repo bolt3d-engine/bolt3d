@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Numerics;
-using Bolt;
 using Bolt.Graphics.Gpu;
 
 namespace Bolt.Tests;

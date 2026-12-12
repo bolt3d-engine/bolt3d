@@ -41,6 +41,7 @@ public class PictureTests
                 Help = new HelpLibrary(helpFolder, examplesFolder, catalog),
                 Examples = examples,
                 Dialogs = baseServices.Dialogs,
+                Launcher = baseServices.Launcher,
                 ExecutablePath = baseServices.ExecutablePath,
                 ExecutablePrefixArgs = baseServices.ExecutablePrefixArgs,
                 ExamplesFolder = examplesFolder,

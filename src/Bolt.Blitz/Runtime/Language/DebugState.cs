@@ -134,6 +134,7 @@ static class DebugState
         var table = tables;
         if (current is null || table is null) return;
         Volatile.Write(ref pauseRequested, 0);
+        (ProgramState.Runtime?.Host as IDisplayHost)?.Pausing();
         var names = table.Locals[scope];
         var pause = new DebugPause(Position(table, ProgramState.Statement), Stack(),
             names.Select((local, k) => new DebugVariable(local.Name, local.Tag, locals[k])).ToArray(),

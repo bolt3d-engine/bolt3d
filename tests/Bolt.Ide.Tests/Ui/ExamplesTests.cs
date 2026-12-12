@@ -2,8 +2,6 @@ namespace Bolt.Ide.Tests.Ui;
 
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
-using Avalonia.VisualTree;
-using Bolt.Ide.Core;
 
 public class ExamplesTests
 {

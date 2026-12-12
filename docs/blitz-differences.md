@@ -35,8 +35,24 @@ lists what is still different, so that a program that behaves differently here i
 
 ## Display
 
-- **Always a window.** Every `Graphics` mode opens a window; mode 0 (fullscreen in Blitz3D's release builds) and modes
-  1 and 3 are windows too. The window cannot be resized by the user.
+- **Fullscreen keeps the desktop's resolution.** Mode 1 of `Graphics` and `Graphics3D` covers the screen. Blitz3D
+  switches the monitor to the program's resolution; Bolt leaves it alone and enlarges the program's picture as far as it
+  fits with its shape kept, in the middle, black at the sides, with nearest filtering (no blur; unless the scale is a whole
+  number some rows and columns are wider than others, and on a screen smaller than the program some are left out).
+  `GraphicsWidth`, drawing, pixels read back, saved buffers and the mouse all stay in the program's own pixels; over the
+  black the mouse reads the nearest edge. On a Mac with a camera housing the picture stays below it.
+  The program may ask for any size `Graphics` accepts, not only a listed one.
+- **The other modes are windows.** Mode 0 too: in Blitz3D it is a window in debug builds and fullscreen in release
+  builds, in Bolt always a window. So are 2, 3, 6 and 7. The user cannot resize a window, also not with 3 and 7, which allow it
+  in Blitz3D.
+- **Alt+Enter** (Option+Return on a Mac) switches a running program between the window and the screen; the program does
+  not see that Enter. Its next `Graphics` call decides again by its mode. `bolt run --fullscreen` covers the screen whatever
+  the mode, `bolt run --windowed` never does and leaves Alt+Enter to the program.
+- **Leaving fullscreen.** When a fullscreen program loses the focus (Alt+Tab) its window is minimised; on macOS (Cmd+Tab)
+  it stays, and the other windows, the menu bar and the Dock come in front of it. The program runs on either way and
+  nothing is lost, so `GraphicsLost` stays 0. The screen is free again before an error is printed. A
+  pause in the debugger (`Stop`, Ctrl+C) goes back to the window and stays there. With no monitor awake the program gets
+  its window.
 - **A fixed list of modes.** `CountGfxModes` and the commands that read the list report the same modes on every
   machine: 640x480, 800x600, 1024x768, 1280x720 and 1920x1080, each at 16 and 32 bits. `Graphics` accepts any size from
   1 to 16384 a side (and no more than the graphics card's largest texture); `GraphicsDepth()` is always 32.
@@ -50,7 +66,7 @@ lists what is still different, so that a program that behaves differently here i
   where it is. With `--refresh 0` the wait for the monitor is timed by a clock at the monitor's rate instead of by the
   driver, because under Wayland the driver's wait never ends while the window is not seen (another workspace, a locked
   screen); a program keeps running there instead of stopping. A minimised window keeps its size (on macOS too).
-- **DirectInput.** Blitz3D reads input through DirectInput only in exclusive full screen, which Bolt never opens, so
+- **DirectInput.** Blitz3D reads input through DirectInput only in exclusive full screen, which Bolt does not use, so
   `EnableDirectInput` changes nothing about how input is read, on any system. It stores its value for
   `DirectInputEnabled` (0 until the first call) and throws away pending keys and clicks as `FlushKeys` and `FlushMouse`
   do; Blitz3D also lets go of keys held down, Bolt keeps them down.

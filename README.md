@@ -8,7 +8,7 @@ modern 2D and 3D engine, and an editor, built on .NET 10.
 *The [island demo](samples/blitz/island/island.bb): one Blitz BASIC program.*
 
 - **Your old `.bb` files run.** 534 of Blitz3D's 536 commands are in. All 25 basic tutorials and all 21 of the 3D samples
-  in `samples/mak` that come with Blitz3D run unchanged.
+  that come with Blitz3D run unchanged.
 - **Checked against the real thing.** The same test programs run on Blitz3D 1.98 and on Bolt, and what they print and the
   2D pixels they draw are compared.
 - **115 new commands.** 3D and 2D physics, shadows, water and mirrors, glow, depth of field, normal maps, your own GLSL
@@ -87,7 +87,7 @@ Each one is a complete Blitz BASIC program with its source here, and each opens 
 | ![TENSILE](docs/images/tensile.jpg) | ![Cargo Hill](docs/images/cargo-hill.jpg) |
 | **[TENSILE](samples/blitz/games/tensile/README.md)**: first-person physics puzzles with a tether | **[Cargo Hill](samples/blitz/games/cargo-hill/README.md)**: deliver fragile cargo over 2D hills |
 
-A fifth, [Dustline](samples/blitz/games/dustline/README.md), a colony on a random planet, is still being worked on.
+The fifth is **[Dustline](samples/blitz/games/dustline/README.md)**: build and supply a colony on a random planet.
 
 For one idea at a time, see the short programs in [`samples/blitz`](samples/blitz): `lake.bb` (water), `shadows.bb`,
 `mirror.bb`, `effects.bb`, `physics3d.bb`, `physics2d.bb` and more.
@@ -106,7 +106,6 @@ That reports errors and lists any command Bolt doesn't have.
 
 - `CallDLL`, and `RuntimeStats`. A program that uses them compiles, and stops with a clear message at the first call.
 - Tracker music (MOD, XM, S3M, IT), MIDI and CD audio: silent.
-- Fullscreen: every program runs in a window.
 - Multiplayer with real Blitz3D: the net game commands only connect Bolt programs to each other.
 
 Models load from `.x`, `.3ds`, `.b3d`, `.md2`, Quake 3 `.bsp` and, new in Bolt, `.obj` and glTF. Sound is WAV, MP3 and

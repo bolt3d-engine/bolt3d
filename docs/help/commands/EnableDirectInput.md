@@ -6,7 +6,7 @@ Chooses whether keyboard and mouse input is read through DirectInput, a Windows 
 
 ## Things to know
 
-- In Blitz3D the switch changes how input is read only in a full-screen display. Bolt always runs in a window, so here the keyboard and mouse work the same whichever value you pass, on every system.
+- In Blitz3D the switch changes how input is read only in a full-screen display. Bolt reads input one way in a window and in full screen, so here the keyboard and mouse work the same whichever value you pass, on every system.
 - The value is remembered: `DirectInputEnabled` gives it back.
 - Whatever the value, the call throws away pending input, as `FlushKeys` and `FlushMouse` together do: the `GetKey` and `GetMouse` queues empty and every `KeyHit` and `MouseHit` count goes to 0.
 - A key or button held down stays down, so `KeyDown` and `MouseDown` still give 1 for it.
