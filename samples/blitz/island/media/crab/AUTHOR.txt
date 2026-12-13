@@ -2,6 +2,6 @@ Crab Enemy
 Author: Quaternius, via Poly Pizza
 Page: https://poly.pizza/m/Gs3yfsV5lB
 Licence: CC0 (see LICENSE.txt)
-Changes: Six vertices of the mesh had NaN skin weights (it did not load in Bolt); their weights were set to 1,0,0,0 (joint 0) in the binary chunk, nothing else touched. Animated skeleton; sequence 8 is Walk, 5 Idle. Then re-exported through Blender 5.3 (glTF import, glTF export with animations) so that the rest pose is the bind pose and Bolt loads it without a warning; the NaN fix is kept, animations unchanged (sequences 8 Walk, 5 Idle)
+Changes: Six vertices of the mesh had NaN skin weights (it did not load in Bolt); their weights were set to 1,0,0,0 (joint 0) in the binary chunk, nothing else touched. Animated skeleton; sequence 8 is Walk, 5 Idle. Then re-exported through Blender 5.3 (glTF import, glTF export with animations, sampled in the pose position) so that the rest pose is the bind pose and Bolt loads it without a warning; the NaN fix is kept, animations unchanged (sequences 8 Walk, 5 Idle)
 
-Files: crab.glb (178.0 KB)
+Files: crab.glb (207.2 KB)

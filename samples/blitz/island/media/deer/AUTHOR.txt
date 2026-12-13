@@ -2,6 +2,6 @@ Deer
 Author: Quaternius, via Poly Pizza
 Page: https://poly.pizza/m/T6Cs7tmMHJ
 Licence: CC0 (see LICENSE.txt)
-Changes: Re-exported through Blender 5.3 (glTF import, glTF export with animations) so that the rest pose is the bind pose and Bolt loads it without a warning; geometry, materials and animations unchanged, but the sequences are now in alphabetical order: 4 Gallop, 6 Idle, 12 Walk, 3 Eating (13 to 25 repeat 0 to 12)
+Changes: Re-exported through Blender 5.3 (glTF import, glTF export with animations, sampled in the pose position) so that the rest pose is the bind pose and Bolt loads it without a warning; geometry, materials and animations unchanged, but the sequences are now in alphabetical order: 4 Gallop, 6 Idle, 12 Walk, 3 Eating
 
-Files: deer.glb (655.8 KB)
+Files: deer.glb (1132.5 KB)
