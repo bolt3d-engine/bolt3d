@@ -1492,6 +1492,13 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   on 2026-12-11 (decision 2 of [`reports/m5.md`](reports/m5.md)); the name was checked as the others were
   ([`reports/m5-command-names.md`](reports/m5-command-names.md)). No sample uses it.
 
+### The exit code of a run
+
+- **`ExitCode code`**: the exit code `bolt run` ends with when the program ends without an error, 0 to 255 (anything
+  else: `ExitCode: the code must be from 0 to 255`). The last call counts; a runtime error still gives 2. For automated
+  tests: an autotest that finds a failure calls `ExitCode 3` before `End`, and the script that ran it reads the code
+  instead of searching the printed text. It sits with Blitz3D's system commands. Blitz3D has nothing like it.
+
 ### Which system the program runs on
 
 - **`IsWindows()`**, **`IsLinux()`**, **`IsMacOS()`**: 1 when the program runs on that system, otherwise 0; exactly

@@ -8,7 +8,7 @@ where the full documentation is. If you are changing the engine itself (`src/`, 
 ## What Bolt is
 
 Bolt runs Blitz3D programs on .NET 10: the whole Blitz BASIC language, Blitz3D's 2D and 3D command sets, sound
-(WAV, MP3, OGG), models (`.x`, `.3ds`, `.b3d`, `.md2`, `.obj`, `.gltf`/`.glb`), Quake 3 BSP levels, plus **120
+(WAV, MP3, OGG), models (`.x`, `.3ds`, `.b3d`, `.md2`, `.obj`, `.gltf`/`.glb`), Quake 3 BSP levels, plus **121
 commands of Bolt's own**: 3D and 2D physics, render-to-texture, mirrors and water, shadows, camera effects (glow, blur,
 depth of field, god rays, your own GLSL), sound effects (muffling, reverb), normal/specular maps, instancing, swaying plants. Programs using Bolt's own
 commands do not run on real Blitz3D, which is fine for new work.

@@ -71,6 +71,16 @@ public static class SystemCommands
 
     [BlitzCommand] public static string CommandLine(BlitzRuntime runtime) => runtime.Options.CommandLine;
 
+    /// <summary>ExitCode code (Bolt's own): the exit code <c>bolt run</c> ends with when the program ends without an
+    /// error, 0 to 255, for automated tests (an autotest that failed ends with ExitCode 3, then End). The last call
+    /// counts; a runtime error still gives 2. It changes nothing else: the program goes on until it ends.</summary>
+    [BlitzCommand] public static void ExitCode(BlitzRuntime runtime, int code)
+    {
+        if (code is < 0 or > 255)
+            throw new BlitzRuntimeException("ExitCode: the code must be from 0 to 255");
+        runtime.Options.Control.ExitCode = code;
+    }
+
     [BlitzCommand] public static void AppTitle(BlitzRuntime runtime, string title, string close_prompt = "")
     {
         var app = runtime.State<AppState>();

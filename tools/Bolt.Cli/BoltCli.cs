@@ -17,7 +17,7 @@ public static class BoltCli
                    [--mute] [--fullscreen | --windowed] [--net-host | --net-join <address>] [--net-port <n>]
                    [--frames <n>] [--fixed-time] [--shot <frames>] [--shot-dir <folder>] [--input <script>]
                    [--headless] [--timeout <seconds>] [-- <command line for the program>]
-          bolt check <file.bb> [--release]
+          bolt check <file.bb> [--release] [--json]
           bolt --help
 
         run      Compiles the program and runs it in a window. Debug mode is the default: runtime errors show the
@@ -54,6 +54,9 @@ public static class BoltCli
                              "300 mouse 320,240 click", "400 type hello", "500 close".
           --headless         Never show the window (drawing still happens, off screen).
           --timeout <s>      Stop the program after s seconds of real time (exit 124), printing where it was.
+          --json             (run and check) One JSON object on standard output: errors with file, line, column,
+                             code and message (and hint or stack), warnings, missing commands, frames, shots,
+                             what the program printed, and the standard error lines.
 
         Exit codes: 0 the program ended, 1 compile error or file not found, 2 runtime error, 64 bad usage, 70 internal error,
         69 no display to open a window on, 124 --timeout, 130 ended by Ctrl+C.
@@ -66,7 +69,39 @@ public static class BoltCli
     public static int Run(string[] args, TextReader stdin, TextWriter stdout, TextWriter stderr,
         Func<BlitzRunOptions, IBlitzHost?>? hostFactory = null, Func<string, string?>? environment = null)
     {
-        try { return Execute(args, stdin, stdout, stderr, hostFactory); }
+        if (!WantsJson(args)) return RunReported(args, stdin, stdout, stderr, hostFactory, environment, null);
+
+        // --json: the program's text and every line for standard error are kept, then printed inside one JSON object.
+        var report = new RunReport { Command = args[0] };
+        var output = new StringWriter { NewLine = "\n" };
+        var log = new StringWriter { NewLine = "\n" };
+        var savedError = Console.Error;
+        Console.SetError(log);   // DebugLog and Bolt's own warnings write to Console.Error
+        int exit;
+        try { exit = RunReported(args, stdin, output, log, hostFactory, environment, report); }
+        finally { Console.SetError(savedError); }
+        var directory = report.File is { } f ? Path.GetDirectoryName(f)! : Directory.GetCurrentDirectory();
+        stdout.WriteLine(report.ToJson(exit, output.ToString(), log.ToString(), name => ShortName(directory, name)));
+        stdout.Flush();
+        return exit;
+    }
+
+    /// <summary>Whether the arguments ask run or check for JSON (--json before any "--").</summary>
+    static bool WantsJson(string[] args)
+    {
+        if (args.Length == 0 || args[0] is not ("run" or "check")) return false;
+        foreach (var a in args.Skip(1))
+        {
+            if (a == "--") return false;
+            if (a == "--json") return true;
+        }
+        return false;
+    }
+
+    static int RunReported(string[] args, TextReader stdin, TextWriter stdout, TextWriter stderr,
+        Func<BlitzRunOptions, IBlitzHost?>? hostFactory, Func<string, string?>? environment, RunReport? report)
+    {
+        try { return Execute(args, stdin, stdout, stderr, hostFactory, report); }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             // A bug in the tool, the engine or a host: one line, the trace only when asked for.
@@ -77,7 +112,8 @@ public static class BoltCli
         }
     }
 
-    static int Execute(string[] args, TextReader stdin, TextWriter stdout, TextWriter stderr, Func<BlitzRunOptions, IBlitzHost?>? hostFactory)
+    static int Execute(string[] args, TextReader stdin, TextWriter stdout, TextWriter stderr, Func<BlitzRunOptions, IBlitzHost?>? hostFactory,
+        RunReport? report)
     {
         var arguments = CliArguments.Parse(args);
         if (arguments.Command == CliCommand.Help)
@@ -106,9 +142,11 @@ public static class BoltCli
         }
 
         var file = Path.GetFullPath(arguments.File!);
+        if (report is not null) report.File = file;
         if (!File.Exists(file))
         {
             stderr.WriteLine($"bolt: file not found: {file}");
+            report?.Errors.Add(new(file, 0, 0, "file-not-found", "file not found"));
             return ExitCompileError;
         }
         var directory = Path.GetDirectoryName(file)!;
@@ -145,10 +183,13 @@ public static class BoltCli
             catch (BlitzCompileException e)
             {
                 stderr.WriteLine(e.Message);
-                if (HintFor(e, directory) is { } hint) stderr.WriteLine("hint: " + hint);
+                var hint = HintFor(e, directory);
+                if (hint is not null) stderr.WriteLine("hint: " + hint);
+                report?.Errors.Add(new(e.Position.File, e.Position.Line, e.Position.Column, "compile", e.Text, hint));
                 return ExitCompileError;
             }
-            return arguments.Command == CliCommand.Check ? Check(program, stdout, directory) : RunProgram(program, options, arguments, debugger, stdout, stderr, hostFactory);
+            return arguments.Command == CliCommand.Check ? Check(program, stdout, directory, report)
+                : RunProgram(program, options, arguments, debugger, stdout, stderr, hostFactory, report);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -203,13 +244,20 @@ public static class BoltCli
         return relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative) ? file : relative;
     }
 
-    static int Check(BlitzProgram program, TextWriter stdout, string directory)
+    static int Check(BlitzProgram program, TextWriter stdout, string directory, RunReport? report)
     {
         stdout.WriteLine("ok");
         foreach (var name in program.CommandsMissing.Select(ProperName).Order(StringComparer.OrdinalIgnoreCase))
+        {
             stdout.WriteLine("missing: " + name);
+            report?.Missing.Add(name);
+        }
         foreach (var warning in BlitzLint.Check(program.SourceFiles))
+        {
             stdout.WriteLine("warning: " + (warning with { File = ShortName(directory, warning.File) }));
+            report?.Warnings.Add(warning);
+        }
+        if (report is not null) report.Result = "ok";
         return ExitOk;
     }
 
@@ -217,8 +265,10 @@ public static class BoltCli
     static string ProperName(string name) => CommandTable.Blitz3D.TryGet(name, out var command) ? command.Name : name;
 
     static int RunProgram(BlitzProgram program, BlitzRunOptions options, CliArguments arguments, ConsoleDebugger? debugger,
-        TextWriter stdout, TextWriter stderr, Func<BlitzRunOptions, IBlitzHost?>? hostFactory)
+        TextWriter stdout, TextWriter stderr, Func<BlitzRunOptions, IBlitzHost?>? hostFactory, RunReport? report)
     {
+        if (report is not null)
+            report.Warnings.AddRange(BlitzLint.Check(program.SourceFiles));
         var host = hostFactory?.Invoke(options);
         WindowHost? ownWindow = null;
         if (host is null) host = ownWindow = new WindowHost(options) { Transcript = stdout };
@@ -269,10 +319,13 @@ public static class BoltCli
         try
         {
             program.Run();
-            return timedOut ? ExitTimeout : interrupted ? ExitInterrupted : ExitOk;
+            if (report is not null && options.Control.FrameLimitReached && !timedOut) report.Result = "frame-limit";
+            return timedOut ? ExitTimeout : interrupted ? ExitInterrupted : options.Control.ExitCode ?? ExitOk;
         }
         catch (BlitzRuntimeException e)
         {
+            report?.Errors.Add(new(e.Position?.File ?? program.SourceFiles[0], e.Position?.Line ?? 0, 0, "runtime", e.BlitzMessage,
+                Stack: e.BlitzStack));
             stderr.WriteLine(e.Message);
             foreach (var frame in e.BlitzStack)
                 stderr.WriteLine(frame.Function.Length == 0 ? "  at main program" : $"  at {frame.Function} ({frame.Position.File}({frame.Position.Line}))");
@@ -287,6 +340,11 @@ public static class BoltCli
         finally
         {
             Volatile.Write(ref finished, true);
+            if (report is not null && host is WindowHost)
+            {
+                report.Frames = options.Control.Frames;
+                report.Shots.AddRange(options.Control.ShotsSaved);
+            }
             Console.CancelKeyPress -= onCancel;
             ownWindow?.Dispose();
             stdout.Flush();

@@ -1,0 +1,113 @@
+using System.Text;
+using System.Text.Json;
+using Bolt.Blitz;
+
+namespace Bolt.Cli;
+
+/// <summary>What <c>bolt check --json</c> and <c>bolt run --json</c> print: one JSON object on standard output, filled
+/// in as the command goes.
+/// <code>
+/// {"command":"run","file":"/abs/game.bb","exit":2,"result":"runtime-error",
+///  "errors":[{"file":"game.bb","line":12,"column":0,"code":"runtime","message":"Array index out of bounds",
+///             "stack":[{"function":"update","file":"game.bb","line":12},{"function":"","file":"game.bb","line":40}]}],
+///  "warnings":[{"file":"game.bb","line":3,"column":1,"code":"BOLT101","message":"..."}],
+///  "missing":["CallDLL"],"frames":120,"shots":["/abs/out/frame-000060.png"],"output":"what the program printed",
+///  "log":["what went to standard error: DebugLog, Bolt's warnings, bolt's notes"]}
+/// </code>
+/// result is one of ok (check), ended, frame-limit, timeout, interrupted, compile-error, runtime-error, usage-error,
+/// no-display, internal-error. Files are as the messages name them (relative to the program's folder when inside it).</summary>
+public sealed class RunReport
+{
+    public string Command { get; set; } = "";
+    public string? File { get; set; }
+    public string Result { get; set; } = "";
+    public List<Diagnostic> Errors { get; } = [];
+    public List<BlitzDiagnostic> Warnings { get; } = [];
+    public List<string> Missing { get; } = [];
+    public int? Frames { get; set; }
+    public List<string> Shots { get; } = [];
+
+    public sealed record Diagnostic(string File, int Line, int Column, string Code, string Message, string? Hint = null,
+        IReadOnlyList<DebugFrame>? Stack = null);
+
+    /// <summary>The result word for an exit code, unless one was set.</summary>
+    static string ResultOf(int exit) => exit switch
+    {
+        BoltCli.ExitOk => "ended",
+        BoltCli.ExitCompileError => "compile-error",
+        BoltCli.ExitRuntimeError => "runtime-error",
+        BoltCli.ExitUsage => "usage-error",
+        HeadlessLauncher.ExitNoDisplay => "no-display",
+        BoltCli.ExitInternalError => "internal-error",
+        BoltCli.ExitTimeout => "timeout",
+        BoltCli.ExitInterrupted => "interrupted",
+        _ => "ended",
+    };
+
+    public string ToJson(int exit, string output, string log, Func<string, string> name)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = false }))
+        {
+            w.WriteStartObject();
+            w.WriteString("command", Command);
+            if (File is not null) w.WriteString("file", File);
+            w.WriteNumber("exit", exit);
+            w.WriteString("result", Result.Length > 0 ? Result : ResultOf(exit));
+            w.WriteStartArray("errors");
+            foreach (var e in Errors)
+            {
+                w.WriteStartObject();
+                w.WriteString("file", name(e.File));
+                w.WriteNumber("line", e.Line);
+                w.WriteNumber("column", e.Column);
+                w.WriteString("code", e.Code);
+                w.WriteString("message", e.Message);
+                if (e.Hint is not null) w.WriteString("hint", e.Hint);
+                if (e.Stack is { } stack)
+                {
+                    w.WriteStartArray("stack");
+                    foreach (var f in stack)
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("function", f.Function);
+                        w.WriteString("file", name(f.Position.File));
+                        w.WriteNumber("line", f.Position.Line);
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+                }
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("warnings");
+            foreach (var d in Warnings)
+            {
+                w.WriteStartObject();
+                w.WriteString("file", name(d.File));
+                w.WriteNumber("line", d.Line);
+                w.WriteNumber("column", d.Column);
+                w.WriteString("code", d.Code);
+                w.WriteString("message", d.Message);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("missing");
+            foreach (var m in Missing) w.WriteStringValue(m);
+            w.WriteEndArray();
+            if (Command == "run")
+            {
+                if (Frames is { } frames) w.WriteNumber("frames", frames);
+                w.WriteStartArray("shots");
+                foreach (var s in Shots) w.WriteStringValue(s);
+                w.WriteEndArray();
+                w.WriteString("output", output);
+            }
+            w.WriteStartArray("log");
+            foreach (var line in log.Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries)) w.WriteStringValue(line);
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+}

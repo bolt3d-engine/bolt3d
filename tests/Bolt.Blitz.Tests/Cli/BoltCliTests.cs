@@ -309,4 +309,56 @@ public sealed class BoltCliTests : IDisposable
         Assert.Equal(1, r.Exit);
         Assert.EndsWith("bad.bb(2,10): Expecting expression\nhint: Blitz does not allow Not right after And: write a And (Not b).\n", r.Err);
     }
+
+    static System.Text.Json.JsonElement Json(Result r)
+    {
+        Assert.Single(r.Out.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        return System.Text.Json.JsonDocument.Parse(r.Out).RootElement;
+    }
+
+    [Fact]
+    public void Check_json_gives_one_object_with_errors_hints_warnings_and_missing_commands()
+    {
+        var bad = Json(Run("", "check", Write("bad.bb", "a = 1\nIf a And Not b Then Print 1"), "--json"));
+        Assert.Equal(1, bad.GetProperty("exit").GetInt32());
+        Assert.Equal("compile-error", bad.GetProperty("result").GetString());
+        var error = bad.GetProperty("errors")[0];
+        Assert.Equal(("bad.bb", 2, 10, "compile", "Expecting expression"), (error.GetProperty("file").GetString(), error.GetProperty("line").GetInt32(),
+            error.GetProperty("column").GetInt32(), error.GetProperty("code").GetString(), error.GetProperty("message").GetString()));
+        Assert.Contains("Not right after And", error.GetProperty("hint").GetString());
+
+        var r = Run("", "check", Write("ok.bb", "Graphics3D 640,480,0,2\nc = CreateCube()\nEntityBody c, 1\nx = CallDLL(\"a\", \"b\")"), "--json");
+        Assert.Equal(0, r.Exit);
+        var ok = Json(r);
+        Assert.Equal("ok", ok.GetProperty("result").GetString());
+        Assert.Equal(["CallDLL"], ok.GetProperty("missing").EnumerateArray().Select(m => m.GetString()));
+        Assert.Equal(["BOLT101", "BOLT102"], ok.GetProperty("warnings").EnumerateArray().Select(w => w.GetProperty("code").GetString()));
+    }
+
+    [Fact]
+    public void Run_json_reports_a_runtime_error_with_its_stack_and_what_the_program_printed()
+    {
+        var r = Run("", "run", Write("fail.bb", "Print \"before\"\nF(0)\nFunction F(d)\n Return 1 / d\nEnd Function"), "--json");
+        Assert.Equal(2, r.Exit);
+        Assert.Equal("", r.Err);
+        var json = Json(r);
+        Assert.Equal("runtime-error", json.GetProperty("result").GetString());
+        var error = json.GetProperty("errors")[0];
+        Assert.Equal(("fail.bb", 4, "Integer divide by zero"), (error.GetProperty("file").GetString(), error.GetProperty("line").GetInt32(),
+            error.GetProperty("message").GetString()));
+        Assert.Equal(["f", ""], error.GetProperty("stack").EnumerateArray().Select(f => f.GetProperty("function").GetString()));
+        Assert.Contains(json.GetProperty("log").EnumerateArray(), l => l.GetString()!.EndsWith("fail.bb(4): Integer divide by zero"));
+    }
+
+    [Fact]
+    public void ExitCode_sets_the_exit_code_of_a_program_that_ends_and_a_runtime_error_still_gives_2()
+    {
+        Assert.Equal(3, Run("", "run", Write("e.bb", "ExitCode 7\nExitCode 3\nPrint \"FAILED\""), "--no-wait").Exit);
+        Assert.Equal(2, Run("", "run", Write("f.bb", "ExitCode 3\nd = 0\nx = 1 / d"), "--no-wait").Exit);
+        var json = Json(Run("", "run", Write("g.bb", "ExitCode 5\nEnd"), "--json"));
+        Assert.Equal((5, "ended"), (json.GetProperty("exit").GetInt32(), json.GetProperty("result").GetString()));
+        var bad = Run("", "run", Write("h.bb", "ExitCode 256"), "--no-wait");
+        Assert.Equal(2, bad.Exit);
+        Assert.Contains("ExitCode: the code must be from 0 to 255", bad.Err);
+    }
 }

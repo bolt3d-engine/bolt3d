@@ -47,6 +47,9 @@ public sealed class RunControl
     /// <summary>How many Flips the last run made (filled during the run).</summary>
     public int Frames { get; internal set; }
 
+    /// <summary>The exit code the program asked for with ExitCode (null when it did not), for the tool that ran it.</summary>
+    public int? ExitCode { get; set; }
+
     /// <summary>True when the last run was ended by <see cref="FrameLimit"/>.</summary>
     public bool FrameLimitReached { get; internal set; }
 

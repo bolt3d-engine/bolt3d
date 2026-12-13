@@ -139,7 +139,7 @@ surface, exactly as in a window, so shots, `ReadPixel` and `SaveBuffer` see the 
 Exit code 69 also comes from any run whose first window cannot be opened because there is no display (an SSH session
 on Linux without `--headless`), with the same advice, instead of an internal error.
 
-### `bolt check <file.bb> [--release]`
+### `bolt check <file.bb> [--release] [--json]`
 
 Compiles the program, including its `Include` files, and does not run it. It prints `ok`, then one line
 `missing: <name>` for each command the program calls that Bolt does not implement yet, named as Blitz3D's command table
@@ -245,6 +245,37 @@ Warnings about Bolt's own commands (a setting that has no effect, a light that c
 do, an effect file that does not load and why) go to standard error in debug mode, as `DebugLog` does. Run a program
 in debug mode while you write it, and read them.
 
+### JSON output: `--json`
+
+`bolt check --json` and `bolt run --json` print one JSON object on standard output, on one line, instead of text, for
+scripts and coding agents. Nothing else is printed: what the program prints goes into `output`, and every line that
+would have gone to standard error (compile and runtime errors, `DebugLog`, Bolt's warnings, `bolt:` notes) into `log`.
+The exit code is the same as without it. `--json` implies `--no-wait` for `run`.
+
+```
+$ bolt run game.bb --json --headless --frames 120 --shot 60
+{"command":"run","file":"/home/me/game/game.bb","exit":2,"result":"runtime-error",
+ "errors":[{"file":"game.bb","line":12,"column":0,"code":"runtime","message":"Array index out of bounds",
+            "stack":[{"function":"update","file":"game.bb","line":12},{"function":"","file":"game.bb","line":40}]}],
+ "warnings":[],"missing":[],"frames":61,"shots":["/home/me/game/frame-000060.png"],"output":"level 1\n",
+ "log":["bolt: frame 60: shot saved to /home/me/game/frame-000060.png","game.bb(12): Array index out of bounds", "..."]}
+```
+
+(Shown on several lines here; it is one line.) The fields:
+
+| Field | What it holds |
+| --- | --- |
+| `command` | `run` or `check`. |
+| `file` | The program's full path. |
+| `exit` | The exit code. |
+| `result` | `ok` (check passed), `ended`, `frame-limit`, `timeout`, `interrupted`, `compile-error`, `runtime-error`, `usage-error`, `no-display` or `internal-error`. |
+| `errors` | Each error: `file` (relative to the program's folder when inside it), `line`, `column` (0 for runtime errors), `code` (`compile`, `runtime`, `file-not-found`), `message`, and `hint` (compile errors, when there is one) or `stack` (runtime errors in debug mode: innermost first, `function` `""` for the main program). |
+| `warnings` | The warnings of `check` (see above): `file`, `line`, `column`, `code` (`BOLT101`...), `message`. `run --json` includes them too. |
+| `missing` | The commands Bolt does not implement that the program calls. |
+| `frames`, `shots` | (`run`) How many `Flip`s the program made, and the files `--shot` saved. |
+| `output` | (`run`) What the program printed with `Print`, `Write` and `Input`. |
+| `log` | The lines that would have gone to standard error. |
+
 ### `bolt --help`
 
 Prints the usage (`-h` and `help` do the same).
@@ -253,7 +284,7 @@ Prints the usage (`-h` and `help` do the same).
 
 | Code | Meaning |
 | --- | --- |
-| 0 | The program ended (by itself, with `End`, by closing its window, or by `q` in the debugger); `check` succeeded. |
+| 0 | The program ended (by itself, with `End`, by closing its window, or by `q` in the debugger); `check` succeeded. A program can ask for another code with Bolt's own `ExitCode` command (for automated tests). |
 | 1 | Compile error, or the file was not found. A compile error is printed to standard error as `file(line,col): text`. |
 | 2 | Runtime error, printed to standard error as `file.bb(line): text`. In debug mode the Blitz call stack follows, innermost first, one `  at Function (file.bb(line))` per call and `  at main program` last. |
 | 64 | Bad usage: unknown command or option, missing file name, a bad `--refresh`. The usage is printed to standard error. |

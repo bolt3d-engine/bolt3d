@@ -20,6 +20,7 @@ public sealed class BlitzRuntime : IDisposable
     {
         Host = host;
         Options = options;
+        options.Control.ExitCode = null;   // each run asks for its own
         Debug = options.Debug;
         Handles = State<HandleTable>();
     }

@@ -59,8 +59,11 @@ public sealed record CliArguments
     /// <summary>--timeout: wall-clock seconds before the run is stopped.</summary>
     public double? Timeout { get; init; }
 
+    /// <summary>--json: one JSON object on standard output instead of text.</summary>
+    public bool Json { get; init; }
+
     /// <summary>Any option for unattended runs: these imply --no-wait.</summary>
-    public bool Unattended => Frames is not null || FixedTime || Shots.Count > 0 || InputFile is not null || Headless || Timeout is not null;
+    public bool Unattended => Frames is not null || FixedTime || Shots.Count > 0 || InputFile is not null || Headless || Timeout is not null || Json;
 
     /// <summary>What follows "--", joined by single spaces: the command line of the program.</summary>
     public string CommandLine { get; init; } = "";
@@ -85,7 +88,7 @@ public sealed record CliArguments
         string? file = null;
         bool release = false, noWait = false, noCompat3D = false, pixelLighting = false, mute = false, netHost = false, fullscreen = false, windowed = false;
         int? refresh = null, netPort = null, frames = null;
-        bool fixedTime = false, headless = false;
+        bool fixedTime = false, headless = false, json = false;
         var shots = new List<int>();
         string? shotDir = null, inputFile = null;
         double? timeout = null;
@@ -103,6 +106,7 @@ public sealed record CliArguments
             switch (arg)
             {
                 case "--release": release = true; break;
+                case "--json": json = true; break;
                 case "--no-wait" when command == CliCommand.Run: noWait = true; break;
                 case "--no-compat-3d" when command == CliCommand.Run: noCompat3D = true; break;
                 case "--pixel-lighting" when command == CliCommand.Run: pixelLighting = true; break;
@@ -174,7 +178,7 @@ public sealed record CliArguments
             PixelLighting = pixelLighting, Mute = mute, Refresh = refresh, CommandLine = commandLine,
             NetHost = netHost, NetJoin = netJoin, NetPort = netPort,
             Frames = frames, FixedTime = fixedTime, Shots = shots, ShotDirectory = shotDir, InputFile = inputFile,
-            Headless = headless, Timeout = timeout,
+            Headless = headless, Timeout = timeout, Json = json,
         };
     }
 
