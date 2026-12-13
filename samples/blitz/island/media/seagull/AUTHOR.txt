@@ -1,0 +1,8 @@
+Flying seagull
+Author: Poly by Google, via Poly Pizza
+Page: https://poly.pizza/m/6Tpj_vcWP3f
+Licence: CC-BY 3.0 (see LICENSE.txt)
+Changes: Nothing: the .glb as downloaded (static, wings out; 82 x 44 x 88 units, so scale it down)
+Credit line: "Flying seagull by Poly by Google (CC BY 3.0), via Poly Pizza"
+
+Files: seagull.glb (54.0 KB)

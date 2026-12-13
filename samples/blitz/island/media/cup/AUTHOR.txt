@@ -1,0 +1,7 @@
+Cup Tea
+Author: Kenney, via Poly Pizza
+Page: https://poly.pizza/m/M2sVC8jbmi
+Licence: CC0 (see LICENSE.txt)
+Changes: Nothing: the .glb as downloaded
+
+Files: cup.glb (11.2 KB)

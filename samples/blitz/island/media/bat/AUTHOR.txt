@@ -1,0 +1,7 @@
+Bat
+Author: Quaternius, via Poly Pizza
+Page: https://poly.pizza/m/hNO9XvjlKa
+Licence: CC0 (see LICENSE.txt)
+Changes: Re-exported through Blender 5.3 (glTF import, glTF export with animations) so that the rest pose is the bind pose and Bolt loads it without a warning; geometry, materials and animations unchanged, but the sequences are now in alphabetical order (same order as before: 0-4 Attack, Attack2, Death, Flying, Hit)
+
+Files: bat.glb (191.6 KB)

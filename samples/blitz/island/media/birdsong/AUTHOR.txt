@@ -1,0 +1,7 @@
+Ambient Bird Sounds
+Author: isaiah658
+Page: https://opengameart.org/content/ambient-bird-sounds
+Licence: CC0 (see LICENSE.txt)
+Changes: birds-isaiah658_0.ogg re-encoded to OGG Vorbis, mono (30.7 s, not trimmed)
+
+Files: birds.ogg (312.5 KB)

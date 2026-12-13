@@ -1,0 +1,7 @@
+LowPoly Pirate Props
+Author: zisongbr
+Page: https://opengameart.org/content/lowpoly-pirate-props
+Licence: CC0 (see LICENSE.txt)
+Changes: Only the broken flag: Flag_Broken collection of Lowpoly_Props.blend exported to .glb with Blender 5.3 (Y up, modifiers applied, the two palette textures embedded as PNG), moved so the flagpole stands at the origin. Two parts: the upright pole (9.2 high) and the torn flag with a short pole lying on the ground beside it (about 9.9 x 11 across)
+
+Files: broken-flag.glb (155.6 KB)

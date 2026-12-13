@@ -1,0 +1,7 @@
+Survival Kit (2.0)
+Author: Kenney (www.kenney.nl)
+Page: https://opengameart.org/content/survival-kit
+Licence: CC0 (see LICENSE.txt)
+Changes: Only bedroll and bedroll-frame from the GLB format folder (the download calls the frame bedroll-frame), with colormap.png; the glb files point at the picture beside them (was Textures/colormap.png) instead of a subfolder, nothing else changed
+
+Files: colormap.png (7.3 KB), bedroll-frame.glb (9.9 KB), bedroll.glb (13.7 KB)

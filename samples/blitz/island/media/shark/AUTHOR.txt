@@ -1,0 +1,7 @@
+Shark low poly
+Author: Phelippeau Rudy (STKudy85), as named in the download's License.txt; posted on OpenGameArt.org by DezrasDragons
+Page: https://opengameart.org/content/shark-low-poly
+Licence: CC0 (see LICENSE.txt)
+Changes: Shark-NEW.blend from Shark.7z converted to OBJ with Blender 5.0 (the mesh only, in the rig's pose, triangulated, y up); the MTL written by hand to name the texture; Requin-marteau-subsea.jpg renamed shark.jpg, otherwise unchanged
+
+Files: shark.jpg, shark.mtl, shark.obj

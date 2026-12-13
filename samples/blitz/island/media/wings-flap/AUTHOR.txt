@@ -1,0 +1,7 @@
+Large Wings Flap
+Author: AntumDeluge (source: "fast simple chop 5" by dave.des, freesound.org/s/127197)
+Page: https://opengameart.org/content/large-wings-flap
+Licence: CC0 (see LICENSE.txt)
+Changes: wings_flap_large.ogg to OGG Vorbis, mono, silence trimmed; wings-flap-3.ogg has the three flaps (2.6 s), wings-flap-1.ogg the first flap only
+
+Files: wings-flap-1.ogg (9.1 KB), wings-flap-3.ogg (29.2 KB)

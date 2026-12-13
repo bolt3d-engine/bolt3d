@@ -1,0 +1,7 @@
+Bat Screeches
+Author: AntumDeluge (source: polymorpheva, freesound.org/s/104205)
+Page: https://opengameart.org/content/bat-screeches
+Licence: CC0 (see LICENSE.txt)
+Changes: bat_01 and bat_03 (OGG) re-encoded to OGG Vorbis, mono, silence trimmed
+
+Files: bat-01.ogg (24.2 KB), bat-03.ogg (19.0 KB)

@@ -1,0 +1,7 @@
+Glass Break
+Author: TinyWorlds
+Page: https://opengameart.org/content/glass-break
+Licence: CC0 (see LICENSE.txt)
+Changes: glass_breaking.wav to OGG Vorbis, mono, silence trimmed
+
+Files: glass-break.ogg (21.4 KB)

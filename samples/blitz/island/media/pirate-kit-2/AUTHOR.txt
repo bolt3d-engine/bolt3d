@@ -1,0 +1,7 @@
+Pirate Kit (2.1)
+Author: Kenney (www.kenney.nl)
+Page: https://opengameart.org/content/pirate-kit
+Licence: CC0 (see LICENSE.txt)
+Changes: Only chest, crate, crate-bottles, barrel, bottle, bottle-large, flag-pirate, flag-pirate-pennant and flag from the GLB format folder, with the colormap.png they use; the glb files point at the picture beside them (was Textures/colormap.png) instead of a subfolder, nothing else changed
+
+Files: colormap.png (9.8 KB), barrel.glb (13.8 KB), bottle-large.glb (11.9 KB), bottle.glb (13.5 KB), chest.glb (24.6 KB), crate-bottles.glb (57.2 KB), crate.glb (9.0 KB), flag-pirate-pennant.glb (13.3 KB), flag-pirate.glb (14.8 KB), flag.glb (14.8 KB)

@@ -1,0 +1,7 @@
+Solo Seagull Sound Effects
+Author: Rango Mango
+Page: https://opengameart.org/content/solo-seagull-sound-effects
+Licence: CC0 (see LICENSE.txt)
+Changes: Seagull Ambient 1, 3, 5 and 7 (WAV) to OGG Vorbis, mono, silence trimmed
+
+Files: seagull-ambient-1.ogg (43.3 KB), seagull-ambient-3.ogg (13.9 KB), seagull-ambient-5.ogg (18.9 KB), seagull-ambient-7.ogg (11.8 KB)

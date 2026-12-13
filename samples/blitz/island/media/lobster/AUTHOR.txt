@@ -1,0 +1,8 @@
+Lobster
+Author: jeremy, via Poly Pizza
+Page: https://poly.pizza/m/30x21FMhpdn
+Licence: CC-BY 3.0 (see LICENSE.txt)
+Changes: Nothing: the .glb as downloaded (static; about 16 x 10 x 12 units)
+Credit line: "Lobster by jeremy (CC BY 3.0), via Poly Pizza"
+
+Files: lobster.glb (39.8 KB)
