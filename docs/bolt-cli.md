@@ -125,6 +125,20 @@ virtual clock), movies, and the real time the program takes. A busy wait such as
 still ends: after 1000 reads of `MilliSecs` within one frame, each further read moves the clock on by 1 ms.
 `SeedRnd MilliSecs()` gives the same seed on every run.
 
+#### Headless runs
+
+`--headless` keeps the window hidden for the whole run. Drawing still goes through OpenGL into the program's display
+surface, exactly as in a window, so shots, `ReadPixel` and `SaveBuffer` see the same pictures. What each system needs:
+
+| System | What `--headless` needs |
+| --- | --- |
+| macOS | A logged-in desktop session. It works with the screen locked or the display asleep. It does not work from an SSH session with nobody logged in at the Mac, or from a launch daemon. |
+| Windows | A desktop session (any logged-in user, including a remote desktop). Not a Windows service (session 0 has no graphics driver for OpenGL). |
+| Linux | A display server. With `DISPLAY` or `WAYLAND_DISPLAY` set, Bolt uses it. Without one (a server, a container, CI), Bolt starts itself again under `xvfb-run -a` (Xvfb: a display server that draws into memory) when it is on the `PATH`, for example `apt install xvfb`. Xvfb draws with Mesa's software OpenGL, which is slower than a graphics card but gives the same pictures. Without `xvfb-run` the run stops with exit code 69 and says what to install. |
+
+Exit code 69 also comes from any run whose first window cannot be opened because there is no display (an SSH session
+on Linux without `--headless`), with the same advice, instead of an internal error.
+
 ### `bolt check <file.bb> [--release]`
 
 Compiles the program, including its `Include` files, and does not run it. It prints `ok`, then one line
@@ -244,6 +258,7 @@ Prints the usage (`-h` and `help` do the same).
 | 2 | Runtime error, printed to standard error as `file.bb(line): text`. In debug mode the Blitz call stack follows, innermost first, one `  at Function (file.bb(line))` per call and `  at main program` last. |
 | 64 | Bad usage: unknown command or option, missing file name, a bad `--refresh`. The usage is printed to standard error. |
 | 70 | An internal error in the tool or the engine. See "Internal errors" below. |
+| 69 | No display to open a window on (see [Headless runs](#headless-runs)). |
 | 124 | The run was stopped by `--timeout`. |
 | 130 | The program was ended with Ctrl+C (see "Ctrl+C and Ctrl+Break"). |
 

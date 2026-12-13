@@ -56,7 +56,7 @@ public static class BoltCli
           --timeout <s>      Stop the program after s seconds of real time (exit 124), printing where it was.
 
         Exit codes: 0 the program ended, 1 compile error or file not found, 2 runtime error, 64 bad usage, 70 internal error,
-        124 --timeout, 130 ended by Ctrl+C.
+        69 no display to open a window on, 124 --timeout, 130 ended by Ctrl+C.
         """;
 
     /// <param name="hostFactory">Makes the host the program runs on from its options; null (or a factory returning null):
@@ -90,6 +90,19 @@ public static class BoltCli
             stderr.WriteLine("bolt: " + error);
             stderr.WriteLine(Usage);
             return ExitUsage;
+        }
+
+        if (arguments is { Command: CliCommand.Run, Headless: true } && hostFactory is null)
+        {
+            switch (HeadlessLauncher.Decide(OperatingSystem.IsLinux(), Environment.GetEnvironmentVariable, HeadlessLauncher.FindOnPath))
+            {
+                case HeadlessLauncher.Plan.UseXvfb:
+                    stdout.Flush();
+                    return HeadlessLauncher.RunUnderXvfb(HeadlessLauncher.FindOnPath("xvfb-run")!, args);
+                case HeadlessLauncher.Plan.NoDisplay:
+                    stderr.WriteLine("bolt: " + HeadlessLauncher.NoDisplayMessage);
+                    return HeadlessLauncher.ExitNoDisplay;
+            }
         }
 
         var file = Path.GetFullPath(arguments.File!);
@@ -264,6 +277,12 @@ public static class BoltCli
             foreach (var frame in e.BlitzStack)
                 stderr.WriteLine(frame.Function.Length == 0 ? "  at main program" : $"  at {frame.Function} ({frame.Position.File}({frame.Position.Line}))");
             return ExitRuntimeError;
+        }
+        catch (Exception e) when (ownWindow is not null && HeadlessLauncher.MeansNoDisplay(e))
+        {
+            stderr.WriteLine("bolt: " + HeadlessLauncher.NoDisplayMessage);
+            stderr.WriteLine("  (" + e.Message + ")");
+            return HeadlessLauncher.ExitNoDisplay;
         }
         finally
         {
