@@ -12,20 +12,7 @@ internal sealed class ProgramRunner(CompiledProgram compiled, string mainFile, B
     // The runtime of this program's run in progress, for RequestPause; null when it is not running.
     BlitzRuntime? running;
 
-    /// <summary>Runs the program on the options' host until it ends; with no host, on a new <see cref="WindowHost"/> that is
-    /// disposed (its window closed) when the run ends. On a WindowHost the run opens the window before the program starts,
-    /// so Run must be called on the thread that owns the engine's windows. Every run
-    /// starts clean: globals 0, 0.0 or "", no Gosub pending; the code itself was compiled once, when loaded. A runtime
-    /// error is thrown as <see cref="BlitzRuntimeException"/> with the file and line of the failing statement; any other
-    /// exception (a bug in a command or in the host) leaves Run as itself. The host's ProgramEnded is called once: with
-    /// true when the End command stopped the program, with false when it ran to its end, failed, or the host ended it by
-    /// throwing <see cref="BlitzEndException"/>; then the run's <see cref="BlitzRuntime"/> is disposed (open files and
-    /// handles are released); neither replaces the program's own error. Only one Blitz program runs at a time per process;
-    /// running a second while one runs throws <see cref="InvalidOperationException"/> (the process-wide slot is released
-    /// before ProgramEnded is called, so the host may start another run from there). In debug mode the options'
-    /// <see cref="BlitzRunOptions.Debugger"/> is called when the program pauses; an exception it throws ends the run like
-    /// an error and leaves Run as itself (except <see cref="BlitzEndException"/>, which ends it as the host would). Every
-    /// run starts unpaused.</summary>
+    /// <summary>One run of the program; the contract is that of <see cref="BlitzProgram.Run"/>.</summary>
     public void Run()
     {
         var ownHost = options.Host is null;
@@ -93,8 +80,7 @@ internal sealed class ProgramRunner(CompiledProgram compiled, string mainFile, B
         }
     }
 
-    /// <summary>Asks the running program to pause at its next statement (as <see cref="BlitzRuntime.RequestPause"/>).
-    /// Thread-safe. Does nothing when the program is not running, was compiled in release mode, or has no debugger.</summary>
+    /// <summary>Asks the running program to pause; the contract is that of <see cref="BlitzProgram.RequestPause"/>.</summary>
     public void RequestPause()
     {
         if (compiled.Debug) Volatile.Read(ref running)?.RequestPause();
