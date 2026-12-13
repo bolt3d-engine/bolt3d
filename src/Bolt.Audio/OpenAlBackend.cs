@@ -1,5 +1,6 @@
 using System.Numerics;
 using Silk.NET.OpenAL;
+using Silk.NET.OpenAL.Extensions.Creative;
 
 namespace Bolt.Audio;
 
@@ -10,7 +11,7 @@ namespace Bolt.Audio;
 /// AL_EXT_STEREO_ANGLES. A 3D source is placed in the world and heard through the listener under
 /// AL_INVERSE_DISTANCE_CLAMPED (see <see cref="Listener"/> for the mapping from FMOD 3).
 /// </summary>
-internal sealed unsafe class OpenAlBackend : IAudioBackend
+internal sealed unsafe partial class OpenAlBackend : IAudioBackend
 {
     /// <summary>AL_STEREO_ANGLES from AL_EXT_STEREO_ANGLES: two floats, the left and right channels' angles in radians,
     /// counter-clockwise from straight ahead.</summary>
@@ -52,6 +53,14 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
 
         /// <summary>Placed in the world (<see cref="Start3D"/>) rather than relative to the listener.</summary>
         public bool Is3D { get; set; }
+
+        /// <summary>The filters and reverb send last asked for.</summary>
+        public float LowPass { get; set; }
+        public float HighPass { get; set; }
+        public float Reverb { get; set; } = 1;
+
+        /// <summary>A filter is on the source's direct path.</summary>
+        public bool Filtered { get; set; }
     }
 
     private sealed class StreamQueue
@@ -73,7 +82,11 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
     }
 
     /// <summary>Opens the default output device; null when OpenAL Soft or a device is not there.</summary>
-    public static OpenAlBackend? TryOpen()
+    public static OpenAlBackend? TryOpen() => TryOpen(alc => alc.OpenDevice(""), []);
+
+    private delegate Device* OpenDevice(ALContext alc);
+
+    private static OpenAlBackend? TryOpen(OpenDevice open, int[] attributes)
     {
         ALContext? alc = null;
         AL? al = null;
@@ -82,16 +95,20 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
         {
             alc = ALContext.GetApi(soft: true);
             al = AL.GetApi(soft: true);
-            device = alc.OpenDevice("");
+            device = open(alc);
             if (device == null) return Fail();
-            var context = alc.CreateContext(device, null);
+            int[] all = [.. attributes, MaxAuxiliarySends, Sends, 0];
+            Context* context;
+            fixed (int* list = all) context = alc.CreateContext(device, list);
             if (context == null) return Fail();
             if (!alc.MakeContextCurrent(context))
             {
                 alc.DestroyContext(context);
                 return Fail();
             }
-            return new OpenAlBackend(alc, al, device, context);
+            var backend = new OpenAlBackend(alc, al, device, context);
+            if (alc.IsExtensionPresent(device, "ALC_EXT_EFX")) backend._efx = new EffectExtension(al.Context);
+            return backend;
         }
         catch (Exception)
         {
@@ -116,12 +133,6 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
 
     /// <summary>OpenAL's error flag, cleared by reading it: for tests on a real device.</summary>
     internal AudioError TakeError() => _al.GetError();
-
-    public bool HasEffects => false;
-
-    public void SetEffects(int source, float lowPass, float highPass, float reverb) { }
-
-    public void SetReverb(string preset, float mix) { }
 
     public bool Muted
     {
@@ -183,6 +194,7 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
         ApplyPitch(s, start.Pitch);
         Make2D(s);
         ApplyPan(s, start.Pan);
+        StartEffects(s, start.Reverb);
         _al.SourcePlay(s.Id);
     }
 
@@ -202,6 +214,7 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
         _al.SetSourceProperty(s.Id, SourceFloat.MaxDistance, Spatial.MaxDistance);
         _al.SetSourceProperty(s.Id, SourceFloat.RolloffFactor, _rolloff);
         Place(s, position, velocity);
+        StartEffects(s, start.Reverb);
         _al.SourcePlay(s.Id);
     }
 
@@ -281,6 +294,7 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
         ApplyPitch(s, start.Pitch);
         Make2D(s);
         ApplyPan(s, start.Pan);
+        StartEffects(s, start.Reverb);
     }
 
     public int StreamSpace(int source)
@@ -411,6 +425,7 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
         if (_disposed) return;
         _disposed = true;
         foreach (var source in _sources) _al.DeleteSource(source.Id);
+        DisposeEffects();
         foreach (var source in _sources)
             if (source.Stream is { } stream)
                 foreach (var buffer in stream.Buffers) _al.DeleteBuffer(buffer);
