@@ -744,21 +744,4 @@ static class BlitzObjects
                 "a deleted object's place is not in the order");
         }
     }
-
-    internal static readonly MethodInfo DeleteMethod = Method(nameof(Delete));
-    internal static readonly MethodInfo DeleteEachMethod = Method(nameof(DeleteEach));
-    internal static readonly MethodInfo InsertMethod = Method(nameof(Insert));
-    internal static readonly MethodInfo SameMethod = Method(nameof(Same));
-    internal static readonly MethodInfo HandleMethod = Method(nameof(Handle));
-    internal static readonly MethodInfo AddressMethod = Method(nameof(Address));
-    internal static readonly MethodInfo ToTextMethod = Method(nameof(ToText), typeof(BlitzObject));
-
-    /// <summary>A generic method above for the emitted class: Live, New, First, Last, After, Before, EachNext, FromHandle.</summary>
-    internal static MethodInfo Generic(string name, Type type) => Method(name).MakeGenericMethod(type);
-
-    static MethodInfo Method(string name, params Type[] parameters) =>
-        (parameters.Length == 0
-            ? typeof(BlitzObjects).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)
-            : typeof(BlitzObjects).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static, parameters))
-        ?? throw new InvalidOperationException($"BlitzObjects.{name} not found");
 }

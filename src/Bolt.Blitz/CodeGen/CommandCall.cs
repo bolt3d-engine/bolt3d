@@ -48,7 +48,7 @@ static class CommandCall
         }
         else
         {
-            IEnumerable<Expression> all = implementation.TakesRuntime ? passed.Prepend(Ex.Field(null, ProgramState.RuntimeField)) : passed;
+            IEnumerable<Expression> all = implementation.TakesRuntime ? passed.Prepend(Ex.Field(null, RuntimeMembers.Runtime)) : passed;
             call = Ex.Call(implementation.Method, all);
             if (call.Type == typeof(void)) call = Ex.Block(call, Ex.Constant(0)); // a command without a result gives 0
             if (before.Count > 0) call = Ex.Block(before.Append(call));

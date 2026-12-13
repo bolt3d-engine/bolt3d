@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Runtime.CompilerServices;
 
 namespace Bolt.Blitz;
@@ -40,18 +39,4 @@ static class BlitzArrays
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void OutOfBounds(string message) => throw new BlitzRuntimeException(message);
-
-    internal static readonly MethodInfo IndexMethod = Method(nameof(Index));
-    internal static readonly MethodInfo VectorIndexMethod = Method(nameof(VectorIndex));
-
-    /// <summary><see cref="New{T}"/> for the element type.</summary>
-    internal static MethodInfo NewMethod(Type element) => Method(nameof(New)).MakeGenericMethod(element);
-
-    /// <summary>Array.Empty for the element type: what an array holds before its first Dim, and while a Dim evaluates its sizes.</summary>
-    internal static MethodInfo EmptyMethod(Type element) =>
-        (typeof(Array).GetMethod(nameof(Array.Empty)) ?? throw new InvalidOperationException("Array.Empty not found")).MakeGenericMethod(element);
-
-    static MethodInfo Method(string name) =>
-        typeof(BlitzArrays).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)
-        ?? throw new InvalidOperationException($"BlitzArrays.{name} not found");
 }

@@ -29,14 +29,14 @@ static class Conversions
     static readonly MethodInfo FloatEqual = Method(typeof(BlitzMath), nameof(BlitzMath.FloatEqual), typeof(float), typeof(float));
     static readonly MethodInfo FloatNotEqual = Method(typeof(BlitzMath), nameof(BlitzMath.FloatNotEqual), typeof(float), typeof(float));
     static readonly MethodInfo Concat = Method(typeof(string), nameof(string.Concat), typeof(string), typeof(string));
-    static readonly MethodInfo ObjectAddress = BlitzObjects.AddressMethod;
+    static readonly MethodInfo ObjectAddress = RuntimeMembers.ObjectAddress;
     static readonly MethodInfo CompareOrdinal = Method(typeof(string), nameof(string.CompareOrdinal), typeof(string), typeof(string));
 
     // The runtime calls of conversions and operators that never raise a Blitz runtime error.
     static readonly HashSet<MethodInfo> neverFail =
     [
         IntToString, FloatToString, FloatToInt, StringToInt, StringToFloat, FloatPow, IntAbs, FloatAbs, IntSgn, FloatSgn,
-        FloatEqual, FloatNotEqual, Concat, CompareOrdinal, BlitzObjects.SameMethod,
+        FloatEqual, FloatNotEqual, Concat, CompareOrdinal, RuntimeMembers.ObjectSame,
     ];
 
     /// <summary>Whether a runtime call in compiled code can never raise a Blitz runtime error (a conversion, a comparison,
@@ -254,7 +254,7 @@ static class Conversions
             var r = right.Expression;
             if (l is ConstantExpression && r is ConstantExpression) // Null = Null
                 return Constant(op == "=" ? 1 : 0);
-            Expression same = Ex.Call(BlitzObjects.SameMethod, l, r);
+            Expression same = Ex.Call(RuntimeMembers.ObjectSame, l, r);
             return Bool(op == "=" ? same : Ex.Not(same));
         }
 
@@ -369,7 +369,7 @@ static class Conversions
     /// that is 0 for Null and not 0 for an object (<see cref="BlitzObjects.Address"/>).</summary>
     static Typed ObjectCast(string op, Typed operand)
     {
-        if (op == "str") return new Typed(Ex.Call(BlitzObjects.ToTextMethod, operand.Expression), TypeTag.String);
+        if (op == "str") return new Typed(Ex.Call(RuntimeMembers.ObjectToText, operand.Expression), TypeTag.String);
         Expression address = Ex.Call(ObjectAddress, operand.Expression);
         return op == "int" ? new Typed(address, TypeTag.Int) : new Typed(Ex.Convert(address, typeof(float)), TypeTag.Float);
     }

@@ -1,5 +1,3 @@
-using System.Reflection;
-
 namespace Bolt.Blitz;
 
 /// <summary>The Data values of a program and the read position of one run (basic.cpp _bbRestore, _bbReadInt,
@@ -42,17 +40,4 @@ internal sealed class BlitzData
     /// <summary>The C float-to-int conversion of Blitz3D's runtime (_ftol): toward zero, and the x86 "integer indefinite"
     /// value int.MinValue when out of range.</summary>
     static int Truncate(float f) => f is >= -2147483648f and < 2147483648f ? (int)f : int.MinValue;
-
-    internal static readonly MethodInfo RestoreMethod = Method(nameof(Restore));
-
-    /// <summary>The Read method for a value of the kind (int, float or string).</summary>
-    internal static MethodInfo ReadMethod(BlitzKind kind) => Method(kind switch
-    {
-        BlitzKind.Int => nameof(ReadInt),
-        BlitzKind.Float => nameof(ReadFloat),
-        _ => nameof(ReadString),
-    });
-
-    static MethodInfo Method(string name) =>
-        typeof(BlitzData).GetMethod(name) ?? throw new InvalidOperationException($"BlitzData.{name} not found");
 }

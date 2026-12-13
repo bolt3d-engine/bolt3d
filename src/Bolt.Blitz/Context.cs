@@ -194,7 +194,7 @@ internal sealed partial class Context
 
     /// <summary>The elements of a new Blitz array (basic.cpp _bbVecAlloc): all 0, 0.0, "" or Null.</summary>
     Ex NewVector(BlitzVector vector) =>
-        Ex.Call(BlitzArrays.NewMethod(ClrType(vector.Element)), Ex.Constant(vector.Length));
+        Ex.Call(RuntimeMembers.NewArray(ClrType(vector.Element)), Ex.Constant(vector.Length));
 
     /// <summary>The type of a Blitz array of <paramref name="element"/> declared with <paramref name="size"/> (declnode.cpp
     /// VectorDeclNode::proto): the size must be a constant, not negative; the array has size + 1 elements.</summary>

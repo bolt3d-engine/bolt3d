@@ -82,6 +82,6 @@ static class ProgramCompiler
         var cases = sites.Select((site, number) => Ex.SwitchCase(Ex.Goto(site), Ex.Constant(number))).ToArray();
         return Ex.Block(typeof(void),
             Ex.Label(main.MainReturn),
-            Ex.Switch(Ex.Call(ProgramState.PopReturnMethod), Ex.Empty(), cases));
+            Ex.Switch(Ex.Call(RuntimeMembers.PopReturn), Ex.Empty(), cases));
     }
 }

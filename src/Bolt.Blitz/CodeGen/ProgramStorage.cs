@@ -81,11 +81,15 @@ sealed class ProgramStorage : IStorage
             arrays[array.Name] = (Field("a$" + array.Name), Enumerable.Range(0, array.Rank - 1).Select(k => Field($"a${array.Name}${k}")).ToArray());
         foreach (var type in typeList) lists[type.Name] = Field("t$" + type.Name);
         data = Field("$data");
-        DebugGlobals = globalList.Select(g => new DebugGlobal(g.Name, g.Tag, globals[g]))
-            .Concat(arrayList.Select(a => new DebugGlobal(a.Name, a.Tag, arrays[a.Name].Elements))).ToArray();
+        DebugGlobals = globalList.Select(g => Global(g.Name, g.Tag, globals[g]))
+            .Concat(arrayList.Select(a => Global(a.Name, a.Tag, arrays[a.Name].Elements))).ToArray();
         stringGlobals = globals.Values.Where(f => f.FieldType == typeof(string)).ToArray();
         vectorGlobals = globals.Where(g => g.Key.Tag.Vector is not null).Select(g => (g.Value, g.Key.Tag.Vector!)).ToArray();
     }
+
+    /// <summary>A global as the debugger reads it: the value of its field in the running program's storage.</summary>
+    static DebugGlobal Global(string name, TypeTag tag, FieldInfo field) =>
+        new(name, tag, () => field.GetValue(ProgramState.Program));
 
     /// <summary>One class per Type, its fields typed by the other classes (still builders), then all created.</summary>
     void DefineClasses(ModuleBuilder module, IReadOnlyList<TypeSymbol> typeList)
@@ -133,7 +137,7 @@ sealed class ProgramStorage : IStorage
     }
 
     /// <summary>The running program's instance: a plain static read and a cast (no helper call, no tree constant).</summary>
-    Ex Instance => Ex.Convert(Ex.Field(null, ProgramState.ProgramField), program);
+    Ex Instance => Ex.Convert(Ex.Field(null, RuntimeMembers.Program), program);
 
     public Type ObjectClass(string typeName) =>
         classes.TryGetValue(typeName, out var type) ? type : throw new InvalidOperationException($"type '{typeName}' has no class");
@@ -175,7 +179,7 @@ sealed class ProgramStorage : IStorage
             var field = cls.GetField(member.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)!;
             if (field.FieldType == typeof(string)) bindings.Add(Ex.Bind(field, Ex.Constant("")));
             else if (member.Tag.Vector is { } vector)
-                bindings.Add(Ex.Bind(field, Ex.Call(BlitzArrays.NewMethod(ClrType(vector.Element)), Ex.Constant(vector.Length))));
+                bindings.Add(Ex.Bind(field, Ex.Call(RuntimeMembers.NewArray(ClrType(vector.Element)), Ex.Constant(vector.Length))));
         }
         return bindings.Count == 0 ? Ex.New(cls) : Ex.MemberInit(Ex.New(cls), bindings);
     }
@@ -198,5 +202,5 @@ sealed class ProgramStorage : IStorage
 
     /// <summary>The elements of a new Blitz array (basic.cpp _bbVecAlloc): all 0, 0.0, "" or Null.</summary>
     object NewVector(BlitzVector vector) =>
-        BlitzArrays.NewMethod(ClrType(vector.Element)).Invoke(null, [vector.Length])!;
+        RuntimeMembers.NewArray(ClrType(vector.Element)).Invoke(null, [vector.Length])!;
 }

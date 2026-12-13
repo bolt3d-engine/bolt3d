@@ -72,7 +72,7 @@ internal sealed partial class Context
     // form t = G(H(n), H(n), H(n) + G(1, 2, n)) 1,648 / 7,648 (about 4 / 3 bytes per expression node). FrameBase 1 KB,
     // PerVariable 32 and PerNode 8 exceed every one of these by a factor of 4 or more.
     // The main program's own frame is not bounded: Run is assumed to start with its frame and the reserve free.
-    const int StackBudget = 64 * 1024;
+    const int StackBudget = ProgramState.StackBudget;
     const int FrameBase = 1024;
     const int PerVariable = 32;
     const int PerNode = 8;
@@ -181,34 +181,9 @@ internal sealed partial class Context
     static Ex StackCheck(int need)
     {
         Ex has = need <= StackBudget
-            ? Ex.Call(ProgramState.HasStackMethod)
-            : Ex.Call(HasStackForMethod, Ex.Constant(need));
-        return Ex.IfThen(Ex.Not(has), Ex.Throw(Ex.Call(ProgramState.StackOverflowMethod)));
-    }
-
-    static readonly MethodInfo HasStackForMethod =
-        typeof(Context).GetMethod(nameof(HasStackFor), BindingFlags.NonPublic | BindingFlags.Static)
-        ?? throw new InvalidOperationException("Context.HasStackFor not found");
-
-    const int StackStep = 32 * 1024;
-
-    /// <summary>Whether <paramref name="bytes"/> (more than the budget) and the budget for commands are left: steps down
-    /// StackStep bytes at a time (each step is well under the reserve that the check before it guaranteed) and checks
-    /// again, until what is left to find fits the budget. Only paths through very large frames use it.</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static bool HasStackFor(int bytes)
-    {
-        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) return false;
-        return bytes <= StackBudget || Deeper(bytes - StackStep);
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    static bool Deeper(int bytes)
-    {
-        Span<byte> step = stackalloc byte[StackStep];
-        step[0] = 1;
-        step[^1] = 1;
-        return HasStackFor(bytes) && step[0] + step[^1] == 2;
+            ? Ex.Call(RuntimeMembers.HasStack)
+            : Ex.Call(RuntimeMembers.HasStackFor, Ex.Constant(need));
+        return Ex.IfThen(Ex.Not(has), Ex.Throw(Ex.Call(RuntimeMembers.StackOverflow)));
     }
 
     /// <summary>The main program's own check, at the start of its first statement: decided once every scope is built
@@ -250,8 +225,8 @@ internal sealed partial class Context
         var leave = new List<Ex> { Ex.Label(returnLabel) };
         if (program.debug)
         {
-            enter.Add(Ex.Call(DebugState.EnterMethod, Ex.Constant(scopeIndex)));
-            leave.Add(Ex.Call(DebugState.LeaveMethod));
+            enter.Add(Ex.Call(RuntimeMembers.Enter, Ex.Constant(scopeIndex)));
+            leave.Add(Ex.Call(RuntimeMembers.Leave));
         }
         leave.Add(resultSlot);
         return (enter.Count == 0 ? Ex.Empty() : Ex.Block(typeof(void), enter), Ex.Block(resultSlot.Type, leave));
@@ -342,7 +317,7 @@ internal sealed partial class Context
 
     Ex StoreStatement(int id, bool check = true)
     {
-        var store = Ex.Assign(Ex.Field(null, ProgramState.StatementField), Ex.Constant(id));
+        var store = Ex.Assign(Ex.Field(null, RuntimeMembers.Statement), Ex.Constant(id));
         return program.debug && check ? Ex.Block(typeof(void), store, PauseCheck()) : store;
     }
 
@@ -363,7 +338,7 @@ internal sealed partial class Context
         resumeSites.Add(site);
         resumeVariable ??= Temporary(typeof(int));
         return Ex.Block(typeof(void),
-            Ex.IfThen(Ex.Call(DebugState.PauseRequestedMethod), Ex.Block(typeof(void), Ex.Assign(resumeVariable, Ex.Constant(number)), Ex.Goto(pauseLabel))),
+            Ex.IfThen(Ex.Call(RuntimeMembers.PauseRequested), Ex.Block(typeof(void), Ex.Assign(resumeVariable, Ex.Constant(number)), Ex.Goto(pauseLabel))),
             Ex.Label(site));
     }
 
@@ -377,11 +352,11 @@ internal sealed partial class Context
         var cases = resumeSites.Select((site, number) => Ex.SwitchCase(Ex.Goto(site), Ex.Constant(number))).ToArray();
         return Ex.Block(typeof(void),
             Ex.Label(pauseLabel),
-            Ex.IfThen(Ex.Call(DebugState.PausingMethod), PauseCall()),
+            Ex.IfThen(Ex.Call(RuntimeMembers.Pausing), PauseCall()),
             Ex.Switch(resumeVariable, Ex.Empty(), cases));
     }
 
-    Ex PauseCall() => Ex.Call(DebugState.PauseMethod, new LocalsSnapshot(this), Ex.Constant(scopeIndex));
+    Ex PauseCall() => Ex.Call(RuntimeMembers.Pause, new LocalsSnapshot(this), Ex.Constant(scopeIndex));
 
     /// <summary>The Stop command (bbStop: the debugger stops at the Stop statement itself). In debug mode it pauses when a
     /// debugger is set; in release mode it is nothing. Its value, as a command's without result, is 0.</summary>
@@ -389,7 +364,7 @@ internal sealed partial class Context
     {
         stopBuilt = true;
         Ex code = program.debug
-            ? Ex.Block(typeof(int), Ex.IfThen(Ex.Call(DebugState.StoppingMethod), PauseCall()), Ex.Constant(0))
+            ? Ex.Block(typeof(int), Ex.IfThen(Ex.Call(RuntimeMembers.Stopping), PauseCall()), Ex.Constant(0))
             : Ex.Constant(0);
         return new Typed(code, TypeTag.Int) { Need = 1, Effects = program.debug };
     }
@@ -443,7 +418,7 @@ internal sealed partial class Context
         var number = program.returnSites.Count;
         var site = Ex.Label("gosub" + number);
         program.returnSites.Add(site);
-        return Ex.Block(typeof(void), Ex.Call(ProgramState.PushReturnMethod, Ex.Constant(number)), Ex.Goto(target), Ex.Label(site));
+        return Ex.Block(typeof(void), Ex.Call(RuntimeMembers.PushReturn, Ex.Constant(number)), Ex.Goto(target), Ex.Label(site));
     }
 
     /// <summary>The main program's Return: the label of the code that pops the innermost Gosub and jumps to its return
