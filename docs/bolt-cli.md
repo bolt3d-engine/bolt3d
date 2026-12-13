@@ -57,9 +57,73 @@ Options:
 | `--net-port <n>` | The first port the net game commands use (1 to 65535). The default is 47700; a host takes the first free one of eight ports from there. | `bolt run game.bb --net-port 48000` |
 | `-- <words>` | Everything after `--` becomes the program's `CommandLine()`, joined by single spaces. | `bolt run game.bb -- level 2` makes `CommandLine()` return `level 2` |
 
+The options for unattended runs (`--frames`, `--fixed-time`, `--shot`, `--shot-dir`, `--input`, `--headless`,
+`--timeout`) are described in [Unattended runs](#unattended-runs) below.
+
 Options may come before or after the file name. `--refresh` takes 0 to 1000. A file whose name starts with `-` must be given
 with a path, for example `bolt run ./-x.bb`, because a bare `-x.bb` reads as an option. `help` is the help command only as
 the first argument: `bolt run help` runs a file called `help`.
+
+### Unattended runs
+
+These options let a test, a script or a coding agent run a program and check it without watching the window or
+changing the program. Each implies `--no-wait`. A **frame** is one `Flip`: frame 1 is the picture the first `Flip`
+shows. A program that never calls `Flip` has no frames, so `--frames`, `--shot` and frame-numbered input do not
+apply to it (use `--timeout`).
+
+| Option | What it does | Example |
+| --- | --- | --- |
+| `--frames <n>` | Ends the program right after frame `n` (its shot and scene dump included), as if its window were closed: exit code 0, and `bolt: ended after frame n` on standard error. | `bolt run game.bb --frames 600` |
+| `--fixed-time` | A virtual clock instead of the real one: `MilliSecs` starts at 0, each frame advances it to the next 1/60 s tick (`Flip`, `Flip False` and `VWait` alike), `Delay n` advances it by `n` ms, and `CreateTimer`/`WaitTimer` follow it. Nothing waits in real time, so the program runs as fast as the machine allows and two runs give the same results. See below for what it does not cover. | `bolt run game.bb --fixed-time --frames 3600` |
+| `--shot <frames>` | Saves the picture of these frames as PNG, named `frame-000060.png`. A list of frames, ranges and steps: `60,300`, `10-20`, `0-600/60` (frames 60, 120... 600; frame 0 does not exist and is skipped). Each saved file is named on standard error. The picture is what the window shows: the back buffer as `Flip` presented it, at the program's own size. | `bolt run game.bb --shot 60,300,900` |
+| `--shot-dir <folder>` | Where shots are saved (made if missing). The default is the program's folder. Give each run its own folder so that an old picture is never mistaken for a new one. | `bolt run game.bb --shot 60 --shot-dir out/run1` |
+| `--input <script>` | Plays keyboard and mouse input from a text file into the program, by frame (format below). | `bolt run game.bb --input play.txt` |
+| `--headless` | The window is never shown: drawing happens off screen as usual, and shots show it. It never covers the screen (`--fullscreen` cannot be used with it), and the real mouse does not reach the program. See [Headless runs](#headless-runs) for what each system needs. | `bolt run game.bb --headless --frames 300 --shot 300` |
+| `--timeout <seconds>` | Stops the program after that much real time: exit code 124, and on standard error where it was and its Blitz call stack (debug mode; a program waiting in `WaitKey` or `Delay` is closed without one). | `bolt run game.bb --timeout 60` |
+
+Warnings come on standard error as `bolt: ...` lines. One of them says when the program waits for a key or a click
+(`WaitKey`, `WaitMouse`, `Input`) that nothing in the run will give it.
+
+A typical check of a game, with no change to its code:
+
+```
+bolt run game.bb --headless --fixed-time --mute --input play.txt --frames 1800 --shot 60,900,1800 --shot-dir out --timeout 120 < /dev/null
+```
+
+#### The input script
+
+One event per line; `#` starts a comment. Each line starts with a frame number, or `+n` for n frames after the
+previous line. Lines must come in frame order.
+
+```
+0    key space press          # down now, up one frame later
+120  key right down           # keys by name...
+180  key 205 up               # ...or by DirectInput scancode (205 is Right)
++10  key esc press            # 10 frames after the previous line (frame 190)
+300  mouse 320,240            # the pointer moves to (320, 240) in the program's pixels
+300  mouse 320,240 click      # moves there, button 1 down now and up one frame later
+310  mouse click 2            # right button; mouse down [b] / mouse up [b] hold and let go
+320  wheel -2                 # wheel notches, positive away from the user
+400  type hello world         # each character pressed and let go (US layout, printable ASCII)
+500  close                    # closes the window
+```
+
+Key names: `a`-`z`, `key0`-`key9`, `f1`-`f12`, `esc`, `enter`, `space`, `tab`, `backspace`, `up`, `down`,
+`left`, `right`, `shift`/`lshift`, `rshift`, `ctrl`/`lctrl`, `rctrl`, `alt`/`lalt`, `ralt`, `home`, `end`,
+`pageup`, `pagedown`, `insert`, `delete`, `minus`, `equals`, `comma`, `period`, `slash`, `semicolon`, `kpenter`,
+`capslock`; anything else by its scancode (1 to 255, the numbers `KeyDown` takes).
+
+An event for frame `n` reaches the program right after the `n`-th `Flip` (frame 0: before its first statement), so
+`KeyHit`, `KeyDown`, `MouseHit` and the rest see it while the program makes frame `n + 1`. While the program waits for
+input (`WaitKey`, `WaitMouse`, `Input`), the next line is delivered at once, whatever its frame number, so a script can
+answer prompts in programs that do not flip while they wait. Scripted mouse input replaces the real mouse for the run.
+
+#### What `--fixed-time` does not change
+
+`CurrentTime$`, `CurrentDate$`, sound and music (they play in real time, and may end early or late compared with the
+virtual clock), movies, and the real time the program takes. A busy wait such as `Repeat : Until MilliSecs() > t`
+still ends: after 1000 reads of `MilliSecs` within one frame, each further read moves the clock on by 1 ms.
+`SeedRnd MilliSecs()` gives the same seed on every run.
 
 ### `bolt check <file.bb> [--release]`
 
@@ -147,6 +211,7 @@ Prints the usage (`-h` and `help` do the same).
 | 2 | Runtime error, printed to standard error as `file.bb(line): text`. In debug mode the Blitz call stack follows, innermost first, one `  at Function (file.bb(line))` per call and `  at main program` last. |
 | 64 | Bad usage: unknown command or option, missing file name, a bad `--refresh`. The usage is printed to standard error. |
 | 70 | An internal error in the tool or the engine. See "Internal errors" below. |
+| 124 | The run was stopped by `--timeout`. |
 | 130 | The program was ended with Ctrl+C (see "Ctrl+C and Ctrl+Break"). |
 
 ### Internal errors

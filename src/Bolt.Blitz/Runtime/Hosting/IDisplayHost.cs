@@ -40,6 +40,9 @@ internal interface IDisplayHost
     /// <summary>Waits for the next tick of the pace clock (Flip, VWait).</summary>
     void WaitForTick();
 
+    /// <summary>Flip presented a frame (counting frames for the run control).</summary>
+    void Flipped();
+
     /// <summary>True when presenting waits for the monitor, so Flip need not wait on the clock.</summary>
     bool FlipFollowsMonitor { get; }
 }

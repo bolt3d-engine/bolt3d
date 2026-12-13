@@ -38,6 +38,30 @@ public sealed record CliArguments
     /// <summary>The rate given with --refresh; null when not given.</summary>
     public int? Refresh { get; init; }
 
+    /// <summary>--frames: end after this many Flips.</summary>
+    public int? Frames { get; init; }
+
+    /// <summary>--fixed-time: the virtual clock.</summary>
+    public bool FixedTime { get; init; }
+
+    /// <summary>--shot: the frames to save as PNG.</summary>
+    public IReadOnlyList<int> Shots { get; init; } = [];
+
+    /// <summary>--shot-dir: where shots go; null: the program's folder.</summary>
+    public string? ShotDirectory { get; init; }
+
+    /// <summary>--input: the file of scripted input.</summary>
+    public string? InputFile { get; init; }
+
+    /// <summary>--headless: no window on screen.</summary>
+    public bool Headless { get; init; }
+
+    /// <summary>--timeout: wall-clock seconds before the run is stopped.</summary>
+    public double? Timeout { get; init; }
+
+    /// <summary>Any option for unattended runs: these imply --no-wait.</summary>
+    public bool Unattended => Frames is not null || FixedTime || Shots.Count > 0 || InputFile is not null || Headless || Timeout is not null;
+
     /// <summary>What follows "--", joined by single spaces: the command line of the program.</summary>
     public string CommandLine { get; init; } = "";
     public string? Error { get; init; }
@@ -60,7 +84,11 @@ public sealed record CliArguments
 
         string? file = null;
         bool release = false, noWait = false, noCompat3D = false, pixelLighting = false, mute = false, netHost = false, fullscreen = false, windowed = false;
-        int? refresh = null, netPort = null;
+        int? refresh = null, netPort = null, frames = null;
+        bool fixedTime = false, headless = false;
+        var shots = new List<int>();
+        string? shotDir = null, inputFile = null;
+        double? timeout = null;
         string? netJoin = null;
         var commandLine = "";
         for (var i = 1; i < args.Count; i++)
@@ -88,6 +116,34 @@ public sealed record CliArguments
                     i++;
                     break;
                 case "--net-host" when command == CliCommand.Run: netHost = true; break;
+                case "--fixed-time" when command == CliCommand.Run: fixedTime = true; break;
+                case "--headless" when command == CliCommand.Run: headless = true; break;
+                case "--frames" when command == CliCommand.Run:
+                    if (i + 1 >= args.Count || !int.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < 1)
+                        return Fail("--frames needs a number of frames, at least 1");
+                    frames = n;
+                    i++;
+                    break;
+                case "--shot" when command == CliCommand.Run:
+                    if (i + 1 >= args.Count) return Fail("--shot needs frames: --shot 60,300 or --shot 0-600/60");
+                    try { shots.AddRange(Bolt.Blitz.RunControl.ParseFrames(args[++i])); }
+                    catch (FormatException e) { return Fail("--shot: " + e.Message); }
+                    if (shots.Count == 0) return Fail("--shot needs frames: --shot 60,300 or --shot 0-600/60");
+                    break;
+                case "--shot-dir" when command == CliCommand.Run:
+                    if (i + 1 >= args.Count || string.IsNullOrWhiteSpace(args[i + 1])) return Fail("--shot-dir needs a folder");
+                    shotDir = args[++i];
+                    break;
+                case "--input" when command == CliCommand.Run:
+                    if (i + 1 >= args.Count || string.IsNullOrWhiteSpace(args[i + 1])) return Fail("--input needs a script file");
+                    inputFile = args[++i];
+                    break;
+                case "--timeout" when command == CliCommand.Run:
+                    if (i + 1 >= args.Count || !double.TryParse(args[i + 1], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var t) || t <= 0 || t > 86400)
+                        return Fail("--timeout needs seconds, above 0 and at most 86400");
+                    timeout = t;
+                    i++;
+                    break;
                 case "--net-join" when command == CliCommand.Run:
                     if (i + 1 >= args.Count || args[i + 1].StartsWith('-') || string.IsNullOrWhiteSpace(args[i + 1]))
                         return Fail("--net-join needs an address");
@@ -110,12 +166,15 @@ public sealed record CliArguments
         if (file is null) return Fail($"'{args[0]}' needs a .bb file");
         if (netHost && netJoin is not null) return Fail("--net-host and --net-join cannot be used together");
         if (fullscreen && windowed) return Fail("--fullscreen and --windowed cannot be used together");
+        if (fullscreen && headless) return Fail("--fullscreen and --headless cannot be used together");
         return new CliArguments
         {
             Fullscreen = fullscreen ? FullscreenChoice.Always : windowed ? FullscreenChoice.Never : FullscreenChoice.Program,
             Command = command, File = file, Release = release, NoWait = noWait, NoCompat3D = noCompat3D,
             PixelLighting = pixelLighting, Mute = mute, Refresh = refresh, CommandLine = commandLine,
             NetHost = netHost, NetJoin = netJoin, NetPort = netPort,
+            Frames = frames, FixedTime = fixedTime, Shots = shots, ShotDirectory = shotDir, InputFile = inputFile,
+            Headless = headless, Timeout = timeout,
         };
     }
 

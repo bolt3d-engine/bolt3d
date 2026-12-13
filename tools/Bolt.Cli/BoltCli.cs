@@ -7,14 +7,16 @@ namespace Bolt.Cli;
 /// and writes goes through the streams it is given, so that tests can run it without a process.</summary>
 public static class BoltCli
 {
-    public const int ExitOk = 0, ExitCompileError = 1, ExitRuntimeError = 2, ExitInternalError = 70, ExitUsage = 64, ExitInterrupted = 130;
+    public const int ExitOk = 0, ExitCompileError = 1, ExitRuntimeError = 2, ExitInternalError = 70, ExitUsage = 64, ExitInterrupted = 130,
+        ExitTimeout = 124;
 
     /// <summary>The usage text; the default port is the net game's own constant.</summary>
     public static readonly string Usage = $"""
         Usage:
           bolt run <file.bb> [--release] [--no-wait] [--refresh <hz>] [--no-compat-3d] [--pixel-lighting]
                    [--mute] [--fullscreen | --windowed] [--net-host | --net-join <address>] [--net-port <n>]
-                   [-- <command line for the program>]
+                   [--frames <n>] [--fixed-time] [--shot <frames>] [--shot-dir <folder>] [--input <script>]
+                   [--headless] [--timeout <seconds>] [-- <command line for the program>]
           bolt check <file.bb> [--release]
           bolt --help
 
@@ -40,8 +42,20 @@ public static class BoltCli
           --net-port <n>     The first port the net game commands use (default {NetLimits.DefaultPort}).
           -- <words...>      Everything after -- is the program's CommandLine(), joined by single spaces.
 
+        Unattended runs (for tests and coding agents; each implies --no-wait). A frame is one Flip:
+          --frames <n>       End the program (exit 0) right after frame n.
+          --fixed-time       A virtual clock: MilliSecs, Delay, timers, Flip and VWait advance 1/60 s per frame
+                             without waiting, so runs repeat exactly and go as fast as the machine allows.
+          --shot <frames>    Save these frames as PNG: 60,300 or 10-20 or 0-600/60 (every 60th).
+          --shot-dir <folder>
+                             Where shots go (frame-000060.png...); default the program's folder.
+          --input <script>   Keys and mouse by frame, one per line: "120 key space press", "+10 key esc down",
+                             "300 mouse 320,240 click", "400 type hello", "500 close".
+          --headless         Never show the window (drawing still happens, off screen).
+          --timeout <s>      Stop the program after s seconds of real time (exit 124), printing where it was.
+
         Exit codes: 0 the program ended, 1 compile error or file not found, 2 runtime error, 64 bad usage, 70 internal error,
-        130 ended by Ctrl+C.
+        124 --timeout, 130 ended by Ctrl+C.
         """;
 
     /// <param name="hostFactory">Makes the host the program runs on from its options; null (or a factory returning null):
@@ -102,10 +116,13 @@ public static class BoltCli
             options.NetGame.JoinAddress = address;
         }
         if (arguments.NetPort is { } port) options.NetGame.Port = port;
+        if (ConfigureControl(arguments, options, stderr) is { } bad) return bad;
 
         ConsoleDebugger? debugger = null;
         if (arguments.Command == CliCommand.Run && options.Debug)
             options.Debugger = debugger = new ConsoleDebugger(stdin, stdout, new SourceLines(directory).Line, f => ShortName(directory, f));
+        if (arguments.Command == CliCommand.Run && arguments.Timeout is not null && options.Debug)
+            options.Debugger = new TimeoutDebugger(options.Debugger, stderr);
 
         try
         {
@@ -123,6 +140,36 @@ public static class BoltCli
             stderr.WriteLine("bolt: " + e.Message);
             return ExitCompileError;
         }
+    }
+
+    /// <summary>The options for unattended runs (frames, time, shots, input, headless, timeout); an exit code when they
+    /// cannot be used (an input script that does not read).</summary>
+    static int? ConfigureControl(CliArguments arguments, BlitzRunOptions options, TextWriter stderr)
+    {
+        var control = options.Control;
+        control.FrameLimit = arguments.Frames;
+        control.FixedTime = arguments.FixedTime;
+        control.Headless = arguments.Headless;
+        foreach (var f in arguments.Shots) control.ShotFrames.Add(f);
+        if (arguments.ShotDirectory is { } dir) control.ShotDirectory = Path.GetFullPath(dir);
+        control.Notes = stderr;
+        if (arguments.Headless) options.Fullscreen = FullscreenChoice.Never;
+        if (arguments.InputFile is { } inputFile)
+        {
+            var path = Path.GetFullPath(inputFile);
+            if (!File.Exists(path))
+            {
+                stderr.WriteLine($"bolt: input script not found: {path}");
+                return ExitUsage;
+            }
+            try { control.Input = InputScript.Parse(File.ReadAllText(path), Path.GetFileName(path)); }
+            catch (FormatException e)
+            {
+                stderr.WriteLine("bolt: " + e.Message);
+                return ExitUsage;
+            }
+        }
+        return null;
     }
 
     /// <summary>A source file as the debugger names it: relative to the main file's folder when it is inside it.</summary>
@@ -149,7 +196,7 @@ public static class BoltCli
         var host = hostFactory?.Invoke(options);
         WindowHost? ownWindow = null;
         if (host is null) host = ownWindow = new WindowHost(options) { Transcript = stdout };
-        if (arguments.NoWait && host is WindowHost window) window.WaitAtEnd = false;
+        if ((arguments.NoWait || arguments.Unattended) && host is WindowHost window) window.WaitAtEnd = false;
         options.Host = host;
 
         // Ctrl+C and Ctrl+Break: see CancelPolicy. Ending the program means closing its window as if the user had; if
@@ -176,10 +223,27 @@ public static class BoltCli
             }
         };
         Console.CancelKeyPress += onCancel;
+        var timedOut = false;
+        var finished = false;
+        using var timer = arguments.Timeout is { } seconds ? new Timer(_ =>
+        {
+            timedOut = true;
+            if (options.Debugger is TimeoutDebugger watch) watch.Expire(seconds);
+            if (options.Debug) program.RequestPause();
+            // Not at a statement (waiting in WaitKey, Delay...), or release mode: end it as Ctrl+C would.
+            _ = Task.Delay(options.Debug ? 1000 : 0).ContinueWith(_ =>
+            {
+                if (Volatile.Read(ref finished)) return;
+                stderr.WriteLine($"bolt: timed out after {seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)} s (--timeout)");
+                stderr.Flush();
+                (host as WindowHost)?.InjectForcedClose();
+            });
+            _ = Task.Delay(TimeSpan.FromSeconds(options.Debug ? 5 : 4)).ContinueWith(_ => { if (!Volatile.Read(ref finished)) Environment.Exit(ExitTimeout); });
+        }, null, TimeSpan.FromSeconds(seconds), Timeout.InfiniteTimeSpan) : null;
         try
         {
             program.Run();
-            return interrupted ? ExitInterrupted : ExitOk;
+            return timedOut ? ExitTimeout : interrupted ? ExitInterrupted : ExitOk;
         }
         catch (BlitzRuntimeException e)
         {
@@ -190,6 +254,7 @@ public static class BoltCli
         }
         finally
         {
+            Volatile.Write(ref finished, true);
             Console.CancelKeyPress -= onCancel;
             ownWindow?.Dispose();
             stdout.Flush();

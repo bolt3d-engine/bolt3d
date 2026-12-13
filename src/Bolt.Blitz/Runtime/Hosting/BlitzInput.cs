@@ -170,6 +170,16 @@ internal sealed class BlitzInput
     /// <summary>The DirectInput scancode of an engine key, or 0 for a key Blitz has none for.</summary>
     public static int ScancodeOf(Key key) => (uint)key < (uint)KeyScancodes.Length ? KeyScancodes[(int)key] : 0;
 
+    /// <summary>The key that types <paramref name="c"/> on the US layout, and whether Shift is needed; 0 when none does.</summary>
+    internal static (int Scancode, bool Shift) ScancodeTyping(char c)
+    {
+        for (var s = 1; s < 128; s++)
+            if (FixedAscii(s) is null && Unshifted[s] == c) return (s, false);
+        for (var s = 1; s < 128; s++)
+            if (FixedAscii(s) is null && Shifted[s] == c) return (s, true);
+        return (0, false);
+    }
+
     /// <summary>gxinput.cpp toAscii's fixed codes: the editing and arrow keys, whatever the layout.</summary>
     static int? FixedAscii(int scancode) => scancode switch
     {

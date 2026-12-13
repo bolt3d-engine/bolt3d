@@ -41,6 +41,10 @@ public sealed class BlitzRunOptions
     /// stepping). Null: Stop and pause requests do nothing. Ignored in release mode.</summary>
     public IBlitzDebugger? Debugger { get; set; }
 
+    /// <summary>Options for unattended runs: frame limit, fixed time, shots, scripted input, scene dumps, headless (see
+    /// <see cref="RunControl"/>). Read when the <see cref="WindowHost"/> is made.</summary>
+    public RunControl Control { get; } = new();
+
     /// <summary>Ports, addresses and timeouts of the net-game commands (<c>bolt run --net-host</c> and friends set it).</summary>
     public NetGameOptions NetGame { get; } = new();
 

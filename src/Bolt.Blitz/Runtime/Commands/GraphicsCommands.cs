@@ -105,6 +105,7 @@ public static class GraphicsCommands
         if (vwait != 0 && !host.FlipFollowsMonitor)
             host.WaitForTick();
         graphics.Present(force: true);
+        host.Flipped();
         host.Pump();
     }
 

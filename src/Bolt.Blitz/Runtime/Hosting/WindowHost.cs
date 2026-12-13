@@ -61,7 +61,8 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         refreshRate = options.RefreshRate;
         pace = new PaceClock(refreshRate > 0 ? refreshRate : 60);
         WaitAtEnd = options.Debug;
-        fullscreenChoice = options.Fullscreen;
+        control = options.Control;
+        fullscreenChoice = control.Headless ? FullscreenChoice.Never : options.Fullscreen;
         feed = new HostInputFeed(FitIn);
         if (fullscreenChoice != FullscreenChoice.Never)
             feed.AltEnter = () => switchScreen = true;
@@ -89,6 +90,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         shownPointer = null;
         run.Graphics.CpuShortcuts = !GpuDrawingOnly;
         run.Graphics.Open(DefaultWidth, DefaultHeight, FullscreenChoices.WindowMode);
+        StartRunControl();
         Pump();
     }
 
@@ -102,7 +104,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         {
             if (CaptureDisplayAtEnd && runtime is not null && !failed)
                 DisplayAtEnd = ReadDisplayForTests();
-            if (!byEnd && !failed && WaitAtEnd && window is { IsOpen: true } && !closed && !closeInjected && runtime is not null)
+            if (!byEnd && !failed && WaitAtEnd && !control.FrameLimitReached && window is { IsOpen: true } && !closed && !closeInjected && runtime is not null)
                 ShowEndAndWait(runtime.Graphics);
         }
         finally
@@ -171,7 +173,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         var scale = w.ContentScale;
         w.SetClientSize(Math.Max(1, (int)MathF.Round(width * scale)), Math.Max(1, (int)MathF.Round(height * scale)));
         w.Center();
-        if (!w.IsVisible)
+        if (!w.IsVisible && !Headless)
             w.IsVisible = true;   // created hidden: shown only at its final size and place
         // Wayland tells a window how the desktop is scaled only once it is shown: size it for the scale it has now.
         if (w.ContentScale is var shown && shown != scale)
@@ -373,10 +375,14 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         runtime?.Graphics.Display is { } display ? (display.Width, display.Height) : (DefaultWidth, DefaultHeight);
 
     /// <summary>Waits for the next tick of the pace clock (Flip, VWait).</summary>
-    internal void WaitForTick() => pace.WaitForNextTick();
+    internal void WaitForTick()
+    {
+        if (FixedTime) VirtualTick();
+        else pace.WaitForNextTick();
+    }
 
     /// <summary>With RefreshRate 0 the window waits for the monitor when it presents, so Flip need not wait on the clock.</summary>
-    internal bool FlipFollowsMonitor => refreshRate <= 0;
+    internal bool FlipFollowsMonitor => refreshRate <= 0 && !FixedTime;
 
     /// <summary>Ends the program (throws <see cref="BlitzEndException"/>) when the window was closed or a close was
     /// injected; with an AppTitle close prompt, asks first, and "no" keeps the window open. A forced close
@@ -490,6 +496,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     void IDisplayHost.PresentDisplay(RenderTarget display) => PresentDisplay(display);
     void IDisplayHost.Pump() => Pump();
     void IDisplayHost.WaitForTick() => WaitForTick();
+    void IDisplayHost.Flipped() => Flipped();
     bool IDisplayHost.FlipFollowsMonitor => FlipFollowsMonitor;
 
     // ----- IBlitzHost -----
@@ -512,10 +519,15 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
 
     public void DebugLog(string text) => Console.Error.WriteLine(text);
 
-    public int MilliSecs => (int)clock.ElapsedMilliseconds;
+    public int MilliSecs => FixedTime ? VirtualMilliSecs() : (int)clock.ElapsedMilliseconds;
 
     public void Delay(int milliseconds)
     {
+        if (FixedTime)
+        {
+            VirtualDelay(milliseconds);
+            return;
+        }
         var due = clock.ElapsedMilliseconds + Math.Max(0, milliseconds);
         Wait(HostActivity.Delay, () => clock.ElapsedMilliseconds >= due, () => due - clock.ElapsedMilliseconds);
     }
@@ -534,6 +546,8 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
                 Pump();
                 if (done())
                     return;
+                if (DeliverWhileWaiting(doing))
+                    continue;
                 Timing.Wait(TimeSpan.FromMilliseconds(Math.Clamp(left?.Invoke() ?? WaitSliceMs, 1, WaitSliceMs)));
             }
         }

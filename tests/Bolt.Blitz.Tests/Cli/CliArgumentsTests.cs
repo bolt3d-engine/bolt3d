@@ -189,4 +189,37 @@ public class CliArgumentsTests
         Assert.Equal(CliCommand.None, a.Command);
         Assert.False(string.IsNullOrWhiteSpace(a.Error));
     }
+
+    [Fact]
+    public void The_unattended_options_are_parsed_and_imply_no_wait()
+    {
+        var a = Parse("run", "game.bb", "--frames", "300", "--fixed-time", "--shot", "60,120-180/60", "--shot-dir", "out",
+            "--input", "in.txt", "--headless", "--timeout", "2.5");
+        Assert.Null(a.Error);
+        Assert.Equal(300, a.Frames);
+        Assert.True(a.FixedTime);
+        Assert.Equal([60, 120, 180], a.Shots);
+        Assert.Equal("out", a.ShotDirectory);
+        Assert.Equal("in.txt", a.InputFile);
+        Assert.True(a.Headless);
+        Assert.Equal(2.5, a.Timeout);
+        Assert.True(a.Unattended);
+        Assert.False(Parse("run", "game.bb").Unattended);
+    }
+
+    [Theory]
+    [InlineData("--frames", "0")]
+    [InlineData("--frames", "x")]
+    [InlineData("--shot", "0")]
+    [InlineData("--timeout", "-1")]
+    [InlineData("--timeout", "abc")]
+    public void Bad_unattended_option_values_are_usage_errors(string option, string value) =>
+        Assert.NotNull(Parse("run", "game.bb", option, value).Error);
+
+    [Fact]
+    public void Headless_cannot_go_with_fullscreen_and_the_run_options_are_not_for_check()
+    {
+        Assert.Contains("--headless", Parse("run", "game.bb", "--headless", "--fullscreen").Error);
+        Assert.NotNull(Parse("check", "game.bb", "--frames", "3").Error);
+    }
 }

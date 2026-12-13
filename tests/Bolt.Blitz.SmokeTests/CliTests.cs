@@ -121,4 +121,115 @@ public sealed class CliTests : IDisposable
         Assert.Equal(64, r.Exit);
         Assert.Contains("Usage:", r.Err);
     }
+
+    // ----- unattended runs: --frames, --fixed-time, --shot, --input, --headless, --timeout -----
+
+    [Fact]
+    public void Fixed_time_gives_a_virtual_clock_of_ticks_and_frames_ends_the_run_with_exit_0()
+    {
+        var program = Write("clock.bb", "Graphics 160,120,0,2\nt0 = MilliSecs()\nRepeat\n Print MilliSecs() - t0\n Flip\nForever");
+        var r = Bolt("", "run", program, "--fixed-time", "--frames", "4", "--headless", "--mute");
+        Assert.Equal(0, r.Exit);
+        Assert.Equal("0\n16\n33\n50\n", r.Out);
+        Assert.Contains("ended after frame 4 (--frames 4)", r.Err);
+        Assert.Equal(r.Out, Bolt("", "run", program, "--fixed-time", "--frames", "4", "--headless", "--mute").Out);
+    }
+
+    [Fact]
+    public void Fixed_time_advances_delay_and_timers_without_waiting_and_ends_busy_waits()
+    {
+        var program = Write("timers.bb", """
+            Graphics 160,120,0,2
+            t0 = MilliSecs()
+            Delay 1000
+            Print MilliSecs() - t0
+            timer = CreateTimer(10)
+            For i = 1 To 5 : WaitTimer timer : Next
+            Print MilliSecs() - t0
+            t1 = MilliSecs()
+            Repeat : Until MilliSecs() > t1 + 5
+            Print "busy wait over"
+            """);
+        var watch = Stopwatch.StartNew();
+        var r = Bolt("", "run", program, "--fixed-time", "--headless", "--mute");
+        Assert.Equal(0, r.Exit);
+        Assert.Equal("1000\n1500\nbusy wait over\n", r.Out);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"took {watch.Elapsed}");
+    }
+
+    [Fact]
+    public void Shots_are_saved_as_png_of_the_frames_asked_for()
+    {
+        var program = Write("shots.bb", """
+            Graphics 160,120,0,2
+            SetBuffer BackBuffer()
+            For f = 1 To 3
+              ClsColor f * 80, 0, 0 : Cls
+              Flip
+            Next
+            """);
+        var r = Bolt("", "run", program, "--shot", "2,3", "--shot-dir", "pics", "--headless", "--mute");
+        Assert.Equal(0, r.Exit);
+        foreach (var (frame, red) in new[] { (2, 160), (3, 240) })
+        {
+            var path = Path.Combine(dir, "pics", $"frame-00000{frame}.png");
+            Assert.Contains($"frame {frame}: shot saved to ", r.Err);
+            Assert.Contains(Path.Combine("pics", $"frame-00000{frame}.png"), r.Err);
+            var pixels = Texture.LoadPixels(path, out var width, out var height);
+            Assert.Equal((160, 120), (width, height));
+            Assert.Equal(new Color((byte)red, 0, 0), pixels[60 * 160 + 80]);
+        }
+        Assert.False(File.Exists(Path.Combine(dir, "pics", "frame-000001.png")));
+    }
+
+    [Fact]
+    public void Scripted_input_presses_keys_and_clicks_the_mouse_by_frame()
+    {
+        var program = Write("input.bb", """
+            Graphics 320,240,0,2
+            Repeat
+              f = f + 1
+              If KeyDown(205) Then x = x + 1
+              If MouseHit(1) Then Print "click " + MouseX() + "," + MouseY() + " frame " + f
+              Flip
+            Until KeyHit(1)
+            Print "x " + x + " esc frame " + f
+            """);
+        Write("in.txt", "10 key right down\n20 key right up\n30 mouse 100,50 click\n+5 key esc press\n");
+        var r = Bolt("", "run", program, "--input", "in.txt", "--fixed-time", "--headless", "--mute");
+        Assert.Equal(0, r.Exit);
+        Assert.Equal("click 100,50 frame 31\nx 10 esc frame 35\n", r.Out);
+    }
+
+    [Fact]
+    public void Scripted_input_answers_waitkey_and_input_at_once()
+    {
+        var program = Write("prompts.bb", "Graphics 320,240,0,2\nk = WaitKey()\nPrint \"key \" + k\nn$ = Input(\"name? \")\nPrint \"hi \" + n$");
+        Write("in.txt", "100 key a press\n200 type Ada\n200 key enter press\n");
+        var r = Bolt("", "run", program, "--input", "in.txt", "--headless", "--mute", "--timeout", "30");
+        Assert.Equal(0, r.Exit);
+        Assert.Equal("key 97\nname? Ada\nhi Ada\n", r.Out);
+    }
+
+    [Fact]
+    public void A_bad_input_script_is_a_usage_error_naming_its_line()
+    {
+        Write("bad.txt", "10 key space press\n20 hop\n");
+        var r = Bolt("", "run", Write("p.bb", "Print 1"), "--input", "bad.txt");
+        Assert.Equal(64, r.Exit);
+        Assert.Contains("bad.txt(2): unknown event 'hop'", r.Err);
+    }
+
+    [Fact]
+    public void Timeout_ends_a_program_that_never_ends_with_exit_124_and_says_where_it_was()
+    {
+        var program = Write("hang.bb", "Graphics 160,120,0,2\nSpin()\nFunction Spin()\n Repeat\n  i = i + 1\n Forever\nEnd Function");
+        var r = Bolt("", "run", program, "--timeout", "1", "--headless", "--mute");
+        Assert.Equal(124, r.Exit);
+        Assert.Matches(@"timed out after 1 s \(--timeout\) at .*hang\.bb\([4-6]\)", r.Err);
+        Assert.Contains("  at spin (", r.Err);
+        var waiting = Bolt("", "run", Write("wait.bb", "Graphics 160,120,0,2\nWaitKey"), "--timeout", "1", "--headless", "--mute");
+        Assert.Equal(124, waiting.Exit);
+        Assert.Contains("waits for input (WaitKey); give it some with --input", waiting.Err);
+    }
 }
