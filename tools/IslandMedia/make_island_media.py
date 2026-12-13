@@ -25,6 +25,7 @@ CELL = 1.5            # metres per cell: the terrain spans -144..144 in x and z
 HEIGHT_MIN = -16.0    # heights are stored as (h - HEIGHT_MIN) / HEIGHT_SPAN * 65535, red the high byte, green the low
 HEIGHT_SPAN = 64.0
 CAVE_FLOOR = 14.0     # the cave's flat floor
+BEACH_FROM = 17.0     # metres inland from the sea's edge where grass may begin (world.bb's header)
 
 # the cave's axis from outside the mouth to its far end: x, z, half width, half height
 CAVE_PATH = [
@@ -229,6 +230,9 @@ def terrain(folder):
     patchy = fbm(GRID, 16, 3, rng)
     grass = smooth(1.2, 3.0, h + (patchy - 0.5) * 1.5) * (1 - smooth(0.55, 0.9, slope))
     grass *= 1 - 0.85 * (1 - smooth(1.2, 3.0, brook_distance))          # a sandy, stony bed
+    # a wide beach: no grass for the first BEACH_FROM metres inland (the parasols stand there, world.bb's MakeBeach),
+    # its edge wavering by the same patchy noise; the sea's edge and the heights are not changed
+    grass *= smooth(BEACH_FROM, BEACH_FROM + 6, d + (patchy - 0.5) * 6)
     rock = np.maximum(smooth(0.6, 1.0, slope), smooth(27, 32, h + (patchy - 0.5) * 6))
     cave_distance, cave_where = distance_to_polyline(x, z, cave[:, :2])
     near_mouth = (1 - smooth(5, 10, cave_distance)) * (cave_where < 3 * CAVE_STEPS)

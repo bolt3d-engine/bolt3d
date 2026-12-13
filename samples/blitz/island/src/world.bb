@@ -8,7 +8,10 @@
 ;
 ; Units are metres, y up, the sea at y = 0. The ground comes from media/terrain/height.png and layers.png, drawn
 ; with the other generated textures by tools/IslandMedia/make_island_media.py. The cave's axis (CavePath) and the
-; brook's course (BrookPath) are the same numbers as in that script: change both together.
+; brook's course (BrookPath) are the same numbers as in that script: change both together. The script keeps the
+; first 17 m inland from the sea's edge free of grass: a wide beach, where five parasols stand (MakeBeach); stones
+; frame the brook from the cave's mouth to the sea (MakeBrookStones). For the animals: beachX#, beachZ# is open sand
+; among the parasols, and stoneX/Y/Z#(0 .. stoneCount-1) are the tops of the larger brook stones.
 ;
 ;   SetIslandZoom cam,z# the camera's zoom. Never call CameraZoom yourself: the sea's mirror camera must zoom with
 ;                        the camera, so the zoom is kept here (islandZoom#). (Written before GetCameraZoom existed; it could read it back now.)
@@ -59,6 +62,7 @@ Const SUN_PALM_SIZE#=1.6   ; the forest stop's palm (SunPalm): its scale, a tall
 Const SUN_PALM_ASIDE#=1.6  ; how far to the side of the line to the sun it has its crown
 Const SUN_PALM_CROWN#=7.4  ; and at what height above its foot the line meets it: below the crown's middle, in the fronds
 Const SKY_TURN#=225         ; turns the sky so that the low sun painted on it lies to the side of the tour's views
+Const PARASOLS=5           ; on the beach (MakeBeach)
 Const SKY_R=140, SKY_G=148, SKY_B=166      ; the sky's tint, doubled (SkyFace): above 128 brightens
 
 Dim ground#(192,192)        ; heights, (column from the west, row from the north)
@@ -103,6 +107,12 @@ Global seaRipplesA, seaRipplesB, seaBumps, causticsA, causticsB, causticsOn
 Global brookRipplesA, brookRipplesB, brookBumps, poolRipples, poolBumps
 Global glowTexture, bubbleFrames, behind  ; behind: SceneTexture(), the picture behind whatever shows it
 Global brookWater, brookInCave, poolWater
+Global beachX#, beachZ#                  ; open sand in the middle of the beach, among the parasols (MakeBeach)
+Dim stoneX#(15), stoneY#(15), stoneZ#(15) ; the tops of the larger stones along the brook (MakeBrookStones)
+Global stoneCount
+Dim bankStone(2)                         ; the brook's stones: rock_2, rock_4, rock_5 (hidden; instances lie on the banks)
+Dim stoneTall#(2)                        ; their heights at scale 1
+stoneTall(0)=0.94 : stoneTall(1)=1.54 : stoneTall(2)=1.34
 
 .CavePath
 Data 15.95,-12.8,2.4,2.6
@@ -138,6 +148,11 @@ Data "tiny-weeds/weed_2","tiny-weeds/weed_2_n.jpg",150,0.9,1.8,0.08,1,0
 Data "tiny-weeds/weed_3","tiny-weeds/weed_3_n.jpg",150,0.8,1.5,0.08,1,0
 Data "tiny-weeds/weed_4","tiny-weeds/weed_4_n.jpg",150,1.0,2.0,0.08,1,0
 Data ""
+
+; the parasols, in metres along the shore from where the brook meets the sea (looking out to sea, plus is to the left:
+; east); the first three stand round beachX, beachZ
+.Parasols
+Data 6,12,19, -9,-17
 
 ; ---------------------------------------------------------------- small helpers
 
@@ -1207,6 +1222,166 @@ Function MakeShallows()
 	Next
 End Function
 
+; ---------------------------------------------------------------- the beach and the brook's banks
+
+; a number from 0 to 1 that looks random but is always the same for the same n. The beach and the brook's stones use
+; it instead of Rnd, so that the seaweed and the waves, which take their numbers from Rnd, stay where they were.
+Function Jitter#(n)
+	Local v#=Abs(Sin(n*57.13+11.7))*917.31
+	Return v-Floor(v)
+End Function
+
+; One parasol: a pole of driftwood, a roof of thatch (the dry fronds of the palm-tree-v2 picture on a low cone) and
+; over it green palm fronds (the same picture's frond on quads that spring up a little from the top and droop). The
+; pole's foot is at the origin; the roof's rim is about 1.9 m up and 2 m out.
+Function MakeParasol()
+	Local m=CreateMesh()
+	Local b=CreateBrush()
+	BrushTexture b,Tex("dry-log/log.jpg")
+	Local s=CreateSurface(m,b)
+	FreeBrush b
+	Local k,j,a#,v
+	For k=0 To 8                                            ; the pole: eight sides, 2.6 m, narrowing upwards
+		a=k*45
+		v=AddVertex(s,Cos(a)*0.07,0,Sin(a)*0.07,k/8.0,3)
+		VertexNormal s,v,Cos(a),0,Sin(a)
+		v=AddVertex(s,Cos(a)*0.05,2.6,Sin(a)*0.05,k/8.0,0)
+		VertexNormal s,v,Cos(a),0,Sin(a)
+	Next
+	For k=0 To 7
+		AddTriangle s,k*2,k*2+1,k*2+3
+		AddTriangle s,k*2,k*2+3,k*2+2
+	Next
+
+	Local leaves=Tex("palm-tree-v2/palm_v2.png",1+4+8)
+	b=CreateBrush()
+	BrushTexture b,leaves
+	BrushFX b,16
+	s=CreateSurface(m,b)
+	FreeBrush b
+	; the thatch: twelve panels round a cone from the top of the pole down to its rim, each showing the bunch of dry
+	; fronds in the picture's corner (0 to 0.47 across and down) with its stems at the top
+	Local r0#,r1#
+	For k=0 To 11
+		For j=0 To 1
+			a=(k+j)*30
+			v=AddVertex(s,Cos(a)*0.08,2.62,Sin(a)*0.08,0.18+j*0.1,0.44)
+			v=AddVertex(s,Cos(a)*1.95,1.95,Sin(a)*1.95,j*0.47,0.02)
+		Next
+		v=k*4
+		AddTriangle s,v,v+2,v+3
+		AddTriangle s,v,v+3,v+1
+	Next
+	; the fronds: in the picture a frond runs from its stalk at (0.388,0.917) to its tip at (0.941,0.375), and is
+	; about 0.11 wide either side of that line; two rings, the upper one shorter
+	Local ring,fronds,length#,half#,rise#,droop#,y0#,turn#,u#,x#,z#,side
+	For ring=0 To 1
+		fronds=14-ring*5
+		For k=0 To fronds-1
+			length=2.15-ring*0.65 : half=0.38-ring*0.06
+			rise=0.2 : droop=0.75-ring*0.3 : y0=2.6+ring*0.05
+			turn=k*360.0/fronds+ring*20+Jitter(k+ring*20)*12
+			For j=0 To 4
+				u=j/4.0
+				For side=-1 To 1 Step 2
+					x=Cos(turn)*length*u-Sin(turn)*half*side
+					z=Sin(turn)*length*u+Cos(turn)*half*side
+					v=AddVertex(s,x,y0+rise*u-droop*u*u,z,0.388+0.553*u+0.70*0.11*side,0.917-0.542*u+0.71*0.11*side)
+				Next
+			Next
+			v=CountVertices(s)-10
+			For j=0 To 3
+				AddTriangle s,v+j*2,v+j*2+2,v+j*2+3
+				AddTriangle s,v+j*2,v+j*2+3,v+j*2+1
+			Next
+		Next
+	Next
+	UpdateNormals m
+	Return m
+End Function
+
+; The parasols on the sand either side of where the brook meets the sea, half way up the beach (where the ground is
+; 1 m above the sea), out of the tour's way. beachX, beachZ: open sand in front of the three to the east.
+Function MakeBeach()
+	Local i,k,mouth=brookCount-1
+	For i=brookOutside To brookCount-1
+		If GroundY(brookX(i),brookZ(i))<1.0 Then mouth=i : Exit
+	Next
+	Local l#=Sqr(brookX(mouth)^2+brookZ(mouth)^2)
+	Local rx#=brookX(mouth)/l, rz#=brookZ(mouth)/l     ; out to sea, from the island's middle
+	Local tx#=-rz, tz#=rx                               ; along the shore
+	Local parasol=MakeParasol(), e, along#, sx#, sz#
+	Restore Parasols
+	For k=0 To PARASOLS-1
+		Read along
+		FindGround brookX(mouth)+tx*along-rx*12,brookZ(mouth)+tz*along-rz*12,rx*0.25,rz*0.25,1.0
+		e=parasol
+		If k>0 Then e=CopyEntityInstance(parasol)
+		PositionEntity e,wallX,GroundY(wallX,wallZ)-0.05,wallZ
+		RotateEntity e,(Jitter(k+40)-0.5)*6,Jitter(k+50)*360,(Jitter(k+60)-0.5)*6
+		If k<3 Then sx=sx+wallX/3 : sz=sz+wallZ/3
+	Next
+	beachX=sx+rx*3.5 : beachZ=sz+rz*3.5
+End Function
+
+; Stones along both banks of the brook, from the cave's mouth to the sea, about every 0.8 m: each lies where the
+; bank meets the water (but no further out than the water's ribbon reaches), sunk into the ground and tall enough to
+; stand out of the water, so that the water's edge is hidden behind a frame of stones. Every eleventh is a large one,
+; recorded in stoneX/Y/Z (its top) for the crabs.
+Function MakeBrookStones()
+	Local n,i,k,e,side
+	Local stoneBumps=Bumps("rock-textures/rock_boulder_n.jpg")
+	Local stoneWet=RoleTex("wet-stone/wet_spec.png",2)
+	For k=0 To 2
+		bankStone(k)=Model("rocks/rock_"+Mid("245",k+1,1))     ; the flatter ones
+		EntityTexture bankStone(k),stoneBumps,0,1
+		EntityTexture bankStone(k),stoneWet,0,2
+		EntityShininess bankStone(k),0.6
+		EntityColor bankStone(k),140,140,145
+	Next
+	Local run#=0, at#=0, dx#, dz#, l#, f#, x#, z#, wy#, edge#, g#, sc#, big
+	stoneCount=0
+	i=brookOutside+1
+	While i<brookCount-1
+		dx=brookX(i+1)-brookX(i) : dz=brookZ(i+1)-brookZ(i)
+		l=Sqr(dx*dx+dz*dz)
+		If at>run+l
+			run=run+l : i=i+1                         ; on to the next stretch between two of the brook's points
+		Else
+			f=(at-run)/l
+			wy=Mix(brookY(i),brookY(i+1),f)
+			If wy<=0.05 Then Exit                   ; the sea
+			For side=-1 To 1 Step 2
+				; where the bank comes up to the water, but no further out than the water's ribbon
+				For edge=1.0 To 1.5 Step 0.05
+					x=Mix(brookX(i),brookX(i+1),f)+dz/l*edge*side : z=Mix(brookZ(i),brookZ(i+1),f)-dx/l*edge*side
+					If GroundY(x,z)>=wy Then Exit
+				Next
+				edge=edge+(Jitter(n)-0.35)*0.3
+				x=Mix(brookX(i),brookX(i+1),f)+dz/l*edge*side : z=Mix(brookZ(i),brookZ(i+1),f)-dx/l*edge*side
+				k=n Mod 3
+				big=(n Mod 11=3 And stoneCount<=15)
+				sc=0.2+Jitter(n+500)*0.15
+				If big Then sc=0.45+Jitter(n+500)*0.15 : k=0
+				g=GroundY(x,z)
+				; flattened to 0.7 of its height and sunk by a quarter of that; it stands out of the water by 4 cm at least
+				If g+0.52*stoneTall(k)*sc<wy+0.04 Then sc=Limit((wy+0.04-g)/(0.52*stoneTall(k)),sc,0.6)
+				e=CopyEntityInstance(bankStone(k))
+				ScaleEntity e,sc*(0.9+Jitter(n+900)*0.3),sc*0.7,sc*(0.9+Jitter(n+1300)*0.3)
+				PositionEntity e,x,g-0.18*stoneTall(k)*sc,z
+				RotateEntity e,0,Jitter(n+1700)*360,0
+				If big
+					stoneX(stoneCount)=x : stoneY(stoneCount)=g+0.52*stoneTall(k)*sc : stoneZ(stoneCount)=z
+					stoneCount=stoneCount+1
+				EndIf
+				n=n+1
+			Next
+			at=at+0.65+Jitter(n+2100)*0.3
+		EndIf
+	Wend
+	For k=0 To 2 : HideEntity bankStone(k) : Next
+End Function
+
 ; ---------------------------------------------------------------- light
 
 Function MakeLights()
@@ -1240,6 +1415,8 @@ Function MakeIsland(still)
 	MakeBrook
 	MakeForest
 	MakeShallows
+	MakeBeach
+	MakeBrookStones
 	MakeMirrors
 End Function
 

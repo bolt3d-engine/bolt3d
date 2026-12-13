@@ -28,7 +28,8 @@
 ;   36.5 - 38.5           looking up, standing still
 ;   38.5 - 41 4 Forest    up through the palm's fronds into the midday sun: god rays
 ;   41 - 43               looking down again, standing still
-;   43 - 56               along the brook to the beach and out over the shallows
+;   43 - 56               along the brook (framed by stones) to the wide beach with its parasols and out over
+;                         the shallows
 ;   56 - 59   5 Shallows  the wreck through the water
 ;   59 - 68               down through the surface, looking ahead (the water line rises up the picture; fog, tint
 ;                         and wobble come in just under it) to the sea bed
