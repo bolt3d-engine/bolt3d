@@ -146,6 +146,39 @@ missing: CallDLL
 missing: RuntimeStats
 ```
 
+After `ok` and the missing commands, `check` prints **warnings** about mistakes that compile and run but rarely do what
+was meant, one line each, `warning: file(line,col): text [code]`. They are never errors: the exit code stays 0, and a
+program may mean what it says (a space game with no gravity). They look at every included file.
+
+| Code | Warning |
+| --- | --- |
+| `BOLT101` | `EntityBody` is used but `WorldGravity` never is: 3D bodies float. |
+| `BOLT102` | `EntityBody` is used but `UpdateWorld` never is: physics never moves. |
+| `BOLT103` | 2D bodies (`CreateBody`, `CreateBoxBody`, `CreateCircleBody`) but no `UpdateBodies`. |
+| `BOLT104` | 2D bodies but no `BodyGravity`. |
+| `BOLT105` | One entity gets a dynamic body (`EntityBody` with mass) and an `EntityType`: a body is never a source of Blitz's `Collisions`. |
+| `BOLT106` | `PlayMusic` of an OGG, MP3 or WAV file in a program that never asks `ChannelPlaying`: music plays once. |
+| `BOLT107` | `If x <> Null And x\field ...`: `And` evaluates both sides, so the field of `Null` is read. |
+
+```
+$ bolt check game.bb
+ok
+warning: game.bb(12,2): EntityBody is used but WorldGravity never is: bodies have no gravity and float. Call WorldGravity 0,-10,0 (about 5 times the player's height, downwards) after Graphics3D, unless floating is meant. [BOLT101]
+```
+
+None of them fires on Blitz3D's own samples and tutorials or on the games in `samples/blitz/games` (a test checks both).
+
+A compile error whose message does not say what is wrong is followed by a **hint** on the next line of standard error,
+for the mistakes seen most: `Not` right after `And` or `Or` (`a And Not b` is not Blitz: `a And (Not b)` is), a
+reserved word used as a name (`last`, `first`, `before`, `object`, `field`...), an array used before its `Dim` ("Function
+'x' not found"), exponent notation (`1e9`), and a function called as a statement with its arguments in parentheses.
+
+```
+$ bolt check bad.bb
+bad.bb(2,10): Expecting expression
+hint: Blitz does not allow Not right after And: write a And (Not b).
+```
+
 `--release` on `check` compiles the program the way `run --release` would. The result (`ok`, compile errors, missing
 commands) is the same as without it; the option exists so that you can check the exact build you will run.
 

@@ -9,8 +9,10 @@ public sealed class BlitzProgram
     readonly CompiledProgram compiled;
     readonly string mainFile;
 
-    BlitzProgram(BlitzRunOptions options, CompiledProgram compiled, string mainFile, IReadOnlyCollection<string> used, IReadOnlyCollection<string> missing)
+    BlitzProgram(BlitzRunOptions options, CompiledProgram compiled, string mainFile, IReadOnlyCollection<string> used, IReadOnlyCollection<string> missing,
+        IReadOnlyList<string> files)
     {
+        SourceFiles = files;
         this.options = options;
         this.compiled = compiled;
         this.mainFile = mainFile;
@@ -33,6 +35,9 @@ public sealed class BlitzProgram
     internal static BlitzProgram LoadWith(string mainFile, Func<string, string?> read, BlitzRunOptions? options = null) =>
         Compile(ProgramLoader.Load(mainFile, read), options ?? new BlitzRunOptions());
 
+    /// <summary>Every source file of the program, the main file first, then its Include files.</summary>
+    public IReadOnlyList<string> SourceFiles { get; }
+
     /// <summary>The runtime commands the program calls (lower-cased).</summary>
     public IReadOnlyCollection<string> CommandsUsed { get; }
 
@@ -54,7 +59,7 @@ public sealed class BlitzProgram
         var commands = CommandTable.Blitz3D.Merge(implementations.All.Select(c => c.Signature));
         var bound = ProgramBinder.Bind(parsed, commands, implementations, options.Debug);
         var compiled = ProgramCompiler.Compile(bound);
-        return new BlitzProgram(options, compiled, parsed.MainFile, bound.CommandsUsed, bound.Program.CommandsMissing.ToList());
+        return new BlitzProgram(options, compiled, parsed.MainFile, bound.CommandsUsed, bound.Program.CommandsMissing.ToList(), parsed.Files);
     }
 
     // The runtime of this program's run in progress, for RequestPause; null when it is not running.

@@ -23,7 +23,8 @@ public static class BoltCli
         run      Compiles the program and runs it in a window. Debug mode is the default: runtime errors show the
                  Blitz call stack, and Stop, Ctrl+C and Ctrl+Break pause the program at a debugger prompt on the console.
         check    Compiles only. Prints "ok", then "missing: <name>" for each command the program calls that is not
-                 implemented yet.
+                 implemented yet, then "warning: file(line,col): text [code]" for likely mistakes (no WorldGravity,
+                 no UpdateWorld, music played once...). A compile error may be followed by "hint: ...".
 
         Options:
           --release          No debug-mode checks and no debugger (faster). Stop does nothing; Ctrl+C ends the program.
@@ -131,9 +132,10 @@ public static class BoltCli
             catch (BlitzCompileException e)
             {
                 stderr.WriteLine(e.Message);
+                if (HintFor(e, directory) is { } hint) stderr.WriteLine("hint: " + hint);
                 return ExitCompileError;
             }
-            return arguments.Command == CliCommand.Check ? Check(program, stdout) : RunProgram(program, options, arguments, debugger, stdout, stderr, hostFactory);
+            return arguments.Command == CliCommand.Check ? Check(program, stdout, directory) : RunProgram(program, options, arguments, debugger, stdout, stderr, hostFactory);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -172,6 +174,15 @@ public static class BoltCli
         return null;
     }
 
+    /// <summary>The hint after a compile error (see <see cref="CompileHints"/>), looking for arrays' Dims in the .bb files
+    /// beside the program.</summary>
+    internal static string? HintFor(BlitzCompileException e, string directory)
+    {
+        static string? Read(string f) { try { return File.Exists(f) ? File.ReadAllText(f) : null; } catch (IOException) { return null; } }
+        var files = Directory.EnumerateFiles(directory, "*.bb", SearchOption.AllDirectories).Take(200).Prepend(e.Position.File);
+        return CompileHints.For(e, Read, files);
+    }
+
     /// <summary>A source file as the debugger names it: relative to the main file's folder when it is inside it.</summary>
     static string ShortName(string directory, string file)
     {
@@ -179,11 +190,13 @@ public static class BoltCli
         return relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative) ? file : relative;
     }
 
-    static int Check(BlitzProgram program, TextWriter stdout)
+    static int Check(BlitzProgram program, TextWriter stdout, string directory)
     {
         stdout.WriteLine("ok");
         foreach (var name in program.CommandsMissing.Select(ProperName).Order(StringComparer.OrdinalIgnoreCase))
             stdout.WriteLine("missing: " + name);
+        foreach (var warning in BlitzLint.Check(program.SourceFiles))
+            stdout.WriteLine("warning: " + (warning with { File = ShortName(directory, warning.File) }));
         return ExitOk;
     }
 

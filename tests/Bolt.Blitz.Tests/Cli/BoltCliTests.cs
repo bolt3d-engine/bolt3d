@@ -288,4 +288,25 @@ public sealed class BoltCliTests : IDisposable
         Assert.Contains($"(default {Bolt.Blitz.NetGame.NetLimits.DefaultPort})", r.Out);
         Assert.Equal("", r.Err);
     }
+
+    [Fact]
+    public void Check_lists_pitfall_warnings_after_ok_and_still_exits_0()
+    {
+        var file = Write("phys.bb", "Graphics3D 640,480,0,2\nc = CreateCube()\nEntityBody c, 1\nRenderWorld");
+        var r = Run("", "check", file);
+        Assert.Equal(0, r.Exit);
+        var lines = r.Out.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("ok", lines[0]);
+        Assert.StartsWith("warning: phys.bb(3,1): EntityBody is used but WorldGravity never is", lines[1]);
+        Assert.EndsWith("[BOLT101]", lines[1]);
+        Assert.Contains("[BOLT102]", lines[2]);
+    }
+
+    [Fact]
+    public void A_confusing_compile_error_is_followed_by_a_hint()
+    {
+        var r = Run("", "check", Write("bad.bb", "a = 1\nIf a And Not b Then Print 1"));
+        Assert.Equal(1, r.Exit);
+        Assert.EndsWith("bad.bb(2,10): Expecting expression\nhint: Blitz does not allow Not right after And: write a And (Not b).\n", r.Err);
+    }
 }
