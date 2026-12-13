@@ -11,7 +11,7 @@ public sealed class Channel
 {
     private readonly AudioDevice _device;
     private int _pitch;
-    private float _volume, _pan;
+    private float _volume, _pan, _lowPass, _highPass, _reverb;
 
     internal Channel(AudioDevice device, Sound? sound, int source, ChannelStart start, long order, bool is3D = false)
     {
@@ -24,6 +24,7 @@ public sealed class Channel
         _pitch = start.Pitch;
         _volume = start.Volume;
         _pan = is3D ? 0 : start.Pan;
+        _reverb = start.Reverb;
     }
 
     /// <summary>True for a channel from <see cref="Sound.Play3D"/>: placed in the world and heard through the
@@ -83,6 +84,34 @@ public sealed class Channel
             var pan = ClampPan(value);
             if (_device.Control(this, (backend, source) => backend.SetPan(source, pan))) _pan = pan;
         }
+    }
+
+    /// <summary>Muffling, from 0 (none) to 1 (the most): the high frequencies are turned down. Values outside are
+    /// clamped and NaN counts as 0.</summary>
+    public float LowPass
+    {
+        get => _lowPass;
+        set => SetEffects(ClampVolume(value), _highPass, _reverb);
+    }
+
+    /// <summary>Thinning, from 0 (none) to 1 (the most): the low frequencies are turned down.</summary>
+    public float HighPass
+    {
+        get => _highPass;
+        set => SetEffects(_lowPass, ClampVolume(value), _reverb);
+    }
+
+    /// <summary>How much of the channel goes into the world reverb (<see cref="AudioDevice.SetReverb"/>), 0..1.</summary>
+    public float ReverbSend
+    {
+        get => _reverb;
+        set => SetEffects(_lowPass, _highPass, ClampVolume(value));
+    }
+
+    private void SetEffects(float lowPass, float highPass, float reverb)
+    {
+        if (_device.Control(this, (backend, source) => backend.SetEffects(source, lowPass, highPass, reverb)))
+            (_lowPass, _highPass, _reverb) = (lowPass, highPass, reverb);
     }
 
     /// <summary>

@@ -2,8 +2,9 @@ using System.Numerics;
 
 namespace Bolt.Audio;
 
-/// <summary>How a channel starts: whether it loops, its pitch in hertz (always above 0), volume 0..1 and pan -1..1.</summary>
-internal readonly record struct ChannelStart(bool Loop, int Pitch, float Volume, float Pan);
+/// <summary>How a channel starts: whether it loops, its pitch in hertz (always above 0), volume 0..1, pan -1..1 and how
+/// much of it goes into the world reverb, 0..1. A channel always starts unfiltered.</summary>
+internal readonly record struct ChannelStart(bool Loop, int Pitch, float Volume, float Pan, float Reverb = 1);
 
 /// <summary>
 /// What <see cref="AudioDevice"/> needs from a sound system: buffers of decoded sound, and sources that play one buffer
@@ -59,6 +60,16 @@ internal interface IAudioBackend : IDisposable
 
     /// <summary>No more buffers will come: the source finishes once its queue has played.</summary>
     void EndStream(int source);
+
+    /// <summary>False when the sound system cannot filter or reverberate; the two calls below then do nothing.</summary>
+    bool HasEffects { get; }
+
+    /// <summary>The source's filters (0 none .. 1 the most) and how much of it goes into the world reverb (0..1). The
+    /// filters apply to what goes into the reverb as well.</summary>
+    void SetEffects(int source, float lowPass, float highPass, float reverb);
+
+    /// <summary>The world reverb: a name from <see cref="ReverbNames.All"/>, or "" for none, and its loudness 0..1.</summary>
+    void SetReverb(string preset, float mix);
 
     /// <summary>Silences everything without stopping anything.</summary>
     bool Muted { set; }

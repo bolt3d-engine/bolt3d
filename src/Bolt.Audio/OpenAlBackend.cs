@@ -117,6 +117,12 @@ internal sealed unsafe class OpenAlBackend : IAudioBackend
     /// <summary>OpenAL's error flag, cleared by reading it: for tests on a real device.</summary>
     internal AudioError TakeError() => _al.GetError();
 
+    public bool HasEffects => false;
+
+    public void SetEffects(int source, float lowPass, float highPass, float reverb) { }
+
+    public void SetReverb(string preset, float mix) { }
+
     public bool Muted
     {
         set => _al.SetListenerProperty(ListenerFloat.Gain, value ? 0f : 1f);

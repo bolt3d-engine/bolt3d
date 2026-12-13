@@ -138,6 +138,28 @@ public sealed partial class AudioDevice : IDisposable
         }
     }
 
+    /// <summary>True when the device can filter channels and reverberate (also with no device at all, where everything
+    /// is accepted in silence); false only for a sound system without effects. Asking opens the device.</summary>
+    public bool HasEffects
+    {
+        get
+        {
+            lock (_gate) return _closed || Guarded.HasEffects;
+        }
+    }
+
+    /// <summary>The reverb every channel is heard in (each by its <see cref="Channel.ReverbSend"/>): a name from
+    /// <see cref="ReverbNames"/>, or "" (or a name it does not know) for none, and its loudness 0..1.</summary>
+    public void SetReverb(string preset, float mix)
+    {
+        var name = ReverbNames.Canonical(preset) ?? "";
+        var loudness = Channel.ClampVolume(mix);
+        lock (_gate)
+        {
+            if (!_closed) Guarded.SetReverb(name, loudness);
+        }
+    }
+
     internal int CreateBuffer(PcmAudio audio)
     {
         lock (_gate) return _closed ? -1 : Guarded.CreateBuffer(audio);

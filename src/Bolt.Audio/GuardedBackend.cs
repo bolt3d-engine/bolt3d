@@ -59,6 +59,13 @@ internal sealed class GuardedBackend(IAudioBackend inner)
 
     public void EndStream(int source) => Try(() => inner.EndStream(source));
 
+    public bool HasEffects => Try(() => inner.HasEffects, false);
+
+    public void SetEffects(int source, float lowPass, float highPass, float reverb) =>
+        Try(() => inner.SetEffects(source, lowPass, highPass, reverb));
+
+    public void SetReverb(string preset, float mix) => Try(() => inner.SetReverb(preset, mix));
+
     public void SetMuted(bool muted) => Try(() => inner.Muted = muted);
 
     public void SetListener(AlListener listener) => Try(() => inner.SetListener(listener));

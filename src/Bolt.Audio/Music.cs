@@ -58,7 +58,8 @@ public static class Music
             stream.Dispose();
             return (null, "the audio device is closed");
         }
-        return Mp3Decoder.Open(stream) is { } decoder ? Start(device, decoder, loop: false) : (null, NotDecodable);
+        // A film's sound stays out of the world reverb.
+        return Mp3Decoder.Open(stream) is { } decoder ? Start(device, decoder, loop: false, reverb: 0) : (null, NotDecodable);
     });
 
     /// <summary>Starts streaming what <paramref name="open"/> gives on <paramref name="device"/>, as
@@ -72,12 +73,12 @@ public static class Music
 
     private const string NotDecodable = "not a sound file Bolt can decode";
 
-    private static (Channel?, string?) Start(AudioDevice device, IAudioDecoder decoder, bool loop)
+    private static (Channel?, string?) Start(AudioDevice device, IAudioDecoder decoder, bool loop, float reverb = 1)
     {
         MusicStream stream;
         try
         {
-            stream = new MusicStream(decoder, loop, device.StreamChunkSeconds);
+            stream = new MusicStream(decoder, loop, device.StreamChunkSeconds) { Reverb = reverb };
         }
         catch (OutOfMemoryException)
         {
@@ -146,6 +147,9 @@ internal sealed class MusicStream : IDisposable
     internal int ChunkSamples => _chunk.Length;
 
     public bool Loop { get; }
+
+    /// <summary>How much of the music goes into the world reverb.</summary>
+    public float Reverb { get; init; } = 1;
 
     public int Channels => _decoder.Channels;
 
