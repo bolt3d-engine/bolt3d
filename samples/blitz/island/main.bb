@@ -15,6 +15,9 @@
 ;                                       drawing the picture, then ends (a test bounds how fast it turns and finds
 ;                                       where it goes through the sea's surface)
 ;   bolt run main.bb -- bench         prints the time of a frame along the tour and at each stop, then ends
+;   bolt run main.bb -- shots         saves a picture of each stop (shots/stop-1.bmp .. stop-7.bmp, beside this
+;                                       file) on the still clock, then ends; seconds after the word add pictures
+;                                       of those moments: -- shots 31.5 70 also saves shots/at-31.5.bmp, at-70.bmp
 ;
 ; The three files:
 ;   src/world.bb  builds the island (MakeIsland) and keeps it alive: UpdateIsland camera,time# once a frame before
@@ -56,7 +59,8 @@ SetBuffer BackBuffer()
 AppTitle "Bolt: the island"
 
 sweep=(Instr(words,"sweep")>0)
-still=(Instr(words,"still")>0 Or sweep)
+shots=(Instr(words,"shots")>0)
+still=(Instr(words,"still")>0 Or sweep Or shots)
 MakeIsland still
 camera=CreateCamera()
 CameraRange camera,0.1,1300
@@ -128,6 +132,23 @@ If Instr(words,"bench")
 	End
 EndIf
 
+If Instr(words,"shots")
+	; a picture of every stop, and of any other moments given after the word (in seconds: shots 31.5 70), saved
+	; into shots/ beside this file as stop-1.bmp .. stop-7.bmp and at-31.5.bmp; the island's clock stands still
+	CreateDir "shots"
+	For n=1 To 7
+		Shot stopTime(n),"shots/stop-"+n+".bmp"
+	Next
+	rest$=Mid(words,Instr(words,"shots")+5)+" "
+	While Len(rest)>0
+		cut=Instr(rest," ")
+		word$=Left(rest,cut-1)
+		rest=Mid(rest,cut+1)
+		If word<>"" And Instr("0123456789.",Left(word,1))>0 Then Shot Float(word),"shots/at-"+word+".bmp"
+	Wend
+	End
+EndIf
+
 MakeSounds
 start=MilliSecs()
 previous=start
@@ -154,6 +175,23 @@ Repeat
 	Flip
 Until KeyHit(KEY_ESC) Or tourTime>=tourEnd
 End
+
+; ---------------------------------------------------------------- shots
+
+; the tour at t seconds, drawn a few times on the still clock (shadow maps and the sea's mirror settle), saved
+Function Shot(t#,file$)
+	Local frame
+	TourAt camera,t
+	For frame=1 To 3
+		UpdateIsland camera,5
+		TourEffects tourFocus
+		RenderWorld
+		If frame<3 Then Flip False
+	Next
+	SaveBuffer BackBuffer(),file
+	Flip False
+	Print "shot "+t+" s: "+file
+End Function
 
 ; ---------------------------------------------------------------- free flight
 

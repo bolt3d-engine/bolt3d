@@ -13,6 +13,10 @@
 ;   SetIslandZoom cam,z# the camera's zoom. Never call CameraZoom yourself: the sea's mirror camera must zoom with
 ;                        the camera, so the zoom is kept here (islandZoom#). (Written before GetCameraZoom existed; it could read it back now.)
 ;
+; Daylight: a midday sun high in the south-west (SUN_PITCH, SUN_YAW), a bright glow on the sky where it stands, and a
+; brighter ambient light outside that thins to a dimmer one over the passage's first rings (MOUTH_*); the cave's
+; own light (DARK_*, the torches) is not touched by it.
+;
 ; Shadows: at most 12 shadow maps can be drawn at once, the sun takes 3 and a point light 6, and a light without
 ; shadows shines through rock. So every light that is on casts, and which are on follows from where the camera is
 ; (LightIsland): outside the cave the sun alone, in the passage the sun and the passage torch, in the hall the two
@@ -34,8 +38,10 @@ Const RING_MOUTH=5          ; the ring of the cave's axis where the hillside ope
 Const RING_TORCH=10          ; the ring the passage torch stands at
 Const RING_BEND=29           ; the ring where the passage opens into the hall
 Const RING_POOL_END=41      ; the ring where the brook leaves the pool
+Const FOREST_STOP=14         ; the forest stop (tour.bb) stands over brook point brookOutside+FOREST_STOP
 Const INTO_HALL#=33           ; CaveInto# in the hall: rings from the mouth to where the hall has opened
-Const DAY_R=118, DAY_G=124, DAY_B=134      ; ambient light outside
+Const DAY_R=150, DAY_G=156, DAY_B=168      ; ambient light outside: a bright midday
+Const MOUTH_R=118, MOUTH_G=124, MOUTH_B=134  ; ambient light 6 rings into the passage, where the day's light has thinned
 Const DARK_R=14, DARK_G=13, DARK_B=18      ; ambient light deep in the cave
 Const SEA_R=28, SEA_G=104, SEA_B=122       ; the colour of deep water seen from within: fog and what the surface mirrors
 Const SEA_NEAR#=0.5, SEA_FAR#=34           ; the fog range under water
@@ -43,10 +49,17 @@ Const HAZE_NEAR#=250, HAZE_FAR#=1150       ; the fog range above it
 Const MIRROR_MARGIN#=0.94   ; the mirror camera's zoom as a part of the camera's: its picture shows 1/0.94 as much (MakeSea)
 Const MIRROR_UNTIL#=26      ; the sea's mirror picture is drawn while the camera is less than this far into the cave
 Const DEEP_R=38, DEEP_G=92, DEEP_B=104   ; the sea bed's colour where the water is deep
-Const HAZE_R=160, HAZE_G=176, HAZE_B=186   ; the haze towards the horizon: the sky's colour just above it
-Const SUN_PITCH#=26         ; how high the sun stands
+Const HAZE_R=172, HAZE_G=198, HAZE_B=222   ; the haze towards the horizon: the sky's colour just above it, a clear blue
+Const SUN_PITCH#=50         ; how high the sun stands: midday
 Const SUN_YAW#=-35          ; it shines from the south-west
-Const SKY_TURN#=77          ; turns the sky so that its bright side is where the sun stands
+Const SUN_R=255, SUN_G=250, SUN_B=240     ; its colour: a white midday sun
+Const SUN_SIZE#=110         ; the sun's glow on the sky: its half width in metres, 475 m away
+Const SUN_GLOW_R=190, SUN_GLOW_G=186, SUN_GLOW_B=172   ; and how bright it is, added to the sky (not too hot: as it leaves the picture the glow effect must not drop at once)
+Const SUN_PALM_SIZE#=1.6   ; the forest stop's palm (SunPalm): its scale, a tall one
+Const SUN_PALM_ASIDE#=1.6  ; how far to the side of the line to the sun it has its crown
+Const SUN_PALM_CROWN#=7.4  ; and at what height above its foot the line meets it: below the crown's middle, in the fronds
+Const SKY_TURN#=225         ; turns the sky so that the low sun painted on it lies to the side of the tour's views
+Const SKY_R=140, SKY_G=148, SKY_B=166      ; the sky's tint, doubled (SkyFace): above 128 brightens
 
 Dim ground#(192,192)        ; heights, (column from the west, row from the north)
 Dim layer#(2,192,192)       ; 0 grass, 1 rock, 2 how likely a plant stands here
@@ -406,7 +419,10 @@ Function SkyFace(file$,x0#,y0#,z0#,x1#,y1#,z1#,x2#,y2#,z2#,x3#,y3#,z3#)
 	AddVertex s,x0,y0,z0,0,0 : AddVertex s,x1,y1,z1,1,0 : AddVertex s,x2,y2,z2,1,1 : AddVertex s,x3,y3,z3,0,1
 	AddTriangle s,0,1,2 : AddTriangle s,0,2,3
 	Local b=CreateBrush()
+	; the pack's sky is a little grey for midday: doubled and tinted, it is a brighter, bluer sky with whiter clouds
+	TextureBlend t,5
 	BrushTexture b,t
+	BrushColor b,SKY_R,SKY_G,SKY_B
 	BrushFX b,1+8
 	PaintSurface s,b
 	FreeBrush b
@@ -422,6 +438,18 @@ Function MakeSky()
 	ScaleEntity sky,500,500,500
 	RotateEntity sky,0,SKY_TURN,0
 	EntityOrder sky,10
+	; the sun itself, a bright glow on the sky where the sun light comes from (it goes where the sky goes, and like the
+	; sky it is drawn behind everything, so the god rays take it for sky and stream from it)
+	Local disc=CreateSprite(sky)
+	EntityTexture disc,glowTexture
+	EntityBlend disc,3
+	EntityFX disc,1+8
+	EntityColor disc,SUN_GLOW_R,SUN_GLOW_G,SUN_GLOW_B
+	EntityOrder disc,9
+	ScaleSprite disc,SUN_SIZE,SUN_SIZE                               ; (a sprite keeps its own size under the scaled sky)
+	TFormVector Sin(SUN_YAW)*Cos(SUN_PITCH),Sin(SUN_PITCH),-Cos(SUN_YAW)*Cos(SUN_PITCH),0,sky
+	Local l#=Sqr(TFormedX()^2+TFormedY()^2+TFormedZ()^2)          ; (the sky's scale shortens it)
+	PositionEntity disc,TFormedX()/l*0.95,TFormedY()/l*0.95,TFormedZ()/l*0.95
 End Function
 
 Function MakeSea()
@@ -1027,7 +1055,7 @@ Function Scatter(original,count,small#,large#,nearBrook)
 End Function
 
 Function MakeForest()
-	Local file$,bumps$,count,small#,large#,sway#,nearBrook,casts,plant,speed#
+	Local file$,bumps$,count,small#,large#,sway#,nearBrook,casts,plant,speed#,palm
 	SeedRnd 20261204
 	Restore Plants
 	Repeat
@@ -1041,7 +1069,9 @@ Function MakeForest()
 		EntitySway plant,sway,speed
 		EntityCastShadows plant,casts
 		Scatter plant,count,small,large,nearBrook
+		If file="palm-trees-v3/palm_v3_bend" Then palm=plant
 	Forever
+	SunPalm palm
 	; a few logs by the brook
 	Local wood=Model("dry-log/log")
 	EntityTexture wood,Bumps("dry-log/log_n.jpg"),0,1
@@ -1075,6 +1105,27 @@ Function MakeForest()
 		PositionEntity e,x,GroundY(x,z)-0.3*sc,z
 		RotateEntity e,0,k*67,0
 	Next
+End Function
+
+; a bent palm on the brook's bank at the forest stop, leaning over the water so that its crown stands between the
+; camera there and the sun: the sun shines through its drooping fronds (the god rays, tour.bb). Its crown's middle is
+; 3.66 m out along the model's x and 0.69 m along its z from its foot, 6.3 m up, at scale 1.
+Function SunPalm(palm)
+	Local i=brookOutside+FOREST_STOP
+	Local cx#=brookX(i)+0.8, cy#=brookY(i)+2.2, cz#=brookZ(i)       ; the forest stop's camera
+	Local hx#=Sin(SUN_YAW), hz#=-Cos(SUN_YAW)                       ; towards the sun, level
+	Local x#=cx+hz*5, z#=cz-hx*5, far#, k
+	Local e=CopyEntityInstance(palm)
+	ScaleEntity e,SUN_PALM_SIZE,SUN_PALM_SIZE,SUN_PALM_SIZE
+	RotateEntity e,0,180+SUN_YAW,0                                  ; leaning towards the line to the sun
+	For k=1 To 4        ; the foot moved until the crown is on the line (the ground's height changes as it goes)
+		PositionEntity e,x,GroundY(x,z)-0.06,z
+		TFormPoint 3.66,0,0.69,e,0
+		far=(GroundY(x,z)+SUN_PALM_CROWN-cy)/Tan(SUN_PITCH)
+		x=x+cx+hx*far-hz*SUN_PALM_ASIDE-TFormedX()
+		z=z+cz+hz*far+hx*SUN_PALM_ASIDE-TFormedZ()
+	Next
+	PositionEntity e,x,GroundY(x,z)-0.06,z
 End Function
 
 ; ---------------------------------------------------------------- the shallows and the dive
@@ -1161,7 +1212,7 @@ End Function
 Function MakeLights()
 	sun=CreateLight(1)
 	RotateEntity sun,SUN_PITCH,SUN_YAW,0
-	LightColor sun,255,240,212
+	LightColor sun,SUN_R,SUN_G,SUN_B
 	LightShadowSize sun,2048
 	LightShadowDistance sun,140
 	LightShadowSoftness sun,1.5
@@ -1296,8 +1347,9 @@ Function LightIsland(into#)
 	Local n,level#
 	Local day#=1-Smooth(21,22,into)
 	Local dark#=Smooth(6,24,into)             ; daylight seeps a long way down the passage
-	AmbientLight Mix(DAY_R,DARK_R,dark),Mix(DAY_G,DARK_G,dark),Mix(DAY_B,DARK_B,dark)
-	LightColor sun,255*day,240*day,212*day
+	Local mouth#=Smooth(0,6,into)             ; the bright day outside thins over the first rings of the passage
+	AmbientLight Mix(Mix(DAY_R,MOUTH_R,mouth),DARK_R,dark),Mix(Mix(DAY_G,MOUTH_G,mouth),DARK_G,dark),Mix(Mix(DAY_B,MOUTH_B,mouth),DARK_B,dark)
+	LightColor sun,SUN_R*day,SUN_G*day,SUN_B*day
 	goldLevel=Smooth(31,INTO_HALL,into)
 	If goldLevel>0 Then ShowEntity goldLight Else HideEntity goldLight
 	level=Smooth(15,19,into)

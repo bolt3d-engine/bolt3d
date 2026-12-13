@@ -23,9 +23,12 @@
 ;   12 - 25               turning round to the passage (4.5 s), through the bend where the light changes hands,
 ;                         and along the passage
 ;   25 - 27   3 Exit      the mouth ahead, glow and a too-bright day outside
-;   27 - 38               out into the day (the eye adapts: glow and brightness ease off), down the brook
-;   38 - 41   4 Forest    palms, shadows, god rays
-;   41 - 56               along the brook to the beach and out over the shallows
+;   27 - 36.5             out into the day (the eye adapts: glow and brightness ease off), down the brook to a
+;                         stop under a palm leaning over it
+;   36.5 - 38.5           looking up, standing still
+;   38.5 - 41 4 Forest    up through the palm's fronds into the midday sun: god rays
+;   41 - 43               looking down again, standing still
+;   43 - 56               along the brook to the beach and out over the shallows
 ;   56 - 59   5 Shallows  the wreck through the water
 ;   59 - 68               down through the surface, looking ahead (the water line rises up the picture; fog, tint
 ;                         and wobble come in just under it) to the sea bed
@@ -41,6 +44,8 @@
 ; surface (islandWet#).
 
 Const KEYS=40
+Const FOREST_ASIDE#=12      ; the forest stop looks this many degrees to one side of the sun
+Const FOREST_UP#=31         ; and this far up
 
 Dim keyTime#(KEYS) : Dim keyRest(KEYS) : Dim keyZoom#(KEYS) : Dim keyFocus#(KEYS)
 Dim keyAt#(KEYS,2)          ; where the camera is: x, y, z
@@ -121,10 +126,16 @@ Function MakeTour()
 	; out through the mouth and down the brook
 	TourCaveKey 30.5,5,6,False
 	TourBrookKey 34,brookOutside+5,2.0,12,0,False
-	; 4 the forest: over the brook, looking downstream with the sun at the edge of the picture
-	i=brookOutside+14
-	TourKey 38,brookX(i)+0.8,brookY(i)+2.2,brookZ(i),brookX(i)+3.5,brookY(i)-2.5,brookZ(i)-24,1,0,True
+	; 4 the forest: the camera stops over the brook, under the palm that leans over it there (SunPalm, world.bb), and
+	; looks up into the sun through its fronds; then down again before it goes on. Only turning, not moving, while it
+	; looks up: the crown stays between it and the sun, which comes into the picture and leaves it behind the fronds
+	; (moving under the crown while looking up would let the whole sun in at once).
+	i=brookOutside+FOREST_STOP
+	x=brookX(i)+0.8 : y=brookY(i)+2.2 : z=brookZ(i)
+	TourKey 36.5,x,y,z,x+Sin(SUN_YAW+FOREST_ASIDE)*24,y-24*Tan(6),z-Cos(SUN_YAW+FOREST_ASIDE)*24,1,0,True
+	TourKey 38.5,x,y,z,x+Sin(SUN_YAW+FOREST_ASIDE)*24,y+24*Tan(FOREST_UP),z-Cos(SUN_YAW+FOREST_ASIDE)*24,1,0,True
 	TourRest 41 : stopTime(4)=39.5
+	TourKey 43,x,y,z,x+Sin(SUN_YAW+FOREST_ASIDE)*24,y-24*Tan(6),z-Cos(SUN_YAW+FOREST_ASIDE)*24,1,0,True
 
 	; along the brook to the beach, and out over the shallows
 	TourBrookKey 46,brookCount-10,2.3,9,0,False
@@ -190,7 +201,7 @@ End Function
 
 ; the camera effects, attached in the order they work in; TourEffects sets them
 Function MakeEffects(cam,still)
-	fxRays=CreateGodRays() : GodRaysLight fxRays,sun : GodRaysLength fxRays,0.45
+	fxRays=CreateGodRays() : GodRaysLight fxRays,sun : GodRaysLength fxRays,0.8
 	fxGlow=CreateGlow()
 	fxFocus=CreateDepthOfField() : DepthOfFieldFocus fxFocus,0.8 : DepthOfFieldRange fxFocus,0.5
 	fxFilter=CreateColorFilter()
@@ -247,7 +258,7 @@ Function TourEffects(focus#)
 	Local level#
 
 	; god rays: outside, above the water
-	level=0.4*(1-cave)*dry
+	level=0.5*(1-cave)*dry
 	EffectEnable fxRays,level>0
 	GodRaysStrength fxRays,level
 
