@@ -19,12 +19,14 @@
 ;                                       file) on the still clock, then ends; seconds after the word add pictures
 ;                                       of those moments: -- shots 31.5 70 also saves shots/at-31.5.bmp, at-70.bmp
 ;
-; The three files:
+; The four files:
 ;   src/world.bb  builds the island (MakeIsland) and keeps it alive: UpdateIsland camera,time# once a frame before
 ;              RenderWorld moves water, flames, drops and bubbles and does everything that follows from where the
 ;              camera is (the cave's darkness, which lights cast shadows, fog above and under water, the sea's
 ;              mirror picture). It leaves islandInto# (how far into the cave) and islandWet# (how far under the
 ;              sea's surface) for the others.
+;   src/life.bb   the animals, made by MakeIsland and moved by UpdateIsland on the island's time: crabs, lobsters,
+;              fish, gulls and deer.
 ;   src/tour.bb   the tour's timeline (TourAt camera,seconds#; the stops and what each shows are listed there) and
 ;              the camera effects, set once a frame from islandInto# and islandWet# (TourEffects).
 ;   main.bb       this file: the loop, free flight, and the sound.
@@ -40,6 +42,7 @@
 ; shore is near.
 
 Include "src/world.bb"
+Include "src/life.bb"
 Include "src/tour.bb"
 
 Const KEY_ESC=1, KEY_SPACE=57, KEY_W=17, KEY_A=30, KEY_S=31, KEY_D=32, KEY_Q=16, KEY_E=18, KEY_SHIFT=42

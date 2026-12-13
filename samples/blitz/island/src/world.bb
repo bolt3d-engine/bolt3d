@@ -12,7 +12,9 @@
 ; first 17 m inland from the sea's edge free of grass: a wide beach, where five parasols stand (MakeBeach); rounded
 ; river stones lie along the brook from the cave's mouth to the sea (MakeBrookStones). For the animals: beachX#,
 ; beachZ# is open sand among the parasols, and stoneX/Y/Z#(0 .. stoneCount-1) are the tops of flat-topped boulders
-; by the brook.
+; by the brook. The animals themselves are in life.bb (MakeLife, UpdateLife, called from here); the plants' instances
+; are kept in plantE/plantX/plantZ so that it can clear the deer's clearing of them, and MoreBushes keeps that
+; clearing free of the extra bushes it sets along the brook's banks.
 ;
 ;   SetIslandZoom cam,z# the camera's zoom. Never call CameraZoom yourself: the sea's mirror camera must zoom with
 ;                        the camera, so the zoom is kept here (islandZoom#). (Written before GetCameraZoom existed; it could read it back now.)
@@ -99,6 +101,8 @@ Global boatX#, boatZ#, diveX#, diveZ#    ; the wreck in the shallows and the div
 Global islandStill                       ; plants and wobbles stand still
 Global islandWet#                        ; set by UpdateIsland: 0 above the sea .. 1 under it, changing from 6 cm above the surface to 2 cm under it
 Global islandInto#                       ; set by UpdateIsland: CaveInto# of the camera
+Global islandCamX#, islandCamZ#          ; set by UpdateIsland: where the camera is (for UpdateLife)
+Global islandCamDX#, islandCamDZ#        ; and the way it looks, level (not of length 1)
 
 Global sun, sunLit=True                  ; sunLit: shown and casting
 Dim torchLevel#(TORCHES-1)               ; how brightly each torch lights, 0 (out: hidden, not casting) to 1
@@ -117,6 +121,10 @@ Global stoneCount
 Const ROUND_STONES=6                     ; shapes of the brook's rounded stones (MakeRoundStone): 0 and 1 flat-topped boulders
 Dim roundStone(ROUND_STONES-1)           ; (hidden; instances of them lie along the brook)
 Dim roundStoneTop#(ROUND_STONES-1)       ; the height of each one's top above its middle, at scale 1
+Const PLANTS_MAX=2000
+Dim plantE(PLANTS_MAX-1), plantX#(PLANTS_MAX-1), plantZ#(PLANTS_MAX-1)   ; the plants' instances (Scatter, MoreBushes)
+Global plantCount
+Const MORE_BUSHES=90                     ; bushes along the brook's banks (MoreBushes)
 
 .CavePath
 Data 15.95,-12.8,2.4,2.6
@@ -1090,14 +1098,24 @@ Function Scatter(original,count,small#,large#,nearBrook)
 			ScaleEntity e,sc,sc,sc
 			PositionEntity e,x,GroundY(x,z)-0.06,z
 			RotateEntity e,0,Rnd(0,360),0
+			If placed>0 Then RecordPlant e,x,z
 			placed=placed+1
 		EndIf
 	Wend
 	If placed=0 Then HideEntity original
 End Function
 
+; a plant's instance, kept so that the deer's clearing can be cleared (MakeLife)
+Function RecordPlant(e,x#,z#)
+	If plantCount<PLANTS_MAX
+		plantE(plantCount)=e : plantX(plantCount)=x : plantZ(plantCount)=z
+		plantCount=plantCount+1
+	EndIf
+End Function
+
 Function MakeForest()
 	Local file$,bumps$,count,small#,large#,sway#,nearBrook,casts,plant,speed#,palm
+	Local bush1,bush3,leafy
 	SeedRnd 20261204
 	Restore Plants
 	Repeat
@@ -1112,8 +1130,12 @@ Function MakeForest()
 		EntityCastShadows plant,casts
 		Scatter plant,count,small,large,nearBrook
 		If file="palm-trees-v3/palm_v3_bend" Then palm=plant
+		If file="tropical-shrubs/shrub_2" Then bush1=plant
+		If file="tropical-shrubs/shrub_4" Then bush3=plant
+		If file="tropical-shrubs/shrub_5" Then leafy=plant
 	Forever
 	SunPalm palm
+	MoreBushes bush1,bush3,leafy
 	; a few logs by the brook
 	Local wood=Model("dry-log/log")
 	EntityTexture wood,Bumps("dry-log/log_n.jpg"),0,1
@@ -1146,6 +1168,36 @@ Function MakeForest()
 		ScaleEntity e,sc,sc,sc
 		PositionEntity e,x,GroundY(x,z)-0.3*sc,z
 		RotateEntity e,0,k*67,0
+	Next
+End Function
+
+; More bushes on the brook's banks outside the cave, 3.5 to 10 m from the water, where the ground is grass and not
+; the beach, out of the cave mouth's lane and of the deer's clearing (DeerPlace, life.bb): instances of the three
+; shrubs above that cast no shadow (cheaper by far), placed by Jitter (not Rnd: the seaweed after them keeps its
+; numbers).
+Function MoreBushes(a,b,c)
+	Local k,n,i,e,x#,z#,side#,far#,sc#,tries
+	DeerPlace
+	For k=0 To MORE_BUSHES-1
+		For tries=0 To 9
+			n=k*10+tries
+			i=brookOutside+2+Floor(Jitter(n+9000)*(brookCount-brookOutside-4))
+			side=1-2*Floor(Jitter(n+9100)*1.99)
+			far=3.5+Jitter(n+9200)*6.5
+			x=brookX(i)+side*far*0.8+(Jitter(n+9300)-0.5)*3 : z=brookZ(i)+side*far*0.6+(Jitter(n+9400)-0.5)*3
+			If GroundY(x,z)>1.5 And LayerAt(0,x,z)>0.3 And OffTheWay(x,z) And InClearing(x,z,1.5)=False Then Exit
+		Next
+		If tries<10
+			e=a
+			If k Mod 3=1 Then e=b
+			If k Mod 3=2 Then e=c
+			e=CopyEntityInstance(e)
+			sc=0.9+Jitter(n+9500)*0.7
+			ScaleEntity e,sc,sc,sc
+			PositionEntity e,x,GroundY(x,z)-0.06,z
+			RotateEntity e,0,Jitter(n+9600)*360,0
+			RecordPlant e,x,z
+		EndIf
 	Next
 End Function
 
@@ -1530,6 +1582,7 @@ Function MakeIsland(still)
 	MakeShallows
 	MakeBeach
 	MakeBrookStones
+	MakeLife
 	MakeMirrors
 End Function
 
@@ -1673,6 +1726,8 @@ Function UpdateIsland(cam,t#)
 	; ---- where the camera is, and the light that goes with it
 	Local into#=CaveInto(x,y,z)
 	islandInto=into
+	islandCamX=x : islandCamZ=z
+	TFormVector 0,0,1,cam,0 : islandCamDX=TFormedX() : islandCamDZ=TFormedZ()
 	islandWet=(1-Smooth(-0.02,0.06,y))*(1-Limit(into,0,1))
 	LightIsland into
 
@@ -1700,6 +1755,7 @@ Function UpdateIsland(cam,t#)
 	PositionTexture poolBumps,-t*0.015,t*0.02
 
 	UpdateCave t
+	UpdateLife t
 
 	; ---- bubbles rise from the sea bed and sway
 	For n=0 To BUBBLES-1

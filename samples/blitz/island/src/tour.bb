@@ -24,16 +24,18 @@
 ;                         and along the passage
 ;   25 - 27   3 Exit      the mouth ahead, glow and a too-bright day outside
 ;   27 - 36.5             out into the day (the eye adapts: glow and brightness ease off), down the brook to a
-;                         stop under a palm leaning over it
+;                         stop under a palm leaning over it; ahead on the right, deer in a clearing (one walking
+;                         across, two grazing: life.bb)
 ;   36.5 - 38.5           looking up, standing still
 ;   38.5 - 41 4 Forest    up through the palm's fronds into the midday sun: god rays
-;   41 - 43               looking down again, standing still
-;   43 - 56               along the brook (river stones on its banks) to the wide beach with its parasols and out over
-;                         the shallows
+;   41 - 43               looking down again, standing still: the deer again
+;   43 - 56               along the brook (river stones on its banks, crabs crawling between the larger ones) to the wide beach with
+;                         its parasols, crabs and lobsters on the sand either side of the brook's mouth and gulls
+;                         circling over it, and out over the shallows (a school of fish round the wreck)
 ;   56 - 59   5 Shallows  the wreck through the water
 ;   59 - 68               down through the surface, looking ahead (the water line rises up the picture; fog, tint
 ;                         and wobble come in just under it) to the sea bed
-;   68 - 71   6 Dive      caustics, seaweed, bubbles
+;   68 - 71   6 Dive      caustics, seaweed, bubbles, two schools of fish and crabs on the sea bed
 ;   71 - 86               up towards the window of sky and through the surface, then backing out to sea with the
 ;                         island in view
 ;   86 - 90   7 Surface   the whole island and its mirror image; the program ends at 90
