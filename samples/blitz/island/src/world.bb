@@ -9,9 +9,10 @@
 ; Units are metres, y up, the sea at y = 0. The ground comes from media/terrain/height.png and layers.png, drawn
 ; with the other generated textures by tools/IslandMedia/make_island_media.py. The cave's axis (CavePath) and the
 ; brook's course (BrookPath) are the same numbers as in that script: change both together. The script keeps the
-; first 17 m inland from the sea's edge free of grass: a wide beach, where five parasols stand (MakeBeach); stones
-; frame the brook from the cave's mouth to the sea (MakeBrookStones). For the animals: beachX#, beachZ# is open sand
-; among the parasols, and stoneX/Y/Z#(0 .. stoneCount-1) are the tops of the larger brook stones.
+; first 17 m inland from the sea's edge free of grass: a wide beach, where five parasols stand (MakeBeach); rounded
+; river stones lie along the brook from the cave's mouth to the sea (MakeBrookStones). For the animals: beachX#,
+; beachZ# is open sand among the parasols, and stoneX/Y/Z#(0 .. stoneCount-1) are the tops of flat-topped boulders
+; by the brook.
 ;
 ;   SetIslandZoom cam,z# the camera's zoom. Never call CameraZoom yourself: the sea's mirror camera must zoom with
 ;                        the camera, so the zoom is kept here (islandZoom#). (Written before GetCameraZoom existed; it could read it back now.)
@@ -113,9 +114,9 @@ Global brookWater, brookInCave, poolWater
 Global beachX#, beachZ#                  ; open sand in the middle of the beach, among the parasols (MakeBeach)
 Dim stoneX#(15), stoneY#(15), stoneZ#(15) ; the tops of the larger stones along the brook (MakeBrookStones)
 Global stoneCount
-Dim bankStone(2)                         ; the brook's stones: rock_2, rock_4, rock_5 (hidden; instances lie on the banks)
-Dim stoneTall#(2)                        ; their heights at scale 1
-stoneTall(0)=0.94 : stoneTall(1)=1.54 : stoneTall(2)=1.34
+Const ROUND_STONES=6                     ; shapes of the brook's rounded stones (MakeRoundStone): 0 and 1 flat-topped boulders
+Dim roundStone(ROUND_STONES-1)           ; (hidden; instances of them lie along the brook)
+Dim roundStoneTop#(ROUND_STONES-1)       ; the height of each one's top above its middle, at scale 1
 
 .CavePath
 Data 15.95,-12.8,2.4,2.6
@@ -1350,74 +1351,148 @@ Function MakeBeach()
 	beachX=sx+rx*3.5 : beachZ=sz+rz*3.5
 End Function
 
-; Stones along both banks of the brook, from the cave's mouth to the sea, about every 0.8 m: each lies where the
-; bank meets the water (but no further out than the water's ribbon reaches), sunk into the ground and tall enough to
-; stand out of the water, so that the water's edge is hidden behind a frame of stones. Over the last 3 m of the
-; water's fall to the sea (the beach) they get smaller and further apart, down to half size and twice the spacing,
-; so that the mouth stays light. Every eleventh is a large one, recorded in stoneX/Y/Z (its top) for the crabs. They
-; are greyed: the rock picture is a warm sandstone.
-Function MakeBrookStones()
-	Local n,i,k,e,side
-	Local stoneBumps=Bumps("rock-textures/rock_boulder_n.jpg")
-	Local stoneWet=RoleTex("wet-stone/wet_spec.png",2)
-	; the rocks' own picture, doubled (TextureBlend 5) so that a colour can push its warm sandstone (168,130,107 on
-	; average) to a grey: 2 x 168 x 80/255 = 105, 2 x 130 x 102/255 = 104, 2 x 107 x 123/255 = 103
-	Local grey=Tex("rock-textures/rock_boulder.jpg") : TextureBlend grey,5
-	For k=0 To 2
-		bankStone(k)=Model("rocks/rock_"+Mid("245",k+1,1))     ; the flatter ones
-		EntityTexture bankStone(k),grey,0,0
-		EntityTexture bankStone(k),stoneBumps,0,1
-		EntityTexture bankStone(k),stoneWet,0,2
-		EntityShininess bankStone(k),0.6
-		EntityColor bankStone(k),80,102,123
+; A soft, low grain for the rounded stones, drawn here: grey 128 (which, doubled by TextureBlend 5, leaves the vertex
+; colours as they are) give or take a little, in blotches and specks. Soft enough that it may be laid on from above
+; (MakeRoundStone) without its stretch down the stones' sides showing.
+Function StoneGrain()
+	Local t=CreateTexture(128,128,1+8)
+	Local buffer=TextureBuffer(t)
+	Local x,y,u#,w#,a#,b#,c#,d#,i,j,g
+	LockBuffer buffer
+	For y=0 To 127
+		For x=0 To 127
+			u=x/16.0 : w=y/16.0 : i=Floor(u) : j=Floor(w) : u=u-i : w=w-j
+			u=u*u*(3-2*u) : w=w*w*(3-2*w)
+			a=Jitter((j Mod 8)*8+(i Mod 8)) : b=Jitter((j Mod 8)*8+((i+1) Mod 8))
+			c=Jitter(((j+1) Mod 8)*8+(i Mod 8)) : d=Jitter(((j+1) Mod 8)*8+((i+1) Mod 8))
+			g=128+(Mix(Mix(a,b,u),Mix(c,d,u),w)-0.5)*36+(Jitter(y*128+x+7000)-0.5)*14
+			WritePixelFast x,y,$FF000000+g*$10101,buffer
+		Next
 	Next
-	Local run#=0, at#=0, dx#, dz#, l#, f#, x#, z#, wy#, edge#, g#, sc#, big, inland#
+	UnlockBuffer buffer
+	TextureBlend t,5
+	Return t
+End Function
+
+; One of the brook's rounded stones, rolled smooth by the water: a sphere flattened and squashed (its own way for each
+; v), its surface swelling and sinking a little in broad waves (worked out from where each vertex points, so the
+; sphere's seam stays closed), a flat top for the boulders (v 0 and 1), grey to beige, and darker low down where the
+; water wets it. Its middle is at the origin, about 1 m across.
+Function MakeRoundStone(v,grey,bumps,wet)
+	Local m=CreateSphere(9)
+	Local s=GetSurface(m,1)
+	Local sx#=1, sy#=0.42+Jitter(v*7+1)*0.2, sz#=0.6+Jitter(v*7+2)*0.35
+	Local tone#=0.72+Jitter(v*7+3)*0.4, warm#=Jitter(v*7+4)*0.15
+	If v<2 Then sy=0.5 : sz=0.85
+	Local k,x#,y#,z#,n#,px#,py#,pz#,l#,w#,top#=-1
+	For k=0 To CountVertices(s)-1
+		x=VertexX(s,k) : y=VertexY(s,k) : z=VertexZ(s,k)
+		n=1+0.12*Sin(x*140+v*41)*Sin(y*95+v*17)+0.08*Sin(z*170+x*60+v*29)+0.06*Sin(x*250-z*190+v*53)
+		px=x*n*sx : py=y*n*sy : pz=z*n*sz
+		If v<2 And py>0.55*sy Then py=0.55*sy+(py-0.55*sy)*0.3     ; the boulders' flat tops
+		If py>top Then top=py
+		VertexCoords s,k,px*0.5,py*0.5,pz*0.5
+		VertexTexCoords s,k,px*0.7+v*0.31,pz*0.7+py*0.35+v*0.17   ; the picture laid on from above: no pinch at the poles
+		l=Sqr((x/sx)^2+(y/sy)^2+(z/sz)^2)
+		VertexNormal s,k,x/sx/l,y/sy/l,z/sz/l
+		w=1-0.4*Limit((0.15-y)/0.6,0,1)                             ; wet, and so darker, low down
+		VertexColor s,k,120*tone*w*(1+warm),115*tone*w*(1+warm*0.6),106*tone*w
+	Next
+	roundStoneTop(v)=top*0.5
+	EntityTexture m,grey,0,0
+	EntityTexture m,bumps,0,1
+	EntityTexture m,wet,0,2
+	EntityShininess m,0.35
+	EntityFX m,2
+	Return m
+End Function
+
+; one rounded stone of shape v, radius r (metres, about), its middle a share `sink` of its height below the ground at
+; x, z; returns the height of its top
+Function LayStone#(v,r#,x#,z#,sink#,n)
+	Local e=CopyEntityInstance(roundStone(v))
+	Local sy#=r*(0.85+Jitter(n+3100)*0.3)
+	ScaleEntity e,r*2*(0.9+Jitter(n+3300)*0.2),sy*2,r*2*(0.9+Jitter(n+3500)*0.2)
+	Local y#=GroundY(x,z)+roundStoneTop(v)*sy*2*(1-2*sink)
+	PositionEntity e,x,y,z
+	RotateEntity e,(Jitter(n+3700)-0.5)*14,Jitter(n+3900)*360,(Jitter(n+4100)-0.5)*14
+	Return y+roundStoneTop(v)*sy*2
+End Function
+
+; Natural stones along the brook, from the cave's mouth to the sea: rounded boulders and pebbles of many sizes, as the
+; water left them. Every 0.9 m down the brook each bank may get a cluster (a larger stone among a few pebbles, some
+; lying in the water), more often on the outside of a bend, where the water throws them; between the clusters there
+; are gaps, and now and then a lone pebble or two. Towards the sea (the last 3 m of the water's fall) they are fewer
+; and smaller. Up to 16 flat-topped boulders are recorded in stoneX/Y/Z (their tops) for the crabs.
+Function MakeBrookStones()
+	Local v,n,i,k,side,count
+	Local grey=StoneGrain()
+	Local bumps=Bumps("rock-textures/rock_boulder_n.jpg")
+	Local wet=RoleTex("wet-stone/wet_spec.png",2)
+	For v=0 To ROUND_STONES-1 : roundStone(v)=MakeRoundStone(v,grey,bumps,wet) : Next
+	Local run#=0, at#=0, dx#, dz#, l#, f#, cx#, cz#, wy#, edge#, inland#, outside#, chance#, r#, top#
+	Local px#, pz#, mx#, mz#, along#, across#, x#, z#, i0, i1
 	stoneCount=0
 	i=brookOutside+1
 	While i<brookCount-1
 		dx=brookX(i+1)-brookX(i) : dz=brookZ(i+1)-brookZ(i)
 		l=Sqr(dx*dx+dz*dz)
 		If at>run+l
-			run=run+l : i=i+1                         ; on to the next stretch between two of the brook's points
+			run=run+l : i=i+1                       ; on to the next stretch between two of the brook's points
 		Else
 			f=(at-run)/l
+			cx=Mix(brookX(i),brookX(i+1),f) : cz=Mix(brookZ(i),brookZ(i+1),f)
 			wy=Mix(brookY(i),brookY(i+1),f)
-			If wy<=0.05 Then Exit                   ; the sea
-			inland=Limit(wy/3.0,0,1)                ; 1 up the brook .. 0 at the sea
+			If wy<=0.05 Then Exit                 ; the sea
+			inland=Limit(wy/3.0,0,1)              ; 1 up the brook .. 0 at the sea
+			; the bend here: the middle of the chord from 3 points back to 3 points on lies on its inside
+			i0=i-3 : If i0<brookOutside Then i0=brookOutside
+			i1=i+4 : If i1>brookCount-1 Then i1=brookCount-1
+			mx=(brookX(i0)+brookX(i1))/2-cx : mz=(brookZ(i0)+brookZ(i1))/2-cz
 			For side=-1 To 1 Step 2
+				px=dz/l*side : pz=-dx/l*side      ; across, towards this bank
+				outside=Limit(-(px*mx+pz*mz)/1.2,0,1)
 				; where the bank comes up to the water, but no further out than the water's ribbon
 				For edge=1.0 To 1.5 Step 0.05
-					x=Mix(brookX(i),brookX(i+1),f)+dz/l*edge*side : z=Mix(brookZ(i),brookZ(i+1),f)-dx/l*edge*side
-					If GroundY(x,z)>=wy Then Exit
+					If GroundY(cx+px*edge,cz+pz*edge)>=wy Then Exit
 				Next
-				If edge>1.5 Then edge=1.5               ; (the loop leaves it one step past the end)
-				edge=edge+(Jitter(n)-0.35)*0.3
-				x=Mix(brookX(i),brookX(i+1),f)+dz/l*edge*side : z=Mix(brookZ(i),brookZ(i+1),f)-dx/l*edge*side
-				k=n Mod 3
-				big=(n Mod 11=3 And stoneCount<=15)
-				sc=0.2+Jitter(n+500)*0.15
-				If big Then sc=0.45+Jitter(n+500)*0.15 : k=0
-				sc=sc*Mix(0.5,1,inland)
-				g=GroundY(x,z)
-				; flattened to 0.7 of its height and sunk by a quarter of that; it stands out of the water by 4 cm at
-				; least, but grows for that no larger than 0.6 up the brook and 0.3 at the sea
-				If g+0.52*stoneTall(k)*sc<wy+0.04 And sc<Mix(0.3,0.6,inland)
-					sc=Limit((wy+0.04-g)/(0.52*stoneTall(k)),sc,Mix(0.3,0.6,inland))
-				EndIf
-				e=CopyEntityInstance(bankStone(k))
-				ScaleEntity e,sc*(0.9+Jitter(n+900)*0.3),sc*0.7,sc*(0.9+Jitter(n+1300)*0.3)
-				PositionEntity e,x,g-0.18*stoneTall(k)*sc,z
-				RotateEntity e,0,Jitter(n+1700)*360,0
-				If big
-					stoneX(stoneCount)=x : stoneY(stoneCount)=g+0.52*stoneTall(k)*sc : stoneZ(stoneCount)=z
-					stoneCount=stoneCount+1
+				If edge>1.5 Then edge=1.5         ; (the loop leaves it one step past the end)
+				chance=(0.32+0.45*outside)*Mix(0.5,1,inland)
+				If Jitter(n+5000)<chance
+					; a cluster: one larger stone, a boulder now and then, and pebbles round it
+					count=3+Floor(Jitter(n+5100)*4.99)
+					For k=0 To count
+						along=(Jitter(n+5200)-0.5)*1.2 : across=(Jitter(n+5300)-0.55)*1.0
+						If k=0
+							along=0 : across=-0.05
+							r=0.18+Jitter(n+5400)*0.18 : v=2+Floor(Jitter(n+5500)*3.99)
+							If Jitter(n+5600)<0.3+0.3*outside Then r=0.38+Jitter(n+5400)*0.22 : v=Floor(Jitter(n+5500)*1.99)
+						Else
+							r=0.06+Jitter(n+5400)^2*0.16 : v=2+Floor(Jitter(n+5500)*3.99)
+						EndIf
+						r=r*Mix(0.6,1,inland)
+						x=cx+px*(edge+across)+dx/l*along : z=cz+pz*(edge+across)+dz/l*along
+						top=LayStone(v,r,x,z,0.25+Jitter(n+5700)*0.2,n)
+						If v<2 And r>0.3 And stoneCount<=15
+							stoneX(stoneCount)=x : stoneY(stoneCount)=top : stoneZ(stoneCount)=z
+							stoneCount=stoneCount+1
+						EndIf
+						n=n+1
+					Next
+				ElseIf Jitter(n+5800)<0.5
+					; a lone pebble or two
+					For k=0 To Floor(Jitter(n+5900)*1.99)
+						x=cx+px*(edge+(Jitter(n+5300)-0.4)*0.8)+dx/l*(Jitter(n+5200)-0.5) : z=cz+pz*(edge+(Jitter(n+5300)-0.4)*0.8)+dz/l*(Jitter(n+5200)-0.5)
+						LayStone 2+Floor(Jitter(n+5500)*3.99),(0.05+Jitter(n+5400)*0.1)*Mix(0.6,1,inland),x,z,0.3,n
+						n=n+1
+					Next
 				EndIf
 				n=n+1
 			Next
-			at=at+(0.65+Jitter(n+2100)*0.3)*Mix(2,1,inland)
+			at=at+0.9
 		EndIf
 	Wend
-	For k=0 To 2 : HideEntity bankStone(k) : Next
+	For v=0 To ROUND_STONES-1 : HideEntity roundStone(v) : Next
 End Function
 
 ; ---------------------------------------------------------------- light
