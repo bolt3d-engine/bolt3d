@@ -8,9 +8,9 @@ where the full documentation is. If you are changing the engine itself (`src/`, 
 ## What Bolt is
 
 Bolt runs Blitz3D programs on .NET 10: the whole Blitz BASIC language, Blitz3D's 2D and 3D command sets, sound
-(WAV, MP3, OGG), models (`.x`, `.3ds`, `.b3d`, `.md2`, `.obj`, `.gltf`/`.glb`), Quake 3 BSP levels, plus **115
+(WAV, MP3, OGG), models (`.x`, `.3ds`, `.b3d`, `.md2`, `.obj`, `.gltf`/`.glb`), Quake 3 BSP levels, plus **120
 commands of Bolt's own**: 3D and 2D physics, render-to-texture, mirrors and water, shadows, camera effects (glow, blur,
-depth of field, god rays, your own GLSL), normal/specular maps, instancing, swaying plants. Programs using Bolt's own
+depth of field, god rays, your own GLSL), sound effects (muffling, reverb), normal/specular maps, instancing, swaying plants. Programs using Bolt's own
 commands do not run on real Blitz3D, which is fine for new work.
 
 Not available: networking beyond Blitz's TCP/UDP and net-game commands, `CallDLL`, tracker music (MOD/XM), MIDI, CD
@@ -142,7 +142,8 @@ a see-saw, a ball) is `samples/blitz/physics2d/main.bb`.
 `LoadSound`/`PlaySound` for effects (`SoundVolume` sets a sound's volume), `PlayMusic` for streamed music (OGG/MP3).
 **Music plays once**: to loop it, call `PlayMusic` again when `ChannelPlaying` gives 0; set its volume with
 `ChannelVolume` on the handle `PlayMusic` returns. Tracker music (`.mod`, `.xm`, `.s3m`, `.it`) and MIDI are not
-played. `--mute` keeps timing identical with no sound. Without a sound device Bolt is silent.
+played. `ChannelLowPass`/`ChannelHighPass` muffle or thin a channel, `WorldReverb "cave"` puts everything in a room
+(`ChannelReverb`, `SoundReverb` keep sounds dry). `--mute` keeps timing identical with no sound. Without a sound device Bolt is silent.
 
 ### Files and platforms
 

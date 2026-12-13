@@ -51,6 +51,7 @@ internal sealed class BlitzAudio : IDisposable
     bool begun;
     AudioDevice? mutedDevice;
     bool wasMuted;
+    bool reverbUsed;
 
     readonly HashSet<int> sounds = new();
     readonly List<int> channels = new();                                     // PlaySound and EmitSound channels
@@ -188,6 +189,26 @@ internal sealed class BlitzAudio : IDisposable
         if (handle <= 0 || (handle >> 6) >= wasChannel.Count)
             return false;
         return (wasChannel[handle >> 6] & (1UL << (handle & 63))) != 0;
+    }
+
+    // ----- effects -----
+
+    /// <summary>Whether the sound device can filter and reverberate (asking makes it the run's first use of sound).</summary>
+    internal bool HasEffects
+    {
+        get
+        {
+            Begin();
+            return AudioDevice.Default.HasEffects;
+        }
+    }
+
+    /// <summary>WorldReverb, with a name already checked.</summary>
+    internal void SetWorldReverb(string preset, float mix)
+    {
+        Begin();
+        reverbUsed = true;
+        AudioDevice.Default.SetReverb(preset, mix);
     }
 
     // ----- music -----
@@ -373,6 +394,11 @@ internal sealed class BlitzAudio : IDisposable
             Handles.Remove(handle);
         }
         sounds.Clear();
+        if (reverbUsed)
+        {
+            AudioDevice.Default.SetReverb("", 0);
+            reverbUsed = false;
+        }
         if (listenerUsed)
         {
             var device = AudioDevice.Default.Listener;

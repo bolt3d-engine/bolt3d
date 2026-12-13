@@ -939,6 +939,7 @@ the behaviour follows FMOD 3's documented rules and is judged by ear.
 - **Listener checks in both modes.** `EmitSound` without a listener stops with `No Listener created`, and a second
   `CreateListener` with `Listener already created`, also in release mode. Blitz3D checks these in debug mode only; its
   release build plays against a default listener at the origin.
+- **Muffling and reverb** are Bolt's own commands: see [Sound effects](#sound-effects).
 - **No sound device, or `bolt run --mute`:** everything plays silently and every channel still ends when it would have,
   so `ChannelPlaying` loops behave the same.
 
@@ -1464,6 +1465,23 @@ by `customeffect.bb`.
   model ...`). The one visible difference from `CopyEntity`: where two opaque surfaces of different entities are at
   exactly the same depth, which one shows may differ. Errors: `Entity does not exist`, `Parent entity does not
   exist`. Sample: `shadows` (the fence); the island (hundreds of plants, the seaweed and the stones).
+
+### Sound effects
+
+Five commands (added after Milestone 5) change how sound is heard, through OpenAL Soft's effects. Amounts run from 0
+to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
+
+- `ChannelLowPass channel, amount#` muffles a playing channel (its high sounds are turned down), and
+  `ChannelHighPass channel, amount#` thins it (its low ones). Together they leave the middle. They are amounts, not
+  frequencies: the filters turn down everything above 5000 Hz (below 250 Hz) by a gain of 10^(-2 x amount), sloping
+  gently, so a low-pass of 1 is about -19 dB at 1.5 kHz and -31 dB at 3 kHz.
+- `WorldReverb preset$ [, mix#]` is the reverb everything is heard in, one of OpenAL Soft's 26 presets by name
+  (`"cave"`, `"underwater"`, `"hall"`, ...; `""` for none); `mix#` is its loudness.
+- `ChannelReverb channel, amount#` and `SoundReverb sound, amount#` set how much of a channel goes into it (1 unless
+  told otherwise). A movie's sound stays dry.
+- A new channel starts unfiltered. The end of a run turns the reverb off.
+- With no sound device or `--mute` the commands are accepted and nothing is heard. A sound system without effects
+  (a different OpenAL library put in place of Bolt's) plays everything as it is, with one debug-mode warning.
 
 ### Reading a camera's settings
 

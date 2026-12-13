@@ -7,6 +7,7 @@ internal static class Categories
 
     static readonly Dictionary<string, string> fixedTitles = new(StringComparer.Ordinal)
     {
+        ["SoundEffectCommands"] = "Audio",
         ["World3DCommands"] = "3D world",
         ["CameraEffectCommands"] = "Camera effects",
         ["ConsoleCommands"] = "Console",
