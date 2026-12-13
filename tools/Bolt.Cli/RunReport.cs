@@ -11,7 +11,8 @@ namespace Bolt.Cli;
 ///  "errors":[{"file":"game.bb","line":12,"column":0,"code":"runtime","message":"Array index out of bounds",
 ///             "stack":[{"function":"update","file":"game.bb","line":12},{"function":"","file":"game.bb","line":40}]}],
 ///  "warnings":[{"file":"game.bb","line":3,"column":1,"code":"BOLT101","message":"..."}],
-///  "missing":["CallDLL"],"frames":120,"shots":["/abs/out/frame-000060.png"],"output":"what the program printed",
+///  "missing":["CallDLL"],"frames":120,"shots":["/abs/out/frame-000060.png"],"scenes":[{"scene":"dump","frame":60,...}],
+///  "output":"what the program printed",
 ///  "log":["what went to standard error: DebugLog, Bolt's warnings, bolt's notes"]}
 /// </code>
 /// result is one of ok (check), ended, frame-limit, timeout, interrupted, compile-error, runtime-error, usage-error,
@@ -26,6 +27,9 @@ public sealed class RunReport
     public List<string> Missing { get; } = [];
     public int? Frames { get; set; }
     public List<string> Shots { get; } = [];
+
+    /// <summary>The scene dumps of --dump-scene, one JSON object per line.</summary>
+    public StringWriter Scenes { get; } = new() { NewLine = "\n" };
 
     public sealed record Diagnostic(string File, int Line, int Column, string Code, string Message, string? Hint = null,
         IReadOnlyList<DebugFrame>? Stack = null);
@@ -100,6 +104,10 @@ public sealed class RunReport
                 if (Frames is { } frames) w.WriteNumber("frames", frames);
                 w.WriteStartArray("shots");
                 foreach (var s in Shots) w.WriteStringValue(s);
+                w.WriteEndArray();
+                w.WriteStartArray("scenes");
+                foreach (var scene in Scenes.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                    w.WriteRawValue(scene);
                 w.WriteEndArray();
                 w.WriteString("output", output);
             }

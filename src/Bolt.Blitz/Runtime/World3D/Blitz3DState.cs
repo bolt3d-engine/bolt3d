@@ -178,6 +178,13 @@ internal sealed class Blitz3DState : IDisposable
         return handle;
     }
 
+    /// <summary>The handle an object already has, without giving it one (0 when it has none), for the scene dump: giving
+    /// handles there would change the numbers the program's later Create… calls return.</summary>
+    internal int ExistingHandle(object item) => handleOf.TryGetValue(item, out var handle) ? handle : 0;
+
+    /// <summary>The world, or null while Graphics3D is not in effect.</summary>
+    internal World? WorldOrNull => world;
+
     /// <summary>The handle of an entity (what Create… and GetParent return); 0 for null.</summary>
     internal int HandleOf(Entity? entity) => HandleOfObject(entity);
 

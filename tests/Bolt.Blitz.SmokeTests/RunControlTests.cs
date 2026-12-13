@@ -50,4 +50,45 @@ public sealed class RunControlTests
         Assert.Equal("16\n33\n50\n66\n", output);
         Assert.Equal(3, seen!.Frames);
     }
+
+    [Fact]
+    public void The_scene_dump_lists_entities_with_class_name_place_body_visibility_and_parent()
+    {
+        var report = new StringWriter { NewLine = "\n" };
+        GraphicsRun.RunWith("""
+            Graphics3D 320,240,0,2
+            WorldGravity 0,-10,0
+            cam = CreateCamera() : PositionEntity cam, 0, 5, -10 : NameEntity cam, "eye"
+            ball = CreateSphere() : PositionEntity ball, 1, 5, 2 : EntityBody ball, 2 : NameEntity ball, "ball"
+            piv = CreatePivot(ball) : HideEntity piv
+            For i = 1 To 2 : UpdateWorld : RenderWorld : Flip : Next
+            """, o =>
+            {
+                o.Control.DumpSceneFrames.Add(1);
+                o.Control.Report = report;
+            }, null);
+        var lines = report.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("scene at frame 1: 3 entities", lines[0]);
+        Assert.Matches(@"^  #\d+ Camera ""eye"" pos 0,5,-10 rot 0,0,0$", lines[1]);
+        Assert.Matches(@"^  #(\d+) Mesh ""ball"" pos 1,4\.99\d*,2 rot 0,0,0 body mass 2 vel 0,-0\.16\d*,0$", lines[2]);
+        var ball = System.Text.RegularExpressions.Regex.Match(lines[2], @"#(\d+)").Groups[1].Value;
+        Assert.Matches($@"^  #\d+ Pivot pos 1,4\.99\d*,2 rot 0,0,0 hidden parent #{ball}$", lines[3]);
+        Assert.Equal(4, lines.Length);
+    }
+
+    [Fact]
+    public void The_scene_dump_as_json_and_without_a_3d_world()
+    {
+        var report = new StringWriter { NewLine = "\n" };
+        GraphicsRun.RunWith("Graphics 160,120,0,2\nFlip", o =>
+        {
+            o.Control.DumpSceneFrames.Add(1);
+            o.Control.DumpJson = true;
+            o.Control.Report = report;
+        }, null);
+        var json = System.Text.Json.JsonDocument.Parse(report.ToString()).RootElement;
+        Assert.Equal(1, json.GetProperty("frame").GetInt32());
+        Assert.False(json.GetProperty("world").GetBoolean());
+        Assert.Equal(0, json.GetProperty("entities").GetArrayLength());
+    }
 }

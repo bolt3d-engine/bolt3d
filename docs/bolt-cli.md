@@ -79,6 +79,7 @@ apply to it (use `--timeout`).
 | `--shot-dir <folder>` | Where shots are saved (made if missing). The default is the program's folder. Give each run its own folder so that an old picture is never mistaken for a new one. | `bolt run game.bb --shot 60 --shot-dir out/run1` |
 | `--input <script>` | Plays keyboard and mouse input from a text file into the program, by frame (format below). | `bolt run game.bb --input play.txt` |
 | `--headless` | The window is never shown: drawing happens off screen as usual, and shots show it. It never covers the screen (`--fullscreen` cannot be used with it), and the real mouse does not reach the program. See [Headless runs](#headless-runs) for what each system needs. | `bolt run game.bb --headless --frames 300 --shot 300` |
+| `--dump-scene <frames>` | After these frames (a list as for `--shot`), prints every 3D entity on standard output (see below). With `--json` the dumps go into the JSON's `scenes`. | `bolt run game.bb --dump-scene 1,600` |
 | `--timeout <seconds>` | Stops the program after that much real time: exit code 124, and on standard error where it was and its Blitz call stack (debug mode; a program waiting in `WaitKey` or `Delay` is closed without one). | `bolt run game.bb --timeout 60` |
 
 Warnings come on standard error as `bolt: ...` lines. One of them says when the program waits for a key or a click
@@ -89,6 +90,31 @@ A typical check of a game, with no change to its code:
 ```
 bolt run game.bb --headless --fixed-time --mute --input play.txt --frames 1800 --shot 60,900,1800 --shot-dir out --timeout 120 < /dev/null
 ```
+
+#### The scene dump
+
+`--dump-scene` describes the 3D world right after a frame, so a program's 3D state can be checked without a picture
+and without printing code in the program. Entities come parents first, then their children; children of loaded
+models are included.
+
+```
+scene at frame 30: 4 entities
+  #5 Camera "eye" pos 0,5,-10 rot 0,0,0
+  #6 Mesh pos 0,0,0 rot 0,0,0 body mass 0 vel 0,0,0
+  #7 Mesh "ball" pos 0,3.7153,0 rot 0,0,0 body mass 1 vel 0,-4.9609,0
+  #8 Pivot pos 0,3.7153,0 rot 0,0,0 hidden parent #7
+```
+
+Each line: the handle the program holds (`#0` for an entity it never got a handle for, such as a child of a loaded
+model; the dump gives none, so later handles do not change), the class as `EntityClass` names it, the name
+(`NameEntity`, or the name in a model file), the global position and the global pitch, yaw and roll, the body's mass
+and velocity when it has one (`asleep` when it sleeps), `hidden` when it or a parent is hidden, and the parent's
+handle. Numbers have at most four decimals. Without `Graphics3D` the dump says there is no 3D world.
+
+With `--json`, each dump is an object in the `scenes` array of the JSON: `{"scene":"dump","frame":30,"world":true,
+"entities":[{"handle":7,"name":"ball","class":"Mesh","position":[0,3.7153,0],"rotation":[0,0,0],"mass":1,
+"velocity":[0,-4.9609,0],"asleep":false,"visible":true,"parent":0}, ...]}` (`mass`, `velocity` and `asleep` only for
+entities with a body, `parent` only for children).
 
 #### The input script
 

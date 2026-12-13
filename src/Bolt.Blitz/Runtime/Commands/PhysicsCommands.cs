@@ -294,6 +294,14 @@ internal static class PhysicsBridge
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static Vector3 Velocity(World world, Entity entity, string command) => Body(world, entity, command).Velocity;
 
+    /// <summary>The entity's body as the scene dump shows it: its mass, velocity and whether it sleeps; null when it has
+    /// none (or the world has no physics).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static (float Mass, Vector3 Velocity, bool Asleep)? BodyInfo(World world, Entity entity) =>
+        Bolt.Physics.PhysicsWorld.Find(world)?.BodyOf(entity) is { } body
+            ? (body.Mass, body.IsStatic ? Vector3.Zero : body.Velocity, !body.IsStatic && body.Asleep)
+            : null;
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void Spin(World world, Entity entity, string command, Vector3 spin) =>
         Dynamic(world, entity, command).Spin = spin;

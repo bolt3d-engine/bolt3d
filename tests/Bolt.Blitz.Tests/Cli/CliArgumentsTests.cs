@@ -205,6 +205,8 @@ public class CliArgumentsTests
         Assert.Equal(2.5, a.Timeout);
         Assert.True(a.Unattended);
         Assert.False(Parse("run", "game.bb").Unattended);
+        Assert.Equal([30, 60], Parse("run", "game.bb", "--dump-scene", "0-60/30").DumpScene);
+        Assert.True(Parse("check", "game.bb", "--json").Json);
     }
 
     [Theory]

@@ -59,11 +59,14 @@ public sealed record CliArguments
     /// <summary>--timeout: wall-clock seconds before the run is stopped.</summary>
     public double? Timeout { get; init; }
 
+    /// <summary>--dump-scene: the frames after which the 3D scene is described.</summary>
+    public IReadOnlyList<int> DumpScene { get; init; } = [];
+
     /// <summary>--json: one JSON object on standard output instead of text.</summary>
     public bool Json { get; init; }
 
     /// <summary>Any option for unattended runs: these imply --no-wait.</summary>
-    public bool Unattended => Frames is not null || FixedTime || Shots.Count > 0 || InputFile is not null || Headless || Timeout is not null || Json;
+    public bool Unattended => Frames is not null || FixedTime || Shots.Count > 0 || InputFile is not null || Headless || Timeout is not null || Json || DumpScene.Count > 0;
 
     /// <summary>What follows "--", joined by single spaces: the command line of the program.</summary>
     public string CommandLine { get; init; } = "";
@@ -90,6 +93,7 @@ public sealed record CliArguments
         int? refresh = null, netPort = null, frames = null;
         bool fixedTime = false, headless = false, json = false;
         var shots = new List<int>();
+        var dumps = new List<int>();
         string? shotDir = null, inputFile = null;
         double? timeout = null;
         string? netJoin = null;
@@ -133,6 +137,12 @@ public sealed record CliArguments
                     try { shots.AddRange(Bolt.Blitz.RunControl.ParseFrames(args[++i])); }
                     catch (FormatException e) { return Fail("--shot: " + e.Message); }
                     if (shots.Count == 0) return Fail("--shot needs frames: --shot 60,300 or --shot 0-600/60");
+                    break;
+                case "--dump-scene" when command == CliCommand.Run:
+                    if (i + 1 >= args.Count) return Fail("--dump-scene needs frames: --dump-scene 60 or --dump-scene 0-600/120");
+                    try { dumps.AddRange(Bolt.Blitz.RunControl.ParseFrames(args[++i])); }
+                    catch (FormatException e) { return Fail("--dump-scene: " + e.Message); }
+                    if (dumps.Count == 0) return Fail("--dump-scene needs frames: --dump-scene 60 or --dump-scene 0-600/120");
                     break;
                 case "--shot-dir" when command == CliCommand.Run:
                     if (i + 1 >= args.Count || string.IsNullOrWhiteSpace(args[i + 1])) return Fail("--shot-dir needs a folder");
@@ -178,7 +188,7 @@ public sealed record CliArguments
             PixelLighting = pixelLighting, Mute = mute, Refresh = refresh, CommandLine = commandLine,
             NetHost = netHost, NetJoin = netJoin, NetPort = netPort,
             Frames = frames, FixedTime = fixedTime, Shots = shots, ShotDirectory = shotDir, InputFile = inputFile,
-            Headless = headless, Timeout = timeout, Json = json,
+            Headless = headless, Timeout = timeout, Json = json, DumpScene = dumps,
         };
     }
 

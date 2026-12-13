@@ -16,7 +16,8 @@ public static class BoltCli
           bolt run <file.bb> [--release] [--no-wait] [--refresh <hz>] [--no-compat-3d] [--pixel-lighting]
                    [--mute] [--fullscreen | --windowed] [--net-host | --net-join <address>] [--net-port <n>]
                    [--frames <n>] [--fixed-time] [--shot <frames>] [--shot-dir <folder>] [--input <script>]
-                   [--headless] [--timeout <seconds>] [-- <command line for the program>]
+                   [--headless] [--timeout <seconds>] [--dump-scene <frames>] [--json]
+                   [-- <command line for the program>]
           bolt check <file.bb> [--release] [--json]
           bolt --help
 
@@ -53,6 +54,9 @@ public static class BoltCli
           --input <script>   Keys and mouse by frame, one per line: "120 key space press", "+10 key esc down",
                              "300 mouse 320,240 click", "400 type hello", "500 close".
           --headless         Never show the window (drawing still happens, off screen).
+          --dump-scene <frames>
+                             After these frames, list every 3D entity: handle, class, name, position, rotation,
+                             body velocity and mass, hidden, parent (in the JSON with --json).
           --timeout <s>      Stop the program after s seconds of real time (exit 124), printing where it was.
           --json             (run and check) One JSON object on standard output: errors with file, line, column,
                              code and message (and hint or stack), warnings, missing commands, frames, shots,
@@ -169,6 +173,7 @@ public static class BoltCli
         }
         if (arguments.NetPort is { } port) options.NetGame.Port = port;
         if (ConfigureControl(arguments, options, stderr) is { } bad) return bad;
+        options.Control.Report = report is not null ? report.Scenes : stdout;
 
         ConsoleDebugger? debugger = null;
         if (arguments.Command == CliCommand.Run && options.Debug)
@@ -207,6 +212,8 @@ public static class BoltCli
         control.FixedTime = arguments.FixedTime;
         control.Headless = arguments.Headless;
         foreach (var f in arguments.Shots) control.ShotFrames.Add(f);
+        foreach (var f in arguments.DumpScene) control.DumpSceneFrames.Add(f);
+        control.DumpJson = arguments.Json;
         if (arguments.ShotDirectory is { } dir) control.ShotDirectory = Path.GetFullPath(dir);
         control.Notes = stderr;
         if (arguments.Headless) options.Fullscreen = FullscreenChoice.Never;

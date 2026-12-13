@@ -51,6 +51,8 @@ public sealed partial class WindowHost
             readsSinceAdvance = 0;
         }
         if (control.ShotFrames.Contains(frames)) SaveShot();
+        if (control.DumpSceneFrames.Contains(frames) && runtime is not null)
+            SceneDump.Write(runtime, frames, control.Report ?? Console.Out, control.DumpJson);
         DeliverInput(frames);
         if (control.FrameLimit is { } limit && frames >= limit)
         {
