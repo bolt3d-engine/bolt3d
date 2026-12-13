@@ -1,0 +1,7 @@
+Interface Sounds
+Author: Kenney
+Page: https://opengameart.org/content/interface-sounds
+Licence: CC0 (see LICENSE.txt)
+
+Files:
+- pickup.ogg: from Interface Sounds (confirmation_001). Changes: converted or scaled for Bolt

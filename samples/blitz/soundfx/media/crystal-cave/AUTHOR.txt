@@ -1,0 +1,7 @@
+Crystal Cave (song18)
+Author: cynicmusic
+Page: https://opengameart.org/content/crystal-cave-song18
+Licence: CC0 (see LICENSE.txt)
+Changes: converted or scaled for Bolt
+
+Files: crystal_cave.ogg
