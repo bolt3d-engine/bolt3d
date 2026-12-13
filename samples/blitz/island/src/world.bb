@@ -64,6 +64,9 @@ Const SUN_PALM_CROWN#=7.4  ; and at what height above its foot the line meets it
 Const SKY_TURN#=225         ; turns the sky so that the low sun painted on it lies to the side of the tour's views
 Const PARASOLS=5           ; on the beach (MakeBeach)
 Const SKY_R=140, SKY_G=148, SKY_B=166      ; the sky's tint, doubled (SkyFace): above 128 brightens
+Const PAINTED_SUN_X#=-1, PAINTED_SUN_Y#=0.45, PAINTED_SUN_Z#=0.55   ; where the sky pack's own sun is painted (SkyFace)
+Const PAINTED_SUN_DIM#=0.3, PAINTED_SUN_WIDTH#=60                 ; how much it is dimmed there, and over how many degrees
+Const HORIZON_DIM#=0.1, HORIZON_WIDTH#=14                        ; the same for the pale band along the horizon
 
 Dim ground#(192,192)        ; heights, (column from the west, row from the north)
 Dim layer#(2,192,192)       ; 0 grass, 1 rock, 2 how likely a plant stands here
@@ -426,19 +429,42 @@ End Function
 
 ; ---------------------------------------------------------------- sky and sea
 
-; one face of the sky box: its corners top left, top right, bottom right, bottom left as seen from inside
+; one face of the sky box: its corners top left, top right, bottom right, bottom left as seen from inside. A grid of
+; 8 x 8 squares, so that its colour can change across it: the pack's own low sun (painted where the west and north
+; faces meet, PAINTED_SUN_*, in the sky box's own directions) and its pale band along the horizon are dimmed, which
+; keeps the sky towards the horizon, and the sea that mirrors it, blue instead of a white glare
 Function SkyFace(file$,x0#,y0#,z0#,x1#,y1#,z1#,x2#,y2#,z2#,x3#,y3#,z3#)
 	Local t=LoadTexture("media/"+file,1+16+32)
 	If t=0 Then RuntimeError "Missing sky media/"+file
 	Local s=CreateSurface(sky)
-	AddVertex s,x0,y0,z0,0,0 : AddVertex s,x1,y1,z1,1,0 : AddVertex s,x2,y2,z2,1,1 : AddVertex s,x3,y3,z3,0,1
-	AddTriangle s,0,1,2 : AddTriangle s,0,2,3
+	Local i,j,u#,v#,x#,y#,z#,l#,a#,shade#,k
+	Local px#=PAINTED_SUN_X, py#=PAINTED_SUN_Y, pz#=PAINTED_SUN_Z
+	l=Sqr(px*px+py*py+pz*pz) : px=px/l : py=py/l : pz=pz/l
+	For j=0 To 8
+		For i=0 To 8
+			u=i/8.0 : v=j/8.0
+			x=Mix(Mix(x0,x1,u),Mix(x3,x2,u),v) : y=Mix(Mix(y0,y1,u),Mix(y3,y2,u),v) : z=Mix(Mix(z0,z1,u),Mix(z3,z2,u),v)
+			l=Sqr(x*x+y*y+z*z)
+			a=ACos(Limit((x*px+y*py+z*pz)/l,-1,1))
+			a=a/PAINTED_SUN_WIDTH
+			shade=1-PAINTED_SUN_DIM*Exp(-a*a)
+			a=ASin(y/l)/HORIZON_WIDTH                    ; and the pack's pale band along the horizon, all round
+			shade=shade*(1-HORIZON_DIM*Exp(-a*a))
+			k=AddVertex(s,x,y,z,u,v)
+			VertexColor s,k,SKY_R*shade,SKY_G*shade,SKY_B*shade
+		Next
+	Next
+	For j=0 To 7
+		For i=0 To 7
+			k=j*9+i
+			AddTriangle s,k,k+1,k+10 : AddTriangle s,k,k+10,k+9
+		Next
+	Next
 	Local b=CreateBrush()
 	; the pack's sky is a little grey for midday: doubled and tinted, it is a brighter, bluer sky with whiter clouds
 	TextureBlend t,5
 	BrushTexture b,t
-	BrushColor b,SKY_R,SKY_G,SKY_B
-	BrushFX b,1+8
+	BrushFX b,1+2+8
 	PaintSurface s,b
 	FreeBrush b
 End Function
@@ -1326,20 +1352,26 @@ End Function
 
 ; Stones along both banks of the brook, from the cave's mouth to the sea, about every 0.8 m: each lies where the
 ; bank meets the water (but no further out than the water's ribbon reaches), sunk into the ground and tall enough to
-; stand out of the water, so that the water's edge is hidden behind a frame of stones. Every eleventh is a large one,
-; recorded in stoneX/Y/Z (its top) for the crabs.
+; stand out of the water, so that the water's edge is hidden behind a frame of stones. Over the last 3 m of the
+; water's fall to the sea (the beach) they get smaller and further apart, down to half size and twice the spacing,
+; so that the mouth stays light. Every eleventh is a large one, recorded in stoneX/Y/Z (its top) for the crabs. They
+; are greyed: the rock picture is a warm sandstone.
 Function MakeBrookStones()
 	Local n,i,k,e,side
 	Local stoneBumps=Bumps("rock-textures/rock_boulder_n.jpg")
 	Local stoneWet=RoleTex("wet-stone/wet_spec.png",2)
+	; the rocks' own picture, doubled (TextureBlend 5) so that a colour can push its warm sandstone (168,130,107 on
+	; average) to a grey: 2 x 168 x 80/255 = 105, 2 x 130 x 102/255 = 104, 2 x 107 x 123/255 = 103
+	Local grey=Tex("rock-textures/rock_boulder.jpg") : TextureBlend grey,5
 	For k=0 To 2
 		bankStone(k)=Model("rocks/rock_"+Mid("245",k+1,1))     ; the flatter ones
+		EntityTexture bankStone(k),grey,0,0
 		EntityTexture bankStone(k),stoneBumps,0,1
 		EntityTexture bankStone(k),stoneWet,0,2
 		EntityShininess bankStone(k),0.6
-		EntityColor bankStone(k),140,140,145
+		EntityColor bankStone(k),80,102,123
 	Next
-	Local run#=0, at#=0, dx#, dz#, l#, f#, x#, z#, wy#, edge#, g#, sc#, big
+	Local run#=0, at#=0, dx#, dz#, l#, f#, x#, z#, wy#, edge#, g#, sc#, big, inland#
 	stoneCount=0
 	i=brookOutside+1
 	While i<brookCount-1
@@ -1351,21 +1383,27 @@ Function MakeBrookStones()
 			f=(at-run)/l
 			wy=Mix(brookY(i),brookY(i+1),f)
 			If wy<=0.05 Then Exit                   ; the sea
+			inland=Limit(wy/3.0,0,1)                ; 1 up the brook .. 0 at the sea
 			For side=-1 To 1 Step 2
 				; where the bank comes up to the water, but no further out than the water's ribbon
 				For edge=1.0 To 1.5 Step 0.05
 					x=Mix(brookX(i),brookX(i+1),f)+dz/l*edge*side : z=Mix(brookZ(i),brookZ(i+1),f)-dx/l*edge*side
 					If GroundY(x,z)>=wy Then Exit
 				Next
+				If edge>1.5 Then edge=1.5               ; (the loop leaves it one step past the end)
 				edge=edge+(Jitter(n)-0.35)*0.3
 				x=Mix(brookX(i),brookX(i+1),f)+dz/l*edge*side : z=Mix(brookZ(i),brookZ(i+1),f)-dx/l*edge*side
 				k=n Mod 3
 				big=(n Mod 11=3 And stoneCount<=15)
 				sc=0.2+Jitter(n+500)*0.15
 				If big Then sc=0.45+Jitter(n+500)*0.15 : k=0
+				sc=sc*Mix(0.5,1,inland)
 				g=GroundY(x,z)
-				; flattened to 0.7 of its height and sunk by a quarter of that; it stands out of the water by 4 cm at least
-				If g+0.52*stoneTall(k)*sc<wy+0.04 Then sc=Limit((wy+0.04-g)/(0.52*stoneTall(k)),sc,0.6)
+				; flattened to 0.7 of its height and sunk by a quarter of that; it stands out of the water by 4 cm at
+				; least, but grows for that no larger than 0.6 up the brook and 0.3 at the sea
+				If g+0.52*stoneTall(k)*sc<wy+0.04 And sc<Mix(0.3,0.6,inland)
+					sc=Limit((wy+0.04-g)/(0.52*stoneTall(k)),sc,Mix(0.3,0.6,inland))
+				EndIf
 				e=CopyEntityInstance(bankStone(k))
 				ScaleEntity e,sc*(0.9+Jitter(n+900)*0.3),sc*0.7,sc*(0.9+Jitter(n+1300)*0.3)
 				PositionEntity e,x,g-0.18*stoneTall(k)*sc,z
@@ -1376,7 +1414,7 @@ Function MakeBrookStones()
 				EndIf
 				n=n+1
 			Next
-			at=at+0.65+Jitter(n+2100)*0.3
+			at=at+(0.65+Jitter(n+2100)*0.3)*Mix(2,1,inland)
 		EndIf
 	Wend
 	For k=0 To 2 : HideEntity bankStone(k) : Next
