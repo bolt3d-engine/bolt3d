@@ -11,10 +11,11 @@
 ; brook's course (BrookPath) are the same numbers as in that script: change both together. The script keeps the
 ; first 17 m inland from the sea's edge free of grass: a wide beach, where five parasols stand (MakeBeach); rounded
 ; river stones lie along the brook from the cave's mouth to the sea (MakeBrookStones). For the animals: beachX#,
-; beachZ# is open sand among the parasols, and stoneX/Y/Z#(0 .. stoneCount-1) are the tops of flat-topped boulders
-; by the brook. The animals themselves are in life.bb (MakeLife, UpdateLife, called from here); the plants' instances
-; are kept in plantE/plantX/plantZ so that it can clear the deer's clearing of them, and MoreBushes keeps that
-; clearing free of the extra bushes it sets along the brook's banks.
+; beachZ# is the sand at the water's edge east of the brook's mouth (about 40, -59), and stoneX/Y/Z#(0 ..
+; stoneCount-1) are the tops of flat-topped boulders by the brook, from the cave down. The animals themselves are
+; in life.bb (MakeLife, UpdateLife, called from here); the plants' instances are kept in plantE/plantX/plantZ so
+; that it can clear the deer's clearing of them, and MoreBushes keeps that clearing free of the extra bushes it sets
+; along the brook's banks.
 ;
 ;   SetIslandZoom cam,z# the camera's zoom. Never call CameraZoom yourself: the sea's mirror camera must zoom with
 ;                        the camera, so the zoom is kept here (islandZoom#). (Written before GetCameraZoom existed; it could read it back now.)
@@ -115,8 +116,8 @@ Global seaRipplesA, seaRipplesB, seaBumps, causticsA, causticsB, causticsOn
 Global brookRipplesA, brookRipplesB, brookBumps, poolRipples, poolBumps
 Global glowTexture, bubbleFrames, behind  ; behind: SceneTexture(), the picture behind whatever shows it
 Global brookWater, brookInCave, poolWater
-Global beachX#, beachZ#                  ; open sand in the middle of the beach, among the parasols (MakeBeach)
-Dim stoneX#(15), stoneY#(15), stoneZ#(15) ; the tops of the larger stones along the brook (MakeBrookStones)
+Global beachX#, beachZ#                  ; the sand at the water's edge, east of the brook's mouth: about 40, -59 (MakeBeach)
+Dim stoneX#(63), stoneY#(63), stoneZ#(63) ; the tops of the larger stones along the brook, from the cave down (MakeBrookStones)
 Global stoneCount
 Const ROUND_STONES=6                     ; shapes of the brook's rounded stones (MakeRoundStone): 0 and 1 flat-topped boulders
 Dim roundStone(ROUND_STONES-1)           ; (hidden; instances of them lie along the brook)
@@ -1475,7 +1476,7 @@ End Function
 ; water left them. Every 0.9 m down the brook each bank may get a cluster (a larger stone among a few pebbles, some
 ; lying in the water), more often on the outside of a bend, where the water throws them; between the clusters there
 ; are gaps, and now and then a lone pebble or two. Towards the sea (the last 3 m of the water's fall) they are fewer
-; and smaller. Up to 16 flat-topped boulders are recorded in stoneX/Y/Z (their tops) for the crabs.
+; and smaller. Up to 64 flat-topped boulders are recorded in stoneX/Y/Z (their tops), from the cave down, for the crabs.
 Function MakeBrookStones()
 	Local v,n,i,k,side,count
 	Local grey=StoneGrain()
@@ -1525,7 +1526,7 @@ Function MakeBrookStones()
 						r=r*Mix(0.6,1,inland)
 						x=cx+px*(edge+across)+dx/l*along : z=cz+pz*(edge+across)+dz/l*along
 						top=LayStone(v,r,x,z,0.25+Jitter(n+5700)*0.2,n)
-						If v<2 And r>0.3 And stoneCount<=15
+						If v<2 And r>0.3 And stoneCount<=63
 							stoneX(stoneCount)=x : stoneY(stoneCount)=top : stoneZ(stoneCount)=z
 							stoneCount=stoneCount+1
 						EndIf

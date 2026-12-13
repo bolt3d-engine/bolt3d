@@ -168,7 +168,7 @@ End Function
 Function BrookCrabRoute(k)
 	Local a=0, b, n, i, best, d#, far#, mx#, mz#, j
 	If stoneCount=0 Then Return
-	a=(k*stoneCount)/BROOK_CRABS
+	a=((k*2+1)*stoneCount)/(BROOK_CRABS*2)        ; spread evenly down the brook (the stones are listed from the cave)
 	b=a+1
 	If b>stoneCount-1 Then b=a
 	If (stoneX(b)-stoneX(a))^2+(stoneZ(b)-stoneZ(a))^2>64 Then b=a
@@ -255,7 +255,7 @@ End Function
 
 Function MakeLobsters()
 	Local model=LifeModel("lobster/lobster.glb",False)
-	Local k,s,v,surf,x#
+	Local k,s,v,surf
 	lobsterTail=1000 : lobsterTailEnd=-1000
 	For s=0 To 2
 		surf=GetSurface(model,s+1)
@@ -505,7 +505,7 @@ End Function
 ; ---------------------------------------------------------------- all of it
 
 Function MakeLife()
-	Local k,n,a#,d#
+	Local k
 	MakeFishShape
 	BeachHomes
 	For k=0 To SAND_CRABS-1
@@ -531,7 +531,6 @@ Function MakeLife()
 	schoolR(2,0)=2.2 : schoolR(2,1)=1.6 : schoolSpeed(2)=20
 	MakeGulls
 	MakeDeer
-	Local gi,gj
 End Function
 
 ; whether (x,z) is within d metres of the camera (across the ground) and could be in its view: not deep in the
