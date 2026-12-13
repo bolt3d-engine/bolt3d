@@ -17,7 +17,6 @@
   "palm-tree-v2": ["palm_v2.b3d", "palm_v2.png", "palm_v2_n.jpg"],
   "palm-trees-v3": ["palm_v3.png", "palm_v3_bend.b3d", "palm_v3_dual.b3d", "palm_v3_dual_bend.b3d", "palm_v3_n.jpg", "palm_v3_straight.b3d", "palm_v3_trio.b3d"],
   "gravel": ["plain_rocks.jpg", "plain_rocks_n.jpg"],
-  "rocks": ["rock_1.b3d", "rock_2.b3d", "rock_3.b3d", "rock_4.b3d", "rock_5.b3d"],
   "rock-textures": ["rock_boulder.jpg", "rock_boulder_n.jpg", "rock_cliff.jpg", "rock_cliff_n.jpg", "rock_dark.jpg", "rock_dark_n.jpg"],
   "sand": ["sand.jpg", "sand_n.jpg"],
   "tropical-shrubs": ["shrub_1.b3d", "shrub_1.png", "shrub_1_n.jpg", "shrub_2.b3d", "shrub_2.png", "shrub_2_n.jpg", "shrub_3.b3d", "shrub_3.png", "shrub_3_n.jpg", "shrub_4.b3d", "shrub_4.png", "shrub_4_n.jpg", "shrub_5.b3d", "shrub_5.png", "shrub_5_n.jpg"],

@@ -1503,8 +1503,8 @@ Function LayStone#(v,r#,x#,z#,sink#,n)
 End Function
 
 ; A group of count rounded stones of kind (STONE_LAND, _CAVE or _SEA) round x, z, within spread metres: the first
-; the largest (radius r), the others smaller round it; where the ground is ground# (-1 the island's, else that
-; height: the cave floor). Under the sea none stands above `ceiling` (a little under the surface). n: their numbers.
+; the largest (radius r), the others smaller round it, on the ground (the cave's floor for STONE_CAVE, the island's
+; for the others). Under the sea none stands above `ceiling` (a little under the surface). n: their numbers.
 Function StoneGroup(kind,count,x#,z#,spread#,r#,ceiling#,n)
 	Local k,v,a#,d#,px#,pz#,rr#,y#,sink#
 	For k=0 To count-1
