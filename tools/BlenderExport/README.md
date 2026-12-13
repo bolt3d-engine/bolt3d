@@ -7,7 +7,7 @@ part of the repository; the scripts were written against Blender 5.3.0 (portable
 | File | What it does |
 |---|---|
 | `export_b3d.py` | The exporter: Blender meshes to one static `.b3d` (a command or a module). |
-| `island_assets.py` | Builds the island's models from the downloads (imports, scales, the rocks, the broken boat, the torch, the gold texture) and exports them with `export_b3d.py`. |
+| `island_assets.py` | Builds the island's models from the downloads (imports, scales, the broken boat, the torch, the gold texture) and exports them with `export_b3d.py`. |
 | `test_fixtures.py` | Exports the exporter's test files: Blender's default cube and a two-material box. |
 | `gltf_fixtures.py` | Makes the glTF loader's independent test files with Blender's own glTF exporter (a box with an F on its front, a small tree, a skinned strip with two actions), renders Blender's pictures of them and prints the facts the tests assert. Written against Blender 5.0. |
 | `convert.ps1` | The whole conversion: unpack, Blender, textures, sky, sounds. |

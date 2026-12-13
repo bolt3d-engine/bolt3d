@@ -10,7 +10,11 @@
 ; with the other generated textures by tools/IslandMedia/make_island_media.py. The cave's axis (CavePath) and the
 ; brook's course (BrookPath) are the same numbers as in that script: change both together. The script keeps the
 ; first 17 m inland from the sea's edge free of grass: a wide beach, where five parasols stand (MakeBeach); rounded
-; river stones lie along the brook from the cave's mouth to the sea (MakeBrookStones). For the animals: beachX#,
+; river stones lie along the brook from the cave's mouth to the sea (MakeBrookStones), with more stones, tufts of
+; grass and low bushes where it runs out over the sand (MouthStones). Every stone on the island, in the cave and on
+; the sea bed too, is an instance of one of eighteen rounded shapes built from spheres (MakeStoneShapes,
+; MakeRoundStone: six shapes in three colourings, StoneGroup lays a group of them). The brook's water flows
+; downstream (its textures scroll in UpdateIsland) and fades into its banks and into the sea. For the animals: beachX#,
 ; beachZ# is the sand at the water's edge east of the brook's mouth (about 40, -59), and stoneX/Y/Z#(0 ..
 ; stoneCount-1) are the tops of flat-topped boulders by the brook, from the cave down. The animals themselves are
 ; in life.bb (MakeLife, UpdateLife, called from here); the plants' instances are kept in plantE/plantX/plantZ so
@@ -119,9 +123,11 @@ Global brookWater, brookInCave, poolWater
 Global beachX#, beachZ#                  ; the sand at the water's edge, east of the brook's mouth: about 40, -59 (MakeBeach)
 Dim stoneX#(63), stoneY#(63), stoneZ#(63) ; the tops of the larger stones along the brook, from the cave down (MakeBrookStones)
 Global stoneCount
-Const ROUND_STONES=6                     ; shapes of the brook's rounded stones (MakeRoundStone): 0 and 1 flat-topped boulders
-Dim roundStone(ROUND_STONES-1)           ; (hidden; instances of them lie along the brook)
-Dim roundStoneTop#(ROUND_STONES-1)       ; the height of each one's top above its middle, at scale 1
+Global tuft, lowBush                     ; a tuft of grass and a low bush (MakeForest), for the brook's mouth (MouthStones)
+Const ROUND_STONES=6                     ; shapes of the rounded stones (MakeRoundStone): 0 and 1 flat-topped boulders
+Const STONE_LAND=0, STONE_CAVE=6, STONE_SEA=12   ; the first of each kind's six: dry, wet and dark, green under the sea
+Dim roundStone(3*ROUND_STONES-1)         ; (hidden; every stone on the island is an instance of one of them)
+Dim roundStoneTop#(3*ROUND_STONES-1)     ; the height of each one's top above its middle, at scale 1
 Const PLANTS_MAX=2000
 Dim plantE(PLANTS_MAX-1), plantX#(PLANTS_MAX-1), plantZ#(PLANTS_MAX-1)   ; the plants' instances (Scatter, MoreBushes)
 Global plantCount
@@ -890,36 +896,19 @@ Function MakeCaveThings()
 	EntityCastShadows pool,0
 	Glints pool,poolBumps,1
 
-	; wet stones round the pool: a normal map, and a specular map that makes them shine where water runs
-	Local stoneBumps=Bumps("rock-textures/rock_boulder_n.jpg")
-	Local stoneWet=RoleTex("wet-stone/wet_spec.png",2)
-	For i=1 To 5
-		Local stone=Model("rocks/rock_"+i)
-		EntityTexture stone,stoneBumps,0,1
-		EntityTexture stone,stoneWet,0,2
-		EntityShininess stone,0.9
-		EntityColor stone,150,150,160
-		For k=0 To 3
-			Local e=stone
-			If k>0 Then e=CopyEntityInstance(stone)
-			; along the water's edge
-			a=(i*4+k)*18+k*5+((i*7+k) Mod 3)*4
-			sc=POOL_SHORE-0.05+((i*7+k*5) Mod 4)*0.3
-			x=poolX+Cos(a)*sc : z=poolZ+Sin(a)*sc
-			sc=0.2+((i+k*2) Mod 3)*0.09
-			ScaleEntity e,sc,sc,sc
-			PositionEntity e,x,CaveFloorY(x,z)-0.12,z
-			RotateEntity e,0,a*3,0
-		Next
+	; wet rounded stones round the pool, in groups along the water's edge with gaps between (a normal map, and a
+	; specular map that makes them shine where water runs: MakeRoundStone)
+	For k=0 To 8
+		a=k*40+((k*7) Mod 3)*9
+		sc=POOL_SHORE+0.05+((k*5) Mod 3)*0.25
+		x=poolX+Cos(a)*sc : z=poolZ+Sin(a)*sc
+		StoneGroup STONE_CAVE,3+(k Mod 3),x,z,0.55,0.2+((k*3) Mod 4)*0.05,0,600+k*60
 	Next
 
 	; three standing stones on the lit floor beyond the torch by the gold: their shadows lie long across it
 	For k=0 To 2
-		e=CopyEntityInstance(stone)
 		x=goldX+2.7+k*1.6 : z=goldZ+4.1+(k Mod 2)*1.1
-		ScaleEntity e,0.3,0.75+k*0.15,0.3
-		PositionEntity e,x,CaveFloorY(x,z)-0.1,z
-		RotateEntity e,0,k*80,0
+		PlaceStone STONE_CAVE+(k Mod 2),0.85,1.5+k*0.3,x,CaveFloorY(x,z),z,0.1,700+k*20
 	Next
 
 	; the gold: a heap of coins with smaller heaps round it, the emblem leaning on it, a warm light above
@@ -1018,32 +1007,67 @@ End Function
 ; ---------------------------------------------------------------- the brook
 
 ; a stretch of the brook, from point start to point finish: a ribbon of water that shows its bed, bent by ripples
-; running downstream
+; running downstream. Six vertices across, the outer two on each side fading out; outside the cave those outer ones
+; sink into the bank wherever the ground there lies lower than the water (on the beach, where the bed is shallow),
+; so the water slopes down into the sand and meets it where it is nearly clear, instead of lying on it with an edge.
+; At the sea the ribbon runs on for two more rows (SEA_ROWS) lying on the sea and fades out over them, so that the
+; brook's green melts into the sea and covers the line where the sea's own surface meets the sand in its mouth.
+Const SEA_ROWS=2
 Function BrookStretch(start,finish)
 	Local brook=CreateMesh()
 	Local s=CreateSurface(brook)
-	Local i,k,v,i0,i1,dx#,dz#,l#,run#,half#,side#
-	For i=start To finish
+	Local i,k,v,i0,i1,dx#,dz#,l#,run#,half#,side#,x#,y#,z#,g#,alpha#,fade#,bx#,by#,bz#,rows
+	Local final=brookCount-1
+	rows=finish-start
+	If finish=final Then rows=rows+SEA_ROWS
+	For i=start To start+rows
 		i0=i-1 : If i0<0 Then i0=0
-		i1=i+1 : If i1>brookCount-1 Then i1=brookCount-1
+		i1=i+1 : If i1>final Then i1=final
+		If i0>final-1 Then i0=final-1
 		dx=brookX(i1)-brookX(i0) : dz=brookZ(i1)-brookZ(i0)
 		l=Sqr(dx*dx+dz*dz)
+		If i<=final
+			bx=brookX(i) : by=brookY(i) : bz=brookZ(i)
+		Else
+			bx=brookX(final)+dx/l*1.5*(i-final) : by=brookY(final)-0.01 : bz=brookZ(final)+dz/l*1.5*(i-final)
+		EndIf
 		half=0.6
-		If i>=brookOutside Then half=1.0
-		If i>start Then run=run+Sqr((brookX(i)-brookX(i-1))^2+(brookZ(i)-brookZ(i-1))^2)
-		; four across, from the left bank to the right (looking downstream); the outer two fade out into the bank
-		For k=0 To 3
-			side=half*(k-1.5)/0.5
-			If k=0 Or k=3 Then side=side*0.55
-			v=AddVertex(s,brookX(i)+dz/l*side,brookY(i),brookZ(i)-dx/l*side,side/2.0,run/3.0)
-			VertexColor s,v,125,190,175,(k=1 Or k=2)
+		If i>=brookOutside Then half=1.0+0.25*Limit(i-(final-2),0,SEA_ROWS+2)     ; it spreads out into the sea
+		If i>start
+			If i<=final Then run=run+Sqr((brookX(i)-brookX(i-1))^2+(brookZ(i)-brookZ(i-1))^2) Else run=run+1.5
+		EndIf
+		fade=1
+		If i>final-2 Then fade=1-(i-(final-2))/(SEA_ROWS+2.0)
+		; from the left bank to the right (looking downstream)
+		For k=0 To 5
+			Select k
+				Case 0 : side=-1.75 : alpha=0
+				Case 1 : side=-1.3 : alpha=0.6
+				Case 2 : side=-0.8 : alpha=1
+				Case 3 : side=0.8 : alpha=1
+				Case 4 : side=1.3 : alpha=0.6
+				Case 5 : side=1.75 : alpha=0
+			End Select
+			side=side*half
+			x=bx+dz/l*side : y=by : z=bz-dx/l*side
+			g=GroundY(x,z)
+			If i>=brookOutside And (k<2 Or k>3) And g>0     ; (over the sea it just lies on it, and fades)
+				If k=0 Or k=5
+					If y>g-0.04 Then y=g-0.04
+				Else
+					If y>g+0.05 Then y=g+0.05
+				EndIf
+				If y<by-0.45 Then y=by-0.45
+			EndIf
+			v=AddVertex(s,x,y,z,side/2.0,run/3.0)
+			VertexColor s,v,125,190,175,alpha*fade
 		Next
 	Next
-	For i=0 To finish-start-1
-		For k=0 To 2
-			v=i*4+k
-			AddTriangle s,v,v+4,v+5
-			AddTriangle s,v,v+5,v+1
+	For i=0 To rows-1
+		For k=0 To 4
+			v=i*6+k
+			AddTriangle s,v,v+6,v+7
+			AddTriangle s,v,v+7,v+1
 		Next
 	Next
 	UpdateNormals brook
@@ -1134,6 +1158,8 @@ Function MakeForest()
 		If file="tropical-shrubs/shrub_2" Then bush1=plant
 		If file="tropical-shrubs/shrub_4" Then bush3=plant
 		If file="tropical-shrubs/shrub_5" Then leafy=plant
+		If file="tiny-weeds/weed_4" Then tuft=plant
+		If file="tropical-shrubs/shrub_4" Then lowBush=plant
 	Forever
 	SunPalm palm
 	MoreBushes bush1,bush3,leafy
@@ -1148,27 +1174,19 @@ Function MakeForest()
 		PositionEntity e,x,GroundY(x,z)+0.05,z
 		RotateEntity e,0,k*53,0
 	Next
-	; boulders round the cave's mouth and here and there on the hill
-	Local boulder=Model("rocks/rock_3")
-	EntityTexture boulder,Bumps("rock-textures/rock_boulder_n.jpg"),0,1
-	Local other=Model("rocks/rock_1")
-	EntityTexture other,Bumps("rock-textures/rock_boulder_n.jpg"),0,1
+	; boulders round the cave's mouth, each with a few smaller stones at its foot, and here and there on the hill
+	; beside the brook (never in the deer's clearing)
 	For k=0 To 13
-		e=boulder
-		If k Mod 2 Then e=other
-		If k>1 Then e=CopyEntityInstance(e)
 		If k<8
 			; either side of the mouth
 			CaveWall 5-(k/2),0,1.5+(k Mod 3)*0.35
 			If k Mod 2 Then CaveWall 5-(k/2),180,1.5+(k Mod 3)*0.35
 			x=wallX : z=wallZ
 		Else
-			x=brookX(brookOutside+k*4)+6-(k Mod 2)*12 : z=brookZ(brookOutside+k*4)+2
+			i=brookOutside+6+(k-8)*5
+			x=brookX(i)+6-(k Mod 2)*12 : z=brookZ(i)+2
 		EndIf
-		Local sc#=0.5+(k Mod 3)*0.25
-		ScaleEntity e,sc,sc,sc
-		PositionEntity e,x,GroundY(x,z)-0.3*sc,z
-		RotateEntity e,0,k*67,0
+		If InClearing(x,z,1.5)=False Then StoneGroup STONE_LAND,3+(k Mod 3),x,z,1.3,0.5+(k Mod 3)*0.18,0,800+k*60
 	Next
 End Function
 
@@ -1243,25 +1261,13 @@ Function MakeShallows()
 	RotateEntity oar,0,-50,0
 
 	Local k,e,a#,d#,x#,z#,sc#
-	; stones on the sea bed
-	Local stone=Model("rocks/rock_2")
-	EntityTexture stone,Bumps("rock-textures/rock_boulder_n.jpg"),0,1
-	EntityTexture stone,causticsOn,0,2
-	Local flat=Model("rocks/rock_4")
-	EntityTexture flat,Bumps("rock-textures/rock_boulder_n.jpg"),0,1
-	EntityTexture flat,causticsOn,0,2
-	For k=0 To 21
-		e=stone
-		If k Mod 2 Then e=flat
-		If k>1 Then e=CopyEntityInstance(e)
-		a=k*47+13 : d=2.5+(k Mod 6)*2.1
+	; rounded stones on the sea bed, greener than those on land, in groups round the dive and by the wreck; none
+	; reaches the surface
+	For k=0 To 10
+		a=k*94+13 : d=2+(k Mod 4)*2.6
 		x=diveX+Cos(a)*d : z=diveZ+Sin(a)*d
-		If k>15 Then x=boatX+Cos(a)*(d*0.6+1.5) : z=boatZ+Sin(a)*(d*0.6+1.5)
-		sc=0.25+(k Mod 4)*0.16
-		If sc>(-GroundY(x,z)-0.15)/1.4 Then sc=Limit((-GroundY(x,z)-0.15)/1.4,0.05,1)   ; it stays under water
-		ScaleEntity e,sc,sc,sc
-		PositionEntity e,x,GroundY(x,z)-0.2*sc,z
-		RotateEntity e,0,k*71,0
+		If k>7 Then x=boatX+Cos(a)*(d*0.4+2.5) : z=boatZ+Sin(a)*(d*0.4+2.5)
+		StoneGroup STONE_SEA,3+(k Mod 3),x,z,1.1,0.32+(k Mod 3)*0.12,-0.3,900+k*60
 	Next
 
 	; seaweed: two crossed panes that sway from the root
@@ -1427,15 +1433,20 @@ Function StoneGrain()
 	Return t
 End Function
 
-; One of the brook's rounded stones, rolled smooth by the water: a sphere flattened and squashed (its own way for each
-; v), its surface swelling and sinking a little in broad waves (worked out from where each vertex points, so the
-; sphere's seam stays closed), a flat top for the boulders (v 0 and 1), grey to beige, and darker low down where the
-; water wets it. Its middle is at the origin, about 1 m across.
-Function MakeRoundStone(v,grey,bumps,wet)
+; One rounded stone, rolled smooth by the water: a sphere flattened and squashed (its own way for each shape v), its
+; surface swelling and sinking a little in broad waves (worked out from where each vertex points, so the sphere's
+; seam stays closed), a flat top for the boulders (v 0 and 1), and darker low down where the water wets it. Its
+; colour follows its kind: grey to beige on land (STONE_LAND), a cool wet grey that shines in the torchlight in the
+; cave (STONE_CAVE), greyish green with the caustics playing on it under the sea (STONE_SEA). Its middle is at the
+; origin, about 1 m across.
+Function MakeRoundStone(v,kind,grey,bumps,wet)
 	Local m=CreateSphere(9)
 	Local s=GetSurface(m,1)
 	Local sx#=1, sy#=0.42+Jitter(v*7+1)*0.2, sz#=0.6+Jitter(v*7+2)*0.35
 	Local tone#=0.72+Jitter(v*7+3)*0.4, warm#=Jitter(v*7+4)*0.15
+	Local cr#=120*(1+warm), cg#=115*(1+warm*0.6), cb#=106
+	If kind=STONE_CAVE Then tone=0.55+Jitter(v*7+3)*0.25 : cr=78 : cg=76 : cb=82
+	If kind=STONE_SEA Then cr=82*(1+warm*0.5) : cg=104 : cb=78
 	If v<2 Then sy=0.5 : sz=0.85
 	Local k,x#,y#,z#,n#,px#,py#,pz#,l#,w#,top#=-1
 	For k=0 To CountVertices(s)-1
@@ -1449,27 +1460,64 @@ Function MakeRoundStone(v,grey,bumps,wet)
 		l=Sqr((x/sx)^2+(y/sy)^2+(z/sz)^2)
 		VertexNormal s,k,x/sx/l,y/sy/l,z/sz/l
 		w=1-0.4*Limit((0.15-y)/0.6,0,1)                             ; wet, and so darker, low down
-		VertexColor s,k,120*tone*w*(1+warm),115*tone*w*(1+warm*0.6),106*tone*w
+		VertexColor s,k,cr*tone*w,cg*tone*w,cb*tone*w
 	Next
-	roundStoneTop(v)=top*0.5
+	roundStoneTop(kind+v)=top*0.5
 	EntityTexture m,grey,0,0
 	EntityTexture m,bumps,0,1
 	EntityTexture m,wet,0,2
 	EntityShininess m,0.35
+	If kind=STONE_CAVE Then EntityShininess m,0.6
+	If kind=STONE_SEA Then EntityTexture m,causticsOn,0,3
 	EntityFX m,2
 	Return m
 End Function
 
-; one rounded stone of shape v, radius r (metres, about), its middle a share `sink` of its height below the ground at
-; x, z; returns the height of its top
-Function LayStone#(v,r#,x#,z#,sink#,n)
+; the eighteen shapes every stone on the island is an instance of (hidden again at the end of MakeIsland)
+Function MakeStoneShapes()
+	Local v,kind
+	Local grey=StoneGrain()
+	Local bumps=Bumps("rock-textures/rock_boulder_n.jpg")
+	Local wet=RoleTex("wet-stone/wet_spec.png",2)
+	For kind=0 To 2*ROUND_STONES Step ROUND_STONES
+		For v=0 To ROUND_STONES-1 : roundStone(kind+v)=MakeRoundStone(v,kind,grey,bumps,wet) : Next
+	Next
+End Function
+
+; one rounded stone of shape v (with its kind: STONE_SEA+2 ...), wide# and high# across and up (metres, about),
+; standing on ground at height y under x, z with a share `sink` of its height below it; n varies its size a little
+; and turns it its own way. Returns the height of its top.
+Function PlaceStone#(v,wide#,high#,x#,y#,z#,sink#,n)
 	Local e=CopyEntityInstance(roundStone(v))
-	Local sy#=r*(0.85+Jitter(n+3100)*0.3)
-	ScaleEntity e,r*2*(0.9+Jitter(n+3300)*0.2),sy*2,r*2*(0.9+Jitter(n+3500)*0.2)
-	Local y#=GroundY(x,z)+roundStoneTop(v)*sy*2*(1-2*sink)
+	Local sy#=high*(0.85+Jitter(n+3100)*0.3)
+	ScaleEntity e,wide*(0.9+Jitter(n+3300)*0.2),sy,wide*(0.9+Jitter(n+3500)*0.2)
+	y=y+roundStoneTop(v)*sy*(1-2*sink)
 	PositionEntity e,x,y,z
 	RotateEntity e,(Jitter(n+3700)-0.5)*14,Jitter(n+3900)*360,(Jitter(n+4100)-0.5)*14
-	Return y+roundStoneTop(v)*sy*2
+	Return y+roundStoneTop(v)*sy
+End Function
+
+; a land stone of shape v, radius r, on the ground at x, z (PlaceStone)
+Function LayStone#(v,r#,x#,z#,sink#,n)
+	Return PlaceStone(STONE_LAND+v,r*2,r*2,x,GroundY(x,z),z,sink,n)
+End Function
+
+; A group of count rounded stones of kind (STONE_LAND, _CAVE or _SEA) round x, z, within spread metres: the first
+; the largest (radius r), the others smaller round it; where the ground is ground# (-1 the island's, else that
+; height: the cave floor). Under the sea none stands above `ceiling` (a little under the surface). n: their numbers.
+Function StoneGroup(kind,count,x#,z#,spread#,r#,ceiling#,n)
+	Local k,v,a#,d#,px#,pz#,rr#,y#,sink#
+	For k=0 To count-1
+		a=Jitter(n+k*13+1)*360 : d=spread*(0.35+0.65*Jitter(n+k*13+2))
+		If k=0 Then d=0
+		px=x+Cos(a)*d : pz=z+Sin(a)*d
+		rr=r : v=Floor(Jitter(n+k*13+3)*1.99)
+		If k>0 Then rr=r*(0.25+0.45*Jitter(n+k*13+4)) : v=2+Floor(Jitter(n+k*13+5)*3.99)
+		If kind=STONE_CAVE Then y=CaveFloorY(px,pz) Else y=GroundY(px,pz)
+		sink=0.25+Jitter(n+k*13+6)*0.15
+		If kind=STONE_SEA And y+rr*2*(1-sink)>ceiling Then rr=Limit((ceiling-y)/(2*(1-sink)),0.03,rr)
+		PlaceStone kind+v,rr*2,rr*2,px,y,pz,sink,n+k*13
+	Next
 End Function
 
 ; Natural stones along the brook, from the cave's mouth to the sea: rounded boulders and pebbles of many sizes, as the
@@ -1479,10 +1527,6 @@ End Function
 ; and smaller. Up to 64 flat-topped boulders are recorded in stoneX/Y/Z (their tops), from the cave down, for the crabs.
 Function MakeBrookStones()
 	Local v,n,i,k,side,count
-	Local grey=StoneGrain()
-	Local bumps=Bumps("rock-textures/rock_boulder_n.jpg")
-	Local wet=RoleTex("wet-stone/wet_spec.png",2)
-	For v=0 To ROUND_STONES-1 : roundStone(v)=MakeRoundStone(v,grey,bumps,wet) : Next
 	Local run#=0, at#=0, dx#, dz#, l#, f#, cx#, cz#, wy#, edge#, inland#, outside#, chance#, r#, top#
 	Local px#, pz#, mx#, mz#, along#, across#, x#, z#, i0, i1
 	stoneCount=0
@@ -1545,7 +1589,49 @@ Function MakeBrookStones()
 			at=at+0.9
 		EndIf
 	Wend
-	For v=0 To ROUND_STONES-1 : HideEntity roundStone(v) : Next
+	MouthStones n
+End Function
+
+; The last stretch of the brook, where it runs out over the sand into the sea: more stones on both banks at the
+; water's edge, tufts of grass among them and a low bush here and there behind, so that the water's edge there is
+; broken up rather than one line along the sand.
+Function MouthStones(n)
+	Local i,k,side,e,dx#,dz#,l#,px#,pz#,along#,edge#,x#,z#,sc#
+	For i=brookOutside To brookCount-2
+		If brookY(i)<2.4
+			dx=brookX(i+1)-brookX(i) : dz=brookZ(i+1)-brookZ(i) : l=Sqr(dx*dx+dz*dz)
+			For side=-1 To 1 Step 2
+				px=dz/l*side : pz=-dx/l*side
+				For k=0 To 1
+					along=k*0.5+Jitter(n+6000)*0.4
+					edge=1.45+Jitter(n+6100)*0.7
+					x=brookX(i)+dx*along+px*edge : z=brookZ(i)+dz*along+pz*edge
+					If GroundY(x,z)>-0.25
+						StoneGroup STONE_LAND,2+Floor(Jitter(n+6200)*2.99),x,z,0.7,0.14+Jitter(n+6300)*0.16,0,n*20+20000
+					EndIf
+					edge=edge+0.5+Jitter(n+6400)*1.2
+					x=brookX(i)+dx*(1-along)+px*edge : z=brookZ(i)+dz*(1-along)+pz*edge
+					If GroundY(x,z)>0.08
+						e=CopyEntityInstance(tuft)
+						sc=1.1+Jitter(n+6500)*0.8
+						ScaleEntity e,sc,sc,sc
+						PositionEntity e,x,GroundY(x,z)-0.03,z
+						RotateEntity e,0,Jitter(n+6600)*360,0
+					EndIf
+					edge=edge+1.2+Jitter(n+6700)*1.5
+					x=brookX(i)+dx*along+px*edge : z=brookZ(i)+dz*along+pz*edge
+					If k=0 And Jitter(n+6800)<0.45 And GroundY(x,z)>0.3
+						e=CopyEntityInstance(lowBush)
+						sc=0.55+Jitter(n+6900)*0.35
+						ScaleEntity e,sc,sc,sc
+						PositionEntity e,x,GroundY(x,z)-0.06,z
+						RotateEntity e,0,Jitter(n+7000)*360,0
+					EndIf
+					n=n+1
+				Next
+			Next
+		EndIf
+	Next
 End Function
 
 ; ---------------------------------------------------------------- light
@@ -1577,6 +1663,7 @@ Function MakeIsland(still)
 	MakeGround
 	MakeSea
 	MakeCave
+	MakeStoneShapes
 	MakeCaveThings
 	MakeBrook
 	MakeForest
@@ -1584,6 +1671,8 @@ Function MakeIsland(still)
 	MakeBeach
 	MakeBrookStones
 	MakeLife
+	Local k
+	For k=0 To 3*ROUND_STONES-1 : HideEntity roundStone(k) : Next
 	MakeMirrors
 End Function
 
@@ -1749,9 +1838,11 @@ Function UpdateIsland(cam,t#)
 	PositionTexture causticsA,t*0.25,t*0.12
 	PositionTexture causticsB,-t*0.16,t*0.21
 	PositionTexture causticsOn,t*0.2,-t*0.14
-	PositionTexture brookRipplesA,0,-t*0.55
-	PositionTexture brookRipplesB,0,-t*0.9
-	PositionTexture brookBumps,0,-t*0.7
+	; downstream: the brook's v grows down its course (BrookStretch), and a picture is drawn at v less its offset, so a
+	; growing offset carries it towards larger v
+	PositionTexture brookRipplesA,0,t*0.55
+	PositionTexture brookRipplesB,0,t*0.9
+	PositionTexture brookBumps,0,t*0.7
 	PositionTexture poolRipples,t*0.02,t*0.015
 	PositionTexture poolBumps,-t*0.015,t*0.02
 

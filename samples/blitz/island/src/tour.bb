@@ -29,7 +29,8 @@
 ;   36.5 - 38.5           looking up, standing still
 ;   38.5 - 41 4 Forest    up through the palm's fronds into the midday sun: god rays
 ;   41 - 43               looking down again, standing still: the deer again
-;   43 - 56               along the brook (river stones on its banks, crabs crawling between the larger ones) to the wide beach with
+;   43 - 56               along the brook (flowing downstream; river stones on its banks, crabs crawling between the larger
+;                         ones; at its mouth it runs out among stones and tufts of grass into the sea) to the wide beach with
 ;                         its parasols, crabs and lobsters on the sand either side of the brook's mouth and gulls
 ;                         circling over it, and out over the shallows (a school of fish round the wreck)
 ;   56 - 59   5 Shallows  the wreck through the water

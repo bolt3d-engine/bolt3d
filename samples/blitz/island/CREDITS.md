@@ -1,7 +1,7 @@
 # Credits: the island demo's media
 
 Everything in `media/` comes from [OpenGameArt.org](https://opengameart.org/) under CC0 or CC-BY, or was made for
-Bolt (the rocks, the torch, the gold coin texture; the terrain and a few textures, see "Made for Bolt" below).
+Bolt (the torch, the gold coin texture; the terrain and a few textures, see "Made for Bolt" below).
 The downloads were converted by `tools/BlenderExport/convert.ps1`: models to `.b3d` in metres standing on y = 0,
 textures scaled to 1024 pixels or less (JPG, or PNG where there is alpha), sounds to OGG.
 
@@ -33,8 +33,8 @@ What was changed is in the tables below.
 | `medieval-boat/boat_broken.b3d`, `oar.b3d`; `medieval-boat/boat_planks.jpg` | Medieval Boat, https://opengameart.org/content/medieval-boat (derived from Simple Wood Boat by mikeask, CC0, https://opengameart.org/content/simple-wood-boat) | AnyRPG | CC0 | Broken: planks taken out of one side (the lower two of one panel, the middle one of each neighbour); scaled 0.45 (3.6 m long); one of its two oars kept as its own model; its packed texture (1128 x 1100) scaled to 1024 x 1024 |
 | `coin-pile/gold_pile.b3d`; `coin-pile/gold_coins.png`, `gold_coins_n.png` | Pile of coins w/ procedural node material (Blender 2.5), https://opengameart.org/content/pile-coins-w-procedural-node-material-blender-25 | bart | CC0 | Only the heap's shape (subdivision applied, scaled to 0.8 m across, mapped from above). Its procedural coin textures did not survive in Blender 5 (the texture slots are empty), so nothing could be baked: the coin texture and its normal map were generated for Bolt instead |
 
-Made for Bolt (no outside source): `rocks/rock_1.b3d` to `rock_5.b3d` (noise-displaced, decimated ico-spheres,
-560 triangles each) and `torch/torch.b3d` (a wooden torch from two turned shapes, with the dry log texture).
+Made for Bolt (no outside source): `torch/torch.b3d` (a wooden torch from two turned shapes, with the dry log
+texture). The island's stones are not files: `src/world.bb` builds them from spheres (MakeRoundStone).
 
 Made for Bolt as well: drawn by `tools/IslandMedia/make_island_media.py` (numbers and noise only, no outside
 source): `terrain/height.png` (the island's heights, 193 x 193, red the high byte and green the low byte of a

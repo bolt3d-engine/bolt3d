@@ -1,4 +1,0 @@
-Apache License, Version 2.0
-https://www.apache.org/licenses/LICENSE-2.0
-
-These files were made for Bolt and are under the project's own licence: the LICENSE file of the Bolt repository.

@@ -187,7 +187,7 @@ public sealed class BlenderExportTests : IDisposable
     /// nothing to the volume about the origin): the plants, palms and weeds are open cards, left out.</summary>
     static readonly string[] Solids =
     [
-        "barrel.b3d", "barrel_2.b3d", "log.b3d", "rock_1.b3d", "rock_2.b3d", "rock_3.b3d", "rock_4.b3d", "rock_5.b3d",
+        "barrel.b3d", "barrel_2.b3d", "log.b3d",
         "torch.b3d", "gold_pile.b3d", "boat_broken.b3d", "oar.b3d",
     ];
 
@@ -201,7 +201,7 @@ public sealed class BlenderExportTests : IDisposable
     [Fact]
     public void The_island_has_its_models()
     {
-        // palms (3 kinds), plants, weeds, rocks made in Blender, the broken boat and its oar, barrel, torch, gold, log
+        // palms (3 kinds), plants, weeds, the broken boat and its oar, barrel, torch, gold, log
         Assert.True(IslandModels().Count() >= 20, string.Join(", ", IslandModels().Select(m => m[0])));
     }
 

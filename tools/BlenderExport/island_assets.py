@@ -22,7 +22,7 @@ import xml.etree.ElementTree as ElementTree
 
 import bpy
 import bmesh
-from mathutils import Matrix, Vector, noise
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import export_b3d  # noqa: E402
@@ -468,55 +468,6 @@ class Build:
         save(colour_path, colour)
         save(normal_path, normal * 0.5 + 0.5)
 
-    # ------------------------------------------------------------ rocks made here
-
-    def rocks(self):
-        """Five rocks: noise-displaced ico-spheres, squashed differently, decimated under 600 triangles, box-mapped
-        for the rock texture (one repeat per 2 m)."""
-        shapes = [(1.2, 1.0, 0.8), (1.6, 1.1, 0.6), (0.8, 0.7, 1.3), (1.0, 1.0, 1.0), (2.2, 1.4, 0.9)]
-        for n, scale in enumerate(shapes, start=1):
-            self.reset()
-            obj = self.make_rock("rock_%d" % n, n, Vector(scale))
-            self.paint([obj], self.material("rock_boulder.jpg"))
-            self.export("rock_%d" % n, [obj])
-
-    @staticmethod
-    def make_rock(name, seed, scale):
-        bm = bmesh.new()
-        bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1.0)
-        offset = Vector((seed * 13.17, seed * 7.31, seed * 3.53))
-        for v in bm.verts:
-            d = v.co.normalized()
-            r = 1.0 + 0.32 * noise.fractal(d * 1.4 + offset, 0.7, 2.0, 4) + 0.06 * noise.noise(d * 5.0 + offset)
-            p = d * r
-            v.co = Vector((p.x * scale.x, p.y * scale.y, max(p.z, -0.45) * scale.z))   # a flat-ish underside
-        mesh = bpy.data.meshes.new(name)
-        bm.to_mesh(mesh)
-        bm.free()
-        obj = bpy.data.objects.new(name, mesh)
-        bpy.context.scene.collection.objects.link(obj)
-        decimate = obj.modifiers.new("decimate", "DECIMATE")
-        decimate.ratio = 560 / len(mesh.polygons)
-        depsgraph = bpy.context.evaluated_depsgraph_get()
-        reduced = bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph))
-        obj.modifiers.clear()
-        obj.data = reduced
-        bm = bmesh.new()
-        bm.from_mesh(reduced)
-        bmesh.ops.triangulate(bm, faces=bm.faces[:])
-        uv = bm.loops.layers.uv.new("UVMap")
-        for face in bm.faces:
-            axis = max(range(3), key=lambda i: abs(face.normal[i]))
-            for loop in face.loops:
-                co = loop.vert.co
-                pair = (co.y, co.z) if axis == 0 else (co.x, co.z) if axis == 1 else (co.x, co.y)
-                loop[uv].uv = (pair[0] * 0.5, pair[1] * 0.5)
-            face.smooth = True
-        bm.to_mesh(reduced)
-        bm.free()
-        reduced.update()
-        return obj
-
     def all(self):
         self.palms_v3()
         self.palm_v2()
@@ -528,7 +479,6 @@ class Build:
         self.barrels()
         self.boat()
         self.gold()
-        self.rocks()
 
 
 def main(argv):
@@ -537,7 +487,7 @@ def main(argv):
     parser.add_argument("source")
     parser.add_argument("media")
     parser.add_argument("--preview", default="")
-    parser.add_argument("--only", default="", help="one recipe, e.g. rocks")
+    parser.add_argument("--only", default="", help="one recipe, e.g. torch")
     args = parser.parse_args(argv)
     build = Build(os.path.abspath(args.source), os.path.abspath(args.media), args.preview)
     if args.preview:
