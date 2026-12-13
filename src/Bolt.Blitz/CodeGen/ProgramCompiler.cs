@@ -3,11 +3,6 @@ using Ex = System.Linq.Expressions.Expression;
 
 namespace Bolt.Blitz;
 
-/// <summary>A compiled program: the main program as a delegate, the position of each statement id it stores, and the
-/// factory of a fresh storage instance for a run (globals zeroed, arrays empty, every function bound to its compiled
-/// delegate, Data read from the start), whether it was compiled in debug mode, and what its debugger shows.</summary>
-sealed record CompiledProgram(Action Main, IReadOnlyList<SourcePosition> Statements, Func<object> NewProgram, bool Debug, DebugTables DebugTables);
-
 /// <summary>Turns a bound program into delegates, once per load. The main program and every function are each one lambda
 /// whose variables (Blitz locals and hidden temporaries) are all declared at its top level
 /// (docs/reports/expression-tree-spike.md Finding 2) and start as 0, "" or Null on every entry. Functions reach each other
