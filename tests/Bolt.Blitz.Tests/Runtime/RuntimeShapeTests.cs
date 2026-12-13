@@ -19,7 +19,7 @@ public class RuntimeShapeTests
     // Native code checks a class's static constructor on every access to its fields: none of these may have one.
     [Fact] public void Hot_runtime_classes_have_no_static_constructor()
     {
-        foreach (var type in new[] { typeof(ProgramState), typeof(DebugState), typeof(BlitzArrays) })   // BlitzObjects joins in Task 2
+        foreach (var type in new[] { typeof(ProgramState), typeof(DebugState), typeof(BlitzArrays), typeof(BlitzObjects) })
             Assert.Null(type.TypeInitializer);
     }
 

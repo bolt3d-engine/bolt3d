@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using Ex = System.Linq.Expressions.Expression;
 
 namespace Bolt.Blitz;
@@ -28,6 +29,51 @@ namespace Bolt.Blitz;
 sealed class ProgramStorage : IStorage
 {
     static int count;
+
+    /// <summary>Installs how the runtime clears and lists the fields of classes emitted here (they override neither
+    /// <see cref="BlitzObject.ClearFields"/> nor <see cref="BlitzObject.FieldValues"/>), so the runtime itself holds no
+    /// reflection or expression trees.</summary>
+    static ProgramStorage()
+    {
+        BlitzObjects.ClearByShape = obj =>
+        {
+            Shape(obj.GetType()).Clear?.Invoke(obj);
+            return true;
+        };
+        BlitzObjects.ValuesByShape = obj =>
+        {
+            var fields = Shape(obj.GetType()).Fields;
+            var values = new object?[fields.Length];
+            for (var k = 0; k < fields.Length; k++)
+            {
+                var value = fields[k].GetValue(obj);
+                // A null that is not an object field (a Blitz array) prints "???", not "[NULL]".
+                values[k] = value ?? (typeof(BlitzObject).IsAssignableFrom(fields[k].FieldType) ? null : new object());
+            }
+            return values;
+        };
+    }
+
+    /// <summary>A Type's Blitz fields in order, and the code that clears its reference fields. Kept per emitted class,
+    /// without keeping the class (and its collectible assembly) alive.</summary>
+    sealed record ClassShape(FieldInfo[] Fields, Action<BlitzObject>? Clear);
+
+    static readonly ConditionalWeakTable<Type, ClassShape> shapes = new();
+
+    static ClassShape Shape(Type type) => shapes.GetValue(type, MakeShape);
+
+    static ClassShape MakeShape(Type type)
+    {
+        FieldInfo[] fields = [.. type.GetFields(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).OrderBy(f => f.MetadataToken)];
+        var references = fields.Where(f => !f.FieldType.IsValueType).ToList();
+        if (references.Count == 0) return new ClassShape(fields, null);
+        var parameter = Ex.Parameter(typeof(BlitzObject), "obj");
+        var typed = Ex.Variable(type, "typed");
+        var body = new List<Ex> { Ex.Assign(typed, Ex.Convert(parameter, type)) };
+        body.AddRange(references.Select(f => Ex.Assign(Ex.Field(typed, f), Ex.Constant(null, f.FieldType))));
+        var clear = Ex.Lambda<Action<BlitzObject>>(Ex.Block([typed], body), parameter).Compile();
+        return new ClassShape(fields, clear);
+    }
 
     readonly Type program;
     readonly Dictionary<VarSymbol, FieldInfo> globals = new(ReferenceEqualityComparer.Instance);

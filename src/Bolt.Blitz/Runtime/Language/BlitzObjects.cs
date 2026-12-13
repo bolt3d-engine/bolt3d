@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Linq.Expressions;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -28,6 +26,16 @@ public abstract class BlitzObject
     internal int AddressNumber;
 
     protected BlitzObject() { }
+
+    /// <summary>Sets every reference field (string, object, Blitz array) to null, for a deleted object, and returns true.
+    /// Printed classes override it, so clearing needs no reflection; the default returns false and the runtime falls back
+    /// to <see cref="BlitzObjects.ClearByShape"/> (classes emitted for trees).</summary>
+    protected internal virtual bool ClearFields() => false;
+
+    /// <summary>The Blitz fields in declaration order (int, float, string, a <see cref="BlitzObject"/>, null for a Null
+    /// object field, or an array for a Blitz array field), for Str. Printed classes override it; null falls back to
+    /// <see cref="BlitzObjects.ValuesByShape"/>.</summary>
+    protected internal virtual object?[]? FieldValues() => null;
 }
 
 enum NodeKind : byte { Free, Object, Place, Head }
@@ -83,10 +91,6 @@ sealed class BlitzObjectList
 
     /// <summary>The sweep's cursor in the ring of places in use (-1: no places).</summary>
     internal int Sweep = -1;
-
-    /// <summary>What clears a deleted object's reference fields (all objects of a list are of one class), once known.</summary>
-    internal Action<BlitzObject>? Clear;
-    internal bool ClearKnown;
 
     public BlitzObjectList(BlitzObjectHandles run)
     {
@@ -255,12 +259,7 @@ static class BlitzObjects
             list.Run.Objects.Remove(obj.HandleNumber);
             obj.HandleNumber = 0;
         }
-        if (!list.ClearKnown)
-        {
-            list.Clear = Shape(obj.GetType()).Clear;
-            list.ClearKnown = true;
-        }
-        list.Clear?.Invoke(obj);
+        if (!obj.ClearFields()) ClearByShape?.Invoke(obj);
     }
 
     /// <summary>_bbObjDeleteEach: deletes every live object of the list, in order.</summary>
@@ -622,47 +621,31 @@ static class BlitzObjects
         if (depth == 8) return "....";
         root ??= obj;
         var s = new StringBuilder("[");
-        var fields = Shape(obj.GetType()).Fields;
-        for (var k = 0; k < fields.Length; k++)
+        var values = obj.FieldValues() ?? ValuesByShape!(obj);
+        for (var k = 0; k < values.Length; k++)
         {
             if (k > 0) s.Append(',');
-            s.Append(fields[k].GetValue(obj) switch
+            s.Append(values[k] switch
             {
                 int i => BlitzConvert.ToString(i),
                 float f => BlitzConvert.ToString(f),
                 string t => "\"" + t + "\"",
                 BlitzObject o => ToText(o, root, depth + 1),
-                null when typeof(BlitzObject).IsAssignableFrom(fields[k].FieldType) => "[NULL]",
+                null => "[NULL]",
                 _ => "???",
             });
         }
         return s.Append(']').ToString();
     }
 
-    /// <summary>A Type's Blitz fields in order, and the code that clears its reference fields. Kept per emitted class,
-    /// without keeping the class (and its collectible assembly) alive.</summary>
-    sealed record ClassShape(FieldInfo[] Fields, Action<BlitzObject>? Clear);
+    /// <summary>Clears the reference fields of an object whose class does not override <see cref="BlitzObject.ClearFields"/>
+    /// (classes emitted for trees). Set by ProgramStorage, which owns the reflection; the runtime has none. Returns true
+    /// when it cleared.</summary>
+    internal static Func<BlitzObject, bool>? ClearByShape;
 
-    static readonly ConditionalWeakTable<Type, ClassShape> shapes = new();
-
-    static ClassShape Shape(Type type) => shapes.GetValue(type, MakeShape);
-
-    static ClassShape MakeShape(Type type)
-    {
-        FieldInfo[] fields = [.. type.GetFields(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).OrderBy(f => f.MetadataToken)];
-        var references = fields.Where(f => !f.FieldType.IsValueType).ToList();
-        if (references.Count == 0) return new ClassShape(fields, null);
-        var parameter = Expression.Parameter(typeof(BlitzObject), "obj");
-        var typed = Expression.Variable(type, "typed");
-        var body = new List<Expression> { Expression.Assign(typed, Expression.Convert(parameter, type)) };
-        body.AddRange(references.Select(f => Expression.Assign(Expression.Field(typed, f), Expression.Constant(null, f.FieldType))));
-        var clear = Expression.Lambda<Action<BlitzObject>>(Expression.Block([typed], body), parameter).Compile();
-        return new ClassShape(fields, clear);
-    }
-
-
-
-
+    /// <summary>The fields of an object whose class does not override <see cref="BlitzObject.FieldValues"/>, set by
+    /// ProgramStorage.</summary>
+    internal static Func<BlitzObject, object?[]>? ValuesByShape;
 
     [Conditional("DEBUG")]
     static void Changed(BlitzObjectList list)

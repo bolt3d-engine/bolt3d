@@ -12,7 +12,31 @@ public class BlitzObjectListTests
         public string name = "";
         public Item? other;
         public int[] values = new int[2];
+
+        protected internal override bool ClearFields() { name = null!; other = null; values = null!; return true; }
+        protected internal override object?[] FieldValues() => [id, name, other, values];
     }
+
+    /// <summary>A class that clears and lists its own fields, as printed code does.</summary>
+    sealed class Hand : BlitzObject
+    {
+        public int n = 3; public string s = "x"; public Hand? next;
+        protected internal override bool ClearFields() { s = null!; next = null; return true; }
+        protected internal override object?[] FieldValues() => [n, s, next];
+    }
+
+    [Fact] public void Delete_uses_the_class_own_clearing()
+    {
+        var list = NewList();
+        var a = BlitzObjects.New(list, new Hand());
+        a.next = BlitzObjects.New(list, new Hand());
+        BlitzObjects.Delete(a);
+        Assert.Null(a.next);
+        Assert.Null(a.s);
+    }
+
+    [Fact] public void Str_of_an_object_uses_the_class_own_values() =>
+        Assert.Equal("[3,\"x\",[NULL]]", BlitzObjects.ToText(BlitzObjects.New(NewList(), new Hand())));
 
     static BlitzObjectList NewList() => new(new BlitzObjectHandles());
 
