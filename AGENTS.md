@@ -18,63 +18,83 @@ audio. Those compile, then stop with "Command 'X' is not implemented yet" when c
 
 ## The loop
 
-Build once from the repository root (`dotnet build`), then use the CLI directly. It is fastest:
+Build once from the repository root (`dotnet build`), then use the CLI directly. It is fastest. An installed Bolt has
+the same tool as `bolt`.
 
 ```bash
 B=tools/Bolt.Cli/bin/Debug/net10.0/Bolt.Cli      # Bolt.Cli.exe on Windows; or: dotnet run --project tools/Bolt.Cli --
-$B check game/main.bb                            # compile only: "ok", or file(line,col): error; lists missing commands
-$B run game/main.bb --no-wait --mute < /dev/null # run; close at the end; no sound; never block on the debugger
+$B new game mygame                               # optional: a game skeleton (menu, settings, credits, autotest)
+$B help EntityBody                               # a command's signature and page; bolt help topics for the rest
+$B check mygame/main.bb                          # compile: "ok", or file(line,col): error + hint; warnings; missing commands
+$B run mygame/main.bb --headless --mute --fixed-time --frames 600 --shot 60,600 --timeout 60
 ```
 
-- **Exit codes** tell you what happened: 0 ended (by `End`, by itself or the window closing), 1 compile error,
-  **2 runtime error** (`file.bb(line): message` on stderr, then the Blitz call stack), 64 bad usage, 70 internal
-  error in Bolt (rerun with `BOLT_TRACE=1` and report it), 130 Ctrl+C.
+- **`bolt check` warns about common mistakes** (no `WorldGravity`, no `UpdateWorld`, music that plays only once, a
+  body that also has an `EntityType`...) with `warning: file(line,col): text [BOLT1xx]`, and adds a `hint:` line after
+  a compile error whose usual cause is not obvious. Read both. The full list is in `docs/bolt-cli.md`.
+- **Exit codes** tell you what happened: 0 ended (by `End`, by itself, the window closing or `--frames`), 1 compile
+  error, **2 runtime error** (`file.bb(line): message` on stderr, then the Blitz call stack), 64 bad usage, 69 no
+  display, 70 internal error in Bolt (rerun with `BOLT_TRACE=1` and report it), 124 `--timeout`, 130 Ctrl+C. A program
+  sets its own with `ExitCode n` before `End`, so a test mode can report failure.
 - **Debug mode is the default** and the right mode while writing: array bounds checks, error lines, the call stack, and
   warnings about Bolt's own commands on stderr (a setting with no effect, a light that cannot cast a shadow, an effect
   file that failed to load). Read stderr. `--release` is faster and has none of this.
-- **`--no-wait`**: otherwise a program that ends waits for a key at "Program has ended". **`< /dev/null`**: a `Stop`
-  or Ctrl+C opens a debugger prompt that waits on stdin.
+- **Any unattended option** (`--frames`, `--shot`, `--input`, `--headless`, `--timeout`, `--json`, `--dump-scene`)
+  also means `--no-wait`: the program does not wait for a key at "Program has ended". Without them, pass `--no-wait`
+  yourself. Add `< /dev/null` when a `Stop` could open the debugger prompt.
 - **The working directory is the `.bb` file's folder**, so `LoadImage "media/ship.png"` finds files beside the
   program wherever you start from. Save files written with `WriteFile "save.dat"` land there too.
 - `Print`, `Write` and `Input` show in the window and are copied to stdout; `DebugLog` goes to stderr. Print what you
   need to check.
-- Words after `--` are the program's `CommandLine()`: `$B run main.bb --no-wait -- autotest level 3`.
+- Words after `--` are the program's `CommandLine()`: `$B run main.bb --frames 900 -- autotest level 3`.
 - Other options: `--fullscreen`, `--windowed`, `--refresh <hz>` (`Flip` rate, default 60), `--pixel-lighting`,
   `--no-compat-3d` (see "3D" below). All in `docs/bolt-cli.md`.
 
-## You cannot see the window: make the program verifiable
+## You cannot see the window: check it with the run options
 
-A program opens a real window; you cannot watch or play it. Build ways to check it into the program:
+A program opens a real window; you cannot watch or play it. The CLI runs it for you and leaves what you can read:
 
-- **Screenshots.** `SaveBuffer BackBuffer(), "shot.bmp"` after `RenderWorld` and your 2D overlay, then open the image
-  (convert BMP to PNG if your image reader needs it). Look at every screen you build: menus, HUD, each level.
-- **Test modes through `CommandLine()`.** For example `-- autotest`: skip the intro, start level N, drive the player
-  with scripted input or a simple bot for a fixed number of frames, `Print` positions, scores and state, save
-  screenshots at chosen frames, then `End`. `samples/blitz/island/main.bb` does this (`-- still`, `-- path`,
-  `-- bench`): read it. Keep the normal game the default, with no test switch on.
-- **Fixed time in tests.** Drive game time from a frame counter (or step physics by a fixed amount each frame) in test
-  mode, so runs repeat exactly; `MilliSecs()` makes them vary.
-- **Print numbers you can assert on**: "level 3 complete at frame 812", "ball y=1.2". A run that ends with exit code
-  0 and the expected lines is a passing check.
+| Option | What it gives you |
+|---|---|
+| `--headless` | The window is never shown and never takes the screen (on Linux without a display it uses `xvfb-run`; exit 69 when there is none). |
+| `--frames N` | The run ends after N `Flip`s with exit code 0, wherever the program is. |
+| `--fixed-time` | `MilliSecs`, `Delay`, timers and `Flip` advance 1/60 s per frame instead of in real time: runs repeat exactly, and 3000 frames take seconds. |
+| `--shot 1,120,600` | PNG screenshots of those frames (`frame-000120.png` beside the program, or `--shot-dir`). **Open them and look**: menus, HUD, each level. |
+| `--input script.txt` | Keys, mouse and typing at chosen frames: `60 key space press`, `+30 mouse 320,240 click`, `90 type Ada`. `WaitKey` and `Input` are answered from it. |
+| `--dump-scene 300` | Every entity at frame 300: class, name, position, rotation, physics body and velocity, hidden or not. |
+| `--timeout 60` | Ends a run that hangs (exit 124) and prints the line it was on and the call stack. |
+| `--json` | One JSON object on stdout: exit, result, errors with their stack, warnings, frames, shots, scenes, the program's output. |
+
+What is still worth building into the program:
+
+- **A test mode through `CommandLine()`** for anything that needs decisions, such as a bot that plays. For example
+  `-- autotest`: skip the intro, start level N, let a simple bot drive the player, `Print` what happens, then
+  `ExitCode 3` before `End` when it failed. `bolt new game` makes a game with one; `samples/blitz/island/main.bb`
+  has others (`-- still`, `-- path`, `-- bench`). Keep the normal game the default, with no test switch on.
+- **Numbers you can assert on**: "level 3 complete at frame 812", "ball y=1.2". A run that ends with exit code 0 and
+  the expected lines is a passing check. With `--fixed-time` they are the same on every run.
 - **Automated tests** in the repository: `tests/Bolt.Blitz.SmokeTests` runs Blitz programs in real windows, typing keys
   and reading pixels (`MakProgramsTests.cs` runs whole sample programs; `TextTests.cs` reads output and pixels via
-  `GraphicsRun`). On macOS these must run through `tools/SmokeRunner`, not `dotnet test`:
-  `dotnet run --project tools/SmokeRunner -- Bolt.Blitz.SmokeTests "NameFilter"`.
+  `GraphicsRun`; `CliTests.cs` runs the CLI with the options above). On macOS these must run through
+  `tools/SmokeRunner`, not `dotnet test`: `dotnet run --project tools/SmokeRunner -- Bolt.Blitz.SmokeTests "NameFilter"`.
+
+The skill `skills/bolt3d/SKILL.md` puts this loop in a form agents load by themselves; `bolt new game` copies it into
+the new game's `.claude/skills/`.
 
 ## Where to look things up
 
 | Need | Read |
 |---|---|
-| One command: signature, arguments, example | `docs/help/commands/<CommandName>.md` (651 pages) |
-| Commands by topic (physics-3d, physics-2d, camera-effects, shadow, sprite, audio, input, file…) | `docs/help/categories/<topic>.md` |
-| The language: types, arrays, functions, Include, Data | `docs/help/language/` |
-| Tutorials: first window, drawing, input, images, first 3D, shadows | `docs/help/tutorials/` |
-| Everything Bolt does differently from Blitz3D, and the full rules of Bolt's own commands | `docs/blitz-differences.md` |
+| One command: signature, arguments, example | `bolt help <Command>`, or `docs/help/commands/<CommandName>.md` (652 pages) |
+| Commands by topic (physics-3d, physics-2d, camera-effects, shadow, sprite, audio, input, file…) | `bolt help physics-3d` (the page and every command's signature), or `docs/help/categories/<topic>.md` |
+| The language: types, arrays, functions, Include, Data | `bolt help arrays` and so on, or `docs/help/language/` |
+| Tutorials: first window, drawing, input, images, first 3D, shadows | `bolt help first-window` and so on, or `docs/help/tutorials/` |
+| Everything Bolt does differently from Blitz3D, and the full rules of Bolt's own commands | `docs/blitz-differences.md` (`bolt help differences`) |
 | Physics, all rules (gravity, time, joints, shapes, what `PositionEntity` does to a body) | `docs/blitz-differences.md`, "Added commands: physics (3D)" and "(2D)" |
 | Bolt's own rendering commands, with samples | `docs/blitz-differences.md`, "Commands Blitz3D does not have" |
-| The CLI | `docs/bolt-cli.md` |
+| The CLI | `docs/bolt-cli.md` (`bolt help cli`) |
 | Working examples | `samples/blitz/<name>/main.bb` (one idea each, with the media it loads beside it), `samples/blitz/island/` (a full showcase with sound, credits and test modes). Blitz3D's own samples are not in this repository: `docs/testing.md`, "Running Blitz3D's own programs" |
-| Whole games: screens, menus, settings, saves, credits, autotest modes and smoke tests | `samples/blitz/games/` (Nimbus Roll, Emberwall, TENSILE: 3D physics; Cargo Hill: 2D physics; Dustline: a 3D strategy game on glTF models), each with a README; their smoke tests are `tests/Bolt.Blitz.SmokeTests/<Name>Tests.cs` |
+| Whole games: screens, menus, settings, saves, credits, autotest modes and smoke tests | `samples/blitz/games/` (Nimbus Roll, Emberwall, TENSILE: 3D physics; Cargo Hill: 2D physics; Dustline: a 3D strategy game on glTF models), each with a README; their smoke tests are `tests/Bolt.Blitz.SmokeTests/<Name>Tests.cs`. `bolt new game` starts one in the same layout |
 
 Search the help pages with grep; they are short and accurate.
 
@@ -86,7 +106,7 @@ Search the help pages with grep; they are short and accurate.
   cannot resize. Fullscreen keeps the desktop's resolution and enlarges the program's picture, black at the sides:
   `GraphicsWidth`, drawing and the mouse stay in the program's own pixels, so nothing else changes. Switching is another
   `Graphics` call, which frees images and the 3D world like any other. The player can press Alt+Enter at any time.
-  **Pass 2 in test modes, or run with `--windowed`**, so an unattended run never takes the screen.
+  **Run tests with `--headless`** (or pass 2 in test modes, or `--windowed`), so an unattended run never takes the screen.
 - The mode list (`CountGfxModes`) is fixed: 640x480, 800x600, 1024x768, 1280x720, 1920x1080; `Graphics` accepts any size.
 - **`Flip` waits for a 60 Hz clock** whatever the monitor. Front and back buffer are the same surface.
 - **`RenderWorld` always draws into the back buffer**; 2D drawn after it lands on top (HUD, menus).

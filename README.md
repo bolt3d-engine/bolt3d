@@ -55,7 +55,9 @@ To run a program without the editor:
 dotnet run --project tools/Bolt.Cli -- run samples/blitz/island/main.bb
 ```
 
-Put the path of your own `.bb` file there to run it. [`docs/bolt-cli.md`](docs/bolt-cli.md) has the tool's options.
+Put the path of your own `.bb` file there to run it. [`docs/bolt-cli.md`](docs/bolt-cli.md) has the tool's options,
+including unattended runs (`--headless`, `--frames`, `--fixed-time`, PNG screenshots, scripted input, `--json`) for
+tests and for AI coding agents, `bolt help <Command>`, and `bolt new game`, a game skeleton to start from.
 
 ## A first program
 
