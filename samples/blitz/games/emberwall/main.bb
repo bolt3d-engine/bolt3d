@@ -10,6 +10,7 @@
 ;   autotest     plays the whole campaign by itself, fast, and ends (the smoke test uses it)
 ;   balance      plays by itself like autotest, but the wall can fall (to judge the difficulty)
 ;   shots        saves pictures of each screen into shots/ while it plays by itself
+;   seed N       fixed random numbers (seed N), so two runs of autotest print the same
 
 AppTitle "Emberwall"
 
@@ -31,6 +32,8 @@ If Instr(args$, " nodef ") Then noDefenders = 1
 If Instr(args$, " quick ") Then quickTest = 1
 p = Instr(args$, " level ")
 If p Then startLevelArg = Int(Mid(args$, p + 7, 3))
+p = Instr(args$, " seed ")
+If p Then fixedSeed = Int(Mid(args$, p + 6, 9))
 
 LoadSettings()
 GW = WindowW(setSize) : GH = WindowH(setSize)

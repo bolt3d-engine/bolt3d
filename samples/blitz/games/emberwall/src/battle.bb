@@ -198,7 +198,7 @@ End Function
 
 Function StartLevel(lvl)
 	ClearBattle()
-	SeedRnd MilliSecs() + lvl
+	If fixedSeed Then SeedRnd fixedSeed + lvl Else SeedRnd MilliSecs() + lvl
 	BuildMerlons()
 	; take away the merlons the wall has already lost
 	lost = Int((1 - wallHp / WallMax()) * CountMerlons() * 0.8)

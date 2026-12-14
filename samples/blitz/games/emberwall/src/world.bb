@@ -159,7 +159,7 @@ Function BuildWorld()
 		ScaleEntity rk, k, k, k
 		TurnEntity rk, 0, Rnd(360), 0
 	Next
-	SeedRnd MilliSecs()
+	If fixedSeed Then SeedRnd fixedSeed Else SeedRnd MilliSecs()
 
 	; slot markers: small banners at the defenders' places
 	For i = 1 To SLOTS

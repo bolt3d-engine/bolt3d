@@ -23,7 +23,7 @@ Global fontTitle, fontHuge, fontBig, fontMed, fontSmall, fontTiny
 
 ; command line switches (all off by default)
 Global cheats = 0, autoTest = 0, autoShots = 0, autoPhase = 0, autoLevel = 0, autoTimer# = 0
-Global startLevelArg = 0, aiOnly = 0, noDefenders = 0, perfT = 0, quickTest = 0
+Global startLevelArg = 0, aiOnly = 0, noDefenders = 0, perfT = 0, quickTest = 0, fixedSeed = 0
 
 ; ---------------------------------------------------------------- settings
 Global setMusic# = 0.6, setSfx# = 0.8, setSwap = 0, setShake = 1, setSize = 0, setNumbers = 1, setBars = 1
