@@ -10,7 +10,7 @@ The z part of the body's velocity, in units per second. Positive is towards posi
 
 ## Things to know
 
-- The value is the one after the last `UpdateWorld`.
+- The value is the velocity now: as the last `UpdateWorld` left it, changed by any `EntityVelocity` or `PushEntity` since.
 - An entity with no body stops the program with `EntityVelocityZ: this entity has no body; call EntityBody first`.
 - `EntityVelocity` sets all three parts at once.
 

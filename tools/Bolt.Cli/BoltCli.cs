@@ -22,7 +22,7 @@ public static class BoltCli
           bolt check <file.bb> [--release] [--json]
         {ExportArguments.Usage}
           bolt new game <folder> [--title <text>]
-          bolt help [<Command> | <category> | topics | agents | cli | differences]
+          bolt help [<Command> | <category> | topics | agents | cli | differences | export]
           bolt --help
 
         run      Compiles the program and runs it in a window. Debug mode is the default: runtime errors show the

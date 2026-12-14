@@ -8,6 +8,7 @@ Sets the exit code `bolt run` ends with, so that an automated test can tell a sc
 
 - It changes nothing while the program runs: the code is used when the program ends, by `End`, by running to its last line or by its window closing.
 - The last call counts. A runtime error still ends with code 2, whatever was set.
+- A code outside 0 to 255 stops the program with `ExitCode: the code must be from 0 to 255`.
 - `bolt run` already uses 1, 2, 64, 69, 70, 124 and 130 for its own results, so a test that fails is clearest with a code from 3 to 63.
 - Blitz3D does not have this command: a program that uses it does not run on real Blitz3D.
 

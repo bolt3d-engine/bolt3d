@@ -40,7 +40,7 @@ A subscript outside the array stops the program with `Array index out of bounds`
 
 ## Fixed arrays with square brackets
 
-A variable declared with square brackets, `Local v[4]` or `Global table$[9]`, is a row with a fixed size. The size is the highest subscript, as for `Dim`, and it must be a constant (`Blitz array sizes must be constant`). It also lives inside a `Type`, as `Field slots[3]`. Its subscript is written in square brackets too: `v[2] = 7`. Going outside it stops the program with `Blitz array index out of bounds`. Unlike a `Dim` array it has no `Dim` line. A whole row cannot be assigned to another (`Blitz arrays can not be assigned to`).
+A variable declared with square brackets, `Local v[4]` or `Global table$[9]`, is a row with a fixed size. The size is the highest subscript, as for `Dim`, and it must be a constant (`Blitz array sizes must be constant`). It also lives inside a `Type`, as `Field slots[3]`. Its subscript is written in square brackets too: `v[2] = 7`. Going outside it stops the program with `Blitz array index out of bounds`; a constant subscript outside it is a compile error, `Blitz array subscript out of range`. Unlike a `Dim` array it has no `Dim` line. A whole row cannot be assigned to another (`Blitz arrays can not be assigned to`).
 
 ## See also
 

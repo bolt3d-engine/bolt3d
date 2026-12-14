@@ -13,8 +13,9 @@ commands of Bolt's own**: 3D and 2D physics, render-to-texture, mirrors and wate
 depth of field, god rays, your own GLSL), sound effects (muffling, reverb), normal/specular maps, instancing, swaying plants. Programs using Bolt's own
 commands do not run on real Blitz3D, which is fine for new work.
 
-Not available: networking beyond Blitz's TCP/UDP and net-game commands, `CallDLL`, tracker music (MOD/XM), MIDI, CD
-audio. Those compile, then stop with "Command 'X' is not implemented yet" when called (`bolt check` lists them).
+Not available: `CallDLL` and `RuntimeStats`, which compile, then stop with "Command 'X' is not implemented yet" when
+called (`bolt check` lists them); networking beyond Blitz's TCP/UDP and net-game commands. Tracker music (MOD/XM),
+MIDI and CD audio play nothing.
 
 ## The loop
 
@@ -35,7 +36,8 @@ $B run mygame/main.bb --headless --mute --fixed-time --frames 600 --shot 60,600 
 - **Exit codes** tell you what happened: 0 ended (by `End`, by itself, the window closing or `--frames`), 1 compile
   error, **2 runtime error** (`file.bb(line): message` on stderr, then the Blitz call stack), 64 bad usage, 69 no
   display, 70 internal error in Bolt (rerun with `BOLT_TRACE=1` and report it), 124 `--timeout`, 130 Ctrl+C. A program
-  sets its own with `ExitCode n` before `End`, so a test mode can report failure.
+  sets its own with `ExitCode n` before `End`, so a test mode can report failure; that code is also the exit code
+  of a run ended by `--frames`.
 - **Debug mode is the default** and the right mode while writing: array bounds checks, error lines, the call stack, and
   warnings about Bolt's own commands on stderr (a setting with no effect, a light that cannot cast a shadow, an effect
   file that failed to load). Read stderr. `--release` is faster and has none of this.
@@ -49,7 +51,8 @@ $B run mygame/main.bb --headless --mute --fixed-time --frames 600 --shot 60,600 
 - Words after `--` are the program's `CommandLine()`: `$B run main.bb --frames 900 -- autotest level 3`.
 - **`bolt export main.bb`** makes an app of the game for players without Bolt (macOS for now; `--dotnet-inside` for
   an app with .NET inside). The settings are in `export.json` beside the program; an exported game saves in the
-  player's folder, not beside the program. `docs/bolt-cli.md`, "bolt export".
+  player's folder, not beside the program. `docs/bolt-cli.md`, "bolt export", and `bolt help export`. In the editor:
+  File > Export….
 - Other options: `--fullscreen`, `--windowed`, `--refresh <hz>` (`Flip` rate, default 60), `--pixel-lighting`,
   `--no-compat-3d` (see "3D" below). All in `docs/bolt-cli.md`.
 
@@ -88,10 +91,10 @@ the new game's `.claude/skills/`.
 
 | Need | Read |
 |---|---|
-| One command: signature, arguments, example | `bolt help <Command>`, or `docs/help/commands/<CommandName>.md` (652 pages) |
+| One command: signature, arguments, example | `bolt help <Command>`, or `docs/help/commands/<CommandName>.md` (657 pages) |
 | Commands by topic (physics-3d, physics-2d, camera-effects, shadow, sprite, audio, input, file…) | `bolt help physics-3d` (the page and every command's signature), or `docs/help/categories/<topic>.md` |
 | The language: types, arrays, functions, Include, Data | `bolt help arrays` and so on, or `docs/help/language/` |
-| Tutorials: first window, drawing, input, images, first 3D, shadows | `bolt help first-window` and so on, or `docs/help/tutorials/` |
+| Tutorials: first window, drawing, input, images, first 3D, shadows, your game as an app | `bolt help first-window` and so on, or `docs/help/tutorials/` |
 | Everything Bolt does differently from Blitz3D, and the full rules of Bolt's own commands | `docs/blitz-differences.md` (`bolt help differences`) |
 | Physics, all rules (gravity, time, joints, shapes, what `PositionEntity` does to a body) | `docs/blitz-differences.md`, "Added commands: physics (3D)" and "(2D)" |
 | Bolt's own rendering commands, with samples | `docs/blitz-differences.md`, "Commands Blitz3D does not have" |

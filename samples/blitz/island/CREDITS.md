@@ -55,11 +55,12 @@ texture). The island's stones are not files: `src/world.bb` builds them from sph
 
 Made for Bolt as well: drawn by `tools/IslandMedia/make_island_media.py` (numbers and noise only, no outside
 source): `terrain/height.png` (the island's heights, 193 x 193, red the high byte and green the low byte of a
-16-bit height) and `terrain/layers.png` (red where grass grows, green where rock shows, blue where plants may
-stand); `grass/grass.png` and `grass_n.png`; `wet-stone/wet_spec.png` (the specular map of the wet stones and
-cave walls); `emblem/emblem.png` and `emblem_n.png` (the Bolt emblem on the great coin, and its normal map);
-`seaweed/seaweed.png`; `glow/glow.png` (flames and falling drops). The rum bottle, the seaweed's panes, the
-emblem's coin, the cave, the ground, the brook and the sea are built by the program itself (`src/world.bb`).
+16-bit height), `terrain/layers.png` (red where grass grows, green where rock shows, blue where plants may
+stand) and `terrain/scree.png` (where loose stones lie); `grass/grass.png` and `grass_n.png`;
+`wet-stone/wet_spec.png` (the specular map of the wet stones and cave walls); `emblem/emblem.png` and `emblem_n.png`
+(the Bolt emblem on the great coin, and its normal map); `seaweed/seaweed.png`; `glow/glow.png` (flames and falling
+drops). The rum bottle, the seaweed's panes, the emblem's coin, the cave, the ground, the brook and the sea are built
+by the program itself (`src/world.bb`).
 
 ## Textures
 

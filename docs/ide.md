@@ -252,12 +252,11 @@ then titles that contain it. Enter opens the first hit; an empty box shows the i
 
 ### Where a command's page comes from
 
-Every command has a written page in `docs/help/commands/`, with these exceptions: the 19 commands of Audio, whose pages
-wait for sound files in the examples (until then they get a generated page), and any command added later. A command
-that has no file gets a generated page: its signature, its category, "Not implemented yet" where that is true, and a
+Every command has a written page in `docs/help/commands/`. A command that has no file (one added later, before its
+page is written) gets a generated page: its signature, its category, "Not implemented yet" where that is true, and a
 link to its category.
 
-A command is Bolt's own when Blitz3D's command table does not have its name, and Blitz3D's otherwise. There are 120 of
+A command is Bolt's own when Blitz3D's command table does not have its name, and Blitz3D's otherwise. There are 121 of
 Bolt's own, among them `CollisionForce`, which lives in the Collision category, and `GetCameraZoom`, in Camera. A command that Bolt does not have is
 marked "Not implemented yet" and has a short page (see
 [A page for a command Bolt does not have](#a-page-for-a-command-bolt-does-not-have)). `Stop` is counted as
@@ -387,7 +386,7 @@ implemented.
 
 `PendingCategoryList` in `tests/Bolt.Ide.Tests/Core/HelpContentTests.cs` names the categories whose pages are not all
 written; the strict rules (example, See also, compile, media, first sentence) are not applied to them. A category
-leaves the list when its pages are done (at present only Audio is on it). To hold a category's pages to the strict rules
+leaves the list when its pages are done (at present the list is empty). To hold a category's pages to the strict rules
 before that, set the environment variable `BOLT_HELP_CHECK` to its titles, separated by semicolons, and run the help
 tests:
 

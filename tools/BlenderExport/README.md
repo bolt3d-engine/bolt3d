@@ -36,7 +36,7 @@ Each object's modifiers and transform are applied to its vertices.
   (x, z, y), and each triangle's corners in the opposite order, so faces keep facing out ((v1-v0) x (v2-v0) points
   away from the solid, as Blitz3D's `CreateCube`). Texture v is flipped (v -> 1 - v).
 - **Materials.** The texture is the Image Texture node feeding the Principled BSDF's Base Color; its name in the
-  file is `--prefix` plus the image's name, in lower case. Colour: Base Color when nothing feeds it, else white.
+  file is `--prefix` plus the image's name, in lower case with spaces as underscores. Colour: Base Color when nothing feeds it, else white.
   An image whose Alpha output feeds the BSDF's Alpha is a cut-out: texture flags 1+4+8 (colour, masked, mipmap)
   and brush effects 16 (both sides drawn); otherwise flags 1+8. Material custom properties `b3d_texture_flags`,
   `b3d_fx` and `b3d_rgb` override these.

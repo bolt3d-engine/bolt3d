@@ -59,7 +59,7 @@ Options:
 | `-- <words>` | Everything after `--` becomes the program's `CommandLine()`, joined by single spaces. | `bolt run game.bb -- level 2` makes `CommandLine()` return `level 2` |
 
 The options for unattended runs (`--frames`, `--fixed-time`, `--shot`, `--shot-dir`, `--input`, `--headless`,
-`--timeout`) are described in [Unattended runs](#unattended-runs) below.
+`--dump-scene`, `--timeout`) are described in [Unattended runs](#unattended-runs) below.
 
 Options may come before or after the file name. `--refresh` takes 0 to 1000. A file whose name starts with `-` must be given
 with a path, for example `bolt run ./-x.bb`, because a bare `-x.bb` reads as an option. `help` is the help command only as
@@ -74,7 +74,7 @@ apply to it (use `--timeout`).
 
 | Option | What it does | Example |
 | --- | --- | --- |
-| `--frames <n>` | Ends the program right after frame `n` (its shot and scene dump included), as if its window were closed: exit code 0, and `bolt: ended after frame n` on standard error. | `bolt run game.bb --frames 600` |
+| `--frames <n>` | Ends the program right after frame `n` (its shot and scene dump included), as if its window were closed: exit code 0, and `bolt: ended after frame n (--frames n)` on standard error. | `bolt run game.bb --frames 600` |
 | `--fixed-time` | A virtual clock instead of the real one: `MilliSecs` starts at 0, each frame advances it to the next 1/60 s tick (`Flip`, `Flip False` and `VWait` alike), `Delay n` advances it by `n` ms, and `CreateTimer`/`WaitTimer` follow it. Nothing waits in real time, so the program runs as fast as the machine allows and two runs give the same results. See below for what it does not cover. | `bolt run game.bb --fixed-time --frames 3600` |
 | `--shot <frames>` | Saves the picture of these frames as PNG, named `frame-000060.png`. A list of frames, ranges and steps: `60,300`, `10-20`, `0-600/60` (frames 60, 120... 600; frame 0 does not exist and is skipped). Each saved file is named on standard error. The picture is what the window shows: the back buffer as `Flip` presented it, at the program's own size. | `bolt run game.bb --shot 60,300,900` |
 | `--shot-dir <folder>` | Where shots are saved (made if missing). The default is the program's folder. Give each run its own folder so that an old picture is never mistaken for a new one. | `bolt run game.bb --shot 60 --shot-dir out/run1` |
@@ -216,7 +216,7 @@ reserved word used as a name (`last`, `first`, `before`, `object`, `field`...), 
 
 ```
 $ bolt check bad.bb
-bad.bb(2,10): Expecting expression
+/home/me/bad.bb(2,10): Expecting expression
 hint: Blitz does not allow Not right after And: write a And (Not b).
 ```
 
@@ -284,8 +284,8 @@ $ bolt run game.bb --json --headless --frames 120 --shot 60
 {"command":"run","file":"/home/me/game/game.bb","exit":2,"result":"runtime-error",
  "errors":[{"file":"game.bb","line":12,"column":0,"code":"runtime","message":"Array index out of bounds",
             "stack":[{"function":"update","file":"game.bb","line":12},{"function":"","file":"game.bb","line":40}]}],
- "warnings":[],"missing":[],"frames":61,"shots":["/home/me/game/frame-000060.png"],"output":"level 1\n",
- "log":["bolt: frame 60: shot saved to /home/me/game/frame-000060.png","game.bb(12): Array index out of bounds", "..."]}
+ "warnings":[],"missing":[],"frames":61,"shots":["/home/me/game/frame-000060.png"],"scenes":[],"output":"level 1\n",
+ "log":["bolt: frame 60: shot saved to /home/me/game/frame-000060.png","/home/me/game/game.bb(12): Array index out of bounds", "..."]}
 ```
 
 (Shown on several lines here; it is one line.) The fields:
@@ -298,8 +298,9 @@ $ bolt run game.bb --json --headless --frames 120 --shot 60
 | `result` | `ok` (check passed), `ended`, `frame-limit`, `timeout`, `interrupted`, `compile-error`, `runtime-error`, `usage-error`, `no-display` or `internal-error`. |
 | `errors` | Each error: `file` (relative to the program's folder when inside it), `line`, `column` (0 for runtime errors), `code` (`compile`, `runtime`, `file-not-found`), `message`, and `hint` (compile errors, when there is one) or `stack` (runtime errors in debug mode: innermost first, `function` `""` for the main program). |
 | `warnings` | The warnings of `check` (see above): `file`, `line`, `column`, `code` (`BOLT101`...), `message`. `run --json` includes them too. |
-| `missing` | The commands Bolt does not implement that the program calls. |
+| `missing` | (`check`) The commands Bolt does not implement that the program calls; always empty for `run`. |
 | `frames`, `shots` | (`run`) How many `Flip`s the program made, and the files `--shot` saved. |
+| `scenes` | (`run`) The dumps of `--dump-scene` (see [The scene dump](#the-scene-dump)). |
 | `output` | (`run`) What the program printed with `Print`, `Write` and `Input`. |
 | `log` | The lines that would have gone to standard error. |
 
@@ -314,7 +315,7 @@ and collect coins against the clock) inside everything a finished game needs, in
 | `src/*.bb` | `globals.bb`, `settings.bb` (saved to `settings.txt`, read back defensively), `world.bb` (built from code, no media), `screens.bb`. |
 | `-- autotest` | A bot plays: it prints `coin taken at frame N` and `won at frame N` and ends with exit code 0, or 3 when it loses (`ExitCode`). |
 | `tests/menu.txt` | A script for `--input` that walks through the menus and changes a setting. |
-| `README.md`, `CREDITS.md`, `AGENTS.md` | How to run and check it; the credits table; notes for coding agents. |
+| `README.md`, `CREDITS.md`, `AGENTS.md`, `.gitignore` | How to run and check it; the credits table; notes for coding agents; the settings file and shots for git to leave out. |
 | `.claude/skills/bolt3d/SKILL.md` | The agent skill (below). |
 
 The title is made from the folder's name (`star-hopper` → "Star Hopper") unless `--title` gives it. A folder with files
@@ -334,13 +335,14 @@ The help pages on the console, for agents and anyone at a terminal:
 | `bolt help EntityBody` | The command's signature (`EntityBody entity,mass#[,shape=0]`), whether it is Blitz3D's, Bolt's own or not implemented, and its page from `docs/help/commands`. Any case. |
 | `bolt help physics-3d` | The category's page and the signature of each of its commands. Four categories share a command's name (graphics, input, string, text): `bolt help category graphics`. |
 | `bolt help arrays`, `bolt help first-window` | A language page or a tutorial. |
-| `bolt help agents`, `cli`, `differences` | `AGENTS.md`, this page, or `docs/blitz-differences.md`. |
+| `bolt help agents`, `cli`, `differences`, `export` | `AGENTS.md`, this page, `docs/blitz-differences.md`, or the export guide (`docs/help/guides/export.md`). |
 | `bolt help topics` | Every category, language page, tutorial and guide. |
 
-A word that matches nothing exits 64 and suggests close command names (`bolt help Entitty` → `did you mean: Entity`).
-The pages are read from `help/` beside the program (the installed application), else from `docs/help` in a folder above
-it (a build in the repository); the variable `BOLT_HELP` names another folder. The guides are in `agent/` beside
-`help/` in the application, with the agent skill (below).
+A word that matches nothing exits 64 and suggests close command names (`bolt help EntityBdy` → `did you mean: EntityBody, EntityBox, EntityY`).
+The pages are read from the folder the variable `BOLT_HELP` names when it is set, else from `help/` beside the program
+(the installed application), else from `docs/help` in a folder above it (a build in the repository). The export guide is
+in `guides/` of that folder; the `agents`, `cli` and `differences` guides are in `agent/` beside `help/` in the
+application, with the agent skill (below).
 
 ### `bolt export <file.bb> [options]`
 
@@ -372,11 +374,12 @@ Options:
 | `--dotnet-inside` | Makes the app with .NET inside. |
 | `--processor x64` or `arm64` | The other processor of the same system; the default is this computer's. For native apps only on macOS. |
 | `--out <folder>` | Where the result goes. The default is `export` in the program's folder. |
-| `--list` | Checks the program and lists every file that would be packed, with its size; builds nothing and writes nothing. |
+| `--list` | Checks the program and lists every file that would be packed, with its size; builds nothing and writes nothing. Cannot be used with `--out`, `--sign`, `--keep-code` or `--get-tools`. |
 | `--sign <identity>` | macOS: signs the app with this certificate (as `security find-identity -v -p codesigning` names it). Without it the app is signed ad hoc, and other Macs warn before opening it. |
 | `--get-tools` | Downloads what the chosen kind of app needs, and builds nothing. Giving this option is the yes. It works with or without a file. |
 | `--allow-large` | Packs more than 1 GB or 20,000 files. |
 | `--keep-code` | Keeps the C# project in `code` in the result folder (also when the export fails after writing it). |
+| `--help`, `-h` | Prints the usage and options of `export`. |
 
 #### What goes into the app
 
@@ -433,8 +436,8 @@ in Bolt's own `export-tools` folder, `DOTNET_ROOT`, the `dotnet` on the `PATH`, 
 `~/.dotnet`. If there is none, it downloads Microsoft's SDK with Microsoft's install script into `export-tools`; the
 computer's own .NET is not changed. Packages go into `export-tools/packages`, so later exports work offline.
 
-`export-tools` is in Bolt's data folder (`~/Library/Application Support/Bolt3D` on macOS, `~/.local/share/bolt3d` on
-Linux, `%LOCALAPPDATA%\Programs\Bolt3D` on Windows), or where the environment variable `BOLT_EXPORT_TOOLS` says.
+`export-tools` is in Bolt's data folder (`~/Library/Application Support/Bolt3D` on macOS, `$XDG_DATA_HOME/bolt3d` or
+`~/.local/share/bolt3d` on Linux, `%LOCALAPPDATA%\Programs\Bolt3D` on Windows), or where the environment variable `BOLT_EXPORT_TOOLS` says.
 
 Nothing is downloaded without a yes. In a terminal `bolt export` says what is missing and asks once. With nobody to
 answer (standard input redirected, as in a script), it stops with code 3 and names `--get-tools`.
@@ -477,7 +480,8 @@ folder beside it and swapped in when finished, so a failed export leaves the old
   the program ends. The words after the app's name are its `CommandLine()`, without `--`:
   `"Cargo Hill.app/Contents/MacOS/Cargo Hill" autotest`. `Print` also goes to standard output.
 - It reads its media from `Contents/Resources/game` and saves in the player's save folder,
-  `~/Library/Application Support/<id>` (`%APPDATA%\<id>` on Windows, `~/.local/share/<id>` on Linux): reading looks
+  `~/Library/Application Support/<id>` (`%APPDATA%\<id>` on Windows, `$XDG_DATA_HOME/<id>` or `~/.local/share/<id>` on
+  Linux): reading looks
   there first, then in the app; writing always goes there. A full path elsewhere is left as it is.
 - A runtime error shows "The game stopped" in the window with the message, file and line until a key is pressed, is
   written to `last-error.txt` in the save folder, and ends the game with exit code 2.

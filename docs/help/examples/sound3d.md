@@ -1,6 +1,6 @@
 # Sound in 3D
 
-You are the blue square in the middle of the window, seen from above, and the camera is your ears. A fire stands in the scene and burns with a looping sound that comes from it; a ball circles round it. Walk away and the fire grows quieter; walk to the left of it and you hear it from the right, because it is then on your right. Key 1 makes the ball cry out, and key 2 makes the fire spit, each from the place of its own entity. Run it with `--mute` to see it work without hearing anything.
+You are the blue square in the middle of the window, seen from above, and the camera is your ears. A fire stands in the scene and burns with a looping sound that comes from it; a ball circles round it. Walk away and the fire grows quieter; walk to the left of it and you hear it from the right, because it is then on your right. Key 1 plays a sound of coins from the ball, and key 2 makes the fire spit, each from the place of its own entity. Run it with `--mute` to see it work without hearing anything.
 
 Run it from its own folder (the examples pane does); the sounds are found by relative paths.
 

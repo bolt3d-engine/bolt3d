@@ -568,9 +568,16 @@ The rest of `src/Bolt.Export` is `bolt export` (`docs/bolt-cli.md`), up to a rea
 steps and exit codes; `ExportArguments` its options), `ExportJson` (`export.json`), `Packing/` (`MediaPacker`: what is
 packed, links, limits, warnings; `FixedPaths`), `Tools/` (`SdkFinder`, `ExportTools`, `IToolInstaller`: the SDK, the
 packages and the system's linker) and `ProjectWriter` (`Game.csproj`, `Game.cs`, `Program.cs`, `game/`, `LICENSES.txt`
-made of the embedded `Licences/` texts and the repository's `LICENSE` and `NOTICE`, `icon.png`). The project then goes to an
+made of the embedded `Licences/` texts and the repository's `LICENSE` and `NOTICE`, `icon.png`); `ExportPreview` is what
+the export would do, read without building or writing anything, for the IDE's export window. The project then goes to an
 `IAppPackager` (`Packaging/IAppPackager.cs`, with `ExportProject` and `ExportRequest`), which builds the app for the
 system; `AppPackagers.ForThisSystem()` picks it: `MacPackager` on macOS, and elsewhere, until one is built, `UnbuiltPackager`, which stops with code 3.
+
+The exported game's `Program.cs` calls `ExportedGame.Run` (`src/Bolt.Blitz/Runtime/ExportedGame.cs`): the program runs
+as `bolt run --release --no-wait` runs it, from the packed `game` folder, with the settings of its `export.json`; a
+runtime error is shown in the window and written to `last-error.txt` in the player's save folder. With a save folder,
+`BlitzPath` reads a name in the game folder from the save folder when it is there, else from the game folder, and
+always writes it under the save folder, so the game folder is never written.
 
 ### Packing an app: `Bolt.Export.Packaging`
 
@@ -596,7 +603,7 @@ system; `AppPackagers.ForThisSystem()` picks it: `MacPackager` on macOS, and els
 
 ## The compiling half and the runtime half
 
-`Bolt`, `Bolt.Audio`, `Bolt.Video`, `Bolt.Physics` and `Bolt.Blitz` are built with `<IsAotCompatible>true</IsAotCompatible>`,
+`Bolt`, `Bolt.Audio`, `Bolt.Video`, `Bolt.Physics`, `Bolt.Blitz` and `Bolt.Export` are built with `<IsAotCompatible>true</IsAotCompatible>`,
 which turns on the .NET trimming and AOT analysers; with `TreatWarningsAsErrors`, anything that needs run-time code
 generation and is not marked stops the build. An exported game is printed C# (`src/Bolt.Export`) that calls only the
 runtime half of `Bolt.Blitz`, so it can be built with Native AOT.
@@ -618,8 +625,9 @@ runtime half of `Bolt.Blitz`, so it can be built with Native AOT.
   `Conversions`) are not marked: what they do that needs code generation goes through an instance of `Context`, which
   only the marked compiling half can make.
 - Reflection lookups of known members (`RuntimeMembers`, `Conversions`) carry `[DynamicallyAccessedMembers]` on the
-  looked-up type, so they need no mark. There are no `[UnconditionalSuppressMessage]`s; one added later must carry a
-  `Justification`, and the same reason belongs in this list.
+  looked-up type, so they need no mark. There is one `[UnconditionalSuppressMessage]`, on `ExportCommand.LibrariesFolder`
+  in `Bolt.Export` (IL3000: `Assembly.Location` is empty in a single-file app, and an empty location falls back to the
+  app's folder); one added later must carry a `Justification`, and the same reason belongs in this list.
 - Two fixes outside `Bolt.Blitz`: `GltfLoader` makes its empty "no bytes" arrays with `new byte[0]` (a fresh array each
   call, so they can still be told apart) instead of `Array.CreateInstance`; and `Window` registers GLFW for windows and
   input by hand (`GlfwWindowing.RegisterPlatform`, `GlfwInput.RegisterPlatform`, from the packages

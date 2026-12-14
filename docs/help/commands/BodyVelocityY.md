@@ -10,7 +10,7 @@ The speed down the screen in pixels per second. A body moving up gives a negativ
 
 ## Things to know
 
-- It is the speed at the last `UpdateBodies`. `BodyVelocityX` gives the sideways speed.
+- It is the speed the last `UpdateBodies` left, or what `BodyVelocity` or `PushBody` set since. `BodyVelocityX` gives the sideways speed.
 - A body falling under `BodyGravity` gives a growing positive number.
 - A bad handle stops the program with `Body does not exist`.
 

@@ -10,7 +10,7 @@ The speed to the right in pixels per second. A body moving left gives a negative
 
 ## Things to know
 
-- It is the speed at the last `UpdateBodies`. `BodyVelocityY` gives the up and down speed.
+- It is the speed the last `UpdateBodies` left, or what `BodyVelocity` or `PushBody` set since. `BodyVelocityY` gives the up and down speed.
 - A body at rest on the ground gives 0 or very near it.
 - A bad handle stops the program with `Body does not exist`.
 

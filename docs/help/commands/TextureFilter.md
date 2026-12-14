@@ -10,7 +10,7 @@ Adds texture flags to every later load whose file name contains some text.
 - Open a window with `Graphics3D` first, or the program stops with `3D Graphics mode not set`.
 - The filter works for `LoadTexture`, `LoadAnimTexture` and `LoadBrush`, not for `CreateTexture`, and only for loads made after the call.
 - Every filter that matches adds its flags, so several can apply to one file.
-- A program starts with one filter that has empty text and the flag 1, which gives every loaded texture its colour. `ClearTextureFilters` removes it too, and a new `Graphics3D` brings it back.
+- A program starts with one filter that has empty text and the flags 1 and 8, which gives every loaded texture its colour. `ClearTextureFilters` removes it too, and a new `Graphics3D` brings it back.
 - The match is on the name you passed, not the full path: `TextureFilter "media", 16` matches `"../media/sand.png"` but not `"sand.png"`.
 
 ## See also

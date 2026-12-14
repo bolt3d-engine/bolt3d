@@ -30,7 +30,7 @@ Alt+Enter (Option+Return on a Mac) switches to the full screen and back. The win
 | Esc or P | Pause menu |
 | F12 | Save a screenshot (into the save folder below) |
 
-Every key but the arrows and Esc can be changed in Settings > Controls. In menus: the arrows or the mouse choose,
+Every key but the arrows, Esc, P and F12 can be changed in Settings > Controls. In menus: the arrows or the mouse choose,
 Enter or a click picks, Left/Right change a value, Esc goes back.
 
 ## The game
@@ -75,6 +75,7 @@ Words after `--` choose how it runs:
 | `autotest brief` | The same, but each level only for three seconds |
 | `autotest level N` | Only level N (`level 99` is `levels/testbed.txt`, every mechanic in a row) |
 | `fast` | With `autotest`: draws one frame in eight, so the levels run faster than real time |
+| `ending` | With `autotest`: only the ending, then it ends |
 | `trace` | With `autotest`: writes where the ball is every half second (debug log, standard error) |
 | `shots` | With `autotest`: saves pictures of the screens and levels into `shots/` |
 | `level N` | Without `autotest`: starts the game at level N |
