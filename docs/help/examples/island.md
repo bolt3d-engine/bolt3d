@@ -21,8 +21,8 @@ Run it from its own folder (the examples pane does); the media are found by rela
 
 ## Media
 
-The island's models, textures and sounds come from [OpenGameArt.org](https://opengameart.org/) or were made for Bolt. Its own credits, with the title, author, licence and page of every work and what was changed, are in the file `samples/blitz/island/CREDITS.md`.
+The island's models, textures and sounds come from [OpenGameArt.org](https://opengameart.org/) and [Poly Pizza](https://poly.pizza/) or were made for Bolt. Its own credits, with the title, author, licence and page of every work and what was changed, are in the file `samples/blitz/island/CREDITS.md`.
 
-25 works are credited there: 18 under CC0, 6 under CC-BY 3.0 and 1 under CC-BY 4.0. The CC-BY works ask for attribution: Keith333 (sand, rock, water and bark textures), kurt (stream sounds), AntumDeluge and Jonathan Shaw (wind loop) and CorgiCabal (perlin noise). The torch, the terrain and a few textures were made for Bolt; the stones are built by the program.
+43 works are credited there: 33 under CC0, 9 under CC-BY 3.0 and 1 under CC-BY 4.0. The CC-BY works ask for attribution: Keith333 (sand, rock, water and bark textures), kurt (stream sounds), AntumDeluge and Jonathan Shaw (wind loop), CorgiCabal (perlin noise), dogchicken (the disco's dance music), Poly by Google (the flying seagull) and jeremy (the lobster). The torch, the terrain and a few textures were made for Bolt; the stones are built by the program.
 
 The media belongs to its authors and is not covered by the code's licence; see `samples/blitz/MEDIA-LICENCE.md`.

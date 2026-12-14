@@ -2,6 +2,6 @@ Stag
 Author: Quaternius, via Poly Pizza
 Page: https://poly.pizza/m/tQdzbZ1Cmw
 Licence: CC0 (see LICENSE.txt)
-Changes: Re-exported through Blender 5.3 (glTF import, glTF export with animations, sampled in the pose position) so that the rest pose is the bind pose and Bolt loads it without a warning; geometry, materials and animations unchanged, but the sequences are now in alphabetical order, as the deer: 4 Gallop, 6 Idle, 12 Walk
+Changes: Re-exported through Blender 5.3 (glTF import, glTF export with animations, sampled in the pose position) so that the rest pose is the bind pose and Bolt loads it without a warning; geometry, materials and animations unchanged, but the sequences are now in alphabetical order, as the deer: 4 Gallop, 6 Idle, 12 Walk, 3 Eating
 
 Files: stag.glb (1061.9 KB)

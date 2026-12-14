@@ -1,9 +1,12 @@
 # Credits: the island demo's media
 
-Everything in `media/` comes from [OpenGameArt.org](https://opengameart.org/) under CC0 or CC-BY, or was made for
-Bolt (the torch, the gold coin texture; the terrain and a few textures, see "Made for Bolt" below).
-The downloads were converted by `tools/BlenderExport/convert.ps1`: models to `.b3d` in metres standing on y = 0,
-textures scaled to 1024 pixels or less (JPG, or PNG where there is alpha), sounds to OGG.
+Everything in `media/` comes from [OpenGameArt.org](https://opengameart.org/) or [Poly Pizza](https://poly.pizza/)
+under CC0 or CC-BY, or was made for Bolt (the torch, the gold coin texture; the terrain and a few textures, see "Made
+for Bolt" below). The first downloads were converted by `tools/BlenderExport/convert.ps1`: models to `.b3d` in metres
+standing on y = 0, textures scaled to 1024 pixels or less (JPG, or PNG where there is alpha), sounds to OGG. The later
+ones (the animals, the pirate home, the bat, the disco's shark and music, and the ambient sounds) are loaded as they
+came or nearly (glTF `.glb`, OBJ, MP3, OGG); each work's `AUTHOR.txt` says what was changed, and the program scales
+and places them.
 
 ## Attribution (CC-BY)
 
@@ -14,6 +17,8 @@ These works are used under Creative Commons Attribution licences, which ask for 
 - Wind Loop by AntumDeluge, from "Created by Jonathan Shaw (InspectorJ): https://freesound.org/people/InspectorJ/sounds/376415/", CC-BY 3.0.
 - 3-channel perlin noise by CorgiCabal, CC-BY 4.0.
 - dance music 1 by dogchicken, CC-BY 3.0.
+- Flying seagull by Poly by Google, via Poly Pizza, CC-BY 3.0.
+- Lobster by jeremy, via Poly Pizza, CC-BY 3.0.
 
 Licences: CC-BY 3.0 <https://creativecommons.org/licenses/by/3.0/>, CC-BY 4.0
 <https://creativecommons.org/licenses/by/4.0/>, CC0 <https://creativecommons.org/publicdomain/zero/1.0/>.
@@ -24,7 +29,16 @@ What was changed is in the tables below.
 | Files in `media/` | Title, page | Author | Licence | Changes |
 |---|---|---|---|---|
 | `shark/shark.obj`, `shark.mtl`, `shark.jpg` (the disco's dancing shark) | Shark low poly, https://opengameart.org/content/shark-low-poly | Phelippeau Rudy (STKudy85), posted by DezrasDragons | CC0 | `.blend` to OBJ (the mesh only, triangulated, y up); texture renamed |
-| `furniture-kit/radio.obj` and the table, stools and bed of the pirate home, with their `.mtl` | Furniture Kit, https://opengameart.org/content/furniture-kit | Kenney (www.kenney.nl) | CC0 | A few pieces only, as OBJ; unchanged |
+| `bat/bat.glb` (the bat that breaks the bottle) | Bat, https://poly.pizza/m/hNO9XvjlKa | Quaternius, via Poly Pizza | CC0 | Re-exported through Blender (glTF in and out, animations sampled) so that its rest pose is the bind pose; geometry, materials and animations unchanged |
+| `crab/crab.glb` (the crabs on the sand, by the brook, on the sea bed and dancing at the disco) | Crab Enemy, https://poly.pizza/m/Gs3yfsV5lB | Quaternius, via Poly Pizza | CC0 | Six vertices' broken (NaN) skin weights set to joint 0; re-exported through Blender as the bat; animations unchanged |
+| `deer/deer.glb`, `stag/stag.glb` (the deer in the clearing) | Deer, https://poly.pizza/m/T6Cs7tmMHJ; Stag, https://poly.pizza/m/tQdzbZ1Cmw | Quaternius, via Poly Pizza | CC0 | Re-exported through Blender as the bat; geometry, materials and animations unchanged |
+| `seagull/seagull.glb` (the gulls over the beach) | Flying seagull, https://poly.pizza/m/6Tpj_vcWP3f | Poly by Google, via Poly Pizza | CC-BY 3.0 | Unchanged; the program bends its wings by moving its vertices |
+| `lobster/lobster.glb` (the lobsters on the beach) | Lobster, https://poly.pizza/m/30x21FMhpdn | jeremy, via Poly Pizza | CC-BY 3.0 | Unchanged; the program flexes its tail by moving its vertices |
+| `cup/cup.glb` (the cups on the pirate home's table and the one on the barrel) | Cup Tea, https://poly.pizza/m/M2sVC8jbmi | Kenney, via Poly Pizza | CC0 | Unchanged |
+| `pirate-kit-2/chest.glb`, `crate.glb`, `crate-bottles.glb`, `barrel.glb`, `bottle.glb`, `bottle-large.glb`, `flag-pirate.glb`, `flag-pirate-pennant.glb`, `flag.glb`, `colormap.png` (the pirate home) | Pirate Kit (2.1), https://opengameart.org/content/pirate-kit | Kenney (www.kenney.nl) | CC0 | A few pieces of the GLB folder with their colour map, the files pointing at the picture beside them; otherwise unchanged |
+| `survival-kit/bedroll.glb`, `bedroll-frame.glb`, `colormap.png` (the pirate home's bed) | Survival Kit (2.0), https://opengameart.org/content/survival-kit | Kenney (www.kenney.nl) | CC0 | Two pieces of the GLB folder with their colour map, the files pointing at the picture beside them; otherwise unchanged |
+| `pirate-props/broken-flag.glb` (the broken flagpole in the cave) | LowPoly Pirate Props, https://opengameart.org/content/lowpoly-pirate-props | zisongbr | CC0 | Only the broken flag, exported from the `.blend` to glTF (modifiers applied, textures embedded), its pole moved to the origin |
+| `furniture-kit/radio.obj` (the disco's radio) and the table and stools of the pirate home, with their `.mtl` | Furniture Kit, https://opengameart.org/content/furniture-kit | Kenney (www.kenney.nl) | CC0 | A few pieces only, as OBJ; unchanged |
 | `palm-trees-v3/palm_v3_bend.b3d`, `palm_v3_straight.b3d`, `palm_v3_dual.b3d`, `palm_v3_dual_bend.b3d`, `palm_v3_trio.b3d`; `palm-trees-v3/palm_v3.png`, `palm_v3_n.jpg` | Free palm treeZ v3, https://opengameart.org/content/free-palm-treez-v3 | Yughues (Nobiax) | CC0 | OBJ to `.b3d`, scaled 0.04 (the straight palm 8.6 m); texture 2048 to 1024, cut-out (black where transparent); specular and translucency maps left out |
 | `palm-tree-v2/palm_v2.b3d`; `palm-tree-v2/palm_v2.png`, `palm_v2_n.jpg` | Palm tree v2 low poly edition, https://opengameart.org/content/palm-tree-v2-low-poly-edition | Julius, with Yughues (Nobiax) | CC0 | OBJ to `.b3d`, scaled 0.02 (8.8 m); TGA to PNG (cut-out) and JPG; specular map left out |
 | `pirate-kit/palm_kenney_bend.b3d`, `palm_kenney_straight.b3d`, `palm_kenney_detailed_bend.b3d`, `palm_kenney_detailed_straight.b3d`; `pirate-kit/pirate_colormap.png` | Pirate Kit, https://opengameart.org/content/pirate-kit | Kenney (www.kenney.nl) | CC0 | Only the four palms: OBJ to `.b3d`, scaled 2 (8.4 m) |

@@ -60,6 +60,12 @@
 ; four, Jitter on how many have cried: the same on every run), and the story's sounds, each once as the story's time
 ; passes it: the bat's wings and squeak at BAT_FLIES, the glass at BAT_HITS and the coconut's thud as it lands (a dull
 ; hit, hit-07 of hit-sounds). The wind loop is also heard through ChannelLowPass as the camera goes under.
+;
+; Media: every work in media/ is listed in CREDITS.md beside this file, with its title, author, page, licence and
+; what was changed. The CC-BY ones ask for this credit: textures by Keith333, Stream Sounds by kurt, Wind Loop by
+; AntumDeluge (from a recording by InspectorJ), perlin noise by CorgiCabal, dance music 1 by dogchicken, Flying
+; seagull by Poly by Google and Lobster by jeremy (the last two via Poly Pizza). The rest is CC0 (Kenney, Quaternius,
+; Yughues / Nobiax and others) or made for Bolt.
 
 Include "src/world.bb"
 Include "src/life.bb"
