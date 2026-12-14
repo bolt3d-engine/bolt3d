@@ -53,7 +53,6 @@ public class ProgramTests
         Assert.Contains(types, t => t.Name == "Game");
         Assert.Contains(types, t => t.Name == "T_thing");
         Assert.All(types, t => Assert.True(t.TypeInitializer is null, $"{t.Name} has a static constructor"));
-        Assert.DoesNotContain("static P()", BlitzPrinter.PrintFile(SampleFile("bounce")).Code);
     }
 
     [Fact] public void A_second_run_starts_clean()

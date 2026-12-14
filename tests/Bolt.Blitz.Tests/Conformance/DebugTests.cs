@@ -131,9 +131,7 @@ public class DebugTests
         Assert.Equal([("f", 4), ("", 1)], outer.Stack.Select(f => (f.Function, f.Position.Line)));
     }
 
-    /// <summary>Reads the object's field by the name the tree back end's emitted class gives it (<c>v</c>; printed C#
-    /// names it <c>f_v</c>), so it checks the tree back end.</summary>
-    [TreesFact, Trait("Backend", "trees")]
+    [Fact]
     public void A_pause_inside_For_Each_shows_the_current_object()
     {
         const string source = """
@@ -153,7 +151,9 @@ public class DebugTests
             var o = Var(pause.Locals, "o");
             Assert.Equal(TypeTag.Object("t"), o.Type);
             Assert.NotNull(o.Value);
-            Assert.Equal(expected, o.Value!.GetType().GetField("v")!.GetValue(o.Value));
+            // The tree back end's class names the field "v", a printed Type class "f_v" (BOLT_PRINTED_CSHARP=1).
+            var type = o.Value!.GetType();
+            Assert.Equal(expected, (type.GetField("v") ?? type.GetField("f_v"))!.GetValue(o.Value));
         }
     }
 

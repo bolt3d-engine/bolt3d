@@ -129,15 +129,18 @@ BOLT_PRINTED_CSHARP=1 dotnet run --project tools/SmokeRunner -- Bolt.Blitz.Smoke
 
 Both ways must give the same totals and the same failures. A difference is a bug of the printer, reproduced by a
 `BothWays` test in `tests/Bolt.Export.Tests` (which runs one source both ways and compares the transcripts), unless the
-test checks the tree back end itself. Those tests are marked `[TreesFact]` or `[TreesTheory]` (with
-`[Trait("Backend", "trees")]`, so `--filter "Backend!=trees"` picks the others) and are skipped by the switch:
+test checks the tree back end itself (the shape of a tree, its frame sizes). There are none today. Such a test would
+get `[Trait("Backend", "trees")]` and a fact attribute that sets `Skip` when `PrintedSwitch.On` (as `PrintedFact` does
+the other way round), and be named here with its reason.
 
-- `Conformance.DebugTests.A_pause_inside_For_Each_shows_the_current_object` (`Bolt.Blitz.Tests`): it reads the paused
-  object's field by the name the tree back end's emitted class gives it (`v`); a printed Type class names it `f_v`.
+With the switch on, the module initializer writes "Bolt tests: programs run as printed C#" to stderr, and
+`PrintedSwitchTests.Programs_run_as_printed_CSharp` (in both projects, skipped without the switch) checks that the
+loader's back end is not the expression compiler and that it gives code of the printed class `BoltGame.P`.
 
-On macOS (December 2026) both ways gave the same results: `Bolt.Blitz.Tests` 2974 passed, 30 skipped on trees and 2973
-passed, 31 skipped printed (the one above), in about 2 minutes either way; `Bolt.Blitz.SmokeTests` 1478 passed, 26
-skipped both ways, in about 8 minutes either way, the debugger-pause tests included. Each program is compiled by
+On macOS (December 2026) both ways gave the same results (before the proof test was added): `Bolt.Blitz.Tests` 2974
+passed, 30 skipped, in about 2 minutes either way; `Bolt.Blitz.SmokeTests` 1478 passed, 26 skipped, in about 8 minutes
+either way, the debugger-pause tests included. The proof test adds one test that passes printed and is skipped on
+trees. Each program is compiled by
 Roslyn once per load, which the tests' parallel runs absorb, so there is no cache of compiled programs.
 `Net.BlitzTcpStreamTests.Write_to_a_slow_but_steady_reader_takes_longer_than_the_limit_and_succeeds` is a timing test
 on sockets that fails now and then on either back end; rerun it alone.
