@@ -56,8 +56,8 @@ public sealed class SaveFolderTests : IDisposable
     static byte[] Bmp(int width, int height) =>
         BmpWriter.Encode(new Bolt.Color[width * height], width, height);
 
-    string G(string name) => Path.Combine(game, name.Replace('\\', Path.DirectorySeparatorChar));
-    string S(string name) => Path.Combine(saves, name.Replace('\\', Path.DirectorySeparatorChar));
+    string G(string name) => Path.Combine(game, name.Replace('\\', '/').Replace('/', Path.DirectorySeparatorChar));
+    string S(string name) => Path.Combine(saves, name.Replace('\\', '/').Replace('/', Path.DirectorySeparatorChar));
 
     int WriteText(string name, string text)
     {
