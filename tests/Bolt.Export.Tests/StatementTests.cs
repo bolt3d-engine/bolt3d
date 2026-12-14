@@ -276,7 +276,7 @@ public class StatementTests
     // ----- every body of the samples and games -----
 
     /// <summary>Every body of every sample and game, in release and debug mode, prints: the statement shapes the binder
-    /// builds are all known. (That the printed programs compile is <see cref="ProgramTests.Every_sample_prints_and_compiles"/>.)</summary>
+    /// builds are all known. (That the printed programs compile is <see cref="SamplesTests.Every_sample_prints_and_compiles"/>.)</summary>
     [Fact] public void Every_body_of_the_samples_prints()
     {
         var root = AppContext.BaseDirectory;

@@ -200,30 +200,9 @@ public class ProgramTests
         Assert.Equal("lib/x.bb", BlitzPrinter.RelativeTo(@"C:\game\main.bb")(@"C:\game\lib\x.bb"));
     }
 
-    /// <summary>Every sample and game prints and the printed C# compiles, in release and debug mode.</summary>
-    [Fact] public void Every_sample_prints_and_compiles()
-    {
-        var root = Root();
-        var programs = Directory.GetFiles(Path.Combine(root, "samples", "blitz"), "main.bb", SearchOption.AllDirectories);
-        Assert.NotEmpty(programs);
-        foreach (var file in programs)
-            foreach (var debug in new[] { false, true })
-            {
-                var trees = ProgramCompiler.Trees(BlitzProgram.Bind(ProgramLoader.Load(file), new BlitzRunOptions { Debug = debug }));
-                var code = ProgramPrinter.Print(trees, BlitzPrinter.RelativeTo(file));
-                try { RoslynBackend.CompileAssembly(code); }
-                catch (InvalidOperationException e) { Assert.Fail($"{Path.GetRelativePath(root, file)} (debug {debug}): {e.Message}"); }
-            }
-    }
-
     // ----- helpers -----
 
-    static string Root()
-    {
-        var root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "Bolt.sln"))) root = Path.GetDirectoryName(root)!;
-        return root;
-    }
+    static string Root() => Repo.Root;
 
     static string SampleFile(string name) => Path.Combine(Root(), "samples", "blitz", name, "main.bb");
 
