@@ -348,17 +348,21 @@ Turns the program into an app for the computer it runs on, for players who do no
 a native app; `--dotnet-inside` makes an app with .NET inside, which needs nothing else installed.
 
 ```
-$ bolt export game/main.bb --dotnet-inside
+$ bolt export game/main.bb
 Checking      ok
 Packing       52 files, 8.5 MB of media
 Tools         .NET SDK 10.0.300
-Compiling     Cargo Hill 1.0, with .NET inside, macOS (Apple silicon)
-Done          game/export/macos-arm64/Cargo Hill.app (40 MB)
+Compiling     Cargo Hill 1.0, native, macOS (Apple silicon)
+              dotnet publish, native, osx-arm64
+              making Cargo Hill.app and signing it
+Done          game/export/macos-arm64/Cargo Hill.app (23.1 MB)
+Not signed: other Macs will warn before opening it. See "Signing" in the export guide.
 ```
 
-**Packaging is not built yet for any system.** The export checks the program, packs its media, makes sure of the tools
-and writes the C# project, then stops with code 3 and "Packaging for this system is not built yet". `--keep-code`
-keeps that project, to look at.
+**Apps are made on macOS only, for now.** On Windows and Linux the export checks the program, packs its media, makes
+sure of the tools and writes the C# project, then stops with code 3 and says that packaging for that system is not
+built yet; `--keep-code` keeps the project, to look at. On a Mac the result is `<out>/macos-arm64/<Name>.app` (or
+`macos-x64` with `--processor x64`, untested).
 
 Options:
 
@@ -451,6 +455,37 @@ The export writes an ordinary C# project into a working folder, then hands it to
 | `game/` | The packed media. |
 | `LICENSES.txt` | Bolt's licence and notice, .NET's and each package's. Your game's own `CREDITS.md` is packed like any file. |
 | `icon.png` | Your icon, or Bolt's. |
+
+#### The Mac app
+
+| Part | What it is |
+| --- | --- |
+| `Contents/MacOS/<Name>` | The game. Native: the compiled program. With .NET inside: one file holding the program, Bolt, .NET (with unused parts removed) and Aether.Physics2D as its package ships it. |
+| `Contents/MacOS/libglfw.3.dylib`, `libopenal.dylib` | The window library and OpenAL Soft, each a file of its own that can be replaced. |
+| `Contents/Resources/game/` | The packed media. |
+| `Contents/Resources/icon.icns`, `LICENSES.txt`, `made-with-bolt.txt` | The icon, the licences, and the marker that says Bolt made the app. |
+| `Contents/Info.plist` | `bolt3d.<id>`, the name, the version, the icon. |
+
+The app is signed ad hoc (Apple silicon runs nothing unsigned), or with `--sign <identity>` under the hardened runtime
+with a secure timestamp. Exporting again replaces the app only if it has the marker; the new one is built in a hidden
+folder beside it and swapped in when finished, so a failed export leaves the old one.
+
+#### How an exported game runs
+
+- As `bolt run --release --no-wait` runs it, with the settings of `export.json`: no debugger, and the window closes when
+  the program ends. The words after the app's name are its `CommandLine()`, without `--`:
+  `"Cargo Hill.app/Contents/MacOS/Cargo Hill" autotest`. `Print` also goes to standard output.
+- It reads its media from `Contents/Resources/game` and saves in the player's save folder,
+  `~/Library/Application Support/<id>` (`%APPDATA%\<id>` on Windows, `~/.local/share/<id>` on Linux): reading looks
+  there first, then in the app; writing always goes there. A full path elsewhere is left as it is.
+- A runtime error shows "The game stopped" in the window with the message, file and line until a key is pressed, is
+  written to `last-error.txt` in the save folder, and ends the game with exit code 2.
+- For tests: `BOLT_MUTE=1` (no sound), `BOLT_WINDOWED=1` (never fullscreen, and an error does not wait for a key) and
+  `BOLT_SAVES=<folder>` (another save folder).
+
+```bash
+BOLT_MUTE=1 BOLT_WINDOWED=1 BOLT_SAVES=/tmp/saves "game/export/macos-arm64/Cargo Hill.app/Contents/MacOS/Cargo Hill" autotest
+```
 
 ### `bolt --help`
 

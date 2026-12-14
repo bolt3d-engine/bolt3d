@@ -34,6 +34,13 @@ only under a licence that complies with the MS-PL (3(D)). Bolt does not redistri
 the NuGet package, and a program built on Bolt ships `Aether.Physics2D.dll` as it is. This is a note on the reasoning,
 not legal advice.
 
+Exported games (`bolt export`) carry it in two ways. In the app with .NET inside it is inside the single-file
+executable, unchanged: the trimmer is told to leave it whole and copy it as the package ships it, and a test checks that
+the package's file is in the app byte for byte. A native app has it compiled in, with the rest of the program, so it no
+longer ships as `Aether.Physics2D.dll`. **The review of what the MS-PL asks in that case is open**: it has to be done,
+and this page revised, before native export is released. Every exported app has `LICENSES.txt`, which includes
+Aether.Physics2D's notice and licence.
+
 ## OpenAL Soft and the LGPL
 
 OpenAL Soft is the one package under a copyleft licence (the nuspec sets `requireLicenseAcceptance`). It is accepted

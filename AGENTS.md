@@ -47,6 +47,9 @@ $B run mygame/main.bb --headless --mute --fixed-time --frames 600 --shot 60,600 
 - `Print`, `Write` and `Input` show in the window and are copied to stdout; `DebugLog` goes to stderr. Print what you
   need to check.
 - Words after `--` are the program's `CommandLine()`: `$B run main.bb --frames 900 -- autotest level 3`.
+- **`bolt export main.bb`** makes an app of the game for players without Bolt (macOS for now; `--dotnet-inside` for
+  an app with .NET inside). The settings are in `export.json` beside the program; an exported game saves in the
+  player's folder, not beside the program. `docs/bolt-cli.md`, "bolt export".
 - Other options: `--fullscreen`, `--windowed`, `--refresh <hz>` (`Flip` rate, default 60), `--pixel-lighting`,
   `--no-compat-3d` (see "3D" below). All in `docs/bolt-cli.md`.
 
