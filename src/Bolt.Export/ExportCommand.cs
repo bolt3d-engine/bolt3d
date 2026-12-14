@@ -62,6 +62,11 @@ public static class ExportCommand
             stderr.WriteLine("bolt: " + e.Message);
             return e.ExitCode;
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            stderr.WriteLine("bolt: " + e.Message);
+            return ExportException.ProgramProblem;
+        }
         catch (OperationCanceledException)
         {
             stderr.WriteLine("bolt: the export was stopped.");
