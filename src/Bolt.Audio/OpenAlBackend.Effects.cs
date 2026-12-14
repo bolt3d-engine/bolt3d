@@ -34,11 +34,7 @@ internal sealed unsafe partial class OpenAlBackend
         if (_reverbSlot == 0)
         {
             if (preset.Length == 0) return;
-            _al.GetError();
-            _reverbSlot = efx.GenAuxiliaryEffectSlot();
-            _reverbEffect = efx.GenEffect();
-            if (_al.GetError() != Silk.NET.OpenAL.AudioError.NoError) throw new InvalidOperationException("no effect slot");
-            efx.SetEffectProperty(_reverbEffect, EffectInteger.EffectType, (int)EffectType.EaxReverb);
+            MakeReverb(efx);
             foreach (var source in _sources) ApplyEffects(source);
         }
         if (preset != _reverb)
@@ -54,6 +50,22 @@ internal sealed unsafe partial class OpenAlBackend
             _reverbMix = mix;
             efx.SetAuxiliaryEffectSlotProperty(_reverbSlot, EffectSlotFloat.Gain, mix);
         }
+    }
+
+    /// <summary>The effect and the slot it sounds in: both, or (on a failure) neither.</summary>
+    private void MakeReverb(EffectExtension efx)
+    {
+        _al.GetError();
+        var effect = efx.GenEffect();
+        if (_al.GetError() != Silk.NET.OpenAL.AudioError.NoError) throw new InvalidOperationException("no effect");
+        efx.SetEffectProperty(effect, EffectInteger.EffectType, (int)EffectType.EaxReverb);
+        var slot = efx.GenAuxiliaryEffectSlot();
+        if (_al.GetError() != Silk.NET.OpenAL.AudioError.NoError)
+        {
+            efx.DeleteEffect(effect);
+            throw new InvalidOperationException("no effect slot");
+        }
+        (_reverbEffect, _reverbSlot) = (effect, slot);
     }
 
     /// <summary>A reused source forgets the last channel's filters and takes the new one's reverb send.</summary>
@@ -181,6 +193,7 @@ internal sealed unsafe partial class OpenAlBackend
         }
         if (_directFilter != 0) efx.DeleteFilter(_directFilter);
         if (_sendFilter != 0) efx.DeleteFilter(_sendFilter);
-        efx.Dispose();
+        // The extension itself is not disposed: it was built on AL's own native context, and disposing it would let go
+        // of the OpenAL library a second time, under any other backend still using it.
     }
 }

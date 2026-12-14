@@ -42,9 +42,10 @@ public static class SoundEffectCommands
     }
 
     /// <summary>A sound device that cannot filter or reverberate plays everything as it is; said once, in debug mode.
-    /// With no device at all nothing is heard anyway, and nothing is said.</summary>
+    /// With no device at all, or with <c>--mute</c>, nothing is heard anyway, and nothing is said.</summary>
     static void WarnWithoutEffects(BlitzRuntime runtime)
     {
+        if (runtime.Options.Mute) return;
         var state = Blitz3DState.Of(runtime);
         if (state.WouldWarn("sound effects") && !A(runtime).HasEffects)
             state.WarnOnce("sound effects", "The sound device has no sound effects: filters and reverb are not heard");

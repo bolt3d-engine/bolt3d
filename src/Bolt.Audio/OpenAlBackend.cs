@@ -107,7 +107,12 @@ internal sealed unsafe partial class OpenAlBackend : IAudioBackend
                 return Fail();
             }
             var backend = new OpenAlBackend(alc, al, device, context);
-            if (alc.IsExtensionPresent(device, "ALC_EXT_EFX")) backend._efx = new EffectExtension(al.Context);
+            // The sends asked for need not be given (OpenAL Soft can be configured with none): without one there is
+            // no way into a reverb, and the program is told there are no effects.
+            var sends = 0;
+            if (alc.IsExtensionPresent(device, "ALC_EXT_EFX"))
+                alc.GetContextProperty(device, (GetContextInteger)MaxAuxiliarySends, 1, &sends);
+            if (sends > 0) backend._efx = new EffectExtension(al.Context);
             return backend;
         }
         catch (Exception)

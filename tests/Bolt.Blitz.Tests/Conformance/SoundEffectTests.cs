@@ -46,7 +46,7 @@ public sealed class SoundEffectTests : IDisposable
         return m.ToArray();
     }
 
-    TestHost Run(string source, bool debug = true)
+    TestHost Run(string source, bool debug = true, bool mute = false)
     {
         var host = new TestHost();
         host.Delayed += ms =>
@@ -56,7 +56,7 @@ public sealed class SoundEffectTests : IDisposable
             backend.Advance(ms / 1000.0);
             AudioDevice.Default.PumpStreams();
         };
-        BlitzProgram.LoadFromText("m.bb", source, new BlitzRunOptions { Host = host, Debug = debug }).Run();
+        BlitzProgram.LoadFromText("m.bb", source, new BlitzRunOptions { Host = host, Debug = debug, Mute = mute }).Run();
         return host;
     }
 
@@ -161,5 +161,6 @@ public sealed class SoundEffectTests : IDisposable
         const string source = "WorldReverb \"cave\" : WorldReverb \"cave\",0.5 : ChannelLowPass 0,1";
         Assert.Single(Run(source).DebugLines, l => l.Contains("sound effects"));
         Assert.DoesNotContain(Run(source, debug: false).DebugLines, l => l.Contains("sound effects"));
+        Assert.DoesNotContain(Run(source, mute: true).DebugLines, l => l.Contains("sound effects"));
     }
 }
