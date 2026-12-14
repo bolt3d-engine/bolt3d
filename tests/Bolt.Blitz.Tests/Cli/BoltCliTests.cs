@@ -361,4 +361,42 @@ public sealed class BoltCliTests : IDisposable
         Assert.Equal(2, bad.Exit);
         Assert.Contains("ExitCode: the code must be from 0 to 255", bad.Err);
     }
+
+    [Fact]
+    public void New_game_writes_the_template_with_the_title_and_it_checks_without_warnings()
+    {
+        var folder = Path.Combine(dir, "star-hopper");
+        var r = Run("", "new", "game", folder);
+        Assert.Equal(0, r.Exit);
+        Assert.Contains("Made \"Star Hopper\"", r.Out);
+        foreach (var file in new[] { "main.bb", "src/globals.bb", "src/settings.bb", "src/world.bb", "src/screens.bb", "README.md",
+                     "CREDITS.md", "AGENTS.md", ".gitignore", "tests/menu.txt", ".claude/skills/bolt3d/SKILL.md" })
+            Assert.True(File.Exists(Path.Combine(folder, file)), file + " is missing");
+        Assert.Contains("Const GAME_TITLE$ = \"Star Hopper\"", File.ReadAllText(Path.Combine(folder, "src", "globals.bb")));
+        Assert.DoesNotContain("{{", string.Concat(Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(File.ReadAllText)));
+
+        var check = Run("", "check", Path.Combine(folder, "main.bb"));
+        Assert.Equal(0, check.Exit);
+        Assert.Equal("ok\n", check.Out);
+        Assert.Equal("", check.Err);
+    }
+
+    [Fact]
+    public void New_game_takes_a_title_and_never_writes_over_a_folder_with_files()
+    {
+        var folder = Path.Combine(dir, "g");
+        Assert.Equal(0, Run("", "new", "game", folder, "--title", "Moon Run").Exit);
+        Assert.Contains("\"Moon Run\"", File.ReadAllText(Path.Combine(folder, "src", "globals.bb")));
+        File.WriteAllText(Path.Combine(folder, "main.bb"), "; mine");
+        var again = Run("", "new", "game", folder);
+        Assert.Equal(64, again.Exit);
+        Assert.Contains("already exists", again.Err);
+        Assert.Equal("; mine", File.ReadAllText(Path.Combine(folder, "main.bb")));
+    }
+
+    [Theory]
+    [InlineData("my-space_game", "My Space Game")]
+    [InlineData("games/hop/", "Hop")]
+    [InlineData("---", "My Game")]
+    public void A_title_is_made_from_the_folder_name(string folder, string title) => Assert.Equal(title, GameTemplate.TitleFrom(folder));
 }

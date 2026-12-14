@@ -19,6 +19,7 @@ public static class BoltCli
                    [--headless] [--timeout <seconds>] [--dump-scene <frames>] [--json]
                    [-- <command line for the program>]
           bolt check <file.bb> [--release] [--json]
+          bolt new game <folder> [--title <text>]
           bolt help [<Command> | <category> | topics | agents | cli | differences]
           bolt --help
 
@@ -27,6 +28,8 @@ public static class BoltCli
         check    Compiles only. Prints "ok", then "missing: <name>" for each command the program calls that is not
                  implemented yet, then "warning: file(line,col): text [code]" for likely mistakes (no WorldGravity,
                  no UpdateWorld, music played once...). A compile error may be followed by "hint: ...".
+        new      Makes a new game from the template: a menu, settings saved to a file, credits, pause, a small 3D game
+                 and an autotest that plays it (README.md in the new folder says how to check it).
         help     bolt help EntityBody prints a command's signature and its help page; bolt help physics-3d a category
                  and its commands; bolt help topics lists the rest (language pages, tutorials, the agents guide).
                  Graphics, Input, String and Text are commands and categories: bolt help category graphics.
@@ -126,6 +129,8 @@ public static class BoltCli
         var arguments = CliArguments.Parse(args);
         if (arguments is { Command: CliCommand.Help, HelpTopic: { } topic })
             return CliHelp.Write(topic, stdout, stderr, environment);
+        if (arguments.Command == CliCommand.New)
+            return GameTemplate.Create(arguments.File!, arguments.Title, stdout, stderr);
         if (arguments.Command == CliCommand.Help)
         {
             stdout.WriteLine(Usage);

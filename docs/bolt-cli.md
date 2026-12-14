@@ -302,6 +302,28 @@ $ bolt run game.bb --json --headless --frames 120 --shot 60
 | `output` | (`run`) What the program printed with `Print`, `Write` and `Input`. |
 | `log` | The lines that would have gone to standard error. |
 
+### `bolt new game <folder> [--title <text>]`
+
+Makes a new game from Bolt's template, in a folder that does not exist yet (or is empty): a small 3D game (roll a ball
+and collect coins against the clock) inside everything a finished game needs, in the layout of `samples/blitz/games`.
+
+| | |
+|---|---|
+| `main.bb` | One state machine: logo, loading (a progress bar, one step per frame), menu, settings, credits, play, pause, won, lost. |
+| `src/*.bb` | `globals.bb`, `settings.bb` (saved to `settings.txt`, read back defensively), `world.bb` (built from code, no media), `screens.bb`. |
+| `-- autotest` | A bot plays: it prints `coin taken at frame N` and `won at frame N` and ends with exit code 0, or 3 when it loses (`ExitCode`). |
+| `tests/menu.txt` | A script for `--input` that walks through the menus and changes a setting. |
+| `README.md`, `CREDITS.md`, `AGENTS.md` | How to run and check it; the credits table; notes for coding agents. |
+| `.claude/skills/bolt3d/SKILL.md` | The agent skill (below). |
+
+The title is made from the folder's name (`star-hopper` → "Star Hopper") unless `--title` gives it. A folder with files
+in it is never written to: exit code 64.
+
+```bash
+bolt new game star-hopper
+bolt run star-hopper/main.bb --headless --mute --fixed-time --frames 3000 --timeout 60 -- autotest
+```
+
 ### `bolt help <topic>`
 
 The help pages on the console, for agents and anyone at a terminal:

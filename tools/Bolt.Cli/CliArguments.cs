@@ -3,7 +3,7 @@ using Bolt.Blitz;
 
 namespace Bolt.Cli;
 
-public enum CliCommand { None, Run, Check, Help }
+public enum CliCommand { None, Run, Check, Help, New }
 
 /// <summary>The command line of <c>bolt</c>, parsed. <see cref="Error"/> is set (and <see cref="Command"/> is None) when the
 /// arguments are not valid; nothing here touches the file system.</summary>
@@ -11,6 +11,9 @@ public sealed record CliArguments
 {
     public CliCommand Command { get; init; }
     public string? File { get; init; }
+
+    /// <summary>bolt new game &lt;folder&gt; [--title &lt;text&gt;]: the game's title (null: made from the folder's name).</summary>
+    public string? Title { get; init; }
 
     /// <summary>The word after <c>bolt help</c>: a command, a category, a language page or a guide; null for the usage.</summary>
     public string? HelpTopic { get; init; }
@@ -90,6 +93,7 @@ public sealed record CliArguments
             if (args.Count > 2) return Fail("help takes one topic: bolt help <Command>");
             return new CliArguments { Command = CliCommand.Help, HelpTopic = args.Count == 2 ? args[1] : null };
         }
+        if (args[0] == "new") return ParseNew(args);
         var command = args[0] switch
         {
             "run" => CliCommand.Run,
@@ -200,6 +204,27 @@ public sealed record CliArguments
             Frames = frames, FixedTime = fixedTime, Shots = shots, ShotDirectory = shotDir, InputFile = inputFile,
             Headless = headless, Timeout = timeout, Json = json, DumpScene = dumps,
         };
+    }
+
+    /// <summary>bolt new game &lt;folder&gt; [--title &lt;text&gt;]. "game" is the only template so far.</summary>
+    static CliArguments ParseNew(IReadOnlyList<string> args)
+    {
+        if (args.Count < 2 || args[1] != "game") return Fail("bolt new makes a game: bolt new game <folder> [--title <text>]");
+        string? folder = null, title = null;
+        for (var i = 2; i < args.Count; i++)
+        {
+            if (args[i] == "--title")
+            {
+                if (i + 1 >= args.Count || args[i + 1].Trim().Length == 0) return Fail("--title needs a text");
+                title = args[++i].Trim();
+            }
+            else if (args[i].StartsWith('-')) return Fail($"unknown option '{args[i]}' for 'new'");
+            else if (folder is not null) return Fail($"more than one folder given ('{folder}' and '{args[i]}')");
+            else folder = args[i];
+        }
+        if (folder is null) return Fail("'new game' needs a folder name");
+        if (title is not null && (title.Contains('"') || title.Contains('\n'))) return Fail("--title cannot hold a quote or a line break");
+        return new CliArguments { Command = CliCommand.New, File = folder, Title = title };
     }
 
     static bool IsHelp(string arg) => arg is "--help" or "-h" or "help";

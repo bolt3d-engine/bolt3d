@@ -170,6 +170,23 @@ public class CliArgumentsTests
     public void Help_is_asked_for_in_three_ways(string word) => Assert.Equal(CliCommand.Help, Parse(word).Command);
 
     [Fact]
+    public void New_game_takes_a_folder_and_a_title()
+    {
+        var a = Parse("new", "game", "games/hop");
+        Assert.Equal(CliCommand.New, a.Command);
+        Assert.Equal("games/hop", a.File);
+        Assert.Null(a.Title);
+        Assert.Equal("Star Hop", Parse("new", "game", "x", "--title", " Star Hop ").Title);
+        Assert.NotNull(Parse("new").Error);
+        Assert.NotNull(Parse("new", "level", "x").Error);
+        Assert.NotNull(Parse("new", "game").Error);
+        Assert.NotNull(Parse("new", "game", "a", "b").Error);
+        Assert.NotNull(Parse("new", "game", "a", "--title").Error);
+        Assert.NotNull(Parse("new", "game", "a", "--title", "say \"hi\"").Error);
+        Assert.NotNull(Parse("new", "game", "a", "--fast").Error);
+    }
+
+    [Fact]
     public void Help_takes_one_topic()
     {
         Assert.Null(Parse("help").HelpTopic);

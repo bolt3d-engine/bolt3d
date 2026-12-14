@@ -17,6 +17,11 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Bolt.Blitz.Tests" />
   </ItemGroup>
+  <!-- bolt new game: the template, and the agent skill it puts in .claude/skills/bolt3d. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Templates\game\**\*" LogicalName="template/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\skills\bolt3d\SKILL.md" LogicalName="template/.claude/skills/bolt3d/SKILL.md" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Bolt.Blitz\Bolt.Blitz.csproj" />
   </ItemGroup>

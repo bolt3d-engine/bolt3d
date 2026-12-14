@@ -232,4 +232,28 @@ public sealed class CliTests : IDisposable
         Assert.Equal(124, waiting.Exit);
         Assert.Contains("waits for input (WaitKey); give it some with --input", waiting.Err);
     }
+
+    [Fact]
+    public void A_new_game_plays_itself_to_the_end_and_its_menus_answer_scripted_keys()
+    {
+        var made = Bolt("", "new", "game", "hop");
+        Assert.Equal(0, made.Exit);
+        var game = Path.Combine(dir, "hop");
+
+        var auto = Bolt("", "run", Path.Combine(game, "main.bb"), "--headless", "--mute", "--fixed-time", "--frames", "3000",
+            "--timeout", "60", "--", "autotest");
+        Assert.True(auto.Exit == 0, $"exit {auto.Exit}\n{auto.Out}\n{auto.Err}");
+        Assert.Contains("autotest: playing\n", auto.Out);
+        Assert.Matches(@"won at frame \d+\n", auto.Out);
+        Assert.DoesNotContain("ended after frame", auto.Err);
+        Assert.False(File.Exists(Path.Combine(game, "settings.txt")), "the autotest wrote settings.txt");
+
+        // tests/menu.txt: into Settings, Difficulty one step easier (saved), back, Play, then pause.
+        var menus = Bolt("", "run", Path.Combine(game, "main.bb"), "--headless", "--mute", "--fixed-time", "--frames", "200",
+            "--shot", "190", "--input", Path.Combine(game, "tests", "menu.txt"), "--timeout", "60");
+        Assert.True(menus.Exit == 0, $"exit {menus.Exit}\n{menus.Out}\n{menus.Err}");
+        Assert.Contains("difficulty=1", File.ReadAllText(Path.Combine(game, "settings.txt")));
+        Assert.Contains("ended after frame 200", menus.Err);
+        Assert.True(File.Exists(Path.Combine(game, "frame-000190.png")));
+    }
 }
