@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Runtime.CompilerServices;
 
 namespace Bolt.Blitz;
@@ -16,8 +15,9 @@ static class ProgramState
     internal static object? Program;
 
     /// <summary>The id of the statement that runs now, stored by compiled code before each statement; -1 before the
-    /// first. A runtime error is reported at this statement.</summary>
-    internal static int Statement = -1;
+    /// first (<see cref="BlitzProgram.Run"/> stores that at its start: no initialiser here, which would give the class a
+    /// static constructor). A runtime error is reported at this statement.</summary>
+    internal static int Statement;
 
     /// <summary>The most Gosubs that may be pending at once. Blitz3D keeps return addresses on the machine stack and
     /// crashes beyond about 250,000 (measured on Blitz3D 1.98); Bolt allows four times that, then stops the program with
@@ -27,58 +27,61 @@ static class ProgramState
     const int InitialReturnSites = 64;
 
     // The pending Gosubs: the number of each one's return site, innermost last.
-    static int[] returnSites = new int[InitialReturnSites];
+    static int[]? returnSites;   // made on the first Gosub (a static initialiser would give the class a static constructor)
     static int gosubDepth;
-
-    internal static readonly FieldInfo RuntimeField = Field(nameof(Runtime));
-    internal static readonly FieldInfo StatementField = Field(nameof(Statement));
-    internal static readonly FieldInfo ProgramField = Field(nameof(Program));
-
-    /// <summary>RuntimeHelpers.TryEnsureSufficientExecutionStack, which every Blitz function calls on entry; when it says
-    /// too little machine stack is left, the function throws <see cref="StackOverflow"/> instead of letting the process
-    /// die of a stack overflow that cannot be caught. (Called directly from the tree: measured cheaper than a helper
-    /// method around it or a depth counter, see the A6 report.)</summary>
-    internal static readonly MethodInfo HasStackMethod =
-        typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.TryEnsureSufficientExecutionStack))
-        ?? throw new InvalidOperationException("RuntimeHelpers.TryEnsureSufficientExecutionStack not found");
-
-    internal static readonly MethodInfo StackOverflowMethod = Method(nameof(StackOverflow));
 
     /// <summary>The error of unbounded recursion: Blitz3D's own panic text, as for Gosub. Blitz3D 1.98 itself crashes
     /// (access violation) there.</summary>
     internal static BlitzRuntimeException StackOverflow() => new("Stack overflow!");
 
-    internal static readonly MethodInfo PushReturnMethod = Method(nameof(PushReturn));
-    internal static readonly MethodInfo PopReturnMethod = Method(nameof(PopReturn));
-
     /// <summary>Empties the Gosub stack, for a new run. The array is kept unless an earlier run grew it.</summary>
     internal static void ResetGosubs()
     {
-        if (returnSites.Length != InitialReturnSites) returnSites = new int[InitialReturnSites];
+        if (returnSites is { Length: not InitialReturnSites }) returnSites = null;
         gosubDepth = 0;
     }
 
     /// <summary>A Gosub: remembers the return site it came from.</summary>
     internal static void PushReturn(int site)
     {
-        if (gosubDepth == returnSites.Length) GrowReturnSites();
-        returnSites[gosubDepth++] = site;
+        var sites = returnSites;
+        if (sites is null || gosubDepth == sites.Length) sites = GrowReturnSites();
+        sites[gosubDepth++] = site;
     }
 
     /// <summary>A Return: the return site of the innermost pending Gosub, or -1 when none is pending.</summary>
-    internal static int PopReturn() => gosubDepth == 0 ? -1 : returnSites[--gosubDepth];
+    internal static int PopReturn() => gosubDepth == 0 ? -1 : returnSites![--gosubDepth];
 
-    static void GrowReturnSites()
+    static int[] GrowReturnSites()
     {
-        if (returnSites.Length >= GosubLimit) throw new BlitzRuntimeException("Stack overflow!");
-        Array.Resize(ref returnSites, Math.Min(returnSites.Length * 2, GosubLimit));
+        if (returnSites is not { } sites) return returnSites = new int[InitialReturnSites];
+        if (sites.Length >= GosubLimit) throw new BlitzRuntimeException("Stack overflow!");
+        Array.Resize(ref returnSites, Math.Min(sites.Length * 2, GosubLimit));
+        return returnSites;
     }
 
-    static FieldInfo Field(string name) =>
-        typeof(ProgramState).GetField(name, BindingFlags.NonPublic | BindingFlags.Static)
-        ?? throw new InvalidOperationException($"ProgramState.{name} not found");
+    /// <summary>The stack (in bytes) a function may use, below the half of the reserve kept for commands and the host:
+    /// the budget the stack checks measure against (see Context).</summary>
+    internal const int StackBudget = 64 * 1024;
 
-    static MethodInfo Method(string name) =>
-        typeof(ProgramState).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)
-        ?? throw new InvalidOperationException($"ProgramState.{name} not found");
+    const int StackStep = 32 * 1024;
+
+    /// <summary>Whether <paramref name="bytes"/> (more than the budget) and the budget for commands are left: steps down
+    /// StackStep bytes at a time (each step is well under the reserve that the check before it guaranteed) and checks
+    /// again, until what is left to find fits the budget. Only paths through very large frames use it.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static bool HasStackFor(int bytes)
+    {
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) return false;
+        return bytes <= StackBudget || Deeper(bytes - StackStep);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool Deeper(int bytes)
+    {
+        Span<byte> step = stackalloc byte[StackStep];
+        step[0] = 1;
+        step[^1] = 1;
+        return HasStackFor(bytes) && step[0] + step[^1] == 2;
+    }
 }

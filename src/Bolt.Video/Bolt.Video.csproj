@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
     <RootNamespace>Bolt.Video</RootNamespace>
     <PackageId>Bolt3D.Video</PackageId>
     <IsPackable>true</IsPackable>

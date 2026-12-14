@@ -20,9 +20,9 @@ static class ObjectCode
         var list = c.Storage.TypeList(type);
         Ex code = word switch
         {
-            "new" => Ex.Call(BlitzObjects.Generic("New", cls), list, c.Storage.NewObject(type)),
-            "first" => Ex.Call(BlitzObjects.Generic("First", cls), list),
-            _ => Ex.Call(BlitzObjects.Generic("Last", cls), list),
+            "new" => Ex.Call(c.ObjectMethod("New", cls), list, c.Storage.NewObject(type)),
+            "first" => Ex.Call(c.ObjectMethod("First", cls), list),
+            _ => Ex.Call(c.ObjectMethod("Last", cls), list),
         };
         return new Typed(code, tag) { Need = 1, Effects = true };
     }
@@ -34,7 +34,7 @@ static class ObjectCode
         var type = c.ResolveType(typeName, at, "custom type name not found");
         var tag = TypeTag.Object(type.Name);
         var (need, _) = EvaluationOrder.Order([h, new Typed(Ex.Constant(0), TypeTag.Int)]);
-        return new Typed(Ex.Call(BlitzObjects.Generic("FromHandle", c.ClrType(tag)), c.Storage.TypeList(type), h.Expression), tag)
+        return new Typed(Ex.Call(c.ObjectMethod("FromHandle", c.ClrType(tag)), c.Storage.TypeList(type), h.Expression), tag)
             { Need = need, Effects = true };
     }
 
@@ -42,7 +42,7 @@ static class ObjectCode
     public static Typed Handle(Typed obj, SourcePosition at)
     {
         if (obj.Type.Kind != BlitzKind.Object) throw new BlitzCompileException("'ObjectHandle' must be used with an object", at);
-        return new Typed(Ex.Call(BlitzObjects.HandleMethod, obj.Expression), TypeTag.Int) { Need = obj.Need, Effects = true };
+        return new Typed(Ex.Call(RuntimeMembers.ObjectHandle, obj.Expression), TypeTag.Int) { Need = obj.Need, Effects = true };
     }
 
     /// <summary>AfterNode, BeforeNode: the next or previous live object (a deleted one has neighbours too), or Null.</summary>
@@ -53,7 +53,7 @@ static class ObjectCode
             throw new BlitzCompileException(after ? "'After' cannot be used on 'Null'" : "'Before' cannot be used with 'Null'", at);
         if (obj.Type.Kind != BlitzKind.Object)
             throw new BlitzCompileException(after ? "'After' must be used with a custom type object" : "'Before' must be used with a custom type object", at);
-        var method = BlitzObjects.Generic(after ? "After" : "Before", c.ClrType(obj.Type));
+        var method = c.ObjectMethod(after ? "After" : "Before", c.ClrType(obj.Type));
         return new Typed(Ex.Call(method, obj.Expression), obj.Type) { Need = obj.Need, Effects = true };
     }
 
@@ -64,8 +64,8 @@ static class ObjectCode
     {
         if (obj.Type is not { Kind: BlitzKind.Object, TypeName: { } typeName }) throw new BlitzCompileException("Variable must be a Type", at);
         var type = c.ResolveType(typeName, at);
-        var field = Context.ResolveField(type, name, at);
-        var live = Ex.Call(BlitzObjects.Generic("Live", c.ClrType(obj.Type)), obj.Expression);
+        var field = c.ResolveField(type, name, at);
+        var live = Ex.Call(c.ObjectMethod("Live", c.ClrType(obj.Type)), obj.Expression);
         var access = c.Storage.ObjectField(live, type, field);
         var need = obj.Need;
         return new Typed(access, field.Tag) { Need = need, Effects = true, Store = value => Store(c, access, field.Tag, need, obj.Effects, value) };
@@ -89,14 +89,14 @@ static class ObjectCode
     public static Typed Delete(Typed obj, SourcePosition at)
     {
         if (obj.Type.Kind != BlitzKind.Object) throw new BlitzCompileException("Can't delete non-Newtype", at);
-        return Typed.Statement(Ex.Call(BlitzObjects.DeleteMethod, obj.Expression));
+        return Typed.Statement(Ex.Call(RuntimeMembers.ObjectDelete, obj.Expression));
     }
 
     /// <summary>DeleteEachNode.</summary>
     public static Typed DeleteEach(Context c, string typeName, SourcePosition at)
     {
         var type = c.ResolveType(typeName, at, "Specified name is not a NewType name");
-        return Typed.Statement(Ex.Call(BlitzObjects.DeleteEachMethod, c.Storage.TypeList(type)));
+        return Typed.Statement(Ex.Call(RuntimeMembers.ObjectDeleteEach, c.Storage.TypeList(type)));
     }
 
     /// <summary>InsertNode: both objects of one Type, evaluated in Blitz3D's argument order; Null is "Object does not
@@ -106,7 +106,7 @@ static class ObjectCode
         if (a.Type.Kind != BlitzKind.Object || b.Type.Kind != BlitzKind.Object) throw new BlitzCompileException("Illegal expression type", at);
         if (a.Type != b.Type) throw new BlitzCompileException("Objects types are differnt", at); // sic, stmtnode.cpp
         var (first, values, _) = EvaluationOrder.Arguments([a, b], c.Temporary);
-        Ex call = Ex.Call(BlitzObjects.InsertMethod, values[0], values[1], Ex.Constant(before));
+        Ex call = Ex.Call(RuntimeMembers.ObjectInsert, values[0], values[1], Ex.Constant(before));
         return Typed.Statement(first.Count == 0 ? call : Ex.Block(typeof(void), first.Append(call)));
     }
 
@@ -125,8 +125,8 @@ static class ObjectCode
 
         var cls = c.ClrType(tag);
         var current = c.Temporary(cls);
-        var first = Ex.Call(BlitzObjects.Generic("First", cls), c.Storage.TypeList(type));
-        var after = Ex.Call(BlitzObjects.Generic("EachNext", cls), variable.Expression);
+        var first = Ex.Call(c.ObjectMethod("First", cls), c.Storage.TypeList(type));
+        var after = Ex.Call(c.ObjectMethod("EachNext", cls), variable.Expression);
         Ex Store() => assign(variable, new Typed(current, tag)).Expression;
         var loop = Ex.Label("each");
         return Typed.Statement(Ex.Block(typeof(void),

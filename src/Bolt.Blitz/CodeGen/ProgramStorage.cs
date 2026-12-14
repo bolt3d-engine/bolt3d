@@ -1,6 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using Ex = System.Linq.Expressions.Expression;
 
 namespace Bolt.Blitz;
@@ -25,9 +27,52 @@ namespace Bolt.Blitz;
 /// member and a Blitz name) can clash: g$name globals, f$name functions, a$name Dim arrays, a$name$k their scales,
 /// t$name type lists, $data. The program class is Blitz.$Program, a Type's class Blitz.T$name; a Type's own fields keep
 /// their Blitz names (unique within the type; the base class's members are not Blitz-cased).</summary>
+[RequiresDynamicCode(CompilingHalf.Message)]
+[RequiresUnreferencedCode(CompilingHalf.Message)]
 sealed class ProgramStorage : IStorage
 {
     static int count;
+
+    /// <summary>Installs how the runtime clears and lists the fields of classes emitted here (they override neither
+    /// <see cref="BlitzObject.ClearFields"/> nor <see cref="BlitzObject.FieldValues"/>), so the runtime itself holds no
+    /// reflection or expression trees.</summary>
+    static ProgramStorage()
+    {
+        BlitzObjects.ClearByShape = obj => Shape(obj.GetType()).Clear?.Invoke(obj);
+        BlitzObjects.ValuesByShape = obj =>
+        {
+            var fields = Shape(obj.GetType()).Fields;
+            var values = new object?[fields.Length];
+            for (var k = 0; k < fields.Length; k++)
+            {
+                var value = fields[k].GetValue(obj);
+                // A null that is not an object field (a Blitz array) prints "???", not "[NULL]".
+                values[k] = value ?? (typeof(BlitzObject).IsAssignableFrom(fields[k].FieldType) ? null : new object());
+            }
+            return values;
+        };
+    }
+
+    /// <summary>A Type's Blitz fields in order, and the code that clears its reference fields. Kept per emitted class,
+    /// without keeping the class (and its collectible assembly) alive.</summary>
+    sealed record ClassShape(FieldInfo[] Fields, Action<BlitzObject>? Clear);
+
+    static readonly ConditionalWeakTable<Type, ClassShape> shapes = new();
+
+    static ClassShape Shape(Type type) => shapes.GetValue(type, MakeShape);
+
+    static ClassShape MakeShape(Type type)
+    {
+        FieldInfo[] fields = [.. type.GetFields(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).OrderBy(f => f.MetadataToken)];
+        var references = fields.Where(f => !f.FieldType.IsValueType).ToList();
+        if (references.Count == 0) return new ClassShape(fields, null);
+        var parameter = Ex.Parameter(typeof(BlitzObject), "obj");
+        var typed = Ex.Variable(type, "typed");
+        var body = new List<Ex> { Ex.Assign(typed, Ex.Convert(parameter, type)) };
+        body.AddRange(references.Select(f => Ex.Assign(Ex.Field(typed, f), Ex.Constant(null, f.FieldType))));
+        var clear = Ex.Lambda<Action<BlitzObject>>(Ex.Block([typed], body), parameter).Compile();
+        return new ClassShape(fields, clear);
+    }
 
     readonly Type program;
     readonly Dictionary<VarSymbol, FieldInfo> globals = new(ReferenceEqualityComparer.Instance);
@@ -37,6 +82,11 @@ sealed class ProgramStorage : IStorage
     readonly Dictionary<string, FieldInfo> lists = [];
     readonly Dictionary<string, TypeSymbol> types = [];
     readonly FieldInfo data;
+    readonly Dictionary<FieldInfo, VarSymbol> globalOf = [];
+    readonly Dictionary<FieldInfo, FunctionSymbol> functionOf = [];
+    readonly Dictionary<FieldInfo, (ArraySymbol Array, int Scale)> arrayOf = [];
+    readonly Dictionary<FieldInfo, TypeSymbol> listOf = [];
+    readonly Dictionary<Type, TypeSymbol> typeOf = [];
     readonly FieldInfo[] stringGlobals;
     readonly (FieldInfo Field, BlitzVector Vector)[] vectorGlobals;
 
@@ -75,17 +125,30 @@ sealed class ProgramStorage : IStorage
         builder.DefineDefaultConstructor(MethodAttributes.Public);
         program = builder.CreateType();
 
-        foreach (var global in globalList) globals[global] = Field("g$" + global.Name);
-        foreach (var function in functionList) functions[function] = Field("f$" + function.Name);
+        foreach (var global in globalList) globalOf[globals[global] = Field("g$" + global.Name)] = global;
+        foreach (var function in functionList) functionOf[functions[function] = Field("f$" + function.Name)] = function;
         foreach (var array in arrayList)
+        {
             arrays[array.Name] = (Field("a$" + array.Name), Enumerable.Range(0, array.Rank - 1).Select(k => Field($"a${array.Name}${k}")).ToArray());
-        foreach (var type in typeList) lists[type.Name] = Field("t$" + type.Name);
+            var (elements, scales) = arrays[array.Name];
+            arrayOf[elements] = (array, -1);
+            for (var k = 0; k < scales.Length; k++) arrayOf[scales[k]] = (array, k);
+        }
+        foreach (var type in typeList)
+        {
+            listOf[lists[type.Name] = Field("t$" + type.Name)] = type;
+            typeOf[classes[type.Name]] = type;
+        }
         data = Field("$data");
-        DebugGlobals = globalList.Select(g => new DebugGlobal(g.Name, g.Tag, globals[g]))
-            .Concat(arrayList.Select(a => new DebugGlobal(a.Name, a.Tag, arrays[a.Name].Elements))).ToArray();
+        DebugGlobals = globalList.Select(g => Global(g.Name, g.Tag, globals[g]))
+            .Concat(arrayList.Select(a => Global(a.Name, a.Tag, arrays[a.Name].Elements))).ToArray();
         stringGlobals = globals.Values.Where(f => f.FieldType == typeof(string)).ToArray();
         vectorGlobals = globals.Where(g => g.Key.Tag.Vector is not null).Select(g => (g.Value, g.Key.Tag.Vector!)).ToArray();
     }
+
+    /// <summary>A global as the debugger reads it: the value of its field in the running program's storage.</summary>
+    static DebugGlobal Global(string name, TypeTag tag, FieldInfo field) =>
+        new(name, tag, () => field.GetValue(ProgramState.Program));
 
     /// <summary>One class per Type, its fields typed by the other classes (still builders), then all created.</summary>
     void DefineClasses(ModuleBuilder module, IReadOnlyList<TypeSymbol> typeList)
@@ -102,6 +165,23 @@ sealed class ProgramStorage : IStorage
         foreach (var type in typeList) classes[type.Name] = builders[type.Name].CreateType();
     }
 
+    /// <summary>The emitted program class (Blitz.$Program), for tests that look at its fields (ProgramTreesTests).</summary>
+    internal Type ProgramClass => program;
+
+    /// <summary>For each field of the program class, what it holds: a global, a function's delegate, a Dim array's elements
+    /// (scale -1) or one of its scales (the dimension), a Type's object list. Built where the fields are defined, so
+    /// nothing is read back from their names.</summary>
+    internal IReadOnlyDictionary<FieldInfo, VarSymbol> GlobalOf => globalOf;
+    internal IReadOnlyDictionary<FieldInfo, FunctionSymbol> FunctionOf => functionOf;
+    internal IReadOnlyDictionary<FieldInfo, (ArraySymbol Array, int Scale)> ArrayOf => arrayOf;
+    internal IReadOnlyDictionary<FieldInfo, TypeSymbol> ListOf => listOf;
+
+    /// <summary>The field holding the run's Data reader.</summary>
+    internal FieldInfo DataField => data;
+
+    /// <summary>The Type each emitted class (Blitz.T$name) stands for.</summary>
+    internal IReadOnlyDictionary<Type, TypeSymbol> TypeOf => typeOf;
+
     /// <summary>The globals, in declaration order, then the Dim arrays (a Dim array's type is its element type), each with
     /// the field of the program class that holds it: what the debugger shows.</summary>
     internal IReadOnlyList<DebugGlobal> DebugGlobals { get; }
@@ -116,8 +196,8 @@ sealed class ProgramStorage : IStorage
     /// (they are collectible).</summary>
     Type DelegateType(ModuleBuilder module, FunctionSymbol function, Dictionary<string, Type> made)
     {
-        var parameters = function.Parameters.Select(p => ClrType(Context.Normalize(p.Tag))).ToArray();
-        var result = ClrType(Context.Normalize(function.ReturnTag));
+        var parameters = function.Parameters.Select(p => ClrType(BlitzType.Normalize(p.Tag))).ToArray();
+        var result = ClrType(BlitzType.Normalize(function.ReturnTag));
         if (Ex.TryGetFuncType([.. parameters, result], out var func))
             return func;
         var key = string.Join(",", parameters.Append(result).Select(t => t.FullName));
@@ -133,7 +213,7 @@ sealed class ProgramStorage : IStorage
     }
 
     /// <summary>The running program's instance: a plain static read and a cast (no helper call, no tree constant).</summary>
-    Ex Instance => Ex.Convert(Ex.Field(null, ProgramState.ProgramField), program);
+    Ex Instance => Ex.Convert(Ex.Field(null, RuntimeMembers.Program), program);
 
     public Type ObjectClass(string typeName) =>
         classes.TryGetValue(typeName, out var type) ? type : throw new InvalidOperationException($"type '{typeName}' has no class");
@@ -175,7 +255,7 @@ sealed class ProgramStorage : IStorage
             var field = cls.GetField(member.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)!;
             if (field.FieldType == typeof(string)) bindings.Add(Ex.Bind(field, Ex.Constant("")));
             else if (member.Tag.Vector is { } vector)
-                bindings.Add(Ex.Bind(field, Ex.Call(BlitzArrays.NewMethod(ClrType(vector.Element)), Ex.Constant(vector.Length))));
+                bindings.Add(Ex.Bind(field, Ex.Call(RuntimeMembers.NewArray(ClrType(vector.Element)), Ex.Constant(vector.Length))));
         }
         return bindings.Count == 0 ? Ex.New(cls) : Ex.MemberInit(Ex.New(cls), bindings);
     }
@@ -198,5 +278,5 @@ sealed class ProgramStorage : IStorage
 
     /// <summary>The elements of a new Blitz array (basic.cpp _bbVecAlloc): all 0, 0.0, "" or Null.</summary>
     object NewVector(BlitzVector vector) =>
-        BlitzArrays.NewMethod(ClrType(vector.Element)).Invoke(null, [vector.Length])!;
+        RuntimeMembers.NewArray(ClrType(vector.Element)).Invoke(null, [vector.Length])!;
 }

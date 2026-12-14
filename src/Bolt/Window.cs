@@ -4,9 +4,11 @@ using System.Numerics;
 using Bolt.Graphics.Gpu.OpenGl;
 using Silk.NET.GLFW;
 using Silk.NET.Input;
+using Silk.NET.Input.Glfw;
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
 using Silk.NET.Windowing;
+using Silk.NET.Windowing.Glfw;
 using SilkWindow = Silk.NET.Windowing.Window;
 
 namespace Bolt;
@@ -141,6 +143,18 @@ public sealed class Window : IDisposable
                 "On macOS a window can be made only on the main thread of the process (the thread that runs Main).");
     }
 
+    /// <summary>Names GLFW as the platform for windows and input. Silk.NET would otherwise find it by scanning the loaded
+    /// assemblies by name, which a trimmed or native (AOT) build cannot see. Once per process.</summary>
+    private static void RegisterGlfw()
+    {
+        if (s_glfwRegistered) return;
+        GlfwWindowing.RegisterPlatform();
+        GlfwInput.RegisterPlatform();
+        s_glfwRegistered = true;
+    }
+
+    private static bool s_glfwRegistered;
+
     private static GlDevice EnsureDevice()
     {
         if (s_device != null)
@@ -148,6 +162,7 @@ public sealed class Window : IDisposable
             GraphicsDevice.CheckThread();
             return s_device;
         }
+        RegisterGlfw();
         var hidden = SilkWindow.Create(WindowOptions.Default with
         {
             Size = new Vector2D<int>(16, 16),

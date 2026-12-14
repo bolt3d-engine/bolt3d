@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
     <RootNamespace>Bolt.Blitz</RootNamespace>
     <AssemblyName>Bolt.Blitz</AssemblyName>
     <PackageId>Bolt3D.Blitz</PackageId>
@@ -16,6 +17,8 @@
     <InternalsVisibleTo Include="Bolt.Cli" />
     <InternalsVisibleTo Include="Bolt.Ide.Core" />
     <InternalsVisibleTo Include="Bolt.Ide.Tests" />
+    <InternalsVisibleTo Include="Bolt.Export" />
+    <InternalsVisibleTo Include="Bolt.Export.Tests" />
   </ItemGroup>
 
   <ItemGroup>

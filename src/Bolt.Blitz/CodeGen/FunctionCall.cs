@@ -14,7 +14,7 @@ static class FunctionCall
     /// <param name="tag">The type tag written on the call, if any: it must be the function's type (CallNode::semant).</param>
     public static Typed Build(Context context, FunctionSymbol function, TypeTag tag, IReadOnlyList<Typed> arguments, SourcePosition at)
     {
-        var result = Context.Normalize(function.ReturnTag);
+        var result = BlitzType.Normalize(function.ReturnTag);
         if (tag.Kind != BlitzKind.Unspecified && tag != result)
             throw new BlitzCompileException("incorrect function return type", at);
 
@@ -22,7 +22,7 @@ static class FunctionCall
         var values = new List<Typed>(parameters.Count);
         for (var k = 0; k < parameters.Count; k++)
         {
-            var parameterTag = Context.Normalize(parameters[k].Tag);
+            var parameterTag = BlitzType.Normalize(parameters[k].Tag);
             if (k < arguments.Count)
                 values.Add(Conversions.To(arguments[k], parameterTag, at, context));
             else if (parameters[k].Default is { } value)
