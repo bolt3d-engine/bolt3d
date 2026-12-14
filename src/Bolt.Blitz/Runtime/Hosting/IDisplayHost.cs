@@ -8,8 +8,9 @@ internal interface IDisplayHost
     /// <summary>The start of a run, just before the program's first statement: opens the default display.</summary>
     void RunStarting(BlitzRuntime run);
 
-    /// <summary>Called by Run before <see cref="IBlitzHost.ProgramEnded"/>: whether the run failed with an error.</summary>
-    void RunFinishing(bool runFailed);
+    /// <summary>Called by Run before <see cref="IBlitzHost.ProgramEnded"/>: whether the run failed with an error, and the
+    /// Blitz error when it was one (null for a failure of Bolt's own).</summary>
+    void RunFinishing(bool runFailed, BlitzRuntimeException? error);
 
     /// <summary>Opens the window, or resizes the open one, for a display of this many logical pixels; <paramref name="mode"/>
     /// is the mode of Graphics (1 asks for the whole screen).</summary>

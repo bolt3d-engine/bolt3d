@@ -45,6 +45,57 @@ public class AotTests
         Assert.DoesNotContain(named, m => NeedsCodeGeneration(m) && m.Name == nameof(PrintedCode.At));
     }
 
+    /// <summary>The exported game's start, <see cref="ExportedGame.Run"/>, called from a <c>Main</c> beside printed code as
+    /// the exported project calls it: neither that code nor anything of Bolt's that Run reaches (the window host, the
+    /// runner, what they name) needs code generation. The walk follows direct uses, and every method of a Bolt class whose
+    /// constructor it reaches, so that interface calls on the objects Run makes (the host's ProgramEnded) are seen.</summary>
+    [Fact] public void The_exported_games_start_needs_no_code_generation()
+    {
+        var printed = BlitzPrinter.PrintFile(Path.Combine(Repo.Root, "samples", "blitz", "games", "cargo-hill", "main.bb"));
+        // The printed file's namespace is file-scoped (BoltGame): the class joins it.
+        var assembly = RoslynBackend.CompileAssembly(printed.Code + """
+
+            public static class Start
+            {
+                public static int Main(string[] args) => Bolt.Blitz.ExportedGame.Run(Game.Program(),
+                    new Bolt.Blitz.ExportedGameSettings { Id = "cargo-hill-7f3a", Name = "Cargo Hill", Version = "1.0" }, args);
+            }
+            """);
+        var main = assembly.GetType("BoltGame.Start")!.GetMethod("Main")!;
+        Assert.Contains(MembersNamedBy(main), m => m.DeclaringType == typeof(ExportedGame) && m.Name == nameof(ExportedGame.Run));
+        Assert.Empty(MembersNamed(assembly).Where(NeedsCodeGeneration).Select(Describe).Distinct());
+
+        var reached = Reached(typeof(ExportedGame).GetMethod(nameof(ExportedGame.Run), [typeof(PrintedProgram), typeof(ExportedGameSettings), typeof(string[])])!);
+        Assert.Contains(reached, m => m.DeclaringType == typeof(WindowHost) && m.Name == "ShowErrorAndWait");
+        Assert.Contains(reached, m => m.DeclaringType?.Name == "ProgramRunner");
+        Assert.True(reached.Count > 300, "the walk reached only " + reached.Count + " members");
+        Assert.Empty(reached.Where(NeedsCodeGeneration).Select(Describe).Distinct().Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>Every member named by <paramref name="start"/> and, through them, by every method and constructor of Bolt's
+    /// libraries it reaches: by direct reference (calls, delegates, field and type uses), and all the methods of a class
+    /// once one of its constructors is reached. The start is included.</summary>
+    static HashSet<MemberInfo> Reached(MethodBase start)
+    {
+        var seen = new HashSet<MemberInfo> { start };
+        var work = new Stack<MethodBase>([start]);
+        void Reach(MemberInfo member)
+        {
+            if (!seen.Add(member) || member is not MethodBase method || !IsBolt(method.DeclaringType) || method.IsAbstract)
+                return;
+            work.Push(method);
+            if (method is ConstructorInfo { IsStatic: false, DeclaringType: { IsGenericTypeDefinition: false } type })
+                foreach (var other in type.GetMethods(Declared).Cast<MethodBase>().Concat(type.GetConstructors(Declared)))
+                    Reach(other);
+        }
+        while (work.TryPop(out var method))
+            foreach (var member in MembersNamedBy(method))
+                Reach(member);
+        return seen;
+    }
+
+    static bool IsBolt(Type? type) => type?.Assembly.GetName().Name?.StartsWith("Bolt", StringComparison.Ordinal) == true;
+
     static void LoadsAProgram()
     {
         _ = PrintedCode.At(1, 0);

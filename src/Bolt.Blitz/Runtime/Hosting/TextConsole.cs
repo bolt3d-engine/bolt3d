@@ -15,6 +15,36 @@ internal static class TextConsole
 
     /// <summary>The blinking block cursor of Input: on for the first 320 ms after each key, off for the next, and so on.</summary>
     internal static bool CursorOn(long sinceKeyMs) => sinceKeyMs / 320 % 2 == 0;
+
+    /// <summary>A line of text broken into lines at most <paramref name="width"/> pixels wide, as <paramref name="measure"/>
+    /// measures them: at spaces, and inside a word only when the word alone is too wide. An empty line stays one empty
+    /// line; at least one character goes on each line, however narrow the width.</summary>
+    internal static IEnumerable<string> Wrap(string text, int width, Func<string, int> measure)
+    {
+        var rest = text.TrimEnd();
+        if (rest.Length == 0)
+        {
+            yield return "";
+            yield break;
+        }
+        while (rest.Length > 0)
+        {
+            if (measure(rest) <= width)
+            {
+                yield return rest;
+                yield break;
+            }
+            // The longest start that fits, then back to its last space if there is one.
+            var fits = 1;
+            while (fits < rest.Length && measure(rest[..(fits + 1)]) <= width)
+                fits++;
+            var cut = fits < rest.Length && rest[fits] == ' ' ? fits : rest.LastIndexOf(' ', fits - 1, fits);
+            if (cut <= 0)
+                cut = fits;
+            yield return rest[..cut].TrimEnd();
+            rest = rest[cut..].TrimStart();
+        }
+    }
 }
 
 /// <summary>The line editor of Input (bbInput): typed text and an insertion cursor, fed the ASCII codes GetKey gives.

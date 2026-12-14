@@ -14,6 +14,8 @@ internal enum HostActivity
     ClosePrompt,
     /// <summary>The program ran to its end and "Program has ended" waits for a key (<see cref="WindowHost.WaitAtEnd"/>).</summary>
     Ended,
+    /// <summary>The program failed and the error screen waits for a key (<see cref="WindowHost.ErrorScreen"/>).</summary>
+    Stopped,
 }
 
 /// <summary>A test script of actions a <see cref="WindowHost"/> plays at its pump points, on the program's thread, so a

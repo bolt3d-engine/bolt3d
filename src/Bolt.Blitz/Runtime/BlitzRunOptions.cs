@@ -24,7 +24,7 @@ public sealed class BlitzRunOptions
     public FullscreenChoice Fullscreen { get; set; }
     public string? WorkingDirectory { get; set; }
 
-    /// <summary>The player's save folder of an exported game; null (the default) for <c>bolt run</c> and the IDE, where
+    /// <summary>The player's save folder of an exported game (<see cref="ExportedGame"/> sets it); null (the default) for <c>bolt run</c> and the IDE, where
     /// files are read and written beside the program as in Blitz3D. Set: the program sees one folder, its working folder
     /// (the packed game): names are read from the save folder first, then from the game folder, and always written to
     /// the save folder, which is made when first written to (<see cref="BlitzPath"/>; docs/blitz-differences.md, "How an

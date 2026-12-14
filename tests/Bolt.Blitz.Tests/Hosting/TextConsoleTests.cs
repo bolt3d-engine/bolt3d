@@ -5,6 +5,20 @@ namespace Bolt.Blitz.Tests.Hosting;
 /// pixel tests in Bolt.Blitz.SmokeTests TextTests.</summary>
 public class TextConsoleTests
 {
+    // The error screen's wrapping: 8 pixels a character, as the default font.
+    static string[] Wrap(string text, int width) => TextConsole.Wrap(text, width, t => t.Length * 8).ToArray();
+
+    [Fact] public void Wrap_breaks_at_spaces_and_inside_only_too_long_words()
+    {
+        Assert.Equal(["Integer divide", "by zero"], Wrap("Integer divide by zero", 16 * 8));
+        Assert.Equal(["short"], Wrap("short  ", 16 * 8));
+        Assert.Equal([""], Wrap("", 16 * 8));
+        Assert.Equal(["abcdefgh", "ijk lm"], Wrap("abcdefghijk lm", 8 * 8));
+        Assert.Equal(["abcdefgh", "ijk", "lmnop"], Wrap("abcdefghijk lmnop", 8 * 8));
+        Assert.Equal(["word", "next"], Wrap("word    next", 6 * 8));
+        Assert.Equal(["a", "b", "c"], Wrap("abc", 0));   // at least one character a line
+    }
+
     [Fact]
     public void Thirty_prints_of_a_13_pixel_font_on_a_300_pixel_display_scroll_12_then_13()
     {

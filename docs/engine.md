@@ -579,7 +579,7 @@ runtime half of `Bolt.Blitz`, so it can be built with Native AOT.
   tests' `BlitzProgram.Backend`, carry `[RequiresDynamicCode]` and `[RequiresUnreferencedCode]` with the message
   "Compiling a Blitz program needs run-time code generation; exported apps use printed C#." (`CompilingHalf.Message`).
   `bolt run`, the IDE and the tests use it; they are not analysed, so they call it without warnings.
-- **The runtime half** is everything printed code calls (`PrintedCode`, `PrintedProgram`, `ProgramRunner`,
+- **The runtime half** is everything printed code calls (`PrintedCode`, `PrintedProgram`, `ExportedGame`, `ProgramRunner`,
   `ProgramState`, `DebugState`, `BlitzMath`, `BlitzObjects`, `BlitzArrays`, `BlitzData`, `BlitzConvert`, `BlitzRuntime`,
   the command classes) and carries neither mark. The analysers keep it so: a call from it into the compiling half is a
   build error. Which runtime method each tree call stands for is `RuntimeMembers.PrintedTargets`, on the compiling side,
@@ -596,4 +596,5 @@ runtime half of `Bolt.Blitz`, so it can be built with Native AOT.
   `Silk.NET.Windowing.Glfw` and `Silk.NET.Input.Glfw`) before the first window, instead of Silk.NET's scan of the loaded
   assemblies, which trimming cannot see.
 - `tests/Bolt.Export.Tests/AotTests.cs` reads the IL of a compiled printed game (Cargo Hill: Types and Data) and fails
-  if anything it names carries either mark, since Roslyn does not warn about them.
+  if anything it names carries either mark, since Roslyn does not warn about them. It also walks what `ExportedGame.Run`
+  (the exported game's start: settings, the `game` and save folders, the error screen) reaches in Bolt's libraries.
