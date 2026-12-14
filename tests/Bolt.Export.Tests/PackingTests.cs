@@ -33,6 +33,24 @@ public class PackingTests
     }
 
     [Fact]
+    public void A_preferences_file_beside_the_program_is_not_packed()
+    {
+        using var folder = new TempFolder();
+        folder.File("main.bb");
+        folder.File(".prefs", "volume = 0.6\n");
+        Assert.DoesNotContain(".prefs", Names(Collect(folder)));
+    }
+
+    [Fact]
+    public void Tweaks_cfg_is_packed_so_the_tuned_values_ship_with_the_game()
+    {
+        using var folder = new TempFolder();
+        folder.File("main.bb");
+        folder.File("tweaks.cfg", "player/jump = 9\n");
+        Assert.Contains("tweaks.cfg", Names(Collect(folder)));
+    }
+
+    [Fact]
     public void Exclude_takes_names_relative_to_the_program_with_stars()
     {
         using var folder = new TempFolder();

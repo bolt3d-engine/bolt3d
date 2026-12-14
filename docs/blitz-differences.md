@@ -1242,10 +1242,11 @@ first such call. `bolt check program.bb` lists them in advance. The full list is
 
 ## Commands Blitz3D does not have
 
-Bolt has 135 commands of its own. The 61 for physics are described above, under
+Bolt has 146 commands of its own. The 61 for physics are described above, under
 [Added commands: physics (3D)](#added-commands-physics-3d) and [(2D)](#added-commands-physics-2d); this section
-describes the other 74 (50 for pictures and lighting, five for sound effects, `GetCameraZoom`, `ExitCode`, the
-three that name the system and 14 for maths), and two of Blitz3D's commands that are given something more (`MoveEntity` an optional
+describes the other 85 (50 for pictures and lighting, five for sound effects, `GetCameraZoom`, `ExitCode`, the
+three that name the system, the seven for saved settings, 14 for maths and
+four for tweaks), and two of Blitz3D's commands that are given something more (`MoveEntity` an optional
 origin, `TextureCoords` the values 2 and 3). Blitz3D users bolted these things on with add-on libraries;
 here they are part of the engine. They are building blocks: there is no ready-made water object, but water, mirrors,
 glass, heat haze and an underwater view are each a few lines.
@@ -1543,6 +1544,25 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   keyboard lacks). Blitz3D ran on Windows only. Sample: `files` (it prints the system's name); the games Cargo Hill
   and TENSILE choose fonts by them, and TENSILE its save folder.
 
+### Saved settings
+
+- **`SetPref key$, value$`**, **`Pref$(key$ [, fallback$])`**, **`PrefInt(key$ [, fallback])`**,
+  **`PrefFloat#(key$ [, fallback#])`**, **`PrefExists(key$)`**, **`DeletePref key$`**, **`ClearPrefs`**: a game's
+  settings as named text values that are kept from one run to the next, with no file code in the program. `PrefInt`
+  and `PrefFloat#` convert the text as `Int` and `Float` do; the fallback is only for a name that has no value.
+  Names are case-sensitive and cannot be empty or contain `=` or a line break (error: `A preference name cannot be
+  empty or contain "=" or a line break: "<name>"`); a value cannot contain a line break (`A preference value cannot
+  contain a line break`). Spaces at either end of a value and `=` inside it are kept.
+- **Where the file is.** The values are kept in `.prefs`, in the program's start folder under `bolt run` and in the
+  IDE, and in the save folder in a game made with `bolt export`. `ChangeDir` does not move it. Bolt reads it when the
+  program first uses a preference. The file is one `key = value` line per value, sorted by name, in UTF-8; the engine
+  class behind it is `Bolt.Preferences` ([engine](engine.md#preferences)).
+- **When it is written.** On `Flip`, only when a value changed since the last save, so at most once a frame, and once
+  more when the run ends; `ClearPrefs` makes the next save delete the file. A save that fails does not stop the
+  program: the values stay, Bolt tries again after the next change and when the program ends, and the first failure
+  of the run writes one line to the debug log. `bolt export` never packs `.prefs` (it leaves out hidden files), so the
+  values set while making the game do not reach the players. No sample uses them yet.
+
 ### Maths
 
 - **`Clamp#(value#, low#, high#)`**, **`Lerp#(a#, b#, t#)`**, **`InvLerp#(a#, b#, value#)`**,
@@ -1566,6 +1586,29 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   of the same name wins, as for every command of Bolt's own, so programs that define their own `Clamp` or `Dist` run as
   before. Recipes built on them (frame time, camera shake, smooth follow, easing menus) are in the help's cookbook,
   `docs/help/cookbook/`.
+
+### Tweaks
+
+- **`Tweak#(name$, value#, low#, high#)`**, **`TweakInt(name$, value, low, high)`**, **`TweakOn(name$, value)`**:
+  values tuned while the game is made, read where they are used. The value comes from the strongest source that has
+  one: `bolt run --tweak name=value`, then the files of `--tweaks` (the last given wins), then `tweaks.cfg` in the
+  program's start folder, then `value`. The files hold one `name = value` line each; blank lines, lines without `=`
+  and lines starting with `#` or `;` are skipped. Numbers are read with a dot whatever the system's language;
+  `TweakInt` rounds halves to even, as Blitz converts; a switch reads `1`/`0`, `on`/`off`, `true`/`false`, `yes`/`no`.
+  Names are matched in any letter case and cannot be empty or contain `=` or a line break (error: `A tweak name cannot
+  be empty or contain "=" or a line break: "<name>"`). `low#` and `high#` given the wrong way round are swapped.
+- **Warnings**, in debug mode, once each in the debug log: a value outside its range (it is still used), text that is
+  not a value (the next source is used), a default outside its range, and the same name asked for with another kind,
+  default or range (the first is used). After a `bolt run`, each `--tweak` name the program never asked for is named
+  on standard error. `bolt check` warns about a name not in quotes (BOLT108), a literal default outside its literal
+  range (BOLT109) and a name declared differently in two places (BOLT110); `bolt check --tweaks` lists every call.
+- **`Watch name$, value$`**: shows a value under a name; the latest is kept. `bolt run --json` reports the tweaks
+  (name, kind, value, default, range, source) and the watched values.
+- **Where the file is.** `tweaks.cfg` is read when the program first uses a tweak or `Watch`, from the program's start
+  folder under `bolt run` and in the IDE, and from the game's folder in a game made with `bolt export`, which packs
+  it: the tuned values ship with the game. Nothing writes it during a run yet; the engine class behind it is
+  `Bolt.Blitz.TweakTable` (`BlitzRunOptions.Tweaks`), whose `Set` and `Save` are for the overlay that will change
+  values while the game runs. Recipe: the help's cookbook page "Tuning with tweaks".
 
 ### Model formats Blitz3D does not read
 

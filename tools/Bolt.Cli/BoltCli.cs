@@ -18,8 +18,9 @@ public static class BoltCli
                    [--mute] [--fullscreen | --windowed] [--net-host | --net-join <address>] [--net-port <n>]
                    [--frames <n>] [--fixed-time] [--shot <frames>] [--shot-dir <folder>] [--input <script>]
                    [--headless] [--timeout <seconds>] [--dump-scene <frames>] [--json]
+                   [--tweak <name>=<value>]... [--tweaks <file>]...
                    [-- <command line for the program>]
-          bolt check <file.bb> [--release] [--json]
+          bolt check <file.bb> [--release] [--tweaks] [--json]
         {ExportArguments.Usage}
           bolt new game <folder> [--title <text>]
           bolt help [<Command> | <category> | topics | agents | cli | differences | export]
@@ -68,6 +69,10 @@ public static class BoltCli
                              After these frames, list every 3D entity: handle, class, name, position, rotation,
                              body velocity and mass, hidden, parent (in the JSON with --json).
           --timeout <s>      Stop the program after s seconds of real time (exit 124), printing where it was.
+          --tweak <name>=<value>
+                             Set a tweak (Tweak, TweakInt, TweakOn) for this run; give it as often as needed.
+          --tweaks <file>    Read tweak values from a file of name = value lines (after --tweak, before tweaks.cfg).
+                             With check: list every tweak in the program with its default, range and place.
           --json             (run and check) One JSON object on standard output: errors with file, line, column,
                              code and message (and hint or stack), warnings, missing commands, frames, shots,
                              what the program printed, and the standard error lines.
@@ -191,6 +196,18 @@ public static class BoltCli
             options.NetGame.JoinAddress = address;
         }
         if (arguments.NetPort is { } port) options.NetGame.Port = port;
+        foreach (var (name, value) in arguments.Tweaks) options.Tweaks.Overrides[name] = value;
+        foreach (var tweakFile in arguments.TweakFiles)
+        {
+            var full = Path.GetFullPath(tweakFile);
+            if (!File.Exists(full))
+            {
+                stderr.WriteLine($"bolt: --tweaks: file not found: {full}");
+                return ExitUsage;
+            }
+            options.Tweaks.Files.Add(full);
+        }
+        if (report is not null) report.Tweaks = options.Tweaks;
         if (ConfigureControl(arguments, options, stderr) is { } bad) return bad;
         options.Control.Report = report is not null ? report.Scenes : stdout;
 
@@ -212,7 +229,7 @@ public static class BoltCli
                 report?.Errors.Add(new(e.Position.File, e.Position.Line, e.Position.Column, "compile", e.Text, hint));
                 return ExitCompileError;
             }
-            return arguments.Command == CliCommand.Check ? Check(program, stdout, directory, report)
+            return arguments.Command == CliCommand.Check ? Check(program, stdout, directory, report, arguments.ListTweaks)
                 : RunProgram(program, options, arguments, debugger, stdout, stderr, hostFactory, report);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -270,7 +287,7 @@ public static class BoltCli
         return relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative) ? file : relative;
     }
 
-    static int Check(BlitzProgram program, TextWriter stdout, string directory, RunReport? report)
+    static int Check(BlitzProgram program, TextWriter stdout, string directory, RunReport? report, bool listTweaks = false)
     {
         stdout.WriteLine("ok");
         foreach (var name in program.CommandsMissing.Select(ProperName).Order(StringComparer.OrdinalIgnoreCase))
@@ -282,6 +299,16 @@ public static class BoltCli
         {
             stdout.WriteLine("warning: " + (warning with { File = ShortName(directory, warning.File) }));
             report?.Warnings.Add(warning);
+        }
+        if (listTweaks)
+        {
+            var sites = BlitzLint.Tweaks(program.SourceFiles);
+            foreach (var site in sites)
+            {
+                var range = site.Kind == TweakKind.Switch ? "on or off" : $"{site.Low} to {site.High}";
+                stdout.WriteLine($"tweak: {site.Name ?? "?"} = {site.Default} ({range}) {ShortName(directory, site.File)}({site.Line},{site.Column})");
+            }
+            if (report is not null) report.TweakSites = [.. sites];
         }
         if (report is not null) report.Result = "ok";
         return ExitOk;
@@ -366,6 +393,8 @@ public static class BoltCli
         finally
         {
             Volatile.Write(ref finished, true);
+            foreach (var name in options.Tweaks.UnusedOverrides)
+                stderr.WriteLine($"bolt: --tweak {name}: the program never asked for this tweak");
             if (report is not null && host is WindowHost)
             {
                 report.Frames = options.Control.Frames;

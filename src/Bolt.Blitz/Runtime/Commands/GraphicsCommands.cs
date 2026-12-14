@@ -97,7 +97,8 @@ public static class GraphicsCommands
 
     // ----- frames -----
 
-    /// <summary>Flip: waits for the next tick unless vwait is 0, then presents the display (gxRuntime::flip, windowed).</summary>
+    /// <summary>Flip: waits for the next tick unless vwait is 0, then presents the display (gxRuntime::flip, windowed),
+    /// then saves the preferences if one changed (Bolt's own, <see cref="PreferencesCommands"/>).</summary>
     [BlitzCommand] public static void Flip(BlitzRuntime runtime, int vwait = 1)
     {
         var graphics = G(runtime);
@@ -105,6 +106,8 @@ public static class GraphicsCommands
         if (vwait != 0 && !host.FlipFollowsMonitor)
             host.WaitForTick();
         graphics.Present(force: true);
+        if (runtime.HasState<PreferencesState>())          // only a run that used preferences
+            runtime.State<PreferencesState>().SaveIfChanged(runtime);
         host.Flipped();
         host.Pump();
     }

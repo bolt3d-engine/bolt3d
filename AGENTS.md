@@ -8,7 +8,7 @@ where the full documentation is. If you are changing the engine itself (`src/`, 
 ## What Bolt is
 
 Bolt runs Blitz3D programs on .NET 10: the whole Blitz BASIC language, Blitz3D's 2D and 3D command sets, sound
-(WAV, MP3, OGG), models (`.x`, `.3ds`, `.b3d`, `.md2`, `.obj`, `.gltf`/`.glb`), Quake 3 BSP levels, plus **135
+(WAV, MP3, OGG), models (`.x`, `.3ds`, `.b3d`, `.md2`, `.obj`, `.gltf`/`.glb`), Quake 3 BSP levels, plus **146
 commands of Bolt's own**: 3D and 2D physics, render-to-texture, mirrors and water, shadows, camera effects (glow, blur,
 depth of field, god rays, your own GLSL), sound effects (muffling, reverb), normal/specular maps, instancing, swaying plants. Programs using Bolt's own
 commands do not run on real Blitz3D, which is fine for new work.
@@ -49,6 +49,10 @@ $B run mygame/main.bb --headless --mute --fixed-time --frames 600 --shot 60,600 
 - `Print`, `Write` and `Input` show in the window and are copied to stdout; `DebugLog` goes to stderr. Print what you
   need to check.
 - Words after `--` are the program's `CommandLine()`: `$B run main.bb --frames 900 -- autotest level 3`.
+- **Tuning without editing**: numbers read with `Tweak("player/jump", 7.5, 2, 15)` (and `TweakInt`, `TweakOn`) can be
+  set for one run with `--tweak player/jump=9`, or for good in `tweaks.cfg` beside the program. `bolt check --tweaks`
+  lists them; `bolt run --json` reports their values and those shown with `Watch`. A few `--fixed-time` runs of a test
+  mode with different values compare them exactly.
 - **`bolt export main.bb`** makes an app of the game for players without Bolt (macOS and Windows for now; `--dotnet-inside` for
   an app with .NET inside). The settings are in `export.json` beside the program; an exported game saves in the
   player's folder, not beside the program. `docs/bolt-cli.md`, "bolt export", and `bolt help export`. In the editor:
@@ -91,10 +95,10 @@ the new game's `.claude/skills/`.
 
 | Need | Read |
 |---|---|
-| One command: signature, arguments, example | `bolt help <Command>`, or `docs/help/commands/<CommandName>.md` (671 pages) |
+| One command: signature, arguments, example | `bolt help <Command>`, or `docs/help/commands/<CommandName>.md` (682 pages) |
 | Commands by topic (physics-3d, physics-2d, camera-effects, shadow, sprite, audio, input, file…) | `bolt help physics-3d` (the page and every command's signature), or `docs/help/categories/<topic>.md` |
 | The language: types, arrays, functions, Include, Data | `bolt help arrays` and so on, or `docs/help/language/` |
-| Recipes: frame time, camera shake, smooth follow, easing menus | `bolt help camera-shake` and so on, or `docs/help/cookbook/` |
+| Recipes: frame time, camera shake, smooth follow, easing menus, tuning with tweaks | `bolt help camera-shake` and so on, or `docs/help/cookbook/` |
 | Tutorials: first window, drawing, input, images, first 3D, shadows, your game as an app | `bolt help first-window` and so on, or `docs/help/tutorials/` |
 | Everything Bolt does differently from Blitz3D, and the full rules of Bolt's own commands | `docs/blitz-differences.md` (`bolt help differences`) |
 | Physics, all rules (gravity, time, joints, shapes, what `PositionEntity` does to a body) | `docs/blitz-differences.md`, "Added commands: physics (3D)" and "(2D)" |
@@ -176,6 +180,8 @@ played. `ChannelLowPass`/`ChannelHighPass` muffle or thin a channel, `WorldRever
 
 - File names: `\` and `/` both work, and names are matched in any case on every system, so Windows-style paths in a
   program work on macOS and Linux. Save data with `WriteFile`/`ReadFile` in the program's folder.
+- Settings (volume, controls, best score) need no file code: `SetPref "volume", 0.8` saves, `Pref$`, `PrefInt` and
+  `PrefFloat` read back, also in the next run (the file `.prefs`, written on `Flip` and when the program ends).
 - `IsWindows()`, `IsLinux()`, `IsMacOS()` tell the program where it runs.
 
 ## Structure of a finished small game

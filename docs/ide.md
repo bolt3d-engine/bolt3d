@@ -256,7 +256,7 @@ Every command has a written page in `docs/help/commands/`. A command that has no
 page is written) gets a generated page: its signature, its category, "Not implemented yet" where that is true, and a
 link to its category.
 
-A command is Bolt's own when Blitz3D's command table does not have its name, and Blitz3D's otherwise. There are 135 of
+A command is Bolt's own when Blitz3D's command table does not have its name, and Blitz3D's otherwise. There are 146 of
 Bolt's own, among them `CollisionForce`, which lives in the Collision category, and `GetCameraZoom`, in Camera. A command that Bolt does not have is
 marked "Not implemented yet" and has a short page (see
 [A page for a command Bolt does not have](#a-page-for-a-command-bolt-does-not-have)). `Stop` is counted as

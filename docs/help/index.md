@@ -30,6 +30,7 @@ Short recipes that combine a few commands into something most games need, each w
 - [Camera shake](cookbook/camera-shake.md): a smooth shake that grows with each hit and dies away, with `Noise`.
 - [Smooth follow](cookbook/smooth-follow.md): a camera that catches up with the player, with `Damp`.
 - [Menus that slide in](cookbook/tweening.md): movement that slows down or bounces as it arrives, with `Ease` and `Lerp`.
+- [Tuning with tweaks](cookbook/tuning.md): numbers that decide how the game feels, changed without editing the code, with `Tweak`.
 
 ## The language
 
@@ -48,7 +49,7 @@ Short pages on how the Blitz language works in Bolt, each with small programs yo
 
 ## Commands by category
 
-Bolt adds 135 commands that Blitz3D does not have, and the categories marked (Bolt's own) hold only those: a program that uses them does not run on real Blitz3D. Every command has a page, with its signature and its category; press F1 on it in your program, or pick its category here.
+Bolt adds 146 commands that Blitz3D does not have, and the categories marked (Bolt's own) hold only those: a program that uses them does not run on real Blitz3D. Every command has a page, with its signature and its category; press F1 on it in your program, or pick its category here.
 
 - [3D world](category:3d-world): Cameras, lights, shapes, and updating and drawing the 3D scene.
 - [Animation](category:animation): Playing and cutting the animations of a model.
@@ -79,6 +80,7 @@ Bolt adds 135 commands that Blitz3D does not have, and the categories marked (Bo
 - [Pixel](category:pixel): Reading and writing single pixels.
 - [Placement](category:placement): Mirrors, cube maps and many copies of one mesh (Bolt's own).
 - [Platform](category:platform): Which system the program runs on (Bolt's own).
+- [Preferences](category:preferences): Settings and other values a game keeps from one run to the next (Bolt's own).
 - [Render](category:render): Lighting, drawing into textures and clipping for mirrors and water (Bolt's own).
 - [Shadow](category:shadow): Shadows of lights, and what casts and receives them (Bolt's own).
 - [Socket](category:socket): Sending and receiving data over the network with TCP and UDP.
@@ -90,4 +92,5 @@ Bolt adds 135 commands that Blitz3D does not have, and the categories marked (Bo
 - [Terrain](category:terrain): Landscapes drawn from a height map.
 - [Text](category:text): Writing text on the graphics screen.
 - [Texture](category:texture): Pictures wrapped on 3D models.
+- [Tweak](category:tweak): Values tuned while the game is made, changed without editing the code (Bolt's own).
 - [Not implemented](category:not-implemented): Blitz3D commands that Bolt does not provide.
