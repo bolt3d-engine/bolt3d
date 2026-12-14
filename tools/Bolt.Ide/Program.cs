@@ -8,11 +8,12 @@ using Bolt.Cli;
 
 public static class Program
 {
-    /// <summary><c>Bolt.Ide run &lt;file.bb&gt; [options]</c> is <c>bolt run</c> (the IDE starts programs that way);
-    /// anything else starts the IDE and opens the files named.</summary>
+    /// <summary><c>Bolt.Ide run &lt;file.bb&gt; [options]</c> is <c>bolt run</c> (the IDE starts programs that way), and
+    /// <c>Bolt.Ide export …</c> is <c>bolt export</c> (File > Export); anything else starts the IDE and opens the files
+    /// named.</summary>
     [STAThread]
     public static int Main(string[] args) =>
-        args.Length > 0 && args[0] == "run" ? RunProgram(args) : StartIde(args);
+        args.Length > 0 && args[0] is "run" or "export" ? RunProgram(args) : StartIde(args);
 
     /// <summary>References no Avalonia type, so running a program loads no Avalonia assembly.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -25,6 +25,10 @@ public interface IRun : IDisposable
 public interface IProgramLauncher
 {
     IRun Create(string file, RunSettings settings);
+
+    /// <summary><c>bolt export …</c>: <paramref name="arguments"/> from <see cref="RunArguments.ForExport"/>, run in
+    /// <paramref name="folder"/>.</summary>
+    IRun CreateExport(string folder, IReadOnlyList<string> arguments);
 }
 
 /// <summary>Starts <c>executable [prefix…] run file [options]</c>: the IDE's own executable in run mode.</summary>
@@ -32,6 +36,9 @@ public sealed class ProgramLauncher(string executable, IReadOnlyList<string> pre
 {
     public IRun Create(string file, RunSettings settings) =>
         new ProgramRunner(executable, [.. prefixArguments, .. RunArguments.For(file, settings)], Path.GetDirectoryName(Path.GetFullPath(file)) ?? ".");
+
+    public IRun CreateExport(string folder, IReadOnlyList<string> arguments) =>
+        new ProgramRunner(executable, [.. prefixArguments, .. arguments], folder);
 }
 
 /// <summary>One run of one program in a child process. The only process this class ever ends is the one it started,

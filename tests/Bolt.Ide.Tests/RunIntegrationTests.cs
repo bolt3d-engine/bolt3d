@@ -25,6 +25,8 @@ public class RunIntegrationTests : IDisposable
         public IRun Create(string file, RunSettings settings) =>
             new ProgramRunner("dotnet", [ideDll, .. RunArguments.For(file, settings with { Mute = true }), "--no-wait"],
                 Path.GetDirectoryName(file)!);
+
+        public IRun CreateExport(string folder, IReadOnlyList<string> arguments) => new ProgramRunner("dotnet", [ideDll, .. arguments], folder);
     }
 
     string Program(string name, string text)
@@ -40,6 +42,21 @@ public class RunIntegrationTests : IDisposable
         Assert.True(File.Exists(dll), $"missing {dll}");
         Assert.True(File.Exists(Path.ChangeExtension(dll, ".runtimeconfig.json")), "missing Bolt.Ide.runtimeconfig.json beside Bolt.Ide.dll");
         return dll;
+    }
+
+    /// <summary>The IDE's executable is <c>bolt export</c> after the word <c>export</c>, as File > Export runs it.</summary>
+    [Fact]
+    public async Task ExportIsBoltExport()
+    {
+        var lines = new List<(string Text, bool IsError)>();
+        using var run = new TestLauncher(IdeDll()).CreateExport(folder, ["export", "--help"]);
+        run.Line += (text, isError) => { lock (lines) lines.Add((text, isError)); };
+
+        var end = await run.Start().WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Equal(RunEnd.Ended, end);
+        lock (lines)
+            Assert.Contains(lines, l => l.Text.Contains("--dotnet-inside"));
     }
 
     [SkipWindowTestsFact]

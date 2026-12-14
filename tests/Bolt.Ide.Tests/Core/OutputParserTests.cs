@@ -78,4 +78,13 @@ public class OutputParserTests
         Assert.Equal(["run", "f.bb", "--mute"], RunArguments.For("f.bb", new RunSettings(false, true)));
         Assert.Equal(["run", "f.bb", "--release"], RunArguments.For("f.bb", new RunSettings(true, false)));
     }
+
+    [Fact]
+    public void ExportArguments()
+    {
+        Assert.Equal(["export", "main.bb"], RunArguments.ForExport("main.bb", dotnetInside: false, getTools: false));
+        Assert.Equal(["export", "main.bb", "--dotnet-inside"], RunArguments.ForExport("main.bb", dotnetInside: true, getTools: false));
+        Assert.Equal(["export", "--get-tools"], RunArguments.ForExport("main.bb", dotnetInside: false, getTools: true));
+        Assert.Equal(["export", "--get-tools", "--dotnet-inside"], RunArguments.ForExport("main.bb", dotnetInside: true, getTools: true));
+    }
 }

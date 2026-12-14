@@ -17,6 +17,10 @@ sealed class FakeRun : IRun
     public TaskCompletionSource? Hold { get; init; }
     public string File { get; init; } = "";
     public RunSettings Settings { get; init; } = new(false, false);
+
+    /// <summary>For an export: the folder and the words after the executable.</summary>
+    public string Folder { get; init; } = "";
+    public IReadOnlyList<string> Arguments { get; init; } = [];
     public volatile bool StopCalled;
     public volatile bool Started;
     public bool Disposed;
@@ -60,6 +64,16 @@ sealed class FakeLauncher : IProgramLauncher
     {
         var template = Make?.Invoke(file) ?? new FakeRun();   // a Make that throws is a launcher that fails
         var run = new FakeRun { Script = template.Script, End = template.End, Hold = template.Hold, File = file, Settings = settings };
+        Runs.Add(run);
+        return run;
+    }
+
+    public Func<IReadOnlyList<string>, FakeRun>? MakeExport { get; set; }
+
+    public IRun CreateExport(string folder, IReadOnlyList<string> arguments)
+    {
+        var template = MakeExport?.Invoke(arguments) ?? new FakeRun();
+        var run = new FakeRun { Script = template.Script, End = template.End, Hold = template.Hold, Folder = folder, Arguments = arguments };
         Runs.Add(run);
         return run;
     }
