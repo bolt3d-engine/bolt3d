@@ -60,7 +60,8 @@ public sealed class BlitzProgram
 
     /// <summary>What turns a bound program into a <see cref="CompiledProgram"/> when a program is loaded: the expression
     /// compiler by default. Process-wide and for tests only (they swap it to run the suites through another back end and
-    /// put it back); nothing in the product sets it.</summary>
+    /// put it back); nothing in the product sets it. Tests that swap and restore it must not run beside each other
+    /// (put them in a non-parallel collection); setting it once before any test runs is fine.</summary>
     internal static Func<BoundProgram, CompiledProgram> Backend { get; set; } = ProgramCompiler.Compile;
 
     /// <summary>Runs the program on the options' host until it ends; with no host, on a new <see cref="WindowHost"/> that is

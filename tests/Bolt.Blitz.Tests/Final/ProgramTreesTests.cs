@@ -1,6 +1,10 @@
 namespace Bolt.Blitz.Tests.Final;
 
+[CollectionDefinition("BackendHook", DisableParallelization = true)]
+public class BackendHookCollection;
+
 /// <summary>What the printer reads: the finished trees of a program, its storage layout, and the back-end hook.</summary>
+[Collection("BackendHook")]
 public class ProgramTreesTests
 {
     static ProgramTrees TreesOf(string source) =>
@@ -16,16 +20,15 @@ public class ProgramTreesTests
     [Fact]
     public void The_backend_hook_is_used_to_load()
     {
-        // The hook is process-wide: other tests loading beside this one pass through it too, so count at least one.
         var before = BlitzProgram.Backend;
-        var used = 0;
+        var seen = new List<BoundProgram>();
         try
         {
-            BlitzProgram.Backend = b => { Interlocked.Increment(ref used); return ProgramCompiler.Compile(b); };
+            BlitzProgram.Backend = b => { lock (seen) seen.Add(b); return before(b); };
             BlitzProgram.LoadFromText("a.bb", "Print 1");
-            Assert.True(used >= 1);
         }
         finally { BlitzProgram.Backend = before; }
+        Assert.Contains(seen, b => b.Program.StatementPositions.Any(p => p.File == "a.bb"));
     }
 
     [Fact]
@@ -35,8 +38,9 @@ public class ProgramTreesTests
         foreach (var field in s.ProgramClass.GetFields())
             Assert.True(s.GlobalOf.ContainsKey(field) || s.FunctionOf.ContainsKey(field) || s.ArrayOf.ContainsKey(field)
                 || s.ListOf.ContainsKey(field) || field == s.DataField, field.Name);
-        Assert.Equal(-1, s.ArrayOf.Values.Single(a => a.Scale == -1).Scale);
+        Assert.Equal("a$a", s.ArrayOf.Single(e => e.Value.Scale == -1).Key.Name);
         Assert.Contains(s.ArrayOf.Values, a => a.Scale == 0);
-        Assert.Contains("t", s.TypeOf.Values.Select(t => t.Name));
+        var t = s.ListOf.Values.Single();
+        Assert.Equal(t, s.TypeOf[s.ObjectClass("t")]);
     }
 }

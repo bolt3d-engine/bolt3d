@@ -30,7 +30,11 @@ static class ProgramCompiler
 
         var checkStack = main.RecursionEntries();
         var functions = bound.FunctionCode
-            .Select(f => new FunctionTree(f.Symbol, FunctionLambda(f, storage, checkStack.Contains(f.Symbol)), checkStack.Contains(f.Symbol)))
+            .Select(f =>
+            {
+                var checks = checkStack.Contains(f.Symbol);
+                return new FunctionTree(f.Symbol, FunctionLambda(f, storage, checks), checks);
+            })
             .ToList();
         return new ProgramTrees(lambda, functions, storage, main.StatementPositions, DebugTablesOf(main, storage), main.DataValues, main.Debug);
     }
