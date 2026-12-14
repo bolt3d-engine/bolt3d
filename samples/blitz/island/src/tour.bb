@@ -17,7 +17,8 @@
 ; are rests, each held for a few seconds: stopTime#(n) is a moment in the middle of stop n's rest.
 ;
 ; The timeline (seconds):
-;    0 -  3   1 Cave      the hall: pool, gold with the emblem, torches, drops
+;    0 -  3   1 Cave      the hall: pool, gold with the emblem, torches, drops; at the sides of the picture the
+;                         abandoned pirate home (home.bb): a chest and crates, a torn flag and a rag of sail
 ;    3 -  9               to the barrel
 ;    9 - 12   2 Bottle    the hall through the rum bottle, the depth of field on
 ;   12 - 25               turning round to the passage (4.5 s), through the bend where the light changes hands,

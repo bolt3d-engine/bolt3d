@@ -20,9 +20,9 @@
 ; downstream (its textures scroll in UpdateIsland) and fades into its banks and into the sea. For the animals: beachX#,
 ; beachZ# is the sand at the water's edge east of the brook's mouth (about 40, -59), and stoneX/Y/Z#(0 ..
 ; stoneCount-1) are the tops of flat-topped boulders by the brook, from the cave down. The animals themselves are
-; in life.bb (MakeLife, UpdateLife, called from here); the plants' instances are kept in plantE/plantX/plantZ so
-; that it can clear the deer's clearing of them, and MoreBushes keeps that clearing free of the extra bushes it sets
-; along the brook's banks.
+; in life.bb (MakeLife, UpdateLife, called from here), and the pirate home in the hall in home.bb (MakeHome, called
+; from here after MakeCaveThings); the plants' instances are kept in plantE/plantX/plantZ so that it can clear the
+; deer's clearing of them, and MoreBushes keeps that clearing free of the extra bushes it sets along the brook's banks.
 ;
 ;   SetIslandZoom cam,z# the camera's zoom. Never call CameraZoom yourself: the sea's mirror camera must zoom with
 ;                        the camera, so the zoom is kept here (islandZoom#). (Written before GetCameraZoom existed; it could read it back now.)
@@ -1771,6 +1771,7 @@ Function MakeIsland(still)
 	MakeCave
 	MakeStoneShapes
 	MakeCaveThings
+	MakeHome
 	MakeBrook
 	MakeForest
 	MakeShallows
