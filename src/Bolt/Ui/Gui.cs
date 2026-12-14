@@ -8,7 +8,7 @@ namespace Bolt.Ui;
 /// are in GUI units: pixels of a 720-pixel-high picture, so the GUI grows with the window. Nothing needs freeing; the
 /// GUI keeps state only per id, and drops the state of an id not seen for 120 frames.
 /// </summary>
-public sealed class Gui
+public sealed partial class Gui
 {
     /// <summary>The height in pixels at which one GUI unit is one pixel.</summary>
     const float BaseHeight = 720;
@@ -23,7 +23,18 @@ public sealed class Gui
     readonly Dictionary<string, int> seen = new(StringComparer.Ordinal);
     readonly Dictionary<string, (object State, int LastFrame)> states = new(StringComparer.Ordinal);
     readonly List<Rect> panels = [];
+    readonly List<string> panelIds = [];
     List<Rect> lastPanels = [];
+    List<string> lastPanelIds = [];
+    readonly GuiPainter painter;
+    readonly Dictionary<(string, string?, string), Color> colors = new();
+    readonly Dictionary<(string, string?, string), float> numbers = new();
+    readonly Dictionary<(string, string?), FontSpec> fontSpecs = new();
+    readonly Dictionary<(string, string?), ImageSpec?> images = new();
+    Theme? cachedTheme;
+    int cachedVersion;
+    string? pressedId;
+    bool pressedSeen;
     Frame? frame;
     GuiInput input;
     int frameCount;
@@ -35,6 +46,7 @@ public sealed class Gui
     {
         this.window = window;
         root = new GuiLayout(this);
+        painter = new GuiPainter(this);
     }
 
     /// <summary>How the GUI looks. The dark built-in theme unless set.</summary>
@@ -50,8 +62,8 @@ public sealed class Gui
     /// <summary>The rectangle of the last control or block, in GUI units.</summary>
     public Rect LastRect { get; private set; }
 
-    /// <summary>True when, at the last <see cref="End"/>, the pointer was over a panel: the game should not take the
-    /// mouse.</summary>
+    /// <summary>True when, at the last <see cref="End"/>, the pointer was over a panel or a press that started on a
+    /// control was held: the game should not take the mouse.</summary>
     public bool WantsMouse { get; private set; }
 
     /// <summary>True when, at the last <see cref="End"/>, a control had the keys (a text field being typed in): the
@@ -66,7 +78,7 @@ public sealed class Gui
     /// Always false while <see cref="KeysEnabled"/> is false.</summary>
     public bool Back { get; private set; }
 
-    /// <summary>Raised with the full path of a theme's <c>sound</c> when a control that has one is pressed.</summary>
+    /// <summary>Raised with the full path of a theme's <c>sound</c> when a control that has one is clicked.</summary>
     public event Action<string>? SoundRequested;
 
     /// <summary>The frame's width in GUI units.</summary>
@@ -87,6 +99,9 @@ public sealed class Gui
     /// <summary>The panels of the last frame, in the order they were opened (the last is on top), in GUI
     /// units.</summary>
     internal IReadOnlyList<Rect> LastPanels => lastPanels;
+
+    /// <summary>What the GUI draws this frame; drawn at <see cref="End"/>.</summary>
+    internal GuiPainter Painter => painter;
 
     /// <summary>Starts a frame of the GUI with the input of the window given to the constructor.</summary>
     public void Begin(Frame frame)
@@ -116,33 +131,52 @@ public sealed class Gui
         Scale = MathF.Max(1, frame.Height / BaseHeight) * theme.Scale;
         ScreenWidth = frame.Width / Scale;
         ScreenHeight = frame.Height / Scale;
+        painter.Begin(Scale, frameNumber);
         Back = KeysEnabled && (this.input.KeysPressed.Contains(Key.Escape)
                                || this.input.PadPressed.Contains(GamepadButton.B));
         seen.Clear();
         panels.Clear();
+        panelIds.Clear();
+        pressedSeen = false;
         LastRect = default;
-        root.StartBlock(GuiLayout.Kind.Column, "", 0, 0, ScreenWidth, theme.GetNumber("column", null, "spacing"));
+        root.StartBlock(GuiLayout.Kind.Column, "", 0, 0, ScreenWidth, NumberOf("column", null, "spacing"));
     }
 
-    /// <summary>Ends the frame of the GUI. A block still open throws <see cref="InvalidOperationException"/> naming
-    /// it.</summary>
+    /// <summary>Ends the frame of the GUI and draws it. A block still open throws
+    /// <see cref="InvalidOperationException"/> naming it, and so does a theme image that cannot be loaded, naming its
+    /// key and path.</summary>
     public void End()
     {
         if (frame == null)
             throw NotBegun();
+        var target = frame;
         string? unclosed = open.Count > 0 ? string.Join(", ", open.Select(b => $"\"{b.Name}\"")) : null;
         open.Clear();
         frame = null;
         if (unclosed != null)
+        {
+            painter.Clear();
             throw new InvalidOperationException(
                 $"Blocks still open at Gui.End: {unclosed}. Close each (a using block) before End.");
+        }
 
+        // A press is lost when its control was not drawn this frame, or when the release was missed.
+        if (pressedId != null && (!pressedSeen || !input.PointerDown))
+            pressedId = null;
         var pointer = Pointer;
-        WantsMouse = panels.Exists(p => p.Contains(pointer));
+        WantsMouse = pressedId != null || panels.Exists(p => p.Contains(pointer));
         WantsKeys = false;
-        lastPanels = new List<Rect>(panels);
+        (lastPanels, lastPanelIds) = (new List<Rect>(panels), new List<string>(panelIds));
         Sweep();
-        GuiFonts.Sweep(frameNumber);
+        try
+        {
+            painter.Emit(target);
+        }
+        finally
+        {
+            GuiFonts.Sweep(frameNumber);
+            GuiTextures.Sweep(frameNumber);
+        }
     }
 
     void Sweep()
@@ -205,9 +239,11 @@ public sealed class Gui
         string fullId = path.Length == 0 ? id : path + "/" + id;
         var rect = new Rect(left, top, width, height);
         var block = Rent();
-        block.StartPanel(fullId, id, rect, theme.GetNumber("panel", cls, "padding"),
-            theme.GetNumber("panel", cls, "spacing"));
+        block.StartPanel(fullId, id, rect, NumberOf("panel", cls, "padding"), NumberOf("panel", cls, "spacing"));
         panels.Add(rect);
+        panelIds.Add(fullId);
+        painter.PushClip(rect);
+        DrawBox("panel", cls, rect, ColorOf("panel", cls, "color"));
         return block;
     }
 
@@ -230,7 +266,7 @@ public sealed class Gui
         string path = PanelPath();
         string name = path.Length == 0 ? control : path + "/" + control;
         var block = Rent();
-        block.StartBlock(kind, name, x, y, width, theme.GetNumber(control, cls, "spacing"), columns);
+        block.StartBlock(kind, name, x, y, width, NumberOf(control, cls, "spacing"), columns);
         return block;
     }
 
@@ -244,6 +280,7 @@ public sealed class Gui
         open.RemoveAt(open.Count - 1);
         if (block.IsPanel)
         {
+            painter.PopClip();
             LastRect = block.Panel;
             return;
         }
@@ -251,13 +288,17 @@ public sealed class Gui
         LastRect = Top.Place(new Vector2(used.Width, used.Height));
     }
 
-    /// <summary>A line of text. Its natural size is the text's measured size in the label's font.</summary>
+    /// <summary>A line of text in the label's <c>text-color</c>. Its natural size is the text's measured size in the
+    /// label's font.</summary>
     public void Label(string text, string? cls = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         if (frame == null)
             throw NotBegun();
-        Place(Measure(TextOf(text), "label", cls));
+        string shown = TextOf(text);
+        var font = FontOf("label", cls);
+        var rect = Place(font.MeasureText(shown) / Scale);
+        painter.Text(font, shown, new Vector2(rect.X, rect.Y), ColorOf("label", cls, "text-color"));
     }
 
     /// <summary>The size of a text in a control's font, in GUI units.</summary>
@@ -265,8 +306,83 @@ public sealed class Gui
         FontOf(control, cls).MeasureText(text) / Scale;
 
     /// <summary>A control's font, baked at its size times <see cref="Scale"/>.</summary>
-    internal Font FontOf(string control, string? cls) =>
-        GuiFonts.Get(theme, theme.GetFont(control, cls), Scale, frameNumber);
+    internal Font FontOf(string control, string? cls) => painter.FontFor(FontSpecOf(control, cls));
+
+    // The theme lookups the GUI makes every frame, kept until the theme or one of its keys changes.
+    void CheckCache()
+    {
+        if (ReferenceEquals(cachedTheme, theme) && cachedVersion == theme.Version)
+            return;
+        colors.Clear();
+        numbers.Clear();
+        fontSpecs.Clear();
+        images.Clear();
+        cachedTheme = theme;
+        cachedVersion = theme.Version;
+    }
+
+    /// <summary>A colour of a control from the theme, cached.</summary>
+    internal Color ColorOf(string control, string? cls, string property)
+    {
+        CheckCache();
+        var key = (control, string.IsNullOrEmpty(cls) ? null : cls, property);
+        if (!colors.TryGetValue(key, out var color))
+            colors[key] = color = theme.GetColor(control, cls, property);
+        return color;
+    }
+
+    /// <summary>A number of a control from the theme in GUI units, cached.</summary>
+    internal float NumberOf(string control, string? cls, string property)
+    {
+        CheckCache();
+        var key = (control, string.IsNullOrEmpty(cls) ? null : cls, property);
+        if (!numbers.TryGetValue(key, out float number))
+            numbers[key] = number = theme.GetNumber(control, cls, property);
+        return number;
+    }
+
+    FontSpec FontSpecOf(string control, string? cls)
+    {
+        CheckCache();
+        var key = (control, string.IsNullOrEmpty(cls) ? null : cls);
+        if (!fontSpecs.TryGetValue(key, out var spec))
+            fontSpecs[key] = spec = theme.GetFont(control, cls);
+        return spec;
+    }
+
+    ImageSpec? ImageOf(string control, string? cls)
+    {
+        CheckCache();
+        var key = (control, string.IsNullOrEmpty(cls) ? null : cls);
+        if (!images.TryGetValue(key, out var image))
+            images[key] = image = theme.GetImage(control, cls);
+        return image;
+    }
+
+    /// <summary>Draws a control's or panel's background: its theme image as a 9-slice when it has one, else a rounded
+    /// box of a fill colour with the control's <c>border-color</c>, <c>radius</c> and <c>border</c>. A theme image that
+    /// cannot be loaded makes <see cref="End"/> throw, naming the key and the path.</summary>
+    internal void DrawBox(string control, string? cls, Rect rect, Color fill)
+    {
+        if (ImageOf(control, cls) is { } image)
+        {
+            string path = Path.GetFullPath(Path.Combine(theme.BaseFolder, image.Path));
+            try
+            {
+                painter.Skin(GuiTextures.File(path, frameNumber), image.Border, rect);
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException
+                                          or NotSupportedException)
+            {
+                painter.Fail(new InvalidOperationException(
+                    $"Theme key \"{theme.KeyOf(control, cls, "image")}\": the image \"{path}\" could not be loaded. " +
+                    e.Message, e));
+            }
+            return;
+        }
+        painter.Box(rect, fill, ColorOf(control, cls, "border-color"), NumberOf(control, cls, "radius"),
+            NumberOf(control, cls, "border"));
+    }
 
     /// <summary>Places a control of a natural size at the cursor of the innermost block and moves the cursor on.
     /// Sets <see cref="LastRect"/>.</summary>

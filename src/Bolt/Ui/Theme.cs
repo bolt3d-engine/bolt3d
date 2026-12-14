@@ -110,8 +110,12 @@ public sealed class Theme
         if (reason != null)
             return Refused(key, reason).Message;
         values[key] = value;
+        Version++;
         return null;
     }
+
+    /// <summary>Counts the keys set, so a cache of lookups knows when it is stale.</summary>
+    internal int Version { get; private set; }
 
     static ArgumentException Refused(string key, string reason) => new($"Theme key \"{key}\": {reason}");
 
@@ -158,6 +162,20 @@ public sealed class Theme
     {
         ThemeValues.TryNumber(value ?? "", out float n);
         return n;
+    }
+
+    /// <summary>The key a lookup takes its value from (<c>panel.image</c>, <c>image</c>, ...), for messages.</summary>
+    internal string KeyOf(string control, string? cls, string property)
+    {
+        if (!string.IsNullOrEmpty(cls) && values.ContainsKey($"{control}.{cls}.{property}"))
+            return $"{control}.{cls}.{property}";
+        if (values.ContainsKey($"{control}.{property}"))
+            return $"{control}.{property}";
+        if (values.ContainsKey(property))
+            return property;
+        if (builtin.ContainsKey($"{control}.{property}") || !builtin.ContainsKey(property))
+            return $"{control}.{property}";
+        return property;
     }
 
     // The lookup chain: control.class.property, control.property, property, then the built-in theme's
