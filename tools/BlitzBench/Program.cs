@@ -42,6 +42,7 @@ var cases = new (string Id, string Name, string Blitz, Func<string> Cs)[]
     ("4b", "(a) over Globals, loop in a function", Sources.GlobalsFunction, () => CSharp.SpikeGlobals(N)),
     ("5a", "For Each 1,000 objects x 20,000 passes", Sources.ForEach, () => CSharp.ForEach(1000, 20000)),
     ("5b", "(a) on one object's fields, 20M", Sources.OneObject, () => CSharp.OneObject(N)),
+    ("5c", "1M New + Delete, 5 fields, 100 at a time", Sources.NewDelete, () => CSharp.NewDelete(10_000, 100)),
     ("6a", "Dim int(1M) sum+update x 20", Sources.IntArray, () => CSharp.IntArray(1_000_000, 20)),
     ("6b", "Dim float(1000,1000) x 20 passes", Sources.FloatArray2D, () => CSharp.FloatArray2D(1000, 20)),
     ("7a", "2M concatenations + Len, reset every 100", Sources.Concat, () => CSharp.Concat(2_000_000)),

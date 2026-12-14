@@ -89,6 +89,26 @@ static class Sources
         Print t + "," + e\x + "," + Int(e\f)
         """;
 
+    // 1M New + Delete: 10,000 rounds that make 100 objects of a Type with five fields (one a string, one an object),
+    // then walk the list deleting each.
+    public const string NewDelete = """
+        Type D
+            Field x%, f#, name$, other.D, y%
+        End Type
+        Local i%, k%, t%, d.D, n.D, prev.D
+        For i = 1 To 10000
+            prev = Null
+            For k = 1 To 100
+                d = New D : d\x = k : d\f = k : d\name = "n" : d\other = prev : d\y = i : prev = d
+            Next
+            d = First D
+            While d <> Null
+                n = After d : t = t + d\x : Delete d : d = n
+            Wend
+        Next
+        Print t
+        """;
+
     public const string OneObject = """
         Type P
             Field a%, c%, f#
