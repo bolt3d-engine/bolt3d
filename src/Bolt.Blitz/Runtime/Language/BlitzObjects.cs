@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -74,7 +75,8 @@ struct BlitzNode
 
 /// <summary>The list of one Blitz Type's objects in one run (basic.cpp BBObjType's used list): its nodes in a table, node 0
 /// the head. It shares the run's handles with the other types' lists.</summary>
-sealed class BlitzObjectList
+[EditorBrowsable(EditorBrowsableState.Never)]
+public sealed class BlitzObjectList
 {
     internal const int Head = 0;
 
@@ -112,7 +114,8 @@ sealed class BlitzObjectList
 /// <summary>What one run's objects share: the handles (basic.cpp object_map / handle_map), numbered from 1 in the order
 /// Handle is first asked for an object and never reused in a run, kept apart from file and bank handles as in Blitz3D
 /// (there those are pointers); and the numbers that stand for objects' addresses.</summary>
-sealed class BlitzObjectHandles
+[EditorBrowsable(EditorBrowsableState.Never)]
+public sealed class BlitzObjectHandles
 {
     internal readonly Dictionary<int, BlitzObject> Objects = [];
     internal int LastHandle, LastAddress;

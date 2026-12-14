@@ -86,6 +86,17 @@ static class RuntimeMembers
         _ => throw new ArgumentException($"BlitzObjects.{name} is not a generic method the trees use", nameof(name)),
     }).MakeGenericMethod(type);
 
+    // BlitzMath: where an operator, Abs, Sgn or ^ differs from the plain CLR one (internal: printed code has a PrintedCode forwarder for each)
+    internal static readonly MethodInfo IntDivide = Public(typeof(BlitzMath), nameof(BlitzMath.Divide), typeof(int), typeof(int));
+    internal static readonly MethodInfo IntModulo = Public(typeof(BlitzMath), nameof(BlitzMath.Modulo), typeof(int), typeof(int));
+    internal static readonly MethodInfo FloatPow = Public(typeof(BlitzMath), nameof(BlitzMath.Pow), typeof(float), typeof(float));
+    internal static readonly MethodInfo IntAbs = Public(typeof(BlitzMath), nameof(BlitzMath.Abs), typeof(int));
+    internal static readonly MethodInfo FloatAbs = Public(typeof(BlitzMath), nameof(BlitzMath.Abs), typeof(float));
+    internal static readonly MethodInfo IntSgn = Public(typeof(BlitzMath), nameof(BlitzMath.Sgn), typeof(int));
+    internal static readonly MethodInfo FloatSgn = Public(typeof(BlitzMath), nameof(BlitzMath.Sgn), typeof(float));
+    internal static readonly MethodInfo FloatEqual = Public(typeof(BlitzMath), nameof(BlitzMath.FloatEqual), typeof(float), typeof(float));
+    internal static readonly MethodInfo FloatNotEqual = Public(typeof(BlitzMath), nameof(BlitzMath.FloatNotEqual), typeof(float), typeof(float));
+
     // BlitzData
     internal static readonly MethodInfo DataRestore = Public(typeof(BlitzData), nameof(BlitzData.Restore));
     static readonly MethodInfo dataReadInt = Public(typeof(BlitzData), nameof(BlitzData.ReadInt));
@@ -107,6 +118,6 @@ static class RuntimeMembers
         (parameters.Length == 0 ? type.GetMethod(name, Internal) : type.GetMethod(name, Internal, parameters))
         ?? throw new InvalidOperationException($"{type.Name}.{name} not found");
 
-    static MethodInfo Public(Type type, string name) =>
-        type.GetMethod(name) ?? throw new InvalidOperationException($"{type.Name}.{name} not found");
+    static MethodInfo Public(Type type, string name, params Type[] parameters) =>
+        (parameters.Length == 0 ? type.GetMethod(name) : type.GetMethod(name, parameters)) ?? throw new InvalidOperationException($"{type.Name}.{name} not found");
 }

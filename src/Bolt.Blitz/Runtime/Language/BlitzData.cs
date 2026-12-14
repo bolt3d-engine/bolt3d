@@ -1,10 +1,13 @@
+using System.ComponentModel;
+
 namespace Bolt.Blitz;
 
 /// <summary>The Data values of a program and the read position of one run (basic.cpp _bbRestore, _bbReadInt,
 /// _bbReadFloat, _bbReadStr). The values are the program's Data expressions in source order, each an int, a float or a
 /// string as written; Read converts to the variable's type: a float read into an int is truncated (a C conversion, not
 /// Blitz's rounding), a string goes through atoi or atof. Each run gets its own reader, starting at the first value.</summary>
-internal sealed class BlitzData
+[EditorBrowsable(EditorBrowsableState.Never)]
+public sealed class BlitzData
 {
     readonly object[] values;
     int next;
