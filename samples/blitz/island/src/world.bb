@@ -100,7 +100,7 @@ Dim dropSize#(DROPS-1)                   ; 1 for a drop into the pool; the two b
 Dim bumpFile$(40) : Dim bumpTexture(40)  ; the normal maps loaded so far (Bumps)
 Global bumpCount
 Dim bottleGlass(3)                       ; the bottle's parts: glass, glints, rum, cork (MakeBottle)
-Global bottleBrush                       ; the glass's brush (the shards are painted with it)
+Global bottleBrush                       ; the glass's brush (the jagged foot left when it breaks is painted with it)
 Dim bubble(BUBBLES-1)
 
 Global wallX#, wallY#, wallZ#           ; what CaveWall found
@@ -905,7 +905,7 @@ End Function
 
 ; the rum bottle, turned in one piece (LatheBottle): glass that shows the cave behind it, bent, and the rum inside.
 ; bottleGlass(0..3): the glass, its skin of glints, the rum and the cork, which BreakBottle (story.bb) hides; the
-; glass's brush is kept in bottleBrush for the shards.
+; glass's brush is kept in bottleBrush for the jagged foot that stays when it breaks.
 Function MakeBottle(x#,y#,z#)
 	Local i
 	Restore BottleShape

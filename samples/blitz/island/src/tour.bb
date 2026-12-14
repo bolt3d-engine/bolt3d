@@ -20,15 +20,17 @@
 ;    0 -  3   1 Cave      the hall: pool, gold with the emblem, torches, drops; at the sides of the picture the
 ;                         abandoned pirate home (home.bb): a chest and crates, a torn flag and a rag of sail; at the
 ;                         right edge, beside the rag, a bat hanging upside down on the wall (story.bb)
-;    3 -  4.6             to behind the bottle on the barrel, turning to the bat and zooming in on it
-;    4.6 - 6.8            the bat drops off and flies across the pool at the camera; the camera turns back to the
-;                         bottle, which the bat strikes at 6.5 s (BAT_HITS): shards, the cup and the rum fly
-;    6.8 - 11 2 Bottle    the hall through where the bottle stood, the depth of field on: the shards and the cup come
-;                         to rest on the barrel and the floor (physics), the rum's stain spreads
+;    3 -  4.6             to 2 m behind the bottle on the barrel, turning to the bat and zooming in on it
+;    4.6 - 6.8            the bat drops off and flies across the pool; the camera turns back to the bottle, which
+;                         the bat strikes at 6.5 s (BAT_HITS), crossing it from right to left: shards, the cup and
+;                         the rum fly
+;    6.8 - 9.8            in to 0.8 m behind where the bottle stood while the shards and the cup come to rest on the
+;                         barrel and the floor (physics) and the rum's stain spreads
+;    9.8 - 11 2 Bottle    the hall past the broken bottle's foot, the depth of field on
 ;   11 - 25               turning round to the passage (5.5 s), through the bend where the light changes hands,
 ;                         and along the passage, looking at the bat flying a few rings ahead
 ;   25 - 27   3 Exit      the mouth ahead, glow and a too-bright day outside; the bat flies out through it
-;   27 - 36.5             out into the day: coming out of the mouth (about 30.3 s) the camera is blinded, the picture
+;   27 - 36.5             out into the day: coming out of the mouth (30.3 s, tourOutAt#) the camera is blinded, the picture
 ;                         white for most of a second and then clearing (blinding#, story.bb); the eye adapts: glow
 ;                         and brightness ease off; down the brook (the bat ahead) to a stop under a palm leaning over
 ;                         it; ahead on the right, deer in a clearing (one walking across, two grazing: life.bb)
@@ -71,6 +73,7 @@ Global keyCount
 Global tourEnd#
 Global tourFocus#           ; set by TourAt: how much the depth of field is on
 Global tourLook             ; a pivot the camera is pointed at
+Global tourOutAt#           ; when the tour's camera comes out of the cave's mouth (TourComesOut): the blinding
 Global fxRays, fxGlow, fxFocus, fxFilter, fxWobble, fxSmooth
 Global blindQuad            ; a white sprite just in front of the camera: the blinding at the cave's mouth
 
@@ -133,11 +136,13 @@ Function MakeTour()
 	x=barrelX+0.05 : y=bottleY+0.24 : z=barrelZ-0.05
 	dx=goldX+1.0-x : dy=CAVE_FLOOR+0.7-y : dz=goldZ-z
 	l=Sqr(dx*dx+dy*dy+dz*dz)
-	x=x-dx/l*0.8 : y=y-dy/l*0.8+0.02 : z=z-dz/l*0.8
+	; (watching the strike from 2.2 m back, so the bat crossing the bottle is a quarter of the picture, then moving in
+	; to 0.8 m while the shards settle)
 	BatAt 0
-	TourKey BAT_FLIES,x,y,z,batX,batY,batZ,2.6,0,True
-	TourKey 6.8,x,y,z,goldX+1.0,CAVE_FLOOR+0.7,goldZ,1.5,1,True
-	TourRest 11 : stopTime(2)=9.5
+	TourKey BAT_FLIES,x-dx/l*2.2,y-dy/l*2.2+0.08,z-dz/l*2.2,batX,batY,batZ,4.5,0,True
+	TourKey 6.8,x-dx/l*2.2,y-dy/l*2.2+0.08,z-dz/l*2.2,goldX+1.0,CAVE_FLOOR+0.7,goldZ,1.5,0.6,True
+	TourKey 9.8,x-dx/l*0.8,y-dy/l*0.8+0.02,z-dz/l*0.8,goldX+1.0,CAVE_FLOOR+0.7,goldZ,1.5,1,True
+	TourRest 11 : stopTime(2)=10.5
 
 	; round the end of the pool into the passage and along it, looking at the bat flying ahead
 	TourBatKey 16.5,33
@@ -194,6 +199,7 @@ Function MakeTour()
 	TourRest 90 : stopTime(7)=88
 	tourEnd=90
 	AimKeys
+	tourOutAt=TourComesOut()
 End Function
 
 ; every key's yaw and pitch, from where it is and what it looks at; each yaw is the one nearest to the yaw of the
@@ -270,6 +276,20 @@ Function Between#(k,which,t#)
 	Local u#=(t-keyTime(k))/span
 	Local a#=KeyValue(k,which), b#=KeyValue(k+1,which)
 	Return (2*u*u*u-3*u*u+1)*a+(u*u*u-2*u*u+u)*span*KeySlope(k,which)+(-2*u*u*u+3*u*u)*b+(u*u*u-u*u)*span*KeySlope(k+1,which)
+End Function
+
+; the moment the tour's camera comes out past BLIND_INTO (story.bb) in the cave's mouth, to a hundredth of a second:
+; where the story's time jumps over it (a picture of a later moment), the blinding starts from there
+Function TourComesOut#()
+	Local k=0,n,t#,into#,was#=INTO_HALL
+	For n=2000 To 4000
+		t=n/100.0
+		While k<keyCount-2 And t>keyTime(k+1) : k=k+1 : Wend
+		into=CaveInto(Between(k,0,t),Between(k,1,t),Between(k,2,t))
+		If was>=BLIND_INTO And into<BLIND_INTO Then Return t
+		was=into
+	Next
+	Return 0
 End Function
 
 Function TourAt(cam,t#)

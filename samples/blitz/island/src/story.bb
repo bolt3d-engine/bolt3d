@@ -32,14 +32,14 @@
 ;    6.5       BAT_HITS: it strikes the bottle; shards, the cup and the rum fly; it goes on over the camera
 ;    6.5 - 11  the shards and the cup come to rest; the bat circles at the far end of the hall
 ;   11 - 27    it leads the camera into the passage and along it, a few rings ahead, and out of the mouth
-;   about 30.5 the camera comes out of the mouth: the blinding (BLIND_*)
+;   30.3      the tour's camera comes out of the mouth (tourOutAt#, tour.bb): the blinding (BLIND_*)
 ;   27 - 46    on down the brook ahead of the camera, circling over the brook while the camera looks up at the sun
 ;   46         over the palm by the brook's mouth: the coconut falls (COCONUT_DROPS) and rolls down the sand
 ;   46 - 62    out over the shallows and away to sea, until it is gone (hidden from BAT_GONE)
 
 Const BAT_FLIES#=4.6, BAT_HITS#=6.5
 Const BAT_GONE#=62
-Const BAT_SCALE#=0.14       ; the model is 4 high: 0.55 m, its wings 0.85 m across (a fruit bat)
+Const BAT_SCALE#=0.12       ; the model is 4 high: 0.5 m, its wings 0.7 m across (a fruit bat)
 Const BAT_KEYS=40
 Const BAT_FOLDED#=12        ; the frame of sequence 3 with the wings folded (hanging)
 Const BAT_BEAT#=1.6         ; how fast the wings beat: frames of sequence 3 a 60th of a second
@@ -202,6 +202,14 @@ End Function
 
 ; ---------------------------------------------------------------- making it
 
+; the model's own colours are near black, which the torches cannot show: every mesh in it a dark brown-grey fur
+; instead, a little cooler than the rock, lit as usual (it reads as a bat against the wall, the torchlight on its wings)
+Function BatColour(e)
+	Local k
+	If EntityClass(e)="Mesh" Then Darken e,100,90,92 : EntityShininess e,0.25
+	For k=1 To CountChildren(e) : BatColour GetChild(e,k) : Next
+End Function
+
 ; a hidden static body: a box (or a cylinder) of the given half sizes, never drawn (alpha 0), for things to land on
 Function HiddenGround(cylinder,x#,y#,z#,w#,h#,d#)
 	Local e
@@ -321,6 +329,7 @@ Function MakeStory()
 	bat=LoadAnimMesh("media/bat/bat.glb")
 	If bat=0 Then RuntimeError "Missing model media/bat/bat.glb"
 	ScaleEntity bat,BAT_SCALE,BAT_SCALE,BAT_SCALE
+	BatColour bat
 	batAim=CreatePivot()
 	MakeBatKeys
 	ResetStory
@@ -374,7 +383,7 @@ Function ResetStory()
 	storySteps=0 : storyMoving=0
 	storyBroken=False : coconutFell=False
 	blindFrom=-100 : blinding=0
-	storyLastInto=islandInto
+	storyLast=0 : storyLastInto=INTO_HALL       ; as at the story's start: the camera in the hall
 End Function
 
 ; ---------------------------------------------------------------- the break
@@ -449,24 +458,33 @@ End Function
 
 ; ---------------------------------------------------------------- every frame
 
+; how long after the break rum drop k lands: on the barrel's top if it is still over it when it falls to that
+; height, else on the floor
+Function DropLands#(k)
+	Local a#=k*45+Jitter(k+79600)*30, out#=0.4+0.8*Jitter(k+79700), vy#=0.6+0.9*Jitter(k+79800)
+	Local y0#=EntityY(bottleE)+0.1, s#, x#, z#
+	s=(vy+Sqr(vy*vy+19.6*(y0-bottleY)))/9.8
+	x=EntityX(bottleE)+Cos(a)*out*s : z=EntityZ(bottleE)+Sin(a)*out*s
+	If (x-barrelX)^2+(z-barrelZ)^2<0.43*0.43 Then Return s
+	Return (vy+Sqr(vy*vy+19.6*(y0-CAVE_FLOOR)))/9.8
+End Function
+
 Function UpdateStory(t#)
 	Local k,s#,a#,r#,x#,y#,z#,vy#,floorY#
 	If t<storyLast-0.0001 Then ResetStory
 	StepStory t
 	PoseBat t
 
-	; the rum: drops thrown from the bottle fall onto the barrel's top (or past it to the floor), the stain spreads
+	; the rum: drops thrown from the bottle fly until they land on the barrel's top (or past it, on the floor) and
+	; are gone from then on (DropLands); the stain spreads
 	s=t-BAT_HITS
 	For k=0 To DROPLETS-1
-		If s>0 And s<1.5
+		If s>0 And s<DropLands(k)
 			a=k*45+Jitter(k+79600)*30
 			r=(0.4+0.8*Jitter(k+79700))*s
-			x=EntityX(bottleE)+Cos(a)*r : z=EntityZ(bottleE)+Sin(a)*r
 			vy=0.6+0.9*Jitter(k+79800)
-			y=EntityY(bottleE)+0.1+vy*s-4.9*s*s
-			floorY=bottleY
-			If (x-barrelX)^2+(z-barrelZ)^2>0.43*0.43 Then floorY=CAVE_FLOOR
-			If y>floorY Then ShowEntity droplet(k) : PositionEntity droplet(k),x,y,z Else HideEntity droplet(k)
+			ShowEntity droplet(k)
+			PositionEntity droplet(k),EntityX(bottleE)+Cos(a)*r,EntityY(bottleE)+0.1+vy*s-4.9*s*s,EntityZ(bottleE)+Sin(a)*r
 		Else
 			HideEntity droplet(k)
 		EndIf
@@ -479,8 +497,10 @@ Function UpdateStory(t#)
 
 	; the blinding: when the camera comes out past BLIND_INTO, at the moment it crossed (between this frame and the
 	; one before, by how far into the cave it was at each)
-	If storyLastInto>=BLIND_INTO And islandInto<BLIND_INTO And t>storyLast And storyLast>=0
+	If storyLastInto>=BLIND_INTO And islandInto<BLIND_INTO And t>storyLast
 		blindFrom=storyLast+(t-storyLast)*(storyLastInto-BLIND_INTO)/(storyLastInto-islandInto)
+		; a jump of the time over the tour's own moment (a picture of a later moment): from that moment
+		If t-storyLast>0.15 And tourOutAt>=storyLast And tourOutAt<=t Then blindFrom=tourOutAt
 	EndIf
 	storyLastInto=islandInto
 	s=t-blindFrom

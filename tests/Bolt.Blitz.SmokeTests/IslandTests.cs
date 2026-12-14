@@ -25,7 +25,7 @@ public sealed class IslandTests(ITestOutputHelper log)
     static readonly string[] Stops = ["cave", "bottle", "exit", "forest", "shallows", "dive", "surface"];
 
     /// <summary>The tour's time at the middle of each stop's rest, in half seconds (tour.bb: stopTime), and its end.</summary>
-    static readonly int[] StopHalfSeconds = [4, 19, 52, 79, 115, 139, 176];
+    static readonly int[] StopHalfSeconds = [4, 21, 52, 79, 115, 139, 176];
     const int TourEndHalfSeconds = 180;
 
     static string Here([CallerFilePath] string thisFile = "") => Path.GetDirectoryName(thisFile)!;
@@ -262,8 +262,8 @@ public sealed class IslandTests(ITestOutputHelper log)
     /// the flame sweeping through the picture looks like a jump; likewise 30.5 to 32 s, where the rim of the cave's mouth
     /// sweeps out of the picture), every 0.1 s elsewhere. <see cref="The_tours_camera_never_turns_faster_than_a_bound"/>
     /// checks that the crossings are where this says. One stretch is drawn but not checked for jumps (Blinding): 30.1 to
-    /// 31.8 s, where the camera comes out of the cave's mouth and the day blinds it (story.bb: white within 0.15 s at
-    /// about 30.25 s, easing back by 31.7 s); its frames still count for "never stays dark".</summary>
+    /// 31.8 s, where the camera comes out of the cave's mouth and the day blinds it (story.bb: white within 0.15 s from
+    /// 30.3 s, tour.bb's tourOutAt, easing back by 31.7 s); its frames still count for "never stays dark".</summary>
     static readonly (int From, int To, int Every, bool Blinding)[] Stretches =
         [(0, 27000, 100, false), (27000, 29000, 20, false), (29000, 30100, 100, false), (30100, 31800, 20, true), (31800, 32000, 20, false),
          (32000, 62500, 100, false), (62500, 64000, 20, false), (64000, 74000, 100, false), (74000, 75500, 20, false), (75500, 90000, 100, false)];
