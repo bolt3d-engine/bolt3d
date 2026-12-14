@@ -38,7 +38,7 @@ sealed class ProgramStorage : IStorage
     /// reflection or expression trees.</summary>
     static ProgramStorage()
     {
-        BlitzObjects.ClearByShape = obj => Shape(obj.GetType()).Clear?.Invoke(obj);
+        BlitzObjects.ClearerFor = type => Shape(type).Clear;
         BlitzObjects.ValuesByShape = obj =>
         {
             var fields = Shape(obj.GetType()).Fields;

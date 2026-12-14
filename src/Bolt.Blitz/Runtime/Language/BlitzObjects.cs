@@ -96,6 +96,12 @@ public sealed class BlitzObjectList
     /// <summary>The sweep's cursor in the ring of places in use (-1: no places).</summary>
     internal int Sweep = -1;
 
+    /// <summary>What clears a deleted object's reference fields (all objects of a list are of one class), once
+    /// <see cref="ClearKnown"/>: the class's own <see cref="BlitzObject.ClearFields"/> (printed code), the code
+    /// <see cref="BlitzObjects.ClearerFor"/> gives for it (emitted classes), or nothing.</summary>
+    internal Action<BlitzObject>? Clear;
+    internal bool ClearKnown;
+
     public BlitzObjectList(BlitzObjectHandles run)
     {
         Run = run;
@@ -264,7 +270,22 @@ static class BlitzObjects
             list.Run.Objects.Remove(obj.HandleNumber);
             obj.HandleNumber = 0;
         }
-        if (!obj.ClearFields()) ClearByShape?.Invoke(obj);
+        if (list.ClearKnown) list.Clear?.Invoke(obj);
+        else KnowClear(list, obj);
+    }
+
+    /// <summary>The first Delete of a list finds out how its class clears fields and keeps it on the list, so later
+    /// Deletes make one call and look nothing up.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void KnowClear(BlitzObjectList list, BlitzObject obj)
+    {
+        if (obj.ClearFields()) list.Clear = static o => o.ClearFields();
+        else
+        {
+            list.Clear = ClearerFor?.Invoke(obj.GetType());
+            list.Clear?.Invoke(obj);
+        }
+        list.ClearKnown = true;
     }
 
     /// <summary>_bbObjDeleteEach: deletes every live object of the list, in order.</summary>
@@ -645,10 +666,10 @@ static class BlitzObjects
         return s.Append(']').ToString();
     }
 
-    /// <summary>Clears the reference fields of an object whose class does not override <see cref="BlitzObject.ClearFields"/>
-    /// (classes emitted for trees). Set by ProgramStorage, which owns the reflection; the runtime has none. Unset, nothing
-    /// is cleared.</summary>
-    internal static Action<BlitzObject>? ClearByShape;
+    /// <summary>What clears the reference fields of a class that does not override <see cref="BlitzObject.ClearFields"/>
+    /// (classes emitted for trees), or null if it has none. Set by ProgramStorage, which owns the reflection; the runtime
+    /// has none. Unset, nothing is cleared. Asked once per list (<see cref="BlitzObjectList.Clear"/>).</summary>
+    internal static Func<Type, Action<BlitzObject>?>? ClearerFor;
 
     /// <summary>The fields of an object whose class does not override <see cref="BlitzObject.FieldValues"/>, set by
     /// ProgramStorage. Unset, such an object has no fields to show (Str gives "[]").</summary>

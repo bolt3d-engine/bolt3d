@@ -43,8 +43,8 @@ public class BlitzObjectListTests
 
     [Fact] public void Without_overrides_or_hooks_an_object_has_no_fields_to_show_or_clear()
     {
-        var (clear, values) = (BlitzObjects.ClearByShape, BlitzObjects.ValuesByShape);
-        BlitzObjects.ClearByShape = null;
+        var (clear, values) = (BlitzObjects.ClearerFor, BlitzObjects.ValuesByShape);
+        BlitzObjects.ClearerFor = null;
         BlitzObjects.ValuesByShape = null;
         try
         {
@@ -53,7 +53,35 @@ public class BlitzObjectListTests
             BlitzObjects.Delete(bare);
             Assert.Equal("x", bare.s);
         }
-        finally { (BlitzObjects.ClearByShape, BlitzObjects.ValuesByShape) = (clear, values); }
+        finally { (BlitzObjects.ClearerFor, BlitzObjects.ValuesByShape) = (clear, values); }
+    }
+
+    [Fact] public void A_list_asks_how_to_clear_once_and_clears_every_deleted_object()
+    {
+        var (clear, values) = (BlitzObjects.ClearerFor, BlitzObjects.ValuesByShape);
+        var asked = 0;
+        BlitzObjects.ClearerFor = type => { asked++; return type == typeof(Bare) ? o => ((Bare)o).s = null! : null; };
+        try
+        {
+            var bares = NewList();
+            var b1 = BlitzObjects.New(bares, new Bare());
+            var b2 = BlitzObjects.New(bares, new Bare());
+            BlitzObjects.Delete(b1);
+            BlitzObjects.Delete(b2);
+            Assert.Null(b1.s);
+            Assert.Null(b2.s);
+            Assert.Equal(1, asked);
+
+            var hands = NewList();
+            var h1 = BlitzObjects.New(hands, new Hand());
+            var h2 = BlitzObjects.New(hands, new Hand());
+            BlitzObjects.Delete(h1);
+            BlitzObjects.Delete(h2);
+            Assert.Null(h1.s);
+            Assert.Null(h2.s);
+            Assert.Equal(1, asked); // a class with its own clearing never needs the hook
+        }
+        finally { (BlitzObjects.ClearerFor, BlitzObjects.ValuesByShape) = (clear, values); }
     }
 
     static BlitzObjectList NewList() => new(new BlitzObjectHandles());
