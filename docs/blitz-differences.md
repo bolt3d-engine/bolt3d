@@ -1015,6 +1015,35 @@ directory:
 - **The program's own main file** is named to `bolt` on the command line in the system's own way; nothing is mapped
   there.
 
+## How an exported game saves
+
+`bolt run` and the IDE read and write files beside the program, as Blitz3D does. An exported game cannot: an installed
+app's folder is often read-only, and writing into a signed Mac app breaks its signature. So an exported game sees
+**one folder**, its packed `game` folder, but **reads from the player's save folder first and writes only there**.
+The game's code does not change. The save folder is named by the game's export id: `~/Library/Application
+Support/<id>` on macOS, `%APPDATA%\<id>` on Windows, `$XDG_DATA_HOME/<id>` (or `~/.local/share/<id>`) on Linux. It is
+made when the game first writes something.
+
+| The game does | What happens |
+|---|---|
+| `ReadFile`, `LoadImage` and all other loading, `FileType`, `FileSize` | The saved file if there is one, else the packed one |
+| `WriteFile`, `SaveBuffer`, `SaveImage`, `CreateDir` | In the save folder. Folders the game has are made there when needed |
+| `OpenFile` (reads and writes) | A packed file is copied to the save folder first |
+| `CopyFile` | Reads by the first rule, writes by the second |
+| `ReadDir` | Both folders together, each name once |
+| `DeleteFile`, `DeleteDir` | Only in the save folder. A packed file stays, as on a read-only disk |
+| `CurrentDir`, `ChangeDir`, `SystemProperty("appdir")` | The packed `game` folder; moving about works as before. A full path into that folder follows these same rules |
+| A full path elsewhere | Untouched (the save folder's own full path too) |
+
+- Files that models name (textures, `.mtl` files, glTF buffers and images) follow the reading rule as well, so a
+  texture put in the save folder replaces the packed one.
+- So a game that writes `save.dat` and reads it back works unchanged; after `DeleteFile "save.dat"` it reads the
+  packed `save.dat` again if the game shipped one.
+- Two copies of a game running at once share one save folder, as two copies of a program share its folder today.
+- To look at what a game saved, or to test it with an empty save folder, set `BOLT_SAVES=<folder>` before starting the
+  exported game: its start-up code takes the save folder from there. Hosts that run programs themselves set
+  `BlitzRunOptions.SaveFolder`; null (the default) keeps files beside the program.
+
 ## Undocumented but tolerated
 
 Accepted as real Blitz3D accepts them, with the same result (a future `--strict` mode will reject them):
