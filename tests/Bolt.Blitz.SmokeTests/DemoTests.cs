@@ -368,7 +368,7 @@ public sealed class DemoTests(ITestOutputHelper log)
 
     static bool IsDoor(Color p) => p.R is >= 100 and <= 140 && p.G is >= 60 and <= 100 && p.B is >= 20 and <= 60;
 
-    // ----- The IDE's six tutorials (docs/help/tutorials): each opens its window, draws its scene, and ends by Esc (or, the
+    // ----- The IDE's seven tutorials (docs/help/tutorials): each opens its window, draws its scene, and ends by Esc (or, the
     // first, by a key). The picture at the end of the script is saved for looking at as
     // TutorialPictures/<name>.png in the test output folder. They move by frames, not by MilliSecs, and a 3D window
     // may present once more at its start, so the pictures are checked by their colours, not against a baseline.
@@ -448,6 +448,18 @@ public sealed class DemoTests(ITestOutputHelper log)
         Assert.Equal(sky, Pixel(shot, 400, 20));                  // above the horizon
         Assert.NotEqual(sky, Pixel(shot, 400, 590));              // the floor
         Assert.True(shot.Pixels.Count(p => p.R > 150 && p.G > 120 && p.B < 90) > 300, "no yellow ball");
+    }
+
+    [Fact]
+    public void Tutorial_7_draws_the_basket_the_star_and_the_score()
+    {
+        // The basket follows the mouse, which the harness puts in the window: where it is depends on that, not on keys.
+        var (_, shot) = RunTutorial("07-your-game-as-an-app", Right);
+        var basket = new Color(160, 100, 50);
+        Assert.Equal(80 * 20, shot.Pixels.Count(p => p == basket));
+        Assert.Equal(80 * 20, Count(shot, 0, 570, 800, 20, p => p == basket));    // on the bottom row
+        Assert.True(shot.Pixels.Count(p => p == new Color(250, 220, 60)) > 200, "no falling star");
+        Assert.True(Count(shot, 0, 0, 300, 30, p => p == new Color(255, 255, 255)) > 50, "no score line");
     }
 
     static int Count((int Width, int Height, Color[] Pixels) shot, int x, int y, int width, int height, Func<Color, bool> match)

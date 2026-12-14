@@ -4,7 +4,7 @@ using Bolt.Blitz;
 namespace Bolt.Cli;
 
 /// <summary><c>bolt help &lt;topic&gt;</c>: a command's signature and help page, a category's commands, a language page,
-/// or one of the guides (agents, cli, differences), read from the help folder that ships with Bolt.</summary>
+/// or one of the guides (agents, cli, differences, export), read from the help folder that ships with Bolt.</summary>
 static class CliHelp
 {
     /// <summary>The guides that are not under docs/help: the topic word, the file name, and its folder in the repository.</summary>
@@ -75,7 +75,7 @@ static class CliHelp
             return BoltCli.ExitOk;
         }
 
-        foreach (var folder in new[] { "language", "tutorials" })
+        foreach (var folder in new[] { "language", "tutorials", "guides" })
         {
             var dir = Path.Combine(help, folder);
             if (!Directory.Exists(dir)) continue;
@@ -133,7 +133,7 @@ static class CliHelp
         return row[b.Length];
     }
 
-    /// <summary>The word a language or tutorial page answers to: its file name without a leading number ("01-first-window"
+    /// <summary>The word a language, tutorial or guide page answers to: its file name without a leading number ("01-first-window"
     /// answers to "first-window").</summary>
     static string PageWord(string file)
     {
@@ -160,7 +160,8 @@ static class CliHelp
         stdout.WriteLine();
         stdout.WriteLine("Guides:");
         stdout.WriteLine("  agents (writing and checking programs as a coding agent), cli (every option of bolt),");
-        stdout.WriteLine("  differences (what Bolt does differently from Blitz3D, and the rules of Bolt's own commands)");
+        stdout.WriteLine("  differences (what Bolt does differently from Blitz3D, and the rules of Bolt's own commands),");
+        stdout.WriteLine("  export (making an app of a game: the tools, what goes in, saves, signing, licences)");
     }
 
     /// <summary>The help folder: <see cref="HelpVariable"/>, else help/ beside Bolt.Cli (the installed app), else docs/help
