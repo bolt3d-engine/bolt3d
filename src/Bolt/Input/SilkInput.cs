@@ -83,6 +83,17 @@ internal sealed class SilkInput : IDisposable
         _mouse.SetPosition(position);
     }
 
+    /// <summary>The system clipboard's text through the first keyboard, or null when there is no keyboard or no
+    /// text.</summary>
+    public string? ClipboardText
+    {
+        get => _context.Keyboards.Count > 0 ? _context.Keyboards[0].ClipboardText : null;
+        set
+        {
+            if (_context.Keyboards.Count > 0) _context.Keyboards[0].ClipboardText = value ?? "";
+        }
+    }
+
     /// <summary>Call after the window has processed events: refreshes which gamepad slots are connected.</summary>
     public void UpdateConnections()
     {
