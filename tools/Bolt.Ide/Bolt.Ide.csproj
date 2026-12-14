@@ -42,6 +42,12 @@
           Link="help\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\samples\blitz\**\*" Exclude="..\..\samples\blitz\**\*.ps1"
           Link="examples\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- For coding agents: the guide, the CLI and differences pages (bolt help agents, cli, differences read them) and
+         the agent skill, under agent/. -->
+    <None Include="..\..\AGENTS.md" Link="agent\AGENTS.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\docs\bolt-cli.md" Link="agent\bolt-cli.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\docs\blitz-differences.md" Link="agent\blitz-differences.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\skills\bolt3d\SKILL.md" Link="agent\skills\bolt3d\SKILL.md" CopyToOutputDirectory="PreserveNewest" />
     <!-- The licence and its notice beside the application: the About page shows the licence line. -->
     <None Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\NOTICE" Link="NOTICE" CopyToOutputDirectory="PreserveNewest" />

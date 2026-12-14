@@ -19,6 +19,7 @@ public static class BoltCli
                    [--headless] [--timeout <seconds>] [--dump-scene <frames>] [--json]
                    [-- <command line for the program>]
           bolt check <file.bb> [--release] [--json]
+          bolt help [<Command> | <category> | topics | agents | cli | differences]
           bolt --help
 
         run      Compiles the program and runs it in a window. Debug mode is the default: runtime errors show the
@@ -26,6 +27,9 @@ public static class BoltCli
         check    Compiles only. Prints "ok", then "missing: <name>" for each command the program calls that is not
                  implemented yet, then "warning: file(line,col): text [code]" for likely mistakes (no WorldGravity,
                  no UpdateWorld, music played once...). A compile error may be followed by "hint: ...".
+        help     bolt help EntityBody prints a command's signature and its help page; bolt help physics-3d a category
+                 and its commands; bolt help topics lists the rest (language pages, tutorials, the agents guide).
+                 Graphics, Input, String and Text are commands and categories: bolt help category graphics.
 
         Options:
           --release          No debug-mode checks and no debugger (faster). Stop does nothing; Ctrl+C ends the program.
@@ -105,7 +109,7 @@ public static class BoltCli
     static int RunReported(string[] args, TextReader stdin, TextWriter stdout, TextWriter stderr,
         Func<BlitzRunOptions, IBlitzHost?>? hostFactory, Func<string, string?>? environment, RunReport? report)
     {
-        try { return Execute(args, stdin, stdout, stderr, hostFactory, report); }
+        try { return Execute(args, stdin, stdout, stderr, hostFactory, environment ?? Environment.GetEnvironmentVariable, report); }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             // A bug in the tool, the engine or a host: one line, the trace only when asked for.
@@ -117,9 +121,11 @@ public static class BoltCli
     }
 
     static int Execute(string[] args, TextReader stdin, TextWriter stdout, TextWriter stderr, Func<BlitzRunOptions, IBlitzHost?>? hostFactory,
-        RunReport? report)
+        Func<string, string?> environment, RunReport? report)
     {
         var arguments = CliArguments.Parse(args);
+        if (arguments is { Command: CliCommand.Help, HelpTopic: { } topic })
+            return CliHelp.Write(topic, stdout, stderr, environment);
         if (arguments.Command == CliCommand.Help)
         {
             stdout.WriteLine(Usage);

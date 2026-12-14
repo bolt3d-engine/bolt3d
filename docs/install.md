@@ -55,6 +55,9 @@ desktops have. Alpine and other systems built on musl are not supported.
 
 - **PATH.** If the folder of `bolt` is not on your PATH, the script adds it: one marked line in `.zshrc`, `.bash_profile`
   or `.bashrc`, or your user PATH on Windows. It works in terminals opened after that. `--no-path` leaves PATH alone.
+- **For coding agents.** `help/` (the help pages, which `bolt help <Command>` prints) and `agent/` (`AGENTS.md`,
+  `bolt-cli.md`, `blitz-differences.md` and the skill `skills/bolt3d/SKILL.md`) are in the application folder, beside
+  `Bolt.Cli`. See "The agent skill" in [bolt-cli.md](bolt-cli.md).
 - **`.bb` files.** Bolt3D is offered under "Open with". It does not take over from a program that opens them already.
 
 ## Options

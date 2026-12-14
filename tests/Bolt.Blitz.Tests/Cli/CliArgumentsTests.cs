@@ -169,6 +169,15 @@ public class CliArgumentsTests
     [InlineData("help")]
     public void Help_is_asked_for_in_three_ways(string word) => Assert.Equal(CliCommand.Help, Parse(word).Command);
 
+    [Fact]
+    public void Help_takes_one_topic()
+    {
+        Assert.Null(Parse("help").HelpTopic);
+        Assert.Equal("EntityBody", Parse("help", "EntityBody").HelpTopic);
+        Assert.Equal(CliCommand.Help, Parse("help", "EntityBody").Command);
+        Assert.NotNull(Parse("help", "EntityBody", "more").Error);
+    }
+
     [Theory]
     [InlineData]                                         // nothing at all
     [InlineData("fly", "game.bb")]                       // unknown command

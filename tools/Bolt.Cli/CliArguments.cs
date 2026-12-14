@@ -11,6 +11,9 @@ public sealed record CliArguments
 {
     public CliCommand Command { get; init; }
     public string? File { get; init; }
+
+    /// <summary>The word after <c>bolt help</c>: a command, a category, a language page or a guide; null for the usage.</summary>
+    public string? HelpTopic { get; init; }
     public bool Release { get; init; }
     public bool NoWait { get; init; }
 
@@ -79,7 +82,14 @@ public sealed record CliArguments
     public static CliArguments Parse(IReadOnlyList<string> args)
     {
         if (args.Count == 0) return Fail("no command given");
-        if (IsHelp(args[0])) return new CliArguments { Command = CliCommand.Help };
+        if (IsHelp(args[0]))
+        {
+            // "bolt help category graphics": the category, for the four that share a command's name.
+            if (args.Count == 3 && args[1] == "category")
+                return new CliArguments { Command = CliCommand.Help, HelpTopic = "category:" + args[2] };
+            if (args.Count > 2) return Fail("help takes one topic: bolt help <Command>");
+            return new CliArguments { Command = CliCommand.Help, HelpTopic = args.Count == 2 ? args[1] : null };
+        }
         var command = args[0] switch
         {
             "run" => CliCommand.Run,

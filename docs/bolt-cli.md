@@ -302,9 +302,34 @@ $ bolt run game.bb --json --headless --frames 120 --shot 60
 | `output` | (`run`) What the program printed with `Print`, `Write` and `Input`. |
 | `log` | The lines that would have gone to standard error. |
 
+### `bolt help <topic>`
+
+The help pages on the console, for agents and anyone at a terminal:
+
+| | Prints |
+|---|---|
+| `bolt help EntityBody` | The command's signature (`EntityBody entity,mass#[,shape=0]`), whether it is Blitz3D's, Bolt's own or not implemented, and its page from `docs/help/commands`. Any case. |
+| `bolt help physics-3d` | The category's page and the signature of each of its commands. Four categories share a command's name (graphics, input, string, text): `bolt help category graphics`. |
+| `bolt help arrays`, `bolt help first-window` | A language page or a tutorial. |
+| `bolt help agents`, `cli`, `differences` | `AGENTS.md`, this page, or `docs/blitz-differences.md`. |
+| `bolt help topics` | Every category, language page, tutorial and guide. |
+
+A word that matches nothing exits 64 and suggests close command names (`bolt help Entitty` → `did you mean: Entity`).
+The pages are read from `help/` beside the program (the installed application), else from `docs/help` in a folder above
+it (a build in the repository); the variable `BOLT_HELP` names another folder. The guides are in `agent/` beside
+`help/` in the application, with the agent skill (below).
+
 ### `bolt --help`
 
-Prints the usage (`-h` and `help` do the same).
+Prints the usage (`-h` and `help` with no topic do the same).
+
+### The agent skill
+
+`skills/bolt3d/SKILL.md` is a skill for coding agents that load `SKILL.md` files (Claude Code and others): the loop of
+`bolt help`, `bolt check` and unattended runs, and the mistakes that cost the most time. The application has a copy in
+`agent/skills/bolt3d/`. To use it in a project, copy the `bolt3d` folder into the project's skills folder (for Claude
+Code `.claude/skills/`); `bolt new game` does that for you. It needs no server: it tells the agent which `bolt` commands
+to run, and the agent reads their output and the screenshots as it reads any file.
 
 ## Exit codes
 
