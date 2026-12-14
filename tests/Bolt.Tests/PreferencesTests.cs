@@ -240,6 +240,21 @@ public sealed class PreferencesTests : IDisposable
     }
 
     [Fact]
+    public void Open_refuses_a_missing_path()
+    {
+        Assert.Throws<ArgumentNullException>(() => Preferences.Open(null!));
+        Assert.Throws<ArgumentException>(() => Preferences.Open(""));
+    }
+
+    [Fact]
+    public void Path_is_full_for_a_relative_input()
+    {
+        var prefs = Preferences.Open("settings.prefs");
+        Assert.True(Path.IsPathFullyQualified(prefs.Path));
+        Assert.Equal(Path.GetFullPath("settings.prefs"), prefs.Path);
+    }
+
+    [Fact]
     public void No_temporary_file_is_left_behind()
     {
         var prefs = Preferences.Open(PrefsPath);

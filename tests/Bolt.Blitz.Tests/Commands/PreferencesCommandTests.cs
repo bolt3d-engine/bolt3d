@@ -110,6 +110,51 @@ public sealed class PreferencesCommandTests : IDisposable
         Assert.StartsWith("Preferences could not be saved to", host.DebugLines[0]);
     }
 
+    [Fact] public void After_a_failed_save_Flip_waits_for_the_next_change()
+    {
+        Directory.CreateDirectory(PrefsFile);                          // a folder where the file should be: saves fail
+        var host = new TestHost();
+        using var rt = new BlitzRuntime(host, Options());
+        var state = rt.State<PreferencesState>();
+        PreferencesCommands.SetPref(rt, "a", "1");
+        state.SaveIfChanged(rt);
+        state.SaveIfChanged(rt);
+        state.SaveIfChanged(rt);
+        Assert.Equal(1, state.SaveAttempts);
+        Assert.Single(host.DebugLines);
+
+        PreferencesCommands.SetPref(rt, "a", "1");                     // the value it has: not a change
+        state.SaveIfChanged(rt);
+        Assert.Equal(1, state.SaveAttempts);
+
+        PreferencesCommands.SetPref(rt, "b", "2");
+        state.SaveIfChanged(rt);
+        Assert.Equal(2, state.SaveAttempts);
+        Assert.Single(host.DebugLines);                                // still one line for the run
+
+        Directory.Delete(PrefsFile);
+        state.SaveIfChanged(rt);                                       // nothing changed since the failure
+        Assert.Equal(2, state.SaveAttempts);
+        Assert.False(File.Exists(PrefsFile));
+
+        PreferencesCommands.DeletePref(rt, "a");
+        state.SaveIfChanged(rt);
+        Assert.Equal(3, state.SaveAttempts);
+        Assert.Equal("b = 2\n", File.ReadAllText(PrefsFile));
+    }
+
+    [Fact] public void The_end_of_the_run_tries_again_after_a_failed_save()
+    {
+        Directory.CreateDirectory(PrefsFile);
+        var rt = new BlitzRuntime(new TestHost(), Options());
+        var state = rt.State<PreferencesState>();
+        PreferencesCommands.SetPref(rt, "a", "1");
+        state.SaveIfChanged(rt);
+        Directory.Delete(PrefsFile);
+        rt.Dispose();
+        Assert.Equal("a = 1\n", File.ReadAllText(PrefsFile));
+    }
+
     [Fact] public void A_program_without_preferences_writes_nothing()
     {
         Assert.Equal("1\n", Output("Print 1"));

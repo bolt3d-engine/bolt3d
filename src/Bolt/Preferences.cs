@@ -15,10 +15,13 @@ public sealed class Preferences
 
     Preferences(string path) => Path = path;
 
-    /// <summary>Opens the store saved at <paramref name="path"/>. A missing file, or one that cannot be read, gives an
-    /// empty store. Never throws for the file.</summary>
+    /// <summary>Opens the store saved at <paramref name="path"/>, kept as a full path (a relative one is taken from the
+    /// current directory now). A missing file, or one that cannot be read, gives an empty store. Never throws for the
+    /// file; throws <see cref="ArgumentException"/> for a null, empty or invalid path.</summary>
     public static Preferences Open(string path)
     {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        path = System.IO.Path.GetFullPath(path);
         var preferences = new Preferences(path);
         string text;
         try
@@ -50,7 +53,7 @@ public sealed class Preferences
         return preferences;
     }
 
-    /// <summary>The file the store reads from and saves to.</summary>
+    /// <summary>The full path of the file the store reads from and saves to.</summary>
     public string Path { get; }
 
     /// <summary>The names that have values, in ordinal order.</summary>
@@ -169,7 +172,7 @@ public sealed class Preferences
         foreach (var (key, value) in values)
             text.Append(key).Append(" = ").Append(value).Append('\n');
 
-        var folder = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path));
+        var folder = System.IO.Path.GetDirectoryName(Path);
         if (!string.IsNullOrEmpty(folder))
             Directory.CreateDirectory(folder);
         var temporary = Path + ".tmp-" + Random.Shared.Next().ToString("x8", CultureInfo.InvariantCulture);

@@ -11,14 +11,18 @@ public static class PreferencesCommands
     /// or contain "=" or a line break; the value must not contain a line break.</summary>
     [BlitzCommand] public static void SetPref(BlitzRuntime runtime, string key, string value)
     {
+        var store = Store(runtime);
+        var changes = !store.Contains(key) || store.Get(key) != value;
         try
         {
-            Store(runtime).Set(key, value);
+            store.Set(key, value);
         }
         catch (ArgumentException e)
         {
             throw new BlitzRuntimeException(e.Message);
         }
+        if (changes)
+            Changed(runtime);
     }
 
     /// <summary>Pref$(key$ [, fallback$]): the value named key$, or fallback$ when there is none.</summary>
@@ -43,10 +47,21 @@ public static class PreferencesCommands
     [BlitzCommand] public static int PrefExists(BlitzRuntime runtime, string key) => Store(runtime).Contains(key) ? 1 : 0;
 
     /// <summary>DeletePref key$: removes the value named key$, if it has one.</summary>
-    [BlitzCommand] public static void DeletePref(BlitzRuntime runtime, string key) => Store(runtime).Remove(key);
+    [BlitzCommand] public static void DeletePref(BlitzRuntime runtime, string key)
+    {
+        if (Store(runtime).Remove(key))
+            Changed(runtime);
+    }
 
     /// <summary>ClearPrefs: removes every value; the next save deletes the file.</summary>
-    [BlitzCommand] public static void ClearPrefs(BlitzRuntime runtime) => Store(runtime).Clear();
+    [BlitzCommand] public static void ClearPrefs(BlitzRuntime runtime)
+    {
+        var store = Store(runtime);
+        if (store.Keys.Count == 0)
+            return;
+        store.Clear();
+        Changed(runtime);
+    }
 
     /// <summary>The full path of the run's <c>.prefs</c>: in the save folder when the run has one, else in the start
     /// folder (the working directory the run was given, else the process's current directory).</summary>
@@ -54,16 +69,22 @@ public static class PreferencesCommands
         Path.GetFullPath(Path.Combine(options.SaveFolder ?? options.WorkingDirectory ?? Directory.GetCurrentDirectory(), ".prefs"));
 
     static Preferences Store(BlitzRuntime runtime) => runtime.State<PreferencesState>().Of(runtime);
+
+    static void Changed(BlitzRuntime runtime) => runtime.State<PreferencesState>().Changed();
 }
 
 /// <summary>The run's preferences: opened when the program first uses one, saved on Flip when something changed and
-/// when the run ends. A save that fails writes one line to the debug log per run; the values stay and the next save
-/// tries again.</summary>
+/// when the run ends. A save that fails writes one line to the debug log per run; the values stay, and Flip tries again
+/// only after SetPref, DeletePref or ClearPrefs changes something. The end of the run always tries again.</summary>
 internal sealed class PreferencesState : IDisposable
 {
     Preferences? store;
     BlitzRuntime? owner;
     bool failureLogged;
+    bool waitingForChange;                                   // the last save failed and nothing changed since
+
+    /// <summary>How many times the run tried to write the file; for tests.</summary>
+    internal int SaveAttempts { get; private set; }
 
     /// <summary>The run's store, opened on the first call.</summary>
     public Preferences Of(BlitzRuntime runtime)
@@ -76,18 +97,33 @@ internal sealed class PreferencesState : IDisposable
         return store;
     }
 
-    /// <summary>Writes the file when a value changed since the last save; does nothing when the store was never opened.</summary>
+    /// <summary>Called by the commands when they change a value: after a failed save, the next Flip tries again.</summary>
+    public void Changed() => waitingForChange = false;
+
+    /// <summary>On Flip: writes the file when a value changed since the last save. After a failed save it waits for the
+    /// next change. Does nothing when the store was never opened.</summary>
     public void SaveIfChanged(BlitzRuntime runtime)
     {
-        if (store is null || store.SaveIfChanged() || failureLogged)
-            return;
-        failureLogged = true;
-        runtime.Host.DebugLog($"Preferences could not be saved to {store.Path}: {store.LastError}");
+        if (!waitingForChange)
+            Save(runtime);
     }
 
+    /// <summary>At the end of the run: writes the file when it has unsaved changes, even after a failed save.</summary>
     public void Dispose()
     {
         if (owner is not null)
-            SaveIfChanged(owner);
+            Save(owner);
+    }
+
+    void Save(BlitzRuntime runtime)
+    {
+        if (store is null || !store.IsDirty)
+            return;
+        SaveAttempts++;
+        waitingForChange = !store.Save();
+        if (!waitingForChange || failureLogged)
+            return;
+        failureLogged = true;
+        runtime.Host.DebugLog($"Preferences could not be saved to {store.Path}: {store.LastError}");
     }
 }
