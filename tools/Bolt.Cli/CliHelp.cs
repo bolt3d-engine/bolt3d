@@ -75,7 +75,7 @@ static class CliHelp
             return BoltCli.ExitOk;
         }
 
-        foreach (var folder in new[] { "language", "tutorials", "guides" })
+        foreach (var folder in new[] { "language", "tutorials", "cookbook", "guides" })
         {
             var dir = Path.Combine(help, folder);
             if (!Directory.Exists(dir)) continue;
@@ -110,7 +110,7 @@ static class CliHelp
         stderr.WriteLine($"bolt: no help for '{topic}'");
         if (similar.Count > 0)
             stderr.WriteLine("did you mean: " + string.Join(", ", similar));
-        stderr.WriteLine("bolt help topics lists the categories, language pages, tutorials and guides");
+        stderr.WriteLine("bolt help topics lists the categories, language pages, tutorials, recipes and guides");
         return BoltCli.ExitUsage;
     }
 
@@ -157,6 +157,7 @@ static class CliHelp
         List("Categories (the page and its commands; bolt help category <name> for graphics, input, string, text)", "categories");
         List("Language", "language");
         List("Tutorials", "tutorials");
+        List("Cookbook", "cookbook");
         stdout.WriteLine();
         stdout.WriteLine("Guides:");
         stdout.WriteLine("  agents (writing and checking programs as a coding agent), cli (every option of bolt),");

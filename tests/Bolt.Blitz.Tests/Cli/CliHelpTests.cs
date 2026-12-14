@@ -81,6 +81,7 @@ public sealed class CliHelpTests
         Assert.StartsWith("# Building with Bolt", Help("agents").Out);
         Assert.Contains("--frames", Help("cli").Out);
         Assert.Contains("WorldGravity", Help("differences").Out);
+        Assert.StartsWith("# Camera shake", Help("camera-shake").Out);
     }
 
     [Fact]
@@ -100,6 +101,8 @@ public sealed class CliHelpTests
         Assert.Equal(0, r.Exit);
         Assert.Contains("physics-3d", r.Out);
         Assert.Contains("first-window", r.Out);
+        Assert.Contains("Cookbook:", r.Out);
+        Assert.Contains("camera-shake", r.Out);
         Assert.Contains("agents", r.Out);
         Assert.Contains("export (making an app", r.Out);
     }

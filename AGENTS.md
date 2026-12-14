@@ -8,7 +8,7 @@ where the full documentation is. If you are changing the engine itself (`src/`, 
 ## What Bolt is
 
 Bolt runs Blitz3D programs on .NET 10: the whole Blitz BASIC language, Blitz3D's 2D and 3D command sets, sound
-(WAV, MP3, OGG), models (`.x`, `.3ds`, `.b3d`, `.md2`, `.obj`, `.gltf`/`.glb`), Quake 3 BSP levels, plus **121
+(WAV, MP3, OGG), models (`.x`, `.3ds`, `.b3d`, `.md2`, `.obj`, `.gltf`/`.glb`), Quake 3 BSP levels, plus **135
 commands of Bolt's own**: 3D and 2D physics, render-to-texture, mirrors and water, shadows, camera effects (glow, blur,
 depth of field, god rays, your own GLSL), sound effects (muffling, reverb), normal/specular maps, instancing, swaying plants. Programs using Bolt's own
 commands do not run on real Blitz3D, which is fine for new work.
@@ -91,9 +91,10 @@ the new game's `.claude/skills/`.
 
 | Need | Read |
 |---|---|
-| One command: signature, arguments, example | `bolt help <Command>`, or `docs/help/commands/<CommandName>.md` (657 pages) |
+| One command: signature, arguments, example | `bolt help <Command>`, or `docs/help/commands/<CommandName>.md` (671 pages) |
 | Commands by topic (physics-3d, physics-2d, camera-effects, shadow, sprite, audio, input, file…) | `bolt help physics-3d` (the page and every command's signature), or `docs/help/categories/<topic>.md` |
 | The language: types, arrays, functions, Include, Data | `bolt help arrays` and so on, or `docs/help/language/` |
+| Recipes: frame time, camera shake, smooth follow, easing menus | `bolt help camera-shake` and so on, or `docs/help/cookbook/` |
 | Tutorials: first window, drawing, input, images, first 3D, shadows, your game as an app | `bolt help first-window` and so on, or `docs/help/tutorials/` |
 | Everything Bolt does differently from Blitz3D, and the full rules of Bolt's own commands | `docs/blitz-differences.md` (`bolt help differences`) |
 | Physics, all rules (gravity, time, joints, shapes, what `PositionEntity` does to a body) | `docs/blitz-differences.md`, "Added commands: physics (3D)" and "(2D)" |
