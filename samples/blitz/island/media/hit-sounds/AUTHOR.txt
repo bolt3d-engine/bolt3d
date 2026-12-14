@@ -2,6 +2,6 @@
 Author: rubberduck
 Page: https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
 Licence: CC0 (see LICENSE.txt)
-Changes: bfh1_hit_07 (OGG; hit_08 left out) re-encoded to OGG Vorbis, mono, silence trimmed; picked as a short, bass-heavy hits (judged from duration and spectrum, not listened to) for a coconut landing on sand
+Changes: bfh1_hit_07 (OGG; hit_08 left out) re-encoded to OGG Vorbis, mono, silence trimmed; picked as a short, bass-heavy hit (judged from duration and spectrum, not listened to) for a coconut landing on sand
 
 Files: hit-07.ogg (8.0 KB)

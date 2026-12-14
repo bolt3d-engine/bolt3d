@@ -307,7 +307,7 @@ Function MakeSounds()
 	nextGull=3
 	flapSound=LoadSound("media/wings-flap/wings-flap-3.ogg")
 	squeakSound=LoadSound("media/bat-screeches/bat-01.ogg")
-	thudSound=LoadSound("media/hit-sounds/hit-07.ogg")   ; the longer of the two dull hits
+	thudSound=LoadSound("media/hit-sounds/hit-07.ogg")   ; a short, dull hit: the coconut landing on sand
 End Function
 
 ; a one-shot's loudness by the camera's distance from where it sounds: full up to near, then falling off (not in the cave

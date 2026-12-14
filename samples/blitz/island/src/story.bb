@@ -18,9 +18,9 @@
 ; Everything follows from that time alone: the bat's flight is a curve through keys in time (BAT_*), the rum's drops
 ; fly on their own curves, and physics is stepped in fixed steps of 1/60 s up to the time (StepStory), the bottle
 ; breaking at the step that reaches BAT_HITS. So the shards land in the same places at any frame rate on a fresh run
-; (the tour and the tests start fresh; after a ResetStory one shard can differ by a few pixels). Physics is stepped only while something moves (from the break until
-; SETTLE seconds later, and while the coconut falls); then the bodies are taken away and the pieces stay where they
-; lie. No Rnd here: Jitter (world.bb) shapes and throws the shards.
+; (the tour and the tests start fresh; after a ResetStory one shard can differ by a few pixels). Physics is stepped
+; only while something moves (from the break until SETTLE seconds later, and while the coconut falls); then the
+; bodies are taken away and the pieces stay where they lie. No Rnd here: Jitter (world.bb) shapes and throws the shards.
 ;
 ; The bat is Quaternius's (CC0, media/bat): its sequence 3 (Flying) beats its wings, posed with SetAnimTime on the
 ; story's time; hanging on the wall it is that sequence's frame with the wings folded, turned upside down. The cup is
