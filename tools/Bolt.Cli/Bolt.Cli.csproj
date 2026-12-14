@@ -6,7 +6,13 @@
          copied to bolt(.exe) after the build instead (see the target below). -->
     <AssemblyName>Bolt.Cli</AssemblyName>
     <RootNamespace>Bolt.Cli</RootNamespace>
-    <IsPackable>false</IsPackable>
+    <!-- Packed as a .NET tool: dotnet tool install -g Bolt3D.Cli gives the command bolt. -->
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>bolt</ToolCommandName>
+    <PackageId>Bolt3D.Cli</PackageId>
+    <Description>The bolt command: check and run Blitz3D programs (.bb) on .NET, with Bolt3D's 2D, 3D, sound and physics.</Description>
+    <PackageTags>$(PackageTags);dotnet-tool;cli</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Bolt.Blitz.Tests" />

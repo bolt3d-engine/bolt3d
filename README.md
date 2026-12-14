@@ -159,7 +159,8 @@ while (window.IsOpen)
 }
 ```
 
-There is no NuGet package yet; reference `src/Bolt` from your project. [`docs/engine.md`](docs/engine.md) is the
+The engine can be packed as NuGet packages ([`docs/nuget.md`](docs/nuget.md)); until they are on nuget.org,
+reference `src/Bolt` from your project. [`docs/engine.md`](docs/engine.md) is the
 reference, and `samples/` has small programs such as `Shapes` and `World3D`.
 
 ## Documentation
@@ -171,6 +172,7 @@ reference, and `samples/` has small programs such as `Shapes` and `World3D`.
 | [`docs/install.md`](docs/install.md) | Installing, updating and uninstalling |
 | [`docs/ide.md`](docs/ide.md), [`docs/bolt-cli.md`](docs/bolt-cli.md) | The editor and the command-line tool |
 | [`docs/engine.md`](docs/engine.md) | The engine from C# |
+| [`docs/nuget.md`](docs/nuget.md) | The NuGet packages: building, versions and publishing |
 | [`docs/testing.md`](docs/testing.md) | Building, testing, and comparing with real Blitz3D |
 | [`AGENTS.md`](AGENTS.md) | A guide for AI coding agents that write Bolt programs |
 

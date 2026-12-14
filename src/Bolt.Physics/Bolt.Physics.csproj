@@ -3,7 +3,9 @@
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>Bolt.Physics</RootNamespace>
-    <PackageId>Bolt.Physics</PackageId>
+    <PackageId>Bolt3D.Physics</PackageId>
+    <IsPackable>true</IsPackable>
+    <Description>3D physics (BepuPhysics) and 2D physics (Aether.Physics2D) for Bolt3D.</Description>
   </PropertyGroup>
 
   <ItemGroup>

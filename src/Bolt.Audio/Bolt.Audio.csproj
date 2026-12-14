@@ -3,7 +3,9 @@
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>Bolt.Audio</RootNamespace>
-    <PackageId>Bolt.Audio</PackageId>
+    <PackageId>Bolt3D.Audio</PackageId>
+    <IsPackable>true</IsPackable>
+    <Description>Sound for Bolt3D: WAV, MP3 and OGG through OpenAL Soft, with channels, 3D sound, muffling and reverb.</Description>
   </PropertyGroup>
 
   <ItemGroup>

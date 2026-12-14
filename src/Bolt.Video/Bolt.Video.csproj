@@ -2,7 +2,9 @@
 
   <PropertyGroup>
     <RootNamespace>Bolt.Video</RootNamespace>
-    <PackageId>Bolt.Video</PackageId>
+    <PackageId>Bolt3D.Video</PackageId>
+    <IsPackable>true</IsPackable>
+    <Description>MPEG-1 movie decoding for Bolt3D, in managed code.</Description>
   </PropertyGroup>
 
   <ItemGroup>

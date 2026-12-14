@@ -3,6 +3,9 @@
   <PropertyGroup>
     <RootNamespace>Bolt.Blitz</RootNamespace>
     <AssemblyName>Bolt.Blitz</AssemblyName>
+    <PackageId>Bolt3D.Blitz</PackageId>
+    <IsPackable>true</IsPackable>
+    <Description>Blitz BASIC on .NET: the compiler and runtime that run Blitz3D programs on the Bolt3D engine.</Description>
   </PropertyGroup>
 
   <ItemGroup>

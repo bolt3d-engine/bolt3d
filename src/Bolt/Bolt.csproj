@@ -3,7 +3,9 @@
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>Bolt</RootNamespace>
-    <PackageId>Bolt</PackageId>
+    <PackageId>Bolt3D</PackageId>
+    <IsPackable>true</IsPackable>
+    <Description>The Bolt3D engine for C#: a window, 2D drawing, 3D scenes, models, textures, text and input on OpenGL.</Description>
   </PropertyGroup>
 
   <ItemGroup>

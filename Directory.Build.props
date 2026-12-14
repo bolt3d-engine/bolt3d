@@ -8,4 +8,29 @@
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <Copyright>Copyright 2026 Sviatoslav Kolesnyk</Copyright>
   </PropertyGroup>
+
+  <!-- NuGet packages. Only the engine's libraries under src/ and the bolt command are packed: each of those projects
+       sets IsPackable. "Bolt" is taken on nuget.org, so the packages are named Bolt3D.*; assembly names do not change.
+       Versions are prereleases while Bolt.Physics depends on a BepuPhysics beta: NuGet refuses a stable package with a
+       prerelease dependency. Set one with dotnet pack -p:Version=0.2.0-preview (docs/nuget.md). -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionSuffix>preview</VersionSuffix>
+    <Authors>Sviatoslav Kolesnyk</Authors>
+    <Product>Bolt3D</Product>
+    <PackageProjectUrl>https://github.com/bolt3d-engine/bolt3d</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/bolt3d-engine/bolt3d.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>blitz3d;blitzbasic;game-engine;3d;2d;opengl;gamedev</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsPackable)' == 'true'">
+    <None Include="$(MSBuildThisFileDirectory)docs/nuget/README.md" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
 </Project>
