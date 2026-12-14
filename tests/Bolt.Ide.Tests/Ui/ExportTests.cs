@@ -304,7 +304,7 @@ public class ExportTests
         var window = ExportWindow.Build(Preview(ide, supported: false, tools: true), out var parts);
         window.Show();
         Assert.False(parts.Go.IsEnabled);
-        Assert.Contains("works on macOS only for now", parts.Problem.Text);
+        Assert.Contains("works on macOS and Windows for now", parts.Problem.Text);
         window.Close();
     }
 

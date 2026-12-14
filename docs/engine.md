@@ -571,7 +571,7 @@ packages and the system's linker) and `ProjectWriter` (`Game.csproj`, `Game.cs`,
 made of the embedded `Licences/` texts and the repository's `LICENSE` and `NOTICE`, `icon.png`); `ExportPreview` is what
 the export would do, read without building or writing anything, for the IDE's export window. The project then goes to an
 `IAppPackager` (`Packaging/IAppPackager.cs`, with `ExportProject` and `ExportRequest`), which builds the app for the
-system; `AppPackagers.ForThisSystem()` picks it: `MacPackager` on macOS, and elsewhere, until one is built, `UnbuiltPackager`, which stops with code 3.
+system; `AppPackagers.ForThisSystem()` picks it: `MacPackager` on macOS, `WindowsPackager` on Windows, and on Linux, until one is built, `UnbuiltPackager`, which stops with code 3.
 
 The exported game's `Program.cs` calls `ExportedGame.Run` (`src/Bolt.Blitz/Runtime/ExportedGame.cs`): the program runs
 as `bolt run --release --no-wait` runs it, from the packed `game` folder, with the settings of its `export.json`; a
@@ -600,6 +600,22 @@ always writes it under the save folder, so the game folder is never written.
   `codesign --verify --strict --deep`.
 - Built in a hidden `.bolt-export-*` folder beside the result and swapped in when finished; a result without the marker
   is never replaced (`ExportException`, exit code 1). A tool that is missing or fails is an `ExportException` with exit code 3. Tools run through `Tools.ToolProcess`.
+
+What both packagers share is `AppPublish` (`Packaging/AppPublish.cs`): the publish arguments of each kind, the
+build's environment, the NuGet advisories, copying the media, refusing a result without the marker, and the swap.
+
+`WindowsPackager` (`Packaging/Windows`) makes the folder `<out>/windows-x64/<Name>` (or `windows-arm64`):
+
+- The shared publish arguments, plus `OutputType=WinExe` (no console window; standard output still reaches a pipe or
+  file) and `ApplicationIcon`, an `.ico` that `WindowsIcon` makes from `icon.png` without any tool (fitted into a
+  square, averaged down by alpha to 16 to 256 pixels, 32-bit bitmaps). The project's `Product`, `AssemblyTitle` and
+  `Version` become the executable's version information; Native AOT keeps the managed assembly's Win32 resources.
+- The native compiler finds the linker through Visual Studio's `vcvarsall.bat`, and Visual Studio 2026's calls
+  `vswhere.exe` by name: its error text ended up in the linker's path. The build gets the Visual Studio Installer's
+  folder first on its `PATH`. A packages folder with spaces needs nothing on Windows (link.exe takes quoted paths).
+- `Game.exe` becomes `<Name>.exe` (a name with the characters Windows refuses made `-`, and device names such as `CON`
+  given `-game`), with `glfw3.dll`, `soft_oal.dll`, `game/`, `LICENSES.txt` and `made-with-bolt.txt` beside it. Not
+  signed.
 
 ## The compiling half and the runtime half
 

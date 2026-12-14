@@ -54,7 +54,9 @@ public sealed class CargoHillApps : IDisposable
             var clock = Stopwatch.StartNew();
             var (exit, stdout, stderr) = Export([Path.Combine(GameFolder, "main.bb"), "--out", output, .. kindWords]);
             Assert.True(exit == 0, $"bolt export: exit {exit}\n{stdout}\n{stderr}");
-            var app = Path.Combine(output, "macos-" + ExportTools.ThisProcessor(), "Cargo Hill.app");
+            var app = OperatingSystem.IsWindows()
+                ? Path.Combine(output, "windows-" + ExportTools.ThisProcessor(), "Cargo Hill")
+                : Path.Combine(output, "macos-" + ExportTools.ThisProcessor(), "Cargo Hill.app");
             Assert.Contains("Done          " + app, stdout);
             return new Built(app, clock.Elapsed, stdout, stderr);
         }
@@ -194,7 +196,7 @@ public sealed class MacAppTests(CargoHillApps apps, ITestOutputHelper output) : 
 
     // ----- running -----
 
-    static readonly Lazy<Task<Ran>> Reference = new(() => Run(BoltCli(),
+    internal static readonly Lazy<Task<Ran>> Reference = new(() => Run(BoltCli(),
         ["run", Path.Combine(CargoHillApps.GameFolder, "main.bb"), "--release", "--mute", "--windowed", "--no-wait", "--", "autotest"], []));
 
     /// <summary>The bolt command built beside this test project (the project references it).</summary>
@@ -204,9 +206,9 @@ public sealed class MacAppTests(CargoHillApps apps, ITestOutputHelper output) : 
         return Path.Combine(Repo.Root, "tools", "Bolt.Cli", "bin", configuration, "net10.0", OperatingSystem.IsWindows() ? "Bolt.Cli.exe" : "Bolt.Cli");
     }
 
-    sealed record Ran(int ExitCode, string Output, TimeSpan FirstLine, TimeSpan Total);
+    internal sealed record Ran(int ExitCode, string Output, TimeSpan FirstLine, TimeSpan Total);
 
-    static async Task<Ran> Run(string file, string[] arguments, Dictionary<string, string> environment)
+    internal static async Task<Ran> Run(string file, string[] arguments, Dictionary<string, string> environment)
     {
         var start = new ProcessStartInfo(file)
         {
@@ -246,5 +248,5 @@ public sealed class MacAppTests(CargoHillApps apps, ITestOutputHelper output) : 
         lock (lines) return new Ran(process.ExitCode, string.Join("\n", lines), first ?? clock.Elapsed, clock.Elapsed);
     }
 
-    static long Size(string folder) => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
+    internal static long Size(string folder) => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
 }

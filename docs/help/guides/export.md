@@ -2,7 +2,7 @@
 
 Exporting turns your program into an app that people can play without Bolt. They open it as they open any other app. [Tutorial 7](../tutorials/07-your-game-as-an-app.md) walks through it once with a small game; this page is the guide to come back to.
 
-Apps are made on a Mac for now, for Macs. Windows and Linux come later: there the export checks your program and packs its files, then says that it cannot make the app yet.
+Apps are made on a Mac, for Macs, and on Windows, for Windows. Linux comes later: there the export checks your program and packs its files, then says that it cannot make the app yet.
 
 ## How to export
 
@@ -14,7 +14,7 @@ In the editor, open the program and choose **File > Export…**. The window show
 - **Native app** or **App with .NET inside**: the two kinds of app, below.
 - **Files to pack**: how many files go into the app and how big they are. **Show…** lists them.
 
-Press **Export**. What happens is shown in the output pane, and Stop ends it. When it is done, the editor says where the app is and offers to show it in Finder. It is in the folder `export` beside your program.
+Press **Export**. What happens is shown in the output pane, and Stop ends it. When it is done, the editor says where the app is and offers to show it in Finder or Explorer. It is in the folder `export` beside your program: `export/macos-arm64/<Name>.app` on a Mac, the folder `export\windows-x64\<Name>` with `<Name>.exe` in it on Windows.
 
 From a terminal, `bolt export main.bb` does the same, and `bolt export main.bb --dotnet-inside` makes the other kind.
 
@@ -24,10 +24,10 @@ Your program must be saved in a folder of its own first. One of Bolt's own examp
 
 | Kind | Size | What it needs to make |
 | --- | --- | --- |
-| Native app | smaller, starts fastest | Xcode's command line tools |
+| Native app | smaller, starts fastest | Xcode's command line tools on a Mac; Visual Studio's C++ tools on Windows |
 | App with .NET inside | a little larger | nothing more |
 
-Both play the same and need nothing installed on the player's computer. Native is the first choice. If Xcode's command line tools are missing, the window says so: install them with `xcode-select --install` in a terminal (the whole of Xcode is not needed), or choose the app with .NET inside.
+Both play the same and need nothing installed on the player's computer. Native is the first choice. If the tools for it are missing, the window says so. On a Mac, install them with `xcode-select --install` in a terminal (the whole of Xcode is not needed). On Windows, install the free Build Tools for Visual Studio from Microsoft's download page and tick "Desktop development with C++" (Visual Studio itself with that workload does as well). Or choose the app with .NET inside.
 
 ## What to install
 
@@ -92,6 +92,8 @@ You do not need to change your program for this. `bolt run` and the editor keep 
 
 ## Signing
 
+### On a Mac
+
 On a Mac, every app made by Bolt is signed "ad hoc". It opens without a question on the Mac that made it. On other Macs, an app downloaded from the internet or passed on is stopped the first time: the player opens **System Settings > Privacy & Security** and chooses **Open Anyway**. Tell your players so, next to the download.
 
 To open with no warning anywhere, an app must be signed with an Apple Developer ID and notarised by Apple. That needs a paid Apple Developer membership. With the certificate in your keychain:
@@ -104,6 +106,20 @@ xcrun stapler staple "export/macos-arm64/Star Catch.app"
 ```
 
 The first line signs the app; the others send it to Apple, wait for the answer and attach it to the app. `notary` is a profile saved once with `xcrun notarytool store-credentials`. Zip the stapled app again to give it away.
+
+### On Windows
+
+Bolt does not sign Windows apps. To give one away, zip its folder: right-click it in Explorer and choose **Compress to ZIP file** (on Windows 10, **Send to > Compressed (zipped) folder**). The player unzips it and opens `<Name>.exe`; nothing needs to be installed.
+
+A downloaded app that is not signed may be stopped by SmartScreen the first time: "Windows protected your PC". The player chooses **More info**, then **Run anyway**. Tell your players so, next to the download.
+
+To open without that warning, sign `<Name>.exe` with a code signing certificate, bought from a certificate authority or through Microsoft's Trusted Signing. With the Windows SDK's `signtool` and a certificate in your certificate store:
+
+```
+signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a "export\windows-x64\Star Catch\Star Catch.exe"
+```
+
+Sign after each export, before zipping: exporting again makes a new `.exe`. SmartScreen may still warn about a new certificate until enough people have run apps signed with it.
 
 ## Licences of media
 

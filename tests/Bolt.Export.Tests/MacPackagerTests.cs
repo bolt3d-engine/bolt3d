@@ -51,14 +51,14 @@ public sealed class MacPackagerTests : IDisposable
 
     [Fact] public void Publish_settings_of_each_kind()
     {
-        var native = MacPackager.PublishArguments("Game.csproj", AppKind.Native, "osx-arm64", "pub", root);
+        var native = AppPublish.PublishArguments("Game.csproj", AppKind.Native, "osx-arm64", "pub", root);
         Assert.Contains("-p:PublishAot=true", native);
         Assert.Contains("-p:OptimizationPreference=Speed", native);
         Assert.Contains("-p:InvariantGlobalization=true", native);
         Assert.DoesNotContain(native, a => a.Contains("IlcInstructionSet", StringComparison.Ordinal));   // never the maker's processor
         Assert.Equal("osx-arm64", native[native.IndexOf("-r") + 1]);
 
-        var inside = MacPackager.PublishArguments("Game.csproj", AppKind.DotnetInside, "osx-x64", "pub", root);
+        var inside = AppPublish.PublishArguments("Game.csproj", AppKind.DotnetInside, "osx-x64", "pub", root);
         Assert.Contains("-p:SelfContained=true", inside);
         Assert.Contains("-p:PublishTrimmed=true", inside);
         Assert.Contains("-p:PublishAot=false", inside);
@@ -90,7 +90,7 @@ public sealed class MacPackagerTests : IDisposable
     [Fact] public void Security_advisories_of_the_build_are_shown_once()
     {
         const string line = "/x/Bolt.csproj : warning NU1903: Package 'Microsoft.DotNet.ILCompiler' 10.0.8 has a known high severity vulnerability, https://github.com/advisories/GHSA-p3jp-9v83-76w9 [/x/Game.csproj]";
-        var advisories = MacPackager.Advisories(line + "\n" + line.Replace("Bolt.csproj", "Bolt.Blitz.csproj") + "\nwarning CS0168: unused\n").ToList();
+        var advisories = AppPublish.Advisories(line + "\n" + line.Replace("Bolt.csproj", "Bolt.Blitz.csproj") + "\nwarning CS0168: unused\n").ToList();
         Assert.Equal(["NU1903: Package 'Microsoft.DotNet.ILCompiler' 10.0.8 has a known high severity vulnerability, https://github.com/advisories/GHSA-p3jp-9v83-76w9"], advisories);
     }
 

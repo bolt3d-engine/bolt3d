@@ -86,7 +86,8 @@ public class ExportPreviewTests
         using var run = new ExportRun();
         var main = folder.File("g/main.bb", "Print 1");
         var none = ExportPreview.Read(main, Host(run));
-        Assert.Contains("packages for osx-arm64", none.Downloads[AppKind.Native]);
+        var runtime = new ExportRequest { Kind = AppKind.Native, Processor = "arm64", OutputFolder = "" }.RuntimeIdentifier;   // osx-arm64, win-arm64, linux-arm64
+        Assert.Contains("packages for " + runtime, none.Downloads[AppKind.Native]);
         Assert.Contains(".NET runtime packages", none.Downloads[AppKind.DotnetInside]);
         Assert.DoesNotContain(".NET 10.0 SDK", none.Downloads[AppKind.Native]);   // the fake SDK is there
 

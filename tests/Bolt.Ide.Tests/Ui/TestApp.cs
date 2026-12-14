@@ -171,7 +171,7 @@ public sealed class TestIde : IDisposable
     /// <summary>Writes <paramref name="text"/> as Latin-1 to a file in the folder; returns its full path.</summary>
     public string WriteFile(string name, string text)
     {
-        var path = Path.Combine(Folder, name);
+        var path = Path.Combine(Folder, name.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(path, System.Text.Encoding.Latin1.GetBytes(text));
         return path;
