@@ -40,7 +40,7 @@ public static class TerrainCommands
     {
         var state = S(runtime);
         var p = state.Parent(parent);
-        var terrain = state.World.LoadTerrain(BlitzPath.Resolve(runtime, heightmap_file), p, out var error);
+        var terrain = state.World.LoadTerrain(BlitzPath.ResolveForReading(runtime, heightmap_file), p, out var error);
         return error switch
         {
             TerrainLoadError.None => state.HandleOf(terrain),

@@ -72,7 +72,7 @@ internal sealed class BlitzMovies : IDisposable
         var graphics = Runtime.Graphics;
         if (open.Count >= MaxOpen)
             return 0;
-        var path = BlitzPath.Resolve(Runtime, file);
+        var path = BlitzPath.ResolveForReading(Runtime, file);
         if (MoviePlayer.Open(path, Math.Min(MoviePlayer.MaxSide, Texture.MaxSize)) is not { } player)
         {
             if (File.Exists(path))

@@ -378,7 +378,7 @@ public static class ImageCommands
             return null;
         try
         {
-            var pixels = Texture.LoadPixels(BlitzPath.Resolve(runtime, file), Texture.MaxSize, MaxFilePixels, out width, out height);
+            var pixels = Texture.LoadPixels(BlitzPath.ResolveForReading(runtime, file), Texture.MaxSize, MaxFilePixels, out width, out height);
             for (var i = 0; i < pixels.Length; i++)
                 pixels[i] = pixels[i] with { A = 255 };
             return pixels;

@@ -26,7 +26,7 @@ public static class LoadingCommands
         var state = S(runtime);
         var p = state.Parent(parent);
         return state.HandleOf(Guarded(state, nameof(LoadMesh), file,
-            () => ModelLoader.Load(state.World, BlitzPath.Resolve(runtime, file), p, CurrentDirectory(runtime),
+            () => ModelLoader.Load(state.World, BlitzPath.ResolveForReading(runtime, file), p, CurrentDirectory(runtime),
                 runtime.Options.Compatibility3D), () => null));
     }
 
@@ -37,7 +37,7 @@ public static class LoadingCommands
         var state = S(runtime);
         var p = state.Parent(parent);
         return state.HandleOf(Guarded(state, nameof(LoadAnimMesh), file,
-            () => ModelLoader.LoadAnimated(state.World, BlitzPath.Resolve(runtime, file), p, CurrentDirectory(runtime),
+            () => ModelLoader.LoadAnimated(state.World, BlitzPath.ResolveForReading(runtime, file), p, CurrentDirectory(runtime),
                 runtime.Options.Compatibility3D), () => null));
     }
 
@@ -49,7 +49,7 @@ public static class LoadingCommands
         var state = S(runtime);
         var e = state.Entity(entity);
         return Guarded(state, nameof(LoadAnimSeq), file,
-            () => e.LoadAnimSeq(BlitzPath.Resolve(runtime, file), CurrentDirectory(runtime)), () => e.AnimSeqCount - 1);
+            () => e.LoadAnimSeq(BlitzPath.ResolveForReading(runtime, file), CurrentDirectory(runtime)), () => e.AnimSeqCount - 1);
     }
 
     /// <summary>LoaderMatrix: the 3x3 matrix (rows: the images of the X, Y and Z axes) files of the extension are converted

@@ -303,7 +303,7 @@ public static class CameraEffectCommands
     {
         var state = S(runtime);
         _ = state.World;
-        if (CustomEffect.Load(BlitzPath.Resolve(runtime, file), out var error) is { } effect)
+        if (CustomEffect.Load(BlitzPath.ResolveForReading(runtime, file), out var error) is { } effect)
             return state.Add(effect);
         if (runtime.Debug)
             runtime.Host.DebugLog($"LoadEffect: {file}: {error}");

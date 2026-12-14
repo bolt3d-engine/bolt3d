@@ -37,7 +37,7 @@ public static class BspCommands
         var p = state.Parent(parent);
         return state.HandleOf(LoadingCommands.Guarded(state, nameof(LoadBSP), file, () =>
         {
-            var level = state.World.LoadBsp(BlitzPath.Resolve(runtime, file), gamma_adj, p,
+            var level = state.World.LoadBsp(BlitzPath.ResolveForReading(runtime, file), gamma_adj, p,
                 FileState.Of(runtime).CurrentDirectory, out var problem, runtime.Options.Compatibility3D);
             if (problem is not null)
                 state.WarnOnce(nameof(LoadBSP) + " " + file, $"{nameof(LoadBSP)} could not load \"{file}\": {problem}");

@@ -165,7 +165,7 @@ public static class PixelCommands
         var bytes = BmpWriter.Encode(pixels, width, height);
         try
         {
-            File.WriteAllBytes(BlitzPath.Resolve(runtime, file), bytes);
+            File.WriteAllBytes(BlitzPath.ResolveForWriting(runtime, file), bytes);
             return 1;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException
