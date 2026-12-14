@@ -52,12 +52,15 @@ public sealed class MacPackager : IAppPackager
         Directory.CreateDirectory(output);
         var staging = Path.Combine(output, ".bolt-export-" + Guid.NewGuid().ToString("N")[..12]);
         Directory.CreateDirectory(staging);
+        string? packagesLink = null;
         try
         {
             var publish = Path.Combine(staging, "publish");
+            var environment = BuildEnvironment(project);
+            if (request.Kind == AppKind.Native) packagesLink = LinkWithoutSpaces(environment);
             log.Report($"dotnet publish, {(request.Kind == AppKind.Native ? "native" : "with .NET inside")}, {rid}");
             var built = await ToolProcess.RunCheckedAsync(project.Dotnet, PublishArguments(projectFile, request.Kind, rid, publish, staging),
-                "dotnet publish failed", ct, project.Folder, BuildEnvironment(project)).ConfigureAwait(false);
+                "dotnet publish failed", ct, project.Folder, environment).ConfigureAwait(false);
             foreach (var advisory in Advisories(built)) log.Report("warning: " + advisory);
 
             var next = Path.Combine(staging, Path.GetFileName(app));
@@ -73,6 +76,8 @@ public sealed class MacPackager : IAppPackager
         finally
         {
             try { Directory.Delete(staging, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (packagesLink is not null)
+                try { File.Delete(packagesLink); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
         return app;
     }
@@ -83,6 +88,22 @@ public sealed class MacPackager : IAppPackager
     /// banner), with no MSBuild server. <see cref="ToolProcess"/> leaves out the MSBuild variables of a parent build.</summary>
     static Dictionary<string, string> BuildEnvironment(ExportProject project) =>
         new(project.Environment) { ["MSBUILDDISABLENODEREUSE"] = "1", ["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0" };
+
+    /// <summary>The native compiler's link step passes the paths of its libraries to clang unquoted, so a packages folder
+    /// with a space in its path (Bolt's own is in <c>~/Library/Application Support</c>) fails to link. Then the build
+    /// sees the packages through a link without spaces in the temporary folder, made here and deleted after the build;
+    /// gives its path, or null when none was needed.</summary>
+    internal static string? LinkWithoutSpaces(Dictionary<string, string> environment)
+    {
+        if (!environment.TryGetValue("NUGET_PACKAGES", out var packages) || !packages.Any(char.IsWhiteSpace)) return null;
+        var temp = Path.GetTempPath();
+        if (temp.Any(char.IsWhiteSpace)) temp = "/tmp";
+        var link = Path.Combine(temp, "bolt-packages-" + Guid.NewGuid().ToString("N")[..12]);
+        Directory.CreateDirectory(packages);
+        File.CreateSymbolicLink(link, Path.TrimEndingDirectorySeparator(packages));
+        environment["NUGET_PACKAGES"] = link;
+        return link;
+    }
 
     /// <summary>The arguments of <c>dotnet publish</c> for one kind. Build servers and node reuse are off: a server left
     /// running would hold the output pipes open after the build ends.</summary>

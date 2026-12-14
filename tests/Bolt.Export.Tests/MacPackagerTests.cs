@@ -67,6 +67,26 @@ public sealed class MacPackagerTests : IDisposable
         Assert.Contains("<TrimmerRootAssembly Include=\"Aether.Physics2D\" />", File.ReadAllText(targets));
     }
 
+    [MacFact] public void A_packages_folder_with_a_space_is_seen_through_a_link_without_one()
+    {
+        var packages = Path.Combine(root, "Application Support", "packages");
+        var environment = new Dictionary<string, string> { ["NUGET_PACKAGES"] = packages };
+        var link = MacPackager.LinkWithoutSpaces(environment);
+        Assert.NotNull(link);
+        try
+        {
+            Assert.Equal(link, environment["NUGET_PACKAGES"]);
+            Assert.DoesNotContain(' ', link);
+            File.WriteAllText(Path.Combine(packages, "seen.txt"), "x");
+            Assert.True(File.Exists(Path.Combine(link, "seen.txt")));
+        }
+        finally { File.Delete(link); }
+        Assert.True(File.Exists(Path.Combine(packages, "seen.txt")));   // deleting the link leaves the packages
+
+        var plain = new Dictionary<string, string> { ["NUGET_PACKAGES"] = Path.Combine(root, "packages") };
+        Assert.Null(MacPackager.LinkWithoutSpaces(plain));
+    }
+
     [Fact] public void Security_advisories_of_the_build_are_shown_once()
     {
         const string line = "/x/Bolt.csproj : warning NU1903: Package 'Microsoft.DotNet.ILCompiler' 10.0.8 has a known high severity vulnerability, https://github.com/advisories/GHSA-p3jp-9v83-76w9 [/x/Game.csproj]";
