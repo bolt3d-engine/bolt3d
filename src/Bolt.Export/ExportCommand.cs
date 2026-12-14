@@ -49,6 +49,11 @@ public static class ExportCommand
 
     const int Column = 14;
 
+    /// <summary>The line about what players will see on macOS, for an app signed ad hoc and for one signed with the
+    /// maker's identity.</summary>
+    public const string UnsignedNote = "Not signed: other Macs will warn before opening it. See \"Signing\" in the export guide.";
+    public const string SignedNote = "Signed with {0}. To open without a warning on other Macs it must also be notarised: see \"Signing\" in the export guide.";
+
     /// <summary>Runs <c>bolt export</c> with the words after <c>export</c>.</summary>
     [RequiresDynamicCode(CompilingHalf.Message)]
     [RequiresUnreferencedCode(CompilingHalf.Message)]
@@ -215,8 +220,10 @@ public static class ExportCommand
                 }
             }
             Step(stdout, "Done", $"{Shown(result)} ({Sizes.Format(SizeOf(result))})");
-            if (OperatingSystem.IsMacOS() && arguments.Sign is null)
-                stdout.WriteLine("Not signed: other Macs will warn before opening it. See \"Signing\" in the export guide.");
+            if (OperatingSystem.IsMacOS() && arguments.Sign is null or "-")
+                stdout.WriteLine(UnsignedNote);
+            else if (OperatingSystem.IsMacOS())
+                stdout.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, SignedNote, arguments.Sign));
             else if (OperatingSystem.IsWindows())
                 stdout.WriteLine("Not signed: Windows may show a SmartScreen warning before it opens. See \"Signing\" in the export guide.");
             return ExitOk;

@@ -1,3 +1,4 @@
+using System.Text;
 using System.Diagnostics;
 using Bolt.Export.Packaging;
 
@@ -102,11 +103,18 @@ public static class ExportTools
     }
 }
 
-/// <summary>Runs a program (usually <c>dotnet</c>) and passes each line it writes to a log.</summary>
+/// <summary>Runs the command-line tools an export needs (dotnet, sips, iconutil, codesign): arguments passed one by one,
+/// standard input closed, the process tree killed on cancellation.</summary>
 public static class ToolProcess
 {
+    /// <summary>Variables a parent build or test host sets that would point a child <c>dotnet</c> at another SDK's
+    /// MSBuild; they are never passed on.</summary>
+    static readonly string[] ParentBuildVariables =
+        ["MSBUILD_EXE_PATH", "MSBuildExtensionsPath", "MSBuildSDKsPath", "MSBuildLoadMicrosoftTargetsReadOnly"];
+
     /// <summary>Runs <paramref name="program"/> in <paramref name="folder"/> with <paramref name="environment"/> added to the
-    /// process's own; every line of output goes to <paramref name="log"/>. Gives the exit code; cancelling kills it.</summary>
+    /// process's own; every line of output goes to <paramref name="log"/>. Gives the exit code; cancelling kills it.
+    /// A program that cannot be started is an <see cref="ExportException"/> (exit code 3).</summary>
     public static async Task<int> RunAsync(string program, IEnumerable<string> arguments, string folder,
         IReadOnlyDictionary<string, string> environment, IProgress<string> log, CancellationToken ct)
     {
@@ -116,6 +124,7 @@ public static class ToolProcess
             RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
         };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        foreach (var name in ParentBuildVariables) start.Environment.Remove(name);
         foreach (var (name, value) in environment) start.Environment[name] = value;
         using var process = new Process { StartInfo = start };
         process.OutputDataReceived += (_, e) => { if (e.Data is not null) log.Report(e.Data); };
@@ -135,6 +144,45 @@ public static class ToolProcess
             catch (InvalidOperationException) { }
             throw;
         }
+        process.WaitForExit();   // the output events have all arrived
         return process.ExitCode;
+    }
+
+    /// <summary>Runs <paramref name="program"/> and gives its output (standard output and error, in order). One that
+    /// cannot be started or exits with anything but 0 is an <see cref="ExportException"/> with exit code 3, whose message
+    /// starts with <paramref name="what"/> ("dotnet publish failed") and shows the tool's errors.</summary>
+    public static async Task<string> RunCheckedAsync(string program, IEnumerable<string> arguments, string what, CancellationToken ct,
+        string? folder = null, IReadOnlyDictionary<string, string>? environment = null)
+    {
+        var output = new StringBuilder();
+        var log = new Collect(output);
+        int code;
+        try
+        {
+            code = await RunAsync(program, arguments, folder ?? Directory.GetCurrentDirectory(), environment ?? new Dictionary<string, string>(),
+                log, ct).ConfigureAwait(false);
+        }
+        catch (ExportException e)
+        {
+            throw new ExportException($"{what}: {e.Message}");
+        }
+        string text;
+        lock (output) text = output.ToString();
+        if (code != 0) throw new ExportException($"{what} (exit code {code}):\n{Errors(text)}");
+        return text;
+    }
+
+    sealed class Collect(StringBuilder output) : IProgress<string>
+    {
+        public void Report(string value) { lock (output) output.Append(value).Append('\n'); }
+    }
+
+    /// <summary>What an error message shows of a failed tool's output: its error lines (MSBuild's <c>: error </c>), each
+    /// once, or else its last lines.</summary>
+    internal static string Errors(string text)
+    {
+        var lines = text.Split('\n', StringSplitOptions.TrimEntries).Where(l => l.Length > 0).ToArray();
+        var errors = lines.Where(l => l.Contains(": error ", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).Take(10).ToArray();
+        return string.Join("\n", errors.Length > 0 ? errors : lines.Skip(Math.Max(0, lines.Length - 10)));
     }
 }
