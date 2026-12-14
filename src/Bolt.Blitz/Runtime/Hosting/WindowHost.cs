@@ -50,6 +50,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     long lastWindowPump = long.MinValue / 2;
     bool eventsPumpedByPresent;  // a present (which ends a frame, and so pumps) happened since the last pump point
     bool closed, failed, disposed;
+    BlitzRuntimeException? error;   // the Blitz error the run failed with (RunFinishing)
     volatile bool closeInjected;
     volatile bool forceClose;    // the injected close skips the close prompt (InjectForcedClose)
     string? shownTitle;
@@ -74,6 +75,11 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     /// close before closing it. Defaults to the options' Debug.</summary>
     public bool WaitAtEnd { get; set; }
 
+    /// <summary>When set, a run that fails with a Blitz error shows the lines this gives for the error on the display,
+    /// cleared, and waits for a key or the window to close before closing it (an exported game's "The game stopped").
+    /// Null (the default, <c>bolt run</c> and the IDE): the window closes at once and the caller reports the error.</summary>
+    internal Func<BlitzRuntimeException, IReadOnlyList<string>>? ErrorScreen { get; set; }
+
     // ----- run lifetime (called by BlitzProgram.Run) -----
 
     /// <summary>The start of a run: opens the default 400x300 display, with fresh keyboard and mouse state.</summary>
@@ -82,6 +88,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         ObjectDisposedException.ThrowIf(disposed, this);
         runtime = run;
         closed = failed = closeInjected = forceClose = switchScreen = false;
+        error = null;
         EndedByEnd = null;
         feed.StartRun(run);
         activity = HostActivity.Running;
@@ -92,8 +99,12 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         Pump();
     }
 
-    /// <summary>Called by Run before <see cref="ProgramEnded"/>: whether the run failed with an error.</summary>
-    internal void RunFinishing(bool runFailed) => failed = runFailed;
+    /// <summary>Called by Run before <see cref="ProgramEnded"/>: whether the run failed with an error, and which Blitz error.</summary>
+    internal void RunFinishing(bool runFailed, BlitzRuntimeException? runError)
+    {
+        failed = runFailed;
+        error = runFailed ? runError : null;
+    }
 
     public void ProgramEnded(bool byEnd)
     {
@@ -104,6 +115,8 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
                 DisplayAtEnd = ReadDisplayForTests();
             if (!byEnd && !failed && WaitAtEnd && window is { IsOpen: true } && !closed && !closeInjected && runtime is not null)
                 ShowEndAndWait(runtime.Graphics);
+            if (failed && error is not null && ErrorScreen is { } screen && window is { IsOpen: true } && !closed && !closeInjected && runtime is not null)
+                ShowErrorAndWait(runtime.Graphics, screen(error));
         }
         finally
         {
@@ -123,8 +136,45 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
             graphics.Print("", newLine: true, graphics.DefaultFont);
         graphics.Print("Program has ended", newLine: true, graphics.DefaultFont, 0xFFFFFF);
         graphics.Present(force: true);
+        WaitForKeyAtEnd(HostActivity.Ended);
+    }
+
+    /// <summary>The error screen (<see cref="ErrorScreen"/>): the display cleared to black, the first line in red and the
+    /// others in white, in the default font, each wrapped to the display's width, presented; then a wait for a key or the
+    /// window to close, as at "Program has ended". The program has failed already, so a failure here only ends the wait.</summary>
+    void ShowErrorAndWait(BlitzGraphics graphics, IReadOnlyList<string> lines)
+    {
+        try
+        {
+            var font = graphics.DefaultFont;
+            var display = graphics.Display;
+            const int margin = 8;
+            graphics.FillDisplay(0, 0, display.Width, display.Height, 0x000000);
+            var y = margin;
+            for (var i = 0; i < lines.Count; i++)
+                foreach (var part in TextConsole.Wrap(lines[i], display.Width - 2 * margin, font.StringWidth))
+                {
+                    graphics.DrawText(display, margin, y, part, graphics.WholeDisplay, i == 0 ? ErrorTitleColor : 0xFFFFFF, font);
+                    y += font.Height;
+                }
+            graphics.Present(force: true);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return;
+        }
+        WaitForKeyAtEnd(HostActivity.Stopped);
+    }
+
+    /// <summary>The colour of the error screen's first line.</summary>
+    internal const int ErrorTitleColor = 0xFF5050;
+
+    /// <summary>Waits, after the program, for a key pressed from now on (any key of the window, or one the test script
+    /// injects) or the window to close.</summary>
+    void WaitForKeyAtEnd(HostActivity waiting)
+    {
         input.FlushKeys();
-        activity = HostActivity.Ended;
+        activity = waiting;
         waitStarting = true;
         var keys = Enum.GetValues<Key>();
         while (window is { IsOpen: true } && !closeInjected)
@@ -480,7 +530,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     // ----- IDisplayHost -----
 
     void IDisplayHost.RunStarting(BlitzRuntime run) => RunStarting(run);
-    void IDisplayHost.RunFinishing(bool runFailed) => RunFinishing(runFailed);
+    void IDisplayHost.RunFinishing(bool runFailed, BlitzRuntimeException? runError) => RunFinishing(runFailed, runError);
     void IDisplayHost.OpenWindow(int width, int height, int mode) => OpenWindow(width, height, mode);
     void IDisplayHost.Pausing() => Pausing();
     Frame IDisplayHost.FrameFor(RenderTarget? target) => FrameFor(target);

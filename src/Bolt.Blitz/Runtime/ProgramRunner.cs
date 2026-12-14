@@ -26,6 +26,7 @@ internal sealed class ProgramRunner(CompiledProgram compiled, string mainFile, B
         }
         var failed = true;
         var byEnd = false;
+        BlitzRuntimeException? error = null;   // the Blitz error the run fails with, for the host
         try
         {
             ProgramState.Statement = -1;
@@ -50,22 +51,26 @@ internal sealed class ProgramRunner(CompiledProgram compiled, string mainFile, B
         {
             ExceptionDispatchInfo.Throw(f.InnerException!);
         }
-        catch (BlitzRuntimeException e) when (e.Position is null)
+        catch (BlitzRuntimeException e)
         {
-            e.Position = CurrentPosition();
-            e.BlitzStack = CurrentStack();
+            if (e.Position is null)
+            {
+                e.Position = CurrentPosition();
+                e.BlitzStack = CurrentStack();
+            }
+            error = e;
             throw;
         }
         catch (IndexOutOfRangeException e)
         {
             // Release mode leaves the bounds check of a Dim array to the CLR; compiled code raises nothing else of the CLR's.
-            throw new BlitzRuntimeException("Array index out of bounds", e) { Position = CurrentPosition(), BlitzStack = CurrentStack() };
+            throw error = new BlitzRuntimeException("Array index out of bounds", e) { Position = CurrentPosition(), BlitzStack = CurrentStack() };
         }
         catch (ShaderException e)
         {
             // The device could not compile or link one of the engine's shaders: nothing the program did, but no CLR
             // exception leaves a run for something that happens while a command works.
-            throw new BlitzRuntimeException($"The graphics device could not build a shader: {e.Message}", e) { Position = CurrentPosition(), BlitzStack = CurrentStack() };
+            throw error = new BlitzRuntimeException($"The graphics device could not build a shader: {e.Message}", e) { Position = CurrentPosition(), BlitzStack = CurrentStack() };
         }
         finally
         {
@@ -75,7 +80,7 @@ internal sealed class ProgramRunner(CompiledProgram compiled, string mainFile, B
             ProgramState.Program = null;
             ProgramState.ResetGosubs();
             Volatile.Write(ref ProgramState.Runtime, null); // the last write: from here another run may start
-            try { End(host, runtime, failed, byEnd); }
+            try { End(host, runtime, failed, byEnd, error); }
             finally { if (ownHost) ((WindowHost)host).Dispose(); }
         }
     }
@@ -90,10 +95,10 @@ internal sealed class ProgramRunner(CompiledProgram compiled, string mainFile, B
     IReadOnlyList<DebugFrame> CurrentStack() => compiled.Debug ? DebugState.Stack() : [];
 
     /// <summary>Tells the host and releases the run. After a failed run their own exceptions are dropped, so that the
-    /// program's error is the one reported.</summary>
-    static void End(IBlitzHost host, BlitzRuntime runtime, bool failed, bool byEnd)
+    /// program's error is the one reported. <paramref name="error"/> is the Blitz error of a failed run, if it was one.</summary>
+    static void End(IBlitzHost host, BlitzRuntime runtime, bool failed, bool byEnd, BlitzRuntimeException? error)
     {
-        (host as IDisplayHost)?.RunFinishing(failed);
+        (host as IDisplayHost)?.RunFinishing(failed, error);
         try { host.ProgramEnded(byEnd); }
         catch (BlitzEndException) { } // the program has ended already
         catch when (failed) { }
