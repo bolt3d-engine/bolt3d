@@ -553,8 +553,8 @@ internal sealed class GltfLoader : IModelFormat
             return new ArraySegment<byte>(none);
         }
 
-        /// <summary>An empty array of its own (not the shared empty array), so that it can be told from every other.</summary>
-        static byte[] NoBytes() => (byte[])Array.CreateInstance(typeof(byte), 0);
+        /// <summary>An empty array of its own (not the shared empty array: <c>new byte[0]</c> is a fresh array each call), so that it can be told from every other.</summary>
+        static byte[] NoBytes() => new byte[0];
 
         byte[]? ReadBeside(string? name, out string reason)
         {

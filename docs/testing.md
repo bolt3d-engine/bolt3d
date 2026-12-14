@@ -9,6 +9,7 @@
 | `tests/Bolt.Audio.Tests` | The sound library: file readers and decoders, channels, streaming, 3D sound, hostile files, on a silent stand-in for the sound card | nothing (a sound device only for the opt-in device tests) |
 | `tests/Bolt.Blitz.Tests` | The Blitz BASIC compiler, runtime and the `bolt` tool, without a window; the conformance programs | nothing (the corpus, fetched once, for the corpus tests) |
 | `tests/Bolt.Blitz.SmokeTests` | Blitz programs in real windows: drawing, text, images, pixels, input, 3D, the tutorials, the demos, the examples and 3D samples bundled with Blitz3D, the `bolt` executable | a desktop session and a graphics driver |
+| `tests/Bolt.Export.Tests` | The C# printer (`src/Bolt.Export`): printed expressions, statements and programs, each run both ways (trees and printed C#) with equal transcripts; every sample and game prints and compiles; no maker's path in printed code; the IL scan that printed code calls only the runtime half (`AotTests`) | nothing |
 | `tests/Bolt.Ide.Tests` | The IDE (`tools/Bolt.Ide.Core`, `tools/Bolt.Ide`): the core without a UI (catalog, scanner, completion, compile check, help library and pages, run launcher, settings); the window headless, with no window on screen (Avalonia.Headless); and two real runs | nothing (see below) |
 
 ```
@@ -112,6 +113,38 @@ after a change to the OpenAL code, and listen.
 | `BOLT_WRITE_CORPUS_REPORT=1` | Rewrite the reports in `docs/reports/` (`dotnet test tests/Bolt.Blitz.Tests`) |
 | `BOLT_WRITE_COMMAND_TABLE=1` | Regenerate `src/Bolt.Blitz/Commands/blitz3d-commands.txt` from the corpus |
 | `BOLT_TRACE=1` | The `bolt` tool prints the full .NET stack trace of an internal error |
+| `BOLT_PRINTED_CSHARP=1` | Run every program of `Bolt.Blitz.Tests` and `Bolt.Blitz.SmokeTests` through printed C# instead of the expression trees (see "Running the suites through printed C#") |
+
+## Running the suites through printed C#
+
+`src/Bolt.Export` prints a bound program as one C# file (the way a game is exported). With `BOLT_PRINTED_CSHARP=1`,
+`Bolt.Blitz.Tests` and `Bolt.Blitz.SmokeTests` run every program they load through that file instead of through the
+expression trees: a module initializer (`tests/Shared/PrintedSwitch.cs`, linked into both projects) sets the loader's back end to
+`tests/Shared/RoslynBackend.cs`, which prints the program, compiles the C# in memory with Roslyn and runs it. Without
+the variable nothing changes. A `bolt` process that a test starts is a separate process and still runs on trees.
+
+```
+BOLT_PRINTED_CSHARP=1 dotnet test tests/Bolt.Blitz.Tests
+BOLT_PRINTED_CSHARP=1 dotnet run --project tools/SmokeRunner -- Bolt.Blitz.SmokeTests
+```
+
+Both ways must give the same totals and the same failures. A difference is a bug of the printer, reproduced by a
+`BothWays` test in `tests/Bolt.Export.Tests` (which runs one source both ways and compares the transcripts), unless the
+test checks the tree back end itself (the shape of a tree, its frame sizes). There are none today. Such a test would
+get `[Trait("Backend", "trees")]` and a fact attribute that sets `Skip` when `PrintedSwitch.On` (as `PrintedFact` does
+the other way round), and be named here with its reason.
+
+With the switch on, the module initializer writes "Bolt tests: programs run as printed C#" to stderr, and
+`PrintedSwitchTests.Programs_run_as_printed_CSharp` (in both projects, skipped without the switch) checks that the
+loader's back end is not the expression compiler and that it gives code of the printed class `BoltGame.P`.
+
+On macOS (December 2026) both ways gave the same results (before the proof test was added): `Bolt.Blitz.Tests` 2974
+passed, 30 skipped, in about 2 minutes either way; `Bolt.Blitz.SmokeTests` 1478 passed, 26 skipped, in about 8 minutes
+either way, the debugger-pause tests included. The proof test adds one test that passes printed and is skipped on
+trees. Each program is compiled by
+Roslyn once per load, which the tests' parallel runs absorb, so there is no cache of compiled programs.
+`Net.BlitzTcpStreamTests.Write_to_a_slow_but_steady_reader_takes_longer_than_the_limit_and_succeeds` is a timing test
+on sockets that fails now and then on either back end; rerun it alone.
 
 ## Picture baselines
 

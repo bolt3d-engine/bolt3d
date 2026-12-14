@@ -126,7 +126,7 @@ internal sealed partial class Context
         public override bool CanReduce => true;
 
         public override Ex Reduce() => reduced ??= Restore && Id is { } id && Result is { } result
-            ? Block(Assign(result, call), Assign(Field(null, ProgramState.StatementField), id), result)
+            ? Block(Assign(result, call), Assign(Field(null, RuntimeMembers.Statement), id), result)
             : call;
     }
 
@@ -147,7 +147,7 @@ internal sealed partial class Context
         {
             if (reduced is not null) return reduced;
             if (!Needed) return reduced = Empty();
-            var code = new List<Ex> { Assign(Field(null, ProgramState.StatementField), Constant(id)) };
+            var code = new List<Ex> { Assign(Field(null, RuntimeMembers.Statement), Constant(id)) };
             if (IdVariable is not null) code.Add(Assign(IdVariable, Constant(id)));
             if (pauseCheck is not null) code.Add(pauseCheck);
             return reduced = Block(typeof(void), code);

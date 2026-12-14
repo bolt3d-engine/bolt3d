@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 
@@ -18,6 +19,8 @@ internal sealed record BoundFunction(FunctionSymbol Symbol, Context Scope, IRead
 
 /// <summary>Registers every declaration first, then creates the program's storage, then builds every statement, so names
 /// can be used before they are declared.</summary>
+[RequiresDynamicCode(CompilingHalf.Message)]
+[RequiresUnreferencedCode(CompilingHalf.Message)]
 internal static class ProgramBinder
 {
     /// <summary>Binds the program; throws the first <see cref="BlitzCompileException"/>.</summary>
@@ -98,7 +101,7 @@ internal static class ProgramBinder
                 foreach (var parameter in parameters)
                 {
                     main.CheckTag(parameter.Tag, Where(parameter.Position, position));
-                    if (parameter.Default is { } value && Context.Normalize(parameter.Tag).Kind == BlitzKind.Object)
+                    if (parameter.Default is { } value && BlitzType.Normalize(parameter.Tag).Kind == BlitzKind.Object)
                         ObjectDefault(value, main, Where(parameter.Position, position));
                 }
                 var name = Lower(function.Name);

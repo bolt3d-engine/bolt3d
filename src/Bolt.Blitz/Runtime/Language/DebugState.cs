@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Runtime.CompilerServices;
 
 namespace Bolt.Blitz;
@@ -6,8 +5,8 @@ namespace Bolt.Blitz;
 /// <summary>A parameter or local of a compiled scope, as the debugger shows it.</summary>
 sealed record DebugLocal(string Name, TypeTag Tag);
 
-/// <summary>A global or Dim array of the program class: read by reflection when the program pauses, never on the hot path.</summary>
-sealed record DebugGlobal(string Name, TypeTag Tag, FieldInfo Field);
+/// <summary>A global or Dim array of the program class: read through a delegate when the program pauses, never on the hot path.</summary>
+sealed record DebugGlobal(string Name, TypeTag Tag, Func<object?> Read);
 
 /// <summary>What the debugger needs of a compiled program, built at compile time: the name of each compiled scope by index
 /// (0 is the main program, ""), the parameters and locals of each scope in the order its snapshot array holds them, the
@@ -44,7 +43,7 @@ static class DebugState
     static int runs;
 
     // While pauseRequested is set, the program pauses only at a call depth up to this (StepOver: the depth it was at).
-    static volatile int stepLevel = int.MaxValue;
+    static volatile int stepLevel;   // int.MaxValue from Begin on (no initialiser: it would give the class a static constructor)
 
     static IBlitzDebugger? debugger;
     static DebugTables? tables;
@@ -53,15 +52,8 @@ static class DebugState
     // high 32 bits and the statement id of its call site in the low 32. One array of packed pairs: measured 1.35 ns per
     // call against 2.0 ns for two int arrays.
     static int depth;
-    static long[] frames = new long[InitialFrames];
+    static long[] frames = null!;   // made by Begin (a static initialiser would give the class a static constructor)
     const int InitialFrames = 64;
-
-    internal static readonly MethodInfo PauseRequestedMethod = Method(nameof(PauseRequested));
-    internal static readonly MethodInfo PausingMethod = Method(nameof(Pausing));
-    internal static readonly MethodInfo StoppingMethod = Method(nameof(Stopping));
-    internal static readonly MethodInfo PauseMethod = Method(nameof(Pause));
-    internal static readonly MethodInfo EnterMethod = Method(nameof(Enter));
-    internal static readonly MethodInfo LeaveMethod = Method(nameof(Leave));
 
     /// <summary>Starts a run: no pause pending, the main program alone on the stack. Returns the run's number (never 0),
     /// which <see cref="RequestPause"/> takes.</summary>
@@ -70,7 +62,7 @@ static class DebugState
         tables = programTables;
         debugger = programDebugger;
         depth = 0;
-        if (frames.Length != InitialFrames) frames = new long[InitialFrames];
+        if (frames is null || frames.Length != InitialFrames) frames = new long[InitialFrames];
         stepLevel = int.MaxValue;
         Volatile.Write(ref pauseRequested, 0);
         var run = ++runs == 0 ? ++runs : runs;
@@ -138,7 +130,7 @@ static class DebugState
         var names = table.Locals[scope];
         var pause = new DebugPause(Position(table, ProgramState.Statement), Stack(),
             names.Select((local, k) => new DebugVariable(local.Name, local.Tag, locals[k])).ToArray(),
-            table.Globals.Select(g => new DebugVariable(g.Name, g.Tag, g.Field.GetValue(ProgramState.Program))).ToArray());
+            table.Globals.Select(g => new DebugVariable(g.Name, g.Tag, g.Read())).ToArray());
         DebugAction action;
         try { action = current.Paused(pause); }
         catch (Exception e) when (e is not BlitzEndException) { throw new DebuggerFailure(e); }
@@ -195,8 +187,4 @@ static class DebugState
 
     static SourcePosition Position(DebugTables table, int statement) =>
         statement >= 0 && statement < table.Statements.Count ? table.Statements[statement] : default;
-
-    static MethodInfo Method(string name) =>
-        typeof(DebugState).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)
-        ?? throw new InvalidOperationException($"DebugState.{name} not found");
 }

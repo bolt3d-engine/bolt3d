@@ -12,6 +12,76 @@ public class BlitzObjectListTests
         public string name = "";
         public Item? other;
         public int[] values = new int[2];
+
+        protected internal override bool ClearFields() { name = null!; other = null; values = null!; return true; }
+        protected internal override object?[] FieldValues() => [id, name, other, values];
+    }
+
+    /// <summary>A class that clears and lists its own fields, as printed code does.</summary>
+    sealed class Hand : BlitzObject
+    {
+        public int n = 3; public string s = "x"; public Hand? next;
+        protected internal override bool ClearFields() { s = null!; next = null; return true; }
+        protected internal override object?[] FieldValues() => [n, s, next];
+    }
+
+    [Fact] public void Delete_uses_the_class_own_clearing()
+    {
+        var list = NewList();
+        var a = BlitzObjects.New(list, new Hand());
+        a.next = BlitzObjects.New(list, new Hand());
+        BlitzObjects.Delete(a);
+        Assert.Null(a.next);
+        Assert.Null(a.s);
+    }
+
+    [Fact] public void Str_of_an_object_uses_the_class_own_values() =>
+        Assert.Equal("[3,\"x\",[NULL]]", BlitzObjects.ToText(BlitzObjects.New(NewList(), new Hand())));
+
+    /// <summary>A class that overrides neither, as no printed or emitted class is.</summary>
+    sealed class Bare : BlitzObject { public int n = 3; public string s = "x"; }
+
+    [Fact] public void Without_overrides_or_hooks_an_object_has_no_fields_to_show_or_clear()
+    {
+        var (clear, values) = (BlitzObjects.ClearerFor, BlitzObjects.ValuesByShape);
+        BlitzObjects.ClearerFor = null;
+        BlitzObjects.ValuesByShape = null;
+        try
+        {
+            var bare = BlitzObjects.New(NewList(), new Bare());
+            Assert.Equal("[]", BlitzObjects.ToText(bare));
+            BlitzObjects.Delete(bare);
+            Assert.Equal("x", bare.s);
+        }
+        finally { (BlitzObjects.ClearerFor, BlitzObjects.ValuesByShape) = (clear, values); }
+    }
+
+    [Fact] public void A_list_asks_how_to_clear_once_and_clears_every_deleted_object()
+    {
+        var (clear, values) = (BlitzObjects.ClearerFor, BlitzObjects.ValuesByShape);
+        var asked = 0;
+        BlitzObjects.ClearerFor = type => { asked++; return type == typeof(Bare) ? o => ((Bare)o).s = null! : null; };
+        try
+        {
+            var bares = NewList();
+            var b1 = BlitzObjects.New(bares, new Bare());
+            var b2 = BlitzObjects.New(bares, new Bare());
+            BlitzObjects.Delete(b1);
+            BlitzObjects.Delete(b2);
+            Assert.Null(b1.s);
+            Assert.Null(b2.s);
+            Assert.Equal(1, asked);
+
+            var hands = NewList();
+            var h1 = BlitzObjects.New(hands, new Hand());
+            var h2 = BlitzObjects.New(hands, new Hand());
+            BlitzObjects.Delete(h1);
+            BlitzObjects.Delete(h2);
+            Assert.Null(h1.s);
+            Assert.Null(h2.s);
+            Assert.Equal(1, asked); // a class with its own clearing never needs the hook
+        }
+        finally { (BlitzObjects.ClearerFor, BlitzObjects.ValuesByShape) = (clear, values); }
     }
 
     static BlitzObjectList NewList() => new(new BlitzObjectHandles());

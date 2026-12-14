@@ -77,7 +77,7 @@ static class StatementCode
     {
         var target = Assignable(v.Build(c), p, "Constants can not be modified");
         if (target.Type.Kind == BlitzKind.Object) throw new BlitzCompileException("Data can not be read into an object", p);
-        var read = new Typed(Ex.Call(c.Storage.Data, BlitzData.ReadMethod(target.Type.Kind)), target.Type) { Need = 1, Effects = true };
+        var read = new Typed(Ex.Call(c.Storage.Data, RuntimeMembers.DataRead(target.Type.Kind)), target.Type) { Need = 1, Effects = true };
         return Assign(c, target, read, p);
     }
 
@@ -85,7 +85,7 @@ static class StatementCode
     public static Typed Restore(Context c, string? label, SourcePosition p)
     {
         var position = label is null ? 0 : c.ResolveDataLabel(label, p).DataPosition;
-        return Typed.Statement(Ex.Call(c.Storage.Data, BlitzData.RestoreMethod, Ex.Constant(position)));
+        return Typed.Statement(Ex.Call(c.Storage.Data, RuntimeMembers.DataRestore, Ex.Constant(position)));
     }
 
     /// <summary>DataDeclNode: each value is a constant int, float or string, kept as written, in source order (Data is

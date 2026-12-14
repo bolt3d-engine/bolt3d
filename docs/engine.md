@@ -552,3 +552,48 @@ var hum = engine.Play3D(new Vector3(10, 0, 5), Vector3.Zero);
 ears.Set(camera.GetPosition(global: true), camera.Velocity, forward, up);
 hum.SetPosition(car.GetPosition(global: true), car.Velocity);
 ```
+
+## Printing a program as C#: Bolt.Export
+
+`src/Bolt.Export` is the export path's printer. `BlitzPrinter.PrintFile(mainFile)` loads, binds and prints a program and
+its Include files as one C# file and gives a `PrintedSource`: the code (a `BoltGame.P` class that builds against Bolt's
+libraries and runs as `bolt run` runs the program), the source files it was printed from, named relative to the main
+file's folder so that no path of the maker's computer is printed, and the commands it calls that Bolt does not
+implement (`CommandsMissing`). Printing is always release: an exported program has no debugger. The printer binds the
+program with the compiling half (below), so `PrintFile` carries the same two marks; the code it prints needs neither. `tests/Shared/RoslynBackend.cs`,
+which compiles printed code in memory and loads it, is test-only: it lets the suites run through printed C#
+(`docs/testing.md`, "Running the suites through printed C#").
+
+## The compiling half and the runtime half
+
+`Bolt`, `Bolt.Audio`, `Bolt.Video`, `Bolt.Physics` and `Bolt.Blitz` are built with `<IsAotCompatible>true</IsAotCompatible>`,
+which turns on the .NET trimming and AOT analysers; with `TreatWarningsAsErrors`, anything that needs run-time code
+generation and is not marked stops the build. An exported game is printed C# (`src/Bolt.Export`) that calls only the
+runtime half of `Bolt.Blitz`, so it can be built with Native AOT.
+
+- **The compiling half** turns Blitz source into expression trees and delegates: binding (`ProgramBinder`, `Context`),
+  the program's storage classes emitted with Reflection.Emit (`ProgramStorage`), the tree compiler (`ProgramCompiler`),
+  the reflection over the command classes (`CommandRegistry`), the generic runtime methods closed over emitted classes
+  (`RuntimeMembers.NewArray`, `EmptyArray`, `ObjectGeneric`) and the CLR type of a Blitz array (`BlitzType.ClrType`).
+  These, and the entry points `BlitzProgram.Load`, `LoadFromText`, `LoadWith`, `Bind` and the default of the
+  tests' `BlitzProgram.Backend`, carry `[RequiresDynamicCode]` and `[RequiresUnreferencedCode]` with the message
+  "Compiling a Blitz program needs run-time code generation; exported apps use printed C#." (`CompilingHalf.Message`).
+  `bolt run`, the IDE and the tests use it; they are not analysed, so they call it without warnings.
+- **The runtime half** is everything printed code calls (`PrintedCode`, `PrintedProgram`, `ProgramRunner`,
+  `ProgramState`, `DebugState`, `BlitzMath`, `BlitzObjects`, `BlitzArrays`, `BlitzData`, `BlitzConvert`, `BlitzRuntime`,
+  the command classes) and carries neither mark. The analysers keep it so: a call from it into the compiling half is a
+  build error. Which runtime method each tree call stands for is `RuntimeMembers.PrintedTargets`, on the compiling side,
+  so that `PrintedCode` holds no reflection.
+- The parser and the code builders the grammar calls (`ObjectCode`, `ArrayElement`, `CommandCall`, `FunctionCall`,
+  `Conversions`) are not marked: what they do that needs code generation goes through an instance of `Context`, which
+  only the marked compiling half can make.
+- Reflection lookups of known members (`RuntimeMembers`, `Conversions`) carry `[DynamicallyAccessedMembers]` on the
+  looked-up type, so they need no mark. There are no `[UnconditionalSuppressMessage]`s; one added later must carry a
+  `Justification`, and the same reason belongs in this list.
+- Two fixes outside `Bolt.Blitz`: `GltfLoader` makes its empty "no bytes" arrays with `new byte[0]` (a fresh array each
+  call, so they can still be told apart) instead of `Array.CreateInstance`; and `Window` registers GLFW for windows and
+  input by hand (`GlfwWindowing.RegisterPlatform`, `GlfwInput.RegisterPlatform`, from the packages
+  `Silk.NET.Windowing.Glfw` and `Silk.NET.Input.Glfw`) before the first window, instead of Silk.NET's scan of the loaded
+  assemblies, which trimming cannot see.
+- `tests/Bolt.Export.Tests/AotTests.cs` reads the IL of a compiled printed game (Cargo Hill: Types and Data) and fails
+  if anything it names carries either mark, since Roslyn does not warn about them.

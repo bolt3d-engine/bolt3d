@@ -151,7 +151,10 @@ public class DebugTests
             var o = Var(pause.Locals, "o");
             Assert.Equal(TypeTag.Object("t"), o.Type);
             Assert.NotNull(o.Value);
-            Assert.Equal(expected, o.Value!.GetType().GetField("v")!.GetValue(o.Value));
+            // The tree back end's class names the field "v", a printed Type class "f_v" (BOLT_PRINTED_CSHARP=1).
+            var field = o.Value!.GetType().GetField(Bolt.Export.Testing.PrintedSwitch.On ? "f_v" : "v");
+            Assert.NotNull(field);
+            Assert.Equal(expected, field.GetValue(o.Value));
         }
     }
 

@@ -1,6 +1,5 @@
+using System.ComponentModel;
 using System.Diagnostics;
-using System.Linq.Expressions;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -28,6 +27,18 @@ public abstract class BlitzObject
     internal int AddressNumber;
 
     protected BlitzObject() { }
+
+    /// <summary>For printed code: sets every reference field (string, object, Blitz array) of a deleted object to null and
+    /// returns true. Printed Type classes override this; the default returns false, which lets the runtime clear the
+    /// fields its own way.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    protected internal virtual bool ClearFields() => false;
+
+    /// <summary>For printed code: the Blitz fields in declaration order (int, float, string, a <see cref="BlitzObject"/>,
+    /// null for a Null object field, or any other object for a Blitz array field), for Str. Printed Type classes override
+    /// this; the default returns null, which lets the runtime find the fields its own way.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    protected internal virtual object?[]? FieldValues() => null;
 }
 
 enum NodeKind : byte { Free, Object, Place, Head }
@@ -66,7 +77,8 @@ struct BlitzNode
 
 /// <summary>The list of one Blitz Type's objects in one run (basic.cpp BBObjType's used list): its nodes in a table, node 0
 /// the head. It shares the run's handles with the other types' lists.</summary>
-sealed class BlitzObjectList
+[EditorBrowsable(EditorBrowsableState.Never)]
+public sealed class BlitzObjectList
 {
     internal const int Head = 0;
 
@@ -84,7 +96,9 @@ sealed class BlitzObjectList
     /// <summary>The sweep's cursor in the ring of places in use (-1: no places).</summary>
     internal int Sweep = -1;
 
-    /// <summary>What clears a deleted object's reference fields (all objects of a list are of one class), once known.</summary>
+    /// <summary>What clears a deleted object's reference fields (all objects of a list are of one class), once
+    /// <see cref="ClearKnown"/>: the class's own <see cref="BlitzObject.ClearFields"/> (printed code), the code
+    /// <see cref="BlitzObjects.ClearerFor"/> gives for it (emitted classes), or nothing.</summary>
     internal Action<BlitzObject>? Clear;
     internal bool ClearKnown;
 
@@ -108,7 +122,8 @@ sealed class BlitzObjectList
 /// <summary>What one run's objects share: the handles (basic.cpp object_map / handle_map), numbered from 1 in the order
 /// Handle is first asked for an object and never reused in a run, kept apart from file and bank handles as in Blitz3D
 /// (there those are pointers); and the numbers that stand for objects' addresses.</summary>
-sealed class BlitzObjectHandles
+[EditorBrowsable(EditorBrowsableState.Never)]
+public sealed class BlitzObjectHandles
 {
     internal readonly Dictionary<int, BlitzObject> Objects = [];
     internal int LastHandle, LastAddress;
@@ -255,12 +270,22 @@ static class BlitzObjects
             list.Run.Objects.Remove(obj.HandleNumber);
             obj.HandleNumber = 0;
         }
-        if (!list.ClearKnown)
+        if (list.ClearKnown) list.Clear?.Invoke(obj);
+        else KnowClear(list, obj);
+    }
+
+    /// <summary>The first Delete of a list finds out how its class clears fields and keeps it on the list, so later
+    /// Deletes make one call and look nothing up.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void KnowClear(BlitzObjectList list, BlitzObject obj)
+    {
+        if (obj.ClearFields()) list.Clear = static o => o.ClearFields();
+        else
         {
-            list.Clear = Shape(obj.GetType()).Clear;
-            list.ClearKnown = true;
+            list.Clear = ClearerFor?.Invoke(obj.GetType());
+            list.Clear?.Invoke(obj);
         }
-        list.Clear?.Invoke(obj);
+        list.ClearKnown = true;
     }
 
     /// <summary>_bbObjDeleteEach: deletes every live object of the list, in order.</summary>
@@ -622,47 +647,33 @@ static class BlitzObjects
         if (depth == 8) return "....";
         root ??= obj;
         var s = new StringBuilder("[");
-        var fields = Shape(obj.GetType()).Fields;
-        for (var k = 0; k < fields.Length; k++)
+        // A class with neither an override nor a shape hook (a hand-made subclass, before any program was compiled) has no
+        // fields the runtime can see, so it prints as "[]" rather than failing.
+        var values = obj.FieldValues() ?? ValuesByShape?.Invoke(obj) ?? [];
+        for (var k = 0; k < values.Length; k++)
         {
             if (k > 0) s.Append(',');
-            s.Append(fields[k].GetValue(obj) switch
+            s.Append(values[k] switch
             {
                 int i => BlitzConvert.ToString(i),
                 float f => BlitzConvert.ToString(f),
                 string t => "\"" + t + "\"",
                 BlitzObject o => ToText(o, root, depth + 1),
-                null when typeof(BlitzObject).IsAssignableFrom(fields[k].FieldType) => "[NULL]",
+                null => "[NULL]",
                 _ => "???",
             });
         }
         return s.Append(']').ToString();
     }
 
-    /// <summary>A Type's Blitz fields in order, and the code that clears its reference fields. Kept per emitted class,
-    /// without keeping the class (and its collectible assembly) alive.</summary>
-    sealed record ClassShape(FieldInfo[] Fields, Action<BlitzObject>? Clear);
+    /// <summary>What clears the reference fields of a class that does not override <see cref="BlitzObject.ClearFields"/>
+    /// (classes emitted for trees), or null if it has none. Set by ProgramStorage, which owns the reflection; the runtime
+    /// has none. Unset, nothing is cleared. Asked once per list (<see cref="BlitzObjectList.Clear"/>).</summary>
+    internal static Func<Type, Action<BlitzObject>?>? ClearerFor;
 
-    static readonly ConditionalWeakTable<Type, ClassShape> shapes = new();
-
-    static ClassShape Shape(Type type) => shapes.GetValue(type, MakeShape);
-
-    static ClassShape MakeShape(Type type)
-    {
-        FieldInfo[] fields = [.. type.GetFields(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).OrderBy(f => f.MetadataToken)];
-        var references = fields.Where(f => !f.FieldType.IsValueType).ToList();
-        if (references.Count == 0) return new ClassShape(fields, null);
-        var parameter = Expression.Parameter(typeof(BlitzObject), "obj");
-        var typed = Expression.Variable(type, "typed");
-        var body = new List<Expression> { Expression.Assign(typed, Expression.Convert(parameter, type)) };
-        body.AddRange(references.Select(f => Expression.Assign(Expression.Field(typed, f), Expression.Constant(null, f.FieldType))));
-        var clear = Expression.Lambda<Action<BlitzObject>>(Expression.Block([typed], body), parameter).Compile();
-        return new ClassShape(fields, clear);
-    }
-
-
-
-
+    /// <summary>The fields of an object whose class does not override <see cref="BlitzObject.FieldValues"/>, set by
+    /// ProgramStorage. Unset, such an object has no fields to show (Str gives "[]").</summary>
+    internal static Func<BlitzObject, object?[]>? ValuesByShape;
 
     [Conditional("DEBUG")]
     static void Changed(BlitzObjectList list)
@@ -744,21 +755,4 @@ static class BlitzObjects
                 "a deleted object's place is not in the order");
         }
     }
-
-    internal static readonly MethodInfo DeleteMethod = Method(nameof(Delete));
-    internal static readonly MethodInfo DeleteEachMethod = Method(nameof(DeleteEach));
-    internal static readonly MethodInfo InsertMethod = Method(nameof(Insert));
-    internal static readonly MethodInfo SameMethod = Method(nameof(Same));
-    internal static readonly MethodInfo HandleMethod = Method(nameof(Handle));
-    internal static readonly MethodInfo AddressMethod = Method(nameof(Address));
-    internal static readonly MethodInfo ToTextMethod = Method(nameof(ToText), typeof(BlitzObject));
-
-    /// <summary>A generic method above for the emitted class: Live, New, First, Last, After, Before, EachNext, FromHandle.</summary>
-    internal static MethodInfo Generic(string name, Type type) => Method(name).MakeGenericMethod(type);
-
-    static MethodInfo Method(string name, params Type[] parameters) =>
-        (parameters.Length == 0
-            ? typeof(BlitzObjects).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)
-            : typeof(BlitzObjects).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static, parameters))
-        ?? throw new InvalidOperationException($"BlitzObjects.{name} not found");
 }

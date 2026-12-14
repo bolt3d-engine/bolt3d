@@ -9,6 +9,8 @@ namespace Bolt.Blitz;
 internal sealed record BoundCommand(CommandSignature Signature, MethodInfo Method, bool TakesRuntime, bool IsExtension);
 
 /// <summary>The [BlitzCommand] methods of some static classes, looked up by case-insensitive name.</summary>
+[RequiresDynamicCode(CompilingHalf.Message)]
+[RequiresUnreferencedCode(CompilingHalf.Message)]
 internal sealed class CommandRegistry
 {
     static readonly Lazy<IReadOnlyList<Type>> builtIn = new(() =>
@@ -46,6 +48,11 @@ internal sealed class CommandRegistry
 
     /// <summary>Every [BlitzCommands] class in this assembly.</summary>
     public static IReadOnlyList<Type> BuiltInClasses => builtIn.Value;
+
+    static readonly Lazy<CommandRegistry> builtInRegistry = new(() => new CommandRegistry(BuiltInClasses));
+
+    /// <summary>The commands of <see cref="BuiltInClasses"/>, made once.</summary>
+    public static CommandRegistry BuiltIn => builtInRegistry.Value;
 
     public bool TryGet(string name, [MaybeNullWhen(false)] out BoundCommand command) => commands.TryGetValue(name, out command);
 

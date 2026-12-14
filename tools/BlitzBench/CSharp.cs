@@ -104,6 +104,35 @@ static class CSharp
         return $"{t},{first!.X},{(int)MathF.Round(first.F)}";
     }
 
+    sealed class D { public int X; public float F; public string? Name; public D? Other; public int Y; public D? Next, Prev; }
+
+    /// <summary>The same rounds on a doubly linked list; a deleted object is unlinked and its references cleared.</summary>
+    [MethodImpl(O)]
+    public static string NewDelete(int rounds, int objects)
+    {
+        int t = 0;
+        for (int i = 1; i <= rounds; i++)
+        {
+            D? first = null, last = null, prev = null;
+            for (int k = 1; k <= objects; k++)
+            {
+                var d = new D { X = k, F = k, Name = "n", Other = prev, Y = i, Prev = last };
+                if (last is null) first = d; else last.Next = d;
+                last = d;
+                prev = d;
+            }
+            for (var d = first; d is not null;)
+            {
+                var n = d.Next;
+                t = t + d.X;
+                if (n is not null) n.Prev = null;
+                d.Name = null; d.Other = null; d.Next = null;
+                d = n;
+            }
+        }
+        return t.ToString();
+    }
+
     sealed class P { public int A; public int C; public float F; }
 
     [MethodImpl(O)]

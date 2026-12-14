@@ -170,7 +170,7 @@ public class StatementIdTests
 
         protected override System.Linq.Expressions.Expression VisitMember(System.Linq.Expressions.MemberExpression node)
         {
-            if (node.Member == ProgramState.StatementField) Stores++;
+            if (node.Member == RuntimeMembers.Statement) Stores++;
             return base.VisitMember(node);
         }
     }
