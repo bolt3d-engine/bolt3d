@@ -485,6 +485,8 @@ folder beside it and swapped in when finished, so a failed export leaves the old
   there first, then in the app; writing always goes there. A full path elsewhere is left as it is.
 - A runtime error shows "The game stopped" in the window with the message, file and line until a key is pressed, is
   written to `last-error.txt` in the save folder, and ends the game with exit code 2.
+- Otherwise the game ends with the code the program set with `ExitCode`, or 0, as `bolt run` does: an autotest that
+  fails with `ExitCode 3` exits 3 as an app too.
 - For tests: `BOLT_MUTE=1` (no sound), `BOLT_WINDOWED=1` (never fullscreen, and an error does not wait for a key) and
   `BOLT_SAVES=<folder>` (another save folder).
 
