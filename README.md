@@ -111,8 +111,9 @@ Each one is a complete Blitz BASIC program with its source here, and each opens 
 
 The fifth is **[Dustline](samples/blitz/games/dustline/README.md)**: build and supply a colony on a random planet.
 
-To give a game to players who do not have Bolt, `bolt export game/main.bb` makes a Mac app of it (`--dotnet-inside`
-for an app with .NET inside); for now it makes Mac apps only. In the editor it is File > Export…. See
+To give a game to players who do not have Bolt, `bolt export game/main.bb` makes an app of it for the
+system it runs on, a Mac app on macOS and a folder with an `.exe` on Windows (`--dotnet-inside` for an app with .NET
+inside); Linux comes later. In the editor it is File > Export…. See
 [`docs/bolt-cli.md`](docs/bolt-cli.md) and the guide [`docs/help/guides/export.md`](docs/help/guides/export.md).
 
 For one idea at a time, see the short programs in [`samples/blitz`](samples/blitz): `lake` (water), `shadows`,

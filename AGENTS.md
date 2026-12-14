@@ -49,7 +49,7 @@ $B run mygame/main.bb --headless --mute --fixed-time --frames 600 --shot 60,600 
 - `Print`, `Write` and `Input` show in the window and are copied to stdout; `DebugLog` goes to stderr. Print what you
   need to check.
 - Words after `--` are the program's `CommandLine()`: `$B run main.bb --frames 900 -- autotest level 3`.
-- **`bolt export main.bb`** makes an app of the game for players without Bolt (macOS for now; `--dotnet-inside` for
+- **`bolt export main.bb`** makes an app of the game for players without Bolt (macOS and Windows for now; `--dotnet-inside` for
   an app with .NET inside). The settings are in `export.json` beside the program; an exported game saves in the
   player's folder, not beside the program. `docs/bolt-cli.md`, "bolt export", and `bolt help export`. In the editor:
   File > Export….
