@@ -22,9 +22,8 @@
 ; the sea. For the animals: beachX#, beachZ# is the sand at the water's edge east of the brook's mouth (about 40,
 ; -59), and stoneX/Y/Z#(0 .. stoneCount-1) are the tops of flat-topped boulders by the brook, from the cave down.
 ; The animals themselves are in life.bb (MakeLife, UpdateLife, called from here), the pirate home in the hall in
-; home.bb (MakeHome, called
-; from here after MakeCaveThings), and the story (the bat, the breaking bottle, physics, the blinding) in story.bb
-; (MakeStory last of all, UpdateStory storyTime# once islandInto# is known), the disco on the sea bed in disco.bb
+; home.bb (MakeHome, called from here after MakeCaveThings), and the story (the bat, the breaking bottle, physics,
+; the blinding) in story.bb (MakeStory last of all, UpdateStory storyTime# once islandInto# is known), the disco on the sea bed in disco.bb
 ; (DiscoPlace from MakeShallows, which keeps its seaweed and stones off the floor with KeepOffDisco; MakeDisco,
 ; UpdateDisco); the plants' instances are kept in plantE/plantX/plantZ so that it can clear the deer's clearing of
 ; them, and MoreBushes keeps that clearing free of the extra bushes it sets along the brook's banks.

@@ -2,6 +2,6 @@ Furniture Kit (Furniture Pack 1.0)
 Author: Kenney (www.kenney.nl)
 Page: https://opengameart.org/content/furniture-kit
 Licence: CC0 (see LICENSE.txt)
-Changes: Only table, tableRound, stoolBar, bench, chair, radio and bedSingle, as OBJ with their MTL (flat Kd colours, no textures); unchanged. This pack has no glTF files
+Changes: Only table, stoolBar and radio (the pieces the island uses), as OBJ with their MTL (flat Kd colours, no textures); unchanged. This pack has no glTF files
 
-Files: bedSingle.mtl (462 B), bedSingle.obj (15.9 KB), bench.mtl (144 B), bench.obj (8.7 KB), chair.mtl (144 B), chair.obj (8.5 KB), radio.mtl (368 B), radio.obj (32.4 KB), stoolBar.mtl (255 B), stoolBar.obj (10.6 KB), table.mtl (144 B), table.obj (8.0 KB), tableRound.mtl (144 B), tableRound.obj (5.7 KB)
+Files: radio.mtl (368 B), radio.obj (32.4 KB), stoolBar.mtl (255 B), stoolBar.obj (10.6 KB), table.mtl (144 B), table.obj (8.0 KB)

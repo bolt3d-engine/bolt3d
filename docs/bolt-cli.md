@@ -111,7 +111,7 @@ bolt run samples/blitz/level/main.bb       # LoadBSP, BSPLighting, BSPAmbientLig
 ```
 
 The island, `samples/blitz/island/main.bb`, puts them together: a 99-second tour through seven stops, with free
-flight and sound. The island plays sound (cave drips, the brook, wind, bubbles, surf); add `--mute` for silence.
+flight and sound. The island plays sound (cave drips, the brook, wind, bubbles, surf, birdsong, gulls, the story's sounds and the disco's music); add `--mute` for silence.
 Words after `--` choose how it runs (the program reads them with `CommandLine()`; they may be combined, for example
 `-- still small`):
 
@@ -120,7 +120,8 @@ Words after `--` choose how it runs (the program reads them with `CommandLine()`
 | `bolt run samples/blitz/island/main.bb` | The tour: 99 seconds through the seven stops, then the program ends. 1280 x 720. **Space**: free flight from where the tour is (move the mouse to look; W A S D to move, Q and E down and up, Shift faster); Space again: back to the tour where it left off. **Esc** ends. |
 | `bolt run samples/blitz/island/main.bb --mute` | The same without sound. |
 | `bolt run samples/blitz/island/main.bb -- small` | The same in a 640 x 360 window. |
-| `bolt run samples/blitz/island/main.bb -- still` | The tour with the island's clock standing still: no water, flame or plant moves, only the camera (how the tests draw it). |
+| `bolt run samples/blitz/island/main.bb -- still` | The tour with the island's clock standing still: no water, flame or plant moves, only the camera and the story (the bat, the shards, which run on the tour's time; how the tests draw it). |
+| `bolt run samples/blitz/island/main.bb -- shots` | Saves a picture of each stop (`shots/stop-1.bmp` .. `stop-7.bmp`, beside the program) on the still clock, then ends. Seconds after the word add pictures of those moments: `-- shots 31.5 70` also saves `shots/at-31.5.bmp` and `shots/at-70.bmp`. |
 | `bolt run samples/blitz/island/main.bb -- sweep` | 2 x 191 still frames walking from the cave's hall into the passage, once looking out and once looking back, then the program ends (a test checks that the light changes hands without a jump). |
 | `bolt run samples/blitz/island/main.bb -- path` | Draws nothing: prints the tour's camera every 0.1 s (time, yaw, pitch and `islandWet`, how far under the sea's surface the camera is), then ends (a test bounds how fast the camera turns and finds where it goes through the surface). |
 | `bolt run samples/blitz/island/main.bb --mute --release --no-wait -- bench` | Prints the frame time along the tour (the mean and the worst second of each 10 seconds) and at each of the seven stops, then ends. Use `--release`; leave `--refresh` alone (the program draws with `Flip False`, so the 60 Hz clock does not hold it back). |

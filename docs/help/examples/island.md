@@ -18,6 +18,9 @@ Run it from its own folder (the examples pane does); the media are found by rela
 - [TextureBlend](command:TextureBlend) and [EntityFX](command:EntityFX): normal maps, specular maps and the effects of the surfaces.
 - [CreateTerrain](command:CreateTerrain): the ground.
 - [CreateLight](command:CreateLight): the torches and the sun.
+- [EntityBody](command:EntityBody), [WorldGravity](command:WorldGravity) and [UpdateWorld](command:UpdateWorld): the bottle's shards, the cup and the coconut are physics bodies.
+- [ChannelLowPass](command:ChannelLowPass) and [WorldReverb](command:WorldReverb): the muffled wind and disco music, and the sound under water.
+- [CreateGodRays](command:CreateGodRays): the light shafts at the cave's mouth.
 
 ## Media
 

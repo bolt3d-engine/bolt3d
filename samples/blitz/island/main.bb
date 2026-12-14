@@ -81,7 +81,7 @@ Global dripsChannel, brookChannel, windChannel, bubblesChannel
 Global surfChannel, birdsChannel       ; the steady surf on the shore, the birdsong round the palms
 Dim gullSound(3)
 Global nextGull#                       ; the island time of the next gull's cry
-Global gullCount2, gullChannel         ; how many have cried (seeds the next one); the one that last cried
+Global gullsCried, gullChannel         ; how many have cried (seeds the next one); the one that last cried
 Global flapSound, squeakSound, thudSound ; the story's one-shots: the bat's wings and squeak, the coconut's landing
 Global flapChannel, squeakChannel, thudChannel, glassChannel
 Global flapHeard, squeakHeard, thudHeard ; whether each has been played since the story began
@@ -255,6 +255,7 @@ Function ToggleFlight()
 		MouseXSpeed() : MouseYSpeed()      ; forget how far the mouse had moved
 	Else
 		ShowPointer
+		storyTime=tourTime      ; the story ran on in free flight: back to the tour's moment (UpdateStory starts it again)
 	EndIf
 End Function
 
@@ -404,9 +405,9 @@ Function UpdateSounds(t#)
 
 	; gulls: a cry at a seeded moment (Jitter on how many have cried), one of four, loud near the beach
 	If t>=nextGull
-		gullCount2=gullCount2+1
-		nextGull=t+2.5+6*Jitter(gullCount2+9100)
-		i=Floor(Jitter(gullCount2+9200)*4) : If i>3 Then i=3
+		gullsCried=gullsCried+1
+		nextGull=t+2.5+6*Jitter(gullsCried+9100)
+		i=Floor(Jitter(gullsCried+9200)*4) : If i>3 Then i=3
 		If gullSound(i) Then gullChannel=PlaySound(gullSound(i))
 	EndIf
 	SoundNear gullChannel,beachX,GroundY(beachX,beachZ)+10,beachZ,0.8*outside,40

@@ -17,8 +17,8 @@
 ; If it goes back (a picture of an earlier moment), the story starts again from the beginning (ResetStory).
 ; Everything follows from that time alone: the bat's flight is a curve through keys in time (BAT_*), the rum's drops
 ; fly on their own curves, and physics is stepped in fixed steps of 1/60 s up to the time (StepStory), the bottle
-; breaking at the step that reaches BAT_HITS. So the shards land in the same places at any frame rate, on the still
-; clock and on the tests' clock alike. Physics is stepped only while something moves (from the break until
+; breaking at the step that reaches BAT_HITS. So the shards land in the same places at any frame rate on a fresh run
+; (the tour and the tests start fresh; after a ResetStory one shard can differ by a few pixels). Physics is stepped only while something moves (from the break until
 ; SETTLE seconds later, and while the coconut falls); then the bodies are taken away and the pieces stay where they
 ; lie. No Rnd here: Jitter (world.bb) shapes and throws the shards.
 ;
@@ -34,7 +34,7 @@
 ;   11 - 27    it leads the camera into the passage and along it, a few rings ahead, and out of the mouth
 ;   30.3      the tour's camera comes out of the mouth (tourOutAt#, tour.bb): the blinding (BLIND_*)
 ;   27 - 46    on down the brook ahead of the camera, circling over the brook while the camera looks up at the sun
-;   46         over the palm by the brook's mouth: the coconut falls (COCONUT_DROPS) and rolls down the sand
+;   45.4       over the palm by the brook's mouth: the coconut falls (COCONUT_DROPS) and rolls down the sand
 ;   46 - 62    out over the shallows and away to sea, until it is gone (hidden from BAT_GONE)
 
 Const BAT_FLIES#=4.6, BAT_HITS#=6.5
