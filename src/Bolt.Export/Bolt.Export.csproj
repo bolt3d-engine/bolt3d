@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Bolt.Export</RootNamespace>
+    <AssemblyName>Bolt.Export</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Test projects only: tests/Shared/RoslynBackend.cs is linked into all three. -->
+    <InternalsVisibleTo Include="Bolt.Export.Tests" />
+    <InternalsVisibleTo Include="Bolt.Blitz.Tests" />
+    <InternalsVisibleTo Include="Bolt.Blitz.SmokeTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Bolt.Blitz\Bolt.Blitz.csproj" />
+  </ItemGroup>
+
+</Project>
