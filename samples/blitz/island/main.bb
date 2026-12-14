@@ -7,7 +7,7 @@
 ;                                       Shift faster); Space again: back to the tour where it was. Esc ends.
 ;   bolt run main.bb --mute           the same without sound
 ;   bolt run main.bb -- still         the island's clock stands still: no water, flame or plant moves, only the
-;                                       camera (the tests' pictures)
+;                                       camera and the story (the bat, the shards: on the tour's time) (the tests' pictures)
 ;   bolt run main.bb -- small         in a 640 x 360 window instead of 1280 x 720
 ;   bolt run main.bb -- sweep         2 x 191 still frames walking from the hall into the passage, looking out and
 ;                                       looking back (a test checks that the light changes hands without a jump)
@@ -19,7 +19,7 @@
 ;                                       file) on the still clock, then ends; seconds after the word add pictures
 ;                                       of those moments: -- shots 31.5 70 also saves shots/at-31.5.bmp, at-70.bmp
 ;
-; The five files:
+; The six files:
 ;   src/world.bb  builds the island (MakeIsland) and keeps it alive: UpdateIsland camera,time# once a frame before
 ;              RenderWorld moves water, flames, drops, bubbles and the volcano's steam and does everything that
 ;              follows from where the camera is (the cave's darkness, which lights cast shadows, fog above and
@@ -29,6 +29,9 @@
 ;              fish, gulls and deer.
 ;   src/home.bb   the abandoned pirate home round the walls of the cave's hall (bed, table and stools, chests,
 ;              crates, torn flags and sails), made by MakeIsland; nothing in it moves.
+;   src/story.bb  the bat that breaks the rum bottle and leads the way out, the shards, the cup and a coconut with
+;              Bolt's physics, and the blinding at the cave's mouth, made by MakeIsland and run by UpdateIsland on the
+;              story's time (storyTime#, below)
 ;   src/tour.bb   the tour's timeline (TourAt camera,seconds#; the stops and what each shows are listed there) and
 ;              the camera effects, set once a frame from islandInto# and islandWet# (TourEffects).
 ;   main.bb       this file: the loop, free flight, and the sound.
@@ -37,15 +40,19 @@
 ; mirror picture has to zoom with it.
 ;
 ; Time: the tour's loop asks MilliSecs() once before it starts and then once a frame, nowhere else (a test puts its
-; own clock in its place and counts on that). The island's time (water, flames) runs on in free flight; the tour's time stands still there.
+; own clock in its place and counts on that). The island's time (water, flames) runs on in free flight; the tour's
+; time stands still there. The story's time (storyTime#, story.bb) is the tour's, and runs on with the island's in
+; free flight (with still, it stands still there); the test modes set it to the moment they show. The bat flies and
+; physics steps on it, so the bottle breaks at the same moment and the shards land in the same places on any clock.
 ;
 ; Sound: four loops whose loudness follows the camera (drips in the cave, the brook near it, wind outside, bubbles
 ; under water, where everything else is turned down) and the surf: single waves at random moments, as loud as the
-; shore is near.
+; shore is near. The bottle's breaking is heard once, as it breaks (glass-break).
 
 Include "src/world.bb"
 Include "src/life.bb"
 Include "src/home.bb"
+Include "src/story.bb"
 Include "src/tour.bb"
 
 Const KEY_ESC=1, KEY_SPACE=57, KEY_W=17, KEY_A=30, KEY_S=31, KEY_D=32, KEY_Q=16, KEY_E=18, KEY_SHIFT=42
@@ -55,6 +62,7 @@ Global dripsChannel, brookChannel, windChannel, bubblesChannel
 Dim waveSound(3)
 Global nextWave#             ; the island time at which the next wave breaks
 Global waveChannel           ; the wave that last broke: turned up and down with the loops while it sounds
+Global glassSound, glassHeard ; the bottle breaking (story.bb), and whether it has been played since the story began
 Global flyFocus#             ; the depth of field easing out in free flight
 Global flying                ; free flight
 Global flyPitch#, flyYaw#
@@ -77,6 +85,7 @@ Flip      ; building drew into textures (the water's cube maps): the first frame
 If Instr(words,"path")
 	For n=0 To tourEnd*10
 		TourAt camera,n/10.0
+		storyTime=n/10.0
 		UpdateIsland camera,5
 		Print (n/10.0)+" "+EntityYaw(camera)+" "+EntityPitch(camera)+" "+islandWet
 	Next
@@ -117,6 +126,7 @@ If Instr(words,"bench")
 		total#=0 : worst#=0
 		For second=leg*10 To leg*10+9
 			TourAt camera,second
+			storyTime=second
 			For frame=1 To 40
 				If frame=11 Then start=MilliSecs()
 				UpdateIsland camera,MilliSecs()/1000.0 : TourEffects tourFocus : RenderWorld : Flip False
@@ -129,6 +139,7 @@ If Instr(words,"bench")
 	Next
 	For n=1 To 7
 		TourAt camera,stopTime(n)
+		storyTime=stopTime(n)
 		For frame=1 To 340
 			If frame=41 Then start=MilliSecs()
 			UpdateIsland camera,MilliSecs()/1000.0 : TourEffects tourFocus : RenderWorld : Flip False
@@ -171,6 +182,8 @@ Repeat
 		tourTime=tourTime+seconds
 		TourAt camera,tourTime
 	EndIf
+	; the story's time: the tour's, running on with the island's in free flight (story.bb)
+	If Not (flying And still) Then storyTime=storyTime+seconds
 
 	islandTime#=(now-start)/1000.0
 	If still Then islandTime=5
@@ -188,6 +201,7 @@ End
 Function Shot(t#,file$)
 	Local frame
 	TourAt camera,t
+	storyTime=t
 	For frame=1 To 3
 		UpdateIsland camera,5
 		TourEffects tourFocus
@@ -252,6 +266,7 @@ Function MakeSounds()
 		waveSound(i)=LoadSound("media/beach-waves/wave_"+(i+1)+".ogg")
 	Next
 	nextWave=2
+	glassSound=LoadSound("media/glass-break/glass-break.ogg")
 End Function
 
 Function Loudness(channel,volume#)
@@ -280,6 +295,10 @@ Function UpdateSounds(t#)
 
 	; bubbles: under water
 	Loudness bubblesChannel,0.8*islandWet
+
+	; the bottle breaking, once, at the step of the story's time where it breaks (again if the story starts again)
+	If storyBroken And (Not glassHeard) And glassSound Then PlaySound glassSound
+	glassHeard=storyBroken
 
 	; surf: a wave now and then, louder the nearer the shore is (where the ground is near the sea's level)
 	If t>=nextWave

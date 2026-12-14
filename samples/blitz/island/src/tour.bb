@@ -18,19 +18,26 @@
 ;
 ; The timeline (seconds):
 ;    0 -  3   1 Cave      the hall: pool, gold with the emblem, torches, drops; at the sides of the picture the
-;                         abandoned pirate home (home.bb): a chest and crates, a torn flag and a rag of sail
-;    3 -  9               to the barrel
-;    9 - 12   2 Bottle    the hall through the rum bottle, the depth of field on
-;   12 - 25               turning round to the passage (4.5 s), through the bend where the light changes hands,
-;                         and along the passage
-;   25 - 27   3 Exit      the mouth ahead, glow and a too-bright day outside
-;   27 - 36.5             out into the day (the eye adapts: glow and brightness ease off), down the brook to a
-;                         stop under a palm leaning over it; ahead on the right, deer in a clearing (one walking
-;                         across, two grazing: life.bb)
+;                         abandoned pirate home (home.bb): a chest and crates, a torn flag and a rag of sail; at the
+;                         right edge, beside the rag, a bat hanging upside down on the wall (story.bb)
+;    3 -  4.6             to behind the bottle on the barrel, turning to the bat and zooming in on it
+;    4.6 - 6.8            the bat drops off and flies across the pool at the camera; the camera turns back to the
+;                         bottle, which the bat strikes at 6.5 s (BAT_HITS): shards, the cup and the rum fly
+;    6.8 - 11 2 Bottle    the hall through where the bottle stood, the depth of field on: the shards and the cup come
+;                         to rest on the barrel and the floor (physics), the rum's stain spreads
+;   11 - 25               turning round to the passage (5.5 s), through the bend where the light changes hands,
+;                         and along the passage, looking at the bat flying a few rings ahead
+;   25 - 27   3 Exit      the mouth ahead, glow and a too-bright day outside; the bat flies out through it
+;   27 - 36.5             out into the day: coming out of the mouth (about 30.3 s) the camera is blinded, the picture
+;                         white for most of a second and then clearing (blinding#, story.bb); the eye adapts: glow
+;                         and brightness ease off; down the brook (the bat ahead) to a stop under a palm leaning over
+;                         it; ahead on the right, deer in a clearing (one walking across, two grazing: life.bb)
 ;   36.5 - 38.5           looking up, standing still
 ;   38.5 - 41 4 Forest    up through the palm's fronds into the midday sun: god rays
 ;   41 - 43               looking down again, standing still: the deer again
-;   43 - 56               along the brook (flowing downstream; river stones on its banks, crabs crawling between the larger
+;   43 - 56               the bat leads on; at 45.4 s it knocks a coconut out of a palm on the sand west of the
+;                         brook's mouth, which falls and rolls (physics), and flies away out to sea; along the brook
+;                         (flowing downstream; river stones on its banks, crabs crawling between the larger
 ;                         ones; at its mouth it runs out among stones and tufts of grass into the sea) to the wide beach with
 ;                         its parasols, crabs and lobsters on the sand either side of the brook's mouth and gulls
 ;                         circling over it, and out over the shallows (a school of fish round the wreck)
@@ -43,7 +50,8 @@
 ;   86 - 90   7 Surface   the whole island and its mirror image, the volcano on its top with a wisp of steam
 ;                         rising from the crater; the program ends at 90
 ;
-; Effects are not keyed to the clock but follow the camera, so they are right in free flight too: in the cave a
+; Effects are not keyed to the clock but follow the camera, so they are right in free flight too (the blinding too: it
+; starts whenever the camera comes out of the mouth, and runs its course on the story's time): in the cave a
 ; warm, glowing picture; in the passage a strong glow and a brighter picture (the eye still used to the dark), which
 ; ease off over the first metres outside; outside god rays from the sun and edge smoothing; under the sea a
 ; blue-green tint and a wobble, which fade in with the fog over the first centimetres under the
@@ -64,6 +72,7 @@ Global tourEnd#
 Global tourFocus#           ; set by TourAt: how much the depth of field is on
 Global tourLook             ; a pivot the camera is pointed at
 Global fxRays, fxGlow, fxFocus, fxFilter, fxWobble, fxSmooth
+Global blindQuad            ; a white sprite just in front of the camera: the blinding at the cave's mouth
 
 ; one more key
 Function TourKey(t#,x#,y#,z#,lx#,ly#,lz#,zoom#,focus#,rest)
@@ -95,6 +104,13 @@ Function TourCaveKey(t#,r#,ahead#,rest)
 	TourKey t,x,CAVE_FLOOR+1.6,z,wallX,CAVE_FLOOR+1.2,wallZ,1,0,rest
 End Function
 
+; a key in the cave: on its axis at ring r, eye height, looking at where the bat is at time t (story.bb)
+Function TourBatKey(t#,r#)
+	CaveAxis r
+	BatAt t
+	TourKey t,wallX,CAVE_FLOOR+1.6,wallZ,batX,batY,batZ,1,0,False
+End Function
+
 ; a key over the brook's point i, `up` above the water, looking at the brook `ahead` points on (and `side` beside it)
 Function TourBrookKey(t#,i,up#,ahead,side#,rest)
 	Local j=i+ahead
@@ -111,18 +127,23 @@ Function MakeTour()
 	TourKey 0,-4.2,CAVE_FLOOR+1.55,22.4,goldX+0.5,CAVE_FLOOR+0.9,goldZ,1.2,0,True
 	TourRest 3 : stopTime(1)=2
 
-	; 2 the bottle: a little way behind it, on the line from the gold through the bottle
+	; 2 the bottle: a little way behind it, on the line from the gold through the bottle. On the way there the camera
+	; turns to the bat hanging on the north wall (story.bb) and zooms in on it; as it drops off and comes across the
+	; pool the camera turns back to the bottle, which the bat strikes (BAT_HITS); the shards come to rest.
 	x=barrelX+0.05 : y=bottleY+0.24 : z=barrelZ-0.05
 	dx=goldX+1.0-x : dy=CAVE_FLOOR+0.7-y : dz=goldZ-z
 	l=Sqr(dx*dx+dy*dy+dz*dz)
-	TourKey 9,x-dx/l*0.8,y-dy/l*0.8+0.02,z-dz/l*0.8,goldX+1.0,CAVE_FLOOR+0.7,goldZ,1.5,1,True
-	TourRest 12 : stopTime(2)=10.5
+	x=x-dx/l*0.8 : y=y-dy/l*0.8+0.02 : z=z-dz/l*0.8
+	BatAt 0
+	TourKey BAT_FLIES,x,y,z,batX,batY,batZ,2.6,0,True
+	TourKey 6.8,x,y,z,goldX+1.0,CAVE_FLOOR+0.7,goldZ,1.5,1,True
+	TourRest 11 : stopTime(2)=9.5
 
-	; round the end of the pool into the passage and along it
-	TourCaveKey 16.5,33,7,False
-	TourCaveKey 18,30,7,False
-	TourCaveKey 20,24,7,False
-	TourCaveKey 22.5,18,7,False
+	; round the end of the pool into the passage and along it, looking at the bat flying ahead
+	TourBatKey 16.5,33
+	TourBatKey 18,30
+	TourBatKey 20,24
+	TourBatKey 22.5,18
 	; 3 the exit
 	CaveAxis 12 : x=wallX : z=wallZ
 	CaveAxis 1
@@ -220,6 +241,12 @@ Function MakeEffects(cam,still)
 	AddCameraEffect cam,fxFilter
 	AddCameraEffect cam,fxWobble
 	AddCameraEffect cam,fxSmooth
+	blindQuad=CreateSprite(cam)
+	PositionEntity blindQuad,0,0,0.2
+	EntityFX blindQuad,1+8
+	EntityOrder blindQuad,-1
+	EntityCastShadows blindQuad,0
+	HideEntity blindQuad
 End Function
 
 ; a value of key k's: which = 0..2 where the camera is, 3 yaw, 4 pitch, 6 zoom, 7 depth of field
@@ -268,11 +295,19 @@ Function TourEffects(focus#)
 	EffectEnable fxRays,level>0
 	GodRaysStrength fxRays,level
 
-	; glow: soft outside, strong in the passage (the day ahead blooms), warm in the hall; none under water
-	EffectEnable fxGlow,dry>0
-	GlowThreshold fxGlow,Mix(Mix(0.85,0.6,cave),0.7,hall)
-	GlowStrength fxGlow,Mix(Mix(0.4,1.0,cave),0.9,hall)*dry
-	GlowRadius fxGlow,Mix(Mix(10,20,cave),14,hall)
+	; glow: soft outside, strong in the passage (the day ahead blooms), warm in the hall; none under water. Coming
+	; out of the cave's mouth the day blinds (blinding#, story.bb): the glow at its strongest and the picture white
+	; for a moment, then both ease back
+	EffectEnable fxGlow,dry>0 Or blinding>0
+	GlowThreshold fxGlow,Mix(Mix(Mix(0.85,0.6,cave),0.7,hall),0,blinding)
+	GlowStrength fxGlow,Mix(Mix(Mix(0.4,1.0,cave),0.9,hall)*dry,3,blinding)
+	GlowRadius fxGlow,Mix(Mix(Mix(10,20,cave),14,hall),32,blinding)
+	If blinding>0
+		ShowEntity blindQuad
+		EntityAlpha blindQuad,blinding
+	Else
+		HideEntity blindQuad
+	EndIf
 
 	; depth of field: only where the tour asks for it
 	EffectEnable fxFocus,focus>0

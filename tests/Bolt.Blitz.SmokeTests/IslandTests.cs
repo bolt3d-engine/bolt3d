@@ -25,7 +25,7 @@ public sealed class IslandTests(ITestOutputHelper log)
     static readonly string[] Stops = ["cave", "bottle", "exit", "forest", "shallows", "dive", "surface"];
 
     /// <summary>The tour's time at the middle of each stop's rest, in half seconds (tour.bb: stopTime), and its end.</summary>
-    static readonly int[] StopHalfSeconds = [4, 21, 52, 79, 115, 139, 176];
+    static readonly int[] StopHalfSeconds = [4, 19, 52, 79, 115, 139, 176];
     const int TourEndHalfSeconds = 180;
 
     static string Here([CallerFilePath] string thisFile = "") => Path.GetDirectoryName(thisFile)!;
@@ -261,12 +261,15 @@ public sealed class IslandTests(ITestOutputHelper log)
     /// goes through the sea's surface and where it passes the passage torch at arm's length (27 to 29 s: drawn coarsely,
     /// the flame sweeping through the picture looks like a jump; likewise 30.5 to 32 s, where the rim of the cave's mouth
     /// sweeps out of the picture), every 0.1 s elsewhere. <see cref="The_tours_camera_never_turns_faster_than_a_bound"/>
-    /// checks that the crossings are where this says.</summary>
-    static readonly (int From, int To, int Every)[] Stretches =
-        [(0, 27000, 100), (27000, 29000, 20), (29000, 30500, 100), (30500, 32000, 20), (32000, 62500, 100), (62500, 64000, 20), (64000, 74000, 100), (74000, 75500, 20), (75500, 90000, 100)];
+    /// checks that the crossings are where this says. One stretch is drawn but not checked for jumps (Blinding): 30.1 to
+    /// 31.8 s, where the camera comes out of the cave's mouth and the day blinds it (story.bb: white within 0.15 s at
+    /// about 30.25 s, easing back by 31.7 s); its frames still count for "never stays dark".</summary>
+    static readonly (int From, int To, int Every, bool Blinding)[] Stretches =
+        [(0, 27000, 100, false), (27000, 29000, 20, false), (29000, 30100, 100, false), (30100, 31800, 20, true), (31800, 32000, 20, false),
+         (32000, 62500, 100, false), (62500, 64000, 20, false), (64000, 74000, 100, false), (74000, 75500, 20, false), (75500, 90000, 100, false)];
 
-    /// <summary>The fastest the tour's camera may turn, in degrees a second (measured: 47, turning from the bottle to
-    /// the passage; 188 when that turn is given 1.2 s instead of 4.5).</summary>
+    /// <summary>The fastest the tour's camera may turn, in degrees a second (measured: 39, turning from the bottle to
+    /// the passage over 5.5 s; 188 when that turn, then 4.5 s, was given 1.2 s).</summary>
     const double MostTurnRate = 90;
 
     /// <summary>The tour's camera never whips round: <c>path</c> prints its yaw, its pitch and islandWet every 0.1 s of
@@ -367,6 +370,7 @@ public sealed class IslandTests(ITestOutputHelper log)
         var worstAt = 0;
         for (var k = 0; k < stretches.Length; k++)
         {
+            if (stretches[k].Blinding) continue;   // the white flash at the cave's mouth is meant to jump
             var frames = Enumerable.Range(0, count).Where(i => stretchOf[i] == k).ToArray();
             var steps = new double[frames.Length - 1];
             var fine = stretches[k].Every < 100;

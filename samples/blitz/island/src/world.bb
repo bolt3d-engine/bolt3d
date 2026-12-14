@@ -20,9 +20,11 @@
 ; downstream (its textures scroll in UpdateIsland) and fades into its banks and into the sea. For the animals: beachX#,
 ; beachZ# is the sand at the water's edge east of the brook's mouth (about 40, -59), and stoneX/Y/Z#(0 ..
 ; stoneCount-1) are the tops of flat-topped boulders by the brook, from the cave down. The animals themselves are
-; in life.bb (MakeLife, UpdateLife, called from here), and the pirate home in the hall in home.bb (MakeHome, called
-; from here after MakeCaveThings); the plants' instances are kept in plantE/plantX/plantZ so that it can clear the
-; deer's clearing of them, and MoreBushes keeps that clearing free of the extra bushes it sets along the brook's banks.
+; in life.bb (MakeLife, UpdateLife, called from here), the pirate home in the hall in home.bb (MakeHome, called
+; from here after MakeCaveThings), and the story (the bat, the breaking bottle, physics, the blinding) in story.bb
+; (MakeStory last of all, UpdateStory storyTime# once islandInto# is known); the plants' instances are kept in
+; plantE/plantX/plantZ so that it can clear the deer's clearing of them, and MoreBushes keeps that clearing free of
+; the extra bushes it sets along the brook's banks.
 ;
 ;   SetIslandZoom cam,z# the camera's zoom. Never call CameraZoom yourself: the sea's mirror camera must zoom with
 ;                        the camera, so the zoom is kept here (islandZoom#). (Written before GetCameraZoom existed; it could read it back now.)
@@ -127,6 +129,7 @@ Global brookWater, brookInCave, poolWater
 Global beachX#, beachZ#                  ; the sand at the water's edge, east of the brook's mouth: about 40, -59 (MakeBeach)
 Dim stoneX#(63), stoneY#(63), stoneZ#(63) ; the tops of the larger stones along the brook, from the cave down (MakeBrookStones)
 Global stoneCount
+Global islandPalm                        ; the leaning palm (MakeForest), for the coconut's palm (story.bb)
 Global tuft, lowBush                     ; a tuft of grass and a low bush (MakeForest), for the brook's mouth (MouthStones)
 Const ROUND_STONES=6                     ; shapes of the rounded stones (MakeRoundStone): 0 and 1 flat-topped boulders
 Const STONE_LAND=0, STONE_CAVE=6, STONE_SEA=12   ; the first of each kind's six: dry, wet and dark, green under the sea
@@ -1238,6 +1241,7 @@ Function MakeForest()
 		If file="tropical-shrubs/shrub_4" Then lowBush=plant
 	Forever
 	SunPalm palm
+	islandPalm=palm
 	MoreBushes bush1,bush3,leafy
 	MakeVolcano little,bush1,bush3,leafy
 	; a few logs by the brook
@@ -1817,6 +1821,7 @@ Function MakeIsland(still)
 	Local k
 	For k=0 To 3*ROUND_STONES-1 : HideEntity roundStone(k) : Next
 	MakeMirrors
+	MakeStory
 End Function
 
 ; ---------------------------------------------------------------- every frame
@@ -1992,6 +1997,7 @@ Function UpdateIsland(cam,t#)
 	UpdateCave t
 	UpdateLife t
 	UpdateSteam t
+	UpdateStory storyTime
 
 	; ---- bubbles rise from the sea bed and sway
 	For n=0 To BUBBLES-1
