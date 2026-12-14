@@ -52,17 +52,24 @@ internal sealed class ExpressionPrinter(Names names, StringBuilder output)
         while (true)
         {
             if (node.NodeType == ExpressionType.Extension && node.CanReduce) node = node.Reduce();
-            else if (node is BlockExpression { Expressions.Count: 1 } single && single.Type == single.Result.Type) node = single.Result;
+            else if (node is BlockExpression block && block.Type == block.Result.Type && block.Expressions.SkipLast(1).All(HasNoEffect)) node = block.Result;
             else if (node is UnaryExpression { NodeType: ExpressionType.Convert, Method: null } same && same.Type == same.Operand.Type) node = same.Operand;
             else return node;
         }
     }
 
+    /// <summary>Whether a leading part of a value block can be left out: it only gives a value nobody reads.</summary>
+    static bool HasNoEffect(Expression part) => Transparent(part) is ConstantExpression or DefaultExpression or ParameterExpression;
+
+    /// <summary>How tightly <paramref name="node"/> binds as <see cref="Print"/> prints it (a node already
+    /// <see cref="Transparent"/>, so what is printed is this node itself, never a part of it).</summary>
     int Precedence(Expression node) => node switch
     {
         ConstantExpression c => c.Value is null || Literal(c.Value, c.Type).StartsWith('-') ? Unary : Primary,
         BinaryExpression { NodeType: ExpressionType.Assign } => Assignment,
         ConditionalExpression => Conditional,
+        // `new int[n][i]` would be a jagged array: bracketed wherever a primary is wanted.
+        NewArrayExpression { NodeType: ExpressionType.NewArrayBounds } => Unary,
         UnaryExpression { NodeType: ExpressionType.Negate or ExpressionType.Not or ExpressionType.Convert } => Unary,
         _ when Infix(node) is { } infix => infix.Precedence,
         _ => Primary,
@@ -125,7 +132,7 @@ internal sealed class ExpressionPrinter(Names names, StringBuilder output)
                 {
                     if (init.Bindings[k] is not MemberAssignment binding) throw Unsupported(node, "a member binding other than an assignment");
                     if (k > 0) output.Append(", ");
-                    output.Append(MemberName(binding.Member)).Append(" = ");
+                    output.Append(MemberName(binding.Member, node)).Append(" = ");
                     Value(binding.Expression, Assignment);
                 }
                 output.Append(" }");
@@ -134,6 +141,8 @@ internal sealed class ExpressionPrinter(Names names, StringBuilder output)
                 output.Append("new ").Append(names.Type(array.Type.GetElementType()!)).Append("[] ");
                 Arguments(array.Expressions, '{', '}');
                 return;
+            case NewArrayExpression { NodeType: ExpressionType.NewArrayBounds } array when array.Type.GetElementType()!.IsArray:
+                throw Unsupported(node, "a new array of arrays");
             case NewArrayExpression { NodeType: ExpressionType.NewArrayBounds } array:
                 output.Append("new ").Append(names.Type(array.Type.GetElementType()!));
                 Arguments(array.Expressions, '[', ']');
@@ -288,7 +297,7 @@ internal sealed class ExpressionPrinter(Names names, StringBuilder output)
             return;
         }
         Value(m.Expression, Primary);
-        output.Append('.').Append(MemberName(m.Member));
+        output.Append('.').Append(MemberName(m.Member, m));
     }
 
     /// <summary>The field of the program class that <paramref name="m"/> reads: <c>Field(Convert(Field(null,
@@ -311,11 +320,12 @@ internal sealed class ExpressionPrinter(Names names, StringBuilder output)
     }
 
     /// <summary>A member of a Type class by its Blitz field's name; any other public member by its own name.</summary>
-    string MemberName(MemberInfo member)
+    string MemberName(MemberInfo member, Expression node)
     {
         if (names.Storage is { } storage && member.DeclaringType is { } declaring && storage.TypeOf.TryGetValue(declaring, out var type))
-            return names.Field(type.Members.First(f => f.Name == member.Name));
-        return IsPublic(member) ? member.Name : throw new NotSupportedException($"member {member.DeclaringType?.Name}.{member.Name} is not public");
+            return names.Field(type.Members.FirstOrDefault(f => f.Name == member.Name)
+                ?? throw Unsupported(node, $"Type {type.Name} has no Blitz field {member.Name}"));
+        return IsPublic(member) ? member.Name : throw Unsupported(node, $"member {member.DeclaringType?.Name}.{member.Name} is not public");
     }
 
     static bool IsPublic(MemberInfo member) => member.DeclaringType?.IsVisible == true && member switch
@@ -392,12 +402,8 @@ internal sealed class ExpressionPrinter(Names names, StringBuilder output)
             output.Append(')');
             return;
         }
-        var effects = parts.SkipLast(1).Where(p => p is not (ConstantExpression or DefaultExpression or ParameterExpression)).ToList();
-        if (effects.Count == 0)
-        {
-            Value(parts[^1], 0);
-            return;
-        }
+        // A block whose leading parts all have no effect never gets here: Transparent prints its last part in its place.
+        var effects = parts.SkipLast(1).Where(p => !HasNoEffect(p)).ToList();
         if (effects is [MethodCallExpression { Object: null } only] && only.Type == typeof(void) && parts[^1] is ConstantExpression { Value: 0 })
         {
             output.Append(names.VoidWrapper(only.Method));

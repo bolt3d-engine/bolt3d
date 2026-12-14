@@ -9,9 +9,11 @@ namespace Bolt.Export;
 /// makes a C# name.
 ///
 /// Every Blitz name gets a prefix that ends in <c>_</c> (<c>g_</c> globals, <c>F_</c> functions, <c>a_</c> arrays,
-/// <c>l_</c> lists, <c>T_</c> Type classes, <c>f_</c> their fields), and every variable of a body is numbered
+/// <c>a&lt;k&gt;_</c> their scales, <c>l_</c> lists, <c>T_</c> Type classes, <c>f_</c> their fields), and every variable of a body is numbered
 /// (<c>v&lt;n&gt;_name</c>, <c>t&lt;n&gt;</c> without a name), so no printed name is a C# keyword and no two clash: a
-/// local called <c>g_score</c> prints as <c>v0_g_score</c>, never as the global <c>score</c>'s <c>P.g_score</c>.
+/// local called <c>g_score</c> prints as <c>v0_g_score</c>, never as the global <c>score</c>'s <c>P.g_score</c>. Only
+/// the Blitz name follows the prefix, never a number after it: Blitz names may contain <c>_</c>, so a scale printed as
+/// <c>a_grid_0</c> would be the elements of <c>Dim grid_0</c>.
 /// Program-wide names live in the static class <c>P</c>.</summary>
 internal sealed class Names
 {
@@ -31,8 +33,9 @@ internal sealed class Names
 
     public string Function(FunctionSymbol function) => "P.F_" + function.Name;
 
-    /// <summary>A Dim array's elements (<paramref name="scale"/> -1) or the scale of one of its dimensions.</summary>
-    public string Array(ArraySymbol array, int scale) => scale < 0 ? "P.a_" + array.Name : $"P.a_{array.Name}_{scale}";
+    /// <summary>A Dim array's elements (<paramref name="scale"/> -1), <c>P.a_name</c>, or the scale of one of its
+    /// dimensions, <c>P.a&lt;k&gt;_name</c>.</summary>
+    public string Array(ArraySymbol array, int scale) => scale < 0 ? "P.a_" + array.Name : $"P.a{scale}_{array.Name}";
 
     /// <summary>The list of a Type's objects.</summary>
     public string List(TypeSymbol type) => "P.l_" + type.Name;

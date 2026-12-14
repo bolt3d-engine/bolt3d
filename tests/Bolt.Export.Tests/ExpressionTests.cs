@@ -66,6 +66,8 @@ public class ExpressionTests
             Type enemy
               Field class, objects$, string
             End Type
+            Dim grid(2, 2)
+            Dim grid_0(3)
             Function F(P, B)
               Local g_score = 1, a_grid = 2, l_enemy = 3, string = 4, v0_g_score = 5
               score = score + g_score
@@ -75,8 +77,10 @@ public class ExpressionTests
             End Function
             Print F(1, 2)
             Print score
+            grid(1, 2) = 4 : grid_0(3) = 5
+            Print grid(1, 2) + grid_0(3)
             """);
-        Assert.Equal("826\n8\n", trees);
+        Assert.Equal("826\n8\n9\n", trees);
         Assert.Equal(trees, printed);
     }
 
@@ -183,6 +187,43 @@ public class ExpressionTests
         Assert.Equal("v1_a * 2", Print(Expression.Multiply(Expression.Block(a), Expression.Constant(2)), t, a));
     }
 
+    [Fact] public void Scales_never_clash_with_arrays()
+    {
+        var names = new Names();
+        var (grid, grid0) = (new ArraySymbol("grid", TypeTag.Int, 2), new ArraySymbol("grid_0", TypeTag.Int, 1));
+        Assert.Equal("P.a0_grid", names.Array(grid, 0));
+        Assert.Equal("P.a_grid_0", names.Array(grid0, -1));
+        Assert.NotEqual(names.Array(grid, 0), names.Array(grid0, -1));
+    }
+
+    [Fact] public void A_block_with_leading_parts_of_no_effect_keeps_its_brackets()
+    {
+        var (a, b) = (Expression.Variable(typeof(int), "a"), Expression.Variable(typeof(int), "b"));
+        Assert.Equal("(v0_a + v1_b) * 2", Print(Expression.Multiply(Expression.Block(b, Expression.Add(a, b)), Expression.Constant(2)), a, b));
+        Assert.Equal("(v0_a + v1_b) * 2", Print(Expression.Multiply(Expression.Block(Expression.Constant(1), Expression.Default(typeof(int)), Expression.Add(a, b)), Expression.Constant(2)), a, b));
+        Assert.Equal("-(-v0_a)", Print(Expression.Negate(Expression.Block(b, Expression.Negate(a))), a, b));
+    }
+
+    [Fact] public void References_compare_as_objects()
+    {
+        var (x, y) = (Expression.Variable(typeof(BlitzObjectList), "x"), Expression.Variable(typeof(BlitzObjectList), "y"));
+        Assert.Equal("(object)v0_x == (object)v1_y", Print(Expression.Equal(x, y), x, y));
+        Assert.Equal("(object)v0_x != null", Print(Expression.NotEqual(x, Expression.Constant(null, typeof(BlitzObjectList))), x));
+        Assert.Equal("(object)v0_x == (object)v1_y", Print(Expression.ReferenceEqual(x, y), x, y));
+        var s = Expression.Variable(typeof(string), "s");
+        Assert.Equal("v0_s == \"a\"", Print(Expression.Equal(s, Expression.Constant("a")), s));
+    }
+
+    [Fact] public void New_arrays_print_or_are_refused()
+    {
+        var i = Expression.Variable(typeof(int), "i");
+        var bounds = Expression.NewArrayBounds(typeof(int), Expression.Constant(3));
+        Assert.Equal("new int[3]", Print(bounds));
+        Assert.Equal("(new int[3])[v0_i]", Print(Expression.ArrayAccess(bounds, i), i));
+        Assert.Equal("new int[] {1, 2}[v0_i]", Print(Expression.ArrayAccess(Expression.NewArrayInit(typeof(int), Expression.Constant(1), Expression.Constant(2)), i), i));
+        Assert.Throws<NotSupportedException>(() => Print(Expression.NewArrayBounds(typeof(int[]), Expression.Constant(3))));
+    }
+
     [Fact] public void Unknown_nodes_are_refused_by_kind()
     {
         var e = Assert.Throws<NotSupportedException>(() => Print(Expression.Lambda<Func<int>>(Expression.Constant(1))));
@@ -249,7 +290,7 @@ public class ExpressionTests
             name = "x" + score
             """));
         // The call stores its statement's id again: the array element after it can still fail.
-        Assert.Contains(values, v => v.StartsWith("B.At(P.F_f(P.g_score), ", StringComparison.Ordinal) && v.EndsWith(") + P.a_grid[1 + 2 * P.a_grid_0]", StringComparison.Ordinal));
+        Assert.Contains(values, v => v.StartsWith("B.At(P.F_f(P.g_score), ", StringComparison.Ordinal) && v.EndsWith(") + P.a_grid[1 + 2 * P.a0_grid]", StringComparison.Ordinal));
         Assert.Contains(values, v => v.Contains("f_hp") && v.Contains("f_class") && v.Contains("B.Live<T_enemy>("));
         Assert.Contains("\"x\" + global::Bolt.Blitz.BlitzConvert.ToString(P.g_score)", values);
     }
