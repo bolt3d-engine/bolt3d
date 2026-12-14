@@ -101,6 +101,16 @@ public sealed class CliHelpTests
         Assert.Contains("physics-3d", r.Out);
         Assert.Contains("first-window", r.Out);
         Assert.Contains("agents", r.Out);
+        Assert.Contains("export (making an app", r.Out);
+    }
+
+    [Fact]
+    public void Export_is_the_export_guide()
+    {
+        var r = Help("export");
+        Assert.Equal(0, r.Exit);
+        Assert.StartsWith("# Exporting a game as an app", r.Out);
+        Assert.Contains("## Signing", r.Out);
     }
 
     [Fact]

@@ -95,7 +95,7 @@ End
 
 ![The Bolt3D editor: examples on the left, a program in the middle, help on the right](docs/images/ide.png)
 
-Press F5 to run and F1 for help on the word at the cursor. The help, six tutorials and the examples are built in and work
+Press F5 to run and F1 for help on the word at the cursor. The help, seven tutorials and the examples are built in and work
 offline. The guide is [`docs/ide.md`](docs/ide.md).
 
 ## Games made with it

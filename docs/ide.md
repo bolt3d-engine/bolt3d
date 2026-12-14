@@ -456,7 +456,7 @@ every media file is credited, every row is whole, and a program that loads a cre
 1. Write the finished program as `samples/blitz/tutorials/<nn>-<name>/main.bb`, with the media it loads in
    `media/<work>/` beside it. The last `bb run` block of the page must be this program, word for word.
 2. Write the page `docs/help/tutorials/<nn>-<name>.md`: a level-1 heading, a short introduction, then steps with a
-   small block of code each (the six existing pages show the shape).
+   small block of code each (the seven existing pages show the shape).
 3. List it under `## Tutorials` in `examples.md`, ending the line with `(help: tutorials/<nn>-<name>)`. The entry then
    shows the page when it is selected.
 4. Link the page from `index.md`.

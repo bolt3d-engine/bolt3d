@@ -8,7 +8,7 @@ Welcome to Bolt. This is the help library of the Bolt editor. Pick a command or 
 
 ## Tutorials
 
-Six short tutorials for beginners. Each builds a small program in a few steps, and the finished program is in the examples pane.
+Seven short tutorials for beginners. Each builds a small program in a few steps, and the finished program is in the examples pane.
 
 - [A first window](tutorials/01-first-window.md): `Graphics`, `Print`, `WaitKey`.
 - [Drawing](tutorials/02-drawing.md): `Cls`, `Color`, `Rect`, `Oval`, `Line`, `Flip`.
@@ -16,6 +16,11 @@ Six short tutorials for beginners. Each builds a small program in a few steps, a
 - [Images](tutorials/04-images.md): `LoadImage`, `DrawImage`, `ImagesCollide`.
 - [A first 3D scene](tutorials/05-first-3d.md): `CreateCamera`, `CreateLight`, `CreateCube`, `TurnEntity`.
 - [Shadows](tutorials/06-shadows.md): `LightShadows` and a floor.
+- [Your game as an app](tutorials/07-your-game-as-an-app.md): a small game, then File > Export.
+
+## Guides
+
+- [Exporting a game as an app](guides/export.md): the two kinds of app, the tools, what goes in, saves, signing and licences.
 
 ## The language
 

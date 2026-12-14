@@ -62,6 +62,7 @@ These files were made for the project and carry its terms.
 - `tutorials/04-images/media/rover/rover.bmp` (drawn by `tools/ExampleMedia/make-sprites.ps1`)
 - `tutorials/05-first-3d/media/checker/checker.png` (drawn by `tools/ExampleMedia/make-media.ps1`)
 - `tutorials/06-shadows/media/checker/checker.png` (drawn by `tools/ExampleMedia/make-media.ps1`)
+- `tutorials/07-your-game-as-an-app/icon.png` (drawn for Tutorial 7, the game's icon)
 
 ## Credits of their own
 
