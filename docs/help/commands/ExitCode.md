@@ -1,4 +1,4 @@
-Sets the exit code `bolt run` ends with, so that an automated test can tell a script that its run failed.
+Sets the exit code `bolt run`, and a game made with `bolt export`, ends with, so that an automated test can tell a script that its run failed.
 
 ## Parameters
 

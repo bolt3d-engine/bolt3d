@@ -37,8 +37,9 @@ public static class ExportedGame
 
     const int MaxRefresh = 1000;
 
-    /// <summary>Runs the game once and gives the process's exit code: 0 when it ended (End, the end of the program or the
-    /// window closed), 2 after a runtime error, 70 after a fault of Bolt's own.</summary>
+    /// <summary>Runs the game once and gives the process's exit code: when it ended (End, the end of the program or the
+    /// window closed), the code the program set with ExitCode, else 0; 2 after a runtime error, whatever the program set;
+    /// 70 after a fault of Bolt's own.</summary>
     /// <param name="args">The words after the app's name: the program's <c>CommandLine()</c>, joined by single spaces.</param>
     public static int Run(PrintedProgram program, ExportedGameSettings settings, string[] args) =>
         Run(program, settings, args, ExportedGameLaunch.FromProcess());
@@ -89,7 +90,7 @@ public static class ExportedGame
             try
             {
                 program.Run(options);
-                return ExitOk;
+                return options.Control.ExitCode ?? ExitOk;
             }
             catch (BlitzRuntimeException e)
             {

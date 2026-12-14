@@ -173,6 +173,19 @@ public class ExportedGameTests : IDisposable
         Assert.Equal("", errors.ToString());
     }
 
+    [Fact] public void ExitCode_is_the_exit_code_of_the_game()
+    {
+        Assert.Equal(3, Run("Print \"lost\"\nExitCode 3\nEnd"));
+        Assert.Equal("lost\n", host.Output.ToString());
+        host = new TestHost();
+        Assert.Equal(7, Run("ExitCode 9\nExitCode 7"));          // the last call counts, and the end of the program keeps it
+        host = new TestHost();
+        Assert.Equal(0, Run("Print 1"));                           // each run asks for its own
+        host = new TestHost();
+        environment["BOLT_SAVES"] = Path.Combine(root, "saves");
+        Assert.Equal(2, Run("ExitCode 3\nx = 0\nPrint 10 / x"));  // a runtime error still gives 2
+    }
+
     [Fact] public void A_runtime_error_gives_2_and_last_error_txt()
     {
         environment["BOLT_SAVES"] = Path.Combine(root, "saves");

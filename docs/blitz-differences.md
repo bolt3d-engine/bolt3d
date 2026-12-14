@@ -1533,7 +1533,8 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
 - **`ExitCode code`**: the exit code `bolt run` ends with when the program ends without an error, 0 to 255 (anything
   else: `ExitCode: the code must be from 0 to 255`). The last call counts; a runtime error still gives 2. For automated
   tests: an autotest that finds a failure calls `ExitCode 3` before `End`, and the script that ran it reads the code
-  instead of searching the printed text. It sits with Blitz3D's system commands. Blitz3D has nothing like it.
+  instead of searching the printed text. A game made with `bolt export` ends with the same code. It sits with Blitz3D's
+  system commands. Blitz3D has nothing like it.
 
 ### Which system the program runs on
 
