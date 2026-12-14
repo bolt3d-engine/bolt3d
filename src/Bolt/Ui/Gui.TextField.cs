@@ -7,6 +7,14 @@ public sealed partial class Gui
     /// <summary>The width of a text field's caret, in GUI units.</summary>
     const float CaretWidth = 2;
 
+    /// <summary>How long Left, Right, Backspace or Delete is held before it repeats, in seconds.</summary>
+    const double RepeatDelay = 0.5;
+
+    /// <summary>The time between repeats of a held key, in seconds.</summary>
+    const double RepeatInterval = 1.0 / 30;
+
+    static readonly Key[] repeatKeys = [Key.Left, Key.Right, Key.Backspace, Key.Delete];
+
     // The text field that has the keys, and whether it was drawn this frame.
     string? keysId;
     bool keysSeen;
@@ -127,23 +135,44 @@ public sealed partial class Gui
                     || (OperatingSystem.IsMacOS() && (down.Contains(Key.SuperLeft) || down.Contains(Key.SuperRight)));
         int caret = state.Caret, anchor = state.Anchor;
 
+        // Left, Right, Backspace and Delete act when pressed and, held, again after a delay: at most once a frame,
+        // so a slow frame never acts in a burst.
+        Key? repeat = null;
+        foreach (var key in repeatKeys)
+            if (pressed.Contains(key))
+            {
+                state.RepeatKey = key;
+                state.RepeatAt = input.Time + RepeatDelay;
+            }
+        if (state.RepeatKey is { } held && !pressed.Contains(held))
+        {
+            if (!down.Contains(held))
+                state.RepeatKey = null;
+            else if (input.Time >= state.RepeatAt)
+            {
+                repeat = held;
+                state.RepeatAt += RepeatInterval;
+            }
+        }
+        bool Acts(Key key) => pressed.Contains(key) || repeat == key;
+
         if (ctrl && pressed.Contains(Key.A))
             state.SelectAll(value.Length);
         if (ctrl && pressed.Contains(Key.C) && state.HasSelection)
             input.WriteClipboard?.Invoke(state.Selected(value));
         if (ctrl && pressed.Contains(Key.V) && input.ReadClipboard?.Invoke() is { } pasted)
             state.Insert(ref value, FirstLine(pasted));
-        if (pressed.Contains(Key.Left))
+        if (Acts(Key.Left))
             state.Step(-1, value.Length, shift);
-        if (pressed.Contains(Key.Right))
+        if (Acts(Key.Right))
             state.Step(1, value.Length, shift);
         if (pressed.Contains(Key.Home))
             state.MoveTo(0, shift);
         if (pressed.Contains(Key.End))
             state.MoveTo(value.Length, shift);
-        if (pressed.Contains(Key.Backspace))
+        if (Acts(Key.Backspace))
             state.Erase(ref value, forward: false);
-        if (pressed.Contains(Key.Delete))
+        if (Acts(Key.Delete))
             state.Erase(ref value, forward: true);
 
         string typed = input.Typed;

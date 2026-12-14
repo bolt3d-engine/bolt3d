@@ -17,6 +17,12 @@ internal sealed class TextEditState
     /// <summary>The input time the caret last moved; it shows for half a second from then, then blinks.</summary>
     public double BlinkFrom;
 
+    /// <summary>The editing key held down to repeat (Left, Right, Backspace or Delete), or null.</summary>
+    public Key? RepeatKey;
+
+    /// <summary>The input time the held <see cref="RepeatKey"/> next acts again.</summary>
+    public double RepeatAt;
+
     /// <summary>True when some text is selected.</summary>
     public bool HasSelection => Caret != Anchor;
 

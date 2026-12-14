@@ -40,9 +40,9 @@ public sealed class GuiTextFieldTests
         return rect;
     }
 
-    static GuiInput Keys(Key[] pressed, Key[]? down = null, string typed = "") =>
+    static GuiInput Keys(Key[] pressed, Key[]? down = null, string typed = "", double time = 0) =>
         GuiTesting.Input(new Vector2(-10, -10), keysPressed: pressed, keysDown: [.. down ?? [], .. pressed],
-            typed: typed);
+            typed: typed, time: time);
 
     [Fact]
     public void Typing_into_a_focused_field_inserts_at_the_caret()
@@ -85,6 +85,40 @@ public sealed class GuiTextFieldTests
         RunField(t, ref value, Keys([Key.Left]), out _);
         RunField(t, ref value, GuiTesting.Input(new Vector2(-10, -10), typed: "x"), out _);
         Assert.Equal("lxl", value);
+    }
+
+    [Fact]
+    public void A_held_Backspace_repeats_after_a_delay()
+    {
+        using var t = new GuiTesting();
+        string value = "hello";
+        Focus(t, ref value);
+        RunField(t, ref value, Keys([Key.End]), out _);
+        RunField(t, ref value, Keys([Key.Backspace]), out _);
+        Assert.Equal("hell", value);
+        Assert.False(RunField(t, ref value, Keys([], [Key.Backspace], time: 0.3), out _));
+        Assert.Equal("hell", value);
+        // A slow frame: well past the delay, still only one more character.
+        Assert.True(RunField(t, ref value, Keys([], [Key.Backspace], time: 0.6), out _));
+        Assert.Equal("hel", value);
+        // Released: no more repeats.
+        RunField(t, ref value, Keys([], time: 0.7), out _);
+        RunField(t, ref value, Keys([], [Key.Backspace], time: 2), out _);
+        Assert.Equal("hel", value);
+    }
+
+    [Fact]
+    public void A_held_Right_moves_the_caret_after_a_delay()
+    {
+        using var t = new GuiTesting();
+        string value = "hello";
+        Focus(t, ref value);
+        RunField(t, ref value, Keys([Key.Home]), out _);
+        RunField(t, ref value, Keys([Key.Right]), out _);
+        RunField(t, ref value, Keys([], [Key.Right], time: 0.3), out _);
+        RunField(t, ref value, Keys([], [Key.Right], time: 0.6), out _);
+        RunField(t, ref value, Keys([], typed: "x", time: 0.7), out _);
+        Assert.Equal("hexllo", value);
     }
 
     [Fact]
