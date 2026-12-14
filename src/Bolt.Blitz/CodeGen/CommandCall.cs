@@ -31,7 +31,7 @@ static class CommandCall
                 values.Add(Conversions.To(arguments[k], parameters[k].Tag, at, context));
                 continue;
             }
-            var omitted = implementation is null ? null : Default(implementation, k);
+            var omitted = implementation is null ? null : Default(context, implementation, k);
             if (parameters[k].DefaultText is null || (implementation is not null && omitted is null))
                 throw new BlitzCompileException("Not enough parameters", at);
             if (omitted is { } value) values.Add(value);
@@ -39,7 +39,7 @@ static class CommandCall
         }
 
         var (before, passed, need) = EvaluationOrder.Arguments(values, context.Temporary);
-        var result = Context.Normalize(signature.ReturnTag);
+        var result = BlitzType.Normalize(signature.ReturnTag);
         Expression call;
         if (implementation is null)
         {
@@ -58,12 +58,12 @@ static class CommandCall
 
     /// <summary>The C# default value of the implementation's parameter k (not counting the runtime) as a constant, or null
     /// when the parameter has none (reflection reports DBNull.Value for a required parameter).</summary>
-    static Typed? Default(BoundCommand command, int k)
+    static Typed? Default(Context context, BoundCommand command, int k)
     {
         var parameter = command.Method.GetParameters()[k + (command.TakesRuntime ? 1 : 0)];
         var tag = command.Signature.Parameters[k].Tag;
         var value = parameter.HasDefaultValue ? parameter.DefaultValue : null;
         if (value is null && parameter.HasDefaultValue && tag.Kind == BlitzKind.String) value = ""; // string s = null
-        return value is null or DBNull or System.Reflection.Missing ? null : new Typed(Ex.Constant(value, BlitzType.ClrType(tag)), tag);
+        return value is null or DBNull or System.Reflection.Missing ? null : new Typed(Ex.Constant(value, context.ClrType(tag)), tag);
     }
 }

@@ -20,9 +20,9 @@ static class ObjectCode
         var list = c.Storage.TypeList(type);
         Ex code = word switch
         {
-            "new" => Ex.Call(RuntimeMembers.ObjectGeneric("New", cls), list, c.Storage.NewObject(type)),
-            "first" => Ex.Call(RuntimeMembers.ObjectGeneric("First", cls), list),
-            _ => Ex.Call(RuntimeMembers.ObjectGeneric("Last", cls), list),
+            "new" => Ex.Call(c.ObjectMethod("New", cls), list, c.Storage.NewObject(type)),
+            "first" => Ex.Call(c.ObjectMethod("First", cls), list),
+            _ => Ex.Call(c.ObjectMethod("Last", cls), list),
         };
         return new Typed(code, tag) { Need = 1, Effects = true };
     }
@@ -34,7 +34,7 @@ static class ObjectCode
         var type = c.ResolveType(typeName, at, "custom type name not found");
         var tag = TypeTag.Object(type.Name);
         var (need, _) = EvaluationOrder.Order([h, new Typed(Ex.Constant(0), TypeTag.Int)]);
-        return new Typed(Ex.Call(RuntimeMembers.ObjectGeneric("FromHandle", c.ClrType(tag)), c.Storage.TypeList(type), h.Expression), tag)
+        return new Typed(Ex.Call(c.ObjectMethod("FromHandle", c.ClrType(tag)), c.Storage.TypeList(type), h.Expression), tag)
             { Need = need, Effects = true };
     }
 
@@ -53,7 +53,7 @@ static class ObjectCode
             throw new BlitzCompileException(after ? "'After' cannot be used on 'Null'" : "'Before' cannot be used with 'Null'", at);
         if (obj.Type.Kind != BlitzKind.Object)
             throw new BlitzCompileException(after ? "'After' must be used with a custom type object" : "'Before' must be used with a custom type object", at);
-        var method = RuntimeMembers.ObjectGeneric(after ? "After" : "Before", c.ClrType(obj.Type));
+        var method = c.ObjectMethod(after ? "After" : "Before", c.ClrType(obj.Type));
         return new Typed(Ex.Call(method, obj.Expression), obj.Type) { Need = obj.Need, Effects = true };
     }
 
@@ -64,8 +64,8 @@ static class ObjectCode
     {
         if (obj.Type is not { Kind: BlitzKind.Object, TypeName: { } typeName }) throw new BlitzCompileException("Variable must be a Type", at);
         var type = c.ResolveType(typeName, at);
-        var field = Context.ResolveField(type, name, at);
-        var live = Ex.Call(RuntimeMembers.ObjectGeneric("Live", c.ClrType(obj.Type)), obj.Expression);
+        var field = c.ResolveField(type, name, at);
+        var live = Ex.Call(c.ObjectMethod("Live", c.ClrType(obj.Type)), obj.Expression);
         var access = c.Storage.ObjectField(live, type, field);
         var need = obj.Need;
         return new Typed(access, field.Tag) { Need = need, Effects = true, Store = value => Store(c, access, field.Tag, need, obj.Effects, value) };
@@ -125,8 +125,8 @@ static class ObjectCode
 
         var cls = c.ClrType(tag);
         var current = c.Temporary(cls);
-        var first = Ex.Call(RuntimeMembers.ObjectGeneric("First", cls), c.Storage.TypeList(type));
-        var after = Ex.Call(RuntimeMembers.ObjectGeneric("EachNext", cls), variable.Expression);
+        var first = Ex.Call(c.ObjectMethod("First", cls), c.Storage.TypeList(type));
+        var after = Ex.Call(c.ObjectMethod("EachNext", cls), variable.Expression);
         Ex Store() => assign(variable, new Typed(current, tag)).Expression;
         var loop = Ex.Label("each");
         return Typed.Statement(Ex.Block(typeof(void),

@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 
 namespace Bolt.Blitz;
@@ -7,8 +6,9 @@ namespace Bolt.Blitz;
 /// <summary>What C# printed from a Blitz program calls. Printed code lives in its own assembly and may use only public
 /// members, but the runtime's own classes are internal: this one public class forwards to them, one line per member,
 /// each inlined so that a printed program costs what the expression trees do. It is hidden from completion because
-/// nobody writes against it; <see cref="Targets"/> says which member stands for which runtime method, so that a test can
-/// see that the printer has a way to call everything a tree can.</summary>
+/// nobody writes against it; <see cref="RuntimeMembers.PrintedTargets"/> (compiling half: it holds reflection, which this
+/// class must not) says which member stands for which runtime method, so that a test can see that the printer has a way
+/// to call everything a tree can.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class PrintedCode
 {
@@ -173,52 +173,4 @@ public static class PrintedCode
         ProgramState.Statement = statement;
         return value;
     }
-
-    // ----- what stands for what -----
-
-    /// <summary>For each runtime method a tree may call (those <see cref="RuntimeMembers"/> lists), the name of the member
-    /// of this class that stands for it, with the same parameters. The key of a generic method is the open generic
-    /// definition: the trees call constructed methods, so look up <c>method.IsGenericMethod ?
-    /// method.GetGenericMethodDefinition() : method</c>.</summary>
-    internal static IReadOnlyDictionary<MethodInfo, string> Targets { get; } = new Dictionary<MethodInfo, string>
-    {
-        [RuntimeMembers.HasStack] = nameof(HasStack),
-        [RuntimeMembers.HasStackFor] = nameof(HasStackFor),
-        [RuntimeMembers.StackOverflow] = nameof(StackOverflow),
-        [RuntimeMembers.PushReturn] = nameof(PushReturn),
-        [RuntimeMembers.PopReturn] = nameof(PopReturn),
-        [RuntimeMembers.PauseRequested] = nameof(PauseRequested),
-        [RuntimeMembers.Pausing] = nameof(Pausing),
-        [RuntimeMembers.Stopping] = nameof(Stopping),
-        [RuntimeMembers.Pause] = nameof(Pause),
-        [RuntimeMembers.Enter] = nameof(Enter),
-        [RuntimeMembers.Leave] = nameof(Leave),
-        [RuntimeMembers.ArrayIndex] = nameof(Index),
-        [RuntimeMembers.ArrayVectorIndex] = nameof(VectorIndex),
-        [RuntimeMembers.ArrayNewDefinition] = nameof(NewArray),
-        [RuntimeMembers.ObjectDelete] = nameof(Delete),
-        [RuntimeMembers.ObjectDeleteEach] = nameof(DeleteEach),
-        [RuntimeMembers.ObjectInsert] = nameof(Insert),
-        [RuntimeMembers.ObjectSame] = nameof(Same),
-        [RuntimeMembers.ObjectHandle] = nameof(Handle),
-        [RuntimeMembers.ObjectAddress] = nameof(Address),
-        [RuntimeMembers.ObjectToText] = nameof(ToText),
-        [RuntimeMembers.ObjectLiveDefinition] = nameof(Live),
-        [RuntimeMembers.ObjectNewDefinition] = nameof(NewObject),
-        [RuntimeMembers.ObjectFirstDefinition] = nameof(First),
-        [RuntimeMembers.ObjectLastDefinition] = nameof(Last),
-        [RuntimeMembers.ObjectAfterDefinition] = nameof(After),
-        [RuntimeMembers.ObjectBeforeDefinition] = nameof(Before),
-        [RuntimeMembers.ObjectEachNextDefinition] = nameof(EachNext),
-        [RuntimeMembers.ObjectFromHandleDefinition] = nameof(FromHandle),
-        [RuntimeMembers.IntDivide] = nameof(Divide),
-        [RuntimeMembers.IntModulo] = nameof(Modulo),
-        [RuntimeMembers.FloatPow] = nameof(Pow),
-        [RuntimeMembers.IntAbs] = nameof(Abs),
-        [RuntimeMembers.FloatAbs] = nameof(Abs),
-        [RuntimeMembers.IntSgn] = nameof(Sgn),
-        [RuntimeMembers.FloatSgn] = nameof(Sgn),
-        [RuntimeMembers.FloatEqual] = nameof(FloatEqual),
-        [RuntimeMembers.FloatNotEqual] = nameof(FloatNotEqual),
-    };
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using Ex = System.Linq.Expressions.Expression;
 
@@ -8,6 +9,8 @@ namespace Bolt.Blitz;
 /// (docs/reports/expression-tree-spike.md Finding 2) and start as 0, "" or Null on every entry. Functions reach each other
 /// through the delegates in the program's storage (<see cref="ProgramStorage"/>), so the order of definition does not
 /// matter.</summary>
+[RequiresDynamicCode(CompilingHalf.Message)]
+[RequiresUnreferencedCode(CompilingHalf.Message)]
 static class ProgramCompiler
 {
     /// <summary>The finished trees of a bound program, with its storage layout: what <see cref="Compile"/> compiles and

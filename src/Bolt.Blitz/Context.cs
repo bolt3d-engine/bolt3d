@@ -1,4 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
+using System.Reflection;
 using Ex = System.Linq.Expressions.Expression;
 
 namespace Bolt.Blitz;
@@ -6,6 +8,8 @@ namespace Bolt.Blitz;
 /// <summary>Resolves names and gives builders what code generation needs. The program scope owns globals, constants,
 /// functions, arrays and types; function scopes are children of it. Each scope (the main program, each function) owns the
 /// variables of its compiled lambda: its locals, parameters and hidden temporaries, all declared at lambda level.</summary>
+[RequiresDynamicCode(CompilingHalf.Message)]
+[RequiresUnreferencedCode(CompilingHalf.Message)]
 internal sealed partial class Context
 {
     static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
@@ -127,12 +131,20 @@ internal sealed partial class Context
 
     public IReadOnlyCollection<string> CommandsUsed => program.commandsUsed;
 
-    /// <summary>An untagged declaration is an int.</summary>
-    internal static TypeTag Normalize(TypeTag tag) => tag.Kind == BlitzKind.Unspecified ? TypeTag.Int : tag;
-
     /// <summary>The CLR type that holds a value of the tag in this program (an object type: its emitted class; Null:
     /// the objects' base class; a Blitz array: an array of its element type).</summary>
     internal Type ClrType(TypeTag tag) => BlitzType.ClrType(tag, Storage.ObjectClass);
+
+    /// <summary>The generic method of BlitzObjects called <paramref name="name"/> for the emitted class <paramref name="cls"/>
+    /// (<see cref="RuntimeMembers.ObjectGeneric"/>). Instance methods, like the two below, so that the code builders the
+    /// grammar calls reach run-time code generation only through a Context, which only the compiling half makes.</summary>
+    internal MethodInfo ObjectMethod(string name, Type cls) => RuntimeMembers.ObjectGeneric(name, cls);
+
+    /// <summary><see cref="RuntimeMembers.NewArray"/>: BlitzArrays.New for the element type.</summary>
+    internal MethodInfo NewArrayMethod(Type element) => RuntimeMembers.NewArray(element);
+
+    /// <summary><see cref="RuntimeMembers.EmptyArray"/>: Array.Empty for the element type.</summary>
+    internal MethodInfo EmptyArrayMethod(Type element) => RuntimeMembers.EmptyArray(element);
 
     VarSymbol? Find(string name)
     {
@@ -205,7 +217,7 @@ internal sealed partial class Context
         var value = Conversions.To(size.Build(ForConstantExpression(notConstant)), TypeTag.Int, position, this);
         if (value.Expression is not ConstantExpression { Value: int n }) throw new BlitzCompileException(notConstant, position);
         if (n < 0) throw new BlitzCompileException("Blitz array sizes must not be negative", position);
-        return TypeTag.VectorOf(Normalize(element), n + 1);
+        return TypeTag.VectorOf(BlitzType.Normalize(element), n + 1);
     }
 
     /// <summary>Declares a global, visible from here on in the main program (Blitz3D semants the main program in order: a
@@ -261,7 +273,7 @@ internal sealed partial class Context
         return symbol;
     }
 
-    static VarSymbol Create(string name, TypeTag tag, VarScope scope) => new(name.ToLowerInvariant(), Normalize(tag), scope);
+    static VarSymbol Create(string name, TypeTag tag, VarScope scope) => new(name.ToLowerInvariant(), BlitzType.Normalize(tag), scope);
 
     // ----- code generation -----
 
@@ -334,13 +346,13 @@ internal sealed partial class Context
             CheckRedim(existing, array.Tag, array.Rank, position);
             return;
         }
-        program.arrays.Add(array.Name, array with { Tag = Normalize(array.Tag) });
+        program.arrays.Add(array.Name, array with { Tag = BlitzType.Normalize(array.Tag) });
     }
 
     /// <summary>DimNode::semant: Dim of an existing array re-dimensions it; same rank and element type required.</summary>
     static void CheckRedim(ArraySymbol existing, TypeTag tag, int rank, SourcePosition position)
     {
-        if (existing.Rank != rank || (tag.Kind != BlitzKind.Unspecified && Normalize(tag) != existing.Tag))
+        if (existing.Rank != rank || (tag.Kind != BlitzKind.Unspecified && BlitzType.Normalize(tag) != existing.Tag))
             throw new BlitzCompileException("Duplicate identifier", position);
     }
 
@@ -375,7 +387,7 @@ internal sealed partial class Context
         if (constantError is not null) throw new BlitzCompileException(constantError, position);
         if (scopeVariables.ContainsKey(name) || !program.declaredArrays.TryGetValue(name, out var array))
             throw new BlitzCompileException("Array not found", position);
-        if (tag.Kind != BlitzKind.Unspecified && Normalize(tag) != array.Tag)
+        if (tag.Kind != BlitzKind.Unspecified && BlitzType.Normalize(tag) != array.Tag)
             throw new BlitzCompileException("array type mismtach", position); // sic, varnode.cpp
         if (subscripts != array.Rank)
             throw new BlitzCompileException("incorrect number of dimensions", position);
@@ -402,7 +414,7 @@ internal sealed partial class Context
         {
             var position = where(field);
             CheckTag(field.Tag, position);
-            var tag = field.VectorSize is { } size ? VectorType(field.Tag, size, position) : Normalize(field.Tag);
+            var tag = field.VectorSize is { } size ? VectorType(field.Tag, size, position) : BlitzType.Normalize(field.Tag);
             if (!names.Add(field.Name))
                 throw new BlitzCompileException(field.VectorSize is null ? "Duplicate variable name" : "Duplicate identifier", position);
             type.Members.Add(new FieldSymbol(field.Name.ToLowerInvariant(), tag));
@@ -443,7 +455,7 @@ internal sealed partial class Context
     }
 
     /// <summary>FieldVarNode::semant: the field of the Type, or "Type field not found".</summary>
-    internal static FieldSymbol ResolveField(TypeSymbol type, string name, SourcePosition position) =>
+    internal FieldSymbol ResolveField(TypeSymbol type, string name, SourcePosition position) =>
         type.Members.FirstOrDefault(f => Names.Equals(f.Name, name))
         ?? throw new BlitzCompileException("Type field not found", position);
 

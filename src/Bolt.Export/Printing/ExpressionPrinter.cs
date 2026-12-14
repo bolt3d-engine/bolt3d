@@ -14,7 +14,7 @@ namespace Bolt.Export;
 /// Brackets are printed only where C#'s precedence and associativity need them, so a left-deep chain of one operator
 /// prints flat (Roslyn binds a flat chain of 20,000 terms; one bracket per operation crashed it at 1,000), and such a
 /// chain is printed by a loop, not by recursion. Runtime methods print as <c>B.&lt;name&gt;</c> through
-/// <see cref="PrintedCode.Targets"/> (the file has <c>using B = global::Bolt.Blitz.PrintedCode;</c>); public methods and
+/// <see cref="RuntimeMembers.PrintedTargets"/> (the file has <c>using B = global::Bolt.Blitz.PrintedCode;</c>); public methods and
 /// types print fully qualified with <c>global::</c>; every Blitz name and variable through <see cref="Names"/>. A node it
 /// does not know throws <see cref="NotSupportedException"/> naming its kind.
 ///
@@ -339,7 +339,7 @@ internal sealed class ExpressionPrinter(Names names, StringBuilder output)
     {
         var method = call.Method;
         if (method.GetParameters().Any(p => p.ParameterType.IsByRef)) throw Unsupported(call, $"{method.Name} takes a parameter by reference");
-        if (call.Object is null && PrintedCode.Targets.TryGetValue(method.IsGenericMethod ? method.GetGenericMethodDefinition() : method, out var target))
+        if (call.Object is null && RuntimeMembers.PrintedTargets.TryGetValue(method.IsGenericMethod ? method.GetGenericMethodDefinition() : method, out var target))
             output.Append("B.").Append(target);
         else if (!method.IsPublic || method.IsSpecialName || method.DeclaringType?.IsVisible != true)
             throw Unsupported(call, $"{method.DeclaringType?.Name}.{method.Name} is neither public nor a runtime method");

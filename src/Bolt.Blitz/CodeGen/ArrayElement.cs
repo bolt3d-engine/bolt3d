@@ -78,7 +78,7 @@ static class ArrayElement
         var element = c.ClrType(array.Tag);
         var storage = c.Storage;
         var elements = storage.Array(array);
-        var code = new List<Ex> { Ex.Assign(elements, Ex.Call(RuntimeMembers.EmptyArray(element))) };
+        var code = new List<Ex> { Ex.Assign(elements, Ex.Call(c.EmptyArrayMethod(element))) };
         var n = sizes.Select(s => Conversions.To(s, TypeTag.Int, at, c).Expression).ToList();
         Ex length = Ex.Add(n[0], Ex.Constant(1));
         for (var k = 1; k < n.Count; k++)
@@ -87,7 +87,7 @@ static class ArrayElement
             code.Add(Ex.Assign(scale, length));
             length = Ex.Multiply(scale, Ex.Add(n[k], Ex.Constant(1)));
         }
-        code.Add(Ex.Assign(elements, Ex.Call(RuntimeMembers.NewArray(element), length)));
+        code.Add(Ex.Assign(elements, Ex.Call(c.NewArrayMethod(element), length)));
         return Typed.Statement(Ex.Block(typeof(void), code));
     }
 

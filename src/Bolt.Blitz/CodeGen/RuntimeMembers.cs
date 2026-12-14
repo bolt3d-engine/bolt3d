@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
@@ -48,9 +49,13 @@ static class RuntimeMembers
         typeof(Array).GetMethod(nameof(Array.Empty)) ?? throw new InvalidOperationException("Array.Empty not found");
 
     /// <summary><see cref="BlitzArrays.New{T}"/> for the element type.</summary>
+    [RequiresDynamicCode(CompilingHalf.Message)]
+    [RequiresUnreferencedCode(CompilingHalf.Message)]
     internal static MethodInfo NewArray(Type element) => ArrayNewDefinition.MakeGenericMethod(element);
 
     /// <summary>Array.Empty for the element type.</summary>
+    [RequiresDynamicCode(CompilingHalf.Message)]
+    [RequiresUnreferencedCode(CompilingHalf.Message)]
     internal static MethodInfo EmptyArray(Type element) => ArrayEmptyDefinition.MakeGenericMethod(element);
 
     // BlitzObjects
@@ -73,6 +78,8 @@ static class RuntimeMembers
 
     /// <summary>The generic method of BlitzObjects called <paramref name="name"/> (Live, New, First, Last, After, Before,
     /// EachNext, FromHandle) for the emitted class <paramref name="type"/>.</summary>
+    [RequiresDynamicCode(CompilingHalf.Message)]
+    [RequiresUnreferencedCode(CompilingHalf.Message)]
     internal static MethodInfo ObjectGeneric(string name, Type type) => (name switch
     {
         "Live" => ObjectLiveDefinition,
@@ -111,13 +118,61 @@ static class RuntimeMembers
         _ => dataReadString,
     };
 
+    // ----- what printed code calls instead -----
+
+    /// <summary>For each runtime method a tree may call (those <see cref="RuntimeMembers"/> lists), the name of the member
+    /// of <see cref="PrintedCode"/> that stands for it, with the same parameters. The key of a generic method is the open generic
+    /// definition: the trees call constructed methods, so look up <c>method.IsGenericMethod ?
+    /// method.GetGenericMethodDefinition() : method</c>.</summary>
+    internal static IReadOnlyDictionary<MethodInfo, string> PrintedTargets { get; } = new Dictionary<MethodInfo, string>
+    {
+        [HasStack] = nameof(PrintedCode.HasStack),
+        [HasStackFor] = nameof(PrintedCode.HasStackFor),
+        [StackOverflow] = nameof(PrintedCode.StackOverflow),
+        [PushReturn] = nameof(PrintedCode.PushReturn),
+        [PopReturn] = nameof(PrintedCode.PopReturn),
+        [PauseRequested] = nameof(PrintedCode.PauseRequested),
+        [Pausing] = nameof(PrintedCode.Pausing),
+        [Stopping] = nameof(PrintedCode.Stopping),
+        [Pause] = nameof(PrintedCode.Pause),
+        [Enter] = nameof(PrintedCode.Enter),
+        [Leave] = nameof(PrintedCode.Leave),
+        [ArrayIndex] = nameof(PrintedCode.Index),
+        [ArrayVectorIndex] = nameof(PrintedCode.VectorIndex),
+        [ArrayNewDefinition] = nameof(PrintedCode.NewArray),
+        [ObjectDelete] = nameof(PrintedCode.Delete),
+        [ObjectDeleteEach] = nameof(PrintedCode.DeleteEach),
+        [ObjectInsert] = nameof(PrintedCode.Insert),
+        [ObjectSame] = nameof(PrintedCode.Same),
+        [ObjectHandle] = nameof(PrintedCode.Handle),
+        [ObjectAddress] = nameof(PrintedCode.Address),
+        [ObjectToText] = nameof(PrintedCode.ToText),
+        [ObjectLiveDefinition] = nameof(PrintedCode.Live),
+        [ObjectNewDefinition] = nameof(PrintedCode.NewObject),
+        [ObjectFirstDefinition] = nameof(PrintedCode.First),
+        [ObjectLastDefinition] = nameof(PrintedCode.Last),
+        [ObjectAfterDefinition] = nameof(PrintedCode.After),
+        [ObjectBeforeDefinition] = nameof(PrintedCode.Before),
+        [ObjectEachNextDefinition] = nameof(PrintedCode.EachNext),
+        [ObjectFromHandleDefinition] = nameof(PrintedCode.FromHandle),
+        [IntDivide] = nameof(PrintedCode.Divide),
+        [IntModulo] = nameof(PrintedCode.Modulo),
+        [FloatPow] = nameof(PrintedCode.Pow),
+        [IntAbs] = nameof(PrintedCode.Abs),
+        [FloatAbs] = nameof(PrintedCode.Abs),
+        [IntSgn] = nameof(PrintedCode.Sgn),
+        [FloatSgn] = nameof(PrintedCode.Sgn),
+        [FloatEqual] = nameof(PrintedCode.FloatEqual),
+        [FloatNotEqual] = nameof(PrintedCode.FloatNotEqual),
+    };
+
     static FieldInfo Field(string name) =>
         typeof(ProgramState).GetField(name, Internal) ?? throw new InvalidOperationException($"ProgramState.{name} not found");
 
-    static MethodInfo Method(Type type, string name, params Type[] parameters) =>
+    static MethodInfo Method([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] Type type, string name, params Type[] parameters) =>
         (parameters.Length == 0 ? type.GetMethod(name, Internal) : type.GetMethod(name, Internal, parameters))
         ?? throw new InvalidOperationException($"{type.Name}.{name} not found");
 
-    static MethodInfo Public(Type type, string name, params Type[] parameters) =>
+    static MethodInfo Public([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] Type type, string name, params Type[] parameters) =>
         (parameters.Length == 0 ? type.GetMethod(name) : type.GetMethod(name, parameters)) ?? throw new InvalidOperationException($"{type.Name}.{name} not found");
 }

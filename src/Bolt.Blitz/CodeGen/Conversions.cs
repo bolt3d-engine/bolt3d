@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
 using Ex = System.Linq.Expressions.Expression;
@@ -43,7 +44,7 @@ static class Conversions
     /// an operator other than int / and Mod); anything else may (StatementIds.cs).</summary>
     internal static bool CannotFail(MethodInfo method) => neverFail.Contains(method);
 
-    static MethodInfo Method(Type type, string name, params Type[] parameters) =>
+    static MethodInfo Method([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] Type type, string name, params Type[] parameters) =>
         type.GetMethod(name, BindingFlags.Public | BindingFlags.Static, parameters)
         ?? throw new InvalidOperationException($"{type.Name}.{name} not found");
 

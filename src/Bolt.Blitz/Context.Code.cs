@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -20,7 +21,7 @@ internal sealed partial class Context
     internal LabelTarget ReturnLabel => returnLabel ?? throw new InvalidOperationException("internal: not a compiled function scope");
 
     ParameterExpression? ResultVariable =>
-        Function is null ? null : resultVariable ??= Zeroed(Temporary(ClrType(Normalize(Function.ReturnTag))));
+        Function is null ? null : resultVariable ??= Zeroed(Temporary(ClrType(BlitzType.Normalize(Function.ReturnTag))));
 
     ParameterExpression Zeroed(ParameterExpression variable)
     {
@@ -34,7 +35,7 @@ internal sealed partial class Context
     {
         if (Function is null || ResultVariable is not { } resultSlot || returnLabel is null)
             throw new InvalidOperationException("internal: Return outside a compiled function scope");
-        var result = value is { } v ? Conversions.To(v, Normalize(Function.ReturnTag), position, this).Expression : Initial(resultSlot.Type);
+        var result = value is { } v ? Conversions.To(v, BlitzType.Normalize(Function.ReturnTag), position, this).Expression : Initial(resultSlot.Type);
         return Typed.Statement(Ex.Block(typeof(void), Ex.Assign(resultSlot, result), Ex.Goto(returnLabel)));
     }
 
@@ -188,6 +189,8 @@ internal sealed partial class Context
 
     /// <summary>The main program's own check, at the start of its first statement: decided once every scope is built
     /// (reduced when the main program is compiled).</summary>
+    [RequiresDynamicCode(CompilingHalf.Message)]
+    [RequiresUnreferencedCode(CompilingHalf.Message)]
     sealed class MainStackCheck(Context program) : Ex
     {
         Ex? reduced;
@@ -382,6 +385,8 @@ internal sealed partial class Context
 
     /// <summary>The array of this scope's parameter and local values, boxed, in the order of <see cref="DebugLocals"/>.
     /// Its variables are known only when the whole scope is built, so the node is reduced when the lambda is compiled.</summary>
+    [RequiresDynamicCode(CompilingHalf.Message)]
+    [RequiresUnreferencedCode(CompilingHalf.Message)]
     sealed class LocalsSnapshot(Context scope) : Ex
     {
         public override ExpressionType NodeType => ExpressionType.Extension;

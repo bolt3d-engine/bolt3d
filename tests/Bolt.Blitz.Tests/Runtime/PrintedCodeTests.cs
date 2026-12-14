@@ -17,7 +17,7 @@ public class PrintedCodeTests
         {
             seen++;
             var key = method.IsGenericMethod ? method.GetGenericMethodDefinition() : method;
-            Assert.True(PrintedCode.Targets.TryGetValue(key, out var name), method.DeclaringType!.Name + "." + method.Name);
+            Assert.True(RuntimeMembers.PrintedTargets.TryGetValue(key, out var name), method.DeclaringType!.Name + "." + method.Name);
             Assert.Contains(typeof(PrintedCode).GetMethods(), m => m.Name == name
                 && m.GetParameters().Select(p => p.ParameterType.Name).SequenceEqual(method.GetParameters().Select(p => p.ParameterType.Name)));
         }

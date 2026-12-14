@@ -32,8 +32,8 @@ sealed class PendingStorage : IStorage
 
     // Every object here is of the base class, so Expression.GetDelegateType is safe at any length.
     public Expression Function(FunctionSymbol function) => Placeholder(function,
-        Expression.GetDelegateType([.. function.Parameters.Select(p => ClrType(Bolt.Blitz.Context.Normalize(p.Tag))),
-            ClrType(Bolt.Blitz.Context.Normalize(function.ReturnTag))]), function.Name);
+        Expression.GetDelegateType([.. function.Parameters.Select(p => ClrType(BlitzType.Normalize(p.Tag))),
+            ClrType(BlitzType.Normalize(function.ReturnTag))]), function.Name);
 
     public Expression Array(ArraySymbol array) => Placeholder(array, ClrType(array.Tag).MakeArrayType(), array.Name);
 

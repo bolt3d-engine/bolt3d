@@ -1,0 +1,121 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
+using System.Reflection.Emit;
+using Bolt.Blitz;
+
+namespace Bolt.Export.Tests;
+
+/// <summary>Printed code stays on the runtime half of Bolt's libraries: nothing it calls, reads or makes carries
+/// <c>[RequiresDynamicCode]</c> or <c>[RequiresUnreferencedCode]</c>, the marks of the compiling half (docs/engine.md, "The
+/// compiling half and the runtime half"). Roslyn does not warn about them (the analysers see only the libraries), so this
+/// reads the IL of a compiled printed program instead: every member any of its methods names, and the member's type.</summary>
+public class AotTests
+{
+    [Fact] public void Printed_code_calls_nothing_that_needs_code_generation()
+    {
+        // Cargo Hill has Types (world.bb) and Data (gfx.bb), so the scan sees objects, lists and the Data reader.
+        var printed = BlitzPrinter.PrintFile(Path.Combine(Repo.Root, "samples", "blitz", "games", "cargo-hill", "main.bb"));
+        var assembly = RoslynBackend.CompileAssembly(printed.Code);
+
+        var named = MembersNamed(assembly).ToList();
+        var bolt = named.Where(m => (m as Type ?? m.DeclaringType)?.Assembly.GetName().Name?.StartsWith("Bolt", StringComparison.Ordinal) == true).ToList();
+        Assert.Contains(bolt, m => m.DeclaringType == typeof(PrintedCode));
+        Assert.Contains(bolt, m => m.DeclaringType == typeof(BlitzData));
+        Assert.Contains(bolt, m => m.DeclaringType == typeof(BlitzObjectList));
+        Assert.Contains(assembly.GetTypes(), t => t.IsSubclassOf(typeof(BlitzObject)));
+        Assert.True(bolt.Count > 100, "the scan saw only " + bolt.Count + " uses of Bolt's members");
+
+        var compiling = named.Where(NeedsCodeGeneration).Select(Describe).Distinct().Order(StringComparer.Ordinal).ToList();
+        Assert.Empty(compiling);
+    }
+
+    [Fact] public void The_scan_sees_a_call_into_the_compiling_half()
+    {
+        var method = typeof(AotTests).GetMethod(nameof(LoadsAProgram), BindingFlags.NonPublic | BindingFlags.Static)!;
+        var named = MembersNamedBy(method).ToList();
+        Assert.Contains(named, m => NeedsCodeGeneration(m) && m.Name == nameof(BlitzProgram.LoadFromText));
+        Assert.DoesNotContain(named, m => NeedsCodeGeneration(m) && m.Name == nameof(PrintedCode.At));
+    }
+
+    static void LoadsAProgram()
+    {
+        _ = PrintedCode.At(1, 0);
+        _ = BlitzProgram.LoadFromText("x.bb", "Print 1");
+    }
+
+    // ----- reading IL -----
+
+    static readonly Dictionary<short, OpCode> opCodes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Select(f => (OpCode)f.GetValue(null)!).ToDictionary(o => o.Value);
+
+    const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+
+    /// <summary>Every member (method, constructor, field, type) that the IL of any method of the assembly names, and every
+    /// base type of its classes.</summary>
+    static IEnumerable<MemberInfo> MembersNamed(Assembly assembly)
+    {
+        foreach (var type in assembly.GetTypes())
+        {
+            if (type.BaseType is { } baseType) yield return baseType;
+            foreach (var method in type.GetMethods(Declared).Cast<MethodBase>().Concat(type.GetConstructors(Declared)))
+                foreach (var member in MembersNamedBy(method))
+                    yield return member;
+        }
+    }
+
+    static IEnumerable<MemberInfo> MembersNamedBy(MethodBase method)
+    {
+        var il = method.GetMethodBody()?.GetILAsByteArray();
+        if (il is null) yield break;
+        var module = method.Module;
+        var typeArguments = method.DeclaringType is { IsGenericType: true } t ? t.GetGenericArguments() : null;
+        var methodArguments = method.IsGenericMethod ? method.GetGenericArguments() : null;
+        var at = 0;
+        while (at < il.Length)
+        {
+            short value = il[at++];
+            if (value == 0xFE) value = (short)(0xFE00 | il[at++]);
+            var op = opCodes[value];
+            switch (op.OperandType)
+            {
+                case OperandType.InlineMethod or OperandType.InlineField or OperandType.InlineType or OperandType.InlineTok:
+                    var token = BitConverter.ToInt32(il, at);
+                    at += 4;
+                    var member = module.ResolveMember(token, typeArguments, methodArguments);
+                    if (member is not null) yield return member;
+                    break;
+                case OperandType.InlineSwitch:
+                    at += 4 + 4 * BitConverter.ToInt32(il, at);
+                    break;
+                default:
+                    at += OperandSize(op.OperandType);
+                    break;
+            }
+        }
+    }
+
+    static int OperandSize(OperandType type) => type switch
+    {
+        OperandType.InlineNone => 0,
+        OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+        OperandType.InlineVar => 2,
+        OperandType.InlineI8 or OperandType.InlineR => 8,
+        _ => 4,
+    };
+
+    // ----- the marks of the compiling half -----
+
+    /// <summary>Whether the member, or a type it is declared in, carries [RequiresDynamicCode] or
+    /// [RequiresUnreferencedCode] (a mark on a class covers its members).</summary>
+    static bool NeedsCodeGeneration(MemberInfo member)
+    {
+        for (MemberInfo? m = member; m is not null; m = m.DeclaringType)
+            if (Marked(m)) return true;
+        return false;
+    }
+
+    static bool Marked(MemberInfo member) =>
+        member.IsDefined(typeof(RequiresDynamicCodeAttribute), false) || member.IsDefined(typeof(RequiresUnreferencedCodeAttribute), false);
+
+    static string Describe(MemberInfo member) => (member.DeclaringType?.FullName ?? "") + "." + member.Name;
+}

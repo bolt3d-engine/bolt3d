@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -26,6 +27,8 @@ namespace Bolt.Blitz;
 /// member and a Blitz name) can clash: g$name globals, f$name functions, a$name Dim arrays, a$name$k their scales,
 /// t$name type lists, $data. The program class is Blitz.$Program, a Type's class Blitz.T$name; a Type's own fields keep
 /// their Blitz names (unique within the type; the base class's members are not Blitz-cased).</summary>
+[RequiresDynamicCode(CompilingHalf.Message)]
+[RequiresUnreferencedCode(CompilingHalf.Message)]
 sealed class ProgramStorage : IStorage
 {
     static int count;
@@ -197,8 +200,8 @@ sealed class ProgramStorage : IStorage
     /// (they are collectible).</summary>
     Type DelegateType(ModuleBuilder module, FunctionSymbol function, Dictionary<string, Type> made)
     {
-        var parameters = function.Parameters.Select(p => ClrType(Context.Normalize(p.Tag))).ToArray();
-        var result = ClrType(Context.Normalize(function.ReturnTag));
+        var parameters = function.Parameters.Select(p => ClrType(BlitzType.Normalize(p.Tag))).ToArray();
+        var result = ClrType(BlitzType.Normalize(function.ReturnTag));
         if (Ex.TryGetFuncType([.. parameters, result], out var func))
             return func;
         var key = string.Join(",", parameters.Append(result).Select(t => t.FullName));
