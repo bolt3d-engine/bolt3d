@@ -48,13 +48,18 @@
 ; free flight (with still, it stands still there); the test modes set it to the moment they show. The bat flies and
 ; physics steps on it, so the bottle breaks at the same moment and the shards land in the same places on any clock.
 ;
-; Sound: four loops whose loudness follows the camera (drips in the cave, the brook near it, wind outside, bubbles
+; Sound (more at the end of this paragraph): four loops whose loudness follows the camera (drips in the cave, the brook near it, wind outside, bubbles
 ; under water, where everything else is turned down) and the surf: single waves at random moments, as loud as the
 ; shore is near. The bottle's breaking is heard once, as it breaks (glass-break). The disco's music (dance-music-1)
 ; starts once as the camera comes down to within 2 m of the sea's surface near the disco and is played again when it
 ; ends only while the camera is under water; it is heard through the water: muffled (ChannelLowPass), quieter with
 ; distance, faint above the surface. Under water everything sounds as in a large wet room (WorldReverb "underwater",
 ; faded in with islandWet#).
+; More ambience, all on the same rule (louder the nearer, off in the cave and under water): a steady surf (wave_4
+; looped, loudest at the shore) under the single waves, birdsong round the palms, a gull's cry at seeded moments (one of
+; four, Jitter on how many have cried: the same on every run), and the story's sounds, each once as the story's time
+; passes it: the bat's wings and squeak at BAT_FLIES, the glass at BAT_HITS and the coconut's thud as it lands (a dull
+; hit, hit-07 of hit-sounds). The wind loop is also heard through ChannelLowPass as the camera goes under.
 
 Include "src/world.bb"
 Include "src/life.bb"
@@ -67,6 +72,13 @@ Const KEY_ESC=1, KEY_SPACE=57, KEY_W=17, KEY_A=30, KEY_S=31, KEY_D=32, KEY_Q=16,
 
 Global camera
 Global dripsChannel, brookChannel, windChannel, bubblesChannel
+Global surfChannel, birdsChannel       ; the steady surf on the shore, the birdsong round the palms
+Dim gullSound(3)
+Global nextGull#                       ; the island time of the next gull's cry
+Global gullCount2, gullChannel         ; how many have cried (seeds the next one); the one that last cried
+Global flapSound, squeakSound, thudSound ; the story's one-shots: the bat's wings and squeak, the coconut's landing
+Global flapChannel, squeakChannel, thudChannel, glassChannel
+Global flapHeard, squeakHeard, thudHeard ; whether each has been played since the story began
 Dim waveSound(3)
 Global nextWave#             ; the island time at which the next wave breaks
 Global waveChannel           ; the wave that last broke: turned up and down with the loops while it sounds
@@ -278,6 +290,25 @@ Function MakeSounds()
 	Next
 	nextWave=2
 	glassSound=LoadSound("media/glass-break/glass-break.ogg")
+	; steady surf under the single waves (wave_4, looped), birdsong, gulls' cries and the story's one-shots
+	surfChannel=StartLoop("beach-waves/wave_4.ogg")
+	birdsChannel=StartLoop("birdsong/birds.ogg")
+	gullSound(0)=LoadSound("media/seagull-sounds/seagull-ambient-1.ogg")
+	gullSound(1)=LoadSound("media/seagull-sounds/seagull-ambient-3.ogg")
+	gullSound(2)=LoadSound("media/seagull-sounds/seagull-ambient-5.ogg")
+	gullSound(3)=LoadSound("media/seagull-sounds/seagull-ambient-7.ogg")
+	nextGull=3
+	flapSound=LoadSound("media/wings-flap/wings-flap-3.ogg")
+	squeakSound=LoadSound("media/bat-screeches/bat-01.ogg")
+	thudSound=LoadSound("media/hit-sounds/hit-07.ogg")   ; the longer of the two dull hits
+End Function
+
+; a one-shot's loudness by the camera's distance from where it sounds: full up to near, then falling off (not in the cave
+; unless it is there, not under water)
+Function SoundNear(channel,sx#,sy#,sz#,volume#,near#)
+	If channel=0 Then Return
+	Local d#=Sqr((EntityX(camera,True)-sx)^2+(EntityY(camera,True)-sy)^2+(EntityZ(camera,True)-sz)^2)
+	Loudness channel,volume/(1+(d/near)^2)*(1-islandWet)
 End Function
 
 Function Loudness(channel,volume#)
@@ -327,9 +358,52 @@ Function UpdateSounds(t#)
 	; under water everything sounds as in a large wet room
 	WorldReverb "underwater",0.8*islandWet
 
-	; the bottle breaking, once, at the step of the story's time where it breaks (again if the story starts again)
-	If storyBroken And (Not glassHeard) And glassSound Then PlaySound glassSound
+	; the story's one-shots, each once as the story's time passes its moment (again if the story starts again), as loud
+	; as it is near the camera (SoundNear): the bat's wings and squeak at take-off, the glass as the bottle breaks, the
+	; coconut's thud as it lands (it falls from its crown to the ground under the story's gravity)
+	If storyTime<BAT_FLIES Then flapHeard=False : squeakHeard=False
+	If (Not flapHeard) And storyTime>=BAT_FLIES And storyTime<BAT_FLIES+1
+		If flapSound Then flapChannel=PlaySound(flapSound)
+		flapHeard=True
+	EndIf
+	If (Not squeakHeard) And storyTime>=BAT_FLIES+0.3 And storyTime<BAT_FLIES+1.3
+		If squeakSound Then squeakChannel=PlaySound(squeakSound)
+		squeakHeard=True
+	EndIf
+	SoundNear flapChannel,batX,batY,batZ,0.7,8
+	SoundNear squeakChannel,batX,batY,batZ,0.6,8
+	If storyBroken And (Not glassHeard) And glassSound Then glassChannel=PlaySound(glassSound)
 	glassHeard=storyBroken
+	SoundNear glassChannel,EntityX(bottleE,True),EntityY(bottleE,True),EntityZ(bottleE,True),0.9,8
+	Local fall#=coconutY-GroundY(coconutX,coconutZ)
+	If fall<0 Then fall=0
+	Local landsAt#=COCONUT_DROPS+Sqr(2*fall/9.8)
+	If storyTime<landsAt Then thudHeard=False
+	If (Not thudHeard) And storyTime>=landsAt And storyTime<landsAt+1
+		If thudSound Then thudChannel=PlaySound(thudSound)
+		thudHeard=True
+	EndIf
+	SoundNear thudChannel,coconutX,GroundY(coconutX,coconutZ),coconutZ,1,10
+
+	; the steady surf: loudest at the shore, in the shallows and on the beach (under the single waves below)
+	Local shore#=1/(1+(GroundY(x,z)/5)^2)
+	Loudness surfChannel,0.35*shore*outside*dry
+	; birdsong: round the palms (the one by the brook's mouth stands for them), not high above them
+	d=Sqr((x-coconutX)^2+(z-coconutZ)^2)
+	Loudness birdsChannel,0.55/(1+(d/45)^2)*(1-0.6*Limit(y/60,0,1))*outside*dry
+	; wind, the surf and the birds sound dull under water as they fade out
+	If windChannel Then ChannelLowPass windChannel,0.8*islandWet
+	If surfChannel Then ChannelLowPass surfChannel,0.8*islandWet
+	If birdsChannel Then ChannelLowPass birdsChannel,0.8*islandWet
+
+	; gulls: a cry at a seeded moment (Jitter on how many have cried), one of four, loud near the beach
+	If t>=nextGull
+		gullCount2=gullCount2+1
+		nextGull=t+2.5+6*Jitter(gullCount2+9100)
+		i=Floor(Jitter(gullCount2+9200)*4) : If i>3 Then i=3
+		If gullSound(i) Then gullChannel=PlaySound(gullSound(i))
+	EndIf
+	SoundNear gullChannel,beachX,GroundY(beachX,beachZ)+10,beachZ,0.8,40
 
 	; surf: a wave now and then, louder the nearer the shore is (where the ground is near the sea's level)
 	If t>=nextWave
