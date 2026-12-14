@@ -7,7 +7,8 @@ public sealed partial class Gui
     /// <summary>The natural width of a slider's track and of a progress bar, in GUI units.</summary>
     const float BarWidth = 200;
 
-    /// <summary>A horizontal slider: the text, then a track after the <c>spacing</c>. Pressing on the track sets the
+    /// <summary>A horizontal slider: the text, then a track after the <c>spacing</c>, filled in the
+    /// <c>fill-color</c> up to the thumb, which is in the <c>text-color</c>. Pressing on the track sets the
     /// value at the pointer, and dragging follows the pointer while the button stays down, even off the control. The
     /// value is kept within <paramref name="min"/> and <paramref name="max"/> (swapped when min is the larger); a value
     /// outside them is drawn at the nearer end and left as it is until the player moves it. Returns true on a frame the
@@ -45,18 +46,21 @@ public sealed partial class Gui
         float shownValue = float.IsNaN(value) ? min : Math.Clamp(value, min, max);
         float at = max > min ? (shownValue - min) / (max - min) : 0;
         float barHeight = track.Height / 3;
-        DrawBox("slider", cls, new Rect(track.X, track.Y + (track.Height - barHeight) / 2, track.Width, barHeight),
-            FillOf("slider", cls, press));
+        var bar = new Rect(track.X, track.Y + (track.Height - barHeight) / 2, track.Width, barHeight);
+        DrawBox("slider", cls, bar, FillOf("slider", cls, press));
+        float radius = NumberOf("slider", cls, "radius"), border = NumberOf("slider", cls, "border");
+        // The fill and the thumb use the bar's own radius and border (with no ring), so they share its texture and
+        // batch with it. The fill reaches the thumb's centre.
+        float thumbX = track.X + at * travel;
+        painter.Box(bar with { Width = thumbX + thumbWidth / 2 - track.X }, ColorOf("slider", cls, "fill-color"),
+            default, radius, border);
         var textColor = ColorOf("slider", cls, "text-color");
-        // The thumb and the fill use the box's own radius and border (with no ring), so they share its texture and
-        // batch with it.
-        painter.Box(new Rect(track.X + at * travel, track.Y, thumbWidth, track.Height), textColor, default,
-            NumberOf("slider", cls, "radius"), NumberOf("slider", cls, "border"));
+        painter.Box(new Rect(thumbX, track.Y, thumbWidth, track.Height), textColor, default, radius, border);
         painter.Text(font, shown, new Vector2(rect.X, rect.Y + (rect.Height - size.Y) / 2), textColor);
         return changed;
     }
 
-    /// <summary>A progress bar: a box in the <c>color</c> filled from the left in the <c>text-color</c> to the value,
+    /// <summary>A progress bar: a box in the <c>color</c> filled from the left in the <c>fill-color</c> to the value,
     /// which is kept within 0 and 1. Its natural height is a line of its font.</summary>
     public void Progress(float value, string? cls = null)
     {
@@ -65,7 +69,7 @@ public sealed partial class Gui
         var rect = Place(new Vector2(BarWidth, FontOf("progress", cls).LineHeight / Scale));
         float at = float.IsNaN(value) ? 0 : Math.Clamp(value, 0, 1);
         DrawBox("progress", cls, rect, ColorOf("progress", cls, "color"));
-        painter.Box(new Rect(rect.X, rect.Y, rect.Width * at, rect.Height), ColorOf("progress", cls, "text-color"),
+        painter.Box(new Rect(rect.X, rect.Y, rect.Width * at, rect.Height), ColorOf("progress", cls, "fill-color"),
             default, NumberOf("progress", cls, "radius"), NumberOf("progress", cls, "border"));
     }
 

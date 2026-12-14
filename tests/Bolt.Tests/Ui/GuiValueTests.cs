@@ -50,6 +50,17 @@ public sealed class GuiValueTests
         bool changed = RunSlider(t, ref value, 0, 1, GuiTesting.Input(Centre(rect), down: true, pressed: true), out _);
         Assert.True(changed);
         Assert.Equal(0.5f, value, 0.01f);
+
+        // Drawn at 0.5: the fill (the theme's fill-color) runs from the track's start to the thumb's centre.
+        int before = t.Fake.Quads().Count;
+        RunSlider(t, ref value, 0, 1, GuiTesting.Input(Centre(rect), down: true), out _);
+        var fill = BoundsOf(t, before, Theme.Dark.GetColor("slider", null, "fill-color"));
+        var thumb = BoundsOf(t, before, TextColor);
+        Assert.NotNull(fill);
+        Assert.NotNull(thumb);
+        Assert.Equal(rect.X, fill.Value.X);
+        Assert.Equal(Centre(thumb.Value).X, fill.Value.Right, 1f);
+        Assert.Equal(Centre(rect).X, fill.Value.Right, 1f);
     }
 
     [Fact]
@@ -98,7 +109,7 @@ public sealed class GuiValueTests
     {
         using var t = new GuiTesting();
         Rect rect = default;
-        var fill = Theme.Dark.GetColor("progress", null, "text-color");
+        var fill = Theme.Dark.GetColor("progress", null, "fill-color");
         int before = t.Fake.Quads().Count;
         t.Run(g =>
         {

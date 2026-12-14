@@ -21,6 +21,18 @@ public sealed class ThemeTests
     }
 
     [Fact]
+    public void Fill_color_is_a_colour_looked_up_like_the_others()
+    {
+        var t = Theme.Parse("fill-color = #102030\nslider.fill-color = #405060\n");
+        Assert.Equal(new Color(0x40, 0x50, 0x60), t.GetColor("slider", null, "fill-color"));
+        Assert.Equal(new Color(0x10, 0x20, 0x30), t.GetColor("progress", null, "fill-color"));
+        Assert.Equal(Theme.Dark.GetColor("button", null, "focus-color"), Theme.Dark.GetColor("button", null, "fill-color"));
+        Assert.Equal(Theme.Light.GetColor("button", null, "focus-color"),
+            Theme.Light.GetColor("button", null, "fill-color"));
+        Assert.Contains("fill-color", ThemeValues.Properties);
+    }
+
+    [Fact]
     public void A_missing_key_falls_back_to_the_built_in()
     {
         var t = Theme.Parse("");

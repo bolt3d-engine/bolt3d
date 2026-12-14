@@ -55,9 +55,10 @@ public sealed partial class Gui
         var textColor = ColorOf("checkbox", cls, "text-color");
         if (value)
         {
-            // The mark: a smaller box in the text colour, from the same box texture so it batches with the rest.
+            // The mark: a smaller box in the fill colour, from the same box texture so it batches with the rest.
             float inset = side / 4;
-            painter.Box(new Rect(box.X + inset, box.Y + inset, side - 2 * inset, side - 2 * inset), textColor,
+            painter.Box(new Rect(box.X + inset, box.Y + inset, side - 2 * inset, side - 2 * inset),
+                ColorOf("checkbox", cls, "fill-color"),
                 default, NumberOf("checkbox", cls, "radius"), NumberOf("checkbox", cls, "border"));
         }
         painter.Text(font, shown, new Vector2(box.Right + spacing, rect.Y + (rect.Height - size.Y) / 2), textColor);

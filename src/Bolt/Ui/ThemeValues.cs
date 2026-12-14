@@ -15,7 +15,7 @@ public static class ThemeValues
     /// <summary>The properties a theme key can name, with a control or without one.</summary>
     public static IReadOnlySet<string> Properties { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "color", "text-color", "hover-color", "pressed-color", "border-color", "focus-color", "radius", "border",
+        "color", "text-color", "hover-color", "pressed-color", "border-color", "focus-color", "fill-color", "radius", "border",
         "padding", "spacing", "font", "image", "sound",
     };
 
@@ -46,6 +46,7 @@ public static class ThemeValues
         ["pressed-color"] = "#2a2e37",
         ["border-color"] = "#5a6070",
         ["focus-color"] = "#4c8bf5",
+        ["fill-color"] = "#4c8bf5",
         ["radius"] = "6",
         ["border"] = "1",
         ["padding"] = "8",
@@ -64,6 +65,7 @@ public static class ThemeValues
         ["pressed-color"] = "#c0c5ce",
         ["border-color"] = "#a3a9b5",
         ["focus-color"] = "#2f6fdb",
+        ["fill-color"] = "#2f6fdb",
         ["radius"] = "6",
         ["border"] = "1",
         ["padding"] = "8",
