@@ -8,7 +8,7 @@ where the full documentation is. If you are changing the engine itself (`src/`, 
 ## What Bolt is
 
 Bolt runs Blitz3D programs on .NET 10: the whole Blitz BASIC language, Blitz3D's 2D and 3D command sets, sound
-(WAV, MP3, OGG), models (`.x`, `.3ds`, `.b3d`, `.md2`, `.obj`, `.gltf`/`.glb`), Quake 3 BSP levels, plus **121
+(WAV, MP3, OGG), models (`.x`, `.3ds`, `.b3d`, `.md2`, `.obj`, `.gltf`/`.glb`), Quake 3 BSP levels, plus **128
 commands of Bolt's own**: 3D and 2D physics, render-to-texture, mirrors and water, shadows, camera effects (glow, blur,
 depth of field, god rays, your own GLSL), sound effects (muffling, reverb), normal/specular maps, instancing, swaying plants. Programs using Bolt's own
 commands do not run on real Blitz3D, which is fine for new work.
@@ -91,7 +91,7 @@ the new game's `.claude/skills/`.
 
 | Need | Read |
 |---|---|
-| One command: signature, arguments, example | `bolt help <Command>`, or `docs/help/commands/<CommandName>.md` (657 pages) |
+| One command: signature, arguments, example | `bolt help <Command>`, or `docs/help/commands/<CommandName>.md` (664 pages) |
 | Commands by topic (physics-3d, physics-2d, camera-effects, shadow, sprite, audio, input, file…) | `bolt help physics-3d` (the page and every command's signature), or `docs/help/categories/<topic>.md` |
 | The language: types, arrays, functions, Include, Data | `bolt help arrays` and so on, or `docs/help/language/` |
 | Tutorials: first window, drawing, input, images, first 3D, shadows, your game as an app | `bolt help first-window` and so on, or `docs/help/tutorials/` |
@@ -175,6 +175,8 @@ played. `ChannelLowPass`/`ChannelHighPass` muffle or thin a channel, `WorldRever
 
 - File names: `\` and `/` both work, and names are matched in any case on every system, so Windows-style paths in a
   program work on macOS and Linux. Save data with `WriteFile`/`ReadFile` in the program's folder.
+- Settings (volume, controls, best score) need no file code: `SetPref "volume", 0.8` saves, `Pref$`, `PrefInt` and
+  `PrefFloat` read back, also in the next run (the file `.prefs`, written on `Flip` and when the program ends).
 - `IsWindows()`, `IsLinux()`, `IsMacOS()` tell the program where it runs.
 
 ## Structure of a finished small game
