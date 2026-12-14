@@ -81,7 +81,7 @@ emblem's coin, the cave, the ground, the brook and the sea are built by the prog
 | `wings-flap/wings-flap-1.ogg`, `wings-flap-3.ogg` | Large Wings Flap, https://opengameart.org/content/large-wings-flap | AntumDeluge, from "fast simple chop 5" by dave.des (freesound.org/s/127197) | CC0 | To OGG Vorbis, mono, silence trimmed |
 | `bat-screeches/bat-01.ogg`, `bat-03.ogg` | Bat Screeches, https://opengameart.org/content/bat-screeches | AntumDeluge, from a recording by polymorpheva (freesound.org/s/104205) | CC0 | To OGG Vorbis, mono, silence trimmed |
 | `hit-sounds/hit-07.ogg`, `hit-08.ogg` | 75 CC0 breaking / falling / hit sfx, https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | rubberduck | CC0 | `bfh1_hit_07` and `_08` to OGG Vorbis, mono, silence trimmed |
-| `glass-break/glass-break.ogg` | see its AUTHOR.txt | | | |
+| `glass-break/glass-break.ogg` | Glass Break, https://opengameart.org/content/glass-break | TinyWorlds | CC0 | `glass_breaking.wav` to OGG Vorbis, mono, silence trimmed |
 | `dance-music-1/dance.mp3` (the disco's music) | dance music 1, https://opengameart.org/content/dance-music-1 | dogchicken | CC-BY 3.0 | Renamed only (`s6.mp3`); muffled under water as it plays, by the program |
 
 Optional credit asked for by CC0 authors: Kenney ("Kenney.nl"), Starry Skydancer, BMacZero (Brian MacIntosh) and

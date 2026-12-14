@@ -48,8 +48,8 @@
 ; free flight (with still, it stands still there); the test modes set it to the moment they show. The bat flies and
 ; physics steps on it, so the bottle breaks at the same moment and the shards land in the same places on any clock.
 ;
-; Sound (more at the end of this paragraph): four loops whose loudness follows the camera (drips in the cave, the brook near it, wind outside, bubbles
-; under water, where everything else is turned down) and the surf: single waves at random moments, as loud as the
+; Sound (more at the end of this paragraph): four loops whose loudness follows the camera (drips in the cave, the brook
+; near it, wind outside, bubbles under water, where everything else is turned down) and the surf: single waves at random moments, as loud as the
 ; shore is near. The bottle's breaking is heard once, as it breaks (glass-break). The disco's music (dance-music-1)
 ; starts once as the camera comes down to within 2 m of the sea's surface near the disco and is played again when it
 ; ends only while the camera is under water; it is heard through the water: muffled (ChannelLowPass), quieter with
@@ -335,7 +335,7 @@ Function UpdateSounds(t#)
 	Loudness brookChannel,0.9/(1+nearest/36)*dry
 
 	; wind: outside, more the higher the camera is
-	Loudness windChannel,(0.25+0.3*Limit(y/40,0,1))*outside*dry
+	Loudness windChannel,(0.2+0.24*Limit(y/40,0,1))*outside*dry
 
 	; bubbles: under water
 	Loudness bubblesChannel,0.8*islandWet
@@ -383,14 +383,14 @@ Function UpdateSounds(t#)
 		If thudSound Then thudChannel=PlaySound(thudSound)
 		thudHeard=True
 	EndIf
-	SoundNear thudChannel,coconutX,GroundY(coconutX,coconutZ),coconutZ,1,10
+	SoundNear thudChannel,coconutX,GroundY(coconutX,coconutZ),coconutZ,1*outside,10
 
 	; the steady surf: loudest at the shore, in the shallows and on the beach (under the single waves below)
 	Local shore#=1/(1+(GroundY(x,z)/5)^2)
-	Loudness surfChannel,0.35*shore*outside*dry
+	Loudness surfChannel,0.28*shore*outside*dry
 	; birdsong: round the palms (the one by the brook's mouth stands for them), not high above them
 	d=Sqr((x-coconutX)^2+(z-coconutZ)^2)
-	Loudness birdsChannel,0.55/(1+(d/45)^2)*(1-0.6*Limit(y/60,0,1))*outside*dry
+	Loudness birdsChannel,0.44/(1+(d/45)^2)*(1-0.6*Limit(y/60,0,1))*outside*dry
 	; wind, the surf and the birds sound dull under water as they fade out
 	If windChannel Then ChannelLowPass windChannel,0.8*islandWet
 	If surfChannel Then ChannelLowPass surfChannel,0.8*islandWet
@@ -403,7 +403,7 @@ Function UpdateSounds(t#)
 		i=Floor(Jitter(gullCount2+9200)*4) : If i>3 Then i=3
 		If gullSound(i) Then gullChannel=PlaySound(gullSound(i))
 	EndIf
-	SoundNear gullChannel,beachX,GroundY(beachX,beachZ)+10,beachZ,0.8,40
+	SoundNear gullChannel,beachX,GroundY(beachX,beachZ)+10,beachZ,0.8*outside,40
 
 	; surf: a wave now and then, louder the nearer the shore is (where the ground is near the sea's level)
 	If t>=nextWave
