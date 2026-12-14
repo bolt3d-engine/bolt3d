@@ -8,6 +8,8 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <!-- Compiles printed C# in memory, for BOLT_PRINTED_CSHARP=1 (PrintedSwitch.cs). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -52,9 +54,15 @@
     <!-- The runner that gives the tests the main thread (macOS): a copy lands in the output folder. -->
     <ProjectReference Include="../../tools/SmokeRunner/SmokeRunner.csproj" />
     <ProjectReference Include="..\..\src\Bolt.Blitz\Bolt.Blitz.csproj" />
+    <ProjectReference Include="..\..\src\Bolt.Export\Bolt.Export.csproj" />
     <ProjectReference Include="..\..\src\Bolt.Video\Bolt.Video.csproj" />
     <ProjectReference Include="..\..\tools\BlitzOracle\BlitzOracle.csproj" />
     <ProjectReference Include="..\..\tools\Bolt.Cli\Bolt.Cli.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The Roslyn back end of BOLT_PRINTED_CSHARP=1 (one copy of the code, in tests/Shared). -->
+    <Compile Include="..\Shared\RoslynBackend.cs" Link="Shared\RoslynBackend.cs" />
   </ItemGroup>
 
 </Project>

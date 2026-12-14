@@ -112,6 +112,35 @@ after a change to the OpenAL code, and listen.
 | `BOLT_WRITE_CORPUS_REPORT=1` | Rewrite the reports in `docs/reports/` (`dotnet test tests/Bolt.Blitz.Tests`) |
 | `BOLT_WRITE_COMMAND_TABLE=1` | Regenerate `src/Bolt.Blitz/Commands/blitz3d-commands.txt` from the corpus |
 | `BOLT_TRACE=1` | The `bolt` tool prints the full .NET stack trace of an internal error |
+| `BOLT_PRINTED_CSHARP=1` | Run every program of `Bolt.Blitz.Tests` and `Bolt.Blitz.SmokeTests` through printed C# instead of the expression trees (see "Running the suites through printed C#") |
+
+## Running the suites through printed C#
+
+`src/Bolt.Export` prints a bound program as one C# file (the way a game is exported). With `BOLT_PRINTED_CSHARP=1`,
+`Bolt.Blitz.Tests` and `Bolt.Blitz.SmokeTests` run every program they load through that file instead of through the
+expression trees: a module initializer in each project (`PrintedSwitch.cs`) sets the loader's back end to
+`tests/Shared/RoslynBackend.cs`, which prints the program, compiles the C# in memory with Roslyn and runs it. Without
+the variable nothing changes. A `bolt` process that a test starts is a separate process and still runs on trees.
+
+```
+BOLT_PRINTED_CSHARP=1 dotnet test tests/Bolt.Blitz.Tests
+BOLT_PRINTED_CSHARP=1 dotnet run --project tools/SmokeRunner -- Bolt.Blitz.SmokeTests
+```
+
+Both ways must give the same totals and the same failures. A difference is a bug of the printer, reproduced by a
+`BothWays` test in `tests/Bolt.Export.Tests` (which runs one source both ways and compares the transcripts), unless the
+test checks the tree back end itself. Those tests are marked `[TreesFact]` or `[TreesTheory]` (with
+`[Trait("Backend", "trees")]`, so `--filter "Backend!=trees"` picks the others) and are skipped by the switch:
+
+- `Conformance.DebugTests.A_pause_inside_For_Each_shows_the_current_object` (`Bolt.Blitz.Tests`): it reads the paused
+  object's field by the name the tree back end's emitted class gives it (`v`); a printed Type class names it `f_v`.
+
+On macOS (December 2026) both ways gave the same results: `Bolt.Blitz.Tests` 2974 passed, 30 skipped on trees and 2973
+passed, 31 skipped printed (the one above), in about 2 minutes either way; `Bolt.Blitz.SmokeTests` 1478 passed, 26
+skipped both ways, in about 8 minutes either way, the debugger-pause tests included. Each program is compiled by
+Roslyn once per load, which the tests' parallel runs absorb, so there is no cache of compiled programs.
+`Net.BlitzTcpStreamTests.Write_to_a_slow_but_steady_reader_takes_longer_than_the_limit_and_succeeds` is a timing test
+on sockets that fails now and then on either back end; rerun it alone.
 
 ## Picture baselines
 

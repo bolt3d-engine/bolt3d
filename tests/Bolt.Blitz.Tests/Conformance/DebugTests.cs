@@ -131,7 +131,9 @@ public class DebugTests
         Assert.Equal([("f", 4), ("", 1)], outer.Stack.Select(f => (f.Function, f.Position.Line)));
     }
 
-    [Fact]
+    /// <summary>Reads the object's field by the name the tree back end's emitted class gives it (<c>v</c>; printed C#
+    /// names it <c>f_v</c>), so it checks the tree back end.</summary>
+    [TreesFact, Trait("Backend", "trees")]
     public void A_pause_inside_For_Each_shows_the_current_object()
     {
         const string source = """
