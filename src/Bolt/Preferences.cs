@@ -143,7 +143,10 @@ public sealed class Preferences
         try
         {
             if (values.Count == 0)
-                File.Delete(Path);
+            {
+                if (File.Exists(Path))                       // on Windows File.Delete throws when the folder is missing
+                    File.Delete(Path);
+            }
             else
                 Write();
         }

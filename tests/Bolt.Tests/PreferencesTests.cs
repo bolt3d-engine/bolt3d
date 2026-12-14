@@ -210,6 +210,18 @@ public sealed class PreferencesTests : IDisposable
     }
 
     [Fact]
+    public void Saving_an_empty_store_in_a_missing_folder_works()
+    {
+        var path = Path.Combine(folder, "save", "game", ".prefs");
+        var prefs = Preferences.Open(path);
+        prefs.Set("a", "1");
+        prefs.Remove("a");
+        Assert.True(prefs.Save());
+        Assert.False(prefs.IsDirty);
+        Assert.False(Directory.Exists(Path.Combine(folder, "save")));
+    }
+
+    [Fact]
     public void A_failed_write_keeps_the_values_and_says_why()
     {
         var prefs = Preferences.Open(PrefsPath);
