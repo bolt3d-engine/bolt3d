@@ -40,8 +40,21 @@ public class ProgramTests
         Assert.Equal("6\n", host.Output.ToString());
     }
 
-    [Fact] public void Printed_storage_has_no_static_constructor() =>
+    /// <summary>No class of the printed file has a static constructor (one runs at a time the runtime picks, and Native AOT
+    /// must not have to run code to start a class): P, Game and every Type class, in release and debug mode.</summary>
+    [Theory, InlineData(false), InlineData(true)] public void Printed_storage_has_no_static_constructor(bool debug)
+    {
+        var source = "Type thing\nField n, s$, o.thing\nEnd Type\nGlobal g$ = \"x\"\nDim a(3)\nData 1, \"y\"\n"
+            + "t.thing = New thing\nt\\s = g\nPrint t\\s\nFunction f(x)\nReturn x\nEnd Function";
+        var code = ProgramPrinter.Print(ProgramCompiler.Trees(BlitzProgram.Bind(ProgramLoader.LoadFromText("main.bb", source),
+            new BlitzRunOptions { Debug = debug })), name => name);
+        var types = RoslynBackend.CompileAssembly(code).GetTypes().Where(t => t.Namespace == "BoltGame" && !t.IsNested).ToList();
+        Assert.Contains(types, t => t.Name == "P");
+        Assert.Contains(types, t => t.Name == "Game");
+        Assert.Contains(types, t => t.Name == "T_thing");
+        Assert.All(types, t => Assert.True(t.TypeInitializer is null, $"{t.Name} has a static constructor"));
         Assert.DoesNotContain("static P()", BlitzPrinter.PrintFile(SampleFile("bounce")).Code);
+    }
 
     [Fact] public void A_second_run_starts_clean()
     {

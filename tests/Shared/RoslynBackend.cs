@@ -29,13 +29,15 @@ static class RoslynBackend
 
     static int count;
 
-    /// <summary>Compiles a printed program and gives its <c>BoltGame.Game.Program</c>.</summary>
+    /// <summary>Compiles a printed program and gives its <c>BoltGame.Game.Program</c> (a method in printed code, so that Game
+    /// has no static constructor; a field or property in hand-written test code).</summary>
     public static PrintedProgram Load(string code)
     {
         var game = CompileAssembly(code).GetType("BoltGame.Game")
             ?? throw new InvalidOperationException("the printed code has no class BoltGame.Game");
         var value = game.GetField("Program", BindingFlags.Public | BindingFlags.Static)?.GetValue(null)
-            ?? game.GetProperty("Program", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+            ?? game.GetProperty("Program", BindingFlags.Public | BindingFlags.Static)?.GetValue(null)
+            ?? game.GetMethod("Program", BindingFlags.Public | BindingFlags.Static, Type.EmptyTypes)?.Invoke(null, null);
         return value as PrintedProgram ?? throw new InvalidOperationException("BoltGame.Game.Program is not a PrintedProgram");
     }
 

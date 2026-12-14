@@ -12,7 +12,8 @@ namespace Bolt.Export;
 /// <item>a class <c>T_&lt;type&gt;</c> per Blitz Type (<see cref="StoragePrinter.TypeClasses"/>);</item>
 /// <item><c>public static class P</c>: the storage's static fields and <c>NewRun()</c>, <c>Main_()</c>, one static method per
 /// function, and the helpers the bodies use (<c>Seq</c>, the void-command wrappers <c>V&lt;n&gt;_…</c>);</item>
-/// <item><c>public static class Game</c> with <c>Program</c>, the <see cref="PrintedProgram"/>, and <c>Positions</c>, the
+/// <item><c>public static class Game</c> with <c>Program()</c>, which makes the <see cref="PrintedProgram"/> (a method, so
+/// that no class of the file has a static constructor), and <c>Positions</c>, the
 /// statement table as a <c>ReadOnlySpan&lt;int&gt;</c> (three numbers per statement id: file, line, column).</item>
 /// </list>
 /// Every name comes from <see cref="Names"/>, every body from <see cref="StatementPrinter"/>. Source file names are
@@ -73,7 +74,7 @@ internal static class ProgramPrinter
 
         output.AppendLine("public static class Game");
         output.AppendLine("{");
-        output.Append(Indent).Append("public static global::Bolt.Blitz.PrintedProgram Program { get; } = new(P.Main_, P.NewRun, new string[] { ")
+        output.Append(Indent).Append("public static global::Bolt.Blitz.PrintedProgram Program() => new(P.Main_, P.NewRun, new string[] { ")
             .AppendJoin(", ", shownFiles.Count > 0 ? shownFiles.Select(f => Text(names, f)) : ["\"\""]).Append(" }, Positions, ").Append(trees.Debug ? "true" : "false");
         if (trees.Debug) output.Append(",\n").Append(Indent).Append(Indent).Append(new StoragePrinter(names, new StringBuilder()).DebugTables(trees.DebugTables));
         output.AppendLine(");");
