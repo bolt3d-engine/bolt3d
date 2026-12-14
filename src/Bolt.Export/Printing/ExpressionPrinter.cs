@@ -25,11 +25,11 @@ internal sealed class ExpressionPrinter(Names names, StringBuilder output)
     const int Assignment = 1, Conditional = 2, LogicalOr = 3, LogicalAnd = 4, BitOr = 5, BitXor = 6, BitAnd = 7, Equality = 8,
         Relational = 9, Shift = 10, Additive = 11, Multiplicative = 12, Unary = 13, Primary = 14;
 
-    static readonly MethodInfo concat = typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)])!;
-    static readonly ConstructorInfo runtimeError = typeof(BlitzRuntimeException).GetConstructor([typeof(string)])!;
-    static readonly FieldInfo statementField = typeof(ProgramState).GetField(nameof(ProgramState.Statement), BindingFlags.NonPublic | BindingFlags.Static)!;
-    static readonly FieldInfo runtimeField = typeof(ProgramState).GetField(nameof(ProgramState.Runtime), BindingFlags.NonPublic | BindingFlags.Static)!;
-    static readonly FieldInfo programField = typeof(ProgramState).GetField(nameof(ProgramState.Program), BindingFlags.NonPublic | BindingFlags.Static)!;
+    static readonly MethodInfo concat = RuntimeMembers.Concat;
+    static readonly ConstructorInfo runtimeError = RuntimeMembers.RuntimeError;
+    static readonly FieldInfo statementField = RuntimeMembers.Statement;
+    static readonly FieldInfo runtimeField = RuntimeMembers.Runtime;
+    static readonly FieldInfo programField = RuntimeMembers.Program;
 
     /// <summary>Prints <paramref name="node"/>, in brackets when it binds more loosely than <paramref name="precedence"/>.</summary>
     public void Value(Expression node, int precedence)

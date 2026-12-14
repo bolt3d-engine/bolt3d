@@ -33,6 +33,7 @@ public class ProgramTests
         var printed = BlitzPrinter.PrintFile(Path.Combine(root, "game", "main.bb"));
         Assert.DoesNotContain(root, printed.Code);
         Assert.DoesNotContain(root.Replace('\\', '/'), printed.Code);
+        Assert.DoesNotContain(root.Replace("\\", "\\\\"), printed.Code);   // as a C# string literal escapes it
         Assert.Equal(["main.bb", "../shared café.bb", "lib/it's.bb"], printed.Files);
         var host = new TestHost();
         var e = Assert.Throws<BlitzRuntimeException>(() => RoslynBackend.Load(printed.Code).Run(new BlitzRunOptions { Host = host }));
@@ -71,7 +72,8 @@ public class ProgramTests
     [Fact] public void The_file_has_its_parts_in_order()
     {
         var code = BlitzPrinter.PrintFile(Write("Type thing\nField n, s$, o.thing\nEnd Type\nGlobal g$\nDim a(3)\nt.thing = New thing\nPrint g")).Code;
-        var lines = code.Replace("\r\n", "\n").Split('\n');
+        Assert.DoesNotContain('\r', code);   // lines end with \n on every system
+        var lines = code.Split('\n');
         Assert.Equal(StatementPrinter.Pragmas, lines[0]);
         Assert.Matches(@"^// Printed by Bolt [0-9][^+ ]* from ""main\.bb""\.$", lines[2]);
         string[] order = ["namespace BoltGame;", "using B = global::Bolt.Blitz.PrintedCode;", "public sealed class T_thing : global::Bolt.Blitz.BlitzObject",
@@ -190,15 +192,21 @@ public class ProgramTests
     [InlineData("/r/game/main.bb", "/r/game/main.bb", "main.bb")]
     [InlineData("/r/game/main.bb", "/r/game/lib/a b.bb", "lib/a b.bb")]
     [InlineData("/r/game/main.bb", "/r/shared.bb", "../shared.bb")]
+    [InlineData("/Users/me/game/main.bb", "/Users/other/lib/a.bb", "../../other/lib/a.bb")]
+    // A climb past the top-level folder (here to "/") would print the maker's folders: the file name only.
+    [InlineData("/Users/me/game/main.bb", "/Volumes/USB/lib/a.bb", "a.bb")]
+    [InlineData("/Users/me/game/main.bb", "/a.bb", "a.bb")]
+    [InlineData("/main.bb", "/lib/a.bb", "lib/a.bb")]
     public void Names_are_relative_to_the_main_folder(string main, string file, string name) =>
         Assert.Equal(name, BlitzPrinter.RelativeTo(main)(file));
 
-    [Fact] public void A_file_on_another_drive_keeps_its_name_only()
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        Assert.Equal("x.bb", BlitzPrinter.RelativeTo(@"C:\game\main.bb")(@"D:\lib\x.bb"));
-        Assert.Equal("lib/x.bb", BlitzPrinter.RelativeTo(@"C:\game\main.bb")(@"C:\game\lib\x.bb"));
-    }
+    [WindowsTheory]
+    [InlineData(@"C:\game\main.bb", @"D:\lib\x.bb", "x.bb")]
+    [InlineData(@"C:\game\main.bb", @"C:\game\lib\x.bb", "lib/x.bb")]
+    [InlineData(@"C:\Users\me\game\main.bb", @"C:\Users\shared.bb", "../../shared.bb")]
+    [InlineData(@"C:\Users\me\game\main.bb", @"C:\Games\lib\x.bb", "x.bb")]
+    public void Windows_names_are_relative_or_the_file_name(string main, string file, string name) =>
+        Assert.Equal(name, BlitzPrinter.RelativeTo(main)(file));
 
     // ----- helpers -----
 
@@ -213,4 +221,10 @@ public class ProgramTests
         File.WriteAllText(file, source);
         return file;
     }
+}
+
+/// <summary>A theory that runs only on Windows, whose paths have drives and <c>\</c>; elsewhere it is reported as skipped.</summary>
+public sealed class WindowsTheoryAttribute : TheoryAttribute
+{
+    public WindowsTheoryAttribute() { if (!OperatingSystem.IsWindows()) Skip = "Windows paths: runs only on Windows"; }
 }

@@ -30,27 +30,27 @@ internal sealed class StoragePrinter(Names names, StringBuilder output)
             var fields = type.Members.Select(member => (Member: member,
                 Field: emitted.GetField(member.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                        ?? throw new InvalidOperationException($"field '{member.Name}' of '{type.Name}' not emitted"))).ToList();
-            output.Append("public sealed class ").Append(names.TypeClass(type)).Append(" : global::Bolt.Blitz.BlitzObject").AppendLine();
-            output.AppendLine("{");
+            output.Append("public sealed class ").Append(names.TypeClass(type)).Append(" : global::Bolt.Blitz.BlitzObject").AppendLf();
+            output.AppendLf("{");
             foreach (var (member, field) in fields)
-                output.Append(Indent).Append("public ").Append(names.Type(field.FieldType)).Append(' ').Append(names.Field(member)).Append(';').AppendLine();
-            output.AppendLine();
-            output.Append(Indent).AppendLine("protected override bool ClearFields()");
-            output.Append(Indent).AppendLine("{");
+                output.Append(Indent).Append("public ").Append(names.Type(field.FieldType)).Append(' ').Append(names.Field(member)).Append(';').AppendLf();
+            output.AppendLf();
+            output.Append(Indent).AppendLf("protected override bool ClearFields()");
+            output.Append(Indent).AppendLf("{");
             foreach (var (member, field) in fields.Where(f => !f.Field.FieldType.IsValueType))
-                output.Append(Indent).Append(Indent).Append(names.Field(member)).Append(" = null;").AppendLine();
-            output.Append(Indent).Append(Indent).AppendLine("return true;");
-            output.Append(Indent).AppendLine("}");
-            output.AppendLine();
+                output.Append(Indent).Append(Indent).Append(names.Field(member)).Append(" = null;").AppendLf();
+            output.Append(Indent).Append(Indent).AppendLf("return true;");
+            output.Append(Indent).AppendLf("}");
+            output.AppendLf();
             // As ProgramStorage's ValuesByShape: a null that is not an object field (a Blitz array) gives "???", not "[NULL]".
             output.Append(Indent).Append("protected override object[] FieldValues() => new object[] { ");
             output.AppendJoin(", ", fields.Select(f =>
                 f.Field.FieldType.IsValueType || typeof(BlitzObject).IsAssignableFrom(f.Field.FieldType)
                     ? names.Field(f.Member)
                     : $"(object){names.Field(f.Member)} ?? new object()"));
-            output.AppendLine(" };");
-            output.AppendLine("}");
-            output.AppendLine();
+            output.AppendLf(" };");
+            output.AppendLf("}");
+            output.AppendLf();
         }
     }
 
@@ -66,7 +66,7 @@ internal sealed class StoragePrinter(Names names, StringBuilder output)
     }
 
     void Field(Type type, string name) =>
-        output.Append(Indent).Append("public static ").Append(names.Type(type)).Append(' ').Append(Member(name)).Append(';').AppendLine();
+        output.Append(Indent).Append("public static ").Append(names.Type(type)).Append(' ').Append(Member(name)).Append(';').AppendLf();
 
     /// <summary><c>P.NewRun()</c>: every global 0, 0.0, "" or Null and every Blitz array global new elements, every Dim
     /// array empty with its scales 0, every Type's list new and empty, all sharing the run's new object handles, and a
@@ -74,8 +74,8 @@ internal sealed class StoragePrinter(Names names, StringBuilder output)
     public void NewRun(object[] dataValues)
     {
         var storage = Storage;
-        output.Append(Indent).AppendLine("public static void NewRun()");
-        output.Append(Indent).AppendLine("{");
+        output.Append(Indent).AppendLf("public static void NewRun()");
+        output.Append(Indent).AppendLf("{");
         var body = Indent + Indent;
         foreach (var (field, global) in storage.GlobalOf)
         {
@@ -84,20 +84,20 @@ internal sealed class StoragePrinter(Names names, StringBuilder output)
             else if (global.Tag.Vector is { } vector)
                 output.Append("B.NewArray<").Append(names.Type(field.FieldType.GetElementType()!)).Append(">(").Append(vector.Length).Append(')');
             else output.Append("default");
-            output.AppendLine(";");
+            output.AppendLf(";");
         }
         foreach (var (field, (array, scale)) in storage.ArrayOf)
         {
             output.Append(body).Append(Member(names.Array(array, scale))).Append(" = ");
             if (scale < 0) output.Append("new ").Append(names.Type(field.FieldType.GetElementType()!)).Append("[0]");
             else output.Append('0');
-            output.AppendLine(";");
+            output.AppendLf(";");
         }
         if (storage.ListOf.Count > 0)
         {
-            output.Append(body).AppendLine("var handles = new global::Bolt.Blitz.BlitzObjectHandles();");
+            output.Append(body).AppendLf("var handles = new global::Bolt.Blitz.BlitzObjectHandles();");
             foreach (var type in storage.ListOf.Values)
-                output.Append(body).Append(Member(names.List(type))).AppendLine(" = new global::Bolt.Blitz.BlitzObjectList(handles);");
+                output.Append(body).Append(Member(names.List(type))).AppendLf(" = new global::Bolt.Blitz.BlitzObjectList(handles);");
         }
         output.Append(body).Append(Member(names.Data)).Append(" = new global::Bolt.Blitz.BlitzData(new object[] {");
         for (var k = 0; k < dataValues.Length; k++)
@@ -105,8 +105,8 @@ internal sealed class StoragePrinter(Names names, StringBuilder output)
             output.Append(k % 16 == 0 ? "\n" + body + Indent : " ");
             output.Append(values.Literal(dataValues[k], dataValues[k].GetType())).Append(',');
         }
-        output.Append(dataValues.Length > 0 ? "\n" + body : " ").AppendLine("});");
-        output.Append(Indent).AppendLine("}");
+        output.Append(dataValues.Length > 0 ? "\n" + body : " ").AppendLf("});");
+        output.Append(Indent).AppendLf("}");
     }
 
     /// <summary>What the debugger shows, as a <see cref="PrintedDebug"/>: the name of each scope, the parameters and locals

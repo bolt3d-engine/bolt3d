@@ -42,9 +42,9 @@ internal sealed class StatementPrinter(Names names, StringBuilder output)
     int indent;
     int branches;
 
-    /// <summary>How deep the body's lines are indented, in steps of four spaces: 2 for a method of a class in a file-scoped
+    /// <summary>How deep a body's lines are indented, in steps of four spaces: 2, for a method of a class in a file-scoped
     /// namespace.</summary>
-    public int Indent { get; init; } = 2;
+    const int BodyIndent = 2;
 
     /// <summary>Prints the body of <paramref name="lambda"/>: the lines between its method's braces. Starts a new body of
     /// <see cref="Names"/>, naming the lambda's parameters first, in order.</summary>
@@ -59,14 +59,14 @@ internal sealed class StatementPrinter(Names names, StringBuilder output)
         scan.Visit(lambda.Body);
         reached.UnionWith(scan.Targets);
 
-        indent = Indent;
+        indent = BodyIndent;
         Line("unchecked");
         Line("{");
         indent++;
         foreach (var variable in scan.Variables)
         {
             if (variable.IsByRef) throw new NotSupportedException($"variable {variable.Name} is passed by reference, which printed code cannot declare");
-            Start().Append(names.Type(variable.Type)).Append(' ').Append(names.Local(variable)).Append(" = default;").AppendLine();
+            Start().Append(names.Type(variable.Type)).Append(' ').Append(names.Local(variable)).Append(" = default;").AppendLf();
         }
         if (lambda.ReturnType == typeof(void)) Statement(lambda.Body);
         else Tail(lambda.Body, checksStack);
@@ -93,7 +93,7 @@ internal sealed class StatementPrinter(Names names, StringBuilder output)
         if (checksStack) Line("B.KeepFrame();");
         Start().Append("return ");
         values.Value(node, 0);
-        output.Append(';').AppendLine();
+        output.Append(';').AppendLf();
     }
 
     void Statement(Expression node)
@@ -112,12 +112,12 @@ internal sealed class StatementPrinter(Names names, StringBuilder output)
                 if (label.Target.Type != typeof(void) || label.DefaultValue is not null) throw Unsupported(node, "a label with a value");
                 if (!reached.Contains(label.Target)) return;
                 if (branches > 0) throw Unsupported(node, "a label inside a branch, which a C# goto from outside cannot reach");
-                Start().Append(names.Label(label.Target)).Append(": ;").AppendLine();
+                Start().Append(names.Label(label.Target)).Append(": ;").AppendLf();
                 return;
             case GotoExpression jump:
                 Start();
                 Goto(jump);
-                output.AppendLine();
+                output.AppendLf();
                 return;
             case ConditionalExpression condition when condition.Type == typeof(void):
                 If(condition);
@@ -129,7 +129,7 @@ internal sealed class StatementPrinter(Names names, StringBuilder output)
                 if (thrown.Operand is null) throw Unsupported(node, "a rethrow");
                 Start().Append("throw ");
                 values.Value(thrown.Operand, 0);
-                output.Append(';').AppendLine();
+                output.Append(';').AppendLf();
                 return;
             case LoopExpression or TryExpression:
                 throw Unsupported(node);
@@ -139,13 +139,13 @@ internal sealed class StatementPrinter(Names names, StringBuilder output)
                 or MethodCallExpression when !IsJoin(node):
                 Start();
                 values.Value(node, 0);
-                output.Append(';').AppendLine();
+                output.Append(';').AppendLf();
                 return;
             default:
                 if (node.Type == typeof(void)) throw Unsupported(node);
                 Start().Append("_ = ");
                 values.Value(node, 0);
-                output.Append(';').AppendLine();
+                output.Append(';').AppendLf();
                 return;
         }
     }
@@ -175,10 +175,10 @@ internal sealed class StatementPrinter(Names names, StringBuilder output)
         {
             output.Append(' ');
             Goto(jump);
-            output.AppendLine();
+            output.AppendLf();
             return;
         }
-        output.AppendLine();
+        output.AppendLf();
         Line("{");
         Nested(body);
         Line("}");
@@ -204,7 +204,7 @@ internal sealed class StatementPrinter(Names names, StringBuilder output)
         var seen = new HashSet<object>();
         Start().Append("switch (");
         values.Value(choice.SwitchValue, 0);
-        output.Append(')').AppendLine();
+        output.Append(')').AppendLf();
         Line("{");
         indent++;
         foreach (var section in choice.Cases)
@@ -237,10 +237,10 @@ internal sealed class StatementPrinter(Names names, StringBuilder output)
         {
             output.Append(' ');
             Goto(jump);
-            output.AppendLine();
+            output.AppendLf();
             return;
         }
-        output.AppendLine();
+        output.AppendLf();
         Nested(body);
         indent++;
         Line("break;");
@@ -261,7 +261,7 @@ internal sealed class StatementPrinter(Names names, StringBuilder output)
 
     StringBuilder Start() => output.Append(' ', 4 * indent);
 
-    void Line(string text) => Start().Append(text).AppendLine();
+    void Line(string text) => Start().Append(text).AppendLf();
 
     static NotSupportedException Unsupported(Expression node, string? what = null) =>
         new($"{node.NodeType} ({node.GetType().Name}, {node.Type.Name}) cannot be printed as a C# statement{(what is null ? "" : ": " + what)}");

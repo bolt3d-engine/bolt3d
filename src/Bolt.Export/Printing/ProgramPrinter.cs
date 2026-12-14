@@ -46,47 +46,47 @@ internal static class ProgramPrinter
         var shownFiles = printedFiles.Select(fileName).ToList();
 
         var output = new StringBuilder();
-        output.AppendLine(StatementPrinter.Pragmas);
-        output.AppendLine("#nullable disable");
+        output.AppendLf(StatementPrinter.Pragmas);
+        output.AppendLf("#nullable disable");
         output.Append("// Printed by Bolt ").Append(Version).Append(" from ")
-            .Append(shownFiles.Count > 0 ? Text(names, shownFiles[0]) : "a program without statements").AppendLine(".");
-        output.AppendLine("namespace BoltGame;");
-        output.AppendLine();
-        output.AppendLine("using B = global::Bolt.Blitz.PrintedCode;");
-        output.AppendLine();
+            .Append(shownFiles.Count > 0 ? Text(names, shownFiles[0]) : "a program without statements").AppendLf(".");
+        output.AppendLf("namespace BoltGame;");
+        output.AppendLf();
+        output.AppendLf("using B = global::Bolt.Blitz.PrintedCode;");
+        output.AppendLf();
         new StoragePrinter(names, output).TypeClasses();
 
-        output.AppendLine("public static class P");
-        output.AppendLine("{");
+        output.AppendLf("public static class P");
+        output.AppendLf("{");
         new StoragePrinter(names, output).Fields();
-        output.AppendLine();
+        output.AppendLf();
         new StoragePrinter(names, output).NewRun(trees.DataValues);
-        output.AppendLine();
+        output.AppendLf();
         Method(names, output, "void", "Main_", trees.Main, checksStack: false);
         foreach (var function in trees.Functions)
         {
-            output.AppendLine();
+            output.AppendLf();
             Method(names, output, names.Type(function.Code.ReturnType), StoragePrinter.Member(names.Function(function.Symbol)), function.Code, function.ChecksStack);
         }
         Helpers(names, output);
-        output.AppendLine("}");
-        output.AppendLine();
+        output.AppendLf("}");
+        output.AppendLf();
 
-        output.AppendLine("public static class Game");
-        output.AppendLine("{");
+        output.AppendLf("public static class Game");
+        output.AppendLf("{");
         output.Append(Indent).Append("public static global::Bolt.Blitz.PrintedProgram Program() => new(P.Main_, P.NewRun, new string[] { ")
             .AppendJoin(", ", shownFiles.Count > 0 ? shownFiles.Select(f => Text(names, f)) : ["\"\""]).Append(" }, Positions, ").Append(trees.Debug ? "true" : "false");
         if (trees.Debug) output.Append(",\n").Append(Indent).Append(Indent).Append(new StoragePrinter(names, new StringBuilder()).DebugTables(trees.DebugTables));
-        output.AppendLine(");");
-        output.AppendLine();
+        output.AppendLf(");");
+        output.AppendLf();
         output.Append(Indent).Append("public static global::System.ReadOnlySpan<int> Positions => new int[] {");
         for (var k = 0; k < positions.Count; k++)
         {
             output.Append(k % 8 == 0 ? "\n" + Indent + Indent : " ");
             output.Append(positions[k].File).Append(", ").Append(positions[k].Line).Append(", ").Append(positions[k].Column).Append(',');
         }
-        output.Append(positions.Count > 0 ? "\n" + Indent : " ").AppendLine("};");
-        output.AppendLine("}");
+        output.Append(positions.Count > 0 ? "\n" + Indent : " ").AppendLf("};");
+        output.AppendLf("}");
         return output.ToString();
     }
 
@@ -96,10 +96,10 @@ internal static class ProgramPrinter
         var body = new StringBuilder();
         new StatementPrinter(names, body).Body(code, checksStack);
         output.Append(Indent).Append("public static ").Append(returns).Append(' ').Append(name).Append('(')
-            .AppendJoin(", ", code.Parameters.Select(p => names.Type(p.Type) + " " + names.Local(p))).AppendLine(")");
-        output.Append(Indent).AppendLine("{");
+            .AppendJoin(", ", code.Parameters.Select(p => names.Type(p.Type) + " " + names.Local(p))).AppendLf(")");
+        output.Append(Indent).AppendLf("{");
         output.Append(body);
-        output.Append(Indent).AppendLine("}");
+        output.Append(Indent).AppendLf("}");
     }
 
     /// <summary>What the bodies asked <see cref="Names"/> for: <c>Seq</c>, and a wrapper per command without a result
@@ -108,23 +108,23 @@ internal static class ProgramPrinter
     {
         if (names.UsesSequence)
         {
-            output.AppendLine();
-            output.Append(Indent).AppendLine("public static T Seq<T0, T>(T0 first, T value) => value;");
+            output.AppendLf();
+            output.Append(Indent).AppendLf("public static T Seq<T0, T>(T0 first, T value) => value;");
         }
         foreach (var (command, wrapper) in names.VoidWrappers)
         {
             if (command.IsGenericMethodDefinition || command.ContainsGenericParameters)
                 throw new NotSupportedException($"the generic command {command.Name} cannot be wrapped");
             var parameters = command.GetParameters();
-            output.AppendLine();
+            output.AppendLf();
             output.Append(Indent).Append("public static int ").Append(StoragePrinter.Member(wrapper)).Append('(')
-                .AppendJoin(", ", parameters.Select((p, k) => names.Type(p.ParameterType) + " p" + k)).AppendLine(")");
-            output.Append(Indent).AppendLine("{");
+                .AppendJoin(", ", parameters.Select((p, k) => names.Type(p.ParameterType) + " p" + k)).AppendLf(")");
+            output.Append(Indent).AppendLf("{");
             output.Append(Indent).Append(Indent).Append(names.Type(command.DeclaringType!)).Append('.').Append(command.Name);
             if (command.IsGenericMethod) output.Append('<').AppendJoin(", ", command.GetGenericArguments().Select(names.Type)).Append('>');
-            output.Append('(').AppendJoin(", ", parameters.Select((_, k) => "p" + k)).AppendLine(");");
-            output.Append(Indent).Append(Indent).AppendLine("return 0;");
-            output.Append(Indent).AppendLine("}");
+            output.Append('(').AppendJoin(", ", parameters.Select((_, k) => "p" + k)).AppendLf(");");
+            output.Append(Indent).Append(Indent).AppendLf("return 0;");
+            output.Append(Indent).AppendLf("}");
         }
     }
 

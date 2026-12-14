@@ -21,7 +21,7 @@ public class StatementTests
     {
         var output = new StringBuilder();
         new StatementPrinter(names, output).Body(lambda, checksStack);
-        return output.ToString().Replace("\r\n", "\n");
+        return output.ToString();
     }
 
     [Fact] public void Control_flow_runs_the_same()

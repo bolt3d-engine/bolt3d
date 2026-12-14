@@ -11,6 +11,14 @@ namespace Bolt.Export.Tests;
 /// reads the IL of a compiled printed program instead: every member any of its methods names, and the member's type.</summary>
 public class AotTests
 {
+    /// <summary>The printer itself binds with the compiling half, so its entry carries that half's marks, word for word.</summary>
+    [Fact] public void PrintFile_carries_the_compiling_marks()
+    {
+        var print = typeof(BlitzPrinter).GetMethod(nameof(BlitzPrinter.PrintFile))!;
+        Assert.Equal(CompilingHalf.Message, print.GetCustomAttribute<RequiresDynamicCodeAttribute>()?.Message);
+        Assert.Equal(CompilingHalf.Message, print.GetCustomAttribute<RequiresUnreferencedCodeAttribute>()?.Message);
+    }
+
     [Fact] public void Printed_code_calls_nothing_that_needs_code_generation()
     {
         // Cargo Hill has Types (world.bb) and Data (gfx.bb), so the scan sees objects, lists and the Data reader.

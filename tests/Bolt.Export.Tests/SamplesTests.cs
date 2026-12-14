@@ -17,6 +17,8 @@ public class SamplesTests
         var printed = BlitzPrinter.PrintFile(Path.Combine(Repo.Root, file));
         Assert.DoesNotContain(Repo.Root, printed.Code);
         Assert.DoesNotContain(Repo.Root.Replace('\\', '/'), printed.Code);
+        Assert.DoesNotContain(Repo.Root.Replace("\\", "\\\\"), printed.Code);   // as a C# string literal escapes it
+        Assert.DoesNotContain('\r', printed.Code);   // the same file on every system: lines end with \n
         _ = RoslynBackend.Load(printed.Code);   // throws with the compile errors
     }
 
