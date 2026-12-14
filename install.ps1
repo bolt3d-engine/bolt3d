@@ -237,7 +237,7 @@ param(
         $env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = 'false'
         $code = Invoke-Logged $LogFile $Dotnet @('publish', (Join-Path $SourceFolder 'tools/Bolt.Ide/Bolt.Ide.csproj'),
             '--configuration', 'Release', '--runtime', "win-$Architecture", '--self-contained', 'true',
-            '--artifacts-path', (Join-Path $WorkFolder 'build'), '--output', $output, '--disable-build-servers')
+            '--artifacts-path', (Join-Path $WorkFolder 'build'), '--output', $output, '--disable-build-servers', '-p:BoltInstallBuild=true')
         if ($code -ne 0) {
             Get-Content -LiteralPath $LogFile -Tail 30 | Out-Host
             $kept = Join-Path $HomeFolder 'build.log'
