@@ -602,6 +602,21 @@ public sealed class GltfLoaderTests(ITestOutputHelper output) : IDisposable
         failures.AssertNone();
     }
 
+    [Fact]
+    public void ExternalBuffer_IsReadWhereTheWorldsLookupSays()
+    {
+        var w = Triangle();
+        var path = w.WriteGltf(_temp, "model");
+        var other = Path.Combine(_temp, "other");
+        Directory.CreateDirectory(other);
+        File.Move(Path.Combine(_temp, "model.bin"), Path.Combine(other, "model.bin"));
+        _world.ModelFileLookup = file => Path.GetFileName(file) == "model.bin" ? Path.Combine(other, "model.bin") : file;
+
+        using var failures = new LoaderFailures();
+        Assert.Single(ModelsWithSurfaces(LoadAnimated(path)));
+        failures.AssertNone();
+    }
+
     const string NotBeside = "not a file beside the model";
 
     /// <summary>A buffer that is not a file beside the model refuses the file, and for that reason (not because the

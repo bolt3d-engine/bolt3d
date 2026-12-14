@@ -581,7 +581,7 @@ internal sealed class GltfLoader : IModelFormat
                         + $"{GltfLimits.MaxFilesNotServed} other files the model names were not read";
                     return null;
                 }
-                var path = FileNames.MatchExistingCase(full);
+                var path = Context.World.ModelFile(full);
                 if (!_served.TryGetValue(path, out bytes))
                 {
                     bytes = ModelLoader.ReadFile(path, ModelLoader.MaxFileBytes - Context.Data.Length - _servedBytes);

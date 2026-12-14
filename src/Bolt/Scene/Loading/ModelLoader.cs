@@ -356,7 +356,7 @@ internal sealed class ModelReadContext(World world, string path, byte[] data, BT
 
     WorldTexture? TryLoad(string file, TextureFlags flags)
     {
-        file = FileNames.MatchExistingCase(file);            // model files name textures in any case (they come from Windows)
+        file = World.ModelFile(file);                        // in any case (model files come from Windows), through the world's lookup
         if (!_textures.TryGetValue((file, flags), out var kept))
         {
             kept = File.Exists(file) ? Load(file, flags) : null;
