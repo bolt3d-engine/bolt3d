@@ -10,7 +10,9 @@ namespace Bolt.Blitz;
 /// matter.</summary>
 static class ProgramCompiler
 {
-    public static CompiledProgram Compile(BoundProgram bound)
+    /// <summary>The finished trees of a bound program, with its storage layout: what <see cref="Compile"/> compiles and
+    /// what the printer reads.</summary>
+    public static ProgramTrees Trees(BoundProgram bound)
     {
         var main = bound.Program;
         var storage = main.Storage as ProgramStorage
@@ -25,16 +27,25 @@ static class ProgramCompiler
             body.AddRange([Ex.Goto(end), pause, Ex.Label(end)]);
         }
         var lambda = Ex.Lambda<Action>(Ex.Block(typeof(void), main.LambdaVariables, body), "blitz_main", []);
-        var compiled = lambda.Compile();
 
-        var code = new Dictionary<FunctionSymbol, Delegate>(ReferenceEqualityComparer.Instance);
         var checkStack = main.RecursionEntries();
-        foreach (var function in bound.FunctionCode)
-            code[function.Symbol] = CompileFunction(function, storage, checkStack.Contains(function.Symbol));
+        var functions = bound.FunctionCode
+            .Select(f => new FunctionTree(f.Symbol, FunctionLambda(f, storage, checkStack.Contains(f.Symbol)), checkStack.Contains(f.Symbol)))
+            .ToList();
+        return new ProgramTrees(lambda, functions, storage, main.StatementPositions, DebugTablesOf(main, storage), main.DataValues, main.Debug);
+    }
 
-        var data = main.DataValues;
-        return new CompiledProgram(compiled, main.StatementPositions, () => storage.NewInstance(code, data), main.Debug,
-            DebugTablesOf(main, storage));
+    /// <summary>Compiles the trees of <see cref="Trees"/> to delegates.</summary>
+    public static CompiledProgram Compile(BoundProgram bound)
+    {
+        var trees = Trees(bound);
+        var storage = trees.Storage;
+        var compiled = trees.Main.Compile();
+        var code = new Dictionary<FunctionSymbol, Delegate>(ReferenceEqualityComparer.Instance);
+        foreach (var function in trees.Functions)
+            code[function.Symbol] = function.Code.Compile();
+        var data = trees.DataValues;
+        return new CompiledProgram(compiled, trees.Statements, () => storage.NewInstance(code, data), trees.Debug, trees.DebugTables);
     }
 
     /// <summary>The debugger's tables, read once every scope is built (the same lists each scope's locals array was made
@@ -48,7 +59,7 @@ static class ProgramCompiler
     /// <summary>FuncDeclNode::translate: locals start at zero, then the stack check (<see cref="Context.FunctionFrame"/>),
     /// then the statements; Return (and the end of the body) leave through the function's end, which gives the result.
     /// In debug mode the scope's pause block sits between the body and the end.</summary>
-    static Delegate CompileFunction(BoundFunction function, ProgramStorage storage, bool stackCheck)
+    static LambdaExpression FunctionLambda(BoundFunction function, ProgramStorage storage, bool stackCheck)
     {
         var scope = function.Scope;
         var (enter, leave) = scope.FunctionFrame(stackCheck);
@@ -57,9 +68,8 @@ static class ProgramCompiler
         if (scope.PauseBlock() is { } pause) body.AddRange([Ex.Goto(scope.ReturnLabel), pause]);
         body.Add(leave);
         var delegateType = storage.Function(function.Symbol).Type;
-        var lambda = Ex.Lambda(delegateType, Ex.Block(leave.Type, scope.LambdaVariables, body), "blitz_" + function.Symbol.Name,
+        return Ex.Lambda(delegateType, Ex.Block(leave.Type, scope.LambdaVariables, body), "blitz_" + function.Symbol.Name,
             scope.Parameters);
-        return lambda.Compile();
     }
 
     /// <summary>Every Blitz local (and a function's result) starts as 0, "" (a Blitz string is never null) or Null; a local

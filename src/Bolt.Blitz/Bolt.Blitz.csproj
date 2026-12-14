@@ -13,6 +13,8 @@
     <InternalsVisibleTo Include="Bolt.Cli" />
     <InternalsVisibleTo Include="Bolt.Ide.Core" />
     <InternalsVisibleTo Include="Bolt.Ide.Tests" />
+    <InternalsVisibleTo Include="Bolt.Export" />
+    <InternalsVisibleTo Include="Bolt.Export.Tests" />
   </ItemGroup>
 
   <ItemGroup>

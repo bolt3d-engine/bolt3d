@@ -41,15 +41,27 @@ public sealed class BlitzProgram
     /// commands with one name are a compile error.</summary>
     static BlitzProgram Compile(ParsedProgram parsed, BlitzRunOptions options)
     {
+        var bound = Bind(parsed, options);
+        var compiled = Backend(bound);
+        return new BlitzProgram(options, compiled, parsed.MainFile, bound.CommandsUsed, bound.Program.CommandsMissing.ToList());
+    }
+
+    /// <summary>The binding half of loading: merges the options' commands with the built-in ones and binds the program.
+    /// Two of the options' commands with one name are a compile error.</summary>
+    internal static BoundProgram Bind(ParsedProgram parsed, BlitzRunOptions options)
+    {
         CommandRegistry own;
         try { own = new CommandRegistry(options.Commands.Distinct()); }
         catch (ArgumentException e) { throw new BlitzCompileException(e.Message, new SourcePosition(parsed.MainFile, 0, 0)); }
         var implementations = builtIn.Value.With(own);
         var commands = CommandTable.Blitz3D.Merge(implementations.All.Select(c => c.Signature));
-        var bound = ProgramBinder.Bind(parsed, commands, implementations, options.Debug);
-        var compiled = ProgramCompiler.Compile(bound);
-        return new BlitzProgram(options, compiled, parsed.MainFile, bound.CommandsUsed, bound.Program.CommandsMissing.ToList());
+        return ProgramBinder.Bind(parsed, commands, implementations, options.Debug);
     }
+
+    /// <summary>What turns a bound program into a <see cref="CompiledProgram"/> when a program is loaded: the expression
+    /// compiler by default. Process-wide and for tests only (they swap it to run the suites through another back end and
+    /// put it back); nothing in the product sets it.</summary>
+    internal static Func<BoundProgram, CompiledProgram> Backend { get; set; } = ProgramCompiler.Compile;
 
     /// <summary>Runs the program on the options' host until it ends; with no host, on a new <see cref="WindowHost"/> that is
     /// disposed (its window closed) when the run ends. On a WindowHost the run opens the window before the program starts,

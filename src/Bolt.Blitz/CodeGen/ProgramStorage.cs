@@ -83,6 +83,11 @@ sealed class ProgramStorage : IStorage
     readonly Dictionary<string, FieldInfo> lists = [];
     readonly Dictionary<string, TypeSymbol> types = [];
     readonly FieldInfo data;
+    readonly Dictionary<FieldInfo, VarSymbol> globalOf = [];
+    readonly Dictionary<FieldInfo, FunctionSymbol> functionOf = [];
+    readonly Dictionary<FieldInfo, (ArraySymbol Array, int Scale)> arrayOf = [];
+    readonly Dictionary<FieldInfo, TypeSymbol> listOf = [];
+    readonly Dictionary<Type, TypeSymbol> typeOf = [];
     readonly FieldInfo[] stringGlobals;
     readonly (FieldInfo Field, BlitzVector Vector)[] vectorGlobals;
 
@@ -121,11 +126,20 @@ sealed class ProgramStorage : IStorage
         builder.DefineDefaultConstructor(MethodAttributes.Public);
         program = builder.CreateType();
 
-        foreach (var global in globalList) globals[global] = Field("g$" + global.Name);
-        foreach (var function in functionList) functions[function] = Field("f$" + function.Name);
+        foreach (var global in globalList) globalOf[globals[global] = Field("g$" + global.Name)] = global;
+        foreach (var function in functionList) functionOf[functions[function] = Field("f$" + function.Name)] = function;
         foreach (var array in arrayList)
+        {
             arrays[array.Name] = (Field("a$" + array.Name), Enumerable.Range(0, array.Rank - 1).Select(k => Field($"a${array.Name}${k}")).ToArray());
-        foreach (var type in typeList) lists[type.Name] = Field("t$" + type.Name);
+            var (elements, scales) = arrays[array.Name];
+            arrayOf[elements] = (array, -1);
+            for (var k = 0; k < scales.Length; k++) arrayOf[scales[k]] = (array, k);
+        }
+        foreach (var type in typeList)
+        {
+            listOf[lists[type.Name] = Field("t$" + type.Name)] = type;
+            typeOf[classes[type.Name]] = type;
+        }
         data = Field("$data");
         DebugGlobals = globalList.Select(g => Global(g.Name, g.Tag, globals[g]))
             .Concat(arrayList.Select(a => Global(a.Name, a.Tag, arrays[a.Name].Elements))).ToArray();
@@ -151,6 +165,23 @@ sealed class ProgramStorage : IStorage
         }
         foreach (var type in typeList) classes[type.Name] = builders[type.Name].CreateType();
     }
+
+    /// <summary>The emitted program class (Blitz.$Program), for the printer.</summary>
+    internal Type ProgramClass => program;
+
+    /// <summary>For each field of the program class, what it holds: a global, a function's delegate, a Dim array's elements
+    /// (scale -1) or one of its scales (the dimension), a Type's object list. Built where the fields are defined, so
+    /// nothing is read back from their names.</summary>
+    internal IReadOnlyDictionary<FieldInfo, VarSymbol> GlobalOf => globalOf;
+    internal IReadOnlyDictionary<FieldInfo, FunctionSymbol> FunctionOf => functionOf;
+    internal IReadOnlyDictionary<FieldInfo, (ArraySymbol Array, int Scale)> ArrayOf => arrayOf;
+    internal IReadOnlyDictionary<FieldInfo, TypeSymbol> ListOf => listOf;
+
+    /// <summary>The field holding the run's Data reader.</summary>
+    internal FieldInfo DataField => data;
+
+    /// <summary>The Type each emitted class (Blitz.T$name) stands for.</summary>
+    internal IReadOnlyDictionary<Type, TypeSymbol> TypeOf => typeOf;
 
     /// <summary>The globals, in declaration order, then the Dim arrays (a Dim array's type is its element type), each with
     /// the field of the program class that holds it: what the debugger shows.</summary>
