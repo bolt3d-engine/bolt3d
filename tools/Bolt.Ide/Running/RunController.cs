@@ -7,7 +7,7 @@ using Bolt.Ide.Core;
 
 /// <summary>Runs one program at a time for the window: prepares the file (saving or writing a scratch copy), starts
 /// it through the launcher, shows its output and says how it ended.</summary>
-public sealed class RunController
+public sealed partial class RunController
 {
     static readonly TimeSpan BatchInterval = TimeSpan.FromMilliseconds(50);
 
@@ -156,7 +156,13 @@ public sealed class RunController
         }
     }
 
-    async Task<RunEnd?> Execute(string file)
+    Task<RunEnd?> Execute(string file) =>
+        Execute(Path.GetDirectoryName(file) ?? "", $"Running {Path.GetFileName(file)}…",
+            () => launcher.Create(file, new RunSettings(window.Services.Settings.Release, window.Services.Settings.Mute)), EndLine);
+
+    /// <summary>Runs what <paramref name="create"/> makes, its output in the pane, with <paramref name="status"/> in the
+    /// status line meanwhile and the end said in the words of <paramref name="endLine"/>.</summary>
+    async Task<RunEnd?> Execute(string folder, string status, Func<IRun> create, Func<RunEnd, string> endLine)
     {
         if (closed || cancelPending)
         {
@@ -166,7 +172,6 @@ public sealed class RunController
 
         var pane = window.OutputPane;
         var queue = new ConcurrentQueue<(string Text, bool IsError)>();   // this run's lines only
-        var status = $"Running {Path.GetFileName(file)}…";
         var timer = new DispatcherTimer { Interval = BatchInterval };
         timer.Tick += (_, _) => Drain(queue);
         IRun? run = null;
@@ -176,9 +181,9 @@ public sealed class RunController
             if (!window.Services.Settings.ShowOutput)
                 window.ShowPane(Pane.Output, true);
             pane.Clear();
-            pane.WorkingDirectory = Path.GetDirectoryName(file) ?? "";
+            pane.WorkingDirectory = folder;
             window.SetStatus(status);
-            run = launcher.Create(file, new RunSettings(window.Services.Settings.Release, window.Services.Settings.Mute));
+            run = create();
             current = run;
             run.Line += (text, isError) => queue.Enqueue((text, isError));
             timer.Start();
@@ -204,7 +209,7 @@ public sealed class RunController
         try
         {
             Drain(queue);
-            pane.Append(EndLine(end), false);
+            pane.Append(endLine(end), false);
             if (window.StatusMessage.Text == status)
                 window.SetStatus("");
             JumpToFirstError(pane);

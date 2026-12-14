@@ -86,6 +86,25 @@ public sealed class FakeDialogs : IDialogs
         return Task.FromResult(Next(ReplaceAnswers, nameof(AskReplace)));
     }
 
+    /// <summary>How the export window answers, given what it shows; null cancels.</summary>
+    public Queue<Func<Bolt.Export.ExportPreview, ExportChoice?>> ExportAnswers { get; } = new();
+
+    /// <summary>What the export windows showed, and the results said to be exported, in order.</summary>
+    public List<Bolt.Export.ExportPreview> ExportShown { get; } = [];
+    public List<string> Exported { get; } = [];
+
+    public Task<ExportChoice?> AskExport(Bolt.Export.ExportPreview preview)
+    {
+        ExportShown.Add(preview);
+        return Task.FromResult(Next(ExportAnswers, nameof(AskExport))(preview));
+    }
+
+    public Task ShowExported(string result)
+    {
+        Exported.Add(result);
+        return Task.CompletedTask;
+    }
+
     static T Next<T>(Queue<T> answers, string dialog) =>
         answers.Count > 0 ? answers.Dequeue() : throw new InvalidOperationException($"No answer queued for {dialog}.");
 }
@@ -130,7 +149,8 @@ public sealed class TestIde : IDisposable
     /// <summary>Services over this folder's settings file, no help or examples content, <see cref="Dialogs"/>, and the
     /// look given (<see cref="AppLook.Current"/> when none).</summary>
     public IdeServices NewServices(Settings settings, IReadOnlyList<ExampleEntry>? examples = null,
-        IProgramLauncher? launcher = null, string? examplesFolder = null, AppLook? look = null, string? helpFolder = null) => new()
+        IProgramLauncher? launcher = null, string? examplesFolder = null, AppLook? look = null, string? helpFolder = null,
+        Bolt.Export.ExportHost? exportHost = null) => new()
     {
         Look = look ?? AppLook.Current,
         Settings = settings,
@@ -145,6 +165,7 @@ public sealed class TestIde : IDisposable
         Launcher = launcher ?? new FakeLauncher(),   // never a real program: its window would stay open after the tests
         ExamplesFolder = examplesFolder,
         HelpFolder = helpFolder,
+        ExportHost = exportHost ?? TestExport.Host(Path.Combine(Folder, ".export-tools")),
     };
 
     /// <summary>Writes <paramref name="text"/> as Latin-1 to a file in the folder; returns its full path.</summary>

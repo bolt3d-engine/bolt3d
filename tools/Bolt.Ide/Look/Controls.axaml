@@ -64,6 +64,46 @@
     <Setter Property="MinWidth" Value="80" />
   </Style>
 
+  <!-- File > Export… (Running/ExportWindow.cs). -->
+  <Style Selector="Grid.exportGrid">
+    <Setter Property="ColumnSpacing" Value="12" />
+    <Setter Property="RowSpacing" Value="8" />
+  </Style>
+  <Style Selector="TextBox.exportName">
+    <Setter Property="Width" Value="220" />
+  </Style>
+  <Style Selector="TextBox.exportVersion">
+    <Setter Property="Width" Value="80" />
+  </Style>
+  <Style Selector="StackPanel.exportRow">
+    <Setter Property="Spacing" Value="12" />
+  </Style>
+  <Style Selector="StackPanel.exportPair">
+    <Setter Property="Spacing" Value="8" />
+  </Style>
+  <Style Selector="StackPanel.exportKinds">
+    <Setter Property="Spacing" Value="4" />
+  </Style>
+  <Style Selector="TextBlock.exportNote">
+    <Setter Property="Opacity" Value="0.7" />
+  </Style>
+  <Style Selector="TextBlock.exportLinker">
+    <Setter Property="Margin" Value="28,0,0,0" />
+    <Setter Property="MaxWidth" Value="420" />
+  </Style>
+  <Style Selector="TextBlock.exportFiles">
+    <Setter Property="MaxWidth" Value="340" />
+  </Style>
+  <Style Selector="DockPanel.exportList">
+    <Setter Property="Margin" Value="16" />
+  </Style>
+  <Style Selector="DockPanel.exportList > ScrollViewer">
+    <Setter Property="Margin" Value="0,0,0,12" />
+  </Style>
+  <Style Selector="SelectableTextBlock.exportListText">
+    <Setter Property="FontFamily" Value="{DynamicResource Look.font-code}" />
+  </Style>
+
   <Style Selector="TextBlock.dialogProblem">
     <Setter Property="Foreground" Value="{DynamicResource Look.error}" />
     <Setter Property="MaxWidth" Value="420" />

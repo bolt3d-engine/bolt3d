@@ -795,12 +795,13 @@ public partial class MainWindow : Avalonia.Controls.Window
     void OnGoToLine(object? sender, RoutedEventArgs e) => ShowGoToLine();
     void OnRun(object? sender, RoutedEventArgs e) => _ = Runner.RunActive();
     void OnStop(object? sender, RoutedEventArgs e) => Runner.Stop();
+    void OnExport(object? sender, RoutedEventArgs e) => _ = Runner.ExportActive();
 
-    /// <summary>Run is offered when there is a tab and nothing runs; Stop while the IDE's own program runs.</summary>
+    /// <summary>Run and Export are offered when there is a tab and nothing runs; Stop while a program or an export runs.</summary>
     void UpdateRunState()
     {
         var canRun = Documents.Active is not null && !Runner.IsRunning;
-        RunButton.IsEnabled = RunMenuItem.IsEnabled = canRun;
+        RunButton.IsEnabled = RunMenuItem.IsEnabled = ExportMenuItem.IsEnabled = canRun;
         StopButton.IsEnabled = StopMenuItem.IsEnabled = Runner.IsRunning;
     }
 

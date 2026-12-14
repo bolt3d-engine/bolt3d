@@ -17,6 +17,7 @@
             <Separator />
             <MenuItem Header="_Save" InputGesture="Ctrl+S" Click="OnSave" />
             <MenuItem Header="Save _As…" InputGesture="Ctrl+Shift+S" Click="OnSaveAs" />
+            <MenuItem x:Name="ExportMenuItem" Header="_Export…" IsEnabled="False" Click="OnExport" />
             <MenuItem Header="_Close" InputGesture="Ctrl+W" Click="OnCloseTab" />
             <MenuItem x:Name="CloseFolderItem" Header="Close Fol_der" Click="OnCloseFolder" />
             <Separator />

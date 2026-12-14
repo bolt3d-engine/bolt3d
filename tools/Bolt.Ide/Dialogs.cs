@@ -36,6 +36,14 @@ public interface IDialogs
 
     /// <summary>"<paramref name="fileName"/> is already in <paramref name="folderName"/>. Replace it?"</summary>
     Task<ReplaceChoice> AskReplace(string fileName, string folderName);
+
+    /// <summary>File > Export…'s window (<see cref="ExportWindow"/>).</summary>
+    /// <returns>What to do; null when cancelled.</returns>
+    Task<ExportChoice?> AskExport(Bolt.Export.ExportPreview preview);
+
+    /// <summary>The export is done: says where <paramref name="result"/> is, and offers to show it in Finder (Explorer,
+    /// the file manager).</summary>
+    Task ShowExported(string result);
 }
 
 /// <summary>The real dialogs: the owner window's storage provider for files, and a small modal window for questions.
@@ -112,6 +120,37 @@ public sealed class WindowDialogs : IDialogs
         var answer = await Ask($"{fileName} is already in {folderName}. Replace it?", ("Skip", ReplaceChoice.Skip),
             ("Replace", ReplaceChoice.Replace), ("Cancel", ReplaceChoice.Cancel));
         return answer is ReplaceChoice choice ? choice : ReplaceChoice.Cancel;
+    }
+
+    public async Task<ExportChoice?> AskExport(Bolt.Export.ExportPreview preview) =>
+        Owner is null ? null : await ExportWindow.Build(preview, out _).ShowDialog<ExportChoice?>(Owner);
+
+    /// <summary>The name of the system's file manager, as its menus say it.</summary>
+    public static string FileManager => OperatingSystem.IsMacOS() ? "Finder" : OperatingSystem.IsWindows() ? "Explorer" : "Files";
+
+    public async Task ShowExported(string result)
+    {
+        if (Owner is null)
+            return;
+        if (await Ask($"Exported: {result}", ($"Show in {FileManager}", true), ("OK", false)) is true)
+            Reveal(result);
+    }
+
+    /// <summary>Opens the file manager at <paramref name="path"/>, selected where the system can.</summary>
+    static void Reveal(string path)
+    {
+        var start = OperatingSystem.IsMacOS() ? new System.Diagnostics.ProcessStartInfo("open") { ArgumentList = { "-R", path } }
+            : OperatingSystem.IsWindows() ? new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { "/select," + path } }
+            : new System.Diagnostics.ProcessStartInfo("xdg-open") { ArgumentList = { System.IO.Path.GetDirectoryName(path) ?? path } };
+        start.UseShellExecute = false;
+        try
+        {
+            System.Diagnostics.Process.Start(start)?.Dispose();
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            // No file manager to start: the message has said where the app is.
+        }
     }
 
     public async Task<string?> AskName(string title, string initial, Func<string, string?> problem) =>

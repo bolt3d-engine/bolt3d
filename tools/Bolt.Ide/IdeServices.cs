@@ -21,6 +21,9 @@ public sealed class IdeServices
     /// scripted one here.</summary>
     public IProgramLauncher? Launcher { get; init; }
 
+    /// <summary>What File > Export…'s window reads the tools and files with; null: this computer's. Tests put fakes here.</summary>
+    public Bolt.Export.ExportHost? ExportHost { get; init; }
+
     /// <summary>The folder of the built-in examples: a file inside it opens read-only. Null: there is none.</summary>
     public string? ExamplesFolder { get; init; }
 
