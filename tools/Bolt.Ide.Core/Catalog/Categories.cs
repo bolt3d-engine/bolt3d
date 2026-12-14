@@ -12,6 +12,7 @@ internal static class Categories
         ["CameraEffectCommands"] = "Camera effects",
         ["ConsoleCommands"] = "Console",
         ["MathCommands"] = "Maths",
+        ["MathExtensionCommands"] = "Maths",
         ["BodyCommands"] = "Physics 2D",
         ["PhysicsCommands"] = "Physics 3D",
         ["JointCommands"] = "Physics 3D",
