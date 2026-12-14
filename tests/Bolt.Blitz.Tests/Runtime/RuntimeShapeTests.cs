@@ -5,6 +5,7 @@ namespace Bolt.Blitz.Tests.Runtime;
 
 /// <summary>The runtime classes compiled code calls keep no Reflection and (the hot ones) no static constructor, so that a
 /// native build needs neither: the lookups live in <see cref="RuntimeMembers"/>.</summary>
+[Collection(Conformance.BlitzProgramsCollection.Name)]
 public class RuntimeShapeTests
 {
     static readonly Type[] runtime = [typeof(ProgramState), typeof(DebugState), typeof(BlitzArrays), typeof(BlitzObjects), typeof(BlitzData), typeof(BlitzMath)];

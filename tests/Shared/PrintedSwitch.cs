@@ -1,7 +1,10 @@
 using System.Runtime.CompilerServices;
-using Bolt.Export.Testing;
+using Bolt.Blitz;
 
-namespace Bolt.Blitz.SmokeTests;
+namespace Bolt.Export.Testing;
+
+// Linked into Bolt.Blitz.Tests and Bolt.Blitz.SmokeTests; each puts PrintedSwitchTests in its own serial program
+// collection with a partial declaration beside that collection's definition.
 
 /// <summary>BOLT_PRINTED_CSHARP=1 runs the suite through printed C#: before any test runs, every program the tests load is
 /// printed as C# by Bolt.Export, compiled in memory with Roslyn and run from that, instead of from the expression trees.
@@ -31,7 +34,7 @@ public sealed class PrintedFactAttribute : FactAttribute
 /// <summary>With BOLT_PRINTED_CSHARP=1, the switch took effect: the loader's back end is not the expression compiler,
 /// what it makes runs code of a printed class (BoltGame.P in an assembly of its own collectible load context, which
 /// the tree back end never makes), and a program loaded the usual way runs.</summary>
-public class PrintedSwitchTests
+public partial class PrintedSwitchTests
 {
     [PrintedFact] public void Programs_run_as_printed_CSharp()
     {

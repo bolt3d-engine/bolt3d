@@ -2,6 +2,7 @@ namespace Bolt.Blitz.Tests.Final;
 
 /// <summary>Running a compiled program needs no compiler: a hand-made <see cref="CompiledProgram"/> runs and reports
 /// its error position.</summary>
+[Collection(Conformance.BlitzProgramsCollection.Name)]
 public class ProgramRunnerTests
 {
     [Fact]
