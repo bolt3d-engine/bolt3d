@@ -39,7 +39,7 @@ Short pages on how the Blitz language works in Bolt, each with small programs yo
 
 ## Commands by category
 
-Bolt adds 121 commands that Blitz3D does not have, and the categories marked (Bolt's own) hold only those: a program that uses them does not run on real Blitz3D. Every command has a page, with its signature and its category; press F1 on it in your program, or pick its category here.
+Bolt adds 128 commands that Blitz3D does not have, and the categories marked (Bolt's own) hold only those: a program that uses them does not run on real Blitz3D. Every command has a page, with its signature and its category; press F1 on it in your program, or pick its category here.
 
 - [3D world](category:3d-world): Cameras, lights, shapes, and updating and drawing the 3D scene.
 - [Animation](category:animation): Playing and cutting the animations of a model.
@@ -70,6 +70,7 @@ Bolt adds 121 commands that Blitz3D does not have, and the categories marked (Bo
 - [Pixel](category:pixel): Reading and writing single pixels.
 - [Placement](category:placement): Mirrors, cube maps and many copies of one mesh (Bolt's own).
 - [Platform](category:platform): Which system the program runs on (Bolt's own).
+- [Preferences](category:preferences): Settings and other values a game keeps from one run to the next (Bolt's own).
 - [Render](category:render): Lighting, drawing into textures and clipping for mirrors and water (Bolt's own).
 - [Shadow](category:shadow): Shadows of lights, and what casts and receives them (Bolt's own).
 - [Socket](category:socket): Sending and receiving data over the network with TCP and UDP.

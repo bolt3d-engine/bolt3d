@@ -1242,10 +1242,10 @@ first such call. `bolt check program.bb` lists them in advance. The full list is
 
 ## Commands Blitz3D does not have
 
-Bolt has 121 commands of its own. The 61 for physics are described above, under
+Bolt has 128 commands of its own. The 61 for physics are described above, under
 [Added commands: physics (3D)](#added-commands-physics-3d) and [(2D)](#added-commands-physics-2d); this section
-describes the other 60 (50 for pictures and lighting, five for sound effects, `GetCameraZoom`, `ExitCode` and the
-three that name the system), and two of Blitz3D's commands that are given something more (`MoveEntity` an optional
+describes the other 67 (50 for pictures and lighting, five for sound effects, `GetCameraZoom`, `ExitCode`, the
+three that name the system and the seven for saved settings), and two of Blitz3D's commands that are given something more (`MoveEntity` an optional
 origin, `TextureCoords` the values 2 and 3). Blitz3D users bolted these things on with add-on libraries;
 here they are part of the engine. They are building blocks: there is no ready-made water object, but water, mirrors,
 glass, heat haze and an underwater view are each a few lines.
@@ -1542,6 +1542,25 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   one of the three is 1. For the few places a program must differ by system (a folder for saved games, a key one
   keyboard lacks). Blitz3D ran on Windows only. Sample: `files` (it prints the system's name); the games Cargo Hill
   and TENSILE choose fonts by them, and TENSILE its save folder.
+
+### Saved settings
+
+- **`SetPref key$, value$`**, **`Pref$(key$ [, fallback$])`**, **`PrefInt(key$ [, fallback])`**,
+  **`PrefFloat#(key$ [, fallback#])`**, **`PrefExists(key$)`**, **`DeletePref key$`**, **`ClearPrefs`**: a game's
+  settings as named text values that are kept from one run to the next, with no file code in the program. `PrefInt`
+  and `PrefFloat#` convert the text as `Int` and `Float` do; the fallback is only for a name that has no value.
+  Names are case-sensitive and cannot be empty or contain `=` or a line break (error: `A preference name cannot be
+  empty or contain "=" or a line break: "<name>"`); a value cannot contain a line break (`A preference value cannot
+  contain a line break`). Spaces at either end of a value and `=` inside it are kept.
+- **Where the file is.** The values are kept in `.prefs`, in the program's start folder under `bolt run` and in the
+  IDE, and in the save folder in a game made with `bolt export`. `ChangeDir` does not move it. Bolt reads it when the
+  program first uses a preference. The file is one `key = value` line per value, sorted by name, in UTF-8; the engine
+  class behind it is `Bolt.Preferences` ([engine](engine.md#preferences)).
+- **When it is written.** On `Flip`, only when a value changed since the last save, so at most once a frame, and once
+  more when the run ends; `ClearPrefs` makes the next save delete the file. A save that fails does not stop the
+  program: the values stay, the next save tries again, and the first failure of the run writes one line to the debug
+  log. `bolt export` never packs `.prefs` (it leaves out hidden files), so the values set while making the game do
+  not reach the players. No sample uses them yet.
 
 ### Model formats Blitz3D does not read
 

@@ -32,6 +32,39 @@ faceIndex)` loads one face of a `.ttc` collection. The font folders are scanned 
 font headers (about 40 ms for 600 faces); unreadable files are skipped. It looks in the font folders
 of Windows, Linux and macOS.
 
+## Preferences
+
+`Preferences` keeps a game's settings: named text values in one file, read when the store is opened and written when
+you call `Save`.
+
+```csharp
+using Bolt;
+
+var prefs = Preferences.Open("settings.prefs");
+var volume = prefs.GetFloat("volume", 0.8f);
+prefs.Set("volume", 0.5f);
+prefs.Set("player", "Ada");
+prefs.SaveIfChanged();
+```
+
+- `Preferences.Open(path)` never throws for the file: a missing or unreadable file gives an empty store.
+- `Get(key, fallback)` gives the text; `GetInt`, `GetFloat` and `GetBool` give a number or true/false, or the fallback
+  when there is no value or it is not one. `GetBool` reads `1`/`true` and `0`/`false` (any case).
+- `Set(key, value)` takes text, `int`, `float` (written with a dot whatever the system's language) or `bool` (`1` or
+  `0`). Names are case-sensitive and cannot be empty or contain `=` or a line break; values cannot contain a line
+  break. Either throws `ArgumentException`. Setting the value a name already has is not a change.
+- `Contains`, `Remove`, `Clear` and `Keys` (sorted) do what they say. `IsDirty` is true after a change.
+- `Save()` writes the file, making its folder if needed; an empty store deletes the file instead. It returns false when
+  the file cannot be written: the values stay, `IsDirty` stays true and `LastError` says why. `SaveIfChanged()` saves
+  only when something changed.
+- The file has one `key = value` line per value, sorted by key, in UTF-8 without a byte order mark, with `\n` line ends.
+  A value keeps spaces at either end and `=` inside. A line that cannot be read is skipped, and the next save leaves it
+  out. A save writes a temporary file in the same folder and moves it into place, so a crash never leaves half a file.
+- It is not thread-safe.
+
+The Blitz commands `SetPref`, `Pref$` and the others use it, with the file `.prefs` in the program's start folder
+([Blitz differences](blitz-differences.md#commands-blitz3d-does-not-have)).
+
 ## Engine API added in Milestone 1
 
 These parts of the engine came with the Blitz BASIC runtime but are general: nothing in them is specific to Blitz.
