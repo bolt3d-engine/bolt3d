@@ -49,7 +49,7 @@ public sealed partial class AudioDevice
 
         lock (_gate)
         {
-            var start = new ChannelStart(stream.Loop, stream.SampleRate, 1, 0);
+            var start = new ChannelStart(stream.Loop, stream.SampleRate, 1, 0, stream.Reverb);
             var source = _closed ? -1 : AcquireSource();
             var channel = new Channel(this, null, source, start, _plays++);
             stream.Channel = channel;

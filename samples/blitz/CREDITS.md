@@ -20,6 +20,8 @@ OpenGameArt.org. `Changed` is yes or no.
 | `particles/media/particle-pack/glow.png` | Particle Pack (80+ sprites) (circle_05) | Kenney | CC0 | https://opengameart.org/content/particle-pack-80-sprites | yes |
 | `particles/media/particle-pack/smoke.png` | Particle Pack (80+ sprites) (smoke_04) | Kenney | CC0 | https://opengameart.org/content/particle-pack-80-sprites | yes |
 | `particles/media/particle-pack/spark.png` | Particle Pack (80+ sprites) (star_01) | Kenney | CC0 | https://opengameart.org/content/particle-pack-80-sprites | yes |
+| `soundfx/media/crystal-cave/crystal_cave.ogg` | Crystal Cave (song18) | cynicmusic | CC0 | https://opengameart.org/content/crystal-cave-song18 | yes |
+| `soundfx/media/interface-sounds/pickup.ogg` | Interface Sounds (confirmation_001) | Kenney | CC0 | https://opengameart.org/content/interface-sounds | yes |
 | `sound/media/crystal-cave/crystal_cave.ogg` | Crystal Cave (song18) | cynicmusic | CC0 | https://opengameart.org/content/crystal-cave-song18 | yes |
 | `sound/media/fireplace/fire.ogg` | Fireplace Sound loop | PagDev | CC0 | https://opengameart.org/content/fireplace-sound-loop | yes |
 | `sound/media/interface-sounds/click.ogg` | Interface Sounds (click_001) | Kenney | CC0 | https://opengameart.org/content/interface-sounds | yes |

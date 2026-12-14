@@ -46,6 +46,10 @@ internal sealed class ThrowingBackend : IAudioBackend
     }
     public void EndStream(int source) => Call(() => _inner.EndStream(source));
     public bool Muted { set => Call(() => _inner.Muted = value); }
+    public bool HasEffects => Call(() => _inner.HasEffects);
+    public void SetEffects(int source, float lowPass, float highPass, float reverb) =>
+        Call(() => _inner.SetEffects(source, lowPass, highPass, reverb));
+    public void SetReverb(string preset, float mix) => Call(() => _inner.SetReverb(preset, mix));
     public void SetListener(AlListener listener) => Call(() => _inner.SetListener(listener));
     public void Start3D(int source, int buffer, ChannelStart start, System.Numerics.Vector3 position, System.Numerics.Vector3 velocity) =>
         Call(() => _inner.Start3D(source, buffer, start, position, velocity));

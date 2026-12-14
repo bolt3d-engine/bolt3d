@@ -12,7 +12,7 @@ public sealed class Sound : IDisposable
     private readonly AudioDevice _device;
     private readonly int _buffer;
     private int _pitch;
-    private float _volume = 1, _pan;
+    private float _volume = 1, _pan, _reverb = 1;
     private bool _loop, _disposed;
 
     private Sound(AudioDevice device, int buffer, PcmAudio audio, Func<PcmAudio?>? reload)
@@ -131,13 +131,21 @@ public sealed class Sound : IDisposable
         set { ThrowIfDisposed(); _pan = Channel.ClampPan(value); }
     }
 
+    /// <summary>How much of new channels goes into the world reverb, 0 to 1 (1 to begin with); see
+    /// <see cref="Channel.ReverbSend"/>.</summary>
+    public float ReverbSend
+    {
+        get { ThrowIfDisposed(); return _reverb; }
+        set { ThrowIfDisposed(); _reverb = Channel.ClampVolume(value); }
+    }
+
     /// <summary>Starts the sound on a new channel with this sound's settings. When every voice of the device is busy the
     /// oldest channel that does not loop is ended to make room; when all of them loop, the channel returned has already
     /// finished.</summary>
     public Channel Play()
     {
         ThrowIfDisposed();
-        return _device.Play(this, new ChannelStart(_loop, _pitch > 0 ? _pitch : SampleRate, _volume, _pan));
+        return _device.Play(this, new ChannelStart(_loop, _pitch > 0 ? _pitch : SampleRate, _volume, _pan, _reverb));
     }
 
     /// <summary>
@@ -158,7 +166,7 @@ public sealed class Sound : IDisposable
     public Channel Play3D(Vector3 position, Vector3 velocity)
     {
         ThrowIfDisposed();
-        return _device.Play3D(this, new ChannelStart(_loop, _pitch > 0 ? _pitch : SampleRate, _volume, 0), position, velocity);
+        return _device.Play3D(this, new ChannelStart(_loop, _pitch > 0 ? _pitch : SampleRate, _volume, 0, _reverb), position, velocity);
     }
 
     /// <summary>Stops the sound's channels and frees it. Disposing twice does nothing.</summary>

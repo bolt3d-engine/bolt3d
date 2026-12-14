@@ -12,6 +12,9 @@ internal sealed class NullSource
     public int Pitch { get; set; }
     public float Volume { get; set; }
     public float Pan { get; set; }
+    public float LowPass { get; set; }
+    public float HighPass { get; set; }
+    public float Reverb { get; set; } = 1;
     public NullSourceState State { get; set; }
 
     /// <summary>How far through its buffer (or the first queued buffer of a stream) the source is, in frames.</summary>
@@ -85,6 +88,21 @@ internal sealed class NullAudioBackend : IAudioBackend
     public bool Muted { get; set; }
 
     public NullSource GetSource(int source) => _sources[source];
+
+    public bool HasEffects { get; set; } = true;
+
+    /// <summary>The world reverb last set: its preset ("" none) and loudness.</summary>
+    public string ReverbPreset { get; private set; } = "";
+
+    public float ReverbMix { get; private set; }
+
+    public void SetReverb(string preset, float mix) => (ReverbPreset, ReverbMix) = (preset, mix);
+
+    public void SetEffects(int source, float lowPass, float highPass, float reverb)
+    {
+        var s = _sources[source];
+        (s.LowPass, s.HighPass, s.Reverb) = (lowPass, highPass, reverb);
+    }
 
     /// <summary>On the real-time clock, moves every source on by the time since the last call.</summary>
     private void CatchUp()
@@ -194,6 +212,7 @@ internal sealed class NullAudioBackend : IAudioBackend
         s.Pitch = start.Pitch;
         s.Volume = start.Volume;
         s.Pan = start.Pan;
+        (s.LowPass, s.HighPass, s.Reverb) = (0, 0, start.Reverb);
         s.Position = 0;
         s.Streaming = false;
         s.StreamEnded = false;
