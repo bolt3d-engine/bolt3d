@@ -103,6 +103,7 @@ public sealed class ExampleRunTests(ITestOutputHelper log)
     [InlineData("text/main.bb", new int[0])]
     [InlineData("pixels/main.bb", new[] { KeyI })]
     [InlineData("timing/main.bb", new int[0])]
+    [InlineData("easing/main.bb", new[] { 205, 205, 203 })]
     [InlineData("banks/main.bb", new[] { 4 })]
     [InlineData("entities/main.bb", new[] { 50 })]
     [InlineData("mesh/main.bb", new int[0])]

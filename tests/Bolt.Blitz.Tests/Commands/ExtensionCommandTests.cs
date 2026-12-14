@@ -202,7 +202,7 @@ public sealed partial class ExtensionCommandTests
     public void Every_extension_name_declared_by_the_program_is_the_program_s_own(string kind, string template, string output)
     {
         var names = ExtensionNames();
-        Assert.Equal(69, names.Count);
+        Assert.Equal(83, names.Count);
         var wrong = new List<string>();
         foreach (var name in names)
         {

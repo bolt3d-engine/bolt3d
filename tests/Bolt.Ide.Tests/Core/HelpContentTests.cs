@@ -95,9 +95,9 @@ public class HelpContentTests
     }
 
     [Fact]
-    public void BoltHasOneHundredAndTwentyEightCommands()
+    public void BoltHasOneHundredAndFortySixCommands()
     {
-        Assert.Equal(128, AllBoltCommands.Count);
+        Assert.Equal(146, AllBoltCommands.Count);
     }
 
     /// <summary>Fails once with every collected message, one per line, so a batch of pages is fixed from one run.</summary>
@@ -429,8 +429,10 @@ public class HelpContentTests
             {
                 Assert.True(int.Parse(m.Groups[1].Value) <= maxWidth && int.Parse(m.Groups[2].Value) <= maxHeight, $"{args[0]}: {m.Value.Trim()}");
             }
-            // Graphics3D is allowed on command pages (3D commands need it) and in the last two tutorials, whose last block is the whole program.
-            if (!onCommandPage && (string)args[0] is not ("tutorials/05-first-3d" or "tutorials/06-shadows"))
+            // Graphics3D is allowed on command pages (3D commands need it), in the cookbook's recipes and in the last two tutorials,
+            // whose last block is the whole program.
+            if (!onCommandPage && !((string)args[0]).StartsWith("cookbook/", StringComparison.Ordinal)
+                && (string)args[0] is not ("tutorials/05-first-3d" or "tutorials/06-shadows"))
                 Assert.DoesNotContain("Graphics3D", text, StringComparison.OrdinalIgnoreCase);
         }
     }
@@ -479,7 +481,7 @@ public class HelpContentTests
             var own = CommandCatalog.Default.All.Where(c => c.Category == category).All(c => c.Origin == CommandOrigin.Bolt);
             Assert.Equal(own, items[category].EndsWith("(Bolt's own).", StringComparison.Ordinal));
         }
-        Assert.Contains("128 commands", PlainText(library.Get("index").Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines)));
+        Assert.Contains("146 commands", PlainText(library.Get("index").Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines)));
     }
 
     [Fact]
