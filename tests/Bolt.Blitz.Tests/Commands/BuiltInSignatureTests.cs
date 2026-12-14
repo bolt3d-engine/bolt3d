@@ -28,6 +28,7 @@ public class BuiltInSignatureTests
     static readonly Dictionary<string, string> BoltOwn = new(StringComparer.OrdinalIgnoreCase)
     {
         ["EntityBody"] = "EntityBody -> %(% entity, # mass, % shape = 0)",
+        ["ExitCode"] = "ExitCode -> %(% code)",
         ["FreeEntityBody"] = "FreeEntityBody -> %(% entity)",
         ["WorldGravity"] = "WorldGravity -> %(# x, # y, # z)",
         ["PhysicsRate"] = "PhysicsRate -> %(# updates_per_second)",

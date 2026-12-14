@@ -16,6 +16,8 @@ public class StructureTests
             "BlitzObject", "BlitzProgram", "BlitzRunOptions", "BlitzRuntime", "BlitzRuntimeException", "BlitzVector",
             "ConsoleCommands", "ConsoleHost", "DebugAction", "DebugFrame", "DebugPause", "DebugVariable", "FullscreenChoice", "HandleTable",
             "IBlitzDebugger", "IBlitzHost", "NetGameOptions", "NetGameStart", "SourcePosition", "TestHost", "TypeTag", "WindowHost",
+            // Unattended runs and check's warnings, for the CLI and the IDE.
+            "BlitzDiagnostic", "BlitzLint", "CompileHints", "InputEvent", "InputEventKind", "InputScript", "RunControl",
         };
         var publicTypes = typeof(BlitzProgram).Assembly.GetExportedTypes()
             .Where(t => !IsCommandArea(t))
