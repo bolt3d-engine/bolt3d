@@ -117,6 +117,19 @@ public sealed class ThemeTests
     }
 
     [Fact]
+    public void A_global_edit_to_a_built_in_copy_reaches_controls_the_built_in_styles()
+    {
+        var red = new Color(0x88, 0, 0);
+        foreach (var t in new[] { Theme.Parse(""), Theme.Dark, Theme.Light })
+        {
+            t["color"] = "#800";
+            Assert.Equal(red, t.GetColor("panel", null, "color"));
+            Assert.Equal(red, t.GetColor("button", null, "color"));
+        }
+        Assert.Equal("#22252bdd", Theme.Dark["panel.color"]);
+    }
+
+    [Fact]
     public void Built_in_themes_are_copies()
     {
         var before = Theme.Dark.GetColor("button", null, "color");

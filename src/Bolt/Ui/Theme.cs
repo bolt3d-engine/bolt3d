@@ -34,7 +34,7 @@ public sealed class Theme
     public static Theme Light => Builtin(ThemeValues.Light);
 
     static Theme Builtin(IReadOnlyDictionary<string, string> source) =>
-        new(new Dictionary<string, string>(source), source, Directory.GetCurrentDirectory());
+        new(new Dictionary<string, string>(), source, Directory.GetCurrentDirectory());
 
     /// <summary>The folder that <c>font</c>, <c>image</c> and <c>sound</c> paths are relative to. It is the theme
     /// file's folder for a loaded theme, and the current directory otherwise.</summary>
