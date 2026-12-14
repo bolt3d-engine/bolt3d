@@ -335,6 +335,73 @@ public sealed class BoltCliTests : IDisposable
         Assert.Equal(["BOLT101", "BOLT102"], ok.GetProperty("warnings").EnumerateArray().Select(w => w.GetProperty("code").GetString()));
     }
 
+    const string Tuned = "jump# = Tweak(\"player/jump\", 7.5, 2, 15)\nfog = TweakOn(\"fx/fog\", True)\nWatch \"state\", \"done\"\nPrint jump#";
+
+    [Fact]
+    public void Tweak_options_and_files_reach_the_program()
+    {
+        Write("tweaks.cfg", "fx/fog = 0\n");
+        var hard = Write("hard.cfg", "player/jump = 12\n");
+        var r = Run("", "run", Write("t.bb", Tuned), "--no-wait", "--tweaks", hard);
+        Assert.Equal("12.0\n", r.Host!.Output.ToString());
+        Assert.Equal(0f, r.Options!.Tweaks.Entries[1].Value);
+        r = Run("", "run", Write("t.bb", Tuned), "--no-wait", "--tweaks", hard, "--tweak", "player/jump=3");
+        Assert.Equal("3.0\n", r.Host!.Output.ToString());
+    }
+
+    [Fact]
+    public void A_tweaks_file_that_does_not_exist_is_a_usage_error()
+    {
+        var r = Run("", "run", Write("t.bb", Tuned), "--no-wait", "--tweaks", Path.Combine(dir, "none.cfg"));
+        Assert.Equal(64, r.Exit);
+        Assert.Contains("--tweaks: file not found", r.Err);
+    }
+
+    [Fact]
+    public void A_tweak_option_the_program_never_used_is_named_after_the_run()
+    {
+        var r = Run("", "run", Write("t.bb", Tuned), "--no-wait", "--tweak", "player/jmup=9");
+        Assert.Equal(0, r.Exit);
+        Assert.Contains("bolt: --tweak player/jmup: the program never asked for this tweak", r.Err);
+    }
+
+    [Fact]
+    public void Run_json_lists_the_tweaks_used_and_the_watched_values()
+    {
+        var json = Json(Run("", "run", Write("t.bb", Tuned), "--json", "--tweak", "player/jump=9", "--tweak", "nope=1"));
+        var tweaks = json.GetProperty("tweaks").EnumerateArray().ToList();
+        Assert.Equal(2, tweaks.Count);
+        var jump = tweaks[0];
+        Assert.Equal(("player/jump", "float", 9.0, 7.5, 2.0, 15.0, "command-line"), (jump.GetProperty("name").GetString(), jump.GetProperty("kind").GetString(),
+            jump.GetProperty("value").GetDouble(), jump.GetProperty("default").GetDouble(), jump.GetProperty("low").GetDouble(),
+            jump.GetProperty("high").GetDouble(), jump.GetProperty("source").GetString()));
+        Assert.Equal(("switch", "code"), (tweaks[1].GetProperty("kind").GetString(), tweaks[1].GetProperty("source").GetString()));
+        var watch = Assert.Single(json.GetProperty("watches").EnumerateArray());
+        Assert.Equal(("state", "done"), (watch.GetProperty("name").GetString(), watch.GetProperty("value").GetString()));
+        Assert.Contains(json.GetProperty("log").EnumerateArray(), l => l.GetString()!.Contains("--tweak nope"));
+    }
+
+    [Fact]
+    public void Check_tweaks_lists_every_tweak_in_the_source_with_its_place()
+    {
+        var file = Write("t.bb", "Include \"inc.bb\"\n" + Tuned);
+        Write("inc.bb", "speed# = Tweak(\"player/speed\", 4, 0, 10)\n");
+        var r = Run("", "check", file, "--tweaks");
+        Assert.Equal(0, r.Exit);
+        Assert.Contains("tweak: player/speed = 4 (0 to 10) inc.bb(1,10)\n", r.Out);
+        Assert.Contains("tweak: player/jump = 7.5 (2 to 15) t.bb(2,9)\n", r.Out);
+        Assert.Contains("tweak: fx/fog = True (on or off) t.bb(3,7)\n", r.Out);
+        Assert.DoesNotContain("tweak:", Run("", "check", file).Out);
+
+        var json = Json(Run("", "check", file, "--tweaks", "--json"));
+        var sites = json.GetProperty("tweaks").EnumerateArray().ToList();
+        Assert.Equal(3, sites.Count);
+        var jump = sites.Single(x => x.GetProperty("name").GetString() == "player/jump");
+        Assert.Equal(("float", "7.5", "2", "15", "t.bb", 2), (jump.GetProperty("kind").GetString(),
+            jump.GetProperty("default").GetString(), jump.GetProperty("low").GetString(), jump.GetProperty("high").GetString(),
+            jump.GetProperty("file").GetString(), jump.GetProperty("line").GetInt32()));
+    }
+
     [Fact]
     public void Run_json_reports_a_runtime_error_with_its_stack_and_what_the_program_printed()
     {

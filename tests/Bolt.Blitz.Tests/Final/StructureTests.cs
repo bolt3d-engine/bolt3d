@@ -18,6 +18,8 @@ public class StructureTests
             "IBlitzDebugger", "IBlitzHost", "NetGameOptions", "NetGameStart", "PrintedCode", "PrintedDebug", "PrintedProgram", "SourcePosition", "TestHost", "TypeTag", "WindowHost",
             // Unattended runs and check's warnings, for the CLI and the IDE.
             "BlitzDiagnostic", "BlitzLint", "CompileHints", "InputEvent", "InputEventKind", "InputScript", "RunControl",
+            // Tweaks: the store the CLI fills and reports, and the IDE's overlay changes; the sites bolt check lists.
+            "TweakEntry", "TweakKind", "TweakSite", "TweakSource", "TweakTable", "WatchEntry",
         };
         var publicTypes = typeof(BlitzProgram).Assembly.GetExportedTypes()
             .Where(t => !IsCommandArea(t))

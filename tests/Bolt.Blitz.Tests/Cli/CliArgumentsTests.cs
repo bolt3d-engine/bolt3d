@@ -76,6 +76,32 @@ public class CliArgumentsTests
     }
 
     [Fact]
+    public void Tweak_and_tweaks_may_be_given_many_times_and_the_last_value_of_a_name_wins()
+    {
+        var a = Parse("run", "game.bb", "--tweak", "player/jump=9", "--tweaks", "hard.cfg", "--tweak", "fog = off", "--tweak", "Player/Jump=10", "--tweaks", "b.cfg");
+        Assert.Null(a.Error);
+        Assert.Equal([("player/jump", "10"), ("fog", "off")], a.Tweaks.Select(t => (t.Key, t.Value)));
+        Assert.Equal(["hard.cfg", "b.cfg"], a.TweakFiles);
+        Assert.False(a.Unattended);
+        var check = Parse("check", "game.bb", "--tweaks");
+        Assert.Null(check.Error);
+        Assert.True(check.ListTweaks);
+    }
+
+    [Theory]
+    [InlineData("--tweak needs name=value: --tweak player/jump=9", "run", "game.bb", "--tweak")]
+    [InlineData("--tweak needs name=value: --tweak player/jump=9", "run", "game.bb", "--tweak", "jump")]
+    [InlineData("--tweak needs name=value: --tweak player/jump=9", "run", "game.bb", "--tweak", "=9")]
+    [InlineData("--tweaks needs a file of name = value lines", "run", "game.bb", "--tweaks")]
+    [InlineData("unknown option '--tweak' for 'check'", "check", "game.bb", "--tweak", "a=1")]
+    public void Bad_tweak_options_say_what_is_wrong(string error, params string[] args)
+    {
+        var a = Parse(args);
+        Assert.Equal(CliCommand.None, a.Command);
+        Assert.Equal(error, a.Error);
+    }
+
+    [Fact]
     public void Options_may_come_before_or_after_the_file()
     {
         var a = Parse("run", "--release", "game.bb", "--no-wait", "--refresh", "30");

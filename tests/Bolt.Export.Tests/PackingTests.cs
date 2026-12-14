@@ -42,6 +42,15 @@ public class PackingTests
     }
 
     [Fact]
+    public void Tweaks_cfg_is_packed_so_the_tuned_values_ship_with_the_game()
+    {
+        using var folder = new TempFolder();
+        folder.File("main.bb");
+        folder.File("tweaks.cfg", "player/jump = 9\n");
+        Assert.Contains("tweaks.cfg", Names(Collect(folder)));
+    }
+
+    [Fact]
     public void Exclude_takes_names_relative_to_the_program_with_stars()
     {
         using var folder = new TempFolder();

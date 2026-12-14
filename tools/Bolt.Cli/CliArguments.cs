@@ -68,6 +68,15 @@ public sealed record CliArguments
     /// <summary>--dump-scene: the frames after which the 3D scene is described.</summary>
     public IReadOnlyList<int> DumpScene { get; init; } = [];
 
+    /// <summary>run --tweak name=value, in the order first given; a later value for a name (in any letter case) replaces the earlier.</summary>
+    public IReadOnlyList<KeyValuePair<string, string>> Tweaks { get; init; } = [];
+
+    /// <summary>run --tweaks &lt;file&gt;: files of name = value lines, in the order given.</summary>
+    public IReadOnlyList<string> TweakFiles { get; init; } = [];
+
+    /// <summary>check --tweaks: list the tweaks the source declares.</summary>
+    public bool ListTweaks { get; init; }
+
     /// <summary>--json: one JSON object on standard output instead of text.</summary>
     public bool Json { get; init; }
 
@@ -105,7 +114,9 @@ public sealed record CliArguments
         string? file = null;
         bool release = false, noWait = false, noCompat3D = false, pixelLighting = false, mute = false, netHost = false, fullscreen = false, windowed = false;
         int? refresh = null, netPort = null, frames = null;
-        bool fixedTime = false, headless = false, json = false;
+        bool fixedTime = false, headless = false, json = false, listTweaks = false;
+        var tweaks = new List<KeyValuePair<string, string>>();
+        var tweakFiles = new List<string>();
         var shots = new List<int>();
         var dumps = new List<int>();
         string? shotDir = null, inputFile = null;
@@ -138,6 +149,23 @@ public sealed record CliArguments
                     i++;
                     break;
                 case "--net-host" when command == CliCommand.Run: netHost = true; break;
+                case "--tweak" when command == CliCommand.Run:
+                {
+                    var equals = i + 1 < args.Count ? args[i + 1].IndexOf('=') : -1;
+                    var name = equals > 0 ? args[i + 1][..equals].Trim() : "";
+                    if (name.Length == 0) return Fail("--tweak needs name=value: --tweak player/jump=9");
+                    var value = args[++i][(equals + 1)..].Trim();
+                    var at = tweaks.FindIndex(t => string.Equals(t.Key, name, StringComparison.OrdinalIgnoreCase));
+                    if (at >= 0) tweaks[at] = new(tweaks[at].Key, value);
+                    else tweaks.Add(new(name, value));
+                    break;
+                }
+                case "--tweaks" when command == CliCommand.Run:
+                    if (i + 1 >= args.Count || args[i + 1].StartsWith('-') || string.IsNullOrWhiteSpace(args[i + 1]))
+                        return Fail("--tweaks needs a file of name = value lines");
+                    tweakFiles.Add(args[++i]);
+                    break;
+                case "--tweaks" when command == CliCommand.Check: listTweaks = true; break;
                 case "--fixed-time" when command == CliCommand.Run: fixedTime = true; break;
                 case "--headless" when command == CliCommand.Run: headless = true; break;
                 case "--frames" when command == CliCommand.Run:
@@ -203,6 +231,7 @@ public sealed record CliArguments
             NetHost = netHost, NetJoin = netJoin, NetPort = netPort,
             Frames = frames, FixedTime = fixedTime, Shots = shots, ShotDirectory = shotDir, InputFile = inputFile,
             Headless = headless, Timeout = timeout, Json = json, DumpScene = dumps,
+            Tweaks = tweaks, TweakFiles = tweakFiles, ListTweaks = listTweaks,
         };
     }
 

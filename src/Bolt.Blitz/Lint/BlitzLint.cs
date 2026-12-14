@@ -14,7 +14,7 @@ public sealed record BlitzDiagnostic(string File, int Line, int Column, string C
 ///
 /// They read the source text, not the compiled program (the compiler keeps no syntax tree), so they see every file the
 /// program includes, ignore comments and strings, and are case-insensitive as Blitz is.</summary>
-public static class BlitzLint
+public static partial class BlitzLint
 {
     public const string NoGravity = "BOLT101", NoUpdateWorld = "BOLT102", NoUpdateBodies = "BOLT103",
         NoBodyGravity = "BOLT104", BodyAndCollisions = "BOLT105", MusicOnce = "BOLT106", AndNoShortCircuit = "BOLT107";
@@ -116,6 +116,7 @@ public static class BlitzLint
                     break;
                 }
 
+        found.AddRange(TweakWarnings(sources));
         return found;
     }
 

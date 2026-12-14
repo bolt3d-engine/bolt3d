@@ -28,6 +28,12 @@ public sealed class RunReport
     public int? Frames { get; set; }
     public List<string> Shots { get; } = [];
 
+    /// <summary>run: the run's tweak store; its entries and watches go into "tweaks" and "watches".</summary>
+    public TweakTable? Tweaks { get; set; }
+
+    /// <summary>check --tweaks: the tweaks found in the source, for "tweaks".</summary>
+    public List<TweakSite>? TweakSites { get; set; }
+
     /// <summary>The scene dumps of --dump-scene, one JSON object per line.</summary>
     public StringWriter Scenes { get; } = new() { NewLine = "\n" };
 
@@ -47,6 +53,8 @@ public sealed class RunReport
         BoltCli.ExitInterrupted => "interrupted",
         _ => "ended",
     };
+
+    static string KindWord(TweakKind kind) => kind switch { TweakKind.Int => "int", TweakKind.Switch => "switch", _ => "float" };
 
     public string ToJson(int exit, string output, string log, Func<string, string> name)
     {
@@ -110,6 +118,51 @@ public sealed class RunReport
                     w.WriteRawValue(scene);
                 w.WriteEndArray();
                 w.WriteString("output", output);
+                w.WriteStartArray("tweaks");
+                foreach (var t in Tweaks?.Entries ?? [])
+                {
+                    w.WriteStartObject();
+                    w.WriteString("name", t.Name);
+                    w.WriteString("kind", KindWord(t.Kind));
+                    w.WriteNumber("value", t.Value);
+                    w.WriteNumber("default", t.Default);
+                    w.WriteNumber("low", t.Low);
+                    w.WriteNumber("high", t.High);
+                    w.WriteString("source", t.Source switch
+                    {
+                        TweakSource.File => "file", TweakSource.CommandLine => "command-line", TweakSource.Overlay => "overlay", _ => "code",
+                    });
+                    if (t.File is not null) w.WriteString("file", name(t.File));
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+                w.WriteStartArray("watches");
+                foreach (var watch in Tweaks?.Watches ?? [])
+                {
+                    w.WriteStartObject();
+                    w.WriteString("name", watch.Name);
+                    w.WriteString("value", watch.Value);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+            }
+            else if (TweakSites is { } sites)
+            {
+                w.WriteStartArray("tweaks");
+                foreach (var s in sites)
+                {
+                    w.WriteStartObject();
+                    if (s.Name is null) w.WriteNull("name"); else w.WriteString("name", s.Name);
+                    w.WriteString("kind", KindWord(s.Kind));
+                    w.WriteString("default", s.Default);
+                    if (s.Low is not null) w.WriteString("low", s.Low);
+                    if (s.High is not null) w.WriteString("high", s.High);
+                    w.WriteString("file", name(s.File));
+                    w.WriteNumber("line", s.Line);
+                    w.WriteNumber("column", s.Column);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
             }
             w.WriteStartArray("log");
             foreach (var line in log.Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries)) w.WriteStringValue(line);

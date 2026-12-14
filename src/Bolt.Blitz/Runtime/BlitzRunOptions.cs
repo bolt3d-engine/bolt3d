@@ -52,6 +52,11 @@ public sealed class BlitzRunOptions
     /// <see cref="RunControl"/>). Read when the <see cref="WindowHost"/> is made.</summary>
     public RunControl Control { get; } = new();
 
+    /// <summary>The tweaks of the run (Tweak, TweakInt, TweakOn, Watch): the sources set before it (<c>bolt run --tweak</c>
+    /// and <c>--tweaks</c>, tweaks.cfg in <see cref="WorkingDirectory"/>), and what the program asked for, readable during
+    /// and after it.</summary>
+    public TweakTable Tweaks { get; } = new();
+
     /// <summary>Ports, addresses and timeouts of the net-game commands (<c>bolt run --net-host</c> and friends set it).</summary>
     public NetGameOptions NetGame { get; } = new();
 
