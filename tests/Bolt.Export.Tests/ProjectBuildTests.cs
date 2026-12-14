@@ -9,32 +9,6 @@ namespace Bolt.Export.Tests;
 /// the maker's computer in it.</summary>
 public class ProjectBuildTests
 {
-    /// <summary><c>Bolt.Blitz.ExportedGame</c> and <c>ExportedGameSettings</c> as Program.cs uses them, for as long as
-    /// Bolt.Blitz does not have its own.</summary>
-    const string StandIn = """
-        namespace Bolt.Blitz;
-
-        public sealed class ExportedGameSettings
-        {
-            public string Id { get; init; }
-            public string Name { get; init; }
-            public string Version { get; init; }
-            public bool Compat3D { get; init; }
-            public bool PixelLighting { get; init; }
-            public string Fullscreen { get; init; }
-            public int Refresh { get; init; }
-        }
-
-        public static class ExportedGame
-        {
-            public static int Run(System.Func<PrintedProgram> program, ExportedGameSettings settings, string[] args)
-            {
-                System.Console.WriteLine(settings.Id + " " + (program() is not null));
-                return 0;
-            }
-        }
-        """;
-
     [Fact]
     public void The_project_for_Cargo_Hill_builds_and_names_no_path_of_the_makers()
     {
@@ -53,12 +27,6 @@ public class ProjectBuildTests
             {
                 foreach (var name in new[] { ExportProject.CodeFileName, ExportProject.ProgramFileName, ExportProject.LicensesFileName, ExportProject.ProjectFileName })
                     files[name] = File.ReadAllText(Path.Combine(project.Folder, name));
-                if (typeof(BlitzProgram).Assembly.GetType("Bolt.Blitz.ExportedGame") is null)
-                {
-                    File.WriteAllText(Path.Combine(project.Folder, "StandIn.cs"), StandIn);
-                    File.WriteAllText(project.ProjectFile, File.ReadAllText(project.ProjectFile)
-                        .Replace("<Compile Include=\"Program.cs\" />", "<Compile Include=\"Program.cs\" />\n    <Compile Include=\"StandIn.cs\" />"));
-                }
                 exitCode = ToolProcess.RunAsync(project.Dotnet, ["build", project.ProjectFile, "-c", "Release", "-nologo", "-v:m"],
                     project.Folder, project.Environment, new Progress<string>(line => { lock (buildLog) buildLog.AppendLine(line); }), default)
                     .GetAwaiter().GetResult();
@@ -73,7 +41,8 @@ public class ProjectBuildTests
         }.WithPackages(real.Version);
 
         var game = Path.Combine(Repo.Root, "samples", "blitz", "games", "cargo-hill");
-        Assert.Equal(0, run.Run(Path.Combine(game, "main.bb"), "--dotnet-inside", "--out", output.Path));
+        var exit = run.Run(Path.Combine(game, "main.bb"), "--dotnet-inside", "--out", output.Path);
+        Assert.True(exit == 0, $"exit {exit}\n{run.Stdout}\n{run.Stderr}");
         Assert.True(exitCode == 0, "dotnet build failed:\n" + buildLog);
 
         var makers = new[] { game, Repo.Root, Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) };

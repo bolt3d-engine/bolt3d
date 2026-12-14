@@ -141,7 +141,7 @@ public static class ProjectWriter
     /// <summary><c>Program.cs</c>: runs the printed program as an exported game with the settings of <c>export.json</c>.</summary>
     internal static string ProgramFile(ExportSettings settings) => $$"""
         // Made by bolt export. Runs the printed program (Game.cs) as an exported game.
-        return Bolt.Blitz.ExportedGame.Run(BoltGame.Game.Program, new Bolt.Blitz.ExportedGameSettings
+        return Bolt.Blitz.ExportedGame.Run(BoltGame.Game.Program(), new Bolt.Blitz.ExportedGameSettings
         {
             Id = {{Literal(settings.Id)}},
             Name = {{Literal(settings.Name)}},
