@@ -132,12 +132,14 @@ public sealed partial class Gui
         ScreenWidth = frame.Width / Scale;
         ScreenHeight = frame.Height / Scale;
         painter.Begin(Scale, frameNumber);
-        Back = KeysEnabled && (this.input.KeysPressed.Contains(Key.Escape)
+        // Escape in a text field leaves the field; it is not Back.
+        Back = KeysEnabled && ((keysId == null && this.input.KeysPressed.Contains(Key.Escape))
                                || this.input.PadPressed.Contains(GamepadButton.B));
         seen.Clear();
         panels.Clear();
         panelIds.Clear();
         pressedSeen = false;
+        keysSeen = false;
         LastRect = default;
         root.StartBlock(GuiLayout.Kind.Column, "", 0, 0, ScreenWidth, NumberOf("column", null, "spacing"));
     }
@@ -165,7 +167,10 @@ public sealed partial class Gui
             pressedId = null;
         var pointer = Pointer;
         WantsMouse = pressedId != null || panels.Exists(p => p.Contains(pointer));
-        WantsKeys = false;
+        // The keys are lost when their text field was not drawn this frame.
+        if (!keysSeen)
+            keysId = null;
+        WantsKeys = keysId != null;
         (lastPanels, lastPanelIds) = (new List<Rect>(panels), new List<string>(panelIds));
         Sweep();
         try
