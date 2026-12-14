@@ -38,6 +38,24 @@ public class BlitzObjectListTests
     [Fact] public void Str_of_an_object_uses_the_class_own_values() =>
         Assert.Equal("[3,\"x\",[NULL]]", BlitzObjects.ToText(BlitzObjects.New(NewList(), new Hand())));
 
+    /// <summary>A class that overrides neither, as no printed or emitted class is.</summary>
+    sealed class Bare : BlitzObject { public int n = 3; public string s = "x"; }
+
+    [Fact] public void Without_overrides_or_hooks_an_object_has_no_fields_to_show_or_clear()
+    {
+        var (clear, values) = (BlitzObjects.ClearByShape, BlitzObjects.ValuesByShape);
+        BlitzObjects.ClearByShape = null;
+        BlitzObjects.ValuesByShape = null;
+        try
+        {
+            var bare = BlitzObjects.New(NewList(), new Bare());
+            Assert.Equal("[]", BlitzObjects.ToText(bare));
+            BlitzObjects.Delete(bare);
+            Assert.Equal("x", bare.s);
+        }
+        finally { (BlitzObjects.ClearByShape, BlitzObjects.ValuesByShape) = (clear, values); }
+    }
+
     static BlitzObjectList NewList() => new(new BlitzObjectHandles());
 
     static Item Make(BlitzObjectList list, int id) => BlitzObjects.New(list, new Item { id = id });

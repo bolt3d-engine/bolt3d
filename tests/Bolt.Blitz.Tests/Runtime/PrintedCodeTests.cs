@@ -50,7 +50,7 @@ public class PrintedCodeTests
 
     [Fact] public void Printed_support_is_hidden_from_completion()
     {
-        foreach (var t in new[] { typeof(PrintedCode), typeof(PrintedProgram), typeof(BlitzObjectList), typeof(BlitzObjectHandles), typeof(BlitzData) })
+        foreach (var t in new[] { typeof(PrintedCode), typeof(PrintedProgram), typeof(PrintedDebug), typeof(BlitzObjectList), typeof(BlitzObjectHandles), typeof(BlitzData) })
         {
             Assert.True(t.IsPublic, t.Name);
             Assert.Equal(EditorBrowsableState.Never, t.GetCustomAttribute<EditorBrowsableAttribute>()!.State);

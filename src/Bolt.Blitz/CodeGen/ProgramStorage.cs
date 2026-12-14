@@ -38,11 +38,7 @@ sealed class ProgramStorage : IStorage
     /// reflection or expression trees.</summary>
     static ProgramStorage()
     {
-        BlitzObjects.ClearByShape = obj =>
-        {
-            Shape(obj.GetType()).Clear?.Invoke(obj);
-            return true;
-        };
+        BlitzObjects.ClearByShape = obj => Shape(obj.GetType()).Clear?.Invoke(obj);
         BlitzObjects.ValuesByShape = obj =>
         {
             var fields = Shape(obj.GetType()).Fields;
@@ -169,7 +165,7 @@ sealed class ProgramStorage : IStorage
         foreach (var type in typeList) classes[type.Name] = builders[type.Name].CreateType();
     }
 
-    /// <summary>The emitted program class (Blitz.$Program), for the printer.</summary>
+    /// <summary>The emitted program class (Blitz.$Program), for tests that look at its fields (ProgramTreesTests).</summary>
     internal Type ProgramClass => program;
 
     /// <summary>For each field of the program class, what it holds: a global, a function's delegate, a Dim array's elements

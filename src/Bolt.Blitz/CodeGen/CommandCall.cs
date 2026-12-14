@@ -10,8 +10,7 @@ namespace Bolt.Blitz;
 /// call that fails at run time.</summary>
 static class CommandCall
 {
-    static readonly ConstructorInfo RuntimeError =
-        typeof(BlitzRuntimeException).GetConstructor([typeof(string)]) ?? throw new InvalidOperationException("BlitzRuntimeException(string) not found");
+    static readonly ConstructorInfo RuntimeError = RuntimeMembers.RuntimeError;
 
     public static Typed Build(Context context, CommandSignature signature, IReadOnlyList<Typed> arguments, SourcePosition at)
     {

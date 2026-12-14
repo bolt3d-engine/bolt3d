@@ -4,9 +4,14 @@ namespace Bolt.Blitz;
 
 /// <summary>What a printed program's debugger shows, in the terms printed code can build: the name of each scope, the
 /// parameters and locals of each in the order of its snapshot array, and the globals, each read through a delegate.
-/// Only a program printed in debug mode (the test suites) has one.</summary>
+/// Only a program printed in debug mode (the test suites) has one; printed code only constructs it.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public sealed record PrintedDebug(string[] ScopeNames, (string Name, TypeTag Tag)[][] Locals, (string Name, TypeTag Tag, Func<object?> Read)[] Globals);
+public sealed class PrintedDebug(string[] scopeNames, (string Name, TypeTag Tag)[][] locals, (string Name, TypeTag Tag, Func<object?> Read)[] globals)
+{
+    internal string[] ScopeNames { get; } = scopeNames;
+    internal (string Name, TypeTag Tag)[][] Locals { get; } = locals;
+    internal (string Name, TypeTag Tag, Func<object?> Read)[] Globals { get; } = globals;
+}
 
 /// <summary>What printed C# hands to the runtime: the main program, the function that readies a run's storage, the source
 /// files and the position of each statement id, and whether it was printed in debug mode. <see cref="Run"/> runs it

@@ -28,14 +28,16 @@ public abstract class BlitzObject
 
     protected BlitzObject() { }
 
-    /// <summary>Sets every reference field (string, object, Blitz array) to null, for a deleted object, and returns true.
-    /// Printed classes override it, so clearing needs no reflection; the default returns false and the runtime falls back
-    /// to <see cref="BlitzObjects.ClearByShape"/> (classes emitted for trees).</summary>
+    /// <summary>For printed code: sets every reference field (string, object, Blitz array) of a deleted object to null and
+    /// returns true. Printed Type classes override this; the default returns false, which lets the runtime clear the
+    /// fields its own way.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     protected internal virtual bool ClearFields() => false;
 
-    /// <summary>The Blitz fields in declaration order (int, float, string, a <see cref="BlitzObject"/>, null for a Null
-    /// object field, or an array for a Blitz array field), for Str. Printed classes override it; null falls back to
-    /// <see cref="BlitzObjects.ValuesByShape"/>.</summary>
+    /// <summary>For printed code: the Blitz fields in declaration order (int, float, string, a <see cref="BlitzObject"/>,
+    /// null for a Null object field, or any other object for a Blitz array field), for Str. Printed Type classes override
+    /// this; the default returns null, which lets the runtime find the fields its own way.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     protected internal virtual object?[]? FieldValues() => null;
 }
 
@@ -624,7 +626,9 @@ static class BlitzObjects
         if (depth == 8) return "....";
         root ??= obj;
         var s = new StringBuilder("[");
-        var values = obj.FieldValues() ?? ValuesByShape!(obj);
+        // A class with neither an override nor a shape hook (a hand-made subclass, before any program was compiled) has no
+        // fields the runtime can see, so it prints as "[]" rather than failing.
+        var values = obj.FieldValues() ?? ValuesByShape?.Invoke(obj) ?? [];
         for (var k = 0; k < values.Length; k++)
         {
             if (k > 0) s.Append(',');
@@ -642,12 +646,12 @@ static class BlitzObjects
     }
 
     /// <summary>Clears the reference fields of an object whose class does not override <see cref="BlitzObject.ClearFields"/>
-    /// (classes emitted for trees). Set by ProgramStorage, which owns the reflection; the runtime has none. Returns true
-    /// when it cleared.</summary>
-    internal static Func<BlitzObject, bool>? ClearByShape;
+    /// (classes emitted for trees). Set by ProgramStorage, which owns the reflection; the runtime has none. Unset, nothing
+    /// is cleared.</summary>
+    internal static Action<BlitzObject>? ClearByShape;
 
     /// <summary>The fields of an object whose class does not override <see cref="BlitzObject.FieldValues"/>, set by
-    /// ProgramStorage.</summary>
+    /// ProgramStorage. Unset, such an object has no fields to show (Str gives "[]").</summary>
     internal static Func<BlitzObject, object?[]>? ValuesByShape;
 
     [Conditional("DEBUG")]

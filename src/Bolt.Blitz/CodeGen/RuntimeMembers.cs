@@ -18,6 +18,16 @@ static class RuntimeMembers
     internal static readonly FieldInfo Statement = Field(nameof(ProgramState.Statement));
     internal static readonly FieldInfo Program = Field(nameof(ProgramState.Program));
 
+    /// <summary>string.Concat(string, string), which joins Blitz strings; C# prints it as <c>+</c>.</summary>
+    internal static readonly MethodInfo Concat =
+        typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)])
+        ?? throw new InvalidOperationException("string.Concat(string, string) not found");
+
+    /// <summary>new BlitzRuntimeException(message), which a call of a command Bolt does not implement throws.</summary>
+    internal static readonly ConstructorInfo RuntimeError =
+        typeof(BlitzRuntimeException).GetConstructor([typeof(string)])
+        ?? throw new InvalidOperationException("BlitzRuntimeException(string) not found");
+
     /// <summary>RuntimeHelpers.TryEnsureSufficientExecutionStack, which every Blitz function calls on entry; when it says
     /// too little machine stack is left, the function throws <see cref="ProgramState.StackOverflow"/> instead of letting
     /// the process die of a stack overflow that cannot be caught. (Called directly from the tree: measured cheaper than a

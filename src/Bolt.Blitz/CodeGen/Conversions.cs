@@ -29,7 +29,7 @@ static class Conversions
     static readonly MethodInfo FloatSgn = RuntimeMembers.FloatSgn;
     static readonly MethodInfo FloatEqual = RuntimeMembers.FloatEqual;
     static readonly MethodInfo FloatNotEqual = RuntimeMembers.FloatNotEqual;
-    static readonly MethodInfo Concat = Method(typeof(string), nameof(string.Concat), typeof(string), typeof(string));
+    static readonly MethodInfo Concat = RuntimeMembers.Concat;
     static readonly MethodInfo ObjectAddress = RuntimeMembers.ObjectAddress;
     static readonly MethodInfo CompareOrdinal = Method(typeof(string), nameof(string.CompareOrdinal), typeof(string), typeof(string));
 
