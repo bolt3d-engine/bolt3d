@@ -346,6 +346,7 @@ it (a build in the repository); the variable `BOLT_HELP` names another folder. T
 
 Turns the program into an app for the computer it runs on, for players who do not have Bolt. Plain `bolt export` makes
 a native app; `--dotnet-inside` makes an app with .NET inside, which needs nothing else installed.
+In the IDE, File > Export… runs this command (`docs/ide.md`, "Exporting").
 
 ```
 $ bolt export game/main.bb

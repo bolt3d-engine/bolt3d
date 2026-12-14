@@ -201,6 +201,32 @@ how the program ended: ended, compile error, runtime error or stopped. A line of
 `file(line): text`, and the `at function (file(line))` lines of a runtime error, are links: the file opens, or its tab is
 selected, with the caret on that line. The first error of a run is jumped to by itself.
 
+## Exporting
+
+File > Export… turns the program into an app for players who do not have Bolt, by running `bolt export` (see
+`docs/bolt-cli.md`, "bolt export"): the IDE's own executable in an export mode (`Bolt.Ide export …`), as Run starts
+programs. The IDE has no export code of its own. It works on macOS for now; on Windows and Linux the window says so.
+
+Modified tabs of the program are saved first, as for Run, and a file that another includes exports the program that
+includes it. A tab that was never saved, and one of Bolt's own examples, are refused with a message: save the program,
+or press "Save a copy to edit" and export the copy. A wrong `export.json` is shown in the command's own words, and the
+window does not open.
+
+The window shows:
+
+- **Program, Name, Version, Icon.** Name and version as in `export.json`, or what the first export would write. The
+  icon is a PNG in the program's folder or below; empty is Bolt's icon. Export writes these three into `export.json`
+  (making it if missing) and keeps everything else there, the id above all: changing it would lose players' saves.
+- **Native app** or **App with .NET inside**. Native is chosen unless its linker (on macOS Xcode's command line tools)
+  is missing; the window says whether it was found and how to get it.
+- **Files to pack**: their number and size, Show… for the list, and the files that look like saves or that git ignores,
+  with how to leave them out (`exclude` in `export.json`).
+
+When the tools for the chosen kind are missing, the button reads Download and the window says what will be downloaded
+and how much; it runs `bolt export --get-tools [--dotnet-inside]`, then the window opens again. The export's output
+goes to the Output pane, which ends with how it ended; Stop (Shift+F5) ends it, and Run and Export never run at once.
+When it is done, a message says where the app is and offers Show in Finder (Explorer, Files).
+
 ## Help
 
 ### What F1 shows
