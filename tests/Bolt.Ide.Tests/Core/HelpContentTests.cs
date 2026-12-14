@@ -95,9 +95,9 @@ public class HelpContentTests
     }
 
     [Fact]
-    public void BoltHasOneHundredAndTwentyOneCommands()
+    public void BoltHasOneHundredAndTwentyEightCommands()
     {
-        Assert.Equal(121, AllBoltCommands.Count);
+        Assert.Equal(128, AllBoltCommands.Count);
     }
 
     /// <summary>Fails once with every collected message, one per line, so a batch of pages is fixed from one run.</summary>

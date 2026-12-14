@@ -33,6 +33,15 @@ public class PackingTests
     }
 
     [Fact]
+    public void A_preferences_file_beside_the_program_is_not_packed()
+    {
+        using var folder = new TempFolder();
+        folder.File("main.bb");
+        folder.File(".prefs", "volume = 0.6\n");
+        Assert.DoesNotContain(".prefs", Names(Collect(folder)));
+    }
+
+    [Fact]
     public void Exclude_takes_names_relative_to_the_program_with_stars()
     {
         using var folder = new TempFolder();
