@@ -30,6 +30,17 @@
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
+  <!-- The installers' build (install.sh, install.ps1 pass BoltInstallBuild=true). Exported games carry Bolt's libraries,
+       so nothing in them may name a folder of the computer Bolt was built on, which is under the user's home: the source
+       and the build folders are written as /_/ and /_artifacts/, and the debug information (file and line numbers in
+       Bolt's own stack traces) is embedded in each library instead of being a .pdb file named by its full path. -->
+  <PropertyGroup Condition="'$(BoltInstallBuild)' == 'true'">
+    <Deterministic>true</Deterministic>
+    <DebugType>embedded</DebugType>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+    <PathMap Condition="'$(ArtifactsPath)' != ''">$([MSBuild]::EnsureTrailingSlash('$(ArtifactsPath)'))=/_artifacts/,$(PathMap)</PathMap>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(IsPackable)' == 'true'">
     <None Include="$(MSBuildThisFileDirectory)docs/nuget/README.md" Pack="true" PackagePath="/" Visible="false" />
   </ItemGroup>

@@ -240,7 +240,7 @@ build() {
     DOTNET_ROOT="$(dirname "$DOTNET")" XDG_DATA_HOME="$WORK/share" DOTNET_CLI_HOME="$DATA/nuget" NUGET_PACKAGES="$DATA/nuget/packages" NUGET_HTTP_CACHE_PATH="$WORK/http" \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_GENERATE_ASPNET_CERTIFICATE=false DOTNET_ADD_GLOBAL_TOOLS_TO_PATH=false \
         "$DOTNET" publish "$SRC/tools/Bolt.Ide/Bolt.Ide.csproj" --configuration Release --runtime "$RID" --self-contained true \
-        --artifacts-path "$WORK/build" --output "$WORK/app" --disable-build-servers >"$WORK/build.log" 2>&1 </dev/null || {
+        --artifacts-path "$WORK/build" --output "$WORK/app" --disable-build-servers -p:BoltInstallBuild=true >"$WORK/build.log" 2>&1 </dev/null || {
             tail -n 30 "$WORK/build.log" >&2
             cp "$WORK/build.log" "$DATA/build.log"
             die "The build failed. The whole log is $DATA/build.log"
