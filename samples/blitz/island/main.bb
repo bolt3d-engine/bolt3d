@@ -317,7 +317,9 @@ Function UpdateSounds(t#)
 	If discoMusic And d<DISCO_HEARD And (Not ChannelPlaying(discoChannel)) And (islandWet>0 Or (y<2 And y<lastCamY))
 		discoChannel=PlayMusic("media/dance-music-1/dance.mp3")
 		If discoChannel=0 Then discoMusic=False
-		If Not islandStill Then discoStart=t      ; the disco dances to it (disco.bb); on the still clock it stays 0
+		; the disco dances to it (disco.bb): its beat moves on by whole beats only, so the dance does not jump; on the
+		; still clock it stays 0
+		If Not islandStill Then discoStart=discoStart+Floor((t-discoStart)/0.4)*0.4
 	EndIf
 	lastCamY=y
 	Loudness discoChannel,Mix(0.15,1,islandWet)/(1+(d/14)^2)

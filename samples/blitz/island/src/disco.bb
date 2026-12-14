@@ -9,7 +9,8 @@
 ;                        schools of fish round it
 ;   MakeDisco()          builds it
 ;   UpdateDisco t#       once a frame, t the island's time: everything dances on beat# = (t-discoStart)/0.4, 150 beats
-;                        a minute like the music. discoStart# is 0 until main.bb starts the music (UpdateSounds), and
+;                        a minute like the music. discoStart# is 0 until main.bb starts the music (UpdateSounds), which
+;                        moves it on by whole beats to the beat nearest before (the dance's phase does not jump); it
 ;                        stays 0 on the still clock, so the pictures of the tests do not depend on the sound.
 ;
 ; Cheap to draw: the floor is one mesh whose vertex colours change, the beams one mesh and their spots on the floor

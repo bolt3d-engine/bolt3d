@@ -110,7 +110,7 @@ credited in `samples/blitz/level/CREDITS.md`). Space switches the lightmaps, Esc
 bolt run samples/blitz/level/main.bb       # LoadBSP, BSPLighting, BSPAmbientLight: a Quake 3 level
 ```
 
-The island, `samples/blitz/island/main.bb`, puts them together: a 90-second tour through seven stops, with free
+The island, `samples/blitz/island/main.bb`, puts them together: a 99-second tour through seven stops, with free
 flight and sound. The island plays sound (cave drips, the brook, wind, bubbles, surf); add `--mute` for silence.
 Words after `--` choose how it runs (the program reads them with `CommandLine()`; they may be combined, for example
 `-- still small`):

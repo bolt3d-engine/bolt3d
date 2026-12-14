@@ -61,5 +61,5 @@ Five whole games, each with an intro, menus, settings, saved progress, music and
 
 ## Demos
 
-- [The island](island/main.bb): A 90-second tour of a tropical island in seven stops, then free flight with Space. (help: examples/island)
+- [The island](island/main.bb): A 99-second tour of a tropical island in seven stops, then free flight with Space. (help: examples/island)
 - [The dancing shark](shark/main.bb): A hammerhead shark dances to music on a disco floor: an .obj model, VertexCoords bending its tail, and lights and tiles on the beat.

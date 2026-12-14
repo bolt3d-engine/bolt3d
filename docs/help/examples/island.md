@@ -1,6 +1,6 @@
 # The island
 
-A 90-second tour of a tropical island in seven stops: a cave, a bottle, the way out, the forest, the shallows, a dive and the surface. When the tour ends, press Space for free flight. It shows most of what Bolt adds to Blitz3D: water that mirrors and shows what is under it, normal and specular maps, shadows, camera effects, instances and sound that follows the camera.
+A 99-second tour of a tropical island in seven stops: a cave, a bottle, the way out, the forest, the shallows, a disco on the sea bed and the surface. When the tour ends, press Space for free flight. It shows most of what Bolt adds to Blitz3D: water that mirrors and shows what is under it, normal and specular maps, shadows, camera effects, instances and sound that follows the camera.
 
 Run it from its own folder (the examples pane does); the media are found by relative paths.
 
