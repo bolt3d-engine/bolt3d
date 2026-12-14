@@ -1,0 +1,6 @@
+{
+  "title": "3D physics tower",
+  "autotest": { "frames": 1200, "expect": ["fallen \\d+", "RESULT: pass"] },
+  "quit": { "frames": 600, "input": "60 key esc press\n90 key esc press\n120 key esc press\n" },
+  "commands": ["EntityBody", "WorldGravity", "UpdateWorld"]
+}

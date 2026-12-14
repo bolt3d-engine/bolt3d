@@ -1,0 +1,6 @@
+{
+  "title": "2D brick-breaker",
+  "autotest": { "frames": 6000, "expect": ["score \\d+", "RESULT: pass"] },
+  "quit": { "frames": 600, "input": "60 key esc press\n90 key esc press\n120 key esc press\n" },
+  "commands": ["KeyDown"]
+}

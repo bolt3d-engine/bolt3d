@@ -1,0 +1,7 @@
+{
+  "title": "2D shooter with menus, settings, credits",
+  "autotest": { "frames": 2400, "expect": ["wave \\d+", "score \\d+", "RESULT: pass"] },
+  "quit": { "frames": 900, "input": "120 key esc press\n180 key esc press\n240 key esc press\n" },
+  "credits": true,
+  "commands": ["KeyHit"]
+}

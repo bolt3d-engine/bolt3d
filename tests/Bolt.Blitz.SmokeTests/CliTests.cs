@@ -256,4 +256,54 @@ public sealed class CliTests : IDisposable
         Assert.Contains("ended after frame 200", menus.Err);
         Assert.True(File.Exists(Path.Combine(game, "frame-000190.png")));
     }
+
+    /// <summary>tools/AgentEval/check.py on a game made by bolt new game, with a task written here: everything passes, and a
+    /// line the game never prints fails. Skipped without python3.</summary>
+    [Fact]
+    public void The_agent_eval_checker_scores_a_new_game()
+    {
+        var python = FindOnPath(OperatingSystem.IsWindows() ? "python.exe" : "python3");
+        if (python is null) return;
+        var repo = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(ToolPath())!, "..", "..", "..", "..", ".."));
+        var checker = Path.Combine(repo, "tools", "AgentEval", "check.py");
+        Assert.True(File.Exists(checker), checker);
+        Assert.Equal(0, Bolt("", "new", "game", "g").Exit);
+
+        var task = Path.Combine(dir, "task");
+        Directory.CreateDirectory(task);
+        string Check(string expect)
+        {
+            File.WriteAllText(Path.Combine(task, "task.json"), $$"""
+                { "title": "template", "autotest": { "frames": 3000, "expect": [{{expect}}] },
+                  "quit": { "frames": 600, "input": "60 key esc press\n90 key esc press\n" }, "commands": ["KeyDown"] }
+                """);
+            var start = new ProcessStartInfo(python) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            foreach (var a in new[] { checker, task, Path.Combine(dir, "g"), "--bolt", BoltCommand() }) start.ArgumentList.Add(a);
+            using var process = Process.Start(start)!;
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(240_000)) { process.Kill(entireProcessTree: true); Assert.Fail("check.py did not end"); }
+            return $"exit {process.ExitCode}\n{output.Result}{error.Result}".Replace("\r\n", "\n");
+        }
+
+        var pass = Check("\"won at frame \\\\d+\"");
+        Assert.True(pass.StartsWith("exit 0\n", StringComparison.Ordinal), pass);
+        Assert.Contains("template: 7/7 checks pass", pass);
+
+        var fail = Check("\"RESULT: pass\"");
+        Assert.True(fail.StartsWith("exit 1\n", StringComparison.Ordinal), fail);
+        Assert.Contains("FAIL autotest prints /RESULT: pass/", fail);
+    }
+
+    /// <summary>The built tool as one command for scripts: its apphost beside Bolt.Cli.dll.</summary>
+    static string BoltCommand()
+    {
+        var apphost = Path.ChangeExtension(ToolPath(), OperatingSystem.IsWindows() ? ".exe" : null);
+        Assert.True(File.Exists(apphost), apphost);
+        return apphost;
+    }
+
+    static string? FindOnPath(string name) =>
+        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Select(d => Path.Combine(d, name)).FirstOrDefault(File.Exists);
 }
