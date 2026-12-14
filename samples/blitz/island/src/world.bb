@@ -97,7 +97,8 @@ Dim dropPhase#(DROPS-1)                  ; when in its cycle (0 to 1) each drop 
 Dim dropSize#(DROPS-1)                   ; 1 for a drop into the pool; the two by the bottle are seen from close by
 Dim bumpFile$(40) : Dim bumpTexture(40)  ; the normal maps loaded so far (Bumps)
 Global bumpCount
-Dim bottleGlass(3)                       ; the bottle's glass parts
+Dim bottleGlass(3)                       ; the bottle's parts: glass, glints, rum, cork (MakeBottle)
+Global bottleBrush                       ; the glass's brush (the shards are painted with it)
 Dim bubble(BUBBLES-1)
 
 Global wallX#, wallY#, wallZ#           ; what CaveWall found
@@ -861,8 +862,51 @@ Function MakeEmblem()
 	Return coin
 End Function
 
-; the rum bottle, of cylinders and a cone: glass that shows the cave behind it, bent, and the rum inside
+; The bottle's shape, from its foot to its lip: radius and height of each ring of a lathe, in metres
+.BottleShape
+Data 0.0,0.0, 0.060,0.0, 0.065,0.008, 0.065,0.24, 0.062,0.268, 0.054,0.298, 0.040,0.326, 0.027,0.35
+Data 0.021,0.375, 0.020,0.455, 0.026,0.458, 0.026,0.478, 0.0,0.478
+Const BOTTLE_RINGS=13, BOTTLE_SIDES=24
+Dim bottleR#(BOTTLE_RINGS-1), bottleH#(BOTTLE_RINGS-1)
+
+; the bottle's outline turned round its axis: one mesh of one surface, smooth from foot to lip, so that the glass
+; bends what is behind it as one piece (grow: a little larger, for the skin that carries the glints)
+Function LatheBottle(parent,grow#)
+	Local m=CreateMesh(parent), s=CreateSurface(m)
+	Local i,k,a#,nx#,ny#,l#,v
+	For i=0 To BOTTLE_RINGS-1
+		; the ring's normal: across the outline between the rings before and after
+		If i=0
+			nx=0 : ny=-1
+		ElseIf i=BOTTLE_RINGS-1
+			nx=0 : ny=1
+		Else
+			nx=bottleH(i+1)-bottleH(i-1) : ny=-(bottleR(i+1)-bottleR(i-1))
+			l=Sqr(nx*nx+ny*ny) : nx=nx/l : ny=ny/l
+		EndIf
+		For k=0 To BOTTLE_SIDES
+			a=k*360.0/BOTTLE_SIDES
+			v=AddVertex(s,Cos(a)*bottleR(i)*grow,bottleH(i)*grow,Sin(a)*bottleR(i)*grow,Float(k)/BOTTLE_SIDES,bottleH(i)/0.478)
+			VertexNormal s,v,Cos(a)*nx,ny,Sin(a)*nx
+		Next
+	Next
+	For i=0 To BOTTLE_RINGS-2
+		For k=0 To BOTTLE_SIDES-1
+			v=i*(BOTTLE_SIDES+1)+k
+			AddTriangle s,v,v+BOTTLE_SIDES+1,v+1
+			AddTriangle s,v+1,v+BOTTLE_SIDES+1,v+BOTTLE_SIDES+2
+		Next
+	Next
+	Return m
+End Function
+
+; the rum bottle, turned in one piece (LatheBottle): glass that shows the cave behind it, bent, and the rum inside.
+; bottleGlass(0..3): the glass, its skin of glints, the rum and the cork, which BreakBottle (story.bb) hides; the
+; glass's brush is kept in bottleBrush for the shards.
 Function MakeBottle(x#,y#,z#)
+	Local i
+	Restore BottleShape
+	For i=0 To BOTTLE_RINGS-1 : Read bottleR(i),bottleH(i) : Next
 	Local bottle=CreatePivot()
 	Local glass=CreateBrush(185,235,195)
 	Local bend=RoleTex("noise/noise.png",3)
@@ -871,22 +915,13 @@ Function MakeBottle(x#,y#,z#)
 	BrushTexture glass,behind,0,0
 	BrushTexture glass,bend,0,1
 	BrushFX glass,1
+	bottleBrush=glass
 
-	Local body=CreateCylinder(24,True,bottle)
-	ScaleEntity body,0.065,0.125,0.065 : PositionEntity body,0,0.125,0
-	Local shoulder=CreateCone(24,False,bottle)
-	ScaleEntity shoulder,0.065,0.07,0.065 : PositionEntity shoulder,0,0.32,0
-	Local neck=CreateCylinder(16,False,bottle)
-	ScaleEntity neck,0.02,0.075,0.02 : PositionEntity neck,0,0.395,0
-	Local lip=CreateCylinder(16,True,bottle)
-	ScaleEntity lip,0.026,0.01,0.026 : PositionEntity lip,0,0.47,0
-	PaintEntity body,glass : PaintEntity shoulder,glass : PaintEntity neck,glass : PaintEntity lip,glass
-	bottleGlass(0)=body : bottleGlass(1)=shoulder : bottleGlass(2)=neck : bottleGlass(3)=lip
-	FreeBrush glass
+	Local body=LatheBottle(bottle,1)
+	PaintEntity body,glass
 	; the glass itself is drawn unlit (it only shows what is behind it), so the torches' glints on it are a second
 	; skin: black, shiny, added to the picture
-	Local shine=CreateCylinder(24,False,bottle)
-	ScaleEntity shine,0.066,0.125,0.066 : PositionEntity shine,0,0.125,0
+	Local shine=LatheBottle(bottle,1.015)
 	EntityColor shine,0,0,0 : EntityShininess shine,1 : EntityBlend shine,3
 	EntityCastShadows shine,0
 
@@ -896,6 +931,7 @@ Function MakeBottle(x#,y#,z#)
 	Local cork=CreateCylinder(12,True,bottle)
 	ScaleEntity cork,0.017,0.02,0.017 : PositionEntity cork,0,0.485,0
 	EntityColor cork,150,110,70
+	bottleGlass(0)=body : bottleGlass(1)=shine : bottleGlass(2)=rum : bottleGlass(3)=cork
 	PositionEntity bottle,x,y,z
 	Return bottle
 End Function
@@ -1848,7 +1884,7 @@ Function MakeMirrors()
 	RenderCubeMap helper,hall
 	EntityTexture poolWater,hall,0,3
 	EntityTexture brookInCave,hall,0,4
-	For n=0 To 3 : EntityTexture bottleGlass(n),hall,0,2 : Next     ; the glass mirrors the hall too
+	EntityTexture bottleGlass(0),hall,0,2     ; the glass mirrors the hall too
 	For n=0 To TORCHES-1 : HideEntity torchLight(n) : torchLevel(n)=0 : Next
 	ShowEntity sun
 
