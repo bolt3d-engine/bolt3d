@@ -584,6 +584,29 @@ public sealed class LoaderObjTests : IDisposable
     }
 
     [Fact]
+    public void The_worlds_lookup_says_where_the_mtl_file_and_its_textures_are_read_from()
+    {
+        using var failures = new LoaderFailures();
+        var other = Path.Combine(_temp, "other");
+        Directory.CreateDirectory(other);
+        File.WriteAllText(Path.Combine(other, "m.mtl"), "newmtl a\nmap_Kd t.bmp\n");
+        File.WriteAllBytes(Path.Combine(other, "t.bmp"), B3dFiles.Bmp(255, 0, 0));
+        var asked = new List<string>();
+        _world.ModelFileLookup = path =>
+        {
+            asked.Add(path);
+            var moved = Path.Combine(other, Path.GetFileName(path));
+            return File.Exists(moved) ? moved : path;
+        };
+        var model = ModelLoader.Load(_world, Write("m.obj", "mtllib m.mtl\n" + OneTriangle + "usemtl a\nf 1 2 3\n"))!;
+        var texture = Assert.Single(model.Surfaces).GetBrush().GetTexture()!;
+        Assert.Equal(Path.Combine(other, "t.bmp"), texture.Name);
+        Assert.Contains(Path.Combine(_temp, "m.mtl"), asked);   // the paths as the loader would open them
+        Assert.Contains(asked, path => path.EndsWith("t.bmp", StringComparison.Ordinal) && !path.StartsWith(other, StringComparison.Ordinal));
+        failures.AssertNone();
+    }
+
+    [Fact]
     public void Mtl_keywords_are_read_in_any_case_and_obj_keywords_are_not()
     {
         using var failures = new LoaderFailures();

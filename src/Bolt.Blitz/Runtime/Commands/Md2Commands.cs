@@ -29,7 +29,7 @@ public static class Md2Commands
         var state = S(runtime);
         var p = state.Parent(parent);
         return state.HandleOf(LoadingCommands.Guarded(state, nameof(LoadMD2), file,
-            () => state.World.LoadMd2(BlitzPath.Resolve(runtime, file), p), () => null));
+            () => state.World.LoadMd2(BlitzPath.ResolveForReading(runtime, file), p), () => null));
     }
 
     /// <summary>AnimateMD2: plays frames first_frame..last_frame in mode 1 loop, 2 ping-pong, 3 one-shot (0 stops),

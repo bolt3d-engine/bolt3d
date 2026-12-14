@@ -75,6 +75,7 @@ internal sealed class Blitz3DState : IDisposable
         {
             MaxLights = options.Compatibility3D ? 8 : 32,
             Lighting = options.PixelLighting ? LightingMode.PerPixel : LightingMode.PerVertex,
+            ModelFileLookup = BlitzPath.ModelFileLookup(Runtime),   // the save rule for the files models name; null without a save folder
         };
         world.Warning += WarnOnce;
     }

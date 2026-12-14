@@ -82,7 +82,7 @@ public static class TextureCommands
             return null;
         try
         {
-            return load(loader, BlitzPath.Resolve(runtime, file), filtered, PowerOfTwo(runtime));
+            return load(loader, BlitzPath.ResolveForReading(runtime, file), filtered, PowerOfTwo(runtime));
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException
                                        or NotSupportedException)

@@ -157,7 +157,7 @@ internal sealed class ObjMaterials
         var tried = new List<string>(candidates.Count);
         foreach (var candidate in candidates)
         {
-            var path = FileNames.MatchExistingCase(candidate);
+            var path = _context.World.ModelFile(candidate);
             if (tried.Contains(path))
                 continue;   // a plain name gives the same path twice
             tried.Add(path);

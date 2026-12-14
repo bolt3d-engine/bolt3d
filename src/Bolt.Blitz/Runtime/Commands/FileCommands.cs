@@ -119,6 +119,7 @@ public sealed class BlitzDirectory
 public sealed class FileState
 {
     string? currentDirectory;
+    string? gameFolder, saveFolder;
 
     /// <summary>The run's current directory, with a trailing separator. <see cref="Of"/> sets it from <see cref="BlitzRunOptions.WorkingDirectory"/>,
     /// else the process's current directory, else the program's directory; ChangeDir moves it, never the process. Before that
@@ -127,11 +128,24 @@ public sealed class FileState
 
     internal void ChangeTo(string fullPath) => currentDirectory = WithSeparator(fullPath);
 
+    /// <summary>The folder the run started in (the packed game folder of an exported game), with a trailing separator.</summary>
+    internal string GameFolder => gameFolder ?? CurrentDirectory;
+
+    /// <summary>The player's save folder (<see cref="BlitzRunOptions.SaveFolder"/>) as a full path with a trailing separator;
+    /// null when the save rule is off (<see cref="BlitzPath"/>).</summary>
+    internal string? SaveFolder => saveFolder;
+
     /// <summary>The run's file state, set up from the run's options on first use. Never throws.</summary>
     internal static FileState Of(BlitzRuntime runtime)
     {
         var state = runtime.State<FileState>();
-        state.currentDirectory ??= StartDirectory(runtime.Options.WorkingDirectory);
+        if (state.currentDirectory is null)
+        {
+            state.currentDirectory = StartDirectory(runtime.Options.WorkingDirectory);
+            state.gameFolder = state.currentDirectory;
+            if (!string.IsNullOrEmpty(runtime.Options.SaveFolder) && TryFullPath(() => runtime.Options.SaveFolder) is { } saves)
+                state.saveFolder = WithSeparator(saves);
+        }
         return state;
     }
 
@@ -181,7 +195,10 @@ public static class FileCommands
         try
         {
             // Other handles may read and write the file meanwhile (not delete it), as with the C library's fopen.
-            var stream = new FileStream(BlitzPath.Resolve(runtime, name), mode, access, FileShare.ReadWrite);
+            var path = access == FileAccess.Read ? BlitzPath.ResolveForReading(runtime, name)
+                : access == FileAccess.Write ? BlitzPath.ResolveForWriting(runtime, name)
+                : BlitzPath.ResolveForUpdating(runtime, name);
+            var stream = new FileStream(path, mode, access, FileShare.ReadWrite);
             var file = new BlitzFile(stream, access.HasFlag(FileAccess.Read), access.HasFlag(FileAccess.Write));
             file.Handle = runtime.Handles.Add(file);
             return file.Handle;
@@ -234,13 +251,31 @@ public static class FileCommands
     {
         var state = FileState.Of(runtime);
         // Blitz3D lists dirname + "\*": for "" that is the root of the current drive.
-        var path = dirname.Length == 0 ? Path.GetPathRoot(state.CurrentDirectory) ?? "" : BlitzPath.Resolve(runtime, dirname);
-        var entries = Entries(path);
+        List<string>? entries;
+        if (dirname.Length == 0)
+            entries = Entries(Path.GetPathRoot(state.CurrentDirectory) ?? "");
+        else
+        {
+            // with a save folder, the game's directory and the save folder's together, each name once (the game's spelling)
+            entries = null;
+            foreach (var path in BlitzPath.DirectoriesToList(runtime, BlitzPath.Resolve(runtime, dirname)).Reverse())
+                if (Entries(path) is { } found)
+                    entries = entries is null ? found : Merged(entries, found);
+        }
         if (entries is null)
             return 0;
         var directory = new BlitzDirectory(entries);
         directory.Handle = runtime.Handles.Add(directory);
         return directory.Handle;
+    }
+
+    static List<string> Merged(List<string> first, List<string> second)
+    {
+        var seen = new HashSet<string>(first, StringComparer.OrdinalIgnoreCase);
+        var dots = first.TakeWhile(name => name is "." or "..").ToList();
+        var names = first.Skip(dots.Count).Concat(second.Where(name => !seen.Contains(name) && name is not ("." or "..")))
+            .Order(StringComparer.OrdinalIgnoreCase);
+        return dots.Concat(names).ToList();
     }
 
     static List<string>? Entries(string path)
@@ -280,9 +315,8 @@ public static class FileCommands
             return;
         try
         {
-            var path = BlitzPath.Resolve(runtime, dir);
-            if (Directory.Exists(path))
-                state.ChangeTo(path);
+            if (Directory.Exists(BlitzPath.ResolveForReading(runtime, dir)))
+                state.ChangeTo(BlitzPath.Resolve(runtime, dir));   // the game folder's name, even for a folder only the save folder has
         }
         catch (Exception e) when (FileState.IsFileSystemFailure(e))
         {
@@ -308,29 +342,36 @@ public static class FileCommands
             return;
         var path = Path.TrimEndingDirectorySeparator(BlitzPath.Resolve(runtime, dir));
         var parent = Path.GetDirectoryName(path);
-        if (parent is null || Directory.Exists(parent))      // one level only, like CreateDirectory
-            Directory.CreateDirectory(path);
+        // one level only, like CreateDirectory; with a save folder, made there, below a parent either folder has
+        if (parent is null || Directory.Exists(BlitzPath.ResolveForReading(runtime, parent)))
+            Directory.CreateDirectory(Path.TrimEndingDirectorySeparator(BlitzPath.ResolveInSaveFolder(runtime, path)));
     });
 
     [BlitzCommand] public static void DeleteDir(BlitzRuntime runtime, string dir) => Try(() =>
     {
         if (dir.Length > 0)
-            Directory.Delete(BlitzPath.Resolve(runtime, dir), false);
+            Directory.Delete(BlitzPath.ResolveInSaveFolder(runtime, dir), false);   // never the game folder's
     });
 
     [BlitzCommand] public static void DeleteFile(BlitzRuntime runtime, string file) => Try(() =>
     {
         if (file.Length == 0)
             return;
-        var path = BlitzPath.Resolve(runtime, file);
+        var path = BlitzPath.ResolveInSaveFolder(runtime, file);   // never the game folder's
         if (!DeleteRefused(runtime, path))
             System.IO.File.Delete(path);
     });
 
     [BlitzCommand] public static void CopyFile(BlitzRuntime runtime, string file, string to) => Try(() =>
     {
-        if (file.Length > 0 && to.Length > 0 && !Unwritable(to))
-            System.IO.File.Copy(BlitzPath.Resolve(runtime, file), BlitzPath.Resolve(runtime, to), true);
+        if (file.Length == 0 || to.Length == 0 || Unwritable(to))
+            return;
+        var from = BlitzPath.ResolveForReading(runtime, file);
+        var into = BlitzPath.ResolveForWriting(runtime, to);
+        if (BlitzPath.IsInSaveFolder(runtime, into))
+            BlitzPath.CopyIntoSaveFolder(from, into);
+        else
+            System.IO.File.Copy(from, into, true);
     });
 
     [BlitzCommand] public static int FileType(BlitzRuntime runtime, string file)
@@ -339,7 +380,7 @@ public static class FileCommands
             return 0;
         try
         {
-            var path = BlitzPath.Resolve(runtime, file);
+            var path = BlitzPath.ResolveForReading(runtime, file);
             return System.IO.File.Exists(path) ? 1 : Directory.Exists(path) ? 2 : 0;
         }
         catch (Exception e) when (FileState.IsFileSystemFailure(e))
@@ -354,15 +395,21 @@ public static class FileCommands
             return 0;
         try
         {
-            var path = BlitzPath.Resolve(runtime, file);
+            var path = BlitzPath.ResolveForReading(runtime, file);
             var name = Path.GetFileName(path);
             if (name.AsSpan().IndexOfAny('*', '?') >= 0)
             {
-                // FindFirstFile takes wildcards: the size of the first match, 0 for a directory.
-                var directory = Path.GetDirectoryName(path);
-                var first = directory is null ? null : Directory.EnumerateFileSystemEntries(directory, name)
-                    .Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault();
-                path = first ?? "";
+                // FindFirstFile takes wildcards: the size of the first match, 0 for a directory (with a save folder, the
+                // first match there, else in the game folder)
+                path = "";
+                if (Path.GetDirectoryName(BlitzPath.Resolve(runtime, file)) is { } directory)
+                    foreach (var folder in BlitzPath.DirectoriesToList(runtime, directory))
+                        if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder, name)
+                                .Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault() is { } first)
+                        {
+                            path = first;
+                            break;
+                        }
             }
             return System.IO.File.Exists(path) ? unchecked((int)new FileInfo(path).Length) : 0;
         }

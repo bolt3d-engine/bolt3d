@@ -101,7 +101,7 @@ internal sealed class BlitzAudio : IDisposable
     internal int Load(string file, bool is3D)
     {
         Begin();
-        if (Bolt.Audio.Sound.Load(BlitzPath.Resolve(Runtime, file), forceMono: is3D) is not { } sound)
+        if (Bolt.Audio.Sound.Load(BlitzPath.ResolveForReading(Runtime, file), forceMono: is3D) is not { } sound)
             return 0;
         var handle = Handles.Add(new BlitzSound(sound, is3D));
         sounds.Add(handle);
@@ -220,7 +220,7 @@ internal sealed class BlitzAudio : IDisposable
     internal int PlayMusic(string file)
     {
         var key = file.ToLowerInvariant();
-        var path = BlitzPath.Resolve(Runtime, file);
+        var path = BlitzPath.ResolveForReading(Runtime, file);
         if (songs.TryGetValue(key, out var cached) && Handles.TryGet<BlitzChannel>(cached, out var song))
         {
             Begin();

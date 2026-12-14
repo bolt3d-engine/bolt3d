@@ -29,7 +29,7 @@ public static class TextCommands
     {
         var graphics = runtime.Graphics;
         var isFile = fontname.Contains('.');
-        var name = isFile ? BlitzPath.Resolve(runtime, fontname) : fontname;
+        var name = isFile ? BlitzPath.ResolveForReading(runtime, fontname) : fontname;
         var font = BlitzFont.Load(name, isFile, height, bold != 0, italic != 0, underline != 0);
         return font is null ? 0 : graphics.Register(font);
     }

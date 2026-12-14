@@ -79,14 +79,19 @@ static class GraphicsRun
     public static (WindowHost Host, string Output) RunFile(string path, Action<BlitzRunOptions>? configure, Action<WindowHost>? setup) =>
         Run(path, configure, setup, [], fromFile: true);
 
+    /// <summary>Runs the program as an exported game runs: from <paramref name="gameFolder"/>, with the player's save folder
+    /// <paramref name="saveFolder"/> (<see cref="BlitzRunOptions.SaveFolder"/>, which is set only when the options are made).</summary>
+    public static (WindowHost Host, string Output) RunWithSaveFolder(string source, string gameFolder, string saveFolder) =>
+        Run(source, o => o.WorkingDirectory = gameFolder, null, [], saveFolder: saveFolder);
+
     static (WindowHost Host, string Output) Run(string source, Action<BlitzRunOptions>? configure, Action<WindowHost>? setup, Type[] commands,
-        bool fromFile = false)
+        bool fromFile = false, string? saveFolder = null)
     {
         WindowHost? host = null;
         var transcript = new StringWriter { NewLine = "\n" };
         OnGpu(() =>
         {
-            var options = new BlitzRunOptions { Fullscreen = FullscreenChoice.Never };   // Blitz3D's samples open with mode 1
+            var options = new BlitzRunOptions { Fullscreen = FullscreenChoice.Never, SaveFolder = saveFolder };   // Blitz3D's samples open with mode 1
             configure?.Invoke(options);
             foreach (var type in commands) options.Commands.Add(type);
             host = new WindowHost(options) { Transcript = transcript, WaitAtEnd = false, IgnoreRealMouse = true };

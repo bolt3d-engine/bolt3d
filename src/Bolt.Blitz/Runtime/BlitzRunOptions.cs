@@ -24,6 +24,13 @@ public sealed class BlitzRunOptions
     public FullscreenChoice Fullscreen { get; set; }
     public string? WorkingDirectory { get; set; }
 
+    /// <summary>The player's save folder of an exported game; null (the default) for <c>bolt run</c> and the IDE, where
+    /// files are read and written beside the program as in Blitz3D. Set: the program sees one folder, its working folder
+    /// (the packed game): names are read from the save folder first, then from the game folder, and always written to
+    /// the save folder, which is made when first written to (<see cref="BlitzPath"/>; docs/blitz-differences.md, "How an
+    /// exported game saves"). Read when the run first uses a file.</summary>
+    public string? SaveFolder { get; init; }
+
     /// <summary>3D compatibility with Blitz3D (default on; <c>bolt run --no-compat-3d</c> turns it off): textures are
     /// stretched up to power-of-two sizes, as Blitz3D does, and at most 8 lights (the first 8) light the world. Off:
     /// textures keep their size and up to 32 lights count. Read when Graphics3D opens the world.</summary>
