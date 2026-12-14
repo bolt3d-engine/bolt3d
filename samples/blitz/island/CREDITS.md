@@ -13,6 +13,7 @@ These works are used under Creative Commons Attribution licences, which ask for 
 - Stream Sounds by kurt, CC-BY 3.0.
 - Wind Loop by AntumDeluge, from "Created by Jonathan Shaw (InspectorJ): https://freesound.org/people/InspectorJ/sounds/376415/", CC-BY 3.0.
 - 3-channel perlin noise by CorgiCabal, CC-BY 4.0.
+- dance music 1 by dogchicken, CC-BY 3.0.
 
 Licences: CC-BY 3.0 <https://creativecommons.org/licenses/by/3.0/>, CC-BY 4.0
 <https://creativecommons.org/licenses/by/4.0/>, CC0 <https://creativecommons.org/publicdomain/zero/1.0/>.
@@ -22,6 +23,8 @@ What was changed is in the tables below.
 
 | Files in `media/` | Title, page | Author | Licence | Changes |
 |---|---|---|---|---|
+| `shark/shark.obj`, `shark.mtl`, `shark.jpg` (the disco's dancing shark) | Shark low poly, https://opengameart.org/content/shark-low-poly | Phelippeau Rudy (STKudy85), posted by DezrasDragons | CC0 | `.blend` to OBJ (the mesh only, triangulated, y up); texture renamed |
+| `furniture-kit/radio.obj` and the table, stools and bed of the pirate home, with their `.mtl` | Furniture Kit, https://opengameart.org/content/furniture-kit | Kenney (www.kenney.nl) | CC0 | A few pieces only, as OBJ; unchanged |
 | `palm-trees-v3/palm_v3_bend.b3d`, `palm_v3_straight.b3d`, `palm_v3_dual.b3d`, `palm_v3_dual_bend.b3d`, `palm_v3_trio.b3d`; `palm-trees-v3/palm_v3.png`, `palm_v3_n.jpg` | Free palm treeZ v3, https://opengameart.org/content/free-palm-treez-v3 | Yughues (Nobiax) | CC0 | OBJ to `.b3d`, scaled 0.04 (the straight palm 8.6 m); texture 2048 to 1024, cut-out (black where transparent); specular and translucency maps left out |
 | `palm-tree-v2/palm_v2.b3d`; `palm-tree-v2/palm_v2.png`, `palm_v2_n.jpg` | Palm tree v2 low poly edition, https://opengameart.org/content/palm-tree-v2-low-poly-edition | Julius, with Yughues (Nobiax) | CC0 | OBJ to `.b3d`, scaled 0.02 (8.8 m); TGA to PNG (cut-out) and JPG; specular map left out |
 | `pirate-kit/palm_kenney_bend.b3d`, `palm_kenney_straight.b3d`, `palm_kenney_detailed_bend.b3d`, `palm_kenney_detailed_straight.b3d`; `pirate-kit/pirate_colormap.png` | Pirate Kit, https://opengameart.org/content/pirate-kit | Kenney (www.kenney.nl) | CC0 | Only the four palms: OBJ to `.b3d`, scaled 2 (8.4 m) |
@@ -73,6 +76,7 @@ emblem's coin, the cave, the ground, the brook and the sea are built by the prog
 | `beach-waves/wave_1.ogg` to `wave_4.ogg` | Beach Ocean Waves, https://opengameart.org/content/beach-ocean-waves | jasinski, submitted by qubodup | CC0 | FLAC to OGG, mono |
 | `wind/wind.ogg` | Wind Loop, https://opengameart.org/content/wind-loop | AntumDeluge, from a recording by Jonathan Shaw (InspectorJ) | CC-BY 3.0 | Renamed only (a loop) |
 | `bubble-sounds/bubbles_1.ogg`, `bubbles_2.ogg` | Bubble Sound Effects, https://opengameart.org/content/bubble-sound-effects | BMacZero (Brian MacIntosh) | CC0 | WAV to OGG (loops) |
+| `dance-music-1/dance.mp3` (the disco's music) | dance music 1, https://opengameart.org/content/dance-music-1 | dogchicken | CC-BY 3.0 | Renamed only (`s6.mp3`); muffled under water as it plays, by the program |
 
 Optional credit asked for by CC0 authors: Kenney ("Kenney.nl"), Starry Skydancer, BMacZero (Brian MacIntosh) and
 Yughues / Nobiax (nobiax.deviantart.com).

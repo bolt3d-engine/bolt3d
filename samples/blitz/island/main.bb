@@ -2,7 +2,7 @@
 ; (render to texture, mirrors, water, normal and specular maps, shadows, camera effects, instances).
 ; Run it from this folder (bolt run does): the media are found by relative paths.
 ;
-;   bolt run main.bb                  the tour: 90 seconds through seven stops, then the program ends.
+;   bolt run main.bb                  the tour: 99 seconds through seven stops, then the program ends.
 ;                                       Space: free flight (mouse to look, W A S D to move, Q and E down and up,
 ;                                       Shift faster); Space again: back to the tour where it was. Esc ends.
 ;   bolt run main.bb --mute           the same without sound
@@ -19,7 +19,7 @@
 ;                                       file) on the still clock, then ends; seconds after the word add pictures
 ;                                       of those moments: -- shots 31.5 70 also saves shots/at-31.5.bmp, at-70.bmp
 ;
-; The six files:
+; The seven files:
 ;   src/world.bb  builds the island (MakeIsland) and keeps it alive: UpdateIsland camera,time# once a frame before
 ;              RenderWorld moves water, flames, drops, bubbles and the volcano's steam and does everything that
 ;              follows from where the camera is (the cave's darkness, which lights cast shadows, fog above and
@@ -32,6 +32,9 @@
 ;   src/story.bb  the bat that breaks the rum bottle and leads the way out, the shards, the cup and a coconut with
 ;              Bolt's physics, and the blinding at the cave's mouth, made by MakeIsland and run by UpdateIsland on the
 ;              story's time (storyTime#, below)
+;   src/disco.bb  the disco on the sea bed by the dive: a dance floor, a radio, a mirror ball and its beams, the
+;              hammerhead shark and five crabs dancing to the music's beat, made by MakeIsland and moved by
+;              UpdateIsland on the island's time (the beat counts from discoStart#, set here when the music starts)
 ;   src/tour.bb   the tour's timeline (TourAt camera,seconds#; the stops and what each shows are listed there) and
 ;              the camera effects, set once a frame from islandInto# and islandWet# (TourEffects).
 ;   main.bb       this file: the loop, free flight, and the sound.
@@ -47,12 +50,17 @@
 ;
 ; Sound: four loops whose loudness follows the camera (drips in the cave, the brook near it, wind outside, bubbles
 ; under water, where everything else is turned down) and the surf: single waves at random moments, as loud as the
-; shore is near. The bottle's breaking is heard once, as it breaks (glass-break).
+; shore is near. The bottle's breaking is heard once, as it breaks (glass-break). The disco's music (dance-music-1)
+; starts once as the camera comes down to within 2 m of the sea's surface near the disco and is played again when it
+; ends only while the camera is under water; it is heard through the water: muffled (ChannelLowPass), quieter with
+; distance, faint above the surface. Under water everything sounds as in a large wet room (WorldReverb "underwater",
+; faded in with islandWet#).
 
 Include "src/world.bb"
 Include "src/life.bb"
 Include "src/home.bb"
 Include "src/story.bb"
+Include "src/disco.bb"
 Include "src/tour.bb"
 
 Const KEY_ESC=1, KEY_SPACE=57, KEY_W=17, KEY_A=30, KEY_S=31, KEY_D=32, KEY_Q=16, KEY_E=18, KEY_SHIFT=42
@@ -63,6 +71,9 @@ Dim waveSound(3)
 Global nextWave#             ; the island time at which the next wave breaks
 Global waveChannel           ; the wave that last broke: turned up and down with the loops while it sounds
 Global glassSound, glassHeard ; the bottle breaking (story.bb), and whether it has been played since the story began
+Global discoChannel          ; the disco's music (disco.bb), while it plays
+Global discoMusic=True       ; False once PlayMusic has given no channel (no sound device, no file): not asked again
+Global lastCamY#             ; the camera's height in the frame before: is it going down?
 Global flyFocus#             ; the depth of field easing out in free flight
 Global flying                ; free flight
 Global flyPitch#, flyYaw#
@@ -122,7 +133,7 @@ EndIf
 If Instr(words,"bench")
 	; the frame time at every second of the tour (30 frames each after 10 to settle, not waiting for the screen),
 	; printed as the mean and the worst second of each leg of 10 seconds, and at the seven stops
-	For leg=0 To 8
+	For leg=0 To 9
 		total#=0 : worst#=0
 		For second=leg*10 To leg*10+9
 			TourAt camera,second
@@ -274,6 +285,8 @@ Function Loudness(channel,volume#)
 End Function
 
 ; how loud everything is for a camera where UpdateIsland found this one, at island time t
+Const DISCO_HEARD#=60        ; the disco's music starts within this many metres of it
+
 Function UpdateSounds(t#)
 	Local x#=EntityX(camera,True), y#=EntityY(camera,True), z#=EntityZ(camera,True)
 	Local dry#=1-islandWet
@@ -295,6 +308,22 @@ Function UpdateSounds(t#)
 
 	; bubbles: under water
 	Loudness bubblesChannel,0.8*islandWet
+
+	; the disco's music, from the radio on the sea bed: it starts as the camera comes down to within 2 m of the surface
+	; near the disco, and starts again when it ends only while the camera is under water (so never on the way up, and
+	; in free flight it keeps going round only down there). Heard through water: muffled, quieter the further the
+	; disco, and quiet above the surface. A new channel starts unmuffled, so the filter is set every frame.
+	d=Sqr((x-discoX)^2+(y-discoY)^2+(z-discoZ)^2)
+	If discoMusic And d<DISCO_HEARD And (Not ChannelPlaying(discoChannel)) And (islandWet>0 Or (y<2 And y<lastCamY))
+		discoChannel=PlayMusic("media/dance-music-1/dance.mp3")
+		If discoChannel=0 Then discoMusic=False
+		If Not islandStill Then discoStart=t      ; the disco dances to it (disco.bb); on the still clock it stays 0
+	EndIf
+	lastCamY=y
+	Loudness discoChannel,Mix(0.15,1,islandWet)/(1+(d/14)^2)
+	If discoChannel Then ChannelLowPass discoChannel,Mix(0.95,0.8,islandWet)
+	; under water everything sounds as in a large wet room
+	WorldReverb "underwater",0.8*islandWet
 
 	; the bottle breaking, once, at the step of the story's time where it breaks (again if the story starts again)
 	If storyBroken And (Not glassHeard) And glassSound Then PlaySound glassSound

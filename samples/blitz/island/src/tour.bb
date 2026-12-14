@@ -45,12 +45,15 @@
 ;                         circling over it, and out over the shallows (a school of fish round the wreck)
 ;   56 - 59   5 Shallows  the wreck through the water
 ;   59 - 68               down through the surface, looking ahead (the water line rises up the picture; fog, tint
-;                         and wobble come in just under it) to the sea bed
-;   68 - 71   6 Dive      caustics, seaweed, bubbles, two schools of fish and crabs on the sea bed
-;   71 - 86               up towards the window of sky and through the surface, then backing out to sea with the
+;                         and wobble come in just under it) to the sea bed, the disco's beams ahead
+;   68 - 80   6 Disco     the disco on the sea bed (disco.bb): the floor flashing on the beat, the mirror ball and its
+;                         beams, the shark and the crabs dancing, the two schools of fish going round it; the camera
+;                         rests, goes slowly round the floor from the south to the south-east (68 - 80, about 4
+;                         degrees a second), and rests again. The music started as the camera came down to the surface
+;   80 - 95               up towards the window of sky and through the surface, then backing out to sea with the
 ;                         island in view
-;   86 - 90   7 Surface   the whole island and its mirror image, the volcano on its top with a wisp of steam
-;                         rising from the crater; the program ends at 90
+;   95 - 99   7 Surface   the whole island and its mirror image, the volcano on its top with a wisp of steam
+;                         rising from the crater; the program ends at 99
 ;
 ; Effects are not keyed to the clock but follow the camera, so they are right in free flight too (the blinding too: it
 ; starts whenever the camera comes out of the mouth, and runs its course on the story's time): in the cave a
@@ -62,6 +65,7 @@
 Const KEYS=40
 Const FOREST_ASIDE#=12      ; the forest stop looks this many degrees to one side of the sun
 Const FOREST_UP#=31         ; and this far up
+Const DISCO_CIRCLE#=7.5     ; the disco stop goes round the floor this far from its middle
 
 Dim keyTime#(KEYS) : Dim keyRest(KEYS) : Dim keyZoom#(KEYS) : Dim keyFocus#(KEYS)
 Dim keyAt#(KEYS,2)          ; where the camera is: x, y, z
@@ -186,18 +190,22 @@ Function MakeTour()
 	TourTurnEvenly
 	TourKey 64.5,x+0.5,-1.2,z+2.5,diveX-1,-4,diveZ+4,1,0,False
 	TourTurnEvenly
-	; 6 the dive
-	TourKey 68,x,GroundY(x,z)+1.5,z,diveX-1,GroundY(diveX-1,diveZ+5)+3.2,diveZ+5,1,0,True
-	TourRest 71 : stopTime(6)=69.5
+	; 6 the disco: the camera comes to rest looking at the floor from the south, a little above the ball's height, then
+	; goes slowly round it to the south-east, always looking at the floor, and rests again
+	For i=0 To 4
+		l=-80+i*12.5
+		TourKey 68+i*3,discoX+Cos(l)*DISCO_CIRCLE,discoY+2.4,discoZ+Sin(l)*DISCO_CIRCLE,discoX,discoY+0.9,discoZ,1,0,(i=0 Or i=4)
+	Next
+	stopTime(6)=74
 
 	; up towards the window of sky and through the surface, then backwards out to sea, the island in view
-	TourKey 74,x+3,-0.8,z-9,x+1,5,z+8,1,0,False
-	TourKey 76.5,x+5,2.2,z-22,x-10,6,z+40,1,0,False
-	TourKey 81,62,6.5,-165,25,8,-40,1.25,0,False
+	TourKey 83,discoX+8.5,-0.6,discoZ-14,x+1,5,z+8,1,0,False
+	TourKey 85.5,x+5,2.2,z-22,x-10,6,z+40,1,0,False
+	TourKey 90,62,6.5,-165,25,8,-40,1.25,0,False
 	; 7 the surface
-	TourKey 86,60,6,-215,-5,12,10,1.5,0,True
-	TourRest 90 : stopTime(7)=88
-	tourEnd=90
+	TourKey 95,60,6,-215,-5,12,10,1.5,0,True
+	TourRest 99 : stopTime(7)=97
+	tourEnd=99
 	AimKeys
 	tourOutAt=TourComesOut()
 End Function

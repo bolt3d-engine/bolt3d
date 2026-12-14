@@ -22,11 +22,11 @@ public sealed class IslandTests(ITestOutputHelper log)
 {
     const int Esc = 1, Space = 57, W = 17;
 
-    static readonly string[] Stops = ["cave", "bottle", "exit", "forest", "shallows", "dive", "surface"];
+    static readonly string[] Stops = ["cave", "bottle", "exit", "forest", "shallows", "disco", "surface"];
 
     /// <summary>The tour's time at the middle of each stop's rest, in half seconds (tour.bb: stopTime), and its end.</summary>
-    static readonly int[] StopHalfSeconds = [4, 21, 52, 79, 115, 139, 176];
-    const int TourEndHalfSeconds = 180;
+    static readonly int[] StopHalfSeconds = [4, 21, 52, 79, 115, 148, 194];
+    const int TourEndHalfSeconds = 198;
 
     static string Here([CallerFilePath] string thisFile = "") => Path.GetDirectoryName(thisFile)!;
 
@@ -109,7 +109,7 @@ public sealed class IslandTests(ITestOutputHelper log)
     }
 
     /// <summary>The tour from its start to its end on the test clock, 2 frames a second of tour time: it ends by itself
-    /// after 90 seconds, resting at its last stop, and at each of its seven stops the picture is the recorded one.</summary>
+    /// after 99 seconds, resting at its last stop, and at each of its seven stops the picture is the recorded one.</summary>
     [Fact]
     public void The_tour_runs_to_its_end_showing_its_seven_stops_as_recorded()
     {
@@ -128,7 +128,7 @@ public sealed class IslandTests(ITestOutputHelper log)
         var (host, _) = Run("still small", h => h.CaptureDisplayAtEnd = true);
         log.WriteLine("draw calls at the stops: " + string.Join(", ", StopHalfSeconds.Select(t => drawCalls.GetValueOrDefault(t))));
 
-        // the frame at 90 s is the last the program draws: it ends there by itself
+        // the frame at 99 s is the last the program draws: it ends there by itself
         Assert.Equal(TourEndHalfSeconds, lastFrame);
 
         var record = Environment.GetEnvironmentVariable(PictureBaseline.RecordVariable) == "1";
@@ -266,7 +266,7 @@ public sealed class IslandTests(ITestOutputHelper log)
     /// 30.3 s, tour.bb's tourOutAt, easing back by 31.7 s); its frames still count for "never stays dark".</summary>
     static readonly (int From, int To, int Every, bool Blinding)[] Stretches =
         [(0, 27000, 100, false), (27000, 29000, 20, false), (29000, 30100, 100, false), (30100, 31800, 20, true), (31800, 32000, 20, false),
-         (32000, 62500, 100, false), (62500, 64000, 20, false), (64000, 74000, 100, false), (74000, 75500, 20, false), (75500, 90000, 100, false)];
+         (32000, 62500, 100, false), (62500, 64000, 20, false), (64000, 83000, 100, false), (83000, 84500, 20, false), (84500, 99000, 100, false)];
 
     /// <summary>The fastest the tour's camera may turn, in degrees a second (measured: 39, turning from the bottle to
     /// the passage over 5.5 s; 188 when that turn, then 4.5 s, was given 1.2 s).</summary>
@@ -338,20 +338,20 @@ public sealed class IslandTests(ITestOutputHelper log)
                 times.Add(t);
                 stretchOf.Add(k);
             }
-        times.Add(90000);
+        times.Add(99000);
         stretchOf.Add(stretches.Length - 1);
 
         var tiles = new double[times.Count][];
         TourClock.Reset((h, frame) =>
         {
             if (frame > 0 && frame <= times.Count) tiles[frame - 1] = Tiles(h.ReadDisplayForTests());
-        }, frame => frame < times.Count ? times[frame] : 90000 + (frame - times.Count + 1) * 100);
+        }, frame => frame < times.Count ? times[frame] : 99000 + (frame - times.Count + 1) * 100);
         Run("still small");
-        Assert.DoesNotContain(tiles[..^1], t => t is null);   // the frame at 90 s is the last drawn: nothing asks after it
+        Assert.DoesNotContain(tiles[..^1], t => t is null);   // the frame at 99 s is the last drawn: nothing asks after it
 
         var count = times.Count - 1;
         var brightness = tiles[..count].Select(t => t.Average()).ToArray();
-        log.WriteLine("mean brightness every second: " + string.Join(" ", Enumerable.Range(0, 90).Select(sec =>
+        log.WriteLine("mean brightness every second: " + string.Join(" ", Enumerable.Range(0, 99).Select(sec =>
             brightness[times.FindIndex(t => t >= sec * 1000)].ToString("0", System.Globalization.CultureInfo.InvariantCulture))));
 
         // no stretch darker than the floor for more than a second

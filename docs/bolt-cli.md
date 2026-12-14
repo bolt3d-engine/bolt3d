@@ -117,7 +117,7 @@ Words after `--` choose how it runs (the program reads them with `CommandLine()`
 
 | Command | What it does |
 | --- | --- |
-| `bolt run samples/blitz/island/main.bb` | The tour: 90 seconds through the seven stops, then the program ends. 1280 x 720. **Space**: free flight from where the tour is (move the mouse to look; W A S D to move, Q and E down and up, Shift faster); Space again: back to the tour where it left off. **Esc** ends. |
+| `bolt run samples/blitz/island/main.bb` | The tour: 99 seconds through the seven stops, then the program ends. 1280 x 720. **Space**: free flight from where the tour is (move the mouse to look; W A S D to move, Q and E down and up, Shift faster); Space again: back to the tour where it left off. **Esc** ends. |
 | `bolt run samples/blitz/island/main.bb --mute` | The same without sound. |
 | `bolt run samples/blitz/island/main.bb -- small` | The same in a 640 x 360 window. |
 | `bolt run samples/blitz/island/main.bb -- still` | The tour with the island's clock standing still: no water, flame or plant moves, only the camera (how the tests draw it). |

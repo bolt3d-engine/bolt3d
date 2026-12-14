@@ -1,6 +1,6 @@
 ; The island's animals: crabs on the sand, between the brook's stones and on the sea bed, lobsters on the beach,
-; schools of fish by the dive, gulls circling over the beach and deer in a clearing by the brook. Included by main.bb after
-; world.bb, whose MakeIsland calls MakeLife and whose UpdateIsland calls UpdateLife.
+; schools of fish round the disco by the dive, gulls circling over the beach and deer in a clearing by the brook.
+; Included by main.bb after world.bb, whose MakeIsland calls MakeLife and whose UpdateIsland calls UpdateLife.
 ;
 ;   MakeLife             makes them all (after the beach and the brook's stones: it stands animals on them)
 ;   UpdateLife t#        once a frame, t the island's time: where every animal is and how it moves follows from t
@@ -10,7 +10,8 @@
 ;                        faces where the crab looks (+Z), the model under it. AnimateCrab crab,t#,walking# poses it
 ;                        at time t: walking 1 scuttles (the Walk sequence), 0 stands (Idle). The model's other
 ;                        sequences, for anyone who wants them: 0 Bite_Front, 1 Bite_InPlace, 2 Dance, 3 Death,
-;                        4 HitRecieve, 6 Jump, 7 No, 9 Yes (60 frames a second; SetAnimTime GetChild(crab,1),...)
+;                        4 HitRecieve, 6 Jump, 7 No, 9 Yes (60 frames a second; SetAnimTime GetChild(crab,1),...);
+;                        DanceCrab crab,t# poses it in Dance (2)
 ;   DeerPlace()          where the deer's clearing is (deerX#, deerZ#): MakeForest keeps its extra bushes out of it
 ;
 ; The models: the crab, the deer and the stag are animated (Quaternius, CC0), posed with SetAnimTime on the island's
@@ -24,7 +25,8 @@
 ;
 ; Where they are seen on the tour: the deer from the forest stop's views just before and after it looks up into the
 ; sun (36 - 38 and 41 - 44 s, tour.bb), the crabs crawling between the brook's stones before and after it, the beach's
-; crabs, lobsters and gulls from 45 s to the shallows, the fish and the sea bed's crabs at the dive (6).
+; crabs, lobsters and gulls from 45 s to the shallows, the fish and the sea bed's crabs at the disco (6; the crabs
+; dancing on its floor are disco.bb's, posed with DanceCrab).
 
 Const SAND_CRABS=5          ; crabs scuttling about the beach
 Const SEA_CRABS=4           ; on the sea bed by the dive
@@ -159,6 +161,11 @@ Function AnimateCrab(crab,t#,walking#)
 	Else
 		SetAnimTime m,t*60,5             ; Idle
 	EndIf
+End Function
+
+; the crab dancing (the model's Dance sequence) at time t
+Function DanceCrab(crab,t#)
+	SetAnimTime GetChild(crab,1),t*60,2
 End Function
 
 ; The round of brook crab k: it sits on one of the larger stones by the brook (stoneX/Y/Z, world.bb), climbs down
@@ -519,14 +526,15 @@ Function MakeLife()
 		seaCrab(k)=MakeCrab(0)
 	Next
 	MakeLobsters
-	; the schools: two by the dive, ahead of where the camera stops on the sea bed (tour.bb), one round the wreck
+	; the schools: two circling the disco on the sea bed (disco.bb), the other way round from each other, one round
+	; the wreck
 	MakeSchool 0,58,84,128, 176,190,204, 226,232,238
 	MakeSchool 1,190,150,30, 226,200,80, 238,230,196
 	MakeSchool 2,220,110,36, 248,168,76, 255,232,196
-	schoolC(0,0)=diveX : schoolC(0,2)=diveZ : schoolC(0,1)=GroundY(diveX,diveZ)+2.0
-	schoolR(0,0)=2.6 : schoolR(0,1)=1.8 : schoolSpeed(0)=26
-	schoolC(1,0)=diveX+2.5 : schoolC(1,2)=diveZ+2.5 : schoolC(1,1)=GroundY(diveX+2.5,diveZ+2.5)+1.1
-	schoolR(1,0)=1.8 : schoolR(1,1)=2.6 : schoolSpeed(1)=-32
+	schoolC(0,0)=discoX : schoolC(0,2)=discoZ : schoolC(0,1)=discoY+2.4
+	schoolR(0,0)=4.6 : schoolR(0,1)=4.2 : schoolSpeed(0)=22
+	schoolC(1,0)=discoX : schoolC(1,2)=discoZ : schoolC(1,1)=discoY+1.0
+	schoolR(1,0)=5.6 : schoolR(1,1)=5.2 : schoolSpeed(1)=-18
 	schoolC(2,0)=boatX-1.5 : schoolC(2,2)=boatZ+1.8 : schoolC(2,1)=-0.9
 	schoolR(2,0)=2.2 : schoolR(2,1)=1.6 : schoolSpeed(2)=20
 	MakeGulls
@@ -569,10 +577,10 @@ Function UpdateLife(t#)
 	For k=0 To BROOK_CRABS-1
 		If Shown(brookCrab(k),Near(routeX(k,0),routeZ(k,0),45) And stoneCount>0) Then CrawlBrookCrab k,t
 	Next
-	; ---- on the sea bed: slower, ahead of the dive's stop
+	; ---- on the sea bed: slower, beside the disco, between it and the tour's camera
 	For k=0 To SEA_CRABS-1
 		If Shown(seaCrab(k),dive)
-			Wander k+20,t,diveX-0.5,diveZ+3,2.5,0.5,0.6,13
+			Wander k+20,t,discoX+3.5,discoZ-5.5,1.8,0.5,0.6,13      ; off the disco's floor, towards the tour's camera
 			OnGround seaCrab(k),wanderX,wanderZ,wanderHeading,0.6
 			AnimateCrab seaCrab(k),t+k*0.53,wanderWalking
 		EndIf
@@ -587,7 +595,7 @@ Function UpdateLife(t#)
 		EndIf
 	Next
 
-	; ---- the fish: two schools by the dive, one round the wreck
+	; ---- the fish: two schools round the disco, one round the wreck
 	If Shown(school(0),dive) Then SwimSchool 0,t
 	If Shown(school(1),dive) Then SwimSchool 1,t
 	If Shown(school(2),Near(boatX,boatZ,45)) Then SwimSchool 2,t

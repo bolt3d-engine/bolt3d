@@ -22,9 +22,10 @@
 ; stoneCount-1) are the tops of flat-topped boulders by the brook, from the cave down. The animals themselves are
 ; in life.bb (MakeLife, UpdateLife, called from here), the pirate home in the hall in home.bb (MakeHome, called
 ; from here after MakeCaveThings), and the story (the bat, the breaking bottle, physics, the blinding) in story.bb
-; (MakeStory last of all, UpdateStory storyTime# once islandInto# is known); the plants' instances are kept in
-; plantE/plantX/plantZ so that it can clear the deer's clearing of them, and MoreBushes keeps that clearing free of
-; the extra bushes it sets along the brook's banks.
+; (MakeStory last of all, UpdateStory storyTime# once islandInto# is known), the disco on the sea bed in disco.bb
+; (DiscoPlace from MakeShallows, which keeps its seaweed and stones off the floor with KeepOffDisco; MakeDisco,
+; UpdateDisco); the plants' instances are kept in plantE/plantX/plantZ so that it can clear the deer's clearing of
+; them, and MoreBushes keeps that clearing free of the extra bushes it sets along the brook's banks.
 ;
 ;   SetIslandZoom cam,z# the camera's zoom. Never call CameraZoom yourself: the sea's mirror camera must zoom with
 ;                        the camera, so the zoom is kept here (islandZoom#). (Written before GetCameraZoom existed; it could read it back now.)
@@ -1395,6 +1396,7 @@ Function MakeShallows()
 	boatX=wallX : boatZ=wallZ
 	FindGround boatX+6,boatZ,0.2,-0.5,-4.6
 	diveX=wallX : diveZ=wallZ
+	DiscoPlace
 
 	Local boat=Model("medieval-boat/boat_broken")
 	ScaleEntity boat,1.4,1.4,1.4
@@ -1413,6 +1415,7 @@ Function MakeShallows()
 		a=k*94+13 : d=2+(k Mod 4)*2.6
 		x=diveX+Cos(a)*d : z=diveZ+Sin(a)*d
 		If k>7 Then x=boatX+Cos(a)*(d*0.4+2.5) : z=boatZ+Sin(a)*(d*0.4+2.5)
+		KeepOffDisco x,z,1.6 : x=wallX : z=wallZ
 		StoneGroup STONE_SEA,3+(k Mod 3),x,z,1.1,0.32+(k Mod 3)*0.12,-0.3,900+k*60
 	Next
 
@@ -1437,6 +1440,7 @@ Function MakeShallows()
 		a=Rnd(0,360) : d=Rnd(1.5,15)
 		x=diveX+Cos(a)*d : z=diveZ+Sin(a)*d
 		If k Mod 5=0 Then x=boatX+Cos(a)*d*0.35 : z=boatZ+Sin(a)*d*0.35
+		KeepOffDisco x,z,0.6 : x=wallX : z=wallZ
 		sc=Rnd(0.6,1.5)
 		If GroundY(x,z)>-sc*1.5-0.2 Then sc=Limit((-GroundY(x,z)-0.15)/1.5,0.05,1.5)   ; it stays under water
 		ScaleEntity e,sc,sc,sc
@@ -1452,6 +1456,17 @@ Function MakeShallows()
 		EntityFX bubble(k),1
 		EntityColor bubble(k),215,240,255
 	Next
+End Function
+
+; (x,z) moved straight out to the nearest side of the disco's floor (disco.bb) and margin beyond, if it is on it;
+; leaves it in wallX, wallZ
+Function KeepOffDisco(x#,z#,margin#)
+	Local dx#=x-discoX, dz#=z-discoZ, edge#=DISCO_HALF+margin
+	If OnDiscoFloor(x,z,margin)
+		If Abs(dx)>Abs(dz) Then dx=Sgn(dx)*edge Else dz=Sgn(dz)*edge
+		If dx=0 And dz=0 Then dz=edge
+	EndIf
+	wallX=discoX+dx : wallZ=discoZ+dz
 End Function
 
 ; ---------------------------------------------------------------- the beach and the brook's banks
@@ -1820,6 +1835,7 @@ Function MakeIsland(still)
 	MakeLife
 	Local k
 	For k=0 To 3*ROUND_STONES-1 : HideEntity roundStone(k) : Next
+	MakeDisco
 	MakeMirrors
 	MakeStory
 End Function
@@ -1996,6 +2012,7 @@ Function UpdateIsland(cam,t#)
 
 	UpdateCave t
 	UpdateLife t
+	UpdateDisco t
 	UpdateSteam t
 	UpdateStory storyTime
 
