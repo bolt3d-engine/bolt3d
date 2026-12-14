@@ -39,7 +39,8 @@
 ;   68 - 71   6 Dive      caustics, seaweed, bubbles, two schools of fish and crabs on the sea bed
 ;   71 - 86               up towards the window of sky and through the surface, then backing out to sea with the
 ;                         island in view
-;   86 - 90   7 Surface   the whole island and its mirror image; the program ends at 90
+;   86 - 90   7 Surface   the whole island and its mirror image, the volcano on its top with a wisp of steam
+;                         rising from the crater; the program ends at 90
 ;
 ; Effects are not keyed to the clock but follow the camera, so they are right in free flight too: in the cave a
 ; warm, glowing picture; in the passage a strong glow and a brighter picture (the eye still used to the dark), which

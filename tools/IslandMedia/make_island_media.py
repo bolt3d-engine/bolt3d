@@ -9,7 +9,8 @@ the PNG bytes, written here with zlib level 9, can differ with the zlib build). 
 the folder of its own (media/grass, media/glow, ...); this script documents and remakes them.
 
 The cave's axis and the brook's course below are the same numbers as the Data lines in samples/blitz/island/src/world.bb
-(CavePath, BrookPath) and are splined the same way: change both together.
+(CavePath, BrookPath) and are splined the same way: change both together. So are the volcano's middle and its rim's
+radius (VOLCANO_X, VOLCANO_Z, VOLCANO_RIM): world.bb lays boulders and green on it by them.
 """
 import os
 import struct
@@ -47,6 +48,16 @@ BROOK_PATH = [
     (34.0, -77.0), (36.5, -87.0), (38.0, -97.0), (39.0, -106.0),
 ]
 BROOK_STEPS = 8
+
+# the volcano on the hill's top: its crater's middle, the rim's radius (the crest; it wobbles round this), how high the
+# crest stands and the crater's floor; beyond the rim its flanks fall away like a cone and blend into the hill
+VOLCANO_X, VOLCANO_Z = -19.0, 32.0
+VOLCANO_RIM = 11.0
+VOLCANO_TOP = 51.0
+VOLCANO_FLOOR = 43.5
+VOLCANO_REACH = 42.0  # metres from the middle where the hill is the old one again
+VOLCANO_NOTCH = -72.0  # the rim dips here (degrees, 0 east, 90 north) and stands highest opposite: the near side
+                       # seen from the sea at the last stop, where the notch shows the crater's far wall through it
 
 
 def catmull(p0, p1, p2, p3, t):
@@ -173,6 +184,79 @@ def distance_to_polyline(x, z, pts):
 
 # ---------------------------------------------------------------- the terrain
 
+def cover(h, patchy, d, brook_distance, near_mouth):
+    """The island's grass, rock and plant masks (0..1) for the heights h."""
+    gz, gx = np.gradient(h, CELL)
+    slope = np.hypot(gx, gz)
+    grass = smooth(1.2, 3.0, h + (patchy - 0.5) * 1.5) * (1 - smooth(0.55, 0.9, slope))
+    grass *= 1 - 0.85 * (1 - smooth(1.2, 3.0, brook_distance))          # a sandy, stony bed
+    # a wide beach: no grass for the first BEACH_FROM metres inland (the parasols stand there, world.bb's MakeBeach),
+    # its edge wavering by the same patchy noise; the sea's edge and the heights are not changed
+    grass *= smooth(BEACH_FROM, BEACH_FROM + 6, d + (patchy - 0.5) * 6)
+    rock = np.maximum(smooth(0.6, 1.0, slope), smooth(27, 32, h + (patchy - 0.5) * 6))
+    rock = np.maximum(rock, near_mouth * 0.9)
+    rock = np.maximum(rock, 0.35 * (1 - smooth(0.8, 2.5, brook_distance)) * (h > 0.3))
+    plants = grass * (1 - smooth(0.35, 0.6, slope)) * smooth(3.0, 5.5, brook_distance) * (1 - near_mouth) \
+        * (1 - rock) * smooth(1.8, 3.0, h)
+    return grass, rock, plants
+
+
+def make_volcano(x, z, h, rng):
+    """The hill's round top made a small extinct volcano: a crest round a crater with a flat floor, its walls steep
+    inside, its flanks falling away like a cone with shallow gullies down them, the whole fading into the old hill at
+    VOLCANO_REACH. Returns the new heights and what volcano_cover needs."""
+    dx, dz = x - VOLCANO_X, z - VOLCANO_Z
+    r = np.hypot(dx, dz)
+    a = np.arctan2(dz, dx)
+    rim_r = VOLCANO_RIM * (1 + 0.08 * np.sin(3 * a + 0.7) + 0.05 * np.sin(5 * a + 2.1))
+    rim_h = VOLCANO_TOP + 1.5 * np.sin(a - np.radians(VOLCANO_NOTCH + 180)) + 0.6 * np.sin(5 * a + 1.3)
+    gap = np.angle(np.exp(1j * (a - np.radians(VOLCANO_NOTCH))))                  # radians from the notch, -pi..pi
+    rim_h -= 4.0 * np.exp(-(gap / 0.32) ** 2)
+    q = r / rim_r
+    inside = VOLCANO_FLOOR + (rim_h - VOLCANO_FLOOR) * q ** 4                    # a flat floor, walls rising to the crest
+    out = np.maximum(r - rim_r, 0)
+    outside = rim_h - 1.15 * out + 0.009 * out ** 2                              # the cone, flattening as it goes down
+    outside = np.where(r < rim_r, rim_h + 1.15 * (rim_r - r), outside)            # (carried on inside, to be cut away)
+    k = 1.0                                                                      # a smooth minimum: a rounded crest
+    t = np.clip(0.5 + 0.5 * (outside - inside) / k, 0, 1)
+    top = outside + (inside - outside) * t - k * t * (1 - t)
+    flank = smooth(0, 4, r - rim_r) * (1 - smooth(20, 38, r))
+    gullies = (0.5 + 0.5 * np.cos(13 * a + 2.0 * np.sin(3 * a))) ** 3              # shallow runnels down the flanks
+    top -= 0.9 * gullies * flank
+    rough = fbm(GRID, 24, 3, rng) - 0.5
+    top += rough * 0.8 * (1 - smooth(VOLCANO_REACH - 10, VOLCANO_REACH, r))
+    w = 1 - smooth(VOLCANO_REACH - 12, VOLCANO_REACH, r)
+    new = h + (top - h) * w
+    return new, {"r": r, "rim_r": rim_r, "gullies": gullies, "w": w,
+                 "rim_mask": np.abs(r - rim_r) < 0.75, "floor_mask": r < 0.4 * VOLCANO_RIM}
+
+
+def volcano_cover(h, grass, rock, volcano, rng):
+    """Bare rock round the crest and down the crater's walls, loose stones (scree) on the floor and down the upper
+    flanks in tongues along the gullies, and patches of green coming up between them to the rim, where world.bb puts
+    its shrubs and little palms. The three are made to share each place out (grass and rock are drawn in either order,
+    whichever surface the camera finds farther comes first, so overlapping masks would change with the view)."""
+    r, rim_r, gullies, w = volcano["r"], volcano["rim_r"], volcano["gullies"], volcano["w"]
+    noise = fbm(GRID, 20, 3, rng) - 0.5
+    gz, gx = np.gradient(h, CELL)
+    slope = np.hypot(gx, gz)
+    crest = 1 - smooth(1.2, 3.5, np.abs(r - rim_r) + noise * 3)
+    walls = (r < rim_r) * smooth(0.45, 0.8, slope)
+    bare = np.maximum(crest, walls) * smooth(0.3, 0.6, w)
+    loose = (1 - smooth(rim_r + 6, rim_r + 18, r - gullies * 7 + noise * 9))       # tongues reaching down the gullies
+    loose = np.maximum(loose, (r < rim_r) * 1.0)                                   # the crater's floor
+    green = smooth(0.02, 0.12, noise + 0.12 * (r - rim_r) / VOLCANO_RIM) * (r > rim_r + 1.5)
+    loose = loose * (1 - green) * smooth(0.3, 0.6, w)
+    v_rock = np.maximum(bare, smooth(1.05, 1.4, slope))                           # and wherever it is steepest
+    v_scree = loose * (1 - v_rock)
+    v_grass = (1 - v_rock) * (1 - v_scree)
+    inside = smooth(0.0, 0.2, w)                     # 0 on the old hill, 1 on the volcano
+    grass = grass + (v_grass - grass) * inside
+    rock = rock + (v_rock - rock) * inside
+    scree = v_scree * inside
+    return grass, rock, scree
+
+
 def terrain(folder):
     rng = np.random.default_rng(20261204)
     idx = np.arange(GRID)
@@ -224,22 +308,23 @@ def terrain(folder):
     carve = np.where(bed_here < h, carve, 0)        # the bed only ever lowers the ground
     h = h + (bed_here - h) * carve
 
-    # ---- layers: red grass, green rock, blue where plants may stand
-    gz, gx = np.gradient(h, CELL)
-    slope = np.hypot(gx, gz)
+    # ---- the volcano on the top (its own noise: the numbers drawn from rng below stay as they were)
+    hill = h
+    h, volcano = make_volcano(x, z, h, np.random.default_rng(20261214))
+    for (cx, cz, rw, rh), run in zip(cave, travelled):          # the rock over the cave, as above
+        if run - mouth < 2.5:
+            continue
+        h = np.maximum(h, CAVE_FLOOR + 1.3 * rh + 2.5 - 1.3 * np.maximum(np.hypot(x - cx, z - cz) - rw - 1.0, 0))
+
+    # ---- layers: red grass, green rock, blue where plants may stand; scree.png where loose stones lie
     patchy = fbm(GRID, 16, 3, rng)
-    grass = smooth(1.2, 3.0, h + (patchy - 0.5) * 1.5) * (1 - smooth(0.55, 0.9, slope))
-    grass *= 1 - 0.85 * (1 - smooth(1.2, 3.0, brook_distance))          # a sandy, stony bed
-    # a wide beach: no grass for the first BEACH_FROM metres inland (the parasols stand there, world.bb's MakeBeach),
-    # its edge wavering by the same patchy noise; the sea's edge and the heights are not changed
-    grass *= smooth(BEACH_FROM, BEACH_FROM + 6, d + (patchy - 0.5) * 6)
-    rock = np.maximum(smooth(0.6, 1.0, slope), smooth(27, 32, h + (patchy - 0.5) * 6))
     cave_distance, cave_where = distance_to_polyline(x, z, cave[:, :2])
     near_mouth = (1 - smooth(5, 10, cave_distance)) * (cave_where < 3 * CAVE_STEPS)
-    rock = np.maximum(rock, near_mouth * 0.9)
-    rock = np.maximum(rock, 0.35 * (1 - smooth(0.8, 2.5, brook_distance)) * (h > 0.3))
-    plants = grass * (1 - smooth(0.35, 0.6, slope)) * smooth(3.0, 5.5, brook_distance) * (1 - near_mouth) \
-        * (1 - rock) * smooth(1.8, 3.0, h)
+    # where plants may stand is worked out on the hill as it was before the volcano: the island's plants are placed by
+    # the program's random numbers, drawn one after another, and one plant moved would move every one after it
+    _, _, plants = cover(hill, patchy, d, brook_distance, near_mouth)
+    grass, rock, _ = cover(h, patchy, d, brook_distance, near_mouth)
+    grass, rock, scree = volcano_cover(h, grass, rock, volcano, np.random.default_rng(20261215))
 
     stored = np.clip(np.rint((h - HEIGHT_MIN) / HEIGHT_SPAN * 65535), 0, 65535).astype(np.uint32)
     height_png = np.zeros((GRID, GRID, 3), dtype=np.uint8)
@@ -248,6 +333,10 @@ def terrain(folder):
     write_png(os.path.join(folder, "terrain", "height.png"), height_png)
     write_png(os.path.join(folder, "terrain", "layers.png"),
               np.stack([to_bytes(grass), to_bytes(rock), to_bytes(plants)], axis=-1))
+    grey = to_bytes(scree)
+    write_png(os.path.join(folder, "terrain", "scree.png"), np.stack([grey, grey, grey], axis=-1))
+    print(f"  volcano: rim {h[volcano['rim_mask']].min():.1f} .. {h[volcano['rim_mask']].max():.1f} m, "
+          f"crater floor {h[volcano['floor_mask']].min():.1f} m")
     print(f"  heights {h.min():.2f} .. {h.max():.2f} m; brook bed " + " ".join(f"{b:.1f}" for b in bed[::BROOK_STEPS]))
 
 

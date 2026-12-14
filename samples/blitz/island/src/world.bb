@@ -6,9 +6,12 @@
 ;                        drops and bubbles, sets light, fog and sky for where the camera is (in the cave, under
 ;                        water, outside), chooses which lights cast shadows, and renders the sea's reflection.
 ;
-; Units are metres, y up, the sea at y = 0. The ground comes from media/terrain/height.png and layers.png, drawn
-; with the other generated textures by tools/IslandMedia/make_island_media.py. The cave's axis (CavePath) and the
-; brook's course (BrookPath) are the same numbers as in that script: change both together. The script keeps the
+; Units are metres, y up, the sea at y = 0. The ground comes from media/terrain/height.png, layers.png and scree.png,
+; drawn with the other generated textures by tools/IslandMedia/make_island_media.py. The cave's axis (CavePath), the
+; brook's course (BrookPath) and the volcano's middle and rim (VOLCANO_*) are the same numbers as in that script:
+; change both together. The hill's top is a small extinct volcano: a crater with rock round its rim, scree (loose
+; stones) on its floor and down the upper flanks, boulders, shrubs and little palms up to the rim and a thin wisp of
+; steam rising from a vent (MakeVolcano, moved by UpdateSteam on the island's time). The script keeps the
 ; first 17 m inland from the sea's edge free of grass: a wide beach, where five parasols stand (MakeBeach); rounded
 ; river stones lie along the brook from the cave's mouth to the sea (MakeBrookStones), with more stones, tufts of
 ; grass and low bushes where it runs out over the sand (MouthStones). Every stone on the island, in the cave and on
@@ -77,7 +80,7 @@ Const PAINTED_SUN_DIM#=0.3, PAINTED_SUN_WIDTH#=60                 ; how much it 
 Const HORIZON_DIM#=0.1, HORIZON_WIDTH#=14                        ; the same for the pale band along the horizon
 
 Dim ground#(192,192)        ; heights, (column from the west, row from the north)
-Dim layer#(2,192,192)       ; 0 grass, 1 rock, 2 how likely a plant stands here
+Dim layer#(3,192,192)       ; 0 grass, 1 rock, 2 how likely a plant stands here, 3 scree (loose stones, the volcano's)
 Dim vertexOf(192,192)       ; while a ground layer is built: the vertex made for a grid point, or -1
 
 Dim caveControl#(8,3)       ; x, z, half width, half height
@@ -132,6 +135,12 @@ Const PLANTS_MAX=2000
 Dim plantE(PLANTS_MAX-1), plantX#(PLANTS_MAX-1), plantZ#(PLANTS_MAX-1)   ; the plants' instances (Scatter, MoreBushes)
 Global plantCount
 Const MORE_BUSHES=90                     ; bushes along the brook's banks (MoreBushes)
+Const VOLCANO_X#=-19, VOLCANO_Z#=32      ; the middle of the crater on the hill's top (the script's numbers too)
+Const VOLCANO_RIM#=11                    ; the radius of its rim's crest, about (it wobbles)
+Const VOLCANO_BOULDERS=16, VOLCANO_GREEN=110  ; groups of boulders and plants on it (MakeVolcano)
+Const WISPS=12, WISP_TIME#=16            ; puffs of the thin steam rising from the crater, and the seconds each takes
+Dim wisp(WISPS-1)
+Global wispX#, wispY#, wispZ#            ; where the steam rises from: a vent in the crater's floor
 
 .CavePath
 Data 15.95,-12.8,2.4,2.6
@@ -265,6 +274,18 @@ Function ReadGround()
 			layer(0,col,row)=((p Shr 16) And 255)/255.0
 			layer(1,col,row)=((p Shr 8) And 255)/255.0
 			layer(2,col,row)=(p And 255)/255.0
+		Next
+	Next
+	UnlockBuffer buffer
+	FreeImage image
+
+	image=LoadImage("media/terrain/scree.png")
+	If image=0 Then RuntimeError "Missing media/terrain/scree.png"
+	buffer=ImageBuffer(image)
+	LockBuffer buffer
+	For row=0 To GRID-1
+		For col=0 To GRID-1
+			layer(3,col,row)=(ReadPixelFast(col,row,buffer) And 255)/255.0
 		Next
 	Next
 	UnlockBuffer buffer
@@ -619,8 +640,8 @@ Function GroundVertex(s,col,row,opacity#,r,g,b)
 	Return v
 End Function
 
-; one layer of the ground as a surface: which = -1 sand (everywhere), 0 grass, 1 rock (where their mask is not
-; empty, see-through by the mask), 2 the light playing on the sea bed (under water), 3 the foam along the shore
+; one layer of the ground as a surface: which = -1 sand (everywhere), 0 grass, 1 rock, 4 scree (where their mask is
+; not empty, see-through by the mask), 2 the light playing on the sea bed (under water), 3 the foam along the shore
 Function GroundLayer(mesh,which,brush)
 	Local s=CreateSurface(mesh,brush)
 	Local col,row,k,c,r,use,hole,v0,v1,v2,v3
@@ -634,6 +655,7 @@ Function GroundLayer(mesh,which,brush)
 			For k=0 To 3
 				c=col+(k And 1) : r=row+(k Shr 1)
 				If which>=0 And which<2 Then If layer(which,c,r)>0.02 Then use=True
+				If which=4 Then If layer(3,c,r)>0.02 Then use=True
 				If which=2 And ground(c,r)<-0.05 Then use=True
 				If which=3 And ground(c,r)>-0.3 And ground(c,r)<0.15 Then use=True
 				If Not InCaveMouth((c-96)*CELL,ground(c,r),(96-r)*CELL) Then hole=False
@@ -654,6 +676,13 @@ Function GroundLayer(mesh,which,brush)
 					Case 3
 						; strongest just under the waterline, gone 0.2 m above and below it
 						v0=GroundVertex(s,c,r,0.6*Limit(1-Abs(ground(c,r)+0.06)/0.2,0,1),255,255,255)
+					Case 1
+						; rock, darker and browner round the volcano's crater
+						a=Smooth(VOLCANO_RIM+4,VOLCANO_RIM+16,Sqr(((c-96)*CELL-VOLCANO_X)^2+((96-r)*CELL-VOLCANO_Z)^2))
+						v0=GroundVertex(s,c,r,layer(1,c,r),Mix(128,255,a),Mix(112,255,a),Mix(100,255,a))
+					Case 4
+						; the volcano's loose stones, a darker, ashen grey
+						v0=GroundVertex(s,c,r,layer(3,c,r),132,124,118)
 					Default
 						v0=GroundVertex(s,c,r,layer(which,c,r),255,255,255)
 					End Select
@@ -688,6 +717,16 @@ Function MakeGround()
 	BrushTexture b,grass,0,0 : BrushTexture b,grassBumps,0,1
 	BrushFX b,2+32
 	GroundLayer mesh,0,b
+	FreeBrush b
+
+	; scree on the volcano's upper flanks and crater floor (the script shares each place out between grass, scree and
+	; rock, so the order these surfaces are drawn in does not matter)
+	Local scree=Tex("gravel/plain_rocks.jpg") : ScaleTexture scree,2.5,2.5
+	Local screeBumps=RoleTex("gravel/plain_rocks_n.jpg",1) : ScaleTexture screeBumps,2.5,2.5
+	b=CreateBrush()
+	BrushTexture b,scree,0,0 : BrushTexture b,screeBumps,0,1
+	BrushFX b,2+32
+	GroundLayer mesh,4,b
 	FreeBrush b
 
 	Local rock=Tex("rock-textures/rock_cliff.jpg") : ScaleTexture rock,7,7
@@ -1140,7 +1179,7 @@ End Function
 
 Function MakeForest()
 	Local file$,bumps$,count,small#,large#,sway#,nearBrook,casts,plant,speed#,palm
-	Local bush1,bush3,leafy
+	Local bush1,bush3,leafy,little
 	SeedRnd 20261204
 	Restore Plants
 	Repeat
@@ -1155,6 +1194,7 @@ Function MakeForest()
 		EntityCastShadows plant,casts
 		Scatter plant,count,small,large,nearBrook
 		If file="palm-trees-v3/palm_v3_bend" Then palm=plant
+		If file="palm-tree-v2/palm_v2" Then little=plant
 		If file="tropical-shrubs/shrub_2" Then bush1=plant
 		If file="tropical-shrubs/shrub_4" Then bush3=plant
 		If file="tropical-shrubs/shrub_5" Then leafy=plant
@@ -1163,6 +1203,7 @@ Function MakeForest()
 	Forever
 	SunPalm palm
 	MoreBushes bush1,bush3,leafy
+	MakeVolcano little,bush1,bush3,leafy
 	; a few logs by the brook
 	Local wood=Model("dry-log/log")
 	EntityTexture wood,Bumps("dry-log/log_n.jpg"),0,1
@@ -1217,6 +1258,71 @@ Function MoreBushes(a,b,c)
 			RotateEntity e,0,Jitter(n+9600)*360,0
 			RecordPlant e,x,z
 		EndIf
+	Next
+End Function
+
+; The hill's top is a small extinct volcano (the heights and its rock and scree are the script's): boulders lie on its
+; flanks, on the rim and in the crater, and shrubs and little palms grow up to the rim on the green patches the
+; script leaves between the scree's tongues. Placed by Jitter, like MoreBushes; shrubs that cast no shadow, the palms
+; (one in five) casting.
+Function MakeVolcano(palm,a,b,c)
+	Local k,n,e,tries,x#,z#,angle#,far#,sc#
+	For k=0 To VOLCANO_BOULDERS-1
+		angle=Jitter(k+31000)*360 : far=VOLCANO_RIM*(0.2+Jitter(k+31100)*1.7)
+		x=VOLCANO_X+Cos(angle)*far : z=VOLCANO_Z+Sin(angle)*far
+		StoneGroup STONE_LAND,3+(k Mod 3),x,z,1.4,0.45+Jitter(k+31200)*0.5,0,31300+k*60
+	Next
+	For k=0 To VOLCANO_GREEN-1
+		For tries=0 To 9
+			n=k*10+tries
+			angle=Jitter(n+32000)*360 : far=VOLCANO_RIM*(1.15+Jitter(n+32100)*1.4)
+			x=VOLCANO_X+Cos(angle)*far : z=VOLCANO_Z+Sin(angle)*far
+			If LayerAt(0,x,z)>0.5 Then Exit
+		Next
+		If tries<10
+			If k Mod 5=0
+				e=CopyEntityInstance(palm) : sc=0.45+Jitter(n+32200)*0.25
+			Else
+				e=a
+				If k Mod 3=1 Then e=b
+				If k Mod 3=2 Then e=c
+				e=CopyEntityInstance(e) : sc=1.0+Jitter(n+32200)*0.8
+			EndIf
+			ScaleEntity e,sc,sc,sc
+			PositionEntity e,x,GroundY(x,z)-0.06,z
+			RotateEntity e,0,Jitter(n+32300)*360,0
+		EndIf
+	Next
+	; a thin wisp of steam from a vent in the crater: soft white puffs (a round picture drawn here, white, its alpha
+	; fading out from the middle), each rising, swelling and thinning away in turn (UpdateIsland)
+	Local tex=CreateTexture(64,64,1+2), x0,y0,d#
+	LockBuffer TextureBuffer(tex)
+	For y0=0 To 63
+		For x0=0 To 63
+			d=Limit(1-Sqr((x0-31.5)^2+(y0-31.5)^2)/31.5,0,1)
+			WritePixelFast x0,y0,(Int(255*d*Sqr(d)) Shl 24)+$FFFFFF,TextureBuffer(tex)
+		Next
+	Next
+	UnlockBuffer TextureBuffer(tex)
+	wispX=VOLCANO_X+2.5 : wispZ=VOLCANO_Z+1.5 : wispY=GroundY(wispX,wispZ)
+	For k=0 To WISPS-1
+		wisp(k)=CreateSprite()
+		EntityTexture wisp(k),tex
+		EntityFX wisp(k),1
+		EntityColor wisp(k),240,240,236
+		RotateSprite wisp(k),k*67
+	Next
+End Function
+
+; the steam at time t: each puff in turn rises 26 m in WISP_TIME seconds, drifting off to the east-north-east as it
+; climbs, swelling from 2 to 11 m across and thinning away
+Function UpdateSteam(t#)
+	Local k,a#
+	For k=0 To WISPS-1
+		a=(t/WISP_TIME+k*1.0/WISPS) Mod 1.0
+		PositionEntity wisp(k),wispX+a*a*14+0.8*Sin(t*23+k*71),wispY+1+a*26,wispZ+a*a*5+0.8*Sin(t*19+k*53)
+		ScaleSprite wisp(k),1.2+a*5,1.2+a*5
+		EntityAlpha wisp(k),0.75*Smooth(0,0.12,a)*(1-Smooth(0.3,1,a))
 	Next
 End Function
 
@@ -1848,6 +1954,7 @@ Function UpdateIsland(cam,t#)
 
 	UpdateCave t
 	UpdateLife t
+	UpdateSteam t
 
 	; ---- bubbles rise from the sea bed and sway
 	For n=0 To BUBBLES-1

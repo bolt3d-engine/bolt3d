@@ -21,10 +21,10 @@
 ;
 ; The four files:
 ;   src/world.bb  builds the island (MakeIsland) and keeps it alive: UpdateIsland camera,time# once a frame before
-;              RenderWorld moves water, flames, drops and bubbles and does everything that follows from where the
-;              camera is (the cave's darkness, which lights cast shadows, fog above and under water, the sea's
-;              mirror picture). It leaves islandInto# (how far into the cave) and islandWet# (how far under the
-;              sea's surface) for the others.
+;              RenderWorld moves water, flames, drops, bubbles and the volcano's steam and does everything that
+;              follows from where the camera is (the cave's darkness, which lights cast shadows, fog above and
+;              under water, the sea's mirror picture). It leaves islandInto# (how far into the cave) and
+;              islandWet# (how far under the sea's surface) for the others.
 ;   src/life.bb   the animals, made by MakeIsland and moved by UpdateIsland on the island's time: crabs, lobsters,
 ;              fish, gulls and deer.
 ;   src/tour.bb   the tour's timeline (TourAt camera,seconds#; the stops and what each shows are listed there) and
