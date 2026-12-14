@@ -362,10 +362,21 @@ Done          game/export/macos-arm64/Cargo Hill.app (23.1 MB)
 Not signed: other Macs will warn before opening it. See "Signing" in the export guide.
 ```
 
-**Apps are made on macOS only, for now.** On Windows and Linux the export checks the program, packs its media, makes
+On Windows the same export ends with:
+
+```
+Compiling     Cargo Hill 1.0, native, Windows (x64)
+              dotnet publish, native, win-x64
+              making Cargo Hill
+Done          game\export\windows-x64\Cargo Hill (23.8 MB)
+Not signed: Windows may show a SmartScreen warning before it opens. See "Signing" in the export guide.
+```
+
+**Apps are made on macOS and Windows, for now.** On Linux the export checks the program, packs its media, makes
 sure of the tools and writes the C# project, then stops with code 3 and says that packaging for that system is not
 built yet; `--keep-code` keeps the project, to look at. On a Mac the result is `<out>/macos-arm64/<Name>.app` (or
-`macos-x64` with `--processor x64`, untested).
+`macos-x64` with `--processor x64`, untested). On Windows it is the folder `<out>/windows-x64/<Name>` (or
+`windows-arm64` with `--dotnet-inside --processor arm64`, untested).
 
 Options:
 
@@ -474,12 +485,29 @@ The app is signed ad hoc (Apple silicon runs nothing unsigned), or with `--sign 
 with a secure timestamp. Exporting again replaces the app only if it has the marker; the new one is built in a hidden
 folder beside it and swapped in when finished, so a failed export leaves the old one.
 
+#### The Windows app
+
+A folder, `<out>/windows-x64/<Name>`, to zip and give away as it is. The name is the game's, with the characters Windows
+does not take in a file name (`< > : " / \ | ? *`) made `-`.
+
+| Part | What it is |
+| --- | --- |
+| `<Name>.exe` | The game. Native: the compiled program. With .NET inside: one file holding the program, Bolt, .NET (with unused parts removed) and Aether.Physics2D as its package ships it. A Windows program: no console window opens beside the game. It carries the icon (all sizes from 16 to 256 pixels, made from the PNG) and the name and version that Explorer's Properties show. |
+| `glfw3.dll`, `soft_oal.dll` | The window library and OpenAL Soft, each a file of its own that can be replaced. |
+| `game/` | The packed media. |
+| `LICENSES.txt`, `made-with-bolt.txt` | The licences, and the marker that says Bolt made the app. |
+
+Native apps need Visual Studio's C++ tools (Visual Studio or its Build Tools with "Desktop development with C++");
+apps with .NET inside need nothing more. The app is not signed (see "Signing" in the export guide). Exporting again
+replaces the folder only if it has the marker, as on macOS.
+
 #### How an exported game runs
 
 - As `bolt run --release --no-wait` runs it, with the settings of `export.json`: no debugger, and the window closes when
   the program ends. The words after the app's name are its `CommandLine()`, without `--`:
   `"Cargo Hill.app/Contents/MacOS/Cargo Hill" autotest`. `Print` also goes to standard output.
-- It reads its media from `Contents/Resources/game` and saves in the player's save folder,
+- It reads its media from `Contents/Resources/game` (on Windows, `game` beside the `.exe`, from whatever folder it is
+  started) and saves in the player's save folder,
   `~/Library/Application Support/<id>` (`%APPDATA%\<id>` on Windows, `$XDG_DATA_HOME/<id>` or `~/.local/share/<id>` on
   Linux): reading looks
   there first, then in the app; writing always goes there. A full path elsewhere is left as it is.
@@ -492,6 +520,14 @@ folder beside it and swapped in when finished, so a failed export leaves the old
 
 ```bash
 BOLT_MUTE=1 BOLT_WINDOWED=1 BOLT_SAVES=/tmp/saves "game/export/macos-arm64/Cargo Hill.app/Contents/MacOS/Cargo Hill" autotest
+```
+
+On Windows the game is a Windows program, so its `Print` lines reach a pipe or a file but not the console window it
+was started from; send them to a file, and start it so that the shell waits for it:
+
+```powershell
+$env:BOLT_MUTE = "1"; $env:BOLT_WINDOWED = "1"
+Start-Process "game\export\windows-x64\Cargo Hill\Cargo Hill.exe" autotest -Wait -NoNewWindow -RedirectStandardOutput out.txt
 ```
 
 ### `bolt --help`

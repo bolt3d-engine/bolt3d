@@ -48,4 +48,4 @@ camera effects). You cannot watch the window, so every check below runs unattend
 - Programs with Bolt's own commands do not run on real Blitz3D. That is fine for new work.
 
 Start a game from the template: `bolt new game <name>` (a menu, settings saved to a file, credits, an autotest mode).
-To give it to players without Bolt: `bolt export main.bb` makes an app (macOS for now; `bolt help export`).
+To give it to players without Bolt: `bolt export main.bb` makes an app (macOS and Windows for now; `bolt help export`).
