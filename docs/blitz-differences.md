@@ -1242,10 +1242,10 @@ first such call. `bolt check program.bb` lists them in advance. The full list is
 
 ## Commands Blitz3D does not have
 
-Bolt has 121 commands of its own. The 61 for physics are described above, under
+Bolt has 135 commands of its own. The 61 for physics are described above, under
 [Added commands: physics (3D)](#added-commands-physics-3d) and [(2D)](#added-commands-physics-2d); this section
-describes the other 60 (50 for pictures and lighting, five for sound effects, `GetCameraZoom`, `ExitCode` and the
-three that name the system), and two of Blitz3D's commands that are given something more (`MoveEntity` an optional
+describes the other 74 (50 for pictures and lighting, five for sound effects, `GetCameraZoom`, `ExitCode`, the
+three that name the system and 14 for maths), and two of Blitz3D's commands that are given something more (`MoveEntity` an optional
 origin, `TextureCoords` the values 2 and 3). Blitz3D users bolted these things on with add-on libraries;
 here they are part of the engine. They are building blocks: there is no ready-made water object, but water, mirrors,
 glass, heat haze and an underwater view are each a few lines.
@@ -1542,6 +1542,30 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   one of the three is 1. For the few places a program must differ by system (a folder for saved games, a key one
   keyboard lacks). Blitz3D ran on Windows only. Sample: `files` (it prints the system's name); the games Cargo Hill
   and TENSILE choose fonts by them, and TENSILE its save folder.
+
+### Maths
+
+- **`Clamp#(value#, low#, high#)`**, **`Lerp#(a#, b#, t#)`**, **`InvLerp#(a#, b#, value#)`**,
+  **`Remap#(value#, fromLow#, fromHigh#, toLow#, toHigh#)`**, **`Wrap#(value#, low#, high#)`**: holding, mixing and
+  moving values between ranges. `Clamp` and `Wrap` swap bounds given the wrong way round; `Wrap` gives `low#` up to,
+  not including, `high#`; `InvLerp` gives 0 when `a#` = `b#`. `Lerp` and `Remap` are not clamped.
+- **`SmoothStep#(edge0#, edge1#, value#)`** (GLSL's smoothstep), **`Approach#(current#, target#, stepSize#)`** (a
+  step towards a target, never past it), **`Damp#(current#, target#, halfLife#, seconds#)`** (half the distance is
+  left after `halfLife#` seconds, so it is the same at any frame rate; `target#` when `halfLife#` <= 0).
+- **`AngleDiff#(from#, to#)`**: the shortest turn in degrees, from -180 up to, not including, 180.
+  **`LerpAngle#(from#, to#, t#)`**: turns the short way; the result is not wrapped.
+- **`Dist#(x1#, y1#, x2#, y2#)`**, **`Dist3#(x1#, y1#, z1#, x2#, y2#, z2#)`**: straight-line distances.
+- **`Ease#(t#, kind$)`**: `t#` held in 0..1 and shaped by `"linear"`, or `in-`, `out-` or `in-out-` followed by
+  `quad`, `cubic`, `quart`, `quint`, `sine`, `expo`, `circ`, `back`, `elastic` or `bounce` (any letter case). `out` is
+  the mirror of `in`, `in-out` the two halves joined. Any other kind is the error `Unknown ease "<kind>": use ...`
+  with the list.
+- **`Noise#(x# [, y# [, z#]])`**: Ken Perlin's improved noise, between -1 and 1, 0 on whole-number points. Its
+  permutation is made by a fixed integer generator, so the values are the same on every system and in every run;
+  `SeedRnd` does not change them.
+- All take and give floats; assigned to an integer variable, a whole-number result is exact. A program's own function
+  of the same name wins, as for every command of Bolt's own, so programs that define their own `Clamp` or `Dist` run as
+  before. Recipes built on them (frame time, camera shake, smooth follow, easing menus) are in the help's cookbook,
+  `docs/help/cookbook/`.
 
 ### Model formats Blitz3D does not read
 

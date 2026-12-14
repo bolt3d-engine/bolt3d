@@ -22,6 +22,15 @@ Seven short tutorials for beginners. Each builds a small program in a few steps,
 
 - [Exporting a game as an app](guides/export.md): the two kinds of app, the tools, what goes in, saves, signing and licences.
 
+## Cookbook
+
+Short recipes that combine a few commands into something most games need, each with a program you can run.
+
+- [Frame time](cookbook/frame-time.md): the same speed at any frame rate, with `MilliSecs`.
+- [Camera shake](cookbook/camera-shake.md): a smooth shake that grows with each hit and dies away, with `Noise`.
+- [Smooth follow](cookbook/smooth-follow.md): a camera that catches up with the player, with `Damp`.
+- [Menus that slide in](cookbook/tweening.md): movement that slows down or bounces as it arrives, with `Ease` and `Lerp`.
+
 ## The language
 
 Short pages on how the Blitz language works in Bolt, each with small programs you can run.
@@ -39,7 +48,7 @@ Short pages on how the Blitz language works in Bolt, each with small programs yo
 
 ## Commands by category
 
-Bolt adds 121 commands that Blitz3D does not have, and the categories marked (Bolt's own) hold only those: a program that uses them does not run on real Blitz3D. Every command has a page, with its signature and its category; press F1 on it in your program, or pick its category here.
+Bolt adds 135 commands that Blitz3D does not have, and the categories marked (Bolt's own) hold only those: a program that uses them does not run on real Blitz3D. Every command has a page, with its signature and its category; press F1 on it in your program, or pick its category here.
 
 - [3D world](category:3d-world): Cameras, lights, shapes, and updating and drawing the 3D scene.
 - [Animation](category:animation): Playing and cutting the animations of a model.

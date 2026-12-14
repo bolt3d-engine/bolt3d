@@ -30,6 +30,7 @@ Seven small programs for beginners. Each has a help page that builds it step by 
 - [text](text/main.bb): Fonts, measuring text and a column of the string commands. (help: examples/text)
 - [pixels](pixels/main.bb): A picture filled, inverted and blurred pixel by pixel, painted on with the mouse, with a magnifier. (help: examples/pixels)
 - [timing](timing/main.bb): Three balls that show why movement should follow the clock; timers and a circling dot. (help: examples/timing)
+- [easing](easing/main.bb): Bolt's maths commands at work: easing curves, two ways of chasing the mouse, a turret that turns the short way, and hills made of noise. (help: examples/easing)
 - [files](files/main.bb): A high-score table written to a file, read back and listed with its folder. (help: examples/files)
 - [banks](banks/main.bb): A bank of bytes shown as a grid: fill, poke, peek, copy, resize, save and load. (help: examples/banks)
 - [entities](entities/main.bb): Parents and children: a small solar system of pivots. (help: examples/entities)

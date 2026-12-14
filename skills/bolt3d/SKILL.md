@@ -45,6 +45,7 @@ camera effects). You cannot watch the window, so every check below runs unattend
 - Music plays once: call `PlayMusic` again when `ChannelPlaying` gives 0.
 - `RenderWorld` draws into the back buffer; draw the HUD after it, then `Flip`.
 - The working directory is the `.bb` file's folder: load media by paths relative to it.
+- `Clamp`, `Lerp`, `Remap`, `Wrap`, `Approach`, `Damp`, `AngleDiff`, `Ease` and `Noise` are built in; recipes (frame time, camera shake, smooth follow, easing) are under `bolt help topics`, "Cookbook".
 - Programs with Bolt's own commands do not run on real Blitz3D. That is fine for new work.
 
 Start a game from the template: `bolt new game <name>` (a menu, settings saved to a file, credits, an autotest mode).
