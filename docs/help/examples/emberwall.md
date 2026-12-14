@@ -2,7 +2,7 @@
 
 A tower-defence game in ten battles. You are the fire mage on the tower above the castle gate, and the Witch King's army comes across the field: goblins, battering rams, trolls, ladder crews and bomb carriers, and at the end the Witch King himself. You aim every spell yourself, while archers, pikemen and catapults hired for the wall fight beside you. Between battles you spend gold on the wall, the gate and your defenders, and skill points on your spells. Every enemy is a physics body: boulders roll on and bowl goblins over, gusts throw them about, ladders fall when struck, and battlements break off as the wall is hurt.
 
-Run it from its own folder (the examples pane does). Progress is saved in `save.dat` beside the program; delete it to start again. `samples/blitz/games/emberwall/README.md` lists the spells, the defenders and the enemies.
+Run it from its own folder (the examples pane does). Progress is saved in `save.dat` beside the program, and the settings in `settings.cfg`; delete `save.dat` to start again. `samples/blitz/games/emberwall/README.md` lists the spells, the defenders and the enemies.
 
 ## Keys
 

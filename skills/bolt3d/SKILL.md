@@ -29,7 +29,7 @@ camera effects). You cannot watch the window, so every check below runs unattend
    - `--shot` saves `frame-000120.png` (in the program's folder, or `--shot-dir`). **Open every shot and look at it**:
      menus, HUD, each level. A black or empty picture is a bug.
    - `--input script.txt` presses keys and moves the mouse at chosen frames (`60 key space press`,
-     `+30 mouse 320,240 click`, `type hello`); WaitKey and Input are answered from it.
+     `+30 mouse 320,240 click`, `90 type hello`); WaitKey and Input are answered from it.
    - `--dump-scene 300` prints every entity's position, rotation, body and velocity at frame 300.
    - `--timeout` ends a run that hangs and prints where it was. Exit codes: 0 ended, 1 compile error,
      2 runtime error (`file.bb(line): message` and the call stack on stderr), 69 no display, 124 timeout.
@@ -48,3 +48,4 @@ camera effects). You cannot watch the window, so every check below runs unattend
 - Programs with Bolt's own commands do not run on real Blitz3D. That is fine for new work.
 
 Start a game from the template: `bolt new game <name>` (a menu, settings saved to a file, credits, an autotest mode).
+To give it to players without Bolt: `bolt export main.bb` makes an app (macOS for now; `bolt help export`).

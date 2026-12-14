@@ -11,7 +11,7 @@ cannot (compile errors, a crash at start, a blank screen, an autotest that never
 | `brick-breaker` | 2D: paddle, ball, bricks, score and lives, win and game over | `score N`, `RESULT: pass` within 6000 frames |
 | `crate-tower` | 3D physics: a tower of crates and a thrown ball | `fallen N`, `RESULT: pass` (N ≥ 3) within 1200 frames |
 | `maze-walk` | 3D first person: a maze from Data lines, collisions, an exit | `cell X,Z` per cell, `RESULT: pass` within 3000 frames |
-| `sky-shooter` | A complete 2D game: title, menu, settings saved, credits, pause, best score | `wave N`, `score N`, `RESULT: pass` |
+| `sky-shooter` | A complete 2D game: title, menu, settings saved, credits, pause, best score | `wave N`, `score N`, `RESULT: pass` within 2400 frames |
 
 Each task folder has `prompt.md` (given to the agent word for word) and `task.json` (what `check.py` checks). Every
 prompt asks for an `autotest` mode, so the game can be played without anyone at the keyboard.

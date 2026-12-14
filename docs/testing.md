@@ -7,9 +7,11 @@
 | `tests/Bolt.Tests` | The engine's logic, without a GPU | nothing |
 | `tests/Bolt.SmokeTests` | The engine on screen: windows, OpenGL drawing read back | a desktop session and a graphics driver |
 | `tests/Bolt.Audio.Tests` | The sound library: file readers and decoders, channels, streaming, 3D sound, hostile files, on a silent stand-in for the sound card | nothing (a sound device only for the opt-in device tests) |
+| `tests/Bolt.Video.Tests` | The MPEG-1 player (`src/Bolt.Video`): bit buffer, demuxer, video decoder, colour conversion, the clip's MP2 stream, the movie player, hostile files, on the small clips in `Clips/` | nothing (the speed gate runs only with `BOLT_MOVIE_GATE`) |
+| `tests/Bolt.Physics.Tests` | The physics (`src/Bolt.Physics`) on worlds without a window: 3D bodies, shapes, contacts, bounce, joints, hinges and springs, terrain bodies, stacks; the 2D world (`World2D/`) | nothing |
 | `tests/Bolt.Blitz.Tests` | The Blitz BASIC compiler, runtime and the `bolt` tool, without a window; the conformance programs | nothing (the corpus, fetched once, for the corpus tests) |
 | `tests/Bolt.Blitz.SmokeTests` | Blitz programs in real windows: drawing, text, images, pixels, input, 3D, the tutorials, the demos, the examples and 3D samples bundled with Blitz3D, the `bolt` executable | a desktop session and a graphics driver |
-| `tests/Bolt.Export.Tests` | The C# printer (`src/Bolt.Export`): printed expressions, statements and programs, each run both ways (trees and printed C#) with equal transcripts; every sample and game prints and compiles; no maker's path in printed code; the IL scan that printed code calls only the runtime half (`AotTests`); `bolt export`'s options and exit codes, `export.json`, packing, finding the SDK (with fake SDK folders), and the project for Cargo Hill built with `dotnet build` (`ProjectBuildTests`); the Mac packager (`MacPackagerTests`, with a stand-in for `dotnet publish`, and `MacAppTests`: Cargo Hill exported both ways through `bolt export`, its layout, signature and self-test against `bolt run --release`) | a .NET 10 SDK, as for building; macOS for the packager's tests (skipped elsewhere). `MacAppTests` builds two apps (a minute or more) and opens windows from child processes, so `dotnet test` runs them; they carry `[Trait("Category", "Slow")]`: `--filter "Category!=Slow"` leaves them out. `BOLT_TEST_KEEP=1` keeps the apps in the temporary folder; `BOLT_TEST_SIGN_IDENTITY` signs one with a keychain identity |
+| `tests/Bolt.Export.Tests` | The C# printer (`src/Bolt.Export`): printed expressions, statements and programs, each run both ways (trees and printed C#) with equal transcripts; every sample and game prints and compiles; no maker's path in printed code; the IL scan that printed code calls only the runtime half (`AotTests`); `bolt export`'s options and exit codes, `export.json`, packing, finding the SDK (with fake SDK folders), the IDE's export preview (`ExportPreviewTests`), and the project for Cargo Hill built with `dotnet build` (`ProjectBuildTests`); the installers' build (`InstallBuildTests`: `Bolt.Blitz` built in Release with `BoltInstallBuild=true` has no `.pdb` file and names no folder of the build machine); the Mac packager (`MacPackagerTests`, with a stand-in for `dotnet publish`, and `MacAppTests`: Cargo Hill exported both ways through `bolt export`, its layout, signature and self-test against `bolt run --release`) | a .NET 10 SDK, as for building; macOS for the packager's tests (skipped elsewhere). `MacAppTests` builds two apps (a minute or more) and opens windows from child processes, so `dotnet test` runs them; they and `InstallBuildTests` (a whole Release build) carry `[Trait("Category", "Slow")]`: `--filter "Category!=Slow"` leaves them out. `BOLT_TEST_KEEP=1` keeps the apps in the temporary folder; `BOLT_TEST_SIGN_IDENTITY` signs one with a keychain identity |
 | `tests/Bolt.Ide.Tests` | The IDE (`tools/Bolt.Ide.Core`, `tools/Bolt.Ide`): the core without a UI (catalog, scanner, completion, compile check, help library and pages, run launcher, settings); the window headless, with no window on screen (Avalonia.Headless); and two real runs | nothing (see below) |
 
 ```
@@ -112,6 +114,10 @@ after a change to the OpenAL code, and listen.
 | `BOLT_WRITE_SYNTH3DS=<path>` | Write the synthetic `.3ds` test file that `Loader3dsTests` builds to that path (to send it to real Blitz3D again) |
 | `BOLT_WRITE_CORPUS_REPORT=1` | Rewrite the reports in `docs/reports/` (`dotnet test tests/Bolt.Blitz.Tests`) |
 | `BOLT_WRITE_COMMAND_TABLE=1` | Regenerate `src/Bolt.Blitz/Commands/blitz3d-commands.txt` from the corpus |
+| `BOLT_FULLSCREEN_TESTS=1` | Run the one test that covers the real screen (`FullscreenTests`) |
+| `BOLT_LONG_TESTS=1` | Run the tests that take minutes (several minutes of simulated play in `NimbusRollTests`) |
+| `BOLT_AUDIO_FUZZ_ITERATIONS=<n>` | Inputs per file for the decoder fuzz tests of `Bolt.Audio.Tests` (300 by default) |
+| `BOLT_MOVIE_GATE=<path>` | Run the speed gate of `Bolt.Video.Tests` on that clip (in Release) |
 | `BOLT_TRACE=1` | The `bolt` tool prints the full .NET stack trace of an internal error |
 | `BOLT_PRINTED_CSHARP=1` | Run every program of `Bolt.Blitz.Tests` and `Bolt.Blitz.SmokeTests` through printed C# instead of the expression trees (see "Running the suites through printed C#") |
 
@@ -180,10 +186,10 @@ Milestone 2's page.
 Milestone 5's own commands (Blitz3D does not have them, so there is no real Blitz3D picture to compare with) are
 guarded by three sets of pictures in `tests/Bolt.Blitz.SmokeTests`, all compared by `PictureBaseline` as above:
 
-- **`EffectScenes/`** (`World3DEffectSceneTests`): one small scene per feature, 27 in all: each camera effect
+- **`EffectScenes/`** (`World3DEffectSceneTests`): one small scene per feature, 28 in all: each camera effect
   (`glow.bb`, `blur.bb`, `depthoffield.bb`, `colorfilter.bb`, `wobble.bb`, `godrays.bb`, `edgesmoothing.bb`,
   `customeffect.bb` with `customeffect.glsl`), the surface parts (`normalmap.bb`, `specularmap.bb`, `distortion.bb`,
-  `fresnel.bb`, `screencoords.bb`, `scenetexture.bb`, `sway.bb`, `lightingmode.bb`), rendering and placing
+  `fresnel.bb`, `screencoords.bb`, `scenetexture.bb`, `sway.bb`, `lightingmode.bb`), loading a Wavefront model (`objmodel.bb`), rendering and placing
   (`rendercamera.bb`, `rendercubemap.bb`, `mirrorentity.bb`, `clipplane.bb`, `instances.bb`), shadows
   (`shadow-directional.bb`, `shadow-spot.bb`, `shadow-point.bb`, `shadow-optout.bb`) and two combinations
   (`combo-water.bb`, `combo-forest.bb`). Baselines in `EffectScenes/Baselines/<scene>.png`. Every scene opens
@@ -194,7 +200,8 @@ guarded by three sets of pictures in `tests/Bolt.Blitz.SmokeTests`, all compared
 - **`DemoBaselines/`** (`DemoTests`): the seven samples in `samples/blitz` (`monitor`, `mirror`, `lake`, `bumps`,
   `shadows`, `effects`, `level`; `effects` is given the key 2, so it shows the blur). Each sample runs from its own
   folder on a test clock (`MilliSecs` is 16 ms per present), and the picture at the tenth present is compared. The
-  test also checks that nothing reaches the debug log.
+  test also checks that nothing reaches the debug log. `movie` plays its clip on a clock that moves 16 ms a pass of its
+  loop and is compared with `movie.png` at a set pass.
 - **`Island/Baselines/`** (`IslandTests`): the island, run muted in debug mode from its own folder as
   `main.bb -- still small` (the island's clock standing still: fixed island time, sway and wobble speed 0; the
   plants are always scattered from the same `SeedRnd`), with a

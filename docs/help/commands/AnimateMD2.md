@@ -59,4 +59,4 @@ Wend
 End
 ```
 
-There is no Run button because Bolt3D's examples have no model files yet. The program reads the model's file name from the command line, so start it with `bolt run <program>.bb -- <model file>`.
+There is no Run button because the help has no model files of its own (the samples in `samples/blitz` have some). The program reads the model's file name from the command line, so start it with `bolt run <program>.bb -- <model file>`.

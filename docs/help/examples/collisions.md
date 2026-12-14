@@ -1,6 +1,6 @@
 # Collisions: walking in a room
 
-A blue ball walks in a room with pillars and a slanting wall, seen from behind and above. The walls cannot be walked through. The ball slides along a wall, or stops dead at it; R changes between the two. A red ball marks the place of the last hit, and the text says what was hit and which way the wall faces.
+A blue ball walks in a room with pillars and a slanting wall, seen from behind and above. The walls cannot be walked through. The ball slides along a wall, or stops dead at it; R changes between the two. A red ball marks the place where the ball touches a wall, while it touches, and the text says what was hit and which way the wall faces.
 
 Run it from its own folder (the examples pane does). It needs no files of its own.
 

@@ -23,7 +23,7 @@ If `helpers.bb` holds `Function Double(n)` ... `End Function`, the program above
 - The included lines follow the same rules as the main program. If the file has a `Function` or a `Type`, it is written at its top level. A `Global` in it is a global of the whole program.
 - A compile error in an included file is reported in that file, at its own line.
 
-The sample [island](example:island/main.bb) is built from three files, with `Include "src/world.bb"` and `Include "src/tour.bb"`.
+The sample [island](example:island/main.bb) is built from seven files: `main.bb` includes six from `src/`, such as `Include "src/world.bb"` and `Include "src/tour.bb"`.
 
 ## See also
 

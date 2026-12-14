@@ -10,7 +10,7 @@ Run it from its own folder (the examples pane does). `samples/blitz/games/tensil
 - Left button: fire the tether at an amber anchor plate or an object; again to let go. While carrying: throw.
 - Right button: hold to charge a pulse, let go to push; a full charge breaks glass.
 - E: carry or put down a crate.
-- On the rope: Space or Q climbs, Ctrl or C lowers, R lets go with a jump.
+- On the rope: Space, Q or the mouse wheel up climbs, the left Ctrl or C lowers, R lets go with a jump.
 - Esc: pause.
 
 ## Commands to read about

@@ -23,6 +23,8 @@ Collect every coin before the time runs out. Started from Bolt's game template (
 bolt run main.bb
 ```
 
+`bolt export main.bb` makes an app of it for players who do not have Bolt (macOS for now; `bolt help export`).
+
 ## Checking it
 
 These run without taking the screen, with time fixed to 1/60 s per frame, so every run is the same:

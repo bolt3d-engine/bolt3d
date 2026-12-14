@@ -142,8 +142,8 @@ Blitz3D's, while every number a program reads back is Blitz3D's, within the last
 
 - **`HWMultiTex`, `Dither` and `WBuffer`** are kept and do nothing. In debug mode each writes
   `<Command> has no effect in Bolt` to the debug log (standard error with `bolt run`) the first time it is used in a
-  run. Bolt always draws every texture layer in one pass, so `samples/mak/multi_tex` looks the same with its hardware
-  multitexturing switch (Space) on or off.
+  run. Bolt always draws every texture layer in one pass, so Blitz3D's sample `mak/multi_tex` looks the same with its
+  hardware multitexturing switch (Space) on or off.
 - **`TerrainDetail`** is stored and does nothing (see [Terrain](#terrain)); the warning is
   `TerrainDetail has no effect in Bolt`.
 - **`PlayCDTrack`** plays nothing (see [Sound](#sound)); the warning is `PlayCDTrack has no effect in Bolt`.
@@ -1039,6 +1039,9 @@ made when the game first writes something.
   texture put in the save folder replaces the packed one.
 - So a game that writes `save.dat` and reads it back works unchanged; after `DeleteFile "save.dat"` it reads the
   packed `save.dat` again if the game shipped one.
+- A runtime error in an exported game is shown in its window ("The game stopped", the message, the file and line)
+  until a key is pressed, and written to `last-error.txt` in the save folder with the game's name, version and the
+  time.
 - Two copies of a game running at once share one save folder, as two copies of a program share its folder today.
 - To look at what a game saved, or to test it with an empty save folder, set `BOLT_SAVES=<folder>` before starting the
   exported game: its start-up code takes the save folder from there. Hosts that run programs themselves set
@@ -1239,8 +1242,11 @@ first such call. `bolt check program.bb` lists them in advance. The full list is
 
 ## Commands Blitz3D does not have
 
-Milestone 5 adds 53 commands of Bolt's own, and gives two of Blitz3D's commands something more (`MoveEntity` an
-optional origin, `TextureCoords` the values 2 and 3). Blitz3D users bolted these things on with add-on libraries;
+Bolt has 121 commands of its own. The 61 for physics are described above, under
+[Added commands: physics (3D)](#added-commands-physics-3d) and [(2D)](#added-commands-physics-2d); this section
+describes the other 60 (50 for pictures and lighting, five for sound effects, `GetCameraZoom`, `ExitCode` and the
+three that name the system), and two of Blitz3D's commands that are given something more (`MoveEntity` an optional
+origin, `TextureCoords` the values 2 and 3). Blitz3D users bolted these things on with add-on libraries;
 here they are part of the engine. They are building blocks: there is no ready-made water object, but water, mirrors,
 glass, heat haze and an underwater view are each a few lines.
 
@@ -1505,7 +1511,8 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   frequencies: the filters turn down everything above 5000 Hz (below 250 Hz) by a gain of 10^(-2 x amount), sloping
   gently, so a low-pass of 1 is about -19 dB at 1.5 kHz and -31 dB at 3 kHz.
 - `WorldReverb preset$ [, mix#]` is the reverb everything is heard in, one of OpenAL Soft's 26 presets by name
-  (`"cave"`, `"underwater"`, `"hall"`, ...; `""` for none); `mix#` is its loudness.
+  (`"cave"`, `"underwater"`, `"hall"`, ...; `""` or `"off"` for none), in any case; `mix#` is its loudness, 1 by
+  default. Another name stops with `WorldReverb: there is no reverb "<name>". The names are ...`.
 - `ChannelReverb channel, amount#` and `SoundReverb sound, amount#` set how much of a channel goes into it (1 unless
   told otherwise). A movie's sound stays dry.
 - A new channel starts unfiltered. The end of a run turns the reverb off.
@@ -1532,7 +1539,8 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
 
 - **`IsWindows()`**, **`IsLinux()`**, **`IsMacOS()`**: 1 when the program runs on that system, otherwise 0; exactly
   one of the three is 1. For the few places a program must differ by system (a folder for saved games, a key one
-  keyboard lacks). Blitz3D ran on Windows only. No sample uses them.
+  keyboard lacks). Blitz3D ran on Windows only. Sample: `files` (it prints the system's name); the games Cargo Hill
+  and TENSILE choose fonts by them, and TENSILE its save folder.
 
 ### Model formats Blitz3D does not read
 
@@ -1750,6 +1758,7 @@ class, `src/Bolt/Scene/Effects/CustomEffect.cs`):
 
 #### Testing and clocks
 
-- **Moving effects follow the real clock.** Wobble, sway and `uTime` in effect files take their time from `MilliSecs`
-  at each `RenderWorld` (and `RenderCamera`, `RenderCubeMap`). A program that wants them still (for a screenshot)
-  sets their speed to 0 (`WobbleSpeed`, `EntitySway`), as the island does in its test mode.
+- **Moving effects follow the program's clock.** Wobble, sway and `uTime` in effect files take their time from
+  `MilliSecs` at each `RenderWorld` (and `RenderCamera`, `RenderCubeMap`): the real clock, or with `bolt run
+  --fixed-time` one that advances 1/60 s a frame, so that screenshots of a frame repeat exactly. A program that wants
+  them still sets their speed to 0 (`WobbleSpeed`, `EntitySway`), as the island does in its test mode.

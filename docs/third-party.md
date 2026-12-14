@@ -7,8 +7,10 @@ are not listed.
 | Package | Version | Licence | Used by | What for |
 |---|---|---|---|---|
 | Silk.NET.OpenGL | 2.23.0 | MIT | `Bolt` | OpenGL binding: all drawing |
-| Silk.NET.Windowing | 2.23.0 | MIT | `Bolt` | the window and its loop (brings Silk.NET.Windowing.Glfw, Silk.NET.GLFW: MIT) |
+| Silk.NET.Windowing | 2.23.0 | MIT | `Bolt` | the window and its loop (brings Silk.NET.GLFW: MIT) |
+| Silk.NET.Windowing.Glfw | 2.23.0 | MIT | `Bolt` | the GLFW back end of the window, registered by hand (`Window`) |
 | Silk.NET.Input | 2.23.0 | MIT | `Bolt` | keyboard, mouse and joystick input |
+| Silk.NET.Input.Glfw | 2.23.0 | MIT | `Bolt` | the GLFW back end of input, registered by hand (`Window`) |
 | Ultz.Native.GLFW (via Silk.NET.GLFW) | 3.4.0 | Zlib | `Bolt` | the native GLFW library |
 | StbImageSharp | 2.30.16 | Unlicense OR MIT | `Bolt` | decoding images for textures |
 | StbTrueTypeSharp | 1.26.13 | Unlicense OR MIT | `Bolt` | rasterising TrueType fonts |
@@ -96,7 +98,8 @@ and contain no third-party content.
 ## Sample media
 
 The IDE's build copies `samples/blitz` beside the application as `examples/` (`tools/Bolt.Ide/Bolt.Ide.csproj`), so
-two folders of media made by others ship with it, each with its own notice:
+all the example media made by others ship with it, each work with its `AUTHOR.txt` and `LICENSE.txt` and listed in the
+credits named above. Two folders have a notice of their own:
 
 | Folder | What | Licence | Notice |
 |---|---|---|---|
@@ -144,15 +147,13 @@ The five directly referenced packages are Avalonia, Avalonia.Desktop, Avalonia.T
 | HarfBuzzSharp.NativeAssets.Linux | 8.3.1.1 | MIT | native HarfBuzz for Linux |
 | HarfBuzzSharp.NativeAssets.macOS | 8.3.1.1 | MIT | native HarfBuzz for macOS |
 | HarfBuzzSharp.NativeAssets.WebAssembly | 8.3.1.1 | MIT | native HarfBuzz for WebAssembly (not used by the IDE) |
-| Microsoft.Extensions.DependencyModel | 9.0.9 | MIT | reads the application's dependency list (used by AvaloniaEdit) |
-| Microsoft.DotNet.PlatformAbstractions | 3.1.6 | the nuspec names a licence file in the package (`LICENSE.TXT`, the MIT licence) | platform names, used by the dependency reader |
+| Microsoft.Extensions.DependencyModel | 9.0.9 | MIT | the engine's own dependency (through Silk.NET.Core), not named in its table above |
+| Microsoft.DotNet.PlatformAbstractions | 3.1.6 | the nuspec names a licence file in the package (`LICENSE.TXT`, the MIT licence) | the engine's own dependency (through Silk.NET.Core), not named in its table above |
 | Silk.NET.Core | 2.23.0 | MIT | the engine's own dependency, not named in its table above |
 | Silk.NET.GLFW | 2.23.0 | MIT | the engine's own dependency, named in its table above only in a note |
 | Silk.NET.Input.Common | 2.23.0 | MIT | the engine's own dependency, not named in its table above |
-| Silk.NET.Input.Glfw | 2.23.0 | MIT | the engine's own dependency, not named in its table above |
 | Silk.NET.Maths | 2.23.0 | MIT | the engine's own dependency, not named in its table above |
 | Silk.NET.Windowing.Common | 2.23.0 | MIT | the engine's own dependency, not named in its table above |
-| Silk.NET.Windowing.Glfw | 2.23.0 | MIT | the engine's own dependency, named in its table above only in a note |
 
 The `WebAssembly` native packages come with SkiaSharp and HarfBuzzSharp whatever the platform; the IDE does not use
 them. The two licence files named in the table were opened: the ANGLE one is a "redistribution and use" notice of the
