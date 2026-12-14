@@ -129,16 +129,8 @@ public static class ExportCommand
         var settingsPath = Path.Combine(folder, ExportJson.FileName);
         var created = !File.Exists(settingsPath);
         var settings = created ? ExportJson.Default(file) : ExportJson.Read(settingsPath);
-        if (!string.Equals(settings.Program, Path.GetFileName(file), StringComparison.OrdinalIgnoreCase))
-            throw new ExportException($"This folder's {ExportJson.FileName} is for {settings.Program}, not {Path.GetFileName(file)}: " +
-                "one folder holds one game. Export that program, or move this one into a folder of its own.", ExportException.ProgramProblem);
-        string? icon = null;
-        if (settings.Icon is not null)
-        {
-            icon = Path.GetFullPath(Path.Combine(folder, settings.Icon));
-            if (!File.Exists(icon)) throw new ExportException($"The icon {settings.Icon} named in {ExportJson.FileName} is missing.", ExportException.ProgramProblem);
-            if (!ProjectWriter.IsPng(icon)) throw new ExportException($"The icon {settings.Icon} is not a PNG image.", ExportException.ProgramProblem);
-        }
+        if (SettingsProblem(settings, file, folder) is { } problem) throw new ExportException(problem, ExportException.ProgramProblem);
+        var icon = settings.Icon is null ? null : Path.GetFullPath(Path.Combine(folder, settings.Icon));
 
         // Checking: the program compiles, as bolt run --release compiles it.
         PrintedSource printed;
@@ -238,6 +230,20 @@ public static class ExportCommand
         }
     }
 
+    /// <summary>Why <paramref name="settings"/> cannot export <paramref name="file"/>: <c>export.json</c> is for another
+    /// program, or its icon is missing or not a PNG image. Null when they can.</summary>
+    public static string? SettingsProblem(ExportFile settings, string file, string folder)
+    {
+        if (!string.Equals(settings.Program, Path.GetFileName(file), StringComparison.OrdinalIgnoreCase))
+            return $"This folder's {ExportJson.FileName} is for {settings.Program}, not {Path.GetFileName(file)}: " +
+                "one folder holds one game. Export that program, or move this one into a folder of its own.";
+        if (settings.Icon is null) return null;
+        var icon = Path.GetFullPath(Path.Combine(folder, settings.Icon));
+        if (!File.Exists(icon)) return $"The icon {settings.Icon} named in {ExportJson.FileName} is missing.";
+        if (!ProjectWriter.IsPng(icon)) return $"The icon {settings.Icon} is not a PNG image.";
+        return null;
+    }
+
     static int Usage(TextWriter stderr, string error)
     {
         stderr.WriteLine("bolt: " + error);
@@ -268,15 +274,7 @@ public static class ExportCommand
         }
         var roots = host.SdkRoots ?? SdkFinder.Roots(toolsFolder, host.Environment);
         var sdk = SdkFinder.Find(roots);
-        var packagesReady = sdk is not null && File.Exists(ExportTools.PackagesMarker(toolsFolder, sdk.Version, kind, runtime));
-        if (sdk is not null && packagesReady) return sdk;
-
-        var what = new List<string>();
-        if (sdk is null) what.Add("Microsoft's .NET 10.0 SDK (about 250 MB to download)");
-        what.Add(kind == AppKind.Native
-            ? $"the native compiler's packages for {runtime} from nuget.org (about 100 MB)"
-            : $"the .NET runtime packages for {runtime} from nuget.org (about 50 MB)");
-        var list = string.Join(", and ", what);
+        if (ExportTools.ToDownload(sdk, toolsFolder, kind, runtime) is not { } list) return sdk!;
         stdout.WriteLine($"Exporting needs {list}. They go into {toolsFolder}; the computer's own .NET is not changed.");
         if (!getTools)
         {

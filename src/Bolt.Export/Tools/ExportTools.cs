@@ -45,6 +45,20 @@ public static class ExportTools
     public static string PackagesMarker(string toolsFolder, string sdkVersion, AppKind kind, string runtime) =>
         Path.Combine(PackagesFolder(toolsFolder), $".ready-{sdkVersion}-{(kind == AppKind.Native ? "native" : "dotnet-inside")}-{runtime}");
 
+    /// <summary>What exporting <paramref name="kind"/> for <paramref name="runtime"/> must download first, as one phrase
+    /// ("Microsoft's .NET 10.0 SDK (about 250 MB to download), and ..."); null when <paramref name="sdk"/> is there and
+    /// its packages were fetched.</summary>
+    public static string? ToDownload(DotnetSdk? sdk, string toolsFolder, AppKind kind, string runtime)
+    {
+        if (sdk is not null && File.Exists(PackagesMarker(toolsFolder, sdk.Version, kind, runtime))) return null;
+        var what = new List<string>();
+        if (sdk is null) what.Add("Microsoft's .NET 10.0 SDK (about 250 MB to download)");
+        what.Add(kind == AppKind.Native
+            ? $"the native compiler's packages for {runtime} from nuget.org (about 100 MB)"
+            : $"the .NET runtime packages for {runtime} from nuget.org (about 50 MB)");
+        return string.Join(", and ", what);
+    }
+
     /// <summary>The processor of this computer as <c>--processor</c> names it: <c>arm64</c> or <c>x64</c> (others by
     /// .NET's name, in lower case).</summary>
     public static string ThisProcessor() => System.Runtime.InteropServices.RuntimeInformation.OSArchitecture switch

@@ -152,6 +152,25 @@ public static partial class ExportJson
         }
     }
 
+    /// <summary>Why <paramref name="name"/> cannot be a game's name, as <see cref="Read"/> would say it; null when it can.</summary>
+    public static string? NameProblem(string name) =>
+        name.Trim().Length == 0 ? "The name is empty."
+        : name.Any(char.IsControl) ? "The name must not have control characters."
+        : null;
+
+    /// <summary>Why <paramref name="version"/> cannot be a game's version; null when it can.</summary>
+    public static string? VersionProblem(string version) =>
+        VersionPattern().IsMatch(version) ? null : "The version must be numbers with dots, such as 1.0 or 2.1.3.";
+
+    /// <summary><paramref name="file"/> with the three entries the IDE's window shows changed; the id and everything
+    /// else kept.</summary>
+    public static ExportFile WithShown(ExportFile file, string name, string version, string? icon) =>
+        file with { Settings = file.Settings with { Name = name.Trim(), Version = version.Trim() }, Icon = icon };
+
+    /// <summary>Writes <paramref name="file"/> as the <c>export.json</c> of <paramref name="folder"/>.</summary>
+    public static void Save(string folder, ExportFile file) =>
+        File.WriteAllText(Path.Combine(folder, FileName), Format(file));
+
     /// <summary>Writes <paramref name="file"/> as <c>export.json</c> text, every entry spelt out (the icon only when it
     /// is the maker's).</summary>
     public static string Format(ExportFile file)
