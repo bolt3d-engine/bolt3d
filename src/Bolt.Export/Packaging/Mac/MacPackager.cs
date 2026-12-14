@@ -6,11 +6,13 @@ namespace Bolt.Export.Packaging.Mac;
 ///
 /// <para>Builds with <c>dotnet publish</c>, every setting on the command line so the project stays plain: native is
 /// Native AOT optimised for speed at the processor's plain level (ILC's default, never the maker's own processor), with
-/// .NET inside is self-contained and trimmed with Aether.Physics2D kept whole; both use .NET's invariant globalisation.
-/// <c>osx-arm64</c>, or <c>osx-x64</c> for <c>x64</c> (untested).</para>
+/// .NET inside is self-contained, trimmed with Aether.Physics2D kept whole, and one file; both use .NET's invariant
+/// globalisation. <c>osx-arm64</c>, or <c>osx-x64</c> for <c>x64</c> (untested).</para>
 ///
 /// <para>The app: <c>Contents/MacOS/&lt;name&gt;</c> with the native libraries beside it (OpenAL Soft stays its own
-/// <c>libopenal.dylib</c>, which a player can replace), and for .NET inside the runtime and assemblies too;
+/// <c>libopenal.dylib</c>, which a player can replace). With .NET inside the runtime and every assembly are inside the
+/// executable (single-file publish): codesign takes every file in <c>Contents/MacOS</c> for code, and an assembly there
+/// could only carry its signature in extended attributes, which zip tools lose. Then
 /// <c>Contents/Resources/game</c> (the media), <c>icon.icns</c> (from <c>icon.png</c>, by sips and iconutil),
 /// <c>LICENSES.txt</c> and the marker <see cref="MacBundle.MarkerName"/>; <c>Contents/Info.plist</c>.</para>
 ///
@@ -59,24 +61,25 @@ public sealed class MacPackager : IAppPackager
         {
             var publish = Path.Combine(staging, "publish");
             log.Report($"Building      dotnet publish, {(request.Kind == ExportKind.Native ? "native" : ".NET inside")}, {rid}");
-            await Tool.RunAsync(dotnet, PublishArguments(projectFile, request.Kind, rid, publish, staging), "dotnet publish failed", ct,
+            var built = await Tool.RunAsync(dotnet, PublishArguments(projectFile, request.Kind, rid, publish, staging), "dotnet publish failed", ct,
                 project.Folder, BuildEnvironment).ConfigureAwait(false);
+            foreach (var advisory in Advisories(built)) log.Report("Warning       " + advisory);
 
-            var built = Path.Combine(staging, Path.GetFileName(app));
+            var next = Path.Combine(staging, Path.GetFileName(app));
             log.Report("Packing       " + Path.GetFileName(app));
             var executable = MacBundle.FileName(project.Settings.Name);
-            await AssembleAsync(project, request.Kind, rid, publish, built, executable, staging, ct).ConfigureAwait(false);
+            await AssembleAsync(project, request.Kind, rid, publish, next, executable, staging, ct).ConfigureAwait(false);
 
-            await SignAsync(built, executable, request.Kind, request.SignIdentity, staging, ct).ConfigureAwait(false);
+            await SignAsync(next, executable, request.Kind, request.SignIdentity, staging, ct).ConfigureAwait(false);
 
             RefuseIfNotOurs(app);
-            Swap(built, app, staging);
+            Swap(next, app, staging);
         }
         finally
         {
             try { Directory.Delete(staging, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
-        log.Report(request.SignIdentity is null ? UnsignedNote : string.Format(SignedNote, request.SignIdentity));
+        log.Report(request.SignIdentity is null or "-" ? UnsignedNote : string.Format(SignedNote, request.SignIdentity));
         return app;
     }
 
@@ -105,6 +108,8 @@ public sealed class MacPackager : IAppPackager
         {
             "publish", projectFile, "-c", "Release", "-r", rid, "-o", publish, "-nologo", "-nodeReuse:false",
             "--disable-build-servers", "-p:InvariantGlobalization=true", "-p:SatelliteResourceLanguages=en",
+            // A warning never stops an export (it is shown: see Advisories), whatever a Directory.Build.props above says.
+            "-p:TreatWarningsAsErrors=false",
         };
         if (kind == ExportKind.Native)
         {
@@ -115,19 +120,35 @@ public sealed class MacPackager : IAppPackager
         {
             var targets = Path.Combine(staging, "trim-roots.targets");
             File.WriteAllText(targets, TrimRoots);
-            arguments.AddRange(["-p:PublishAot=false", "-p:SelfContained=true", "-p:PublishTrimmed=true",
+            arguments.AddRange(["-p:PublishAot=false", "-p:SelfContained=true", "-p:PublishTrimmed=true", "-p:PublishSingleFile=true",
                 "-p:CustomAfterMicrosoftCommonTargets=" + targets]);
         }
         return arguments;
     }
 
-    /// <summary>Aether.Physics2D goes into the app as the package ships it (docs/third-party.md): the trimmer keeps it whole.
-    /// An item cannot be given on the command line, so this file is imported after the common targets.</summary>
+    /// <summary>The security advisories NuGet gave about the packages the app is built from (NU1901 to NU1904), each once,
+    /// without the project's path: they are worth the maker's eye (the native compiler 10.0.8 has one).</summary>
+    internal static IEnumerable<string> Advisories(string output) => output.Split('\n', StringSplitOptions.TrimEntries)
+        .Select(l => l.IndexOf("warning NU190", StringComparison.Ordinal) is var at and >= 0 ? l[(at + "warning ".Length)..] : null)
+        .OfType<string>()
+        .Select(l => l.IndexOf(" [", StringComparison.Ordinal) is var end and > 0 ? l[..end] : l)
+        .Distinct(StringComparer.Ordinal);
+
+    /// <summary>Aether.Physics2D goes into the app as the package ships it (docs/third-party.md): rooted, so the trimmer
+    /// keeps every member, and copied, so it does not rewrite the file either (rooting alone still rewrites it). Items
+    /// cannot be given on the command line, so this file is imported after the common targets.</summary>
     const string TrimRoots = """
         <Project>
           <ItemGroup Condition="'$(PublishTrimmed)' == 'true'">
             <TrimmerRootAssembly Include="Aether.Physics2D" />
           </ItemGroup>
+          <Target Name="BoltKeepAetherWhole" BeforeTargets="PrepareForILLink" Condition="'$(PublishTrimmed)' == 'true'">
+            <ItemGroup>
+              <ManagedAssemblyToLink Condition="'%(Filename)' == 'Aether.Physics2D'">
+                <TrimMode>copy</TrimMode>
+              </ManagedAssemblyToLink>
+            </ItemGroup>
+          </Target>
         </Project>
 
         """;
@@ -195,9 +216,9 @@ public sealed class MacPackager : IAppPackager
     // ----- signing -----
 
     /// <summary>Signs every Mach-O file inside the app, then the app (whose signature covers every other file). Ad hoc
-    /// without an identity; with one, the hardened runtime and a secure timestamp, and for .NET inside the JIT's
-    /// entitlement. Then checks the whole signature.</summary>
-    static async Task SignAsync(string app, string executable, ExportKind kind, string? identity, string staging, CancellationToken ct)
+    /// without an identity; with one, the hardened runtime, a secure timestamp and <see cref="MacBundle.Entitlements"/>.
+    /// Then checks the whole signature.</summary>
+    internal static async Task SignAsync(string app, string executable, ExportKind kind, string? identity, string staging, CancellationToken ct)
     {
         var options = new List<string> { "--force", "--sign", identity ?? "-" };
         if (identity is not null)
@@ -212,10 +233,10 @@ public sealed class MacPackager : IAppPackager
             await Tool.RunAsync("codesign", [.. options, file], "codesign failed on " + Path.GetFileName(file), ct).ConfigureAwait(false);
 
         var bundle = new List<string>(options);
-        if (identity is not null && kind == ExportKind.DotnetInside)
+        if (identity is not null)
         {
             var entitlements = Path.Combine(staging, "entitlements.plist");
-            File.WriteAllText(entitlements, MacBundle.JitEntitlements);
+            File.WriteAllText(entitlements, MacBundle.Entitlements(jit: kind == ExportKind.DotnetInside));
             bundle.AddRange(["--entitlements", entitlements]);
         }
         await Tool.RunAsync("codesign", [.. bundle, app], "codesign failed", ct).ConfigureAwait(false);

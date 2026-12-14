@@ -71,13 +71,16 @@ internal static class MacBundle
 
         """;
 
-    /// <summary>The entitlements of an app with .NET inside under the hardened runtime: its JIT writes code.</summary>
-    public const string JitEntitlements = """
+    /// <summary>The entitlements of an app under the hardened runtime. Library validation is off: OpenAL Soft is shipped as
+    /// a separate library so that a player can put in their own build (its licence, the LGPL, asks for that), and such a
+    /// library is not signed by the maker; an app signed ad hoc has no team at all, so with validation on it could load
+    /// none of its own libraries. With .NET inside, the JIT writes code, which needs <c>allow-jit</c>.</summary>
+    public static string Entitlements(bool jit) => $"""
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
         <plist version="1.0">
         <dict>
-        	<key>com.apple.security.cs.allow-jit</key>
+        {(jit ? "\t<key>com.apple.security.cs.allow-jit</key>\n\t<true/>\n" : "")}	<key>com.apple.security.cs.disable-library-validation</key>
         	<true/>
         </dict>
         </plist>

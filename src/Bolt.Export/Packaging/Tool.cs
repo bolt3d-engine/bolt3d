@@ -49,8 +49,17 @@ internal static class Tool
         string text;
         lock (output) text = output.ToString();
         if (process.ExitCode != 0)
-            throw new ToolFailedException(Path.GetFileName(file), $"{what} (exit code {process.ExitCode})", Tail(text));
+            throw new ToolFailedException(Path.GetFileName(file), $"{what} (exit code {process.ExitCode}):\n{Errors(text)}", Tail(text));
         return text;
+    }
+
+    /// <summary>What an error message shows of a failed tool's output: its error lines (MSBuild's <c>: error </c>), each
+    /// once, or else its last lines.</summary>
+    internal static string Errors(string text)
+    {
+        var lines = text.Split('\n', StringSplitOptions.TrimEntries).Where(l => l.Length > 0).ToArray();
+        var errors = lines.Where(l => l.Contains(": error ", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).Take(10).ToArray();
+        return string.Join("\n", errors.Length > 0 ? errors : lines.Skip(Math.Max(0, lines.Length - 10)));
     }
 
     /// <summary>The last lines of a tool's output, for an error message.</summary>
