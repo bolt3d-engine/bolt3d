@@ -1,0 +1,198 @@
+==============================================================================
+.NET
+==============================================================================
+
+The .NET runtime and libraries in this app are under the MIT License.
+Copyright (c) .NET Foundation and Contributors. https://github.com/dotnet/runtime
+Its own third-party notices:
+https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT
+
+MIT License
+
+Copyright (c) .NET Foundation and Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+Packages
+==============================================================================
+
+Package                               Version        Licence
+Silk.NET (OpenGL, Windowing, Input,   2.23.0         MIT
+  GLFW, OpenAL, Core, Maths)
+GLFW (Ultz.Native.GLFW)               3.4.0          Zlib
+OpenAL Soft (Silk.NET.OpenAL.Soft.    1.23.1         LGPL-2.0-or-later
+  Native)
+StbImageSharp                         2.30.16        Unlicense OR MIT (used under MIT)
+StbTrueTypeSharp                      1.26.13        Unlicense OR MIT (used under MIT)
+SharpGLTF.Core                        1.0.7          MIT
+Sprache                               2.3.1          MIT
+NLayer                                3.0.1          MIT
+NVorbis                               0.10.5         MIT
+BepuPhysics, BepuUtilities            2.5.0-beta.33  Apache-2.0
+Aether.Physics2D                      2.2.0          MS-PL
+pl_mpeg (ported into Bolt.Video)      -              MIT
+
+------------------------------------------------------------------------------
+Silk.NET: https://github.com/dotnet/Silk.NET
+Copyright (c) .NET Foundation and Contributors. MIT License (text below).
+
+SharpGLTF: https://github.com/vpenades/SharpGLTF
+Copyright (c) Vicente Penades. MIT License (text below).
+
+StbImageSharp and StbTrueTypeSharp: https://github.com/StbSharp
+Copyright (c) StbImageSharpTeam and StbTrueTypeSharpTeam; ports of stb by Sean
+Barrett. MIT License (text below).
+
+Sprache: https://github.com/sprache/Sprache
+Copyright Sprache Contributors 2017 (Nicholas Blumhardt and contributors).
+MIT License (text below).
+
+NLayer: https://github.com/naudio/NLayer
+Copyright (c) Mark Heath, Andrew Ward. MIT License (text below).
+
+NVorbis: https://github.com/NVorbis/NVorbis
+Copyright (c) 2020 Andrew Ward. MIT License (text below).
+
+pl_mpeg: https://github.com/phoboslab/pl_mpeg
+Copyright (c) Dominic Szablewski. MIT License (text below).
+
+The MIT License, for each of the above with its own copyright line:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+GLFW: https://www.glfw.org
+
+Copyright (c) 2002-2006 Marcus Geelnard
+Copyright (c) 2006-2019 Camilla Löwy
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would
+   be appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not
+   be misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source
+   distribution.
+
+------------------------------------------------------------------------------
+BepuPhysics and BepuUtilities: https://github.com/bepu/bepuphysics2
+Copyright (c) Bepu Entertainment LLC (Ross Nordby). Apache License, Version 2.0:
+the same text as Bolt3D's licence, above.
+
+------------------------------------------------------------------------------
+Aether.Physics2D: https://github.com/nkast/Aether.Physics2D
+Copyright (c) Kastellanos Nikolaos 2015-2024; based on the Farseer Physics
+Engine (Ian Qvist) and Box2D (Erin Catto). It ships unchanged, as its own file.
+
+Microsoft Public License (Ms-PL)
+
+This license governs use of the accompanying software. If you use the
+software, you accept this license. If you do not accept the license, do not
+use the software.
+
+1. Definitions
+
+The terms "reproduce," "reproduction," "derivative works," and "distribution"
+have the same meaning here as under U.S. copyright law.
+
+A "contribution" is the original software, or any additions or changes to the
+software.
+
+A "contributor" is any person that distributes its contribution under this
+license.
+
+"Licensed patents" are a contributor's patent claims that read directly on its
+contribution.
+
+2. Grant of Rights
+
+(A) Copyright Grant- Subject to the terms of this license, including the
+license conditions and limitations in section 3, each contributor grants you a
+non-exclusive, worldwide, royalty-free copyright license to reproduce its
+contribution, prepare derivative works of its contribution, and distribute its
+contribution or any derivative works that you create.
+
+(B) Patent Grant- Subject to the terms of this license, including the license
+conditions and limitations in section 3, each contributor grants you a
+non-exclusive, worldwide, royalty-free license under its licensed patents to
+make, have made, use, sell, offer for sale, import, and/or otherwise dispose of
+its contribution in the software or derivative works of the contribution in
+the software.
+
+3. Conditions and Limitations
+
+(A) No Trademark License- This license does not grant you rights to use any
+contributors' name, logo, or trademarks.
+
+(B) If you bring a patent claim against any contributor over patents that you
+claim are infringed by the software, your patent license from such contributor
+to the software ends automatically.
+
+(C) If you distribute any portion of the software, you must retain all
+copyright, patent, trademark, and attribution notices that are present in the
+software.
+
+(D) If you distribute any portion of the software in source code form, you may
+do so only under this license by including a complete copy of this license
+with your distribution. If you distribute any portion of the software in
+compiled or object code form, you may only do so under a license that complies
+with this license.
+
+(E) The software is licensed "as-is." You bear the risk of using it. The
+contributors give no express warranties, guarantees or conditions. You may have
+additional consumer rights under your local laws which this license cannot
+change. To the extent permitted under your local laws, the contributors exclude
+the implied warranties of merchantability, fitness for a particular purpose and
+non-infringement.
+
+------------------------------------------------------------------------------
+OpenAL Soft: https://openal-soft.org, source at https://github.com/kcat/openal-soft
+(version 1.23.1). Under the GNU Library General Public License, version 2 or
+(at your option) any later version. It ships as a separate library beside the
+program (libopenal.dylib, libopenal.so or soft_oal.dll), which may be replaced
+with your own build of OpenAL Soft. The licence's text follows.
+

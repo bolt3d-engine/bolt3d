@@ -564,6 +564,14 @@ program with the compiling half (below), so `PrintFile` carries the same two mar
 which compiles printed code in memory and loads it, is test-only: it lets the suites run through printed C#
 (`docs/testing.md`, "Running the suites through printed C#").
 
+The rest of `src/Bolt.Export` is `bolt export` (`docs/bolt-cli.md`), up to a ready C# project: `ExportCommand` (the
+steps and exit codes; `ExportArguments` its options), `ExportJson` (`export.json`), `Packing/` (`MediaPacker`: what is
+packed, links, limits, warnings; `FixedPaths`), `Tools/` (`SdkFinder`, `ExportTools`, `IToolInstaller`: the SDK, the
+packages and the system's linker) and `ProjectWriter` (`Game.csproj`, `Game.cs`, `Program.cs`, `game/`, `LICENSES.txt`
+made of the embedded `Licences/` texts and the repository's `LICENSE` and `NOTICE`, `icon.png`). The project then goes to an
+`IAppPackager` (`Packaging/IAppPackager.cs`, with `ExportProject` and `ExportRequest`), which builds the app for the
+system; `AppPackagers.ForThisSystem()` picks it, and until one is built it is `UnbuiltPackager`, which stops with code 3.
+
 ## The compiling half and the runtime half
 
 `Bolt`, `Bolt.Audio`, `Bolt.Video`, `Bolt.Physics` and `Bolt.Blitz` are built with `<IsAotCompatible>true</IsAotCompatible>`,

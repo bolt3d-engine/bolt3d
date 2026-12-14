@@ -1,0 +1,15 @@
+{
+  "program": "main.bb",
+  "id": "emberwall-y9ml",
+  "name": "Emberwall",
+  "version": "1.0",
+  "exclude": [
+    "shots",
+    "save.dat",
+    "settings.cfg"
+  ],
+  "compat3d": true,
+  "pixelLighting": false,
+  "fullscreen": "program",
+  "refresh": 60
+}

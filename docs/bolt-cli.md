@@ -1,6 +1,7 @@
 # The `bolt` command-line tool
 
-`bolt` runs Blitz BASIC programs (`.bb` files) on the Bolt engine, in a real window, and checks them without running them.
+`bolt` runs Blitz BASIC programs (`.bb` files) on the Bolt engine, in a real window, checks them without running them, and
+exports them as apps.
 It also has a small debugger that works at the console.
 
 ```
@@ -341,6 +342,116 @@ The pages are read from `help/` beside the program (the installed application), 
 it (a build in the repository); the variable `BOLT_HELP` names another folder. The guides are in `agent/` beside
 `help/` in the application, with the agent skill (below).
 
+### `bolt export <file.bb> [options]`
+
+Turns the program into an app for the computer it runs on, for players who do not have Bolt. Plain `bolt export` makes
+a native app; `--dotnet-inside` makes an app with .NET inside, which needs nothing else installed.
+
+```
+$ bolt export game/main.bb --dotnet-inside
+Checking      ok
+Packing       52 files, 8.5 MB of media
+Tools         .NET SDK 10.0.300
+Compiling     Cargo Hill 1.0, with .NET inside, macOS (Apple silicon)
+Done          game/export/macos-arm64/Cargo Hill.app (40 MB)
+```
+
+**Packaging is not built yet for any system.** The export checks the program, packs its media, makes sure of the tools
+and writes the C# project, then stops with code 3 and "Packaging for this system is not built yet". `--keep-code`
+keeps that project, to look at.
+
+Options:
+
+| Option | What it does |
+| --- | --- |
+| `--dotnet-inside` | Makes the app with .NET inside. |
+| `--processor x64` or `arm64` | The other processor of the same system; the default is this computer's. For native apps only on macOS. |
+| `--out <folder>` | Where the result goes. The default is `export` in the program's folder. |
+| `--list` | Checks the program and lists every file that would be packed, with its size; builds nothing and writes nothing. |
+| `--sign <identity>` | macOS: signs the app with this certificate (as `security find-identity -v -p codesigning` names it). Without it the app is signed ad hoc, and other Macs warn before opening it. |
+| `--get-tools` | Downloads what the chosen kind of app needs, and builds nothing. Giving this option is the yes. It works with or without a file. |
+| `--allow-large` | Packs more than 1 GB or 20,000 files. |
+| `--keep-code` | Keeps the C# project in `code` in the result folder (also when the export fails after writing it). |
+
+#### What goes into the app
+
+Everything in the program's folder and below, except `.bb` files, hidden files (names starting with `.`),
+`export.json`, the `export` folder (and the `--out` folder) and what `exclude` in `export.json` names. The number of
+files and their size are always shown.
+
+- Files that look private or like your own saves are named in a warning, and so are files git ignores: names such as
+  `save*`, `*.sav`, `progress*`, `settings*`, `*score*`, `*.key` and `*.pem`. They are packed unless `exclude` names them.
+- Links are packed only if they lead to somewhere inside the folder; others are named in a warning and left out.
+- Above 1 GB or 20,000 files the export stops, unless `--allow-large` is given. It refuses a home folder, a folder
+  above it, and the root of a disk.
+- Media outside the program's folder are not packed. A string in the program that names a fixed path starting with
+  `../`, `/`, `\` or a drive (`C:\`) is warned about, with file and line.
+- Commands the program calls that Bolt does not have are listed as `missing: <name>`, as `bolt check` lists them.
+
+#### `export.json`
+
+The settings file beside the program. The first export writes it if it is missing, and says so; every later one
+checks it, and an unknown or wrong entry stops the export and is named (exit code 1).
+
+```json
+{
+  "program": "main.bb",
+  "id": "cargo-hill-7f3a",
+  "name": "Cargo Hill",
+  "version": "1.0",
+  "icon": "icon.png",
+  "exclude": ["shots", "progress.cfg", "settings.cfg"],
+  "compat3d": true,
+  "pixelLighting": false,
+  "fullscreen": "program",
+  "refresh": 60
+}
+```
+
+| Entry | What it is |
+| --- | --- |
+| `program` | The `.bb` file in this folder the settings belong to. One folder holds one game: exporting another program from it is refused. |
+| `id` | Letters, digits and `-`. Names the game's save folder and, as `bolt3d.<id>`, the Mac bundle. The first export makes it from the name and four random characters. **Changing it after the game is given to anyone makes players' saves disappear from the game.** |
+| `name` | The app's name. The first export takes the folder's name for `main.bb`, the file's name otherwise. |
+| `version` | Numbers with dots: `1.0`, `2.1.3`. |
+| `icon` | A PNG in the program's folder or below. Without it the app has Bolt's icon. |
+| `exclude` | Names of files and folders relative to the program, with `*` for any characters within a name: `"shots"`, `"*.cfg"`, `"media/draft-*"`. A folder's name leaves out everything in it. Names match in any case. |
+| `compat3d`, `pixelLighting`, `fullscreen`, `refresh` | What `--no-compat-3d` (as `false`), `--pixel-lighting`, `--fullscreen`/`--windowed` and `--refresh` do for `bolt run`. `fullscreen` is `program`, `always` or `never`; `refresh` 0 to 1000. |
+
+The five games in `samples/blitz/games` each have one that leaves their saves, settings and screenshots out.
+
+#### The export tools
+
+Exporting needs a .NET 10.0 SDK and, the first time, the packages for the chosen kind of app from nuget.org (the
+native compiler, or the .NET runtime and its trimmer). `bolt export` uses the newest 10.0 SDK on the computer, looking
+in Bolt's own `export-tools` folder, `DOTNET_ROOT`, the `dotnet` on the `PATH`, the system's usual places and
+`~/.dotnet`. If there is none, it downloads Microsoft's SDK with Microsoft's install script into `export-tools`; the
+computer's own .NET is not changed. Packages go into `export-tools/packages`, so later exports work offline.
+
+`export-tools` is in Bolt's data folder (`~/Library/Application Support/Bolt3D` on macOS, `~/.local/share/bolt3d` on
+Linux, `%LOCALAPPDATA%\Programs\Bolt3D` on Windows), or where the environment variable `BOLT_EXPORT_TOOLS` says.
+
+Nothing is downloaded without a yes. In a terminal `bolt export` says what is missing and asks once. With nobody to
+answer (standard input redirected, as in a script), it stops with code 3 and names `--get-tools`.
+
+Native apps also need the system's linker, which Bolt cannot install: Xcode's command line tools on macOS
+(`xcode-select --install`), Visual Studio Build Tools with "Desktop development with C++" on Windows, `clang` and the
+zlib development package on Linux. If it is missing, the export says how to get it and mentions `--dotnet-inside`; it
+never switches to the other kind by itself.
+
+#### The C# project
+
+The export writes an ordinary C# project into a working folder, then hands it to the packager for the system:
+
+| File | What it is |
+| --- | --- |
+| `Game.csproj` | A net10.0 console app referencing the installed Bolt libraries. No publish settings: the packager gives those. |
+| `Game.cs` | The printed program. Source files are named relative to the program, so no path of your computer is in it. |
+| `Program.cs` | Runs the program as an exported game, with the settings of `export.json`. |
+| `game/` | The packed media. |
+| `LICENSES.txt` | Bolt's licence and notice, .NET's and each package's. Your game's own `CREDITS.md` is packed like any file. |
+| `icon.png` | Your icon, or Bolt's. |
+
 ### `bolt --help`
 
 Prints the usage (`-h` and `help` with no topic do the same).
@@ -358,8 +469,9 @@ to run, and the agent reads their output and the screenshots as it reads any fil
 | Code | Meaning |
 | --- | --- |
 | 0 | The program ended (by itself, with `End`, by closing its window, or by `q` in the debugger); `check` succeeded. A program can ask for another code with Bolt's own `ExitCode` command (for automated tests). |
-| 1 | Compile error, or the file was not found. A compile error is printed to standard error as `file(line,col): text`. |
+| 1 | Compile error, or the file was not found; for `bolt export` also a wrong `export.json`, or a folder it will not pack. A compile error is printed to standard error as `file(line,col): text`. |
 | 2 | Runtime error, printed to standard error as `file.bb(line): text`. In debug mode the Blitz call stack follows, innermost first, one `  at Function (file.bb(line))` per call and `  at main program` last. |
+| 3 | `bolt export`: a tool is missing or failed (the export tools, the system's linker, or packaging). The message says what to do. |
 | 64 | Bad usage: unknown command or option, missing file name, a bad `--refresh`. The usage is printed to standard error. |
 | 70 | An internal error in the tool or the engine. See "Internal errors" below. |
 | 69 | No display to open a window on (see [Headless runs](#headless-runs)). |

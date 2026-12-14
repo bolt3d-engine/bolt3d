@@ -1,0 +1,15 @@
+{
+  "program": "main.bb",
+  "id": "dustline-ql2o",
+  "name": "Dustline",
+  "version": "1.0",
+  "exclude": [
+    "shots",
+    "settings.cfg",
+    "best.sav"
+  ],
+  "compat3d": true,
+  "pixelLighting": false,
+  "fullscreen": "program",
+  "refresh": 60
+}

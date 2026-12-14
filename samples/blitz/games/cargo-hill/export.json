@@ -1,0 +1,15 @@
+{
+  "program": "main.bb",
+  "id": "cargo-hill-2moe",
+  "name": "Cargo Hill",
+  "version": "1.0",
+  "exclude": [
+    "shots",
+    "progress.cfg",
+    "settings.cfg"
+  ],
+  "compat3d": true,
+  "pixelLighting": false,
+  "fullscreen": "program",
+  "refresh": 60
+}
