@@ -56,6 +56,8 @@ Options:
 | `--net-host` | `StartNetGame` hosts a game at once instead of searching the network for one. Cannot be used with `--net-join`. See "Multiplayer" in `docs/blitz-differences.md`. | `bolt run samples/blitz/netgame/main.bb --net-host` |
 | `--net-join <address>` | `StartNetGame` joins the game at that address (an IP or a host name, with an optional `:port`) instead of searching. Cannot be used with `--net-host`. | `bolt run samples/blitz/netgame/main.bb --net-join 192.168.1.20` |
 | `--net-port <n>` | The first port the net game commands use (1 to 65535). The default is 47700; a host takes the first free one of eight ports from there. | `bolt run game.bb --net-port 48000` |
+| `--tweak <name>=<value>` | Sets the tweak `name` (see `Tweak`) for this run, before every file. Give it as often as needed; a later value for the same name wins. After the run, each name the program never asked for is named on standard error. | `bolt run game.bb --tweak player/jump=9` |
+| `--tweaks <file>` | Reads tweak values from a file of `name = value` lines, after `--tweak` and before `tweaks.cfg` beside the program. Give it as often as needed; a later file wins. A missing file is a usage error (64). | `bolt run game.bb --tweaks hard.cfg` |
 | `-- <words>` | Everything after `--` becomes the program's `CommandLine()`, joined by single spaces. | `bolt run game.bb -- level 2` makes `CommandLine()` return `level 2` |
 
 The options for unattended runs (`--frames`, `--fixed-time`, `--shot`, `--shot-dir`, `--input`, `--headless`,
@@ -166,7 +168,7 @@ surface, exactly as in a window, so shots, `ReadPixel` and `SaveBuffer` see the 
 Exit code 69 also comes from any run whose first window cannot be opened because there is no display (an SSH session
 on Linux without `--headless`), with the same advice, instead of an internal error.
 
-### `bolt check <file.bb> [--release] [--json]`
+### `bolt check <file.bb> [--release] [--tweaks] [--json]`
 
 Compiles the program, including its `Include` files, and does not run it. It prints `ok`, then one line
 `missing: <name>` for each command the program calls that Bolt does not implement yet, named as Blitz3D's command table
@@ -200,6 +202,9 @@ program may mean what it says (a space game with no gravity). They look at every
 | `BOLT105` | One entity gets a dynamic body (`EntityBody` with mass) and an `EntityType`: a body is never a source of Blitz's `Collisions`. |
 | `BOLT106` | `PlayMusic` of an OGG, MP3 or WAV file in a program that never asks `ChannelPlaying`: music plays once. |
 | `BOLT107` | `If x <> Null And x\field ...`: `And` evaluates both sides, so the field of `Null` is read. |
+| `BOLT108` | A `Tweak`, `TweakInt` or `TweakOn` whose name is not text in quotes: `--tweaks` cannot list it. |
+| `BOLT109` | A tweak whose default, written as a number, is outside its range written as numbers. |
+| `BOLT110` | The same tweak name asked for with another kind, default or range somewhere else. |
 
 ```
 $ bolt check game.bb
@@ -208,6 +213,16 @@ warning: game.bb(12,2): EntityBody is used but WorldGravity never is: bodies hav
 ```
 
 None of them fires on Blitz3D's own samples and tutorials or on the games in `samples/blitz/games` (a test checks both).
+
+With `--tweaks`, `check` also lists every `Tweak`, `TweakInt` and `TweakOn` call in the program and its includes, one
+line each: the name (`?` when it is not text in quotes), the default and the range as written, and where it is:
+
+```
+$ bolt check main.bb --tweaks
+ok
+tweak: player/jump = 7.5 (2 to 15) main.bb(12,9)
+tweak: fx/fog = True (on or off) src/fx.bb(3,7)
+```
 
 A compile error whose message does not say what is wrong is followed by a **hint** on the next line of standard error,
 for the mistakes seen most: `Not` right after `And` or `Or` (`a And Not b` is not Blitz: `a And (Not b)` is), a
@@ -302,6 +317,8 @@ $ bolt run game.bb --json --headless --frames 120 --shot 60
 | `frames`, `shots` | (`run`) How many `Flip`s the program made, and the files `--shot` saved. |
 | `scenes` | (`run`) The dumps of `--dump-scene` (see [The scene dump](#the-scene-dump)). |
 | `output` | (`run`) What the program printed with `Print`, `Write` and `Input`. |
+| `tweaks` | (`run`) The tweaks the program asked for: `name`, `kind` (`float`, `int`, `switch`), `value`, `default`, `low`, `high`, `source` (`code`, `file`, `command-line`, `overlay`) and, from a file, `file`. (`check --tweaks`) The calls in the source: `name` (null when not text in quotes), `kind`, `default`, `low` and `high` as written, `file`, `line`, `column`. |
+| `watches` | (`run`) The last value given to `Watch` for each name: `name`, `value`. |
 | `log` | The lines that would have gone to standard error. |
 
 ### `bolt new game <folder> [--title <text>]`

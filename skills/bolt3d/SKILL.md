@@ -47,6 +47,7 @@ camera effects). You cannot watch the window, so every check below runs unattend
 - The working directory is the `.bb` file's folder: load media by paths relative to it.
 - Keep settings with `SetPref "volume", 0.8` and read them with `Pref$`, `PrefInt` or `PrefFloat`: no file code, saved for the next run.
 - `Clamp`, `Lerp`, `Remap`, `Wrap`, `Approach`, `Damp`, `AngleDiff`, `Ease` and `Noise` are built in; recipes (frame time, camera shake, smooth follow, easing) are under `bolt help topics`, "Cookbook".
+- Tune numbers with `Tweak("player/jump", 7.5, 2, 15)`: try values with `bolt run ... --tweak player/jump=9`, keep them in `tweaks.cfg`; `bolt check --tweaks` lists them.
 - Programs with Bolt's own commands do not run on real Blitz3D. That is fine for new work.
 
 Start a game from the template: `bolt new game <name>` (a menu, settings saved to a file, credits, an autotest mode).

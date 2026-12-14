@@ -1587,6 +1587,29 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   before. Recipes built on them (frame time, camera shake, smooth follow, easing menus) are in the help's cookbook,
   `docs/help/cookbook/`.
 
+### Tweaks
+
+- **`Tweak#(name$, value#, low#, high#)`**, **`TweakInt(name$, value, low, high)`**, **`TweakOn(name$, value)`**:
+  values tuned while the game is made, read where they are used. The value comes from the strongest source that has
+  one: `bolt run --tweak name=value`, then the files of `--tweaks` (the last given wins), then `tweaks.cfg` in the
+  program's start folder, then `value`. The files hold one `name = value` line each; blank lines, lines without `=`
+  and lines starting with `#` or `;` are skipped. Numbers are read with a dot whatever the system's language;
+  `TweakInt` rounds halves to even, as Blitz converts; a switch reads `1`/`0`, `on`/`off`, `true`/`false`, `yes`/`no`.
+  Names are matched in any letter case and cannot be empty or contain `=` or a line break (error: `A tweak name cannot
+  be empty or contain "=" or a line break: "<name>"`). `low#` and `high#` given the wrong way round are swapped.
+- **Warnings**, in debug mode, once each in the debug log: a value outside its range (it is still used), text that is
+  not a value (the next source is used), a default outside its range, and the same name asked for with another kind,
+  default or range (the first is used). After a `bolt run`, each `--tweak` name the program never asked for is named
+  on standard error. `bolt check` warns about a name not in quotes (BOLT108), a literal default outside its literal
+  range (BOLT109) and a name declared differently in two places (BOLT110); `bolt check --tweaks` lists every call.
+- **`Watch name$, value$`**: shows a value under a name; the latest is kept. `bolt run --json` reports the tweaks
+  (name, kind, value, default, range, source) and the watched values.
+- **Where the file is.** `tweaks.cfg` is read when the program first uses a tweak or `Watch`, from the program's start
+  folder under `bolt run` and in the IDE, and from the game's folder in a game made with `bolt export`, which packs
+  it: the tuned values ship with the game. Nothing writes it during a run yet; the engine class behind it is
+  `Bolt.Blitz.TweakTable` (`BlitzRunOptions.Tweaks`), whose `Set` and `Save` are for the overlay that will change
+  values while the game runs. Recipe: the help's cookbook page "Tuning with tweaks".
+
 ### Model formats Blitz3D does not read
 
 `LoadMesh` and `LoadAnimMesh` (and, for glTF, `LoadAnimSeq`) also read some formats that real Blitz3D does not. For such a file Blitz3D returns 0, so

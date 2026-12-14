@@ -18,8 +18,9 @@ public static class BoltCli
                    [--mute] [--fullscreen | --windowed] [--net-host | --net-join <address>] [--net-port <n>]
                    [--frames <n>] [--fixed-time] [--shot <frames>] [--shot-dir <folder>] [--input <script>]
                    [--headless] [--timeout <seconds>] [--dump-scene <frames>] [--json]
+                   [--tweak <name>=<value>]... [--tweaks <file>]...
                    [-- <command line for the program>]
-          bolt check <file.bb> [--release] [--json]
+          bolt check <file.bb> [--release] [--tweaks] [--json]
         {ExportArguments.Usage}
           bolt new game <folder> [--title <text>]
           bolt help [<Command> | <category> | topics | agents | cli | differences | export]
@@ -68,6 +69,10 @@ public static class BoltCli
                              After these frames, list every 3D entity: handle, class, name, position, rotation,
                              body velocity and mass, hidden, parent (in the JSON with --json).
           --timeout <s>      Stop the program after s seconds of real time (exit 124), printing where it was.
+          --tweak <name>=<value>
+                             Set a tweak (Tweak, TweakInt, TweakOn) for this run; give it as often as needed.
+          --tweaks <file>    Read tweak values from a file of name = value lines (after --tweak, before tweaks.cfg).
+                             With check: list every tweak in the program with its default, range and place.
           --json             (run and check) One JSON object on standard output: errors with file, line, column,
                              code and message (and hint or stack), warnings, missing commands, frames, shots,
                              what the program printed, and the standard error lines.

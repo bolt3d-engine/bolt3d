@@ -30,6 +30,7 @@ Short recipes that combine a few commands into something most games need, each w
 - [Camera shake](cookbook/camera-shake.md): a smooth shake that grows with each hit and dies away, with `Noise`.
 - [Smooth follow](cookbook/smooth-follow.md): a camera that catches up with the player, with `Damp`.
 - [Menus that slide in](cookbook/tweening.md): movement that slows down or bounces as it arrives, with `Ease` and `Lerp`.
+- [Tuning with tweaks](cookbook/tuning.md): numbers that decide how the game feels, changed without editing the code, with `Tweak`.
 
 ## The language
 
@@ -91,4 +92,5 @@ Bolt adds 146 commands that Blitz3D does not have, and the categories marked (Bo
 - [Terrain](category:terrain): Landscapes drawn from a height map.
 - [Text](category:text): Writing text on the graphics screen.
 - [Texture](category:texture): Pictures wrapped on 3D models.
+- [Tweak](category:tweak): Values tuned while the game is made, changed without editing the code (Bolt's own).
 - [Not implemented](category:not-implemented): Blitz3D commands that Bolt does not provide.
