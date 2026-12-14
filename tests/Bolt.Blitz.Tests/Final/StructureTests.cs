@@ -14,7 +14,7 @@ public class StructureTests
         {
             "BlitzCommandAttribute", "BlitzCompileException", "BlitzConvert", "BlitzData", "BlitzEndException", "BlitzGraphics", "BlitzKind",
             "BlitzObject", "BlitzObjectHandles", "BlitzObjectList", "BlitzProgram", "BlitzRunOptions", "BlitzRuntime", "BlitzRuntimeException", "BlitzVector",
-            "ConsoleCommands", "ConsoleHost", "DebugAction", "DebugFrame", "DebugPause", "DebugVariable", "FullscreenChoice", "HandleTable",
+            "ConsoleCommands", "ConsoleHost", "DebugAction", "DebugFrame", "DebugPause", "DebugVariable", "ExportedGame", "ExportedGameSettings", "FullscreenChoice", "HandleTable",
             "IBlitzDebugger", "IBlitzHost", "NetGameOptions", "NetGameStart", "PrintedCode", "PrintedDebug", "PrintedProgram", "SourcePosition", "TestHost", "TypeTag", "WindowHost",
         };
         var publicTypes = typeof(BlitzProgram).Assembly.GetExportedTypes()

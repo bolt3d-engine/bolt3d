@@ -24,6 +24,10 @@ public sealed class BlitzRunOptions
     public FullscreenChoice Fullscreen { get; set; }
     public string? WorkingDirectory { get; set; }
 
+    /// <summary>The player's save folder of an exported game (<see cref="ExportedGame"/> sets it); null for
+    /// <c>bolt run</c> and the IDE, whose programs save beside themselves.</summary>
+    public string? SaveFolder { get; init; }
+
     /// <summary>3D compatibility with Blitz3D (default on; <c>bolt run --no-compat-3d</c> turns it off): textures are
     /// stretched up to power-of-two sizes, as Blitz3D does, and at most 8 lights (the first 8) light the world. Off:
     /// textures keep their size and up to 32 lights count. Read when Graphics3D opens the world.</summary>
