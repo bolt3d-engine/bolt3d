@@ -25,6 +25,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Bolt.Export\Bolt.Export.csproj" />
     <ProjectReference Include="..\..\src\Bolt.Blitz\Bolt.Blitz.csproj" />
+    <!-- Built, not referenced: MacAppTests compare an exported game's output with bolt run's. -->
+    <ProjectReference Include="..\..\tools\Bolt.Cli\Bolt.Cli.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

@@ -564,6 +564,28 @@ program with the compiling half (below), so `PrintFile` carries the same two mar
 which compiles printed code in memory and loads it, is test-only: it lets the suites run through printed C#
 (`docs/testing.md`, "Running the suites through printed C#").
 
+### Packing an app: `Bolt.Export.Packaging`
+
+`IAppPackager.PackageAsync(project, request, log, ct)` turns an export project (the folder `bolt export` writes:
+`Game.csproj`, `Game.cs`, `Program.cs`, `game/`, `LICENSES.txt`, `icon.png`) into an app and gives its path.
+`MacPackager` (`Packaging/Mac`) makes `<out>/<Name>.app`:
+
+- `dotnet publish` with every setting on the command line, so the project stays plain: native is `PublishAot` with
+  `OptimizationPreference=Speed` and no `IlcInstructionSet` (the compiler's baseline, never the maker's processor);
+  with .NET inside it is self-contained, trimmed and one file, with Aether.Physics2D rooted and copied unchanged (a
+  targets file passed as `CustomAfterMicrosoftCommonTargets`, since items cannot be given on the command line). Both
+  use `InvariantGlobalization`. Build servers and node reuse are off (a server left running holds the output pipes).
+- `Contents/MacOS` holds only code: the executable, `libglfw.3.dylib` and `libopenal.dylib` (OpenAL Soft stays a file
+  of its own). One-file publish keeps the assemblies out of it, because codesign takes every file there for code.
+  `Contents/Resources` has `game/`, `icon.icns` (sips and iconutil), `LICENSES.txt` and the marker
+  `made-with-bolt.txt`; `Info.plist` has `bolt3d.<id>`, the name, the version, the icon, `NSHighResolutionCapable` and
+  the executable's own minimum macOS (read from its Mach-O header).
+- Signed ad hoc; with `--sign <identity>`, with that identity under the hardened runtime, a secure timestamp, library
+  validation off (a player may put in their own OpenAL Soft) and, with .NET inside, `allow-jit`. Then
+  `codesign --verify --strict --deep`.
+- Built in a hidden `.bolt-export-*` folder beside the result and swapped in when finished; a result without the marker
+  is never replaced (`PackagingException`). A tool that is missing or fails is a `ToolFailedException`.
+
 ## The compiling half and the runtime half
 
 `Bolt`, `Bolt.Audio`, `Bolt.Video`, `Bolt.Physics` and `Bolt.Blitz` are built with `<IsAotCompatible>true</IsAotCompatible>`,

@@ -66,6 +66,13 @@ public sealed class MacPackagerTests : IDisposable
         Assert.Contains("<TrimmerRootAssembly Include=\"Aether.Physics2D\" />", File.ReadAllText(targets));
     }
 
+    [Fact] public void Security_advisories_of_the_build_are_shown_once()
+    {
+        const string line = "/x/Bolt.csproj : warning NU1903: Package 'Microsoft.DotNet.ILCompiler' 10.0.8 has a known high severity vulnerability, https://github.com/advisories/GHSA-p3jp-9v83-76w9 [/x/Game.csproj]";
+        var advisories = MacPackager.Advisories(line + "\n" + line.Replace("Bolt.csproj", "Bolt.Blitz.csproj") + "\nwarning CS0168: unused\n").ToList();
+        Assert.Equal(["NU1903: Package 'Microsoft.DotNet.ILCompiler' 10.0.8 has a known high severity vulnerability, https://github.com/advisories/GHSA-p3jp-9v83-76w9"], advisories);
+    }
+
     [MacFact] public void Info_plist_is_valid_and_escaped()
     {
         var path = Path.Combine(root, "Info.plist");
@@ -74,6 +81,16 @@ public sealed class MacPackagerTests : IDisposable
         Assert.Equal("Fish & <Chips>", plist.GetProperty("CFBundleName").GetString());
         Assert.Equal("bolt3d.x", plist.GetProperty("CFBundleIdentifier").GetString());
         Assert.True(plist.GetProperty("NSHighResolutionCapable").GetBoolean());
+    }
+
+    [MacTheory, InlineData(false), InlineData(true)]
+    public void Entitlements_are_valid(bool jit)
+    {
+        var path = Path.Combine(root, "entitlements.plist");
+        File.WriteAllText(path, MacBundle.Entitlements(jit));
+        var plist = Plist(path);
+        Assert.True(plist.GetProperty("com.apple.security.cs.disable-library-validation").GetBoolean());
+        Assert.Equal(jit, plist.TryGetProperty("com.apple.security.cs.allow-jit", out var allow) && allow.GetBoolean());
     }
 
     [MacFact] public void Minimum_macOS_of_an_executable() =>
