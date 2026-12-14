@@ -15,12 +15,14 @@
 ; first 17 m inland from the sea's edge free of grass: a wide beach, where five parasols stand (MakeBeach); rounded
 ; river stones lie along the brook from the cave's mouth to the sea (MakeBrookStones), with more stones, tufts of
 ; grass and low bushes where it runs out over the sand (MouthStones). Every stone on the island, in the cave and on
-; the sea bed too, is an instance of one of eighteen rounded shapes built from spheres (MakeStoneShapes,
-; MakeRoundStone: six shapes in three colourings, StoneGroup lays a group of them). The brook's water flows
-; downstream (its textures scroll in UpdateIsland) and fades into its banks and into the sea. For the animals: beachX#,
-; beachZ# is the sand at the water's edge east of the brook's mouth (about 40, -59), and stoneX/Y/Z#(0 ..
-; stoneCount-1) are the tops of flat-topped boulders by the brook, from the cave down. The animals themselves are
-; in life.bb (MakeLife, UpdateLife, called from here), the pirate home in the hall in home.bb (MakeHome, called
+; the sea bed too, is a copy of one of eighteen rounded shapes built from spheres (MakeStoneShapes,
+; MakeRoundStone: six shapes in three colourings, StoneGroup lays a group of them), baked into one mesh for each
+; kind and square of 20 m (PlaceStone): a few dozen meshes instead of a thousand entities, far cheaper to draw and to
+; shadow. The brook's water flows downstream (its textures scroll in UpdateIsland) and fades into its banks and into
+; the sea. For the animals: beachX#, beachZ# is the sand at the water's edge east of the brook's mouth (about 40,
+; -59), and stoneX/Y/Z#(0 .. stoneCount-1) are the tops of flat-topped boulders by the brook, from the cave down.
+; The animals themselves are in life.bb (MakeLife, UpdateLife, called from here), the pirate home in the hall in
+; home.bb (MakeHome, called
 ; from here after MakeCaveThings), and the story (the bat, the breaking bottle, physics, the blinding) in story.bb
 ; (MakeStory last of all, UpdateStory storyTime# once islandInto# is known), the disco on the sea bed in disco.bb
 ; (DiscoPlace from MakeShallows, which keeps its seaweed and stones off the floor with KeepOffDisco; MakeDisco,
@@ -134,8 +136,11 @@ Global islandPalm                        ; the leaning palm (MakeForest), for th
 Global tuft, lowBush                     ; a tuft of grass and a low bush (MakeForest), for the brook's mouth (MouthStones)
 Const ROUND_STONES=6                     ; shapes of the rounded stones (MakeRoundStone): 0 and 1 flat-topped boulders
 Const STONE_LAND=0, STONE_CAVE=6, STONE_SEA=12   ; the first of each kind's six: dry, wet and dark, green under the sea
-Dim roundStone(3*ROUND_STONES-1)         ; (hidden; every stone on the island is an instance of one of them)
+Dim roundStone(3*ROUND_STONES-1)         ; (hidden; every stone on the island is a copy of one of them)
 Dim roundStoneTop#(3*ROUND_STONES-1)     ; the height of each one's top above its middle, at scale 1
+Const STONE_CELL#=20, STONE_CELLS=16     ; the stones' meshes: one for each kind and square of 20 m, 16 x 16 of them
+Dim stoneCellMesh(2,STONE_CELLS*STONE_CELLS-1)   ; (0 until a stone is laid there)
+Global stoneGrey, stoneBumps, stoneWet   ; the textures every stone wears (MakeStoneShapes)
 Const PLANTS_MAX=2000
 Dim plantE(PLANTS_MAX-1), plantX#(PLANTS_MAX-1), plantZ#(PLANTS_MAX-1)   ; the plants' instances (Scatter, MoreBushes)
 Global plantCount
@@ -1634,27 +1639,50 @@ Function MakeRoundStone(v,kind,grey,bumps,wet)
 	Return m
 End Function
 
-; the eighteen shapes every stone on the island is an instance of (hidden again at the end of MakeIsland)
+; the eighteen shapes every stone on the island is a copy of (hidden again at the end of MakeIsland)
 Function MakeStoneShapes()
 	Local v,kind
-	Local grey=StoneGrain()
-	Local bumps=Bumps("rock-textures/rock_boulder_n.jpg")
-	Local wet=RoleTex("wet-stone/wet_spec.png",2)
+	stoneGrey=StoneGrain()
+	stoneBumps=Bumps("rock-textures/rock_boulder_n.jpg")
+	stoneWet=RoleTex("wet-stone/wet_spec.png",2)
 	For kind=0 To 2*ROUND_STONES Step ROUND_STONES
-		For v=0 To ROUND_STONES-1 : roundStone(kind+v)=MakeRoundStone(v,kind,grey,bumps,wet) : Next
+		For v=0 To ROUND_STONES-1 : roundStone(kind+v)=MakeRoundStone(v,kind,stoneGrey,stoneBumps,stoneWet) : Next
 	Next
+End Function
+
+; the mesh that holds the stones of kind (STONE_LAND, _CAVE or _SEA) in the square of 20 m round x, z: made, with the
+; textures and the finish MakeRoundStone gives that kind, by the first stone laid there
+Function StoneMesh(kind,x#,z#)
+	Local cx=Floor(x/STONE_CELL)+STONE_CELLS/2, cz=Floor(z/STONE_CELL)+STONE_CELLS/2
+	cx=Limit(cx,0,STONE_CELLS-1) : cz=Limit(cz,0,STONE_CELLS-1)
+	Local k=kind/ROUND_STONES, c=cz*STONE_CELLS+cx
+	If stoneCellMesh(k,c)=0
+		Local m=CreateMesh()
+		EntityTexture m,stoneGrey,0,0
+		EntityTexture m,stoneBumps,0,1
+		EntityTexture m,stoneWet,0,2
+		EntityShininess m,0.35
+		If kind=STONE_CAVE Then EntityShininess m,0.6
+		If kind=STONE_SEA Then EntityTexture m,causticsOn,0,3
+		EntityFX m,2
+		stoneCellMesh(k,c)=m
+	EndIf
+	Return stoneCellMesh(k,c)
 End Function
 
 ; one rounded stone of shape v (with its kind: STONE_SEA+2 ...), wide# and high# across and up (metres, about),
 ; standing on ground at height y under x, z with a share `sink` of its height below it; n varies its size a little
-; and turns it its own way. Returns the height of its top.
+; and turns it its own way. Its shape is copied, scaled, turned and moved into its place and added to the mesh of
+; its kind and square (StoneMesh). Returns the height of its top.
 Function PlaceStone#(v,wide#,high#,x#,y#,z#,sink#,n)
-	Local e=CopyEntityInstance(roundStone(v))
+	Local e=CopyMesh(roundStone(v))
 	Local sy#=high*(0.85+Jitter(n+3100)*0.3)
-	ScaleEntity e,wide*(0.9+Jitter(n+3300)*0.2),sy,wide*(0.9+Jitter(n+3500)*0.2)
+	ScaleMesh e,wide*(0.9+Jitter(n+3300)*0.2),sy,wide*(0.9+Jitter(n+3500)*0.2)
 	y=y+roundStoneTop(v)*sy*(1-2*sink)
-	PositionEntity e,x,y,z
-	RotateEntity e,(Jitter(n+3700)-0.5)*14,Jitter(n+3900)*360,(Jitter(n+4100)-0.5)*14
+	RotateMesh e,(Jitter(n+3700)-0.5)*14,Jitter(n+3900)*360,(Jitter(n+4100)-0.5)*14
+	PositionMesh e,x,y,z
+	AddMesh e,StoneMesh(v-(v Mod ROUND_STONES),x,z)
+	FreeEntity e
 	Return y+roundStoneTop(v)*sy
 End Function
 
