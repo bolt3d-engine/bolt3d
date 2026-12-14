@@ -64,7 +64,7 @@ internal sealed class SilkInput : IDisposable
     /// <summary>Starts a new frame of input: clears pressed/released flags and the wheel.</summary>
     public void Advance()
     {
-        _keyboard.State.Advance();
+        _keyboard.Advance();
         _mouse.Advance();
         foreach (var g in _gamepads) g.Advance();
     }

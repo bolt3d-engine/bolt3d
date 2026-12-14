@@ -7,7 +7,11 @@ internal static class GuiFonts
     const long KeepFrames = 120;
 
     static readonly Dictionary<(string Name, int Pixels), (Font Font, long LastUsed)> fonts = new();
+    static readonly Dictionary<(string Folder, string Name), string> resolved = new();
     static object? device;
+
+    /// <summary>How many times a font name was looked up on disk; for tests.</summary>
+    internal static int FileLookups { get; private set; }
 
     /// <summary>The font a theme names, at its size times the scale in whole pixels (at least 1). <c>builtin</c> is
     /// Bolt's built-in font; another name is a font file in the theme's folder, else an installed font, else the
@@ -25,20 +29,30 @@ internal static class GuiFonts
             device = current;
         }
         int pixels = Math.Max(1, (int)MathF.Round(spec.Size * scale));
-        string name = spec.Name == ThemeValues.BuiltinFont
-            ? spec.Name
-            : Path.GetFullPath(Path.Combine(theme.BaseFolder, spec.Name)) is var file && File.Exists(file)
-                ? file
-                : spec.Name;
-        var key = (name, pixels);
+        var key = (Resolve(theme.BaseFolder, spec.Name), pixels);
         if (fonts.TryGetValue(key, out var found) && !found.Font.IsDisposed)
         {
             fonts[key] = (found.Font, frame);
             return found.Font;
         }
-        var font = Load(name, pixels);
+        var font = Load(key.Item1, pixels);
         fonts[key] = (font, frame);
         return font;
+    }
+
+    // A font name as loaded: builtin, the full path of a file in the theme's folder, or else the name of an installed
+    // font. Looked up on disk once per folder and name.
+    static string Resolve(string folder, string name)
+    {
+        if (name == ThemeValues.BuiltinFont)
+            return name;
+        if (resolved.TryGetValue((folder, name), out string? found))
+            return found;
+        FileLookups++;
+        string file = Path.GetFullPath(Path.Combine(folder, name));
+        found = File.Exists(file) ? file : name;
+        resolved[(folder, name)] = found;
+        return found;
     }
 
     static Font Load(string name, int pixels)

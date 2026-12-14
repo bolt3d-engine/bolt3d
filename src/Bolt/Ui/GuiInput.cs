@@ -1,6 +1,4 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
-using System.Text;
 
 namespace Bolt.Ui;
 
@@ -44,18 +42,27 @@ public readonly record struct GuiInput
     /// <summary>Writes text to the clipboard, or null when there is no clipboard.</summary>
     public Action<string>? WriteClipboard { get; init; }
 
-    static readonly ConditionalWeakTable<Window, TypedText> typing = new();
     static readonly Key[] allKeys = Enum.GetValues<Key>().Where(k => k != Key.Unknown).ToArray();
     static readonly GamepadButton[] allPadButtons =
         Enum.GetValues<GamepadButton>().Where(b => b != GamepadButton.Unknown).ToArray();
 
-    /// <summary>Reads a window's input. It only reads: nothing is consumed, so the game sees the same input. The
-    /// characters typed are those since the last call for the same window (none at the first call).</summary>
+    /// <summary>Reads a window's input for this step (the step since the last frame ended or the last
+    /// <see cref="Window.PumpEvents"/>). It only reads: nothing is consumed, so the game sees the same input. Like
+    /// <see cref="Keyboard.WasPressed"/>, it gives the keys pressed and the characters typed in this step only, so
+    /// nothing typed while the GUI was not run arrives later; and two calls in one step give the same text, so take one
+    /// input per frame for each GUI, or a second GUI on the window sees the same typing.</summary>
     public static GuiInput From(Window window)
     {
         ArgumentNullException.ThrowIfNull(window);
-        var keyboard = window.Keyboard;
-        var mouse = window.Mouse;
+        return From(window.Keyboard, window.Mouse, window.Gamepads, window.Time, () => window.Clipboard,
+            text => window.Clipboard = text);
+    }
+
+    /// <summary>Reads the input of a keyboard, a mouse and the first of the gamepads, as <see cref="From(Window)"/>
+    /// does.</summary>
+    internal static GuiInput From(Keyboard keyboard, Mouse mouse, IReadOnlyList<Gamepad> gamepads, double time,
+        Func<string?>? readClipboard, Action<string>? writeClipboard)
+    {
         var pressed = new HashSet<Key>();
         var down = new HashSet<Key>();
         foreach (var key in allKeys)
@@ -64,7 +71,7 @@ public readonly record struct GuiInput
             if (keyboard.IsDown(key)) down.Add(key);
         }
         var pad = new HashSet<GamepadButton>();
-        if (window.Gamepads.Count > 0 && window.Gamepads[0] is { IsConnected: true } gamepad)
+        if (gamepads.Count > 0 && gamepads[0] is { IsConnected: true } gamepad)
             foreach (var button in allPadButtons)
                 if (gamepad.WasPressed(button)) pad.Add(button);
         return new GuiInput
@@ -74,28 +81,13 @@ public readonly record struct GuiInput
             PointerPressed = mouse.WasPressed(MouseButton.Left),
             PointerReleased = mouse.WasReleased(MouseButton.Left),
             Wheel = mouse.Wheel,
-            Typed = typing.GetValue(window, w => new TypedText(w)).Take(),
+            Typed = keyboard.TypedThisStep,
             KeysPressed = pressed,
             KeysDown = down,
             PadPressed = pad,
-            Time = window.Time,
-            ReadClipboard = () => window.Clipboard,
-            WriteClipboard = text => window.Clipboard = text,
+            Time = time,
+            ReadClipboard = readClipboard,
+            WriteClipboard = writeClipboard,
         };
-    }
-
-    // Collects a window's typed characters between two calls of From.
-    sealed class TypedText
-    {
-        readonly StringBuilder text = new();
-
-        public TypedText(Window window) => window.Keyboard.CharTyped += c => text.Append(c);
-
-        public string Take()
-        {
-            string s = text.ToString();
-            text.Clear();
-            return s;
-        }
     }
 }
