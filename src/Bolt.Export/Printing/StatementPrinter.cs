@@ -295,6 +295,9 @@ internal sealed class StatementPrinter(Names names, StringBuilder output)
 
         protected override Expression VisitBinary(BinaryExpression node)
         {
+            // A compound assignment's conversion lambda is visited by the base, which reaches VisitLambda and is refused;
+            // the loop below would visit the same node again, for ever.
+            if (node.Conversion is not null) return base.VisitBinary(node);
             var rights = new Stack<Expression>();
             Expression left = node;
             while (left is BinaryExpression { Conversion: null } binary)

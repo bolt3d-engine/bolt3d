@@ -39,9 +39,10 @@ static class RoslynBackend
         return value as PrintedProgram ?? throw new InvalidOperationException("BoltGame.Game.Program is not a PrintedProgram");
     }
 
-    /// <summary>Prints a bound program with its original file names, compiles it and gives what the tree back end gives.
-    /// Needs the whole-program printer (Task 8).</summary>
-    public static CompiledProgram Compile(BoundProgram bound) => throw new NotImplementedException("Task 8");
+    /// <summary>Prints a bound program with its original file names, compiles it and gives what the tree back end gives:
+    /// a back end for <c>BlitzProgram.Backend</c>.</summary>
+    public static CompiledProgram Compile(BoundProgram bound) =>
+        Load(ProgramPrinter.Print(ProgramCompiler.Trees(bound), name => name)).Compiled;
 
     /// <summary>Compiles C# into an assembly of its own collectible load context. Compile errors throw
     /// <see cref="InvalidOperationException"/> with the first five diagnostics, each with the printed line it is on.</summary>

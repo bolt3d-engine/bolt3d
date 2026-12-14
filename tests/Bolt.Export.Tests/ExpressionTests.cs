@@ -8,7 +8,7 @@ namespace Bolt.Export.Tests;
 
 /// <summary>Values printed from expression trees: literals, operators, calls, conversions, storage. Most tests build a
 /// node by hand and compare the printed text; the ones about Blitz programs bind a program and print a value from its
-/// finished trees. The tests that run whole programs both ways wait for the program printer (Task 8).</summary>
+/// finished trees; the others run whole programs both ways (<see cref="BothWays"/>).</summary>
 public class ExpressionTests
 {
     /// <summary>A new <see cref="Names"/> with <paramref name="locals"/> numbered from 0, then the node printed at the
@@ -46,7 +46,7 @@ public class ExpressionTests
         Assert.Equal("v0_y - (v0_y - v0_y)", Print(Expression.Subtract(y, Expression.Subtract(y, y)), y));
     }
 
-    [Fact(Skip = "Task 8")] public void Long_expressions_compile()
+    [Fact] public void Long_expressions_compile()
     {
         foreach (var source in new[] {
             "y = 1\nx = " + string.Join(" + ", Enumerable.Repeat("y", 3000)) + "\nPrint x",
@@ -59,7 +59,7 @@ public class ExpressionTests
         }
     }
 
-    [Fact(Skip = "Task 8")] public void Names_never_clash()
+    [Fact] public void Names_never_clash()
     {
         var (trees, printed) = BothWays.Run("""
             Global score = 7
@@ -84,14 +84,14 @@ public class ExpressionTests
         Assert.Equal(trees, printed);
     }
 
-    [Fact(Skip = "Task 8")] public void Division_by_zero_is_a_runtime_error()
+    [Fact] public void Division_by_zero_is_a_runtime_error()
     {
         var (trees, printed) = BothWays.Run("x = 5\nz = 0\nPrint x / z\nPrint x Mod z");
         Assert.Contains("(3): Integer divide by zero", trees);
         Assert.Equal(trees, printed);
     }
 
-    [Fact(Skip = "Task 8")] public void Odd_values_survive()
+    [Fact] public void Odd_values_survive()
     {
         var (trees, printed) = BothWays.Run("Print $80000000 / -1\nPrint 2147483647 + 1\nf# = 0 : Print 1.0/f\nPrint -0.0\nPrint \"café {0} \\ q\"");
         Assert.Equal(trees, printed);
@@ -328,7 +328,7 @@ public class ExpressionTests
     // ----- every value of the samples and games -----
 
     /// <summary>Each statement-level value of every sample and game, in release and debug mode, prints: the node kinds
-    /// the binder builds are all known. (Whether the printed code compiles and runs the same is Task 8's check.)</summary>
+    /// the binder builds are all known. (That the printed code compiles is <see cref="ProgramTests.Every_sample_prints_and_compiles"/>.)</summary>
     [Fact] public void Every_value_of_the_samples_prints()
     {
         var root = AppContext.BaseDirectory;

@@ -7,7 +7,7 @@ using Bolt.Export;
 namespace Bolt.Export.Tests;
 
 /// <summary>Method bodies printed from expression trees: variables, statements, labels, jumps and switches. The unit tests
-/// compare printed bodies exactly; the ones that run whole programs both ways wait for the program printer (Task 8).</summary>
+/// compare printed bodies exactly; the others run whole programs both ways (<see cref="BothWays"/>).</summary>
 public class StatementTests
 {
     /// <summary>The finished trees of a program bound in release mode.</summary>
@@ -24,7 +24,7 @@ public class StatementTests
         return output.ToString().Replace("\r\n", "\n");
     }
 
-    [Fact(Skip = "Task 8")] public void Control_flow_runs_the_same()
+    [Fact] public void Control_flow_runs_the_same()
     {
         foreach (var source in new[] {
             "For i = 1 To 3 : Print i : Next",
@@ -227,6 +227,9 @@ public class StatementTests
         Refused(Expression.Block([a], Expression.Switch(a, Expression.SwitchCase(Expression.Empty(), a))), "constant");
         var inside = Expression.Label("inside");
         Refused(Expression.Block([a], Expression.Goto(inside), Expression.IfThen(Expression.Equal(a, a), Expression.Label(inside))), "branch");
+        // A binary node with a conversion lambda is refused, not visited for ever.
+        var p = Expression.Parameter(typeof(string), "p");
+        Refused(Expression.Block([s], Expression.Coalesce(s, Expression.Constant(""), Expression.Lambda<Func<string, string>>(p, p)), Expression.Empty()), "lambda");
     }
 
     // ----- printed bodies compile -----
@@ -273,7 +276,7 @@ public class StatementTests
     // ----- every body of the samples and games -----
 
     /// <summary>Every body of every sample and game, in release and debug mode, prints: the statement shapes the binder
-    /// builds are all known. (Whether the printed programs compile and run the same is Task 8's check.)</summary>
+    /// builds are all known. (That the printed programs compile is <see cref="ProgramTests.Every_sample_prints_and_compiles"/>.)</summary>
     [Fact] public void Every_body_of_the_samples_prints()
     {
         var root = AppContext.BaseDirectory;
