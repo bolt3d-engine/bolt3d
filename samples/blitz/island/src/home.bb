@@ -327,12 +327,12 @@ Function MakeHome()
 	If chest=0 Then RuntimeError "Missing model media/pirate-kit-2/chest.glb"
 	Repaint chest,kit
 	ScaleEntity chest,0.65,0.65,0.65
-	Local shut=CopyEntity(chest)
+	Local shut=CopyEntity(chest)       ; copied before it is opened: the shut one keeps the file's own pose, lid down
 	SetAnimTime chest,17,0
 	HomeFloor 51,-1,0.9
-	PositionEntity chest,placeX,CAVE_FLOOR,placeZ : RotateEntity chest,0,placeYaw+15,0
+	PositionEntity chest,placeX,CaveFloorY(placeX,placeZ),placeZ : RotateEntity chest,0,placeYaw+15,0
 	HomeFloor 43.5,-1,0.7
-	PositionEntity shut,placeX,CAVE_FLOOR,placeZ : RotateEntity shut,0,placeYaw-8,0
+	PositionEntity shut,placeX,CaveFloorY(placeX,placeZ),placeZ : RotateEntity shut,0,placeYaw-8,0
 
 	; crates beyond the open chest, one on another, and a crate of bottles
 	Local crate=HomeModel("pirate-kit-2/crate.glb",0.6)
@@ -354,6 +354,6 @@ Function MakeHome()
 	Darken pole,140,128,110
 	ScaleEntity pole,0.2,0.2,0.2
 	HomeFloor 37.6,-1,0.6
-	PositionEntity pole,placeX,CAVE_FLOOR,placeZ
+	PositionEntity pole,placeX,CaveFloorY(placeX,placeZ),placeZ
 	RotateEntity pole,0,placeYaw,0
 End Function

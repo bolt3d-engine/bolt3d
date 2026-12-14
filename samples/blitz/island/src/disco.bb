@@ -14,7 +14,8 @@
 ;
 ; Cheap to draw: the floor is one mesh whose vertex colours change, the beams one mesh and their spots on the floor
 ; another, whose vertices are put where they are every frame; no lights (the beams are additive, full bright cones).
-; The whole disco is hidden, and not moved, while the camera is far from it or looks away (Near, life.bb).
+; The whole disco is hidden, and not moved, while the camera is far from it or looks away (Near, life.bb); the
+; beams, which fog would not soften, fade out over the last 8 m before that (FadeBeams).
 ;
 ; The shark is the shark sample's ("Shark low poly", CC0, media/shark), its body bent by moving its vertices and its
 ; moves those of the sample, at half the size; the radio is Kenney's (furniture kit, CC0); the crabs are life.bb's
@@ -34,6 +35,7 @@ Global discoSlopeX#, discoSlopeZ#
 Global discoStart#
 Global discoRoot, discoFloor, discoBall, discoBeams, discoSpots, discoShark, discoRadio
 Global discoSharkCount
+Global discoFade#=1                      ; how bright the beams are drawn (FadeBeams)
 Dim discoSharkV#(1023,2)     ; the shark's own vertices
 Dim discoCrab(DISCO_CRABS-1)
 Dim discoCrabX#(DISCO_CRABS-1), discoCrabZ#(DISCO_CRABS-1)
@@ -174,8 +176,25 @@ Function MakeDisco()
 	HideEntity discoRoot
 End Function
 
+; the beams and their spots at brightness fade (0..1): their vertex colours scaled (additive: darker is fainter)
+Function FadeBeams(fade#)
+	Local s=GetSurface(discoBeams,1), spots=GetSurface(discoSpots,1), k, i, v
+	For k=0 To DISCO_BEAMS-1
+		v=k*(DISCO_BEAM_SIDES+1)
+		VertexColor s,v,beamR(k)*0.4*fade,beamG(k)*0.4*fade,beamB(k)*0.4*fade
+		For i=1 To DISCO_BEAM_SIDES
+			VertexColor s,v+i,beamR(k)*0.12*fade,beamG(k)*0.12*fade,beamB(k)*0.12*fade
+		Next
+		For i=0 To 3 : VertexColor spots,k*4+i,beamR(k)*fade,beamG(k)*fade,beamB(k)*fade : Next
+	Next
+	discoFade=fade
+End Function
+
 Function UpdateDisco(t#)
 	If Not Shown(discoRoot,Near(discoX,discoZ,40)) Then Return
+	; the beams are not fogged: from 32 m out they fade, gone at 40 m where the disco is hidden (no pop from the shallows)
+	Local fade#=Limit((40-Sqr((discoX-islandCamX)^2+(discoZ-islandCamZ)^2))/8,0,1)
+	If fade<>discoFade Then FadeBeams fade
 	Local beat#=(t-discoStart)/0.4
 	Local b=Floor(beat), f#=beat-b                ; which beat, and how far into it
 	Local hop#=Sin(f*180)
