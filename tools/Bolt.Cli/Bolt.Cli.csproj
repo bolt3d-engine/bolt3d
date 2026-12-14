@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Bolt.Blitz\Bolt.Blitz.csproj" />
+    <ProjectReference Include="..\..\src\Bolt.Export\Bolt.Export.csproj" />
   </ItemGroup>
 
   <!-- The apphost looks for Bolt.Cli.dll next to itself whatever its own name is, so a copy named bolt works. -->

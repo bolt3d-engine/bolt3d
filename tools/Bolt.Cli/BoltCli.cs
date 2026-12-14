@@ -1,9 +1,10 @@
 using Bolt.Blitz;
 using Bolt.Blitz.NetGame;
+using Bolt.Export;
 
 namespace Bolt.Cli;
 
-/// <summary>The <c>bolt</c> tool: <c>bolt run file.bb</c>, <c>bolt check file.bb</c>, <c>bolt --help</c>. Everything it reads
+/// <summary>The <c>bolt</c> tool: <c>bolt run file.bb</c>, <c>bolt check file.bb</c>, <c>bolt export file.bb</c>, <c>bolt --help</c>. Everything it reads
 /// and writes goes through the streams it is given, so that tests can run it without a process.</summary>
 public static class BoltCli
 {
@@ -16,14 +17,16 @@ public static class BoltCli
                    [--mute] [--fullscreen | --windowed] [--net-host | --net-join <address>] [--net-port <n>]
                    [-- <command line for the program>]
           bolt check <file.bb> [--release]
+        {ExportArguments.Usage}
           bolt --help
 
         run      Compiles the program and runs it in a window. Debug mode is the default: runtime errors show the
                  Blitz call stack, and Stop, Ctrl+C and Ctrl+Break pause the program at a debugger prompt on the console.
         check    Compiles only. Prints "ok", then "missing: <name>" for each command the program calls that is not
                  implemented yet.
+        {ExportArguments.HelpText}
 
-        Options:
+        Options of run and check:
           --release          No debug-mode checks and no debugger (faster). Stop does nothing; Ctrl+C ends the program.
           --no-wait          Close the window when the program ends without waiting for a key.
           --refresh <hz>     The rate Flip and VWait run at (default 60, at most 1000; 0 follows the monitor).
@@ -40,17 +43,22 @@ public static class BoltCli
           --net-port <n>     The first port the net game commands use (default {NetLimits.DefaultPort}).
           -- <words...>      Everything after -- is the program's CommandLine(), joined by single spaces.
 
-        Exit codes: 0 the program ended, 1 compile error or file not found, 2 runtime error, 64 bad usage, 70 internal error,
-        130 ended by Ctrl+C.
+        Exit codes: 0 the program ended, 1 compile error or file not found, 2 runtime error, 3 (export) a tool is missing
+        or failed, 64 bad usage, 70 internal error, 130 ended by Ctrl+C.
         """;
 
     /// <param name="hostFactory">Makes the host the program runs on from its options; null (or a factory returning null):
     /// a window.</param>
     /// <param name="environment">Reads an environment variable (BOLT_TRACE); null: the process's.</param>
+    /// <param name="exportHost">What <c>bolt export</c> uses of the computer; null: the real one, asking questions only
+    /// when standard input is not redirected.</param>
     /// <returns>The exit code.</returns>
     public static int Run(string[] args, TextReader stdin, TextWriter stdout, TextWriter stderr,
-        Func<BlitzRunOptions, IBlitzHost?>? hostFactory = null, Func<string, string?>? environment = null)
+        Func<BlitzRunOptions, IBlitzHost?>? hostFactory = null, Func<string, string?>? environment = null, ExportHost? exportHost = null)
     {
+        if (args.Length > 0 && args[0] == "export")
+            return ExportCommand.Run(args[1..], stdin, stdout, stderr,
+                exportHost ?? new ExportHost { Interactive = !Console.IsInputRedirected, Environment = environment ?? Environment.GetEnvironmentVariable });
         try { return Execute(args, stdin, stdout, stderr, hostFactory); }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
