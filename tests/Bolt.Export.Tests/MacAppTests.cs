@@ -107,6 +107,13 @@ public sealed class MacAppTests(CargoHillApps apps, ITestOutputHelper output) : 
             var aether = File.ReadAllBytes(typeof(nkast.Aether.Physics2D.Dynamics.World).Assembly.Location);
             Assert.True(bundle.AsSpan().IndexOf(aether) >= 0, "Aether.Physics2D.dll is not in the app whole");
         }
+        // No path of the maker's computer in the code: the repository, the temporary folder (where the project is built),
+        // the home folder.
+        var code = File.ReadAllBytes(executable);
+        foreach (var path in new[] { Repo.Root, Path.GetTempPath().TrimEnd('/'), Path.GetFullPath(Path.GetTempPath()).TrimEnd('/'),
+                     "/private" + Path.GetTempPath().TrimEnd('/'), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })
+            foreach (var encoding in new System.Text.Encoding[] { System.Text.Encoding.UTF8, System.Text.Encoding.Unicode })
+                Assert.True(code.AsSpan().IndexOf(encoding.GetBytes(path)) < 0, $"{path} is in the executable");
         output.WriteLine("Contents/MacOS: " + string.Join(", ", Directory.GetFileSystemEntries(macOS).Select(Path.GetFileName).Order()));
 
         var resources = Path.Combine(app, "Contents", "Resources");

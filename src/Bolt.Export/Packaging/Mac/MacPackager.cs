@@ -126,6 +126,8 @@ public sealed class MacPackager : IAppPackager
             var targets = Path.Combine(staging, "trim-roots.targets");
             File.WriteAllText(targets, TrimRoots);
             arguments.AddRange(["-p:PublishAot=false", "-p:SelfContained=true", "-p:PublishTrimmed=true", "-p:PublishSingleFile=true",
+                // No symbols of the trimmed libraries: their debug entries would name the build folder of this computer.
+                "-p:TrimmerRemoveSymbols=true",
                 "-p:CustomAfterMicrosoftCommonTargets=" + targets]);
         }
         return arguments;
