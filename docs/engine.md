@@ -553,6 +553,17 @@ ears.Set(camera.GetPosition(global: true), camera.Velocity, forward, up);
 hum.SetPosition(car.GetPosition(global: true), car.Velocity);
 ```
 
+## Printing a program as C#: Bolt.Export
+
+`src/Bolt.Export` is the export path's printer. `BlitzPrinter.PrintFile(mainFile)` loads, binds and prints a program and
+its Include files as one C# file and gives a `PrintedSource`: the code (a `BoltGame.P` class that builds against Bolt's
+libraries and runs as `bolt run` runs the program), the source files it was printed from, named relative to the main
+file's folder so that no path of the maker's computer is printed, and the commands it calls that Bolt does not
+implement (`CommandsMissing`). Printing is always release: an exported program has no debugger. The printer binds the
+program with the compiling half (below), so `PrintFile` carries the same two marks; the code it prints needs neither. `tests/Shared/RoslynBackend.cs`,
+which compiles printed code in memory and loads it, is test-only: it lets the suites run through printed C#
+(`docs/testing.md`, "Running the suites through printed C#").
+
 ## The compiling half and the runtime half
 
 `Bolt`, `Bolt.Audio`, `Bolt.Video`, `Bolt.Physics` and `Bolt.Blitz` are built with `<IsAotCompatible>true</IsAotCompatible>`,

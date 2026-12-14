@@ -9,6 +9,7 @@
 | `tests/Bolt.Audio.Tests` | The sound library: file readers and decoders, channels, streaming, 3D sound, hostile files, on a silent stand-in for the sound card | nothing (a sound device only for the opt-in device tests) |
 | `tests/Bolt.Blitz.Tests` | The Blitz BASIC compiler, runtime and the `bolt` tool, without a window; the conformance programs | nothing (the corpus, fetched once, for the corpus tests) |
 | `tests/Bolt.Blitz.SmokeTests` | Blitz programs in real windows: drawing, text, images, pixels, input, 3D, the tutorials, the demos, the examples and 3D samples bundled with Blitz3D, the `bolt` executable | a desktop session and a graphics driver |
+| `tests/Bolt.Export.Tests` | The C# printer (`src/Bolt.Export`): printed expressions, statements and programs, each run both ways (trees and printed C#) with equal transcripts; every sample and game prints and compiles; no maker's path in printed code; the IL scan that printed code calls only the runtime half (`AotTests`) | nothing |
 | `tests/Bolt.Ide.Tests` | The IDE (`tools/Bolt.Ide.Core`, `tools/Bolt.Ide`): the core without a UI (catalog, scanner, completion, compile check, help library and pages, run launcher, settings); the window headless, with no window on screen (Avalonia.Headless); and two real runs | nothing (see below) |
 
 ```
@@ -118,7 +119,7 @@ after a change to the OpenAL code, and listen.
 
 `src/Bolt.Export` prints a bound program as one C# file (the way a game is exported). With `BOLT_PRINTED_CSHARP=1`,
 `Bolt.Blitz.Tests` and `Bolt.Blitz.SmokeTests` run every program they load through that file instead of through the
-expression trees: a module initializer in each project (`PrintedSwitch.cs`) sets the loader's back end to
+expression trees: a module initializer (`tests/Shared/PrintedSwitch.cs`, linked into both projects) sets the loader's back end to
 `tests/Shared/RoslynBackend.cs`, which prints the program, compiles the C# in memory with Roslyn and runs it. Without
 the variable nothing changes. A `bolt` process that a test starts is a separate process and still runs on trees.
 
