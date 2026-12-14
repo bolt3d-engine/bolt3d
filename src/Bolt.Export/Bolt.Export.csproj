@@ -14,6 +14,15 @@
     <InternalsVisibleTo Include="Bolt.Blitz.SmokeTests" />
   </ItemGroup>
 
+  <!-- What every exported app carries: LICENSES.txt is made of these, and icon.png is Bolt's unless the game has its own. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="Bolt.Export.LICENSE.txt" Visible="false" />
+    <EmbeddedResource Include="..\..\NOTICE" LogicalName="Bolt.Export.NOTICE.txt" Visible="false" />
+    <EmbeddedResource Include="Licences\packages.txt" LogicalName="Bolt.Export.packages.txt" />
+    <EmbeddedResource Include="Licences\LGPL-2.0.txt" LogicalName="Bolt.Export.LGPL-2.0.txt" />
+    <EmbeddedResource Include="..\..\tools\Bolt.Ide\Assets\bolt3d.png" LogicalName="Bolt.Export.icon.png" Visible="false" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Bolt.Blitz\Bolt.Blitz.csproj" />
   </ItemGroup>
