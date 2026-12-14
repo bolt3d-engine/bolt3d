@@ -8,7 +8,7 @@ using Avalonia.Styling;
 using Bolt.Ide.Core;
 using AvaloniaWindow = Avalonia.Controls.Window;
 
-/// <summary>Pictures of the IDE window and a help page, in both themes, for the look reports. Does nothing unless the
+/// <summary>Pictures of the IDE window, a help page and the export window, in both themes, for the look reports. Does nothing unless the
 /// environment variable BOLT_IDE_PICTURES names the folder to write them to.</summary>
 public class PictureTests
 {
@@ -76,6 +76,13 @@ public class PictureTests
             TestIde.Pump();
             Save(helpWindow, Path.Combine(folder, $"help-{name}.png"));
             owner.ProgramModel.Stop();
+
+            // File > Export… on Cargo Hill, as this computer would show it.
+            var export = ExportWindow.Build(Bolt.Export.ExportPreview.Read(Path.Combine(game, "main.bb")), out _);
+            export.Show();
+            TestIde.Pump();
+            Save(export, Path.Combine(folder, $"export-{name}.png"));
+            export.Close();
         }
     }
 
