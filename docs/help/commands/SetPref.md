@@ -11,7 +11,7 @@ Saves a value under a name, so that the game still has it the next time it runs.
 - The game needs no file code. Bolt writes the file on `Flip` when a value has changed, and once more when the program ends.
 - Names are case-sensitive: `"Volume"` and `"volume"` are two values. A name cannot be empty and cannot contain `=` or a line break. Such a name stops the program with `A preference name cannot be empty or contain "=" or a line break: "<name>"`. A value with a line break stops it with `A preference value cannot contain a line break`.
 - Spaces at either end of a value and `=` inside it are kept.
-- If the file cannot be written, the game goes on. The values stay, the next `Flip` tries again, and one line goes to the debug log.
+- If the file cannot be written, the game goes on. The values stay, Bolt tries again after the next change and when the program ends, and one line goes to the debug log.
 - `bolt export` never packs `.prefs` into the app, so the values you set while you make the game do not reach the players.
 - Blitz3D does not have this command, so a program that uses it does not run on real Blitz3D.
 

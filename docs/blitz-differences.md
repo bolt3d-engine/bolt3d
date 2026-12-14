@@ -1558,9 +1558,9 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   class behind it is `Bolt.Preferences` ([engine](engine.md#preferences)).
 - **When it is written.** On `Flip`, only when a value changed since the last save, so at most once a frame, and once
   more when the run ends; `ClearPrefs` makes the next save delete the file. A save that fails does not stop the
-  program: the values stay, the next save tries again, and the first failure of the run writes one line to the debug
-  log. `bolt export` never packs `.prefs` (it leaves out hidden files), so the values set while making the game do
-  not reach the players. No sample uses them yet.
+  program: the values stay, Bolt tries again after the next change and when the program ends, and the first failure
+  of the run writes one line to the debug log. `bolt export` never packs `.prefs` (it leaves out hidden files), so the
+  values set while making the game do not reach the players. No sample uses them yet.
 
 ### Model formats Blitz3D does not read
 

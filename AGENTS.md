@@ -176,7 +176,7 @@ played. `ChannelLowPass`/`ChannelHighPass` muffle or thin a channel, `WorldRever
 - File names: `\` and `/` both work, and names are matched in any case on every system, so Windows-style paths in a
   program work on macOS and Linux. Save data with `WriteFile`/`ReadFile` in the program's folder.
 - Settings (volume, controls, best score) need no file code: `SetPref "volume", 0.8` saves, `Pref$`, `PrefInt` and
-  `PrefFloat` read back, also in the next run (the file `.prefs`, written on `Flip`).
+  `PrefFloat` read back, also in the next run (the file `.prefs`, written on `Flip` and when the program ends).
 - `IsWindows()`, `IsLinux()`, `IsMacOS()` tell the program where it runs.
 
 ## Structure of a finished small game

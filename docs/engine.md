@@ -40,14 +40,17 @@ you call `Save`.
 ```csharp
 using Bolt;
 
-var prefs = Preferences.Open("settings.prefs");
+var prefs = Preferences.Open(Path.Combine(AppContext.BaseDirectory, ".prefs"));
 var volume = prefs.GetFloat("volume", 0.8f);
 prefs.Set("volume", 0.5f);
 prefs.Set("player", "Ada");
 prefs.SaveIfChanged();
 ```
 
-- `Preferences.Open(path)` never throws for the file: a missing or unreadable file gives an empty store.
+- `Preferences.Open(path)` never throws for the file: a missing or unreadable file gives an empty store. It keeps the
+  full path (`Path`); a null or empty path throws `ArgumentException`. Give it a full path, as above: a relative one is
+  taken from the current directory, which is not always the program's folder. An installed game whose folder is
+  read-only should use a save folder instead.
 - `Get(key, fallback)` gives the text; `GetInt`, `GetFloat` and `GetBool` give a number or true/false, or the fallback
   when there is no value or it is not one. `GetBool` reads `1`/`true` and `0`/`false` (any case).
 - `Set(key, value)` takes text, `int`, `float` (written with a dot whatever the system's language) or `bool` (`1` or
@@ -62,8 +65,8 @@ prefs.SaveIfChanged();
   out. A save writes a temporary file in the same folder and moves it into place, so a crash never leaves half a file.
 - It is not thread-safe.
 
-The Blitz commands `SetPref`, `Pref$` and the others use it, with the file `.prefs` in the program's start folder
-([Blitz differences](blitz-differences.md#commands-blitz3d-does-not-have)).
+The Blitz commands `SetPref`, `Pref$` and the others use it, with the file `.prefs` in the program's start folder, or
+in the save folder of an exported game ([Blitz differences](blitz-differences.md#saved-settings)).
 
 ## Engine API added in Milestone 1
 
