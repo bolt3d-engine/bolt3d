@@ -8,7 +8,7 @@ namespace Bolt.Export.Testing;
 
 /// <summary>Compiles printed C# in memory with Roslyn and loads it, as a test back end: the code is compiled in release
 /// mode against the platform and Bolt's libraries, on a thread with 64 MB of stack (Roslyn recurses into deep
-/// expressions), and loaded into its own collectible <see cref="AssemblyLoadContext"/>, so a test run that loads
+/// expressions), not concurrently, and loaded into its own collectible <see cref="AssemblyLoadContext"/>, so a test run that loads
 /// thousands of programs does not keep them. Linked into Bolt.Export.Tests, Bolt.Blitz.Tests and Bolt.Blitz.SmokeTests.</summary>
 static class RoslynBackend
 {
@@ -70,9 +70,11 @@ static class RoslynBackend
     static byte[]? Emit(string code, out string? errors)
     {
         var tree = CSharpSyntaxTree.ParseText(code, new CSharpParseOptions(LanguageVersion.Latest));
+        // Not a concurrent build: that binds method bodies on thread-pool threads, whose stack is too small for a deep
+        // expression (500 nested calls overflowed it and killed the test host whenever the binder ran at tier-0 JIT).
         var compilation = CSharpCompilation.Create("BoltGame" + Interlocked.Increment(ref count), [tree], references.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release,
-                nullableContextOptions: NullableContextOptions.Disable));
+                nullableContextOptions: NullableContextOptions.Disable, concurrentBuild: false));
         using var stream = new MemoryStream();
         var result = compilation.Emit(stream);
         if (result.Success)
