@@ -1638,8 +1638,9 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   Left/Right change by a twentieth of the range, at least 1 for `TweakInt`, R resets to the default, Ctrl+S or
   Command+S saves `tweaks.cfg` in the start folder; F1 or Esc closes it, and that Esc does not reach the program
   either). While it is open the program keeps running but gets no key, button or wheel presses and no typed
-  characters (releases still reach it, so no key stays down), `GuiWantsMouse` and `GuiWantsKeys` are 0, and the
-  pointer is shown even after `HidePointer`. It is drawn over the window after `Flip`, never into the display, so
+  characters (releases still reach it, so no key stays down), its mouse position stays where it was (`MouseXSpeed` and
+  the others read 0, and `MoveMouse` does not move the pointer), `GuiWantsMouse` and `GuiWantsKeys` are 0, and the
+  pointer is shown even after `HidePointer`; on closing, a program that hid it gets it back where it left it. It is drawn over the window after `Flip`, never into the display, so
   `--shot`, `ReadPixel`, `CopyRect` and `SaveBuffer` do not see it, and it is not redrawn while the program does not
   flip. It closes by itself at `WaitKey`, `WaitMouse`, `Input`, the close prompt, the end of the program and the
   debugger (not at `Delay`). `--release` runs and exported games have no panel: F1 is an ordinary key there. The

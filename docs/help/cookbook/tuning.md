@@ -38,7 +38,7 @@ In a debug run (the default of `bolt run` and the editor's Run), press **F1** on
 - **Ctrl+S** (Command+S on a Mac) writes `tweaks.cfg` beside the program: a line for each value that is not its default, so the next run starts with what you found. A value that came from `--tweak` or a `--tweaks` file is written too.
 - **F1** or **Esc** closes it.
 
-While it is open the game keeps running and drawing, but gets no keys, mouse buttons or wheel (a key you let go of still reaches it), and its own `Gui…` sees nothing. The program sees a new value at its next `Tweak` call, which is why the example above reads its tweaks every frame: a value read once into a variable at the start does not change.
+While it is open the game keeps running and drawing, but gets no keys, mouse buttons or wheel (a key you let go of still reaches it), its mouse does not move (a game that steers with the mouse stays still, and the pointer is shown), and its own `Gui…` sees nothing. The program sees a new value at its next `Tweak` call, which is why the example above reads its tweaks every frame: a value read once into a variable at the start does not change.
 
 The panel is drawn over the window, not into the program's picture: `--shot` pictures, `ReadPixel` and `SaveBuffer` never show it. It closes by itself when the program waits for the player (`WaitKey`, `Input`, `WaitMouse`), and there is no F1 panel in `--release` runs or in a game made with `bolt export`. Before the program uses a tweak or `Watch`, F1 is an ordinary key.
 
