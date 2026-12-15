@@ -80,9 +80,19 @@ public static class ExportTools
         if (OperatingSystem.IsWindows())
             return (VisualStudioCppFound(), "Visual Studio Build Tools with \"Desktop development with C++\"",
                 "Install them from https://visualstudio.microsoft.com/downloads/ (Tools for Visual Studio, Build Tools)");
-        return (Run("clang", "--version") is not null,
-            "clang and the zlib development package", "Install them with your package manager, for example: sudo apt install clang zlib1g-dev");
+        return (LinuxCompilerFound(Run) && LinuxZlibFound(File.Exists),
+            "a C compiler (clang, or gcc) and the zlib development package",
+            "Install them with your package manager: sudo apt install clang zlib1g-dev (Debian, Ubuntu), or sudo dnf install clang zlib-devel (Fedora)");
     }
+
+    /// <summary>Linux: the native compiler links with <c>clang</c>, and uses <c>gcc</c> when there is no <c>clang</c>.</summary>
+    internal static bool LinuxCompilerFound(Func<string, string[], string?> run) =>
+        run("clang", ["--version"]) is not null || run("gcc", ["--version"]) is not null;
+
+    /// <summary>Linux: the zlib development files the native compiler links with (<c>zlib.h</c>; zlib1g-dev, zlib-devel or
+    /// zlib-ng-compat-devel install it).</summary>
+    internal static bool LinuxZlibFound(Func<string, bool> exists) =>
+        exists("/usr/include/zlib.h") || exists("/usr/local/include/zlib.h");
 
     static bool VisualStudioCppFound()
     {
