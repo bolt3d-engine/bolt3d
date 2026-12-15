@@ -17,7 +17,7 @@ The new text: the text given, with what the player typed, deleted or pasted in t
 - While it has the keys, Left, Right, Home and End move the caret; Backspace and Delete remove; Ctrl+A selects all; Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste (Command on a Mac). A paste keeps only its first line.
 - While it has the keys, `GuiWantsKeys()` is 1. A program that quits on Escape asks it first, so that the Escape that leaves the field does not end the game: `If KeyHit(1) > 0 And GuiWantsKeys() = 0 Then End`.
 - Characters typed into the field still reach `GetKey` too: the GUI reads them and takes nothing away.
-- `bolt run --input` types into the field that has the keys with its `type` lines.
+- `bolt run --input` types into the field that has the keys with its `type` lines, and with `key` lines of printable keys (letters, digits, space).
 - Outside `GuiBegin` and `GuiEnd` it stops the program with `Gui commands need GuiBegin first`.
 - Blitz3D does not have this command, so a program that uses it does not run on real Blitz3D.
 

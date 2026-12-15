@@ -157,7 +157,9 @@ internal sealed class HostInputFeed
 
     /// <summary>An injected key (the test hooks, <c>bolt run --input</c>): what <see cref="OnKey"/> does for the program,
     /// and what the window keyboard's events do for the GUI: a press joins the GUI's step, a non-zero
-    /// <paramref name="ascii"/> is typed, and the key counts as held (<see cref="InjectedKeysDown"/>) until it goes up.</summary>
+    /// <paramref name="ascii"/> is typed, and the key counts as held (<see cref="InjectedKeysDown"/>) until it goes up.
+    /// A printable key pressed with no <paramref name="ascii"/> (a <c>key</c> line of <c>--input</c>) types its US layout
+    /// character, with Shift as held, as the program's GetKey reads it; not with Ctrl or Alt held.</summary>
     public void OnInjectedKey(int scancode, bool down, int ascii = -1)
     {
         var key = BlitzInput.KeyOf(scancode);
@@ -171,8 +173,12 @@ internal sealed class HostInputFeed
                 if (ForGui) guiKeysPressed.Add(key);
             }
         }
-        if (down && ascii > 0 && ForGui && guiTyped.Length < GuiTypedMax)
-            guiTyped.Append((char)ascii);
+        int typed = ascii > 0 || !down || !BlitzInput.IsPrintable(scancode) || input.IsKeyDown(29) || input.IsKeyDown(157)
+            || input.IsKeyDown(56) || input.IsKeyDown(184)
+            ? ascii
+            : BlitzInput.UsAscii(scancode, input.IsKeyDown(42) || input.IsKeyDown(54), ctrl: false);
+        if (down && typed > 0 && ForGui && guiTyped.Length < GuiTypedMax)
+            guiTyped.Append((char)typed);
         OnKey(scancode, down, ascii);
     }
 
