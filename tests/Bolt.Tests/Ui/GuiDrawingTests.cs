@@ -253,7 +253,7 @@ public sealed class GuiDrawingTests
             Assert.Equal(rect.Bottom, drawn.Max(q => q.max.Y));
         }
 
-        // Under the default radius, the check mark, slider bar, fill and thumb, the selection and the caret are
+        // Under the default radius, the ticked check box, slider bar, fill and thumb, the selection and the caret are
         // drawn from the box texture of their parents: one box texture in all.
         using (var t = new GuiTesting())
         {

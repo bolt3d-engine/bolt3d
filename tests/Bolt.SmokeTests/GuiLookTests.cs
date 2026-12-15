@@ -165,7 +165,7 @@ public sealed class GuiLookTests(GpuFixture fixture)
     }
 
     // The states panel: buttons normal, hover, pressed (drawn again by the overlay GUI) and focused, then the save
-    // slots, a scroll region of four rows with its bar.
+    // slots, a scroll region of four one-label rows with its bar.
     private static void DrawStates(Gui gui, Places places, bool small)
     {
         var (x, y, w, h) = small ? (372f, 68f, 256f, 287f) : (680f, 188f, 450f, 244f);
@@ -184,17 +184,12 @@ public sealed class GuiLookTests(GpuFixture fixture)
             gui.Label("SAVE SLOTS", "muted");
             using (gui.Scroll("slots", 84))
             {
-                (string Slot, string What)[] rows =
-                [
-                    ("Slot 1", "Cave, 2h 14m"), ("Slot 2", "Forest, 1h 52m"), ("Slot 3", "Shallows, 48m"),
-                    ("Slot 4", "Empty"),
-                ];
-                foreach (var (slot, what) in rows)
-                    using (gui.Row())
-                    {
-                        gui.Label(slot);
-                        gui.Label(what, "muted");
-                    }
+                foreach (string row in new[]
+                         {
+                             "Slot 1 \u00b7 Cave, 2h 14m", "Slot 2 \u00b7 Forest, 1h 52m", "Slot 3 \u00b7 Shallows, 48m",
+                             "Slot 4 \u00b7 Empty",
+                         })
+                    gui.Label(row);
             }
         }
     }

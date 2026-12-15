@@ -87,6 +87,9 @@ public static class ThemeValues
         ["slider.color"] = "#2c313a",
         ["progress.color"] = "#2c313a",
 
+        ["spinner.color"] = "#9aa3ad4d",
+        ["spinner.text-color"] = "#9aa3ad",
+
         ["scroll.color"] = "#2c313a",
         ["scroll.hover-color"] = "#9aa3ad",
         ["scroll.ground-color"] = "#0f1114",
@@ -137,6 +140,9 @@ public static class ThemeValues
 
         ["slider.color"] = "#d5d9df",
         ["progress.color"] = "#d5d9df",
+
+        ["spinner.color"] = "#5a626d4d",
+        ["spinner.text-color"] = "#5a626d",
 
         ["scroll.color"] = "#d5d9df",
         ["scroll.hover-color"] = "#5a626d",

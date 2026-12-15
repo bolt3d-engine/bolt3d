@@ -39,6 +39,8 @@ public sealed class BuiltInThemeTests
         ("textfield.fill-color", "#3f72ab80", "#2f5f9640"),
         ("slider.color", "#2c313a", "#d5d9df"),
         ("progress.color", "#2c313a", "#d5d9df"),
+        ("spinner.color", "#9aa3ad4d", "#5a626d4d"),
+        ("spinner.text-color", "#9aa3ad", "#5a626d"),
         ("scroll.color", "#2c313a", "#d5d9df"),
         ("scroll.hover-color", "#9aa3ad", "#5a626d"),
         ("scroll.ground-color", "#0f1114", "#ffffff"),

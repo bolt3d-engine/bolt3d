@@ -103,6 +103,39 @@ public sealed class GuiButtonTests
         Assert.True(value);
     }
 
+    [Theory, InlineData(true), InlineData(false)]
+    public void A_ticked_check_box_is_filled_with_the_accent_and_an_unticked_one_is_not(bool ticked)
+    {
+        using var t = new GuiTesting();
+        bool value = ticked;
+        Rect rect = default;
+        int before = t.Fake.Quads().Count;
+        t.Run(g =>
+        {
+            using (g.Panel("p", 100, 100, 300, 200))
+            {
+                g.CheckBox("Sound", ref value);
+                rect = g.LastRect;
+            }
+        });
+        var fill = Theme.Dark.GetColor("checkbox", null, "fill-color");
+        var accent = t.Fake.Quads().Skip(before).Where(q => q.color == fill).ToList();
+        if (!ticked)
+        {
+            Assert.Empty(accent);
+            return;
+        }
+        // The whole box, border too, in the fill colour: it starts at the control's left edge and is square, as high
+        // as a line of text (no smaller mark inside the box).
+        float s = t.Gui.Scale;
+        Assert.NotEmpty(accent);
+        float left = accent.Min(q => q.min.X), right = accent.Max(q => q.max.X);
+        float top = accent.Min(q => q.min.Y), bottom = accent.Max(q => q.max.Y);
+        Assert.Equal(rect.X * s, left, 0.01f);
+        Assert.Equal(right - left, bottom - top, 0.01f);
+        Assert.True(right - left >= 0.75f * rect.Height * s, $"The accent is {right - left} wide in a {rect.Height * s} high control.");
+    }
+
     [Fact]
     public void WantsMouse_over_a_panel_and_not_elsewhere()
     {
