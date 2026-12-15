@@ -3,7 +3,7 @@
 Bolt is a .NET game engine: easy 2D, and an equally easy 3D world on top, usable directly from C#. The Blitz BASIC
 runtime is built on it, but nothing here needs Blitz. The [README](../README.md) introduces the whole project; this page
 is the engine's reference, layer by layer. The small programs in `samples/` (`HelloWindow`, `Shapes`, `Sprite`, `Text`,
-`Pixels`, `Mesh3D` and `World3D`) show each layer at work: `dotnet run --project samples/Shapes`.
+`Pixels`, `Mesh3D`, `World3D` and `Gui`) show each layer at work: `dotnet run --project samples/Shapes`.
 
 ## Hello window
 
@@ -67,6 +67,109 @@ prefs.SaveIfChanged();
 
 The Blitz commands `SetPref`, `Pref$` and the others use it, with the file `.prefs` in the program's start folder, or
 in the save folder of an exported game ([Blitz differences](blitz-differences.md#saved-settings)).
+
+## GUI
+
+`Bolt.Ui` is an immediate-mode GUI drawn over whatever the game drew: menus, options and tools. There are no handles
+and nothing to free. Each frame you call the controls you want; each is laid out where it is called and answers at
+once. `samples/Gui` is a small options menu.
+
+```csharp
+using Bolt;
+using Bolt.Ui;   // the namespace; the class is Gui
+
+using var window = new Window(1280, 720, "Menu");
+var gui = new Gui(window) { Theme = Theme.Dark };
+var prefs = Preferences.Open(Path.Combine(AppContext.BaseDirectory, ".prefs"));
+float volume = prefs.GetFloat("volume", 1f);
+bool sound = prefs.GetBool("sound", true);
+string name = prefs.Get("player.name", "Player 1");
+
+while (window.IsOpen)
+{
+    using var frame = window.BeginFrame(Color.Black);
+    gui.Begin(frame);
+    using (gui.Panel("options", 0, 0, 420, 300, Anchor.Center))
+    {
+        gui.Label("Options", "title");
+        if (gui.CheckBox("Sound", ref sound)) prefs.Set("sound", sound);
+        if (gui.Slider("Volume", ref volume, 0, 1)) prefs.Set("volume", volume);
+        gui.TextField("Name", ref name);
+        using (gui.Row())
+        {
+            if (gui.Button("Quit", "danger")) window.Close();
+        }
+    }
+    gui.End();
+    if (gui.Back) window.Close();
+    prefs.SaveIfChanged();
+}
+```
+
+- `Begin(frame)` starts the GUI's frame and `End()` draws it, through the frame's 2D batches: a menu of eight controls
+  takes a few draw calls. `new Gui(window)` reads that window's input; `Begin(frame, input)` takes a `GuiInput` instead
+  (`GuiInput.From(window)`, or one made up in a test). Take one `GuiInput` per window per frame: typed text comes once.
+- Sizes and positions are GUI units: pixels of a 720-pixel-high picture. `Scale` is the frame's height over 720 (at
+  least 1) times the theme's `scale`, so the GUI grows with the window. `LastRect` is the last control's rectangle in
+  GUI units.
+- Blocks are `using` scopes. `Panel(id, x, y, width, height, anchor)` places a rectangle of the screen; the `Anchor`
+  says which point x and y measure from (on the right and bottom, inward). Inside it, controls stack as a column.
+  `Row()` puts them side by side, `Column()` stacks them, `Grid(columns)` fills equal columns row by row, and
+  `Scroll(id, height)` clips its contents and scrolls them with the wheel or the bar. Text wider than its panel is
+  clipped to it.
+- Controls take their value by `ref` and return true when it changed: `CheckBox`, `Slider(text, ref value, min, max)`,
+  `TextField`. `Button` returns true when pressed. `Label`, `Progress(value)` (0 to 1), `Spinner`, `Image(texture,
+  source)` and `AnimImage(texture, frames, fps)` only show. Every control and block takes an optional class for the
+  theme, as `"danger"` above.
+- Ids: a control's id is its text within its panel (`"options/Volume"`). Text after `##` is part of the id and is not
+  shown: `"Play##2"`. Two controls with the same text in one panel are told apart by their order. Panels and scroll
+  regions take an id of their own. The GUI keeps state (focus, caret, scroll, press) only per id, and drops the state
+  of an id not seen for 120 frames.
+- A text field takes the keys when clicked, or on Enter or the pad's A while it has the focus. Held Left, Right,
+  Backspace and Delete repeat after 0.5 s, 30 times a second. Ctrl+A selects all, Ctrl+C and Ctrl+V copy and paste
+  (Command on macOS), and Enter or Escape give the keys back. A line break in the value is kept but shows as a space;
+  a paste keeps only its first line.
+- Keys and the gamepad move between controls by default: Tab and Shift+Tab, Up and Down (or the pad's d-pad), Left
+  and Right on a slider, Enter, Space or the pad's A to press. `KeysEnabled = false` leaves the keys and the gamepad to
+  the game; a text field the player clicked still types. The GUI reads `window.Gamepads[0]`. It never consumes input:
+  the game sees the same keys and mouse.
+- `WantsMouse` and `WantsKeys` describe the last `End`: the pointer was over a panel or held a press on a control, or a
+  text field had the keys or a key moved the focus. Check them before the game takes a click or a key. `Back` is true
+  in a frame where the player pressed Escape or the gamepad's second face button; never while a text field has the
+  keys (Escape leaves the field instead), nor while `KeysEnabled` is false.
+- `SoundRequested` is raised with the full path of a theme's `sound` when a control that has one is clicked. The GUI
+  plays nothing itself; play it with `Bolt.Audio` or anything else.
+
+### Themes
+
+A `Theme` is a set of keys of the form `control.property` or `control.class.property`, and a few global ones. A lookup
+tries `control.class.property`, `control.property`, then `property`, then the built-in values.
+
+```text
+; a theme file: one key = value per line, ; starts a comment
+scale = 1.25
+font = myfont.ttf 18
+button.color = #3a3f4b
+button.danger.color = #e5484d
+panel.image = panel.png 12
+button.sound = click.wav
+```
+
+- Controls: `button`, `checkbox`, `slider`, `textfield`, `label`, `panel`, `progress`, `spinner`, `scroll`, `image`,
+  `row`, `column`, `grid`.
+- Properties: `color`, `text-color`, `hover-color`, `pressed-color`, `border-color`, `focus-color` and `fill-color`
+  (`#rgb`, `#rrggbb` or `#rrggbbaa`); `radius`, `border`, `padding` and `spacing` (GUI units); `font` (a name and a
+  size: `builtin`, a font file, or an installed family); `image` (a path and the border in pixels that keeps its size
+  when the image is stretched as a 9-slice); `sound` (a path). `fill-color` is the accent: a slider's fill, a progress
+  bar's fill and a ticked check box. The global keys are `scale` (0.25 to 4) and `font`, with the properties as
+  defaults for every control.
+- `Theme.Dark` (the default) and `Theme.Light` are the built-ins; each get is a fresh copy. They are plain stand-ins
+  for now; a later plan gives them the approved look, with the same keys.
+- `Theme.Load(path)` reads a file; paths in it are relative to its folder. `Theme.Parse(text)` reads text. Keys not set
+  come from the dark theme. A bad line throws `FormatException` naming the file and the line: `theme.txt(3): ...`.
+  As `;` starts a comment, a path in a theme file cannot contain `;`.
+- `theme["button.danger.color"] = "#ff0000"` sets one key from code and checks it (`ArgumentException`); reading a key
+  gives its value after the lookup. `Clone()` makes a copy to change on its own.
 
 ## Engine API added in Milestone 1
 
