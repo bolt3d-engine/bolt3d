@@ -39,6 +39,16 @@ public sealed class GuiFontTests
         AssertResolvesToGui(t, size, semibold);
     }
 
+    [Fact]
+    public void The_embedded_font_bytes_are_read_once()
+    {
+        // A re-bake (a new size, or a new device) reuses the bytes instead of copying the resource again.
+        Assert.Same(Font.GuiFontData(semibold: false), Font.GuiFontData(semibold: false));
+        Assert.Same(Font.GuiFontData(semibold: true), Font.GuiFontData(semibold: true));
+        Assert.Same(Font.BuiltInFontData(), Font.BuiltInFontData());
+        Assert.NotSame(Font.GuiFontData(semibold: false), Font.GuiFontData(semibold: true));
+    }
+
     [Theory]
     [InlineData("Inter", false)]
     [InlineData("Inter SemiBold", true)]

@@ -128,12 +128,19 @@ public sealed class Font : GraphicsResource
     public static Font LoadGui(float size, bool semibold = false)
     {
         CheckPixels(size, nameof(size), "font size");
-        return semibold
-            ? Bake(EmbeddedFontData("Bolt.Inter-SemiBold.ttf"), Sizing.Pixels(size, false), "Inter SemiBold", isDefault: false)
-            : Bake(EmbeddedFontData("Bolt.Inter-Regular.ttf"), Sizing.Pixels(size, false), "Inter", isDefault: false);
+        return Bake(GuiFontData(semibold), Sizing.Pixels(size, false), semibold ? "Inter SemiBold" : "Inter",
+            isDefault: false);
     }
 
-    private static byte[] BuiltInFontData() => EmbeddedFontData("Bolt.ProggyClean.ttf");
+    // The embedded fonts' bytes, read from the assembly once (Inter is about 410 KB a weight) and shared by every bake:
+    // baking only reads them.
+    private static readonly Lazy<byte[]> s_interRegular = new(() => EmbeddedFontData("Bolt.Inter-Regular.ttf"));
+    private static readonly Lazy<byte[]> s_interSemibold = new(() => EmbeddedFontData("Bolt.Inter-SemiBold.ttf"));
+    private static readonly Lazy<byte[]> s_proggyClean = new(() => EmbeddedFontData("Bolt.ProggyClean.ttf"));
+
+    internal static byte[] GuiFontData(bool semibold) => semibold ? s_interSemibold.Value : s_interRegular.Value;
+
+    internal static byte[] BuiltInFontData() => s_proggyClean.Value;
 
     private static byte[] EmbeddedFontData(string resource)
     {
