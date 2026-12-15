@@ -94,7 +94,7 @@ public static class ExportWindow
         void Update()
         {
             var kind = DotnetChosen() ? AppKind.DotnetInside : AppKind.Native;
-            var found = !preview.Supported ? $"Exporting works on macOS and Windows for now; {Bolt.Export.Tools.ExportTools.SystemName} comes later."
+            var found = !preview.Supported ? $"Exporting works on macOS, Windows and Linux; not on {Bolt.Export.Tools.ExportTools.SystemName}."
                 : preview.PackProblem
                 ?? ExportJson.NameProblem(name.Text ?? "")
                 ?? ExportJson.VersionProblem((version.Text ?? "").Trim())

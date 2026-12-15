@@ -218,6 +218,8 @@ public static class ExportCommand
                 stdout.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, SignedNote, arguments.Sign));
             else if (OperatingSystem.IsWindows())
                 stdout.WriteLine("Not signed: Windows may show a SmartScreen warning before it opens. See \"Signing\" in the export guide.");
+            else if (OperatingSystem.IsLinux() && kind == AppKind.Native)
+                stdout.WriteLine("A native Linux app runs on this Linux version and newer ones: make releases on the oldest system you support.");
             return ExitOk;
         }
         finally

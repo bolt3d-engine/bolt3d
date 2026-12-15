@@ -28,7 +28,7 @@ The full path of the file, with every letter in lower case, whatever way you wro
 Graphics3D 640,480,0,2
 SetBuffer BackBuffer()
 
-loaded = LoadTexture("../media/Stones.PNG")
+loaded = LoadTexture("../media/stones.png")
 If loaded = 0 Then RuntimeError "stones.png not found"
 made = CreateTexture(32, 32)
 

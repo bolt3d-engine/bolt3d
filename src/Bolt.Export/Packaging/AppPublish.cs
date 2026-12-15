@@ -15,7 +15,7 @@ internal static class AppPublish
     {
         var arguments = new List<string>
         {
-            "publish", projectFile, "-c", "Release", "-r", rid, "-o", publish, "-nologo", "-nodeReuse:false",
+            "publish", projectFile, "-c", "Release", "-r", rid, "-o", MsBuildEscape(publish), "-nologo", "-nodeReuse:false",
             "--disable-build-servers", "-p:InvariantGlobalization=true", "-p:SatelliteResourceLanguages=en",
             // A warning never stops an export (it is shown: see Advisories), whatever a Directory.Build.props above says.
             "-p:TreatWarningsAsErrors=false",
@@ -32,9 +32,27 @@ internal static class AppPublish
             arguments.AddRange(["-p:PublishAot=false", "-p:SelfContained=true", "-p:PublishTrimmed=true", "-p:PublishSingleFile=true",
                 // No symbols of the trimmed libraries: their debug entries would name the build folder of this computer.
                 "-p:TrimmerRemoveSymbols=true",
-                "-p:CustomAfterMicrosoftCommonTargets=" + targets]);
+                "-p:CustomAfterMicrosoftCommonTargets=" + MsBuildEscape(targets)]);
         }
         return arguments;
+    }
+
+    /// <summary>A path as an MSBuild value. MSBuild reads <c>%xx</c> escapes in the values of <c>-o</c> and <c>-p:</c>,
+    /// and without them a <c>'</c> in a path ends the quoted transforms the publish targets put it in (error MSB3094 for
+    /// an output folder such as <c>Jeux d'été</c>); <c>;</c> would split it, <c>$</c> and <c>@</c> would be expanded.</summary>
+    public static string MsBuildEscape(string value) => value
+        .Replace("%", "%25", StringComparison.Ordinal).Replace("'", "%27", StringComparison.Ordinal)
+        .Replace(";", "%3B", StringComparison.Ordinal).Replace("$", "%24", StringComparison.Ordinal)
+        .Replace("@", "%40", StringComparison.Ordinal);
+
+    /// <summary>Removes the system folder (<c>windows-x64</c>, <c>macos</c>) after a failed export when this export made
+    /// it and nothing else is in it.</summary>
+    public static void RemoveIfMadeAndEmpty(string folder, bool made)
+    {
+        if (!made) return;
+        try { if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     /// <summary>The security advisories NuGet gave about the packages the app is built from (NU1901 to NU1904), each once,

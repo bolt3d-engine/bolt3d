@@ -245,11 +245,13 @@ public sealed class CliTests : IDisposable
     public void Timeout_ends_a_program_that_never_ends_with_exit_124_and_says_where_it_was()
     {
         var program = Write("hang.bb", "Graphics 160,120,0,2\nSpin()\nFunction Spin()\n Repeat\n  i = i + 1\n Forever\nEnd Function");
-        var r = Bolt("", "run", program, "--timeout", "1", "--headless", "--mute");
+        // 3 s, not 1: on a busy machine (a full test run) starting the window and compiling can take a second, and a
+        // timeout before the program reaches its loop (or its WaitKey) names no line of it.
+        var r = Bolt("", "run", program, "--timeout", "3", "--headless", "--mute");
         Assert.Equal(124, r.Exit);
-        Assert.Matches(@"timed out after 1 s \(--timeout\) at .*hang\.bb\([4-6]\)", r.Err);
+        Assert.Matches(@"timed out after 3 s \(--timeout\) at .*hang\.bb\([4-6]\)", r.Err);
         Assert.Contains("  at spin (", r.Err);
-        var waiting = Bolt("", "run", Write("wait.bb", "Graphics 160,120,0,2\nWaitKey"), "--timeout", "1", "--headless", "--mute");
+        var waiting = Bolt("", "run", Write("wait.bb", "Graphics 160,120,0,2\nWaitKey"), "--timeout", "3", "--headless", "--mute");
         Assert.Equal(124, waiting.Exit);
         Assert.Contains("waits for input (WaitKey); give it some with --input", waiting.Err);
     }

@@ -9,6 +9,10 @@ namespace Bolt;
 /// On Windows 10 1803 and later the wait sleeps on a high-resolution waitable timer and spins only for its last fraction
 /// of a millisecond. Elsewhere it sleeps while more than the longest recent <see cref="Thread.Sleep(int)"/> remains
 /// (which can last a whole 15.6 ms timer tick), then yields and spins.
+/// <para>While it waits on the timer (and spins its last fraction), the thread is raised to above-normal priority and
+/// put back when the wait ends: the timer fires on time, but on a busy processor a normal-priority thread then waits a
+/// whole scheduling quantum for a core. Measured on Windows 11 with every core busy: 16.7 ms frames took 23 to 29 ms on
+/// average at normal priority. Only the wait is raised; the game's own work keeps its priority.</para>
 /// </summary>
 public static partial class Timing
 {
@@ -29,6 +33,19 @@ public static partial class Timing
     {
         s_sleepGranularity *= 0.999;
         var timer = t_forceSleep ? null : Timer();
+        if (timer == null)
+        {
+            WaitLoop(timestamp, null);
+            return;
+        }
+        if (Stopwatch.GetTimestamp() >= timestamp) return;
+        var raised = WaitTimer.Raise();
+        try { WaitLoop(timestamp, timer); }
+        finally { WaitTimer.Restore(raised); }
+    }
+
+    private static void WaitLoop(long timestamp, WaitTimer? timer)
+    {
         while (true)
         {
             long now = Stopwatch.GetTimestamp();
@@ -117,6 +134,34 @@ public static partial class Timing
             else
                 Thread.Sleep(1);
         }
+
+        /// <summary>Raises the calling thread to above normal if it is below; returns the priority to put back, or null
+        /// when nothing was changed.</summary>
+        public static int? Raise()
+        {
+            var thread = GetCurrentThread();
+            int priority = GetThreadPriority(thread);
+            if (priority == ThreadPriorityErrorReturn || priority >= ThreadPriorityAboveNormal) return null;
+            return SetThreadPriority(thread, ThreadPriorityAboveNormal) ? priority : null;
+        }
+
+        public static void Restore(int? priority)
+        {
+            if (priority is int p) SetThreadPriority(GetCurrentThread(), p);
+        }
+
+        private const int ThreadPriorityAboveNormal = 1;
+        private const int ThreadPriorityErrorReturn = 0x7FFFFFFF;
+
+        [LibraryImport("kernel32.dll")]
+        private static partial nint GetCurrentThread();
+
+        [LibraryImport("kernel32.dll")]
+        private static partial int GetThreadPriority(nint thread);
+
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool SetThreadPriority(nint thread, int priority);
 
         [LibraryImport("kernel32.dll", SetLastError = true)]
         private static partial SafeWaitHandle CreateWaitableTimerExW(nint attributes, nint name, uint flags, uint access);
