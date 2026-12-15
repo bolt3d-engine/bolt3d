@@ -28,12 +28,12 @@ public sealed class BuiltInThemeTests
         ("focus-color", "#7fa7d6", "#2f5f96"),
         ("fill-color", "#3f72ab", "#2f5f96"),
         ("button.primary.color", "#3f72ab", "#2f5f96"),
-        ("button.primary.hover-color", "#4477b0", "#2a5687"),
-        ("button.primary.pressed-color", "#36689f", "#264d79"),
+        ("button.primary.hover-color", "#3a699d", "#2a5687"),
+        ("button.primary.pressed-color", "#356090", "#264d79"),
         ("button.primary.text-color", "#ffffff", "#ffffff"),
         ("button.danger.color", "#a4433a", "#a3392f"),
-        ("button.danger.hover-color", "#aa483f", "#96342b"),
-        ("button.danger.pressed-color", "#963d35", "#8a3028"),
+        ("button.danger.hover-color", "#973e35", "#96342b"),
+        ("button.danger.pressed-color", "#8a3831", "#8a3028"),
         ("button.danger.text-color", "#f2e9e7", "#ffffff"),
         ("textfield.color", "#0f1114", "#ffffff"),
         ("textfield.fill-color", "#3f72ab80", "#2f5f9640"),
@@ -96,6 +96,23 @@ public sealed class BuiltInThemeTests
         {
             double ratio = Contrast(text, ground);
             Assert.True(ratio >= 4.5, $"{name}: {what}: {text} on {ground} is {ratio:0.00}:1");
+        }
+    }
+
+    // Ruling R6: in both looks a primary or danger button darkens when hovered (by about 8 %) and darker still when
+    // pressed, so its white (or pale) text only gains contrast.
+    [Theory, InlineData("dark"), InlineData("light")]
+    public void Primary_and_danger_buttons_darken_when_hovered_and_more_when_pressed(string name)
+    {
+        var theme = Named(name);
+        foreach (string cls in new[] { "primary", "danger" })
+        {
+            double color = Luminance(theme.GetColor("button", cls, "color"));
+            double hover = Luminance(theme.GetColor("button", cls, "hover-color"));
+            double pressed = Luminance(theme.GetColor("button", cls, "pressed-color"));
+            Assert.True(hover < color, $"{name}: {cls} hover is not darker than its colour");
+            Assert.True(hover > color * 0.75, $"{name}: {cls} hover darkens by much more than 8 %");
+            Assert.True(pressed < hover, $"{name}: {cls} pressed is not darker than its hover");
         }
     }
 

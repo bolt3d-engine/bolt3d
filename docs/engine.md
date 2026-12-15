@@ -216,12 +216,12 @@ button.sound = click.wav
   | `label.title.font` | `gui-semibold 22` | same |
   | `button.font` | `gui-semibold 15` | same |
   | `button.primary.color` | `#3f72ab` | `#2f5f96` |
-  | `button.primary.hover-color` | `#4477b0` | `#2a5687` |
-  | `button.primary.pressed-color` | `#36689f` | `#264d79` |
+  | `button.primary.hover-color` | `#3a699d` | `#2a5687` |
+  | `button.primary.pressed-color` | `#356090` | `#264d79` |
   | `button.primary.text-color` | `#ffffff` | same |
   | `button.danger.color` | `#a4433a` | `#a3392f` |
-  | `button.danger.hover-color` | `#aa483f` | `#96342b` |
-  | `button.danger.pressed-color` | `#963d35` | `#8a3028` |
+  | `button.danger.hover-color` | `#973e35` | `#96342b` |
+  | `button.danger.pressed-color` | `#8a3831` | `#8a3028` |
   | `button.danger.text-color` | `#f2e9e7` | `#ffffff` |
   | `textfield.color` | `#0f1114` | `#ffffff` |
   | `textfield.fill-color` | `#3f72ab80` | `#2f5f9640` |

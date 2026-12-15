@@ -73,12 +73,12 @@ public static class ThemeValues
 
         ["button.font"] = "gui-semibold 15",
         ["button.primary.color"] = "#3f72ab",
-        ["button.primary.hover-color"] = "#4477b0",
-        ["button.primary.pressed-color"] = "#36689f",
+        ["button.primary.hover-color"] = "#3a699d",
+        ["button.primary.pressed-color"] = "#356090",
         ["button.primary.text-color"] = "#ffffff",
         ["button.danger.color"] = "#a4433a",
-        ["button.danger.hover-color"] = "#aa483f",
-        ["button.danger.pressed-color"] = "#963d35",
+        ["button.danger.hover-color"] = "#973e35",
+        ["button.danger.pressed-color"] = "#8a3831",
         ["button.danger.text-color"] = "#f2e9e7",
 
         ["textfield.color"] = "#0f1114",
