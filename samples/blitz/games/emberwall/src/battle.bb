@@ -1515,7 +1515,7 @@ Function DrawBattleHud()
 	EndIf
 	If cheats
 		SetFont fontTiny
-		SText 640, 100, "CHEATS: F1 win level, F2 +500 gold, F3 +1 mage level, F4 god mode (" + cheatGod + ")", 1, 1, 255, 120, 120, 1
+		SText 640, 100, "CHEATS: F2 +500 gold, F3 +1 mage level, F4 god mode (" + cheatGod + "), F5 win level", 1, 1, 255, 120, 120, 1
 	EndIf
 End Function
 

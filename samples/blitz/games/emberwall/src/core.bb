@@ -5,7 +5,7 @@ Const ST_INTRO = 1, ST_AUTHOR = 2, ST_LOADING = 3, ST_TITLE = 4, ST_MENU = 5, ST
 Const ST_SHOP = 8, ST_BATTLE = 9, ST_PAUSE = 10, ST_WON = 11, ST_LOST = 12, ST_ENDING = 13, ST_CONFIRM = 14
 
 Const KEY_ESC = 1, KEY_1 = 2, KEY_2 = 3, KEY_3 = 4, KEY_4 = 5, KEY_P = 25, KEY_ENTER = 28, KEY_SPACE = 57
-Const KEY_F1 = 59, KEY_F2 = 60, KEY_F3 = 61, KEY_F4 = 62, KEY_Q = 16, KEY_E = 18, KEY_TAB = 15
+Const KEY_F2 = 60, KEY_F3 = 61, KEY_F4 = 62, KEY_F5 = 63, KEY_Q = 16, KEY_E = 18, KEY_TAB = 15
 
 Const VW = 1280, VH = 720          ; the virtual screen every layout is written for
 

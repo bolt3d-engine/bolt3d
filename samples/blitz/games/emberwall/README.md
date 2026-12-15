@@ -90,7 +90,7 @@ Words after `--` (none are needed to play):
 
 | Words | What they do |
 |---|---|
-| `cheats` | In battle: F1 wins the level, F2 gives 500 gold, F3 a mage level, F4 god mode (the wall takes no damage) |
+| `cheats` | In battle: F2 gives 500 gold, F3 a mage level, F4 god mode (the wall takes no damage), F5 wins the level. F1 is Bolt's tweaks panel |
 | `level N` | Skips the intro and menus and starts level N with what a player would have by then |
 | `ai` | The mage casts by himself (with `level N`, the game ends after the level and prints the result) |
 | `nodef` | No defenders on the wall |
