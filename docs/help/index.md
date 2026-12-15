@@ -32,6 +32,7 @@ Short recipes that combine a few commands into something most games need, each w
 - [Smooth follow](cookbook/smooth-follow.md): a camera that catches up with the player, with `Damp`.
 - [Menus that slide in](cookbook/tweening.md): movement that slows down or bounces as it arrives, with `Ease` and `Lerp`.
 - [Tuning with tweaks](cookbook/tuning.md): numbers that decide how the game feels, changed without editing the code, with `Tweak`.
+- [Levels of detail](cookbook/level-of-detail.md): simpler models far away, switched without a pop, with `EntityDistance` and `EntityAlpha`.
 
 ## The language
 

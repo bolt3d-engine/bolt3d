@@ -98,7 +98,7 @@ the new game's `.claude/skills/`.
 | One command: signature, arguments, example | `bolt help <Command>`, or `docs/help/commands/<CommandName>.md` (682 pages) |
 | Commands by topic (physics-3d, physics-2d, camera-effects, shadow, sprite, audio, input, file…) | `bolt help physics-3d` (the page and every command's signature), or `docs/help/categories/<topic>.md` |
 | The language: types, arrays, functions, Include, Data | `bolt help arrays` and so on, or `docs/help/language/` |
-| Recipes: frame time, camera shake, smooth follow, easing menus, tuning with tweaks | `bolt help camera-shake` and so on, or `docs/help/cookbook/` |
+| Recipes: frame time, camera shake, smooth follow, easing menus, tuning with tweaks, levels of detail | `bolt help camera-shake` and so on, or `docs/help/cookbook/` |
 | Tutorials: first window, drawing, input, images, first 3D, shadows, your game as an app | `bolt help first-window` and so on, or `docs/help/tutorials/` |
 | Everything Bolt does differently from Blitz3D, and the full rules of Bolt's own commands | `docs/blitz-differences.md` (`bolt help differences`) |
 | Physics, all rules (gravity, time, joints, shapes, what `PositionEntity` does to a body) | `docs/blitz-differences.md`, "Added commands: physics (3D)" and "(2D)" |
