@@ -1,4 +1,4 @@
-; core.bb - Emberwall: globals, settings, saved progress, sound, music, fonts and the little UI toolkit.
+; core.bb - Emberwall: globals, settings, sound, music, fonts, the menus' look and the drawing helpers.
 
 ; ---------------------------------------------------------------- game states
 Const ST_INTRO = 1, ST_AUTHOR = 2, ST_LOADING = 3, ST_TITLE = 4, ST_MENU = 5, ST_SETTINGS = 6, ST_CREDITS = 7
@@ -16,7 +16,6 @@ Global DT# = 1.0 / 60.0
 
 ; input, read once a frame
 Global mx, my, mHitL, mHitR, mDownL, mDownR, mWheel, mWheelLast, anyKeyHit
-Global uiClicked                    ; a button took this frame's click
 
 ; fonts
 Global fontTitle, fontHuge, fontBig, fontMed, fontSmall, fontTiny
@@ -26,43 +25,28 @@ Global cheats = 0, autoTest = 0, autoShots = 0, autoPhase = 0, autoLevel = 0, au
 Global startLevelArg = 0, aiOnly = 0, noDefenders = 0, perfT = 0, quickTest = 0, fixedSeed = 0
 
 ; ---------------------------------------------------------------- settings
+; Kept in Bolt's preferences (the file .prefs beside the game): read once at the start, saved by SaveSettings.
 Global setMusic# = 0.6, setSfx# = 0.8, setSwap = 0, setShake = 1, setSize = 0, setNumbers = 1, setBars = 1
 
 Function LoadSettings()
-	f = ReadFile("settings.cfg")
-	If f = 0 Then Return
-	While Not Eof(f)
-		l$ = ReadLine(f)
-		p = Instr(l$, "=")
-		If p > 0
-			k$ = Lower(Trim(Left(l$, p - 1)))
-			v$ = Trim(Mid(l$, p + 1))
-			Select k$
-				Case "music" : setMusic = Clamp(Float(v$), 0, 1)
-				Case "sound" : setSfx = Clamp(Float(v$), 0, 1)
-				Case "swapmouse" : setSwap = Int(v$) <> 0
-				Case "shake" : setShake = Int(v$) <> 0
-				Case "window" : setSize = Int(Clamp(Int(v$), 0, 2))
-				Case "numbers" : setNumbers = Int(v$) <> 0
-				Case "bars" : setBars = Int(v$) <> 0
-			End Select
-		EndIf
-	Wend
-	CloseFile f
+	setMusic = Clamp(PrefFloat("music", 0.6), 0, 1)
+	setSfx = Clamp(PrefFloat("sound", 0.8), 0, 1)
+	setSwap = PrefInt("swapmouse", 0) <> 0
+	setShake = PrefInt("shake", 1) <> 0
+	setSize = Int(Clamp(PrefInt("window", 0), 0, 2))
+	setNumbers = PrefInt("numbers", 1) <> 0
+	setBars = PrefInt("bars", 1) <> 0
 End Function
 
+; SetPref writes the file only when a value changed, so this costs nothing in a frame where nothing did.
 Function SaveSettings()
-	f = WriteFile("settings.cfg")
-	If f = 0 Then Return
-	WriteLine f, "; Emberwall settings"
-	WriteLine f, "music=" + setMusic
-	WriteLine f, "sound=" + setSfx
-	WriteLine f, "swapmouse=" + setSwap
-	WriteLine f, "shake=" + setShake
-	WriteLine f, "window=" + setSize
-	WriteLine f, "numbers=" + setNumbers
-	WriteLine f, "bars=" + setBars
-	CloseFile f
+	SetPref "music", setMusic
+	SetPref "sound", setSfx
+	SetPref "swapmouse", setSwap
+	SetPref "shake", setShake
+	SetPref "window", setSize
+	SetPref "numbers", setNumbers
+	SetPref "bars", setBars
 End Function
 
 Function WindowW(s)
@@ -209,10 +193,9 @@ Function ReadInput()
 	mWheel = z - mWheelLast
 	mWheelLast = z
 	anyKeyHit = GetKey() <> 0
-	uiClicked = 0
 End Function
 
-; Menus are clicked with the left button whatever the swap setting: these read the real button.
+; The intro and the ending are clicked with the left button whatever the swap setting, as the GUI's menus are.
 Function UIClick()
 	If setSwap Then Return mHitR
 	Return mHitL
@@ -266,28 +249,21 @@ Function MouseIn(x#, y#, w#, h#)
 	Return mx >= VX(x) And mx < VX(x + w) And my >= VY(y) And my < VY(y + h)
 End Function
 
-; A button; returns True on the frame it is clicked. enabled 0 draws it greyed out.
-Function Button(x#, y#, w#, h#, label$, enabled = 1, fnt = 0)
-	hover = MouseIn(x, y, w, h) And enabled
-	If hover
-		Panel x, y, w, h, 120, 84, 40, 80, 50, 24
-	ElseIf enabled
-		Panel x, y, w, h, 84, 60, 36, 52, 36, 24
-	Else
-		Panel x, y, w, h, 50, 46, 44, 36, 34, 32
+; ---------------------------------------------------------------- the menus: Bolt's GUI in the game's own look
+; theme.txt beside the program gives the GUI the look of the game's own panels: dark wood, brass edges, parchment text.
+Function ApplyLook()
+	GuiTheme "theme.txt"
+End Function
+
+; A GUI button with the game's click, at the sound volume. A greyed-out one (enabled 0, drawn in the class "off") can
+; still be reached with the keys, so the focus does not jump when the player cannot afford something, but it does
+; nothing.
+Function GButton(label$, enabled = 1, cls$ = "")
+	If enabled = 0
+		GuiButton label$, "off"
+		Return False
 	EndIf
-	If fnt = 0 Then fnt = fontMed
-	SetFont fnt
-	If enabled
-		If hover Then SText x + w / 2, y + h / 2, label$, 1, 1, 255, 230, 160 Else SText x + w / 2, y + h / 2, label$, 1, 1, 240, 220, 190
-	Else
-		SText x + w / 2, y + h / 2, label$, 1, 1, 120, 115, 110
-	EndIf
-	If hover And UIClick() And uiClicked = 0
-		uiClicked = 1
-		PlaySfx SND_CLICK
-		Return True
-	EndIf
+	If GuiButton(label$, cls$) Then PlaySfx SND_CLICK : Return True
 	Return False
 End Function
 
@@ -308,22 +284,6 @@ End Function
 Function Min(a, b)
 	If a < b Then Return a
 	Return b
-End Function
-
-; A slider 0..1; returns the new value.
-Function Slider#(x#, y#, w#, value#)
-	Color 20, 16, 12
-	VRect x, y + 8, w, 8
-	Color 200, 150, 70
-	VRect x, y + 8, w * value, 8
-	Color 240, 210, 150
-	VRect x + w * value - 6, y, 12, 24
-	If mDownL Or (setSwap And mDownR)
-		If MouseIn(x - 10, y - 6, w + 20, 36)
-			value = Clamp((mx / sc - x) / w, 0, 1)
-		EndIf
-	EndIf
-	Return value
 End Function
 
 ; Word-wrapped text in the current font, in a column w wide; returns the height used (virtual pixels).

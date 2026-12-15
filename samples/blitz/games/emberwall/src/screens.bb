@@ -166,97 +166,105 @@ Function DoMenu()
 	SText 640, 120, "EMBERWALL", 1, 1, 255, 170, 70, 4
 	SetFont fontMed
 	SText 640, 190, "Siege of the Witch King", 1, 1, 240, 225, 200, 2
-	Panel 480, 250, 320, 370
-	y = 272
 	canContinue = hasSave And campaignWon = 0
-	If hasSave
-		LoadGame()
-		canContinue = (campaignWon = 0)
-	EndIf
-	If canContinue
-		If Button(510, y, 260, 52, "Continue (level " + curLevel + ")") Then GoShop() : Return
-		y = y + 66
-	EndIf
-	If Button(510, y, 260, 52, "New Game") Or (KeyHit(KEY_ENTER) And canContinue = 0)
-		If hasSave And campaignWon = 0
-			confirmAction = 1 : SetState ST_CONFIRM
-		Else
-			NewCampaign() : SaveGame() : GoShop()
-		EndIf
-		Return
-	EndIf
-	y = y + 66
-	If Button(510, y, 260, 52, "Settings") Then settingsReturn = ST_MENU : SetState ST_SETTINGS : Return
-	y = y + 66
-	If Button(510, y, 260, 52, "Credits") Then creditsY = 0 : SetState ST_CREDITS : Return
-	y = y + 66
-	If Button(510, y, 260, 52, "Quit") Then QuitGame()
 	If campaignWon
 		SetFont fontSmall
 		SText 640, 650, "The Witch King is defeated. The realm remembers you.", 1, 1, 255, 220, 120, 2
 	EndIf
 	SetFont fontTiny
 	SText 1270, 710, "Made with Bolt3D", 2, 1, 200, 190, 170, 1
+
+	; the choice is acted on after GuiEnd, so a screen change never leaves a panel open
+	choice = 0
+	GuiBegin
+	GuiPanel "menu", 480, 250, 320, 32 + (4 + canContinue) * 54
+		If canContinue
+			If GButton("Continue (level " + curLevel + ")", 1, "primary") Then choice = 1
+			If GButton("New Game") Then choice = 2
+		Else
+			If GButton("New Game", 1, "primary") Then choice = 2
+		EndIf
+		If GButton("Settings") Then choice = 3
+		If GButton("Credits") Then choice = 4
+		If GButton("Quit", 1, "danger") Then choice = 5
+	GuiEndPanel
+	GuiEnd
+	; Enter starts a new game when there is nothing to continue, unless the GUI took it for a button of its own
+	If KeyHit(KEY_ENTER) And GuiWantsKeys() = 0 And canContinue = 0 Then choice = 2
+
+	Select choice
+		Case 1 : GoShop()
+		Case 2
+			If hasSave And campaignWon = 0
+				confirmAction = 1 : SetState ST_CONFIRM
+			Else
+				NewCampaign() : SaveGame() : GoShop()
+			EndIf
+		Case 3 : settingsReturn = ST_MENU : SetState ST_SETTINGS
+		Case 4 : creditsY = 0 : SetState ST_CREDITS
+		Case 5 : QuitGame()
+	End Select
 End Function
 
 Function DoConfirm()
 	DrawMenuScene()
-	Panel 400, 260, 480, 200
-	SetFont fontMed
-	SText 640, 300, "Start a new game?", 1, 1, 255, 220, 160
-	SetFont fontSmall
-	SText 640, 340, "Your saved progress will be lost.", 1, 1, 220, 200, 180
-	If Button(430, 380, 200, 50, "Yes, start over") Then NewCampaign() : SaveGame() : GoShop() : Return
-	If Button(650, 380, 200, 50, "No") Or KeyHit(KEY_ESC) Then SetState ST_MENU
+	choice = 0
+	GuiBegin
+	GuiPanel "confirm", 0, 0, 460, 170, "center"
+		GuiLabel "Start a new game?", "title"
+		GuiLabel "Your saved progress will be lost."
+		GuiGrid 2
+			If GButton("Yes, start over", 1, "danger") Then choice = 1
+			If GButton("No", 1, "primary") Then choice = 2
+		GuiEndGrid
+	GuiEndPanel
+	GuiEnd
+	If GuiBack() Then choice = 2
+	If choice = 1 Then NewCampaign() : SaveGame() : GoShop()
+	If choice = 2 Then SetState ST_MENU
 End Function
 
 Function QuitGame()
-	SaveSettings()
 	StopTrack()
 	End
 End Function
 
 ; ================================================================ settings
+; Every control shows a setting and keeps what the player makes of it; SaveSettings keeps them in the preferences.
 Function DoSettings()
 	If settingsReturn = ST_PAUSE
 		RenderWorld
 	Else
 		DrawMenuScene()
 	EndIf
-	Panel 340, 80, 600, 560
-	SetFont fontBig
-	SText 640, 120, "Settings", 1, 1, 255, 210, 140
-	SetFont fontMed
-	SText 380, 185, "Music volume", 0, 1
-	setMusic = Slider(620, 173, 260, setMusic)
-	SText 380, 235, "Sound volume", 0, 1
-	old# = setSfx
-	setSfx = Slider(620, 223, 260, setSfx)
-	If Abs(old - setSfx) > 0.05 Then PlaySfx SND_COIN
+	back = 0
+	GuiBegin
+	GuiPanel "settings", 0, 0, 560, 460, "center"
+		GuiLabel "Settings", "title"
+		setMusic = GuiSlider#("Music volume", setMusic, 0, 1)
+		old# = setSfx
+		setSfx = GuiSlider#("Sound volume", setSfx, 0, 1)
+		If old <> setSfx Then PlaySfx SND_COIN     ; to hear the new volume
+		setSwap = GuiCheckBox("Swap the mouse buttons (cast with the right)", setSwap)
+		setShake = GuiCheckBox("Screen shake", setShake)
+		setNumbers = GuiCheckBox("Damage numbers", setNumbers)
+		setBars = GuiCheckBox("Health bars over the enemies", setBars)
+		GuiLabel "Window size", "muted"
+		GuiGrid 3
+			For s = 0 To 2
+				If setSize = s Then cls$ = "tab" Else cls$ = ""
+				If GButton(WindowW(s) + " x " + WindowH(s), 1, cls$) Then setSize = s
+			Next
+		GuiEndGrid
+		If WindowW(setSize) <> GW Then GuiLabel "The window size applies when the game starts again.", "gold"
+		GuiLabel "Left click casts the chosen spell, right click hurls a boulder; 1-4 or the", "muted"
+		GuiLabel "mouse wheel choose a spell; Esc or P pauses. Alt+Enter: full screen.", "muted"
+		If GButton("Back", 1, "primary") Then back = 1
+	GuiEndPanel
+	GuiEnd
 	If musicCh <> 0 Then ChannelVolume musicCh, setMusic
-	SText 380, 285, "Mouse buttons", 0, 1
-	If setSwap Then lb$ = "Swapped" Else lb$ = "Normal"
-	If Button(620, 263, 260, 44, lb$) Then setSwap = 1 - setSwap
-	SText 380, 335, "Screen shake", 0, 1
-	If setShake Then lb$ = "On" Else lb$ = "Off"
-	If Button(620, 313, 260, 44, lb$) Then setShake = 1 - setShake
-	SText 380, 385, "Damage numbers", 0, 1
-	If setNumbers Then lb$ = "On" Else lb$ = "Off"
-	If Button(620, 363, 260, 44, lb$) Then setNumbers = 1 - setNumbers
-	SText 380, 435, "Health bars", 0, 1
-	If setBars Then lb$ = "On" Else lb$ = "Off"
-	If Button(620, 413, 260, 44, lb$) Then setBars = 1 - setBars
-	SText 380, 485, "Window size", 0, 1
-	If Button(620, 463, 260, 44, WindowW(setSize) + " x " + WindowH(setSize)) Then setSize = (setSize + 1) Mod 3
-	SetFont fontTiny
-	If WindowW(setSize) <> GW Then SText 750, 516, "applies when the game starts again", 1, 1, 255, 200, 120, 1
-	SText 640, 540, "Controls: left click casts the chosen spell, right click hurls a boulder,", 1, 1, 210, 200, 185, 1
-	SText 640, 558, "1-4 or the mouse wheel choose a spell, Esc or P pauses.", 1, 1, 210, 200, 185, 1
-	SText 640, 576, "Alt+Enter (Option+Return on a Mac): full screen and back.", 1, 1, 170, 160, 150, 1
-	If Button(540, 592, 200, 40, "Back") Or KeyHit(KEY_ESC)
-		SaveSettings()
-		SetState settingsReturn
-	EndIf
+	SaveSettings()
+	If back Or GuiBack() Then SetState settingsReturn
 End Function
 
 ; ================================================================ credits
@@ -314,7 +322,13 @@ Function DoCredits()
 	ShowEntity veil
 	done = DrawCreditsRoll(60)
 	If done Then creditsY = 0
-	If Button(1080, 660, 180, 44, "Back") Or KeyHit(KEY_ESC) Then HideEntity veil : SetState ST_MENU
+	back = 0
+	GuiBegin
+	GuiPanel "credits", 20, 16, 180, 48, "bottom-right", "bare"
+		If GButton("Back") Then back = 1
+	GuiEndPanel
+	GuiEnd
+	If back Or GuiBack() Then HideEntity veil : SetState ST_MENU
 End Function
 
 ; ================================================================ the shop between levels
@@ -357,10 +371,17 @@ Function DoShop()
 	SText 1100, 30, "XP " + xp + " / " + XpFor(mageLvl), 0, 1, 180, 190, 220, 1
 	Bar 1100, 44, 160, 8, xp - XpFor(mageLvl - 1), XpFor(mageLvl) - XpFor(mageLvl - 1), 120, 160, 255
 
-	; tabs
-	If ShopTabButton(20, 84, "Defenders", 1) Then shopTab = 1
-	If ShopTabButton(200, 84, "Castle", 2) Then shopTab = 2
-	If ShopTabButton(380, 84, "Spells", 3) Then shopTab = 3
+	; The cards are drawn by the game, as the battle's panels are; their buttons are the GUI's, in "bare" panels over
+	; them, so the whole shop can be used with the keys too.
+	GuiBegin
+	tab = shopTab
+	GuiPanel "tabs", 20, 84, 540, 44, "top-left", "bare"
+		GuiGrid 3
+			If GButton("Defenders", 1, TabClass$(1)) Then tab = 1
+			If GButton("Castle", 1, TabClass$(2)) Then tab = 2
+			If GButton("Spells", 1, TabClass$(3)) Then tab = 3
+		GuiEndGrid
+	GuiEndPanel
 	Select shopTab
 		Case 1 : ShopDefenders()
 		Case 2 : ShopCastle()
@@ -379,18 +400,36 @@ Function DoShop()
 	WrapText 920, 222, 320, lvlText$(curLevel), 225, 215, 200, 1
 	SetFont fontTiny
 	WrapText 920, 400, 320, EnemyPreview$(curLevel), 190, 180, 165, 1
-	If Button(930, 450, 300, 64, "To the walls!", 1, fontBig) Or (KeyHit(KEY_ENTER))
-		SaveGame()
-		StartLevel curLevel
-		SetState ST_BATTLE
-		Return
-	EndIf
-	If Button(1060, 660, 200, 44, "Main menu") Or KeyHit(KEY_ESC) Then SaveGame() : SetState ST_MENU : Return
+	go = 0 : leave = 0
+	GuiPanel "go", 930, 450, 300, 64, "top-left", "bare"
+		If GButton("To the walls!", 1, "go") Then go = 1
+	GuiEndPanel
+	GuiPanel "leave", 1060, 660, 200, 44, "top-left", "bare"
+		If GButton("Main menu") Then leave = 1
+	GuiEndPanel
+	GuiEnd
+	shopTab = tab
+	If KeyHit(KEY_ENTER) And GuiWantsKeys() = 0 Then go = 1
+	If GuiBack() Then leave = 1
+
 	If shopHover$ <> ""
 		Panel 20, 606, 860, 100
 		SetFont fontSmall
 		WrapText 36, 618, 830, shopHover$, 235, 225, 205
 	EndIf
+	If go
+		SaveGame()
+		StartLevel curLevel
+		SetState ST_BATTLE
+	ElseIf leave
+		SaveGame()
+		SetState ST_MENU
+	EndIf
+End Function
+
+Function TabClass$(n)
+	If shopTab = n Then Return "tab"
+	Return ""
 End Function
 
 Function EnemyPreview$(lvl)
@@ -406,16 +445,6 @@ Function EnemyPreview$(lvl)
 		Case 9 : Return "Enemies: everything, in numbers."
 	End Select
 	Return "Enemies: the Witch King himself (boss), and his guard."
-End Function
-
-Function ShopTabButton(x#, y#, label$, n)
-	If shopTab = n
-		Panel x, y, 170, 44, 140, 100, 50, 90, 60, 30
-		SetFont fontMed
-		SText x + 85, y + 22, label$, 1, 1, 255, 235, 170
-		Return False
-	EndIf
-	Return Button(x, y, 170, 44, label$)
 End Function
 
 Function ShopDefenders()
@@ -435,36 +464,49 @@ Function ShopDefenders()
 		If k = DF_NONE
 			SetFont fontMed
 			SText x + 134, y + 46, "Empty", 1, 1, 150, 140, 130
+			GuiPanel "slot" + i, x + 12, y + 66, 244, 114, "top-left", "bare"
+				For t = 1 To 3
+					If GButton("Hire " + dfName$(t) + "  " + dfHire(t) + "g", gold >= dfHire(t), "small")
+						gold = gold - dfHire(t) : slotKind(i) = t : slotLvl(i) = 1
+						PlaySfx SND_COIN
+						RefreshDefenders()
+					EndIf
+				Next
+			GuiEndPanel
 			For t = 1 To 3
-				If Button(x + 12, y + 66 + (t - 1) * 38, 244, 34, "Hire " + dfName$(t) + "  " + dfHire(t) + "g", gold >= dfHire(t), fontSmall)
-					gold = gold - dfHire(t) : slotKind(i) = t : slotLvl(i) = 1
-					PlaySfx SND_COIN
-					RefreshDefenders()
-				EndIf
-				If MouseIn(x + 12, y + 66 + (t - 1) * 38, 244, 34) Then shopHover$ = DefenderInfo$(t, 1)
+				If MouseIn(x + 12, y + 66 + (t - 1) * 35, 244, 32) Then shopHover$ = DefenderInfo$(t, 1)
 			Next
 		Else
 			SetFont fontMed
 			SText x + 134, y + 46, dfName$(k) + "  " + Stars$(slotLvl(i)), 1, 1, 255, 225, 160
 			SetFont fontTiny
 			WrapText x + 12, y + 66, 244, DefenderShort$(k, slotLvl(i)), 210, 200, 185
-			If slotLvl(i) < 3
-				c = DfUpgradeCost(k, slotLvl(i))
-				If Button(x + 12, y + 104, 244, 34, "Train  " + c + "g", gold >= c, fontSmall)
-					gold = gold - c : slotLvl(i) = slotLvl(i) + 1
-					PlaySfx SND_COIN
-					RefreshDefenders()
-				EndIf
-				If MouseIn(x + 12, y + 104, 244, 34) Then shopHover$ = DefenderInfo$(k, slotLvl(i) + 1)
-			Else
-				SetFont fontSmall
-				SText x + 134, y + 121, "Fully trained", 1, 1, 255, 220, 120
-			EndIf
+			; the buttons' words stay the same and the prices are written under them: a button whose words change
+			; is a new button to the GUI, and would lose the keys' focus
+			c = DfUpgradeCost(k, slotLvl(i))
 			refund = dfHire(k) / 2
-			If Button(x + 12, y + 144, 244, 34, "Dismiss  (+" + refund + "g)", 1, fontSmall)
-				gold = gold + refund : slotKind(i) = 0 : slotLvl(i) = 0
-				RefreshDefenders()
+			lvl = slotLvl(i)
+			GuiPanel "slot" + i, x + 12, y + 104, 244, 34, "top-left", "bare"
+				GuiGrid 2
+					If GButton("Train", lvl < 3 And gold >= c, "small")
+						gold = gold - c : slotLvl(i) = lvl + 1
+						PlaySfx SND_COIN
+						RefreshDefenders()
+					EndIf
+					If GButton("Dismiss", 1, "small")
+						gold = gold + refund : slotKind(i) = 0 : slotLvl(i) = 0
+						RefreshDefenders()
+					EndIf
+				GuiEndGrid
+			GuiEndPanel
+			SetFont fontSmall
+			If lvl < 3
+				SText x + 72, y + 160, c + " gold", 1, 1, 255, 210, 70
+				If MouseIn(x + 12, y + 104, 120, 34) Then shopHover$ = DefenderInfo$(k, lvl + 1)
+			Else
+				SText x + 72, y + 160, "Fully trained", 1, 1, 255, 220, 120
 			EndIf
+			SText x + 196, y + 160, "+" + refund + " gold", 1, 1, 255, 210, 70
 		EndIf
 	Next
 End Function
@@ -504,23 +546,27 @@ Function ShopCastle()
 	SText 241, 266, Int(wallHp) + " / " + Int(WallMax()), 1, 1, 255, 255, 255, 1
 	miss# = WallMax() - wallHp
 	c = RepairCost(miss)
-	If Button(60, 296, 362, 44, "Repair  " + c + "g", miss > 0.5 And gold >= 1, fontSmall)
-		If gold >= c
-			wallHp = WallMax() : gold = gold - c
-		Else
-			wallHp = wallHp + gold * 3 : gold = 0
-		EndIf
-		PlaySfx SND_COIN
-	EndIf
-	If MouseIn(60, 296, 362, 44) Then shopHover$ = "Mend the wall: one gold mends three stones. With too little gold, mends as much as you can pay for."
-	SText 60, 370, "Thicker walls: level " + wallLvl + " of 4", 0, 1, 220, 210, 190
-	If wallLvl < 4
-		c = WallUpgradeCost()
-		If Button(60, 392, 362, 44, "Build higher (+250)  " + c + "g", gold >= c, fontSmall)
-			gold = gold - c : wallLvl = wallLvl + 1 : wallHp = wallHp + 250
+	If miss > 0.5 Then SText 60, 300, "Repair: " + c + " gold", 0, 1, 255, 210, 70 Else SText 60, 300, "Not a stone missing", 0, 1, 220, 210, 190
+	If wallLvl < 4 Then SText 60, 386, "Thicker walls: level " + wallLvl + " of 4, next " + WallUpgradeCost() + " gold", 0, 1, 220, 210, 190 Else SText 60, 386, "Thicker walls: level 4 of 4", 0, 1, 220, 210, 190
+	GuiPanel "wall", 60, 316, 362, 44, "top-left", "bare"
+		If GButton("Repair the wall", miss > 0.5 And gold >= 1, "small")
+			If gold >= c
+				wallHp = WallMax() : gold = gold - c
+			Else
+				wallHp = wallHp + gold * 3 : gold = 0
+			EndIf
 			PlaySfx SND_COIN
 		EndIf
-		If MouseIn(60, 392, 362, 44) Then shopHover$ = "Raise and thicken the wall: 250 more stones it can lose before it falls."
+	GuiEndPanel
+	If MouseIn(60, 316, 362, 34) Then shopHover$ = "Mend the wall: one gold mends three stones. With too little gold, mends as much as you can pay for."
+	If wallLvl < 4
+		GuiPanel "wallup", 60, 402, 362, 44, "top-left", "bare"
+			If GButton("Build higher (+250)", gold >= WallUpgradeCost(), "small")
+				gold = gold - WallUpgradeCost() : wallLvl = wallLvl + 1 : wallHp = wallHp + 250
+				PlaySfx SND_COIN
+			EndIf
+		GuiEndPanel
+		If MouseIn(60, 402, 362, 34) Then shopHover$ = "Raise and thicken the wall: 250 more stones it can lose before it falls."
 	EndIf
 	; gate
 	Panel 458, 190, 406, 380, 60, 46, 36, 36, 26, 22
@@ -531,28 +577,32 @@ Function ShopCastle()
 	SText 661, 266, Int(gateHp) + " / " + Int(GateMax()), 1, 1, 255, 255, 255, 1
 	miss# = GateMax() - gateHp
 	c = RepairCost(miss)
-	If Button(480, 296, 362, 44, "Repair  " + c + "g", miss > 0.5 And gold >= 1, fontSmall)
-		If gold >= c
-			gateHp = GateMax() : gold = gold - c
-		Else
-			gateHp = gateHp + gold * 3 : gold = 0
-		EndIf
-		PlaySfx SND_COIN
-		UpdateGateLook()
-	EndIf
-	SText 480, 370, "Iron bands: level " + gateLvl + " of 4", 0, 1, 220, 210, 190
-	If gateLvl < 4
-		c = GateUpgradeCost()
-		If Button(480, 392, 362, 44, "Reinforce (+200)  " + c + "g", gold >= c, fontSmall)
-			gold = gold - c : gateLvl = gateLvl + 1 : gateHp = gateHp + 200
+	If miss > 0.5 Then SText 480, 300, "Repair: " + c + " gold", 0, 1, 255, 210, 70 Else SText 480, 300, "Not a plank missing", 0, 1, 220, 210, 190
+	If gateLvl < 4 Then SText 480, 386, "Iron bands: level " + gateLvl + " of 4, next " + GateUpgradeCost() + " gold", 0, 1, 220, 210, 190 Else SText 480, 386, "Iron bands: level 4 of 4", 0, 1, 220, 210, 190
+	GuiPanel "gate", 480, 316, 362, 44, "top-left", "bare"
+		If GButton("Repair the gate", miss > 0.5 And gold >= 1, "small")
+			If gold >= c
+				gateHp = GateMax() : gold = gold - c
+			Else
+				gateHp = gateHp + gold * 3 : gold = 0
+			EndIf
 			PlaySfx SND_COIN
 			UpdateGateLook()
 		EndIf
-		If MouseIn(480, 392, 362, 44) Then shopHover$ = "Bind the gate with iron: 200 more blows from the rams before it breaks."
+	GuiEndPanel
+	If gateLvl < 4
+		GuiPanel "gateup", 480, 402, 362, 44, "top-left", "bare"
+			If GButton("Reinforce (+200)", gold >= GateUpgradeCost(), "small")
+				gold = gold - GateUpgradeCost() : gateLvl = gateLvl + 1 : gateHp = gateHp + 200
+				PlaySfx SND_COIN
+				UpdateGateLook()
+			EndIf
+		GuiEndPanel
+		If MouseIn(480, 402, 362, 34) Then shopHover$ = "Bind the gate with iron: 200 more blows from the rams before it breaks."
 	EndIf
 	SetFont fontTiny
-	SText 241, 470, "Goblins hack at the wall; rams batter the gate;", 1, 1, 190, 180, 165, 1
-	SText 241, 490, "bombs and the Witch King's fire hit the wall too.", 1, 1, 190, 180, 165, 1
+	SText 241, 480, "Goblins hack at the wall; rams batter the gate;", 1, 1, 190, 180, 165, 1
+	SText 241, 500, "bombs and the Witch King's fire hit the wall too.", 1, 1, 190, 180, 165, 1
 End Function
 
 Function ShopSpells()
@@ -576,13 +626,13 @@ Function ShopSpells()
 				need = spellUnlockSp(i)
 				ok = skillPts >= need And mageLvl >= spellNeedLvl(i)
 				If mageLvl < spellNeedLvl(i) Then lb$ = "Needs mage level " + spellNeedLvl(i) Else lb$ = "Learn (" + need + " point" + Plural$(need) + ")"
-				If Button(x + 12, y + 142, 244, 36, lb$, ok, fontSmall)
-					skillPts = skillPts - need : spellLvl(i) = 1 : PlaySfx SND_LEVELUP
-				EndIf
+				GuiPanel "spell" + i, x + 12, y + 142, 244, 36, "top-left", "bare"
+					If GButton(lb$, ok, "small") Then skillPts = skillPts - need : spellLvl(i) = 1 : PlaySfx SND_LEVELUP
+				GuiEndPanel
 			ElseIf spellLvl(i) < 4
-				If Button(x + 12, y + 142, 244, 36, "Empower (1 point)", skillPts >= 1, fontSmall)
-					skillPts = skillPts - 1 : spellLvl(i) = spellLvl(i) + 1 : PlaySfx SND_LEVELUP
-				EndIf
+				GuiPanel "spell" + i, x + 12, y + 142, 244, 36, "top-left", "bare"
+					If GButton("Empower (1 point)", skillPts >= 1, "small") Then skillPts = skillPts - 1 : spellLvl(i) = spellLvl(i) + 1 : PlaySfx SND_LEVELUP
+				GuiEndPanel
 			Else
 				SetFont fontSmall
 				SText x + 134, y + 160, "Mastered", 1, 1, 255, 220, 120
@@ -597,11 +647,11 @@ Function ShopSpells()
 			SText x + 92, y + 56, "rank " + manaLvl + " of 3", 0, 1, 220, 210, 190, 1
 			WrapText x + 12, y + 90, 244, "Mana " + Int(ManaMax()) + ", refills " + Int(ManaRegen()) + " a second.", 210, 200, 185
 			If manaLvl < 3
-				If Button(x + 12, y + 142, 244, 36, "Deepen (1 point)", skillPts >= 1, fontSmall)
-					skillPts = skillPts - 1 : manaLvl = manaLvl + 1 : PlaySfx SND_LEVELUP
-				EndIf
+				GuiPanel "well", x + 12, y + 142, 244, 36, "top-left", "bare"
+					If GButton("Deepen (1 point)", skillPts >= 1, "small") Then skillPts = skillPts - 1 : manaLvl = manaLvl + 1 : PlaySfx SND_LEVELUP
+				GuiEndPanel
 			EndIf
-			If MouseIn(x, y, 268, 188) Then shopHover$ = "MANA WELL: each rank gives 30 more mana and 4 more mana a second."
+			If MouseIn(x, y, 268, 188) Then shopHover$ = "MANA WELL: each rank gives 30 more mana and 3 more mana a second."
 		EndIf
 	Next
 End Function
@@ -624,10 +674,10 @@ End Function
 
 Function SpellInfo$(i)
 	Select i
-		Case 1 : Return "FIREBALL (8 mana): flies in an arc and bursts where it lands. Everyone in the blast is hurt, thrown a little and set burning. Each rank: bigger, hotter, longer fire."
-		Case 2 : Return "BOULDER (22 mana, right click): a real stone, thrown from the tower. It lands, bounces and rolls on, knocking down everything in its way; the faster it goes, the harder it hits. It knocks over ladders. Each rank: heavier and bigger."
-		Case 3 : Return "GALE (30 mana): a blast of wind where you click. Light enemies are blown far back from the wall, ladders fall, climbers on the walkway are thrown off. Trolls and rams barely move. Each rank: wider and stronger."
-		Case 4 : Return "METEOR (55 mana): a star falls where you click after a moment, with a warning ring. Huge burst, sets the ground on fire, scatters whole regiments. Each rank: bigger and hotter."
+		Case 1 : Return "FIREBALL (" + Int(spellCost(1)) + " mana): flies in an arc and bursts where it lands. Everyone in the blast is hurt, thrown a little and set burning. Each rank: bigger, hotter, longer fire."
+		Case 2 : Return "BOULDER (" + Int(spellCost(2)) + " mana, right click): a real stone, thrown from the tower. It lands, bounces and rolls on, knocking down everything in its way; the faster it goes, the harder it hits. It knocks over ladders. Each rank: heavier and bigger."
+		Case 3 : Return "GALE (" + Int(spellCost(3)) + " mana): a blast of wind where you click. Light enemies are blown far back from the wall, ladders fall, climbers on the walkway are thrown off. Trolls and rams barely move. Each rank: wider and stronger."
+		Case 4 : Return "METEOR (" + Int(spellCost(4)) + " mana): a star falls where you click after a moment, with a warning ring. Huge burst, sets the ground on fire, scatters whole regiments. Each rank: bigger and hotter."
 	End Select
 End Function
 
@@ -635,13 +685,23 @@ End Function
 Function DoPause()
 	RenderWorld
 	DrawBattleHud()
-	Panel 470, 200, 340, 340
-	SetFont fontBig
-	SText 640, 240, "Paused", 1, 1, 255, 210, 140
-	If Button(500, 280, 280, 50, "Resume") Or KeyHit(KEY_ESC) Or KeyHit(KEY_P) Then HideEntity veil : SetState ST_BATTLE : Return
-	If Button(500, 342, 280, 50, "Settings") Then settingsReturn = ST_PAUSE : SetState ST_SETTINGS : Return
-	If Button(500, 404, 280, 50, "Restart level") Then RetryLevel() : Return
-	If Button(500, 466, 280, 50, "Quit to menu") Then ClearBattle() : HideEntity veil : LoadGame() : SetState ST_MENU : PlayTrack "menu"
+	choice = 0
+	GuiBegin
+	GuiPanel "pause", 0, 0, 340, 300, "center"
+		GuiLabel "Paused", "title"
+		If GButton("Resume", 1, "primary") Then choice = 1
+		If GButton("Settings") Then choice = 2
+		If GButton("Restart level") Then choice = 3
+		If GButton("Quit to menu", 1, "danger") Then choice = 4
+	GuiEndPanel
+	GuiEnd
+	If GuiBack() Or KeyHit(KEY_P) Then choice = 1
+	Select choice
+		Case 1 : HideEntity veil : SetState ST_BATTLE
+		Case 2 : settingsReturn = ST_PAUSE : SetState ST_SETTINGS
+		Case 3 : RetryLevel()
+		Case 4 : ClearBattle() : HideEntity veil : LoadGame() : SetState ST_MENU : PlayTrack "menu"
+	End Select
 End Function
 
 ; Back to the state saved when the level began, and play it again.
@@ -671,19 +731,21 @@ End Function
 Function DoWon()
 	RenderWorld
 	UpdateParts()
-	Panel 420, 170, 440, 380
-	SetFont fontHuge
-	SText 640, 220, "Victory!", 1, 1, 255, 210, 100, 3
-	SetFont fontMed
 	lv = curLevel - 1
 	If campaignWon Then lv = LEVELS
-	SText 640, 280, "Level " + lv + " held", 1, 1, 240, 225, 200
-	SetFont fontSmall
-	SText 640, 330, "Enemies slain: " + killsLvl, 1, 1, 230, 220, 200
-	SText 640, 360, "Gold from the fallen: " + goldLvl, 1, 1, 255, 210, 70
-	SText 640, 390, "The king's reward: " + wonBonus, 1, 1, 255, 210, 70
-	SText 640, 420, "Experience: +" + xpLvl, 1, 1, 170, 200, 255
-	If Button(500, 470, 280, 56, "Continue") Or (autoTest And stateTime > 1.0)
+	go = 0
+	GuiBegin
+	GuiPanel "won", 0, 0, 400, 290, "center"
+		GuiLabel "Victory!", "title"
+		GuiLabel "Level " + lv + " held"
+		GuiLabel "Enemies slain: " + killsLvl
+		GuiLabel "Gold from the fallen: " + goldLvl, "gold"
+		GuiLabel "The king's reward: " + wonBonus, "gold"
+		GuiLabel "Experience: +" + xpLvl, "xp"
+		If GButton("Continue", 1, "primary") Then go = 1
+	GuiEndPanel
+	GuiEnd
+	If go Or (autoTest And stateTime > 1.0)
 		HideEntity veil
 		If campaignWon
 			StartEnding()
@@ -698,14 +760,18 @@ Function DoLost()
 	UpdateParts()
 	UpdateMerlons()
 	UpdateWorld
-	Panel 420, 190, 440, 330
-	SetFont fontHuge
-	If gateHp <= 0 Then SText 640, 240, "The gate is broken!", 1, 1, 255, 90, 70, 3 Else SText 640, 240, "The wall has fallen!", 1, 1, 255, 90, 70, 3
-	SetFont fontSmall
-	SText 640, 300, "The Witch King's army pours into the town.", 1, 1, 230, 210, 190
-	SText 640, 328, "Try again from the start of the level.", 1, 1, 200, 190, 175
-	If Button(500, 370, 280, 54, "Try again") Or (autoTest And stateTime > 1.0) Then HideEntity veil : RetryLevel() : Return
-	If Button(500, 436, 280, 54, "Main menu") Then ClearBattle() : HideEntity veil : LoadGame() : SetState ST_MENU : PlayTrack "menu"
+	choice = 0
+	GuiBegin
+	GuiPanel "lost", 0, 0, 500, 240, "center"
+		If gateHp <= 0 Then GuiLabel "The gate is broken!", "bad" Else GuiLabel "The wall has fallen!", "bad"
+		GuiLabel "The Witch King's army pours into the town."
+		GuiLabel "Try again from the start of the level.", "muted"
+		If GButton("Try again", 1, "primary") Then choice = 1
+		If GButton("Main menu") Then choice = 2
+	GuiEndPanel
+	GuiEnd
+	If choice = 1 Or (autoTest And stateTime > 1.0) Then HideEntity veil : RetryLevel() : Return
+	If choice = 2 Then ClearBattle() : HideEntity veil : LoadGame() : SetState ST_MENU : PlayTrack "menu"
 End Function
 
 ; ================================================================ the ending

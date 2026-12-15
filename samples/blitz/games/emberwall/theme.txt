@@ -1,0 +1,73 @@
+; theme.txt - Emberwall's look for Bolt's GUI (GuiTheme "theme.txt" in src/core.bb): dark wood, brass edges and
+; parchment text, like the panels the game draws itself. Keys not set here keep the dark theme's values.
+
+; every control
+font = Georgia 18
+radius = 2
+border = 2
+color = #543c24
+text-color = #f0dcbe
+hover-color = #785428
+pressed-color = #3e2c1a
+border-color = #96703c
+focus-color = #ffd27a
+fill-color = #c89646
+
+; panels: the game's dark wood; "bare" panels only place buttons over a card the game drew itself
+panel.color = #2a1f1bf0
+panel.border-color = #96703c
+panel.padding = 22
+panel.spacing = 12
+panel.bare.color = #00000000
+panel.bare.border = 0
+panel.bare.padding = 0
+panel.bare.spacing = 4
+
+; buttons
+button.font = Georgia 20
+button.padding = 11
+button.text-color = #f0dcbe
+button.primary.color = #9a4a1c
+button.primary.hover-color = #b85e28
+button.primary.pressed-color = #763812
+button.primary.text-color = #fff0c8
+button.primary.border-color = #d8a050
+button.danger.color = #6e2218
+button.danger.hover-color = #8a2e20
+button.danger.pressed-color = #561a12
+button.danger.text-color = #f6e2d6
+; the shop's small buttons, the selected tab, a button that cannot be used now, and the big "To the walls!"
+button.small.font = Georgia 15
+button.small.padding = 8
+button.tab.color = #8c6432
+button.tab.hover-color = #9c7038
+button.tab.text-color = #fff0b0
+button.tab.border-color = #e0b060
+button.off.font = Georgia 15
+button.off.padding = 8
+button.off.color = #322e2c
+button.off.hover-color = #322e2c
+button.off.pressed-color = #322e2c
+button.off.text-color = #7c7670
+button.off.border-color = #4a4440
+button.go.font = media/pixtura12/title.ttf 30
+button.go.padding = 15
+button.go.color = #9a4a1c
+button.go.hover-color = #b85e28
+button.go.pressed-color = #763812
+button.go.text-color = #fff0c8
+button.go.border-color = #d8a050
+
+; labels: titles in the game's title font, and the colours of gold, experience and bad news
+label.title.font = media/pixtura12/title.ttf 36
+label.title.text-color = #ffd28c
+label.muted.font = Georgia 15
+label.muted.text-color = #c8bca8
+label.gold.text-color = #ffd246
+label.xp.text-color = #aac8ff
+label.bad.font = media/pixtura12/title.ttf 30
+label.bad.text-color = #ff5a46
+
+; sliders and check boxes: a dark groove, filled with brass
+slider.color = #14100c
+checkbox.color = #14100c
