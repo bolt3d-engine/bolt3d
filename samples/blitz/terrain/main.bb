@@ -66,11 +66,9 @@ Function ChangeGround(terrain, wx#, wz#, amount#)
 	cz = Int(wz / WIDTH_SCALE)
 	For gx = cx - 5 To cx + 5
 		For gz = cz - 5 To cz + 5
-			distance# = Sqr((gx - cx) * (gx - cx) + (gz - cz) * (gz - cz))
+			distance# = Dist(gx, gz, cx, cz)
 			If distance < 5
-				h# = TerrainHeight(terrain, gx, gz) + amount * (1 - distance / 5)
-				If h < 0 Then h = 0
-				If h > 1 Then h = 1
+				h# = Clamp(TerrainHeight(terrain, gx, gz) + amount * (1 - distance / 5), 0, 1)
 				ModifyTerrain terrain, gx, gz, h
 			EndIf
 		Next
@@ -90,10 +88,8 @@ While Not KeyHit(KEY_ESC)
 	; Stay on the map: the edge squares are the outside of the picture.
 	x# = EntityX(player) : z# = EntityZ(player)
 	limit# = (size - 6) * WIDTH_SCALE
-	If x < 12 Then x = 12
-	If z < 12 Then z = 12
-	If x > limit Then x = limit
-	If z > limit Then z = limit
+	x = Clamp(x, 12, limit)
+	z = Clamp(z, 12, limit)
 
 	; Stand on the ground: the height of the terrain here, and 1.7 units for the eyes.
 	PositionEntity player, x, TerrainY(terrain, x, 0, z) + 1.7, z

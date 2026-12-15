@@ -90,8 +90,7 @@ While Not KeyHit(KEY_ESC)
 	If KeyHit(KEY_SPACE) Then sliding = Not sliding
 	If KeyDown(KEY_UP) Then scale = scale + dt
 	If KeyDown(KEY_DOWN) Then scale = scale - dt
-	If scale < 0.3 Then scale = 0.3
-	If scale > 4 Then scale = 4
+	scale = Clamp(scale, 0.3, 4)
 	If KeyHit(KEY_C)
 		colour = (colour + 1) Mod 4
 		; A brush colour is multiplied with its texture; the brush is painted again so the sphere takes the change.

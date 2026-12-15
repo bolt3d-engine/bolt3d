@@ -74,13 +74,11 @@ While Not KeyHit(KEY_ESC)
 	If KeyHit(KEY_V) Then corner = Not corner
 	If KeyDown(KEY_UP) Then zoom = zoom + dt
 	If KeyDown(KEY_DOWN) Then zoom = zoom - dt
-	If zoom < 0.5 Then zoom = 0.5
-	If zoom > 3 Then zoom = 3
+	zoom = Clamp(zoom, 0.5, 3)
 	CameraZoom cam, zoom
 	If KeyDown(KEY_RIGHT) Then fogFar = fogFar + 30 * dt
 	If KeyDown(KEY_LEFT) Then fogFar = fogFar - 30 * dt
-	If fogFar < 10 Then fogFar = 10
-	If fogFar > 120 Then fogFar = 120
+	fogFar = Clamp(fogFar, 10, 120)
 	CameraFogRange cam, 5, fogFar
 
 	; The ball runs up and down the avenue between the rows.
