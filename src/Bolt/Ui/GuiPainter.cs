@@ -68,15 +68,17 @@ internal sealed class GuiPainter
     internal Font FontFor(FontSpec spec) => GuiFonts.Get(gui.Theme, spec, scale, frame);
 
     /// <summary>A rounded box in GUI units: filled, with a border ring over it. Drawn from a generated texture per
-    /// radius and border as up to nine quads each, so boxes of one look batch together. A clear colour is not
-    /// drawn.</summary>
+    /// radius and border as up to nine quads each, so boxes of one look batch together. The radius and the border are
+    /// kept within half the box's shorter side, so a huge one (a "pill" button) makes no texture larger than the box.
+    /// A clear colour is not drawn.</summary>
     internal void Box(Rect r, Color fill, Color border, float radius, float borderWidth)
     {
         var dest = Snap(r);
         if (dest.Width <= 0 || dest.Height <= 0)
             return;
-        int radiusPx = (int)MathF.Round(radius * scale);
-        int borderPx = borderWidth > 0 ? Math.Max(1, (int)MathF.Round(borderWidth * scale)) : 0;
+        float half = MathF.Floor(MathF.Min(dest.Width, dest.Height) / 2);
+        int radiusPx = (int)MathF.Min(MathF.Round(MathF.Max(0, radius) * scale), half);
+        int borderPx = borderWidth > 0 ? (int)MathF.Min(MathF.Max(1, MathF.Round(borderWidth * scale)), half) : 0;
         bool hasFill = fill.A > 0, hasRing = borderPx > 0 && border.A > 0;
         if (!hasFill && !hasRing)
             return;

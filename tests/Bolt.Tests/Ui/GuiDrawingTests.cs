@@ -217,4 +217,56 @@ public sealed class GuiDrawingTests
             Directory.Delete(folder, true);
         }
     }
+
+    [Fact]
+    public void A_huge_radius_draws_from_a_box_texture_no_larger_than_the_button()
+    {
+        using var t = new GuiTesting();
+        t.Gui.Theme = Theme.Parse("button.radius = 0\nbutton.border = 0");
+        Rect rect = default;
+        void Frame() => t.Run(g =>
+        {
+            g.Button("OK");
+            rect = g.LastRect;
+        });
+        Frame();
+        t.Gui.Theme["button.radius"] = "9999";
+        int before = t.Fake.Calls.Count;
+        Frame();
+        Assert.True(t.QuadsDrawn > 0);
+        string created = Assert.Single(t.Fake.Calls.Skip(before),
+            c => c.StartsWith("CreateTexture ", StringComparison.Ordinal));
+        string[] size = created.Split(' ')[1].Split('x');
+        int width = int.Parse(size[0]), height = int.Parse(size[1]);
+        // The texture is a filled box and a ring side by side, each a square of the corner's twice plus one.
+        float shorter = MathF.Min(rect.Width, rect.Height);
+        Assert.InRange(height, 1, shorter + 1);
+        Assert.InRange(width, 1, 2 * (shorter + 1) + 1);
+    }
+
+    [Fact]
+    public void Fonts_and_box_textures_age_by_GUI_frames_not_by_every_frame_begun()
+    {
+        using var t = new GuiTesting();
+        t.Gui.Theme = Theme.Parse("label.big.font = builtin 40\ncheckbox.radius = 3");
+        bool check = true;
+        void Rare(Gui g)
+        {
+            g.Label("Big", "big");
+            g.CheckBox("Check", ref check);
+        }
+        t.Run(g => { Rare(g); g.Button("OK"); });
+        // Frames begun elsewhere (a Blitz program's DrawInto begins one each) do not age the GUI's caches.
+        for (int i = 0; i < 200; i++)
+        {
+            t.Frame.Begin(t.Width, t.Height, null);
+            t.Frame.Dispose();
+        }
+        int before = t.Fake.Calls.Count;
+        t.Run(g => g.Button("OK"));
+        Assert.DoesNotContain(t.Fake.Calls.Skip(before), c => c.StartsWith("DestroyTexture", StringComparison.Ordinal));
+        before = t.Fake.Calls.Count;
+        t.Run(Rare);
+        Assert.DoesNotContain(t.Fake.Calls.Skip(before), c => c.StartsWith("CreateTexture", StringComparison.Ordinal));
+    }
 }

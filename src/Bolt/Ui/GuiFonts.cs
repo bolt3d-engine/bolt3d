@@ -1,7 +1,8 @@
 namespace Bolt.Ui;
 
 /// <summary>The fonts the GUI has baked, by name and pixel size, shared by every <see cref="Gui"/> on the graphics
-/// device. A font not used for 120 frames is freed; the fonts of a device that is gone are forgotten.</summary>
+/// device. A font not used for 120 GUI frames (counted by the GUI's own clock, not <see cref="Frame"/>'s number) is
+/// freed; the fonts of a device that is gone are forgotten.</summary>
 internal static class GuiFonts
 {
     const long KeepFrames = 120;
@@ -70,7 +71,8 @@ internal static class GuiFonts
         return Font.LoadSystem(name, pixels) ?? Font.LoadBuiltIn(pixels);
     }
 
-    /// <summary>Frees the fonts not used in the last 120 frames.</summary>
+    /// <summary>Frees the fonts not used in the last 120 GUI frames; <paramref name="frame"/> is the GUI's
+    /// clock.</summary>
     public static void Sweep(long frame)
     {
         if (fonts.Count == 0 || !ReferenceEquals(device, GraphicsDevice.Current))

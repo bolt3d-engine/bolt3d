@@ -1,8 +1,9 @@
 namespace Bolt.Ui;
 
 /// <summary>The textures the GUI draws with, shared by every <see cref="Gui"/> on the graphics device: the generated
-/// rounded boxes, by radius and border in pixels, and the theme images, by full path. A texture not used for 120 frames
-/// is freed; the textures of a device that is gone are forgotten.</summary>
+/// rounded boxes, by radius and border in pixels, and the theme images, by full path. A texture not used for 120 GUI
+/// frames (counted by the GUI's own clock, not <see cref="Frame"/>'s number) is freed; the textures of a device that is
+/// gone are forgotten.</summary>
 internal static class GuiTextures
 {
     const long KeepFrames = 120;
@@ -112,7 +113,8 @@ internal static class GuiTextures
         return dx * dx + dy * dy <= radius * radius;
     }
 
-    /// <summary>Frees the textures not used in the last 120 frames.</summary>
+    /// <summary>Frees the textures not used in the last 120 GUI frames; <paramref name="frame"/> is the GUI's
+    /// clock.</summary>
     public static void Sweep(long frame)
     {
         if (!ReferenceEquals(device, GraphicsDevice.Current))

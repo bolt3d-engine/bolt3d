@@ -109,12 +109,15 @@ public sealed class Theme
                          ?? ThemeValues.Check(property, value);
         if (reason != null)
             return Refused(key, reason).Message;
+        // A key set to the value it has changes nothing, so a style set every frame keeps the GUI's caches.
+        if (values.TryGetValue(key, out string? old) && old == value)
+            return null;
         values[key] = value;
         Version++;
         return null;
     }
 
-    /// <summary>Counts the keys set, so a cache of lookups knows when it is stale.</summary>
+    /// <summary>Counts the changes to the keys, so a cache of lookups knows when it is stale.</summary>
     internal int Version { get; private set; }
 
     static ArgumentException Refused(string key, string reason) => new($"Theme key \"{key}\": {reason}");

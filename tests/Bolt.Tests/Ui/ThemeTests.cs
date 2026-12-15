@@ -153,4 +153,16 @@ public sealed class ThemeTests
         Assert.Equal(Color.Black, a.GetColor("button", null, "color"));
         Assert.NotEqual(Theme.Dark.GetColor("button", null, "color"), Theme.Light.GetColor("button", null, "color"));
     }
+
+    [Fact]
+    public void Setting_a_key_to_the_value_it_has_does_not_change_the_version()
+    {
+        var theme = Theme.Parse("button.color = #123");
+        int version = theme.Version;
+        theme["button.color"] = "#123";
+        theme["button.color"] = " #123 ";
+        Assert.Equal(version, theme.Version);
+        theme["button.color"] = "#456";
+        Assert.NotEqual(version, theme.Version);
+    }
 }

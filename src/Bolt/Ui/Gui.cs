@@ -16,6 +16,14 @@ public sealed partial class Gui
     /// <summary>How many frames the state of an unseen id is kept.</summary>
     const int KeepFrames = 120;
 
+    /// <summary>The GUI frames begun by every <see cref="Gui"/> (on the GUI thread): the clock by which
+    /// <see cref="GuiFonts"/> and <see cref="GuiTextures"/> free what was not used for 120 of them. It is shared, as
+    /// the caches are, and counts only GUI frames: the global <see cref="Frame"/> number also counts every frame begun
+    /// elsewhere (a Blitz program begins one for each DrawInto), which would free a rarely used font or texture (the
+    /// focus ring's, a second screen's font) while the GUI still uses it. With several GUIs, each one's frames
+    /// count.</summary>
+    static long guiFrames;
+
     readonly Window? window;
     readonly List<GuiLayout> open = [];
     readonly List<GuiLayout> pool = [];
@@ -129,7 +137,7 @@ public sealed partial class Gui
             PadPressed = input.PadPressed ?? new HashSet<GamepadButton>(),
         };
         frameCount++;
-        frameNumber = frame.Number;
+        frameNumber = ++guiFrames;
         Scale = MathF.Max(1, frame.Height / BaseHeight) * theme.Scale;
         ScreenWidth = frame.Width / Scale;
         ScreenHeight = frame.Height / Scale;
