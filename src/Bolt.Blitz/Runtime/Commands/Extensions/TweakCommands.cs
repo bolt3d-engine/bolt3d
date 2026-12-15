@@ -53,6 +53,9 @@ public static class TweakCommands
         return runtime.Options.Tweaks;
     }
 
+    /// <summary>Whether this run has used a tweak or Watch (and so started the table for this run).</summary>
+    internal static bool InUse(BlitzRuntime runtime) => runtime.State<TweakRun>().Begun;
+
     sealed class TweakRun
     {
         public bool Begun;

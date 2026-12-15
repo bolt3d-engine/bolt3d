@@ -55,6 +55,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     volatile bool forceClose;    // the injected close skips the close prompt (InjectForcedClose)
     string? shownTitle;
     bool? shownPointer;
+    TweakOverlay? overlay;       // the tweaks overlay of this run, made at its first F1
 
     public WindowHost(BlitzRunOptions options)
     {
@@ -64,7 +65,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         WaitAtEnd = options.Debug;
         control = options.Control;
         fullscreenChoice = control.Headless ? FullscreenChoice.Never : options.Fullscreen;
-        feed = new HostInputFeed(FitIn);
+        feed = new HostInputFeed(FitIn) { OverlayKey = OverlayKey };
         if (fullscreenChoice != FullscreenChoice.Never)
             feed.AltEnter = () => switchScreen = true;
     }
@@ -95,6 +96,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         activity = HostActivity.Running;
         shownTitle = null;
         shownPointer = null;
+        overlay = null;
         run.Graphics.CpuShortcuts = !GpuDrawingOnly;
         run.Graphics.Open(DefaultWidth, DefaultHeight, FullscreenChoices.WindowMode);
         StartRunControl();
@@ -175,6 +177,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     /// injects) or the window to close.</summary>
     void WaitForKeyAtEnd(HostActivity waiting)
     {
+        CloseOverlay();
         input.FlushKeys();
         activity = waiting;
         waitStarting = true;
@@ -261,6 +264,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     /// debugger can be seen, and stays there when it goes on.</summary>
     internal void Pausing()
     {
+        CloseOverlay();
         if (InFullscreen)
             SwitchScreen(false);
     }
@@ -322,7 +326,8 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
 
     /// <summary>Draws the display surface to the window (nearest filtering; stretched when the desktop is scaled, with
     /// black around it when fullscreen on a screen of another shape), shows it, and ends the frame.</summary>
-    internal void PresentDisplay(RenderTarget display) => PresentDisplay(display, null);
+    internal void PresentDisplay(RenderTarget display) =>
+        PresentDisplay(display, overlay is { IsOpen: true } ? DrawOverlay : null);
 
     void PresentDisplay(RenderTarget display, Action<Frame>? overlay)
     {
@@ -463,6 +468,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     /// counts as yes, and nothing more is presented on the closed window.</summary>
     bool AskToQuit(string prompt)
     {
+        CloseOverlay();
         var w = Window;
         var graphics = runtime!.Graphics;
         var saved = activity;
@@ -526,10 +532,11 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
             w.Title = app.Title;
             shownTitle = app.Title;
         }
-        if (app.PointerVisible != shownPointer)
+        var pointer = app.PointerVisible || overlay is { IsOpen: true };   // the overlay needs the pointer
+        if (pointer != shownPointer)
         {
-            w.CursorVisible = app.PointerVisible;
-            shownPointer = app.PointerVisible;
+            w.CursorVisible = pointer;
+            shownPointer = pointer;
         }
     }
 
@@ -588,6 +595,8 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     /// <paramref name="left"/> says remains), until done.</summary>
     void Wait(HostActivity doing, Func<bool> done, Func<long>? left = null)
     {
+        if (doing != HostActivity.Delay)
+            CloseOverlay();   // the program waits for the player: its keys must reach it
         var saved = activity;
         activity = doing;
         waitStarting = true;
@@ -660,6 +669,8 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         PumpForInput();
         var step = feed.TakeGuiStep();
         var fromWindow = Bolt.Ui.GuiInput.From(Window);
+        if (overlay is { IsOpen: true })   // the overlay has the keys and the mouse: the program's GUI sees nothing
+            return new Bolt.Ui.GuiInput { Pointer = new System.Numerics.Vector2(-1, -1), Time = fromWindow.Time };
         var held = fromWindow.KeysDown;
         if (feed.InjectedKeysDown.Count > 0)
             held = (held ?? new HashSet<Key>()).Union(feed.InjectedKeysDown).ToHashSet();

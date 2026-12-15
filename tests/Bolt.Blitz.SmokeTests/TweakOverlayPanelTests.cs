@@ -125,6 +125,6 @@ public sealed class TweakOverlayPanelTests : IDisposable
         var overlay = Overlay();
         Frames(overlay, Input());
         Assert.Equal(["Tweaks", "PLAYER", "jump •   15", "ENEMY", "WATCH", "player/height   127"],
-            overlay.LastLabels.Where(l => !l.Contains("Ctrl") && !l.Contains("Cmd") && !l.Contains("reset") && l.Trim().Length > 0));
+            overlay.LastLabels.Where(l => !l.Contains("Ctrl") && !l.Contains("Cmd") && !l.Contains("choose") && l.Trim().Length > 0));
     }
 }

@@ -13,6 +13,9 @@ public sealed partial class WindowHost
     internal void InjectKey(int scancode, bool down, int ascii = 0) =>
         feed.OnInjectedKey(scancode is >= 1 and <= 255 ? scancode : 0, down, ascii > 0 ? ascii : -1);
 
+    /// <summary>Whether the window shows the mouse pointer.</summary>
+    internal bool CursorShownForTests => Window.CursorVisible;
+
     /// <summary>Blitz mouse button 1, 2 or 3 goes down or up.</summary>
     internal void InjectMouseButton(int button, bool down) => feed.OnButton(button is >= 1 and <= 3 ? button : 0, down);
 

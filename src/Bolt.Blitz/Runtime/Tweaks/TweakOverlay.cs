@@ -16,7 +16,7 @@ internal sealed class TweakOverlay(TweakTable table, Func<string> saveFolder)
     const float PanelWidth = 320, Margin = 12;
 
     /// <summary>The height of the panel that is not the list: padding, title and the three footer lines.</summary>
-    const float FixedHeight = 210;
+    const float FixedHeight = 170;
 
     /// <summary>The share of the picture's width the panel may cover, and the smallest theme scale that keeps it
     /// readable.</summary>
@@ -79,8 +79,8 @@ internal sealed class TweakOverlay(TweakTable table, Func<string> saveFolder)
             Label("Tweaks", "title");
             using (gui.Scroll("list", MathF.Max(40, height - FixedHeight)))
                 DrawList(input.Pointer / scale);
-            Label("↑↓ choose  ←→ change  R reset", "muted");
-            Label(OperatingSystem.IsMacOS() ? "Cmd+S save  F1 close" : "Ctrl+S save  F1 close", "muted");
+            Label("Up/Down choose   Left/Right change", "muted");
+            Label(OperatingSystem.IsMacOS() ? "R reset   Cmd+S save   F1 close" : "R reset   Ctrl+S save   F1 close", "muted");
             Label(Message ?? " ", "muted");
         }
         gui.End();
