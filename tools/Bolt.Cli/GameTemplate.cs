@@ -53,7 +53,7 @@ static class GameTemplate
             count++;
         }
         var main = Path.Combine(folder, "main.bb");
-        stdout.WriteLine($"Made \"{title}\" in {folder} ({count} files): a menu, settings saved to a file, credits, pause,");
+        stdout.WriteLine($"Made \"{title}\" in {folder} ({count} files): a GUI menu, settings kept as preferences, credits, pause,");
         stdout.WriteLine("a small 3D game to replace with your own, and an autotest that plays it.");
         stdout.WriteLine();
         stdout.WriteLine($"  bolt run {main}");

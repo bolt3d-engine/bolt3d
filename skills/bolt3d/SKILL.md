@@ -51,5 +51,5 @@ camera effects). You cannot watch the window, so every check below runs unattend
 - Tune numbers with `Tweak("player/jump", 7.5, 2, 15)`: try values with `bolt run ... --tweak player/jump=9`, keep them in `tweaks.cfg`; `bolt check --tweaks` lists them.
 - Programs with Bolt's own commands do not run on real Blitz3D. That is fine for new work.
 
-Start a game from the template: `bolt new game <name>` (a menu, settings saved to a file, credits, an autotest mode).
+Start a game from the template: `bolt new game <name>` (a GUI menu, settings kept as preferences, credits, an autotest mode).
 To give it to players without Bolt: `bolt export main.bb` makes an app (macOS and Windows for now; `bolt help export`).

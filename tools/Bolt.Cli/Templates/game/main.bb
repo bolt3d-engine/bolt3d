@@ -8,7 +8,9 @@
 ;               (the autotest plays by itself, prints what happens and ends with exit code 0 when it wins;
 ;               README.md has more)
 ;
-; One state machine runs the game: each frame calls the update of the current state, then Flip.
+; One state machine runs the game: each frame calls the update of the current state, then Flip. The menus are Bolt's
+; GUI (theme.txt is their look), the settings and the best time are preferences (.prefs), and the numbers worth tuning
+; are tweaks (bolt check main.bb --tweaks lists them).
 
 Include "src/globals.bb"
 Include "src/settings.bb"
@@ -16,7 +18,6 @@ Include "src/world.bb"
 Include "src/screens.bb"
 
 ReadCommandLine()
-If Not AutoTest Then LoadSettings()
 OpenDisplay()
 GoTo_State(ST_LOGO)
 If AutoTest Then GoTo_State(ST_LOADING)
