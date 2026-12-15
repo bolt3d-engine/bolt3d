@@ -3,10 +3,7 @@ using Bolt.Ui;   // the namespace; the class is Gui
 
 // An options menu over a cleared frame. The options are kept in .prefs beside the program, so they come back next time.
 using var window = new Window(1280, 720, "Gui");
-var theme = Theme.Dark;
-theme["button.danger.color"] = "#e5484d";
-theme["label.title.text-color"] = "#ffd166";
-var gui = new Gui(window) { Theme = theme };
+var gui = new Gui(window) { Theme = Theme.Dark };   // or Theme.Light
 
 var prefs = Preferences.Open(Path.Combine(AppContext.BaseDirectory, ".prefs"));
 bool sound = prefs.GetBool("sound", true);

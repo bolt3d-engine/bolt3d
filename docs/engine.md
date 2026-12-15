@@ -187,6 +187,53 @@ button.sound = click.wav
   `primary` (the accent) and `danger` (brick red); labels `title` (`gui-semibold 22`) and `muted` (secondary text and
   section labels, `gui-semibold 13` in grey; write the capitals yourself). Every text colour in them has a contrast of
   4.5:1 or more on its ground.
+
+  The built-in themes' keys (`src/Bolt/Ui/ThemeValues.cs`; the GUI's picture tests, `GuiLookTests`, draw every
+  control in both):
+
+  | Key | Dark | Light |
+  |---|---|---|
+  | `color` | `#262b33` | `#ffffff` |
+  | `text-color` | `#e6e8eb` | `#1c1f24` |
+  | `hover-color` | `#2f3540` | `#eef0f3` |
+  | `pressed-color` | `#1d2128` | `#e2e5ea` |
+  | `border-color` | `#3a404b` | `#c9ced6` |
+  | `focus-color` | `#7fa7d6` | `#2f5f96` |
+  | `fill-color` | `#3f72ab` | `#2f5f96` |
+  | `ground-color` | `#00000000` | same |
+  | `radius` | `4` | same |
+  | `border` | `1` | same |
+  | `padding` | `10` | same |
+  | `spacing` | `8` | same |
+  | `font` | `gui 16` | same |
+  | `scale` | `1` | same |
+  | `panel.color` | `#16191ef0` | `#f4f5f7f5` |
+  | `panel.border-color` | `#2c313a` | `#c9ced6` |
+  | `panel.padding` | `24` | same |
+  | `panel.spacing` | `14` | same |
+  | `label.muted.text-color` | `#9aa3ad` | `#5a626d` |
+  | `label.muted.font` | `gui-semibold 13` | same |
+  | `label.title.font` | `gui-semibold 22` | same |
+  | `button.font` | `gui-semibold 15` | same |
+  | `button.primary.color` | `#3f72ab` | `#2f5f96` |
+  | `button.primary.hover-color` | `#4477b0` | `#2a5687` |
+  | `button.primary.pressed-color` | `#36689f` | `#264d79` |
+  | `button.primary.text-color` | `#ffffff` | same |
+  | `button.danger.color` | `#a4433a` | `#a3392f` |
+  | `button.danger.hover-color` | `#aa483f` | `#96342b` |
+  | `button.danger.pressed-color` | `#963d35` | `#8a3028` |
+  | `button.danger.text-color` | `#f2e9e7` | `#ffffff` |
+  | `textfield.color` | `#0f1114` | `#ffffff` |
+  | `textfield.fill-color` | `#3f72ab80` | `#2f5f9640` |
+  | `slider.color` | `#2c313a` | `#d5d9df` |
+  | `progress.color` | `#2c313a` | `#d5d9df` |
+  | `scroll.color` | `#2c313a` | `#d5d9df` |
+  | `scroll.hover-color` | `#9aa3ad` | `#5a626d` |
+  | `scroll.ground-color` | `#0f1114` | `#ffffff` |
+  | `scroll.border-color` | `#2c313a` | `#c9ced6` |
+  | `scroll.padding` | `4` | same |
+  | `scroll.radius` | `2` | same |
+
 - `Theme.Load(path)` reads a file; paths in it are relative to its folder. `Theme.Parse(text)` reads text. Keys not set
   come from the dark theme. A bad line throws `FormatException` naming the file and the line: `theme.txt(3): ...`.
   As `;` starts a comment, a path in a theme file cannot contain `;`.
