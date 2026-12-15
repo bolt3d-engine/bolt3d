@@ -92,7 +92,8 @@ public sealed class GuiBridgeTests
     }
 
     /// <summary>Between GuiBegin and GuiEnd the program draws into an image and waits (a pump point, which presents the
-    /// display drawn so far): GuiEnd still draws the GUI into the back buffer.</summary>
+    /// display drawn so far): GuiEnd still draws the GUI into the back buffer, and the image holds what was drawn into
+    /// it.</summary>
     [Fact] public void Drawing_elsewhere_and_a_present_inside_a_frame_keep_the_GUI_on_the_back_buffer()
     {
         var output = GraphicsRun.Run(Header + """
@@ -112,9 +113,11 @@ public sealed class GuiBridgeTests
             Flip
             Print Hex(ReadPixel(100, 50) And $FFFFFF)
             Print Hex(ReadPixel(400, 200) And $FFFFFF)
+            Print Hex(ReadPixel(16, 16, ImageBuffer(img)) And $FFFFFF)
             """).Output.Split('\n');
         AssertPanelOverBlue(output[0]);
         Assert.Equal("000000FF", output[1]);
+        Assert.Equal("00FF0000", output[2]);
     }
 
     /// <summary>The pointer the GUI sees is where MouseX and MouseY say it is (program pixels).</summary>
