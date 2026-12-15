@@ -1,14 +1,28 @@
 ; globals.bb - Dustline: the constants and the globals every part shares.
 
-; ---- Numbers (money, production, speeds) ----
-Const START_MONEY = 2000, COST_TRACK = 25, COST_STATION = 300, COST_DOME = 200, COST_EXTRACTOR = 250
-Const COST_TRAIN = 400, UPKEEP_TRAIN = 20, WAGE = 15
-Const PROD_ICE = 3, PROD_ORE = 2, PROD_CRYSTAL = 1
-Const PRICE_ICE = 10, PRICE_ORE = 20, PRICE_CRYSTAL = 45
-Const TRAIN_SPEED# = 2.0            ; tiles per second
+; ---- The economy: tweaks, read once at the start, so that a run can try other values without editing the code
+; (bolt run main.bb --tweak cost/wage=20 -- autotest shows what they do to the bots' games). Named in capitals as
+; the constants they were: nothing changes them during a run. ----
+Global START_MONEY = TweakInt("money/start", 2000, 500, 10000)
+Global COST_TRACK = TweakInt("cost/track", 25, 5, 100)              ; a tile of line
+Global COST_STATION = TweakInt("cost/station", 300, 50, 1000)
+Global COST_DOME = TweakInt("cost/dome", 200, 50, 1000)
+Global COST_EXTRACTOR = TweakInt("cost/extractor", 250, 50, 1000)
+Global COST_TRAIN = TweakInt("cost/train", 400, 100, 2000)
+Global UPKEEP_TRAIN = TweakInt("cost/train-upkeep", 20, 0, 100)     ; a train, a day
+Global WAGE = TweakInt("cost/wage", 15, 0, 60)                      ; a colonist, a day
+Global PROD_ICE = TweakInt("production/ice", 3, 1, 10)              ; crates a worker makes a day
+Global PROD_ORE = TweakInt("production/ore", 2, 1, 10)
+Global PROD_CRYSTAL = TweakInt("production/crystal", 1, 1, 10)
+Global PRICE_ICE = TweakInt("price/ice", 10, 1, 100)                ; what the rocket pays for a crate
+Global PRICE_ORE = TweakInt("price/ore", 20, 1, 100)
+Global PRICE_CRYSTAL = TweakInt("price/crystal", 45, 1, 200)
+Global TRAIN_SPEED# = Tweak("train/speed", 2.0, 0.5, 6)              ; tiles per second
+Global OFFER_DAY1 = TweakInt("rocket/first-offer", 4, 1, 12)        ; colonists on day 1, one more every two days
+Global LEAVE_SHARE# = Tweak("colony/leave-share", 0.2, 0, 1)         ; who leaves at a payday in debt
+
+; ---- Numbers fixed by the code (sizes of arrays and of the models) ----
 Const TRAIN_SEATS = 6, TRAIN_CARGO = 10
-Const OFFER_DAY1 = 4
-Const LEAVE_SHARE# = 0.2
 Const MAP_N = 32
 Const DOME_HOUSING = 6, BASECAMP_HOUSING = 6, EXTRACTOR_WORKERS = 4
 Const STATION_STORE = 30                 ; cargo a station (not the pad) holds before its extractors stop
