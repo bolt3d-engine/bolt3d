@@ -19,7 +19,7 @@ Const COST_1 = 60, COST_2 = 140, COST_3 = 260
 Function DrawGradient(r1, g1, b1, r2, g2, b2)
 	For y = 0 To GH Step 6
 		Local t# = Float(y) / GH
-		Color r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t
+		Color Lerp(r1, r2, t), Lerp(g1, g2, t), Lerp(b1, b2, t)
 		Rect 0, y, GW, 6, 1
 	Next
 End Function
@@ -152,7 +152,7 @@ Function PicLine(x1, y1, x2, y2, w)
 End Function
 
 Function PicSpring(x1#, y1#, x2#, y2#, r, g, b)
-	Local dx# = x2 - x1, dy# = y2 - y1, l# = Sqr(dx * dx + dy * dy)
+	Local dx# = x2 - x1, dy# = y2 - y1, l# = Dist(x1, y1, x2, y2)
 	If l < 1 Then Return
 	Local nx# = -dy / l * 7 * PicS, ny# = dx / l * 7 * PicS
 	Local px# = x1, py# = y1

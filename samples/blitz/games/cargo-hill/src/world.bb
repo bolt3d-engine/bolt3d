@@ -268,7 +268,7 @@ Function GroundYAt#(x#)
 	Wend
 	Local x0# = GX(GCursor), x1# = GX(GCursor + 1)
 	Local t# = (x - x0) / (x1 - x0)
-	Return GY(GCursor) + (GY(GCursor + 1) - GY(GCursor)) * t
+	Return Lerp(GY(GCursor), GY(GCursor + 1), t)
 End Function
 
 ; Logs that drop when the cart passes their trigger.
@@ -297,7 +297,7 @@ End Function
 
 Function UpdateSparks(dt#)
 	For s.Spark = Each Spark
-		s\vy = s\vy + GRAVITY * dt
+		s\vy = s\vy + Gravity() * dt
 		s\x = s\x + s\vx * dt : s\y = s\y + s\vy * dt
 		s\life = s\life - dt
 		If s\life <= 0 Then Delete s
@@ -340,15 +340,14 @@ Function DrawSky()
 	Local bands = 24
 	For i = 0 To bands - 1
 		Local t# = Float(i) / (bands - 1)
-		Color SkyTop(0) + (SkyBottom(0) - SkyTop(0)) * t, SkyTop(1) + (SkyBottom(1) - SkyTop(1)) * t, SkyTop(2) + (SkyBottom(2) - SkyTop(2)) * t
+		Color Lerp(SkyTop(0), SkyBottom(0), t), Lerp(SkyTop(1), SkyBottom(1), t), Lerp(SkyTop(2), SkyBottom(2), t)
 		Rect 0, i * GH / bands, GW, GH / bands + 1, 1
 	Next
 	If LvlSky = 2
 		; stars and the moon
 		SeedRnd 7
 		For i = 1 To 90
-			Local sx = (Rand(0, 4000) - CamX * 0.05) Mod GW
-			If sx < 0 Then sx = sx + GW
+			Local sx = Wrap(Rand(0, 4000) - CamX * 0.05, 0, GW)
 			Local c = Rand(120, 230)
 			Color c, c, c + 20
 			Rect sx, Rand(0, GH * 0.6), 2, 2, 1
@@ -381,9 +380,7 @@ End Function
 Function DrawClouds()
 	If LvlSky = 2 Then Return
 	For i = 0 To 6
-		Local wx# = i * 700 + 200 - CamX * 0.15
-		wx = wx Mod (7 * 700)
-		If wx < -250 Then wx = wx + 7 * 700
+		Local wx# = Wrap(i * 700 + 200 - CamX * 0.15, -250, 7 * 700 - 250)
 		Local y# = 50 + (i * 53) Mod 160 - (CamY - LvlStartY + GH * 0.5) * 0.05
 		If i Mod 2 Then DrawImage ImgCloud1, wx, y Else DrawImage ImgCloud2, wx, y
 	Next

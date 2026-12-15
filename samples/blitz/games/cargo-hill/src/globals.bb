@@ -12,9 +12,6 @@ Const RESULT_NONE = 0, RESULT_DELIVERED = 1, RESULT_FAILED = 2
 ; cargo kinds
 Const CARGO_CRATE = 1, CARGO_BARREL = 2, CARGO_GLASS = 3
 
-; what a level's piece of terrain is
-Const GRAVITY# = 720.0
-
 ; ---- the window ----
 Global GW = 1280, GH = 720
 Global WinSize = 1                  ; index into the window size table (see save.bb)
