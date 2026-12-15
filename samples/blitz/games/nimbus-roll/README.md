@@ -28,10 +28,10 @@ Alt+Enter (Option+Return on a Mac) switches to the full screen and back. The win
 | Space | Jump |
 | R | Back to the last checkpoint (costs a life) |
 | Esc or P | Pause menu |
-| F12 | Save a screenshot (into the save folder below) |
+| F12 | Save a screenshot (`screenshot<time>.png` beside the game; in an exported game, in its save folder) |
 
-Every key but the arrows, Esc, P and F12 can be changed in Settings > Controls. In menus: the arrows or the mouse choose,
-Enter or a click picks, Left/Right change a value, Esc goes back.
+Every key but the arrows, Esc, P and F12 can be changed in Settings > Controls. The menus are Bolt's GUI: Up/Down (or
+Tab) move between choices, Enter or a click picks, Left/Right move a slider, Esc goes back. The gamepad works there too.
 
 ## The game
 
@@ -44,8 +44,16 @@ Enter or a click picks, Left/Right change a value, Esc goes back.
 - **Settings:** music and sound volume, mouse camera on/off, mouse sensitivity, invert, camera that follows the ball,
   timer on/off, window size (800 x 600 to 1920 x 1080), graphics quality (Low: no shadows; Medium: shadows; High:
   shadows, glow and antialiasing), the keys, and resetting the progress.
-- Settings and progress are saved in `~/.nimbusroll/` (macOS, Linux) or `%APPDATA%\NimbusRoll\` (Windows):
-  `settings.cfg` and `progress.sav`, plain text.
+- Settings and progress are Bolt's preferences (`SetPref`, `PrefInt`, `PrefFloat`): saved as you change them, in the
+  file `.prefs` beside the game, or in the player's save folder in a game made with `bolt export`.
+
+## The look of the menus and the numbers to tune
+
+- The menus (main menu, level select, settings, controls, pause, level complete, game over) are Bolt's `Gui` commands.
+  Their look, deep sky-blue panels with sunny yellow accents, is the theme file `theme.txt`, read by `GuiTheme`.
+- The gameplay numbers are tweaks: the ball's acceleration, top speeds and jumps, gravity, the bumpers' kick and the
+  camera's distance, turn speed and follow. `bolt check main.bb --tweaks` lists them; `bolt run main.bb --tweak
+  ball/jump=8` tries a value for one run, and a `tweaks.cfg` beside the game keeps it. `Watch` shows the ball's speed.
 
 ## The levels
 
@@ -71,7 +79,7 @@ Words after `--` choose how it runs:
 
 | Words | What happens |
 |---|---|
-| `autotest` | Goes through every screen by itself, plays every level with the autopilot, shows the ending, prints one line per level and ends. Saves and reads nothing in the save folder. |
+| `autotest` | Goes through every screen by itself, plays every level with the autopilot, shows the ending, prints one line per level and ends. Reads and writes no preferences. |
 | `autotest brief` | The same, but each level only for three seconds |
 | `autotest level N` | Only level N (`level 99` is `levels/testbed.txt`, every mechanic in a row) |
 | `fast` | With `autotest`: draws one frame in eight, so the levels run faster than real time |
@@ -90,10 +98,11 @@ The smoke test `tests/Bolt.Blitz.SmokeTests/NimbusRollTests.cs` runs `autotest b
 ## Files
 
 - `main.bb`: start-up, the flow from screen to screen, playing a level, the self-test.
-- `src/globals.bb` constants and shared state; `settings.bb` settings, keys, saved progress; `audio.bb` sound and
+- `src/globals.bb` constants and shared state; `settings.bb` settings, keys, saved progress (as preferences); `audio.bb` sound and
   music; `gfx.bb` the textures, meshes, sky, clouds and sparks the game makes itself; `ui.bb` the display, fonts,
-  text and menus; `level.bb` reading and building levels and their moving parts; `play.bb` the ball, the camera,
+  text and the menus' helpers; `level.bb` reading and building levels and their moving parts; `play.bb` the ball, the camera,
   what the ball meets, the HUD and the autopilot; `screens.bb` every screen.
+- `theme.txt`: the menus' look.
 - `levels/`: the ten levels, the testbed and the format.
 - `media/`: music, sound effects and textures from OpenGameArt.org (credited in [`CREDITS.md`](CREDITS.md) and in
   the game's Credits screen, `credits.txt`).

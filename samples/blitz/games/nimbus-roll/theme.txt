@@ -1,0 +1,49 @@
+; theme.txt - the look of Nimbus Roll's menus: deep sky-blue panels with a light blue edge, sunny yellow accents.
+; Read by GuiTheme in ui.bb; keys not set here keep the dark theme's values (docs/engine.md, "Themes").
+
+font = gui-semibold 20
+color = #1e3466
+text-color = #eef3ff
+hover-color = #2b4c8e
+pressed-color = #172a54
+border-color = #5f8fe0
+focus-color = #ffdc78
+fill-color = #ffcf4a
+radius = 8
+border = 2
+padding = 10
+spacing = 10
+
+panel.color = #142246eb
+panel.border-color = #78aaff
+panel.radius = 16
+panel.padding = 26
+panel.spacing = 14
+
+button.font = gui-semibold 21
+button.primary.color = #4678dc
+button.primary.hover-color = #5689ec
+button.primary.pressed-color = #3a66c2
+button.primary.border-color = #bedcff
+button.primary.text-color = #ffffff
+button.danger.color = #8e3a48
+button.danger.hover-color = #a3434f
+button.danger.pressed-color = #74303b
+button.danger.border-color = #e08a96
+button.danger.text-color = #fff2f2
+
+slider.color = #0c1730
+checkbox.color = #0c1730
+
+label.title.font = gui-semibold 34
+label.title.text-color = #ffffff
+label.question.font = gui-semibold 26
+label.muted.font = gui-semibold 16
+label.muted.text-color = #b4c8f0
+label.value.text-color = #ffdc78
+label.good.text-color = #8cffa0
+label.locked.text-color = #7c8498
+label.bad.font = gui-semibold 52
+label.bad.text-color = #ff7070
+label.win.font = gui-semibold 34
+label.win.text-color = #ffdc64
