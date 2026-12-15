@@ -333,6 +333,21 @@ public sealed class GuiControlTests
             typeof(GuiControlProbe)).BlitzMessage);
     }
 
+    /// <summary>An image freed after GuiImage in a frame the program ends inside, before GuiEnd: the run ends without an
+    /// error, and the texture the GUI held is disposed with the graphics, not leaked.</summary>
+    [Fact] public void An_image_freed_in_a_GUI_frame_the_program_ends_inside_is_released()
+    {
+        GuiControlProbe.HeldTexture = null;
+        var output = Run(Header + RedImage + """
+            ProbeGuiHoldTexture img
+            FreeImage img
+            Print ProbeGuiTextureFreed()
+            End
+            """, null);
+        Assert.Equal("0\n", output);
+        Assert.True(GuiControlProbe.HeldTexture!.IsDisposed);
+    }
+
     /// <summary>An image rebuilt (ScaleImage makes new frames and a new texture) after GuiImage: that frame draws it as it
     /// was, and the next frame draws the new one.</summary>
     [Fact] public void An_image_rebuilt_after_GuiImage_is_still_drawn_by_that_frame()
@@ -369,14 +384,16 @@ public sealed class GuiControlTests
         {
             File.WriteAllText(Path.Combine(folder, "t.txt"), "button.sound = click.wav\n");
             File.WriteAllBytes(Path.Combine(folder, "click.wav"), SilentWav());
-            var source = Frames("GuiTheme \"t.txt\"", "GuiTheme \"t.txt\" : Print GuiButton(\"Go\") + \" \" + ProbeGuiThemeSounds()");
+            // The sound and its channel take no handles: the program's handles are its own.
+            var source = Frames("GuiTheme \"t.txt\"",
+                "GuiTheme \"t.txt\" : Print GuiButton(\"Go\") + \" \" + ProbeGuiThemeSounds() + \" \" + ProbeAudioHandles()");
             var output = GraphicsRun.RunWith(source, o =>
             {
                 o.WorkingDirectory = folder;
                 o.Mute = true;
                 o.Commands.Add(typeof(GuiControlProbe));
             }, ClickOn(2)).Output;
-            Assert.Equal("0 0\n1 1\n0 1\n", output);
+            Assert.Equal("0 0 0\n1 1 0\n0 1 0\n", output);
         }
         finally
         {
@@ -475,12 +492,26 @@ public static class GuiControlProbe
     /// <summary>The remembered rectangle's centre, y.</summary>
     [BlitzCommand] public static int ProbeGuiY(BlitzRuntime runtime) => (int)(Rect!.Value.Y + Rect.Value.Height / 2);
 
+    /// <summary>The texture of an image's frame 0, the one GuiImage holds (<see cref="ProbeGuiHoldTexture"/>).</summary>
+    internal static Texture? HeldTexture;
+
+    /// <summary>Remembers the texture GuiImage drew an image with.</summary>
+    [BlitzCommand] public static void ProbeGuiHoldTexture(BlitzRuntime runtime, int image) =>
+        HeldTexture = ImageCommands.Image(runtime, image, 0).Prepare(0, out _, out _);
+
+    /// <summary>1 when the remembered texture was disposed.</summary>
+    [BlitzCommand] public static int ProbeGuiTextureFreed(BlitzRuntime runtime) => HeldTexture!.IsDisposed ? 1 : 0;
+
     /// <summary>A character typed on the window's own keyboard.</summary>
     [BlitzCommand] public static void ProbeWindowChar(BlitzRuntime runtime, string c) =>
         ((WindowHost)runtime.Host).OpenWindowForTests!.Keyboard.Type(c[0]);
 
     /// <summary>How many theme sounds the run's GUI played.</summary>
     [BlitzCommand] public static int ProbeGuiThemeSounds(BlitzRuntime runtime) => runtime.State<GuiState>().ThemeSoundsPlayed;
+
+    /// <summary>How many sounds and channels the run's handle table holds.</summary>
+    [BlitzCommand] public static int ProbeAudioHandles(BlitzRuntime runtime) =>
+        runtime.Handles.All<BlitzSound>().Count() + runtime.Handles.All<BlitzChannel>().Count();
 
     /// <summary>A key goes down and up on the window's own keyboard (a <see cref="Key"/> name).</summary>
     [BlitzCommand] public static void ProbeWindowKey(BlitzRuntime runtime, string key)

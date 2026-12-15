@@ -335,6 +335,29 @@ public sealed class GuiFocusTests
         Assert.False(t.Gui.WantsKeys);
     }
 
+    /// <summary>A text field given the keys by a key (Enter or the gamepad's A) has its caret at the end of its value,
+    /// so typing adds to what is there, however the caret was left before.</summary>
+    [Fact]
+    public void A_field_taken_by_a_key_puts_the_caret_at_the_end()
+    {
+        using var t = Testing();
+        var m = new Menu { Text = "Player" };
+        Run(t, m, None);
+        for (int i = 0; i < 5; i++)
+            Run(t, m, Keys(Key.Tab));
+        Assert.Equal("m/T", t.Gui.FocusedId);
+        Run(t, m, Keys(Key.Enter));
+        Run(t, m, GuiTesting.Input(typed: "x"));
+        Assert.Equal("Playerx", m.Text);
+
+        // Home, let go with Escape, then the gamepad's A: the caret is at the end again.
+        Run(t, m, Keys(Key.Home));
+        Run(t, m, Keys(Key.Escape));
+        Run(t, m, Pad(GamepadButton.A));
+        Run(t, m, GuiTesting.Input(typed: "y"));
+        Assert.Equal("Playerxy", m.Text);
+    }
+
     [Fact]
     public void A_key_held_while_a_field_takes_the_keys_does_not_repeat()
     {

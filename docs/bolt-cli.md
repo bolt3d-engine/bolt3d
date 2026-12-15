@@ -147,7 +147,8 @@ An event for frame `n` reaches the program right after the `n`-th `Flip` (frame 
 input (`WaitKey`, `WaitMouse`, `Input`), the next line is delivered at once, whatever its frame number, so a script can
 answer prompts in programs that do not flip while they wait. Scripted mouse input replaces the real mouse for the run.
 The `Gui…` commands read the same input: `key` lines move the focus and press controls, `type` lines type into the
-text field that has the keys, and `mouse` lines click.
+text field that has the keys (so does a `key` line of a letter, digit, space or other printable key, as `GetKey` reads
+it), and `mouse` lines click.
 
 #### What `--fixed-time` does not change
 

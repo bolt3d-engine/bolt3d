@@ -54,6 +54,8 @@ internal sealed class BlitzAudio : IDisposable
     bool reverbUsed;
 
     readonly HashSet<int> sounds = new();
+    readonly List<Bolt.Audio.Sound> ownSounds = new();                       // Bolt's own (LoadOwn), with no handles
+    readonly List<Bolt.Audio.Channel> ownChannels = new();
     readonly List<int> channels = new();                                     // PlaySound and EmitSound channels
     readonly Dictionary<string, int> songs = new(StringComparer.Ordinal);   // lower-cased PlayMusic name -> handle
     readonly List<ulong> wasChannel = new();                                 // one bit per handle ever given to a channel
@@ -106,6 +108,24 @@ internal sealed class BlitzAudio : IDisposable
         var handle = Handles.Add(new BlitzSound(sound, is3D));
         sounds.Add(handle);
         return handle;
+    }
+
+    /// <summary>A sound for Bolt's own use (a GUI theme's sounds): loaded as LoadSound loads one, but with no handle, so
+    /// the program's handles are not touched; freed with the run's sounds. Null when it does not load.</summary>
+    internal Bolt.Audio.Sound? LoadOwn(string file)
+    {
+        Begin();
+        if (Bolt.Audio.Sound.Load(BlitzPath.ResolveForReading(Runtime, file), forceMono: false) is not { } sound)
+            return null;
+        ownSounds.Add(sound);
+        return sound;
+    }
+
+    /// <summary>Plays a sound of <see cref="LoadOwn"/> on a channel with no handle; stopped at the end of the run.</summary>
+    internal void PlayOwn(Bolt.Audio.Sound sound)
+    {
+        ownChannels.RemoveAll(c => !c.IsPlaying);
+        ownChannels.Add(sound.Play());
     }
 
     /// <summary>The sound of a handle; null for 0 (bbaudio.cpp ignores a 0 sound); otherwise "Sound does not exist"
@@ -382,6 +402,12 @@ internal sealed class BlitzAudio : IDisposable
         channels.Clear();
         songs.Clear();
         emitters.Clear();
+        foreach (var channel in ownChannels)
+            channel.Stop();
+        ownChannels.Clear();
+        foreach (var sound in ownSounds)
+            sound.Dispose();
+        ownSounds.Clear();
         if (watched is not null)
         {
             watched.EntityFreeing -= OnEntityFreeing;

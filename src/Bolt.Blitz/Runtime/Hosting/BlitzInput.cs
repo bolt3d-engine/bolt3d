@@ -206,7 +206,7 @@ internal sealed class BlitzInput
     };
 
     /// <summary>Whether the key types a character on the US layout (its ASCII depends on the keyboard layout).</summary>
-    static bool IsPrintable(int scancode) => FixedAscii(scancode) is null && Unshifted[scancode & 0x7F] >= ' ';
+    internal static bool IsPrintable(int scancode) => FixedAscii(scancode) is null && Unshifted[scancode & 0x7F] >= ' ';
 
     /// <summary>toAscii with a US layout: the fixed codes, then the key's character with Shift, Ctrl+letter as 1..26,
     /// Enter 13, Backspace 8, Tab 9, Esc 27; 0 for keys with no character. Like toAscii it looks up scancode And $7F

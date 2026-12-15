@@ -1577,8 +1577,9 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
 - **Input.** Keys and the gamepad move between controls unless `GuiKeys 0` (a HUD over gameplay). The GUI never
   consumes input: `KeyHit`, `GetKey`, `MouseHit` and the rest give the same results with or without it, so a program
   asks `GuiWantsKeys()` before acting on `KeyHit(1)`. A GUI that has just appeared (the first `GuiBegin` after a
-  frame without one, and the run's first) takes no clicks, key presses or typing in that frame. `bolt run --input`
-  drives it (`key` and `type` lines).
+  frame without one, and the run's first) takes no clicks, key presses or typing in that frame, and
+  `GuiWantsKeys()`/`GuiWantsMouse()` give 0 until its first `GuiEnd`. `bolt run --input` drives it (`key` lines,
+  whose letter, digit and space keys also type, and `type` lines).
 - **Errors** stop the program: `Gui commands need GuiBegin first`, `GuiBegin without GuiEnd` (also at `Flip`),
   `GuiEnd without GuiBegin`, `GuiPanel "<id>" is not closed`, `GuiEndRow without GuiRow` and
   `GuiEndRow, but GuiPanel "<id>" is open` (the same for each end command), `GuiPanel needs an id`,
