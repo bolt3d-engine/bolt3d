@@ -91,7 +91,7 @@ coins, upgrades. Read defensively: a missing value takes its default and a wild 
 
 The numbers that make the cart feel as it does are tweaks (`Tweak`): `world/gravity`, `cargo/glass-break` (the jolt
 that breaks the glass box), and the cart's `engine-torque`, `boost-force`, `boost-seconds`, `refill-seconds` and
-`air-tilt`. Try a value for one run, or keep it in a `tweaks.cfg` beside the game:
+`air-tilt`. Try a value for one run, or keep it in a `tweaks.cfg` beside the game, or press F1 for the tweaks panel:
 
 ```
 dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/cargo-hill/main.bb --tweak cart/boost-force=4000

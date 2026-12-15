@@ -106,7 +106,7 @@ For example `dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/embe
 (`mage/...`), each spell's cost (`spell/...`), the enemies' speed (`enemy/speed`), how many more and how much tougher
 each level's enemies are (`level/more-enemies`, `level/tougher-enemies`), the king's reward (`level/reward...`) and
 the gravity (`world/gravity`). `bolt check main.bb --tweaks` lists them; `bolt run main.bb --tweak enemy/speed=1.3`
-tries a value for one run, and a `tweaks.cfg` beside the program keeps it. Runs of
+tries a value for one run, and a `tweaks.cfg` beside the program keeps it; F1 opens the tweaks panel. Runs of
 `bolt run main.bb --fixed-time --tweak ... -- balance seed 7` with different values compare exactly.
 The smoke test `EmberwallTests` in `tests/Bolt.Blitz.SmokeTests` runs `autotest quick` on a copy of this folder
 (on macOS: `dotnet run --project tools/SmokeRunner -- Bolt.Blitz.SmokeTests Emberwall`).

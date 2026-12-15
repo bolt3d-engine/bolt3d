@@ -1,6 +1,6 @@
 # The island
 
-A 99-second tour of a tropical island in seven stops: a cave, a bottle, the way out, the forest, the shallows, a disco on the sea bed and the surface. Space switches to free flight at any time, and back to the tour; when the tour ends, the program ends. It shows most of what Bolt adds to Blitz3D: water that mirrors and shows what is under it, normal and specular maps, shadows, camera effects, instances and sound that follows the camera.
+A 99-second tour of a tropical island in seven stops: a cave, a bottle, the way out, the forest, the shallows, a disco on the sea bed and the surface. Space switches to free flight at any time, and back to the tour; when the tour ends, the program ends. It shows most of what Bolt adds to Blitz3D: water that mirrors and shows what is under it, normal and specular maps, shadows, camera effects, instances and sound that follows the camera. A loading card (a panel with a progress bar, drawn by [GuiPanel](command:GuiPanel) and [GuiProgress](command:GuiProgress)) shows what is being built for the few seconds before the first frame; the test modes (`still`, `path`, `shots`, `bench`) skip it.
 
 Run it from its own folder (the examples pane does); the media are found by relative paths.
 
@@ -8,6 +8,7 @@ Run it from its own folder (the examples pane does); the media are found by rela
 
 - Space: free flight, and back to the tour where it was.
 - Mouse: look. W, A, S, D: move. Q and E: down and up. Shift: faster.
+- F1: the tweaks panel (free flight's speed and the loudness of each sound); see [Tuning with tweaks](../cookbook/tuning.md).
 - Esc: quit.
 
 ## Commands to read about
@@ -22,6 +23,7 @@ Run it from its own folder (the examples pane does); the media are found by rela
 - [ChannelLowPass](command:ChannelLowPass) and [WorldReverb](command:WorldReverb): the muffled wind and disco music, and the sound under water.
 - [CreateGodRays](command:CreateGodRays): the light shafts at the cave's mouth.
 - [Tweak](command:Tweak): free flight's speed and the loudness of each sound, tuned without editing: `bolt run main.bb --tweak fly/speed=12`.
+- [GuiPanel](command:GuiPanel), [GuiLabel](command:GuiLabel) and [GuiProgress](command:GuiProgress): the loading card shown while the island is built.
 - [SmoothStep](command:SmoothStep), [Lerp](command:Lerp), [Clamp](command:Clamp) and [Dist](command:Dist): the fades between outside, cave and sea, and the sounds' loudness by distance.
 
 ## Media

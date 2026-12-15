@@ -20,7 +20,7 @@ Run it from its own folder (the examples pane does). Progress is saved in `save.
 - [UpdateWorld](command:UpdateWorld): one step of physics each frame.
 - [GuiButton](command:GuiButton) and [GuiTheme](command:GuiTheme): the menus, the shop's buttons and their look, from `theme.txt` beside the program.
 - [SetPref](command:SetPref): the settings, kept for the next start.
-- [Tweak](command:Tweak): the mana, the spells' costs and the enemies' speed and growth, tunable without editing the code.
+- [Tweak](command:Tweak): the mana, the spells' costs and the enemies' speed and growth, tunable without editing the code. Press F1 in the game to change them in a panel while it runs.
 
 ## Media
 

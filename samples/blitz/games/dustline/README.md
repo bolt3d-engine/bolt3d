@@ -101,7 +101,7 @@ dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/dustline/main.bb 
 ```
 
 `bolt check main.bb --tweaks` lists them with their defaults and ranges; a `tweaks.cfg` beside the game keeps values
-for good.
+for good, and F1 opens the tweaks panel.
 
 ## Self-test, bots and screenshots
 

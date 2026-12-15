@@ -19,7 +19,7 @@ Run it from its own folder (the examples pane does). `samples/blitz/games/cargo-
 - [CreateLineBody](command:CreateLineBody): the ground. [BodyFriction](command:BodyFriction): the tyres' grip.
 - [ForceBody](command:ForceBody): the engine. [DrawBody](command:DrawBody) and [UpdateBodies](command:UpdateBodies): each frame.
 - [GuiPanel](command:GuiPanel), [GuiButton](command:GuiButton), [GuiGrid](command:GuiGrid) and [GuiTheme](command:GuiTheme): the menus, in the game's own look (`theme.txt`).
-- [SetPref](command:SetPref) and [PrefInt](command:PrefInt): the settings and progress. [Tweak](command:Tweak): the cart's numbers, to tune.
+- [SetPref](command:SetPref) and [PrefInt](command:PrefInt): the settings and progress. [Tweak](command:Tweak): the cart's numbers, to tune. Press F1 in the game to change them in a panel while it runs.
 
 ## Media
 

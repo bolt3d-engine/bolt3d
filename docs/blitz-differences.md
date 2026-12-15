@@ -1542,7 +1542,7 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
 - **`IsWindows()`**, **`IsLinux()`**, **`IsMacOS()`**: 1 when the program runs on that system, otherwise 0; exactly
   one of the three is 1. For the few places a program must differ by system (a folder for saved games, a key one
   keyboard lacks). Blitz3D ran on Windows only. Sample: `files` (it prints the system's name); the games Cargo Hill
-  and TENSILE choose fonts by them, and TENSILE its save folder.
+  and TENSILE choose their fonts by them.
 
 ### Saved settings
 
@@ -1561,7 +1561,7 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   more when the run ends; `ClearPrefs` makes the next save delete the file. A save that fails does not stop the
   program: the values stay, Bolt tries again after the next change and when the program ends, and the first failure
   of the run writes one line to the debug log. `bolt export` never packs `.prefs` (it leaves out hidden files), so the
-  values set while making the game do not reach the players. Sample: `gui` (its options and the player's name).
+  values set while making the game do not reach the players. Sample: `gui` (its options and the player's name); all five games keep their settings and progress this way (Emberwall keeps its campaign in `save.dat`).
 
 ### A GUI for menus and HUDs
 
@@ -1587,7 +1587,7 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   `Theme file "<name>" not found`, `Theme file "<name>" could not be read`, `<file>(<line>): ...`,
   `Theme key "<key>": ...`, `Theme sound "<path>" could not be loaded`, `Image does not exist`.
 - The engine's `Bolt.Ui` does the work ([engine](engine.md#gui)); the help guide "Menus and settings"
-  (`docs/help/guides/menus-and-settings.md`) shows the patterns. Sample: `gui`.
+  (`docs/help/guides/menus-and-settings.md`) shows the patterns. Sample: `gui`; every menu, settings page and pause menu of the five games, and the island's loading card.
 
 ### Maths
 
@@ -1611,7 +1611,7 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
 - All take and give floats; assigned to an integer variable, a whole-number result is exact. A program's own function
   of the same name wins, as for every command of Bolt's own, so programs that define their own `Clamp` or `Dist` run as
   before. Recipes built on them (frame time, camera shake, smooth follow, easing menus) are in the help's cookbook,
-  `docs/help/cookbook/`.
+  `docs/help/cookbook/`. The games and the island use them instead of helper functions of their own.
 
 ### Tweaks
 
@@ -1646,6 +1646,7 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   flip. It closes by itself at `WaitKey`, `WaitMouse`, `Input`, the close prompt, the end of the program and the
   debugger (not at `Delay`). `--release` runs and exported games have no panel: F1 is an ordinary key there. The
   panel is `Bolt.Blitz.TweakOverlay`, drawn with the engine GUI (`Bolt.Ui.Gui`, its own instance, dark theme).
+- Sample: `tweaks`; the games' feel and balance, and the island's free flight and sound mix, are tweaks too.
 
 ### Model formats Blitz3D does not read
 

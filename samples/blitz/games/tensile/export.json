@@ -4,8 +4,7 @@
   "name": "TENSILE",
   "version": "1.0",
   "exclude": [
-    "shots",
-    "save"
+    "shots"
   ],
   "compat3d": true,
   "pixelLighting": false,

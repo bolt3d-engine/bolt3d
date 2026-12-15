@@ -22,7 +22,7 @@ Run it from its own folder (the examples pane does). `samples/blitz/games/dustli
 - [PlayMusic](command:PlayMusic), [ChannelPlaying](command:ChannelPlaying) and [ChannelVolume](command:ChannelVolume): looping music at the volume chosen in Settings.
 - [GuiPanel](command:GuiPanel), [GuiButton](command:GuiButton), [GuiSlider](command:GuiSlider) and [GuiTheme](command:GuiTheme): the menus, in a theme file of the game's own look.
 - [SetPref](command:SetPref), [PrefFloat](command:PrefFloat) and [PrefInt](command:PrefInt): the settings and the best result.
-- [TweakInt](command:TweakInt) and [Tweak](command:Tweak): the prices, costs and wages, to try other values with the bots.
+- [TweakInt](command:TweakInt) and [Tweak](command:Tweak): the prices, costs and wages, to try other values with the bots. Press F1 in the game to change them in a panel while it runs.
 - [Clamp](command:Clamp), [Lerp](command:Lerp), [SmoothStep](command:SmoothStep) and [Dist](command:Dist): the time of day, the camera and the colonists' walks.
 
 ## Media

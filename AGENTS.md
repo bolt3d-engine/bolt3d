@@ -52,7 +52,7 @@ $B run mygame/main.bb --headless --mute --fixed-time --frames 600 --shot 60,600 
 - **Tuning without editing**: numbers read with `Tweak("player/jump", 7.5, 2, 15)` (and `TweakInt`, `TweakOn`) can be
   set for one run with `--tweak player/jump=9`, or for good in `tweaks.cfg` beside the program. `bolt check --tweaks`
   lists them; `bolt run --json` reports their values and those shown with `Watch`. A few `--fixed-time` runs of a test
-  mode with different values compare them exactly.
+  mode with different values compare them exactly. F1 opens a panel in a running window with the same values.
 - **`bolt export main.bb`** makes an app of the game for players without Bolt (macOS and Windows for now; `--dotnet-inside` for
   an app with .NET inside). The settings are in `export.json` beside the program; an exported game saves in the
   player's folder, not beside the program. `docs/bolt-cli.md`, "bolt export", and `bolt help export`. In the editor:
@@ -105,7 +105,8 @@ the new game's `.claude/skills/`.
 | Bolt's own rendering commands, with samples | `docs/blitz-differences.md`, "Commands Blitz3D does not have" |
 | The CLI | `docs/bolt-cli.md` (`bolt help cli`) |
 | Working examples | `samples/blitz/<name>/main.bb` (one idea each, with the media it loads beside it), `samples/blitz/island/` (a full showcase with sound, credits and test modes). Blitz3D's own samples are not in this repository: `docs/testing.md`, "Running Blitz3D's own programs" |
-| Whole games: screens, menus, settings, saves, credits, autotest modes and smoke tests | `samples/blitz/games/` (Nimbus Roll, Emberwall, TENSILE: 3D physics; Cargo Hill: 2D physics; Dustline: a 3D strategy game on glTF models), each with a README; their smoke tests are `tests/Bolt.Blitz.SmokeTests/<Name>Tests.cs`. `bolt new game` starts one in the same layout |
+| Whole games: screens, menus, settings, saves, credits, autotest modes and smoke tests | `samples/blitz/games/` (Nimbus Roll, Emberwall, TENSILE: 3D physics; Cargo Hill: 2D physics; Dustline: a 3D strategy game on glTF models), each with a README, and each the longest example of Bolt's GUI (menus and settings from a `theme.txt`), preferences
+  and tweaks; their smoke tests are `tests/Bolt.Blitz.SmokeTests/<Name>Tests.cs`. `bolt new game` starts one in the same layout |
 
 Search the help pages with grep; they are short and accurate.
 
@@ -184,7 +185,7 @@ played. `ChannelLowPass`/`ChannelHighPass` muffle or thin a channel, `WorldRever
   `PrefFloat` read back, also in the next run (the file `.prefs`, written on `Flip` and when the program ends).
 - Menus, options screens and HUDs: the `Gui…` commands (`GuiBegin`, `GuiPanel`, `GuiButton`, … `GuiEnd` before `Flip`,
   every frame), with `SetPref`/`Pref$` for the settings; `bolt run --input` drives the GUI (`key` lines navigate and
-  press, `type` lines type into a focused field). `bolt help menus-and-settings` is the guide.
+  press, `type` lines type into a focused field). `bolt help menus-and-settings` is the guide. Whole examples: the games in `samples/blitz/games/` and `bolt new game`.
 - `IsWindows()`, `IsLinux()`, `IsMacOS()` tell the program where it runs.
 
 ## Structure of a finished small game
@@ -194,8 +195,10 @@ What "a complete game" means, beyond the gameplay:
 - A state machine in the main loop: intro logo, loading screen, main menu, level select, settings, credits, play,
   pause, level complete, game over, ending. One `Select state` per frame, each state with its own update and draw.
 - Load media once, behind a loading screen that draws progress between loads (`Flip` after each group).
-- Settings (music and sound volume, window size, controls) and progress (unlocked levels, best scores) saved to a file
-  and loaded at start. Read defensively: a missing or old file must not crash the game.
+- Settings (music and sound volume, window size, controls) and progress (unlocked levels, best scores) kept as preferences
+  (`SetPref`, `PrefInt`, `PrefFloat`, saved by themselves and read back at start). Read defensively: a missing value
+  takes its default and a wild one is held in its range. Menus, settings and pause screens are the `Gui…` commands, in a
+  `theme.txt`.
 - Every menu usable with the keyboard; Esc goes back one level, and pause on Esc during play.
 - A `CREDITS.md` beside the game listing every third-party asset (title, author, URL, licence), and the same credits
   on a screen in the game.

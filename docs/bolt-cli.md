@@ -420,7 +420,8 @@ Everything in the program's folder and below, except `.bb` files, hidden files (
 files and their size are always shown.
 
 - Files that look private or like your own saves are named in a warning, and so are files git ignores: names such as
-  `save*`, `*.sav`, `progress*`, `settings*`, `*score*`, `*.key` and `*.pem`. They are packed unless `exclude` names them.
+  `save*`, `*.sav`, `progress*`, `settings*`, `*score*`, `*.key` and `*.pem`. They are packed unless `exclude` names them. `.prefs` (Bolt's preferences) is a hidden file, so it is never packed; an
+  exported game starts with no saved settings and keeps them in the player's save folder.
 - Links are packed only if they lead to somewhere inside the folder; others are named in a warning and left out.
 - Above 1 GB or 20,000 files the export stops, unless `--allow-large` is given. It refuses a home folder, a folder
   above it, and the root of a disk.
@@ -440,7 +441,7 @@ checks it, and an unknown or wrong entry stops the export and is named (exit cod
   "name": "Cargo Hill",
   "version": "1.0",
   "icon": "icon.png",
-  "exclude": ["shots", "progress.cfg", "settings.cfg"],
+  "exclude": ["shots"],
   "compat3d": true,
   "pixelLighting": false,
   "fullscreen": "program",

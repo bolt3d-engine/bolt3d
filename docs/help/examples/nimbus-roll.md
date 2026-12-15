@@ -20,7 +20,7 @@ Run it from its own folder (the examples pane does); the media and levels are fo
 - [LightShadows](command:LightShadows) and [CreateGlow](command:CreateGlow): the higher graphics settings.
 - [GuiPanel](command:GuiPanel) and [GuiTheme](command:GuiTheme): the menus, in the game's own look from `theme.txt`.
 - [SetPref](command:SetPref) and [PrefInt](command:PrefInt): the settings and the progress, kept between runs.
-- [Tweak](command:Tweak): the ball's speeds and jumps, gravity and the camera, tunable without editing the code.
+- [Tweak](command:Tweak): the ball's speeds and jumps, gravity and the camera, tunable without editing the code. Press F1 in the game to change them in a panel while it runs.
 
 ## Media
 

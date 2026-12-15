@@ -53,7 +53,7 @@ Tab) move between choices, Enter or a click picks, Left/Right move a slider, Esc
   Their look, deep sky-blue panels with sunny yellow accents, is the theme file `theme.txt`, read by `GuiTheme`.
 - The gameplay numbers are tweaks: the ball's acceleration, top speeds and jumps, gravity, the bumpers' kick and the
   camera's distance, turn speed and follow. `bolt check main.bb --tweaks` lists them; `bolt run main.bb --tweak
-  ball/jump=8` tries a value for one run, and a `tweaks.cfg` beside the game keeps it. `Watch` shows the ball's speed.
+  ball/jump=8` tries a value for one run, a `tweaks.cfg` beside the game keeps it, and F1 opens the tweaks panel. `Watch` shows the ball's speed.
 
 ## The levels
 

@@ -255,3 +255,4 @@ Errors stop the program and say what is wrong: `Theme file "theme.txt" not found
 - [GUI](category:gui): every `Gui` command, each with its page.
 - [Preferences](category:preferences): `SetPref`, `Pref$` and the other commands that keep settings.
 - [Exporting a game as an app](export.md): where the settings are kept in an exported game.
+- The games [Nimbus Roll](example:games/nimbus-roll/main.bb), [Emberwall](example:games/emberwall/main.bb), [TENSILE](example:games/tensile/main.bb), [Cargo Hill](example:games/cargo-hill/main.bb) and [Dustline](example:games/dustline/main.bb): whole menus, settings and pause screens with a theme file each, and `bolt new game`'s template.

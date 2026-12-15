@@ -70,7 +70,7 @@ start over.
 ## Tuning
 
 The numbers that decide how the player feels are tweaks: `player/speed`, `player/jump`, `rope/climb`, `pulse/range`
-and `world/gravity` (in `src/player.bb`). Try a value for one run, or keep it in `tweaks.cfg` beside `main.bb`:
+and `world/gravity` (in `src/player.bb`). Try a value for one run, or keep it in `tweaks.cfg` beside `main.bb`, or press F1 for the tweaks panel:
 
 ```
 dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/tensile/main.bb --tweak player/jump=8.5
