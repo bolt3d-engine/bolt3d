@@ -57,7 +57,10 @@ dotnet run --project tools/Bolt.Cli -- run samples/blitz/island/main.bb
 
 Put the path of your own `.bb` file there to run it. [`docs/bolt-cli.md`](docs/bolt-cli.md) has the tool's options,
 including unattended runs (`--headless`, `--frames`, `--fixed-time`, PNG screenshots, scripted input, `--json`) for
-tests and for AI coding agents, `bolt help <Command>`, and `bolt new game`, a game skeleton to start from.
+tests and for AI coding agents, and `bolt help <Command>`.
+
+To start a game of your own, `bolt new game mygame` makes one with a main menu, settings, credits and a test mode,
+in the same layout as the games below.
 
 ## A first program
 
@@ -91,6 +94,27 @@ Wend
 End
 ```
 
+## Menus, settings and tuning
+
+Bolt's own commands cover the parts of a game around the gameplay:
+
+- **Menus and HUDs.** The `Gui…` commands draw a title menu, an options screen, a pause menu or a HUD over the game,
+  every frame between `GuiBegin` and `GuiEnd`. The mouse, the keys and a gamepad all work, and a `theme.txt` sets the
+  look. The guide is [`docs/help/guides/menus-and-settings.md`](docs/help/guides/menus-and-settings.md); the example is
+  [`samples/blitz/gui`](samples/blitz/gui/main.bb).
+- **Preferences.** `SetPref "volume", 0.8` saves a setting, and `Pref$`, `PrefInt` and `PrefFloat` read it back, also in
+  the next run. No file code is needed.
+- **Tweaks.** A number read with `Tweak("player/jump", 7.5, 2, 15)` can be changed without editing the program: with
+  `bolt run --tweak player/jump=9` for one run, in a `tweaks.cfg` beside the program for good, or with a slider in the
+  panel that **F1** opens in a running program. The recipe is
+  [`docs/help/cookbook/tuning.md`](docs/help/cookbook/tuning.md); the example is
+  [`samples/blitz/tweaks`](samples/blitz/tweaks/main.bb).
+- **Physics.** 3D bodies and joints (`EntityBody`, `CreateHingeJoint`…) and 2D bodies in pixels (`CreateBody`,
+  `UpdateBodies`…). A program plays physics the same way on every run of the same build on the same computer (with
+  `--fixed-time` and the same input). Another build, another processor or another system can differ, so do not build
+  multiplayer that simulates from the inputs alone. The rules are in
+  [`docs/blitz-differences.md`](docs/blitz-differences.md).
+
 ## The editor
 
 ![The Bolt3D editor: examples on the left, a program in the middle, help on the right](docs/images/ide.png)
@@ -113,8 +137,9 @@ The fifth is **[Dustline](samples/blitz/games/dustline/README.md)**: build and s
 All five use Bolt's own commands for their menus (`Gui…`), their settings and progress (`SetPref`) and their tuning (`Tweak`), so they are the place to see those in a whole game.
 
 To give a game to players who do not have Bolt, `bolt export game/main.bb` makes an app of it for the
-system it runs on, a Mac app on macOS and a folder with an `.exe` on Windows (`--dotnet-inside` for an app with .NET
-inside); Linux comes later. In the editor it is File > Export…. See
+system it runs on: a Mac app on macOS, a folder with an `.exe` on Windows, and a folder with the program and a
+`.desktop` file on Linux. The app is native by default; `--dotnet-inside` makes one with .NET inside. In the editor it
+is File > Export…. See
 [`docs/bolt-cli.md`](docs/bolt-cli.md) and the guide [`docs/help/guides/export.md`](docs/help/guides/export.md).
 
 For one idea at a time, see the short programs in [`samples/blitz`](samples/blitz): `lake` (water), `shadows`,
@@ -145,10 +170,20 @@ OGG. Every known difference is in [`docs/blitz-differences.md`](docs/blitz-diffe
 |---|---|
 | Windows | Where Bolt is developed, and compared with real Blitz3D |
 | macOS (Apple silicon) | Works; the test suite passes |
-| Linux (x64) | Early. The language, 2D and 3D basics were tested on Fedora; the editor, networking and the newer graphics commands have not been tried yet |
+| Linux (x64) | Early. The language, 2D and 3D basics and exported apps were tested on Fedora; the editor, networking and the newer graphics commands have not been tried yet |
 
 If a program that works in Blitz3D doesn't work here, please [open an issue](https://github.com/bolt3d-engine/bolt3d/issues)
 with the smallest `.bb` file that shows it.
+
+## Writing programs with an AI coding agent
+
+[`AGENTS.md`](AGENTS.md) is a guide for agents that write Bolt programs: the loop of `bolt check` and `bolt run`, the
+exit codes, and the facts that cost time when they are wrong. [`skills/bolt3d/SKILL.md`](skills/bolt3d/SKILL.md) puts
+the same loop in a skill that agents load by themselves, and `bolt new game` copies it into each new game.
+
+An agent cannot watch the window, so `bolt run` can run a program unattended and leave what it can read: `--headless`
+(no window on the screen), `--frames N`, `--fixed-time` (runs that repeat exactly), `--shot` (PNG screenshots),
+`--input` (keys, mouse and typing from a script), `--dump-scene` (every entity at one frame), `--timeout` and `--json`.
 
 ## Using the engine from C#
 
@@ -175,14 +210,14 @@ reference, and `samples/` has small programs such as `Shapes` and `World3D`.
 
 | | |
 |---|---|
-| [`docs/help`](docs/help/index.md) | The language, the tutorials and a page for every command (the editor's help) |
+| [`docs/help`](docs/help/index.md) | The language, the tutorials, the guides, recipes and a page for every command (the editor's help) |
 | [`docs/blitz-differences.md`](docs/blitz-differences.md) | What differs from Blitz3D, and the full rules of Bolt's own commands |
 | [`docs/install.md`](docs/install.md) | Installing, updating and uninstalling |
 | [`docs/ide.md`](docs/ide.md), [`docs/bolt-cli.md`](docs/bolt-cli.md) | The editor and the command-line tool |
 | [`docs/engine.md`](docs/engine.md) | The engine from C# |
 | [`docs/nuget.md`](docs/nuget.md) | The NuGet packages: building, versions and publishing |
 | [`docs/testing.md`](docs/testing.md) | Building, testing, and comparing with real Blitz3D |
-| [`AGENTS.md`](AGENTS.md) | A guide for AI coding agents that write Bolt programs |
+| [`AGENTS.md`](AGENTS.md), [`skills/bolt3d`](skills/bolt3d/SKILL.md) | A guide and a skill for AI coding agents that write Bolt programs |
 
 ## How it is made
 
