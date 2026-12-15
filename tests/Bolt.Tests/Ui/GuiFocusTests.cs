@@ -367,4 +367,31 @@ public sealed class GuiFocusTests
         Assert.True(last.Y >= inner.Y - 0.01f && last.Bottom <= inner.Bottom + 0.01f, $"{last} outside {inner}");
         Assert.True(last.Y >= outer.Y - 0.01f && last.Bottom <= outer.Bottom + 0.01f, $"{last} outside {outer}");
     }
+
+    [Fact]
+    public void Navigation_keys_with_nothing_focusable_are_left_to_the_game()
+    {
+        using var t = Testing();
+        void Hud(Gui g)
+        {
+            using (g.Panel("hud", 10, 10, 300, 100))
+            {
+                g.Label("Score 10");
+                g.Progress(0.5f);
+            }
+        }
+        t.Run(Hud);
+        foreach (var input in new[] { Keys(Key.Down), Keys(Key.Tab), Keys(Key.Up), Pad(GamepadButton.DPadDown) })
+        {
+            int before = t.Fake.Quads().Count;
+            t.Run(Hud, input);
+            Assert.False(t.Gui.WantsKeys);
+            Assert.Null(t.Gui.FocusedId);
+            Assert.DoesNotContain(t.Fake.Quads().Skip(before), q => q.color == Ring);
+        }
+        // The very first frame, with no frame before it, too.
+        using var first = Testing();
+        first.Run(Hud, Keys(Key.Down));
+        Assert.False(first.Gui.WantsKeys);
+    }
 }

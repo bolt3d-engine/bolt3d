@@ -69,7 +69,7 @@ public sealed partial class Gui
             move = -1;
         if (move == 0)
             return;
-        Used();
+        // A move is made (and counts as using the keys) only when there is a control to move to.
         if (lastFocusables.Count == 0)
             pendingMove = move;
         else
@@ -93,7 +93,8 @@ public sealed partial class Gui
         (lastFocusables, focusables) = (focusables, lastFocusables);
     }
 
-    // Moves the focus by a step through an order of controls, wrapping; from no focus, to the first or the last.
+    // Moves the focus by a step through a non-empty order of controls, wrapping; from no focus, to the first or the
+    // last.
     void MoveFocus(List<string> order, int move)
     {
         int at = focusId == null ? -1 : order.IndexOf(focusId);
@@ -101,6 +102,7 @@ public sealed partial class Gui
             ? move > 0 ? order[0] : order[^1]
             : order[((at + move) % order.Count + order.Count) % order.Count];
         scrollToFocus = true;
+        Used();
         // A text field moved away from lets the keys go.
         if (keysId != null && keysId != focusId)
             keysId = null;
