@@ -171,9 +171,10 @@ button.sound = click.wav
   `row`, `column`, `grid`.
 - Properties: `color`, `text-color`, `hover-color`, `pressed-color`, `border-color`, `focus-color`, `fill-color` and
   `ground-color` (`#rgb`, `#rrggbb` or `#rrggbbaa`); `radius`, `border`, `padding` and `spacing` (GUI units); `font`
-  (a name and a size: `builtin`, `gui` or `gui-semibold`, a font file, or an installed family); `image` (a path and the border in pixels that
-  keeps its size when the image is stretched as a 9-slice); `sound` (a path). `fill-color` is the accent: a slider's
-  fill, a progress bar's fill, a ticked check box and a text field's selection. `ground-color` is the box a scroll
+  (a name and a size: `builtin`, `gui` or `gui-semibold`, a font file, or an installed family); `image` (a path and
+  the border in pixels that keeps its size when the image is stretched as a 9-slice); `sound` (a path). `fill-color`
+  is the accent: a slider's fill, a progress bar's fill, a ticked check box and a text field's selection (at half its
+  alpha when it comes from the global `fill-color`; see "Changing the accent" below). `ground-color` is the box a scroll
   region draws behind its contents (clear, `#00000000`, unless set; the built-ins set `scroll.ground-color`). The
   global keys are `scale` (0.25 to 4) and `font`, with the properties as defaults for every control.
 - Font names: `builtin` is ProggyClean, Bolt's built-in pixel font; `gui` and `gui-semibold` are Inter, regular and
@@ -242,6 +243,22 @@ button.sound = click.wav
   As `;` starts a comment, a path in a theme file cannot contain `;`.
 - `theme["button.danger.color"] = "#ff0000"` sets one key from code and checks it (`ArgumentException`); reading a key
   gives its value after the lookup. `Clone()` makes a copy to change on its own.
+
+Changing the accent: the built-ins repeat the accent in several keys, so set these together: `fill-color`,
+`focus-color`, `button.primary.color`, `button.primary.hover-color`, `button.primary.pressed-color`, and
+`textfield.fill-color` with an alpha (the text selection, as `#3f72ab80`), so selected text stays readable. A theme
+that sets only `fill-color` gets the selection in it at half its alpha. A theme restyling `color` or `text-color`
+should also set `hover-color` and `pressed-color`, and the `button.primary.*` and `button.danger.*` keys.
+
+```text
+; a green accent
+fill-color = #387d52
+focus-color = #7fc49a
+button.primary.color = #387d52
+button.primary.hover-color = #34734b
+button.primary.pressed-color = #2f6945
+textfield.fill-color = #387d5280
+```
 
 ## Engine API added in Milestone 1
 

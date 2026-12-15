@@ -322,6 +322,26 @@ public sealed class GuiDrawingTests
         Assert.InRange(t.DrawCalls, 1, 8);
     }
 
+    // Ruling R8: a theme that restyles the accent with the global fill-color alone gets the text selection at half that
+    // colour's alpha, so the selected text stays readable; the text field's own fill-color is drawn as it is.
+    [Theory]
+    [InlineData("fill-color = #c04080", 0x80)]
+    [InlineData("fill-color = #c0408080", 0x40)]
+    [InlineData("textfield.fill-color = #c04080", 0xff)]
+    [InlineData("fill-color = #102030\ntextfield.fill-color = #c04080", 0xff)]
+    [InlineData("fill-color = #102030\ntextfield.fill-color = #c0408060", 0x60)]
+    public void A_global_fill_color_draws_the_selection_at_half_its_alpha(string text, int alpha)
+    {
+        using var t = new GuiTesting();
+        t.Gui.Theme = Theme.Parse(text);
+        var field = OptionsPanel(t);
+        var last = t.Fake.Quads().TakeLast(t.QuadsDrawn).ToList();
+        float scale = t.Gui.Scale;
+        var box = new Rect(field.X * scale, field.Y * scale, field.Width * scale, field.Height * scale);
+        var selection = new Color(0xc0, 0x40, 0x80, (byte)alpha);
+        Assert.Contains(last, q => q.color == selection && box.Contains(q.min) && box.Contains(q.max));
+    }
+
     [Fact]
     public void Fonts_and_box_textures_age_by_GUI_frames_not_by_every_frame_begun()
     {

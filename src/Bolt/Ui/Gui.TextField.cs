@@ -123,8 +123,8 @@ public sealed partial class Gui
         {
             float from = Math.Clamp(offsets[state.SelectionStart] - state.Scroll, 0, inner.Width);
             float to = Math.Clamp(offsets[state.SelectionEnd] - state.Scroll, 0, inner.Width);
-            painter.Box(new Rect(inner.X + from, inner.Y, to - from, inner.Height),
-                ColorOf("textfield", cls, "fill-color"), default, radius, border);
+            painter.Box(new Rect(inner.X + from, inner.Y, to - from, inner.Height), SelectionColor(cls), default,
+                radius, border);
         }
         if (focused && Math.Floor((input.Time - state.BlinkFrom) * 2) % 2 == 0)
             painter.Box(new Rect(inner.X + caretX - state.Scroll, inner.Y, CaretWidth, inner.Height), textColor,
@@ -135,6 +135,24 @@ public sealed partial class Gui
         painter.Text(font, label, new Vector2(rect.X, rect.Y + (rect.Height - labelSize.Y) / 2), textColor);
         DrawRing(hasFocus, "textfield", cls, rect);
         return !string.Equals(value, before, StringComparison.Ordinal);
+    }
+
+    // The colour of a text field's selection: its fill-color. When that comes from the theme's global fill-color (a
+    // theme restyling the accent with one key) it is drawn at half its alpha, so the selected text stays readable; a
+    // textfield.fill-color or textfield.<class>.fill-color, the theme's or the built-in's, is drawn as it is. Cached
+    // with the theme's colours.
+    Color SelectionColor(string? cls)
+    {
+        CheckCache();
+        var key = ("textfield", string.IsNullOrEmpty(cls) ? null : cls, "selection");
+        if (!colors.TryGetValue(key, out var color))
+        {
+            color = theme.GetColor("textfield", cls, "fill-color");
+            if (theme.KeyOf("textfield", cls, "fill-color") == "fill-color")
+                color = color.WithAlpha((byte)((color.A + 1) / 2));
+            colors[key] = color;
+        }
+        return color;
     }
 
     // Gives a field the keys for typing (and the focus). A key held as it gets them does not repeat: it needs a new
