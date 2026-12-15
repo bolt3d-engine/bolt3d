@@ -103,7 +103,7 @@ internal sealed class BlitzImage : IDisposable
         if (columns == 0 || pixels.Length != frames.Length)
             throw new ArgumentException("The new frames must fit and be as many as the old ones.", nameof(pixels));
         graphics.PrepareToFree();   // pending quads may sample the texture or a frame's render target
-        texture?.Dispose();
+        graphics.RetireTexture(texture);   // kept until GuiEnd when an open GUI frame draws it
         texture = null;
         FreeFrames();
         Lay(width, height, pixels, columns);
@@ -280,7 +280,7 @@ internal sealed class BlitzImage : IDisposable
             return;
         disposed = true;
         Interlocked.Decrement(ref Live);
-        texture?.Dispose();
+        graphics.RetireTexture(texture);   // kept until GuiEnd when an open GUI frame draws it
         FreeFrames();
     }
 }

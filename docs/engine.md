@@ -143,8 +143,11 @@ while (window.IsOpen)
 - `WantsMouse` and `WantsKeys` describe the last `End`. `WantsMouse`: the pointer was over a panel, an interactive
   control (a button, check box, slider or text field) or a scroll region, or held a press on a control; labels,
   progress bars, images and spinners outside a panel are click-through, as a HUD needs. `WantsKeys`: a text field had
-  the keys, or a key or the pad's A moved the focus or acted on a control. Check them before the game takes a click or
-  a key. `Back` is true in a frame where the player pressed the gamepad's second face button, or Escape when no text
+  the keys, or let them go on Enter or Escape, or a key or the pad's A moved the focus or acted on a control. A key
+  counts in the frame the GUI used it, so a game that reads its keys before `Begin` (and so reads a key that arrived
+  after that read one frame late) still sees it as the GUI's. `Back` is not counted: a game that acts on `Back` knows
+  the key was the GUI's, and one that reads Escape itself must still get it. Check them before the game takes a click
+  or a key. `Back` is true in a frame where the player pressed the gamepad's second face button, or Escape when no text
   field has the keys (while one has them, Escape leaves the field instead). It is never true while `KeysEnabled` is
   false.
 - `SoundRequested` is raised with the full path of a theme's `sound` when a button or check box that has one is
@@ -182,9 +185,9 @@ button.sound = click.wav
   `Inter` and `Inter SemiBold` mean the embedded font too, before a file or an installed font of that name. These
   names match in any case (`GUI 16`, `Gui-SemiBold 15`). Any other name is a font file in the theme's folder, else an
   installed family, else the built-in font. Both fonts' licences are in every exported game's `LICENSES.txt` (see
-  `docs/third-party.md`, "Fonts"), and every build of a program on Bolt has them in its output folder as
-  `licenses/Inter.LICENSE.txt` and `licenses/ProggyClean.LICENSE.txt`. Shipping a program built on Bolt yourself,
-  include these licence files (`bolt export` does it for you).
+  `docs/third-party.md`, "Fonts"), and every build that references the Bolt project or package has them in its
+  output folder as `licenses/Inter.LICENSE.txt` and `licenses/ProggyClean.LICENSE.txt`. Shipping a program built on
+  Bolt yourself, include these licence files (`bolt export` writes them into `LICENSES.txt` for you).
 - `Theme.Dark` (the default) and `Theme.Light` are the built-ins; each get is a fresh copy. Graphite or pale neutrals,
   one steel-blue accent (`fill-color`), 4-unit corners, 1-unit borders; text in `gui 16`, buttons in
   `gui-semibold 15`, panels padded 24 with rows 14 apart, controls padded 10 and 8 apart. Their classes: buttons
@@ -244,7 +247,10 @@ button.sound = click.wav
   come from the dark theme. A bad line throws `FormatException` naming the file and the line: `theme.txt(3): ...`.
   As `;` starts a comment, a path in a theme file cannot contain `;`.
 - `theme["button.danger.color"] = "#ff0000"` sets one key from code and checks it (`ArgumentException`); reading a key
-  gives its value after the lookup. `Clone()` makes a copy to change on its own.
+  gives its value after the lookup. `Clone()` makes a copy to change on its own. `Clone(baseFolder)` makes one whose
+  `font`, `image` and `sound` paths are found in `baseFolder` (`BaseFolder` gives it): the Blitz commands give the
+  built-in themes the program's folder this way. `Theme.Load` uses the file's folder; the built-in themes and
+  `Theme.Parse` otherwise use the process's current folder, taken when the theme is made.
 
 Changing the accent: the built-ins repeat the accent in several keys, so set these together: `fill-color`,
 `focus-color`, `button.primary.color`, `button.primary.hover-color`, `button.primary.pressed-color`, and

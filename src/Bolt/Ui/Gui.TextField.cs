@@ -18,6 +18,8 @@ public sealed partial class Gui
     // The text field that has the keys, and whether it was drawn this frame.
     string? keysId;
     bool keysSeen;
+    // True when Enter or Escape made a text field let the keys go this frame (a key the GUI used: WantsKeys).
+    bool fieldLetGo;
 
     /// <summary>A one-line text field: the text, then after the <c>spacing</c> a box in the <c>color</c> with the
     /// value inside its <c>padding</c>. Clicking it, or Enter or the gamepad's A while it has the focus, gives it the
@@ -89,6 +91,7 @@ public sealed partial class Gui
             {
                 keysId = null;
                 focused = false;
+                fieldLetGo = true;
             }
         }
 

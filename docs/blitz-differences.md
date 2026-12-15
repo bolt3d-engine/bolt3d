@@ -1242,10 +1242,10 @@ first such call. `bolt check program.bb` lists them in advance. The full list is
 
 ## Commands Blitz3D does not have
 
-Bolt has 146 commands of its own. The 61 for physics are described above, under
+Bolt has 173 commands of its own. The 61 for physics are described above, under
 [Added commands: physics (3D)](#added-commands-physics-3d) and [(2D)](#added-commands-physics-2d); this section
-describes the other 85 (50 for pictures and lighting, five for sound effects, `GetCameraZoom`, `ExitCode`, the
-three that name the system, the seven for saved settings, 14 for maths and
+describes the other 112 (50 for pictures and lighting, five for sound effects, `GetCameraZoom`, `ExitCode`, the
+three that name the system, the seven for saved settings, 27 for a GUI, 14 for maths and
 four for tweaks), and two of Blitz3D's commands that are given something more (`MoveEntity` an optional
 origin, `TextureCoords` the values 2 and 3). Blitz3D users bolted these things on with add-on libraries;
 here they are part of the engine. They are building blocks: there is no ready-made water object, but water, mirrors,
@@ -1561,7 +1561,32 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   more when the run ends; `ClearPrefs` makes the next save delete the file. A save that fails does not stop the
   program: the values stay, Bolt tries again after the next change and when the program ends, and the first failure
   of the run writes one line to the debug log. `bolt export` never packs `.prefs` (it leaves out hidden files), so the
-  values set while making the game do not reach the players. No sample uses them yet.
+  values set while making the game do not reach the players. Sample: `gui` (its options and the player's name).
+
+### A GUI for menus and HUDs
+
+- **`GuiBegin`** ... **`GuiEnd`**, every frame the GUI is shown, after the frame's own drawing and before `Flip`:
+  an immediate-mode GUI with no handles. Blocks: **`GuiPanel id$, x#, y#, w#, h# [, anchor$]`** / `GuiEndPanel`,
+  **`GuiRow`**, **`GuiColumn`**, **`GuiGrid columns`**, **`GuiScroll id$, height#`**, each with its end command.
+  Controls: **`GuiLabel`**, **`GuiButton(text$)`** (1 in the frame it is pressed), **`GuiCheckBox(text$, value)`**,
+  **`GuiSlider#(text$, value#, min#, max#)`** and **`GuiTextField$(text$, value$)`** (the new value), **`GuiProgress`**,
+  **`GuiSpinner`**, **`GuiImage`**, **`GuiAnimImage`**. Input: **`GuiWantsMouse()`**, **`GuiWantsKeys()`**,
+  **`GuiKeys on`**, **`GuiBack()`**. Looks: **`GuiTheme name$`** (`"dark"`, `"light"` or a theme file) and
+  **`GuiStyle key$, value$`**. Each takes an optional last `class$` for the theme. Sizes are GUI units, pixels of a
+  720-pixel-high picture, scaled up with `GraphicsHeight()` and never down; the mouse is where `MouseX`/`MouseY` say.
+- **Input.** Keys and the gamepad move between controls unless `GuiKeys 0` (a HUD over gameplay). The GUI never
+  consumes input: `KeyHit`, `GetKey`, `MouseHit` and the rest give the same results with or without it, so a program
+  asks `GuiWantsKeys()` before acting on `KeyHit(1)`. A GUI that has just appeared (the first `GuiBegin` after a
+  frame without one, and the run's first) takes no clicks, key presses or typing in that frame. `bolt run --input`
+  drives it (`key` and `type` lines).
+- **Errors** stop the program: `Gui commands need GuiBegin first`, `GuiBegin without GuiEnd` (also at `Flip`),
+  `GuiEnd without GuiBegin`, `GuiPanel "<id>" is not closed`, `GuiEndRow without GuiRow` and
+  `GuiEndRow, but GuiPanel "<id>" is open` (the same for each end command), `GuiPanel needs an id`,
+  `GuiScroll needs an id`, `GuiGrid needs at least 1 column`, `Unknown anchor "<text>": use ...`,
+  `Theme file "<name>" not found`, `Theme file "<name>" could not be read`, `<file>(<line>): ...`,
+  `Theme key "<key>": ...`, `Theme sound "<path>" could not be loaded`, `Image does not exist`.
+- The engine's `Bolt.Ui` does the work ([engine](engine.md#gui)); the help guide "Menus and settings"
+  (`docs/help/guides/menus-and-settings.md`) shows the patterns. Sample: `gui`.
 
 ### Maths
 

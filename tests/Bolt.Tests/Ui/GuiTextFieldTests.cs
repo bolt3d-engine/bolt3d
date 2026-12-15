@@ -258,7 +258,10 @@ public sealed class GuiTextFieldTests
         string value = "abc";
         Focus(t, ref value);
         Assert.True(t.Gui.WantsKeys);
+        // The Enter that lets the keys go is still the GUI's in its frame (WantsKeys); the next frame is the game's.
         RunField(t, ref value, Keys([Key.Enter]), out _);
+        Assert.True(t.Gui.WantsKeys);
+        RunField(t, ref value, GuiTesting.Input(), out _);
         Assert.False(t.Gui.WantsKeys);
         RunField(t, ref value, GuiTesting.Input(typed: "x"), out _);
         Assert.Equal("abc", value);
@@ -272,6 +275,8 @@ public sealed class GuiTextFieldTests
         Focus(t, ref value);
         RunField(t, ref value, Keys([Key.Escape]), out _);
         Assert.False(t.Gui.Back);
+        Assert.True(t.Gui.WantsKeys);
+        RunField(t, ref value, GuiTesting.Input(), out _);
         Assert.False(t.Gui.WantsKeys);
 
         // A field that is not drawn loses the focus.

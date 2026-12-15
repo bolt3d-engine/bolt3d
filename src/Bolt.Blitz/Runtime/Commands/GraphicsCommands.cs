@@ -98,11 +98,19 @@ public static class GraphicsCommands
     // ----- frames -----
 
     /// <summary>Flip: waits for the next tick unless vwait is 0, then presents the display (gxRuntime::flip, windowed),
-    /// then saves the preferences if one changed (Bolt's own, <see cref="PreferencesCommands"/>).</summary>
+    /// then saves the preferences if one changed (Bolt's own, <see cref="PreferencesCommands"/>). A GUI frame still open
+    /// (GuiBegin without GuiEnd, <see cref="GuiCommands"/>) stops the program instead of showing a frame without it.</summary>
     [BlitzCommand] public static void Flip(BlitzRuntime runtime, int vwait = 1)
     {
         var graphics = G(runtime);
+        if (runtime.HasState<GuiState>())                   // only a run that used the GUI
+        {
+            var gui = runtime.State<GuiState>();
+            gui.CheckNoFrame();
+            gui.Flipped();
+        }
         var host = Host(runtime);
+        host.FlipStarting();
         if (vwait != 0 && !host.FlipFollowsMonitor)
             host.WaitForTick();
         graphics.Present(force: true);

@@ -185,6 +185,20 @@ public sealed class ThemeTests
     }
 
     [Fact]
+    public void A_copy_can_take_another_base_folder()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "bolt-theme-base");
+        var a = Theme.Dark;
+        a["button.color"] = "#000";
+        var c = a.Clone(folder);
+        Assert.Equal(Path.GetFullPath(folder), c.BaseFolder);
+        Assert.Equal(Directory.GetCurrentDirectory(), a.BaseFolder);
+        Assert.Equal(Color.Black, c.GetColor("button", null, "color"));
+        c["button.color"] = "#fff";
+        Assert.Equal(Color.Black, a.GetColor("button", null, "color"));
+    }
+
+    [Fact]
     public void Setting_a_key_to_the_value_it_has_does_not_change_the_version()
     {
         var theme = Theme.Parse("button.color = #123");

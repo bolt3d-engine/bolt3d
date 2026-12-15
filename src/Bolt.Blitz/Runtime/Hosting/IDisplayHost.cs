@@ -41,6 +41,10 @@ internal interface IDisplayHost
     /// <summary>Waits for the next tick of the pace clock (Flip, VWait).</summary>
     void WaitForTick();
 
+    /// <summary>Flip starts, before it waits and presents: the GUI's gathered input of a frame without GuiBegin is
+    /// dropped (see <see cref="HostInputFeed.GuiFlipped"/>).</summary>
+    void FlipStarting();
+
     /// <summary>Flip presented a frame (counting frames for the run control).</summary>
     void Flipped();
 
