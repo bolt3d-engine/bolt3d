@@ -159,7 +159,8 @@ public static class GuiCommands
 
     /// <summary>GuiWantsMouse(): 1 when, at the last GuiEnd, the pointer was over the GUI (a panel, a control or a
     /// scroll region) or held a press that started on a control: the game should leave the mouse alone. 0 once a
-    /// frame without GuiBegin has passed: a GUI not drawn in the last frame wants nothing.</summary>
+    /// frame without GuiBegin has passed: a GUI not drawn in the last frame wants nothing; and 0 in a GUI shown again
+    /// until its first GuiEnd.</summary>
     [BlitzCommand] public static int GuiWantsMouse(BlitzRuntime runtime)
     {
         var state = State(runtime);
@@ -170,7 +171,8 @@ public static class GuiCommands
     /// a key or the gamepad moved the focus or acted on a control, or GuiBack() gave 1 in that frame: the game should
     /// leave the keys alone. A key counts in the frame the GUI used it, so a program that reads Escape with KeyHit before
     /// GuiBegin, and so reads one that arrived after that read a frame late, still sees it as the GUI's. 0 once a frame
-    /// without GuiBegin has passed: a GUI not drawn in the last frame wants nothing.</summary>
+    /// without GuiBegin has passed: a GUI not drawn in the last frame wants nothing; and 0 in a GUI shown again until
+    /// its first GuiEnd.</summary>
     [BlitzCommand] public static int GuiWantsKeys(BlitzRuntime runtime)
     {
         var state = State(runtime);

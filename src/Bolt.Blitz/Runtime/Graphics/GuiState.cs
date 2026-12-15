@@ -23,6 +23,7 @@ internal sealed class GuiState : IDisposable
     bool styled;           // GuiStyle changed the theme since
     bool keysEnabled = true;
     bool begunThisFrame, begunLastFrame;   // a GuiBegin since the last Flip, and between the two Flips before it
+    bool endedThisFrame, endedLastFrame;   // the same for GuiEnd
 
     // Whether GuiBack() gave 1 for the latest GuiBegin's Back, and for the one before it (kept while a frame is open, so
     // GuiWantsKeys keeps answering for the last GuiEnd).
@@ -40,10 +41,12 @@ internal sealed class GuiState : IDisposable
     /// <summary>GuiWantsMouse: the GUI's <see cref="Gui.WantsMouse"/> at the last GuiEnd, while <see cref="Shown"/>.</summary>
     public bool WantsMouse(Gui gui) => Shown && gui.WantsMouse;
 
-    /// <summary>True when the GUI was begun in this frame or the last (between the two Flips before this one): a GUI no
-    /// longer drawn wants nothing. The frame after the GUI's last one still counts, so a key the GUI used in its last
-    /// frame, read by the program's KeyHit before the next Flip, is still the GUI's.</summary>
-    bool Shown => begunThisFrame || begunLastFrame;
+    /// <summary>True when the last GuiEnd was in this frame or the last (between the two Flips before this one): what
+    /// the GUI wanted then still counts, and a GUI no longer drawn wants nothing. The frame after the GUI's last one
+    /// still counts, so a key the GUI used in its last frame, read by the program's KeyHit before the next Flip, is
+    /// still the GUI's. A GUI that reappears answers 0 between its first GuiBegin and GuiEnd: the last GuiEnd's answer
+    /// was for the GUI as it was frames ago.</summary>
+    bool Shown => endedThisFrame || endedLastFrame;
 
     /// <summary>True between GuiBegin and GuiEnd.</summary>
     public bool InFrame { get; private set; }
@@ -226,7 +229,9 @@ internal sealed class GuiState : IDisposable
             throw new BlitzRuntimeException("GuiEnd without GuiBegin");
         if (blocks.Count > 0)
             throw new BlitzRuntimeException($"{Describe(blocks[^1])} is not closed");
+        // Not in a frame from here on, as the engine is not once its End has started (even when it throws).
         InFrame = false;
+        endedThisFrame = true;
         var graphics = runtime.Graphics;
         graphics.DrawInto(graphics.Back);
         try
@@ -248,6 +253,8 @@ internal sealed class GuiState : IDisposable
     {
         begunLastFrame = begunThisFrame;
         begunThisFrame = false;
+        endedLastFrame = endedThisFrame;
+        endedThisFrame = false;
     }
 
     /// <summary>Stops the program when a GUI frame is open (Flip, a second GuiBegin).</summary>
