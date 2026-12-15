@@ -2,11 +2,11 @@ using System.Numerics;
 
 namespace Bolt.Ui;
 
-/// <summary>One open block of the GUI (a panel, row, column or grid) and its cursor: where the next control goes. All
+/// <summary>One open block of the GUI (a panel, row, column, grid or scroll region) and its cursor: where the next control goes. All
 /// values are in GUI units. Disposing it closes the block.</summary>
 internal sealed class GuiLayout : IDisposable
 {
-    internal enum Kind { Panel, Column, Row, Grid }
+    internal enum Kind { Panel, Column, Row, Grid, Scroll }
 
     readonly Gui gui;
     Kind kind;
@@ -22,10 +22,21 @@ internal sealed class GuiLayout : IDisposable
     /// <summary>The panel's id, or null for the other blocks.</summary>
     public string? PanelId { get; private set; }
 
-    /// <summary>A panel's rectangle; for the other blocks it is known when they close.</summary>
+    /// <summary>A panel's or a scroll region's rectangle; for the other blocks it is known when they close.</summary>
     public Rect Panel { get; private set; }
 
     public bool IsPanel => kind == Kind.Panel;
+
+    public bool IsScroll => kind == Kind.Scroll;
+
+    /// <summary>A scroll region's state, or null for the other blocks.</summary>
+    public Gui.ScrollState? Scroll { get; private set; }
+
+    /// <summary>A scroll region's id, or null for the other blocks.</summary>
+    public string? ScrollId { get; private set; }
+
+    /// <summary>A scroll region's class, or null.</summary>
+    public string? Class { get; private set; }
 
     /// <summary>Opens a panel at a rectangle, its content laid out as a column inside the padding.</summary>
     public void StartPanel(string name, string id, Rect rect, float padding, float spacing)
@@ -33,6 +44,9 @@ internal sealed class GuiLayout : IDisposable
         Name = name;
         PanelId = id;
         Panel = rect;
+        Scroll = null;
+        ScrollId = null;
+        Class = null;
         Start(Kind.Panel, rect.X + padding, rect.Y + padding, MathF.Max(0, rect.Width - 2 * padding), spacing, 1);
     }
 
@@ -42,7 +56,24 @@ internal sealed class GuiLayout : IDisposable
         Name = name;
         PanelId = null;
         Panel = default;
+        Scroll = null;
+        ScrollId = null;
+        Class = null;
         Start(kind, x, y, width, spacing, columns);
+    }
+
+    /// <summary>Opens a scroll region at a rectangle; its content is laid out as a column of a width, from the
+    /// region's top moved up by the scroll offset.</summary>
+    public void StartScroll(string name, string id, string? cls, Rect region, float contentWidth, float spacing,
+        Gui.ScrollState state)
+    {
+        Name = name;
+        PanelId = null;
+        Panel = region;
+        Scroll = state;
+        ScrollId = id;
+        Class = cls;
+        Start(Kind.Scroll, region.X, region.Y - state.Offset, contentWidth, spacing, 1);
     }
 
     void Start(Kind kind, float x, float y, float width, float spacing, int columns)
@@ -114,8 +145,8 @@ internal sealed class GuiLayout : IDisposable
         return rect;
     }
 
-    /// <summary>The block's rectangle from what was placed in it: a row is as wide as its controls, a column or grid
-    /// as wide as it may be; each is as tall as its content.</summary>
+    /// <summary>The block's rectangle from what was placed in it: a row is as wide as its controls, a column, grid or
+    /// scroll region's content as wide as it may be; each is as tall as its content.</summary>
     public Rect Used() => kind switch
     {
         Kind.Panel => Panel,

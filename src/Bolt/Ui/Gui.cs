@@ -289,6 +289,12 @@ public sealed partial class Gui
             LastRect = block.Panel;
             return;
         }
+        if (block.IsScroll)
+        {
+            painter.PopClip();
+            EndScroll(block);
+            return;
+        }
         var used = block.Used();
         LastRect = Top.Place(new Vector2(used.Width, used.Height));
     }
