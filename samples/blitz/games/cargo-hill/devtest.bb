@@ -1,5 +1,6 @@
 ; devtest.bb - a harness for tuning levels and the cart: plays one level with the bot and traces it to stderr.
-; Words after --: level frames shotEvery upgrade (0-3). Level 50: the upgrade bench; 51: the springs at rest.
+; Words after --: level frames shotEvery upgrade (0-3); the pictures go to shots/. Level 50: the upgrade bench; 51:
+; the springs at rest.
 Include "src/globals.bb"
 Include "src/audio.bb"
 Include "src/gfx.bb"
@@ -36,7 +37,8 @@ For f = 1 To frames
 	If f Mod 10 = 0 Then DebugLog "f" + f + " x=" + Int(BodyX(CartFloor)) + " y=" + Int(BodyY(CartFloor)) + " v=" + Int(CartSpeed()) + " a=" + Int(BodyAngle(CartFloor)) + " air=" + CartAirFrames + " kept=" + CargoKept + " glassdv=" + Int(MaxGlassDv)
 	If f Mod every = 0
 		DrawLevel(f) : DrawHud()
-		SaveBuffer BackBuffer(), "/private/tmp/claude-501/s/370654774219/scratchpad/l" + lv + "_" + f + ".bmp"
+		If FileType("shots") <> 2 Then CreateDir "shots"
+		SaveBuffer BackBuffer(), "shots/dev-l" + lv + "_" + f + ".bmp"
 	EndIf
 	If PlayResult <> 0 Then Exit
 Next

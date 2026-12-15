@@ -35,6 +35,7 @@ AuthorScreen()
 
 DrawLoading("Painting the cart", 0.1)
 MakeImages()
+MakeGuiImages()
 DrawLoading("Tuning the engine", 0.45)
 LoadAudio()
 DrawLoading("Reading the credits", 0.7)

@@ -252,12 +252,5 @@ Function MakeNightImage()
 	SetBuffer BackBuffer()
 End Function
 
-Function SmoothStep#(e0#, e1#, v#)
-	Local t# = (v - e0) / (e1 - e0)
-	If t < 0 Then Return 0
-	If t > 1 Then Return 1
-	Return t * t * (3 - 2 * t)
-End Function
-
 .BayerData
 Data 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5

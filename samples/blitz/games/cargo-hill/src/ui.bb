@@ -1,9 +1,7 @@
-; ui.bb - fonts, text and panel helpers, the keyboard menu helper, screenshots and the menus' moving backdrop.
+; ui.bb - fonts, text and panel helpers, the GUI's look and helpers, screenshots and the menus' moving backdrop.
 
 Global FontMenu
-Global MenuAct = 0                 ; what MenuNav saw: 0 nothing, 1 choose, 2 back, 3 left, 4 right
-Global MenuCount = 0
-Dim MenuItem$(15)
+Global ImgMedal, ImgMedalBig, ImgPips   ; medals and upgrade pips as images for the GUI: one frame for each of 0 to 3
 Global ScrFrames = 0               ; frames shown of the current screen (the self-test moves on by them)
 Global InGame = False              ; True while a level is on the stage: menus then draw it frozen behind them
 Global BackOn = False, BackFrames = 0
@@ -47,6 +45,14 @@ Function OpenDisplay()
 	SetBuffer BackBuffer()
 	AppTitle "Cargo Hill"
 	LoadFonts()
+	ApplyLook()
+End Function
+
+; The menus are Bolt's GUI, in the look of theme.txt beside the game. GUI units are pixels of a picture 720 high and
+; never shrink by themselves, so a smaller window scales the GUI down as UiScale does the rest of the screens.
+Function ApplyLook()
+	GuiTheme "theme.txt"
+	If GH < 720 Then GuiStyle "scale", UiScale()
 End Function
 
 ; Text with a shadow. align: 0 left, 1 centre, 2 right (x is the left, middle or right edge).
@@ -82,31 +88,67 @@ Function MedalDot(x, y, r, m)
 	Color cr * 0.7 + 60, cg * 0.7 + 60, cb * 0.7 + 60 : Oval x - r * 0.45, y - r * 0.6, r * 0.5, r * 0.4, 1
 End Function
 
-; ---- keys ----
-
-; Reads the menu keys for a list of count items with sel the chosen one; sets MenuAct. Returns the new sel.
-Function MenuNav(sel, count)
-	MenuAct = 0
-	Local up = KeyHit(KEY_UP) + KeyHit(KEY_W)
-	Local dn = KeyHit(KEY_DOWN) + KeyHit(KEY_S)
-	Local lf = KeyHit(KEY_LEFT) + KeyHit(KEY_A)
-	Local rt = KeyHit(KEY_RIGHT) + KeyHit(KEY_D)
-	Local ok = KeyHit(KEY_ENTER) + KeyHit(KEY_SPACE) + KeyHit(KEY_NUMENTER)
-	Local esc = KeyHit(KEY_ESC)
-	If esc > 0 Then MenuAct = 2 : Return sel
-	If up > 0 Then sel = sel - 1 : PlaySfx(SndMove, 0.6)
-	If dn > 0 Then sel = sel + 1 : PlaySfx(SndMove, 0.6)
-	If sel < 0 Then sel = count - 1
-	If sel >= count Then sel = 0
-	If lf > 0 Then MenuAct = 3
-	If rt > 0 Then MenuAct = 4
-	If ok > 0 Then MenuAct = 1
-	Return sel
+; The medals (frame 0 to 3) and the garage's pips (frame: the upgrade's level) as images, for GuiImage. They are drawn
+; at the GUI's own size: the GUI scales them with the window.
+Function MakeGuiImages()
+	ImgMedal = CreateImage(52, 52, 4)
+	ImgMedalBig = CreateImage(108, 108, 4)
+	ImgPips = CreateImage(104, 24, 4)
+	ClsColor 0, 0, 0
+	For m = 0 To 3
+		SetBuffer ImageBuffer(ImgMedal, m) : Cls
+		MedalDot(26, 26, 24, m)
+		SetBuffer ImageBuffer(ImgMedalBig, m) : Cls
+		MedalDot(54, 54, 52, m)
+		SetBuffer ImageBuffer(ImgPips, m) : Cls
+		TierColor(m)
+		For k = 0 To 2
+			If k < m Then Color TcR, TcG, TcB Else Color 70, 76, 92
+			Oval 1 + k * 34, 1, 22, 22, 1
+			Color 20, 24, 34 : Oval 1 + k * 34, 1, 22, 22, 0
+		Next
+	Next
+	SetBuffer BackBuffer()
 End Function
 
+; ---- keys and the GUI ----
+
+; Esc, Enter or Space: leaves the logo cards, the credits and the ending.
 Function AnyKey()
 	Local k = KeyHit(KEY_ESC) + KeyHit(KEY_ENTER) + KeyHit(KEY_SPACE) + KeyHit(KEY_NUMENTER)
 	Return k > 0
+End Function
+
+; A GUI button that clicks when it is pressed.
+Function Button(t$, cls$ = "")
+	If GuiButton(t, cls) = 0 Then Return False
+	PlaySfx(SndClick)
+	Return True
+End Function
+
+; Ends the GUI's frame, with the menus' tick when the keys moved through it.
+Function GuiDone()
+	GuiEnd
+	Local moved = KeyHit(KEY_UP) + KeyHit(KEY_DOWN) + KeyHit(KEY_TAB) + KeyHit(KEY_LEFT) + KeyHit(KEY_RIGHT)
+	If moved > 0 And GuiWantsKeys() Then PlaySfx(SndMove, 0.6)
+End Function
+
+; Enter while no control has the focus (the GUI did not use it): the screen's first choice, so Enter alone still
+; plays, resumes or retries, as before the arrows have picked anything.
+Function EnterDefault()
+	Local k = KeyHit(KEY_ENTER) + KeyHit(KEY_NUMENTER)
+	If k > 0 And GuiWantsKeys() = 0
+		PlaySfx(SndClick)
+		Return True
+	EndIf
+	Return False
+End Function
+
+; Esc (or the gamepad's B) in the GUI: back one screen.
+Function GuiEsc()
+	If GuiBack() = 0 Then Return False
+	PlaySfx(SndBack)
+	Return True
 End Function
 
 ; The self-test: shows a screen for a couple of frames, saves its picture, then asks to leave (True).
@@ -133,50 +175,26 @@ Function EndFrame()
 	EndIf
 End Function
 
-; A list of items (MenuItem$, MenuCount) centred on cx from y0; the selected one is lit.
-Function MenuDraw(cx, y0, w, sel)
-	SetFont FontMenu
-	Local h = FontHeight() + 14
-	For i = 0 To MenuCount - 1
-		Local y = y0 + i * h
-		If i = sel
-			Color 255, 170, 60 : Rect cx - w / 2, y, w, h - 4, 1
-			Color 40, 24, 8 : Text cx - StringWidth(MenuItem(i)) / 2, y + 5, MenuItem(i)
-		Else
-			Color 220, 226, 236 : Text cx - StringWidth(MenuItem(i)) / 2, y + 5, MenuItem(i)
-		EndIf
-	Next
-End Function
-
-Function MenuHeight()
-	SetFont FontMenu
-	Return MenuCount * (FontHeight() + 14)
-End Function
-
-; Yes or no. Up/Down or W/S choose, Enter confirms, Esc says no. Draws over what is behind (DrawBack).
+; Yes or no over what is behind (DrawBack). Up/Down choose, Enter confirms; Esc, or Enter before choosing, says no.
 Function Confirm(msg$)
 	If AutoTest Then Return False
-	Local sel = 1
 	FlushKeys
 	Repeat
 		DrawBack()
-		Local pw = 560 * UiScale(), ph = 230 * UiScale()
-		Panel GW / 2 - pw / 2, GH / 2 - ph / 2, pw, ph
-		SetFont FontMenu
-		ShadowText(GW / 2, GH / 2 - ph / 2 + 24 * UiScale(), msg, 255, 240, 200, 1)
-		MenuCount = 2 : MenuItem(0) = "Yes" : MenuItem(1) = "No"
-		sel = MenuNav(sel, 2)
-		If MenuAct = 3 Or MenuAct = 4 Then sel = 1 - sel
-		MenuDraw(GW / 2, GH / 2 - 20 * UiScale(), 200 * UiScale(), sel)
+		Local r = 0
+		GuiBegin
+		GuiPanel "confirm", 0, 0, 520, 150, "center"
+			GuiLabel msg, "heading"
+			GuiLabel ""
+			GuiRow
+				If Button("   Yes   ", "danger") Then r = 1
+				If Button("   No   ", "primary") Then r = 2
+			GuiEndRow
+		GuiEndPanel
+		GuiDone()
+		If r = 0 And (GuiEsc() Or EnterDefault()) Then r = 2
 		EndFrame()
-		If MenuAct = 2
-			PlaySfx(SndBack)
-			Return False
-		EndIf
-		If MenuAct = 1
-			PlaySfx(SndClick)
-			Return sel = 0
-		EndIf
+		If r Then Return r = 1
 	Forever
 End Function
 
